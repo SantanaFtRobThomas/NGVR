@@ -1,0 +1,10 @@
+# Derived from Bethesda's executable: never publish.
+re/text.asm
+re/strings.txt
+re/strings-utf16.txt
+re/*.exe
+re/ghidra/
+logs/
+build/
+re/addrlib/
+shots/
