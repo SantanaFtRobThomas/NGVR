@@ -13,5 +13,6 @@ namespace ngvr::blit
     // a_rect: destination rectangle {x, y, w, h} in pixels, the whole target when null; a_clear paints the target
     // black first (for letterboxing).
     // a_blend: alpha-blend the source over the destination (straight alpha) instead of replacing it.
-    bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, bool a_srgbEncode, const float* a_rect = nullptr, bool a_clear = false, bool a_blend = false);
+    // a_srcRect: the part of the source to draw, {x, y, w, h} in pixels; the whole texture when null.
+    bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, bool a_srgbEncode, const float* a_rect = nullptr, bool a_clear = false, bool a_blend = false, const float* a_srcRect = nullptr);
 }

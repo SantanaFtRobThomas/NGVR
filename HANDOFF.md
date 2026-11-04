@@ -169,5 +169,5 @@ Open, in the order to take them:
    and Havok's one step per frame (`[Game]`), the window mirror (`[Window] sMirror`), post-load console commands.
 3. Phase 3: done so far: controllers into the game's input as a gamepad, stick locomotion, snap turn (`[Input]
    iSnapTurnDegrees`, verified 45 -> 90 on one flick), camera height from the headset (`[Camera] bHeightFromHeadset`,
-   verified 7784 + 1.6 m x 70 = 7896). Next: the HUD and menus into the headset (the Scaleform layers in render targets
+   verified 7784 + 1.6 m x 70 = 7896), the HUD composited onto each eye as a fixed overlay (`[UI]`, `t47`). Next: the HUD and menus into the headset (the Scaleform layers in render targets
    17/18 composited onto the eyes, then a panel with a laser), loading screens, the Pip-Boy.

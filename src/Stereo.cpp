@@ -158,15 +158,25 @@ namespace ngvr
             D3D11_TEXTURE2D_DESC ed{};
             a_eye->GetDesc(&ed);
             const float ew = static_cast<float>(ed.Width), eh = static_cast<float>(ed.Height);
+            // The game draws the UI into the top-left window-sized part of the layer (BSScaleformManager::InitMovieViewport
+            // sizes the viewport from the screen size), whatever the layer's own size. Measured on a 1600x1600 layer:
+            // the HUD's bounds ended at x 791, y 683 for a 1280x720 window.
+            float vw = 0, vh = 0;
+            if (auto* sc = reinterpret_cast<IDXGISwapChain*>(rd->renderWindow[0].swapChain)) {
+                DXGI_SWAP_CHAIN_DESC desc{};
+                if (SUCCEEDED(sc->GetDesc(&desc))) { vw = static_cast<float>(desc.BufferDesc.Width); vh = static_cast<float>(desc.BufferDesc.Height); }
+            }
             for (int idx : s.hudLayers) {
                 auto* layer = (idx >= 0 && idx < 101) ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[idx].texture) : nullptr;
                 if (!layer) continue;
                 D3D11_TEXTURE2D_DESC ld{};
                 layer->GetDesc(&ld);
-                const float la = static_cast<float>(ld.Width) / static_cast<float>(ld.Height);
-                const float w = ew * s.hudScale, h = w / la;
+                const float sw = vw > 0 ? std::min(vw, static_cast<float>(ld.Width)) : static_cast<float>(ld.Width);
+                const float sh = vh > 0 ? std::min(vh, static_cast<float>(ld.Height)) : static_cast<float>(ld.Height);
+                const float srcRect[4]{ 0, 0, sw, sh };
+                const float w = ew * s.hudScale, h = w * sh / sw;
                 const float rect[4]{ (ew - w) * 0.5f + s.hudOffsetX * ew, (eh - h) * 0.5f + s.hudOffsetY * eh, w, h };
-                blit::Draw(g_context, layer, a_eye, true, rect, false, true);
+                blit::Draw(g_context, layer, a_eye, true, rect, false, true, srcRect);
             }
         }
 

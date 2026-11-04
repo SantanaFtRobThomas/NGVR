@@ -11,7 +11,7 @@ namespace ngvr::blit
         const char* kHlsl = R"(
 Texture2D    tex : register(t0);
 SamplerState smp : register(s0);
-cbuffer Params : register(b0) { float4 opts; }   // x: 1 = encode sRGB
+cbuffer Params : register(b0) { float4 opts; float4 uvRect; }   // opts.x: 1 = encode sRGB; opts.y: keep alpha; uvRect: source rect in uv
 
 struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
 
@@ -20,7 +20,7 @@ VSOut VSMain(uint id : SV_VertexID)
     VSOut o;
     float2 uv = float2((id << 1) & 2, id & 2);          // 0,0  2,0  0,2
     o.pos = float4(uv * float2(2, -2) + float2(-1, 1), 0, 1);
-    o.uv = uv;
+    o.uv = uvRect.xy + uv * uvRect.zw;
     return o;
 }
 
@@ -85,7 +85,7 @@ float4 PSMain(VSOut i) : SV_Target
         sd.MaxLOD = D3D11_FLOAT32_MAX;
         ok = ok && SUCCEEDED(a_device->CreateSamplerState(&sd, &g_sampler));
         D3D11_BUFFER_DESC bd{};
-        bd.ByteWidth = 16; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        bd.ByteWidth = 32; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
         ok = ok && SUCCEEDED(a_device->CreateBuffer(&bd, nullptr, &g_cb));
         D3D11_RASTERIZER_DESC rd{};
         rd.FillMode = D3D11_FILL_SOLID; rd.CullMode = D3D11_CULL_NONE; rd.DepthClipEnable = TRUE;
@@ -109,7 +109,7 @@ float4 PSMain(VSOut i) : SV_Target
         return ok;
     }
 
-    bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, bool a_srgbEncode, const float* a_rect, bool a_clear, bool a_blend)
+    bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, bool a_srgbEncode, const float* a_rect, bool a_clear, bool a_blend, const float* a_srcRect)
     {
         if (!g_ready || !a_src || !a_dst) return false;
         ID3D11ShaderResourceView* srv = nullptr;
@@ -118,8 +118,9 @@ float4 PSMain(VSOut i) : SV_Target
             if (srv) srv->Release(); if (rtv) rtv->Release();
             return false;
         }
-        D3D11_TEXTURE2D_DESC dd{};
+        D3D11_TEXTURE2D_DESC dd{}, sd{};
         a_dst->GetDesc(&dd);
+        a_src->GetDesc(&sd);
 
         // Save what we touch.
         ID3D11RenderTargetView* oldRtv[8]{}; ID3D11DepthStencilView* oldDsv = nullptr;
@@ -134,6 +135,7 @@ float4 PSMain(VSOut i) : SV_Target
         ID3D11ShaderResourceView* oldSrv = nullptr; a_ctx->PSGetShaderResources(0, 1, &oldSrv);
         ID3D11SamplerState* oldSampler = nullptr; a_ctx->PSGetSamplers(0, 1, &oldSampler);
         ID3D11Buffer* oldCb = nullptr; a_ctx->PSGetConstantBuffers(0, 1, &oldCb);
+        ID3D11Buffer* oldVsCb = nullptr; a_ctx->VSGetConstantBuffers(0, 1, &oldVsCb);
         ID3D11RasterizerState* oldRaster = nullptr; a_ctx->RSGetState(&oldRaster);
         ID3D11DepthStencilState* oldDepth = nullptr; UINT oldStencilRef = 0; a_ctx->OMGetDepthStencilState(&oldDepth, &oldStencilRef);
         ID3D11BlendState* oldBlend = nullptr; float oldBlendFactor[4]{}; UINT oldSampleMask = 0; a_ctx->OMGetBlendState(&oldBlend, oldBlendFactor, &oldSampleMask);
@@ -141,8 +143,12 @@ float4 PSMain(VSOut i) : SV_Target
         // Draw.
         D3D11_MAPPED_SUBRESOURCE m{};
         if (SUCCEEDED(a_ctx->Map(g_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
-            float opts[4]{ a_srgbEncode ? 1.0f : 0.0f, a_blend ? 1.0f : 0.0f, 0, 0 };
-            std::memcpy(m.pData, opts, sizeof opts);
+            float params[8]{ a_srgbEncode ? 1.0f : 0.0f, a_blend ? 1.0f : 0.0f, 0, 0, 0, 0, 1, 1 };
+            if (a_srcRect) {
+                params[4] = a_srcRect[0] / static_cast<float>(sd.Width); params[5] = a_srcRect[1] / static_cast<float>(sd.Height);
+                params[6] = a_srcRect[2] / static_cast<float>(sd.Width); params[7] = a_srcRect[3] / static_cast<float>(sd.Height);
+            }
+            std::memcpy(m.pData, params, sizeof params);
             a_ctx->Unmap(g_cb, 0);
         }
         ID3D11ShaderResourceView* nullSrv = nullptr;
@@ -162,6 +168,7 @@ float4 PSMain(VSOut i) : SV_Target
         a_ctx->PSSetShaderResources(0, 1, &srv);
         a_ctx->PSSetSamplers(0, 1, &g_sampler);
         a_ctx->PSSetConstantBuffers(0, 1, &g_cb);
+        a_ctx->VSSetConstantBuffers(0, 1, &g_cb);   // the vertex shader reads the source rectangle
         a_ctx->RSSetState(g_raster);
         a_ctx->OMSetDepthStencilState(g_depth, 0);
         const float blendFactor[4]{ 0, 0, 0, 0 };
@@ -184,6 +191,7 @@ float4 PSMain(VSOut i) : SV_Target
         a_ctx->PSSetShaderResources(0, 1, &oldSrv); if (oldSrv) oldSrv->Release();
         a_ctx->PSSetSamplers(0, 1, &oldSampler); if (oldSampler) oldSampler->Release();
         a_ctx->PSSetConstantBuffers(0, 1, &oldCb); if (oldCb) oldCb->Release();
+        a_ctx->VSSetConstantBuffers(0, 1, &oldVsCb); if (oldVsCb) oldVsCb->Release();
         a_ctx->RSSetState(oldRaster); if (oldRaster) oldRaster->Release();
         a_ctx->OMSetDepthStencilState(oldDepth, oldStencilRef); if (oldDepth) oldDepth->Release();
         a_ctx->OMSetBlendState(oldBlend, oldBlendFactor, oldSampleMask); if (oldBlend) oldBlend->Release();
