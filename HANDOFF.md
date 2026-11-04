@@ -429,6 +429,27 @@ To test: draw with a trigger pull first, since `player.equipitem` doesn't draw, 
 
 **VATS in the headset is untouched.** The left grip away from a gun still opens it, and it shows a bright picture with its HUD on a grey panel and a long green line. The grip will be wanted for grabbing, so VATS needs another button before grabbing lands.
 
+### Hands in the physics world (phase 6, `Physics.cpp`, `PhysicsLogic.h`, `[Physics]`)
+
+A keyframed capsule on each hand, in the player's own world, moved by velocity each game update, so it pushes what it meets and nothing pushes it back. `WorldHand` in `Hands.cpp` gives the target from the latest tracked frame, any thread. `physics::Update` runs at the top of `AfterUpdate`.
+
+**Proof it pushes.** `[Physics] iLogForm` (decimal base form) logs where things of that form are in the player's cell every two seconds, so a test has numbers and doesn't hunt for items in pictures. Six teddy bears, the hand spiralled through them from 1 m out:
+
+| Run | `sCollidesWith` | Largest move of a bear | Result |
+|---|---|---|---|
+| `ph7` | the default, with clutter (4) | 480 units | thrown, one 7 m |
+| `ph9` | `1`, static only | 0.1 unit | all six stay put |
+
+The throw is exaggerated: fake input moves in 0.05 s steps, and each step becomes a burst of velocity. Real controllers are smooth. Judge `fMostUnitsPerSecond` in the headset, not from this.
+
+**The layer.** `iLayer=43` is what ROCK uses for hands on FO4VR, with 44 for weapons, and it's a custom pick layer here. `bhkCollisionFilter` is at 0x1430f83c0 (ID 4797438), its 64 rows at +0x1A0. `SetLayerRow` writes our row and the matching bit in every other row, because the matrix must stay symmetric. Clutter (4) and weapon (5) collide with 33 (BipedNoCC) and 32 (DeadBip) and not with 8 (biped), so NPC bodies mean layer 33: that's for melee. The default row has neither projectiles (6) nor picks (40 to 42), so your hands don't stop your shots or your activate ray, and no ray can end on a bare body.
+
+**A bare body.** It's `hknpWorld::CreateBody` and `CreateMotion` called raw, since CommonLib's wrappers return a reference to their own local. `m_userData` is 0, so `bhkNPCollisionObject::Getbhk` returns null for it, and game code that doesn't check could crash on a contact. Nothing has crashed yet, with bears. ROCK wraps its bodies in `bhkPhysicsSystem` and `bhkNPCollisionObject`; that's the route if a crash shows it's needed (IDs: 2278008, 2277912, `AddToWorld` virtual 0x2E).
+
+**World changes.** Interiors have their own world. The old world is held by `hkRefPtr`, so its bodies can still be destroyed after the player leaves it. `destroyBodies` has no Address Library ID: `DestroyBody` reads the call at 2255985 + 0xBD and checks the byte is 0xE8.
+
+**Licence.** This is ROCK's design and none of its code. See PLAN section 2: ROCK is GPL-3.0-only, FRIK reads as version 3 only, so the released whole is GPL-3.0.
+
 ### Grips, adjust mode and melee
 
 Each weapon has a grip: pitch, yaw, roll, and an offset in metres, in the controller's axes. `[Hands] fGrip*` is the default for guns, `fMeleeGrip*` for swung

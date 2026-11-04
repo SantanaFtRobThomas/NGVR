@@ -626,6 +626,23 @@ namespace ngvr::hands
 
     bool LeftGripOnGun() { return g_leftGripOnGun; }
 
+    bool WorldHand(int a_side, Xform& a_out)
+    {
+        auto* cam = RE::PlayerCamera::GetSingleton();
+        auto* root = cam ? cam->cameraRoot.get() : nullptr;
+        const Frame frame = GetLatestFrame();
+        if (!g_active || !root || !frame.head.valid || !frame.hand[a_side].tracked) return false;
+        Grip grip = GunGripDefault();
+        TwoHand two;
+        if (a_side == 1 && g_gunDrawn) { std::scoped_lock l(g_gripMutex); grip = g_heldGrip; two = g_twoHand; }
+        const Xform controller = ControllerNow(frame.hand[a_side], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
+        Xform at = Compose(controller, GunOnController(a_side, grip));
+        if (a_side == 1 && g_gunDrawn && frame.hand[0].tracked) at = HeldByTwo(at, two, PalmOn(ControllerNow(frame.hand[0], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading()), 0));
+        a_out = Compose(at, HandOnGun(a_side));
+        a_out.t = m::Add(a_out.t, m::Vec3{ root->world.translate.x, root->world.translate.y, root->world.translate.z });
+        return true;
+    }
+
     bool FirstPersonHead(float a_out[3])
     {
         if (!g_active) return false;

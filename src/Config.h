@@ -89,6 +89,16 @@ namespace ngvr
         float       bodySelfieMetres = 0;         // above 0: the body stands this far ahead, facing you
         std::string pickHand = "right";          // what you activate is what this hand points at: right, left, or head for the game's own
         bool        viewRecoil = false;          // the game's kick to the view; off, the kick is the gun's alone
+        bool        physicsEnabled = true;        // [Physics] anything of ours in the physics world
+        bool        physicsHands = true;          // a capsule on each hand
+        int         physicsLayer = 43;            // a collision layer the game doesn't use: 43 and 44 are named unused
+        std::vector<int> physicsCollidesWith{ 1, 2, 4, 5, 9, 10, 13, 17, 19, 20, 29 };   // the layers it touches
+        float       physicsHandLength = 12;       // the capsule along the hand, in units
+        float       physicsHandRadius = 3.5f;     // and its radius
+        float       physicsMostSpeed = 1400;      // units a second, at most: 20 metres a second
+        float       physicsSnap = 300;            // a hand further than this from its body is there at once, in units
+        bool        physicsLog = false;
+        std::uint32_t physicsLogForm = 0;         // log where things of this base form are, for a test
         bool        twoHand = true;               // the left grip near the barrel holds a gun with both hands
         hands::TwoHandSettings twoHandSettings;   // the distances in units, from the INI's metres
         float       twoHandPalm = 6;              // the palm, ahead of the hand bone, in units

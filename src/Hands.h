@@ -14,6 +14,9 @@ namespace ngvr::hands
     // Adjusting a weapon's grip with the sticks: the game gets nothing from the controllers meanwhile.
     bool Adjusting();
 
+    // Where a hand's bone is in the world, from the controllers as they are now. Any thread. False if the hand isn't tracked or it isn't in play.
+    bool WorldHand(int a_side, Xform& a_out);
+
     // The left hand is near a drawn gun's barrel or holding it, so its grip is for the gun, and doesn't go to the game.
     bool LeftGripOnGun();
 

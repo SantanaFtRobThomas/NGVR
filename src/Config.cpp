@@ -130,6 +130,26 @@ namespace ngvr
             s.recoilPitchDegrees = r.getFloat("Hands", "fRecoilPitchDegrees", s.recoilPitchDegrees);
             s.recoilBack = r.getFloat("Hands", "fRecoilBack", s.recoilBack);
             s.recoilReturnSeconds = r.getFloat("Hands", "fRecoilReturnSeconds", s.recoilReturnSeconds);
+            s.physicsEnabled = r.getBool("Physics", "bEnabled", s.physicsEnabled);
+            s.physicsHands = r.getBool("Physics", "bHands", s.physicsHands);
+            s.physicsLayer = std::clamp(r.getInt("Physics", "iLayer", s.physicsLayer), 0, 63);
+            {
+                std::string rest = r.getString("Physics", "sCollidesWith", "1,2,4,5,9,10,13,17,19,20,29");
+                s.physicsCollidesWith.clear();
+                while (!rest.empty()) {
+                    const auto comma = rest.find(',');
+                    int layer = 0;
+                    if (config::parseInt(config::trim(rest.substr(0, comma)), layer)) s.physicsCollidesWith.push_back(layer);
+                    if (comma == std::string::npos) break;
+                    rest.erase(0, comma + 1);
+                }
+            }
+            s.physicsHandLength = r.getFloat("Physics", "fHandLengthUnits", s.physicsHandLength);
+            s.physicsHandRadius = r.getFloat("Physics", "fHandRadiusUnits", s.physicsHandRadius);
+            s.physicsMostSpeed = r.getFloat("Physics", "fMostUnitsPerSecond", s.physicsMostSpeed);
+            s.physicsSnap = r.getFloat("Physics", "fSnapUnits", s.physicsSnap);
+            s.physicsLog = r.getBool("Physics", "bLog", s.physicsLog);
+            s.physicsLogForm = static_cast<std::uint32_t>(r.getInt("Physics", "iLogForm", static_cast<int>(s.physicsLogForm)));
             s.twoHand = r.getBool("Hands", "bTwoHand", s.twoHand);
             s.twoHandSettings.toggle = r.getBool("Hands", "bTwoHandToggle", s.twoHandSettings.toggle);
             s.twoHandSettings.reach = r.getFloat("Hands", "fTwoHandReachMetres", s.twoHandSettings.reach / 70.0f) * 70.0f;

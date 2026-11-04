@@ -80,7 +80,7 @@ strings are face-morph names). Everything VR is ours to build.
 | FO4 Community Shaders (northaxosky) | GPL-3.0 | Renderer hook registry for 1.11.240, shader recompilation from HLSL, DLSS/FSR, frame generation; Linux needs a Windows `d3dcompiler_47.dll` |
 | CSAH-VR (brunocatani) | GPL-3.0 | Community Shaders on FO4VR: its "VR renderer fixes" list (stereo SAO, SSR, lens flare, sun occlusion) is our checklist of single-camera assumptions |
 | FRIK (rollingrock) | GPL-3.0 | Body IK, hand poses, wrist Pip-Boy, weapon position config, smooth movement |
-| ROCK, PAPER, RobCo PALM, RPS UI (brunocatani) | GPL-3.0 | Physical hands, grabbing, weapon collision, animation authority, wheel menu, world-space UI |
+| ROCK, PAPER, RobCo PALM, RPS UI (brunocatani) | GPL-3.0 (ROCK: only) | Physical hands, grabbing, weapon collision, animation authority, wheel menu, world-space UI |
 | HIGGS, PLANCK (adamhynek) | GPL-3.0 | The Skyrim VR originals; design reference, Havok `hkp` not `hknp` |
 | True Scopes (rollingrock) | GPL-3.0 | Render-to-texture scopes |
 | Dynamic Ragdoll System (80x08) | GPL-3.0 | `hknp` body/constraint manipulation on flat FO4, Havok world update hooks |
@@ -94,6 +94,19 @@ strings are face-morph names). Everything VR is ours to build.
 Consequence: **the project should be GPL-3.0-or-later.** Almost everything worth porting is GPL-3.0,
 and the GPL CommonLibF4 fork is the best-maintained one. MIT pieces can still be used inside a GPL
 project with their notices kept.
+
+Checked again 2026-11-05, because "GPL-3.0" in the table above hides a difference that matters:
+
+| Source | Exact terms | Where it says so |
+|---|---|---|
+| ROCK (Bruno Catani) | GPL-3.0-only | Its LICENSE header and README |
+| FRIK (rollingrock) | "GPL-3.0", no "or any later version" grant anywhere, so read as version 3 only | README line 129, LICENSE is the plain text |
+| Dear-Modding CommonLibF4 | GPL-3.0-or-later with its Modding and Linking exceptions | README, EXCEPTIONS |
+
+So NGVR's own files can be offered as GPL-3.0-or-later, but the work as released cannot be. It already
+holds FRIK's hand pose data (`src/HandPoseData.h`), and any code ported from ROCK would add to that.
+**Release the combined work as GPL-3.0, and say so in the README.** Physics.cpp takes ROCK's design and
+none of its code, and its header says that; if that changes, the ported file carries ROCK's notice.
 
 ## 3. Language, libraries and build
 
@@ -318,6 +331,7 @@ are the uncertain ones (weeks); 3-4 are NVVR-shaped and known; 5-7 are ports who
 1. **Licence: GPL-3.0-or-later**, chosen so that code from FRIK, ROCK, PAPER, HIGGS, Community
    Shaders and the Dear-Modding CommonLibF4 fork can be ported with attribution rather than
    reimplemented. MIT pieces (High FPS Physics Fix, the MIT CommonLibF4 forks) keep their notices.
+   Since FRIK and ROCK are version 3 only, the released whole is GPL-3.0; see section 2.
 2. **Game versions:** 1.11.240 first; 1.10.163 later as a build option.
 3. **Headset API:** OpenVR first, OpenXR before any public release.
 4. **CommonLibF4 fork:** Dear-Modding/libxse (GPL) unless the phase-1 trial build under msvc-wine

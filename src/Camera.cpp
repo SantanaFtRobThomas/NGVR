@@ -1,4 +1,5 @@
 #include "Camera.h"
+#include "Physics.h"
 #include "Config.h"
 #include "MathLogic.h"
 #include "Panel.h"
@@ -183,6 +184,7 @@ namespace ngvr
 
         void AfterUpdate(RE::PlayerCamera* a_cam)
         {
+            physics::Update();
             ++g_frames;
             if (g_frames == 1 || g_frames % 1200 == 0)
                 REX::INFO("camera: update {} (via vtable {}, call site A {}, call site B {})", g_frames, g_viaVft, g_viaA, g_viaB);
