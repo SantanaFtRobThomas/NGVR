@@ -57,6 +57,8 @@ namespace ngvr
         Pose                    WaitPose() { return WaitFrame().head; }
         virtual bool            Submit(ID3D11Texture2D* a_left, ID3D11Texture2D* a_right, bool a_linear) = 0;  // linear: float texture, not gamma-encoded
         virtual const char*     Name() const = 0;
+        // The game's GPU time for the last frame as the runtime measured it, in ms; negative when it can't say.
+        virtual float           LastAppGpuMs() { return -1.0f; }
     };
 
     // The chosen backend, from [VR] sBackend. Null until Init succeeds.

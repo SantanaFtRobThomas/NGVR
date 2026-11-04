@@ -41,6 +41,12 @@ namespace ngvr
         std::vector<int> hudLayers{ 17, 18 };   // the render targets holding the Scaleform layers
         float       hudScale = 0.6f;       // the overlay's width as a fraction of the eye's width
         float       hudOffsetX = 0, hudOffsetY = 0;   // shift, as fractions of the eye
+        float       hudDepth = 2.0f;       // metres ahead where the eyes' lines of sight to the overlay meet; 0 = infinitely far
+        bool        flatOnPanel = true;    // flat frames and menus go on a panel, not stretched over each eye
+        float       panelWidth = 2.4f;     // its width, in metres
+        float       panelDepth = 2.0f;     // how far ahead it is, in metres
+        std::string worldMenus = "HUDMenu,PowerArmorHUDMenu,CursorMenu,FaderMenu,ButtonBarMenu,ScopeMenu,VignetteMenu,MultiActivateMenu";
+        std::vector<int> windowSizeDepthTargets{};  // depth targets kept at the window's size
         std::vector<int> windowSizeTargets{ 15, 16, 17, 18 };  // render targets kept at the window's size (the UI's)
         // [Input]
         bool        inputEnabled = true;   // the motion controllers reach the game as a gamepad
@@ -56,6 +62,7 @@ namespace ngvr
         // [Debug]
         int         dumpFrame = 0;         // write NGVR-dumps/*.bmp at this world render (counted in play, not at menus; 0 = never)
         int         dumpPresented = 0;     // or at this presented frame (menus and loading screens included; 0 = never)
+        float       dumpAfterSeconds = 0;   // the same dump, this many seconds after a game loaded
         bool        dumpTargets = false;   // also dump every large render target after Imagespace at that frame
         bool        markBackBuffer = false; // clear the back buffer to magenta after each Present (for the dumps)
         bool        fakeHeadset = false;   // no runtime: a fixed pose, for unattended runs

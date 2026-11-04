@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 NAME="${1:-shot-$(date +%H%M%S)}"
 export DISPLAY="${DISPLAY:-:0}"
-XA=$(ls /run/user/1000/xauth_* 2>/dev/null | head -1); [ -n "$XA" ] && export XAUTHORITY="$XA"
+if [ -z "${XAUTHORITY:-}" ]; then XA=$(ls /run/user/1000/xauth_* 2>/dev/null | head -1); [ -n "$XA" ] && export XAUTHORITY="$XA"; fi
 mkdir -p shots
 for w in $(xprop -root _NET_CLIENT_LIST | grep -o '0x[0-9a-f]*'); do
     if xprop -id "$w" WM_CLASS 2>/dev/null | grep -q steam_app_377160; then

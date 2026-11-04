@@ -74,7 +74,8 @@ namespace ngvr
 
         void HookedCreateDS(RTM* a_self, RE::BSGraphics::DepthStencilTargetID a_id, const RE::BSGraphics::DepthStencilTargetCreationProperties* a_props, RE::BSGraphics::RenderTargetCreationMode a_mode)
         {
-            if (a_props && GetSettings().eyeSizedTargets) {
+            const auto& keep = GetSettings().windowSizeDepthTargets;
+            if (a_props && GetSettings().eyeSizedTargets && std::find(keep.begin(), keep.end(), static_cast<int>(a_id)) == keep.end()) {
                 auto p = *a_props;
                 if (Scaled(p.properties.width, p.properties.height, "depth target", static_cast<int>(a_id))) { g_createDS(a_self, a_id, &p, a_mode); return; }
             }

@@ -10,6 +10,39 @@ namespace ngvr
 {
     namespace
     {
+        // [Debug] sFakeInput: every entry whose time has passed is applied in order, so the latest state wins.
+        void ApplyFakeInput(Frame& a_f)
+        {
+            static int s_applied = 0;
+            const auto& text = GetSettings().fakeInput;
+            if (text.empty()) return;
+            const float t = DebugSecondsSinceLoad();
+            if (t < 0) return;
+            std::string_view rest = text;
+            int applied = 0;
+            while (!rest.empty()) {
+                const auto sp = rest.find_first_of(" ;");
+                auto entry = config::trim(rest.substr(0, sp));
+                rest.remove_prefix(sp == std::string_view::npos ? rest.size() : sp + 1);
+                const auto colon = entry.find(':');
+                if (entry.empty() || colon == std::string_view::npos) continue;
+                float at = 0;
+                if (!config::parseFloat(entry.substr(0, colon), at) || at > t) continue;
+                auto what = entry.substr(colon + 1);
+                float v = 0; int b = 0;
+                if (what.size() > 2 && (what[0] == 'L' || what[0] == 'R') && (what[1] == 'X' || what[1] == 'Y') && config::parseFloat(what.substr(2), v)) {
+                    auto& h = a_f.hand[what[0] == 'L' ? 0 : 1];
+                    (what[1] == 'X' ? h.stickX : h.stickY) = v;
+                } else if (what.size() > 1 && (what[0] == 'L' || what[0] == 'R') && config::parseInt(what.substr(1), b)) {
+                    auto& h = a_f.hand[what[0] == 'L' ? 0 : 1];
+                    h.buttons = static_cast<std::uint32_t>(b);
+                    h.trigger = (b & kTrigger) ? 1.0f : 0.0f;
+                }
+                ++applied;
+            }
+            if (applied != s_applied) { s_applied = applied; REX::INFO("fake input: {} entries in effect at {:.1f} s", applied, t); }
+        }
+
         class OpenVRHeadset final : public Headset
         {
         public:
@@ -112,7 +145,17 @@ namespace ngvr
                 ReadController(m_system->GetTrackedDeviceIndexForControllerRole(vr::TrackedControllerRole_RightHand), poses, out.hand[1]);
                 if (m_frames++ == 0 || m_frames % 3600 == 0)
                     REX::INFO("openvr: controllers left {} right {}", out.hand[0].tracked ? "tracked" : "-", out.hand[1].tracked ? "tracked" : "-");
+                ApplyFakeInput(out);   // [Debug] sFakeInput drives unattended tests on the real headset too
                 return out;
+            }
+
+            float LastAppGpuMs() override
+            {
+                if (!m_compositor) return -1.0f;
+                vr::Compositor_FrameTiming t{};
+                t.m_nSize = sizeof t;
+                if (!m_compositor->GetFrameTiming(&t, 0)) return -1.0f;
+                return t.m_flPreSubmitGpuMs + t.m_flPostSubmitGpuMs;
             }
 
             bool Submit(ID3D11Texture2D* a_left, ID3D11Texture2D* a_right, bool a_linear) override
@@ -173,44 +216,12 @@ namespace ngvr
                 f.hand[0].stickX = st.fakeLeftStickX; f.hand[0].stickY = st.fakeLeftStickY;
                 f.hand[1].stickX = st.fakeRightStickX; f.hand[1].stickY = st.fakeRightStickY;
                 f.hand[0].buttons = st.fakeLeftButtons; f.hand[1].buttons = st.fakeRightButtons;
-                ApplyScript(f);
+                ApplyFakeInput(f);
                 f.hand[0].trigger = (st.fakeLeftButtons & kTrigger) ? 1.0f : 0.0f;
                 f.hand[1].trigger = (st.fakeRightButtons & kTrigger) ? 1.0f : 0.0f;
                 return f;
             }
 
-            // [Debug] sFakeInput: every entry whose time has passed is applied in order, so the latest state wins.
-            void ApplyScript(Frame& a_f)
-            {
-                const auto& text = GetSettings().fakeInput;
-                if (text.empty()) return;
-                const float t = DebugSecondsSinceLoad();
-                if (t < 0) return;
-                std::string_view rest = text;
-                int applied = 0;
-                while (!rest.empty()) {
-                    const auto sp = rest.find_first_of(" ;");
-                    auto entry = config::trim(rest.substr(0, sp));
-                    rest.remove_prefix(sp == std::string_view::npos ? rest.size() : sp + 1);
-                    const auto colon = entry.find(':');
-                    if (entry.empty() || colon == std::string_view::npos) continue;
-                    float at = 0;
-                    if (!config::parseFloat(entry.substr(0, colon), at) || at > t) continue;
-                    auto what = entry.substr(colon + 1);
-                    float v = 0; int b = 0;
-                    if (what.size() > 2 && (what[0] == 'L' || what[0] == 'R') && (what[1] == 'X' || what[1] == 'Y') && config::parseFloat(what.substr(2), v)) {
-                        auto& h = a_f.hand[what[0] == 'L' ? 0 : 1];
-                        (what[1] == 'X' ? h.stickX : h.stickY) = v;
-                    } else if (what.size() > 1 && (what[0] == 'L' || what[0] == 'R') && config::parseInt(what.substr(1), b)) {
-                        auto& h = a_f.hand[what[0] == 'L' ? 0 : 1];
-                        h.buttons = static_cast<std::uint32_t>(b);
-                        h.trigger = (b & kTrigger) ? 1.0f : 0.0f;
-                    }
-                    ++applied;
-                }
-                if (applied != m_scriptApplied) { m_scriptApplied = applied; REX::INFO("fake input: {} entries in effect at {:.1f} s", applied, t); }
-            }
-            int m_scriptApplied = 0;
 
             Pose HeadPose()
             {

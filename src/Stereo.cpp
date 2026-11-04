@@ -6,6 +6,7 @@
 #include "Blit.h"
 #include "Headset.h"
 #include "MathLogic.h"
+#include "UiLogic.h"
 
 #include <d3d11.h>
 #include <dxgi.h>
@@ -26,11 +27,11 @@ namespace ngvr
 
         // Timing: wall-clock per stage, averaged over the frames between two log lines.
         struct Stat { double sum = 0; std::uint64_t n = 0; void add(double v) { sum += v; ++n; } double avg() { return n ? sum / static_cast<double>(n) : 0; } void reset() { sum = 0; n = 0; } };
-        Stat g_tFrame, g_tWorld0, g_tImage0, g_tWorld1, g_tImage1, g_tWait, g_tPresent;
+        Stat g_tFrame, g_tWorld0, g_tImage0, g_tWorld1, g_tImage1, g_tWait, g_tPresent, g_tAppGpu;
         std::chrono::steady_clock::time_point g_lastPresent{};
         inline double Ms(std::chrono::steady_clock::time_point a, std::chrono::steady_clock::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); }
 
-        void CompositeUI(ID3D11Texture2D* a_eye);
+        void CompositeUI(ID3D11Texture2D* a_eye, int a_eyeIndex);
         ID3D11Texture2D* g_world = nullptr;   // the back buffer right after DrawWorld::Render_PreUI, before the UI
         bool             g_worldValid = false;
         std::atomic<std::uint32_t> g_worldThread{ 0 };
@@ -120,7 +121,7 @@ namespace ngvr
 
         // The finished, tonemapped world of this frame before the HUD: render target [Stereo] iWorldTarget (3 in 1.11.240,
         // R11G11B10_FLOAT, linear) after DrawWorld::Imagespace. The back buffer has the HUD on it by then.
-        void CopyWorldTargetTo(ID3D11Texture2D*& a_dst, bool& a_valid)
+        void CopyWorldTargetTo(ID3D11Texture2D*& a_dst, bool& a_valid, int a_eyeIndex)
         {
             auto* rd = RE::BSGraphics::GetRendererData();
             const int idx = GetSettings().worldTarget;
@@ -144,12 +145,14 @@ namespace ngvr
             }
             if (a_dst && blit::Init(g_device)) a_valid = blit::Draw(g_context, src, a_dst, true);
             else a_valid = false;
-            if (a_valid) CompositeUI(a_dst);
+            if (a_valid) CompositeUI(a_dst, a_eyeIndex);
         }
 
         // The Scaleform layers ([UI] iHudLayers, 17 and 18 in 1.11.240: HUD on black with alpha, laid out for the
-        // window) alpha-blended into a 16:9 rectangle on the eye: fHudScale of the eye's width, centred, plus offsets.
-        void CompositeUI(ID3D11Texture2D* a_eye)
+        // window) alpha-blended into a rectangle on the eye: fHudScale of the eye's width, centred on where a point
+        // fHudDepth metres straight ahead lands in that eye, plus offsets. Centring it on the image instead made the eyes
+        // diverge by 8.6 degrees on the Quest 2, whose eye images are asymmetric: the HUD was double in the headset.
+        void CompositeUI(ID3D11Texture2D* a_eye, int a_eyeIndex)
         {
             const auto& s = GetSettings();
             if (!s.hudInEyes || !a_eye) return;
@@ -166,6 +169,11 @@ namespace ngvr
                 DXGI_SWAP_CHAIN_DESC desc{};
                 if (SUCCEEDED(sc->GetDesc(&desc))) { vw = static_cast<float>(desc.BufferDesc.Width); vh = static_cast<float>(desc.BufferDesc.Height); }
             }
+            math::ImagePoint centre{ 0.5f, 0.5f };
+            if (auto* hs = GetHeadset()) {
+                const auto& e = hs->Eye(a_eyeIndex);
+                centre = math::PointAheadInEye(math::EyeTangentsFromRaw(e.left, e.right, e.top, e.bottom), e.toHead[0][3], s.hudDepth);
+            }
             for (int idx : s.hudLayers) {
                 auto* layer = (idx >= 0 && idx < 101) ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[idx].texture) : nullptr;
                 if (!layer) continue;
@@ -175,7 +183,7 @@ namespace ngvr
                 const float sh = vh > 0 ? std::min(vh, static_cast<float>(ld.Height)) : static_cast<float>(ld.Height);
                 const float srcRect[4]{ 0, 0, sw, sh };
                 const float w = ew * s.hudScale, h = w * sh / sw;
-                const float rect[4]{ (ew - w) * 0.5f + s.hudOffsetX * ew, (eh - h) * 0.5f + s.hudOffsetY * eh, w, h };
+                const float rect[4]{ centre.u * ew - w * 0.5f + s.hudOffsetX * ew, centre.v * eh - h * 0.5f + s.hudOffsetY * eh, w, h };
                 blit::Draw(g_context, layer, a_eye, true, rect, false, true, srcRect);
             }
         }
@@ -237,13 +245,14 @@ namespace ngvr
                 root->local.translate.x += worldOff.x;
                 root->local.translate.y += worldOff.y;
                 root->local.translate.z += worldOff.z;
-                // NiFrustum: left/bottom negative, right/top positive, at distance 1. OpenVR's raw projection has top negative.
+                // NiFrustum: left/bottom negative, right/top positive, at distance 1.
                 nicam->viewFrustum = g_headFrustum;
                 if (s.useEyeFrustum) {
-                    nicam->viewFrustum.left = e.left;
-                    nicam->viewFrustum.right = e.right;
-                    nicam->viewFrustum.top = -e.top;
-                    nicam->viewFrustum.bottom = -e.bottom;
+                    const auto t = math::EyeTangentsFromRaw(e.left, e.right, e.top, e.bottom);
+                    nicam->viewFrustum.left = t.left;
+                    nicam->viewFrustum.right = t.right;
+                    nicam->viewFrustum.top = t.up;
+                    nicam->viewFrustum.bottom = t.down;
                 }
             }
             RE::NiUpdateData data;
@@ -316,7 +325,7 @@ namespace ngvr
             if (s.stereoLockImagespace && renderer) renderer->Lock();
             RE::DrawWorld::Imagespace();
             if (s.stereoLockImagespace && renderer) renderer->Unlock();
-            CopyWorldTargetTo(g_eyeTex[0], g_eyeValid[0]);
+            CopyWorldTargetTo(g_eyeTex[0], g_eyeValid[0], 0);
             const auto t2 = std::chrono::steady_clock::now();
             // Right eye: world now; the caller's own Imagespace follows and HookedImagespace keeps that picture.
             g_eyeIndex = 1;
@@ -370,7 +379,7 @@ namespace ngvr
             (*g_imagespaceHook)();
             if (g_dumpPending && GetSettings().dumpTargets) DumpRenderTargets();
             if (g_stereoFrame) {
-                CopyWorldTargetTo(g_eyeTex[1], g_eyeValid[1]);
+                CopyWorldTargetTo(g_eyeTex[1], g_eyeValid[1], 1);
                 ApplyEye(-1);
                 g_tImage1.add(Ms(g_tImageStart, std::chrono::steady_clock::now()));
                 if (g_stereoFrames == 1 || g_stereoFrames % 1200 == 0) {
@@ -387,11 +396,64 @@ namespace ngvr
                     auto* hs = GetHeadset();
                     const auto& l = hs->Eye(0);
                     REX::INFO("stereo: stereo frame {}: eye offsets x {:+.4f}/{:+.4f} m, left frustum l {:.3f} r {:.3f} t {:.3f} b {:.3f}",
-                        g_stereoFrames, l.toHead[0][3], hs->Eye(1).toHead[0][3], l.left, l.right, -l.top, -l.bottom);
+                        g_stereoFrames, l.toHead[0][3], hs->Eye(1).toHead[0][3], l.left, l.right, l.bottom, l.top);
                 }
             } else {
                 CopyBackBufferTo(g_post, g_postValid);
             }
+        }
+
+        // ---- the flat panel: what the game draws flat, floating ahead of the eyes ----------------------------------
+        ID3D11Texture2D* g_panelEye[2]{};   // the eyes on frames with no world of their own: black, with the panel
+
+        // The game's menu stack holds a menu that doesn't leave the world on show ([UI] sWorldMenus).
+        bool MenuNeedsPanel()
+        {
+            auto* uiSingleton = RE::UI::GetSingleton();
+            if (!uiSingleton) return false;
+            std::vector<std::string_view> names;
+            for (const auto& m : uiSingleton->menuStack) { if (m) names.emplace_back(m->menuName.c_str()); }
+            return ui::NeedsPanel(names, GetSettings().worldMenus);
+        }
+
+        // a_flat (the game's flat picture) drawn as the panel over both of a_eyes.
+        bool DrawPanel(ID3D11Texture2D* a_flat, ID3D11Texture2D* a_eyes[2], bool a_clear)
+        {
+            auto* hs = GetHeadset();
+            if (!hs || !a_flat || !blit::Init(g_device)) return false;
+            const auto& s = GetSettings();
+            D3D11_TEXTURE2D_DESC fd{};
+            a_flat->GetDesc(&fd);
+            const float aspect = fd.Height ? static_cast<float>(fd.Width) / static_cast<float>(fd.Height) : 1.0f;
+            for (int i = 0; i < 2; ++i) {
+                if (!a_eyes[i]) return false;
+                D3D11_TEXTURE2D_DESC ed{};
+                a_eyes[i]->GetDesc(&ed);
+                const auto& e = hs->Eye(i);
+                const auto r = ui::PanelOnEye(math::EyeTangentsFromRaw(e.left, e.right, e.top, e.bottom), e.toHead[0][3],
+                    s.panelDepth, s.panelWidth, aspect, static_cast<float>(ed.Width), static_cast<float>(ed.Height));
+                const float rect[4]{ r.x, r.y, r.w, r.h };
+                if (!blit::Draw(g_context, a_flat, a_eyes[i], false, rect, a_clear)) return false;
+            }
+            return true;
+        }
+
+        // The eyes for a frame with no world, made at the headset's size the first time they're needed.
+        bool EnsurePanelEyes()
+        {
+            if (g_panelEye[0] && g_panelEye[1]) return true;
+            auto* hs = GetHeadset();
+            if (!hs) return false;
+            std::uint32_t w = 0, h = 0;
+            hs->RecommendedSize(w, h);
+            D3D11_TEXTURE2D_DESC d{};
+            d.Width = w; d.Height = h; d.MipLevels = 1; d.ArraySize = 1; d.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+            d.SampleDesc = { 1, 0 }; d.Usage = D3D11_USAGE_DEFAULT; d.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+            for (auto*& t : g_panelEye) {
+                if (!t && FAILED(g_device->CreateTexture2D(&d, nullptr, &t))) { REX::ERROR("stereo: panel eye {}x{} failed", w, h); return false; }
+            }
+            REX::INFO("stereo: panel eyes {}x{}; panel {} m wide, {} m ahead", w, h, GetSettings().panelWidth, GetSettings().panelDepth);
+            return true;
         }
 
         bool EnsureEyeTexture(ID3D11Texture2D* a_backBuffer)
@@ -420,6 +482,10 @@ namespace ngvr
             ++g_frames;
             DebugFrame();
             if (const auto& ds = GetSettings(); ds.dumpPresented > 0 && g_frames == static_cast<std::uint64_t>(ds.dumpPresented)) g_dumpPending = true;
+            if (static bool dumpedAtSeconds = false; !dumpedAtSeconds && GetSettings().dumpAfterSeconds > 0 && DebugSecondsSinceLoad() >= GetSettings().dumpAfterSeconds) {
+                dumpedAtSeconds = true;
+                g_dumpPending = true;
+            }
             auto* hs = GetHeadset();
             if (hs) {
                 ID3D11Texture2D* bb = nullptr;
@@ -427,12 +493,21 @@ namespace ngvr
                     if (EnsureEyeTexture(bb)) {
                         const auto& s = GetSettings();
                         // [Stereo] bEyesBeforeUI: the headset gets the world without the 2D UI (the window keeps it)
-                        if (g_stereoFrame && g_eyeValid[0] && g_eyeValid[1]) {
+                        const bool worldEyes = g_stereoFrame && g_eyeValid[0] && g_eyeValid[1];
+                        if (worldEyes && s.flatOnPanel && MenuNeedsPanel()) {
+                            // The menu is only in the back buffer: the panel goes over the world the eyes already have.
+                            g_context->CopyResource(g_eye, bb);
+                            ID3D11Texture2D* eyes[2]{ g_eyeTex[0], g_eyeTex[1] };
+                            DrawPanel(g_eye, eyes, false);
+                            if (!hs->Submit(g_eyeTex[0], g_eyeTex[1], false)) ++g_submitFails;
+                        } else if (worldEyes) {
                             if (!hs->Submit(g_eyeTex[0], g_eyeTex[1], false)) ++g_submitFails;
                         } else {
                             if (s.eyesBeforeUI && g_postValid) g_context->CopyResource(g_eye, g_post);
                             else g_context->CopyResource(g_eye, bb);
-                            if (!hs->Submit(g_eye, g_eye, false)) ++g_submitFails;
+                            if (s.flatOnPanel && EnsurePanelEyes() && DrawPanel(g_eye, g_panelEye, true)) {
+                                if (!hs->Submit(g_panelEye[0], g_panelEye[1], false)) ++g_submitFails;
+                            } else if (!hs->Submit(g_eye, g_eye, false)) ++g_submitFails;
                         }
                         if (g_dumpPending) {
                             g_dumpPending = false;
@@ -444,6 +519,7 @@ namespace ngvr
                             if (g_postValid) DumpBmp(g_post, dir / "post.bmp");
                             if (g_eyeValid[0]) DumpBmp(g_eyeTex[0], dir / "left.bmp");
                             if (g_eyeValid[1]) DumpBmp(g_eyeTex[1], dir / "right.bmp");
+                            if (g_panelEye[0]) DumpBmp(g_panelEye[0], dir / "panel-left.bmp");
                         }
                     } else ++g_copyFails;
                     bb->Release();
@@ -491,6 +567,7 @@ namespace ngvr
                 const auto tw0 = std::chrono::steady_clock::now();
                 SetLatestFrame(hs->WaitFrame());
                 g_tWait.add(Ms(tw0, std::chrono::steady_clock::now()));
+                if (const float gpu = hs->LastAppGpuMs(); gpu >= 0) g_tAppGpu.add(gpu);
             }
             const auto now = std::chrono::steady_clock::now();
             if (g_lastPresent.time_since_epoch().count()) g_tFrame.add(Ms(g_lastPresent, now));
@@ -510,7 +587,8 @@ namespace ngvr
                     p.valid ? "valid" : "invalid", p.pos[0], p.pos[1], p.pos[2]);
                 REX::INFO("timing: frame {:.2f} ms ({:.1f} fps) over {} frames; world L {:.2f} + image L {:.2f} + world R {:.2f} + image R {:.2f}; present {:.2f}, pose wait {:.2f}; game clock {:.1f} s/s; havok {}",
                     g_tFrame.avg(), g_tFrame.avg() > 0 ? 1000.0 / g_tFrame.avg() : 0.0, g_tFrame.n, g_tWorld0.avg(), g_tImage0.avg(), g_tWorld1.avg(), g_tImage1.avg(), g_tPresent.avg(), g_tWait.avg(), GameClockRate(), HavokStepInfo());
-                for (auto* st : { &g_tFrame, &g_tWorld0, &g_tImage0, &g_tWorld1, &g_tImage1, &g_tWait, &g_tPresent }) st->reset();
+                if (g_tAppGpu.n) REX::INFO("timing: game's GPU work {:.2f} ms a frame, as SteamVR measured it", g_tAppGpu.avg());
+                for (auto* st : { &g_tFrame, &g_tWorld0, &g_tImage0, &g_tWorld1, &g_tImage1, &g_tWait, &g_tPresent, &g_tAppGpu }) st->reset();
             }
             return hr;
         }

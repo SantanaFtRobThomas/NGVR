@@ -108,6 +108,26 @@ namespace ngvr::math
 
     // Yaw of a horizontal direction in the game frame, radians, 0 = north (+y), increasing towards east (+x): the
     // engine's heading convention. Pitch positive looking up.
+    // OpenVR's GetProjectionRaw names its vertical tangents the other way round: pfTop (negative) is the lower clipping
+    // plane and pfBottom (positive) the upper one (the SDK's Driver_API_Documentation.md). SteamVR's own
+    // GetProjectionMatrix agrees: on the Quest 2 through ALVR, upper +1.1106, lower -1.1918 (measured 2026-11-05).
+    struct EyeTangents { float left = 0, right = 0, up = 0, down = 0; };   // y up: left and down negative
+    inline EyeTangents EyeTangentsFromRaw(float a_left, float a_right, float a_rawTop, float a_rawBottom)
+    {
+        return { a_left, a_right, a_rawBottom, a_rawTop };
+    }
+
+    // Where a point a_depth metres straight ahead of the head lands in an eye's image, as fractions from the image's top
+    // left. a_eyeOffsetX: the eye's distance right of the head, in metres. a_depth <= 0 means infinitely far: the eye's own
+    // axis. A headset's eye images are asymmetric, so that axis is not the image's centre: anything drawn at the same
+    // image position in both eyes makes them diverge.
+    struct ImagePoint { float u = 0, v = 0; };
+    inline ImagePoint PointAheadInEye(const EyeTangents& a_eye, float a_eyeOffsetX, float a_depth)
+    {
+        const float x = a_depth > 0 ? -a_eyeOffsetX / a_depth : 0.0f;
+        return { (x - a_eye.left) / (a_eye.right - a_eye.left), a_eye.up / (a_eye.up - a_eye.down) };
+    }
+
     inline float HeadingOf(const Vec3& a_forward) { return std::atan2(a_forward.x, a_forward.y); }
     inline float PitchOf(const Vec3& a_forward) { return std::atan2(a_forward.z, std::sqrt(a_forward.x * a_forward.x + a_forward.y * a_forward.y)); }
 }

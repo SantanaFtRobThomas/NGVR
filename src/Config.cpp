@@ -57,7 +57,13 @@ namespace ngvr
             s.hudScale = r.getFloat("UI", "fHudScale", s.hudScale);
             s.hudOffsetX = r.getFloat("UI", "fHudOffsetX", s.hudOffsetX);
             s.hudOffsetY = r.getFloat("UI", "fHudOffsetY", s.hudOffsetY);
+            s.hudDepth = r.getFloat("UI", "fHudDepth", s.hudDepth);
+            s.flatOnPanel = r.getBool("UI", "bFlatOnPanel", s.flatOnPanel);
+            s.panelWidth = r.getFloat("UI", "fPanelWidth", s.panelWidth);
+            s.panelDepth = r.getFloat("UI", "fPanelDepth", s.panelDepth);
+            s.worldMenus = r.getString("UI", "sWorldMenus", s.worldMenus);
             s.windowSizeTargets = intList(r.getString("Stereo", "sWindowSizeTargets", "15,16,17,18"));
+            s.windowSizeDepthTargets = intList(r.getString("Stereo", "sWindowSizeDepthTargets", ""));
             s.inputEnabled = r.getBool("Input", "bEnabled", s.inputEnabled);
             s.stickDeadzone = r.getFloat("Input", "fStickDeadzone", s.stickDeadzone);
             s.snapTurnDegrees = r.getInt("Input", "iSnapTurnDegrees", s.snapTurnDegrees);
@@ -71,6 +77,7 @@ namespace ngvr
             s.physicsStepPerFrame = r.getBool("Game", "bPhysicsStepPerFrame", s.physicsStepPerFrame);
             s.dumpFrame = r.getInt("Debug", "iDumpFrame", s.dumpFrame);
             s.dumpPresented = r.getInt("Debug", "iDumpPresented", s.dumpPresented);
+            s.dumpAfterSeconds = r.getFloat("Debug", "fDumpAfterSeconds", s.dumpAfterSeconds);
             s.dumpTargets = r.getBool("Debug", "bDumpTargets", s.dumpTargets);
             s.markBackBuffer = r.getBool("Debug", "bMarkBackBuffer", s.markBackBuffer);
             s.fakeHeadset = r.getBool("Debug", "bFakeHeadset", s.fakeHeadset);

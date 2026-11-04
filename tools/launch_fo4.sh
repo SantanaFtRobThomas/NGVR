@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# launch_fo4.sh - flat Fallout 4 (gam drive) through F4SE under Proton Experimental, on the RTX 5060 Ti.
-# No SteamVR involved. Modelled on ../fo4-vr-plus/launch_fo4vr.sh.
+# launch_fo4.sh - Fallout 4 (gam drive) through F4SE under Proton Experimental, on the RTX 5060 Ti. Modelled on
+# ../fo4-vr-plus/launch_fo4vr.sh. It doesn't start SteamVR or ALVR: have the headset streaming first. With no runtime
+# the plugin runs flat, and [Debug] bFakeHeadset=1 in the installed INI opens no SteamVR session at all.
 #
 # Usage: launch_fo4.sh [--debug] [--no-f4se] [game args...]
 set -euo pipefail

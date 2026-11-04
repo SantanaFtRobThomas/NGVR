@@ -3,7 +3,9 @@
 #   Resets the installed NGVR.ini from the repo copy, applies the KEY=VALUE overrides (keys are unique across sections),
 #   launches the game, takes a window shot 27 s after the startup commands ran, waits for the game to quit itself,
 #   then saves the frame dumps (if iDumpFrame was set) and the shot under shots/dumps/NAME/ and prints the timing lines.
-#   Defaults: fake headset, coc SanctuaryExt with clear weather, quit after 40 s, dump at frame 1500.
+#   Defaults: fake headset, coc SanctuaryExt with clear weather, quit after 40 s, dump at frame 600.
+#   The game runs in a private nested session (tools/nested-run.sh) with its sound on a null sink, unless
+#   NGVR_NESTED=0. The installed INI goes back to the repo's defaults on exit, so a later launch is never in test mode.
 set -uo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
 NAME="${1:?name}"; shift
@@ -14,6 +16,8 @@ D="$GAME/Data/F4SE/Plugins/NGVR-dumps"
 OUT="shots/dumps/$NAME"; mkdir -p "$OUT" logs
 pgrep -f '^Z:.*Fallout4\.exe' >/dev/null && { echo "the game is already running" >&2; exit 1; }
 cp NGVR.ini "$INI"
+restore_ini() { cp NGVR.ini "$INI"; }
+trap restore_ini EXIT
 set_key() { sed -i "s|^$1=.*|$1=$2|" "$INI"; }
 set_key bFakeHeadset 1
 set_key sStartupCommands 'coc SanctuaryExt'
@@ -23,10 +27,15 @@ set_key iDumpFrame 600
 for kv in "$@"; do set_key "${kv%%=*}" "${kv#*=}"; done
 grep -E '^(bFakeHeadset|bStereo|bUseEyeFrustum|iDumpFrame|sStartupCommands|sBackend)=' "$INI" | tr '\n' ' '; echo
 rm -f "$L"; rm -f "$D"/*.bmp 2>/dev/null
-./tools/launch_fo4.sh > "logs/launch-$NAME.out" 2>&1 &
+NESTED_ENV="$PWD/logs/.nested-$NAME.env"; rm -f "$NESTED_ENV"
+if [ "${NGVR_NESTED:-1}" = 1 ]; then
+    NGVR_NESTED_ENV="$NESTED_ENV" setsid ./tools/nested-run.sh "$PWD/tools/launch_fo4.sh" > "logs/launch-$NAME.out" 2>&1 < /dev/null &
+else
+    ./tools/launch_fo4.sh > "logs/launch-$NAME.out" 2>&1 &
+fi
 shot=0
 for i in $(seq 1 240); do
-    if [ $shot = 0 ] && grep -q "stereo: dumped" "$L" 2>/dev/null; then sleep 1; ./tools/shot.sh "$NAME-window" >/dev/null 2>&1 && shot=1; fi
+    if [ $shot = 0 ] && grep -q "stereo: dumped" "$L" 2>/dev/null; then sleep 1; ( [ -f "$NESTED_ENV" ] && { set -a; . "$NESTED_ENV"; set +a; }; ./tools/shot.sh "$NAME-window" ) >/dev/null 2>&1 && shot=1; fi
     grep -q 'debug: .*quitting' "$L" 2>/dev/null && break
     sleep 1
 done

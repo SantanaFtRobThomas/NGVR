@@ -53,6 +53,35 @@ int main()
     // RotZ turns east towards north.
     CHECK(Near(Mul(RotZ(Rad(90)), Vec3{ 1, 0, 0 }), { 0, 1, 0 }));
     CHECK(Near(TrackingToGame({ 0, 0, -2 }), { 0, 2, 0 }));
+    // The raw projection's vertical names are swapped: its "top" is the lower plane (the Quest 2's values through ALVR).
+    {
+        const EyeTangents l = EyeTangentsFromRaw(-1.1504f, 1.0f, -1.1918f, 1.1106f);
+        const EyeTangents r = EyeTangentsFromRaw(-1.0f, 1.1504f, -1.1918f, 1.1106f);
+        CHECK(Near(l.up, 1.1106f));
+        CHECK(Near(l.down, -1.1918f));
+        CHECK(l.up > 0 && l.down < 0);
+
+        // Parallel lines of sight at any infinite depth: the same direction (no divergence) in both eyes.
+        auto tangentAt = [](const EyeTangents& e, const ImagePoint& p) { return e.left + p.u * (e.right - e.left); };
+        const ImagePoint fl = PointAheadInEye(l, -0.0315f, 0), fr = PointAheadInEye(r, 0.0315f, 0);
+        CHECK(Near(tangentAt(l, fl), 0));
+        CHECK(Near(tangentAt(r, fr), 0));
+        CHECK(!Near(fl.u, 0.5f));   // the axis is not the image's centre on this headset
+        CHECK(Near(fl.u + fr.u, 1.0f));
+
+        // At a finite depth the two lines of sight meet at that depth, straight ahead of the head.
+        const float depth = 2.0f;
+        const ImagePoint nl = PointAheadInEye(l, -0.0315f, depth), nr = PointAheadInEye(r, 0.0315f, depth);
+        CHECK(Near(-0.0315f + tangentAt(l, nl) * depth, 0));
+        CHECK(Near(0.0315f + tangentAt(r, nr) * depth, 0));
+        CHECK(nl.u > fl.u);   // converging: the left eye looks a little to the right of its axis
+        CHECK(nr.u < fr.u);
+
+        // Vertically, the point is at the same height in both eyes, on the axis measured down from the upper plane.
+        CHECK(Near(nl.v, nr.v));
+        CHECK(Near(l.up - nl.v * (l.up - l.down), 0));
+    }
+
     std::puts("MathTests: ok");
     return 0;
 }
