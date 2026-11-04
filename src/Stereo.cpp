@@ -248,6 +248,11 @@ namespace ngvr
         std::chrono::steady_clock::time_point g_tImageStart{};
         RE::NiTransform  g_headLocal;              // the camera root's transform before the eyes were applied
         RE::NiFrustum    g_headFrustum;
+        float            g_headFirstPerson[3]{};   // the first-person camera's position before the eyes were applied
+
+        // DrawWorld::Move1stPersonToOrigin (2318293) draws the arms and the weapon in their own space near the world origin,
+        // from a camera that shares the world camera's rotation and frustum but takes its position from these three floats.
+        float* FirstPersonCameraPosition() { return reinterpret_cast<float*>(REL::ID{ 2712911 }.address()); }
 
         math::Mat3 RowsToMat(const RE::NiMatrix3& m)   // NiMatrix3 rows are the local axes: transpose into column form
         {
@@ -267,6 +272,7 @@ namespace ngvr
             if (a_eye < 0) {
                 root->local = g_headLocal;
                 nicam->viewFrustum = g_headFrustum;
+                if (GetSettings().firstPersonPerEye) std::copy_n(g_headFirstPerson, 3, FirstPersonCameraPosition());
             } else {
                 auto* hs = GetHeadset();
                 const auto& s = GetSettings();
@@ -283,6 +289,14 @@ namespace ngvr
                 root->local.translate.x += worldOff.x;
                 root->local.translate.y += worldOff.y;
                 root->local.translate.z += worldOff.z;
+                if (s.firstPersonPerEye) {
+                    // The same offset in the first-person space, or the hands and the gun have no depth at all.
+                    float* fp = FirstPersonCameraPosition();
+                    if (a_eye == 0) std::copy_n(fp, 3, g_headFirstPerson);
+                    fp[0] = g_headFirstPerson[0] + worldOff.x;
+                    fp[1] = g_headFirstPerson[1] + worldOff.y;
+                    fp[2] = g_headFirstPerson[2] + worldOff.z;
+                }
                 // NiFrustum: left/bottom negative, right/top positive, at distance 1.
                 nicam->viewFrustum = g_headFrustum;
                 if (s.useEyeFrustum) {
@@ -600,12 +614,37 @@ namespace ngvr
                 if (t >= ds.dumpAfterSeconds + static_cast<float>(s_flip) * ds.dumpEverySeconds) {
                     auto* mc = RE::MenuCursor::GetSingleton();
                     REX::INFO("flipbook {}: at {:.1f} s, the game's cursor ({} {})", s_flip, t, mc ? mc->cursorPosX : -1, mc ? mc->cursorPosY : -1);
-                    if (auto* p = RE::PlayerCharacter::GetSingleton()) REX::INFO("flipbook {}: the player at ({:.0f} {:.0f}), heading {:.1f}", s_flip, p->data.location.x, p->data.location.y, math::Deg(p->data.angle.z));
+                    if (auto* p = RE::PlayerCharacter::GetSingleton()) {
+                        REX::INFO("flipbook {}: the player at ({:.0f} {:.0f}), heading {:.1f}; weapon state {} drawn {} gun state {}", s_flip, p->data.location.x, p->data.location.y, math::Deg(p->data.angle.z),
+                            static_cast<int>(p->weaponState), p->GetWeaponMagicDrawn(), static_cast<int>(p->gunState));
+                        auto* fp = p->firstPerson3D.get();
+                        auto* tp = p->Get3D(false);
+                        auto* w = fp ? fp->GetObjectByName("WEAPON") : nullptr;
+                        auto* h = fp ? fp->GetObjectByName("RArm_Hand") : nullptr;
+                        auto* cam = RE::PlayerCamera::GetSingleton();
+                        auto* root = cam ? cam->cameraRoot.get() : nullptr;
+                        if (fp) REX::INFO("flipbook {}: first person 3D '{}' culled {} at ({:.1f} {:.1f} {:.1f}); WEAPON {} culled {} at ({:.1f} {:.1f} {:.1f}); RArm_Hand {} at ({:.1f} {:.1f} {:.1f}); camera root at ({:.1f} {:.1f} {:.1f}); third person {}", s_flip, fp->name.c_str(), fp->GetAppCulled(), fp->world.translate.x, fp->world.translate.y, fp->world.translate.z,
+                            w != nullptr, w ? w->GetAppCulled() : false, w ? w->world.translate.x : 0, w ? w->world.translate.y : 0, w ? w->world.translate.z : 0,
+                            h != nullptr, h ? h->world.translate.x : 0, h ? h->world.translate.y : 0, h ? h->world.translate.z : 0,
+                            root ? root->world.translate.x : 0, root ? root->world.translate.y : 0, root ? root->world.translate.z : 0, tp != nullptr);
+                    }
+                    if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
+                        const auto* fpPos = reinterpret_cast<const float*>(REL::ID{ 2712911 }.address());
+                        const auto* fpCam = *reinterpret_cast<RE::NiCamera**>(REL::ID{ 2712915 }.address());
+                        const auto* wCam = RE::Main::WorldRootCamera();
+                        const auto* srcCam = *reinterpret_cast<RE::NiCamera**>(REL::ID{ 2712877 }.address());
+                        if (fpCam && wCam && srcCam) REX::INFO("flipbook {}: world root camera {} source of the first-person frustum {}; frustum l {:.3f} r {:.3f} t {:.3f} b {:.3f}; first-person l {:.3f} r {:.3f} t {:.3f} b {:.3f} near {:.2f} far {:.0f}", s_flip, static_cast<const void*>(wCam), static_cast<const void*>(srcCam),
+                            srcCam->viewFrustum.left, srcCam->viewFrustum.right, srcCam->viewFrustum.top, srcCam->viewFrustum.bottom, fpCam->viewFrustum.left, fpCam->viewFrustum.right, fpCam->viewFrustum.top, fpCam->viewFrustum.bottom, reinterpret_cast<const float*>(&fpCam->viewFrustum)[4], reinterpret_cast<const float*>(&fpCam->viewFrustum)[5]);
+                        REX::INFO("flipbook {}: first-person camera position global ({:.2f} {:.2f} {:.2f}); first-person camera at ({:.2f} {:.2f} {:.2f}); world camera at ({:.2f} {:.2f} {:.2f})", s_flip, fpPos[0], fpPos[1], fpPos[2],
+                            fpCam ? fpCam->world.translate.x : 0, fpCam ? fpCam->world.translate.y : 0, fpCam ? fpCam->world.translate.z : 0,
+                            wCam ? wCam->world.translate.x : 0, wCam ? wCam->world.translate.y : 0, wCam ? wCam->world.translate.z : 0);
+                    }
                     const auto dir = DumpDir();
                     if (auto* rd = RE::BSGraphics::GetRendererData()) {
                         if (auto* pip = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[ds.pipboyTarget].texture)) DumpBmp(pip, dir / std::format("flip{:02}-pip.bmp", s_flip));
                     }
                     if (g_eyeValid[0]) DumpBmp(g_eyeTex[0], dir / std::format("flip{:02}-left.bmp", s_flip));
+                    if (g_eyeValid[1]) DumpBmp(g_eyeTex[1], dir / std::format("flip{:02}-right.bmp", s_flip));
                     ++s_flip;
                 }
             }
