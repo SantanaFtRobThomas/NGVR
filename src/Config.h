@@ -35,6 +35,8 @@ namespace ngvr
         int         eyeWidth = 0, eyeHeight = 0;  // that size; 0 = what the headset recommends
         float       renderScale = 1.0f;     // multiplies the eye size (0.7 for performance, 1.3 for supersampling)
         bool        windowVsync = false;    // keep the window's vsync while a headset is active (0 = the headset paces frames)
+        // [Window]
+        std::string mirror = "right";      // what the game window shows while stereo renders: left, right, or game (its own picture)
         // [Game]
         bool        untieSpeedFromFPS = true;  // remove the engine's 8 ms minimum frame delta (the game runs fast above 125 fps otherwise)
         bool        physicsStepPerFrame = true; // Havok steps once per frame by the frame's length instead of 60 Hz substeps

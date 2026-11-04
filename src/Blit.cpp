@@ -99,7 +99,7 @@ float4 PSMain(VSOut i) : SV_Target
         return ok;
     }
 
-    bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, bool a_srgbEncode)
+    bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, bool a_srgbEncode, const float* a_rect, bool a_clear)
     {
         if (!g_ready || !a_src || !a_dst) return false;
         ID3D11ShaderResourceView* srv = nullptr;
@@ -138,7 +138,9 @@ float4 PSMain(VSOut i) : SV_Target
         ID3D11ShaderResourceView* nullSrv = nullptr;
         a_ctx->PSSetShaderResources(0, 1, &nullSrv);   // in case the destination is still bound as input
         a_ctx->OMSetRenderTargets(1, &rtv, nullptr);
+        if (a_clear) { const float black[4]{ 0, 0, 0, 1 }; a_ctx->ClearRenderTargetView(rtv, black); }
         D3D11_VIEWPORT vp{ 0, 0, static_cast<float>(dd.Width), static_cast<float>(dd.Height), 0, 1 };
+        if (a_rect) { vp.TopLeftX = a_rect[0]; vp.TopLeftY = a_rect[1]; vp.Width = a_rect[2]; vp.Height = a_rect[3]; }
         a_ctx->RSSetViewports(1, &vp);
         a_ctx->IASetInputLayout(nullptr);
         a_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);

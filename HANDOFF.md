@@ -165,7 +165,7 @@ yet separated from the mouse yaw, and no menus in the headset.
 Open, in the order to take them:
 1. The headset check: comfort, scale (`fWorldScale`), whether the eye images line up (IPD offset sign) and whether
    the TAA-off aliasing is tolerable at `fRenderScale=1`.
-2. Phase 2 leftovers: per-eye TAA history or DLAA (now part of `WISHLIST.md` item 1), the window mirror drawn
-   properly. Done: the frame-delta clamp and Havok's one step per frame (`[Game]`), post-load console commands.
+2. Phase 2 leftovers: only per-eye TAA history or DLAA remains (`WISHLIST.md` item 1). Done: the frame-delta clamp
+   and Havok's one step per frame (`[Game]`), the window mirror (`[Window] sMirror`), post-load console commands.
 3. Phase 3: controllers into the game's input, stick locomotion and turning, the UI pass onto a panel with a laser
    (this also gets the HUD into the headset), loading screens, the Pip-Boy.

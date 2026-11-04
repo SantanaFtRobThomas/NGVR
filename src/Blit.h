@@ -10,5 +10,7 @@ namespace ngvr::blit
 {
     bool Init(ID3D11Device* a_device);   // compiles the shaders; false (and logs) if the compiler isn't there
     // a_srgbEncode: write sRGB-encoded 8-bit values from linear input (for ColorSpace_Gamma submission).
-    bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, bool a_srgbEncode);
+    // a_rect: destination rectangle {x, y, w, h} in pixels, the whole target when null; a_clear paints the target
+    // black first (for letterboxing).
+    bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, bool a_srgbEncode, const float* a_rect = nullptr, bool a_clear = false);
 }

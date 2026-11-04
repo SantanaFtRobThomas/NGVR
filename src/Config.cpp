@@ -43,6 +43,7 @@ namespace ngvr
             s.eyeHeight = r.getInt("Stereo", "iEyeHeight", s.eyeHeight);
             s.renderScale = r.getFloat("Stereo", "fRenderScale", s.renderScale);
             s.windowVsync = r.getBool("Stereo", "bWindowVsync", s.windowVsync);
+            s.mirror = config::lower(r.getString("Window", "sMirror", s.mirror));
             s.untieSpeedFromFPS = r.getBool("Game", "bUntieSpeedFromFPS", s.untieSpeedFromFPS);
             s.physicsStepPerFrame = r.getBool("Game", "bPhysicsStepPerFrame", s.physicsStepPerFrame);
             s.dumpFrame = r.getInt("Debug", "iDumpFrame", s.dumpFrame);

@@ -410,6 +410,25 @@ namespace ngvr
                     bb->Release();
                 } else ++g_copyFails;
             }
+            // The window: one eye, letterboxed, instead of the game's own copy (the right eye squashed, with the HUD).
+            if (hs && g_stereoFrame) {
+                const auto& ms = GetSettings();
+                const int eye = ms.mirror == "left" ? 0 : ms.mirror == "right" ? 1 : -1;
+                ID3D11Texture2D* bb = nullptr;
+                if (eye >= 0 && g_eyeValid[eye] && SUCCEEDED(a_sc->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&bb))) && bb) {
+                    D3D11_TEXTURE2D_DESC wd{}, ed{};
+                    bb->GetDesc(&wd); g_eyeTex[eye]->GetDesc(&ed);
+                    // Fit the eye's aspect into the window, centred. The headset's projection is asymmetric, so the
+                    // picture's centre isn't the gaze, but it is the right shape.
+                    const float ww = static_cast<float>(wd.Width), wh = static_cast<float>(wd.Height);
+                    const float ea = static_cast<float>(ed.Width) / static_cast<float>(ed.Height);
+                    float w = ww, h = ww / ea;
+                    if (h > wh) { h = wh; w = wh * ea; }
+                    const float rect[4]{ (ww - w) * 0.5f, (wh - h) * 0.5f, w, h };
+                    blit::Draw(g_context, g_eyeTex[eye], bb, false, rect, true);
+                    bb->Release();
+                }
+            }
             const auto tp0 = std::chrono::steady_clock::now();
             if (hs && !GetSettings().windowVsync) a_sync = 0;   // the headset's WaitGetPoses paces the frame, not the monitor
             const HRESULT hr = g_presentOld(a_sc, a_sync, a_flags);
