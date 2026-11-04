@@ -44,6 +44,23 @@ namespace ngvr
         float       meleePitch = -40, meleeYaw = 0, meleeRoll = 0, meleeX = 0, meleeY = 0, meleeZ = 0;   // the hand on the controller with something swung
         float       adjustHoldSeconds = 2.0f;    // holding both sticks in this long starts and stops adjusting; 0: never
         float       adjustDegreesPerSecond = 15.0f, adjustMetresPerSecond = 0.03f;
+        bool        bodyEnabled = false;          // the third-person model as your own body
+        bool        bodyHideHead = true;          // not the head, which the camera is inside
+        bool        bodyHideWeapon = true;        // not its weapon in the hand, since the first-person one is there
+        bool        bodyArms = true;              // its arms on the controllers too
+        bool        bodyHideHands = true;         // its hands shrunk away, since the first-person ones are there
+        bool        bodyFoldFirstPersonArm = true;// the first-person arm's mesh ends at the elbow, and the body's arm goes on from there
+        float       bodyKneeOut = 0.2f;           // knees go this far out for each unit forward as they bend
+        float       bodyCrouchMost = 45;          // the hips drop this far at most, for a head lower than the model's eyes
+        float       nearUnits = 3;                // the world's near plane; 0 leaves the game's 15
+        float       bodyBack = 8;                 // the root this many units behind the head, along the body's heading
+        float       bodyUp = 0;                   // and this many above the floor
+        float       bodyScale = 0;                // the model's size; 0 measures it from your head at each recentre
+        float       bodyScaleLeast = 0.8f;        // measured, no smaller than this: a body seated lower than this has to crouch
+        float       bodyScaleMost = 1.2f;
+        float       bodyYawDeadzoneDegrees = 20;  // the head turns this far before the body follows
+        float       bodyYawDegreesPerSecond = 360;
+        float       bodySelfieMetres = 0;         // above 0: the body stands this far ahead, facing you
         std::string pickHand = "right";          // what you activate is what this hand points at: right, left, or head for the game's own
         bool        viewRecoil = false;          // the game's kick to the view; off, the kick is the gun's alone
         float       recoilPitchDegrees = 4.0f, recoilBack = 1.0f, recoilReturnSeconds = 0.07f;   // the gun's kick for a weapon of the reference size
@@ -168,6 +185,7 @@ namespace ngvr
         float       loadedDelaySeconds = 3;
         bool        dumpFirstPersonTree = false;  // log the first-person skeleton at the first flipbook frame
         bool        logActivate = false;   // the prompt's text and what you carry into the log as they change
+        bool        dumpBody = false;      // the player's third- and first-person models into the log at the flipbook's frames
         bool        dumpHudMovie = false;  // the HUD movie's display tree into the log at each flipbook frame
         std::string watchActor;            // hex reference id, or nearest, logged once a second: where it is and its health
         std::string laterCommands;         // a second batch, for what needs the first batch to have taken effect (equipping what was added)

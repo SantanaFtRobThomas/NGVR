@@ -1,6 +1,7 @@
 #pragma once
 // Hands.h - the first-person arms and weapon on the controllers, and shots from the muzzle.
 #include "Headset.h"
+#include "HandLogic.h"
 
 namespace ngvr::hands
 {
@@ -15,6 +16,17 @@ namespace ngvr::hands
 
     // Lays the first-person skeleton under the head and the hands on the controllers, for this frame's picture. Call before the eyes are rendered.
     void Update(const Frame& a_frame);
+
+    // Where this frame's head and hands are, in first-person space, for the body. Render thread.
+    struct Targets
+    {
+        bool valid = false;
+        math::Vec3 head;
+        float heading = 0;
+        bool tracked[2]{ false, false };
+        Xform hand[2];
+    };
+    const Targets& LastTargets();
 
     // True when Update has posed the skeleton this frame: the first-person camera then belongs at the head, in a_out (first-person space).
     bool FirstPersonHead(float a_out[3]);

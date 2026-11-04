@@ -14,6 +14,8 @@ namespace ngvr
     // Makes where the head is and the way it faces the player's, at the next camera update.
     void RequestRecentre();
     // The way the player faces in tracking space (clockwise from -z, radians), for turning the stick.
+    // How many times the view has been recentred: a load, the chord. You're standing as you mean to play, for anything measured from that.
+    int Recentres();
     float PlayYaw();
     // The heading the headset's forward was laid onto at the last camera update (clockwise from north, radians).
     float PlayHeading();

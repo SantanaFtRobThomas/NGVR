@@ -77,6 +77,7 @@ namespace ngvr
         math::PlayAnchor  g_anchor;
         bool              g_anchorSet = false;
         std::atomic<bool> g_recentre{ false };
+        std::atomic<int>   g_recentres{ 0 };
         std::atomic<float> g_playYaw{ 0 };
         std::atomic<float> g_playHeading{ 0 };
 
@@ -110,6 +111,7 @@ namespace ngvr
             if (!g_anchorSet || g_recentre.exchange(false)) {
                 g_anchor = math::AnchorAt(pose.pos[0], pose.pos[2], hmd);
                 g_anchorSet = true;
+                ++g_recentres;
                 REX::INFO("camera: recentred at ({:.2f} {:.2f}) in the room, facing {:.0f} degrees", g_anchor.x, g_anchor.z, math::Deg(g_anchor.yaw));
             }
 
@@ -199,6 +201,7 @@ namespace ngvr
     }
 
     void RequestRecentre() { g_recentre = true; }
+    int Recentres() { return g_recentres; }
     float PlayYaw() { return g_playYaw; }
     float PlayHeading() { return g_playHeading; }
 

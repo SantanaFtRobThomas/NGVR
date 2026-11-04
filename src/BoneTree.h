@@ -1,0 +1,33 @@
+#pragma once
+// BoneTree.h - a skeleton's flat bone table, and an arm laid on it. Both the first-person and the third-person model have one.
+#include "HandLogic.h"
+
+namespace ngvr::hands
+{
+    namespace m = math;
+
+    Xform ToXform(const RE::NiTransform& a_t);
+    void FromXform(const Xform& a_x, RE::NiTransform& a_t);
+
+    int FindBone(const RE::BSFlattenedBoneTree* a_tree, const char* a_name);
+    Xform LocalOf(const RE::BSFlattenedBoneTree* a_tree, int a_i);
+    Xform WorldOf(const RE::BSFlattenedBoneTree* a_tree, int a_i);
+    void PutLocal(RE::BSFlattenedBoneTree* a_tree, int a_i, const Xform& a_local);
+
+    struct Arm
+    {
+        int collar = -1, upper = -1, fore1 = -1, fore2 = -1, fore3 = -1, hand = -1;
+        float upperLength = 0, foreLength = 0;
+        Xform collarAtRest, upperAtRest;   // as found, to undo a fold
+    };
+
+    // A side's arm on this skeleton, 0 left, 1 right; upper -1 if bones are missing.
+    Arm ArmOf(const RE::BSFlattenedBoneTree* a_tree, int a_side);
+
+    // Puts a folded arm's shoulder back, before the tree's update that PoseArm reads.
+    void UnfoldArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm);
+
+    // The elbow solved, the arm laid from the shoulder to a_hand, in the tree's world. a_body is the body's rotation, for the elbow's hint.
+    // a_fold: the collarbone and upper arm are shrunk into the elbow, so that a mesh on them ends there.
+    void PoseArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm, int a_side, const Xform& a_hand, const m::Mat3& a_body, bool a_fold = false);
+}

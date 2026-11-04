@@ -11,6 +11,7 @@
 //
 // The arm solve follows the idea of FRIK's Skeleton::setArms (Fallout 4 VR Body, GPL-3.0); see HandLogic.h.
 #include "Hands.h"
+#include "BoneTree.h"
 #include "Camera.h"
 #include "Config.h"
 #include "HandLogic.h"
@@ -25,55 +26,12 @@ namespace ngvr::hands
         std::atomic<bool> g_active{ false };
         float             g_head[3]{};
 
-        Xform ToXform(const RE::NiTransform& a_t)
-        {
-            Xform x;
-            for (int i = 0; i < 3; ++i) { x.r.m[0][i] = a_t.rotate.entry[i].x; x.r.m[1][i] = a_t.rotate.entry[i].y; x.r.m[2][i] = a_t.rotate.entry[i].z; }
-            x.t = { a_t.translate.x, a_t.translate.y, a_t.translate.z };
-            x.s = a_t.scale;
-            return x;
-        }
-
-        void FromXform(const Xform& a_x, RE::NiTransform& a_t)
-        {
-            for (int i = 0; i < 3; ++i) { a_t.rotate.entry[i].x = a_x.r.m[0][i]; a_t.rotate.entry[i].y = a_x.r.m[1][i]; a_t.rotate.entry[i].z = a_x.r.m[2][i]; }
-            a_t.translate = { a_x.t.x, a_x.t.y, a_x.t.z };
-            a_t.scale = a_x.s;
-        }
-
-        struct Arm { int upper = -1, fore1 = -1, fore2 = -1, fore3 = -1, hand = -1; float upperLength = 0, foreLength = 0; };
         struct Bones
         {
             RE::BSFlattenedBoneTree* tree = nullptr;
             Arm arm[2];
             int camera = -1, weapon = -1;
         };
-
-        int FindBone(const RE::BSFlattenedBoneTree* a_tree, const char* a_name)
-        {
-            for (int i = 0; i < a_tree->boneCount; ++i) {
-                if (_stricmp(a_tree->bone[i].name.c_str(), a_name) == 0) return i;
-            }
-            return -1;
-        }
-
-        Xform LocalOf(const RE::BSFlattenedBoneTree* a_tree, int a_i)
-        {
-            const auto& b = a_tree->bone[a_i];
-            return ToXform(b.node ? b.node->local : b.local);
-        }
-
-        Xform WorldOf(const RE::BSFlattenedBoneTree* a_tree, int a_i)
-        {
-            const auto& b = a_tree->bone[a_i];
-            return ToXform(b.node ? b.node->world : b.world);
-        }
-
-        void PutLocal(RE::BSFlattenedBoneTree* a_tree, int a_i, const Xform& a_local)
-        {
-            auto& b = a_tree->bone[a_i];
-            FromXform(a_local, b.node ? b.node->local : b.local);
-        }
 
         // The bones of this skeleton, found once. A new skeleton comes with a new tree (a load, power armor).
         Bones& BonesOf(RE::BSFlattenedBoneTree* a_tree)
@@ -84,14 +42,9 @@ namespace ngvr::hands
             s.tree = a_tree;
             s.camera = FindBone(a_tree, "Camera");
             s.weapon = FindBone(a_tree, "Weapon");
-            const char* const names[2][5] = { { "LArm_UpperArm", "LArm_ForeArm1", "LArm_ForeArm2", "LArm_ForeArm3", "LArm_Hand" }, { "RArm_UpperArm", "RArm_ForeArm1", "RArm_ForeArm2", "RArm_ForeArm3", "RArm_Hand" } };
             for (int i = 0; i < 2; ++i) {
-                auto& a = s.arm[i];
-                a.upper = FindBone(a_tree, names[i][0]); a.fore1 = FindBone(a_tree, names[i][1]); a.fore2 = FindBone(a_tree, names[i][2]); a.fore3 = FindBone(a_tree, names[i][3]); a.hand = FindBone(a_tree, names[i][4]);
-                if (a.upper < 0 || a.fore1 < 0 || a.fore2 < 0 || a.fore3 < 0 || a.hand < 0) { REX::WARN("hands: arm {} of this skeleton has missing bones", i); a.upper = -1; continue; }
-                a.upperLength = m::Length(LocalOf(a_tree, a.fore1).t);
-                a.foreLength = m::Length(LocalOf(a_tree, a.fore2).t) + m::Length(LocalOf(a_tree, a.fore3).t) + m::Length(LocalOf(a_tree, a.hand).t);
-                REX::INFO("hands: arm {}: upper {:.1f}, forearm {:.1f} units", i, a.upperLength, a.foreLength);
+                s.arm[i] = ArmOf(a_tree, i);
+                if (s.arm[i].upper >= 0) REX::INFO("hands: arm {}: upper {:.1f}, forearm {:.1f} units", i, s.arm[i].upperLength, s.arm[i].foreLength);
             }
             REX::INFO("hands: skeleton of {} bones; camera bone {}, weapon bone {}", a_tree->boneCount, s.camera, s.weapon);
             return s;
@@ -126,6 +79,7 @@ namespace ngvr::hands
         std::mutex g_gripMutex;
         Grip g_heldGrip;                           // the weapon in hand now
         std::atomic<bool> g_adjusting{ false };
+        Targets g_targets;                         // render thread only
         std::atomic<bool> g_gunDrawn{ false };     // a gun is out, so the pick goes along its barrel; a bat's adjusted grip doesn't move the pick
         std::atomic<bool> g_blockPad{ false };     // adjusting, or a button pressed for it still down: it mustn't reach the game when it stops
         std::map<std::string, Grip> g_savedGrips;
@@ -214,45 +168,6 @@ namespace ngvr::hands
                 handInGun.r = m::FromColumns(mirror(m::Column(handInGun.r, 0)), mirror(m::Column(handInGun.r, 1)), m::Scale(mirror(m::Column(handInGun.r, 2)), -1));
             }
             return handInGun;
-        }
-
-        void PoseArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm, int a_side, const Xform& a_hand, const m::Mat3& a_body)
-        {
-            const auto& s = GetSettings();
-            const int parent = a_tree->bone[a_arm.upper].parent;
-            if (parent < 0) return;
-            const Xform parentWorld = WorldOf(a_tree, parent);
-            const m::Vec3 shoulder = WorldOf(a_tree, a_arm.upper).t;
-            const float sign = a_side == 1 ? 1.0f : -1.0f;
-            const m::Vec3 hint = m::Mul(a_body, m::Vec3{ sign * s.elbowOut, -s.elbowBack, -s.elbowDown });
-            const m::Vec3 elbow = SolveElbow(shoulder, a_hand.t, a_arm.upperLength * s.armScale, a_arm.foreLength * s.armScale, hint);
-
-            const m::Vec3 ux = m::Normalized(m::Sub(elbow, shoulder));
-            const m::Vec3 fx = m::Normalized(m::Sub(a_hand.t, elbow));
-            // An arm's bones bend towards their own +y and hinge about +z (measured on both arms).
-            m::Vec3 inner = m::Sub(fx, m::Scale(ux, m::Dot(fx, ux)));
-            if (m::Length(inner) < 1e-3f) inner = m::Sub(m::Scale(hint, -1), m::Scale(ux, m::Dot(hint, ux) * -1));
-            inner = m::Normalized(inner);
-            const m::Vec3 hinge = m::Cross(ux, inner);
-            const m::Mat3 upperRot = m::FromColumns(ux, inner, hinge);
-            const m::Mat3 foreRot = m::FromColumns(fx, m::Cross(hinge, fx), hinge);
-
-            // The wrist's roll against the forearm, some of it taken up along the forearm. At rest the hand lies a quarter turn round from the forearm (right +, left -).
-            const m::Mat3 neutral = RollX(foreRot, sign * m::Rad(90));
-            const float roll = RollBetween(neutral, a_hand.r, 1) * s.forearmTwist * 0.5f;
-            const m::Mat3 fore2Rot = RollX(foreRot, roll);
-            const m::Mat3 fore3Rot = RollX(fore2Rot, roll);
-
-            const float forearm = m::Length(m::Sub(a_hand.t, elbow));
-            const Xform upperWorld{ upperRot, shoulder, 1 };
-            const Xform fore1World{ foreRot, elbow, 1 };
-            const Xform fore2World{ fore2Rot, m::Add(elbow, m::Scale(fx, forearm / 3)), 1 };
-            const Xform fore3World{ fore3Rot, m::Add(elbow, m::Scale(fx, forearm * 2 / 3)), 1 };
-            PutLocal(a_tree, a_arm.upper, Compose(Inverse(parentWorld), upperWorld));
-            PutLocal(a_tree, a_arm.fore1, Compose(Inverse(upperWorld), fore1World));
-            PutLocal(a_tree, a_arm.fore2, Compose(Inverse(fore1World), fore2World));
-            PutLocal(a_tree, a_arm.fore3, Compose(Inverse(fore2World), fore3World));
-            PutLocal(a_tree, a_arm.hand, Compose(Inverse(fore3World), a_hand));
         }
 
         // The node a shot leaves from, under the weapon node, or null when this isn't a gun.
@@ -379,6 +294,14 @@ namespace ngvr::hands
 
     void OnGameData()
     {
+        if (const float near3 = GetSettings().nearUnits; near3 > 0) {
+            auto* settings = RE::INISettingCollection::GetSingleton();
+            if (auto* setting = settings ? settings->GetSetting("fNearDistance:Display") : nullptr) {
+                auto* value = reinterpret_cast<float*>(reinterpret_cast<std::uint8_t*>(setting) + 8);   // a Setting is { vtable, value, name }
+                REX::INFO("camera: the near plane from {} to {} units", *value, near3);
+                *value = near3;
+            } else REX::WARN("camera: fNearDistance:Display not found");
+        }
         LoadGrips();
         const auto& s = GetSettings();
         auto* handler = RE::TESDataHandler::GetSingleton();
@@ -441,6 +364,7 @@ namespace ngvr::hands
         if (!tree) return;
         auto& bones = BonesOf(tree);
         if (bones.camera < 0) return;
+        g_targets = {};
 
         // The head in first-person space: world minus the player's location.
         const m::Vec3 headAt{ root->world.translate.x - player->data.location.x, root->world.translate.y - player->data.location.y, root->world.translate.z - player->data.location.z };
@@ -454,6 +378,8 @@ namespace ngvr::hands
         Xform local = skeleton;
         if (fp->parent) local = Compose(Inverse(ToXform(fp->parent->world)), skeleton);
         FromXform(local, fp->local);
+        const bool fold = s.bodyEnabled && s.bodyArms && s.bodyFoldFirstPersonArm;
+        for (const auto& arm : bones.arm) UnfoldArm(tree, arm);
         RE::NiUpdateData data;
         fp->UpdateDownwardPass(data, 0);
 
@@ -574,13 +500,20 @@ namespace ngvr::hands
             Xform handAt;
             if (i == 1 && gun) handAt = Compose(gunAt, Inverse(LocalOf(tree, bones.weapon)));   // wherever the animation holds it against the gun
             else handAt = Compose(gunAt, HandOnGun(i));
-            PoseArm(tree, arm, i, handAt, body);
+            PoseArm(tree, arm, i, handAt, body, fold);
+            g_targets.tracked[i] = true;
+            g_targets.hand[i] = handAt;
         }
         fp->UpdateDownwardPass(data, 0);
 
         g_head[0] = headAt.x; g_head[1] = headAt.y; g_head[2] = headAt.z;
+        g_targets.valid = true;
+        g_targets.head = headAt;
+        g_targets.heading = heading;
         g_active = true;
     }
+
+    const Targets& LastTargets() { return g_targets; }
 
     bool FirstPersonHead(float a_out[3])
     {

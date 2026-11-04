@@ -1,6 +1,7 @@
 #include <map>
 #include "Stereo.h"
 #include "Camera.h"
+#include "Body.h"
 #include "Hands.h"
 #include "HandHud.h"
 #include "Input.h"
@@ -372,6 +373,28 @@ namespace ngvr
 
         // [Debug] sWatchActor: what's being shot at, logged once a second while testing shots. "nearest" locks on to the actor
         // nearest the player after ten seconds, and goes on watching it, even dead.
+        // The third-person model, for the body: what's there while the camera is in first person. Test aid.
+        void LogTree(RE::NiAVObject* a_node, int a_depth, int a_most, int& a_budget)
+        {
+            if (!a_node || a_budget-- <= 0) return;
+            const auto& t = a_node->world.translate;
+            REX::INFO("body: {:{}}'{}' flags {:#x} at ({:.1f} {:.1f} {:.1f}){}", "", a_depth * 2, a_node->name.c_str(), a_node->flags.flags, t.x, t.y, t.z, a_node->IsNode() ? "" : " (leaf)");
+            if (a_depth >= a_most) return;
+            if (auto* node = a_node->IsNode()) for (auto& child : node->children) LogTree(child.get(), a_depth + 1, a_most, a_budget);
+        }
+
+        void DumpBody()
+        {
+            auto* me = RE::PlayerCharacter::GetSingleton();
+            if (!me) return;
+            for (const bool first : { false, true }) {
+                auto* root = me->Get3D(first);
+                REX::INFO("body: {} person root {:#x}", first ? "first" : "third", reinterpret_cast<std::uintptr_t>(root));
+                int budget = 60;
+                LogTree(root, 0, 3, budget);
+            }
+        }
+
         // What you carry, as it changes: the proof that an activation took something.
         void WatchInventory()
         {
@@ -452,6 +475,7 @@ namespace ngvr
             g_pollsAtWorldStart = InputPollCount();
             g_renderFrame = GetLatestFrame();
             if (g_stereoFrame) hands::Update(g_renderFrame);
+            body::Update();
             if (g_stereoFrame) handhud::Update();
             WatchActor();
             WatchInventory();
@@ -753,6 +777,7 @@ namespace ngvr
                             root ? root->world.translate.x : 0, root ? root->world.translate.y : 0, root ? root->world.translate.z : 0, tp != nullptr);
                     }
                     if (ds.dumpHudMovie) handhud::DumpMovie();
+                    if (ds.dumpBody) DumpBody();
                     if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
                         const auto* fpPos = reinterpret_cast<const float*>(REL::ID{ 2712911 }.address());
                         const auto* fpCam = *reinterpret_cast<RE::NiCamera**>(REL::ID{ 2712915 }.address());
