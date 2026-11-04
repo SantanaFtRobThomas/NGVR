@@ -2,6 +2,7 @@
 #include "Camera.h"
 #include "Config.h"
 #include "Debug.h"
+#include "GameSpeed.h"
 #include "Headset.h"
 #include "RenderTargets.h"
 #include "Stereo.h"
@@ -70,6 +71,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     // The headset is opened now, before the renderer exists, so its eye size is known when the render targets are made.
     ngvr::InitHeadset();
     ngvr::InstallRenderTargetHooks();
+    ngvr::InstallGameSpeedPatches();
     REX::INFO("NGVR loaded");
     return true;
 }

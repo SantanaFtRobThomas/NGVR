@@ -35,6 +35,8 @@ namespace ngvr
         int         eyeWidth = 0, eyeHeight = 0;  // that size; 0 = what the headset recommends
         float       renderScale = 1.0f;     // multiplies the eye size (0.7 for performance, 1.3 for supersampling)
         bool        windowVsync = false;    // keep the window's vsync while a headset is active (0 = the headset paces frames)
+        // [Game]
+        bool        untieSpeedFromFPS = true;  // remove the engine's 8 ms minimum frame delta (the game runs fast above 125 fps otherwise)
         // [Debug]
         int         dumpFrame = 0;         // write NGVR-dumps/*.bmp at this world render (counted in play, not at menus; 0 = never)
         bool        dumpTargets = false;   // also dump every large render target after Imagespace at that frame

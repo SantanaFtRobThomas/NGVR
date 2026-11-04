@@ -1,6 +1,7 @@
 #include "Stereo.h"
 #include "Camera.h"
 #include "Config.h"
+#include "GameSpeed.h"
 #include "Debug.h"
 #include "Blit.h"
 #include "Headset.h"
@@ -441,8 +442,8 @@ namespace ngvr
                 REX::INFO("stereo: frame {} present {:#x} on thread {}; world renders {} on thread {}; copy fails {} submit fails {}; pose {} ({:.2f} {:.2f} {:.2f})",
                     g_frames, static_cast<unsigned>(hr), REX::W32::GetCurrentThreadId(), g_worldFrames, g_worldThread.load(), g_copyFails, g_submitFails,
                     p.valid ? "valid" : "invalid", p.pos[0], p.pos[1], p.pos[2]);
-                REX::INFO("timing: frame {:.2f} ms ({:.1f} fps) over {} frames; world L {:.2f} + image L {:.2f} + world R {:.2f} + image R {:.2f}; present {:.2f}, pose wait {:.2f}",
-                    g_tFrame.avg(), g_tFrame.avg() > 0 ? 1000.0 / g_tFrame.avg() : 0.0, g_tFrame.n, g_tWorld0.avg(), g_tImage0.avg(), g_tWorld1.avg(), g_tImage1.avg(), g_tPresent.avg(), g_tWait.avg());
+                REX::INFO("timing: frame {:.2f} ms ({:.1f} fps) over {} frames; world L {:.2f} + image L {:.2f} + world R {:.2f} + image R {:.2f}; present {:.2f}, pose wait {:.2f}; game clock {:.1f} s/s",
+                    g_tFrame.avg(), g_tFrame.avg() > 0 ? 1000.0 / g_tFrame.avg() : 0.0, g_tFrame.n, g_tWorld0.avg(), g_tImage0.avg(), g_tWorld1.avg(), g_tImage1.avg(), g_tPresent.avg(), g_tWait.avg(), GameClockRate());
                 for (auto* st : { &g_tFrame, &g_tWorld0, &g_tImage0, &g_tWorld1, &g_tImage1, &g_tWait, &g_tPresent }) st->reset();
             }
             return hr;

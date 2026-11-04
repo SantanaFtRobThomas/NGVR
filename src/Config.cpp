@@ -43,6 +43,7 @@ namespace ngvr
             s.eyeHeight = r.getInt("Stereo", "iEyeHeight", s.eyeHeight);
             s.renderScale = r.getFloat("Stereo", "fRenderScale", s.renderScale);
             s.windowVsync = r.getBool("Stereo", "bWindowVsync", s.windowVsync);
+            s.untieSpeedFromFPS = r.getBool("Game", "bUntieSpeedFromFPS", s.untieSpeedFromFPS);
             s.dumpFrame = r.getInt("Debug", "iDumpFrame", s.dumpFrame);
             s.dumpTargets = r.getBool("Debug", "bDumpTargets", s.dumpTargets);
             s.markBackBuffer = r.getBool("Debug", "bMarkBackBuffer", s.markBackBuffer);
