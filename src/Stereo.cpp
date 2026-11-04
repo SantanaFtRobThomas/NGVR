@@ -1,6 +1,8 @@
 #include "Stereo.h"
 #include "Camera.h"
 #include "Hands.h"
+#include "HandHud.h"
+#include "Input.h"
 #include "Config.h"
 #include "GameSpeed.h"
 #include "Debug.h"
@@ -244,6 +246,7 @@ namespace ngvr
         ID3D11Texture2D* g_eyeTex[2]{};
         bool             g_eyeValid[2]{};
         bool             g_stereoFrame = false;   // this frame is being rendered per eye
+        std::uint64_t    g_pollsAtWorldStart = 0;
         int              g_eyeIndex = 0;
         std::uint64_t    g_stereoFrames = 0, g_stereoLogged = 0;
         std::chrono::steady_clock::time_point g_tImageStart{};
@@ -363,6 +366,44 @@ namespace ngvr
             }
         }
 
+        // [Debug] sWatchActor: what's being shot at, logged once a second while testing shots. "nearest" locks on to the actor
+        // nearest the player after ten seconds, and goes on watching it, even dead.
+        void WatchActor()
+        {
+            const auto& which = GetSettings().watchActor;
+            if (which.empty()) return;
+            static auto s_next = std::chrono::steady_clock::time_point{};
+            const auto now = std::chrono::steady_clock::now();
+            if (now < s_next) return;
+            s_next = now + std::chrono::seconds(1);
+            auto* me = RE::PlayerCharacter::GetSingleton();
+            if (!me || !me->Get3D()) return;
+            static std::uint32_t s_locked = 0;
+            RE::TESObjectREFR* ref = nullptr;
+            if (which == "nearest") {
+                if (s_locked) {
+                    ref = RE::TESForm::GetFormByID<RE::TESObjectREFR>(s_locked);
+                } else if (auto* lists = RE::ProcessLists::GetSingleton()) {
+                    float best = 1e12f;
+                    for (const auto& h : lists->highActorHandles) {
+                        auto a = h.get();
+                        if (!a || a.get() == me) continue;
+                        const float dx = a->data.location.x - me->data.location.x, dy = a->data.location.y - me->data.location.y;
+                        if (dx * dx + dy * dy < best) { best = dx * dx + dy * dy; ref = a.get(); }
+                    }
+                    static int s_ticks = 0;   // what the console placed has arrived by the tenth second
+                    if (ref && ++s_ticks >= 10) s_locked = ref->GetFormID();
+                }
+            } else {
+                ref = RE::TESForm::GetFormByID<RE::TESObjectREFR>(static_cast<std::uint32_t>(std::strtoul(which.c_str(), nullptr, 16)));
+            }
+            if (!ref) return;
+            auto* actor = ref->As<RE::Actor>();
+            auto* avs = RE::ActorValue::GetSingleton();
+            REX::INFO("watch: {:08X} at ({:.1f} {:.1f} {:.1f}); health {:.1f}; player at ({:.1f} {:.1f} {:.1f}) heading {:.1f}", ref->GetFormID(), ref->data.location.x, ref->data.location.y, ref->data.location.z,
+                actor && avs && avs->health ? actor->GetActorValue(*avs->health) : -1.0f, me->data.location.x, me->data.location.y, me->data.location.z, me->data.angle.z * 57.29578f);
+        }
+
         void HookedRenderPreUI()
         {
             ++g_worldFrames;
@@ -379,7 +420,9 @@ namespace ngvr
             auto* hs = GetHeadset();
             const auto& s = GetSettings();
             g_stereoFrame = s.stereo && hs && g_device;
+            g_pollsAtWorldStart = InputPollCount();
             if (g_stereoFrame) hands::Update(GetLatestFrame());
+            WatchActor();
             ApplyPrecullMode(g_stereoFrame);
             if (!g_stereoFrame) {
                 (*g_renderHook)();
@@ -467,6 +510,11 @@ namespace ngvr
                 CopyWorldTargetTo(g_eyeTex[1], g_eyeValid[1], 1);
                 ApplyEye(-1);
                 g_tImage1.add(Ms(g_tImageStart, std::chrono::steady_clock::now()));
+                // Does the game's update run alongside the world's render? Poses written here race with it if so.
+                static std::uint32_t s_frames = 0, s_overlapped = 0;
+                ++s_frames;
+                if (InputPollCount() != g_pollsAtWorldStart) ++s_overlapped;
+                if (s_frames == 600) { REX::INFO("stereo: the game read the pad during {} of the last {} world renders", s_overlapped, s_frames); s_frames = s_overlapped = 0; }
                 if (g_stereoFrames == 1 || g_stereoFrames % 1200 == 0) {
                     // DrawWorld::Begin (0x1421f0ac0) takes the frame's camera from the global at 0x143e62218 (Address Library
                     // 2712878) and gives its frustum to the culling processes at 0x143e622a8 / 0x143e622b0 (2712909 / 2712910).
@@ -672,13 +720,7 @@ namespace ngvr
                             h != nullptr, h ? h->world.translate.x : 0, h ? h->world.translate.y : 0, h ? h->world.translate.z : 0,
                             root ? root->world.translate.x : 0, root ? root->world.translate.y : 0, root ? root->world.translate.z : 0, tp != nullptr);
                     }
-                    if (!ds.watchActor.empty()) {
-                        // [Debug] sWatchActor: a reference to watch while testing shots.
-                        auto* ref = RE::TESForm::GetFormByID<RE::TESObjectREFR>(static_cast<std::uint32_t>(std::strtoul(ds.watchActor.c_str(), nullptr, 16)));
-                        auto* actor = ref ? ref->As<RE::Actor>() : nullptr;
-                        auto* avs = RE::ActorValue::GetSingleton();
-                        if (ref) REX::INFO("flipbook {}: watching {}: at ({:.1f} {:.1f} {:.1f}); health {:.1f}", s_flip, ds.watchActor, ref->data.location.x, ref->data.location.y, ref->data.location.z, actor && avs && avs->health ? actor->GetActorValue(*avs->health) : -1.0f);
-                    }
+                    if (ds.dumpHudMovie) handhud::DumpMovie();
                     if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
                         const auto* fpPos = reinterpret_cast<const float*>(REL::ID{ 2712911 }.address());
                         const auto* fpCam = *reinterpret_cast<RE::NiCamera**>(REL::ID{ 2712915 }.address());

@@ -28,7 +28,7 @@ namespace ngvr
         GetCapsFn  g_getCapsOld = nullptr;
         std::uint32_t g_packet = 1;
         XINPUT_GAMEPAD g_lastPad{};
-        std::uint64_t g_polls = 0;
+        std::atomic<std::uint64_t> g_polls{ 0 };
 
         // The twelve VR controls, in the order of Settings::map, as (hand, button bit) pairs.
         struct Control { int hand; std::uint32_t bit; };
@@ -128,11 +128,11 @@ namespace ngvr
                 if (pad.sThumbLX == 0 && pad.sThumbLY == 0) { pad.sThumbLX = real.Gamepad.sThumbLX; pad.sThumbLY = real.Gamepad.sThumbLY; }
                 if (pad.sThumbRX == 0 && pad.sThumbRY == 0) { pad.sThumbRX = real.Gamepad.sThumbRX; pad.sThumbRY = real.Gamepad.sThumbRY; }
             }
-            if (GetSettings().logShots && (pad.bRightTrigger != g_lastPad.bRightTrigger || pad.bLeftTrigger != g_lastPad.bLeftTrigger)) REX::INFO("input: triggers now {}/{} (poll {})", pad.bLeftTrigger, pad.bRightTrigger, g_polls);
+            if (GetSettings().logShots && (pad.bRightTrigger != g_lastPad.bRightTrigger || pad.bLeftTrigger != g_lastPad.bLeftTrigger)) REX::INFO("input: triggers now {}/{} (poll {})", pad.bLeftTrigger, pad.bRightTrigger, g_polls.load());
             if (std::memcmp(&pad, &g_lastPad, sizeof pad) != 0) { ++g_packet; g_lastPad = pad; }
             a_state->dwPacketNumber = g_packet;
             a_state->Gamepad = pad;
-            if (g_polls == 1 || g_polls % 36000 == 0) REX::INFO("input: {} XInput polls; buttons {:#06x} L ({},{}) R ({},{}) triggers {}/{}", g_polls, pad.wButtons, pad.sThumbLX, pad.sThumbLY, pad.sThumbRX, pad.sThumbRY, pad.bLeftTrigger, pad.bRightTrigger);
+            if (const auto polls = g_polls.load(); polls == 1 || polls % 36000 == 0) REX::INFO("input: {} XInput polls; buttons {:#06x} L ({},{}) R ({},{}) triggers {}/{}", g_polls.load(), pad.wButtons, pad.sThumbLX, pad.sThumbLY, pad.sThumbRX, pad.sThumbRY, pad.bLeftTrigger, pad.bRightTrigger);
             return ERROR_SUCCESS_;
         }
 
@@ -200,4 +200,5 @@ namespace ngvr
         REX::INFO("input: XInput imports (by ordinal) hooked: GetState {:#x} SetState {:#x} GetCapabilities {:#x}", a, b, c);
         return a != 0;
     }
+    std::uint64_t InputPollCount() { return g_polls; }
 }

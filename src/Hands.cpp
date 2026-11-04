@@ -228,6 +228,14 @@ namespace ngvr::hands
             const m::Vec3 from = m::Add(m::Vec3{ root->world.translate.x, root->world.translate.y, root->world.translate.z }, at.t);
             const m::Vec3 along = m::Column(at.r, 1);
             const auto angles = AnglesFor(along);
+            if (s.logShots) {
+                // The muzzle as the last frame drew it, in world space, to show the shot leaves the gun that's on show.
+                const auto& w = muzzle->world;
+                const m::Vec3 drawn{ w.translate.x + player->data.location.x, w.translate.y + player->data.location.y, w.translate.z + player->data.location.z };
+                const m::Vec3 drawnAlong{ w.rotate.entry[1].x, w.rotate.entry[1].y, w.rotate.entry[1].z };
+                const auto da = AnglesFor(drawnAlong);
+                REX::INFO("hands: shot {}: drawn muzzle ({:.1f} {:.1f} {:.1f}) heading {:.1f} pitch {:.1f}", g_shots, drawn.x, drawn.y, drawn.z, m::Deg(da.z), m::Deg(da.x));
+            }
             if (s.logShots || g_shots < 3) {
                 REX::INFO("hands: shot {}: game's origin ({:.1f} {:.1f} {:.1f}) heading {:.1f} pitch {:.1f}; from the muzzle ({:.1f} {:.1f} {:.1f}) heading {:.1f} pitch {:.1f}", g_shots,
                     a_data->origin.x, a_data->origin.y, a_data->origin.z, m::Deg(a_data->zAngle), m::Deg(a_data->xAngle), from.x, from.y, from.z, m::Deg(angles.z), m::Deg(angles.x));

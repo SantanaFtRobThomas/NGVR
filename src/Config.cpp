@@ -166,6 +166,7 @@ namespace ngvr
             s.loadedCommands = r.getString("Debug", "sLoadedCommands", s.loadedCommands);
             s.loadedDelaySeconds = r.getFloat("Debug", "fLoadedDelaySeconds", s.loadedDelaySeconds);
             s.dumpFirstPersonTree = r.getBool("Debug", "bDumpFirstPersonTree", s.dumpFirstPersonTree);
+            s.dumpHudMovie = r.getBool("Debug", "bDumpHudMovie", s.dumpHudMovie);
             s.watchActor = r.getString("Debug", "sWatchActor", s.watchActor);
             s.laterCommands = r.getString("Debug", "sLaterCommands", s.laterCommands);
             s.laterDelaySeconds = r.getFloat("Debug", "fLaterDelaySeconds", s.laterDelaySeconds);

@@ -5,4 +5,6 @@
 namespace ngvr
 {
     bool InstallInputHooks();   // at plugin load, before the game polls
+    // How many times the game has read the pad: once a frame, on its update thread.
+    std::uint64_t InputPollCount();
 }

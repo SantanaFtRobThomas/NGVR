@@ -136,7 +136,8 @@ namespace ngvr
         std::string loadedCommands;        // console commands run this long after a game has loaded (new or saved)
         float       loadedDelaySeconds = 3;
         bool        dumpFirstPersonTree = false;  // log the first-person skeleton at the first flipbook frame
-        std::string watchActor;            // hex reference id logged at each flipbook frame: where it is and its health
+        bool        dumpHudMovie = false;  // the HUD movie's display tree into the log at each flipbook frame
+        std::string watchActor;            // hex reference id, or nearest, logged once a second: where it is and its health
         std::string laterCommands;         // a second batch, for what needs the first batch to have taken effect (equipping what was added)
         float       laterDelaySeconds = 6;
     };
