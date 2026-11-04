@@ -312,6 +312,77 @@ The angles come from 0x140efad10: `zAngle = atan2(x, y)`, `xAngle = -asin(z / le
 
 Fire events run during the game's update, not at render, so a node posed only at render is not what launch reads.
 
+### The skeleton, and what's on it
+
+`BSUtilities::GetFlattenedBoneTree(firstPerson3D)` gives a `BSFlattenedBoneTree` of 111 bones in a flat table, stride 0xA0: `local`,
+`world`, `parent`, `child`, `childCount`, `sibling`, `node`, `name`. A parent's index is below its child's, and -1 means the tree's root.
+Its `UpdateDownwardPass` (0x1416c6eb0) does a deferred attach (0x1416c75b0), the NiNode pass (0x1416befe0), then the bone array
+(0x1416c7230): a bone with a node copies from the node; one without computes `world = parent world * local`. **So nodes are the
+authority, and a node-backed bone's flat `local` is stale.** Nodes only appear when something attaches: all of `RArm_*` once armed, the
+left arm always (for the Pip-Boy). `GetObjectByName` on the tree can create nodes, so bones are found by scanning the table.
+
+Bones: COM 0, SPINE1 17, SPINE2 18, Chest 19, LArm_Collarbone 20, LArm_UpperArm 21, LArm_ForeArm1-3 22-24, LArm_Hand 25, PipboyBone 45,
+Neck 56, Head 57, RArm_Collarbone 62, RArm_UpperArm 63, RArm_ForeArm1-3 64-66, RArm_Hand 67, Weapon 83, Camera 106. Upper arm 18.0 units,
+forearm 18.5 (6.15 x 3). The 3D Pip-Boy, with its `Screen`, already hangs under `LArm_ForeArm3/PipboyBone`.
+
+Conventions, measured with the pistol held by the animation: `Weapon` world x right, y along the barrel, z up. `RArm_Hand` world x
+forward, y right, z down. The weapon node's local in the hand is (6.39 -2.10 -3.13). Arm bones run along +x, bend towards +y, hinge about
++z. The hand rests a quarter roll from the forearm (right +90, left -90). A left bone is the right's with x and y mirrored and z mirrored
+and negated. `NiMatrix3::entry[i]` is local axis i in the parent's axes. Weapon nodes: `Weapon` > `Weapon  (00004822)` > `P-Receiver` >
+`Pistol10mmReceiver` > `P-Barrel` > `P-Muzzle` > `ProjectileNode`.
+
+### The hands (`Hands.cpp`, `HandLogic.h`)
+
+Runs on the render thread before the eyes, first-person camera state only:
+
+1. The skeleton's root goes where the head is: `fp->local` such that the `Camera` bone lands on the head position in first-person
+   space. First-person space plus the player's location is world space (see "The first-person pass").
+2. A first pass of the tree, so the shoulders are current.
+3. Each tracked hand: the controller in game axes (`TrackToGame`), the gun on it (`GunOnController`: `[Hands] fGrip*` over the mapping
+   from the controller's axes to the weapon node's). The right hand with a gun out sits where the animation's own hold puts it from the
+   weapon. Otherwise `HandOnGun`, the inverse of that hold.
+4. `PoseArm`: the elbow solved from the shoulder, the two lengths and a hint (`fElbowOut`, `fElbowBack`, `fElbowDown`), the forearm's
+   three bones sharing the twist (`fForearmTwist`), the chain stretched to reach the hand exactly. Locals go through `PutLocal`: to the
+   node when there is one, otherwise to the flat table. The idea comes from FRIK's `Skeleton::setArms` (GPL-3.0); it's written fresh.
+5. A second pass of the tree.
+
+The cost of the two passes hasn't been measured.
+
+### Shots
+
+`TESObjectWEAP::Fire` calls prepare at +0x285 (see "How a shot is aimed"). `HookedPrepareLaunch` overwrites the origin and angles after
+the original when the shooter is the player in first person with a tracked right hand. It works from the controller as it is now, not
+the last drawn frame, with the chain of node locals from `ProjectileNode` up to `Weapon`. The game's own cone of fire is applied after
+this, by the angles it reads back.
+
+Proof, on a still brahmin (`sWatchActor=nearest`, `tai`) 79 degrees right of the head with the gun on it: 3 shots, health 230 to 196.5. The same
+pose with `bAimFromMuzzle=0`: 3 shots, health stays at 230. Head near it and gun away, 3 shots, 230. The muzzle as drawn and the muzzle
+the shot leaves from agree in position and in angle to the tenth (`bLogShots`). Bullet holes on the wall at 10 m don't show in a dump, so
+it's that comparison rather than a mark on a wall that shows it leaves the barrel on show.
+
+`player.additem` of a gun rolls its mods: some runs get an automatic receiver, with four shots to a 0.3 s pull. That's the template, not a bug.
+
+### The HUD on the hands (`HandHud.cpp`, `HandHudLogic.h`, `[HandHud]`)
+
+Everything is in one layer, target 18, so pieces are rectangles cut from it. **Where they are comes from the movie**: `movie->GetVariable("root.X")`,
+then `getBounds(root)`, on the UI thread four times a second (`F4SE AddUITask`). `[Debug] bDumpHudMovie=1` writes the movie's whole tree with bounds. The stage
+is 1280 by 720 units on a 1280 by 720 window, mapped through `GetVisibleFrameRect` and `GetViewport` for others.
+
+`CarryUiLayers` copies the layer for the next frame's eyes. The pieces' rectangles go from that copy to a texture of their own by
+`CopySubresourceRegion`, and are cleared from the copy with `ClearView`, so the overlay takes one blit with holes rather than one for each part round them.
+With a menu on the panel nothing is cut. Elements not found cut nothing, so an unknown UI mod's HUD stays whole on the overlay. In power armor
+the HUD is `PowerArmorHUDMenu`, laid out differently, and stays whole on the overlay.
+
+What the movie has, in stage units: `LeftMeters_mc`: `HPMeter_mc` (61 644 237 37), `RadsMeter_mc` (69 610 279 93), `LocationText_mc`.
+`RightMeters_mc`: `ActionPointMeter_mc` (982 644 238 37), `AmmoCount_mc` (1167 560 52 84), `ExplosiveAmmoCount_mc`, `FlashLightWidget_mc`, `FatigueWarning_mc`,
+`HUDActiveEffectsWidget_mc`, `PowerArmorLowBatteryWarning_mc`. `BottomCenterGroup_mc`: `CompassWidget_mc` (460 572 360 119), `CritMeter_mc`, `SubtitleText_mc`.
+`CenterGroup_mc`: `HUDCrosshair_mc` (601 321 78 78), `RolloverWidget_mc` (731 346 325 74), `QuickContainerWidget_mc`, hit indicators. `TopCenterGroup_mc`:
+`EnemyHealthMeter_mc`, `StealthMeter_mc`. `TopRightGroup_mc`: `VaultBoyCondition_mc`. `HUDNotificationsGroup_mc`: `QuestUpdates_mc`, `Messages_mc`, `TutorialText_mc`,
+`XPMeter_mc`, `PromptMessageHolder_mc`. `FloatingQuestMarkerBase`: the markers over targets, placed by the window's camera, so wrong in stereo on the overlay (open).
+
+The bars fade at full, so `sAlwaysOn` sets `visible` and `alpha` on them at each reading. The game only fills HP's bar at the first change in health
+(`MeterBar_mc.Percent` reads 0, against AP's 1), so `bFillHealthBar` sets it from the player's values while it reads 0. Mount values are NVVR's and untested here on real controllers.
+
 ### What else changed in input
 
 `PostKey` sets `RI_KEY_E0` for the arrows, Home, End, Page Up and Down, Insert and Delete. `tools/testrun.sh` takes `Section.key=value` and refuses a bare key
@@ -322,8 +393,9 @@ that's in several sections: one test silently turned the pad's B into Tab that w
 Installed in the game: F4SE 0.7.9, the Address Library, `NGVR.dll` + `NGVR.ini` (repo defaults), `openvr_api.dll`.
 `Fallout4Prefs.ini` and `Fallout4Custom.ini` are at their originals.
 
-To look in the headset: SteamVR and ALVR streaming, `tools/launch_fo4.sh`, load or start a game. Expect the world in stereo
-with the HUD on each eye, menus and videos on a panel, controllers as a gamepad, no hands or body yet.
+To look in the headset: SteamVR and ALVR streaming, `tools/launch_fo4.sh`, load or start a game. Expect the world in stereo,
+your hands on the controllers with the gun in the right when drawn, HP and the compass by the left hand, AP, ammo and prompts by the right, the rest of
+the HUD on an overlay, menus and videos on a panel, no body yet. `shots/vr/hands1/quest2-small.png` is that through the headset's own display, with the controllers faked.
 
 Open, in the order to take them:
 1. The user's check: comfort, scale (`fWorldScale`), IPD, and whether the TAA-off aliasing is tolerable.
@@ -333,6 +405,9 @@ Open, in the order to take them:
    and workshop mode needs Back, which no VR control has; no walk through a real load door (`player.moveto` loads work); walking
    across the room doesn't move the capsule; the stick in Pip-Boy lists and a laser click on a dialogue line are not verified since
    the E0 fix. `bStereo=0` shows a black world with the UI (a debug mode; not caused by `bFreshLayers`).
-3. Then weapon in hand, hands HUD, wrist Pip-Boy (4); FRIK body port (5); ROCK physics, two-hand grip, melee (6); manual
+3. Phase 4: the gun on the controller, arms to the hands, shots from the muzzle, the HUD on the hands are done and seen in the headset, but only with faked
+   controllers. Left: per-weapon offsets and a config mode, recoil, the laser sight, and the user's check of the grip angle, hand and wrist orientation, handedness,
+   elbows, the HUD pieces' mounts, the per-eye first-person frustum. Floating quest markers on the overlay are placed by the window's camera, so wrong in stereo.
+4. Then FRIK body port (5); ROCK physics, two-hand grip, melee (6); manual
    reloads (7); OpenXR, single-pass stereo, settings menu, left-handed mode, release (8).
-4. A new prefix may need XAudio2, as in fo4-vr-plus `tools/setup_prefix.sh`.
+5. A new prefix may need XAudio2, as in fo4-vr-plus `tools/setup_prefix.sh`.
