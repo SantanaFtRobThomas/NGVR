@@ -274,7 +274,7 @@ Each phase ends with something runnable in the headset and a short write-up in `
 | Phase | Deliverable | Exit criterion |
 |---|---|---|
 | 0 (done) | Environment: F4SE 0.7.9, Address Library, launcher, disassembly, address tool, this plan | Game runs through F4SE under Proton |
-| 1 Skeleton | Plugin loads, INI/log, CommonLibF4 trial build under msvc-wine, OpenVR session opened from inside the game, the flat frame copied to both eyes, head pose applied to the game camera | Look around the main menu and a save in the headset (mono) |
+| 1 Skeleton (done 2026-11-04, headset check pending) | Plugin loads, INI/log, CommonLibF4 trial build under msvc-wine, OpenVR session opened from inside the game, the flat frame copied to both eyes, head pose applied to the game camera | Look around the main menu and a save in the headset (mono) |
 | 2 Stereo | Pass-doubling with per-eye projections, eye-sized render targets, UI pass separated onto a panel, shadows once per frame, frame pacing, physics decoupled from frame rate | Correct stereo (checked by the NVVR shot-shift test), a save playable at the headset's refresh rate in Sanctuary |
 | 3 Controls | Controller actions into the game's input, stick locomotion, snap turn, recentre, seated height offset, laser-pointer menus, loading screens | Play with controllers through the Pip-Boy and a load door without touching the keyboard |
 | 4 Weapon in hand | Weapon on the controller with per-weapon offsets and config mode, aim from the muzzle, recoil, laser sight, hand meshes, HUD on the hands, wrist and projected Pip-Boy | Fire the 10mm accurately at the range; read HP/AP/ammo from the hand |

@@ -61,4 +61,14 @@ Findings:
   which matches NVVR's note for New Vegas. The game rewrites the root's rotation every frame, so a post-Update override
   doesn't accumulate.
 
+- OpenVR under Proton works from the plugin with Valve's own `openvr_api.dll` in the game folder: `VR_Init` took 2 s,
+  Quest 2 through the `oculus` driver, 2624x2860 per eye at 72 Hz, valid poses with the headset on the desk (y 1.10 m).
+  `Submit` fails once on the first frame (error 101) and then works. An earlier "hang" was a stale DLL, not VR_Init.
+- The world render for a frame is `DrawWorld::Render_PreUI` (CommonLibF4 ID 2318321, `0x1421f9c90`): LightUpdate,
+  MainAccum (culling), DeferredPrePass, DeferredLightsImpl, DeferredComposite, Forward, god rays, ImageSpaceManager
+  effect ranges, then AccumulateScene/RenderScene for a last scene. This is the function phase 2 runs once per eye.
+
+Phase 1 exit criterion met apart from the human check: the headset shows the flat frame in both eyes and the camera
+follows the pose. Nobody has worn it yet.
+
 Open: see the end of this file.
