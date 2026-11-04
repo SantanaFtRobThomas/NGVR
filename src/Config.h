@@ -15,6 +15,7 @@ namespace ngvr
         bool        requireHeadset = false; // 1 = refuse to run without a headset; 0 = carry on flat if the runtime fails
         // [Camera]
         bool        headTracking = true;
+        bool        heightFromHeadset = true;  // the camera's height is the headset's above the floor (plus fHeightOffset)
         float       heightOffset = 0.0f;   // metres added to the headset's height (seated play)
         float       worldScale = 1.0f;     // metres per 70 game units, 1.0 = the game's own scale
         int         cameraForwardAxis = 2; // which local axis of the camera root node looks forward: 1 x, 2 y, 3 z, negative for the opposite
@@ -38,6 +39,8 @@ namespace ngvr
         // [Input]
         bool        inputEnabled = true;   // the motion controllers reach the game as a gamepad
         float       stickDeadzone = 0.15f;
+        int         snapTurnDegrees = 45;  // a right-stick flick turns this much (0 = the game's smooth turn)
+        float       snapTurnThreshold = 0.6f;
         std::string map[12];               // VR control -> gamepad button, see Input.cpp's table; filled by Config.cpp
         // [Window]
         std::string mirror = "right";      // what the game window shows while stereo renders: left, right, or game (its own picture)

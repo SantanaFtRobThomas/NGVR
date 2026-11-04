@@ -23,6 +23,7 @@ namespace ngvr
             s.backend = r.getString("VR", "sBackend", s.backend);
             s.requireHeadset = r.getBool("VR", "bRequireHeadset", s.requireHeadset);
             s.headTracking = r.getBool("Camera", "bHeadTracking", s.headTracking);
+            s.heightFromHeadset = r.getBool("Camera", "bHeightFromHeadset", s.heightFromHeadset);
             s.heightOffset = r.getFloat("Camera", "fHeightOffset", s.heightOffset);
             s.worldScale = r.getFloat("Camera", "fWorldScale", s.worldScale);
             s.cameraForwardAxis = r.getInt("Camera", "iForwardAxis", s.cameraForwardAxis);
@@ -45,6 +46,8 @@ namespace ngvr
             s.windowVsync = r.getBool("Stereo", "bWindowVsync", s.windowVsync);
             s.inputEnabled = r.getBool("Input", "bEnabled", s.inputEnabled);
             s.stickDeadzone = r.getFloat("Input", "fStickDeadzone", s.stickDeadzone);
+            s.snapTurnDegrees = r.getInt("Input", "iSnapTurnDegrees", s.snapTurnDegrees);
+            s.snapTurnThreshold = r.getFloat("Input", "fSnapTurnThreshold", s.snapTurnThreshold);
             // VR control -> gamepad button. The order matches Input.cpp's kControls.
             static const char* controls[12]{ "sRightTrigger", "sLeftTrigger", "sRightGrip", "sLeftGrip", "sRightA", "sRightB", "sLeftA", "sLeftB", "sRightStickClick", "sLeftStickClick", "sRightMenu", "sLeftMenu" };
             static const char* defaults[12]{ "RT", "LT", "RB", "LB", "A", "B", "X", "Y", "Start", "LS", "None", "Back" };

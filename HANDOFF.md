@@ -167,5 +167,7 @@ Open, in the order to take them:
    the TAA-off aliasing is tolerable at `fRenderScale=1`.
 2. Phase 2 leftovers: only per-eye TAA history or DLAA remains (`WISHLIST.md` item 1). Done: the frame-delta clamp
    and Havok's one step per frame (`[Game]`), the window mirror (`[Window] sMirror`), post-load console commands.
-3. Phase 3: controllers into the game's input, stick locomotion and turning, the UI pass onto a panel with a laser
-   (this also gets the HUD into the headset), loading screens, the Pip-Boy.
+3. Phase 3: done so far: controllers into the game's input as a gamepad, stick locomotion, snap turn (`[Input]
+   iSnapTurnDegrees`, verified 45 -> 90 on one flick), camera height from the headset (`[Camera] bHeightFromHeadset`,
+   verified 7784 + 1.6 m x 70 = 7896). Next: the HUD and menus into the headset (the Scaleform layers in render targets
+   17/18 composited onto the eyes, then a panel with a laser), loading screens, the Pip-Boy.

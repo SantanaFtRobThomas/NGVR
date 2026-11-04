@@ -72,7 +72,9 @@ namespace ngvr
             if (PadBit(s.map[0]) == 0x20000) pad.bRightTrigger = static_cast<std::uint8_t>(std::clamp(a_f.hand[1].trigger, 0.0f, 1.0f) * 255.0f);
             if (PadBit(s.map[1]) == 0x10000) pad.bLeftTrigger = static_cast<std::uint8_t>(std::clamp(a_f.hand[0].trigger, 0.0f, 1.0f) * 255.0f);
             pad.sThumbLX = Axis(a_f.hand[0].stickX); pad.sThumbLY = Axis(a_f.hand[0].stickY);
-            pad.sThumbRX = Axis(a_f.hand[1].stickX); pad.sThumbRY = Axis(a_f.hand[1].stickY);
+            pad.sThumbRY = Axis(a_f.hand[1].stickY);
+            // With snap turning the right stick's x is the plugin's (Camera.cpp turns the player), not the pad's.
+            pad.sThumbRX = s.snapTurnDegrees > 0 ? 0 : Axis(a_f.hand[1].stickX);
             return pad;
         }
 

@@ -52,11 +52,33 @@ namespace ngvr
             }
         }
 
+        // Snap turn: a flick of the right stick past fSnapTurnThreshold turns the player by iSnapTurnDegrees once; the
+        // stick has to come back under the threshold before the next. The camera follows through the heading below.
+        bool g_snapArmed = true;
+        void SnapTurn(const Frame& a_frame)
+        {
+            const auto& s = GetSettings();
+            if (s.snapTurnDegrees <= 0) return;
+            const float x = a_frame.hand[1].stickX;
+            if (std::fabs(x) < s.snapTurnThreshold) { g_snapArmed = true; return; }
+            if (!g_snapArmed) return;
+            g_snapArmed = false;
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            if (!player) return;
+            // The engine's heading is clockwise from north; stick right turns right (clockwise).
+            player->data.angle.z += math::Rad(static_cast<float>(s.snapTurnDegrees)) * (x > 0 ? 1.0f : -1.0f);
+            while (player->data.angle.z > math::kPi) player->data.angle.z -= 2 * math::kPi;
+            while (player->data.angle.z < -math::kPi) player->data.angle.z += 2 * math::kPi;
+            REX::DEBUG("camera: snap turn {} to heading {:.1f}", x > 0 ? "right" : "left", math::Deg(player->data.angle.z));
+        }
+
         void ApplyHeadset(RE::PlayerCamera* a_cam)
         {
             const auto& s = GetSettings();
             if (!s.headTracking) return;
-            const Pose pose = GetLatestPose();
+            const Frame frame = GetLatestFrame();
+            SnapTurn(frame);
+            const Pose pose = frame.head;
             if (!pose.valid) return;
             auto* root = a_cam->cameraRoot.get();
             if (!root) return;
@@ -79,6 +101,14 @@ namespace ngvr
             math::Mat3 local = world;
             if (root->parent) local = math::Mul(math::Transpose(ToMat(root->parent->world.rotate)), world);
             FromMat(local, root->local.rotate);
+            // Height: the headset's height above the floor plus fHeightOffset, over the player's feet (the game's own
+            // eye height otherwise). The root's parent has no offset here (its world equals its local).
+            if (s.heightFromHeadset) {
+                if (auto* player = RE::PlayerCharacter::GetSingleton()) {
+                    const float units = math::kUnitsPerMetre * s.worldScale;
+                    root->local.translate.z = player->data.location.z + (pose.pos[1] + s.heightOffset) * units;
+                }
+            }
             if (s.skipCameraUpdatePass) return;
             RE::NiUpdateData data;
             root->UpdateDownwardPass(data, 0);
