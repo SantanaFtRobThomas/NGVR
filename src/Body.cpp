@@ -111,15 +111,30 @@ namespace ngvr::body
         }
 
         // What's worn in the listed biped slots (armor slot numbers less 30): the camera is inside a helmet as much as a head.
-        void ShowHeadParts(RE::Actor* a_me, const Bones& a_b, bool a_show)
+        void ShowHeadParts(RE::Actor* a_me, RE::NiAVObject* a_third, const Bones& a_b, bool a_show)
         {
+            const auto& s = GetSettings();
             Show(a_b.face, a_show);
-            auto* biped = a_me->biped.get();
-            if (!biped) return;
-            for (const int slot : GetSettings().bodyHideSlots) {
-                const int index = slot - 30;
-                if (index < 0 || index >= static_cast<int>(RE::BIPED_OBJECT::kEditorTotal)) continue;
-                Show(biped->object[index].partClone.get(), a_show);
+            if (auto* biped = a_me->biped.get()) {
+                for (const int slot : s.bodyHideSlots) {
+                    const int index = slot - 30;
+                    if (index < 0 || index >= static_cast<int>(RE::BIPED_OBJECT::kEditorTotal)) continue;
+                    Show(biped->object[index].partClone.get(), a_show);
+                }
+            }
+            // Power armor's helmets are skinned straight onto the model, so no slot has them. A look once a second finds what's put on later.
+            static bool s_was = true;
+            static auto s_next = std::chrono::steady_clock::time_point{};
+            const auto now = std::chrono::steady_clock::now();
+            if (a_show == s_was && now < s_next) return;
+            s_was = a_show;
+            s_next = now + std::chrono::seconds(1);
+            const auto check = [&](RE::NiAVObject* a_shape) { if (a_shape && NameHasAny(a_shape->name.c_str(), s.bodyHideShapes)) Show(a_shape, a_show); };
+            auto* root = a_third->IsNode();
+            if (!root) return;
+            for (auto& child : root->children) {
+                check(child.get());
+                if (auto* inner = child ? child->IsNode() : nullptr) for (auto& shape : inner->children) check(shape.get());
             }
         }
     }
@@ -160,7 +175,7 @@ namespace ngvr::body
         if (!first) {
             if (s_shown) {
                 s_shown = false;
-                ShowHeadParts(me, bones, true);
+                ShowHeadParts(me, third, bones, true);
                 Show(WeaponOf(bones), true);
                 // The game shows it when the camera goes outside, and hasn't hidden it again for a state that stays inside.
                 const bool inside = state == RE::CameraState::kIronSights || state == RE::CameraState::kFurniture || state == RE::CameraState::kMount || state == RE::CameraState::kBleedout || state == RE::CameraState::kDialogue;
@@ -168,9 +183,14 @@ namespace ngvr::body
             }
             return;
         }
+        if (!s.bodyPowerArmor && RE::PowerArmor::ActorInPowerArmor(*me)) {
+            s_shown = false;
+            Show(third, false);
+            return;
+        }
         s_shown = true;
         Show(third, true);
-        ShowHeadParts(me, bones, !s.bodyHideHead || s.bodySelfieMetres > 0);   // a selfie looks at it from outside
+        ShowHeadParts(me, third, bones, !s.bodyHideHead || s.bodySelfieMetres > 0);   // a selfie looks at it from outside
         Show(WeaponOf(bones), !s.bodyHideWeapon);
 
         const auto& at = hands::LastTargets();
@@ -186,11 +206,13 @@ namespace ngvr::body
         s_last = now;
         s_heading = StepHeading(s_heading, at.heading, m::Rad(s.bodyYawDeadzoneDegrees), m::Rad(s.bodyYawDegreesPerSecond), dt);
 
-        // Its size: fixed, or measured from the head each time you recentre.
+        // Its size: fixed, or measured from the head each time you recentre, or get a new skeleton (a load, power armor).
         static float s_scale = 1;
         static int s_recentres = -1;
-        if (const int recentres = Recentres(); recentres != s_recentres) {
+        static RE::BSFlattenedBoneTree* s_measured = nullptr;
+        if (const int recentres = Recentres(); recentres != s_recentres || tree != s_measured) {
             s_recentres = recentres;
+            s_measured = tree;
             s_scale = s.bodyScale > 0 ? s.bodyScale : ScaleToHead(at.head.z, bones.eyes, s.bodyScaleLeast, s.bodyScaleMost);
             REX::INFO("body: head at {:.1f} units, the model's eyes at {:.1f}: scale {:.3f}", at.head.z, bones.eyes, s_scale);
         }

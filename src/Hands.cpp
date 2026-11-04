@@ -349,6 +349,15 @@ namespace ngvr::hands
                 setting->SetFloat(near3);
             } else REX::WARN("camera: fNearDistance:Display not found");
         }
+        // Depth of field blurs whatever's close, which in VR is your hands and your gun. In memory only: Fallout4Prefs.ini stays as it is.
+        const auto turnOff = [](const char* a_name) {
+            if (auto* setting = RE::GetINISetting(a_name)) {
+                REX::INFO("camera: {} was {}, now off", a_name, setting->GetBinary());
+                setting->SetBinary(false);
+            } else REX::WARN("camera: {} not found", a_name);
+        };
+        if (!GetSettings().depthOfField) turnOff("bDoDepthOfField:ImageSpace");
+        if (!GetSettings().motionBlur) turnOff("bMBEnable:ImageSpace");
         LoadGrips();
         const auto& s = GetSettings();
         auto* handler = RE::TESDataHandler::GetSingleton();
@@ -425,7 +434,7 @@ namespace ngvr::hands
         Xform local = skeleton;
         if (fp->parent) local = Compose(Inverse(ToXform(fp->parent->world)), skeleton);
         FromXform(local, fp->local);
-        const bool fold = s.bodyEnabled && s.bodyArms && s.bodyFoldFirstPersonArm;
+        const bool fold = s.bodyEnabled && s.bodyArms && s.bodyFoldFirstPersonArm && (s.bodyPowerArmor || !RE::PowerArmor::PlayerInPowerArmor());
         for (const auto& arm : bones.arm) UnfoldArm(tree, arm);
         RE::NiUpdateData data;
         fp->UpdateDownwardPass(data, 0);

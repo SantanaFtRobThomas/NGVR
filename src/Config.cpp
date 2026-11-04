@@ -25,6 +25,7 @@ namespace ngvr
             s.headTracking = r.getBool("Camera", "bHeadTracking", s.headTracking);
             s.heightFromHeadset = r.getBool("Camera", "bHeightFromHeadset", s.heightFromHeadset);
             s.heightOffset = r.getFloat("Camera", "fHeightOffset", s.heightOffset);
+            s.powerArmorHeightOffset = r.getFloat("Camera", "fPowerArmorHeightOffset", s.powerArmorHeightOffset);
             s.worldScale = r.getFloat("Camera", "fWorldScale", s.worldScale);
             s.cameraForwardAxis = r.getInt("Camera", "iForwardAxis", s.cameraForwardAxis);
             s.cameraUpAxis = r.getInt("Camera", "iUpAxis", s.cameraUpAxis);
@@ -35,6 +36,8 @@ namespace ngvr
             s.worldTarget = r.getInt("Stereo", "iWorldTarget", s.worldTarget);
             s.useEyeFrustum = r.getBool("Stereo", "bUseEyeFrustum", s.useEyeFrustum);
             s.disableTAA = r.getBool("Stereo", "bDisableTAA", s.disableTAA);
+            s.depthOfField = r.getBool("Stereo", "bDepthOfField", s.depthOfField);
+            s.motionBlur = r.getBool("Stereo", "bMotionBlur", s.motionBlur);
             s.precull = r.getInt("Stereo", "iPrecull", s.precull);
             s.eyeOffsetScale = r.getFloat("Stereo", "fEyeOffsetScale", s.eyeOffsetScale);
             s.beginSecondEye = r.getBool("Stereo", "bBeginSecondEye", s.beginSecondEye);
@@ -69,6 +72,7 @@ namespace ngvr
             s.thumbCurlB = r.getFloat("Hands", "fThumbCurlB", s.thumbCurlB);
             s.thumbCurlStick = r.getFloat("Hands", "fThumbCurlStick", s.thumbCurlStick);
             s.bodyEnabled = r.getBool("Body", "bEnabled", s.bodyEnabled);
+            s.bodyPowerArmor = r.getBool("Body", "bPowerArmor", s.bodyPowerArmor);
             s.bodyHideHead = r.getBool("Body", "bHideHead", s.bodyHideHead);
             s.bodyHideWeapon = r.getBool("Body", "bHideWeapon", s.bodyHideWeapon);
             s.bodyArms = r.getBool("Body", "bArms", s.bodyArms);
@@ -92,6 +96,16 @@ namespace ngvr
                     int slot = 0;
                     if (config::parseInt(config::trim(rest.substr(0, comma)), slot)) s.bodyHideSlots.push_back(slot);
                     rest.remove_prefix(comma == std::string_view::npos ? rest.size() : comma + 1);
+                }
+            }
+            if (const std::string shapes = r.getString("Body", "sHideShapes", "?"); shapes != "?") {   // left empty, nothing's hidden by name
+                s.bodyHideShapes.clear();
+                std::string_view rest = shapes;
+                while (!rest.empty()) {
+                    const auto comma = rest.find(',');
+                    if (const auto name = config::trim(rest.substr(0, comma)); !name.empty()) s.bodyHideShapes.emplace_back(name);
+                    if (comma == std::string_view::npos) break;
+                    rest.remove_prefix(comma + 1);
                 }
             }
             s.bodyEyeAhead = r.getFloat("Body", "fEyeAheadUnits", s.bodyEyeAhead);

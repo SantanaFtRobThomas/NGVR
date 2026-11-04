@@ -148,7 +148,10 @@ namespace ngvr
             // Height: the headset's height above the floor plus fHeightOffset, over the player's feet (the game's own
             // eye height otherwise). The root's parent has no offset here (its world equals its local).
             const float units = math::kUnitsPerMetre * s.worldScale;
-            if (s.heightFromHeadset && player) root->local.translate.z = player->data.location.z + (pose.pos[1] + s.heightOffset) * units;
+            if (s.heightFromHeadset && player) {
+                const float armor = s.powerArmorHeightOffset != 0 && RE::PowerArmor::ActorInPowerArmor(*player) ? s.powerArmorHeightOffset : 0.0f;
+                root->local.translate.z = player->data.location.z + (pose.pos[1] + s.heightOffset + armor) * units;
+            }
             // Leaning: the head's offset from the anchor. If the game hasn't set the root's position since we last did, the old offset is
             // still in it, so it comes off first.
             if (s.positionalTracking) {

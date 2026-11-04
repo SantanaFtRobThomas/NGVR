@@ -1,4 +1,8 @@
 #pragma once
+#include <vector>
+#include <string_view>
+#include <string>
+#include <cctype>
 // BodyLogic.h - where the body stands, given where the head is. Heading is clockwise from north in radians, as the player's, and a body with a
 // heading has the rotation RotZ(-heading), its y along that heading.
 #include "HandLogic.h"
@@ -56,6 +60,16 @@ namespace ngvr::body
         const Vec3 u = math::Scale(axis, 1.0f / sn);
         const auto turn = [&](const Vec3& v) { return math::Add(math::Add(math::Scale(v, c), math::Scale(math::Cross(u, v), sn)), math::Scale(u, math::Dot(u, v) * (1 - c))); };
         return math::FromColumns(turn(math::Column(a_rot, 0)), turn(math::Column(a_rot, 1)), turn(math::Column(a_rot, 2)));
+    }
+
+    // Does a_name have one of a_words in it, whatever the case?
+    inline bool NameHasAny(std::string_view a_name, const std::vector<std::string>& a_words)
+    {
+        const auto same = [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); };
+        for (const auto& word : a_words) {
+            if (!word.empty() && std::search(a_name.begin(), a_name.end(), word.begin(), word.end(), same) != a_name.end()) return true;
+        }
+        return false;
     }
 
     // The feet, since the game's third-person animation doesn't run in first person. The idea follows FRIK's Skeleton::walk (Fallout 4 VR Body, GPL-3.0):

@@ -129,5 +129,15 @@ int main()
     CHECK(Near(hands::Apply(selfie, head), { 170, 200, 500 }));
     CHECK(Near(hands::Apply(selfie, { 170, 200, 500 }), { 100, 200, 500 }));
     std::printf("BodyTests OK\n");
+    {
+        // A name has a word in it, whatever the case; and nothing's hidden by an empty word.
+        const std::vector<std::string> words{ "Helm", "", "eyes" };
+        CHECK(NameHasAny("PA_T60_Helmet:0", words));
+        CHECK(NameHasAny("HELMETNECK:0", words));
+        CHECK(NameHasAny("MaleEyesHumanHazel", words));
+        CHECK(!NameHasAny("PA_T60_Body:0", words));
+        CHECK(!NameHasAny("", words));
+        CHECK(!NameHasAny("anything", {}));
+    }
     return 0;
 }

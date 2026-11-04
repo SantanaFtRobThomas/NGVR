@@ -19,6 +19,7 @@ namespace ngvr
         bool        headTracking = true;
         bool        heightFromHeadset = true;  // the camera's height is the headset's above the floor (plus fHeightOffset)
         float       heightOffset = 0.0f;   // metres added to the headset's height (seated play)
+        float       powerArmorHeightOffset = 0.28f;   // and in power armor, whose eyes are higher
         float       worldScale = 1.0f;     // metres per 70 game units, 1.0 = the game's own scale
         int         cameraForwardAxis = 2; // which local axis of the camera root node looks forward: 1 x, 2 y, 3 z, negative for the opposite
         int         cameraUpAxis = 3;      // (measured in the game: forward +y, up +z, right +x; a wrong-handed triad makes a
@@ -32,6 +33,8 @@ namespace ngvr
         float       dumpEverySeconds = 0;  // after fDumpAfterSeconds, a flipbook at this interval
         bool        noTaaAlways = false;   // [Debug] TAA off in flat frames too, to compare one eye with stereo fairly
         bool        disableTAA = true;     // turn the game's temporal AA off while rendering stereo (its history smears between eyes)
+        bool        depthOfField = false;         // the game's, which blurs what's close
+        bool        motionBlur = false;           // the game's
         int         precull = 0;           // precomputed visibility while stereo renders: 0 as the game, 1 off, 2 the second eye reuses the first's
         float       eyeOffsetScale = 1.0f; // scales the eye-to-head offset (0 = both eyes from the head, a test setting)
         bool        beginSecondEye = false; // run DrawWorld::Begin again before the second eye's world render (a test setting)
@@ -54,6 +57,7 @@ namespace ngvr
         float       thumbCurlB = 0.2f;
         float       thumbCurlStick = 0.4f;
         bool        bodyEnabled = true;           // the third-person model as your own body
+        bool        bodyPowerArmor = true;        // a body in power armor too
         bool        bodyHideHead = true;          // not the head, which the camera is inside
         bool        bodyHideWeapon = true;        // not its weapon in the hand, since the first-person one is there
         bool        bodyArms = true;              // its arms on the controllers too
@@ -64,6 +68,7 @@ namespace ngvr
         float       nearUnits = 3;                // the world's near plane; 0 leaves the game's 15
         body::WalkSettings bodyWalk;              // how the feet step
         std::vector<int> bodyHideSlots{ 30, 31, 32, 46, 47, 48, 49, 52 };   // armor slots worn on the head
+        std::vector<std::string> bodyHideShapes{ "Helm", "Head", "Hair", "Hood", "Mask", "Cowl", "Visor", "Goggles", "Glasses", "Eyes", "Beard", "Mouth", "Wig", "Bandage", "Crown", "Cap", "Fedora", "Shades", "NeckGore" };   // and shapes named these
         float       bodyEyeAhead = 13;            // your eyes this far ahead of the neck and
         float       bodyEyeAbove = 8;             // this far above it, in the model's units
         float       bodyLeanUnits = 18;           // lean this far before the hips and feet come along
