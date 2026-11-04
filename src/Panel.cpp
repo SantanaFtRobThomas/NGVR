@@ -168,16 +168,17 @@ namespace ngvr::panel
         }
         math::Vec3 PosOf(const Pose& a_p) { return { a_p.pos[0], a_p.pos[1], a_p.pos[2] }; }
 
-        void ToClip(const math::Vec3 a_points[4], const math::Vec3& a_headPos, const math::Mat3& a_headRot, const EyeInfo& a_e, float a_out[4][4])
+    }
+
+    void EyeClip(const math::Vec3 a_points[4], const math::Vec3& a_headPos, const math::Mat3& a_headRot, const EyeInfo& a_e, float a_out[4][4])
         {
-            const math::Vec3 off{ a_e.toHead[0][3], a_e.toHead[1][3], a_e.toHead[2][3] };
-            math::Mat3 rot;
-            for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) rot.m[r][c] = a_e.toHead[r][c];
-            const auto t = math::EyeTangentsFromRaw(a_e.left, a_e.right, a_e.top, a_e.bottom);
-            for (int i = 0; i < 4; ++i) {
-                const auto c = ui::ToEyeClip(a_points[i], a_headPos, a_headRot, off, rot, t);
-                a_out[i][0] = c.x; a_out[i][1] = c.y; a_out[i][2] = c.z; a_out[i][3] = c.w;
-            }
+        const math::Vec3 off{ a_e.toHead[0][3], a_e.toHead[1][3], a_e.toHead[2][3] };
+        math::Mat3 rot;
+        for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) rot.m[r][c] = a_e.toHead[r][c];
+        const auto t = math::EyeTangentsFromRaw(a_e.left, a_e.right, a_e.top, a_e.bottom);
+        for (int i = 0; i < 4; ++i) {
+            const auto c = ui::ToEyeClip(a_points[i], a_headPos, a_headRot, off, rot, t);
+            a_out[i][0] = c.x; a_out[i][1] = c.y; a_out[i][2] = c.z; a_out[i][3] = c.w;
         }
     }
 
@@ -386,11 +387,11 @@ namespace ngvr::panel
         if (g_wrist) {
             // Only the screen, on the wrist. The prompts it would have on the panel are on the buttons.
             ui::PanelCorners(g_wristPose, corners);
-            ToClip(corners, headPos, headRot, e, clip);
+            EyeClip(corners, headPos, headRot, e, clip);
             if (g_screen.tex && !blit::DrawQuad(a_ctx, g_screen.tex, a_eye, clip, false, a_clear)) return false;
         } else {
             ui::PanelCorners(g_pose, corners);
-            ToClip(corners, headPos, headRot, e, clip);
+            EyeClip(corners, headPos, headRot, e, clip);
             if (a_blend && s.menuBackdrop > 0 && g_backdrop) {
                 const float backdrop[4]{ 0, 0, 0, s.menuBackdrop };
                 blit::DrawSolid(a_ctx, a_eye, clip, backdrop);
@@ -398,7 +399,7 @@ namespace ngvr::panel
             if (g_screen.tex) {
                 ui::PanelCorners(ui::SubPanel(g_pose, g_shown), corners);
                 float inner[4][4];
-                ToClip(corners, headPos, headRot, e, inner);
+                EyeClip(corners, headPos, headRot, e, inner);
                 blit::DrawQuad(a_ctx, g_screen.tex, a_eye, inner, false, false);
             }
             if (!blit::DrawQuad(a_ctx, a_flat, a_eye, clip, a_blend, a_clear)) return false;
@@ -406,7 +407,7 @@ namespace ngvr::panel
         if (!g_laserShows) return true;
         const auto eyePos = math::Add(headPos, math::Mul(headRot, math::Vec3{ e.toHead[0][3], e.toHead[1][3], e.toHead[2][3] }));
         ui::BeamCorners(g_laserFrom, g_laserTo, eyePos, s.laserBeamWidth * 0.5f, corners);
-        ToClip(corners, headPos, headRot, e, clip);
+        EyeClip(corners, headPos, headRot, e, clip);
         blit::DrawSolid(a_ctx, a_eye, clip, s.laserColor);
         if (g_hit.hit) {
             ui::PanelPose dot = g_wrist ? g_wristPose : g_pose;
@@ -414,7 +415,7 @@ namespace ngvr::panel
             // The same size to the eye, near or far: a dot the size it is at the panel would cover half the wrist's screen.
             dot.width = dot.height = s.laserDotSize * std::clamp(g_hit.distance / std::max(s.panelDepth, 0.1f), 0.05f, 2.0f);
             ui::PanelCorners(dot, corners);
-            ToClip(corners, headPos, headRot, e, clip);
+            EyeClip(corners, headPos, headRot, e, clip);
             blit::DrawSolid(a_ctx, a_eye, clip, s.laserColor);
         }
         return true;

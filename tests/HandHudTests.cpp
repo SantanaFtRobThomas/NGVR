@@ -1,0 +1,81 @@
+// HandHudTests.cpp - cutting pieces of the HUD and hanging them on a frame.
+#include "HandHudLogic.h"
+#include <cstdio>
+#include <cstdlib>
+
+#define CHECK(x) do { if (!(x)) { std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); std::exit(1); } } while (0)
+static bool Near(float a, float b, float eps = 1e-3f) { return std::fabs(a - b) < eps; }
+static bool Near(const ngvr::math::Vec3& a, const ngvr::math::Vec3& b, float eps = 1e-3f) { return Near(a.x, b.x, eps) && Near(a.y, b.y, eps) && Near(a.z, b.z, eps); }
+
+int main()
+{
+    namespace math = ngvr::math;
+    using namespace ngvr::handhud;
+
+    // Rectangles.
+    const Rect u = Union({ 10, 10, 20, 20 }, { 25, 5, 10, 10 });
+    CHECK(Near(u.x, 10) && Near(u.y, 5) && Near(u.w, 25) && Near(u.h, 25));
+    CHECK(Near(Union({}, { 1, 2, 3, 4 }).w, 3));
+    CHECK(Near(Union({ 1, 2, 3, 4 }, {}).h, 4));
+    const Rect p = Padded({ 10, 10, 20, 20 }, 2);
+    CHECK(Near(p.x, 8) && Near(p.w, 24));
+    CHECK(Empty(Padded({}, 2)));
+    const Rect c = Clipped({ -5, 90, 20, 20 }, 100, 100);
+    CHECK(Near(c.x, 0) && Near(c.w, 15) && Near(c.y, 90) && Near(c.h, 10));
+    CHECK(Empty(Clipped({ 200, 200, 5, 5 }, 100, 100)));
+
+    // The stage as measured on a 1280x720 window, then the same stage in a window twice the size and off to one side.
+    const StageMap same{ 0, 0, 1280, 720, 0, 0, 1280, 720 };
+    const Rect a = ToPixels({ 61, 644, 237, 37 }, same);
+    CHECK(Near(a.x, 61) && Near(a.y, 644) && Near(a.w, 237) && Near(a.h, 37));
+    const StageMap twice{ 0, 0, 1280, 720, 100, 50, 2560, 1440 };
+    const Rect b = ToPixels({ 61, 644, 237, 37 }, twice);
+    CHECK(Near(b.x, 222) && Near(b.y, 1338) && Near(b.w, 474) && Near(b.h, 74));
+    // A wider window shows more of the stage than the frame: the visible frame starts left of 0.
+    const StageMap wide{ -160, 0, 1440, 720, 0, 0, 1600, 720 };
+    CHECK(Near(ToPixels({ 0, 0, 100, 100 }, wide).x, 160));
+    CHECK(Empty(ToPixels({ 0, 0, 100, 100 }, StageMap{ 0, 0, 0, 0, 0, 0, 100, 100 })));
+    const float region[4]{ 0.5f, 0.25f, 0.25f, 0.5f };
+    const Rect f = FromFractions(region, same);
+    CHECK(Near(f.x, 640) && Near(f.y, 180) && Near(f.w, 320) && Near(f.h, 360));
+
+    // Hung on a frame with no turn: the offset is taken as given, the piece upright and facing you.
+    const auto flat = PieceOn({ 1, 2, 3 }, math::Mat3{}, Mount{ 0.1f, 0.2f, 0.3f }, 0.2f, 0.1f);
+    CHECK(Near(flat.centre, { 1.1f, 2.2f, 3.3f }));
+    CHECK(Near(flat.right, { 1, 0, 0 }) && Near(flat.up, { 0, 1, 0 }));
+    CHECK(Near(flat.width, 0.2f) && Near(flat.height, 0.1f));
+    // Pitched back 90: the top of the piece goes forward (-z), so it lies flat, facing up.
+    const auto lying = PieceOn({ 0, 0, 0 }, math::Mat3{}, Mount{ 0, 0, 0, -90 }, 0.2f, 0.1f);
+    CHECK(Near(lying.up, { 0, 0, -1 }));
+    CHECK(Near(lying.right, { 1, 0, 0 }));
+    // Yaw 90: the piece's right goes forward, so it faces +x.
+    const auto turned = PieceOn({ 0, 0, 0 }, math::Mat3{}, Mount{ 0, 0, 0, 0, 90 }, 0.2f, 0.1f);
+    CHECK(Near(turned.right, { 0, 0, -1 }));
+    // Roll 90: its right goes to up.
+    const auto rolled = PieceOn({ 0, 0, 0 }, math::Mat3{}, Mount{ 0, 0, 0, 0, 0, 90 }, 0.2f, 0.1f);
+    CHECK(Near(rolled.right, { 0, 1, 0 }));
+    // On a frame turned 90 to the left about y: the offset and the axes turn with it.
+    const auto left = math::FromColumns({ 0, 0, -1 }, { 0, 1, 0 }, { 1, 0, 0 });
+    const auto hung = PieceOn({ 0, 0, 0 }, left, Mount{ 1, 0, 0 }, 0.2f, 0.1f);
+    CHECK(Near(hung.centre, { 0, 0, -1 }));
+    CHECK(Near(hung.right, { 0, 0, -1 }));
+
+    // The cone has hysteresis.
+    const math::Vec3 ahead{ 0, 0, -1 };
+    const math::Vec3 at40{ std::sin(math::Rad(40)), 0, -std::cos(math::Rad(40)) };
+    CHECK(!WithinCone(ahead, at40, 35, 50, false));
+    CHECK(WithinCone(ahead, at40, 35, 50, true));
+    const math::Vec3 at60{ std::sin(math::Rad(60)), 0, -std::cos(math::Rad(60)) };
+    CHECK(!WithinCone(ahead, at60, 35, 50, true));
+    CHECK(!WithinCone(ahead, { 0, 0, 0 }, 35, 50, true));
+
+    // Fading.
+    CHECK(Near(StepFade(0, true, 0.075f, 0.15f), 0.5f));
+    CHECK(Near(StepFade(1, false, 0.075f, 0.15f), 0.5f));
+    CHECK(Near(StepFade(0.9f, true, 1.0f, 0.15f), 1.0f));
+    CHECK(Near(StepFade(0.5f, false, 0, 0), 0.0f));
+    CHECK(Near(StepFade(0.5f, true, 0, 0), 1.0f));
+
+    std::printf("HandHud tests passed\n");
+    return 0;
+}

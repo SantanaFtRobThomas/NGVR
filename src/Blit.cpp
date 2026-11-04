@@ -11,7 +11,7 @@ namespace ngvr::blit
         const char* kHlsl = R"(
 Texture2D    tex : register(t0);
 SamplerState smp : register(s0);
-cbuffer Params : register(b0) { float4 opts; float4 uvRect; float4 corners[4]; float4 colour; }   // opts.x: 1 = encode sRGB; opts.y: keep alpha; uvRect: source rect in uv
+cbuffer Params : register(b0) { float4 opts; float4 uvRect; float4 corners[4]; float4 colour; }   // opts.x: 1 = encode sRGB; opts.y: keep alpha; opts.z: alpha times this; uvRect: source rect in uv
 
 struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
 
@@ -45,7 +45,7 @@ float4 PSMain(VSOut i) : SV_Target
     float4 t = tex.Sample(smp, i.uv);
     float3 c = t.rgb;
     if (opts.x > 0.5) c = EncodeSrgb(c);
-    return float4(c, opts.y > 0.5 ? t.a : 1);
+    return float4(c, (opts.y > 0.5 ? t.a : 1) * opts.z);
 }
 )";
         ID3D11VertexShader* g_vs = nullptr;
@@ -136,13 +136,14 @@ float4 PSMain(VSOut i) : SV_Target
             const float* srcRect = nullptr;
             const float (*corners)[4] = nullptr;   // a quad in clip space, rather than the fullscreen triangle
             const float* colour = nullptr;
+            float alpha = 1.0f;
         };
         bool Run(ID3D11DeviceContext* a_ctx, const Job& a_job);
     }
 
-    bool DrawQuad(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, const float a_corners[4][4], bool a_blend, bool a_clear)
+    bool DrawQuad(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, const float a_corners[4][4], bool a_blend, bool a_clear, const float* a_srcRect, float a_alpha, bool a_srgbEncode)
     {
-        Job j; j.src = a_src; j.dst = a_dst; j.corners = a_corners; j.blend = a_blend; j.clear = a_clear;
+        Job j; j.src = a_src; j.dst = a_dst; j.corners = a_corners; j.blend = a_blend; j.clear = a_clear; j.srcRect = a_srcRect; j.alpha = a_alpha; j.srgb = a_srgbEncode;
         return Run(a_ctx, j);
     }
 
@@ -200,7 +201,7 @@ float4 PSMain(VSOut i) : SV_Target
         // Draw.
         D3D11_MAPPED_SUBRESOURCE m{};
         if (SUCCEEDED(a_ctx->Map(g_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
-            float params[28]{ a_srgbEncode ? 1.0f : 0.0f, a_blend ? 1.0f : 0.0f, 0, 0, 0, 0, 1, 1 };
+            float params[28]{ a_srgbEncode ? 1.0f : 0.0f, a_blend ? 1.0f : 0.0f, a_job.alpha, 0, 0, 0, 1, 1 };
             if (a_job.corners) std::memcpy(params + 8, a_job.corners, 16 * sizeof(float));
             if (a_job.colour) std::memcpy(params + 24, a_job.colour, 4 * sizeof(float));
             if (a_srcRect) {

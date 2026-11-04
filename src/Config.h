@@ -50,6 +50,28 @@ namespace ngvr
         float       renderScale = 1.0f;     // multiplies the eye size (0.7 for performance, 1.3 for supersampling)
         bool        windowVsync = false;    // keep the window's vsync while a headset is active (0 = the headset paces frames)
         // [UI]
+        // [HandHud]: pieces of the HUD on the hands and around the head.
+        bool        handHudEnabled = true;
+        float       handHudRefresh = 0.25f;     // seconds between readings of where the HUD movie has the pieces
+        float       handHudPad = 6.0f;          // stage units added round each piece, for the glow
+        float       handHudUnit = 0.0005f;      // metres per stage unit, for a piece with no width of its own
+        bool        handHudFillHealth = true;   // HP's bar filled from the player's health until the game first does it
+        bool        handHudGlance = false;      // pieces on a hand show only while it's turned towards the eyes
+        float       handHudGlanceEnter = 35, handHudGlanceLeave = 50, handHudLook = 35, handHudFade = 0.15f;
+        struct HudPiece
+        {
+            std::string name;
+            std::vector<std::string> elements;   // display objects under the movie's root
+            std::string on = "left";             // left, right, head, hide, or overlay (stays with the rest of the layer)
+            std::vector<std::string> alwaysOn;   // of these elements, the ones kept showing when the game would fade them out
+            float mount[6]{};                    // x y z metres, pitch yaw roll degrees
+            float width = 0;                     // metres across; 0 goes by metres per unit
+            float metresPerUnit = 0;             // 0: [HandHud] fMetresPerUnit
+            float alpha = 1;
+            float pad = -1;                      // stage units; below 0: [HandHud] fPadUnits
+            float region[4]{};                   // fractions of the screen, when no element is found
+        };
+        std::vector<HudPiece> hudPieces;
         bool        hudInEyes = true;      // the game's HUD layers composited onto each eye as a fixed overlay
         std::vector<int> hudLayers{ 18 };   // the render targets holding the Scaleform layers
         std::string noBackdropMenus = "DialogueMenu";   // menus that keep the world behind them clear of the panel's backdrop

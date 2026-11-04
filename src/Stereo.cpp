@@ -126,6 +126,7 @@ namespace ngvr
         bool             g_postValid = false;
 
         bool MenuNeedsPanel();
+        Frame g_renderFrame;   // the frame this frame's world was drawn from: what's hung on the hands has to match it
 
         // The finished, tonemapped world of this frame before the HUD: render target [Stereo] iWorldTarget (3 in 1.11.240,
         // R11G11B10_FLOAT, linear) after DrawWorld::Imagespace. The back buffer has the HUD on it by then.
@@ -196,6 +197,7 @@ namespace ngvr
                 const float rect[4]{ centre.u * ew - w * 0.5f + s.hudOffsetX * ew, centre.v * eh - h * 0.5f + s.hudOffsetY * eh, w, h };
                 blit::Draw(g_context, layer, a_eye, true, rect, false, true, srcRect);
             }
+            handhud::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame);
         }
 
         // The game never clears its UI layers. Each widget clears its own rectangle, draws there, and that rectangle goes to the back buffer,
@@ -221,6 +223,7 @@ namespace ngvr
                     if (!copy) copy = CloneLike(tex, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET, D3D11_USAGE_DEFAULT, 0);
                     if (!copy) return;
                     g_context->CopyResource(copy, tex);
+                    if (!s.hudLayers.empty() && a_idx == s.hudLayers.front() && !(s.flatOnPanel && MenuNeedsPanel())) handhud::TakePieces(g_context, g_device, copy);
                 }
                 const float none[4]{ 0, 0, 0, 0 };
                 g_context->ClearRenderTargetView(rtv, none);
@@ -421,7 +424,9 @@ namespace ngvr
             const auto& s = GetSettings();
             g_stereoFrame = s.stereo && hs && g_device;
             g_pollsAtWorldStart = InputPollCount();
-            if (g_stereoFrame) hands::Update(GetLatestFrame());
+            g_renderFrame = GetLatestFrame();
+            if (g_stereoFrame) hands::Update(g_renderFrame);
+            if (g_stereoFrame) handhud::Update();
             WatchActor();
             ApplyPrecullMode(g_stereoFrame);
             if (!g_stereoFrame) {

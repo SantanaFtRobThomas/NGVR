@@ -67,6 +67,59 @@ namespace ngvr
                 }
                 return out;
             };
+            auto stringList = [](const std::string& text) {
+                std::vector<std::string> out; std::string_view rest = text;
+                while (!rest.empty()) {
+                    const auto c = rest.find(','); auto part = config::trim(rest.substr(0, c)); rest.remove_prefix(c == std::string_view::npos ? rest.size() : c + 1);
+                    if (!part.empty()) out.emplace_back(part);
+                }
+                return out;
+            };
+            auto floatsInto = [](const std::string& text, float* a_out, int a_count) {
+                std::string_view rest = text;
+                for (int i = 0; i < a_count && !rest.empty(); ++i) {
+                    const auto c = rest.find(','); auto part = config::trim(rest.substr(0, c)); rest.remove_prefix(c == std::string_view::npos ? rest.size() : c + 1);
+                    float v = 0; if (config::parseFloat(part, v)) a_out[i] = v;
+                }
+            };
+            s.handHudEnabled = r.getBool("HandHud", "bEnabled", s.handHudEnabled);
+            s.handHudRefresh = r.getFloat("HandHud", "fRefreshSeconds", s.handHudRefresh);
+            s.handHudPad = r.getFloat("HandHud", "fPadUnits", s.handHudPad);
+            s.handHudUnit = r.getFloat("HandHud", "fMetresPerUnit", s.handHudUnit);
+            s.handHudFillHealth = r.getBool("HandHud", "bFillHealthBar", s.handHudFillHealth);
+            s.handHudGlance = r.getBool("HandHud", "bGlance", s.handHudGlance);
+            s.handHudGlanceEnter = r.getFloat("HandHud", "fGlanceEnterDegrees", s.handHudGlanceEnter);
+            s.handHudGlanceLeave = r.getFloat("HandHud", "fGlanceLeaveDegrees", s.handHudGlanceLeave);
+            s.handHudLook = r.getFloat("HandHud", "fLookDegrees", s.handHudLook);
+            s.handHudFade = r.getFloat("HandHud", "fFadeSeconds", s.handHudFade);
+            // Each piece's defaults; [HandHud.<name>] overrides them, and a name of your own in sPieces starts from nothing.
+            struct PieceDefault { const char* name; const char* elements; const char* on; const char* mount; float unit; };
+            static constexpr PieceDefault kPieces[]{
+                { "Health", "LeftMeters_mc.HPMeter_mc,LeftMeters_mc.RadsMeter_mc", "left", "0,0.08,0.07,-70,0,0", 0 },
+                { "Compass", "BottomCenterGroup_mc.CompassWidget_mc", "left", "0,0.068,0.103,-70,0,0", 0.00035f },
+                { "ActionPoints", "RightMeters_mc.ActionPointMeter_mc", "right", "0,0.08,0.07,-70,0,0", 0 },
+                { "Ammo", "RightMeters_mc.AmmoCount_mc", "right", "0,0.091,0.039,-70,0,0", 0 },
+                { "Info", "CenterGroup_mc.RolloverWidget_mc", "right", "0,0.104,0.003,-70,0,0", 0 },
+                { "Crosshair", "CenterGroup_mc.HUDCrosshair_mc", "hide", "0,0,0,0,0,0", 0 },
+            };
+            s.hudPieces.clear();
+            for (const auto& name : stringList(r.getString("HandHud", "sPieces", "Health,Compass,ActionPoints,Ammo,Info,Crosshair"))) {
+                const PieceDefault* def = nullptr;
+                for (const auto& d : kPieces) { if (name == d.name) def = &d; }
+                const std::string section = "HandHud." + name;
+                Settings::HudPiece piece;
+                piece.name = name;
+                piece.elements = stringList(r.getString(section, "sElements", def ? def->elements : ""));
+                piece.on = r.getString(section, "sOn", def ? def->on : "overlay");
+                floatsInto(r.getString(section, "sMount", def ? def->mount : "0,0,0,0,0,0"), piece.mount, 6);
+                piece.width = r.getFloat(section, "fWidth", 0.0f);
+                piece.metresPerUnit = r.getFloat(section, "fMetresPerUnit", def ? def->unit : 0.0f);
+                piece.alpha = r.getFloat(section, "fAlpha", 1.0f);
+                for (const auto& name2 : stringList(r.getString(section, "sAlwaysOn", def && (name == "Health" || name == "ActionPoints") ? (name == "Health" ? "LeftMeters_mc.HPMeter_mc" : "RightMeters_mc.ActionPointMeter_mc") : ""))) piece.alwaysOn.push_back(name2);
+                piece.pad = r.getFloat(section, "fPadUnits", -1.0f);
+                floatsInto(r.getString(section, "sRegion", "0,0,0,0"), piece.region, 4);
+                s.hudPieces.push_back(std::move(piece));
+            }
             s.hudInEyes = r.getBool("UI", "bHudInEyes", s.hudInEyes);
             s.hudLayers = intList(r.getString("UI", "sHudLayers", "18"));
             s.freshLayers = r.getBool("UI", "bFreshLayers", s.freshLayers);

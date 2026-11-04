@@ -2,6 +2,7 @@
 // Panel.h - the panel in the room that carries menus and flat frames, and the laser that works it. The laser sets the
 // game's mouse cursor and clicks it through the window's own messages, so it works every menu, and any UI mod's.
 #include "Headset.h"
+#include "MathLogic.h"
 
 struct ID3D11DeviceContext;
 struct ID3D11Texture2D;
@@ -9,6 +10,8 @@ struct ID3D11Texture2D;
 namespace ngvr::panel
 {
     bool InstallHooks();   // at plugin load
+    // Four points in the room as clip coordinates for this eye, for blit::DrawQuad.
+    void EyeClip(const math::Vec3 a_points[4], const math::Vec3& a_headPos, const math::Mat3& a_headRot, const EyeInfo& a_eye, float a_out[4][4]);
     void InstallMenuBlurPatch();   // at plugin load: [UI] bNoMenuBlur
     // A screen of its own within the flat picture: the Pip-Boy's, which the game renders to a texture and treats as this part of the window.
     struct Screen { ID3D11Texture2D* tex = nullptr; float u0 = 0, v0 = 0, u1 = 1, v1 = 1; };

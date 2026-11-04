@@ -1,7 +1,13 @@
 #include "HandHud.h"
+#include "Blit.h"
 #include "Config.h"
+#include "HandHudLogic.h"
+#include "Panel.h"
 
 #include "Scaleform/G/GFx_Viewport.h"
+
+#include <d3d11_1.h>
+#undef ERROR
 
 namespace ngvr::handhud
 {
@@ -16,6 +22,105 @@ namespace ngvr::handhud
             if (a_v.IsUInt()) return a_v.GetUInt();
             return 0;
         }
+
+        bool MovieOf(Scaleform::GFx::Movie*& a_movie)
+        {
+            auto* ui = RE::UI::GetSingleton();
+            static const RE::BSFixedString hudName("HUDMenu");
+            auto menu = ui ? ui->GetMenu(hudName) : nullptr;
+            a_movie = menu ? menu->uiMovie.get() : nullptr;
+            return a_movie != nullptr;
+        }
+
+        struct PieceState
+        {
+            Rect  pixels;              // in the layer, padded and clipped; empty when it can't be found
+            Rect  stage;               // as the movie has it, padded
+            float fade = 0;
+            bool  shown = false;
+        };
+        std::mutex              g_mutex;
+        std::vector<PieceState> g_pieces;
+        std::atomic<bool>       g_asked{ false };
+        std::chrono::steady_clock::time_point g_nextAsk{}, g_lastDraw{};
+        ID3D11Texture2D*        g_piecesTex = nullptr;
+        ID3D11Texture2D*        g_rtvOf = nullptr;
+        ID3D11RenderTargetView* g_rtv = nullptr;
+        ID3D11DeviceContext1*   g_ctx1 = nullptr;
+        bool                    g_cut = false;   // the pieces have been taken at least once
+
+        // On the UI thread. Each piece: the union of its elements, as the movie has them now.
+        void ReadBounds()
+        {
+            const auto& s = GetSettings();
+            Scaleform::GFx::Movie* movie = nullptr;
+            GV root;
+            if (!MovieOf(movie) || !movie->GetVariable(&root, "root") || !root.IsObject()) return;
+            Scaleform::GFx::Viewport vp;
+            movie->GetViewport(&vp);
+            const auto vis = movie->GetVisibleFrameRect();
+            const StageMap map{ vis.x1, vis.y1, vis.x2, vis.y2, static_cast<float>(vp.left), static_cast<float>(vp.top), static_cast<float>(vp.width), static_cast<float>(vp.height) };
+            // The game fills HP's bar at the first change in health, as it fades in, so it's empty on a hand until then.
+            if (s.handHudFillHealth) {
+                GV bar, percent;
+                auto* player = RE::PlayerCharacter::GetSingleton();
+                auto* avs = RE::ActorValue::GetSingleton();
+                if (player && avs && avs->health && movie->GetVariable(&bar, "root.LeftMeters_mc.HPMeter_mc.MeterBar_mc") && bar.IsObject() && bar.GetMember("Percent", &percent) && Num(percent) <= 0) {
+                    const float max = player->GetPermanentActorValue(*avs->health);
+                    const float now = player->GetActorValue(*avs->health);
+                    if (max > 0 && now > 0) {
+                        GV fraction(static_cast<double>(std::clamp(now / max, 0.0f, 1.0f)));
+                        bar.SetMember("Percent", fraction);
+                        REX::INFO("hand HUD: HP's bar filled to {:.2f}", now / max);
+                    }
+                }
+            }
+            std::vector<PieceState> fresh(s.hudPieces.size());
+            // In power armor the HUD is another movie laid out its own way: all of it stays on the overlay.
+            static const RE::BSFixedString armorHud("PowerArmorHUDMenu");
+            auto* ui = RE::UI::GetSingleton();
+            const bool otherHud = ui && ui->GetMenuOpen(armorHud);
+            for (std::size_t i = 0; i < s.hudPieces.size() && !otherHud; ++i) {
+                const auto& piece = s.hudPieces[i];
+                for (const auto& element : piece.alwaysOn) {
+                    GV v, on(true), solid(1.0);
+                    const std::string path = "root." + element;
+                    if (!movie->GetVariable(&v, path.c_str()) || !v.IsObject()) continue;
+                    v.SetMember("visible", on);
+                    v.SetMember("alpha", solid);
+                }
+                Rect u;
+                for (const auto& element : piece.elements) {
+                    GV v, rect, x, y, w, h;
+                    const std::string path = "root." + element;
+                    if (!movie->GetVariable(&v, path.c_str()) || !v.IsObject()) continue;
+                    if (!v.Invoke("getBounds", &rect, &root, 1) || !rect.IsObject()) continue;
+                    rect.GetMember("x", &x); rect.GetMember("y", &y); rect.GetMember("width", &w); rect.GetMember("height", &h);
+                    u = Union(u, Rect{ static_cast<float>(Num(x)), static_cast<float>(Num(y)), static_cast<float>(Num(w)), static_cast<float>(Num(h)) });
+                }
+                if (Empty(u) && piece.region[2] > 0 && piece.region[3] > 0) u = FromFractions(piece.region, map);
+                const float pad = piece.pad >= 0 ? piece.pad : s.handHudPad;
+                fresh[i].stage = Padded(u, pad);
+                fresh[i].pixels = Clipped(ToPixels(fresh[i].stage, map), map.left + map.width, map.top + map.height);
+            }
+            static bool s_logged = false;
+            std::scoped_lock l(g_mutex);
+            g_pieces.resize(fresh.size());
+            for (std::size_t i = 0; i < fresh.size(); ++i) {
+                g_pieces[i].stage = fresh[i].stage;
+                g_pieces[i].pixels = fresh[i].pixels;
+                if (!s_logged) REX::INFO("hand HUD: {} is at ({:.0f} {:.0f} {:.0f} {:.0f}) in the layer, on {}", s.hudPieces[i].name, fresh[i].pixels.x, fresh[i].pixels.y, fresh[i].pixels.w, fresh[i].pixels.h, s.hudPieces[i].on);
+            }
+            s_logged = true;
+        }
+
+        math::Mat3 MatOf(const Pose& a_p)
+        {
+            math::Mat3 m;
+            for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) m.m[r][c] = a_p.rot[r][c];
+            return m;
+        }
+        math::Vec3 PosOf(const Pose& a_p) { return { a_p.pos[0], a_p.pos[1], a_p.pos[2] }; }
 
         void DumpTree(GV& a_obj, GV& a_root, int a_depth, int a_maxDepth, const std::string& a_path)
         {
@@ -40,6 +145,117 @@ namespace ngvr::handhud
         }
     }
 
+    void Update()
+    {
+        const auto& s = GetSettings();
+        if (!s.handHudEnabled || s.hudPieces.empty()) return;
+        const auto now = std::chrono::steady_clock::now();
+        if (now < g_nextAsk || g_asked.exchange(true)) return;
+        g_nextAsk = now + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<float>(std::max(s.handHudRefresh, 0.02f)));
+        auto* task = F4SE::GetTaskInterface();
+        if (!task) { g_asked = false; return; }
+        task->AddUITask([] { ReadBounds(); g_asked = false; });
+    }
+
+    void TakePieces(ID3D11DeviceContext* a_ctx, ID3D11Device* a_device, ID3D11Texture2D* a_layer)
+    {
+        const auto& s = GetSettings();
+        if (!s.handHudEnabled || !a_ctx || !a_device || !a_layer) return;
+        std::scoped_lock l(g_mutex);
+        if (g_pieces.empty()) return;
+        D3D11_TEXTURE2D_DESC ld{}, pd{};
+        a_layer->GetDesc(&ld);
+        if (g_piecesTex) {
+            g_piecesTex->GetDesc(&pd);
+            if (pd.Width != ld.Width || pd.Height != ld.Height || pd.Format != ld.Format) { g_piecesTex->Release(); g_piecesTex = nullptr; }
+        }
+        if (!g_piecesTex) {
+            auto d = ld;
+            d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+            d.CPUAccessFlags = 0;
+            d.Usage = D3D11_USAGE_DEFAULT;
+            d.MiscFlags = 0;
+            if (FAILED(a_device->CreateTexture2D(&d, nullptr, &g_piecesTex))) { REX::WARN("hand HUD: can't make the pieces' texture"); return; }
+        }
+        if (g_rtvOf != a_layer) {
+            if (g_rtv) { g_rtv->Release(); g_rtv = nullptr; }
+            if (FAILED(a_device->CreateRenderTargetView(a_layer, nullptr, &g_rtv))) { REX::WARN("hand HUD: can't clear the layer's pieces"); g_rtv = nullptr; }
+            g_rtvOf = a_layer;
+        }
+        if (!g_ctx1 && FAILED(a_ctx->QueryInterface(__uuidof(ID3D11DeviceContext1), reinterpret_cast<void**>(&g_ctx1)))) { g_ctx1 = nullptr; REX::WARN("hand HUD: no ClearView: the pieces stay on the overlay too"); }
+        std::vector<D3D11_RECT> holes;
+        holes.reserve(g_pieces.size());
+        for (std::size_t i = 0; i < g_pieces.size() && i < s.hudPieces.size(); ++i) {
+            const auto& r = g_pieces[i].pixels;
+            if (s.hudPieces[i].on == "overlay" || Empty(r)) continue;
+            const LONG x0 = static_cast<LONG>(std::floor(r.x)), y0 = static_cast<LONG>(std::floor(r.y));
+            const LONG x1 = std::min(static_cast<LONG>(std::ceil(r.x + r.w)), static_cast<LONG>(ld.Width)), y1 = std::min(static_cast<LONG>(std::ceil(r.y + r.h)), static_cast<LONG>(ld.Height));
+            if (x1 <= x0 || y1 <= y0) continue;
+            if (s.hudPieces[i].on != "hide") {
+                const D3D11_BOX box{ static_cast<UINT>(x0), static_cast<UINT>(y0), 0, static_cast<UINT>(x1), static_cast<UINT>(y1), 1 };
+                a_ctx->CopySubresourceRegion(g_piecesTex, 0, static_cast<UINT>(x0), static_cast<UINT>(y0), 0, a_layer, 0, &box);
+            }
+            holes.push_back({ x0, y0, x1, y1 });
+        }
+        if (g_ctx1 && g_rtv && !holes.empty()) {
+            const float none[4]{ 0, 0, 0, 0 };
+            g_ctx1->ClearView(g_rtv, none, holes.data(), static_cast<UINT>(holes.size()));
+        }
+        g_cut = true;
+    }
+
+    void Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame)
+    {
+        const auto& s = GetSettings();
+        auto* hs = GetHeadset();
+        if (!s.handHudEnabled || !hs || !a_ctx || !a_eye || !g_piecesTex || !g_cut || !a_frame.head.valid) return;
+        const auto& e = hs->Eye(a_eyeIndex);
+        const auto headPos = PosOf(a_frame.head);
+        const auto headRot = MatOf(a_frame.head);
+        const auto now = std::chrono::steady_clock::now();
+        const float dt = a_eyeIndex == 0 && g_lastDraw.time_since_epoch().count() ? std::chrono::duration<float>(now - g_lastDraw).count() : 0.0f;
+        if (a_eyeIndex == 0) g_lastDraw = now;
+        std::scoped_lock l(g_mutex);
+        for (std::size_t i = 0; i < g_pieces.size() && i < s.hudPieces.size(); ++i) {
+            const auto& piece = s.hudPieces[i];
+            auto& state = g_pieces[i];
+            if (Empty(state.pixels) || piece.on == "hide" || piece.on == "overlay") continue;
+            math::Vec3 framePos = headPos;
+            math::Mat3 frameRot = headRot;
+            bool there = true;
+            const bool onHand = piece.on == "left" || piece.on == "right";
+            if (onHand) {
+                const auto& hand = a_frame.hand[piece.on == "right" ? 1 : 0];
+                there = hand.tracked && hand.pose.valid;
+                framePos = PosOf(hand.pose);
+                frameRot = MatOf(hand.pose);
+            }
+            if (!there) { state.shown = false; state.fade = 0; continue; }
+            const float unit = piece.metresPerUnit > 0 ? piece.metresPerUnit : s.handHudUnit;
+            const float width = piece.width > 0 ? piece.width : state.stage.w * unit;
+            const float height = state.stage.w > 0 ? width * state.stage.h / state.stage.w : 0;
+            const auto pose = PieceOn(framePos, frameRot, Mount{ piece.mount[0], piece.mount[1], piece.mount[2], piece.mount[3], piece.mount[4], piece.mount[5] }, width, height);
+            if (a_eyeIndex == 0) {
+                bool show = true;
+                if (onHand && s.handHudGlance) {
+                    const auto toEye = math::Sub(headPos, pose.centre);
+                    const auto normal = math::Cross(pose.right, pose.up);
+                    show = WithinCone(normal, toEye, s.handHudGlanceEnter, s.handHudGlanceLeave, state.shown);
+                    if (show && s.handHudLook > 0) show = WithinCone(math::Mul(headRot, math::Vec3{ 0, 0, -1 }), math::Sub(pose.centre, headPos), s.handHudLook, s.handHudLook + 10.0f, state.shown);
+                }
+                state.shown = show;
+                state.fade = StepFade(state.fade, show, dt, onHand && s.handHudGlance ? s.handHudFade : 0.0f);
+            }
+            if (state.fade <= 0.001f) continue;
+            math::Vec3 corners[4];
+            float clip[4][4];
+            ui::PanelCorners(pose, corners);
+            panel::EyeClip(corners, headPos, headRot, e, clip);
+            const float src[4]{ state.pixels.x, state.pixels.y, state.pixels.w, state.pixels.h };
+            blit::DrawQuad(a_ctx, g_piecesTex, a_eye, clip, true, false, src, state.fade * piece.alpha, true);
+        }
+    }
+
     void DumpMovie()
     {
         auto* task = F4SE::GetTaskInterface();
@@ -59,6 +275,13 @@ namespace ngvr::handhud
             root.GetMember("numChildren", &rootCount);
             REX::INFO("hud movie: root type {}, numChildren type {} value {}", static_cast<int>(root.GetType()), static_cast<int>(rootCount.GetType()), Num(rootCount));
             REX::INFO("hud movie: viewport buffer {}x{} at ({} {}) size {}x{}; visible frame ({:.0f} {:.0f}) to ({:.0f} {:.0f})", vp.bufferWidth, vp.bufferHeight, vp.left, vp.top, vp.width, vp.height, vis.x1, vis.y1, vis.x2, vis.y2);
+            for (const char* path : { "root.LeftMeters_mc.HPMeter_mc.MeterBar_mc", "root.RightMeters_mc.ActionPointMeter_mc.MeterBar_mc" }) {
+                GV bar, percent, last, inner;
+                if (!movie->GetVariable(&bar, path)) continue;
+                bar.GetMember("Percent", &percent);
+                bar.GetMember("LastPercent", &last);
+                REX::INFO("hud movie: {}: Percent type {} value {}, LastPercent type {} value {}", path, static_cast<int>(percent.GetType()), Num(percent), static_cast<int>(last.GetType()), Num(last));
+            }
             DumpTree(root, root, 0, 3, "root");
         });
     }

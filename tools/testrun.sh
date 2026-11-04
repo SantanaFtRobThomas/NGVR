@@ -20,7 +20,7 @@ restore_ini() { cp NGVR.ini "$INI"; }
 trap restore_ini EXIT
 set_key() {   # KEY or Section.KEY; a bare key found in more than one section stops the run, since it would change them all.
     case "$1" in
-        *.*) sed -i "/^\[${1%%.*}\]/,/^\[/ s|^${1#*.}=.*|${1#*.}=$2|" "$INI" ;;
+        *.*) sed -i "/^\[${1%.*}\]/,/^\[/ s|^${1##*.}=.*|${1##*.}=$2|" "$INI" ;;
         *) [ "$(grep -c "^$1=" "$INI")" -gt 1 ] && { echo "$1 is in more than one section: say Section.$1" >&2; exit 2; }
            sed -i "s|^$1=.*|$1=$2|" "$INI" ;;
     esac

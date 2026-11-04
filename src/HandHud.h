@@ -1,7 +1,17 @@
 #pragma once
 // HandHud.h - pieces of the game's HUD on the hands and around the head, cut from the UI layer by where the HUD movie
-// has them, so a UI mod that moves them moves the cut with them.
+// has them, so a UI mod that moves them moves the cut with them. What's left of the layer stays on the eyes' overlay.
+#include "Headset.h"
+
+struct ID3D11Device;
+struct ID3D11DeviceContext;
+struct ID3D11Texture2D;
+
 namespace ngvr::handhud
 {
     void DumpMovie();   // [Debug] bDumpHudMovie: the HUD movie's display tree into the log, on the UI thread
+    void Update();      // once a frame, on the render thread: asks the UI thread for the pieces' bounds now and then
+    // As the layer is carried for the next frame's eyes: the pieces go from a_layer to a texture of their own, and a_layer keeps the rest.
+    void TakePieces(ID3D11DeviceContext* a_ctx, ID3D11Device* a_device, ID3D11Texture2D* a_layer);
+    void Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);
 }
