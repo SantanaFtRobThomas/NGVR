@@ -4,9 +4,11 @@
 #pragma once
 #include "MathLogic.h"
 
+#include <algorithm>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace ngvr::ui
 {
@@ -69,6 +71,59 @@ namespace ngvr::ui
         p.width = a_width;
         p.height = a_aspect > 0 ? a_width / a_aspect : a_width;
         return p;
+    }
+
+    // Strapped to a controller: a_offset metres from it in its own axes, turned a_pitch, a_yaw and a_roll degrees about its x, y and z.
+    // Unturned, the screen's face looks along the controller's +z, its right along the controller's x and its up along the controller's y.
+    inline PanelPose WristPanel(const math::Vec3& a_handPos, const math::Mat3& a_handRot, const math::Vec3& a_offset, float a_pitch, float a_yaw, float a_roll, float a_width, float a_aspect)
+    {
+        const float cp = std::cos(math::Rad(a_pitch)), sp = std::sin(math::Rad(a_pitch)), cy = std::cos(math::Rad(a_yaw)), sy = std::sin(math::Rad(a_yaw)),
+                    cr = std::cos(math::Rad(a_roll)), sr = std::sin(math::Rad(a_roll));
+        const auto rx = math::FromColumns({ 1, 0, 0 }, { 0, cp, sp }, { 0, -sp, cp });
+        const auto ry = math::FromColumns({ cy, 0, -sy }, { 0, 1, 0 }, { sy, 0, cy });
+        const auto rz = math::FromColumns({ cr, sr, 0 }, { -sr, cr, 0 }, { 0, 0, 1 });
+        const auto r = math::Mul(a_handRot, math::Mul(rx, math::Mul(ry, rz)));
+        PanelPose p;
+        p.centre = math::Add(a_handPos, math::Mul(a_handRot, a_offset));
+        p.right = math::Column(r, 0);
+        p.up = math::Column(r, 1);
+        p.width = a_width;
+        p.height = a_aspect > 0 ? a_width / a_aspect : a_width;
+        return p;
+    }
+
+    // A rectangle of a panel, in the panel's u and v, as a panel of its own in the same plane.
+    struct PanelRect { float u0 = 0, v0 = 0, u1 = 1, v1 = 1; };
+    inline PanelPose SubPanel(const PanelPose& a_p, const PanelRect& a_r)
+    {
+        PanelPose q = a_p;
+        const float cu = (a_r.u0 + a_r.u1) * 0.5f - 0.5f, cv = 0.5f - (a_r.v0 + a_r.v1) * 0.5f;
+        q.centre = math::Add(math::Add(a_p.centre, math::Scale(a_p.right, cu * a_p.width)), math::Scale(a_p.up, cv * a_p.height));
+        q.width = a_p.width * (a_r.u1 - a_r.u0);
+        q.height = a_p.height * (a_r.v1 - a_r.v0);
+        return q;
+    }
+
+    // Where a screen of a_screenAspect sits on a panel of a_panelAspect: centred across, its top and height fractions of the panel's
+    // height. Too wide for the panel, it shrinks to fit and stays centred in the height it was given.
+    inline PanelRect CentredRect(float a_top, float a_height, float a_screenAspect, float a_panelAspect)
+    {
+        float w = a_height * a_screenAspect / a_panelAspect;
+        float h = a_height;
+        if (w > 1.0f) { h = a_height / w; w = 1.0f; }
+        const float top = a_top + (a_height - h) * 0.5f;
+        return { 0.5f - w * 0.5f, top, 0.5f + w * 0.5f, top + h };
+    }
+
+    // Whether a_name is on the stack (lowest first) with nothing above it but the menus that only decorate: the one the player is using.
+    inline bool OnTopOfStack(const std::vector<std::string>& a_stack, std::string_view a_name, std::string_view a_passive)
+    {
+        bool found = false;
+        for (const auto& m : a_stack) {
+            if (m == a_name) found = true;
+            else if (found && !NameInList(a_passive, m)) return false;
+        }
+        return found;
     }
 
     // The corners, in the order a triangle strip wants them: top left, top right, bottom left, bottom right.

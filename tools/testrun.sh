@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # testrun.sh NAME [KEY=VALUE ...] - one unattended run of the game with NGVR, for comparisons.
-#   Resets the installed NGVR.ini from the repo copy, applies the KEY=VALUE overrides (keys are unique across sections),
+#   Resets the installed NGVR.ini from the repo copy, applies the KEY=VALUE overrides (a key in several sections is written Section.KEY),
 #   launches the game, takes a window shot 27 s after the startup commands ran, waits for the game to quit itself,
 #   then saves the frame dumps (if iDumpFrame was set) and the shot under shots/dumps/NAME/ and prints the timing lines.
 #   Defaults: fake headset, coc SanctuaryExt with clear weather, quit after 40 s, dump at frame 600.
@@ -18,7 +18,13 @@ pgrep -f '^Z:.*Fallout4\.exe' >/dev/null && { echo "the game is already running"
 cp NGVR.ini "$INI"
 restore_ini() { cp NGVR.ini "$INI"; }
 trap restore_ini EXIT
-set_key() { sed -i "s|^$1=.*|$1=$2|" "$INI"; }
+set_key() {   # KEY or Section.KEY; a bare key found in more than one section stops the run, since it would change them all.
+    case "$1" in
+        *.*) sed -i "/^\[${1%%.*}\]/,/^\[/ s|^${1#*.}=.*|${1#*.}=$2|" "$INI" ;;
+        *) [ "$(grep -c "^$1=" "$INI")" -gt 1 ] && { echo "$1 is in more than one section: say Section.$1" >&2; exit 2; }
+           sed -i "s|^$1=.*|$1=$2|" "$INI" ;;
+    esac
+}
 set_key bFakeHeadset 1
 set_key sStartupCommands 'coc SanctuaryExt'
 set_key sLoadedCommands 'fw 2B52A'

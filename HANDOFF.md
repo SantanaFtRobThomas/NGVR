@@ -225,6 +225,43 @@ SETTINGS and a trigger pull opens it, right B goes back, left menu closes pause 
 **Not yet exercised in the headset:** real controllers (asleep), head tracking in motion (the pose was frozen or 3DoF in
 every run), comfort, IPD, scale. Those need someone wearing it.
 
+### The Pip-Boy on a panel or a wrist
+
+The game draws the Pip-Boy's screen into array target 52 (876x700, the finished green picture; 53 is the same as a grey mask) and
+expects to show it on the 3D Pip-Boy. `[Pipboy] sMode` puts that texture on the panel (`projected`, centred, sized by
+`fProjectedTop` and `fProjectedHeight`) or on the wrist (`wrist`, strapped to the controller for now, no arm model).
+
+The window's cursor doesn't reach its movie: the game picks through the 3D screen, and a head-locked camera isn't where it expects.
+A click moved the game's cursor (it clamps to the constraint rect, 75..800 by 95..605 at 1280x720) and did nothing. So the laser
+tells the movie directly: `Scaleform::GFx::Movie::NotifyMouseState(x, y, buttons, 0)`, every frame. Scaleform raises the movie's own
+mouse events from that: tabs, sub-tabs, hover selection and clicks all work, from the panel and the wrist.
+
+The coordinates are in the viewport's own space. The viewport is (32 0) size 810x700 inside the 876x700 buffer we show whole, so
+`x = u * bufferWidth - left`. Measured by sweeping the hover along a row of the SPECIAL list: the row's edges at u 0.079 and 0.49 in the
+texture switch the highlight at exactly those places.
+
+Right B is now Tab, not Esc. Tab closes the Pip-Boy, and goes back and closes in the pause menu too. Esc over the Pip-Boy opens the pause
+menu on top of it, so the screen stands aside (`ui::OnTopOfStack`, `sPassiveMenus`) and the laser works that menu until it closes.
+
+`tools/testrun.sh` overrides now take `Section.key=value`, and refuse a bare key that's in several sections: `sRightB=Tab` had changed the
+pad map too, and the Pip-Boy never opened in that test.
+
+### The UI layers are never cleared
+
+A closed pause menu stayed in the eyes for good, over the world. Layers 17 and 18 hold the picture the panel needs, but the game never
+clears them: each widget clears its own rectangle, draws, and that rectangle goes to the back buffer. So the window is right, and
+the layer keeps anything that has closed or moved. The same stale pixels show with `bStereo=0`, so it's the game's way of working, not
+ours. The eyes read the layer before the game draws that frame's UI, so `CarryUiLayers` copies it and clears it at every Present
+(`[UI] bFreshLayers`). This also made the HUD right: the HP bar, compass and quest message now all show in the eyes. Only layer 18 is
+used now (`sHudLayers`). Dumps of `rt18` taken with `bDumpTargets` come from the image-space pass, after the clear, so they show it empty.
+
+### The blur behind menus
+
+Two sources, both off under `[UI] bNoMenuBlur`. Menus with `kUsesBlurredBackground` send an event to `UIBlurManager`: the sender (Address
+Library 2284783) is patched to return at once, with its first bytes checked first. The Pip-Boy has its own, the image-space modifier named
+`PipboyMenuImod` in the code (triggered in `re/text.asm` at 0x140b519b0 and 0x140b5209d): `ImageSpaceModifierInstanceForm::Stop` by
+name, every frame it's open. Sharp in the dumps in both cases.
+
 ## State at the end of session 2 and what's open
 
 Installed in the game: F4SE 0.7.9, the Address Library, `NGVR.dll` + `NGVR.ini` (repo defaults), `openvr_api.dll`.
@@ -235,11 +272,9 @@ with the HUD on each eye, menus and videos on a panel, controllers as a gamepad,
 
 Open, in the order to take them:
 1. The user's check: comfort, scale (`fWorldScale`), IPD, and whether the TAA-off aliasing is tolerable.
-2. Phase 3, done so far: controllers into the game's input as a gamepad, stick locomotion, snap turn (`[Input]
-   iSnapTurnDegrees`), camera height from the headset (`[Camera] bHeightFromHeadset`), the HUD on each eye, flat frames
-   and menus on a panel, the pad button map matched to the game's layout, timed fake input for tests. Next: menu panel with a laser (write `MenuCursor::cursorPosX/Y`), a world-locked panel, the Pip-Boy, dialogue and
-   workshop menus not covering the view.
+2. Phase 3, done so far: controllers into the game's input as a gamepad, stick locomotion, snap turn, camera height from the headset,
+   the HUD on each eye, flat frames and menus on a panel in the room, the laser with mouse mode, the Pip-Boy projected and on
+   the wrist. Next: dialogue and workshop menus not covering the view, a walk through a load door, recentre.
 3. Then weapon in hand, hands HUD, wrist Pip-Boy (4); FRIK body port (5); ROCK physics, two-hand grip, melee (6); manual
    reloads (7); OpenXR, single-pass stereo, settings menu, left-handed mode, release (8).
-4. Known and unfixed: `ConfigLogic` strips anything after `;` or `#` in a value, so `sStartupCommands=a; b` keeps only
-   `a`. A new prefix may need XAudio2, as in fo4-vr-plus `tools/setup_prefix.sh`.
+4. A new prefix may need XAudio2, as in fo4-vr-plus `tools/setup_prefix.sh`.

@@ -75,6 +75,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     ngvr::InstallRenderTargetHooks();
     ngvr::InstallInputHooks();
     ngvr::panel::InstallHooks();
+    ngvr::panel::InstallMenuBlurPatch();
     ngvr::InstallGameSpeedPatches();
     ngvr::InstallPhysicsStepPatches();
     REX::INFO("NGVR loaded");

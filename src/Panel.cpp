@@ -4,6 +4,8 @@
 #include "MathLogic.h"
 #include "UiLogic.h"
 
+#include "Scaleform/G/GFx_Viewport.h"
+
 #include <deque>
 #include <d3d11.h>
 #undef ERROR
@@ -86,6 +88,11 @@ namespace ngvr::panel
 
         // ---- State --------------------------------------------------------------------------------------------------
         ui::PanelPose  g_pose;
+        ui::PanelPose  g_wristPose;
+        Screen         g_screen;                   // where the game has the Pip-Boy's screen in its window
+        ui::PanelRect  g_shown;                    // where it's drawn on the panel
+        bool           g_wrist = false;
+        bool           g_movieDown = false;
         bool           g_up = false, g_placed = false;
         ui::PanelHit   g_hit;
         math::Vec3     g_laserFrom, g_laserTo;
@@ -176,7 +183,29 @@ namespace ngvr::panel
         return old != nullptr;
     }
 
-    void Update(const Frame& a_frame, bool a_up, float a_aspect, int a_windowW, int a_windowH)
+    void InstallMenuBlurPatch()
+    {
+        if (!GetSettings().noMenuBlur) { REX::INFO("panel: [UI] bNoMenuBlur=0, the world blurs behind menus"); return; }
+        // No name in CommonLibF4; Address Library 2284783, 0x141a83bc0 in 1.11.240. The UI calls it as a menu with kUsesBlurredBackground
+        // (1 << 22) goes on and off the stack (re/text.asm 0x141a81278 and 0x141a80b0a, each after testing that flag), and it sends the
+        // event UIBlurManager listens for (the only sink on that source). A return as its first instruction leaves the world sharp.
+        const auto at = REL::Relocation<std::uintptr_t>{ REL::ID{ 2284783 } }.address();
+        const std::uint8_t expected[]{ 0x48, 0x89, 0x74, 0x24, 0x10 };   // mov [rsp+0x10],rsi
+        if (std::memcmp(reinterpret_cast<const void*>(at), expected, sizeof expected) != 0) {
+            REX::WARN("panel: the menu blur's event isn't where expected ({:#x}); not patched", at);
+            return;
+        }
+        std::uint32_t old = 0;
+        if (!REX::W32::VirtualProtect(reinterpret_cast<void*>(at), 1, 0x40 /*PAGE_EXECUTE_READWRITE*/, &old)) {
+            REX::WARN("panel: VirtualProtect failed at {:#x}", at);
+            return;
+        }
+        *reinterpret_cast<std::uint8_t*>(at) = 0xC3;
+        REX::W32::VirtualProtect(reinterpret_cast<void*>(at), 1, old, &old);
+        REX::INFO("panel: the blur behind menus is off, at {:#x}", at);
+    }
+
+    void Update(const Frame& a_frame, bool a_up, float a_aspect, int a_windowW, int a_windowH, const Screen* a_screen)
     {
         const auto& s = GetSettings();
         const bool wasUp = g_up;
@@ -200,6 +229,36 @@ namespace ngvr::panel
             if (menus != g_lastMenus) { g_lastMenus = menus; REX::INFO("panel: menus now: {}", menus); }
         }
 
+        // The Pip-Boy: its screen on the panel, or on the wrist with the laser reading from it. Only while it's the menu in use:
+        // with the pause menu over it, say, that menu has the panel and the laser.
+        g_screen = a_screen ? *a_screen : Screen{};
+        if (g_screen.tex) {
+            std::vector<std::string> stack;
+            if (auto* ui = RE::UI::GetSingleton()) { for (const auto& m : ui->menuStack) { if (m) stack.emplace_back(m->menuName.c_str()); } }
+            if (!ui::OnTopOfStack(stack, "PipboyMenu", s.pipboyPassive)) g_screen = {};
+        }
+        // The Pip-Boy blurs the world by an image-space modifier of its own, not the menu blur: triggered by name as it opens and when its
+        // shader comes back (re/text.asm 0x140b519b0 and 0x140b5209d, with the string the static initialiser at 0x140131210 gives
+        // the global at 0x1432901b8). Stopped as long as it's open.
+        if (a_screen && s.noMenuBlur) {
+            static const RE::BSFixedString imod("PipboyMenuImod");
+            RE::ImageSpaceModifierInstanceForm::Stop(imod);
+        }
+        g_wrist = false;
+        if (g_screen.tex) {
+            D3D11_TEXTURE2D_DESC td{};
+            g_screen.tex->GetDesc(&td);
+            const float screenAspect = td.Height ? static_cast<float>(td.Width) / static_cast<float>(td.Height) : 1.25f;
+            g_shown = s.pipboyLayout == "game" ? ui::PanelRect{ g_screen.u0, g_screen.v0, g_screen.u1, g_screen.v1 }
+                                               : ui::CentredRect(s.pipboyTop, s.pipboyHeight, screenAspect, a_aspect);
+            const auto& wristHand = a_frame.hand[s.pipboyHand == 1 ? 1 : 0];
+            if (s.pipboyMode == "wrist" && wristHand.tracked && wristHand.pose.valid) {
+                g_wristPose = ui::WristPanel(PosOf(wristHand.pose), MatOf(wristHand.pose), { s.pipboyOffset[0], s.pipboyOffset[1], s.pipboyOffset[2] },
+                    s.pipboyTurn[0], s.pipboyTurn[1], s.pipboyTurn[2], s.pipboyWidth, screenAspect);
+                g_wrist = true;
+            }
+        }
+
         // The left grip puts the panel where you're looking.
         if (a_up && g_placed && headValid && s.laserGripReplaces) {
             static bool s_gripWas = false;
@@ -220,6 +279,7 @@ namespace ngvr::panel
             if (wasDown) { PostMouseFlags(RI_MOUSE_LEFT_BUTTON_UP); g_clickDown = false; }
             g_clickHand = -1;
             g_haveCursor = false;
+            g_movieDown = false;
             if (g_mouseMode) { REX::INFO("panel: mouse mode off"); ReleaseKeys(); }
             g_mouseMode = false;
             return;
@@ -239,13 +299,50 @@ namespace ngvr::panel
         }
         g_laserFrom = PosOf(c.pose);
         const auto dir = ui::LaserDirection(MatOf(c.pose), s.laserPitch);
-        g_hit = ui::HitPanel(g_laserFrom, dir, g_pose);
+        g_hit = ui::HitPanel(g_laserFrom, dir, g_wrist ? g_wristPose : g_pose);
         g_laserTo = math::Add(g_laserFrom, math::Scale(dir, g_hit.hit ? g_hit.distance : s.laserMissLength));
         g_laserShows = true;
+        // Where the window's cursor goes: under the laser, except that on the Pip-Boy's screen it goes where the game has that screen.
+        float cursorU = g_hit.u, cursorV = g_hit.v;
+        float su = 0, sv = 0;
+        bool onScreen = false;
+        if (g_screen.tex && g_hit.hit) {
+            su = g_wrist ? g_hit.u : (g_hit.u - g_shown.u0) / (g_shown.u1 - g_shown.u0);
+            sv = g_wrist ? g_hit.v : (g_hit.v - g_shown.v0) / (g_shown.v1 - g_shown.v0);
+            onScreen = su >= 0 && su <= 1 && sv >= 0 && sv <= 1;
+            if (onScreen) {
+                cursorU = g_screen.u0 + su * (g_screen.u1 - g_screen.u0);
+                cursorV = g_screen.v0 + sv * (g_screen.v1 - g_screen.v0);
+            }
+        }
+        // The Pip-Boy's movie doesn't take the window's cursor when the camera isn't where the game's 3D screen expects it: it hears from
+        // the laser directly. Scaleform takes these as the mouse's state and raises the movie's own mouse events from them. The movie
+        // takes them in its viewport's coordinates, and the viewport is a part of the texture we're showing whole: a sweep along a
+        // row of the SPECIAL list put the row's edges where the texture has them only with the viewport's corner taken off.
+        if (onScreen || g_movieDown) {
+            auto* uiSingleton = RE::UI::GetSingleton();
+            static const RE::BSFixedString pipName("PipboyMenu");
+            auto menu = uiSingleton ? uiSingleton->GetMenu(pipName) : nullptr;
+            if (auto* movie = menu ? menu->uiMovie.get() : nullptr) {
+                Scaleform::GFx::Viewport vp;
+                movie->GetViewport(&vp);
+                const float x = su * static_cast<float>(vp.bufferWidth) - static_cast<float>(vp.left);
+                const float y = sv * static_cast<float>(vp.bufferHeight) - static_cast<float>(vp.top);
+                const bool buttonDown = onScreen && (c.buttons & kTrigger) != 0;
+                movie->NotifyMouseState(x, y, buttonDown ? 1u : 0u, 0);
+                g_movieDown = buttonDown;
+                if (static int s_logged = 0; s_logged < 3 || g_updates % 600 == 0) {
+                    ++s_logged;
+                    REX::INFO("panel: Pip-Boy movie viewport buffer {}x{} at ({} {}) size {}x{}; mouse ({:.0f} {:.0f}) from screen u {:.3f} v {:.3f}", vp.bufferWidth, vp.bufferHeight, vp.left, vp.top, vp.width, vp.height, x, y, su, sv);
+                }
+            } else {
+                g_movieDown = false;
+            }
+        }
         const bool pulled = (c.buttons & kTrigger) != 0;
         const bool down = pulled && (g_hit.hit || wasDown);
         if (g_hit.hit || wasDown) {
-            const ui::Cursor target{ std::clamp(g_hit.u, 0.0f, 1.0f) * a_windowW, std::clamp(g_hit.v, 0.0f, 1.0f) * a_windowH };
+            const ui::Cursor target{ std::clamp(cursorU, 0.0f, 1.0f) * a_windowW, std::clamp(cursorV, 0.0f, 1.0f) * a_windowH };
             const auto smooth = ui::SmoothCursor(g_cursor, target, s.laserSmoothing, s.laserSnapPixels, g_haveCursor);
             g_cursor = smooth;
             g_haveCursor = true;
@@ -276,22 +373,36 @@ namespace ngvr::panel
         const auto headRot = MatOf(a_frame.head);
         math::Vec3 corners[4];
         float clip[4][4];
-        ui::PanelCorners(g_pose, corners);
-        ToClip(corners, headPos, headRot, e, clip);
-        if (a_blend && s.menuBackdrop > 0) {
-            const float backdrop[4]{ 0, 0, 0, s.menuBackdrop };
-            blit::DrawSolid(a_ctx, a_eye, clip, backdrop);
+        if (g_wrist) {
+            // Only the screen, on the wrist. The prompts it would have on the panel are on the buttons.
+            ui::PanelCorners(g_wristPose, corners);
+            ToClip(corners, headPos, headRot, e, clip);
+            if (g_screen.tex && !blit::DrawQuad(a_ctx, g_screen.tex, a_eye, clip, false, a_clear)) return false;
+        } else {
+            ui::PanelCorners(g_pose, corners);
+            ToClip(corners, headPos, headRot, e, clip);
+            if (a_blend && s.menuBackdrop > 0) {
+                const float backdrop[4]{ 0, 0, 0, s.menuBackdrop };
+                blit::DrawSolid(a_ctx, a_eye, clip, backdrop);
+            }
+            if (g_screen.tex) {
+                ui::PanelCorners(ui::SubPanel(g_pose, g_shown), corners);
+                float inner[4][4];
+                ToClip(corners, headPos, headRot, e, inner);
+                blit::DrawQuad(a_ctx, g_screen.tex, a_eye, inner, false, false);
+            }
+            if (!blit::DrawQuad(a_ctx, a_flat, a_eye, clip, a_blend, a_clear)) return false;
         }
-        if (!blit::DrawQuad(a_ctx, a_flat, a_eye, clip, a_blend, a_clear)) return false;
         if (!g_laserShows) return true;
         const auto eyePos = math::Add(headPos, math::Mul(headRot, math::Vec3{ e.toHead[0][3], e.toHead[1][3], e.toHead[2][3] }));
         ui::BeamCorners(g_laserFrom, g_laserTo, eyePos, s.laserBeamWidth * 0.5f, corners);
         ToClip(corners, headPos, headRot, e, clip);
         blit::DrawSolid(a_ctx, a_eye, clip, s.laserColor);
         if (g_hit.hit) {
-            ui::PanelPose dot = g_pose;
+            ui::PanelPose dot = g_wrist ? g_wristPose : g_pose;
             dot.centre = g_laserTo;
-            dot.width = dot.height = s.laserDotSize;
+            // The same size to the eye, near or far: a dot the size it is at the panel would cover half the wrist's screen.
+            dot.width = dot.height = s.laserDotSize * std::clamp(g_hit.distance / std::max(s.panelDepth, 0.1f), 0.05f, 2.0f);
             ui::PanelCorners(dot, corners);
             ToClip(corners, headPos, headRot, e, clip);
             blit::DrawSolid(a_ctx, a_eye, clip, s.laserColor);

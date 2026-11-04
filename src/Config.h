@@ -27,6 +27,7 @@ namespace ngvr
         bool        stereoLockImagespace = true;  // take the renderer lock around our extra image-space pass, as the game does
         int         worldTarget = 3;      // the render target holding the tonemapped world after Imagespace (1.11.240: 3)
         bool        useEyeFrustum = true;  // each eye rendered with the headset's projection (0 = the game's own FOV, for tests)
+        float       dumpEverySeconds = 0;  // after fDumpAfterSeconds, a flipbook at this interval
         bool        noTaaAlways = false;   // [Debug] TAA off in flat frames too, to compare one eye with stereo fairly
         bool        disableTAA = true;     // turn the game's temporal AA off while rendering stereo (its history smears between eyes)
         int         precull = 0;           // precomputed visibility while stereo renders: 0 as the game, 1 off, 2 the second eye reuses the first's
@@ -39,7 +40,9 @@ namespace ngvr
         bool        windowVsync = false;    // keep the window's vsync while a headset is active (0 = the headset paces frames)
         // [UI]
         bool        hudInEyes = true;      // the game's HUD layers composited onto each eye as a fixed overlay
-        std::vector<int> hudLayers{ 17, 18 };   // the render targets holding the Scaleform layers
+        std::vector<int> hudLayers{ 18 };   // the render targets holding the Scaleform layers
+        bool        noMenuBlur = true;     // the world stays sharp behind menus
+        bool        freshLayers = true;    // clear those layers every frame, so what closed doesn't stay in them
         float       hudScale = 0.6f;       // the overlay's width as a fraction of the eye's width
         float       hudOffsetX = 0, hudOffsetY = 0;   // shift, as fractions of the eye
         float       hudDepth = 2.0f;       // metres ahead where the eyes' lines of sight to the overlay meet; 0 = infinitely far
@@ -50,6 +53,18 @@ namespace ngvr
         std::string panelAnchor = "room";  // room: stays where it was put when it opened. head: follows the head.
         bool        menuOnly = true;       // over the world, the panel shows the menu alone rather than a second picture of the world
         int         menuLayer = 18;        // the render target holding the finished UI with its alpha
+
+        // [Pipboy]
+        std::string pipboyLayout = "centred";  // projected: centred on the panel, or game: where the flat game has it
+        float       pipboyTop = 0.02f;     // centred: its top, a fraction of the panel's height down
+        float       pipboyHeight = 0.84f;  // centred: its height, a fraction of the panel's
+        std::string pipboyPassive = "ButtonBarMenu,CursorMenu,FaderMenu,HUDMessagesMenu,VignetteMenu,PromptMenu";   // above it, these don't take it off the screen
+        std::string pipboyMode = "projected";  // projected: its screen on the panel. wrist: on the arm. none: as any menu.
+        int         pipboyTarget = 52;     // the render target holding its screen
+        int         pipboyHand = 0;        // the arm it's on: 0 left, 1 right
+        float       pipboyWidth = 0.2f;    // on the wrist, in metres
+        float       pipboyOffset[3]{ 0, 0.03f, 0.12f };  // from the controller along its x, y, z, in metres
+        float       pipboyTurn[3]{ -30, 0, 0 };   // degrees about the controller's x, y, z
 
         // [Laser] pointing at the panel
         bool        laserEnabled = true;
@@ -64,7 +79,7 @@ namespace ngvr
         float       laserMissLength = 3.0f;  // how long the beam is when it misses the panel, in metres
         float       laserColor[4]{ 0.2f, 1.0f, 0.4f, 0.8f };
         // Keys the other controls send while the laser works a panel, in the order of Laser's kKeyControls.
-        std::string laserKeys[6]{ "E", "Esc", "R", "T", "None", "Esc" };   // right A, right B, left A, left B, right menu, left menu
+        std::string laserKeys[6]{ "E", "Tab", "R", "T", "None", "Esc" };   // right A, right B, left A, left B, right menu, left menu
         bool        laserGripReplaces = true;   // the left grip puts the panel where you're looking
         float       menuBackdrop = 0.35f;  // how dark the panel is behind a menu over the world, 0..1
         std::string worldMenus = "HUDMenu,PowerArmorHUDMenu,CursorMenu,FaderMenu,ButtonBarMenu,ScopeMenu,VignetteMenu,MultiActivateMenu";

@@ -9,9 +9,12 @@ struct ID3D11Texture2D;
 namespace ngvr::panel
 {
     bool InstallHooks();   // at plugin load
-    // Once a frame, before Draw. a_up: the panel is on show this frame. a_aspect: the flat picture's width over its height.
-    void Update(const Frame& a_frame, bool a_up, float a_aspect, int a_windowW, int a_windowH);
-    // a_flat on the panel in eye a_eyeIndex, then the laser. a_clear: black first; a_blend: over what's there, by a_flat's alpha.
+    void InstallMenuBlurPatch();   // at plugin load: [UI] bNoMenuBlur
+    // A screen of its own within the flat picture: the Pip-Boy's, which the game renders to a texture and treats as this part of the window.
+    struct Screen { ID3D11Texture2D* tex = nullptr; float u0 = 0, v0 = 0, u1 = 1, v1 = 1; };
+    // Once a frame, before Draw. a_up: the panel is on show this frame. a_aspect: the flat picture's width over its height. a_screen: or null.
+    void Update(const Frame& a_frame, bool a_up, float a_aspect, int a_windowW, int a_windowH, const Screen* a_screen);
+    // a_flat on the panel in eye a_eyeIndex, then the screen and the laser. a_clear: black first; a_blend: over what's there, by a_flat's alpha.
     bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_flat, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame, bool a_clear, bool a_blend);
     // The hand whose trigger is a click right now, or -1: that trigger shouldn't also reach the game as the pad's.
     int ClickHand();

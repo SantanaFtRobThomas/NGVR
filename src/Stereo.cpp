@@ -33,6 +33,8 @@ namespace ngvr
         inline double Ms(std::chrono::steady_clock::time_point a, std::chrono::steady_clock::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); }
 
         void CompositeUI(ID3D11Texture2D* a_eye, int a_eyeIndex);
+        // A UI layer as the last frame left it, when [UI] bFreshLayers carries the layers from frame to frame.
+        std::map<int, ID3D11Texture2D*> g_uiCopy;
         ID3D11Texture2D* g_world = nullptr;   // the back buffer right after DrawWorld::Render_PreUI, before the UI
         bool             g_worldValid = false;
         std::atomic<std::uint32_t> g_worldThread{ 0 };
@@ -180,6 +182,7 @@ namespace ngvr
             }
             for (int idx : s.hudLayers) {
                 auto* layer = (idx >= 0 && idx < 101) ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[idx].texture) : nullptr;
+                if (s.freshLayers) { const auto copy = g_uiCopy.find(idx); layer = copy != g_uiCopy.end() ? copy->second : nullptr; }
                 if (!layer) continue;
                 D3D11_TEXTURE2D_DESC ld{};
                 layer->GetDesc(&ld);
@@ -190,6 +193,37 @@ namespace ngvr
                 const float rect[4]{ centre.u * ew - w * 0.5f + s.hudOffsetX * ew, centre.v * eh - h * 0.5f + s.hudOffsetY * eh, w, h };
                 blit::Draw(g_context, layer, a_eye, true, rect, false, true, srcRect);
             }
+        }
+
+        // The game never clears its UI layers. Each widget clears its own rectangle, draws there, and that rectangle goes to the back buffer,
+        // so the window is right, but a layer keeps whatever closed or moved away: a pause menu stays in it for good, over the world if
+        // the eyes take the layer whole. The layer as this frame made it goes to a copy for the eyes of the next frame, which take
+        // the UI before the game draws that frame's, and is cleared, so it holds next frame's widgets alone. Seen in the dumps with stereo
+        // on and off: the same stale pixels.
+        void CarryUiLayers()
+        {
+            const auto& s = GetSettings();
+            auto* rd = RE::BSGraphics::GetRendererData();
+            if (!s.freshLayers || !rd || !g_context) return;
+            auto carry = [&](int a_idx, bool a_keepCopy) {
+                if (a_idx < 0 || a_idx >= 101) return;
+                auto* tex = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[a_idx].texture);
+                auto* rtv = reinterpret_cast<ID3D11RenderTargetView*>(rd->renderTargets[a_idx].rtView);
+                if (!tex || !rtv) return;
+                if (a_keepCopy) {
+                    auto*& copy = g_uiCopy[a_idx];
+                    D3D11_TEXTURE2D_DESC td{}, cd{};
+                    tex->GetDesc(&td);
+                    if (copy) { copy->GetDesc(&cd); if (cd.Width != td.Width || cd.Height != td.Height || cd.Format != td.Format) { copy->Release(); copy = nullptr; } }
+                    if (!copy) copy = CloneLike(tex, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET, D3D11_USAGE_DEFAULT, 0);
+                    if (!copy) return;
+                    g_context->CopyResource(copy, tex);
+                }
+                const float none[4]{ 0, 0, 0, 0 };
+                g_context->ClearRenderTargetView(rtv, none);
+            };
+            for (int idx : s.hudLayers) carry(idx, true);
+            if (std::find(s.hudLayers.begin(), s.hudLayers.end(), s.menuLayer) == s.hudLayers.end()) carry(s.menuLayer, false);
         }
 
         void CopyBackBufferTo(ID3D11Texture2D*& a_dst, bool& a_valid)
@@ -421,6 +455,28 @@ namespace ngvr
         }
 
 
+        // With the Pip-Boy open: its screen's texture, and where the game has it in the window. The game constrains the cursor to that
+        // part of the window (MenuCursor's constraints) and maps it onto the movie, so drawing the texture there makes the laser line up.
+        bool PipboyScreen(panel::Screen& a_out)
+        {
+            const auto& s = GetSettings();
+            auto* uiSingleton = RE::UI::GetSingleton();
+            auto* rd = RE::BSGraphics::GetRendererData();
+            auto* mc = RE::MenuCursor::GetSingleton();
+            if (!uiSingleton || !rd || !mc || s.pipboyTarget < 0 || s.pipboyTarget >= 101 || s.pipboyMode == "none") return false;
+            bool open = false;
+            for (const auto& m : uiSingleton->menuStack) { if (m && m->menuName == "PipboyMenu") open = true; }
+            if (!open) return false;
+            a_out.tex = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[s.pipboyTarget].texture);
+            a_out.u0 = mc->leftConstraintPct; a_out.u1 = 1.0f - mc->rightConstraintPct;
+            a_out.v0 = mc->topConstraintPct; a_out.v1 = 1.0f - mc->bottomConstraintPct;
+            if (static float s_logged = -1; s_logged != a_out.u0) {
+                s_logged = a_out.u0;
+                REX::INFO("stereo: Pip-Boy's screen in the window: u {:.3f}..{:.3f} v {:.3f}..{:.3f}; cursor range x {}..{} y {}..{}", a_out.u0, a_out.u1, a_out.v0, a_out.v1, mc->minCursorX, mc->maxCursorX, mc->minCursorY, mc->maxCursorY);
+            }
+            return a_out.tex != nullptr && a_out.u1 > a_out.u0 && a_out.v1 > a_out.v0;
+        }
+
         // a_flat (the game's flat picture) drawn as the panel over both of a_eyes. a_blend: by its alpha, over the world.
         bool DrawPanel(ID3D11Texture2D* a_flat, ID3D11Texture2D* a_eyes[2], bool a_clear, bool a_blend)
         {
@@ -428,7 +484,9 @@ namespace ngvr
             D3D11_TEXTURE2D_DESC fd{};
             a_flat->GetDesc(&fd);
             const Frame frame = GetLatestFrame();
-            panel::Update(frame, true, fd.Height ? static_cast<float>(fd.Width) / static_cast<float>(fd.Height) : 1.0f, static_cast<int>(fd.Width), static_cast<int>(fd.Height));
+            panel::Screen pipboy;
+            const bool hasPipboy = PipboyScreen(pipboy);
+            panel::Update(frame, true, fd.Height ? static_cast<float>(fd.Width) / static_cast<float>(fd.Height) : 1.0f, static_cast<int>(fd.Width), static_cast<int>(fd.Height), hasPipboy ? &pipboy : nullptr);
             for (int i = 0; i < 2; ++i) {
                 if (!a_eyes[i] || !panel::Draw(g_context, a_flat, a_eyes[i], i, frame, a_clear, a_blend)) return false;
             }
@@ -507,7 +565,7 @@ namespace ngvr
                             }
                             if (!hs->Submit(g_eyeTex[0], g_eyeTex[1], false)) ++g_submitFails;
                         } else if (worldEyes) {
-                            panel::Update(GetLatestFrame(), false, 1.0f, 0, 0);
+                            panel::Update(GetLatestFrame(), false, 1.0f, 0, 0, nullptr);
                             if (!hs->Submit(g_eyeTex[0], g_eyeTex[1], false)) ++g_submitFails;
                         } else {
                             if (s.eyesBeforeUI && g_postValid) g_context->CopyResource(g_eye, g_post);
@@ -534,6 +592,22 @@ namespace ngvr
                 } else ++g_copyFails;
             }
             if (dumpNextFrame) g_dumpPending = true;
+            CarryUiLayers();
+            // [Debug] fDumpEverySeconds: a flipbook of the Pip-Boy's screen and the left eye, each with the cursor where the game has it.
+            if (const auto& ds = GetSettings(); ds.dumpEverySeconds > 0 && ds.dumpAfterSeconds > 0) {
+                static int s_flip = 0;
+                const float t = DebugSecondsSinceLoad();
+                if (t >= ds.dumpAfterSeconds + static_cast<float>(s_flip) * ds.dumpEverySeconds) {
+                    auto* mc = RE::MenuCursor::GetSingleton();
+                    REX::INFO("flipbook {}: at {:.1f} s, the game's cursor ({} {})", s_flip, t, mc ? mc->cursorPosX : -1, mc ? mc->cursorPosY : -1);
+                    const auto dir = DumpDir();
+                    if (auto* rd = RE::BSGraphics::GetRendererData()) {
+                        if (auto* pip = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[ds.pipboyTarget].texture)) DumpBmp(pip, dir / std::format("flip{:02}-pip.bmp", s_flip));
+                    }
+                    if (g_eyeValid[0]) DumpBmp(g_eyeTex[0], dir / std::format("flip{:02}-left.bmp", s_flip));
+                    ++s_flip;
+                }
+            }
             // The window: one eye, letterboxed, instead of the game's own copy (the right eye squashed, with the HUD).
             if (hs && g_stereoFrame) {
                 const auto& ms = GetSettings();

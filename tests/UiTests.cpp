@@ -156,5 +156,40 @@ int main()
         CHECK(ui::VirtualKey("Tab") == 0x09); CHECK(ui::VirtualKey("Down") == 0x28);
         CHECK(ui::VirtualKey("None") == 0); CHECK(ui::VirtualKey("") == 0); CHECK(ui::VirtualKey("Nonsense") == 0);
     }
+    {   // A rectangle of a panel: where it lands, and that the laser agrees with it.
+        const auto p = ui::PlacePanel({ 0, 0, 0 }, { 0, 0, -1 }, 2, 0, 2, 1);
+        const auto q = ui::SubPanel(p, { 0.25f, 0.5f, 0.75f, 1.0f });
+        CHECK(Near(q.width, 1)); CHECK(Near(q.height, 1));
+        CHECK(Near(q.centre.x, 0)); CHECK(Near(q.centre.y, -0.5f)); CHECK(Near(q.centre.z, -2));
+        const auto hit = ui::HitPanel({ 0, 0, 0 }, math::Normalized(math::Sub(q.centre, math::Vec3{ 0, 0, 0 })), p);
+        CHECK(Near(hit.u, 0.5f)); CHECK(Near(hit.v, 0.75f));
+    }
+    {   // A screen centred on a panel.
+        auto centred = ui::CentredRect(0.1f, 0.8f, 1.25f, 2.0f);
+        CHECK(Near(centred.v0, 0.1f)); CHECK(Near(centred.v1, 0.9f));
+        CHECK(Near(centred.u1 - centred.u0, 0.5f)); CHECK(Near(centred.u0 + centred.u1, 1.0f));
+        auto wide = ui::CentredRect(0.1f, 0.8f, 4.0f, 1.0f);                // would be 3.2 of the panel across: fits, and centres in the 0.8
+        CHECK(Near(wide.u0, 0)); CHECK(Near(wide.u1, 1)); CHECK(Near(wide.v1 - wide.v0, 0.25f)); CHECK(Near(wide.v0 + wide.v1, 1.0f));
+    }
+    {   // Which menu the player is using.
+                const std::string passive = "ButtonBarMenu, CursorMenu";
+        CHECK(ui::OnTopOfStack({ "HUDMenu", "PipboyMenu", "ButtonBarMenu", "CursorMenu" }, "PipboyMenu", passive));
+        CHECK(!ui::OnTopOfStack({ "HUDMenu", "PipboyMenu", "PauseMenu", "ButtonBarMenu", "CursorMenu" }, "PipboyMenu", passive));
+        CHECK(!ui::OnTopOfStack({ "HUDMenu", "ButtonBarMenu" }, "PipboyMenu", passive));
+        CHECK(ui::OnTopOfStack({ "SomethingLow", "PipboyMenu" }, "PipboyMenu", passive));
+    }
+    {   // Strapped to a hand: follows the hand's position and turn, and its own turn is about the hand's axes.
+        const math::Mat3 I;
+        auto a = ui::WristPanel({ 1, 2, 3 }, I, { 0, 0.1f, 0 }, 0, 0, 0, 0.2f, 1.25f);
+        CHECK(Near(a.centre.x, 1)); CHECK(Near(a.centre.y, 2.1f)); CHECK(Near(a.centre.z, 3));
+        CHECK(Near(a.right.x, 1)); CHECK(Near(a.up.y, 1)); CHECK(Near(a.width, 0.2f)); CHECK(Near(a.height, 0.16f));
+        auto tipped = ui::WristPanel({}, I, {}, 90, 0, 0, 1, 1);            // pitched 90 about x: up becomes +z
+        CHECK(Near(tipped.up.z, 1)); CHECK(Near(tipped.right.x, 1));
+        auto rolled = ui::WristPanel({}, I, {}, 0, 0, 90, 1, 1);            // rolled 90 about z: right becomes +y
+        CHECK(Near(rolled.right.y, 1)); CHECK(Near(rolled.up.x, -1));
+        math::Mat3 left; left.m[0][0] = 0; left.m[0][2] = 1; left.m[2][0] = -1; left.m[2][2] = 0;   // the hand turned 90 left
+        auto turned = ui::WristPanel({}, left, { 0.1f, 0, 0 }, 0, 0, 0, 1, 1);
+        CHECK(Near(turned.centre.z, -0.1f)); CHECK(Near(turned.right.z, -1));
+    }
     return 0;
 }
