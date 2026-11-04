@@ -4,6 +4,7 @@
 #include "Headset.h"
 #include "MathLogic.h"
 #include "Panel.h"
+#include "Hands.h"
 
 namespace ngvr
 {
@@ -91,6 +92,7 @@ namespace ngvr
             // On the panel, the laser's trigger is a click, not the pad's.
             if (const int laser = panel::ClickHand(); laser == 1 && PadBit(s.map[0]) == 0x20000) pad.bRightTrigger = 0;
             else if (laser == 0 && PadBit(s.map[1]) == 0x10000) pad.bLeftTrigger = 0;
+            if (hands::Adjusting()) return XINPUT_GAMEPAD{};
             float moveX = AfterDeadzone(a_f.hand[0].stickX), moveY = AfterDeadzone(a_f.hand[0].stickY);
             if (moveX != 0 || moveY != 0) TurnMoveStick(a_f, moveX, moveY);
             pad.sThumbLX = ToAxis(moveX); pad.sThumbLY = ToAxis(moveY);

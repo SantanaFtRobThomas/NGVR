@@ -41,6 +41,9 @@ namespace ngvr
         float       armScale = 1;           // the arm's bones against the skeleton's, for where the elbow goes
         float       elbowOut = 0.5f, elbowBack = 0.2f, elbowDown = 1;  // the way the elbows stick out, against the body
         float       forearmTwist = 0.67f;   // how much of the wrist's roll the forearm takes up
+        float       meleePitch = -40, meleeYaw = 0, meleeRoll = 0, meleeX = 0, meleeY = 0, meleeZ = 0;   // the hand on the controller with something swung
+        float       adjustHoldSeconds = 2.0f;    // holding both sticks in this long starts and stops adjusting; 0: never
+        float       adjustDegreesPerSecond = 15.0f, adjustMetresPerSecond = 0.03f;
         bool        viewRecoil = false;          // the game's kick to the view; off, the kick is the gun's alone
         float       recoilPitchDegrees = 4.0f, recoilBack = 1.0f, recoilReturnSeconds = 0.07f;   // the gun's kick for a weapon of the reference size
         bool        recoilByWeapon = true;
@@ -169,6 +172,8 @@ namespace ngvr
         float       laterDelaySeconds = 6;
     };
 
+    // A file next to the DLL.
+    std::filesystem::path PluginFile(const wchar_t* a_name);
     // Loads Data/F4SE/Plugins/NGVR.ini (next to the DLL). Missing file or keys keep the defaults.
     // Logs every value, where it came from, and any line it couldn't read.
     Settings LoadSettings();

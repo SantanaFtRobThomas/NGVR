@@ -14,6 +14,7 @@
 #include "Camera.h"
 #include "Config.h"
 #include "HandLogic.h"
+#include "ConfigLogic.h"
 
 namespace ngvr::hands
 {
@@ -110,13 +111,82 @@ namespace ngvr::hands
         }
 
         // Where the gun's own frame (x right, y along the barrel, z up) sits on the right controller, or the left mirrored.
-        Xform GunOnController(int a_side)
+        Grip GunGripDefault()
+        {
+            const auto& s = GetSettings();
+            return { s.gripPitch, s.gripYaw, s.gripRoll, s.gripX, s.gripY, s.gripZ };
+        }
+        Grip SwungGripDefault()
+        {
+            const auto& s = GetSettings();
+            return { s.meleePitch, s.meleeYaw, s.meleeRoll, s.meleeX, s.meleeY, s.meleeZ };
+        }
+
+        // ---- A grip for each weapon, saved by plugin and id in NGVR-Weapons.ini --------------------------------------
+        std::mutex g_gripMutex;
+        Grip g_heldGrip;                           // the weapon in hand now
+        std::atomic<bool> g_adjusting{ false };
+        std::atomic<bool> g_blockPad{ false };     // adjusting, or a button pressed for it still down: it mustn't reach the game when it stops
+        std::map<std::string, Grip> g_savedGrips;
+        std::map<std::string, std::string> g_savedNames;
+
+        void LoadGrips()
+        {
+            const auto path = PluginFile(L"NGVR-Weapons.ini");
+            std::ifstream in(path, std::ios::binary);
+            if (!in) return;
+            const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            config::Values values;
+            values.parse(text);
+            constexpr std::string_view kSuffix = ".sgrip";
+            for (const auto& [key, value] : values.entries) {
+                if (key.size() <= kSuffix.size() || !key.ends_with(kSuffix)) continue;
+                Grip g;
+                if (GripFromText(value, g)) g_savedGrips[key.substr(0, key.size() - kSuffix.size())] = g;
+            }
+            REX::INFO("hands: {} saved grips in {}", g_savedGrips.size(), path.string());
+        }
+
+        void SaveGrips()
+        {
+            const auto path = PluginFile(L"NGVR-Weapons.ini");
+            std::ofstream out(path, std::ios::binary | std::ios::trunc);
+            if (!out) { REX::WARN("hands: can't write {}", path.string()); return; }
+            out << "; NGVR's saved grips, one section per weapon: plugin|id. Made by the adjust mode (hold both sticks in, see NGVR.ini [Hands]).\r\n";
+            out << "; sGrip=pitch,yaw,roll degrees, then right,up,back metres, in the controller's axes. Delete a section to go back to the defaults.\r\n";
+            for (const auto& [key, grip] : g_savedGrips) {
+                out << "[" << key << "]\r\n";
+                if (const auto name = g_savedNames.find(key); name != g_savedNames.end() && !name->second.empty()) out << "; " << name->second << "\r\n";
+                out << "sGrip=" << GripText(grip) << "\r\n";
+            }
+            REX::INFO("hands: {} saved grips written to {}", g_savedGrips.size(), path.string());
+        }
+
+        // Where the weapon's own node says which form it is, so nothing depends on the layout of the process data.
+        std::string KeyOfWeapon(RE::NiAVObject* a_child, std::string& a_name)
+        {
+            std::uint32_t id = 0;
+            if (!a_child || !FormIdFromNodeName(a_child->name.c_str(), id)) return {};
+            auto* form = RE::TESForm::GetFormByID(id);
+            auto* file = form ? form->GetFile(0) : nullptr;
+            if (!file) return {};
+            a_name = std::string(RE::TESFullName::GetFullName(*form));
+            return WeaponKey(file->GetFilename(), file->IsLight() ? (id & 0xFFF) : (id & 0xFFFFFF));
+        }
+
+        void TellPlayer(std::string a_text)
+        {
+            REX::INFO("hands: {}", a_text);
+            if (auto* task = F4SE::GetTaskInterface()) task->AddUITask([text = std::move(a_text)] { RE::SendHUDMessage::ShowHUDMessage(text.c_str(), nullptr, false, false); });
+        }
+
+        Xform GunOnController(int a_side, const Grip& a_grip)
         {
             const auto& s = GetSettings();
             Xform grip;
             const float units = m::kUnitsPerMetre * s.worldScale;
-            grip.t = m::Scale(m::Vec3{ s.gripX, s.gripY, s.gripZ }, units);
-            const m::Mat3 turned = FromEulerDegrees(s.gripPitch, s.gripYaw, s.gripRoll);
+            grip.t = m::Scale(m::Vec3{ a_grip.right, a_grip.up, a_grip.back }, units);
+            const m::Mat3 turned = FromEulerDegrees(a_grip.pitch, a_grip.yaw, a_grip.roll);
             grip.r = m::Mul(turned, m::FromColumns({ 1, 0, 0 }, { 0, 0, -1 }, { 0, 1, 0 }));   // the gun's x, y, z in the controller's axes: right, -z, up
             if (a_side == 0) {
                 // Across the controller's x: the mirror image keeps a right-handed frame by also reversing the gun's x.
@@ -247,7 +317,9 @@ namespace ngvr::hands
 
             // The controller as it is now, the gun on it, and the muzzle on the gun by the gun's own nodes: the animation may have the nodes elsewhere right now.
             const Xform controller = ControllerNow(hand, frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
-            Xform at = Compose(controller, GunOnController(1));
+            Grip held;
+            { std::scoped_lock l(g_gripMutex); held = g_heldGrip; }
+            Xform at = Compose(controller, GunOnController(1, held));
             Xform chain;
             for (RE::NiAVObject* n = muzzle; n && n != weapon; n = n->parent) chain = Compose(ToXform(n->local), chain);
             at = Compose(at, chain);
@@ -274,8 +346,11 @@ namespace ngvr::hands
         }
     }
 
+    bool Adjusting() { return g_blockPad; }
+
     void OnGameData()
     {
+        LoadGrips();
         const auto& s = GetSettings();
         auto* handler = RE::TESDataHandler::GetSingleton();
         if (!handler || s.viewRecoil) return;
@@ -363,6 +438,77 @@ namespace ngvr::hands
                 }
             }
         }
+        // Which weapon is out, and how it sits.
+        RE::NiAVObject* held = drawn && weaponNode && !weaponNode->children.empty() ? weaponNode->children[0].get() : nullptr;
+        static RE::NiAVObject* s_heldWas = nullptr;
+        static std::string s_heldKey, s_heldName;
+        if (held != s_heldWas) {
+            s_heldWas = held;
+            s_heldKey = KeyOfWeapon(held, s_heldName);
+            Grip grip = muzzle ? GunGripDefault() : SwungGripDefault();
+            if (const auto saved = g_savedGrips.find(s_heldKey); saved != g_savedGrips.end()) {
+                grip = saved->second;
+                REX::INFO("hands: {} has a saved grip: {}", s_heldKey, GripText(grip));
+            }
+            std::scoped_lock l(g_gripMutex);
+            g_heldGrip = grip;
+        }
+        Grip heldGrip;
+        { std::scoped_lock l(g_gripMutex); heldGrip = g_heldGrip; }
+
+        // Adjusting: both sticks held in starts and stops it. Sticks change the grip, right A saves, right B puts it back, left A goes to the default.
+        static auto s_lastAdjust = std::chrono::steady_clock::now();
+        const auto nowAdjust = std::chrono::steady_clock::now();
+        const float adjustDt = std::chrono::duration<float>(nowAdjust - s_lastAdjust).count();
+        s_lastAdjust = nowAdjust;
+        {
+            static std::chrono::steady_clock::time_point s_chordSince{};
+            static bool s_chordDown = false, s_chordFired = false;
+            static Grip s_before;
+            static std::uint32_t s_buttonsWas[2]{};
+            static float s_sinceTold = 0;
+            const auto& l = a_frame.hand[0];
+            const auto& r = a_frame.hand[1];
+            const bool chord = s.adjustHoldSeconds > 0 && (l.buttons & kStickClick) && (r.buttons & kStickClick);
+            if (chord && !s_chordDown) { s_chordDown = true; s_chordFired = false; s_chordSince = nowAdjust; }
+            if (!chord) s_chordDown = false;
+            bool toggled = false;
+            if (chord && !s_chordFired && std::chrono::duration<float>(nowAdjust - s_chordSince).count() >= s.adjustHoldSeconds) { s_chordFired = true; toggled = true; }
+            const auto pressed = [&](const Controller& a_h, int a_i, std::uint32_t a_bit) { return (a_h.buttons & a_bit) && !(s_buttonsWas[a_i] & a_bit); };
+            if (!g_adjusting && toggled) {
+                if (!held || s_heldKey.empty()) TellPlayer("Draw a weapon to adjust its grip");
+                else {
+                    s_before = heldGrip;
+                    g_adjusting = true;
+                    TellPlayer(std::format("Adjusting {}. Sticks move it, right grip for roll and back. A saves, B cancels", s_heldName));
+                }
+            } else if (g_adjusting) {
+                if (toggled || !held || pressed(r, 1, kB)) {
+                    { std::scoped_lock g(g_gripMutex); g_heldGrip = s_before; }
+                    heldGrip = s_before;
+                    g_adjusting = false;
+                    TellPlayer("Grip unchanged");
+                } else if (pressed(r, 1, kA)) {
+                    g_savedGrips[s_heldKey] = heldGrip;
+                    g_savedNames[s_heldKey] = s_heldName;
+                    SaveGrips();
+                    g_adjusting = false;
+                    TellPlayer(std::format("Grip saved for {}", s_heldName));
+                } else {
+                    Grip next = pressed(l, 0, kA) ? (muzzle ? GunGripDefault() : SwungGripDefault()) : heldGrip;
+                    next = AdjustGrip(next, l.stickX, l.stickY, r.stickX, r.stickY, (r.buttons & kGrip) != 0, adjustDt, s.adjustDegreesPerSecond, s.adjustMetresPerSecond);
+                    { std::scoped_lock g(g_gripMutex); g_heldGrip = next; }
+                    heldGrip = next;
+                    s_sinceTold += adjustDt;
+                    if (s_sinceTold > 1.0f && (l.stickX != 0 || l.stickY != 0 || r.stickX != 0 || r.stickY != 0)) { s_sinceTold = 0; REX::INFO("hands: grip now {}", GripText(next)); }
+                }
+            }
+            s_buttonsWas[0] = l.buttons;
+            s_buttonsWas[1] = r.buttons;
+            if (g_adjusting) g_blockPad = true;
+            else if (!(l.buttons | r.buttons)) g_blockPad = false;
+        }
+
         // The gun's kick, and the pulse in the controller.
         static float s_kick = 0;
         static auto s_lastKick = std::chrono::steady_clock::now();
@@ -377,7 +523,7 @@ namespace ngvr::hands
             const auto& arm = bones.arm[i];
             if (!hand.tracked || arm.upper < 0) continue;
             const Xform controller = ControllerNow(hand, a_frame.head, headAt, yaw, heading);
-            Xform gunAt = Compose(controller, GunOnController(i));
+            Xform gunAt = Compose(controller, GunOnController(i, i == 1 && held ? heldGrip : GunGripDefault()));
             if (i == 1 && gun && s_kick > 1e-3f) gunAt = Compose(gunAt, KickOf(s_kick, s.recoilPitchDegrees, s.recoilBack));
             Xform handAt;
             if (i == 1 && gun) handAt = Compose(gunAt, Inverse(LocalOf(tree, bones.weapon)));   // wherever the animation holds it against the gun

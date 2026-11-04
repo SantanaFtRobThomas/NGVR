@@ -4,6 +4,10 @@
 // The arm solve follows the idea in FRIK's Skeleton::setArms (Fallout 4 VR Body, rollingrock and contributors, GPL-3.0): solve the elbow from the
 // triangle of the two bones, aim each bone's +x at the next joint and spread the wrist's roll down the forearm. NGVR's is simpler and written fresh.
 #include "MathLogic.h"
+#include <cstdint>
+#include <string_view>
+#include <string>
+#include <cstdio>
 #include <algorithm>
 #include <cmath>
 
@@ -140,5 +144,66 @@ namespace ngvr::hands
     {
         const float faded = a_seconds > 0 ? a_kick * std::exp(-a_dt / a_seconds) : 0.0f;
         return std::min(faded + a_added, a_most);
+    }
+    // How a weapon sits on the controller: degrees (Rx(pitch) Ry(yaw) Rz(roll)), and metres in the controller's axes (x right, y up, z back).
+    struct Grip { float pitch = 0, yaw = 0, roll = 0, right = 0, up = 0, back = 0; };
+
+    inline std::string GripText(const Grip& a_g)
+    {
+        char buf[128];
+        std::snprintf(buf, sizeof buf, "%.2f,%.2f,%.2f,%.4f,%.4f,%.4f", static_cast<double>(a_g.pitch), static_cast<double>(a_g.yaw), static_cast<double>(a_g.roll),
+            static_cast<double>(a_g.right), static_cast<double>(a_g.up), static_cast<double>(a_g.back));
+        return buf;
+    }
+
+    inline bool GripFromText(const std::string& a_text, Grip& a_out)
+    {
+        Grip g;
+        if (std::sscanf(a_text.c_str(), "%f,%f,%f,%f,%f,%f", &g.pitch, &g.yaw, &g.roll, &g.right, &g.up, &g.back) != 6) return false;
+        a_out = g;
+        return true;
+    }
+
+    // The base form's id, from the name the game gives a weapon's root node: "Weapon  (00004822)".
+    inline bool FormIdFromNodeName(std::string_view a_name, std::uint32_t& a_out)
+    {
+        const auto open = a_name.find('(');
+        const auto close = a_name.find(')', open == std::string_view::npos ? 0 : open);
+        if (open == std::string_view::npos || close == std::string_view::npos || close - open != 9) return false;
+        std::uint32_t v = 0;
+        for (const char c : a_name.substr(open + 1, 8)) {
+            const int d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+            if (d < 0) return false;
+            v = v * 16 + static_cast<std::uint32_t>(d);
+        }
+        a_out = v;
+        return true;
+    }
+
+    // A weapon's name in the saved file, which holds whatever the load order does. Lower case, as the INI reader's sections are.
+    inline std::string WeaponKey(std::string_view a_plugin, std::uint32_t a_localId)
+    {
+        std::string key;
+        key.reserve(a_plugin.size() + 8);
+        for (const char c : a_plugin) key.push_back(static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c));
+        char id[16];
+        std::snprintf(id, sizeof id, "|%06x", a_localId);
+        return key + id;
+    }
+
+    // One frame of adjusting. Right stick: pitch and yaw, or with a_alt, roll. Left stick: right and up, or with a_alt, back.
+    inline Grip AdjustGrip(Grip a_g, float a_leftX, float a_leftY, float a_rightX, float a_rightY, bool a_alt, float a_dt, float a_degreesPerSecond, float a_metresPerSecond)
+    {
+        const float turn = a_degreesPerSecond * a_dt, shift = a_metresPerSecond * a_dt;
+        if (a_alt) {
+            a_g.roll += a_rightX * turn;
+            a_g.back -= a_leftY * shift;
+        } else {
+            a_g.yaw -= a_rightX * turn;
+            a_g.pitch += a_rightY * turn;
+            a_g.up += a_leftY * shift;
+        }
+        a_g.right += a_leftX * shift;
+        return a_g;
     }
 }

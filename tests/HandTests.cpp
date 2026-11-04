@@ -107,6 +107,28 @@ int main()
         CHECK(Near(StepKick(1.0f, 0.0f, 2.0f, 0.1f, 0.0f), 0.0f));
     }
 
+    // Per-weapon grips.
+    {
+        Grip g{ -38.5f, 1.25f, -3, 0.01f, 0.02f, -0.03f };
+        Grip back;
+        CHECK(GripFromText(GripText(g), back));
+        CHECK(Near(back.pitch, g.pitch) && Near(back.yaw, g.yaw) && Near(back.roll, g.roll) && Near(back.right, g.right) && Near(back.up, g.up) && Near(back.back, g.back));
+        Grip kept{ 1, 2, 3, 4, 5, 6 };
+        CHECK(!GripFromText("1,2,3", kept));
+        CHECK(Near(kept.back, 6));
+        std::uint32_t id = 0;
+        CHECK(FormIdFromNodeName("Weapon  (00004822)", id) && id == 0x4822);
+        CHECK(FormIdFromNodeName("Weapon  (0A00FfA1)", id) && id == 0x0A00FFA1);
+        CHECK(!FormIdFromNodeName("Weapon", id));
+        CHECK(!FormIdFromNodeName("Weapon (123)", id));
+        CHECK(!FormIdFromNodeName("Weapon (0000XY22)", id));
+        CHECK(WeaponKey("Fallout4.esm", 0x4822) == "fallout4.esm|004822");
+        const Grip a = AdjustGrip({}, 0.5f, 1, 1, 1, false, 0.5f, 10, 0.1f);
+        CHECK(Near(a.yaw, -5) && Near(a.pitch, 5) && Near(a.up, 0.05f) && Near(a.right, 0.025f) && Near(a.roll, 0) && Near(a.back, 0));
+        const Grip b = AdjustGrip({}, 0, 1, 1, 1, true, 0.5f, 10, 0.1f);
+        CHECK(Near(b.roll, 5) && Near(b.back, -0.05f) && Near(b.yaw, 0) && Near(b.pitch, 0) && Near(b.up, 0));
+    }
+
     std::printf("hand tests passed\n");
     return 0;
 }

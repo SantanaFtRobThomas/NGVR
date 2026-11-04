@@ -52,6 +52,15 @@ namespace ngvr
             s.elbowBack = r.getFloat("Hands", "fElbowBack", s.elbowBack);
             s.elbowDown = r.getFloat("Hands", "fElbowDown", s.elbowDown);
             s.forearmTwist = r.getFloat("Hands", "fForearmTwist", s.forearmTwist);
+            s.meleePitch = r.getFloat("Hands", "fMeleeGripPitchDegrees", s.meleePitch);
+            s.meleeYaw = r.getFloat("Hands", "fMeleeGripYawDegrees", s.meleeYaw);
+            s.meleeRoll = r.getFloat("Hands", "fMeleeGripRollDegrees", s.meleeRoll);
+            s.meleeX = r.getFloat("Hands", "fMeleeGripRight", s.meleeX);
+            s.meleeY = r.getFloat("Hands", "fMeleeGripUp", s.meleeY);
+            s.meleeZ = r.getFloat("Hands", "fMeleeGripBack", s.meleeZ);
+            s.adjustHoldSeconds = r.getFloat("Hands", "fAdjustHoldSeconds", s.adjustHoldSeconds);
+            s.adjustDegreesPerSecond = r.getFloat("Hands", "fAdjustDegreesPerSecond", s.adjustDegreesPerSecond);
+            s.adjustMetresPerSecond = r.getFloat("Hands", "fAdjustMetresPerSecond", s.adjustMetresPerSecond);
             s.viewRecoil = r.getBool("Hands", "bViewRecoil", s.viewRecoil);
             s.recoilPitchDegrees = r.getFloat("Hands", "fRecoilPitchDegrees", s.recoilPitchDegrees);
             s.recoilBack = r.getFloat("Hands", "fRecoilBack", s.recoilBack);
@@ -233,6 +242,11 @@ namespace ngvr
             s.laterDelaySeconds = r.getFloat("Debug", "fLaterDelaySeconds", s.laterDelaySeconds);
             return s;
         }
+    }
+
+    std::filesystem::path PluginFile(const wchar_t* a_name)
+    {
+        return IniPath().replace_filename(a_name);
     }
 
     Settings LoadSettings()
