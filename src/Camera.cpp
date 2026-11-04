@@ -10,7 +10,7 @@ namespace ngvr
         Pose       g_pose;
 
         // NiMatrix3 keeps the local axes as its rows (row-vector convention: world = local * M), seen in the game on
-        // 2026-11-04: the camera root's rows were (left, forward, up) and the NiCamera's (forward, up, right). MathLogic
+        // 2026-11-04: the camera root's rows were (right, forward, up) and the NiCamera's (forward, up, right). MathLogic
         // works with column vectors, so the stored matrix is transposed on the way in and out.
         math::Mat3 ToMat(const RE::NiMatrix3& m)
         {
@@ -79,6 +79,7 @@ namespace ngvr
             math::Mat3 local = world;
             if (root->parent) local = math::Mul(math::Transpose(ToMat(root->parent->world.rotate)), world);
             FromMat(local, root->local.rotate);
+            if (s.skipCameraUpdatePass) return;
             RE::NiUpdateData data;
             root->UpdateDownwardPass(data, 0);
             // The render camera may not hang off the root: set it as well.

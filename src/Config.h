@@ -18,17 +18,26 @@ namespace ngvr
         float       heightOffset = 0.0f;   // metres added to the headset's height (seated play)
         float       worldScale = 1.0f;     // metres per 70 game units, 1.0 = the game's own scale
         int         cameraForwardAxis = 2; // which local axis of the camera root node looks forward: 1 x, 2 y, 3 z, negative for the opposite
-        int         cameraUpAxis = 3;      // (measured in the game: forward +y, up +z, right -x)
-        int         cameraRightAxis = -1;
+        int         cameraUpAxis = 3;      // (measured in the game: forward +y, up +z, right +x; a wrong-handed triad makes a
+        int         cameraRightAxis = 1;   //  reflection, which culls the front faces of single-sided meshes such as roads)
         // [Stereo]
         bool        eyesBeforeUI = true;   // the headset gets the world before the 2D UI is drawn on it
         bool        stereo = true;         // render the world once per eye (0 = the same flat picture in both eyes)
         bool        stereoLockImagespace = true;  // take the renderer lock around our extra image-space pass, as the game does
         int         worldTarget = 3;      // the render target holding the tonemapped world after Imagespace (1.11.240: 3)
+        bool        useEyeFrustum = true;  // each eye rendered with the headset's projection (0 = the game's own FOV, for tests)
+        bool        disableTAA = true;     // turn the game's temporal AA off while rendering stereo (its history smears between eyes)
+        int         precull = 0;           // precomputed visibility while stereo renders: 0 as the game, 1 off, 2 the second eye reuses the first's
+        float       eyeOffsetScale = 1.0f; // scales the eye-to-head offset (0 = both eyes from the head, a test setting)
+        bool        beginSecondEye = false; // run DrawWorld::Begin again before the second eye's world render (a test setting)
         // [Debug]
-        int         dumpFrame = 0;         // write NGVR-dumps/present.bmp and world.bmp at this presented frame (0 = never)
+        int         dumpFrame = 0;         // write NGVR-dumps/*.bmp at this world render (counted in play, not at menus; 0 = never)
+        bool        dumpTargets = false;   // also dump every large render target after Imagespace at that frame
         bool        markBackBuffer = false; // clear the back buffer to magenta after each Present (for the dumps)
         bool        fakeHeadset = false;   // no runtime: a fixed pose, for unattended runs
+        float       fakeYawDegrees = 20;   // the fake headset's pose: yaw left positive, pitch up positive
+        float       fakePitchDegrees = 0;
+        bool        skipCameraUpdatePass = false;  // don't run the camera root's update pass after turning it (a test setting)
         bool        logCamera = false;     // log the camera node tree and matrices on a few frames
         std::string startupCommands;       // console commands, ';' separated, run once the main menu has been up
         int         startupDelayFrames = 120;

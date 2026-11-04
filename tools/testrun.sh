@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# testrun.sh NAME [KEY=VALUE ...] - one unattended run of the game with NGVR, for comparisons.
+#   Resets the installed NGVR.ini from the repo copy, applies the KEY=VALUE overrides (keys are unique across sections),
+#   launches the game, takes a window shot 27 s after the startup commands ran, waits for the game to quit itself,
+#   then saves the frame dumps (if iDumpFrame was set) and the shot under shots/dumps/NAME/ and prints the timing lines.
+#   Defaults: fake headset, coc SanctuaryExt with clear weather, quit after 40 s, dump at frame 1500.
+set -uo pipefail
+cd "$(dirname "$(readlink -f "$0")")/.."
+NAME="${1:?name}"; shift
+GAME="${NGVR_GAME:-/run/media/callum/gam/steamapps/common/Fallout 4}"
+INI="$GAME/Data/F4SE/Plugins/NGVR.ini"
+L="/run/media/callum/gam/steamapps/compatdata/377160/pfx/drive_c/users/steamuser/Documents/My Games/Fallout4/F4SE/NGVR.log"
+D="$GAME/Data/F4SE/Plugins/NGVR-dumps"
+OUT="shots/dumps/$NAME"; mkdir -p "$OUT" logs
+pgrep -f '^Z:.*Fallout4\.exe' >/dev/null && { echo "the game is already running" >&2; exit 1; }
+cp NGVR.ini "$INI"
+set_key() { sed -i "s|^$1=.*|$1=$2|" "$INI"; }
+set_key bFakeHeadset 1
+set_key sStartupCommands 'coc SanctuaryExt; fw 2B52A'
+set_key fQuitAfterSeconds 40
+set_key iDumpFrame 600
+for kv in "$@"; do set_key "${kv%%=*}" "${kv#*=}"; done
+grep -E '^(bFakeHeadset|bStereo|bUseEyeFrustum|iDumpFrame|sStartupCommands|sBackend)=' "$INI" | tr '\n' ' '; echo
+rm -f "$L"; rm -f "$D"/*.bmp 2>/dev/null
+./tools/launch_fo4.sh > "logs/launch-$NAME.out" 2>&1 &
+shot=0
+for i in $(seq 1 240); do
+    if [ $shot = 0 ] && grep -q "stereo: dumped" "$L" 2>/dev/null; then sleep 1; ./tools/shot.sh "$NAME-window" >/dev/null 2>&1 && shot=1; fi
+    grep -q 'debug: .*quitting' "$L" 2>/dev/null && break
+    sleep 1
+done
+for i in $(seq 1 60); do pgrep -f '^Z:.*Fallout4\.exe' >/dev/null || break; sleep 1; done
+pkill -f '^Z:.*Fallout4\.exe' 2>/dev/null && echo "killed a leftover game"
+for n in left right present; do [ -f "$D/$n.bmp" ] && magick "$D/$n.bmp" -resize 800x "$OUT/$n.png"; done
+[ -f "shots/$NAME-window-small.png" ] && mv "shots/$NAME-window-small.png" "$OUT/window.png" && rm -f "shots/$NAME-window.png"
+cp "$L" "$OUT/NGVR.log" 2>/dev/null
+grep -E 'dump at world render' "$L" | cut -c30-200
+grep -E 'timing' "$L" | tail -1 | cut -c30-220
+grep -E '\[W\]|\[E\]' "$L" | cut -c30-200 | sort | uniq -c | sort -rn | head -5
+echo "$NAME: $(ls "$OUT" | tr '\n' ' ')"

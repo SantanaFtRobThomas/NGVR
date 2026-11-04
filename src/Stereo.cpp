@@ -51,10 +51,11 @@ namespace ngvr
             D3D11_TEXTURE2D_DESC d{};
             a_tex->GetDesc(&d);
             const bool rgba = d.Format == DXGI_FORMAT_R8G8B8A8_UNORM || d.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB || d.Format == DXGI_FORMAT_R8G8B8A8_TYPELESS;
+            const bool r32 = d.Format == DXGI_FORMAT_R32_FLOAT;
             const bool bgra = d.Format == DXGI_FORMAT_B8G8R8A8_UNORM || d.Format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB || d.Format == DXGI_FORMAT_B8G8R8A8_TYPELESS;
             const bool f11 = d.Format == DXGI_FORMAT_R11G11B10_FLOAT;
             const bool f16 = d.Format == DXGI_FORMAT_R16G16B16A16_FLOAT;
-            if (!rgba && !bgra && !f11 && !f16) { REX::WARN("stereo: dump: format {} not handled", static_cast<int>(d.Format)); return false; }
+            if (!rgba && !bgra && !f11 && !f16 && !r32) { REX::WARN("stereo: dump: format {} not handled", static_cast<int>(d.Format)); return false; }
             auto* staging = CloneLike(a_tex, 0, D3D11_USAGE_STAGING, D3D11_CPU_ACCESS_READ);
             if (!staging) return false;
             g_context->CopyResource(staging, a_tex);
@@ -80,6 +81,10 @@ namespace ngvr
                 };
                 for (UINT x = 0; x < w; ++x, dst += 3) {
                     if (rgba || bgra) { dst[0] = rgba ? src[2] : src[0]; dst[1] = src[1]; dst[2] = rgba ? src[0] : src[2]; src += 4; }
+                    else if (r32) {
+                        float v; std::memcpy(&v, src, 4); src += 4;
+                        dst[0] = dst[1] = dst[2] = to8(v);
+                    }
                     else if (f11) {
                         std::uint32_t v; std::memcpy(&v, src, 4); src += 4;
                         dst[2] = to8(unpackSmall(v & 0x7ff, 6)); dst[1] = to8(unpackSmall((v >> 11) & 0x7ff, 6)); dst[0] = to8(unpackSmall(v >> 22, 5));
@@ -186,7 +191,7 @@ namespace ngvr
                 if (a_eye == 0) { g_headLocal = root->local; g_headFrustum = nicam->viewFrustum; }
                 // eye offset: tracking x (right) -> the root's right axis; y (up) -> up; -z (forward) -> forward
                 const math::CameraAxes axes{ s.cameraForwardAxis, s.cameraUpAxis, s.cameraRightAxis };
-                const float k = math::kUnitsPerMetre * s.worldScale;
+                const float k = math::kUnitsPerMetre * s.worldScale * s.eyeOffsetScale;
                 math::Vec3 localOff = math::Add(math::Add(math::Scale(math::AxisVec(axes.right), e.toHead[0][3] * k),
                                                           math::Scale(math::AxisVec(axes.up), e.toHead[1][3] * k)),
                                                 math::Scale(math::AxisVec(axes.forward), -e.toHead[2][3] * k));
@@ -197,23 +202,59 @@ namespace ngvr
                 root->local.translate.z += worldOff.z;
                 // NiFrustum: left/bottom negative, right/top positive, at distance 1. OpenVR's raw projection has top negative.
                 nicam->viewFrustum = g_headFrustum;
-                nicam->viewFrustum.left = e.left;
-                nicam->viewFrustum.right = e.right;
-                nicam->viewFrustum.top = -e.top;
-                nicam->viewFrustum.bottom = -e.bottom;
+                if (s.useEyeFrustum) {
+                    nicam->viewFrustum.left = e.left;
+                    nicam->viewFrustum.right = e.right;
+                    nicam->viewFrustum.top = -e.top;
+                    nicam->viewFrustum.bottom = -e.bottom;
+                }
             }
             RE::NiUpdateData data;
             root->UpdateDownwardPass(data, 0);
         }
 
         // After the game's world render (geometry, lights, forward) and after its image-space pass: copies of the back buffer.
+        bool g_dumpPending = false;
+
+        // Precull (previs, "BSPreCulledObjects"): the game's precomputed visibility, applied at the top of Render_PreUI.
+        // [Stereo] iPrecull: 0 leave it; 1 SetTempDisabled while stereo renders; 2 answer QEnabled with false for the
+        // second eye only, so the first eye's visibility pass is reused.
+        REL::THook<bool()>* g_precullHooks[2]{};
+        bool g_precullWasDisabled = false;
+        template <int N>
+        bool HookedPrecullEnabled()
+        {
+            const bool enabled = (*g_precullHooks[N])();
+            if (g_stereoFrame && g_eyeIndex == 1 && GetSettings().precull == 2) return false;
+            return enabled;
+        }
+
+        void ApplyPrecullMode(bool a_stereo)
+        {
+            const bool want = a_stereo && GetSettings().precull == 1;
+            if (want != g_precullWasDisabled) {
+                RE::BSPreCulledObjects::SetTempDisabled(want, true);
+                g_precullWasDisabled = want;
+                REX::INFO("stereo: precull temp-disabled = {}", want);
+            }
+        }
+
         void HookedRenderPreUI()
         {
             ++g_worldFrames;
             g_worldThread = REX::W32::GetCurrentThreadId();
+            if (const auto& s = GetSettings(); s.dumpFrame > 0 && g_worldFrames == static_cast<std::uint64_t>(s.dumpFrame)) {
+                g_dumpPending = true;
+                if (auto* player = RE::PlayerCharacter::GetSingleton()) {
+                    const auto& pos = player->data.location; const auto& ang = player->data.angle;
+                    REX::INFO("stereo: dump at world render {}: player at ({:.0f} {:.0f} {:.0f}) heading {:.1f} deg, cell {}", g_worldFrames, pos.x, pos.y, pos.z,
+                        math::Deg(ang.z), player->parentCell ? player->parentCell->GetFormEditorID() : "-");
+                }
+            }
             auto* hs = GetHeadset();
             const auto& s = GetSettings();
             g_stereoFrame = s.stereo && hs && g_device;
+            ApplyPrecullMode(g_stereoFrame);
             if (!g_stereoFrame) {
                 (*g_renderHook)();
                 CopyBackBufferTo(g_world, g_worldValid);
@@ -235,6 +276,7 @@ namespace ngvr
             // Right eye: world now; the caller's own Imagespace follows and HookedImagespace keeps that picture.
             g_eyeIndex = 1;
             ApplyEye(1);
+            if (s.beginSecondEye) RE::DrawWorld::Begin();   // the game's per-frame setup, which its caller ran once before the first eye
             (*g_renderHook)();
             const auto t3 = std::chrono::steady_clock::now();
             g_tWorld0.add(Ms(t0, t1)); g_tImage0.add(Ms(t1, t2)); g_tWorld1.add(Ms(t2, t3));
@@ -254,7 +296,7 @@ namespace ngvr
                 D3D11_TEXTURE2D_DESC d{};
                 tex->GetDesc(&d);
                 REX::INFO("stereo: render target {}: {}x{} format {} mips {} bind {:#x}", i, d.Width, d.Height, static_cast<int>(d.Format), d.MipLevels, d.BindFlags);
-                if (d.Width >= 512 && d.Height >= 512 && d.Format != 29) DumpBmp(tex, dir / std::format("rt{:02}.bmp", i));
+                if (d.Width >= 512 && d.Height >= 512) DumpBmp(tex, dir / std::format("rt{:02}.bmp", i));
             }
         }
 
@@ -270,7 +312,7 @@ namespace ngvr
         void HookedProbe()
         {
             (*g_probeHooks[N])();
-            if (const auto& s = GetSettings(); s.dumpFrame > 0 && g_frames + 1 == static_cast<std::uint64_t>(s.dumpFrame)) {
+            if (g_dumpPending) {
                 ID3D11Texture2D* probe = nullptr; bool valid = false;
                 CopyBackBufferTo(probe, valid);
                 if (valid) { DumpBmp(probe, DumpDir() / std::format("after{}.bmp", N)); probe->Release(); }
@@ -280,12 +322,22 @@ namespace ngvr
         void HookedImagespace()
         {
             (*g_imagespaceHook)();
-            if (const auto& s = GetSettings(); s.dumpFrame > 0 && g_frames + 1 == static_cast<std::uint64_t>(s.dumpFrame)) DumpRenderTargets();
+            if (g_dumpPending && GetSettings().dumpTargets) DumpRenderTargets();
             if (g_stereoFrame) {
                 CopyWorldTargetTo(g_eyeTex[1], g_eyeValid[1]);
                 ApplyEye(-1);
                 g_tImage1.add(Ms(g_tImageStart, std::chrono::steady_clock::now()));
                 if (g_stereoFrames == 1 || g_stereoFrames % 1200 == 0) {
+                    // DrawWorld::Begin (0x1421f0ac0) takes the frame's camera from the global at 0x143e62218 (Address Library
+                    // 2712878) and gives its frustum to the culling processes at 0x143e622a8 / 0x143e622b0 (2712909 / 2712910).
+                    if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
+                        auto* beginCam = *reinterpret_cast<RE::NiCamera**>(REL::Offset{ 0x3e62218 }.address());
+                        auto* cull0 = *reinterpret_cast<RE::NiCullingProcess**>(REL::Offset{ 0x3e622a8 }.address());
+                        auto* cull1 = *reinterpret_cast<RE::NiCullingProcess**>(REL::Offset{ 0x3e622b0 }.address());
+                        REX::INFO("stereo: Begin's camera {:p} '{}' (WorldRootCamera {:p}); culling processes {:p} {:p}",
+                            static_cast<void*>(beginCam), beginCam ? beginCam->name.c_str() : "-", static_cast<void*>(RE::Main::WorldRootCamera()),
+                            static_cast<void*>(cull0), static_cast<void*>(cull1));
+                    }
                     auto* hs = GetHeadset();
                     const auto& l = hs->Eye(0);
                     REX::INFO("stereo: stereo frame {}: eye offsets x {:+.4f}/{:+.4f} m, left frustum l {:.3f} r {:.3f} t {:.3f} b {:.3f}",
@@ -335,7 +387,8 @@ namespace ngvr
                             else g_context->CopyResource(g_eye, bb);
                             if (!hs->Submit(g_eye, g_eye, false)) ++g_submitFails;
                         }
-                        if (s.dumpFrame > 0 && g_frames == static_cast<std::uint64_t>(s.dumpFrame)) {
+                        if (g_dumpPending) {
+                            g_dumpPending = false;
                             const auto dir = DumpDir();
                             std::error_code ec;
                             std::filesystem::create_directories(dir, ec);
@@ -388,6 +441,18 @@ namespace ngvr
         }
     }
 
+    namespace
+    {
+        // TAA keeps one history; with two eyes through it per frame each eye reprojects the other's picture and smears.
+        // Until each eye has its own history, [Stereo] bDisableTAA answers IsActive with false while stereo renders.
+        REL::THookVFT<bool(RE::ImageSpaceEffectTemporalAA*)>* g_taaActiveHook = nullptr;
+        bool HookedTaaIsActive(RE::ImageSpaceEffectTemporalAA* a_self)
+        {
+            if (g_stereoFrame && GetSettings().disableTAA) return false;
+            return (*g_taaActiveHook)(a_self);
+        }
+    }
+
     bool InstallPresentHook()
     {
         auto* rd = RE::BSGraphics::GetRendererData();
@@ -412,6 +477,12 @@ namespace ngvr
         sc->GetDesc(&desc);
         REX::INFO("stereo: Present hooked on swap chain {:p} ({}x{} format {} buffers {} windowed {}); device {:p}", static_cast<void*>(sc),
             desc.BufferDesc.Width, desc.BufferDesc.Height, static_cast<int>(desc.BufferDesc.Format), desc.BufferCount, desc.Windowed, static_cast<void*>(g_device));
+        // ImageSpaceEffect's virtual table: 0 dtor, 1 Render, 2 Dispatch, 3 Setup, 4 Shutdown, 5 BorrowTextures,
+        // 6 ReturnTextures, 7 UpdateComputeShaderParam, 8 IsActive (RE/I/ImageSpaceEffect.h).
+        static REL::THookVFT<bool(RE::ImageSpaceEffectTemporalAA*)> taaHook{ "ImageSpaceEffectTemporalAA::IsActive", REL::Offset{ RE::VTABLE::ImageSpaceEffectTemporalAA[0].offset() }, 8, &HookedTaaIsActive };
+        g_taaActiveHook = &taaHook;
+        taaHook.Init();
+        REX::INFO("stereo: TAA IsActive hook {}", taaHook.Enable() ? "installed" : "FAILED");
         // DrawWorld::Render_PreUI (CommonLibF4 ID 2318321, 0x1421f9c90 in 1.11.240) has one caller, re/text.asm
         // `call 0x1421f9c90` at 0x140c3831a: the frame's world render, before the UI.
         if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
@@ -419,6 +490,13 @@ namespace ngvr
             g_renderHook = &hook;
             hook.Init();
             REX::INFO("stereo: Render_PreUI call hook {}", hook.Enable() ? "installed" : "FAILED");
+            // BSPreCulledObjects::QEnabled (ID 2317324) is called twice inside Render_PreUI (re/text.asm 0x1421f9d05 and
+            // 0x1421f9f40): the precull setup and the accumulation both ask it.
+            static REL::THook<bool()> pc0{ "BSPreCulledObjects::QEnabled call 1", REL::Offset{ 0x21f9d05 }, 0, &HookedPrecullEnabled<0> };
+            static REL::THook<bool()> pc1{ "BSPreCulledObjects::QEnabled call 2", REL::Offset{ 0x21f9f40 }, 0, &HookedPrecullEnabled<1> };
+            g_precullHooks[0] = &pc0; g_precullHooks[1] = &pc1;
+            pc0.Init(); pc1.Init();
+            REX::INFO("stereo: precull QEnabled call hooks {} {}", pc0.Enable() ? "ok" : "FAILED", pc1.Enable() ? "ok" : "FAILED");
             // The same caller runs DrawWorld::Imagespace (ID 2318322, 0x1421fa200) at 0x140c383c2, after the world render;
             // the tonemapped picture is on the back buffer after it, still without the UI.
             static REL::THook<void()> hook2{ "DrawWorld::Imagespace call", REL::Offset{ 0xc383c2 }, 0, &HookedImagespace };

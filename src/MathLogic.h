@@ -86,7 +86,7 @@ namespace ngvr::math
 
     // Which local axes of the game's camera node mean forward, up and right. Each is a signed axis index: 0 x, 1 y, 2 z,
     // negative for the opposite direction (stored as +-(index+1)).
-    struct CameraAxes { int forward = 2, up = 3, right = -1; };  // the camera root node: forward +y, up +z, right -x (measured, see Camera.cpp)
+    struct CameraAxes { int forward = 2, up = 3, right = 1; };  // the camera root node: forward +y, up +z, right +x (measured, see Camera.cpp)
 
     inline Vec3 AxisVec(int a_signedAxis)
     {

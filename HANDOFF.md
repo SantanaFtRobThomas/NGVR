@@ -58,7 +58,7 @@ Findings:
   in about 20 s: `[Debug] sStartupCommands`, with `fQuitAfterSeconds` to end the run by itself.
 
 - `NiMatrix3` rows are the node's local axes in world space (row-vector convention). The camera root
-  ('WorldRoot CameraNode', parent WorldRoot) has rows (left, forward, up): forward is local +y, up +z, right -x. Its child
+  ('WorldRoot CameraNode', parent WorldRoot) has rows (right, forward, up): forward is local +y, up +z, right +x. Its child
   'WorldRoot Camera' (the NiCamera the renderer uses) has rows (forward, up, right): local +x forward, +y up, +z right,
   which matches NVVR's note for New Vegas. The game rewrites the root's rotation every frame, so a post-Update override
   doesn't accumulate.
@@ -101,5 +101,28 @@ follows the pose. Nobody has worn it yet.
 - Timing at 1280x720, vsync on, Sanctuary, Quest 2 connected (`timing:` lines every 600 frames): world L 3.8 ms,
   image L 0.1, world R 2.5, image R 0.1-0.5, Present 8-13 (the vsync wait), pose wait 1.2: 60 fps, vsync-bound. The
   first world render includes culling and light updates the second reuses.
+
+- At the Quest's width (Fallout4Prefs `iSize W=2624, iSize H=2860`, which the game clamps to 2624x1900 for the window,
+  `iPresentInterval=0`): 72 fps, paced by `WaitGetPoses` (7.6-12 ms of pose wait), both eye renders 5-6 ms of CPU.
+  So two full eye renders fit 72 Hz at Sanctuary on the RTX 5060 Ti. The window path can't reach 2860 tall: the
+  render-target size has to be decoupled from the window (phase 2 work).
+- Seen by the user on the real-frustum dumps (`shots/dumps/t19-sheet.png`): the ground washed out and the foreground
+  bush smeared ("pixel repeat"). Suspects: depth-based image-space effects taking their projection from the game's FOV
+  rather than the frustum, and TAA history shared between the eyes. `[Stereo] bUseEyeFrustum=0` and
+  `sAntiAliasing=FXAA` runs (`shots/dumps/t21a-*`, `t21b-*`) separate the two.
+
+- Real-headset A/B at 2624x1900 (`shots/dumps/t21-sheet.png`): with `sAntiAliasing=FXAA` the foreground bush is crisp,
+  with TAA it smears, so the smear is TAA history shared between the eyes (one Imagespace pass per eye, one history).
+  Fix to do: per-eye TAA history (swap the history targets per eye) or TAA off in VR. Weather is random per new game:
+  `fw 2B52A` (CommonwealthClear) in the startup commands keeps runs comparable; `tools/testrun.sh` does that.
+
+- **The missing road** (the user spotted it; `shots/dumps/t23-` to `t27-sheet.png`): not stereo, not previs
+  (`bUsePreCulledObjects=0` and `bUseCombinedObjects=0` changed nothing), not the double render. It appeared with head
+  tracking alone (`t26-sheet.png`), even with an identity pose (`t27`). Cause: the camera root's local x is its *right*,
+  and with `iRightAxis=-1` the (forward, up, right) triad was left-handed, so `CameraRotation` produced a reflection
+  (det -1). A mirrored camera flips triangle winding: single-sided meshes such as road slabs are back-face culled and
+  closed meshes show their insides, which is why the planter curbs looked like pits with water. The fix is
+  `iRightAxis=1`; `MathTests` now checks the default triad is right-handed. `[Stereo] iPrecull`, `bBeginSecondEye`,
+  `fEyeOffsetScale` and `[Debug] bSkipCameraUpdatePass` were added during the hunt and stay as test settings.
 
 Open: see the end of this file.

@@ -35,6 +35,11 @@ int main()
 
     // CameraRotation: whatever the node's axis convention, applying the result to the local forward axis gives the gaze.
     const CameraAxes conventions[]{ CameraAxes{ 2, 3, 1 }, CameraAxes{ 1, 3, -2 }, CameraAxes{ -3, 2, 1 } };
+    // The default convention must be right-handed (forward x up = right), or CameraRotation is a reflection.
+    {
+        const CameraAxes d{};
+        CHECK(Near(Cross(AxisVec(d.forward), AxisVec(d.up)), AxisVec(d.right)));
+    }
     for (const CameraAxes& axes : conventions) {
         const Mat3 M = CameraRotation(g, axes);
         CHECK(Near(Mul(M, AxisVec(axes.forward)), g.forward));

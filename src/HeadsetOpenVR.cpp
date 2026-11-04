@@ -108,12 +108,11 @@ namespace ngvr
         public:
             bool Init(std::string&) override
             {
-                for (auto& e : m_eye) {
-                    e = EyeInfo{ -1.0f, 1.0f, -1.0f, 1.0f, { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 } } };
-                }
-                m_eye[0].toHead[0][3] = -0.032f;
-                m_eye[1].toHead[0][3] = 0.032f;
-                REX::INFO("fake headset: 1600x1600 per eye, 72 Hz, looking 20 degrees to the left");
+                // The Quest 2's own projection as SteamVR reported it on 2026-11-04 (left eye; the right mirrors it), so the
+                // fake runs exercise the same asymmetric frustum as the real headset.
+                m_eye[0] = EyeInfo{ -1.1503683f, 1.0f, -1.1917536f, 1.1106125f, { { 1, 0, 0, -0.0315f }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 } } };
+                m_eye[1] = EyeInfo{ -1.0f, 1.1503683f, -1.1917536f, 1.1106125f, { { 1, 0, 0, 0.0315f }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 } } };
+                REX::INFO("fake headset: 1600x1600 per eye, 72 Hz, the Quest 2's frustum, yaw {} pitch {} degrees", GetSettings().fakeYawDegrees, GetSettings().fakePitchDegrees);
                 return true;
             }
             void Shutdown() override {}
@@ -125,10 +124,14 @@ namespace ngvr
             {
                 Pose p; p.valid = true;
                 p.pos[1] = 1.6f;
-                const float a = 20.0f * 3.14159265f / 180.0f, c = std::cos(a), s = std::sin(a);
-                // yaw about y: a rotation of +a turns the headset's forward (-z) towards -x, which is to its left
-                float r[3][3]{ { c, 0, s }, { 0, 1, 0 }, { -s, 0, c } };
-                std::memcpy(p.rot, r, sizeof r);
+                const auto& st = GetSettings();
+                const float a = st.fakeYawDegrees * 3.14159265f / 180.0f, c = std::cos(a), s = std::sin(a);
+                const float b = st.fakePitchDegrees * 3.14159265f / 180.0f, cb = std::cos(b), sb = std::sin(b);
+                // yaw about y (+a turns the headset's forward, -z, towards -x: its left), then pitch about x (+b looks up)
+                const float yaw[3][3]{ { c, 0, s }, { 0, 1, 0 }, { -s, 0, c } };
+                const float pitch[3][3]{ { 1, 0, 0 }, { 0, cb, -sb }, { 0, sb, cb } };
+                for (int i = 0; i < 3; ++i)
+                    for (int j = 0; j < 3; ++j) p.rot[i][j] = yaw[i][0] * pitch[0][j] + yaw[i][1] * pitch[1][j] + yaw[i][2] * pitch[2][j];
                 return p;
             }
             bool Submit(ID3D11Texture2D*, ID3D11Texture2D*, bool) override { return true; }
