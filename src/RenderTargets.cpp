@@ -57,9 +57,15 @@ namespace ngvr
             return false;
         }
 
+        bool KeepWindowSize(int a_id)
+        {
+            for (int k : GetSettings().windowSizeTargets) if (k == a_id) return true;
+            return false;
+        }
+
         void HookedCreateRT(RTM* a_self, RE::BSGraphics::RenderTargetID a_id, const RE::BSGraphics::RenderTargetProperties* a_props, RE::BSGraphics::RenderTargetCreationMode a_mode)
         {
-            if (a_props && GetSettings().eyeSizedTargets) {
+            if (a_props && GetSettings().eyeSizedTargets && !KeepWindowSize(static_cast<int>(a_id))) {
                 auto p = *a_props;
                 if (Scaled(p.width, p.height, "render target", static_cast<int>(a_id))) { g_createRT(a_self, a_id, &p, a_mode); return; }
             }

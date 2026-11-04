@@ -44,6 +44,20 @@ namespace ngvr
             s.eyeHeight = r.getInt("Stereo", "iEyeHeight", s.eyeHeight);
             s.renderScale = r.getFloat("Stereo", "fRenderScale", s.renderScale);
             s.windowVsync = r.getBool("Stereo", "bWindowVsync", s.windowVsync);
+            auto intList = [](const std::string& text) {
+                std::vector<int> out; std::string_view rest = text;
+                while (!rest.empty()) {
+                    const auto c = rest.find(','); auto part = config::trim(rest.substr(0, c)); rest.remove_prefix(c == std::string_view::npos ? rest.size() : c + 1);
+                    int v; if (config::parseInt(part, v)) out.push_back(v);
+                }
+                return out;
+            };
+            s.hudInEyes = r.getBool("UI", "bHudInEyes", s.hudInEyes);
+            s.hudLayers = intList(r.getString("UI", "sHudLayers", "17,18"));
+            s.hudScale = r.getFloat("UI", "fHudScale", s.hudScale);
+            s.hudOffsetX = r.getFloat("UI", "fHudOffsetX", s.hudOffsetX);
+            s.hudOffsetY = r.getFloat("UI", "fHudOffsetY", s.hudOffsetY);
+            s.windowSizeTargets = intList(r.getString("Stereo", "sWindowSizeTargets", "15,16,17,18"));
             s.inputEnabled = r.getBool("Input", "bEnabled", s.inputEnabled);
             s.stickDeadzone = r.getFloat("Input", "fStickDeadzone", s.stickDeadzone);
             s.snapTurnDegrees = r.getInt("Input", "iSnapTurnDegrees", s.snapTurnDegrees);

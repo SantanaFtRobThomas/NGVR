@@ -30,6 +30,7 @@ namespace ngvr
         std::chrono::steady_clock::time_point g_lastPresent{};
         inline double Ms(std::chrono::steady_clock::time_point a, std::chrono::steady_clock::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); }
 
+        void CompositeUI(ID3D11Texture2D* a_eye);
         ID3D11Texture2D* g_world = nullptr;   // the back buffer right after DrawWorld::Render_PreUI, before the UI
         bool             g_worldValid = false;
         std::atomic<std::uint32_t> g_worldThread{ 0 };
@@ -46,7 +47,7 @@ namespace ngvr
         }
 
         // Writes an R8G8B8A8/B8G8R8A8 texture as a 24-bit BMP, through a staging copy. For looking at what the headset gets.
-        bool DumpBmp(ID3D11Texture2D* a_tex, const std::filesystem::path& a_path)
+        bool DumpBmp(ID3D11Texture2D* a_tex, const std::filesystem::path& a_path, bool a_alphaOnly = false)
         {
             if (!a_tex) return false;
             D3D11_TEXTURE2D_DESC d{};
@@ -81,7 +82,8 @@ namespace ngvr
                     return e == 0 ? std::ldexp(static_cast<float>(m), -14 - mBits) : e == 31 ? 1e9f : std::ldexp(static_cast<float>(m | (1 << mBits)), e - 15 - mBits);
                 };
                 for (UINT x = 0; x < w; ++x, dst += 3) {
-                    if (rgba || bgra) { dst[0] = rgba ? src[2] : src[0]; dst[1] = src[1]; dst[2] = rgba ? src[0] : src[2]; src += 4; }
+                    if ((rgba || bgra) && a_alphaOnly) { dst[0] = dst[1] = dst[2] = src[3]; src += 4; }
+                    else if (rgba || bgra) { dst[0] = rgba ? src[2] : src[0]; dst[1] = src[1]; dst[2] = rgba ? src[0] : src[2]; src += 4; }
                     else if (r32) {
                         float v; std::memcpy(&v, src, 4); src += 4;
                         dst[0] = dst[1] = dst[2] = to8(v);
@@ -142,6 +144,30 @@ namespace ngvr
             }
             if (a_dst && blit::Init(g_device)) a_valid = blit::Draw(g_context, src, a_dst, true);
             else a_valid = false;
+            if (a_valid) CompositeUI(a_dst);
+        }
+
+        // The Scaleform layers ([UI] iHudLayers, 17 and 18 in 1.11.240: HUD on black with alpha, laid out for the
+        // window) alpha-blended into a 16:9 rectangle on the eye: fHudScale of the eye's width, centred, plus offsets.
+        void CompositeUI(ID3D11Texture2D* a_eye)
+        {
+            const auto& s = GetSettings();
+            if (!s.hudInEyes || !a_eye) return;
+            auto* rd = RE::BSGraphics::GetRendererData();
+            if (!rd) return;
+            D3D11_TEXTURE2D_DESC ed{};
+            a_eye->GetDesc(&ed);
+            const float ew = static_cast<float>(ed.Width), eh = static_cast<float>(ed.Height);
+            for (int idx : s.hudLayers) {
+                auto* layer = (idx >= 0 && idx < 101) ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[idx].texture) : nullptr;
+                if (!layer) continue;
+                D3D11_TEXTURE2D_DESC ld{};
+                layer->GetDesc(&ld);
+                const float la = static_cast<float>(ld.Width) / static_cast<float>(ld.Height);
+                const float w = ew * s.hudScale, h = w / la;
+                const float rect[4]{ (ew - w) * 0.5f + s.hudOffsetX * ew, (eh - h) * 0.5f + s.hudOffsetY * eh, w, h };
+                blit::Draw(g_context, layer, a_eye, true, rect, false, true);
+            }
         }
 
         void CopyBackBufferTo(ID3D11Texture2D*& a_dst, bool& a_valid)
@@ -305,6 +331,7 @@ namespace ngvr
                 tex->GetDesc(&d);
                 REX::INFO("stereo: render target {}: {}x{} format {} mips {} bind {:#x}", i, d.Width, d.Height, static_cast<int>(d.Format), d.MipLevels, d.BindFlags);
                 if (d.Width >= 512 && d.Height >= 512) DumpBmp(tex, dir / std::format("rt{:02}.bmp", i));
+                if (i == 17 || i == 18) DumpBmp(tex, dir / std::format("rt{:02}a.bmp", i), true);   // the UI layers' alpha
             }
         }
 

@@ -36,6 +36,12 @@ namespace ngvr
         int         eyeWidth = 0, eyeHeight = 0;  // that size; 0 = what the headset recommends
         float       renderScale = 1.0f;     // multiplies the eye size (0.7 for performance, 1.3 for supersampling)
         bool        windowVsync = false;    // keep the window's vsync while a headset is active (0 = the headset paces frames)
+        // [UI]
+        bool        hudInEyes = true;      // the game's HUD layers composited onto each eye as a fixed overlay
+        std::vector<int> hudLayers{ 17, 18 };   // the render targets holding the Scaleform layers
+        float       hudScale = 0.6f;       // the overlay's width as a fraction of the eye's width
+        float       hudOffsetX = 0, hudOffsetY = 0;   // shift, as fractions of the eye
+        std::vector<int> windowSizeTargets{ 15, 16, 17, 18 };  // render targets kept at the window's size (the UI's)
         // [Input]
         bool        inputEnabled = true;   // the motion controllers reach the game as a gamepad
         float       stickDeadzone = 0.15f;

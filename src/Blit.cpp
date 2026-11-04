@@ -32,9 +32,10 @@ float3 EncodeSrgb(float3 c)
 
 float4 PSMain(VSOut i) : SV_Target
 {
-    float3 c = tex.Sample(smp, i.uv).rgb;
+    float4 t = tex.Sample(smp, i.uv);
+    float3 c = t.rgb;
     if (opts.x > 0.5) c = EncodeSrgb(c);
-    return float4(c, 1);
+    return float4(c, opts.y > 0.5 ? t.a : 1);
 }
 )";
         ID3D11VertexShader* g_vs = nullptr;
@@ -44,6 +45,7 @@ float4 PSMain(VSOut i) : SV_Target
         ID3D11RasterizerState*   g_raster = nullptr;
         ID3D11DepthStencilState* g_depth = nullptr;
         ID3D11BlendState*        g_blend = nullptr;
+        ID3D11BlendState*        g_blendAlpha = nullptr;
         ID3D11Device*       g_device = nullptr;
         bool                g_ready = false;
 
@@ -94,12 +96,20 @@ float4 PSMain(VSOut i) : SV_Target
         D3D11_BLEND_DESC bld{};
         bld.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
         ok = ok && SUCCEEDED(a_device->CreateBlendState(&bld, &g_blend));
+        bld.RenderTarget[0].BlendEnable = TRUE;
+        bld.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
+        bld.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+        bld.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+        bld.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
+        bld.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+        bld.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+        ok = ok && SUCCEEDED(a_device->CreateBlendState(&bld, &g_blendAlpha));
         g_ready = ok;
         REX::INFO("blit: {}", ok ? "shaders ready" : "creating objects FAILED");
         return ok;
     }
 
-    bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, bool a_srgbEncode, const float* a_rect, bool a_clear)
+    bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, bool a_srgbEncode, const float* a_rect, bool a_clear, bool a_blend)
     {
         if (!g_ready || !a_src || !a_dst) return false;
         ID3D11ShaderResourceView* srv = nullptr;
@@ -131,7 +141,7 @@ float4 PSMain(VSOut i) : SV_Target
         // Draw.
         D3D11_MAPPED_SUBRESOURCE m{};
         if (SUCCEEDED(a_ctx->Map(g_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
-            float opts[4]{ a_srgbEncode ? 1.0f : 0.0f, 0, 0, 0 };
+            float opts[4]{ a_srgbEncode ? 1.0f : 0.0f, a_blend ? 1.0f : 0.0f, 0, 0 };
             std::memcpy(m.pData, opts, sizeof opts);
             a_ctx->Unmap(g_cb, 0);
         }
@@ -155,7 +165,7 @@ float4 PSMain(VSOut i) : SV_Target
         a_ctx->RSSetState(g_raster);
         a_ctx->OMSetDepthStencilState(g_depth, 0);
         const float blendFactor[4]{ 0, 0, 0, 0 };
-        a_ctx->OMSetBlendState(g_blend, blendFactor, 0xffffffff);
+        a_ctx->OMSetBlendState(a_blend ? g_blendAlpha : g_blend, blendFactor, 0xffffffff);
         a_ctx->Draw(3, 0);
 
         // Restore.
