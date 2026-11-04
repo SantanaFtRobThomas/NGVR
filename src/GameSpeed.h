@@ -5,6 +5,8 @@
 namespace ngvr
 {
     bool  InstallGameSpeedPatches();
+    bool  InstallPhysicsStepPatches();
+    std::string HavokStepInfo();
     // Game seconds per real second since the last call (expect the timescale, 20 by default); -1 when unknown.
     float GameClockRate();
 }

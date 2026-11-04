@@ -33,6 +33,68 @@ namespace ngvr
         return true;
     }
 
+    namespace
+    {
+        bool PatchBytes(std::uintptr_t a_at, const std::uint8_t* a_expect, const std::uint8_t* a_new, std::size_t a_n, const char* a_what)
+        {
+            if (std::memcmp(reinterpret_cast<const void*>(a_at), a_expect, a_n) != 0) {
+                REX::WARN("gamespeed: {} at {:#x}: bytes not as expected; not patched", a_what, a_at);
+                return false;
+            }
+            std::uint32_t old = 0;
+            if (!REX::W32::VirtualProtect(reinterpret_cast<void*>(a_at), a_n, 0x40, &old)) return false;
+            std::memcpy(reinterpret_cast<void*>(a_at), a_new, a_n);
+            REX::W32::VirtualProtect(reinterpret_cast<void*>(a_at), a_n, old, &old);
+            REX::INFO("gamespeed: {} patched at {:#x}", a_what, a_at);
+            return true;
+        }
+    }
+
+    // Havok's step: the engine keeps an adaptive fixed step (0x143d87e90, between 1/60 and 1/30 s), takes
+    // floor(frame delta / step) substeps (at most 6) and carries the remainder (0x143d87e94). At 72 Hz that is 0 or 1
+    // substeps on alternating frames: physics judder. High FPS Physics Fix (MIT, "FixStuttering") makes it one
+    // substep of the frame's own length; these are its three patches, at the same offsets in 1.11.240 (re/text.asm):
+    //   2277709+0x122  minss xmm4,[1/30]      ->  movss xmm4,xmm6 (the frame time), nop
+    //   2277709+0x169  cvttss2si rcx,xmm5     ->  mov ecx,1 (one substep)
+    //   2277710+0x19B  movss [remainder],xmm1 ->  nop (no remainder carried)
+    bool InstallPhysicsStepPatches()
+    {
+        if (!GetSettings().physicsStepPerFrame) { REX::INFO("gamespeed: [Game] bPhysicsStepPerFrame=0, Havok keeps its 60 Hz substeps"); return false; }
+        const auto f1 = REL::Relocation<std::uintptr_t>{ REL::ID{ 2277709 } }.address();
+        const auto f2 = REL::Relocation<std::uintptr_t>{ REL::ID{ 2277710 } }.address();
+        const std::uint8_t minss[]{ 0xF3, 0x0F, 0x5D, 0x25 };          // minss xmm4, [rip+disp32]
+        const std::uint8_t movssNop[]{ 0xF3, 0x0F, 0x10, 0xE6, 0x0F, 0x1F, 0x40, 0x00 };  // movss xmm4,xmm6; nop4
+        const std::uint8_t cvt[]{ 0xF3, 0x48, 0x0F, 0x2C, 0xCD };      // cvttss2si rcx, xmm5
+        const std::uint8_t one[]{ 0xB9, 0x01, 0x00, 0x00, 0x00 };      // mov ecx, 1
+        const std::uint8_t store[]{ 0xF3, 0x0F, 0x11, 0x0D };          // movss [rip+disp32], xmm1
+        const std::uint8_t nop8[]{ 0x0F, 0x1F, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00 };
+        bool ok = true;
+        // the first four bytes identify the instruction; the whole 8 are replaced
+        if (std::memcmp(reinterpret_cast<const void*>(f1 + 0x122), minss, 4) == 0) {
+            std::uint8_t cur[8]; std::memcpy(cur, reinterpret_cast<const void*>(f1 + 0x122), 8);
+            ok &= PatchBytes(f1 + 0x122, cur, movssNop, 8, "Havok step = frame time");
+        } else { REX::WARN("gamespeed: Havok step clamp not found at {:#x}", f1 + 0x122); ok = false; }
+        ok &= PatchBytes(f1 + 0x169, cvt, one, 5, "Havok one substep");
+        if (std::memcmp(reinterpret_cast<const void*>(f2 + 0x19B), store, 4) == 0) {
+            std::uint8_t cur[8]; std::memcpy(cur, reinterpret_cast<const void*>(f2 + 0x19B), 8);
+            ok &= PatchBytes(f2 + 0x19B, cur, nop8, 8, "Havok no remainder");
+        } else { REX::WARN("gamespeed: Havok remainder store not found at {:#x}", f2 + 0x19B); ok = false; }
+        return ok;
+    }
+
+    // What Havok did last frame: substeps and the step length, from the engine's globals (Address Library 2704764,
+    // 2704758 and 2704760: 0x143d87ea4, 0x143d87e8c, 0x143d87e94 in 1.11.240, written by the step code above).
+    std::string HavokStepInfo()
+    {
+        static REL::Relocation<const std::int32_t*> countPtr{ REL::ID{ 2704764 } };
+        static REL::Relocation<const float*> stepPtr{ REL::ID{ 2704758 } };
+        static REL::Relocation<const float*> remPtr{ REL::ID{ 2704760 } };
+        const auto count = *countPtr;
+        const auto step = *stepPtr;
+        const auto rem = *remPtr;
+        return std::format("{} x {:.2f} ms (+{:.2f})", count, step * 1000.0f, rem * 1000.0f);
+    }
+
     float GameClockRate()
     {
         auto* cal = RE::Calendar::GetSingleton();

@@ -37,6 +37,7 @@ namespace ngvr
         bool        windowVsync = false;    // keep the window's vsync while a headset is active (0 = the headset paces frames)
         // [Game]
         bool        untieSpeedFromFPS = true;  // remove the engine's 8 ms minimum frame delta (the game runs fast above 125 fps otherwise)
+        bool        physicsStepPerFrame = true; // Havok steps once per frame by the frame's length instead of 60 Hz substeps
         // [Debug]
         int         dumpFrame = 0;         // write NGVR-dumps/*.bmp at this world render (counted in play, not at menus; 0 = never)
         bool        dumpTargets = false;   // also dump every large render target after Imagespace at that frame
