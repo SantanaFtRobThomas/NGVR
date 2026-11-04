@@ -128,6 +128,54 @@ namespace ngvr::math
         return { (x - a_eye.left) / (a_eye.right - a_eye.left), a_eye.up / (a_eye.up - a_eye.down) };
     }
 
+    // ---- The play space -------------------------------------------------------------------------------------------------------
+    // Tracking space has x right, y up, -z forward, but "forward" there is whatever the runtime picked. The anchor says which way and
+    // where the player stands in it: straight ahead and the spot under the camera, set at a load or by recentring.
+    inline float WrapPi(float a_rad)
+    {
+        while (a_rad > kPi) a_rad -= 2 * kPi;
+        while (a_rad < -kPi) a_rad += 2 * kPi;
+        return a_rad;
+    }
+
+    // Turning by a_yaw about the up axis, clockwise seen from above: forward, -z, goes to (sin a, 0, -cos a) under its transpose.
+    inline Mat3 RotY(float a_yaw)
+    {
+        const float c = std::cos(a_yaw), s = std::sin(a_yaw);
+        Mat3 r;
+        r.m[0][0] = c; r.m[0][2] = s; r.m[2][0] = -s; r.m[2][2] = c;
+        return r;
+    }
+
+    // The way a device faces in tracking space: clockwise from -z seen from above, in radians.
+    inline float TrackingYaw(const Mat3& a_rot)
+    {
+        const Vec3 f = Mul(a_rot, Vec3{ 0, 0, -1 });
+        return std::atan2(f.x, -f.z);
+    }
+
+    struct PlayAnchor { float yaw = 0, x = 0, z = 0; };
+    inline PlayAnchor AnchorAt(float a_x, float a_z, const Mat3& a_rot) { return { TrackingYaw(a_rot), a_x, a_z }; }
+
+    // How far a point in tracking space is from the anchor, in the world (x east, y north), for a player whose heading is
+    // a_heading (clockwise from north). z of the result is 0.
+    inline Vec3 OffsetInWorld(const PlayAnchor& a_anchor, float a_x, float a_z, float a_heading, float a_unitsPerMetre)
+    {
+        const float dx = a_x - a_anchor.x, dz = a_z - a_anchor.z;
+        const float cy = std::cos(a_anchor.yaw), sy = std::sin(a_anchor.yaw);
+        const float right = dx * cy + dz * sy, forward = dx * sy - dz * cy;
+        const float ch = std::cos(a_heading), sh = std::sin(a_heading);
+        return { (right * ch + forward * sh) * a_unitsPerMetre, (-right * sh + forward * ch) * a_unitsPerMetre, 0 };
+    }
+
+    // A stick pushed relative to something facing a_relative clockwise of the player, as a push relative to the player.
+    inline void RotateStick(float& a_x, float& a_y, float a_relative)
+    {
+        const float c = std::cos(a_relative), s = std::sin(a_relative);
+        const float x = a_x * c + a_y * s, y = -a_x * s + a_y * c;
+        a_x = x; a_y = y;
+    }
+
     inline float HeadingOf(const Vec3& a_forward) { return std::atan2(a_forward.x, a_forward.y); }
     inline float PitchOf(const Vec3& a_forward) { return std::atan2(a_forward.z, std::sqrt(a_forward.x * a_forward.x + a_forward.y * a_forward.y)); }
 }

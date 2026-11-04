@@ -20,4 +20,6 @@ namespace ngvr::panel
     int ClickHand();
     // The panel is up and the laser is working it: the game should be in its mouse mode, with no gamepad connected.
     bool MouseMode();
+    bool Up();   // a panel is showing
+    bool HoldsPlayer();   // a panel is showing a menu you stop for, not one that keeps the world in view such as a conversation
 }

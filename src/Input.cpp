@@ -2,6 +2,7 @@
 #include "Camera.h"
 #include "Config.h"
 #include "Headset.h"
+#include "MathLogic.h"
 #include "Panel.h"
 
 namespace ngvr
@@ -48,22 +49,37 @@ namespace ngvr
             return 0;
         }
 
-        std::int16_t Axis(float a_v)
+        float AfterDeadzone(float a_v)
         {
             const float dz = GetSettings().stickDeadzone;
             const float mag = std::fabs(a_v);
             if (mag <= dz) return 0;
-            const float scaled = (mag - dz) / (1.0f - dz) * (a_v < 0 ? -1.0f : 1.0f);
-            return static_cast<std::int16_t>(std::clamp(scaled, -1.0f, 1.0f) * 32767.0f);
+            return (mag - dz) / (1.0f - dz) * (a_v < 0 ? -1.0f : 1.0f);
+        }
+        std::int16_t ToAxis(float a_v) { return static_cast<std::int16_t>(std::clamp(a_v, -1.0f, 1.0f) * 32767.0f); }
+        std::int16_t Axis(float a_v) { return ToAxis(AfterDeadzone(a_v)); }
+
+        // The left stick pushes relative to the head or a controller; the game takes it relative to the player.
+        void TurnMoveStick(const Frame& a_f, float& a_x, float& a_y)
+        {
+            const auto& s = GetSettings();
+            const Pose* ref = s.moveRelativeTo == "left" ? &a_f.hand[0].pose : s.moveRelativeTo == "right" ? &a_f.hand[1].pose : &a_f.head;
+            if (!ref->valid) return;
+            math::Mat3 rot;
+            std::memcpy(rot.m, ref->rot, sizeof rot.m);
+            math::RotateStick(a_x, a_y, math::WrapPi(math::TrackingYaw(rot) - PlayYaw()));
         }
 
         XINPUT_GAMEPAD PadFromFrame(const Frame& a_f)
         {
             XINPUT_GAMEPAD pad{};
             const auto& s = GetSettings();
+            // Both stick clicks are the recentring chord: they don't press what they're mapped to.
+            const bool chord = s.recentreHoldSeconds > 0 && (a_f.hand[0].buttons & kStickClick) && (a_f.hand[1].buttons & kStickClick);
             for (int i = 0; i < 12; ++i) {
                 const auto& c = kControls[i];
                 if (!(a_f.hand[c.hand].buttons & c.bit)) continue;
+                if (chord && c.bit == kStickClick) continue;
                 const auto bit = PadBit(s.map[i]);
                 if (bit == 0x10000) pad.bLeftTrigger = 255;
                 else if (bit == 0x20000) pad.bRightTrigger = 255;
@@ -75,7 +91,9 @@ namespace ngvr
             // On the panel, the laser's trigger is a click, not the pad's.
             if (const int laser = panel::ClickHand(); laser == 1 && PadBit(s.map[0]) == 0x20000) pad.bRightTrigger = 0;
             else if (laser == 0 && PadBit(s.map[1]) == 0x10000) pad.bLeftTrigger = 0;
-            pad.sThumbLX = Axis(a_f.hand[0].stickX); pad.sThumbLY = Axis(a_f.hand[0].stickY);
+            float moveX = AfterDeadzone(a_f.hand[0].stickX), moveY = AfterDeadzone(a_f.hand[0].stickY);
+            if (moveX != 0 || moveY != 0) TurnMoveStick(a_f, moveX, moveY);
+            pad.sThumbLX = ToAxis(moveX); pad.sThumbLY = ToAxis(moveY);
             pad.sThumbRY = Axis(a_f.hand[1].stickY);
             // With snap turning the right stick's x is the plugin's (Camera.cpp turns the player), not the pad's.
             pad.sThumbRX = s.snapTurnDegrees > 0 ? 0 : Axis(a_f.hand[1].stickX);

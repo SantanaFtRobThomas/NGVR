@@ -83,5 +83,41 @@ int main()
     }
 
     std::puts("MathTests: ok");
+    {   // The play space.
+        namespace math = ngvr::math;
+        const float q = math::kPi / 2;
+        math::Mat3 I;
+        CHECK(Near(math::TrackingYaw(I), 0));
+        // A head turned 90 degrees right: its forward is +x. Its matrix's columns are its axes: right +z, up +y, back -x.
+        const math::Mat3 rightTurn = math::FromColumns({ 0, 0, 1 }, { 0, 1, 0 }, { -1, 0, 0 });
+        CHECK(Near(math::TrackingYaw(rightTurn), q));
+        // RotY of that yaw takes its forward back to -z: the anchor's own direction is straight ahead.
+        const auto ahead = math::Mul(math::Mul(math::RotY(q), rightTurn), math::Vec3{ 0, 0, -1 });
+        CHECK(Near(ahead.x, 0)); CHECK(Near(ahead.z, -1));
+        CHECK(Near(math::WrapPi(3 * q + q + q), q));   // 450 degrees is 90
+        // Anchored at (1, 2) facing -z, heading north: a step right is east, a step forward (-z) is north.
+        const auto a = math::AnchorAt(1, 2, I);
+        auto o = math::OffsetInWorld(a, 2, 2, 0, 70);
+        CHECK(Near(o.x, 70)); CHECK(Near(o.y, 0));
+        o = math::OffsetInWorld(a, 1, 1, 0, 70);
+        CHECK(Near(o.x, 0)); CHECK(Near(o.y, 70));
+        // The same forward step with the player heading east goes east.
+        o = math::OffsetInWorld(a, 1, 1, q, 70);
+        CHECK(Near(o.x, 70)); CHECK(Near(o.y, 0));
+        // Anchored facing +x (the room's right): a step along +x is forward. Heading north: north.
+        const auto b = math::AnchorAt(0, 0, rightTurn);
+        o = math::OffsetInWorld(b, 1, 0, 0, 1);
+        CHECK(Near(o.x, 0)); CHECK(Near(o.y, 1));
+        // A step along +z, facing +x, is to the right: east.
+        o = math::OffsetInWorld(b, 0, 1, 0, 1);
+        CHECK(Near(o.x, 1)); CHECK(Near(o.y, 0));
+        // A stick pushed forward relative to something facing right of the player is a push to the player's right.
+        float x = 0, y = 1;
+        math::RotateStick(x, y, q);
+        CHECK(Near(x, 1)); CHECK(Near(y, 0));
+        x = 1; y = 0;                                   // and its right is the player's back
+        math::RotateStick(x, y, q);
+        CHECK(Near(x, 0)); CHECK(Near(y, -1));
+    }
     return 0;
 }

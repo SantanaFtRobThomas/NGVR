@@ -1,6 +1,7 @@
 // main.cpp - NGVR plugin entry: version data for F4SE, initialisation, and the F4SE message listener.
 #include "Camera.h"
 #include "Config.h"
+#include "ConfigLogic.h"
 #include "Debug.h"
 #include "GameSpeed.h"
 #include "Headset.h"
@@ -24,6 +25,32 @@ F4SE_PLUGIN_VERSION = []() noexcept {
 
 namespace
 {
+    // [Game] sGameSettings: the game's own INI settings, as name:Section=value separated by commas. Its first letter says its type.
+    void ApplyGameSettings()
+    {
+        std::string_view rest = ngvr::GetSettings().gameSettings;
+        while (!rest.empty()) {
+            const auto comma = rest.find(',');
+            const auto item = ngvr::config::trim(rest.substr(0, comma));
+            rest.remove_prefix(comma == std::string_view::npos ? rest.size() : comma + 1);
+            const auto eq = item.rfind('=');
+            if (item.empty() || eq == std::string_view::npos) continue;
+            const auto name = ngvr::config::trim(item.substr(0, eq));
+            const auto value = ngvr::config::trim(item.substr(eq + 1));
+            auto* setting = RE::GetINISetting(name);
+            if (!setting) { REX::WARN("game setting {}: the game has no such setting", name); continue; }
+            float f = 0;
+            int i = 0;
+            bool ok = false;
+            if (name[0] == 'b' && ngvr::config::parseInt(value, i)) { setting->SetBinary(i != 0); ok = true; }
+            else if (name[0] == 'f' && ngvr::config::parseFloat(value, f)) { setting->SetFloat(f); ok = true; }
+            else if (name[0] == 'i' && ngvr::config::parseInt(value, i)) { setting->SetInt(i); ok = true; }
+            else if (name[0] == 'u' && ngvr::config::parseInt(value, i)) { setting->SetUInt(static_cast<std::uint32_t>(i)); ok = true; }
+            if (ok) REX::INFO("game setting {} = {}", name, value);
+            else REX::WARN("game setting {}: can't set it to '{}'", name, value);
+        }
+    }
+
     void OnMessage(F4SE::MessagingInterface::Message* a_msg)
     {
         switch (a_msg->type) {
@@ -38,6 +65,7 @@ namespace
             REX::INFO("message: GameDataReady; Main {:p} hwnd {:p}, PlayerCamera {:p}, RendererData {:p} device {:p} swapchain {:p}",
                 static_cast<const void*>(main), main ? static_cast<void*>(main->hwnd) : nullptr, static_cast<const void*>(cam),
                 static_cast<const void*>(rd), rd ? static_cast<void*>(rd->device) : nullptr, rd ? static_cast<void*>(rd->renderWindow[0].swapChain) : nullptr);
+            ApplyGameSettings();
             if (ngvr::GetHeadset()) {
                 ngvr::InstallPresentHook();
                 ngvr::InstallCameraHook();
@@ -47,10 +75,12 @@ namespace
         case F4SE::MessagingInterface::kPostLoadGame:
             REX::INFO("message: PostLoadGame");
             ngvr::DebugGameLoaded();
+            if (ngvr::GetSettings().recentreOnLoad) ngvr::RequestRecentre();
             break;
         case F4SE::MessagingInterface::kNewGame:
             REX::INFO("message: NewGame");
             ngvr::DebugGameLoaded();
+            if (ngvr::GetSettings().recentreOnLoad) ngvr::RequestRecentre();
             break;
         default:
             break;

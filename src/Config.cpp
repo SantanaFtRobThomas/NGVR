@@ -56,6 +56,13 @@ namespace ngvr
             s.hudLayers = intList(r.getString("UI", "sHudLayers", "18"));
             s.freshLayers = r.getBool("UI", "bFreshLayers", s.freshLayers);
             s.noMenuBlur = r.getBool("UI", "bNoMenuBlur", s.noMenuBlur);
+            s.noBackdropMenus = r.getString("UI", "sNoBackdropMenus", s.noBackdropMenus);
+            s.gameSettings = r.getString("Game", "sGameSettings", s.gameSettings);
+            s.positionalTracking = r.getBool("Camera", "bPositionalTracking", s.positionalTracking);
+            s.headingFollowsHead = r.getBool("Camera", "bHeadingFollowsHead", s.headingFollowsHead);
+            s.recentreOnLoad = r.getBool("Camera", "bRecentreOnLoad", s.recentreOnLoad);
+            s.recentreHoldSeconds = r.getFloat("Input", "fRecentreHoldSeconds", s.recentreHoldSeconds);
+            s.moveRelativeTo = r.getString("Input", "sMoveRelativeTo", s.moveRelativeTo);
             s.hudScale = r.getFloat("UI", "fHudScale", s.hudScale);
             s.hudOffsetX = r.getFloat("UI", "fHudOffsetX", s.hudOffsetX);
             s.hudOffsetY = r.getFloat("UI", "fHudOffsetY", s.hudOffsetY);
@@ -91,6 +98,7 @@ namespace ngvr
             s.laserBeamWidth = r.getFloat("Laser", "fBeamWidth", s.laserBeamWidth);
             s.laserDotSize = r.getFloat("Laser", "fDotSize", s.laserDotSize);
             s.laserMissLength = r.getFloat("Laser", "fMissLength", s.laserMissLength);
+            s.laserTapMs = r.getInt("Laser", "iStickTapMs", s.laserTapMs);
             s.laserKeys[0] = r.getString("Laser", "sRightA", s.laserKeys[0]);
             s.laserKeys[1] = r.getString("Laser", "sRightB", s.laserKeys[1]);
             s.laserKeys[2] = r.getString("Laser", "sLeftA", s.laserKeys[2]);

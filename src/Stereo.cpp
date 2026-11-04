@@ -600,6 +600,7 @@ namespace ngvr
                 if (t >= ds.dumpAfterSeconds + static_cast<float>(s_flip) * ds.dumpEverySeconds) {
                     auto* mc = RE::MenuCursor::GetSingleton();
                     REX::INFO("flipbook {}: at {:.1f} s, the game's cursor ({} {})", s_flip, t, mc ? mc->cursorPosX : -1, mc ? mc->cursorPosY : -1);
+                    if (auto* p = RE::PlayerCharacter::GetSingleton()) REX::INFO("flipbook {}: the player at ({:.0f} {:.0f}), heading {:.1f}", s_flip, p->data.location.x, p->data.location.y, math::Deg(p->data.angle.z));
                     const auto dir = DumpDir();
                     if (auto* rd = RE::BSGraphics::GetRendererData()) {
                         if (auto* pip = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[ds.pipboyTarget].texture)) DumpBmp(pip, dir / std::format("flip{:02}-pip.bmp", s_flip));

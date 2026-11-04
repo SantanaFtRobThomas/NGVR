@@ -35,7 +35,18 @@ namespace ngvr
                 if (!config::parseFloat(entry.substr(0, colon), at) || at > t) continue;
                 auto what = entry.substr(colon + 1);
                 float v = 0; int b = 0;
-                if (what.size() > 2 && (what[0] == 'L' || what[0] == 'R') && what[1] == 'A') {
+                if (what.size() > 2 && what[0] == 'H' && what[1] == 'y' && config::parseFloat(what.substr(2), v)) {
+                    // Hy<degrees>: the head turned this far right of straight ahead.
+                    const auto turned = math::Mul(math::RotY(-math::Rad(v)), math::Mat3{});
+                    for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) a_f.head.rot[r][c] = turned.m[r][c];
+                } else if (what.size() > 2 && what[0] == 'H' && what[1] == 'p') {
+                    // Hp<x>,<y>,<z>: the head this far from where it starts, in metres, in the room.
+                    const auto c1 = what.find(','), c2 = what.find(',', c1 == std::string_view::npos ? 0 : c1 + 1);
+                    float x = 0, y = 0, z = 0;
+                    if (c1 != std::string_view::npos && c2 != std::string_view::npos && config::parseFloat(what.substr(2, c1 - 2), x) && config::parseFloat(what.substr(c1 + 1, c2 - c1 - 1), y) && config::parseFloat(what.substr(c2 + 1), z)) {
+                        a_f.head.pos[0] = x; a_f.head.pos[1] = 1.6f + y; a_f.head.pos[2] = z;
+                    }
+                } else if (what.size() > 2 && (what[0] == 'L' || what[0] == 'R') && what[1] == 'A') {
                     // RA<yaw>,<pitch>: the controller is tracked, beside and below the head, and aims this many degrees left and up of the head.
                     const auto comma = what.find(',');
                     float yaw = 0, pitch = 0;

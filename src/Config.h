@@ -41,6 +41,7 @@ namespace ngvr
         // [UI]
         bool        hudInEyes = true;      // the game's HUD layers composited onto each eye as a fixed overlay
         std::vector<int> hudLayers{ 18 };   // the render targets holding the Scaleform layers
+        std::string noBackdropMenus = "DialogueMenu";   // menus that keep the world behind them clear of the panel's backdrop
         bool        noMenuBlur = true;     // the world stays sharp behind menus
         bool        freshLayers = true;    // clear those layers every frame, so what closed doesn't stay in them
         float       hudScale = 0.6f;       // the overlay's width as a fraction of the eye's width
@@ -55,6 +56,12 @@ namespace ngvr
         int         menuLayer = 18;        // the render target holding the finished UI with its alpha
 
         // [Pipboy]
+        std::string gameSettings = "bDialogueCameraEnable:Interface=0,bPlayDialogueRotations:Dialogue=0";   // the game's own, set at load
+        bool        positionalTracking = true;   // moving the head sideways moves the view
+        bool        headingFollowsHead = true;   // the player's heading turns with the head
+        bool        recentreOnLoad = true;       // a game load recentres
+        float       recentreHoldSeconds = 0.6f;  // both stick clicks held this long recentres. 0 = never.
+        std::string moveRelativeTo = "head";     // the left stick's forward: head, left, right
         std::string pipboyLayout = "centred";  // projected: centred on the panel, or game: where the flat game has it
         float       pipboyTop = 0.02f;     // centred: its top, a fraction of the panel's height down
         float       pipboyHeight = 0.84f;  // centred: its height, a fraction of the panel's
@@ -76,6 +83,7 @@ namespace ngvr
         float       laserClickSlop = 12;   // the cursor holds still through a click unless the laser moves further than this, in pixels
         float       laserBeamWidth = 0.004f;  // metres
         float       laserDotSize = 0.02f;  // metres
+        int         laserTapMs = 60;       // how long the left stick holds an arrow key down
         float       laserMissLength = 3.0f;  // how long the beam is when it misses the panel, in metres
         float       laserColor[4]{ 0.2f, 1.0f, 0.4f, 0.8f };
         // Keys the other controls send while the laser works a panel, in the order of Laser's kKeyControls.

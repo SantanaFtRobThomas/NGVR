@@ -76,6 +76,8 @@ namespace ngvr::panel
             e.key.VKey = static_cast<USHORT>(a_vk);
             e.key.MakeCode = static_cast<USHORT>(MapVirtualKeyW(static_cast<UINT>(a_vk), MAPVK_VK_TO_VSC));
             e.key.Flags = a_down ? RI_KEY_MAKE : RI_KEY_BREAK;
+            // Without this flag the game takes these keys for the number pad's: 0x141675140 switches on it for virtual keys 0x0C to 0x2E.
+            if (a_vk >= VK_PRIOR && a_vk <= VK_DOWN || a_vk == VK_INSERT || a_vk == VK_DELETE) e.key.Flags |= RI_KEY_E0;
             e.key.Message = a_down ? WM_KEYDOWN : WM_KEYUP;
             { std::scoped_lock l(g_queueMutex); g_queue.push_back(e); }
             PostMessageW(hwnd, WM_INPUT, RIM_INPUT, reinterpret_cast<LPARAM>(kFakeRawInput));
@@ -110,10 +112,12 @@ namespace ngvr::panel
         std::uint32_t  g_heldKeys = 0;            // bit per kKeyControls: the key is down in the game
         std::uint32_t  g_lastButtons[2]{};
         bool           g_haveButtons = false;
-        int            g_heldArrow[2]{};           // the left stick's arrow key that's down, per axis
+        struct Tap { int vk; std::chrono::steady_clock::time_point until; };
+        std::vector<Tap> g_taps;                   // keys down for a moment: the game polls, and a press and release together are nothing
         ui::StickStep  g_stepX, g_stepY, g_stepWheel;
         std::chrono::steady_clock::time_point g_lastUpdate{};
         std::string    g_lastMenus;
+        bool           g_backdrop = true;
 
         void ReleaseKeys()
         {
@@ -122,6 +126,8 @@ namespace ngvr::panel
                 if (g_heldKeys & (1u << i)) PostKey(ui::VirtualKey(s.laserKeys[i]), false);
             }
             g_heldKeys = 0;
+            for (const auto& tap : g_taps) PostKey(tap.vk, false);
+            g_taps.clear();
             g_haveButtons = false;
             g_stepX = {}; g_stepY = {}; g_stepWheel = {};
         }
@@ -142,7 +148,9 @@ namespace ngvr::panel
                     g_heldKeys &= ~(1u << i);
                 }
             }
-            auto tap = [](int a_vk) { PostKey(a_vk, true); PostKey(a_vk, false); };
+            const auto now = std::chrono::steady_clock::now();
+            std::erase_if(g_taps, [&](const Tap& a_tap) { if (now < a_tap.until) return false; PostKey(a_tap.vk, false); return true; });
+            auto tap = [&](int a_vk) { PostKey(a_vk, true); g_taps.push_back({ a_vk, now + std::chrono::milliseconds(s.laserTapMs) }); };
             const auto& l = a_frame.hand[0];
             if (const int x = ui::StepFromStick(g_stepX, l.stickX, a_seconds); x != 0) tap(x > 0 ? VK_RIGHT : VK_LEFT);
             if (const int y = ui::StepFromStick(g_stepY, l.stickY, a_seconds); y != 0) tap(y > 0 ? VK_UP : VK_DOWN);
@@ -232,10 +240,12 @@ namespace ngvr::panel
         // The Pip-Boy: its screen on the panel, or on the wrist with the laser reading from it. Only while it's the menu in use:
         // with the pause menu over it, say, that menu has the panel and the laser.
         g_screen = a_screen ? *a_screen : Screen{};
-        if (g_screen.tex) {
+        if (a_up) {
             std::vector<std::string> stack;
             if (auto* ui = RE::UI::GetSingleton()) { for (const auto& m : ui->menuStack) { if (m) stack.emplace_back(m->menuName.c_str()); } }
-            if (!ui::OnTopOfStack(stack, "PipboyMenu", s.pipboyPassive)) g_screen = {};
+            if (g_screen.tex && !ui::OnTopOfStack(stack, "PipboyMenu", s.pipboyPassive)) g_screen = {};
+            // A backdrop if anything's up that doesn't have to keep the world in view.
+            g_backdrop = ui::NeedsPanel(stack, s.worldMenus + "," + s.noBackdropMenus);
         }
         // The Pip-Boy blurs the world by an image-space modifier of its own, not the menu blur: triggered by name as it opens and when its
         // shader comes back (re/text.asm 0x140b519b0 and 0x140b5209d, with the string the static initialiser at 0x140131210 gives
@@ -381,7 +391,7 @@ namespace ngvr::panel
         } else {
             ui::PanelCorners(g_pose, corners);
             ToClip(corners, headPos, headRot, e, clip);
-            if (a_blend && s.menuBackdrop > 0) {
+            if (a_blend && s.menuBackdrop > 0 && g_backdrop) {
                 const float backdrop[4]{ 0, 0, 0, s.menuBackdrop };
                 blit::DrawSolid(a_ctx, a_eye, clip, backdrop);
             }
@@ -412,4 +422,6 @@ namespace ngvr::panel
 
     int ClickHand() { return g_clickHand; }
     bool MouseMode() { return g_mouseMode; }
+    bool Up() { return g_up; }
+    bool HoldsPlayer() { return g_up && g_backdrop; }
 }

@@ -11,4 +11,8 @@ namespace ngvr
     Frame GetLatestFrame();
     inline void SetLatestPose(const Pose& a_pose) { Frame f; f.head = a_pose; SetLatestFrame(f); }
     inline Pose GetLatestPose() { return GetLatestFrame().head; }
+    // Makes where the head is and the way it faces the player's, at the next camera update.
+    void RequestRecentre();
+    // The way the player faces in tracking space (clockwise from -z, radians), for turning the stick.
+    float PlayYaw();
 }
