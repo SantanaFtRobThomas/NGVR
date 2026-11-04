@@ -79,11 +79,13 @@ namespace ngvr
                 return out;
             }
 
-            bool Submit(ID3D11Texture2D* a_left, ID3D11Texture2D* a_right) override
+            bool Submit(ID3D11Texture2D* a_left, ID3D11Texture2D* a_right, bool a_linear) override
             {
                 if (!m_compositor) return false;
-                vr::Texture_t left{ a_left, vr::TextureType_DirectX, vr::ColorSpace_Gamma };
-                vr::Texture_t right{ a_right, vr::TextureType_DirectX, vr::ColorSpace_Gamma };
+                // 8-bit textures carry gamma-encoded colour; float ones (the game's R11G11B10 world) are linear.
+                const auto space = a_linear ? vr::ColorSpace_Linear : vr::ColorSpace_Gamma;
+                vr::Texture_t left{ a_left, vr::TextureType_DirectX, space };
+                vr::Texture_t right{ a_right, vr::TextureType_DirectX, space };
                 const auto e1 = m_compositor->Submit(vr::Eye_Left, &left);
                 const auto e2 = m_compositor->Submit(vr::Eye_Right, &right);
                 if ((e1 != vr::VRCompositorError_None || e2 != vr::VRCompositorError_None) && m_submitErrors++ < 5)
@@ -129,7 +131,7 @@ namespace ngvr
                 std::memcpy(p.rot, r, sizeof r);
                 return p;
             }
-            bool Submit(ID3D11Texture2D*, ID3D11Texture2D*) override { return true; }
+            bool Submit(ID3D11Texture2D*, ID3D11Texture2D*, bool) override { return true; }
         private:
             EyeInfo m_eye[2]{};
         };

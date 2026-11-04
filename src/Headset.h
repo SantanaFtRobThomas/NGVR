@@ -34,7 +34,7 @@ namespace ngvr
         virtual float           RefreshHz() const = 0;
         // Blocks until the runtime wants the next frame; the pose returned is the one to render with.
         virtual Pose            WaitPose() = 0;
-        virtual bool            Submit(ID3D11Texture2D* a_left, ID3D11Texture2D* a_right) = 0;
+        virtual bool            Submit(ID3D11Texture2D* a_left, ID3D11Texture2D* a_right, bool a_linear) = 0;  // linear: float texture, not gamma-encoded
         virtual const char*     Name() const = 0;
     };
 

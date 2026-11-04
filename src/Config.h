@@ -20,7 +20,14 @@ namespace ngvr
         int         cameraForwardAxis = 2; // which local axis of the camera root node looks forward: 1 x, 2 y, 3 z, negative for the opposite
         int         cameraUpAxis = 3;      // (measured in the game: forward +y, up +z, right -x)
         int         cameraRightAxis = -1;
+        // [Stereo]
+        bool        eyesBeforeUI = true;   // the headset gets the world before the 2D UI is drawn on it
+        bool        stereo = true;         // render the world once per eye (0 = the same flat picture in both eyes)
+        bool        stereoLockImagespace = true;  // take the renderer lock around our extra image-space pass, as the game does
+        int         worldTarget = 3;      // the render target holding the tonemapped world after Imagespace (1.11.240: 3)
         // [Debug]
+        int         dumpFrame = 0;         // write NGVR-dumps/present.bmp and world.bmp at this presented frame (0 = never)
+        bool        markBackBuffer = false; // clear the back buffer to magenta after each Present (for the dumps)
         bool        fakeHeadset = false;   // no runtime: a fixed pose, for unattended runs
         bool        logCamera = false;     // log the camera node tree and matrices on a few frames
         std::string startupCommands;       // console commands, ';' separated, run once the main menu has been up

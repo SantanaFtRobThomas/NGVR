@@ -3,6 +3,7 @@
 #include "Config.h"
 #include "Debug.h"
 #include "Headset.h"
+#include "MathLogic.h"
 
 #include <d3d11.h>
 #include <dxgi.h>
@@ -20,6 +21,260 @@ namespace ngvr
         UINT             g_eyeW = 0, g_eyeH = 0;
         DXGI_FORMAT      g_eyeFormat = DXGI_FORMAT_UNKNOWN;
         std::uint64_t    g_frames = 0, g_copyFails = 0, g_submitFails = 0;
+
+        ID3D11Texture2D* g_world = nullptr;   // the back buffer right after DrawWorld::Render_PreUI, before the UI
+        bool             g_worldValid = false;
+        std::atomic<std::uint32_t> g_worldThread{ 0 };
+
+        ID3D11Texture2D* CloneLike(ID3D11Texture2D* a_src, UINT a_bind, D3D11_USAGE a_usage, UINT a_cpu)
+        {
+            D3D11_TEXTURE2D_DESC d{};
+            a_src->GetDesc(&d);
+            d.BindFlags = a_bind; d.MiscFlags = 0; d.CPUAccessFlags = a_cpu; d.Usage = a_usage;
+            d.SampleDesc = { 1, 0 }; d.MipLevels = 1; d.ArraySize = 1;
+            ID3D11Texture2D* t = nullptr;
+            if (FAILED(g_device->CreateTexture2D(&d, nullptr, &t))) return nullptr;
+            return t;
+        }
+
+        // Writes an R8G8B8A8/B8G8R8A8 texture as a 24-bit BMP, through a staging copy. For looking at what the headset gets.
+        bool DumpBmp(ID3D11Texture2D* a_tex, const std::filesystem::path& a_path)
+        {
+            if (!a_tex) return false;
+            D3D11_TEXTURE2D_DESC d{};
+            a_tex->GetDesc(&d);
+            const bool rgba = d.Format == DXGI_FORMAT_R8G8B8A8_UNORM || d.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB || d.Format == DXGI_FORMAT_R8G8B8A8_TYPELESS;
+            const bool bgra = d.Format == DXGI_FORMAT_B8G8R8A8_UNORM || d.Format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB || d.Format == DXGI_FORMAT_B8G8R8A8_TYPELESS;
+            const bool f11 = d.Format == DXGI_FORMAT_R11G11B10_FLOAT;
+            const bool f16 = d.Format == DXGI_FORMAT_R16G16B16A16_FLOAT;
+            if (!rgba && !bgra && !f11 && !f16) { REX::WARN("stereo: dump: format {} not handled", static_cast<int>(d.Format)); return false; }
+            auto* staging = CloneLike(a_tex, 0, D3D11_USAGE_STAGING, D3D11_CPU_ACCESS_READ);
+            if (!staging) return false;
+            g_context->CopyResource(staging, a_tex);
+            D3D11_MAPPED_SUBRESOURCE m{};
+            if (FAILED(g_context->Map(staging, 0, D3D11_MAP_READ, 0, &m))) { staging->Release(); return false; }
+            const UINT w = d.Width, h = d.Height, rowBytes = (w * 3 + 3) & ~3u;
+            std::vector<std::uint8_t> out(54 + rowBytes * h, 0);
+            auto put32 = [&](std::size_t at, std::uint32_t v) { for (int i = 0; i < 4; ++i) out[at + i] = static_cast<std::uint8_t>(v >> (8 * i)); };
+            out[0] = 'B'; out[1] = 'M'; put32(2, static_cast<std::uint32_t>(out.size())); put32(10, 54); put32(14, 40);
+            put32(18, w); put32(22, h); out[26] = 1; out[28] = 24; put32(34, rowBytes * h);
+            for (UINT y = 0; y < h; ++y) {
+                const auto* src = static_cast<const std::uint8_t*>(m.pData) + static_cast<std::size_t>(y) * m.RowPitch;
+                auto* dst = out.data() + 54 + static_cast<std::size_t>(h - 1 - y) * rowBytes;
+                auto to8 = [](float v) { v = v < 0 ? 0 : v > 1 ? 1 : v; return static_cast<std::uint8_t>(v * 255.0f + 0.5f); };
+                auto half = [](std::uint16_t h) {
+                    const int e = (h >> 10) & 0x1f, f = h & 0x3ff;
+                    float v = e == 0 ? std::ldexp(static_cast<float>(f), -24) : e == 31 ? 1e9f : std::ldexp(static_cast<float>(f | 0x400), e - 25);
+                    return (h & 0x8000) ? -v : v;
+                };
+                auto unpackSmall = [](std::uint32_t bits, int mBits) {   // the 11- and 10-bit floats of R11G11B10: 5 exponent bits, no sign
+                    const int e = static_cast<int>(bits >> mBits) & 0x1f, m = static_cast<int>(bits) & ((1 << mBits) - 1);
+                    return e == 0 ? std::ldexp(static_cast<float>(m), -14 - mBits) : e == 31 ? 1e9f : std::ldexp(static_cast<float>(m | (1 << mBits)), e - 15 - mBits);
+                };
+                for (UINT x = 0; x < w; ++x, dst += 3) {
+                    if (rgba || bgra) { dst[0] = rgba ? src[2] : src[0]; dst[1] = src[1]; dst[2] = rgba ? src[0] : src[2]; src += 4; }
+                    else if (f11) {
+                        std::uint32_t v; std::memcpy(&v, src, 4); src += 4;
+                        dst[2] = to8(unpackSmall(v & 0x7ff, 6)); dst[1] = to8(unpackSmall((v >> 11) & 0x7ff, 6)); dst[0] = to8(unpackSmall(v >> 22, 5));
+                    } else {
+                        std::uint16_t v[4]; std::memcpy(v, src, 8); src += 8;
+                        dst[2] = to8(half(v[0])); dst[1] = to8(half(v[1])); dst[0] = to8(half(v[2]));
+                    }
+                }
+            }
+            g_context->Unmap(staging, 0);
+            staging->Release();
+            std::ofstream f(a_path, std::ios::binary);
+            f.write(reinterpret_cast<const char*>(out.data()), static_cast<std::streamsize>(out.size()));
+            REX::INFO("stereo: dumped {}x{} to {}", w, h, a_path.string());
+            return true;
+        }
+
+        std::filesystem::path DumpDir()
+        {
+            wchar_t buf[1024];
+            REX::W32::GetModuleFileNameW(REX::W32::GetCurrentModule(), buf, 1024);
+            return std::filesystem::path(buf).parent_path() / L"NGVR-dumps";
+        }
+
+        REL::THook<void()>* g_renderHook = nullptr;
+        REL::THook<void()>* g_imagespaceHook = nullptr;
+        std::uint64_t g_worldFrames = 0;
+        ID3D11Texture2D* g_post = nullptr;    // the back buffer right after DrawWorld::Imagespace (tonemapped), before the UI
+        bool             g_postValid = false;
+
+        // The finished, tonemapped world of this frame before the HUD: render target [Stereo] iWorldTarget (3 in 1.11.240,
+        // R11G11B10_FLOAT, linear) after DrawWorld::Imagespace. The back buffer has the HUD on it by then.
+        void CopyWorldTargetTo(ID3D11Texture2D*& a_dst, bool& a_valid)
+        {
+            auto* rd = RE::BSGraphics::GetRendererData();
+            const int idx = GetSettings().worldTarget;
+            auto* src = (rd && idx >= 0 && idx < 101) ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[idx].texture) : nullptr;
+            if (!src || !g_device) { a_valid = false; return; }
+            if (a_dst) {
+                D3D11_TEXTURE2D_DESC a{}, b{};
+                a_dst->GetDesc(&a); src->GetDesc(&b);
+                if (a.Width != b.Width || a.Height != b.Height || a.Format != b.Format) { a_dst->Release(); a_dst = nullptr; }
+            }
+            if (!a_dst) {
+                a_dst = CloneLike(src, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET, D3D11_USAGE_DEFAULT, 0);
+                if (a_dst) {
+                    D3D11_TEXTURE2D_DESC d{}; a_dst->GetDesc(&d);
+                    REX::INFO("stereo: eye texture from render target {}: {}x{} format {}", idx, d.Width, d.Height, static_cast<int>(d.Format));
+                }
+            }
+            if (a_dst) { g_context->CopyResource(a_dst, src); a_valid = true; }
+        }
+
+        void CopyBackBufferTo(ID3D11Texture2D*& a_dst, bool& a_valid)
+        {
+            if (!g_device) return;
+            auto* rd = RE::BSGraphics::GetRendererData();
+            auto* sc = rd ? reinterpret_cast<IDXGISwapChain*>(rd->renderWindow[0].swapChain) : nullptr;
+            if (!sc) return;
+            ID3D11Texture2D* bb = nullptr;
+            if (FAILED(sc->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&bb))) || !bb) return;
+            if (!a_dst) a_dst = CloneLike(bb, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET, D3D11_USAGE_DEFAULT, 0);
+            if (a_dst) { g_context->CopyResource(a_dst, bb); a_valid = true; }
+            bb->Release();
+        }
+
+        // ---- true stereo: the world rendered once per eye ----------------------------------------------------------
+        ID3D11Texture2D* g_eyeTex[2]{};
+        bool             g_eyeValid[2]{};
+        bool             g_stereoFrame = false;   // this frame is being rendered per eye
+        int              g_eyeIndex = 0;
+        std::uint64_t    g_stereoFrames = 0, g_stereoLogged = 0;
+        RE::NiTransform  g_headLocal;              // the camera root's transform before the eyes were applied
+        RE::NiFrustum    g_headFrustum;
+
+        math::Mat3 RowsToMat(const RE::NiMatrix3& m)   // NiMatrix3 rows are the local axes: transpose into column form
+        {
+            math::Mat3 r;
+            for (int i = 0; i < 3; ++i) { r.m[0][i] = m.entry[i].x; r.m[1][i] = m.entry[i].y; r.m[2][i] = m.entry[i].z; }
+            return r;
+        }
+
+        // Moves the camera root to the eye (the headset's eye-to-head offset, in the root's own axes) and sets the
+        // NiCamera's frustum to the eye's projection. a_eye < 0 restores the head.
+        void ApplyEye(int a_eye)
+        {
+            auto* cam = RE::PlayerCamera::GetSingleton();
+            auto* root = cam ? cam->cameraRoot.get() : nullptr;
+            auto* nicam = RE::Main::WorldRootCamera();
+            if (!root || !nicam) return;
+            if (a_eye < 0) {
+                root->local = g_headLocal;
+                nicam->viewFrustum = g_headFrustum;
+            } else {
+                auto* hs = GetHeadset();
+                const auto& s = GetSettings();
+                const auto& e = hs->Eye(a_eye);
+                if (a_eye == 0) { g_headLocal = root->local; g_headFrustum = nicam->viewFrustum; }
+                // eye offset: tracking x (right) -> the root's right axis; y (up) -> up; -z (forward) -> forward
+                const math::CameraAxes axes{ s.cameraForwardAxis, s.cameraUpAxis, s.cameraRightAxis };
+                const float k = math::kUnitsPerMetre * s.worldScale;
+                math::Vec3 localOff = math::Add(math::Add(math::Scale(math::AxisVec(axes.right), e.toHead[0][3] * k),
+                                                          math::Scale(math::AxisVec(axes.up), e.toHead[1][3] * k)),
+                                                math::Scale(math::AxisVec(axes.forward), -e.toHead[2][3] * k));
+                const math::Vec3 worldOff = math::Mul(RowsToMat(g_headLocal.rotate), localOff);
+                root->local = g_headLocal;
+                root->local.translate.x += worldOff.x;
+                root->local.translate.y += worldOff.y;
+                root->local.translate.z += worldOff.z;
+                // NiFrustum: left/bottom negative, right/top positive, at distance 1. OpenVR's raw projection has top negative.
+                nicam->viewFrustum = g_headFrustum;
+                nicam->viewFrustum.left = e.left;
+                nicam->viewFrustum.right = e.right;
+                nicam->viewFrustum.top = -e.top;
+                nicam->viewFrustum.bottom = -e.bottom;
+            }
+            RE::NiUpdateData data;
+            root->UpdateDownwardPass(data, 0);
+        }
+
+        // After the game's world render (geometry, lights, forward) and after its image-space pass: copies of the back buffer.
+        void HookedRenderPreUI()
+        {
+            ++g_worldFrames;
+            g_worldThread = REX::W32::GetCurrentThreadId();
+            auto* hs = GetHeadset();
+            const auto& s = GetSettings();
+            g_stereoFrame = s.stereo && hs && g_device;
+            if (!g_stereoFrame) {
+                (*g_renderHook)();
+                CopyBackBufferTo(g_world, g_worldValid);
+                return;
+            }
+            ++g_stereoFrames;
+            // Left eye: world, then the image-space pass the caller would only run once, then keep the picture.
+            g_eyeIndex = 0;
+            ApplyEye(0);
+            (*g_renderHook)();
+            auto* renderer = RE::BSGraphics::Renderer::GetSingleton();
+            if (s.stereoLockImagespace && renderer) renderer->Lock();
+            RE::DrawWorld::Imagespace();
+            if (s.stereoLockImagespace && renderer) renderer->Unlock();
+            CopyWorldTargetTo(g_eyeTex[0], g_eyeValid[0]);
+            // Right eye: world now; the caller's own Imagespace follows and HookedImagespace keeps that picture.
+            g_eyeIndex = 1;
+            ApplyEye(1);
+            (*g_renderHook)();
+        }
+        // [Debug] iDumpFrame: every 8-bit colour render target after the image-space pass, to find where the picture is.
+        void DumpRenderTargets()
+        {
+            auto* rd = RE::BSGraphics::GetRendererData();
+            if (!rd) return;
+            const auto dir = DumpDir();
+            std::error_code ec;
+            std::filesystem::create_directories(dir, ec);
+            for (int i = 0; i < 101; ++i) {
+                auto* tex = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[i].texture);
+                if (!tex) continue;
+                D3D11_TEXTURE2D_DESC d{};
+                tex->GetDesc(&d);
+                REX::INFO("stereo: render target {}: {}x{} format {} mips {} bind {:#x}", i, d.Width, d.Height, static_cast<int>(d.Format), d.MipLevels, d.BindFlags);
+                if (d.Width >= 512 && d.Height >= 512 && d.Format != 29) DumpBmp(tex, dir / std::format("rt{:02}.bmp", i));
+            }
+        }
+
+        // The five calls after DrawWorld::Imagespace in its caller (re/text.asm 0x140c383dd .. 0x140c383fb, IDs 2284888,
+        // 2284747, 2224097, 2318323, 2318369): the back buffer is dumped after each at the dump frame, to see where the
+        // finished picture and then the UI arrive.
+        // Round two: the five calls that follow Imagespace in its caller, then the five calls inside ID 2318323
+        // (0x1421fa3b0). With [Debug] bMarkBackBuffer the back buffer is magenta until the frame paints it.
+        constexpr std::uintptr_t kProbeSites[]{ 0xc383dd, 0xc383e8, 0xc383f1, 0xc383f6, 0xc383fb, 0x21fa3bd, 0x21fa3cb, 0x21fa3d7, 0x21fa3e5, 0x21fa3ea };
+        constexpr int kProbes = 10;
+        REL::THook<void()>* g_probeHooks[kProbes]{};
+        template <int N>
+        void HookedProbe()
+        {
+            (*g_probeHooks[N])();
+            if (const auto& s = GetSettings(); s.dumpFrame > 0 && g_frames + 1 == static_cast<std::uint64_t>(s.dumpFrame)) {
+                ID3D11Texture2D* probe = nullptr; bool valid = false;
+                CopyBackBufferTo(probe, valid);
+                if (valid) { DumpBmp(probe, DumpDir() / std::format("after{}.bmp", N)); probe->Release(); }
+            }
+        }
+
+        void HookedImagespace()
+        {
+            (*g_imagespaceHook)();
+            if (const auto& s = GetSettings(); s.dumpFrame > 0 && g_frames + 1 == static_cast<std::uint64_t>(s.dumpFrame)) DumpRenderTargets();
+            if (g_stereoFrame) {
+                CopyWorldTargetTo(g_eyeTex[1], g_eyeValid[1]);
+                ApplyEye(-1);
+                if (g_stereoFrames == 1 || g_stereoFrames % 1200 == 0) {
+                    auto* hs = GetHeadset();
+                    const auto& l = hs->Eye(0);
+                    REX::INFO("stereo: stereo frame {}: eye offsets x {:+.4f}/{:+.4f} m, left frustum l {:.3f} r {:.3f} t {:.3f} b {:.3f}",
+                        g_stereoFrames, l.toHead[0][3], hs->Eye(1).toHead[0][3], l.left, l.right, -l.top, -l.bottom);
+                }
+            } else {
+                CopyBackBufferTo(g_post, g_postValid);
+            }
+        }
 
         bool EnsureEyeTexture(ID3D11Texture2D* a_backBuffer)
         {
@@ -51,20 +306,51 @@ namespace ngvr
                 ID3D11Texture2D* bb = nullptr;
                 if (SUCCEEDED(a_sc->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&bb))) && bb) {
                     if (EnsureEyeTexture(bb)) {
-                        g_context->CopyResource(g_eye, bb);
-                        if (!hs->Submit(g_eye, g_eye)) ++g_submitFails;
+                        const auto& s = GetSettings();
+                        // [Stereo] bEyesBeforeUI: the headset gets the world without the 2D UI (the window keeps it)
+                        if (g_stereoFrame && g_eyeValid[0] && g_eyeValid[1]) {
+                            if (!hs->Submit(g_eyeTex[0], g_eyeTex[1], true)) ++g_submitFails;
+                        } else {
+                            if (s.eyesBeforeUI && g_postValid) g_context->CopyResource(g_eye, g_post);
+                            else g_context->CopyResource(g_eye, bb);
+                            if (!hs->Submit(g_eye, g_eye, false)) ++g_submitFails;
+                        }
+                        if (s.dumpFrame > 0 && g_frames == static_cast<std::uint64_t>(s.dumpFrame)) {
+                            const auto dir = DumpDir();
+                            std::error_code ec;
+                            std::filesystem::create_directories(dir, ec);
+                            DumpBmp(bb, dir / "present.bmp");
+                            if (g_worldValid) DumpBmp(g_world, dir / "world.bmp");
+                            if (g_postValid) DumpBmp(g_post, dir / "post.bmp");
+                            if (g_eyeValid[0]) DumpBmp(g_eyeTex[0], dir / "left.bmp");
+                            if (g_eyeValid[1]) DumpBmp(g_eyeTex[1], dir / "right.bmp");
+                        }
                     } else ++g_copyFails;
                     bb->Release();
                 } else ++g_copyFails;
             }
             const HRESULT hr = g_presentOld(a_sc, a_sync, a_flags);
+            if (GetSettings().markBackBuffer && g_device) {
+                // Paint the back buffer magenta so a dump shows whether the frame has painted it yet.
+                ID3D11Texture2D* bb = nullptr;
+                if (SUCCEEDED(a_sc->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&bb))) && bb) {
+                    ID3D11RenderTargetView* rtv = nullptr;
+                    if (SUCCEEDED(g_device->CreateRenderTargetView(bb, nullptr, &rtv)) && rtv) {
+                        const float magenta[4]{ 1, 0, 1, 1 };
+                        g_context->ClearRenderTargetView(rtv, magenta);
+                        rtv->Release();
+                    }
+                    bb->Release();
+                }
+            }
             if (hs) {
                 // Blocks until the runtime is ready for the next frame; that pose is what the next camera update uses.
                 SetLatestPose(hs->WaitPose());
             }
             if (g_frames == 1 || g_frames % 600 == 0) {
                 const auto p = GetLatestPose();
-                REX::INFO("stereo: frame {} present {:#x}; copy fails {} submit fails {}; pose {} ({:.2f} {:.2f} {:.2f})", g_frames, static_cast<unsigned>(hr), g_copyFails, g_submitFails,
+                REX::INFO("stereo: frame {} present {:#x} on thread {}; world renders {} on thread {}; copy fails {} submit fails {}; pose {} ({:.2f} {:.2f} {:.2f})",
+                    g_frames, static_cast<unsigned>(hr), REX::W32::GetCurrentThreadId(), g_worldFrames, g_worldThread.load(), g_copyFails, g_submitFails,
                     p.valid ? "valid" : "invalid", p.pos[0], p.pos[1], p.pos[2]);
             }
             return hr;
@@ -95,6 +381,37 @@ namespace ngvr
         sc->GetDesc(&desc);
         REX::INFO("stereo: Present hooked on swap chain {:p} ({}x{} format {} buffers {} windowed {}); device {:p}", static_cast<void*>(sc),
             desc.BufferDesc.Width, desc.BufferDesc.Height, static_cast<int>(desc.BufferDesc.Format), desc.BufferCount, desc.Windowed, static_cast<void*>(g_device));
+        // DrawWorld::Render_PreUI (CommonLibF4 ID 2318321, 0x1421f9c90 in 1.11.240) has one caller, re/text.asm
+        // `call 0x1421f9c90` at 0x140c3831a: the frame's world render, before the UI.
+        if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
+            static REL::THook<void()> hook{ "DrawWorld::Render_PreUI call", REL::Offset{ 0xc3831a }, 0, &HookedRenderPreUI };
+            g_renderHook = &hook;
+            hook.Init();
+            REX::INFO("stereo: Render_PreUI call hook {}", hook.Enable() ? "installed" : "FAILED");
+            // The same caller runs DrawWorld::Imagespace (ID 2318322, 0x1421fa200) at 0x140c383c2, after the world render;
+            // the tonemapped picture is on the back buffer after it, still without the UI.
+            static REL::THook<void()> hook2{ "DrawWorld::Imagespace call", REL::Offset{ 0xc383c2 }, 0, &HookedImagespace };
+            g_imagespaceHook = &hook2;
+            hook2.Init();
+            REX::INFO("stereo: Imagespace call hook {}", hook2.Enable() ? "installed" : "FAILED");
+            if (GetSettings().dumpFrame > 0) {
+                static REL::THook<void()> p0{ "probe0", REL::Offset{ kProbeSites[0] }, 0, &HookedProbe<0> };
+                static REL::THook<void()> p1{ "probe1", REL::Offset{ kProbeSites[1] }, 0, &HookedProbe<1> };
+                static REL::THook<void()> p2{ "probe2", REL::Offset{ kProbeSites[2] }, 0, &HookedProbe<2> };
+                static REL::THook<void()> p3{ "probe3", REL::Offset{ kProbeSites[3] }, 0, &HookedProbe<3> };
+                static REL::THook<void()> p4{ "probe4", REL::Offset{ kProbeSites[4] }, 0, &HookedProbe<4> };
+                static REL::THook<void()> p5{ "probe5", REL::Offset{ kProbeSites[5] }, 0, &HookedProbe<5> };
+                static REL::THook<void()> p6{ "probe6", REL::Offset{ kProbeSites[6] }, 0, &HookedProbe<6> };
+                static REL::THook<void()> p7{ "probe7", REL::Offset{ kProbeSites[7] }, 0, &HookedProbe<7> };
+                static REL::THook<void()> p8{ "probe8", REL::Offset{ kProbeSites[8] }, 0, &HookedProbe<8> };
+                static REL::THook<void()> p9{ "probe9", REL::Offset{ kProbeSites[9] }, 0, &HookedProbe<9> };
+                REL::THook<void()>* all[]{ &p0, &p1, &p2, &p3, &p4, &p5, &p6, &p7, &p8, &p9 };
+                for (int i = 0; i < kProbes; ++i) { g_probeHooks[i] = all[i]; all[i]->Init(); all[i]->Enable(); }
+                REX::INFO("stereo: {} probe hooks installed for the frame dump", kProbes);
+            }
+        } else {
+            REX::WARN("stereo: the Render_PreUI call site is only known for 1.11.240; eyes get the frame with UI");
+        }
         return true;
     }
 }

@@ -40,6 +40,8 @@ Findings:
 - The flat exe isn't SteamStub-encrypted; `objdump` is enough for most lookups.
 - The Address Library file for FO4 is `u64 count` then `(u64 id, u64 offset)` pairs (`tools/addrlib.py`).
 - `REX::ERROR` collides with wingdi's `ERROR` macro once `<d3d11.h>` is included: `#undef ERROR` after the include.
+  Windows headers also define `small` (as `char`) and `MAX_PATH`; don't name anything `small`, and `REX::W32::MAX_PATH`
+  breaks in a file that includes `<d3d11.h>`.
 - commonlib-shared's own CMakeLists wants an installable spdlog export; building it as a plain static library avoids that.
 - `vrcmd --info` (SteamVR's `bin/linux64`) lists the tracked devices SteamVR has without starting anything.
 - `pgrep -f Fallout4.exe` matches your own watcher shells whose command text names the exe: match the Wine command line
@@ -70,5 +72,26 @@ Findings:
 
 Phase 1 exit criterion met apart from the human check: the headset shows the flat frame in both eyes and the camera
 follows the pose. Nobody has worn it yet.
+
+- Render targets at 1280x720 after `DrawWorld::Imagespace` (dump at frame 1500, Sanctuary): 1 kMain, 2 kMainCopy, 3, 4 are
+  R11G11B10_FLOAT (26); 5, 6 RGBA16F (10); 17, 18 hold the Scaleform HUD layers (RGBA8, the HUD drawn on black); 22 the
+  albedo G-buffer (sRGB), 24/26/27 normals and motion; 16, 25, 30, 34, 45-47 RGBA8 but black at that point. The back
+  buffer still shows the previous frame then: the finished picture is composited onto it later in the caller.
+  `[Debug] iDumpFrame=N` writes these as BMPs into `Data/F4SE/Plugins/NGVR-dumps/` (`tools/` has no viewer: `magick`).
+
+- With the back buffer cleared to magenta after each Present (`[Debug] bMarkBackBuffer`), it is still magenta after
+  `Render_PreUI` and already carries the world *and the HUD* after `DrawWorld::Imagespace`: that one function tonemaps to
+  the back buffer and composites the Scaleform HUD layers (targets 17/18, `kHUDGlass` 24/25 are its glass effect). The
+  tonemapped world without HUD is in render target 3 (unnamed in CommonLibF4, between kMainCopy and kSSRPrepass,
+  R11G11B10_FLOAT, linear) after Imagespace; 2 and 4 hold near copies. `[Stereo] iWorldTarget` names it.
+- Of the five calls after Imagespace in the frame function, the first three (IDs 2284888, 2284747, 2224097) weren't
+  taken at Sanctuary; 2318323 and 2318369 don't change the picture. Inside 2318323, ID 2318516 wasn't taken either.
+
+- **True stereo works** (session 1, late): `HookedRenderPreUI` renders the world twice, moving the camera root by the
+  eye-to-head offset in its own axes and setting the NiCamera frustum from the eye's tangents before each call, runs
+  `DrawWorld::Imagespace` itself after the left eye (under the renderer lock) and copies render target 3 for each eye.
+  The camera root edits on the render thread do reach the renderer. Measured on the dumps with the fake headset
+  (6.4 cm IPD, 1280x720): the right eye's content shifts left by 2 px at the horizon and 16 px at the near ground,
+  the correct parallax. The eyes have no HUD; the window shows the right eye with the HUD.
 
 Open: see the end of this file.

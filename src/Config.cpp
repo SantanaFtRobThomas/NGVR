@@ -28,6 +28,12 @@ namespace ngvr
             s.cameraForwardAxis = r.getInt("Camera", "iForwardAxis", s.cameraForwardAxis);
             s.cameraUpAxis = r.getInt("Camera", "iUpAxis", s.cameraUpAxis);
             s.cameraRightAxis = r.getInt("Camera", "iRightAxis", s.cameraRightAxis);
+            s.eyesBeforeUI = r.getBool("Stereo", "bEyesBeforeUI", s.eyesBeforeUI);
+            s.stereo = r.getBool("Stereo", "bStereo", s.stereo);
+            s.stereoLockImagespace = r.getBool("Stereo", "bLockImagespace", s.stereoLockImagespace);
+            s.worldTarget = r.getInt("Stereo", "iWorldTarget", s.worldTarget);
+            s.dumpFrame = r.getInt("Debug", "iDumpFrame", s.dumpFrame);
+            s.markBackBuffer = r.getBool("Debug", "bMarkBackBuffer", s.markBackBuffer);
             s.fakeHeadset = r.getBool("Debug", "bFakeHeadset", s.fakeHeadset);
             s.logCamera = r.getBool("Debug", "bLogCamera", s.logCamera);
             s.startupCommands = r.getString("Debug", "sStartupCommands", s.startupCommands);
