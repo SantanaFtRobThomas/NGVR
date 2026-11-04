@@ -30,6 +30,11 @@ namespace ngvr
         int         precull = 0;           // precomputed visibility while stereo renders: 0 as the game, 1 off, 2 the second eye reuses the first's
         float       eyeOffsetScale = 1.0f; // scales the eye-to-head offset (0 = both eyes from the head, a test setting)
         bool        beginSecondEye = false; // run DrawWorld::Begin again before the second eye's world render (a test setting)
+        bool        cullPerEye = true;      // give the culling processes each eye's frustum (0 = the head's, set once a frame)
+        bool        eyeSizedTargets = true; // the engine's screen-sized render targets are made at the eye size, not the window's
+        int         eyeWidth = 0, eyeHeight = 0;  // that size; 0 = what the headset recommends
+        float       renderScale = 1.0f;     // multiplies the eye size (0.7 for performance, 1.3 for supersampling)
+        bool        windowVsync = false;    // keep the window's vsync while a headset is active (0 = the headset paces frames)
         // [Debug]
         int         dumpFrame = 0;         // write NGVR-dumps/*.bmp at this world render (counted in play, not at menus; 0 = never)
         bool        dumpTargets = false;   // also dump every large render target after Imagespace at that frame
@@ -42,6 +47,8 @@ namespace ngvr
         std::string startupCommands;       // console commands, ';' separated, run once the main menu has been up
         int         startupDelayFrames = 120;
         float       quitAfterSeconds = 0;  // quit this long after the startup commands ran (0 = never)
+        std::string loadedCommands;        // console commands run this long after a game has loaded (new or saved)
+        float       loadedDelaySeconds = 3;
     };
 
     // Loads Data/F4SE/Plugins/NGVR.ini (next to the DLL). Missing file or keys keep the defaults.

@@ -211,6 +211,13 @@ namespace ngvr
             }
             RE::NiUpdateData data;
             root->UpdateDownwardPass(data, 0);
+            // DrawWorld::Begin gave the culling processes the head's frustum once per frame; each eye needs its own, or
+            // the wider headset view loses objects at its edges. 1.11.240 only until the globals have IDs.
+            if (GetSettings().cullPerEye && REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
+                for (auto off : { std::uintptr_t{ 0x3e622a8 }, std::uintptr_t{ 0x3e622b0 } }) {   // Address Library 2712909, 2712910
+                    if (auto* cull = *reinterpret_cast<RE::NiCullingProcess**>(REL::Offset{ off }.address())) cull->SetFrustum(&nicam->viewFrustum);
+                }
+            }
         }
 
         // After the game's world render (geometry, lights, forward) and after its image-space pass: copies of the back buffer.
@@ -403,6 +410,7 @@ namespace ngvr
                 } else ++g_copyFails;
             }
             const auto tp0 = std::chrono::steady_clock::now();
+            if (hs && !GetSettings().windowVsync) a_sync = 0;   // the headset's WaitGetPoses paces the frame, not the monitor
             const HRESULT hr = g_presentOld(a_sc, a_sync, a_flags);
             const auto tp1 = std::chrono::steady_clock::now();
             g_tPresent.add(Ms(tp0, tp1));

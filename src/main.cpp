@@ -1,7 +1,9 @@
 // main.cpp - NGVR plugin entry: version data for F4SE, initialisation, and the F4SE message listener.
 #include "Camera.h"
 #include "Config.h"
+#include "Debug.h"
 #include "Headset.h"
+#include "RenderTargets.h"
 #include "Stereo.h"
 
 F4SE_PLUGIN_VERSION = []() noexcept {
@@ -33,7 +35,7 @@ namespace
             REX::INFO("message: GameDataReady; Main {:p} hwnd {:p}, PlayerCamera {:p}, RendererData {:p} device {:p} swapchain {:p}",
                 static_cast<const void*>(main), main ? static_cast<void*>(main->hwnd) : nullptr, static_cast<const void*>(cam),
                 static_cast<const void*>(rd), rd ? static_cast<void*>(rd->device) : nullptr, rd ? static_cast<void*>(rd->renderWindow[0].swapChain) : nullptr);
-            if (ngvr::InitHeadset()) {
+            if (ngvr::GetHeadset()) {
                 ngvr::InstallPresentHook();
                 ngvr::InstallCameraHook();
             }
@@ -41,9 +43,11 @@ namespace
         }
         case F4SE::MessagingInterface::kPostLoadGame:
             REX::INFO("message: PostLoadGame");
+            ngvr::DebugGameLoaded();
             break;
         case F4SE::MessagingInterface::kNewGame:
             REX::INFO("message: NewGame");
+            ngvr::DebugGameLoaded();
             break;
         default:
             break;
@@ -53,7 +57,7 @@ namespace
 
 F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
 {
-    F4SE::Init(a_f4se, { .logName = "NGVR", .trampoline = true, .trampolineSize = 1024 });  // call-site hooks need trampoline space; 14 bytes each
+    F4SE::Init(a_f4se, { .logName = "NGVR", .trampoline = true, .trampolineSize = 8192 });  // call-site hooks need trampoline space; 14 bytes each, ~80 of them
     REX::INFO("NGVR {} loading; game {} runtime index {}", NGVR_VERSION_STRING,
         REX::FModule::GetExecutingModule().GetFileVersion(), static_cast<int>(REX::FModule::GetRuntimeIndex()));
 
@@ -63,6 +67,9 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
         return true;
     }
     F4SE::GetMessagingInterface()->RegisterListener(OnMessage);
+    // The headset is opened now, before the renderer exists, so its eye size is known when the render targets are made.
+    ngvr::InitHeadset();
+    ngvr::InstallRenderTargetHooks();
     REX::INFO("NGVR loaded");
     return true;
 }

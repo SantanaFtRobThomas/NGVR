@@ -8,6 +8,8 @@ namespace ngvr
         std::atomic<bool>     g_started{ false }, g_quit{ false };
         std::atomic<int>      g_menuFrames{ 0 };
         std::chrono::steady_clock::time_point g_startTime;
+        std::atomic<bool>     g_loadedPending{ false };
+        std::chrono::steady_clock::time_point g_loadedTime;
 
         void RunCommands(const std::string& a_list)
         {
@@ -23,12 +25,24 @@ namespace ngvr
         }
     }
 
+    void DebugGameLoaded()
+    {
+        if (GetSettings().loadedCommands.empty()) return;
+        g_loadedTime = std::chrono::steady_clock::now();
+        g_loadedPending = true;
+    }
+
     void DebugFrame()
     {
         const auto& s = GetSettings();
-        if (s.startupCommands.empty() && s.quitAfterSeconds <= 0) return;
         auto* task = F4SE::GetTaskInterface();
         if (!task) return;
+        if (g_loadedPending && std::chrono::duration<float>(std::chrono::steady_clock::now() - g_loadedTime).count() >= s.loadedDelaySeconds) {
+            g_loadedPending = false;
+            REX::INFO("debug: game loaded {} s ago; running [Debug] sLoadedCommands", s.loadedDelaySeconds);
+            task->AddTask([cmds = s.loadedCommands] { RunCommands(cmds); });
+        }
+        if (s.startupCommands.empty() && s.quitAfterSeconds <= 0) return;
         if (!g_started) {
             auto* ui = RE::UI::GetSingleton();
             if (!ui || !ui->GetMenuOpen(RE::BSFixedString("MainMenu"))) { g_menuFrames = 0; return; }

@@ -16,7 +16,8 @@ pgrep -f '^Z:.*Fallout4\.exe' >/dev/null && { echo "the game is already running"
 cp NGVR.ini "$INI"
 set_key() { sed -i "s|^$1=.*|$1=$2|" "$INI"; }
 set_key bFakeHeadset 1
-set_key sStartupCommands 'coc SanctuaryExt; fw 2B52A'
+set_key sStartupCommands 'coc SanctuaryExt'
+set_key sLoadedCommands 'fw 2B52A'
 set_key fQuitAfterSeconds 40
 set_key iDumpFrame 600
 for kv in "$@"; do set_key "${kv%%=*}" "${kv#*=}"; done
@@ -32,6 +33,7 @@ done
 for i in $(seq 1 60); do pgrep -f '^Z:.*Fallout4\.exe' >/dev/null || break; sleep 1; done
 pkill -f '^Z:.*Fallout4\.exe' 2>/dev/null && echo "killed a leftover game"
 for n in left right present; do [ -f "$D/$n.bmp" ] && magick "$D/$n.bmp" -resize 800x "$OUT/$n.png"; done
+for f in "$D"/rt*.bmp "$D"/after*.bmp; do [ -f "$f" ] && magick "$f" -resize 640x "$OUT/$(basename "$f" .bmp).png"; done
 [ -f "shots/$NAME-window-small.png" ] && mv "shots/$NAME-window-small.png" "$OUT/window.png" && rm -f "shots/$NAME-window.png"
 cp "$L" "$OUT/NGVR.log" 2>/dev/null
 grep -E 'dump at world render' "$L" | cut -c30-200

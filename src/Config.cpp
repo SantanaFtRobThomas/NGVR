@@ -37,6 +37,12 @@ namespace ngvr
             s.precull = r.getInt("Stereo", "iPrecull", s.precull);
             s.eyeOffsetScale = r.getFloat("Stereo", "fEyeOffsetScale", s.eyeOffsetScale);
             s.beginSecondEye = r.getBool("Stereo", "bBeginSecondEye", s.beginSecondEye);
+            s.cullPerEye = r.getBool("Stereo", "bCullPerEye", s.cullPerEye);
+            s.eyeSizedTargets = r.getBool("Stereo", "bEyeSizedTargets", s.eyeSizedTargets);
+            s.eyeWidth = r.getInt("Stereo", "iEyeWidth", s.eyeWidth);
+            s.eyeHeight = r.getInt("Stereo", "iEyeHeight", s.eyeHeight);
+            s.renderScale = r.getFloat("Stereo", "fRenderScale", s.renderScale);
+            s.windowVsync = r.getBool("Stereo", "bWindowVsync", s.windowVsync);
             s.dumpFrame = r.getInt("Debug", "iDumpFrame", s.dumpFrame);
             s.dumpTargets = r.getBool("Debug", "bDumpTargets", s.dumpTargets);
             s.markBackBuffer = r.getBool("Debug", "bMarkBackBuffer", s.markBackBuffer);
@@ -48,6 +54,8 @@ namespace ngvr
             s.startupCommands = r.getString("Debug", "sStartupCommands", s.startupCommands);
             s.startupDelayFrames = r.getInt("Debug", "iStartupDelayFrames", s.startupDelayFrames);
             s.quitAfterSeconds = r.getFloat("Debug", "fQuitAfterSeconds", s.quitAfterSeconds);
+            s.loadedCommands = r.getString("Debug", "sLoadedCommands", s.loadedCommands);
+            s.loadedDelaySeconds = r.getFloat("Debug", "fLoadedDelaySeconds", s.loadedDelaySeconds);
             return s;
         }
     }

@@ -1,0 +1,113 @@
+#include "RenderTargets.h"
+#include "Config.h"
+#include "Headset.h"
+
+#include <dxgi.h>
+#undef ERROR
+
+namespace ngvr
+{
+    namespace
+    {
+        using RTM = RE::BSGraphics::RenderTargetManager;
+        using CreateRT = void (*)(RTM*, RE::BSGraphics::RenderTargetID, const RE::BSGraphics::RenderTargetProperties*, RE::BSGraphics::RenderTargetCreationMode);
+        using CreateDS = void (*)(RTM*, RE::BSGraphics::DepthStencilTargetID, const RE::BSGraphics::DepthStencilTargetCreationProperties*, RE::BSGraphics::RenderTargetCreationMode);
+        CreateRT g_createRT = nullptr;
+        CreateDS g_createDS = nullptr;
+        std::vector<std::unique_ptr<REL::THook<void()>>> g_hooks;
+        int g_logged = 0;
+
+        // The size a window-sized target becomes. 0 = leave the engine alone.
+        void EyeSize(std::uint32_t& a_w, std::uint32_t& a_h)
+        {
+            const auto& s = GetSettings();
+            a_w = static_cast<std::uint32_t>(s.eyeWidth); a_h = static_cast<std::uint32_t>(s.eyeHeight);
+            if ((a_w == 0 || a_h == 0) && GetHeadset()) GetHeadset()->RecommendedSize(a_w, a_h);
+            if (a_w == 0 || a_h == 0) a_w = a_h = 0;
+            if (s.renderScale > 0 && a_w) {
+                a_w = static_cast<std::uint32_t>(a_w * s.renderScale + 0.5f);
+                a_h = static_cast<std::uint32_t>(a_h * s.renderScale + 0.5f);
+            }
+        }
+
+        // Window-sized targets, and their 1/2, 1/4 and 1/8 versions, follow the eye size; anything else is left alone.
+        bool Scaled(std::uint32_t& a_w, std::uint32_t& a_h, const char* a_what, int a_id)
+        {
+            std::uint32_t eyeW = 0, eyeH = 0;
+            EyeSize(eyeW, eyeH);
+            // The window fields hold the outer window (1286x752 for a 1280x720 game); the targets use the client size,
+            // which the swap chain knows.
+            auto* rd = RE::BSGraphics::GetRendererData();
+            std::uint32_t winW = 0, winH = 0;
+            if (auto* sc = rd ? reinterpret_cast<IDXGISwapChain*>(rd->renderWindow[0].swapChain) : nullptr) {
+                DXGI_SWAP_CHAIN_DESC desc{};
+                if (SUCCEEDED(sc->GetDesc(&desc))) { winW = desc.BufferDesc.Width; winH = desc.BufferDesc.Height; }
+            }
+            if (g_logged < 8) REX::INFO("targets: {} {}: {}x{} (window {}x{}, eye {}x{}, renderer data {:p})", a_what, a_id, a_w, a_h, winW, winH, eyeW, eyeH, static_cast<void*>(rd));
+            if (!eyeW || !winW || !winH || !a_w || !a_h) { ++g_logged; return false; }
+            for (std::uint32_t d : { 1u, 2u, 4u, 8u }) {
+                if (a_w * d == winW && a_h * d == winH) {
+                    const std::uint32_t nw = std::max(1u, eyeW / d), nh = std::max(1u, eyeH / d);
+                    if (g_logged++ < 200) REX::INFO("targets: {} {}: {}x{} -> {}x{} (window {}x{}, eye {}x{})", a_what, a_id, a_w, a_h, nw, nh, winW, winH, eyeW, eyeH);
+                    a_w = nw; a_h = nh;
+                    return true;
+                }
+            }
+            if (g_logged++ < 200) REX::DEBUG("targets: {} {}: {}x{} kept", a_what, a_id, a_w, a_h);
+            return false;
+        }
+
+        void HookedCreateRT(RTM* a_self, RE::BSGraphics::RenderTargetID a_id, const RE::BSGraphics::RenderTargetProperties* a_props, RE::BSGraphics::RenderTargetCreationMode a_mode)
+        {
+            if (a_props && GetSettings().eyeSizedTargets) {
+                auto p = *a_props;
+                if (Scaled(p.width, p.height, "render target", static_cast<int>(a_id))) { g_createRT(a_self, a_id, &p, a_mode); return; }
+            }
+            g_createRT(a_self, a_id, a_props, a_mode);
+        }
+
+        void HookedCreateDS(RTM* a_self, RE::BSGraphics::DepthStencilTargetID a_id, const RE::BSGraphics::DepthStencilTargetCreationProperties* a_props, RE::BSGraphics::RenderTargetCreationMode a_mode)
+        {
+            if (a_props && GetSettings().eyeSizedTargets) {
+                auto p = *a_props;
+                if (Scaled(p.properties.width, p.properties.height, "depth target", static_cast<int>(a_id))) { g_createDS(a_self, a_id, &p, a_mode); return; }
+            }
+            g_createDS(a_self, a_id, a_props, a_mode);
+        }
+
+        // Every `call rel32` in .text whose target is a_function gets redirected to a_thunk.
+        template <class Fn>
+        int HookCallers(std::uintptr_t a_function, Fn* a_thunk, const char* a_name)
+        {
+            const auto mod = REX::FModule::GetExecutingModule();
+            const auto text = mod.GetSection(".text");
+            const auto* bytes = reinterpret_cast<const std::uint8_t*>(text.GetAddress());
+            const auto size = text.GetSize();
+            int n = 0;
+            for (std::size_t i = 0; i + 5 <= size; ++i) {
+                if (bytes[i] != 0xE8) continue;
+                std::int32_t rel; std::memcpy(&rel, bytes + i + 1, 4);
+                const auto site = text.GetAddress() + i;
+                if (site + 5 + rel != a_function) continue;
+                auto hook = std::make_unique<REL::THook<void()>>(a_name, REL::Offset{ site - mod.GetBaseAddress() }, 0, reinterpret_cast<void (*)()>(a_thunk));
+                hook->Init();
+                if (hook->Enable()) { g_hooks.push_back(std::move(hook)); ++n; }
+                i += 4;
+            }
+            return n;
+        }
+    }
+
+    bool InstallRenderTargetHooks()
+    {
+        if (!GetSettings().eyeSizedTargets) { REX::INFO("targets: [Stereo] bEyeSizedTargets=0, the engine's sizes stay"); return false; }
+        const auto rt = REL::Relocation<std::uintptr_t>{ RE::ID::BSGraphics::RenderTargetManager::CreateRenderTarget }.address();
+        const auto ds = REL::Relocation<std::uintptr_t>{ RE::ID::BSGraphics::RenderTargetManager::CreateDepthStencilTarget }.address();
+        g_createRT = reinterpret_cast<CreateRT>(rt);
+        g_createDS = reinterpret_cast<CreateDS>(ds);
+        const int a = HookCallers(rt, &HookedCreateRT, "CreateRenderTarget caller");
+        const int b = HookCallers(ds, &HookedCreateDS, "CreateDepthStencilTarget caller");
+        REX::INFO("targets: hooked {} CreateRenderTarget and {} CreateDepthStencilTarget call sites", a, b);
+        return a > 0;
+    }
+}

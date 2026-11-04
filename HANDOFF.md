@@ -125,4 +125,20 @@ follows the pose. Nobody has worn it yet.
   `iRightAxis=1`; `MathTests` now checks the default triad is right-handed. `[Stereo] iPrecull`, `bBeginSecondEye`,
   `fEyeOffsetScale` and `[Debug] bSkipCameraUpdatePass` were added during the hunt and stay as test settings.
 
+- After the triad fix the parallax reads the right way: `tools/parallax.py` on `t28b` gives +4 px at the horizon and
+  +16 px at the near ground (positive = the right eye's content sits to the left, as it should). The earlier negative
+  numbers were the mirrored camera.
+- Added for the eye frustum: `[Stereo] bCullPerEye` (the two culling processes `DrawWorld::Begin` fills get each eye's
+  `NiCamera::viewFrustum` through `NiCullingProcess::SetFrustum`) and `bWindowVsync=0` (Present's sync interval forced
+  to 0 while a headset is active, so `WaitGetPoses` paces the frame).
+
+- **Eye-sized render targets without a big window** (`RenderTargets.cpp`): every `call` to
+  `RenderTargetManager::CreateRenderTarget` (61 sites) and `CreateDepthStencilTarget` (10) in `.text` is redirected at
+  plugin load; targets whose size is the swap chain's client size, or 1/2, 1/4, 1/8 of it, are created at the eye size
+  (`[Stereo] iEyeWidth/iEyeHeight`, 0 = the headset's recommendation, times `fRenderScale`). The window fields of
+  `RendererWindow` hold the *outer* size (1286x752 for 1280x720), so the swap chain description is the reference. The
+  headset is opened at plugin load so the size is known by then. Verified with the fake headset: 1600x1600 eyes,
+  parallax +2/+4/+20 px, the window shows the right eye squashed into 1280x720 with the HUD (acceptable as a mirror
+  for now). `[Debug] sLoadedCommands` runs console commands after a game loads (`fw` for weather needs that).
+
 Open: see the end of this file.
