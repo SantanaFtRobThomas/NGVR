@@ -23,6 +23,13 @@ by session), `tools/` (launcher, Address Library reader), `src/` (the plugin), `
 - Unattended test: launch in the background, poll `NGVR.log` for a marker line, `pkill -f '^Z:\\.*Fallout4\.exe'`.
 - Window shot of the game alone: `xprop -root _NET_CLIENT_LIST`, the window with WM_CLASS `steam_app_377160`, `import -window`.
 
+## Test cells
+`coc` names that exist (CELL EDIDs, read from Fallout4.esm with the records decompressed; most exterior cells are
+`<Place>Ext`): `SanctuaryExt` (light), `ConcordExt`, `LexingtonExt`, `CorvegaAssemblyPlantExt`, `CambridgePDExt`,
+`DiamondCityExt`, `GoodneighborExt`, `BostonCommonExt` (downtown, heavy), `FaneuilHallExt`, `TrinityPlazaExt`,
+`Financial18Ext`. `CorvegaAssemblyPlantExt` drops the player into the raiders and they die within seconds, so it's
+no use for measurements. A wrong name does nothing and the run sits at the main menu (world renders stay 0 in the log).
+
 ## Session 1 (2026-11-04)
 Feasibility investigation (see `PLAN.md`), environment, and the start of phase 1.
 
