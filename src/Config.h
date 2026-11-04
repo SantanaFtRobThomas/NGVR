@@ -55,6 +55,7 @@ namespace ngvr
         bool        physicsStepPerFrame = true; // Havok steps once per frame by the frame's length instead of 60 Hz substeps
         // [Debug]
         int         dumpFrame = 0;         // write NGVR-dumps/*.bmp at this world render (counted in play, not at menus; 0 = never)
+        int         dumpPresented = 0;     // or at this presented frame (menus and loading screens included; 0 = never)
         bool        dumpTargets = false;   // also dump every large render target after Imagespace at that frame
         bool        markBackBuffer = false; // clear the back buffer to magenta after each Present (for the dumps)
         bool        fakeHeadset = false;   // no runtime: a fixed pose, for unattended runs

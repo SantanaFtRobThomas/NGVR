@@ -64,12 +64,13 @@ namespace ngvr
             s.snapTurnThreshold = r.getFloat("Input", "fSnapTurnThreshold", s.snapTurnThreshold);
             // VR control -> gamepad button. The order matches Input.cpp's kControls.
             static const char* controls[12]{ "sRightTrigger", "sLeftTrigger", "sRightGrip", "sLeftGrip", "sRightA", "sRightB", "sLeftA", "sLeftB", "sRightStickClick", "sLeftStickClick", "sRightMenu", "sLeftMenu" };
-            static const char* defaults[12]{ "RT", "LT", "RB", "LB", "A", "B", "X", "Y", "Start", "LS", "None", "Back" };
+            static const char* defaults[12]{ "RT", "LT", "RB", "LB", "A", "B", "X", "Y", "RS", "LS", "None", "Start" };
             for (int i = 0; i < 12; ++i) s.map[i] = config::lower(r.getString("Input", controls[i], defaults[i]));
             s.mirror = config::lower(r.getString("Window", "sMirror", s.mirror));
             s.untieSpeedFromFPS = r.getBool("Game", "bUntieSpeedFromFPS", s.untieSpeedFromFPS);
             s.physicsStepPerFrame = r.getBool("Game", "bPhysicsStepPerFrame", s.physicsStepPerFrame);
             s.dumpFrame = r.getInt("Debug", "iDumpFrame", s.dumpFrame);
+            s.dumpPresented = r.getInt("Debug", "iDumpPresented", s.dumpPresented);
             s.dumpTargets = r.getBool("Debug", "bDumpTargets", s.dumpTargets);
             s.markBackBuffer = r.getBool("Debug", "bMarkBackBuffer", s.markBackBuffer);
             s.fakeHeadset = r.getBool("Debug", "bFakeHeadset", s.fakeHeadset);

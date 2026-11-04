@@ -419,6 +419,7 @@ namespace ngvr
         {
             ++g_frames;
             DebugFrame();
+            if (const auto& ds = GetSettings(); ds.dumpPresented > 0 && g_frames == static_cast<std::uint64_t>(ds.dumpPresented)) g_dumpPending = true;
             auto* hs = GetHeadset();
             if (hs) {
                 ID3D11Texture2D* bb = nullptr;
@@ -498,7 +499,11 @@ namespace ngvr
                 const auto p = GetLatestPose();
                 if (auto* player = RE::PlayerCharacter::GetSingleton(); player && player->parentCell) {
                     const auto& pos = player->data.location;
-                    REX::INFO("player: at ({:.0f} {:.0f} {:.0f}) heading {:.1f} deg", pos.x, pos.y, pos.z, math::Deg(player->data.angle.z));
+                    std::string menus;
+                    if (auto* ui = RE::UI::GetSingleton()) {
+                        for (const auto& m : ui->menuStack) { if (m) { menus += m->menuName.c_str(); menus += ' '; } }
+                    }
+                    REX::INFO("player: at ({:.0f} {:.0f} {:.0f}) heading {:.1f} deg; menus: {}", pos.x, pos.y, pos.z, math::Deg(player->data.angle.z), menus);
                 }
                 REX::INFO("stereo: frame {} present {:#x} on thread {}; world renders {} on thread {}; copy fails {} submit fails {}; pose {} ({:.2f} {:.2f} {:.2f})",
                     g_frames, static_cast<unsigned>(hr), REX::W32::GetCurrentThreadId(), g_worldFrames, g_worldThread.load(), g_copyFails, g_submitFails,
