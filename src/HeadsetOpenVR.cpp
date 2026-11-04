@@ -58,9 +58,47 @@ namespace ngvr
             float RefreshHz() const override { return m_hz; }
             const char* Name() const override { return "openvr"; }
 
-            Pose WaitPose() override
+            static Pose ToPose(const vr::TrackedDevicePose_t& a_dev)
             {
                 Pose out;
+                if (!a_dev.bPoseIsValid) return out;
+                const auto& m = a_dev.mDeviceToAbsoluteTracking.m;
+                out.valid = true;
+                for (int r = 0; r < 3; ++r) {
+                    out.pos[r] = m[r][3];
+                    for (int c = 0; c < 3; ++c) out.rot[r][c] = m[r][c];
+                }
+                return out;
+            }
+
+            // Legacy controller state (no action manifest yet): SteamVR maps every controller type onto these buttons
+            // and axes. Oculus Touch: A/X -> k_EButton_A, B/Y -> ApplicationMenu, grip -> Grip, trigger -> Axis1,
+            // stick -> Axis0 (click = pressed, rest = touched); axis 0 = stick, 1 = trigger, 2 = grip.
+            void ReadController(std::uint32_t a_index, const vr::TrackedDevicePose_t* a_poses, Controller& a_out)
+            {
+                a_out = Controller{};
+                if (a_index == vr::k_unTrackedDeviceIndexInvalid || a_index >= vr::k_unMaxTrackedDeviceCount) return;
+                a_out.pose = ToPose(a_poses[a_index]);
+                a_out.tracked = a_out.pose.valid && a_poses[a_index].bDeviceIsConnected;
+                vr::VRControllerState_t st{};
+                if (!m_system->GetControllerState(a_index, &st, sizeof st)) return;
+                auto pressed = [&](vr::EVRButtonId b) { return (st.ulButtonPressed & vr::ButtonMaskFromId(b)) != 0; };
+                auto touched = [&](vr::EVRButtonId b) { return (st.ulButtonTouched & vr::ButtonMaskFromId(b)) != 0; };
+                if (pressed(vr::k_EButton_A)) a_out.buttons |= kA;
+                if (pressed(vr::k_EButton_ApplicationMenu)) a_out.buttons |= kB;
+                if (pressed(vr::k_EButton_Grip)) a_out.buttons |= kGrip;
+                if (pressed(vr::k_EButton_SteamVR_Trigger)) a_out.buttons |= kTrigger;
+                if (pressed(vr::k_EButton_SteamVR_Touchpad)) a_out.buttons |= kStickClick;
+                if (touched(vr::k_EButton_SteamVR_Touchpad)) a_out.buttons |= kStickTouch;
+                if (touched(vr::k_EButton_SteamVR_Trigger)) a_out.buttons |= kTriggerTouch;
+                a_out.stickX = st.rAxis[0].x; a_out.stickY = st.rAxis[0].y;
+                a_out.trigger = st.rAxis[1].x;
+                a_out.grip = st.rAxis[2].x;
+            }
+
+            Frame WaitFrame() override
+            {
+                Frame out;
                 if (!m_compositor) return out;
                 vr::TrackedDevicePose_t poses[vr::k_unMaxTrackedDeviceCount];
                 const auto e = m_compositor->WaitGetPoses(poses, vr::k_unMaxTrackedDeviceCount, nullptr, 0);
@@ -68,14 +106,11 @@ namespace ngvr
                     if (m_waitErrors++ < 5) REX::WARN("openvr: WaitGetPoses error {}", static_cast<int>(e));
                     return out;
                 }
-                const auto& hmd = poses[vr::k_unTrackedDeviceIndex_Hmd];
-                if (!hmd.bPoseIsValid) return out;
-                const auto& m = hmd.mDeviceToAbsoluteTracking.m;
-                out.valid = true;
-                for (int r = 0; r < 3; ++r) {
-                    out.pos[r] = m[r][3];
-                    for (int c = 0; c < 3; ++c) out.rot[r][c] = m[r][c];
-                }
+                out.head = ToPose(poses[vr::k_unTrackedDeviceIndex_Hmd]);
+                ReadController(m_system->GetTrackedDeviceIndexForControllerRole(vr::TrackedControllerRole_LeftHand), poses, out.hand[0]);
+                ReadController(m_system->GetTrackedDeviceIndexForControllerRole(vr::TrackedControllerRole_RightHand), poses, out.hand[1]);
+                if (m_frames++ == 0 || m_frames % 3600 == 0)
+                    REX::INFO("openvr: controllers left {} right {}", out.hand[0].tracked ? "tracked" : "-", out.hand[1].tracked ? "tracked" : "-");
                 return out;
             }
 
@@ -100,6 +135,7 @@ namespace ngvr
             float              m_hz = 0;
             EyeInfo            m_eye[2]{};
             int                m_waitErrors = 0, m_submitErrors = 0;
+            std::uint64_t      m_frames = 0;
         };
 
         // [Debug] bFakeHeadset=1: no runtime, a fixed pose and a made-up eye, so the whole path runs unattended.
@@ -120,7 +156,28 @@ namespace ngvr
             const EyeInfo& Eye(int a_index) const override { return m_eye[a_index & 1]; }
             float RefreshHz() const override { return 72.0f; }
             const char* Name() const override { return "fake"; }
-            Pose WaitPose() override
+            Frame WaitFrame() override
+            {
+                Frame f;
+                f.head = HeadPose();
+                const auto& st = GetSettings();
+                for (int i = 0; i < 2; ++i) {
+                    auto& h = f.hand[i];
+                    h.tracked = true;
+                    h.pose = f.head;
+                    h.pose.pos[0] += i == 0 ? -0.2f : 0.2f;  // a hand either side, 40 cm below the head
+                    h.pose.pos[1] -= 0.4f;
+                    h.pose.pos[2] -= 0.3f;
+                }
+                f.hand[0].stickX = st.fakeLeftStickX; f.hand[0].stickY = st.fakeLeftStickY;
+                f.hand[1].stickX = st.fakeRightStickX; f.hand[1].stickY = st.fakeRightStickY;
+                f.hand[0].buttons = st.fakeLeftButtons; f.hand[1].buttons = st.fakeRightButtons;
+                f.hand[0].trigger = (st.fakeLeftButtons & kTrigger) ? 1.0f : 0.0f;
+                f.hand[1].trigger = (st.fakeRightButtons & kTrigger) ? 1.0f : 0.0f;
+                return f;
+            }
+
+            Pose HeadPose()
             {
                 Pose p; p.valid = true;
                 p.pos[1] = 1.6f;

@@ -35,6 +35,10 @@ namespace ngvr
         int         eyeWidth = 0, eyeHeight = 0;  // that size; 0 = what the headset recommends
         float       renderScale = 1.0f;     // multiplies the eye size (0.7 for performance, 1.3 for supersampling)
         bool        windowVsync = false;    // keep the window's vsync while a headset is active (0 = the headset paces frames)
+        // [Input]
+        bool        inputEnabled = true;   // the motion controllers reach the game as a gamepad
+        float       stickDeadzone = 0.15f;
+        std::string map[12];               // VR control -> gamepad button, see Input.cpp's table; filled by Config.cpp
         // [Window]
         std::string mirror = "right";      // what the game window shows while stereo renders: left, right, or game (its own picture)
         // [Game]
@@ -48,6 +52,8 @@ namespace ngvr
         float       fakeYawDegrees = 20;   // the fake headset's pose: yaw left positive, pitch up positive
         float       fakePitchDegrees = 0;
         bool        skipCameraUpdatePass = false;  // don't run the camera root's update pass after turning it (a test setting)
+        float       fakeLeftStickX = 0, fakeLeftStickY = 0, fakeRightStickX = 0, fakeRightStickY = 0;  // the fake headset's sticks
+        int         fakeLeftButtons = 0, fakeRightButtons = 0;  // VrButton bits held on the fake controllers
         bool        logCamera = false;     // log the camera node tree and matrices on a few frames
         std::string startupCommands;       // console commands, ';' separated, run once the main menu has been up
         int         startupDelayFrames = 120;

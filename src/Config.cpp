@@ -43,6 +43,12 @@ namespace ngvr
             s.eyeHeight = r.getInt("Stereo", "iEyeHeight", s.eyeHeight);
             s.renderScale = r.getFloat("Stereo", "fRenderScale", s.renderScale);
             s.windowVsync = r.getBool("Stereo", "bWindowVsync", s.windowVsync);
+            s.inputEnabled = r.getBool("Input", "bEnabled", s.inputEnabled);
+            s.stickDeadzone = r.getFloat("Input", "fStickDeadzone", s.stickDeadzone);
+            // VR control -> gamepad button. The order matches Input.cpp's kControls.
+            static const char* controls[12]{ "sRightTrigger", "sLeftTrigger", "sRightGrip", "sLeftGrip", "sRightA", "sRightB", "sLeftA", "sLeftB", "sRightStickClick", "sLeftStickClick", "sRightMenu", "sLeftMenu" };
+            static const char* defaults[12]{ "RT", "LT", "RB", "LB", "A", "B", "X", "Y", "Start", "LS", "None", "Back" };
+            for (int i = 0; i < 12; ++i) s.map[i] = config::lower(r.getString("Input", controls[i], defaults[i]));
             s.mirror = config::lower(r.getString("Window", "sMirror", s.mirror));
             s.untieSpeedFromFPS = r.getBool("Game", "bUntieSpeedFromFPS", s.untieSpeedFromFPS);
             s.physicsStepPerFrame = r.getBool("Game", "bPhysicsStepPerFrame", s.physicsStepPerFrame);
@@ -53,6 +59,12 @@ namespace ngvr
             s.fakeYawDegrees = r.getFloat("Debug", "fFakeYawDegrees", s.fakeYawDegrees);
             s.fakePitchDegrees = r.getFloat("Debug", "fFakePitchDegrees", s.fakePitchDegrees);
             s.skipCameraUpdatePass = r.getBool("Debug", "bSkipCameraUpdatePass", s.skipCameraUpdatePass);
+            s.fakeLeftStickX = r.getFloat("Debug", "fFakeLeftStickX", s.fakeLeftStickX);
+            s.fakeLeftStickY = r.getFloat("Debug", "fFakeLeftStickY", s.fakeLeftStickY);
+            s.fakeRightStickX = r.getFloat("Debug", "fFakeRightStickX", s.fakeRightStickX);
+            s.fakeRightStickY = r.getFloat("Debug", "fFakeRightStickY", s.fakeRightStickY);
+            s.fakeLeftButtons = r.getInt("Debug", "iFakeLeftButtons", s.fakeLeftButtons);
+            s.fakeRightButtons = r.getInt("Debug", "iFakeRightButtons", s.fakeRightButtons);
             s.logCamera = r.getBool("Debug", "bLogCamera", s.logCamera);
             s.startupCommands = r.getString("Debug", "sStartupCommands", s.startupCommands);
             s.startupDelayFrames = r.getInt("Debug", "iStartupDelayFrames", s.startupDelayFrames);

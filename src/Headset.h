@@ -17,6 +17,26 @@ namespace ngvr
         float rot[3][3]{ { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };  // rows: the headset's x, y, z axes in tracking space
     };
 
+    // One motion controller as read this frame. Buttons are NGVR's own bits, the same for every controller type.
+    enum VrButton : std::uint32_t
+    {
+        kA = 1 << 0, kB = 1 << 1, kGrip = 1 << 2, kTrigger = 1 << 3, kStickClick = 1 << 4, kMenu = 1 << 5,
+        kStickTouch = 1 << 6, kTriggerTouch = 1 << 7,
+    };
+    struct Controller
+    {
+        bool          tracked = false;   // the device is present and its pose valid this frame
+        Pose          pose;
+        std::uint32_t buttons = 0;       // VrButton bits
+        float         stickX = 0, stickY = 0;  // -1..1, up and right positive
+        float         trigger = 0, grip = 0;   // 0..1
+    };
+    struct Frame
+    {
+        Pose       head;
+        Controller hand[2];   // 0 left, 1 right
+    };
+
     struct EyeInfo
     {
         float left, right, top, bottom;  // tangents of the half angles, OpenVR convention (left/bottom negative)
@@ -32,8 +52,9 @@ namespace ngvr
         virtual void            RecommendedSize(std::uint32_t& a_w, std::uint32_t& a_h) const = 0;
         virtual const EyeInfo&  Eye(int a_index) const = 0;        // 0 left, 1 right
         virtual float           RefreshHz() const = 0;
-        // Blocks until the runtime wants the next frame; the pose returned is the one to render with.
-        virtual Pose            WaitPose() = 0;
+        // Blocks until the runtime wants the next frame; the poses returned are the ones to render with.
+        virtual Frame           WaitFrame() = 0;
+        Pose                    WaitPose() { return WaitFrame().head; }
         virtual bool            Submit(ID3D11Texture2D* a_left, ID3D11Texture2D* a_right, bool a_linear) = 0;  // linear: float texture, not gamma-encoded
         virtual const char*     Name() const = 0;
     };

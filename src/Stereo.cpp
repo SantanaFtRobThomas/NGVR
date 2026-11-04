@@ -450,7 +450,7 @@ namespace ngvr
             if (hs) {
                 // Blocks until the runtime is ready for the next frame; that pose is what the next camera update uses.
                 const auto tw0 = std::chrono::steady_clock::now();
-                SetLatestPose(hs->WaitPose());
+                SetLatestFrame(hs->WaitFrame());
                 g_tWait.add(Ms(tw0, std::chrono::steady_clock::now()));
             }
             const auto now = std::chrono::steady_clock::now();
@@ -458,6 +458,10 @@ namespace ngvr
             g_lastPresent = now;
             if (g_frames == 1 || g_frames % 600 == 0) {
                 const auto p = GetLatestPose();
+                if (auto* player = RE::PlayerCharacter::GetSingleton(); player && player->parentCell) {
+                    const auto& pos = player->data.location;
+                    REX::INFO("player: at ({:.0f} {:.0f} {:.0f}) heading {:.1f} deg", pos.x, pos.y, pos.z, math::Deg(player->data.angle.z));
+                }
                 REX::INFO("stereo: frame {} present {:#x} on thread {}; world renders {} on thread {}; copy fails {} submit fails {}; pose {} ({:.2f} {:.2f} {:.2f})",
                     g_frames, static_cast<unsigned>(hr), REX::W32::GetCurrentThreadId(), g_worldFrames, g_worldThread.load(), g_copyFails, g_submitFails,
                     p.valid ? "valid" : "invalid", p.pos[0], p.pos[1], p.pos[2]);

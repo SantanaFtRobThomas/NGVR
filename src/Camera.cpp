@@ -7,7 +7,7 @@ namespace ngvr
     namespace
     {
         std::mutex g_poseMutex;
-        Pose       g_pose;
+        Frame      g_frame;
 
         // NiMatrix3 keeps the local axes as its rows (row-vector convention: world = local * M), seen in the game on
         // 2026-11-04: the camera root's rows were (right, forward, up) and the NiCamera's (forward, up, right). MathLogic
@@ -110,8 +110,8 @@ namespace ngvr
         void HookedCallB(RE::PlayerCamera* a_cam) { (*g_callHookB)(a_cam); ++g_viaB; AfterUpdate(a_cam); }
     }
 
-    void SetLatestPose(const Pose& a_pose) { std::scoped_lock l(g_poseMutex); g_pose = a_pose; }
-    Pose GetLatestPose() { std::scoped_lock l(g_poseMutex); return g_pose; }
+    void SetLatestFrame(const Frame& a_frame) { std::scoped_lock l(g_poseMutex); g_frame = a_frame; }
+    Frame GetLatestFrame() { std::scoped_lock l(g_poseMutex); return g_frame; }
 
     bool InstallCameraHook()
     {

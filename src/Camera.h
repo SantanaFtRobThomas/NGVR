@@ -6,7 +6,9 @@
 namespace ngvr
 {
     bool InstallCameraHook();
-    // The pose the render thread last got from the runtime, for the game thread.
-    void SetLatestPose(const Pose& a_pose);
-    Pose GetLatestPose();
+    // The frame (head and controllers) the render thread last got from the runtime, for the game thread.
+    void  SetLatestFrame(const Frame& a_frame);
+    Frame GetLatestFrame();
+    inline void SetLatestPose(const Pose& a_pose) { Frame f; f.head = a_pose; SetLatestFrame(f); }
+    inline Pose GetLatestPose() { return GetLatestFrame().head; }
 }
