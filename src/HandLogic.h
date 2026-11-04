@@ -125,4 +125,20 @@ namespace ngvr::hands
         const Vec3 d = math::Normalized(a_direction);
         return { (d.x != 0 || d.y != 0) ? std::atan2(d.x, d.y) : 0.0f, -std::asin(std::clamp(d.z, -1.0f, 1.0f)) };
     }
+    // The gun kicking back in the hand, in the weapon node's axes (y along the barrel, x right): a_kick of 1 is a_pitchDegrees muzzle up and a_back
+    // units towards you. It's only for show: the shot leaves along the barrel as the controller has it.
+    inline Xform KickOf(float a_kick, float a_pitchDegrees, float a_back)
+    {
+        Xform x;
+        x.r = FromEulerDegrees(a_pitchDegrees * a_kick, 0, 0);
+        x.t = { 0, -a_back * a_kick, 0 };
+        return x;
+    }
+
+    // A shot adds a_strength, up to a_most; between shots it dies away, to about a third every a_seconds.
+    inline float StepKick(float a_kick, float a_added, float a_most, float a_dt, float a_seconds)
+    {
+        const float faded = a_seconds > 0 ? a_kick * std::exp(-a_dt / a_seconds) : 0.0f;
+        return std::min(faded + a_added, a_most);
+    }
 }

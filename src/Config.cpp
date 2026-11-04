@@ -52,6 +52,14 @@ namespace ngvr
             s.elbowBack = r.getFloat("Hands", "fElbowBack", s.elbowBack);
             s.elbowDown = r.getFloat("Hands", "fElbowDown", s.elbowDown);
             s.forearmTwist = r.getFloat("Hands", "fForearmTwist", s.forearmTwist);
+            s.viewRecoil = r.getBool("Hands", "bViewRecoil", s.viewRecoil);
+            s.recoilPitchDegrees = r.getFloat("Hands", "fRecoilPitchDegrees", s.recoilPitchDegrees);
+            s.recoilBack = r.getFloat("Hands", "fRecoilBack", s.recoilBack);
+            s.recoilReturnSeconds = r.getFloat("Hands", "fRecoilReturnSeconds", s.recoilReturnSeconds);
+            s.recoilByWeapon = r.getBool("Hands", "bRecoilByWeapon", s.recoilByWeapon);
+            s.recoilReference = r.getFloat("Hands", "fRecoilReferenceDegrees", s.recoilReference);
+            s.hapticSeconds = r.getFloat("Hands", "fHapticSeconds", s.hapticSeconds);
+            s.hapticStrength = r.getFloat("Hands", "fHapticStrength", s.hapticStrength);
             s.aimFromMuzzle = r.getBool("Hands", "bAimFromMuzzle", s.aimFromMuzzle);
             s.logShots = r.getBool("Hands", "bLogShots", s.logShots);
             s.eyeSizedTargets = r.getBool("Stereo", "bEyeSizedTargets", s.eyeSizedTargets);

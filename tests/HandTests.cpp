@@ -10,6 +10,7 @@ static bool Near(const ngvr::math::Vec3& a, const ngvr::math::Vec3& b, float eps
 int main()
 {
     namespace math = ngvr::math;
+    namespace m = ngvr::math;
     using namespace ngvr::hands;
 
     // Facing the anchor at heading 0: right is east, forward is north, up is up.
@@ -89,6 +90,21 @@ int main()
         CHECK(Near(math::Deg(a.x), -45));
         a = AnglesFor({ 0, 0, -3 });  // straight down: no heading to speak of
         CHECK(Near(math::Deg(a.x), 90) && Near(a.z, 0));
+    }
+
+    // The kick: muzzle up, towards you.
+    {
+        const auto kicked = KickOf(1.0f, 90.0f, 2.0f);
+        CHECK(Near(m::Mul(kicked.r, m::Vec3{ 0, 1, 0 }), { 0, 0, 1 }));
+        CHECK(Near(kicked.t, { 0, -2, 0 }));
+        const auto half = KickOf(0.5f, 90.0f, 2.0f);
+        CHECK(Near(half.t, { 0, -1, 0 }));
+        const auto none = KickOf(0.0f, 90.0f, 2.0f);
+        CHECK(Near(m::Mul(none.r, m::Vec3{ 0, 1, 0 }), { 0, 1, 0 }));
+        CHECK(Near(StepKick(0.0f, 1.0f, 2.0f, 0.0f, 0.1f), 1.0f));
+        CHECK(Near(StepKick(1.0f, 0.0f, 2.0f, 0.1f, 0.1f), std::exp(-1.0f)));
+        CHECK(Near(StepKick(1.9f, 1.0f, 2.0f, 0.0f, 0.1f), 2.0f));
+        CHECK(Near(StepKick(1.0f, 0.0f, 2.0f, 0.1f, 0.0f), 0.0f));
     }
 
     std::printf("hand tests passed\n");

@@ -7,6 +7,9 @@ namespace ngvr::hands
     // Hooks the weapon's launch. Before the game's first frame.
     void InstallHooks();
 
+    // When the game's forms have loaded: [Hands] bViewRecoil.
+    void OnGameData();
+
     // Lays the first-person skeleton under the head and the hands on the controllers, for this frame's picture. Call before the eyes are rendered.
     void Update(const Frame& a_frame);
 

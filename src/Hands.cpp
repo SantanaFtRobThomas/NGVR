@@ -197,6 +197,31 @@ namespace ngvr::hands
         REL::THook<bool(RE::ProjectileLaunchData*)>* g_prepareHook = nullptr;
         std::uint64_t g_shots = 0;
 
+        // What each aim model kicked the view by, in degrees per shot, before [Hands] bViewRecoil took it away. A modded gun has an
+        // aim model of its own, made from one of these.
+        std::unordered_map<const RE::BGSAimModel*, float> g_viewKick;
+        std::atomic<float> g_kickToAdd{ 0.0f };   // from the game's thread to the render thread
+
+        // How hard this gun kicks in the hand, from what it would have done to the view. A shot from the player's gun.
+        void GunFired(const RE::ProjectileLaunchData* a_data)
+        {
+            const auto& s = GetSettings();
+            float degrees = s.recoilReference;
+            auto* instance = a_data->fromWeapon.instanceData ? static_cast<RE::TESObjectWEAP::InstanceData*>(a_data->fromWeapon.instanceData.get()) : nullptr;
+            if (auto* aim = instance ? instance->aimModel : nullptr) {
+                auto& data = aim->aimModelData;
+                const auto known = g_viewKick.find(aim);
+                const float own = (data.aimModelRecoilMaxDegPerShot + data.aimModelRecoilMinDegPerShot) * 0.5f;
+                if (known != g_viewKick.end()) degrees = known->second;
+                else if (own > 0) degrees = own;
+                if (!s.viewRecoil) { data.aimModelRecoilMaxDegPerShot = 0; data.aimModelRecoilMinDegPerShot = 0; }
+            }
+            const float strength = s.recoilByWeapon && s.recoilReference > 0 ? std::clamp(degrees / s.recoilReference, 0.25f, 3.0f) : 1.0f;
+            if (s.logShots) REX::INFO("hands: fired; the game's kick {:.2f} degrees, in the hand {:.2f}", degrees, strength);
+            float expected = g_kickToAdd.load();
+            while (!g_kickToAdd.compare_exchange_weak(expected, expected + strength)) {}
+        }
+
         bool HookedPrepareLaunch(RE::ProjectileLaunchData* a_data)
         {
             const bool ok = (*g_prepareHook)(a_data);
@@ -205,6 +230,7 @@ namespace ngvr::hands
             static int s_calls = 0;
             if (s.logShots || s_calls < 5) REX::INFO("hands: prepare launch {}: result {}, shooter {} player {}, active {}", s_calls, ok, a_data ? static_cast<const void*>(a_data->shooter) : nullptr, static_cast<const void*>(player), g_active.load());
             ++s_calls;
+            if (ok && a_data && a_data->shooter == player) GunFired(a_data);
             if (!ok || !s.aimFromMuzzle || !g_active || !a_data || a_data->shooter != player) return ok;
             // VATS aims for itself (0x140e42fc4 in 1.11.240).
             auto* fp = player->firstPerson3D.get();
@@ -246,6 +272,22 @@ namespace ngvr::hands
             a_data->xAngle = angles.x;
             return ok;
         }
+    }
+
+    void OnGameData()
+    {
+        const auto& s = GetSettings();
+        auto* handler = RE::TESDataHandler::GetSingleton();
+        if (!handler || s.viewRecoil) return;
+        auto& forms = handler->GetFormArray<RE::BGSAimModel>();
+        for (auto* aim : forms) {
+            if (!aim) continue;
+            auto& data = aim->aimModelData;
+            g_viewKick[aim] = (data.aimModelRecoilMaxDegPerShot + data.aimModelRecoilMinDegPerShot) * 0.5f;
+            data.aimModelRecoilMaxDegPerShot = 0;
+            data.aimModelRecoilMinDegPerShot = 0;
+        }
+        REX::INFO("hands: the game's kick to the view is off, on {} aim models", g_viewKick.size());
     }
 
     void InstallHooks()
@@ -299,13 +341,44 @@ namespace ngvr::hands
 
         // 2. The hands.
         auto* muzzle = FireNode(tree, bones.weapon);
-        const bool gun = muzzle && player->GetWeaponMagicDrawn();
+        // A gun goes on the controller and the hand follows, however the animation holds it. Something swung stays in the hand: its
+        // length runs out of the top of the fist, and laid along the barrel's line it would bend the wrist a quarter turn.
+        auto* weaponNode = bones.weapon >= 0 ? tree->bone[bones.weapon].node.get() : nullptr;
+        const bool drawn = player->GetWeaponMagicDrawn();
+        const bool gun = muzzle && drawn;
+        if (s.logShots) {
+            static RE::NiAVObject* s_loggedChild = nullptr;
+            RE::NiAVObject* child = drawn && weaponNode && !weaponNode->children.empty() ? weaponNode->children[0].get() : nullptr;
+            if (child != s_loggedChild) {
+                s_loggedChild = child;
+                if (child) {
+                    const auto w = LocalOf(tree, bones.weapon);
+                    REX::INFO("hands: in the hand: '{}', its node's local ({:.2f} {:.2f} {:.2f}); {}", child->name.c_str(), w.t.x, w.t.y, w.t.z, muzzle ? "a muzzle" : "no muzzle");
+                    REX::INFO("hands:   the node's axes in the hand: x ({:.2f} {:.2f} {:.2f}) y ({:.2f} {:.2f} {:.2f}) z ({:.2f} {:.2f} {:.2f})", w.r.m[0][0], w.r.m[1][0], w.r.m[2][0], w.r.m[0][1], w.r.m[1][1], w.r.m[2][1], w.r.m[0][2], w.r.m[1][2], w.r.m[2][2]);
+                    if (muzzle) {
+                        Xform chain;
+                        for (RE::NiAVObject* n = muzzle; n && n != weaponNode; n = n->parent) chain = Compose(ToXform(n->local), chain);
+                        REX::INFO("hands:   the muzzle on the node: ({:.2f} {:.2f} {:.2f}), along ({:.2f} {:.2f} {:.2f})", chain.t.x, chain.t.y, chain.t.z, chain.r.m[0][1], chain.r.m[1][1], chain.r.m[2][1]);
+                    }
+                }
+            }
+        }
+        // The gun's kick, and the pulse in the controller.
+        static float s_kick = 0;
+        static auto s_lastKick = std::chrono::steady_clock::now();
+        const auto nowKick = std::chrono::steady_clock::now();
+        const float kickDt = std::chrono::duration<float>(nowKick - s_lastKick).count();
+        s_lastKick = nowKick;
+        const float added = g_kickToAdd.exchange(0.0f);
+        s_kick = StepKick(s_kick, added, 3.0f, kickDt, s.recoilReturnSeconds);
+        if (added > 0 && s.hapticSeconds > 0) { if (auto* hs = GetHeadset()) hs->Haptic(1, s.hapticSeconds, std::clamp(added * s.hapticStrength, 0.0f, 1.0f)); }
         for (int i = 0; i < 2; ++i) {
             const auto& hand = a_frame.hand[i];
             const auto& arm = bones.arm[i];
             if (!hand.tracked || arm.upper < 0) continue;
             const Xform controller = ControllerNow(hand, a_frame.head, headAt, yaw, heading);
-            const Xform gunAt = Compose(controller, GunOnController(i));
+            Xform gunAt = Compose(controller, GunOnController(i));
+            if (i == 1 && gun && s_kick > 1e-3f) gunAt = Compose(gunAt, KickOf(s_kick, s.recoilPitchDegrees, s.recoilBack));
             Xform handAt;
             if (i == 1 && gun) handAt = Compose(gunAt, Inverse(LocalOf(tree, bones.weapon)));   // wherever the animation holds it against the gun
             else handAt = Compose(gunAt, HandOnGun(i));

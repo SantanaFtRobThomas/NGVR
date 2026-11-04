@@ -149,6 +149,28 @@ namespace ngvr
             // Legacy controller state (no action manifest yet): SteamVR maps every controller type onto these buttons
             // and axes. Oculus Touch: A/X -> k_EButton_A, B/Y -> ApplicationMenu, grip -> Grip, trigger -> Axis1,
             // stick -> Axis0 (click = pressed, rest = touched); axis 0 = stick, 1 = trigger, 2 = grip.
+            // The runtime takes a pulse of up to 3999 microseconds at a time, so a longer one goes out a piece each frame.
+            void Haptic(int a_hand, float a_seconds, float a_strength) override
+            {
+                if (a_hand < 0 || a_hand > 1) return;
+                std::scoped_lock l(m_pulseMutex);
+                m_pulseUntil[a_hand] = std::chrono::steady_clock::now() + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<float>(a_seconds));
+                m_pulseStrength[a_hand] = std::clamp(a_strength, 0.0f, 1.0f);
+            }
+            void PulseControllers()
+            {
+                std::scoped_lock l(m_pulseMutex);
+                const auto now = std::chrono::steady_clock::now();
+                for (int i = 0; i < 2; ++i) {
+                    if (now >= m_pulseUntil[i]) continue;
+                    const auto index = m_system->GetTrackedDeviceIndexForControllerRole(i == 0 ? vr::TrackedControllerRole_LeftHand : vr::TrackedControllerRole_RightHand);
+                    if (index != vr::k_unTrackedDeviceIndexInvalid) m_system->TriggerHapticPulse(index, 0, static_cast<unsigned short>(3999.0f * m_pulseStrength[i]));
+                }
+            }
+            std::mutex m_pulseMutex;
+            std::chrono::steady_clock::time_point m_pulseUntil[2]{};
+            float m_pulseStrength[2]{};
+
             void ReadController(std::uint32_t a_index, const vr::TrackedDevicePose_t* a_poses, Controller& a_out)
             {
                 a_out = Controller{};
@@ -182,6 +204,7 @@ namespace ngvr
                     return out;
                 }
                 out.head = ToPose(poses[vr::k_unTrackedDeviceIndex_Hmd]);
+                PulseControllers();
                 ReadController(m_system->GetTrackedDeviceIndexForControllerRole(vr::TrackedControllerRole_LeftHand), poses, out.hand[0]);
                 ReadController(m_system->GetTrackedDeviceIndexForControllerRole(vr::TrackedControllerRole_RightHand), poses, out.hand[1]);
                 if (m_frames++ == 0 || m_frames % 3600 == 0)

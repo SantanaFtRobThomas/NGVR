@@ -59,6 +59,8 @@ namespace ngvr
         virtual const char*     Name() const = 0;
         // The game's GPU time for the last frame as the runtime measured it, in ms; negative when it can't say.
         virtual float           LastAppGpuMs() { return -1.0f; }
+        // A pulse in a controller (0 left, 1 right), over the next a_seconds; a_strength 0 to 1.
+        virtual void            Haptic(int /*a_hand*/, float /*a_seconds*/, float /*a_strength*/) {}
     };
 
     // The chosen backend, from [VR] sBackend. Null until Init succeeds.
