@@ -295,11 +295,9 @@ namespace ngvr::hands
     void OnGameData()
     {
         if (const float near3 = GetSettings().nearUnits; near3 > 0) {
-            auto* settings = RE::INISettingCollection::GetSingleton();
-            if (auto* setting = settings ? settings->GetSetting("fNearDistance:Display") : nullptr) {
-                auto* value = reinterpret_cast<float*>(reinterpret_cast<std::uint8_t*>(setting) + 8);   // a Setting is { vtable, value, name }
-                REX::INFO("camera: the near plane from {} to {} units", *value, near3);
-                *value = near3;
+            if (auto* setting = RE::GetINISetting("fNearDistance:Display")) {
+                REX::INFO("camera: the near plane from {} to {} units", setting->GetFloat(), near3);
+                setting->SetFloat(near3);
             } else REX::WARN("camera: fNearDistance:Display not found");
         }
         LoadGrips();

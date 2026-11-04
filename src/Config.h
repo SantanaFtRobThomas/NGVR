@@ -1,5 +1,6 @@
 #pragma once
 // Config.h - NGVR's settings. Every tunable in the mod lives here with its code default; NGVR.ini overrides.
+#include "BodyLogic.h"
 #include "ConfigLogic.h"
 
 namespace ngvr
@@ -53,6 +54,7 @@ namespace ngvr
         float       bodyKneeOut = 0.2f;           // knees go this far out for each unit forward as they bend
         float       bodyCrouchMost = 45;          // the hips drop this far at most, for a head lower than the model's eyes
         float       nearUnits = 3;                // the world's near plane; 0 leaves the game's 15
+        body::WalkSettings bodyWalk;              // how the feet step
         float       bodyBack = 8;                 // the root this many units behind the head, along the body's heading
         float       bodyUp = 0;                   // and this many above the floor
         float       bodyScale = 0;                // the model's size; 0 measures it from your head at each recentre

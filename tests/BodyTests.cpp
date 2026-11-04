@@ -2,6 +2,7 @@
 #include "BodyLogic.h"
 #include <cstdio>
 #include <cstdlib>
+#include <algorithm>
 
 #define CHECK(x) do { if (!(x)) { std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); std::exit(1); } } while (0)
 
@@ -52,6 +53,60 @@ int main()
         const auto same = TurnedBy(turned, { 0, 1, 0 }, { 0, 2, 0 });
         CHECK(Near(math::Column(same, 0), { 0, 1, 0 }));
     }
+
+    // Feet. Standing: they're where they stand, and they stay when the body shifts less than the threshold.
+    {
+        WalkSettings ws;
+        Walk w;
+        math::Vec3 rest[2]{ { -12, 0, 0 }, { 12, 0, 0 } };
+        StepFeet(w, rest, { 0, 0, 0 }, 0.01f, ws);
+        CHECK(Near(w.foot[0].at, rest[0]));
+        CHECK(Near(w.foot[1].at, rest[1]));
+        math::Vec3 shifted[2]{ { -12, 8, 0 }, { 12, 8, 0 } };
+        StepFeet(w, shifted, { 0, 0, 0 }, 0.01f, ws);
+        CHECK(Near(w.foot[0].at, rest[0]));
+        CHECK(w.foot[0].t >= 1 && w.foot[1].t >= 1);
+
+        // Past it, one foot lifts, the other stays planted, and it lands where it should stand.
+        math::Vec3 further[2]{ { -12, 20, 0 }, { 12, 20, 0 } };
+        StepFeet(w, further, { 0, 0, 0 }, 0.01f, ws);
+        CHECK(w.foot[0].t < 1 && w.foot[1].t >= 1);
+        float highest = 0;
+        for (int i = 0; i < 100; ++i) { StepFeet(w, further, { 0, 0, 0 }, 0.01f, ws); if (w.foot[0].t < 1) highest = std::max(highest, w.foot[0].at.z); if (w.foot[0].t >= 1 && w.foot[1].t < 1) break; }
+        CHECK(Near(w.foot[0].at, further[0]));
+        CHECK(highest > 5 && highest < 8);
+        // Then the other.
+        for (int i = 0; i < 100; ++i) StepFeet(w, further, { 0, 0, 0 }, 0.01f, ws);
+        CHECK(Near(w.foot[1].at, further[1]));
+        CHECK(w.foot[0].t >= 1 && w.foot[1].t >= 1);
+
+        // A teleport: there at once.
+        math::Vec3 far[2]{ { 988, 20, 0 }, { 1012, 20, 0 } };
+        StepFeet(w, far, { 0, 0, 0 }, 0.01f, ws);
+        CHECK(Near(w.foot[0].at, far[0]));
+        CHECK(Near(w.foot[1].at, far[1]));
+
+        // Walking: the feet take turns and keep up, never further from the body than a stride or so.
+        Walk walking;
+        const math::Vec3 v{ 0, 130, 0 };
+        float most = 0;
+        int changes = 0;
+        bool wasLeft = false;
+        for (int i = 0; i < 300; ++i) {
+            const float y = 130 * (i * 0.01f);
+            math::Vec3 at[2]{ { -12, y, 0 }, { 12, y, 0 } };
+            StepFeet(walking, at, v, 0.01f, ws);
+            most = std::max(most, std::fabs(walking.foot[0].at.y - y));
+            const bool left = walking.foot[0].t < 1;
+            if (left != wasLeft) { ++changes; wasLeft = left; }
+        }
+        CHECK(most < 70);
+        CHECK(changes >= 6);
+    }
+
+    // A foot out of reach comes back along the line to the hip.
+    CHECK(Near(WithinReach({ 0, 0, 60 }, { 0, 0, 0 }, 58), { 0, 0, 2 }));
+    CHECK(Near(WithinReach({ 0, 0, 60 }, { 0, 0, 10 }, 58), { 0, 0, 10 }));
 
     // The head goes ahead by that much, and what was ahead of the head comes back to it.
     const math::Vec3 head{ 100, 200, 500 };

@@ -68,6 +68,12 @@ namespace ngvr
             s.bodyHideHands = r.getBool("Body", "bHideHands", s.bodyHideHands);
             s.bodyFoldFirstPersonArm = r.getBool("Body", "bFoldFirstPersonArm", s.bodyFoldFirstPersonArm);
             s.bodyKneeOut = r.getFloat("Body", "fKneeOut", s.bodyKneeOut);
+            s.bodyWalk.threshold = r.getFloat("Body", "fStepWhenUnits", s.bodyWalk.threshold);
+            s.bodyWalk.stride = r.getFloat("Body", "fStrideUnits", s.bodyWalk.stride);
+            s.bodyWalk.leastSeconds = r.getFloat("Body", "fStepLeastSeconds", s.bodyWalk.leastSeconds);
+            s.bodyWalk.mostSeconds = r.getFloat("Body", "fStepMostSeconds", s.bodyWalk.mostSeconds);
+            s.bodyWalk.height = r.getFloat("Body", "fStepHeightUnits", s.bodyWalk.height);
+            s.bodyWalk.snap = r.getFloat("Body", "fStepSnapUnits", s.bodyWalk.snap);
             s.bodyCrouchMost = r.getFloat("Body", "fCrouchMostUnits", s.bodyCrouchMost);
             s.nearUnits = r.getFloat("Camera", "fNearUnits", s.nearUnits);
             s.bodyBack = r.getFloat("Body", "fBackUnits", s.bodyBack);

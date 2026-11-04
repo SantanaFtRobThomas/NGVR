@@ -58,6 +58,67 @@ namespace ngvr::body
         return math::FromColumns(turn(math::Column(a_rot, 0)), turn(math::Column(a_rot, 1)), turn(math::Column(a_rot, 2)));
     }
 
+    // The feet, since the game's third-person animation doesn't run in first person. The idea follows FRIK's Skeleton::walk (Fallout 4 VR Body, GPL-3.0):
+    // a foot stays planted in the world until the place it would stand has moved away from it, then steps there along an arc. One at a time, unless one
+    // has been left far behind. Written fresh.
+    struct FootState { Vec3 at, from; float t = 1; };
+    struct Walk { FootState foot[2]; int next = 0; bool started = false; };
+    struct WalkSettings
+    {
+        float threshold = 12;   // a foot steps when it's this far from where it would stand
+        float stride = 45;      // a step takes the time to cover this at the body's speed
+        float leastSeconds = 0.18f, mostSeconds = 0.4f;
+        float height = 7;       // how high it lifts
+        float snap = 200;       // further than this and it's a teleport: the foot is simply there
+    };
+
+    inline float StepSeconds(float a_speed, const WalkSettings& a_s)
+    {
+        return std::clamp(a_s.stride / std::max(a_speed, 1.0f), a_s.leastSeconds, a_s.mostSeconds);
+    }
+
+    // Moves the feet on by a_dt. a_rest is where each foot would stand now, for a body going at a_velocity. Afterwards a_walk.foot[i].at is where it is.
+    inline void StepFeet(Walk& a_walk, const Vec3 a_rest[2], const Vec3& a_velocity, float a_dt, const WalkSettings& a_s)
+    {
+        const float seconds = StepSeconds(math::Length(a_velocity), a_s);
+        // Where a step lands, ahead of the body by half a step's travel.
+        Vec3 target[2];
+        for (int i = 0; i < 2; ++i) target[i] = math::Add(a_rest[i], math::Scale(a_velocity, seconds * 0.5f));
+        if (!a_walk.started) {
+            a_walk.started = true;
+            for (int i = 0; i < 2; ++i) { a_walk.foot[i].at = target[i]; a_walk.foot[i].from = target[i]; a_walk.foot[i].t = 1; }
+            return;
+        }
+        for (int i = 0; i < 2; ++i) {
+            auto& f = a_walk.foot[i];
+            if (math::Length(math::Sub(target[i], f.at)) > a_s.snap) { f.at = target[i]; f.from = target[i]; f.t = 1; continue; }
+            if (f.t >= 1) continue;
+            f.t = std::min(f.t + a_dt / seconds, 1.0f);
+            const float eased = f.t * f.t * (3 - 2 * f.t);
+            f.at = math::Add(f.from, math::Scale(math::Sub(target[i], f.from), eased));
+            f.at.z += a_s.height * std::sin(3.14159265f * f.t);
+        }
+        const auto stepping = [&](int i) { return a_walk.foot[i].t < 1; };
+        const auto away = [&](int i) { return math::Length(math::Sub(target[i], a_walk.foot[i].at)); };
+        const auto start = [&](int i) { auto& f = a_walk.foot[i]; f.from = f.at; f.t = 0; a_walk.next = 1 - i; };
+        const int first = a_walk.next, second = 1 - first;
+        if (!stepping(0) && !stepping(1)) {
+            if (away(first) > a_s.threshold) start(first);
+            else if (away(second) > a_s.threshold) start(second);
+        } else {
+            for (int i = 0; i < 2; ++i) if (!stepping(i) && away(i) > a_s.threshold * 4) start(i);
+        }
+    }
+
+    // A foot wanted further than the leg reaches comes back along the line to the hip, so the leg stays whole.
+    inline Vec3 WithinReach(const Vec3& a_hip, const Vec3& a_foot, float a_reach)
+    {
+        const Vec3 to = math::Sub(a_foot, a_hip);
+        const float distance = math::Length(to);
+        if (distance <= a_reach || distance < 1e-4f) return a_foot;
+        return math::Add(a_hip, math::Scale(to, a_reach / distance));
+    }
+
     // Turns the body round to face you, this far ahead of the head: the world as seen in a mirror, without a mirror's flip. Test aid and a look at yourself.
     inline Xform SelfieOf(const Vec3& a_head, float a_heading, float a_ahead)
     {
