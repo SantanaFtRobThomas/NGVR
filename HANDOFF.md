@@ -383,10 +383,54 @@ What the movie has, in stage units: `LeftMeters_mc`: `HPMeter_mc` (61 644 237 37
 The bars fade at full, so `sAlwaysOn` sets `visible` and `alpha` on them at each reading. The game only fills HP's bar at the first change in health
 (`MeterBar_mc.Percent` reads 0, against AP's 1), so `bFillHealthBar` sets it from the player's values while it reads 0. Mount values are NVVR's and untested here on real controllers.
 
+### Grips, adjust mode and melee
+
+Each weapon has a grip: pitch, yaw, roll, and an offset in metres, in the controller's axes. `[Hands] fGrip*` is the default for guns, `fMeleeGrip*` for swung
+weapons, and `Data/F4SE/Plugins/NGVR-Weapons.ini` overrides by plugin and local id (`[fallout4.esm|004822]`). A plugin's load order doesn't matter. The form id comes
+from the name of the weapon node's first child (`Weapon  (00004822)`). Nothing drawn: the default gun grip, so an empty hand still points.
+
+Both stick clicks held for `fAdjustHoldSeconds` start adjust mode. The sticks move the grip, right A saves, right B restores, left A goes to the default. While it's on
+and until all buttons are up, the pad reads as idle (`hands::Adjusting`), so B doesn't reach the game. Proof: `adj3` cancels and opens no Pip-Boy, then 3 shots.
+
+A gun stays on the controller and the hand follows it. A swung weapon goes the other way round, staying in the hand, since a bat's y axis runs along the hand's -z: laying it
+on the barrel's line bends the wrist. A bat is seen upright in the hand (`bat1`).
+
+Survey of the game's own hold with a gun: SMG (-7.07 -3.58 -4.13), combat rifle (6.94 -1.87 -2.52), laser (6.72 -1.91 -6.62, barrel y (0.87 0.22 -0.44)), bolt (8.39 -1.76 -5.57),
+shotgun (6.72 -2.17 -0.10), Fat Man (6.11 -2.38 -0.59). Muzzles run along y of the node.
+
+### Recoil and haptics
+
+`OnGameData` zeroes `aimModelRecoilMaxDegPerShot` and `Min` on every `BGSAimModel` and keeps them per form, unless `bViewRecoil`: your head is the camera, so the game's view
+kick would throw it. An SMG burst holds heading 44.7, against 45.5 with `bViewRecoil=1`. The gun kicks instead: `GunFired`, on the launch hook, adds the gun's own kick over
+`fRecoilReferenceDegrees` (clamped 0.25 to 3) if `bRecoilByWeapon`, `Update` turns it about x and pushes it back (`fRecoilPitchDegrees`, `fRecoilBack`), and it decays over
+`fRecoilReturnSeconds`. A pulse goes to the controller: `Headset::Haptic`, `fHapticSeconds`, `fHapticStrength`. Haptics have never been felt, since the controllers were faked.
+
+### What you activate
+
+The game's pick isn't in the input code. `AutoAim_PickRef` is a job on the job list (`.data` 0x142f30d30 is { function 2227564, its name }). It reaches 2233116, which at +0x12d calls
+the view caster's pick, 2219554, with `r8` the origin and `r9` the direction read from the world camera. The hook replaces them with the hand's barrel line (`[Activate] sHand`, right, left or head).
+It runs on worker threads (seen on 520, 524, 528, 540), so it uses only what's safe there: `GetLatestFrame`, the atomics, `g_gripMutex`. `fActivatePickLength` is the reach, measured from the new origin.
+
+Proof, on a brahmin corpse at arm's length (`killall`, `player.setpos`). The list is random per run, so the inventory is the measure, with `bLogActivate`:
+
+| Head | Hand | `sHand` | Loot list | A |
+|---|---|---|---|---|
+| away | on it | right | yes | item 4A13F taken |
+| on it | away | head | yes | item 4A13F taken |
+| away | away | right | no | nothing taken |
+| away | on it | head | no | not run |
+
+The game didn't refuse it, unlike NVVR, where the game measured activation from the eye and needed `EyeReach`. Only tried at arm's length: watch for that at the edge of the reach, and on doors.
+The bare prompt, a `RolloverName_tf` that isn't blank, hasn't been seen: the corpse gives the loot list, which is on the overlay at the centre of the view, not on the hand. The button hints come along with `Info` on the right hand.
+
+### Threads
+
+356 is the render thread (world render, Present, `hands::Update`). 584 is the game's update thread (camera update, XInput poll, console tasks, `TESObjectWEAP::Fire`). They take turns. Worker threads run job-list jobs such as the pick.
+
 ### What else changed in input
 
 `PostKey` sets `RI_KEY_E0` for the arrows, Home, End, Page Up and Down, Insert and Delete. `tools/testrun.sh` takes `Section.key=value` and refuses a bare key
-that's in several sections: one test silently turned the pad's B into Tab that way. Fake input: `Hy<degrees>` and `Hp<x>,<y>,<z>` for the head.
+that's in several sections: one test silently turned the pad's B into Tab that way. Fake input: `Hy<degrees>[,<degrees up>]` and `Hp<x>,<y>,<z>` for the head.
 
 ## State at the end of session 2 and what's open
 
@@ -406,8 +450,8 @@ Open, in the order to take them:
    across the room doesn't move the capsule; the stick in Pip-Boy lists and a laser click on a dialogue line are not verified since
    the E0 fix. `bStereo=0` shows a black world with the UI (a debug mode; not caused by `bFreshLayers`).
 3. Phase 4: the gun on the controller, arms to the hands, shots from the muzzle, the HUD on the hands are done and seen in the headset, but only with faked
-   controllers. Left: per-weapon offsets and a config mode, recoil, the laser sight, and the user's check of the grip angle, hand and wrist orientation, handedness,
-   elbows, the HUD pieces' mounts, the per-eye first-person frustum. Floating quest markers on the overlay are placed by the window's camera, so wrong in stereo.
+   controllers. Also done, the same way: grips per weapon with adjust mode, recoil on the gun, activating what the hand points at. The laser sight waits for phase 6's ray casts (NVVR's is off by default too). Left: the user's check of the grip angle, hand and wrist orientation, handedness,
+   elbows, the HUD pieces' mounts, haptics, adjust mode's feel, the per-eye first-person frustum. Floating quest markers on the overlay are placed by the window's camera, so wrong in stereo.
 4. Then FRIK body port (5); ROCK physics, two-hand grip, melee (6); manual
    reloads (7); OpenXR, single-pass stereo, settings menu, left-handed mode, release (8).
 5. A new prefix may need XAudio2, as in fo4-vr-plus `tools/setup_prefix.sh`.
