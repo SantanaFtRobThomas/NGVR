@@ -54,9 +54,19 @@ namespace ngvr::physics
 
         struct Body
         {
-            std::uint32_t id = 0x7FFFFFFF;
+            std::uint32_t   id = 0x7FFFFFFF;
+            RE::hknpShape*  shape = nullptr;   // our own reference, so its address can't come back as another shape's
+            std::uint32_t   filter = 0;
             bool Valid() const { return id != 0x7FFFFFFF; }
         };
+
+        // Whether that slot of the world's body array still holds what we made. A body id is only a slot: anything that emptied the world behind
+        // our back would leave ours empty or someone else's, and driving it would throw a teddy bear about, or worse.
+        bool StillOurs(RE::hknpWorld* a_world, const Body& a_body)
+        {
+            const auto* const body = BodyOf(a_world, a_body.id);
+            return body->m_id.m_value == a_body.id && body->m_shape == a_body.shape && body->m_collisionFilterInfo == a_body.filter;
+        }
 
         // hknpWorld::destroyBodies has no Address Library ID. hknpPhysicsSystem::RemoveFromWorld (2255985) calls it, with the same arguments, at +0xBD.
         bool DestroyBody(RE::hknpWorld* a_world, std::uint32_t a_id)
@@ -116,14 +126,54 @@ namespace ngvr::physics
             createBody(a_world, id, body, RE::hknpWorld::AdditionMode::kAddBodyNow, RE::hknpWorld::AdditionFlagsEnum::kNoFlags);
             Body out;
             out.id = id.m_value;
+            out.shape = shape;
+            out.filter = a_filter;
             return out;
         }
+    }
+
+    namespace
+    {
+        std::mutex g_mutex;     // Update can run on the load thread, as can the messages below
+        bool       g_loading = false;
+
+        // A world held by reference, so its bodies can be taken out of it after the player's left it. Interiors have their own.
+        RE::hkRefPtr<RE::hknpBSWorld> g_world;
+        Body                          g_body[2];
+
+        void DropBodies()
+        {
+            auto* const world = g_world.get();
+            for (auto& body : g_body) {
+                if (!body.Valid()) continue;
+                if (world && StillOurs(world, body)) DestroyBody(world, body.id);
+                else REX::INFO("physics: body {} wasn't ours any more, so it's left alone", body.id);
+                if (body.shape) body.shape->RemoveReference();
+                body = {};
+            }
+            g_world = nullptr;
+        }
+    }
+
+    void OnLoadStarting()
+    {
+        std::scoped_lock lock(g_mutex);
+        g_loading = true;
+        DropBodies();
+    }
+
+    void OnLoadDone()
+    {
+        std::scoped_lock lock(g_mutex);
+        g_loading = false;
     }
 
     void Update()
     {
         const auto& s = GetSettings();
         if (!s.physicsEnabled || !s.physicsHands) return;
+        std::scoped_lock lock(g_mutex);
+        if (g_loading) return;
         auto* const me = RE::PlayerCharacter::GetSingleton();
         auto* const world = WorldOfPlayer();
         if (!me || !world) return;
@@ -144,14 +194,10 @@ namespace ngvr::physics
             }
         }
 
-        // A world held by reference, so its bodies can be taken out of it after the player's left it. Interiors have their own.
-        static RE::hkRefPtr<RE::hknpBSWorld> s_world;
-        static Body s_body[2];
-        if (world != s_world.get()) {
+        if (world != g_world.get()) {
             REX::INFO("physics: a new world {:p}", static_cast<void*>(world));
-            if (auto* const old = s_world.get()) for (auto& body : s_body) if (body.Valid()) DestroyBody(old, body.id);
-            s_world = world;
-            s_body[0] = {}; s_body[1] = {};
+            DropBodies();
+            g_world = world;
         }
 
         // A test's proof: where things of a form are in the player's cell, every two seconds.
@@ -161,6 +207,7 @@ namespace ngvr::physics
                 s_next = now + std::chrono::seconds(2);
                 if (auto* const cell = me->GetParentCell()) {
                     std::string line;
+                    RE::BSAutoLock cellLock{ cell->spinLock };
                     for (const auto& ref : cell->references) {
                         if (!ref) continue;
                         auto* const base = ref->GetObjectReference();
@@ -176,12 +223,18 @@ namespace ngvr::physics
         for (int i = 0; i < 2; ++i) {
             hands::Xform hand;
             if (!hands::WorldHand(i, hand)) continue;
-            if (!s_body[i].Valid()) {
-                s_body[i] = CreateCapsule(world, hand, { 0, 0, 0 }, { s.physicsHandLength, 0, 0 }, s.physicsHandRadius, filter);
-                REX::INFO("physics: hand {}: body {} at ({:.1f} {:.1f} {:.1f}), filter {:#x}", i, s_body[i].id, hand.t.x, hand.t.y, hand.t.z, filter);
+            auto& mine = g_body[i];
+            if (mine.Valid() && !StillOurs(world, mine)) {
+                REX::WARN("physics: hand {}'s body {} isn't ours any more; making another", i, mine.id);
+                if (mine.shape) mine.shape->RemoveReference();
+                mine = {};
+            }
+            if (!mine.Valid()) {
+                mine = CreateCapsule(world, hand, { 0, 0, 0 }, { s.physicsHandLength, 0, 0 }, s.physicsHandRadius, filter);
+                REX::INFO("physics: hand {}: body {} at ({:.1f} {:.1f} {:.1f}), filter {:#x}", i, mine.id, hand.t.x, hand.t.y, hand.t.z, filter);
                 continue;
             }
-            auto* const body = BodyOf(world, s_body[i].id);
+            auto* const body = BodyOf(world, mine.id);
             const auto& t = body->m_transform;
             const m::Vec3 at{ t.m_translation[0], t.m_translation[1], t.m_translation[2] };
             const m::Mat3 rot = m::FromColumns(
@@ -190,13 +243,13 @@ namespace ngvr::physics
                 { t.m_rotation.m_col[2][0], t.m_rotation.m_col[2][1], t.m_rotation.m_col[2][2] });
             const hands::Xform target = InHavok(hand);
             if (m::Length(m::Sub(target.t, at)) > s.physicsSnap * kHavokPerUnit) {
-                world->SetBodyVelocity(IdOf(s_body[i].id), ToHk({}), ToHk({}));
-                TeleportBody(world, s_body[i].id, target);
+                world->SetBodyVelocity(IdOf(mine.id), ToHk({}), ToHk({}));
+                TeleportBody(world, mine.id, target);
                 continue;
             }
             const Velocities v = DriveTo(at, rot, target.t, target.r, std::max(dt, 1e-3f), s.physicsMostSpeed * kHavokPerUnit);
-            world->ActivateBody(IdOf(s_body[i].id));
-            world->SetBodyVelocity(IdOf(s_body[i].id), ToHk(v.linear), ToHk(v.angular));
+            world->ActivateBody(IdOf(mine.id));
+            world->SetBodyVelocity(IdOf(mine.id), ToHk(v.linear), ToHk(v.angular));
             if (s.physicsLog) {
                 static int s_said = 0;
                 if (++s_said % 240 == 0) REX::INFO("physics: hand {}: wanted ({:.1f} {:.1f} {:.1f}) body ({:.1f} {:.1f} {:.1f})", i, hand.t.x, hand.t.y, hand.t.z, at.x / kHavokPerUnit, at.y / kHavokPerUnit, at.z / kHavokPerUnit);

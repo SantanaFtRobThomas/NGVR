@@ -11,6 +11,8 @@
 //
 // The arm solve follows the idea of FRIK's Skeleton::setArms (Fallout 4 VR Body, GPL-3.0); see HandLogic.h.
 #include "Hands.h"
+
+#include "GameState.h"
 #include "BoneTree.h"
 #include "Camera.h"
 #include "Config.h"
@@ -30,6 +32,7 @@ namespace ngvr::hands
         struct Bones
         {
             RE::BSFlattenedBoneTree* tree = nullptr;
+            int boneCount = 0;
             Arm arm[2];
             int camera = -1, weapon = -1;
             int finger[2][5][3];   // a side's thumb to little finger, base to tip; -1 if it's not there
@@ -39,9 +42,10 @@ namespace ngvr::hands
         Bones& BonesOf(RE::BSFlattenedBoneTree* a_tree)
         {
             static Bones s;
-            if (s.tree == a_tree) return s;
+            if (s.tree == a_tree && s.boneCount == a_tree->boneCount) return s;   // a load can put another kind of skeleton at the same address
             s = {};
             s.tree = a_tree;
+            s.boneCount = a_tree->boneCount;
             s.camera = FindBone(a_tree, "Camera");
             for (int side = 0; side < 2; ++side) {
                 for (int f = 0; f < 5; ++f) {
@@ -421,6 +425,7 @@ namespace ngvr::hands
     {
         g_active = false;
         g_targets = {};
+        if (g_gameLoading) return;
         const auto& s = GetSettings();
         if (!s.handsEnabled || !a_frame.head.valid) return;
         auto* player = RE::PlayerCharacter::GetSingleton();

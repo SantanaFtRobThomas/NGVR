@@ -4,6 +4,8 @@
 // the world, so those show where the two overlap. See HANDOFF, "The body".
 #include "Body.h"
 
+#include "GameState.h"
+
 #include "BodyLogic.h"
 #include "BoneTree.h"
 #include "Camera.h"
@@ -20,7 +22,7 @@ namespace ngvr::body
         struct Bones
         {
             RE::BSFlattenedBoneTree* tree = nullptr;
-            RE::NiAVObject* face = nullptr;
+            int boneCount = 0;
             hands::Arm arm[2];
             int weapon = -1;
             float eyes = 0;   // the camera bone's height in the model, at its own size
@@ -43,21 +45,20 @@ namespace ngvr::body
         Bones& BonesOf(RE::NiAVObject* a_third, RE::BSFlattenedBoneTree* a_tree)
         {
             auto& s = g_bones;
-            if (s.tree == a_tree) return s;
-            static RE::BSFixedString s_face{ "BSFaceGenNiNodeSkinned" };
+            // The address alone won't do: a load can free one skeleton and allocate a different kind in its place.
+            if (s.tree == a_tree && s.boneCount == a_tree->boneCount) return s;
             static std::map<int, Bones> s_kinds;
             auto* const me = RE::PlayerCharacter::GetSingleton();
             const int kind = a_tree->boneCount * 2 + (me && me->GetSex() == RE::SEX::kFemale ? 1 : 0);
             if (const auto seen = s_kinds.find(kind); seen != s_kinds.end()) {
                 s = seen->second;
                 s.tree = a_tree;
-                s.face = a_third->GetObjectByName(s_face);
                 REX::INFO("body: a skeleton of {} bones again, at the rest pose it first had", a_tree->boneCount);
                 return s;
             }
             s = {};
             s.tree = a_tree;
-            s.face = a_third->GetObjectByName(s_face);
+            s.boneCount = a_tree->boneCount;
             for (int i = 0; i < 2; ++i) s.arm[i] = hands::ArmOf(a_tree, i);
             s.weapon = hands::FindBone(a_tree, "Weapon");
             s.spine1 = hands::FindBone(a_tree, "SPINE1"); s.spine2 = hands::FindBone(a_tree, "SPINE2"); s.neck = hands::FindBone(a_tree, "Neck"); s.head = hands::FindBone(a_tree, "Head");
@@ -94,7 +95,7 @@ namespace ngvr::body
                 const m::Vec3 head = hands::Apply(hands::Inverse(hands::ToXform(a_third->world)), hands::WorldOf(a_tree, s.head).t);
                 s.eyes = EyesOf(onRoot, head, 20);
             } else if (camera >= 0) s.eyes = hands::LocalOf(a_tree, camera).t.z;
-            REX::INFO("body: a skeleton of {} bones; arms {} and {}; {} head, weapon bone {}", a_tree->boneCount, s.arm[0].upper, s.arm[1].upper, s.face ? "a" : "no", s.weapon);
+            REX::INFO("body: a skeleton of {} bones; arms {} and {}; {} head, weapon bone {}", a_tree->boneCount, s.arm[0].upper, s.arm[1].upper, a_third->GetObjectByName(RE::BSFixedString{ "BSFaceGenNiNodeSkinned" }) ? "a" : "no", s.weapon);
             s_kinds[kind] = s;
             return s;
         }
@@ -133,10 +134,12 @@ namespace ngvr::body
         }
 
         // What's worn in the listed biped slots (armor slot numbers less 30): the camera is inside a helmet as much as a head.
-        void ShowHeadParts(RE::Actor* a_me, RE::NiAVObject* a_third, const Bones& a_b, bool a_show)
+        void ShowHeadParts(RE::Actor* a_me, RE::NiAVObject* a_third, bool a_show)
         {
             const auto& s = GetSettings();
-            Show(a_b.face, a_show);
+            // Looked up each time and never kept: the game replaces the face behind our back, and a load frees it. Keeping it crashed on loading a save.
+            static RE::BSFixedString s_face{ "BSFaceGenNiNodeSkinned" };
+            Show(a_third->GetObjectByName(s_face), a_show);
             if (auto* biped = a_me->biped.get()) {
                 for (const int slot : s.bodyHideSlots) {
                     const int index = slot - 30;
@@ -168,6 +171,7 @@ namespace ngvr::body
 
     void Update()
     {
+        if (g_gameLoading) return;
         if (!GetSettings().bodyEnabled) return;
         if (!GetSettings().dumpBody) { UpdateBody(); return; }
         const auto from = std::chrono::steady_clock::now();
@@ -197,7 +201,7 @@ namespace ngvr::body
             if (s_shown) {
                 s_shown = false;
                 if (g_bones.tree == tree) {   // a new skeleton has nothing hidden on it
-                    ShowHeadParts(me, third, g_bones, true);
+                    ShowHeadParts(me, third, true);
                     Show(WeaponOf(g_bones), true);
                 }
                 // The game shows it when the camera goes outside, and hasn't hidden it again for a state that stays inside.
@@ -214,7 +218,7 @@ namespace ngvr::body
         s_shown = true;
         auto& bones = BonesOf(third, tree);
         Show(third, true);
-        ShowHeadParts(me, third, bones, !s.bodyHideHead || s.bodySelfieMetres > 0);   // a selfie looks at it from outside
+        ShowHeadParts(me, third, !s.bodyHideHead || s.bodySelfieMetres > 0);   // a selfie looks at it from outside
         Show(WeaponOf(bones), !s.bodyHideWeapon);
 
         const auto& at = hands::LastTargets();

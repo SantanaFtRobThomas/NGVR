@@ -39,10 +39,12 @@ if [ "${NGVR_NESTED:-1}" = 1 ]; then
 else
     ./tools/launch_fo4.sh > "logs/launch-$NAME.out" 2>&1 &
 fi
-shot=0
+shot=0; seen=0
 for i in $(seq 1 240); do
     if [ $shot = 0 ] && grep -q "stereo: dumped" "$L" 2>/dev/null; then sleep 1; ( [ -f "$NESTED_ENV" ] && { set -a; . "$NESTED_ENV"; set +a; }; ./tools/shot.sh "$NAME-window" ) >/dev/null 2>&1 && shot=1; fi
     grep -q 'debug: .*quitting' "$L" 2>/dev/null && break
+    # A game that's gone without saying it's quitting has crashed: don't wait out the rest.
+    if pgrep -f '^Z:.*Fallout4\.exe' >/dev/null; then seen=1; elif [ "$seen" = 1 ]; then echo "$NAME: THE GAME DIED after $i s; log ends: $(tail -1 "$L" | cut -c1-120)"; break; fi
     sleep 1
 done
 for i in $(seq 1 60); do pgrep -f '^Z:.*Fallout4\.exe' >/dev/null || break; sleep 1; done

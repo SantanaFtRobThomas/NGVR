@@ -23,6 +23,9 @@ by session), `tools/` (launcher, Address Library reader), `src/` (the plugin), `
 - Unattended test: launch in the background, poll `NGVR.log` for a marker line, `pkill -f '^Z:\\.*Fallout4\.exe'`.
 - Window shot of the game alone: `xprop -root _NET_CLIENT_LIST`, the window with WM_CLASS `steam_app_377160`, `import -window`.
 
+## When the game dies in a test
+`tools/testrun.sh` notices (`THE GAME DIED`) and stops waiting. For where, run with `PROTON_LOG=1 PROTON_LOG_DIR=$PWD/logs` in the environment: `logs/steam-377160.log` then has the fault and a backtrace, as `grep -E "c0000005 \(|virtual_unwind backtrace" logs/steam-377160.log`. `objdump -d -M intel --start-address=0x1800XXXXX build/Release/NGVR.dll` reads the plugin's side. A null global at 0x1404cb273 on `qqq`, after the quit line, is the game shutting down and isn't a crash that matters.
+
 ## Test cells
 `coc` names that exist (CELL EDIDs, read from Fallout4.esm with the records decompressed; most exterior cells are
 `<Place>Ext`): `SanctuaryExt` (light), `ConcordExt`, `LexingtonExt`, `CorvegaAssemblyPlantExt`, `CambridgePDExt`,
@@ -447,6 +450,10 @@ The throw is exaggerated: fake input moves in 0.05 s steps, and each step become
 **A bare body.** It's `hknpWorld::CreateBody` and `CreateMotion` called raw, since CommonLib's wrappers return a reference to their own local. `m_userData` is 0, so `bhkNPCollisionObject::Getbhk` returns null for it, and game code that doesn't check could crash on a contact. Nothing has crashed yet, with bears. ROCK wraps its bodies in `bhkPhysicsSystem` and `bhkNPCollisionObject`; that's the route if a crash shows it's needed (IDs: 2278008, 2277912, `AddToWorld` virtual 0x2E).
 
 **World changes.** Interiors have their own world. The old world is held by `hkRefPtr`, so its bodies can still be destroyed after the player leaves it. `destroyBodies` has no Address Library ID: `DestroyBody` reads the call at 2255985 + 0xBD and checks the byte is 0xE8.
+
+**Loads.** A load keeps the same world object, the same address, and rebuilds its slots: hands that were bodies 3451 and 3452 come back as 66 and 67. So a body id means nothing across a load. `OnLoadStarting` (F4SE's PreLoadGame) destroys the bodies before the load touches them, and none are made until PostLoadGame or NewGame. `StillOurs` checks id, shape and filter on the slot every frame, as a second line for whatever else might empty a world.
+
+**Nothing touches the scene during a load.** `g_gameLoading` in `GameState.h` runs from PreLoadGame to PostLoadGame. The load thread frees the player's 3D while the render thread carries on presenting a loading screen, so `body::Update` and `hands::Update` return at once. Without this, 4 of 6 runs of `save X; load X` died, in the body code: the cached face node had been freed (`SetAppCulled` on an object with no vtable). A skeleton is now known by address and bone count, because a load can put another kind at the same address, and the face is looked up each frame, never kept.
 
 **Licence.** This is ROCK's design and none of its code. See PLAN section 2: ROCK is GPL-3.0-only, FRIK reads as version 3 only, so the released whole is GPL-3.0.
 

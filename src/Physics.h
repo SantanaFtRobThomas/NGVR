@@ -5,4 +5,8 @@ namespace ngvr::physics
 {
     // Each frame, on the game's update thread.
     void Update();
+
+    // A load empties the worlds behind our back, so the bodies go first and none come back until it's over.
+    void OnLoadStarting();
+    void OnLoadDone();
 }

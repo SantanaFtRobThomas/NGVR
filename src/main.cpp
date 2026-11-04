@@ -3,6 +3,7 @@
 #include "Config.h"
 #include "ConfigLogic.h"
 #include "Debug.h"
+#include "GameState.h"
 #include "GameSpeed.h"
 #include "Headset.h"
 #include "Input.h"
@@ -10,6 +11,7 @@
 #include "Hands.h"
 #include "RenderTargets.h"
 #include "Stereo.h"
+#include "Physics.h"
 
 F4SE_PLUGIN_VERSION = []() noexcept {
     F4SE::PluginVersionData v{};
@@ -74,13 +76,22 @@ namespace
             }
             break;
         }
+        case F4SE::MessagingInterface::kPreLoadGame:
+            REX::INFO("message: PreLoadGame");
+            ngvr::g_gameLoading = true;
+            ngvr::physics::OnLoadStarting();
+            break;
         case F4SE::MessagingInterface::kPostLoadGame:
             REX::INFO("message: PostLoadGame");
+            ngvr::g_gameLoading = false;
+            ngvr::physics::OnLoadDone();
             ngvr::DebugGameLoaded();
             if (ngvr::GetSettings().recentreOnLoad) ngvr::RequestRecentre();
             break;
         case F4SE::MessagingInterface::kNewGame:
             REX::INFO("message: NewGame");
+            ngvr::g_gameLoading = false;
+            ngvr::physics::OnLoadDone();
             ngvr::DebugGameLoaded();
             if (ngvr::GetSettings().recentreOnLoad) ngvr::RequestRecentre();
             break;
