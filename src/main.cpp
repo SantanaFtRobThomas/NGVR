@@ -1,5 +1,8 @@
 // main.cpp - NGVR plugin entry: version data for F4SE, initialisation, and the F4SE message listener.
+#include "Camera.h"
 #include "Config.h"
+#include "Headset.h"
+#include "Stereo.h"
 
 F4SE_PLUGIN_VERSION = []() noexcept {
     F4SE::PluginVersionData v{};
@@ -30,6 +33,10 @@ namespace
             REX::INFO("message: GameDataReady; Main {:p} hwnd {:p}, PlayerCamera {:p}, RendererData {:p} device {:p} swapchain {:p}",
                 static_cast<const void*>(main), main ? static_cast<void*>(main->hwnd) : nullptr, static_cast<const void*>(cam),
                 static_cast<const void*>(rd), rd ? static_cast<void*>(rd->device) : nullptr, rd ? static_cast<void*>(rd->renderWindow[0].swapChain) : nullptr);
+            if (ngvr::InitHeadset()) {
+                ngvr::InstallPresentHook();
+                ngvr::InstallCameraHook();
+            }
             break;
         }
         case F4SE::MessagingInterface::kPostLoadGame:

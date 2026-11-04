@@ -1,0 +1,51 @@
+#include "Debug.h"
+#include "Config.h"
+
+namespace ngvr
+{
+    namespace
+    {
+        std::atomic<bool>     g_started{ false }, g_quit{ false };
+        std::atomic<int>      g_menuFrames{ 0 };
+        std::chrono::steady_clock::time_point g_startTime;
+
+        void RunCommands(const std::string& a_list)
+        {
+            std::string_view rest = a_list;
+            while (!rest.empty()) {
+                const auto semi = rest.find(';');
+                auto cmd = config::trim(rest.substr(0, semi));
+                rest.remove_prefix(semi == std::string_view::npos ? rest.size() : semi + 1);
+                if (cmd.empty()) continue;
+                REX::INFO("debug: console '{}'", cmd);
+                RE::Console::ExecuteCommand(std::string(cmd).c_str());
+            }
+        }
+    }
+
+    void DebugFrame()
+    {
+        const auto& s = GetSettings();
+        if (s.startupCommands.empty() && s.quitAfterSeconds <= 0) return;
+        auto* task = F4SE::GetTaskInterface();
+        if (!task) return;
+        if (!g_started) {
+            auto* ui = RE::UI::GetSingleton();
+            if (!ui || !ui->GetMenuOpen(RE::BSFixedString("MainMenu"))) { g_menuFrames = 0; return; }
+            if (++g_menuFrames < s.startupDelayFrames) return;
+            g_started = true;
+            g_startTime = std::chrono::steady_clock::now();
+            REX::INFO("debug: main menu up for {} frames; running [Debug] sStartupCommands", s.startupDelayFrames);
+            task->AddTask([cmds = s.startupCommands] { RunCommands(cmds); });
+            return;
+        }
+        if (s.quitAfterSeconds > 0 && !g_quit) {
+            const auto elapsed = std::chrono::duration<float>(std::chrono::steady_clock::now() - g_startTime).count();
+            if (elapsed >= s.quitAfterSeconds) {
+                g_quit = true;
+                REX::INFO("debug: {:.0f} s since the startup commands; quitting (qqq)", elapsed);
+                task->AddTask([] { RE::Console::ExecuteCommand("qqq"); });
+            }
+        }
+    }
+}

@@ -25,7 +25,14 @@ namespace ngvr
             s.headTracking = r.getBool("Camera", "bHeadTracking", s.headTracking);
             s.heightOffset = r.getFloat("Camera", "fHeightOffset", s.heightOffset);
             s.worldScale = r.getFloat("Camera", "fWorldScale", s.worldScale);
+            s.cameraForwardAxis = r.getInt("Camera", "iForwardAxis", s.cameraForwardAxis);
+            s.cameraUpAxis = r.getInt("Camera", "iUpAxis", s.cameraUpAxis);
+            s.cameraRightAxis = r.getInt("Camera", "iRightAxis", s.cameraRightAxis);
             s.fakeHeadset = r.getBool("Debug", "bFakeHeadset", s.fakeHeadset);
+            s.logCamera = r.getBool("Debug", "bLogCamera", s.logCamera);
+            s.startupCommands = r.getString("Debug", "sStartupCommands", s.startupCommands);
+            s.startupDelayFrames = r.getInt("Debug", "iStartupDelayFrames", s.startupDelayFrames);
+            s.quitAfterSeconds = r.getFloat("Debug", "fQuitAfterSeconds", s.quitAfterSeconds);
             return s;
         }
     }

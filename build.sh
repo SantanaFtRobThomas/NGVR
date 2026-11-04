@@ -16,7 +16,7 @@ fi
 cmake --build "$B"
 (cd "$B" && ctest --output-on-failure)
 if [ "$INSTALL" = 1 ]; then
-  if pgrep -f 'Fallout4\.exe' >/dev/null; then echo "game is running: not installing" >&2; exit 1; fi
+  if pgrep -f '^Z:.*Fallout4\.exe' >/dev/null; then echo "game is running: not installing" >&2; exit 1; fi
   install -m644 "$B/NGVR.dll" "$GAME/Data/F4SE/Plugins/NGVR.dll"
   [ -f "$B/NGVR.pdb" ] && install -m644 "$B/NGVR.pdb" "$GAME/Data/F4SE/Plugins/NGVR.pdb"
   [ -f "$GAME/Data/F4SE/Plugins/NGVR.ini" ] || install -m644 NGVR.ini "$GAME/Data/F4SE/Plugins/NGVR.ini"

@@ -1,0 +1,167 @@
+// HeadsetOpenVR.cpp - the OpenVR (SteamVR) backend. openvr_api.dll must be next to Fallout4.exe (build.sh --install puts
+// Valve's own copy there, BSD-3). Under Proton the loader reaches SteamVR through Proton's vrclient bridge.
+#include "Headset.h"
+#include "Config.h"
+
+#include <openvr.h>
+
+namespace ngvr
+{
+    namespace
+    {
+        class OpenVRHeadset final : public Headset
+        {
+        public:
+            bool Init(std::string& a_error) override
+            {
+                REX::INFO("openvr: checking the runtime");
+                if (!vr::VR_IsRuntimeInstalled()) { a_error = "no OpenVR runtime installed"; return false; }
+                char path[512]{};
+                std::uint32_t need = 0;
+                vr::VR_GetRuntimePath(path, sizeof path, &need);
+                REX::INFO("openvr: runtime at '{}'; checking for a headset", path);
+                if (!vr::VR_IsHmdPresent()) { a_error = "no headset present"; return false; }
+                REX::INFO("openvr: headset present; VR_Init(Scene)");
+                vr::EVRInitError err = vr::VRInitError_None;
+                m_system = vr::VR_Init(&err, vr::VRApplication_Scene);
+                REX::INFO("openvr: VR_Init returned {} ({})", static_cast<int>(err), static_cast<void*>(m_system));
+                if (err != vr::VRInitError_None || !m_system) {
+                    a_error = vr::VR_GetVRInitErrorAsEnglishDescription(err);
+                    m_system = nullptr;
+                    return false;
+                }
+                m_compositor = vr::VRCompositor();
+                if (!m_compositor) { a_error = "no compositor"; Shutdown(); return false; }
+                m_system->GetRecommendedRenderTargetSize(&m_width, &m_height);
+                for (int i = 0; i < 2; ++i) {
+                    const auto eye = i == 0 ? vr::Eye_Left : vr::Eye_Right;
+                    m_system->GetProjectionRaw(eye, &m_eye[i].left, &m_eye[i].right, &m_eye[i].top, &m_eye[i].bottom);
+                    const auto m = m_system->GetEyeToHeadTransform(eye);
+                    std::memcpy(m_eye[i].toHead, m.m, sizeof m.m);
+                }
+                m_hz = m_system->GetFloatTrackedDeviceProperty(vr::k_unTrackedDeviceIndex_Hmd, vr::Prop_DisplayFrequency_Float);
+                char model[128]{}, driver[128]{};
+                m_system->GetStringTrackedDeviceProperty(vr::k_unTrackedDeviceIndex_Hmd, vr::Prop_ModelNumber_String, model, sizeof model);
+                m_system->GetStringTrackedDeviceProperty(vr::k_unTrackedDeviceIndex_Hmd, vr::Prop_TrackingSystemName_String, driver, sizeof driver);
+                REX::INFO("openvr: {} on {}; {}x{} per eye, {} Hz; left eye tangents l {} r {} t {} b {}, ipd offset x {:.4f} m",
+                    model, driver, m_width, m_height, m_hz, m_eye[0].left, m_eye[0].right, m_eye[0].top, m_eye[0].bottom, m_eye[0].toHead[0][3]);
+                return true;
+            }
+
+            void Shutdown() override
+            {
+                if (m_system) { vr::VR_Shutdown(); m_system = nullptr; m_compositor = nullptr; }
+            }
+
+            void RecommendedSize(std::uint32_t& a_w, std::uint32_t& a_h) const override { a_w = m_width; a_h = m_height; }
+            const EyeInfo& Eye(int a_index) const override { return m_eye[a_index & 1]; }
+            float RefreshHz() const override { return m_hz; }
+            const char* Name() const override { return "openvr"; }
+
+            Pose WaitPose() override
+            {
+                Pose out;
+                if (!m_compositor) return out;
+                vr::TrackedDevicePose_t poses[vr::k_unMaxTrackedDeviceCount];
+                const auto e = m_compositor->WaitGetPoses(poses, vr::k_unMaxTrackedDeviceCount, nullptr, 0);
+                if (e != vr::VRCompositorError_None) {
+                    if (m_waitErrors++ < 5) REX::WARN("openvr: WaitGetPoses error {}", static_cast<int>(e));
+                    return out;
+                }
+                const auto& hmd = poses[vr::k_unTrackedDeviceIndex_Hmd];
+                if (!hmd.bPoseIsValid) return out;
+                const auto& m = hmd.mDeviceToAbsoluteTracking.m;
+                out.valid = true;
+                for (int r = 0; r < 3; ++r) {
+                    out.pos[r] = m[r][3];
+                    for (int c = 0; c < 3; ++c) out.rot[r][c] = m[r][c];
+                }
+                return out;
+            }
+
+            bool Submit(ID3D11Texture2D* a_left, ID3D11Texture2D* a_right) override
+            {
+                if (!m_compositor) return false;
+                vr::Texture_t left{ a_left, vr::TextureType_DirectX, vr::ColorSpace_Gamma };
+                vr::Texture_t right{ a_right, vr::TextureType_DirectX, vr::ColorSpace_Gamma };
+                const auto e1 = m_compositor->Submit(vr::Eye_Left, &left);
+                const auto e2 = m_compositor->Submit(vr::Eye_Right, &right);
+                if ((e1 != vr::VRCompositorError_None || e2 != vr::VRCompositorError_None) && m_submitErrors++ < 5)
+                    REX::WARN("openvr: Submit errors {} {}", static_cast<int>(e1), static_cast<int>(e2));
+                return e1 == vr::VRCompositorError_None && e2 == vr::VRCompositorError_None;
+            }
+
+        private:
+            vr::IVRSystem*     m_system = nullptr;
+            vr::IVRCompositor* m_compositor = nullptr;
+            std::uint32_t      m_width = 0, m_height = 0;
+            float              m_hz = 0;
+            EyeInfo            m_eye[2]{};
+            int                m_waitErrors = 0, m_submitErrors = 0;
+        };
+
+        // [Debug] bFakeHeadset=1: no runtime, a fixed pose and a made-up eye, so the whole path runs unattended.
+        class FakeHeadset final : public Headset
+        {
+        public:
+            bool Init(std::string&) override
+            {
+                for (auto& e : m_eye) {
+                    e = EyeInfo{ -1.0f, 1.0f, -1.0f, 1.0f, { { 1, 0, 0, 0 }, { 0, 1, 0, 0 }, { 0, 0, 1, 0 } } };
+                }
+                m_eye[0].toHead[0][3] = -0.032f;
+                m_eye[1].toHead[0][3] = 0.032f;
+                REX::INFO("fake headset: 1600x1600 per eye, 72 Hz, looking 20 degrees to the left");
+                return true;
+            }
+            void Shutdown() override {}
+            void RecommendedSize(std::uint32_t& a_w, std::uint32_t& a_h) const override { a_w = 1600; a_h = 1600; }
+            const EyeInfo& Eye(int a_index) const override { return m_eye[a_index & 1]; }
+            float RefreshHz() const override { return 72.0f; }
+            const char* Name() const override { return "fake"; }
+            Pose WaitPose() override
+            {
+                Pose p; p.valid = true;
+                p.pos[1] = 1.6f;
+                const float a = 20.0f * 3.14159265f / 180.0f, c = std::cos(a), s = std::sin(a);
+                // yaw about y: a rotation of +a turns the headset's forward (-z) towards -x, which is to its left
+                float r[3][3]{ { c, 0, s }, { 0, 1, 0 }, { -s, 0, c } };
+                std::memcpy(p.rot, r, sizeof r);
+                return p;
+            }
+            bool Submit(ID3D11Texture2D*, ID3D11Texture2D*) override { return true; }
+        private:
+            EyeInfo m_eye[2]{};
+        };
+
+        Headset* g_headset = nullptr;
+    }
+
+    Headset* GetHeadset() { return g_headset; }
+
+    bool InitHeadset()
+    {
+        const auto& s = GetSettings();
+        if (!s.vrEnabled) { REX::INFO("headset: [VR] bEnabled=0, staying flat"); return false; }
+        static OpenVRHeadset openvr;
+        static FakeHeadset fake;
+        Headset* chosen = nullptr;
+        if (s.fakeHeadset) chosen = &fake;
+        else if (s.backend == "openvr") chosen = &openvr;
+        else if (s.backend == "none") { REX::INFO("headset: [VR] sBackend=none, staying flat"); return false; }
+        else { REX::ERROR("headset: unknown [VR] sBackend '{}' (openvr or none)", s.backend); return false; }
+        std::string error;
+        if (!chosen->Init(error)) {
+            REX::ERROR("headset: {} failed: {}{}", chosen->Name(), error, s.requireHeadset ? " (bRequireHeadset=1)" : ", carrying on flat");
+            if (s.requireHeadset) REX::FAIL("NGVR: the headset is required ([VR] bRequireHeadset=1) and {} failed: {}", chosen->Name(), error);
+            return false;
+        }
+        g_headset = chosen;
+        return true;
+    }
+
+    void ShutdownHeadset()
+    {
+        if (g_headset) { g_headset->Shutdown(); g_headset = nullptr; }
+    }
+}
