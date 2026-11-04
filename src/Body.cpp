@@ -9,6 +9,7 @@
 #include "Camera.h"
 #include "Config.h"
 #include "Hands.h"
+#include "Rays.h"
 
 namespace ngvr::body
 {
@@ -28,7 +29,7 @@ namespace ngvr::body
             // As first seen, which the game's animation doesn't touch again while you're in first person. The legs start from here each frame.
             hands::Xform comRest, thighRest[2], calfRest[2], footRest[2];
             int spine1 = -1, spine2 = -1, neck = -1, head = -1;
-            hands::Xform spine1Rest, spine2Rest;
+            hands::Xform spine1Rest, spine2Rest, headRest;
             m::Vec3 neckOnRoot;
             hands::Xform footOnRoot[2];   // where each foot stands, on the root
             bool legs = false;
@@ -63,6 +64,7 @@ namespace ngvr::body
             if (s.spine1 >= 0 && s.spine2 >= 0 && s.neck >= 0) {
                 s.spine1Rest = hands::LocalOf(a_tree, s.spine1);
                 s.spine2Rest = hands::LocalOf(a_tree, s.spine2);
+                if (s.head >= 0) s.headRest = hands::LocalOf(a_tree, s.head);
                 s.neckOnRoot = hands::Apply(hands::Inverse(hands::ToXform(a_third->world)), hands::WorldOf(a_tree, s.neck).t);
             }
             const auto bone = [&](const char* a_name) { const int i = hands::FindBone(a_tree, a_name); return i < 0 ? hands::Xform{} : hands::WorldOf(a_tree, i); };
@@ -267,11 +269,13 @@ namespace ngvr::body
             if (bones.spine1 >= 0 && bones.spine2 >= 0) {
                 hands::PutLocal(tree, bones.spine1, bones.spine1Rest);
                 hands::PutLocal(tree, bones.spine2, bones.spine2Rest);
+                if (bones.head >= 0) hands::PutLocal(tree, bones.head, bones.headRest);   // or the turn to the gaze below adds up, frame on frame
             }
             // The hips drop for a head below the model's eyes.
+            static float s_hipDrop = 0;
             const float crouch = CrouchOf(at.head.z - s.bodyUp, bones.eyes * s_scale, s.bodyCrouchMost);
             auto com = bones.comRest;
-            com.t.z -= crouch / s_scale;
+            com.t.z -= (crouch + s_hipDrop) / s_scale;
             hands::PutLocal(tree, bones.com, com);
             third->UpdateDownwardPass(data, 0);
 
@@ -287,7 +291,23 @@ namespace ngvr::body
             }
             m::Vec3 rest[2];
             for (int i = 0; i < 2; ++i) rest[i] = hands::Apply(placed, bones.footOnRoot[i].t);
+            if (s.bodyFeetOnGround) {
+                // On the ground under where the step lands. rest's height above the ground, the ankle's, stays.
+                const float ahead = StepSeconds(m::Length(s_velocity), s.bodyWalk) * 0.5f;
+                for (int i = 0; i < 2; ++i) {
+                    const m::Vec3 lands = m::Add(rest[i], m::Scale(s_velocity, ahead));
+                    const auto hit = rays::Cast({ lands.x, lands.y, placed.t.z + s.bodyFootRayUp }, { lands.x, lands.y, placed.t.z - s.bodyFootRayDown }, rays::kPath);
+                    rest[i].z += GroundAbove(hit.hit, hit.point.z, placed.t.z, s.bodyFootMost);
+                    if (s.dumpBody) {
+                        static int s_said = 0;
+                        if (++s_said % 120 < 2) REX::INFO("body: foot {} at z {:.1f}, body {:.1f}: ground {:.1f} layer {} hit {}", i, s_walk.foot[i].at.z, placed.t.z, hit.point.z, hit.layer, hit.hit);
+                    }
+                }
+            }
             StepFeet(s_walk, rest, s_velocity, dt, s.bodyWalk);
+            // For next frame's hips, smoothly: the lower foot's distance below where it would stand on a flat floor.
+            const float below = std::max(hands::Apply(placed, bones.footOnRoot[0].t).z - s_walk.foot[0].at.z, hands::Apply(placed, bones.footOnRoot[1].t).z - s_walk.foot[1].at.z);
+            s_hipDrop += (HipDrop(s.bodyFeetOnGround ? below : 0, s.bodyHipDropMost) - s_hipDrop) * std::min(dt * 8, 1.0f);
             const m::Vec3 forward = m::Mul(root.r, m::Vec3{ 0, 1, 0 });
             const m::Vec3 right = m::Mul(root.r, m::Vec3{ 1, 0, 0 });
             for (int i = 0; i < 2; ++i) {

@@ -145,5 +145,16 @@ int main()
         CHECK(Near(EyesOf({ 0.6f, -0.9f, 140.9f }, { -2.4f, -2.4f, 138.2f }, 20), 140.9f));
         CHECK(Near(EyesOf({ -52.3f, -108.9f, 111.8f }, { 4.4f, 0.1f, 119.3f }, 20), 119.3f));
     }
+    {
+        // A foot meets the ground it can reach, and leaves a ledge or a gap alone.
+        CHECK(Near(GroundAbove(true, 112, 100, 30), 12.0f));
+        CHECK(Near(GroundAbove(true, 88, 100, 30), -12.0f));
+        CHECK(Near(GroundAbove(true, 200, 100, 30), 0.0f));
+        CHECK(Near(GroundAbove(false, 112, 100, 30), 0.0f));
+        // The hips go down only for a foot below the body, and only so far.
+        CHECK(Near(HipDrop(-5, 20), 0.0f));
+        CHECK(Near(HipDrop(7, 20), 7.0f));
+        CHECK(Near(HipDrop(50, 20), 20.0f));
+    }
     return 0;
 }

@@ -161,5 +161,56 @@ int main()
             CHECK(difference > 0.01f);
         }
     }
+    {
+        // Two hands: a gun along +y, 40 long, at the origin.
+        using namespace ngvr::hands;
+        Xform gun;
+        TwoHandSettings s;
+        s.seconds = 0;
+        TwoHand two;
+        // Not close enough to take hold.
+        StepTwoHand(two, true, gun, 40, { 20, 20, 0 }, 0.01f, s);
+        CHECK(!two.on);
+        // The grip has to be pressed in reach: already held doesn't count.
+        StepTwoHand(two, true, gun, 40, { 2, 20, 0 }, 0.01f, s);
+        CHECK(!two.on);
+        StepTwoHand(two, false, gun, 40, { 2, 20, 0 }, 0.01f, s);
+        StepTwoHand(two, true, gun, 40, { 2, 20, 0 }, 0.01f, s);
+        CHECK(two.on);
+        CHECK(Near(two.weight, 1.0f));
+        CHECK(Near(two.held, m::Vec3{ 0, 20, 0 }));
+        // The barrel goes through the off hand, and the gun stays at the main hand.
+        const m::Vec3 palm{ 20, 20, 0 };
+        const Xform held = HeldByTwo(gun, two, palm);
+        CHECK(Near(held.t, gun.t));
+        CHECK(Near(m::Column(held.r, 1), m::Normalized(palm)));
+        // A level turn leaves the gun's up where it was: the main hand's roll stays.
+        CHECK(Near(m::Column(held.r, 2), m::Vec3{ 0, 0, 1 }));
+        // Hands too far apart let go, and so does the grip.
+        StepTwoHand(two, true, gun, 40, { 0, 100, 0 }, 0.01f, s);
+        CHECK(!two.on);
+        CHECK(Near(two.weight, 0.0f));
+        CHECK(Near(HeldByTwo(gun, two, palm).r.m[0][0], gun.r.m[0][0]));
+        two = {};
+        StepTwoHand(two, true, gun, 40, { 2, 20, 0 }, 0.01f, s);
+        CHECK(two.on);
+        StepTwoHand(two, false, gun, 40, { 2, 20, 0 }, 0.01f, s);
+        CHECK(!two.on);
+        // Toggled: the press takes hold, letting go of the grip doesn't let go of the gun, and the next press does.
+        s.toggle = true;
+        two = {};
+        StepTwoHand(two, true, gun, 40, { 2, 20, 0 }, 0.01f, s);
+        StepTwoHand(two, false, gun, 40, { 2, 20, 0 }, 0.01f, s);
+        CHECK(two.on);
+        StepTwoHand(two, true, gun, 40, { 2, 20, 0 }, 0.01f, s);
+        CHECK(!two.on);
+        // Halfway through its swing the gun is halfway round.
+        s.toggle = false; s.seconds = 0.1f;
+        two = {};
+        StepTwoHand(two, true, gun, 40, { 2, 20, 0 }, 0.05f, s);
+        CHECK(Near(two.weight, 0.5f));
+        const m::Vec3 half = m::Column(HeldByTwo(gun, two, { 20, 20, 0 }).r, 1);
+        CHECK(Near(half, m::Vec3{ std::sin(3.14159265f / 8), std::cos(3.14159265f / 8), 0 }));
+    }
     return 0;
 }

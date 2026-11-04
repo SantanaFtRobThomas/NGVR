@@ -81,6 +81,7 @@ namespace ngvr
                 const auto& c = kControls[i];
                 if (!(a_f.hand[c.hand].buttons & c.bit)) continue;
                 if (chord && c.bit == kStickClick) continue;
+                if (c.hand == 0 && c.bit == kGrip && hands::LeftGripOnGun()) continue;
                 const auto bit = PadBit(s.map[i]);
                 if (bit == 0x10000) pad.bLeftTrigger = 255;
                 else if (bit == 0x20000) pad.bRightTrigger = 255;

@@ -86,6 +86,11 @@ namespace ngvr
             s.bodyWalk.mostSeconds = r.getFloat("Body", "fStepMostSeconds", s.bodyWalk.mostSeconds);
             s.bodyWalk.height = r.getFloat("Body", "fStepHeightUnits", s.bodyWalk.height);
             s.bodyWalk.snap = r.getFloat("Body", "fStepSnapUnits", s.bodyWalk.snap);
+            s.bodyFeetOnGround = r.getBool("Body", "bFeetOnGround", s.bodyFeetOnGround);
+            s.bodyFootRayUp = r.getFloat("Body", "fFootRayUpUnits", s.bodyFootRayUp);
+            s.bodyFootRayDown = r.getFloat("Body", "fFootRayDownUnits", s.bodyFootRayDown);
+            s.bodyFootMost = r.getFloat("Body", "fFootMostUnits", s.bodyFootMost);
+            s.bodyHipDropMost = r.getFloat("Body", "fHipDropMostUnits", s.bodyHipDropMost);
             s.bodyCrouchMost = r.getFloat("Body", "fCrouchMostUnits", s.bodyCrouchMost);
             s.nearUnits = r.getFloat("Camera", "fNearUnits", s.nearUnits);
             {
@@ -125,6 +130,12 @@ namespace ngvr
             s.recoilPitchDegrees = r.getFloat("Hands", "fRecoilPitchDegrees", s.recoilPitchDegrees);
             s.recoilBack = r.getFloat("Hands", "fRecoilBack", s.recoilBack);
             s.recoilReturnSeconds = r.getFloat("Hands", "fRecoilReturnSeconds", s.recoilReturnSeconds);
+            s.twoHand = r.getBool("Hands", "bTwoHand", s.twoHand);
+            s.twoHandSettings.toggle = r.getBool("Hands", "bTwoHandToggle", s.twoHandSettings.toggle);
+            s.twoHandSettings.reach = r.getFloat("Hands", "fTwoHandReachMetres", s.twoHandSettings.reach / 70.0f) * 70.0f;
+            s.twoHandSettings.letGo = r.getFloat("Hands", "fTwoHandLetGoMetres", s.twoHandSettings.letGo / 70.0f) * 70.0f;
+            s.twoHandSettings.seconds = r.getFloat("Hands", "fTwoHandSeconds", s.twoHandSettings.seconds);
+            s.twoHandPalm = r.getFloat("Hands", "fTwoHandPalmUnits", s.twoHandPalm);
             s.recoilByWeapon = r.getBool("Hands", "bRecoilByWeapon", s.recoilByWeapon);
             s.recoilReference = r.getFloat("Hands", "fRecoilReferenceDegrees", s.recoilReference);
             s.hapticSeconds = r.getFloat("Hands", "fHapticSeconds", s.hapticSeconds);

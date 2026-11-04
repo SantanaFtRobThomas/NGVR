@@ -417,6 +417,18 @@ To test: `sLoadedCommands=fw 2B52A; player.placeatme 1D9046` (`153392` for raide
 
 **The near plane.** `[Camera] fNearUnits=3`, down from the game's 15, which cut the chest looking down. `BostonCommonExt` at 3 and at 15 showed no z-fighting at distance in a still picture. A moving look in the headset is still owed.
 
+### Rays and two hands (phase 6, `Rays.cpp`, `TwoHand` in `HandLogic.h`)
+
+**Rays.** `rays::Cast(from, to, layer)` is the game's own pick, `TESObjectCELL::Pick` (Address Library 2200263). Its own callers (0x140d73d5c, 0x1405c536f) go as the player's collision group in the top 16 bits and a layer in the low 7, so the player's own bodies don't get in the way. It takes the world's lock, and has run from the render thread without trouble. `allowFailedPicks` is off, or a frame's pick budget can make it miss. Hit point and fraction are good.
+
+**Feet on the ground.** `[Body] bFeetOnGround`. Each foot's landing place gets a ray down from `fFootRayUpUnits` above the body's feet to `fFootRayDownUnits` below, as layer 42, the one pathing uses. That layer hit static (1) and ground (17). The foot lands on that height plus its ankle, and ground further off than `fFootMostUnits` is ignored. The hips drop up to `fHipDropMostUnits` for a foot below the body. Seen in logs on rough ground at the Diamond City wall: body 1338.7, ground 1329.7, foot 1335.3. Not seen in a picture on a real staircase.
+
+**Two hands.** `[Hands] bTwoHand`. The left grip, pressed with the left palm within `fTwoHandReachMetres` of the barrel, takes hold of that point of the barrel. The gun then turns about the right hand the least it can to keep the point in the left palm, so the right hand's roll stays. Shots and the activate ray follow it, since `HeldByTwo` is applied to them all. While the left hand is near the barrel its grip doesn't go to the game, or it would open VATS. Hands further apart than `fTwoHandLetGoMetres` let go. `bTwoHandToggle` makes it press on, press off.
+
+To test: draw with a trigger pull first, since `player.equipitem` doesn't draw, and a grip pressed before that goes to the game and opens VATS. `th3` in the session's scratchpad: rifle level, left hand 25 cm along the barrel, `L4`, then move the left hand: the gun followed it left and up, a shot went where it pointed, and letting go returned it.
+
+**VATS in the headset is untouched.** The left grip away from a gun still opens it, and it shows a bright picture with its HUD on a grey panel and a long green line. The grip will be wanted for grabbing, so VATS needs another button before grabbing lands.
+
 ### Grips, adjust mode and melee
 
 Each weapon has a grip: pitch, yaw, roll, and an offset in metres, in the controller's axes. `[Hands] fGrip*` is the default for guns, `fMeleeGrip*` for swung
@@ -491,5 +503,5 @@ Open, in the order to take them:
    stairs and slopes (foot height waits for phase 6's rays), an in-game way to set the body up (phase 8's settings menu), hiding the third-person
    hands' gloves in a selfie, capacitive thumb and finger touch on real controllers, power armor frames with parts missing, furniture, a head that looks like a cone in a selfie
    (brown taper with a dark band, no face, with `bHeadFollowsGaze` on or off; only seen in a selfie or with `bHideHead=0`, and normal in the game's own third person, so `bHeadFollowsGaze` isn't proven by a picture).
-5. Then ROCK physics, two-hand grip, melee (6); manual reloads (7); OpenXR, single-pass stereo, settings menu, left-handed mode, release (8).
+5. Phase 6, under way. Done with faked controllers: rays, feet on the ground, two hands on a gun. Next: hand and weapon bodies in Havok, grab, melee, a home for VATS. The laser sight is waiting for a way to draw it. Then manual reloads (7); OpenXR, single-pass stereo, settings menu, left-handed mode, release (8).
 6. A new prefix may need XAudio2, as in fo4-vr-plus `tools/setup_prefix.sh`.

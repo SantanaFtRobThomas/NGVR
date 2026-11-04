@@ -2,6 +2,7 @@
 // Config.h - NGVR's settings. Every tunable in the mod lives here with its code default; NGVR.ini overrides.
 #include <vector>
 #include "BodyLogic.h"
+#include "HandLogic.h"
 #include "ConfigLogic.h"
 
 namespace ngvr
@@ -68,6 +69,11 @@ namespace ngvr
         float       bodyCrouchMost = 45;          // the hips drop this far at most, for a head lower than the model's eyes
         float       nearUnits = 3;                // the world's near plane; 0 leaves the game's 15
         body::WalkSettings bodyWalk;              // how the feet step
+        bool        bodyFeetOnGround = true;      // feet on what's under them, not level with the body
+        float       bodyFootRayUp = 40;           // a foot looks for the ground from this far above the body's feet, in units
+        float       bodyFootRayDown = 60;         // to this far below
+        float       bodyFootMost = 40;            // ground further off than this is a ledge or a gap, and the foot ignores it
+        float       bodyHipDropMost = 25;         // the hips drop this far at most for a foot below the body
         std::vector<int> bodyHideSlots{ 30, 31, 32, 46, 47, 48, 49, 52 };   // armor slots worn on the head
         std::vector<std::string> bodyHideShapes{ "Helm", "Head", "Hair", "Hood", "Mask", "Cowl", "Visor", "Goggles", "Glasses", "Eyes", "Beard", "Mouth", "Wig", "Bandage", "Crown", "Cap", "Fedora", "Shades", "NeckGore", "Raider_Body" };   // and shapes named these
         float       bodyEyeAhead = 13;            // your eyes this far ahead of the neck and
@@ -83,6 +89,9 @@ namespace ngvr
         float       bodySelfieMetres = 0;         // above 0: the body stands this far ahead, facing you
         std::string pickHand = "right";          // what you activate is what this hand points at: right, left, or head for the game's own
         bool        viewRecoil = false;          // the game's kick to the view; off, the kick is the gun's alone
+        bool        twoHand = true;               // the left grip near the barrel holds a gun with both hands
+        hands::TwoHandSettings twoHandSettings;   // the distances in units, from the INI's metres
+        float       twoHandPalm = 6;              // the palm, ahead of the hand bone, in units
         float       recoilPitchDegrees = 4.0f, recoilBack = 1.0f, recoilReturnSeconds = 0.07f;   // the gun's kick for a weapon of the reference size
         bool        recoilByWeapon = true;
         float       recoilReference = 1.5f;      // the game's degrees of kick a shot that makes the gun's kick its full size

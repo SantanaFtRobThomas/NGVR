@@ -228,4 +228,67 @@ namespace ngvr::hands
         a_g.right += a_leftX * shift;
         return a_g;
     }
+
+    // Two hands on a gun. The off hand's grip takes hold within reach of the barrel, and the gun then turns about the main hand to keep that
+    // point of the barrel in the off hand, the least it can, so the main hand's roll stays.
+    struct TwoHandSettings
+    {
+        float reach = 10.5f;     // how far from the barrel a hand can take hold, in units
+        float letGo = 70;        // hands further apart than this let go, in units
+        float seconds = 0.08f;   // to swing to the hold and back
+        bool  toggle = false;    // a press takes hold and the next lets go, instead of holding the grip
+    };
+
+    struct TwoHand
+    {
+        bool  on = false;
+        bool  gripWas = false;
+        float weight = 0;        // 0 one hand, 1 two, on the way between while it swings
+        Vec3  held{};            // the point on the barrel, in the gun's axes: x right, y along the barrel, z up
+    };
+
+    // How far a point is from the barrel, and how far along it the closest place is. a_length is the barrel's.
+    struct BarrelPoint { float away, along; };
+    inline BarrelPoint OnBarrel(const Xform& a_gun, float a_length, const Vec3& a_point)
+    {
+        const Vec3 to = Sub(a_point, a_gun.t);
+        const Vec3 axis = Column(a_gun.r, 1);
+        const float along = std::clamp(Dot(to, axis), 0.0f, std::max(a_length, 0.0f));
+        return { Length(Sub(to, Scale(axis, along))), along };
+    }
+
+    inline void StepTwoHand(TwoHand& a_two, bool a_grip, const Xform& a_gun, float a_length, const Vec3& a_palm, float a_dt, const TwoHandSettings& a_s)
+    {
+        const bool pressed = a_grip && !a_two.gripWas;
+        a_two.gripWas = a_grip;
+        const BarrelPoint point = OnBarrel(a_gun, a_length, a_palm);
+        if (a_two.on) {
+            if (a_s.toggle ? pressed : !a_grip) a_two.on = false;
+            else if (Length(Sub(a_palm, a_gun.t)) > a_s.letGo) a_two.on = false;
+        } else if (pressed && point.away <= a_s.reach && point.along > 0) {
+            a_two.on = true;
+            a_two.held = { 0, point.along, 0 };
+        }
+        const float step = a_s.seconds > 1e-4f ? a_dt / a_s.seconds : 1.0f;
+        a_two.weight = std::clamp(a_two.weight + (a_two.on ? step : -step), 0.0f, 1.0f);
+    }
+
+    // The gun as two hands hold it.
+    inline Xform HeldByTwo(const Xform& a_gun, const TwoHand& a_two, const Vec3& a_palm)
+    {
+        if (a_two.weight <= 0) return a_gun;
+        const Vec3 from = Mul(a_gun.r, a_two.held);
+        const Vec3 to = Sub(a_palm, a_gun.t);
+        if (Length(from) < 1e-3f || Length(to) < 1e-3f) return a_gun;
+        const Vec3 f = Normalized(from), n = Normalized(to);
+        const Vec3 axis = Cross(f, n);
+        const float s = Length(axis), c = Dot(f, n);
+        if (s < 1e-5f) return a_gun;
+        const float half = std::atan2(s, c) * 0.5f * a_two.weight;
+        const float sh = std::sin(half) / s;
+        const math::Quat q{ std::cos(half), axis.x * sh, axis.y * sh, axis.z * sh };
+        Xform out = a_gun;
+        out.r = Mul(math::MatOf(q), a_gun.r);
+        return out;
+    }
 }

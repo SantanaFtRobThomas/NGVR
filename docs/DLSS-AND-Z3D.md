@@ -165,3 +165,28 @@ and the brief's reason for working from the base game is that popular mods work.
   [11069128](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/11069128). Note these if Z3D is ever
   built; I have not assessed whether they read on any design here.
 - Disparity and the DLSS estimates are my own arithmetic from the eye tangents and the tables above.
+
+## What "shake" probably means
+
+A guess from one sentence, not from their code. It needs confirming with them.
+
+**Version A, the camera shakes (the likelier one).** The game camera moves by half the eye separation, left on one frame and right on the next, with one render per display frame. FO4's motion vector pass compares this frame's camera with the last, so it writes the stereo offset as camera motion with no new code. Each frame is real for one eye, the other eye is a depth warp, and they swap. TAA or DLSS reprojects last frame's other eye into this one. That is alternate-eye rendering with Z3D filling the eye not rendered.
+
+It would hide shimmer because the area that is a hole in this frame's warp was rendered for real last frame, from that eye's position, and the errors flip between eyes at display rate, so blending turns them into softness.
+
+**Version B, only the warp shakes.** The camera stays centred and each eye's warp offset moves by a fraction of a pixel per frame. The offset from centre is `IPD * f / (2 * z)`, and the vectors are the game's plus the change in that offset. This evens out stair-stepped edges but adds no new pixels, so holes stay.
+
+**Why near objects are the weak point.** Shift between the eyes, for an eye 2624 pixels wide, about 100 degrees across, 63 mm IPD:
+
+| Distance | Shift |
+|---|---|
+| 0.3 m | 231 px |
+| 1 m | 69 px |
+| 10 m | 7 px |
+| 100 m | 0.7 px |
+
+Far away that is ordinary sub-pixel jitter. At hand distance the history is likely to be rejected, so hands, guns and the body get the least help. Each eye also gets a real picture only 36 times a second at 72 Hz, and highlights differ between the two camera positions, which could flicker.
+
+**Questions that settle it:** does the game camera move or only the warp, how big is the shake, is it one render per display frame or per pair of eyes, is it one DLSS instance or one per eye, and what happens to hands and weapons up close?
+
+If it's version A it's cheap to try here, since NGVR already renders each eye separately. The world could shake while the first-person pass keeps true stereo. The body is drawn with the world, so it wouldn't benefit.

@@ -132,6 +132,20 @@ namespace ngvr::body
         }
     }
 
+    // How far the ground under a foot is above where the body stands. Further off than a_most, or nothing there, and it's a ledge or a gap: the
+    // foot stays level with the body.
+    inline float GroundAbove(bool a_hit, float a_ground, float a_stand, float a_most)
+    {
+        const float above = a_ground - a_stand;
+        return a_hit && std::fabs(above) <= a_most ? above : 0.0f;
+    }
+
+    // How far the hips go down so the lower foot still reaches the ground: the game holds the body up on its capsule on a slope or a stair.
+    inline float HipDrop(float a_lowerFootBelow, float a_most)
+    {
+        return std::clamp(a_lowerFootBelow, 0.0f, a_most);
+    }
+
     // A foot wanted further than the leg reaches comes back along the line to the hip, so the leg stays whole.
     inline Vec3 WithinReach(const Vec3& a_hip, const Vec3& a_foot, float a_reach)
     {
