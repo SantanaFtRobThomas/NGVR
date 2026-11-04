@@ -1,0 +1,181 @@
+#include "Blit.h"
+
+#include <d3d11.h>
+#include <d3dcompiler.h>
+#undef ERROR
+
+namespace ngvr::blit
+{
+    namespace
+    {
+        const char* kHlsl = R"(
+Texture2D    tex : register(t0);
+SamplerState smp : register(s0);
+cbuffer Params : register(b0) { float4 opts; }   // x: 1 = encode sRGB
+
+struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
+
+VSOut VSMain(uint id : SV_VertexID)
+{
+    VSOut o;
+    float2 uv = float2((id << 1) & 2, id & 2);          // 0,0  2,0  0,2
+    o.pos = float4(uv * float2(2, -2) + float2(-1, 1), 0, 1);
+    o.uv = uv;
+    return o;
+}
+
+float3 EncodeSrgb(float3 c)
+{
+    c = saturate(c);
+    return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1.0 / 2.4) - 0.055;
+}
+
+float4 PSMain(VSOut i) : SV_Target
+{
+    float3 c = tex.Sample(smp, i.uv).rgb;
+    if (opts.x > 0.5) c = EncodeSrgb(c);
+    return float4(c, 1);
+}
+)";
+        ID3D11VertexShader* g_vs = nullptr;
+        ID3D11PixelShader*  g_ps = nullptr;
+        ID3D11SamplerState* g_sampler = nullptr;
+        ID3D11Buffer*       g_cb = nullptr;
+        ID3D11RasterizerState*   g_raster = nullptr;
+        ID3D11DepthStencilState* g_depth = nullptr;
+        ID3D11BlendState*        g_blend = nullptr;
+        ID3D11Device*       g_device = nullptr;
+        bool                g_ready = false;
+
+        using D3DCompileFn = HRESULT(WINAPI*)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO*, ID3DInclude*, LPCSTR, LPCSTR, UINT, UINT, ID3DBlob**, ID3DBlob**);
+
+        ID3DBlob* Compile(D3DCompileFn a_compile, const char* a_entry, const char* a_target)
+        {
+            ID3DBlob* code = nullptr; ID3DBlob* errors = nullptr;
+            const auto hr = a_compile(kHlsl, std::strlen(kHlsl), "ngvr_blit", nullptr, nullptr, a_entry, a_target, 0, 0, &code, &errors);
+            if (FAILED(hr)) {
+                REX::ERROR("blit: compiling {} failed {:#x}: {}", a_entry, static_cast<unsigned>(hr), errors ? static_cast<const char*>(errors->GetBufferPointer()) : "");
+                if (errors) errors->Release();
+                return nullptr;
+            }
+            if (errors) errors->Release();
+            return code;
+        }
+    }
+
+    bool Init(ID3D11Device* a_device)
+    {
+        if (g_ready) return true;
+        g_device = a_device;
+        // d3dcompiler_47 is a Windows system DLL; Proton has its own. Loaded by hand so a missing one is a log line, not a crash.
+        auto* lib = REX::W32::LoadLibraryW(L"d3dcompiler_47.dll");
+        auto compile = lib ? reinterpret_cast<D3DCompileFn>(REX::W32::GetProcAddress(lib, "D3DCompile")) : nullptr;
+        if (!compile) { REX::ERROR("blit: d3dcompiler_47.dll / D3DCompile not found; the headset can't get converted frames"); return false; }
+        auto* vs = Compile(compile, "VSMain", "vs_5_0");
+        auto* ps = Compile(compile, "PSMain", "ps_5_0");
+        if (!vs || !ps) { if (vs) vs->Release(); if (ps) ps->Release(); return false; }
+        bool ok = SUCCEEDED(a_device->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, &g_vs)) &&
+                  SUCCEEDED(a_device->CreatePixelShader(ps->GetBufferPointer(), ps->GetBufferSize(), nullptr, &g_ps));
+        vs->Release(); ps->Release();
+        D3D11_SAMPLER_DESC sd{};
+        sd.Filter = D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT;
+        sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+        sd.MaxLOD = D3D11_FLOAT32_MAX;
+        ok = ok && SUCCEEDED(a_device->CreateSamplerState(&sd, &g_sampler));
+        D3D11_BUFFER_DESC bd{};
+        bd.ByteWidth = 16; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        ok = ok && SUCCEEDED(a_device->CreateBuffer(&bd, nullptr, &g_cb));
+        D3D11_RASTERIZER_DESC rd{};
+        rd.FillMode = D3D11_FILL_SOLID; rd.CullMode = D3D11_CULL_NONE; rd.DepthClipEnable = TRUE;
+        ok = ok && SUCCEEDED(a_device->CreateRasterizerState(&rd, &g_raster));
+        D3D11_DEPTH_STENCIL_DESC dd{};
+        dd.DepthEnable = FALSE; dd.StencilEnable = FALSE;
+        ok = ok && SUCCEEDED(a_device->CreateDepthStencilState(&dd, &g_depth));
+        D3D11_BLEND_DESC bld{};
+        bld.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+        ok = ok && SUCCEEDED(a_device->CreateBlendState(&bld, &g_blend));
+        g_ready = ok;
+        REX::INFO("blit: {}", ok ? "shaders ready" : "creating objects FAILED");
+        return ok;
+    }
+
+    bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, bool a_srgbEncode)
+    {
+        if (!g_ready || !a_src || !a_dst) return false;
+        ID3D11ShaderResourceView* srv = nullptr;
+        ID3D11RenderTargetView* rtv = nullptr;
+        if (FAILED(g_device->CreateShaderResourceView(a_src, nullptr, &srv)) || FAILED(g_device->CreateRenderTargetView(a_dst, nullptr, &rtv))) {
+            if (srv) srv->Release(); if (rtv) rtv->Release();
+            return false;
+        }
+        D3D11_TEXTURE2D_DESC dd{};
+        a_dst->GetDesc(&dd);
+
+        // Save what we touch.
+        ID3D11RenderTargetView* oldRtv[8]{}; ID3D11DepthStencilView* oldDsv = nullptr;
+        a_ctx->OMGetRenderTargets(8, oldRtv, &oldDsv);
+        UINT nvp = 1; D3D11_VIEWPORT oldVp{}; a_ctx->RSGetViewports(&nvp, &oldVp);
+        ID3D11VertexShader* oldVs = nullptr; ID3D11PixelShader* oldPs = nullptr; ID3D11GeometryShader* oldGs = nullptr;
+        ID3D11HullShader* oldHs = nullptr; ID3D11DomainShader* oldDs = nullptr;
+        a_ctx->VSGetShader(&oldVs, nullptr, nullptr); a_ctx->PSGetShader(&oldPs, nullptr, nullptr); a_ctx->GSGetShader(&oldGs, nullptr, nullptr);
+        a_ctx->HSGetShader(&oldHs, nullptr, nullptr); a_ctx->DSGetShader(&oldDs, nullptr, nullptr);
+        ID3D11InputLayout* oldLayout = nullptr; a_ctx->IAGetInputLayout(&oldLayout);
+        D3D11_PRIMITIVE_TOPOLOGY oldTopo{}; a_ctx->IAGetPrimitiveTopology(&oldTopo);
+        ID3D11ShaderResourceView* oldSrv = nullptr; a_ctx->PSGetShaderResources(0, 1, &oldSrv);
+        ID3D11SamplerState* oldSampler = nullptr; a_ctx->PSGetSamplers(0, 1, &oldSampler);
+        ID3D11Buffer* oldCb = nullptr; a_ctx->PSGetConstantBuffers(0, 1, &oldCb);
+        ID3D11RasterizerState* oldRaster = nullptr; a_ctx->RSGetState(&oldRaster);
+        ID3D11DepthStencilState* oldDepth = nullptr; UINT oldStencilRef = 0; a_ctx->OMGetDepthStencilState(&oldDepth, &oldStencilRef);
+        ID3D11BlendState* oldBlend = nullptr; float oldBlendFactor[4]{}; UINT oldSampleMask = 0; a_ctx->OMGetBlendState(&oldBlend, oldBlendFactor, &oldSampleMask);
+
+        // Draw.
+        D3D11_MAPPED_SUBRESOURCE m{};
+        if (SUCCEEDED(a_ctx->Map(g_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
+            float opts[4]{ a_srgbEncode ? 1.0f : 0.0f, 0, 0, 0 };
+            std::memcpy(m.pData, opts, sizeof opts);
+            a_ctx->Unmap(g_cb, 0);
+        }
+        ID3D11ShaderResourceView* nullSrv = nullptr;
+        a_ctx->PSSetShaderResources(0, 1, &nullSrv);   // in case the destination is still bound as input
+        a_ctx->OMSetRenderTargets(1, &rtv, nullptr);
+        D3D11_VIEWPORT vp{ 0, 0, static_cast<float>(dd.Width), static_cast<float>(dd.Height), 0, 1 };
+        a_ctx->RSSetViewports(1, &vp);
+        a_ctx->IASetInputLayout(nullptr);
+        a_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        a_ctx->VSSetShader(g_vs, nullptr, 0);
+        a_ctx->GSSetShader(nullptr, nullptr, 0);
+        a_ctx->HSSetShader(nullptr, nullptr, 0);
+        a_ctx->DSSetShader(nullptr, nullptr, 0);
+        a_ctx->PSSetShader(g_ps, nullptr, 0);
+        a_ctx->PSSetShaderResources(0, 1, &srv);
+        a_ctx->PSSetSamplers(0, 1, &g_sampler);
+        a_ctx->PSSetConstantBuffers(0, 1, &g_cb);
+        a_ctx->RSSetState(g_raster);
+        a_ctx->OMSetDepthStencilState(g_depth, 0);
+        const float blendFactor[4]{ 0, 0, 0, 0 };
+        a_ctx->OMSetBlendState(g_blend, blendFactor, 0xffffffff);
+        a_ctx->Draw(3, 0);
+
+        // Restore.
+        a_ctx->PSSetShaderResources(0, 1, &nullSrv);
+        a_ctx->OMSetRenderTargets(8, oldRtv, oldDsv);
+        for (auto* r : oldRtv) if (r) r->Release();
+        if (oldDsv) oldDsv->Release();
+        if (nvp) a_ctx->RSSetViewports(1, &oldVp);
+        a_ctx->VSSetShader(oldVs, nullptr, 0); if (oldVs) oldVs->Release();
+        a_ctx->PSSetShader(oldPs, nullptr, 0); if (oldPs) oldPs->Release();
+        a_ctx->GSSetShader(oldGs, nullptr, 0); if (oldGs) oldGs->Release();
+        a_ctx->HSSetShader(oldHs, nullptr, 0); if (oldHs) oldHs->Release();
+        a_ctx->DSSetShader(oldDs, nullptr, 0); if (oldDs) oldDs->Release();
+        a_ctx->IASetInputLayout(oldLayout); if (oldLayout) oldLayout->Release();
+        a_ctx->IASetPrimitiveTopology(oldTopo);
+        a_ctx->PSSetShaderResources(0, 1, &oldSrv); if (oldSrv) oldSrv->Release();
+        a_ctx->PSSetSamplers(0, 1, &oldSampler); if (oldSampler) oldSampler->Release();
+        a_ctx->PSSetConstantBuffers(0, 1, &oldCb); if (oldCb) oldCb->Release();
+        a_ctx->RSSetState(oldRaster); if (oldRaster) oldRaster->Release();
+        a_ctx->OMSetDepthStencilState(oldDepth, oldStencilRef); if (oldDepth) oldDepth->Release();
+        a_ctx->OMSetBlendState(oldBlend, oldBlendFactor, oldSampleMask); if (oldBlend) oldBlend->Release();
+        srv->Release(); rtv->Release();
+        return true;
+    }
+}

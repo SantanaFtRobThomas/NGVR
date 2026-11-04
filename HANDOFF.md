@@ -94,4 +94,12 @@ follows the pose. Nobody has worn it yet.
   (6.4 cm IPD, 1280x720): the right eye's content shifts left by 2 px at the horizon and 16 px at the near ground,
   the correct parallax. The eyes have no HUD; the window shows the right eye with the HUD.
 
+- SteamVR refuses R11G11B10_FLOAT submissions (error 105), so `Blit.cpp` converts the world target into RGBA8 with sRGB
+  encoding through a fullscreen triangle (HLSL compiled at run time by `d3dcompiler_47`, which Proton's own copy handles
+  for this shader); the context state it touches is saved and restored. Submit then succeeds on every frame but the
+  first (error 101 once, harmless so far).
+- Timing at 1280x720, vsync on, Sanctuary, Quest 2 connected (`timing:` lines every 600 frames): world L 3.8 ms,
+  image L 0.1, world R 2.5, image R 0.1-0.5, Present 8-13 (the vsync wait), pose wait 1.2: 60 fps, vsync-bound. The
+  first world render includes culling and light updates the second reuses.
+
 Open: see the end of this file.

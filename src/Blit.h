@@ -1,0 +1,14 @@
+#pragma once
+// Blit.h - draws one texture into another through a fullscreen triangle: format conversion (the game's R11G11B10
+// float world into RGBA8 for the headset), gamma encoding and resizing. Saves and restores the D3D11 context state it
+// touches, since the game caches its own render state and never expects anyone else to draw.
+struct ID3D11Device;
+struct ID3D11DeviceContext;
+struct ID3D11Texture2D;
+
+namespace ngvr::blit
+{
+    bool Init(ID3D11Device* a_device);   // compiles the shaders; false (and logs) if the compiler isn't there
+    // a_srgbEncode: write sRGB-encoded 8-bit values from linear input (for ColorSpace_Gamma submission).
+    bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, bool a_srgbEncode);
+}

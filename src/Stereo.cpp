@@ -2,6 +2,7 @@
 #include "Camera.h"
 #include "Config.h"
 #include "Debug.h"
+#include "Blit.h"
 #include "Headset.h"
 #include "MathLogic.h"
 
@@ -21,6 +22,12 @@ namespace ngvr
         UINT             g_eyeW = 0, g_eyeH = 0;
         DXGI_FORMAT      g_eyeFormat = DXGI_FORMAT_UNKNOWN;
         std::uint64_t    g_frames = 0, g_copyFails = 0, g_submitFails = 0;
+
+        // Timing: wall-clock per stage, averaged over the frames between two log lines.
+        struct Stat { double sum = 0; std::uint64_t n = 0; void add(double v) { sum += v; ++n; } double avg() { return n ? sum / static_cast<double>(n) : 0; } void reset() { sum = 0; n = 0; } };
+        Stat g_tFrame, g_tWorld0, g_tImage0, g_tWorld1, g_tImage1, g_tWait, g_tPresent;
+        std::chrono::steady_clock::time_point g_lastPresent{};
+        inline double Ms(std::chrono::steady_clock::time_point a, std::chrono::steady_clock::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); }
 
         ID3D11Texture2D* g_world = nullptr;   // the back buffer right after DrawWorld::Render_PreUI, before the UI
         bool             g_worldValid = false;
@@ -111,19 +118,24 @@ namespace ngvr
             const int idx = GetSettings().worldTarget;
             auto* src = (rd && idx >= 0 && idx < 101) ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[idx].texture) : nullptr;
             if (!src || !g_device) { a_valid = false; return; }
+            D3D11_TEXTURE2D_DESC b{};
+            src->GetDesc(&b);
             if (a_dst) {
-                D3D11_TEXTURE2D_DESC a{}, b{};
-                a_dst->GetDesc(&a); src->GetDesc(&b);
-                if (a.Width != b.Width || a.Height != b.Height || a.Format != b.Format) { a_dst->Release(); a_dst = nullptr; }
+                D3D11_TEXTURE2D_DESC a{};
+                a_dst->GetDesc(&a);
+                if (a.Width != b.Width || a.Height != b.Height) { a_dst->Release(); a_dst = nullptr; }
             }
             if (!a_dst) {
-                a_dst = CloneLike(src, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET, D3D11_USAGE_DEFAULT, 0);
-                if (a_dst) {
-                    D3D11_TEXTURE2D_DESC d{}; a_dst->GetDesc(&d);
-                    REX::INFO("stereo: eye texture from render target {}: {}x{} format {}", idx, d.Width, d.Height, static_cast<int>(d.Format));
-                }
+                // SteamVR refuses R11G11B10_FLOAT (error 105), so the eye is RGBA8 and the blit encodes sRGB on the way.
+                D3D11_TEXTURE2D_DESC d = b;
+                d.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+                d.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+                d.MiscFlags = 0; d.CPUAccessFlags = 0; d.Usage = D3D11_USAGE_DEFAULT; d.SampleDesc = { 1, 0 }; d.MipLevels = 1; d.ArraySize = 1;
+                if (SUCCEEDED(g_device->CreateTexture2D(&d, nullptr, &a_dst)))
+                    REX::INFO("stereo: eye texture from render target {} ({}x{} format {}): RGBA8 {}x{}", idx, b.Width, b.Height, static_cast<int>(b.Format), d.Width, d.Height);
             }
-            if (a_dst) { g_context->CopyResource(a_dst, src); a_valid = true; }
+            if (a_dst && blit::Init(g_device)) a_valid = blit::Draw(g_context, src, a_dst, true);
+            else a_valid = false;
         }
 
         void CopyBackBufferTo(ID3D11Texture2D*& a_dst, bool& a_valid)
@@ -145,6 +157,7 @@ namespace ngvr
         bool             g_stereoFrame = false;   // this frame is being rendered per eye
         int              g_eyeIndex = 0;
         std::uint64_t    g_stereoFrames = 0, g_stereoLogged = 0;
+        std::chrono::steady_clock::time_point g_tImageStart{};
         RE::NiTransform  g_headLocal;              // the camera root's transform before the eyes were applied
         RE::NiFrustum    g_headFrustum;
 
@@ -208,18 +221,24 @@ namespace ngvr
             }
             ++g_stereoFrames;
             // Left eye: world, then the image-space pass the caller would only run once, then keep the picture.
+            const auto t0 = std::chrono::steady_clock::now();
             g_eyeIndex = 0;
             ApplyEye(0);
             (*g_renderHook)();
+            const auto t1 = std::chrono::steady_clock::now();
             auto* renderer = RE::BSGraphics::Renderer::GetSingleton();
             if (s.stereoLockImagespace && renderer) renderer->Lock();
             RE::DrawWorld::Imagespace();
             if (s.stereoLockImagespace && renderer) renderer->Unlock();
             CopyWorldTargetTo(g_eyeTex[0], g_eyeValid[0]);
+            const auto t2 = std::chrono::steady_clock::now();
             // Right eye: world now; the caller's own Imagespace follows and HookedImagespace keeps that picture.
             g_eyeIndex = 1;
             ApplyEye(1);
             (*g_renderHook)();
+            const auto t3 = std::chrono::steady_clock::now();
+            g_tWorld0.add(Ms(t0, t1)); g_tImage0.add(Ms(t1, t2)); g_tWorld1.add(Ms(t2, t3));
+            g_tImageStart = t3;
         }
         // [Debug] iDumpFrame: every 8-bit colour render target after the image-space pass, to find where the picture is.
         void DumpRenderTargets()
@@ -265,6 +284,7 @@ namespace ngvr
             if (g_stereoFrame) {
                 CopyWorldTargetTo(g_eyeTex[1], g_eyeValid[1]);
                 ApplyEye(-1);
+                g_tImage1.add(Ms(g_tImageStart, std::chrono::steady_clock::now()));
                 if (g_stereoFrames == 1 || g_stereoFrames % 1200 == 0) {
                     auto* hs = GetHeadset();
                     const auto& l = hs->Eye(0);
@@ -309,7 +329,7 @@ namespace ngvr
                         const auto& s = GetSettings();
                         // [Stereo] bEyesBeforeUI: the headset gets the world without the 2D UI (the window keeps it)
                         if (g_stereoFrame && g_eyeValid[0] && g_eyeValid[1]) {
-                            if (!hs->Submit(g_eyeTex[0], g_eyeTex[1], true)) ++g_submitFails;
+                            if (!hs->Submit(g_eyeTex[0], g_eyeTex[1], false)) ++g_submitFails;
                         } else {
                             if (s.eyesBeforeUI && g_postValid) g_context->CopyResource(g_eye, g_post);
                             else g_context->CopyResource(g_eye, bb);
@@ -329,7 +349,10 @@ namespace ngvr
                     bb->Release();
                 } else ++g_copyFails;
             }
+            const auto tp0 = std::chrono::steady_clock::now();
             const HRESULT hr = g_presentOld(a_sc, a_sync, a_flags);
+            const auto tp1 = std::chrono::steady_clock::now();
+            g_tPresent.add(Ms(tp0, tp1));
             if (GetSettings().markBackBuffer && g_device) {
                 // Paint the back buffer magenta so a dump shows whether the frame has painted it yet.
                 ID3D11Texture2D* bb = nullptr;
@@ -345,13 +368,21 @@ namespace ngvr
             }
             if (hs) {
                 // Blocks until the runtime is ready for the next frame; that pose is what the next camera update uses.
+                const auto tw0 = std::chrono::steady_clock::now();
                 SetLatestPose(hs->WaitPose());
+                g_tWait.add(Ms(tw0, std::chrono::steady_clock::now()));
             }
+            const auto now = std::chrono::steady_clock::now();
+            if (g_lastPresent.time_since_epoch().count()) g_tFrame.add(Ms(g_lastPresent, now));
+            g_lastPresent = now;
             if (g_frames == 1 || g_frames % 600 == 0) {
                 const auto p = GetLatestPose();
                 REX::INFO("stereo: frame {} present {:#x} on thread {}; world renders {} on thread {}; copy fails {} submit fails {}; pose {} ({:.2f} {:.2f} {:.2f})",
                     g_frames, static_cast<unsigned>(hr), REX::W32::GetCurrentThreadId(), g_worldFrames, g_worldThread.load(), g_copyFails, g_submitFails,
                     p.valid ? "valid" : "invalid", p.pos[0], p.pos[1], p.pos[2]);
+                REX::INFO("timing: frame {:.2f} ms ({:.1f} fps) over {} frames; world L {:.2f} + image L {:.2f} + world R {:.2f} + image R {:.2f}; present {:.2f}, pose wait {:.2f}",
+                    g_tFrame.avg(), g_tFrame.avg() > 0 ? 1000.0 / g_tFrame.avg() : 0.0, g_tFrame.n, g_tWorld0.avg(), g_tImage0.avg(), g_tWorld1.avg(), g_tImage1.avg(), g_tPresent.avg(), g_tWait.avg());
+                for (auto* st : { &g_tFrame, &g_tWorld0, &g_tImage0, &g_tWorld1, &g_tImage1, &g_tWait, &g_tPresent }) st->reset();
             }
             return hr;
         }
