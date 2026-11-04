@@ -151,6 +151,9 @@ namespace ngvr
             s.quitAfterSeconds = r.getFloat("Debug", "fQuitAfterSeconds", s.quitAfterSeconds);
             s.loadedCommands = r.getString("Debug", "sLoadedCommands", s.loadedCommands);
             s.loadedDelaySeconds = r.getFloat("Debug", "fLoadedDelaySeconds", s.loadedDelaySeconds);
+            s.dumpFirstPersonTree = r.getBool("Debug", "bDumpFirstPersonTree", s.dumpFirstPersonTree);
+            s.laterCommands = r.getString("Debug", "sLaterCommands", s.laterCommands);
+            s.laterDelaySeconds = r.getFloat("Debug", "fLaterDelaySeconds", s.laterDelaySeconds);
             return s;
         }
     }

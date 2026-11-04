@@ -50,6 +50,12 @@ namespace ngvr
             REX::INFO("debug: game loaded {} s ago; running [Debug] sLoadedCommands", s.loadedDelaySeconds);
             task->AddTask([cmds = s.loadedCommands] { RunCommands(cmds); });
         }
+        static bool s_laterDone = false;
+        if (!s_laterDone && !s.laterCommands.empty() && g_loadedEver && std::chrono::duration<float>(std::chrono::steady_clock::now() - g_loadedTime).count() >= s.laterDelaySeconds) {
+            s_laterDone = true;
+            REX::INFO("debug: game loaded {} s ago; running [Debug] sLaterCommands", s.laterDelaySeconds);
+            task->AddTask([cmds = s.laterCommands] { RunCommands(cmds); });
+        }
         if (s.startupCommands.empty() && s.quitAfterSeconds <= 0) return;
         if (!g_started) {
             auto* ui = RE::UI::GetSingleton();

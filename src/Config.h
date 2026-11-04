@@ -125,6 +125,9 @@ namespace ngvr
         float       quitAfterSeconds = 0;  // quit this long after the startup commands ran (0 = never)
         std::string loadedCommands;        // console commands run this long after a game has loaded (new or saved)
         float       loadedDelaySeconds = 3;
+        bool        dumpFirstPersonTree = false;  // log the first-person skeleton at the first flipbook frame
+        std::string laterCommands;         // a second batch, for what needs the first batch to have taken effect (equipping what was added)
+        float       laterDelaySeconds = 6;
     };
 
     // Loads Data/F4SE/Plugins/NGVR.ini (next to the DLL). Missing file or keys keep the defaults.

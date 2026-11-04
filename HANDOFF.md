@@ -262,6 +262,61 @@ Library 2284783) is patched to return at once, with its first bytes checked firs
 `PipboyMenuImod` in the code (triggered in `re/text.asm` at 0x140b519b0 and 0x140b5209d): `ImageSpaceModifierInstanceForm::Stop` by
 name, every frame it's open. Sharp in the dumps in both cases.
 
+### Head position, recentre and heading
+
+The camera root is the player's location plus the head's offset from an anchor in the room (`math::PlayAnchor`, `OffsetInWorld`), and its
+height is the player's feet plus the headset's height. The game's own root trails the player (23 units at a run, measured) and sways, which is
+fine on a flat screen and wrong here, so in first person the anchor is laid onto the player, not onto the game's root. A scene or VATS keeps the
+game's place. The recentre chord (both stick clicks, `[Input] fRecentreHoldSeconds`) and every load (`[Camera] bRecentreOnLoad`) reset the anchor.
+
+`[Camera] bHeadingFollowsHead`: turning your head turns the player, and the anchor with it, so the view doesn't move for it. The game's forward
+is where you look. `[Input] sMoveRelativeTo=head` moves the stick the same way: walked 123 degrees against a heading of 125.
+
+Not done: walking across the room moves the view, not the capsule.
+
+### Conversations
+
+`[Game] sGameSettings` is a comma list of `name:Section=value` written at GameDataReady, type by first letter. Defaults turn off the third-person
+conversation camera (`bDialogueCameraEnable:Interface=0`, `bPlayDialogueRotations:Dialogue=0`). `DialogueMenu` is on `[UI] sNoBackdropMenus`,
+so the choices sit on a clear panel with the world behind. Tested the natural way: look at him and press A. A console `1CA7D.activate player` with the
+camera off gives the menu with no prompts, which is a fault of the test, not of the path.
+
+Three separate faults stopped the stick picking a line. Press and release in one poll is nothing to a game that polls, so `g_taps` holds it for
+`[Laser] iStickTapMs`. The test sent it before the choices were up. And arrow keys without `RI_KEY_E0` are the number pad's: the keyboard handler at
+0x141675140 switches on that flag for virtual keys 0x0C to 0x2E.
+
+### The first-person pass
+
+The arms and weapon are not drawn in world coordinates. `firstPerson3D` sits near the world origin (root at about (3 3 0), `RArm_Hand` about
+(30 4 105)) and `DrawWorld::Move1stPersonToOrigin` (2318293, 0x1421f2bd0, called from 0x1421f317e) draws it from its own camera (2712915):
+- rotation and frustum copied from the world camera (2712877, the same object as `Main::WorldRootCamera()`), with near set to a constant 1.0;
+- position from three floats of its own (2712911, 0x143e622b8), a constant (0.05 0.05 120.49) in play.
+
+So the per-eye move of the camera root never reached them: 0 px between the eyes, against the 151 px that 64 mm should give at 27 units. They looked
+infinitely far away. `[Stereo] bFirstPersonPerEye` adds the eye offset to those floats; measured 151 px after.
+
+First-person space plus the player's location is world space. 0x140c33365 writes the player's location into the globals at 0x1434484e0 (2703465)
+and the launch code at 0x140e43059 adds them to the fire node's position.
+
+### How a shot is aimed
+
+`TESObjectWEAP::Fire` (2198960) builds a `ProjectileLaunchData` and calls 0x140e42ea0 (2236960, at Fire + 0x285). For the player that function:
+1. takes `origin` from the fire node's world position (0x140c82b60 finds it; `[rsi+0xa0]`) and adds the offset above;
+2. goes elsewhere in VATS (`[0x1430f9fd0+0x40] == 1`, 0x140e42fc4);
+3. for a type 0xa weapon uses `GetCurrentFireLocation` and the player's own angles;
+4. uses the node's own forward (`[node+0x80]`, row 1 of the world rotation) only for `kEmbeddedWeapon` (bit 19 of `[weap+0x2a8]`, turrets and the like) or
+   certain camera states (0x141026f20);
+5. otherwise aims from the camera's forward at the crosshair.
+
+The angles come from 0x140efad10: `zAngle = atan2(x, y)`, `xAngle = -asin(z / length)`.
+
+Fire events run during the game's update, not at render, so a node posed only at render is not what launch reads.
+
+### What else changed in input
+
+`PostKey` sets `RI_KEY_E0` for the arrows, Home, End, Page Up and Down, Insert and Delete. `tools/testrun.sh` takes `Section.key=value` and refuses a bare key
+that's in several sections: one test silently turned the pad's B into Tab that way. Fake input: `Hy<degrees>` and `Hp<x>,<y>,<z>` for the head.
+
 ## State at the end of session 2 and what's open
 
 Installed in the game: F4SE 0.7.9, the Address Library, `NGVR.dll` + `NGVR.ini` (repo defaults), `openvr_api.dll`.
@@ -272,9 +327,12 @@ with the HUD on each eye, menus and videos on a panel, controllers as a gamepad,
 
 Open, in the order to take them:
 1. The user's check: comfort, scale (`fWorldScale`), IPD, and whether the TAA-off aliasing is tolerable.
-2. Phase 3, done so far: controllers into the game's input as a gamepad, stick locomotion, snap turn, camera height from the headset,
-   the HUD on each eye, flat frames and menus on a panel in the room, the laser with mouse mode, the Pip-Boy projected and on
-   the wrist. Next: dialogue and workshop menus not covering the view, a walk through a load door, recentre.
+2. Phase 3, done: controllers into the game's input as a gamepad, stick locomotion, snap turn, camera height and position from the
+   headset, recentre, heading from the head, the HUD on each eye, flat frames and menus on a panel in the room, the laser with mouse
+   mode, the Pip-Boy projected and on the wrist, conversations in first person. Left over: `WorkshopMenu` isn't on `sNoBackdropMenus`
+   and workshop mode needs Back, which no VR control has; no walk through a real load door (`player.moveto` loads work); walking
+   across the room doesn't move the capsule; the stick in Pip-Boy lists and a laser click on a dialogue line are not verified since
+   the E0 fix. `bStereo=0` shows a black world with the UI (a debug mode; not caused by `bFreshLayers`).
 3. Then weapon in hand, hands HUD, wrist Pip-Boy (4); FRIK body port (5); ROCK physics, two-hand grip, melee (6); manual
    reloads (7); OpenXR, single-pass stereo, settings menu, left-handed mode, release (8).
 4. A new prefix may need XAudio2, as in fo4-vr-plus `tools/setup_prefix.sh`.
