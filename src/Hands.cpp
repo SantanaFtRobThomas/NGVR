@@ -272,6 +272,34 @@ namespace ngvr::hands
         std::unordered_map<const RE::BGSAimModel*, float> g_viewKick;
         std::atomic<float> g_kickToAdd{ 0.0f };   // from the game's thread to the render thread
 
+        // What you activate. The game aims its pick from the camera's node, and hands the origin and the direction to one function (Address
+        // Library 2219554, 0x140994b80 in 1.11.240; its only caller is 2233116, at +0x12d). The hand's ray goes in their place. It's the
+        // same pick for the prompt, the activate button and a loot menu, so they all follow the hand.
+        using PickFn = void(void*, void*, const RE::NiPoint3*, const RE::NiPoint3*, std::int32_t);
+        REL::THook<PickFn>* g_pickHook = nullptr;
+
+        void HookedPick(void* a_caster, void* a_what, const RE::NiPoint3* a_origin, const RE::NiPoint3* a_direction, std::int32_t a_layer)
+        {
+            const auto& s = GetSettings();
+            const int side = s.pickHand == "right" ? 1 : s.pickHand == "left" ? 0 : -1;
+            auto* cam = RE::PlayerCamera::GetSingleton();
+            auto* root = cam ? cam->cameraRoot.get() : nullptr;
+            const Frame frame = GetLatestFrame();
+            if (side < 0 || !g_active || !root || !frame.head.valid || !frame.hand[side].tracked) { (*g_pickHook)(a_caster, a_what, a_origin, a_direction, a_layer); return; }
+            Grip grip = GunGripDefault();
+            if (side == 1) { std::scoped_lock l(g_gripMutex); grip = g_heldGrip; }
+            const Xform controller = ControllerNow(frame.hand[side], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
+            const Xform aim = Compose(controller, GunOnController(side, grip));
+            const m::Vec3 along = m::Column(aim.r, 1);
+            const RE::NiPoint3 origin{ root->world.translate.x + aim.t.x, root->world.translate.y + aim.t.y, root->world.translate.z + aim.t.z };
+            const RE::NiPoint3 direction{ along.x, along.y, along.z };
+            if (s.logShots) {
+                static int s_logged = 0;
+                if (s_logged++ % 600 == 0) REX::INFO("hands: the pick goes from ({:.1f} {:.1f} {:.1f}) along ({:.2f} {:.2f} {:.2f}); the game's from ({:.1f} {:.1f} {:.1f}) along ({:.2f} {:.2f} {:.2f})", origin.x, origin.y, origin.z, along.x, along.y, along.z, a_origin->x, a_origin->y, a_origin->z, a_direction->x, a_direction->y, a_direction->z);
+            }
+            (*g_pickHook)(a_caster, a_what, &origin, &direction, a_layer);
+        }
+
         // How hard this gun kicks in the hand, from what it would have done to the view. A shot from the player's gun.
         void GunFired(const RE::ProjectileLaunchData* a_data)
         {
@@ -374,6 +402,20 @@ namespace ngvr::hands
         }
         // TESObjectWEAP::Fire (2198960) prepares its launch data at +0x285, the call at 0x140479c35 to 0x140e42ea0, and takes the angles from it for its cone of fire.
         static REL::THook<bool(RE::ProjectileLaunchData*)> hook{ "TESObjectWEAP::Fire prepare launch", REL::ID{ 2198960 }, 0x285, &HookedPrepareLaunch };
+        if (GetSettings().pickHand != "head") {
+            const auto site = REL::Relocation<std::uintptr_t>{ REL::ID{ 2233116 } }.address() + 0x12d;
+            const auto target = REL::Relocation<std::uintptr_t>{ REL::ID{ 2219554 } }.address();
+            const auto* bytes = reinterpret_cast<const std::uint8_t*>(site);
+            const auto called = site + 5 + *reinterpret_cast<const std::int32_t*>(bytes + 1);
+            if (bytes[0] != 0xE8 || called != target) {
+                REX::WARN("hands: the pick's call isn't where expected ({:#x} calls {:#x}, not {:#x}); the game keeps its own", site, called, target);
+            } else {
+                static REL::THook<PickFn> pick{ "the view caster's pick", REL::ID{ 2233116 }, 0x12d, &HookedPick };
+                g_pickHook = &pick;
+                pick.Init();
+                REX::INFO("hands: the pick follows the {} hand: {}", GetSettings().pickHand, pick.Enable() ? "installed" : "FAILED");
+            }
+        }
         g_prepareHook = &hook;
         hook.Init();
         REX::INFO("hands: launch hook {}", hook.Enable() ? "installed" : "FAILED");
@@ -442,10 +484,12 @@ namespace ngvr::hands
         RE::NiAVObject* held = drawn && weaponNode && !weaponNode->children.empty() ? weaponNode->children[0].get() : nullptr;
         static RE::NiAVObject* s_heldWas = nullptr;
         static std::string s_heldKey, s_heldName;
-        if (held != s_heldWas) {
+        static bool s_heldFirst = true;
+        if (held != s_heldWas || s_heldFirst) {
+            s_heldFirst = false;
             s_heldWas = held;
             s_heldKey = KeyOfWeapon(held, s_heldName);
-            Grip grip = muzzle ? GunGripDefault() : SwungGripDefault();
+            Grip grip = held && !muzzle ? SwungGripDefault() : GunGripDefault();   // nothing in the hand: it still points, for the pick
             if (const auto saved = g_savedGrips.find(s_heldKey); saved != g_savedGrips.end()) {
                 grip = saved->second;
                 REX::INFO("hands: {} has a saved grip: {}", s_heldKey, GripText(grip));

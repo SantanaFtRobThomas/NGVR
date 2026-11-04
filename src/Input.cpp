@@ -131,6 +131,7 @@ namespace ngvr
                 if (pad.sThumbRX == 0 && pad.sThumbRY == 0) { pad.sThumbRX = real.Gamepad.sThumbRX; pad.sThumbRY = real.Gamepad.sThumbRY; }
             }
             if (GetSettings().logShots && (pad.bRightTrigger != g_lastPad.bRightTrigger || pad.bLeftTrigger != g_lastPad.bLeftTrigger)) REX::INFO("input: triggers now {}/{} (poll {})", pad.bLeftTrigger, pad.bRightTrigger, g_polls.load());
+            if (GetSettings().logShots && pad.wButtons != g_lastPad.wButtons) REX::INFO("input: buttons now {:#06x}", pad.wButtons);
             if (std::memcmp(&pad, &g_lastPad, sizeof pad) != 0) { ++g_packet; g_lastPad = pad; }
             a_state->dwPacketNumber = g_packet;
             a_state->Gamepad = pad;

@@ -35,9 +35,13 @@ namespace ngvr
                 if (!config::parseFloat(entry.substr(0, colon), at) || at > t) continue;
                 auto what = entry.substr(colon + 1);
                 float v = 0; int b = 0;
-                if (what.size() > 2 && what[0] == 'H' && what[1] == 'y' && config::parseFloat(what.substr(2), v)) {
-                    // Hy<degrees>: the head turned this far right of straight ahead.
-                    const auto turned = math::Mul(math::RotY(-math::Rad(v)), math::Mat3{});
+                if (what.size() > 2 && what[0] == 'H' && what[1] == 'y') {
+                    // Hy<degrees>[,<degrees>]: the head turned this far right of straight ahead, and this far up.
+                    const auto comma = what.find(',');
+                    float up = 0;
+                    if (!config::parseFloat(what.substr(2, comma == std::string_view::npos ? comma : comma - 2), v)) continue;
+                    if (comma != std::string_view::npos && !config::parseFloat(what.substr(comma + 1), up)) continue;
+                    const auto turned = math::Mul(math::RotY(-math::Rad(v)), math::RotX(math::Rad(up)));
                     for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) a_f.head.rot[r][c] = turned.m[r][c];
                 } else if (what.size() > 2 && what[0] == 'H' && what[1] == 'p') {
                     // Hp<x>,<y>,<z>: the head this far from where it starts, in metres, in the room.

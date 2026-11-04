@@ -44,6 +44,7 @@ namespace ngvr
         float       meleePitch = -40, meleeYaw = 0, meleeRoll = 0, meleeX = 0, meleeY = 0, meleeZ = 0;   // the hand on the controller with something swung
         float       adjustHoldSeconds = 2.0f;    // holding both sticks in this long starts and stops adjusting; 0: never
         float       adjustDegreesPerSecond = 15.0f, adjustMetresPerSecond = 0.03f;
+        std::string pickHand = "right";          // what you activate is what this hand points at: right, left, or head for the game's own
         bool        viewRecoil = false;          // the game's kick to the view; off, the kick is the gun's alone
         float       recoilPitchDegrees = 4.0f, recoilBack = 1.0f, recoilReturnSeconds = 0.07f;   // the gun's kick for a weapon of the reference size
         bool        recoilByWeapon = true;
@@ -166,6 +167,7 @@ namespace ngvr
         std::string loadedCommands;        // console commands run this long after a game has loaded (new or saved)
         float       loadedDelaySeconds = 3;
         bool        dumpFirstPersonTree = false;  // log the first-person skeleton at the first flipbook frame
+        bool        logActivate = false;   // the prompt's text and what you carry into the log as they change
         bool        dumpHudMovie = false;  // the HUD movie's display tree into the log at each flipbook frame
         std::string watchActor;            // hex reference id, or nearest, logged once a second: where it is and its health
         std::string laterCommands;         // a second batch, for what needs the first batch to have taken effect (equipping what was added)

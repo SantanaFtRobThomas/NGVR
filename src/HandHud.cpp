@@ -75,6 +75,13 @@ namespace ngvr::handhud
                     }
                 }
             }
+            if (s.logActivate) {
+                GV name, text;
+                static std::string s_was = "?";
+                std::string now;
+                if (movie->GetVariable(&name, "root.CenterGroup_mc.RolloverWidget_mc.RolloverName_tf") && name.IsObject() && name.GetMember("text", &text) && text.IsString()) now = text.GetString();
+                if (now != s_was) { s_was = now; REX::INFO("hand HUD: the prompt says '{}'", now); }
+            }
             std::vector<PieceState> fresh(s.hudPieces.size());
             // In power armor the HUD is another movie laid out its own way: all of it stays on the overlay.
             static const RE::BSFixedString armorHud("PowerArmorHUDMenu");

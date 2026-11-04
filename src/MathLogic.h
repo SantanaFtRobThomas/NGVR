@@ -147,6 +147,15 @@ namespace ngvr::math
         return r;
     }
 
+    // Tipping by a_pitch about the right axis: forward, -z, goes to (0, sin a, -cos a), up for a positive pitch.
+    inline Mat3 RotX(float a_pitch)
+    {
+        const float c = std::cos(a_pitch), s = std::sin(a_pitch);
+        Mat3 r;
+        r.m[1][1] = c; r.m[1][2] = -s; r.m[2][1] = s; r.m[2][2] = c;
+        return r;
+    }
+
     // The way a device faces in tracking space: clockwise from -z seen from above, in radians.
     inline float TrackingYaw(const Mat3& a_rot)
     {

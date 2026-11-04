@@ -61,6 +61,7 @@ namespace ngvr
             s.adjustHoldSeconds = r.getFloat("Hands", "fAdjustHoldSeconds", s.adjustHoldSeconds);
             s.adjustDegreesPerSecond = r.getFloat("Hands", "fAdjustDegreesPerSecond", s.adjustDegreesPerSecond);
             s.adjustMetresPerSecond = r.getFloat("Hands", "fAdjustMetresPerSecond", s.adjustMetresPerSecond);
+            s.pickHand = r.getString("Activate", "sHand", s.pickHand);
             s.viewRecoil = r.getBool("Hands", "bViewRecoil", s.viewRecoil);
             s.recoilPitchDegrees = r.getFloat("Hands", "fRecoilPitchDegrees", s.recoilPitchDegrees);
             s.recoilBack = r.getFloat("Hands", "fRecoilBack", s.recoilBack);
@@ -236,6 +237,7 @@ namespace ngvr
             s.loadedCommands = r.getString("Debug", "sLoadedCommands", s.loadedCommands);
             s.loadedDelaySeconds = r.getFloat("Debug", "fLoadedDelaySeconds", s.loadedDelaySeconds);
             s.dumpFirstPersonTree = r.getBool("Debug", "bDumpFirstPersonTree", s.dumpFirstPersonTree);
+            s.logActivate = r.getBool("Debug", "bLogActivate", s.logActivate);
             s.dumpHudMovie = r.getBool("Debug", "bDumpHudMovie", s.dumpHudMovie);
             s.watchActor = r.getString("Debug", "sWatchActor", s.watchActor);
             s.laterCommands = r.getString("Debug", "sLaterCommands", s.laterCommands);

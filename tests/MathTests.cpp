@@ -119,5 +119,10 @@ int main()
         math::RotateStick(x, y, q);
         CHECK(Near(x, 0)); CHECK(Near(y, -1));
     }
+    {
+        // RotX of a positive pitch tips forward up, and up back.
+        CHECK(Near(Mul(RotX(Rad(90)), Vec3{ 0, 0, -1 }), { 0, 1, 0 }));
+        CHECK(Near(Mul(RotX(Rad(90)), Vec3{ 0, 1, 0 }), { 0, 0, 1 }));
+    }
     return 0;
 }

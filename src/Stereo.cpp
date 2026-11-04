@@ -1,3 +1,4 @@
+#include <map>
 #include "Stereo.h"
 #include "Camera.h"
 #include "Hands.h"
@@ -371,6 +372,28 @@ namespace ngvr
 
         // [Debug] sWatchActor: what's being shot at, logged once a second while testing shots. "nearest" locks on to the actor
         // nearest the player after ten seconds, and goes on watching it, even dead.
+        // What you carry, as it changes: the proof that an activation took something.
+        void WatchInventory()
+        {
+            if (!GetSettings().logActivate) return;
+            static auto s_next = std::chrono::steady_clock::time_point{};
+            const auto now = std::chrono::steady_clock::now();
+            if (now < s_next) return;
+            s_next = now + std::chrono::seconds(1);
+            auto* me = RE::PlayerCharacter::GetSingleton();
+            if (!me || !me->inventoryList) return;
+            static std::map<std::uint32_t, std::uint32_t> s_was;
+            static bool s_first = true;
+            std::map<std::uint32_t, std::uint32_t> counts;
+            for (const auto& item : me->inventoryList->data) if (item.object) counts[item.object->GetFormID()] += item.GetCount();
+            if (!s_first) {
+                for (const auto& [id, count] : counts) if (const auto was = s_was.find(id); was == s_was.end() || was->second != count) REX::INFO("inventory: {:08X} now {}", id, count);
+                for (const auto& [id, count] : s_was) if (!counts.contains(id)) REX::INFO("inventory: {:08X} now 0", id);
+            }
+            s_first = false;
+            s_was = std::move(counts);
+        }
+
         void WatchActor()
         {
             const auto& which = GetSettings().watchActor;
@@ -428,6 +451,7 @@ namespace ngvr
             if (g_stereoFrame) hands::Update(g_renderFrame);
             if (g_stereoFrame) handhud::Update();
             WatchActor();
+            WatchInventory();
             ApplyPrecullMode(g_stereoFrame);
             if (!g_stereoFrame) {
                 (*g_renderHook)();
