@@ -10,3 +10,10 @@ what comes after or alongside them.
    vectors (render target 32, `kGBufferMotionVectors`) and depth per eye, and the jitter fed to the camera. Measure
    first: `tools/testrun.sh` with the fake headset at `iEyeWidth=2624 iEyeHeight=2860` in a downtown cell gives the
    pure render cost per frame (no compositor wait).
+   References read on 2026-11-04: CSAH-VR `src/Features/dlaa/StreamlineBackend.{h,cpp}` (1,150 lines: loads
+   `sl.interposer.dll` by hand, one `sl::ViewportHandle(eye)` per eye, `setEyeConstants` builds view-to-clip,
+   clip-to-previous-clip, jitter, motion-vector scale, camera basis, near/far/FOV per eye, then `slEvaluateFeature`
+   per eye with colour, depth, motion vectors and output); FO4 Community Shaders `features/Upscaling/src/Streamline.cpp`
+   (2,100 lines, flat; also the DX12 swap-chain proxy that frame generation needs, which we don't). Our inputs exist:
+   colour in render target 3, depth target 1, motion vectors in target 32, jitter from `BSGraphics::State::
+   UpdateTemporalData`. Estimate: a week once the TAA jitter is understood.
