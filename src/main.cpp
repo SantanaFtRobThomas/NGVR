@@ -1,0 +1,61 @@
+// main.cpp - NGVR plugin entry: version data for F4SE, initialisation, and the F4SE message listener.
+#include "Config.h"
+
+F4SE_PLUGIN_VERSION = []() noexcept {
+    F4SE::PluginVersionData v{};
+    v.PluginVersion({ NGVR_VERSION_MAJOR, NGVR_VERSION_MINOR, NGVR_VERSION_PATCH, 0 });
+    v.PluginName("NGVR");
+    v.AuthorName("NGVR contributors");
+    v.UsesAddressLibrary(true);
+    v.UsesAddressLibraryNG(true);
+    v.IsLayoutDependent(true);
+    v.IsLayoutDependentNG(true);
+    v.CompatibleVersions({ F4SE::RUNTIME_LATEST });
+    return v;
+}();
+
+namespace
+{
+    void OnMessage(F4SE::MessagingInterface::Message* a_msg)
+    {
+        switch (a_msg->type) {
+        case F4SE::MessagingInterface::kPostLoad:
+            REX::INFO("message: PostLoad (all plugins loaded)");
+            break;
+        case F4SE::MessagingInterface::kGameDataReady: {
+            // First use of Address Library IDs: proves the database loaded and the singletons resolve.
+            const auto* main = RE::Main::GetSingleton();
+            const auto* cam = RE::PlayerCamera::GetSingleton();
+            const auto* rd = RE::BSGraphics::GetRendererData();
+            REX::INFO("message: GameDataReady; Main {:p} hwnd {:p}, PlayerCamera {:p}, RendererData {:p} device {:p} swapchain {:p}",
+                static_cast<const void*>(main), main ? static_cast<void*>(main->hwnd) : nullptr, static_cast<const void*>(cam),
+                static_cast<const void*>(rd), rd ? static_cast<void*>(rd->device) : nullptr, rd ? static_cast<void*>(rd->renderWindow[0].swapChain) : nullptr);
+            break;
+        }
+        case F4SE::MessagingInterface::kPostLoadGame:
+            REX::INFO("message: PostLoadGame");
+            break;
+        case F4SE::MessagingInterface::kNewGame:
+            REX::INFO("message: NewGame");
+            break;
+        default:
+            break;
+        }
+    }
+}
+
+F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
+{
+    F4SE::Init(a_f4se, { .logName = "NGVR" });
+    REX::INFO("NGVR {} loading; game {} runtime index {}", NGVR_VERSION_STRING,
+        REX::FModule::GetExecutingModule().GetFileVersion(), static_cast<int>(REX::FModule::GetRuntimeIndex()));
+
+    const auto& s = ngvr::LoadSettings();
+    if (!s.enabled) {
+        REX::INFO("[General] bEnabled=0: NGVR does nothing this run");
+        return true;
+    }
+    F4SE::GetMessagingInterface()->RegisterListener(OnMessage);
+    REX::INFO("NGVR loaded");
+    return true;
+}

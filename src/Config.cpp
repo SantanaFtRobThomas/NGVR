@@ -1,0 +1,60 @@
+#include "Config.h"
+
+namespace ngvr
+{
+    namespace
+    {
+        Settings                    g_settings;
+        std::vector<config::Record> g_records;
+
+        std::filesystem::path IniPath()
+        {
+            wchar_t buf[REX::W32::MAX_PATH];
+            REX::W32::GetModuleFileNameW(REX::W32::GetCurrentModule(), buf, REX::W32::MAX_PATH);
+            return std::filesystem::path(buf).replace_extension(L".ini");
+        }
+
+        Settings Read(config::Reader& r)
+        {
+            Settings s;
+            s.enabled = r.getBool("General", "bEnabled", s.enabled);
+            s.logLevel = r.getInt("General", "iLogLevel", s.logLevel);
+            s.vrEnabled = r.getBool("VR", "bEnabled", s.vrEnabled);
+            s.backend = r.getString("VR", "sBackend", s.backend);
+            s.requireHeadset = r.getBool("VR", "bRequireHeadset", s.requireHeadset);
+            s.headTracking = r.getBool("Camera", "bHeadTracking", s.headTracking);
+            s.heightOffset = r.getFloat("Camera", "fHeightOffset", s.heightOffset);
+            s.worldScale = r.getFloat("Camera", "fWorldScale", s.worldScale);
+            s.fakeHeadset = r.getBool("Debug", "bFakeHeadset", s.fakeHeadset);
+            return s;
+        }
+    }
+
+    Settings LoadSettings()
+    {
+        config::Values values;
+        const auto path = IniPath();
+        if (std::ifstream in(path, std::ios::binary); in) {
+            std::string text((std::istreambuf_iterator<char>(in)), {});
+            values.parse(text);
+            REX::INFO("config: read {} ({} entries)", path.string(), values.entries.size());
+        } else {
+            REX::INFO("config: no {} , using defaults", path.string());
+        }
+        for (const auto& p : values.problems) REX::WARN("config: {}", p);
+
+        config::Reader reader(values);
+        g_settings = Read(reader);
+        g_records = reader.records();
+        for (const auto& rec : g_records) {
+            if (rec.parseError)
+                REX::WARN("config: [{}] {} = '{}' is not a {}; using {}", rec.section, rec.key, rec.valueText, rec.type, rec.defaultText);
+            else
+                REX::INFO("config: [{}] {} = {}{}", rec.section, rec.key, rec.valueText, rec.fromFile ? "" : " (default)");
+        }
+        return g_settings;
+    }
+
+    const Settings& GetSettings() { return g_settings; }
+    const std::vector<config::Record>& GetSettingRecords() { return g_records; }
+}
