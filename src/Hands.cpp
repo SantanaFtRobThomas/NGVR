@@ -346,6 +346,7 @@ namespace ngvr::hands
     void Update(const Frame& a_frame)
     {
         g_active = false;
+        g_targets = {};
         const auto& s = GetSettings();
         if (!s.handsEnabled || !a_frame.head.valid) return;
         auto* player = RE::PlayerCharacter::GetSingleton();
@@ -362,7 +363,6 @@ namespace ngvr::hands
         if (!tree) return;
         auto& bones = BonesOf(tree);
         if (bones.camera < 0) return;
-        g_targets = {};
 
         // The head in first-person space: world minus the player's location.
         const m::Vec3 headAt{ root->world.translate.x - player->data.location.x, root->world.translate.y - player->data.location.y, root->world.translate.z - player->data.location.z };
@@ -508,6 +508,14 @@ namespace ngvr::hands
         g_targets.valid = true;
         g_targets.head = headAt;
         g_targets.heading = heading;
+        {
+            m::Mat3 hmd;
+            std::memcpy(hmd.m, a_frame.head.rot, sizeof hmd.m);
+            const m::Gaze gaze = m::GazeOf(m::Mul(m::RotY(yaw), hmd));
+            const m::Mat3 turn = m::RotZ(-heading);
+            g_targets.gazeForward = m::Mul(turn, gaze.forward);
+            g_targets.gazeUp = m::Mul(turn, gaze.up);
+        }
         g_active = true;
     }
 

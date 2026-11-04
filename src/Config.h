@@ -1,5 +1,6 @@
 #pragma once
 // Config.h - NGVR's settings. Every tunable in the mod lives here with its code default; NGVR.ini overrides.
+#include <vector>
 #include "BodyLogic.h"
 #include "ConfigLogic.h"
 
@@ -45,7 +46,7 @@ namespace ngvr
         float       meleePitch = -40, meleeYaw = 0, meleeRoll = 0, meleeX = 0, meleeY = 0, meleeZ = 0;   // the hand on the controller with something swung
         float       adjustHoldSeconds = 2.0f;    // holding both sticks in this long starts and stops adjusting; 0: never
         float       adjustDegreesPerSecond = 15.0f, adjustMetresPerSecond = 0.03f;
-        bool        bodyEnabled = false;          // the third-person model as your own body
+        bool        bodyEnabled = true;           // the third-person model as your own body
         bool        bodyHideHead = true;          // not the head, which the camera is inside
         bool        bodyHideWeapon = true;        // not its weapon in the hand, since the first-person one is there
         bool        bodyArms = true;              // its arms on the controllers too
@@ -55,7 +56,11 @@ namespace ngvr
         float       bodyCrouchMost = 45;          // the hips drop this far at most, for a head lower than the model's eyes
         float       nearUnits = 3;                // the world's near plane; 0 leaves the game's 15
         body::WalkSettings bodyWalk;              // how the feet step
-        float       bodyBack = 8;                 // the root this many units behind the head, along the body's heading
+        std::vector<int> bodyHideSlots{ 30, 31, 32, 46, 47, 48, 49, 52 };   // armor slots worn on the head
+        float       bodyEyeAhead = 13;            // your eyes this far ahead of the neck and
+        float       bodyEyeAbove = 8;             // this far above it, in the model's units
+        float       bodyLeanUnits = 18;           // lean this far before the hips and feet come along
+        float       bodyLeanMostDegrees = 50;     // the torso leans this far at most; 0 keeps it upright
         float       bodyUp = 0;                   // and this many above the floor
         float       bodyScale = 0;                // the model's size; 0 measures it from your head at each recentre
         float       bodyScaleLeast = 0.8f;        // measured, no smaller than this: a body seated lower than this has to crouch

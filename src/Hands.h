@@ -22,6 +22,7 @@ namespace ngvr::hands
     {
         bool valid = false;
         math::Vec3 head;
+        math::Vec3 gazeForward, gazeUp;   // the head's axes in the game's
         float heading = 0;
         bool tracked[2]{ false, false };
         Xform hand[2];

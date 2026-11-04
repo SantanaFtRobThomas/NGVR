@@ -108,6 +108,21 @@ int main()
     CHECK(Near(WithinReach({ 0, 0, 60 }, { 0, 0, 0 }, 58), { 0, 0, 2 }));
     CHECK(Near(WithinReach({ 0, 0, 60 }, { 0, 0, 10 }, 58), { 0, 0, 10 }));
 
+    // Leaning: within the radius the body stays; past it, it follows; height is the wanted one's.
+    CHECK(Near(FollowWithin({ 0, 0, 0 }, { 10, 0, 5 }, 18), { 0, 0, 5 }));
+    CHECK(Near(FollowWithin({ 0, 0, 0 }, { 30, 0, 5 }, 18), { 12, 0, 5 }));
+    CHECK(Near(FollowWithin({ 0, 0, 0 }, { 0, 0, 5 }, 18), { 0, 0, 5 }));
+
+    // The torso leans towards the head, no further than it may; half a turn twice is the turn.
+    {
+        const math::Vec3 up{ 0, 0, 1 }, ahead{ 0, 1, 1 };
+        CHECK(Near(math::Mul(LeanFrom(up, ahead, 3.14f), math::Normalized(up)), math::Normalized(ahead)));
+        const auto limited = math::Mul(LeanFrom(up, { 0, 1, 0 }, 30 * deg), up);
+        CHECK(std::fabs(math::Dot(limited, up) - std::cos(30 * deg)) < 0.08f);
+        const auto half = HalfWay(up, ahead);
+        CHECK(Near(math::Mul(half, math::Mul(half, up)), math::Normalized(ahead)));
+    }
+
     // The head goes ahead by that much, and what was ahead of the head comes back to it.
     const math::Vec3 head{ 100, 200, 500 };
     const auto selfie = SelfieOf(head, 90 * deg, 70);

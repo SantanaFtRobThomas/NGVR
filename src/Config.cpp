@@ -76,7 +76,21 @@ namespace ngvr
             s.bodyWalk.snap = r.getFloat("Body", "fStepSnapUnits", s.bodyWalk.snap);
             s.bodyCrouchMost = r.getFloat("Body", "fCrouchMostUnits", s.bodyCrouchMost);
             s.nearUnits = r.getFloat("Camera", "fNearUnits", s.nearUnits);
-            s.bodyBack = r.getFloat("Body", "fBackUnits", s.bodyBack);
+            {
+                const std::string slots = r.getString("Body", "sHideSlots", "30,31,32,46,47,48,49,52");
+                std::string_view rest = slots;
+                s.bodyHideSlots.clear();
+                while (!rest.empty()) {
+                    const auto comma = rest.find(',');
+                    int slot = 0;
+                    if (config::parseInt(config::trim(rest.substr(0, comma)), slot)) s.bodyHideSlots.push_back(slot);
+                    rest.remove_prefix(comma == std::string_view::npos ? rest.size() : comma + 1);
+                }
+            }
+            s.bodyEyeAhead = r.getFloat("Body", "fEyeAheadUnits", s.bodyEyeAhead);
+            s.bodyEyeAbove = r.getFloat("Body", "fEyeAboveUnits", s.bodyEyeAbove);
+            s.bodyLeanUnits = r.getFloat("Body", "fLeanUnits", s.bodyLeanUnits);
+            s.bodyLeanMostDegrees = r.getFloat("Body", "fLeanMostDegrees", s.bodyLeanMostDegrees);
             s.bodyUp = r.getFloat("Body", "fUpUnits", s.bodyUp);
             s.bodyScale = r.getFloat("Body", "fScale", s.bodyScale);
             s.bodyScaleLeast = r.getFloat("Body", "fScaleLeast", s.bodyScaleLeast);

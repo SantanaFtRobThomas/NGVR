@@ -119,6 +119,38 @@ namespace ngvr::body
         return math::Add(a_hip, math::Scale(to, a_reach / distance));
     }
 
+    // a_at moved the least, along the floor, to be within a_radius of a_wanted. Lean past that and you take the body with you.
+    inline Vec3 FollowWithin(const Vec3& a_at, const Vec3& a_wanted, float a_radius)
+    {
+        Vec3 to = math::Sub(a_at, a_wanted);
+        to.z = 0;
+        const float distance = math::Length(to);
+        Vec3 out = a_wanted;
+        if (distance > a_radius && distance > 1e-4f) { out.x += to.x * a_radius / distance; out.y += to.y * a_radius / distance; }
+        else if (distance <= a_radius) { out.x = a_at.x; out.y = a_at.y; }
+        return out;
+    }
+
+    // The rotation that takes a_from towards a_to by at most a_most radians.
+    inline math::Mat3 LeanFrom(const Vec3& a_from, const Vec3& a_to, float a_most)
+    {
+        const Vec3 from = math::Normalized(a_from), to = math::Normalized(a_to);
+        const float angle = std::acos(std::clamp(math::Dot(from, to), -1.0f, 1.0f));
+        if (angle < 1e-4f) return math::Mat3{};
+        const float use = std::min(angle, a_most) / angle;
+        const Vec3 partway = math::Normalized(math::Add(math::Scale(from, 1 - use), math::Scale(to, use)));
+        return TurnedBy(math::Mat3{}, from, partway);
+    }
+
+    // Half of that same rotation's way, by direction: a turn split over two bones.
+    inline math::Mat3 HalfWay(const Vec3& a_from, const Vec3& a_to)
+    {
+        const Vec3 from = math::Normalized(a_from), to = math::Normalized(a_to);
+        const Vec3 mid = math::Add(from, to);
+        if (math::Length(mid) < 1e-4f) return math::Mat3{};
+        return TurnedBy(math::Mat3{}, from, mid);
+    }
+
     // Turns the body round to face you, this far ahead of the head: the world as seen in a mirror, without a mirror's flip. Test aid and a look at yourself.
     inline Xform SelfieOf(const Vec3& a_head, float a_heading, float a_ahead)
     {

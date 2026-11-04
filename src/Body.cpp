@@ -21,12 +21,15 @@ namespace ngvr::body
             RE::BSFlattenedBoneTree* tree = nullptr;
             RE::NiAVObject* face = nullptr;
             hands::Arm arm[2];
-            RE::NiAVObject* weapon = nullptr;
+            int weapon = -1;
             float eyes = 0;   // the camera bone's height in the model, at its own size
             int com = -1;
             int thigh[2]{ -1, -1 }, calf[2]{ -1, -1 }, foot[2]{ -1, -1 };
             // As first seen, which the game's animation doesn't touch again while you're in first person. The legs start from here each frame.
             hands::Xform comRest, thighRest[2], calfRest[2], footRest[2];
+            int spine1 = -1, spine2 = -1, neck = -1;
+            hands::Xform spine1Rest, spine2Rest;
+            m::Vec3 neckOnRoot;
             hands::Xform footOnRoot[2];   // where each foot stands, on the root
             bool legs = false;
         };
@@ -40,8 +43,13 @@ namespace ngvr::body
             static RE::BSFixedString s_face{ "BSFaceGenNiNodeSkinned" };
             s.face = a_third->GetObjectByName(s_face);
             for (int i = 0; i < 2; ++i) s.arm[i] = hands::ArmOf(a_tree, i);
-            const int weapon = hands::FindBone(a_tree, "Weapon");
-            if (weapon >= 0) s.weapon = a_tree->bone[weapon].node.get();
+            s.weapon = hands::FindBone(a_tree, "Weapon");
+            s.spine1 = hands::FindBone(a_tree, "SPINE1"); s.spine2 = hands::FindBone(a_tree, "SPINE2"); s.neck = hands::FindBone(a_tree, "Neck");
+            if (s.spine1 >= 0 && s.spine2 >= 0 && s.neck >= 0) {
+                s.spine1Rest = hands::LocalOf(a_tree, s.spine1);
+                s.spine2Rest = hands::LocalOf(a_tree, s.spine2);
+                s.neckOnRoot = hands::Apply(hands::Inverse(hands::ToXform(a_third->world)), hands::WorldOf(a_tree, s.neck).t);
+            }
             const auto bone = [&](const char* a_name) { const int i = hands::FindBone(a_tree, a_name); return i < 0 ? hands::Xform{} : hands::WorldOf(a_tree, i); };
             const auto ground = a_third->world.translate;
             for (const char* name : { "COM", "SPINE2", "Chest", "Neck", "Head", "Camera", "LLeg_Calf", "LLeg_Foot", "RArm_UpperArm" }) {
@@ -65,7 +73,7 @@ namespace ngvr::body
             } else REX::WARN("body: this skeleton has missing leg bones; the legs stay as they are");
             const int camera = hands::FindBone(a_tree, "Camera");
             s.eyes = camera >= 0 ? hands::LocalOf(a_tree, camera).t.z : 0;
-            REX::INFO("body: a skeleton of {} bones; arms {} and {}; {} head, {} weapon bone", a_tree->boneCount, s.arm[0].upper, s.arm[1].upper, s.face ? "a" : "no", s.weapon ? "a" : "no");
+            REX::INFO("body: a skeleton of {} bones; arms {} and {}; {} head, weapon bone {}", a_tree->boneCount, s.arm[0].upper, s.arm[1].upper, s.face ? "a" : "no", s.weapon);
             return s;
         }
 
@@ -96,28 +104,74 @@ namespace ngvr::body
         {
             if (a_node && a_node->GetAppCulled() == a_show) a_node->SetAppCulled(!a_show);
         }
+
+        RE::NiAVObject* WeaponOf(const Bones& a_b)
+        {
+            return a_b.weapon >= 0 ? a_b.tree->bone[a_b.weapon].node.get() : nullptr;
+        }
+
+        // What's worn in the listed biped slots (armor slot numbers less 30): the camera is inside a helmet as much as a head.
+        void ShowHeadParts(RE::Actor* a_me, const Bones& a_b, bool a_show)
+        {
+            Show(a_b.face, a_show);
+            auto* biped = a_me->biped.get();
+            if (!biped) return;
+            for (const int slot : GetSettings().bodyHideSlots) {
+                const int index = slot - 30;
+                if (index < 0 || index >= static_cast<int>(RE::BIPED_OBJECT::kEditorTotal)) continue;
+                Show(biped->object[index].partClone.get(), a_show);
+            }
+        }
+    }
+
+    namespace
+    {
+        void UpdateBody();
     }
 
     void Update()
     {
+        if (!GetSettings().bodyEnabled) return;
+        if (!GetSettings().dumpBody) { UpdateBody(); return; }
+        const auto from = std::chrono::steady_clock::now();
+        UpdateBody();
+        static double s_total = 0, s_most = 0;
+        static int s_count = 0;
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count();
+        s_total += ms;
+        s_most = std::max(s_most, ms);
+        if (++s_count == 600) { REX::INFO("body: {:.3f} ms a frame on average, {:.3f} at most", s_total / s_count, s_most); s_total = 0; s_most = 0; s_count = 0; }
+    }
+
+    namespace
+    {
+    void UpdateBody()
+    {
         const auto& s = GetSettings();
-        if (!s.bodyEnabled) return;
         auto* me = RE::PlayerCharacter::GetSingleton();
         auto* third = me ? me->Get3D(false) : nullptr;
         auto* tree = third ? RE::BSUtilities::GetFlattenedBoneTree(third) : nullptr;
         if (!tree) return;
         auto& bones = BonesOf(third, tree);
         auto* cam = RE::PlayerCamera::GetSingleton();
-        const bool first = cam && cam->currentState && cam->currentState->id.get() == RE::CameraState::kFirstPerson;
+        const auto state = cam && cam->currentState ? cam->currentState->id.get() : RE::CameraState::kTotal;
+        const bool first = state == RE::CameraState::kFirstPerson;
+        static bool s_shown = false;
         if (!first) {
-            // The model is the game's to show from out there, whole.
-            Show(bones.face, true);
-            Show(bones.weapon, true);
+            if (s_shown) {
+                s_shown = false;
+                ShowHeadParts(me, bones, true);
+                Show(WeaponOf(bones), true);
+                // The game shows it when the camera goes outside, and hasn't hidden it again for a state that stays inside.
+                const bool inside = state == RE::CameraState::kIronSights || state == RE::CameraState::kFurniture || state == RE::CameraState::kMount || state == RE::CameraState::kBleedout || state == RE::CameraState::kDialogue;
+                if (inside) third->SetAppCulled(true);
+            }
             return;
         }
+        s_shown = true;
         Show(third, true);
-        Show(bones.face, !s.bodyHideHead);
-        Show(bones.weapon, !s.bodyHideWeapon);
+        ShowHeadParts(me, bones, !s.bodyHideHead || s.bodySelfieMetres > 0);   // a selfie looks at it from outside
+        Show(WeaponOf(bones), !s.bodyHideWeapon);
 
         const auto& at = hands::LastTargets();
         if (!at.valid) return;
@@ -141,7 +195,20 @@ namespace ngvr::body
             REX::INFO("body: head at {:.1f} units, the model's eyes at {:.1f}: scale {:.3f}", at.head.z, bones.eyes, s_scale);
         }
 
-        const hands::Xform placed = RootUnderHead(head, location.z, s_heading, s.bodyBack, s.bodyUp, s_scale);
+        // The neck goes under the head, from where your eyes are ahead of and above it, turned as your head is. The hips and feet stay until you've leaned past fLeanUnits.
+        const m::Vec3 neckWanted = m::Sub(m::Sub(head, m::Scale(at.gazeForward, s.bodyEyeAhead * s_scale)), m::Scale(at.gazeUp, s.bodyEyeAbove * s_scale));
+        hands::Xform placed;
+        {
+            const m::Mat3 turned = m::RotZ(-s_heading);
+            const m::Vec3 neck = m::Mul(turned, m::Scale(bones.neckOnRoot, s_scale));
+            const m::Vec3 wanted{ neckWanted.x - neck.x, neckWanted.y - neck.y, location.z + s.bodyUp };
+            static m::Vec3 s_root = wanted;
+            const bool jumped = m::Length(m::Sub(wanted, s_root)) > s.bodyWalk.snap;
+            s_root = jumped ? wanted : FollowWithin(s_root, wanted, s.bodyLeanUnits);
+            placed.r = turned;
+            placed.t = s_root;
+            placed.s = s_scale;
+        }
         const hands::Xform view = s.bodySelfieMetres > 0 ? SelfieOf(head, at.heading, s.bodySelfieMetres * m::kUnitsPerMetre * s.worldScale) : hands::Xform{};
         const hands::Xform root = hands::Compose(view, placed);
         hands::FromXform(third->parent ? hands::Compose(hands::Inverse(hands::ToXform(third->parent->world)), root) : root, third->local);
@@ -152,6 +219,10 @@ namespace ngvr::body
                 hands::PutLocal(tree, bones.thigh[i], bones.thighRest[i]);
                 hands::PutLocal(tree, bones.calf[i], bones.calfRest[i]);
                 hands::PutLocal(tree, bones.foot[i], bones.footRest[i]);
+            }
+            if (bones.spine1 >= 0 && bones.spine2 >= 0) {
+                hands::PutLocal(tree, bones.spine1, bones.spine1Rest);
+                hands::PutLocal(tree, bones.spine2, bones.spine2Rest);
             }
             // The hips drop for a head below the model's eyes.
             const float crouch = CrouchOf(at.head.z - s.bodyUp, bones.eyes * s_scale, s.bodyCrouchMost);
@@ -181,6 +252,25 @@ namespace ngvr::body
                 LayLeg(bones, i, foot, m::Add(forward, m::Scale(right, (i == 1 ? 1.0f : -1.0f) * s.bodyKneeOut)));
             }
         }
+        // The torso leans from the waist to get the neck there, half in each of two bones.
+        if (bones.spine1 >= 0 && bones.spine2 >= 0 && bones.neck >= 0 && s.bodyLeanMostDegrees > 0) {
+            third->UpdateDownwardPass(data, 0);
+            const int parent = tree->bone[bones.spine1].parent;
+            if (parent >= 0) {
+                const hands::Xform spine1 = hands::WorldOf(tree, bones.spine1);
+                const m::Vec3 now3 = m::Sub(hands::WorldOf(tree, bones.neck).t, spine1.t);
+                const m::Vec3 to = m::Sub(hands::Apply(view, neckWanted), spine1.t);
+                const m::Mat3 lean = LeanFrom(now3, to, m::Rad(s.bodyLeanMostDegrees));
+                const m::Vec3 leaned = m::Mul(lean, now3);
+                const m::Mat3 half = HalfWay(now3, leaned);
+                hands::Xform new1 = spine1;
+                new1.r = m::Mul(half, spine1.r);
+                hands::PutLocal(tree, bones.spine1, hands::Compose(hands::Inverse(hands::WorldOf(tree, parent)), new1));
+                hands::Xform new2 = hands::Compose(new1, bones.spine2Rest);
+                new2.r = m::Mul(half, new2.r);
+                hands::PutLocal(tree, bones.spine2, hands::Compose(hands::Inverse(new1), new2));
+            }
+        }
         third->UpdateDownwardPass(data, 0);
 
         if (s.bodyArms) {
@@ -193,5 +283,6 @@ namespace ngvr::body
             }
             third->UpdateDownwardPass(data, 0);
         }
+    }
     }
 }
