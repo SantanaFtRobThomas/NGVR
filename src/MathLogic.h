@@ -57,6 +57,55 @@ namespace ngvr::math
     inline Vec3 Sub(const Vec3& a, const Vec3& b) { return { a.x - b.x, a.y - b.y, a.z - b.z }; }
 
     // Rotation about the game's up axis (z), positive turning x towards y (counter-clockwise seen from above).
+    // A rotation as a quaternion, for blending two of them. QuatOf and MatOf convert with Mat3 as Mul uses it.
+    struct Quat { float w = 1, x = 0, y = 0, z = 0; };
+
+    inline Quat QuatOf(const Mat3& a)
+    {
+        const auto& m = a.m;
+        const float trace = m[0][0] + m[1][1] + m[2][2];
+        Quat q;
+        if (trace > 0) {
+            const float s = std::sqrt(trace + 1) * 2;
+            q = { s / 4, (m[2][1] - m[1][2]) / s, (m[0][2] - m[2][0]) / s, (m[1][0] - m[0][1]) / s };
+        } else if (m[0][0] >= m[1][1] && m[0][0] >= m[2][2]) {
+            const float s = std::sqrt(1 + m[0][0] - m[1][1] - m[2][2]) * 2;
+            q = { (m[2][1] - m[1][2]) / s, s / 4, (m[0][1] + m[1][0]) / s, (m[0][2] + m[2][0]) / s };
+        } else if (m[1][1] >= m[2][2]) {
+            const float s = std::sqrt(1 + m[1][1] - m[0][0] - m[2][2]) * 2;
+            q = { (m[0][2] - m[2][0]) / s, (m[0][1] + m[1][0]) / s, s / 4, (m[1][2] + m[2][1]) / s };
+        } else {
+            const float s = std::sqrt(1 + m[2][2] - m[0][0] - m[1][1]) * 2;
+            q = { (m[1][0] - m[0][1]) / s, (m[0][2] + m[2][0]) / s, (m[1][2] + m[2][1]) / s, s / 4 };
+        }
+        return q;
+    }
+
+    inline Mat3 MatOf(const Quat& q)
+    {
+        const float n = std::sqrt(q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z);
+        const float w = q.w / n, x = q.x / n, y = q.y / n, z = q.z / n;
+        Mat3 r;
+        r.m[0][0] = 1 - 2 * (y * y + z * z); r.m[0][1] = 2 * (x * y - w * z);     r.m[0][2] = 2 * (x * z + w * y);
+        r.m[1][0] = 2 * (x * y + w * z);     r.m[1][1] = 1 - 2 * (x * x + z * z); r.m[1][2] = 2 * (y * z - w * x);
+        r.m[2][0] = 2 * (x * z - w * y);     r.m[2][1] = 2 * (y * z + w * x);     r.m[2][2] = 1 - 2 * (x * x + y * y);
+        return r;
+    }
+
+    // a_t of the way from a to b, the short way round.
+    inline Quat Slerp(const Quat& a, Quat b, float a_t)
+    {
+        float cosine = a.w * b.w + a.x * b.x + a.y * b.y + a.z * b.z;
+        if (cosine < 0) { cosine = -cosine; b = { -b.w, -b.x, -b.y, -b.z }; }
+        float fromA = 1 - a_t, fromB = a_t;
+        if (cosine < 0.9995f) {
+            const float angle = std::acos(cosine), sine = std::sin(angle);
+            fromA = std::sin((1 - a_t) * angle) / sine;
+            fromB = std::sin(a_t * angle) / sine;
+        }
+        return { fromA * a.w + fromB * b.w, fromA * a.x + fromB * b.x, fromA * a.y + fromB * b.y, fromA * a.z + fromB * b.z };
+    }
+
     inline Mat3 RotZ(float a_rad)
     {
         const float c = std::cos(a_rad), s = std::sin(a_rad);

@@ -124,5 +124,22 @@ int main()
         CHECK(Near(Mul(RotX(Rad(90)), Vec3{ 0, 0, -1 }), { 0, 1, 0 }));
         CHECK(Near(Mul(RotX(Rad(90)), Vec3{ 0, 1, 0 }), { 0, 0, 1 }));
     }
+    {
+        // A rotation survives being a quaternion, however it's turned (each branch of QuatOf).
+        const Mat3 turns[]{ Mat3{}, RotZ(Rad(40)), RotX(Rad(170)), RotY(Rad(175)), RotZ(Rad(178)), Mul(RotX(Rad(100)), RotZ(Rad(120))) };
+        for (const auto& turn : turns) {
+            const Mat3 back = MatOf(QuatOf(turn));
+            for (const Vec3& v : { Vec3{ 1, 0, 0 }, Vec3{ 0, 1, 0 }, Vec3{ 0, 0, 1 } }) CHECK(Near(Mul(back, v), Mul(turn, v)));
+        }
+        // Slerp ends where it should, and the middle of a turn is half of it.
+        const Quat a = QuatOf(RotZ(Rad(10))), b = QuatOf(RotZ(Rad(70)));
+        CHECK(Near(Mul(MatOf(Slerp(a, b, 0)), Vec3{ 1, 0, 0 }), Mul(RotZ(Rad(10)), Vec3{ 1, 0, 0 })));
+        CHECK(Near(Mul(MatOf(Slerp(a, b, 1)), Vec3{ 1, 0, 0 }), Mul(RotZ(Rad(70)), Vec3{ 1, 0, 0 })));
+        CHECK(Near(Mul(MatOf(Slerp(a, b, 0.5f)), Vec3{ 1, 0, 0 }), Mul(RotZ(Rad(40)), Vec3{ 1, 0, 0 })));
+        // The short way round, and two nearly equal rotations don't divide by nothing.
+        const Quat far = QuatOf(RotZ(Rad(170))), over = QuatOf(RotZ(Rad(-170)));
+        CHECK(Near(Mul(MatOf(Slerp(far, over, 0.5f)), Vec3{ 1, 0, 0 }), Vec3{ -1, 0, 0 }));
+        CHECK(Near(Mul(MatOf(Slerp(a, a, 0.5f)), Vec3{ 1, 0, 0 }), Mul(RotZ(Rad(10)), Vec3{ 1, 0, 0 })));
+    }
     return 0;
 }

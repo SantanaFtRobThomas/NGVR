@@ -46,6 +46,13 @@ namespace ngvr
         float       meleePitch = -40, meleeYaw = 0, meleeRoll = 0, meleeX = 0, meleeY = 0, meleeZ = 0;   // the hand on the controller with something swung
         float       adjustHoldSeconds = 2.0f;    // holding both sticks in this long starts and stops adjusting; 0: never
         float       adjustDegreesPerSecond = 15.0f, adjustMetresPerSecond = 0.03f;
+        bool        fingers = true;               // the fingers follow the controller
+        float       fingerSeconds = 0.08f;        // a finger takes this long to close from open
+        float       fingerRestCurl = 0;           // how closed a finger stays with nothing on it, 0 to 1
+        float       fingerTouchCurl = 0.35f;      // how closed a finger is resting on its control
+        float       thumbCurlA = 0.7f;            // how closed the thumb is on A or X, on B or Y, and on the stick
+        float       thumbCurlB = 0.2f;
+        float       thumbCurlStick = 0.4f;
         bool        bodyEnabled = true;           // the third-person model as your own body
         bool        bodyHideHead = true;          // not the head, which the camera is inside
         bool        bodyHideWeapon = true;        // not its weapon in the hand, since the first-person one is there

@@ -146,6 +146,28 @@ namespace ngvr::hands
         return std::min(faded + a_added, a_most);
     }
     // How a weapon sits on the controller: degrees (Rx(pitch) Ry(yaw) Rz(roll)), and metres in the controller's axes (x right, y up, z back).
+    // A finger's curl goes from a_now towards a_target over about a_seconds. 0 = open, 1 = fist.
+    inline float StepCurl(float a_now, float a_target, float a_seconds, float a_dt)
+    {
+        if (a_seconds <= 0) return a_target;
+        const float most = a_dt / a_seconds;
+        return a_now + std::clamp(a_target - a_now, -most, most);
+    }
+
+    // How closed a finger should be from its control. Resting on the control holds it at a_onTouch, and the axis closes it the rest of the
+    // way. The thresholds and the order of the thumb's controls follow FRIK's applyDynamicHandPose (Fallout 4 VR Body, GPL-3.0).
+    inline float FingerCurl(float a_axis, bool a_touched, float a_onTouch)
+    {
+        if (a_axis > 0.1f) return a_onTouch + (1 - a_onTouch) * std::clamp(a_axis, 0.0f, 1.0f);
+        return a_axis > 0.001f || a_touched ? a_onTouch : 0.0f;
+    }
+
+    // The thumb has no axis: where it rests says how closed it is. A deliberate reach for A or B wins over resting on the stick.
+    inline float ThumbCurl(bool a_onA, bool a_onB, bool a_onStick, float a_curlA, float a_curlB, float a_curlStick)
+    {
+        return a_onA ? a_curlA : a_onB ? a_curlB : a_onStick ? a_curlStick : 0.0f;
+    }
+
     struct Grip { float pitch = 0, yaw = 0, roll = 0, right = 0, up = 0, back = 0; };
 
     inline std::string GripText(const Grip& a_g)

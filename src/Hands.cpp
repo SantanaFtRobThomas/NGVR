@@ -15,6 +15,7 @@
 #include "Camera.h"
 #include "Config.h"
 #include "HandLogic.h"
+#include "HandPoseData.h"
 #include "ConfigLogic.h"
 
 namespace ngvr::hands
@@ -31,6 +32,7 @@ namespace ngvr::hands
             RE::BSFlattenedBoneTree* tree = nullptr;
             Arm arm[2];
             int camera = -1, weapon = -1;
+            int finger[2][5][3];   // a side's thumb to little finger, base to tip; -1 if it's not there
         };
 
         // The bones of this skeleton, found once. A new skeleton comes with a new tree (a load, power armor).
@@ -41,6 +43,15 @@ namespace ngvr::hands
             s = {};
             s.tree = a_tree;
             s.camera = FindBone(a_tree, "Camera");
+            for (int side = 0; side < 2; ++side) {
+                for (int f = 0; f < 5; ++f) {
+                    for (int j = 0; j < 3; ++j) {
+                        char name[32];
+                        std::snprintf(name, sizeof name, "%cArm_Finger%d%d", side == 1 ? 'R' : 'L', f + 1, j + 1);
+                        s.finger[side][f][j] = FindBone(a_tree, name);
+                    }
+                }
+            }
             s.weapon = FindBone(a_tree, "Weapon");
             for (int i = 0; i < 2; ++i) {
                 s.arm[i] = ArmOf(a_tree, i);
@@ -168,6 +179,44 @@ namespace ngvr::hands
                 handInGun.r = m::FromColumns(mirror(m::Column(handInGun.r, 0)), mirror(m::Column(handInGun.r, 1)), m::Scale(mirror(m::Column(handInGun.r, 2)), -1));
             }
             return handInGun;
+        }
+
+        // The hand's fingers from the controller, as whole poses: the game's animation moves underneath, so a turn from what it left would never open the hand.
+        void PoseFingers(RE::BSFlattenedBoneTree* a_tree, const Bones& a_bones, int a_side, const Controller& a_hand, float a_dt)
+        {
+            const auto& s = GetSettings();
+            struct Joint { m::Quat closed, open; };
+            struct Joints { Joint joint[2][5][3]; };
+            static const Joints s_poses = [] {
+                const auto mat = [](const float* a_rows) {
+                    m::Mat3 r;   // the table is rows of the game's matrix, the way round ToXform reads them
+                    for (int row = 0; row < 3; ++row) for (int col = 0; col < 3; ++col) r.m[col][row] = a_rows[row * 3 + col];
+                    return r;
+                };
+                Joints poses;
+                for (int side = 0; side < 2; ++side) for (int f = 0; f < 5; ++f) for (int j = 0; j < 3; ++j) {
+                    const auto& pose = kFingerPoses[side][f][j];
+                    poses.joint[side][f][j] = { m::QuatOf(mat(pose.closed)), m::QuatOf(mat(pose.open)) };
+                }
+                return poses;
+            }();
+            static float s_curl[2][5]{};
+            const std::uint32_t b = a_hand.buttons;
+            const float grip = FingerCurl(std::max(a_hand.grip, (b & kGrip) ? 1.0f : 0.0f), false, s.fingerTouchCurl);   // some controllers only say it's pressed
+            const float wanted[5]{
+                ThumbCurl((b & (kA | kATouch)) != 0, (b & (kB | kBTouch)) != 0, (b & (kStickClick | kStickTouch)) != 0, s.thumbCurlA, s.thumbCurlB, s.thumbCurlStick),
+                FingerCurl(a_hand.trigger, (b & kTriggerTouch) != 0, s.fingerTouchCurl), grip, grip, grip };
+            for (int f = 0; f < 5; ++f) {
+                s_curl[a_side][f] = StepCurl(s_curl[a_side][f], std::max(wanted[f], s.fingerRestCurl), s.fingerSeconds, a_dt);
+                for (int j = 0; j < 3; ++j) {
+                    const int bone = a_bones.finger[a_side][f][j];
+                    if (bone < 0) continue;
+                    const auto& pose = s_poses.joint[a_side][f][j];
+                    Xform local = LocalOf(a_tree, bone);
+                    local.r = m::MatOf(m::Slerp(pose.open, pose.closed, s_curl[a_side][f]));
+                    PutLocal(a_tree, bone, local);
+                }
+            }
         }
 
         // The node a shot leaves from, under the weapon node, or null when this isn't a gun.
@@ -499,6 +548,7 @@ namespace ngvr::hands
             if (i == 1 && gun) handAt = Compose(gunAt, Inverse(LocalOf(tree, bones.weapon)));   // wherever the animation holds it against the gun
             else handAt = Compose(gunAt, HandOnGun(i));
             PoseArm(tree, arm, i, handAt, body, fold);
+            if (s.fingers && !(i == 1 && held)) PoseFingers(tree, bones, i, hand, kickDt);   // what's in the right hand has the fingers it needs
             g_targets.tracked[i] = true;
             g_targets.hand[i] = handAt;
         }

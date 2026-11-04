@@ -192,6 +192,8 @@ namespace ngvr
                 if (pressed(vr::k_EButton_SteamVR_Touchpad)) a_out.buttons |= kStickClick;
                 if (touched(vr::k_EButton_SteamVR_Touchpad)) a_out.buttons |= kStickTouch;
                 if (touched(vr::k_EButton_SteamVR_Trigger)) a_out.buttons |= kTriggerTouch;
+                if (touched(vr::k_EButton_A)) a_out.buttons |= kATouch;
+                if (touched(vr::k_EButton_ApplicationMenu)) a_out.buttons |= kBTouch;
                 a_out.stickX = st.rAxis[0].x; a_out.stickY = st.rAxis[0].y;
                 a_out.trigger = st.rAxis[1].x;
                 a_out.grip = st.rAxis[2].x;

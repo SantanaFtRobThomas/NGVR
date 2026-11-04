@@ -61,6 +61,13 @@ namespace ngvr
             s.adjustHoldSeconds = r.getFloat("Hands", "fAdjustHoldSeconds", s.adjustHoldSeconds);
             s.adjustDegreesPerSecond = r.getFloat("Hands", "fAdjustDegreesPerSecond", s.adjustDegreesPerSecond);
             s.adjustMetresPerSecond = r.getFloat("Hands", "fAdjustMetresPerSecond", s.adjustMetresPerSecond);
+            s.fingers = r.getBool("Hands", "bFingers", s.fingers);
+            s.fingerSeconds = r.getFloat("Hands", "fFingerSeconds", s.fingerSeconds);
+            s.fingerRestCurl = r.getFloat("Hands", "fFingerRestCurl", s.fingerRestCurl);
+            s.fingerTouchCurl = r.getFloat("Hands", "fFingerTouchCurl", s.fingerTouchCurl);
+            s.thumbCurlA = r.getFloat("Hands", "fThumbCurlA", s.thumbCurlA);
+            s.thumbCurlB = r.getFloat("Hands", "fThumbCurlB", s.thumbCurlB);
+            s.thumbCurlStick = r.getFloat("Hands", "fThumbCurlStick", s.thumbCurlStick);
             s.bodyEnabled = r.getBool("Body", "bEnabled", s.bodyEnabled);
             s.bodyHideHead = r.getBool("Body", "bHideHead", s.bodyHideHead);
             s.bodyHideWeapon = r.getBool("Body", "bHideWeapon", s.bodyHideWeapon);

@@ -21,7 +21,7 @@ namespace ngvr
     enum VrButton : std::uint32_t
     {
         kA = 1 << 0, kB = 1 << 1, kGrip = 1 << 2, kTrigger = 1 << 3, kStickClick = 1 << 4, kMenu = 1 << 5,
-        kStickTouch = 1 << 6, kTriggerTouch = 1 << 7,
+        kStickTouch = 1 << 6, kTriggerTouch = 1 << 7, kATouch = 1 << 8, kBTouch = 1 << 9,
     };
     struct Controller
     {

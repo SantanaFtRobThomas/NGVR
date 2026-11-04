@@ -1,5 +1,6 @@
 // HandTests.cpp - controllers into the game's space, the arm solve, launch angles.
 #include "HandLogic.h"
+#include "HandPoseData.h"
 #include <cstdio>
 #include <cstdlib>
 
@@ -130,5 +131,35 @@ int main()
     }
 
     std::printf("hand tests passed\n");
+    {
+        // A finger's curl moves no faster than its time allows, and gets there.
+        CHECK(std::fabs(StepCurl(0, 1, 0.1f, 0.01f) - 0.1f) < 1e-4f);
+        CHECK(std::fabs(StepCurl(0.95f, 1, 0.1f, 0.01f) - 1) < 1e-4f);
+        CHECK(std::fabs(StepCurl(1, 0, 0.1f, 0.01f) - 0.9f) < 1e-4f);
+        CHECK(std::fabs(StepCurl(0, 1, 0, 0.01f) - 1) < 1e-4f);
+        // From the animation's pose: none at the pose's own curl, open is back from it.
+        // A finger: untouched is open, touched rests part way, the axis closes the rest.
+        CHECK(FingerCurl(0, false, 0.35f) == 0);
+        CHECK(std::fabs(FingerCurl(0, true, 0.35f) - 0.35f) < 1e-4f);
+        CHECK(std::fabs(FingerCurl(0.05f, false, 0.35f) - 0.35f) < 1e-4f);
+        CHECK(std::fabs(FingerCurl(1, false, 0.35f) - 1) < 1e-4f);
+        CHECK(std::fabs(FingerCurl(0.5f, true, 0.35f) - 0.675f) < 1e-4f);
+        // The thumb: A wins over B, and B over the stick.
+        CHECK(ThumbCurl(false, false, false, 0.7f, 0.2f, 0.4f) == 0);
+        CHECK(ThumbCurl(true, true, true, 0.7f, 0.2f, 0.4f) == 0.7f);
+        CHECK(ThumbCurl(false, true, true, 0.7f, 0.2f, 0.4f) == 0.2f);
+        CHECK(ThumbCurl(false, false, true, 0.7f, 0.2f, 0.4f) == 0.4f);
+        // FRIK's table: every rotation is one, and every finger bone closes from open.
+        for (int side = 0; side < 2; ++side) for (int f = 0; f < 5; ++f) for (int j = 0; j < 3; ++j) {
+            const auto& pose = kFingerPoses[side][f][j];
+            for (const float* rows : { pose.closed, pose.open }) for (int r = 0; r < 3; ++r) {
+                const float length = rows[r * 3] * rows[r * 3] + rows[r * 3 + 1] * rows[r * 3 + 1] + rows[r * 3 + 2] * rows[r * 3 + 2];
+                CHECK(std::fabs(length - 1) < 0.01f);
+            }
+            float difference = 0;
+            for (int i = 0; i < 9; ++i) difference += std::fabs(pose.closed[i] - pose.open[i]);
+            CHECK(difference > 0.01f);
+        }
+    }
     return 0;
 }
