@@ -53,7 +53,7 @@ namespace
 
 F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
 {
-    F4SE::Init(a_f4se, { .logName = "NGVR" });
+    F4SE::Init(a_f4se, { .logName = "NGVR", .trampoline = true, .trampolineSize = 1024 });  // call-site hooks need trampoline space; 14 bytes each
     REX::INFO("NGVR {} loading; game {} runtime index {}", NGVR_VERSION_STRING,
         REX::FModule::GetExecutingModule().GetFileVersion(), static_cast<int>(REX::FModule::GetRuntimeIndex()));
 

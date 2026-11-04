@@ -46,4 +46,19 @@ Findings:
   with `^Z:.*Fallout4\.exe` instead. Two test runs were spent on a build that was never installed because of this,
   and `build.sh | grep` hid the refusal: use `set -o pipefail` in test chains.
 
+- The game calls `PlayerCamera::Update` (vtable slot 3, `0x140827c80`) directly from two places in its own code
+  (`re/text.asm` at `0x141026035` and `0x1410273a6`), so a vtable hook alone never fires in play: both call sites are
+  hooked too (`Camera.cpp`), for 1.11.240 only until they get Address Library IDs.
+- Call-site hooks need trampoline space: `F4SE::Init(..., { .trampoline = true, .trampolineSize = N })`. Without it
+  CommonLib shows a modal "Failed to handle allocation request" box, and the game looks hung. A hung game with no log
+  line after a hook install means a dialog: list X windows (`tools/shot.sh` logic) and look for one titled `NGVR.dll`.
+- `coc SanctuaryExt` from the main menu through `RE::Console::ExecuteCommand` on the game thread starts a new game there
+  in about 20 s: `[Debug] sStartupCommands`, with `fQuitAfterSeconds` to end the run by itself.
+
+- `NiMatrix3` rows are the node's local axes in world space (row-vector convention). The camera root
+  ('WorldRoot CameraNode', parent WorldRoot) has rows (left, forward, up): forward is local +y, up +z, right -x. Its child
+  'WorldRoot Camera' (the NiCamera the renderer uses) has rows (forward, up, right): local +x forward, +y up, +z right,
+  which matches NVVR's note for New Vegas. The game rewrites the root's rotation every frame, so a post-Update override
+  doesn't accumulate.
+
 Open: see the end of this file.

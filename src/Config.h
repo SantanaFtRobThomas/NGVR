@@ -17,9 +17,9 @@ namespace ngvr
         bool        headTracking = true;
         float       heightOffset = 0.0f;   // metres added to the headset's height (seated play)
         float       worldScale = 1.0f;     // metres per 70 game units, 1.0 = the game's own scale
-        int         cameraForwardAxis = 1; // which local axis of the camera node looks forward: 1 x, 2 y, 3 z, negative for the opposite
-        int         cameraUpAxis = 2;
-        int         cameraRightAxis = 3;
+        int         cameraForwardAxis = 2; // which local axis of the camera root node looks forward: 1 x, 2 y, 3 z, negative for the opposite
+        int         cameraUpAxis = 3;      // (measured in the game: forward +y, up +z, right -x)
+        int         cameraRightAxis = -1;
         // [Debug]
         bool        fakeHeadset = false;   // no runtime: a fixed pose, for unattended runs
         bool        logCamera = false;     // log the camera node tree and matrices on a few frames
