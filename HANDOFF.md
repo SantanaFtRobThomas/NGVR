@@ -141,4 +141,24 @@ follows the pose. Nobody has worn it yet.
   parallax +2/+4/+20 px, the window shows the right eye squashed into 1280x720 with the HUD (acceptable as a mirror
   for now). `[Debug] sLoadedCommands` runs console commands after a game loads (`fw` for weather needs that).
 
-Open: see the end of this file.
+- Quest 2 at its full 2624x2860 per eye through SteamVR (`t33`): 63-70 fps, world L 3.0-3.5 ms + world R 2.4-2.6 ms
+  of CPU, 7-12 ms waiting for the compositor each frame, every Submit after the first accepted.
+
+## State at the end of session 1 and what's open
+
+Installed in the game: F4SE 0.7.9, the Address Library, `NGVR.dll` + `NGVR.ini` (repo defaults: real OpenVR, stereo,
+eye-sized targets, TAA off in stereo, head tracking on), `openvr_api.dll`. `Fallout4Prefs.ini` and `Fallout4Custom.ini`
+are back to their originals (`tools/prefs.py restore` was run). `Data/F4SE/Plugins/NGVR-dumps/` holds the last BMPs.
+
+To look in the headset: SteamVR running, `tools/launch_fo4.sh`, load or start a game. The window shows the right eye
+squashed with the HUD; the headset shows the world in stereo without any UI. Expect: no HUD, no hands, mouse/keyboard
+controls, the camera's rotation from the headset but its position from the game (seated height), snap/smooth turn not
+yet separated from the mouse yaw, and no menus in the headset.
+
+Open, in the order to take them:
+1. The headset check: comfort, scale (`fWorldScale`), whether the eye images line up (IPD offset sign) and whether
+   the TAA-off aliasing is tolerable at `fRenderScale=1`.
+2. Phase 2 leftovers: physics decoupled from the frame rate (High FPS Physics Fix's method, MIT), per-eye TAA history
+   or DLAA, the window mirror drawn properly, the weather command timing in `tools/testrun.sh`.
+3. Phase 3: controllers into the game's input, stick locomotion and turning, the UI pass onto a panel with a laser
+   (this also gets the HUD into the headset), loading screens, the Pip-Boy.
