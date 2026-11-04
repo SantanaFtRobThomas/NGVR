@@ -385,7 +385,10 @@ namespace ngvr
             static std::map<std::uint32_t, std::uint32_t> s_was;
             static bool s_first = true;
             std::map<std::uint32_t, std::uint32_t> counts;
-            for (const auto& item : me->inventoryList->data) if (item.object) counts[item.object->GetFormID()] += item.GetCount();
+            {
+                const RE::BSAutoReadLock lock{ me->inventoryList->rwLock };
+                for (const auto& item : me->inventoryList->data) if (item.object) counts[item.object->GetFormID()] += item.GetCount();
+            }
             if (!s_first) {
                 for (const auto& [id, count] : counts) if (const auto was = s_was.find(id); was == s_was.end() || was->second != count) REX::INFO("inventory: {:08X} now {}", id, count);
                 for (const auto& [id, count] : s_was) if (!counts.contains(id)) REX::INFO("inventory: {:08X} now 0", id);

@@ -126,6 +126,7 @@ namespace ngvr::hands
         std::mutex g_gripMutex;
         Grip g_heldGrip;                           // the weapon in hand now
         std::atomic<bool> g_adjusting{ false };
+        std::atomic<bool> g_gunDrawn{ false };     // a gun is out, so the pick goes along its barrel; a bat's adjusted grip doesn't move the pick
         std::atomic<bool> g_blockPad{ false };     // adjusting, or a button pressed for it still down: it mustn't reach the game when it stops
         std::map<std::string, Grip> g_savedGrips;
         std::map<std::string, std::string> g_savedNames;
@@ -287,7 +288,7 @@ namespace ngvr::hands
             const Frame frame = GetLatestFrame();
             if (side < 0 || !g_active || !root || !frame.head.valid || !frame.hand[side].tracked) { (*g_pickHook)(a_caster, a_what, a_origin, a_direction, a_layer); return; }
             Grip grip = GunGripDefault();
-            if (side == 1) { std::scoped_lock l(g_gripMutex); grip = g_heldGrip; }
+            if (side == 1 && g_gunDrawn) { std::scoped_lock l(g_gripMutex); grip = g_heldGrip; }
             const Xform controller = ControllerNow(frame.hand[side], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
             const Xform aim = Compose(controller, GunOnController(side, grip));
             const m::Vec3 along = m::Column(aim.r, 1);
@@ -463,6 +464,7 @@ namespace ngvr::hands
         auto* weaponNode = bones.weapon >= 0 ? tree->bone[bones.weapon].node.get() : nullptr;
         const bool drawn = player->GetWeaponMagicDrawn();
         const bool gun = muzzle && drawn;
+        g_gunDrawn = gun;
         if (s.logShots) {
             static RE::NiAVObject* s_loggedChild = nullptr;
             RE::NiAVObject* child = drawn && weaponNode && !weaponNode->children.empty() ? weaponNode->children[0].get() : nullptr;

@@ -408,7 +408,7 @@ kick would throw it. An SMG burst holds heading 44.7, against 45.5 with `bViewRe
 ### What you activate
 
 The game's pick isn't in the input code. `AutoAim_PickRef` is a job on the job list (`.data` 0x142f30d30 is { function 2227564, its name }). It reaches 2233116, which at +0x12d calls
-the view caster's pick, 2219554, with `r8` the origin and `r9` the direction read from the world camera. The hook replaces them with the hand's barrel line (`[Activate] sHand`, right, left or head).
+the view caster's pick, 2219554, with `r8` the origin and `r9` the direction read from the world camera. The hook replaces them with the hand's barrel line (`[Activate] sHand`, right, left or head). With a gun out that's the gun's line by its own grip; otherwise the default gun grip, so adjusting a bat doesn't move what you point at.
 It runs on worker threads (seen on 520, 524, 528, 540), so it uses only what's safe there: `GetLatestFrame`, the atomics, `g_gripMutex`. `fActivatePickLength` is the reach, measured from the new origin.
 
 Proof, on a brahmin corpse at arm's length (`killall`, `player.setpos`). The list is random per run, so the inventory is the measure, with `bLogActivate`:
@@ -419,6 +419,7 @@ Proof, on a brahmin corpse at arm's length (`killall`, `player.setpos`). The lis
 | on it | away | head | yes | item 4A13F taken |
 | away | away | right | no | nothing taken |
 | away | on it | head | no | not run |
+| on it | away | right | no | not run |
 
 The game didn't refuse it, unlike NVVR, where the game measured activation from the eye and needed `EyeReach`. Only tried at arm's length: watch for that at the edge of the reach, and on doors.
 The bare prompt, a `RolloverName_tf` that isn't blank, hasn't been seen: the corpse gives the loot list, which is on the overlay at the centre of the view, not on the hand. The button hints come along with `Info` on the right hand.
