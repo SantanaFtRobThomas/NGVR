@@ -58,6 +58,7 @@ namespace ngvr
         float       thumbCurlStick = 0.4f;
         bool        bodyEnabled = true;           // the third-person model as your own body
         bool        bodyPowerArmor = true;        // a body in power armor too
+        bool        bodyHeadFollowsGaze = true;   // a head you can see looks where you look
         bool        bodyHideHead = true;          // not the head, which the camera is inside
         bool        bodyHideWeapon = true;        // not its weapon in the hand, since the first-person one is there
         bool        bodyArms = true;              // its arms on the controllers too
@@ -68,7 +69,7 @@ namespace ngvr
         float       nearUnits = 3;                // the world's near plane; 0 leaves the game's 15
         body::WalkSettings bodyWalk;              // how the feet step
         std::vector<int> bodyHideSlots{ 30, 31, 32, 46, 47, 48, 49, 52 };   // armor slots worn on the head
-        std::vector<std::string> bodyHideShapes{ "Helm", "Head", "Hair", "Hood", "Mask", "Cowl", "Visor", "Goggles", "Glasses", "Eyes", "Beard", "Mouth", "Wig", "Bandage", "Crown", "Cap", "Fedora", "Shades", "NeckGore" };   // and shapes named these
+        std::vector<std::string> bodyHideShapes{ "Helm", "Head", "Hair", "Hood", "Mask", "Cowl", "Visor", "Goggles", "Glasses", "Eyes", "Beard", "Mouth", "Wig", "Bandage", "Crown", "Cap", "Fedora", "Shades", "NeckGore", "Raider_Body" };   // and shapes named these
         float       bodyEyeAhead = 13;            // your eyes this far ahead of the neck and
         float       bodyEyeAbove = 8;             // this far above it, in the model's units
         float       bodyLeanUnits = 18;           // lean this far before the hips and feet come along

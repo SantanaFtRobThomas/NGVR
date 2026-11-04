@@ -27,24 +27,39 @@ namespace ngvr::body
             int thigh[2]{ -1, -1 }, calf[2]{ -1, -1 }, foot[2]{ -1, -1 };
             // As first seen, which the game's animation doesn't touch again while you're in first person. The legs start from here each frame.
             hands::Xform comRest, thighRest[2], calfRest[2], footRest[2];
-            int spine1 = -1, spine2 = -1, neck = -1;
+            int spine1 = -1, spine2 = -1, neck = -1, head = -1;
             hands::Xform spine1Rest, spine2Rest;
             m::Vec3 neckOnRoot;
             hands::Xform footOnRoot[2];   // where each foot stands, on the root
             bool legs = false;
         };
 
+        Bones g_bones;
+
+        // The rest pose is what the game's animation left it in, the first time a skeleton is seen in first person. That's only good once:
+        // power armor rebuilds the skeleton, and the new one comes posed mid-step with its camera bone off on the exit's camera move, which made
+        // a body 7% too small. So each kind of skeleton keeps its first rest for the session.
         Bones& BonesOf(RE::NiAVObject* a_third, RE::BSFlattenedBoneTree* a_tree)
         {
-            static Bones s;
+            auto& s = g_bones;
             if (s.tree == a_tree) return s;
+            static RE::BSFixedString s_face{ "BSFaceGenNiNodeSkinned" };
+            static std::map<int, Bones> s_kinds;
+            auto* const me = RE::PlayerCharacter::GetSingleton();
+            const int kind = a_tree->boneCount * 2 + (me && me->GetSex() == RE::SEX::kFemale ? 1 : 0);
+            if (const auto seen = s_kinds.find(kind); seen != s_kinds.end()) {
+                s = seen->second;
+                s.tree = a_tree;
+                s.face = a_third->GetObjectByName(s_face);
+                REX::INFO("body: a skeleton of {} bones again, at the rest pose it first had", a_tree->boneCount);
+                return s;
+            }
             s = {};
             s.tree = a_tree;
-            static RE::BSFixedString s_face{ "BSFaceGenNiNodeSkinned" };
             s.face = a_third->GetObjectByName(s_face);
             for (int i = 0; i < 2; ++i) s.arm[i] = hands::ArmOf(a_tree, i);
             s.weapon = hands::FindBone(a_tree, "Weapon");
-            s.spine1 = hands::FindBone(a_tree, "SPINE1"); s.spine2 = hands::FindBone(a_tree, "SPINE2"); s.neck = hands::FindBone(a_tree, "Neck");
+            s.spine1 = hands::FindBone(a_tree, "SPINE1"); s.spine2 = hands::FindBone(a_tree, "SPINE2"); s.neck = hands::FindBone(a_tree, "Neck"); s.head = hands::FindBone(a_tree, "Head");
             if (s.spine1 >= 0 && s.spine2 >= 0 && s.neck >= 0) {
                 s.spine1Rest = hands::LocalOf(a_tree, s.spine1);
                 s.spine2Rest = hands::LocalOf(a_tree, s.spine2);
@@ -72,8 +87,13 @@ namespace ngvr::body
                 }
             } else REX::WARN("body: this skeleton has missing leg bones; the legs stay as they are");
             const int camera = hands::FindBone(a_tree, "Camera");
-            s.eyes = camera >= 0 ? hands::LocalOf(a_tree, camera).t.z : 0;
+            if (camera >= 0 && s.head >= 0) {
+                const m::Vec3 onRoot = hands::LocalOf(a_tree, camera).t;   // the camera bone's parent is the root
+                const m::Vec3 head = hands::Apply(hands::Inverse(hands::ToXform(a_third->world)), hands::WorldOf(a_tree, s.head).t);
+                s.eyes = EyesOf(onRoot, head, 20);
+            } else if (camera >= 0) s.eyes = hands::LocalOf(a_tree, camera).t.z;
             REX::INFO("body: a skeleton of {} bones; arms {} and {}; {} head, weapon bone {}", a_tree->boneCount, s.arm[0].upper, s.arm[1].upper, s.face ? "a" : "no", s.weapon);
+            s_kinds[kind] = s;
             return s;
         }
 
@@ -167,7 +187,6 @@ namespace ngvr::body
         auto* third = me ? me->Get3D(false) : nullptr;
         auto* tree = third ? RE::BSUtilities::GetFlattenedBoneTree(third) : nullptr;
         if (!tree) return;
-        auto& bones = BonesOf(third, tree);
         auto* cam = RE::PlayerCamera::GetSingleton();
         const auto state = cam && cam->currentState ? cam->currentState->id.get() : RE::CameraState::kTotal;
         const bool first = state == RE::CameraState::kFirstPerson;
@@ -175,8 +194,10 @@ namespace ngvr::body
         if (!first) {
             if (s_shown) {
                 s_shown = false;
-                ShowHeadParts(me, third, bones, true);
-                Show(WeaponOf(bones), true);
+                if (g_bones.tree == tree) {   // a new skeleton has nothing hidden on it
+                    ShowHeadParts(me, third, g_bones, true);
+                    Show(WeaponOf(g_bones), true);
+                }
                 // The game shows it when the camera goes outside, and hasn't hidden it again for a state that stays inside.
                 const bool inside = state == RE::CameraState::kIronSights || state == RE::CameraState::kFurniture || state == RE::CameraState::kMount || state == RE::CameraState::kBleedout || state == RE::CameraState::kDialogue;
                 if (inside) third->SetAppCulled(true);
@@ -189,6 +210,7 @@ namespace ngvr::body
             return;
         }
         s_shown = true;
+        auto& bones = BonesOf(third, tree);
         Show(third, true);
         ShowHeadParts(me, third, bones, !s.bodyHideHead || s.bodySelfieMetres > 0);   // a selfie looks at it from outside
         Show(WeaponOf(bones), !s.bodyHideWeapon);
@@ -294,6 +316,19 @@ namespace ngvr::body
             }
         }
         third->UpdateDownwardPass(data, 0);
+
+        // A head you can see looks where you look: turned by what's between the body's way and the gaze.
+        const bool headShown = !s.bodyHideHead || s.bodySelfieMetres > 0;
+        if (s.bodyHeadFollowsGaze && headShown && bones.head >= 0) {
+            if (const int parent = tree->bone[bones.head].parent; parent >= 0) {
+                const m::Mat3 gaze = m::FromColumns(m::Normalized(m::Cross(at.gazeForward, at.gazeUp)), at.gazeForward, at.gazeUp);
+                const m::Mat3 turn = m::Mul(m::Mul(view.r, gaze), m::Transpose(root.r));
+                hands::Xform headBone = hands::WorldOf(tree, bones.head);
+                headBone.r = m::Mul(turn, headBone.r);
+                hands::PutLocal(tree, bones.head, hands::Compose(hands::Inverse(hands::WorldOf(tree, parent)), headBone));
+                third->UpdateDownwardPass(data, 0);
+            }
+        }
 
         if (s.bodyArms) {
             for (int i = 0; i < 2; ++i) {

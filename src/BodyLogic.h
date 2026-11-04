@@ -62,6 +62,14 @@ namespace ngvr::body
         return math::FromColumns(turn(math::Column(a_rot, 0)), turn(math::Column(a_rot, 1)), turn(math::Column(a_rot, 2)));
     }
 
+    // How high a model's eyes are, on its root. The camera bone says, unless it's off on a camera move of the game's own (it was a metre
+    // and a half away after leaving power armor), when the head's the better guess.
+    inline float EyesOf(const Vec3& a_camera, const Vec3& a_head, float a_mostApart)
+    {
+        const float x = a_camera.x - a_head.x, y = a_camera.y - a_head.y;
+        return x * x + y * y <= a_mostApart * a_mostApart ? a_camera.z : a_head.z;
+    }
+
     // Does a_name have one of a_words in it, whatever the case?
     inline bool NameHasAny(std::string_view a_name, const std::vector<std::string>& a_words)
     {

@@ -139,5 +139,11 @@ int main()
         CHECK(!NameHasAny("", words));
         CHECK(!NameHasAny("anything", {}));
     }
+    {
+        // The eyes are the camera bone's, unless it has wandered off from the head.
+        CHECK(Near(EyesOf({ 0, 0, 120.5f }, { -1.2f, -1.2f, 120.8f }, 20), 120.5f));
+        CHECK(Near(EyesOf({ 0.6f, -0.9f, 140.9f }, { -2.4f, -2.4f, 138.2f }, 20), 140.9f));
+        CHECK(Near(EyesOf({ -52.3f, -108.9f, 111.8f }, { 4.4f, 0.1f, 119.3f }, 20), 119.3f));
+    }
     return 0;
 }

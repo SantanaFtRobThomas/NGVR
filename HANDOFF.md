@@ -383,6 +383,40 @@ What the movie has, in stage units: `LeftMeters_mc`: `HPMeter_mc` (61 644 237 37
 The bars fade at full, so `sAlwaysOn` sets `visible` and `alpha` on them at each reading. The game only fills HP's bar at the first change in health
 (`MeterBar_mc.Percent` reads 0, against AP's 1), so `bFillHealthBar` sets it from the player's values while it reads 0. Mount values are NVVR's and untested here on real controllers.
 
+### The body (`Body.cpp`, `BodyLogic.h`, `BoneTree.cpp`, `[Body]`)
+
+The third-person model (`player->Get3D(false)`) is your body. In first person the game culls it and stops running its animation graph, so its bones stay as last posed, and everything here poses them by hand. `body::Update` runs on the render thread after `hands::Update`, which it takes the head, gaze and hands from (`hands::LastTargets()`). 0.09 ms a frame on average, 0.26 at most, measured with `bDumpBody=1`.
+
+Each frame, in the first-person camera state:
+
+1. Un-cull the model. Hide the head parts (`bHideHead`) and the weapon in the third-person hand (`bHideWeapon`).
+2. The heading follows the head's past a dead zone (`StepHeading`, `fYawDeadzoneDegrees`).
+3. The size: `fScale`, or measured so the model's eyes (its `Camera` bone) are at your head (`ScaleToHead`), at every recentre and whenever the skeleton changes. The eyes and every rest local come from the first time each kind of skeleton (bone count and sex) is seen in first person, and are kept for the session: power armor rebuilds the skeleton, and the new one arrives mid-step with its `Camera` bone a metre and a half away on the exit's camera move, which made the body 7% too small. `EyesOf` falls back to the `Head` bone if the camera bone has wandered. Not covered: a save loaded while sneaking, seated or in power armor then left, where the first sighting isn't a standing pose. It lasts until the next game start, and `fScale` overrides it.
+4. The neck goes under the head (`fEyeAheadUnits`, `fEyeAboveUnits`, turned as the gaze is). The root follows only once you've leaned past `fLeanUnits` (`FollowWithin`).
+5. Legs. The rest locals are restored, COM drops by how far your head is below the model's eyes (`CrouchOf`), and each leg is laid to its foot with `SolveElbow`. The feet are planted and step when the place they'd stand has moved away (`StepFeet`). The idea follows FRIK's `Skeleton::walk`, written fresh. Foot height is `location.z`, so stairs and slopes wait for phase 6's ray casts.
+6. Spine. The torso leans from the waist to reach the neck, half in SPINE1 and half in SPINE2 (`LeanFrom`, `fLeanMostDegrees`).
+7. Head. A head you can see turns to the gaze (`bHeadFollowsGaze`).
+8. Arms. `PoseArm` lays the third-person arms on the same hands as the first-person ones. Its hand is shrunk to 0.01 (`bHideHands`), since the first-person hand is there.
+
+The first-person pass draws over the world, so where the two models overlap the first-person arm wins. `bFoldFirstPersonArm` shrinks the first-person collarbone and upper arm into the elbow, so that mesh ends there and the body's own upper arm shows.
+
+`fSelfieMetres` moves the view away from the body (`SelfieOf`) and shows the head, which is how every picture of the body here was taken. In other camera states the head parts and weapon are restored, and the model is culled again for the states that stay inside (`kIronSights`, `kFurniture`, `kMount`, `kBleedout`, `kDialogue`).
+
+**Fingers (`PoseFingers` in `Hands.cpp`, `HandPoseData.h`).** The trigger closes the index, the grip the other three, and where the thumb rests sets the thumb. A hand holding a weapon keeps the animation's fingers. A turn relative to the animation doesn't work: the first-person idle pose is half closed and changes as soon as the game starts another animation (holding LT raises the fists, for one), so a released hand stayed closed. The poses are absolute, a slerp between FRIK's open and closed rotation for each of the 30 bones (GPL-3.0, attributed in `HandPoseData.h`), with FRIK's touch thresholds (`FingerCurl`, `ThumbCurl`). Capacitive touch isn't proven, since a fake controller has none. When checking a picture, hold the hand edge-on or use `RA65,40,...`: from some angles the thumb sits exactly in front of the index, which looks as if the index doesn't move.
+
+**Power armor.** The third-person skeleton changes to 144 bones with its eyes at 141 units instead of 120, and the first-person tree is rebuilt, still at 111. Three things follow:
+- `[Camera] fPowerArmorHeightOffset` (0.28 m) lifts the head, or the camera sits in the armor's chest.
+- The body is measured again when the tree changes, which gives the same scale as outside (0.93).
+- Armor pieces are skinned straight onto the skeleton's root (`PA_T60_Helmet:0`, `HelmetNeck:0`), and the armor slot's `partClone` holds only a connection point (`P-HeadMod`). So `sHideSlots` doesn't reach the helmet and it filled the view. `sHideShapes` hides by name on the model's top two levels, with FRIK's list, once a second.
+
+Looking well down in power armor shows the armor's chest filling the view. That's what's there, and `bPowerArmor=0` leaves only the first-person arms. The raider armor's body is one mesh with a cage of bars around the head, so `Raider_Body` is in `sHideShapes`; you lose its chest looking down, and get a clear view. Remove it from the list to see it.
+
+To test: `sLoadedCommands=fw 2B52A; player.placeatme 1D9046` (`153392` for raider), `Activate.sHand=head`, walk in with `6:LY-1 6.4:LY0`, look at it with `8:Hy0,-15`, enter with `10:R1 10.3:R0`, leave with `28:R1 29:R0`. Don't add `tai` to the commands: it's what stopped an earlier run's exit from working, and made entering a coin toss. Without it both work first time. Entry and exit, including the skeleton's rebuild each way and the size coming back at 0.93, are seen in the nested test.
+
+**Depth of field.** The game's depth of field blurred whatever's close, in blocky steps, with a streak where it reached the eye's edge. In VR that's your hands and gun. `[Stereo] bDepthOfField=0` and `bMotionBlur=0` turn them off in memory, leaving `Fallout4Prefs.ini` alone. Motion blur made no visible difference when standing still, and hasn't been checked moving. It's off because motion blur and VR don't usually mix.
+
+**The near plane.** `[Camera] fNearUnits=3`, down from the game's 15, which cut the chest looking down. `BostonCommonExt` at 3 and at 15 showed no z-fighting at distance in a still picture. A moving look in the headset is still owed.
+
 ### Grips, adjust mode and melee
 
 Each weapon has a grip: pitch, yaw, roll, and an offset in metres, in the controller's axes. `[Hands] fGrip*` is the default for guns, `fMeleeGrip*` for swung
@@ -440,7 +474,7 @@ Installed in the game: F4SE 0.7.9, the Address Library, `NGVR.dll` + `NGVR.ini` 
 
 To look in the headset: SteamVR and ALVR streaming, `tools/launch_fo4.sh`, load or start a game. Expect the world in stereo,
 your hands on the controllers with the gun in the right when drawn, HP and the compass by the left hand, AP, ammo and prompts by the right, the rest of
-the HUD on an overlay, menus and videos on a panel, no body yet. `shots/vr/hands1/quest2-small.png` is that through the headset's own display, with the controllers faked.
+the HUD on an overlay, menus and videos on a panel, your body under you. `shots/vr/hands1/quest2-small.png` is that through the headset's own display, with the controllers faked.
 
 Open, in the order to take them:
 1. The user's check: comfort, scale (`fWorldScale`), IPD, and whether the TAA-off aliasing is tolerable.
@@ -453,6 +487,9 @@ Open, in the order to take them:
 3. Phase 4: the gun on the controller, arms to the hands, shots from the muzzle, the HUD on the hands are done and seen in the headset, but only with faked
    controllers. Also done, the same way: grips per weapon with adjust mode, recoil on the gun, activating what the hand points at. The laser sight waits for phase 6's ray casts (NVVR's is off by default too). Left: the user's check of the grip angle, hand and wrist orientation, handedness,
    elbows, the HUD pieces' mounts, haptics, adjust mode's feel, the per-eye first-person frustum. Floating quest markers on the overlay are placed by the window's camera, so wrong in stereo.
-4. Then FRIK body port (5); ROCK physics, two-hand grip, melee (6); manual
-   reloads (7); OpenXR, single-pass stereo, settings menu, left-handed mode, release (8).
-5. A new prefix may need XAudio2, as in fo4-vr-plus `tools/setup_prefix.sh`.
+4. Phase 5, done with faked controllers: body, feet, lean, head, fingers, power armor, seated, every setting in `[Body]` and `[Hands]`. Left:
+   stairs and slopes (foot height waits for phase 6's rays), an in-game way to set the body up (phase 8's settings menu), hiding the third-person
+   hands' gloves in a selfie, capacitive thumb and finger touch on real controllers, power armor frames with parts missing, furniture, a head that looks like a cone in a selfie
+   (brown taper with a dark band, no face, with `bHeadFollowsGaze` on or off; only seen in a selfie or with `bHideHead=0`, and normal in the game's own third person, so `bHeadFollowsGaze` isn't proven by a picture).
+5. Then ROCK physics, two-hand grip, melee (6); manual reloads (7); OpenXR, single-pass stereo, settings menu, left-handed mode, release (8).
+6. A new prefix may need XAudio2, as in fo4-vr-plus `tools/setup_prefix.sh`.

@@ -73,6 +73,7 @@ namespace ngvr
             s.thumbCurlStick = r.getFloat("Hands", "fThumbCurlStick", s.thumbCurlStick);
             s.bodyEnabled = r.getBool("Body", "bEnabled", s.bodyEnabled);
             s.bodyPowerArmor = r.getBool("Body", "bPowerArmor", s.bodyPowerArmor);
+            s.bodyHeadFollowsGaze = r.getBool("Body", "bHeadFollowsGaze", s.bodyHeadFollowsGaze);
             s.bodyHideHead = r.getBool("Body", "bHideHead", s.bodyHideHead);
             s.bodyHideWeapon = r.getBool("Body", "bHideWeapon", s.bodyHideWeapon);
             s.bodyArms = r.getBool("Body", "bArms", s.bodyArms);
