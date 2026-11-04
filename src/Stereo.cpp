@@ -4,6 +4,7 @@
 #include "GameSpeed.h"
 #include "Debug.h"
 #include "Blit.h"
+#include "Panel.h"
 #include "Headset.h"
 #include "MathLogic.h"
 #include "UiLogic.h"
@@ -119,6 +120,8 @@ namespace ngvr
         ID3D11Texture2D* g_post = nullptr;    // the back buffer right after DrawWorld::Imagespace (tonemapped), before the UI
         bool             g_postValid = false;
 
+        bool MenuNeedsPanel();
+
         // The finished, tonemapped world of this frame before the HUD: render target [Stereo] iWorldTarget (3 in 1.11.240,
         // R11G11B10_FLOAT, linear) after DrawWorld::Imagespace. The back buffer has the HUD on it by then.
         void CopyWorldTargetTo(ID3D11Texture2D*& a_dst, bool& a_valid, int a_eyeIndex)
@@ -156,6 +159,7 @@ namespace ngvr
         {
             const auto& s = GetSettings();
             if (!s.hudInEyes || !a_eye) return;
+            if (s.flatOnPanel && MenuNeedsPanel()) return;   // the same layers hold the menu now, and the panel carries it
             auto* rd = RE::BSGraphics::GetRendererData();
             if (!rd) return;
             D3D11_TEXTURE2D_DESC ed{};
@@ -351,7 +355,7 @@ namespace ngvr
                 tex->GetDesc(&d);
                 REX::INFO("stereo: render target {}: {}x{} format {} mips {} bind {:#x}", i, d.Width, d.Height, static_cast<int>(d.Format), d.MipLevels, d.BindFlags);
                 if (d.Width >= 512 && d.Height >= 512) DumpBmp(tex, dir / std::format("rt{:02}.bmp", i));
-                if (i == 17 || i == 18) DumpBmp(tex, dir / std::format("rt{:02}a.bmp", i), true);   // the UI layers' alpha
+                if (d.Format == DXGI_FORMAT_R8G8B8A8_UNORM && d.Width >= 512) DumpBmp(tex, dir / std::format("rt{:02}a.bmp", i), true);   // the alpha, for a layer
             }
         }
 
@@ -372,6 +376,19 @@ namespace ngvr
                 CopyBackBufferTo(probe, valid);
                 if (valid) { DumpBmp(probe, DumpDir() / std::format("after{}.bmp", N)); probe->Release(); }
             }
+        }
+
+        // ---- the flat panel: what the game draws flat, floating ahead of the eyes ----------------------------------
+        ID3D11Texture2D* g_panelEye[2]{};   // the eyes on frames with no world of their own: black, with the panel
+
+        // The game's menu stack holds a menu that doesn't leave the world on show ([UI] sWorldMenus).
+        bool MenuNeedsPanel()
+        {
+            auto* uiSingleton = RE::UI::GetSingleton();
+            if (!uiSingleton) return false;
+            std::vector<std::string_view> names;
+            for (const auto& m : uiSingleton->menuStack) { if (m) names.emplace_back(m->menuName.c_str()); }
+            return ui::NeedsPanel(names, GetSettings().worldMenus);
         }
 
         void HookedImagespace()
@@ -403,37 +420,17 @@ namespace ngvr
             }
         }
 
-        // ---- the flat panel: what the game draws flat, floating ahead of the eyes ----------------------------------
-        ID3D11Texture2D* g_panelEye[2]{};   // the eyes on frames with no world of their own: black, with the panel
 
-        // The game's menu stack holds a menu that doesn't leave the world on show ([UI] sWorldMenus).
-        bool MenuNeedsPanel()
+        // a_flat (the game's flat picture) drawn as the panel over both of a_eyes. a_blend: by its alpha, over the world.
+        bool DrawPanel(ID3D11Texture2D* a_flat, ID3D11Texture2D* a_eyes[2], bool a_clear, bool a_blend)
         {
-            auto* uiSingleton = RE::UI::GetSingleton();
-            if (!uiSingleton) return false;
-            std::vector<std::string_view> names;
-            for (const auto& m : uiSingleton->menuStack) { if (m) names.emplace_back(m->menuName.c_str()); }
-            return ui::NeedsPanel(names, GetSettings().worldMenus);
-        }
-
-        // a_flat (the game's flat picture) drawn as the panel over both of a_eyes.
-        bool DrawPanel(ID3D11Texture2D* a_flat, ID3D11Texture2D* a_eyes[2], bool a_clear)
-        {
-            auto* hs = GetHeadset();
-            if (!hs || !a_flat || !blit::Init(g_device)) return false;
-            const auto& s = GetSettings();
+            if (!a_flat || !blit::Init(g_device)) return false;
             D3D11_TEXTURE2D_DESC fd{};
             a_flat->GetDesc(&fd);
-            const float aspect = fd.Height ? static_cast<float>(fd.Width) / static_cast<float>(fd.Height) : 1.0f;
+            const Frame frame = GetLatestFrame();
+            panel::Update(frame, true, fd.Height ? static_cast<float>(fd.Width) / static_cast<float>(fd.Height) : 1.0f, static_cast<int>(fd.Width), static_cast<int>(fd.Height));
             for (int i = 0; i < 2; ++i) {
-                if (!a_eyes[i]) return false;
-                D3D11_TEXTURE2D_DESC ed{};
-                a_eyes[i]->GetDesc(&ed);
-                const auto& e = hs->Eye(i);
-                const auto r = ui::PanelOnEye(math::EyeTangentsFromRaw(e.left, e.right, e.top, e.bottom), e.toHead[0][3],
-                    s.panelDepth, s.panelWidth, aspect, static_cast<float>(ed.Width), static_cast<float>(ed.Height));
-                const float rect[4]{ r.x, r.y, r.w, r.h };
-                if (!blit::Draw(g_context, a_flat, a_eyes[i], false, rect, a_clear)) return false;
+                if (!a_eyes[i] || !panel::Draw(g_context, a_flat, a_eyes[i], i, frame, a_clear, a_blend)) return false;
             }
             return true;
         }
@@ -482,11 +479,14 @@ namespace ngvr
             ++g_frames;
             DebugFrame();
             if (const auto& ds = GetSettings(); ds.dumpPresented > 0 && g_frames == static_cast<std::uint64_t>(ds.dumpPresented)) g_dumpPending = true;
-            if (static bool dumpedAtSeconds = false; !dumpedAtSeconds && GetSettings().dumpAfterSeconds > 0 && DebugSecondsSinceLoad() >= GetSettings().dumpAfterSeconds) {
-                dumpedAtSeconds = true;
-                g_dumpPending = true;
-            }
             auto* hs = GetHeadset();
+            // Set for the next frame, so its image-space pass can dump the render targets ([Debug] bDumpTargets) before its Present.
+            const bool dumpNextFrame = [] {
+                static bool dumpedAtSeconds = false;
+                if (dumpedAtSeconds || GetSettings().dumpAfterSeconds <= 0 || DebugSecondsSinceLoad() < GetSettings().dumpAfterSeconds) return false;
+                dumpedAtSeconds = true;
+                return true;
+            }();
             if (hs) {
                 ID3D11Texture2D* bb = nullptr;
                 if (SUCCEEDED(a_sc->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&bb))) && bb) {
@@ -495,17 +495,24 @@ namespace ngvr
                         // [Stereo] bEyesBeforeUI: the headset gets the world without the 2D UI (the window keeps it)
                         const bool worldEyes = g_stereoFrame && g_eyeValid[0] && g_eyeValid[1];
                         if (worldEyes && s.flatOnPanel && MenuNeedsPanel()) {
-                            // The menu is only in the back buffer: the panel goes over the world the eyes already have.
-                            g_context->CopyResource(g_eye, bb);
+                            // The panel goes over the world the eyes already have: the menus alone, from the UI's layer with its
+                            // alpha, or the whole flat picture.
+                            auto* rd = RE::BSGraphics::GetRendererData();
+                            auto* layer = (s.menuOnly && rd && s.menuLayer >= 0 && s.menuLayer < 101) ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[s.menuLayer].texture) : nullptr;
                             ID3D11Texture2D* eyes[2]{ g_eyeTex[0], g_eyeTex[1] };
-                            DrawPanel(g_eye, eyes, false);
+                            if (layer) DrawPanel(layer, eyes, false, true);
+                            else {
+                                g_context->CopyResource(g_eye, bb);
+                                DrawPanel(g_eye, eyes, false, false);
+                            }
                             if (!hs->Submit(g_eyeTex[0], g_eyeTex[1], false)) ++g_submitFails;
                         } else if (worldEyes) {
+                            panel::Update(GetLatestFrame(), false, 1.0f, 0, 0);
                             if (!hs->Submit(g_eyeTex[0], g_eyeTex[1], false)) ++g_submitFails;
                         } else {
                             if (s.eyesBeforeUI && g_postValid) g_context->CopyResource(g_eye, g_post);
                             else g_context->CopyResource(g_eye, bb);
-                            if (s.flatOnPanel && EnsurePanelEyes() && DrawPanel(g_eye, g_panelEye, true)) {
+                            if (s.flatOnPanel && EnsurePanelEyes() && DrawPanel(g_eye, g_panelEye, true, false)) {
                                 if (!hs->Submit(g_panelEye[0], g_panelEye[1], false)) ++g_submitFails;
                             } else if (!hs->Submit(g_eye, g_eye, false)) ++g_submitFails;
                         }
@@ -515,6 +522,7 @@ namespace ngvr
                             std::error_code ec;
                             std::filesystem::create_directories(dir, ec);
                             DumpBmp(bb, dir / "present.bmp");
+                            DumpBmp(bb, dir / "present-alpha.bmp", true);
                             if (g_worldValid) DumpBmp(g_world, dir / "world.bmp");
                             if (g_postValid) DumpBmp(g_post, dir / "post.bmp");
                             if (g_eyeValid[0]) DumpBmp(g_eyeTex[0], dir / "left.bmp");
@@ -525,6 +533,7 @@ namespace ngvr
                     bb->Release();
                 } else ++g_copyFails;
             }
+            if (dumpNextFrame) g_dumpPending = true;
             // The window: one eye, letterboxed, instead of the game's own copy (the right eye squashed, with the HUD).
             if (hs && g_stereoFrame) {
                 const auto& ms = GetSettings();

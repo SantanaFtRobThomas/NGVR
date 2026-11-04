@@ -202,6 +202,26 @@ counts from the startup commands, not the load, so Boston Common needs about 85 
 runs fair. `docs/DLSS-AND-Z3D.md` draws the conclusions: the GPU is at its limit there, DLSS gives about 3 ms of margin
 with cheap presets plus anti-aliasing, the second eye costs about 4.5 ms of GPU and 3.5 to 5 ms of main thread.
 
+**The panel in the room, the menu alone, the laser (`src/Panel.cpp`, `src/UiLogic.h`).** The panel is a textured quad in tracking space, placed
+ahead of the head's heading when it opens (`[UI] sPanelAnchor`; the left grip re-places it), drawn into each eye through clip-space
+corners. Over the world it shows render target 18 (`[UI] iMenuLayer`): the finished UI with its alpha, HUD and menus alike, which
+is why the HUD composite stands aside while a panel is up. Render target numbers in `sWindowSizeTargets` are the ids passed at creation
+and aren't the array indices in `sHudLayers` and `iMenuLayer`: creation id 19 is 1600x1600 and array 19 is 1024x1024.
+
+How the game reads the mouse, from `re/text.asm`:
+- Position: WM_MOUSEMOVE's lParam (0x140c3aa16 -> 0x141675590, mouse device +0x7c/+0x80), which becomes a CursorMoveEvent.
+- Buttons and wheel: WM_INPUT, GetRawInputData (0x140c3a945), `usButtonFlags` at +0x1c and `usButtonData` at +0x1e (0x1416754d0). Keys:
+  VKey at +0x1e, Flags at +0x1a (0x141675140).
+- So a posted WM_MOUSEMOVE and a posted WM_INPUT carrying a handle of ours, answered by the hooked GetRawInputData import, reach the game
+  as a real mouse and keyboard, with no game addresses.
+- `MenuCursor::OnCursorMoveEvent` (0x141b1da90) ignores the event while a gamepad is connected, unless `allowGamepadCursorOverride`. Setting
+  that moves the cursor, but the menus still ignore it: no hover, no click. **So `[Laser] bMouseMode` reports the pad as disconnected while the
+  laser works a panel.** The game then switches to its mouse mode at once (CursorMenu joins the stack, keyboard prompts), and back when the
+  panel goes down. No crash or dialog from doing this, in the pause menu.
+
+Verified with a fake controller (`sFakeInput` `RA<yaw>,<pitch>`, `tools/testrun.sh laserD`): pad Start opens pause, the laser highlights
+SETTINGS and a trigger pull opens it, right B goes back, left menu closes pause without reopening from the held button, pad Start opens it again.
+
 **Not yet exercised in the headset:** real controllers (asleep), head tracking in motion (the pose was frozen or 3DoF in
 every run), comfort, IPD, scale. Those need someone wearing it.
 

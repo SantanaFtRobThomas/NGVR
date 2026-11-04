@@ -14,7 +14,7 @@ namespace ngvr
     {
         bool  valid = false;
         float pos[3]{};        // metres, tracking origin, y up
-        float rot[3][3]{ { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };  // rows: the headset's x, y, z axes in tracking space
+        float rot[3][3]{ { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };  // columns: the device's x, y, z axes in tracking space
     };
 
     // One motion controller as read this frame. Buttons are NGVR's own bits, the same for every controller type.

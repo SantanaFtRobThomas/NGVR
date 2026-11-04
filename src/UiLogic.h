@@ -1,8 +1,12 @@
-// UiLogic.h - the flat panel: where it lands on an eye, and which menus call for it. Pure logic; tests/UiTests.cpp.
+// UiLogic.h - the flat panel and the menu laser: where the panel sits, how it lands on an eye, which menus call for it,
+// where the laser hits it. Pure logic; tests/UiTests.cpp. The laser's ray test, smoothing and click hold follow the design
+// of NVVR's src/LaserLogic.h (GPL-3.0, the same licence as this project).
 #pragma once
 #include "MathLogic.h"
 
+#include <string>
 #include <string_view>
+#include <utility>
 
 namespace ngvr::ui
 {
@@ -42,5 +46,152 @@ namespace ngvr::ui
             if (!n.empty() && !NameInList(a_worldMenus, n)) return true;
         }
         return false;
+    }
+
+    // ---- The panel in the room ---------------------------------------------------------------------------------------
+    // Tracking space: x right, y up, -z forward, metres. Seen from its front, right and up are the panel's own axes.
+    struct PanelPose
+    {
+        math::Vec3 centre, right{ 1, 0, 0 }, up{ 0, 1, 0 };
+        float      width = 0, height = 0;
+    };
+
+    // Upright, facing the head, a_depth metres ahead along the way the head faces, a_lift metres above eye level. Only the
+    // head's heading counts: looking at the floor as a menu opens doesn't put the menu in the floor.
+    inline PanelPose PlacePanel(const math::Vec3& a_headPos, const math::Vec3& a_headForward, float a_depth, float a_lift, float a_width, float a_aspect)
+    {
+        math::Vec3 f{ a_headForward.x, 0, a_headForward.z };
+        f = math::Length(f) > 1e-3f ? math::Normalized(f) : math::Vec3{ 0, 0, -1 };
+        PanelPose p;
+        p.up = { 0, 1, 0 };
+        p.right = math::Cross(f, p.up);
+        p.centre = math::Add(math::Add(a_headPos, math::Scale(f, a_depth)), math::Scale(p.up, a_lift));
+        p.width = a_width;
+        p.height = a_aspect > 0 ? a_width / a_aspect : a_width;
+        return p;
+    }
+
+    // The corners, in the order a triangle strip wants them: top left, top right, bottom left, bottom right.
+    inline void PanelCorners(const PanelPose& a_p, math::Vec3 a_out[4])
+    {
+        const auto r = math::Scale(a_p.right, a_p.width * 0.5f), u = math::Scale(a_p.up, a_p.height * 0.5f);
+        a_out[0] = math::Add(math::Sub(a_p.centre, r), u);
+        a_out[1] = math::Add(math::Add(a_p.centre, r), u);
+        a_out[2] = math::Sub(math::Sub(a_p.centre, r), u);
+        a_out[3] = math::Sub(math::Add(a_p.centre, r), u);
+    }
+
+    // A point in the room as clip coordinates for one eye. a_eyeRot and a_eyeOffset are the eye-to-head transform. w is
+    // the depth ahead of the eye, so the hardware clips what's behind the eye and interpolates with perspective.
+    struct ClipPoint { float x = 0, y = 0, z = 0, w = 0; };
+    inline ClipPoint ToEyeClip(const math::Vec3& a_p, const math::Vec3& a_headPos, const math::Mat3& a_headRot,
+        const math::Vec3& a_eyeOffset, const math::Mat3& a_eyeRot, const math::EyeTangents& a_t)
+    {
+        const auto inHead = math::Mul(math::Transpose(a_headRot), math::Sub(a_p, a_headPos));
+        const auto inEye = math::Mul(math::Transpose(a_eyeRot), math::Sub(inHead, a_eyeOffset));
+        const float d = -inEye.z;
+        return { (2 * inEye.x - (a_t.right + a_t.left) * d) / (a_t.right - a_t.left),
+                 (2 * inEye.y - (a_t.up + a_t.down) * d) / (a_t.up - a_t.down), 0, d };
+    }
+
+    // A thin strip from a_from to a_to that faces a_viewer, for the laser's beam. Same corner order as PanelCorners.
+    inline void BeamCorners(const math::Vec3& a_from, const math::Vec3& a_to, const math::Vec3& a_viewer, float a_halfWidth, math::Vec3 a_out[4])
+    {
+        const auto along = math::Sub(a_to, a_from);
+        const auto side = math::Scale(math::Normalized(math::Cross(along, math::Sub(a_viewer, a_from))), a_halfWidth);
+        a_out[0] = math::Sub(a_to, side);
+        a_out[1] = math::Add(a_to, side);
+        a_out[2] = math::Sub(a_from, side);
+        a_out[3] = math::Add(a_from, side);
+    }
+
+    // ---- The laser ---------------------------------------------------------------------------------------------------
+    // A controller's pointing direction: its -z, tilted up about its x by a_pitchDegrees.
+    inline math::Vec3 LaserDirection(const math::Mat3& a_controllerRot, float a_pitchDegrees)
+    {
+        const float a = math::Rad(a_pitchDegrees);
+        return math::Mul(a_controllerRot, math::Vec3{ 0, std::sin(a), -std::cos(a) });
+    }
+
+    // u from the panel's left, v from its top, 0..1 on the panel. Only from the front, and only ahead of the hand.
+    struct PanelHit { bool hit = false; float u = 0, v = 0, distance = 0; };
+    inline PanelHit HitPanel(const math::Vec3& a_origin, const math::Vec3& a_dir, const PanelPose& a_p)
+    {
+        PanelHit h;
+        if (a_p.width <= 0 || a_p.height <= 0) return h;
+        const auto n = math::Cross(a_p.right, a_p.up);
+        const float dn = math::Dot(a_dir, n);
+        if (!(dn < -1e-4f)) return h;
+        const float t = math::Dot(math::Sub(a_p.centre, a_origin), n) / dn;
+        if (!(t > 0)) return h;
+        const auto at = math::Sub(math::Add(a_origin, math::Scale(a_dir, t)), a_p.centre);
+        h.u = math::Dot(at, a_p.right) / a_p.width + 0.5f;
+        h.v = 0.5f - math::Dot(at, a_p.up) / a_p.height;
+        h.distance = t;
+        h.hit = h.u >= 0 && h.u <= 1 && h.v >= 0 && h.v <= 1;
+        return h;
+    }
+
+    struct Cursor { float x = 0, y = 0; };
+
+    // Takes out hand tremor. a_strength 0..1: how much of the old position stays each frame. A jump over a_snapPixels
+    // applies at once.
+    inline Cursor SmoothCursor(const Cursor& a_previous, const Cursor& a_target, float a_strength, float a_snapPixels, bool a_havePrevious)
+    {
+        if (!a_havePrevious || !(a_strength > 0)) return a_target;
+        const float dx = a_target.x - a_previous.x, dy = a_target.y - a_previous.y;
+        if (dx * dx + dy * dy > a_snapPixels * a_snapPixels) return a_target;
+        const float s = a_strength > 0.95f ? 0.95f : a_strength;
+        return { a_previous.x + dx * (1 - s), a_previous.y + dy * (1 - s) };
+    }
+
+    // Holds the cursor still from a click's press through its release, unless the laser moves more than a_slopPixels: a
+    // trigger pull tips the hand, and a press and release on different spots isn't a click to many menus.
+    struct ClickHold { bool down = false, held = false, have = false; int after = 0; Cursor at, last; };
+    inline Cursor HoldForClick(ClickHold& a_h, const Cursor& a_laser, bool a_down, float a_slopPixels)
+    {
+        if (a_down && !a_h.down) { a_h.held = a_slopPixels > 0; a_h.at = a_h.have ? a_h.last : a_laser; }
+        if (!a_down && a_h.down) a_h.after = a_h.held ? 1 : 0;
+        a_h.down = a_down;
+        Cursor out = a_laser;
+        if (a_down && a_h.held) {
+            const float dx = a_laser.x - a_h.at.x, dy = a_laser.y - a_h.at.y;
+            if (dx * dx + dy * dy <= a_slopPixels * a_slopPixels) out = a_h.at;
+            else a_h.held = false;
+        } else if (!a_down && a_h.after > 0) {
+            --a_h.after;
+            out = a_h.at;
+        } else if (!a_down) {
+            a_h.held = false;
+        }
+        a_h.last = out;
+        a_h.have = true;
+        return out;
+    }
+
+    // A stick to steps: one on the push, then repeats while it's held. +1 for positive, -1 for negative, 0 for nothing yet.
+    struct StickStep { int direction = 0; float untilRepeat = 0; };
+    inline int StepFromStick(StickStep& a_s, float a_value, float a_seconds, float a_threshold = 0.6f, float a_firstDelay = 0.35f, float a_repeatEvery = 0.12f)
+    {
+        const int want = a_value >= a_threshold ? 1 : a_value <= -a_threshold ? -1 : 0;
+        if (want == 0) { a_s = StickStep{}; return 0; }
+        if (want != a_s.direction) { a_s.direction = want; a_s.untilRepeat = a_firstDelay; return want; }
+        if (!(a_seconds > 0) || a_seconds > 0.25f) return 0;
+        a_s.untilRepeat -= a_seconds;
+        if (a_s.untilRepeat > 0) return 0;
+        a_s.untilRepeat += a_repeatEvery;
+        return want;
+    }
+
+    // A key's name in the INI, in any case, to its Windows virtual key. 0 for None and for anything unknown.
+    inline int VirtualKey(std::string_view a_name)
+    {
+        std::string n(a_name);
+        for (auto& c : n) c = static_cast<char>(c >= 'a' && c <= 'z' ? c - 32 : c);
+        if (n.size() == 1 && ((n[0] >= 'A' && n[0] <= 'Z') || (n[0] >= '0' && n[0] <= '9'))) return n[0];
+        static constexpr std::pair<std::string_view, int> kNames[]{ { "ESC", 0x1B }, { "ENTER", 0x0D }, { "TAB", 0x09 }, { "SPACE", 0x20 },
+            { "UP", 0x26 }, { "DOWN", 0x28 }, { "LEFT", 0x25 }, { "RIGHT", 0x27 }, { "BACKSPACE", 0x08 }, { "SHIFT", 0x10 }, { "CTRL", 0x11 }, { "ALT", 0x12 } };
+        for (const auto& [name, vk] : kNames) if (n == name) return vk;
+        return 0;
     }
 }

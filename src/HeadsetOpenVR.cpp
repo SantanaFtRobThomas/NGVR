@@ -1,6 +1,7 @@
 // HeadsetOpenVR.cpp - the OpenVR (SteamVR) backend. openvr_api.dll must be next to Fallout4.exe (build.sh --install puts
 // Valve's own copy there, BSD-3). Under Proton the loader reaches SteamVR through Proton's vrclient bridge.
 #include "Headset.h"
+#include "MathLogic.h"
 #include <chrono>
 #include "Config.h"
 #include "Debug.h"
@@ -34,7 +35,24 @@ namespace ngvr
                 if (!config::parseFloat(entry.substr(0, colon), at) || at > t) continue;
                 auto what = entry.substr(colon + 1);
                 float v = 0; int b = 0;
-                if (what.size() > 2 && (what[0] == 'L' || what[0] == 'R') && (what[1] == 'X' || what[1] == 'Y') && config::parseFloat(what.substr(2), v)) {
+                if (what.size() > 2 && (what[0] == 'L' || what[0] == 'R') && what[1] == 'A') {
+                    // RA<yaw>,<pitch>: the controller is tracked, beside and below the head, and aims this many degrees left and up of the head.
+                    const auto comma = what.find(',');
+                    float yaw = 0, pitch = 0;
+                    if (comma != std::string_view::npos && config::parseFloat(what.substr(2, comma - 2), yaw) && config::parseFloat(what.substr(comma + 1), pitch)) {
+                        const int i = what[0] == 'L' ? 0 : 1;
+                        auto& h = a_f.hand[i];
+                        h.tracked = true;
+                        h.pose.valid = true;
+                        const auto head = math::FromColumns({ a_f.head.rot[0][0], a_f.head.rot[1][0], a_f.head.rot[2][0] },
+                            { a_f.head.rot[0][1], a_f.head.rot[1][1], a_f.head.rot[2][1] }, { a_f.head.rot[0][2], a_f.head.rot[1][2], a_f.head.rot[2][2] });
+                        const float cosY = std::cos(math::Rad(yaw)), sinY = std::sin(math::Rad(yaw)), cosP = std::cos(math::Rad(pitch)), sinP = std::sin(math::Rad(pitch));
+                        const auto aim = math::Mul(head, math::FromColumns({ cosY, 0, -sinY }, { sinY * sinP, cosP, cosY * sinP }, { sinY * cosP, -sinP, cosY * cosP }));
+                        const auto handAt = math::Mul(head, math::Vec3{ i == 0 ? -0.2f : 0.2f, -0.3f, -0.25f });
+                        h.pose.pos[0] = a_f.head.pos[0] + handAt.x; h.pose.pos[1] = a_f.head.pos[1] + handAt.y; h.pose.pos[2] = a_f.head.pos[2] + handAt.z;
+                        for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) h.pose.rot[r][c] = aim.m[r][c];
+                    }
+                } else if (what.size() > 2 && (what[0] == 'L' || what[0] == 'R') && (what[1] == 'X' || what[1] == 'Y') && config::parseFloat(what.substr(2), v)) {
                     auto& h = a_f.hand[what[0] == 'L' ? 0 : 1];
                     (what[1] == 'X' ? h.stickX : h.stickY) = v;
                 } else if (what.size() > 1 && (what[0] == 'L' || what[0] == 'R') && config::parseInt(what.substr(1), b)) {

@@ -1,0 +1,20 @@
+#pragma once
+// Panel.h - the panel in the room that carries menus and flat frames, and the laser that works it. The laser sets the
+// game's mouse cursor and clicks it through the window's own messages, so it works every menu, and any UI mod's.
+#include "Headset.h"
+
+struct ID3D11DeviceContext;
+struct ID3D11Texture2D;
+
+namespace ngvr::panel
+{
+    bool InstallHooks();   // at plugin load
+    // Once a frame, before Draw. a_up: the panel is on show this frame. a_aspect: the flat picture's width over its height.
+    void Update(const Frame& a_frame, bool a_up, float a_aspect, int a_windowW, int a_windowH);
+    // a_flat on the panel in eye a_eyeIndex, then the laser. a_clear: black first; a_blend: over what's there, by a_flat's alpha.
+    bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_flat, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame, bool a_clear, bool a_blend);
+    // The hand whose trigger is a click right now, or -1: that trigger shouldn't also reach the game as the pad's.
+    int ClickHand();
+    // The panel is up and the laser is working it: the game should be in its mouse mode, with no gamepad connected.
+    bool MouseMode();
+}

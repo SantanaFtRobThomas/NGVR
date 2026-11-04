@@ -46,6 +46,27 @@ namespace ngvr
         bool        flatOnPanel = true;    // flat frames and menus go on a panel, not stretched over each eye
         float       panelWidth = 2.4f;     // its width, in metres
         float       panelDepth = 2.0f;     // how far ahead it is, in metres
+        float       panelLift = 0.0f;      // how far above eye level, in metres
+        std::string panelAnchor = "room";  // room: stays where it was put when it opened. head: follows the head.
+        bool        menuOnly = true;       // over the world, the panel shows the menu alone rather than a second picture of the world
+        int         menuLayer = 18;        // the render target holding the finished UI with its alpha
+
+        // [Laser] pointing at the panel
+        bool        laserEnabled = true;
+        int         laserHand = 1;         // 0 left, 1 right
+        bool        laserMouseMode = true; // the game's menus take the mouse only with no gamepad connected, so the pad disconnects while the laser works a panel
+        float       laserPitch = 0.0f;     // degrees the beam tilts up from the controller's pointing axis
+        float       laserSmoothing = 0.4f; // 0..0.95: how much of the old cursor position stays each frame
+        float       laserSnapPixels = 40;  // a jump bigger than this isn't smoothed
+        float       laserClickSlop = 12;   // the cursor holds still through a click unless the laser moves further than this, in pixels
+        float       laserBeamWidth = 0.004f;  // metres
+        float       laserDotSize = 0.02f;  // metres
+        float       laserMissLength = 3.0f;  // how long the beam is when it misses the panel, in metres
+        float       laserColor[4]{ 0.2f, 1.0f, 0.4f, 0.8f };
+        // Keys the other controls send while the laser works a panel, in the order of Laser's kKeyControls.
+        std::string laserKeys[6]{ "E", "Esc", "R", "T", "None", "Esc" };   // right A, right B, left A, left B, right menu, left menu
+        bool        laserGripReplaces = true;   // the left grip puts the panel where you're looking
+        float       menuBackdrop = 0.35f;  // how dark the panel is behind a menu over the world, 0..1
         std::string worldMenus = "HUDMenu,PowerArmorHUDMenu,CursorMenu,FaderMenu,ButtonBarMenu,ScopeMenu,VignetteMenu,MultiActivateMenu";
         std::vector<int> windowSizeDepthTargets{};  // depth targets kept at the window's size
         std::vector<int> windowSizeTargets{ 15, 16, 17, 18, 63 };  // render targets kept at the window's size (the UI's)

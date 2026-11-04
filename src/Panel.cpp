@@ -1,0 +1,304 @@
+#include "Panel.h"
+#include "Blit.h"
+#include "Config.h"
+#include "MathLogic.h"
+#include "UiLogic.h"
+
+#include <deque>
+#include <d3d11.h>
+#undef ERROR
+
+namespace ngvr::panel
+{
+    namespace
+    {
+        // ---- Mouse events through the window -------------------------------------------------------------------------
+        // The game takes the cursor's position from WM_MOUSEMOVE's lParam (re/text.asm 0x140c3aa16 -> 0x141675590, the mouse
+        // device's +0x7c/+0x80) and the buttons and wheel from WM_INPUT by GetRawInputData (0x140c3a945 -> 0x1416754d0, which
+        // reads usButtonFlags at +0x1c: 1 left down, 2 left up, 0x400 wheel; usButtonData at +0x1e). A posted WM_INPUT
+        // carrying a handle of ours, answered by the hooked import, reaches the game exactly as a real mouse does.
+        const auto kFakeRawInput = reinterpret_cast<HRAWINPUT>(static_cast<std::uintptr_t>(0x4E475652));   // "NGVR"
+        using GetRawInputDataFn = UINT(WINAPI*)(HRAWINPUT, UINT, LPVOID, PUINT, UINT);
+        GetRawInputDataFn g_getRawInputDataOld = nullptr;
+        std::mutex g_queueMutex;
+        struct FakeEvent { bool keyboard = false; RAWMOUSE mouse{}; RAWKEYBOARD key{}; };
+        std::deque<FakeEvent> g_queue;
+
+        UINT WINAPI HookedGetRawInputData(HRAWINPUT a_raw, UINT a_command, LPVOID a_data, PUINT a_size, UINT a_headerSize)
+        {
+            if (a_raw != kFakeRawInput) return g_getRawInputDataOld ? g_getRawInputDataOld(a_raw, a_command, a_data, a_size, a_headerSize) : static_cast<UINT>(-1);
+            constexpr UINT kSize = sizeof(RAWINPUTHEADER) + sizeof(RAWMOUSE);   // the larger of the two, and what the game's buffer takes
+            if (!a_size) return static_cast<UINT>(-1);
+            if (!a_data) { *a_size = kSize; return 0; }
+            if (*a_size < kSize) return static_cast<UINT>(-1);
+            FakeEvent e{};
+            {
+                std::scoped_lock l(g_queueMutex);
+                if (g_queue.empty()) return static_cast<UINT>(-1);
+                e = g_queue.front();
+                g_queue.pop_front();
+            }
+            auto* out = static_cast<RAWINPUT*>(a_data);
+            std::memset(out, 0, kSize);
+            out->header.dwSize = kSize;
+            if (e.keyboard) { out->header.dwType = RIM_TYPEKEYBOARD; out->data.keyboard = e.key; }
+            else { out->header.dwType = RIM_TYPEMOUSE; out->data.mouse = e.mouse; }
+            return kSize;
+        }
+
+        HWND GameWindow()
+        {
+            auto* main = RE::Main::GetSingleton();
+            return main ? reinterpret_cast<HWND>(main->hwnd) : nullptr;
+        }
+
+        void PostMouseFlags(USHORT a_flags, USHORT a_data = 0)
+        {
+            HWND hwnd = GameWindow();
+            if (!hwnd) return;
+            FakeEvent e{};
+            e.mouse.usFlags = MOUSE_MOVE_RELATIVE;
+            e.mouse.usButtonFlags = a_flags;
+            e.mouse.usButtonData = a_data;
+            { std::scoped_lock l(g_queueMutex); g_queue.push_back(e); }
+            PostMessageW(hwnd, WM_INPUT, RIM_INPUT, reinterpret_cast<LPARAM>(kFakeRawInput));
+        }
+
+        // The keyboard device takes the virtual key and the break flag (re/text.asm 0x141675140: VKey at +0x1e, Flags at +0x1a).
+        void PostKey(int a_vk, bool a_down)
+        {
+            HWND hwnd = GameWindow();
+            if (!hwnd || a_vk == 0) return;
+            FakeEvent e{};
+            e.keyboard = true;
+            e.key.VKey = static_cast<USHORT>(a_vk);
+            e.key.MakeCode = static_cast<USHORT>(MapVirtualKeyW(static_cast<UINT>(a_vk), MAPVK_VK_TO_VSC));
+            e.key.Flags = a_down ? RI_KEY_MAKE : RI_KEY_BREAK;
+            e.key.Message = a_down ? WM_KEYDOWN : WM_KEYUP;
+            { std::scoped_lock l(g_queueMutex); g_queue.push_back(e); }
+            PostMessageW(hwnd, WM_INPUT, RIM_INPUT, reinterpret_cast<LPARAM>(kFakeRawInput));
+        }
+
+        void PostCursor(int a_x, int a_y)
+        {
+            if (HWND hwnd = GameWindow()) PostMessageW(hwnd, WM_MOUSEMOVE, 0, MAKELPARAM(a_x, a_y));
+        }
+
+        // ---- State --------------------------------------------------------------------------------------------------
+        ui::PanelPose  g_pose;
+        bool           g_up = false, g_placed = false;
+        ui::PanelHit   g_hit;
+        math::Vec3     g_laserFrom, g_laserTo;
+        bool           g_laserShows = false;
+        ui::Cursor     g_cursor;
+        bool           g_haveCursor = false;
+        ui::ClickHold  g_hold;
+        bool           g_clickDown = false;
+        std::atomic<int> g_clickHand{ -1 };
+        std::atomic<bool> g_mouseMode{ false };
+        std::uint64_t  g_updates = 0;
+        // The controls that send keys in the mouse mode, in the order of Settings::laserKeys.
+        struct KeyControl { int hand; std::uint32_t bit; };
+        constexpr KeyControl kKeyControls[6]{ { 1, kA }, { 1, kB }, { 0, kA }, { 0, kB }, { 1, kMenu }, { 0, kMenu } };
+        std::uint32_t  g_heldKeys = 0;            // bit per kKeyControls: the key is down in the game
+        std::uint32_t  g_lastButtons[2]{};
+        bool           g_haveButtons = false;
+        int            g_heldArrow[2]{};           // the left stick's arrow key that's down, per axis
+        ui::StickStep  g_stepX, g_stepY, g_stepWheel;
+        std::chrono::steady_clock::time_point g_lastUpdate{};
+        std::string    g_lastMenus;
+
+        void ReleaseKeys()
+        {
+            const auto& s = GetSettings();
+            for (int i = 0; i < 6; ++i) {
+                if (g_heldKeys & (1u << i)) PostKey(ui::VirtualKey(s.laserKeys[i]), false);
+            }
+            g_heldKeys = 0;
+            g_haveButtons = false;
+            g_stepX = {}; g_stepY = {}; g_stepWheel = {};
+        }
+
+        void KeysFromControllers(const Frame& a_frame, float a_seconds)
+        {
+            const auto& s = GetSettings();
+            for (int i = 0; i < 6; ++i) {
+                const auto& k = kKeyControls[i];
+                const bool now = (a_frame.hand[k.hand].buttons & k.bit) != 0;
+                const bool was = (g_lastButtons[k.hand] & k.bit) != 0;
+                // Only a press made in this mode counts: the one that opened the menu is still held when it arrives.
+                if (now && !was && g_haveButtons) {
+                    PostKey(ui::VirtualKey(s.laserKeys[i]), true);
+                    g_heldKeys |= 1u << i;
+                } else if (!now && (g_heldKeys & (1u << i))) {
+                    PostKey(ui::VirtualKey(s.laserKeys[i]), false);
+                    g_heldKeys &= ~(1u << i);
+                }
+            }
+            auto tap = [](int a_vk) { PostKey(a_vk, true); PostKey(a_vk, false); };
+            const auto& l = a_frame.hand[0];
+            if (const int x = ui::StepFromStick(g_stepX, l.stickX, a_seconds); x != 0) tap(x > 0 ? VK_RIGHT : VK_LEFT);
+            if (const int y = ui::StepFromStick(g_stepY, l.stickY, a_seconds); y != 0) tap(y > 0 ? VK_UP : VK_DOWN);
+            if (const int w = ui::StepFromStick(g_stepWheel, a_frame.hand[1].stickY, a_seconds); w != 0)
+                PostMouseFlags(RI_MOUSE_WHEEL, static_cast<USHORT>(static_cast<SHORT>(w > 0 ? WHEEL_DELTA : -WHEEL_DELTA)));
+            for (int h = 0; h < 2; ++h) g_lastButtons[h] = a_frame.hand[h].buttons;
+            g_haveButtons = true;
+        }
+
+        math::Mat3 MatOf(const Pose& a_p)
+        {
+            math::Mat3 m;
+            for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) m.m[r][c] = a_p.rot[r][c];
+            return m;
+        }
+        math::Vec3 PosOf(const Pose& a_p) { return { a_p.pos[0], a_p.pos[1], a_p.pos[2] }; }
+
+        void ToClip(const math::Vec3 a_points[4], const math::Vec3& a_headPos, const math::Mat3& a_headRot, const EyeInfo& a_e, float a_out[4][4])
+        {
+            const math::Vec3 off{ a_e.toHead[0][3], a_e.toHead[1][3], a_e.toHead[2][3] };
+            math::Mat3 rot;
+            for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) rot.m[r][c] = a_e.toHead[r][c];
+            const auto t = math::EyeTangentsFromRaw(a_e.left, a_e.right, a_e.top, a_e.bottom);
+            for (int i = 0; i < 4; ++i) {
+                const auto c = ui::ToEyeClip(a_points[i], a_headPos, a_headRot, off, rot, t);
+                a_out[i][0] = c.x; a_out[i][1] = c.y; a_out[i][2] = c.z; a_out[i][3] = c.w;
+            }
+        }
+    }
+
+    bool InstallHooks()
+    {
+        const auto& s = GetSettings();
+        if (!s.laserEnabled) return false;
+        const auto old = REX::FModule::GetExecutingModule().SetImportFunctionPointer("GetRawInputData", "USER32.dll", reinterpret_cast<void*>(&HookedGetRawInputData));
+        g_getRawInputDataOld = reinterpret_cast<GetRawInputDataFn>(old);
+        REX::INFO("panel: GetRawInputData import {}", old ? "hooked" : "NOT FOUND: the laser can't click");
+        return old != nullptr;
+    }
+
+    void Update(const Frame& a_frame, bool a_up, float a_aspect, int a_windowW, int a_windowH)
+    {
+        const auto& s = GetSettings();
+        const bool wasUp = g_up;
+        g_up = a_up;
+        ++g_updates;
+        const bool headValid = a_frame.head.valid;
+        if (a_up && headValid && (!wasUp || !g_placed || s.panelAnchor == "head")) {
+            const auto forward = math::Mul(MatOf(a_frame.head), math::Vec3{ 0, 0, -1 });
+            g_pose = ui::PlacePanel(PosOf(a_frame.head), forward, s.panelDepth, s.panelLift, s.panelWidth, a_aspect);
+            if (!g_placed || !wasUp) REX::INFO("panel: placed {:.2f} m wide at ({:.2f} {:.2f} {:.2f})", s.panelWidth, g_pose.centre.x, g_pose.centre.y, g_pose.centre.z);
+            g_placed = true;
+        }
+        if (!a_up) g_placed = false;
+
+        const auto now = std::chrono::steady_clock::now();
+        const float seconds = g_lastUpdate.time_since_epoch().count() ? std::chrono::duration<float>(now - g_lastUpdate).count() : 0.0f;
+        g_lastUpdate = now;
+        if (g_updates % 30 == 0) {   // a record of what's on the menu stack, for the logs of unattended tests
+            std::string menus;
+            if (auto* ui = RE::UI::GetSingleton()) { for (const auto& m : ui->menuStack) { if (m) { menus += m->menuName.c_str(); menus += ' '; } } }
+            if (menus != g_lastMenus) { g_lastMenus = menus; REX::INFO("panel: menus now: {}", menus); }
+        }
+
+        // The left grip puts the panel where you're looking.
+        if (a_up && g_placed && headValid && s.laserGripReplaces) {
+            static bool s_gripWas = false;
+            const bool grip = (a_frame.hand[0].buttons & kGrip) != 0;
+            if (grip && !s_gripWas) {
+                const auto forward = math::Mul(MatOf(a_frame.head), math::Vec3{ 0, 0, -1 });
+                g_pose = ui::PlacePanel(PosOf(a_frame.head), forward, s.panelDepth, s.panelLift, s.panelWidth, a_aspect);
+            }
+            s_gripWas = grip;
+        }
+
+        // The laser.
+        const bool wasDown = g_clickDown;
+        g_laserShows = false;
+        const int hand = s.laserHand == 0 ? 0 : 1;
+        const auto& c = a_frame.hand[hand];
+        if (!s.laserEnabled || !a_up || !g_placed || !c.tracked || !c.pose.valid) {
+            if (wasDown) { PostMouseFlags(RI_MOUSE_LEFT_BUTTON_UP); g_clickDown = false; }
+            g_clickHand = -1;
+            g_haveCursor = false;
+            if (g_mouseMode) { REX::INFO("panel: mouse mode off"); ReleaseKeys(); }
+            g_mouseMode = false;
+            return;
+        }
+        if (s.laserMouseMode && !g_mouseMode) REX::INFO("panel: mouse mode on");
+        g_mouseMode = s.laserMouseMode;
+        if (g_mouseMode) KeysFromControllers(a_frame, seconds);
+        // Without the mouse mode the pad stays connected, and the game ignores the mouse in menus unless the cursor allows an override,
+        // and then only moves over a threshold (re/text.asm 0x141b1da90; iGamepadCursorMouseOverride:Interface, 1 by default).
+        // The cursor moves then, but most menus don't respond to it.
+        if (!s.laserMouseMode) {
+            if (auto* mc = RE::MenuCursor::GetSingleton()) mc->allowGamepadCursorOverride = true;
+            if (static bool once = false; !once) {
+                once = true;
+                if (auto* t = RE::GetINISetting("iGamepadCursorMouseOverride:Interface")) t->SetInt(0);
+            }
+        }
+        g_laserFrom = PosOf(c.pose);
+        const auto dir = ui::LaserDirection(MatOf(c.pose), s.laserPitch);
+        g_hit = ui::HitPanel(g_laserFrom, dir, g_pose);
+        g_laserTo = math::Add(g_laserFrom, math::Scale(dir, g_hit.hit ? g_hit.distance : s.laserMissLength));
+        g_laserShows = true;
+        const bool pulled = (c.buttons & kTrigger) != 0;
+        const bool down = pulled && (g_hit.hit || wasDown);
+        if (g_hit.hit || wasDown) {
+            const ui::Cursor target{ std::clamp(g_hit.u, 0.0f, 1.0f) * a_windowW, std::clamp(g_hit.v, 0.0f, 1.0f) * a_windowH };
+            const auto smooth = ui::SmoothCursor(g_cursor, target, s.laserSmoothing, s.laserSnapPixels, g_haveCursor);
+            g_cursor = smooth;
+            g_haveCursor = true;
+            const auto at = ui::HoldForClick(g_hold, smooth, down, s.laserClickSlop);
+            PostCursor(static_cast<int>(at.x), static_cast<int>(at.y));
+        } else {
+            g_haveCursor = false;
+        }
+        if (down != wasDown) {
+            PostMouseFlags(down ? RI_MOUSE_LEFT_BUTTON_DOWN : RI_MOUSE_LEFT_BUTTON_UP);
+            g_clickDown = down;
+            REX::INFO("panel: click {} at ({:.0f} {:.0f}), panel u {:.3f} v {:.3f}", down ? "down" : "up", g_cursor.x, g_cursor.y, g_hit.u, g_hit.v);
+        }
+        g_clickHand = (g_hit.hit || g_clickDown) ? hand : -1;
+        if (g_updates % 600 == 0) {
+            auto* mc = RE::MenuCursor::GetSingleton();
+            REX::INFO("panel: laser hit {} u {:.3f} v {:.3f}; sent ({:.0f} {:.0f}); the game's cursor ({} {})", g_hit.hit, g_hit.u, g_hit.v, g_cursor.x, g_cursor.y, mc ? mc->cursorPosX : -1, mc ? mc->cursorPosY : -1);
+        }
+    }
+
+    bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_flat, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame, bool a_clear, bool a_blend)
+    {
+        auto* hs = GetHeadset();
+        if (!hs || !a_flat || !a_eye || !g_placed) return false;
+        const auto& s = GetSettings();
+        const auto& e = hs->Eye(a_eyeIndex);
+        const auto headPos = PosOf(a_frame.head);
+        const auto headRot = MatOf(a_frame.head);
+        math::Vec3 corners[4];
+        float clip[4][4];
+        ui::PanelCorners(g_pose, corners);
+        ToClip(corners, headPos, headRot, e, clip);
+        if (a_blend && s.menuBackdrop > 0) {
+            const float backdrop[4]{ 0, 0, 0, s.menuBackdrop };
+            blit::DrawSolid(a_ctx, a_eye, clip, backdrop);
+        }
+        if (!blit::DrawQuad(a_ctx, a_flat, a_eye, clip, a_blend, a_clear)) return false;
+        if (!g_laserShows) return true;
+        const auto eyePos = math::Add(headPos, math::Mul(headRot, math::Vec3{ e.toHead[0][3], e.toHead[1][3], e.toHead[2][3] }));
+        ui::BeamCorners(g_laserFrom, g_laserTo, eyePos, s.laserBeamWidth * 0.5f, corners);
+        ToClip(corners, headPos, headRot, e, clip);
+        blit::DrawSolid(a_ctx, a_eye, clip, s.laserColor);
+        if (g_hit.hit) {
+            ui::PanelPose dot = g_pose;
+            dot.centre = g_laserTo;
+            dot.width = dot.height = s.laserDotSize;
+            ui::PanelCorners(dot, corners);
+            ToClip(corners, headPos, headRot, e, clip);
+            blit::DrawSolid(a_ctx, a_eye, clip, s.laserColor);
+        }
+        return true;
+    }
+
+    int ClickHand() { return g_clickHand; }
+    bool MouseMode() { return g_mouseMode; }
+}

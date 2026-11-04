@@ -53,5 +53,108 @@ int main()
     CHECK(ui::NeedsPanel(std::vector<std::string_view>{ "HUDMenu", "PauseMenu", "ButtonBarMenu" }, world));
     CHECK(!ui::NeedsPanel(std::vector<std::string_view>{ "" }, world));
     std::puts("UiTests: ok");
+    {   // The panel in the room: upright, ahead, at the head's height, whatever the head's pitch.
+        const math::Vec3 head{ 0.1f, 1.5f, 0.2f };
+        auto p = ui::PlacePanel(head, math::Normalized({ 0, -0.8f, -0.6f }), 2, 0, 2.4f, 2);   // looking down and ahead
+        CHECK(Near(p.centre.x, 0.1f)); CHECK(Near(p.centre.y, 1.5f)); CHECK(Near(p.centre.z, -1.8f));
+        CHECK(Near(p.right.x, 1)); CHECK(Near(p.up.y, 1)); CHECK(Near(p.height, 1.2f));
+        auto q = ui::PlacePanel(head, { 0, -1, 0 }, 2, 0.5f, 2.4f, 2);                          // straight down has no heading
+        CHECK(Near(q.centre.z, -1.8f)); CHECK(Near(q.centre.y, 2.0f));
+        auto side = ui::PlacePanel({}, { 1, 0, 0 }, 2, 0, 2, 1);                                 // facing +x: right is +z
+        CHECK(Near(side.centre.x, 2)); CHECK(Near(side.right.z, 1));
+
+        math::Vec3 c[4];
+        ui::PanelCorners(p, c);
+        CHECK(c[0].x < c[1].x); CHECK(c[0].y > c[2].y);                                          // top left is left of top right, above bottom left
+        CHECK(Near(c[3].x - c[2].x, 2.4f)); CHECK(Near(c[0].y - c[2].y, 1.2f));
+    }
+    {   // Into an eye's clip space: agrees with the image-plane formula the HUD uses, in both eyes.
+        const math::Mat3 I;
+        const math::Vec3 ahead{ 0, 0, -2 };
+        const auto clipL = ui::ToEyeClip(ahead, {}, I, { -0.0315f, 0, 0 }, I, l);
+        const auto clipR = ui::ToEyeClip(ahead, {}, I, { 0.0315f, 0, 0 }, I, r);
+        const auto il = math::PointAheadInEye(l, -0.0315f, 2), ir = math::PointAheadInEye(r, 0.0315f, 2);
+        CHECK(Near(clipL.w, 2));
+        CHECK(Near((clipL.x / clipL.w + 1) * 0.5f, il.u, 1e-3f)); CHECK(Near((1 - clipL.y / clipL.w) * 0.5f, il.v, 1e-3f));
+        CHECK(Near((clipR.x / clipR.w + 1) * 0.5f, ir.u, 1e-3f)); CHECK(Near((1 - clipR.y / clipR.w) * 0.5f, ir.v, 1e-3f));
+        // A head turned 90 degrees left (its forward is -x) sees a point at -x straight ahead, and a point at -z off to its right.
+        math::Mat3 left; left.m[0][0] = 0; left.m[0][2] = 1; left.m[2][0] = -1; left.m[2][2] = 0;   // columns: x -> -z, z -> +x
+        const auto seen = ui::ToEyeClip({ -2, 0, 0 }, {}, left, {}, I, { -1, 1, 1, -1 });
+        CHECK(Near(seen.x, 0)); CHECK(Near(seen.y, 0)); CHECK(Near(seen.w, 2));
+        const auto off = ui::ToEyeClip({ 0, 0, -2 }, {}, left, {}, I, { -1, 1, 1, -1 });
+        CHECK(off.x > 1.9f); CHECK(Near(off.w, 0));
+        const auto behind = ui::ToEyeClip({ 0, 0, 2 }, {}, I, {}, I, { -1, 1, 1, -1 });
+        CHECK(behind.w < 0);
+    }
+    {   // The beam: a strip of the right width, from the hand to the end, side-on to the viewer.
+        math::Vec3 b[4];
+        ui::BeamCorners({ 0, 0, 0 }, { 0, 0, -2 }, { 0, 1, 0 }, 0.01f, b);
+        CHECK(Near(std::fabs(b[1].x - b[0].x), 0.02f, 1e-4f));
+        CHECK(Near(b[0].z, -2)); CHECK(Near(b[2].z, 0));
+        CHECK(Near(b[0].y, 0));
+    }
+    {   // The laser's direction and where it hits.
+        const math::Mat3 I;
+        const auto d0 = ui::LaserDirection(I, 0);
+        CHECK(Near(d0.z, -1)); CHECK(Near(d0.y, 0));
+        const auto d30 = ui::LaserDirection(I, 30);
+        CHECK(Near(d30.y, 0.5f)); CHECK(Near(d30.z, -0.866f));
+
+        const auto p = ui::PlacePanel({ 0, 1.6f, 0 }, { 0, 0, -1 }, 2, 0, 2.4f, 16.0f / 9.0f);
+        auto centre = ui::HitPanel({ 0, 1.6f, 0 }, { 0, 0, -1 }, p);
+        CHECK(centre.hit); CHECK(Near(centre.u, 0.5f)); CHECK(Near(centre.v, 0.5f)); CHECK(Near(centre.distance, 2));
+        // the top left corner, from a hand off to one side and below
+        const math::Vec3 hand{ 0.2f, 1.3f, -0.25f }, corner{ -1.19f, 1.6f + 0.67f, -2 };
+        auto tl = ui::HitPanel(hand, math::Normalized(math::Sub(corner, hand)), p);
+        CHECK(tl.hit); CHECK(tl.u < 0.01f); CHECK(tl.v < 0.01f);
+        // off the panel, away from it, and from behind it: no hit
+        CHECK(!ui::HitPanel({ 0, 1.6f, 0 }, math::Normalized({ 1, 0, -1 }), p).hit);
+        CHECK(!ui::HitPanel({ 0, 1.6f, 0 }, { 0, 0, 1 }, p).hit);
+        CHECK(!ui::HitPanel({ 0, 1.6f, -3 }, { 0, 0, 1 }, p).hit);
+        // to the side, ahead: u past 1, and not a hit, but the numbers still say where
+        auto past = ui::HitPanel({ 0, 1.6f, 0 }, math::Normalized({ 2, 0, -2 }), p);
+        CHECK(!past.hit); CHECK(past.u > 1);
+    }
+    {   // Smoothing: a small move is damped, a big one and the first one apply at once.
+        const ui::Cursor a{ 100, 100 }, b{ 110, 100 }, far{ 400, 100 };
+        CHECK(Near(ui::SmoothCursor(a, b, 0.5f, 40, true).x, 105));
+        CHECK(Near(ui::SmoothCursor(a, far, 0.5f, 40, true).x, 400));
+        CHECK(Near(ui::SmoothCursor(a, b, 0.5f, 40, false).x, 110));
+        CHECK(Near(ui::SmoothCursor(a, b, 0, 40, true).x, 110));
+    }
+    {   // The click hold: still through the press and the release, then free; a big move breaks it.
+        ui::ClickHold h;
+        CHECK(Near(ui::HoldForClick(h, { 100, 100 }, false, 12).x, 100));
+        CHECK(Near(ui::HoldForClick(h, { 103, 100 }, true, 12).x, 100));   // the pull tips the hand; the press stays at the last spot
+        CHECK(Near(ui::HoldForClick(h, { 108, 100 }, true, 12).x, 100));
+        CHECK(Near(ui::HoldForClick(h, { 108, 100 }, false, 12).x, 100));  // the release lands on the same spot
+        CHECK(Near(ui::HoldForClick(h, { 108, 100 }, false, 12).x, 108));  // then the cursor is free
+        ui::ClickHold d;
+        ui::HoldForClick(d, { 100, 100 }, false, 12);
+        ui::HoldForClick(d, { 100, 100 }, true, 12);
+        CHECK(Near(ui::HoldForClick(d, { 150, 100 }, true, 12).x, 150));   // a drag
+        CHECK(Near(ui::HoldForClick(d, { 160, 100 }, false, 12).x, 160));
+        ui::ClickHold off;
+        ui::HoldForClick(off, { 100, 100 }, false, 0);
+        CHECK(Near(ui::HoldForClick(off, { 103, 100 }, true, 0).x, 103));  // slop 0: no hold at all
+    }
+
+    {   // A stick to steps: on the push, then after the delay, then at the repeat rate; a release starts over; the other way at once.
+        ui::StickStep st;
+        CHECK(ui::StepFromStick(st, 0.2f, 0.01f) == 0);
+        CHECK(ui::StepFromStick(st, 0.9f, 0.01f) == 1);
+        CHECK(ui::StepFromStick(st, 0.9f, 0.2f) == 0);
+        CHECK(ui::StepFromStick(st, 0.9f, 0.2f) == 1);    // 0.40 s past the 0.35 s delay
+        CHECK(ui::StepFromStick(st, 0.9f, 0.05f) == 0);
+        CHECK(ui::StepFromStick(st, -0.9f, 0.01f) == -1);
+        CHECK(ui::StepFromStick(st, 0.0f, 0.01f) == 0);
+        CHECK(ui::StepFromStick(st, -0.9f, 0.01f) == -1);
+    }
+    {   // Key names.
+        CHECK(ui::VirtualKey("Esc") == 0x1B); CHECK(ui::VirtualKey("esc") == 0x1B);
+        CHECK(ui::VirtualKey("e") == 'E'); CHECK(ui::VirtualKey("7") == '7');
+        CHECK(ui::VirtualKey("Tab") == 0x09); CHECK(ui::VirtualKey("Down") == 0x28);
+        CHECK(ui::VirtualKey("None") == 0); CHECK(ui::VirtualKey("") == 0); CHECK(ui::VirtualKey("Nonsense") == 0);
+    }
     return 0;
 }

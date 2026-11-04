@@ -2,6 +2,7 @@
 #include "Camera.h"
 #include "Config.h"
 #include "Headset.h"
+#include "Panel.h"
 
 namespace ngvr
 {
@@ -71,6 +72,9 @@ namespace ngvr
             // analogue triggers, if the mapping says trigger -> trigger
             if (PadBit(s.map[0]) == 0x20000) pad.bRightTrigger = static_cast<std::uint8_t>(std::clamp(a_f.hand[1].trigger, 0.0f, 1.0f) * 255.0f);
             if (PadBit(s.map[1]) == 0x10000) pad.bLeftTrigger = static_cast<std::uint8_t>(std::clamp(a_f.hand[0].trigger, 0.0f, 1.0f) * 255.0f);
+            // On the panel, the laser's trigger is a click, not the pad's.
+            if (const int laser = panel::ClickHand(); laser == 1 && PadBit(s.map[0]) == 0x20000) pad.bRightTrigger = 0;
+            else if (laser == 0 && PadBit(s.map[1]) == 0x10000) pad.bLeftTrigger = 0;
             pad.sThumbLX = Axis(a_f.hand[0].stickX); pad.sThumbLY = Axis(a_f.hand[0].stickY);
             pad.sThumbRY = Axis(a_f.hand[1].stickY);
             // With snap turning the right stick's x is the plugin's (Camera.cpp turns the player), not the pad's.
@@ -83,7 +87,19 @@ namespace ngvr
             ++g_polls;
             const auto& s = GetSettings();
             if (!s.inputEnabled || !GetHeadset() || a_user != 0 || !a_state) return g_getStateOld ? g_getStateOld(a_user, a_state) : ERROR_DEVICE_NOT_CONNECTED_;
-            const Frame f = GetLatestFrame();
+            Frame f = GetLatestFrame();
+            // A button still held as the mouse mode ends stays up until it's let go: the press that closed a menu mustn't reopen it.
+            static bool s_wasMouse = false;
+            static std::uint32_t s_held[2]{};
+            const bool mouse = panel::MouseMode();
+            for (int h = 0; h < 2; ++h) {
+                if (s_wasMouse && !mouse) s_held[h] = f.hand[h].buttons;
+                s_held[h] &= f.hand[h].buttons;
+                f.hand[h].buttons &= ~s_held[h];
+                if (s_held[h] & kTrigger) f.hand[h].trigger = 0;
+            }
+            s_wasMouse = mouse;
+            if (mouse) return ERROR_DEVICE_NOT_CONNECTED_;   // the game's menus take the mouse only with no pad connected
             XINPUT_GAMEPAD pad = PadFromFrame(f);
             // A real pad on port 0 still works: its buttons and axes are merged in.
             XINPUT_STATE real{};
@@ -110,6 +126,7 @@ namespace ngvr
         std::uint32_t __stdcall HookedGetCaps(std::uint32_t a_user, std::uint32_t a_flags, XINPUT_CAPABILITIES* a_caps)
         {
             if (!GetSettings().inputEnabled || !GetHeadset() || a_user != 0 || !a_caps) return g_getCapsOld ? g_getCapsOld(a_user, a_flags, a_caps) : ERROR_DEVICE_NOT_CONNECTED_;
+            if (panel::MouseMode()) return ERROR_DEVICE_NOT_CONNECTED_;
             *a_caps = XINPUT_CAPABILITIES{};
             a_caps->Type = 1;      // XINPUT_DEVTYPE_GAMEPAD
             a_caps->SubType = 1;   // XINPUT_DEVSUBTYPE_GAMEPAD

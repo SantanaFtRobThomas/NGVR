@@ -11,7 +11,7 @@ namespace ngvr::blit
         const char* kHlsl = R"(
 Texture2D    tex : register(t0);
 SamplerState smp : register(s0);
-cbuffer Params : register(b0) { float4 opts; float4 uvRect; }   // opts.x: 1 = encode sRGB; opts.y: keep alpha; uvRect: source rect in uv
+cbuffer Params : register(b0) { float4 opts; float4 uvRect; float4 corners[4]; float4 colour; }   // opts.x: 1 = encode sRGB; opts.y: keep alpha; uvRect: source rect in uv
 
 struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
 
@@ -23,6 +23,16 @@ VSOut VSMain(uint id : SV_VertexID)
     o.uv = uvRect.xy + uv * uvRect.zw;
     return o;
 }
+
+VSOut VSQuad(uint id : SV_VertexID)
+{
+    VSOut o;
+    o.pos = corners[id];
+    o.uv = uvRect.xy + float2(id & 1, id >> 1) * uvRect.zw;
+    return o;
+}
+
+float4 PSSolid(VSOut i) : SV_Target { return colour; }
 
 float3 EncodeSrgb(float3 c)
 {
@@ -39,7 +49,9 @@ float4 PSMain(VSOut i) : SV_Target
 }
 )";
         ID3D11VertexShader* g_vs = nullptr;
+        ID3D11VertexShader* g_vsQuad = nullptr;
         ID3D11PixelShader*  g_ps = nullptr;
+        ID3D11PixelShader*  g_psSolid = nullptr;
         ID3D11SamplerState* g_sampler = nullptr;
         ID3D11Buffer*       g_cb = nullptr;
         ID3D11RasterizerState*   g_raster = nullptr;
@@ -75,17 +87,21 @@ float4 PSMain(VSOut i) : SV_Target
         if (!compile) { REX::ERROR("blit: d3dcompiler_47.dll / D3DCompile not found; the headset can't get converted frames"); return false; }
         auto* vs = Compile(compile, "VSMain", "vs_5_0");
         auto* ps = Compile(compile, "PSMain", "ps_5_0");
-        if (!vs || !ps) { if (vs) vs->Release(); if (ps) ps->Release(); return false; }
+        auto* vq = Compile(compile, "VSQuad", "vs_5_0");
+        auto* pc = Compile(compile, "PSSolid", "ps_5_0");
+        if (!vs || !ps || !vq || !pc) { for (auto* b : { vs, ps, vq, pc }) if (b) b->Release(); return false; }
         bool ok = SUCCEEDED(a_device->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, &g_vs)) &&
-                  SUCCEEDED(a_device->CreatePixelShader(ps->GetBufferPointer(), ps->GetBufferSize(), nullptr, &g_ps));
-        vs->Release(); ps->Release();
+                  SUCCEEDED(a_device->CreatePixelShader(ps->GetBufferPointer(), ps->GetBufferSize(), nullptr, &g_ps)) &&
+                  SUCCEEDED(a_device->CreateVertexShader(vq->GetBufferPointer(), vq->GetBufferSize(), nullptr, &g_vsQuad)) &&
+                  SUCCEEDED(a_device->CreatePixelShader(pc->GetBufferPointer(), pc->GetBufferSize(), nullptr, &g_psSolid));
+        for (auto* b : { vs, ps, vq, pc }) b->Release();
         D3D11_SAMPLER_DESC sd{};
         sd.Filter = D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT;
         sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
         sd.MaxLOD = D3D11_FLOAT32_MAX;
         ok = ok && SUCCEEDED(a_device->CreateSamplerState(&sd, &g_sampler));
         D3D11_BUFFER_DESC bd{};
-        bd.ByteWidth = 32; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        bd.ByteWidth = 112; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
         ok = ok && SUCCEEDED(a_device->CreateBuffer(&bd, nullptr, &g_cb));
         D3D11_RASTERIZER_DESC rd{};
         rd.FillMode = D3D11_FILL_SOLID; rd.CullMode = D3D11_CULL_NONE; rd.DepthClipEnable = TRUE;
@@ -109,18 +125,59 @@ float4 PSMain(VSOut i) : SV_Target
         return ok;
     }
 
+    namespace
+    {
+        struct Job
+        {
+            ID3D11Texture2D* src = nullptr;   // null: a solid colour
+            ID3D11Texture2D* dst = nullptr;
+            bool srgb = false, clear = false, blend = false;
+            const float* rect = nullptr;
+            const float* srcRect = nullptr;
+            const float (*corners)[4] = nullptr;   // a quad in clip space, rather than the fullscreen triangle
+            const float* colour = nullptr;
+        };
+        bool Run(ID3D11DeviceContext* a_ctx, const Job& a_job);
+    }
+
+    bool DrawQuad(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, const float a_corners[4][4], bool a_blend, bool a_clear)
+    {
+        Job j; j.src = a_src; j.dst = a_dst; j.corners = a_corners; j.blend = a_blend; j.clear = a_clear;
+        return Run(a_ctx, j);
+    }
+
+    bool DrawSolid(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_dst, const float a_corners[4][4], const float a_rgba[4])
+    {
+        Job j; j.dst = a_dst; j.corners = a_corners; j.colour = a_rgba; j.blend = true;
+        return Run(a_ctx, j);
+    }
+
     bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, bool a_srgbEncode, const float* a_rect, bool a_clear, bool a_blend, const float* a_srcRect)
     {
-        if (!g_ready || !a_src || !a_dst) return false;
+        Job j; j.src = a_src; j.dst = a_dst; j.srgb = a_srgbEncode; j.rect = a_rect; j.clear = a_clear; j.blend = a_blend; j.srcRect = a_srcRect;
+        return Run(a_ctx, j);
+    }
+
+    namespace
+    {
+    bool Run(ID3D11DeviceContext* a_ctx, const Job& a_job)
+
+    {
+        ID3D11Texture2D* a_src = a_job.src;
+        ID3D11Texture2D* a_dst = a_job.dst;
+        const float* a_rect = a_job.rect;
+        const float* a_srcRect = a_job.srcRect;
+        const bool a_srgbEncode = a_job.srgb, a_clear = a_job.clear, a_blend = a_job.blend;
+        if (!g_ready || !a_dst || (!a_src && !a_job.colour)) return false;
         ID3D11ShaderResourceView* srv = nullptr;
         ID3D11RenderTargetView* rtv = nullptr;
-        if (FAILED(g_device->CreateShaderResourceView(a_src, nullptr, &srv)) || FAILED(g_device->CreateRenderTargetView(a_dst, nullptr, &rtv))) {
+        if ((a_src && FAILED(g_device->CreateShaderResourceView(a_src, nullptr, &srv))) || FAILED(g_device->CreateRenderTargetView(a_dst, nullptr, &rtv))) {
             if (srv) srv->Release(); if (rtv) rtv->Release();
             return false;
         }
         D3D11_TEXTURE2D_DESC dd{}, sd{};
         a_dst->GetDesc(&dd);
-        a_src->GetDesc(&sd);
+        if (a_src) a_src->GetDesc(&sd);
 
         // Save what we touch.
         ID3D11RenderTargetView* oldRtv[8]{}; ID3D11DepthStencilView* oldDsv = nullptr;
@@ -143,7 +200,9 @@ float4 PSMain(VSOut i) : SV_Target
         // Draw.
         D3D11_MAPPED_SUBRESOURCE m{};
         if (SUCCEEDED(a_ctx->Map(g_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
-            float params[8]{ a_srgbEncode ? 1.0f : 0.0f, a_blend ? 1.0f : 0.0f, 0, 0, 0, 0, 1, 1 };
+            float params[28]{ a_srgbEncode ? 1.0f : 0.0f, a_blend ? 1.0f : 0.0f, 0, 0, 0, 0, 1, 1 };
+            if (a_job.corners) std::memcpy(params + 8, a_job.corners, 16 * sizeof(float));
+            if (a_job.colour) std::memcpy(params + 24, a_job.colour, 4 * sizeof(float));
             if (a_srcRect) {
                 params[4] = a_srcRect[0] / static_cast<float>(sd.Width); params[5] = a_srcRect[1] / static_cast<float>(sd.Height);
                 params[6] = a_srcRect[2] / static_cast<float>(sd.Width); params[7] = a_srcRect[3] / static_cast<float>(sd.Height);
@@ -159,12 +218,12 @@ float4 PSMain(VSOut i) : SV_Target
         if (a_rect) { vp.TopLeftX = a_rect[0]; vp.TopLeftY = a_rect[1]; vp.Width = a_rect[2]; vp.Height = a_rect[3]; }
         a_ctx->RSSetViewports(1, &vp);
         a_ctx->IASetInputLayout(nullptr);
-        a_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-        a_ctx->VSSetShader(g_vs, nullptr, 0);
+        a_ctx->IASetPrimitiveTopology(a_job.corners ? D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP : D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        a_ctx->VSSetShader(a_job.corners ? g_vsQuad : g_vs, nullptr, 0);
         a_ctx->GSSetShader(nullptr, nullptr, 0);
         a_ctx->HSSetShader(nullptr, nullptr, 0);
         a_ctx->DSSetShader(nullptr, nullptr, 0);
-        a_ctx->PSSetShader(g_ps, nullptr, 0);
+        a_ctx->PSSetShader(a_src ? g_ps : g_psSolid, nullptr, 0);
         a_ctx->PSSetShaderResources(0, 1, &srv);
         a_ctx->PSSetSamplers(0, 1, &g_sampler);
         a_ctx->PSSetConstantBuffers(0, 1, &g_cb);
@@ -173,7 +232,7 @@ float4 PSMain(VSOut i) : SV_Target
         a_ctx->OMSetDepthStencilState(g_depth, 0);
         const float blendFactor[4]{ 0, 0, 0, 0 };
         a_ctx->OMSetBlendState(a_blend ? g_blendAlpha : g_blend, blendFactor, 0xffffffff);
-        a_ctx->Draw(3, 0);
+        a_ctx->Draw(a_job.corners ? 4 : 3, 0);
 
         // Restore.
         a_ctx->PSSetShaderResources(0, 1, &nullSrv);
@@ -195,7 +254,9 @@ float4 PSMain(VSOut i) : SV_Target
         a_ctx->RSSetState(oldRaster); if (oldRaster) oldRaster->Release();
         a_ctx->OMSetDepthStencilState(oldDepth, oldStencilRef); if (oldDepth) oldDepth->Release();
         a_ctx->OMSetBlendState(oldBlend, oldBlendFactor, oldSampleMask); if (oldBlend) oldBlend->Release();
-        srv->Release(); rtv->Release();
+        if (srv) srv->Release();
+        rtv->Release();
         return true;
+    }
     }
 }
