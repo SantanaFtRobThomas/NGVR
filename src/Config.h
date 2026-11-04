@@ -27,6 +27,7 @@ namespace ngvr
         bool        stereoLockImagespace = true;  // take the renderer lock around our extra image-space pass, as the game does
         int         worldTarget = 3;      // the render target holding the tonemapped world after Imagespace (1.11.240: 3)
         bool        useEyeFrustum = true;  // each eye rendered with the headset's projection (0 = the game's own FOV, for tests)
+        bool        noTaaAlways = false;   // [Debug] TAA off in flat frames too, to compare one eye with stereo fairly
         bool        disableTAA = true;     // turn the game's temporal AA off while rendering stereo (its history smears between eyes)
         int         precull = 0;           // precomputed visibility while stereo renders: 0 as the game, 1 off, 2 the second eye reuses the first's
         float       eyeOffsetScale = 1.0f; // scales the eye-to-head offset (0 = both eyes from the head, a test setting)
@@ -71,6 +72,7 @@ namespace ngvr
         bool        skipCameraUpdatePass = false;  // don't run the camera root's update pass after turning it (a test setting)
         float       fakeLeftStickX = 0, fakeLeftStickY = 0, fakeRightStickX = 0, fakeRightStickY = 0;  // the fake headset's sticks
         int         fakeLeftButtons = 0, fakeRightButtons = 0;  // VrButton bits held on the fake controllers
+        bool        fakeInputFromStart = false;  // sFakeInput's clock starts at the first frame rather than at a load
         std::string fakeInput;             // timed changes: "6:L32 6.3:L0 8:LY1" (seconds after the game loaded, then L/R buttons or LX/LY/RX/RY sticks)
         bool        logCamera = false;     // log the camera node tree and matrices on a few frames
         std::string startupCommands;       // console commands, ';' separated, run once the main menu has been up

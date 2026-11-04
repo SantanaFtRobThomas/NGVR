@@ -602,6 +602,7 @@ namespace ngvr
         bool HookedTaaIsActive(RE::ImageSpaceEffectTemporalAA* a_self)
         {
             if (g_stereoFrame && GetSettings().disableTAA) return false;
+            if (GetSettings().noTaaAlways) return false;
             return (*g_taaActiveHook)(a_self);
         }
     }

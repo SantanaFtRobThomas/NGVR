@@ -1,6 +1,7 @@
 // HeadsetOpenVR.cpp - the OpenVR (SteamVR) backend. openvr_api.dll must be next to Fallout4.exe (build.sh --install puts
 // Valve's own copy there, BSD-3). Under Proton the loader reaches SteamVR through Proton's vrclient bridge.
 #include "Headset.h"
+#include <chrono>
 #include "Config.h"
 #include "Debug.h"
 
@@ -16,7 +17,10 @@ namespace ngvr
             static int s_applied = 0;
             const auto& text = GetSettings().fakeInput;
             if (text.empty()) return;
-            const float t = DebugSecondsSinceLoad();
+            static const auto s_start = std::chrono::steady_clock::now();
+            const float t = GetSettings().fakeInputFromStart
+                ? std::chrono::duration<float>(std::chrono::steady_clock::now() - s_start).count()
+                : DebugSecondsSinceLoad();
             if (t < 0) return;
             std::string_view rest = text;
             int applied = 0;

@@ -11,35 +11,51 @@ Written 2026-11-05, in answer to this advice:
 
 Three separate ideas are bundled here, and they need separating.
 
-1. **DLSS does not need Vulkan.** NVIDIA's SDK has a D3D11 API and supports VR with one instance per eye (guide
-   section 3.17). FO4's motion vectors are real and usable. This part of the advice is right, and wishlist item 1
-   stands, on D3D11.
-2. **On this GPU DLSS is not the big performance win.** Most of the frame is not tied to pixel count. On a 5060 Ti
-   the cost of running DLSS on two eyes is about what the lower resolution saves. Its value here is image quality.
-3. **Skipping the second eye is the big performance win, but it is Z3D that delivers it, not DLSS.** The price is
-   false depth and holes, and they are worst on hands, guns and the body. Those are must-haves 3, 4 and 8.
+1. **DLSS does not need a Vulkan renderer.** NVIDIA's SDK has a D3D11 API and supports VR with one instance per eye
+   (guide section 3.17). FO4's motion vectors are real and usable. This part of the advice is right, and wishlist
+   item 1 stands, on D3D11.
+2. **DLSS is a real but moderate gain on this GPU.** At Boston Common the GPU sits at the 13.9 ms limit. A 50% render
+   with the cheapest DLSS presets would bring it to about 11 ms, which is about 3 ms of margin. The newer presets cost
+   more and give back little or none of that on a 5060 Ti.
+3. **Skipping the second eye is a gain of about the same size, and it is Z3D that delivers it, not DLSS.** The measured
+   second eye costs about 4.5 ms of GPU and 3.5 to 5 ms of main thread. It is not half the frame. The price is false
+   depth and holes, worst on hands, guns and the body, which are must-haves 3, 4 and 8.
 
-So the "massive performance help" is real for Z3D and mostly not real for DLSS.
+Both are worth having as options. Neither is the massive win the advice suggests, and of the two only DLSS keeps real
+stereo.
 
 ## What was measured
 
-Boston Common on the real headset, Quest 2 through ALVR, 72 Hz, 13.9 ms budget, eye 2624x2860. GPU figures are
-SteamVR's per-frame timing. Runs are logged in `shots/dumps/perf-*/NGVR.log`.
+Boston Common on the real headset, Quest 2 through ALVR, 72 Hz, 13.89 ms budget, eye 2624x2860, with a still head.
+Runs are logged in `shots/dumps/perf-*/` and `shots/dumps/perf2-*/`. "GPU" is SteamVR's per-frame figure.
 
-| Config | GPU ms | World L + R CPU ms |
-|---|---|---|
-| Stereo, 100% | 13.87 (flat, looks saturated) | 4.27 + 5.19 |
-| Stereo, 67% per axis | 10.05 | 4.17 + 3.43 |
-| Stereo, 50% per axis | 9.30 | 4.17 + 3.45 |
-| One eye, 100%, TAA on | 10.20 | not applicable |
-| One eye, 67%, TAA on | 7.04 | not applicable |
+| Config | Pixels | GPU ms | Main thread busy ms |
+|---|---|---|---|
+| Stereo, 100% | 1.00 | 13.87 (flat, the limit) | 8.4 to 10.2 |
+| Stereo, 85% per axis | 0.72 | 12.75 | 9.4 |
+| Stereo, 67% per axis | 0.45 | 10.05 | 8.3 |
+| Stereo, 50% per axis | 0.25 | 9.30 | 8.4 |
+| One eye, 100%, TAA off | 1.00 | 9.39 | 4.9 |
+| One eye, 67%, TAA off | 0.45 | 6.65 | 4.9 |
+| One eye, 100%, TAA on | 1.00 | 10.20 | not recorded |
+| One eye, 67%, TAA on | 0.45 | 7.04 | not recorded |
 
-A straight line through the stereo runs gives about 8.4 ms fixed plus 3.8 ms times the pixel fraction. That is
-about 12.1 ms at full size, which matches an earlier unpaced run at 12.2 ms. It is a fit to three points in one
-scene, so treat it as a guide. The one-eye runs had TAA on, so they overstate the cost of one eye.
+How I read it:
 
-The result that matters: **dropping resolution saves about 2.1 ms at 67% and about 2.8 ms at 50%.** Most of the
-frame does not shrink with pixel count.
+- **The GPU figure is a time span, not pure work.** It cannot fall below the time the main thread takes to feed the
+  frame. That is why 50% barely beats 67%: both sit just above 8.4 ms of main thread.
+- **At 100% the GPU is at its limit.** The 13.87 repeated exactly across runs and the frame rate held, so real GPU work
+  is at or very near the budget. There is no margin at all in this scene.
+- **An earlier version of this note was wrong.** It fitted a line through the 100%, 67% and 50% rows, and got 8.4 ms
+  fixed plus 3.8 ms times pixels. The line predicts 11.1 ms at 85%, and the run measured 12.75 ms. So that "8.4 ms
+  fixed" was largely the main thread's floor, and the conclusion I drew from it, that DLSS was a wash, was too
+  pessimistic.
+- **One eye's pixel work is about 5 ms at full size,** from the two TAA-off rows: 2.74 ms saved for 0.55 of the pixels.
+- **TAA costs 0.8 ms per pass at full size,** from the difference between the one-eye rows.
+- **The second eye costs at least 4.5 ms of GPU at full size** (13.87 less 9.39) and 3.4 ms at 67%. On the main thread
+  it costs 3.5 to 5 ms: stereo is 8.4 to 10.2 busy against 4.9 for one eye.
+
+One scene and a still head, so these are a guide rather than a law. A heavier mod stack would shift them.
 
 ## What DLSS would cost
 
@@ -53,21 +69,20 @@ has no 5060 rows, so the 5060 Ti has to be read off its neighbours.
 | RTX 5070 | 0.93 | 2.11 | 3.87 | 2.98 |
 | RTX 5080 | 0.62 | 1.31 | 2.24 | 1.74 |
 
-An eye is 7.5 MP, about 0.9 of 4K. My estimate for two eyes on a 5060 Ti is at least 1.7 ms on E/F and about
-3.8 ms on J/K, and more on L or M.
+An eye is 7.5 MP, about 0.9 of 4K. My estimate for two eyes on a 5060 Ti is at least 1.7 ms on E/F and about 3.8 ms on
+J/K, and more on L or M.
 
-| | Saves | Costs | Net |
+| Render size | GPU without DLSS | Plus E/F (1.7 ms) | Plus J/K (3.8 ms) |
 |---|---|---|---|
-| 67% render with DLSS (E/F) | 2.1 ms | about 1.7 ms | about +0.4 ms |
-| 50% render with DLSS (E/F) | 2.8 ms | about 1.7 ms | about +1.1 ms |
-| 50% render with DLSS (J/K) | 2.8 ms | about 3.8 ms | about -1.0 ms |
+| 67% per axis | 10.05 | about 11.8 | about 13.9 |
+| 50% per axis | 9.30 | about 11.0 | about 13.1 |
 
-Those nets are estimates from one scene, and the costs are read from a table at a different output size. The
-conclusion they support is narrow: **in this scene on this GPU DLSS is about a wash on frame time.** A scene with
-heavier pixel work, or a mod stack with expensive shaders, would shift it in DLSS's favour.
+These are estimates: measured GPU figures plus costs read from a table at a different output size. Against 13.87 they
+give about 3 ms of margin at best, and none at 67% with J/K. For comparison, 90 Hz needs 11.1 ms, so 50% with E/F only
+just reaches it in this scene.
 
-DLSS still earns its place. TAA is off in stereo today, so the picture has no anti-aliasing at all, and DLAA or
-DLSS fixes that. It also gives a sharper image than running at low resolution without it.
+DLSS earns its place for another reason too. TAA is off in stereo today, so the picture has no anti-aliasing at all,
+and DLAA or DLSS fixes that. It also looks sharper than running at low resolution without it.
 
 ## Where the advice is right
 
@@ -75,9 +90,8 @@ DLSS fixes that. It also gives a sharper image than running at low resolution wi
 - DLSS takes those vectors plus depth and jitter, and NVIDIA supports a VR instance per eye. The real work is the
   per-frame constants, not the build, so "simple" is optimistic. The CSAH-VR Streamline backend alone is about
   1,150 lines.
-- Skipping the second eye would save a lot. Up to about half of the 12.1 ms GPU cost, so around 6 ms less warp and
-  hole-fill, and 3.4 to 5.2 ms of main-thread time. Those are estimates until the second eye is measured with TAA
-  off in both runs.
+- Skipping the second eye saves real time: about 4.5 ms of GPU, less the warp and hole-fill, and 3.5 to 5 ms of main
+  thread. The main-thread part is probably the more useful half, because DLSS can't touch it.
 
 ## Where it goes wrong
 
@@ -115,18 +129,20 @@ real data for both eyes, but each eye then updates at half the rate. In motion t
 eye gives it holes and invented pixels as input, and it will try to stabilise them. DLSS is not designed for this
 input, so the result is unknown without trying it.
 
-**The Vulkan step adds a large cost for no needed gain.** Neither DLSS nor Z3D requires Vulkan. Running a D3D11
-game through DXVK on Windows puts a translation layer under every other mod. I would expect it to conflict with
-D3D11 mods that hook the device (ENB, for example), though I have not tested that. Must-have 5 is compatibility
-with mods, and the brief's reason for working from the base game is that popular mods work.
+**The Vulkan step adds a large cost for no needed gain.** Neither DLSS nor Z3D requires Vulkan. This machine already
+runs the game through DXVK, because that is how Proton does D3D11, and it changes nothing about the renderer. On
+Windows, shipping DXVK would put a translation layer under every other mod. I would expect it to conflict with D3D11
+mods that hook the device (ENB, for example), though I have not tested that. Must-have 5 is compatibility with mods,
+and the brief's reason for working from the base game is that popular mods work.
 
 ## What I recommend
 
-1. **Build DLAA/DLSS on D3D11, as wishlist item 1 already says**, for image quality first. Expect little frame-time
-   gain on the 5060 Ti and more on larger GPUs.
-2. **Chase the fixed cost, not the pixels.** About 8.4 ms of the frame does not shrink with resolution, and the
-   main-thread cost of the second eye is 3.4 to 5.2 ms. Single-pass stereo (`PLAN.md` section 4.2, Phase B) attacks
-   that directly and keeps real stereo.
+1. **Build DLAA/DLSS on D3D11, as wishlist item 1 already says.** Expect about 3 ms of margin with the cheap presets
+   on the 5060 Ti, plus anti-aliasing, which the picture has none of today. The early check is whether NGX starts for
+   a D3D11 plugin under Proton. The parts are all here (Proton's `nvapi64.dll`, the driver's `nvngx.dll` in the prefix),
+   but I have not tried it, and this is the test platform.
+2. **Then go after the main thread.** Two world passes hold it for 8.4 ms or more against 4.9 for one. No upscaler
+   helps with that. Single-pass stereo (`PLAN.md` section 4.2, Phase B) does, and it keeps real stereo.
 3. **Keep Z3D as a configurable option for later, off by default, if anyone wants it.** The configuration worth
    trying is a hybrid: render the near field for real in both eyes, and share the far field past the depth where
    disparity falls to a pixel or two. That spends real rendering on hands and guns and takes the shortcut where
@@ -135,7 +151,6 @@ with mods, and the brief's reason for working from the base game is that popular
 
 ## Still to measure
 
-- One eye with TAA off at Boston Common, to fix the second eye's true cost.
 - An offline warp test: dump one eye's raw depth, synthesise the other eye in a script, compare with the real
   other eye, and count the disoccluded pixels, including a scene with something close to the camera.
 

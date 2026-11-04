@@ -179,26 +179,28 @@ audio sink), the default in `testrun.sh` unless `NGVR_NESTED=0`. `sFakeInput` al
 - The HUD was doubled, because the eye images are asymmetric: the image centre is 8.6 degrees of divergence off
   the optical axis. `math::PointAheadInEye` places it at `[UI] fHudDepth`. Compass offset between the eyes went from
   +154 (divergent) to -49 (convergent) panel pixels.
-- Frames with no world (intro video, loading, main menu) were stretched over each eye. They now go on a panel
+- Frames with no world (intro video, title, main menu and its pop-ups, seen in `shots/vr/mainmenu2/`) were stretched over each eye. They now go on a panel
   (`[UI] bFlatOnPanel`, `fPanelWidth`, `fPanelDepth`), as do menus not listed in `sWorldMenus`, over the eyes.
 - The pause menu had a box and no text, in the game's own flat picture too. A bisection of all resized targets found
   render target 63. It has no name in CommonLibF4 and its purpose is unknown; it now stays at window size
   (`[Stereo] sWindowSizeTargets`). Mismatched colour and depth sizes also bring the text back, while breaking the
   world, so a stencil or mask pairing is likely, but that isn't proven.
 
-**Performance, Boston Common, real headset, 72 Hz (13.9 ms), 2624x2860 per eye:**
+**Performance, Boston Common, real headset, 72 Hz (13.89 ms), 2624x2860 per eye, a still head:**
 
-| Config | GPU ms (SteamVR) | World L + R CPU ms | Pose wait ms |
-|---|---|---|---|
-| Stereo 100% | 13.87 (flat, looks saturated) | 4.27 + 5.19 | 3.65 |
-| Stereo 67% per axis | 10.05 | 4.17 + 3.43 | 5.57 |
-| Stereo 50% per axis | 9.30 | 4.17 + 3.45 | 5.54 |
-| One eye 100% (TAA on) | 10.20 | - | - |
-| One eye 67% (TAA on) | 7.04 | - | - |
+| Config | GPU ms (SteamVR) | Main thread busy ms |
+|---|---|---|
+| Stereo 100% | 13.87 (flat, the limit) | 8.4 to 10.2 |
+| Stereo 85% per axis | 12.75 | 9.4 |
+| Stereo 67% per axis | 10.05 | 8.3 |
+| Stereo 50% per axis | 9.30 | 8.4 |
+| One eye 100%, TAA off | 9.39 | 4.9 |
+| One eye 67%, TAA off | 6.65 | 4.9 |
 
-The stereo line fits about 8.4 ms fixed plus 3.8 ms times the pixel fraction. `fQuitAfterSeconds` counts from the startup
-commands, not the load, so Boston Common needs about 85 s. `docs/DLSS-AND-Z3D.md` draws the conclusions: DLSS is about
-a wash on frame time on this GPU, it's for image quality; the second eye and the fixed cost are where the time is.
+The GPU figure is a span and can't fall below the main thread's time, so don't fit a line through it. `fQuitAfterSeconds`
+counts from the startup commands, not the load, so Boston Common needs about 85 s. `[Debug] bNoTAAAlways` makes the one-eye
+runs fair. `docs/DLSS-AND-Z3D.md` draws the conclusions: the GPU is at its limit there, DLSS gives about 3 ms of margin
+with cheap presets plus anti-aliasing, the second eye costs about 4.5 ms of GPU and 3.5 to 5 ms of main thread.
 
 **Not yet exercised in the headset:** real controllers (asleep), head tracking in motion (the pose was frozen or 3DoF in
 every run), comfort, IPD, scale. Those need someone wearing it.
