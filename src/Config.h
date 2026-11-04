@@ -63,6 +63,7 @@ namespace ngvr
         bool        skipCameraUpdatePass = false;  // don't run the camera root's update pass after turning it (a test setting)
         float       fakeLeftStickX = 0, fakeLeftStickY = 0, fakeRightStickX = 0, fakeRightStickY = 0;  // the fake headset's sticks
         int         fakeLeftButtons = 0, fakeRightButtons = 0;  // VrButton bits held on the fake controllers
+        std::string fakeInput;             // timed changes: "6:L32 6.3:L0 8:LY1" (seconds after the game loaded, then L/R buttons or LX/LY/RX/RY sticks)
         bool        logCamera = false;     // log the camera node tree and matrices on a few frames
         std::string startupCommands;       // console commands, ';' separated, run once the main menu has been up
         int         startupDelayFrames = 120;

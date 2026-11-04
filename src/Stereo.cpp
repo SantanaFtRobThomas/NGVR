@@ -287,6 +287,7 @@ namespace ngvr
         {
             ++g_worldFrames;
             g_worldThread = REX::W32::GetCurrentThreadId();
+            if (g_worldFrames == 1) DebugGameLoaded();   // a new game from the console sends no load message
             if (const auto& s = GetSettings(); s.dumpFrame > 0 && g_worldFrames == static_cast<std::uint64_t>(s.dumpFrame)) {
                 g_dumpPending = true;
                 if (auto* player = RE::PlayerCharacter::GetSingleton()) {

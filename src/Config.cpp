@@ -82,6 +82,7 @@ namespace ngvr
             s.fakeRightStickY = r.getFloat("Debug", "fFakeRightStickY", s.fakeRightStickY);
             s.fakeLeftButtons = r.getInt("Debug", "iFakeLeftButtons", s.fakeLeftButtons);
             s.fakeRightButtons = r.getInt("Debug", "iFakeRightButtons", s.fakeRightButtons);
+            s.fakeInput = r.getString("Debug", "sFakeInput", s.fakeInput);
             s.logCamera = r.getBool("Debug", "bLogCamera", s.logCamera);
             s.startupCommands = r.getString("Debug", "sStartupCommands", s.startupCommands);
             s.startupDelayFrames = r.getInt("Debug", "iStartupDelayFrames", s.startupDelayFrames);

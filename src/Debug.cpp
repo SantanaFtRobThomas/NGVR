@@ -25,11 +25,19 @@ namespace ngvr
         }
     }
 
+    std::atomic<bool> g_loadedEver{ false };
     void DebugGameLoaded()
     {
-        if (GetSettings().loadedCommands.empty()) return;
         g_loadedTime = std::chrono::steady_clock::now();
+        g_loadedEver = true;
+        if (GetSettings().loadedCommands.empty()) return;
         g_loadedPending = true;
+    }
+
+    float DebugSecondsSinceLoad()
+    {
+        if (!g_loadedEver) return -1;
+        return std::chrono::duration<float>(std::chrono::steady_clock::now() - g_loadedTime).count();
     }
 
     void DebugFrame()

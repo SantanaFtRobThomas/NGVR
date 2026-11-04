@@ -6,4 +6,6 @@ namespace ngvr
     void DebugFrame();
     // Called from the F4SE message listener when a game has loaded (new or saved): starts the [Debug] sLoadedCommands timer.
     void DebugGameLoaded();
+    // Seconds since the game loaded (new or saved), or -1 before that.
+    float DebugSecondsSinceLoad();
 }
