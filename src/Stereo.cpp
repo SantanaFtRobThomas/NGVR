@@ -1,5 +1,6 @@
 #include "Stereo.h"
 #include "Camera.h"
+#include "Hands.h"
 #include "Config.h"
 #include "GameSpeed.h"
 #include "Debug.h"
@@ -286,7 +287,7 @@ namespace ngvr
             if (a_eye < 0) {
                 root->local = g_headLocal;
                 nicam->viewFrustum = g_headFrustum;
-                if (GetSettings().firstPersonPerEye) std::copy_n(g_headFirstPerson, 3, FirstPersonCameraPosition());
+                std::copy_n(g_headFirstPerson, 3, FirstPersonCameraPosition());
             } else {
                 auto* hs = GetHeadset();
                 const auto& s = GetSettings();
@@ -303,13 +304,17 @@ namespace ngvr
                 root->local.translate.x += worldOff.x;
                 root->local.translate.y += worldOff.y;
                 root->local.translate.z += worldOff.z;
-                if (s.firstPersonPerEye) {
-                    // The same offset in the first-person space, or the hands and the gun have no depth at all.
+                // The same offset in the first-person space, or the hands and the gun have no depth at all. With the hands on the controllers, the head
+                // is what they're placed from, so the first-person camera starts there and not at the game's own place for it.
+                {
                     float* fp = FirstPersonCameraPosition();
                     if (a_eye == 0) std::copy_n(fp, 3, g_headFirstPerson);
-                    fp[0] = g_headFirstPerson[0] + worldOff.x;
-                    fp[1] = g_headFirstPerson[1] + worldOff.y;
-                    fp[2] = g_headFirstPerson[2] + worldOff.z;
+                    float from[3];
+                    if (!hands::FirstPersonHead(from)) std::copy_n(g_headFirstPerson, 3, from);
+                    const float eye = s.firstPersonPerEye ? 1.0f : 0.0f;
+                    fp[0] = from[0] + worldOff.x * eye;
+                    fp[1] = from[1] + worldOff.y * eye;
+                    fp[2] = from[2] + worldOff.z * eye;
                 }
                 // NiFrustum: left/bottom negative, right/top positive, at distance 1.
                 nicam->viewFrustum = g_headFrustum;
@@ -374,6 +379,7 @@ namespace ngvr
             auto* hs = GetHeadset();
             const auto& s = GetSettings();
             g_stereoFrame = s.stereo && hs && g_device;
+            if (g_stereoFrame) hands::Update(GetLatestFrame());
             ApplyPrecullMode(g_stereoFrame);
             if (!g_stereoFrame) {
                 (*g_renderHook)();
@@ -634,7 +640,29 @@ namespace ngvr
                         auto* fp = p->firstPerson3D.get();
                         auto* tp = p->Get3D(false);
                         if (auto* wc = RE::Main::WorldRootCamera()) REX::INFO("flipbook {}: world camera minus the player ({:.2f} {:.2f} {:.2f})", s_flip, wc->world.translate.x - p->data.location.x, wc->world.translate.y - p->data.location.y, wc->world.translate.z - p->data.location.z);
-                        if (fp && ds.dumpFirstPersonTree && s_flip == 0) LogTree(fp, 0);
+                        if (fp && ds.dumpFirstPersonTree && s_flip == 0) {
+                            LogTree(fp, 0);
+                            if (auto* tree = RE::BSUtilities::GetFlattenedBoneTree(fp)) {
+                                REX::INFO("flat bones: {} ({} expanded)", tree->boneCount, tree->boneCountExpanded);
+                                for (int i = 0; i < tree->boneCount; ++i) {
+                                    const auto& b = tree->bone[i];
+                                    REX::INFO("flat {} '{}' parent {} child {} count {} sibling {} node {} deferred {} local ({:.2f} {:.2f} {:.2f}) x({:.2f} {:.2f} {:.2f}) y({:.2f} {:.2f} {:.2f}) z({:.2f} {:.2f} {:.2f}) scale {:.2f} world ({:.2f} {:.2f} {:.2f}) nodeparent '{}'", i, b.name.c_str(), b.parent, b.child, b.childCount, b.sibling, b.node ? 1 : 0, b.deferredAttach,
+                                        b.local.translate.x, b.local.translate.y, b.local.translate.z, b.local.rotate.entry[0].x, b.local.rotate.entry[0].y, b.local.rotate.entry[0].z, b.local.rotate.entry[1].x, b.local.rotate.entry[1].y, b.local.rotate.entry[1].z, b.local.rotate.entry[2].x, b.local.rotate.entry[2].y, b.local.rotate.entry[2].z, b.local.scale,
+                                        b.world.translate.x, b.world.translate.y, b.world.translate.z, b.node && b.node->parent ? b.node->parent->name.c_str() : "-");
+                                }
+                            }
+                            if (auto* wn = fp->GetObjectByName("WEAPON")) LogTree(wn, 0);
+                            if (auto* tree = RE::BSUtilities::GetFlattenedBoneTree(fp)) {
+                                for (int i = 0; i < tree->boneCount; ++i) {
+                                    const auto& b = tree->bone[i];
+                                    if (!b.node) continue;
+                                    const auto& l = b.node->local; const auto& w = b.node->world;
+                                    REX::INFO("noded {} '{}' local ({:.2f} {:.2f} {:.2f}) x({:.3f} {:.3f} {:.3f}) y({:.3f} {:.3f} {:.3f}) z({:.3f} {:.3f} {:.3f}) world ({:.2f} {:.2f} {:.2f}) x({:.3f} {:.3f} {:.3f}) y({:.3f} {:.3f} {:.3f}) z({:.3f} {:.3f} {:.3f})", i, b.name.c_str(),
+                                        l.translate.x, l.translate.y, l.translate.z, l.rotate.entry[0].x, l.rotate.entry[0].y, l.rotate.entry[0].z, l.rotate.entry[1].x, l.rotate.entry[1].y, l.rotate.entry[1].z, l.rotate.entry[2].x, l.rotate.entry[2].y, l.rotate.entry[2].z,
+                                        w.translate.x, w.translate.y, w.translate.z, w.rotate.entry[0].x, w.rotate.entry[0].y, w.rotate.entry[0].z, w.rotate.entry[1].x, w.rotate.entry[1].y, w.rotate.entry[1].z, w.rotate.entry[2].x, w.rotate.entry[2].y, w.rotate.entry[2].z);
+                                }
+                            }
+                        }
                         auto* w = fp ? fp->GetObjectByName("WEAPON") : nullptr;
                         auto* h = fp ? fp->GetObjectByName("RArm_Hand") : nullptr;
                         auto* cam = RE::PlayerCamera::GetSingleton();
@@ -643,6 +671,13 @@ namespace ngvr
                             w != nullptr, w ? w->GetAppCulled() : false, w ? w->world.translate.x : 0, w ? w->world.translate.y : 0, w ? w->world.translate.z : 0,
                             h != nullptr, h ? h->world.translate.x : 0, h ? h->world.translate.y : 0, h ? h->world.translate.z : 0,
                             root ? root->world.translate.x : 0, root ? root->world.translate.y : 0, root ? root->world.translate.z : 0, tp != nullptr);
+                    }
+                    if (!ds.watchActor.empty()) {
+                        // [Debug] sWatchActor: a reference to watch while testing shots.
+                        auto* ref = RE::TESForm::GetFormByID<RE::TESObjectREFR>(static_cast<std::uint32_t>(std::strtoul(ds.watchActor.c_str(), nullptr, 16)));
+                        auto* actor = ref ? ref->As<RE::Actor>() : nullptr;
+                        auto* avs = RE::ActorValue::GetSingleton();
+                        if (ref) REX::INFO("flipbook {}: watching {}: at ({:.1f} {:.1f} {:.1f}); health {:.1f}", s_flip, ds.watchActor, ref->data.location.x, ref->data.location.y, ref->data.location.z, actor && avs && avs->health ? actor->GetActorValue(*avs->health) : -1.0f);
                     }
                     if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
                         const auto* fpPos = reinterpret_cast<const float*>(REL::ID{ 2712911 }.address());

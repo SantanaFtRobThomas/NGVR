@@ -1,0 +1,318 @@
+// Hands.cpp - the first-person arms and weapon on the controllers, and shots from the muzzle.
+//
+// The game draws the arms and weapon in their own space near the world origin: first-person space plus the player's location is world space
+// (HANDOFF: "The first-person pass"). Each frame after the game's animation:
+//   1. the skeleton is laid under the head, turned only by the player's heading, so the shoulders don't tip with the head;
+//   2. the gun goes on the right controller, and the hand wherever the animation holds it against the gun, so any gun works with no data for it;
+//      with no gun out, each hand takes the place it would have around a pistol's grip;
+//   3. each arm is solved from its shoulder to its hand.
+// Bones: BSFlattenedBoneTree has a flat table of bones; those with a scene node take their transform from the node and the rest from the table
+// (0x1416c7230 in 1.11.240), so a bone's local is written wherever it's read. Its update, UpdateDownwardPass on the tree's parent, does the rest.
+//
+// The arm solve follows the idea of FRIK's Skeleton::setArms (Fallout 4 VR Body, GPL-3.0); see HandLogic.h.
+#include "Hands.h"
+#include "Camera.h"
+#include "Config.h"
+#include "HandLogic.h"
+
+namespace ngvr::hands
+{
+    namespace
+    {
+        namespace m = math;
+
+        std::atomic<bool> g_active{ false };
+        float             g_head[3]{};
+
+        Xform ToXform(const RE::NiTransform& a_t)
+        {
+            Xform x;
+            for (int i = 0; i < 3; ++i) { x.r.m[0][i] = a_t.rotate.entry[i].x; x.r.m[1][i] = a_t.rotate.entry[i].y; x.r.m[2][i] = a_t.rotate.entry[i].z; }
+            x.t = { a_t.translate.x, a_t.translate.y, a_t.translate.z };
+            x.s = a_t.scale;
+            return x;
+        }
+
+        void FromXform(const Xform& a_x, RE::NiTransform& a_t)
+        {
+            for (int i = 0; i < 3; ++i) { a_t.rotate.entry[i].x = a_x.r.m[0][i]; a_t.rotate.entry[i].y = a_x.r.m[1][i]; a_t.rotate.entry[i].z = a_x.r.m[2][i]; }
+            a_t.translate = { a_x.t.x, a_x.t.y, a_x.t.z };
+            a_t.scale = a_x.s;
+        }
+
+        struct Arm { int upper = -1, fore1 = -1, fore2 = -1, fore3 = -1, hand = -1; float upperLength = 0, foreLength = 0; };
+        struct Bones
+        {
+            RE::BSFlattenedBoneTree* tree = nullptr;
+            Arm arm[2];
+            int camera = -1, weapon = -1;
+        };
+
+        int FindBone(const RE::BSFlattenedBoneTree* a_tree, const char* a_name)
+        {
+            for (int i = 0; i < a_tree->boneCount; ++i) {
+                if (_stricmp(a_tree->bone[i].name.c_str(), a_name) == 0) return i;
+            }
+            return -1;
+        }
+
+        Xform LocalOf(const RE::BSFlattenedBoneTree* a_tree, int a_i)
+        {
+            const auto& b = a_tree->bone[a_i];
+            return ToXform(b.node ? b.node->local : b.local);
+        }
+
+        Xform WorldOf(const RE::BSFlattenedBoneTree* a_tree, int a_i)
+        {
+            const auto& b = a_tree->bone[a_i];
+            return ToXform(b.node ? b.node->world : b.world);
+        }
+
+        void PutLocal(RE::BSFlattenedBoneTree* a_tree, int a_i, const Xform& a_local)
+        {
+            auto& b = a_tree->bone[a_i];
+            FromXform(a_local, b.node ? b.node->local : b.local);
+        }
+
+        // The bones of this skeleton, found once. A new skeleton comes with a new tree (a load, power armor).
+        Bones& BonesOf(RE::BSFlattenedBoneTree* a_tree)
+        {
+            static Bones s;
+            if (s.tree == a_tree) return s;
+            s = {};
+            s.tree = a_tree;
+            s.camera = FindBone(a_tree, "Camera");
+            s.weapon = FindBone(a_tree, "Weapon");
+            const char* const names[2][5] = { { "LArm_UpperArm", "LArm_ForeArm1", "LArm_ForeArm2", "LArm_ForeArm3", "LArm_Hand" }, { "RArm_UpperArm", "RArm_ForeArm1", "RArm_ForeArm2", "RArm_ForeArm3", "RArm_Hand" } };
+            for (int i = 0; i < 2; ++i) {
+                auto& a = s.arm[i];
+                a.upper = FindBone(a_tree, names[i][0]); a.fore1 = FindBone(a_tree, names[i][1]); a.fore2 = FindBone(a_tree, names[i][2]); a.fore3 = FindBone(a_tree, names[i][3]); a.hand = FindBone(a_tree, names[i][4]);
+                if (a.upper < 0 || a.fore1 < 0 || a.fore2 < 0 || a.fore3 < 0 || a.hand < 0) { REX::WARN("hands: arm {} of this skeleton has missing bones", i); a.upper = -1; continue; }
+                a.upperLength = m::Length(LocalOf(a_tree, a.fore1).t);
+                a.foreLength = m::Length(LocalOf(a_tree, a.fore2).t) + m::Length(LocalOf(a_tree, a.fore3).t) + m::Length(LocalOf(a_tree, a.hand).t);
+                REX::INFO("hands: arm {}: upper {:.1f}, forearm {:.1f} units", i, a.upperLength, a.foreLength);
+            }
+            REX::INFO("hands: skeleton of {} bones; camera bone {}, weapon bone {}", a_tree->boneCount, s.camera, s.weapon);
+            return s;
+        }
+
+        // A controller in first-person space, with the grip's own adjustment.
+        Xform ControllerNow(const Controller& a_hand, const Pose& a_head, const m::Vec3& a_headAt, float a_yaw, float a_heading)
+        {
+            const float units = m::kUnitsPerMetre * GetSettings().worldScale;
+            m::Mat3 rot;
+            std::memcpy(rot.m, a_hand.pose.rot, sizeof rot.m);
+            const m::Vec3 rel{ a_hand.pose.pos[0] - a_head.pos[0], a_hand.pose.pos[1] - a_head.pos[1], a_hand.pose.pos[2] - a_head.pos[2] };
+            Xform x;
+            x.r = TrackToGame(rot, a_yaw, a_heading);
+            x.t = m::Add(a_headAt, m::Scale(TrackToGame(rel, a_yaw, a_heading), units));
+            return x;
+        }
+
+        // Where the gun's own frame (x right, y along the barrel, z up) sits on the right controller, or the left mirrored.
+        Xform GunOnController(int a_side)
+        {
+            const auto& s = GetSettings();
+            Xform grip;
+            const float units = m::kUnitsPerMetre * s.worldScale;
+            grip.t = m::Scale(m::Vec3{ s.gripX, s.gripY, s.gripZ }, units);
+            const m::Mat3 turned = FromEulerDegrees(s.gripPitch, s.gripYaw, s.gripRoll);
+            grip.r = m::Mul(turned, m::FromColumns({ 1, 0, 0 }, { 0, 0, -1 }, { 0, 1, 0 }));   // the gun's x, y, z in the controller's axes: right, -z, up
+            if (a_side == 0) {
+                // Across the controller's x: the mirror image keeps a right-handed frame by also reversing the gun's x.
+                grip.t.x = -grip.t.x;
+                const m::Vec3 flipX{ -1, 1, 1 };
+                const auto mirror = [&](const m::Vec3& v) { return m::Vec3{ v.x * flipX.x, v.y * flipX.y, v.z * flipX.z }; };
+                grip.r = m::FromColumns(m::Scale(mirror(m::Column(grip.r, 0)), -1), mirror(m::Column(grip.r, 1)), mirror(m::Column(grip.r, 2)));
+            }
+            return grip;
+        }
+
+        // How the hand bone sits on a pistol's frame with the animation's ready pose (RArm_Hand against Weapon, measured in 1.11.240): the bone's x along the
+        // barrel, y to the gun's right, z down, the frame's origin 7 units away. The left hand mirrors it: its axes run the same way round in a mirrored skeleton.
+        Xform HandOnGun(int a_side)
+        {
+            Xform weaponInHand;
+            weaponInHand.t = { 6.39f, -2.10f, -3.13f };
+            weaponInHand.r = m::FromColumns({ 0, 1, 0 }, { 1, 0, 0 }, { 0, 0, -1 });
+            Xform handInGun = Inverse(weaponInHand);
+            if (a_side == 0) {
+                // The left hand: the bone's z is reversed as well as the mirror (the skeleton's collarbones show it).
+                handInGun.t.x = -handInGun.t.x;
+                const auto mirror = [](const m::Vec3& v) { return m::Vec3{ -v.x, v.y, v.z }; };
+                handInGun.r = m::FromColumns(mirror(m::Column(handInGun.r, 0)), mirror(m::Column(handInGun.r, 1)), m::Scale(mirror(m::Column(handInGun.r, 2)), -1));
+            }
+            return handInGun;
+        }
+
+        void PoseArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm, int a_side, const Xform& a_hand, const m::Mat3& a_body)
+        {
+            const auto& s = GetSettings();
+            const int parent = a_tree->bone[a_arm.upper].parent;
+            if (parent < 0) return;
+            const Xform parentWorld = WorldOf(a_tree, parent);
+            const m::Vec3 shoulder = WorldOf(a_tree, a_arm.upper).t;
+            const float sign = a_side == 1 ? 1.0f : -1.0f;
+            const m::Vec3 hint = m::Mul(a_body, m::Vec3{ sign * s.elbowOut, -s.elbowBack, -s.elbowDown });
+            const m::Vec3 elbow = SolveElbow(shoulder, a_hand.t, a_arm.upperLength * s.armScale, a_arm.foreLength * s.armScale, hint);
+
+            const m::Vec3 ux = m::Normalized(m::Sub(elbow, shoulder));
+            const m::Vec3 fx = m::Normalized(m::Sub(a_hand.t, elbow));
+            // An arm's bones bend towards their own +y and hinge about +z (measured on both arms).
+            m::Vec3 inner = m::Sub(fx, m::Scale(ux, m::Dot(fx, ux)));
+            if (m::Length(inner) < 1e-3f) inner = m::Sub(m::Scale(hint, -1), m::Scale(ux, m::Dot(hint, ux) * -1));
+            inner = m::Normalized(inner);
+            const m::Vec3 hinge = m::Cross(ux, inner);
+            const m::Mat3 upperRot = m::FromColumns(ux, inner, hinge);
+            const m::Mat3 foreRot = m::FromColumns(fx, m::Cross(hinge, fx), hinge);
+
+            // The wrist's roll against the forearm, some of it taken up along the forearm. At rest the hand lies a quarter turn round from the forearm (right +, left -).
+            const m::Mat3 neutral = RollX(foreRot, sign * m::Rad(90));
+            const float roll = RollBetween(neutral, a_hand.r, 1) * s.forearmTwist * 0.5f;
+            const m::Mat3 fore2Rot = RollX(foreRot, roll);
+            const m::Mat3 fore3Rot = RollX(fore2Rot, roll);
+
+            const float forearm = m::Length(m::Sub(a_hand.t, elbow));
+            const Xform upperWorld{ upperRot, shoulder, 1 };
+            const Xform fore1World{ foreRot, elbow, 1 };
+            const Xform fore2World{ fore2Rot, m::Add(elbow, m::Scale(fx, forearm / 3)), 1 };
+            const Xform fore3World{ fore3Rot, m::Add(elbow, m::Scale(fx, forearm * 2 / 3)), 1 };
+            PutLocal(a_tree, a_arm.upper, Compose(Inverse(parentWorld), upperWorld));
+            PutLocal(a_tree, a_arm.fore1, Compose(Inverse(upperWorld), fore1World));
+            PutLocal(a_tree, a_arm.fore2, Compose(Inverse(fore1World), fore2World));
+            PutLocal(a_tree, a_arm.fore3, Compose(Inverse(fore2World), fore3World));
+            PutLocal(a_tree, a_arm.hand, Compose(Inverse(fore3World), a_hand));
+        }
+
+        // The node a shot leaves from, under the weapon node, or null when this isn't a gun.
+        RE::NiAVObject* FireNode(RE::BSFlattenedBoneTree* a_tree, int a_weapon)
+        {
+            if (a_weapon < 0) return nullptr;
+            auto* node = a_tree->bone[a_weapon].node.get();
+            if (!node || node->children.empty()) return nullptr;
+            static RE::BSFixedString s_name{ "ProjectileNode" };
+            return node->GetObjectByName(s_name);
+        }
+
+        REL::THook<bool(RE::ProjectileLaunchData*)>* g_prepareHook = nullptr;
+        std::uint64_t g_shots = 0;
+
+        bool HookedPrepareLaunch(RE::ProjectileLaunchData* a_data)
+        {
+            const bool ok = (*g_prepareHook)(a_data);
+            const auto& s = GetSettings();
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            static int s_calls = 0;
+            if (s.logShots || s_calls < 5) REX::INFO("hands: prepare launch {}: result {}, shooter {} player {}, active {}", s_calls, ok, a_data ? static_cast<const void*>(a_data->shooter) : nullptr, static_cast<const void*>(player), g_active.load());
+            ++s_calls;
+            if (!ok || !s.aimFromMuzzle || !g_active || !a_data || a_data->shooter != player) return ok;
+            // VATS aims for itself (0x140e42fc4 in 1.11.240).
+            auto* fp = player->firstPerson3D.get();
+            auto* tree = fp ? RE::BSUtilities::GetFlattenedBoneTree(fp) : nullptr;
+            auto* cam = RE::PlayerCamera::GetSingleton();
+            auto* root = cam ? cam->cameraRoot.get() : nullptr;
+            if (!tree || !root || !cam->currentState || cam->currentState->id.get() != RE::CameraState::kFirstPerson) return ok;
+            const auto& bones = BonesOf(tree);
+            auto* muzzle = FireNode(tree, bones.weapon);
+            auto* weapon = bones.weapon >= 0 ? tree->bone[bones.weapon].node.get() : nullptr;
+            const Frame frame = GetLatestFrame();
+            const auto& hand = frame.hand[1];
+            if (!muzzle || !weapon || !hand.tracked || !frame.head.valid) return ok;
+
+            // The controller as it is now, the gun on it, and the muzzle on the gun by the gun's own nodes: the animation may have the nodes elsewhere right now.
+            const Xform controller = ControllerNow(hand, frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
+            Xform at = Compose(controller, GunOnController(1));
+            Xform chain;
+            for (RE::NiAVObject* n = muzzle; n && n != weapon; n = n->parent) chain = Compose(ToXform(n->local), chain);
+            at = Compose(at, chain);
+            const m::Vec3 from = m::Add(m::Vec3{ root->world.translate.x, root->world.translate.y, root->world.translate.z }, at.t);
+            const m::Vec3 along = m::Column(at.r, 1);
+            const auto angles = AnglesFor(along);
+            if (s.logShots || g_shots < 3) {
+                REX::INFO("hands: shot {}: game's origin ({:.1f} {:.1f} {:.1f}) heading {:.1f} pitch {:.1f}; from the muzzle ({:.1f} {:.1f} {:.1f}) heading {:.1f} pitch {:.1f}", g_shots,
+                    a_data->origin.x, a_data->origin.y, a_data->origin.z, m::Deg(a_data->zAngle), m::Deg(a_data->xAngle), from.x, from.y, from.z, m::Deg(angles.z), m::Deg(angles.x));
+            }
+            ++g_shots;
+            a_data->origin = { from.x, from.y, from.z };
+            a_data->zAngle = angles.z;
+            a_data->xAngle = angles.x;
+            return ok;
+        }
+    }
+
+    void InstallHooks()
+    {
+        if (!GetSettings().handsEnabled) return;
+        if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) {
+            REX::WARN("hands: the launch call site is only known for 1.11.240; shots leave from the camera");
+            return;
+        }
+        // TESObjectWEAP::Fire (2198960) prepares its launch data at +0x285, the call at 0x140479c35 to 0x140e42ea0, and takes the angles from it for its cone of fire.
+        static REL::THook<bool(RE::ProjectileLaunchData*)> hook{ "TESObjectWEAP::Fire prepare launch", REL::ID{ 2198960 }, 0x285, &HookedPrepareLaunch };
+        g_prepareHook = &hook;
+        hook.Init();
+        REX::INFO("hands: launch hook {}", hook.Enable() ? "installed" : "FAILED");
+    }
+
+    void Update(const Frame& a_frame)
+    {
+        g_active = false;
+        const auto& s = GetSettings();
+        if (!s.handsEnabled || !a_frame.head.valid) return;
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        auto* cam = RE::PlayerCamera::GetSingleton();
+        auto* root = cam ? cam->cameraRoot.get() : nullptr;
+        if (s.logShots && player) {
+            static int s_gun = -1, s_weapon = -1;
+            const int gun = static_cast<int>(player->gunState), weapon = static_cast<int>(player->weaponState);
+            if (gun != s_gun || weapon != s_weapon) { REX::INFO("hands: gun state {}, weapon state {}", gun, weapon); s_gun = gun; s_weapon = weapon; }
+        }
+        if (!player || !root || !cam->currentState || cam->currentState->id.get() != RE::CameraState::kFirstPerson) return;
+        auto* fp = player->firstPerson3D.get();
+        auto* tree = fp ? RE::BSUtilities::GetFlattenedBoneTree(fp) : nullptr;
+        if (!tree) return;
+        auto& bones = BonesOf(tree);
+        if (bones.camera < 0) return;
+
+        // The head in first-person space: world minus the player's location.
+        const m::Vec3 headAt{ root->world.translate.x - player->data.location.x, root->world.translate.y - player->data.location.y, root->world.translate.z - player->data.location.z };
+        const float yaw = PlayYaw(), heading = PlayHeading();
+
+        // 1. The skeleton under the head, by the player's heading alone.
+        const m::Mat3 body = m::RotZ(-heading);
+        Xform skeleton;
+        skeleton.r = body;
+        skeleton.t = m::Sub(headAt, m::Mul(body, LocalOf(tree, bones.camera).t));
+        Xform local = skeleton;
+        if (fp->parent) local = Compose(Inverse(ToXform(fp->parent->world)), skeleton);
+        FromXform(local, fp->local);
+        RE::NiUpdateData data;
+        fp->UpdateDownwardPass(data, 0);
+
+        // 2. The hands.
+        auto* muzzle = FireNode(tree, bones.weapon);
+        const bool gun = muzzle && player->GetWeaponMagicDrawn();
+        for (int i = 0; i < 2; ++i) {
+            const auto& hand = a_frame.hand[i];
+            const auto& arm = bones.arm[i];
+            if (!hand.tracked || arm.upper < 0) continue;
+            const Xform controller = ControllerNow(hand, a_frame.head, headAt, yaw, heading);
+            const Xform gunAt = Compose(controller, GunOnController(i));
+            Xform handAt;
+            if (i == 1 && gun) handAt = Compose(gunAt, Inverse(LocalOf(tree, bones.weapon)));   // wherever the animation holds it against the gun
+            else handAt = Compose(gunAt, HandOnGun(i));
+            PoseArm(tree, arm, i, handAt, body);
+        }
+        fp->UpdateDownwardPass(data, 0);
+
+        g_head[0] = headAt.x; g_head[1] = headAt.y; g_head[2] = headAt.z;
+        g_active = true;
+    }
+
+    bool FirstPersonHead(float a_out[3])
+    {
+        if (!g_active) return false;
+        std::copy_n(g_head, 3, a_out);
+        return true;
+    }
+}

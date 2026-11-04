@@ -1,0 +1,128 @@
+#pragma once
+// HandLogic.h - where the hands go: controllers into the game's space, two-bone arms, shots from a muzzle. No game types, so it's tested.
+//
+// The arm solve follows the idea in FRIK's Skeleton::setArms (Fallout 4 VR Body, rollingrock and contributors, GPL-3.0): solve the elbow from the
+// triangle of the two bones, aim each bone's +x at the next joint and spread the wrist's roll down the forearm. NGVR's is simpler and written fresh.
+#include "MathLogic.h"
+#include <algorithm>
+#include <cmath>
+
+namespace ngvr::hands
+{
+    using math::Mat3;
+    using math::Vec3;
+
+    // A transform as the game's scene graph has it: world point = t + r * (local point * s). Mat3 columns are the local axes in the parent.
+    struct Xform
+    {
+        Mat3  r;
+        Vec3  t;
+        float s = 1;
+    };
+
+    inline Vec3 Apply(const Xform& a, const Vec3& v) { return math::Add(a.t, math::Mul(a.r, math::Scale(v, a.s))); }
+
+    inline Xform Compose(const Xform& a, const Xform& b)   // b inside a
+    {
+        Xform o;
+        o.r = math::Mul(a.r, b.r);
+        o.t = Apply(a, b.t);
+        o.s = a.s * b.s;
+        return o;
+    }
+
+    inline Xform Inverse(const Xform& a)
+    {
+        Xform o;
+        o.r = math::Transpose(a.r);
+        o.s = a.s != 0 ? 1.0f / a.s : 1.0f;
+        o.t = math::Scale(math::Mul(o.r, a.t), -o.s);
+        return o;
+    }
+
+    // Tracking space turned into the game's, the way the head is: the room's forward (the anchor's yaw) lies along the player's heading.
+    inline Vec3 TrackToGame(const Vec3& a_tracking, float a_anchorYaw, float a_heading)
+    {
+        return math::Mul(math::RotZ(-a_heading), math::TrackingToGame(math::Mul(math::RotY(a_anchorYaw), a_tracking)));
+    }
+
+    inline Mat3 TrackToGame(const Mat3& a_tracking, float a_anchorYaw, float a_heading)
+    {
+        return math::FromColumns(TrackToGame(math::Column(a_tracking, 0), a_anchorYaw, a_heading),
+                                 TrackToGame(math::Column(a_tracking, 1), a_anchorYaw, a_heading),
+                                 TrackToGame(math::Column(a_tracking, 2), a_anchorYaw, a_heading));
+    }
+
+    // Rotation from Euler degrees: pitch about x, then yaw about y, then roll about z, each about the axis as it then lies.
+    inline Mat3 FromEulerDegrees(float a_x, float a_y, float a_z)
+    {
+        const float cx = std::cos(math::Rad(a_x)), sx = std::sin(math::Rad(a_x));
+        const float cy = std::cos(math::Rad(a_y)), sy = std::sin(math::Rad(a_y));
+        const float cz = std::cos(math::Rad(a_z)), sz = std::sin(math::Rad(a_z));
+        const Mat3 rx = math::FromColumns({ 1, 0, 0 }, { 0, cx, sx }, { 0, -sx, cx });
+        const Mat3 ry = math::FromColumns({ cy, 0, -sy }, { 0, 1, 0 }, { sy, 0, cy });
+        const Mat3 rz = math::FromColumns({ cz, sz, 0 }, { -sz, cz, 0 }, { 0, 0, 1 });
+        return math::Mul(math::Mul(rx, ry), rz);
+    }
+
+    // The elbow of a two-bone arm. a_hint is the way the elbow should stick out; the result lies in the plane of the arm and the hint.
+    // A hand out of reach gets a straight arm towards it; one nearer than the bones can fold gets the most folded arm.
+    inline Vec3 SolveElbow(const Vec3& a_shoulder, const Vec3& a_hand, float a_upper, float a_fore, const Vec3& a_hint)
+    {
+        const Vec3 toHand = math::Sub(a_hand, a_shoulder);
+        const float distance = math::Length(toHand);
+        const Vec3 along = distance > 1e-4f ? math::Scale(toHand, 1.0f / distance) : Vec3{ 1, 0, 0 };
+        const float reach = std::clamp(distance, std::fabs(a_upper - a_fore) + 1e-3f, a_upper + a_fore - 1e-3f);
+        const float a = (a_upper * a_upper - a_fore * a_fore + reach * reach) / (2 * reach);
+        const float h = std::sqrt(std::max(0.0f, a_upper * a_upper - a * a));
+        Vec3 side = math::Sub(a_hint, math::Scale(along, math::Dot(a_hint, along)));
+        if (math::Length(side) < 1e-4f) side = math::Cross(along, std::fabs(along.z) < 0.9f ? Vec3{ 0, 0, 1 } : Vec3{ 1, 0, 0 });
+        side = math::Normalized(side);
+        return math::Add(a_shoulder, math::Add(math::Scale(along, a), math::Scale(side, h)));
+    }
+
+    // a_current turned the least that lays its +x along a_direction. The bones of an arm run along +x, so this is "aim the bone at the next joint".
+    inline Mat3 AimX(const Mat3& a_current, const Vec3& a_direction)
+    {
+        const Vec3 x = math::Normalized(a_direction);
+        const Vec3 from = math::Column(a_current, 0);
+        const Vec3 axis = math::Cross(from, x);
+        const float c = math::Dot(from, x);
+        const float s = math::Length(axis);
+        if (s < 1e-5f) {
+            if (c > 0) return a_current;
+            return math::FromColumns(x, math::Scale(math::Column(a_current, 1), -1), math::Column(a_current, 2));
+        }
+        const Vec3 u = math::Scale(axis, 1.0f / s);
+        const auto turn = [&](const Vec3& v) {   // Rodrigues
+            return math::Add(math::Add(math::Scale(v, c), math::Scale(math::Cross(u, v), s)), math::Scale(u, math::Dot(u, v) * (1 - c)));
+        };
+        return math::FromColumns(turn(from), turn(math::Column(a_current, 1)), turn(math::Column(a_current, 2)));
+    }
+
+    // a_rot turned about its own +x by a_radians.
+    inline Mat3 RollX(const Mat3& a_rot, float a_radians)
+    {
+        const float c = std::cos(a_radians), s = std::sin(a_radians);
+        const Vec3 y = math::Column(a_rot, 1), z = math::Column(a_rot, 2);
+        return math::FromColumns(math::Column(a_rot, 0), math::Add(math::Scale(y, c), math::Scale(z, s)), math::Add(math::Scale(z, c), math::Scale(y, -s)));
+    }
+
+    // How far a_from has to roll about its +x to bring its a_axis (1 y, 2 z) closest to the same axis of a_to.
+    inline float RollBetween(const Mat3& a_from, const Mat3& a_to, int a_axis)
+    {
+        const Vec3 x = math::Column(a_from, 0);
+        const Vec3 y = math::Column(a_from, 1), z = math::Column(a_from, 2);
+        const Vec3 want = math::Column(a_to, a_axis);
+        const Vec3 flat = math::Sub(want, math::Scale(x, math::Dot(want, x)));
+        return a_axis == 1 ? std::atan2(math::Dot(flat, z), math::Dot(flat, y)) : std::atan2(-math::Dot(flat, y), math::Dot(flat, z));
+    }
+
+    // The angles the game's launch data wants for a direction: heading clockwise from north, and positive looking down (0x140efad10 in 1.11.240).
+    struct LaunchAngles { float z = 0, x = 0; };
+    inline LaunchAngles AnglesFor(const Vec3& a_direction)
+    {
+        const Vec3 d = math::Normalized(a_direction);
+        return { (d.x != 0 || d.y != 0) ? std::atan2(d.x, d.y) : 0.0f, -std::asin(std::clamp(d.z, -1.0f, 1.0f)) };
+    }
+}

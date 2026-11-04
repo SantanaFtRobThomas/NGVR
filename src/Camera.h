@@ -15,4 +15,6 @@ namespace ngvr
     void RequestRecentre();
     // The way the player faces in tracking space (clockwise from -z, radians), for turning the stick.
     float PlayYaw();
+    // The heading the headset's forward was laid onto at the last camera update (clockwise from north, radians).
+    float PlayHeading();
 }

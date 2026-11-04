@@ -78,6 +78,7 @@ namespace ngvr
         bool              g_anchorSet = false;
         std::atomic<bool> g_recentre{ false };
         std::atomic<float> g_playYaw{ 0 };
+        std::atomic<float> g_playHeading{ 0 };
 
         // Both stick clicks held: recentre. Once per hold.
         void RecentreChord(const Frame& a_frame)
@@ -129,6 +130,7 @@ namespace ngvr
                 heading += delta;
             }
             g_playYaw = g_anchor.yaw;
+            g_playHeading = heading;
 
             math::Gaze gz = math::GazeOf(math::Mul(math::RotY(g_anchor.yaw), hmd));
             const math::Mat3 turn = math::RotZ(-heading);
@@ -198,6 +200,7 @@ namespace ngvr
 
     void RequestRecentre() { g_recentre = true; }
     float PlayYaw() { return g_playYaw; }
+    float PlayHeading() { return g_playHeading; }
 
     void SetLatestFrame(const Frame& a_frame) { std::scoped_lock l(g_poseMutex); g_frame = a_frame; }
     Frame GetLatestFrame() { std::scoped_lock l(g_poseMutex); return g_frame; }

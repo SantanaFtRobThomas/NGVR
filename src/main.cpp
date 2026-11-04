@@ -7,6 +7,7 @@
 #include "Headset.h"
 #include "Input.h"
 #include "Panel.h"
+#include "Hands.h"
 #include "RenderTargets.h"
 #include "Stereo.h"
 
@@ -105,6 +106,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     ngvr::InstallRenderTargetHooks();
     ngvr::InstallInputHooks();
     ngvr::panel::InstallHooks();
+    ngvr::hands::InstallHooks();
     ngvr::panel::InstallMenuBlurPatch();
     ngvr::InstallGameSpeedPatches();
     ngvr::InstallPhysicsStepPatches();

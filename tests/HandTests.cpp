@@ -1,0 +1,96 @@
+// HandTests.cpp - controllers into the game's space, the arm solve, launch angles.
+#include "HandLogic.h"
+#include <cstdio>
+#include <cstdlib>
+
+#define CHECK(x) do { if (!(x)) { std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); std::exit(1); } } while (0)
+static bool Near(float a, float b, float eps = 1e-3f) { return std::fabs(a - b) < eps; }
+static bool Near(const ngvr::math::Vec3& a, const ngvr::math::Vec3& b, float eps = 1e-3f) { return Near(a.x, b.x, eps) && Near(a.y, b.y, eps) && Near(a.z, b.z, eps); }
+
+int main()
+{
+    namespace math = ngvr::math;
+    using namespace ngvr::hands;
+
+    // Facing the anchor at heading 0: right is east, forward is north, up is up.
+    CHECK(Near(TrackToGame(math::Vec3{ 1, 0, 0 }, 0, 0), { 1, 0, 0 }));
+    CHECK(Near(TrackToGame(math::Vec3{ 0, 0, -1 }, 0, 0), { 0, 1, 0 }));
+    CHECK(Near(TrackToGame(math::Vec3{ 0, 1, 0 }, 0, 0), { 0, 0, 1 }));
+    // Heading 90 (east): forward in the room is east in the game.
+    CHECK(Near(TrackToGame(math::Vec3{ 0, 0, -1 }, 0, math::Rad(90)), { 1, 0, 0 }));
+    // The head turned 90 right in the room and the anchor with it: its new forward (+x in tracking) lies along the heading.
+    CHECK(Near(TrackToGame(math::Vec3{ 1, 0, 0 }, math::Rad(90), 0), { 0, 1, 0 }));
+    // The same mapping as the head's: a forward through GazeOf gives the same as a direct map.
+    {
+        const auto m = TrackToGame(math::Mat3{}, math::Rad(30), math::Rad(50));
+        const auto g = math::GazeOf(math::Mul(math::RotY(math::Rad(30)), math::Mat3{}));
+        CHECK(Near(math::Column(m, 2), math::Scale(math::Mul(math::RotZ(-math::Rad(50)), g.forward), -1)));
+    }
+
+    // Transforms: compose then invert gets back.
+    {
+        Xform a; a.r = math::RotZ(math::Rad(30)); a.t = { 1, 2, 3 }; a.s = 2;
+        Xform b; b.r = FromEulerDegrees(10, 20, 30); b.t = { -4, 5, 6 };
+        const auto c = Compose(a, b);
+        CHECK(Near(Apply(c, { 1, 1, 1 }), Apply(a, Apply(b, { 1, 1, 1 }))));
+        const auto i = Inverse(a);
+        CHECK(Near(Apply(i, Apply(a, { 7, 8, 9 })), { 7, 8, 9 }));
+    }
+
+    // The elbow keeps both bone lengths, and sticks out on the hint's side.
+    {
+        const math::Vec3 shoulder{ 0, 0, 0 }, hand{ 30, 0, 0 };
+        const auto e = SolveElbow(shoulder, hand, 25, 18, { 0, 0, -1 });
+        CHECK(Near(math::Length(math::Sub(e, shoulder)), 25));
+        CHECK(Near(math::Length(math::Sub(e, hand)), 18));
+        CHECK(e.z < 0 && Near(e.y, 0));
+    }
+    // Out of reach: straight towards the hand.
+    {
+        const auto e = SolveElbow({ 0, 0, 0 }, { 100, 0, 0 }, 25, 18, { 0, 0, -1 });
+        CHECK(Near(e, { 25, 0, 0 }, 0.5f));
+    }
+    // A hint along the arm has no side to it, and still gives lengths right.
+    {
+        const auto e = SolveElbow({ 0, 0, 0 }, { 30, 0, 0 }, 25, 18, { 1, 0, 0 });
+        CHECK(Near(math::Length(e), 25));
+    }
+
+    // Aiming a bone: +x lands on the direction and the matrix stays a rotation.
+    {
+        const auto m = AimX(FromEulerDegrees(10, 20, 30), { 1, 2, -2 });
+        CHECK(Near(math::Column(m, 0), math::Normalized({ 1, 2, -2 })));
+        CHECK(Near(math::Dot(math::Column(m, 1), math::Column(m, 2)), 0));
+        CHECK(Near(math::Length(math::Column(m, 1)), 1));
+        // Already there: unchanged. Opposite: flipped and still a right-handed rotation.
+        const auto same = AimX(math::Mat3{}, { 1, 0, 0 });
+        CHECK(Near(math::Column(same, 1), { 0, 1, 0 }));
+        const auto back = AimX(math::Mat3{}, { -1, 0, 0 });
+        CHECK(Near(math::Dot(math::Cross(math::Column(back, 0), math::Column(back, 1)), math::Column(back, 2)), 1));
+    }
+    // Rolling brings an axis across, and RollBetween finds the angle.
+    {
+        const math::Mat3 a = FromEulerDegrees(0, 0, 0);
+        const auto rolled = RollX(a, math::Rad(40));
+        CHECK(Near(math::Column(rolled, 0), { 1, 0, 0 }));
+        CHECK(Near(math::Dot(math::Column(rolled, 1), { 0, 1, 0 }), std::cos(math::Rad(40))));
+        CHECK(Near(math::Deg(RollBetween(a, rolled, 1)), 40, 0.01f));
+        CHECK(Near(math::Deg(RollBetween(a, rolled, 2)), 40, 0.01f));
+        CHECK(Near(RollBetween(rolled, RollX(rolled, 0.3f), 1), 0.3f));
+    }
+
+    // Launch angles, as the game has them.
+    {
+        auto a = AnglesFor({ 0, 1, 0 });
+        CHECK(Near(a.z, 0) && Near(a.x, 0));
+        a = AnglesFor({ 1, 0, 0 });
+        CHECK(Near(math::Deg(a.z), 90));
+        a = AnglesFor({ 0, 1, 1 });   // up 45: x is negative
+        CHECK(Near(math::Deg(a.x), -45));
+        a = AnglesFor({ 0, 0, -3 });  // straight down: no heading to speak of
+        CHECK(Near(math::Deg(a.x), 90) && Near(a.z, 0));
+    }
+
+    std::printf("hand tests passed\n");
+    return 0;
+}

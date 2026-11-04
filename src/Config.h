@@ -34,6 +34,16 @@ namespace ngvr
         float       eyeOffsetScale = 1.0f; // scales the eye-to-head offset (0 = both eyes from the head, a test setting)
         bool        beginSecondEye = false; // run DrawWorld::Begin again before the second eye's world render (a test setting)
         bool        cullPerEye = true;      // give the culling processes each eye's frustum (0 = the head's, set once a frame)
+        // [Hands]
+        bool        handsEnabled = true;    // the first-person arms and weapon on the controllers
+        float       gripPitch = -40, gripYaw = 0, gripRoll = 0;  // the gun against the controller, degrees; negative pitch tips the barrel down
+        float       gripX = 0, gripY = 0, gripZ = 0;             // and its place, metres: the controller's right, up and back
+        float       armScale = 1;           // the arm's bones against the skeleton's, for where the elbow goes
+        float       elbowOut = 0.5f, elbowBack = 0.2f, elbowDown = 1;  // the way the elbows stick out, against the body
+        float       forearmTwist = 0.67f;   // how much of the wrist's roll the forearm takes up
+        bool        aimFromMuzzle = true;   // shots leave the muzzle along the barrel (0 = the game's: from the camera at the crosshair)
+        bool        logShots = false;       // a line for every shot, not just the first few
+
         bool        firstPersonPerEye = true;  // the arms and the weapon get the eye offset too (0 = both eyes at the head: they look infinitely far)
         bool        eyeSizedTargets = true; // the engine's screen-sized render targets are made at the eye size, not the window's
         int         eyeWidth = 0, eyeHeight = 0;  // that size; 0 = what the headset recommends
@@ -126,6 +136,7 @@ namespace ngvr
         std::string loadedCommands;        // console commands run this long after a game has loaded (new or saved)
         float       loadedDelaySeconds = 3;
         bool        dumpFirstPersonTree = false;  // log the first-person skeleton at the first flipbook frame
+        std::string watchActor;            // hex reference id logged at each flipbook frame: where it is and its health
         std::string laterCommands;         // a second batch, for what needs the first batch to have taken effect (equipping what was added)
         float       laterDelaySeconds = 6;
     };

@@ -40,6 +40,20 @@ namespace ngvr
             s.beginSecondEye = r.getBool("Stereo", "bBeginSecondEye", s.beginSecondEye);
             s.cullPerEye = r.getBool("Stereo", "bCullPerEye", s.cullPerEye);
             s.firstPersonPerEye = r.getBool("Stereo", "bFirstPersonPerEye", s.firstPersonPerEye);
+            s.handsEnabled = r.getBool("Hands", "bEnabled", s.handsEnabled);
+            s.gripPitch = r.getFloat("Hands", "fGripPitchDegrees", s.gripPitch);
+            s.gripYaw = r.getFloat("Hands", "fGripYawDegrees", s.gripYaw);
+            s.gripRoll = r.getFloat("Hands", "fGripRollDegrees", s.gripRoll);
+            s.gripX = r.getFloat("Hands", "fGripRight", s.gripX);
+            s.gripY = r.getFloat("Hands", "fGripUp", s.gripY);
+            s.gripZ = r.getFloat("Hands", "fGripBack", s.gripZ);
+            s.armScale = r.getFloat("Hands", "fArmScale", s.armScale);
+            s.elbowOut = r.getFloat("Hands", "fElbowOut", s.elbowOut);
+            s.elbowBack = r.getFloat("Hands", "fElbowBack", s.elbowBack);
+            s.elbowDown = r.getFloat("Hands", "fElbowDown", s.elbowDown);
+            s.forearmTwist = r.getFloat("Hands", "fForearmTwist", s.forearmTwist);
+            s.aimFromMuzzle = r.getBool("Hands", "bAimFromMuzzle", s.aimFromMuzzle);
+            s.logShots = r.getBool("Hands", "bLogShots", s.logShots);
             s.eyeSizedTargets = r.getBool("Stereo", "bEyeSizedTargets", s.eyeSizedTargets);
             s.eyeWidth = r.getInt("Stereo", "iEyeWidth", s.eyeWidth);
             s.eyeHeight = r.getInt("Stereo", "iEyeHeight", s.eyeHeight);
@@ -152,6 +166,7 @@ namespace ngvr
             s.loadedCommands = r.getString("Debug", "sLoadedCommands", s.loadedCommands);
             s.loadedDelaySeconds = r.getFloat("Debug", "fLoadedDelaySeconds", s.loadedDelaySeconds);
             s.dumpFirstPersonTree = r.getBool("Debug", "bDumpFirstPersonTree", s.dumpFirstPersonTree);
+            s.watchActor = r.getString("Debug", "sWatchActor", s.watchActor);
             s.laterCommands = r.getString("Debug", "sLaterCommands", s.laterCommands);
             s.laterDelaySeconds = r.getFloat("Debug", "fLaterDelaySeconds", s.laterDelaySeconds);
             return s;

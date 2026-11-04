@@ -47,10 +47,18 @@ namespace ngvr
                         a_f.head.pos[0] = x; a_f.head.pos[1] = 1.6f + y; a_f.head.pos[2] = z;
                     }
                 } else if (what.size() > 2 && (what[0] == 'L' || what[0] == 'R') && what[1] == 'A') {
-                    // RA<yaw>,<pitch>: the controller is tracked, beside and below the head, and aims this many degrees left and up of the head.
-                    const auto comma = what.find(',');
-                    float yaw = 0, pitch = 0;
-                    if (comma != std::string_view::npos && config::parseFloat(what.substr(2, comma - 2), yaw) && config::parseFloat(what.substr(comma + 1), pitch)) {
+                    // RA<yaw>,<pitch>[,<right>,<up>,<back>]: the controller is tracked and aims this many degrees left and up of the head;
+                    // it's beside and below the head unless given a place in metres in the head's axes.
+                    float values[5]{ 0, 0, 1e9f, 0, 0 };
+                    int count = 0;
+                    for (std::size_t from = 2; from <= what.size() && count < 5; ++count) {
+                        const auto to = what.find(',', from);
+                        if (!config::parseFloat(what.substr(from, to == std::string_view::npos ? to : to - from), values[count])) break;
+                        if (to == std::string_view::npos) { ++count; break; }
+                        from = to + 1;
+                    }
+                    const float yaw = values[0], pitch = values[1];
+                    if (count >= 2) {
                         const int i = what[0] == 'L' ? 0 : 1;
                         auto& h = a_f.hand[i];
                         h.tracked = true;
@@ -59,7 +67,7 @@ namespace ngvr
                             { a_f.head.rot[0][1], a_f.head.rot[1][1], a_f.head.rot[2][1] }, { a_f.head.rot[0][2], a_f.head.rot[1][2], a_f.head.rot[2][2] });
                         const float cosY = std::cos(math::Rad(yaw)), sinY = std::sin(math::Rad(yaw)), cosP = std::cos(math::Rad(pitch)), sinP = std::sin(math::Rad(pitch));
                         const auto aim = math::Mul(head, math::FromColumns({ cosY, 0, -sinY }, { sinY * sinP, cosP, cosY * sinP }, { sinY * cosP, -sinP, cosY * cosP }));
-                        const auto handAt = math::Mul(head, math::Vec3{ i == 0 ? -0.2f : 0.2f, -0.3f, -0.25f });
+                        const auto handAt = math::Mul(head, count >= 5 ? math::Vec3{ values[2], values[3], values[4] } : math::Vec3{ i == 0 ? -0.2f : 0.2f, -0.3f, -0.25f });
                         h.pose.pos[0] = a_f.head.pos[0] + handAt.x; h.pose.pos[1] = a_f.head.pos[1] + handAt.y; h.pose.pos[2] = a_f.head.pos[2] + handAt.z;
                         for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) h.pose.rot[r][c] = aim.m[r][c];
                     }
@@ -249,9 +257,9 @@ namespace ngvr
                 f.hand[0].stickX = st.fakeLeftStickX; f.hand[0].stickY = st.fakeLeftStickY;
                 f.hand[1].stickX = st.fakeRightStickX; f.hand[1].stickY = st.fakeRightStickY;
                 f.hand[0].buttons = st.fakeLeftButtons; f.hand[1].buttons = st.fakeRightButtons;
-                ApplyFakeInput(f);
                 f.hand[0].trigger = (st.fakeLeftButtons & kTrigger) ? 1.0f : 0.0f;
                 f.hand[1].trigger = (st.fakeRightButtons & kTrigger) ? 1.0f : 0.0f;
+                ApplyFakeInput(f);
                 return f;
             }
 
