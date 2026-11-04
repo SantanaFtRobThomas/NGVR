@@ -261,10 +261,9 @@ hidden weapon in stealth, wishlist 14 and 16).
 
 ### 4.10 Performance plan
 Baseline the flat game at the headset's per-eye resolution on the 5060 Ti, then the doubled pass.
-Levers in order: shadow maps once per frame; culling once; Community Shaders DLSS/DLAA/FSR as an
-optional upscaler (it already hooks the same renderer, so coexist by registering with its hook
-registry rather than hooking the same call sites twice); fixed-foveated rendering via the runtime;
-single-pass stereo (4.2 B). FO4VR's known CPU-bound behaviour in downtown Boston is the engine's,
+Levers in order: DLSS/DLAA per eye through NVIDIA Streamline, ported from FO4 Community Shaders and
+CSAH-VR (`WISHLIST.md` item 1; DLAA also replaces the game's single-history TAA); shadow maps once per
+frame; culling once; fixed-foveated rendering via the runtime; single-pass stereo (4.2 B). FO4VR's known CPU-bound behaviour in downtown Boston is the engine's,
 not VR's, and the 2024-2026 engine updates plus Addictol help it.
 
 ## 5. Phases
