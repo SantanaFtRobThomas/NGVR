@@ -1,7 +1,7 @@
 #pragma once
 // ConfigLogic.h - the INI reader, pure: no Windows, no game. Tested in tests/ConfigTests.cpp.
 //
-// Format: [Section] headers, key=value lines, ';' or '#' comments (whole-line or trailing), whitespace trimmed,
+// Format: [Section] headers, key=value lines, ';' or '#' comments (whole-line, or trailing after whitespace), whitespace trimmed,
 // keys matched without case. A key not in the file (or unparsable) keeps its code default, and every key the code
 // asks for is remembered with its default and type, so the whole schema can be written out as a documented INI.
 #include <algorithm>
@@ -44,9 +44,13 @@ namespace ngvr::config
                 std::string_view line = text.substr(0, nl);
                 text.remove_prefix(nl == std::string_view::npos ? text.size() : nl + 1);
                 if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
-                // a trailing comment, unless the ';' is inside the value's quotes (we don't support quotes: keep it simple)
-                const auto c = line.find_first_of(";#");
-                if (c != std::string_view::npos) line = line.substr(0, c);
+                // A comment starts at ';' or '#' at the line's start or after whitespace, so "a; b" is a value.
+                for (std::size_t c = 0; c < line.size(); ++c) {
+                    if ((line[c] == ';' || line[c] == '#') && (c == 0 || line[c - 1] == ' ' || line[c - 1] == '\t')) {
+                        line = line.substr(0, c);
+                        break;
+                    }
+                }
                 line = trim(line);
                 if (line.empty()) continue;
                 if (line.front() == '[') {

@@ -47,7 +47,7 @@ namespace ngvr
         float       panelDepth = 2.0f;     // how far ahead it is, in metres
         std::string worldMenus = "HUDMenu,PowerArmorHUDMenu,CursorMenu,FaderMenu,ButtonBarMenu,ScopeMenu,VignetteMenu,MultiActivateMenu";
         std::vector<int> windowSizeDepthTargets{};  // depth targets kept at the window's size
-        std::vector<int> windowSizeTargets{ 15, 16, 17, 18 };  // render targets kept at the window's size (the UI's)
+        std::vector<int> windowSizeTargets{ 15, 16, 17, 18, 63 };  // render targets kept at the window's size (the UI's)
         // [Input]
         bool        inputEnabled = true;   // the motion controllers reach the game as a gamepad
         float       stickDeadzone = 0.15f;

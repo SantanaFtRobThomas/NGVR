@@ -151,25 +151,73 @@ follows the pose. Nobody has worn it yet.
 - Quest 2 at its full 2624x2860 per eye through SteamVR (`t33`): 63-70 fps, world L 3.0-3.5 ms + world R 2.4-2.6 ms
   of CPU, 7-12 ms waiting for the compositor each frame, every Submit after the first accepted.
 
-## State at the end of session 1 and what's open
+## Session 2 (2026-11-05): first sight in the headset
 
-Installed in the game: F4SE 0.7.9, the Address Library, `NGVR.dll` + `NGVR.ini` (repo defaults: real OpenVR, stereo,
-eye-sized targets, TAA off in stereo, head tracking on), `openvr_api.dll`. `Fallout4Prefs.ini` and `Fallout4Custom.ini`
-are back to their originals (`tools/prefs.py restore` was run). `Data/F4SE/Plugins/NGVR-dumps/` holds the last BMPs.
+**"Nothing shows in the headset" was the installed INI.** `tools/testrun.sh` left it in test mode (fake headset, a
+`coc`, a timed quit), so the user's launch never opened a SteamVR session: `vrclient_Fallout4.txt` has no connection
+for it. `testrun.sh` now restores the repo INI on exit with a trap.
 
-To look in the headset: SteamVR running, `tools/launch_fo4.sh`, load or start a game. The window shows the right eye
-squashed with the HUD; the headset shows the world in stereo without any UI. Expect: no HUD, no hands, mouse/keyboard
-controls, the camera's rotation from the headset but its position from the game (seated height), snap/smooth turn not
-yet separated from the mouse yaw, and no menus in the headset.
+**Seeing the headset.** The Quest's own display over adb is the only proof that a picture arrives.
+- `tools/questshot.sh OUT.png` takes one frame, after the lens warp, both eyes, system dialogs included.
+- `tools/vrrun.sh NAME [KEY=VALUE...]` is a testrun with the real headset that samples the display every 15 s.
+- `tools/questview.sh [left|right|both] [HEIGHT]` is a live window. Smoke-tested with SDL's dummy driver only.
+- `tools/vrview` (in the NVVR repo) cannot work under ALVR's Direct Mode: `GetMirrorTextureGL` returns 102
+  (`InvalidTexture`) whatever `ShowMirrorWindow`, `mirrorView` or `showLegacyMirrorView` say. It now says so.
+- The room must be lit. In the dark the Quest raises "Finding position in room" and pauses ALVR; the pose then
+  freezes to six decimals and the controllers go to standby. See the memory note for tapping dialogs: exact
+  `uiautomator --windows` bounds only. An estimated tap once turned Travel mode on (since reverted).
+
+**Unattended runs** go in a private nested session (`tools/nested-run.sh`: `kwin_wayland --virtual --xwayland`, a null
+audio sink), the default in `testrun.sh` unless `NGVR_NESTED=0`. `sFakeInput` also works with the real headset.
+`fDumpAfterSeconds` dumps at a time rather than a frame number, because frame numbers don't compare between runs.
+
+**Fixed from what the headset showed:**
+- The frustum was vertically inverted. OpenVR's raw projection names are swapped: `pfTop` is the lower plane and
+  `pfBottom` the upper (three sources: `extern/openvr/docs/Driver_API_Documentation.md`, SteamVR's own
+  `GetProjectionMatrix` with upper +1.1106 and lower -1.1918 on the Quest 2, NVVR's finding).
+  `math::EyeTangentsFromRaw` is now the one place this is known.
+- The HUD was doubled, because the eye images are asymmetric: the image centre is 8.6 degrees of divergence off
+  the optical axis. `math::PointAheadInEye` places it at `[UI] fHudDepth`. Compass offset between the eyes went from
+  +154 (divergent) to -49 (convergent) panel pixels.
+- Frames with no world (intro video, loading, main menu) were stretched over each eye. They now go on a panel
+  (`[UI] bFlatOnPanel`, `fPanelWidth`, `fPanelDepth`), as do menus not listed in `sWorldMenus`, over the eyes.
+- The pause menu had a box and no text, in the game's own flat picture too. A bisection of all resized targets found
+  render target 63. It has no name in CommonLibF4 and its purpose is unknown; it now stays at window size
+  (`[Stereo] sWindowSizeTargets`). Mismatched colour and depth sizes also bring the text back, while breaking the
+  world, so a stencil or mask pairing is likely, but that isn't proven.
+
+**Performance, Boston Common, real headset, 72 Hz (13.9 ms), 2624x2860 per eye:**
+
+| Config | GPU ms (SteamVR) | World L + R CPU ms | Pose wait ms |
+|---|---|---|---|
+| Stereo 100% | 13.87 (flat, looks saturated) | 4.27 + 5.19 | 3.65 |
+| Stereo 67% per axis | 10.05 | 4.17 + 3.43 | 5.57 |
+| Stereo 50% per axis | 9.30 | 4.17 + 3.45 | 5.54 |
+| One eye 100% (TAA on) | 10.20 | - | - |
+| One eye 67% (TAA on) | 7.04 | - | - |
+
+The stereo line fits about 8.4 ms fixed plus 3.8 ms times the pixel fraction. `fQuitAfterSeconds` counts from the startup
+commands, not the load, so Boston Common needs about 85 s. `docs/DLSS-AND-Z3D.md` draws the conclusions: DLSS is about
+a wash on frame time on this GPU, it's for image quality; the second eye and the fixed cost are where the time is.
+
+**Not yet exercised in the headset:** real controllers (asleep), head tracking in motion (the pose was frozen or 3DoF in
+every run), comfort, IPD, scale. Those need someone wearing it.
+
+## State at the end of session 2 and what's open
+
+Installed in the game: F4SE 0.7.9, the Address Library, `NGVR.dll` + `NGVR.ini` (repo defaults), `openvr_api.dll`.
+`Fallout4Prefs.ini` and `Fallout4Custom.ini` are at their originals.
+
+To look in the headset: SteamVR and ALVR streaming, `tools/launch_fo4.sh`, load or start a game. Expect the world in stereo
+with the HUD on each eye, menus and videos on a panel, controllers as a gamepad, no hands or body yet.
 
 Open, in the order to take them:
-1. The headset check: comfort, scale (`fWorldScale`), whether the eye images line up (IPD offset sign) and whether
-   the TAA-off aliasing is tolerable at `fRenderScale=1`.
-2. Phase 2 leftovers: only per-eye TAA history or DLAA remains (`WISHLIST.md` item 1). Done: the frame-delta clamp
-   and Havok's one step per frame (`[Game]`), the window mirror (`[Window] sMirror`), post-load console commands.
-3. Phase 3: done so far: controllers into the game's input as a gamepad, stick locomotion, snap turn (`[Input]
-   iSnapTurnDegrees`, verified 45 -> 90 on one flick), camera height from the headset (`[Camera] bHeightFromHeadset`,
-   verified 7784 + 1.6 m x 70 = 7896), the HUD composited onto each eye as a fixed overlay (`[UI]`, `t47`), the pad
-   button map matched to the game's layout, timed fake input for tests. Next: where menus are drawn (see above), then
-   the menu panel with a laser, the HUD and menus into the headset (the Scaleform layers in render targets
-   17/18 composited onto the eyes, then a panel with a laser), loading screens, the Pip-Boy.
+1. The user's check: comfort, scale (`fWorldScale`), IPD, and whether the TAA-off aliasing is tolerable.
+2. Phase 3, done so far: controllers into the game's input as a gamepad, stick locomotion, snap turn (`[Input]
+   iSnapTurnDegrees`), camera height from the headset (`[Camera] bHeightFromHeadset`), the HUD on each eye, flat frames
+   and menus on a panel, the pad button map matched to the game's layout, timed fake input for tests. Next: menu panel with a laser (write `MenuCursor::cursorPosX/Y`), a world-locked panel, the Pip-Boy, dialogue and
+   workshop menus not covering the view.
+3. Then weapon in hand, hands HUD, wrist Pip-Boy (4); FRIK body port (5); ROCK physics, two-hand grip, melee (6); manual
+   reloads (7); OpenXR, single-pass stereo, settings menu, left-handed mode, release (8).
+4. Known and unfixed: `ConfigLogic` strips anything after `;` or `#` in a value, so `sStartupCommands=a; b` keeps only
+   `a`. A new prefix may need XAudio2, as in fo4-vr-plus `tools/setup_prefix.sh`.

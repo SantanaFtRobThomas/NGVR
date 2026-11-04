@@ -17,3 +17,5 @@ what comes after or alongside them.
    (2,100 lines, flat; also the DX12 swap-chain proxy that frame generation needs, which we don't). Our inputs exist:
    colour in render target 3, depth target 1, motion vectors in target 32, jitter from `BSGraphics::State::
    UpdateTemporalData`. Estimate: a week once the TAA jitter is understood.
+   On the 5060 Ti this looks like an image quality gain more than a frame-time one; see `docs/DLSS-AND-Z3D.md`,
+   which also answers whether Z3D plus a Vulkan renderer is a better route (it is not, for the must-haves).

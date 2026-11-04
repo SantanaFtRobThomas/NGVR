@@ -17,6 +17,16 @@ int main()
     CHECK(v.find("VR", "nothing") == nullptr);
     CHECK(v.problems.size() == 2);
 
+    {   // a ';' or '#' only starts a comment after whitespace, so a list of commands survives
+        Values c;
+        c.parse("[Debug]\nsStartupCommands=coc SanctuaryExt; fw 2B52A\nsTint=#FF00FF ; green\nsTab=a\t# b\n#b=1\n ;c=2\n");
+        CHECK(*c.find("Debug", "sStartupCommands") == "coc SanctuaryExt; fw 2B52A");
+        CHECK(*c.find("Debug", "sTint") == "#FF00FF");
+        CHECK(*c.find("Debug", "sTab") == "a");
+        CHECK(c.entries.size() == 3);
+        CHECK(c.problems.empty());
+    }
+
     Reader r(v);
     CHECK(r.getBool("General", "bEnabled", true) == false);
     CHECK(r.getInt("General", "iLogLevel", 1) == 3);

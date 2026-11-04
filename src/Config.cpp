@@ -62,7 +62,7 @@ namespace ngvr
             s.panelWidth = r.getFloat("UI", "fPanelWidth", s.panelWidth);
             s.panelDepth = r.getFloat("UI", "fPanelDepth", s.panelDepth);
             s.worldMenus = r.getString("UI", "sWorldMenus", s.worldMenus);
-            s.windowSizeTargets = intList(r.getString("Stereo", "sWindowSizeTargets", "15,16,17,18"));
+            s.windowSizeTargets = intList(r.getString("Stereo", "sWindowSizeTargets", "15,16,17,18,63"));
             s.windowSizeDepthTargets = intList(r.getString("Stereo", "sWindowSizeDepthTargets", ""));
             s.inputEnabled = r.getBool("Input", "bEnabled", s.inputEnabled);
             s.stickDeadzone = r.getFloat("Input", "fStickDeadzone", s.stickDeadzone);
