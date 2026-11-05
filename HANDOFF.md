@@ -840,6 +840,24 @@ The `image` stamps don't change, so the differences above are the right eye's ru
 
 From stills at the eye's native size (`iEyeWidth=800,iEyeHeight=872`): 0.5 is clearly crisper on walls and branches with no obvious halos, and 1 starts to bring out faint texture in the sky and accent stair-stepping. Shimmer in motion can't be judged from stills, and aliasing is already prominent with TAA off, so 0.5 is a first guess for the user to judge in the headset.
 
+### Hidden area mesh: parked
+
+ALVR supplies no mesh. `GetHiddenAreaMesh` returns 0 triangles for both eyes and all three types, asked of the running SteamVR with the Quest 2 as the headset. So a mask would have to be a shape of our own, and that's a poor bet here.
+
+How much of each eye the panel shows, from real captures: the Quest's own screen (`adb screencap`, after the lens warp) against the eye's dump, fitting a radial warp with the lens centre fixed at the middle of the lit area, plus a head rotation since the two weren't taken at the same moment. The fit's correlation is given because a poor one is meaningless; a fourth capture, at 0.34, was discarded.
+
+| Capture | Correlation | Eye that never reaches the panel | What an ellipse hiding 11% would cut that the panel shows |
+|---|---|---|---|
+| `pl1` | 0.85 | 4.9% | 76% |
+| `pl2` | 0.88 | 9.6% | 55% |
+| `fix2` | 0.70 | 9.3% | 68% |
+
+About 15% of the panel is never lit, but that's the panel's rounded shape, and most of it lies beyond what the eye picture covers. The picture's corners barely fall off it. The 11% ellipse assumed earlier would have cut mostly pixels you can see.
+
+The most it could save: 5 to 10% of an eye's pixels, at the earlier estimate of 0.43 ms a megapixel an eye, is 0.11 to 0.21 ms an eye, only when GPU-bound, and only in passes that test depth. The compositor's reprojection also reads past that edge when the head moves fast, so the mask would come into view then. It's worth building with OpenXR for headsets that supply a mesh.
+
+To repeat the fit: it needs only a Quest capture and an eye dump of the same scene from `tools/vrrun.sh`. The lens model used is `t = s * p * (1 + k1 r^2 + k2 r^4)`, with p in panel pixels from the centre over 916.
+
 ### The Unofficial Patch
 
 Installed in `Data` as the user asked, 2.2.2a, enabled through `AppData/Local/Fallout4/Plugins.txt`. It's for bugs, not speed. Boston Common with the files out of `Data`: 8.72, 8.72 ms. With them in: 8.90, 8.67 ms, where the 8.90 is the right eye's `p.6cd0b` run-to-run difference (1.19 or 1.38 ms for the same draws, still unexplained). The game opened its archives in both on runs and neither off run. The game enables it by itself once the files are in `Data`, so a control has to take them out.
