@@ -678,14 +678,16 @@ Tap right A with nothing to activate and the magazine drops out. A round in the 
 
 | Site | In | When |
 |---|---|---|
-| 0x140b15aea | 0x140b158e0 (ID 2224722), a menu's message handler | a menu closes on an empty gun |
-| 0x140d791bd | 0x140d78c30 (2233236) | re-equipped while reloading (gun state 4) |
+| 0x140b15aea | 0x140b158e0 (ID 2224722), `VATSMenu`'s message handler (slot 3 of its vtable, 0x1425418c0) | VATS closes on an empty gun, unless the pause menu, favourites or the Pip-Boy is open |
+| 0x140d791bd | 0x140d78c30 (2233236) | read from its test of gun state 4 (reloading) after re-equipping; not confirmed |
 | 0x140de052a | 0x140de01d0 (2234886), `ReadyWeaponHandler`'s button handler, slot 8 of its vtable | the reload button |
 | 0x140ddada4 | `PlayerControls::DoAction` (2234796) itself, its fire actions | the trigger on an empty gun: this one calls through with `ActionFireEmpty` (0x75) instead, and plays the weapon's `attackFailSound` as the game does when there's no ammo at all |
 | 0x140da2b08 | 0x140da2860 (2233939), slot 240 of `PlayerCharacter`'s vtable | straight after the last round |
 | 0x140d5a2e8 | 0x140d58f50 (2232920), slot 207 of `PlayerCharacter`'s vtable, its update | after the last round, on the `fPlayerAutoReloadDelaySec` timer at player+0xBA0 |
 
 The first four call `DoAction` (0x140dda940) with `kActionReload` (0x6C). The last two run the action directly through 0x140dc0250, and the first test run missed them: the game reloaded by itself 0.17 s after the last shot. Both are in the player's own vtable, so NPCs aren't touched. The proof: gun state 4 (reloading) appeared 0 times in three runs with the reload on, and once in the same run with `bEnabled=0`, where the reload button refilled the gun.
+
+With the hooks in and no gun taken (`sWeapons=` empty, `rt1`), the game's reload still runs through them: the reload button gave gun state 4, and so did the last round, 0.16 s after it. The VATS site, the re-equip site and the timer have never fired, either way.
 
 **The count** is `Actor::GetCurrentAmmoCount`/`SetCurrentAmmoCount` with the equip index the game's own fire path passes (0x1430f9f80, which holds 0). **The activate test** is the game's own (0x1409942b0 on the view caster at 0x1430f9ff8, as `DoAction` and `ReadyWeaponHandler` read it). With a teddy bear at the feet, the first press picked it up and didn't eject. The second, with nothing there, ejected. **Sounds** are the game's: `BSAudioManager::GetSoundHandle` then `Play`, as 0x1408288e0 does. The log says each played. Nobody has heard them.
 
@@ -694,6 +696,8 @@ The first four call `DoAction` (0x140dda940) with `kActionReload` (0x6C). The la
 **Proof, 10mm, Sanctuary** (`rl3`): 12 rounds; eject leaves 1; that round fired leaves 0 and the slide back, and the game's own reload is stopped; the trigger clicks; a magazine taken at the shoulder seats at 6.2 cm from the well with 12 waiting; the slide taken at 5.4 cm and drawn back racks it to 12. Stills (`rp1` to `rp7`): the magazine under the grip, the empty well after the eject, the magazine in the left hand, a dropped one on the ground under the hand, and the slide held back on the empty gun.
 
 **All nine guns** (`rw2`, one run, with the reach opened up so only the rules are tested): 10mm, Assault Rifle, Combat Rifle, Combat Shotgun, Deliverer, Gauss Rifle, Hunting Rifle, Pipe, Submachine Gun each went capacity, eject to 1, fire to 0, take, seat with the full magazine waiting, rack to capacity, fire. The Flamer has the parts by name, and `sSkipWeapons` leaves it to the game. Adding the Deliverer by console opens the game's inspect menu, which a test has to close.
+
+A test leaves `Fallout4Prefs.ini` differing from the backup only in `uPersistentUuidData0` to `3`, which the game rewrites at each launch.
 
 **Not done.** The magazine falls straight down to the player's feet and isn't a physics body; it vanishes after `fDropSeconds`. No outline or hand shape for the slide. The left-handed case. LOADS-style ammo choice. Magazines in the inventory aren't counted apart from loose rounds, as in VRReload. A reload half done when saving comes back as whatever count the save has.
 
