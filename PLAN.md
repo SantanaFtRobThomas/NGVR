@@ -108,6 +108,17 @@ holds FRIK's hand pose data (`src/HandPoseData.h`), and any code ported from ROC
 **Release the combined work as GPL-3.0, and say so in the README.** Physics.cpp takes ROCK's design and
 none of its code, and its header says that; if that changes, the ported file carries ROCK's notice.
 
+### NVIDIA's DLLs (a decision for the user before release)
+
+Streamline's headers and code are MIT, and `extern/streamline/license.txt` keeps the notice. `nvngx_dlss.dll` is under NVIDIA's own licence, which doesn't sit well with a GPL release. From the licence shipped in the SDK:
+
+- Clause 1c allows distribution only as object code incorporated in an application.
+- Clause 3b forbids distributing it stand-alone.
+- Clause 3e: "You may not use the SDK in any manner that would cause it to become subject to an open source software license."
+- The supplement limits it to NVIDIA GPUs and asks for attribution and NVIDIA's marks on splash screens, in any about box and in the credits of a game.
+
+So the DLLs stay out of this repository and any release. NGVR loads them at run time from `[DLSS] sFolder`, and the mod runs without them. `tools/get_streamline.sh` fetches NVIDIA's own release for a user, which is the shape to keep until someone has read this properly. A linking exception wouldn't settle it either, because the GPL-3.0-only sources (ROCK, FRIK) can't take one. This isn't legal advice.
+
 ## 3. Language, libraries and build
 
 **C++23 with CommonLibF4**, not Rust, for the plugin itself. The case for Rust was considered and
@@ -170,18 +181,19 @@ the addresses and the threading rules.
 **Phase A, pass-doubling (what FO4VR and NVVR do):** at the frame's top, for each eye, write the eye's
 pose and off-axis projection into the world `NiCamera` (and the culling frustum: union of both eyes
 so culling runs once), run the world render through to the end of image space, and copy the
-resolved back buffer into that eye's texture. Shadow maps are rendered once per frame, not per eye.
+resolved back buffer into that eye's texture. The sun's shadow maps are rendered once per frame, not per eye.
 Render targets are re-created at the headset's recommended per-eye size (hook the target-size
 readers, as FO4VR's `fRenderTargetSizeMultiplier` does). TAA needs per-eye history, or is replaced by
 DLAA through Community Shaders. The UI pass is skipped for the eyes and drawn separately (4.6).
 Submit both textures to the runtime; present a mirror to the window.
 
-**Phase B, single-pass stereo (performance):** Community Shaders already recompiles the stock
-shader families from HLSL at startup. Adding a stereo variant (instanced draws with an eye index
-feeding `SV_ViewportArrayIndex` / a render target array, projection taken from a per-eye constant)
-halves CPU submission cost and most GPU state churn. This is the biggest performance lever
-available and is only possible because of that project; it is phase 8 work, done in cooperation
-with them under the same licence.
+**Phase B, single-pass stereo (performance), phase 8 at the earliest.** The game has no such mode. The user asked whether the next-gen update supports it natively: a search of `Fallout4.exe` 1.11.240 finds no `Multiview`, `VPAndRT` or `SV_ViewportArrayIndex`, and `SinglePass` only in `bSinglePassDirShadow:Display`, which is about shadows.
+
+Building it means a stereo variant of every shader family, with instanced draws, an eye index choosing the viewport and a projection from a per-eye constant. The game ships compiled shaders, so that means Community Shaders' recompilation from HLSL or patching bytecode, under DXVK on this machine and native D3D11 on Windows. Every image-space pass needs teaching about two views or stays per eye, DLSS stays per eye either way, and shader mods have to follow it.
+
+What it can buy, measured at Boston Common at 2144x2337 on the fake headset, after the z-prepass and sun shadow fixes: the right eye holds 3.4 ms of the main thread's 10.5, of which 2.0 is z-prepass and G-buffer draws, 0.85 culling and building its lists, and 0.2 forward. That 3.4 is the ceiling, before instanced draws cost more than plain ones and before the shared part of culling comes off some other way. It does nothing for pixel work on the GPU, and the right eye's GPU time is mostly pixels.
+
+The earlier claim here, that this is "the biggest performance lever available", was written before any of this was measured. The cheaper levers came first, and two have already paid: not redrawing the left eye's z-prepass (0.75 ms) and sharing the sun's shadow maps (0.6 ms). Next are reusing the left eye's scene lists (up to 0.85 ms; the game's draw frees its lists as it goes, so the frees would have to wait) and the 1.9 ms stretch with no draws at the top of the left eye's render.
 
 Single-camera assumptions to fix (CSAH-VR's list, learned on FO4VR): SAO, screen-space reflections,
 lens flare, sun occlusion queries, god rays, precipitation occlusion, image-space modifiers. Each
@@ -277,8 +289,8 @@ Baseline the flat game at the headset's per-eye resolution on the 5060 Ti, then 
 Levers in order:
 1. **Hidden area mesh.** Don't shade the pixels the lens can't show. FO4VR has `bUseHiddenAreaMesh:VR`. OpenVR gives the mesh through `GetHiddenAreaMesh`, OpenXR through `XR_KHR_visibility_mask`; lay it into each eye's depth before the G-buffers. Check first that ALVR supplies a mesh at all: if it doesn't, one has to be built from the headset's visible area.
 2. **Radial density mask.** Shade the outer view at a lower density and fill in the gaps. FO4VR has `bUseRadialDensityMask:VRDisplay`; the technique is Valve's. It suits a stream that throws away outer detail anyway (foveated encoding at 4 by 5 here). How the fill behaves with the image-space effects is the open question.
-3. **DLSS/DLAA** per eye through NVIDIA Streamline, ported from FO4 Community Shaders and CSAH-VR (`WISHLIST.md` item 1; DLAA also replaces the game's single-history TAA).
-4. Shadow maps once per frame; culling once; fixed-foveated rendering via the runtime; single-pass stereo (4.2 B).
+3. **DLSS/DLAA** per eye through NVIDIA Streamline: built, off by default, and not yet seen on the real headset. At this eye size the current presets give anti-aliasing, not GPU headroom. See "DLSS" in `HANDOFF.md`.
+4. The sun's shadow maps once per frame: done (`[Stereo] bSunShadowsOnce`). The other shadow lights are still per eye. Culling once; fixed-foveated rendering via the runtime; single-pass stereo (4.2 B).
 
 FO4VR's known CPU-bound behaviour in downtown Boston is the engine's, not VR's, and the 2024-2026 engine updates plus Addictol help it. Per-frame dynamic resolution is `WISHLIST.md` item 3.
 

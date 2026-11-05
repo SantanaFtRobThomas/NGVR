@@ -414,7 +414,7 @@ The game works at `iUiWidth`, 2560 by default, with the height from the window's
 | Depth target 1 kept | 0.000 |
 | Eye made 2560 wide, or UI 1600x900 | no bar, by eye |
 
-Depth 1 has to stay at the eye's size for the world, so the UI stops there. Going further would take a depth target for the UI alone. From memory, DXVK refuses a colour target larger than its depth target, which would explain this and maybe target 63's oddity too; neither is checked.
+Depth 1 has to stay at the eye's size for the world, so the UI stops there. DLSS at modes below eye size now does take a depth target for the UI alone, see "DLSS", and `iUiWidth` could use the same one to go past the eye's width. From memory, DXVK refuses a colour target larger than its depth target, which would explain this and maybe target 63's oddity too; neither is checked.
 
 **Mipmaps.** `bUiMips` and `fUiMipBias`. The panel, the HUD layer and the hand pieces each draw from a copy with four levels, rebuilt once a frame while used.
 
@@ -699,6 +699,79 @@ The bare prompt, a `RolloverName_tf` that isn't blank, hasn't been seen: the cor
 
 `PostKey` sets `RI_KEY_E0` for the arrows, Home, End, Page Up and Down, Insert and Delete. `tools/testrun.sh` takes `Section.key=value` and refuses a bare key
 that's in several sections: one test silently turned the pad's B into Tab that way. Fake input: `Hy<degrees>[,<degrees up>]` and `Hp<x>,<y>,<z>` for the head.
+
+### DLSS (`Dlss.cpp`, `DlssLogic.h`, `[DLSS]`)
+
+Off by default. Everything below ran on the fake headset. Streamline's swap chain proxy has never run with SteamVR and ALVR, and only the user can judge the picture in the headset.
+
+**To try it.** `tools/get_streamline.sh` once, then `tools/quickload.sh bEnable=1 DLSS.sMode=DLAA`, or `DLSS.sMode=Quality`, or add `sPreset=F`. `tools/launch_fo4.sh` turns NVAPI on when the installed INI has `[DLSS] bEnable=1`, or with `NGVR_NVAPI=1`. Launched by hand or from Steam, it needs `PROTON_ENABLE_NVAPI=1 DXVK_ENABLE_NVAPI=1 %command%`. NGX takes about 8 s to start at GameDataReady, and the first evaluation of a session stalled about 12 s.
+
+**Neither DLSS nor single-pass stereo is in the game.** The user asked whether the next-gen update supports them natively. A search of `Fallout4.exe` 1.11.240 finds no DLSS, nvngx, NVSDK, Streamline, sl.interposer, FidelityFX, FSR, XeSS, d3d12, vulkan, Multiview, VPAndRT or SV_ViewportArrayIndex. `SinglePass` appears once, as `bSinglePassDirShadow:Display`, which is about shadows.
+
+**What it's fed.**
+
+| Input | Where | Proof |
+|---|---|---|
+| Colour | Slot 3 at the end of `DrawWorld::Imagespace` with TAA's effect off, so the finished tonemapped picture | Picture |
+| Depth | `iDepthTarget=1`, not inverted | The camera cache's depth range, and the picture. No test on its own |
+| Motion | `iMotionTarget=29`, the platform slot. Texture units, previous = current + vector | 23,000 samples per run, yaw and pitch, against what the frame's camera matrices predict: slope 0.997 to 1.000, p10 to p90 of the ratio within 0.996 to 1.001, x and y, both eyes |
+| Jitter | Halton, written into `proj[8]` and `proj[9]`, `fJitterSign` 1 | Still head, frame-to-frame change on edges. Off 4.76, DLAA 1.85, Performance 4.25, Performance with the sign flipped 8.01 and visibly smeared |
+
+Each eye keeps its own previous frame (`1a95379`), or the motion vectors hold the distance between the eyes. `cameraPinholeOffset` stays at 0,0, as in CSAH-VR.
+
+**What it costs.** Boston Common, 2144x2337, fake headset, still head, runs vary about 3%, and these predate the HUD fix:
+
+| Config | Frame ms | GPU span ms | DLSS per eye ms |
+|---|---|---|---|
+| Off | 11.3 to 11.7 | 9.2 to 9.5 | |
+| DLAA, K | 11.37 | 11.0 | 1.82 |
+| Quality, K | 11.53 | 10.6 | 1.76 |
+| Quality, J | 11.38 | 10.55 | 1.76 |
+| Balanced, K | 12.33 | 10.75 | 1.75 |
+| Performance, M (its default) | 11.88 | 11.0 | 2.38 |
+| Performance, K | 11.40 | 9.9 | 1.74 |
+| Performance, F | 11.34 | 9.09 | 0.83 |
+| Quality, E | 11.29 | 9.2 | 0.84 |
+
+The right eye is the clean one to read, GPU for world, image space and DLSS: off 3.46 + 0.32 = 3.78, Performance K 1.61 + 0.16 + 1.74 = 3.51, Quality K 2.03 + 0.19 + 1.76 = 3.98, DLAA 3.30 + 0.32 + 1.82 = 5.44. So at this eye size on this GPU, K and M buy anti-aliasing, not headroom. E and F buy some of both, and NVIDIA calls them deprecated. The stretches in `bTraceGpu` include GPU idle between command buffers, so they're upper bounds, and the DLSS ones are tight. Balanced's extra main-thread time lands as a stall in a right-eye stage, and moves between stages, so it reads as queue backpressure. Not understood further.
+
+**The picture in motion.** Sanctuary, 1600x1600, yaw sweep at 60 degrees a second, fine detail median: off 733, DLAA 314, Performance M 192, Performance M with the vectors flipped 92 (clearly smeared, the control), Performance F 98 (soft, without that smear). A hand sweep read off 746, DLAA 347, Performance 283, with a bare hand. The gun under motion and particles aren't tested.
+
+**The right eye's z-prepass (`bClearZPrepass`).** The game queues its z-prepass lists once a frame and clears them once a frame, so the second eye drew the first eye's lists again on top of its own. `FUN_14181f780` (2276968) between the eyes clears them. Right eye draws 7,176 to 5,265, against 5,278 in the left. Right eye main thread 4.80 to 4.03 ms, GPU 4.22 to 3.46 ms, frame 12.04 to 11.30 ms. Picture whole.
+
+**The sun's shadows once a frame (`bSunShadowsOnce`, on by default).** Each eye used to fit the cascades to itself (slot 14 of `BSShadowDirectionalLight`, 0x142250a00), cull for them (0x142250400) and draw them (slot 10, 0x142250340). Now the right eye uses the left eye's maps, which also gives both eyes the same shadow edges. The first attempt skipped all three and left the right eye with no sun shadow at all, while the frame time looked great. Two things have to survive:
+
+- Each cascade's draw (0x14224f510, shared with the other shadow lights) also works out the matrix the light pass reads, so slot 10 still runs. With no cull there's nothing in it to draw, and a hook on its depth bind (0x14224f5e2) stops it clearing the map.
+- The other shadow lights write into the sun's map after the sun's light pass: target 6, slice 0, with a clear, 11 draws at Sanctuary. So a slice is copied the first time another light is about to write over it in the left eye, and put back before the right eye's sun pass. It's a 2048x2048 16-bit slice, and no copy happens if no other light draws.
+
+Skipping the draw calls while keeping the cull crashes the game, so don't go that way. Only the sun is shared. The other shadow lights still draw per eye.
+
+Right eye diffed against a repeat run of the control, still head, game time frozen, stills at 16 s, 1600x1600. Run-to-run noise from wind is the same size as the difference:
+
+| Scene | Frame ms, per eye then once | Right eye's lights stage, ms and draws | Right eye mean diff, repeat of per eye | Right eye mean diff, per eye against once |
+|---|---|---|---|---|
+| Sanctuary, day | 7.65, 6.87 | 0.81/1346, 0.03/19 | 2.50 | 2.43 and 2.70 |
+| Sanctuary, night | 8.5, 7.35 | 1.18/2050, 0.04/19 | 1.04 | 1.06 |
+| Goodneighbor, night | 8.5 to 8.8, 7.0 | 1.54/2163, 0.05/29 | 0.20 | 0.22 |
+| Vault 81 entry, interior | 3.83, 3.83 | 0.01/3, 0.01/3 | 0.40 | 0.79, fog with no shadow change in the pass |
+
+A dark shadow on the road by the bush in Sanctuary is the patch to look at: in `sc1` and `sm6` it's gone from the right eye alone. Mean of that patch: per eye 80.9, the broken version 94, this version 80.4. Boston Common at 2144x2337: frame 11.1 to 10.5 ms, right eye 3.92 to 3.40 ms and 5,204 to 4,111 draws, GPU span 9.0 to 8.9 ms. Most of the gain is main thread, and the shadow draws were cheap on the GPU.
+
+**Turning the z-prepass off isn't a saving.** `ToggleZPrepass` took the frame from 11.56 to 9.52 ms and buildings, a lamp post and the Ferry building vanished. Check the picture before believing a faster number.
+
+**The UI at modes below eye size.** The UI's width follows the eye's output while the world's targets shrink. A colour target larger than its depth target can't be bound, so the HUD fell through to the back buffer with black boxes. So, when `RenderFraction` is below 1:
+
+- `MakeUiDepth` gives the UI a depth target at the eye's size, with views matching the world's. `UseWorldDepth` swaps the contents of the main depth slot. The world's goes in at the start of `Render_PreUI`, the UI's goes in at the end of the last `DrawWorld::Imagespace`.
+- `WrapInterfacePointer` wraps the two function pointers `DrawWorld::Imagespace` calls for the interface's 3D pieces (IDs 2712900 and 2712901), since the HUD's widgets draw from inside the second one, in each eye's image-space pass. The game stores both every frame, so they're wrapped at each world render.
+- `sUiEyeSizeTargets=62` keeps the copy the HUD's glow is made from at the eye's size.
+
+| Bright HUD pixels, same scene | Left | Right | Slot 18 | Slot 17 | Back buffer |
+|---|---|---|---|---|---|
+| DLAA | 1137 | 1085 | 3062 | 4862 | 4186 |
+| Performance | 1122 | 1075 | 3471 | 4856 | 4169 |
+| Performance, 62 at render size | 1028 | 966 | 2962 | 4859 | 3718 |
+
+**Debug settings.** `bTraceStages` (main thread per stage of the world, per eye), `bTraceGpu` (GPU stretches), `bTraceMotion` (motion vectors against the matrices), `bTraceUiBinds` (each render target bind from `iDumpFrame`'s last image-space pass to the next frame's), `bTraceTaa` (needs `bDisableTAA=0` and DLSS off). NGX's updater thread logs an attempted over-the-air update, reported as unavailable.
 
 ## State at the end of session 2 and what's open
 

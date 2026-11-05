@@ -11,4 +11,5 @@ namespace ngvr
     // The main depth target is the world's from the start of its render to the end of its last image-space pass, and otherwise the UI's own
     // when DLSS renders the world below the eye's size. Does nothing when the world is at the eye's size.
     void UseWorldDepth(bool a_world);
+    bool HaveUiDepth();
 }

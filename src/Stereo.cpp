@@ -638,6 +638,105 @@ namespace ngvr
             }
         }
 
+        // The sun's shadows in Render_PreUI: BSShadowDirectionalLight's slot 14 (0x142250a00) fits the cascades to the camera, 0x142250400 culls for them, and
+        // slot 10 (0x142250340) draws them. All three run for each eye, and each eye's maps are fitted to where that eye is. The right eye can use the left's,
+        // since the cull frustum already holds both eyes' views: that's 1,300 draws fewer at Sanctuary, and both eyes get the same shadow edges.
+        // Two things have to survive to the right eye:
+        // - Each cascade's draw (0x14224f510, shared with the other shadow lights) also works out the matrix the light pass reads, so slot 10 still runs. With no
+        //   cull there's nothing left in it to draw, so all it has to skip is clearing the map.
+        // - The other shadow lights draw into the sun's map after the sun's light pass: target 6, slice 0, with a clear, 11 draws at Sanctuary. Left alone that
+        //   wipes the near cascade and the right eye has no sun shadow. So a slice gets copied the first time another light is about to write over it.
+        struct SunMapSave
+        {
+            ID3D11Texture2D* copy = nullptr;
+            int              target = -1;
+            bool             saved[8]{};
+        };
+        SunMapSave g_sunMap;
+        bool g_shareSunShadows = false;    // this frame, the left eye's maps are for both eyes
+        bool g_skipSunShadows = false;     // the right eye, while they are
+        bool g_inSunDraw = false;
+        REL::THookVFT<std::uint64_t(void*, void*, std::uint64_t, std::uint64_t)>* g_sunFitHook = nullptr;
+        REL::THookVFT<void(void*, std::uint32_t)>* g_sunDrawHook = nullptr;
+        REL::THook<void(void*, void*)>* g_sunCullHook[2]{};
+        REL::THook<void(void*, int, int, int)>* g_cascadeDepthHook = nullptr;
+        ID3D11Texture2D* DepthTargetTexture(int a_target)
+        {
+            auto* rd = RE::BSGraphics::GetRendererData();
+            auto* manager = RE::BSGraphics::RenderTargetManager::GetSingleton();
+            if (!rd || !manager || a_target < 0 || a_target >= static_cast<int>(RE::BSGraphics::DepthStencilTargetID::kCount)) return nullptr;
+            const auto platform = static_cast<int>(manager->GetDepthStencilTargetPlatformID(static_cast<std::size_t>(a_target)));
+            if (platform < 0 || platform >= static_cast<int>(std::size(rd->depthStencilTargets))) return nullptr;
+            return reinterpret_cast<ID3D11Texture2D*>(rd->depthStencilTargets[platform].texture);
+        }
+        void SaveSunMapSlice(int a_slice)
+        {
+            if (a_slice < 0 || a_slice >= static_cast<int>(std::size(g_sunMap.saved)) || g_sunMap.saved[a_slice]) return;
+            auto* tex = DepthTargetTexture(g_sunMap.target);
+            if (!tex || !g_context) return;
+            D3D11_TEXTURE2D_DESC d{};
+            tex->GetDesc(&d);
+            if (!g_sunMap.copy) {
+                D3D11_TEXTURE2D_DESC c = d;
+                c.BindFlags = 0;
+                ID3D11Device* device = nullptr;
+                g_context->GetDevice(&device);
+                if (device) { if (FAILED(device->CreateTexture2D(&c, nullptr, &g_sunMap.copy))) REX::ERROR("stereo: can't make the copy of the sun's shadow map"); device->Release(); }
+                if (!g_sunMap.copy) return;
+                REX::INFO("stereo: other shadow lights draw over the sun's map, so its slices get copied for the right eye: {}x{}, format {}, {} slices", d.Width, d.Height, static_cast<int>(d.Format), d.ArraySize);
+            }
+            const auto sub = D3D11CalcSubresource(0, static_cast<UINT>(a_slice), d.MipLevels);
+            g_context->CopySubresourceRegion(g_sunMap.copy, sub, 0, 0, 0, tex, sub, nullptr);
+            g_sunMap.saved[a_slice] = true;
+        }
+        void RestoreSunMap()
+        {
+            auto* tex = DepthTargetTexture(g_sunMap.target);
+            if (!tex || !g_sunMap.copy || !g_context) return;
+            D3D11_TEXTURE2D_DESC d{};
+            tex->GetDesc(&d);
+            for (int i = 0; i < static_cast<int>(std::size(g_sunMap.saved)); ++i) {
+                if (!g_sunMap.saved[i]) continue;
+                const auto sub = D3D11CalcSubresource(0, static_cast<UINT>(i), d.MipLevels);
+                g_context->CopySubresourceRegion(tex, sub, 0, 0, 0, g_sunMap.copy, sub, nullptr);
+            }
+        }
+        std::uint64_t HookedSunFit(void* a_light, void* a_camera, std::uint64_t a_3, std::uint64_t a_4)
+        {
+            return g_skipSunShadows ? 0 : (*g_sunFitHook)(a_light, a_camera, a_3, a_4);
+        }
+        void HookedSunDraw(void* a_light, std::uint32_t a_cascades)
+        {
+            if (g_skipSunShadows) RestoreSunMap();
+            g_inSunDraw = true;
+            (*g_sunDrawHook)(a_light, a_cascades);
+            g_inSunDraw = false;
+        }
+        template <int N>
+        void HookedSunCull(void* a_light, void* a_state)
+        {
+            if (!g_skipSunShadows) (*g_sunCullHook[N])(a_light, a_state);
+        }
+        void HookedCascadeDepth(void* a_state, int a_target, int a_mode, int a_slice)
+        {
+            constexpr int kKeepContents = 3;   // 0 clears
+            if (g_inSunDraw) g_sunMap.target = a_target;
+            else if (g_shareSunShadows && !g_skipSunShadows && a_target == g_sunMap.target) SaveSunMapSlice(a_slice);
+            (*g_cascadeDepthHook)(a_state, a_target, g_inSunDraw && g_skipSunShadows ? kKeepContents : a_mode, a_slice);
+        }
+        void InstallSunShadowHooks()
+        {
+            static REL::THookVFT<std::uint64_t(void*, void*, std::uint64_t, std::uint64_t)> fit{ "BSShadowDirectionalLight fit", REL::Offset{ RE::VTABLE::BSShadowDirectionalLight[0].offset() }, 14, &HookedSunFit };
+            static REL::THookVFT<void(void*, std::uint32_t)> draw{ "BSShadowDirectionalLight draw", REL::Offset{ RE::VTABLE::BSShadowDirectionalLight[0].offset() }, 10, &HookedSunDraw };
+            static REL::THook<void(void*, void*)> cull0{ "sun shadow cull, jobs", REL::Offset{ 0x21f326c }, 0, &HookedSunCull<0> };
+            static REL::THook<void(void*, void*)> cull1{ "sun shadow cull, no jobs", REL::Offset{ 0x21f5d08 }, 0, &HookedSunCull<1> };
+            static REL::THook<void(void*, int, int, int)> depth{ "cascade depth bind", REL::Offset{ 0x224f5e2 }, 0, &HookedCascadeDepth };
+            g_sunFitHook = &fit; g_sunDrawHook = &draw; g_sunCullHook[0] = &cull0; g_sunCullHook[1] = &cull1; g_cascadeDepthHook = &depth;
+            fit.Init(); draw.Init(); cull0.Init(); cull1.Init(); depth.Init();
+            const bool ok = fit.Enable() && draw.Enable() && cull0.Enable() && cull1.Enable() && depth.Enable();
+            REX::INFO("stereo: sun shadow hooks {}", ok ? "installed" : "FAILED");
+        }
+
         void HookedRenderPreUI()
         {
             UseWorldDepth(true);
@@ -696,6 +795,8 @@ namespace ngvr
             g_eyeIndex = 0;
             ApplyEye(0);
             if (useDlss) SetEyeJitter(0, eyeW, eyeH);
+            g_shareSunShadows = s.sunShadowsOnce;
+            std::ranges::fill(g_sunMap.saved, false);
             (*g_renderHook)();
             gputimer::Stamp(gputimer::kWorldL);
             if (s.traceStages) StageEyeEnd(0);
@@ -720,7 +821,9 @@ namespace ngvr
             if (s.beginSecondEye) RE::DrawWorld::Begin();   // the game's per-frame setup, which its caller ran once before the first eye
             g_secondBeginMs = Ms(tBegin, std::chrono::steady_clock::now());
             if (useDlss) SetEyeJitter(1, eyeW, eyeH);
+            g_skipSunShadows = g_shareSunShadows;
             (*g_renderHook)();
+            g_skipSunShadows = g_shareSunShadows = false;
             gputimer::Stamp(gputimer::kWorldR);
             if (s.traceStages) StageEyeEnd(1);
             gameFov = gameFovWas;
@@ -821,6 +924,7 @@ namespace ngvr
         }
         void WrapInterface3D()
         {
+            if (!HaveUiDepth()) return;
             WrapInterfacePointer<0>(2712900);
             WrapInterfacePointer<1>(2712901);
         }
@@ -1510,6 +1614,7 @@ namespace ngvr
             g_imagespaceHook = &hook2;
             hook2.Init();
             REX::INFO("stereo: Imagespace call hook {}", hook2.Enable() ? "installed" : "FAILED");
+            InstallSunShadowHooks();
             if (GetSettings().dumpFrame > 0) {
                 static REL::THook<void()> p0{ "probe0", REL::Offset{ kProbeSites[0] }, 0, &HookedProbe<0> };
                 static REL::THook<void()> p1{ "probe1", REL::Offset{ kProbeSites[1] }, 0, &HookedProbe<1> };

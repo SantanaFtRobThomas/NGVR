@@ -204,6 +204,8 @@ namespace ngvr
         g_uiDepthInSlot = !a_world;
     }
 
+    bool HaveUiDepth() { return g_haveUiDepth; }
+
     void EyeOutputSize(std::uint32_t& a_w, std::uint32_t& a_h)
     {
         a_w = a_h = 0;
