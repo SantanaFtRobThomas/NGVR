@@ -639,7 +639,11 @@ Letting go sets the velocity either way: the thing's average over `fThrowSeconds
 
 `hknpMotion` isn't in CommonLib. Its offsets are from ROCK, which read them from FO4VR's reflection table, and they check out here: the centre of mass sits on the body, the inverse mass at +0x26 gives a teddy bear 1 kg and a 36-unit crate 45 kg. The w of the first vector isn't a factor to multiply by, despite the name: it read 108 on a bear.
 
-**Which body.** A body id is only a slot in its own world, and `BodyIdOf` checks the object's system is in the world being read (bhkPhysicsSystem +0x18, then +0x18, as 0x141883ec0 does). One run of `coc Vault81Entry` stopped dead with its log ending at the console line, before that check and before `Update` stopped looking while `LoadingMenu` is up. Three runs after them were clean. It wasn't reproduced, so that's not proof they were the cause. A door or a coc has no PreLoadGame, so `g_gameLoading` doesn't cover them.
+**Which body.** A body id is only a slot in its own world, and `BodyIdOf` checks the object's system is in the world being read (bhkPhysicsSystem +0x18, then +0x18, as 0x141883ec0 does). A door or a coc has no PreLoadGame, so `g_gameLoading` doesn't cover them, and `Update` stops looking while `LoadingMenu` is up.
+
+**One hang, not reproduced.** One run of `coc Vault81Entry` stopped dead, with its log ending at the console line and no crash reported. The likeliest cause was lock order. `ForEachReferenceInRange` runs its callback under the cell's lock, the callback read motions, and `AccessMotion` takes the world's lock, while a cell being attached can hold the second and want the first. The search now collects references and body ids under the cell's lock and reads motions after it's returned. Five runs of a `coc` into the vault since were clean, but one failure in an unknown number of runs doesn't make that proof.
+
+**Its cost.** Boston Common with a search every 6 frames for each hand: on 8.71, 8.74, 8.71; off 8.76, 8.68, 8.75; on again 8.68, 8.78, 8.77 ms a frame. Nothing to tell apart.
 
 **The grip's press.** `OwnsGrip` tells `Input.cpp` to keep the press from the game. It has to know before the press, or the game would see the first frame of it, so each hand looks for something every `iScanFrames`. The rest of the time the grip does what `[Input]` says, so the left grip is still VATS away from anything loose. A left hand on a gun's barrel is the two-handed grip, which wins. A right hand with a weapon out doesn't grab.
 

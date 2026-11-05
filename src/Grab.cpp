@@ -145,19 +145,38 @@ namespace ngvr::grab
             bool               pulled = false;
         };
 
-        // A loose thing that can be taken, and its body. Actors stay out of this for now, dead or alive.
-        std::uint32_t Takeable(RE::hknpBSWorld* a_world, RE::TESObjectREFR* a_ref)
+        // What's about, from the scene alone. This runs under each cell's lock and the world has a lock of its own, which a cell being attached may hold while it wants the
+        // cell's: so nothing in the callback touches the world. A coc into Vault 81 hung once before this was split.
+        struct Found
         {
-            static auto* const me = RE::PlayerCharacter::GetSingleton();
-            if (!a_ref || a_ref == me || a_ref->IsActor() || a_ref->IsDeleted() || a_ref->IsDisabled()) return kNoBody;
-            auto* const base = a_ref->GetObjectReference();
-            if (!base) return kNoBody;
-            const std::uint32_t id = BodyIdOf(a_world, a_ref);
-            if (id == kNoBody) return kNoBody;
-            const auto* const motion = MotionOf(a_world, *BodyOf(a_world, id));
+            RE::NiPointer<RE::TESObjectREFR> ref;
+            std::uint32_t                    body = kNoBody;
+        };
+
+        std::vector<Found>& LooseAbout(RE::hknpBSWorld* a_world, const m::Vec3& a_at, float a_radius, const m::Vec3* a_from = nullptr, const m::Vec3* a_along = nullptr, float a_roughly = -1)
+        {
+            static std::vector<Found> s_found;
+            s_found.clear();
+            auto* const tes = RE::TES::GetSingleton();
+            if (!tes) return s_found;
+            tes->ForEachReferenceInRange(RE::NiPoint3{ a_at.x, a_at.y, a_at.z }, a_radius, [&](RE::TESObjectREFR* a_ref) {
+                const auto next = RE::BSContainer::ForEachResult::kContinue;
+                if (!a_ref || a_ref->IsActor() || a_ref->IsDeleted() || a_ref->IsDisabled() || !a_ref->GetObjectReference()) return next;
+                if (a_from && Pointing(*a_from, *a_along, { a_ref->data.location.x, a_ref->data.location.y, a_ref->data.location.z }, a_radius * 1.2f) < a_roughly) return next;
+                const std::uint32_t id = BodyIdOf(a_world, a_ref);
+                if (id != kNoBody) s_found.push_back({ RE::NiPointer<RE::TESObjectREFR>{ a_ref }, id });
+                return next;
+            });
+            return s_found;
+        }
+
+        // Whether a loose thing can be taken. Actors have already stayed out of it, dead or alive.
+        bool Takeable(RE::hknpBSWorld* a_world, const Found& a_found)
+        {
+            const auto* const motion = MotionOf(a_world, *BodyOf(a_world, a_found.body));
             const std::uint32_t preset = PresetOf(motion);
-            if (preset == std::to_underlying(Preset::kStatic) || (IsAsleep(preset) && !Pocketable(base))) return kNoBody;
-            return MassOf(motion) > GetSettings().grabMostKg ? kNoBody : id;
+            if (preset == std::to_underlying(Preset::kStatic) || (IsAsleep(preset) && !Pocketable(a_found.ref->GetObjectReference()))) return false;
+            return MassOf(motion) <= GetSettings().grabMostKg;
         }
 
         // What the hand points at: nearest the line, with nothing solid in the way.
@@ -165,28 +184,22 @@ namespace ngvr::grab
         {
             const auto& s = GetSettings();
             Candidate best;
-            auto* const tes = RE::TES::GetSingleton();
-            if (!tes) return best;
             const float least = std::cos(s.grabPullDegrees * 0.017453292f);
             const float roughly = std::cos(std::min(s.grabPullDegrees * 2.5f + 4.0f, 80.0f) * 0.017453292f);   // an object's origin isn't quite its centre
             float nearest = least;
             m::Vec3 centre{};
             float radius = 0;
-            tes->ForEachReferenceInRange(RE::NiPoint3{ a_from.x, a_from.y, a_from.z }, s.grabPullReach, [&](RE::TESObjectREFR* a_ref) {
-                const auto next = RE::BSContainer::ForEachResult::kContinue;
-                if (!a_ref || Pointing(a_from, a_along, { a_ref->data.location.x, a_ref->data.location.y, a_ref->data.location.z }, s.grabPullReach * 1.2f) < roughly) return next;
-                const std::uint32_t id = Takeable(a_world, a_ref);
-                if (id == kNoBody) return next;
-                const m::Vec3 at = m::Scale(CentreOf(MotionOf(a_world, *BodyOf(a_world, id))), 1.0f / kHavokPerUnit);
+            for (const auto& found : LooseAbout(a_world, a_from, s.grabPullReach, &a_from, &a_along, roughly)) {
+                if (!Takeable(a_world, found)) continue;
+                const auto& body = *BodyOf(a_world, found.body);
+                const m::Vec3 at = m::Scale(CentreOf(MotionOf(a_world, body)), 1.0f / kHavokPerUnit);
                 const float how = Pointing(a_from, a_along, at, s.grabPullReach);
-                if (how > nearest) {
-                    nearest = how;
-                    best = { a_ref, id, m::Length(m::Sub(at, a_from)), true };
-                    centre = at;
-                    radius = FromHalf(BodyOf(a_world, id)->m_radiusOfComCenteredBoundingSphere.m_value) / kHavokPerUnit;
-                }
-                return next;
-            });
+                if (how <= nearest) continue;
+                nearest = how;
+                best = { found.ref.get(), found.body, m::Length(m::Sub(at, a_from)), true };
+                centre = at;
+                radius = FromHalf(body.m_radiusOfComCenteredBoundingSphere.m_value) / kHavokPerUnit;
+            }
             if (best.ref) {
                 // It's in the way of itself, if a ray can see it: what counts is something stopping the ray well short of the thing.
                 const auto hit = rays::Cast(a_from, centre, rays::kSight);
@@ -203,22 +216,21 @@ namespace ngvr::grab
             const auto& s = GetSettings();
             Candidate best;
             int seen = 0, near = 0;
-            auto* const tes = RE::TES::GetSingleton();
-            if (!tes) return best;
             const m::Vec3 palm = m::Scale(a_palm, kHavokPerUnit);
-            tes->ForEachReferenceInRange(RE::NiPoint3{ a_palm.x, a_palm.y, a_palm.z }, s.grabReach + s.grabSearchMargin, [&](RE::TESObjectREFR* a_ref) {
-                const auto next = RE::BSContainer::ForEachResult::kContinue;
-                const std::uint32_t id = Takeable(a_world, a_ref);
-                if (id == kNoBody) return next;
-                ++seen;
-                const auto& body = *BodyOf(a_world, id);
+            for (const auto& found : LooseAbout(a_world, a_palm, s.grabReach + s.grabSearchMargin)) {
+                const auto& body = *BodyOf(a_world, found.body);
                 const auto* const motion = MotionOf(a_world, body);
+                if (a_say && s.grabLog) {
+                    auto* const base = found.ref->GetObjectReference();
+                    REX::INFO("grab: {:08X} base {:08X} type {}: body {} preset {} {:.3f} kg, radius {:.1f} units", found.ref->GetFormID(), base->GetFormID(), static_cast<int>(base->GetFormType()), found.body, PresetOf(motion), MassOf(motion), FromHalf(body.m_radiusOfComCenteredBoundingSphere.m_value) / kHavokPerUnit);
+                }
+                if (!Takeable(a_world, found)) continue;
+                ++seen;
                 const float gap = Gap(palm, CentreOf(motion), FromHalf(body.m_radiusOfComCenteredBoundingSphere.m_value)) / kHavokPerUnit;
-                if (gap > s.grabReach) return next;
+                if (gap > s.grabReach) continue;
                 ++near;
-                if (gap < best.gap) best = { a_ref, id, gap };
-                return next;
-            });
+                if (gap < best.gap) best = { found.ref.get(), found.body, gap };
+            }
             if (a_say) REX::INFO("grab: a press at ({:.0f} {:.0f} {:.0f}): {} loose things about, {} in reach", a_palm.x, a_palm.y, a_palm.z, seen, near);
             return best;
         }
@@ -250,7 +262,7 @@ namespace ngvr::grab
 
         std::mutex             g_mutex;   // Update can run on the load thread, as can the messages below
         bool                   g_loading = false;
-        RE::hknpBSWorld*       g_world = nullptr;   // only compared
+        RE::hkRefPtr<RE::hknpBSWorld> g_world;   // held by reference, so its bodies can still be seen to after the player's left it
         Held                   g_held[2];
         std::vector<Leaving>   g_leaving;
         std::atomic<bool>      g_owns[2]{ false, false };
@@ -275,8 +287,13 @@ namespace ngvr::grab
             return body->m_id.m_value == a_body && body->m_shape == a_shape && body->m_collisionFilterInfo == a_filter;
         }
 
+        // With the world still there, things get back the filter they came with: one let go just before a door would otherwise keep the player's group until it's rebuilt.
         void ForgetAll()
         {
+            if (auto* const world = g_world.get()) {
+                for (auto& held : g_held) if (held.Any() && StillThere(world, held.body, held.shape, held.ourFilter)) world->SetBodyCollisionFilterInfo(IdOf(held.body), held.filter);
+                for (auto& leaving : g_leaving) if (StillThere(world, leaving.body, leaving.shape, leaving.ourFilter)) world->SetBodyCollisionFilterInfo(IdOf(leaving.body), leaving.filter);
+            }
             for (auto& held : g_held) held = {};
             g_leaving.clear();
             for (auto& owns : g_owns) owns = false;
@@ -404,6 +421,7 @@ namespace ngvr::grab
         std::scoped_lock lock(g_mutex);
         g_loading = true;
         ForgetAll();
+        g_world = nullptr;
     }
 
     void OnLoadDone()
@@ -432,7 +450,7 @@ namespace ngvr::grab
         const float dt = now - s_last;
         s_last = now;
 
-        if (world != g_world) {
+        if (world != g_world.get()) {
             if (g_world) REX::INFO("grab: a new world, so nothing's held");
             ForgetAll();
             g_world = world;
