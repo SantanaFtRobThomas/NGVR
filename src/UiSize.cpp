@@ -170,6 +170,8 @@ namespace ngvr::uisize
         }
     }
 
+    float PixelsPerWindowPixel() { return g_on && g_winH > 0 ? static_cast<float>(g_gameH) / static_cast<float>(g_winH) : 1.0f; }
+
     bool Install()
     {
         if (GetSettings().uiWidth <= 0) { REX::INFO("ui size: [UI] iUiWidth=0, the game works at the window's size"); return false; }

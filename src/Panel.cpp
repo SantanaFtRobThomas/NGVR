@@ -355,7 +355,7 @@ namespace ngvr::panel
         const bool down = pulled && (g_hit.hit || wasDown);
         if (g_hit.hit || wasDown) {
             const ui::Cursor target{ std::clamp(cursorU, 0.0f, 1.0f) * a_windowW, std::clamp(cursorV, 0.0f, 1.0f) * a_windowH };
-            const float pixelScale = a_windowH > 0 ? static_cast<float>(a_windowH) / 720.0f : 1.0f;   // the settings are in pixels of a 720-row UI
+            const float pixelScale = uisize::PixelsPerWindowPixel();   // the settings are in the window's pixels
             const auto smooth = ui::SmoothCursor(g_cursor, target, s.laserSmoothing, s.laserSnapPixels * pixelScale, g_haveCursor);
             g_cursor = smooth;
             g_haveCursor = true;

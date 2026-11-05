@@ -9,4 +9,5 @@ namespace ngvr::uisize
     inline constexpr std::uintptr_t kCursorInUiPixels = 0x4E470000;
 
     bool Install();   // before the renderer initialises (plugin load)
+    float PixelsPerWindowPixel();   // how many of the game's pixels one of the window's makes; 1 at the window's own size
 }
