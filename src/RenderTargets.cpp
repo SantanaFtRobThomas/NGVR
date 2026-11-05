@@ -3,6 +3,7 @@
 #include "Dlss.h"
 #include "Headset.h"
 
+#include <d3d11.h>
 #include <dxgi.h>
 #undef ERROR
 
@@ -43,10 +44,11 @@ namespace ngvr
         }
 
         // Window-sized targets, and their 1/2, 1/4 and 1/8 versions, follow the eye size; anything else is left alone.
-        bool Scaled(std::uint32_t& a_w, std::uint32_t& a_h, const char* a_what, int a_id)
+        bool Scaled(std::uint32_t& a_w, std::uint32_t& a_h, const char* a_what, int a_id, bool a_uiUses = false)
         {
             std::uint32_t eyeW = 0, eyeH = 0;
-            RenderSize(eyeW, eyeH);
+            if (a_uiUses) EyeSize(eyeW, eyeH);
+            else RenderSize(eyeW, eyeH);
             // The window fields hold the outer window (1286x752 for a 1280x720 game); the targets use the client size,
             // which the swap chain knows.
             auto* rd = RE::BSGraphics::GetRendererData();
@@ -69,6 +71,69 @@ namespace ngvr
             return false;
         }
 
+        // The UI binds the world's main depth target. A UI wider than its depth target gets black boxes over its widgets (see "The limit"
+        // in HANDOFF.md), so with DLSS rendering the world below the eye's size the UI gets a depth target of its own, at the eye's size.
+        // It sits in the main depth target's slot, as the engine has no way to name another, except while the world is rendering.
+        RE::BSGraphics::DepthStencilTarget g_otherDepth{};   // whichever of the two isn't in the slot
+        bool g_haveUiDepth = false;
+        bool g_uiDepthInSlot = false;
+
+        RE::BSGraphics::DepthStencilTarget* MainDepthSlot(RTM* a_manager)
+        {
+            auto* rd = RE::BSGraphics::GetRendererData();
+            if (!rd || !a_manager) return nullptr;
+            const auto platform = a_manager->GetDepthStencilTargetPlatformID(static_cast<std::size_t>(RE::BSGraphics::DepthStencilTargetID::kMain));
+            return platform < std::size(rd->depthStencilTargets) ? &rd->depthStencilTargets[platform] : nullptr;
+        }
+
+        void MakeUiDepth(RTM* a_manager)
+        {
+            if (!GetSettings().uiOwnDepth || dlss::RenderFraction() >= 1.0f) return;
+            auto* rd = RE::BSGraphics::GetRendererData();
+            auto* main = MainDepthSlot(a_manager);
+            auto* device = rd ? reinterpret_cast<ID3D11Device*>(rd->device) : nullptr;
+            if (!main || !device || !main->texture) { REX::WARN("targets: no main depth target to copy for the UI"); return; }
+            std::uint32_t w = 0, h = 0;
+            EyeSize(w, h);
+            D3D11_TEXTURE2D_DESC d{};
+            reinterpret_cast<ID3D11Texture2D*>(main->texture)->GetDesc(&d);
+            d.Width = w; d.Height = h;
+            ID3D11Texture2D* texture = nullptr;
+            if (FAILED(device->CreateTexture2D(&d, nullptr, &texture))) { REX::ERROR("targets: can't make the UI's depth target"); return; }
+            auto copyViews = [&](auto& a_from, auto& a_to) {
+                for (std::size_t i = 0; i < std::size(a_from); ++i) {
+                    a_to[i] = nullptr;
+                    if (auto* view = reinterpret_cast<ID3D11DepthStencilView*>(a_from[i])) {
+                        D3D11_DEPTH_STENCIL_VIEW_DESC desc{};
+                        view->GetDesc(&desc);
+                        ID3D11DepthStencilView* made = nullptr;
+                        if (FAILED(device->CreateDepthStencilView(texture, &desc, &made))) REX::ERROR("targets: can't make a view of the UI's depth target");
+                        a_to[i] = reinterpret_cast<std::remove_reference_t<decltype(a_to[i])>>(made);
+                    }
+                }
+            };
+            auto copyResourceView = [&](auto* a_from) -> ID3D11ShaderResourceView* {
+                ID3D11ShaderResourceView* made = nullptr;
+                if (auto* view = reinterpret_cast<ID3D11ShaderResourceView*>(a_from)) {
+                    D3D11_SHADER_RESOURCE_VIEW_DESC desc{};
+                    view->GetDesc(&desc);
+                    if (FAILED(device->CreateShaderResourceView(texture, &desc, &made))) REX::ERROR("targets: can't make a resource view of the UI's depth target");
+                }
+                return made;
+            };
+            g_otherDepth = *main;
+            main->texture = reinterpret_cast<decltype(main->texture)>(texture);
+            copyViews(g_otherDepth.dsView, main->dsView);
+            copyViews(g_otherDepth.dsViewReadOnlyDepth, main->dsViewReadOnlyDepth);
+            copyViews(g_otherDepth.dsViewReadOnlyStencil, main->dsViewReadOnlyStencil);
+            copyViews(g_otherDepth.dsViewReadOnlyDepthStencil, main->dsViewReadOnlyDepthStencil);
+            main->srViewDepth = reinterpret_cast<decltype(main->srViewDepth)>(copyResourceView(g_otherDepth.srViewDepth));
+            main->srViewStencil = reinterpret_cast<decltype(main->srViewStencil)>(copyResourceView(g_otherDepth.srViewStencil));
+            g_haveUiDepth = true;
+            g_uiDepthInSlot = true;
+            REX::INFO("targets: the UI has its own depth target, {}x{}; the world's is smaller", w, h);
+        }
+
         bool KeepWindowSize(int a_id)
         {
             for (int k : GetSettings().windowSizeTargets) if (k == a_id) return true;
@@ -79,7 +144,9 @@ namespace ngvr
         {
             if (a_props && GetSettings().eyeSizedTargets && !KeepWindowSize(static_cast<int>(a_id))) {
                 auto p = *a_props;
-                if (Scaled(p.width, p.height, "render target", static_cast<int>(a_id))) { g_createRT(a_self, a_id, &p, a_mode); return; }
+                const auto& uiTargets = GetSettings().uiEyeSizeTargets;
+                const bool uiUses = std::find(uiTargets.begin(), uiTargets.end(), static_cast<int>(a_id)) != uiTargets.end();
+                if (Scaled(p.width, p.height, "render target", static_cast<int>(a_id), uiUses)) { g_createRT(a_self, a_id, &p, a_mode); return; }
             }
             g_createRT(a_self, a_id, a_props, a_mode);
         }
@@ -89,7 +156,12 @@ namespace ngvr
             const auto& keep = GetSettings().windowSizeDepthTargets;
             if (a_props && GetSettings().eyeSizedTargets && std::find(keep.begin(), keep.end(), static_cast<int>(a_id)) == keep.end()) {
                 auto p = *a_props;
-                if (Scaled(p.properties.width, p.properties.height, "depth target", static_cast<int>(a_id))) { g_createDS(a_self, a_id, &p, a_mode); return; }
+                if (Scaled(p.properties.width, p.properties.height, "depth target", static_cast<int>(a_id))) {
+                    if (a_id == RE::BSGraphics::DepthStencilTargetID::kMain && g_haveUiDepth) { REX::WARN("targets: the main depth target was made again, so the UI's is too"); UseWorldDepth(true); g_haveUiDepth = false; }
+                    g_createDS(a_self, a_id, &p, a_mode);
+                    if (a_id == RE::BSGraphics::DepthStencilTargetID::kMain) MakeUiDepth(a_self);
+                    return;
+                }
             }
             g_createDS(a_self, a_id, a_props, a_mode);
         }
@@ -121,6 +193,15 @@ namespace ngvr
     {
         a_w = a_h = 0;
         if (GetSettings().eyeSizedTargets) RenderSize(a_w, a_h);
+    }
+
+    void UseWorldDepth(bool a_world)
+    {
+        if (!g_haveUiDepth || g_uiDepthInSlot != a_world) return;
+        auto* slot = MainDepthSlot(RTM::GetSingleton());
+        if (!slot) return;
+        std::swap(*slot, g_otherDepth);
+        g_uiDepthInSlot = !a_world;
     }
 
     void EyeOutputSize(std::uint32_t& a_w, std::uint32_t& a_h)

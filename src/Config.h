@@ -53,6 +53,9 @@ namespace ngvr
         float       dlssResetDistance = 300;   // [DLSS] a camera jump this far in one frame, in game units, starts its history again
         bool        clearZPrepass = true;  // [Stereo] clear the z-prepass list between the eyes, or the right eye redraws the left's
         bool        perEyeTemporal = true; // [Stereo] each eye's motion vectors compare with its own last frame, not the other eye's
+        std::vector<int> uiEyeSizeTargets;   // [Stereo] sUiEyeSizeTargets: stay at the eye's size when DLSS renders the world smaller
+        bool        uiOwnDepth = true;     // [UI] the UI gets its own depth target when DLSS renders the world smaller than the eye
+        bool        traceUiBinds = false;  // [Debug] what the UI binds after the world, once, at iDumpFrame
         bool        traceGpu = false;      // [Debug] GPU milliseconds for each stretch of a stereo frame, in the log
         bool        traceStages = false;   // [Debug] main thread time and draw calls for each stage of each eye's world render, in the log
         bool        traceMotion = false;   // [Debug] the game's motion vectors beside what the camera matrices predict, in the log, with DLSS on

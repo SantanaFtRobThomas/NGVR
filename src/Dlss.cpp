@@ -88,6 +88,8 @@ namespace ngvr::dlss
         }
         sl::DLSSPreset PresetFrom(const std::string& a_name)
         {
+            if (a_name == "E") return sl::DLSSPreset::ePresetE;   // the older, cheaper models: the SDK calls them deprecated, and they cost about half
+            if (a_name == "F") return sl::DLSSPreset::ePresetF;
             if (a_name == "J") return sl::DLSSPreset::ePresetJ;
             if (a_name == "K") return sl::DLSSPreset::ePresetK;
             if (a_name == "L") return sl::DLSSPreset::ePresetL;

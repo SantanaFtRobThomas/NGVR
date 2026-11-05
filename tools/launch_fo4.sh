@@ -36,8 +36,11 @@ export STEAM_COMPAT_SHADER_PATH="/run/media/callum/gam/steamapps/shadercache/377
 export DXVK_LOG_PATH="$LOG_DIR"
 mkdir -p "$STEAM_COMPAT_SHADER_PATH"
 
-# DLSS under Proton needs NVAPI, which Proton hides unless asked. NGVR_NVAPI=1 asks. It changes what the game's own NVIDIA libraries see, so it's off until DLSS needs it.
-if [ "${NGVR_NVAPI:-0}" = 1 ]; then export PROTON_ENABLE_NVAPI=1 DXVK_ENABLE_NVAPI=1; fi
+# DLSS under Proton needs NVAPI, which Proton hides unless asked. It changes what the game's own NVIDIA libraries see, so it's off until DLSS needs it:
+# on when [DLSS] bEnable=1 in the installed INI, or with NGVR_NVAPI=1. Anyone launching from Steam puts PROTON_ENABLE_NVAPI=1 DXVK_ENABLE_NVAPI=1 in the launch options.
+if [ "${NGVR_NVAPI:-0}" = 1 ] || sed -n '/^\[DLSS\]/,/^\[[A-Z]/p' "$GAME_DIR/Data/F4SE/Plugins/NGVR.ini" 2>/dev/null | grep -q '^bEnable=1'; then
+    export PROTON_ENABLE_NVAPI=1 DXVK_ENABLE_NVAPI=1
+fi
 
 if [ "$DEBUG" = 1 ]; then
     export PROTON_LOG=1 PROTON_LOG_DIR="$LOG_DIR" DXVK_LOG_LEVEL=info

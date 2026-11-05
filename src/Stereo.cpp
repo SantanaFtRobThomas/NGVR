@@ -46,8 +46,14 @@ namespace ngvr
         std::map<int, ID3D11Texture2D*> g_uiCopy;
         std::map<int, blit::MipCopy> g_uiMips;   // the same with mipmaps, which is what the eyes draw
         double g_secondBeginMs = 0;   // [Debug] bTraceStages: the second eye's DrawWorld::Begin this frame
+        std::chrono::steady_clock::time_point g_stageEyeMark{};
+        std::uint64_t g_stageEyeDraws = 0;
+        void StageEyeEnd(int a_eye);
         std::uint64_t g_drawCalls = 0;
         void StageFrameDone();
+        void WrapInterface3D();
+        bool g_uiBindTrace = false;
+        void UiBindTrace(bool a_on);
         ID3D11Texture2D* g_world = nullptr;   // the back buffer right after DrawWorld::Render_PreUI, before the UI
         bool             g_worldValid = false;
         std::atomic<std::uint32_t> g_worldThread{ 0 };
@@ -634,6 +640,9 @@ namespace ngvr
 
         void HookedRenderPreUI()
         {
+            UseWorldDepth(true);
+            if (g_uiBindTrace) REX::INFO("uibind: world render starts");
+            WrapInterface3D();
             ++g_worldFrames;
             g_worldThread = REX::W32::GetCurrentThreadId();
             if (g_worldFrames == 1) DebugGameLoaded();   // a new game from the console sends no load message
@@ -682,11 +691,14 @@ namespace ngvr
             if (useDlss) gfx->SetTAAState(RE::BSGraphics::TAA_STATE::kEnabled);
             else if (s.disableTAA) gfx->SetTAAState(RE::BSGraphics::TAA_STATE::kDisabled);
             gputimer::Stamp(gputimer::kStart);
+            g_stageEyeMark = t0;
+            g_stageEyeDraws = g_drawCalls;
             g_eyeIndex = 0;
             ApplyEye(0);
             if (useDlss) SetEyeJitter(0, eyeW, eyeH);
             (*g_renderHook)();
             gputimer::Stamp(gputimer::kWorldL);
+            if (s.traceStages) StageEyeEnd(0);
             if (s.logHeadLag) LogHeadLag();
             const auto t1 = std::chrono::steady_clock::now();
             auto* renderer = RE::BSGraphics::Renderer::GetSingleton();
@@ -701,6 +713,8 @@ namespace ngvr
             if (s.clearZPrepass) { static REL::Relocation<void (*)()> clear{ REL::ID{ 2276968 } }; clear(); }
             // Right eye: world now; the caller's own Imagespace follows and HookedImagespace keeps that picture.
             g_eyeIndex = 1;
+            g_stageEyeMark = std::chrono::steady_clock::now();
+            g_stageEyeDraws = g_drawCalls;
             ApplyEye(1);
             const auto tBegin = std::chrono::steady_clock::now();
             if (s.beginSecondEye) RE::DrawWorld::Begin();   // the game's per-frame setup, which its caller ran once before the first eye
@@ -708,6 +722,7 @@ namespace ngvr
             if (useDlss) SetEyeJitter(1, eyeW, eyeH);
             (*g_renderHook)();
             gputimer::Stamp(gputimer::kWorldR);
+            if (s.traceStages) StageEyeEnd(1);
             gameFov = gameFovWas;
             gfx->SetTAAState(taaWas);
             const auto t3 = std::chrono::steady_clock::now();
@@ -723,6 +738,21 @@ namespace ngvr
             const auto dir = DumpDir();
             std::error_code ec;
             std::filesystem::create_directories(dir, ec);
+            if (auto* manager = RE::BSGraphics::RenderTargetManager::GetSingleton()) {
+                std::string map;
+                for (std::size_t i = 0; i < 101; ++i) map += std::format(" {}:{}", i, static_cast<int>(manager->GetRenderTargetPlatformID(i)));
+                REX::INFO("stereo: render targets, logical:slot{}", map);
+                map.clear();
+                for (std::size_t i = 0; i < static_cast<std::size_t>(RE::BSGraphics::DepthStencilTargetID::kCount); ++i) {
+                    const auto slot = static_cast<int>(manager->GetDepthStencilTargetPlatformID(i));
+                    D3D11_TEXTURE2D_DESC d{};
+                    if (slot >= 0 && slot < static_cast<int>(std::size(rd->depthStencilTargets))) {
+                        if (auto* tex = reinterpret_cast<ID3D11Texture2D*>(rd->depthStencilTargets[slot].texture)) tex->GetDesc(&d);
+                    }
+                    map += std::format(" {}:{}({}x{})", i, slot, d.Width, d.Height);
+                }
+                REX::INFO("stereo: depth targets, logical:slot(size){}", map);
+            }
             for (int i = 0; i < 101; ++i) {
                 auto* tex = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[i].texture);
                 if (!tex) continue;
@@ -766,9 +796,39 @@ namespace ngvr
             return ui::NeedsPanel(names, GetSettings().worldMenus);
         }
 
+        // DrawWorld::Imagespace calls two function pointers that draw the interface's 3D pieces (re/text.asm 0x1421fa293 and 0x1421fa2d0). The game stores
+        // them every frame, through 0x1421fa6f0 and 0x1421fa700, as the same function with a flag (0x140a3b640, 0x140a3b650). The second is where the HUD's
+        // widgets reach the UI's layers, with the main depth target bound: a bind trace shows it inside the world's window. So those calls get the UI's depth.
+        using InterfaceFn = std::uint64_t (*)(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t);
+        InterfaceFn g_interfaceFn[2]{};
+        template <int N>
+        std::uint64_t WrappedInterface3D(std::uint64_t a_1, std::uint64_t a_2, std::uint64_t a_3, std::uint64_t a_4)
+        {
+            if (g_uiBindTrace) REX::INFO("uibind: interface render {} starts", N);
+            UseWorldDepth(false);
+            const auto result = g_interfaceFn[N](a_1, a_2, a_3, a_4);
+            UseWorldDepth(true);
+            if (g_uiBindTrace) REX::INFO("uibind: interface render {} ends", N);
+            return result;
+        }
+        template <int N>
+        void WrapInterfacePointer(std::uint64_t a_id)
+        {
+            auto& fn = *reinterpret_cast<InterfaceFn*>(REL::ID{ a_id }.address());
+            if (!fn || fn == &WrappedInterface3D<N>) return;
+            g_interfaceFn[N] = fn;
+            fn = &WrappedInterface3D<N>;
+        }
+        void WrapInterface3D()
+        {
+            WrapInterfacePointer<0>(2712900);
+            WrapInterfacePointer<1>(2712901);
+        }
+
         void HookedImagespace()
         {
             (*g_imagespaceHook)();
+            UiBindTrace(false);
             if (g_dumpPending && GetSettings().dumpTargets) DumpRenderTargets();
             if (g_stereoFrame) {
                 CopyWorldTargetTo(g_eyeTex[1], g_eyeValid[1], 1);
@@ -799,6 +859,8 @@ namespace ngvr
             } else {
                 CopyBackBufferTo(g_post, g_postValid);
             }
+            UseWorldDepth(false);
+            UiBindTrace(true);
         }
 
 
@@ -1181,11 +1243,14 @@ namespace ngvr
             { "p.group0", 0x21f3c4c, true }, { "p.8450", 0x21f3cbd, true }, { "p.group1", 0x21f3cd0, true }, { "p.6010b", 0x21f3cdc, true },
         };
         constexpr int kStageCount = static_cast<int>(std::size(kStages));
+        constexpr int kForwardStage = 10;
         using StageFn = std::uint64_t(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t);   // the register arguments pass straight through
         REL::THook<StageFn>* g_stageHooks[kStageCount]{};
         double g_stageMs[2][kStageCount]{};
         std::uint64_t g_stageDraws[2][kStageCount]{};
         double g_stageBeginMs = 0;
+        double g_stageBeforeMs[2]{}, g_stageAfterMs[2]{};   // from the eye's start to the first stage; from the last stage to the eye's end
+        std::uint64_t g_stageBeforeDraws[2]{};
         std::uint32_t g_stageFrames = 0;
         template <int N>
         std::uint64_t HookedStage(std::uint64_t a_1, std::uint64_t a_2, std::uint64_t a_3, std::uint64_t a_4)
@@ -1193,10 +1258,14 @@ namespace ngvr
             const int eye = g_eyeIndex;
             const auto draws = g_drawCalls;
             const auto t0 = std::chrono::steady_clock::now();
+            const bool inEye = g_stereoFrame && (eye == 0 || eye == 1);
+            if constexpr (N == 0) { if (inEye) { g_stageBeforeMs[eye] += Ms(g_stageEyeMark, t0); g_stageBeforeDraws[eye] += g_drawCalls - g_stageEyeDraws; } }
             const auto result = (*g_stageHooks[N])(a_1, a_2, a_3, a_4);
-            if (g_stereoFrame && (eye == 0 || eye == 1)) {
-                g_stageMs[eye][N] += Ms(t0, std::chrono::steady_clock::now());
+            if (inEye) {
+                const auto t1 = std::chrono::steady_clock::now();
+                g_stageMs[eye][N] += Ms(t0, t1);
                 g_stageDraws[eye][N] += g_drawCalls - draws;
+                if constexpr (N == kForwardStage) g_stageEyeMark = t1;
             }
             return result;
         }
@@ -1216,12 +1285,72 @@ namespace ngvr
                 g_stageMs[0][i] = g_stageMs[1][i] = 0;
                 g_stageDraws[0][i] = g_stageDraws[1][i] = 0;
             }
-            REX::INFO("stages: left {:.2f} ms, {} draws:{}", total[0], draws[0], left);
-            REX::INFO("stages: right {:.2f} ms, {} draws:{}; second Begin {:.2f}", total[1], draws[1], right, g_stageBeginMs / g_stageFrames);
+            REX::INFO("stages: left {:.2f} ms, {} draws, before {:.2f} with {} draws, after {:.2f}:{}", total[0], draws[0], g_stageBeforeMs[0] / g_stageFrames, g_stageBeforeDraws[0] / g_stageFrames, g_stageAfterMs[0] / g_stageFrames, left);
+            REX::INFO("stages: right {:.2f} ms, {} draws, before {:.2f} with {} draws, after {:.2f}:{}; second Begin {:.2f}", total[1], draws[1], g_stageBeforeMs[1] / g_stageFrames, g_stageBeforeDraws[1] / g_stageFrames, g_stageAfterMs[1] / g_stageFrames, right, g_stageBeginMs / g_stageFrames);
+            g_stageBeforeDraws[0] = g_stageBeforeDraws[1] = 0;
+            g_stageBeforeMs[0] = g_stageBeforeMs[1] = g_stageAfterMs[0] = g_stageAfterMs[1] = 0;
             g_stageBeginMs = 0;
             g_stageFrames = 0;
         }
         void StageFrameDone() { g_stageBeginMs += g_secondBeginMs; LogStages(); }
+        // [Debug] bTraceUiBinds: from the end of the world's last image-space pass of frame iDumpFrame to the next world render, each OMSetRenderTargets:
+        // the targets, their sizes and the depth target's size, with the draws made since the last. What the UI really draws on.
+        using OmSetFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, ID3D11RenderTargetView* const*, ID3D11DepthStencilView*);
+        OmSetFn g_omSetOld = nullptr;
+        std::uint64_t g_uiBindDraws = 0;
+        void STDMETHODCALLTYPE HookedOmSet(ID3D11DeviceContext* a_ctx, UINT a_count, ID3D11RenderTargetView* const* a_rtvs, ID3D11DepthStencilView* a_dsv)
+        {
+            if (g_uiBindTrace) {
+                auto* rd = RE::BSGraphics::GetRendererData();
+                std::string line;
+                for (UINT i = 0; i < a_count; ++i) {
+                    if (!a_rtvs || !a_rtvs[i]) { line += " -"; continue; }
+                    ID3D11Resource* res = nullptr;
+                    a_rtvs[i]->GetResource(&res);
+                    int slot = -1;
+                    for (int k = 0; rd && k < 101; ++k) if (reinterpret_cast<ID3D11Resource*>(rd->renderTargets[k].texture) == res) { slot = k; break; }
+                    D3D11_TEXTURE2D_DESC d{};
+                    if (auto* tex = static_cast<ID3D11Texture2D*>(res)) tex->GetDesc(&d);
+                    line += std::format(" slot {} {}x{}", slot, d.Width, d.Height);
+                    if (res) res->Release();
+                }
+                std::string depth = " no depth";
+                if (a_dsv) {
+                    ID3D11Resource* res = nullptr;
+                    a_dsv->GetResource(&res);
+                    D3D11_TEXTURE2D_DESC d{};
+                    if (auto* tex = static_cast<ID3D11Texture2D*>(res)) tex->GetDesc(&d);
+                    depth = std::format(" depth {}x{}", d.Width, d.Height);
+                    if (res) res->Release();
+                }
+                REX::INFO("uibind: {} draws, then{};{}", g_drawCalls - g_uiBindDraws, line, depth);
+                g_uiBindDraws = g_drawCalls;
+            }
+            g_omSetOld(a_ctx, a_count, a_rtvs, a_dsv);
+        }
+        void UiBindTrace(bool a_on)
+        {
+            if (!GetSettings().traceUiBinds) return;
+            static bool s_done = false;
+            if (a_on == g_uiBindTrace) return;
+            if (a_on && (s_done || GetSettings().dumpFrame <= 0 || g_worldFrames < static_cast<std::uint64_t>(GetSettings().dumpFrame))) return;
+            g_uiBindTrace = a_on;
+            g_uiBindDraws = g_drawCalls;
+            REX::INFO("uibind: {}", a_on ? "from here to the end of the next frame's last image-space pass" : "end");
+            if (!a_on) s_done = true;
+        }
+        void StageEyeEnd(int a_eye) { g_stageAfterMs[a_eye] += Ms(g_stageEyeMark, std::chrono::steady_clock::now()); }
+        void InstallDrawHooks();
+        void InstallUiBindTrace()
+        {
+            InstallDrawHooks();
+            auto** vtable = *reinterpret_cast<void***>(g_context);
+            std::uint32_t oldProtect = 0;
+            if (!REX::W32::VirtualProtect(&vtable[33], sizeof(void*), 0x04 /*PAGE_READWRITE*/, &oldProtect)) return;
+            g_omSetOld = reinterpret_cast<OmSetFn>(vtable[33]);
+            vtable[33] = reinterpret_cast<void*>(&HookedOmSet);
+            REX::W32::VirtualProtect(&vtable[33], sizeof(void*), oldProtect, &oldProtect);
+        }
         void InstallDrawHooks()
         {
             if (g_drawIndexedOld) return;
@@ -1354,6 +1483,7 @@ namespace ngvr
         REX::INFO("stereo: TAA IsActive hook {}", taaHook.Enable() ? "installed" : "FAILED");
         if (GetSettings().traceTaa) InstallTaaTrace();
         if (GetSettings().traceStages) InstallStageTrace();
+        if (GetSettings().traceUiBinds) InstallUiBindTrace();
         if (GetSettings().traceGpu) gputimer::Init(g_device, g_context);
         // DrawWorld::Render_PreUI (CommonLibF4 ID 2318321, 0x1421f9c90 in 1.11.240) has one caller, re/text.asm
         // `call 0x1421f9c90` at 0x140c3831a: the frame's world render, before the UI.

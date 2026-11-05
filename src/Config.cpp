@@ -328,6 +328,7 @@ namespace ngvr
             s.laserColor[3] = r.getFloat("Laser", "fAlpha", s.laserColor[3]);
             s.worldMenus = r.getString("UI", "sWorldMenus", s.worldMenus);
             s.windowSizeTargets = intList(r.getString("Stereo", "sWindowSizeTargets", "15,16,17,18,63"));
+            s.uiEyeSizeTargets = intList(r.getString("Stereo", "sUiEyeSizeTargets", "62"));
             s.windowSizeDepthTargets = intList(r.getString("Stereo", "sWindowSizeDepthTargets", ""));
             s.inputEnabled = r.getBool("Input", "bEnabled", s.inputEnabled);
             s.stickDeadzone = r.getFloat("Input", "fStickDeadzone", s.stickDeadzone);
@@ -364,6 +365,8 @@ namespace ngvr
             s.traceMotion = r.getBool("Debug", "bTraceMotion", s.traceMotion);
             s.traceStages = r.getBool("Debug", "bTraceStages", s.traceStages);
             s.traceGpu = r.getBool("Debug", "bTraceGpu", s.traceGpu);
+            s.traceUiBinds = r.getBool("Debug", "bTraceUiBinds", s.traceUiBinds);
+            s.uiOwnDepth = r.getBool("UI", "bUiOwnDepth", s.uiOwnDepth);
             s.dlss = r.getBool("DLSS", "bEnable", s.dlss);
             s.dlssFolder = r.getString("DLSS", "sFolder", s.dlssFolder);
             s.dlssLogLevel = r.getInt("DLSS", "iLogLevel", s.dlssLogLevel);
