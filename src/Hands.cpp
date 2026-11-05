@@ -427,6 +427,15 @@ namespace ngvr::hands
                 }
                 REX::INFO("camera: screen-space reflections off");
             }
+            if (!GetSettings().ambientOcclusion) {
+                if (auto* manager = RE::ImageSpaceManager::GetSingleton()) {
+                    if (auto* sao = static_cast<RE::ImageSpaceEffectScalableAmbientObscuranceCS*>(manager->GetEffect(RE::ImageSpaceManager::ImageSpaceEffectEnum::EFFECT_SAO_CS))) {
+                        sao->saoToggleState = false;
+                        sao->isActive = false;
+                    }
+                }
+                REX::INFO("camera: ambient occlusion off");
+            }
         }
         if (!g_turnedOff.empty()) {
             // SettingCollection's slot 8 is WriteSettings.

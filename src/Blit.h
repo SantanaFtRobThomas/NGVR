@@ -28,6 +28,8 @@ namespace ngvr::blit
     // Corners in clip space (x, y, z, w), in triangle strip order: top left, top right, bottom left, bottom right.
     // a_srcRect: the part of the source to draw, in pixels, the whole texture when null. a_alpha: the source's alpha times this. a_srgbEncode as for Draw.
     bool DrawQuad(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, const float a_corners[4][4], bool a_blend, bool a_clear, const float* a_srcRect = nullptr, float a_alpha = 1.0f, bool a_srgbEncode = false);
+    // a_src into a_dst, the same size, sRGB encoded and sharpened: a_amount from just over 0 to 1. [Stereo] fSharpen.
+    bool DrawSharpened(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, float a_amount);
     bool DrawSolid(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_dst, const float a_corners[4][4], const float a_rgba[4]);
     bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, bool a_srgbEncode, const float* a_rect = nullptr, bool a_clear = false, bool a_blend = false, const float* a_srcRect = nullptr);
 }

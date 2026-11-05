@@ -88,6 +88,7 @@ strings are face-morph names). Everything VR is ours to build.
 | Addictol, DearModdingUI (Dear-Modding-FO4) | GPL-3.0 | Engine fixes; in-game ImGui menu framework |
 | NVVR (Naragorn), the user's fork | GPL-3.0 | The architecture template |
 | Virtual Reloads (CylonSurfer) | MIT | Reference only |
+| FidelityFX CAS (AMD) | MIT | `[Stereo] fSharpen`'s formula; the notice is in `src/Blit.cpp` |
 | fnvvr, Neanka/f4sevr, F4SEVR | no licence | Address sources only, never copy |
 | UEVR | all rights reserved | Design reference only |
 
@@ -296,7 +297,7 @@ FO4VR's known CPU-bound behaviour in downtown Boston is the engine's, not VR's, 
 
 **Render size against the stream.** See `HANDOFF.md`, "Render size, the stream and sharpness": `fRenderScale` is set by hand to ALVR's stream today. Before release it comes from the runtime, or goes back to 1.
 
-**Sharpening options.** With TAA off nothing sharpens the picture, and the stream softens it. Add a per-eye sharpen, set in the INI and off at 0, on the way into the eye texture (`Blit.cpp`). AMD's CAS is the candidate, and its licence needs checking before any of it is ported. The game's own `fTAASharpen:Display` and `fTAAPostSharpen:Display` (1.0 and 0.675 in FO4VR's prefs) stay worth a setting once TAA or DLAA is back on. ALVR has its own sharpening under `color_correction`, off here, which works on the stream instead and is the user's to set.
+**Sharpening (done, `[Stereo] fSharpen`, default 0.5; see `HANDOFF.md`).** With TAA off nothing sharpens the picture, and the stream softens it. The pass follows AMD's CAS (MIT; the notice is in `src/Blit.cpp`), per eye, on the way into the eye texture and after DLSS. The game's own `fTAASharpen:Display` and `fTAAPostSharpen:Display` (1.0 and 0.675 in FO4VR's prefs) do nothing with TAA off, and stay worth a setting once TAA or DLAA is back on. ALVR has its own sharpening under `color_correction`, off here, which works on the stream instead and is the user's to set.
 
 **Anti-aliasing: not MSAA.** MSAA beats TAA for sharpness in a forward renderer, with no ghosting, which is why Half-Life: Alyx uses it. This engine is deferred (G-buffers in render targets 22, 24, 26 and 27), and the game's only options are `sAntiAliasing` FXAA and TAA, with no MSAA setting in its strings. It would mean multisampled G-buffers, lighting per sample and every image-space effect reworked, at a large cost in memory and GPU on a machine already over budget. It also leaves foliage's alpha-tested edges and shimmering highlights as they are, and those are much of what aliases in the Commonwealth. Considered and turned down, 2026-11-05. The route is DLAA, or per-eye TAA history as the fallback.
 

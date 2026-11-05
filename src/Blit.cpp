@@ -1,3 +1,17 @@
+// PSSharpen below follows AMD's FidelityFX Contrast Adaptive Sharpening (ffx_cas.h, 1.20190610), under this notice:
+//
+// Copyright (c) 2017-2019 Advanced Micro Devices, Inc. All rights reserved.
+// Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation
+// files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy,
+// modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+// Software is furnished to do so, subject to the following conditions:
+// The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+// Software.
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+// WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE AUTHORS OR
+// COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+// ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 #include "Blit.h"
 #include "Config.h"
 
@@ -41,6 +55,25 @@ float3 EncodeSrgb(float3 c)
     return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1.0 / 2.4) - 0.055;
 }
 
+// Contrast adaptive sharpening, after AMD's FidelityFX CAS (MIT): a small negative lobe from the four neighbours, scaled back where the
+// local contrast is already high, so edges don't ring. It works on what the eye sees, so the sRGB encoding comes first. opts.w: 0 to 1.
+float4 PSSharpen(VSOut i) : SV_Target
+{
+    int w, h;
+    tex.GetDimensions(w, h);
+    int2 p = int2(i.pos.xy);
+    float3 e = EncodeSrgb(tex.Load(int3(p, 0)).rgb);
+    float3 b = EncodeSrgb(tex.Load(int3(p.x, max(p.y - 1, 0), 0)).rgb);
+    float3 d = EncodeSrgb(tex.Load(int3(max(p.x - 1, 0), p.y, 0)).rgb);
+    float3 f = EncodeSrgb(tex.Load(int3(min(p.x + 1, w - 1), p.y, 0)).rgb);
+    float3 g = EncodeSrgb(tex.Load(int3(p.x, min(p.y + 1, h - 1), 0)).rgb);
+    float3 lo = min(e, min(b, min(d, min(f, g))));
+    float3 hi = max(e, max(b, max(d, max(f, g))));
+    float3 amount = sqrt(saturate(min(lo, 1.0 - hi) * rcp(max(hi, 1e-4))));
+    float3 lobe = amount * -rcp(lerp(8.0, 5.0, opts.w));
+    return float4(saturate((e + (b + d + f + g) * lobe) * rcp(1.0 + 4.0 * lobe)), 1);
+}
+
 float4 PSMain(VSOut i) : SV_Target
 {
     float4 t = tex.Sample(smp, i.uv);
@@ -53,6 +86,7 @@ float4 PSMain(VSOut i) : SV_Target
         ID3D11VertexShader* g_vsQuad = nullptr;
         ID3D11PixelShader*  g_ps = nullptr;
         ID3D11PixelShader*  g_psSolid = nullptr;
+        ID3D11PixelShader*  g_psSharpen = nullptr;
         ID3D11SamplerState* g_sampler = nullptr;
         ID3D11Buffer*       g_cb = nullptr;
         ID3D11RasterizerState*   g_raster = nullptr;
@@ -125,12 +159,14 @@ float4 PSMain(VSOut i) : SV_Target
         auto* ps = Compile(compile, "PSMain", "ps_5_0");
         auto* vq = Compile(compile, "VSQuad", "vs_5_0");
         auto* pc = Compile(compile, "PSSolid", "ps_5_0");
-        if (!vs || !ps || !vq || !pc) { for (auto* b : { vs, ps, vq, pc }) if (b) b->Release(); return false; }
+        auto* pz = Compile(compile, "PSSharpen", "ps_5_0");
+        if (!vs || !ps || !vq || !pc || !pz) { for (auto* b : { vs, ps, vq, pc, pz }) if (b) b->Release(); return false; }
         bool ok = SUCCEEDED(a_device->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, &g_vs)) &&
                   SUCCEEDED(a_device->CreatePixelShader(ps->GetBufferPointer(), ps->GetBufferSize(), nullptr, &g_ps)) &&
                   SUCCEEDED(a_device->CreateVertexShader(vq->GetBufferPointer(), vq->GetBufferSize(), nullptr, &g_vsQuad)) &&
-                  SUCCEEDED(a_device->CreatePixelShader(pc->GetBufferPointer(), pc->GetBufferSize(), nullptr, &g_psSolid));
-        for (auto* b : { vs, ps, vq, pc }) b->Release();
+                  SUCCEEDED(a_device->CreatePixelShader(pc->GetBufferPointer(), pc->GetBufferSize(), nullptr, &g_psSolid)) &&
+                  SUCCEEDED(a_device->CreatePixelShader(pz->GetBufferPointer(), pz->GetBufferSize(), nullptr, &g_psSharpen));
+        for (auto* b : { vs, ps, vq, pc, pz }) b->Release();
         D3D11_SAMPLER_DESC sd{};
         sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;   // no different on a texture with no mipmaps
         sd.MipLODBias = GetSettings().uiMipBias;
@@ -174,6 +210,7 @@ float4 PSMain(VSOut i) : SV_Target
             const float (*corners)[4] = nullptr;   // a quad in clip space, rather than the fullscreen triangle
             const float* colour = nullptr;
             float alpha = 1.0f;
+            float sharpen = 0.0f;   // over 0: contrast adaptive sharpening, which needs a source the size of the target
         };
         bool Run(ID3D11DeviceContext* a_ctx, const Job& a_job);
     }
@@ -187,6 +224,12 @@ float4 PSMain(VSOut i) : SV_Target
     bool DrawSolid(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_dst, const float a_corners[4][4], const float a_rgba[4])
     {
         Job j; j.dst = a_dst; j.corners = a_corners; j.colour = a_rgba; j.blend = true;
+        return Run(a_ctx, j);
+    }
+
+    bool DrawSharpened(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, float a_amount)
+    {
+        Job j; j.src = a_src; j.dst = a_dst; j.srgb = true; j.sharpen = a_amount;
         return Run(a_ctx, j);
     }
 
@@ -238,7 +281,7 @@ float4 PSMain(VSOut i) : SV_Target
         // Draw.
         D3D11_MAPPED_SUBRESOURCE m{};
         if (SUCCEEDED(a_ctx->Map(g_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
-            float params[28]{ a_srgbEncode ? 1.0f : 0.0f, a_blend ? 1.0f : 0.0f, a_job.alpha, 0, 0, 0, 1, 1 };
+            float params[28]{ a_srgbEncode ? 1.0f : 0.0f, a_blend ? 1.0f : 0.0f, a_job.alpha, a_job.sharpen, 0, 0, 1, 1 };
             if (a_job.corners) std::memcpy(params + 8, a_job.corners, 16 * sizeof(float));
             if (a_job.colour) std::memcpy(params + 24, a_job.colour, 4 * sizeof(float));
             if (a_srcRect) {
@@ -261,7 +304,7 @@ float4 PSMain(VSOut i) : SV_Target
         a_ctx->GSSetShader(nullptr, nullptr, 0);
         a_ctx->HSSetShader(nullptr, nullptr, 0);
         a_ctx->DSSetShader(nullptr, nullptr, 0);
-        a_ctx->PSSetShader(a_src ? g_ps : g_psSolid, nullptr, 0);
+        a_ctx->PSSetShader(!a_src ? g_psSolid : a_job.sharpen > 0.0f ? g_psSharpen : g_ps, nullptr, 0);
         a_ctx->PSSetShaderResources(0, 1, &srv);
         a_ctx->PSSetSamplers(0, 1, &g_sampler);
         a_ctx->PSSetConstantBuffers(0, 1, &g_cb);

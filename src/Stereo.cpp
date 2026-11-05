@@ -273,7 +273,7 @@ namespace ngvr
                 if (SUCCEEDED(g_device->CreateTexture2D(&d, nullptr, &a_dst)))
                     REX::INFO("stereo: eye texture from render target {} ({}x{} format {}): RGBA8 {}x{}", idx, b.Width, b.Height, static_cast<int>(b.Format), d.Width, d.Height);
             }
-            if (a_dst && blit::Init(g_device)) a_valid = blit::Draw(g_context, src, a_dst, true);
+            if (const float sharpen = GetSettings().sharpen; a_dst && blit::Init(g_device)) a_valid = sharpen > 0.0f ? blit::DrawSharpened(g_context, src, a_dst, sharpen) : blit::Draw(g_context, src, a_dst, true);
             else a_valid = false;
             if (a_valid) CompositeUI(a_dst, a_eyeIndex);
         }

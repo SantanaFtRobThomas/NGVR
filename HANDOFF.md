@@ -816,6 +816,30 @@ Picture checks, control against test with a repeat of the control as the baselin
 
 Each eye traces its own, so they can disagree between the eyes. The cost is in `composite`: 0.42 to 0.47 ms an eye at the sizes tried. Vault 81 falls from 7.53 to 6.58 ms a frame with them off. No visible change in dry Boston Common, in rain there (`fw 1CA7E4`), or in Vault 81: on against off is the same size of difference as a repeat of the same settings, 1.67 against 1.51 in the rain. Foreground debris and weeds are placed at random on load, so they differ between any two runs at that spot. Not tried: a really wet floor indoors, where they'd show most.
 
+### Ambient occlusion (`[Stereo] bAmbientOcclusion`, on by default)
+
+Setting it to 0 clears the toggle and the active flag on `EFFECT_SAO_CS` at game data, the same fields the console's `sao off` changes. The `s4130` stage then disappears from the GPU trace, and at Vault 81 the picture differs from `sao off` by a mean of 0.26 and 0.46 with no pixel past 16.
+
+The saving is 0.32 ms an eye. Vault 81 falls from 6.65 to 5.88 ms a frame. Boston Common doesn't move, 8.91 to 8.89, because it's CPU-bound there. It stays on because turning it off visibly brightens grates and contact shadows: a mean of 3.06 and 1.19 in the left and right eye against the picture with it on.
+
+### Sharpening (`[Stereo] fSharpen`, default 0.5, `Blit.cpp`)
+
+`fTAAPostSharpen:Display` does nothing with `bDisableTAA=1`: setting it to FO4VR's 0.675 moves the picture by a mean of 2.19, no more than two runs of the same settings do. So FO4VR's sharpen doesn't carry over and NGVR has its own pass.
+
+The pass runs once per eye in `CopyWorldTargetTo`, after DLSS, and follows AMD's CAS: a negative lobe from the four neighbours, scaled back where the local contrast is high so edges don't ring. It works on the sRGB encoding, since that's what the eye sees.
+
+| Scene | `fSharpen` | Frame ms | GPU ms |
+|---|---|---|---|
+| Boston Common | 0 | 8.71 | 7.07 |
+| Boston Common | 0.5 | 9.01 | 7.22 |
+| Boston Common | 1 | 8.70 | 7.12 |
+| Sanctuary, DLSS on | 0 | 10.84 | 10.49 |
+| Sanctuary, DLSS on | 0.5 | 11.13 | 10.67 |
+
+The `image` stamps don't change, so the differences above are the right eye's run-to-run spread, not the pass (see "How to compare runs").
+
+From stills at the eye's native size (`iEyeWidth=800,iEyeHeight=872`): 0.5 is clearly crisper on walls and branches with no obvious halos, and 1 starts to bring out faint texture in the sky and accent stair-stepping. Shimmer in motion can't be judged from stills, and aliasing is already prominent with TAA off, so 0.5 is a first guess for the user to judge in the headset.
+
 ### The Unofficial Patch
 
 Installed in `Data` as the user asked, 2.2.2a, enabled through `AppData/Local/Fallout4/Plugins.txt`. It's for bugs, not speed. Boston Common with the files out of `Data`: 8.72, 8.72 ms. With them in: 8.90, 8.67 ms, where the 8.90 is the right eye's `p.6cd0b` run-to-run difference (1.19 or 1.38 ms for the same draws, still unexplained). The game opened its archives in both on runs and neither off run. The game enables it by itself once the files are in `Data`, so a control has to take them out.
