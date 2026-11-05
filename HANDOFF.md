@@ -963,7 +963,7 @@ The question was whether shading the outer part of each eye at a lower density c
 | Sanctuary | 7.32, 7.32 ms | 6.08 to 6.17 ms | 6.09, 6.06 ms | 4.48 ms | 0.44 ms |
 | Vault 81 entry | 6.75, 6.82 ms | 4.68 ms | 5.48, 5.54 ms | 3.85 ms | 0.46 ms |
 
-Sanctuary at 64% turns CPU-bound: its present wait falls from 1.9 ms to 0.
+Sanctuary at 64% turns CPU-bound: its present wait falls from 1.9 ms to 0. The Sanctuary right eye's G-buffer figure carries the `p.6cd0b` run-to-run split noted elsewhere (0.72 ms at 64% against the left eye's 0.93 for the same draws), so the left eye's is the safer one.
 
 Where that cost lies, per eye, for the 1.80 megapixels taken away (left eye, right eye):
 
@@ -979,7 +979,7 @@ A mask that skips a quarter of each eye's pixels (1.25 megapixels) in the outer 
 
 Against that: both scenes run at 6.8 to 7.3 ms a frame against 13.89 ms at 72 Hz, and Boston Common, the slowest scene here at 10.5 to 11 ms, is CPU-bound, so it gains nothing. So it's parked.
 
-The better tool for the same idea is variable-rate shading. It shades the outer view at 2x2 with no holes to fill, in every pass that rasterises, the lights and the composite included. On D3D11 it exists only through NVAPI. Proton's DXVK-NVAPI carries the names of NVAPI's D3D11 calls for it (`NvAPI_D3D11_CreateShadingRateResourceView`, `NvAPI_D3D11_RSSetShadingRateResourceView`, `NvAPI_D3D11_RSSetViewportsPixelShadingRates`), but it carries every NVAPI name, 676 of them, with "Not implemented method" for those it lacks, so only a probe in the running game can say. If it works, about 0.37 ms per megapixel an eye is within reach (everything but the compute pass). Shading half of each eye at 2x2 cuts 37% of the shading, at most about 1.4 ms a frame in Sanctuary and Vault 81, less in practice since depth and blending don't shrink with the rate. It's worth the probe only if the real headset turns out GPU-bound now that the culling, z-prepass and shadow changes are in.
+The better tool for the same idea is variable-rate shading. It shades the outer view at 2x2 with no holes to fill, in every pass that rasterises, the lights and the composite included. On D3D11 it exists only through NVAPI, and DXVK-NVAPI doesn't implement it. Its D3D11 source (`src/nvapi_d3d11.cpp`, master, read 2026-11-06) defines 23 calls and none for shading rates, and its `NvAPI_D3D1x_GetGraphicsCapabilities` sets `bVariablePixelRateShadingSupported` to 0. The installed copy carries the names (`NvAPI_D3D11_CreateShadingRateResourceView` and the rest), but it carries all 676 NVAPI names and answers "Not implemented method" for those it lacks. So under Proton it's out. On Windows, NVIDIA's own driver has it on Turing and later, which is where most users will play. If it works there, about 0.37 ms per megapixel an eye is within reach (everything but the compute pass). Shading half of each eye at 2x2 cuts 37% of the shading, at most about 1.4 ms a frame in Sanctuary and Vault 81, less in practice since depth and blending don't shrink with the rate. It can't be built or checked on this machine, so it waits for a Windows tester.
 
 ### The Unofficial Patch
 
@@ -1079,7 +1079,7 @@ your hands on the controllers with the gun in the right when drawn, HP and the c
 the HUD on an overlay, menus and videos on a panel, your body under you. `shots/vr/hands1/quest2-small.png` is that through the headset's own display, with the controllers faked.
 
 Open, in the order to take them:
-0. DLSS and the render work since session 2's first sight: the user's judgement in the headset (DLAA, Quality, presets, the new shadows, including distant shadows at the right edge of the right eye), the frame rate on the real headset with the culling, z-prepass and shadow fixes in, and the licence decision on NVIDIA's DLLs (`PLAN.md`). Next levers on the main thread are in `PLAN.md` 4.2 Phase B. The hidden area mesh and the radial density mask are parked with their numbers ("Hidden area mesh: parked", "Radial density mask: parked"); variable-rate shading through NVAPI is the lever left to probe if the headset is GPU-bound.
+0. DLSS and the render work since session 2's first sight: the user's judgement in the headset (DLAA, Quality, presets, the new shadows, including distant shadows at the right edge of the right eye), the frame rate on the real headset with the culling, z-prepass and shadow fixes in, and the licence decision on NVIDIA's DLLs (`PLAN.md`). Next levers on the main thread are in `PLAN.md` 4.2 Phase B. The hidden area mesh and the radial density mask are parked with their numbers ("Hidden area mesh: parked", "Radial density mask: parked"); variable-rate shading through NVAPI isn't in DXVK-NVAPI, so it waits for a Windows tester.
 1. The user's check: comfort, scale (`fWorldScale`), IPD, and whether the TAA-off aliasing is tolerable.
 2. Phase 3, done: controllers into the game's input as a gamepad, stick locomotion, snap turn, camera height and position from the
    headset, recentre, heading from the head, the HUD on each eye, flat frames and menus on a panel in the room, the laser with mouse
