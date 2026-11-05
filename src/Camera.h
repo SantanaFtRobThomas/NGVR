@@ -10,6 +10,7 @@ namespace ngvr
     void  SetLatestFrame(const Frame& a_frame);
     Frame GetLatestFrame();
     std::uint64_t CameraFrameSerial();
+    std::uint64_t CameraUpdateCount();   // how many times the game's update has placed the camera
     // On a real headset the game's update runs during the wait for the next pose, so it places the camera from the one before, and the compositor
     // warps as if the picture had the newest. Call on the render thread, ahead of the eyes, to draw from the newest.
     void PlaceCameraFromNewestPose();

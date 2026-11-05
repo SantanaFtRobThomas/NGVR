@@ -97,12 +97,14 @@ namespace ngvr
         }
 
         std::atomic<std::uint64_t> g_cameraSerial{ 0 };   // the frame the camera was last placed from
+        std::atomic<std::uint64_t> g_cameraUpdates{ 0 };
         float g_updateHeading = 0;   // the heading the last update left, with this frame's turn of the head in it
 
         void PlaceCamera(RE::PlayerCamera* a_cam, const Frame& a_frame, float a_heading, bool a_fromUpdate);
 
         void ApplyHeadset(RE::PlayerCamera* a_cam)
         {
+            ++g_cameraUpdates;
             const auto& s = GetSettings();
             if (!s.headTracking) return;
             const Frame frame = GetLatestFrame();
@@ -239,6 +241,7 @@ namespace ngvr
 
     void SetLatestFrame(const Frame& a_frame) { std::scoped_lock l(g_poseMutex); const auto n = g_frame.serial + 1; g_frame = a_frame; g_frame.serial = n; }
     std::uint64_t CameraFrameSerial() { return g_cameraSerial.load(); }
+    std::uint64_t CameraUpdateCount() { return g_cameraUpdates.load(); }
     void PlaceCameraFromNewestPose()
     {
         const auto& s = GetSettings();

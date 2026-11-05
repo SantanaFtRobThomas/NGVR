@@ -252,6 +252,7 @@ namespace ngvr
         bool             g_eyeValid[2]{};
         bool             g_stereoFrame = false;   // this frame is being rendered per eye
         std::uint64_t    g_pollsAtWorldStart = 0;
+        std::uint64_t    g_cameraUpdatesAtWorldStart = 0;
         int              g_eyeIndex = 0;
         std::uint64_t    g_stereoFrames = 0, g_stereoLogged = 0;
         std::chrono::steady_clock::time_point g_tImageStart{};
@@ -506,6 +507,7 @@ namespace ngvr
             const auto& s = GetSettings();
             g_stereoFrame = s.stereo && hs && g_device;
             g_pollsAtWorldStart = InputPollCount();
+            g_cameraUpdatesAtWorldStart = CameraUpdateCount();
             g_renderFrame = GetLatestFrame();
             if (g_stereoFrame) {
                 PlaceCameraFromNewestPose();
@@ -614,10 +616,11 @@ namespace ngvr
                 ApplyEye(-1);
                 g_tImage1.add(Ms(g_tImageStart, std::chrono::steady_clock::now()));
                 // Does the game's update run alongside the world's render? Poses written here race with it if so.
-                static std::uint32_t s_frames = 0, s_overlapped = 0;
+                static std::uint32_t s_frames = 0, s_overlapped = 0, s_cameraOverlapped = 0;
                 ++s_frames;
                 if (InputPollCount() != g_pollsAtWorldStart) ++s_overlapped;
-                if (s_frames == 600) { REX::INFO("stereo: the game read the pad during {} of the last {} world renders", s_overlapped, s_frames); s_frames = s_overlapped = 0; }
+                if (CameraUpdateCount() != g_cameraUpdatesAtWorldStart) ++s_cameraOverlapped;
+                if (s_frames == 600) { REX::INFO("stereo: the game read the pad during {} of the last {} world renders, and placed the camera during {}", s_overlapped, s_frames, s_cameraOverlapped); s_frames = s_overlapped = s_cameraOverlapped = 0; }
                 if (g_stereoFrames == 1 || g_stereoFrames % 1200 == 0) {
                     // DrawWorld::Begin (0x1421f0ac0) takes the frame's camera from the global at 0x143e62218 (Address Library
                     // 2712878) and gives its frustum to the culling processes at 0x143e622a8 / 0x143e622b0 (2712909 / 2712910).
