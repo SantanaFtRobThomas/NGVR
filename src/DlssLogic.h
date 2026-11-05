@@ -1,6 +1,8 @@
 #pragma once
 // The sums behind the temporal jitter, kept free of the game and of D3D so they can be tested.
+#include <cmath>
 #include <cstdint>
+#include <string_view>
 
 namespace ngvr::dlss
 {
@@ -14,6 +16,26 @@ namespace ngvr::dlss
             a_index /= a_base;
         }
         return r;
+    }
+
+    // The share of the output's width and height each mode renders: NVIDIA's slDLSSGetOptimalSettings at 2144x2337 gives 1429x1558,
+    // 1244x1355 and 1072x1169. a_override above 0 wins.
+    inline float RenderFraction(std::string_view a_mode, float a_override)
+    {
+        if (a_override > 0) return a_override;
+        if (a_mode == "Quality") return 2.0f / 3.0f;
+        if (a_mode == "Balanced") return 0.58f;
+        if (a_mode == "Performance") return 0.5f;
+        if (a_mode == "UltraPerformance") return 1.0f / 3.0f;
+        return 1.0f;
+    }
+
+    // A 16-bit float as the GPU stores it, for reading a target's pixels back in a trace.
+    inline float HalfToFloat(std::uint16_t a_half)
+    {
+        const int e = (a_half >> 10) & 0x1f, f = a_half & 0x3ff;
+        const float v = e == 0 ? std::ldexp(static_cast<float>(f), -24) : e == 31 ? 1e9f : std::ldexp(static_cast<float>(f | 0x400), e - 25);
+        return (a_half & 0x8000) ? -v : v;
     }
 
     struct Jitter

@@ -2,6 +2,7 @@
 // (https://github.com/brunocatani/CSAH-VR, GPL-3.0).
 #include "Dlss.h"
 #include "Config.h"
+#include "DlssLogic.h"
 
 #include <d3d11.h>
 #include <dxgi.h>
@@ -23,6 +24,7 @@ namespace ngvr::dlss
         const char* Name(sl::Result a_r) { return sl::getResultAsStr(a_r); }
         HMODULE g_interposer = nullptr;
         bool g_ready = false;
+        bool g_nvidia = false;
         PFun_slInit* g_init = nullptr;
         PFun_slSetD3DDevice* g_setDevice = nullptr;
         PFun_slIsFeatureLoaded* g_isLoaded = nullptr;
@@ -35,6 +37,39 @@ namespace ngvr::dlss
         PFun_slSetTagForFrame* g_setTags = nullptr;
         PFun_slEvaluateFeature* g_evaluate = nullptr;
         PFun_slDLSSSetOptions* g_setOptions = nullptr;
+        // [Debug] bTraceMotion: the game's motion vectors at five points, each beside what the frame's two camera matrices say that
+        // point's move on screen should be, for a far point. prev = cur + mv in texture space is what Streamline wants, so a fit of
+        // read against predicted gives the scale [DLSS] fMotionScale needs: 1 is right, -1 is a flipped sign, 0.5 means clip units.
+        void TraceMotion(ID3D11DeviceContext* a_context, ID3D11Device* a_device, int a_eye, std::uint64_t a_frame, ID3D11Texture2D* a_motion, const sl::float4x4& a_clipToPrev)
+        {
+            static ID3D11Texture2D* s_staging = nullptr;
+            D3D11_TEXTURE2D_DESC d{};
+            a_motion->GetDesc(&d);
+            if (d.Format != DXGI_FORMAT_R16G16_FLOAT) { REX::WARN("dlss: motion trace: format {} isn't R16G16_FLOAT", static_cast<int>(d.Format)); return; }
+            if (!s_staging) {
+                auto c = d;
+                c.BindFlags = 0; c.MiscFlags = 0; c.Usage = D3D11_USAGE_STAGING; c.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                if (FAILED(a_device->CreateTexture2D(&c, nullptr, &s_staging))) return;
+            }
+            a_context->CopyResource(s_staging, a_motion);
+            D3D11_MAPPED_SUBRESOURCE m{};
+            if (FAILED(a_context->Map(s_staging, 0, D3D11_MAP_READ, 0, &m))) return;
+            static constexpr float kPoints[][2]{ { 0.5f, 0.5f }, { 0.2f, 0.25f }, { 0.8f, 0.25f }, { 0.2f, 0.45f }, { 0.8f, 0.45f } };
+            const float* row = reinterpret_cast<const float*>(a_clipToPrev.row);
+            for (const auto& p : kPoints) {
+                const auto x = static_cast<std::uint32_t>(p[0] * d.Width), y = static_cast<std::uint32_t>(p[1] * d.Height);
+                const auto* texel = reinterpret_cast<const std::uint16_t*>(static_cast<const std::uint8_t*>(m.pData) + y * m.RowPitch + x * 4);
+                const float readX = HalfToFloat(texel[0]), readY = HalfToFloat(texel[1]);
+                const float cx = 2.0f * p[0] - 1.0f, cy = 1.0f - 2.0f * p[1];
+                const float px = cx * row[0] + cy * row[4] + row[8] + row[12];
+                const float py = cx * row[1] + cy * row[5] + row[9] + row[13];
+                const float pw = cx * row[3] + cy * row[7] + row[11] + row[15];
+                const float predictX = (px / pw + 1.0f) * 0.5f - p[0], predictY = (1.0f - py / pw) * 0.5f - p[1];
+                REX::INFO("dlss: motion e{} f{} at {:.2f},{:.2f} read {:.6f} {:.6f} predict {:.6f} {:.6f}", a_eye, a_frame, p[0], p[1], readX, readY, predictX, predictY);
+            }
+            a_context->Unmap(s_staging, 0);
+        }
+
         ID3D11Device* g_device = nullptr;
         bool g_supported = false;
         ID3D11Texture2D* g_output[2]{};
@@ -156,9 +191,59 @@ namespace ngvr::dlss
         const auto r = g_init(p, sl::kSDKVersion);
         REX::INFO("dlss: slInit result {} ({})", static_cast<int>(r), Name(r));
         g_ready = r == sl::Result::eOk;
+        if (!g_ready) return;
+        // The render targets are made before the game hands over its device, and their size depends on whether DLSS will run: so ask now, of the cards there are.
+        IDXGIFactory1* factory = nullptr;
+        if (SUCCEEDED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&factory)))) {
+            IDXGIAdapter1* adapter = nullptr;
+            for (UINT i = 0; factory->EnumAdapters1(i, &adapter) == S_OK; ++i) {
+                DXGI_ADAPTER_DESC1 desc{};
+                adapter->GetDesc1(&desc);
+                adapter->Release();
+                if (desc.VendorId == 0x10de) g_nvidia = true;
+            }
+            factory->Release();
+        }
+        REX::INFO("dlss: an NVIDIA card is {}", g_nvidia ? "here" : "not here: no upscaling");
+        g_ready = g_nvidia;
+    }
+
+    float RenderFraction()
+    {
+        const auto& s = GetSettings();
+        return g_ready ? dlss::RenderFraction(s.dlssMode, s.dlssRenderFraction) : 1.0f;
     }
 
     bool Ready() { return g_supported && g_setOptions; }
+
+    namespace
+    {
+        // With fewer pixels the game picks blurrier mip levels than the eye will end up able to show: sample as if at the output's size.
+        // The game's samplers live in one table (BSGraphics.h, by address mode, filter and minimum level), so they're remade with the bias.
+        void ApplyMipBias(ID3D11Device* a_device)
+        {
+            const auto& s = GetSettings();
+            const float fraction = RenderFraction();
+            if (fraction >= 1.0f || !s.dlssMipBias) return;
+            const float bias = s.dlssMipBiasValue != 0 ? s.dlssMipBiasValue : std::log2(fraction);
+            auto& table = RE::BSGraphics::GetSamplerStateTable();
+            int remade = 0, skipped = 0;
+            for (auto& byFilter : table) for (auto& byLevel : byFilter) for (auto& entry : byLevel) {
+                auto* const old = reinterpret_cast<ID3D11SamplerState*>(entry);
+                if (!old) continue;
+                D3D11_SAMPLER_DESC d{};
+                old->GetDesc(&d);
+                if (d.Filter == D3D11_FILTER_MIN_MAG_MIP_POINT || d.MaxLOD <= d.MinLOD) { ++skipped; continue; }
+                d.MipLODBias += bias;
+                ID3D11SamplerState* now = nullptr;
+                if (FAILED(a_device->CreateSamplerState(&d, &now)) || !now) { ++skipped; continue; }
+                entry = reinterpret_cast<decltype(+entry)>(now);
+                old->Release();
+                ++remade;
+            }
+            REX::INFO("dlss: mip bias {:.2f} on {} samplers, {} left alone", bias, remade, skipped);
+        }
+    }
 
     void OnDevice(ID3D11Device* a_device, void** a_swapChain)
     {
@@ -208,6 +293,7 @@ namespace ngvr::dlss
             if (ru == sl::Result::eOk && proxy) *a_swapChain = proxy;
             else g_supported = false;
         }
+        if (g_supported) ApplyMipBias(a_device);
         for (const auto& [mode, name] : { std::pair{ sl::DLSSMode::eDLAA, "DLAA" }, std::pair{ sl::DLSSMode::eMaxQuality, "Quality" }, std::pair{ sl::DLSSMode::eBalanced, "Balanced" }, std::pair{ sl::DLSSMode::eMaxPerformance, "Performance" } }) {
             sl::DLSSOptions o{};
             o.mode = mode;
@@ -224,14 +310,16 @@ namespace ngvr::dlss
         if (!Ready() || a_eye < 0 || a_eye > 1 || !a_f.colour || !a_f.depth || !a_f.motion || !a_f.proj || !a_f.current || !a_f.previous || g_failures > 3) return nullptr;
         D3D11_TEXTURE2D_DESC in{};
         a_f.colour->GetDesc(&in);
+        const auto outW = a_f.outputWidth ? a_f.outputWidth : in.Width, outH = a_f.outputHeight ? a_f.outputHeight : in.Height;
         auto*& out = g_output[a_eye];
         if (out) {
             D3D11_TEXTURE2D_DESC have{};
             out->GetDesc(&have);
-            if (have.Width != in.Width || have.Height != in.Height || have.Format != in.Format) { out->Release(); out = nullptr; }
+            if (have.Width != outW || have.Height != outH || have.Format != in.Format) { out->Release(); out = nullptr; }
         }
         if (!out) {
             D3D11_TEXTURE2D_DESC d = in;
+            d.Width = outW; d.Height = outH;
             d.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
             d.MiscFlags = 0; d.CPUAccessFlags = 0; d.Usage = D3D11_USAGE_DEFAULT; d.SampleDesc = { 1, 0 }; d.MipLevels = 1; d.ArraySize = 1;
             if (FAILED(g_device->CreateTexture2D(&d, nullptr, &out))) { REX::ERROR("dlss: can't make eye {}'s output", a_eye); return nullptr; }
@@ -240,7 +328,7 @@ namespace ngvr::dlss
             if (g_failures++ < 8) REX::ERROR("dlss: {} on eye {}: result {} ({})", a_what, a_eye, static_cast<int>(a_r), Name(a_r));
             return nullptr;
         };
-        if (!SetOptions(a_eye, in.Width, in.Height)) return fail("options", sl::Result::eErrorInvalidParameter);
+        if (!SetOptions(a_eye, outW, outH)) return fail("options", sl::Result::eErrorInvalidParameter);
         if (g_tokenFrame != a_f.frame || !g_token) {
             const auto index = static_cast<std::uint32_t>(a_f.frame);
             const auto r = g_newToken(g_token, &index);
@@ -258,6 +346,7 @@ namespace ngvr::dlss
         sl::matrixFullInvert(clipToWorld, current);
         sl::matrixMul(c.clipToPrevClip, clipToWorld, previous);
         sl::matrixFullInvert(c.prevClipToClip, c.clipToPrevClip);
+        if (GetSettings().traceMotion) TraceMotion(a_context, g_device, a_eye, a_f.frame, a_f.motion, c.clipToPrevClip);
         c.jitterOffset = { a_f.jitterX, a_f.jitterY };
         const auto& s = GetSettings();
         c.mvecScale = { s.dlssMotionScaleX, s.dlssMotionScaleY };
@@ -284,9 +373,10 @@ namespace ngvr::dlss
         sl::Resource depth(sl::ResourceType::eTex2d, a_f.depth);
         sl::Resource motion(sl::ResourceType::eTex2d, a_f.motion);
         const sl::Extent extent{ 0, 0, in.Width, in.Height };
+        const sl::Extent outExtent{ 0, 0, outW, outH };
         const sl::ResourceTag tags[]{
             sl::ResourceTag(&colour, sl::kBufferTypeScalingInputColor, sl::ResourceLifecycle::eValidUntilEvaluate, &extent),
-            sl::ResourceTag(&output, sl::kBufferTypeScalingOutputColor, sl::ResourceLifecycle::eValidUntilEvaluate, &extent),
+            sl::ResourceTag(&output, sl::kBufferTypeScalingOutputColor, sl::ResourceLifecycle::eValidUntilEvaluate, &outExtent),
             sl::ResourceTag(&depth, sl::kBufferTypeDepth, sl::ResourceLifecycle::eValidUntilEvaluate, &extent),
             sl::ResourceTag(&motion, sl::kBufferTypeMotionVectors, sl::ResourceLifecycle::eValidUntilEvaluate, &extent),
         };

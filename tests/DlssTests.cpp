@@ -10,6 +10,11 @@ static bool Near(float a, float b, float eps = 1e-5f) { return std::fabs(a - b) 
 int main()
 {
     using namespace ngvr::dlss;
+    CHECK(Near(HalfToFloat(0x0000), 0.0f));
+    CHECK(Near(HalfToFloat(0x3C00), 1.0f));
+    CHECK(Near(HalfToFloat(0xC000), -2.0f));
+    CHECK(Near(HalfToFloat(0x3800), 0.5f));
+    CHECK(Near(HalfToFloat(0x0001) * 16777216.0f, 1.0f));   // the smallest value, below the normal range
     CHECK(Near(Halton(1, 2), 0.5f));
     CHECK(Near(Halton(2, 2), 0.25f));
     CHECK(Near(Halton(3, 2), 0.75f));
@@ -39,6 +44,13 @@ int main()
         sumX += j.pixelX; sumY += j.pixelY;
     }
     CHECK(std::fabs(sumX / 32) < 0.05f && std::fabs(sumY / 32) < 0.05f);
+
+    // Each mode's share of the output, as NVIDIA's numbers have it for a 2144 wide eye, and the override.
+    CHECK(Near(RenderFraction("DLAA", 0), 1.0f));
+    CHECK(static_cast<int>(2144 * RenderFraction("Quality", 0) + 0.5f) == 1429);
+    CHECK(static_cast<int>(2144 * RenderFraction("Balanced", 0) + 0.5f) == 1244);
+    CHECK(static_cast<int>(2144 * RenderFraction("Performance", 0) + 0.5f) == 1072);
+    CHECK(Near(RenderFraction("Quality", 0.75f), 0.75f));
 
     // Nothing to divide by gives no jitter.
     CHECK(JitterFor(5, 32, 0, 0).clipX == 0);

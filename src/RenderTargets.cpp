@@ -1,5 +1,6 @@
 #include "RenderTargets.h"
 #include "Config.h"
+#include "Dlss.h"
 #include "Headset.h"
 
 #include <dxgi.h>
@@ -30,11 +31,22 @@ namespace ngvr
             }
         }
 
+        // What the game renders: the eye's size, less whatever DLSS will add back.
+        void RenderSize(std::uint32_t& a_w, std::uint32_t& a_h)
+        {
+            EyeSize(a_w, a_h);
+            const float f = dlss::RenderFraction();
+            if (a_w && f != 1.0f) {
+                a_w = std::max(1u, static_cast<std::uint32_t>(a_w * f + 0.5f));
+                a_h = std::max(1u, static_cast<std::uint32_t>(a_h * f + 0.5f));
+            }
+        }
+
         // Window-sized targets, and their 1/2, 1/4 and 1/8 versions, follow the eye size; anything else is left alone.
         bool Scaled(std::uint32_t& a_w, std::uint32_t& a_h, const char* a_what, int a_id)
         {
             std::uint32_t eyeW = 0, eyeH = 0;
-            EyeSize(eyeW, eyeH);
+            RenderSize(eyeW, eyeH);
             // The window fields hold the outer window (1286x752 for a 1280x720 game); the targets use the client size,
             // which the swap chain knows.
             auto* rd = RE::BSGraphics::GetRendererData();
@@ -106,6 +118,12 @@ namespace ngvr
     }
 
     void EyeTargetSize(std::uint32_t& a_w, std::uint32_t& a_h)
+    {
+        a_w = a_h = 0;
+        if (GetSettings().eyeSizedTargets) RenderSize(a_w, a_h);
+    }
+
+    void EyeOutputSize(std::uint32_t& a_w, std::uint32_t& a_h)
     {
         a_w = a_h = 0;
         if (GetSettings().eyeSizedTargets) EyeSize(a_w, a_h);

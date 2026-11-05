@@ -39,6 +39,9 @@ namespace ngvr
         int         dlssLogLevel = 1;      // [DLSS] Streamline's log: 0 off, 1 errors and warnings, 2 everything
         std::string dlssMode = "DLAA";     // [DLSS] DLAA, Quality, Balanced, Performance, UltraPerformance
         std::string dlssPreset = "Default";   // [DLSS] NVIDIA's model: Default, J, K, L, M
+        float       dlssRenderFraction = 0;   // [DLSS] how much of each eye's width and height to render, instead of what sMode asks. 0 = what sMode asks
+        bool        dlssMipBias = true;    // [DLSS] when rendering below the eye's size, sample textures as if at the eye's size
+        float       dlssMipBiasValue = 0;  // [DLSS] the bias itself. 0 = log2 of the render fraction, as NVIDIA's guide has it
         int         dlssJitterPhases = 32; // [DLSS] how many steps the camera's jitter takes before it repeats, per eye
         int         dlssMotionTarget = 29; // [DLSS] the render target slot holding the game's motion vectors
         int         dlssDepthTarget = 1;   // [DLSS] the depth target slot
@@ -49,6 +52,7 @@ namespace ngvr
         float       dlssJitterSignY = 1;
         float       dlssResetDistance = 300;   // [DLSS] a camera jump this far in one frame, in game units, starts its history again
         bool        perEyeTemporal = true; // [Stereo] each eye's motion vectors compare with its own last frame, not the other eye's
+        bool        traceMotion = false;   // [Debug] the game's motion vectors beside what the camera matrices predict, in the log, with DLSS on
         bool        traceTaa = false;      // [Debug] what the game's TAA pass has bound when it draws: the inputs DLSS needs
         bool        noTaaAlways = false;   // [Debug] TAA off in flat frames too, to compare one eye with stereo fairly
         bool        disableTAA = true;     // turn the game's temporal AA off while rendering stereo (its history smears between eyes)

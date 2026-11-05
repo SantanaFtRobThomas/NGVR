@@ -143,7 +143,7 @@ namespace ngvr::uisize
             const bool fullScreen = reinterpret_cast<const char*>(screen)[0x14] != 0;
             if (fullScreen) REX::WARN("ui size: bFull Screen=1 ties the game to the display's size, so [UI] iUiWidth is ignored");
             std::uint32_t eyeW = 0, eyeH = 0;
-            EyeTargetSize(eyeW, eyeH);
+            EyeOutputSize(eyeW, eyeH);
             const auto game = fullScreen ? ui::GameSize{} : ui::GameSizeFor(s.uiWidth, winW, winH, static_cast<int>(eyeW), static_cast<int>(eyeH));
             if (game.w > 0) {
                 if (s.uiWidth != game.w) REX::INFO("ui size: [UI] iUiWidth={} is limited to {}x{} by the eye's targets, {}x{}", s.uiWidth, game.w, game.h, eyeW, eyeH);

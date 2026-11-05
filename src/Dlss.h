@@ -11,9 +11,11 @@ namespace ngvr::dlss
     void Init();                                                  // at plugin load, as early as Streamline asks
     void OnDevice(ID3D11Device* a_device, void** a_swapChain);    // when the game has its device. a_swapChain gets Streamline's proxy
     [[nodiscard]] bool Ready();                                   // turned on, started, and the card can do it
+    [[nodiscard]] float RenderFraction();                         // how much of the output each eye renders: 1 unless a mode that upscales is going to run
 
     struct EyeFrame
     {
+        std::uint32_t    outputWidth = 0, outputHeight = 0;
         ID3D11Texture2D* colour = nullptr;       // the finished picture, jittered
         ID3D11Texture2D* depth = nullptr;
         ID3D11Texture2D* motion = nullptr;       // current position to previous, in fractions of the picture

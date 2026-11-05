@@ -360,11 +360,15 @@ namespace ngvr
             s.dumpEverySeconds = r.getFloat("Debug", "fDumpEverySeconds", s.dumpEverySeconds);
             s.noTaaAlways = r.getBool("Debug", "bNoTAAAlways", s.noTaaAlways);
             s.traceTaa = r.getBool("Debug", "bTraceTaa", s.traceTaa);
+            s.traceMotion = r.getBool("Debug", "bTraceMotion", s.traceMotion);
             s.dlss = r.getBool("DLSS", "bEnable", s.dlss);
             s.dlssFolder = r.getString("DLSS", "sFolder", s.dlssFolder);
             s.dlssLogLevel = r.getInt("DLSS", "iLogLevel", s.dlssLogLevel);
             s.dlssMode = r.getString("DLSS", "sMode", s.dlssMode);
             s.dlssPreset = r.getString("DLSS", "sPreset", s.dlssPreset);
+            s.dlssRenderFraction = r.getFloat("DLSS", "fRenderFraction", s.dlssRenderFraction);
+            s.dlssMipBias = r.getBool("DLSS", "bMipBias", s.dlssMipBias);
+            s.dlssMipBiasValue = r.getFloat("DLSS", "fMipBias", s.dlssMipBiasValue);
             s.dlssJitterPhases = r.getInt("DLSS", "iJitterPhases", s.dlssJitterPhases);
             s.dlssMotionTarget = r.getInt("DLSS", "iMotionTarget", s.dlssMotionTarget);
             s.dlssDepthTarget = r.getInt("DLSS", "iDepthTarget", s.dlssDepthTarget);

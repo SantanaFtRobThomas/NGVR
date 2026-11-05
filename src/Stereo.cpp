@@ -195,20 +195,21 @@ namespace ngvr
             char* const e = camera ? CameraEntry(camera, true) : nullptr;
             if (!rd || !e || s.dlssMotionTarget < 0 || s.dlssMotionTarget >= 101 || s.dlssDepthTarget < 0 || s.dlssDepthTarget >= 13) return nullptr;
             dlss::EyeFrame f;
+            EyeOutputSize(f.outputWidth, f.outputHeight);
             f.colour = a_colour;
             f.depth = reinterpret_cast<ID3D11Texture2D*>(rd->depthStencilTargets[s.dlssDepthTarget].texture);
             f.motion = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[s.dlssMotionTarget].texture);
             f.jitterX = g_eyeJitter[a_eye].pixelX * s.dlssJitterSignX;
             f.jitterY = g_eyeJitter[a_eye].pixelY * s.dlssJitterSignY;
-            // ViewData's fields from BSGraphics.h: the game writes them column by column, so they're transposed for Streamline's rows.
-            static thread_local float proj[16], current[16], previous[16];
-            auto transpose = [](float* a_out, const char* a_in) {
-                const auto* m = reinterpret_cast<const float*>(a_in);
-                for (int r = 0; r < 4; ++r) for (int c = 0; c < 4; ++c) a_out[r * 4 + c] = m[c * 4 + r];
-            };
-            transpose(proj, e + 0x90);
-            transpose(current, e + 0x150);
-            transpose(previous, e + 0x190);
+            // ViewData's fields from BSGraphics.h, already in Streamline's order: logged, the projection's rows end (0 0 -3 0) and
+            // (x y 1 1), so they're row major for row vectors, depth 0 at the near plane and 1 at infinity. The projection carries
+            // the jitter in that third row, and Streamline wants it without.
+            static thread_local float proj[16];
+            std::memcpy(proj, e + 0x90, sizeof proj);
+            proj[8] -= g_eyeJitter[a_eye].clipX * proj[11];
+            proj[9] -= g_eyeJitter[a_eye].clipY * proj[11];
+            const auto* const current = reinterpret_cast<const float*>(e + 0x150);
+            const auto* const previous = reinterpret_cast<const float*>(e + 0x190);
             f.proj = proj;
             f.current = current;
             f.previous = previous;
