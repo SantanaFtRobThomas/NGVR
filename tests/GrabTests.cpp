@@ -1,0 +1,157 @@
+// GrabTests.cpp - holding a thing in the hand.
+#include "GrabLogic.h"
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+#define CHECK(x) do { if (!(x)) { std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); std::exit(1); } } while (0)
+
+using namespace ngvr;
+using namespace ngvr::grab;
+
+namespace
+{
+    bool Near(float a, float b, float e = 1e-3f) { return std::fabs(a - b) <= e; }
+    bool Near(const math::Vec3& a, const math::Vec3& b, float e = 1e-3f) { return Near(a.x, b.x, e) && Near(a.y, b.y, e) && Near(a.z, b.z, e); }
+
+    Xform At(float a_x, float a_y, float a_z, float a_turn = 0, float a_s = 1)
+    {
+        Xform x;
+        x.r = math::RotZ(a_turn);
+        x.t = { a_x, a_y, a_z };
+        x.s = a_s;
+        return x;
+    }
+
+    void Held()
+    {
+        // Taken and not moved, it's where it was.
+        const Xform hand = At(1, 2, 3, 0.7f), thing = At(4, -1, 2, -0.3f);
+        const Xform held = HeldIn(hand, thing);
+        const Xform back = HeldAt(hand, held);
+        CHECK(Near(back.t, thing.t));
+        CHECK(Near(math::Column(back.r, 0), math::Column(thing.r, 0)));
+
+        // The hand turns a quarter about z: what was a metre along x from it is now a metre along y.
+        const Xform flat = At(0, 0, 0), ahead = At(1, 0, 0);
+        const Xform inFlat = HeldIn(flat, ahead);
+        const Xform turned = HeldAt(At(0, 0, 0, 1.5707964f), inFlat);
+        const math::Vec3 onY = math::Mul(math::RotZ(1.5707964f), math::Vec3{ 1, 0, 0 });
+        CHECK(Near(turned.t, onY));
+
+        // A scaled bone doesn't scale what's held.
+        const Xform big = At(0, 0, 0, 0, 1.3f);
+        const Xform inBig = HeldIn(big, ahead);
+        CHECK(Near(inBig.t, math::Vec3{ 1, 0, 0 }));
+        CHECK(Near(HeldAt(big, inBig).t, math::Vec3{ 1, 0, 0 }));
+        CHECK(Near(HeldAt(big, inBig).s, 1));
+    }
+
+    void ServoAtTheCentre()
+    {
+        // The target's a metre along x with the same rotation: the same velocity whatever the centre's offset.
+        const Xform now = At(0, 0, 0), wanted = At(1, 0, 0);
+        auto v = Servo({ 0.5f, 0, 0 }, now, wanted, 0.5f, 100);
+        CHECK(Near(v.linear, math::Vec3{ 2, 0, 0 }));
+        CHECK(Near(v.angular, math::Vec3{}));
+
+        // A half-turn about z with the origin staying put: a centre off to one side has to travel, to where the origin says it should be.
+        const float turn = 1.5707964f;
+        const Xform turned = At(0, 0, 0, turn);
+        v = Servo({ 1, 0, 0 }, now, turned, 1, 100);
+        const math::Vec3 wantedCentre = math::Mul(math::RotZ(turn), math::Vec3{ 1, 0, 0 });
+        CHECK(Near(v.linear, math::Sub(wantedCentre, math::Vec3{ 1, 0, 0 })));
+        CHECK(Near(math::Length(v.angular), turn));
+
+        // Capped, and the direction stays.
+        v = Servo({}, now, At(10, 0, 0), 0.1f, 5);
+        CHECK(Near(v.linear, math::Vec3{ 5, 0, 0 }));
+    }
+
+    void Reach()
+    {
+        CHECK(Near(Gap({ 3, 0, 0 }, {}, 1), 2));
+        CHECK(Near(Gap({ 0.5f, 0, 0 }, {}, 1), 0));   // inside
+    }
+
+    void Pull()
+    {
+        CHECK(Near(Pointing({}, { 1, 0, 0 }, { 5, 0, 0 }, 10), 1));
+        CHECK(Near(Pointing({}, { 1, 0, 0 }, { -5, 0, 0 }, 10), -1));
+        CHECK(Near(Pointing({}, { 1, 0, 0 }, { 0, 5, 0 }, 10), 0));
+        CHECK(Near(Pointing({}, { 1, 0, 0 }, { 50, 0, 0 }, 10), -1));   // beyond the reach
+        CHECK(Near(Pointing({}, { 1, 0, 0 }, { 3, 4, 0 }, 10), 0.6f));
+
+        // Its centre of mass ends up at the palm, whichever way round it's held.
+        const Xform held = At(0, 0, 0, 1.5707964f);
+        const Xform there = ArrivingAt(held, { 1, 0, 0 }, { 5, 5, 0 });
+        CHECK(Near(hands::Apply(there, { 1, 0, 0 }), math::Vec3{ 5, 5, 0 }));
+    }
+
+    void Throw()
+    {
+        Recent r;
+        CHECK(Near(r.Velocity(0.1f), math::Vec3{}));
+        r.Push(0, { 0, 0, 0 });
+        CHECK(Near(r.Velocity(0.1f), math::Vec3{}));   // one sample says nothing
+        for (int i = 1; i <= 20; ++i) r.Push(i * 0.01f, { i * 0.02f, 0, 0 });
+        CHECK(Near(r.Velocity(0.1f), math::Vec3{ 2, 0, 0 }));
+
+        // The arm stopped a while ago: only the window counts, not what came before it.
+        Recent stopped;
+        for (int i = 0; i <= 10; ++i) stopped.Push(i * 0.01f, { i * 0.02f, 0, 0 });
+        for (int i = 11; i <= 30; ++i) stopped.Push(i * 0.01f, { 0.2f, 0, 0 });
+        CHECK(Near(stopped.Velocity(0.1f), math::Vec3{}));
+
+        // More samples than it keeps doesn't confuse it.
+        Recent many;
+        for (int i = 0; i < 500; ++i) many.Push(i * 0.01f, { i * 0.03f, 0, 0 });
+        CHECK(Near(many.Velocity(0.1f), math::Vec3{ 3, 0, 0 }));
+
+        // A long frame is older than the window: there's nothing to go on, so no throw from it.
+        Recent slow;
+        slow.Push(0, {});
+        slow.Push(1, { 5, 0, 0 });
+        CHECK(Near(slow.Velocity(0.1f), math::Vec3{}));
+
+        CHECK(Near(ThrowOf({ 2, 0, 0 }, 1.5f, 100), math::Vec3{ 3, 0, 0 }));
+        CHECK(Near(ThrowOf({ 30, 40, 0 }, 1, 10), math::Vec3{ 6, 8, 0 }));
+        CHECK(Near(ThrowOf({}, 1, 10), math::Vec3{}));
+    }
+
+    void Lost()
+    {
+        float t = 0;
+        CHECK(!LostHold(5, 10, 0.1f, 0.25f, t));
+        CHECK(t == 0);
+        CHECK(!LostHold(20, 10, 0.1f, 0.25f, t));
+        CHECK(!LostHold(20, 10, 0.1f, 0.25f, t));
+        CHECK(LostHold(20, 10, 0.1f, 0.25f, t));
+        t = 0.2f;
+        CHECK(!LostHold(5, 10, 0.1f, 0.25f, t));   // back in reach starts it again
+        CHECK(t == 0);
+    }
+
+    void Filters()
+    {
+        CHECK(InGroup(0x00123F04u, 0x00770000u) == 0x00773F04u);
+        CHECK(InGroup(0x00000004u, 0x00770000u) == 0x00770004u);
+        CHECK(Near(FromHalf(0), 0));
+        CHECK(Near(FromHalf(static_cast<std::int16_t>(0x3F80)), 1));      // 1.0f is 0x3F800000
+        CHECK(Near(FromHalf(static_cast<std::int16_t>(0x4000)), 2));
+    }
+}
+
+int main()
+{
+    Held();
+    ServoAtTheCentre();
+    Reach();
+    Pull();
+    Throw();
+    Lost();
+    Filters();
+    std::printf("grab tests passed\n");
+    return 0;
+}

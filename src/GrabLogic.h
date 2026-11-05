@@ -1,0 +1,122 @@
+// GrabLogic.h - a loose thing held in the hand: where it belongs, how fast it has to go, and how it leaves. See HANDOFF, "Grabbing".
+#pragma once
+#include "HandLogic.h"
+#include "PhysicsLogic.h"
+
+#include <algorithm>
+#include <array>
+
+namespace ngvr::grab
+{
+    using hands::Xform;
+
+    // Where a thing sits in the hand, kept from the moment it's taken. The hand's own scale isn't part of it: a body has none.
+    inline Xform HeldIn(Xform a_hand, const Xform& a_thing)
+    {
+        a_hand.s = 1;
+        Xform held = hands::Compose(hands::Inverse(a_hand), a_thing);
+        held.s = 1;
+        return held;
+    }
+
+    inline Xform HeldAt(Xform a_hand, const Xform& a_held)
+    {
+        a_hand.s = 1;
+        return hands::Compose(a_hand, a_held);
+    }
+
+    // Havok spins a body about its centre of mass, and its origin may be elsewhere, so it's the centre of mass that's sent. Sent the origin's way, a
+    // thing with its origin at one end would swing about as it turned.
+    inline physics::Velocities Servo(const math::Vec3& a_centre, const Xform& a_now, const Xform& a_wanted, float a_dt, float a_most)
+    {
+        const math::Vec3 inside = math::Mul(math::Transpose(a_now.r), math::Sub(a_centre, a_now.t));
+        const math::Vec3 centreWanted = math::Add(a_wanted.t, math::Mul(a_wanted.r, inside));
+        return physics::DriveTo(a_centre, a_now.r, centreWanted, a_wanted.r, a_dt, a_most);
+    }
+
+    // How far a hand is from a body's surface, as near as a sphere round its centre of mass can say. Inside it counts as nothing.
+    inline float Gap(const math::Vec3& a_palm, const math::Vec3& a_centre, float a_radius)
+    {
+        return std::max(math::Length(math::Sub(a_palm, a_centre)) - a_radius, 0.0f);
+    }
+
+    // How nearly a line points at something, as a cosine, or -1 if it's behind or further off than a_most.
+    inline float Pointing(const math::Vec3& a_from, const math::Vec3& a_along, const math::Vec3& a_at, float a_most)
+    {
+        const math::Vec3 to = math::Sub(a_at, a_from);
+        const float length = math::Length(to);
+        if (length < 1e-4f || length > a_most) return -1;
+        return math::Dot(to, a_along) / length;
+    }
+
+    // A thing pulled to the hand arrives with its centre of mass at the palm, turned as it was. a_held is where it was in the hand, a_inside its centre of mass on its own frame.
+    inline Xform ArrivingAt(const Xform& a_held, const math::Vec3& a_inside, const math::Vec3& a_palm)
+    {
+        Xform out = a_held;
+        out.t = math::Sub(a_palm, math::Mul(a_held.r, a_inside));
+        return out;
+    }
+
+    // Where the thing has been lately, so that a throw is the arm's motion and not the last frame's jitter.
+    class Recent
+    {
+    public:
+        void Clear() { m_count = 0; m_next = 0; }
+
+        void Push(float a_time, const math::Vec3& a_at)
+        {
+            m_samples[m_next] = { a_time, a_at };
+            m_next = (m_next + 1) % m_samples.size();
+            m_count = std::min(m_count + 1, m_samples.size());
+        }
+
+        // The average velocity over the last a_window seconds, or nothing with fewer than two samples in it.
+        math::Vec3 Velocity(float a_window) const
+        {
+            if (m_count < 2) return {};
+            const auto at = [&](std::size_t a_back) -> const Sample& { return m_samples[(m_next + m_samples.size() - 1 - a_back) % m_samples.size()]; };
+            const Sample& newest = at(0);
+            const Sample* oldest = nullptr;
+            for (std::size_t i = 1; i < m_count; ++i) {
+                if (newest.time - at(i).time > a_window) break;
+                oldest = &at(i);
+            }
+            if (!oldest || newest.time - oldest->time < 1e-4f) return {};
+            return math::Scale(math::Sub(newest.at, oldest->at), 1.0f / (newest.time - oldest->time));
+        }
+
+    private:
+        struct Sample { float time = 0; math::Vec3 at; };
+        std::array<Sample, 32> m_samples{};
+        std::size_t m_count = 0, m_next = 0;
+    };
+
+    inline math::Vec3 ThrowOf(const math::Vec3& a_velocity, float a_scale, float a_most)
+    {
+        const math::Vec3 v = math::Scale(a_velocity, a_scale);
+        const float speed = math::Length(v);
+        return speed > a_most && speed > 0 ? math::Scale(v, a_most / speed) : v;
+    }
+
+    // Whether it's been stuck behind something too far from the hand for too long, so it's dropped. The time builds up while it's too far and starts again when it's not.
+    inline bool LostHold(float a_distance, float a_limit, float a_dt, float a_seconds, float& a_tooFarFor)
+    {
+        a_tooFarFor = a_distance > a_limit ? a_tooFarFor + a_dt : 0;
+        return a_tooFarFor > a_seconds;
+    }
+
+    // A system group of our own on a body's filter: bits 16 up. Two bodies in one group don't touch, by bhkCollisionFilter's test at 0x141887d50.
+    inline std::uint32_t InGroup(std::uint32_t a_filter, std::uint32_t a_groupBits)
+    {
+        return (a_filter & 0xFFFFu) | (a_groupBits & 0xFFFF0000u);
+    }
+
+    // hkHalf: the top 16 bits of a float.
+    inline float FromHalf(std::int16_t a_half)
+    {
+        const std::uint32_t bits = static_cast<std::uint32_t>(static_cast<std::uint16_t>(a_half)) << 16;
+        float out;
+        std::memcpy(&out, &bits, sizeof out);
+        return out;
+    }
+}

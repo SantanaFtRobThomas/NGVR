@@ -1,4 +1,5 @@
 #include "Camera.h"
+#include "Grab.h"
 #include "Melee.h"
 #include "Physics.h"
 #include "Config.h"
@@ -213,6 +214,7 @@ namespace ngvr
         void AfterUpdate(RE::PlayerCamera* a_cam)
         {
             physics::Update();
+            grab::Update();
             melee::Update();
             ++g_frames;
             if (g_frames == 1 || g_frames % 1200 == 0)

@@ -758,6 +758,18 @@ namespace ngvr::hands
 
     const Targets& LastTargets() { return g_targets; }
 
+    bool WorldPointing(int a_side, m::Vec3& a_from, m::Vec3& a_along)
+    {
+        auto* cam = RE::PlayerCamera::GetSingleton();
+        auto* root = cam ? cam->cameraRoot.get() : nullptr;
+        const Frame frame = GetLatestFrame();
+        if (!g_active || !root || !frame.head.valid || !frame.hand[a_side].tracked) return false;
+        const Xform aim = Compose(ControllerNow(frame.hand[a_side], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading()), GunOnController(a_side, GunGripDefault()));
+        a_along = m::Column(aim.r, 1);
+        a_from = { root->world.translate.x + aim.t.x, root->world.translate.y + aim.t.y, root->world.translate.z + aim.t.z };
+        return true;
+    }
+
     bool LeftGripOnGun() { return g_leftGripOnGun; }
     bool GunOut() { return g_gunDrawn; }
     bool SwungOut() { return g_swungDrawn; }

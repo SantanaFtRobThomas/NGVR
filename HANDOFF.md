@@ -625,6 +625,43 @@ Not settled: at 62 units back the hand has gone behind your head with the gun, s
 
 **Licence.** This is ROCK's design and none of its code. See PLAN section 2: ROCK is GPL-3.0-only, FRIK reads as version 3 only, so the released whole is GPL-3.0.
 
+### Grabbing (phase 6, `Grab.cpp`, `GrabLogic.h`, `[Grab]`, `tools/t/gb.sh`)
+
+The grip picks up a loose thing near the hand, and letting go throws it. With nothing in reach, what the hand points at flies to it while the grip's held. All tested with faked controllers: throw strength, reach and how the hold feels are for the headset.
+
+**How it holds.** The thing stays the dynamic body it is, and each frame gets the velocity that takes it to where the hand wants it. So it still stops at walls and pushes what it meets. A keyframed body has infinite mass and would go through both, and ROCK's motor constraint on a proxy body wasn't needed. Velocity goes to the centre of mass (`Servo`), since Havok spins a body about that and the origin can be elsewhere.
+
+Letting go sets the velocity either way: the thing's average over `fThrowSeconds` for a throw, nothing for a drop. What it was last told may be the top speed, pressing it into the floor.
+
+**Not fighting the hand.** `bhkCollisionFilter`'s pair test at 0x141887d50 reads: bit 14 on either filter means never; a system group of 0 on either means always; the same group means no, apart from ragdoll parts; otherwise the layer matrix. So a held thing takes the player's group, which keeps it off both hand capsules, the weapon capsule and the player's own capsule, while it still hits the world. It gets its own filter back `fLeaveSeconds` after it's let go, so it doesn't start inside the hand and get batted away.
+
+**What can be taken.** Not an actor, under `fMostKg`, and not static. Presets run past what CommonLib names: loose clutter reads 5, and all of it did in Sanctuary, Red Rocket and Vault 81, for both MISC and MSTT. Keyframed (2) and frozen (3) are for things that can go in a pocket, woken with `SetMotionType`. No such thing has come up, so that path hasn't run.
+
+`hknpMotion` isn't in CommonLib. Its offsets are from ROCK, which read them from FO4VR's reflection table, and they check out here: the centre of mass sits on the body, the inverse mass at +0x26 gives a teddy bear 1 kg and a 36-unit crate 45 kg. The w of the first vector isn't a factor to multiply by, despite the name: it read 108 on a bear.
+
+**Which body.** A body id is only a slot in its own world, and `BodyIdOf` checks the object's system is in the world being read (bhkPhysicsSystem +0x18, then +0x18, as 0x141883ec0 does). One run of `coc Vault81Entry` stopped dead with its log ending at the console line, before that check and before `Update` stopped looking while `LoadingMenu` is up. Three runs after them were clean. It wasn't reproduced, so that's not proof they were the cause. A door or a coc has no PreLoadGame, so `g_gameLoading` doesn't cover them.
+
+**The grip's press.** `OwnsGrip` tells `Input.cpp` to keep the press from the game. It has to know before the press, or the game would see the first frame of it, so each hand looks for something every `iScanFrames`. The rest of the time the grip does what `[Input]` says, so the left grip is still VATS away from anything loose. A left hand on a gun's barrel is the two-handed grip, which wins. A right hand with a weapon out doesn't grab.
+
+**Proof.** Six teddy bears, in the log (`physics: form` for all six, `grab:` for the held one):
+
+| Run | Input | Result |
+|---|---|---|
+| `gb3` | Up 0.3 m | up 21.0 units, which is 0.3 x 70 |
+| `gb3` | Right 0.4 m | 28.0 units along the right, height unchanged |
+| `gb3` | Held still | 0.02 units from where it's wanted |
+| `gb3` | 2 m/s forward, grip released | 118 units a second, lands ahead. The five others move under 0.1 unit |
+| `gb9` | A touch at the default 14 units of reach | taken from 3.1 units, seen in the picture in both eyes |
+| `gb5` | `bEnabled=0`, same hand | not taken, only pushed |
+| `gc2`, `gc7` | Hand 24 units below the ground | the bear stays on the ground, within 0.2 units in height |
+| `gc2`, `gc7` | Hand 122 units below it | dropped after 0.40 s, as set |
+| `gc3` | Left hand takes it from the right | keeps the filter it first had, and gets it back after letting go |
+| `gc6` | Pointed at from 112 units | there in 0.22 s, which is 500 units a second, then follows the hand. Seen in the fist |
+
+After `gc2`'s drop, before velocity was set on a drop, the bear shot 77 units across the ground. Set to nothing it still moved 27 units, being pushed out of the ground.
+
+**Not done.** No outline on what would be taken, so a pull is blind apart from the tap on the controller. Hands don't shape to what they hold. Nothing here changes what's picked up by activating. Bodies, dead or alive, can't be taken. Only the first collision body is driven, so a thing made of several would trail the rest.
+
 ### Grips, adjust mode and melee
 
 Each weapon has a grip: pitch, yaw, roll, and an offset in metres, in the controller's axes. `[Hands] fGrip*` is the default for guns, `fMeleeGrip*` for swung
@@ -971,6 +1008,6 @@ Open, in the order to take them:
    stairs and slopes (foot height waits for phase 6's rays), an in-game way to set the body up (phase 8's settings menu), hiding the third-person
    hands' gloves in a selfie, capacitive thumb and finger touch on real controllers, power armor frames with parts missing, furniture, a head that looks like a cone in a selfie
    (brown taper with a dark band, no face, with `bHeadFollowsGaze` on or off; only seen in a selfie or with `bHideHead=0`, and normal in the game's own third person, so `bHeadFollowsGaze` isn't proven by a picture).
-5. Phase 6, under way. Done with faked controllers: rays, feet on the ground, two hands on a gun, hand and weapon bodies in Havok, a gun that stops at walls, melee that lands where it touches. Next: grab, a home for VATS. The laser sight is waiting for a way to draw it. Then manual reloads (7); OpenXR, single-pass stereo, settings menu, left-handed mode, release (8).
+5. Phase 6, under way. Done with faked controllers: rays, feet on the ground, two hands on a gun, hand and weapon bodies in Havok, a gun that stops at walls, melee that lands where it touches. Grab and pull done the same way (see "Grabbing"). Next: a home for VATS, if the left grip staying VATS away from anything loose doesn't do. The laser sight is waiting for a way to draw it. Then manual reloads (7); OpenXR, single-pass stereo, settings menu, left-handed mode, release (8).
 6. Smooth turn doesn't work. With `iSnapTurnDegrees=0` the right stick's x goes to the pad, but in one run on the real headset with a faked stick (`st0`, 0.5, 1 and -1) the player's heading never moved. Nothing in `src/` blocks the look input and the cause isn't found. The INI's "0 = the game's own smooth turning" isn't true until this is. Snap turn stays the default. `tools/t/turnrate.py` reads the rate and evenness of a turn from `bLogHeadLag`. Note that `build.sh --install` leaves an existing installed `NGVR.ini` alone; `testrun.sh` copies the repo's over it.
 6. A new prefix may need XAudio2, as in fo4-vr-plus `tools/setup_prefix.sh`.

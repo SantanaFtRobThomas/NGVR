@@ -165,6 +165,28 @@ namespace ngvr
         bool        meleeLog = false;
         bool        physicsLog = false;
         std::uint32_t physicsLogForm = 0;         // log where things of this base form are, for a test
+        bool        grabEnabled = true;           // [Grab] grip picks up a loose thing near the hand
+        float       grabReach = 14;               // units from the palm to the thing's surface, as near as a sphere says
+        float       grabPalm = 6;                 // units along the hand from the wrist
+        float       grabSearchMargin = 150;       // and how much further to look for a thing's reference, since a big thing's origin is far from its surface
+        float       grabMostKg = 40;              // heavier stays where it is
+        float       grabMostSpeed = 1000;         // units a second, at most
+        float       grabThrowSeconds = 0.1f;      // the throw is the average velocity over this long
+        float       grabThrowScale = 1;
+        float       grabThrowMost = 1400;         // units a second
+        float       grabBreak = 70;               // stuck further than this from the hand, in units
+        float       grabBreakSeconds = 0.4f;      // for this long, and it's dropped
+        float       grabLeaveSeconds = 0.3f;      // a thing let go passes through you for this long
+        bool        grabPull = true;              // a thing pointed at comes to the hand
+        float       grabPullReach = 420;          // units
+        float       grabPullDegrees = 6;          // how far off the line it can be
+        float       grabPullMostSpeed = 500;      // units a second
+        float       grabPullSeconds = 2;          // and it's let go if it hasn't arrived by then
+        float       grabPullArrive = 8;           // units from the palm counts as there
+        int         grabScanFrames = 6;           // how often to look for something in reach
+        bool        grabHaptics = true;
+        float       grabHapticSeconds = 0.03f, grabHapticStrength = 0.6f;
+        bool        grabLog = false;
         bool        twoHand = true;               // the left grip near the barrel holds a gun with both hands
         hands::TwoHandSettings twoHandSettings;   // the distances in units, from the INI's metres
         float       twoHandPalm = 6;              // the palm, ahead of the hand bone, in units

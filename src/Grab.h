@@ -1,0 +1,15 @@
+// Grab.h - grip picks up a loose thing near the hand, and letting go throws it. See HANDOFF, "Grabbing".
+#pragma once
+
+namespace ngvr::grab
+{
+    // Each frame, on the game's update thread, after the hands' bodies have moved.
+    void Update();
+
+    // This hand's grip is taken: it holds something, or would pick it up. Any thread. The game doesn't get the press then.
+    bool OwnsGrip(int a_side);
+
+    // A load empties the worlds behind our back, so nothing is held across one.
+    void OnLoadStarting();
+    void OnLoadDone();
+}

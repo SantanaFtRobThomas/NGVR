@@ -1,0 +1,488 @@
+// Grab.cpp - grip picks up a loose thing near the hand, and letting go throws it. See HANDOFF, "Grabbing".
+//
+// The thing stays the dynamic body it is, and each frame it's given the velocity that takes it to where the hand wants it. So it still stops at
+// walls and still pushes what it meets, which a keyframed body wouldn't. ROCK (GPL-3.0-only, Bruno Catani) holds things with a motor constraint on a
+// proxy body; nothing of that is used here. The offsets into hknpMotion are as ROCK reads them from the FO4VR binary's reflection table; this
+// game's own code gives the stride of 0x80 (0x141872c40), and each is checked in a running game by what it reads.
+#include "Grab.h"
+
+#include "Camera.h"
+#include "Config.h"
+#include "GrabLogic.h"
+#include "Hands.h"
+#include "Headset.h"
+#include "Rays.h"
+
+#include <atomic>
+
+namespace ngvr::grab
+{
+    namespace
+    {
+        namespace m = math;
+
+        constexpr float         kHavokPerUnit = 0.0142875f;   // 0x142468474, 2332645
+        constexpr std::uint32_t kNoBody = 0x7FFFFFFF;
+
+        // hknpMotion
+        constexpr std::ptrdiff_t kMotionCentre = 0x00;        // xyz in the world, w a mass factor
+        constexpr std::ptrdiff_t kMotionInverseMass = 0x26;   // an hkHalf, the last of four after the inverse inertia at 0x20
+        constexpr std::ptrdiff_t kMotionProperties = 0x38;    // a preset in its low byte
+
+        using Preset = RE::hknpMotionPropertiesId::Preset;
+
+        RE::hknpBSWorld* WorldOfPlayer()
+        {
+            auto* const me = RE::PlayerCharacter::GetSingleton();
+            auto* const cell = me ? me->GetParentCell() : nullptr;
+            auto* const world = cell ? cell->GetbhkWorld() : nullptr;
+            return world ? world->m_worldNP.get() : nullptr;
+        }
+
+        RE::hknpBody* BodyOf(RE::hknpWorld* a_world, std::uint32_t a_id)
+        {
+            auto* const bodies = *reinterpret_cast<RE::hknpBody**>(reinterpret_cast<std::byte*>(a_world) + 0x20);   // as bhkNPCollisionObject::Getbhk reads it
+            return bodies + a_id;
+        }
+
+        RE::hknpBodyId IdOf(std::uint32_t a_id) { RE::hknpBodyId id; id.m_value = a_id; return id; }
+
+        RE::hkVector4f ToHk(const m::Vec3& a_v) { return RE::hkVector4f{ a_v.x, a_v.y, a_v.z, 0 }; }
+
+        Xform InHavok(Xform a_x) { a_x.t = m::Scale(a_x.t, kHavokPerUnit); return a_x; }
+
+        Xform XformOf(const RE::hknpBody& a_body)
+        {
+            const auto& t = a_body.m_transform;
+            Xform out;
+            out.r = m::FromColumns(
+                { t.m_rotation.m_col[0][0], t.m_rotation.m_col[0][1], t.m_rotation.m_col[0][2] },
+                { t.m_rotation.m_col[1][0], t.m_rotation.m_col[1][1], t.m_rotation.m_col[1][2] },
+                { t.m_rotation.m_col[2][0], t.m_rotation.m_col[2][1], t.m_rotation.m_col[2][2] });
+            out.t = { t.m_translation[0], t.m_translation[1], t.m_translation[2] };
+            return out;
+        }
+
+        const std::byte* MotionOf(RE::hknpBSWorld* a_world, const RE::hknpBody& a_body)
+        {
+            return reinterpret_cast<const std::byte*>(a_world->AccessMotion(a_body.m_motionId));
+        }
+
+        m::Vec3 CentreOf(const std::byte* a_motion)
+        {
+            const auto* const f = reinterpret_cast<const float*>(a_motion + kMotionCentre);
+            return { f[0], f[1], f[2] };
+        }
+
+        std::uint32_t PresetOf(const std::byte* a_motion)
+        {
+            return *reinterpret_cast<const std::uint16_t*>(a_motion + kMotionProperties) & 0xFFu;
+        }
+
+        // There are more presets than CommonLib names: loose clutter here is 5. What isn't static and isn't one of these two is moving already.
+        bool IsAsleep(std::uint32_t a_preset)
+        {
+            return a_preset == std::to_underlying(Preset::kKeyframed) || a_preset == std::to_underlying(Preset::kFrozen);
+        }
+
+        // In kilograms, as Havok has it: a teddy bear reads 1, a 36-unit box 45. Something with no inverse mass is reported as too heavy to lift.
+        float MassOf(const std::byte* a_motion)
+        {
+            const float inverse = FromHalf(*reinterpret_cast<const std::int16_t*>(a_motion + kMotionInverseMass));
+            return inverse > 1e-6f ? 1.0f / inverse : 1e9f;
+        }
+
+        // What can be carried off, so that what isn't moving yet may be woken: things that can go in a pocket. Anything else already has to be dynamic.
+        bool Pocketable(RE::TESBoundObject* a_base)
+        {
+            switch (a_base->GetFormType()) {
+            case RE::ENUM_FORM_ID::kMISC: case RE::ENUM_FORM_ID::kWEAP: case RE::ENUM_FORM_ID::kARMO: case RE::ENUM_FORM_ID::kALCH:
+            case RE::ENUM_FORM_ID::kAMMO: case RE::ENUM_FORM_ID::kBOOK: case RE::ENUM_FORM_ID::kKEYM: case RE::ENUM_FORM_ID::kNOTE:
+                return true;
+            default:
+                return false;
+            }
+        }
+
+        // The collision object nearest the top of what the thing's made of.
+        RE::bhkNPCollisionObject* CollisionOf(RE::NiAVObject* a_object, int a_depth)
+        {
+            if (!a_object) return nullptr;
+            if (auto* const own = a_object->collisionObject.get()) {
+                if (auto* const np = netimmerse_cast<RE::bhkNPCollisionObject*>(own)) return np;
+            }
+            if (a_depth <= 0) return nullptr;
+            if (auto* const node = a_object->IsNode()) {
+                for (auto& child : node->children) {
+                    if (auto* const found = CollisionOf(child.get(), a_depth - 1)) return found;
+                }
+            }
+            return nullptr;
+        }
+
+        // What a reference's body is in this world, or none.
+        std::uint32_t BodyIdOf(RE::hknpWorld* a_world, RE::TESObjectREFR* a_ref, RE::bhkNPCollisionObject** a_collision = nullptr)
+        {
+            auto* const collision = CollisionOf(a_ref->Get3D(), 4);
+            if (!collision) return kNoBody;
+            // A body id is only a slot of its own world, and another cell's reference can be in another: bhkPhysicsSystem +0x18 is its hknpPhysicsSystem, whose +0x18 is the world (0x141883ec0).
+            const auto* const system = reinterpret_cast<const std::byte*>(collision->system.get());
+            if (!system) return kNoBody;
+            const auto* const instance = *reinterpret_cast<const std::byte* const*>(system + 0x18);
+            if (!instance || *reinterpret_cast<RE::hknpWorld* const*>(instance + 0x18) != a_world) return kNoBody;
+            RE::hknpBodyId id;
+            collision->GetBodyId(id);
+            if (id.m_value == kNoBody || BodyOf(a_world, id.m_value)->m_id.m_value != id.m_value) return kNoBody;
+            if (a_collision) *a_collision = collision;
+            return id.m_value;
+        }
+
+        struct Candidate
+        {
+            RE::TESObjectREFR* ref = nullptr;
+            std::uint32_t      body = kNoBody;
+            float              gap = 1e9f;   // units
+            bool               pulled = false;
+        };
+
+        // A loose thing that can be taken, and its body. Actors stay out of this for now, dead or alive.
+        std::uint32_t Takeable(RE::hknpBSWorld* a_world, RE::TESObjectREFR* a_ref)
+        {
+            static auto* const me = RE::PlayerCharacter::GetSingleton();
+            if (!a_ref || a_ref == me || a_ref->IsActor() || a_ref->IsDeleted() || a_ref->IsDisabled()) return kNoBody;
+            auto* const base = a_ref->GetObjectReference();
+            if (!base) return kNoBody;
+            const std::uint32_t id = BodyIdOf(a_world, a_ref);
+            if (id == kNoBody) return kNoBody;
+            const auto* const motion = MotionOf(a_world, *BodyOf(a_world, id));
+            const std::uint32_t preset = PresetOf(motion);
+            if (preset == std::to_underlying(Preset::kStatic) || (IsAsleep(preset) && !Pocketable(base))) return kNoBody;
+            return MassOf(motion) > GetSettings().grabMostKg ? kNoBody : id;
+        }
+
+        // What the hand points at: nearest the line, with nothing solid in the way.
+        Candidate Pointed(RE::hknpBSWorld* a_world, const m::Vec3& a_from, const m::Vec3& a_along, bool a_say)
+        {
+            const auto& s = GetSettings();
+            Candidate best;
+            auto* const tes = RE::TES::GetSingleton();
+            if (!tes) return best;
+            const float least = std::cos(s.grabPullDegrees * 0.017453292f);
+            const float roughly = std::cos(std::min(s.grabPullDegrees * 2.5f + 4.0f, 80.0f) * 0.017453292f);   // an object's origin isn't quite its centre
+            float nearest = least;
+            m::Vec3 centre{};
+            float radius = 0;
+            tes->ForEachReferenceInRange(RE::NiPoint3{ a_from.x, a_from.y, a_from.z }, s.grabPullReach, [&](RE::TESObjectREFR* a_ref) {
+                const auto next = RE::BSContainer::ForEachResult::kContinue;
+                if (!a_ref || Pointing(a_from, a_along, { a_ref->data.location.x, a_ref->data.location.y, a_ref->data.location.z }, s.grabPullReach * 1.2f) < roughly) return next;
+                const std::uint32_t id = Takeable(a_world, a_ref);
+                if (id == kNoBody) return next;
+                const m::Vec3 at = m::Scale(CentreOf(MotionOf(a_world, *BodyOf(a_world, id))), 1.0f / kHavokPerUnit);
+                const float how = Pointing(a_from, a_along, at, s.grabPullReach);
+                if (how > nearest) {
+                    nearest = how;
+                    best = { a_ref, id, m::Length(m::Sub(at, a_from)), true };
+                    centre = at;
+                    radius = FromHalf(BodyOf(a_world, id)->m_radiusOfComCenteredBoundingSphere.m_value) / kHavokPerUnit;
+                }
+                return next;
+            });
+            if (best.ref) {
+                // It's in the way of itself, if a ray can see it: what counts is something stopping the ray well short of the thing.
+                const auto hit = rays::Cast(a_from, centre, rays::kSight);
+                const bool blocked = hit.hit && m::Length(m::Sub(hit.point, centre)) > radius + 4.0f;
+                if (a_say) REX::INFO("grab: pointing from ({:.0f} {:.0f} {:.0f}) along ({:.2f} {:.2f} {:.2f}): {:08X} is {:.1f} degrees off{}", a_from.x, a_from.y, a_from.z, a_along.x, a_along.y, a_along.z, best.ref->GetFormID(), std::acos(std::min(nearest, 1.0f)) * 57.29578f, blocked ? ", with something in the way" : "");
+                if (blocked) best = {};
+            }
+            else if (a_say) REX::INFO("grab: pointing from ({:.0f} {:.0f} {:.0f}) along ({:.2f} {:.2f} {:.2f}): nothing there", a_from.x, a_from.y, a_from.z, a_along.x, a_along.y, a_along.z);
+            return best;
+        }
+
+        Candidate Nearest(RE::hknpBSWorld* a_world, const m::Vec3& a_palm, bool a_say = false)
+        {
+            const auto& s = GetSettings();
+            Candidate best;
+            int seen = 0, near = 0;
+            auto* const tes = RE::TES::GetSingleton();
+            if (!tes) return best;
+            const m::Vec3 palm = m::Scale(a_palm, kHavokPerUnit);
+            tes->ForEachReferenceInRange(RE::NiPoint3{ a_palm.x, a_palm.y, a_palm.z }, s.grabReach + s.grabSearchMargin, [&](RE::TESObjectREFR* a_ref) {
+                const auto next = RE::BSContainer::ForEachResult::kContinue;
+                const std::uint32_t id = Takeable(a_world, a_ref);
+                if (id == kNoBody) return next;
+                ++seen;
+                const auto& body = *BodyOf(a_world, id);
+                const auto* const motion = MotionOf(a_world, body);
+                const float gap = Gap(palm, CentreOf(motion), FromHalf(body.m_radiusOfComCenteredBoundingSphere.m_value)) / kHavokPerUnit;
+                if (gap > s.grabReach) return next;
+                ++near;
+                if (gap < best.gap) best = { a_ref, id, gap };
+                return next;
+            });
+            if (a_say) REX::INFO("grab: a press at ({:.0f} {:.0f} {:.0f}): {} loose things about, {} in reach", a_palm.x, a_palm.y, a_palm.z, seen, near);
+            return best;
+        }
+
+        struct Held
+        {
+            RE::ObjectRefHandle ref;
+            std::uint32_t       body = kNoBody;
+            const RE::hknpShape* shape = nullptr;
+            std::uint32_t       filter = 0;      // what it had before it was ours
+            std::uint32_t       ourFilter = 0;
+            Xform               inHand;          // in Havok's metres
+            Recent              recent;
+            m::Vec3             spin;
+            float               tooFarFor = 0;
+            bool                pulling = false;
+            float               pullLeft = 0;
+            bool Any() const { return body != kNoBody; }
+        };
+
+        // A thing just let go keeps out of the player's way for a moment, so that it doesn't start inside the hand and get batted away.
+        struct Leaving
+        {
+            std::uint32_t        body = kNoBody;
+            const RE::hknpShape* shape = nullptr;
+            std::uint32_t        filter = 0, ourFilter = 0;
+            float                until = 0;
+        };
+
+        std::mutex             g_mutex;   // Update can run on the load thread, as can the messages below
+        bool                   g_loading = false;
+        RE::hknpBSWorld*       g_world = nullptr;   // only compared
+        Held                   g_held[2];
+        std::vector<Leaving>   g_leaving;
+        std::atomic<bool>      g_owns[2]{ false, false };
+        bool                   g_wasDown[2]{ false, false };
+        bool                   g_inReach[2]{ false, false };
+        int                    g_scan[2]{ 0, 0 };
+
+        // What a press would take: what's in reach, or else what the hand points at.
+        Candidate LookFor(RE::hknpBSWorld* a_world, int a_side, const m::Vec3& a_palm, bool a_say)
+        {
+            const auto& s = GetSettings();
+            Candidate what = Nearest(a_world, a_palm, a_say);
+            if (what.ref || !s.grabPull) return what;
+            m::Vec3 from, along;
+            return hands::WorldPointing(a_side, from, along) ? Pointed(a_world, from, along, a_say) : what;
+        }
+
+        // The body is still in its slot, as it was when taken: a slot can be given to something else.
+        bool StillThere(RE::hknpWorld* a_world, std::uint32_t a_body, const RE::hknpShape* a_shape, std::uint32_t a_filter)
+        {
+            const auto* const body = BodyOf(a_world, a_body);
+            return body->m_id.m_value == a_body && body->m_shape == a_shape && body->m_collisionFilterInfo == a_filter;
+        }
+
+        void ForgetAll()
+        {
+            for (auto& held : g_held) held = {};
+            g_leaving.clear();
+            for (auto& owns : g_owns) owns = false;
+            for (auto& was : g_wasDown) was = false;
+        }
+
+        bool HandBusy(int a_side)
+        {
+            if (hands::Adjusting()) return true;
+            return a_side == 1 ? (hands::GunOut() || hands::SwungOut()) : hands::LeftGripOnGun();
+        }
+
+        void Take(RE::hknpBSWorld* a_world, int a_side, const Candidate& a_what, const Xform& a_hand, std::uint32_t a_group)
+        {
+            const auto& s = GetSettings();
+            auto& held = g_held[a_side];
+            std::uint32_t filter = BodyOf(a_world, a_what.body)->m_collisionFilterInfo;
+
+            // In the other hand already: it changes hands. Just let go: what it had before stays what it goes back to.
+            auto& other = g_held[1 - a_side];
+            if (other.body == a_what.body) { filter = other.filter; other = {}; g_owns[1 - a_side] = false; }
+            for (auto it = g_leaving.begin(); it != g_leaving.end(); ++it) {
+                if (it->body == a_what.body) { filter = it->filter; g_leaving.erase(it); break; }
+            }
+
+            RE::bhkNPCollisionObject* collision = nullptr;
+            if (BodyIdOf(a_world, a_what.ref, &collision) != a_what.body || !collision) return;
+            const std::uint32_t preset = PresetOf(MotionOf(a_world, *BodyOf(a_world, a_what.body)));
+            if (IsAsleep(preset)) collision->SetMotionType(Preset::kDynamic);
+
+            const std::uint32_t ours = InGroup(filter, a_group);
+            a_world->SetBodyCollisionFilterInfo(IdOf(a_what.body), ours);
+            a_world->ActivateBody(IdOf(a_what.body));
+
+            auto& body = *BodyOf(a_world, a_what.body);
+            const Xform thing = XformOf(body);
+            held = {};
+            held.ref = a_what.ref->GetHandle();
+            held.body = a_what.body;
+            held.shape = body.m_shape;
+            held.filter = filter;
+            held.ourFilter = ours;
+            held.inHand = HeldIn(InHavok(a_hand), thing);
+            const auto* const motion = MotionOf(a_world, body);
+            if (a_what.pulled) {
+                held.pulling = true;
+                held.pullLeft = s.grabPullSeconds;
+                const m::Vec3 inside = m::Mul(m::Transpose(thing.r), m::Sub(CentreOf(motion), thing.t));
+                held.inHand = ArrivingAt(held.inHand, inside, { s.grabPalm * kHavokPerUnit, 0, 0 });
+            }
+            REX::INFO("grab: hand {} {} {:08X}, base {:08X}, body {}, {:.1f} units from the hand, preset {} now {}, {:.2f} kg, filter {:#x} now {:#x}", a_side, a_what.pulled ? "pulls" : "took", a_what.ref->GetFormID(),
+                a_what.ref->GetObjectReference()->GetFormID(), a_what.body, a_what.gap, preset, PresetOf(motion), MassOf(motion), filter, ours);
+            if (s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(a_side, s.grabHapticSeconds, s.grabHapticStrength);
+        }
+
+        void Let(RE::hknpBSWorld* a_world, int a_side, bool a_throw, float a_now)
+        {
+            const auto& s = GetSettings();
+            auto& held = g_held[a_side];
+            if (!held.Any()) return;
+            if (StillThere(a_world, held.body, held.shape, held.ourFilter)) {
+                m::Vec3 v;
+                // Either way it's set: what it's been told last may be the top speed, pressing it into the floor, and that would go with it.
+                if (a_throw && !held.pulling) v = ThrowOf(held.recent.Velocity(s.grabThrowSeconds), s.grabThrowScale, s.grabThrowMost * kHavokPerUnit);
+                a_world->ActivateBody(IdOf(held.body));
+                a_world->SetBodyVelocity(IdOf(held.body), ToHk(v), ToHk(a_throw && !held.pulling ? held.spin : m::Vec3{}));
+                g_leaving.push_back({ held.body, held.shape, held.filter, held.ourFilter, a_now + s.grabLeaveSeconds });
+                REX::INFO("grab: hand {} let go of body {}{}, at {:.0f} units a second", a_side, held.body, a_throw ? "" : ", no throw", m::Length(v) / kHavokPerUnit);
+            }
+            held = {};
+        }
+
+        void Drive(RE::hknpBSWorld* a_world, int a_side, const Xform& a_hand, float a_dt, float a_now)
+        {
+            const auto& s = GetSettings();
+            auto& held = g_held[a_side];
+            auto ref = held.ref.get();
+            if (!ref || ref->IsDeleted() || ref->IsDisabled() || !StillThere(a_world, held.body, held.shape, held.ourFilter)) {
+                REX::INFO("grab: hand {} lost body {}: it's gone", a_side, held.body);
+                held = {};
+                return;
+            }
+            const auto& body = *BodyOf(a_world, held.body);
+            const Xform now = XformOf(body);
+            const Xform wanted = HeldAt(InHavok(a_hand), held.inHand);
+            const float distance = m::Length(m::Sub(wanted.t, now.t)) / kHavokPerUnit;
+            if (held.pulling) {
+                held.pullLeft -= a_dt;
+                if (distance <= s.grabPullArrive) {
+                    held.pulling = false;
+                    REX::INFO("grab: hand {} has body {} after {:.2f} s", a_side, held.body, s.grabPullSeconds - held.pullLeft);
+                }
+                else if (held.pullLeft <= 0) {
+                    REX::INFO("grab: hand {} gave up on body {}, still {:.0f} units away", a_side, held.body, distance);
+                    Let(a_world, a_side, false, a_now);
+                    return;
+                }
+            }
+            else if (LostHold(distance, s.grabBreak, a_dt, s.grabBreakSeconds, held.tooFarFor)) {
+                REX::INFO("grab: hand {} dropped body {}: {:.0f} units away for {:.2f} s", a_side, held.body, distance, held.tooFarFor);
+                Let(a_world, a_side, false, a_now);
+                return;
+            }
+            const m::Vec3 centre = CentreOf(MotionOf(a_world, body));
+            held.recent.Push(a_now, centre);
+            const auto v = Servo(centre, now, wanted, std::max(a_dt, 1e-3f), (held.pulling ? s.grabPullMostSpeed : s.grabMostSpeed) * kHavokPerUnit);
+            held.spin = v.angular;
+            a_world->ActivateBody(IdOf(held.body));
+            a_world->SetBodyVelocity(IdOf(held.body), ToHk(v.linear), ToHk(v.angular));
+            if (s.grabLog) {
+                static int s_said = 0;
+                if (++s_said % 30 == 0) {
+                    REX::INFO("grab: hand {} wants ({:.1f} {:.1f} {:.1f}), body at ({:.1f} {:.1f} {:.1f}), {:.2f} units off, ref at ({:.1f} {:.1f} {:.1f})", a_side,
+                        wanted.t.x / kHavokPerUnit, wanted.t.y / kHavokPerUnit, wanted.t.z / kHavokPerUnit, now.t.x / kHavokPerUnit, now.t.y / kHavokPerUnit, now.t.z / kHavokPerUnit, distance,
+                        ref->data.location.x, ref->data.location.y, ref->data.location.z);
+                }
+            }
+        }
+    }
+
+    bool OwnsGrip(int a_side) { return g_owns[a_side]; }
+
+    void OnLoadStarting()
+    {
+        std::scoped_lock lock(g_mutex);
+        g_loading = true;
+        ForgetAll();
+    }
+
+    void OnLoadDone()
+    {
+        std::scoped_lock lock(g_mutex);
+        g_loading = false;
+    }
+
+    void Update()
+    {
+        const auto& s = GetSettings();
+        if (!s.grabEnabled || !s.physicsEnabled) return;
+        std::scoped_lock lock(g_mutex);
+        if (g_loading) return;
+        auto* const me = RE::PlayerCharacter::GetSingleton();
+        auto* const world = WorldOfPlayer();
+        if (!me || !world) return;
+
+        // Through a door or a coc there's no PreLoadGame, and references are being made and freed all the while, so their 3D isn't to be read.
+        static const RE::BSFixedString s_loading{ "LoadingMenu" };
+        if (auto* const ui = RE::UI::GetSingleton(); !ui || ui->GetMenuOpen(s_loading)) { ForgetAll(); return; }
+
+        static const auto s_start = std::chrono::steady_clock::now();
+        const float now = std::chrono::duration<float>(std::chrono::steady_clock::now() - s_start).count();
+        static float s_last = now;
+        const float dt = now - s_last;
+        s_last = now;
+
+        if (world != g_world) {
+            if (g_world) REX::INFO("grab: a new world, so nothing's held");
+            ForgetAll();
+            g_world = world;
+        }
+
+        for (auto it = g_leaving.begin(); it != g_leaving.end();) {
+            if (now < it->until) { ++it; continue; }
+            if (StillThere(world, it->body, it->shape, it->ourFilter)) {
+                world->SetBodyCollisionFilterInfo(IdOf(it->body), it->filter);
+                if (s.grabLog) REX::INFO("grab: body {} has its filter {:#x} back", it->body, it->filter);
+            }
+            it = g_leaving.erase(it);
+        }
+
+        const std::uint32_t group = me->GetCollisionFilter().GetSystemGroup() << 16;
+        const Frame frame = GetLatestFrame();
+        for (int side = 0; side < 2; ++side) {
+            auto& held = g_held[side];
+            const bool down = (frame.hand[side].buttons & kGrip) != 0;
+            const bool was = g_wasDown[side];
+            g_wasDown[side] = down;
+
+            Xform hand;
+            const bool tracked = hands::WorldHand(side, hand);
+            const bool busy = HandBusy(side);
+            if (held.Any() && (!down || !tracked || busy)) {
+                Let(world, side, !down, now);
+                g_owns[side] = false;
+            }
+            if (!tracked || busy) { g_owns[side] = false; g_inReach[side] = false; continue; }
+            if (held.Any()) { Drive(world, side, hand, dt, now); g_owns[side] = held.Any(); continue; }
+
+            const m::Vec3 palm = hands::Apply(hand, { s.grabPalm, 0, 0 });
+            if (down && !was) {
+                // Looked at afresh on the press, whatever the last look said, since that may be a few frames old.
+                const Candidate what = LookFor(world, side, palm, true);
+                if (what.ref) { Take(world, side, what, hand, group); g_owns[side] = held.Any(); }
+                else g_owns[side] = false;
+                continue;
+            }
+            if (down) continue;   // held since before there was anything here: it stays the game's, and doesn't change hands halfway
+
+            // While it's up, whether a press would pick something up, so that the game doesn't see that press at all.
+            if (++g_scan[side] >= s.grabScanFrames) {
+                g_scan[side] = 0;
+                const bool reach = LookFor(world, side, palm, false).ref != nullptr;
+                if (reach && !g_inReach[side] && s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(side, s.grabHapticSeconds * 0.5f, s.grabHapticStrength * 0.5f);
+                g_inReach[side] = reach;
+                g_owns[side] = reach;
+            }
+        }
+    }
+}

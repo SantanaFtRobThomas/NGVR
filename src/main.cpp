@@ -15,6 +15,7 @@
 #include "UiSize.h"
 #include "Stereo.h"
 #include "Melee.h"
+#include "Grab.h"
 #include "Physics.h"
 
 F4SE_PLUGIN_VERSION = []() noexcept {
@@ -86,11 +87,13 @@ namespace
             REX::INFO("message: PreLoadGame");
             ngvr::g_gameLoading = true;
             ngvr::physics::OnLoadStarting();
+            ngvr::grab::OnLoadStarting();
             break;
         case F4SE::MessagingInterface::kPostLoadGame:
             REX::INFO("message: PostLoadGame");
             ngvr::g_gameLoading = false;
             ngvr::physics::OnLoadDone();
+            ngvr::grab::OnLoadDone();
             ngvr::DebugGameLoaded();
             if (ngvr::GetSettings().recentreOnLoad) ngvr::RequestRecentre();
             break;
@@ -98,6 +101,7 @@ namespace
             REX::INFO("message: NewGame");
             ngvr::g_gameLoading = false;
             ngvr::physics::OnLoadDone();
+            ngvr::grab::OnLoadDone();
             ngvr::DebugGameLoaded();
             if (ngvr::GetSettings().recentreOnLoad) ngvr::RequestRecentre();
             break;
