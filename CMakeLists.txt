@@ -49,7 +49,7 @@ target_compile_options(commonlibf4 PUBLIC /wd4200 /wd4201 /wd4324 /wd4702)
 # ---- NGVR.dll ----
 file(GLOB NGVR_SOURCES CONFIGURE_DEPENDS src/*.cpp)
 add_library(NGVR SHARED ${NGVR_SOURCES})
-target_include_directories(NGVR PRIVATE src extern/openvr/headers)
+target_include_directories(NGVR PRIVATE src extern/openvr/headers extern/streamline/include)
 target_link_libraries(NGVR PRIVATE commonlibf4 ${PROJECT_SOURCE_DIR}/extern/openvr/lib/win64/openvr_api.lib d3d11.lib dxgi.lib)  # d3dcompiler_47 is loaded at run time
 target_precompile_headers(NGVR PRIVATE src/PCH.h)
 target_compile_options(NGVR PRIVATE /W4 /WX)

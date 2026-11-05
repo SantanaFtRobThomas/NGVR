@@ -359,6 +359,10 @@ namespace ngvr
             s.logCamera = r.getBool("Debug", "bLogCamera", s.logCamera);
             s.dumpEverySeconds = r.getFloat("Debug", "fDumpEverySeconds", s.dumpEverySeconds);
             s.noTaaAlways = r.getBool("Debug", "bNoTAAAlways", s.noTaaAlways);
+            s.traceTaa = r.getBool("Debug", "bTraceTaa", s.traceTaa);
+            s.dlss = r.getBool("DLSS", "bEnable", s.dlss);
+            s.dlssFolder = r.getString("DLSS", "sFolder", s.dlssFolder);
+            s.dlssLogLevel = r.getInt("DLSS", "iLogLevel", s.dlssLogLevel);
             s.startupCommands = r.getString("Debug", "sStartupCommands", s.startupCommands);
             s.startupDelayFrames = r.getInt("Debug", "iStartupDelayFrames", s.startupDelayFrames);
             s.quitAfterSeconds = r.getFloat("Debug", "fQuitAfterSeconds", s.quitAfterSeconds);

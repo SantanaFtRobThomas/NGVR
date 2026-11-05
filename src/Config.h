@@ -34,6 +34,10 @@ namespace ngvr
         bool        logHeadLag = false;    // [Debug] log the head against the camera in the renderer's matrices
         bool        useEyeFrustum = true;  // each eye rendered with the headset's projection (0 = the game's own FOV, for tests)
         float       dumpEverySeconds = 0;  // after fDumpAfterSeconds, a flipbook at this interval
+        bool        dlss = false;          // [DLSS] start NVIDIA Streamline, if its DLLs are installed
+        std::string dlssFolder = "NGVR_Streamline";   // [DLSS] where they are, under Data/F4SE/Plugins
+        int         dlssLogLevel = 1;      // [DLSS] Streamline's log: 0 off, 1 errors and warnings, 2 everything
+        bool        traceTaa = false;      // [Debug] what the game's TAA pass has bound when it draws: the inputs DLSS needs
         bool        noTaaAlways = false;   // [Debug] TAA off in flat frames too, to compare one eye with stereo fairly
         bool        disableTAA = true;     // turn the game's temporal AA off while rendering stereo (its history smears between eyes)
         bool        depthOfField = false;         // the game's, which blurs what's close

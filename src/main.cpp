@@ -1,6 +1,7 @@
 // main.cpp - NGVR plugin entry: version data for F4SE, initialisation, and the F4SE message listener.
 #include "Camera.h"
 #include "Config.h"
+#include "Dlss.h"
 #include "ConfigLogic.h"
 #include "Debug.h"
 #include "GameState.h"
@@ -70,6 +71,7 @@ namespace
             REX::INFO("message: GameDataReady; Main {:p} hwnd {:p}, PlayerCamera {:p}, RendererData {:p} device {:p} swapchain {:p}",
                 static_cast<const void*>(main), main ? static_cast<void*>(main->hwnd) : nullptr, static_cast<const void*>(cam),
                 static_cast<const void*>(rd), rd ? static_cast<void*>(rd->device) : nullptr, rd ? static_cast<void*>(rd->renderWindow[0].swapChain) : nullptr);
+            if (rd) ngvr::dlss::OnDevice(reinterpret_cast<ID3D11Device*>(rd->device));
             ApplyGameSettings();
             ngvr::hands::OnGameData();
             ngvr::melee::InstallHooks();
@@ -118,6 +120,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     F4SE::GetMessagingInterface()->RegisterListener(OnMessage);
     // The headset is opened now, before the renderer exists, so its eye size is known when the render targets are made.
     ngvr::InitHeadset();
+    ngvr::dlss::Init();   // Streamline asks to start before the game's D3D calls
     ngvr::uisize::Install();
     ngvr::InstallRenderTargetHooks();
     ngvr::InstallInputHooks();

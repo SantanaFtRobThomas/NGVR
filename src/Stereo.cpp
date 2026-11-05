@@ -67,7 +67,10 @@ namespace ngvr
             const bool bgra = d.Format == DXGI_FORMAT_B8G8R8A8_UNORM || d.Format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB || d.Format == DXGI_FORMAT_B8G8R8A8_TYPELESS;
             const bool f11 = d.Format == DXGI_FORMAT_R11G11B10_FLOAT;
             const bool f16 = d.Format == DXGI_FORMAT_R16G16B16A16_FLOAT;
-            if (!rgba && !bgra && !f11 && !f16 && !r32) { REX::WARN("stereo: dump: format {} not handled", static_cast<int>(d.Format)); return false; }
+            const bool rg16f = d.Format == DXGI_FORMAT_R16G16_FLOAT, rg16u = d.Format == DXGI_FORMAT_R16G16_UNORM;   // motion vectors: 0.5 is still, one unit of 1/64 of the screen is full scale
+            const bool rg = rg16f || rg16u;
+            float rgMin[2]{ 1e9f, 1e9f }, rgMax[2]{ -1e9f, -1e9f }; double rgAbs[2]{};
+            if (!rgba && !bgra && !f11 && !f16 && !r32 && !rg) { REX::WARN("stereo: dump: format {} not handled", static_cast<int>(d.Format)); return false; }
             auto* staging = CloneLike(a_tex, 0, D3D11_USAGE_STAGING, D3D11_CPU_ACCESS_READ);
             if (!staging) return false;
             g_context->CopyResource(staging, a_tex);
@@ -94,6 +97,12 @@ namespace ngvr
                 for (UINT x = 0; x < w; ++x, dst += 3) {
                     if ((rgba || bgra) && a_alphaOnly) { dst[0] = dst[1] = dst[2] = src[3]; src += 4; }
                     else if (rgba || bgra) { dst[0] = rgba ? src[2] : src[0]; dst[1] = src[1]; dst[2] = rgba ? src[0] : src[2]; src += 4; }
+                    else if (rg) {
+                        std::uint16_t v[2]; std::memcpy(v, src, 4); src += 4;
+                        const float xy[2]{ rg16f ? half(v[0]) : v[0] / 65535.0f, rg16f ? half(v[1]) : v[1] / 65535.0f };
+                        for (int c = 0; c < 2; ++c) { rgMin[c] = std::min(rgMin[c], xy[c]); rgMax[c] = std::max(rgMax[c], xy[c]); rgAbs[c] += std::abs(xy[c]); }
+                        dst[2] = to8(0.5f + xy[0] * 32.0f); dst[1] = to8(0.5f + xy[1] * 32.0f); dst[0] = 128;
+                    }
                     else if (r32) {
                         float v; std::memcpy(&v, src, 4); src += 4;
                         dst[0] = dst[1] = dst[2] = to8(v);
@@ -107,6 +116,7 @@ namespace ngvr
                     }
                 }
             }
+            if (rg) REX::INFO("stereo: {}: x {:.5f} to {:.5f}, mean abs {:.6f}; y {:.5f} to {:.5f}, mean abs {:.6f}", a_path.filename().string(), rgMin[0], rgMax[0], rgAbs[0] / (w * h), rgMin[1], rgMax[1], rgAbs[1] / (w * h));
             g_context->Unmap(staging, 0);
             staging->Release();
             std::ofstream f(a_path, std::ios::binary);
@@ -945,6 +955,100 @@ namespace ngvr
 
     namespace
     {
+        // [Debug] bTraceTaa: the game's state at the TAA pass's draw call. The engine binds through a shadow state flushed at
+        // the draw, so this has to be read there. Virtual table of ID3D11DeviceContext: DrawIndexed 12, Draw 13.
+        using DrawIndexedFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, INT);
+        using DrawFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT);
+        DrawIndexedFn g_drawIndexedOld = nullptr;
+        DrawFn g_drawOld = nullptr;
+        bool g_inTaa = false;
+        int g_taaDrawsLogged = 0;
+
+        void TraceTaaDraw(ID3D11DeviceContext* a_ctx, const char* a_when)
+        {
+            const bool dump = g_dumpPending;
+            if (g_taaDrawsLogged >= 8 && !dump) return;
+            ++g_taaDrawsLogged;
+            auto describe = [&](ID3D11Resource* a_res, const std::string& a_label) {
+                ID3D11Texture2D* tex = nullptr;
+                if (!a_res || FAILED(a_res->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&tex))) || !tex) return;
+                D3D11_TEXTURE2D_DESC d{};
+                tex->GetDesc(&d);
+                int platform = -1;
+                if (auto* rd = RE::BSGraphics::GetRendererData()) {
+                    for (int i = 0; i < 101; ++i) {
+                        if (reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[i].texture) == tex) { platform = i; break; }
+                    }
+                }
+                REX::INFO("taa: eye {} {} {}: {}x{} format {} platform slot {} ({:p})", g_eyeIndex, a_when, a_label, d.Width, d.Height, static_cast<int>(d.Format), platform, static_cast<void*>(tex));
+                if (dump) DumpBmp(tex, DumpDir() / std::format("taa-e{}-{}-{}.bmp", g_eyeIndex, a_when, a_label));
+                tex->Release();
+            };
+            ID3D11ShaderResourceView* srv[8]{};
+            a_ctx->PSGetShaderResources(0, 8, srv);
+            ID3D11RenderTargetView* rtv[2]{};
+            ID3D11DepthStencilView* dsv = nullptr;
+            a_ctx->OMGetRenderTargets(2, rtv, &dsv);
+            D3D11_VIEWPORT vp{}; UINT vpCount = 1;
+            a_ctx->RSGetViewports(&vpCount, &vp);
+            REX::INFO("taa: eye {} {}: viewport {}x{} at {},{}", g_eyeIndex, a_when, vp.Width, vp.Height, vp.TopLeftX, vp.TopLeftY);
+            for (int i = 0; i < 8; ++i) {
+                if (!srv[i]) continue;
+                ID3D11Resource* res = nullptr;
+                srv[i]->GetResource(&res);
+                describe(res, std::format("srv{}", i));
+                if (res) res->Release();
+                srv[i]->Release();
+            }
+            for (int i = 0; i < 2; ++i) {
+                if (!rtv[i]) continue;
+                ID3D11Resource* res = nullptr;
+                rtv[i]->GetResource(&res);
+                describe(res, std::format("rtv{}", i));
+                if (res) res->Release();
+                rtv[i]->Release();
+            }
+            if (dsv) dsv->Release();
+        }
+        // Unbinds the render target to read it back: not needed, CopyResource reads a bound target.
+        void STDMETHODCALLTYPE HookedDrawIndexed(ID3D11DeviceContext* a_ctx, UINT a_count, UINT a_start, INT a_base)
+        {
+            if (g_inTaa) TraceTaaDraw(a_ctx, "before");
+            g_drawIndexedOld(a_ctx, a_count, a_start, a_base);
+            if (g_inTaa) TraceTaaDraw(a_ctx, "after");
+        }
+        void STDMETHODCALLTYPE HookedDraw(ID3D11DeviceContext* a_ctx, UINT a_count, UINT a_start)
+        {
+            if (g_inTaa) TraceTaaDraw(a_ctx, "before");
+            g_drawOld(a_ctx, a_count, a_start);
+            if (g_inTaa) TraceTaaDraw(a_ctx, "after");
+        }
+        REL::THookVFT<void(RE::ImageSpaceEffectTemporalAA*, void*, void*)>* g_taaRenderHook = nullptr;
+        void HookedTaaRender(RE::ImageSpaceEffectTemporalAA* a_self, void* a_a, void* a_b)
+        {
+            g_inTaa = true;
+            (*g_taaRenderHook)(a_self, a_a, a_b);
+            g_inTaa = false;
+        }
+        void InstallTaaTrace()
+        {
+            auto** vtable = *reinterpret_cast<void***>(g_context);
+            std::uint32_t oldProtect = 0;
+            if (!REX::W32::VirtualProtect(&vtable[12], sizeof(void*) * 2, 0x04 /*PAGE_READWRITE*/, &oldProtect)) { REX::ERROR("taa: can't hook the draw calls"); return; }
+            g_drawIndexedOld = reinterpret_cast<DrawIndexedFn>(vtable[12]);
+            g_drawOld = reinterpret_cast<DrawFn>(vtable[13]);
+            vtable[12] = reinterpret_cast<void*>(&HookedDrawIndexed);
+            vtable[13] = reinterpret_cast<void*>(&HookedDraw);
+            REX::W32::VirtualProtect(&vtable[12], sizeof(void*) * 2, oldProtect, &oldProtect);
+            static REL::THookVFT<void(RE::ImageSpaceEffectTemporalAA*, void*, void*)> hook{ "ImageSpaceEffectTemporalAA::Render", REL::Offset{ RE::VTABLE::ImageSpaceEffectTemporalAA[0].offset() }, 1, &HookedTaaRender };
+            g_taaRenderHook = &hook;
+            hook.Init();
+            REX::INFO("taa: trace {}", hook.Enable() ? "installed" : "FAILED");
+        }
+    }
+
+    namespace
+    {
         // TAA keeps one history; with two eyes through it per frame each eye reprojects the other's picture and smears.
         // Until each eye has its own history, [Stereo] bDisableTAA answers IsActive with false while stereo renders.
         REL::THookVFT<bool(RE::ImageSpaceEffectTemporalAA*)>* g_taaActiveHook = nullptr;
@@ -986,6 +1090,7 @@ namespace ngvr
         g_taaActiveHook = &taaHook;
         taaHook.Init();
         REX::INFO("stereo: TAA IsActive hook {}", taaHook.Enable() ? "installed" : "FAILED");
+        if (GetSettings().traceTaa) InstallTaaTrace();
         // DrawWorld::Render_PreUI (CommonLibF4 ID 2318321, 0x1421f9c90 in 1.11.240) has one caller, re/text.asm
         // `call 0x1421f9c90` at 0x140c3831a: the frame's world render, before the UI.
         if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
