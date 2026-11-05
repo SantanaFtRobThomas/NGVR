@@ -728,7 +728,14 @@ A test leaves `Fallout4Prefs.ini` differing from the backup only in `uPersistent
 
 On by default, for the user to judge. From the muzzle node along its +y, a ray as the game's line of sight goes (layer 41) out to 3500 units, and a beam to where it stops with a dot there. Hands works it out on the render thread once the gun's placed, so recoil, the two-handed grip and a gun pushed back from a wall all move it, and turns it from first-person space into tracking space with `GameToTrack`, the inverse of `TrackToGame` (tested both ways). It's drawn over the eye's picture with the HUD, the way the menu laser is, so nothing hides it: a hand between the eye and the beam doesn't cover it. The dot stays the same size to the eye at any distance (`FacingEye`, tested).
 
-Proof (`ls1`, against `ls0` with it off): with the gun held 10 degrees down, the log put the far end on a bush 5.7 m from the muzzle, and the stills have a red dot on that bush in both eyes, 60 px apart at 800 px. That's what the eyes' asymmetric frusta and a point at that distance predict (56 px plus 4). A faint beam runs from the muzzle to it. With it off, 1 or 2 stray red pixels, none there. In the headset: whether the dot's size and the beam's strength suit, and whether bullets land on the dot, which depends on where the game's projectile goes from (`HANDOFF`, "Shots from the muzzle").
+Proof (`ls1`, against `ls0` with it off): with the gun held 10 degrees down, the log put the far end on a bush 5.7 m from the muzzle, and the stills have a red dot on that bush in both eyes, 60 px apart at 800 px. That's what the eyes' asymmetric frusta and a point at that distance predict (56 px plus 4). A faint beam runs from the muzzle to it. With it off, 1 or 2 stray red pixels, none there. **Bullets land on the dot, aimed down too** (`tools/t/dn.sh`). The 10mm held 0.3 m below the head and 0.35 m ahead, the head looking down at where it points, a still before and after a pull of the trigger (this one rolled an automatic receiver: nine shots). Also the check for Daytripper4's `ProjectileDownwardAiming`, FO4VR's fix for "bullets collide at feet, if guns are aimed downward".
+
+| Run | Aim | Result |
+|---|---|---|
+| `dn1` | 60 degrees down, the dot on the road 1.1 m ahead | one cluster of holes, centred on the dot |
+| `dn2` | 85 degrees down, the dot 0.5 m ahead, by the feet | the holes on the dot |
+
+In the headset: whether the dot's size and the beam's strength suit, and whether bullets still land on it at range, where the game's cone of fire spreads them.
 
 ### Grips, adjust mode and melee
 
@@ -884,7 +891,7 @@ Don't compare brightness between frozen runs: the exposure a frozen picture land
 |---|---|---|
 | vrperfkit (`dxgi.dll`), CAS, 0.9 scale, fixed foveated | Its own log says "Mod features are currently not supported on Vulkan output", so under DXVK it does nothing | Nothing to bring over. Its foveation needs NVAPI's D3D11 VRS. The software version is the radial density mask already in the plan |
 | `fTAAPostSharpen=0.675`, `fTAAPostOverlay=0.675` in `Fallout4Custom.ini` | The game's own TAA sharpening, against defaults of 0.21 | Worth testing: it's one setting, and the blur complaint is open |
-| Daytripper4 | VR-only backports: ESL support, Creation Club, free build, book text. Plus a few VR fixes | The flat game has most of this natively. `ProjectileDownwardAiming` is worth a test with hand-aimed shots |
+| Daytripper4 | VR-only backports: ESL support, Creation Club, free build, book text. Plus a few VR fixes | The flat game has most of this natively. `ProjectileDownwardAiming` ("fixes bullets collide at feet, if guns are aimed downward") isn't needed: shots aimed 60 and 85 degrees down land on the sight's dot ("Laser sight") |
 | HighFPSPhysicsFixVR | Speed untied from frame rate | Already in NGVR, `bUntieSpeedFromFPS` |
 | Buffout 4 VR | As above | Nothing for frame rate |
 | `place.dll`, `placeinred_vr.dll` | Place anywhere, red placement, snap and outline toggles | Into the building plan, `docs/BASE-BUILDING.md` |
