@@ -236,6 +236,8 @@ namespace ngvr
             s.grabSearchMargin = r.getFloat("Grab", "fSearchMarginUnits", s.grabSearchMargin);
             s.grabMostKg = r.getFloat("Grab", "fMostKg", s.grabMostKg);
             s.grabMostSpeed = r.getFloat("Grab", "fMostUnitsPerSecond", s.grabMostSpeed);
+            s.grabLightKg = r.getFloat("Grab", "fLightKg", s.grabLightKg);
+            s.grabHeavyLeast = r.getFloat("Grab", "fHeavyLeast", s.grabHeavyLeast);
             s.grabThrowSeconds = r.getFloat("Grab", "fThrowSeconds", s.grabThrowSeconds);
             s.grabThrowScale = r.getFloat("Grab", "fThrowScale", s.grabThrowScale);
             s.grabThrowMost = r.getFloat("Grab", "fThrowMostUnitsPerSecond", s.grabThrowMost);

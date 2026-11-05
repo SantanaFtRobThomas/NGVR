@@ -133,6 +133,16 @@ namespace
         CHECK(t == 0);
     }
 
+    void Heavy()
+    {
+        CHECK(Near(HeavyShare(1, 10, 0.25f), 1));       // light: the full speed
+        CHECK(Near(HeavyShare(10, 10, 0.25f), 1));
+        CHECK(Near(HeavyShare(20, 10, 0.25f), 0.5f));   // twice as heavy, half as fast
+        CHECK(Near(HeavyShare(100, 10, 0.25f), 0.25f)); // never under the least
+        CHECK(Near(HeavyShare(100, 0, 0.25f), 1));      // 0 leaves weight out
+        CHECK(Near(HeavyShare(100, 10, 2), 1));         // a least over 1 is 1
+    }
+
     void Filters()
     {
         CHECK(InGroup(0x00123F04u, 0x00770000u) == 0x00773F04u);
@@ -151,6 +161,7 @@ int main()
     Pull();
     Throw();
     Lost();
+    Heavy();
     Filters();
     std::printf("grab tests passed\n");
     return 0;

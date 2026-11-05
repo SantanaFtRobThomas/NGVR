@@ -664,6 +664,16 @@ Letting go sets the velocity either way: the thing's average over `fThrowSeconds
 
 After `gc2`'s drop, before velocity was set on a drop, the bear shot 77 units across the ground. Set to nothing it still moved 27 units, being pushed out of the ground.
 
+**Weight.** Anything heavier than `fLightKg` (10) follows the hand at that much less of the top speed, in proportion to its mass, never under `fHeavyLeast` (0.25) of it, and turns that much slower too (`HeavyShare`, tested). So 20 kg follows at half speed and 40 kg at a quarter. A pull keeps its own speed, or a heavy one would run out of time before it arrived. `fLightKg=0` leaves weight out. Waving the hand 0.5 m side to side ten times a second, about 5 m/s (`tools/t/wt.sh`), sampled over the middle 2.6 s:
+
+| Run | Held | How far it trails the hand |
+|---|---|---|
+| `wt1` | Sanctuary's 45 kg crate, capped at 250 units a second | median 18 units, never caught up in 14 samples |
+| `wt0` | The same crate, `fLightKg=0`, 1000 units a second | median 0.07 units, caught up in 8 of 14 |
+| `wt2` | A 1 kg bear | median 0.25 units, caught up in 9 of 14 |
+
+How heavy should feel is for the headset.
+
 **The marker.** A dot on what a press of the grip would take, in reach or to be pulled, so you can tell which of several it is (`bMarker`, `fMarkerDegrees`, `fMarkerRed` to `fMarkerAlpha`; on by default, cyan, 0.6 degrees). The look that already runs every `iScanFrames` publishes the candidate's centre of mass in the game's world. Hands turns it into tracking space on the render thread the way it does the sight, and `Sight.cpp` draws it with the sight's dot code, over the picture, so nothing hides it. It goes when the hand holds something, is busy or untracked, or the grip's down. Out of first person, or on any other early return from Hands, neither the sight nor the markers are drawn; before this, the last beam would have hung where it was.
 
 | Run | Input | Result |

@@ -34,6 +34,14 @@ namespace ngvr::grab
         return physics::DriveTo(a_centre, a_now.r, centreWanted, a_wanted.r, a_dt, a_most);
     }
 
+    // How much of the top speed a held thing this heavy keeps: all of it up to a_lightKg, then less in proportion to its mass, never under a_least.
+    // a_lightKg of 0 leaves weight out.
+    inline float HeavyShare(float a_kg, float a_lightKg, float a_least)
+    {
+        if (a_lightKg <= 0 || a_kg <= a_lightKg) return 1;
+        return std::clamp(a_lightKg / a_kg, std::clamp(a_least, 0.0f, 1.0f), 1.0f);
+    }
+
     // How far a hand is from a body's surface, as near as a sphere round its centre of mass can say. Inside it counts as nothing.
     inline float Gap(const math::Vec3& a_palm, const math::Vec3& a_centre, float a_radius)
     {

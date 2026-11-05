@@ -206,6 +206,8 @@ namespace ngvr
         float       grabSearchMargin = 150;       // and how much further to look for a thing's reference, since a big thing's origin is far from its surface
         float       grabMostKg = 40;              // heavier stays where it is
         float       grabMostSpeed = 1000;         // units a second, at most
+        float       grabLightKg = 10;             // heavier than this follows the hand slower, in proportion
+        float       grabHeavyLeast = 0.25f;       // but never slower than this share of the top speed
         float       grabThrowSeconds = 0.1f;      // the throw is the average velocity over this long
         float       grabThrowScale = 1;
         float       grabThrowMost = 1400;         // units a second

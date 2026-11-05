@@ -490,15 +490,19 @@ namespace ngvr::grab
             }
             const m::Vec3 centre = CentreOf(MotionOf(a_world, body));
             held.recent.Push(a_now, centre);
-            const auto v = Servo(centre, now, wanted, std::max(a_dt, 1e-3f), (held.pulling ? s.grabPullMostSpeed : s.grabMostSpeed) * kHavokPerUnit);
+            // Heavy things lag: less of the top speed, and less of the turn each frame. A pull keeps its own speed, or a heavy one would run out of time.
+            const float share = held.pulling ? 1.0f : HeavyShare(MassOf(MotionOf(a_world, body)), s.grabLightKg, s.grabHeavyLeast);
+            auto v = Servo(centre, now, wanted, std::max(a_dt, 1e-3f), (held.pulling ? s.grabPullMostSpeed : s.grabMostSpeed * share) * kHavokPerUnit);
+            v.angular = m::Scale(v.angular, share);
             held.spin = v.angular;
             a_world->ActivateBody(IdOf(held.body));
             a_world->SetBodyVelocity(IdOf(held.body), ToHk(v.linear), ToHk(v.angular));
             if (s.grabLog) {
                 static int s_said = 0;
                 if (++s_said % 30 == 0) {
-                    REX::INFO("grab: hand {} wants ({:.1f} {:.1f} {:.1f}), body at ({:.1f} {:.1f} {:.1f}), {:.2f} units off, ref at ({:.1f} {:.1f} {:.1f})", a_side,
+                    REX::INFO("grab: hand {} wants ({:.1f} {:.1f} {:.1f}), body at ({:.1f} {:.1f} {:.1f}), {:.2f} units off at up to {:.0f} a second, ref at ({:.1f} {:.1f} {:.1f})", a_side,
                         wanted.t.x / kHavokPerUnit, wanted.t.y / kHavokPerUnit, wanted.t.z / kHavokPerUnit, now.t.x / kHavokPerUnit, now.t.y / kHavokPerUnit, now.t.z / kHavokPerUnit, distance,
+                        held.pulling ? s.grabPullMostSpeed : s.grabMostSpeed * share,
                         ref->data.location.x, ref->data.location.y, ref->data.location.z);
                 }
             }
