@@ -335,6 +335,26 @@ With the flag clear, `FUN_1421c8ee0` doesn't run during the eye renders, so `lod
 
 GPU at Sanctuary on the headset: SteamVR's "game's GPU work" 13.65 to 13.70 ms before, 13.77 to 13.91 after, against 13.89 at 72 Hz; its average application GPU 11.6 ms; 0 dropped, 0 reprojected in about 60 s. Doubling the vertical view barely moved it, so this is fill rate at 2624x2860 and not geometry. It's the case for DLSS on the wishlist. Busier cells have not been run at the true view.
 
+### How old the head's pose is (`bLateHeadPose`)
+
+The user felt it: moving the head, the camera lagged slightly. On a real headset every frame was drawn from the pose before the newest, and the compositor warped as if it had the newest, so nothing took the difference back out. The fake headset reads 0.03 frames behind, because its `WaitFrame` returns at once, which is why no test showed this.
+
+The world render starts about 0.3 ms after `WaitGetPoses` returns, so the game's update must have run before the pose arrived, during that wait, and it read the one before. `camera::PlaceCameraFromNewestPose`, on the render thread ahead of `hands::Update`, places the camera again from the newest pose. It writes no game state: a turn of the head goes on the player and the anchor only from the update, which takes up the same turn itself a frame later. Hands, body and HUD read `PlayYaw` and `PlayHeading` and the same frame, so they stay with the camera. They used to draw from the newest pose inside a camera a frame older; that should be better too, though it wasn't measured apart.
+
+Measured on the real headset with a fake head sweep, in the renderer's own matrices, 1500 frames each:
+
+| Measure | Off | On | Size of a frame |
+|---|---|---|---|
+| Turn, frames behind | 0.98 | 0.00 | 0.83 degrees at 60 degrees a second |
+| Slide, frames behind | 0.99 | 0.00 | 0.29 units at 0.3 m/s |
+| `bHeadingFollowsHead=0`, turn, frames behind | not run | 0.00 | 0.83 degrees |
+
+With a rifle out, on, on the real headset: two snap turns moved camera minus head by exactly 45 degrees and back, stick walking moved the player, and hands and gun stayed put in every flip (`shots/vr/fix/pg0.png`).
+
+Trap, found by that measure: the pose age read 0 while the renderer was still 0.98 frames behind, because the first version kept the heading from before the update's own turn. A serial only says which pose was picked up. Use `[Debug] bLogHeadLag=1`, `tools/t/headsweep.py yaw|slide START SECONDS` for `sFakeInput` and `tools/t/headlag.py LOG`, and run them on the real headset for the OpenXR backend.
+
+This takes one frame, 14 ms at 72 Hz, off what the game adds. ALVR's own delay is untouched: its reprojection in the headset covers turns, not a slide of the head. Not checked: whether anything is left that's ours, because the measure stops at the renderer's matrices. To separate that from ALVR, compare with another SteamVR game on the same stream.
+
 ### The first-person pass
 
 The arms and weapon are not drawn in world coordinates. `firstPerson3D` sits near the world origin (root at about (3 3 0), `RArm_Hand` about
@@ -591,7 +611,7 @@ The bare prompt, a `RolloverName_tf` that isn't blank, hasn't been seen: the cor
 
 ### Threads
 
-356 is the render thread (world render, Present, `hands::Update`). 584 is the game's update thread (camera update, XInput poll, console tasks, `TESObjectWEAP::Fire`). They take turns. Worker threads run job-list jobs such as the pick.
+356 is the render thread (world render, Present, `hands::Update`). 584 is the game's update thread (camera update, XInput poll, console tasks, `TESObjectWEAP::Fire`). They take turns, and on a real headset the update's turn is during the wait for the next pose (see "How old the head's pose is"). Worker threads run job-list jobs such as the pick.
 
 ### What else changed in input
 

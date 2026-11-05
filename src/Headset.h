@@ -35,6 +35,7 @@ namespace ngvr
     {
         Pose       head;
         Controller hand[2];   // 0 left, 1 right
+        std::uint64_t serial = 0;   // counts the frames handed over, so a user of one can tell how old it is
     };
 
     struct EyeInfo

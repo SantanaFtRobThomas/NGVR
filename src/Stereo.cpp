@@ -466,6 +466,29 @@ namespace ngvr
                 actor && avs && avs->health ? actor->GetActorValue(*avs->health) : -1.0f, me->data.location.x, me->data.location.y, me->data.location.z, me->data.angle.z * 57.29578f);
         }
 
+        // [Debug] bLogHeadLag: the head this frame against the camera the renderer's own matrices have, for 1500 frames from the 1000th. What was written
+        // to the camera proves nothing here: read it where it's used. tools/t/headlag.py turns a fake head's sweep into frames behind.
+        void LogHeadLag()
+        {
+            static int s_n = 0;
+            if (g_stereoFrames <= 1000 || s_n >= 1500 || !g_renderFrame.head.valid) return;
+            auto* const state = reinterpret_cast<char*>(RE::BSGraphics::State::GetSingleton());
+            auto* const base = *reinterpret_cast<char**>(state + 0x140);   // the renderer's cache of camera data: 0x250 each
+            const auto count = *reinterpret_cast<std::uint32_t*>(state + 0x150);
+            for (std::uint32_t i = 0; i < count; ++i) {
+                char* const e = base + i * 0x250;
+                if (*reinterpret_cast<RE::NiCamera**>(e + 0x238) != RE::Main::WorldRootCamera()) continue;
+                const auto* const dir = reinterpret_cast<const float*>(e + 0x40);   // ViewData::viewDir
+                const auto* const pos = reinterpret_cast<const float*>(e + 0x210);  // posAdjust
+                math::Mat3 hmd;
+                std::memcpy(hmd.m, g_renderFrame.head.rot, sizeof hmd.m);
+                ++s_n;
+                REX::INFO("headlag: pose {} camera {} head yaw {:.3f} x {:.4f} rendered heading {:.3f} at {:.3f} {:.3f}", g_renderFrame.serial, CameraFrameSerial(), math::Deg(math::TrackingYaw(hmd)), g_renderFrame.head.pos[0],
+                    math::Deg(math::HeadingOf(math::Vec3{ dir[0], dir[1], dir[2] })), pos[0], pos[1]);
+                return;
+            }
+        }
+
         void HookedRenderPreUI()
         {
             ++g_worldFrames;
@@ -484,7 +507,10 @@ namespace ngvr
             g_stereoFrame = s.stereo && hs && g_device;
             g_pollsAtWorldStart = InputPollCount();
             g_renderFrame = GetLatestFrame();
-            if (g_stereoFrame) hands::Update(g_renderFrame);
+            if (g_stereoFrame) {
+                PlaceCameraFromNewestPose();
+                hands::Update(g_renderFrame);
+            }
             body::Update();
             if (g_stereoFrame) handhud::Update();
             WatchActor();
@@ -509,6 +535,7 @@ namespace ngvr
             g_eyeIndex = 0;
             ApplyEye(0);
             (*g_renderHook)();
+            if (s.logHeadLag) LogHeadLag();
             const auto t1 = std::chrono::steady_clock::now();
             auto* renderer = RE::BSGraphics::Renderer::GetSingleton();
             if (s.stereoLockImagespace && renderer) renderer->Lock();

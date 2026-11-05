@@ -96,6 +96,11 @@ namespace ngvr
             if (!s_fired && std::chrono::duration<float>(now - s_since).count() >= s.recentreHoldSeconds) { s_fired = true; g_recentre = true; }
         }
 
+        std::atomic<std::uint64_t> g_cameraSerial{ 0 };   // the frame the camera was last placed from
+        float g_updateHeading = 0;   // the heading the last update left, with this frame's turn of the head in it
+
+        void PlaceCamera(RE::PlayerCamera* a_cam, const Frame& a_frame, float a_heading, bool a_fromUpdate);
+
         void ApplyHeadset(RE::PlayerCamera* a_cam)
         {
             const auto& s = GetSettings();
@@ -120,7 +125,23 @@ namespace ngvr
             const math::CameraAxes axes{ s.cameraForwardAxis, s.cameraUpAxis, s.cameraRightAxis };
             // The game's own look direction this frame gives the heading the headset's forward is laid onto.
             const math::Mat3 gameRot = ToMat(root->world.rotate);
-            float heading = math::HeadingOf(math::Mul(gameRot, math::AxisVec(axes.forward)));
+            PlaceCamera(a_cam, frame, math::HeadingOf(math::Mul(gameRot, math::AxisVec(axes.forward))), true);
+        }
+
+        // Puts the head on the camera. From the game's update, a turn of the head also turns the player and the anchor, and that's kept. From the
+        // render thread it's only for this picture, and the next update takes up the same turn itself.
+        void PlaceCamera(RE::PlayerCamera* a_cam, const Frame& a_frame, float a_heading, bool a_fromUpdate)
+        {
+            const auto& s = GetSettings();
+            const Pose pose = a_frame.head;
+            auto* root = a_cam->cameraRoot.get();
+            if (!pose.valid || !root) return;
+            g_cameraSerial = a_frame.serial;
+            math::Mat3 hmd;
+            std::memcpy(hmd.m, pose.rot, sizeof hmd.m);
+            const math::CameraAxes axes{ s.cameraForwardAxis, s.cameraUpAxis, s.cameraRightAxis };
+            float heading = a_heading;
+            math::PlayAnchor anchor = g_anchor;
 
             // Turning the head turns the player, and the anchor turns with it, so the view doesn't move for it: the game's forward is
             // where you look. Only walking around in first person: a menu or a scene has the heading to itself.
@@ -128,15 +149,19 @@ namespace ngvr
             const bool firstPerson = a_cam->currentState && a_cam->currentState->id.get() == RE::CameraState::kFirstPerson;
             if (s.headingFollowsHead && player && firstPerson && !panel::HoldsPlayer()) {
                 const float headYaw = math::TrackingYaw(hmd);
-                const float delta = math::WrapPi(headYaw - g_anchor.yaw);
-                player->data.angle.z = math::WrapPi(player->data.angle.z + delta);
-                g_anchor.yaw = headYaw;
+                const float delta = math::WrapPi(headYaw - anchor.yaw);
+                anchor.yaw = headYaw;
                 heading += delta;
+                if (a_fromUpdate) {
+                    player->data.angle.z = math::WrapPi(player->data.angle.z + delta);
+                    g_anchor.yaw = headYaw;
+                }
             }
-            g_playYaw = g_anchor.yaw;
+            if (a_fromUpdate) g_updateHeading = heading;   // goes with the anchor as it now stands
+            g_playYaw = anchor.yaw;
             g_playHeading = heading;
 
-            math::Gaze gz = math::GazeOf(math::Mul(math::RotY(g_anchor.yaw), hmd));
+            math::Gaze gz = math::GazeOf(math::Mul(math::RotY(anchor.yaw), hmd));
             const math::Mat3 turn = math::RotZ(-heading);
             gz.forward = math::Mul(turn, gz.forward);
             gz.up = math::Mul(turn, gz.up);
@@ -164,7 +189,7 @@ namespace ngvr
                 // Walking, the game has the root some way behind the player (23 units at a run in 1.11.240), and swaying with its animation:
                 // fine on a flat screen, but the view has to be over the body. In a scene or VATS, the game's place stands.
                 if (player && firstPerson) { at.x = player->data.location.x; at.y = player->data.location.y; }
-                s_applied = math::OffsetInWorld(g_anchor, pose.pos[0], pose.pos[2], heading, units);
+                s_applied = math::OffsetInWorld(anchor, pose.pos[0], pose.pos[2], heading, units);
                 at.x += s_applied.x; at.y += s_applied.y;
                 s_written = at;
             }
@@ -212,7 +237,16 @@ namespace ngvr
     float PlayYaw() { return g_playYaw; }
     float PlayHeading() { return g_playHeading; }
 
-    void SetLatestFrame(const Frame& a_frame) { std::scoped_lock l(g_poseMutex); g_frame = a_frame; }
+    void SetLatestFrame(const Frame& a_frame) { std::scoped_lock l(g_poseMutex); const auto n = g_frame.serial + 1; g_frame = a_frame; g_frame.serial = n; }
+    std::uint64_t CameraFrameSerial() { return g_cameraSerial.load(); }
+    void PlaceCameraFromNewestPose()
+    {
+        const auto& s = GetSettings();
+        auto* cam = RE::PlayerCamera::GetSingleton();
+        if (!s.headTracking || !s.lateHeadPose || !g_anchorSet || !cam) return;
+        const Frame frame = GetLatestFrame();
+        if (frame.serial != g_cameraSerial) PlaceCamera(cam, frame, g_updateHeading, false);
+    }
     Frame GetLatestFrame() { std::scoped_lock l(g_poseMutex); return g_frame; }
 
     bool InstallCameraHook()
