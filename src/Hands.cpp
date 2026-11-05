@@ -377,23 +377,40 @@ namespace ngvr::hands
 
     namespace
     {
-        // Settings turned off in memory. The game writes its prefs back out when it quits and from its settings menu, and that would keep NGVR's choice in the
-        // user's Fallout4Prefs.ini for good, flat play included. So they go back to what the file said for the length of the write.
-        struct TurnedOff
+        // Game settings NGVR changes in memory. The game writes its prefs back out when it quits and from its settings menu, and that would keep NGVR's
+        // choice in the user's Fallout4Prefs.ini for good, flat play included. So each goes back to what it was before NGVR changed it, for the length
+        // of the write. Kept raw, whatever its type: the value is the 8 bytes at +0x08 of a Setting, which CommonLib keeps private.
+        struct Kept
         {
-            RE::Setting* setting;
-            bool         was;
+            RE::Setting*  setting;
+            std::uint64_t before;
         };
-        std::vector<TurnedOff> g_turnedOff;
+        std::mutex                 g_keptMutex;
+        std::vector<Kept>          g_kept;
         REL::THookVFT<bool(void*)>* g_writePrefsHook = nullptr;
+        std::uint64_t& Raw(RE::Setting* a_setting) { return *reinterpret_cast<std::uint64_t*>(reinterpret_cast<std::byte*>(a_setting) + 0x08); }
         bool HookedWritePrefs(void* a_self)
         {
-            for (const auto& t : g_turnedOff) t.setting->SetBinary(t.was);
+            std::scoped_lock l(g_keptMutex);
+            std::vector<std::uint64_t> ours;
+            ours.reserve(g_kept.size());
+            for (const auto& k : g_kept) {
+                ours.push_back(Raw(k.setting));
+                Raw(k.setting) = k.before;
+            }
             const bool result = (*g_writePrefsHook)(a_self);
-            for (const auto& t : g_turnedOff) t.setting->SetBinary(false);
-            REX::INFO("camera: the game wrote its prefs, with {} settings back as the file had them", g_turnedOff.size());
+            for (std::size_t i = 0; i < g_kept.size(); ++i) Raw(g_kept[i].setting) = ours[i];
+            REX::INFO("camera: the game wrote its prefs, with {} settings back as they were before NGVR changed them", g_kept.size());
             return result;
         }
+    }
+
+    void KeepOutOfPrefs(RE::Setting* a_setting)
+    {
+        if (!a_setting) return;
+        std::scoped_lock l(g_keptMutex);
+        for (const auto& k : g_kept) if (k.setting == a_setting) return;   // the first change keeps what it was
+        g_kept.push_back({ a_setting, Raw(a_setting) });
     }
 
     void OnGameData()
@@ -401,6 +418,7 @@ namespace ngvr::hands
         if (const float near3 = GetSettings().nearUnits; near3 > 0) {
             if (auto* setting = RE::GetINISetting("fNearDistance:Display")) {
                 REX::INFO("camera: the near plane from {} to {} units", setting->GetFloat(), near3);
+                KeepOutOfPrefs(setting);
                 setting->SetFloat(near3);
             } else REX::WARN("camera: fNearDistance:Display not found");
         }
@@ -408,7 +426,7 @@ namespace ngvr::hands
         const auto turnOff = [](const char* a_name) {
             if (auto* setting = RE::GetINISetting(a_name)) {
                 REX::INFO("camera: {} was {}, now off", a_name, setting->GetBinary());
-                g_turnedOff.push_back({ setting, setting->GetBinary() });
+                KeepOutOfPrefs(setting);
                 setting->SetBinary(false);
             } else REX::WARN("camera: {} not found", a_name);
         };
@@ -440,12 +458,12 @@ namespace ngvr::hands
                 REX::INFO("camera: ambient occlusion off");
             }
         }
-        if (!g_turnedOff.empty()) {
-            // SettingCollection's slot 8 is WriteSettings.
+        {
+            // SettingCollection's slot 8 is WriteSettings. Always in: settings can be changed later, such as the cursor's by the laser.
             static REL::THookVFT<bool(void*)> hook{ "INIPrefSettingCollection::WriteSettings", REL::Offset{ RE::VTABLE::INIPrefSettingCollection[0].offset() }, 8, &HookedWritePrefs };
             g_writePrefsHook = &hook;
             hook.Init();
-            REX::INFO("camera: prefs write hook {}", hook.Enable() ? "installed" : "FAILED");
+            REX::INFO("camera: prefs write hook {}, {} settings kept out so far", hook.Enable() ? "installed" : "FAILED", g_kept.size());
         }
         LoadGrips();
         const auto& s = GetSettings();

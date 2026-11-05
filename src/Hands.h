@@ -3,6 +3,8 @@
 #include "Headset.h"
 #include "HandLogic.h"
 
+namespace RE { class Setting; }
+
 namespace ngvr::hands
 {
     // Hooks the weapon's launch. Before the game's first frame.
@@ -10,6 +12,9 @@ namespace ngvr::hands
 
     // When the game's forms have loaded: [Hands] bViewRecoil.
     void OnGameData();
+
+    // Before NGVR changes one of the game's settings in memory: the value it has now is what Fallout4Prefs.ini gets when the game writes it. Any thread.
+    void KeepOutOfPrefs(RE::Setting* a_setting);
 
     // Adjusting a weapon's grip with the sticks: the game gets nothing from the controllers meanwhile.
     bool Adjusting();

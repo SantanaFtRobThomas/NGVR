@@ -1,4 +1,5 @@
 #include "Panel.h"
+#include "Hands.h"
 #include "Blit.h"
 #include "Config.h"
 #include "MathLogic.h"
@@ -306,7 +307,7 @@ namespace ngvr::panel
             if (auto* mc = RE::MenuCursor::GetSingleton()) mc->allowGamepadCursorOverride = true;
             if (static bool once = false; !once) {
                 once = true;
-                if (auto* t = RE::GetINISetting("iGamepadCursorMouseOverride:Interface")) t->SetInt(0);
+                if (auto* t = RE::GetINISetting("iGamepadCursorMouseOverride:Interface")) { hands::KeepOutOfPrefs(t); t->SetInt(0); }
             }
         }
         g_laserFrom = PosOf(c.pose);

@@ -48,6 +48,7 @@ namespace
             const auto value = ngvr::config::trim(item.substr(eq + 1));
             auto* setting = RE::GetINISetting(name);
             if (!setting) { REX::WARN("game setting {}: the game has no such setting", name); continue; }
+            ngvr::hands::KeepOutOfPrefs(setting);
             float f = 0;
             int i = 0;
             bool ok = false;
