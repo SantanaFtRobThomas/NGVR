@@ -993,7 +993,7 @@ The question was whether shading the outer part of each eye at a lower density c
 | Sanctuary | 7.32, 7.32 ms | 6.08 to 6.17 ms | 6.09, 6.06 ms | 4.48 ms | 0.44 ms |
 | Vault 81 entry | 6.75, 6.82 ms | 4.68 ms | 5.48, 5.54 ms | 3.85 ms | 0.46 ms |
 
-Sanctuary at 64% turns CPU-bound: its present wait falls from 1.9 ms to 0. The Sanctuary right eye's G-buffer figure carries the `p.6cd0b` run-to-run split noted elsewhere (0.72 ms at 64% against the left eye's 0.93 for the same draws), so the left eye's is the safer one.
+Sanctuary at 64% turns CPU-bound: its present wait falls from 1.9 ms to 0. The two eyes' G-buffer passes match at full size (1.05 and 1.03 ms) but not at 64% (0.93 and 0.72 ms for the same draws), and why isn't known, so the table gives both eyes rather than one figure.
 
 Where that cost lies, per eye, for the 1.80 megapixels taken away (left eye, right eye):
 
