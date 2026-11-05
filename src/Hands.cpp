@@ -370,6 +370,27 @@ namespace ngvr::hands
 
     bool Adjusting() { return g_blockPad; }
 
+    namespace
+    {
+        // Settings turned off in memory. The game writes its prefs back out when it quits and from its settings menu, and that would keep NGVR's choice in the
+        // user's Fallout4Prefs.ini for good, flat play included. So they go back to what the file said for the length of the write.
+        struct TurnedOff
+        {
+            RE::Setting* setting;
+            bool         was;
+        };
+        std::vector<TurnedOff> g_turnedOff;
+        REL::THookVFT<bool(void*)>* g_writePrefsHook = nullptr;
+        bool HookedWritePrefs(void* a_self)
+        {
+            for (const auto& t : g_turnedOff) t.setting->SetBinary(t.was);
+            const bool result = (*g_writePrefsHook)(a_self);
+            for (const auto& t : g_turnedOff) t.setting->SetBinary(false);
+            REX::INFO("camera: the game wrote its prefs, with {} settings back as the file had them", g_turnedOff.size());
+            return result;
+        }
+    }
+
     void OnGameData()
     {
         if (const float near3 = GetSettings().nearUnits; near3 > 0) {
@@ -378,16 +399,24 @@ namespace ngvr::hands
                 setting->SetFloat(near3);
             } else REX::WARN("camera: fNearDistance:Display not found");
         }
-        // Depth of field blurs whatever's close, which in VR is your hands and your gun. In memory only: Fallout4Prefs.ini stays as it is.
+        // Depth of field blurs whatever's close, which in VR is your hands and your gun. In memory only: HookedWritePrefs keeps Fallout4Prefs.ini as it is.
         const auto turnOff = [](const char* a_name) {
             if (auto* setting = RE::GetINISetting(a_name)) {
                 REX::INFO("camera: {} was {}, now off", a_name, setting->GetBinary());
+                g_turnedOff.push_back({ setting, setting->GetBinary() });
                 setting->SetBinary(false);
             } else REX::WARN("camera: {} not found", a_name);
         };
         if (!GetSettings().depthOfField) turnOff("bDoDepthOfField:ImageSpace");
         if (!GetSettings().motionBlur) turnOff("bMBEnable:ImageSpace");
         if (!GetSettings().godRays) turnOff("bVolumetricLightingEnable:Display");
+        if (!g_turnedOff.empty()) {
+            // SettingCollection's slot 8 is WriteSettings.
+            static REL::THookVFT<bool(void*)> hook{ "INIPrefSettingCollection::WriteSettings", REL::Offset{ RE::VTABLE::INIPrefSettingCollection[0].offset() }, 8, &HookedWritePrefs };
+            g_writePrefsHook = &hook;
+            hook.Init();
+            REX::INFO("camera: prefs write hook {}", hook.Enable() ? "installed" : "FAILED");
+        }
         LoadGrips();
         const auto& s = GetSettings();
         auto* handler = RE::TESDataHandler::GetSingleton();
