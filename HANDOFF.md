@@ -355,6 +355,20 @@ Trap, found by that measure: the pose age read 0 while the renderer was still 0.
 
 This takes one frame, 14 ms at 72 Hz, off what the game adds. ALVR's own delay is untouched: its reprojection in the headset covers turns, not a slide of the head. Not checked: whether anything is left that's ours, because the measure stops at the renderer's matrices. To separate that from ALVR, compare with another SteamVR game on the same stream.
 
+### Render size, the stream and sharpness
+
+The user, in the headset: stretching at the very edges of the view when moving fast, and blurry even at the menu.
+
+**Over budget in real play.** The user's own session (`shots/dumps/user-play-1.log`, out in the world, head moving): frame 14.62 ms median, 68 fps; SteamVR's GPU work 14.40 ms median and 15.92 at most, against 13.89 at 72 Hz. SteamVR's summary for that same session says 0 dropped, 0 reprojected, so that summary can't be taken as evidence on this ALVR setup, and earlier statements here that lean on it are weaker than they read. A still headset at Sanctuary sits right at the limit and hides this.
+
+**Render size.** SteamVR asks for 2624x2860, but ALVR's stream carries 2144x2337 (`transcoding_view_resolution` Absolute 2144 in `~/.config/alvr/session.json`), so a third of the pixels were being thrown away on the way. `[Stereo] fRenderScale=0.817` renders at the stream's size. Same view, real headset: GPU work 13.85 to 10.9 ms, application GPU 11.45 to 9.22 ms. That number belongs to this machine's ALVR settings: before release the default should come from the runtime, or go back to 1. Fake headset tests now run at 1307x1307, so pass `fRenderScale=1` to compare with figures from before this (744 and 695 pixels per tangent, for instance). `build.sh --install` doesn't replace an existing installed INI.
+
+**Not measured:** whether this removes the stretching or changes the sharpness, or how it trades against jagged edges with TAA off. The display captures for it were black, with the headset off the head, so that's the user's call. `tools/t/sharp.py QUEST.png` is written for it and has never had a live picture to read.
+
+**The stream, untouched, as it's the user's and serves their other games:** H.264, 75 Mbps constant, NVENC preset P1, and foveated encoding with an edge ratio of 4 by 5 outside a centre of 0.45 by 0.4. Those are the first suspects for both the softness and the smear at the edges, along with ALVR showing an older frame turned to the current head, which runs out of picture at the edge. That's reasoning, not measurement.
+
+**Menus.** They're drawn at the window's size, 1280x720 (`iSize` in Fallout4Prefs.ini), and go on a panel covering about 1415 display pixels across. Raising the window should help, but at 1920x1080 in a nested run, where it clamps to 1920x1060, a black bar lies across the bottom of the main menu, as in `shots/vr/fix/menus2.png`. It isn't there at 720p. The cause isn't known, nor whether the clamp is part of it, so the window stays at 720p. The panel samples with no mips, so a much bigger window could shimmer too.
+
 ### The first-person pass
 
 The arms and weapon are not drawn in world coordinates. `firstPerson3D` sits near the world origin (root at about (3 3 0), `RArm_Hand` about
