@@ -21,12 +21,13 @@ cp NGVR.ini "$INI"
 restore_ini() { cp NGVR.ini "$INI"; }
 trap restore_ini EXIT
 set_key() {   # KEY or Section.KEY; a bare key found in more than one section stops the run, since it would change them all. So does a key NGVR.ini doesn't have, which sed would quietly skip.
+    local v; v=$(printf '%s' "$2" | sed -e 's/[\\&|]/\\&/g')   # a value may hold | or &, which sed below would read as its own
     case "$1" in
         *.*) sed -n "/^\[${1%.*}\]/,/^\[/p" "$INI" | grep -q "^${1##*.}=" || { echo "NGVR.ini has no $1: the run would ignore it" >&2; exit 2; }
-             sed -i "/^\[${1%.*}\]/,/^\[/ s|^${1##*.}=.*|${1##*.}=$2|" "$INI" ;;
+             sed -i "/^\[${1%.*}\]/,/^\[/ s|^${1##*.}=.*|${1##*.}=$v|" "$INI" ;;
         *) [ "$(grep -c "^$1=" "$INI")" -eq 0 ] && { echo "NGVR.ini has no $1: the run would ignore it" >&2; exit 2; }
            [ "$(grep -c "^$1=" "$INI")" -gt 1 ] && { echo "$1 is in more than one section: say Section.$1" >&2; exit 2; }
-           sed -i "s|^$1=.*|$1=$2|" "$INI" ;;
+           sed -i "s|^$1=.*|$1=$v|" "$INI" ;;
     esac
 }
 set_key bFakeHeadset 1

@@ -165,6 +165,33 @@ namespace ngvr
         bool        meleeLog = false;
         bool        physicsLog = false;
         std::uint32_t physicsLogForm = 0;         // log where things of this base form are, for a test
+        bool        reloadEnabled = true;         // [Reload] magazines and slides by hand
+        std::string reloadWeapons = "*";          // which guns, as form ids in hex, or * for any with the parts
+        std::string reloadSkipWeapons = "E5881";  // left to the game's reload whatever else says
+        std::string reloadEject = "RightA";       // the button that drops the magazine, with nothing to activate
+        bool        reloadKeepCount = true;       // a gun comes back as it was put away
+        bool        reloadExtraRound = true;      // a chambered round takes no place in the magazine
+        bool        reloadDryFire = true;         // the trigger on an empty gun clicks
+        float       reloadTapSeconds = 0.4f;      // how long the button can be held and still eject
+        float       reloadInsertCm = 11;          // how near the well a magazine seats
+        float       reloadPalm = 6;               // units along the hand from the wrist
+        float       reloadHeldLiftCm = 0;         // the magazine above the palm
+        float       reloadSlideReachCm = 20;      // how near the slide the palm takes it
+        float       reloadSlideGraceSeconds = 0.4f;   // how long before reaching it the grip can have been pressed
+        float       reloadSlideTravelCm = 4;      // how far the slide moves
+        float       reloadRackShare = 0.9f;       // how much of that counts as right back
+        float       reloadDropSeconds = 3;        // how long a dropped magazine stays
+        float       reloadGuideCm = 50;           // ticks in the hand from this far out of the well
+        float       reloadShoulderForwardCm = 10; // where a fresh magazine is: no further forward than this from the head
+        float       reloadShoulderBelowCm = 35;   // no further below
+        float       reloadShoulderSideCm = 60;    // and no further to either side
+        std::string reloadSounds = "C7D61,C7D62,C7D63,C7D64";   // magazine out, in, slide back, home
+        std::string reloadSoundTake = "347DF";    // taking a magazine
+        std::string reloadGunSounds;              // each gun's own: form:out,in,back,home|...
+        bool        reloadHaptics = true;
+        float       reloadHapticSeconds = 0.03f;
+        float       reloadHapticStrength = 0.8f;
+        bool        reloadLog = false;
         bool        grabEnabled = true;           // [Grab] grip picks up a loose thing near the hand
         float       grabReach = 14;               // units from the palm to the thing's surface, as near as a sphere says
         float       grabPalm = 6;                 // units along the hand from the wrist
@@ -318,6 +345,7 @@ namespace ngvr
         bool        dumpBody = false;      // the player's third- and first-person models into the log at the flipbook's frames
         bool        dumpHudMovie = false;  // the HUD movie's display tree into the log at each flipbook frame
         std::string watchActor;            // hex reference id, or nearest, logged once a second: where it is and its health
+        std::string timedCommands;         // seconds since the game loaded:command, with | between them
         std::string laterCommands;         // a second batch, for what needs the first batch to have taken effect (equipping what was added)
         float       laterDelaySeconds = 6;
     };

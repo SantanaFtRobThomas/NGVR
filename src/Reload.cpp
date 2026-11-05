@@ -1,0 +1,610 @@
+// Reload.cpp - magazines and slides by hand. See HANDOFF, "Manual reloads".
+//
+// The rules are ReloadLogic.h. How this reads them follows VRReload (the same author's FO4VR mod), with ROCK's weapon parts replaced by the scene graph. There's no animation to fight here:
+// with the game's reload stopped, nothing else moves a magazine.
+//
+// Threads, as Physics does it: the rules, the count and the sounds run on the game's update thread, from where the controllers have the hands. The nodes are written on the render thread once the hands are
+// placed, from what's published here, so what's in the left hand follows it exactly.
+#include "Reload.h"
+
+#include "BoneTree.h"
+#include "Camera.h"
+#include "Config.h"
+#include "Grab.h"
+#include "Hands.h"
+#include "Headset.h"
+#include "ReloadLogic.h"
+
+#include <atomic>
+#include <mutex>
+
+namespace ngvr::reload
+{
+    namespace
+    {
+        namespace m = math;
+        using hands::Xform;
+
+        constexpr float kUnitsPerCm = 0.7f;
+        constexpr float kGravity = 686.0f;       // 9.8 m/s^2 in units
+        constexpr float kHiddenScale = 0.001f;
+        constexpr float kSettleSeconds = 3.0f;   // how long after a draw the game may yet refill the gun
+        constexpr float kZeroedSeconds = 0.5f;   // how long a gun emptied at once is given to be put away
+        constexpr int   kMeasureFrames = 10;     // the parts are measured this long after the gun appears, by when it's been placed
+
+        // PlayerControls::DoAction's actions, from DEFAULT_OBJECT.
+        constexpr int kActionFireEmpty = 0x75;
+
+        // What the render thread found.
+        struct Parts
+        {
+            std::uint32_t serial = 0;
+            bool          measured = false, complete = false;
+            Xform         magazine, bolt;   // on the frame WorldWeapon gives: +y to the muzzle
+        };
+
+        // Where the render thread is to put them.
+        enum class Shown { kInPlace, kHidden, kHeld, kFalling };
+        struct Wanted
+        {
+            std::uint32_t serial = 0;
+            Shown         magazine = Shown::kInPlace;
+            Xform         falling;    // in the world
+            float         pull = 0;   // how far back the slide is, in units
+        };
+
+        std::mutex        g_mutex;
+        Parts             g_parts;
+        Wanted            g_wanted;
+        std::atomic<bool> g_block{ false }, g_owns{ false }, g_loading{ false };
+        std::atomic<int>  g_blocked{ 0 };
+
+        // The game thread's.
+        struct KeptGun
+        {
+            Kept         kept;
+            RE::TESAmmo* ammo = nullptr;
+        };
+        std::unordered_map<std::uint32_t, KeptGun> g_kept;
+        Gun           g_gun;
+        Tap           g_tap;
+        Slide         g_slide;
+        Fall          g_fall;
+        Xform         g_fallWorld;
+        std::uint32_t g_serial = 0, g_form = 0;
+        RE::TESAmmo*  g_ammo = nullptr;
+        int           g_capacity = 0;
+        bool          g_manual = false;
+        Sounds        g_sounds;
+        std::uint32_t g_soundTake = 0;
+        bool          g_gripWas = false, g_gripFromHeld = false, g_latched = false;
+        float         g_zeroed = 0;
+        float         g_gripAge = 1000, g_slideGrabAt = 0, g_settle = 0, g_guide = 0, g_logClock = 0;
+        int           g_said = -1;
+
+        RE::BGSEquipIndex EquipIndex()
+        {
+            // What the game's own fire and reload paths pass: 0x1430f9f80.
+            static REL::Relocation<std::uint32_t*> s_index{ REL::ID{ 4797725 } };
+            RE::BGSEquipIndex out;
+            out.index = *s_index;
+            return out;
+        }
+
+        // The gun in the hand, as the player's process has it.
+        struct Equipped
+        {
+            RE::TESObjectWEAP*               form = nullptr;
+            RE::TESObjectWEAP::InstanceData* instance = nullptr;
+        };
+        Equipped EquippedGun(RE::PlayerCharacter* a_player)
+        {
+            Equipped out;
+            auto* const process = a_player->currentProcess;
+            auto* const data = process ? process->middleHigh : nullptr;
+            if (!data) return out;
+            const auto index = EquipIndex().index;
+            RE::BSAutoLock lock{ data->equippedItemsLock };
+            for (auto& item : data->equippedItems) {
+                if (item.equipIndex.index != index || !item.item.object) continue;
+                out.form = item.item.object->As<RE::TESObjectWEAP>();
+                if (out.form) out.instance = static_cast<RE::TESObjectWEAP::InstanceData*>(item.item.instanceData.get());
+                break;
+            }
+            return out;
+        }
+
+        // As the game plays a weapon's dry fire: 0x1408288e0.
+        void Play(RE::BGSSoundDescriptorForm* a_sound)
+        {
+            auto* const audio = RE::BSAudioManager::GetSingleton();
+            if (!a_sound || !audio) return;
+            RE::BSSoundHandle handle;
+            const bool played = audio->GetSoundHandle(handle, a_sound, 0.0f, 0x10, nullptr) && handle.Play();
+            if (GetSettings().reloadLog) REX::INFO("reload: sound {:X}: {}", a_sound->GetFormID(), played ? "playing" : "failed");
+        }
+
+        void Play(std::uint32_t a_form)
+        {
+            if (a_form == 0 || a_form == kUnset) return;
+            auto* const sound = RE::TESForm::GetFormByID<RE::BGSSoundDescriptorForm>(a_form);
+            if (!sound) { REX::WARN("reload: {:X} isn't a sound", a_form); return; }
+            Play(sound);
+        }
+
+        void Pulse(int a_side, float a_share)
+        {
+            const auto& s = GetSettings();
+            if (!s.reloadHaptics) return;
+            if (auto* const headset = GetHeadset()) headset->Haptic(a_side, s.reloadHapticSeconds, std::clamp(s.reloadHapticStrength * a_share, 0.0f, 1.0f));
+        }
+
+        // There's something for the activate button to do: what the game's own activate reads (0x1409942b0, in DoAction and ReadyWeaponHandler).
+        bool SomethingToActivate()
+        {
+            using Fn = std::uint32_t*(void*, std::uint32_t*);
+            static REL::Relocation<Fn*>    s_target{ REL::ID{ 2219544 } };
+            static REL::Relocation<void**> s_caster{ REL::ID{ 4797738 } };
+            if (!*s_caster) return false;
+            RE::ObjectRefHandle handle;
+            s_target(*s_caster, reinterpret_cast<std::uint32_t*>(&handle));
+            return static_cast<bool>(handle.get());
+        }
+
+        void Publish(Wanted a_wanted)
+        {
+            a_wanted.serial = g_serial;
+            std::scoped_lock l(g_mutex);
+            g_wanted = a_wanted;
+        }
+
+        void KeepGun()
+        {
+            if (GetSettings().reloadKeepCount && g_manual && g_serial && g_gun.weapon == g_serial) g_kept[g_form] = { Keep(g_gun), g_ammo };
+        }
+
+        void Forget()
+        {
+            KeepGun();
+            if (g_serial && GetSettings().reloadLog) REX::INFO("reload: gun put away");
+            g_serial = 0;
+            g_form = 0;
+            g_ammo = nullptr;
+            g_manual = false;
+            g_slide = {};
+            g_fall = {};
+            g_tap = {};
+            g_block = false;
+            g_owns = false;
+            g_latched = false;
+            Update(g_gun, Frame{});
+            Publish({});
+        }
+
+        void Discover(RE::PlayerCharacter* a_player, const Parts& a_parts)
+        {
+            const auto& s = GetSettings();
+            KeepGun();
+            g_serial = a_parts.serial;
+            const auto equipped = EquippedGun(a_player);
+            g_form = equipped.form ? equipped.form->GetFormID() : 0;
+            g_capacity = equipped.instance ? equipped.instance->ammoCapacity : 0;
+            g_ammo = a_player->GetCurrentAmmo(EquipIndex());
+            if (!g_ammo && equipped.instance) g_ammo = equipped.instance->ammo;
+            g_manual = s.reloadEnabled && a_parts.complete && g_capacity > 0 && g_ammo && Manual(s.reloadWeapons, s.reloadSkipWeapons, g_form);
+            g_block = g_manual;
+            REX::INFO("reload: weapon {:08X}: {} its parts, capacity {}, ammo {:08X}, equip index {}: {}", g_form, a_parts.complete ? "has" : "lacks some of", g_capacity, g_ammo ? g_ammo->GetFormID() : 0, EquipIndex().index,
+                g_manual ? "by hand" : "the game's reload");
+            if (a_parts.complete) {
+                const auto& w = a_parts.magazine.t;
+                const auto& b = a_parts.bolt.t;
+                REX::INFO("reload:   on the gun, the well's at ({:.1f} {:.1f} {:.1f}) and the slide at ({:.1f} {:.1f} {:.1f})", w.x, w.y, w.z, b.x, b.y, b.z);
+            }
+            if (g_manual) {
+                g_sounds = SoundsFrom(s.reloadSounds, {});
+                g_soundTake = FormOf(s.reloadSoundTake);
+                if (const auto table = GunSounds(s.reloadGunSounds, g_sounds); table.contains(g_form)) g_sounds = table.at(g_form);
+            }
+        }
+
+        // ---- The game's reload ----
+        // Each of the places that starts one calls PlayerControls::DoAction (0x140dda940) with the reload action. See HANDOFF for which is which.
+        using DoActionFn = bool(void*, int, int);
+
+        template <int N>
+        REL::THook<DoActionFn>* g_site = nullptr;
+
+        template <int N>
+        bool StopReload(void* a_controls, int a_action, int a_how)
+        {
+            if (!g_block) return (*g_site<N>)(a_controls, a_action, a_how);
+            if (GetSettings().reloadLog) REX::INFO("reload: the game's reload stopped at site {}", N);
+            ++g_blocked;
+            return true;
+        }
+
+        // The last round's gone, and the game reloads by itself: straight away, or after a delay on a timer. These two go straight to the action (0x140dc0250), not through DoAction.
+        using RunActionFn = bool(void*);
+
+        template <int N>
+        REL::THook<RunActionFn>* g_run = nullptr;
+
+        template <int N>
+        bool StopRun(void* a_action)
+        {
+            if (!g_block) return (*g_run<N>)(a_action);
+            if (GetSettings().reloadLog) REX::INFO("reload: the game's own reload after the last round stopped at site {}", N);
+            ++g_blocked;
+            return false;
+        }
+
+        // The trigger on a gun with nothing in it. The game would reload: here it's the empty gun's click, as it is with no ammo at all.
+        REL::THook<DoActionFn>* g_dry = nullptr;
+        bool FireDry(void* a_controls, int a_action, int a_how)
+        {
+            if (!g_block) return (*g_dry)(a_controls, a_action, a_how);
+            ++g_blocked;
+            if (!GetSettings().reloadDryFire) return true;
+            const bool out = (*g_dry)(a_controls, kActionFireEmpty, a_how);
+            static auto s_last = std::chrono::steady_clock::time_point{};
+            const auto now = std::chrono::steady_clock::now();
+            if (now - s_last > std::chrono::milliseconds(200)) {
+                s_last = now;
+                if (auto* const player = RE::PlayerCharacter::GetSingleton()) {
+                    const auto gun = EquippedGun(player);
+                    if (gun.instance) Play(gun.instance->attackFailSound);
+                }
+            }
+            if (GetSettings().reloadLog) REX::INFO("reload: the trigger on an empty gun");
+            return out;
+        }
+    }
+
+    void InstallHooks()
+    {
+        const auto& s = GetSettings();
+        if (!s.reloadEnabled) return;
+        if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) { REX::WARN("reload: this version of the game isn't known, so the game keeps its own reload"); return; }
+        static REL::THook<DoActionFn> s_menu{ "a menu closing on an empty gun", REL::ID{ 2224722 }, 0x20a, &StopReload<0> };
+        static REL::THook<DoActionFn> s_equip{ "re-equipped while reloading", REL::ID{ 2233236 }, 0x58d, &StopReload<1> };
+        static REL::THook<DoActionFn> s_button{ "the reload button", REL::ID{ 2234886 }, 0x35a, &StopReload<2> };
+        g_site<0> = &s_menu;
+        g_site<1> = &s_equip;
+        g_site<2> = &s_button;
+        s_menu.Init();
+        s_equip.Init();
+        s_button.Init();
+        static REL::THook<RunActionFn> s_lastRound{ "the last round", REL::ID{ 2233939 }, 0x2a8, &StopRun<0> };
+        static REL::THook<RunActionFn> s_timer{ "the auto-reload's timer", REL::ID{ 2232920 }, 0x1398, &StopRun<1> };
+        g_run<0> = &s_lastRound;
+        g_run<1> = &s_timer;
+        s_lastRound.Init();
+        s_timer.Init();
+        const bool sites = s_menu.Enable() && s_equip.Enable() && s_button.Enable() && s_lastRound.Enable() && s_timer.Enable();
+        static REL::THook<DoActionFn> s_dry{ "the trigger on an empty gun", REL::ID{ 2234796 }, 0x464, &FireDry };
+        g_dry = &s_dry;
+        s_dry.Init();
+        REX::INFO("reload: the game's reload stopped at its 6 places: {}", sites && s_dry.Enable() ? "installed" : "FAILED");
+    }
+
+    void OnLoadStarting()
+    {
+        g_loading = true;
+        g_block = false;
+        g_owns = false;
+    }
+
+    void OnLoadDone()
+    {
+        g_loading = false;
+        g_kept.clear();   // what guns hold is now the save's
+    }
+
+    bool OwnsOffHand() { return g_owns; }
+
+    void Update()
+    {
+        const auto& s = GetSettings();
+        static auto s_last = std::chrono::steady_clock::now();
+        const auto now = std::chrono::steady_clock::now();
+        const float dt = std::min(std::chrono::duration<float>(now - s_last).count(), 0.1f);
+        s_last = now;
+
+        auto* const player = RE::PlayerCharacter::GetSingleton();
+        auto* const ui = RE::UI::GetSingleton();
+        static const RE::BSFixedString s_loadingMenu{ "LoadingMenu" };
+        if (!s.reloadEnabled || !player || !ui || g_loading || ui->GetMenuOpen(s_loadingMenu) || !hands::GunOut()) {
+            if (g_serial) Forget();
+            return;
+        }
+        Parts parts;
+        { std::scoped_lock l(g_mutex); parts = g_parts; }
+        if (!parts.measured) {
+            if (g_serial) Forget();
+            return;
+        }
+        if (parts.serial != g_serial) Discover(player, parts);
+        if (!g_manual) {
+            g_block = false;
+            g_owns = false;
+            Update(g_gun, Frame{});
+            return;
+        }
+
+        // The gun or a hand is between frames: everything stays as it is until they're back.
+        Xform gunFrame, left, right;
+        hands::WeaponLine line;
+        const ngvr::Frame frame = GetLatestFrame();
+        if (!hands::WorldWeapon(gunFrame, line) || !hands::WorldHand(0, left) || !hands::WorldHand(1, right) || !frame.head.valid) return;
+
+        const bool inMenu = ui->GameIsPaused();
+        Button eject;
+        ButtonFrom(s.reloadEject, eject);
+        const bool button = !inMenu && (frame.hand[eject.hand].buttons & eject.bit) != 0;
+        const bool grip = !inMenu && (frame.hand[0].buttons & kGrip) != 0;
+        const bool gripPressed = grip && !g_gripWas;
+        g_gripWas = grip;
+        const bool target = button && SomethingToActivate();
+        if (button && !g_tap.down && s.reloadLog) REX::INFO("reload: the eject button, with {}", target ? "something to activate: it's the game's" : "nothing to activate");
+
+        // Where things are.
+        m::Vec3 heldPoint = hands::Apply(left, { s.reloadPalm, 0, 0 });
+        heldPoint.z += s.reloadHeldLiftCm * kUnitsPerCm;
+        const Xform wellWorld = hands::Compose(gunFrame, parts.magazine);
+        const Xform boltWorld = hands::Compose(gunFrame, parts.bolt);
+        const float toWell = m::Length(m::Sub(heldPoint, wellWorld.t));
+        const float toBolt = m::Length(m::Sub(hands::Apply(left, { s.reloadPalm, 0, 0 }), boltWorld.t));
+        const float travel = s.reloadSlideTravelCm * kUnitsPerCm;
+        const float handOnGun = hands::Apply(hands::Inverse(gunFrame), hands::Apply(left, { s.reloadPalm, 0, 0 })).y;
+
+        // The left controller from the headset, in centimetres.
+        const auto& head = frame.head;
+        const auto& hand = frame.hand[0].pose;
+        const m::Vec3 apart{ hand.pos[0] - head.pos[0], hand.pos[1] - head.pos[1], hand.pos[2] - head.pos[2] };
+        m::Mat3 hmd;
+        std::memcpy(hmd.m, head.rot, sizeof hmd.m);
+        const float fromRight = m::Dot(apart, m::Column(hmd, 0)) * 100, fromUp = m::Dot(apart, m::Column(hmd, 1)) * 100, fromForward = -m::Dot(apart, m::Column(hmd, 2)) * 100;
+        const bool atShoulder = frame.hand[0].tracked && AtShoulder(fromRight, fromForward, fromUp, { s.reloadShoulderForwardCm, s.reloadShoulderBelowCm, s.reloadShoulderSideCm });
+
+        const RE::BGSEquipIndex index = EquipIndex();
+        int count = static_cast<int>(player->GetCurrentAmmoCount(index));
+        const bool newGun = g_gun.weapon != g_serial;
+        if (newGun) {
+            g_settle = 0;
+            g_fall = {};
+            g_slide = {};
+        } else if (g_settle > 0) {
+            g_settle -= dt;
+            if (count > g_gun.last) {
+                REX::INFO("reload: the game refilled it to {}: back to {}", count, g_gun.last);
+                player->SetCurrentAmmoCount(index, static_cast<std::uint32_t>(g_gun.last));
+                count = g_gun.last;
+                g_said = count;
+            }
+        }
+
+        // Putting a gun away empties it a frame or so before it's gone. That isn't a shot: the rules wait a moment, and if the gun goes, it's kept as it was.
+        if (count == 0 && g_gun.last > 1 && !newGun && g_zeroed < kZeroedSeconds) {
+            if (g_zeroed == 0 && s.reloadLog) REX::INFO("reload: emptied from {} at once: waiting to see if it's being put away", g_gun.last);
+            g_zeroed += dt;
+            return;
+        }
+        g_zeroed = 0;
+
+        Frame in;
+        in.weapon = g_serial;
+        in.manual = true;
+        in.eject = Eject(g_tap, button, target, dt, s.reloadTapSeconds);
+        in.grip = grip;
+        in.atShoulder = atShoulder;
+        in.atWell = toWell <= s.reloadInsertCm * kUnitsPerCm;
+        in.count = count;
+        in.capacity = g_capacity;
+        in.extraInChamber = s.reloadExtraRound;
+        in.carried = (g_gun.phase != Phase::In || in.eject) && g_ammo ? static_cast<int>(player->GetInventoryObjectCount(g_ammo)) : 0;
+
+        if (count != g_said) {
+            if (s.reloadLog) REX::INFO("reload: count {} to {}", g_said, count);
+            g_said = count;
+        }
+        const Step step = Update(g_gun, in);
+        if (step.setCount >= 0) {
+            player->SetCurrentAmmoCount(index, static_cast<std::uint32_t>(step.setCount));
+            g_said = step.setCount;
+        }
+        if (newGun && s.reloadKeepCount) {
+            if (const auto found = g_kept.find(g_form); found != g_kept.end() && found->second.ammo == g_ammo) {
+                const int restored = Restore(g_gun, found->second.kept, g_capacity, static_cast<int>(player->GetInventoryObjectCount(g_ammo)));
+                player->SetCurrentAmmoCount(index, static_cast<std::uint32_t>(restored));
+                g_said = restored;
+                g_settle = kSettleSeconds;
+                REX::INFO("reload: drawn again: {} loaded, and the game gave it {}. Magazine {}, {} waiting", restored, count, g_gun.phase == Phase::In ? "in" : "out", g_gun.waiting);
+            }
+        }
+
+        // The magazine leaves the gun, or the hand.
+        if (step.eject || step.drop) {
+            g_fall = {};
+            g_fall.active = true;
+            g_fallWorld = step.eject ? wellWorld : hands::Compose(left, hands::Compose(hands::Inverse(right), wellWorld));
+            if (step.drop) g_fallWorld.t = heldPoint;
+            g_fall.z = g_fallWorld.t.z;
+        }
+        if (step.eject) {
+            Play(g_sounds.magOut);
+            Pulse(1, 0.5f);
+            REX::INFO("reload: eject: {} loaded, now {} (chambered {}, carried {})", count, step.setCount, g_gun.chambered, in.carried);
+        }
+        if (step.take) {
+            g_fall.active = false;
+            Play(g_soundTake);
+            Pulse(0, 0.7f);
+            REX::INFO("reload: took a magazine, the hand at {:.0f} right, {:.0f} forward, {:.0f} up from the head", fromRight, fromForward, fromUp);
+        }
+        if (step.drop) REX::INFO("reload: let the magazine go, {:.1f} cm from the well", toWell / kUnitsPerCm);
+        if (step.insert) {
+            g_fall.active = false;
+            Play(g_sounds.magIn);
+            Pulse(0, 1.0f);
+            REX::INFO("reload: seated {:.1f} cm from the well: count {}, {} waiting for the slide (capacity {}, carried {})", toWell / kUnitsPerCm, step.setCount, g_gun.waiting, g_capacity, in.carried);
+        }
+        if (step.restore) { g_fall.active = false; REX::INFO("reload: magazine put back without a reload"); }
+        if (step.gameReload) REX::INFO("reload: the game's count rose by itself, to {}", count);
+
+        StepFall(g_fall, dt, player->data.location.z, kGravity);
+        if (g_fall.active && g_fall.age > s.reloadDropSeconds) g_fall.active = false;
+
+        // The slide.
+        const bool wanted = SlideWanted(g_gun);
+        const bool atSlide = toBolt <= s.reloadSlideReachCm * kUnitsPerCm;
+        // A grip pressed a moment before the hand reaches the slide still takes it, within the grace.
+        if (gripPressed) { g_gripAge = 0; g_gripFromHeld = g_gun.phase == Phase::Held || step.take; }
+        else if (grip) g_gripAge += dt;
+        const bool tryTake = grip && !g_gripFromHeld && g_gripAge <= s.reloadSlideGraceSeconds;
+        if (!g_slide.held) g_slideGrabAt = handOnGun;
+        if (gripPressed && wanted && !g_slide.held && g_gun.phase != Phase::Held && !atSlide) REX::INFO("reload: the grip missed the slide, {:.1f} cm from it", toBolt / kUnitsPerCm);
+        const SlideStep slid = StepSlide(g_slide, tryTake, grip, atSlide, wanted, g_slideGrabAt - handOnGun, travel, g_gun.locked, s.reloadRackShare);
+        if (slid.grabbed) { Pulse(0, 0.5f); REX::INFO("reload: slide taken, {:.1f} cm from it", toBolt / kUnitsPerCm); }
+        if (slid.reachedBack) { Play(g_sounds.boltOpen); Pulse(0, 0.7f); REX::INFO("reload: slide back"); }
+        if (slid.racked) {
+            const int racked = Racked(g_gun);
+            if (racked >= 0) { player->SetCurrentAmmoCount(index, static_cast<std::uint32_t>(racked)); g_said = racked; }
+            Play(g_sounds.boltClose);
+            Pulse(0, 1.0f);
+            REX::INFO("reload: racked: count now {}", player->GetCurrentAmmoCount(index));
+        } else if (slid.letGo) {
+            REX::INFO("reload: slide let go before it was back");
+        }
+
+        // A guide for finding the well: ticks in the hand, quicker as it nears.
+        if (g_gun.phase == Phase::Held && s.reloadGuideCm > 0) {
+            g_guide -= dt;
+            if (const float interval = GuideInterval(toWell / kUnitsPerCm, s.reloadGuideCm); interval > 0 && g_guide <= 0) { Pulse(0, 0.15f); g_guide = interval; }
+        }
+
+        // What's drawn where.
+        Wanted out;
+        out.pull = g_slide.pull;
+        if (g_gun.phase == Phase::Held) out.magazine = Shown::kHeld;
+        else if (g_gun.phase == Phase::Out) {
+            out.magazine = g_fall.active ? Shown::kFalling : Shown::kHidden;
+            out.falling = g_fallWorld;
+            out.falling.t.z = g_fall.z;
+        }
+        Publish(out);
+
+        // Whose grip it is. Something already in the hand stays there.
+        const int spareFrom = g_gun.chambered ? 1 : 0;
+        const bool wants = g_gun.phase == Phase::Held || g_slide.held || (!grab::Holding(0) && ((g_gun.phase == Phase::Out && atShoulder && in.carried > spareFrom) || (wanted && atSlide)));
+        g_owns = OwnsGrip(wants, grip, g_latched);
+
+        if (s.reloadLog) {
+            g_logClock += dt;
+            if (g_logClock >= 0.5f) {
+                g_logClock = 0;
+                REX::INFO("reload: phase {} count {} chambered {} locked {} waiting {} pull {:.2f}; left {:.0f} right {:.0f} forward {:.0f} up, shoulder {}; well {:.1f} cm, slide {:.1f} cm; button {} grip {} target {} owns {}; blocked {}",
+                    static_cast<int>(g_gun.phase), count, g_gun.chambered, g_gun.locked, g_gun.waiting, g_slide.pull, fromRight, fromForward, fromUp, atShoulder, toWell / kUnitsPerCm, toBolt / kUnitsPerCm, button, grip, target, g_owns.load(), g_blocked.load());
+            }
+        }
+    }
+
+    void PoseParts(RE::NiAVObject* a_held, RE::NiAVObject* a_weaponNode, const Xform& a_leftHand, const Xform& a_rightHand)
+    {
+        static RE::NiPointer<RE::NiAVObject> s_held;   // kept, so a new gun can't arrive at the same address
+        static RE::NiAVObject* s_magazine = nullptr;
+        static RE::NiAVObject* s_bolt = nullptr;
+        static RE::NiTransform s_magazineRest, s_boltRest;
+        static Xform s_magazineOnGun, s_boltOnGun;
+        static std::uint32_t s_serial = 0;
+        static int s_frames = 0;
+        static bool s_magazineMoved = false, s_boltMoved = false;
+
+        const auto& s = GetSettings();
+        if (!s.reloadEnabled) return;
+        if (a_held != s_held.get()) {
+            s_held.reset(a_held);
+            s_magazine = s_bolt = nullptr;
+            s_frames = a_held ? kMeasureFrames : 0;
+            s_magazineMoved = s_boltMoved = false;
+            ++s_serial;
+            std::scoped_lock l(g_mutex);
+            g_parts = {};
+            g_parts.serial = s_serial;
+        }
+        if (!a_held || !a_weaponNode) return;
+        const auto chainOf = [&](RE::NiAVObject* a_node) {
+            Xform chain;
+            for (RE::NiAVObject* n = a_node; n && n != a_weaponNode; n = n->parent) chain = hands::Compose(hands::ToXform(n->local), chain);
+            return chain;
+        };
+        if (s_frames > 0 && --s_frames == 0) {
+            static const RE::BSFixedString s_magazineName{ "WeaponMagazine" }, s_plugName{ "P-Mag" }, s_boltName{ "WeaponBolt" };
+            auto* const magazine = a_held->GetObjectByName(s_magazineName);
+            auto* const plug = a_held->GetObjectByName(s_plugName);
+            auto* const bolt = a_held->GetObjectByName(s_boltName);
+            Parts parts;
+            parts.serial = s_serial;
+            parts.measured = true;
+            parts.complete = magazine && plug && bolt;
+            if (s.reloadLog) REX::INFO("reload: '{}': magazine {}, plug {}, bolt {}", a_held->name.c_str(), magazine != nullptr, plug != nullptr, bolt != nullptr);
+            if (parts.complete) {
+                s_magazine = magazine;
+                s_bolt = bolt;
+                s_magazineRest = magazine->local;
+                s_boltRest = bolt->local;
+                s_magazineOnGun = parts.magazine = chainOf(magazine);
+                s_boltOnGun = parts.bolt = chainOf(bolt);
+            }
+            std::scoped_lock l(g_mutex);
+            g_parts = parts;
+        }
+        if (!s_magazine || !s_bolt || !s_magazine->parent || !s_bolt->parent) return;
+
+        Wanted wanted;
+        { std::scoped_lock l(g_mutex); wanted = g_wanted; }
+        if (wanted.serial != s_serial) wanted = {};
+
+        RE::NiUpdateData data;
+        const Xform gun = hands::ToXform(a_weaponNode->world);
+        if (wanted.magazine == Shown::kInPlace) {
+            if (s_magazineMoved) {
+                s_magazineMoved = false;
+                s_magazine->local = s_magazineRest;
+                s_magazine->UpdateDownwardPass(data, 0);
+            }
+        } else {
+            s_magazineMoved = true;
+            if (wanted.magazine == Shown::kHidden) {
+                s_magazine->local = s_magazineRest;
+                s_magazine->local.scale = kHiddenScale;
+            } else {
+                Xform where;
+                if (wanted.magazine == Shown::kHeld) {
+                    where = hands::Compose(a_leftHand, hands::Compose(hands::Inverse(a_rightHand), hands::Compose(gun, s_magazineOnGun)));
+                    where.t = hands::Apply(a_leftHand, { s.reloadPalm, 0, 0 });
+                    where.t.z += s.reloadHeldLiftCm * kUnitsPerCm;
+                } else {
+                    // The world, into first-person space, where this skeleton lives.
+                    auto* const player = RE::PlayerCharacter::GetSingleton();
+                    where = wanted.falling;
+                    if (player) where.t = m::Sub(where.t, m::Vec3{ player->data.location.x, player->data.location.y, player->data.location.z });
+                }
+                hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(s_magazine->parent->world)), where), s_magazine->local);
+            }
+            s_magazine->UpdateDownwardPass(data, 0);
+        }
+        if (wanted.pull <= 0) {
+            if (s_boltMoved) {
+                s_boltMoved = false;
+                s_bolt->local = s_boltRest;
+                s_bolt->UpdateDownwardPass(data, 0);
+            }
+        } else {
+            s_boltMoved = true;
+            Xform target = s_boltOnGun;
+            target.t.y -= wanted.pull;   // +y is towards the muzzle
+            hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(s_bolt->parent->world)), hands::Compose(gun, target)), s_bolt->local);
+            s_bolt->UpdateDownwardPass(data, 0);
+        }
+    }
+}

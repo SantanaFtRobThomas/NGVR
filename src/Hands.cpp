@@ -17,6 +17,7 @@
 #include "GameState.h"
 #include "PhysicsLogic.h"
 #include "Rays.h"
+#include "Reload.h"
 #include "BoneTree.h"
 #include "Camera.h"
 #include "Config.h"
@@ -647,7 +648,7 @@ namespace ngvr::hands
                 for (RE::NiAVObject* n = muzzle; n && n != weaponNode; n = n->parent) chain = Compose(ToXform(n->local), chain);
                 barrel = chain.t.y;
             }
-            StepTwoHand(s_two, (a_frame.hand[0].buttons & kGrip) != 0, gunNow, barrel, palm, kickDt, s.twoHandSettings);
+            StepTwoHand(s_two, (a_frame.hand[0].buttons & kGrip) != 0 && !reload::OwnsOffHand(), gunNow, barrel, palm, kickDt, s.twoHandSettings);
             leftOnGun = s_two.on || OnBarrel(gunNow, barrel, palm).away <= s.twoHandSettings.reach;
             if (s.logShots) {
                 static bool s_said = false;
@@ -705,6 +706,7 @@ namespace ngvr::hands
             g_targets.hand[i] = handAt;
         }
         fp->UpdateDownwardPass(data, 0);
+        reload::PoseParts(gun ? held : nullptr, weaponNode, g_targets.hand[0], g_targets.hand[1]);
 
         // What's in the hand, as a line for its body in the physics world. A few frames after it appears, by when its bound has been worked out.
         static RE::NiAVObject* s_lineOf = nullptr;

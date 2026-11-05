@@ -1,5 +1,6 @@
 #include "Camera.h"
 #include "Grab.h"
+#include "Reload.h"
 #include "Melee.h"
 #include "Physics.h"
 #include "Config.h"
@@ -215,6 +216,7 @@ namespace ngvr
         {
             physics::Update();
             grab::Update();
+            reload::Update();
             melee::Update();
             ++g_frames;
             if (g_frames == 1 || g_frames % 1200 == 0)

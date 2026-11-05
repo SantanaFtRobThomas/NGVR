@@ -12,6 +12,7 @@
 #include "Hands.h"
 #include "Headset.h"
 #include "Rays.h"
+#include "Reload.h"
 
 #include <atomic>
 
@@ -303,7 +304,7 @@ namespace ngvr::grab
         bool HandBusy(int a_side)
         {
             if (hands::Adjusting()) return true;
-            return a_side == 1 ? (hands::GunOut() || hands::SwungOut()) : hands::LeftGripOnGun();
+            return a_side == 1 ? (hands::GunOut() || hands::SwungOut()) : hands::LeftGripOnGun() || reload::OwnsOffHand();
         }
 
         void Take(RE::hknpBSWorld* a_world, int a_side, const Candidate& a_what, const Xform& a_hand, std::uint32_t a_group)
@@ -413,6 +414,8 @@ namespace ngvr::grab
             }
         }
     }
+
+    bool Holding(int a_side) { return g_held[a_side].Any(); }
 
     bool OwnsGrip(int a_side) { return g_owns[a_side]; }
 

@@ -16,6 +16,7 @@
 #include "Stereo.h"
 #include "Melee.h"
 #include "Grab.h"
+#include "Reload.h"
 #include "Physics.h"
 
 F4SE_PLUGIN_VERSION = []() noexcept {
@@ -88,12 +89,14 @@ namespace
             ngvr::g_gameLoading = true;
             ngvr::physics::OnLoadStarting();
             ngvr::grab::OnLoadStarting();
+            ngvr::reload::OnLoadStarting();
             break;
         case F4SE::MessagingInterface::kPostLoadGame:
             REX::INFO("message: PostLoadGame");
             ngvr::g_gameLoading = false;
             ngvr::physics::OnLoadDone();
             ngvr::grab::OnLoadDone();
+            ngvr::reload::OnLoadDone();
             ngvr::DebugGameLoaded();
             if (ngvr::GetSettings().recentreOnLoad) ngvr::RequestRecentre();
             break;
@@ -102,6 +105,7 @@ namespace
             ngvr::g_gameLoading = false;
             ngvr::physics::OnLoadDone();
             ngvr::grab::OnLoadDone();
+            ngvr::reload::OnLoadDone();
             ngvr::DebugGameLoaded();
             if (ngvr::GetSettings().recentreOnLoad) ngvr::RequestRecentre();
             break;
@@ -132,6 +136,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     ngvr::InstallInputHooks();
     ngvr::panel::InstallHooks();
     ngvr::hands::InstallHooks();
+    ngvr::reload::InstallHooks();
     ngvr::panel::InstallMenuBlurPatch();
     ngvr::InstallGameSpeedPatches();
     ngvr::InstallPhysicsStepPatches();

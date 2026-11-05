@@ -9,6 +9,9 @@ namespace ngvr::grab
     // This hand's grip is taken: it holds something, or would pick it up. Any thread. The game doesn't get the press then.
     bool OwnsGrip(int a_side);
 
+    // This hand holds something now. On the game's update thread.
+    bool Holding(int a_side);
+
     // A load empties the worlds behind our back, so nothing is held across one.
     void OnLoadStarting();
     void OnLoadDone();

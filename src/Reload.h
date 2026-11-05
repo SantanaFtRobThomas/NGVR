@@ -1,0 +1,25 @@
+// Reload.h - magazines and slides by hand: eject with a button, take a fresh one from over the shoulder, seat it at the gun and rack the slide. See HANDOFF, "Manual reloads".
+#pragma once
+#include "HandLogic.h"
+
+namespace RE { class NiAVObject; }
+
+namespace ngvr::reload
+{
+    // Keeps the game's own reload from starting on a gun taken by hand. Before the game's first frame.
+    void InstallHooks();
+
+    // Each frame, on the game's update thread: the rules, the count and the sounds.
+    void Update();
+
+    // Render thread, once the hands are placed: finds the gun's parts, and moves the magazine and the slide to where Update says they go.
+    // The hands are where Hands has just put them, in first-person space. A bone's own node still follows the animation, which holds a pistol in both hands.
+    void PoseParts(RE::NiAVObject* a_held, RE::NiAVObject* a_weaponNode, const hands::Xform& a_leftHand, const hands::Xform& a_rightHand);
+
+    // The left grip is the reload's: a magazine or the slide is in that hand, or the hand's where the next press would take one. Any thread. The game, the two-handed grip and grabbing leave it alone then.
+    bool OwnsOffHand();
+
+    // Nothing is held across a load, and what guns held is the save's to say.
+    void OnLoadStarting();
+    void OnLoadDone();
+}

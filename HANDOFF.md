@@ -666,6 +666,37 @@ After `gc2`'s drop, before velocity was set on a drop, the bear shot 77 units ac
 
 **Not done.** No outline on what would be taken, so a pull is blind apart from the tap on the controller. Hands don't shape to what they hold. Nothing here changes what's picked up by activating. Bodies, dead or alive, can't be taken. Only the first collision body is driven, so a thing made of several would trail the rest.
 
+### Manual reloads (phase 7, `Reload.cpp`, `ReloadLogic.h`, `[Reload]`, `tools/t/rl.sh`, `rlp.sh`)
+
+Tap right A with nothing to activate and the magazine drops out. A round in the chamber stays. Hold the left grip behind the head or over a shoulder and a fresh magazine is in that hand. Bring it to the gun and it seats. If the chamber was empty, hold the left grip at the slide, draw it back and let go. All with faked controllers: the shoulder zone, the reach to the slide and how it feels are for the headset.
+
+**The rules** are VRReload's (`../fo4-vr-plus/mods/VRReload`, the same author's FO4VR mod), ported whole with their tests. What's new in `ReloadLogic.h` is the shoulder test, the hex lists, the sound table and who owns the left grip. ROCK's weapon parts are replaced by the scene graph: `WeaponMagazine`, `P-Mag` and `WeaponBolt` are found by name under the gun 10 frames after it appears, and their places on the gun are measured then. A gun missing any of them keeps the game's reload.
+
+**Threads**, as Physics does it: the rules, the count and the sounds run on the game's update thread, from `WorldWeapon` and `WorldHand`. The render thread writes the nodes' `local` after the hands are placed (`PoseParts`). It uses Hands' own hand transforms, not the hand bones' nodes: those still follow the animation, which holds a pistol in both hands, so the first held magazine sat by the gun.
+
+**Stopping the game's reload.** Six places start one for the player. Each is a call-site hook that returns without calling through while the gun in hand is taken by hand:
+
+| Site | In | When |
+|---|---|---|
+| 0x140b15aea | 0x140b158e0 (ID 2224722), a menu's message handler | a menu closes on an empty gun |
+| 0x140d791bd | 0x140d78c30 (2233236) | re-equipped while reloading (gun state 4) |
+| 0x140de052a | 0x140de01d0 (2234886), `ReadyWeaponHandler`'s button handler, slot 8 of its vtable | the reload button |
+| 0x140ddada4 | `PlayerControls::DoAction` (2234796) itself, its fire actions | the trigger on an empty gun: this one calls through with `ActionFireEmpty` (0x75) instead, and plays the weapon's `attackFailSound` as the game does when there's no ammo at all |
+| 0x140da2b08 | 0x140da2860 (2233939), slot 240 of `PlayerCharacter`'s vtable | straight after the last round |
+| 0x140d5a2e8 | 0x140d58f50 (2232920), slot 207 of `PlayerCharacter`'s vtable, its update | after the last round, on the `fPlayerAutoReloadDelaySec` timer at player+0xBA0 |
+
+The first four call `DoAction` (0x140dda940) with `kActionReload` (0x6C). The last two run the action directly through 0x140dc0250, and the first test run missed them: the game reloaded by itself 0.17 s after the last shot. Both are in the player's own vtable, so NPCs aren't touched. The proof: gun state 4 (reloading) appeared 0 times in three runs with the reload on, and once in the same run with `bEnabled=0`, where the reload button refilled the gun.
+
+**The count** is `Actor::GetCurrentAmmoCount`/`SetCurrentAmmoCount` with the equip index the game's own fire path passes (0x1430f9f80, which holds 0). **The activate test** is the game's own (0x1409942b0 on the view caster at 0x1430f9ff8, as `DoAction` and `ReadyWeaponHandler` read it). With a teddy bear at the feet, the first press picked it up and didn't eject. The second, with nothing there, ejected. **Sounds** are the game's: `BSAudioManager::GetSoundHandle` then `Play`, as 0x1408288e0 does. The log says each played. Nobody has heard them.
+
+**What the flat game does with the count.** Holstering and drawing keep it (9 stayed 9). Swapping to another weapon and back refills it (0 came back as 12), so `bKeepCount` matters. Putting a gun away also empties it a frame before it goes, which the rules read as shots. A count that falls to 0 from more than 1 at once is now given 0.5 s to turn out to be that.
+
+**Proof, 10mm, Sanctuary** (`rl3`): 12 rounds; eject leaves 1; that round fired leaves 0 and the slide back, and the game's own reload is stopped; the trigger clicks; a magazine taken at the shoulder seats at 6.2 cm from the well with 12 waiting; the slide taken at 5.4 cm and drawn back racks it to 12. Stills (`rp1` to `rp7`): the magazine under the grip, the empty well after the eject, the magazine in the left hand, a dropped one on the ground under the hand, and the slide held back on the empty gun.
+
+**All nine guns** (`rw2`, one run, with the reach opened up so only the rules are tested): 10mm, Assault Rifle, Combat Rifle, Combat Shotgun, Deliverer, Gauss Rifle, Hunting Rifle, Pipe, Submachine Gun each went capacity, eject to 1, fire to 0, take, seat with the full magazine waiting, rack to capacity, fire. The Flamer has the parts by name, and `sSkipWeapons` leaves it to the game. Adding the Deliverer by console opens the game's inspect menu, which a test has to close.
+
+**Not done.** The magazine falls straight down to the player's feet and isn't a physics body; it vanishes after `fDropSeconds`. No outline or hand shape for the slide. The left-handed case. LOADS-style ammo choice. Magazines in the inventory aren't counted apart from loose rounds, as in VRReload. A reload half done when saving comes back as whatever count the save has.
+
 ### Grips, adjust mode and melee
 
 Each weapon has a grip: pitch, yaw, roll, and an offset in metres, in the controller's axes. `[Hands] fGrip*` is the default for guns, `fMeleeGrip*` for swung
@@ -1013,5 +1044,6 @@ Open, in the order to take them:
    hands' gloves in a selfie, capacitive thumb and finger touch on real controllers, power armor frames with parts missing, furniture, a head that looks like a cone in a selfie
    (brown taper with a dark band, no face, with `bHeadFollowsGaze` on or off; only seen in a selfie or with `bHideHead=0`, and normal in the game's own third person, so `bHeadFollowsGaze` isn't proven by a picture).
 5. Phase 6, under way. Done with faked controllers: rays, feet on the ground, two hands on a gun, hand and weapon bodies in Havok, a gun that stops at walls, melee that lands where it touches. Grab and pull done the same way (see "Grabbing"). Next: a home for VATS, if the left grip staying VATS away from anything loose doesn't do. The laser sight is waiting for a way to draw it. Then manual reloads (7); OpenXR, single-pass stereo, settings menu, left-handed mode, release (8).
+7. Phase 7, manual reloads, done with faked controllers on all nine box-magazine guns (see "Manual reloads"). For the headset: the shoulder zone, the 20 cm reach to the slide, the magazine's angle in the hand, the sounds, and whether the left grip ever goes to the reload when meant for the barrel.
 6. Smooth turn doesn't work. With `iSnapTurnDegrees=0` the right stick's x goes to the pad, but in one run on the real headset with a faked stick (`st0`, 0.5, 1 and -1) the player's heading never moved. Nothing in `src/` blocks the look input and the cause isn't found. The INI's "0 = the game's own smooth turning" isn't true until this is. Snap turn stays the default. `tools/t/turnrate.py` reads the rate and evenness of a turn from `bLogHeadLag`. Note that `build.sh --install` leaves an existing installed `NGVR.ini` alone; `testrun.sh` copies the repo's over it.
 6. A new prefix may need XAudio2, as in fo4-vr-plus `tools/setup_prefix.sh`.

@@ -5,6 +5,7 @@
 #include "MathLogic.h"
 #include "Panel.h"
 #include "Grab.h"
+#include "Reload.h"
 #include "Hands.h"
 
 namespace ngvr
@@ -86,6 +87,7 @@ namespace ngvr
                 if (chord && c.bit == kStickClick) continue;
                 if (c.hand == 0 && c.bit == kGrip && hands::LeftGripOnGun()) continue;
                 if (c.bit == kGrip && grab::OwnsGrip(c.hand)) continue;
+                if (c.hand == 0 && c.bit == kGrip && reload::OwnsOffHand()) continue;
                 if (swungNoTrigger && c.hand == 1 && c.bit == kTrigger) continue;
                 const auto bit = PadBit(s.map[i]);
                 if (bit == 0x10000) pad.bLeftTrigger = 255;
