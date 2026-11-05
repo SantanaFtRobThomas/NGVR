@@ -369,6 +369,8 @@ The user, in the headset: stretching at the very edges of the view when moving f
 
 **Menus.** See "The UI's own size", next.
 
+**Playing it:** `tools/quickload.sh [KEY=VALUE ...] ["console command" ...]` is a new game at Sanctuary with the 10mm in hand, a combat rifle, and 200 rounds for each. Tested by firing both, in the nested session with a fake headset.
+
 ### The UI's own size (`[UI] iUiWidth`)
 
 The game works at `iUiWidth`, 2560 by default, with the height from the window's shape, limited to the eye's targets. This machine's eye makes that 2144x1208. The window stays what `iSize` asks for and shows the same picture scaled. `src/UiSize.cpp`, sums in `ui::GameSizeFor`.
