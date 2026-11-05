@@ -51,7 +51,7 @@ namespace ngvr
         float       dlssJitterSignX = 1;   // [DLSS] test: which way DLSS is told the sample moved
         float       dlssJitterSignY = 1;
         float       dlssResetDistance = 300;   // [DLSS] a camera jump this far in one frame, in game units, starts its history again
-        bool        zPrePass = true;       // [Stereo] the game's z-prepass; off, the G-buffer writes depth itself
+        bool        zPrePass = false;      // [Stereo] the game's z-prepass; off, the G-buffer writes depth itself
         bool        screenSpaceReflections = false;  // [Stereo] the game's SSR, which each eye would trace in its own view
         bool        clearZPrepass = true;  // [Stereo] clear the z-prepass list between the eyes, or the right eye redraws the left's
         bool        sunShadowsOnce = true;  // [Stereo] the right eye uses the left eye's sun shadow maps

@@ -784,6 +784,34 @@ Don't compare brightness between frozen runs: the exposure a frozen picture land
 | Buffout 4 VR | As above | Nothing for frame rate |
 | `place.dll`, `placeinred_vr.dll` | Place anywhere, red placement, snap and outline toggles | Into the building plan, `docs/BASE-BUILDING.md` |
 
+### No z-prepass (`[Stereo] bZPrePass`, `ShaderPatch.cpp`)
+
+On by default in the game, off by default here. The z-prepass was the largest main-thread item left: about 1,900 draws an eye. `bZPrePass:Display` only decides whether `FUN_14217a050` adds the extra pass, so turning it off is cheap, but three things then break, each found by looking at the picture:
+
+1. **The G-buffer doesn't write depth.** 3,480 of its draws a frame test only, leaving the writing to the z-prepass, so whatever's drawn later paints over them and buildings vanish. While the prepass stage (`kPrepassSite`) runs, `HookedSetDepth` swaps each test-only state for a writing twin.
+2. **Blended draws mustn't write.** The 90 or so decal draws (`p.6010a`, `p.6010b`: blend on, write mask 7) keep their own state, or they'd claim depth where they're see-through. `HookedSetBlend` tracks that.
+3. **75 pixel shaders write depth before they discard.** They force the early depth test and also discard. That's fine under a test-only state. With a writing one, an alpha-tested card leaves depth with no colour, and the G-buffer isn't cleared, so a hard-edged patch of the other eye's old picture shows on the tree. `ShaderPatch` clears the flag (`dcl_globalFlags` bit 13) as the game creates them and recomputes the container's checksum, which native D3D11 checks. All 75 write 5 or 6 render targets, so they're all G-buffer shaders; the 53 that force it without discarding are left alone. The checksum code's test vectors come from a script that reproduces all 3,939 stored checksums in `Fallout4 - Shaders.ba2`.
+
+`[Debug] sPixelTrace=eye,x,y,frames` is what found the third: it logs every draw that changes one pixel's colour or depth in one frame. It showed a 21-index draw moving depth and not colour. Colours that look like another view with black where the sky was are that buffer's old contents.
+
+Measured on the fake headset, 2133 memory, two runs each unless noted. Frame ms, z-prepass on then off:
+
+| Scene | On | Off | What limits it |
+|---|---|---|---|
+| Boston Common, 2144x2337 | 10.33 to 10.68 | 8.63 to 8.71 | main thread |
+| Boston Common, stage trace off, one run each | 10.34 | 8.67 | main thread |
+| Boston Common, 2624x2860, one run each | 10.34 | 9.72 | GPU, which also fell by about 0.5 ms |
+| Boston Common, DLSS on, one run each | 11.28 | 10.49 | |
+| Diamond City walls, night, one run each | 8.99 | 8.77 | |
+| Goodneighbor, rain, 9pm, one run each | 8.49 | 8.13 | |
+| Sanctuary | 6.88, 6.96 | 7.09, 7.11 | GPU: overdraw |
+| Sanctuary, gun drawn | 6.91, 7.01 | 7.17, 7.19 | GPU: overdraw |
+| Vault 81 entry | 5.75, 5.76 | 6.60, 6.67 | GPU: overdraw |
+
+It takes most off the frames that are closest to the budget and adds a little to those with room to spare. In the G-buffer, overdraw is why: with a z-prepass Vault 81 shades each pixel once, 0.17 + 0.42 ms an eye, and without it 1.0 ms. A dense forest wasn't tested. If a place turns up where the GPU is the limit and this hurts, `bZPrePass=1` puts it back; a hybrid that keeps a z-prepass for the largest occluders only hasn't been tried.
+
+Picture checks, control against test with a repeat of the control as the baseline: Boston Common mean difference 2.00 and 2.18 against 2.16, Sanctuary 2.99 and 3.07 against 2.39, Vault 81 0.45 and 0.47 against 0.31, with the extra in Sanctuary being moving foliage in both. Single pairs: Diamond City 0.18, Goodneighbor 0.55 (rain streaks and a settling body). Not yet looked at in the real headset.
+
 ### What else changed in input
 
 `PostKey` sets `RI_KEY_E0` for the arrows, Home, End, Page Up and Down, Insert and Delete. `tools/testrun.sh` takes `Section.key=value` and refuses a bare key
@@ -852,7 +880,7 @@ Right eye diffed against a repeat run of the control, still head, game time froz
 
 A dark shadow on the road by the bush in Sanctuary is the patch to look at: in `sc1` and `sm6` it's gone from the right eye alone. Mean of that patch: per eye 80.9, the broken version 94, this version 80.4. Boston Common at 2144x2337: frame 11.1 to 10.5 ms, right eye 3.92 to 3.40 ms and 5,204 to 4,111 draws, GPU span 9.0 to 8.9 ms. Most of the gain is main thread, and the shadow draws were cheap on the GPU.
 
-**Turning the z-prepass off isn't a saving.** `ToggleZPrepass` took the frame from 11.56 to 9.52 ms and buildings, a lamp post and the Ferry building vanished. Check the picture before believing a faster number.
+**Turning the z-prepass off isn't a saving on its own.** `ToggleZPrepass` took the frame from 11.56 to 9.52 ms and buildings, a lamp post and the Ferry building vanished, because the G-buffer doesn't write depth. Check the picture before believing a faster number. `[Stereo] bZPrePass=0` now makes it safe: see "No z-prepass".
 
 **The UI at modes below eye size.** The UI's width follows the eye's output while the world's targets shrink. A colour target larger than its depth target can't be bound, so the HUD fell through to the back buffer with black boxes. So, when `RenderFraction` is below 1:
 
