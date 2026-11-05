@@ -940,6 +940,33 @@ The most it could save: 5 to 10% of an eye's pixels, at the earlier estimate of 
 
 To repeat the fit: it needs only a Quest capture and an eye dump of the same scene from `tools/vrrun.sh`. The lens model used is `t = s * p * (1 + k1 r^2 + k2 r^4)`, with p in panel pixels from the centre over 916.
 
+### Radial density mask: parked
+
+The question was whether shading the outer part of each eye at a lower density could pay. The test: each eye at 1716x1870 against 2144x2337, 36% fewer pixels (1.80 megapixels an eye), on the fake headset with the stage timer, and a repeat at full size as the baseline. Runs `rd0`, `rd1`, `rd8` in Sanctuary and `rv0`, `rv1`, `rv8` at the Vault 81 entry.
+
+| Scene | Frame, full size | Frame, 64% | GPU stages, both eyes, full | At 64% | Per megapixel an eye |
+|---|---|---|---|---|---|
+| Sanctuary | 7.32, 7.32 ms | 6.08 to 6.17 ms | 6.09, 6.06 ms | 4.48 ms | 0.44 ms |
+| Vault 81 entry | 6.75, 6.82 ms | 4.68 ms | 5.48, 5.54 ms | 3.85 ms | 0.46 ms |
+
+Sanctuary at 64% turns CPU-bound: its present wait falls from 1.9 ms to 0.
+
+Where that cost lies, per eye, for the 1.80 megapixels taken away (left eye, right eye):
+
+| Pass | Sanctuary | Vault 81 | Can a mask reach it? |
+|---|---|---|---|
+| G-buffer (`p.6cd0b`) | 0.12, 0.31 ms | 0.26, 0.28 ms | Yes |
+| Forward | 0.15, 0.17 ms | 0.06, 0.05 ms | Yes, but its holes need filling |
+| Lights | 0.10, 0.17 ms | 0.31, 0.07 ms | Only where the light volumes' depth test rejects masked pixels, and the holes need filling |
+| SAO (`s4130`), a compute pass | 0.12, 0.12 ms | 0.13, 0.13 ms | No |
+| Composite | 0.13, 0.12 ms | 0.12, 0.12 ms | No |
+
+A mask that skips a quarter of each eye's pixels (1.25 megapixels) in the outer view, Valve's checkerboard, reaches at most the first three rows: about 0.7 ms a frame in both scenes. But in a deferred renderer the holes have to be filled before the lights and the screen-space passes read them (SAO, TAA or DLSS). That means rebuilding every G-buffer target in the outer view, and then the lights shade the filled pixels at full cost anyway. What's left is the G-buffer's own share, 0.3 ms a frame in Sanctuary and 0.4 ms at Vault 81, less the cost of the fill. The fill would also shimmer in the outer view under TAA and DLSS.
+
+Against that: both scenes run at 6.8 to 7.3 ms a frame against 13.89 ms at 72 Hz, and Boston Common, the slowest scene here at 10.5 to 11 ms, is CPU-bound, so it gains nothing. So it's parked.
+
+The better tool for the same idea is variable-rate shading. It shades the outer view at 2x2 with no holes to fill, in every pass that rasterises, the lights and the composite included. On D3D11 it exists only through NVAPI. Proton's DXVK-NVAPI carries the names of NVAPI's D3D11 calls for it (`NvAPI_D3D11_CreateShadingRateResourceView`, `NvAPI_D3D11_RSSetShadingRateResourceView`, `NvAPI_D3D11_RSSetViewportsPixelShadingRates`), but it carries every NVAPI name, 676 of them, with "Not implemented method" for those it lacks, so only a probe in the running game can say. If it works, about 0.37 ms per megapixel an eye is within reach (everything but the compute pass). Shading half of each eye at 2x2 cuts 37% of the shading, at most about 1.4 ms a frame in Sanctuary and Vault 81, less in practice since depth and blending don't shrink with the rate. It's worth the probe only if the real headset turns out GPU-bound now that the culling, z-prepass and shadow changes are in.
+
 ### The Unofficial Patch
 
 Installed in `Data` as the user asked, 2.2.2a, enabled through `AppData/Local/Fallout4/Plugins.txt`. It's for bugs, not speed. Boston Common with the files out of `Data`: 8.72, 8.72 ms. With them in: 8.90, 8.67 ms, where the 8.90 is the right eye's `p.6cd0b` run-to-run difference (1.19 or 1.38 ms for the same draws, still unexplained). The game opened its archives in both on runs and neither off run. The game enables it by itself once the files are in `Data`, so a control has to take them out.
@@ -1038,7 +1065,7 @@ your hands on the controllers with the gun in the right when drawn, HP and the c
 the HUD on an overlay, menus and videos on a panel, your body under you. `shots/vr/hands1/quest2-small.png` is that through the headset's own display, with the controllers faked.
 
 Open, in the order to take them:
-0. DLSS and the render work since session 2's first sight: the user's judgement in the headset (DLAA, Quality, presets, the new shadows, including distant shadows at the right edge of the right eye), the frame rate on the real headset with the culling, z-prepass and shadow fixes in, and the licence decision on NVIDIA's DLLs (`PLAN.md`). Next levers on the main thread are in `PLAN.md` 4.2 Phase B. Hidden area mesh and radial density are still to start (`PLAN.md` 4.10).
+0. DLSS and the render work since session 2's first sight: the user's judgement in the headset (DLAA, Quality, presets, the new shadows, including distant shadows at the right edge of the right eye), the frame rate on the real headset with the culling, z-prepass and shadow fixes in, and the licence decision on NVIDIA's DLLs (`PLAN.md`). Next levers on the main thread are in `PLAN.md` 4.2 Phase B. The hidden area mesh and the radial density mask are parked with their numbers ("Hidden area mesh: parked", "Radial density mask: parked"); variable-rate shading through NVAPI is the lever left to probe if the headset is GPU-bound.
 1. The user's check: comfort, scale (`fWorldScale`), IPD, and whether the TAA-off aliasing is tolerable.
 2. Phase 3, done: controllers into the game's input as a gamepad, stick locomotion, snap turn, camera height and position from the
    headset, recentre, heading from the head, the HUD on each eye, flat frames and menus on a panel in the room, the laser with mouse
