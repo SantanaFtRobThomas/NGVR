@@ -399,12 +399,6 @@ namespace ngvr::hands
                 setting->SetFloat(near3);
             } else REX::WARN("camera: fNearDistance:Display not found");
         }
-        // After two minutes with no input the game orbits the camera around the player, and a head moving in a headset isn't input.
-        // This keeps the game's own resets of the camera's flag off; AfterUpdate in Camera.cpp clears the flag itself.
-        if (!GetSettings().idleCamera) {
-            if (auto* setting = RE::GetINISetting("bDisableAutoVanityMode:Camera")) setting->SetBinary(true);
-            else REX::WARN("camera: bDisableAutoVanityMode:Camera not found");
-        }
         // Depth of field blurs whatever's close, which in VR is your hands and your gun. In memory only: HookedWritePrefs keeps Fallout4Prefs.ini as it is.
         const auto turnOff = [](const char* a_name) {
             if (auto* setting = RE::GetINISetting(a_name)) {

@@ -41,7 +41,6 @@ namespace ngvr
             s.depthOfField = r.getBool("Stereo", "bDepthOfField", s.depthOfField);
             s.motionBlur = r.getBool("Stereo", "bMotionBlur", s.motionBlur);
             s.godRays = r.getBool("Stereo", "bGodRays", s.godRays);
-            s.idleCamera = r.getBool("Camera", "bIdleCamera", s.idleCamera);
             s.precull = r.getInt("Stereo", "iPrecull", s.precull);
             s.eyeOffsetScale = r.getFloat("Stereo", "fEyeOffsetScale", s.eyeOffsetScale);
             s.beginSecondEye = r.getBool("Stereo", "bBeginSecondEye", s.beginSecondEye);

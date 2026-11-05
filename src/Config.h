@@ -67,7 +67,6 @@ namespace ngvr
         bool        disableTAA = true;     // turn the game's temporal AA off while rendering stereo (its history smears between eyes)
         bool        depthOfField = false;         // the game's, which blurs what's close
         bool        motionBlur = false;           // the game's
-        bool        idleCamera = false;           // the game's idle orbit around the player after two minutes with no input
         bool        godRays = false;              // the game's volumetric lighting: hard-edged sheets of haze across the sky at the eyes' view
         int         precull = 0;           // precomputed visibility while stereo renders: 0 as the game, 1 off, 2 the second eye reuses the first's
         float       eyeOffsetScale = 1.0f; // scales the eye-to-head offset (0 = both eyes from the head, a test setting)

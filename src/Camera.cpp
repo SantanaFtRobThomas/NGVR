@@ -212,12 +212,6 @@ namespace ngvr
 
         void AfterUpdate(RE::PlayerCamera* a_cam)
         {
-            // The camera's idle-input event (0x141026500) enters the idle orbit when this flag's set. The flag comes from the
-            // camera's constructor and from the save, and bDisableAutoVanityMode only reaches it when the camera changes state.
-            if (a_cam->allowAutoVanityMode && !GetSettings().idleCamera) {
-                a_cam->allowAutoVanityMode = false;
-                REX::INFO("camera: the idle camera off");
-            }
             physics::Update();
             melee::Update();
             ++g_frames;
@@ -238,6 +232,14 @@ namespace ngvr
         void HookedUpdate(RE::PlayerCamera* a_cam) { (*g_updateHook)(a_cam); ++g_viaVft; AfterUpdate(a_cam); }
         void HookedCallA(RE::PlayerCamera* a_cam) { (*g_callHookA)(a_cam); ++g_viaA; AfterUpdate(a_cam); }
         void HookedCallB(RE::PlayerCamera* a_cam) { (*g_callHookB)(a_cam); ++g_viaB; AfterUpdate(a_cam); }
+
+        // The game's vanity camera orbits the player in third person, after two minutes with no input (a moving headset isn't
+        // input) or whenever bForceAutoVanityMode is set. It's off for good, not a setting: the user's decision.
+        void RefuseVanityCamera(RE::PlayerCamera*)
+        {
+            static std::atomic_flag logged;
+            if (!logged.test_and_set()) REX::INFO("camera: refused the vanity camera");
+        }
     }
 
     void RequestRecentre() { g_recentre = true; }
@@ -278,6 +280,15 @@ namespace ngvr
             const bool a = callA.Enable(), b = callB.Enable();
             REX::INFO("camera: direct call hooks A {} B {}", a ? "installed" : "FAILED", b ? "installed" : "FAILED");
             ok = ok && a && b;
+            // 0x14102b4a0 sets CameraStates::kAutoVanity. It has these two callers (re/text.asm, Ghidra's references): the camera's
+            // idle-input event, whose flag allowAutoVanityMode comes from the save, and PlayerCamera's update, on bForceAutoVanityMode.
+            static REL::THook<void(RE::PlayerCamera*)> vanityIdle{ "vanity camera, idle input", REL::Offset{ 0x1026554 }, 0, &RefuseVanityCamera };
+            static REL::THook<void(RE::PlayerCamera*)> vanityForced{ "vanity camera, forced", REL::Offset{ 0x1025ec8 }, 0, &RefuseVanityCamera };
+            vanityIdle.Init();
+            vanityForced.Init();
+            const bool c = vanityIdle.Enable(), d = vanityForced.Enable();
+            REX::INFO("camera: vanity camera hooks {} {}", c ? "installed" : "FAILED", d ? "installed" : "FAILED");
+            ok = ok && c && d;
         } else {
             REX::WARN("camera: direct call sites of PlayerCamera::Update are only known for 1.11.240; head tracking may not apply");
         }
