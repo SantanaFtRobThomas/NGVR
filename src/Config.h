@@ -93,10 +93,20 @@ namespace ngvr
         bool        physicsHands = true;          // a capsule on each hand
         int         physicsLayer = 43;            // a collision layer the game doesn't use: 43 and 44 are named unused
         std::vector<int> physicsCollidesWith{ 1, 2, 4, 5, 9, 10, 13, 17, 19, 20, 29 };   // the layers it touches
+        bool        physicsWeapon = true;         // and one along what's in the right hand
+        int         physicsWeaponLayer = 44;      // on its own layer, to be set apart from hands
+        std::vector<int> physicsWeaponCollidesWith{ 1, 2, 4, 5, 9, 10, 13, 17, 19, 20, 29 };
+        float       physicsWeaponRadius = 2.5f;   // units
+        float       physicsGunBehind = 8;         // how far a gun's capsule reaches back behind the grip, in units
         float       physicsHandLength = 12;       // the capsule along the hand, in units
         float       physicsHandRadius = 3.5f;     // and its radius
         float       physicsMostSpeed = 1400;      // units a second, at most: 20 metres a second
         float       physicsSnap = 300;            // a hand further than this from its body is there at once, in units
+        bool        gunStopsAtWalls = true;       // [Physics] a gun comes back from what it'd go through
+        int         gunRayLayer = 42;             // what its rays go as: 42 is the one pathing uses
+        std::vector<int> gunStopLayers{ 1, 2, 9, 10, 13, 17 };   // what stops it
+        float       gunWallMargin = 2;            // units kept clear of the wall
+        float       gunPushSeconds = 0.12f;       // how long it takes to come out again
         bool        physicsLog = false;
         std::uint32_t physicsLogForm = 0;         // log where things of this base form are, for a test
         bool        twoHand = true;               // the left grip near the barrel holds a gun with both hands

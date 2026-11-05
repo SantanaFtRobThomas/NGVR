@@ -23,6 +23,12 @@ by session), `tools/` (launcher, Address Library reader), `src/` (the plugin), `
 - Unattended test: launch in the background, poll `NGVR.log` for a marker line, `pkill -f '^Z:\\.*Fallout4\.exe'`.
 - Window shot of the game alone: `xprop -root _NET_CLIENT_LIST`, the window with WM_CLASS `steam_app_377160`, `import -window`.
 
+## Ghidra
+`tools/ghidra_analyze.sh` makes `re/ghidra/FO4.gpr` from the flat exe. It took 15 minutes with a 52 GB heap and 8 threads on 2026-11-05 (the heap is `NGVR_GHIDRA_HEAP`; the FO4VR analysis ran out at 28 GB, so a machine with 32 GB can't redo it). `tools/ghidra_decompile.sh 0x140cd7670` prints a function's C and `tools/ghidra_xrefs.sh` its references, in seconds on a 12 GB heap. Both are read-only. Everything from them is derived from Bethesda's executable: keep it under `re/ghidra/`, which git ignores, and never publish it.
+
+## After a reboot
+Start Steam first, `steam -silent`. Without a client, Proton's `steam.exe` starts one inside the nested session and the game never comes up, so `tools/testrun.sh` now refuses to run. `/tmp` is gone too: `tools/t/` holds the test scripts and `refs/` the FRIK, ROCK and Community Shaders clones, both ignored by git through `.git/info/exclude`.
+
 ## When the game dies in a test
 `tools/testrun.sh` notices (`THE GAME DIED`) and stops waiting. For where, run with `PROTON_LOG=1 PROTON_LOG_DIR=$PWD/logs` in the environment: `logs/steam-377160.log` then has the fault and a backtrace, as `grep -E "c0000005 \(|virtual_unwind backtrace" logs/steam-377160.log`. `objdump -d -M intel --start-address=0x1800XXXXX build/Release/NGVR.dll` reads the plugin's side. A null global at 0x1404cb273 on `qqq`, after the quit line, is the game shutting down and isn't a crash that matters.
 
@@ -446,6 +452,20 @@ A keyframed capsule on each hand, in the player's own world, moved by velocity e
 The throw is exaggerated: fake input moves in 0.05 s steps, and each step becomes a burst of velocity. Real controllers are smooth. Judge `fMostUnitsPerSecond` in the headset, not from this.
 
 **The layer.** `iLayer=43` is what ROCK uses for hands on FO4VR, with 44 for weapons, and it's a custom pick layer here. `bhkCollisionFilter` is at 0x1430f83c0 (ID 4797438), its 64 rows at +0x1A0. `SetLayerRow` writes our row and the matching bit in every other row, because the matrix must stay symmetric. Clutter (4) and weapon (5) collide with 33 (BipedNoCC) and 32 (DeadBip) and not with 8 (biped), so NPC bodies mean layer 33: that's for melee. The default row has neither projectiles (6) nor picks (40 to 42), so your hands don't stop your shots or your activate ray, and no ray can end on a bare body.
+
+**A gun in the world (must-have 3b).** Two things, both from `[Physics]`:
+
+- `bWeapon`: a capsule along what's in the right hand, on layer 44, so a gun or a bat pushes loose things. `Hands.cpp` measures it as a line ten frames after the weapon appears: from `fGunBehindUnits` behind the grip to the muzzle on a gun (47.7 units on a combat rifle), and from the node along its bound on anything else. Another weapon means another body, by `WeaponLine::serial`.
+- `bGunStopsAtWalls`: a gun comes back from what it would go through. Two rays go as layer 42: head to hand, then hand to `fGunWallMarginUnits` past the muzzle. The picture, the shot, the activate pick and the body all use the result, `g_gunPush`. It's worked out from where the controllers have the gun, not where it was last drawn, so it can't feed on itself. Comes back at once, eases out over `fGunPushSeconds`.
+
+Walking nose first into Diamond City's door and firing (`tools/t/wl.sh`):
+
+| Run | Muzzle | Shot |
+|---|---|---|
+| `wl2`, stop on, 62 units back | on your side of the door | a bullet hole in the door |
+| `wl3`, stop off | 63 units further on, through the door | no hole |
+
+Not settled: at 62 units back the hand has gone behind your head with the gun, so you'd see a barrel with no arm. That's the extreme case, walking right up to a wall with the gun out. Tilting the barrel up instead is the other way to do it; judge in the headset.
 
 **A bare body.** It's `hknpWorld::CreateBody` and `CreateMotion` called raw, since CommonLib's wrappers return a reference to their own local. `m_userData` is 0, so `bhkNPCollisionObject::Getbhk` returns null for it, and game code that doesn't check could crash on a contact. Nothing has crashed yet, with bears. ROCK wraps its bodies in `bhkPhysicsSystem` and `bhkNPCollisionObject`; that's the route if a crash shows it's needed (IDs: 2278008, 2277912, `AddToWorld` virtual 0x2E).
 

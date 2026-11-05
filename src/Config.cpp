@@ -133,17 +133,31 @@ namespace ngvr
             s.physicsEnabled = r.getBool("Physics", "bEnabled", s.physicsEnabled);
             s.physicsHands = r.getBool("Physics", "bHands", s.physicsHands);
             s.physicsLayer = std::clamp(r.getInt("Physics", "iLayer", s.physicsLayer), 0, 63);
-            {
-                std::string rest = r.getString("Physics", "sCollidesWith", "1,2,4,5,9,10,13,17,19,20,29");
-                s.physicsCollidesWith.clear();
+            // A list of layers, or what it was if the setting isn't there.
+            const auto layers = [&](const char* a_key, std::vector<int>& a_out) {
+                std::string fallback;
+                for (const int layer : a_out) fallback += (fallback.empty() ? "" : ",") + std::to_string(layer);
+                std::string rest = r.getString("Physics", a_key, fallback);
+                a_out.clear();
                 while (!rest.empty()) {
                     const auto comma = rest.find(',');
                     int layer = 0;
-                    if (config::parseInt(config::trim(rest.substr(0, comma)), layer)) s.physicsCollidesWith.push_back(layer);
+                    if (config::parseInt(config::trim(rest.substr(0, comma)), layer)) a_out.push_back(layer);
                     if (comma == std::string::npos) break;
                     rest.erase(0, comma + 1);
                 }
-            }
+            };
+            layers("sCollidesWith", s.physicsCollidesWith);
+            s.physicsWeapon = r.getBool("Physics", "bWeapon", s.physicsWeapon);
+            s.physicsWeaponLayer = std::clamp(r.getInt("Physics", "iWeaponLayer", s.physicsWeaponLayer), 0, 63);
+            layers("sWeaponCollidesWith", s.physicsWeaponCollidesWith);
+            s.physicsWeaponRadius = r.getFloat("Physics", "fWeaponRadiusUnits", s.physicsWeaponRadius);
+            s.physicsGunBehind = r.getFloat("Physics", "fGunBehindUnits", s.physicsGunBehind);
+            s.gunStopsAtWalls = r.getBool("Physics", "bGunStopsAtWalls", s.gunStopsAtWalls);
+            s.gunRayLayer = std::clamp(r.getInt("Physics", "iGunRayLayer", s.gunRayLayer), 0, 63);
+            layers("sGunStopsAt", s.gunStopLayers);
+            s.gunWallMargin = r.getFloat("Physics", "fGunWallMarginUnits", s.gunWallMargin);
+            s.gunPushSeconds = r.getFloat("Physics", "fGunPushSeconds", s.gunPushSeconds);
             s.physicsHandLength = r.getFloat("Physics", "fHandLengthUnits", s.physicsHandLength);
             s.physicsHandRadius = r.getFloat("Physics", "fHandRadiusUnits", s.physicsHandRadius);
             s.physicsMostSpeed = r.getFloat("Physics", "fMostUnitsPerSecond", s.physicsMostSpeed);

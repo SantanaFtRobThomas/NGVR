@@ -15,6 +15,8 @@ L="/run/media/callum/gam/steamapps/compatdata/377160/pfx/drive_c/users/steamuser
 D="$GAME/Data/F4SE/Plugins/NGVR-dumps"
 OUT="shots/dumps/$NAME"; mkdir -p "$OUT" logs
 pgrep -f '^Z:.*Fallout4\.exe' >/dev/null && { echo "the game is already running" >&2; exit 1; }
+# With no Steam client, Proton's steam.exe starts one inside the nested session and the game never comes up. After a reboot, start Steam first.
+pgrep -x steam >/dev/null || { echo "Steam isn't running: start it on the desktop first, as 'steam -silent'" >&2; exit 1; }
 cp NGVR.ini "$INI"
 restore_ini() { cp NGVR.ini "$INI"; }
 trap restore_ini EXIT

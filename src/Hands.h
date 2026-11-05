@@ -17,6 +17,17 @@ namespace ngvr::hands
     // Where a hand's bone is in the world, from the controllers as they are now. Any thread. False if the hand isn't tracked or it isn't in play.
     bool WorldHand(int a_side, Xform& a_out);
 
+    // What's in the right hand, as a line from a to b on the frame WorldWeapon gives, in units. serial goes up each time it's measured again.
+    struct WeaponLine
+    {
+        math::Vec3    a, b;
+        std::uint32_t serial = 0;
+        bool          any = false;
+    };
+
+    // Where what's in the right hand is in the world, from the controllers as they are now. Any thread. False if nothing's out.
+    bool WorldWeapon(Xform& a_out, WeaponLine& a_line);
+
     // The left hand is near a drawn gun's barrel or holding it, so its grip is for the gun, and doesn't go to the game.
     bool LeftGripOnGun();
 

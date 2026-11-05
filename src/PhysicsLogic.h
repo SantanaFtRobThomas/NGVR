@@ -2,6 +2,7 @@
 #pragma once
 
 #include "MathLogic.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <initializer_list>
@@ -31,6 +32,36 @@ namespace ngvr::physics
         const float s = math::Length(axis);
         if (s > 1e-6f) out.angular = math::Scale(axis, 2.0f * std::atan2(s, q.w * sign) / (s * a_dt));
         return out;
+    }
+
+    // A ray along a line, a_margin past its far end, so that what's about to touch is found before it does.
+    inline math::Vec3 Beyond(const math::Vec3& a_from, const math::Vec3& a_to, float a_margin)
+    {
+        const math::Vec3 along = math::Sub(a_to, a_from);
+        const float length = math::Length(along);
+        return length > 1e-5f ? math::Add(a_to, math::Scale(along, a_margin / length)) : a_to;
+    }
+
+    // How far the line's far end must come back along it, when that ray hit a_fraction of the way. Nothing at 1, the ray's whole length at 0.
+    inline math::Vec3 ComeBack(const math::Vec3& a_from, const math::Vec3& a_to, float a_margin, float a_fraction)
+    {
+        if (a_fraction >= 1) return {};
+        return math::Scale(math::Sub(a_from, Beyond(a_from, a_to, a_margin)), 1.0f - std::max(a_fraction, 0.0f));
+    }
+
+    // At once when it has further to come back, since it would be through the wall otherwise, and easing out again.
+    inline math::Vec3 StepPush(const math::Vec3& a_now, const math::Vec3& a_wanted, float a_dt, float a_seconds)
+    {
+        if (math::Length(a_wanted) >= math::Length(a_now)) return a_wanted;
+        const float step = a_seconds > 0 ? std::clamp(a_dt / a_seconds, 0.0f, 1.0f) : 1.0f;
+        return math::Add(a_now, math::Scale(math::Sub(a_wanted, a_now), step));
+    }
+
+    // The far end of a thing whose bound is known, from the node it hangs off: a bat's centre is halfway along it, and its radius the rest.
+    inline math::Vec3 TipOfBound(const math::Vec3& a_centre, float a_radius)
+    {
+        const float away = math::Length(a_centre);
+        return away > 1e-5f ? math::Scale(a_centre, (away + a_radius) / away) : math::Vec3{ 0, a_radius, 0 };
     }
 
     // A collision-layer row: a bit for each layer in the list.

@@ -48,5 +48,31 @@ int main()
         CHECK(rows[4] == LayerMask({ 5, 9 }));
         CHECK(rows[2] == 0);
     }
+    {
+        // A ray 2 past a line 10 long.
+        CHECK(Near(Beyond({ 0, 0, 0 }, { 10, 0, 0 }, 2), m::Vec3{ 12, 0, 0 }));
+        CHECK(Near(Beyond({ 5, 5, 5 }, { 5, 5, 5 }, 2), m::Vec3{ 5, 5, 5 }));
+        // Nothing hit, nothing to do.
+        CHECK(Near(ComeBack({ 0, 0, 0 }, { 10, 0, 0 }, 2, 1), m::Vec3{}));
+        // Hit halfway along that 12: come back the other 6, which leaves the margin clear of the surface at 6.
+        CHECK(Near(ComeBack({ 0, 0, 0 }, { 10, 0, 0 }, 2, 0.5f), m::Vec3{ -6, 0, 0 }));
+        CHECK(Near(ComeBack({ 0, 0, 0 }, { 10, 0, 0 }, 2, 0), m::Vec3{ -12, 0, 0 }));
+        // Any line: after coming back, the tip plus its margin is where the ray hit.
+        const m::Vec3 from{ 3, -4, 7 }, to{ 8, 9, -2 };
+        const float f = 0.3f;
+        const m::Vec3 end = Beyond(from, to, 2);
+        const m::Vec3 surface = m::Add(from, m::Scale(m::Sub(end, from), f));
+        CHECK(Near(m::Add(end, ComeBack(from, to, 2, f)), surface));
+
+        // Back at once, out again slowly.
+        CHECK(Near(StepPush({ -1, 0, 0 }, { -5, 0, 0 }, 0.01f, 0.1f), m::Vec3{ -5, 0, 0 }));
+        CHECK(Near(StepPush({ -5, 0, 0 }, { 0, 0, 0 }, 0.01f, 0.1f), m::Vec3{ -4.5f, 0, 0 }));
+        CHECK(Near(StepPush({ -5, 0, 0 }, { 0, 0, 0 }, 1, 0.1f), m::Vec3{ 0, 0, 0 }));
+        CHECK(Near(StepPush({ -5, 0, 0 }, { 0, 0, 0 }, 0.01f, 0), m::Vec3{ 0, 0, 0 }));
+
+        // A bat's bound: centre 20 along, radius 22, so 42 from the grip.
+        CHECK(Near(TipOfBound({ 0, 20, 0 }, 22), m::Vec3{ 0, 42, 0 }));
+        CHECK(Near(TipOfBound({ 0, 0, 0 }, 5), m::Vec3{ 0, 5, 0 }));
+    }
     return 0;
 }

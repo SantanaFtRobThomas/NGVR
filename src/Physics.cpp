@@ -139,19 +139,49 @@ namespace ngvr::physics
 
         // A world held by reference, so its bodies can be taken out of it after the player's left it. Interiors have their own.
         RE::hkRefPtr<RE::hknpBSWorld> g_world;
-        Body                          g_body[2];
+        enum { kLeftHand, kRightHand, kWeapon, kBodies };
+        Body                          g_body[kBodies];
+        std::uint32_t                 g_weaponSerial = 0;   // the measuring of what's in the hand that its body was made from
+
+        void ForgetBody(RE::hknpWorld* a_world, Body& a_body)
+        {
+            if (!a_body.Valid()) return;
+            if (a_world && StillOurs(a_world, a_body)) DestroyBody(a_world, a_body.id);
+            else REX::INFO("physics: body {} wasn't ours any more, so it's left alone", a_body.id);
+            if (a_body.shape) a_body.shape->RemoveReference();
+            a_body = {};
+        }
 
         void DropBodies()
         {
-            auto* const world = g_world.get();
-            for (auto& body : g_body) {
-                if (!body.Valid()) continue;
-                if (world && StillOurs(world, body)) DestroyBody(world, body.id);
-                else REX::INFO("physics: body {} wasn't ours any more, so it's left alone", body.id);
-                if (body.shape) body.shape->RemoveReference();
-                body = {};
-            }
+            for (auto& body : g_body) ForgetBody(g_world.get(), body);
             g_world = nullptr;
+        }
+
+        // A body goes where it's wanted by velocity, or at once if that's too far to go.
+        void Drive(RE::hknpBSWorld* a_world, const Body& a_body, const hands::Xform& a_wanted, float a_dt)
+        {
+            const auto& s = GetSettings();
+            const auto* const body = BodyOf(a_world, a_body.id);
+            const auto& t = body->m_transform;
+            const m::Vec3 at{ t.m_translation[0], t.m_translation[1], t.m_translation[2] };
+            const m::Mat3 rot = m::FromColumns(
+                { t.m_rotation.m_col[0][0], t.m_rotation.m_col[0][1], t.m_rotation.m_col[0][2] },
+                { t.m_rotation.m_col[1][0], t.m_rotation.m_col[1][1], t.m_rotation.m_col[1][2] },
+                { t.m_rotation.m_col[2][0], t.m_rotation.m_col[2][1], t.m_rotation.m_col[2][2] });
+            const hands::Xform target = InHavok(a_wanted);
+            if (m::Length(m::Sub(target.t, at)) > s.physicsSnap * kHavokPerUnit) {
+                a_world->SetBodyVelocity(IdOf(a_body.id), ToHk({}), ToHk({}));
+                TeleportBody(a_world, a_body.id, target);
+                return;
+            }
+            const Velocities v = DriveTo(at, rot, target.t, target.r, std::max(a_dt, 1e-3f), s.physicsMostSpeed * kHavokPerUnit);
+            a_world->ActivateBody(IdOf(a_body.id));
+            a_world->SetBodyVelocity(IdOf(a_body.id), ToHk(v.linear), ToHk(v.angular));
+            if (s.physicsLog) {
+                static int s_said = 0;
+                if (++s_said % 480 == 0) REX::INFO("physics: body {}: wanted ({:.1f} {:.1f} {:.1f}) is at ({:.1f} {:.1f} {:.1f})", a_body.id, a_wanted.t.x, a_wanted.t.y, a_wanted.t.z, at.x / kHavokPerUnit, at.y / kHavokPerUnit, at.z / kHavokPerUnit);
+            }
         }
     }
 
@@ -171,7 +201,7 @@ namespace ngvr::physics
     void Update()
     {
         const auto& s = GetSettings();
-        if (!s.physicsEnabled || !s.physicsHands) return;
+        if (!s.physicsEnabled) return;
         std::scoped_lock lock(g_mutex);
         if (g_loading) return;
         auto* const me = RE::PlayerCharacter::GetSingleton();
@@ -190,7 +220,8 @@ namespace ngvr::physics
             if (rows) {
                 REX::INFO("physics: rows: static {:#018x} clutter {:#018x} weapon {:#018x} char {:#018x} layer {} was {:#018x}", rows[1], rows[4], rows[5], rows[30], s.physicsLayer, rows[s.physicsLayer]);
                 SetLayerRow(rows, s.physicsLayer, LayerMask(s.physicsCollidesWith));
-                REX::INFO("physics: layer {} now collides with {:#018x}", s.physicsLayer, rows[s.physicsLayer]);
+                SetLayerRow(rows, s.physicsWeaponLayer, LayerMask(s.physicsWeaponCollidesWith));
+                REX::INFO("physics: layer {} now collides with {:#018x}, layer {} with {:#018x}", s.physicsLayer, rows[s.physicsLayer], s.physicsWeaponLayer, rows[s.physicsWeaponLayer]);
             }
         }
 
@@ -219,40 +250,39 @@ namespace ngvr::physics
             }
         }
 
-        const std::uint32_t filter = (me->GetCollisionFilter().GetSystemGroup() << 16) | static_cast<std::uint32_t>(s.physicsLayer);
-        for (int i = 0; i < 2; ++i) {
-            hands::Xform hand;
-            if (!hands::WorldHand(i, hand)) continue;
-            auto& mine = g_body[i];
-            if (mine.Valid() && !StillOurs(world, mine)) {
-                REX::WARN("physics: hand {}'s body {} isn't ours any more; making another", i, mine.id);
-                if (mine.shape) mine.shape->RemoveReference();
-                mine = {};
+        const std::uint32_t group = me->GetCollisionFilter().GetSystemGroup() << 16;
+        const auto gone = [&](Body& a_body, const char* a_what) {
+            if (!a_body.Valid() || StillOurs(world, a_body)) return;
+            REX::WARN("physics: {}'s body {} isn't ours any more; making another", a_what, a_body.id);
+            if (a_body.shape) a_body.shape->RemoveReference();
+            a_body = {};
+        };
+
+        if (s.physicsHands) {
+            for (int i = kLeftHand; i <= kRightHand; ++i) {
+                hands::Xform hand;
+                if (!hands::WorldHand(i, hand)) continue;
+                auto& mine = g_body[i];
+                gone(mine, "a hand");
+                if (mine.Valid()) { Drive(world, mine, hand, dt); continue; }
+                mine = CreateCapsule(world, hand, { 0, 0, 0 }, { s.physicsHandLength, 0, 0 }, s.physicsHandRadius, group | static_cast<std::uint32_t>(s.physicsLayer));
+                REX::INFO("physics: hand {}: body {} at ({:.1f} {:.1f} {:.1f}), filter {:#x}", i, mine.id, hand.t.x, hand.t.y, hand.t.z, mine.filter);
             }
-            if (!mine.Valid()) {
-                mine = CreateCapsule(world, hand, { 0, 0, 0 }, { s.physicsHandLength, 0, 0 }, s.physicsHandRadius, filter);
-                REX::INFO("physics: hand {}: body {} at ({:.1f} {:.1f} {:.1f}), filter {:#x}", i, mine.id, hand.t.x, hand.t.y, hand.t.z, filter);
-                continue;
-            }
-            auto* const body = BodyOf(world, mine.id);
-            const auto& t = body->m_transform;
-            const m::Vec3 at{ t.m_translation[0], t.m_translation[1], t.m_translation[2] };
-            const m::Mat3 rot = m::FromColumns(
-                { t.m_rotation.m_col[0][0], t.m_rotation.m_col[0][1], t.m_rotation.m_col[0][2] },
-                { t.m_rotation.m_col[1][0], t.m_rotation.m_col[1][1], t.m_rotation.m_col[1][2] },
-                { t.m_rotation.m_col[2][0], t.m_rotation.m_col[2][1], t.m_rotation.m_col[2][2] });
-            const hands::Xform target = InHavok(hand);
-            if (m::Length(m::Sub(target.t, at)) > s.physicsSnap * kHavokPerUnit) {
-                world->SetBodyVelocity(IdOf(mine.id), ToHk({}), ToHk({}));
-                TeleportBody(world, mine.id, target);
-                continue;
-            }
-            const Velocities v = DriveTo(at, rot, target.t, target.r, std::max(dt, 1e-3f), s.physicsMostSpeed * kHavokPerUnit);
-            world->ActivateBody(IdOf(mine.id));
-            world->SetBodyVelocity(IdOf(mine.id), ToHk(v.linear), ToHk(v.angular));
-            if (s.physicsLog) {
-                static int s_said = 0;
-                if (++s_said % 240 == 0) REX::INFO("physics: hand {}: wanted ({:.1f} {:.1f} {:.1f}) body ({:.1f} {:.1f} {:.1f})", i, hand.t.x, hand.t.y, hand.t.z, at.x / kHavokPerUnit, at.y / kHavokPerUnit, at.z / kHavokPerUnit);
+        }
+
+        // What's in the hand. Another weapon is another shape, so another body.
+        auto& weapon = g_body[kWeapon];
+        hands::Xform frame;
+        hands::WeaponLine line;
+        const bool out = s.physicsWeapon && hands::WorldWeapon(frame, line);
+        gone(weapon, "the weapon");
+        if (weapon.Valid() && (!out || line.serial != g_weaponSerial)) ForgetBody(world, weapon);
+        if (out) {
+            if (weapon.Valid()) Drive(world, weapon, frame, dt);
+            else {
+                weapon = CreateCapsule(world, frame, line.a, line.b, s.physicsWeaponRadius, group | static_cast<std::uint32_t>(s.physicsWeaponLayer));
+                g_weaponSerial = line.serial;
+                REX::INFO("physics: weapon: body {} at ({:.1f} {:.1f} {:.1f}), filter {:#x}", weapon.id, frame.t.x, frame.t.y, frame.t.z, weapon.filter);
             }
         }
     }
