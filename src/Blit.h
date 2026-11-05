@@ -5,9 +5,20 @@
 struct ID3D11Device;
 struct ID3D11DeviceContext;
 struct ID3D11Texture2D;
+struct ID3D11ShaderResourceView;
 
 namespace ngvr::blit
 {
+    // A texture's picture with a mipmap chain under it, so what's drawn smaller than its own size doesn't sparkle. Filled by WithMips,
+    // once a frame, and kept by the caller. [UI] bUiMips, fUiMipBias.
+    struct MipCopy
+    {
+        ID3D11Texture2D*          tex = nullptr;
+        ID3D11ShaderResourceView* srv = nullptr;
+    };
+    // a_src copied into a_copy and its chain rebuilt: returns what to draw, which is a_src itself if there's to be no chain.
+    ID3D11Texture2D* WithMips(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, MipCopy& a_copy);
+
     bool Init(ID3D11Device* a_device);   // compiles the shaders; false (and logs) if the compiler isn't there
     // a_srgbEncode: write sRGB-encoded 8-bit values from linear input (for ColorSpace_Gamma submission).
     // a_rect: destination rectangle {x, y, w, h} in pixels, the whole target when null; a_clear paints the target

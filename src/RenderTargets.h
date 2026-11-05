@@ -5,4 +5,6 @@
 namespace ngvr
 {
     bool InstallRenderTargetHooks();   // before the renderer initialises (plugin load)
+    // The size the eye-sized targets are made at; both 0 if they keep the engine's sizes.
+    void EyeTargetSize(std::uint32_t& a_w, std::uint32_t& a_h);
 }

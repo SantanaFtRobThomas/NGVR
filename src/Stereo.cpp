@@ -40,6 +40,7 @@ namespace ngvr
         void CompositeUI(ID3D11Texture2D* a_eye, int a_eyeIndex);
         // A UI layer as the last frame left it, when [UI] bFreshLayers carries the layers from frame to frame.
         std::map<int, ID3D11Texture2D*> g_uiCopy;
+        std::map<int, blit::MipCopy> g_uiMips;   // the same with mipmaps, which is what the eyes draw
         ID3D11Texture2D* g_world = nullptr;   // the back buffer right after DrawWorld::Render_PreUI, before the UI
         bool             g_worldValid = false;
         std::atomic<std::uint32_t> g_worldThread{ 0 };
@@ -188,7 +189,7 @@ namespace ngvr
             }
             for (int idx : s.hudLayers) {
                 auto* layer = (idx >= 0 && idx < 101) ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[idx].texture) : nullptr;
-                if (s.freshLayers) { const auto copy = g_uiCopy.find(idx); layer = copy != g_uiCopy.end() ? copy->second : nullptr; }
+                if (s.freshLayers) { const auto copy = g_uiCopy.find(idx); layer = copy != g_uiCopy.end() ? copy->second : nullptr; const auto mips = g_uiMips.find(idx); if (layer && s.uiMips && mips != g_uiMips.end() && mips->second.tex) layer = mips->second.tex; }
                 if (!layer) continue;
                 D3D11_TEXTURE2D_DESC ld{};
                 layer->GetDesc(&ld);
@@ -226,6 +227,7 @@ namespace ngvr
                     if (!copy) return;
                     g_context->CopyResource(copy, tex);
                     if (!s.hudLayers.empty() && a_idx == s.hudLayers.front() && !(s.flatOnPanel && MenuNeedsPanel())) handhud::TakePieces(g_context, g_device, copy);
+                    blit::WithMips(g_context, copy, g_uiMips[a_idx]);
                 }
                 const float none[4]{ 0, 0, 0, 0 };
                 g_context->ClearRenderTargetView(rtv, none);
@@ -669,6 +671,8 @@ namespace ngvr
         bool DrawPanel(ID3D11Texture2D* a_flat, ID3D11Texture2D* a_eyes[2], bool a_clear, bool a_blend)
         {
             if (!a_flat || !blit::Init(g_device)) return false;
+            static blit::MipCopy s_mips;
+            auto* const flat = blit::WithMips(g_context, a_flat, s_mips);
             D3D11_TEXTURE2D_DESC fd{};
             a_flat->GetDesc(&fd);
             const Frame frame = GetLatestFrame();
@@ -676,7 +680,7 @@ namespace ngvr
             const bool hasPipboy = PipboyScreen(pipboy);
             panel::Update(frame, true, fd.Height ? static_cast<float>(fd.Width) / static_cast<float>(fd.Height) : 1.0f, static_cast<int>(fd.Width), static_cast<int>(fd.Height), hasPipboy ? &pipboy : nullptr);
             for (int i = 0; i < 2; ++i) {
-                if (!a_eyes[i] || !panel::Draw(g_context, a_flat, a_eyes[i], i, frame, a_clear, a_blend)) return false;
+                if (!a_eyes[i] || !panel::Draw(g_context, flat, a_eyes[i], i, frame, a_clear, a_blend)) return false;
             }
             return true;
         }

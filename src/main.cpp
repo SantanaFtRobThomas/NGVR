@@ -10,6 +10,7 @@
 #include "Panel.h"
 #include "Hands.h"
 #include "RenderTargets.h"
+#include "UiSize.h"
 #include "Stereo.h"
 #include "Melee.h"
 #include "Physics.h"
@@ -117,6 +118,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     F4SE::GetMessagingInterface()->RegisterListener(OnMessage);
     // The headset is opened now, before the renderer exists, so its eye size is known when the render targets are made.
     ngvr::InitHeadset();
+    ngvr::uisize::Install();
     ngvr::InstallRenderTargetHooks();
     ngvr::InstallInputHooks();
     ngvr::panel::InstallHooks();

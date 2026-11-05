@@ -1,4 +1,5 @@
 #include "Blit.h"
+#include "Config.h"
 
 #include <d3d11.h>
 #include <d3dcompiler.h>
@@ -77,6 +78,41 @@ float4 PSMain(VSOut i) : SV_Target
         }
     }
 
+    ID3D11Texture2D* WithMips(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, MipCopy& a_copy)
+    {
+        if (!a_src || !a_ctx || !g_ready || !GetSettings().uiMips) return a_src;
+        D3D11_TEXTURE2D_DESC sd{};
+        a_src->GetDesc(&sd);
+        if (a_copy.tex) {
+            D3D11_TEXTURE2D_DESC cd{};
+            a_copy.tex->GetDesc(&cd);
+            if (cd.Width != sd.Width || cd.Height != sd.Height || cd.Format != sd.Format) {
+                a_copy.srv->Release(); a_copy.srv = nullptr;
+                a_copy.tex->Release(); a_copy.tex = nullptr;
+            }
+        }
+        if (!a_copy.tex) {
+            auto d = sd;
+            d.MipLevels = 4;   // a quarter of a quarter is as small as a UI gets on anything it's drawn on
+            d.ArraySize = 1;
+            d.SampleDesc = { 1, 0 };
+            d.Usage = D3D11_USAGE_DEFAULT;
+            d.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+            d.CPUAccessFlags = 0;
+            d.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
+            if (FAILED(g_device->CreateTexture2D(&d, nullptr, &a_copy.tex))) { a_copy.tex = nullptr; return a_src; }
+            if (FAILED(g_device->CreateShaderResourceView(a_copy.tex, nullptr, &a_copy.srv))) {
+                a_copy.srv = nullptr;
+                a_copy.tex->Release(); a_copy.tex = nullptr;
+                return a_src;
+            }
+            REX::INFO("blit: mipmaps for a {}x{} texture, format {}", d.Width, d.Height, static_cast<int>(d.Format));
+        }
+        a_ctx->CopySubresourceRegion(a_copy.tex, 0, 0, 0, 0, a_src, 0, nullptr);
+        a_ctx->GenerateMips(a_copy.srv);
+        return a_copy.tex;
+    }
+
     bool Init(ID3D11Device* a_device)
     {
         if (g_ready) return true;
@@ -96,7 +132,8 @@ float4 PSMain(VSOut i) : SV_Target
                   SUCCEEDED(a_device->CreatePixelShader(pc->GetBufferPointer(), pc->GetBufferSize(), nullptr, &g_psSolid));
         for (auto* b : { vs, ps, vq, pc }) b->Release();
         D3D11_SAMPLER_DESC sd{};
-        sd.Filter = D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT;
+        sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;   // no different on a texture with no mipmaps
+        sd.MipLODBias = GetSettings().uiMipBias;
         sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
         sd.MaxLOD = D3D11_FLOAT32_MAX;
         ok = ok && SUCCEEDED(a_device->CreateSamplerState(&sd, &g_sampler));

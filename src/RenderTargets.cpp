@@ -105,6 +105,12 @@ namespace ngvr
         }
     }
 
+    void EyeTargetSize(std::uint32_t& a_w, std::uint32_t& a_h)
+    {
+        a_w = a_h = 0;
+        if (GetSettings().eyeSizedTargets) EyeSize(a_w, a_h);
+    }
+
     bool InstallRenderTargetHooks()
     {
         if (!GetSettings().eyeSizedTargets) { REX::INFO("targets: [Stereo] bEyeSizedTargets=0, the engine's sizes stay"); return false; }

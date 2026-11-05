@@ -191,5 +191,27 @@ int main()
         auto turned = ui::WristPanel({}, left, { 0.1f, 0, 0 }, 0, 0, 0, 1, 1);
         CHECK(Near(turned.centre.z, -0.1f)); CHECK(Near(turned.right.z, -1));
     }
+    {
+        // The UI's size: this machine's eye, the fake headset's, no eye-sized targets.
+        auto a = ui::GameSizeFor(2560, 1280, 720, 2144, 2337);
+        CHECK(a.w == 2144 && a.h == 1208);
+        a = ui::GameSizeFor(2560, 1280, 720, 1600, 1600);
+        CHECK(a.w == 1600 && a.h == 904);
+        a = ui::GameSizeFor(2560, 1280, 720, 0, 0);
+        CHECK(a.w == 2560 && a.h == 1440);
+        // Off, already that big, or an eye no bigger than the window.
+        CHECK(ui::GameSizeFor(0, 1280, 720, 2144, 2337).w == 0);
+        CHECK(ui::GameSizeFor(1280, 1280, 720, 2144, 2337).w == 0);
+        CHECK(ui::GameSizeFor(2560, 1280, 720, 1024, 1024).w == 0);
+        // A wide, short eye limits the height, and the width follows it.
+        a = ui::GameSizeFor(2560, 1280, 720, 2000, 800);
+        CHECK(a.w == 1416 && a.h == 800);
+        // Rounding up never passes the eye.
+        a = ui::GameSizeFor(2560, 1280, 720, 2144, 1205);
+        CHECK(a.h <= 1205 && a.h % 8 == 0 && a.w % 8 == 0);
+        // Every side divides by 8.
+        a = ui::GameSizeFor(2563, 1366, 768, 0, 0);
+        CHECK(a.w % 8 == 0 && a.h % 8 == 0);
+    }
     return 0;
 }

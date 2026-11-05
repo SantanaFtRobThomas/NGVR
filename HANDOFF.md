@@ -367,7 +367,46 @@ The user, in the headset: stretching at the very edges of the view when moving f
 
 **The stream, untouched, as it's the user's and serves their other games:** H.264, 75 Mbps constant, NVENC preset P1, and foveated encoding with an edge ratio of 4 by 5 outside a centre of 0.45 by 0.4. Those are the first suspects for both the softness and the smear at the edges, along with ALVR showing an older frame turned to the current head, which runs out of picture at the edge. That's reasoning, not measurement.
 
-**Menus.** They're drawn at the window's size, 1280x720 (`iSize` in Fallout4Prefs.ini), and go on a panel covering about 1415 display pixels across. Raising the window should help, but at 1920x1080 in a nested run, where it clamps to 1920x1060, a black bar lies across the bottom of the main menu, as in `shots/vr/fix/menus2.png`. It isn't there at 720p. The cause isn't known, nor whether the clamp is part of it, so the window stays at 720p. The panel samples with no mips, so a much bigger window could shimmer too.
+**Menus.** See "The UI's own size", next.
+
+### The UI's own size (`[UI] iUiWidth`)
+
+The game works at `iUiWidth`, 2560 by default, with the height from the window's shape, limited to the eye's targets. This machine's eye makes that 2144x1208. The window stays what `iSize` asks for and shows the same picture scaled. `src/UiSize.cpp`, sums in `ui::GameSizeFor`.
+
+**How.** The swap chain, the window-sized targets and each Scaleform viewport all come from the numbers handed to the renderer's start (0x140c30c5d -> 0x141816080), so the hook changes those and nothing else in how the UI is drawn. The settings themselves aren't touched, so `iSize` in `Fallout4Prefs.ini` stays as it was: a matched pair of runs, on and off, left the file identical. The game rewrote its own `uPersistentUuidData` lines once during these tests, for a reason not found. The rest keeps the window apart from that size: `CreateWindowExA` makes the smaller window, `GetClientRect` and `GetWindowRect` give the game's size for it (the first is read every frame at 0x1418184ba, into what the projection and targets read), `WM_WINDOWPOSCHANGED` is rewritten so the game doesn't resize the swap chain to the window, and the mouse is scaled in and out. The laser's `WM_MOUSEMOVE` carries `kCursorInUiPixels`, so it isn't scaled.
+
+**The limit.** The UI's layers use depth target 1, the world's main depth, for widgets at least. A UI wider than it gets black rectangles over those widgets. This was the black bar first seen at 1920x1080, wrongly put down to the window clamping to 1060 rows.
+
+| Fake eye 1600x1600 | Main menu's bar region, fraction black |
+|---|---|
+| UI 2560x1440 | 1.000 |
+| All 49 resized colour targets kept at the UI's size | 1.000 |
+| Depth target 2, 4 or 11 kept | 1.000 |
+| Depth target 1 kept | 0.000 |
+| Eye made 2560 wide, or UI 1600x900 | no bar, by eye |
+
+Depth 1 has to stay at the eye's size for the world, so the UI stops there. Going further would take a depth target for the UI alone. From memory, DXVK refuses a colour target larger than its depth target, which would explain this and maybe target 63's oddity too; neither is checked.
+
+**Mipmaps.** `bUiMips` and `fUiMipBias`. The panel, the HUD layer and the hand pieces each draw from a copy with four levels, rebuilt once a frame while used.
+
+"Press any button to start" on the panel, the real headset's proportions faked (`fPanelWidth=3.5` on a 1600 panel eye, so about 1300 pixels across; `fRenderScale=1.34`). Strongest edges as a fraction of the text's contrast, one still each, with the menu's slideshow behind:
+
+| UI and mips | Edge, 99th percentile |
+|---|---|
+| 1280x720 | 0.673 |
+| 2144x1208, bias -0.5 (default) | 0.779 |
+| 2144x1208, no mips | 0.844, crunchy by eye |
+| 2144x1208, bias 0 | 0.616, softer than 720p |
+
+Shimmer in motion isn't measured: these are stills.
+
+**Same at both sizes, fake headset:** the laser's sent position against the game's cursor (933 775 and 933 774 at 1600x904; 747 618 and 746 618 at 720p), the highlighted row on the pause menu and its words, the Pip-Boy's mouse (529 646 and 529 647, in its own 876x700 target), and the HUD pieces' rectangles, which scale by exactly 1.25.
+
+**Cost.** Frame 7.34 and 7.31 ms with `iUiWidth=0`, 7.55 and 7.57 ms at 2144x1208 (fake headset, Sanctuary, eye 2144x2144): about 0.25 ms. It wasn't split between size and mipmaps.
+
+**Not exercised:** the real headset, a real mouse on the smaller window, the cursor clip and placement scaling, dragging the window, `bFull Screen=1` (ignored, by reading the code path only). The menu's washed look in `mn1080` is probably just its slideshow crossfading, as the same look shows in a clean frame.
+
+**Dump timing.** The intro's length in frames varies by run: `iDumpPresented=70000` usually lands on the main menu at this frame rate, and 130000 is safe.
 
 ### The first-person pass
 

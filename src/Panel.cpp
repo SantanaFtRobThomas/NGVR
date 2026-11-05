@@ -3,6 +3,7 @@
 #include "Config.h"
 #include "MathLogic.h"
 #include "UiLogic.h"
+#include "UiSize.h"
 
 #include "Scaleform/G/GFx_Viewport.h"
 
@@ -85,7 +86,7 @@ namespace ngvr::panel
 
         void PostCursor(int a_x, int a_y)
         {
-            if (HWND hwnd = GameWindow()) PostMessageW(hwnd, WM_MOUSEMOVE, 0, MAKELPARAM(a_x, a_y));
+            if (HWND hwnd = GameWindow()) PostMessageW(hwnd, WM_MOUSEMOVE, uisize::kCursorInUiPixels, MAKELPARAM(a_x, a_y));
         }
 
         // ---- State --------------------------------------------------------------------------------------------------
@@ -354,10 +355,11 @@ namespace ngvr::panel
         const bool down = pulled && (g_hit.hit || wasDown);
         if (g_hit.hit || wasDown) {
             const ui::Cursor target{ std::clamp(cursorU, 0.0f, 1.0f) * a_windowW, std::clamp(cursorV, 0.0f, 1.0f) * a_windowH };
-            const auto smooth = ui::SmoothCursor(g_cursor, target, s.laserSmoothing, s.laserSnapPixels, g_haveCursor);
+            const float pixelScale = a_windowH > 0 ? static_cast<float>(a_windowH) / 720.0f : 1.0f;   // the settings are in pixels of a 720-row UI
+            const auto smooth = ui::SmoothCursor(g_cursor, target, s.laserSmoothing, s.laserSnapPixels * pixelScale, g_haveCursor);
             g_cursor = smooth;
             g_haveCursor = true;
-            const auto at = ui::HoldForClick(g_hold, smooth, down, s.laserClickSlop);
+            const auto at = ui::HoldForClick(g_hold, smooth, down, s.laserClickSlop * pixelScale);
             PostCursor(static_cast<int>(at.x), static_cast<int>(at.y));
         } else {
             g_haveCursor = false;

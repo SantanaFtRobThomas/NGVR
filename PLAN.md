@@ -288,7 +288,7 @@ FO4VR's known CPU-bound behaviour in downtown Boston is the engine's, not VR's, 
 
 **Anti-aliasing: not MSAA.** MSAA beats TAA for sharpness in a forward renderer, with no ghosting, which is why Half-Life: Alyx uses it. This engine is deferred (G-buffers in render targets 22, 24, 26 and 27), and the game's only options are `sAntiAliasing` FXAA and TAA, with no MSAA setting in its strings. It would mean multisampled G-buffers, lighting per sample and every image-space effect reworked, at a large cost in memory and GPU on a machine already over budget. It also leaves foliage's alpha-tested edges and shimmering highlights as they are, and those are much of what aliases in the Commonwealth. Considered and turned down, 2026-11-05. The route is DLAA, or per-eye TAA history as the fallback.
 
-**Menus and HUD at their own resolution (in progress, 2026-11-05).** FO4VR draws its UI into its own 4096 by 4096 target (`iVRUIRenderTargetWidth:VRUI`, `iVRUIRenderTargetHeight:VRUI`). Ours follows the window's 1280x720. A bigger window isn't the answer: at 1920x1080 in a nested run the main menu shows a black bar and a doubled background.
+**Menus and HUD at their own resolution (done, 2026-11-05; see `HANDOFF.md`).** FO4VR draws its UI into its own 4096 by 4096 target (`iVRUIRenderTargetWidth:VRUI`, `iVRUIRenderTargetHeight:VRUI`). Ours draws at `[UI] iUiWidth`, up to the eye's size, whatever the size of the window. Past the eye's size the UI would need a depth target of its own, since its layers share the world's.
 
 ## 5. Phases
 

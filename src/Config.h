@@ -178,6 +178,9 @@ namespace ngvr
         std::string panelAnchor = "room";  // room: stays where it was put when it opened. head: follows the head.
         bool        menuOnly = true;       // over the world, the panel shows the menu alone rather than a second picture of the world
         int         menuLayer = 18;        // the render target holding the finished UI with its alpha
+        int         uiWidth = 2560;        // the width the game works at, so its menus and HUD have more pixels than its window. 0: the window's
+        bool        uiMips = true;         // UI textures carry mipmaps, so a UI bigger than it appears doesn't sparkle
+        float       uiMipBias = -0.5f;     // below 0 picks the sharper mipmap sooner
 
         // [Pipboy]
         std::string gameSettings = "bDialogueCameraEnable:Interface=0,bPlayDialogueRotations:Dialogue=0";   // the game's own, set at load

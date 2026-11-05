@@ -281,6 +281,9 @@ namespace ngvr
             s.panelAnchor = r.getString("UI", "sPanelAnchor", s.panelAnchor);
             s.menuOnly = r.getBool("UI", "bMenuOnly", s.menuOnly);
             s.menuLayer = r.getInt("UI", "iMenuLayer", s.menuLayer);
+            s.uiWidth = r.getInt("UI", "iUiWidth", s.uiWidth);
+            s.uiMips = r.getBool("UI", "bUiMips", s.uiMips);
+            s.uiMipBias = r.getFloat("UI", "fUiMipBias", s.uiMipBias);
             s.pipboyMode = r.getString("Pipboy", "sMode", s.pipboyMode);
             s.pipboyLayout = r.getString("Pipboy", "sProjectedLayout", s.pipboyLayout);
             s.pipboyTop = r.getFloat("Pipboy", "fProjectedTop", s.pipboyTop);

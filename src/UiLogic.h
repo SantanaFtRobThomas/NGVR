@@ -14,6 +14,28 @@ namespace ngvr::ui
 {
     struct Rect { float x = 0, y = 0, w = 0, h = 0; };   // pixels, from the image's top left
 
+    // The size the game works at, for [UI] iUiWidth. w 0 = the window's own size.
+    // a_wanted: the setting. a_win: the window's client area, whose shape it keeps. a_eye: the size of the eye's targets, 0 if there are none.
+    // It's never past the eye's size, since the UI's layers share the eye-sized main depth target, and never smaller than the window.
+    // Each whole-size target has versions at 1/2, 1/4 and 1/8, which RenderTargets only knows for those if the sums come out exact,
+    // so both sides are multiples of 8.
+    struct GameSize { int w = 0, h = 0; };
+    inline GameSize GameSizeFor(int a_wanted, int a_winW, int a_winH, int a_eyeW, int a_eyeH)
+    {
+        if (a_wanted <= a_winW || a_winW <= 0 || a_winH <= 0) return {};
+        int w = a_eyeW > 0 ? std::min(a_wanted, a_eyeW) : a_wanted;
+        int h = static_cast<int>(static_cast<long long>(w) * a_winH / a_winW);
+        if (a_eyeH > 0 && h > a_eyeH) {
+            h = a_eyeH;
+            w = static_cast<int>(static_cast<long long>(h) * a_winW / a_winH);
+        }
+        w &= ~7;
+        h = (h + 4) & ~7;
+        if (a_eyeH > 0 && h > a_eyeH) h -= 8;
+        if (w <= a_winW) return {};
+        return { w, h };
+    }
+
     // A flat panel a_width metres wide and a_depth metres straight ahead of the head, on an eye image of a_eyeW x a_eyeH
     // pixels. a_aspect is the panel's width over its height. The width is an angle, so the panel keeps its shape on an eye
     // whatever that eye's own shape, and its centre is where the eye's line of sight to it lands (not the image's centre).

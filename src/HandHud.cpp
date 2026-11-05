@@ -48,6 +48,8 @@ namespace ngvr::handhud
         ID3D11RenderTargetView* g_rtv = nullptr;
         ID3D11DeviceContext1*   g_ctx1 = nullptr;
         bool                    g_cut = false;   // the pieces have been taken at least once
+        blit::MipCopy           g_piecesMips;
+        ID3D11Texture2D*        g_piecesShown = nullptr;   // the pieces as they're drawn
 
         // On the UI thread. Each piece: the union of its elements, as the movie has them now.
         void ReadBounds()
@@ -208,6 +210,7 @@ namespace ngvr::handhud
             const float none[4]{ 0, 0, 0, 0 };
             g_ctx1->ClearView(g_rtv, none, holes.data(), static_cast<UINT>(holes.size()));
         }
+        g_piecesShown = blit::WithMips(a_ctx, g_piecesTex, g_piecesMips);
         g_cut = true;
     }
 
@@ -215,7 +218,7 @@ namespace ngvr::handhud
     {
         const auto& s = GetSettings();
         auto* hs = GetHeadset();
-        if (!s.handHudEnabled || !hs || !a_ctx || !a_eye || !g_piecesTex || !g_cut || !a_frame.head.valid) return;
+        if (!s.handHudEnabled || !hs || !a_ctx || !a_eye || !g_piecesShown || !g_cut || !a_frame.head.valid) return;
         const auto& e = hs->Eye(a_eyeIndex);
         const auto headPos = PosOf(a_frame.head);
         const auto headRot = MatOf(a_frame.head);
@@ -259,7 +262,7 @@ namespace ngvr::handhud
             ui::PanelCorners(pose, corners);
             panel::EyeClip(corners, headPos, headRot, e, clip);
             const float src[4]{ state.pixels.x, state.pixels.y, state.pixels.w, state.pixels.h };
-            blit::DrawQuad(a_ctx, g_piecesTex, a_eye, clip, true, false, src, state.fade * piece.alpha, true);
+            blit::DrawQuad(a_ctx, g_piecesShown, a_eye, clip, true, false, src, state.fade * piece.alpha, true);
         }
     }
 
