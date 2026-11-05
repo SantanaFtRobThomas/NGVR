@@ -360,6 +360,8 @@ Once, the first load after an install stalled 121 s at the first main cull (coc 
 
 **Settings NGVR turns off stay out of `Fallout4Prefs.ini`.** `bDepthOfField=0`, `bMotionBlur=0` and `bGodRays=0` turn off settings in memory, and the game writes its prefs back when it quits, so they used to stick for good, flat play included. Found by diffing the file: `bVolumetricLightingEnable` had gone from 1 to 0. A hook on `INIPrefSettingCollection::WriteSettings` (slot 8) now puts them back for the write. Run to the main menu and quit: the write happens, the log says so, and the line stays at 1. The backup taken on 2026-11-05 already has `bDoDepthOfField=0` and `bMBEnable=0`, which may be earlier NGVR runs rather than the user's choice. There's no older copy to tell.
 
+So while NGVR turns them off, these three belong to `NGVR.ini`. Changing one in the game's own settings menu doesn't last, as the write puts back what the file had. `tools/testrun.sh` doesn't guard this file either: a test run that reaches the main menu writes it, and `uPersistentUuidData*` changes. Back it up and restore it by hand around such a run until `testrun.sh` does it itself.
+
 **The haze (`bGodRays`).** What the user called a chequerboard: translucent sheets across the sky, with hard straight edges and corners, fixed to the world and at the same place in both eyes. It's the game's god rays (`bVolumetricLightingEnable:Display`, `GFSDK_GodraysLib`). Same pose (`Hy45,30`), the biggest brightness step between rows of the sky, out of about 168: 8.84 with them on, 0.84 off. At the same pose with the game's own frustum (`bUseEyeFrustum=0`) the edge isn't there, so the wider view is what shows it. I don't know why: I'd look first at where the volume is cut off, its shadow cascades or the far edge of its light volume, against the eyes' projection. They're off by default in stereo. A per-eye fix is `WISHLIST.md` item 4. They look fine in the flat game, and their GPU cost on the real headset hasn't been read.
 
 **`bDisableTAA=0` is broken at eye-sized targets.** The left eye comes out solid blue, (0, 0, 245). Noted here because DLSS will depend on the same motion vector and jitter path. Not investigated.
@@ -750,6 +752,8 @@ The 10mm drawn in the hand and swept at 45 degrees a second, three consecutive f
 
 Skipping the draw calls while keeping the cull crashes the game, so don't go that way. Only the sun is shared. The other shadow lights still draw per eye.
 
+Not proved: the cascades are fitted while the camera holds the left eye's own projection, not `WholeView`, and the right eye sees further to the right. That could leave a strip of missing shadow at the right edge of the right eye, on distant ground. In the outer eighth of the right eye's lower half, the difference between per eye and once is no bigger than a repeat of the control: Sanctuary day 3.11 and 4.13 against 4.46, Sanctuary night 1.31 against 1.31, Goodneighbor 0.28 against 0.56. A thin distant strip wouldn't move those means, and the scenes weren't chosen for it, so it wants a look in the headset. If it shows, fit with `WholeView`'s tangents for that one call.
+
 Right eye diffed against a repeat run of the control, still head, game time frozen, stills at 16 s, 1600x1600. Run-to-run noise from wind is the same size as the difference:
 
 | Scene | Frame ms, per eye then once | Right eye's lights stage, ms and draws | Right eye mean diff, repeat of per eye | Right eye mean diff, per eye against once |
@@ -787,7 +791,7 @@ your hands on the controllers with the gun in the right when drawn, HP and the c
 the HUD on an overlay, menus and videos on a panel, your body under you. `shots/vr/hands1/quest2-small.png` is that through the headset's own display, with the controllers faked.
 
 Open, in the order to take them:
-0. DLSS and the render work since session 2's first sight: the user's judgement in the headset (DLAA, Quality, presets, the new shadows), the frame rate on the real headset with the culling, z-prepass and shadow fixes in, and the licence decision on NVIDIA's DLLs (`PLAN.md`). Next levers on the main thread are in `PLAN.md` 4.2 Phase B. Hidden area mesh and radial density are still to start (`PLAN.md` 4.10).
+0. DLSS and the render work since session 2's first sight: the user's judgement in the headset (DLAA, Quality, presets, the new shadows, including distant shadows at the right edge of the right eye), the frame rate on the real headset with the culling, z-prepass and shadow fixes in, and the licence decision on NVIDIA's DLLs (`PLAN.md`). Next levers on the main thread are in `PLAN.md` 4.2 Phase B. Hidden area mesh and radial density are still to start (`PLAN.md` 4.10).
 1. The user's check: comfort, scale (`fWorldScale`), IPD, and whether the TAA-off aliasing is tolerable.
 2. Phase 3, done: controllers into the game's input as a gamepad, stick locomotion, snap turn, camera height and position from the
    headset, recentre, heading from the head, the HUD on each eye, flat frames and menus on a panel in the room, the laser with mouse
