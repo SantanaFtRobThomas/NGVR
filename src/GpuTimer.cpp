@@ -1,0 +1,81 @@
+// GpuTimer.cpp - see GpuTimer.h. Results come back a few frames late, so there's a ring of frames and a frame still in flight
+// when its turn comes is simply skipped. A stretch's time is when the GPU reached one mark after the last, so it includes
+// any time the GPU spent idle waiting for work: compare the total with the frame time to see which side is the limit.
+#include "GpuTimer.h"
+
+#include <d3d11.h>
+#undef ERROR
+#include <string>
+
+namespace ngvr::gputimer
+{
+    namespace
+    {
+        constexpr int kRing = 8;
+        constexpr const char* kNames[kMarkCount]{ "start", "world L", "image L", "dlss L", "world R", "image R", "dlss R" };
+        struct Frame { ID3D11Query* disjoint = nullptr; ID3D11Query* stamps[kMarkCount]{}; bool inFlight = false; };
+        Frame g_ring[kRing];
+        ID3D11DeviceContext* g_context = nullptr;
+        int g_write = 0, g_read = 0;
+        bool g_open = false;
+        double g_sum[kMarkCount]{};
+        double g_total = 0;
+        int g_count = 0;
+        int g_disjoint = 0;
+
+        void Collect()
+        {
+            auto& f = g_ring[g_read];
+            if (!f.inFlight) return;
+            D3D11_QUERY_DATA_TIMESTAMP_DISJOINT dis{};
+            if (g_context->GetData(f.disjoint, &dis, sizeof dis, D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) return;
+            UINT64 t[kMarkCount]{};
+            for (int i = 0; i < kMarkCount; ++i)
+                if (g_context->GetData(f.stamps[i], &t[i], sizeof t[i], D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) return;
+            f.inFlight = false;
+            g_read = (g_read + 1) % kRing;
+            if (dis.Disjoint || !dis.Frequency) { ++g_disjoint; return; }
+            const double toMs = 1000.0 / static_cast<double>(dis.Frequency);
+            for (int i = 1; i < kMarkCount; ++i) g_sum[i] += static_cast<double>(t[i] - t[i - 1]) * toMs;
+            g_total += static_cast<double>(t[kMarkCount - 1] - t[0]) * toMs;
+            if (++g_count < 600) return;
+            std::string line;
+            for (int i = 1; i < kMarkCount; ++i) { line += std::format(" {} {:.2f}", kNames[i], g_sum[i] / g_count); g_sum[i] = 0; }
+            REX::INFO("gpu: {:.2f} ms a frame over {} frames:{}{}", g_total / g_count, g_count, line, g_disjoint ? std::format("; {} disjoint", g_disjoint) : std::string{});
+            g_total = 0; g_count = 0; g_disjoint = 0;
+        }
+    }
+
+    void Init(ID3D11Device* a_device, ID3D11DeviceContext* a_context)
+    {
+        for (auto& f : g_ring) {
+            D3D11_QUERY_DESC d{ D3D11_QUERY_TIMESTAMP_DISJOINT, 0 };
+            if (FAILED(a_device->CreateQuery(&d, &f.disjoint))) { REX::ERROR("gpu: can't make a query"); return; }
+            d.Query = D3D11_QUERY_TIMESTAMP;
+            for (auto& s : f.stamps)
+                if (FAILED(a_device->CreateQuery(&d, &s))) { REX::ERROR("gpu: can't make a query"); return; }
+        }
+        g_context = a_context;
+        REX::INFO("gpu: timer on");
+    }
+
+    void Stamp(Mark a_mark)
+    {
+        if (!g_context) return;
+        auto& f = g_ring[g_write];
+        if (a_mark == kStart) {
+            g_open = !f.inFlight;   // the ring is full: leave this frame out rather than wait
+            if (!g_open) return;
+            g_context->Begin(f.disjoint);
+        }
+        if (!g_open) return;
+        g_context->End(f.stamps[a_mark]);
+        if (a_mark == kDlssR) {
+            g_context->End(f.disjoint);
+            f.inFlight = true;
+            g_write = (g_write + 1) % kRing;
+            g_open = false;
+            Collect();
+        }
+    }
+}

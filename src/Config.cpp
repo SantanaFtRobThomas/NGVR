@@ -44,6 +44,7 @@ namespace ngvr
             s.precull = r.getInt("Stereo", "iPrecull", s.precull);
             s.eyeOffsetScale = r.getFloat("Stereo", "fEyeOffsetScale", s.eyeOffsetScale);
             s.beginSecondEye = r.getBool("Stereo", "bBeginSecondEye", s.beginSecondEye);
+            s.clearZPrepass = r.getBool("Stereo", "bClearZPrepass", s.clearZPrepass);
             s.skyOnEye = r.getBool("Stereo", "bSkyOnEye", s.skyOnEye);
             s.cullPerEye = r.getBool("Stereo", "bCullPerEye", s.cullPerEye);
             s.cullWholeView = r.getBool("Stereo", "bCullWholeView", s.cullWholeView);
@@ -361,6 +362,8 @@ namespace ngvr
             s.noTaaAlways = r.getBool("Debug", "bNoTAAAlways", s.noTaaAlways);
             s.traceTaa = r.getBool("Debug", "bTraceTaa", s.traceTaa);
             s.traceMotion = r.getBool("Debug", "bTraceMotion", s.traceMotion);
+            s.traceStages = r.getBool("Debug", "bTraceStages", s.traceStages);
+            s.traceGpu = r.getBool("Debug", "bTraceGpu", s.traceGpu);
             s.dlss = r.getBool("DLSS", "bEnable", s.dlss);
             s.dlssFolder = r.getString("DLSS", "sFolder", s.dlssFolder);
             s.dlssLogLevel = r.getInt("DLSS", "iLogLevel", s.dlssLogLevel);

@@ -1,6 +1,7 @@
 #include <map>
 #include "Stereo.h"
 #include "Dlss.h"
+#include "GpuTimer.h"
 #include "DlssLogic.h"
 #include "Camera.h"
 #include "Body.h"
@@ -44,6 +45,9 @@ namespace ngvr
         // A UI layer as the last frame left it, when [UI] bFreshLayers carries the layers from frame to frame.
         std::map<int, ID3D11Texture2D*> g_uiCopy;
         std::map<int, blit::MipCopy> g_uiMips;   // the same with mipmaps, which is what the eyes draw
+        double g_secondBeginMs = 0;   // [Debug] bTraceStages: the second eye's DrawWorld::Begin this frame
+        std::uint64_t g_drawCalls = 0;
+        void StageFrameDone();
         ID3D11Texture2D* g_world = nullptr;   // the back buffer right after DrawWorld::Render_PreUI, before the UI
         bool             g_worldValid = false;
         std::atomic<std::uint32_t> g_worldThread{ 0 };
@@ -241,7 +245,9 @@ namespace ngvr
             const int idx = GetSettings().worldTarget;
             auto* src = (rd && idx >= 0 && idx < 101) ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[idx].texture) : nullptr;
             if (!src || !g_device) { a_valid = false; return; }
+            if (g_stereoFrame) gputimer::Stamp(a_eyeIndex == 0 ? gputimer::kImageL : gputimer::kImageR);
             if (g_stereoFrame && dlss::Ready()) { if (auto* upscaled = EvaluateDlss(a_eyeIndex, src)) src = upscaled; }
+            if (g_stereoFrame) gputimer::Stamp(a_eyeIndex == 0 ? gputimer::kDlssL : gputimer::kDlssR);
             D3D11_TEXTURE2D_DESC b{};
             src->GetDesc(&b);
             if (a_dst) {
@@ -675,10 +681,12 @@ namespace ngvr
             EyeTargetSize(eyeW, eyeH);
             if (useDlss) gfx->SetTAAState(RE::BSGraphics::TAA_STATE::kEnabled);
             else if (s.disableTAA) gfx->SetTAAState(RE::BSGraphics::TAA_STATE::kDisabled);
+            gputimer::Stamp(gputimer::kStart);
             g_eyeIndex = 0;
             ApplyEye(0);
             if (useDlss) SetEyeJitter(0, eyeW, eyeH);
             (*g_renderHook)();
+            gputimer::Stamp(gputimer::kWorldL);
             if (s.logHeadLag) LogHeadLag();
             const auto t1 = std::chrono::steady_clock::now();
             auto* renderer = RE::BSGraphics::Renderer::GetSingleton();
@@ -687,16 +695,24 @@ namespace ngvr
             if (s.stereoLockImagespace && renderer) renderer->Unlock();
             CopyWorldTargetTo(g_eyeTex[0], g_eyeValid[0], 0);
             const auto t2 = std::chrono::steady_clock::now();
+            // The z-prepass list (ID 2276968 clears it, DoZPrePass 2276973 draws it; the game clears once a frame, from 0x1403715b5 and 0x140a3e060) still
+            // holds what the left eye just drew. Left there, the right eye draws all of it again on top of its own: at Boston
+            // Common 3,742 z-prepass draws against the left eye's 1,873. It's depth only, so nothing shows but the time.
+            if (s.clearZPrepass) { static REL::Relocation<void (*)()> clear{ REL::ID{ 2276968 } }; clear(); }
             // Right eye: world now; the caller's own Imagespace follows and HookedImagespace keeps that picture.
             g_eyeIndex = 1;
             ApplyEye(1);
+            const auto tBegin = std::chrono::steady_clock::now();
             if (s.beginSecondEye) RE::DrawWorld::Begin();   // the game's per-frame setup, which its caller ran once before the first eye
+            g_secondBeginMs = Ms(tBegin, std::chrono::steady_clock::now());
             if (useDlss) SetEyeJitter(1, eyeW, eyeH);
             (*g_renderHook)();
+            gputimer::Stamp(gputimer::kWorldR);
             gameFov = gameFovWas;
             gfx->SetTAAState(taaWas);
             const auto t3 = std::chrono::steady_clock::now();
             g_tWorld0.add(Ms(t0, t1)); g_tImage0.add(Ms(t1, t2)); g_tWorld1.add(Ms(t2, t3));
+            if (s.traceStages) StageFrameDone();
             g_tImageStart = t3;
         }
         // [Debug] iDumpFrame: every 8-bit colour render target after the image-space pass, to find where the picture is.
@@ -1122,15 +1138,31 @@ namespace ngvr
         // Unbinds the render target to read it back: not needed, CopyResource reads a bound target.
         void STDMETHODCALLTYPE HookedDrawIndexed(ID3D11DeviceContext* a_ctx, UINT a_count, UINT a_start, INT a_base)
         {
+            ++g_drawCalls;
             if (g_inTaa) TraceTaaDraw(a_ctx, "before");
             g_drawIndexedOld(a_ctx, a_count, a_start, a_base);
             if (g_inTaa) TraceTaaDraw(a_ctx, "after");
         }
         void STDMETHODCALLTYPE HookedDraw(ID3D11DeviceContext* a_ctx, UINT a_count, UINT a_start)
         {
+            ++g_drawCalls;
             if (g_inTaa) TraceTaaDraw(a_ctx, "before");
             g_drawOld(a_ctx, a_count, a_start);
             if (g_inTaa) TraceTaaDraw(a_ctx, "after");
+        }
+        using DrawIndexedInstancedFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, INT, UINT);
+        using DrawInstancedFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, UINT);
+        DrawIndexedInstancedFn g_drawIndexedInstancedOld = nullptr;
+        DrawInstancedFn g_drawInstancedOld = nullptr;
+        void STDMETHODCALLTYPE HookedDrawIndexedInstanced(ID3D11DeviceContext* a_ctx, UINT a_count, UINT a_instances, UINT a_start, INT a_base, UINT a_startInstance)
+        {
+            ++g_drawCalls;
+            g_drawIndexedInstancedOld(a_ctx, a_count, a_instances, a_start, a_base, a_startInstance);
+        }
+        void STDMETHODCALLTYPE HookedDrawInstanced(ID3D11DeviceContext* a_ctx, UINT a_count, UINT a_instances, UINT a_start, UINT a_startInstance)
+        {
+            ++g_drawCalls;
+            g_drawInstancedOld(a_ctx, a_count, a_instances, a_start, a_startInstance);
         }
         REL::THookVFT<void(RE::ImageSpaceEffectTemporalAA*, void*, void*)>* g_taaRenderHook = nullptr;
         void HookedTaaRender(RE::ImageSpaceEffectTemporalAA* a_self, void* a_a, void* a_b)
@@ -1139,16 +1171,95 @@ namespace ngvr
             (*g_taaRenderHook)(a_self, a_a, a_b);
             g_inTaa = false;
         }
-        void InstallTaaTrace()
+        // [Debug] bTraceStages: main thread milliseconds per stage of the world render for each eye, with draw calls. MainAccum (2318292)
+        // is the cull and the scene lists; the stages after it submit them. The split says what drawing each eye once could save.
+        struct StageSpec { const char* name; std::uint32_t site; bool inside; };   // inside: a part of another stage, not added to the total
+        constexpr StageSpec kStages[]{
+            { "pre", 0x21f9f3b, false }, { "light", 0x21f9f59, false }, { "accum", 0x21f9f5e, false }, { "setup", 0x21f9f69, false }, { "s33f0", 0x21f9f6e, false }, { "prepass", 0x21f9f73, false },
+            { "s4de0", 0x21f9ff6, false }, { "s4130", 0x21f9ffb, false }, { "lights", 0x21fa02c, false }, { "composite", 0x21fa031, false }, { "forward", 0x21fa036, false },
+            { "p.5ea0a", 0x21f3bb7, true }, { "p.6cd0a", 0x21f3bd0, true }, { "p.6010a", 0x21f3bdc, true }, { "p.6cd0b", 0x21f3c21, true }, { "p.5ea0b", 0x21f3c3b, true },
+            { "p.group0", 0x21f3c4c, true }, { "p.8450", 0x21f3cbd, true }, { "p.group1", 0x21f3cd0, true }, { "p.6010b", 0x21f3cdc, true },
+        };
+        constexpr int kStageCount = static_cast<int>(std::size(kStages));
+        using StageFn = std::uint64_t(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t);   // the register arguments pass straight through
+        REL::THook<StageFn>* g_stageHooks[kStageCount]{};
+        double g_stageMs[2][kStageCount]{};
+        std::uint64_t g_stageDraws[2][kStageCount]{};
+        double g_stageBeginMs = 0;
+        std::uint32_t g_stageFrames = 0;
+        template <int N>
+        std::uint64_t HookedStage(std::uint64_t a_1, std::uint64_t a_2, std::uint64_t a_3, std::uint64_t a_4)
         {
+            const int eye = g_eyeIndex;
+            const auto draws = g_drawCalls;
+            const auto t0 = std::chrono::steady_clock::now();
+            const auto result = (*g_stageHooks[N])(a_1, a_2, a_3, a_4);
+            if (g_stereoFrame && (eye == 0 || eye == 1)) {
+                g_stageMs[eye][N] += Ms(t0, std::chrono::steady_clock::now());
+                g_stageDraws[eye][N] += g_drawCalls - draws;
+            }
+            return result;
+        }
+        void LogStages()
+        {
+            if (++g_stageFrames < 600) return;
+            std::string left, right;
+            double total[2]{};
+            std::uint64_t draws[2]{};
+            for (int i = 0; i < kStageCount; ++i) {
+                left += std::format(" {} {:.2f}/{}", kStages[i].name, g_stageMs[0][i] / g_stageFrames, g_stageDraws[0][i] / g_stageFrames);
+                right += std::format(" {} {:.2f}/{}", kStages[i].name, g_stageMs[1][i] / g_stageFrames, g_stageDraws[1][i] / g_stageFrames);
+                if (!kStages[i].inside) {
+                    total[0] += g_stageMs[0][i] / g_stageFrames; total[1] += g_stageMs[1][i] / g_stageFrames;
+                    draws[0] += g_stageDraws[0][i] / g_stageFrames; draws[1] += g_stageDraws[1][i] / g_stageFrames;
+                }
+                g_stageMs[0][i] = g_stageMs[1][i] = 0;
+                g_stageDraws[0][i] = g_stageDraws[1][i] = 0;
+            }
+            REX::INFO("stages: left {:.2f} ms, {} draws:{}", total[0], draws[0], left);
+            REX::INFO("stages: right {:.2f} ms, {} draws:{}; second Begin {:.2f}", total[1], draws[1], right, g_stageBeginMs / g_stageFrames);
+            g_stageBeginMs = 0;
+            g_stageFrames = 0;
+        }
+        void StageFrameDone() { g_stageBeginMs += g_secondBeginMs; LogStages(); }
+        void InstallDrawHooks()
+        {
+            if (g_drawIndexedOld) return;
             auto** vtable = *reinterpret_cast<void***>(g_context);
             std::uint32_t oldProtect = 0;
-            if (!REX::W32::VirtualProtect(&vtable[12], sizeof(void*) * 2, 0x04 /*PAGE_READWRITE*/, &oldProtect)) { REX::ERROR("taa: can't hook the draw calls"); return; }
+            if (!REX::W32::VirtualProtect(&vtable[12], sizeof(void*) * 2, 0x04 /*PAGE_READWRITE*/, &oldProtect)) { REX::ERROR("trace: can't hook the draw calls"); return; }
             g_drawIndexedOld = reinterpret_cast<DrawIndexedFn>(vtable[12]);
             g_drawOld = reinterpret_cast<DrawFn>(vtable[13]);
             vtable[12] = reinterpret_cast<void*>(&HookedDrawIndexed);
             vtable[13] = reinterpret_cast<void*>(&HookedDraw);
             REX::W32::VirtualProtect(&vtable[12], sizeof(void*) * 2, oldProtect, &oldProtect);
+            if (!REX::W32::VirtualProtect(&vtable[20], sizeof(void*) * 2, 0x04 /*PAGE_READWRITE*/, &oldProtect)) return;
+            g_drawIndexedInstancedOld = reinterpret_cast<DrawIndexedInstancedFn>(vtable[20]);
+            g_drawInstancedOld = reinterpret_cast<DrawInstancedFn>(vtable[21]);
+            vtable[20] = reinterpret_cast<void*>(&HookedDrawIndexedInstanced);
+            vtable[21] = reinterpret_cast<void*>(&HookedDrawInstanced);
+            REX::W32::VirtualProtect(&vtable[20], sizeof(void*) * 2, oldProtect, &oldProtect);
+        }
+        template <int... N>
+        void InstallStageHooksFor(std::integer_sequence<int, N...>)
+        {
+            (([] {
+                static REL::THook<StageFn> hook{ kStages[N].name, REL::Offset{ kStages[N].site }, 0, &HookedStage<N> };
+                g_stageHooks[N] = &hook;
+                hook.Init();
+                if (!hook.Enable()) REX::ERROR("stages: hook {} failed", kStages[N].name);
+            }()), ...);
+        }
+        void InstallStageTrace()
+        {
+            InstallDrawHooks();
+            if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) { REX::WARN("stages: only for 1.11.240"); return; }
+            InstallStageHooksFor(std::make_integer_sequence<int, kStageCount>{});
+            REX::INFO("stages: trace installed");
+        }
+        void InstallTaaTrace()
+        {
+            InstallDrawHooks();
             static REL::THookVFT<void(RE::ImageSpaceEffectTemporalAA*, void*, void*)> hook{ "ImageSpaceEffectTemporalAA::Render", REL::Offset{ RE::VTABLE::ImageSpaceEffectTemporalAA[0].offset() }, 1, &HookedTaaRender };
             g_taaRenderHook = &hook;
             hook.Init();
@@ -1242,6 +1353,8 @@ namespace ngvr
         taaHook.Init();
         REX::INFO("stereo: TAA IsActive hook {}", taaHook.Enable() ? "installed" : "FAILED");
         if (GetSettings().traceTaa) InstallTaaTrace();
+        if (GetSettings().traceStages) InstallStageTrace();
+        if (GetSettings().traceGpu) gputimer::Init(g_device, g_context);
         // DrawWorld::Render_PreUI (CommonLibF4 ID 2318321, 0x1421f9c90 in 1.11.240) has one caller, re/text.asm
         // `call 0x1421f9c90` at 0x140c3831a: the frame's world render, before the UI.
         if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
