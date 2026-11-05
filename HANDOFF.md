@@ -836,7 +836,7 @@ The pass runs once per eye in `CopyWorldTargetTo`, after DLSS, and follows AMD's
 | Sanctuary, DLSS on | 0 | 10.84 | 10.49 |
 | Sanctuary, DLSS on | 0.5 | 11.13 | 10.67 |
 
-The `image` stamps don't change, so the differences above are the right eye's run-to-run spread, not the pass (see "How to compare runs").
+Total GPU time moves by under 0.2 ms a frame, within the noise (see "How to compare runs"). The pass has no stamp of its own, since it falls after `kDlss` and so lands in the next interval, so this is an upper bound and not a measurement of the pass.
 
 From stills at the eye's native size (`iEyeWidth=800,iEyeHeight=872`): 0.5 is clearly crisper on walls and branches with no obvious halos, and 1 starts to bring out faint texture in the sky and accent stair-stepping. Shimmer in motion can't be judged from stills, and aliasing is already prominent with TAA off, so 0.5 is a first guess for the user to judge in the headset.
 
