@@ -71,7 +71,7 @@ Grid snap and outlines look like settings to flip at run time, if they're read l
 
 `FUN_1403897f0` is `ContextData`'s constructor. It fills `lookPos` and `lookDir` by calling the player's virtual at +0x738 (`GetEyeVector`). It has 17 callers, including the per-frame solver and the place and scrap paths, so they all agree on where you're looking.
 
-**The plan:** in workshop mode, hook that virtual on the player (`THookVFT`) to return the chosen controller's ray. `WorkshopModeEvent` says when to turn it on. In VR, pointing with the hand is the whole point of the change, and one hook moves placing, picking and scrapping together. The alternative is 17 call-site hooks on the constructor.
+**The plan:** hook the constructor's 17 call sites with one template: call the original, then in workshop mode overwrite `lookPos` and `lookDir` (offsets 0 and 0xC) with the chosen controller's ray. In VR, pointing with the hand is the whole point of the change, and this moves placing, picking and scrapping together. Hooking the virtual itself would be one hook, but it'd also redirect everything else that asks for the player's eye ray while in workshop mode, such as activation and line of sight. `WorkshopModeEvent` says when workshop mode is on.
 
 `Rays.cpp` already casts from a controller. `[Workshop] sPointer=right|left|head` makes it a setting.
 
