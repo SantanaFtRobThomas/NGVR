@@ -41,6 +41,7 @@ namespace ngvr
         int         precull = 0;           // precomputed visibility while stereo renders: 0 as the game, 1 off, 2 the second eye reuses the first's
         float       eyeOffsetScale = 1.0f; // scales the eye-to-head offset (0 = both eyes from the head, a test setting)
         bool        beginSecondEye = false; // run DrawWorld::Begin again before the second eye's world render (a test setting)
+        bool        skyOnEye = true;        // the sky's dome is centred on each eye, so it's infinitely far away (0 = on the head, as the game leaves it)
         bool        cullPerEye = true;      // give the culling processes each eye's frustum (0 = the head's, set once a frame)
         bool        cullWholeView = true;   // between renders the camera's frustum, which the game culls the cells from, holds what both eyes see (0 = the game's narrower view)
         float       cullMargin = 1.15f;     // and this much more than the eyes' tangents, for a head still turning when it's drawn

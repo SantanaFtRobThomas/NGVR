@@ -43,6 +43,7 @@ namespace ngvr
             s.precull = r.getInt("Stereo", "iPrecull", s.precull);
             s.eyeOffsetScale = r.getFloat("Stereo", "fEyeOffsetScale", s.eyeOffsetScale);
             s.beginSecondEye = r.getBool("Stereo", "bBeginSecondEye", s.beginSecondEye);
+            s.skyOnEye = r.getBool("Stereo", "bSkyOnEye", s.skyOnEye);
             s.cullPerEye = r.getBool("Stereo", "bCullPerEye", s.cullPerEye);
             s.cullWholeView = r.getBool("Stereo", "bCullWholeView", s.cullWholeView);
             s.cullMargin = r.getFloat("Stereo", "fCullMargin", s.cullMargin);
