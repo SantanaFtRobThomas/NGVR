@@ -71,7 +71,7 @@ namespace
             REX::INFO("message: GameDataReady; Main {:p} hwnd {:p}, PlayerCamera {:p}, RendererData {:p} device {:p} swapchain {:p}",
                 static_cast<const void*>(main), main ? static_cast<void*>(main->hwnd) : nullptr, static_cast<const void*>(cam),
                 static_cast<const void*>(rd), rd ? static_cast<void*>(rd->device) : nullptr, rd ? static_cast<void*>(rd->renderWindow[0].swapChain) : nullptr);
-            if (rd) ngvr::dlss::OnDevice(reinterpret_cast<ID3D11Device*>(rd->device));
+            if (rd) ngvr::dlss::OnDevice(reinterpret_cast<ID3D11Device*>(rd->device), reinterpret_cast<void**>(const_cast<decltype(rd->renderWindow[0].swapChain)*>(&rd->renderWindow[0].swapChain)));
             ApplyGameSettings();
             ngvr::hands::OnGameData();
             ngvr::melee::InstallHooks();

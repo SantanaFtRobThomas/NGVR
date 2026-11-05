@@ -1,0 +1,48 @@
+// DlssTests.cpp - the temporal jitter.
+#include "DlssLogic.h"
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+
+#define CHECK(x) do { if (!(x)) { std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); std::exit(1); } } while (0)
+static bool Near(float a, float b, float eps = 1e-5f) { return std::fabs(a - b) < eps; }
+
+int main()
+{
+    using namespace ngvr::dlss;
+    CHECK(Near(Halton(1, 2), 0.5f));
+    CHECK(Near(Halton(2, 2), 0.25f));
+    CHECK(Near(Halton(3, 2), 0.75f));
+    CHECK(Near(Halton(1, 3), 1.0f / 3.0f));
+    CHECK(Near(Halton(2, 3), 2.0f / 3.0f));
+    CHECK(Near(Halton(3, 3), 1.0f / 9.0f));
+    CHECK(Near(Halton(4, 3), 4.0f / 9.0f));
+
+    // The first phase: the pixel's centre in x, a sixth up in y, and the clip offset agreeing with it.
+    const auto a = JitterFor(0, 32, 1000, 2000);
+    CHECK(Near(a.pixelX, 0.0f));
+    CHECK(Near(a.pixelY, 1.0f / 3.0f - 0.5f));
+    CHECK(Near(a.clipX, 0.0f));
+    CHECK(Near(a.clipY, -2.0f * a.pixelY / 2000.0f));
+
+    // x keeps its sign into clip space, y flips: clip space's y points up, pixels' down.
+    const auto b = JitterFor(1, 32, 1000, 2000);
+    CHECK(b.pixelX < 0 && b.clipX < 0);
+    CHECK(b.pixelY > 0 && b.clipY < 0);
+
+    // It wraps, and stays inside the pixel on every phase, with a mean near the pixel's centre.
+    CHECK(Near(JitterFor(32, 32, 1000, 2000).pixelY, a.pixelY));
+    float sumX = 0, sumY = 0;
+    for (std::uint64_t i = 0; i < 32; ++i) {
+        const auto j = JitterFor(i, 32, 1000, 2000);
+        CHECK(j.pixelX >= -0.5f && j.pixelX < 0.5f && j.pixelY >= -0.5f && j.pixelY < 0.5f);
+        sumX += j.pixelX; sumY += j.pixelY;
+    }
+    CHECK(std::fabs(sumX / 32) < 0.05f && std::fabs(sumY / 32) < 0.05f);
+
+    // Nothing to divide by gives no jitter.
+    CHECK(JitterFor(5, 32, 0, 0).clipX == 0);
+    CHECK(JitterFor(5, 0, 1000, 1000).pixelX == 0);
+    std::printf("DlssTests passed\n");
+    return 0;
+}

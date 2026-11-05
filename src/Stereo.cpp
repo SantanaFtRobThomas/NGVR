@@ -1,5 +1,7 @@
 #include <map>
 #include "Stereo.h"
+#include "Dlss.h"
+#include "DlssLogic.h"
 #include "Camera.h"
 #include "Body.h"
 #include "Hands.h"
@@ -13,6 +15,7 @@
 #include "Headset.h"
 #include "MathLogic.h"
 #include "UiLogic.h"
+#include "RenderTargets.h"
 
 #include <d3d11.h>
 #include <dxgi.h>
@@ -143,12 +146,101 @@ namespace ngvr
 
         // The finished, tonemapped world of this frame before the HUD: render target [Stereo] iWorldTarget (3 in 1.11.240,
         // R11G11B10_FLOAT, linear) after DrawWorld::Imagespace. The back buffer has the HUD on it by then.
+        bool             g_stereoFrame = false;   // this frame is being rendered per eye
+        std::uint64_t    g_stereoFrames = 0, g_stereoLogged = 0;
+
+        void SetSkyPrevious(RE::NiAVObject* a_object, float a_dx, float a_dy, float a_dz)
+        {
+            a_object->previousWorld = a_object->world;
+            a_object->previousWorld.translate.x += a_dx;
+            a_object->previousWorld.translate.y += a_dy;
+            a_object->previousWorld.translate.z += a_dz;
+            if (auto* const node = a_object->IsNode()) {
+                for (auto& child : node->children) { if (child) SetSkyPrevious(child.get(), a_dx, a_dy, a_dz); }
+            }
+        }
+
+        // ---- what DLSS needs from each eye ------------------------------------------------------------------------
+        dlss::Jitter g_eyeJitter[2]{};
+        std::uint64_t g_eyeJitterFrame[2]{};
+
+        // The renderer's cache of camera data, the entry for a camera: BSGraphics::State+0x140, 0x250 each, camera at +0x238, jitter flag at +0x240.
+        char* CameraEntry(const RE::NiCamera* a_camera, bool a_jitter)
+        {
+            auto* const state = reinterpret_cast<char*>(RE::BSGraphics::State::GetSingleton());
+            auto* const base = *reinterpret_cast<char**>(state + 0x140);
+            const auto count = *reinterpret_cast<std::uint32_t*>(state + 0x150);
+            for (std::uint32_t i = 0; i < count; ++i) {
+                char* const e = base + i * 0x250;
+                if (*reinterpret_cast<const RE::NiCamera**>(e + 0x238) == a_camera && *reinterpret_cast<bool*>(e + 0x240) == a_jitter) return e;
+            }
+            return nullptr;
+        }
+
+        // The sample's place in the pixel for this eye's next frame, into the renderer's state: FUN_14182d750 adds it to the projection.
+        void SetEyeJitter(int a_eye, std::uint32_t a_width, std::uint32_t a_height)
+        {
+            const auto j = dlss::JitterFor(g_eyeJitterFrame[a_eye]++, static_cast<std::uint32_t>(std::max(0, GetSettings().dlssJitterPhases)), a_width, a_height);
+            g_eyeJitter[a_eye] = j;
+            auto* const gfx = RE::BSGraphics::State::GetSingleton();
+            gfx->offsetX = j.clipX;
+            gfx->offsetY = j.clipY;
+        }
+
+        ID3D11Texture2D* EvaluateDlss(int a_eye, ID3D11Texture2D* a_colour)
+        {
+            const auto& s = GetSettings();
+            auto* const rd = RE::BSGraphics::GetRendererData();
+            auto* const camera = RE::Main::WorldRootCamera();
+            char* const e = camera ? CameraEntry(camera, true) : nullptr;
+            if (!rd || !e || s.dlssMotionTarget < 0 || s.dlssMotionTarget >= 101 || s.dlssDepthTarget < 0 || s.dlssDepthTarget >= 13) return nullptr;
+            dlss::EyeFrame f;
+            f.colour = a_colour;
+            f.depth = reinterpret_cast<ID3D11Texture2D*>(rd->depthStencilTargets[s.dlssDepthTarget].texture);
+            f.motion = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[s.dlssMotionTarget].texture);
+            f.jitterX = g_eyeJitter[a_eye].pixelX * s.dlssJitterSignX;
+            f.jitterY = g_eyeJitter[a_eye].pixelY * s.dlssJitterSignY;
+            // ViewData's fields from BSGraphics.h: the game writes them column by column, so they're transposed for Streamline's rows.
+            static thread_local float proj[16], current[16], previous[16];
+            auto transpose = [](float* a_out, const char* a_in) {
+                const auto* m = reinterpret_cast<const float*>(a_in);
+                for (int r = 0; r < 4; ++r) for (int c = 0; c < 4; ++c) a_out[r * 4 + c] = m[c * 4 + r];
+            };
+            transpose(proj, e + 0x90);
+            transpose(current, e + 0x150);
+            transpose(previous, e + 0x190);
+            f.proj = proj;
+            f.current = current;
+            f.previous = previous;
+            std::memcpy(f.camUp, e + 0x20, 12);
+            std::memcpy(f.camRight, e + 0x30, 12);
+            std::memcpy(f.camForward, e + 0x40, 12);
+            std::memcpy(f.camPos, e + 0x210, 12);
+            std::memcpy(&f.nearZ, reinterpret_cast<const char*>(&camera->viewFrustum) + 0x10, sizeof(float));   // NiFrustum's near and far, which <windows.h> makes macros of
+            std::memcpy(&f.farZ, reinterpret_cast<const char*>(&camera->viewFrustum) + 0x14, sizeof(float));
+            f.frame = g_stereoFrames;
+            // A jump in the camera means a load or a teleport: the history is of somewhere else. BSGraphics' current and previous position.
+            const auto* const posNow = reinterpret_cast<const float*>(e + 0x21c);
+            const auto* const posThen = reinterpret_cast<const float*>(e + 0x228);
+            const float jump = std::hypot(posNow[0] - posThen[0], posNow[1] - posThen[1], posNow[2] - posThen[2]);
+            f.reset = jump > s.dlssResetDistance;
+            if (g_stereoFrames == 200) {
+                const auto* m = reinterpret_cast<const float*>(e + 0x90);
+                const auto* v = reinterpret_cast<const float*>(e + 0x110);
+                REX::INFO("dlss: eye {} proj as stored {:.4f} {:.4f} {:.4f} {:.4f} / {:.4f} {:.4f} {:.4f} {:.4f} / {:.4f} {:.4f} {:.4f} {:.4f} / {:.4f} {:.4f} {:.4f} {:.4f}", a_eye, m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15]);
+                REX::INFO("dlss: eye {} view-proj as stored {:.4f} {:.4f} {:.4f} {:.4f} / {:.4f} {:.4f} {:.4f} {:.4f} / {:.4f} {:.4f} {:.4f} {:.4f} / {:.4f} {:.4f} {:.4f} {:.4f}", a_eye, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12], v[13], v[14], v[15]);
+                REX::INFO("dlss: eye {} jitter pixels {:.3f} {:.3f}, near {} far {}, colour {:p} depth {:p} motion {:p}", a_eye, f.jitterX, f.jitterY, f.nearZ, f.farZ, static_cast<void*>(f.colour), static_cast<void*>(f.depth), static_cast<void*>(f.motion));
+            }
+            return dlss::Evaluate(g_context, a_eye, f);
+        }
+
         void CopyWorldTargetTo(ID3D11Texture2D*& a_dst, bool& a_valid, int a_eyeIndex)
         {
             auto* rd = RE::BSGraphics::GetRendererData();
             const int idx = GetSettings().worldTarget;
             auto* src = (rd && idx >= 0 && idx < 101) ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[idx].texture) : nullptr;
             if (!src || !g_device) { a_valid = false; return; }
+            if (g_stereoFrame && dlss::Ready()) { if (auto* upscaled = EvaluateDlss(a_eyeIndex, src)) src = upscaled; }
             D3D11_TEXTURE2D_DESC b{};
             src->GetDesc(&b);
             if (a_dst) {
@@ -262,11 +354,9 @@ namespace ngvr
         // ---- true stereo: the world rendered once per eye ----------------------------------------------------------
         ID3D11Texture2D* g_eyeTex[2]{};
         bool             g_eyeValid[2]{};
-        bool             g_stereoFrame = false;   // this frame is being rendered per eye
         std::uint64_t    g_pollsAtWorldStart = 0;
         std::uint64_t    g_cameraUpdatesAtWorldStart = 0;
         int              g_eyeIndex = 0;
-        std::uint64_t    g_stereoFrames = 0, g_stereoLogged = 0;
         std::chrono::steady_clock::time_point g_tImageStart{};
         RE::NiTransform  g_headLocal;              // the camera root's transform before the eyes were applied
         RE::NiFrustum    g_headFrustum;
@@ -379,6 +469,17 @@ namespace ngvr
                     RE::NiUpdateData skyData;
                     skyData.camera = nicam;   // as Begin has it
                     sky->root->UpdateDownwardPass(skyData, 0);
+                    if (GetSettings().perEyeTemporal && a_eye >= 0 && a_eye <= 1) {
+                        // That move reads as motion: the objects' previousWorld is now the other eye's, which puts the distance
+                        // between the eyes in the sky's motion vectors. So: where this eye saw them on its last frame.
+                        static RE::NiPoint3 s_lastEye[2]{};
+                        static bool s_seen[2]{};
+                        const auto& now = nicam->world.translate;
+                        const auto& then = s_seen[a_eye] ? s_lastEye[a_eye] : now;
+                        SetSkyPrevious(sky->root.get(), then.x - now.x, then.y - now.y, then.z - now.z);
+                        s_lastEye[a_eye] = now;
+                        s_seen[a_eye] = true;
+                    }
                 }
             }
             // DrawWorld::Begin gave the culling processes the head's frustum once per frame; each eye needs its own, or
@@ -567,9 +668,15 @@ namespace ngvr
             // off, that's a picture that shakes by half a pixel every frame. The game clears this for menus the same way.
             auto* const gfx = RE::BSGraphics::State::GetSingleton();
             const auto taaWas = gfx->GetTAAState();
-            if (s.disableTAA) gfx->SetTAAState(RE::BSGraphics::TAA_STATE::kDisabled);
+            // DLSS wants the jitter, with its own values, and the resolve off: HookedTaaIsActive answers false.
+            const bool useDlss = dlss::Ready();
+            std::uint32_t eyeW = 0, eyeH = 0;
+            EyeTargetSize(eyeW, eyeH);
+            if (useDlss) gfx->SetTAAState(RE::BSGraphics::TAA_STATE::kEnabled);
+            else if (s.disableTAA) gfx->SetTAAState(RE::BSGraphics::TAA_STATE::kDisabled);
             g_eyeIndex = 0;
             ApplyEye(0);
+            if (useDlss) SetEyeJitter(0, eyeW, eyeH);
             (*g_renderHook)();
             if (s.logHeadLag) LogHeadLag();
             const auto t1 = std::chrono::steady_clock::now();
@@ -583,6 +690,7 @@ namespace ngvr
             g_eyeIndex = 1;
             ApplyEye(1);
             if (s.beginSecondEye) RE::DrawWorld::Begin();   // the game's per-frame setup, which its caller ran once before the first eye
+            if (useDlss) SetEyeJitter(1, eyeW, eyeH);
             (*g_renderHook)();
             gameFov = gameFovWas;
             gfx->SetTAAState(taaWas);
@@ -1049,12 +1157,54 @@ namespace ngvr
 
     namespace
     {
+        // The renderer keeps one "previous frame" per camera: FUN_14182c050 moves current to previous, once per world render.
+        // With two renders a frame, each eye's previous is the other eye's, and the motion vectors hold the distance between
+        // the eyes: with a still head, x runs -0.17 to -0.07 of the picture. So each eye gets its own last frame put back first.
+        struct EyeCameraHistory { const void* camera; bool jitter; std::array<std::uint8_t, 0x40> viewProj; std::array<std::uint8_t, 12> position; };
+        std::vector<EyeCameraHistory> g_eyeHistory[2];
+        REL::THook<void(RE::BSGraphics::State*)>* g_shiftCamerasHook = nullptr;
+        void HookedShiftCameras(RE::BSGraphics::State* a_state)
+        {
+            const int eye = g_eyeIndex;
+            if (!g_stereoFrame || eye < 0 || eye > 1 || !GetSettings().perEyeTemporal) { (*g_shiftCamerasHook)(a_state); return; }
+            auto* const state = reinterpret_cast<char*>(a_state);
+            auto* const base = *reinterpret_cast<char**>(state + 0x140);
+            const auto count = *reinterpret_cast<std::uint32_t*>(state + 0x150);
+            auto& history = g_eyeHistory[eye];
+            auto find = [&](const void* a_camera, bool a_jitter) -> EyeCameraHistory* {
+                for (auto& h : history) if (h.camera == a_camera && h.jitter == a_jitter) return &h;
+                return nullptr;
+            };
+            for (std::uint32_t i = 0; i < count; ++i) {
+                char* const e = base + i * 0x250;
+                if (auto* h = find(*reinterpret_cast<void**>(e + 0x238), *reinterpret_cast<bool*>(e + 0x240))) {
+                    std::memcpy(e + 0x150, h->viewProj.data(), 0x40);   // currentViewProjUnjittered
+                    std::memcpy(e + 0x21c, h->position.data(), 12);     // currentPosAdjust
+                }
+            }
+            (*g_shiftCamerasHook)(a_state);
+            for (std::uint32_t i = 0; i < count; ++i) {
+                char* const e = base + i * 0x250;
+                const auto* camera = *reinterpret_cast<void**>(e + 0x238);
+                const bool jitter = *reinterpret_cast<bool*>(e + 0x240);
+                auto* h = find(camera, jitter);
+                if (!h) {
+                    history.push_back({ camera, jitter, {}, {} });
+                    h = &history.back();
+                    std::memcpy(e + 0x190, e + 0x150, 0x40);   // nothing to compare with yet: no motion
+                    std::memcpy(e + 0x228, e + 0x21c, 12);
+                }
+                std::memcpy(h->viewProj.data(), e + 0x150, 0x40);
+                std::memcpy(h->position.data(), e + 0x21c, 12);
+            }
+        }
+
         // TAA keeps one history; with two eyes through it per frame each eye reprojects the other's picture and smears.
         // Until each eye has its own history, [Stereo] bDisableTAA answers IsActive with false while stereo renders.
         REL::THookVFT<bool(RE::ImageSpaceEffectTemporalAA*)>* g_taaActiveHook = nullptr;
         bool HookedTaaIsActive(RE::ImageSpaceEffectTemporalAA* a_self)
         {
-            if (g_stereoFrame && GetSettings().disableTAA) return false;
+            if (g_stereoFrame && (GetSettings().disableTAA || dlss::Ready())) return false;
             if (GetSettings().noTaaAlways) return false;
             return (*g_taaActiveHook)(a_self);
         }
@@ -1094,6 +1244,11 @@ namespace ngvr
         // DrawWorld::Render_PreUI (CommonLibF4 ID 2318321, 0x1421f9c90 in 1.11.240) has one caller, re/text.asm
         // `call 0x1421f9c90` at 0x140c3831a: the frame's world render, before the UI.
         if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
+            // FUN_14182c050 has three callers (re/text.asm); this one, 0x1421f32dd in FUN_1421f30b0, is the one each eye's world render goes through.
+            static REL::THook<void(RE::BSGraphics::State*)> shiftHook{ "BSGraphics::State shift cameras", REL::Offset{ 0x21f32dd }, 0, &HookedShiftCameras };
+            g_shiftCamerasHook = &shiftHook;
+            shiftHook.Init();
+            REX::INFO("stereo: per-eye camera history hook {}", shiftHook.Enable() ? "installed" : "FAILED");
             static REL::THook<void()> hook{ "DrawWorld::Render_PreUI call", REL::Offset{ 0xc3831a }, 0, &HookedRenderPreUI };
             g_renderHook = &hook;
             hook.Init();

@@ -10,6 +10,7 @@
 #include <sl.h>
 #include <sl_dlss.h>
 #include <sl_helpers.h>
+#include <sl_matrix_helpers.h>
 
 namespace ngvr::dlss
 {
@@ -19,6 +20,7 @@ namespace ngvr::dlss
         constexpr char kProjectId[] = "a193ff8c-9f86-4479-801d-a2669e4ca551";
         constexpr sl::Feature kFeatures[]{ sl::kFeatureDLSS };
 
+        const char* Name(sl::Result a_r) { return sl::getResultAsStr(a_r); }
         HMODULE g_interposer = nullptr;
         bool g_ready = false;
         PFun_slInit* g_init = nullptr;
@@ -27,6 +29,65 @@ namespace ngvr::dlss
         PFun_slIsFeatureSupported* g_isSupported = nullptr;
         PFun_slGetFeatureRequirements* g_requirements = nullptr;
         PFun_slGetFeatureFunction* g_getFunction = nullptr;
+        PFun_slUpgradeInterface* g_upgrade = nullptr;
+        PFun_slGetNewFrameToken* g_newToken = nullptr;
+        PFun_slSetConstants* g_setConstants = nullptr;
+        PFun_slSetTagForFrame* g_setTags = nullptr;
+        PFun_slEvaluateFeature* g_evaluate = nullptr;
+        PFun_slDLSSSetOptions* g_setOptions = nullptr;
+        ID3D11Device* g_device = nullptr;
+        bool g_supported = false;
+        ID3D11Texture2D* g_output[2]{};
+        sl::FrameToken* g_token = nullptr;
+        std::uint64_t g_tokenFrame = ~0ull;
+        int g_failures = 0;
+
+        sl::DLSSMode ModeFrom(const std::string& a_name)
+        {
+            if (a_name == "Quality") return sl::DLSSMode::eMaxQuality;
+            if (a_name == "Balanced") return sl::DLSSMode::eBalanced;
+            if (a_name == "Performance") return sl::DLSSMode::eMaxPerformance;
+            if (a_name == "UltraPerformance") return sl::DLSSMode::eUltraPerformance;
+            if (a_name != "DLAA") REX::WARN("dlss: [DLSS] sMode={} isn't one I know: using DLAA", a_name);
+            return sl::DLSSMode::eDLAA;
+        }
+        sl::DLSSPreset PresetFrom(const std::string& a_name)
+        {
+            if (a_name == "J") return sl::DLSSPreset::ePresetJ;
+            if (a_name == "K") return sl::DLSSPreset::ePresetK;
+            if (a_name == "L") return sl::DLSSPreset::ePresetL;
+            if (a_name == "M") return sl::DLSSPreset::ePresetM;
+            if (a_name != "Default") REX::WARN("dlss: [DLSS] sPreset={} isn't one I know: using NVIDIA's default", a_name);
+            return sl::DLSSPreset::eDefault;
+        }
+        sl::float4x4 Matrix(const float* a_m)
+        {
+            sl::float4x4 r{};
+            std::memcpy(&r, a_m, sizeof(r));
+            return r;
+        }
+
+        // Asking for the options again each frame is cheap, but Streamline treats a change as a new feature, so ask only on one.
+        bool SetOptions(int a_eye, std::uint32_t a_w, std::uint32_t a_h)
+        {
+            static std::uint32_t s_w[2]{}, s_h[2]{};
+            if (s_w[a_eye] == a_w && s_h[a_eye] == a_h) return true;
+            const auto& s = GetSettings();
+            sl::DLSSOptions o{};
+            o.mode = ModeFrom(s.dlssMode);
+            o.outputWidth = a_w;
+            o.outputHeight = a_h;
+            o.colorBuffersHDR = sl::Boolean::eFalse;   // the game's picture is past its tonemap by here
+            o.useAutoExposure = sl::Boolean::eFalse;
+            o.alphaUpscalingEnabled = sl::Boolean::eFalse;
+            const auto preset = PresetFrom(s.dlssPreset);
+            o.dlaaPreset = o.qualityPreset = o.balancedPreset = o.performancePreset = o.ultraPerformancePreset = o.ultraQualityPreset = preset;
+            const auto r = g_setOptions(sl::ViewportHandle(static_cast<std::uint32_t>(a_eye)), o);
+            REX::INFO("dlss: options for eye {}: {} preset {}, {}x{}: result {} ({})", a_eye, s.dlssMode, s.dlssPreset, a_w, a_h, static_cast<int>(r), Name(r));
+            if (r != sl::Result::eOk) return false;
+            s_w[a_eye] = a_w; s_h[a_eye] = a_h;
+            return true;
+        }
 
         void OnStreamlineLog(sl::LogType a_type, const char* a_message)
         {
@@ -55,7 +116,6 @@ namespace ngvr::dlss
             return a_out != nullptr;
         }
 
-        const char* Name(sl::Result a_r) { return sl::getResultAsStr(a_r); }
     }
 
     void Init()
@@ -73,7 +133,9 @@ namespace ngvr::dlss
         g_interposer = LoadLibraryExW((folder / L"sl.interposer.dll").c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
         if (!g_interposer) { REX::ERROR("dlss: can't load sl.interposer.dll: error {}", GetLastError()); return; }
         if (!Resolve("slInit", g_init) || !Resolve("slSetD3DDevice", g_setDevice) || !Resolve("slIsFeatureLoaded", g_isLoaded)
-            || !Resolve("slIsFeatureSupported", g_isSupported) || !Resolve("slGetFeatureRequirements", g_requirements) || !Resolve("slGetFeatureFunction", g_getFunction)) return;
+            || !Resolve("slIsFeatureSupported", g_isSupported) || !Resolve("slGetFeatureRequirements", g_requirements) || !Resolve("slGetFeatureFunction", g_getFunction)
+            || !Resolve("slUpgradeInterface", g_upgrade) || !Resolve("slGetNewFrameToken", g_newToken) || !Resolve("slSetConstants", g_setConstants)
+            || !Resolve("slSetTagForFrame", g_setTags) || !Resolve("slEvaluateFeature", g_evaluate)) return;
 
         static const std::wstring pluginPath = folder.wstring();
         static const wchar_t* pluginPaths[]{ pluginPath.c_str() };
@@ -82,7 +144,7 @@ namespace ngvr::dlss
         p.numPathsToPlugins = 1;
         p.pathToLogsAndData = pluginPath.c_str();
         // Manual hooking: Streamline stays out of every D3D call but those we hand it. No update downloads: what's installed is what runs.
-        p.flags = sl::PreferenceFlags::eUseManualHooking | sl::PreferenceFlags::eUseFrameBasedResourceTagging | sl::PreferenceFlags::eDisableCLStateTracking;
+        p.flags = sl::PreferenceFlags::eUseManualHooking | sl::PreferenceFlags::eUseFrameBasedResourceTagging;
         p.featuresToLoad = kFeatures;
         p.numFeaturesToLoad = static_cast<std::uint32_t>(std::size(kFeatures));
         p.logLevel = s.dlssLogLevel >= 2 ? sl::LogLevel::eVerbose : s.dlssLogLevel == 1 ? sl::LogLevel::eDefault : sl::LogLevel::eOff;
@@ -96,9 +158,12 @@ namespace ngvr::dlss
         g_ready = r == sl::Result::eOk;
     }
 
-    void OnDevice(ID3D11Device* a_device)
+    bool Ready() { return g_supported && g_setOptions; }
+
+    void OnDevice(ID3D11Device* a_device, void** a_swapChain)
     {
         if (!g_ready || !a_device) return;
+        g_device = a_device;
         const auto rd = g_setDevice(a_device);
         REX::INFO("dlss: slSetD3DDevice result {} ({})", static_cast<int>(rd), Name(rd));
         if (rd != sl::Result::eOk) return;
@@ -131,6 +196,18 @@ namespace ngvr::dlss
         REX::INFO("dlss: slDLSSGetOptimalSettings lookup result {} ({})", static_cast<int>(rf), Name(rf));
         if (rf != sl::Result::eOk || !fn) return;
         auto* optimal = reinterpret_cast<PFun_slDLSSGetOptimalSettings*>(fn);
+        g_supported = true;
+        void* setOptions = nullptr;
+        const auto rso = g_getFunction(sl::kFeatureDLSS, "slDLSSSetOptions", setOptions);
+        if (rso == sl::Result::eOk) g_setOptions = reinterpret_cast<PFun_slDLSSSetOptions*>(setOptions);
+        // Manual hooking asks for the swap chain to go through Streamline, so that its per-frame work runs at Present.
+        if (a_swapChain && *a_swapChain) {
+            void* proxy = *a_swapChain;
+            const auto ru = g_upgrade(&proxy);
+            REX::INFO("dlss: slUpgradeInterface result {} ({}), swap chain {:p} -> {:p}", static_cast<int>(ru), Name(ru), *a_swapChain, proxy);
+            if (ru == sl::Result::eOk && proxy) *a_swapChain = proxy;
+            else g_supported = false;
+        }
         for (const auto& [mode, name] : { std::pair{ sl::DLSSMode::eDLAA, "DLAA" }, std::pair{ sl::DLSSMode::eMaxQuality, "Quality" }, std::pair{ sl::DLSSMode::eBalanced, "Balanced" }, std::pair{ sl::DLSSMode::eMaxPerformance, "Performance" } }) {
             sl::DLSSOptions o{};
             o.mode = mode;
@@ -140,5 +217,84 @@ namespace ngvr::dlss
             const auto ro = optimal(o, out);
             REX::INFO("dlss: {} for a 2144x2337 eye: result {} ({}), render {}x{}", name, static_cast<int>(ro), Name(ro), out.optimalRenderWidth, out.optimalRenderHeight);
         }
+    }
+
+    ID3D11Texture2D* Evaluate(ID3D11DeviceContext* a_context, int a_eye, const EyeFrame& a_f)
+    {
+        if (!Ready() || a_eye < 0 || a_eye > 1 || !a_f.colour || !a_f.depth || !a_f.motion || !a_f.proj || !a_f.current || !a_f.previous || g_failures > 3) return nullptr;
+        D3D11_TEXTURE2D_DESC in{};
+        a_f.colour->GetDesc(&in);
+        auto*& out = g_output[a_eye];
+        if (out) {
+            D3D11_TEXTURE2D_DESC have{};
+            out->GetDesc(&have);
+            if (have.Width != in.Width || have.Height != in.Height || have.Format != in.Format) { out->Release(); out = nullptr; }
+        }
+        if (!out) {
+            D3D11_TEXTURE2D_DESC d = in;
+            d.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
+            d.MiscFlags = 0; d.CPUAccessFlags = 0; d.Usage = D3D11_USAGE_DEFAULT; d.SampleDesc = { 1, 0 }; d.MipLevels = 1; d.ArraySize = 1;
+            if (FAILED(g_device->CreateTexture2D(&d, nullptr, &out))) { REX::ERROR("dlss: can't make eye {}'s output", a_eye); return nullptr; }
+        }
+        auto fail = [&](const char* a_what, sl::Result a_r) -> ID3D11Texture2D* {
+            if (g_failures++ < 8) REX::ERROR("dlss: {} on eye {}: result {} ({})", a_what, a_eye, static_cast<int>(a_r), Name(a_r));
+            return nullptr;
+        };
+        if (!SetOptions(a_eye, in.Width, in.Height)) return fail("options", sl::Result::eErrorInvalidParameter);
+        if (g_tokenFrame != a_f.frame || !g_token) {
+            const auto index = static_cast<std::uint32_t>(a_f.frame);
+            const auto r = g_newToken(g_token, &index);
+            if (r != sl::Result::eOk || !g_token) return fail("slGetNewFrameToken", r);
+            g_tokenFrame = a_f.frame;
+        }
+        const sl::ViewportHandle view(static_cast<std::uint32_t>(a_eye));
+
+        sl::Constants c{};
+        c.cameraViewToClip = Matrix(a_f.proj);
+        sl::matrixFullInvert(c.clipToCameraView, c.cameraViewToClip);
+        const auto current = Matrix(a_f.current);
+        const auto previous = Matrix(a_f.previous);
+        sl::float4x4 clipToWorld{};
+        sl::matrixFullInvert(clipToWorld, current);
+        sl::matrixMul(c.clipToPrevClip, clipToWorld, previous);
+        sl::matrixFullInvert(c.prevClipToClip, c.clipToPrevClip);
+        c.jitterOffset = { a_f.jitterX, a_f.jitterY };
+        const auto& s = GetSettings();
+        c.mvecScale = { s.dlssMotionScaleX, s.dlssMotionScaleY };
+        c.cameraPinholeOffset = { 0.0f, 0.0f };
+        c.cameraRight = { a_f.camRight[0], a_f.camRight[1], a_f.camRight[2] };
+        c.cameraUp = { a_f.camUp[0], a_f.camUp[1], a_f.camUp[2] };
+        c.cameraFwd = { a_f.camForward[0], a_f.camForward[1], a_f.camForward[2] };
+        c.cameraPos = { a_f.camPos[0], a_f.camPos[1], a_f.camPos[2] };
+        c.cameraNear = a_f.nearZ;
+        c.cameraFar = a_f.farZ;
+        c.cameraFOV = 2.0f * std::atan(1.0f / std::max(a_f.proj[5], 0.001f));
+        c.cameraAspectRatio = static_cast<float>(in.Width) / static_cast<float>(in.Height);
+        c.depthInverted = s.dlssDepthInverted ? sl::Boolean::eTrue : sl::Boolean::eFalse;
+        c.cameraMotionIncluded = sl::Boolean::eTrue;   // the game's motion vectors already hold the camera's move
+        c.motionVectors3D = sl::Boolean::eFalse;
+        c.reset = a_f.reset ? sl::Boolean::eTrue : sl::Boolean::eFalse;
+        c.orthographicProjection = sl::Boolean::eFalse;
+        c.motionVectorsDilated = sl::Boolean::eFalse;
+        c.motionVectorsJittered = sl::Boolean::eFalse;
+        if (const auto r = g_setConstants(c, *g_token, view); r != sl::Result::eOk) return fail("slSetConstants", r);
+
+        sl::Resource colour(sl::ResourceType::eTex2d, a_f.colour);
+        sl::Resource output(sl::ResourceType::eTex2d, out);
+        sl::Resource depth(sl::ResourceType::eTex2d, a_f.depth);
+        sl::Resource motion(sl::ResourceType::eTex2d, a_f.motion);
+        const sl::Extent extent{ 0, 0, in.Width, in.Height };
+        const sl::ResourceTag tags[]{
+            sl::ResourceTag(&colour, sl::kBufferTypeScalingInputColor, sl::ResourceLifecycle::eValidUntilEvaluate, &extent),
+            sl::ResourceTag(&output, sl::kBufferTypeScalingOutputColor, sl::ResourceLifecycle::eValidUntilEvaluate, &extent),
+            sl::ResourceTag(&depth, sl::kBufferTypeDepth, sl::ResourceLifecycle::eValidUntilEvaluate, &extent),
+            sl::ResourceTag(&motion, sl::kBufferTypeMotionVectors, sl::ResourceLifecycle::eValidUntilEvaluate, &extent),
+        };
+        if (const auto r = g_setTags(*g_token, view, tags, static_cast<std::uint32_t>(std::size(tags)), a_context); r != sl::Result::eOk) return fail("slSetTagForFrame", r);
+
+        const sl::BaseStructure* inputs[]{ &view };
+        const auto r = g_evaluate(sl::kFeatureDLSS, *g_token, inputs, static_cast<std::uint32_t>(std::size(inputs)), a_context);
+        if (r != sl::Result::eOk) return fail("slEvaluateFeature", r);
+        return out;
     }
 }
