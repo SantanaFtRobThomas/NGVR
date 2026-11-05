@@ -306,7 +306,7 @@ frustum was gone before `FUN_14182bf20` (2277088) built the matrices. The pictur
 why a roll sheared: a rotation seen through a stretch is S R S^-1. Sources for the flag: the decompile (the setter, 2318349, and each reader) and the matrices logged at the cache fill.
 
 `HookedRenderPreUI` now clears the flag around the two eye renders, and the first-person camera picks up the eye's frustum by itself, because it copies the
-world camera's. The next frame's setup sets the flag again, before `Begin`, so the frustum the rest of the game sees between eyes is still the game's.
+world camera's. The flag goes back after the second eye's world render, so the first eye of the next frame still starts from `Begin`'s frustum, and `ApplyEye(-1)` gives the game that frustum back. The flag's only writer (2318349, from `FUN_140c38e30`) is among a batch of settings writers, so only the restore keeps it armed.
 
 Measured with the fake headset, 1600x1600, 63 mm tangents (`tools/t/pc.py` for the shifts, `tools/t/rollfit.py` for the roll):
 
@@ -323,6 +323,7 @@ On the real headset, the matrix is 1.035, 0.869 with the centre at -0.035 and +0
 **The jitter.** The camera jitters for TAA on `BSGraphics::State`'s TAA state, not on whether the resolve runs. `bDisableTAA` only answered `IsActive`, so the whole picture shook by half a pixel
 every frame with nothing to resolve it. `bDisableTAA` now also clears that state around the eye renders, as the game itself does for menus (`FUN_140c38240`). Head held still, change between frames on
 still edges, median grey levels out of 255: 15 to 35 before, 1 after (`tools/t/shimmer.py`, runs jit0 and jit1).
+The state goes back after the second world render, so the left eye's image-space pass runs with it clear and the right's with it set. The jitter is made in the world render, and both eyes measure a median of 1 (run jit2), so that is left alone.
 
 **The eyes' projections can change while playing.** ALVR's FOV follows the Quest's IPD wheel: l -1.1504 at 63 mm, -0.9325 at 68 mm. The game read it once, at launch, so moving the wheel
 left the compositor warping with a projection the picture wasn't drawn with. `HeadsetOpenVR::ReadEyes` now reads it each frame and logs a change.
@@ -330,6 +331,9 @@ left the compositor warping with a projection the picture wasn't drawn with. `He
 Numbers and judgements from before this date were made under the wrong view: anything that looked right by eye, the frame times as a VR measure, world scale, and the size of the hands.
 Still wrong, and small: `FUN_142183870` (2316567) leaves a value at 0x142f99420 for `BSParticleShader`'s size scale, from the game's FOV and not the eye's, so particles
 should be 1.15 to 1.4 times too big. That is from the sums; it has not been seen or measured. Image-space effects have now met an asymmetric projection for the first time; none has looked wrong at Sanctuary, but nothing else has been checked.
+With the flag clear, `FUN_1421c8ee0` doesn't run during the eye renders, so `lodAdjust` (camera+0x194) stays at what `Begin` set from the game's FOV: objects at the edges of the wider view may sit a LOD lower than they should. Shadow cascades are also unchecked at the new top and bottom edges. Neither has been seen or measured.
+
+GPU at Sanctuary on the headset: SteamVR's "game's GPU work" 13.65 to 13.70 ms before, 13.77 to 13.91 after, against 13.89 at 72 Hz; its average application GPU 11.6 ms; 0 dropped, 0 reprojected in about 60 s. Doubling the vertical view barely moved it, so this is fill rate at 2624x2860 and not geometry. It's the case for DLSS on the wishlist. Busier cells have not been run at the true view.
 
 ### The first-person pass
 

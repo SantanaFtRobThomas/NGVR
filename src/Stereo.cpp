@@ -287,7 +287,7 @@ namespace ngvr
         // While this is set the game rebuilds the world camera's frustum from its FOV setting and the screen's aspect:
         // once in DrawWorld::Begin and twice in Render_PreUI, just before the renderer makes its matrices. A frustum
         // written beforehand is gone by then. Clear, the camera keeps what it was given and the first-person camera
-        // copies it from there. The game sets this again each frame, ahead of Begin.
+        // copies it from there. Put back after the eye renders; nothing else sets it again until the game's settings do.
         bool& GameFovSetsFrustum()
         {
             static REL::Relocation<bool*> flag{ REL::ID{ 4784627 } };
