@@ -1,0 +1,152 @@
+# Base building: findings and plan
+
+Status: investigated, not implemented. The user asked for a plan first and to hold off building it while other work remains.
+
+The goal, in the user's words: FO4VR's base building is "OK, and probably a decent enough starting point", but it'd be better with a PALM-style menu for quickly turning things like place in red and snapping on and off, with the settlement object limit removal baked in.
+
+Everything below marked **read** comes from the disassembly of Fallout4.exe 1.11.240.0 and hasn't been run. Addresses are for that version. As with every other address here, each needs a second source before use, and each behaviour needs checking in the running game. `FUN_` names are Ghidra's.
+
+## What the FO4VR setup has
+
+Read from the files in the user's FO4VR install, not from their code, none of which may be copied (see "Licences").
+
+| Mod | What it gives |
+|---|---|
+| `placeinred_vr.dll` with `PlaceInRedVR.toml` | Four switches read at startup: `EnableRedPlacement`, `EnableGroundSnap`, `EnableObjectSnap`, `EnableOutlines` |
+| `place.dll` with `place.ini` | The same switches with hotkeys, plus: rotate, move and scale with step lists (rotate 0.1 to 90 degrees, move 0.1 to 100 units, scale 1 to 50%), mouse-wheel rotation, slowing time while building (`buildTimescale`, default 0.01), moving without snapping to the cell |
+| `wheelmenu.dll` (RobCo PALM 1.2) | The wheel: click the right stick to open, point and click to select. It needs RPS UI, which exists only for FO4VR |
+
+The user's complaint is that changing any of those means editing a file or reaching for a hotkey a headset can't reach. That's the gap to fill.
+
+## What the game does
+
+### The object limit: one function (read)
+
+`FUN_14037d6c0` returns how full the budget is:
+
+```
+max(currentDraws / maxDraws, currentTriangles / maxTriangles), capped at 1.0
+```
+
+The four values are globals, 0x1430f6f20 and 0x1430f76cc for draws, 0x1430f6f24 and 0x1430f76dc for triangles. `FUN_140390330` fills them from the workshop's actor values, and the maxima fall back to `uWorkshopBudgetDrawCount` and `uWorkshopBudgetTriangleCount` only if the actor value's zero. So changing those settings wouldn't reach a settlement with its own values.
+
+Five call sites use it, and each compares the result with 1.0: 0x140b2e98f (`WorkshopMenu::CheckAndSetItemForPlacement`), 0x140b2ed39 (`UpdateButtonText`), 0x140b2d771 and 0x140b2d811 (the menu's input, the first of which plays the refusal), and 0x140b336d4, which sends it to the meter.
+
+**The plan:** with `[Workshop] bNoObjectLimit=1`, the default, overwrite the function's first bytes with `xorps xmm0,xmm0; ret` at load. Every gate passes and the meter reads empty. It leaves the game's bookkeeping alone, so turning it off later puts the real numbers back. An empty meter loses the hint that a settlement's getting heavy, so the setting could later grow a scale that keeps the meter meaningful. Not needed for a first version.
+
+### Red or green: one status byte (read)
+
+The placement solver is `FUN_14037e6a0`, 2,400 decompiled lines, run each frame from `FUN_140bd5660`. It takes a `Workshop::ContextData`.
+
+The status is the byte at 0x1430f6ee6, with the values of `RE::Workshop::PlacementStatusValue`. 1 is valid. The solver's decision comes down to a local that picks the highlight, `FUN_1403c5280(valid ? 1 : 3)`, and then sends a `PlacementStatusEvent` if the status changed. Its writes are few and close together:
+
+| Site | Status | Meaning |
+|---|---|---|
+| 0x140381d19 | 1 | valid |
+| 0x140381d9e | 3 | intersecting, when `FUN_140394930` says no |
+| 0x140381ccb | 0xa | unsupported |
+| 0x140381ce8 | 0xb | must snap |
+| 0x140381d0d | 0xc | radius overlap, when `FUN_1403909a0` says no |
+| 0x140381c3a | 0xd | timer |
+| 0x140381c26, 0x140381bc8 | from a register | floating (2), outside the build area (7), others |
+
+`FUN_14038ced0` handles wires (6, 8 and 2), and `FUN_140395221` writes 5, the water restriction. `PlaceCurrentReference` is `FUN_140398cb0` and needs reading in full to see which of these it reads for itself.
+
+**The plan:** place in red as a set of reasons, not one switch. Intercept the two tests, `FUN_140394930` and `FUN_1403909a0`, at their call sites to answer yes for the reasons turned on, and handle the build area and floating at the branches around 0x140381c03. If that leaves a stubborn case, overwriting the status after the solver returns (its two callers are `FUN_140bd5660` and `FUN_1403a1a40`) is the fallback, though the highlight would then need setting too. Wires are a separate case: leave them to the game at first.
+
+### Snapping and outlines (read)
+
+| Setting | Value at | Default |
+|---|---|---|
+| `bWorkshopEnableGridBasedSnapping:Workshop` | 0x142edf7c0 | 0 |
+| `fSnapVerticalUnits`, `fSnapRotationDegrees:Workshop` | 0x142edf370, 0x142edf3a0 | 32, 45 |
+| `uWorkshopSnapTargetOnlyThreshold:Workshop` | 0x142edf070 | 75 |
+| `bWorkshopShaderOutlineByDefault:Workshop` | 0x142edf148 | 1 |
+| `bWorkshopForceGreenDefaultShader:Workshop` | 0x142edf130 | 0 |
+| `fItemPlacementRadius:Workshop` | 0x142edf400 | 5000 |
+
+Grid snap and outlines look like settings to flip at run time, if they're read live and not cached, which each needs testing. Object snap and ground snap have no setting. Both are branches in the solver, around 0x14037ed46 and 0x14037f570 (`DAT_1430f6ee9`) and the snap candidate search that uses the threshold (line 1002 of the decompile). They'll take a closer read at implementation.
+
+### The look ray: where placement points (read)
+
+`FUN_1403897f0` is `ContextData`'s constructor. It fills `lookPos` and `lookDir` by calling the player's virtual at +0x738 (`GetEyeVector`). It has 17 callers, including the per-frame solver and the place and scrap paths, so they all agree on where you're looking.
+
+**The plan:** in workshop mode, hook that virtual on the player (`THookVFT`) to return the chosen controller's ray. `WorkshopModeEvent` says when to turn it on. In VR, pointing with the hand is the whole point of the change, and one hook moves placing, picking and scrapping together. The alternative is 17 call-site hooks on the constructor.
+
+`Rays.cpp` already casts from a controller. `[Workshop] sPointer=right|left|head` makes it a setting.
+
+### Getting in and out (read and from `HANDOFF.md`)
+
+`StartWorkshop` is 0x1403960a0, `RequestExitWorkshop` 0x140396770, `ToggleEditMode` 0x140395420. `StartWorkshop` pushes a "Workshop Input Layer". Today workshop mode needs the pad's Back button, which no VR control presses, and `WorkshopMenu` isn't on `sNoBackdropMenus`, so the world's hidden behind its backdrop. Both are known gaps.
+
+**The plan:** the quick menu gets an entry that calls `StartWorkshop` on the nearest workshop (`FindNearestValidWorkshop` is 0x140385720) or exits, so it needs no spare button. `sLeftMenu`-style binding of `Back` stays available. `WorkshopMenu` goes on `sNoBackdropMenus`.
+
+## The design
+
+### The quick menu
+
+A wheel in the room, in reach of the hand, like PALM: click the right stick, or another control chosen in the INI, then point and click with the laser. Used in workshop mode only at first. Its entries:
+
+| Entry | Kind | Default | Setting |
+|---|---|---|---|
+| Place in red | on or off | on | `bPlaceInRed` |
+| Ground snap | on or off | on | `bGroundSnap` |
+| Object snap | on or off | off | `bObjectSnap` |
+| Grid snap | on or off | off | `bGridSnap` |
+| Outlines | on or off | on | `bOutlines` |
+| Slow time | on or off | off | `bSlowTime`, `fBuildTimescale` |
+| Rotate step | cycle | 15 degrees | `sRotateSteps` |
+| Move step | cycle | none | `sMoveSteps` |
+| Exit or enter workshop | action | | |
+
+The defaults follow the user's `PlaceInRedVR.toml`, except that the two step cycles and slow time are new here. All live under a new `[Workshop]` section, along with `bNoObjectLimit`, `sPointer` and `sMenuButton`, per the rule that everything's configurable. What's flipped in the wheel lasts for the session and, with `bRememberMenu=1`, is written to a small separate file so the INI's documented defaults stay untouched.
+
+Later entries could include the rest of `place.ini`'s ideas (scale, moving by steps). `[dangerous] deleteEnabled` and the `duplicate` cheat stay out at first.
+
+### How to draw it
+
+Three routes, with a recommendation:
+
+1. **NGVR's own quad and text, drawn in `Panel`'s pass.** Needs a small font atlas (an open font through stb_truetype, which is public domain) and a shader. It needs no game UI, works in any game state and is entirely ours to style. **Recommended.** A settings menu is planned for phase 8 and could use the same code.
+2. **A Scaleform movie through the game's own UI.** Looks native, but it needs an SWF authored with tools of its own, and the UI pipeline here has already been the awkward part.
+3. **Porting PALM.** It's GPL-3.0, so that would be allowed with attribution, but it's built on RPS UI, which needs FO4VR. Only the design carries over: where it sits, click to open, point to select.
+
+### Controls in workshop mode
+
+NGVR presents the controllers as a gamepad, so the game's workshop pad controls arrive already: A accepts, B cancels, and so on. Three things need more, all as settings:
+
+- **Rotating.** The right stick left and right, in the chosen step, instead of the pad's shoulder buttons. Later, twisting the hand while holding the grip.
+- **Distance.** The right stick up and down moves the object along the ray. What `fWorkshopForwardCastMaxXYBound` allows needs checking.
+- **Snap turn and locomotion.** The right stick mustn't also turn the player while it's rotating an object, only while nothing's held.
+
+### Other points to settle while building
+
+- The HUD's budget meter and prompts are on the hands, so the workshop's widgets need looking at in that layout.
+- Outlines are the first thing to check on real objects with the z-prepass off, since the highlight relies on depth tests that have just changed.
+- Sim Settlements 2 is item 35 on `/home/callum/fo4-vr-plus/WISHLIST.md`. It builds through Papyrus and its own framework, so `bNoObjectLimit` should reach it, but nothing here's been tried with it.
+
+## Licences
+
+RobCo PALM is GPL-3.0, so it can be read and ported with attribution, though there's little to port. Place in Red VR and Place Everywhere: no licence checked, so no code from them. The switches they offer are ideas, not code, and every address above was found in the flat game independently.
+
+## Steps
+
+Each is small enough to test by itself with the fake-input harness.
+
+1. `bNoObjectLimit`. Test: raise `WorkshopCurrentDraws` past the maximum with `setav`, and an item that was refused goes down. On and off, with a look at the meter.
+2. Entering and leaving: `WorkshopMenu` on `sNoBackdropMenus`, and a bound control to toggle workshop mode. Test: stills in Sanctuary.
+3. The look ray. Test: the placement reference's position from a known fake controller pose, predicted against measured, with the head turned the other way as the control.
+4. Place in red, one reason at a time, reading the status byte and the highlight. Test: an item inside a wall and one outside the build area, on and off.
+5. Snap and outline switches, the same way.
+6. The wheel: font, drawing, laser and clicks, wired to all of the above.
+7. Rotation and distance on the stick, and keeping the stick from turning the player.
+8. The user's check in the headset, then Sim Settlements 2.
+
+Steps 1 to 5 can reach a working setup, driven by the INI, before the wheel exists. That's useful in itself, since it's already what FO4VR offers.
+
+## What could go wrong
+
+- **Place in red has more paths than the table shows.** `PlaceCurrentReference` may repeat some tests, and the game may refuse at more than one layer. Likely, and manageable: `FUN_140398cb0` is the next thing to read.
+- **Settings read once.** If grid snap or outlines are cached, they need a call or a patch, not a write.
+- **Objects off the navmesh or out of bounds.** Placing in red can put settlers' furniture somewhere they can't reach. It's what the user's asking for, and FO4VR's setup has the same trade.
+- **Saves.** The objects placed are ordinary references, so saves stay loadable with NGVR removed, but things placed in red stay where they are. `bNoObjectLimit` stores nothing.
