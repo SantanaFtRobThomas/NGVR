@@ -812,6 +812,14 @@ It takes most off the frames that are closest to the budget and adds a little to
 
 Picture checks, control against test with a repeat of the control as the baseline: Boston Common mean difference 2.00 and 2.18 against 2.16, Sanctuary 2.99 and 3.07 against 2.39, Vault 81 0.45 and 0.47 against 0.31, with the extra in Sanctuary being moving foliage in both. Single pairs: Diamond City 0.18, Goodneighbor 0.55 (rain streaks and a settling body). Not yet looked at in the real headset.
 
+### Screen-space reflections, off by default (`[Stereo] bScreenSpaceReflections`)
+
+Each eye traces its own, so they can disagree between the eyes. The cost is in `composite`: 0.42 to 0.47 ms an eye at the sizes tried. Vault 81 falls from 7.53 to 6.58 ms a frame with them off. No visible change in dry Boston Common, in rain there (`fw 1CA7E4`), or in Vault 81: on against off is the same size of difference as a repeat of the same settings, 1.67 against 1.51 in the rain. Foreground debris and weeds are placed at random on load, so they differ between any two runs at that spot. Not tried: a really wet floor indoors, where they'd show most.
+
+### The Unofficial Patch
+
+Installed in `Data` as the user asked, 2.2.2a, enabled through `AppData/Local/Fallout4/Plugins.txt`. It's for bugs, not speed. Boston Common with the files out of `Data`: 8.72, 8.72 ms. With them in: 8.90, 8.67 ms, where the 8.90 is the right eye's `p.6cd0b` run-to-run difference (1.19 or 1.38 ms for the same draws, still unexplained). The game opened its archives in both on runs and neither off run. The game enables it by itself once the files are in `Data`, so a control has to take them out.
+
 ### What else changed in input
 
 `PostKey` sets `RI_KEY_E0` for the arrows, Home, End, Page Up and Down, Insert and Delete. `tools/testrun.sh` takes `Section.key=value` and refuses a bare key
