@@ -187,7 +187,7 @@ readers, as FO4VR's `fRenderTargetSizeMultiplier` does). TAA needs per-eye histo
 DLAA through Community Shaders. The UI pass is skipped for the eyes and drawn separately (4.6).
 Submit both textures to the runtime; present a mirror to the window.
 
-**Phase B, single-pass stereo (performance), phase 8 at the earliest.** The game has no such mode. The user asked whether the next-gen update supports it natively: a search of `Fallout4.exe` 1.11.240 finds no `Multiview`, `VPAndRT` or `SV_ViewportArrayIndex`, and `SinglePass` only in `bSinglePassDirShadow:Display`, which is about shadows.
+**Phase B, single-pass stereo (performance), phase 8 at the earliest.** The game has no such mode. The user asked whether the next-gen update supports it natively: a search of `Fallout4.exe` 1.11.240 finds no `Multiview`, `VPAndRT` or `SV_ViewportArrayIndex`, and `SinglePass` only in `bSinglePassDirShadow:Display`, which is about shadows. Community Shaders for Fallout 4 now targets 1.11.240 (its Nexus listing, posted early November 2026, not read further), so a way to replace the game's shaders exists to build on. Splitting the render thread across cores is assessed in `HANDOFF.md`, "What runs on which core".
 
 Building it means a stereo variant of every shader family, with instanced draws, an eye index choosing the viewport and a projection from a per-eye constant. The game ships compiled shaders, so that means Community Shaders' recompilation from HLSL or patching bytecode, under DXVK on this machine and native D3D11 on Windows. Every image-space pass needs teaching about two views or stays per eye, DLSS stays per eye either way, and shader mods have to follow it.
 

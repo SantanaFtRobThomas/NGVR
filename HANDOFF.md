@@ -699,6 +699,54 @@ The bare prompt, a `RolloverName_tf` that isn't blank, hasn't been seen: the cor
 
 356 is the render thread (world render, Present, `hands::Update`). 584 is the game's update thread (camera update, XInput poll, console tasks, `TESObjectWEAP::Fire`). They take turns, and on a real headset the update's turn is during the wait for the next pose (see "How old the head's pose is"). "Take turns" isn't strict. `stereo: the game read the pad during N of the last 600 world renders, and placed the camera during M` counts camera updates landing inside a render, on the real headset in one 90 s run: M is 7 and 9 in the first two windows after a load, then 0 for six windows, then 1 in the last, just before quitting. The pad count did the same in runs with `bLateHeadPose=0`, so this was there before the late placement. The update and the eye renders both write the root's local transform with no lock, and so does the late placement, so one of those frames can draw a stale or mixed camera for that frame. It rights itself the next frame and hasn't been seen, and it isn't fixed. Check those counts again on the OpenXR backend, where the wait works differently. Worker threads run job-list jobs such as the pick.
 
+### What runs on which core (`bTraceWaits`, `bTraceD3dCalls`)
+
+The user asked whether rendering can be split across cores. Boston Common, 2144x2337, fake headset, still head, DLSS off, memory at 2133. The same settings gave frames of 10.27, 10.78 and 10.77 ms across runs, so read small differences with care.
+
+| Thread | Share of one core |
+|---|---|
+| Render thread | 83%, blocked for the other 17% |
+| `dxvk-cs` | 45% |
+| Six game workers | 22% each, blocked 76% of the time |
+| `dxvk-descriptor`, `dxvk-queue`, `dxvk-submit` | 10%, 8%, 5% |
+| The whole game | 2.9 cores of 16 |
+
+**The render thread's time**, from 222 stack samples with `eu-stack`, by wall clock, so about 3 points either way. It's a submission thread, with no hot function to fix.
+
+| Where | Share | ms of 10.8 |
+|---|---|---|
+| DXVK's `d3d11.dll` | 35% | 3.8 |
+| The game's exe, top function 2.3% | 33% | 3.6 |
+| Blocked, in the kernel wait | 16.5% | 1.84, timed by `bTraceWaits` |
+| libc, other than the wait | about 5% | 0.6 |
+| Wine's ntdll | 7% | 0.8 |
+| ucrtbase | 2% | 0.2 |
+
+**D3D calls: 88,985 a frame, about 43 ns each in DXVK.** `PSSetShaderResources` 17,128, `Map` and `Unmap` 12,014 each, `IASetVertexBuffers` 8,157, `IASetIndexBuffer` 8,156, `VSSetShaderResources` 7,600, `DrawIndexed` 6,516, `PSSetConstantBuffers` 4,312, `Draw` 2,801. Maps: 11,986 discards on buffers 199 bytes wide on average, 28 no-overwrites on 266 KB, no reads, none off the render thread.
+
+**The waits: 1.84 ms a frame.**
+
+| Return address | ms | What |
+|---|---|---|
+| 0x1421b216e | 0.86 | In `FUN_1421b1f80`, the stretch with no draws before the left eye's first. It merges three jobs' bit arrays, and looks like culling |
+| 0x1421b2665 | 0.28 | The same function, a second job set |
+| 0x140c346c0 | 0.56 | Through 0x140bd51c0, the event at `[0x1432a12f0]+0x60`. Looks like the render and update threads' turn, above, which on a real headset falls in the pose wait. Not measured there |
+| 0x142202621 | 0.06 | Accumulation's own jobs, 24 waits a frame |
+
+**The game's threaded rendering is gone.** `bMultiThreadedRendering` and its DFL, FWD, PPM, PPLD and UNP variants have no code reading them. `tMTR` and `tMTRDFL` only print a string. None of the 32 call sites at vtable offset 0x390, where `FinishCommandList` sits, is in the renderer's address range, though I didn't check each one's type. Don't try these settings again.
+
+`bMultiThreadedAccumulation` is live, on by default, toggled by `tMTA` through 0x143e62458. One run with it off gave 10.3 to 10.5 ms and the same stage times, inside the spread above, so no measured effect.
+
+**More workers wouldn't shorten those waits.** The decompiled splits are fixed: `FUN_142202540` posts three jobs and runs a fourth itself, and `FUN_1421b1f80` merges three. Read from the code, not tested. `iMaxJobThreads` is read once and looks unused, `iNumHWThreads` is only clamped to at least 4.
+
+**The routes, none built:**
+
+1. Fewer calls. Scene-list reuse for the right eye is next, up to 0.85 ms. No threads and no new failure modes.
+2. A submission thread: hook the immediate context's vtable and queue every call for one new thread. The stream is nearly one-way, with no read maps, so it fits. The game's code wouldn't change. The cost is lifetimes, the 28 no-overwrite maps, and draining before Present, OpenVR's Submit and Streamline. Estimate, not measured: 1.5 to 2.5 ms off the render thread, since queueing a call isn't free next to DXVK's 43 ns. Worth building only if the headset shows the render thread is the limit.
+3. Deferred contexts, recording draws on the idle workers. The engine has a per-thread context with a global fallback, but the draw path's shared state is unproved. This is the single-pass problem in another form.
+
+Rendering the eyes at the same time isn't on the list: they share one set of render targets, and the game's camera and accumulator are global.
+
 ### What else changed in input
 
 `PostKey` sets `RI_KEY_E0` for the arrows, Home, End, Page Up and Down, Insert and Delete. `tools/testrun.sh` takes `Section.key=value` and refuses a bare key
