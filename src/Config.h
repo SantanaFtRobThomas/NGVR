@@ -165,6 +165,14 @@ namespace ngvr
         bool        meleeLog = false;
         bool        physicsLog = false;
         std::uint32_t physicsLogForm = 0;         // log where things of this base form are, for a test
+        bool        sightEnabled = true;          // [Sight] a laser sight on a gun
+        bool        sightBeam = true;             // the beam as well as the dot
+        float       sightRange = 3500;            // units it reaches
+        int         sightLayer = 41;              // what it stops at, as a collision layer: 41 is the game's line of sight
+        float       sightBeamWidth = 0.002f;      // metres
+        float       sightDotDegrees = 0.5f;       // the dot, across, as the eye sees it
+        float       sightBeamColor[4]{ 1.0f, 0.15f, 0.1f, 0.35f };
+        float       sightDotColor[4]{ 1.0f, 0.15f, 0.1f, 0.9f };
         bool        reloadEnabled = true;         // [Reload] magazines and slides by hand
         std::string reloadWeapons = "*";          // which guns, as form ids in hex, or * for any with the parts
         std::string reloadSkipWeapons = "E5881";  // left to the game's reload whatever else says

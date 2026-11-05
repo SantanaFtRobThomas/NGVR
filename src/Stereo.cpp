@@ -9,6 +9,7 @@
 #include "Camera.h"
 #include "Body.h"
 #include "Hands.h"
+#include "Sight.h"
 #include "HandHud.h"
 #include "Input.h"
 #include "Config.h"
@@ -318,6 +319,7 @@ namespace ngvr
                 const float rect[4]{ centre.u * ew - w * 0.5f + s.hudOffsetX * ew, centre.v * eh - h * 0.5f + s.hudOffsetY * eh, w, h };
                 blit::Draw(g_context, layer, a_eye, true, rect, false, true, srcRect);
             }
+            sight::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame);
             handhud::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame);
         }
 

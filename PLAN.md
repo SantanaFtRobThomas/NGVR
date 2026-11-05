@@ -234,7 +234,7 @@ armour gloves per wishlist 34). Seated play is a height offset and a body that s
 
 Aim: the flat game fires from the camera's view direction; hook projectile launch and hit-scan
 origin/direction to the weapon's `ProjectileNode`, as FO4VR did. Recoil as a transient offset on the
-hand (FRIK `WeaponHandRecoil`). Laser sight from VRPlus (shape cast along the muzzle).
+hand (FRIK `WeaponHandRecoil`). Laser sight from VRPlus (shape cast along the muzzle): done as a ray along the muzzle drawn over the eyes (`[Sight]`, 2026-11-06).
 
 Two-hand grip: ROCK's and FRIK's grip detection: an off-hand grip near a grip point on the weapon
 (the fore-end node, or a configurable point) orients the weapon along the two hands with a strong

@@ -190,6 +190,19 @@ namespace ngvr
             s.physicsMostSpeed = r.getFloat("Physics", "fMostUnitsPerSecond", s.physicsMostSpeed);
             s.physicsSnap = r.getFloat("Physics", "fSnapUnits", s.physicsSnap);
             s.physicsLog = r.getBool("Physics", "bLog", s.physicsLog);
+            s.sightEnabled = r.getBool("Sight", "bEnabled", s.sightEnabled);
+            s.sightBeam = r.getBool("Sight", "bBeam", s.sightBeam);
+            s.sightRange = r.getFloat("Sight", "fRangeUnits", s.sightRange);
+            s.sightLayer = r.getInt("Sight", "iLayer", s.sightLayer);
+            s.sightBeamWidth = r.getFloat("Sight", "fBeamWidth", s.sightBeamWidth);
+            s.sightDotDegrees = r.getFloat("Sight", "fDotDegrees", s.sightDotDegrees);
+            {
+                static const char* const kRgba[]{ "fRed", "fGreen", "fBlue", "fAlpha" };
+                for (int i = 0; i < 4; ++i) {
+                    s.sightBeamColor[i] = r.getFloat("Sight", std::string("fBeam").append(kRgba[i] + 1), s.sightBeamColor[i]);
+                    s.sightDotColor[i] = r.getFloat("Sight", std::string("fDot").append(kRgba[i] + 1), s.sightDotColor[i]);
+                }
+            }
             s.reloadEnabled = r.getBool("Reload", "bEnabled", s.reloadEnabled);
             s.reloadWeapons = r.getString("Reload", "sWeapons", s.reloadWeapons);
             s.reloadSkipWeapons = r.getString("Reload", "sSkipWeapons", s.reloadSkipWeapons);

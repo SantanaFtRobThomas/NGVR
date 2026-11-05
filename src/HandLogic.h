@@ -50,6 +50,34 @@ namespace ngvr::hands
         return math::Mul(math::RotZ(-a_heading), math::TrackingToGame(math::Mul(math::RotY(a_anchorYaw), a_tracking)));
     }
 
+    // And back: a direction in the game's space as tracking space has it.
+    inline Vec3 GameToTrack(const Vec3& a_game, float a_anchorYaw, float a_heading)
+    {
+        const Vec3 g = math::Mul(math::RotZ(a_heading), a_game);
+        return math::Mul(math::RotY(-a_anchorYaw), Vec3{ g.x, g.z, -g.y });
+    }
+
+    // The laser sight's dot: square to the eye, the same size to it at any distance. a_degrees across.
+    struct Facing
+    {
+        Vec3  right, up;
+        float width = 0;
+    };
+    inline Facing FacingEye(const Vec3& a_at, const Vec3& a_eye, float a_degrees)
+    {
+        Facing out;
+        const Vec3 toEye = math::Sub(a_eye, a_at);
+        const float distance = math::Length(toEye);
+        if (distance <= 1e-6f) return out;
+        const Vec3 n = math::Scale(toEye, 1.0f / distance);
+        Vec3 right = math::Cross(Vec3{ 0, 1, 0 }, n);
+        if (math::Length(right) < 1e-4f) right = { 1, 0, 0 };
+        out.right = math::Normalized(right);
+        out.up = math::Cross(n, out.right);
+        out.width = 2.0f * distance * std::tan(a_degrees * 0.5f * 3.14159265f / 180.0f);
+        return out;
+    }
+
     inline Mat3 TrackToGame(const Mat3& a_tracking, float a_anchorYaw, float a_heading)
     {
         return math::FromColumns(TrackToGame(math::Column(a_tracking, 0), a_anchorYaw, a_heading),

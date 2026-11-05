@@ -701,6 +701,12 @@ A test leaves `Fallout4Prefs.ini` differing from the backup only in `uPersistent
 
 **Not done.** The magazine falls straight down to the player's feet and isn't a physics body; it vanishes after `fDropSeconds`. No outline or hand shape for the slide. The left-handed case. LOADS-style ammo choice. Magazines in the inventory aren't counted apart from loose rounds, as in VRReload. A reload half done when saving comes back as whatever count the save has.
 
+### Laser sight (phase 6, `Sight.cpp`, `[Sight]`)
+
+On by default, for the user to judge. From the muzzle node along its +y, a ray as the game's line of sight goes (layer 41) out to 3500 units, and a beam to where it stops with a dot there. Hands works it out on the render thread once the gun's placed, so recoil, the two-handed grip and a gun pushed back from a wall all move it, and turns it from first-person space into tracking space with `GameToTrack`, the inverse of `TrackToGame` (tested both ways). It's drawn over the eye's picture with the HUD, the way the menu laser is, so nothing hides it: a hand between the eye and the beam doesn't cover it. The dot stays the same size to the eye at any distance (`FacingEye`, tested).
+
+Proof (`ls1`, against `ls0` with it off): with the gun held 10 degrees down, the log put the far end on a bush 5.6 m out, and the stills have a red dot on that bush in both eyes, 60 px apart at 800 px. That's what the eyes' asymmetric frusta and a point at that distance predict (56 px plus 4). A faint beam runs from the muzzle to it. With it off, 1 or 2 stray red pixels, none there. In the headset: whether the dot's size and the beam's strength suit, and whether bullets land on the dot, which depends on where the game's projectile goes from (`HANDOFF`, "Shots from the muzzle").
+
 ### Grips, adjust mode and melee
 
 Each weapon has a grip: pitch, yaw, roll, and an offset in metres, in the controller's axes. `[Hands] fGrip*` is the default for guns, `fMeleeGrip*` for swung

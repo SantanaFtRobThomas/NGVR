@@ -18,6 +18,23 @@ int main()
     CHECK(Near(TrackToGame(math::Vec3{ 1, 0, 0 }, 0, 0), { 1, 0, 0 }));
     CHECK(Near(TrackToGame(math::Vec3{ 0, 0, -1 }, 0, 0), { 0, 1, 0 }));
     CHECK(Near(TrackToGame(math::Vec3{ 0, 1, 0 }, 0, 0), { 0, 0, 1 }));
+    // Back again, turned both ways.
+    for (const float yaw : { 0.0f, 0.7f, -2.1f }) {
+        for (const float heading : { 0.0f, 1.3f, -0.4f }) {
+            const math::Vec3 v{ 0.3f, -1.2f, 2.5f };
+            CHECK(Near(GameToTrack(TrackToGame(v, yaw, heading), yaw, heading), v));
+            CHECK(Near(TrackToGame(GameToTrack(v, yaw, heading), yaw, heading), v));
+        }
+    }
+    {   // The sight's dot faces the eye, square, and covers the same angle near or far.
+        const auto near = FacingEye({ 0, 0, -1 }, { 0, 0, 0 }, 1.0f);
+        const auto far = FacingEye({ 0, 0, -10 }, { 0, 0, 0 }, 1.0f);
+        CHECK(Near(math::Cross(near.right, near.up), { 0, 0, 1 }));
+        CHECK(std::fabs(far.width / near.width - 10.0f) < 1e-3f);
+        CHECK(std::fabs(near.width - 0.017453f) < 1e-4f);
+        const auto above = FacingEye({ 0, -5, 0 }, { 0, 0, 0 }, 1.0f);   // straight down at it
+        CHECK(Near(math::Cross(above.right, above.up), { 0, 1, 0 }));
+    }
     // Heading 90 (east): forward in the room is east in the game.
     CHECK(Near(TrackToGame(math::Vec3{ 0, 0, -1 }, 0, math::Rad(90)), { 1, 0, 0 }));
     // The head turned 90 right in the room and the anchor with it: its new forward (+x in tracking) lies along the heading.
