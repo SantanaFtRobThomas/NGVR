@@ -308,6 +308,18 @@ namespace ngvr
             if (a_eye < 0) {
                 root->local = g_headLocal;
                 nicam->viewFrustum = g_headFrustum;
+                // Between renders the game culls what's in the cells from this frustum (the main loop's cull and the worker jobs read it straight off the camera),
+                // and everything it drops is gone from both eyes. So it holds all they can see. With the game's own, about 80 by 50 degrees, looking up by 25 lost the ground.
+                if (const auto& s = GetSettings(); s.cullWholeView && s.useEyeFrustum) {
+                    auto* hs = GetHeadset();
+                    const auto& l = hs->Eye(0);
+                    const auto& r = hs->Eye(1);
+                    const auto view = math::WholeView(math::EyeTangentsFromRaw(l.left, l.right, l.top, l.bottom), math::EyeTangentsFromRaw(r.left, r.right, r.top, r.bottom), s.cullMargin);
+                    nicam->viewFrustum.left = view.left;
+                    nicam->viewFrustum.right = view.right;
+                    nicam->viewFrustum.top = view.up;
+                    nicam->viewFrustum.bottom = view.down;
+                }
                 std::copy_n(g_headFirstPerson, 3, FirstPersonCameraPosition());
             } else {
                 auto* hs = GetHeadset();

@@ -42,6 +42,8 @@ namespace ngvr
         float       eyeOffsetScale = 1.0f; // scales the eye-to-head offset (0 = both eyes from the head, a test setting)
         bool        beginSecondEye = false; // run DrawWorld::Begin again before the second eye's world render (a test setting)
         bool        cullPerEye = true;      // give the culling processes each eye's frustum (0 = the head's, set once a frame)
+        bool        cullWholeView = true;   // between renders the camera's frustum, which the game culls the cells from, holds what both eyes see (0 = the game's narrower view)
+        float       cullMargin = 1.15f;     // and this much more than the eyes' tangents, for a head still turning when it's drawn
         // [Hands]
         bool        handsEnabled = true;    // the first-person arms and weapon on the controllers
         float       gripPitch = -40, gripYaw = 0, gripRoll = 0;  // the gun against the controller, degrees; negative pitch tips the barrel down

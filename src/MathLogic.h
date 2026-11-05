@@ -1,6 +1,7 @@
 #pragma once
 // MathLogic.h - small 3x3/vector maths with no game or Windows dependency, tested in tests/MathTests.cpp.
 // Matrices are row-major float[3][3] applied to column vectors: v' = M v, so M's columns are the images of the axes.
+#include <algorithm>
 #include <cmath>
 
 namespace ngvr::math
@@ -164,6 +165,14 @@ namespace ngvr::math
     inline EyeTangents EyeTangentsFromRaw(float a_left, float a_right, float a_rawTop, float a_rawBottom)
     {
         return { a_left, a_right, a_rawBottom, a_rawTop };
+    }
+
+    // What both eyes can see, from the head between them: the outermost of their tangents, and a_margin more for a head that's
+    // still turning between the cull and the render. a_margin 1 is no margin.
+    inline EyeTangents WholeView(const EyeTangents& a_one, const EyeTangents& a_other, float a_margin)
+    {
+        return { std::min(a_one.left, a_other.left) * a_margin, std::max(a_one.right, a_other.right) * a_margin,
+                 std::max(a_one.up, a_other.up) * a_margin, std::min(a_one.down, a_other.down) * a_margin };
     }
 
     // Where a point a_depth metres straight ahead of the head lands in an eye's image, as fractions from the image's top

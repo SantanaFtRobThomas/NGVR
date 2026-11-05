@@ -57,6 +57,12 @@ int main()
     {
         const EyeTangents l = EyeTangentsFromRaw(-1.1504f, 1.0f, -1.1918f, 1.1106f);
         const EyeTangents r = EyeTangentsFromRaw(-1.0f, 1.1504f, -1.1918f, 1.1106f);
+        {   // The cull's view holds both eyes, and the margin goes outwards on every side.
+            const EyeTangents all = WholeView(l, r, 1.0f);
+            CHECK(all.left == -1.1504f && all.right == 1.1504f && all.up == 1.1106f && all.down == -1.1918f);
+            const EyeTangents wide = WholeView(l, r, 2.0f);
+            CHECK(wide.left == -2.3008f && wide.right == 2.3008f && wide.up == 2.2212f && wide.down == -2.3836f);
+        }
         CHECK(Near(l.up, 1.1106f));
         CHECK(Near(l.down, -1.1918f));
         CHECK(l.up > 0 && l.down < 0);
