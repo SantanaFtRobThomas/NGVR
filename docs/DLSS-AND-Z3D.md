@@ -28,6 +28,19 @@ What that says:
 - **The "about 3 ms of margin" below is not supported by these numbers.** It came from the real headset at 2624x2860, where the GPU was at its limit. That case hasn't been measured since the fixes: only the user's headset can do it, and the answer may be better there, because the eye was larger and the GPU had no room.
 - **DLAA costs about 2.5 ms of GPU span** and gives the picture the anti-aliasing it has lacked since TAA went off in stereo.
 
+**Render fraction on its own.** The table above changes the model along with the fraction, so it doesn't show what the fraction buys. An earlier series, one model (K), with the z-prepass fix but before the sun shadow fix, same cell and eye size:
+
+| Mode | Fraction | Rendered per eye | Frame ms | GPU span ms | DLSS per eye ms |
+|---|---|---|---|---|---|
+| DLAA | 1 | 2144x2337 | 11.4 | 11.0 | 1.82 |
+| Quality | 2/3 | 1429x1558 | 11.5 | 10.6 | 1.76 |
+| Balanced | 0.58 | 1244x1355 | 12.3 | 10.7 | 1.75 |
+| Performance | 1/2 | 1072x1169 | 11.4 | 9.9 | 1.74 |
+
+DLSS's own cost follows the model, not the fraction. The frame doesn't move, because the main thread is the limit. So "K and M buy anti-aliasing, not headroom" only holds for that case, and says nothing about a GPU-limited one. The GPU timers aren't clean here either: at the same render size, the right eye's world stage reads 1.54 ms with M, 1.61 with K and 2.37 with F, which pixels can't explain. The GPU waiting on the main thread inside the stage would fit, but that's untested. Balanced read slower than Quality in both series that ran it, unexplained.
+
+Not run: `UltraPerformance`, any non-zero `fRenderFraction`, and DLSS at 2624x2860, the only size where the GPU has been the limit.
+
 The main thread improved more than the GPU did, from things that needed neither DLSS nor Z3D. The right eye no longer redraws the left eye's z-prepass, and it uses the left eye's sun shadow maps. Together that took the frame from 12.0 to about 10.4 ms.
 
 ## Short answer, from before the build

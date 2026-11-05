@@ -745,6 +745,8 @@ The 10mm drawn in the hand and swept at 45 degrees a second, three consecutive f
 
 **The right eye's z-prepass (`bClearZPrepass`).** The game queues its z-prepass lists once a frame and clears them once a frame, so the second eye drew the first eye's lists again on top of its own. `FUN_14181f780` (2276968) between the eyes clears them. Right eye draws 7,176 to 5,265, against 5,278 in the left. Right eye main thread 4.80 to 4.03 ms, GPU 4.22 to 3.46 ms, frame 12.04 to 11.30 ms. Picture whole.
 
+**The table mixes model and render fraction.** One model across the fractions, and what that does and doesn't show, is in `docs/DLSS-AND-Z3D.md` under "Render fraction on its own". The main thread is the limit in these runs, so they don't say what the fraction buys when the GPU is the limit. DLSS hasn't been run at 2624x2860.
+
 **The sun's shadows once a frame (`bSunShadowsOnce`, on by default).** Each eye used to fit the cascades to itself (slot 14 of `BSShadowDirectionalLight`, 0x142250a00), cull for them (0x142250400) and draw them (slot 10, 0x142250340). Now the right eye uses the left eye's maps, which also gives both eyes the same shadow edges. The first attempt skipped all three and left the right eye with no sun shadow at all, while the frame time looked great. Two things have to survive:
 
 - Each cascade's draw (0x14224f510, shared with the other shadow lights) also works out the matrix the light pass reads, so slot 10 still runs. With no cull there's nothing in it to draw, and a hook on its depth bind (0x14224f5e2) stops it clearing the map.
