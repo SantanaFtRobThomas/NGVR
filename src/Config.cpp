@@ -348,6 +348,8 @@ namespace ngvr
             s.hudLayers = intList(r.getString("UI", "sHudLayers", "18"));
             s.freshLayers = r.getBool("UI", "bFreshLayers", s.freshLayers);
             s.noMenuBlur = r.getBool("UI", "bNoMenuBlur", s.noMenuBlur);
+            s.workshopNoObjectLimit = r.getBool("Workshop", "bNoObjectLimit", s.workshopNoObjectLimit);
+            s.workshopLog = r.getBool("Workshop", "bLog", s.workshopLog);
             s.noBackdropMenus = r.getString("UI", "sNoBackdropMenus", s.noBackdropMenus);
             s.gameSettings = r.getString("Game", "sGameSettings", s.gameSettings);
             s.positionalTracking = r.getBool("Camera", "bPositionalTracking", s.positionalTracking);
@@ -439,6 +441,7 @@ namespace ngvr
             s.fakeInput = r.getString("Debug", "sFakeInput", s.fakeInput);
             s.fakeInputFromStart = r.getBool("Debug", "bFakeInputFromStart", s.fakeInputFromStart);
             s.logCamera = r.getBool("Debug", "bLogCamera", s.logCamera);
+            s.logConsole = r.getBool("Debug", "bLogConsole", s.logConsole);
             s.dumpEverySeconds = r.getFloat("Debug", "fDumpEverySeconds", s.dumpEverySeconds);
             s.noTaaAlways = r.getBool("Debug", "bNoTAAAlways", s.noTaaAlways);
             s.traceTaa = r.getBool("Debug", "bTraceTaa", s.traceTaa);

@@ -27,6 +27,36 @@ namespace ngvr
         }
     }
 
+    namespace
+    {
+        // [Debug] bLogConsole: ConsoleLog's printf (Address Library 2248591, 0x14103c0c0 in 1.11.240; CommonLibF4's ConsoleLog::Print) hands
+        // its finished line to AddString (2248593) at +0xA0. The console commands' own output goes through it, e.g. StartWorkshop's
+        // "Started Workshop mode on Workshop %s(%08x)." (re/text.asm 0x14060035d to 0x14060036d).
+        REL::THook<void(void*, const char*)>* g_consoleHook = nullptr;
+        void HookedConsoleLine(void* a_log, const char* a_line)
+        {
+            if (a_line) {
+                std::string_view line{ a_line };
+                while (!line.empty() && (line.back() == '\n' || line.back() == '\r')) line.remove_suffix(1);
+                REX::INFO("console: {}", line);
+            }
+            (*g_consoleHook)(a_log, a_line);
+        }
+    }
+
+    void InstallConsoleLog()
+    {
+        if (!GetSettings().logConsole) return;
+        if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) { REX::WARN("debug: the console log is only known for 1.11.240"); return; }
+        const auto site = REL::Relocation<std::uintptr_t>{ REL::ID{ 2248591 } }.address() + 0xA0;
+        const auto* bytes = reinterpret_cast<const std::uint8_t*>(site);
+        const auto called = site + 5 + *reinterpret_cast<const std::int32_t*>(bytes + 1);
+        if (bytes[0] != 0xE8 || called != REL::Relocation<std::uintptr_t>{ REL::ID{ 2248593 } }.address()) { REX::WARN("debug: the console's print isn't where expected; no console log"); return; }
+        static REL::THook<void(void*, const char*)> hook{ "console log", REL::ID{ 2248591 }, 0xA0, &HookedConsoleLine };
+        g_consoleHook = &hook;
+        REX::INFO("debug: console log {}", hook.Init() && hook.Enable() ? "on" : "FAILED");
+    }
+
     std::atomic<bool> g_loadedEver{ false };
     void DebugGameLoaded()
     {

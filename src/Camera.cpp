@@ -1,4 +1,5 @@
 #include "Camera.h"
+#include "Workshop.h"
 #include "Grab.h"
 #include "Reload.h"
 #include "Melee.h"
@@ -218,6 +219,7 @@ namespace ngvr
             grab::Update();     // reads last frame's reload::OwnsOffHand, which is fine: the reload wants the grip from where the hand is, before any press
             reload::Update();
             melee::Update();
+            workshop::Update();
             ++g_frames;
             if (g_frames == 1 || g_frames % 1200 == 0)
                 REX::INFO("camera: update {} (via vtable {}, call site A {}, call site B {})", g_frames, g_viaVft, g_viaA, g_viaB);

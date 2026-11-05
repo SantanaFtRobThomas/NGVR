@@ -18,6 +18,7 @@
 #include "Grab.h"
 #include "Reload.h"
 #include "Physics.h"
+#include "Workshop.h"
 
 F4SE_PLUGIN_VERSION = []() noexcept {
     F4SE::PluginVersionData v{};
@@ -79,6 +80,7 @@ namespace
             ApplyGameSettings();
             ngvr::hands::OnGameData();
             ngvr::melee::InstallHooks();
+            ngvr::workshop::OnGameData();
             if (ngvr::GetHeadset()) {
                 ngvr::InstallPresentHook();
                 ngvr::InstallCameraHook();
@@ -141,6 +143,8 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     ngvr::panel::InstallMenuBlurPatch();
     ngvr::InstallGameSpeedPatches();
     ngvr::InstallPhysicsStepPatches();
+    ngvr::workshop::InstallPatches();
+    ngvr::InstallConsoleLog();
     REX::INFO("NGVR loaded");
     return true;
 }

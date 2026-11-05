@@ -1,6 +1,6 @@
 # Base building: findings and plan
 
-Status: investigated, not implemented. The user asked for a plan first and to hold off building it while other work remains.
+Status: step 1, the object limit, is done and tested (2026-11-06). The rest is a plan. The user asked for a plan first and to hold off building it while other work remains.
 
 The goal, in the user's words: FO4VR's base building is "OK, and probably a decent enough starting point", but it'd be better with a PALM-style menu for quickly turning things like place in red and snapping on and off, with the settlement object limit removal baked in.
 
@@ -30,9 +30,25 @@ max(currentDraws / maxDraws, currentTriangles / maxTriangles), capped at 1.0
 
 The four values are globals, 0x1430f6f20 and 0x1430f76cc for draws, 0x1430f6f24 and 0x1430f76dc for triangles. `FUN_140390330` fills them from the workshop's actor values, and the maxima fall back to `uWorkshopBudgetDrawCount` and `uWorkshopBudgetTriangleCount` only if the actor value's zero. So changing those settings wouldn't reach a settlement with its own values.
 
-Five call sites use it, and each compares the result with 1.0: 0x140b2e98f (`WorkshopMenu::CheckAndSetItemForPlacement`), 0x140b2ed39 (`UpdateButtonText`), 0x140b2d771 and 0x140b2d811 (the menu's input, the first of which plays the refusal), and 0x140b336d4, which sends it to the meter.
+Six call sites use it, all in `WorkshopMenu`'s code, and nothing stores its address: 0x140b2d771, 0x140b2d811 and 0x140b2d8a3 (the menu's input, the first of which plays the refusal), 0x140b2e98f (`CheckAndSetItemForPlacement`, Address Library 2224991) and 0x140b2ed39 (`UpdateButtonText`, 2224992), each comparing the result with 1.0, and 0x140b336d4, which keeps it as a double in `WorkshopMenu::lastBudget` (+0x420 in CommonLibF4) for the meter. The function is Address Library 2194881; that its result lands in CommonLibF4's `lastBudget` is the second source.
 
-**The plan:** with `[Workshop] bNoObjectLimit=1`, the default, overwrite the function's first bytes with `xorps xmm0,xmm0; ret` at load. Every gate passes and the meter reads empty. It leaves the game's bookkeeping alone, so turning it off later puts the real numbers back. An empty meter loses the hint that a settlement's getting heavy, so the setting could later grow a scale that keeps the meter meaningful. Not needed for a first version.
+**Done:** with `[Workshop] bNoObjectLimit=1`, the default, `Workshop.cpp` overwrites the function's first bytes with `xorps xmm0,xmm0; ret` at load, on 1.11.240 only and only if they're the expected `mov eax,[rip+...]`. Every gate passes and the meter reads empty. The game's bookkeeping carries on: the workshop's draws and triangles still rise with each thing built, so turning it off later puts the real numbers back. An empty meter loses the hint that a settlement's getting heavy, so the setting could later grow a scale that keeps the meter meaningful. Not needed for a first version.
+
+The test is `tools/t/ws.sh` (local): Sanctuary from `coc SanctuaryExt`, `StartWorkshop` from the console, the pad's A pressed to go down Structures, Wood and Prefabs and then twice to build, with `[Workshop] bLog=1`. That logs the game's own `Workshop::ItemPlacedEvent` and `WorkshopModeEvent`, the meter (`WorkshopMenu::lastBudget`), the item being placed with its status, the workshop's counts and the menu's sounds. Sanctuary has 2,222 draws built of its 3,000. Setting its maximum to 1,000 puts it over:
+
+| Run | bNoObjectLimit | Maximum | Meter | Item picked | Two build presses | Draws after |
+|---|---|---|---|---|---|---|
+| ws13 | 0 | 3,000 | 0.741, 0.742, 0.743 | Floor and Roof | both built | 2,228 |
+| ws17 | 0 | 1,000 | 1.000 | none | `UIWorkshopModeItemPutDownFail` twice | 2,222 |
+| ws18 | 1 | 1,000 | 0.000 | Floor and Roof | both built | 2,228 of 1,000 |
+
+In ws18's stills the size bar is empty, and the first Floor and Roof stands behind the preview of the next.
+
+Three things learned on the way, for the steps after this one:
+
+- **A press longer than 0.25 s doesn't build.** `WorkshopMenu`'s input (0x140b2c170, its Accept branch) starts a hold action when Accept is held past the constant at 0x14292942c (0.25 s) with an item in hand, and the release then only ends the hold. The test's 0.3 s presses built nothing; 0.1 s presses build. A natural press on a VR controller can easily last that long, so step 7's controls need to take this into account: a short tap, or Accept sent on the press and not the release.
+- **The console doesn't know the budget's actor values by name.** `setav WorkshopMaxDraws` answers "Item 'WorkshopMaxDraws' not found for parameter Actor Value." Their form ids work: 34A current draws, 34B maximum draws, 348 current triangles, 349 maximum triangles (from CommonLibF4's `ActorValue` singleton, logged by `bLog`). So `250FE.setav 34B 1000` lowers Sanctuary's maximum. The game counts the current values itself.
+- **In mouse mode the right A sends E,** which moves through the menu but doesn't build. Its hint is Enter. The test uses the pad, with `[Laser] bMouseMode=0`, which is what workshop mode will want anyway, since the world has to be visible and pointed at.
 
 ### Red or green: one status byte (read)
 
@@ -133,7 +149,7 @@ RobCo PALM is GPL-3.0, so it can be read and ported with attribution, though the
 
 Each is small enough to test by itself with the fake-input harness.
 
-1. `bNoObjectLimit`. Test: raise `WorkshopCurrentDraws` past the maximum with `setav`, and an item that was refused goes down. On and off, with a look at the meter.
+1. `bNoObjectLimit`. Done: an item the game refused goes down, with the meter empty (the table above).
 2. Entering and leaving: `WorkshopMenu` on `sNoBackdropMenus`, and a bound control to toggle workshop mode. Test: stills in Sanctuary.
 3. The look ray. Test: the placement reference's position from a known fake controller pose, predicted against measured, with the head turned the other way as the control.
 4. Place in red, one reason at a time, reading the status byte and the highlight. Test: an item inside a wall and one outside the build area, on and off.

@@ -271,6 +271,8 @@ namespace ngvr
         std::vector<int> hudLayers{ 18 };   // the render targets holding the Scaleform layers
         std::string noBackdropMenus = "DialogueMenu";   // menus that keep the world behind them clear of the panel's backdrop
         bool        noMenuBlur = true;     // the world stays sharp behind menus
+        bool        workshopNoObjectLimit = true;   // settlements have no object limit: the budget always reads empty
+        bool        workshopLog = false;   // log workshop mode, what's placed and the budget meter, for tests
         bool        freshLayers = true;    // clear those layers every frame, so what closed doesn't stay in them
         float       hudScale = 0.6f;       // the overlay's width as a fraction of the eye's width
         float       hudOffsetX = 0, hudOffsetY = 0;   // shift, as fractions of the eye
@@ -350,6 +352,7 @@ namespace ngvr
         bool        fakeInputFromStart = false;  // sFakeInput's clock starts at the first frame rather than at a load
         std::string fakeInput;             // timed changes: "6:L32 6.3:L0 8:LY1" (seconds after the game loaded, then L/R buttons or LX/LY/RX/RY sticks)
         bool        logCamera = false;     // log the camera node tree and matrices on a few frames
+        bool        logConsole = false;    // log what the game's console prints, for tests that run console commands
         std::string startupCommands;       // console commands, ';' separated, run once the main menu has been up
         int         startupDelayFrames = 120;
         float       quitAfterSeconds = 0;  // quit this long after the startup commands ran (0 = never)
