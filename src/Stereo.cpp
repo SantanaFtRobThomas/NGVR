@@ -2,6 +2,8 @@
 #include "Stereo.h"
 #include "Dlss.h"
 #include "GpuTimer.h"
+#include "PixelTrace.h"
+#include "ShaderPatch.h"
 #include "ThreadTrace.h"
 #include "DlssLogic.h"
 #include "Camera.h"
@@ -794,12 +796,14 @@ namespace ngvr
             g_stageEyeMark = t0;
             g_stageEyeDraws = g_drawCalls;
             g_eyeIndex = 0;
+            pixeltrace::EyeBegin(0);
             ApplyEye(0);
             if (useDlss) SetEyeJitter(0, eyeW, eyeH);
             g_shareSunShadows = s.sunShadowsOnce;
             std::ranges::fill(g_sunMap.saved, false);
             (*g_renderHook)();
             gputimer::Stamp(gputimer::kWorldL);
+            pixeltrace::EyeEnd(0);
             if (s.traceStages) StageEyeEnd(0);
             if (s.logHeadLag) LogHeadLag();
             const auto t1 = std::chrono::steady_clock::now();
@@ -815,6 +819,7 @@ namespace ngvr
             if (s.clearZPrepass) { static REL::Relocation<void (*)()> clear{ REL::ID{ 2276968 } }; clear(); }
             // Right eye: world now; the caller's own Imagespace follows and HookedImagespace keeps that picture.
             g_eyeIndex = 1;
+            pixeltrace::EyeBegin(1);
             g_stageEyeMark = std::chrono::steady_clock::now();
             g_stageEyeDraws = g_drawCalls;
             ApplyEye(1);
@@ -826,6 +831,7 @@ namespace ngvr
             (*g_renderHook)();
             g_skipSunShadows = g_shareSunShadows = false;
             gputimer::Stamp(gputimer::kWorldR);
+            pixeltrace::EyeEnd(1);
             if (s.traceStages) StageEyeEnd(1);
             gameFov = gameFovWas;
             gfx->SetTAAState(taaWas);
@@ -1351,6 +1357,78 @@ namespace ngvr
         constexpr int kStageCount = static_cast<int>(std::size(kStages));
         constexpr int kForwardStage = 10;
         using StageFn = std::uint64_t(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t);   // the register arguments pass straight through
+        // [Stereo] bZPrePass=0. The game's G-buffer draws only test depth and leave writing it to the z-prepass, so with no z-prepass
+        // whatever's drawn later paints over them. While the G-buffer fills, every draw's state that tests without writing becomes its
+        // writing twin, unless it blends: a decal would claim depth where it's see-through. Shaders that discard would too, until
+        // ShaderPatch takes their forced early depth test off. The game caches what it last set, so both ends of that stretch put the
+        // right state back for it.
+        using SetDepthFn = void (STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11DepthStencilState*, UINT);
+        using SetBlendFn = void (STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11BlendState*, const FLOAT*, UINT);
+        SetDepthFn g_setDepthOld = nullptr;
+        SetBlendFn g_setBlendOld = nullptr;
+        ID3D11DepthStencilState* g_depthAsked = nullptr;   // what the game last asked for
+        UINT g_depthRefAsked = 0;
+        bool g_inGBuffer = false;
+        bool g_blendOpaque = true;
+        struct DepthTwin { ID3D11DepthStencilState* asked; ID3D11DepthStencilState* writing; };
+        std::vector<DepthTwin> g_depthTwins;
+        struct BlendKind { ID3D11BlendState* state; bool opaque; };
+        std::vector<BlendKind> g_blendKinds;
+        ID3D11DepthStencilState* WritingTwin(ID3D11DepthStencilState* a_state)
+        {
+            if (!a_state) return nullptr;
+            for (const auto& twin : g_depthTwins) { if (twin.asked == a_state) return twin.writing; }
+            D3D11_DEPTH_STENCIL_DESC desc{};
+            a_state->GetDesc(&desc);
+            ID3D11DepthStencilState* writing = a_state;
+            if (desc.DepthEnable && desc.DepthWriteMask == D3D11_DEPTH_WRITE_MASK_ZERO) {
+                desc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
+                if (FAILED(g_device->CreateDepthStencilState(&desc, &writing))) writing = a_state;
+            }
+            g_depthTwins.push_back({ a_state, writing });
+            return writing;
+        }
+        bool BlendIsOpaque(ID3D11BlendState* a_state)
+        {
+            if (!a_state) return true;
+            for (const auto& kind : g_blendKinds) { if (kind.state == a_state) return kind.opaque; }
+            D3D11_BLEND_DESC desc{};
+            a_state->GetDesc(&desc);
+            bool opaque = desc.RenderTarget[0].RenderTargetWriteMask != 0;
+            for (int i = 0; i < (desc.IndependentBlendEnable ? 8 : 1); ++i) { if (desc.RenderTarget[i].BlendEnable) opaque = false; }
+            g_blendKinds.push_back({ a_state, opaque });
+            return opaque;
+        }
+        ID3D11DepthStencilState* DepthToSet(ID3D11DepthStencilState* a_asked) { return g_inGBuffer && g_blendOpaque ? WritingTwin(a_asked) : a_asked; }
+        void STDMETHODCALLTYPE HookedSetDepth(ID3D11DeviceContext* a_ctx, ID3D11DepthStencilState* a_state, UINT a_ref)
+        {
+            g_depthAsked = a_state;
+            g_depthRefAsked = a_ref;
+            g_setDepthOld(a_ctx, DepthToSet(a_state), a_ref);
+        }
+        void STDMETHODCALLTYPE HookedSetBlend(ID3D11DeviceContext* a_ctx, ID3D11BlendState* a_state, const FLOAT* a_factor, UINT a_mask)
+        {
+            g_setBlendOld(a_ctx, a_state, a_factor, a_mask);
+            const bool opaque = BlendIsOpaque(a_state);
+            if (opaque == g_blendOpaque) return;
+            g_blendOpaque = opaque;
+            if (g_inGBuffer) g_setDepthOld(a_ctx, DepthToSet(g_depthAsked), g_depthRefAsked);
+        }
+        void SetInGBuffer(bool a_in)
+        {
+            if (!g_setDepthOld) return;
+            g_inGBuffer = a_in;
+            g_setDepthOld(g_context, DepthToSet(g_depthAsked), g_depthRefAsked);
+        }
+        constexpr std::uint32_t kPrepassSite = 0x21f9f73;   // FUN_1421f38b0: every group that fills the G-buffer
+        REL::THook<StageFn>* g_gBufferHook = nullptr;
+        std::uint64_t HookedGBuffer(std::uint64_t a_1, std::uint64_t a_2, std::uint64_t a_3, std::uint64_t a_4)
+        {
+            SetInGBuffer(true);
+            const auto result = (*g_gBufferHook)(a_1, a_2, a_3, a_4);
+            SetInGBuffer(false);
+            return result;
+        }
         REL::THook<StageFn>* g_stageHooks[kStageCount]{};
         double g_stageMs[2][kStageCount]{};
         std::uint64_t g_stageDraws[2][kStageCount]{};
@@ -1358,6 +1436,7 @@ namespace ngvr
         double g_stageBeforeMs[2]{}, g_stageAfterMs[2]{};   // from the eye's start to the first stage; from the last stage to the eye's end
         std::uint64_t g_stageBeforeDraws[2]{};
         std::uint32_t g_stageFrames = 0;
+        int g_skipStageIndex = -1;   // [Debug] sSkipStage
         template <int N>
         std::uint64_t HookedStage(std::uint64_t a_1, std::uint64_t a_2, std::uint64_t a_3, std::uint64_t a_4)
         {
@@ -1366,7 +1445,13 @@ namespace ngvr
             const auto t0 = std::chrono::steady_clock::now();
             const bool inEye = g_stereoFrame && (eye == 0 || eye == 1);
             if constexpr (N == 0) { if (inEye) { g_stageBeforeMs[eye] += Ms(g_stageEyeMark, t0); g_stageBeforeDraws[eye] += g_drawCalls - g_stageEyeDraws; gputimer::StageStamp(eye, "start"); } }
+            if (g_skipStageIndex == N) return 0;
+            const char* outerStage = threadtrace::EnterStage(kStages[N].name);
+            constexpr bool gBuffer = kStages[N].site == kPrepassSite;   // the site's taken while tracing
+            if constexpr (gBuffer) SetInGBuffer(true);
             const auto result = (*g_stageHooks[N])(a_1, a_2, a_3, a_4);
+            if constexpr (gBuffer) SetInGBuffer(false);
+            threadtrace::EnterStage(outerStage);
             if (inEye) {
                 gputimer::StageStamp(eye, kStages[N].name);
                 const auto t1 = std::chrono::steady_clock::now();
@@ -1490,8 +1575,30 @@ namespace ngvr
         {
             InstallDrawHooks();
             if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) { REX::WARN("stages: only for 1.11.240"); return; }
+            for (int i = 0; i < kStageCount; ++i) { if (GetSettings().skipStage == kStages[i].name) g_skipStageIndex = i; }
             InstallStageHooksFor(std::make_integer_sequence<int, kStageCount>{});
             REX::INFO("stages: trace installed");
+        }
+        void InstallNoZPrepass()
+        {
+            if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) return;
+            auto** vtable = *reinterpret_cast<void***>(g_context);
+            std::uint32_t oldProtect = 0;
+            if (!REX::W32::VirtualProtect(&vtable[35], 2 * sizeof(void*), 0x04 /*PAGE_READWRITE*/, &oldProtect)) { REX::ERROR("stereo: the context's vtable can't be written"); return; }
+            g_setBlendOld = reinterpret_cast<SetBlendFn>(vtable[35]);
+            vtable[35] = reinterpret_cast<void*>(&HookedSetBlend);
+            g_setDepthOld = reinterpret_cast<SetDepthFn>(vtable[36]);
+            vtable[36] = reinterpret_cast<void*>(&HookedSetDepth);
+            REX::W32::VirtualProtect(&vtable[35], 2 * sizeof(void*), oldProtect, &oldProtect);
+            bool ok = true;
+            if (!GetSettings().traceStages) {
+                static REL::THook<StageFn> hook{ "G-buffer", REL::Offset{ kPrepassSite }, 0, &HookedGBuffer };
+                g_gBufferHook = &hook;
+                hook.Init();
+                ok = hook.Enable();
+            }
+            REX::INFO("stereo: no z-prepass, the G-buffer writes depth: {}", ok ? "installed" : "FAILED");
+            shaderpatch::LogCounts();
         }
         void InstallTaaTrace()
         {
@@ -1593,6 +1700,8 @@ namespace ngvr
         if (GetSettings().traceUiBinds) InstallUiBindTrace();
         if (GetSettings().traceGpu) gputimer::Init(g_device, g_context);
         threadtrace::Install(g_context);
+        pixeltrace::Install(g_device, g_context);
+        if (!GetSettings().zPrePass) InstallNoZPrepass();   // after the trace, so bTraceDepth sees the state that's really set
         // DrawWorld::Render_PreUI (CommonLibF4 ID 2318321, 0x1421f9c90 in 1.11.240) has one caller, re/text.asm
         // `call 0x1421f9c90` at 0x140c3831a: the frame's world render, before the UI.
         if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {

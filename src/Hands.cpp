@@ -10,6 +10,8 @@
 // (0x1416c7230 in 1.11.240), so a bone's local is written wherever it's read. Its update, UpdateDownwardPass on the tree's parent, does the rest.
 //
 // The arm solve follows the idea of FRIK's Skeleton::setArms (Fallout 4 VR Body, GPL-3.0); see HandLogic.h.
+#include "RE/I/ImageSpaceEffectScalableAmbientObscuranceCS.h"
+#include "RE/I/ImageSpaceManager.h"
 #include "Hands.h"
 
 #include "GameState.h"
@@ -410,6 +412,22 @@ namespace ngvr::hands
         if (!GetSettings().depthOfField) turnOff("bDoDepthOfField:ImageSpace");
         if (!GetSettings().motionBlur) turnOff("bMBEnable:ImageSpace");
         if (!GetSettings().godRays) turnOff("bVolumetricLightingEnable:Display");
+        if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
+            if (!GetSettings().zPrePass) turnOff("bZPrePass:Display");   // Stereo.cpp makes the G-buffer write depth instead
+            // The renderer reads this byte, filled from bScreenSpaceReflections:LightingShader at startup, which has already happened. It's what
+            // the console's ToggleScreenSpaceReflections (0x1405e6a00) flips, along with whether the SAO effect stays on for SSR's sake.
+            static REL::Relocation<bool*> reflections{ REL::Offset{ 0x3e5dfc1 } };
+            if (!GetSettings().screenSpaceReflections && *reflections) {
+                *reflections = false;
+                if (auto* manager = RE::ImageSpaceManager::GetSingleton()) {
+                    if (auto* sao = static_cast<RE::ImageSpaceEffectScalableAmbientObscuranceCS*>(manager->GetEffect(RE::ImageSpaceManager::ImageSpaceEffectEnum::EFFECT_SAO_CS))) {
+                        sao->saoEnabled = false;
+                        sao->isActive = sao->saoToggleState;
+                    }
+                }
+                REX::INFO("camera: screen-space reflections off");
+            }
+        }
         if (!g_turnedOff.empty()) {
             // SettingCollection's slot 8 is WriteSettings.
             static REL::THookVFT<bool(void*)> hook{ "INIPrefSettingCollection::WriteSettings", REL::Offset{ RE::VTABLE::INIPrefSettingCollection[0].offset() }, 8, &HookedWritePrefs };

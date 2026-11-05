@@ -1,0 +1,73 @@
+// ShaderPatch.cpp - see ShaderPatch.h.
+#include "ShaderPatch.h"
+
+#include "Config.h"
+#include "ShaderPatchLogic.h"
+
+#include <windows.h>
+#include <d3d11.h>
+#undef ERROR
+
+#include <atomic>
+#include <cstdint>
+#include <vector>
+
+namespace ngvr::shaderpatch
+{
+    namespace
+    {
+        using CreatePixelShaderFn = HRESULT (STDMETHODCALLTYPE*)(ID3D11Device*, const void*, SIZE_T, ID3D11ClassLinkage*, ID3D11PixelShader**);
+        CreatePixelShaderFn g_createPixelShader = nullptr;
+        std::atomic<std::uint32_t> g_seen{ 0 }, g_changed{ 0 };
+
+        HRESULT STDMETHODCALLTYPE HookedCreatePixelShader(ID3D11Device* a_device, const void* a_code, SIZE_T a_size, ID3D11ClassLinkage* a_linkage, ID3D11PixelShader** a_shader)
+        {
+            ++g_seen;
+            if (a_code && a_size > 0) {
+                const auto* bytes = static_cast<const std::uint8_t*>(a_code);
+                std::vector<std::uint8_t> copy(bytes, bytes + a_size);
+                if (ClearForcedEarlyDepth(copy.data(), copy.size())) {
+                    const HRESULT result = g_createPixelShader(a_device, copy.data(), copy.size(), a_linkage, a_shader);
+                    if (SUCCEEDED(result)) { ++g_changed; return result; }
+                    REX::WARN("shaders: a patched pixel shader was refused: {:x}", static_cast<std::uint32_t>(result));
+                }
+            }
+            return g_createPixelShader(a_device, a_code, a_size, a_linkage, a_shader);
+        }
+
+        using CreateDeviceFn = HRESULT (WINAPI*)(IDXGIAdapter*, D3D_DRIVER_TYPE, HMODULE, UINT, const D3D_FEATURE_LEVEL*, UINT, UINT, const DXGI_SWAP_CHAIN_DESC*, IDXGISwapChain**, ID3D11Device**, D3D_FEATURE_LEVEL*, ID3D11DeviceContext**);
+        CreateDeviceFn g_createDevice = nullptr;
+
+        HRESULT WINAPI HookedCreateDevice(IDXGIAdapter* a_adapter, D3D_DRIVER_TYPE a_type, HMODULE a_software, UINT a_flags, const D3D_FEATURE_LEVEL* a_levels, UINT a_levelCount, UINT a_sdk,
+            const DXGI_SWAP_CHAIN_DESC* a_desc, IDXGISwapChain** a_swap, ID3D11Device** a_device, D3D_FEATURE_LEVEL* a_level, ID3D11DeviceContext** a_context)
+        {
+            const HRESULT result = g_createDevice(a_adapter, a_type, a_software, a_flags, a_levels, a_levelCount, a_sdk, a_desc, a_swap, a_device, a_level, a_context);
+            if (SUCCEEDED(result) && a_device && *a_device && !g_createPixelShader) {
+                auto** table = *reinterpret_cast<void***>(*a_device);
+                DWORD protect = 0;
+                if (VirtualProtect(table + 15, sizeof(void*), PAGE_READWRITE, &protect)) {
+                    g_createPixelShader = reinterpret_cast<CreatePixelShaderFn>(table[15]);
+                    table[15] = reinterpret_cast<void*>(&HookedCreatePixelShader);
+                    VirtualProtect(table + 15, sizeof(void*), protect, &protect);
+                    REX::INFO("shaders: watching the pixel shaders the game creates");
+                } else {
+                    REX::ERROR("shaders: the device's vtable can't be written");
+                }
+            }
+            return result;
+        }
+    }
+
+    void Install()
+    {
+        if (GetSettings().zPrePass) return;
+        const auto old = REX::FModule::GetExecutingModule().SetImportFunctionPointer("D3D11CreateDeviceAndSwapChain", "d3d11.dll", reinterpret_cast<void*>(&HookedCreateDevice));
+        g_createDevice = reinterpret_cast<CreateDeviceFn>(old);
+        if (!g_createDevice) REX::ERROR("shaders: the game doesn't import D3D11CreateDeviceAndSwapChain, so depth will be wrong with [Stereo] bZPrePass=0");
+    }
+
+    void LogCounts()
+    {
+        REX::INFO("shaders: {} of {} pixel shaders no longer force the early depth test", g_changed.load(), g_seen.load());
+    }
+}

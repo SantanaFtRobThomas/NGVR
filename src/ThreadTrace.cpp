@@ -170,6 +170,84 @@ namespace ngvr::threadtrace
             return g_map(a_this, a_resource, a_sub, a_type, a_flags, a_out);
         }
 
+        // Depth states: which one each stage's draws use, for [Debug] bTraceDepth.
+        using SetDepthFn = void (STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11DepthStencilState*, UINT);
+        using DrawIndexedFn = void (STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, INT);
+        using DrawFn = void (STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT);
+        SetDepthFn    g_setDepth = nullptr;
+        DrawIndexedFn g_drawIndexed = nullptr;
+        DrawFn        g_draw = nullptr;
+        bool          g_depthOn = false;
+        const char*   g_stage = "outside";
+        ID3D11DepthStencilState* g_depthState = nullptr;
+        using SetBlendFn = void (STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11BlendState*, const FLOAT*, UINT);
+        SetBlendFn    g_setBlend = nullptr;
+        ID3D11BlendState* g_blendState = nullptr;
+        struct DepthRow { const char* stage; ID3D11DepthStencilState* state; ID3D11BlendState* blend; std::uint64_t draws; };
+        std::vector<DepthRow> g_depthRows;
+
+        void CountDraw()
+        {
+            if (GetCurrentThreadId() != g_thread) return;
+            for (auto& row : g_depthRows) {
+                if (row.stage == g_stage && row.state == g_depthState && row.blend == g_blendState) { ++row.draws; return; }
+            }
+            g_depthRows.push_back({ g_stage, g_depthState, g_blendState, 1 });
+        }
+        void STDMETHODCALLTYPE HookedSetDepth(ID3D11DeviceContext* a_this, ID3D11DepthStencilState* a_state, UINT a_ref)
+        {
+            if (GetCurrentThreadId() == g_thread) g_depthState = a_state;
+            g_setDepth(a_this, a_state, a_ref);
+        }
+        void STDMETHODCALLTYPE HookedSetBlend(ID3D11DeviceContext* a_this, ID3D11BlendState* a_state, const FLOAT* a_factor, UINT a_mask)
+        {
+            if (GetCurrentThreadId() == g_thread) g_blendState = a_state;
+            g_setBlend(a_this, a_state, a_factor, a_mask);
+        }
+        void STDMETHODCALLTYPE HookedDrawIndexed(ID3D11DeviceContext* a_this, UINT a_count, UINT a_start, INT a_base)
+        {
+            CountDraw();
+            g_drawIndexed(a_this, a_count, a_start, a_base);
+        }
+        void STDMETHODCALLTYPE HookedDraw(ID3D11DeviceContext* a_this, UINT a_count, UINT a_start)
+        {
+            CountDraw();
+            g_draw(a_this, a_count, a_start);
+        }
+
+        void InstallDepthTrace(ID3D11DeviceContext* a_context)
+        {
+            auto** table = *reinterpret_cast<void***>(a_context);
+            DWORD protect = 0;
+            if (!VirtualProtect(table + 12, 25 * sizeof(void*), PAGE_READWRITE, &protect)) { REX::ERROR("threadtrace: the vtable can't be written"); return; }
+            g_drawIndexed = reinterpret_cast<DrawIndexedFn>(table[12]);
+            table[12] = reinterpret_cast<void*>(&HookedDrawIndexed);
+            g_draw = reinterpret_cast<DrawFn>(table[13]);
+            table[13] = reinterpret_cast<void*>(&HookedDraw);
+            g_setBlend = reinterpret_cast<SetBlendFn>(table[35]);
+            table[35] = reinterpret_cast<void*>(&HookedSetBlend);
+            g_setDepth = reinterpret_cast<SetDepthFn>(table[36]);
+            table[36] = reinterpret_cast<void*>(&HookedSetDepth);
+            VirtualProtect(table + 12, 25 * sizeof(void*), protect, &protect);
+            g_depthOn = true;
+        }
+
+        void LogDepth()
+        {
+            std::sort(g_depthRows.begin(), g_depthRows.end(), [](const DepthRow& a_l, const DepthRow& a_r) { return a_l.draws > a_r.draws; });
+            for (const auto& row : g_depthRows) {
+                if (row.draws < kLogEvery / 2) continue;
+                D3D11_DEPTH_STENCIL_DESC desc{};
+                if (row.state) row.state->GetDesc(&desc);
+                D3D11_BLEND_DESC blend{};
+                if (row.blend) row.blend->GetDesc(&blend);
+                REX::INFO("threadtrace: depth in {}: {:.0f} draws a frame, test {} write {} func {} stencil {} blend {} mask {:x} a2c {}", row.stage, static_cast<double>(row.draws) / kLogEvery,
+                    desc.DepthEnable ? 1 : 0, desc.DepthWriteMask == D3D11_DEPTH_WRITE_MASK_ALL ? 1 : 0, static_cast<int>(desc.DepthFunc), desc.StencilEnable ? 1 : 0,
+                    blend.RenderTarget[0].BlendEnable ? 1 : 0, row.blend ? blend.RenderTarget[0].RenderTargetWriteMask : 15, blend.AlphaToCoverageEnable ? 1 : 0);
+            }
+            g_depthRows.clear();
+        }
+
         void InstallCallCounters(ID3D11DeviceContext* a_context)
         {
             constexpr std::size_t kThunk = 16, kData = 0x1000;
@@ -239,15 +317,26 @@ namespace ngvr::threadtrace
             HookImport("SleepEx", g_sleepEx, static_cast<SleepExFn>(&HookedSleepEx));
         }
         if (g_callsOn && a_context) InstallCallCounters(a_context);
+        if (s.traceDepth && a_context) InstallDepthTrace(a_context);
+    }
+
+    const char* CurrentStage() { return g_stage; }
+
+    const char* EnterStage(const char* a_name)
+    {
+        const char* previous = g_stage;
+        g_stage = a_name;
+        return previous;
     }
 
     void FrameDone()
     {
-        if (!g_waitsOn && !g_callsOn) return;
+        if (!g_waitsOn && !g_callsOn && !g_depthOn) return;
         if (g_thread == 0) g_thread = GetCurrentThreadId();
         if (++g_frames < kLogEvery) return;
         g_frames = 0;
         if (g_waitsOn) LogWaits();
         if (g_callsOn && g_counts) LogCalls();
+        if (g_depthOn) LogDepth();
     }
 }

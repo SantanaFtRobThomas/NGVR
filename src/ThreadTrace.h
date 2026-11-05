@@ -1,4 +1,4 @@
-// ThreadTrace.h - [Debug] bTraceWaits and bTraceD3dCalls: what the render thread blocks on, and how many D3D calls it makes a frame.
+// ThreadTrace.h - [Debug] bTraceWaits, bTraceD3dCalls and bTraceDepth: what the render thread blocks on, how many D3D calls it makes a frame, and each stage's depth states.
 // They answer whether the render thread's work could move to other cores. Slow enough to skew timing, so off to play and to measure.
 #pragma once
 
@@ -8,4 +8,6 @@ namespace ngvr::threadtrace
 {
     void Install(ID3D11DeviceContext* a_context);   // reads the settings; nothing happens unless one is on
     void FrameDone();                               // on the render thread, once a stereo frame; logs every 600 frames
+    const char* EnterStage(const char* a_name);     // names the stage for bTraceDepth's counts; returns the one it replaces
+    const char* CurrentStage();
 }

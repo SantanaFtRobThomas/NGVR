@@ -747,6 +747,43 @@ The user asked whether rendering can be split across cores. Boston Common, 2144x
 
 Rendering the eyes at the same time isn't on the list: they share one set of render targets, and the game's camera and accumulator are global.
 
+**Things tried that gave nothing.** Same place and settings, unless noted:
+
+- Pinning the render thread and `dxvk-cs` to separate physical cores mid-run: no gain beyond the drift below. The pinned render core ran at 4.34 to 4.42 GHz and `dxvk-cs`'s at about 3.5 GHz, so CPU power settings aren't a lever either.
+- `DXVK_CONFIG=d3d11.relaxedBarriers=True`: 10.60 ms against a control of 10.42.
+- Addictol 1.8.0 (`BSMTAManager`, `BSPreCulledObjects`, its allocators, thread priorities), one run each way: 10.65 to 10.90 ms on, 10.30 to 10.39 off. The stages and draw counts match. It also added `fMipBias=-1` to `Fallout4Prefs.ini` through the game's own prefs write, since restored. It's out of the game again.
+- Buffout 4 1.28.6 has no `F4SEPlugin_Version`, and F4SE 0.7.9 refuses a plugin without one. Buffout 4 NG 1.38.5 declares 1.10.984 and VR 1.2.72 with the 1.10.980 layout, so not 1.11.240. Read from the DLLs, not run. Most of Addictol's list is Buffout's list, so the result above covers what they'd share.
+
+**How to compare runs.** Frame time drifts down for a minute or more after load, so compare at the same time since load. It's also bimodal from run to run, with the right eye's `p.6cd0b` at 1.00 ms or 1.57 ms for the same draws and the left steady at 1.05. That's most of a spread of 10.4 to 11.1 ms in identical runs, and it's not explained. A single on and off pair can't show a main-thread gain under about 0.7 ms, and the first reading of `SSR` off as a 0.3 ms frame gain doesn't survive that. The GPU figures hold still far better.
+
+**GPU by stage, `bTraceStages` with `bTraceGpu`.** Timers include any idle wait for the CPU, so the left eye's first stage after a long stretch of main-thread work reads high. `p.5ea0a` has no draws of its own: it's the z-prepass, which runs just before it.
+
+| Right eye, ms, 2144x2337 | Base | No SSR |
+|---|---|---|
+| `p.5ea0a` (z-prepass) | 0.26 | 0.26 |
+| `p.6cd0b` (G-buffer) | 0.78 | 0.74 |
+| `s4130` (SAO) | 0.30 | 0.30 |
+| `lights` | 0.60 | 0.60 |
+| `composite` | 0.65 | 0.37 |
+| `forward` | 0.40 | 0.40 |
+
+**Screen-space reflections (`bScreenSpaceReflections`, off by default).** They cost 0.27 ms an eye in `composite` and each eye traces only its own view. Against a repeat control at Boston Common in clear weather there's no visible difference: mean 1.82 and 3.40% of pixels past 16, where a repeat of the control gives 2.41 and 4.31%. Not yet seen indoors or in rain, which is where they'd show. Setting `bScreenSpaceReflections:LightingShader` once the game's up does nothing, because the renderer copies it at startup to a byte (0x143e5dfc1), and that's what's written.
+
+Don't compare brightness between frozen runs: the exposure a frozen picture lands on varies from run to run with identical settings (mean difference 22.94 between two such runs, sky included). Use unfrozen pairs at a later time, `fDumpAfterSeconds=24` with no timescale command, and a repeat of the control as the baseline.
+
+**`SAO` on its own at the console does nothing:** it prints usage. `sao off` is the command, and the AO already runs downscaled by default. `TSSS` saves 0.05 ms an eye.
+
+**What's in the FO4VR stack, and what's worth having.**
+
+| Mod | What it does there | Verdict |
+|---|---|---|
+| vrperfkit (`dxgi.dll`), CAS, 0.9 scale, fixed foveated | Its own log says "Mod features are currently not supported on Vulkan output", so under DXVK it does nothing | Nothing to bring over. Its foveation needs NVAPI's D3D11 VRS. The software version is the radial density mask already in the plan |
+| `fTAAPostSharpen=0.675`, `fTAAPostOverlay=0.675` in `Fallout4Custom.ini` | The game's own TAA sharpening, against defaults of 0.21 | Worth testing: it's one setting, and the blur complaint is open |
+| Daytripper4 | VR-only backports: ESL support, Creation Club, free build, book text. Plus a few VR fixes | The flat game has most of this natively. `ProjectileDownwardAiming` is worth a test with hand-aimed shots |
+| HighFPSPhysicsFixVR | Speed untied from frame rate | Already in NGVR, `bUntieSpeedFromFPS` |
+| Buffout 4 VR | As above | Nothing for frame rate |
+| `place.dll`, `placeinred_vr.dll` | Place anywhere, red placement, snap and outline toggles | Into the building plan, `docs/BASE-BUILDING.md` |
+
 ### What else changed in input
 
 `PostKey` sets `RI_KEY_E0` for the arrows, Home, End, Page Up and Down, Insert and Delete. `tools/testrun.sh` takes `Section.key=value` and refuses a bare key

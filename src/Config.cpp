@@ -45,6 +45,8 @@ namespace ngvr
             s.eyeOffsetScale = r.getFloat("Stereo", "fEyeOffsetScale", s.eyeOffsetScale);
             s.beginSecondEye = r.getBool("Stereo", "bBeginSecondEye", s.beginSecondEye);
             s.clearZPrepass = r.getBool("Stereo", "bClearZPrepass", s.clearZPrepass);
+            s.zPrePass = r.getBool("Stereo", "bZPrePass", s.zPrePass);
+            s.screenSpaceReflections = r.getBool("Stereo", "bScreenSpaceReflections", s.screenSpaceReflections);
             s.sunShadowsOnce = r.getBool("Stereo", "bSunShadowsOnce", s.sunShadowsOnce);
             s.skyOnEye = r.getBool("Stereo", "bSkyOnEye", s.skyOnEye);
             s.cullPerEye = r.getBool("Stereo", "bCullPerEye", s.cullPerEye);
@@ -367,6 +369,9 @@ namespace ngvr
             s.traceStages = r.getBool("Debug", "bTraceStages", s.traceStages);
             s.traceWaits = r.getBool("Debug", "bTraceWaits", s.traceWaits);
             s.traceD3dCalls = r.getBool("Debug", "bTraceD3dCalls", s.traceD3dCalls);
+            s.traceDepth = r.getBool("Debug", "bTraceDepth", s.traceDepth);
+            s.skipStage = r.getString("Debug", "sSkipStage", s.skipStage);
+            s.pixelTrace = r.getString("Debug", "sPixelTrace", s.pixelTrace);
             s.traceGpu = r.getBool("Debug", "bTraceGpu", s.traceGpu);
             s.traceUiBinds = r.getBool("Debug", "bTraceUiBinds", s.traceUiBinds);
             s.uiOwnDepth = r.getBool("UI", "bUiOwnDepth", s.uiOwnDepth);

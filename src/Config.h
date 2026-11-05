@@ -51,6 +51,8 @@ namespace ngvr
         float       dlssJitterSignX = 1;   // [DLSS] test: which way DLSS is told the sample moved
         float       dlssJitterSignY = 1;
         float       dlssResetDistance = 300;   // [DLSS] a camera jump this far in one frame, in game units, starts its history again
+        bool        zPrePass = true;       // [Stereo] the game's z-prepass; off, the G-buffer writes depth itself
+        bool        screenSpaceReflections = false;  // [Stereo] the game's SSR, which each eye would trace in its own view
         bool        clearZPrepass = true;  // [Stereo] clear the z-prepass list between the eyes, or the right eye redraws the left's
         bool        sunShadowsOnce = true;  // [Stereo] the right eye uses the left eye's sun shadow maps
         bool        perEyeTemporal = true; // [Stereo] each eye's motion vectors compare with its own last frame, not the other eye's
@@ -60,6 +62,9 @@ namespace ngvr
         bool        traceGpu = false;      // [Debug] GPU milliseconds for each stretch of a stereo frame, in the log
         bool        traceWaits = false;    // [Debug] what the render thread blocks on, by return address, in the log
         bool        traceD3dCalls = false; // [Debug] D3D calls a frame on the immediate context, by method, and how buffers are mapped, in the log
+        std::string pixelTrace;            // [Debug] eye,x,y,frames: one pixel's history through one eye after that many frames, in the log
+        std::string skipStage;             // [Debug] a stage named by bTraceStages to leave undrawn, to find what paints what; needs bTraceStages
+        bool        traceDepth = false;    // [Debug] the depth states each stage's draws use, in the log; needs bTraceStages
         bool        traceStages = false;   // [Debug] main thread time and draw calls for each stage of each eye's world render, in the log
         bool        traceMotion = false;   // [Debug] the game's motion vectors beside what the camera matrices predict, in the log, with DLSS on
         bool        traceTaa = false;      // [Debug] what the game's TAA pass has bound when it draws: the inputs DLSS needs

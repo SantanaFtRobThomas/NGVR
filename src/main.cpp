@@ -1,6 +1,7 @@
 // main.cpp - NGVR plugin entry: version data for F4SE, initialisation, and the F4SE message listener.
 #include "Camera.h"
 #include "Config.h"
+#include "ShaderPatch.h"
 #include "Dlss.h"
 #include "ConfigLogic.h"
 #include "Debug.h"
@@ -121,6 +122,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     // The headset is opened now, before the renderer exists, so its eye size is known when the render targets are made.
     ngvr::InitHeadset();
     ngvr::dlss::Init();   // Streamline asks to start before the game's D3D calls
+    ngvr::shaderpatch::Install();
     ngvr::uisize::Install();
     ngvr::InstallRenderTargetHooks();
     ngvr::InstallInputHooks();
