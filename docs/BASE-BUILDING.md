@@ -1,6 +1,6 @@
 # Base building: findings and plan
 
-Status: step 1, the object limit, is done and tested (2026-11-06). The rest is a plan. The user asked for a plan first and to hold off building it while other work remains.
+Status: step 1, the object limit, is done and tested, and so is the world in view in workshop mode, part of step 2 (2026-11-06). The rest is a plan. The user asked for a plan first and to hold off building it while other work remains.
 
 The goal, in the user's words: FO4VR's base building is "OK, and probably a decent enough starting point", but it'd be better with a PALM-style menu for quickly turning things like place in red and snapping on and off, with the settlement object limit removal baked in.
 
@@ -95,7 +95,11 @@ Grid snap and outlines look like settings to flip at run time, if they're read l
 
 `StartWorkshop` is 0x1403960a0, `RequestExitWorkshop` 0x140396770, `ToggleEditMode` 0x140395420. `StartWorkshop` pushes a "Workshop Input Layer". Today workshop mode needs the pad's Back button, which no VR control presses, and `WorkshopMenu` isn't on `sNoBackdropMenus`, so the world's hidden behind its backdrop. Both are known gaps.
 
-**The plan:** the quick menu gets an entry that calls `StartWorkshop` on the nearest workshop (`FindNearestValidWorkshop` is 0x140385720) or exits, so it needs no spare button. `sLeftMenu`-style binding of `Back` stays available. `WorkshopMenu` goes on `sNoBackdropMenus`.
+**The plan:** the quick menu gets an entry that calls `StartWorkshop` on the nearest workshop (`FindNearestValidWorkshop` is 0x140385720) or exits, so it needs no spare button. `sLeftMenu`-style binding of `Back` stays available.
+
+**Done, the world in view (2026-11-06):** `WorkshopMenu` is in `[UI] sWorldMenus`, not `sNoBackdropMenus` as planned. As a world menu it brings no panel, so the laser's mouse mode stays off and the controllers stay a gamepad, which is what builds (the mouse mode's E only works the lists). Its bars go on the overlay with the HUD. Run wr1, with the repo's defaults and nothing else changed: the help box on entry comes up on the panel and the first A closes it, three more go down Structures, Wood and Prefabs, and two build, each with the game's placed event. In the stills the preview and what's built stand in the stereo world, and the top bar, the item's name and costs, the path and the button hints read clearly on the overlay. The other route, a panel with no backdrop, would need a new setting to keep the mouse mode off; it isn't needed.
+
+**Not settled, getting in:** the console's `StartWorkshop` works from anywhere in Sanctuary. Activating the workbench from the console (`250FE.activate player`) started nothing, with Sanctuary unowned (wb1) and with its `WorkshopPlayerOwned` actor value (33C) set to 1 (wb2). A test game from `coc` hasn't been through the quest that gives Sanctuary, so this doesn't show whether pointing at the workbench and pressing A enters workshop mode in a real save. That's the user's check in the headset. A control to enter from anywhere is the user's choice too: every VR control already has a job (the left grip is VATS, the stick clicks sneak, sprint and recentre, the left menu pauses), and `Back`, the game's own hold-to-enter, toggles third person on a tap.
 
 ## The design
 
@@ -150,7 +154,7 @@ RobCo PALM is GPL-3.0, so it can be read and ported with attribution, though the
 Each is small enough to test by itself with the fake-input harness.
 
 1. `bNoObjectLimit`. Done: an item the game refused goes down, with the meter empty (the table above).
-2. Entering and leaving: `WorkshopMenu` on `sNoBackdropMenus`, and a bound control to toggle workshop mode. Test: stills in Sanctuary.
+2. Entering and leaving. The world in view is done (`WorkshopMenu` a world menu, above). Left for the user: whether the workbench enters workshop mode in a real save, and which control, if any, enters it from anywhere.
 3. The look ray. Test: the placement reference's position from a known fake controller pose, predicted against measured, with the head turned the other way as the control.
 4. Place in red, one reason at a time, reading the status byte and the highlight. Test: an item inside a wall and one outside the build area, on and off.
 5. Snap and outline switches, the same way.

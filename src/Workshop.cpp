@@ -103,8 +103,8 @@ namespace ngvr::workshop
         }
         if (auto* av = RE::ActorValue::GetSingleton()) {
             auto id = [](const RE::ActorValueInfo* a_info) { return a_info ? a_info->GetFormID() : 0u; };
-            REX::INFO("workshop: the budget's actor values: current draws {:08X}, max draws {:08X}, current triangles {:08X}, max triangles {:08X}",
-                id(av->workshopCurrentDraws), id(av->workshopMaxDraws), id(av->workshopCurrentTriangles), id(av->workshopMaxTriangles));
+            REX::INFO("workshop: the budget's actor values: current draws {:08X}, max draws {:08X}, current triangles {:08X}, max triangles {:08X}; player owned {:08X}",
+                id(av->workshopCurrentDraws), id(av->workshopMaxDraws), id(av->workshopCurrentTriangles), id(av->workshopMaxTriangles), id(av->workshopPlayerOwned));
         }
         REX::INFO("workshop: logging workshop mode and what's placed");
     }

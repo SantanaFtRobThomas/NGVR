@@ -823,7 +823,7 @@ The bare prompt, a `RolloverName_tf` that isn't blank, hasn't been seen: the cor
 
 ### Settlements: no object limit (`Workshop.cpp`, `[Workshop]`, `tools/t/ws.sh`)
 
-`[Workshop] bNoObjectLimit=1`, the default, makes the game's budget function answer 0, so nothing is refused for a full settlement and the size bar stays empty. The game still counts what's built. Proven with the limit kept and removed on a Sanctuary pushed over its maximum: refused with the refusal sound, against built twice (the table in `docs/BASE-BUILDING.md`). The rest of base building is a plan in that file, steps 2 to 8.
+`[Workshop] bNoObjectLimit=1`, the default, makes the game's budget function answer 0, so nothing is refused for a full settlement and the size bar stays empty. The game still counts what's built. Proven with the limit kept and removed on a Sanctuary pushed over its maximum: refused with the refusal sound, against built twice (the table in `docs/BASE-BUILDING.md`). `WorkshopMenu` is a world menu by default, so the world stays in view, its bars ride the HUD overlay and the controllers stay a gamepad, which is what builds (run wr1). The rest of base building is a plan in that file: how to enter workshop mode from VR is the user's call, then steps 3 to 8.
 
 `[Workshop] bLog=1` logs workshop mode, what's placed (the game's own event), the meter, the item in hand with its status, the workshop's counts and the menu's sounds. `[Debug] bLogConsole=1` logs what the console prints, which is how the budget's actor values turned out to be unknown to the console by name (their form ids work: 34A and 34B for draws, 348 and 349 for triangles). Building needs a press shorter than 0.25 s; a longer one is a hold, which builds nothing.
 
@@ -1119,8 +1119,8 @@ Open, in the order to take them:
 1. The user's check: comfort, scale (`fWorldScale`), IPD, and whether the TAA-off aliasing is tolerable.
 2. Phase 3, done: controllers into the game's input as a gamepad, stick locomotion, snap turn, camera height and position from the
    headset, recentre, heading from the head, the HUD on each eye, flat frames and menus on a panel in the room, the laser with mouse
-   mode, the Pip-Boy projected and on the wrist, conversations in first person. Left over: `WorkshopMenu` isn't on `sNoBackdropMenus`
-   and workshop mode needs Back, which no VR control has; no walk through a real load door (`player.moveto` loads work); walking
+   mode, the Pip-Boy projected and on the wrist, conversations in first person. Left over: entering workshop mode from VR (the
+   workbench in a real save, or a control the user picks; see `docs/BASE-BUILDING.md`); no walk through a real load door (`player.moveto` loads work); walking
    across the room doesn't move the capsule; the stick in Pip-Boy lists and a laser click on a dialogue line are not verified since
    the E0 fix. `bStereo=0` shows a black world with the UI (a debug mode; not caused by `bFreshLayers`).
 3. Phase 4: the gun on the controller, arms to the hands, shots from the muzzle, the HUD on the hands are done and seen in the headset, but only with faked

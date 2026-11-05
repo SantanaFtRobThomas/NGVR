@@ -323,7 +323,7 @@ namespace ngvr
         std::string laserKeys[6]{ "E", "Tab", "R", "T", "None", "Esc" };   // right A, right B, left A, left B, right menu, left menu
         bool        laserGripReplaces = true;   // the left grip puts the panel where you're looking
         float       menuBackdrop = 0.35f;  // how dark the panel is behind a menu over the world, 0..1
-        std::string worldMenus = "HUDMenu,PowerArmorHUDMenu,CursorMenu,FaderMenu,ButtonBarMenu,ScopeMenu,VignetteMenu,MultiActivateMenu";
+        std::string worldMenus = "HUDMenu,PowerArmorHUDMenu,CursorMenu,FaderMenu,ButtonBarMenu,ScopeMenu,VignetteMenu,MultiActivateMenu,WorkshopMenu";
         std::vector<int> windowSizeDepthTargets{};  // depth targets kept at the window's size
         std::vector<int> windowSizeTargets{ 15, 16, 17, 18, 63 };  // render targets kept at the window's size (the UI's)
         // [Input]
