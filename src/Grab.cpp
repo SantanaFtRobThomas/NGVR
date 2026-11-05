@@ -273,6 +273,24 @@ namespace ngvr::grab
         bool                   g_wasDown[2]{ false, false };
         bool                   g_inReach[2]{ false, false };
         bool                   g_atStash[2]{ false, false };   // held behind the shoulder, where letting go puts it away
+        std::mutex             g_markMutex;   // the marker's, read on the render thread
+        bool                   g_marked[2]{ false, false };
+        m::Vec3                g_markAt[2];
+
+        // What a press would take, for the marker; nothing when a_what has no reference.
+        void Mark(RE::hknpBSWorld* a_world, int a_side, const Candidate& a_what)
+        {
+            m::Vec3 at;
+            if (a_what.ref) at = m::Scale(CentreOf(MotionOf(a_world, *BodyOf(a_world, a_what.body))), 1.0f / kHavokPerUnit);
+            std::scoped_lock l(g_markMutex);
+            g_marked[a_side] = a_what.ref != nullptr;
+            g_markAt[a_side] = at;
+        }
+        void Unmark(int a_side)
+        {
+            std::scoped_lock l(g_markMutex);
+            g_marked[a_side] = false;
+        }
         int                    g_scan[2]{ 0, 0 };
 
         // What a press would take: what's in reach, or else what the hand points at.
@@ -304,6 +322,8 @@ namespace ngvr::grab
             for (auto& owns : g_owns) owns = false;
             for (auto& was : g_wasDown) was = false;
             for (auto& at : g_atStash) at = false;
+            Unmark(0);
+            Unmark(1);
         }
 
         bool HandBusy(int a_side)
@@ -563,8 +583,8 @@ namespace ngvr::grab
                 Let(world, side, !down, now);
                 g_owns[side] = false;
             }
-            if (!tracked || busy) { g_owns[side] = false; g_inReach[side] = false; continue; }
-            if (held.Any()) { Drive(world, side, hand, dt, now); g_owns[side] = held.Any(); continue; }
+            if (!tracked || busy) { g_owns[side] = false; g_inReach[side] = false; Unmark(side); continue; }
+            if (held.Any()) { Drive(world, side, hand, dt, now); g_owns[side] = held.Any(); Unmark(side); continue; }
 
             const m::Vec3 palm = hands::Apply(hand, { s.grabPalm, 0, 0 });
             if (down && !was) {
@@ -572,18 +592,33 @@ namespace ngvr::grab
                 const Candidate what = LookFor(world, side, palm, true);
                 if (what.ref) { Take(world, side, what, hand, group); g_owns[side] = held.Any(); }
                 else g_owns[side] = false;
+                Unmark(side);
                 continue;
             }
-            if (down) continue;   // held since before there was anything here: it stays the game's, and doesn't change hands halfway
+            if (down) { Unmark(side); continue; }   // held since before there was anything here: it stays the game's, and doesn't change hands halfway
 
             // While it's up, whether a press would pick something up, so that the game doesn't see that press at all.
             if (++g_scan[side] >= s.grabScanFrames) {
                 g_scan[side] = 0;
-                const bool reach = LookFor(world, side, palm, false).ref != nullptr;
+                const Candidate what = LookFor(world, side, palm, false);
+                const bool reach = what.ref != nullptr;
+                Mark(world, side, what);
                 if (reach && !g_inReach[side] && s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(side, s.grabHapticSeconds * 0.5f, s.grabHapticStrength * 0.5f);
                 g_inReach[side] = reach;
                 g_owns[side] = reach;
             }
         }
+    }
+}
+
+namespace ngvr::grab
+{
+    bool Marked(int a_side, math::Vec3& a_world)
+    {
+        const auto& s = GetSettings();
+        if (!s.grabEnabled || !s.physicsEnabled || !s.grabMarker || a_side < 0 || a_side > 1) return false;
+        std::scoped_lock l(g_markMutex);
+        a_world = g_markAt[a_side];
+        return g_marked[a_side];
     }
 }

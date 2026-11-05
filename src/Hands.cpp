@@ -18,6 +18,7 @@
 #include "PhysicsLogic.h"
 #include "Rays.h"
 #include "Reload.h"
+#include "Grab.h"
 #include "Sight.h"
 #include "BoneTree.h"
 #include "Camera.h"
@@ -493,6 +494,19 @@ namespace ngvr::hands
     {
         g_active = false;
         g_targets = {};
+        // Whatever way this returns before the sight and the markers are worked out, none are drawn: out of first person, a beam would otherwise hang where it was.
+        struct Unpublished
+        {
+            bool done = false;
+            ~Unpublished()
+            {
+                if (done) return;
+                sight::Set(false, {}, {}, false);
+                const bool none[2]{ false, false };
+                const m::Vec3 nowhere[2]{};
+                sight::SetMarks(none, nowhere);
+            }
+        } unpublished;
         if (g_gameLoading) return;
         const auto& s = GetSettings();
         if (!s.handsEnabled || !a_frame.head.valid) return;
@@ -709,21 +723,36 @@ namespace ngvr::hands
         fp->UpdateDownwardPass(data, 0);
         reload::PoseParts(gun ? held : nullptr, weaponNode, g_targets.hand[0], g_targets.hand[1]);
 
-        // The laser sight: from the muzzle along the barrel to what it meets, into tracking space for the eyes.
+        // The laser sight: from the muzzle along the barrel to what it meets, into tracking space for the eyes. And the grab markers, from the game's world the same way.
         {
+            const m::Vec3 world{ player->data.location.x, player->data.location.y, player->data.location.z };
+            const float units = m::kUnitsPerMetre * s.worldScale;
+            const m::Vec3 head{ a_frame.head.pos[0], a_frame.head.pos[1], a_frame.head.pos[2] };
+            const auto track = [&](const m::Vec3& a_p) { return m::Add(head, m::Scale(GameToTrack(m::Sub(a_p, headAt), yaw, heading), 1.0f / units)); };   // first-person space in
+
+            bool marked[2]{ false, false };
+            m::Vec3 markAt[2];
+            for (int i = 0; i < 2; ++i) {
+                m::Vec3 at;
+                marked[i] = grab::Marked(i, at);
+                if (marked[i]) markAt[i] = track(m::Sub(at, world));
+            }
+            sight::SetMarks(marked, markAt);
+            if (s.logShots) {
+                static int s_marks = 0;
+                if (++s_marks % 300 == 0) REX::INFO("hands: grab markers {} ({:.2f} {:.2f} {:.2f}), {} ({:.2f} {:.2f} {:.2f}) m; head ({:.2f} {:.2f} {:.2f})", marked[0], markAt[0].x, markAt[0].y, markAt[0].z,
+                    marked[1], markAt[1].x, markAt[1].y, markAt[1].z, head.x, head.y, head.z);
+            }
+
             bool any = false, hit = false;
             m::Vec3 from{}, to{};
             if (gun && s.sightEnabled && a_frame.hand[1].tracked) {
                 const Xform at = ToXform(muzzle->world);   // first-person space
                 const m::Vec3 along = m::Normalized(m::Column(at.r, 1));
-                const m::Vec3 world{ player->data.location.x, player->data.location.y, player->data.location.z };
                 const m::Vec3 end = m::Add(at.t, m::Scale(along, s.sightRange));
                 const auto ray = rays::Cast(m::Add(at.t, world), m::Add(end, world), static_cast<std::uint32_t>(s.sightLayer));
                 hit = ray.hit;
                 const m::Vec3 reach = hit ? m::Add(at.t, m::Scale(m::Sub(end, at.t), ray.fraction)) : end;
-                const float units = m::kUnitsPerMetre * s.worldScale;
-                const m::Vec3 head{ a_frame.head.pos[0], a_frame.head.pos[1], a_frame.head.pos[2] };
-                const auto track = [&](const m::Vec3& a_p) { return m::Add(head, m::Scale(GameToTrack(m::Sub(a_p, headAt), yaw, heading), 1.0f / units)); };
                 from = track(at.t);
                 to = track(reach);
                 any = true;
@@ -733,6 +762,7 @@ namespace ngvr::hands
                 if (++s_frames % 300 == 0) REX::INFO("hands: sight {} hit {}: from ({:.2f} {:.2f} {:.2f}) to ({:.2f} {:.2f} {:.2f}) m; head ({:.2f} {:.2f} {:.2f})", any, hit, from.x, from.y, from.z, to.x, to.y, to.z, a_frame.head.pos[0], a_frame.head.pos[1], a_frame.head.pos[2]);
             }
             sight::Set(any, from, to, hit);
+            unpublished.done = true;
         }
 
         // What's in the hand, as a line for its body in the physics world. A few frames after it appears, by when its bound has been worked out.

@@ -249,6 +249,12 @@ namespace ngvr
             s.grabPullSeconds = r.getFloat("Grab", "fPullSeconds", s.grabPullSeconds);
             s.grabPullArrive = r.getFloat("Grab", "fPullArriveUnits", s.grabPullArrive);
             s.grabScanFrames = std::max(r.getInt("Grab", "iScanFrames", s.grabScanFrames), 1);
+            s.grabMarker = r.getBool("Grab", "bMarker", s.grabMarker);
+            s.grabMarkerDegrees = r.getFloat("Grab", "fMarkerDegrees", s.grabMarkerDegrees);
+            {
+                static const char* const kRgba[]{ "Red", "Green", "Blue", "Alpha" };
+                for (int i = 0; i < 4; ++i) s.grabMarkerColor[i] = r.getFloat("Grab", std::string("fMarker").append(kRgba[i]), s.grabMarkerColor[i]);
+            }
             s.grabStash = r.getBool("Grab", "bStash", s.grabStash);
             s.grabStashForwardCm = r.getFloat("Grab", "fStashForwardCm", s.grabStashForwardCm);
             s.grabStashBelowCm = r.getFloat("Grab", "fStashBelowCm", s.grabStashBelowCm);

@@ -664,6 +664,15 @@ Letting go sets the velocity either way: the thing's average over `fThrowSeconds
 
 After `gc2`'s drop, before velocity was set on a drop, the bear shot 77 units across the ground. Set to nothing it still moved 27 units, being pushed out of the ground.
 
+**The marker.** A dot on what a press of the grip would take, in reach or to be pulled, so you can tell which of several it is (`bMarker`, `fMarkerDegrees`, `fMarkerRed` to `fMarkerAlpha`; on by default, cyan, 0.6 degrees). The look that already runs every `iScanFrames` publishes the candidate's centre of mass in the game's world. Hands turns it into tracking space on the render thread the way it does the sight, and `Sight.cpp` draws it with the sight's dot code, over the picture, so nothing hides it. It goes when the hand holds something, is busy or untracked, or the grip's down. Out of first person, or on any other early return from Hands, neither the sight nor the markers are drawn; before this, the last beam would have hung where it was.
+
+| Run | Input | Result |
+|---|---|---|
+| `mk7` | One bear 2 m ahead and 1.4 m left, the reach opened to 300 units, no press | a cyan dot on the bear's chest in both eyes, at (151,528) and (83,528) at 800 px: 68 px apart, the 56 px the frusta give plus the parallax at 2.5 m |
+| `mk6` | The same, `bMarker=0` | no cyan pixels |
+| `mk3` | Bears at the feet, looking 80 degrees down | the dot over the player's own body, 12 degrees below the middle as predicted, 72 px apart at 1.4 m |
+| `mk2` | The same, `bMarker=0` | no cyan pixels |
+
 **Putting things away.** Let go of a held thing behind the shoulder and it goes into the inventory (`bStash`, `fStashForwardCm`, `fStashBelowCm`, `fStashSideCm`). The zone is measured from the headset along its own axes, as the reload's shoulder is (`FromHeadCm`), and a light tap says when letting go would put the thing away. It goes in through the game's own activation, so the message, the sound, scripts and whether it's theft are the game's. That's `TESObjectREFR::ActivateRef`, ID 2201147, 0x1405144b0. Its seven arguments match CommonLib's, and it calls the base object's `LoopingActivate` and `Activate`, slots 0x3F and 0x40. The count passed is the stack's own, from the game's reader at ID 2190227, 0x1402800f0, which returns 1 when there's no count and otherwise the 16 bits at +0x18 of extra data 0x24, as ROCK also reads it. The game's own activation passes that count at 0x140e00974. Passing 1, as many of its other callers do, took one round of a dropped stack of 20 and deleted the rest. The thing's own filter goes back before the activation, since its body goes with its 3D.
 
 Only things to carry go in: MISC, WEAP, ARMO, AMMO, ALCH, BOOK, KEYM, NOTE and INGR, playable, and not a book that can't be taken. Anything else drops as before, with the reason in the log.
@@ -678,7 +687,7 @@ Only things to carry go in: MISC, WEAP, ARMO, AMMO, ALCH, BOOK, KEYM, NOTE and I
 | `st6` | A 45 kg crate (MSTT, taken with `fMostKg=100`) let go behind the shoulder | "can't be put away: not a thing to carry", dropped |
 | `st7` | A bear put away, with the cell's references listed every 2 s | six bears in the cell before, the held one at the shoulder; five after, that one gone |
 
-**Not done.** No outline on what would be taken, so a pull is blind apart from the tap on the controller. Nothing's been put away that's owned, so stealing that way is untested. Hands don't shape to what they hold. Nothing here changes what's picked up by activating. Bodies, dead or alive, can't be taken. Only the first collision body is driven, so a thing made of several would trail the rest.
+**Not done.** The marker's a dot, not an outline. The game's own highlight, which VATS and the workbench use, would need its functions found in this version; ROCK's addresses for it are FO4VR's. That work is shared with base building's outlines, so it waits for them. Nothing's been put away that's owned, so stealing that way is untested. Hands don't shape to what they hold. Nothing here changes what's picked up by activating. Bodies, dead or alive, can't be taken. Only the first collision body is driven, so a thing made of several would trail the rest.
 
 ### Manual reloads (phase 7, `Reload.cpp`, `ReloadLogic.h`, `[Reload]`, `tools/t/rl.sh`, `rlp.sh`)
 
