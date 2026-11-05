@@ -212,6 +212,12 @@ namespace ngvr
 
         void AfterUpdate(RE::PlayerCamera* a_cam)
         {
+            // The camera's idle-input event (0x141026500) enters the idle orbit when this flag's set. The flag comes from the
+            // camera's constructor and from the save, and bDisableAutoVanityMode only reaches it when the camera changes state.
+            if (a_cam->allowAutoVanityMode && !GetSettings().idleCamera) {
+                a_cam->allowAutoVanityMode = false;
+                REX::INFO("camera: the idle camera off");
+            }
             physics::Update();
             melee::Update();
             ++g_frames;
