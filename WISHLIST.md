@@ -20,3 +20,7 @@ what comes after or alongside them.
    On the 5060 Ti expect about 3 ms of margin at Boston Common with the cheap presets, plus anti-aliasing; see
    `docs/DLSS-AND-Z3D.md`, which also answers whether Z3D plus a Vulkan renderer is a better route (it is not, for
    the must-haves). First check whether NGX starts for a D3D11 plugin under Proton.
+
+2. **Menus on a cylindrical curve, as in FO4VR.** The panel is a flat quad today (`Panel.cpp`). Curved, its edges sit the same distance from the eye, which helps wide menus and small text. The laser's hit test and the mouse position have to follow the curve (`UiLogic.h`). Best done after the separate UI target, which gives it the extra resolution to spend.
+
+3. **Dynamic resolution per frame, as in Half-Life: Alyx.** Watch GPU time and lower the render size before a frame runs late, so busy scenes hold 72 Hz and quiet ones stay sharp. The flat engine already has machinery for this: `bUseAutoDynamicResolution:Display`, `BSImagespaceShaderUpsampleDynamicResolution`, and in CommonLibF4 `RenderTargetManager::SetEnableDynamicResolution` and `SetUseDynamicResolutionViewportAsDefaultViewport`. None of it has been tried under VR, and every eye-sized target has to work with it. It should pair well with item 1: DLSS takes a changing input size and upscales to a fixed output, so resolution changes wouldn't show as a jump. Needs a GPU time that can be trusted: SteamVR's "game's GPU work" follows real load (`HANDOFF.md`, "Render size, the stream and sharpness"), while its dropped frame summary doesn't.

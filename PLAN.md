@@ -274,10 +274,21 @@ hidden weapon in stealth, wishlist 14 and 16).
 
 ### 4.10 Performance plan
 Baseline the flat game at the headset's per-eye resolution on the 5060 Ti, then the doubled pass.
-Levers in order: DLSS/DLAA per eye through NVIDIA Streamline, ported from FO4 Community Shaders and
-CSAH-VR (`WISHLIST.md` item 1; DLAA also replaces the game's single-history TAA); shadow maps once per
-frame; culling once; fixed-foveated rendering via the runtime; single-pass stereo (4.2 B). FO4VR's known CPU-bound behaviour in downtown Boston is the engine's,
-not VR's, and the 2024-2026 engine updates plus Addictol help it.
+Levers in order:
+1. **Hidden area mesh.** Don't shade the pixels the lens can't show. FO4VR has `bUseHiddenAreaMesh:VR`. OpenVR gives the mesh through `GetHiddenAreaMesh`, OpenXR through `XR_KHR_visibility_mask`; lay it into each eye's depth before the G-buffers. Check first that ALVR supplies a mesh at all: if it doesn't, one has to be built from the headset's visible area.
+2. **Radial density mask.** Shade the outer view at a lower density and fill in the gaps. FO4VR has `bUseRadialDensityMask:VRDisplay`; the technique is Valve's. It suits a stream that throws away outer detail anyway (foveated encoding at 4 by 5 here). How the fill behaves with the image-space effects is the open question.
+3. **DLSS/DLAA** per eye through NVIDIA Streamline, ported from FO4 Community Shaders and CSAH-VR (`WISHLIST.md` item 1; DLAA also replaces the game's single-history TAA).
+4. Shadow maps once per frame; culling once; fixed-foveated rendering via the runtime; single-pass stereo (4.2 B).
+
+FO4VR's known CPU-bound behaviour in downtown Boston is the engine's, not VR's, and the 2024-2026 engine updates plus Addictol help it. Per-frame dynamic resolution is `WISHLIST.md` item 3.
+
+**Render size against the stream.** See `HANDOFF.md`, "Render size, the stream and sharpness": `fRenderScale` is set by hand to ALVR's stream today. Before release it comes from the runtime, or goes back to 1.
+
+**Sharpening options.** With TAA off nothing sharpens the picture, and the stream softens it. Add a per-eye sharpen, set in the INI and off at 0, on the way into the eye texture (`Blit.cpp`). AMD's CAS is the candidate, and its licence needs checking before any of it is ported. The game's own `fTAASharpen:Display` and `fTAAPostSharpen:Display` (1.0 and 0.675 in FO4VR's prefs) stay worth a setting once TAA or DLAA is back on. ALVR has its own sharpening under `color_correction`, off here, which works on the stream instead and is the user's to set.
+
+**Anti-aliasing: not MSAA.** MSAA beats TAA for sharpness in a forward renderer, with no ghosting, which is why Half-Life: Alyx uses it. This engine is deferred (G-buffers in render targets 22, 24, 26 and 27), and the game's only options are `sAntiAliasing` FXAA and TAA, with no MSAA setting in its strings. It would mean multisampled G-buffers, lighting per sample and every image-space effect reworked, at a large cost in memory and GPU on a machine already over budget. It also leaves foliage's alpha-tested edges and shimmering highlights as they are, and those are much of what aliases in the Commonwealth. Considered and turned down, 2026-11-05. The route is DLAA, or per-eye TAA history as the fallback.
+
+**Menus and HUD at their own resolution (in progress, 2026-11-05).** FO4VR draws its UI into its own 4096 by 4096 target (`iVRUIRenderTargetWidth:VRUI`, `iVRUIRenderTargetHeight:VRUI`). Ours follows the window's 1280x720. A bigger window isn't the answer: at 1920x1080 in a nested run the main menu shows a black bar and a doubled background.
 
 ## 5. Phases
 
