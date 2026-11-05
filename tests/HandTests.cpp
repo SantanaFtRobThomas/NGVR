@@ -35,6 +35,12 @@ int main()
         const auto above = FacingEye({ 0, -5, 0 }, { 0, 0, 0 }, 1.0f);   // straight down at it
         CHECK(Near(math::Cross(above.right, above.up), { 0, 1, 0 }));
     }
+    {   // From the headset in centimetres, along its own axes: level, then turned 90 degrees left.
+        const auto level = FromHeadCm({ 0, 1.6f, 0 }, math::Mat3{}, { 0.2f, 1.5f, -0.3f });
+        CHECK(Near(level.right, 20) && Near(level.up, -10) && Near(level.forward, 30));
+        const auto turned = FromHeadCm({ 0, 1.6f, 0 }, math::RotY(math::Rad(90)), { -0.3f, 1.6f, 0 });   // left of where it started is ahead of it now
+        CHECK(Near(turned.forward, 30) && Near(turned.right, 0) && Near(turned.up, 0));
+    }
     // Heading 90 (east): forward in the room is east in the game.
     CHECK(Near(TrackToGame(math::Vec3{ 0, 0, -1 }, 0, math::Rad(90)), { 1, 0, 0 }));
     // The head turned 90 right in the room and the anchor with it: its new forward (+x in tracking) lies along the heading.

@@ -219,6 +219,8 @@ namespace ngvr
         float       grabPullSeconds = 2;          // and it's let go if it hasn't arrived by then
         float       grabPullArrive = 8;           // units from the palm counts as there
         int         grabScanFrames = 6;           // how often to look for something in reach
+        bool        grabStash = true;             // let go behind the shoulder and it goes into the inventory
+        float       grabStashForwardCm = -5, grabStashBelowCm = 30, grabStashSideCm = 45;   // where, from the headset
         bool        grabHaptics = true;
         float       grabHapticSeconds = 0.03f, grabHapticStrength = 0.6f;
         bool        grabLog = false;

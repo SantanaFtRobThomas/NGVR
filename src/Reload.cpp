@@ -358,12 +358,11 @@ namespace ngvr::reload
         const float handOnGun = hands::Apply(hands::Inverse(gunFrame), hands::Apply(left, { s.reloadPalm, 0, 0 })).y;
 
         // The left controller from the headset, in centimetres.
-        const auto& head = frame.head;
-        const auto& hand = frame.hand[0].pose;
-        const m::Vec3 apart{ hand.pos[0] - head.pos[0], hand.pos[1] - head.pos[1], hand.pos[2] - head.pos[2] };
         m::Mat3 hmd;
-        std::memcpy(hmd.m, head.rot, sizeof hmd.m);
-        const float fromRight = m::Dot(apart, m::Column(hmd, 0)) * 100, fromUp = m::Dot(apart, m::Column(hmd, 1)) * 100, fromForward = -m::Dot(apart, m::Column(hmd, 2)) * 100;
+        std::memcpy(hmd.m, frame.head.rot, sizeof hmd.m);
+        const auto& hand = frame.hand[0].pose;
+        const hands::FromHead from = hands::FromHeadCm({ frame.head.pos[0], frame.head.pos[1], frame.head.pos[2] }, hmd, { hand.pos[0], hand.pos[1], hand.pos[2] });
+        const float fromRight = from.right, fromUp = from.up, fromForward = from.forward;
         const bool atShoulder = frame.hand[0].tracked && AtShoulder(fromRight, fromForward, fromUp, { s.reloadShoulderForwardCm, s.reloadShoulderBelowCm, s.reloadShoulderSideCm });
 
         const RE::BGSEquipIndex index = EquipIndex();

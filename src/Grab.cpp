@@ -1,4 +1,4 @@
-// Grab.cpp - grip picks up a loose thing near the hand, and letting go throws it. See HANDOFF, "Grabbing".
+// Grab.cpp - grip picks up a loose thing near the hand, and letting go throws it, or puts it away behind the shoulder. See HANDOFF, "Grabbing".
 //
 // The thing stays the dynamic body it is, and each frame it's given the velocity that takes it to where the hand wants it. So it still stops at
 // walls and still pushes what it meets, which a keyframed body wouldn't. ROCK (GPL-3.0-only, Bruno Catani) holds things with a motor constraint on a
@@ -13,8 +13,11 @@
 #include "Headset.h"
 #include "Rays.h"
 #include "Reload.h"
+#include "ReloadLogic.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cstring>
 
 namespace ngvr::grab
 {
@@ -269,6 +272,7 @@ namespace ngvr::grab
         std::atomic<bool>      g_owns[2]{ false, false };
         bool                   g_wasDown[2]{ false, false };
         bool                   g_inReach[2]{ false, false };
+        bool                   g_atStash[2]{ false, false };   // held behind the shoulder, where letting go puts it away
         int                    g_scan[2]{ 0, 0 };
 
         // What a press would take: what's in reach, or else what the hand points at.
@@ -299,12 +303,78 @@ namespace ngvr::grab
             g_leaving.clear();
             for (auto& owns : g_owns) owns = false;
             for (auto& was : g_wasDown) was = false;
+            for (auto& at : g_atStash) at = false;
         }
 
         bool HandBusy(int a_side)
         {
             if (hands::Adjusting()) return true;
             return a_side == 1 ? (hands::GunOut() || hands::SwungOut()) : hands::LeftGripOnGun() || reload::OwnsOffHand();
+        }
+
+        // Why it can't go into the inventory, or nullptr if it can. What can't drops as before: things that move but can't be carried, a book that can't be taken.
+        const char* Unstashable(RE::TESObjectREFR* a_ref)
+        {
+            if (!a_ref || a_ref->IsDeleted() || a_ref->IsDisabled()) return "gone";
+            auto* const base = a_ref->GetObjectReference();
+            if (!base) return "without a base";
+            using T = RE::ENUM_FORM_ID;
+            switch (base->GetFormType()) {
+            case T::kMISC: case T::kWEAP: case T::kARMO: case T::kAMMO: case T::kALCH: case T::kBOOK: case T::kKEYM: case T::kNOTE: case T::kINGR: break;
+            default: return "not a thing to carry";
+            }
+            if (!base->GetPlayable(base->GetBaseInstanceData())) return "not playable";
+            constexpr std::int8_t kCantBeTaken = 1 << 1;   // the BOOK record's DATA flags
+            if (base->GetFormType() == T::kBOOK && (static_cast<RE::TESObjectBOOK*>(base)->data.flags & kCantBeTaken)) return "a book that can't be taken";
+            return nullptr;
+        }
+
+        // Is the hand behind the shoulder? Measured from the headset, so it moves with the head.
+        bool AtStash(const Frame& a_frame, int a_side)
+        {
+            const auto& s = GetSettings();
+            if (!a_frame.hand[a_side].tracked) return false;
+            m::Mat3 axes;
+            std::memcpy(axes.m, a_frame.head.rot, sizeof axes.m);
+            const auto& p = a_frame.hand[a_side].pose.pos;
+            const hands::FromHead from = hands::FromHeadCm({ a_frame.head.pos[0], a_frame.head.pos[1], a_frame.head.pos[2] }, axes, { p[0], p[1], p[2] });
+            return reload::AtShoulder(from.right, from.forward, from.up, { s.grabStashForwardCm, s.grabStashBelowCm, s.grabStashSideCm });
+        }
+
+        // How many the reference stands for: one, or a stack's count. The game's own reader (0x1402800f0) is what its activation passes on (0x140e00974):
+        // extra data 0x24, a 16-bit count at +0x18, as ROCK also reads it, and 1 without one.
+        std::int32_t CountOf(RE::TESObjectREFR* a_ref)
+        {
+            using func_t = std::int16_t (*)(RE::ExtraDataList*);
+            static REL::Relocation<func_t> s_count{ REL::ID{ 2190227 } };
+            auto* const list = a_ref->extraList.get();
+            return list ? std::max<std::int32_t>(s_count(list), 1) : 1;
+        }
+
+        // Into the inventory through the game's own activation, as a press on it would: the message, the sound, scripts and stealing are the game's.
+        // Its filter goes back first, since once it's taken its body goes with its 3D. True if it was taken; if not, it's still held, with our filter.
+        bool Stash(RE::hknpBSWorld* a_world, int a_side)
+        {
+            auto& held = g_held[a_side];
+            const RE::NiPointer<RE::TESObjectREFR> ref = held.ref.get();
+            auto* const me = RE::PlayerCharacter::GetSingleton();
+            if (!ref || !me || Unstashable(ref.get()) || !StillThere(a_world, held.body, held.shape, held.ourFilter)) return false;
+            auto* const base = ref->GetObjectReference();
+            const std::uint32_t had = me->GetInventoryObjectCount(base);
+            a_world->SetBodyCollisionFilterInfo(IdOf(held.body), held.filter);
+            const std::int32_t count = CountOf(ref.get());
+            const bool took = ref->ActivateRef(me, nullptr, count, false, false, false);
+            const std::uint32_t has = me->GetInventoryObjectCount(base);
+            REX::INFO("grab: hand {} {} {:08X}, base {:08X}, {} at the shoulder: {} carried, now {}; the reference is {}{}", a_side, took ? "put away" : "couldn't put away", ref->GetFormID(), base->GetFormID(), count, had, has,
+                ref->IsDeleted() ? "deleted" : ref->IsDisabled() ? "disabled" : "still there", ref->Get3D() ? ", with its 3D" : ", without 3D");
+            if (!took) {
+                if (StillThere(a_world, held.body, held.shape, held.filter)) a_world->SetBodyCollisionFilterInfo(IdOf(held.body), held.ourFilter);
+                return false;
+            }
+            held = {};
+            const auto& s = GetSettings();
+            if (s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(a_side, s.grabHapticSeconds * 2, s.grabHapticStrength);
+            return true;
         }
 
         void Take(RE::hknpBSWorld* a_world, int a_side, const Candidate& a_what, const Xform& a_hand, std::uint32_t a_group)
@@ -479,6 +549,16 @@ namespace ngvr::grab
             Xform hand;
             const bool tracked = hands::WorldHand(side, hand);
             const bool busy = HandBusy(side);
+
+            // Held behind the shoulder, a tap says letting go would put it away; and letting go there does.
+            const bool atStash = s.grabStash && held.Any() && !held.pulling && tracked && AtStash(frame, side);
+            const char* const unstashable = atStash ? Unstashable(held.ref.get().get()) : nullptr;
+            const bool stashable = atStash && !unstashable;
+            if (unstashable && !down && !busy) REX::INFO("grab: hand {} let go behind the shoulder of something that can't be put away: {}", side, unstashable);
+            if (stashable && !g_atStash[side] && s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(side, s.grabHapticSeconds, s.grabHapticStrength * 0.5f);
+            g_atStash[side] = stashable;
+            if (stashable && !down && !busy && Stash(world, side)) { g_owns[side] = false; g_atStash[side] = false; }
+
             if (held.Any() && (!down || !tracked || busy)) {
                 Let(world, side, !down, now);
                 g_owns[side] = false;

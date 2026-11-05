@@ -664,7 +664,21 @@ Letting go sets the velocity either way: the thing's average over `fThrowSeconds
 
 After `gc2`'s drop, before velocity was set on a drop, the bear shot 77 units across the ground. Set to nothing it still moved 27 units, being pushed out of the ground.
 
-**Not done.** No outline on what would be taken, so a pull is blind apart from the tap on the controller. Hands don't shape to what they hold. Nothing here changes what's picked up by activating. Bodies, dead or alive, can't be taken. Only the first collision body is driven, so a thing made of several would trail the rest.
+**Putting things away.** Let go of a held thing behind the shoulder and it goes into the inventory (`bStash`, `fStashForwardCm`, `fStashBelowCm`, `fStashSideCm`). The zone is measured from the headset along its own axes, as the reload's shoulder is (`FromHeadCm`), and a light tap says when letting go would put the thing away. It goes in through the game's own activation, so the message, the sound, scripts and whether it's theft are the game's. That's `TESObjectREFR::ActivateRef`, ID 2201147, 0x1405144b0. Its seven arguments match CommonLib's, and it calls the base object's `LoopingActivate` and `Activate`, slots 0x3F and 0x40. The count passed is the stack's own, from the game's reader at ID 2190227, 0x1402800f0, which returns 1 when there's no count and otherwise the 16 bits at +0x18 of extra data 0x24, as ROCK also reads it. The game's own activation passes that count at 0x140e00974. Passing 1, as many of its other callers do, took one round of a dropped stack of 20 and deleted the rest. The thing's own filter goes back before the activation, since its body goes with its 3D.
+
+Only things to carry go in: MISC, WEAP, ARMO, AMMO, ALCH, BOOK, KEYM, NOTE and INGR, playable, and not a book that can't be taken. Anything else drops as before, with the reason in the log.
+
+| Run | Input | Result |
+|---|---|---|
+| `st1`, `st3` | A teddy bear let go 15 cm behind and 20 cm right of the head | put away, 0 carried and then 1, the reference deleted |
+| `st0` | The same bear let go in front | dropped as before |
+| `st2` | 20 rounds of 10mm dropped as one stack, with a count of 1 passed | 1 carried, the reference deleted: 19 lost. Since fixed |
+| `st4` | The same, with the stack's count | 20 put away, 0 carried and then 20 |
+| `st5` | The same, let go in front | dropped as before |
+| `st6` | A 45 kg crate (MSTT, taken with `fMostKg=100`) let go behind the shoulder | "can't be put away: not a thing to carry", dropped |
+| `st7` | A bear put away, with the cell's references listed every 2 s | six bears in the cell before, the held one at the shoulder; five after, that one gone |
+
+**Not done.** No outline on what would be taken, so a pull is blind apart from the tap on the controller. Nothing's been put away that's owned, so stealing that way is untested. Hands don't shape to what they hold. Nothing here changes what's picked up by activating. Bodies, dead or alive, can't be taken. Only the first collision body is driven, so a thing made of several would trail the rest.
 
 ### Manual reloads (phase 7, `Reload.cpp`, `ReloadLogic.h`, `[Reload]`, `tools/t/rl.sh`, `rlp.sh`)
 

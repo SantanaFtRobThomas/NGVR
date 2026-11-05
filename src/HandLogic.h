@@ -57,6 +57,17 @@ namespace ngvr::hands
         return math::Mul(math::RotY(-a_anchorYaw), Vec3{ g.x, g.z, -g.y });
     }
 
+    // A point from the headset in centimetres, along the headset's own right, up and forward. Tracking space in, in metres, with the headset's axes as columns.
+    struct FromHead
+    {
+        float right = 0, up = 0, forward = 0;
+    };
+    inline FromHead FromHeadCm(const Vec3& a_head, const Mat3& a_headAxes, const Vec3& a_point)
+    {
+        const Vec3 d = math::Sub(a_point, a_head);
+        return { math::Dot(d, math::Column(a_headAxes, 0)) * 100, math::Dot(d, math::Column(a_headAxes, 1)) * 100, -math::Dot(d, math::Column(a_headAxes, 2)) * 100 };
+    }
+
     // The laser sight's dot: square to the eye, the same size to it at any distance. a_degrees across.
     struct Facing
     {

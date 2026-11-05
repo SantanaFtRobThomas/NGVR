@@ -249,6 +249,10 @@ namespace ngvr
             s.grabPullSeconds = r.getFloat("Grab", "fPullSeconds", s.grabPullSeconds);
             s.grabPullArrive = r.getFloat("Grab", "fPullArriveUnits", s.grabPullArrive);
             s.grabScanFrames = std::max(r.getInt("Grab", "iScanFrames", s.grabScanFrames), 1);
+            s.grabStash = r.getBool("Grab", "bStash", s.grabStash);
+            s.grabStashForwardCm = r.getFloat("Grab", "fStashForwardCm", s.grabStashForwardCm);
+            s.grabStashBelowCm = r.getFloat("Grab", "fStashBelowCm", s.grabStashBelowCm);
+            s.grabStashSideCm = r.getFloat("Grab", "fStashSideCm", s.grabStashSideCm);
             s.grabHaptics = r.getBool("Grab", "bHaptics", s.grabHaptics);
             s.grabHapticSeconds = r.getFloat("Grab", "fHapticSeconds", s.grabHapticSeconds);
             s.grabHapticStrength = r.getFloat("Grab", "fHapticStrength", s.grabHapticStrength);
