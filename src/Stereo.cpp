@@ -1365,9 +1365,10 @@ namespace ngvr
             const auto draws = g_drawCalls;
             const auto t0 = std::chrono::steady_clock::now();
             const bool inEye = g_stereoFrame && (eye == 0 || eye == 1);
-            if constexpr (N == 0) { if (inEye) { g_stageBeforeMs[eye] += Ms(g_stageEyeMark, t0); g_stageBeforeDraws[eye] += g_drawCalls - g_stageEyeDraws; } }
+            if constexpr (N == 0) { if (inEye) { g_stageBeforeMs[eye] += Ms(g_stageEyeMark, t0); g_stageBeforeDraws[eye] += g_drawCalls - g_stageEyeDraws; gputimer::StageStamp(eye, "start"); } }
             const auto result = (*g_stageHooks[N])(a_1, a_2, a_3, a_4);
             if (inEye) {
+                gputimer::StageStamp(eye, kStages[N].name);
                 const auto t1 = std::chrono::steady_clock::now();
                 g_stageMs[eye][N] += Ms(t0, t1);
                 g_stageDraws[eye][N] += g_drawCalls - draws;
