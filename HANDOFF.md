@@ -719,23 +719,25 @@ Off by default. Everything below ran on the fake headset. Streamline's swap chai
 
 Each eye keeps its own previous frame (`1a95379`), or the motion vectors hold the distance between the eyes. `cameraPinholeOffset` stays at 0,0, as in CSAH-VR.
 
-**What it costs.** Boston Common, 2144x2337, fake headset, still head, runs vary about 3%, and these predate the HUD fix:
+**What it costs.** Boston Common, 2144x2337, fake headset, still head, with the HUD, z-prepass and sun shadow fixes in. Runs vary about 3%. There's no compositor or encoder in these figures.
 
-| Config | Frame ms | GPU span ms | DLSS per eye ms |
-|---|---|---|---|
-| Off | 11.3 to 11.7 | 9.2 to 9.5 | |
-| DLAA, K | 11.37 | 11.0 | 1.82 |
-| Quality, K | 11.53 | 10.6 | 1.76 |
-| Quality, J | 11.38 | 10.55 | 1.76 |
-| Balanced, K | 12.33 | 10.75 | 1.75 |
-| Performance, M (its default) | 11.88 | 11.0 | 2.38 |
-| Performance, K | 11.40 | 9.9 | 1.74 |
-| Performance, F | 11.34 | 9.09 | 0.83 |
-| Quality, E | 11.29 | 9.2 | 0.84 |
+| Config | Frame ms | GPU span ms | DLSS per eye ms | Right eye GPU, world + image + DLSS, ms |
+|---|---|---|---|---|
+| Off | 10.3 | 8.7 | | 3.3 + 0.32 = 3.6 |
+| DLAA, K | 11.5 | 11.2 | 1.80 | 3.19 + 0.33 + 1.80 = 5.3 |
+| Quality, K | 11.3 | 10.4 | 1.74 | 2.0 + 0.22 + 1.74 = 3.9 |
+| Performance, M (its default) | 10.9 | 10.4 | 2.37 | 1.42 + 0.18 + 2.37 = 4.0 |
+| Performance, F | 10.9 | 8.8 | 0.82 | 2.3 + 0.21 + 0.82 = 3.3 |
 
-The right eye is the clean one to read, GPU for world, image space and DLSS: off 3.46 + 0.32 = 3.78, Performance K 1.61 + 0.16 + 1.74 = 3.51, Quality K 2.03 + 0.19 + 1.76 = 3.98, DLAA 3.30 + 0.32 + 1.82 = 5.44. So at this eye size on this GPU, K and M buy anti-aliasing, not headroom. E and F buy some of both, and NVIDIA calls them deprecated. The stretches in `bTraceGpu` include GPU idle between command buffers, so they're upper bounds, and the DLSS ones are tight. Balanced's extra main-thread time lands as a stall in a right-eye stage, and moves between stages, so it reads as queue backpressure. Not understood further.
+Before the fixes, J cost the same as K, and E the same as F. Balanced, K took 12.33 ms with its extra main-thread time landing as a stall in a right-eye stage that moved between stages, so it reads as queue backpressure. Not understood further, and not re-run.
 
-**The picture in motion.** Sanctuary, 1600x1600, yaw sweep at 60 degrees a second, fine detail median: off 733, DLAA 314, Performance M 192, Performance M with the vectors flipped 92 (clearly smeared, the control), Performance F 98 (soft, without that smear). A hand sweep read off 746, DLAA 347, Performance 283, with a bare hand. The gun under motion and particles aren't tested.
+So at this eye size on this GPU, K and M buy anti-aliasing, not headroom. F costs about nothing at Performance, and NVIDIA calls it deprecated. DLSS adds 0.6 to 1.2 ms to the frame on the main thread. The stretches in `bTraceGpu` include GPU idle between command buffers, so they're upper bounds and don't add up across configs: F's right eye world stretch is longer than M's at the same render size. The DLSS ones are tight.
+
+**The picture in motion.** Sanctuary, 1600x1600, yaw sweep at 60 degrees a second, fine detail median: off 733, DLAA 314, Performance M 192, Performance M with the vectors flipped 92 (clearly smeared, the control), Performance F 98 (soft, without that smear). A bare hand swept the same way read off 746, DLAA 347, Performance 283.
+
+The 10mm drawn in the hand and swept at 45 degrees a second, three consecutive flips each, cropped at full size: off, DLAA and Performance M show a clean gun, and Performance M with the vectors flipped (`fMotionScaleX=-1 fMotionScaleY=-1`, the control) shows an obvious double image of it. The gun has to be drawn for this test, and equipping it doesn't draw it: a trigger press does (`12:R8 12.1:R0`), and an earlier run with neither showed only a bare hand. Particles and muzzle flash aren't tested. They have no motion vectors of their own, so that's the next place to look for ghosting.
+
+**Other UI at Performance, against DLAA, by eye.** The pause menu and the Pip-Boy on the panel look the same. The main menu has no black bars (0.4% of the window pure black).
 
 **The right eye's z-prepass (`bClearZPrepass`).** The game queues its z-prepass lists once a frame and clears them once a frame, so the second eye drew the first eye's lists again on top of its own. `FUN_14181f780` (2276968) between the eyes clears them. Right eye draws 7,176 to 5,265, against 5,278 in the left. Right eye main thread 4.80 to 4.03 ms, GPU 4.22 to 3.46 ms, frame 12.04 to 11.30 ms. Picture whole.
 
@@ -783,6 +785,7 @@ your hands on the controllers with the gun in the right when drawn, HP and the c
 the HUD on an overlay, menus and videos on a panel, your body under you. `shots/vr/hands1/quest2-small.png` is that through the headset's own display, with the controllers faked.
 
 Open, in the order to take them:
+0. DLSS and the render work since session 2's first sight: the user's judgement in the headset (DLAA, Quality, presets, the new shadows), the frame rate on the real headset with the culling, z-prepass and shadow fixes in, and the licence decision on NVIDIA's DLLs (`PLAN.md`). Next levers on the main thread are in `PLAN.md` 4.2 Phase B. Hidden area mesh and radial density are still to start (`PLAN.md` 4.10).
 1. The user's check: comfort, scale (`fWorldScale`), IPD, and whether the TAA-off aliasing is tolerable.
 2. Phase 3, done: controllers into the game's input as a gamepad, stick locomotion, snap turn, camera height and position from the
    headset, recentre, heading from the head, the HUD on each eye, flat frames and menus on a panel in the room, the laser with mouse

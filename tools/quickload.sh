@@ -5,6 +5,7 @@
 #   Anything else is a console command to run after the load: tools/quickload.sh "player.additem 8E736 1"
 # The installed NGVR.ini goes back as it was as soon as the game has read it, and this script ends there: the game carries on by itself.
 # The game plays its intro first, then starts the load about 2 s after the main menu comes up. Log: logs/quickload.out.
+# It also starts the F10 watcher (tools/f10shot.py) if that isn't running, so F10 works in the headset.
 # NGVR_NESTED=1 runs it in the private nested session, for tests.
 set -uo pipefail
 cd "$(dirname "$(readlink -f "$0")")/.."
@@ -50,6 +51,8 @@ if [ "${NGVR_NESTED:-0}" = 1 ]; then
     NGVR_NESTED_ENV="$PWD/logs/.nested-quickload.env" setsid ./tools/nested-run.sh "$PWD/tools/launch_fo4.sh" > logs/quickload.out 2>&1 < /dev/null &
 else
     setsid ./tools/launch_fo4.sh > logs/quickload.out 2>&1 < /dev/null &
+    # F10 in the headset saves what it shows. The watcher stops by itself after 10 minutes with no game.
+    pgrep -f '[f]10shot.py' >/dev/null || setsid python3 -I -B -u tools/f10shot.py > logs/f10shot.out 2>&1 < /dev/null &
 fi
 
 # The settings are read once, at the plugin's load, and that's done by the time it reports on the UI's size.

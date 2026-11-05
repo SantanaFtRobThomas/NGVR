@@ -11,24 +11,24 @@ Written 2026-11-05, in answer to this advice:
 
 DLSS and DLAA now run per eye on D3D11 (`[DLSS]`, "DLSS" in `HANDOFF.md`). That settles the first point below: no Vulkan renderer was needed, and NGX starts for a D3D11 plugin under Proton with NVAPI on. It also replaces the estimates below, which predate the culling and z-prepass fixes and were made at a larger eye.
 
-Measured at Boston Common, 2144x2337, on the fake headset with a still head, so there's no compositor or encoder in these figures. The main thread is the limit in this setup, and the whole-frame GPU span can't fall below the time it takes to feed the frame, so the right eye is the clean place to read GPU cost.
+Measured at Boston Common, 2144x2337, on the fake headset with a still head, so there's no compositor or encoder in these figures. The main thread is the limit in this setup, at 10.3 ms against a GPU span of 8.7.
 
-| Config | Right eye GPU, world + image + DLSS, ms |
-|---|---|
-| Off | 3.46 + 0.32 = 3.78 |
-| Performance, K | 1.61 + 0.16 + 1.74 = 3.51 |
-| Performance, F | 2.60, using K's world and image figures plus F's 0.83 |
-| Quality, K | 2.03 + 0.19 + 1.76 = 3.98 |
-| DLAA, K | 3.30 + 0.32 + 1.82 = 5.44 |
+| Config | Frame ms | GPU span ms | DLSS per eye ms | Right eye GPU, world + image + DLSS, ms |
+|---|---|---|---|---|
+| Off | 10.3 | 8.7 | | 3.6 |
+| DLAA, K | 11.5 | 11.2 | 1.80 | 5.3 |
+| Quality, K | 11.3 | 10.4 | 1.74 | 3.9 |
+| Performance, M | 10.9 | 10.4 | 2.37 | 4.0 |
+| Performance, F | 10.9 | 8.8 | 0.82 | 3.3 |
 
 What that says:
 
-- **The per-eye cost matched the estimate.** F 0.83 ms per eye and K 1.74, against estimates of 0.85 and 1.9. M, the default for Performance, is 2.38.
-- **At this eye size on this GPU, K and M buy anti-aliasing, not headroom.** F buys about 1.2 ms per eye, and NVIDIA calls it deprecated.
+- **The per-eye cost matched the estimate.** F 0.82 ms per eye and K 1.74, against estimates of 0.85 and 1.9. M, the default for Performance, is 2.37.
+- **At this eye size on this GPU, K and M buy anti-aliasing, not headroom.** F costs about nothing at Performance, and NVIDIA calls it deprecated.
 - **The "about 3 ms of margin" below is not supported by these numbers.** It came from the real headset at 2624x2860, where the GPU was at its limit. That case hasn't been measured since the fixes: only the user's headset can do it, and the answer may be better there, because the eye was larger and the GPU had no room.
-- **DLAA costs about 1.7 ms of GPU per eye** and gives the picture the anti-aliasing it has lacked since TAA went off in stereo.
+- **DLAA costs about 2.5 ms of GPU span** and gives the picture the anti-aliasing it has lacked since TAA went off in stereo.
 
-The main thread improved more than the GPU did, from things that needed neither DLSS nor Z3D. The right eye no longer redraws the left eye's z-prepass, and it uses the left eye's sun shadow maps. Together that took the frame from 12.0 to 10.5 ms.
+The main thread improved more than the GPU did, from things that needed neither DLSS nor Z3D. The right eye no longer redraws the left eye's z-prepass, and it uses the left eye's sun shadow maps. Together that took the frame from 12.0 to about 10.4 ms.
 
 ## Short answer, from before the build
 
