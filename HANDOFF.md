@@ -103,7 +103,8 @@ follows the pose. Nobody has worn it yet.
 - Of the five calls after Imagespace in the frame function, the first three (IDs 2284888, 2284747, 2224097) weren't
   taken at Sanctuary; 2318323 and 2318369 don't change the picture. Inside 2318323, ID 2318516 wasn't taken either.
 
-- **True stereo works** (session 1, late): `HookedRenderPreUI` renders the world twice, moving the camera root by the
+- **True stereo works** (session 1, late; the frustum half of this did nothing until session 2, see "The eye's projection"):
+  `HookedRenderPreUI` renders the world twice, moving the camera root by the
   eye-to-head offset in its own axes and setting the NiCamera frustum from the eye's tangents before each call, runs
   `DrawWorld::Imagespace` itself after the left eye (under the renderer lock) and copies render target 3 for each eye.
   The camera root edits on the render thread do reach the renderer. Measured on the dumps with the fake headset
@@ -294,11 +295,48 @@ Three separate faults stopped the stick picking a line. Press and release in one
 `[Laser] iStickTapMs`. The test sent it before the choices were up. And arrow keys without `RI_KEY_E0` are the number pad's: the keyboard handler at
 0x141675140 switches on that flag for virtual keys 0x0C to 0x2E.
 
+### The eye's projection
+
+Until 2026-11-05 no eye was ever drawn with its own projection. The user saw it the first time they looked properly: zoomed in, and a tilt of the head sheared
+the picture, more the further from the centre. Every earlier test and log read the frustum I had written to the camera, not what the renderer used.
+
+`DrawWorld::Move1stPersonToOrigin` (2318293), inside `Render_PreUI`, calls `FUN_1421c8ee0` (2317602) on the world camera while the flag at 0x142f97b41 (4784627) is
+set. That function makes a symmetric frustum from the game's FOV and aspect and overwrites whatever is there. `DrawWorld::Begin` does the same. So `ApplyEye`'s
+frustum was gone before `FUN_14182bf20` (2277088) built the matrices. The picture was 80 by 48 degrees, 16:9, stretched over a square eye texture. Non-square pixels are
+why a roll sheared: a rotation seen through a stretch is S R S^-1. Sources for the flag: the decompile (the setter, 2318349, and each reader) and the matrices logged at the cache fill.
+
+`HookedRenderPreUI` now clears the flag around the two eye renders, and the first-person camera picks up the eye's frustum by itself, because it copies the
+world camera's. The next frame's setup sets the flag again, before `Begin`, so the frustum the rest of the game sees between eyes is still the game's.
+
+Measured with the fake headset, 1600x1600, 63 mm tangents (`tools/t/pc.py` for the shifts, `tools/t/rollfit.py` for the roll):
+
+| Measure | Before | After | Expected |
+|---|---|---|---|
+| Pixels per tangent, yaw | 951 | 742 (78 px per 6 degrees) | 744 |
+| Pixels per tangent, pitch | 1684 | 695 (73 px per 6 degrees) | 695 |
+| Roll of 40 degrees, best fit | +46.6, shear -0.030, stretch 0.970, match 0.380 | +39.95, shear 0.000, stretch 1.000, match 0.874 | +40, 0, 1 |
+| Same, another heading | +35.6, shear +0.060, stretch 0.949, match 0.368 | +40.20, shear 0.000, stretch 1.000, match 0.914 | +40, 0, 1 |
+| Matrix, left eye | 1.192, 2.119 | 0.930, 0.869, centre +0.070, +0.034 | from the tangents |
+
+On the real headset, the matrix is 1.035, 0.869 with the centre at -0.035 and +0.035, as the 68 mm tangents want. `shots/vr/fix1/` is its own display.
+
+**The jitter.** The camera jitters for TAA on `BSGraphics::State`'s TAA state, not on whether the resolve runs. `bDisableTAA` only answered `IsActive`, so the whole picture shook by half a pixel
+every frame with nothing to resolve it. `bDisableTAA` now also clears that state around the eye renders, as the game itself does for menus (`FUN_140c38240`). Head held still, change between frames on
+still edges, median grey levels out of 255: 15 to 35 before, 1 after (`tools/t/shimmer.py`, runs jit0 and jit1).
+
+**The eyes' projections can change while playing.** ALVR's FOV follows the Quest's IPD wheel: l -1.1504 at 63 mm, -0.9325 at 68 mm. The game read it once, at launch, so moving the wheel
+left the compositor warping with a projection the picture wasn't drawn with. `HeadsetOpenVR::ReadEyes` now reads it each frame and logs a change.
+
+Numbers and judgements from before this date were made under the wrong view: anything that looked right by eye, the frame times as a VR measure, world scale, and the size of the hands.
+Still wrong, and small: `FUN_142183870` (2316567) leaves a value at 0x142f99420 for `BSParticleShader`'s size scale, from the game's FOV and not the eye's, so particles
+should be 1.15 to 1.4 times too big. That is from the sums; it has not been seen or measured. Image-space effects have now met an asymmetric projection for the first time; none has looked wrong at Sanctuary, but nothing else has been checked.
+
 ### The first-person pass
 
 The arms and weapon are not drawn in world coordinates. `firstPerson3D` sits near the world origin (root at about (3 3 0), `RArm_Hand` about
 (30 4 105)) and `DrawWorld::Move1stPersonToOrigin` (2318293, 0x1421f2bd0, called from 0x1421f317e) draws it from its own camera (2712915):
-- rotation and frustum copied from the world camera (2712877, the same object as `Main::WorldRootCamera()`), with near set to a constant 1.0;
+- rotation and frustum copied from the world camera (2712877, the same object as `Main::WorldRootCamera()`), with near set to a constant 1.0. While
+  the FOV flag below is set, the frustum it copies is rebuilt from the first-person FOV just before, and the world camera's from the world FOV just after;
 - position from three floats of its own (2712911, 0x143e622b8), a constant (0.05 0.05 120.49) in play.
 
 So the per-eye move of the camera root never reached them: 0 px between the eyes, against the 151 px that 64 mm should give at 27 units. They looked

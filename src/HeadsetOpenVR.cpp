@@ -36,12 +36,14 @@ namespace ngvr
                 auto what = entry.substr(colon + 1);
                 float v = 0; int b = 0;
                 if (what.size() > 2 && what[0] == 'H' && what[1] == 'y') {
-                    // Hy<degrees>[,<degrees>]: the head turned this far right of straight ahead, and this far up.
+                    // Hy<degrees>[,<degrees>[,<degrees>]]: the head turned this far right of straight ahead, this far up, and rolled this far to the right.
                     const auto comma = what.find(',');
-                    float up = 0;
+                    const auto comma2 = comma == std::string_view::npos ? comma : what.find(',', comma + 1);
+                    float up = 0, roll = 0;
                     if (!config::parseFloat(what.substr(2, comma == std::string_view::npos ? comma : comma - 2), v)) continue;
-                    if (comma != std::string_view::npos && !config::parseFloat(what.substr(comma + 1), up)) continue;
-                    const auto turned = math::Mul(math::RotY(-math::Rad(v)), math::RotX(math::Rad(up)));
+                    if (comma != std::string_view::npos && !config::parseFloat(what.substr(comma + 1, comma2 == std::string_view::npos ? comma2 : comma2 - comma - 1), up)) continue;
+                    if (comma2 != std::string_view::npos && !config::parseFloat(what.substr(comma2 + 1), roll)) continue;
+                    const auto turned = math::Mul(math::Mul(math::RotY(-math::Rad(v)), math::RotX(math::Rad(up))), math::RotZ(-math::Rad(roll)));
                     for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) a_f.head.rot[r][c] = turned.m[r][c];
                 } else if (what.size() > 2 && what[0] == 'H' && what[1] == 'p') {
                     // Hp<x>,<y>,<z>: the head this far from where it starts, in metres, in the room.
@@ -112,12 +114,7 @@ namespace ngvr
                 m_compositor = vr::VRCompositor();
                 if (!m_compositor) { a_error = "no compositor"; Shutdown(); return false; }
                 m_system->GetRecommendedRenderTargetSize(&m_width, &m_height);
-                for (int i = 0; i < 2; ++i) {
-                    const auto eye = i == 0 ? vr::Eye_Left : vr::Eye_Right;
-                    m_system->GetProjectionRaw(eye, &m_eye[i].left, &m_eye[i].right, &m_eye[i].top, &m_eye[i].bottom);
-                    const auto m = m_system->GetEyeToHeadTransform(eye);
-                    std::memcpy(m_eye[i].toHead, m.m, sizeof m.m);
-                }
+                ReadEyes();
                 m_hz = m_system->GetFloatTrackedDeviceProperty(vr::k_unTrackedDeviceIndex_Hmd, vr::Prop_DisplayFrequency_Float);
                 char model[128]{}, driver[128]{};
                 m_system->GetStringTrackedDeviceProperty(vr::k_unTrackedDeviceIndex_Hmd, vr::Prop_ModelNumber_String, model, sizeof model);
@@ -199,10 +196,27 @@ namespace ngvr
                 a_out.grip = st.rAxis[2].x;
             }
 
+            // The driver can change these at any time: ALVR sets them from what the headset tells it, after a session has started. The compositor warps
+            // what it's given by the ones it has now, so an eye rendered by old ones comes out stretched.
+            void ReadEyes()
+            {
+                for (int i = 0; i < 2; ++i) {
+                    const auto eye = i == 0 ? vr::Eye_Left : vr::Eye_Right;
+                    EyeInfo now{};
+                    m_system->GetProjectionRaw(eye, &now.left, &now.right, &now.top, &now.bottom);
+                    const auto m = m_system->GetEyeToHeadTransform(eye);
+                    std::memcpy(now.toHead, m.m, sizeof m.m);
+                    if (std::memcmp(&now, &m_eye[i], sizeof now) == 0) continue;
+                    m_eye[i] = now;
+                    REX::INFO("openvr: {} eye now l {:.4f} r {:.4f} t {:.4f} b {:.4f}, offset x {:.4f} m", i == 0 ? "left" : "right", now.left, now.right, now.top, now.bottom, now.toHead[0][3]);
+                }
+            }
+
             Frame WaitFrame() override
             {
                 Frame out;
                 if (!m_compositor) return out;
+                ReadEyes();
                 vr::TrackedDevicePose_t poses[vr::k_unMaxTrackedDeviceCount];
                 const auto e = m_compositor->WaitGetPoses(poses, vr::k_unMaxTrackedDeviceCount, nullptr, 0);
                 if (e != vr::VRCompositorError_None) {

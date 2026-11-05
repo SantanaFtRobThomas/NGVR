@@ -284,6 +284,16 @@ namespace ngvr
             return r;
         }
 
+        // While this is set the game rebuilds the world camera's frustum from its FOV setting and the screen's aspect:
+        // once in DrawWorld::Begin and twice in Render_PreUI, just before the renderer makes its matrices. A frustum
+        // written beforehand is gone by then. Clear, the camera keeps what it was given and the first-person camera
+        // copies it from there. The game sets this again each frame, ahead of Begin.
+        bool& GameFovSetsFrustum()
+        {
+            static REL::Relocation<bool*> flag{ REL::ID{ 4784627 } };
+            return *flag.get();
+        }
+
         // Moves the camera root to the eye (the headset's eye-to-head offset, in the root's own axes) and sets the
         // NiCamera's frustum to the eye's projection. a_eye < 0 restores the head.
         void ApplyEye(int a_eye)
@@ -488,6 +498,14 @@ namespace ngvr
             ++g_stereoFrames;
             // Left eye: world, then the image-space pass the caller would only run once, then keep the picture.
             const auto t0 = std::chrono::steady_clock::now();
+            bool& gameFov = GameFovSetsFrustum();
+            const bool gameFovWas = gameFov;
+            if (s.useEyeFrustum) gameFov = false;
+            // The camera jitters for TAA on the renderer's own TAA state, whether or not the resolve runs: with the resolve
+            // off, that's a picture that shakes by half a pixel every frame. The game clears this for menus the same way.
+            auto* const gfx = RE::BSGraphics::State::GetSingleton();
+            const auto taaWas = gfx->GetTAAState();
+            if (s.disableTAA) gfx->SetTAAState(RE::BSGraphics::TAA_STATE::kDisabled);
             g_eyeIndex = 0;
             ApplyEye(0);
             (*g_renderHook)();
@@ -503,6 +521,8 @@ namespace ngvr
             ApplyEye(1);
             if (s.beginSecondEye) RE::DrawWorld::Begin();   // the game's per-frame setup, which its caller ran once before the first eye
             (*g_renderHook)();
+            gameFov = gameFovWas;
+            gfx->SetTAAState(taaWas);
             const auto t3 = std::chrono::steady_clock::now();
             g_tWorld0.add(Ms(t0, t1)); g_tImage0.add(Ms(t1, t2)); g_tWorld1.add(Ms(t2, t3));
             g_tImageStart = t3;
