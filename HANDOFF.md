@@ -499,6 +499,35 @@ kick would throw it. An SMG burst holds heading 44.7, against 45.5 with `bViewRe
 `fRecoilReferenceDegrees` (clamped 0.25 to 3) if `bRecoilByWeapon`, `Update` turns it about x and pushes it back (`fRecoilPitchDegrees`, `fRecoilBack`), and it decays over
 `fRecoilReturnSeconds`. A pulse goes to the controller: `Headset::Haptic`, `fHapticSeconds`, `fHapticStrength`. Haptics have never been felt, since the controllers were faked.
 
+### Melee (phase 6, `Melee.cpp`, `MeleeLogic.h`, `[Melee]`)
+
+Each game-thread frame with a weapon drawn (`AfterUpdate`, after `physics::Update`), the strikers are what's in the right hand (`hands::WorldWeapon`, a gun only under `bGunBash`) or both fists (`hands::WorldHand` plus `fHandLengthUnits`) with nothing held. Above `fSlowestMetresPerSecond` at the far end, three rays go as `iRayLayer`: the far end's path, the path at 0.6 along it, and along the whole line as it is now. A ray that ends on a living actor who isn't you lands a blow, once per target per `fCooldownSeconds`, with a pulse to that controller. Holstered, nothing strikes.
+
+The way in, from the Address Library and the decompile. `HitFrameHandler` (vtable 846835) queues command 9 (2231141, 2229201) on `ProcessLists`. The queue's executor 2229323, case 9 at +0x7BA, calls the hit frame 2231149, which finds its targets by reach and cone and calls **2231181 once per target, `(attacker, target, equip index, projectile or 0)`: the blow**. `LandBlow` calls that with our own target. `bNoNativeHit` hooks the call at 2229323+0x7BA and drops the player's hit frame; everyone else's goes on. The hook at 2231181+0x28B, on HitData's melee setup 2236845, scales `healthDamage`, `totalDamage` and `physicalDamage` by the swing's speed (`fDamageAtSlowest` to `fDamageAtFastest`) and writes the contact into `DamageImpactData`. `REL::THook` is a hook at a call only, so both are call sites.
+
+What a swing is: `Carried` moves last frame's line by the player's walking and by a change in `PlayYaw - PlayHeading` (the stick or a snap turn, which go round the camera; turning your head doesn't change it), and speed and rays go from there. A line measured afresh (`line.serial`) resets, or it counts as a swing: the rifle showed 124.9 m/s on that frame. The attack button is masked with a melee weapon drawn (`bTriggerSwings`), since it'd only play the game's swing and land nothing. The right grip still sends RB, which plays the game's bash and lands nothing.
+
+Proof, all with faked controllers and a brahmin (DR leaves 10.82 of the bat's 17.6). Fake input moves in steps, so a sweep has to be small steps to read a true speed: `tools/t/ml.sh`, `SPEEDS="metres a second:seconds ..."`, entries 8 ms apart. Past 128 KB of `sFakeInput` the shell refuses it.
+
+| Test | Result |
+|---|---|
+| Bat at 2.3, 3.3, 6.5 m/s (`ml2`) | 6.9, 8.6, 13.5 of health; 0.64, 0.79, 1.25 of 10.82, and health falls by just that |
+| The game's own swing, trigger, hook passing (`ml9`) | 10.82, flags 40000: ours matches before scaling |
+| The game's own rifle bash, right grip (`ml8`) | 4.2, flags 60000, its `meleeAttackGun` data |
+| Rifle swung (`ml5`) | 4.2 scaled, flags 40000 |
+| `bGunBash=0` (`ml5b`) | no blows |
+| Fists (`ml4`) | 4.2 scaled (3.3 to 5.3) |
+| Snap turns with a bat held out, past a brahmin (`ml6`) | far end 77 to 109 m/s in the world, 0.0 in the room; no blows |
+| The player's own hit frame with the trigger (`ml3`) | dropped, logged |
+| A raider and Codsworth fighting (`ml3`) | their hit frames pass: 3.5 on him, 74.6 on the raider |
+| Killing blows (`kc1`, `kc0`, `kc2`, at 3 and 50 times) | no crash; the body moves 85 to 107 units, contact on or off |
+
+The false trail: `meleeAttackState = kBash` (6, bits 25-27 of +0x130, in `ActorState.h` and in 0x140cd2260) makes the setup take its bash route, flags 48000 and 0.06 of health, a formula from strength and the weapon's weight. The game's gun swing doesn't go that way at all. `HitData.flags` from the game's own bash is the measure.
+
+A blow has no attack data, since no animation set `HighProcessData::attackData`: `attackData` null, so a multiplier of 1, no attack spell and no power attack flag or perk entry 0x1C. Stagger doesn't read it (0x140e38100). The race's map has `meleeattackPowerStart` at 1.5 and `meleeAttackGun` if a fast swing should be a power attack. A ray's `normal` on a body reads (0, 1, 0) however it arrives, so the impact's normal goes against the swing. `bImpactAtContact` shows no difference you could measure in where a body goes.
+
+Not proven: a real arm's speeds against the 1.5 and 6 m/s, haptics, the player as target of an NPC's blow, a raider crippled by a first blow (flags 40100) falls below chest height and the test's sweep didn't reach it again, a swing's sound (the game's comes with its animation, which no longer runs).
+
 ### What you activate
 
 The game's pick isn't in the input code. `AutoAim_PickRef` is a job on the job list (`.data` 0x142f30d30 is { function 2227564, its name }). It reaches 2233116, which at +0x12d calls
@@ -551,5 +580,5 @@ Open, in the order to take them:
    stairs and slopes (foot height waits for phase 6's rays), an in-game way to set the body up (phase 8's settings menu), hiding the third-person
    hands' gloves in a selfie, capacitive thumb and finger touch on real controllers, power armor frames with parts missing, furniture, a head that looks like a cone in a selfie
    (brown taper with a dark band, no face, with `bHeadFollowsGaze` on or off; only seen in a selfie or with `bHideHead=0`, and normal in the game's own third person, so `bHeadFollowsGaze` isn't proven by a picture).
-5. Phase 6, under way. Done with faked controllers: rays, feet on the ground, two hands on a gun. Next: hand and weapon bodies in Havok, grab, melee, a home for VATS. The laser sight is waiting for a way to draw it. Then manual reloads (7); OpenXR, single-pass stereo, settings menu, left-handed mode, release (8).
+5. Phase 6, under way. Done with faked controllers: rays, feet on the ground, two hands on a gun, hand and weapon bodies in Havok, a gun that stops at walls, melee that lands where it touches. Next: grab, a home for VATS. The laser sight is waiting for a way to draw it. Then manual reloads (7); OpenXR, single-pass stereo, settings menu, left-handed mode, release (8).
 6. A new prefix may need XAudio2, as in fo4-vr-plus `tools/setup_prefix.sh`.

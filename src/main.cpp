@@ -11,6 +11,7 @@
 #include "Hands.h"
 #include "RenderTargets.h"
 #include "Stereo.h"
+#include "Melee.h"
 #include "Physics.h"
 
 F4SE_PLUGIN_VERSION = []() noexcept {
@@ -70,6 +71,7 @@ namespace
                 static_cast<const void*>(rd), rd ? static_cast<void*>(rd->device) : nullptr, rd ? static_cast<void*>(rd->renderWindow[0].swapChain) : nullptr);
             ApplyGameSettings();
             ngvr::hands::OnGameData();
+            ngvr::melee::InstallHooks();
             if (ngvr::GetHeadset()) {
                 ngvr::InstallPresentHook();
                 ngvr::InstallCameraHook();

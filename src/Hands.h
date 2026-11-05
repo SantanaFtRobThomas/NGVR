@@ -28,6 +28,12 @@ namespace ngvr::hands
     // Where what's in the right hand is in the world, from the controllers as they are now. Any thread. False if nothing's out.
     bool WorldWeapon(Xform& a_out, WeaponLine& a_line);
 
+    // A gun is out.
+    bool GunOut();
+
+    // Something swung is out, such as a bat or a knife.
+    bool SwungOut();
+
     // The left hand is near a drawn gun's barrel or holding it, so its grip is for the gun, and doesn't go to the game.
     bool LeftGripOnGun();
 

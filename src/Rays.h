@@ -14,7 +14,7 @@ namespace ngvr::rays
         bool            hit = false;
         float           fraction = 1;          // how far along the line, 0 to 1
         math::Vec3      point{};               // in game units
-        math::Vec3      normal{};              // unit length, off the surface
+        math::Vec3      normal{};              // unit length, off the surface. On an actor's body it reads (0, 1, 0) however the ray arrives: don't rely on it there
         std::uint32_t   layer = 0;             // what it hit, a COL_LAYER
         RE::NiAVObject* object = nullptr;      // its 3D, if it has any
     };

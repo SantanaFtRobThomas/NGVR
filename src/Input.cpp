@@ -77,18 +77,21 @@ namespace ngvr
             const auto& s = GetSettings();
             // Both stick clicks are the recentring chord: they don't press what they're mapped to.
             const bool chord = s.recentreHoldSeconds > 0 && (a_f.hand[0].buttons & kStickClick) && (a_f.hand[1].buttons & kStickClick);
+            // Your arm swings a melee weapon, so the attack button mustn't start the game's swing as well.
+            const bool swungNoTrigger = GetSettings().meleeEnabled && !GetSettings().meleeTrigger && hands::SwungOut();
             for (int i = 0; i < 12; ++i) {
                 const auto& c = kControls[i];
                 if (!(a_f.hand[c.hand].buttons & c.bit)) continue;
                 if (chord && c.bit == kStickClick) continue;
                 if (c.hand == 0 && c.bit == kGrip && hands::LeftGripOnGun()) continue;
+                if (swungNoTrigger && c.hand == 1 && c.bit == kTrigger) continue;
                 const auto bit = PadBit(s.map[i]);
                 if (bit == 0x10000) pad.bLeftTrigger = 255;
                 else if (bit == 0x20000) pad.bRightTrigger = 255;
                 else pad.wButtons |= static_cast<std::uint16_t>(bit);
             }
             // analogue triggers, if the mapping says trigger -> trigger
-            if (PadBit(s.map[0]) == 0x20000) pad.bRightTrigger = static_cast<std::uint8_t>(std::clamp(a_f.hand[1].trigger, 0.0f, 1.0f) * 255.0f);
+            if (PadBit(s.map[0]) == 0x20000) pad.bRightTrigger = swungNoTrigger ? 0 : static_cast<std::uint8_t>(std::clamp(a_f.hand[1].trigger, 0.0f, 1.0f) * 255.0f);
             if (PadBit(s.map[1]) == 0x10000) pad.bLeftTrigger = static_cast<std::uint8_t>(std::clamp(a_f.hand[0].trigger, 0.0f, 1.0f) * 255.0f);
             // On the panel, the laser's trigger is a click, not the pad's.
             if (const int laser = panel::ClickHand(); laser == 1 && PadBit(s.map[0]) == 0x20000) pad.bRightTrigger = 0;

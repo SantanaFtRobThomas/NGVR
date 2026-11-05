@@ -101,6 +101,7 @@ namespace ngvr::hands
         Targets g_targets;                         // render thread only
         m::Vec3           g_gunPush{};             // under g_gripMutex: how far a wall has the gun back, in the game's axes
         WeaponLine        g_weaponLine;            // under g_gripMutex: what's in the right hand, as a line on the frame WorldWeapon gives
+        std::atomic<bool> g_swungDrawn{ false };
         std::atomic<bool> g_gunDrawn{ false };     // a gun is out, so the pick goes along its barrel; a bat's adjusted grip doesn't move the pick
         std::atomic<bool> g_blockPad{ false };     // adjusting, or a button pressed for it still down: it mustn't reach the game when it stops
         std::map<std::string, Grip> g_savedGrips;
@@ -495,6 +496,7 @@ namespace ngvr::hands
         }
         // Which weapon is out, and how it sits.
         RE::NiAVObject* held = drawn && weaponNode && !weaponNode->children.empty() ? weaponNode->children[0].get() : nullptr;
+        g_swungDrawn = held && !muzzle;
         static RE::NiAVObject* s_heldWas = nullptr;
         static std::string s_heldKey, s_heldName;
         static bool s_heldFirst = true;
@@ -700,6 +702,8 @@ namespace ngvr::hands
     const Targets& LastTargets() { return g_targets; }
 
     bool LeftGripOnGun() { return g_leftGripOnGun; }
+    bool GunOut() { return g_gunDrawn; }
+    bool SwungOut() { return g_swungDrawn; }
 
     bool WorldHand(int a_side, Xform& a_out)
     {

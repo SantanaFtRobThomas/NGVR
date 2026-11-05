@@ -107,6 +107,20 @@ namespace ngvr
         std::vector<int> gunStopLayers{ 1, 2, 9, 10, 13, 17 };   // what stops it
         float       gunWallMargin = 2;            // units kept clear of the wall
         float       gunPushSeconds = 0.12f;       // how long it takes to come out again
+        bool        meleeEnabled = true;          // [Melee] a swing lands where it touches
+        bool        meleeNoNativeHit = true;      // the game's own hit frame does nothing for the player
+        bool        meleeTrigger = false;         // the attack button still swings a melee weapon in the game
+        bool        meleeFists = true;            // bare hands strike
+        bool        meleeGunBash = true;          // and a gun, swung
+        int         meleeRayLayer = 6;            // what the rays go as: projectiles hit bodies
+        float       meleeSlowestMetres = 1.5f;    // metres a second at the far end, to count as a swing
+        float       meleeFastestMetres = 6;       // and for the most damage
+        float       meleeDamageAtSlowest = 0.5f;  // of the game's damage
+        float       meleeDamageAtFastest = 1.25f;
+        float       meleeCooldownSeconds = 0.4f;  // before the same target can be struck again
+        float       meleeHapticSeconds = 0.08f, meleeHapticStrength = 1.0f;
+        bool        meleeImpactAtContact = true;  // tell the game where and which way it landed
+        bool        meleeLog = false;
         bool        physicsLog = false;
         std::uint32_t physicsLogForm = 0;         // log where things of this base form are, for a test
         bool        twoHand = true;               // the left grip near the barrel holds a gun with both hands
