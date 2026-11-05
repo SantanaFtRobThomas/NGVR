@@ -611,7 +611,7 @@ The bare prompt, a `RolloverName_tf` that isn't blank, hasn't been seen: the cor
 
 ### Threads
 
-356 is the render thread (world render, Present, `hands::Update`). 584 is the game's update thread (camera update, XInput poll, console tasks, `TESObjectWEAP::Fire`). They take turns, and on a real headset the update's turn is during the wait for the next pose (see "How old the head's pose is"). Worker threads run job-list jobs such as the pick.
+356 is the render thread (world render, Present, `hands::Update`). 584 is the game's update thread (camera update, XInput poll, console tasks, `TESObjectWEAP::Fire`). They take turns, and on a real headset the update's turn is during the wait for the next pose (see "How old the head's pose is"). The late placement writes the camera's state from the render thread with no lock, which is only safe while they never overlap: `stereo: the game read the pad during 0 of the last 600 world renders` has to stay at 0, so check it again on the OpenXR backend. Worker threads run job-list jobs such as the pick.
 
 ### What else changed in input
 
