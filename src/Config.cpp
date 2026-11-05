@@ -40,6 +40,7 @@ namespace ngvr
             s.disableTAA = r.getBool("Stereo", "bDisableTAA", s.disableTAA);
             s.depthOfField = r.getBool("Stereo", "bDepthOfField", s.depthOfField);
             s.motionBlur = r.getBool("Stereo", "bMotionBlur", s.motionBlur);
+            s.godRays = r.getBool("Stereo", "bGodRays", s.godRays);
             s.precull = r.getInt("Stereo", "iPrecull", s.precull);
             s.eyeOffsetScale = r.getFloat("Stereo", "fEyeOffsetScale", s.eyeOffsetScale);
             s.beginSecondEye = r.getBool("Stereo", "bBeginSecondEye", s.beginSecondEye);

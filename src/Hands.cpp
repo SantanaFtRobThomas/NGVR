@@ -387,6 +387,7 @@ namespace ngvr::hands
         };
         if (!GetSettings().depthOfField) turnOff("bDoDepthOfField:ImageSpace");
         if (!GetSettings().motionBlur) turnOff("bMBEnable:ImageSpace");
+        if (!GetSettings().godRays) turnOff("bVolumetricLightingEnable:Display");
         LoadGrips();
         const auto& s = GetSettings();
         auto* handler = RE::TESDataHandler::GetSingleton();

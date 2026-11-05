@@ -335,6 +335,33 @@ With the flag clear, `FUN_1421c8ee0` doesn't run during the eye renders, so `lod
 
 GPU at Sanctuary on the headset: SteamVR's "game's GPU work" 13.65 to 13.70 ms before, 13.77 to 13.91 after, against 13.89 at 72 Hz; its average application GPU 11.6 ms; 0 dropped, 0 reprojected in about 60 s. Doubling the vertical view barely moved it, so this is fill rate at 2624x2860 and not geometry. It's the case for DLSS on the wishlist. Busier cells have not been run at the true view.
 
+### Culling and the sky (`bCullWholeView`, `fCullMargin`, `bSkyOnEye`)
+
+**Culling.** The user reported things vanishing at the top and bottom of the view. On the fake headset, at one heading and stepping the pitch up (`Hy225,<pitch>`), the road goes at 20 degrees, the ground at 24, shrubs by 28, leaving LOD water and bare foundation posts. Looking down 30 degrees loses roofs, pylons and trees. The game's frustum has tangent 0.472 up and down, 25.3 degrees, which is where the ground leaves it. `shots/dumps/` has nothing from this; the sheets were in the session's scratchpad.
+
+`ApplyEye(-1)` put the game's frustum back on the camera after the eyes, and the game culls the cells from the camera between renders. `FUN_1421bc240`, in the main loop's cull (`FUN_1402d74f0`), calls `FUN_1417fe9e0`, which builds planes from `camera + 0x160`, and the worker jobs `FUN_1417e1eb0` and `FUN_1417e2150` do too. A trace of every call to the plane builder `FUN_1416cfac0` (16 sites) showed those sites reading 0.47. I didn't separate which of them does the dropping: the fix covers them all. What they drop is gone from both eyes, whatever frustum the eyes then have, so `bCullPerEye` couldn't help.
+
+Between renders the camera now holds `math::WholeView`, the outermost of both eyes' tangents times `fCullMargin` (1.15, for a head still turning when the eyes are drawn; the cull runs before the newest pose). `DrawWorld::Begin` still rebuilds the frustum from the game's settings while its flag is set, so near and far stay live, a flat frame gets the game's own, and `ApplyEye(0)` replaces it for the eyes as before.
+
+Not exercised: anything on the game thread that projects through the camera between renders, such as floating HUD markers or VATS's target boxes, now does so through the wide frustum. Cost on the fake headset, Sanctuary at a level view, frame 6.2 to 8.2 ms. On the real headset the user confirmed the culling is gone; frame rate there not yet read.
+
+Two things went wrong on the way, both mine. `tools/testrun.sh` silently ignored a setting missing from `NGVR.ini`, so a test of exactly this fix ran with it off and I wrote it off as disproved; the script now stops on an unknown key. And the first thing I tried, passing the wide frustum only to the main loop's `SetFrustum` calls, changed nothing, because `FUN_1417fe9e0` takes the camera's frustum itself.
+
+Once, the first load after an install stalled 121 s at the first main cull (coc to first frame, against 6 s). It has not come back in about 15 runs since. Cause unknown.
+
+**The sky.** The sky is a small dome under `Sky::root` (2698068, a child of the shadow scene node): cloud shapes with bounds of 330 to 590 units. It looks infinitely far away only because `DrawWorld::Begin` puts the root on the camera, once a frame, at the head. So each eye saw it from one side. Looking up 50 degrees, 63 mm, 1600 wide:
+
+| | Clouds, disparity px | Far hills | Infinity, from the tangents |
+|---|---|---|---|
+| Off | 121 to 124 | 113 | 111.9 |
+| `bSkyOnEye=1` | 112 | 113 | 111.9 |
+
+`ApplyEye` moves the root to the camera's world position for each eye and updates down it, with the camera in `NiUpdateData` as `Begin` has it. Rain (`Weather`, 2698069) stays on the head: it's near, so parallax is right. Measured with `$S/disparity.py`, a patch match along the row, kept nowhere yet.
+
+**The haze (`bGodRays`).** What the user called a chequerboard: translucent sheets across the sky, with hard straight edges and corners, fixed to the world and at the same place in both eyes. It's the game's god rays (`bVolumetricLightingEnable:Display`, `GFSDK_GodraysLib`). Same pose (`Hy45,30`), the biggest brightness step between rows of the sky, out of about 168: 8.84 with them on, 0.84 off. At the same pose with the game's own frustum (`bUseEyeFrustum=0`) the edge isn't there, so the wider view is what shows it. I don't know why: I'd look first at where the volume is cut off, its shadow cascades or the far edge of its light volume, against the eyes' projection. They're off by default in stereo. A per-eye fix is `WISHLIST.md` item 4. They look fine in the flat game, and their GPU cost on the real headset hasn't been read.
+
+**`bDisableTAA=0` is broken at eye-sized targets.** The left eye comes out solid blue, (0, 0, 245). Noted here because DLSS will depend on the same motion vector and jitter path. Not investigated.
+
 ### How old the head's pose is (`bLateHeadPose`)
 
 The user felt it: moving the head, the camera lagged slightly. On a real headset every frame was drawn from the pose before the newest, and the compositor warped as if it had the newest, so nothing took the difference back out. The fake headset reads 0.03 frames behind, because its `WaitFrame` returns at once, which is why no test showed this.
