@@ -2,6 +2,7 @@
 #include "Stereo.h"
 #include "Dlss.h"
 #include "GpuTimer.h"
+#include "ThreadTrace.h"
 #include "DlssLogic.h"
 #include "Camera.h"
 #include "Body.h"
@@ -831,6 +832,7 @@ namespace ngvr
             const auto t3 = std::chrono::steady_clock::now();
             g_tWorld0.add(Ms(t0, t1)); g_tImage0.add(Ms(t1, t2)); g_tWorld1.add(Ms(t2, t3));
             if (s.traceStages) StageFrameDone();
+            threadtrace::FrameDone();
             g_tImageStart = t3;
         }
         // [Debug] iDumpFrame: every 8-bit colour render target after the image-space pass, to find where the picture is.
@@ -1589,6 +1591,7 @@ namespace ngvr
         if (GetSettings().traceStages) InstallStageTrace();
         if (GetSettings().traceUiBinds) InstallUiBindTrace();
         if (GetSettings().traceGpu) gputimer::Init(g_device, g_context);
+        threadtrace::Install(g_context);
         // DrawWorld::Render_PreUI (CommonLibF4 ID 2318321, 0x1421f9c90 in 1.11.240) has one caller, re/text.asm
         // `call 0x1421f9c90` at 0x140c3831a: the frame's world render, before the UI.
         if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {

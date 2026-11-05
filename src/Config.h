@@ -58,6 +58,8 @@ namespace ngvr
         bool        uiOwnDepth = true;     // [UI] the UI gets its own depth target when DLSS renders the world smaller than the eye
         bool        traceUiBinds = false;  // [Debug] what the UI binds after the world, once, at iDumpFrame
         bool        traceGpu = false;      // [Debug] GPU milliseconds for each stretch of a stereo frame, in the log
+        bool        traceWaits = false;    // [Debug] what the render thread blocks on, by return address, in the log
+        bool        traceD3dCalls = false; // [Debug] D3D calls a frame on the immediate context, by method, and how buffers are mapped, in the log
         bool        traceStages = false;   // [Debug] main thread time and draw calls for each stage of each eye's world render, in the log
         bool        traceMotion = false;   // [Debug] the game's motion vectors beside what the camera matrices predict, in the log, with DLSS on
         bool        traceTaa = false;      // [Debug] what the game's TAA pass has bound when it draws: the inputs DLSS needs

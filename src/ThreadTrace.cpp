@@ -1,0 +1,253 @@
+// ThreadTrace.cpp - see ThreadTrace.h.
+//
+// Waits: the game's imports of the kernel's wait functions, timed on the render thread only and grouped by return address, so each wait can
+// be found in the disassembly. Calls: one small generated thunk per slot of the immediate context's vtable, which adds one to a counter and
+// jumps on, so it needs no knowledge of a method's arguments. Map gets a typed hook on top, as how it's mapped decides whether a call could
+// be queued for another thread.
+#include "ThreadTrace.h"
+
+#include "Config.h"
+
+#include <windows.h>
+#include <d3d11.h>
+#undef ERROR
+#include <intrin.h>
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <cstring>
+#include <format>
+#include <string>
+#include <vector>
+
+namespace ngvr::threadtrace
+{
+    namespace
+    {
+        constexpr int kLogEvery = 600;
+
+        bool  g_waitsOn = false;
+        bool  g_callsOn = false;
+        DWORD g_thread = 0;   // set by the first FrameDone; nothing is counted before that
+        int   g_frames = 0;
+
+        // Waits
+        struct Site { void* ret; std::uint32_t calls; LONGLONG ticks; };
+        std::array<Site, 64> g_sites{};
+        int      g_siteCount = 0;
+        LONGLONG g_ticksPerSecond = 1;
+
+        LONGLONG Now() { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart; }
+
+        void Note(void* a_ret, LONGLONG a_ticks)
+        {
+            for (int i = 0; i < g_siteCount; ++i) {
+                if (g_sites[i].ret == a_ret) { ++g_sites[i].calls; g_sites[i].ticks += a_ticks; return; }
+            }
+            if (g_siteCount < static_cast<int>(g_sites.size())) g_sites[g_siteCount++] = { a_ret, 1, a_ticks };
+        }
+
+        using WaitOneFn = DWORD (WINAPI*)(HANDLE, DWORD);
+        using WaitOneExFn = DWORD (WINAPI*)(HANDLE, DWORD, BOOL);
+        using WaitManyFn = DWORD (WINAPI*)(DWORD, const HANDLE*, BOOL, DWORD);
+        using SleepFn = void (WINAPI*)(DWORD);
+        using SleepExFn = DWORD (WINAPI*)(DWORD, BOOL);
+        WaitOneFn   g_waitOne = nullptr;
+        WaitOneExFn g_waitOneEx = nullptr;
+        WaitManyFn  g_waitMany = nullptr;
+        SleepFn     g_sleep = nullptr;
+        SleepExFn   g_sleepEx = nullptr;
+
+        DWORD WINAPI HookedWaitOne(HANDLE a_handle, DWORD a_ms)
+        {
+            if (GetCurrentThreadId() != g_thread) return g_waitOne(a_handle, a_ms);
+            const auto t = Now();
+            const auto r = g_waitOne(a_handle, a_ms);
+            Note(_ReturnAddress(), Now() - t);
+            return r;
+        }
+        DWORD WINAPI HookedWaitOneEx(HANDLE a_handle, DWORD a_ms, BOOL a_alertable)
+        {
+            if (GetCurrentThreadId() != g_thread) return g_waitOneEx(a_handle, a_ms, a_alertable);
+            const auto t = Now();
+            const auto r = g_waitOneEx(a_handle, a_ms, a_alertable);
+            Note(_ReturnAddress(), Now() - t);
+            return r;
+        }
+        DWORD WINAPI HookedWaitMany(DWORD a_count, const HANDLE* a_handles, BOOL a_all, DWORD a_ms)
+        {
+            if (GetCurrentThreadId() != g_thread) return g_waitMany(a_count, a_handles, a_all, a_ms);
+            const auto t = Now();
+            const auto r = g_waitMany(a_count, a_handles, a_all, a_ms);
+            Note(_ReturnAddress(), Now() - t);
+            return r;
+        }
+        void WINAPI HookedSleep(DWORD a_ms)
+        {
+            if (GetCurrentThreadId() != g_thread) { g_sleep(a_ms); return; }
+            const auto t = Now();
+            g_sleep(a_ms);
+            Note(_ReturnAddress(), Now() - t);
+        }
+        DWORD WINAPI HookedSleepEx(DWORD a_ms, BOOL a_alertable)
+        {
+            if (GetCurrentThreadId() != g_thread) return g_sleepEx(a_ms, a_alertable);
+            const auto t = Now();
+            const auto r = g_sleepEx(a_ms, a_alertable);
+            Note(_ReturnAddress(), Now() - t);
+            return r;
+        }
+
+        template <class Fn>
+        void HookImport(const char* a_name, Fn& a_old, Fn a_hook)
+        {
+            a_old = reinterpret_cast<Fn>(REX::FModule::GetExecutingModule().SetImportFunctionPointer(a_name, "KERNEL32.dll", reinterpret_cast<void*>(a_hook)));
+            REX::INFO("threadtrace: {} {}", a_name, a_old ? "hooked" : "not imported");
+        }
+
+        void LogWaits()
+        {
+            std::sort(g_sites.begin(), g_sites.begin() + g_siteCount, [](const Site& a, const Site& b) { return a.ticks > b.ticks; });
+            const auto base = REX::FModule::GetExecutingModule().GetBaseAddress();
+            LONGLONG total = 0;
+            std::string sites;
+            for (int i = 0; i < g_siteCount; ++i) {
+                total += g_sites[i].ticks;
+                if (i < 12) {
+                    const auto ms = 1000.0 * static_cast<double>(g_sites[i].ticks) / static_cast<double>(g_ticksPerSecond) / kLogEvery;
+                    const auto rva = reinterpret_cast<std::uintptr_t>(g_sites[i].ret) - base;
+                    sites += std::format(" {:#x} {:.2f} ms x{:.1f};", 0x140000000ull + rva, ms, static_cast<double>(g_sites[i].calls) / kLogEvery);
+                }
+            }
+            REX::INFO("threadtrace: render thread waits {:.2f} ms a frame:{}", 1000.0 * static_cast<double>(total) / static_cast<double>(g_ticksPerSecond) / kLogEvery, sites);
+            g_siteCount = 0;
+        }
+
+        // Calls
+        constexpr int kSlots = 115;
+        constexpr const char* kNames[kSlots]{
+            "QueryInterface", "AddRef", "Release", "GetDevice", "GetPrivateData", "SetPrivateData", "SetPrivateDataInterface",
+            "VSSetConstantBuffers", "PSSetShaderResources", "PSSetShader", "PSSetSamplers", "VSSetShader", "DrawIndexed", "Draw", "Map", "Unmap",
+            "PSSetConstantBuffers", "IASetInputLayout", "IASetVertexBuffers", "IASetIndexBuffer", "DrawIndexedInstanced", "DrawInstanced",
+            "GSSetConstantBuffers", "GSSetShader", "IASetPrimitiveTopology", "VSSetShaderResources", "VSSetSamplers", "Begin", "End", "GetData",
+            "SetPredication", "GSSetShaderResources", "GSSetSamplers", "OMSetRenderTargets", "OMSetRenderTargetsAndUAVs", "OMSetBlendState",
+            "OMSetDepthStencilState", "SOSetTargets", "DrawAuto", "DrawIndexedInstancedIndirect", "DrawInstancedIndirect", "Dispatch", "DispatchIndirect",
+            "RSSetState", "RSSetViewports", "RSSetScissorRects", "CopySubresourceRegion", "CopyResource", "UpdateSubresource", "CopyStructureCount",
+            "ClearRenderTargetView", "ClearUAVUint", "ClearUAVFloat", "ClearDepthStencilView", "GenerateMips", "SetResourceMinLOD", "GetResourceMinLOD",
+            "ResolveSubresource", "ExecuteCommandList", "HSSetShaderResources", "HSSetShader", "HSSetSamplers", "HSSetConstantBuffers",
+            "DSSetShaderResources", "DSSetShader", "DSSetSamplers", "DSSetConstantBuffers", "CSSetShaderResources", "CSSetUAVs", "CSSetShader",
+            "CSSetSamplers", "CSSetConstantBuffers", "VSGetConstantBuffers", "PSGetShaderResources", "PSGetShader", "PSGetSamplers", "VSGetShader",
+            "PSGetConstantBuffers", "IAGetInputLayout", "IAGetVertexBuffers", "IAGetIndexBuffer", "GSGetConstantBuffers", "GSGetShader",
+            "IAGetPrimitiveTopology", "VSGetShaderResources", "VSGetSamplers", "GetPredication", "GSGetShaderResources", "GSGetSamplers",
+            "OMGetRenderTargets", "OMGetRenderTargetsAndUAVs", "OMGetBlendState", "OMGetDepthStencilState", "SOGetTargets", "RSGetState", "RSGetViewports",
+            "RSGetScissorRects", "HSGetShaderResources", "HSGetShader", "HSGetSamplers", "HSGetConstantBuffers", "DSGetShaderResources", "DSGetShader",
+            "DSGetSamplers", "DSGetConstantBuffers", "CSGetShaderResources", "CSGetUAVs", "CSGetShader", "CSGetSamplers", "CSGetConstantBuffers",
+            "ClearState", "Flush", "GetType", "GetContextFlags", "FinishCommandList"
+        };
+
+        volatile std::uint64_t* g_counts = nullptr;   // kSlots of them, written by the thunks
+
+        using MapFn = HRESULT (STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Resource*, UINT, D3D11_MAP, UINT, D3D11_MAPPED_SUBRESOURCE*);
+        MapFn g_map = nullptr;
+        std::array<std::uint64_t, 6> g_mapTypes{};   // by D3D11_MAP, 1 to 5
+        std::uint64_t g_discardBytes = 0, g_noOverwriteBytes = 0, g_mapsOffThread = 0;
+
+        HRESULT STDMETHODCALLTYPE HookedMap(ID3D11DeviceContext* a_this, ID3D11Resource* a_resource, UINT a_sub, D3D11_MAP a_type, UINT a_flags, D3D11_MAPPED_SUBRESOURCE* a_out)
+        {
+            if (g_thread != 0 && GetCurrentThreadId() != g_thread) ++g_mapsOffThread;
+            const auto type = static_cast<int>(a_type);
+            if (type >= 1 && type <= 5) ++g_mapTypes[type];
+            if ((a_type == D3D11_MAP_WRITE_DISCARD || a_type == D3D11_MAP_WRITE_NO_OVERWRITE) && a_resource) {
+                D3D11_RESOURCE_DIMENSION dimension{};
+                a_resource->GetType(&dimension);
+                if (dimension == D3D11_RESOURCE_DIMENSION_BUFFER) {
+                    D3D11_BUFFER_DESC desc{};
+                    static_cast<ID3D11Buffer*>(a_resource)->GetDesc(&desc);
+                    (a_type == D3D11_MAP_WRITE_DISCARD ? g_discardBytes : g_noOverwriteBytes) += desc.ByteWidth;
+                }
+            }
+            return g_map(a_this, a_resource, a_sub, a_type, a_flags, a_out);
+        }
+
+        void InstallCallCounters(ID3D11DeviceContext* a_context)
+        {
+            constexpr std::size_t kThunk = 16, kData = 0x1000;
+            auto* page = static_cast<std::uint8_t*>(VirtualAlloc(nullptr, 0x2000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+            if (!page) { REX::ERROR("threadtrace: no memory for the thunks"); return; }
+            auto** table = *reinterpret_cast<void***>(a_context);
+            auto* counts = reinterpret_cast<std::uint64_t*>(page + kData);
+            auto* originals = counts + kSlots;
+            DWORD protect = 0;
+            if (!VirtualProtect(table, kSlots * sizeof(void*), PAGE_READWRITE, &protect)) { REX::ERROR("threadtrace: the vtable can't be written"); return; }
+            for (int i = 0; i < kSlots; ++i) {
+                originals[i] = reinterpret_cast<std::uint64_t>(table[i]);
+                auto* code = page + i * kThunk;
+                // inc qword ptr [rip + count]; jmp qword ptr [rip + original]
+                const auto toCount = static_cast<std::int32_t>(reinterpret_cast<std::uint8_t*>(&counts[i]) - (code + 7));
+                const auto toOriginal = static_cast<std::int32_t>(reinterpret_cast<std::uint8_t*>(&originals[i]) - (code + 13));
+                code[0] = 0x48; code[1] = 0xFF; code[2] = 0x05; std::memcpy(code + 3, &toCount, 4);
+                code[7] = 0xFF; code[8] = 0x25; std::memcpy(code + 9, &toOriginal, 4);
+                table[i] = code;
+            }
+            g_map = reinterpret_cast<MapFn>(table[14]);
+            table[14] = reinterpret_cast<void*>(&HookedMap);
+            VirtualProtect(table, kSlots * sizeof(void*), protect, &protect);
+            FlushInstructionCache(GetCurrentProcess(), page, kSlots * kThunk);
+            g_counts = counts;
+            REX::INFO("threadtrace: counting calls on {} slots of the immediate context", kSlots);
+        }
+
+        void LogCalls()
+        {
+            std::vector<std::pair<std::uint64_t, int>> slots;
+            std::uint64_t total = 0;
+            for (int i = 0; i < kSlots; ++i) {
+                const std::uint64_t n = g_counts[i];
+                g_counts[i] = 0;
+                if (n) { slots.emplace_back(n, i); total += n; }
+            }
+            std::sort(slots.rbegin(), slots.rend());
+            std::string list;
+            for (std::size_t i = 0; i < slots.size() && i < 30; ++i) {
+                list += std::format(" {} {:.0f};", kNames[slots[i].second], static_cast<double>(slots[i].first) / kLogEvery);
+            }
+            REX::INFO("threadtrace: {:.0f} D3D calls a frame:{}", static_cast<double>(total) / kLogEvery, list);
+            const auto perFrame = [](std::uint64_t a_n) { return static_cast<double>(a_n) / kLogEvery; };
+            const auto average = [](std::uint64_t a_bytes, std::uint64_t a_n) { return a_n ? static_cast<double>(a_bytes) / static_cast<double>(a_n) : 0.0; };
+            REX::INFO("threadtrace: maps a frame: read {:.1f}, write {:.1f}, read-write {:.1f}, discard {:.0f} (buffer width {:.0f} on average), no-overwrite {:.0f} (buffer width {:.0f} on average); {} off the render thread",
+                perFrame(g_mapTypes[1]), perFrame(g_mapTypes[2]), perFrame(g_mapTypes[3]),
+                perFrame(g_mapTypes[4]), average(g_discardBytes, g_mapTypes[4]), perFrame(g_mapTypes[5]), average(g_noOverwriteBytes, g_mapTypes[5]), g_mapsOffThread);
+            g_mapTypes.fill(0);
+            g_discardBytes = g_noOverwriteBytes = g_mapsOffThread = 0;
+        }
+    }
+
+    void Install(ID3D11DeviceContext* a_context)
+    {
+        const auto& s = GetSettings();
+        g_waitsOn = s.traceWaits;
+        g_callsOn = s.traceD3dCalls;
+        if (g_waitsOn) {
+            LARGE_INTEGER f;
+            QueryPerformanceFrequency(&f);
+            g_ticksPerSecond = f.QuadPart;
+            HookImport("WaitForSingleObject", g_waitOne, static_cast<WaitOneFn>(&HookedWaitOne));
+            HookImport("WaitForSingleObjectEx", g_waitOneEx, static_cast<WaitOneExFn>(&HookedWaitOneEx));
+            HookImport("WaitForMultipleObjects", g_waitMany, static_cast<WaitManyFn>(&HookedWaitMany));
+            HookImport("Sleep", g_sleep, static_cast<SleepFn>(&HookedSleep));
+            HookImport("SleepEx", g_sleepEx, static_cast<SleepExFn>(&HookedSleepEx));
+        }
+        if (g_callsOn && a_context) InstallCallCounters(a_context);
+    }
+
+    void FrameDone()
+    {
+        if (!g_waitsOn && !g_callsOn) return;
+        if (g_thread == 0) g_thread = GetCurrentThreadId();
+        if (++g_frames < kLogEvery) return;
+        g_frames = 0;
+        if (g_waitsOn) LogWaits();
+        if (g_callsOn && g_counts) LogCalls();
+    }
+}

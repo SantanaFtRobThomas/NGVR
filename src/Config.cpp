@@ -365,6 +365,8 @@ namespace ngvr
             s.traceTaa = r.getBool("Debug", "bTraceTaa", s.traceTaa);
             s.traceMotion = r.getBool("Debug", "bTraceMotion", s.traceMotion);
             s.traceStages = r.getBool("Debug", "bTraceStages", s.traceStages);
+            s.traceWaits = r.getBool("Debug", "bTraceWaits", s.traceWaits);
+            s.traceD3dCalls = r.getBool("Debug", "bTraceD3dCalls", s.traceD3dCalls);
             s.traceGpu = r.getBool("Debug", "bTraceGpu", s.traceGpu);
             s.traceUiBinds = r.getBool("Debug", "bTraceUiBinds", s.traceUiBinds);
             s.uiOwnDepth = r.getBool("UI", "bUiOwnDepth", s.uiOwnDepth);

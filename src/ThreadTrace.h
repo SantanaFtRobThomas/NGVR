@@ -1,0 +1,11 @@
+// ThreadTrace.h - [Debug] bTraceWaits and bTraceD3dCalls: what the render thread blocks on, and how many D3D calls it makes a frame.
+// They answer whether the render thread's work could move to other cores. Slow enough to skew timing, so off to play and to measure.
+#pragma once
+
+struct ID3D11DeviceContext;
+
+namespace ngvr::threadtrace
+{
+    void Install(ID3D11DeviceContext* a_context);   // reads the settings; nothing happens unless one is on
+    void FrameDone();                               // on the render thread, once a stereo frame; logs every 600 frames
+}
