@@ -22,13 +22,14 @@ namespace ngvr::borrow
     };
 
     bool Init(ID3D11Device* a_device);   // compiles the shaders; false (and logs) if it can't
-    // Right after the left eye's world render: keeps its depth (R24G8) and its camera.
-    void KeepLeft(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_depth, const Camera& a_left);
+    // Right after the left eye's world render: keeps its depth (R24G8), lit colour and motion vectors, all the same size, and its camera.
+    void KeepLeft(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_depth, ID3D11Texture2D* a_colour, ID3D11Texture2D* a_motion, const Camera& a_left);
     // When the right eye has cleared its depth, through a_dsv on that same texture: the mask. True if it was drawn, and the depth bounds
     // test is then the caller's to turn on. Uses up what KeepLeft kept.
     bool MaskRight(ID3D11DeviceContext* a_ctx, ID3D11DepthStencilView* a_dsv, const Camera& a_right);
-    // After the right eye's world render, before image-space: with [Debug] bBorrowShowMask, tints the borrowed pixels of a_colour.
-    void FinishRight(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_colour);
+    // After the right eye's world render, before image-space, with the depth bounds test off: into every borrowed pixel, the left eye's colour
+    // and motion vectors from where it saw that pixel, and the depth it was borrowed at. With [Debug] bBorrowShowMask they're tinted after.
+    void FinishRight(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_depth, ID3D11Texture2D* a_colour, ID3D11Texture2D* a_motion);
     // The depth the right eye borrowed at each pixel, R32 float, 2 where it drew for itself; null before the first mask. For the log.
     ID3D11Texture2D* BorrowedDepth();
     // The first person's zone in the last mask: what was added to the left eye's first person's leftmost and rightmost columns, and how

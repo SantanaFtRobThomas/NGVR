@@ -1173,7 +1173,58 @@ Not tested: the headset, where SteamVR's texture sharing goes through DXVK. That
 
 Lighting is draws, not compute. But no stencil bit is free for a mask: the G-buffer writes 0, 1 and 129 with write mask ff, lights read 0x80 and use 0x7f as scratch (always, with keep, zero and invert), and composite and forward use bit 1. A depth bounds test needs no stencil: DXVK's `ID3D11VkExtContext::SetDepthBoundsTest` (stock, Proton's build too) turns `VK_DYNAMIC_STATE_DEPTH_BOUNDS_TEST_ENABLE` on whenever the bounds aren't 0 to 1, for every pipeline with a depth attachment, whether the draw tests depth or not.
 
-Known hazard for a real version, unmeasured: borrowed pixels would hold depth 0, and whatever reads depth as a texture across neighbours (s4130's dispatches, bloom, SSR if on) could bleed that into the edge of the drawn area.
+**Borrowing the right eye's pixels from the left (`[Stereo] bBorrowRightEye`, `Borrow.cpp`, `BorrowLogic.h`, off by default).** The right eye takes from the left eye every pixel the left eye saw and draws for itself only the rest. Proton only: it needs DXVK's depth bounds test. Without that, the G-buffer still skips borrowed pixels but the lights don't; NVAPI's depth bounds on Windows isn't done. How it runs:
+
+1. Right after the left eye's world, `KeepLeft` copies the main depth, slot 4 (the lit colour after forward, `iBorrowColourTarget`) and slot 29 (motion vectors, `[DLSS] iMotionTarget`), and the camera cache entry: view-projection at +0x110, projection at +0x90, position at +0x210.
+2. At the right eye's first main-depth clear, `MaskRight` runs. The renderer's camera is already the right eye's there, 4.42 units from the left.
+   - A compute pass moves each left pixel through one matrix (`EyeToEye`: undo the left's view-projection, move by the eyes' difference, apply the right's) and keeps the least depth landing on each right pixel with an atomic min.
+   - Left pixels under `fBorrowFirstPersonDepth` aren't moved. Their columns are kept per row instead.
+   - A second pass widens those columns by the shift of anything from `fBorrowFirstPersonNear` to infinity, plus `iBorrowMargin`. The right eye never borrows inside that zone, so it always draws its own hands.
+   - A full-screen pass writes depth 0 into the game's main depth where a pixel is borrowed, and the borrowed depth into NGVR's own R32 target. It also borrows gaps up to `iBorrowCrackWidth` wide whose two sides are within `fBorrowCrackTolerance` in distance.
+   - The depth bounds test then goes on.
+3. After the right eye's world, the depth bounds test goes off and `FinishRight` composes. For each borrowed pixel it goes back into the left eye at the borrowed depth, takes the colour there (bilinear) and the motion vector (nearest), and writes both with the borrowed depth (`SV_Depth`, test always). Image-space and DLSS then see a whole eye.
+
+Measured on the fake headset at Sanctuary, a 3149x3432 eye:
+- 86.4% of the right eye is borrowed at DLSS Quality, 40.6% of that sky (`borrowA`). The zone runs from the left eye's first person's leftmost column -780 to its rightmost -130, ±16 rows. The right eye's hand lies wholly inside it, with margin.
+- DLSS's right-eye depth reads non-zero at 100% of pixels (`borrowE`).
+
+GPU at DLSS Quality, borrowing in odd windows (`bBorrowAlternate`, run `borrowD`, SteamVR running, 2 windows each), ms:
+
+| | Off | Borrowing |
+|---|---|---|
+| Frame | 20.05 | 18.30 |
+| Right world | 4.05 | 2.40 |
+| mask: the splat, the zone and the mask | | 0.27 |
+| compose | | 0.11 |
+| G-buffer, p.6cd0b | 1.71 | 0.90 |
+| lights | 0.56 | 0.26 |
+| composite | 0.55 | 0.15 |
+| forward | 0.61 | 0.17 |
+| s4130 | 0.39 | 0.34 |
+
+**Picture, DLSS off.** Runs `borrowB` (on) and `borrowC` (off). Wind in the grass and trees and moving shadows make two runs differ by 5.97 on the left eye alone, so only still pixels are scored. Still means the left eye's own difference between the runs stays under 3 over ±120 columns and ±8 rows (`tools/borrowdiff.py`). These runs' mask was saved 800 pixels wide and scaled back up, so its edges are approximate; `testrun.sh` now keeps it full size.
+
+| Still pixels of the right eye | Share of the eye | Mean of 255 | Over 8 | Over 16 |
+|---|---|---|---|---|
+| Borrowed, not sky | 7.5% | 2.13 | 1.74% | 0.57% |
+| Drawn | 5.2% | 0.67 | 1.89% | 0.01% |
+| The left eye, the same pixels | | 0.19 | 0% | 0% |
+
+- The error is a one-pixel softness where small objects meet what's behind them (pebbles, fence posts) and finer road texture, from the bilinear resample.
+- **No halo where drawn meets borrowed**, despite depth 0 in borrowed pixels during s4130's dispatches. Across the zone's top edge, the signed difference by row is flat, -0.5 to -1.2 on both sides.
+- In a head-yaw sweep, ±30° at 60°/s (`tools/t/headsweep.py yaw`, runs `borrowF` and `borrowG`), DLSS Quality's right eye shows no trails or ghosting on the tree or the houses.
+
+Not done or not measured:
+- the headset
+- a gun raised
+- an interior
+- water or glass in the borrowed area: forward in borrowed pixels is the left eye's, placed at the opaque depth behind it
+- the stencil in borrowed pixels, which is 0 where the left's might be 1 or 129: image-space's 9 stencil draws could differ there, and the diff didn't show it
+
+Ways to save more:
+- The zone is wide because `fBorrowFirstPersonNear` is 0.1 m. The controllers' real distance would narrow it.
+- The mask's 0.27 ms has two clears of 19 MB and an atomic per left pixel.
+- What's left of the right eye is the G-buffer's vertex work, the local lights' shadow maps and s4130.
 
 **The sun's shadows once a frame (`bSunShadowsOnce`, on by default).** Each eye used to fit the cascades to itself (slot 14 of `BSShadowDirectionalLight`, 0x142250a00), cull for them (0x142250400) and draw them (slot 10, 0x142250340). Now the right eye uses the left eye's maps, which also gives both eyes the same shadow edges. The first attempt skipped all three and left the right eye with no sun shadow at all, while the frame time looked great. Two things have to survive:
 

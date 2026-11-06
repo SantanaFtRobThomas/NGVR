@@ -510,6 +510,10 @@ namespace ngvr
         bool g_borrowThisEye = false; // the right eye's world render, borrowing from the left eye
         ID3D11Texture2D* MainDepthTexture();
         void LogBorrowed();
+        ID3D11Texture2D* GameTarget(RE::BSGraphics::RendererData* a_rd, int a_slot)
+        {
+            return a_rd && a_slot >= 0 && a_slot < static_cast<int>(std::size(a_rd->renderTargets)) ? reinterpret_cast<ID3D11Texture2D*>(a_rd->renderTargets[a_slot].texture) : nullptr;
+        }
         // The renderer's cache entry for the world camera as the eye being drawn has it: the one with the jitter, which EvaluateDlss
         // reads, else the other. Pointers into the cache, good until the next eye.
         borrow::Camera EyeCamera()
@@ -1089,7 +1093,10 @@ namespace ngvr
                     for (const int slot : { 1, 2, 3, 4 })
                         if (auto* t = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[slot].texture)) DumpBmp(t, DumpDir() / std::format("leftworld-rt{}.bmp", slot));
             }
-            if (g_borrowReady) borrow::KeepLeft(g_context, MainDepthTexture(), EyeCamera());
+            if (g_borrowReady) {
+                auto* const rd = RE::BSGraphics::GetRendererData();
+                borrow::KeepLeft(g_context, MainDepthTexture(), GameTarget(rd, s.borrowColourTarget), GameTarget(rd, s.dlssMotionTarget), EyeCamera());
+            }
             pixeltrace::EyeEnd(0);
             if (s.traceStages) StageEyeEnd(0);
             if (s.logHeadLag) LogHeadLag();
@@ -1135,9 +1142,9 @@ namespace ngvr
                 // Image-space has to run on every pixel.
                 DepthBounds(false);
                 auto* const rd = RE::BSGraphics::GetRendererData();
-                const int slot = s.borrowColourTarget;
-                auto* const colour = rd && slot >= 0 && slot < 101 ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[slot].texture) : nullptr;
-                borrow::FinishRight(g_context, colour);
+                gputimer::StageStamp(1, "before the compose");
+                borrow::FinishRight(g_context, MainDepthTexture(), GameTarget(rd, s.borrowColourTarget), GameTarget(rd, s.dlssMotionTarget));
+                gputimer::StageStamp(1, "borrow compose");
                 if (g_dumpPending && s.dumpDepth) LogBorrowed();
             }
             g_borrowThisEye = false;

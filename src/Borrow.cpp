@@ -115,6 +115,28 @@ MaskOut PSMask(float4 pos : SV_Position)
     return o;
 }
 
+Texture2D<float4> leftColour : register(t4);
+Texture2D<float4> leftMotion : register(t5);
+SamplerState      smooth     : register(s0);
+SamplerState      nearest    : register(s1);
+
+// Each borrowed pixel back to where the left eye saw it: its colour there, blended between the four nearest, and its motion, the nearest's,
+// so motion isn't mixed across an edge. And the depth it was borrowed at, for image-space and DLSS.
+struct ComposeOut { float4 colour : SV_Target0; float4 motion : SV_Target1; float depth : SV_Depth; };
+ComposeOut PSCompose(float4 pos : SV_Position)
+{
+    float d = borrowedIn.Load(int3(pos.xy, 0));
+    if (d > 1.5) discard;
+    float4 c = float4(pos.x * size.z * 2 - 1, 1 - pos.y * size.w * 2, d, 1);
+    float4 l = Mul(c, l0, l1, l2, l3);
+    float2 uv = float2(l.x / l.w + 1, 1 - l.y / l.w) * 0.5;
+    ComposeOut o;
+    o.colour = leftColour.SampleLevel(smooth, uv, 0);
+    o.motion = leftMotion.SampleLevel(nearest, uv, 0);
+    o.depth = d;
+    return o;
+}
+
 float4 PSTint(float4 pos : SV_Position) : SV_Target
 {
     if (borrowedIn.Load(int3(pos.xy, 0)) > 1.5) discard;
@@ -141,6 +163,8 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         ID3D11VertexShader*      g_vs = nullptr;
         ID3D11PixelShader*       g_psMask = nullptr;
         ID3D11PixelShader*       g_psTint = nullptr;
+        ID3D11PixelShader*       g_psCompose = nullptr;
+        ID3D11SamplerState*      g_samplers[2]{};   // linear and point, clamped
         ID3D11Buffer*            g_cb = nullptr;
         ID3D11RasterizerState*   g_raster = nullptr;
         ID3D11DepthStencilState* g_depthWrite = nullptr;   // writes depth everywhere drawn, no stencil
@@ -166,8 +190,20 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         ID3D11RenderTargetView*    g_borrowedRtv = nullptr;
         ID3D11ShaderResourceView*  g_borrowedSrv = nullptr;
 
-        ID3D11Texture2D*        g_tintTarget = nullptr;   // the game's texture the RTV below is of; not held
-        ID3D11RenderTargetView* g_tintRtv = nullptr;
+        // The left eye's lit colour and motion vectors, copied as its world render leaves them.
+        ID3D11Texture2D*           g_leftColour = nullptr;
+        ID3D11ShaderResourceView*  g_leftColourSrv = nullptr;
+        ID3D11Texture2D*           g_leftMotion = nullptr;
+        ID3D11ShaderResourceView*  g_leftMotionSrv = nullptr;
+
+        // Views of the game's textures, made once for each texture seen; the textures aren't held.
+        struct GameView
+        {
+            ID3D11Texture2D*        tex = nullptr;
+            ID3D11RenderTargetView* rtv = nullptr;
+            ID3D11DepthStencilView* dsv = nullptr;
+        };
+        GameView g_colourView, g_motionView, g_depthView;
 
         float    g_leftViewProj[16]{}, g_leftProj[16]{}, g_leftPos[3]{};
         bool     g_haveLeft = false;
@@ -221,6 +257,46 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
             return SUCCEEDED(g_device->CreateShaderResourceView(a_buf, &sd, a_srv));
         }
 
+        // A view of one of the game's textures, made again if the texture has changed.
+        bool ViewOf(ID3D11Texture2D* a_tex, GameView& a_view, bool a_depth)
+        {
+            if (a_view.tex == a_tex && (a_view.rtv || a_view.dsv)) return true;
+            Drop(a_view.rtv); Drop(a_view.dsv);
+            a_view.tex = nullptr;
+            D3D11_TEXTURE2D_DESC d{};
+            a_tex->GetDesc(&d);
+            HRESULT hr;
+            if (a_depth) {
+                D3D11_DEPTH_STENCIL_VIEW_DESC dd{};
+                dd.Format = DXGI_FORMAT_D24_UNORM_S8_UINT; dd.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
+                hr = g_device->CreateDepthStencilView(a_tex, &dd, &a_view.dsv);
+            } else {
+                hr = g_device->CreateRenderTargetView(a_tex, nullptr, &a_view.rtv);
+            }
+            if (FAILED(hr)) { REX::WARN("borrow: no {} view of a {}x{} texture, format {}: {:#x}", a_depth ? "depth" : "render target", d.Width, d.Height, static_cast<int>(d.Format), static_cast<unsigned>(hr)); return false; }
+            a_view.tex = a_tex;
+            return true;
+        }
+
+        // a_copy made like a_src, for reading, if it isn't already, and a_src copied into it.
+        bool CopyOf(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D*& a_copy, ID3D11ShaderResourceView*& a_srv)
+        {
+            D3D11_TEXTURE2D_DESC d{};
+            a_src->GetDesc(&d);
+            if (a_copy) {
+                D3D11_TEXTURE2D_DESC c{};
+                a_copy->GetDesc(&c);
+                if (c.Width != d.Width || c.Height != d.Height || c.Format != d.Format) { Drop(a_srv); Drop(a_copy); }
+            }
+            if (!a_copy) {
+                if (d.SampleDesc.Count != 1 || d.ArraySize != 1) return false;
+                if (!Texture(d.Width, d.Height, d.Format, D3D11_BIND_SHADER_RESOURCE, a_copy)) return false;
+                if (FAILED(g_device->CreateShaderResourceView(a_copy, nullptr, &a_srv))) { Drop(a_copy); return false; }
+            }
+            a_ctx->CopyResource(a_copy, a_src);
+            return true;
+        }
+
         bool Size(UINT a_w, UINT a_h)
         {
             if (g_w == a_w && g_h == a_h && g_leftDepth) return true;
@@ -261,7 +337,8 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
             ID3D11DomainShader*       ds = nullptr;
             ID3D11InputLayout*        layout = nullptr;
             D3D11_PRIMITIVE_TOPOLOGY  topology{};
-            ID3D11ShaderResourceView* srv[4]{};
+            ID3D11ShaderResourceView* srv[8]{};
+            ID3D11SamplerState*       samplers[2]{};
             ID3D11Buffer*             cb = nullptr;
             ID3D11RasterizerState*    raster = nullptr;
             ID3D11DepthStencilState*  depth = nullptr;
@@ -277,7 +354,8 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
                 ctx->VSGetShader(&vs, nullptr, nullptr); ctx->PSGetShader(&ps, nullptr, nullptr); ctx->GSGetShader(&gs, nullptr, nullptr);
                 ctx->HSGetShader(&hs, nullptr, nullptr); ctx->DSGetShader(&ds, nullptr, nullptr);
                 ctx->IAGetInputLayout(&layout); ctx->IAGetPrimitiveTopology(&topology);
-                ctx->PSGetShaderResources(0, 4, srv);
+                ctx->PSGetShaderResources(0, 8, srv);
+                ctx->PSGetSamplers(0, 2, samplers);
                 ctx->PSGetConstantBuffers(0, 1, &cb);
                 ctx->RSGetState(&raster);
                 ctx->OMGetDepthStencilState(&depth, &stencilRef);
@@ -285,8 +363,8 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
             }
             ~SavedDraw()
             {
-                ID3D11ShaderResourceView* none[4]{};
-                ctx->PSSetShaderResources(0, 4, none);
+                ID3D11ShaderResourceView* none[8]{};
+                ctx->PSSetShaderResources(0, 8, none);
                 ctx->OMSetRenderTargets(8, rtv, dsv);
                 for (auto*& v : rtv) Drop(v);
                 Drop(dsv);
@@ -298,8 +376,10 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
                 ctx->DSSetShader(ds, nullptr, 0); Drop(ds);
                 ctx->IASetInputLayout(layout); Drop(layout);
                 ctx->IASetPrimitiveTopology(topology);
-                ctx->PSSetShaderResources(0, 4, srv);
+                ctx->PSSetShaderResources(0, 8, srv);
                 for (auto*& v : srv) Drop(v);
+                ctx->PSSetSamplers(0, 2, samplers);
+                for (auto*& v : samplers) Drop(v);
                 ctx->PSSetConstantBuffers(0, 1, &cb); Drop(cb);
                 ctx->RSSetState(raster); Drop(raster);
                 ctx->OMSetDepthStencilState(depth, stencilRef); Drop(depth);
@@ -364,13 +444,22 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         auto* vs = Compile(compile, "VSMain", "vs_5_0");
         auto* mask = Compile(compile, "PSMask", "ps_5_0");
         auto* tint = Compile(compile, "PSTint", "ps_5_0");
-        bool ok = splat && zone && vs && mask && tint;
+        auto* compose = Compile(compile, "PSCompose", "ps_5_0");
+        bool ok = splat && zone && vs && mask && tint && compose;
         ok = ok && SUCCEEDED(a_device->CreateComputeShader(splat->GetBufferPointer(), splat->GetBufferSize(), nullptr, &g_csSplat)) &&
              SUCCEEDED(a_device->CreateComputeShader(zone->GetBufferPointer(), zone->GetBufferSize(), nullptr, &g_csZone)) &&
              SUCCEEDED(a_device->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, &g_vs)) &&
              SUCCEEDED(a_device->CreatePixelShader(mask->GetBufferPointer(), mask->GetBufferSize(), nullptr, &g_psMask)) &&
-             SUCCEEDED(a_device->CreatePixelShader(tint->GetBufferPointer(), tint->GetBufferSize(), nullptr, &g_psTint));
-        for (auto* b : { splat, zone, vs, mask, tint }) if (b) b->Release();
+             SUCCEEDED(a_device->CreatePixelShader(tint->GetBufferPointer(), tint->GetBufferSize(), nullptr, &g_psTint)) &&
+             SUCCEEDED(a_device->CreatePixelShader(compose->GetBufferPointer(), compose->GetBufferSize(), nullptr, &g_psCompose));
+        for (auto* b : { splat, zone, vs, mask, tint, compose }) if (b) b->Release();
+        D3D11_SAMPLER_DESC sd{};
+        sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+        sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+        sd.MaxLOD = D3D11_FLOAT32_MAX;
+        ok = ok && SUCCEEDED(a_device->CreateSamplerState(&sd, &g_samplers[0]));
+        sd.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT;
+        ok = ok && SUCCEEDED(a_device->CreateSamplerState(&sd, &g_samplers[1]));
         D3D11_BUFFER_DESC bd{};
         bd.ByteWidth = sizeof(Constants); bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
         ok = ok && SUCCEEDED(a_device->CreateBuffer(&bd, nullptr, &g_cb));
@@ -396,11 +485,11 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         return ok;
     }
 
-    void KeepLeft(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_depth, const Camera& a_left)
+    void KeepLeft(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_depth, ID3D11Texture2D* a_colour, ID3D11Texture2D* a_motion, const Camera& a_left)
     {
         g_haveLeft = false;
         g_maskedThisEye = false;
-        if (!g_ready || !a_ctx || !a_depth || !a_left.viewProj || !a_left.proj || !a_left.pos) return;
+        if (!g_ready || !a_ctx || !a_depth || !a_colour || !a_motion || !a_left.viewProj || !a_left.proj || !a_left.pos) return;
         D3D11_TEXTURE2D_DESC d{};
         a_depth->GetDesc(&d);
         if (d.Format != DXGI_FORMAT_R24G8_TYPELESS || d.SampleDesc.Count != 1 || d.ArraySize != 1) {
@@ -409,6 +498,19 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
             return;
         }
         if (!Size(d.Width, d.Height)) return;
+        D3D11_TEXTURE2D_DESC c{}, m{};
+        a_colour->GetDesc(&c);
+        a_motion->GetDesc(&m);
+        if (c.Width != d.Width || c.Height != d.Height || m.Width != d.Width || m.Height != d.Height) {
+            static bool s_warned = false;
+            if (!s_warned) { s_warned = true; REX::WARN("borrow: the colour ({}x{}) or motion ({}x{}) target isn't the depth's size, {}x{}", c.Width, c.Height, m.Width, m.Height, d.Width, d.Height); }
+            return;
+        }
+        if (!CopyOf(a_ctx, a_colour, g_leftColour, g_leftColourSrv) || !CopyOf(a_ctx, a_motion, g_leftMotion, g_leftMotionSrv)) {
+            static bool s_warned = false;
+            if (!s_warned) { s_warned = true; REX::WARN("borrow: can't copy the left eye's colour (format {}) or motion (format {})", static_cast<int>(c.Format), static_cast<int>(m.Format)); }
+            return;
+        }
         a_ctx->CopyResource(g_leftDepth, a_depth);
         std::memcpy(g_leftViewProj, a_left.viewProj, sizeof g_leftViewProj);
         std::memcpy(g_leftProj, a_left.proj, sizeof g_leftProj);
@@ -490,30 +592,40 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         return true;
     }
 
-    void FinishRight(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_colour)
+    void FinishRight(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_depth, ID3D11Texture2D* a_colour, ID3D11Texture2D* a_motion)
     {
         const bool masked = g_maskedThisEye;
         g_maskedThisEye = false;
-        if (!masked || !a_ctx || !a_colour || !GetSettings().borrowShowMask) return;
+        if (!masked || !a_ctx || !a_depth || !a_colour || !a_motion) return;
         D3D11_TEXTURE2D_DESC d{};
         a_colour->GetDesc(&d);
         if (d.Width != g_w || d.Height != g_h) return;
-        if (a_colour != g_tintTarget) {
-            Drop(g_tintRtv);
-            g_tintTarget = nullptr;
-            if (FAILED(g_device->CreateRenderTargetView(a_colour, nullptr, &g_tintRtv))) { REX::WARN("borrow: no render target view of the colour, format {}", static_cast<int>(d.Format)); return; }
-            g_tintTarget = a_colour;
-        }
+        if (!ViewOf(a_colour, g_colourView, false) || !ViewOf(a_motion, g_motionView, false) || !ViewOf(a_depth, g_depthView, true)) return;
         SavedDraw saved(a_ctx);
-        a_ctx->OMSetRenderTargets(1, &g_tintRtv, nullptr);
         FullScreen(a_ctx);
-        ID3D11ShaderResourceView* views[4]{ nullptr, nullptr, nullptr, g_borrowedSrv };
-        a_ctx->PSSetShaderResources(0, 4, views);
-        a_ctx->PSSetShader(g_psTint, nullptr, 0);
-        a_ctx->OMSetDepthStencilState(g_depthOff, 0);
         const float factor[4]{};
-        a_ctx->OMSetBlendState(g_blendTint, factor, 0xffffffff);
-        a_ctx->Draw(3, 0);
+        // The compose: the left eye's colour and motion, and the borrowed depth, into every borrowed pixel.
+        {
+            ID3D11RenderTargetView* targets[2]{ g_colourView.rtv, g_motionView.rtv };
+            a_ctx->OMSetRenderTargets(2, targets, g_depthView.dsv);
+            ID3D11ShaderResourceView* views[6]{ nullptr, nullptr, nullptr, g_borrowedSrv, g_leftColourSrv, g_leftMotionSrv };
+            a_ctx->PSSetShaderResources(0, 6, views);
+            a_ctx->PSSetSamplers(0, 2, g_samplers);
+            a_ctx->PSSetShader(g_psCompose, nullptr, 0);
+            a_ctx->OMSetDepthStencilState(g_depthWrite, 0);
+            a_ctx->OMSetBlendState(g_blendOff, factor, 0xffffffff);
+            a_ctx->Draw(3, 0);
+        }
+        // [Debug] bBorrowShowMask: magenta over them.
+        if (GetSettings().borrowShowMask) {
+            a_ctx->OMSetRenderTargets(1, &g_colourView.rtv, nullptr);
+            ID3D11ShaderResourceView* views[4]{ nullptr, nullptr, nullptr, g_borrowedSrv };
+            a_ctx->PSSetShaderResources(0, 4, views);
+            a_ctx->PSSetShader(g_psTint, nullptr, 0);
+            a_ctx->OMSetDepthStencilState(g_depthOff, 0);
+            a_ctx->OMSetBlendState(g_blendTint, factor, 0xffffffff);
+            a_ctx->Draw(3, 0);
+        }
     }
 
     ID3D11Texture2D* BorrowedDepth() { return g_borrowed; }

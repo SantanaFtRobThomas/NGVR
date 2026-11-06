@@ -220,6 +220,18 @@ net, not measured. That is still more than foveation could take from the 7 ms of
 
 Not measured: a gun raised, an interior, motion.
 
+## Measured: borrowing, 2026-11-06
+
+Built as `[Stereo] bBorrowRightEye` (HANDOFF.md has the method and the runs). It doesn't warp a finished picture. The left eye's depth marks which of the right eye's pixels the left eye saw, those are set to the near plane before the right eye's world, and the depth bounds test makes its full-screen passes skip them too. After the right eye's world they're filled from the left eye's lit colour and motion vectors, before image-space and DLSS. First person is drawn per eye in a zone the left eye's hands could move into.
+
+| Fake headset, Sanctuary, 3149x3432, DLSS Quality | Off | Borrowing |
+|---|---|---|
+| Right eye borrowed | | 86.4% |
+| Frame, ms (SteamVR running) | 20.05 | 18.30 |
+| Right eye's world, ms | 4.05 | 2.40 |
+
+Where the scene was still, borrowed pixels other than sky differ from the right eye's own by 2.13 of 255 on average, and 0.55% of them by more than 16. That is a one-pixel softness at small edges. No halo where drawn meets borrowed, and no trails while turning at 60°/s. The saving is less than the 5 to 6 ms estimated above: image-space and DLSS still run per eye. And the right eye still draws its G-buffer's vertices, its local lights' shadow maps and its ambient occlusion.
+
 ## Sources
 
 - [NVIDIA DLSS Programming Guide](https://raw.githubusercontent.com/NVIDIA/DLSS/main/doc/DLSS_Programming_Guide_Release.pdf):
