@@ -155,6 +155,72 @@ namespace ngvr::menu
         return out;
     }
 
+    // ---- How settings bear on each other ----------------------------------------------------------------------------------------
+    // Features that would otherwise fight, or settings that do nothing in some state, stated once here and shown together on the menu.
+    // Each is from the code that reads them; a relation that only holds in part (the elbow hints against FRIK's arms: the folded
+    // first-person arm still takes the hints) isn't listed.
+    enum class Tie
+    {
+        Tunes,     // the other setting does nothing while the switch is off
+        Needs,     // the switch does nothing while the other is off
+        Instead,   // the other setting does nothing while the switch is on
+        With,      // the other works alongside, both always in use: shown together, never dimmed
+    };
+    struct Relation
+    {
+        std::string_view section, key;   // the switch
+        Tie              tie;
+        std::string_view otherSection, otherKey;
+        std::string_view note;           // for With: how the two bear on each other
+    };
+    inline constexpr Relation kRelations[]{
+        { "Hands", "bFrikArms", Tie::Tunes, "Hands", "fArmShoulderReach", {} },
+        { "Hands", "bFrikArms", Tie::Tunes, "Hands", "fArmShoulderDownwardDamp", {} },
+        { "Hands", "bFrikArms", Tie::Tunes, "Hands", "fArmElbowMinFlexionDegrees", {} },
+        { "Hands", "bFrikArms", Tie::Tunes, "Hands", "fArmElbowMaxFlexionDegrees", {} },
+        { "Hands", "bFrikArms", Tie::Tunes, "Hands", "fArmTwistWindowMinDegrees", {} },
+        { "Hands", "bFrikArms", Tie::Tunes, "Hands", "bArmSmoothBlends", {} },
+        { "Hands", "bFrikArms", Tie::Tunes, "Hands", "fArmTwistRetention", {} },
+        { "Hands", "bFrikArms", Tie::Tunes, "Hands", "fArmZoneScale", {} },
+        { "Hands", "bFrikArms", Tie::With, "Body", "bFoldFirstPersonArm", "With the fold, the first-person arm ends at the elbow and FRIK's solve shows on the body's arm." },
+        { "Hands", "bHandDamping", Tie::Tunes, "Hands", "fHandDampingRotation", {} },
+        { "Hands", "bHandDamping", Tie::Tunes, "Hands", "fHandDampingTranslation", {} },
+        { "Hands", "bHandDamping", Tie::With, "Laser", "fSmoothing", "The laser's own smoothing comes on top of steady hands: together the dot lags more." },
+        { "Body", "bFrikPosture", Tie::Needs, "Body", "bEnabled", {} },
+        { "Body", "bFrikPosture", Tie::Tunes, "Body", "fPostureDegrees", {} },
+        { "Body", "bFrikPosture", Tie::Tunes, "Body", "fPostureLookDownShare", {} },
+        { "Body", "bFrikPosture", Tie::Tunes, "Body", "fPostureOutsidePowerArmor", {} },
+        { "Body", "bFrikPosture", Tie::With, "Body", "fLeanMostDegrees", "The lean and the posture's lean together stay within this." },
+        { "Hands", "bTwoHandAnimationGrip", Tie::Needs, "Hands", "bTwoHand", {} },
+        { "Hands", "bTwoHandAnimationGrip", Tie::Tunes, "Hands", "fTwoHandAnimationGripMostUnits", {} },
+        { "Hands", "bTwoHandAnimationGrip", Tie::With, "Hands", "fTwoHandSeconds", "The off hand swings to the animation's hold over this time." },
+        { "Input", "bSmoothTurn", Tie::Tunes, "Input", "fSmoothTurnSpeed", {} },
+        { "Input", "bSmoothTurn", Tie::Instead, "Input", "iSnapTurnDegrees", {} },
+        { "Input", "bSmoothTurn", Tie::Instead, "Input", "fSnapTurnThreshold", {} },
+    };
+
+    inline bool Is(std::string_view a_section, std::string_view a_key, std::string_view a_otherSection, std::string_view a_otherKey)
+    {
+        return config::lower(a_section) == config::lower(a_otherSection) && config::lower(a_key) == config::lower(a_otherKey);
+    }
+
+    // Why a setting does nothing as things are set now, or empty if it does: it tunes a switch that's off, a switch that's on replaces
+    // it, or it's a switch that needs one that's off. a_isOn(section, key) says whether a switch is on now.
+    template <class IsOn>
+    std::string IdleBecause(std::string_view a_section, std::string_view a_key, IsOn&& a_isOn)
+    {
+        auto name = [](std::string_view a_s, std::string_view a_k) { return "[" + std::string(a_s) + "] " + std::string(a_k); };
+        for (const auto& r : kRelations) {
+            if (r.tie == Tie::Tunes && Is(a_section, a_key, r.otherSection, r.otherKey) && !a_isOn(r.section, r.key))
+                return "does nothing while " + name(r.section, r.key) + " is off";
+            if (r.tie == Tie::Instead && Is(a_section, a_key, r.otherSection, r.otherKey) && a_isOn(r.section, r.key))
+                return "not used while " + name(r.section, r.key) + " is on";
+            if (r.tie == Tie::Needs && Is(a_section, a_key, r.section, r.key) && !a_isOn(r.otherSection, r.otherKey))
+                return "does nothing while " + name(r.otherSection, r.otherKey) + " is off";
+        }
+        return {};
+    }
+
     // The Quick page: the switches that change most how the game plays, each a [Section] key in NGVR.ini that can change while the game runs.
     struct Switch
     {

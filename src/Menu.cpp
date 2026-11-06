@@ -176,11 +176,13 @@ namespace ngvr::menu
         std::map<std::string, Place> g_places, g_placesBuilding;
         std::vector<std::string>     g_placesLogged;
         std::string                  g_help;   // what the setting under the laser does, from NGVR.ini's comment, shown under the page
+        std::string                  g_helpLogged;
 
         // The records and comments the page shows: taken again when the settings change, or the file is saved or read again.
         const Settings*                    g_recordsOf = nullptr;
         std::vector<config::Record>        g_records;
         std::vector<Section>               g_sections;
+        std::map<std::string, std::size_t> g_index;     // "section.key" in lower case to its record
         std::map<std::string, std::string> g_comments;
         bool                               g_commentsStale = true;
         std::string                        g_editing;   // the number being dragged, "Section.key", and its value so far
@@ -208,6 +210,8 @@ namespace ngvr::menu
                 g_recordsOf = now;
                 g_records = GetSettingRecords();
                 g_sections = BySection(g_records);
+                g_index.clear();
+                for (std::size_t i = 0; i < g_records.size(); ++i) g_index.try_emplace(config::lower(g_records[i].section) + "." + config::lower(g_records[i].key), i);
             }
             if (g_commentsStale) {
                 g_commentsStale = false;
@@ -216,6 +220,30 @@ namespace ngvr::menu
                 g_comments = config::Comments(text);
             }
         }
+
+        const config::Record* Find(std::string_view a_section, std::string_view a_key)
+        {
+            const auto at = g_index.find(config::lower(a_section) + "." + config::lower(a_key));
+            return at == g_index.end() ? nullptr : &g_records[at->second];
+        }
+        bool OnNow(std::string_view a_section, std::string_view a_key)
+        {
+            const auto* r = Find(a_section, a_key);
+            return r && IsOn(r->valueText);
+        }
+        std::string IdleNow(std::string_view a_section, std::string_view a_key) { return IdleBecause(a_section, a_key, OnNow); }
+
+        // How a setting works alongside a Quick switch, when kRelations says so: on the page of every setting too.
+        std::string_view NoteFor(std::string_view a_section, std::string_view a_key)
+        {
+            for (const auto& r : kRelations)
+                if (r.tie == Tie::With && Is(a_section, a_key, r.otherSection, r.otherKey)) return r.note;
+            return {};
+        }
+
+        // A setting that does nothing as things are set: drawn faint, and still works, so it can be set before what it waits on.
+        void Faint() { ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.45f); }
+        void Unfaint() { ImGui::PopStyleVar(); }
 
         // What a setting does, for the line under the page: its name, then a_facts (its default, a restart), then NGVR.ini's comment, so
         // the short facts aren't the part a long comment pushes out of sight.
@@ -233,16 +261,20 @@ namespace ngvr::menu
 
         // One setting: its name, yellow while changed and not saved, "restart" if it's read only at the start; its value, a box for a
         // switch and a drag for a number, set as the drag lets go; and a button back to the code's default when it's not there.
-        void Row(const config::Record& a_r, const std::vector<std::string>& a_changed)
+        void Row(const config::Record& a_r, const std::vector<std::string>& a_changed, std::string_view a_note = {})
         {
             const std::string name = a_r.section + "." + a_r.key;
-            std::string facts = std::format(", default {}", a_r.defaultText.empty() ? "empty" : a_r.defaultText);
+            const auto idle = IdleNow(a_r.section, a_r.key);
+            std::string facts = idle.empty() ? std::string{} : ", " + idle;
+            if (!a_note.empty()) facts += std::format(". {}", a_note);
+            facts += std::format(", default {}", a_r.defaultText.empty() ? "empty" : a_r.defaultText);
             if (a_r.atLoad) facts += ", takes effect at the next start";
             if (a_r.type == "string") facts += ", text: change it in NGVR.ini";
             if (Locked(a_r.section, a_r.key)) facts += ", not changed from here: off, it would shut this menu with no way back to it";
             const std::string help = HelpFor(a_r.section, a_r.key, facts);
             ImGui::PushID(name.c_str());
             ImGui::TableNextRow();
+            if (!idle.empty()) Faint();
             ImGui::TableSetColumnIndex(0);
             const bool changed = std::any_of(a_changed.begin(), a_changed.end(), [&](const std::string& a_n) { return config::lower(a_n) == config::lower(name); });
             if (changed) ImGui::PushStyleColor(ImGuiCol_Text, kChanged);
@@ -298,7 +330,20 @@ namespace ngvr::menu
                 if (ImGui::SmallButton("Default")) Set(a_r, a_r.defaultText);
                 Hovered(name + " default", help);
             }
+            if (!idle.empty()) Unfaint();
             ImGui::PopID();
+        }
+
+        // The settings in a_rows as a page's table.
+        template <class Rows>
+        void Table(const char* a_id, const Rows& a_rows, const std::vector<std::string>& a_changed)
+        {
+            if (!ImGui::BeginTable(a_id, 3, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) return;
+            ImGui::TableSetupColumn("name", ImGuiTableColumnFlags_WidthStretch, 0.52f);
+            ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthStretch, 0.30f);
+            ImGui::TableSetupColumn("default", ImGuiTableColumnFlags_WidthStretch, 0.18f);
+            for (const auto& [record, note] : a_rows) Row(*record, a_changed, note);
+            ImGui::EndTable();
         }
 
         // Every setting the code reads, by section, each section folded until opened.
@@ -311,37 +356,81 @@ namespace ngvr::menu
                 if (ImGui::IsItemToggledOpen()) REX::INFO("menu: {} [{}]", open ? "opened" : "folded", section.name);
                 Hovered(section.name);
                 if (!open) continue;
-                if (ImGui::BeginTable(section.name.c_str(), 3, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
-                    ImGui::TableSetupColumn("name", ImGuiTableColumnFlags_WidthStretch, 0.52f);
-                    ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthStretch, 0.30f);
-                    ImGui::TableSetupColumn("default", ImGuiTableColumnFlags_WidthStretch, 0.18f);
-                    for (const auto i : section.rows) Row(g_records[i], changed);
-                    ImGui::EndTable();
-                }
+                std::vector<std::pair<const config::Record*, std::string_view>> rows;
+                for (const auto i : section.rows) rows.emplace_back(&g_records[i], NoteFor(g_records[i].section, g_records[i].key));
+                Table(section.name.c_str(), rows, changed);
             }
             ImGui::EndChild();
         }
 
-        // The switches that change most how the game plays, each with what it does, then recentring and adjusting the grip.
+        // Under a Quick switch: what it needs, with a button to turn that on; what it replaces; and, folded, the settings that tune it
+        // and those it works with (kRelations).
+        void Ties(const Switch& a_t, const std::string& a_label, const std::vector<std::string>& a_changed)
+        {
+            std::vector<std::pair<const config::Record*, std::string_view>> rows;
+            std::string instead;
+            for (const auto& r : kRelations) {
+                if (!Is(r.section, r.key, a_t.section, a_t.key)) continue;
+                const auto* other = Find(r.otherSection, r.otherKey);
+                if (!other) continue;
+                const std::string otherName = std::format("[{}] {}", other->section, other->key);
+                if (r.tie == Tie::Needs) {
+                    ImGui::PushID(otherName.c_str());
+                    ImGui::TextDisabled("Needs %s:", otherName.c_str());
+                    ImGui::SameLine();
+                    if (OnNow(r.otherSection, r.otherKey)) ImGui::TextDisabled("on");
+                    else {
+                        ImGui::TextColored(kChanged, "off");
+                        if (!other->atLoad) {   // a button whose effect waited for a restart would mislead
+                            ImGui::SameLine();
+                            if (ImGui::SmallButton("Turn on")) Set(*other, "1");
+                            Hovered(other->section + "." + other->key + " turn on", HelpFor(other->section, other->key, ", which this needs"));
+                        }
+                    }
+                    ImGui::PopID();
+                } else if (r.tie == Tie::Instead) {
+                    instead += instead.empty() ? otherName : ", " + otherName;
+                } else {
+                    rows.emplace_back(other, r.note);
+                }
+            }
+            if (!instead.empty()) ImGui::TextDisabled("Instead of %s", instead.c_str());
+            if (rows.empty()) return;
+            const bool open = ImGui::TreeNode("tune", "Its settings");
+            Hovered(a_label + " settings");
+            if (!open) return;
+            Table("tune", rows, a_changed);
+            ImGui::TreePop();
+        }
+
+        // The switches that change most how the game plays, each with what it does and how it bears on others, then recentring and
+        // adjusting the grip.
         void QuickPage(float a_height)
         {
             ImGui::BeginChild("quick", ImVec2(0, a_height));
+            const auto changed = ChangedSettingNames();
             for (const auto& t : kQuick) {
                 const auto text = SettingText(t.section, t.key);
                 const std::string label(t.label);
+                const auto idle = IdleNow(t.section, t.key);
                 bool on = text && IsOn(*text);
+                ImGui::PushID(label.c_str());
+                if (!idle.empty()) Faint();
                 ImGui::BeginDisabled(!text);
                 if (ImGui::Checkbox(label.c_str(), &on)) {
                     REX::INFO("menu: clicked '{}'", label);
                     ApplySetting(t.section, t.key, on ? "1" : "0");
                 }
-                Hovered(label, HelpFor(t.section, t.key));
+                Hovered(label, HelpFor(t.section, t.key, idle.empty() ? std::string{} : ", " + idle));
                 ImGui::EndDisabled();
                 ImGui::Indent();
                 ImGui::PushTextWrapPos(0.0f);
                 ImGui::TextDisabled("%.*s", static_cast<int>(t.help.size()), t.help.data());
                 ImGui::PopTextWrapPos();
+                if (!idle.empty()) Unfaint();
+                Ties(t, label, changed);
                 ImGui::Unindent();
+                ImGui::PopID();
             }
             ImGui::Separator();
             if (ImGui::Button("Recentre")) { REX::INFO("menu: clicked 'Recentre'"); RequestRecentre(); }
@@ -500,6 +589,10 @@ namespace ngvr::menu
         ImGui::Render();
         Render(a_ctx);
         g_drawn = true;
+        if (g_open && g_help != g_helpLogged) {
+            g_helpLogged = g_help;
+            if (!g_help.empty()) REX::INFO("menu: help: {}", g_help.substr(0, 200));
+        }
         if (g_open && g_hovered != g_hoveredLogged) {   // a button may have closed it
             g_hoveredLogged = g_hovered;
             REX::INFO("menu: laser on '{}', u {:.3f} v {:.3f}", g_hovered, g_hit.u, g_hit.v);

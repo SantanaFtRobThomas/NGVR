@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <map>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -103,6 +104,29 @@ int main()
 
     CHECK(Locked("Menu", "bEnabled") && Locked("menu", "BENABLED") && !Locked("Menu", "fWidth") && !Locked("Hands", "bEnabled"));
 
+    {   // why a setting does nothing now
+        std::map<std::string, bool> on{ { "Hands.bHandDamping", false }, { "Input.bSmoothTurn", true }, { "Body.bEnabled", false }, { "Hands.bTwoHand", true } };
+        auto isOn = [&](std::string_view a_s, std::string_view a_k) { const auto f = on.find(std::string(a_s) + "." + std::string(a_k)); return f != on.end() && f->second; };
+        CHECK(IdleBecause("Hands", "fHandDampingRotation", isOn) == "does nothing while [Hands] bHandDamping is off");
+        CHECK(IdleBecause("Input", "iSnapTurnDegrees", isOn) == "not used while [Input] bSmoothTurn is on");
+        CHECK(IdleBecause("Input", "fSmoothTurnSpeed", isOn).empty());
+        CHECK(IdleBecause("body", "BFRIKPOSTURE", isOn) == "does nothing while [Body] bEnabled is off");
+        CHECK(IdleBecause("Hands", "bTwoHandAnimationGrip", isOn).empty());
+        CHECK(IdleBecause("Laser", "fSmoothing", isOn).empty());   // With: never idle
+        CHECK(IdleBecause("Hands", "fGripUp", isOn).empty());
+        on["Hands.bHandDamping"] = true; on["Input.bSmoothTurn"] = false; on["Body.bEnabled"] = true;
+        CHECK(IdleBecause("Hands", "fHandDampingRotation", isOn).empty());
+        CHECK(IdleBecause("Input", "iSnapTurnDegrees", isOn).empty());
+        CHECK(IdleBecause("Input", "fSmoothTurnSpeed", isOn) == "does nothing while [Input] bSmoothTurn is off");
+        CHECK(IdleBecause("Body", "bFrikPosture", isOn).empty());
+        // every switch is a Quick switch, and every switch a Needs names is a switch
+        for (const auto& r : kRelations) {
+            CHECK(std::any_of(std::begin(kQuick), std::end(kQuick), [&](const Switch& a_q) { return Is(a_q.section, a_q.key, r.section, r.key); }));
+            if (r.tie == Tie::Needs) CHECK(r.otherKey.front() == 'b');
+            CHECK((r.tie == Tie::With) == !r.note.empty());
+        }
+    }
+
     CHECK(IsOn("1") && IsOn("TRUE") && IsOn("on") && IsOn("Yes"));
     CHECK(!IsOn("0") && !IsOn("") && !IsOn("false") && !IsOn("2"));
 
@@ -121,6 +145,10 @@ int main()
             CHECK(!t.label.empty() && !t.help.empty());
         }
         CHECK(v.find("Menu", "bEnabled") && *v.find("Menu", "bEnabled") == "0");
+        for (const auto& r : kRelations) {   // and every setting a relation names is in it too
+            if (!v.find(r.otherSection, r.otherKey)) std::printf("missing [%.*s] %.*s\n", static_cast<int>(r.otherSection.size()), r.otherSection.data(), static_cast<int>(r.otherKey.size()), r.otherKey.data());
+            CHECK(v.find(r.section, r.key) && v.find(r.otherSection, r.otherKey));
+        }
     }
 
     std::printf("MenuTests: all passed\n");
