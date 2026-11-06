@@ -339,7 +339,7 @@ namespace ngvr::menu
         if (g_hit.hit) {
             ui::PanelPose dot = g_pose;
             dot.centre = g_laserTo;
-            dot.width = dot.height = s.laserDotSize * std::clamp(g_hit.distance / std::max(s.panelDepth, 0.1f), 0.05f, 2.0f);
+            dot.width = dot.height = s.laserDotSize * std::clamp(g_hit.distance / std::max(s.menuDepth, 0.1f), 0.05f, 2.0f);   // [Laser] fDotSize is its size at the menu's own depth
             ui::PanelCorners(dot, corners);
             panel::EyeClip(corners, headPos, headRot, e, clip);
             blit::DrawSolid(a_ctx, a_eye, clip, s.laserColor);

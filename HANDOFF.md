@@ -674,6 +674,8 @@ Fake headset, aims worked out from the logged places, `tools/t/menu.sh`:
 
 In `mn4`, with steady hands on, the laser glided from one aim to the next through the items between, which is the damping working on the hands the menu reads. `shots/t/menu-quick.png` is `mn2`'s left eye at 12 s: the box ticked, Save greyed after saving, the laser's dot on it. Frame time in the 600-frame windows with the menu open, 6.41 and 6.46 ms, against 6.42 and 6.33 with it off (`mn3`): no difference that the fake headset, which runs unthrottled, can show. Its cost on the real GPU isn't measured. On in the user's installed INI (and both scratchpad copies of it) for a look; the repo default stays 0.
 
+Not yet seen in the headset, so not known: a real hand's tremor on the trigger pull (the panel's cursor smoothing and click hold are used, but the fake hand doesn't shake); holding both stick clicks together on Quest 2 controllers; the recentre that fires 0.6 s into every hold; and the lag from `bHandDamping` under the cursor smoothing, which `mn4` showed as a glide.
+
 Not done: a page for every setting, the interactions, calibration (phases 3 to 5); the menu in the main menu or a loading screen, where no world frame runs the hold; text entry. FRIK's own config opens with the same two stick clicks held 1.5 s. FRIK isn't loaded with NGVR, and nothing of its menu is taken, so there's no row in `docs/UPSTREAM.tsv`.
 
 ### Keeping up with FRIK, ROCK and PAPER (`docs/UPSTREAM.tsv`, `tools/upstream.sh`)
