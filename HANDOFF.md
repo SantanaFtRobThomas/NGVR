@@ -1127,6 +1127,22 @@ The settings that didn't move may only take effect at the renderer's start, whic
 - Unexplained: the left eye's world read 0.3 ms slower in masked windows, and the right eye's image stage 0.28 faster.
 - The game clears the main depth once per eye with depth and stencil (flags 3), then the stencil alone (flags 2).
 
+**The depth bounds test makes lighting and composite skip the mask (`[Debug] bMaskDepthBounds`, run `maskB`).** Windows go round off, the mask, and the mask with `SetDepthBoundsTest(TRUE, 1e-6, 1)` from the mask's copy to the right eye's own copy, over every depth target. Same conditions as `maskA`, SteamVR running. Means over 4, 5 and 4 windows, ms:
+
+| | Off | Mask | Mask and bounds |
+|---|---|---|---|
+| Frame | 19.91 | 19.15 | 17.88 |
+| Right world | 4.23 | 3.45 | 2.16 |
+| Right image | 0.58 | 0.34 | 0.42 |
+| G-buffer, p.6cd0b | 1.81 | 0.72 | 0.71 |
+| lights | 0.58 | 1.03 | 0.46 |
+| composite | 0.53 | 0.68 | 0.12 |
+| forward | 0.63 | 0.20 | 0.26 |
+| s4130 | 0.31 | 0.43 | 0.26 |
+| setup, the test's copy | | 0.28 | 0.25 |
+
+The mask alone repeats `maskA`. With the bounds, lights and composite skip the masked pixels: the dump, in a bounds window, shows the left eye's finished colour still there in the masked 90%, untouched, beside the real right eye in the strip. What the right eye still costs at 90%: about 0.7 of G-buffer that's the thousand draws' vertex work, about 0.45 of lights that's the local lights' shadow maps (other depth targets, drawn per eye; only the sun's are shared), and s4130's dispatches. The frame falls 2.0 ms here, about 1.8 without SteamVR's share and the test's own copy, inferred. A real version adds finding the borrowed pixels and shifting the left eye's colour into place.
+
 **A self-built DXVK, for foveation (VRS).** Proton Experimental's DXVK is upstream v3.1.1-97-ga78a467c, commit a78a467cadb22bee928904290cf8e7921b121851. Built outside this repo, in `~/dxvk-ngvr`, with MinGW (Fedora's `mingw64-gcc-c++`, GCC 16.2.1), meson 1.11.2 and glslang, 64-bit only:
 
     git clone https://github.com/doitsujin/dxvk.git src && cd src && git checkout a78a467cadb22bee928904290cf8e7921b121851 && git submodule update --init --recursive

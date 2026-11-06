@@ -178,6 +178,10 @@ namespace ngvr
         // ---- what DLSS needs from each eye ------------------------------------------------------------------------
         dlss::Jitter g_eyeJitter[2]{};
         std::uint64_t g_eyeJitterFrame[2]{};
+        bool g_boundsThisEye = false; // [Debug] bMaskDepthBounds: the right eye's world, in a window masked with the depth bounds test
+        bool g_boundsOn = false;      // the depth bounds test is on now
+        bool g_boundsAvailable = false;   // DXVK's extension context was found
+        void DepthBounds(bool a_on);
         bool g_passHooked = false;    // [Debug] bTracePasses: Dispatch is hooked
         bool g_passTrace = false;     // noting each draw and dispatch of the right eye, this frame
         const char* g_passStage = nullptr;   // the stage being drawn, for bTracePasses
@@ -377,6 +381,7 @@ namespace ngvr
             auto* src = (rd && idx >= 0 && idx < 101) ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[idx].texture) : nullptr;
             if (!src || !g_device) { a_valid = false; return; }
             if (g_passTrace && a_eyeIndex == 1) { g_passTrace = false; LogPasses(); }
+            DepthBounds(false);
             if (g_stereoFrame) gputimer::Stamp(a_eyeIndex == 0 ? gputimer::kImageL : gputimer::kImageR);
             if (g_stereoFrame && dlss::Ready()) { if (auto* upscaled = EvaluateDlss(a_eyeIndex, src)) src = upscaled; }
             if (g_stereoFrame) gputimer::Stamp(a_eyeIndex == 0 ? gputimer::kDlssL : gputimer::kDlssR);
@@ -1088,7 +1093,14 @@ namespace ngvr
             g_secondBeginMs = Ms(tBegin, std::chrono::steady_clock::now());
             if (useDlss) SetEyeJitter(1, eyeW, eyeH);
             g_skipSunShadows = g_shareSunShadows;
-            g_maskThisEye = g_maskHooked && gputimer::Windows() % 2 == 1;
+            DepthBounds(false);
+            if (g_boundsAvailable) {
+                const int phase = gputimer::Windows() % 3;   // off, the mask, the mask and the depth bounds test
+                g_maskThisEye = g_maskHooked && phase >= 1;
+                g_boundsThisEye = phase == 2;
+            } else {
+                g_maskThisEye = g_maskHooked && gputimer::Windows() % 2 == 1;
+            }
             g_maskClears = 0;
             g_passTrace = g_passHooked && g_worldFrames == 600;
             g_passStage = nullptr;
@@ -1810,6 +1822,26 @@ namespace ngvr
 
         // [Debug] fMaskRightEye: after the game clears the main depth in the right eye's world render, a copy puts the near plane over the
         // mask, so the world's depth-tested draws skip it. No pipeline state is touched: it's a CopyResource from a texture made once.
+        // DXVK's extension context, as d3d11_interfaces.h in DXVK (zlib licence) lays it out, up to the depth bounds test. Proton's stock
+        // DXVK has it; plain D3D11 doesn't, and QueryInterface fails there.
+        struct IDxvkExtContext : public IUnknown
+        {
+            virtual void STDMETHODCALLTYPE MultiDrawIndirect(UINT, ID3D11Buffer*, UINT, UINT) = 0;
+            virtual void STDMETHODCALLTYPE MultiDrawIndexedIndirect(UINT, ID3D11Buffer*, UINT, UINT) = 0;
+            virtual void STDMETHODCALLTYPE MultiDrawIndirectCount(UINT, ID3D11Buffer*, UINT, ID3D11Buffer*, UINT, UINT) = 0;
+            virtual void STDMETHODCALLTYPE MultiDrawIndexedIndirectCount(UINT, ID3D11Buffer*, UINT, ID3D11Buffer*, UINT, UINT) = 0;
+            virtual void STDMETHODCALLTYPE SetDepthBoundsTest(BOOL, FLOAT, FLOAT) = 0;
+            virtual void STDMETHODCALLTYPE SetBarrierControl(UINT) = 0;
+        };
+        constexpr GUID kIIDDxvkExtContext{ 0xfd0bca13, 0x5cb6, 0x4c3a, { 0x98, 0x7e, 0x47, 0x50, 0xde, 0x2c, 0xa7, 0x91 } };
+        IDxvkExtContext* g_dxvkExt = nullptr;
+        void DepthBounds(bool a_on)
+        {
+            if (!g_dxvkExt || a_on == g_boundsOn) return;
+            g_dxvkExt->SetDepthBoundsTest(a_on ? TRUE : FALSE, a_on ? 1e-6f : 0.0f, 1.0f);
+            g_boundsOn = a_on;
+        }
+
         using ClearDsvFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11DepthStencilView*, UINT, FLOAT, UINT8);
         ClearDsvFn g_clearDsvOld = nullptr;
         ID3D11Texture2D* g_maskDepth = nullptr;
@@ -1859,7 +1891,10 @@ namespace ngvr
             static int s_logged = 0;
             if (s_logged < 4) { ++s_logged; REX::INFO("mask: right eye cleared the main depth (clear {} this eye), flags {} depth {} stencil {}", g_maskClears + 1, a_flags, a_depth, a_stencil); }
             if (!(a_flags & D3D11_CLEAR_DEPTH)) return;   // 1.11.240 clears the stencil alone a second time, which leaves the mask
-            if (g_maskClears++ == 0 && MakeMaskDepth(main)) g_context->CopyResource(main, g_maskDepth);
+            if (g_maskClears++ == 0 && MakeMaskDepth(main)) {
+                g_context->CopyResource(main, g_maskDepth);
+                if (g_boundsThisEye) DepthBounds(true);   // from here to the right eye's copy, every draw with a depth target skips depth 0
+            }
         }
         void InstallClearDsvHook()
         {
@@ -1870,7 +1905,13 @@ namespace ngvr
             vtable[53] = reinterpret_cast<void*>(&HookedClearDsv);
             REX::W32::VirtualProtect(&vtable[53], sizeof(void*), oldProtect, &oldProtect);
             g_maskHooked = true;
-            REX::INFO("mask: [Debug] fMaskRightEye {}: the right eye's world is masked in odd GPU timer windows", GetSettings().maskRightEye);
+            if (GetSettings().maskDepthBounds) {
+                const HRESULT hr = g_context->QueryInterface(kIIDDxvkExtContext, reinterpret_cast<void**>(&g_dxvkExt));
+                g_boundsAvailable = SUCCEEDED(hr) && g_dxvkExt;
+                REX::INFO("mask: DXVK's extension context {}", SUCCEEDED(hr) && g_dxvkExt ? "found: windows 1, 4, 7... masked, 2, 5, 8... masked with the depth bounds test, over every depth target" : "NOT found");
+            } else {
+                REX::INFO("mask: [Debug] fMaskRightEye {}: the right eye's world is masked in odd GPU timer windows", GetSettings().maskRightEye);
+            }
         }
 
         // [Debug] bTracePasses: for each stage of the right eye's world, and its image-space pass, what the draws have bound. A pass could only
