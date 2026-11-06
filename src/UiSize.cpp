@@ -147,6 +147,8 @@ namespace ngvr::uisize
             auto* h = RE::GetINISetting("uPipboyTargetHeight:Display");
             if (!w || !h) { REX::WARN("pipboy: uPipboyTargetWidth or uPipboyTargetHeight:Display not found; [Pipboy] fScreenScale is ignored"); return; }
             const auto w0 = w->GetUInt(), h0 = h->GetUInt();
+            // The compiled-in defaults (read from the exe's settings). Anything else is a size someone chose, or one NGVR leaked into the prefs.
+            if (w0 != 876 || h0 != 700) REX::WARN("pipboy: the prefs give its screen as {}x{}, not the game's 876x700, and fScreenScale multiplies that", w0, h0);
             const auto w1 = static_cast<std::uint32_t>(static_cast<float>(w0) * scale + 0.5f), h1 = static_cast<std::uint32_t>(static_cast<float>(h0) * scale + 0.5f);
             hands::KeepOutOfPrefs(w);
             hands::KeepOutOfPrefs(h);

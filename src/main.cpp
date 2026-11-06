@@ -147,6 +147,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     ngvr::InitHeadset();
     ngvr::dlss::Init();   // Streamline asks to start before the game's D3D calls
     ngvr::shaderpatch::Install();
+    ngvr::hands::InstallPrefsGuard();   // before anything changes a game setting
     ngvr::uisize::Install();
     ngvr::InstallRenderTargetHooks();
     ngvr::InstallInputHooks();

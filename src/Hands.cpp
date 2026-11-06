@@ -407,6 +407,17 @@ namespace ngvr::hands
         }
     }
 
+    // SettingCollection's slot 8 is WriteSettings. In from plugin load: the game can write its prefs during startup, 10 s in on 2026-11-06,
+    // before GameDataReady, and it did with [Pipboy] fScreenScale's sizes in them when this went in at GameDataReady.
+    void InstallPrefsGuard()
+    {
+        static REL::THookVFT<bool(void*)> hook{ "INIPrefSettingCollection::WriteSettings", REL::Offset{ RE::VTABLE::INIPrefSettingCollection[0].offset() }, 8, &HookedWritePrefs };
+        if (g_writePrefsHook) return;
+        g_writePrefsHook = &hook;
+        hook.Init();
+        REX::INFO("camera: prefs write hook {}", hook.Enable() ? "installed" : "FAILED");
+    }
+
     void KeepOutOfPrefs(RE::Setting* a_setting)
     {
         if (!a_setting) return;
@@ -459,13 +470,6 @@ namespace ngvr::hands
                 }
                 REX::INFO("camera: ambient occlusion off");
             }
-        }
-        {
-            // SettingCollection's slot 8 is WriteSettings. Always in: settings can be changed later, such as the cursor's by the laser.
-            static REL::THookVFT<bool(void*)> hook{ "INIPrefSettingCollection::WriteSettings", REL::Offset{ RE::VTABLE::INIPrefSettingCollection[0].offset() }, 8, &HookedWritePrefs };
-            g_writePrefsHook = &hook;
-            hook.Init();
-            REX::INFO("camera: prefs write hook {}, {} settings kept out so far", hook.Enable() ? "installed" : "FAILED", g_kept.size());
         }
         LoadGrips();
         const auto& s = GetSettings();
