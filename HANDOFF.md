@@ -1202,6 +1202,8 @@ GPU at DLSS Quality, borrowing in odd windows (`bBorrowAlternate`, run `borrowD`
 | forward | 0.61 | 0.17 |
 | s4130 | 0.39 | 0.34 |
 
+At the user's own settings, DLAA at the same eye, so a 3149x3432 render with `fSharpen=1` (run `userA`, one window each, so rough): frame 29.36 to 26.59 ms, right world 8.12 to 4.97. The mask is 0.59 and the compose 0.26 at that size.
+
 **Picture, DLSS off.** Runs `borrowB` (on) and `borrowC` (off). Wind in the grass and trees and moving shadows make two runs differ by 5.97 on the left eye alone, so only still pixels are scored. Still means the left eye's own difference between the runs stays under 3 over ±120 columns and ±8 rows (`tools/borrowdiff.py`). These runs' mask was saved 800 pixels wide and scaled back up, so its edges are approximate; `testrun.sh` now keeps it full size.
 
 | Still pixels of the right eye | Share of the eye | Mean of 255 | Over 8 | Over 16 |
@@ -1214,12 +1216,26 @@ GPU at DLSS Quality, borrowing in odd windows (`bBorrowAlternate`, run `borrowD`
 - **No halo where drawn meets borrowed**, despite depth 0 in borrowed pixels during s4130's dispatches. Across the zone's top edge, the signed difference by row is flat, -0.5 to -1.2 on both sides.
 - In a head-yaw sweep, ±30° at 60°/s (`tools/t/headsweep.py yaw`, runs `borrowF` and `borrowG`), DLSS Quality's right eye shows no trails or ghosting on the tree or the houses.
 
+Open: the drawn still pixels' 1.89% over 8, against the left eye's 0%. Likely the coarse mask calling edge pixels drawn, not explained. The next pair of runs, with the mask full size, settles it.
+
 Not done or not measured:
 - the headset
 - a gun raised
 - an interior
 - water or glass in the borrowed area: forward in borrowed pixels is the left eye's, placed at the opaque depth behind it
 - the stencil in borrowed pixels, which is 0 where the left's might be 1 or 129: image-space's 9 stencil draws could differ there, and the diff didn't show it
+- an interior: at the Vault 81 entry the right eye is broken without borrowing (below), so there's nothing true to compare with
+
+**The right eye is nearly black at the Vault 81 entry, borrowing or not. Found 2026-11-06, open.** Fake headset, 3149x3432, DLSS off, `coc Vault81Entry`. Without borrowing the right eye is missing the big light on the cave's ceiling and walls; fog and the small lamps are there. Means of 255:
+
+| Run | Frame dumped | Left eye | Right eye |
+|---|---|---|---|
+| `vaultC`, borrowing off | 600 | 44.5 | 4.6 |
+| `vaultE`, borrowing off | 1800 | 44.6 | 4.7 |
+| `vaultF`, borrowing off, `bSunShadowsOnce=0` | 600 | 44.4 | 4.5 |
+| `vaultD`, borrowing on | 1800 | 35.1 | 30.9 |
+
+So it isn't the eye adaptation settling, and it isn't the sun's shadows shared. With borrowing on, 86% of the right eye is the left eye's lighting. The pixels it draws for itself, such as the hand zone, are dark as before. The left eye is darker then too, which suggests the exposure is shared between the eyes and each eye's image-space moves it. Not known: when it started, whether other interiors do it, the headset. Sanctuary's eyes match: 72.2 and 69.7.
 
 Ways to save more:
 - The zone is wide because `fBorrowFirstPersonNear` is 0.1 m. The controllers' real distance would narrow it.
