@@ -63,6 +63,7 @@ namespace ngvr
         bool        traceUiBinds = false;  // [Debug] what the UI binds after the world, once, at iDumpFrame
         bool        traceGpu = false;      // [Debug] GPU milliseconds for each stretch of a stereo frame, in the log
         bool        traceWaits = false;    // [Debug] what the render thread blocks on, by return address, in the log
+        bool        traceCull = false;     // [Debug] the frustum the camera holds and the one the cell cull reads, in the log
         bool        traceD3dCalls = false; // [Debug] D3D calls a frame on the immediate context, by method, and how buffers are mapped, in the log
         std::string pixelTrace;            // [Debug] eye,x,y,frames: one pixel's history through one eye after that many frames, in the log
         std::string skipStage;             // [Debug] a stage named by bTraceStages to leave undrawn, to find what paints what; needs bTraceStages

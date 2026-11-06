@@ -415,6 +415,145 @@ namespace ngvr
             return *flag.get();
         }
 
+        // [Debug] bTraceCull. FUN_1417fe9e0 (Address Library 2276370) takes a camera and builds cull planes from its frustum at +0x160 and its
+        // world transform at +0x70; the main loop's cull functions 2317489 and 2317490 call it from these seven places (re/text.asm). Also
+        // sampled: the camera between renders, after ApplyEye(-1), and as the frame's render starts, after the game's own Begin.
+        namespace culltrace
+        {
+            struct Range
+            {
+                std::uint32_t n = 0, otherCamera = 0;
+                float topMin = 1e9f, topMax = -1e9f, bottomMin = 1e9f, bottomMax = -1e9f;
+            };
+            constexpr std::uintptr_t kSites[]{ 0x21bc2f7, 0x21bc3af, 0x21bc706, 0x21bc7d2, 0x21bcb5c, 0x21bcb72, 0x21bcc5e };
+            constexpr int kSiteCount = static_cast<int>(std::size(kSites));
+            constexpr int kPoints = 2 + kSiteCount;   // 0 between renders, 1 as a render starts, then the sites
+            Range g_range[2][kPoints];
+            std::uint32_t g_frames[2]{};
+            std::mutex g_lock;
+            std::atomic<bool> g_pipboy{ false };
+            REL::THook<std::uint64_t(void*, RE::NiCamera*)>* g_hooks[kSiteCount]{};
+
+            void Note(int a_point, const RE::NiCamera* a_cam)
+            {
+                if (!a_cam) return;
+                const auto& f = a_cam->viewFrustum;
+                std::scoped_lock lock{ g_lock };
+                auto& r = g_range[g_pipboy.load() ? 1 : 0][a_point];
+                ++r.n;
+                if (a_cam != RE::Main::WorldRootCamera()) ++r.otherCamera;
+                r.topMin = std::min(r.topMin, f.top);
+                r.topMax = std::max(r.topMax, f.top);
+                r.bottomMin = std::min(r.bottomMin, f.bottom);
+                r.bottomMax = std::max(r.bottomMax, f.bottom);
+            }
+
+            template <int N>
+            std::uint64_t Hooked(void* a_planes, RE::NiCamera* a_cam)
+            {
+                Note(2 + N, a_cam);
+                return (*g_hooks[N])(a_planes, a_cam);
+            }
+
+            bool PipboyOpen()
+            {
+                auto* uiSingleton = RE::UI::GetSingleton();
+                if (!uiSingleton) return false;
+                for (const auto& m : uiSingleton->menuStack) { if (m && m->menuName == "PipboyMenu") return true; }
+                return false;
+            }
+
+            // At the start of each world render, before NGVR moves the camera.
+            void RenderStarts()
+            {
+                if (!GetSettings().traceCull) return;
+                const bool open = PipboyOpen();
+                g_pipboy = open;
+                {
+                    std::scoped_lock lock{ g_lock };
+                    ++g_frames[open ? 1 : 0];
+                }
+                Note(1, RE::Main::WorldRootCamera());
+                static std::uint32_t s_frames = 0;
+                if (++s_frames < 600) return;
+                s_frames = 0;
+                std::scoped_lock lock{ g_lock };
+                for (int p = 0; p < 2; ++p) {
+                    if (!g_frames[p]) continue;
+                    std::string line;
+                    for (int i = 0; i < kPoints; ++i) {
+                        const auto& r = g_range[p][i];
+                        if (!r.n) continue;
+                        const auto name = i == 0 ? std::string{ "between" } : i == 1 ? std::string{ "start" } : std::format("{:x}", 0x140000000 + kSites[i - 2]);
+                        line += std::format("; {} x{} top {:.3f}..{:.3f} bottom {:.3f}..{:.3f}", name, r.n, r.topMin, r.topMax, r.bottomMin, r.bottomMax);
+                        if (r.otherCamera) line += std::format(" ({} another camera)", r.otherCamera);
+                    }
+                    REX::INFO("culltrace: Pip-Boy {}, {} renders{}", p ? "open" : "closed", g_frames[p], line);
+                }
+                for (auto& row : g_range) std::ranges::fill(row, Range{});
+                std::ranges::fill(g_frames, 0u);
+            }
+
+            void Install()
+            {
+                if (!GetSettings().traceCull) return;
+                static REL::THook<std::uint64_t(void*, RE::NiCamera*)> h0{ "cull planes 0", REL::Offset{ kSites[0] }, 0, &Hooked<0> };
+                static REL::THook<std::uint64_t(void*, RE::NiCamera*)> h1{ "cull planes 1", REL::Offset{ kSites[1] }, 0, &Hooked<1> };
+                static REL::THook<std::uint64_t(void*, RE::NiCamera*)> h2{ "cull planes 2", REL::Offset{ kSites[2] }, 0, &Hooked<2> };
+                static REL::THook<std::uint64_t(void*, RE::NiCamera*)> h3{ "cull planes 3", REL::Offset{ kSites[3] }, 0, &Hooked<3> };
+                static REL::THook<std::uint64_t(void*, RE::NiCamera*)> h4{ "cull planes 4", REL::Offset{ kSites[4] }, 0, &Hooked<4> };
+                static REL::THook<std::uint64_t(void*, RE::NiCamera*)> h5{ "cull planes 5", REL::Offset{ kSites[5] }, 0, &Hooked<5> };
+                static REL::THook<std::uint64_t(void*, RE::NiCamera*)> h6{ "cull planes 6", REL::Offset{ kSites[6] }, 0, &Hooked<6> };
+                REL::THook<std::uint64_t(void*, RE::NiCamera*)>* all[]{ &h0, &h1, &h2, &h3, &h4, &h5, &h6 };
+                int ok = 0;
+                for (int i = 0; i < kSiteCount; ++i) { g_hooks[i] = all[i]; all[i]->Init(); ok += all[i]->Enable() ? 1 : 0; }
+                REX::INFO("culltrace: {} of {} cull plane hooks installed", ok, kSiteCount);
+            }
+        }
+
+        // Between renders the game culls what's in the cells from the camera's frustum (the main loop's cull and the worker jobs read it straight off the camera),
+        // and everything it drops is gone from both eyes. So it holds all they can see. With the game's own, about 80 by 50 degrees, looking up by 25 lost the ground.
+        // Near and far stay as the game set them.
+        void PutWholeView(RE::NiCamera* a_cam)
+        {
+            const auto& s = GetSettings();
+            auto* hs = GetHeadset();
+            if (!a_cam || !hs || !s.cullWholeView || !s.useEyeFrustum) return;
+            const auto& l = hs->Eye(0);
+            const auto& r = hs->Eye(1);
+            const auto view = math::WholeView(math::EyeTangentsFromRaw(l.left, l.right, l.top, l.bottom), math::EyeTangentsFromRaw(r.left, r.right, r.top, r.bottom), s.cullMargin);
+            a_cam->viewFrustum.left = view.left;
+            a_cam->viewFrustum.right = view.right;
+            a_cam->viewFrustum.top = view.up;
+            a_cam->viewFrustum.bottom = view.down;
+        }
+
+        // While a menu pauses the game, Main::OnIdle (2228917) takes a path that sets the camera's FOV every frame outside VATS: FUN_1421c8cc0 (2317601) on
+        // the world root (Address Library 2698065), called at 0x140c3408c and 0x140c34531 (re/text.asm). That rebuilds the whole frustum from the game's FOV,
+        // and the same path then culls the cells (0x140c345f7) from it. [Debug] bTraceCull with the Pip-Boy open: the cull read the game's 0.472 every frame
+        // while the camera held the whole view between renders, and the ground went below 25 degrees, as before bCullWholeView. So the whole view goes back on.
+        REL::THook<void(void*, float, void*, void*, bool)>* g_idleFovHooks[2]{};
+        template <int N>
+        void HookedIdleFov(void* a_root, float a_fov, void* a_3, void* a_4, bool a_5)
+        {
+            (*g_idleFovHooks[N])(a_root, a_fov, a_3, a_4, a_5);
+            if (!g_stereoFrame) return;   // the last render was flat: the game's own view is right
+            PutWholeView(RE::Main::WorldRootCamera());
+            if (static bool s_logged[2]{}; !s_logged[N]) {
+                s_logged[N] = true;
+                REX::INFO("stereo: the game set the camera's FOV from its idle loop ({}), and the whole view went back on for the cull", N ? "0x140c34531" : "0x140c3408c");
+            }
+        }
+        void InstallIdleFovHooks()
+        {
+            if (!GetSettings().cullWholeView) return;
+            static REL::THook<void(void*, float, void*, void*, bool)> h0{ "Main::OnIdle FOV set 1", REL::Offset{ 0xc3408c }, 0, &HookedIdleFov<0> };
+            static REL::THook<void(void*, float, void*, void*, bool)> h1{ "Main::OnIdle FOV set 2", REL::Offset{ 0xc34531 }, 0, &HookedIdleFov<1> };
+            g_idleFovHooks[0] = &h0; g_idleFovHooks[1] = &h1;
+            h0.Init(); h1.Init();
+            REX::INFO("stereo: idle-loop FOV hooks {} {}", h0.Enable() ? "ok" : "FAILED", h1.Enable() ? "ok" : "FAILED");
+        }
+
         // Moves the camera root to the eye (the headset's eye-to-head offset, in the root's own axes) and sets the
         // NiCamera's frustum to the eye's projection. a_eye < 0 restores the head.
         void ApplyEye(int a_eye)
@@ -426,18 +565,7 @@ namespace ngvr
             if (a_eye < 0) {
                 root->local = g_headLocal;
                 nicam->viewFrustum = g_headFrustum;
-                // Between renders the game culls what's in the cells from this frustum (the main loop's cull and the worker jobs read it straight off the camera),
-                // and everything it drops is gone from both eyes. So it holds all they can see. With the game's own, about 80 by 50 degrees, looking up by 25 lost the ground.
-                if (const auto& s = GetSettings(); s.cullWholeView && s.useEyeFrustum) {
-                    auto* hs = GetHeadset();
-                    const auto& l = hs->Eye(0);
-                    const auto& r = hs->Eye(1);
-                    const auto view = math::WholeView(math::EyeTangentsFromRaw(l.left, l.right, l.top, l.bottom), math::EyeTangentsFromRaw(r.left, r.right, r.top, r.bottom), s.cullMargin);
-                    nicam->viewFrustum.left = view.left;
-                    nicam->viewFrustum.right = view.right;
-                    nicam->viewFrustum.top = view.up;
-                    nicam->viewFrustum.bottom = view.down;
-                }
+                PutWholeView(nicam);
                 std::copy_n(g_headFirstPerson, 3, FirstPersonCameraPosition());
             } else {
                 auto* hs = GetHeadset();
@@ -750,6 +878,7 @@ namespace ngvr
             ++g_worldFrames;
             g_worldThread = REX::W32::GetCurrentThreadId();
             if (g_worldFrames == 1) DebugGameLoaded();   // a new game from the console sends no load message
+            culltrace::RenderStarts();
             if (const auto& s = GetSettings(); s.dumpFrame > 0 && g_worldFrames == static_cast<std::uint64_t>(s.dumpFrame)) {
                 g_dumpPending = true;
                 if (auto* player = RE::PlayerCharacter::GetSingleton()) {
@@ -947,6 +1076,7 @@ namespace ngvr
             if (g_stereoFrame) {
                 CopyWorldTargetTo(g_eyeTex[1], g_eyeValid[1], 1);
                 ApplyEye(-1);
+                if (GetSettings().traceCull) culltrace::Note(0, RE::Main::WorldRootCamera());
                 g_tImage1.add(Ms(g_tImageStart, std::chrono::steady_clock::now()));
                 // Does the game's update run alongside the world's render? Poses written here race with it if so.
                 static std::uint32_t s_frames = 0, s_overlapped = 0, s_cameraOverlapped = 0;
@@ -1730,6 +1860,8 @@ namespace ngvr
             hook2.Init();
             REX::INFO("stereo: Imagespace call hook {}", hook2.Enable() ? "installed" : "FAILED");
             InstallSunShadowHooks();
+            InstallIdleFovHooks();
+            culltrace::Install();
             if (GetSettings().dumpFrame > 0) {
                 static REL::THook<void()> p0{ "probe0", REL::Offset{ kProbeSites[0] }, 0, &HookedProbe<0> };
                 static REL::THook<void()> p1{ "probe1", REL::Offset{ kProbeSites[1] }, 0, &HookedProbe<1> };
