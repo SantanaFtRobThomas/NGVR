@@ -10,7 +10,8 @@ by session), `tools/` (launcher, Address Library reader), `src/` (the plugin), `
 - Pure decisions go in `*Logic.h` headers with a test in `tests/`; game and Windows glue stays in the `.cpp`.
 - Every tunable is a setting: a code default in `src/Config.h`, read in `Config.cpp`, documented in `NGVR.ini`.
 - Never copy from unlicensed references (F4SEVR, fnvvr, Neanka/f4sevr): addresses only. GPL-3.0 sources may be ported
-  with attribution in the file header.
+  with attribution in the file header. Anything taken from FRIK, ROCK or PAPER gets a row in `docs/UPSTREAM.tsv` with the
+  upstream commit (see "Keeping up with FRIK, ROCK and PAPER").
 - Commit each finished change with what and why. Don't push without being asked.
 - Restore any user file changed for a test (the installed `NGVR.ini` is the user's once they've edited it).
 
@@ -581,6 +582,20 @@ In the eye's picture at that pose, with it off, a second dark sleeve lay over th
 
 `fSelfieMetres` moves the view away from the body (`SelfieOf`) and shows the head, which is how every picture of the body here was taken. In other camera states the head parts and weapon are restored, and the model is culled again for the states that stay inside (`kIronSights`, `kFurniture`, `kMount`, `kBleedout`, `kDialogue`).
 
+**FRIK's arms (`[Hands] bFrikArms`, `ArmLogic.h`, off by default, on in the user's installed INI).** Ported from FRIK's `Skeleton::solveArmToHandWorldTarget` at 0a2a61d, so the header says GPL-3.0-only. Two things change. The collarbone turns so the shoulder follows a hand held out: from half the arm's length away, up to `fArmShoulderReach` of the length by 1.35 lengths, less of it downwards. And the elbow's way comes from the wrist's turn and where the hand is against the body (behind it, across the chest, raised), instead of the fixed `fElbowOut`, `fElbowBack` and `fElbowDown`. The wrist's turn is smoothed by `fArmTwistRetention` a 90 Hz frame, the same at any rate. Laying the bones on those joints is still `PoseArm`'s. It runs where an arm is solved from its own shoulder: the body's arms in `Body.cpp`, and the first-person arm in `Hands.cpp` when it isn't folded. Each place keeps its own smoothing (`hands::ArmIk`), since `PoseArm` runs up to three times an arm a frame. The first-person arm still lies along the body's (`bFirstPersonArmFollows`). The collarbone starts from its rest each frame (`Arm::collarAtRest`), since nothing else puts the body's back. FRIK's distances of 10 to 60 units aren't scaled to the body, as in FRIK (`fArmZoneScale` if they need to be). Not ported: FRIK's forearm twist weights, its upper-arm twist bone, hand damping and its own arm length setting (`fArmScale` does that here).
+
+Fake headset, a selfie, `bDumpBody=1`, runs `fa00` to `fa41`. The right elbow from the shoulder, in the body's right, forward and up, in units, read back from the drawn bones; the left was its mirror to 0.1 in every pose:
+
+| Pose | NGVR's elbow | Bent | FRIK's elbow | Bent | Shoulder reached |
+|---|---|---|---|---|---|
+| Hands low in front | (7.4 2.7 -16.1) | 74 | (13.1 3.7 -11.8) | 80 | 1.5 |
+| Across the chest | (-4.0 12.9 -11.8) | 84 | (2.9 17.3 4.0) | 89 | 1.2 |
+| Overhead | (11.7 12.0 6.6) | 78 | (5.0 -2.8 17.0) | 86 | 1.8 |
+| Reaching out, hand 50 units off | (1.6 17.8 2.3) | 1 | (3.3 21.9 4.4) | 10 | 5.4 |
+| Low at the side | (1.3 -12.3 -13.0) | 114 | (11.7 -12.4 -5.6) | 114 | 0.1 |
+
+In all ten the hand was 0.0 from its target and the first-person elbow 0.0 from the body's. `shots/t/frik-arms.png` has the pictures, NGVR left and FRIK right. Overhead, FRIK's elbows go up beside the head where NGVR's stuck out forward at shoulder height. Across the chest, FRIK lifts the elbows to shoulder height, its rule for hands in front of the chest. Low at the side, FRIK bows the elbows out where NGVR's hung back. Reaching out, NGVR's arm went straight and stretched; FRIK's shoulder came forward and the elbow kept its 10-degree floor. The fake controllers point where the pose says with no roll, which isn't how a wrist sits, and FRIK's elbow follows the wrist, so the headset is the real test. The cost isn't measured.
+
 **Fingers (`PoseFingers` in `Hands.cpp`, `HandPoseData.h`).** The trigger closes the index, the grip the other three, and where the thumb rests sets the thumb. A hand holding a weapon keeps the animation's fingers. A turn relative to the animation doesn't work: the first-person idle pose is half closed and changes as soon as the game starts another animation (holding LT raises the fists, for one), so a released hand stayed closed. The poses are absolute, a slerp between FRIK's open and closed rotation for each of the 30 bones (GPL-3.0, attributed in `HandPoseData.h`), with FRIK's touch thresholds (`FingerCurl`, `ThumbCurl`). Capacitive touch isn't proven, since a fake controller has none. When checking a picture, hold the hand edge-on or use `RA65,40,...`: from some angles the thumb sits exactly in front of the index, which looks as if the index doesn't move.
 
 **Power armor.** The third-person skeleton changes to 144 bones with its eyes at 141 units instead of 120, and the first-person tree is rebuilt, still at 111. Three things follow:
@@ -607,6 +622,16 @@ To test: `sLoadedCommands=fw 2B52A; player.placeatme 1D9046` (`153392` for raide
 To test: draw with a trigger pull first, since `player.equipitem` doesn't draw, and a grip pressed before that goes to the game, which opened VATS while the left grip was LB. `th3` in the session's scratchpad: rifle level, left hand 25 cm along the barrel, `L4`, then move the left hand: the gun followed it left and up, a shot went where it pointed, and letting go returned it.
 
 **VATS has no button.** The left grip was LB, which is VATS in play, so it opened VATS whenever nothing was in reach. The user asked for that to stop (2026-11-06), so `sLeftGrip` is `None` by default, and VATS waits for its own design. When it last opened in the headset it showed a bright picture with its HUD on a grey panel and a long green line. LB's other jobs go with it, read from the control map embedded in the exe, whose contexts are numbered by the blank lines between them (VATS's own `Cancel` lands in context 13, `kVATS`, and `PrevPerk` in 23, `kLevelUpMenuPrevNext`): `LShoulder` in workshop mode (16), `PrevPage` in a book (8), `PrevPerk` in the level-up menu (23) and `LShoulder` for the virtual controller (3). The menus on the panel use the mouse, so they never saw it.
+
+### Keeping up with FRIK, ROCK and PAPER (`docs/UPSTREAM.tsv`, `tools/upstream.sh`)
+
+The user asked, 2026-11-06, whether to fork the three so they pull in updates and work with NGVR, or to take their code in. They're taken in, piece by piece. All three are FO4VR plugins: FRIK is built on CommonLibF4VR and F4VR-CommonFramework and works on FO4VR's own player nodes (the HMD and wand nodes, the room node) and VR-only addresses; ROCK runs inside FRIK's frame phases through FRIK's API v2.3; PAPER runs on ROCK. A fork that ran on flat 1.11.240 inside NGVR would replace the platform layer under all three, so almost every file would differ from upstream and every pull would conflict.
+
+What does the job of a fork instead: each project is a plain clone under `refs/` (`frik`, `rock`, `paper`, and `cf`, the framework; `refs/` is kept out of git by `.git/info/exclude`). `docs/UPSTREAM.tsv` has a row for each piece taken: the NGVR file, the project, the upstream path, the commit it came from, and whether it's code (the file carries the upstream notice), data or an idea written fresh. `tools/upstream.sh [-p] [NAME...]` fetches (deepening a shallow clone once) and lists, for every row, the upstream commits since the recorded one that touch that path, with a diff stat, or the whole diff with `-p`. Nothing merges by itself: read the change, port it into the NGVR file, move the row's commit on. Tested against an older recorded commit: it listed FRIK's three later arm solver commits, with their 5 insertions and 2 deletions.
+
+Licences. FRIK is GPL-3.0 with no "or later" (README and LICENSE), ROCK and PAPER say GPL-3.0-only, and F4VR-CommonFramework's LICENSE is GPL-3.0. A ported file says it's GPL-3.0-only in its header, and the released whole is GPL-3.0 (PLAN section 3). NGVR has no README yet; when it gets one, it needs to say so.
+
+FRIK's per-weapon offsets (`data/config/weapons_offsets`, 66 weapons, plus 34 for the off hand, and power armor and left-handed variants) are the weapon's local in the hand, the same thing as the animation's hold NGVR already reads. Against the hold survey under "Grips": the 10mm is 0.2 units off, the combat shotgun 0.2, the Fat Man 0.7, the survey's bolt action against FRIK's pipe bolt-action 1.6, the combat rifle 2.6 (positions only; the rotations aren't compared), and FRIK scales the 10mm to 0.865 and the pipe bolt-action to 0.886. So they're tuned holds rather than copies of the animation; whether they're worth having in NGVR, whose gun sits on the controller and the hand follows, is open.
 
 ### Hands in the physics world (phase 6, `Physics.cpp`, `PhysicsLogic.h`, `[Physics]`)
 
@@ -1320,7 +1345,7 @@ Open, in the order to take them:
 3. Phase 4: the gun on the controller, arms to the hands, shots from the muzzle, the HUD on the hands are done and seen in the headset, but only with faked
    controllers. Also done, the same way: grips per weapon with adjust mode, recoil on the gun, activating what the hand points at. The laser sight waits for phase 6's ray casts (NVVR's is off by default too). Left: the user's check of the grip angle, hand and wrist orientation, handedness,
    elbows, the HUD pieces' mounts, haptics, adjust mode's feel, the per-eye first-person frustum. Floating quest markers on the overlay are placed by the window's camera, so wrong in stereo.
-4. Phase 5, done with faked controllers: body, feet, lean, head, fingers, power armor, seated, every setting in `[Body]` and `[Hands]`. Left:
+4. Phase 5, done with faked controllers: body, feet, lean, head, fingers, power armor, seated, every setting in `[Body]` and `[Hands]`. FRIK's arm solve is in (`bFrikArms`), on in the user's INI for a look. Next for the body and grips, one at a time: the off hand on the gun where the game's animation holds it, with the animation's fingers (ROCK's idea: read `LArm_Hand` against `Weapon` before posing), then FRIK's body posture and hand damping. Left:
    stairs and slopes (foot height waits for phase 6's rays), an in-game way to set the body up (phase 8's settings menu), hiding the third-person
    hands' gloves in a selfie, capacitive thumb and finger touch on real controllers, power armor frames with parts missing, furniture, a head that looks like a cone in a selfie
    (brown taper with a dark band, no face, with `bHeadFollowsGaze` on or off; only seen in a selfie or with `bHideHead=0`, and normal in the game's own third person, so `bHeadFollowsGaze` isn't proven by a picture).
