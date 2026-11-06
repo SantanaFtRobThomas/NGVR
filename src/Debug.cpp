@@ -106,6 +106,28 @@ namespace ngvr
                 }
             }
         }
+        // Settings changed at their own times, as the menu changes them: "15:Body.bFrikPosture=1|20:Hands.bHandDamping=0".
+        static std::size_t s_settingAt = 0;
+        if (g_loadedEver && s_settingAt < s.timedSettings.size()) {
+            const std::string_view rest = std::string_view{ s.timedSettings }.substr(s_settingAt);
+            const auto colon = rest.find(':');
+            if (colon == std::string_view::npos) s_settingAt = s.timedSettings.size();
+            else {
+                float when = 0;
+                std::from_chars(rest.data(), rest.data() + colon, when);
+                if (std::chrono::duration<float>(std::chrono::steady_clock::now() - g_loadedTime).count() >= when) {
+                    const auto bar = rest.find('|');
+                    const std::string_view change = rest.substr(colon + 1, bar == std::string_view::npos ? std::string_view::npos : bar - colon - 1);
+                    s_settingAt = bar == std::string_view::npos ? s.timedSettings.size() : s_settingAt + bar + 1;
+                    const auto dot = change.find('.'), eq = change.find('=');
+                    REX::INFO("debug: at {} s, the setting {}", when, change);
+                    if (dot != std::string_view::npos && eq != std::string_view::npos && dot < eq)
+                        ApplySetting(change.substr(0, dot), change.substr(dot + 1, eq - dot - 1), change.substr(eq + 1));
+                    else REX::WARN("debug: '{}' isn't Section.key=value", change);
+                    if (s_settingAt >= s.timedSettings.size() && s.saveTimedSettings) SaveSettings();
+                }
+            }
+        }
         if (s.startupCommands.empty() && s.quitAfterSeconds <= 0) return;
         if (!g_started) {
             auto* ui = RE::UI::GetSingleton();

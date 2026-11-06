@@ -395,6 +395,8 @@ namespace ngvr
         bool        dumpHudMovie = false;  // the HUD movie's display tree into the log at each flipbook frame
         std::string watchActor;            // hex reference id, or nearest, logged once a second: where it is and its health
         std::string timedCommands;         // seconds since the game loaded:command, with | between them
+        std::string timedSettings;         // seconds since the game loaded:Section.key=value, with | between them, changed as the menu would
+        bool        saveTimedSettings = false;   // and then saved into NGVR.ini
         std::string laterCommands;         // a second batch, for what needs the first batch to have taken effect (equipping what was added)
         float       laterDelaySeconds = 6;
     };
@@ -404,6 +406,21 @@ namespace ngvr
     // Loads Data/F4SE/Plugins/NGVR.ini (next to the DLL). Missing file or keys keep the defaults.
     // Logs every value, where it came from, and any line it couldn't read.
     Settings LoadSettings();
+    // The settings now. A change makes a new set and the old one stays, so a reference is good for as long as it's held, but holding one
+    // through a change keeps the old values: take it again each frame.
     const Settings& GetSettings();
-    const std::vector<config::Record>& GetSettingRecords();
+    // Every setting the code reads, with its default, what it's set to and whether it takes effect only at a start. A copy: it changes as
+    // the settings do.
+    std::vector<config::Record> GetSettingRecords();
+    // Changes one setting while the game runs, given as it would be written in NGVR.ini. Every setting is read again with this one
+    // changed, and the new set replaces the old at once, so nothing reads half of it. False, and nothing changed, if there's no such
+    // setting or the value doesn't read as its type. Not written to the file until SaveSettings.
+    bool ApplySetting(std::string_view a_section, std::string_view a_key, std::string_view a_value);
+    // Writes the settings changed since NGVR.ini was read into it, each value in place, every comment kept. False if it couldn't, and
+    // then the file is as it was.
+    bool SaveSettings();
+    // Reads NGVR.ini again, dropping the changes not saved.
+    void RevertSettings();
+    // How many settings have changed since NGVR.ini was read or saved.
+    std::size_t ChangedSettings();
 }

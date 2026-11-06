@@ -4,8 +4,46 @@ namespace ngvr
 {
     namespace
     {
-        Settings                    g_settings;
-        std::vector<config::Record> g_records;
+        // Every set of settings published, kept for the life of the process: a reader takes the newest and may hold it through a frame
+        // while a newer one comes in. Each is a few kilobytes, and a new one comes only when a setting is changed.
+        std::mutex                                   g_settingsMutex;   // held by whoever makes a new set: a load, a change, a save
+        const Settings                               g_defaults{};
+        std::vector<std::unique_ptr<const Settings>> g_published;
+        std::atomic<const Settings*>                 g_current{ &g_defaults };
+        config::Values                               g_values;          // the file as read, with the changes since
+        std::vector<config::Record>                  g_records;
+        std::vector<std::string>                     g_changed;         // "Section.key" as the code spells it, changed since the file was read
+
+        // Settings read only as the game starts: hooks put in or not, render targets made at their size, game settings set once. A change to
+        // one is kept and saved, but takes a restart. From where each is read (Install*, Init, OnGameData, the render targets' creation).
+        constexpr std::string_view kAtLoad[] = {
+            "Activate.sHand", "Camera.bRecentreOnLoad", "Camera.fNearUnits", "DLSS.bEnable", "DLSS.bMipBias", "DLSS.fMipBias", "DLSS.fRenderFraction",
+            "DLSS.iLogLevel", "DLSS.sFolder", "DLSS.sMode", "Debug.bBorrowAlternate", "Debug.bFakeHeadset", "Debug.bLogConsole", "Debug.bMaskDepthBounds",
+            "Debug.bTraceCull", "Debug.bTraceD3dCalls", "Debug.bTraceDepth", "Debug.bTraceGpu", "Debug.bTracePasses", "Debug.bTraceStages",
+            "Debug.bTraceTaa", "Debug.bTraceUiBinds", "Debug.bTraceWaits", "Debug.fMaskRightEye", "Debug.iDumpFrame", "Debug.sPixelTrace",
+            "Debug.sSkipStage", "Game.bPhysicsStepPerFrame", "Game.bUntieSpeedFromFPS", "Game.sGameSettings", "General.bEnabled", "General.iLogLevel",
+            "Hands.bEnabled", "Hands.bViewRecoil", "Input.bEnabled", "Laser.bEnabled", "Pipboy.bScreenEffects", "Pipboy.fScreenScale",
+            "Reload.bEnabled", "Stereo.bAmbientOcclusion", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
+            "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bScreenSpaceReflections", "Stereo.bZPrePass",
+            "Stereo.fRenderScale", "Stereo.iEyeHeight", "Stereo.iEyeWidth", "UI.bNoMenuBlur", "UI.bUiOwnDepth", "UI.fUiMipBias", "UI.iUiWidth",
+            "VR.bEnabled", "VR.bRequireHeadset", "VR.sBackend", "Workshop.bLog", "Workshop.bNoObjectLimit",
+        };
+
+        bool Named(const config::Record& a_rec, std::string_view a_section, std::string_view a_key)
+        {
+            return config::lower(a_rec.section) == config::lower(a_section) && config::lower(a_rec.key) == config::lower(a_key);
+        }
+
+        // Under g_settingsMutex.
+        void Publish(Settings a_settings, std::vector<config::Record> a_records)
+        {
+            for (auto& rec : a_records)
+                for (const auto name : kAtLoad)
+                    if (const auto dot = name.find('.'); Named(rec, name.substr(0, dot), name.substr(dot + 1))) rec.atLoad = true;
+            g_records = std::move(a_records);
+            g_published.push_back(std::make_unique<const Settings>(std::move(a_settings)));
+            g_current.store(g_published.back().get(), std::memory_order_release);
+        }
 
         std::filesystem::path IniPath()
         {
@@ -524,6 +562,8 @@ namespace ngvr
             s.watchActor = r.getString("Debug", "sWatchActor", s.watchActor);
             s.laterCommands = r.getString("Debug", "sLaterCommands", s.laterCommands);
             s.timedCommands = r.getString("Debug", "sTimedCommands", s.timedCommands);
+            s.timedSettings = r.getString("Debug", "sTimedSettings", s.timedSettings);
+            s.saveTimedSettings = r.getBool("Debug", "bSaveTimedSettings", s.saveTimedSettings);
             s.laterDelaySeconds = r.getFloat("Debug", "fLaterDelaySeconds", s.laterDelaySeconds);
             return s;
         }
@@ -536,6 +576,7 @@ namespace ngvr
 
     Settings LoadSettings()
     {
+        std::scoped_lock l(g_settingsMutex);
         config::Values values;
         const auto path = IniPath();
         if (std::ifstream in(path, std::ios::binary); in) {
@@ -548,17 +589,111 @@ namespace ngvr
         for (const auto& p : values.problems) REX::WARN("config: {}", p);
 
         config::Reader reader(values);
-        g_settings = Read(reader);
-        g_records = reader.records();
-        for (const auto& rec : g_records) {
+        Settings settings = Read(reader);
+        auto records = reader.records();
+        for (const auto& rec : records) {
             if (rec.parseError)
                 REX::WARN("config: [{}] {} = '{}' is not a {}; using {}", rec.section, rec.key, rec.valueText, rec.type, rec.defaultText);
             else
                 REX::INFO("config: [{}] {} = {}{}", rec.section, rec.key, rec.valueText, rec.fromFile ? "" : " (default)");
         }
-        return g_settings;
+        for (const auto name : kAtLoad) {
+            const auto dot = name.find('.');
+            if (std::none_of(records.begin(), records.end(), [&](const config::Record& r) { return Named(r, name.substr(0, dot), name.substr(dot + 1)); }))
+                REX::WARN("config: {} is listed as read at load, but there's no such setting", name);
+        }
+        g_values = std::move(values);
+        g_changed.clear();
+        Publish(settings, std::move(records));
+        return settings;
     }
 
-    const Settings& GetSettings() { return g_settings; }
-    const std::vector<config::Record>& GetSettingRecords() { return g_records; }
+    const Settings& GetSettings() { return *g_current.load(std::memory_order_acquire); }
+
+    std::vector<config::Record> GetSettingRecords()
+    {
+        std::scoped_lock l(g_settingsMutex);
+        return g_records;
+    }
+
+    bool ApplySetting(std::string_view a_section, std::string_view a_key, std::string_view a_value)
+    {
+        std::scoped_lock l(g_settingsMutex);
+        const auto known = std::find_if(g_records.begin(), g_records.end(), [&](const config::Record& r) { return Named(r, a_section, a_key); });
+        if (known == g_records.end()) {
+            REX::WARN("config: no [{}] {} to change", a_section, a_key);
+            return false;
+        }
+        const std::string was = known->valueText;
+        config::Values values = g_values;
+        values.set(a_section, a_key, std::string(config::trim(a_value)));
+        config::Reader reader(values);
+        Settings settings = Read(reader);
+        auto records = reader.records();
+        const auto rec = std::find_if(records.begin(), records.end(), [&](const config::Record& r) { return Named(r, a_section, a_key); });
+        if (rec == records.end() || rec->parseError) {
+            REX::WARN("config: [{}] {} = '{}' isn't a {}; left at {}", known->section, known->key, a_value, known->type, was);
+            return false;
+        }
+        // Copied out: Publish replaces g_records, which known points into.
+        const std::string section = rec->section, key = rec->key, now = rec->valueText;
+        const std::string name = section + "." + key;
+        if (std::find(g_changed.begin(), g_changed.end(), name) == g_changed.end()) g_changed.push_back(name);
+        g_values = std::move(values);
+        Publish(std::move(settings), std::move(records));
+        const bool atLoad = std::any_of(g_records.begin(), g_records.end(), [&](const config::Record& r) { return Named(r, section, key) && r.atLoad; });
+        REX::INFO("config: [{}] {} = {}, was {}{}", section, key, now, was, atLoad ? "; takes effect at the next start" : "");
+        return true;
+    }
+
+    bool SaveSettings()
+    {
+        std::scoped_lock l(g_settingsMutex);
+        if (g_changed.empty()) return true;
+        const auto path = IniPath();
+        std::string text;
+        if (std::ifstream in(path, std::ios::binary); in) text.assign(std::istreambuf_iterator<char>(in), {});
+        for (const auto& name : g_changed) {
+            const auto dot = name.find('.');
+            const std::string_view section = std::string_view(name).substr(0, dot), key = std::string_view(name).substr(dot + 1);
+            const auto* value = g_values.find(section, key);
+            auto next = config::WithValue(text, section, key, value ? *value : std::string{});
+            if (!next) {
+                REX::WARN("config: couldn't write [{}] {} = '{}' into {}; nothing saved", section, key, value ? *value : std::string{}, path.string());
+                return false;
+            }
+            text = std::move(*next);
+        }
+        auto temp = path;
+        temp += L".new";
+        {
+            std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+            out.write(text.data(), static_cast<std::streamsize>(text.size()));
+            if (!out) {
+                REX::WARN("config: couldn't write {}; nothing saved", temp.string());
+                return false;
+            }
+        }
+        std::error_code ec;
+        std::filesystem::rename(temp, path, ec);
+        if (ec) {
+            REX::WARN("config: couldn't replace {}: {}; nothing saved", path.string(), ec.message());
+            return false;
+        }
+        REX::INFO("config: saved {} changed setting(s) into {}", g_changed.size(), path.string());
+        g_changed.clear();
+        return true;
+    }
+
+    void RevertSettings()
+    {
+        REX::INFO("config: reading NGVR.ini again; changes not saved are dropped");
+        LoadSettings();
+    }
+
+    std::size_t ChangedSettings()
+    {
+        std::scoped_lock l(g_settingsMutex);
+        return g_changed.size();
+    }
 }

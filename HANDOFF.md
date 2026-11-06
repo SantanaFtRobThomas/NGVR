@@ -13,7 +13,10 @@ by session), `tools/` (launcher, Address Library reader), `src/` (the plugin), `
   with attribution in the file header. Anything taken from FRIK, ROCK or PAPER gets a row in `docs/UPSTREAM.tsv` with the
   upstream commit (see "Keeping up with FRIK, ROCK and PAPER").
 - Commit each finished change with what and why. Don't push without being asked.
-- Restore any user file changed for a test (the installed `NGVR.ini` is the user's once they've edited it).
+- Restore any user file changed for a test (the installed `NGVR.ini` is the user's once they've edited it). NGVR can save settings into
+  it while the game runs, so copy it just before each test run and put that copy back after, not an older backup. `testrun.sh` keeps
+  the INI it wrote and the INI the game left with the run (`NGVR.ini.before`, `NGVR.ini.after`).
+- A setting read only at start (an `Install*` or `Init`, `OnGameData`, the render targets' creation) goes in `kAtLoad` in `Config.cpp`.
 
 ## Building and running
 - `./build.sh [--install] [--debug] [--clean]`: CMake + Ninja + msvc-wine (`cmake/msvc-wine-x64.cmake`), spdlog fetched at
@@ -638,6 +641,17 @@ To test: `sLoadedCommands=fw 2B52A; player.placeatme 1D9046` (`153392` for raide
 To test: draw with a trigger pull first, since `player.equipitem` doesn't draw, and a grip pressed before that goes to the game, which opened VATS while the left grip was LB. `th3` in the session's scratchpad: rifle level, left hand 25 cm along the barrel, `L4`, then move the left hand: the gun followed it left and up, a shot went where it pointed, and letting go returned it.
 
 **VATS has no button.** The left grip was LB, which is VATS in play, so it opened VATS whenever nothing was in reach. The user asked for that to stop (2026-11-06), so `sLeftGrip` is `None` by default, and VATS waits for its own design. When it last opened in the headset it showed a bright picture with its HUD on a grey panel and a long green line. LB's other jobs go with it, read from the control map embedded in the exe, whose contexts are numbered by the blank lines between them (VATS's own `Cancel` lands in context 13, `kVATS`, and `PrevPerk` in 23, `kLevelUpMenuPrevNext`): `LShoulder` in workshop mode (16), `PrevPage` in a book (8), `PrevPerk` in the level-up menu (23) and `LShoulder` for the virtual controller (3). The menus on the panel use the mouse, so they never saw it.
+
+### Settings while the game runs (`Config.cpp`, `ConfigLogic.h`, the start of the menu)
+
+The menu needs settings that change while the game runs, and saving that doesn't spoil NGVR.ini. NGVR.ini was read once at load into one `Settings` that everything read through `GetSettings()`, on several threads.
+
+- **A change makes a new set.** `ApplySetting(section, key, value)` takes the value as it would be written in the file. It reads every setting again from the file's values with that one changed, through the same `Read` as a load, so clamps and defaults are the same. The new set replaces the old by one atomic pointer. Every set made is kept for the process's life, since a reader may hold one through a frame; each is a few kilobytes and a new one comes only with a change. A setting the code doesn't read, or a value that doesn't read as its type, is refused and logged, and nothing changes.
+- **Saving keeps the file as written.** `SaveSettings()` writes only the settings changed since the file was read. `config::WithValue` changes each value in place: the spacing, the comment after it, every comment line and the line endings stay. A setting the file doesn't have goes after the last setting of its section. A value that wouldn't read back as written, such as one with ` ;` in it, isn't written. The file is written beside itself and renamed over, so a failure leaves it as it was. `RevertSettings()` reads it again.
+- **Some settings only take effect at a start.** `kAtLoad` lists 60: hooks put in or not (`Hands.bEnabled`, `Reload.bEnabled`), render target sizes (`fRenderScale`, `DLSS.sMode`), game settings set once at game data (`bZPrePass`, `bAmbientOcclusion`), the headset. Found by where each setting is read; a setting used in both an `Install*` and a frame counts as at-load, since the hook isn't there to turn on. A change to one is kept and saved, logged as taking effect at the next start. A name in the list the code doesn't read is warned of at load. The rest are read each time they're used: no setting is kept in a static.
+- **`[Debug] sTimedSettings`** changes settings at their own times after the game loads, as the menu will, and `bSaveTimedSettings` saves them after the last.
+
+Run `live2`, fake headset: posture off, head 0.48 m down at 8 s, then `14:Body.bFrikPosture=1|16:Stereo.fRenderScale=0.9|17:Body.bNoSuchThing=1|18:Hands.fArmZoneScale=abc`, saved. The drawn hips were the off row of the posture table until 14 s, COM (0.0 -0.8 31.3), and the on row after, (0.0 -19.2 33.8), in the same run. `fRenderScale` was logged as taking effect at the next start. The unknown name and `abc` were refused. The saved file differed from the one the run started with in those two lines and nothing else. `live1` found the change's log line reading the records after the swap had freed them; it now copies the names first.
 
 ### Keeping up with FRIK, ROCK and PAPER (`docs/UPSTREAM.tsv`, `tools/upstream.sh`)
 

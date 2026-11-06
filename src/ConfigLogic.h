@@ -8,6 +8,7 @@
 #include <cctype>
 #include <charconv>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -70,7 +71,87 @@ namespace ngvr::config
             const auto it = entries.find(lower(section) + "." + lower(key));
             return it == entries.end() ? nullptr : &it->second;
         }
+
+        void set(std::string_view section, std::string_view key, std::string value) { entries[lower(section) + "." + lower(key)] = std::move(value); }
     };
+
+    // Where a line's comment starts, as Values::parse finds it: ';' or '#' at the start or after whitespace. The line's length if none.
+    inline std::size_t CommentStart(std::string_view a_line)
+    {
+        for (std::size_t c = 0; c < a_line.size(); ++c)
+            if ((a_line[c] == ';' || a_line[c] == '#') && (c == 0 || a_line[c - 1] == ' ' || a_line[c - 1] == '\t')) return c;
+        return a_line.size();
+    }
+
+    // The text of an INI file with one setting's value changed and everything else as it was: each line's spacing, its comment, the
+    // comment lines and the line endings. Every line that sets it is changed, since the last one read is the one that counts. A setting
+    // the file doesn't have goes after the last setting of its section, or in a new section at the end. Nothing if the value wouldn't
+    // read back as written: a line break in it, space at either end, or a ';' or '#' after a space.
+    inline std::optional<std::string> WithValue(std::string_view a_text, std::string_view a_section, std::string_view a_key, std::string_view a_value)
+    {
+        if (a_value.find_first_of("\r\n") != std::string_view::npos || trim(a_value) != a_value) return std::nullopt;
+        const std::string section = lower(trim(a_section)), key = lower(trim(a_key));
+        const std::string_view eol = a_text.find("\r\n") != std::string_view::npos ? "\r\n" : "\n";
+        std::string out;
+        out.reserve(a_text.size() + a_key.size() + a_value.size() + 8);
+        std::string current;
+        bool found = false, sawSection = false;
+        std::size_t insertAt = std::string::npos;   // in out: after the last line of the section's last setting, or its header
+        std::string_view text = a_text;
+        while (!text.empty()) {
+            const auto nl = text.find('\n');
+            const std::string_view whole = text.substr(0, nl == std::string_view::npos ? text.size() : nl + 1);
+            text.remove_prefix(whole.size());
+            std::string_view content = whole;
+            if (!content.empty() && content.back() == '\n') content.remove_suffix(1);
+            if (!content.empty() && content.back() == '\r') content.remove_suffix(1);
+            const std::string_view ending = whole.substr(content.size());
+            const std::size_t comment = CommentStart(content);
+            const std::string_view meaning = trim(content.substr(0, comment));
+            if (!meaning.empty() && meaning.front() == '[') {
+                if (const auto e = meaning.find(']'); e != std::string_view::npos) {
+                    current = lower(trim(meaning.substr(1, e - 1)));
+                    if (current == section) { sawSection = true; out.append(whole); insertAt = out.size(); continue; }
+                }
+            }
+            const auto eq = meaning.empty() ? std::string_view::npos : content.find('=');
+            if (current == section && eq != std::string_view::npos && eq < comment) {
+                if (lower(trim(content.substr(0, eq))) == key) {
+                    std::size_t begin = eq + 1, end = comment;
+                    while (begin < end && (content[begin] == ' ' || content[begin] == '\t')) ++begin;
+                    while (end > begin && (content[end - 1] == ' ' || content[end - 1] == '\t')) --end;
+                    if (begin == end) begin = end = eq + 1;   // no value: the new one goes straight after the '=', the spacing stays before the comment
+                    out.append(content.substr(0, begin));
+                    out.append(a_value);
+                    if (end == comment && comment < content.size()) out.push_back(' ');   // a comment needs a space before it
+                    out.append(content.substr(end));
+                    out.append(ending);
+                    found = true;
+                    insertAt = out.size();
+                    continue;
+                }
+                out.append(whole);
+                insertAt = out.size();
+                continue;
+            }
+            out.append(whole);
+        }
+        if (!found) {
+            const std::string line = std::string(trim(a_key)) + "=" + std::string(a_value) + std::string(eol);
+            if (sawSection) {
+                if (insertAt > 0 && out[insertAt - 1] != '\n') { out.insert(insertAt, eol); insertAt += eol.size(); }
+                out.insert(insertAt, line);
+            } else {
+                if (!out.empty() && out.back() != '\n') out.append(eol);
+                out.append("[" + std::string(trim(a_section)) + "]").append(eol).append(line);
+            }
+        }
+        Values check;
+        check.parse(out);
+        const auto* read = check.find(a_section, a_key);
+        if (!read || *read != a_value) return std::nullopt;
+        return out;
+    }
 
     inline bool parseBool(std::string_view v, bool& out)
     {
@@ -105,6 +186,7 @@ namespace ngvr::config
     {
         std::string section, key, type, defaultText, valueText;
         bool        fromFile = false, parseError = false;
+        bool        atLoad = false;   // read only as the game starts, so a change takes a restart
     };
 
     class Reader

@@ -18,7 +18,8 @@ pgrep -f '^Z:.*Fallout4\.exe' >/dev/null && { echo "the game is already running"
 # With no Steam client, Proton's steam.exe starts one inside the nested session and the game never comes up. After a reboot, start Steam first.
 pgrep -x steam >/dev/null || { echo "Steam isn't running: start it on the desktop first, as 'steam -silent'" >&2; exit 1; }
 cp NGVR.ini "$INI"
-restore_ini() { cp NGVR.ini "$INI"; }
+# The INI as the game left it is kept with the run, since NGVR can save settings into it (NGVR.ini.after, beside NGVR.ini.before).
+restore_ini() { [ -f "$OUT/NGVR.ini.before" ] && cp "$INI" "$OUT/NGVR.ini.after"; cp NGVR.ini "$INI"; }
 trap restore_ini EXIT
 set_key() {   # KEY or Section.KEY; a bare key found in more than one section stops the run, since it would change them all. So does a key NGVR.ini doesn't have, which sed would quietly skip.
     local v; v=$(printf '%s' "$2" | sed -e 's/[\\&|]/\\&/g')   # a value may hold | or &, which sed below would read as its own
@@ -36,6 +37,7 @@ set_key sLoadedCommands 'fw 2B52A'
 set_key fQuitAfterSeconds 40
 set_key iDumpFrame 600
 for kv in "$@"; do set_key "${kv%%=*}" "${kv#*=}"; done
+rm -f "$OUT/NGVR.ini.before" "$OUT/NGVR.ini.after"; cp "$INI" "$OUT/NGVR.ini.before"
 grep -E '^(bFakeHeadset|bStereo|bUseEyeFrustum|iDumpFrame|sStartupCommands|sBackend)=' "$INI" | tr '\n' ' '; echo
 rm -f "$L"; rm -f "$D"/*.bmp "$D"/eye*-depth.raw "$D"/eye*-camera.txt 2>/dev/null
 NESTED_ENV="$PWD/logs/.nested-$NAME.env"; rm -f "$NESTED_ENV"
