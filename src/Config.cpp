@@ -706,6 +706,14 @@ namespace ngvr
         return g_changed.size();
     }
 
+    std::vector<std::string> ChangedSettingNames()
+    {
+        std::scoped_lock l(g_settingsMutex);
+        return g_changed;
+    }
+
+    std::filesystem::path SettingsPath() { return IniPath(); }
+
     std::optional<std::string> SettingText(std::string_view a_section, std::string_view a_key)
     {
         std::scoped_lock l(g_settingsMutex);

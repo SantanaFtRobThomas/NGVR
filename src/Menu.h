@@ -1,8 +1,13 @@
 #pragma once
 // Menu.h - NGVR's own menu in the headset ([Menu]), for its settings while the game runs. Dear ImGui draws it into a picture of its own,
-// which hangs in the room where it opened and is worked by the laser. One page so far, Quick: the switches that change most how the
-// game plays, recentring, adjusting the drawn weapon's grip, and saving the changes into NGVR.ini.
+// which hangs in the room where it opened and is worked by the laser. Two pages: Quick, the switches that change most how the game
+// plays, recentring and adjusting the drawn weapon's grip; and every setting the code reads, by section. Under both, what the setting
+// under the laser does, and saving the changes into NGVR.ini.
 #include "Headset.h"
+#include "MathLogic.h"
+
+#include <optional>
+#include <string_view>
 
 struct ID3D11Device;
 struct ID3D11DeviceContext;
@@ -16,6 +21,10 @@ namespace ngvr::menu
     // Once a frame at Present, on the render thread, with the pose the eyes were drawn from: the laser, the buttons and ImGui's frame,
     // drawn into the menu's picture. ImGui starts the first time the menu opens.
     void Update(ID3D11Device* a_device, ID3D11DeviceContext* a_ctx, const Frame& a_frame);
+    // Where the item with this label is in the room, the middle of it moved a_du and a_dv of the picture's width and height right and
+    // down, while the menu is open and the item on show: for [Debug] sFakeInput's RM entries, which aim the fake hand at it. The labels
+    // are as the menu logs them.
+    std::optional<math::Vec3> PointOf(std::string_view a_label, float a_du = 0, float a_dv = 0);
     // The picture and the laser over one eye, after everything else, with the same pose.
     void Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);
 }

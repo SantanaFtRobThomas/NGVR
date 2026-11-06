@@ -153,6 +153,47 @@ namespace ngvr::config
         return out;
     }
 
+    // The comment over each setting in an INI's text, by "section.key" in lower case, its lines joined by spaces. It's the run of comment
+    // lines just above the setting, which every setting straight under that run shares: "; width and depth\nfWidth=1\nfDepth=1" gives
+    // both. A blank line or a header ends a run's reach, and a comment line under a setting starts a new run. A comment at the end of a
+    // setting's own line is added to its text.
+    inline std::map<std::string, std::string> Comments(std::string_view a_text)
+    {
+        std::map<std::string, std::string> out;
+        std::string section, run, shared;
+        bool inRun = false;   // the line before was a comment line
+        while (!a_text.empty()) {
+            const auto nl = a_text.find('\n');
+            std::string_view line = a_text.substr(0, nl);
+            a_text.remove_prefix(nl == std::string_view::npos ? a_text.size() : nl + 1);
+            if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+            const auto c = CommentStart(line);
+            const auto body = trim(line.substr(0, c));
+            const auto note = c < line.size() ? trim(line.substr(c + 1)) : std::string_view{};
+            if (body.empty()) {
+                if (c == line.size()) { run.clear(); shared.clear(); inRun = false; continue; }   // a blank line
+                if (!inRun) run.clear();
+                if (!run.empty() && !note.empty()) run += ' ';
+                run += note;
+                inRun = true;
+                continue;
+            }
+            if (body.front() == '[') {
+                const auto close = body.find(']');
+                section = std::string(trim(body.substr(1, close == std::string_view::npos ? std::string_view::npos : close - 1)));
+                run.clear(); shared.clear(); inRun = false;
+                continue;
+            }
+            const auto eq = body.find('=');
+            if (inRun) { shared = run; inRun = false; }
+            if (eq == std::string_view::npos) continue;
+            std::string text = shared;
+            if (!note.empty()) { if (!text.empty()) text += ' '; text += note; }
+            out[lower(section) + "." + lower(trim(body.substr(0, eq)))] = std::move(text);
+        }
+        return out;
+    }
+
     inline bool parseBool(std::string_view v, bool& out)
     {
         const auto l = lower(trim(v));

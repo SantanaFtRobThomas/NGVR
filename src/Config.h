@@ -360,7 +360,7 @@ namespace ngvr
         int         menuPixelsWide = 1100, menuPixelsHigh = 900;   // its picture; read at the start
         float       menuFontSize = 34.0f;  // in the picture's pixels; read at the start
         std::string menuFonts = "segoeui.ttf,tahoma.ttf,arial.ttf";   // tried in turn from the Windows fonts folder; read at the start
-        float       menuScrollSpeed = 6.0f;   // mouse-wheel notches a second the right stick scrolls, all the way over
+        float       menuScrollSpeed = 3.0f;   // mouse-wheel notches (five lines each) a second the right stick scrolls, all the way over
         // [Input]
         bool        inputEnabled = true;   // the motion controllers reach the game as a gamepad
         float       stickDeadzone = 0.15f;
@@ -434,4 +434,8 @@ namespace ngvr
     std::size_t ChangedSettings();
     // One setting as it's set now, as NGVR.ini would have it, or nothing if there's no such setting.
     std::optional<std::string> SettingText(std::string_view a_section, std::string_view a_key);
+    // The settings changed since NGVR.ini was read or saved, as "Section.key".
+    std::vector<std::string> ChangedSettingNames();
+    // NGVR.ini, beside the plugin.
+    std::filesystem::path SettingsPath();
 }

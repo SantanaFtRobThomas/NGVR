@@ -1,10 +1,14 @@
 #pragma once
 // MenuLogic.h - NGVR's own menu in the headset ([Menu]): the hold that opens it, which presses count while it's open, where the laser
 // is on its picture, and what the Quick page lists. No game and no ImGui here: tests/MenuTests.cpp.
+#include "ConfigLogic.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace ngvr::menu
 {
@@ -74,6 +78,81 @@ namespace ngvr::menu
             return a_text.size() == a_word.size() && std::equal(a_text.begin(), a_text.end(), a_word.begin(), [](char a, char b) { return (a >= 'A' && a <= 'Z' ? a - 'A' + 'a' : a) == b; });
         };
         return is("1") || is("true") || is("yes") || is("on");
+    }
+
+    // ---- The page of every setting -------------------------------------------------------------------------------------------
+    // Decimal places for a float setting, shown and saved: as many as its default has, at least 2 and at most 5.
+    inline int DecimalsOf(std::string_view a_default)
+    {
+        const auto dot = a_default.find('.');
+        int n = 0;
+        if (dot != std::string_view::npos) {
+            for (auto c = dot + 1; c < a_default.size() && a_default[c] >= '0' && a_default[c] <= '9'; ++c) ++n;
+        }
+        return std::clamp(n, 2, 5);
+    }
+
+    // A float as a setting's text: rounded to a_decimals places, trailing zeros dropped. 0.600 is 0.6, 2.000 is 2, -0.0001 at 2 is 0.
+    inline std::string FloatText(double a_value, int a_decimals)
+    {
+        char buf[64];
+        std::snprintf(buf, sizeof buf, "%.*f", std::clamp(a_decimals, 0, 9), a_value);
+        std::string s(buf);
+        if (s.find('.') != std::string::npos) {
+            while (s.back() == '0') s.pop_back();
+            if (s.back() == '.') s.pop_back();
+        }
+        if (s == "-0") s = "0";
+        return s;
+    }
+
+    // How far one pixel of a drag moves a number: 0.4% of its default's size, and at least one unit of its last decimal place. An
+    // int moves at least a twentieth of a unit, so it takes 20 pixels a step.
+    inline float DragSpeed(float a_default, int a_decimals)
+    {
+        const float least = a_decimals > 0 ? std::pow(10.0f, -static_cast<float>(a_decimals)) : 0.05f;
+        return std::max(std::abs(a_default) * 0.004f, least);
+    }
+
+    // The same value, as its type reads it: 0.60 is 0.6, and On is 1. Text that doesn't read as the type is compared as text.
+    inline bool SameValue(std::string_view a_type, std::string_view a_a, std::string_view a_b)
+    {
+        if (a_type == "bool") { bool x = false, y = false; if (config::parseBool(a_a, x) && config::parseBool(a_b, y)) return x == y; }
+        if (a_type == "int") { int x = 0, y = 0; if (config::parseInt(a_a, x) && config::parseInt(a_b, y)) return x == y; }
+        if (a_type == "float") {
+            float x = 0, y = 0;
+            if (config::parseFloat(a_a, x) && config::parseFloat(a_b, y)) return std::abs(x - y) <= 1e-6f * std::max({ 1.0f, std::abs(x), std::abs(y) });
+        }
+        return config::trim(a_a) == config::trim(a_b);
+    }
+
+    // A setting the page shows and won't change: [Menu] bEnabled, which off would shut the menu that changed it, with no way back.
+    inline bool Locked(std::string_view a_section, std::string_view a_key)
+    {
+        return config::lower(a_section) == "menu" && config::lower(a_key) == "benabled";
+    }
+
+    // The settings by section, sections in the order the code first reads them and Debug last, each setting once, by its first record.
+    struct Section
+    {
+        std::string              name;
+        std::vector<std::size_t> rows;   // indices into the records
+    };
+    inline std::vector<Section> BySection(const std::vector<config::Record>& a_records)
+    {
+        std::vector<Section> out;
+        std::vector<std::string> seen;
+        for (std::size_t i = 0; i < a_records.size(); ++i) {
+            const auto& r = a_records[i];
+            const auto name = config::lower(r.section) + "." + config::lower(r.key);
+            if (std::find(seen.begin(), seen.end(), name) != seen.end()) continue;
+            seen.push_back(name);
+            auto s = std::find_if(out.begin(), out.end(), [&](const Section& a_s) { return config::lower(a_s.name) == config::lower(r.section); });
+            if (s == out.end()) { out.push_back({ r.section, {} }); s = out.end() - 1; }
+            s->rows.push_back(i);
+        }
+        std::stable_partition(out.begin(), out.end(), [](const Section& a_s) { return config::lower(a_s.name) != "debug"; });
+        return out;
     }
 
     // The Quick page: the switches that change most how the game plays, each a [Section] key in NGVR.ini that can change while the game runs.

@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <vector>
 
 #define CHECK(x) do { if (!(x)) { std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); std::exit(1); } } while (0)
 
@@ -70,6 +71,37 @@ int main()
         CHECK(std::abs(WheelNotches(1.0f, 0.2f, 6.0f, 0.5f) - 0.6f) < 1e-5f);   // a long frame counts as a tenth of a second
         CHECK(std::abs(WheelNotches(-0.5f, 0.2f, 6.0f, 0.02f) + 0.06f) < 1e-5f);
     }
+
+    {   // numbers on the page of every setting
+        CHECK(DecimalsOf("0.6") == 2 && DecimalsOf("0.004") == 3 && DecimalsOf("2") == 2 && DecimalsOf("1e-07") == 2 && DecimalsOf("0.1234567") == 5);
+        CHECK(FloatText(0.6000001, 2) == "0.6");
+        CHECK(FloatText(2.0, 3) == "2");
+        CHECK(FloatText(-0.0001, 2) == "0");
+        CHECK(FloatText(0.0049, 3) == "0.005");
+        CHECK(FloatText(105.25, 2) == "105.25");
+        CHECK(FloatText(-1.5, 2) == "-1.5");
+        CHECK(std::abs(DragSpeed(0.6f, 2) - 0.01f) < 1e-6f);   // the floor: a hundredth a pixel
+        CHECK(std::abs(DragSpeed(120.0f, 2) - 0.48f) < 1e-5f);
+        CHECK(std::abs(DragSpeed(0.0f, 0) - 0.05f) < 1e-6f);
+        CHECK(SameValue("float", "0.60", "0.6") && !SameValue("float", "0.61", "0.6"));
+        CHECK(SameValue("bool", "On", "1") && !SameValue("bool", "0", "1"));
+        CHECK(SameValue("int", " 7", "7") && !SameValue("int", "7", "8"));
+        CHECK(SameValue("string", "a b", "a b") && !SameValue("string", "A", "a"));
+        CHECK(SameValue("float", "abc", "abc") && !SameValue("float", "abc", "0"));
+    }
+
+    {   // grouped by section, in reading order, Debug last, each setting once
+        using ngvr::config::Record;
+        std::vector<Record> r{ { "Debug", "bLog", "bool", "0", "0" }, { "Hands", "bA", "bool", "0", "0" }, { "Body", "fB", "float", "1", "1" },
+            { "hands", "fC", "float", "1", "1" }, { "Hands", "BA", "bool", "0", "1" }, { "Body", "fD", "float", "1", "1" } };
+        const auto s = BySection(r);
+        CHECK(s.size() == 3);
+        CHECK(s[0].name == "Hands" && s[0].rows == std::vector<std::size_t>({ 1, 3 }));
+        CHECK(s[1].name == "Body" && s[1].rows == std::vector<std::size_t>({ 2, 5 }));
+        CHECK(s[2].name == "Debug" && s[2].rows == std::vector<std::size_t>({ 0 }));
+    }
+
+    CHECK(Locked("Menu", "bEnabled") && Locked("menu", "BENABLED") && !Locked("Menu", "fWidth") && !Locked("Hands", "bEnabled"));
 
     CHECK(IsOn("1") && IsOn("TRUE") && IsOn("on") && IsOn("Yes"));
     CHECK(!IsOn("0") && !IsOn("") && !IsOn("false") && !IsOn("2"));

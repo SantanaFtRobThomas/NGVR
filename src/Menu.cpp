@@ -169,29 +169,163 @@ namespace ngvr::menu
             if (compute) compute->Release();
         }
 
-        std::vector<std::string> g_placesLogged;   // each item's place on the picture, logged once: what an unattended run aims at
+        // Each item's place on the picture this frame, from its top left to its bottom right, 0..1: logged the first time it's seen,
+        // and what [Debug] sFakeInput's RM entries aim the fake hand at (PointOf).
+        struct Place { float u0 = 0, v0 = 0, u1 = 0, v1 = 0; };
+        std::mutex                   g_placesMutex;
+        std::map<std::string, Place> g_places, g_placesBuilding;
+        std::vector<std::string>     g_placesLogged;
+        std::string                  g_help;   // what the setting under the laser does, from NGVR.ini's comment, shown under the page
 
-        void Hovered(std::string_view a_what)
+        // The records and comments the page shows: taken again when the settings change, or the file is saved or read again.
+        const Settings*                    g_recordsOf = nullptr;
+        std::vector<config::Record>        g_records;
+        std::vector<Section>               g_sections;
+        std::map<std::string, std::string> g_comments;
+        bool                               g_commentsStale = true;
+        std::string                        g_editing;   // the number being dragged, "Section.key", and its value so far
+        double                             g_editValue = 0;
+
+        const ImVec4 kChanged{ 1.0f, 0.82f, 0.35f, 1.0f };   // a setting changed and not yet saved
+
+        void Hovered(std::string_view a_what, std::string_view a_help = {})
         {
             if (ImGui::IsItemHovered()) g_hovered = a_what;
-            if (std::find(g_placesLogged.begin(), g_placesLogged.end(), a_what) != g_placesLogged.end()) return;
-            g_placesLogged.emplace_back(a_what);
+            if (!a_help.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) g_help = a_help;   // a greyed item says why
+            if (!ImGui::IsItemVisible()) return;   // scrolled out of its page
             const auto lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
             const float w = static_cast<float>(g_w), h = static_cast<float>(g_h);
-            REX::INFO("menu: '{}' is at u {:.3f}..{:.3f} v {:.3f}..{:.3f}", a_what, lo.x / w, hi.x / w, lo.y / h, hi.y / h);
+            const Place p{ lo.x / w, lo.y / h, hi.x / w, hi.y / h };
+            g_placesBuilding[std::string(a_what)] = p;
+            if (std::find(g_placesLogged.begin(), g_placesLogged.end(), a_what) != g_placesLogged.end()) return;
+            g_placesLogged.emplace_back(a_what);
+            REX::INFO("menu: '{}' is at u {:.3f}..{:.3f} v {:.3f}..{:.3f}", a_what, p.u0, p.u1, p.v0, p.v1);
         }
 
-        // The page. Each switch shows the setting as it is now, so a change from anywhere else shows here too.
-        void Build()
+        void Refresh()
         {
-            const auto& io = ImGui::GetIO();
-            ImGui::SetNextWindowPos(ImVec2(0, 0));
-            ImGui::SetNextWindowSize(io.DisplaySize);
-            ImGui::Begin("NGVR", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
-            ImGui::TextUnformatted("NGVR");
-            ImGui::SameLine();
-            ImGui::TextDisabled("hold both sticks in to close, or right B");
-            ImGui::SeparatorText("Quick");
+            if (const auto* now = &GetSettings(); now != g_recordsOf) {
+                g_recordsOf = now;
+                g_records = GetSettingRecords();
+                g_sections = BySection(g_records);
+            }
+            if (g_commentsStale) {
+                g_commentsStale = false;
+                std::ifstream in(SettingsPath(), std::ios::binary);
+                const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+                g_comments = config::Comments(text);
+            }
+        }
+
+        // What a setting does, for the line under the page: its name, then a_facts (its default, a restart), then NGVR.ini's comment, so
+        // the short facts aren't the part a long comment pushes out of sight.
+        std::string HelpFor(std::string_view a_section, std::string_view a_key, std::string_view a_facts = {})
+        {
+            const auto c = g_comments.find(config::lower(a_section) + "." + config::lower(a_key));
+            return std::format("[{}] {}{}: {}", a_section, a_key, a_facts, c == g_comments.end() || c->second.empty() ? "no comment in NGVR.ini" : c->second);
+        }
+
+        void Set(const config::Record& a_r, const std::string& a_value)
+        {
+            REX::INFO("menu: set [{}] {} to {}", a_r.section, a_r.key, a_value);
+            ApplySetting(a_r.section, a_r.key, a_value);
+        }
+
+        // One setting: its name, yellow while changed and not saved, "restart" if it's read only at the start; its value, a box for a
+        // switch and a drag for a number, set as the drag lets go; and a button back to the code's default when it's not there.
+        void Row(const config::Record& a_r, const std::vector<std::string>& a_changed)
+        {
+            const std::string name = a_r.section + "." + a_r.key;
+            std::string facts = std::format(", default {}", a_r.defaultText.empty() ? "empty" : a_r.defaultText);
+            if (a_r.atLoad) facts += ", takes effect at the next start";
+            if (a_r.type == "string") facts += ", text: change it in NGVR.ini";
+            if (Locked(a_r.section, a_r.key)) facts += ", not changed from here: off, it would shut this menu with no way back to it";
+            const std::string help = HelpFor(a_r.section, a_r.key, facts);
+            ImGui::PushID(name.c_str());
+            ImGui::TableNextRow();
+            ImGui::TableSetColumnIndex(0);
+            const bool changed = std::any_of(a_changed.begin(), a_changed.end(), [&](const std::string& a_n) { return config::lower(a_n) == config::lower(name); });
+            if (changed) ImGui::PushStyleColor(ImGuiCol_Text, kChanged);
+            ImGui::TextUnformatted(a_r.key.c_str());
+            if (changed) ImGui::PopStyleColor();
+            if (ImGui::IsItemHovered()) g_help = help;
+            if (a_r.atLoad) { ImGui::SameLine(); ImGui::TextDisabled("restart"); }
+
+            ImGui::TableSetColumnIndex(1);
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            if (Locked(a_r.section, a_r.key)) {
+                ImGui::BeginDisabled();
+                bool on = IsOn(a_r.valueText);
+                ImGui::Checkbox("##v", &on);
+                ImGui::EndDisabled();
+            } else if (a_r.type == "bool") {
+                bool on = IsOn(a_r.valueText);
+                if (ImGui::Checkbox("##v", &on)) Set(a_r, on ? "1" : "0");
+            } else if (a_r.type == "int" || a_r.type == "float") {
+                const bool isInt = a_r.type == "int";
+                const int decimals = isInt ? 0 : DecimalsOf(a_r.defaultText);
+                float def = 0, now = 0;
+                config::parseFloat(a_r.defaultText, def);
+                config::parseFloat(a_r.valueText, now);
+                double v = g_editing == name ? g_editValue : now;
+                bool moved = false;
+                if (isInt) {
+                    int i = static_cast<int>(std::lround(v));
+                    moved = ImGui::DragInt("##v", &i, DragSpeed(def, 0), 0, 0, "%d", ImGuiSliderFlags_NoInput);
+                    v = i;
+                } else {
+                    float f = static_cast<float>(v);
+                    const auto format = std::format("%.{}f", decimals);
+                    moved = ImGui::DragFloat("##v", &f, DragSpeed(def, decimals), 0, 0, format.c_str(), ImGuiSliderFlags_NoInput);
+                    v = f;
+                }
+                if (moved) { g_editing = name; g_editValue = v; }
+                if (ImGui::IsItemDeactivatedAfterEdit()) {
+                    Set(a_r, isInt ? std::to_string(static_cast<int>(std::lround(v))) : FloatText(v, decimals));
+                    g_editing.clear();
+                } else if (g_editing == name && !ImGui::IsItemActive()) {
+                    g_editing.clear();
+                }
+            } else if (a_r.valueText.empty()) {
+                ImGui::TextDisabled("empty");
+            } else {
+                ImGui::TextUnformatted(a_r.valueText.c_str());
+            }
+            Hovered(name, help);
+
+            ImGui::TableSetColumnIndex(2);
+            if (!Locked(a_r.section, a_r.key) && !SameValue(a_r.type, a_r.valueText, a_r.defaultText)) {
+                if (ImGui::SmallButton("Default")) Set(a_r, a_r.defaultText);
+                Hovered(name + " default", help);
+            }
+            ImGui::PopID();
+        }
+
+        // Every setting the code reads, by section, each section folded until opened.
+        void AllPage(float a_height)
+        {
+            ImGui::BeginChild("all", ImVec2(0, a_height));
+            const auto changed = ChangedSettingNames();
+            for (const auto& section : g_sections) {
+                const bool open = ImGui::CollapsingHeader(section.name.c_str());
+                if (ImGui::IsItemToggledOpen()) REX::INFO("menu: {} [{}]", open ? "opened" : "folded", section.name);
+                Hovered(section.name);
+                if (!open) continue;
+                if (ImGui::BeginTable(section.name.c_str(), 3, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
+                    ImGui::TableSetupColumn("name", ImGuiTableColumnFlags_WidthStretch, 0.52f);
+                    ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthStretch, 0.30f);
+                    ImGui::TableSetupColumn("default", ImGuiTableColumnFlags_WidthStretch, 0.18f);
+                    for (const auto i : section.rows) Row(g_records[i], changed);
+                    ImGui::EndTable();
+                }
+            }
+            ImGui::EndChild();
+        }
+
+        // The switches that change most how the game plays, each with what it does, then recentring and adjusting the grip.
+        void QuickPage(float a_height)
+        {
+            ImGui::BeginChild("quick", ImVec2(0, a_height));
             for (const auto& t : kQuick) {
                 const auto text = SettingText(t.section, t.key);
                 const std::string label(t.label);
@@ -201,7 +335,7 @@ namespace ngvr::menu
                     REX::INFO("menu: clicked '{}'", label);
                     ApplySetting(t.section, t.key, on ? "1" : "0");
                 }
-                Hovered(label);
+                Hovered(label, HelpFor(t.section, t.key));
                 ImGui::EndDisabled();
                 ImGui::Indent();
                 ImGui::PushTextWrapPos(0.0f);
@@ -219,21 +353,58 @@ namespace ngvr::menu
                 Close("adjusting the grip");
             }
             Hovered("Adjust this weapon's grip");
+            ImGui::EndChild();
+        }
+
+        // The menu: its pages, then what the setting under the laser does, and saving.
+        void Build()
+        {
+            const auto& io = ImGui::GetIO();
+            const auto& style = ImGui::GetStyle();
+            Refresh();
+            g_help.clear();
+            ImGui::SetNextWindowPos(ImVec2(0, 0));
+            ImGui::SetNextWindowSize(io.DisplaySize);
+            ImGui::Begin("NGVR", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
+            ImGui::TextUnformatted("NGVR");
+            ImGui::SameLine();
+            ImGui::TextDisabled("hold both sticks in to close, or right B");
+            const float helpHeight = ImGui::GetTextLineHeightWithSpacing() * 3;
+            const float footer = style.ItemSpacing.y * 2 + 1 + helpHeight + style.ItemSpacing.y + ImGui::GetFrameHeightWithSpacing();
+            if (ImGui::BeginTabBar("pages")) {
+                const bool quick = ImGui::BeginTabItem("Quick");
+                Hovered("Quick");
+                if (quick) { QuickPage(ImGui::GetContentRegionAvail().y - footer); ImGui::EndTabItem(); }
+                const bool all = ImGui::BeginTabItem("All settings");
+                Hovered("All settings");
+                if (all) { AllPage(ImGui::GetContentRegionAvail().y - footer); ImGui::EndTabItem(); }
+                ImGui::EndTabBar();
+            }
             ImGui::Separator();
+            ImGui::BeginChild("help", ImVec2(0, helpHeight));
+            ImGui::PushTextWrapPos(0.0f);
+            if (g_help.empty()) ImGui::TextDisabled("Point at a setting to read what it does.");
+            else ImGui::TextUnformatted(g_help.c_str());
+            ImGui::PopTextWrapPos();
+            ImGui::EndChild();
             const auto changed = ChangedSettings();
-            if (changed) ImGui::Text("%zu %s changed, not yet saved into NGVR.ini", changed, changed == 1 ? "setting" : "settings");
-            else ImGui::TextDisabled("Nothing changed since NGVR.ini was read or saved");
             ImGui::BeginDisabled(changed == 0);
-            if (ImGui::Button("Save")) { REX::INFO("menu: clicked 'Save'"); SaveSettings(); }
+            if (ImGui::Button("Save")) { REX::INFO("menu: clicked 'Save'"); SaveSettings(); g_commentsStale = true; }
             Hovered("Save");
             ImGui::SameLine();
-            if (ImGui::Button("Revert")) { REX::INFO("menu: clicked 'Revert'"); RevertSettings(); }
+            if (ImGui::Button("Revert")) { REX::INFO("menu: clicked 'Revert'"); RevertSettings(); g_commentsStale = true; }
             Hovered("Revert");
             ImGui::EndDisabled();
             ImGui::SameLine();
             if (ImGui::Button("Close")) { REX::INFO("menu: clicked 'Close'"); Close("its button"); }
             Hovered("Close");
+            ImGui::SameLine();
+            if (changed) ImGui::TextColored(kChanged, "%zu %s not saved", changed, changed == 1 ? "change" : "changes");
+            else ImGui::TextDisabled("Nothing changed");
             ImGui::End();
+            std::scoped_lock l(g_placesMutex);
+            g_places.swap(g_placesBuilding);
+            g_placesBuilding.clear();
         }
     }
 
@@ -247,6 +418,20 @@ namespace ngvr::menu
     }
 
     bool IsOpen() { return g_open; }
+
+    std::optional<math::Vec3> PointOf(std::string_view a_label, float a_du, float a_dv)
+    {
+        if (!g_open || !g_placed) return std::nullopt;
+        Place p;
+        {
+            std::scoped_lock l(g_placesMutex);
+            const auto at = g_places.find(std::string(a_label));
+            if (at == g_places.end()) return std::nullopt;
+            p = at->second;
+        }
+        const float u = (p.u0 + p.u1) * 0.5f + a_du, v = (p.v0 + p.v1) * 0.5f + a_dv;
+        return math::Add(g_pose.centre, math::Add(math::Scale(g_pose.right, (u - 0.5f) * g_pose.width), math::Scale(g_pose.up, (0.5f - v) * g_pose.height)));
+    }
 
     void Update(ID3D11Device* a_device, ID3D11DeviceContext* a_ctx, const Frame& a_frame)
     {
@@ -273,6 +458,9 @@ namespace ngvr::menu
             REX::INFO("menu: open, {:.2f} m wide at ({:.2f} {:.2f} {:.2f})", s.menuWidth, g_pose.centre.x, g_pose.centre.y, g_pose.centre.z);
         }
         if (!g_placed) return;
+        // [Menu] fWidth takes effect at once, about the middle; fDepth and fLift at the next opening, so it doesn't move away as it's used.
+        g_pose.width = s.menuWidth;
+        g_pose.height = s.menuWidth * static_cast<float>(g_h) / static_cast<float>(g_w);
         const Step step = StepButtons(g_buttons, buttons);
         if (step.pressed[1] & kB) { Close("right B"); return; }
 

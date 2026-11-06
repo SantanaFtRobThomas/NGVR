@@ -5,6 +5,7 @@
 #include <chrono>
 #include "Config.h"
 #include "Debug.h"
+#include "Menu.h"
 
 #include <openvr.h>
 
@@ -51,6 +52,36 @@ namespace ngvr
                     float x = 0, y = 0, z = 0;
                     if (c1 != std::string_view::npos && c2 != std::string_view::npos && config::parseFloat(what.substr(2, c1 - 2), x) && config::parseFloat(what.substr(c1 + 1, c2 - c1 - 1), y) && config::parseFloat(what.substr(c2 + 1), z)) {
                         a_f.head.pos[0] = x; a_f.head.pos[1] = 1.6f + y; a_f.head.pos[2] = z;
+                    }
+                } else if (what.size() > 2 && (what[0] == 'L' || what[0] == 'R') && what[1] == 'M') {
+                    // RM<label>[@<u>,<v>]: the controller is tracked, beside and below the head, and aims at the middle of the item with that
+                    // label on NGVR's menu, as the menu logs it, with _ for each space, moved u and v of the picture's width and height right and
+                    // down. Each frame, so it follows the item as a page scrolls. Nothing while the menu is shut or the item isn't on show.
+                    auto spec = what.substr(2);
+                    float du = 0, dv = 0;
+                    if (const auto sign = spec.find('@'); sign != std::string_view::npos) {
+                        const auto offset = spec.substr(sign + 1);
+                        const auto comma = offset.find(',');
+                        if (!config::parseFloat(offset.substr(0, comma), du) || comma == std::string_view::npos || !config::parseFloat(offset.substr(comma + 1), dv)) du = dv = 0;
+                        spec = spec.substr(0, sign);
+                    }
+                    std::string label(spec);
+                    std::replace(label.begin(), label.end(), '_', ' ');
+                    if (const auto target = menu::PointOf(label, du, dv)) {
+                        const int i = what[0] == 'L' ? 0 : 1;
+                        auto& h = a_f.hand[i];
+                        const auto head = math::FromColumns({ a_f.head.rot[0][0], a_f.head.rot[1][0], a_f.head.rot[2][0] },
+                            { a_f.head.rot[0][1], a_f.head.rot[1][1], a_f.head.rot[2][1] }, { a_f.head.rot[0][2], a_f.head.rot[1][2], a_f.head.rot[2][2] });
+                        const auto handAt = math::Add(math::Vec3{ a_f.head.pos[0], a_f.head.pos[1], a_f.head.pos[2] }, math::Mul(head, math::Vec3{ i == 0 ? -0.2f : 0.2f, -0.3f, -0.25f }));
+                        // The way to it in the head's axes, as a turn left and up, then the controller's axes as RA makes them: -z along it.
+                        const auto d = math::Mul(math::Transpose(head), math::Normalized(math::Sub(*target, handAt)));
+                        const float yaw = std::atan2(-d.x, -d.z), pitch = std::asin(std::clamp(d.y, -1.0f, 1.0f));
+                        const float cosY = std::cos(yaw), sinY = std::sin(yaw), cosP = std::cos(pitch), sinP = std::sin(pitch);
+                        const auto aim = math::Mul(head, math::FromColumns({ cosY, 0, -sinY }, { sinY * sinP, cosP, cosY * sinP }, { sinY * cosP, -sinP, cosY * cosP }));
+                        h.tracked = true;
+                        h.pose.valid = true;
+                        h.pose.pos[0] = handAt.x; h.pose.pos[1] = handAt.y; h.pose.pos[2] = handAt.z;
+                        for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) h.pose.rot[r][c] = aim.m[r][c];
                     }
                 } else if (what.size() > 2 && (what[0] == 'L' || what[0] == 'R') && what[1] == 'A') {
                     // RA<yaw>,<pitch>[,<right>,<up>,<back>]: the controller is tracked and aims this many degrees left and up of the head;

@@ -71,6 +71,18 @@ int main()
         CHECK(!WithValue(file, "Hands", "fArm", "1\n[X]"));
     }
 
+    {   // each setting's comment: the run above it, shared by the settings straight under it
+        const auto c = Comments("; NGVR\r\n\r\n[Menu]\r\n; The menu.\r\n; Two lines.\r\nbEnabled=0\r\n; Width and\r\n;   depth.\r\nfWidth=1\r\nfDepth=2 ; metres\r\n"
+                                "\r\nfAfterBlank=1\r\n[Body]\r\nbNone=1\r\n;\r\n; after an empty one\r\nfLean=50\r\n");
+        CHECK(c.at("menu.benabled") == "The menu. Two lines.");
+        CHECK(c.at("menu.fwidth") == "Width and depth.");
+        CHECK(c.at("menu.fdepth") == "Width and depth. metres");
+        CHECK(c.at("menu.fafterblank").empty());
+        CHECK(c.at("body.bnone").empty());   // the file's first comment is cut off by the blank line and the header
+        CHECK(c.at("body.flean") == "after an empty one");
+        CHECK(c.size() == 6);
+    }
+
     bool b; int i; float f;
     CHECK(parseBool("Yes", b) && b);
     CHECK(!parseBool("2", b));
