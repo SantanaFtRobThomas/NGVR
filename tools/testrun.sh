@@ -55,6 +55,7 @@ done
 for i in $(seq 1 60); do pgrep -f '^Z:.*Fallout4\.exe' >/dev/null || break; sleep 1; done
 pkill -f '^Z:.*Fallout4\.exe' 2>/dev/null && echo "killed a leftover game"
 for n in left right present; do [ -f "$D/$n.bmp" ] && magick "$D/$n.bmp" -resize 800x "$OUT/$n.png"; done
+for f in "$D"/*.pgm; do [ -f "$f" ] && magick "$f" -resize 800x "$OUT/$(basename "$f" .pgm).png" && rm -f "$f"; done
 for f in "$D"/leftworld-rt*.bmp; do [ -f "$f" ] && magick "$f" -resize 640x "$OUT/$(basename "$f" .bmp).png"; done
 for f in "$D"/eye*-colour.bmp "$D"/eye*-depth.raw "$D"/eye*-camera.txt; do [ -f "$f" ] && mv "$f" "$OUT/"; done   # [Debug] bDumpDepth, for tools/warpeye.py
 for f in "$D"/rt*.bmp "$D"/after*.bmp; do [ -f "$f" ] && magick "$f" -resize 640x "$OUT/$(basename "$f" .bmp).png"; done

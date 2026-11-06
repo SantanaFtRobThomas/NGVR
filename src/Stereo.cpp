@@ -17,6 +17,7 @@
 #include "GameSpeed.h"
 #include "Debug.h"
 #include "Blit.h"
+#include "Borrow.h"
 #include "Panel.h"
 #include "Headset.h"
 #include "MathLogic.h"
@@ -505,6 +506,20 @@ namespace ngvr
         std::uint64_t    g_cameraUpdatesAtWorldStart = 0;
         int              g_eyeIndex = 0;
         bool g_maskHooked = false;    // [Debug] fMaskRightEye: ClearDepthStencilView is hooked
+        bool g_borrowReady = false;   // [Stereo] bBorrowRightEye: the shaders are made and ClearDepthStencilView is hooked
+        bool g_borrowThisEye = false; // the right eye's world render, borrowing from the left eye
+        ID3D11Texture2D* MainDepthTexture();
+        void LogBorrowed();
+        // The renderer's cache entry for the world camera as the eye being drawn has it: the one with the jitter, which EvaluateDlss
+        // reads, else the other. Pointers into the cache, good until the next eye.
+        borrow::Camera EyeCamera()
+        {
+            auto* const camera = RE::Main::WorldRootCamera();
+            char* e = camera ? CameraEntry(camera, true) : nullptr;
+            if (!e && camera) e = CameraEntry(camera, false);
+            if (!e) return {};
+            return { reinterpret_cast<const float*>(e + 0x110), reinterpret_cast<const float*>(e + 0x90), reinterpret_cast<const float*>(e + 0x210) };
+        }
         bool g_maskThisEye = false;   // the right eye's world render, in a masked window
         int g_maskClears = 0;         // clears of the main depth seen in this eye
         std::chrono::steady_clock::time_point g_tImageStart{};
@@ -1074,6 +1089,7 @@ namespace ngvr
                     for (const int slot : { 1, 2, 3, 4 })
                         if (auto* t = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[slot].texture)) DumpBmp(t, DumpDir() / std::format("leftworld-rt{}.bmp", slot));
             }
+            if (g_borrowReady) borrow::KeepLeft(g_context, MainDepthTexture(), EyeCamera());
             pixeltrace::EyeEnd(0);
             if (s.traceStages) StageEyeEnd(0);
             if (s.logHeadLag) LogHeadLag();
@@ -1107,13 +1123,24 @@ namespace ngvr
             } else {
                 g_maskThisEye = g_maskHooked && gputimer::Windows() % 2 == 1;
             }
+            g_borrowThisEye = g_borrowReady && (!s.borrowAlternate || gputimer::Windows() % 2 == 1);
             g_maskClears = 0;
             g_passTrace = g_passHooked && g_worldFrames == 600;
             g_passStage = nullptr;
             (*g_renderHook)();
             if (g_passTrace) g_passStage = "image-space, after the world";
-            if (g_maskThisEye && g_maskClears != 1) { static int s_warned = 0; if (s_warned++ < 3) REX::WARN("mask: the right eye cleared the main depth {} times, where 1 was expected", g_maskClears); }
+            if ((g_maskThisEye || g_borrowThisEye) && g_maskClears != 1) { static int s_warned = 0; if (s_warned++ < 3) REX::WARN("mask: the right eye cleared the main depth {} times, where 1 was expected", g_maskClears); }
             g_maskThisEye = false;
+            if (g_borrowThisEye) {
+                // Image-space has to run on every pixel.
+                DepthBounds(false);
+                auto* const rd = RE::BSGraphics::GetRendererData();
+                const int slot = s.borrowColourTarget;
+                auto* const colour = rd && slot >= 0 && slot < 101 ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[slot].texture) : nullptr;
+                borrow::FinishRight(g_context, colour);
+                if (g_dumpPending && s.dumpDepth) LogBorrowed();
+            }
+            g_borrowThisEye = false;
             g_skipSunShadows = g_shareSunShadows = false;
             gputimer::Stamp(gputimer::kWorldR);
             pixeltrace::EyeEnd(1);
@@ -1887,7 +1914,7 @@ namespace ngvr
         void STDMETHODCALLTYPE HookedClearDsv(ID3D11DeviceContext* a_ctx, ID3D11DepthStencilView* a_dsv, UINT a_flags, FLOAT a_depth, UINT8 a_stencil)
         {
             g_clearDsvOld(a_ctx, a_dsv, a_flags, a_depth, a_stencil);
-            if (!g_maskThisEye || !a_dsv || a_ctx != g_context) return;
+            if ((!g_maskThisEye && !g_borrowThisEye) || !a_dsv || a_ctx != g_context) return;
             ID3D11Resource* res = nullptr;
             a_dsv->GetResource(&res);
             auto* const main = MainDepthTexture();
@@ -1897,24 +1924,79 @@ namespace ngvr
             static int s_logged = 0;
             if (s_logged < 4) { ++s_logged; REX::INFO("mask: right eye cleared the main depth (clear {} this eye), flags {} depth {} stencil {}", g_maskClears + 1, a_flags, a_depth, a_stencil); }
             if (!(a_flags & D3D11_CLEAR_DEPTH)) return;   // 1.11.240 clears the stencil alone a second time, which leaves the mask
-            if (g_maskClears++ == 0 && MakeMaskDepth(main)) {
+            if (g_maskClears++ != 0) return;
+            if (g_borrowThisEye) {
+                gputimer::StageStamp(1, "before the mask");   // each stage's time is named by the mark that ends it
+                if (borrow::MaskRight(g_context, a_dsv, EyeCamera())) DepthBounds(true);   // from here to the end of the right eye's world
+                gputimer::StageStamp(1, "borrow mask");
+                return;
+            }
+            if (MakeMaskDepth(main)) {
                 g_context->CopyResource(main, g_maskDepth);
                 if (g_boundsThisEye) DepthBounds(true);   // from here to the right eye's copy, every draw with a depth target skips depth 0
             }
         }
-        void InstallClearDsvHook()
+        bool HookClearDsv()
         {
+            if (g_clearDsvOld) return true;
             auto** vtable = *reinterpret_cast<void***>(g_context);
             std::uint32_t oldProtect = 0;
-            if (!REX::W32::VirtualProtect(&vtable[53], sizeof(void*), 0x04 /*PAGE_READWRITE*/, &oldProtect)) { REX::ERROR("mask: can't hook ClearDepthStencilView"); return; }
+            if (!REX::W32::VirtualProtect(&vtable[53], sizeof(void*), 0x04 /*PAGE_READWRITE*/, &oldProtect)) { REX::ERROR("mask: can't hook ClearDepthStencilView"); return false; }
             g_clearDsvOld = reinterpret_cast<ClearDsvFn>(vtable[53]);
             vtable[53] = reinterpret_cast<void*>(&HookedClearDsv);
             REX::W32::VirtualProtect(&vtable[53], sizeof(void*), oldProtect, &oldProtect);
+            return true;
+        }
+        bool FindDepthBounds()
+        {
+            if (!g_dxvkExt) {
+                const HRESULT hr = g_context->QueryInterface(kIIDDxvkExtContext, reinterpret_cast<void**>(&g_dxvkExt));
+                if (FAILED(hr)) g_dxvkExt = nullptr;
+            }
+            return g_dxvkExt != nullptr;
+        }
+        // [Stereo] bBorrowRightEye.
+        void InstallBorrow()
+        {
+            if (!borrow::Init(g_device) || !HookClearDsv()) return;
+            const bool bounds = FindDepthBounds();
+            g_borrowReady = true;
+            REX::INFO("borrow: on{}; DXVK's extension context {}", GetSettings().borrowAlternate ? ", in odd GPU timer windows" : "",
+                bounds ? "found: the full-screen passes skip borrowed pixels" : "NOT found: without the depth bounds test the lights and the other full-screen passes still run on borrowed pixels");
+        }
+
+        // [Debug] bDumpDepth with bBorrowRightEye, at the dump frame: how much of the right eye was borrowed, in the log, and borrow-mask.pgm:
+        // black where the right eye drew for itself, grey where it borrowed sky, white where it borrowed anything else.
+        void LogBorrowed()
+        {
+            std::vector<float> v;
+            D3D11_TEXTURE2D_DESC d{};
+            auto* const t = borrow::BorrowedDepth();
+            if (!t || !ReadDepth(t, v, d)) { REX::WARN("borrow: the borrowed depth wasn't read"); return; }
+            std::size_t borrowed = 0, sky = 0;
+            std::string pgm = std::format("P5\n{} {}\n255\n", d.Width, d.Height);
+            pgm.reserve(pgm.size() + v.size());
+            for (const float x : v) {
+                borrowed += x < 1.5f;
+                sky += x >= 1.0f && x < 1.5f;
+                pgm.push_back(static_cast<char>(x >= 1.5f ? 0 : x >= 1.0f ? 110 : 255));
+            }
+            const auto z = borrow::LastZone();
+            REX::INFO("borrow: {}x{}, {:.1f}% borrowed, {:.1f}% of that sky; the first person's zone runs from its leftmost column {:+} to its rightmost {:+}, {} rows either side",
+                d.Width, d.Height, 100.0 * borrowed / v.size(), borrowed ? 100.0 * sky / borrowed : 0.0, z.left, z.right, z.rows);
+            std::error_code ec;
+            std::filesystem::create_directories(DumpDir(), ec);
+            std::ofstream f(DumpDir() / "borrow-mask.pgm", std::ios::binary);
+            f.write(pgm.data(), static_cast<std::streamsize>(pgm.size()));
+        }
+
+        void InstallClearDsvHook()
+        {
+            if (!HookClearDsv()) return;
             g_maskHooked = true;
             if (GetSettings().maskDepthBounds) {
-                const HRESULT hr = g_context->QueryInterface(kIIDDxvkExtContext, reinterpret_cast<void**>(&g_dxvkExt));
-                g_boundsAvailable = SUCCEEDED(hr) && g_dxvkExt;
-                REX::INFO("mask: DXVK's extension context {}", SUCCEEDED(hr) && g_dxvkExt ? "found: windows 1, 4, 7... masked, 2, 5, 8... masked with the depth bounds test, over every depth target" : "NOT found");
+                g_boundsAvailable = FindDepthBounds();
+                REX::INFO("mask: DXVK's extension context {}", g_boundsAvailable ? "found: windows 1, 4, 7... masked, 2, 5, 8... masked with the depth bounds test, over every depth target" : "NOT found");
             } else {
                 REX::INFO("mask: [Debug] fMaskRightEye {}: the right eye's world is masked in odd GPU timer windows", GetSettings().maskRightEye);
             }
@@ -2187,7 +2269,8 @@ namespace ngvr
         if (GetSettings().traceStages) InstallStageTrace();
         if (GetSettings().traceUiBinds) InstallUiBindTrace();
         if (GetSettings().traceGpu) gputimer::Init(g_device, g_context);
-        if (GetSettings().maskRightEye > 0.0f && GetSettings().traceGpu) InstallClearDsvHook();
+        if (GetSettings().borrowRightEye) InstallBorrow();
+        else if (GetSettings().maskRightEye > 0.0f && GetSettings().traceGpu) InstallClearDsvHook();
         if (GetSettings().tracePasses) InstallPassTrace();
         threadtrace::Install(g_context);
         pixeltrace::Install(g_device, g_context);

@@ -1,0 +1,41 @@
+#pragma once
+// Borrow.h - [Stereo] bBorrowRightEye: the right eye takes from the left eye the pixels the left eye saw, and draws only the rest.
+//
+// After the left eye's world, its depth is kept. When the right eye clears its depth, every left pixel is moved by its depth to where
+// the right eye sees it (BorrowLogic.h has the sums), and the right eye's depth is set to the near plane where one lands, so its world
+// draws skip those pixels. The left eye's first person isn't moved, and a zone round where the right eye's could be is never borrowed.
+// The caller finds the game's textures and matrices, and turns the depth bounds test on and off. Plain D3D11; it saves and restores the
+// context state it touches.
+struct ID3D11Device;
+struct ID3D11DeviceContext;
+struct ID3D11Texture2D;
+struct ID3D11DepthStencilView;
+
+namespace ngvr::borrow
+{
+    // An eye's camera, from the renderer's cache: the view-projection without the camera's position, the projection, and the position.
+    struct Camera
+    {
+        const float* viewProj = nullptr;
+        const float* proj = nullptr;
+        const float* pos = nullptr;
+    };
+
+    bool Init(ID3D11Device* a_device);   // compiles the shaders; false (and logs) if it can't
+    // Right after the left eye's world render: keeps its depth (R24G8) and its camera.
+    void KeepLeft(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_depth, const Camera& a_left);
+    // When the right eye has cleared its depth, through a_dsv on that same texture: the mask. True if it was drawn, and the depth bounds
+    // test is then the caller's to turn on. Uses up what KeepLeft kept.
+    bool MaskRight(ID3D11DeviceContext* a_ctx, ID3D11DepthStencilView* a_dsv, const Camera& a_right);
+    // After the right eye's world render, before image-space: with [Debug] bBorrowShowMask, tints the borrowed pixels of a_colour.
+    void FinishRight(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_colour);
+    // The depth the right eye borrowed at each pixel, R32 float, 2 where it drew for itself; null before the first mask. For the log.
+    ID3D11Texture2D* BorrowedDepth();
+    // The first person's zone in the last mask: what was added to the left eye's first person's leftmost and rightmost columns, and how
+    // many rows either side it was widened by.
+    struct ZoneInfo
+    {
+        int left = 0, right = 0, rows = 0;
+    };
+    ZoneInfo LastZone();
+}

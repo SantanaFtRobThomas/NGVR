@@ -1,0 +1,521 @@
+#include "Borrow.h"
+#include "BorrowLogic.h"
+#include "Config.h"
+#include "MathLogic.h"
+
+#include <d3d11.h>
+#include <d3dcompiler.h>
+#undef ERROR
+
+namespace ngvr::borrow
+{
+    namespace
+    {
+        const char* kHlsl = R"(
+cbuffer Borrow : register(b0)
+{
+    float4 r0, r1, r2, r3;   // the left eye's clip space to the right eye's, as rows, for row vectors
+    float4 l0, l1, l2, l3;   // and back
+    float4 size;             // the eye's width and height in pixels, and their reciprocals
+    float4 opts;             // x: depth under this is the first person; y: crack tolerance; z: the tint's alpha; w: crack width in pixels
+    int4   zone;             // x, y: added to the left eye's first person's leftmost and rightmost columns; z: rows either side
+    float4 projR;            // the right eye's P22, P32 and P23, for distances
+};
+
+Texture2D<float>  leftDepth  : register(t0);
+Texture2D<uint>   splatIn    : register(t1);
+Buffer<int>       zoneIn     : register(t2);
+Texture2D<float>  borrowedIn : register(t3);
+RWTexture2D<uint> splat      : register(u0);   // per right pixel: the least depth of the left pixels that land on it, as uint; all ones for none
+RWBuffer<uint>    rows       : register(u1);   // per row of the left eye: its first person's leftmost column, and width - 1 - its rightmost
+RWBuffer<int>     zoneOut    : register(u2);   // per row of the right eye: the first and last column it draws for its first person
+
+float4 Mul(float4 v, float4 a, float4 b, float4 c, float4 d) { return v.x * a + v.y * b + v.z * c + v.w * d; }
+
+// One thread per left pixel: where it lands in the right eye, at what depth.
+[numthreads(8, 8, 1)]
+void CSSplat(uint3 id : SV_DispatchThreadID)
+{
+    uint w = (uint)size.x, h = (uint)size.y;
+    if (id.x >= w || id.y >= h) return;
+    float d = leftDepth.Load(int3(id.xy, 0));
+    if (d < opts.x) {
+        InterlockedMin(rows[id.y * 2], id.x);
+        InterlockedMin(rows[id.y * 2 + 1], w - 1 - id.x);
+        return;
+    }
+    float4 c = float4((id.x + 0.5) * size.z * 2 - 1, 1 - (id.y + 0.5) * size.w * 2, d, 1);
+    float4 r = Mul(c, r0, r1, r2, r3);
+    if (r.w <= 0) return;
+    float2 n = r.xy / r.w;
+    int2 p = int2(floor(float2(n.x + 1, 1 - n.y) * 0.5 * size.xy));
+    if (p.x < 0 || p.y < 0 || p.x >= (int)w || p.y >= (int)h) return;
+    uint old;
+    InterlockedMin(splat[p], asuint(saturate(r.z / r.w)), old);
+}
+
+// One thread per row: the columns the right eye keeps for its own first person, from the left eye's in the rows round it.
+[numthreads(64, 1, 1)]
+void CSZone(uint3 id : SV_DispatchThreadID)
+{
+    int w = (int)size.x, h = (int)size.y, y = (int)id.x;
+    if (y >= h) return;
+    int lo = w, hi = -1;
+    for (int k = max(0, y - zone.z); k <= min(h - 1, y + zone.z); ++k) {
+        uint a = rows[k * 2], b = rows[k * 2 + 1];
+        if (a != 0xffffffff) { lo = min(lo, (int)a); hi = max(hi, w - 1 - (int)b); }
+    }
+    bool any = hi >= 0;
+    zoneOut[y * 2] = any ? lo + zone.x : 1;        // none: the first after the last
+    zoneOut[y * 2 + 1] = any ? hi + zone.y : 0;
+}
+
+float4 VSMain(uint id : SV_VertexID) : SV_Position
+{
+    float2 uv = float2((id << 1) & 2, id & 2);
+    return float4(uv * float2(2, -2) + float2(-1, 1), 0, 1);
+}
+
+float SplatAt(int2 p)
+{
+    if (p.x < 0 || p.x >= (int)size.x) return -1;
+    uint u = splatIn.Load(int3(p, 0));
+    return u == 0xffffffff ? -1 : asfloat(u);
+}
+
+float Distance(float d) { return projR.y / (d * projR.z - projR.x); }
+
+// The depth the right eye borrows at p, or -1 where it draws for itself.
+float Borrowed(int2 p)
+{
+    if (p.x >= zoneIn[p.y * 2] && p.x <= zoneIn[p.y * 2 + 1]) return -1;
+    float d = SplatAt(p);
+    if (d >= 0) return d;
+    // A gap no left pixel landed in: a crack in one surface if both sides are close in depth, else the edge of something.
+    int gap = (int)opts.w;
+    float a = -1, b = -1;
+    int ka = 0, kb = 0;
+    [loop] for (int i = 1; i <= gap && a < 0; ++i) { a = SplatAt(p - int2(i, 0)); ka = i; }
+    [loop] for (int j = 1; j <= gap && b < 0; ++j) { b = SplatAt(p + int2(j, 0)); kb = j; }
+    if (a < 0 || b < 0 || ka + kb - 1 > gap) return -1;
+    if (a >= 1 || b >= 1) return a >= 1 && b >= 1 ? 1 : -1;
+    float za = Distance(a), zb = Distance(b);
+    if (abs(za - zb) > opts.y * min(za, zb)) return -1;
+    return lerp(a, b, ka / float(ka + kb));
+}
+
+struct MaskOut { float borrowed : SV_Target; float depth : SV_Depth; };
+MaskOut PSMask(float4 pos : SV_Position)
+{
+    float d = Borrowed(int2(pos.xy));
+    if (d < 0) discard;
+    MaskOut o;
+    o.borrowed = d;
+    o.depth = 0;
+    return o;
+}
+
+float4 PSTint(float4 pos : SV_Position) : SV_Target
+{
+    if (borrowedIn.Load(int3(pos.xy, 0)) > 1.5) discard;
+    return float4(1, 0, 1, opts.z);
+}
+)";
+
+        struct Constants
+        {
+            float toRight[16];
+            float toLeft[16];
+            float size[4];
+            float opts[4];
+            int   zone[4];
+            float projR[4];
+        };
+        static_assert(sizeof(Constants) % 16 == 0);
+
+        template <class T> void Drop(T*& a_p) { if (a_p) { a_p->Release(); a_p = nullptr; } }
+
+        ID3D11Device*            g_device = nullptr;
+        ID3D11ComputeShader*     g_csSplat = nullptr;
+        ID3D11ComputeShader*     g_csZone = nullptr;
+        ID3D11VertexShader*      g_vs = nullptr;
+        ID3D11PixelShader*       g_psMask = nullptr;
+        ID3D11PixelShader*       g_psTint = nullptr;
+        ID3D11Buffer*            g_cb = nullptr;
+        ID3D11RasterizerState*   g_raster = nullptr;
+        ID3D11DepthStencilState* g_depthWrite = nullptr;   // writes depth everywhere drawn, no stencil
+        ID3D11DepthStencilState* g_depthOff = nullptr;
+        ID3D11BlendState*        g_blendOff = nullptr;
+        ID3D11BlendState*        g_blendTint = nullptr;
+        bool                     g_ready = false;
+        bool                     g_failed = false;
+
+        // Sized to the world's render size.
+        UINT                       g_w = 0, g_h = 0;
+        ID3D11Texture2D*           g_leftDepth = nullptr;
+        ID3D11ShaderResourceView*  g_leftDepthSrv = nullptr;
+        ID3D11Texture2D*           g_splat = nullptr;
+        ID3D11UnorderedAccessView* g_splatUav = nullptr;
+        ID3D11ShaderResourceView*  g_splatSrv = nullptr;
+        ID3D11Buffer*              g_rows = nullptr;
+        ID3D11UnorderedAccessView* g_rowsUav = nullptr;
+        ID3D11Buffer*              g_zone = nullptr;
+        ID3D11UnorderedAccessView* g_zoneUav = nullptr;
+        ID3D11ShaderResourceView*  g_zoneSrv = nullptr;
+        ID3D11Texture2D*           g_borrowed = nullptr;
+        ID3D11RenderTargetView*    g_borrowedRtv = nullptr;
+        ID3D11ShaderResourceView*  g_borrowedSrv = nullptr;
+
+        ID3D11Texture2D*        g_tintTarget = nullptr;   // the game's texture the RTV below is of; not held
+        ID3D11RenderTargetView* g_tintRtv = nullptr;
+
+        float    g_leftViewProj[16]{}, g_leftProj[16]{}, g_leftPos[3]{};
+        bool     g_haveLeft = false;
+        bool     g_maskedThisEye = false;
+        ZoneInfo g_zoneInfo;
+
+        using D3DCompileFn = HRESULT(WINAPI*)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO*, ID3DInclude*, LPCSTR, LPCSTR, UINT, UINT, ID3DBlob**, ID3DBlob**);
+
+        ID3DBlob* Compile(D3DCompileFn a_compile, const char* a_entry, const char* a_target)
+        {
+            ID3DBlob* code = nullptr; ID3DBlob* errors = nullptr;
+            const auto hr = a_compile(kHlsl, std::strlen(kHlsl), "ngvr_borrow", nullptr, nullptr, a_entry, a_target, 0, 0, &code, &errors);
+            if (FAILED(hr)) {
+                REX::ERROR("borrow: compiling {} failed {:#x}: {}", a_entry, static_cast<unsigned>(hr), errors ? static_cast<const char*>(errors->GetBufferPointer()) : "");
+                if (errors) errors->Release();
+                return nullptr;
+            }
+            if (errors) errors->Release();
+            return code;
+        }
+
+        void DropSized()
+        {
+            Drop(g_leftDepthSrv); Drop(g_leftDepth);
+            Drop(g_splatSrv); Drop(g_splatUav); Drop(g_splat);
+            Drop(g_rowsUav); Drop(g_rows);
+            Drop(g_zoneSrv); Drop(g_zoneUav); Drop(g_zone);
+            Drop(g_borrowedSrv); Drop(g_borrowedRtv); Drop(g_borrowed);
+            g_w = g_h = 0;
+        }
+
+        bool Texture(UINT a_w, UINT a_h, DXGI_FORMAT a_format, UINT a_bind, ID3D11Texture2D*& a_out)
+        {
+            D3D11_TEXTURE2D_DESC d{};
+            d.Width = a_w; d.Height = a_h; d.MipLevels = 1; d.ArraySize = 1; d.Format = a_format;
+            d.SampleDesc.Count = 1; d.Usage = D3D11_USAGE_DEFAULT; d.BindFlags = a_bind;
+            return SUCCEEDED(g_device->CreateTexture2D(&d, nullptr, &a_out));
+        }
+
+        bool TypedBuffer(UINT a_count, DXGI_FORMAT a_format, UINT a_bind, ID3D11Buffer*& a_buf, ID3D11UnorderedAccessView*& a_uav, ID3D11ShaderResourceView** a_srv)
+        {
+            D3D11_BUFFER_DESC bd{};
+            bd.ByteWidth = a_count * 4; bd.Usage = D3D11_USAGE_DEFAULT; bd.BindFlags = a_bind;
+            if (FAILED(g_device->CreateBuffer(&bd, nullptr, &a_buf))) return false;
+            D3D11_UNORDERED_ACCESS_VIEW_DESC ud{};
+            ud.Format = a_format; ud.ViewDimension = D3D11_UAV_DIMENSION_BUFFER; ud.Buffer.NumElements = a_count;
+            if (FAILED(g_device->CreateUnorderedAccessView(a_buf, &ud, &a_uav))) return false;
+            if (!a_srv) return true;
+            D3D11_SHADER_RESOURCE_VIEW_DESC sd{};
+            sd.Format = a_format; sd.ViewDimension = D3D11_SRV_DIMENSION_BUFFER; sd.Buffer.NumElements = a_count;
+            return SUCCEEDED(g_device->CreateShaderResourceView(a_buf, &sd, a_srv));
+        }
+
+        bool Size(UINT a_w, UINT a_h)
+        {
+            if (g_w == a_w && g_h == a_h && g_leftDepth) return true;
+            DropSized();
+            bool ok = Texture(a_w, a_h, DXGI_FORMAT_R24G8_TYPELESS, D3D11_BIND_SHADER_RESOURCE, g_leftDepth);
+            if (ok) {
+                D3D11_SHADER_RESOURCE_VIEW_DESC sd{};
+                sd.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS; sd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D; sd.Texture2D.MipLevels = 1;
+                ok = SUCCEEDED(g_device->CreateShaderResourceView(g_leftDepth, &sd, &g_leftDepthSrv));
+            }
+            ok = ok && Texture(a_w, a_h, DXGI_FORMAT_R32_UINT, D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_SHADER_RESOURCE, g_splat) &&
+                 SUCCEEDED(g_device->CreateUnorderedAccessView(g_splat, nullptr, &g_splatUav)) &&
+                 SUCCEEDED(g_device->CreateShaderResourceView(g_splat, nullptr, &g_splatSrv));
+            ok = ok && TypedBuffer(a_h * 2, DXGI_FORMAT_R32_UINT, D3D11_BIND_UNORDERED_ACCESS, g_rows, g_rowsUav, nullptr);
+            ok = ok && TypedBuffer(a_h * 2, DXGI_FORMAT_R32_SINT, D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_SHADER_RESOURCE, g_zone, g_zoneUav, &g_zoneSrv);
+            ok = ok && Texture(a_w, a_h, DXGI_FORMAT_R32_FLOAT, D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE, g_borrowed) &&
+                 SUCCEEDED(g_device->CreateRenderTargetView(g_borrowed, nullptr, &g_borrowedRtv)) &&
+                 SUCCEEDED(g_device->CreateShaderResourceView(g_borrowed, nullptr, &g_borrowedSrv));
+            if (!ok) { REX::ERROR("borrow: creating its {}x{} textures FAILED; off", a_w, a_h); DropSized(); g_failed = true; return false; }
+            g_w = a_w; g_h = a_h;
+            REX::INFO("borrow: textures for {}x{}", a_w, a_h);
+            return true;
+        }
+
+        // The graphics pipeline state a full-screen draw touches, saved and put back. Output merger first on the way back, so a
+        // shader resource the game had bound isn't refused for being our output still.
+        struct SavedDraw
+        {
+            ID3D11DeviceContext*      ctx;
+            ID3D11RenderTargetView*   rtv[8]{};
+            ID3D11DepthStencilView*   dsv = nullptr;
+            UINT                      viewports = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+            D3D11_VIEWPORT            vp[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE]{};
+            ID3D11VertexShader*       vs = nullptr;
+            ID3D11PixelShader*        ps = nullptr;
+            ID3D11GeometryShader*     gs = nullptr;
+            ID3D11HullShader*         hs = nullptr;
+            ID3D11DomainShader*       ds = nullptr;
+            ID3D11InputLayout*        layout = nullptr;
+            D3D11_PRIMITIVE_TOPOLOGY  topology{};
+            ID3D11ShaderResourceView* srv[4]{};
+            ID3D11Buffer*             cb = nullptr;
+            ID3D11RasterizerState*    raster = nullptr;
+            ID3D11DepthStencilState*  depth = nullptr;
+            UINT                      stencilRef = 0;
+            ID3D11BlendState*         blend = nullptr;
+            float                     blendFactor[4]{};
+            UINT                      sampleMask = 0;
+
+            explicit SavedDraw(ID3D11DeviceContext* a_ctx) : ctx(a_ctx)
+            {
+                ctx->OMGetRenderTargets(8, rtv, &dsv);
+                ctx->RSGetViewports(&viewports, vp);
+                ctx->VSGetShader(&vs, nullptr, nullptr); ctx->PSGetShader(&ps, nullptr, nullptr); ctx->GSGetShader(&gs, nullptr, nullptr);
+                ctx->HSGetShader(&hs, nullptr, nullptr); ctx->DSGetShader(&ds, nullptr, nullptr);
+                ctx->IAGetInputLayout(&layout); ctx->IAGetPrimitiveTopology(&topology);
+                ctx->PSGetShaderResources(0, 4, srv);
+                ctx->PSGetConstantBuffers(0, 1, &cb);
+                ctx->RSGetState(&raster);
+                ctx->OMGetDepthStencilState(&depth, &stencilRef);
+                ctx->OMGetBlendState(&blend, blendFactor, &sampleMask);
+            }
+            ~SavedDraw()
+            {
+                ID3D11ShaderResourceView* none[4]{};
+                ctx->PSSetShaderResources(0, 4, none);
+                ctx->OMSetRenderTargets(8, rtv, dsv);
+                for (auto*& v : rtv) Drop(v);
+                Drop(dsv);
+                if (viewports) ctx->RSSetViewports(viewports, vp);
+                ctx->VSSetShader(vs, nullptr, 0); Drop(vs);
+                ctx->PSSetShader(ps, nullptr, 0); Drop(ps);
+                ctx->GSSetShader(gs, nullptr, 0); Drop(gs);
+                ctx->HSSetShader(hs, nullptr, 0); Drop(hs);
+                ctx->DSSetShader(ds, nullptr, 0); Drop(ds);
+                ctx->IASetInputLayout(layout); Drop(layout);
+                ctx->IASetPrimitiveTopology(topology);
+                ctx->PSSetShaderResources(0, 4, srv);
+                for (auto*& v : srv) Drop(v);
+                ctx->PSSetConstantBuffers(0, 1, &cb); Drop(cb);
+                ctx->RSSetState(raster); Drop(raster);
+                ctx->OMSetDepthStencilState(depth, stencilRef); Drop(depth);
+                ctx->OMSetBlendState(blend, blendFactor, sampleMask); Drop(blend);
+            }
+        };
+
+        struct SavedCompute
+        {
+            ID3D11DeviceContext*       ctx;
+            ID3D11ComputeShader*       cs = nullptr;
+            ID3D11ShaderResourceView*  srv = nullptr;
+            ID3D11UnorderedAccessView* uav[3]{};
+            ID3D11Buffer*              cb = nullptr;
+
+            explicit SavedCompute(ID3D11DeviceContext* a_ctx) : ctx(a_ctx)
+            {
+                ctx->CSGetShader(&cs, nullptr, nullptr);
+                ctx->CSGetShaderResources(0, 1, &srv);
+                ctx->CSGetUnorderedAccessViews(0, 3, uav);
+                ctx->CSGetConstantBuffers(0, 1, &cb);
+            }
+            ~SavedCompute()
+            {
+                ctx->CSSetShader(cs, nullptr, 0); Drop(cs);
+                ctx->CSSetShaderResources(0, 1, &srv); Drop(srv);
+                ctx->CSSetUnorderedAccessViews(0, 3, uav, nullptr);
+                for (auto*& v : uav) Drop(v);
+                ctx->CSSetConstantBuffers(0, 1, &cb); Drop(cb);
+            }
+        };
+
+        void FullScreen(ID3D11DeviceContext* a_ctx)
+        {
+            D3D11_VIEWPORT vp{};
+            vp.Width = static_cast<float>(g_w); vp.Height = static_cast<float>(g_h); vp.MaxDepth = 1.0f;
+            a_ctx->RSSetViewports(1, &vp);
+            a_ctx->IASetInputLayout(nullptr);
+            a_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            a_ctx->VSSetShader(g_vs, nullptr, 0);
+            a_ctx->GSSetShader(nullptr, nullptr, 0);
+            a_ctx->HSSetShader(nullptr, nullptr, 0);
+            a_ctx->DSSetShader(nullptr, nullptr, 0);
+            a_ctx->PSSetConstantBuffers(0, 1, &g_cb);
+            a_ctx->RSSetState(g_raster);
+        }
+
+        void ToFloats(const Mat4& a_m, float* a_out) { for (int i = 0; i < 16; ++i) a_out[i] = static_cast<float>(a_m[i]); }
+    }
+
+    bool Init(ID3D11Device* a_device)
+    {
+        if (g_ready) return true;
+        if (g_failed) return false;
+        g_failed = true;   // until it's done
+        g_device = a_device;
+        auto* lib = REX::W32::LoadLibraryW(L"d3dcompiler_47.dll");
+        auto compile = lib ? reinterpret_cast<D3DCompileFn>(REX::W32::GetProcAddress(lib, "D3DCompile")) : nullptr;
+        if (!compile) { REX::ERROR("borrow: d3dcompiler_47.dll / D3DCompile not found; off"); return false; }
+        auto* splat = Compile(compile, "CSSplat", "cs_5_0");
+        auto* zone = Compile(compile, "CSZone", "cs_5_0");
+        auto* vs = Compile(compile, "VSMain", "vs_5_0");
+        auto* mask = Compile(compile, "PSMask", "ps_5_0");
+        auto* tint = Compile(compile, "PSTint", "ps_5_0");
+        bool ok = splat && zone && vs && mask && tint;
+        ok = ok && SUCCEEDED(a_device->CreateComputeShader(splat->GetBufferPointer(), splat->GetBufferSize(), nullptr, &g_csSplat)) &&
+             SUCCEEDED(a_device->CreateComputeShader(zone->GetBufferPointer(), zone->GetBufferSize(), nullptr, &g_csZone)) &&
+             SUCCEEDED(a_device->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, &g_vs)) &&
+             SUCCEEDED(a_device->CreatePixelShader(mask->GetBufferPointer(), mask->GetBufferSize(), nullptr, &g_psMask)) &&
+             SUCCEEDED(a_device->CreatePixelShader(tint->GetBufferPointer(), tint->GetBufferSize(), nullptr, &g_psTint));
+        for (auto* b : { splat, zone, vs, mask, tint }) if (b) b->Release();
+        D3D11_BUFFER_DESC bd{};
+        bd.ByteWidth = sizeof(Constants); bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        ok = ok && SUCCEEDED(a_device->CreateBuffer(&bd, nullptr, &g_cb));
+        D3D11_RASTERIZER_DESC rd{};
+        rd.FillMode = D3D11_FILL_SOLID; rd.CullMode = D3D11_CULL_NONE; rd.DepthClipEnable = TRUE;
+        ok = ok && SUCCEEDED(a_device->CreateRasterizerState(&rd, &g_raster));
+        D3D11_DEPTH_STENCIL_DESC dd{};
+        dd.DepthEnable = TRUE; dd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL; dd.DepthFunc = D3D11_COMPARISON_ALWAYS; dd.StencilEnable = FALSE;
+        ok = ok && SUCCEEDED(a_device->CreateDepthStencilState(&dd, &g_depthWrite));
+        dd.DepthEnable = FALSE; dd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+        ok = ok && SUCCEEDED(a_device->CreateDepthStencilState(&dd, &g_depthOff));
+        D3D11_BLEND_DESC bld{};
+        bld.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+        ok = ok && SUCCEEDED(a_device->CreateBlendState(&bld, &g_blendOff));
+        bld.RenderTarget[0].BlendEnable = TRUE;
+        bld.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA; bld.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA; bld.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+        bld.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ZERO; bld.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE; bld.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+        bld.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_RED | D3D11_COLOR_WRITE_ENABLE_GREEN | D3D11_COLOR_WRITE_ENABLE_BLUE;
+        ok = ok && SUCCEEDED(a_device->CreateBlendState(&bld, &g_blendTint));
+        REX::INFO("borrow: {}", ok ? "shaders ready" : "creating its shaders or states FAILED; off");
+        g_ready = ok;
+        g_failed = !ok;
+        return ok;
+    }
+
+    void KeepLeft(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_depth, const Camera& a_left)
+    {
+        g_haveLeft = false;
+        g_maskedThisEye = false;
+        if (!g_ready || !a_ctx || !a_depth || !a_left.viewProj || !a_left.proj || !a_left.pos) return;
+        D3D11_TEXTURE2D_DESC d{};
+        a_depth->GetDesc(&d);
+        if (d.Format != DXGI_FORMAT_R24G8_TYPELESS || d.SampleDesc.Count != 1 || d.ArraySize != 1) {
+            static bool s_warned = false;
+            if (!s_warned) { s_warned = true; REX::WARN("borrow: the main depth is format {} with {} samples; only single-sample R24G8 is handled", static_cast<int>(d.Format), d.SampleDesc.Count); }
+            return;
+        }
+        if (!Size(d.Width, d.Height)) return;
+        a_ctx->CopyResource(g_leftDepth, a_depth);
+        std::memcpy(g_leftViewProj, a_left.viewProj, sizeof g_leftViewProj);
+        std::memcpy(g_leftProj, a_left.proj, sizeof g_leftProj);
+        std::memcpy(g_leftPos, a_left.pos, sizeof g_leftPos);
+        g_haveLeft = true;
+    }
+
+    bool MaskRight(ID3D11DeviceContext* a_ctx, ID3D11DepthStencilView* a_dsv, const Camera& a_right)
+    {
+        g_maskedThisEye = false;
+        if (!g_haveLeft || !a_ctx || !a_dsv || !a_right.viewProj || !a_right.proj || !a_right.pos) return false;
+        g_haveLeft = false;
+        // The renderer's camera has to be the right eye's by now, or the mask would be the left eye's own pixels.
+        const float apart = std::hypot(a_right.pos[0] - g_leftPos[0], a_right.pos[1] - g_leftPos[1], a_right.pos[2] - g_leftPos[2]);
+        static int s_logged = 0;
+        if (s_logged < 2) { ++s_logged; REX::INFO("borrow: the eyes are {:.2f} units apart when the right eye clears its depth", apart); }
+        if (apart < 0.01f) {
+            static bool s_warned = false;
+            if (!s_warned) { s_warned = true; REX::WARN("borrow: the renderer's camera is still the left eye's when the right eye clears its depth; nothing borrowed"); }
+            return false;
+        }
+        const auto& s = GetSettings();
+        Mat4 toRight{}, toLeft{};
+        if (!EyeToEye(g_leftViewProj, g_leftPos, a_right.viewProj, a_right.pos, toRight) || !EyeToEye(a_right.viewProj, a_right.pos, g_leftViewProj, g_leftPos, toLeft)) return false;
+        const double zNear = static_cast<double>(s.borrowFirstPersonNear) * math::kUnitsPerMetre * s.worldScale;
+        const Zone zone = FirstPersonZone(toRight, g_leftProj, zNear, static_cast<int>(g_w), static_cast<int>(g_h), s.borrowMargin);
+        if (!zone.ok) return false;
+        g_zoneInfo = { zone.left, zone.right, zone.rows };
+
+        Constants c{};
+        ToFloats(toRight, c.toRight);
+        ToFloats(toLeft, c.toLeft);
+        c.size[0] = static_cast<float>(g_w); c.size[1] = static_cast<float>(g_h); c.size[2] = 1.0f / c.size[0]; c.size[3] = 1.0f / c.size[1];
+        c.opts[0] = s.borrowFirstPersonDepth; c.opts[1] = s.borrowCrackTolerance; c.opts[2] = 0.6f; c.opts[3] = static_cast<float>(s.borrowCrackWidth);
+        c.zone[0] = zone.left; c.zone[1] = zone.right; c.zone[2] = zone.rows;
+        c.projR[0] = a_right.proj[10]; c.projR[1] = a_right.proj[14]; c.projR[2] = a_right.proj[11];
+        D3D11_MAPPED_SUBRESOURCE m{};
+        if (FAILED(a_ctx->Map(g_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return false;
+        std::memcpy(m.pData, &c, sizeof c);
+        a_ctx->Unmap(g_cb, 0);
+
+        // Every left pixel to the right eye, and the first person's zone.
+        {
+            SavedCompute saved(a_ctx);
+            const UINT ones[4]{ 0xffffffffu, 0xffffffffu, 0xffffffffu, 0xffffffffu };
+            a_ctx->ClearUnorderedAccessViewUint(g_splatUav, ones);
+            a_ctx->ClearUnorderedAccessViewUint(g_rowsUav, ones);
+            a_ctx->CSSetConstantBuffers(0, 1, &g_cb);
+            a_ctx->CSSetShaderResources(0, 1, &g_leftDepthSrv);
+            ID3D11UnorderedAccessView* splatViews[3]{ g_splatUav, g_rowsUav, nullptr };
+            a_ctx->CSSetUnorderedAccessViews(0, 3, splatViews, nullptr);
+            a_ctx->CSSetShader(g_csSplat, nullptr, 0);
+            a_ctx->Dispatch((g_w + 7) / 8, (g_h + 7) / 8, 1);
+            ID3D11UnorderedAccessView* zoneViews[3]{ nullptr, g_rowsUav, g_zoneUav };
+            a_ctx->CSSetUnorderedAccessViews(0, 3, zoneViews, nullptr);
+            a_ctx->CSSetShader(g_csZone, nullptr, 0);
+            a_ctx->Dispatch((g_h + 63) / 64, 1, 1);
+            ID3D11UnorderedAccessView* none[3]{};
+            a_ctx->CSSetUnorderedAccessViews(0, 3, none, nullptr);
+            ID3D11ShaderResourceView* noSrv = nullptr;
+            a_ctx->CSSetShaderResources(0, 1, &noSrv);
+        }
+        // The mask: the near plane in the right eye's depth where it borrows, and the depth it borrows into our own target.
+        {
+            SavedDraw saved(a_ctx);
+            const float notBorrowed[4]{ 2.0f, 2.0f, 2.0f, 2.0f };
+            a_ctx->ClearRenderTargetView(g_borrowedRtv, notBorrowed);
+            a_ctx->OMSetRenderTargets(1, &g_borrowedRtv, a_dsv);
+            FullScreen(a_ctx);
+            ID3D11ShaderResourceView* views[3]{ nullptr, g_splatSrv, g_zoneSrv };
+            a_ctx->PSSetShaderResources(0, 3, views);
+            a_ctx->PSSetShader(g_psMask, nullptr, 0);
+            a_ctx->OMSetDepthStencilState(g_depthWrite, 0);
+            const float factor[4]{};
+            a_ctx->OMSetBlendState(g_blendOff, factor, 0xffffffff);
+            a_ctx->Draw(3, 0);
+        }
+        g_maskedThisEye = true;
+        return true;
+    }
+
+    void FinishRight(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_colour)
+    {
+        const bool masked = g_maskedThisEye;
+        g_maskedThisEye = false;
+        if (!masked || !a_ctx || !a_colour || !GetSettings().borrowShowMask) return;
+        D3D11_TEXTURE2D_DESC d{};
+        a_colour->GetDesc(&d);
+        if (d.Width != g_w || d.Height != g_h) return;
+        if (a_colour != g_tintTarget) {
+            Drop(g_tintRtv);
+            g_tintTarget = nullptr;
+            if (FAILED(g_device->CreateRenderTargetView(a_colour, nullptr, &g_tintRtv))) { REX::WARN("borrow: no render target view of the colour, format {}", static_cast<int>(d.Format)); return; }
+            g_tintTarget = a_colour;
+        }
+        SavedDraw saved(a_ctx);
+        a_ctx->OMSetRenderTargets(1, &g_tintRtv, nullptr);
+        FullScreen(a_ctx);
+        ID3D11ShaderResourceView* views[4]{ nullptr, nullptr, nullptr, g_borrowedSrv };
+        a_ctx->PSSetShaderResources(0, 4, views);
+        a_ctx->PSSetShader(g_psTint, nullptr, 0);
+        a_ctx->OMSetDepthStencilState(g_depthOff, 0);
+        const float factor[4]{};
+        a_ctx->OMSetBlendState(g_blendTint, factor, 0xffffffff);
+        a_ctx->Draw(3, 0);
+    }
+
+    ID3D11Texture2D* BorrowedDepth() { return g_borrowed; }
+    ZoneInfo LastZone() { return g_zoneInfo; }
+}

@@ -58,6 +58,15 @@ namespace ngvr
         bool        clearZPrepass = true;  // [Stereo] clear the z-prepass list between the eyes, or the right eye redraws the left's
         bool        sunShadowsOnce = true;  // [Stereo] the right eye uses the left eye's sun shadow maps
         bool        perEyeTemporal = true; // [Stereo] each eye's motion vectors compare with its own last frame, not the other eye's
+        bool        borrowRightEye = false; // [Stereo] the right eye takes from the left eye the pixels the left eye saw, and draws only the rest
+        int         borrowColourTarget = 4; // [Stereo] the render target slot holding the lit world before image-space (1.11.240: 4)
+        float       borrowFirstPersonDepth = 0.01f;   // [Stereo] depth under this is the first person, which the right eye always draws for itself
+        float       borrowFirstPersonNear = 0.1f;     // [Stereo] metres: the nearest the first person comes to the eyes
+        int         borrowMargin = 16;     // [Stereo] pixels added round the first person's zone
+        int         borrowCrackWidth = 1;  // [Stereo] gaps this many pixels wide between borrowed pixels on one surface are borrowed too
+        float       borrowCrackTolerance = 0.02f;   // [Stereo] how far apart in depth, as a share, a gap's two sides can be and be one surface
+        bool        borrowShowMask = false; // [Debug] the right eye's borrowed pixels tinted magenta
+        bool        borrowAlternate = false; // [Debug] borrow only in odd GPU timer windows, to compare with and without in one run
         std::vector<int> uiEyeSizeTargets;   // [Stereo] sUiEyeSizeTargets: stay at the eye's size when DLSS renders the world smaller
         bool        uiOwnDepth = true;     // [UI] the UI gets its own depth target when DLSS renders the world smaller than the eye
         bool        traceUiBinds = false;  // [Debug] what the UI binds after the world, once, at iDumpFrame

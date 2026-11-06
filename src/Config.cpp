@@ -50,6 +50,13 @@ namespace ngvr
             s.ambientOcclusion = r.getBool("Stereo", "bAmbientOcclusion", s.ambientOcclusion);
             s.sharpen = std::clamp(r.getFloat("Stereo", "fSharpen", s.sharpen), 0.0f, 1.0f);
             s.sunShadowsOnce = r.getBool("Stereo", "bSunShadowsOnce", s.sunShadowsOnce);
+            s.borrowRightEye = r.getBool("Stereo", "bBorrowRightEye", s.borrowRightEye);
+            s.borrowColourTarget = r.getInt("Stereo", "iBorrowColourTarget", s.borrowColourTarget);
+            s.borrowFirstPersonDepth = std::clamp(r.getFloat("Stereo", "fBorrowFirstPersonDepth", s.borrowFirstPersonDepth), 0.0f, 0.5f);
+            s.borrowFirstPersonNear = std::clamp(r.getFloat("Stereo", "fBorrowFirstPersonNear", s.borrowFirstPersonNear), 0.02f, 10.0f);
+            s.borrowMargin = std::clamp(r.getInt("Stereo", "iBorrowMargin", s.borrowMargin), 0, 512);
+            s.borrowCrackWidth = std::clamp(r.getInt("Stereo", "iBorrowCrackWidth", s.borrowCrackWidth), 0, 4);
+            s.borrowCrackTolerance = std::clamp(r.getFloat("Stereo", "fBorrowCrackTolerance", s.borrowCrackTolerance), 0.0f, 1.0f);
             s.skyOnEye = r.getBool("Stereo", "bSkyOnEye", s.skyOnEye);
             s.cullPerEye = r.getBool("Stereo", "bCullPerEye", s.cullPerEye);
             s.cullWholeView = r.getBool("Stereo", "bCullWholeView", s.cullWholeView);
@@ -461,6 +468,8 @@ namespace ngvr
             s.maskRightEye = r.getFloat("Debug", "fMaskRightEye", s.maskRightEye);
             s.tracePasses = r.getBool("Debug", "bTracePasses", s.tracePasses);
             s.maskDepthBounds = r.getBool("Debug", "bMaskDepthBounds", s.maskDepthBounds);
+            s.borrowShowMask = r.getBool("Debug", "bBorrowShowMask", s.borrowShowMask);
+            s.borrowAlternate = r.getBool("Debug", "bBorrowAlternate", s.borrowAlternate);
             s.traceUiBinds = r.getBool("Debug", "bTraceUiBinds", s.traceUiBinds);
             s.uiOwnDepth = r.getBool("UI", "bUiOwnDepth", s.uiOwnDepth);
             s.dlss = r.getBool("DLSS", "bEnable", s.dlss);
