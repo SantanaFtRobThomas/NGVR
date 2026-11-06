@@ -78,6 +78,25 @@ namespace ngvr
             REX::DEBUG("camera: snap turn {} to heading {:.1f}", x > 0 ? "right" : "left", math::Deg(player->data.angle.z));
         }
 
+        // Smooth turn: the right stick turns the player at up to fSmoothTurnSpeed, by the real time since the last update, so it's the same
+        // speed whatever the frame rate. Not while a menu pauses the game: the stick is the menu's then. The camera follows through the
+        // heading, as with a snap.
+        std::chrono::steady_clock::time_point g_turnLast{};
+        void SmoothTurn(const Frame& a_frame)
+        {
+            const auto& s = GetSettings();
+            const auto now = std::chrono::steady_clock::now();
+            const float seconds = g_turnLast == std::chrono::steady_clock::time_point{} ? 0.0f : std::chrono::duration<float>(now - g_turnLast).count();
+            g_turnLast = now;
+            if (auto* const ui = RE::UI::GetSingleton(); !ui || ui->GameIsPaused()) return;
+            constexpr float kLongestStep = 0.05f;   // seconds: below 20 frames a second, slower rather than in jumps
+            const float step = math::SmoothTurnStep(a_frame.hand[1].stickX, s.stickDeadzone, s.smoothTurnSpeed, seconds, kLongestStep);
+            if (step == 0.0f) return;
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            if (!player) return;
+            player->data.angle.z = math::WrapPi(player->data.angle.z + step);
+        }
+
         // The play space (MathLogic.h). The yaw follows the head while bHeadingFollowsHead turns the player with it.
         math::PlayAnchor  g_anchor;
         bool              g_anchorSet = false;
@@ -111,7 +130,8 @@ namespace ngvr
             const auto& s = GetSettings();
             if (!s.headTracking) return;
             const Frame frame = GetLatestFrame();
-            SnapTurn(frame);
+            if (s.smoothTurn) SmoothTurn(frame);
+            else SnapTurn(frame);
             RecentreChord(frame);
             const Pose pose = frame.head;
             if (!pose.valid) return;

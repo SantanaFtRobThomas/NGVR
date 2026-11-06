@@ -345,7 +345,9 @@ namespace ngvr
         // [Input]
         bool        inputEnabled = true;   // the motion controllers reach the game as a gamepad
         float       stickDeadzone = 0.15f;
-        int         snapTurnDegrees = 45;  // a right-stick flick turns this much (0 = the game's smooth turn)
+        int         snapTurnDegrees = 45;  // a right-stick flick turns this much (0, with bSmoothTurn off, gives the stick to the game)
+        bool        smoothTurn = false;    // [Input] the right stick turns the player steadily instead of in snaps
+        float       smoothTurnSpeed = 120.0f;   // [Input] degrees a second with the stick all the way over
         float       snapTurnThreshold = 0.6f;
         std::string map[12];               // VR control -> gamepad button, see Input.cpp's table; filled by Config.cpp
         // [Window]

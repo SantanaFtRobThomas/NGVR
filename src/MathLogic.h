@@ -196,6 +196,17 @@ namespace ngvr::math
         return a_rad;
     }
 
+    // [Input] bSmoothTurn: how far the right stick at a_stick (-1 to 1, right positive) turns the player in a_seconds. Nothing inside the
+    // deadzone, then evenly more up to a_degreesPerSecond with the stick all the way over. a_seconds is capped at a_maxSeconds, so a stall
+    // or a load doesn't come out as a jump. Radians, clockwise from above positive, as the engine's heading.
+    inline float SmoothTurnStep(float a_stick, float a_deadzone, float a_degreesPerSecond, float a_seconds, float a_maxSeconds)
+    {
+        const float mag = std::fabs(a_stick);
+        if (mag <= a_deadzone || a_seconds <= 0.0f) return 0.0f;
+        const float amount = std::min(1.0f, (mag - a_deadzone) / (1.0f - a_deadzone));
+        return Rad(a_degreesPerSecond) * amount * std::min(a_seconds, a_maxSeconds) * (a_stick < 0.0f ? -1.0f : 1.0f);
+    }
+
     // Turning by a_yaw about the up axis, clockwise seen from above: forward, -z, goes to (sin a, 0, -cos a) under its transpose.
     inline Mat3 RotY(float a_yaw)
     {

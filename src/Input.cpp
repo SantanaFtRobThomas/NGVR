@@ -105,8 +105,8 @@ namespace ngvr
             if (moveX != 0 || moveY != 0) TurnMoveStick(a_f, moveX, moveY);
             pad.sThumbLX = ToAxis(moveX); pad.sThumbLY = ToAxis(moveY);
             pad.sThumbRY = Axis(a_f.hand[1].stickY);
-            // With snap turning the right stick's x is the plugin's (Camera.cpp turns the player), not the pad's.
-            pad.sThumbRX = s.snapTurnDegrees > 0 ? 0 : Axis(a_f.hand[1].stickX);
+            // With snap or smooth turning the right stick's x is the plugin's (Camera.cpp turns the player), not the pad's.
+            pad.sThumbRX = s.smoothTurn || s.snapTurnDegrees > 0 ? 0 : Axis(a_f.hand[1].stickX);
             return pad;
         }
 

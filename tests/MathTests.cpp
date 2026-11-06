@@ -147,5 +147,17 @@ int main()
         CHECK(Near(Mul(MatOf(Slerp(far, over, 0.5f)), Vec3{ 1, 0, 0 }), Vec3{ -1, 0, 0 }));
         CHECK(Near(Mul(MatOf(Slerp(a, a, 0.5f)), Vec3{ 1, 0, 0 }), Mul(RotZ(Rad(10)), Vec3{ 1, 0, 0 })));
     }
+    {
+        // Smooth turn: nothing in the deadzone, the full speed at full stick, half past the deadzone gives half, left is negative,
+        // and a long gap counts as the cap.
+        CHECK(SmoothTurnStep(0.1f, 0.15f, 90.0f, 0.1f, 0.05f) == 0.0f);
+        CHECK(SmoothTurnStep(0.15f, 0.15f, 90.0f, 0.01f, 0.05f) == 0.0f);
+        CHECK(std::fabs(SmoothTurnStep(1.0f, 0.15f, 90.0f, 0.01f, 0.05f) - Rad(0.9f)) < 1e-6f);
+        CHECK(std::fabs(SmoothTurnStep(0.575f, 0.15f, 90.0f, 0.01f, 0.05f) - Rad(0.45f)) < 1e-6f);
+        CHECK(std::fabs(SmoothTurnStep(-1.0f, 0.15f, 120.0f, 0.02f, 0.05f) + Rad(2.4f)) < 1e-6f);
+        CHECK(std::fabs(SmoothTurnStep(1.0f, 0.15f, 90.0f, 2.0f, 0.05f) - Rad(4.5f)) < 1e-6f);
+        CHECK(SmoothTurnStep(1.0f, 0.15f, 90.0f, 0.0f, 0.05f) == 0.0f);
+        CHECK(SmoothTurnStep(1.2f, 0.15f, 90.0f, 0.01f, 0.05f) == SmoothTurnStep(1.0f, 0.15f, 90.0f, 0.01f, 0.05f));
+    }
     return 0;
 }

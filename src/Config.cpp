@@ -426,6 +426,8 @@ namespace ngvr
             s.stickDeadzone = r.getFloat("Input", "fStickDeadzone", s.stickDeadzone);
             s.snapTurnDegrees = r.getInt("Input", "iSnapTurnDegrees", s.snapTurnDegrees);
             s.snapTurnThreshold = r.getFloat("Input", "fSnapTurnThreshold", s.snapTurnThreshold);
+            s.smoothTurn = r.getBool("Input", "bSmoothTurn", s.smoothTurn);
+            s.smoothTurnSpeed = std::clamp(r.getFloat("Input", "fSmoothTurnSpeed", s.smoothTurnSpeed), 1.0f, 720.0f);
             // VR control -> gamepad button. The order matches Input.cpp's kControls.
             static const char* controls[12]{ "sRightTrigger", "sLeftTrigger", "sRightGrip", "sLeftGrip", "sRightA", "sRightB", "sLeftA", "sLeftB", "sRightStickClick", "sLeftStickClick", "sRightMenu", "sLeftMenu" };
             static const char* defaults[12]{ "RT", "LT", "RB", "None", "A", "B", "X", "Y", "RS", "LS", "None", "Start" };
