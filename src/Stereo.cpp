@@ -177,6 +177,7 @@ namespace ngvr
         // ---- what DLSS needs from each eye ------------------------------------------------------------------------
         dlss::Jitter g_eyeJitter[2]{};
         std::uint64_t g_eyeJitterFrame[2]{};
+        bool g_dumpPending = false;   // the dump frame ([Debug] iDumpFrame and the like), from the world render's start to the Present that writes it
 
         // The renderer's cache of camera data, the entry for a camera: BSGraphics::State+0x140, 0x250 each, camera at +0x238, jitter flag at +0x240.
         char* CameraEntry(const RE::NiCamera* a_camera, bool a_jitter)
@@ -249,6 +250,93 @@ namespace ngvr
             return dlss::Evaluate(g_context, a_eye, f);
         }
 
+        // A depth target's contents as floats, row by row from the top, through a staging copy. False for a format it doesn't read.
+        bool ReadDepth(ID3D11Texture2D* a_tex, std::vector<float>& a_out, D3D11_TEXTURE2D_DESC& a_desc)
+        {
+            a_tex->GetDesc(&a_desc);
+            const auto fmt = a_desc.Format;
+            const bool d24 = fmt == DXGI_FORMAT_R24G8_TYPELESS || fmt == DXGI_FORMAT_D24_UNORM_S8_UINT;
+            const bool f32 = fmt == DXGI_FORMAT_R32_TYPELESS || fmt == DXGI_FORMAT_D32_FLOAT || fmt == DXGI_FORMAT_R32_FLOAT;
+            const bool f32s8 = fmt == DXGI_FORMAT_R32G8X24_TYPELESS || fmt == DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
+            if (!d24 && !f32 && !f32s8) return false;
+            auto* staging = CloneLike(a_tex, 0, D3D11_USAGE_STAGING, D3D11_CPU_ACCESS_READ);
+            if (!staging) return false;
+            g_context->CopyResource(staging, a_tex);
+            D3D11_MAPPED_SUBRESOURCE m{};
+            if (FAILED(g_context->Map(staging, 0, D3D11_MAP_READ, 0, &m))) { staging->Release(); return false; }
+            a_out.assign(static_cast<std::size_t>(a_desc.Width) * a_desc.Height, 0.0f);
+            for (UINT y = 0; y < a_desc.Height; ++y) {
+                const auto* row = static_cast<const std::uint8_t*>(m.pData) + static_cast<std::size_t>(y) * m.RowPitch;
+                for (UINT x = 0; x < a_desc.Width; ++x) {
+                    float v = 0;
+                    if (d24) { std::uint32_t u; std::memcpy(&u, row + x * 4, 4); v = static_cast<float>(u & 0xffffff) / 16777215.0f; }
+                    else std::memcpy(&v, row + x * (f32s8 ? 8 : 4), 4);
+                    a_out[static_cast<std::size_t>(y) * a_desc.Width + x] = v;
+                }
+            }
+            g_context->Unmap(staging, 0);
+            staging->Release();
+            return true;
+        }
+
+        // [Debug] bDumpDepth, at the dump frame: the eye's colour before the HUD (eyeN-colour.bmp), the main depth target (eyeN-depth.raw:
+        // "NGZ1", width, height and DXGI format as uint32, then a float per pixel, row by row from the top, 0 at the near plane) and the
+        // camera (eyeN-camera.txt). For tools/warpeye.py, which builds one eye from the other to see what a depth warp would get wrong.
+        // It also logs what every depth target of the eye's size holds, to show which one has the world's depth at this point.
+        void DumpEyeForWarp(int a_eye, ID3D11Texture2D* a_colour)
+        {
+            auto* const rd = RE::BSGraphics::GetRendererData();
+            auto* const manager = RE::BSGraphics::RenderTargetManager::GetSingleton();
+            auto* const camera = RE::Main::WorldRootCamera();
+            char* e = camera ? CameraEntry(camera, true) : nullptr;   // the entry EvaluateDlss reads, else the other
+            if (!e && camera) e = CameraEntry(camera, false);
+            if (!rd || !manager || !e || !a_colour) { REX::WARN("stereo: depth dump: eye {} has no renderer, camera or colour", a_eye); return; }
+            const auto dir = DumpDir();
+            std::error_code ec;
+            std::filesystem::create_directories(dir, ec);
+            DumpBmp(a_colour, dir / std::format("eye{}-colour.bmp", a_eye));
+            D3D11_TEXTURE2D_DESC c{};
+            a_colour->GetDesc(&c);
+            const int mainSlot = static_cast<int>(manager->GetDepthStencilTargetPlatformID(static_cast<std::size_t>(RE::BSGraphics::DepthStencilTargetID::kMain)));
+            std::vector<float> depth, mainDepth;
+            D3D11_TEXTURE2D_DESC d{}, mainDesc{};
+            for (int slot = 0; slot < static_cast<int>(std::size(rd->depthStencilTargets)); ++slot) {
+                auto* tex = reinterpret_cast<ID3D11Texture2D*>(rd->depthStencilTargets[slot].texture);
+                if (!tex) continue;
+                D3D11_TEXTURE2D_DESC t{};
+                tex->GetDesc(&t);
+                if (t.Width != c.Width || t.Height != c.Height) continue;
+                if (!ReadDepth(tex, depth, d)) { REX::WARN("stereo: depth dump: eye {} slot {} format {} not read", a_eye, slot, static_cast<int>(t.Format)); continue; }
+                std::size_t nonzero = 0, ones = 0;
+                float lo = 1e30f, hi = -1e30f;
+                for (const float v : depth) { nonzero += v != 0.0f; ones += v >= 1.0f; lo = std::min(lo, v); hi = std::max(hi, v); }
+                REX::INFO("stereo: depth dump: eye {} platform slot {}{}: format {}, non-zero {:.1f}%, at 1 {:.1f}%, {:.6f} to {:.6f}", a_eye, slot, slot == mainSlot ? " (kMain)" : "",
+                    static_cast<int>(t.Format), 100.0 * nonzero / depth.size(), 100.0 * ones / depth.size(), lo, hi);
+                if (slot == mainSlot) { mainDepth.swap(depth); mainDesc = d; }
+            }
+            if (mainDepth.empty()) { REX::WARN("stereo: depth dump: eye {}: the main depth target (slot {}) isn't the eye's size or wasn't read", a_eye, mainSlot); return; }
+            std::ofstream f(dir / std::format("eye{}-depth.raw", a_eye), std::ios::binary);
+            const std::uint32_t head[4]{ 0x315a474e, mainDesc.Width, mainDesc.Height, static_cast<std::uint32_t>(mainDesc.Format) };   // "NGZ1"
+            f.write(reinterpret_cast<const char*>(head), sizeof head);
+            f.write(reinterpret_cast<const char*>(mainDepth.data()), static_cast<std::streamsize>(mainDepth.size() * sizeof(float)));
+            // The renderer's camera entry, as EvaluateDlss reads it: the projection (row vectors, 0 at the near plane, 1 at infinity),
+            // the view-projection with no translation, and the 12 floats from +0x210, which hold the eye's position.
+            std::ofstream t(dir / std::format("eye{}-camera.txt", a_eye));
+            auto put = [&](const char* a_name, std::size_t a_at, int a_n) {
+                const auto* v = reinterpret_cast<const float*>(e + a_at);
+                t << a_name;
+                for (int i = 0; i < a_n; ++i) t << ' ' << std::format("{:.9g}", v[i]);
+                t << '\n';
+            };
+            put("proj", 0x90, 16);
+            put("viewproj", 0x110, 16);
+            put("pos", 0x210, 12);
+            put("up", 0x20, 3);
+            put("right", 0x30, 3);
+            put("forward", 0x40, 3);
+            t << std::format("colour {}x{} depth {}x{} format {} slot {}\n", c.Width, c.Height, mainDesc.Width, mainDesc.Height, static_cast<int>(mainDesc.Format), mainSlot);
+        }
+
         void CopyWorldTargetTo(ID3D11Texture2D*& a_dst, bool& a_valid, int a_eyeIndex)
         {
             auto* rd = RE::BSGraphics::GetRendererData();
@@ -258,6 +346,7 @@ namespace ngvr
             if (g_stereoFrame) gputimer::Stamp(a_eyeIndex == 0 ? gputimer::kImageL : gputimer::kImageR);
             if (g_stereoFrame && dlss::Ready()) { if (auto* upscaled = EvaluateDlss(a_eyeIndex, src)) src = upscaled; }
             if (g_stereoFrame) gputimer::Stamp(a_eyeIndex == 0 ? gputimer::kDlssL : gputimer::kDlssR);
+            if (g_stereoFrame && g_dumpPending && GetSettings().dumpDepth) DumpEyeForWarp(a_eyeIndex, src);
             D3D11_TEXTURE2D_DESC b{};
             src->GetDesc(&b);
             if (a_dst) {
@@ -641,7 +730,6 @@ namespace ngvr
         }
 
         // After the game's world render (geometry, lights, forward) and after its image-space pass: copies of the back buffer.
-        bool g_dumpPending = false;
 
         // Precull (previs, "BSPreCulledObjects"): the game's precomputed visibility, applied at the top of Render_PreUI.
         // [Stereo] iPrecull: 0 leave it; 1 SetTempDisabled while stereo renders; 2 answer QEnabled with false for the

@@ -430,6 +430,7 @@ namespace ngvr
             s.dumpPresented = r.getInt("Debug", "iDumpPresented", s.dumpPresented);
             s.dumpAfterSeconds = r.getFloat("Debug", "fDumpAfterSeconds", s.dumpAfterSeconds);
             s.dumpTargets = r.getBool("Debug", "bDumpTargets", s.dumpTargets);
+            s.dumpDepth = r.getBool("Debug", "bDumpDepth", s.dumpDepth);
             s.markBackBuffer = r.getBool("Debug", "bMarkBackBuffer", s.markBackBuffer);
             s.fakeHeadset = r.getBool("Debug", "bFakeHeadset", s.fakeHeadset);
             s.fakeYawDegrees = r.getFloat("Debug", "fFakeYawDegrees", s.fakeYawDegrees);

@@ -346,6 +346,7 @@ namespace ngvr
         int         dumpPresented = 0;     // or at this presented frame (menus and loading screens included; 0 = never)
         float       dumpAfterSeconds = 0;   // the same dump, this many seconds after a game loaded
         bool        dumpTargets = false;   // also dump every large render target after Imagespace at that frame
+        bool        dumpDepth = false;     // also each eye's colour before the HUD, its depth and its camera, for tools/warpeye.py
         bool        markBackBuffer = false; // clear the back buffer to magenta after each Present (for the dumps)
         bool        fakeHeadset = false;   // no runtime: a fixed pose, for unattended runs
         float       fakeYawDegrees = 20;   // the fake headset's pose: yaw left positive, pitch up positive
