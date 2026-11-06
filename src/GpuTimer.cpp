@@ -12,7 +12,7 @@ namespace ngvr::gputimer
     namespace
     {
         constexpr int kRing = 8;
-        constexpr const char* kNames[kMarkCount]{ "start", "world L", "image L", "dlss L", "world R", "image R", "dlss R" };
+        constexpr const char* kNames[kMarkCount]{ "start", "world L", "image L", "dlss L", "copy L", "world R", "image R", "dlss R", "copy R" };
         constexpr int kMaxStageMarks = 32;
         struct Frame
         {
@@ -106,7 +106,7 @@ namespace ngvr::gputimer
         }
         if (!g_open) return;
         g_context->End(f.stamps[a_mark]);
-        if (a_mark == kDlssR) {
+        if (a_mark == kCopyR) {
             g_context->End(f.disjoint);
             f.inFlight = true;
             g_write = (g_write + 1) % kRing;

@@ -277,6 +277,7 @@ namespace ngvr
             if (const float sharpen = GetSettings().sharpen; a_dst && blit::Init(g_device)) a_valid = sharpen > 0.0f ? blit::DrawSharpened(g_context, src, a_dst, sharpen) : blit::Draw(g_context, src, a_dst, true);
             else a_valid = false;
             if (a_valid) CompositeUI(a_dst, a_eyeIndex);
+            if (g_stereoFrame) gputimer::Stamp(a_eyeIndex == 0 ? gputimer::kCopyL : gputimer::kCopyR);
         }
 
         // The Scaleform layers ([UI] iHudLayers, 17 and 18 in 1.11.240: HUD on black with alpha, laid out for the
