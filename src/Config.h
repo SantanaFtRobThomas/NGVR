@@ -105,6 +105,8 @@ namespace ngvr
         float       forearmTwist = 0.67f;   // how much of the wrist's roll the forearm takes up
         bool        frikArms = false;       // FRIK's arm solve: the shoulder reaches after the hand and the elbow follows the wrist (ArmLogic.h)
         arm::Settings frikArm;              // and its tunables
+        bool        handDamping = false;    // FRIK's hand damping: the controllers' poses eased each frame, against shake (ArmLogic.h's Damp)
+        float       handDampingRotation = 0.6f, handDampingTranslation = 0.6f;   // how much of last frame's turn and place each keeps, at 90 Hz
         float       meleePitch = -40, meleeYaw = 0, meleeRoll = 0, meleeX = 0, meleeY = 0, meleeZ = 0;   // the hand on the controller with something swung
         float       adjustHoldSeconds = 2.0f;    // holding both sticks in this long starts and stops adjusting; 0: never
         float       adjustDegreesPerSecond = 15.0f, adjustMetresPerSecond = 0.03f;
@@ -386,6 +388,7 @@ namespace ngvr
         bool        logActivate = false;   // the prompt's text and what you carry into the log as they change
         bool        dumpBody = false;      // the player's third- and first-person models into the log at the flipbook's frames
         bool        logGrip = false;       // the game's own hold for the left hand, as [Hands] bTwoHandAnimationGrip reads it, every 120 frames
+        bool        logHandDamping = false; // [Hands] bHandDamping: the right controller as read and steadied, and the hand drawn, after it jumps
         bool        dumpHudMovie = false;  // the HUD movie's display tree into the log at each flipbook frame
         std::string watchActor;            // hex reference id, or nearest, logged once a second: where it is and its health
         std::string timedCommands;         // seconds since the game loaded:command, with | between them

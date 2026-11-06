@@ -83,6 +83,9 @@ namespace ngvr
             s.frikArm.smoothBlends = r.getBool("Hands", "bArmSmoothBlends", s.frikArm.smoothBlends);
             s.frikArm.twistRetention = std::clamp(r.getFloat("Hands", "fArmTwistRetention", s.frikArm.twistRetention), 0.0f, 0.99f);
             s.frikArm.zoneScale = std::clamp(r.getFloat("Hands", "fArmZoneScale", s.frikArm.zoneScale), 0.25f, 4.0f);
+            s.handDamping = r.getBool("Hands", "bHandDamping", s.handDamping);
+            s.handDampingRotation = std::clamp(r.getFloat("Hands", "fHandDampingRotation", s.handDampingRotation), 0.0f, 0.95f);
+            s.handDampingTranslation = std::clamp(r.getFloat("Hands", "fHandDampingTranslation", s.handDampingTranslation), 0.0f, 0.95f);
             s.meleePitch = r.getFloat("Hands", "fMeleeGripPitchDegrees", s.meleePitch);
             s.meleeYaw = r.getFloat("Hands", "fMeleeGripYawDegrees", s.meleeYaw);
             s.meleeRoll = r.getFloat("Hands", "fMeleeGripRollDegrees", s.meleeRoll);
@@ -512,6 +515,7 @@ namespace ngvr
             s.logActivate = r.getBool("Debug", "bLogActivate", s.logActivate);
             s.dumpBody = r.getBool("Debug", "bDumpBody", s.dumpBody);
             s.logGrip = r.getBool("Debug", "bLogGrip", s.logGrip);
+            s.logHandDamping = r.getBool("Debug", "bLogHandDamping", s.logHandDamping);
             s.dumpHudMovie = r.getBool("Debug", "bDumpHudMovie", s.dumpHudMovie);
             s.watchActor = r.getString("Debug", "sWatchActor", s.watchActor);
             s.laterCommands = r.getString("Debug", "sLaterCommands", s.laterCommands);

@@ -45,6 +45,28 @@ int main()
     CHECK(Near(arm::MoveFraction(0.75f, 0), 0));
     CHECK(Near(arm::MoveFraction(0.75f, 1.0f), 1 - std::pow(0.75f, 3.0f)));   // a long frame counts as three
     CHECK(Near(arm::SmoothMax(1, 5, 0.1f), 5) && Near(arm::SmoothMax(2, 2, 0.4f), 2.1f) && Near(arm::SmoothMin(2, 2, 0.4f), 1.9f));
+    // Hand damping: the first pose as it is, then a share of the rest of the way each 90 Hz frame, more for a longer frame.
+    {
+        arm::Damped d;
+        arm::Damp(d, { 1, 2, 3 }, math::RotZ(0.3f), 0.6f, 0.6f, 1.0f / 90);
+        CHECK(d.seeded && Near(d.at.x, 1) && Near(d.at.y, 2) && Near(d.at.z, 3) && Near(math::Column(d.rot, 0).y, std::sin(0.3f), 1e-5f));
+        arm::Damped e;
+        arm::Damp(e, {}, Mat3{}, 0.6f, 0.6f, 1.0f / 90);
+        for (int n = 1; n <= 5; ++n) {
+            arm::Damp(e, { 0.2f, 0, 0 }, math::RotZ(math::Rad(90)), 0.6f, 0.6f, 1.0f / 90);
+            CHECK(Near(e.at.x, 0.2f * (1 - std::pow(0.6f, float(n))), 1e-5f) && Near(e.at.y, 0) && Near(e.at.z, 0));
+            const float turned = std::atan2(math::Column(e.rot, 0).y, math::Column(e.rot, 0).x);
+            CHECK(Near(turned, math::Rad(90) * (1 - std::pow(0.6f, float(n))), 1e-4f));
+        }
+        arm::Damped f;
+        arm::Damp(f, {}, Mat3{}, 0.6f, 0.6f, 1.0f / 90);
+        arm::Damp(f, { 0.2f, 0, 0 }, Mat3{}, 0.6f, 0.6f, 2.0f / 90);   // a frame at 45 Hz goes as far as two at 90
+        CHECK(Near(f.at.x, 0.2f * 0.64f, 1e-5f));
+        arm::Damped g;
+        arm::Damp(g, {}, Mat3{}, 0, 0, 1.0f / 90);
+        arm::Damp(g, { 0.2f, 0, 0 }, math::RotZ(1), 0, 0, 1.0f / 90);   // nothing kept: the controller as it is
+        CHECK(Near(g.at.x, 0.2f, 1e-6f) && Near(math::Column(g.rot, 0).y, std::sin(1.0f), 1e-5f));
+    }
     {
         const Vec3 r = arm::RotateXY({ 0, 1, 0.5f }, math::Rad(90));
         CHECK(Near(r.x, -1) && Near(r.y, 0) && Near(r.z, 0.5f));

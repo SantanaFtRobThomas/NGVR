@@ -47,6 +47,9 @@ namespace ngvr::hands
     // The left hand is near a drawn gun's barrel or holding it, so its grip is for the gun, and doesn't go to the game.
     bool LeftGripOnGun();
 
+    // [Hands] bHandDamping: steadies the controllers' poses in a frame just read from the headset, before anything else reads it. Once a frame.
+    void SteadyHands(Frame& a_frame);
+
     // Lays the first-person skeleton under the head and the hands on the controllers, for this frame's picture. Call before the eyes are rendered.
     void Update(const Frame& a_frame);
 

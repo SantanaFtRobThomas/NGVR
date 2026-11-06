@@ -1543,7 +1543,9 @@ namespace ngvr
             if (hs) {
                 // Blocks until the runtime is ready for the next frame; that pose is what the next camera update uses.
                 const auto tw0 = std::chrono::steady_clock::now();
-                SetLatestFrame(hs->WaitFrame());
+                Frame frame = hs->WaitFrame();
+                hands::SteadyHands(frame);   // [Hands] bHandDamping, once a frame, so everything that reads the hands has the same ones
+                SetLatestFrame(frame);
                 g_tWait.add(Ms(tw0, std::chrono::steady_clock::now()));
                 if (const float gpu = hs->LastAppGpuMs(); gpu >= 0) g_tAppGpu.add(gpu);
             }

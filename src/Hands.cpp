@@ -120,6 +120,7 @@ namespace ngvr::hands
         Support g_support;                         // this frame's, render thread only
         Xform g_leftHandWrote, g_leftFingerWrote;  // what was last written to the left hand and its index finger's first bone, for bLogGrip
         bool g_leftWrote = false;
+        std::atomic<int> g_dampLogStart{ 0 };      // [Debug] bLogHandDamping: frames to log the drawn right hand for, set when its controller jumps
         m::Vec3           g_gunPush{};             // under g_gripMutex: how far a wall has the gun back, in the game's axes
         WeaponLine        g_weaponLine;            // under g_gripMutex: what's in the right hand, as a line on the frame WorldWeapon gives
         std::atomic<bool> g_swungDrawn{ false };
@@ -528,6 +529,48 @@ namespace ngvr::hands
         REX::INFO("hands: launch hook {}", hook.Enable() ? "installed" : "FAILED");
     }
 
+    void SteadyHands(Frame& a_frame)
+    {
+        const auto& s = GetSettings();
+        static arm::Damped s_damped[2];
+        static auto s_last = std::chrono::steady_clock::now();
+        const auto now = std::chrono::steady_clock::now();
+        const float dt = std::chrono::duration<float>(now - s_last).count();
+        s_last = now;
+        // FRIK's default: through a scope the hands are as they are, so the sight goes where the hand puts it.
+        static const RE::BSFixedString s_scope("ScopeMenu");
+        auto* const ui = RE::UI::GetSingleton();
+        const bool scoped = s.handDamping && ui && ui->GetMenuOpen(s_scope);
+        const Pose raw = a_frame.hand[1].pose;
+        for (int i = 0; i < 2; ++i) {
+            auto& hand = a_frame.hand[i];
+            auto& damped = s_damped[i];
+            if (!s.handDamping || scoped || !hand.tracked || !hand.pose.valid) {
+                damped.seeded = false;
+                continue;
+            }
+            m::Mat3 rot;
+            std::memcpy(rot.m, hand.pose.rot, sizeof rot.m);
+            arm::Damp(damped, { hand.pose.pos[0], hand.pose.pos[1], hand.pose.pos[2] }, rot, s.handDampingRotation, s.handDampingTranslation, dt);
+            for (int c = 0; c < 3; ++c) hand.pose.pos[c] = (&damped.at.x)[c];
+            std::memcpy(hand.pose.rot, damped.rot.m, sizeof hand.pose.rot);
+        }
+        if (s.logHandDamping) {
+            static float s_was[3]{};
+            static int s_left = 0;
+            const float jump = std::sqrt((raw.pos[0] - s_was[0]) * (raw.pos[0] - s_was[0]) + (raw.pos[1] - s_was[1]) * (raw.pos[1] - s_was[1]) + (raw.pos[2] - s_was[2]) * (raw.pos[2] - s_was[2]));
+            std::memcpy(s_was, raw.pos, sizeof s_was);
+            if (jump > 0.05f && a_frame.hand[1].tracked) { s_left = 45; g_dampLogStart = 45; }
+            if (s_left > 0) {
+                --s_left;
+                const auto& out = a_frame.hand[1].pose;
+                REX::INFO("hands: damping: dt {:.4f}, the right controller ({:.4f} {:.4f} {:.4f}) x ({:.4f} {:.4f} {:.4f}), steadied ({:.4f} {:.4f} {:.4f}) x ({:.4f} {:.4f} {:.4f}){}",
+                    dt, raw.pos[0], raw.pos[1], raw.pos[2], raw.rot[0][0], raw.rot[1][0], raw.rot[2][0], out.pos[0], out.pos[1], out.pos[2], out.rot[0][0], out.rot[1][0], out.rot[2][0],
+                    scoped ? ", scoped" : "");
+            }
+        }
+    }
+
     void Update(const Frame& a_frame)
     {
         g_active = false;
@@ -835,6 +878,18 @@ namespace ngvr::hands
                 for (int c = 0; c < 3; ++c) turned = std::max(turned, m::Length(m::Sub(m::Column(onGun.r, c), m::Column(s_hold.inWeapon.r, c))));
                 REX::INFO("hands: the left hand drawn against the weapon ({:.2f} {:.2f} {:.2f}), {:.2f} units and {:.4f} in its axes from the game's hold",
                     onGun.t.x, onGun.t.y, onGun.t.z, m::Length(m::Sub(onGun.t, s_hold.inWeapon.t)), turned);
+            }
+        }
+        // bLogHandDamping: the right hand as drawn, from the bones after the update, each frame for a while after its controller jumped.
+        if (s.logHandDamping && bones.arm[1].hand >= 0) {
+            static int s_left = 0;
+            if (const int start = g_dampLogStart.exchange(0); start > 0) s_left = start;
+            if (s_left > 0) {
+                --s_left;
+                const Xform drawnHand = WorldOf(tree, bones.arm[1].hand);
+                const auto& p = a_frame.hand[1].pose;
+                REX::INFO("hands: damping: frame {}, the right hand drawn at ({:.2f} {:.2f} {:.2f}) x ({:.4f} {:.4f} {:.4f}), from the controller at ({:.4f} {:.4f} {:.4f})",
+                    a_frame.serial, drawnHand.t.x, drawnHand.t.y, drawnHand.t.z, drawnHand.r.m[0][0], drawnHand.r.m[1][0], drawnHand.r.m[2][0], p.pos[0], p.pos[1], p.pos[2]);
             }
         }
         reload::PoseParts(gun ? held : nullptr, weaponNode, g_targets.hand[0], g_targets.hand[1]);

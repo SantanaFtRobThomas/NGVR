@@ -1,8 +1,10 @@
 #pragma once
-// ArmLogic.h - [Hands] bFrikArms: where the shoulder and the elbow go for a hand, FRIK's way. No game types, so it's tested.
+// ArmLogic.h - [Hands] bFrikArms: where the shoulder and the elbow go for a hand, FRIK's way; and bHandDamping, FRIK's steadying of the
+// hands. No game types, so it's tested.
 //
 // Ported from FRIK, Fallout 4 VR Body (https://github.com/rollingrock/Fallout-4-VR-Body), src/skeleton/Skeleton.cpp,
-// Skeleton::solveArmToHandWorldTarget and its helpers smoothingMoveFraction, smoothMax and smoothMin, at commit 0a2a61d (2026-10-29).
+// Skeleton::solveArmToHandWorldTarget and its helpers smoothingMoveFraction, smoothMax and smoothMin, and Skeleton::dampenHand, at commit
+// 0a2a61d (2026-10-29).
 // Copyright (C) 2021 Jason Pharis and FRIK's contributors; FRIK credits the algorithm to prog's VRIK for Skyrim VR.
 // FRIK is under the GNU General Public License version 3, and so is this file: GPL-3.0-only, not "or later" like the rest of NGVR.
 //
@@ -54,6 +56,27 @@ namespace ngvr::arm
         return std::max(a, b) + h * h * k * 0.25f;
     }
     inline float SmoothMin(float a, float b, float k) { return -SmoothMax(-a, -b, k); }
+
+    // [Hands] bHandDamping: a controller's pose taken part of the way to where it is now each frame, against the shake of a hand held still.
+    // FRIK's Skeleton::dampenHand, done in the headset's tracking space here, so the player's own moving and turning don't need taking out
+    // of it as FRIK does in the world.
+    struct Damped
+    {
+        Vec3 at;
+        Mat3 rot;
+        bool seeded = false;   // false: the next pose is taken as it is, as when the hand comes back after being lost
+    };
+    inline void Damp(Damped& a_d, const Vec3& a_at, const Mat3& a_rot, float a_rotationRetention, float a_translationRetention, float a_dt)
+    {
+        if (!a_d.seeded) {
+            a_d.at = a_at;
+            a_d.rot = a_rot;
+            a_d.seeded = true;
+            return;
+        }
+        a_d.rot = math::MatOf(math::Slerp(math::QuatOf(a_d.rot), math::QuatOf(a_rot), MoveFraction(a_rotationRetention, a_dt)));
+        a_d.at = math::Add(a_d.at, math::Scale(math::Sub(a_at, a_d.at), MoveFraction(a_translationRetention, a_dt)));
+    }
 
     // a_v turned about the up axis by a_radians, counter-clockwise seen from above.
     inline Vec3 RotateXY(const Vec3& a_v, float a_radians)

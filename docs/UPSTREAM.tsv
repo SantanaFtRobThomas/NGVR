@@ -2,7 +2,7 @@
 # and shows what changed upstream in these paths since the commit recorded here. After taking an upstream change, update the commit.
 # kind: code (ported, the file carries the upstream notice), data (copied), idea (written fresh from the design, no code).
 # Columns, tab separated: NGVR file	upstream	upstream path	commit	kind	what
-src/ArmLogic.h	frik	src/skeleton/Skeleton.cpp	0a2a61d	code	solveArmToHandWorldTarget's shoulder reach and elbow direction; smoothingMoveFraction, smoothMax, smoothMin
+src/ArmLogic.h	frik	src/skeleton/Skeleton.cpp	0a2a61d	code	solveArmToHandWorldTarget's shoulder reach and elbow direction; smoothingMoveFraction, smoothMax, smoothMin; dampenHand
 src/HandPoseData.h	frik	src/skeleton/HandPoseData.cpp	0a2a61d	data	the open and closed hand, a rotation per finger bone
 src/HandLogic.h	frik	src/skeleton/HandPose.cpp	0a2a61d	idea	FingerCurl and ThumbCurl: the touch thresholds and the thumb's order of controls
 src/HandLogic.h	frik	src/skeleton/Skeleton.cpp	0a2a61d	idea	SolveElbow and PoseArm: the triangle of two bones, the forearm's share of the roll
