@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -135,6 +136,44 @@ namespace ngvr::ui
         if (w > 1.0f) { h = a_height / w; w = 1.0f; }
         const float top = a_top + (a_height - h) * 0.5f;
         return { 0.5f - w * 0.5f, top, 0.5f + w * 0.5f, top + h };
+    }
+
+    // ---- The Pip-Boy's frame, FO4VR's look ([Pipboy] bFrame) ------------------------------------------------------------
+    // A rounded screen whose sides bow out a little, on a quad a margin bigger than the screen's own rectangle. Units of the screen's
+    // half-height, centred: unbowed, the screen is a_aspect each way across and 1 each way up. Blit.cpp's PSFramed does the same sums.
+    struct Frame
+    {
+        float aspect = 1.25f;   // the screen's width over its height
+        float margin = 0.12f;   // the quad's extra on each side, beyond the screen's rectangle
+        float bulge = 0.06f;    // how far each side bows out at its middle
+        float corner = 0.12f;   // the corners' radius
+        float border = 0.02f;   // the outline's width, inside the outer edge
+    };
+    // The frame's outer half-width at height a_y and half-height at a_x: each side bows out by a_bulge at its middle, none at the corners.
+    inline float FrameHalfWidth(const Frame& a_f, float a_y)
+    {
+        const float y = std::clamp(a_y, -1.0f, 1.0f);
+        return a_f.aspect + a_f.bulge * (1.0f - y * y);
+    }
+    inline float FrameHalfHeight(const Frame& a_f, float a_x)
+    {
+        const float t = a_f.aspect > 0 ? std::clamp(a_x / a_f.aspect, -1.0f, 1.0f) : 0.0f;
+        return 1.0f + a_f.bulge * (1.0f - t * t);
+    }
+    // A point of the frame's quad, in its own u and v, as a point of the screen's picture: the picture fills the inside of the outline,
+    // bowed with it. Outside 0..1 when the point isn't on the picture.
+    inline std::pair<float, float> ScreenUvOnFrame(const Frame& a_f, float a_u, float a_v)
+    {
+        const float x = (a_u - 0.5f) * 2.0f * (a_f.aspect + a_f.margin), y = (a_v - 0.5f) * 2.0f * (1.0f + a_f.margin);
+        const float hx = FrameHalfWidth(a_f, y) - a_f.border, hy = FrameHalfHeight(a_f, x) - a_f.border;
+        return { 0.5f + 0.5f * x / hx, 0.5f + 0.5f * y / hy };
+    }
+    // The quad's rectangle on the panel, for the screen's: a_margin of the screen's half-height more on each side.
+    inline PanelRect FrameRect(const PanelRect& a_screen, float a_margin, float a_panelAspect)
+    {
+        const float halfV = (a_screen.v1 - a_screen.v0) * 0.5f;
+        const float dv = a_margin * halfV, du = a_panelAspect > 0 ? dv / a_panelAspect : dv;
+        return { a_screen.u0 - du, a_screen.v0 - dv, a_screen.u1 + du, a_screen.v1 + dv };
     }
 
     // Whether a_name is on the stack (lowest first) with nothing above it but the menus that only decorate: the one the player is using.

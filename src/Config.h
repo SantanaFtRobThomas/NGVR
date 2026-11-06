@@ -332,6 +332,11 @@ namespace ngvr
         bool        pipboyScreenEffects = false; // the game's screen effect: scanlines, flicker and the rest. 0 = bPipboyDisableFX
         bool        pipboyTintScreen = true;     // with the effect off, the panel colours the grey screen with the game's Pip-Boy colour
         bool        pipboyFullBackdrop = false;  // the panel's dark backdrop behind all of it, as for other menus; off = the screen's own black only
+        bool        pipboyFrame = true;          // projected: FO4VR's rounded, bowed frame in the Pip-Boy colour, the world dim through the screen
+        float       pipboyFrameBulge = 0.05f;    // how far each side bows out at its middle, in the screen's half-height
+        float       pipboyFrameCorner = 0.12f;   // the corners' radius, the same
+        float       pipboyFrameBorder = 0.012f;  // the outline's width, the same
+        float       pipboyScreenBackdrop = 0.8f; // how dark the screen's black is over the world: 1 = opaque
         float       pipboyWidth = 0.2f;    // on the wrist, in metres
         float       pipboyOffset[3]{ 0, 0.03f, 0.12f };  // from the controller along its x, y, z, in metres
         float       pipboyTurn[3]{ -30, 0, 0 };   // degrees about the controller's x, y, z

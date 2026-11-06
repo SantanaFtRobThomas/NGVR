@@ -31,6 +31,15 @@ namespace ngvr::blit
         const float* a_tint = nullptr);
     // a_src into a_dst, the same size, sRGB encoded and sharpened: a_amount from just over 0 to 1. [Stereo] fSharpen.
     bool DrawSharpened(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, float a_amount);
+    // The Pip-Boy's screen in FO4VR's frame ([Pipboy] bFrame): a rounded screen whose sides bow out a little, outlined in a_look.colour,
+    // its black a_look.backdrop dark over the world. Sizes in the screen's half-height, as ui::Frame has them; a_corners are the frame's
+    // quad, the screen's rectangle with a_look.margin round it. a_tint as for DrawQuad.
+    struct FrameLook
+    {
+        float aspect = 1.25f, margin = 0.12f, bulge = 0.06f, corner = 0.12f, border = 0.02f, backdrop = 0.7f;
+        float colour[4]{ 0.08f, 1.0f, 0.09f, 1.0f };
+    };
+    bool DrawFramed(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, const float a_corners[4][4], const FrameLook& a_look, const float* a_tint);
     bool DrawSolid(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_dst, const float a_corners[4][4], const float a_rgba[4]);
     bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, bool a_srgbEncode, const float* a_rect = nullptr, bool a_clear = false, bool a_blend = false, const float* a_srcRect = nullptr);
 }

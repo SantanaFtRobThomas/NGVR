@@ -171,6 +171,22 @@ int main()
         auto wide = ui::CentredRect(0.1f, 0.8f, 4.0f, 1.0f);                // would be 3.2 of the panel across: fits, and centres in the 0.8
         CHECK(Near(wide.u0, 0)); CHECK(Near(wide.u1, 1)); CHECK(Near(wide.v1 - wide.v0, 0.25f)); CHECK(Near(wide.v0 + wide.v1, 1.0f));
     }
+    {   // The Pip-Boy's frame.
+        ui::Frame f;   // aspect 1.25, margin 0.12, bulge 0.06, border 0.02
+        CHECK(Near(ui::FrameHalfWidth(f, 0), 1.31f)); CHECK(Near(ui::FrameHalfWidth(f, 1), 1.25f)); CHECK(Near(ui::FrameHalfWidth(f, -3), 1.25f));
+        CHECK(Near(ui::FrameHalfHeight(f, 0), 1.06f)); CHECK(Near(ui::FrameHalfHeight(f, 1.25f), 1.0f));
+        auto [u, v] = ui::ScreenUvOnFrame(f, 0.5f, 0.5f);
+        CHECK(Near(u, 0.5f)); CHECK(Near(v, 0.5f));                           // the middle is the middle
+        // the inside of the outline at the middle of the right side is the picture's right edge
+        const float edgeU = 0.5f + 0.5f * (ui::FrameHalfWidth(f, 0) - f.border) / (f.aspect + f.margin);
+        std::tie(u, v) = ui::ScreenUvOnFrame(f, edgeU, 0.5f);
+        CHECK(Near(u, 1.0f)); CHECK(Near(v, 0.5f));
+        std::tie(u, v) = ui::ScreenUvOnFrame(f, 0.0f, 0.0f);                 // the quad's corner is off the picture
+        CHECK(u < 0 && v < 0);
+        // the quad holds the screen's rectangle with a margin of its half-height on each side, as much across in metres as up
+        const auto fr = ui::FrameRect({ 0.25f, 0.1f, 0.75f, 0.9f }, 0.12f, 2.0f);
+        CHECK(Near(fr.v0, 0.1f - 0.048f)); CHECK(Near(fr.v1, 0.9f + 0.048f)); CHECK(Near(fr.u0, 0.25f - 0.024f)); CHECK(Near(fr.u1, 0.75f + 0.024f));
+    }
     {   // Which menu the player is using.
                 const std::string passive = "ButtonBarMenu, CursorMenu";
         CHECK(ui::OnTopOfStack({ "HUDMenu", "PipboyMenu", "ButtonBarMenu", "CursorMenu" }, "PipboyMenu", passive));

@@ -448,6 +448,11 @@ namespace ngvr
             s.pipboyScreenEffects = r.getBool("Pipboy", "bScreenEffects", s.pipboyScreenEffects);
             s.pipboyTintScreen = r.getBool("Pipboy", "bTintScreen", s.pipboyTintScreen);
             s.pipboyFullBackdrop = r.getBool("Pipboy", "bFullBackdrop", s.pipboyFullBackdrop);
+            s.pipboyFrame = r.getBool("Pipboy", "bFrame", s.pipboyFrame);
+            s.pipboyFrameBulge = std::clamp(r.getFloat("Pipboy", "fFrameBulge", s.pipboyFrameBulge), 0.0f, 0.3f);
+            s.pipboyFrameCorner = std::clamp(r.getFloat("Pipboy", "fFrameCorner", s.pipboyFrameCorner), 0.0f, 0.5f);
+            s.pipboyFrameBorder = std::clamp(r.getFloat("Pipboy", "fFrameBorder", s.pipboyFrameBorder), 0.0f, 0.1f);
+            s.pipboyScreenBackdrop = std::clamp(r.getFloat("Pipboy", "fScreenBackdrop", s.pipboyScreenBackdrop), 0.0f, 1.0f);
             s.pipboyWidth = r.getFloat("Pipboy", "fWristWidth", s.pipboyWidth);
             s.pipboyOffset[0] = r.getFloat("Pipboy", "fWristX", s.pipboyOffset[0]);
             s.pipboyOffset[1] = r.getFloat("Pipboy", "fWristY", s.pipboyOffset[1]);

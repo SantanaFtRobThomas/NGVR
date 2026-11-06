@@ -95,6 +95,9 @@ namespace ngvr::panel
         ui::PanelPose  g_wristPose;
         Screen         g_screen;                   // where the game has the Pip-Boy's screen in its window
         ui::PanelRect  g_shown;                    // where it's drawn on the panel
+        bool           g_framed = false;           // projected in FO4VR's frame ([Pipboy] bFrame)
+        ui::Frame      g_frame;
+        ui::PanelRect  g_frameRect;                // the frame's quad on the panel: g_shown with the frame's margin round it
         bool           g_wrist = false;
         bool           g_movieDown = false;
         bool           g_up = false, g_placed = false;
@@ -114,15 +117,18 @@ namespace ngvr::panel
 
         // The Pip-Boy screen's colour. With the game's effect off ([Pipboy] bScreenEffects=0) its picture is grey: the effect is also what
         // colours it. So the panel gives it the Pip-Boy colour from the game's Display settings itself. Null: as it is.
+        const float* PipboyColour()
+        {
+            static float colour[4]{ 0.08f, 1.0f, 0.09f, 1.0f };   // the game's defaults, if a setting isn't found
+            static RE::Setting* const rgb[3]{ RE::GetINISetting("fPipboyEffectColorR:Pipboy"), RE::GetINISetting("fPipboyEffectColorG:Pipboy"),
+                RE::GetINISetting("fPipboyEffectColorB:Pipboy") };
+            for (int i = 0; i < 3; ++i) if (rgb[i]) colour[i] = std::clamp(rgb[i]->GetFloat(), 0.0f, 1.0f);
+            return colour;
+        }
         const float* ScreenTint()
         {
             const auto& s = GetSettings();
-            if (s.pipboyScreenEffects || !s.pipboyTintScreen) return nullptr;
-            static float tint[4]{ 0.08f, 1.0f, 0.09f, 1.0f };   // the game's defaults, if a setting isn't found
-            static RE::Setting* const rgb[3]{ RE::GetINISetting("fPipboyEffectColorR:Pipboy"), RE::GetINISetting("fPipboyEffectColorG:Pipboy"),
-                RE::GetINISetting("fPipboyEffectColorB:Pipboy") };
-            for (int i = 0; i < 3; ++i) if (rgb[i]) tint[i] = std::clamp(rgb[i]->GetFloat(), 0.0f, 1.0f);
-            return tint;
+            return s.pipboyScreenEffects || !s.pipboyTintScreen ? nullptr : PipboyColour();
         }
 
         ID3D11Texture2D* ScreenShown(ID3D11DeviceContext* a_ctx)
@@ -300,6 +306,15 @@ namespace ngvr::panel
                 g_wrist = true;
             }
         }
+        g_framed = g_screen.tex && !g_wrist && s.pipboyFrame && g_shown.v1 > g_shown.v0;
+        if (g_framed) {
+            g_frame.aspect = (g_shown.u1 - g_shown.u0) / (g_shown.v1 - g_shown.v0) * a_aspect;
+            g_frame.bulge = s.pipboyFrameBulge;
+            g_frame.corner = s.pipboyFrameCorner;
+            g_frame.border = s.pipboyFrameBorder;
+            g_frame.margin = g_frame.bulge + 0.03f;   // room for the bow and the smoothed edge
+            g_frameRect = ui::FrameRect(g_shown, g_frame.margin, a_aspect);
+        }
 
         // The left grip puts the panel where you're looking.
         if (a_up && g_placed && headValid && s.laserGripReplaces) {
@@ -349,8 +364,13 @@ namespace ngvr::panel
         float su = 0, sv = 0;
         bool onScreen = false;
         if (g_screen.tex && g_hit.hit) {
-            su = g_wrist ? g_hit.u : (g_hit.u - g_shown.u0) / (g_shown.u1 - g_shown.u0);
-            sv = g_wrist ? g_hit.v : (g_hit.v - g_shown.v0) / (g_shown.v1 - g_shown.v0);
+            if (g_framed) {   // the picture is bowed with the frame
+                std::tie(su, sv) = ui::ScreenUvOnFrame(g_frame, (g_hit.u - g_frameRect.u0) / (g_frameRect.u1 - g_frameRect.u0),
+                    (g_hit.v - g_frameRect.v0) / (g_frameRect.v1 - g_frameRect.v0));
+            } else {
+                su = g_wrist ? g_hit.u : (g_hit.u - g_shown.u0) / (g_shown.u1 - g_shown.u0);
+                sv = g_wrist ? g_hit.v : (g_hit.v - g_shown.v0) / (g_shown.v1 - g_shown.v0);
+            }
             onScreen = su >= 0 && su <= 1 && sv >= 0 && sv <= 1;
             if (onScreen) {
                 cursorU = g_screen.u0 + su * (g_screen.u1 - g_screen.u0);
@@ -430,10 +450,18 @@ namespace ngvr::panel
                 blit::DrawSolid(a_ctx, a_eye, clip, backdrop);
             }
             if (g_screen.tex) {
-                ui::PanelCorners(ui::SubPanel(g_pose, g_shown), corners);
+                ui::PanelCorners(ui::SubPanel(g_pose, g_framed ? g_frameRect : g_shown), corners);
                 float inner[4][4];
                 EyeClip(corners, headPos, headRot, e, inner);
-                blit::DrawQuad(a_ctx, ScreenShown(a_ctx), a_eye, inner, false, false, nullptr, 1.0f, false, ScreenTint());
+                if (g_framed) {
+                    blit::FrameLook look;
+                    look.aspect = g_frame.aspect; look.margin = g_frame.margin; look.bulge = g_frame.bulge; look.corner = g_frame.corner;
+                    look.border = g_frame.border; look.backdrop = s.pipboyScreenBackdrop;
+                    std::copy_n(PipboyColour(), 4, look.colour);
+                    blit::DrawFramed(a_ctx, ScreenShown(a_ctx), a_eye, inner, look, ScreenTint());
+                } else {
+                    blit::DrawQuad(a_ctx, ScreenShown(a_ctx), a_eye, inner, false, false, nullptr, 1.0f, false, ScreenTint());
+                }
             }
             if (!blit::DrawQuad(a_ctx, a_flat, a_eye, clip, a_blend, a_clear)) return false;
         }
