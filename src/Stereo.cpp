@@ -417,7 +417,8 @@ namespace ngvr
 
         // [Debug] bTraceCull. FUN_1417fe9e0 (Address Library 2276370) takes a camera and builds cull planes from its frustum at +0x160 and its
         // world transform at +0x70; the main loop's cull functions 2317489 and 2317490 call it from these seven places (re/text.asm). Also
-        // sampled: the camera between renders, after ApplyEye(-1), and as the frame's render starts, after the game's own Begin.
+        // sampled: the camera between renders, after ApplyEye(-1), as the frame's render starts, after the game's own Begin, and the camera the sun's
+        // cascades are fitted to (slot 14 of BSShadowDirectionalLight).
         namespace culltrace
         {
             struct Range
@@ -427,7 +428,8 @@ namespace ngvr
             };
             constexpr std::uintptr_t kSites[]{ 0x21bc2f7, 0x21bc3af, 0x21bc706, 0x21bc7d2, 0x21bcb5c, 0x21bcb72, 0x21bcc5e };
             constexpr int kSiteCount = static_cast<int>(std::size(kSites));
-            constexpr int kPoints = 2 + kSiteCount;   // 0 between renders, 1 as a render starts, then the sites
+            constexpr int kSunFit = 2;
+            constexpr int kPoints = 3 + kSiteCount;   // 0 between renders, 1 as a render starts, 2 the sun's cascade fit, then the sites
             Range g_range[2][kPoints];
             std::uint32_t g_frames[2]{};
             std::mutex g_lock;
@@ -451,7 +453,7 @@ namespace ngvr
             template <int N>
             std::uint64_t Hooked(void* a_planes, RE::NiCamera* a_cam)
             {
-                Note(2 + N, a_cam);
+                Note(3 + N, a_cam);
                 return (*g_hooks[N])(a_planes, a_cam);
             }
 
@@ -484,7 +486,7 @@ namespace ngvr
                     for (int i = 0; i < kPoints; ++i) {
                         const auto& r = g_range[p][i];
                         if (!r.n) continue;
-                        const auto name = i == 0 ? std::string{ "between" } : i == 1 ? std::string{ "start" } : std::format("{:x}", 0x140000000 + kSites[i - 2]);
+                        const auto name = i == 0 ? std::string{ "between" } : i == 1 ? std::string{ "start" } : i == kSunFit ? std::string{ "sun fit" } : std::format("{:x}", 0x140000000 + kSites[i - 3]);
                         line += std::format("; {} x{} top {:.3f}..{:.3f} bottom {:.3f}..{:.3f}", name, r.n, r.topMin, r.topMax, r.bottomMin, r.bottomMax);
                         if (r.otherCamera) line += std::format(" ({} another camera)", r.otherCamera);
                     }
@@ -836,6 +838,7 @@ namespace ngvr
         }
         std::uint64_t HookedSunFit(void* a_light, void* a_camera, std::uint64_t a_3, std::uint64_t a_4)
         {
+            if (GetSettings().traceCull && !g_skipSunShadows) culltrace::Note(culltrace::kSunFit, static_cast<RE::NiCamera*>(a_camera));
             return g_skipSunShadows ? 0 : (*g_sunFitHook)(a_light, a_camera, a_3, a_4);
         }
         void HookedSunDraw(void* a_light, std::uint32_t a_cascades)
