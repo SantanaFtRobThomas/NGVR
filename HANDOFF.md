@@ -1104,6 +1104,15 @@ One change a run, same build, runs `tg0base` to `tg6base`; the two baselines rea
 
 The settings that didn't move may only take effect at the renderer's start, which `sGameSettings` comes after; that's untested. The DLSS depth fix (`e5e46cf`) was in for all of these and didn't change DLSS's cost.
 
+**SteamVR left running skews fake-headset runs.** With SteamVR, its compositor and ALVR still up after a headset session, the same DLSS Quality K run at 3149x3432 read 19.68 ms against 15.73 to 15.98 without them, and DLSS itself 4.6 ms an eye against 3.64. The compositor and encoder take GPU time between NGVR's timestamps. Close them before measuring, and compare only runs made under the same conditions.
+
+**A self-built DXVK, for foveation (VRS).** Proton Experimental's DXVK is upstream v3.1.1-97-ga78a467c, commit a78a467cadb22bee928904290cf8e7921b121851. Built outside this repo, in `~/dxvk-ngvr`, with MinGW (Fedora's `mingw64-gcc-c++`, GCC 16.2.1), meson 1.11.2 and glslang, 64-bit only:
+
+    git clone https://github.com/doitsujin/dxvk.git src && cd src && git checkout a78a467cadb22bee928904290cf8e7921b121851 && git submodule update --init --recursive
+    meson setup --cross-file src/build-win64.txt --buildtype release build.w64 src && ninja -C build.w64
+
+98 s from clean. `README.md` has a line added so `git describe --dirty=+` ends in `+`, which DXVK's own log then shows, proving which build loaded. Proton marks d3d11 and dxgi native, so `d3d11.dll` and `dxgi.dll` beside `Fallout4.exe` load before Proton's. They affect every launch while there, so a test run puts them in and takes them out. Not yet run in the game: loading a self-built DLL waits for the user's go-ahead.
+
 **The sun's shadows once a frame (`bSunShadowsOnce`, on by default).** Each eye used to fit the cascades to itself (slot 14 of `BSShadowDirectionalLight`, 0x142250a00), cull for them (0x142250400) and draw them (slot 10, 0x142250340). Now the right eye uses the left eye's maps, which also gives both eyes the same shadow edges. The first attempt skipped all three and left the right eye with no sun shadow at all, while the frame time looked great. Two things have to survive:
 
 - Each cascade's draw (0x14224f510, shared with the other shadow lights) also works out the matrix the light pass reads, so slot 10 still runs. With no cull there's nothing in it to draw, and a hook on its depth bind (0x14224f5e2) stops it clearing the map.
