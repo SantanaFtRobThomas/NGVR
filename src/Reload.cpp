@@ -49,14 +49,19 @@ namespace ngvr::reload
 
         // A magazine held in the left hand's grip ([Reload] bHeldInGrip): turned as the right hand holds the gun by its grip, mirrored, so
         // it's upright, its rounds up and forward, and its origin fHeldDownUnits below and fHeldForwardUnits ahead of where the gun's frame
-        // would be in that hand. a_onGun: its place on the gun. Any frame, the hand's and the result alike. Its shapes' bounds can't place
+        // would be in that hand, then moved by the hold learned for the weapon, if any. a_onGun: its place on the gun. Any frame, the hand's and the result alike. Its shapes' bounds can't place
         // its middle: the 10mm's is a sphere 16 units across on the origin (run mg2).
         Xform HeldInGrip(const Xform& a_hand, const Xform& a_onGun)
         {
             const auto& s = GetSettings();
             const Xform gunInHand = hands::GunInHand(0);
-            Xform where = hands::Compose(a_hand, hands::Compose(gunInHand, a_onGun));
-            where.t = hands::Apply(a_hand, hands::Apply(gunInHand, m::Vec3{ 0, s.reloadHeldForward, -s.reloadHeldDown }));
+            Xform inHand = hands::Compose(gunInHand, a_onGun);
+            inHand.t = hands::Apply(gunInHand, m::Vec3{ 0, s.reloadHeldForward, -s.reloadHeldDown });
+            // bLearnedHolds: the hold saved for this weapon, a turn about the magazine's top and a move, in the hand's axes.
+            const Xform learned = hands::MagazineHold();
+            inHand.r = m::Mul(learned.r, inHand.r);
+            inHand.t = m::Add(inHand.t, learned.t);
+            Xform where = hands::Compose(a_hand, inHand);
             where.t.z += s.reloadHeldLiftCm * kUnitsPerCm;
             return where;
         }
@@ -358,7 +363,7 @@ namespace ngvr::reload
         Button eject;
         ButtonFrom(s.reloadEject, eject);
         const bool button = !inMenu && (frame.hand[eject.hand].buttons & eject.bit) != 0;
-        const bool grip = !inMenu && (frame.hand[0].buttons & kGrip) != 0;
+        const bool grip = hands::AdjustingMagazine() || (!inMenu && (frame.hand[0].buttons & kGrip) != 0);   // adjusting its hold, it stays in the hand
         const bool gripPressed = grip && !g_gripWas;
         g_gripWas = grip;
         const bool target = button && SomethingToActivate();
@@ -573,6 +578,12 @@ namespace ngvr::reload
                 s_boltRest = bolt->local;
                 s_magazineOnGun = parts.magazine = chainOf(magazine);
                 s_boltOnGun = parts.bolt = chainOf(bolt);
+                if (s.reloadLog) {
+                    const auto& r = parts.magazine.r;
+                    REX::INFO("reload: the magazine on the gun at ({:.2f} {:.2f} {:.2f}), its axes x ({:.2f} {:.2f} {:.2f}) y ({:.2f} {:.2f} {:.2f}) z ({:.2f} {:.2f} {:.2f}); its bound {:.1f} across",
+                        parts.magazine.t.x, parts.magazine.t.y, parts.magazine.t.z, r.m[0][0], r.m[1][0], r.m[2][0], r.m[0][1], r.m[1][1], r.m[2][1], r.m[0][2], r.m[1][2], r.m[2][2],
+                        2 * magazine->worldBound.fRadius);
+                }
             }
             std::scoped_lock l(g_mutex);
             g_parts = parts;

@@ -29,6 +29,8 @@
 #include "HandPoseData.h"
 #include "ConfigLogic.h"
 
+#include <set>
+
 namespace ngvr::hands
 {
     namespace
@@ -104,6 +106,8 @@ namespace ngvr::hands
         // ---- A grip for each weapon, saved by plugin and id in NGVR-Weapons.ini --------------------------------------
         std::mutex g_gripMutex;
         Grip g_heldGrip;                           // the weapon in hand now
+        Grip g_heldMagazine;                       // under g_gripMutex: how its magazine sits in the left hand, from the hold [Reload] bHeldInGrip gives
+        std::atomic<bool> g_adjustingMagazine{ false };
         TwoHand g_twoHand;                         // both hands on it, under g_gripMutex
         std::atomic<bool> g_leftGripOnGun{ false };
         std::atomic<bool> g_adjusting{ false };
@@ -130,6 +134,7 @@ namespace ngvr::hands
         std::atomic<bool> g_blockPad{ false };     // adjusting or NGVR's menu, or a button pressed for it still down: it mustn't reach the game when it stops
         std::atomic<bool> g_adjustAsked{ false };  // NGVR's menu's button for adjusting the grip, taken on the next update
         std::map<std::string, Grip> g_savedGrips;
+        std::map<std::string, Grip> g_savedMagazines;   // [Reload] bLearnedHolds: a magazine's hold for each weapon, from the adjust mode
         std::map<std::string, std::string> g_savedNames;
 
         void LoadGrips()
@@ -140,13 +145,16 @@ namespace ngvr::hands
             const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
             config::Values values;
             values.parse(text);
-            constexpr std::string_view kSuffix = ".sgrip";
-            for (const auto& [key, value] : values.entries) {
-                if (key.size() <= kSuffix.size() || !key.ends_with(kSuffix)) continue;
-                Grip g;
-                if (GripFromText(value, g)) g_savedGrips[key.substr(0, key.size() - kSuffix.size())] = g;
-            }
-            REX::INFO("hands: {} saved grips in {}", g_savedGrips.size(), path.string());
+            const auto take = [&](std::string_view a_suffix, std::map<std::string, Grip>& a_into) {
+                for (const auto& [key, value] : values.entries) {
+                    if (key.size() <= a_suffix.size() || !key.ends_with(a_suffix)) continue;
+                    Grip g;
+                    if (GripFromText(value, g)) a_into[key.substr(0, key.size() - a_suffix.size())] = g;
+                }
+            };
+            take(".sgrip", g_savedGrips);
+            take(".smagazine", g_savedMagazines);
+            REX::INFO("hands: {} saved grips and {} magazine holds in {}", g_savedGrips.size(), g_savedMagazines.size(), path.string());
         }
 
         void SaveGrips()
@@ -156,12 +164,18 @@ namespace ngvr::hands
             if (!out) { REX::WARN("hands: can't write {}", path.string()); return; }
             out << "; NGVR's saved grips, one section per weapon: plugin|id. Made by the adjust mode (hold both sticks in, see NGVR.ini [Hands]).\r\n";
             out << "; sGrip=pitch,yaw,roll degrees, then right,up,back metres, in the controller's axes. Delete a section to go back to the defaults.\r\n";
-            for (const auto& [key, grip] : g_savedGrips) {
+            out << "; sMagazine=the same for a magazine held in the left hand to reload it, from where [Reload] bHeldInGrip puts it, in the left\r\n";
+            out << "; controller's axes and turning about the magazine's top. Made by the adjust mode with a magazine in the hand.\r\n";
+            std::set<std::string> keys;
+            for (const auto& [key, grip] : g_savedGrips) keys.insert(key);
+            for (const auto& [key, hold] : g_savedMagazines) keys.insert(key);
+            for (const auto& key : keys) {
                 out << "[" << key << "]\r\n";
                 if (const auto name = g_savedNames.find(key); name != g_savedNames.end() && !name->second.empty()) out << "; " << name->second << "\r\n";
-                out << "sGrip=" << GripText(grip) << "\r\n";
+                if (const auto grip = g_savedGrips.find(key); grip != g_savedGrips.end()) out << "sGrip=" << GripText(grip->second) << "\r\n";
+                if (const auto hold = g_savedMagazines.find(key); hold != g_savedMagazines.end()) out << "sMagazine=" << GripText(hold->second) << "\r\n";
             }
-            REX::INFO("hands: {} saved grips written to {}", g_savedGrips.size(), path.string());
+            REX::INFO("hands: {} saved grips and {} magazine holds written to {}", g_savedGrips.size(), g_savedMagazines.size(), path.string());
         }
 
         // Where the weapon's own node says which form it is, so nothing depends on the layout of the process data.
@@ -700,8 +714,14 @@ namespace ngvr::hands
                 grip = saved->second;
                 REX::INFO("hands: {} has a saved grip: {}", s_heldKey, GripText(grip));
             }
+            Grip magazine;
+            if (const auto saved = g_savedMagazines.find(s_heldKey); saved != g_savedMagazines.end() && s.reloadLearnedHolds) {
+                magazine = saved->second;
+                REX::INFO("hands: {} has a saved magazine hold: {}", s_heldKey, GripText(magazine));
+            }
             std::scoped_lock l(g_gripMutex);
             g_heldGrip = grip;
+            g_heldMagazine = magazine;
         }
         Grip heldGrip;
         { std::scoped_lock l(g_gripMutex); heldGrip = g_heldGrip; }
@@ -714,7 +734,8 @@ namespace ngvr::hands
         // [Menu] bEnabled: the hold opens and closes NGVR's menu instead, and the menu asks for adjusting by its button.
         {
             static menu::Hold s_chord;
-            static Grip s_before;
+            static Grip s_before, s_magazineBefore;
+            static std::string s_magazineKey;   // whose hold it was, so another weapon drawn meanwhile doesn't get it back
             static std::uint32_t s_buttonsWas[2]{};
             static float s_sinceTold = 0;
             const auto& l = a_frame.hand[0];
@@ -726,10 +747,38 @@ namespace ngvr::hands
                 menu::Toggle();
             } else if (!g_adjusting && (toggled || asked)) {
                 if (!held || s_heldKey.empty()) TellPlayer("Draw a weapon to adjust its grip");
-                else {
+                else if (muzzle && reload::HoldingMagazine()) {
+                    // A magazine in the left hand: it's the magazine's hold that's adjusted, against where bHeldInGrip puts it.
+                    { std::scoped_lock g(g_gripMutex); s_magazineBefore = g_heldMagazine; }
+                    s_magazineKey = s_heldKey;
+                    g_adjustingMagazine = true;
+                    g_adjusting = true;
+                    TellPlayer(std::format("Adjusting the magazine for {}. Sticks move it, right grip for roll and back. A saves, B cancels", s_heldName));
+                } else {
                     s_before = heldGrip;
                     g_adjusting = true;
                     TellPlayer(std::format("Adjusting {}. Sticks move it, right grip for roll and back. A saves, B cancels", s_heldName));
+                }
+            } else if (g_adjusting && g_adjustingMagazine) {
+                Grip hold;
+                { std::scoped_lock g(g_gripMutex); hold = g_heldMagazine; }
+                if (toggled || !held || pressed(r, 1, kB) || !reload::HoldingMagazine()) {
+                    if (s_heldKey == s_magazineKey) { std::scoped_lock g(g_gripMutex); g_heldMagazine = s_magazineBefore; }
+                    g_adjusting = g_adjustingMagazine = false;
+                    TellPlayer(reload::HoldingMagazine() || !held ? "Magazine hold unchanged" : "Magazine gone: its hold unchanged");
+                } else if (pressed(r, 1, kA)) {
+                    g_savedMagazines[s_heldKey] = hold;
+                    g_savedNames[s_heldKey] = s_heldName;
+                    SaveGrips();
+                    g_adjusting = g_adjustingMagazine = false;
+                    REX::INFO("hands: {} ({}): sMagazine={}", s_heldKey, s_heldName, GripText(hold));
+                    TellPlayer(std::format("Magazine hold saved for {}", s_heldName));
+                } else {
+                    Grip next = pressed(l, 0, kA) ? Grip{} : hold;
+                    next = AdjustGrip(next, l.stickX, l.stickY, r.stickX, r.stickY, (r.buttons & kGrip) != 0, adjustDt, s.adjustDegreesPerSecond, s.adjustMetresPerSecond);
+                    { std::scoped_lock g(g_gripMutex); g_heldMagazine = next; }
+                    s_sinceTold += adjustDt;
+                    if (s_sinceTold > 1.0f && (l.stickX != 0 || l.stickY != 0 || r.stickX != 0 || r.stickY != 0)) { s_sinceTold = 0; REX::INFO("hands: magazine hold now {}", GripText(next)); }
                 }
             } else if (g_adjusting) {
                 if (toggled || !held || pressed(r, 1, kB)) {
@@ -1038,6 +1087,20 @@ namespace ngvr::hands
 
     bool LeftGripOnGun() { return g_leftGripOnGun; }
     Xform GunInHand(int a_side) { return Inverse(HandOnGun(a_side)); }
+
+    Xform MagazineHold()
+    {
+        Grip g;
+        { std::scoped_lock l(g_gripMutex); g = g_heldMagazine; }
+        // The left controller's axes in the left hand bone's, as the hand is put on its controller, so the sticks move it as they move a grip.
+        const m::Mat3 c = Inverse(Compose(GunOnController(0, GunGripDefault()), HandOnGun(0))).r;
+        Xform d;
+        d.r = m::Mul(m::Mul(c, FromEulerDegrees(g.pitch, g.yaw, g.roll)), m::Transpose(c));
+        d.t = m::Mul(c, m::Scale(m::Vec3{ g.right, g.up, g.back }, m::kUnitsPerMetre));   // the hand's own size, not the world's scale
+        return d;
+    }
+
+    bool AdjustingMagazine() { return g_adjustingMagazine; }
     bool GunOut() { return g_gunDrawn; }
     bool SwungOut() { return g_swungDrawn; }
 

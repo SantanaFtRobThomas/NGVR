@@ -286,6 +286,7 @@ namespace ngvr
             s.reloadHeldDown = r.getFloat("Reload", "fHeldDownUnits", s.reloadHeldDown);
             s.reloadHeldForward = r.getFloat("Reload", "fHeldForwardUnits", s.reloadHeldForward);
             s.reloadHeldCurl = std::clamp(r.getFloat("Reload", "fHeldCurl", s.reloadHeldCurl), 0.0f, 1.0f);
+            s.reloadLearnedHolds = r.getBool("Reload", "bLearnedHolds", s.reloadLearnedHolds);
             s.reloadSlideReachCm = r.getFloat("Reload", "fSlideReachCm", s.reloadSlideReachCm);
             s.reloadSlideGraceSeconds = r.getFloat("Reload", "fSlideGraceSeconds", s.reloadSlideGraceSeconds);
             s.reloadSlideTravelCm = r.getFloat("Reload", "fSlideTravelCm", s.reloadSlideTravelCm);

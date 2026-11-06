@@ -216,6 +216,7 @@ namespace ngvr
         float       reloadHeldDown = 2.0f;        // with bHeldInGrip: its origin this many units below where the gun's frame would be
         float       reloadHeldForward = 0.0f;     // and this many forward
         float       reloadHeldCurl = 0.8f;        // with bHeldInGrip: the left hand's fingers at least this closed while it holds one
+        bool        reloadLearnedHolds = true;    // with bHeldInGrip: a hold saved for the weapon by the adjust mode moves it from there
         float       reloadSlideReachCm = 20;      // how near the slide the palm takes it
         float       reloadSlideGraceSeconds = 0.4f;   // how long before reaching it the grip can have been pressed
         float       reloadSlideTravelCm = 4;      // how far the slide moves

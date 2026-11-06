@@ -844,6 +844,16 @@ Tap right A with nothing to activate and the magazine drops out. A round in the 
 | `mg1`, `mg2`, `mg3` | the new way, two poses | in the fist, upright, the feed lips up, the thumb across it |
 | `rs1` | a whole reload with the new way, a still 10 cm under the well | "seated 3.8 cm from the well", 12 waiting for the slide |
 
+**Learning a magazine's hold** (`bLearnedHolds`, on). The user's idea: place it by hand in the game, for each weapon, and keep that. The grip's adjust mode does it. With a magazine in the left hand, holding both sticks in (or the menu's adjust button) adjusts the magazine instead of the gun. The sticks move it as they move a grip, in the left controller's axes and turning about its top (`hands::MagazineHold`, on top of `HeldInGrip`); right A saves it as `sMagazine` beside the weapon's `sGrip` in `NGVR-Weapons.ini`, right B leaves it, left A starts again from none. While it's adjusted the magazine stays in the hand without the grip (`hands::AdjustingMagazine`, ORed into Reload's grip). The file is the report back: what's learned there can become defaults. It's stored as held in the left hand, in the controller's axes, so a left-handed mode can mirror it the way `GunOnController` mirrors a grip. Rejected: the game's own reload animation's hold (one gun's, right-handed only); fitting the magazine's mesh (its bounds are a sphere on its origin).
+
+| Run | What | Result |
+|---|---|---|
+| `mh1` | taught, quit too soon (the quit counts from startup, the input from the load) | adjusting started, the grip let go at 33.5 s and the magazine still in the hand at 34 s |
+| `mh3` | taught: left stick up and right stick right for 2 s, saved | `sMagazine=0.00,-30.04,0.00,0.0000,0.0601,0.0000` written; the still after is turned and raised against the one before |
+| `mh4` | that file, nothing taught | "has a saved magazine hold" at the draw; the still matches `mh3`'s after (RMSE 0.089 against 0.133 for the one before) |
+
+`NGVR-Weapons.ini` wasn't in the user's install; the test made it and the script removed it after (copies in `shots/t/mh3-Weapons.ini`).
+
 **Stopping the game's reload.** Six places start one for the player. Each is a call-site hook that returns without calling through while the gun in hand is taken by hand:
 
 | Site | In | When |

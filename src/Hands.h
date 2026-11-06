@@ -54,6 +54,13 @@ namespace ngvr::hands
     // mirrored. Any thread.
     Xform GunInHand(int a_side);
 
+    // [Reload] bLearnedHolds: how a magazine for the weapon in hand sits in the left hand, as a turn about its top and a move, in the hand
+    // bone's axes, from where bHeldInGrip puts it. Saved by the adjust mode with a magazine in the hand; none is no change. Any thread.
+    Xform MagazineHold();
+
+    // The adjust mode has the held magazine, so letting go of the left grip doesn't drop it. Any thread.
+    bool AdjustingMagazine();
+
     // [Hands] bHandDamping: steadies the controllers' poses in a frame just read from the headset, before anything else reads it. Once a frame.
     void SteadyHands(Frame& a_frame);
 
