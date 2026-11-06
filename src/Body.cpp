@@ -18,6 +18,7 @@ namespace ngvr::body
 {
     namespace
     {
+        std::atomic<float> g_scale{ 0.0f };   // the model's size as last shown, for Scale()
         namespace m = math;
 
         struct Bones
@@ -172,6 +173,8 @@ namespace ngvr::body
         void UpdateBody();
     }
 
+    float Scale() { return g_scale; }
+
     void Update()
     {
         if (g_gameLoading) return;
@@ -247,6 +250,8 @@ namespace ngvr::body
             s_scale = s.bodyScale > 0 ? s.bodyScale : ScaleToHead(at.head.z, bones.eyes, s.bodyScaleLeast, s.bodyScaleMost);
             REX::INFO("body: head at {:.1f} units, the model's eyes at {:.1f}: scale {:.3f}", at.head.z, bones.eyes, s_scale);
         }
+        if (s.bodyScale > 0) s_scale = s.bodyScale;   // a size set while the game runs (the menu's calibration) shows at once
+        g_scale = s_scale;
 
         // The neck goes under the head, from where your eyes are ahead of and above it, turned as your head is. The hips and feet stay until you've leaned past fLeanUnits.
         const m::Vec3 neckWanted = m::Sub(m::Sub(head, m::Scale(at.gazeForward, s.bodyEyeAhead * s_scale)), m::Scale(at.gazeUp, s.bodyEyeAbove * s_scale));

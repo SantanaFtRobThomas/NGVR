@@ -1,5 +1,6 @@
 #include "Menu.h"
 #include "Blit.h"
+#include "Body.h"
 #include "Camera.h"
 #include "Config.h"
 #include "Hands.h"
@@ -37,6 +38,8 @@ namespace ngvr::menu
         ui::ClickHold g_hold;
         std::chrono::steady_clock::time_point g_last{};
         std::string   g_hovered, g_hoveredLogged;   // what the laser is on, for the logs of unattended runs
+        float         g_headY = -1;                 // the head's height above the floor this frame, in metres; -1 untracked
+        float         g_standingEyes = 0;           // measured standing by the calibration, this session; 0 before
 
         math::Mat3 MatOf(const Pose& a_p)
         {
@@ -445,6 +448,122 @@ namespace ngvr::menu
             ImGui::EndChild();
         }
 
+        float NumberNow(std::string_view a_section, std::string_view a_key)
+        {
+            float v = 0;
+            if (const auto* r = Find(a_section, a_key)) config::parseFloat(r->valueText, v);
+            return v;
+        }
+
+        void SetNamed(std::string_view a_section, std::string_view a_key, const std::string& a_value)
+        {
+            if (const auto* r = Find(a_section, a_key)) Set(*r, a_value);
+        }
+
+        // Two buttons that step a number down (a_less) and up (a_more), and where it is: for steps where the hand that isn't pointing is busy, holding an
+        // arm out, and a drag would be awkward.
+        void Steppers(const char* a_less, const char* a_more, std::string_view a_section, std::string_view a_key, float a_step, float a_least, float a_most)
+        {
+            const auto* r = Find(a_section, a_key);
+            if (!r) return;
+            const float now = NumberNow(a_section, a_key);
+            const std::string name = r->section + "." + r->key;
+            const auto help = HelpFor(r->section, r->key, std::format(", default {}", r->defaultText));
+            ImGui::PushID(name.c_str());
+            if (ImGui::Button(a_less)) Set(*r, FloatText(Stepped(now, -a_step, a_least, a_most), 3));
+            Hovered(a_less, help);
+            ImGui::SameLine();
+            if (ImGui::Button(a_more)) Set(*r, FloatText(Stepped(now, a_step, a_least, a_most), 3));
+            Hovered(a_more, help);
+            ImGui::SameLine();
+            ImGui::Text("%s %s", r->key.c_str(), r->valueText.c_str());
+            if (!SameValue(r->type, r->valueText, r->defaultText)) {
+                ImGui::SameLine();
+                if (ImGui::SmallButton("Default")) Set(*r, r->defaultText);
+                Hovered(name + " default", help);
+            }
+            ImGui::PopID();
+        }
+
+        // Guided calibration: each step says what to do, measures or steps a setting, and shows the result. As every change here,
+        // nothing is in NGVR.ini until Save.
+        void CalibratePage(float a_height)
+        {
+            ImGui::BeginChild("calibrate", ImVec2(0, a_height));
+            ImGui::PushTextWrapPos(0.0f);
+
+            ImGui::SeparatorText("1. Your height");
+            ImGui::TextUnformatted("Stand straight as you'll play, and look ahead.");
+            ImGui::BeginDisabled(g_headY < 0);
+            if (ImGui::Button("Measure standing")) {
+                g_standingEyes = g_headY;
+                REX::INFO("menu: standing, the eyes {:.2f} m above the floor; recentring", g_standingEyes);
+                // Standing, nothing lifts the eyes: with a seated lift left on, the body would measure itself from your height plus it.
+                if (NumberNow("Camera", "fHeightOffset") != 0) SetNamed("Camera", "fHeightOffset", "0");
+                RequestRecentre();
+            }
+            Hovered("Measure standing", "Recentres, so the body measures its size from your head, and keeps how high your eyes are for the seated step. "
+                "Puts [Camera] fHeightOffset back to 0, if a seated lift is in it.");
+            ImGui::EndDisabled();
+            if (g_headY >= 0) { ImGui::SameLine(); ImGui::TextDisabled("your eyes are %.2f m up", g_headY); }
+            const float kept = NumberNow("Body", "fScale"), scale = body::Scale();
+            if (!OnNow("Body", "bEnabled")) {
+                ImGui::TextDisabled("The body is off ([Body] bEnabled), so it has no size to keep.");
+            } else if (kept > 0) {
+                ImGui::Text("The body's size is kept at %.3f.", kept);
+                if (ImGui::Button("Measure each recentre")) SetNamed("Body", "fScale", "0");
+                Hovered("Measure each recentre", HelpFor("Body", "fScale", ", which this sets to 0"));
+            } else if (scale > 0) {
+                ImGui::Text("The body measured %.3f from your head at the last recentre.", scale);
+                if (ImGui::Button("Keep this size")) SetNamed("Body", "fScale", FloatText(scale, 3));
+                Hovered("Keep this size", HelpFor("Body", "fScale", ", which this sets, so a recentre seated or crouched doesn't shrink the body"));
+            }
+
+            ImGui::SeparatorText("2. Playing seated");
+            const float offset = NumberNow("Camera", "fHeightOffset");
+            if (!OnNow("Camera", "bHeightFromHeadset")) {
+                ImGui::TextDisabled("Needs [Camera] bHeightFromHeadset: the game's own eye height is in use.");
+            } else if (g_standingEyes <= 0) {
+                ImGui::TextDisabled("Measure standing first, then sit.");
+            } else {
+                ImGui::TextUnformatted("Sit as you'll play, and look ahead.");
+                ImGui::BeginDisabled(g_headY < 0);
+                if (ImGui::Button("Measure seated")) {
+                    REX::INFO("menu: seated, the eyes {:.2f} m above the floor, {:.2f} below standing; recentring", g_headY, g_standingEyes - g_headY);
+                    SetNamed("Camera", "fHeightOffset", FloatText(SeatedOffset(g_standingEyes, g_headY), 2));
+                    RequestRecentre();
+                }
+                Hovered("Measure seated", HelpFor("Camera", "fHeightOffset", ", which this sets to lift your eyes to where they were standing"));
+                ImGui::EndDisabled();
+            }
+            if (offset != 0) {
+                ImGui::Text("The game lifts your eyes %.2f m.", offset);
+                ImGui::SameLine();
+                if (ImGui::Button("Standing again")) { SetNamed("Camera", "fHeightOffset", "0"); RequestRecentre(); }
+                Hovered("Standing again", HelpFor("Camera", "fHeightOffset", ", which this sets to 0"));
+            }
+
+            ImGui::SeparatorText("3. Arms");
+            ImGui::TextUnformatted("Hold an arm straight out ahead. If its elbow stays bent, make the arms longer; if the hand pulls away from the arm, shorter.");
+            Steppers("Shorter arms", "Longer arms", "Hands", "fArmScale", 0.02f, 0.5f, 2.0f);
+
+            ImGui::SeparatorText("4. World size");
+            ImGui::TextUnformatted("If things look too big, make the world smaller; too small, bigger. A smaller world makes you taller in it and your eyes wider apart.");
+            Steppers("Bigger world", "Smaller world", "Camera", "fWorldScale", 0.02f, 0.5f, 2.0f);   // a larger scale is a smaller world
+
+            ImGui::SeparatorText("5. Grip");
+            ImGui::TextUnformatted("With a weapon drawn: the sticks move it, right A saves it for that weapon, right B cancels.");
+            if (ImGui::Button("Adjust this weapon's grip")) {
+                REX::INFO("menu: clicked 'Adjust this weapon's grip'");
+                hands::AskToAdjust();
+                Close("adjusting the grip");
+            }
+            Hovered("Adjust this weapon's grip");
+
+            ImGui::PopTextWrapPos();
+            ImGui::EndChild();
+        }
+
         // The menu: its pages, then what the setting under the laser does, and saving.
         void Build()
         {
@@ -464,6 +583,9 @@ namespace ngvr::menu
                 const bool quick = ImGui::BeginTabItem("Quick");
                 Hovered("Quick");
                 if (quick) { QuickPage(ImGui::GetContentRegionAvail().y - footer); ImGui::EndTabItem(); }
+                const bool calibrate = ImGui::BeginTabItem("Calibrate");
+                Hovered("Calibrate");
+                if (calibrate) { CalibratePage(ImGui::GetContentRegionAvail().y - footer); ImGui::EndTabItem(); }
                 const bool all = ImGui::BeginTabItem("All settings");
                 Hovered("All settings");
                 if (all) { AllPage(ImGui::GetContentRegionAvail().y - footer); ImGui::EndTabItem(); }
@@ -533,6 +655,7 @@ namespace ngvr::menu
         const float dt = g_last.time_since_epoch().count() ? std::chrono::duration<float>(now - g_last).count() : 1.0f / 72.0f;
         g_last = now;
         const std::uint32_t buttons[2]{ a_frame.hand[0].buttons, a_frame.hand[1].buttons };
+        g_headY = a_frame.head.valid ? a_frame.head.pos[1] : -1.0f;
         if (g_opening.exchange(false)) {
             g_placed = false;
             g_drawn = false;

@@ -1,4 +1,5 @@
-// MenuTests.cpp - the menu's hold, the presses it counts, the laser on its picture, and that the Quick page's switches are in NGVR.ini.
+// MenuTests.cpp - the menu's hold, the presses it counts, the laser on its picture, its numbers, why a setting is idle, the calibration's
+// sums, and that the Quick page's switches are in NGVR.ini.
 #include "ConfigLogic.h"
 #include "MenuLogic.h"
 #include <cmath>
@@ -125,6 +126,20 @@ int main()
             if (r.tie == Tie::Needs) CHECK(r.otherKey.front() == 'b');
             CHECK((r.tie == Tie::With) == !r.note.empty());
         }
+    }
+
+    {   // calibration
+        CHECK(std::abs(SeatedOffset(1.62f, 1.17f) - 0.45f) < 1e-5f);
+        CHECK(std::abs(SeatedOffset(1.6f, 1.1549f) - 0.45f) < 1e-5f);   // to the centimetre
+        CHECK(SeatedOffset(1.5f, 1.6f) == 0.0f);                         // standing taller than before: nothing
+        CHECK(SeatedOffset(1.9f, 0.1f) == 1.5f);
+        float v = 1.0f;
+        for (int i = 0; i < 50; ++i) v = Stepped(v, 0.02f, 0.5f, 2.0f);
+        CHECK(std::abs(v - 2.0f) < 1e-6f);                                // kept within, and exact after 50 steps
+        v = 1.0f;
+        for (int i = 0; i < 7; ++i) v = Stepped(v, -0.02f, 0.5f, 2.0f);
+        CHECK(std::abs(v - 0.86f) < 1e-6f);
+        CHECK(FloatText(Stepped(0.98f, 0.02f, 0.5f, 2.0f), 3) == "1");
     }
 
     CHECK(IsOn("1") && IsOn("TRUE") && IsOn("on") && IsOn("Yes"));

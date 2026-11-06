@@ -221,6 +221,20 @@ namespace ngvr::menu
         return {};
     }
 
+    // ---- Calibration ---------------------------------------------------------------------------------------------------------------
+    // [Camera] fHeightOffset for playing seated: what lifts the eyes from where they are seated to where they were standing, to the
+    // centimetre, never below 0 or above 1.5 m.
+    inline float SeatedOffset(float a_standingEyes, float a_seatedEyes)
+    {
+        return std::clamp(std::round((a_standingEyes - a_seatedEyes) * 100.0f) / 100.0f, 0.0f, 1.5f);
+    }
+
+    // A step of a calibration button, kept within a_least and a_most and to the thousandth, so steps of 0.02 don't drift.
+    inline float Stepped(float a_value, float a_step, float a_least, float a_most)
+    {
+        return std::clamp(std::round((a_value + a_step) * 1000.0f) / 1000.0f, a_least, a_most);
+    }
+
     // The Quick page: the switches that change most how the game plays, each a [Section] key in NGVR.ini that can change while the game runs.
     struct Switch
     {

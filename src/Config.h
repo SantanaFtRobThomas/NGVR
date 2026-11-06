@@ -23,7 +23,7 @@ namespace ngvr
         bool        heightFromHeadset = true;  // the camera's height is the headset's above the floor (plus fHeightOffset)
         float       heightOffset = 0.0f;   // metres added to the headset's height (seated play)
         float       powerArmorHeightOffset = 0.28f;   // and in power armor, whose eyes are higher
-        float       worldScale = 1.0f;     // metres per 70 game units, 1.0 = the game's own scale
+        float       worldScale = 1.0f;     // game metres (70 units) to a real metre, 1.0 = the game's own scale; larger makes the world look smaller
         int         cameraForwardAxis = 2; // which local axis of the camera root node looks forward: 1 x, 2 y, 3 z, negative for the opposite
         int         cameraUpAxis = 3;      // (measured in the game: forward +y, up +z, right +x; a wrong-handed triad makes a
         int         cameraRightAxis = 1;   //  reflection, which culls the front faces of single-sided meshes such as roads)
