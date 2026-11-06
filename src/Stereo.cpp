@@ -202,17 +202,37 @@ namespace ngvr
             gfx->offsetY = j.clipY;
         }
 
+        bool ReadDepth(ID3D11Texture2D* a_tex, std::vector<float>& a_out, D3D11_TEXTURE2D_DESC& a_desc);
+
+        // [Debug] bDumpDepth at the dump frame: what a depth texture holds, for checking the one DLSS is given.
+        void LogDepthStats(const char* a_what, int a_eye, ID3D11Texture2D* a_tex)
+        {
+            std::vector<float> v;
+            D3D11_TEXTURE2D_DESC d{};
+            if (!a_tex || !ReadDepth(a_tex, v, d)) { REX::WARN("dlss: eye {} {}: not read", a_eye, a_what); return; }
+            std::size_t nonzero = 0, ones = 0;
+            float lo = 1e30f, hi = -1e30f;
+            for (const float x : v) { nonzero += x != 0.0f; ones += x >= 1.0f; lo = std::min(lo, x); hi = std::max(hi, x); }
+            REX::INFO("dlss: eye {} {} {:p}: {}x{} format {}, non-zero {:.1f}%, at 1 {:.1f}%, {:.6f} to {:.6f}", a_eye, a_what, static_cast<void*>(a_tex), d.Width, d.Height,
+                static_cast<int>(d.Format), 100.0 * nonzero / v.size(), 100.0 * ones / v.size(), lo, hi);
+        }
+
         ID3D11Texture2D* EvaluateDlss(int a_eye, ID3D11Texture2D* a_colour)
         {
             const auto& s = GetSettings();
             auto* const rd = RE::BSGraphics::GetRendererData();
             auto* const camera = RE::Main::WorldRootCamera();
             char* const e = camera ? CameraEntry(camera, true) : nullptr;
-            if (!rd || !e || s.dlssMotionTarget < 0 || s.dlssMotionTarget >= 101 || s.dlssDepthTarget < 0 || s.dlssDepthTarget >= 13) return nullptr;
+            // [DLSS] iDepthTarget is a logical ID, looked up each frame; the platform slot it maps to isn't the same number (kMain, 1, is
+            // slot 2 in 1.11.240, and slot 1 holds a target that's empty by then).
+            auto* const manager = RE::BSGraphics::RenderTargetManager::GetSingleton();
+            const int depthSlot = manager && s.dlssDepthTarget >= 0 && s.dlssDepthTarget < static_cast<int>(RE::BSGraphics::DepthStencilTargetID::kCount)
+                ? static_cast<int>(manager->GetDepthStencilTargetPlatformID(static_cast<std::size_t>(s.dlssDepthTarget))) : -1;
+            if (!rd || !e || s.dlssMotionTarget < 0 || s.dlssMotionTarget >= 101 || depthSlot < 0 || depthSlot >= static_cast<int>(std::size(rd->depthStencilTargets))) return nullptr;
             dlss::EyeFrame f;
             EyeOutputSize(f.outputWidth, f.outputHeight);
             f.colour = a_colour;
-            f.depth = reinterpret_cast<ID3D11Texture2D*>(rd->depthStencilTargets[s.dlssDepthTarget].texture);
+            f.depth = reinterpret_cast<ID3D11Texture2D*>(rd->depthStencilTargets[depthSlot].texture);
             f.motion = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[s.dlssMotionTarget].texture);
             f.jitterX = g_eyeJitter[a_eye].pixelX * s.dlssJitterSignX;
             f.jitterY = g_eyeJitter[a_eye].pixelY * s.dlssJitterSignY;
@@ -246,6 +266,13 @@ namespace ngvr
                 REX::INFO("dlss: eye {} proj as stored {:.4f} {:.4f} {:.4f} {:.4f} / {:.4f} {:.4f} {:.4f} {:.4f} / {:.4f} {:.4f} {:.4f} {:.4f} / {:.4f} {:.4f} {:.4f} {:.4f}", a_eye, m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15]);
                 REX::INFO("dlss: eye {} view-proj as stored {:.4f} {:.4f} {:.4f} {:.4f} / {:.4f} {:.4f} {:.4f} {:.4f} / {:.4f} {:.4f} {:.4f} {:.4f} / {:.4f} {:.4f} {:.4f} {:.4f}", a_eye, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12], v[13], v[14], v[15]);
                 REX::INFO("dlss: eye {} jitter pixels {:.3f} {:.3f}, near {} far {}, colour {:p} depth {:p} motion {:p}", a_eye, f.jitterX, f.jitterY, f.nearZ, f.farZ, static_cast<void*>(f.colour), static_cast<void*>(f.depth), static_cast<void*>(f.motion));
+            }
+            if (g_dumpPending && s.dumpDepth) {
+                D3D11_TEXTURE2D_DESC c{};
+                a_colour->GetDesc(&c);
+                REX::INFO("dlss: eye {} colour in {}x{}", a_eye, c.Width, c.Height);
+                LogDepthStats("depth given", a_eye, f.depth);
+                LogDepthStats("platform slot 1", a_eye, reinterpret_cast<ID3D11Texture2D*>(rd->depthStencilTargets[1].texture));   // what it was given before 1.11.240's mapping was found
             }
             return dlss::Evaluate(g_context, a_eye, f);
         }

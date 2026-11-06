@@ -44,7 +44,7 @@ namespace ngvr
         float       dlssMipBiasValue = 0;  // [DLSS] the bias itself. 0 = NVIDIA's guide: log2 of the render fraction, minus 1
         int         dlssJitterPhases = 32; // [DLSS] how many steps the camera's jitter takes before it repeats, per eye
         int         dlssMotionTarget = 29; // [DLSS] the render target slot holding the game's motion vectors
-        int         dlssDepthTarget = 1;   // [DLSS] the depth target slot
+        int         dlssDepthTarget = 1;   // [DLSS] the depth target, as a logical ID (1 = kMain), not a platform slot
         float       dlssMotionScaleX = 1;  // [DLSS] motion vectors to DLSS's units and direction
         float       dlssMotionScaleY = 1;
         bool        dlssDepthInverted = false;   // [DLSS] nearer is a higher depth value

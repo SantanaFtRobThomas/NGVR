@@ -1057,7 +1057,7 @@ Off by default. Everything below ran on the fake headset. Streamline's swap chai
 | Input | Where | Proof |
 |---|---|---|
 | Colour | Slot 3 at the end of `DrawWorld::Imagespace` with TAA's effect off, so the finished tonemapped picture | Picture |
-| Depth | `iDepthTarget=1`, not inverted | The camera cache's depth range, and the picture. No test on its own |
+| Depth | `iDepthTarget=1`, the logical ID of kMain, looked up each frame; not inverted | `[Debug] bDumpDepth` at the dump frame, DLSS Quality at 3149x3432, Sanctuary: until 2026-11-06 it read platform slot 1, which is all zeros by then in both eyes, so DLSS had no depth at all. kMain is platform slot 2: render-sized, 2099x2288, 0.0095 at the hands, 1.0 on 37% of the picture, the sky. Near is low, so not inverted |
 | Motion | `iMotionTarget=29`, the platform slot. Texture units, previous = current + vector | 23,000 samples per run, yaw and pitch, against what the frame's camera matrices predict: slope 0.997 to 1.000, p10 to p90 of the ratio within 0.996 to 1.001, x and y, both eyes |
 | Jitter | Halton, written into `proj[8]` and `proj[9]`, `fJitterSign` 1 | Still head, frame-to-frame change on edges. Off 4.76, DLAA 1.85, Performance 4.25, Performance with the sign flipped 8.01 and visibly smeared |
 
