@@ -280,7 +280,7 @@ namespace ngvr
         float       hudDepth = 2.0f;       // metres ahead where the eyes' lines of sight to the overlay meet; 0 = infinitely far
         bool        flatOnPanel = true;    // flat frames and menus go on a panel, not stretched over each eye
         float       panelWidth = 2.4f;     // its width, in metres
-        float       panelDepth = 2.0f;     // how far ahead it is, in metres
+        float       panelDepth = 1.5f;     // how far ahead it is, in metres
         float       panelLift = 0.0f;      // how far above eye level, in metres
         std::string panelAnchor = "room";  // room: stays where it was put when it opened. head: follows the head.
         bool        menuOnly = true;       // over the world, the panel shows the menu alone rather than a second picture of the world
