@@ -1068,6 +1068,12 @@ namespace ngvr
             std::ranges::fill(g_sunMap.saved, false);
             (*g_renderHook)();
             gputimer::Stamp(gputimer::kWorldL);
+            // [Debug] bDumpDepth: the colour targets as the left eye's world render leaves them, to see which holds the lit scene.
+            if (g_dumpPending && s.dumpDepth) {
+                if (auto* rd = RE::BSGraphics::GetRendererData())
+                    for (const int slot : { 1, 2, 3, 4 })
+                        if (auto* t = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[slot].texture)) DumpBmp(t, DumpDir() / std::format("leftworld-rt{}.bmp", slot));
+            }
             pixeltrace::EyeEnd(0);
             if (s.traceStages) StageEyeEnd(0);
             if (s.logHeadLag) LogHeadLag();
@@ -1920,6 +1926,7 @@ namespace ngvr
         {
             std::uint32_t draws = 0, dsv = 0, mainDsv = 0, readOnlyDsv = 0, depthTest = 0, depthWrite = 0, stencil = 0, dispatches = 0;
             std::set<std::string> stencilModes;
+            std::set<std::string> targets;   // the render targets drawn to: platform slot, size and format
         };
         std::vector<std::pair<std::string, PassStats>> g_passStats;   // in the order the stages came
         void NotePass(ID3D11DeviceContext* a_ctx, bool a_dispatch)
@@ -1929,8 +1936,21 @@ namespace ngvr
             auto& p = g_passStats.back().second;
             if (a_dispatch) { ++p.dispatches; return; }
             ++p.draws;
+            ID3D11RenderTargetView* rtvs[8]{};
             ID3D11DepthStencilView* dsv = nullptr;
-            a_ctx->OMGetRenderTargets(0, nullptr, &dsv);
+            a_ctx->OMGetRenderTargets(8, rtvs, &dsv);
+            auto* const rd = RE::BSGraphics::GetRendererData();
+            for (int i = 0; i < 8; ++i) {
+                if (!rtvs[i]) continue;
+                ID3D11Resource* r = nullptr;
+                rtvs[i]->GetResource(&r);
+                int slot = -1;
+                for (int k = 0; rd && k < 101; ++k) if (reinterpret_cast<ID3D11Resource*>(rd->renderTargets[k].texture) == r) { slot = k; break; }
+                D3D11_TEXTURE2D_DESC td{};
+                if (r) { static_cast<ID3D11Texture2D*>(r)->GetDesc(&td); r->Release(); }
+                if (p.targets.size() < 12) p.targets.insert(std::format("rt{} {} {}x{} f{}", i, slot, td.Width, td.Height, static_cast<int>(td.Format)));
+                rtvs[i]->Release();
+            }
             if (dsv) {
                 ++p.dsv;
                 ID3D11Resource* r = nullptr;
@@ -1964,6 +1984,8 @@ namespace ngvr
             for (const auto& [name, p] : g_passStats) {
                 std::string modes;
                 for (const auto& m : p.stencilModes) modes += "; " + m;
+                modes += "; targets:";
+                for (const auto& t : p.targets) modes += " [" + t + "]";
                 REX::INFO("passes: {}: {} draws, {} with a depth-stencil view ({} the main depth, {} read-only), {} depth-tested, {} writing depth, {} with stencil on, {} dispatches{}",
                     name, p.draws, p.dsv, p.mainDsv, p.readOnlyDsv, p.depthTest, p.depthWrite, p.stencil, p.dispatches, modes);
             }
