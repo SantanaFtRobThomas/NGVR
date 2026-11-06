@@ -1104,6 +1104,23 @@ One change a run, same build, runs `tg0base` to `tg6base`; the two baselines rea
 
 The settings that didn't move may only take effect at the renderer's start, which `sGameSettings` comes after; that's untested. The DLSS depth fix (`e5e46cf`) was in for all of these and didn't change DLSS's cost.
 
+**What DLSS does at these sizes, and the stream's cap, 2026-11-06.** ALVR streams 2144x2337 an eye (`transcoding_view_resolution` Absolute 2144, read from `~/.config/alvr/session.json` on 2026-11-06, unchanged). Anything NGVR submits bigger is shrunk to that before it's encoded, so past the stream's size a higher `fRenderScale` buys smoother edges, not detail.
+
+| Setup | Game renders | DLSS outputs | DLSS an eye, SteamVR closed |
+|---|---|---|---|
+| Quality at the 1.2 eye, 3149x3432 | 2099x2288 | 3149x3432 | 3.64 ms, measured |
+| DLAA at `fRenderScale=0.817` | 2144x2337 | 2144x2337 | about 1.74, measured in Quality at that output |
+| DLAA at `fRenderScale=1.25`, the user's setting until 2026-11-06 | about 3280x3575 | the same | not measured |
+
+So at Quality at the 1.2 eye the game renders a little under the stream's size. DLSS upscales by 1.5, and ALVR throws the upscale away. What survives is DLSS's anti-aliasing: NGVR turns the game's TAA off, so without DLSS there's none beyond that shrink. DLAA at the stream's size shades 4% more pixels and puts nothing through the shrink.
+
+Inferred, not measured, on the fake headset with SteamVR closed:
+- DLAA at 0.817: about 12 ms. That's the 1.2 eye's world and image-space times 1.04, DLSS at 1.74 an eye, and NGVR's copy scaled to the smaller output.
+- The same with borrowing: about 10.5 ms.
+- On the headset, add about 1 ms for SteamVR's compositor and ALVR's encoder, judging by the user's 17 ms at Quality K.
+
+The user moved to DLAA at 0.817 with borrowing on, to revisit later. To settle it: a run at DLAA and 0.817 with SteamVR closed, with `bBorrowAlternate`, and the user's look in the headset. More detail in the headset would need a bigger stream, which is the user's ALVR setting. Every way of linking a Quest to a PC sends compressed video (Quest Link and Air Link too, from general knowledge, untested here), so a cable link would raise the bitrate but not remove the encoding.
+
 **SteamVR left running skews fake-headset runs.** With SteamVR, its compositor and ALVR still up after a headset session, the same DLSS Quality K run at 3149x3432 read 19.68 ms against 15.73 to 15.98 without them, and DLSS itself 4.6 ms an eye against 3.64. The compositor and encoder take GPU time between NGVR's timestamps. Close them before measuring, and compare only runs made under the same conditions.
 
 **Drawing only part of the second eye, measured 2026-11-06 (`[Debug] fMaskRightEye`).** The idea is Oculus's stereo shading reprojection: borrow the left eye's colour wherever the right eye sees the same surface, and shade only the rest. The test puts the near plane over the inner 90% of the right eye's depth right after the game clears it, by a CopyResource from a texture made once, so no pipeline state is touched. Odd GPU timer windows are masked, so both states share the same conditions: run `maskA`, 3149x3432, DLSS Quality K, SteamVR still running, which inflates every figure by about a quarter. Mean of four windows each, right eye, ms:
@@ -1290,6 +1307,8 @@ your hands on the controllers with the gun in the right when drawn, HP and the c
 the HUD on an overlay, menus and videos on a panel, your body under you. `shots/vr/hands1/quest2-small.png` is that through the headset's own display, with the controllers faked.
 
 Open, in the order to take them:
+- Borrowing (`bBorrowRightEye`) is on in the user's installed INI with DLAA at `fRenderScale=0.817`, for the user's look in the headset. The repo default stays 0 until then. Revisit the render size and the stream later: see "What DLSS does at these sizes".
+- The right eye loses the main light at the Vault 81 entry, borrowing or not: see "The right eye is nearly black at the Vault 81 entry".
 0. DLSS and the render work since session 2's first sight: the user's judgement in the headset (DLAA, Quality, presets, the new shadows, including distant shadows at the right edge of the right eye), the frame rate on the real headset with the culling, z-prepass and shadow fixes in, and the licence decision on NVIDIA's DLLs (`PLAN.md`). Next levers on the main thread are in `PLAN.md` 4.2 Phase B. The hidden area mesh and the radial density mask are parked with their numbers ("Hidden area mesh: parked", "Radial density mask: parked"); variable-rate shading through NVAPI isn't in DXVK-NVAPI, so it waits for a Windows tester.
 1. The user's check: comfort, scale (`fWorldScale`), IPD, and whether the TAA-off aliasing is tolerable.
 2. Phase 3, done: controllers into the game's input as a gamepad, stick locomotion, snap turn, camera height and position from the

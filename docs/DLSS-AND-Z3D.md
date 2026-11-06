@@ -232,6 +232,10 @@ Built as `[Stereo] bBorrowRightEye` (HANDOFF.md has the method and the runs). It
 
 Where the scene was still, borrowed pixels other than sky differ from the right eye's own by 2.13 of 255 on average, and 0.55% of them by more than 16. That is a one-pixel softness at small edges. No halo where drawn meets borrowed, and no trails while turning at 60°/s. The saving is less than the 5 to 6 ms estimated above: image-space and DLSS still run per eye. And the right eye still draws its G-buffer's vertices, its local lights' shadow maps and its ambient occlusion.
 
+## The stream decides how big is worth it, 2026-11-06
+
+ALVR streams 2144x2337 an eye here, so whatever DLSS outputs is shrunk to that before it's encoded. At DLSS Quality at a 3149x3432 eye, the game renders 2099x2288, under the stream's size. DLSS's upscale is then thrown away, and what's left is its anti-aliasing, at 3.64 ms an eye. DLAA at the stream's size renders 4% more pixels and outputs exactly what's sent, at about 1.74 ms an eye. That would put the frame near 12 ms on the fake headset, or 10.5 with borrowing, inferred and not yet measured. HANDOFF.md has the arithmetic.
+
 ## Sources
 
 - [NVIDIA DLSS Programming Guide](https://raw.githubusercontent.com/NVIDIA/DLSS/main/doc/DLSS_Programming_Guide_Release.pdf):
