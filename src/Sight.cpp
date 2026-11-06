@@ -1,5 +1,5 @@
-// Sight.cpp - the laser sight. Drawn over the eye's picture the way the menu laser is, so nothing in front of it hides it: it stops where the barrel's line meets something, which is
-// where it matters, but a hand passed between the eye and the beam won't cover it.
+// Sight.cpp - the laser sight, drawn over each eye's picture while that eye's depth is still the game's. As light ([Sight] bGlow), it's
+// hidden where the gun, the hands or the world are in front of it (bDepthTest). Flat (bGlow=0), as the menu laser is, nothing hides it.
 #include "Sight.h"
 
 #include "Blit.h"
