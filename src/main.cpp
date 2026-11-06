@@ -62,6 +62,18 @@ namespace
         }
     }
 
+    // [Pipboy] bScreenEffects. bPipboyDisableFX:Pipboy is read as the screen is drawn (re/text.asm 0x140a3dab8): set, the game renders
+    // image-space effect 72 instead of 66, EFFECT_PIPBOY_SCREEN (ImageSpaceManager::RenderEffect, 2316595). What 72 draws is unidentified.
+    void ApplyPipboyEffects()
+    {
+        if (ngvr::GetSettings().pipboyScreenEffects) return;
+        auto* setting = RE::GetINISetting("bPipboyDisableFX:Pipboy");
+        if (!setting) { REX::WARN("pipboy: bPipboyDisableFX:Pipboy not found; [Pipboy] bScreenEffects=0 is ignored"); return; }
+        ngvr::hands::KeepOutOfPrefs(setting);
+        setting->SetBinary(true);
+        REX::INFO("pipboy: its screen effect is off ([Pipboy] bScreenEffects=0)");
+    }
+
     void OnMessage(F4SE::MessagingInterface::Message* a_msg)
     {
         switch (a_msg->type) {
@@ -78,6 +90,7 @@ namespace
                 static_cast<const void*>(rd), rd ? static_cast<void*>(rd->device) : nullptr, rd ? static_cast<void*>(rd->renderWindow[0].swapChain) : nullptr);
             if (rd) ngvr::dlss::OnDevice(reinterpret_cast<ID3D11Device*>(rd->device), reinterpret_cast<void**>(const_cast<decltype(rd->renderWindow[0].swapChain)*>(&rd->renderWindow[0].swapChain)));
             ApplyGameSettings();
+            ApplyPipboyEffects();
             ngvr::hands::OnGameData();
             ngvr::melee::InstallHooks();
             ngvr::workshop::OnGameData();

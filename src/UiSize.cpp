@@ -17,6 +17,7 @@
 // on its way out. NGVR's laser posts positions in the game's pixels, marked so they aren't scaled.
 #include "UiSize.h"
 #include "Config.h"
+#include "Hands.h"
 #include "RenderTargets.h"
 #include "UiLogic.h"
 
@@ -134,9 +135,31 @@ namespace ngvr::uisize
         using RendererStartFn = void(void*, std::uintptr_t*, int*, void*);
         REL::THook<RendererStartFn>* g_startHook = nullptr;
 
+        // [Pipboy] fScreenScale. The game sizes the Pip-Boy's screen targets from uPipboyTargetWidth and uPipboyTargetHeight:Display
+        // (BSShaderRenderTargets::Create, Address Library 2318909 and CommonLibF4, reads them at 0x142234998), and the renderer's start
+        // runs that through the pointer stored at 0x140c30b9b. So here, after the prefs are read and before any target exists, is the
+        // last moment to change them. The movie's viewport follows the target, and the laser reads the viewport.
+        void ScalePipboyScreen()
+        {
+            const float scale = GetSettings().pipboyScreenScale;
+            if (scale == 1.0f) return;
+            auto* w = RE::GetINISetting("uPipboyTargetWidth:Display");
+            auto* h = RE::GetINISetting("uPipboyTargetHeight:Display");
+            if (!w || !h) { REX::WARN("pipboy: uPipboyTargetWidth or uPipboyTargetHeight:Display not found; [Pipboy] fScreenScale is ignored"); return; }
+            const auto w0 = w->GetUInt(), h0 = h->GetUInt();
+            const auto w1 = static_cast<std::uint32_t>(static_cast<float>(w0) * scale + 0.5f), h1 = static_cast<std::uint32_t>(static_cast<float>(h0) * scale + 0.5f);
+            hands::KeepOutOfPrefs(w);
+            hands::KeepOutOfPrefs(h);
+            w->SetUInt(w1);
+            h->SetUInt(h1);
+            REX::INFO("pipboy: its screen is drawn at {}x{}, {} times the prefs' {}x{} ([Pipboy] fScreenScale)", w1, h1, scale, w0, h0);
+        }
+
         void HookedRendererStart(void* a_renderer, std::uintptr_t* a_window, int* a_screen, void* a_out)
         {
+            ScalePipboyScreen();
             const auto& s = GetSettings();
+            if (s.uiWidth <= 0) { (*g_startHook)(a_renderer, a_window, a_screen, a_out); return; }
             int screen[8];
             std::memcpy(screen, a_screen, sizeof screen);
             const int winW = screen[0], winH = screen[1];
@@ -174,20 +197,25 @@ namespace ngvr::uisize
 
     bool Install()
     {
-        if (GetSettings().uiWidth <= 0) { REX::INFO("ui size: [UI] iUiWidth=0, the game works at the window's size"); return false; }
+        // The renderer's start also carries [Pipboy] fScreenScale, so it's hooked if either needs it.
+        const bool uiSize = GetSettings().uiWidth > 0;
+        if (!uiSize) REX::INFO("ui size: [UI] iUiWidth=0, the game works at the window's size");
+        if (!uiSize && GetSettings().pipboyScreenScale == 1.0f) return false;
         // The only call of the renderer's start. A byte's worth of proof that it still is, before anything's changed.
         const auto site = REL::ID{ 2228907 }.address() + 0xC6D;
         const auto start = REL::ID{ 2276814 }.address();
         const auto* bytes = reinterpret_cast<const std::uint8_t*>(site);
         std::int32_t rel = 0;
         std::memcpy(&rel, bytes + 1, sizeof rel);
-        if (bytes[0] != 0xE8 || site + 5 + rel != start) { REX::ERROR("ui size: the renderer's start isn't where it was expected; [UI] iUiWidth is ignored"); return false; }
-        bool ok = HookImport("CreateWindowExA", reinterpret_cast<void*>(&HookedCreateWindowExA), g_createWindow);
-        ok = HookImport("GetClientRect", reinterpret_cast<void*>(&HookedGetClientRect), g_getClientRect) && ok;
-        ok = HookImport("GetWindowRect", reinterpret_cast<void*>(&HookedGetWindowRect), g_getWindowRect) && ok;
-        ok = HookImport("ClientToScreen", reinterpret_cast<void*>(&HookedClientToScreen), g_clientToScreen) && ok;
-        ok = HookImport("ClipCursor", reinterpret_cast<void*>(&HookedClipCursor), g_clipCursor) && ok;
-        if (!ok) return false;
+        if (bytes[0] != 0xE8 || site + 5 + rel != start) { REX::ERROR("ui size: the renderer's start isn't where it was expected; [UI] iUiWidth and [Pipboy] fScreenScale are ignored"); return false; }
+        if (uiSize) {
+            bool ok = HookImport("CreateWindowExA", reinterpret_cast<void*>(&HookedCreateWindowExA), g_createWindow);
+            ok = HookImport("GetClientRect", reinterpret_cast<void*>(&HookedGetClientRect), g_getClientRect) && ok;
+            ok = HookImport("GetWindowRect", reinterpret_cast<void*>(&HookedGetWindowRect), g_getWindowRect) && ok;
+            ok = HookImport("ClientToScreen", reinterpret_cast<void*>(&HookedClientToScreen), g_clientToScreen) && ok;
+            ok = HookImport("ClipCursor", reinterpret_cast<void*>(&HookedClipCursor), g_clipCursor) && ok;
+            if (!ok) return false;
+        }
         static REL::THook<RendererStartFn> hook{ "renderer start", REL::ID{ 2228907 }, 0xC6D, &HookedRendererStart };
         g_startHook = &hook;
         hook.Init();

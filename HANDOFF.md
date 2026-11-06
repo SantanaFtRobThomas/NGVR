@@ -253,6 +253,13 @@ texture switch the highlight at exactly those places.
 Right B is now Tab, not Esc. Tab closes the Pip-Boy, and goes back and closes in the pause menu too. Esc over the Pip-Boy opens the pause
 menu on top of it, so the screen stands aside (`ui::OnTopOfStack`, `sPassiveMenus`) and the laser works that menu until it closes.
 
+**Sharpness (`fScreenScale`, `bScreenEffects`).** Read from FO4VR's exe and the user's FO4VR INIs, not run. FO4VR's compiled defaults match the flat game's: `uPipboyTargetHeight` 700, `bPipboyDisableFX` 0, so its screen effect is on. It adds `bPipboyUsesTrilerp:VRUI`, default 1, and draws the projected Pip-Boy on `world_projectedPipBoyScreen.nif`. The user's FO4VR was crisp because their own `Fallout4Custom.ini` sets `uPipboyTargetWidth=1752` and `uPipboyTargetHeight=1400`, plus `iVRUIRenderTargetWidth` and `Height` at 4096 against a default of 1024.
+
+- **Size.** `BSShaderRenderTargets::Create` (Address Library 2318909, CommonLibF4 the same) makes logical targets 60 and 61 and a depth target from the two `uPipboyTarget` settings, at 0x142234998. The renderer's start runs it through a pointer stored at 0x140c30b9b, just before the start's call at 0x140c30c5d, which `UiSize.cpp` hooks. So `ScalePipboyScreen` sets both settings there, after the prefs are read. Slots 52 and 53 are the only 876x700 targets in past dumps, so they're taken to be 60 and 61. Not yet run: the log's `panel: the Pip-Boy's screen is` line proves the size at the consumer.
+- **Mipmaps.** At twice the size the screen is drawn at about half, so `Panel.cpp` draws it from a mipmapped copy made once a frame (`ScreenShown`). The source is format 28, R8G8B8A8_UNORM, which `WithMips` can copy.
+- **Effects.** `bPipboyDisableFX:Pipboy` is read as the screen is drawn, at 0x140a3dab8: off, the game renders image-space effect 66, `EFFECT_PIPBOY_SCREEN`; on, effect 72, through `ImageSpaceManager::RenderEffect` (2316595, CommonLibF4 the same). CommonLibF4's enum puts 72 at its end, so the NG enum has moved and what 72 draws is unidentified. To verify: dump target 52 with `bScreenEffects` 1 and 0.
+- **Curved like FO4VR.** Not built. FO4VR curves its menus with meshes, `world_projectedMenu.nif` and a `_Flat` version. NGVR's panel is a flat quad. It would take a strip of quads or a sub-UV range on `DrawQuad`, and a ray-cylinder hit in `UiLogic.h` for the laser and `SubPanel`.
+
 `tools/testrun.sh` overrides now take `Section.key=value`, and refuse a bare key that's in several sections: `sRightB=Tab` had changed the
 pad map too, and the Pip-Boy never opened in that test.
 

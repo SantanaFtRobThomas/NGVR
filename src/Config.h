@@ -303,6 +303,8 @@ namespace ngvr
         std::string pipboyMode = "projected";  // projected: its screen on the panel. wrist: on the arm. none: as any menu.
         int         pipboyTarget = 52;     // the render target holding its screen
         int         pipboyHand = 0;        // the arm it's on: 0 left, 1 right
+        float       pipboyScreenScale = 2.0f;   // the game draws its screen this many times its prefs' size, 876x700
+        bool        pipboyScreenEffects = true; // the game's screen effect: scanlines, flicker and the rest. 0 = bPipboyDisableFX
         float       pipboyWidth = 0.2f;    // on the wrist, in metres
         float       pipboyOffset[3]{ 0, 0.03f, 0.12f };  // from the controller along its x, y, z, in metres
         float       pipboyTurn[3]{ -30, 0, 0 };   // degrees about the controller's x, y, z

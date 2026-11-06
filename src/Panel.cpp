@@ -108,6 +108,18 @@ namespace ngvr::panel
         std::atomic<int> g_clickHand{ -1 };
         std::atomic<bool> g_mouseMode{ false };
         std::uint64_t  g_updates = 0;
+        // The Pip-Boy's screen with mipmaps, made once a frame for both eyes: at [Pipboy] fScreenScale=2 it's drawn at about half its size.
+        blit::MipCopy  g_screenMips;
+        std::uint64_t  g_screenMipsAt = ~0ull;
+
+        ID3D11Texture2D* ScreenShown(ID3D11DeviceContext* a_ctx)
+        {
+            if (g_screenMipsAt != g_updates) {
+                g_screenMipsAt = g_updates;
+                return blit::WithMips(a_ctx, g_screen.tex, g_screenMips);
+            }
+            return GetSettings().uiMips && g_screenMips.tex ? g_screenMips.tex : g_screen.tex;
+        }
         // The controls that send keys in the mouse mode, in the order of Settings::laserKeys.
         struct KeyControl { int hand; std::uint32_t bit; };
         constexpr KeyControl kKeyControls[6]{ { 1, kA }, { 1, kB }, { 0, kA }, { 0, kB }, { 1, kMenu }, { 0, kMenu } };
@@ -261,6 +273,10 @@ namespace ngvr::panel
         if (g_screen.tex) {
             D3D11_TEXTURE2D_DESC td{};
             g_screen.tex->GetDesc(&td);
+            if (static std::uint32_t s_loggedW = 0; s_loggedW != td.Width) {
+                s_loggedW = td.Width;
+                REX::INFO("panel: the Pip-Boy's screen is {}x{}, format {}", td.Width, td.Height, static_cast<int>(td.Format));
+            }
             const float screenAspect = td.Height ? static_cast<float>(td.Width) / static_cast<float>(td.Height) : 1.25f;
             g_shown = s.pipboyLayout == "game" ? ui::PanelRect{ g_screen.u0, g_screen.v0, g_screen.u1, g_screen.v1 }
                                                : ui::CentredRect(s.pipboyTop, s.pipboyHeight, screenAspect, a_aspect);
@@ -391,7 +407,7 @@ namespace ngvr::panel
             // Only the screen, on the wrist. The prompts it would have on the panel are on the buttons.
             ui::PanelCorners(g_wristPose, corners);
             EyeClip(corners, headPos, headRot, e, clip);
-            if (g_screen.tex && !blit::DrawQuad(a_ctx, g_screen.tex, a_eye, clip, false, a_clear)) return false;
+            if (g_screen.tex && !blit::DrawQuad(a_ctx, ScreenShown(a_ctx), a_eye, clip, false, a_clear)) return false;
         } else {
             ui::PanelCorners(g_pose, corners);
             EyeClip(corners, headPos, headRot, e, clip);
@@ -403,7 +419,7 @@ namespace ngvr::panel
                 ui::PanelCorners(ui::SubPanel(g_pose, g_shown), corners);
                 float inner[4][4];
                 EyeClip(corners, headPos, headRot, e, inner);
-                blit::DrawQuad(a_ctx, g_screen.tex, a_eye, inner, false, false);
+                blit::DrawQuad(a_ctx, ScreenShown(a_ctx), a_eye, inner, false, false);
             }
             if (!blit::DrawQuad(a_ctx, a_flat, a_eye, clip, a_blend, a_clear)) return false;
         }
