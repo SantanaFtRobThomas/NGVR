@@ -1052,6 +1052,8 @@ Off by default. Everything below ran on the fake headset. Streamline's swap chai
 | Motion | `iMotionTarget=29`, the platform slot. Texture units, previous = current + vector | 23,000 samples per run, yaw and pitch, against what the frame's camera matrices predict: slope 0.997 to 1.000, p10 to p90 of the ratio within 0.996 to 1.001, x and y, both eyes |
 | Jitter | Halton, written into `proj[8]` and `proj[9]`, `fJitterSign` 1 | Still head, frame-to-frame change on edges. Off 4.76, DLAA 1.85, Performance 4.25, Performance with the sign flipped 8.01 and visibly smeared |
 
+**Mip bias (`bMipBias`, `fMipBias`, `dlss::MipBias`).** NVIDIA's guide (DLSS Programming Guide 310.6.0, section 3.5) asks for log2(render width / output width) - 1 + epsilon, added to the engine's own bias. Until this change NGVR used log2 alone and skipped DLAA, so DLAA sampled textures at the game's bias, a level blurrier than NVIDIA asks, and Performance at -1 instead of -2. Now 0 means NVIDIA's value, -1 at DLAA. Unit tested only: not yet measured in the game. To check it at the consumer, dump a textured wall at DLAA with `bMipBias` 1 and 0 and compare the fine detail. If textures flicker or show moiré in the headset, NVIDIA says to back it off toward log2 alone, which at DLAA is `bMipBias=0`.
+
 Each eye keeps its own previous frame (`1a95379`), or the motion vectors hold the distance between the eyes. `cameraPinholeOffset` stays at 0,0, as in CSAH-VR.
 
 **What it costs.** Boston Common, 2144x2337, fake headset, still head, with the HUD, z-prepass and sun shadow fixes in. Runs vary about 3%. There's no compositor or encoder in these figures.

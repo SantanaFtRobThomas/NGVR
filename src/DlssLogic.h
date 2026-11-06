@@ -30,6 +30,16 @@ namespace ngvr::dlss
         return 1.0f;
     }
 
+    // The texture LOD bias while DLSS runs, added to the game's own. NVIDIA's DLSS Programming Guide (310.6.0, section 3.5) asks for
+    // log2(render width / output width) - 1: -1 at DLAA, where the jittered frames still add up to more than one sample a pixel, and -2
+    // at Performance. a_override other than 0 wins.
+    inline float MipBias(float a_fraction, float a_override)
+    {
+        if (a_override != 0) return a_override;
+        if (!(a_fraction > 0)) return 0;
+        return std::log2(a_fraction) - 1.0f;
+    }
+
     // A 16-bit float as the GPU stores it, for reading a target's pixels back in a trace.
     inline float HalfToFloat(std::uint16_t a_half)
     {

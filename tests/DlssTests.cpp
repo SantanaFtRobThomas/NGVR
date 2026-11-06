@@ -52,6 +52,13 @@ int main()
     CHECK(static_cast<int>(2144 * RenderFraction("Performance", 0) + 0.5f) == 1072);
     CHECK(Near(RenderFraction("Quality", 0.75f), 0.75f));
 
+    // NVIDIA's mip bias: one level sharper than the render fraction alone, DLAA included, and the override.
+    CHECK(Near(MipBias(1.0f, 0), -1.0f));
+    CHECK(Near(MipBias(0.5f, 0), -2.0f));
+    CHECK(Near(MipBias(RenderFraction("Quality", 0), 0), std::log2(2.0f / 3.0f) - 1.0f));
+    CHECK(Near(MipBias(1.0f, -0.5f), -0.5f));
+    CHECK(MipBias(0.0f, 0) == 0);
+
     // Nothing to divide by gives no jitter.
     CHECK(JitterFor(5, 32, 0, 0).clipX == 0);
     CHECK(JitterFor(5, 0, 1000, 1000).pixelX == 0);

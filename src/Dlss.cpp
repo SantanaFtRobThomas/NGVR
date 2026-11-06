@@ -220,14 +220,15 @@ namespace ngvr::dlss
 
     namespace
     {
-        // With fewer pixels the game picks blurrier mip levels than the eye will end up able to show: sample as if at the output's size.
-        // The game's samplers live in one table (BSGraphics.h, by address mode, filter and minimum level), so they're remade with the bias.
+        // DLSS adds up jittered frames into more detail than one frame holds, so textures are sampled a level sharper than the render size
+        // alone would pick, DLAA included (dlss::MipBias). The game's samplers live in one table (BSGraphics.h, by address mode, filter and
+        // minimum level), so they're remade with the bias.
         void ApplyMipBias(ID3D11Device* a_device)
         {
             const auto& s = GetSettings();
-            const float fraction = RenderFraction();
-            if (fraction >= 1.0f || !s.dlssMipBias) return;
-            const float bias = s.dlssMipBiasValue != 0 ? s.dlssMipBiasValue : std::log2(fraction);
+            if (!s.dlssMipBias) return;
+            const float bias = dlss::MipBias(RenderFraction(), s.dlssMipBiasValue);
+            if (bias == 0) return;
             auto& table = RE::BSGraphics::GetSamplerStateTable();
             int remade = 0, skipped = 0;
             for (auto& byFilter : table) for (auto& byLevel : byFilter) for (auto& entry : byLevel) {
