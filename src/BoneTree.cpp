@@ -54,6 +54,7 @@ Arm ArmOf(const RE::BSFlattenedBoneTree* a_tree, int a_side)
         a.upper = FindBone(a_tree, names[a_side][0]); a.fore1 = FindBone(a_tree, names[a_side][1]); a.fore2 = FindBone(a_tree, names[a_side][2]); a.fore3 = FindBone(a_tree, names[a_side][3]); a.hand = FindBone(a_tree, names[a_side][4]);
         if (a.upper < 0 || a.fore1 < 0 || a.fore2 < 0 || a.fore3 < 0 || a.hand < 0) { REX::WARN("hands: arm {} of this skeleton has missing bones", a_side); a.upper = -1; return a; }
         a.collar = FindBone(a_tree, a_side == 1 ? "RArm_Collarbone" : "LArm_Collarbone");
+        a.chest = FindBone(a_tree, "Chest");
             if (a.collar >= 0) a.collarAtRest = LocalOf(a_tree, a.collar);
             a.upperAtRest = LocalOf(a_tree, a.upper);
             a.upperLength = m::Length(LocalOf(a_tree, a.fore1).t);
@@ -69,16 +70,47 @@ void UnfoldArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm)
     }
 
     void PoseArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm, int a_side, const Xform& a_hand, const m::Mat3& a_body, bool a_fold,
-        const m::Vec3* a_shoulder, const m::Vec3* a_elbow)
+        const m::Vec3* a_shoulder, const m::Vec3* a_elbow, ArmIk* a_ik)
 {
         const auto& s = GetSettings();
         const int parent = a_tree->bone[a_arm.upper].parent;
         if (parent < 0) return;
-        const Xform parentWorld = WorldOf(a_tree, parent);
-        const m::Vec3 shoulder = a_shoulder ? *a_shoulder : WorldOf(a_tree, a_arm.upper).t;
+        Xform parentWorld = WorldOf(a_tree, parent);
+        m::Vec3 shoulder = a_shoulder ? *a_shoulder : WorldOf(a_tree, a_arm.upper).t;
         const float sign = a_side == 1 ? 1.0f : -1.0f;
         const m::Vec3 hint = m::Mul(a_body, m::Vec3{ sign * s.elbowOut, -s.elbowBack, -s.elbowDown });
-        const m::Vec3 elbow = a_elbow ? *a_elbow : SolveElbow(shoulder, a_hand.t, a_arm.upperLength * s.armScale, a_arm.foreLength * s.armScale, hint);
+        const float upperLength = a_arm.upperLength * s.armScale, foreLength = a_arm.foreLength * s.armScale;
+        bool solved = false;
+        m::Vec3 elbow{};
+        if (a_elbow) {
+            elbow = *a_elbow;
+            solved = true;
+        } else if (a_ik && s.frikArms && !a_shoulder && !a_fold) {
+            const auto now = std::chrono::steady_clock::now();
+            const float dt = a_ik->last.time_since_epoch().count() == 0 ? 1.0f / 90 : std::chrono::duration<float>(now - a_ik->last).count();
+            a_ik->last = now;
+            // The shoulder's reach: the collarbone turns from its rest so the upper arm moves after the hand. From the rest each frame, as
+            // nothing else puts it back on the body, whose animation doesn't run.
+            const int collarParent = a_arm.collar >= 0 ? a_tree->bone[a_arm.collar].parent : -1;
+            a_ik->reached = false;
+            if (parent == a_arm.collar && collarParent >= 0) {
+                Xform collar = Compose(WorldOf(a_tree, collarParent), a_arm.collarAtRest);
+                const m::Vec3 rest = Apply(collar, a_arm.upperAtRest.t);
+                const m::Vec3 reach = s.frikArm.shoulderReach > 0 ? arm::ShoulderReach(rest, a_hand.t, upperLength + foreLength, s.frikArm) : m::Vec3{};
+                if (m::Length(reach) > 1e-3f) {
+                    collar.r = m::Mul(arm::TurnBetween(m::Sub(rest, collar.t), m::Sub(m::Add(rest, reach), collar.t)), collar.r);
+                    a_ik->reached = true;
+                }
+                PutLocal(a_tree, a_arm.collar, Compose(Inverse(WorldOf(a_tree, collarParent)), collar));
+                parentWorld = collar;
+                shoulder = Apply(collar, a_arm.upperAtRest.t);
+            }
+            const m::Vec3 collarAt = a_arm.collar >= 0 ? parentWorld.t : shoulder;
+            const float chestZ = a_arm.chest >= 0 ? WorldOf(a_tree, a_arm.chest).t.z : shoulder.z;
+            const arm::Elbow e = arm::FrikElbow(a_side, shoulder, collarAt, a_hand.r, a_hand.t, upperLength, foreLength, m::Column(a_body, 1), chestZ, dt, a_ik->twist, s.frikArm);
+            if (e.ok) { elbow = e.at; solved = true; }
+        }
+        if (!solved) elbow = SolveElbow(shoulder, a_hand.t, upperLength, foreLength, hint);
 
         const m::Vec3 ux = m::Normalized(m::Sub(elbow, shoulder));
         const m::Vec3 fx = m::Normalized(m::Sub(a_hand.t, elbow));

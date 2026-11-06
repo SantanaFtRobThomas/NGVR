@@ -1,6 +1,7 @@
 #pragma once
 // Config.h - NGVR's settings. Every tunable in the mod lives here with its code default; NGVR.ini overrides.
 #include <vector>
+#include "ArmLogic.h"
 #include "BodyLogic.h"
 #include "HandLogic.h"
 #include "ConfigLogic.h"
@@ -102,6 +103,8 @@ namespace ngvr
         float       armScale = 1;           // the arm's bones against the skeleton's, for where the elbow goes
         float       elbowOut = 0.5f, elbowBack = 0.2f, elbowDown = 1;  // the way the elbows stick out, against the body
         float       forearmTwist = 0.67f;   // how much of the wrist's roll the forearm takes up
+        bool        frikArms = false;       // FRIK's arm solve: the shoulder reaches after the hand and the elbow follows the wrist (ArmLogic.h)
+        arm::Settings frikArm;              // and its tunables
         float       meleePitch = -40, meleeYaw = 0, meleeRoll = 0, meleeX = 0, meleeY = 0, meleeZ = 0;   // the hand on the controller with something swung
         float       adjustHoldSeconds = 2.0f;    // holding both sticks in this long starts and stops adjusting; 0: never
         float       adjustDegreesPerSecond = 15.0f, adjustMetresPerSecond = 0.03f;

@@ -1,6 +1,8 @@
 #pragma once
 // BoneTree.h - a skeleton's flat bone table, and an arm laid on it. Both the first-person and the third-person model have one.
+#include "ArmLogic.h"
 #include "HandLogic.h"
+#include <chrono>
 
 namespace ngvr::hands
 {
@@ -17,8 +19,18 @@ namespace ngvr::hands
     struct Arm
     {
         int collar = -1, upper = -1, fore1 = -1, fore2 = -1, fore3 = -1, hand = -1;
+        int chest = -1;                    // the skeleton's Chest bone, for [Hands] bFrikArms; -1 if it has none
         float upperLength = 0, foreLength = 0;
-        Xform collarAtRest, upperAtRest;   // as found, to undo a fold
+        Xform collarAtRest, upperAtRest;   // as found, to undo a fold, and where bFrikArms' shoulder reach starts from each frame
+    };
+
+    // [Hands] bFrikArms at one place an arm is solved, for one side: the wrist's smoothing and when it was last stepped. Each place keeps
+    // its own and passes it once a frame, or the smoothing would go faster.
+    struct ArmIk
+    {
+        arm::Twist twist;
+        std::chrono::steady_clock::time_point last{};
+        bool reached = false;   // the last solve moved the collarbone
     };
 
     // A side's arm on this skeleton, 0 left, 1 right; upper -1 if bones are missing.
@@ -30,6 +42,8 @@ namespace ngvr::hands
     // The elbow solved, the arm laid from the shoulder to a_hand, in the tree's world. a_body is the body's rotation, for the elbow's hint.
     // a_fold: the collarbone and upper arm are shrunk into the elbow, so that a mesh on them ends there.
     // a_shoulder and a_elbow, when given, are used instead of the tree's shoulder and the solved elbow: another skeleton's arm, to lie along.
+    // a_ik, when given and [Hands] bFrikArms is on, solves the shoulder and elbow FRIK's way (ArmLogic.h) instead of by the hint: the
+    // collarbone turns so the shoulder reaches after the hand. Not with a fold or a given elbow.
     void PoseArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm, int a_side, const Xform& a_hand, const m::Mat3& a_body, bool a_fold = false,
-        const m::Vec3* a_shoulder = nullptr, const m::Vec3* a_elbow = nullptr);
+        const m::Vec3* a_shoulder = nullptr, const m::Vec3* a_elbow = nullptr, ArmIk* a_ik = nullptr);
 }

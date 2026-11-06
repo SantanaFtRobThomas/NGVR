@@ -360,9 +360,30 @@ namespace ngvr::body
                 hands::Xform hand = at.hand[i];
                 hand.t = m::Add(hand.t, location);
                 if (s.bodyHideHands && s.bodySelfieMetres <= 0) hand.s = 0.01f;   // the first-person hand is there; this one would show around its fingers
-                hands::PoseArm(tree, bones.arm[i], i, hands::Compose(view, hand), root.r);
+                static hands::ArmIk s_ik[2];   // [Hands] bFrikArms, this place's own
+                hands::PoseArm(tree, bones.arm[i], i, hands::Compose(view, hand), root.r, false, nullptr, nullptr, &s_ik[i]);
             }
             third->UpdateDownwardPass(data, 0);
+            // The arm as it's drawn, read back from the bones: the elbow and hand from the shoulder in the body's right, forward and up, the
+            // elbow's bend, and how far the shoulder has reached from its rest.
+            if (s.dumpBody) {
+                static int s_said = 0;
+                if (++s_said % 120 == 0) {
+                    const m::Mat3 toBody = m::Transpose(root.r);
+                    for (int i = 0; i < 2; ++i) {
+                        const auto& a = bones.arm[i];
+                        if (!at.tracked[i] || a.upper < 0) continue;
+                        const m::Vec3 sh = hands::WorldOf(tree, a.upper).t, el = hands::WorldOf(tree, a.fore1).t, ha = hands::WorldOf(tree, a.hand).t;
+                        const m::Vec3 e = m::Mul(toBody, m::Sub(el, sh)), h = m::Mul(toBody, m::Sub(ha, sh));
+                        const float bend = 180 - m::Deg(std::acos(std::clamp(m::Dot(m::Normalized(m::Sub(sh, el)), m::Normalized(m::Sub(ha, el))), -1.0f, 1.0f)));
+                        float reach = 0;
+                        if (const int cp = a.collar >= 0 ? tree->bone[a.collar].parent : -1; cp >= 0)
+                            reach = m::Length(m::Sub(sh, hands::Apply(hands::Compose(hands::WorldOf(tree, cp), a.collarAtRest), a.upperAtRest.t)));
+                        REX::INFO("body: arm {} drawn: elbow ({:.1f} {:.1f} {:.1f}) hand ({:.1f} {:.1f} {:.1f}) from the shoulder, right forward up; bent {:.0f} degrees; shoulder {:.1f} from rest; frik {}",
+                            i, e.x, e.y, e.z, h.x, h.y, h.z, bend, reach, s.frikArms ? 1 : 0);
+                    }
+                }
+            }
             // The first-person forearm, which is the one drawn, then lies along this one, so only one shows.
             if (s.bodyFirstPersonArmFollows) {
                 bool has[2]{ false, false };

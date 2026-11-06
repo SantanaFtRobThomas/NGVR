@@ -741,7 +741,8 @@ namespace ngvr::hands
             Xform handAt;
             if (i == 1 && gun) handAt = Compose(gunAt, Inverse(LocalOf(tree, bones.weapon)));   // wherever the animation holds it against the gun
             else handAt = Compose(gunAt, HandOnGun(i));
-            PoseArm(tree, arm, i, handAt, body, fold);
+            static ArmIk s_ik[2];   // [Hands] bFrikArms, this place's own
+            PoseArm(tree, arm, i, handAt, body, fold, nullptr, nullptr, &s_ik[i]);
             if (s.fingers && !(i == 1 && held)) PoseFingers(tree, bones, i, hand, kickDt);   // what's in the right hand has the fingers it needs
             g_targets.tracked[i] = true;
             g_targets.hand[i] = handAt;

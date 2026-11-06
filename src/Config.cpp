@@ -74,6 +74,15 @@ namespace ngvr
             s.elbowBack = r.getFloat("Hands", "fElbowBack", s.elbowBack);
             s.elbowDown = r.getFloat("Hands", "fElbowDown", s.elbowDown);
             s.forearmTwist = r.getFloat("Hands", "fForearmTwist", s.forearmTwist);
+            s.frikArms = r.getBool("Hands", "bFrikArms", s.frikArms);
+            s.frikArm.shoulderReach = std::clamp(r.getFloat("Hands", "fArmShoulderReach", s.frikArm.shoulderReach), 0.0f, 0.5f);
+            s.frikArm.shoulderDownwardDamp = std::clamp(r.getFloat("Hands", "fArmShoulderDownwardDamp", s.frikArm.shoulderDownwardDamp), 0.0f, 1.0f);
+            s.frikArm.minFlexionDegrees = std::clamp(r.getFloat("Hands", "fArmElbowMinFlexionDegrees", s.frikArm.minFlexionDegrees), 0.0f, 60.0f);
+            s.frikArm.maxFlexionDegrees = std::clamp(r.getFloat("Hands", "fArmElbowMaxFlexionDegrees", s.frikArm.maxFlexionDegrees), 0.0f, 175.0f);
+            s.frikArm.twistWindowMinDegrees = std::clamp(r.getFloat("Hands", "fArmTwistWindowMinDegrees", s.frikArm.twistWindowMinDegrees), 0.0f, 140.0f);
+            s.frikArm.smoothBlends = r.getBool("Hands", "bArmSmoothBlends", s.frikArm.smoothBlends);
+            s.frikArm.twistRetention = std::clamp(r.getFloat("Hands", "fArmTwistRetention", s.frikArm.twistRetention), 0.0f, 0.99f);
+            s.frikArm.zoneScale = std::clamp(r.getFloat("Hands", "fArmZoneScale", s.frikArm.zoneScale), 0.25f, 4.0f);
             s.meleePitch = r.getFloat("Hands", "fMeleeGripPitchDegrees", s.meleePitch);
             s.meleeYaw = r.getFloat("Hands", "fMeleeGripYawDegrees", s.meleeYaw);
             s.meleeRoll = r.getFloat("Hands", "fMeleeGripRollDegrees", s.meleeRoll);
