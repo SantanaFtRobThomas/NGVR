@@ -34,6 +34,8 @@ namespace ngvr::hands
         namespace m = math;
 
         std::atomic<bool> g_active{ false };
+        m::Mat3 g_armBody;                         // this frame's first-person arms were laid with this body and fold, for LayArmsOnBody
+        bool g_armFold = false;
         float             g_head[3]{};
 
         struct Bones
@@ -556,6 +558,8 @@ namespace ngvr::hands
         if (fp->parent) local = Compose(Inverse(ToXform(fp->parent->world)), skeleton);
         FromXform(local, fp->local);
         const bool fold = s.bodyEnabled && s.bodyArms && s.bodyFoldFirstPersonArm && (s.bodyPowerArmor || !RE::PowerArmor::PlayerInPowerArmor());
+        g_armBody = body;
+        g_armFold = fold;
         for (const auto& arm : bones.arm) UnfoldArm(tree, arm);
         RE::NiUpdateData data;
         fp->UpdateDownwardPass(data, 0);
@@ -834,6 +838,37 @@ namespace ngvr::hands
     }
 
     const Targets& LastTargets() { return g_targets; }
+
+    void LayArmsOnBody(const bool a_has[2], const m::Vec3 a_shoulder[2], const m::Vec3 a_elbow[2])
+    {
+        if (!g_active) return;
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        auto* fp = player ? player->firstPerson3D.get() : nullptr;
+        auto* tree = fp ? RE::BSUtilities::GetFlattenedBoneTree(fp) : nullptr;
+        if (!tree) return;
+        auto& bones = BonesOf(tree);
+        static int s_frames = 0;
+        const bool say = GetSettings().dumpBody && ++s_frames % 120 == 0;
+        float was[2]{ -1, -1 };
+        bool any = false;
+        for (int i = 0; i < 2; ++i) {
+            const auto& arm = bones.arm[i];
+            if (!a_has[i] || !g_targets.tracked[i] || arm.upper < 0) continue;
+            was[i] = m::Length(m::Sub(WorldOf(tree, arm.fore1).t, a_elbow[i]));
+            PoseArm(tree, arm, i, g_targets.hand[i], g_armBody, g_armFold, &a_shoulder[i], &a_elbow[i]);   // the same hand, so what it holds stays put
+            any = true;
+        }
+        if (!any) return;
+        RE::NiUpdateData data;
+        fp->UpdateDownwardPass(data, 0);
+        if (!say) return;
+        for (int i = 0; i < 2; ++i) {
+            if (was[i] < 0) continue;
+            const auto& arm = bones.arm[i];
+            REX::INFO("body: arm {}: the first-person elbow was {:.1f} units from the body's, now {:.1f}; the hand {:.1f} from where it was meant to be", i, was[i],
+                m::Length(m::Sub(WorldOf(tree, arm.fore1).t, a_elbow[i])), m::Length(m::Sub(WorldOf(tree, arm.hand).t, g_targets.hand[i].t)));
+        }
+    }
 
     bool WorldPointing(int a_side, m::Vec3& a_from, m::Vec3& a_along)
     {

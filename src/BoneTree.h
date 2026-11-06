@@ -29,5 +29,7 @@ namespace ngvr::hands
 
     // The elbow solved, the arm laid from the shoulder to a_hand, in the tree's world. a_body is the body's rotation, for the elbow's hint.
     // a_fold: the collarbone and upper arm are shrunk into the elbow, so that a mesh on them ends there.
-    void PoseArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm, int a_side, const Xform& a_hand, const m::Mat3& a_body, bool a_fold = false);
+    // a_shoulder and a_elbow, when given, are used instead of the tree's shoulder and the solved elbow: another skeleton's arm, to lie along.
+    void PoseArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm, int a_side, const Xform& a_hand, const m::Mat3& a_body, bool a_fold = false,
+        const m::Vec3* a_shoulder = nullptr, const m::Vec3* a_elbow = nullptr);
 }

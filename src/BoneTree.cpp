@@ -68,16 +68,17 @@ void UnfoldArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm)
         PutLocal(a_tree, a_arm.upper, a_arm.upperAtRest);
     }
 
-    void PoseArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm, int a_side, const Xform& a_hand, const m::Mat3& a_body, bool a_fold)
+    void PoseArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm, int a_side, const Xform& a_hand, const m::Mat3& a_body, bool a_fold,
+        const m::Vec3* a_shoulder, const m::Vec3* a_elbow)
 {
         const auto& s = GetSettings();
         const int parent = a_tree->bone[a_arm.upper].parent;
         if (parent < 0) return;
         const Xform parentWorld = WorldOf(a_tree, parent);
-        const m::Vec3 shoulder = WorldOf(a_tree, a_arm.upper).t;
+        const m::Vec3 shoulder = a_shoulder ? *a_shoulder : WorldOf(a_tree, a_arm.upper).t;
         const float sign = a_side == 1 ? 1.0f : -1.0f;
         const m::Vec3 hint = m::Mul(a_body, m::Vec3{ sign * s.elbowOut, -s.elbowBack, -s.elbowDown });
-        const m::Vec3 elbow = SolveElbow(shoulder, a_hand.t, a_arm.upperLength * s.armScale, a_arm.foreLength * s.armScale, hint);
+        const m::Vec3 elbow = a_elbow ? *a_elbow : SolveElbow(shoulder, a_hand.t, a_arm.upperLength * s.armScale, a_arm.foreLength * s.armScale, hint);
 
         const m::Vec3 ux = m::Normalized(m::Sub(elbow, shoulder));
         const m::Vec3 fx = m::Normalized(m::Sub(a_hand.t, elbow));

@@ -561,6 +561,15 @@ Each frame, in the first-person camera state:
 
 The first-person pass draws over the world, so where the two models overlap the first-person arm wins. `bFoldFirstPersonArm` shrinks the first-person collarbone and upper arm into the elbow, so that mesh ends there and the body's own upper arm shows.
 
+**One forearm (`bFirstPersonArmFollows`, `hands::LayArmsOnBody`).** Each arm used to be solved from its own skeleton's shoulder. The first-person one hangs under the head, and the body's lags behind it (dead zone, lean), so the two elbows parted and two forearms showed when you looked down. The user saw it in the headset on 2026-11-06. Now, once the body's arms are posed, the first-person arm is laid again from the body's shoulder and elbow to the same hand, so what the hand holds doesn't move. Fake headset, `bDumpBody=1`, which logs it every 120 frames (`arm0` and `arm1` runs):
+
+| Pose | Left elbows apart | Right elbows apart | After | Hands moved |
+|---|---|---|---|---|
+| Level, hands at rest | 4.3 units | 0.8 units | 0.0 | 0.0 |
+| Head 55 degrees down, hands out and down | 15.4 units | 16.0 units | 0.0 | 0.0 |
+
+In the eye's picture at that pose, with it off, a second dark sleeve lay over the body at the bottom right. With it on, there was only the hand. Not yet seen in the headset.
+
 `fSelfieMetres` moves the view away from the body (`SelfieOf`) and shows the head, which is how every picture of the body here was taken. In other camera states the head parts and weapon are restored, and the model is culled again for the states that stay inside (`kIronSights`, `kFurniture`, `kMount`, `kBleedout`, `kDialogue`).
 
 **Fingers (`PoseFingers` in `Hands.cpp`, `HandPoseData.h`).** The trigger closes the index, the grip the other three, and where the thumb rests sets the thumb. A hand holding a weapon keeps the animation's fingers. A turn relative to the animation doesn't work: the first-person idle pose is half closed and changes as soon as the game starts another animation (holding LT raises the fists, for one), so a released hand stayed closed. The poses are absolute, a slerp between FRIK's open and closed rotation for each of the 30 bones (GPL-3.0, attributed in `HandPoseData.h`), with FRIK's touch thresholds (`FingerCurl`, `ThumbCurl`). Capacitive touch isn't proven, since a fake controller has none. When checking a picture, hold the hand edge-on or use `RA65,40,...`: from some angles the thumb sits exactly in front of the index, which looks as if the index doesn't move.

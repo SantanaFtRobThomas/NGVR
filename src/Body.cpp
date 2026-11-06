@@ -363,6 +363,19 @@ namespace ngvr::body
                 hands::PoseArm(tree, bones.arm[i], i, hands::Compose(view, hand), root.r);
             }
             third->UpdateDownwardPass(data, 0);
+            // The first-person forearm, which is the one drawn, then lies along this one, so only one shows.
+            if (s.bodyFirstPersonArmFollows) {
+                bool has[2]{ false, false };
+                m::Vec3 shoulder[2], elbow[2];
+                const hands::Xform back = hands::Inverse(view);
+                for (int i = 0; i < 2; ++i) {
+                    if (!at.tracked[i] || bones.arm[i].upper < 0) continue;
+                    has[i] = true;
+                    shoulder[i] = m::Sub(hands::Apply(back, hands::WorldOf(tree, bones.arm[i].upper).t), location);
+                    elbow[i] = m::Sub(hands::Apply(back, hands::WorldOf(tree, bones.arm[i].fore1).t), location);
+                }
+                hands::LayArmsOnBody(has, shoulder, elbow);
+            }
         }
     }
     }

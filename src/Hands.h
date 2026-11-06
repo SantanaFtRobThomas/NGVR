@@ -60,6 +60,11 @@ namespace ngvr::hands
     };
     const Targets& LastTargets();
 
+    // Lays this frame's first-person arms along the body's: from its shoulder (a_shoulder) and elbow (a_elbow), first-person space, to the same hands.
+    // Each arm is otherwise solved from its own skeleton's shoulder, and the two forearms show side by side when you look down at yourself.
+    // Call after Update, on the same thread, once the body's arms are posed. a_has says which arms to lay.
+    void LayArmsOnBody(const bool a_has[2], const math::Vec3 a_shoulder[2], const math::Vec3 a_elbow[2]);
+
     // True when Update has posed the skeleton this frame: the first-person camera then belongs at the head, in a_out (first-person space).
     bool FirstPersonHead(float a_out[3]);
 }

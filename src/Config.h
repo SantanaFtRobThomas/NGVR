@@ -106,6 +106,7 @@ namespace ngvr
         bool        bodyHideWeapon = true;        // not its weapon in the hand, since the first-person one is there
         bool        bodyArms = true;              // its arms on the controllers too
         bool        bodyHideHands = true;         // its hands shrunk away, since the first-person ones are there
+        bool        bodyFirstPersonArmFollows = true;   // the first-person forearm lies along the body's, from its elbow, so one arm shows
         bool        bodyFoldFirstPersonArm = true;// the first-person arm's mesh ends at the elbow, and the body's arm goes on from there
         float       bodyKneeOut = 0.2f;           // knees go this far out for each unit forward as they bend
         float       bodyCrouchMost = 45;          // the hips drop this far at most, for a head lower than the model's eyes
