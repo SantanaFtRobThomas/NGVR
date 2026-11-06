@@ -1089,6 +1089,21 @@ The 10mm drawn in the hand and swept at 45 degrees a second, three consecutive f
 
 **The table mixes model and render fraction.** One model across the fractions, and what that does and doesn't show, is in `docs/DLSS-AND-Z3D.md` under "Render fraction on its own". The main thread is the limit in these runs, so they don't say what the fraction buys when the GPU is the limit. DLSS hasn't been run at 2624x2860.
 
+**GPU-bound at the 1.2 eye, 2026-11-06.** Fake headset, 3149x3432 per eye (fRenderScale 1.2 on the Quest 2), DLSS Quality K, `fSharpen=1`, Sanctuary, `bTraceGpu` with the copy marks (`6dc5b97`). The frame is 15.7 ms of GPU against 13.9 at 72 Hz. Per eye: world 3.65 / 3.34, image 0.35, DLSS 3.64, NGVR's copy with sharpening and HUD 0.36. DLSS is 46% of the frame, and its cost follows the output size: 1.74 ms an eye at 2144x2337, 3.64 at 3149x3432. Inside the world stage, left eye: the G-buffer pass (p.6cd0b, about 1,000 draws) 1.35, lights 0.91 (0.57 on the right, which reuses the sun's maps), forward 0.55, composite 0.34.
+
+One change a run, same build, runs `tg0base` to `tg6base`; the two baselines read 15.73 and 15.98, so differences under about 0.3 ms are noise. The picture changed in each run, against 1.6 between the baselines.
+
+| Change | GPU frame ms | Where |
+|---|---|---|
+| None, twice | 15.73, 15.98 | |
+| `fSharpen=0` | 15.35 | copy 0.36 to 0.15 an eye |
+| `bAmbientOcclusion=0` | 15.21 | world 0.30 less an eye |
+| `uiShadowFilter` and `uiOrthoShadowFilter` 1, through `sGameSettings` | 15.77 | no stage moved |
+| `bScreenSpaceSubsurfaceScattering:LightingShader=0` | 15.93 | none |
+| `iShadowMapResolution:Display=1024` | 15.88 | none |
+
+The settings that didn't move may only take effect at the renderer's start, which `sGameSettings` comes after; that's untested. The DLSS depth fix (`e5e46cf`) was in for all of these and didn't change DLSS's cost.
+
 **The sun's shadows once a frame (`bSunShadowsOnce`, on by default).** Each eye used to fit the cascades to itself (slot 14 of `BSShadowDirectionalLight`, 0x142250a00), cull for them (0x142250400) and draw them (slot 10, 0x142250340). Now the right eye uses the left eye's maps, which also gives both eyes the same shadow edges. The first attempt skipped all three and left the right eye with no sun shadow at all, while the frame time looked great. Two things have to survive:
 
 - Each cascade's draw (0x14224f510, shared with the other shadow lights) also works out the matrix the light pass reads, so slot 10 still runs. With no cull there's nothing in it to draw, and a hook on its depth bind (0x14224f5e2) stops it clearing the map.
