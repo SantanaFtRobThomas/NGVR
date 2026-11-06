@@ -41,10 +41,23 @@ namespace ngvr::sight
         // The beam and its spot as light ([Sight] bGlow), after NVVR's GlowBeam and RoundDot: a halo about half the core's strength,
         // fading to 0.3 of it at the far end; a spot whose soft rim is 1.6 times its size, round a middle 0.45 times it, lighter. NVVR adds
         // the spot's middle; here it covers what's behind, since red added to a bright bush barely showed (run lg4).
+        // The first-person pass (arms, gun) writes its depth into the bottom hundredth of the range, from a near plane of 1 unit:
+        // d = 0.01 * (1 - 1 / z). Measured in the dump of run lg2: the right hand 0.4 m out read 0.00964 to 0.00968, the world 0.96 up.
+        constexpr float kFirstPersonTop = 0.01f, kFirstPersonNear = 1.0f;
+
         void DrawGlow(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, bool a_beam, bool a_hit, const math::Vec3& a_from, const math::Vec3& a_to,
-            const math::Vec3& a_eyePos, const math::Vec3& a_headPos, const math::Mat3& a_headRot, const EyeInfo& a_info)
+            const math::Vec3& a_eyePos, const math::Vec3& a_headPos, const math::Mat3& a_headRot, const EyeInfo& a_info, const EyeDepth& a_depth)
         {
             const auto& s = GetSettings();
+            const auto withDepth = [&](blit::GlowLook& a_look) {
+                if (!s.sightDepthTest || !a_depth.srv) return;
+                a_look.depth = a_depth.srv;
+                a_look.p22 = a_depth.p22;
+                a_look.p32 = a_depth.p32;
+                a_look.firstTop = kFirstPersonTop;
+                a_look.firstNear = kFirstPersonNear;
+                a_look.unitsPerMetre = math::kUnitsPerMetre * s.worldScale;
+            };
             float clip[4][4];
             if (a_beam) {
                 sight::Strip strip;
@@ -56,6 +69,7 @@ namespace ngvr::sight
                     std::copy_n(s.sightBeamColor, 4, look.core);
                     std::copy_n(s.sightBeamColor, 4, look.halo);
                     look.halo[3] *= 0.55f;
+                    withDepth(look);
                     blit::DrawGlow(a_ctx, a_eye, clip, strip.halfWidth, look);
                 }
             }
@@ -79,6 +93,7 @@ namespace ngvr::sight
             }
             look.halo[3] = s.sightDotColor[3] * 0.8f;
             look.core[3] = s.sightDotColor[3];
+            withDepth(look);
             blit::DrawGlow(a_ctx, a_eye, clip, nullptr, look);
         }
     }
@@ -101,7 +116,7 @@ namespace ngvr::sight
         }
     }
 
-    void Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame)
+    void Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame, const EyeDepth& a_depth)
     {
         const auto& s = GetSettings();
         auto* const headset = GetHeadset();
@@ -127,7 +142,7 @@ namespace ngvr::sight
         const auto eyePos = math::Add(headPos, math::Mul(headRot, math::Vec3{ e.toHead[0][3], e.toHead[1][3], e.toHead[2][3] }));
         for (int i = 0; i < 2; ++i) if (marked[i]) DrawDot(a_ctx, a_eye, markAt[i], eyePos, headPos, headRot, e, s.grabMarkerDegrees, s.grabMarkerColor);
         if (!any) return;
-        if (s.sightGlow) { DrawGlow(a_ctx, a_eye, s.sightBeam, hit, from, to, eyePos, headPos, headRot, e); return; }
+        if (s.sightGlow) { DrawGlow(a_ctx, a_eye, s.sightBeam, hit, from, to, eyePos, headPos, headRot, e, a_depth); return; }
         math::Vec3 corners[4];
         float clip[4][4];
         if (s.sightBeam) {

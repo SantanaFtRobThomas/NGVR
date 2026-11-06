@@ -410,6 +410,26 @@ namespace ngvr
             if (g_stereoFrame) gputimer::Stamp(a_eyeIndex == 0 ? gputimer::kCopyL : gputimer::kCopyR);
         }
 
+        // The eye's depth as the game left it after this eye's world, which is still in the main depth target here, for the laser
+        // sight ([Sight] bDepthTest): its view and the world projection's two terms that give the distance.
+        sight::EyeDepth EyeDepthNow()
+        {
+            sight::EyeDepth out;
+            auto* const rd = RE::BSGraphics::GetRendererData();
+            auto* const manager = RE::BSGraphics::RenderTargetManager::GetSingleton();
+            auto* const camera = RE::Main::WorldRootCamera();
+            char* e = camera ? CameraEntry(camera, true) : nullptr;
+            if (!e && camera) e = CameraEntry(camera, false);
+            if (!rd || !manager || !e) return out;
+            const auto slot = manager->GetDepthStencilTargetPlatformID(static_cast<std::size_t>(RE::BSGraphics::DepthStencilTargetID::kMain));
+            if (slot >= std::size(rd->depthStencilTargets)) return out;
+            out.srv = reinterpret_cast<ID3D11ShaderResourceView*>(rd->depthStencilTargets[slot].srViewDepth);
+            const auto* proj = reinterpret_cast<const float*>(e + 0x90);   // row vectors: z's row is (x y p22 1), the last (0 0 p32 0)
+            out.p22 = proj[10];
+            out.p32 = proj[14];
+            return out;
+        }
+
         // The Scaleform layers ([UI] iHudLayers, 17 and 18 in 1.11.240: HUD on black with alpha, laid out for the
         // window) alpha-blended into a rectangle on the eye: fHudScale of the eye's width, centred on where a point
         // fHudDepth metres straight ahead lands in that eye, plus offsets. Centring it on the image instead made the eyes
@@ -450,7 +470,7 @@ namespace ngvr
                 const float rect[4]{ centre.u * ew - w * 0.5f + s.hudOffsetX * ew, centre.v * eh - h * 0.5f + s.hudOffsetY * eh, w, h };
                 blit::Draw(g_context, layer, a_eye, true, rect, false, true, srcRect);
             }
-            sight::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame);
+            sight::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame, EyeDepthNow());
             handhud::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame);
         }
 

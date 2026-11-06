@@ -27,9 +27,9 @@ namespace ngvr::blit
 Texture2D    tex : register(t0);
 SamplerState smp : register(s0);
 cbuffer Params : register(b0) { float4 opts; float4 uvRect; float4 corners[4]; float4 colour; float4 frame; float4 frame2; float4 frameColour;
-                                float4 glow; float4 glowQ; float4 glowCore; }
+                                float4 glow; float4 glowQ; float4 glowCore; float4 glowDepth; float4 glowDepth2; }
 // opts.x: 1 = encode sRGB; opts.y: keep alpha; opts.z: alpha times this; uvRect: source rect in uv. frame, frame2, frameColour: PSFramed's.
-// glow, glowQ, glowCore, colour: PSGlow's.
+// glow, glowQ, glowCore, glowDepth, glowDepth2, colour: PSGlow's.
 
 struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
 
@@ -55,7 +55,21 @@ float4 PSSolid(VSOut i) : SV_Target { return colour; }
 // A laser's light. glowQ: each corner's half-width. Across a strip whose ends differ, the share of the way across is the offset over the
 // width there, which isn't linear over the quad; both are, so the rasteriser carries u times the width and the width, and the pixel
 // divides. glow.x: 1 = a spot; glow.y: the core's share; glow.z: the halo's strength at the far end. colour: the halo; glowCore: the core.
-struct VSGlowOut { float4 pos : SV_Position; float3 uq : TEXCOORD0; };
+struct VSGlowOut { float4 pos : SV_Position; float3 uq : TEXCOORD0; float metres : TEXCOORD1; };
+Texture2D<float> sceneDepth : register(t1);
+
+// How far the eye's own picture has something at this pixel, in metres along the view, from its depth. glowDepth: x = 1 to test, y and z
+// the world's d = y + z / units; w = units per metre. glowDepth2: x, y = 1 over the target's size; z = the top of the first-person pass's
+// range, below which d = z * (1 - w / units).
+float SceneMetres(float2 a_pixel)
+{
+    uint w, h;
+    sceneDepth.GetDimensions(w, h);
+    float d = sceneDepth.Load(int3(min(uint2(a_pixel * glowDepth2.xy * float2(w, h)), uint2(w - 1, h - 1)), 0));
+    if (d >= 1) return 1e30;
+    float units = d < glowDepth2.z ? glowDepth2.w / max(1 - d / glowDepth2.z, 1e-6) : glowDepth.z / min(d - glowDepth.y, -1e-9);
+    return units / glowDepth.w;
+}
 
 VSGlowOut VSGlow(uint id : SV_VertexID)
 {
@@ -63,12 +77,14 @@ VSGlowOut VSGlow(uint id : SV_VertexID)
     o.pos = corners[id];
     float q = glowQ[id];
     o.uq = float3((id & 1) * q, id >> 1, q);
+    o.metres = corners[id].w;   // the clip w the corners come with is the distance along the eye's view
     return o;
 }
 
 float4 PSGlow(VSGlowOut i) : SV_Target
 {
     float2 uv = float2(i.uq.x / i.uq.z, i.uq.y);   // across 0 to 1; along, 0 at the far end
+    if (glowDepth.x > 0.5 && i.metres * 0.99 > SceneMetres(i.pos.xy)) discard;   // behind something; a spot on a surface stays on it
     float share = glow.y;
     if (glow.x > 0.5) {
         float r = length(uv * 2 - 1);
@@ -238,7 +254,7 @@ float4 PSMain(VSOut i) : SV_Target
         sd.MaxLOD = D3D11_FLOAT32_MAX;
         ok = ok && SUCCEEDED(a_device->CreateSamplerState(&sd, &g_sampler));
         D3D11_BUFFER_DESC bd{};
-        bd.ByteWidth = 208; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        bd.ByteWidth = 240; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
         ok = ok && SUCCEEDED(a_device->CreateBuffer(&bd, nullptr, &g_cb));
         D3D11_RASTERIZER_DESC rd{};
         rd.FillMode = D3D11_FILL_SOLID; rd.CullMode = D3D11_CULL_NONE; rd.DepthClipEnable = TRUE;
@@ -353,6 +369,7 @@ float4 PSMain(VSOut i) : SV_Target
         ID3D11InputLayout* oldLayout = nullptr; a_ctx->IAGetInputLayout(&oldLayout);
         D3D11_PRIMITIVE_TOPOLOGY oldTopo{}; a_ctx->IAGetPrimitiveTopology(&oldTopo);
         ID3D11ShaderResourceView* oldSrv = nullptr; a_ctx->PSGetShaderResources(0, 1, &oldSrv);
+        ID3D11ShaderResourceView* oldSrv1 = nullptr; a_ctx->PSGetShaderResources(1, 1, &oldSrv1);
         ID3D11SamplerState* oldSampler = nullptr; a_ctx->PSGetSamplers(0, 1, &oldSampler);
         ID3D11Buffer* oldCb = nullptr; a_ctx->PSGetConstantBuffers(0, 1, &oldCb);
         ID3D11Buffer* oldVsCb = nullptr; a_ctx->VSGetConstantBuffers(0, 1, &oldVsCb);
@@ -363,7 +380,7 @@ float4 PSMain(VSOut i) : SV_Target
         // Draw.
         D3D11_MAPPED_SUBRESOURCE m{};
         if (SUCCEEDED(a_ctx->Map(g_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
-            float params[52]{ a_srgbEncode ? 1.0f : 0.0f, a_blend ? 1.0f : 0.0f, a_job.alpha, a_job.sharpen, 0, 0, 1, 1 };
+            float params[60]{ a_srgbEncode ? 1.0f : 0.0f, a_blend ? 1.0f : 0.0f, a_job.alpha, a_job.sharpen, 0, 0, 1, 1 };
             if (a_job.corners) std::memcpy(params + 8, a_job.corners, 16 * sizeof(float));
             if (a_job.colour) std::memcpy(params + 24, a_job.colour, 4 * sizeof(float));
             else if (a_job.tint) std::memcpy(params + 24, a_job.tint, 4 * sizeof(float));
@@ -376,6 +393,10 @@ float4 PSMain(VSOut i) : SV_Target
                 params[40] = g->round ? 1.0f : 0.0f; params[41] = g->coreShare; params[42] = g->farShare;
                 for (int i = 0; i < 4; ++i) params[44 + i] = a_job.halfWidth && a_job.halfWidth[i] > 0 ? a_job.halfWidth[i] : 1.0f;
                 std::memcpy(params + 48, g->core, 4 * sizeof(float));
+                if (g->depth) {
+                    const float depth[8]{ 1.0f, g->p22, g->p32, g->unitsPerMetre, 1.0f / static_cast<float>(dd.Width), 1.0f / static_cast<float>(dd.Height), g->firstTop, g->firstNear };
+                    std::memcpy(params + 52, depth, sizeof depth);
+                }
             }
             if (a_srcRect) {
                 params[4] = a_srcRect[0] / static_cast<float>(sd.Width); params[5] = a_srcRect[1] / static_cast<float>(sd.Height);
@@ -399,6 +420,8 @@ float4 PSMain(VSOut i) : SV_Target
         a_ctx->DSSetShader(nullptr, nullptr, 0);
         a_ctx->PSSetShader(a_job.glow ? g_psGlow : !a_src ? g_psSolid : a_job.frame ? g_psFramed : a_job.sharpen > 0.0f ? g_psSharpen : g_ps, nullptr, 0);
         a_ctx->PSSetShaderResources(0, 1, &srv);
+        ID3D11ShaderResourceView* depthSrv = a_job.glow ? a_job.glow->depth : nullptr;
+        if (depthSrv) a_ctx->PSSetShaderResources(1, 1, &depthSrv);
         a_ctx->PSSetSamplers(0, 1, &g_sampler);
         a_ctx->PSSetConstantBuffers(0, 1, &g_cb);
         a_ctx->VSSetConstantBuffers(0, 1, &g_cb);   // the vertex shader reads the source rectangle
@@ -410,6 +433,7 @@ float4 PSMain(VSOut i) : SV_Target
 
         // Restore.
         a_ctx->PSSetShaderResources(0, 1, &nullSrv);
+        if (depthSrv) a_ctx->PSSetShaderResources(1, 1, &nullSrv);   // before the game's depth goes back as a target
         a_ctx->OMSetRenderTargets(8, oldRtv, oldDsv);
         for (auto* r : oldRtv) if (r) r->Release();
         if (oldDsv) oldDsv->Release();
@@ -422,6 +446,7 @@ float4 PSMain(VSOut i) : SV_Target
         a_ctx->IASetInputLayout(oldLayout); if (oldLayout) oldLayout->Release();
         a_ctx->IASetPrimitiveTopology(oldTopo);
         a_ctx->PSSetShaderResources(0, 1, &oldSrv); if (oldSrv) oldSrv->Release();
+        a_ctx->PSSetShaderResources(1, 1, &oldSrv1); if (oldSrv1) oldSrv1->Release();
         a_ctx->PSSetSamplers(0, 1, &oldSampler); if (oldSampler) oldSampler->Release();
         a_ctx->PSSetConstantBuffers(0, 1, &oldCb); if (oldCb) oldCb->Release();
         a_ctx->VSSetConstantBuffers(0, 1, &oldVsCb); if (oldVsCb) oldVsCb->Release();

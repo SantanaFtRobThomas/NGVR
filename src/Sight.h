@@ -5,6 +5,7 @@
 
 struct ID3D11DeviceContext;
 struct ID3D11Texture2D;
+struct ID3D11ShaderResourceView;
 
 namespace ngvr::sight
 {
@@ -14,6 +15,14 @@ namespace ngvr::sight
     // Render thread, from Hands: where each hand's grab marker goes, in tracking space, metres. a_any[i] false for none.
     void SetMarks(const bool a_any[2], const math::Vec3 a_at[2]);
 
-    // Over an eye's picture, with the HUD.
-    void Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);
+    // The eye's own depth as the game left it after its world, and the world's projection's d = p22 + p32 / z: what hides the beam
+    // behind the gun, the hands or a wall ([Sight] bDepthTest). No view: drawn over all.
+    struct EyeDepth
+    {
+        ID3D11ShaderResourceView* srv = nullptr;
+        float p22 = 1.0f, p32 = -3.0f;
+    };
+
+    // Over an eye's picture, with the HUD, while that eye's depth is still the game's.
+    void Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame, const EyeDepth& a_depth = {});
 }

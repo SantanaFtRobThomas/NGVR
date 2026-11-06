@@ -51,6 +51,11 @@ namespace ngvr::blit
         float farShare = 0.3f;
         float halo[4]{};
         float core[4]{};
+        // The eye's own depth, to hide what's behind the gun, the hands or the world ([Sight] bDepthTest). Null: drawn over all.
+        // How the game wrote it: the world as d = p22 + p32 / z, z in units along the view; the first-person pass in [0, firstTop)
+        // as d = firstTop * (1 - firstNear / z). unitsPerMetre turns those into the metres the corners are in.
+        ID3D11ShaderResourceView* depth = nullptr;
+        float p22 = 1.0f, p32 = -3.0f, firstTop = 0.01f, firstNear = 1.0f, unitsPerMetre = 70.0f;
     };
     bool DrawGlow(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_dst, const float a_corners[4][4], const float* a_halfWidth, const GlowLook& a_look);
     bool DrawSolid(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_dst, const float a_corners[4][4], const float a_rgba[4]);
