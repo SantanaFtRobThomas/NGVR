@@ -1132,7 +1132,32 @@ The settings that didn't move may only take effect at the renderer's start, whic
     git clone https://github.com/doitsujin/dxvk.git src && cd src && git checkout a78a467cadb22bee928904290cf8e7921b121851 && git submodule update --init --recursive
     meson setup --cross-file src/build-win64.txt --buildtype release build.w64 src && ninja -C build.w64
 
-98 s from clean. `README.md` has a line added so `git describe --dirty=+` ends in `+`, which DXVK's own log then shows, proving which build loaded. Proton marks d3d11 and dxgi native, so `d3d11.dll` and `dxgi.dll` beside `Fallout4.exe` load before Proton's. They affect every launch while there, so a test run puts them in and takes them out. Not yet run in the game: loading a self-built DLL waits for the user's go-ahead.
+98 s from clean. `README.md` has a line added so `git describe --dirty=+` ends in `+`, which DXVK's own log then shows, proving which build loaded. Proton marks d3d11 and dxgi native, so `d3d11.dll` and `dxgi.dll` beside `Fallout4.exe` load before Proton's. They affect every launch while there, so a test run puts them in and takes them out.
+
+Spike, with the user's go-ahead, runs `spikeOwn` and `spikeProton`: fake headset, 3149x3432, DLSS Quality K, SteamVR running in both, `PROTON_LOG=1 WINEDEBUG=+loaddll DXVK_LOG_LEVEL=info`. It passed all five checks:
+- loaddll: `Z:\...\Fallout 4\dxgi.dll` and `d3d11.dll` in the first run, `C:\windows\system32\` in the second
+- DXVK's log: `v3.1.1-97-ga78a467c+`, and Proton's `v3.1.1-97-ga78a467cadb22be`
+- DLSS ran, 4.63 ms an eye in both
+- the frame, 19.77 against 19.86 ms
+- the left eye's picture: 2.47 apart against 1.6 between two baselines; the difference is grass in the wind and a quest popup in one picture only.
+
+Not tested: the headset, where SteamVR's texture sharing goes through DXVK. That needs the user.
+
+**Which passes a mask could skip (`[Debug] bTracePasses`, run `passA`).** One frame of the right eye, DLSS Quality:
+
+| Stretch | Draws | With a depth-stencil view | Dispatches |
+|---|---|---|---|
+| Model stages (p.*) | 1,113 | all, the main depth | 0 |
+| s4de0 | 5 | 5 | 1 |
+| s4130 | 0 | 0 | 5 |
+| lights | 18 | 18, 7 the main depth | 0 |
+| composite | 20 | 20, read-only | 0 |
+| forward | 121 | 121, 69 read-only | 0 |
+| image-space | 34 | 17 | 0 |
+
+Lighting is draws, not compute. But no stencil bit is free for a mask: the G-buffer writes 0, 1 and 129 with write mask ff, lights read 0x80 and use 0x7f as scratch (always, with keep, zero and invert), and composite and forward use bit 1. A depth bounds test needs no stencil: DXVK's `ID3D11VkExtContext::SetDepthBoundsTest` (stock, Proton's build too) turns `VK_DYNAMIC_STATE_DEPTH_BOUNDS_TEST_ENABLE` on whenever the bounds aren't 0 to 1, for every pipeline with a depth attachment, whether the draw tests depth or not.
+
+Known hazard for a real version, unmeasured: borrowed pixels would hold depth 0, and whatever reads depth as a texture across neighbours (s4130's dispatches, bloom, SSR if on) could bleed that into the edge of the drawn area.
 
 **The sun's shadows once a frame (`bSunShadowsOnce`, on by default).** Each eye used to fit the cascades to itself (slot 14 of `BSShadowDirectionalLight`, 0x142250a00), cull for them (0x142250400) and draw them (slot 10, 0x142250340). Now the right eye uses the left eye's maps, which also gives both eyes the same shadow edges. The first attempt skipped all three and left the right eye with no sun shadow at all, while the frame time looked great. Two things have to survive:
 

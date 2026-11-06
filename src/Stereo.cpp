@@ -1,4 +1,5 @@
 #include <map>
+#include <set>
 #include "Stereo.h"
 #include "Dlss.h"
 #include "GpuTimer.h"
@@ -177,6 +178,11 @@ namespace ngvr
         // ---- what DLSS needs from each eye ------------------------------------------------------------------------
         dlss::Jitter g_eyeJitter[2]{};
         std::uint64_t g_eyeJitterFrame[2]{};
+        bool g_passHooked = false;    // [Debug] bTracePasses: Dispatch is hooked
+        bool g_passTrace = false;     // noting each draw and dispatch of the right eye, this frame
+        const char* g_passStage = nullptr;   // the stage being drawn, for bTracePasses
+        void NotePass(ID3D11DeviceContext* a_ctx, bool a_dispatch);
+        void LogPasses();
         bool g_dumpPending = false;   // the dump frame ([Debug] iDumpFrame and the like), from the world render's start to the Present that writes it
 
         // The renderer's cache of camera data, the entry for a camera: BSGraphics::State+0x140, 0x250 each, camera at +0x238, jitter flag at +0x240.
@@ -370,6 +376,7 @@ namespace ngvr
             const int idx = GetSettings().worldTarget;
             auto* src = (rd && idx >= 0 && idx < 101) ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[idx].texture) : nullptr;
             if (!src || !g_device) { a_valid = false; return; }
+            if (g_passTrace && a_eyeIndex == 1) { g_passTrace = false; LogPasses(); }
             if (g_stereoFrame) gputimer::Stamp(a_eyeIndex == 0 ? gputimer::kImageL : gputimer::kImageR);
             if (g_stereoFrame && dlss::Ready()) { if (auto* upscaled = EvaluateDlss(a_eyeIndex, src)) src = upscaled; }
             if (g_stereoFrame) gputimer::Stamp(a_eyeIndex == 0 ? gputimer::kDlssL : gputimer::kDlssR);
@@ -1083,7 +1090,10 @@ namespace ngvr
             g_skipSunShadows = g_shareSunShadows;
             g_maskThisEye = g_maskHooked && gputimer::Windows() % 2 == 1;
             g_maskClears = 0;
+            g_passTrace = g_passHooked && g_worldFrames == 600;
+            g_passStage = nullptr;
             (*g_renderHook)();
+            if (g_passTrace) g_passStage = "image-space, after the world";
             if (g_maskThisEye && g_maskClears != 1) { static int s_warned = 0; if (s_warned++ < 3) REX::WARN("mask: the right eye cleared the main depth {} times, where 1 was expected", g_maskClears); }
             g_maskThisEye = false;
             g_skipSunShadows = g_shareSunShadows = false;
@@ -1571,6 +1581,7 @@ namespace ngvr
         void STDMETHODCALLTYPE HookedDrawIndexed(ID3D11DeviceContext* a_ctx, UINT a_count, UINT a_start, INT a_base)
         {
             ++g_drawCalls;
+            if (g_passTrace) NotePass(a_ctx, false);
             if (g_inTaa) TraceTaaDraw(a_ctx, "before");
             g_drawIndexedOld(a_ctx, a_count, a_start, a_base);
             if (g_inTaa) TraceTaaDraw(a_ctx, "after");
@@ -1578,6 +1589,7 @@ namespace ngvr
         void STDMETHODCALLTYPE HookedDraw(ID3D11DeviceContext* a_ctx, UINT a_count, UINT a_start)
         {
             ++g_drawCalls;
+            if (g_passTrace) NotePass(a_ctx, false);
             if (g_inTaa) TraceTaaDraw(a_ctx, "before");
             g_drawOld(a_ctx, a_count, a_start);
             if (g_inTaa) TraceTaaDraw(a_ctx, "after");
@@ -1589,11 +1601,13 @@ namespace ngvr
         void STDMETHODCALLTYPE HookedDrawIndexedInstanced(ID3D11DeviceContext* a_ctx, UINT a_count, UINT a_instances, UINT a_start, INT a_base, UINT a_startInstance)
         {
             ++g_drawCalls;
+            if (g_passTrace) NotePass(a_ctx, false);
             g_drawIndexedInstancedOld(a_ctx, a_count, a_instances, a_start, a_base, a_startInstance);
         }
         void STDMETHODCALLTYPE HookedDrawInstanced(ID3D11DeviceContext* a_ctx, UINT a_count, UINT a_instances, UINT a_start, UINT a_startInstance)
         {
             ++g_drawCalls;
+            if (g_passTrace) NotePass(a_ctx, false);
             g_drawInstancedOld(a_ctx, a_count, a_instances, a_start, a_startInstance);
         }
         REL::THookVFT<void(RE::ImageSpaceEffectTemporalAA*, void*, void*)>* g_taaRenderHook = nullptr;
@@ -1705,11 +1719,14 @@ namespace ngvr
             if constexpr (N == 0) { if (inEye) { g_stageBeforeMs[eye] += Ms(g_stageEyeMark, t0); g_stageBeforeDraws[eye] += g_drawCalls - g_stageEyeDraws; gputimer::StageStamp(eye, "start"); } }
             if (g_skipStageIndex == N) return 0;
             const char* outerStage = threadtrace::EnterStage(kStages[N].name);
+            const char* outerPass = g_passStage;
+            g_passStage = kStages[N].name;
             constexpr bool gBuffer = kStages[N].site == kPrepassSite;   // the site's taken while tracing
             if constexpr (gBuffer) SetInGBuffer(true);
             const auto result = (*g_stageHooks[N])(a_1, a_2, a_3, a_4);
             if constexpr (gBuffer) SetInGBuffer(false);
             threadtrace::EnterStage(outerStage);
+            g_passStage = outerPass;
             if (inEye) {
                 gputimer::StageStamp(eye, kStages[N].name);
                 const auto t1 = std::chrono::steady_clock::now();
@@ -1856,7 +1873,91 @@ namespace ngvr
             REX::INFO("mask: [Debug] fMaskRightEye {}: the right eye's world is masked in odd GPU timer windows", GetSettings().maskRightEye);
         }
 
+        // [Debug] bTracePasses: for each stage of the right eye's world, and its image-space pass, what the draws have bound. A pass could only
+        // skip pixels by a stencil mask if a depth-stencil view is bound, or could be; compute dispatches can't be masked at all.
+        struct PassStats
+        {
+            std::uint32_t draws = 0, dsv = 0, mainDsv = 0, readOnlyDsv = 0, depthTest = 0, depthWrite = 0, stencil = 0, dispatches = 0;
+            std::set<std::string> stencilModes;
+        };
+        std::vector<std::pair<std::string, PassStats>> g_passStats;   // in the order the stages came
+        void NotePass(ID3D11DeviceContext* a_ctx, bool a_dispatch)
+        {
+            const std::string name = g_passStage ? g_passStage : "outside a stage";
+            if (g_passStats.empty() || g_passStats.back().first != name) g_passStats.emplace_back(name, PassStats{});
+            auto& p = g_passStats.back().second;
+            if (a_dispatch) { ++p.dispatches; return; }
+            ++p.draws;
+            ID3D11DepthStencilView* dsv = nullptr;
+            a_ctx->OMGetRenderTargets(0, nullptr, &dsv);
+            if (dsv) {
+                ++p.dsv;
+                ID3D11Resource* r = nullptr;
+                dsv->GetResource(&r);
+                if (r && r == MainDepthTexture()) ++p.mainDsv;
+                if (r) r->Release();
+                D3D11_DEPTH_STENCIL_VIEW_DESC vd{};
+                dsv->GetDesc(&vd);
+                if (vd.Flags) ++p.readOnlyDsv;
+                dsv->Release();
+            }
+            ID3D11DepthStencilState* st = nullptr;
+            UINT ref = 0;
+            a_ctx->OMGetDepthStencilState(&st, &ref);
+            if (st) {
+                D3D11_DEPTH_STENCIL_DESC d{};
+                st->GetDesc(&d);
+                if (d.DepthEnable) ++p.depthTest;
+                if (d.DepthEnable && d.DepthWriteMask) ++p.depthWrite;
+                if (d.StencilEnable) {
+                    ++p.stencil;
+                    if (p.stencilModes.size() < 6) p.stencilModes.insert(std::format("func {} pass {} ref {} read {:x} write {:x}", static_cast<int>(d.FrontFace.StencilFunc),
+                        static_cast<int>(d.FrontFace.StencilPassOp), ref, d.StencilReadMask, d.StencilWriteMask));
+                }
+                st->Release();
+            }
+        }
+        void LogPasses()
+        {
+            REX::INFO("passes: the right eye, one frame, {} stretches", g_passStats.size());
+            for (const auto& [name, p] : g_passStats) {
+                std::string modes;
+                for (const auto& m : p.stencilModes) modes += "; " + m;
+                REX::INFO("passes: {}: {} draws, {} with a depth-stencil view ({} the main depth, {} read-only), {} depth-tested, {} writing depth, {} with stencil on, {} dispatches{}",
+                    name, p.draws, p.dsv, p.mainDsv, p.readOnlyDsv, p.depthTest, p.depthWrite, p.stencil, p.dispatches, modes);
+            }
+            g_passStats.clear();
+        }
+        using DispatchFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT);
+        using DispatchIndirectFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Buffer*, UINT);
+        DispatchFn g_dispatchOld = nullptr;
+        DispatchIndirectFn g_dispatchIndirectOld = nullptr;
+        void STDMETHODCALLTYPE HookedDispatch(ID3D11DeviceContext* a_ctx, UINT a_x, UINT a_y, UINT a_z)
+        {
+            if (g_passTrace) NotePass(a_ctx, true);
+            g_dispatchOld(a_ctx, a_x, a_y, a_z);
+        }
+        void STDMETHODCALLTYPE HookedDispatchIndirect(ID3D11DeviceContext* a_ctx, ID3D11Buffer* a_args, UINT a_offset)
+        {
+            if (g_passTrace) NotePass(a_ctx, true);
+            g_dispatchIndirectOld(a_ctx, a_args, a_offset);
+        }
         void InstallDrawHooks();
+        void InstallPassTrace()
+        {
+            InstallDrawHooks();
+            auto** vtable = *reinterpret_cast<void***>(g_context);
+            std::uint32_t oldProtect = 0;
+            if (!REX::W32::VirtualProtect(&vtable[41], sizeof(void*) * 2, 0x04 /*PAGE_READWRITE*/, &oldProtect)) { REX::ERROR("passes: can't hook Dispatch"); return; }
+            g_dispatchOld = reinterpret_cast<DispatchFn>(vtable[41]);
+            g_dispatchIndirectOld = reinterpret_cast<DispatchIndirectFn>(vtable[42]);
+            vtable[41] = reinterpret_cast<void*>(&HookedDispatch);
+            vtable[42] = reinterpret_cast<void*>(&HookedDispatchIndirect);
+            REX::W32::VirtualProtect(&vtable[41], sizeof(void*) * 2, oldProtect, &oldProtect);
+            g_passHooked = true;
+            REX::INFO("passes: tracing the right eye's draws and dispatches once, at world render 600");
+        }
+
         void InstallUiBindTrace()
         {
             InstallDrawHooks();
@@ -2024,6 +2125,7 @@ namespace ngvr
         if (GetSettings().traceUiBinds) InstallUiBindTrace();
         if (GetSettings().traceGpu) gputimer::Init(g_device, g_context);
         if (GetSettings().maskRightEye > 0.0f && GetSettings().traceGpu) InstallClearDsvHook();
+        if (GetSettings().tracePasses) InstallPassTrace();
         threadtrace::Install(g_context);
         pixeltrace::Install(g_device, g_context);
         if (!GetSettings().zPrePass) InstallNoZPrepass();   // after the trace, so bTraceDepth sees the state that's really set
