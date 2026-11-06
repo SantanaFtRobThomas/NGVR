@@ -192,9 +192,14 @@ namespace ngvr
         float       sightRange = 3500;            // units it reaches
         int         sightLayer = 41;              // what it stops at, as a collision layer: 41 is the game's line of sight
         float       sightBeamWidth = 0.002f;      // metres
-        float       sightDotDegrees = 0.5f;       // the dot, across, as the eye sees it
-        float       sightBeamColor[4]{ 1.0f, 0.15f, 0.1f, 0.35f };
-        float       sightDotColor[4]{ 1.0f, 0.15f, 0.1f, 0.9f };
+        float       sightDotDegrees = 0.5f;       // the dot, across, as the eye sees it; with bGlow, the most it's drawn
+        bool        sightGlow = true;             // the beam and the dot as light, as NVVR draws them
+        float       sightBeamDegrees = 0.1f;      // with bGlow: the beam's bright core, across, as the eye sees it
+        float       sightHaloWidth = 6.0f;        // with bGlow: the soft halo round it, as many times as wide
+        float       sightDotCentimetres = 1.5f;   // with bGlow: the dot's size where it lands, so it shrinks with distance
+        float       sightDotMinDegrees = 0.3f;    // with bGlow: the least it's drawn, so it doesn't vanish far off
+        float       sightBeamColor[4]{ 1.0f, 0.15f, 0.1f, 0.45f };
+        float       sightDotColor[4]{ 1.0f, 0.15f, 0.1f, 0.6f };
         bool        reloadEnabled = true;         // [Reload] magazines and slides by hand
         std::string reloadWeapons = "*";          // which guns, as form ids in hex, or * for any with the parts
         std::string reloadSkipWeapons = "E5881";  // left to the game's reload whatever else says

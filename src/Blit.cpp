@@ -26,8 +26,10 @@ namespace ngvr::blit
         const char* kHlsl = R"(
 Texture2D    tex : register(t0);
 SamplerState smp : register(s0);
-cbuffer Params : register(b0) { float4 opts; float4 uvRect; float4 corners[4]; float4 colour; float4 frame; float4 frame2; float4 frameColour; }
+cbuffer Params : register(b0) { float4 opts; float4 uvRect; float4 corners[4]; float4 colour; float4 frame; float4 frame2; float4 frameColour;
+                                float4 glow; float4 glowQ; float4 glowCore; }
 // opts.x: 1 = encode sRGB; opts.y: keep alpha; opts.z: alpha times this; uvRect: source rect in uv. frame, frame2, frameColour: PSFramed's.
+// glow, glowQ, glowCore, colour: PSGlow's.
 
 struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
 
@@ -49,6 +51,38 @@ VSOut VSQuad(uint id : SV_VertexID)
 }
 
 float4 PSSolid(VSOut i) : SV_Target { return colour; }
+
+// A laser's light. glowQ: each corner's half-width. Across a strip whose ends differ, the share of the way across is the offset over the
+// width there, which isn't linear over the quad; both are, so the rasteriser carries u times the width and the width, and the pixel
+// divides. glow.x: 1 = a spot; glow.y: the core's share; glow.z: the halo's strength at the far end. colour: the halo; glowCore: the core.
+struct VSGlowOut { float4 pos : SV_Position; float3 uq : TEXCOORD0; };
+
+VSGlowOut VSGlow(uint id : SV_VertexID)
+{
+    VSGlowOut o;
+    o.pos = corners[id];
+    float q = glowQ[id];
+    o.uq = float3((id & 1) * q, id >> 1, q);
+    return o;
+}
+
+float4 PSGlow(VSGlowOut i) : SV_Target
+{
+    float2 uv = float2(i.uq.x / i.uq.z, i.uq.y);   // across 0 to 1; along, 0 at the far end
+    float share = glow.y;
+    if (glow.x > 0.5) {
+        float r = length(uv * 2 - 1);
+        float aa = max(fwidth(r), 1e-4);
+        float core = glowCore.a * saturate((share - r) / aa + 0.5);
+        float3 c = colour.rgb * colour.a * saturate(1 - r) + lerp(glowCore.rgb, colour.rgb, saturate(r / share)) * core;
+        return float4(c, core);   // the rim added, the middle over, so it shows on a bright surface too
+    }
+    float x = abs(uv.x * 2 - 1);
+    float aa = max(fwidth(x), 1e-4);
+    float halo = colour.a * saturate(1 - x) * lerp(glow.z, 1, saturate(uv.y));
+    float core = glowCore.a * saturate((share - x) / aa + 0.5);
+    return float4(colour.rgb * halo + glowCore.rgb * core, core);   // the halo added, the core over
+}
 
 float3 EncodeSrgb(float3 c)
 {
@@ -108,6 +142,8 @@ float4 PSMain(VSOut i) : SV_Target
         ID3D11PixelShader*  g_psSolid = nullptr;
         ID3D11PixelShader*  g_psSharpen = nullptr;
         ID3D11PixelShader*  g_psFramed = nullptr;
+        ID3D11VertexShader* g_vsGlow = nullptr;
+        ID3D11PixelShader*  g_psGlow = nullptr;
         ID3D11SamplerState* g_sampler = nullptr;
         ID3D11Buffer*       g_cb = nullptr;
         ID3D11RasterizerState*   g_raster = nullptr;
@@ -183,14 +219,18 @@ float4 PSMain(VSOut i) : SV_Target
         auto* pc = Compile(compile, "PSSolid", "ps_5_0");
         auto* pz = Compile(compile, "PSSharpen", "ps_5_0");
         auto* pf = Compile(compile, "PSFramed", "ps_5_0");
-        if (!vs || !ps || !vq || !pc || !pz || !pf) { for (auto* b : { vs, ps, vq, pc, pz, pf }) if (b) b->Release(); return false; }
+        auto* vg = Compile(compile, "VSGlow", "vs_5_0");
+        auto* pg = Compile(compile, "PSGlow", "ps_5_0");
+        if (!vs || !ps || !vq || !pc || !pz || !pf || !vg || !pg) { for (auto* b : { vs, ps, vq, pc, pz, pf, vg, pg }) if (b) b->Release(); return false; }
         bool ok = SUCCEEDED(a_device->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, &g_vs)) &&
                   SUCCEEDED(a_device->CreatePixelShader(ps->GetBufferPointer(), ps->GetBufferSize(), nullptr, &g_ps)) &&
                   SUCCEEDED(a_device->CreateVertexShader(vq->GetBufferPointer(), vq->GetBufferSize(), nullptr, &g_vsQuad)) &&
                   SUCCEEDED(a_device->CreatePixelShader(pc->GetBufferPointer(), pc->GetBufferSize(), nullptr, &g_psSolid)) &&
                   SUCCEEDED(a_device->CreatePixelShader(pz->GetBufferPointer(), pz->GetBufferSize(), nullptr, &g_psSharpen)) &&
-                  SUCCEEDED(a_device->CreatePixelShader(pf->GetBufferPointer(), pf->GetBufferSize(), nullptr, &g_psFramed));
-        for (auto* b : { vs, ps, vq, pc, pz, pf }) b->Release();
+                  SUCCEEDED(a_device->CreatePixelShader(pf->GetBufferPointer(), pf->GetBufferSize(), nullptr, &g_psFramed)) &&
+                  SUCCEEDED(a_device->CreateVertexShader(vg->GetBufferPointer(), vg->GetBufferSize(), nullptr, &g_vsGlow)) &&
+                  SUCCEEDED(a_device->CreatePixelShader(pg->GetBufferPointer(), pg->GetBufferSize(), nullptr, &g_psGlow));
+        for (auto* b : { vs, ps, vq, pc, pz, pf, vg, pg }) b->Release();
         D3D11_SAMPLER_DESC sd{};
         sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;   // no different on a texture with no mipmaps
         sd.MipLODBias = GetSettings().uiMipBias;
@@ -198,7 +238,7 @@ float4 PSMain(VSOut i) : SV_Target
         sd.MaxLOD = D3D11_FLOAT32_MAX;
         ok = ok && SUCCEEDED(a_device->CreateSamplerState(&sd, &g_sampler));
         D3D11_BUFFER_DESC bd{};
-        bd.ByteWidth = 160; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        bd.ByteWidth = 208; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
         ok = ok && SUCCEEDED(a_device->CreateBuffer(&bd, nullptr, &g_cb));
         D3D11_RASTERIZER_DESC rd{};
         rd.FillMode = D3D11_FILL_SOLID; rd.CullMode = D3D11_CULL_NONE; rd.DepthClipEnable = TRUE;
@@ -237,6 +277,8 @@ float4 PSMain(VSOut i) : SV_Target
             const float* colour = nullptr;
             const float* tint = nullptr;      // with a source: its brightness in this colour (rgb, a > 0)
             const FrameLook* frame = nullptr; // with a source and corners: the Pip-Boy's frame, premultiplied over the target
+            const GlowLook* glow = nullptr;   // with corners and no source: a laser's light, premultiplied over the target
+            const float* halfWidth = nullptr; // with glow: each corner's half-width
             float alpha = 1.0f;
             float sharpen = 0.0f;   // over 0: contrast adaptive sharpening, which needs a source the size of the target
         };
@@ -252,6 +294,12 @@ float4 PSMain(VSOut i) : SV_Target
     bool DrawFramed(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, const float a_corners[4][4], const FrameLook& a_look, const float* a_tint)
     {
         Job j; j.src = a_src; j.dst = a_dst; j.corners = a_corners; j.frame = &a_look; j.tint = a_tint; j.blend = true;
+        return Run(a_ctx, j);
+    }
+
+    bool DrawGlow(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_dst, const float a_corners[4][4], const float* a_halfWidth, const GlowLook& a_look)
+    {
+        Job j; j.dst = a_dst; j.corners = a_corners; j.glow = &a_look; j.halfWidth = a_halfWidth; j.blend = true;
         return Run(a_ctx, j);
     }
 
@@ -283,7 +331,7 @@ float4 PSMain(VSOut i) : SV_Target
         const float* a_rect = a_job.rect;
         const float* a_srcRect = a_job.srcRect;
         const bool a_srgbEncode = a_job.srgb, a_clear = a_job.clear, a_blend = a_job.blend;
-        if (!g_ready || !a_dst || (!a_src && !a_job.colour)) return false;
+        if (!g_ready || !a_dst || (!a_src && !a_job.colour && !a_job.glow) || (a_job.glow && !a_job.corners)) return false;
         ID3D11ShaderResourceView* srv = nullptr;
         ID3D11RenderTargetView* rtv = nullptr;
         if ((a_src && FAILED(g_device->CreateShaderResourceView(a_src, nullptr, &srv))) || FAILED(g_device->CreateRenderTargetView(a_dst, nullptr, &rtv))) {
@@ -315,13 +363,19 @@ float4 PSMain(VSOut i) : SV_Target
         // Draw.
         D3D11_MAPPED_SUBRESOURCE m{};
         if (SUCCEEDED(a_ctx->Map(g_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
-            float params[40]{ a_srgbEncode ? 1.0f : 0.0f, a_blend ? 1.0f : 0.0f, a_job.alpha, a_job.sharpen, 0, 0, 1, 1 };
+            float params[52]{ a_srgbEncode ? 1.0f : 0.0f, a_blend ? 1.0f : 0.0f, a_job.alpha, a_job.sharpen, 0, 0, 1, 1 };
             if (a_job.corners) std::memcpy(params + 8, a_job.corners, 16 * sizeof(float));
             if (a_job.colour) std::memcpy(params + 24, a_job.colour, 4 * sizeof(float));
             else if (a_job.tint) std::memcpy(params + 24, a_job.tint, 4 * sizeof(float));
             if (const auto* f = a_job.frame) {
                 const float look[12]{ f->aspect, f->margin, f->bulge, f->corner, f->border, f->backdrop, 0, 0, f->colour[0], f->colour[1], f->colour[2], f->colour[3] };
                 std::memcpy(params + 28, look, sizeof look);
+            }
+            if (const auto* g = a_job.glow) {
+                std::memcpy(params + 24, g->halo, 4 * sizeof(float));
+                params[40] = g->round ? 1.0f : 0.0f; params[41] = g->coreShare; params[42] = g->farShare;
+                for (int i = 0; i < 4; ++i) params[44 + i] = a_job.halfWidth && a_job.halfWidth[i] > 0 ? a_job.halfWidth[i] : 1.0f;
+                std::memcpy(params + 48, g->core, 4 * sizeof(float));
             }
             if (a_srcRect) {
                 params[4] = a_srcRect[0] / static_cast<float>(sd.Width); params[5] = a_srcRect[1] / static_cast<float>(sd.Height);
@@ -339,11 +393,11 @@ float4 PSMain(VSOut i) : SV_Target
         a_ctx->RSSetViewports(1, &vp);
         a_ctx->IASetInputLayout(nullptr);
         a_ctx->IASetPrimitiveTopology(a_job.corners ? D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP : D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-        a_ctx->VSSetShader(a_job.corners ? g_vsQuad : g_vs, nullptr, 0);
+        a_ctx->VSSetShader(a_job.glow ? g_vsGlow : a_job.corners ? g_vsQuad : g_vs, nullptr, 0);
         a_ctx->GSSetShader(nullptr, nullptr, 0);
         a_ctx->HSSetShader(nullptr, nullptr, 0);
         a_ctx->DSSetShader(nullptr, nullptr, 0);
-        a_ctx->PSSetShader(!a_src ? g_psSolid : a_job.frame ? g_psFramed : a_job.sharpen > 0.0f ? g_psSharpen : g_ps, nullptr, 0);
+        a_ctx->PSSetShader(a_job.glow ? g_psGlow : !a_src ? g_psSolid : a_job.frame ? g_psFramed : a_job.sharpen > 0.0f ? g_psSharpen : g_ps, nullptr, 0);
         a_ctx->PSSetShaderResources(0, 1, &srv);
         a_ctx->PSSetSamplers(0, 1, &g_sampler);
         a_ctx->PSSetConstantBuffers(0, 1, &g_cb);
@@ -351,7 +405,7 @@ float4 PSMain(VSOut i) : SV_Target
         a_ctx->RSSetState(g_raster);
         a_ctx->OMSetDepthStencilState(g_depth, 0);
         const float blendFactor[4]{ 0, 0, 0, 0 };
-        a_ctx->OMSetBlendState(a_job.frame ? g_blendPremul : a_blend ? g_blendAlpha : g_blend, blendFactor, 0xffffffff);
+        a_ctx->OMSetBlendState(a_job.frame || a_job.glow ? g_blendPremul : a_blend ? g_blendAlpha : g_blend, blendFactor, 0xffffffff);
         a_ctx->Draw(a_job.corners ? 4 : 3, 0);
 
         // Restore.

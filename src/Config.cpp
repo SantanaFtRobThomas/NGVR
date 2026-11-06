@@ -258,6 +258,11 @@ namespace ngvr
             s.sightLayer = r.getInt("Sight", "iLayer", s.sightLayer);
             s.sightBeamWidth = r.getFloat("Sight", "fBeamWidth", s.sightBeamWidth);
             s.sightDotDegrees = r.getFloat("Sight", "fDotDegrees", s.sightDotDegrees);
+            s.sightGlow = r.getBool("Sight", "bGlow", s.sightGlow);
+            s.sightBeamDegrees = std::clamp(r.getFloat("Sight", "fBeamDegrees", s.sightBeamDegrees), 0.01f, 2.0f);
+            s.sightHaloWidth = std::clamp(r.getFloat("Sight", "fHaloWidth", s.sightHaloWidth), 1.0f, 20.0f);
+            s.sightDotCentimetres = std::clamp(r.getFloat("Sight", "fDotCentimetres", s.sightDotCentimetres), 0.1f, 20.0f);
+            s.sightDotMinDegrees = std::clamp(r.getFloat("Sight", "fDotMinDegrees", s.sightDotMinDegrees), 0.01f, 2.0f);
             {
                 static const char* const kRgba[]{ "fRed", "fGreen", "fBlue", "fAlpha" };
                 for (int i = 0; i < 4; ++i) {

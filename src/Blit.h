@@ -40,6 +40,19 @@ namespace ngvr::blit
         float colour[4]{ 0.08f, 1.0f, 0.09f, 1.0f };
     };
     bool DrawFramed(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, const float a_corners[4][4], const FrameLook& a_look, const float* a_tint);
+    // A laser's light ([Sight] bGlow), after NVVR's: added to what's behind it, but for the middle, which covers it. A beam runs
+    // along the quad (corners as ui::BeamCorners or sight::BeamStrip give them, the far end first): soft across, its halo fading to
+    // a_look.farShare at the far end. a_look.round: a spot, soft from a bright middle out. halo, core: colours with their strength in alpha.
+    // a_halfWidth: each corner's end's half-width, so the profile stays even across a strip whose ends differ; null for a square.
+    struct GlowLook
+    {
+        bool  round = false;
+        float coreShare = 0.15f;   // the core's width (a spot's: its radius) as a share of the whole
+        float farShare = 0.3f;
+        float halo[4]{};
+        float core[4]{};
+    };
+    bool DrawGlow(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_dst, const float a_corners[4][4], const float* a_halfWidth, const GlowLook& a_look);
     bool DrawSolid(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_dst, const float a_corners[4][4], const float a_rgba[4]);
     bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, bool a_srgbEncode, const float* a_rect = nullptr, bool a_clear = false, bool a_blend = false, const float* a_srcRect = nullptr);
 }
