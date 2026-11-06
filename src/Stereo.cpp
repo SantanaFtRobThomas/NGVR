@@ -12,6 +12,7 @@
 #include "Hands.h"
 #include "Sight.h"
 #include "HandHud.h"
+#include "Menu.h"
 #include "Input.h"
 #include "Config.h"
 #include "GameSpeed.h"
@@ -1336,6 +1337,14 @@ namespace ngvr
             return true;
         }
 
+        // [Menu] NGVR's menu over both eyes, after everything else, with the pose its Update had.
+        void DrawMenu(ID3D11Texture2D* a_left, ID3D11Texture2D* a_right, const Frame& a_frame)
+        {
+            if (!menu::IsOpen()) return;
+            menu::Draw(g_context, a_left, 0, a_frame);
+            menu::Draw(g_context, a_right, 1, a_frame);
+        }
+
         // The eyes for a frame with no world, made at the headset's size the first time they're needed.
         bool EnsurePanelEyes()
         {
@@ -1393,6 +1402,8 @@ namespace ngvr
                 if (SUCCEEDED(a_sc->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&bb))) && bb) {
                     if (EnsureEyeTexture(bb)) {
                         const auto& s = GetSettings();
+                        const Frame menuFrame = GetLatestFrame();   // the pose the eyes were drawn from: nothing waits for a new one before Present
+                        menu::Update(g_device, g_context, menuFrame);
                         // [Stereo] bEyesBeforeUI: the headset gets the world without the 2D UI (the window keeps it)
                         const bool worldEyes = g_stereoFrame && g_eyeValid[0] && g_eyeValid[1];
                         if (worldEyes && s.flatOnPanel && MenuNeedsPanel()) {
@@ -1406,14 +1417,17 @@ namespace ngvr
                                 g_context->CopyResource(g_eye, bb);
                                 DrawPanel(g_eye, eyes, false, false);
                             }
+                            DrawMenu(g_eyeTex[0], g_eyeTex[1], menuFrame);
                             if (!hs->Submit(g_eyeTex[0], g_eyeTex[1], false)) ++g_submitFails;
                         } else if (worldEyes) {
                             panel::Update(GetLatestFrame(), false, 1.0f, 0, 0, nullptr);
+                            DrawMenu(g_eyeTex[0], g_eyeTex[1], menuFrame);
                             if (!hs->Submit(g_eyeTex[0], g_eyeTex[1], false)) ++g_submitFails;
                         } else {
                             if (s.eyesBeforeUI && g_postValid) g_context->CopyResource(g_eye, g_post);
                             else g_context->CopyResource(g_eye, bb);
                             if (s.flatOnPanel && EnsurePanelEyes() && DrawPanel(g_eye, g_panelEye, true, false)) {
+                                DrawMenu(g_panelEye[0], g_panelEye[1], menuFrame);
                                 if (!hs->Submit(g_panelEye[0], g_panelEye[1], false)) ++g_submitFails;
                             } else if (!hs->Submit(g_eye, g_eye, false)) ++g_submitFails;
                         }

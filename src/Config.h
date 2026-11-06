@@ -352,6 +352,15 @@ namespace ngvr
         std::string worldMenus = "HUDMenu,PowerArmorHUDMenu,CursorMenu,FaderMenu,ButtonBarMenu,ScopeMenu,VignetteMenu,MultiActivateMenu,WorkshopMenu";
         std::vector<int> windowSizeDepthTargets{};  // depth targets kept at the window's size
         std::vector<int> windowSizeTargets{ 15, 16, 17, 18, 63 };  // render targets kept at the window's size (the UI's)
+        // [Menu] NGVR's own menu in the headset, its settings while the game runs
+        bool        menuEnabled = false;   // the hold that starts adjusting a grip ([Hands] fAdjustHoldSeconds) opens it instead
+        float       menuWidth = 0.9f;      // metres
+        float       menuDepth = 0.9f;      // metres ahead of the head as it opens
+        float       menuLift = -0.2f;      // metres above eye level
+        int         menuPixelsWide = 1100, menuPixelsHigh = 900;   // its picture; read at the start
+        float       menuFontSize = 34.0f;  // in the picture's pixels; read at the start
+        std::string menuFonts = "segoeui.ttf,tahoma.ttf,arial.ttf";   // tried in turn from the Windows fonts folder; read at the start
+        float       menuScrollSpeed = 6.0f;   // mouse-wheel notches a second the right stick scrolls, all the way over
         // [Input]
         bool        inputEnabled = true;   // the motion controllers reach the game as a gamepad
         float       stickDeadzone = 0.15f;
@@ -423,4 +432,6 @@ namespace ngvr
     void RevertSettings();
     // How many settings have changed since NGVR.ini was read or saved.
     std::size_t ChangedSettings();
+    // One setting as it's set now, as NGVR.ini would have it, or nothing if there's no such setting.
+    std::optional<std::string> SettingText(std::string_view a_section, std::string_view a_key);
 }

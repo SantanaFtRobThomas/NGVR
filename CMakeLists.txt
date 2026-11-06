@@ -46,11 +46,27 @@ target_link_libraries(commonlibf4 PUBLIC commonlib-shared)
 target_precompile_headers(commonlibf4 PRIVATE ${CLF4}/include/F4SE/Impl/PCH.h)
 target_compile_options(commonlibf4 PUBLIC /wd4200 /wd4201 /wd4324 /wd4702)
 
+# ---- Dear ImGui (MIT), for NGVR's own menu in the headset ([Menu]): the core and the D3D11 renderer, nothing of Win32 ----
+# It has no CMakeLists of its own. 1.91.9b is the last before 1.92 changed how a renderer takes the font atlas.
+FetchContent_Declare(imgui
+  GIT_REPOSITORY https://github.com/ocornut/imgui.git
+  GIT_TAG v1.91.9b
+  GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(imgui)
+add_library(imgui STATIC ${imgui_SOURCE_DIR}/imgui.cpp ${imgui_SOURCE_DIR}/imgui_draw.cpp ${imgui_SOURCE_DIR}/imgui_tables.cpp
+  ${imgui_SOURCE_DIR}/imgui_widgets.cpp ${imgui_SOURCE_DIR}/backends/imgui_impl_dx11.cpp)
+target_include_directories(imgui PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
+# No clipboard, IME or shell calls: the menu has no text entry, and they would pull imm32 into the plugin's imports.
+target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS IMGUI_DISABLE_WIN32_FUNCTIONS IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
+
 # ---- NGVR.dll ----
 file(GLOB NGVR_SOURCES CONFIGURE_DEPENDS src/*.cpp)
 add_library(NGVR SHARED ${NGVR_SOURCES})
 target_include_directories(NGVR PRIVATE src extern/openvr/headers extern/streamline/include)
-target_link_libraries(NGVR PRIVATE commonlibf4 ${PROJECT_SOURCE_DIR}/extern/openvr/lib/win64/openvr_api.lib d3d11.lib dxgi.lib)  # d3dcompiler_47 is loaded at run time
+target_link_libraries(NGVR PRIVATE commonlibf4 imgui ${PROJECT_SOURCE_DIR}/extern/openvr/lib/win64/openvr_api.lib d3d11.lib dxgi.lib delayimp.lib)
+# d3dcompiler_47 is loaded at run time: blit loads it by hand, and ImGui's renderer, which calls D3DCompile, delay-loads it, so a
+# missing compiler is a log line, not a plugin that won't load. Menu.cpp starts ImGui only once blit::Init has found it.
+target_link_options(NGVR PRIVATE /DELAYLOAD:d3dcompiler_47.dll)
 target_precompile_headers(NGVR PRIVATE src/PCH.h)
 target_compile_options(NGVR PRIVATE /W4 /WX)
 target_compile_definitions(NGVR PRIVATE NGVR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR} NGVR_VERSION_MINOR=${PROJECT_VERSION_MINOR} NGVR_VERSION_PATCH=${PROJECT_VERSION_PATCH} NGVR_VERSION_STRING="${PROJECT_VERSION}")
@@ -64,5 +80,6 @@ foreach(t ${NGVR_TESTS})
   add_executable(${n} ${t})
   target_include_directories(${n} PRIVATE src)
   target_compile_options(${n} PRIVATE /W4 /WX)
+  target_compile_definitions(${n} PRIVATE NGVR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")   # Wine reads a Unix path on the drive it runs from
   add_test(NAME ${n} COMMAND ${n})
 endforeach()

@@ -22,7 +22,7 @@ namespace ngvr
             "Debug.bTraceCull", "Debug.bTraceD3dCalls", "Debug.bTraceDepth", "Debug.bTraceGpu", "Debug.bTracePasses", "Debug.bTraceStages",
             "Debug.bTraceTaa", "Debug.bTraceUiBinds", "Debug.bTraceWaits", "Debug.fMaskRightEye", "Debug.iDumpFrame", "Debug.sPixelTrace",
             "Debug.sSkipStage", "Game.bPhysicsStepPerFrame", "Game.bUntieSpeedFromFPS", "Game.sGameSettings", "General.bEnabled", "General.iLogLevel",
-            "Hands.bEnabled", "Hands.bViewRecoil", "Input.bEnabled", "Laser.bEnabled", "Pipboy.bScreenEffects", "Pipboy.fScreenScale",
+            "Hands.bEnabled", "Hands.bViewRecoil", "Input.bEnabled", "Laser.bEnabled", "Menu.fFontSize", "Menu.iPixelsHigh", "Menu.iPixelsWide", "Menu.sFonts", "Pipboy.bScreenEffects", "Pipboy.fScreenScale",
             "Reload.bEnabled", "Stereo.bAmbientOcclusion", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
             "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bScreenSpaceReflections", "Stereo.bZPrePass",
             "Stereo.fRenderScale", "Stereo.iEyeHeight", "Stereo.iEyeWidth", "UI.bNoMenuBlur", "UI.bUiOwnDepth", "UI.fUiMipBias", "UI.iUiWidth",
@@ -474,6 +474,15 @@ namespace ngvr
             s.laserColor[1] = r.getFloat("Laser", "fGreen", s.laserColor[1]);
             s.laserColor[2] = r.getFloat("Laser", "fBlue", s.laserColor[2]);
             s.laserColor[3] = r.getFloat("Laser", "fAlpha", s.laserColor[3]);
+            s.menuEnabled = r.getBool("Menu", "bEnabled", s.menuEnabled);
+            s.menuWidth = std::max(r.getFloat("Menu", "fWidth", s.menuWidth), 0.1f);
+            s.menuDepth = std::max(r.getFloat("Menu", "fDepth", s.menuDepth), 0.2f);
+            s.menuLift = r.getFloat("Menu", "fLift", s.menuLift);
+            s.menuPixelsWide = std::clamp(r.getInt("Menu", "iPixelsWide", s.menuPixelsWide), 256, 4096);
+            s.menuPixelsHigh = std::clamp(r.getInt("Menu", "iPixelsHigh", s.menuPixelsHigh), 256, 4096);
+            s.menuFontSize = std::clamp(r.getFloat("Menu", "fFontSize", s.menuFontSize), 8.0f, 128.0f);
+            s.menuFonts = r.getString("Menu", "sFonts", s.menuFonts);
+            s.menuScrollSpeed = r.getFloat("Menu", "fScrollSpeed", s.menuScrollSpeed);
             s.worldMenus = r.getString("UI", "sWorldMenus", s.worldMenus);
             s.windowSizeTargets = intList(r.getString("Stereo", "sWindowSizeTargets", "15,16,17,18,63"));
             s.uiEyeSizeTargets = intList(r.getString("Stereo", "sUiEyeSizeTargets", "62"));
@@ -695,5 +704,13 @@ namespace ngvr
     {
         std::scoped_lock l(g_settingsMutex);
         return g_changed.size();
+    }
+
+    std::optional<std::string> SettingText(std::string_view a_section, std::string_view a_key)
+    {
+        std::scoped_lock l(g_settingsMutex);
+        const auto rec = std::find_if(g_records.begin(), g_records.end(), [&](const config::Record& r) { return Named(r, a_section, a_key); });
+        if (rec == g_records.end()) return std::nullopt;
+        return rec->valueText;
     }
 }

@@ -18,8 +18,11 @@ namespace ngvr::hands
     // The hook that does that, at plugin load: the game can write its prefs before GameDataReady.
     void InstallPrefsGuard();
 
-    // Adjusting a weapon's grip with the sticks: the game gets nothing from the controllers meanwhile.
+    // Adjusting a weapon's grip with the sticks, or NGVR's menu open ([Menu]), or a button pressed for either still down: the game gets
+    // nothing from the controllers meanwhile.
     bool Adjusting();
+    // Starts adjusting the drawn weapon's grip on the next update, as the hold does: NGVR's menu's button.
+    void AskToAdjust();
 
     // Where a hand's bone is in the world, from the controllers as they are now. Any thread. False if the hand isn't tracked or it isn't in play.
     bool WorldHand(int a_side, Xform& a_out);

@@ -1,0 +1,96 @@
+// MenuTests.cpp - the menu's hold, the presses it counts, the laser on its picture, and that the Quick page's switches are in NGVR.ini.
+#include "ConfigLogic.h"
+#include "MenuLogic.h"
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <iterator>
+#include <string>
+
+#define CHECK(x) do { if (!(x)) { std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); std::exit(1); } } while (0)
+
+int main()
+{
+    using namespace ngvr::menu;
+
+    {   // fires once, on the frame the hold reaches its time, and again only after a release
+        Hold h;
+        int fired = 0, firedAt = -1;
+        for (int f = 0; f < 300; ++f) {   // 3 s at 100 frames a second, held throughout
+            if (StepHold(h, true, 0.01f, 2.0f)) { ++fired; firedAt = f; }
+        }
+        CHECK(fired == 1);
+        CHECK(firedAt >= 199 && firedAt <= 201);
+        CHECK(!StepHold(h, false, 0.01f, 2.0f));
+        CHECK(!h.down && !h.fired && h.held == 0);
+        for (int f = 0; f < 250; ++f) { if (StepHold(h, true, 0.01f, 2.0f)) ++fired; }
+        CHECK(fired == 2);
+        // let go just short of the time: nothing, and the next hold starts from nothing
+        Hold s;
+        for (int f = 0; f < 150; ++f) CHECK(!StepHold(s, true, 0.01f, 2.0f));
+        CHECK(!StepHold(s, false, 0.01f, 2.0f));
+        for (int f = 0; f < 150; ++f) CHECK(!StepHold(s, true, 0.01f, 2.0f));
+        // 0 seconds: never
+        Hold n;
+        for (int f = 0; f < 50; ++f) CHECK(!StepHold(n, true, 0.01f, 0.0f));
+    }
+
+    {   // a button down as the menu opens is nothing until let go and pressed again
+        constexpr std::uint32_t kTrigger = 8, kStick = 16, kB = 2;
+        Buttons b;
+        const std::uint32_t opening[2]{ kStick, kStick | kTrigger };
+        Arm(b, opening);
+        Step s = StepButtons(b, opening);
+        CHECK(s.pressed[1] == 0 && s.held[1] == 0 && s.held[0] == 0);
+        const std::uint32_t stillTrigger[2]{ 0, kTrigger };
+        s = StepButtons(b, stillTrigger);
+        CHECK(s.held[1] == 0 && s.pressed[1] == 0);   // the trigger held through the opening
+        const std::uint32_t none[2]{ 0, 0 };
+        s = StepButtons(b, none);
+        CHECK(s.held[1] == 0);
+        s = StepButtons(b, stillTrigger);
+        CHECK(s.pressed[1] == kTrigger && s.held[1] == kTrigger);   // pressed again: a click
+        s = StepButtons(b, stillTrigger);
+        CHECK(s.pressed[1] == 0 && s.held[1] == kTrigger);           // held: no second press
+        const std::uint32_t triggerAndB[2]{ 0, kTrigger | kB };
+        s = StepButtons(b, triggerAndB);
+        CHECK(s.pressed[1] == kB && s.held[1] == (kTrigger | kB));
+    }
+
+    {   // the hit in the picture's pixels, kept on it
+        auto p = ToPixels(0.25f, 0.5f, 1100, 900);
+        CHECK(std::abs(p.x - 275.0f) < 1e-3f && std::abs(p.y - 450.0f) < 1e-3f);
+        p = ToPixels(-0.2f, 1.3f, 1100, 900);
+        CHECK(p.x == 0.0f && p.y == 900.0f);
+    }
+
+    {   // the stick as the wheel
+        CHECK(WheelNotches(0.1f, 0.2f, 6.0f, 0.01f) == 0.0f);
+        CHECK(std::abs(WheelNotches(1.0f, 0.2f, 6.0f, 0.5f) - 0.6f) < 1e-5f);   // a long frame counts as a tenth of a second
+        CHECK(std::abs(WheelNotches(-0.5f, 0.2f, 6.0f, 0.02f) + 0.06f) < 1e-5f);
+    }
+
+    CHECK(IsOn("1") && IsOn("TRUE") && IsOn("on") && IsOn("Yes"));
+    CHECK(!IsOn("0") && !IsOn("") && !IsOn("false") && !IsOn("2"));
+
+    {   // every switch on the Quick page is in the shipped NGVR.ini, as a switch, and off: the repo's defaults stay off until proven
+        std::ifstream in(NGVR_SOURCE_DIR "/NGVR.ini", std::ios::binary);
+        CHECK(in.good());
+        const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        ngvr::config::Values v;
+        v.parse(text);
+        for (const auto& t : kQuick) {
+            const auto* value = v.find(t.section, t.key);
+            if (!value) std::printf("missing [%.*s] %.*s\n", static_cast<int>(t.section.size()), t.section.data(), static_cast<int>(t.key.size()), t.key.data());
+            CHECK(value != nullptr);
+            CHECK(*value == "0" || *value == "1");
+            CHECK(t.key.front() == 'b');
+            CHECK(!t.label.empty() && !t.help.empty());
+        }
+        CHECK(v.find("Menu", "bEnabled") && *v.find("Menu", "bEnabled") == "0");
+    }
+
+    std::printf("MenuTests: all passed\n");
+    return 0;
+}

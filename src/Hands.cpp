@@ -13,6 +13,8 @@
 #include "RE/I/ImageSpaceEffectScalableAmbientObscuranceCS.h"
 #include "RE/I/ImageSpaceManager.h"
 #include "Hands.h"
+#include "Menu.h"
+#include "MenuLogic.h"
 
 #include "GameState.h"
 #include "PhysicsLogic.h"
@@ -125,7 +127,8 @@ namespace ngvr::hands
         WeaponLine        g_weaponLine;            // under g_gripMutex: what's in the right hand, as a line on the frame WorldWeapon gives
         std::atomic<bool> g_swungDrawn{ false };
         std::atomic<bool> g_gunDrawn{ false };     // a gun is out, so the pick goes along its barrel; a bat's adjusted grip doesn't move the pick
-        std::atomic<bool> g_blockPad{ false };     // adjusting, or a button pressed for it still down: it mustn't reach the game when it stops
+        std::atomic<bool> g_blockPad{ false };     // adjusting or NGVR's menu, or a button pressed for it still down: it mustn't reach the game when it stops
+        std::atomic<bool> g_adjustAsked{ false };  // NGVR's menu's button for adjusting the grip, taken on the next update
         std::map<std::string, Grip> g_savedGrips;
         std::map<std::string, std::string> g_savedNames;
 
@@ -391,6 +394,7 @@ namespace ngvr::hands
     }
 
     bool Adjusting() { return g_blockPad; }
+    void AskToAdjust() { g_adjustAsked = true; }
 
     namespace
     {
@@ -706,21 +710,20 @@ namespace ngvr::hands
         const auto nowAdjust = std::chrono::steady_clock::now();
         const float adjustDt = std::chrono::duration<float>(nowAdjust - s_lastAdjust).count();
         s_lastAdjust = nowAdjust;
+        // [Menu] bEnabled: the hold opens and closes NGVR's menu instead, and the menu asks for adjusting by its button.
         {
-            static std::chrono::steady_clock::time_point s_chordSince{};
-            static bool s_chordDown = false, s_chordFired = false;
+            static menu::Hold s_chord;
             static Grip s_before;
             static std::uint32_t s_buttonsWas[2]{};
             static float s_sinceTold = 0;
             const auto& l = a_frame.hand[0];
             const auto& r = a_frame.hand[1];
-            const bool chord = s.adjustHoldSeconds > 0 && (l.buttons & kStickClick) && (r.buttons & kStickClick);
-            if (chord && !s_chordDown) { s_chordDown = true; s_chordFired = false; s_chordSince = nowAdjust; }
-            if (!chord) s_chordDown = false;
-            bool toggled = false;
-            if (chord && !s_chordFired && std::chrono::duration<float>(nowAdjust - s_chordSince).count() >= s.adjustHoldSeconds) { s_chordFired = true; toggled = true; }
+            const bool toggled = menu::StepHold(s_chord, (l.buttons & kStickClick) && (r.buttons & kStickClick), adjustDt, s.adjustHoldSeconds);
+            const bool asked = g_adjustAsked.exchange(false);
             const auto pressed = [&](const Controller& a_h, int a_i, std::uint32_t a_bit) { return (a_h.buttons & a_bit) && !(s_buttonsWas[a_i] & a_bit); };
-            if (!g_adjusting && toggled) {
+            if (!g_adjusting && toggled && s.menuEnabled) {
+                menu::Toggle();
+            } else if (!g_adjusting && (toggled || asked)) {
                 if (!held || s_heldKey.empty()) TellPlayer("Draw a weapon to adjust its grip");
                 else {
                     s_before = heldGrip;
@@ -750,7 +753,7 @@ namespace ngvr::hands
             }
             s_buttonsWas[0] = l.buttons;
             s_buttonsWas[1] = r.buttons;
-            if (g_adjusting) g_blockPad = true;
+            if (g_adjusting || menu::IsOpen()) g_blockPad = true;
             else if (!(l.buttons | r.buttons)) g_blockPad = false;
         }
 
