@@ -19,6 +19,9 @@ namespace ngvr::reload
     // The left grip is the reload's: a magazine or the slide is in that hand, or the hand's where the next press would take one. Any thread. The game, the two-handed grip and grabbing leave it alone then.
     bool OwnsOffHand();
 
+    // A magazine is in the left hand, as the render thread last drew it: the hand closes round it. Any thread.
+    bool HoldingMagazine();
+
     // Nothing is held across a load, and what guns held is the save's to say.
     void OnLoadStarting();
     void OnLoadDone();

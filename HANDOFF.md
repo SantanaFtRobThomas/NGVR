@@ -836,6 +836,14 @@ Tap right A with nothing to activate and the magazine drops out. A round in the 
 
 **Threads**, as Physics does it: the rules, the count and the sounds run on the game's update thread, from `WorldWeapon` and `WorldHand`. The render thread writes the nodes' `local` after the hands are placed (`PoseParts`). It uses Hands' own hand transforms, not the hand bones' nodes: those still follow the animation, which holds a pistol in both hands, so the first held magazine sat by the gun.
 
+**The held magazine** (`bHeldInGrip`, on, since 2026-11-07). It used to be turned as the gun is against the right hand and set with its origin on the palm. A mirrored left hand turned it over, and its origin is its top, so it hung upside down beside the hand (`mg0`). Now it takes the gun's frame as the right hand holds the gun by its grip, mirrored into the left hand (`GunInHand(0)`, the inverse of `HandOnGun(0)`), so it stands upright with its rounds up and forward, `fHeldDownUnits` below where the gun's frame would be. The left fingers close to at least `fHeldCurl` while it's held, the thumb left to its control (`reload::HoldingMagazine`). The shoulder and the well use the same point, so a seat is judged where it's drawn. Its middle couldn't be measured: `worldBound` and the shapes' `modelBound` both give a sphere about 16 units across on its origin, so it's placed by its origin.
+
+| Run | What | Result |
+|---|---|---|
+| `mg0` | the old way, a still with the magazine held | upside down beside the hand |
+| `mg1`, `mg2`, `mg3` | the new way, two poses | in the fist, upright, the feed lips up, the thumb across it |
+| `rs1` | a whole reload with the new way, a still 10 cm under the well | "seated 3.8 cm from the well", 12 waiting for the slide |
+
 **Stopping the game's reload.** Six places start one for the player. Each is a call-site hook that returns without calling through while the gun in hand is taken by hand:
 
 | Site | In | When |
@@ -865,7 +873,7 @@ A test leaves `Fallout4Prefs.ini` differing from the backup only in `uPersistent
 
 ### Laser sight (phase 6, `Sight.cpp`, `[Sight]`)
 
-On by default, for the user to judge. From the muzzle node along its +y, a ray as the game's line of sight goes (layer 41) out to 3500 units, and a beam to where it stops with a dot there. Hands works it out on the render thread once the gun's placed, so recoil, the two-handed grip and a gun pushed back from a wall all move it, and turns it from first-person space into tracking space with `GameToTrack`, the inverse of `TrackToGame` (tested both ways). It's drawn over the eye's picture with the HUD, the way the menu laser is, so nothing hides it: a hand between the eye and the beam doesn't cover it. The dot stays the same size to the eye at any distance (`FacingEye`, tested).
+On by default, for the user to judge. From the muzzle node along its +y, a ray as the game's line of sight goes (layer 41) out to 3500 units, and a beam to where it stops with a dot there. Hands works it out on the render thread once the gun's placed, so recoil, the two-handed grip and a gun pushed back from a wall all move it, and turns it from first-person space into tracking space with `GameToTrack`, the inverse of `TrackToGame` (tested both ways). It was drawn over the eye's picture with the HUD, the way the menu laser is, so nothing hid it, a hand between the eye and the beam included; since 2026-11-07 the gun, the hands and the world hide it (`bDepthTest`, below). The dot stays the same size to the eye at any distance (`FacingEye`, tested).
 
 Proof (`ls1`, against `ls0` with it off): with the gun held 10 degrees down, the log put the far end on a bush 5.7 m from the muzzle, and the stills have a red dot on that bush in both eyes, 60 px apart at 800 px. That's what the eyes' asymmetric frusta and a point at that distance predict (56 px plus 4). A faint beam runs from the muzzle to it. With it off, 1 or 2 stray red pixels, none there. **Bullets land on the dot, aimed down too** (`tools/t/dn.sh`). The 10mm held 0.3 m below the head and 0.35 m ahead, the head looking down at where it points, a still before and after a pull of the trigger (this one rolled an automatic receiver: nine shots). Also the check for Daytripper4's `ProjectileDownwardAiming`, FO4VR's fix for "bullets collide at feet, if guns are aimed downward".
 

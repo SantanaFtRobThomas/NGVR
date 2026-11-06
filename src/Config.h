@@ -212,6 +212,10 @@ namespace ngvr
         float       reloadInsertCm = 11;          // how near the well a magazine seats
         float       reloadPalm = 6;               // units along the hand from the wrist
         float       reloadHeldLiftCm = 0;         // the magazine above the palm
+        bool        reloadHeldInGrip = true;      // held upright in the hand's grip, the fingers round it; 0 = the old way, on the palm
+        float       reloadHeldDown = 2.0f;        // with bHeldInGrip: its origin this many units below where the gun's frame would be
+        float       reloadHeldForward = 0.0f;     // and this many forward
+        float       reloadHeldCurl = 0.8f;        // with bHeldInGrip: the left hand's fingers at least this closed while it holds one
         float       reloadSlideReachCm = 20;      // how near the slide the palm takes it
         float       reloadSlideGraceSeconds = 0.4f;   // how long before reaching it the grip can have been pressed
         float       reloadSlideTravelCm = 4;      // how far the slide moves

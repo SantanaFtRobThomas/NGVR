@@ -249,8 +249,9 @@ namespace ngvr::hands
             const float wanted[5]{
                 ThumbCurl((b & (kA | kATouch)) != 0, (b & (kB | kBTouch)) != 0, (b & (kStickClick | kStickTouch)) != 0, s.thumbCurlA, s.thumbCurlB, s.thumbCurlStick),
                 FingerCurl(a_hand.trigger, (b & kTriggerTouch) != 0, s.fingerTouchCurl), grip, grip, grip };
+            const float holding = a_side == 0 && reload::HoldingMagazine() ? s.reloadHeldCurl : 0.0f;   // the fingers round a magazine; the thumb keeps to its control
             for (int f = 0; f < 5; ++f) {
-                s_curl[a_side][f] = StepCurl(s_curl[a_side][f], std::max(wanted[f], s.fingerRestCurl), s.fingerSeconds, a_dt);
+                s_curl[a_side][f] = StepCurl(s_curl[a_side][f], std::max({ wanted[f], s.fingerRestCurl, f > 0 ? holding : 0.0f }), s.fingerSeconds, a_dt);
                 for (int j = 0; j < 3; ++j) {
                     const int bone = a_bones.finger[a_side][f][j];
                     if (bone < 0) continue;
@@ -1036,6 +1037,7 @@ namespace ngvr::hands
     }
 
     bool LeftGripOnGun() { return g_leftGripOnGun; }
+    Xform GunInHand(int a_side) { return Inverse(HandOnGun(a_side)); }
     bool GunOut() { return g_gunDrawn; }
     bool SwungOut() { return g_swungDrawn; }
 

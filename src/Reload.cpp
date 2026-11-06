@@ -28,6 +28,7 @@ namespace ngvr::reload
         constexpr float kUnitsPerCm = 0.7f;
         constexpr float kGravity = 686.0f;       // 9.8 m/s^2 in units
         constexpr float kHiddenScale = 0.001f;
+        std::atomic<bool> g_holdingMagazine{ false };
         constexpr float kSettleSeconds = 3.0f;   // how long after a draw the game may yet refill the gun
         constexpr float kZeroedSeconds = 0.5f;   // how long a gun emptied at once is given to be put away
         constexpr int   kMeasureFrames = 10;     // the parts are measured this long after the gun appears, by when it's been placed
@@ -45,6 +46,20 @@ namespace ngvr::reload
 
         // Where the render thread is to put them.
         enum class Shown { kInPlace, kHidden, kHeld, kFalling };
+
+        // A magazine held in the left hand's grip ([Reload] bHeldInGrip): turned as the right hand holds the gun by its grip, mirrored, so
+        // it's upright, its rounds up and forward, and its origin fHeldDownUnits below and fHeldForwardUnits ahead of where the gun's frame
+        // would be in that hand. a_onGun: its place on the gun. Any frame, the hand's and the result alike. Its shapes' bounds can't place
+        // its middle: the 10mm's is a sphere 16 units across on the origin (run mg2).
+        Xform HeldInGrip(const Xform& a_hand, const Xform& a_onGun)
+        {
+            const auto& s = GetSettings();
+            const Xform gunInHand = hands::GunInHand(0);
+            Xform where = hands::Compose(a_hand, hands::Compose(gunInHand, a_onGun));
+            where.t = hands::Apply(a_hand, hands::Apply(gunInHand, m::Vec3{ 0, s.reloadHeldForward, -s.reloadHeldDown }));
+            where.t.z += s.reloadHeldLiftCm * kUnitsPerCm;
+            return where;
+        }
         struct Wanted
         {
             std::uint32_t serial = 0;
@@ -300,6 +315,8 @@ namespace ngvr::reload
         g_kept.clear();   // what guns hold is now the save's
     }
 
+    bool HoldingMagazine() { return g_holdingMagazine; }
+
     bool OwnsOffHand() { return g_owns; }
 
     void Update()
@@ -348,8 +365,10 @@ namespace ngvr::reload
         if (button && !g_tap.down && s.reloadLog) REX::INFO("reload: the eject button, with {}", target ? "something to activate: it's the game's" : "nothing to activate");
 
         // Where things are.
+        // The held magazine's top, which goes into the well: where it's drawn.
         m::Vec3 heldPoint = hands::Apply(left, { s.reloadPalm, 0, 0 });
         heldPoint.z += s.reloadHeldLiftCm * kUnitsPerCm;
+        if (s.reloadHeldInGrip && parts.complete) heldPoint = HeldInGrip(left, parts.magazine).t;
         const Xform wellWorld = hands::Compose(gunFrame, parts.magazine);
         const Xform boltWorld = hands::Compose(gunFrame, parts.bolt);
         const float toWell = m::Length(m::Sub(heldPoint, wellWorld.t));
@@ -519,6 +538,7 @@ namespace ngvr::reload
         static bool s_magazineMoved = false, s_boltMoved = false;
 
         const auto& s = GetSettings();
+        g_holdingMagazine = false;   // until it's known to be held this frame
         if (!s.reloadEnabled) return;
         if (a_held != s_held.get()) {
             s_held.reset(a_held);
@@ -562,6 +582,7 @@ namespace ngvr::reload
         Wanted wanted;
         { std::scoped_lock l(g_mutex); wanted = g_wanted; }
         if (wanted.serial != s_serial) wanted = {};
+        g_holdingMagazine = wanted.magazine == Shown::kHeld;
 
         RE::NiUpdateData data;
         const Xform gun = hands::ToXform(a_weaponNode->world);
@@ -578,7 +599,11 @@ namespace ngvr::reload
                 s_magazine->local.scale = kHiddenScale;
             } else {
                 Xform where;
-                if (wanted.magazine == Shown::kHeld) {
+                if (wanted.magazine == Shown::kHeld && s.reloadHeldInGrip) {
+                    // The old way below took the gun's turn against the right hand, which a mirrored hand turns over, and put the
+                    // magazine's origin, at its top, on the palm.
+                    where = HeldInGrip(a_leftHand, s_magazineOnGun);
+                } else if (wanted.magazine == Shown::kHeld) {
                     where = hands::Compose(a_leftHand, hands::Compose(hands::Inverse(a_rightHand), hands::Compose(gun, s_magazineOnGun)));
                     where.t = hands::Apply(a_leftHand, { s.reloadPalm, 0, 0 });
                     where.t.z += s.reloadHeldLiftCm * kUnitsPerCm;

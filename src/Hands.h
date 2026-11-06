@@ -50,6 +50,10 @@ namespace ngvr::hands
     // The left hand is near a drawn gun's barrel or holding it, so its grip is for the gun, and doesn't go to the game.
     bool LeftGripOnGun();
 
+    // How a hand holds a gun by its grip: the gun's frame in the hand bone's, as the animation's ready pose has the right hand, the left
+    // mirrored. Any thread.
+    Xform GunInHand(int a_side);
+
     // [Hands] bHandDamping: steadies the controllers' poses in a frame just read from the headset, before anything else reads it. Once a frame.
     void SteadyHands(Frame& a_frame);
 
