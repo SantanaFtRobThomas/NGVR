@@ -1,0 +1,76 @@
+// InputTests.cpp - the stick clicks: alone the game's, both together NGVR's hold, and a quick tap still reaching the game.
+#include "InputLogic.h"
+#include <cstdio>
+#include <cstdlib>
+
+#define CHECK(x) do { if (!(x)) { std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); std::exit(1); } } while (0)
+
+namespace
+{
+    using namespace ngvr::input;
+    constexpr float kDt = 0.01f, kWait = 0.15f;
+
+    // Runs a_frames polls with the clicks as given, and counts the polls on which each reached the game.
+    void Run(Sticks& a_s, bool a_left, bool a_right, int a_frames, int a_passed[2], float a_wait = kWait)
+    {
+        for (int f = 0; f < a_frames; ++f) {
+            const auto out = StepSticks(a_s, a_left, a_right, kDt, a_wait);
+            for (int h = 0; h < 2; ++h) a_passed[h] += out.pass[h] ? 1 : 0;
+        }
+    }
+}
+
+int main()
+{
+    {   // the left 0.1 s before the right, held 2 s, the right let go 0.3 s before the left: nothing reaches the game
+        Sticks s;
+        int passed[2]{};
+        Run(s, true, false, 10, passed);
+        Run(s, true, true, 200, passed);
+        Run(s, true, false, 30, passed);
+        Run(s, false, false, 50, passed);
+        CHECK(passed[0] == 0 && passed[1] == 0);
+    }
+    {   // the left alone, held half a second: the game sees it from the wait on, until it's let go
+        Sticks s;
+        int passed[2]{};
+        Run(s, true, false, 50, passed);
+        CHECK(passed[0] >= 35 && passed[0] <= 37 && passed[1] == 0);
+        int after[2]{};
+        Run(s, false, false, 30, after);
+        CHECK(after[0] == 0);
+    }
+    {   // a quick tap of the right: shown to the game after it's let go, for the wait, then not
+        Sticks s;
+        int during[2]{}, after[2]{}, later[2]{};
+        Run(s, false, true, 5, during);
+        CHECK(during[1] == 0);
+        Run(s, false, false, 15, after);
+        CHECK(after[1] >= 14 && after[1] <= 16);
+        Run(s, false, false, 20, later);
+        CHECK(later[1] == 0);
+    }
+    {   // a tap's showing stops if the other joins: the pair is the hold
+        Sticks s;
+        int passed[2]{};
+        Run(s, true, false, 5, passed);
+        Run(s, false, false, 3, passed);
+        CHECK(passed[0] == 3);
+        Run(s, false, true, 1, passed);   // the right goes down while the left's tap is shown: not both down, so the right only waits
+        Run(s, true, true, 100, passed);
+        Run(s, false, false, 30, passed);
+        CHECK(passed[0] == 3 + 1 && passed[1] == 0);   // the tap's frames, and its frame before the hold; nothing of the hold
+    }
+    {   // no wait: as before, each alone at once, both together nothing
+        Sticks s;
+        int passed[2]{};
+        Run(s, true, false, 5, passed, 0);
+        CHECK(passed[0] == 5);
+        Run(s, true, true, 20, passed, 0);
+        Run(s, false, true, 5, passed, 0);
+        Run(s, false, false, 5, passed, 0);
+        CHECK(passed[0] == 5 && passed[1] == 0);
+    }
+    std::printf("InputTests: all passed\n");
+    return 0;
+}

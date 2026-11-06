@@ -754,7 +754,7 @@ namespace ngvr::hands
             s_buttonsWas[0] = l.buttons;
             s_buttonsWas[1] = r.buttons;
             if (g_adjusting || menu::IsOpen()) g_blockPad = true;
-            else if (!(l.buttons | r.buttons)) g_blockPad = false;
+            else if (!AnyPressed(l.buttons, r.buttons)) g_blockPad = false;   // a finger resting on a control isn't a press
         }
 
         // The gun's kick, and the pulse in the controller.

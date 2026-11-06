@@ -420,6 +420,7 @@ namespace ngvr
             s.headingFollowsHead = r.getBool("Camera", "bHeadingFollowsHead", s.headingFollowsHead);
             s.recentreOnLoad = r.getBool("Camera", "bRecentreOnLoad", s.recentreOnLoad);
             s.recentreHoldSeconds = r.getFloat("Input", "fRecentreHoldSeconds", s.recentreHoldSeconds);
+            s.stickClickWaitSeconds = r.getFloat("Input", "fStickClickWaitSeconds", s.stickClickWaitSeconds);
             s.moveRelativeTo = r.getString("Input", "sMoveRelativeTo", s.moveRelativeTo);
             s.hudScale = r.getFloat("UI", "fHudScale", s.hudScale);
             s.hudOffsetX = r.getFloat("UI", "fHudOffsetX", s.hudOffsetX);

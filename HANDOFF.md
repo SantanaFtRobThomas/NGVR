@@ -1148,6 +1148,23 @@ Installed in `Data` as the user asked, 2.2.2a, enabled through `AppData/Local/Fa
 `PostKey` sets `RI_KEY_E0` for the arrows, Home, End, Page Up and Down, Insert and Delete. `tools/testrun.sh` takes `Section.key=value` and refuses a bare key
 that's in several sections: one test silently turned the pad's B into Tab that way. Fake input: `Hy<degrees>[,<degrees up>]` and `Hp<x>,<y>,<z>` for the head.
 
+**Movement after NGVR's menu or adjust mode (2026-11-06, the user in the headset: "movement is disabled for a while").** The pad stays idle after either closes
+until no button is down, so the press that closed it can't reach the game. That test took every bit in `Controller::buttons`, the capacitive touch bits too, and on
+Touch controllers a thumb rests on a stick and a finger on a trigger nearly all the time: movement came back only when every finger left every control. Now only
+presses count (`kPressBits`, `AnyPressed` in `Headset.h`, tested in `MenuTests.cpp`). The fake headset never sets touch bits, which is why no test saw it. Proof,
+fake headset, the player's place from `bLogCamera`: with a stick touch held after a B close (`tb1`) the left stick walked 312 to 370 units a second at once; with
+the trigger held (`tb2`) nothing moved until it was let go, then it walked. The old code wasn't run as an off control: that it waited for the touch bits is read
+from the code.
+
+**The two-stick hold sprinted or sneaked (`InputLogic.h`, `[Input] fStickClickWaitSeconds`).** Both stick clicks down are NGVR's hold, and the pad never saw them
+then. But hands don't press both on one frame: the first down reached the game as `LS` (sprint) or `RS` (sneak) until the other joined, and with nothing open
+to idle the pad, the last let go did too. Logged now as `input: the left stick click reaches the game as ls`; `tb1` and `tb2` had one at the start of each hold.
+Now a click alone waits 0.15 s; the other joining in that time makes the hold, and nothing of either reaches the game until both are up. A tap shorter than the
+wait is shown to the game for the wait after it's let go, so a quick click still sprints or sneaks. With the left 0.1 s ahead and let go 0.3 s after (`tb4`, the
+menu off so the hold recentres): no line at either end, both holds recentred, and a lone 0.05 s tap reached the game. With the left 0.3 s ahead (`tb3`) it
+still sprints: that's longer than the wait, and the setting is there for slower hands. A sneak that the user didn't ask for is one reading of "my character is
+still squatting" after the calibration; the other is the eye height (see the menu section).
+
 ### DLSS (`Dlss.cpp`, `DlssLogic.h`, `[DLSS]`)
 
 Off by default. Everything below ran on the fake headset. Streamline's swap chain proxy has never run with SteamVR and ALVR, and only the user can judge the picture in the headset.

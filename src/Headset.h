@@ -23,6 +23,10 @@ namespace ngvr
         kA = 1 << 0, kB = 1 << 1, kGrip = 1 << 2, kTrigger = 1 << 3, kStickClick = 1 << 4, kMenu = 1 << 5,
         kStickTouch = 1 << 6, kTriggerTouch = 1 << 7, kATouch = 1 << 8, kBTouch = 1 << 9,
     };
+    // The bits that are a press. The touch bits are only a finger resting on a control, which on Touch controllers is most of the time.
+    inline constexpr std::uint32_t kPressBits = kA | kB | kGrip | kTrigger | kStickClick | kMenu;
+    // Any press on either controller.
+    inline bool AnyPressed(std::uint32_t a_left, std::uint32_t a_right) { return ((a_left | a_right) & kPressBits) != 0; }
     struct Controller
     {
         bool          tracked = false;   // the device is present and its pose valid this frame

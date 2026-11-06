@@ -7,6 +7,7 @@
 #include "Grab.h"
 #include "Reload.h"
 #include "Hands.h"
+#include "InputLogic.h"
 
 namespace ngvr
 {
@@ -77,14 +78,20 @@ namespace ngvr
         {
             XINPUT_GAMEPAD pad{};
             const auto& s = GetSettings();
-            // Both stick clicks are the recentring chord: they don't press what they're mapped to.
-            const bool chord = s.recentreHoldSeconds > 0 && (a_f.hand[0].buttons & kStickClick) && (a_f.hand[1].buttons & kStickClick);
+            // Both stick clicks are NGVR's hold (recentre, the menu, adjust mode): neither presses what it's mapped to, and one alone waits
+            // fStickClickWaitSeconds for the other (InputLogic.h).
+            static input::Sticks s_sticks;
+            static auto s_lastPoll = std::chrono::steady_clock::now();
+            const auto poll = std::chrono::steady_clock::now();
+            const float pollDt = std::min(std::chrono::duration<float>(poll - s_lastPoll).count(), 0.1f);
+            s_lastPoll = poll;
+            const auto sticks = input::StepSticks(s_sticks, (a_f.hand[0].buttons & kStickClick) != 0, (a_f.hand[1].buttons & kStickClick) != 0, pollDt, s.stickClickWaitSeconds);
             // Your arm swings a melee weapon, so the attack button mustn't start the game's swing as well.
             const bool swungNoTrigger = GetSettings().meleeEnabled && !GetSettings().meleeTrigger && hands::SwungOut();
             for (int i = 0; i < 12; ++i) {
                 const auto& c = kControls[i];
-                if (!(a_f.hand[c.hand].buttons & c.bit)) continue;
-                if (chord && c.bit == kStickClick) continue;
+                const bool held = c.bit == kStickClick ? sticks.pass[c.hand] : (a_f.hand[c.hand].buttons & c.bit) != 0;
+                if (!held) continue;
                 if (c.hand == 0 && c.bit == kGrip && hands::LeftGripOnGun()) continue;
                 if (c.bit == kGrip && grab::OwnsGrip(c.hand)) continue;
                 if (c.hand == 0 && c.bit == kGrip && reload::OwnsOffHand()) continue;
@@ -101,6 +108,14 @@ namespace ngvr
             if (const int laser = panel::ClickHand(); laser == 1 && PadBit(s.map[0]) == 0x20000) pad.bRightTrigger = 0;
             else if (laser == 0 && PadBit(s.map[1]) == 0x10000) pad.bLeftTrigger = 0;
             if (hands::Adjusting()) return XINPUT_GAMEPAD{};
+            // A stick click reaching the game, logged as each starts: the two-stick hold mustn't let one through.
+            static bool s_alone[2]{};
+            for (int h = 0; h < 2; ++h) {
+                const auto& name = s.map[h == 1 ? 8 : 9];
+                const bool alone = sticks.pass[h] && PadBit(name) != 0;
+                if (alone && !s_alone[h]) REX::INFO("input: the {} stick click reaches the game as {}", h == 1 ? "right" : "left", name);
+                s_alone[h] = alone;
+            }
             float moveX = AfterDeadzone(a_f.hand[0].stickX), moveY = AfterDeadzone(a_f.hand[0].stickY);
             if (moveX != 0 || moveY != 0) TurnMoveStick(a_f, moveX, moveY);
             pad.sThumbLX = ToAxis(moveX); pad.sThumbLY = ToAxis(moveY);

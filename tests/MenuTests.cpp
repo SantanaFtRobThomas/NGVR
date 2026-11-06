@@ -1,6 +1,7 @@
 // MenuTests.cpp - the menu's hold, the presses it counts, the laser on its picture, its numbers, why a setting is idle, the calibration's
 // sums, and that the Quick page's switches are in NGVR.ini.
 #include "ConfigLogic.h"
+#include "Headset.h"
 #include "MenuLogic.h"
 #include <cmath>
 #include <cstdio>
@@ -140,6 +141,13 @@ int main()
         for (int i = 0; i < 7; ++i) v = Stepped(v, -0.02f, 0.5f, 2.0f);
         CHECK(std::abs(v - 0.86f) < 1e-6f);
         CHECK(FloatText(Stepped(0.98f, 0.02f, 0.5f, 2.0f), 3) == "1");
+    }
+
+    {   // after the menu closes, the game's pad comes back when nothing is pressed: fingers resting on controls don't count
+        using namespace ngvr;
+        CHECK(!AnyPressed(kStickTouch | kTriggerTouch, kStickTouch | kATouch | kBTouch | kTriggerTouch));
+        CHECK(!AnyPressed(0, 0));
+        CHECK(AnyPressed(kStickTouch | kTrigger, 0) && AnyPressed(0, kGrip) && AnyPressed(kMenu, kATouch) && AnyPressed(0, kStickClick));
     }
 
     CHECK(IsOn("1") && IsOn("TRUE") && IsOn("on") && IsOn("Yes"));

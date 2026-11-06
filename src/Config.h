@@ -318,6 +318,7 @@ namespace ngvr
         bool        headingFollowsHead = true;   // the player's heading turns with the head
         bool        recentreOnLoad = true;       // a game load recentres
         float       recentreHoldSeconds = 0.6f;  // both stick clicks held this long recentres. 0 = never.
+        float       stickClickWaitSeconds = 0.15f;   // a stick click alone waits this long before the game sees it, for the other to join
         std::string moveRelativeTo = "head";     // the left stick's forward: head, left, right
         std::string pipboyLayout = "centred";  // projected: centred on the panel, or game: where the flat game has it
         float       pipboyTop = 0.02f;     // centred: its top, a fraction of the panel's height down
