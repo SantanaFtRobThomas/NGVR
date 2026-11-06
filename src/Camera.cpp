@@ -1,4 +1,5 @@
 #include "Camera.h"
+#include "Hands.h"
 #include "Workshop.h"
 #include "Grab.h"
 #include "Reload.h"
@@ -130,7 +131,9 @@ namespace ngvr
             const auto& s = GetSettings();
             if (!s.headTracking) return;
             const Frame frame = GetLatestFrame();
-            if (s.smoothTurn) SmoothTurn(frame);
+            // In adjust mode the sticks move the grip (Hands.cpp), not the player.
+            if (hands::Adjusting()) g_turnLast = {};
+            else if (s.smoothTurn) SmoothTurn(frame);
             else SnapTurn(frame);
             RecentreChord(frame);
             const Pose pose = frame.head;
