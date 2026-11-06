@@ -445,6 +445,8 @@ namespace ngvr
             s.pipboyHand = r.getInt("Pipboy", "iHand", s.pipboyHand);
             s.pipboyScreenScale = std::clamp(r.getFloat("Pipboy", "fScreenScale", s.pipboyScreenScale), 0.5f, 4.0f);
             s.pipboyScreenEffects = r.getBool("Pipboy", "bScreenEffects", s.pipboyScreenEffects);
+            s.pipboyTintScreen = r.getBool("Pipboy", "bTintScreen", s.pipboyTintScreen);
+            s.pipboyFullBackdrop = r.getBool("Pipboy", "bFullBackdrop", s.pipboyFullBackdrop);
             s.pipboyWidth = r.getFloat("Pipboy", "fWristWidth", s.pipboyWidth);
             s.pipboyOffset[0] = r.getFloat("Pipboy", "fWristX", s.pipboyOffset[0]);
             s.pipboyOffset[1] = r.getFloat("Pipboy", "fWristY", s.pipboyOffset[1]);

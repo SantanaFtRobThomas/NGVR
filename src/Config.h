@@ -328,7 +328,9 @@ namespace ngvr
         int         pipboyTarget = 52;     // the render target holding its screen
         int         pipboyHand = 0;        // the arm it's on: 0 left, 1 right
         float       pipboyScreenScale = 2.0f;   // the game draws its screen this many times its prefs' size, 876x700
-        bool        pipboyScreenEffects = true; // the game's screen effect: scanlines, flicker and the rest. 0 = bPipboyDisableFX
+        bool        pipboyScreenEffects = false; // the game's screen effect: scanlines, flicker and the rest. 0 = bPipboyDisableFX
+        bool        pipboyTintScreen = true;     // with the effect off, the panel colours the grey screen with the game's Pip-Boy colour
+        bool        pipboyFullBackdrop = false;  // the panel's dark backdrop behind all of it, as for other menus; off = the screen's own black only
         float       pipboyWidth = 0.2f;    // on the wrist, in metres
         float       pipboyOffset[3]{ 0, 0.03f, 0.12f };  // from the controller along its x, y, z, in metres
         float       pipboyTurn[3]{ -30, 0, 0 };   // degrees about the controller's x, y, z

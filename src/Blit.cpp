@@ -78,6 +78,7 @@ float4 PSMain(VSOut i) : SV_Target
 {
     float4 t = tex.Sample(smp, i.uv);
     float3 c = t.rgb;
+    if (colour.a > 0) c = dot(c, float3(0.2126, 0.7152, 0.0722)) * colour.rgb;   // a tint: its brightness in this colour
     if (opts.x > 0.5) c = EncodeSrgb(c);
     return float4(c, (opts.y > 0.5 ? t.a : 1) * opts.z);
 }
@@ -209,15 +210,16 @@ float4 PSMain(VSOut i) : SV_Target
             const float* srcRect = nullptr;
             const float (*corners)[4] = nullptr;   // a quad in clip space, rather than the fullscreen triangle
             const float* colour = nullptr;
+            const float* tint = nullptr;      // with a source: its brightness in this colour (rgb, a > 0)
             float alpha = 1.0f;
             float sharpen = 0.0f;   // over 0: contrast adaptive sharpening, which needs a source the size of the target
         };
         bool Run(ID3D11DeviceContext* a_ctx, const Job& a_job);
     }
 
-    bool DrawQuad(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, const float a_corners[4][4], bool a_blend, bool a_clear, const float* a_srcRect, float a_alpha, bool a_srgbEncode)
+    bool DrawQuad(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, const float a_corners[4][4], bool a_blend, bool a_clear, const float* a_srcRect, float a_alpha, bool a_srgbEncode, const float* a_tint)
     {
-        Job j; j.src = a_src; j.dst = a_dst; j.corners = a_corners; j.blend = a_blend; j.clear = a_clear; j.srcRect = a_srcRect; j.alpha = a_alpha; j.srgb = a_srgbEncode;
+        Job j; j.src = a_src; j.dst = a_dst; j.corners = a_corners; j.blend = a_blend; j.clear = a_clear; j.srcRect = a_srcRect; j.alpha = a_alpha; j.srgb = a_srgbEncode; j.tint = a_tint;
         return Run(a_ctx, j);
     }
 
@@ -284,6 +286,7 @@ float4 PSMain(VSOut i) : SV_Target
             float params[28]{ a_srgbEncode ? 1.0f : 0.0f, a_blend ? 1.0f : 0.0f, a_job.alpha, a_job.sharpen, 0, 0, 1, 1 };
             if (a_job.corners) std::memcpy(params + 8, a_job.corners, 16 * sizeof(float));
             if (a_job.colour) std::memcpy(params + 24, a_job.colour, 4 * sizeof(float));
+            else if (a_job.tint) std::memcpy(params + 24, a_job.tint, 4 * sizeof(float));
             if (a_srcRect) {
                 params[4] = a_srcRect[0] / static_cast<float>(sd.Width); params[5] = a_srcRect[1] / static_cast<float>(sd.Height);
                 params[6] = a_srcRect[2] / static_cast<float>(sd.Width); params[7] = a_srcRect[3] / static_cast<float>(sd.Height);

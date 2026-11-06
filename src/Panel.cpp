@@ -112,6 +112,19 @@ namespace ngvr::panel
         blit::MipCopy  g_screenMips;
         std::uint64_t  g_screenMipsAt = ~0ull;
 
+        // The Pip-Boy screen's colour. With the game's effect off ([Pipboy] bScreenEffects=0) its picture is grey: the effect is also what
+        // colours it. So the panel gives it the Pip-Boy colour from the game's Display settings itself. Null: as it is.
+        const float* ScreenTint()
+        {
+            const auto& s = GetSettings();
+            if (s.pipboyScreenEffects || !s.pipboyTintScreen) return nullptr;
+            static float tint[4]{ 0.08f, 1.0f, 0.09f, 1.0f };   // the game's defaults, if a setting isn't found
+            static RE::Setting* const rgb[3]{ RE::GetINISetting("fPipboyEffectColorR:Pipboy"), RE::GetINISetting("fPipboyEffectColorG:Pipboy"),
+                RE::GetINISetting("fPipboyEffectColorB:Pipboy") };
+            for (int i = 0; i < 3; ++i) if (rgb[i]) tint[i] = std::clamp(rgb[i]->GetFloat(), 0.0f, 1.0f);
+            return tint;
+        }
+
         ID3D11Texture2D* ScreenShown(ID3D11DeviceContext* a_ctx)
         {
             if (g_screenMipsAt != g_updates) {
@@ -407,11 +420,12 @@ namespace ngvr::panel
             // Only the screen, on the wrist. The prompts it would have on the panel are on the buttons.
             ui::PanelCorners(g_wristPose, corners);
             EyeClip(corners, headPos, headRot, e, clip);
-            if (g_screen.tex && !blit::DrawQuad(a_ctx, ScreenShown(a_ctx), a_eye, clip, false, a_clear)) return false;
+            if (g_screen.tex && !blit::DrawQuad(a_ctx, ScreenShown(a_ctx), a_eye, clip, false, a_clear, nullptr, 1.0f, false, ScreenTint())) return false;
         } else {
             ui::PanelCorners(g_pose, corners);
             EyeClip(corners, headPos, headRot, e, clip);
-            if (a_blend && s.menuBackdrop > 0 && g_backdrop) {
+            // Behind the Pip-Boy, only the screen's own black unless bFullBackdrop: the world shows round it, as in FO4VR.
+            if (a_blend && s.menuBackdrop > 0 && g_backdrop && (!g_screen.tex || s.pipboyFullBackdrop)) {
                 const float backdrop[4]{ 0, 0, 0, s.menuBackdrop };
                 blit::DrawSolid(a_ctx, a_eye, clip, backdrop);
             }
@@ -419,7 +433,7 @@ namespace ngvr::panel
                 ui::PanelCorners(ui::SubPanel(g_pose, g_shown), corners);
                 float inner[4][4];
                 EyeClip(corners, headPos, headRot, e, inner);
-                blit::DrawQuad(a_ctx, ScreenShown(a_ctx), a_eye, inner, false, false);
+                blit::DrawQuad(a_ctx, ScreenShown(a_ctx), a_eye, inner, false, false, nullptr, 1.0f, false, ScreenTint());
             }
             if (!blit::DrawQuad(a_ctx, a_flat, a_eye, clip, a_blend, a_clear)) return false;
         }
