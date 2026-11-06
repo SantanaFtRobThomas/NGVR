@@ -289,6 +289,8 @@ namespace ngvr
             s.twoHandSettings.letGo = r.getFloat("Hands", "fTwoHandLetGoMetres", s.twoHandSettings.letGo / 70.0f) * 70.0f;
             s.twoHandSettings.seconds = r.getFloat("Hands", "fTwoHandSeconds", s.twoHandSettings.seconds);
             s.twoHandPalm = r.getFloat("Hands", "fTwoHandPalmUnits", s.twoHandPalm);
+            s.twoHandAnimationGrip = r.getBool("Hands", "bTwoHandAnimationGrip", s.twoHandAnimationGrip);
+            s.twoHandAnimationGripMost = std::clamp(r.getFloat("Hands", "fTwoHandAnimationGripMostUnits", s.twoHandAnimationGripMost), 0.0f, 100.0f);
             s.recoilByWeapon = r.getBool("Hands", "bRecoilByWeapon", s.recoilByWeapon);
             s.recoilReference = r.getFloat("Hands", "fRecoilReferenceDegrees", s.recoilReference);
             s.hapticSeconds = r.getFloat("Hands", "fHapticSeconds", s.hapticSeconds);
@@ -509,6 +511,7 @@ namespace ngvr
             s.dumpFirstPersonTree = r.getBool("Debug", "bDumpFirstPersonTree", s.dumpFirstPersonTree);
             s.logActivate = r.getBool("Debug", "bLogActivate", s.logActivate);
             s.dumpBody = r.getBool("Debug", "bDumpBody", s.dumpBody);
+            s.logGrip = r.getBool("Debug", "bLogGrip", s.logGrip);
             s.dumpHudMovie = r.getBool("Debug", "bDumpHudMovie", s.dumpHudMovie);
             s.watchActor = r.getString("Debug", "sWatchActor", s.watchActor);
             s.laterCommands = r.getString("Debug", "sLaterCommands", s.laterCommands);

@@ -15,6 +15,9 @@ namespace ngvr::hands
     Xform LocalOf(const RE::BSFlattenedBoneTree* a_tree, int a_i);
     Xform WorldOf(const RE::BSFlattenedBoneTree* a_tree, int a_i);
     void PutLocal(RE::BSFlattenedBoneTree* a_tree, int a_i, const Xform& a_local);
+    // A bone against the tree's root, composed from the locals alone: the pose the animation wrote, before any world update. The worlds
+    // are what was last drawn.
+    Xform ModelOf(const RE::BSFlattenedBoneTree* a_tree, int a_i);
 
     struct Arm
     {

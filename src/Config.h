@@ -249,6 +249,8 @@ namespace ngvr
         bool        twoHand = true;               // the left grip near the barrel holds a gun with both hands
         hands::TwoHandSettings twoHandSettings;   // the distances in units, from the INI's metres
         float       twoHandPalm = 6;              // the palm, ahead of the hand bone, in units
+        bool        twoHandAnimationGrip = false; // two hands on a gun: the left hand sits where the game's animation holds the gun, with its fingers
+        float       twoHandAnimationGripMost = 15; // and only if the animation's left hand is this near the barrel's line, in units
         float       recoilPitchDegrees = 4.0f, recoilBack = 1.0f, recoilReturnSeconds = 0.07f;   // the gun's kick for a weapon of the reference size
         bool        recoilByWeapon = true;
         float       recoilReference = 1.5f;      // the game's degrees of kick a shot that makes the gun's kick its full size
@@ -383,6 +385,7 @@ namespace ngvr
         bool        dumpFirstPersonTree = false;  // log the first-person skeleton at the first flipbook frame
         bool        logActivate = false;   // the prompt's text and what you carry into the log as they change
         bool        dumpBody = false;      // the player's third- and first-person models into the log at the flipbook's frames
+        bool        logGrip = false;       // the game's own hold for the left hand, as [Hands] bTwoHandAnimationGrip reads it, every 120 frames
         bool        dumpHudMovie = false;  // the HUD movie's display tree into the log at each flipbook frame
         std::string watchActor;            // hex reference id, or nearest, logged once a second: where it is and its health
         std::string timedCommands;         // seconds since the game loaded:command, with | between them

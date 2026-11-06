@@ -10,3 +10,4 @@ src/BodyLogic.h	frik	src/skeleton/Skeleton.cpp	0a2a61d	idea	StepFeet: planted fe
 NGVR.ini	frik	data/config/mesh_hide_face.ini	0a2a61d	data	[Body] sHideShapes, most of it
 src/Physics.cpp	rock	src/physics-interaction	bd9c3ca	idea	hands and weapon as hknp bodies on layers 43 and 44
 src/Grab.cpp	rock	src/physics-interaction	bd9c3ca	idea	hknpMotion's offsets as ROCK reads them; holding by velocity is NGVR's own
+src/Hands.cpp	rock	src/physics-interaction/animation/AuthoredWeaponGripCapture.cpp	bd9c3ca	idea	[Hands] bTwoHandAnimationGrip: the off hand from the animation's locals, against the weapon, with its fingers

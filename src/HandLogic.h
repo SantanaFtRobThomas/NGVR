@@ -312,6 +312,25 @@ namespace ngvr::hands
         a_two.weight = std::clamp(a_two.weight + (a_two.on ? step : -step), 0.0f, 1.0f);
     }
 
+    // Part of the way from a to b: the place along the line, the turn by the shorter arc. a_t 0 is a, 1 is b.
+    inline Xform Blend(const Xform& a, const Xform& b, float a_t)
+    {
+        if (a_t <= 0) return a;
+        if (a_t >= 1) return b;
+        Xform out;
+        out.t = math::Add(a.t, math::Scale(math::Sub(b.t, a.t), a_t));
+        out.r = math::MatOf(math::Slerp(math::QuatOf(a.r), math::QuatOf(b.r), a_t));
+        out.s = a.s + (b.s - a.s) * a_t;
+        return out;
+    }
+
+    // Whether the game's own hold for the off hand is on the gun: within a_most of the barrel's line, in the weapon's axes (the barrel along
+    // +y from the weapon's origin, a_length long).
+    inline bool OnTheGun(const Xform& a_handInWeapon, float a_length, float a_most)
+    {
+        return OnBarrel(Xform{}, a_length, a_handInWeapon.t).away <= a_most;
+    }
+
     // The gun as two hands hold it.
     inline Xform HeldByTwo(const Xform& a_gun, const TwoHand& a_two, const Vec3& a_palm)
     {

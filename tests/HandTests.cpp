@@ -235,5 +235,26 @@ int main()
         const m::Vec3 half = m::Column(HeldByTwo(gun, two, { 20, 20, 0 }).r, 1);
         CHECK(Near(half, m::Vec3{ std::sin(3.14159265f / 8), std::cos(3.14159265f / 8), 0 }));
     }
+
+    // The off hand between the controller and the animation's hold: ends exact, halfway turned half the angle and moved half the way.
+    {
+        Xform a;
+        a.t = { 0, 0, 0 };
+        Xform b;
+        b.t = { 10, -4, 2 };
+        b.r = m::RotZ(m::Rad(90));
+        b.s = 2;
+        const Xform at0 = Blend(a, b, 0), at1 = Blend(a, b, 1), mid = Blend(a, b, 0.5f);
+        CHECK(Near(at0.t, a.t) && Near(at1.t, b.t) && Near(m::Column(at1.r, 0), m::Column(b.r, 0)));
+        CHECK(Near(mid.t, m::Vec3{ 5, -2, 1 }) && std::fabs(mid.s - 1.5f) < 1e-5f);
+        CHECK(Near(m::Column(mid.r, 0), m::Column(m::RotZ(m::Rad(45)), 0)));
+        // The animation's left hand on a rifle's foregrip, 4 below the line 20 along it, is on the gun; one 30 off to the side isn't.
+        Xform fore;
+        fore.t = { 0, 20, -4 };
+        CHECK(OnTheGun(fore, 40, 15));
+        Xform away;
+        away.t = { 30, 10, 0 };
+        CHECK(!OnTheGun(away, 40, 15));
+    }
     return 0;
 }

@@ -47,6 +47,13 @@ void PutLocal(RE::BSFlattenedBoneTree* a_tree, int a_i, const Xform& a_local)
         FromXform(a_local, b.node ? b.node->local : b.local);
 }
 
+Xform ModelOf(const RE::BSFlattenedBoneTree* a_tree, int a_i)
+{
+        Xform model;
+        for (int i = a_i, steps = 0; i >= 0 && i < a_tree->boneCount && steps < a_tree->boneCount; i = a_tree->bone[i].parent, ++steps) model = Compose(LocalOf(a_tree, i), model);
+        return model;
+}
+
 Arm ArmOf(const RE::BSFlattenedBoneTree* a_tree, int a_side)
 {
         const char* const names[2][5] = { { "LArm_UpperArm", "LArm_ForeArm1", "LArm_ForeArm2", "LArm_ForeArm3", "LArm_Hand" }, { "RArm_UpperArm", "RArm_ForeArm1", "RArm_ForeArm2", "RArm_ForeArm3", "RArm_Hand" } };

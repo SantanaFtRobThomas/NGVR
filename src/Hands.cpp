@@ -106,6 +106,20 @@ namespace ngvr::hands
         std::atomic<bool> g_leftGripOnGun{ false };
         std::atomic<bool> g_adjusting{ false };
         Targets g_targets;                         // render thread only
+
+        // [Hands] bTwoHandAnimationGrip: the game's own hold for the left hand, read before anything here moves a bone. ROCK's idea (ROCK,
+        // Bruno Catani, GPL-3.0-only: AuthoredWeaponGripCapture), none of its code: compose each hand from the locals the animation wrote,
+        // since the worlds are what was last drawn, and keep the left hand against the weapon, with its fingers.
+        struct Support
+        {
+            bool  ok = false;
+            Xform inWeapon;                        // the left hand in the Weapon bone's axes
+            m::Mat3 finger[5][3];                  // the left fingers' local turns
+            bool  fingerOk[5][3]{};
+        };
+        Support g_support;                         // this frame's, render thread only
+        Xform g_leftHandWrote, g_leftFingerWrote;  // what was last written to the left hand and its index finger's first bone, for bLogGrip
+        bool g_leftWrote = false;
         m::Vec3           g_gunPush{};             // under g_gripMutex: how far a wall has the gun back, in the game's axes
         WeaponLine        g_weaponLine;            // under g_gripMutex: what's in the right hand, as a line on the frame WorldWeapon gives
         std::atomic<bool> g_swungDrawn{ false };
@@ -549,6 +563,36 @@ namespace ngvr::hands
         auto& bones = BonesOf(tree);
         if (bones.camera < 0) return;
 
+        // The game's own hold for the left hand, before step 1 moves anything.
+        g_support = {};
+        if (bones.weapon >= 0 && bones.arm[0].hand >= 0) {
+            const Xform weaponModel = ModelOf(tree, bones.weapon), leftModel = ModelOf(tree, bones.arm[0].hand);
+            if (weaponModel.s > 1e-4f) {
+                g_support.inWeapon = Compose(Inverse(weaponModel), leftModel);
+                g_support.ok = std::isfinite(g_support.inWeapon.t.x) && std::isfinite(g_support.inWeapon.t.y) && std::isfinite(g_support.inWeapon.t.z);
+            }
+            for (int f = 0; f < 5; ++f)
+                for (int j = 0; j < 3; ++j)
+                    if (const int bone = bones.finger[0][f][j]; bone >= 0) { g_support.finger[f][j] = LocalOf(tree, bone).r; g_support.fingerOk[f][j] = true; }
+        }
+        if (s.logGrip) {
+            static int s_said = 0;
+            if (++s_said % 120 == 0 && g_support.ok) {
+                // Whether the animation wrote the left hand this frame, or it's still what this code left there.
+                const auto apart = [](const Xform& a, const Xform& b) {
+                    float d = m::Length(m::Sub(a.t, b.t));
+                    for (int c = 0; c < 3; ++c) d = std::max(d, m::Length(m::Sub(m::Column(a.r, c), m::Column(b.r, c))));
+                    return d;
+                };
+                const int index = bones.finger[0][1][0];
+                const float handApart = g_leftWrote ? apart(LocalOf(tree, bones.arm[0].hand), g_leftHandWrote) : -1;
+                const float fingerApart = g_leftWrote && index >= 0 ? apart(LocalOf(tree, index), g_leftFingerWrote) : -1;
+                const auto& w = g_support.inWeapon;
+                REX::INFO("hands: the animation's left hand against the weapon ({:.2f} {:.2f} {:.2f}), its x ({:.2f} {:.2f} {:.2f}); the hand {:.4f} and index {:.4f} from what was last written here",
+                    w.t.x, w.t.y, w.t.z, w.r.m[0][0], w.r.m[1][0], w.r.m[2][0], handApart, fingerApart);
+            }
+        }
+
         // The head in first-person space: world minus the player's location.
         const m::Vec3 headAt{ root->world.translate.x - player->data.location.x, root->world.translate.y - player->data.location.y, root->world.translate.z - player->data.location.z };
         const float yaw = PlayYaw(), heading = PlayHeading();
@@ -680,15 +724,21 @@ namespace ngvr::hands
         static TwoHand s_two;
         bool leftOnGun = false;
         m::Vec3 palm{};
+        float barrel = 0;
+        if (gun) {
+            Xform chain;
+            for (RE::NiAVObject* n = muzzle; n && n != weaponNode; n = n->parent) chain = Compose(ToXform(n->local), chain);
+            barrel = chain.t.y;
+        }
+        // The game's hold for the left hand on this weapon: this frame's if it's on the gun, or the last one that was, so a reload or a
+        // swap that takes the animation's hand away doesn't take it off the gun.
+        static Support s_hold;
+        static RE::NiAVObject* s_holdFor = nullptr;
+        if (held != s_holdFor) { s_hold = {}; s_holdFor = held; }
+        if (gun && g_support.ok && OnTheGun(g_support.inWeapon, barrel, s.twoHandAnimationGripMost)) s_hold = g_support;
         if (gun && s.twoHand && a_frame.hand[0].tracked && a_frame.hand[1].tracked) {
             palm = PalmOn(ControllerNow(a_frame.hand[0], a_frame.head, headAt, yaw, heading), 0);
             const Xform gunNow = Compose(ControllerNow(a_frame.hand[1], a_frame.head, headAt, yaw, heading), GunOnController(1, heldGrip));
-            float barrel = 0;
-            {
-                Xform chain;
-                for (RE::NiAVObject* n = muzzle; n && n != weaponNode; n = n->parent) chain = Compose(ToXform(n->local), chain);
-                barrel = chain.t.y;
-            }
             StepTwoHand(s_two, (a_frame.hand[0].buttons & kGrip) != 0 && !reload::OwnsOffHand(), gunNow, barrel, palm, kickDt, s.twoHandSettings);
             leftOnGun = s_two.on || OnBarrel(gunNow, barrel, palm).away <= s.twoHandSettings.reach;
             if (s.logShots) {
@@ -730,7 +780,10 @@ namespace ngvr::hands
         }
         { std::scoped_lock l(g_gripMutex); g_twoHand = s_two; g_gunPush = s_push; }
 
-        for (int i = 0; i < 2; ++i) {
+        // The right hand first: with the game's hold, the left goes on the gun where the right has put it.
+        Xform rightGun;
+        bool haveRightGun = false;
+        for (const int i : { 1, 0 }) {
             const auto& hand = a_frame.hand[i];
             const auto& arm = bones.arm[i];
             if (!hand.tracked || arm.upper < 0) continue;
@@ -738,16 +791,52 @@ namespace ngvr::hands
             Xform gunAt = Compose(controller, GunOnController(i, i == 1 && held ? heldGrip : GunGripDefault()));
             if (i == 1 && gun) { gunAt = HeldByTwo(gunAt, s_two, palm); gunAt.t = m::Add(gunAt.t, s_push); }
             if (i == 1 && gun && s_kick > 1e-3f) gunAt = Compose(gunAt, KickOf(s_kick, s.recoilPitchDegrees, s.recoilBack));
+            if (i == 1 && gun) { rightGun = gunAt; haveRightGun = true; }
             Xform handAt;
             if (i == 1 && gun) handAt = Compose(gunAt, Inverse(LocalOf(tree, bones.weapon)));   // wherever the animation holds it against the gun
             else handAt = Compose(gunAt, HandOnGun(i));
+            // Two hands on the gun: the left swings to where the game's animation holds it, as the hold swings in.
+            const float onGun = i == 0 && haveRightGun && s.twoHandAnimationGrip && s_hold.ok ? s_two.weight : 0.0f;
+            if (onGun > 0) handAt = Blend(handAt, Compose(rightGun, s_hold.inWeapon), onGun);
             static ArmIk s_ik[2];   // [Hands] bFrikArms, this place's own
             PoseArm(tree, arm, i, handAt, body, fold, nullptr, nullptr, &s_ik[i]);
             if (s.fingers && !(i == 1 && held)) PoseFingers(tree, bones, i, hand, kickDt);   // what's in the right hand has the fingers it needs
+            if (onGun > 0) {
+                for (int f = 0; f < 5; ++f)
+                    for (int j = 0; j < 3; ++j) {
+                        const int bone = bones.finger[0][f][j];
+                        if (bone < 0 || !s_hold.fingerOk[f][j]) continue;
+                        Xform finger = LocalOf(tree, bone);
+                        finger.r = m::MatOf(m::Slerp(m::QuatOf(finger.r), m::QuatOf(s_hold.finger[f][j]), onGun));
+                        PutLocal(tree, bone, finger);
+                    }
+            }
+            if (i == 0) {
+                g_leftHandWrote = LocalOf(tree, arm.hand);
+                if (const int index = bones.finger[0][1][0]; index >= 0) g_leftFingerWrote = LocalOf(tree, index);
+                g_leftWrote = true;
+            }
+            if (i == 0 && s.logGrip && s_two.on) {
+                static int s_said = 0;
+                if (++s_said % 120 == 0)
+                    REX::INFO("hands: two hands: the left hand {:.1f} units from its controller's place, {} the game's hold (weight {:.2f})",
+                        m::Length(m::Sub(handAt.t, Compose(gunAt, HandOnGun(0)).t)), onGun > 0 ? "at" : "not at", onGun);
+            }
             g_targets.tracked[i] = true;
             g_targets.hand[i] = handAt;
         }
         fp->UpdateDownwardPass(data, 0);
+        // bLogGrip: where the left hand is drawn against the drawn weapon, against the game's hold it was meant to take.
+        if (s.logGrip && s_two.on && haveRightGun && s_hold.ok && bones.arm[0].hand >= 0) {
+            static int s_said = 0;
+            if (++s_said % 120 == 60) {
+                const Xform onGun = Compose(Inverse(WorldOf(tree, bones.weapon)), WorldOf(tree, bones.arm[0].hand));
+                float turned = 0;
+                for (int c = 0; c < 3; ++c) turned = std::max(turned, m::Length(m::Sub(m::Column(onGun.r, c), m::Column(s_hold.inWeapon.r, c))));
+                REX::INFO("hands: the left hand drawn against the weapon ({:.2f} {:.2f} {:.2f}), {:.2f} units and {:.4f} in its axes from the game's hold",
+                    onGun.t.x, onGun.t.y, onGun.t.z, m::Length(m::Sub(onGun.t, s_hold.inWeapon.t)), turned);
+            }
+        }
         reload::PoseParts(gun ? held : nullptr, weaponNode, g_targets.hand[0], g_targets.hand[1]);
 
         // The laser sight: from the muzzle along the barrel to what it meets, into tracking space for the eyes. And the grab markers, from the game's world the same way.
@@ -861,6 +950,7 @@ namespace ngvr::hands
             if (!a_has[i] || !g_targets.tracked[i] || arm.upper < 0) continue;
             was[i] = m::Length(m::Sub(WorldOf(tree, arm.fore1).t, a_elbow[i]));
             PoseArm(tree, arm, i, g_targets.hand[i], g_armBody, g_armFold, &a_shoulder[i], &a_elbow[i]);   // the same hand, so what it holds stays put
+            if (i == 0) g_leftHandWrote = LocalOf(tree, arm.hand);
             any = true;
         }
         if (!any) return;
