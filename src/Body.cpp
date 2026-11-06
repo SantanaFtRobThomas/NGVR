@@ -335,8 +335,9 @@ namespace ngvr::body
             }
         }
         // The torso leans from the waist to get the neck there, half in each of two bones. The split falls short of the whole turn, by more
-        // the further it leans, so with bFrikPosture's bend it leans again from where the first left it.
+        // the further it leans, so with bFrikPosture's bend it leans again from where the first left it, within what fLeanMostDegrees has left.
         const int leans = s.frikPosture ? 2 : 1;
+        float leaned = 0;   // radians, as asked of the passes so far
         for (int pass = 0; pass < leans && bones.spine1 >= 0 && bones.spine2 >= 0 && bones.neck >= 0 && s.bodyLeanMostDegrees > 0; ++pass) {
             third->UpdateDownwardPass(data, 0);
             const int parent = tree->bone[bones.spine1].parent;
@@ -344,9 +345,10 @@ namespace ngvr::body
                 const hands::Xform spine1 = hands::WorldOf(tree, bones.spine1);
                 const m::Vec3 now3 = m::Sub(hands::WorldOf(tree, bones.neck).t, spine1.t);
                 const m::Vec3 to = m::Sub(hands::Apply(view, neckWanted), spine1.t);
-                const m::Mat3 lean = LeanFrom(now3, to, m::Rad(s.bodyLeanMostDegrees));
-                const m::Vec3 leaned = m::Mul(lean, now3);
-                const m::Mat3 half = HalfWay(now3, leaned);
+                const m::Mat3 lean = LeanFrom(now3, to, std::max(m::Rad(s.bodyLeanMostDegrees) - leaned, 0.0f));
+                const m::Vec3 after = m::Mul(lean, now3);
+                leaned += std::acos(std::clamp(m::Dot(m::Normalized(now3), m::Normalized(after)), -1.0f, 1.0f));
+                const m::Mat3 half = HalfWay(now3, after);
                 hands::Xform new1 = spine1;
                 new1.r = m::Mul(half, spine1.r);
                 hands::PutLocal(tree, bones.spine1, hands::Compose(hands::Inverse(hands::WorldOf(tree, parent)), new1));
