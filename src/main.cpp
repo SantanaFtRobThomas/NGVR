@@ -74,6 +74,19 @@ namespace
         REX::INFO("pipboy: its screen effect is off ([Pipboy] bScreenEffects=0)");
     }
 
+    // [UI] bHideCrosshair. The game's own switch, the Display menu's Crosshair: a pref named plain "bCrosshairEnabled", with no section
+    // (found by listing INIPrefSettingCollection at load). Off, the HUD draws no crosshair and still shows the loot list and prompts.
+    // Cutting the crosshair's rectangle from the overlay ([HandHud]) missed it whenever it moved out of the rectangle read last.
+    void ApplyCrosshair()
+    {
+        if (!ngvr::GetSettings().hideCrosshair) return;
+        auto* setting = RE::GetINISetting("bCrosshairEnabled");
+        if (!setting) { REX::WARN("crosshair: bCrosshairEnabled not found; [UI] bHideCrosshair is ignored"); return; }
+        ngvr::hands::KeepOutOfPrefs(setting);
+        setting->SetBinary(false);
+        REX::INFO("crosshair: off ([UI] bHideCrosshair)");
+    }
+
     void OnMessage(F4SE::MessagingInterface::Message* a_msg)
     {
         switch (a_msg->type) {
@@ -91,6 +104,7 @@ namespace
             if (rd) ngvr::dlss::OnDevice(reinterpret_cast<ID3D11Device*>(rd->device), reinterpret_cast<void**>(const_cast<decltype(rd->renderWindow[0].swapChain)*>(&rd->renderWindow[0].swapChain)));
             ApplyGameSettings();
             ApplyPipboyEffects();
+            ApplyCrosshair();
             ngvr::hands::OnGameData();
             ngvr::melee::InstallHooks();
             ngvr::workshop::OnGameData();

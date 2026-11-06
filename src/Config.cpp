@@ -25,7 +25,7 @@ namespace ngvr
             "Hands.bEnabled", "Hands.bViewRecoil", "Input.bEnabled", "Laser.bEnabled", "Menu.fFontSize", "Menu.iPixelsHigh", "Menu.iPixelsWide", "Menu.sFonts", "Pipboy.bScreenEffects", "Pipboy.fScreenScale",
             "Reload.bEnabled", "Stereo.bAmbientOcclusion", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
             "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bScreenSpaceReflections", "Stereo.bZPrePass",
-            "Stereo.fRenderScale", "Stereo.iEyeHeight", "Stereo.iEyeWidth", "UI.bNoMenuBlur", "UI.bUiOwnDepth", "UI.fUiMipBias", "UI.iUiWidth",
+            "Stereo.fRenderScale", "Stereo.iEyeHeight", "Stereo.iEyeWidth", "UI.bHideCrosshair", "UI.bNoMenuBlur", "UI.bUiOwnDepth", "UI.fUiMipBias", "UI.iUiWidth",
             "VR.bEnabled", "VR.bRequireHeadset", "VR.sBackend", "Workshop.bLog", "Workshop.bNoObjectLimit",
         };
 
@@ -412,6 +412,7 @@ namespace ngvr
             s.hudLayers = intList(r.getString("UI", "sHudLayers", "18"));
             s.freshLayers = r.getBool("UI", "bFreshLayers", s.freshLayers);
             s.noMenuBlur = r.getBool("UI", "bNoMenuBlur", s.noMenuBlur);
+            s.hideCrosshair = r.getBool("UI", "bHideCrosshair", s.hideCrosshair);
             s.workshopNoObjectLimit = r.getBool("Workshop", "bNoObjectLimit", s.workshopNoObjectLimit);
             s.workshopLog = r.getBool("Workshop", "bLog", s.workshopLog);
             s.noBackdropMenus = r.getString("UI", "sNoBackdropMenus", s.noBackdropMenus);

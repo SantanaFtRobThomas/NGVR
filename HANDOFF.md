@@ -557,6 +557,14 @@ What the movie has, in stage units: `LeftMeters_mc`: `HPMeter_mc` (61 644 237 37
 The bars fade at full, so `sAlwaysOn` sets `visible` and `alpha` on them at each reading. The game only fills HP's bar at the first change in health
 (`MeterBar_mc.Percent` reads 0, against AP's 1), so `bFillHealthBar` sets it from the player's values while it reads 0. Mount values are NVVR's and untested here on real controllers.
 
+**The crosshair (`[UI] bHideCrosshair`, 2026-11-06, the user: "Occasionally, the game's crosshair shows").** The `Crosshair` piece cut its rectangle from the
+overlay, read four times a second, so a crosshair that moved or grew between readings, or came with a menu on the panel, showed: a small green dot, also in the
+user's F10s. Now the game draws none: its own Display switch, a pref named plain `bCrosshairEnabled` with no section (`bCrosshairEnabled:Main` isn't found;
+listing `INIPrefSettingCollection` at load found it, beside `fCrosshairAlphaPercent:Interface` in the INI collection), set off at load and kept out of
+`Fallout4Prefs.ini`, which still says 1 after a run. Proof, the flat picture's centre: the dot in `cx1`, none in `cx7` with the switch and none in `cx3` with
+the pref set by `sGameSettings`. With it off the brahmin corpse's loot list still shows, with its A and X hints (`cx6`). The bare activation prompt wasn't
+in view in any run (`cx4`, `cx5`), as before, so that it shows is inferred.
+
 ### The body (`Body.cpp`, `BodyLogic.h`, `BoneTree.cpp`, `[Body]`)
 
 The third-person model (`player->Get3D(false)`) is your body. In first person the game culls it and stops running its animation graph, so its bones stay as last posed, and everything here poses them by hand. `body::Update` runs on the render thread after `hands::Update`, which it takes the head, gaze and hands from (`hands::LastTargets()`). 0.09 ms a frame on average, 0.26 at most, measured with `bDumpBody=1`.

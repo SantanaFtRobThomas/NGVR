@@ -295,6 +295,7 @@ namespace ngvr
         std::vector<int> hudLayers{ 18 };   // the render targets holding the Scaleform layers
         std::string noBackdropMenus = "DialogueMenu";   // menus that keep the world behind them clear of the panel's backdrop
         bool        noMenuBlur = true;     // the world stays sharp behind menus
+        bool        hideCrosshair = true;  // the game's crosshair off (its own bCrosshairEnabled): the gun and the laser are the aim
         bool        workshopNoObjectLimit = true;   // settlements have no object limit: the budget always reads empty
         bool        workshopLog = false;   // log workshop mode, what's placed and the budget meter, for tests
         bool        freshLayers = true;    // clear those layers every frame, so what closed doesn't stay in them
