@@ -287,6 +287,14 @@ namespace ngvr
             s.reloadHeldForward = r.getFloat("Reload", "fHeldForwardUnits", s.reloadHeldForward);
             s.reloadHeldCurl = std::clamp(r.getFloat("Reload", "fHeldCurl", s.reloadHeldCurl), 0.0f, 1.0f);
             s.reloadLearnedHolds = r.getBool("Reload", "bLearnedHolds", s.reloadLearnedHolds);
+            s.reloadCollide = r.getBool("Reload", "bCollide", s.reloadCollide);
+            s.reloadGunRadius = std::max(0.0f, r.getFloat("Reload", "fGunRadiusUnits", s.reloadGunRadius));
+            s.reloadGripRadius = std::max(0.0f, r.getFloat("Reload", "fGripRadiusUnits", s.reloadGripRadius));
+            s.reloadMagazineRadius = std::max(0.0f, r.getFloat("Reload", "fMagazineRadiusUnits", s.reloadMagazineRadius));
+            s.reloadWellCatch = std::max(0.0f, r.getFloat("Reload", "fWellCatchUnits", s.reloadWellCatch));
+            s.reloadWellAlignDegrees = std::clamp(r.getFloat("Reload", "fWellAlignDegrees", s.reloadWellAlignDegrees), 0.0f, 85.0f);
+            s.reloadSeatCm = std::max(0.0f, r.getFloat("Reload", "fSeatCm", s.reloadSeatCm));
+            s.reloadMagazineLength = std::max(0.0f, r.getFloat("Reload", "fMagazineLengthUnits", s.reloadMagazineLength));
             s.reloadSlideReachCm = r.getFloat("Reload", "fSlideReachCm", s.reloadSlideReachCm);
             s.reloadSlideGraceSeconds = r.getFloat("Reload", "fSlideGraceSeconds", s.reloadSlideGraceSeconds);
             s.reloadSlideTravelCm = r.getFloat("Reload", "fSlideTravelCm", s.reloadSlideTravelCm);

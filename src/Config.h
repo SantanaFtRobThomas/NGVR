@@ -217,6 +217,14 @@ namespace ngvr
         float       reloadHeldForward = 0.0f;     // and this many forward
         float       reloadHeldCurl = 0.8f;        // with bHeldInGrip: the left hand's fingers at least this closed while it holds one
         bool        reloadLearnedHolds = true;    // with bHeldInGrip: a hold saved for the weapon by the adjust mode moves it from there
+        bool        reloadCollide = true;         // a held magazine can't go through the gun, and goes in only by the well (WellLogic.h)
+        float       reloadGunRadius = 1.5f;       // with bCollide, in units: round the slide and barrel's line
+        float       reloadGripRadius = 1.5f;      // round the line a seated magazine fills
+        float       reloadMagazineRadius = 0.5f;  // round the held magazine's own line
+        float       reloadWellCatch = 2.0f;       // how near the well's line its top is taken in, from the mouth; twice that keeps it there
+        float       reloadWellAlignDegrees = 20;  // how far from the well's line it may be turned and go in; twice that once in
+        float       reloadSeatCm = 2;             // with bCollide: up the well, it seats this near home, in place of fInsertCm
+        float       reloadMagazineLength = 0;     // units, its top to its bottom; 0: from its bound
         float       reloadSlideReachCm = 20;      // how near the slide the palm takes it
         float       reloadSlideGraceSeconds = 0.4f;   // how long before reaching it the grip can have been pressed
         float       reloadSlideTravelCm = 4;      // how far the slide moves

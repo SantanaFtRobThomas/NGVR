@@ -854,6 +854,18 @@ Tap right A with nothing to activate and the magazine drops out. A round in the 
 
 `NGVR-Weapons.ini` wasn't in the user's install; the test made it and the script removed it after (copies in `shots/t/mh3-Weapons.ini`).
 
+**The magazine against the gun** (`bCollide`, on, `WellLogic.h`, tested in `WellTests.cpp`). The user asked for the magazine and the gun to collide. Two keyframed bodies in Havok don't push each other, so it's geometry, in the gun's frame. The gun is two capsules: one round the line a seated magazine fills, its top at `WeaponMagazine`'s place and down its own -z (the 10mm's axes lean back 27 degrees with the grip, run `mh4`), as long as the magazine (its bound's radius, 8 units on the 10mm); and one round `WeaponLine`, the slide and barrel. The held magazine is a capsule down its own -z from its top. It's pushed out of both, or, lined up within `fWellAlignDegrees` and within `fWellCatchUnits` of the well's line, it goes up that line and nowhere else, straightening as it goes in, and seats `fSeatCm` from home instead of `fInsertCm` from the well. The game's thread works it out for the rules and keeps what it gave (`well::Memory`), and the render thread draws with that memory and its own newer hands. The memory keeps the way in to the mouth: it's taken in only if it was in the well or below the mouth the frame before. It also keeps the side: a magazine pushed at the grip stays on the side it came from, and a hand that crosses up to twice the reach past the line in one step doesn't take it through. The capsule is round, so a magazine pressed at its middle slides round it towards the hand. Only the magazine moves; the hand stays on its controller.
+
+| Run | Collision | What | Result |
+|---|---|---|---|
+| `wc2` | on | from 10 cm under the well up into it, then home | "into the well, 2.6 up it, 0.4 off its line"; "seated 0.1 cm from the well" |
+| `wc1` | on | the same, stopping 3.7 cm short | in the well, not seated; let go, it drops |
+| `wc3`, `wc5`, `wc7` | on | from 7 cm beside the grip onto the well's line | pushed 2.0 units, not taken in, no seat |
+| `wc4` | off | the same | "seated 7.9 cm from the well", through the grip's side |
+| `wc7` / `wc8` | on / off | the same, the drawn magazine read back from its node after the update | on the line: 2.0 off it against 0.4; 3 cm past: 2.2 both |
+
+The stills of the side runs don't show it: from the eye, both hands hide the magazine there. Not done: pinning the side. The through-guard is proven in the tests; in the game (`wc7`) a hand held still on the well's line from the side left the magazine 2.0 off it, and its push turned round the capsule frame by frame, so after a long press it can come out on the far side. Keeping the first contact's direction in `well::Memory` would pin it. Also not done: the hand stopping with the magazine, the right hand as something in the way, guns whose magazine isn't `WeaponMagazine` with a top at its origin, and anything but the 10mm.
+
 **Stopping the game's reload.** Six places start one for the player. Each is a call-site hook that returns without calling through while the gun in hand is taken by hand:
 
 | Site | In | When |
