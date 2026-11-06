@@ -185,10 +185,40 @@ and the brief's reason for working from the base game is that popular mods work.
    nobody can see it. By the same arithmetic that depth is roughly 40 to 80 m at this resolution. Everything nearer is
    still drawn twice, so the saving depends on how much of the cost lies past it, which has not been measured.
 
-## Still to measure
+## Measured: the warp, 2026-11-06
 
-- An offline warp test: dump one eye's raw depth, synthesise the other eye in a script, compare with the real
-  other eye, and count the disoccluded pixels, including a scene with something close to the camera.
+`[Debug] bDumpDepth=1` dumps each eye's colour before the HUD, the main depth and the camera; `tools/warpeye.py` takes
+each right-eye pixel's surface from the right eye's own depth, finds it in the left eye, and sorts it. That is the
+best case for a warp, which would only have the left eye's depth. Run `warpB`: Sanctuary, fake headset with the Quest
+2's frustum, 3149x3432 per eye, DLSS off, a hand in view and no gun drawn.
+
+| Right-eye pixels | Share |
+|---|---|
+| Sky | 38.0% |
+| Outside the left eye's picture: a strip down the right eye's outer edge | 5.75% |
+| Hidden from the left eye, the holes | 1.56% |
+| Seen by the left eye | 54.6% |
+
+Where seen, the warped colour is off by 5.7 of 255 on average; 3.5% of those pixels by more than 32. The warp lines
+up to about half a pixel: on stones and the kerb the error is 1.8 to 2.3, falling to 1.0 to 1.5 with a shift of
+half a pixel, unexplained. Holes by distance: 2.3% of what is 1 to 3 m away, 4.2% at 3 to 10 m, about 1.3% beyond.
+
+What it shows:
+
+- **The hands and gun have no usable depth.** The game draws first-person geometry squashed just past the near
+  plane, about 0.0095, which reads as 4 cm. A warp can't place them, and the left eye never drew the world behind
+  them, so the band beside a raised gun is a hole in full. First person would have to be drawn per eye.
+- **The outer strip is the frustums not overlapping.** The Quest 2's eyes look outward, so 5.75% of the right eye
+  is nowhere in the left. It has to be drawn: a wider left eye or a strip of its own.
+- **Grass disagrees between the eyes beyond the warp's error:** 10 of 255 at 3 m against 2 on stone. Whether that is
+  thin blades aliasing differently in each eye or blades hiding each other isn't settled.
+- **The world past the hands warps well.** In this scene the true holes are under 2%.
+
+The gross saving at 3149x3432 with DLSS Quality is the right eye's world, image and DLSS stages, 7.3 ms of a 15.7 ms
+frame (gpu12). Less a wider left eye, first person per eye, the warp pass and hole filling, an estimate of 5 to 6 ms
+net, not measured. That is still more than foveation could take from the 7 ms of world stages.
+
+Not measured: a gun raised, an interior, motion.
 
 ## Sources
 
