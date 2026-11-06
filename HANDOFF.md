@@ -586,9 +586,9 @@ To test: `sLoadedCommands=fw 2B52A; player.placeatme 1D9046` (`153392` for raide
 
 **Two hands.** `[Hands] bTwoHand`. The left grip, pressed with the left palm within `fTwoHandReachMetres` of the barrel, takes hold of that point of the barrel. The gun then turns about the right hand the least it can to keep the point in the left palm, so the right hand's roll stays. Shots and the activate ray follow it, since `HeldByTwo` is applied to them all. While the left hand is near the barrel its grip doesn't go to the game, or it would open VATS. Hands further apart than `fTwoHandLetGoMetres` let go. `bTwoHandToggle` makes it press on, press off.
 
-To test: draw with a trigger pull first, since `player.equipitem` doesn't draw, and a grip pressed before that goes to the game and opens VATS. `th3` in the session's scratchpad: rifle level, left hand 25 cm along the barrel, `L4`, then move the left hand: the gun followed it left and up, a shot went where it pointed, and letting go returned it.
+To test: draw with a trigger pull first, since `player.equipitem` doesn't draw, and a grip pressed before that goes to the game, which opened VATS while the left grip was LB. `th3` in the session's scratchpad: rifle level, left hand 25 cm along the barrel, `L4`, then move the left hand: the gun followed it left and up, a shot went where it pointed, and letting go returned it.
 
-**VATS in the headset is untouched.** The left grip away from a gun still opens it, and it shows a bright picture with its HUD on a grey panel and a long green line. The grip will be wanted for grabbing, so VATS needs another button before grabbing lands.
+**VATS has no button.** The left grip was LB, which is VATS in play, so it opened VATS whenever nothing was in reach. The user asked for that to stop (2026-11-06), so `sLeftGrip` is `None` by default, and VATS waits for its own design. When it last opened in the headset it showed a bright picture with its HUD on a grey panel and a long green line. LB's other jobs go with it, read from the control map embedded in the exe, whose contexts are numbered by the blank lines between them (VATS's own `Cancel` lands in context 13, `kVATS`, and `PrevPerk` in 23, `kLevelUpMenuPrevNext`): `LShoulder` in workshop mode (16), `PrevPage` in a book (8), `PrevPerk` in the level-up menu (23) and `LShoulder` for the virtual controller (3). The menus on the panel use the mouse, so they never saw it.
 
 ### Hands in the physics world (phase 6, `Physics.cpp`, `PhysicsLogic.h`, `[Physics]`)
 
@@ -649,7 +649,7 @@ Letting go sets the velocity either way: the thing's average over `fThrowSeconds
 
 **Its cost.** Boston Common with a search every 6 frames for each hand: on 8.71, 8.74, 8.71; off 8.76, 8.68, 8.75; on again 8.68, 8.78, 8.77 ms a frame. Nothing to tell apart.
 
-**The grip's press.** `OwnsGrip` tells `Input.cpp` to keep the press from the game. It has to know before the press, or the game would see the first frame of it, so each hand looks for something every `iScanFrames`. The rest of the time the grip does what `[Input]` says, so the left grip is still VATS away from anything loose. A left hand on a gun's barrel is the two-handed grip, which wins. A right hand with a weapon out doesn't grab.
+**The grip's press.** `OwnsGrip` tells `Input.cpp` to keep the press from the game. It has to know before the press, or the game would see the first frame of it, so each hand looks for something every `iScanFrames`. The rest of the time the grip does what `[Input]` says, which for the left grip is nothing by default. A left hand on a gun's barrel is the two-handed grip, which wins. A right hand with a weapon out doesn't grab.
 
 **Proof.** Six teddy bears, in the log (`physics: form` for all six, `grab:` for the held one):
 

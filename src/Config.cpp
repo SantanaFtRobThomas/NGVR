@@ -418,7 +418,7 @@ namespace ngvr
             s.snapTurnThreshold = r.getFloat("Input", "fSnapTurnThreshold", s.snapTurnThreshold);
             // VR control -> gamepad button. The order matches Input.cpp's kControls.
             static const char* controls[12]{ "sRightTrigger", "sLeftTrigger", "sRightGrip", "sLeftGrip", "sRightA", "sRightB", "sLeftA", "sLeftB", "sRightStickClick", "sLeftStickClick", "sRightMenu", "sLeftMenu" };
-            static const char* defaults[12]{ "RT", "LT", "RB", "LB", "A", "B", "X", "Y", "RS", "LS", "None", "Start" };
+            static const char* defaults[12]{ "RT", "LT", "RB", "None", "A", "B", "X", "Y", "RS", "LS", "None", "Start" };
             for (int i = 0; i < 12; ++i) s.map[i] = config::lower(r.getString("Input", controls[i], defaults[i]));
             s.mirror = config::lower(r.getString("Window", "sMirror", s.mirror));
             s.untieSpeedFromFPS = r.getBool("Game", "bUntieSpeedFromFPS", s.untieSpeedFromFPS);
