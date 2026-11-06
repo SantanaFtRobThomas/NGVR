@@ -1106,6 +1106,27 @@ The settings that didn't move may only take effect at the renderer's start, whic
 
 **SteamVR left running skews fake-headset runs.** With SteamVR, its compositor and ALVR still up after a headset session, the same DLSS Quality K run at 3149x3432 read 19.68 ms against 15.73 to 15.98 without them, and DLSS itself 4.6 ms an eye against 3.64. The compositor and encoder take GPU time between NGVR's timestamps. Close them before measuring, and compare only runs made under the same conditions.
 
+**Drawing only part of the second eye, measured 2026-11-06 (`[Debug] fMaskRightEye`).** The idea is Oculus's stereo shading reprojection: borrow the left eye's colour wherever the right eye sees the same surface, and shade only the rest. The test puts the near plane over the inner 90% of the right eye's depth right after the game clears it, by a CopyResource from a texture made once, so no pipeline state is touched. Odd GPU timer windows are masked, so both states share the same conditions: run `maskA`, 3149x3432, DLSS Quality K, SteamVR still running, which inflates every figure by about a quarter. Mean of four windows each, right eye, ms:
+
+| Stage | Unmasked | Masked 90% |
+|---|---|---|
+| p.6cd0a | 0.23 | 0.01 |
+| p.6cd0b, the G-buffer | 1.74 | 0.59 |
+| forward | 0.59 | 0.19 |
+| s4de0 | 0.13 | 0.08 |
+| s4130 | 0.32 | 0.30 |
+| lights | 0.59 | 1.22 |
+| composite | 0.59 | 0.72 |
+| setup, which holds the mask's copy | 0 | 0.33 |
+| world, whole | 4.25 | 3.46 |
+| image | 0.61 | 0.33 |
+
+- The model draws skip cleanly: about 1.8 ms gone at 90%, about 1.45 without SteamVR's share.
+- Lights, composite and s4130 don't skip pixels by depth. Lights and composite got dearer, probably because every masked pixel reads as being at the near plane. A real version would keep the right eye's true depth there, so they'd cost what they do now: to save them they'd need a stencil test, or a change to their shaders.
+- The masked area showed the left eye's G-buffer, relit from the right eye: the G-buffer isn't cleared between the eyes.
+- Unexplained: the left eye's world read 0.3 ms slower in masked windows, and the right eye's image stage 0.28 faster.
+- The game clears the main depth once per eye with depth and stencil (flags 3), then the stencil alone (flags 2).
+
 **A self-built DXVK, for foveation (VRS).** Proton Experimental's DXVK is upstream v3.1.1-97-ga78a467c, commit a78a467cadb22bee928904290cf8e7921b121851. Built outside this repo, in `~/dxvk-ngvr`, with MinGW (Fedora's `mingw64-gcc-c++`, GCC 16.2.1), meson 1.11.2 and glslang, 64-bit only:
 
     git clone https://github.com/doitsujin/dxvk.git src && cd src && git checkout a78a467cadb22bee928904290cf8e7921b121851 && git submodule update --init --recursive

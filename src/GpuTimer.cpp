@@ -12,6 +12,7 @@ namespace ngvr::gputimer
     namespace
     {
         constexpr int kRing = 8;
+        int g_windows = 0;
         constexpr const char* kNames[kMarkCount]{ "start", "world L", "image L", "dlss L", "copy L", "world R", "image R", "dlss R", "copy R" };
         constexpr int kMaxStageMarks = 32;
         struct Frame
@@ -64,7 +65,7 @@ namespace ngvr::gputimer
             if (++g_count < 600) return;
             std::string line;
             for (int i = 1; i < kMarkCount; ++i) { line += std::format(" {} {:.2f}", kNames[i], g_sum[i] / g_count); g_sum[i] = 0; }
-            REX::INFO("gpu: {:.2f} ms a frame over {} frames:{}{}", g_total / g_count, g_count, line, g_disjoint ? std::format("; {} disjoint", g_disjoint) : std::string{});
+            REX::INFO("gpu: {:.2f} ms a frame over {} frames, window {}:{}{}", g_total / g_count, g_count, g_windows, line, g_disjoint ? std::format("; {} disjoint", g_disjoint) : std::string{});
             for (int e = 0; e < 2; ++e) {
                 if (g_stageMarks[e] < 2) continue;
                 std::string stages;
@@ -75,8 +76,11 @@ namespace ngvr::gputimer
                 REX::INFO("gpu: {} eye by stage:{}", e == 0 ? "left" : "right", stages);
             }
             g_total = 0; g_count = 0; g_disjoint = 0;
+            ++g_windows;
         }
     }
+
+    int Windows() { return g_windows; }
 
     void Init(ID3D11Device* a_device, ID3D11DeviceContext* a_context)
     {

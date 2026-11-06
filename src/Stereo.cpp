@@ -492,6 +492,9 @@ namespace ngvr
         std::uint64_t    g_pollsAtWorldStart = 0;
         std::uint64_t    g_cameraUpdatesAtWorldStart = 0;
         int              g_eyeIndex = 0;
+        bool g_maskHooked = false;    // [Debug] fMaskRightEye: ClearDepthStencilView is hooked
+        bool g_maskThisEye = false;   // the right eye's world render, in a masked window
+        int g_maskClears = 0;         // clears of the main depth seen in this eye
         std::chrono::steady_clock::time_point g_tImageStart{};
         RE::NiTransform  g_headLocal;              // the camera root's transform before the eyes were applied
         RE::NiFrustum    g_headFrustum;
@@ -1078,7 +1081,11 @@ namespace ngvr
             g_secondBeginMs = Ms(tBegin, std::chrono::steady_clock::now());
             if (useDlss) SetEyeJitter(1, eyeW, eyeH);
             g_skipSunShadows = g_shareSunShadows;
+            g_maskThisEye = g_maskHooked && gputimer::Windows() % 2 == 1;
+            g_maskClears = 0;
             (*g_renderHook)();
+            if (g_maskThisEye && g_maskClears != 1) { static int s_warned = 0; if (s_warned++ < 3) REX::WARN("mask: the right eye cleared the main depth {} times, where 1 was expected", g_maskClears); }
+            g_maskThisEye = false;
             g_skipSunShadows = g_shareSunShadows = false;
             gputimer::Stamp(gputimer::kWorldR);
             pixeltrace::EyeEnd(1);
@@ -1783,6 +1790,72 @@ namespace ngvr
             if (!a_on) s_done = true;
         }
         void StageEyeEnd(int a_eye) { g_stageAfterMs[a_eye] += Ms(g_stageEyeMark, std::chrono::steady_clock::now()); }
+
+        // [Debug] fMaskRightEye: after the game clears the main depth in the right eye's world render, a copy puts the near plane over the
+        // mask, so the world's depth-tested draws skip it. No pipeline state is touched: it's a CopyResource from a texture made once.
+        using ClearDsvFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11DepthStencilView*, UINT, FLOAT, UINT8);
+        ClearDsvFn g_clearDsvOld = nullptr;
+        ID3D11Texture2D* g_maskDepth = nullptr;
+        D3D11_TEXTURE2D_DESC g_maskDesc{};
+        ID3D11Texture2D* MainDepthTexture()
+        {
+            auto* rd = RE::BSGraphics::GetRendererData();
+            auto* manager = RE::BSGraphics::RenderTargetManager::GetSingleton();
+            if (!rd || !manager) return nullptr;
+            const auto slot = manager->GetDepthStencilTargetPlatformID(static_cast<std::size_t>(RE::BSGraphics::DepthStencilTargetID::kMain));
+            return slot < std::size(rd->depthStencilTargets) ? reinterpret_cast<ID3D11Texture2D*>(rd->depthStencilTargets[slot].texture) : nullptr;
+        }
+        bool MakeMaskDepth(ID3D11Texture2D* a_like)
+        {
+            D3D11_TEXTURE2D_DESC d{};
+            a_like->GetDesc(&d);
+            if (g_maskDepth && d.Width == g_maskDesc.Width && d.Height == g_maskDesc.Height && d.Format == g_maskDesc.Format) return true;
+            if (g_maskDepth) { g_maskDepth->Release(); g_maskDepth = nullptr; }
+            if (d.Format != DXGI_FORMAT_R24G8_TYPELESS) { REX::WARN("mask: the main depth is format {}, only R24G8 is handled", static_cast<int>(d.Format)); return false; }
+            auto* staging = CloneLike(a_like, 0, D3D11_USAGE_STAGING, D3D11_CPU_ACCESS_WRITE);
+            if (!staging) return false;
+            D3D11_MAPPED_SUBRESOURCE m{};
+            if (FAILED(g_context->Map(staging, 0, D3D11_MAP_WRITE, 0, &m))) { staging->Release(); return false; }
+            const UINT masked = static_cast<UINT>(std::clamp(GetSettings().maskRightEye, 0.0f, 1.0f) * static_cast<float>(d.Width));
+            for (UINT y = 0; y < d.Height; ++y) {
+                auto* row = reinterpret_cast<std::uint32_t*>(static_cast<std::uint8_t*>(m.pData) + static_cast<std::size_t>(y) * m.RowPitch);
+                for (UINT x = 0; x < d.Width; ++x) row[x] = x < masked ? 0u : 0x00ffffffu;   // depth 0 at the near plane, else 1 as the clear leaves it; stencil 0
+            }
+            g_context->Unmap(staging, 0);
+            g_maskDepth = CloneLike(a_like, 0, D3D11_USAGE_DEFAULT, 0);
+            if (g_maskDepth) g_context->CopyResource(g_maskDepth, staging);
+            staging->Release();
+            g_maskDesc = d;
+            REX::INFO("mask: {}x{}, the first {} columns at the near plane", d.Width, d.Height, masked);
+            return g_maskDepth != nullptr;
+        }
+        void STDMETHODCALLTYPE HookedClearDsv(ID3D11DeviceContext* a_ctx, ID3D11DepthStencilView* a_dsv, UINT a_flags, FLOAT a_depth, UINT8 a_stencil)
+        {
+            g_clearDsvOld(a_ctx, a_dsv, a_flags, a_depth, a_stencil);
+            if (!g_maskThisEye || !a_dsv || a_ctx != g_context) return;
+            ID3D11Resource* res = nullptr;
+            a_dsv->GetResource(&res);
+            auto* const main = MainDepthTexture();
+            const bool isMain = res && res == main;
+            if (res) res->Release();
+            if (!isMain) return;
+            static int s_logged = 0;
+            if (s_logged < 4) { ++s_logged; REX::INFO("mask: right eye cleared the main depth (clear {} this eye), flags {} depth {} stencil {}", g_maskClears + 1, a_flags, a_depth, a_stencil); }
+            if (!(a_flags & D3D11_CLEAR_DEPTH)) return;   // 1.11.240 clears the stencil alone a second time, which leaves the mask
+            if (g_maskClears++ == 0 && MakeMaskDepth(main)) g_context->CopyResource(main, g_maskDepth);
+        }
+        void InstallClearDsvHook()
+        {
+            auto** vtable = *reinterpret_cast<void***>(g_context);
+            std::uint32_t oldProtect = 0;
+            if (!REX::W32::VirtualProtect(&vtable[53], sizeof(void*), 0x04 /*PAGE_READWRITE*/, &oldProtect)) { REX::ERROR("mask: can't hook ClearDepthStencilView"); return; }
+            g_clearDsvOld = reinterpret_cast<ClearDsvFn>(vtable[53]);
+            vtable[53] = reinterpret_cast<void*>(&HookedClearDsv);
+            REX::W32::VirtualProtect(&vtable[53], sizeof(void*), oldProtect, &oldProtect);
+            g_maskHooked = true;
+            REX::INFO("mask: [Debug] fMaskRightEye {}: the right eye's world is masked in odd GPU timer windows", GetSettings().maskRightEye);
+        }
+
         void InstallDrawHooks();
         void InstallUiBindTrace()
         {
@@ -1950,6 +2023,7 @@ namespace ngvr
         if (GetSettings().traceStages) InstallStageTrace();
         if (GetSettings().traceUiBinds) InstallUiBindTrace();
         if (GetSettings().traceGpu) gputimer::Init(g_device, g_context);
+        if (GetSettings().maskRightEye > 0.0f && GetSettings().traceGpu) InstallClearDsvHook();
         threadtrace::Install(g_context);
         pixeltrace::Install(g_device, g_context);
         if (!GetSettings().zPrePass) InstallNoZPrepass();   // after the trace, so bTraceDepth sees the state that's really set

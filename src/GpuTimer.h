@@ -13,4 +13,6 @@ namespace ngvr::gputimer
     void Stamp(Mark a_mark);   // kStart opens a frame, kCopyR closes it and logs every 600 frames
     // With [Debug] bTraceStages too: a named mark inside an eye's world render, and the log gives the time from each mark to the next, in the order they came.
     void StageStamp(int a_eye, const char* a_name);
+    // How many 600-frame windows have been logged. [Debug] fMaskRightEye uses it to switch its mask on in every other window.
+    int Windows();
 }

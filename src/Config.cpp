@@ -458,6 +458,7 @@ namespace ngvr
             s.skipStage = r.getString("Debug", "sSkipStage", s.skipStage);
             s.pixelTrace = r.getString("Debug", "sPixelTrace", s.pixelTrace);
             s.traceGpu = r.getBool("Debug", "bTraceGpu", s.traceGpu);
+            s.maskRightEye = r.getFloat("Debug", "fMaskRightEye", s.maskRightEye);
             s.traceUiBinds = r.getBool("Debug", "bTraceUiBinds", s.traceUiBinds);
             s.uiOwnDepth = r.getBool("UI", "bUiOwnDepth", s.uiOwnDepth);
             s.dlss = r.getBool("DLSS", "bEnable", s.dlss);
