@@ -229,6 +229,14 @@ namespace ngvr::menu
         return std::clamp(std::round((a_standingEyes - a_seatedEyes) * 100.0f) / 100.0f, 0.0f, 1.5f);
     }
 
+    // The settings the Calibrate page measures, steps or needs, by name: tested to be in NGVR.ini, as the Quick page's are.
+    struct Named
+    {
+        std::string_view section, key;
+    };
+    inline constexpr Named kCalibrated[]{ { "Body", "fScale" }, { "Body", "bEnabled" }, { "Camera", "fHeightOffset" },
+        { "Camera", "bHeightFromHeadset" }, { "Hands", "fArmScale" }, { "Camera", "fWorldScale" } };
+
     // A step of a calibration button, kept within a_least and a_most and to the thousandth, so steps of 0.02 don't drift.
     inline float Stepped(float a_value, float a_step, float a_least, float a_most)
     {

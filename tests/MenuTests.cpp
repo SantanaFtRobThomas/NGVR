@@ -160,6 +160,10 @@ int main()
             CHECK(!t.label.empty() && !t.help.empty());
         }
         CHECK(v.find("Menu", "bEnabled") && *v.find("Menu", "bEnabled") == "0");
+        for (const auto& c : kCalibrated) {   // and every setting the Calibrate page names
+            if (!v.find(c.section, c.key)) std::printf("missing [%.*s] %.*s\n", static_cast<int>(c.section.size()), c.section.data(), static_cast<int>(c.key.size()), c.key.data());
+            CHECK(v.find(c.section, c.key) != nullptr);
+        }
         for (const auto& r : kRelations) {   // and every setting a relation names is in it too
             if (!v.find(r.otherSection, r.otherKey)) std::printf("missing [%.*s] %.*s\n", static_cast<int>(r.otherSection.size()), r.otherSection.data(), static_cast<int>(r.otherKey.size()), r.otherKey.data());
             CHECK(v.find(r.section, r.key) && v.find(r.otherSection, r.otherKey));
