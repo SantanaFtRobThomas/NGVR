@@ -7,6 +7,7 @@
 #include "GameState.h"
 
 #include "BodyLogic.h"
+#include "PostureLogic.h"
 #include "BoneTree.h"
 #include "Camera.h"
 #include "Config.h"
@@ -33,6 +34,7 @@ namespace ngvr::body
             int spine1 = -1, spine2 = -1, neck = -1, head = -1;
             hands::Xform spine1Rest, spine2Rest, headRest;
             m::Vec3 neckOnRoot;
+            m::Vec3 spineToNeck{};        // SPINE1 to the neck at rest, on the root, in the model's units: what [Body] bFrikPosture pitches about
             hands::Xform footOnRoot[2];   // where each foot stands, on the root
             bool legs = false;
         };
@@ -67,6 +69,7 @@ namespace ngvr::body
                 s.spine2Rest = hands::LocalOf(a_tree, s.spine2);
                 if (s.head >= 0) s.headRest = hands::LocalOf(a_tree, s.head);
                 s.neckOnRoot = hands::Apply(hands::Inverse(hands::ToXform(a_third->world)), hands::WorldOf(a_tree, s.neck).t);
+                s.spineToNeck = m::Sub(s.neckOnRoot, hands::Apply(hands::Inverse(hands::ToXform(a_third->world)), hands::WorldOf(a_tree, s.spine1).t));
             }
             const auto bone = [&](const char* a_name) { const int i = hands::FindBone(a_tree, a_name); return i < 0 ? hands::Xform{} : hands::WorldOf(a_tree, i); };
             const auto ground = a_third->world.translate;
@@ -263,6 +266,8 @@ namespace ngvr::body
         const hands::Xform root = hands::Compose(view, placed);
         hands::FromXform(third->parent ? hands::Compose(hands::Inverse(hands::ToXform(third->parent->world)), root) : root, third->local);
         RE::NiUpdateData data;
+        float postureDrop = 0, posturePitch = 0;   // [Body] bFrikPosture, for bDumpBody
+        posture::Hips postureHips;
         if (bones.legs) {
             hands::PutLocal(tree, bones.com, bones.comRest);
             for (int i = 0; i < 2; ++i) {
@@ -277,8 +282,17 @@ namespace ngvr::body
             }
             // The hips drop for a head below the model's eyes.
             static float s_hipDrop = 0;
-            const float crouch = CrouchOf(at.head.z - s.bodyUp, bones.eyes * s_scale, s.bodyCrouchMost);
+            float crouch = CrouchOf(at.head.z - s.bodyUp, bones.eyes * s_scale, s.bodyCrouchMost);
             auto com = bones.comRest;
+            // Or, FRIK's way, the torso pitches forward about the neck as the head comes down, and the hips go back for it.
+            if (s.frikPosture && bones.spineToNeck.z > 0) {
+                postureDrop = bones.eyes * s_scale - (at.head.z - s.bodyUp);
+                const float lookDown = std::asin(std::clamp(-at.gazeForward.z, -1.0f, 1.0f));
+                posturePitch = posture::BodyPitch(postureDrop, bones.eyes * s_scale, lookDown, RE::PowerArmor::ActorInPowerArmor(*me), s.posture);
+                postureHips = posture::HipsFor(posturePitch, postureDrop, bones.spineToNeck.y * s_scale, bones.spineToNeck.z * s_scale);
+                com.t.y -= postureHips.back / s_scale;
+                crouch = std::clamp(postureHips.down, 0.0f, std::max(s.bodyCrouchMost, 0.0f));
+            }
             com.t.z -= (crouch + s_hipDrop) / s_scale;
             hands::PutLocal(tree, bones.com, com);
             third->UpdateDownwardPass(data, 0);
@@ -320,8 +334,10 @@ namespace ngvr::body
                 LayLeg(bones, i, foot, m::Add(forward, m::Scale(right, (i == 1 ? 1.0f : -1.0f) * s.bodyKneeOut)));
             }
         }
-        // The torso leans from the waist to get the neck there, half in each of two bones.
-        if (bones.spine1 >= 0 && bones.spine2 >= 0 && bones.neck >= 0 && s.bodyLeanMostDegrees > 0) {
+        // The torso leans from the waist to get the neck there, half in each of two bones. The split falls short of the whole turn, by more
+        // the further it leans, so with bFrikPosture's bend it leans again from where the first left it.
+        const int leans = s.frikPosture ? 2 : 1;
+        for (int pass = 0; pass < leans && bones.spine1 >= 0 && bones.spine2 >= 0 && bones.neck >= 0 && s.bodyLeanMostDegrees > 0; ++pass) {
             third->UpdateDownwardPass(data, 0);
             const int parent = tree->bone[bones.spine1].parent;
             if (parent >= 0) {
@@ -334,12 +350,25 @@ namespace ngvr::body
                 hands::Xform new1 = spine1;
                 new1.r = m::Mul(half, spine1.r);
                 hands::PutLocal(tree, bones.spine1, hands::Compose(hands::Inverse(hands::WorldOf(tree, parent)), new1));
-                hands::Xform new2 = hands::Compose(new1, bones.spine2Rest);
+                hands::Xform new2 = hands::Compose(new1, pass == 0 ? bones.spine2Rest : hands::LocalOf(tree, bones.spine2));
                 new2.r = m::Mul(half, new2.r);
                 hands::PutLocal(tree, bones.spine2, hands::Compose(hands::Inverse(new1), new2));
             }
         }
         third->UpdateDownwardPass(data, 0);
+        // bDumpBody: the torso as drawn, from the bones. The hips against their rest and the torso's pitch in the root's axes, and how far the
+        // neck is from where the placement wanted it.
+        if (s.dumpBody && bones.legs && bones.spine1 >= 0 && bones.neck >= 0) {
+            static int s_said = 0;
+            if (++s_said % 120 == 30) {
+                const hands::Xform onRoot = hands::Inverse(root);
+                const m::Vec3 com = hands::Apply(onRoot, hands::WorldOf(tree, bones.com).t);
+                const m::Vec3 torso = m::Mul(m::Transpose(root.r), m::Sub(hands::WorldOf(tree, bones.neck).t, hands::WorldOf(tree, bones.spine1).t));
+                REX::INFO("body: posture: head {:.1f} below standing, pitch {:.1f} degrees, hips back {:.1f} down {:.1f}; drawn: COM ({:.1f} {:.1f} {:.1f}) on the root, rest ({:.1f} {:.1f} {:.1f}); torso pitched {:.1f}; neck {:.2f} from where it's wanted; frik {}",
+                    postureDrop, m::Deg(posturePitch), postureHips.back, postureHips.down, com.x, com.y, com.z, bones.comRest.t.x, bones.comRest.t.y, bones.comRest.t.z,
+                    m::Deg(std::atan2(torso.y, torso.z)), m::Length(m::Sub(hands::WorldOf(tree, bones.neck).t, hands::Apply(view, neckWanted))), s.frikPosture);
+            }
+        }
 
         // A head you can see looks where you look: turned by what's between the body's way and the gaze.
         const bool headShown = !s.bodyHideHead || s.bodySelfieMetres > 0;

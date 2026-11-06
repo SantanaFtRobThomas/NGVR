@@ -124,6 +124,10 @@ namespace ngvr
             s.bodyFootMost = r.getFloat("Body", "fFootMostUnits", s.bodyFootMost);
             s.bodyHipDropMost = r.getFloat("Body", "fHipDropMostUnits", s.bodyHipDropMost);
             s.bodyCrouchMost = r.getFloat("Body", "fCrouchMostUnits", s.bodyCrouchMost);
+            s.frikPosture = r.getBool("Body", "bFrikPosture", s.frikPosture);
+            s.posture.degrees = std::clamp(r.getFloat("Body", "fPostureDegrees", s.posture.degrees), 0.0f, 180.0f);
+            s.posture.lookDownShare = std::clamp(r.getFloat("Body", "fPostureLookDownShare", s.posture.lookDownShare), 0.0f, 1.0f);
+            s.posture.outsidePowerArmor = std::clamp(r.getFloat("Body", "fPostureOutsidePowerArmor", s.posture.outsidePowerArmor), 0.5f, 4.0f);
             s.nearUnits = r.getFloat("Camera", "fNearUnits", s.nearUnits);
             {
                 const std::string slots = r.getString("Body", "sHideSlots", "30,31,32,46,47,48,49,52");

@@ -3,6 +3,7 @@
 #include <vector>
 #include "ArmLogic.h"
 #include "BodyLogic.h"
+#include "PostureLogic.h"
 #include "HandLogic.h"
 #include "ConfigLogic.h"
 
@@ -128,6 +129,8 @@ namespace ngvr
         bool        bodyFoldFirstPersonArm = true;// the first-person arm's mesh ends at the elbow, and the body's arm goes on from there
         float       bodyKneeOut = 0.2f;           // knees go this far out for each unit forward as they bend
         float       bodyCrouchMost = 45;          // the hips drop this far at most, for a head lower than the model's eyes
+        bool        frikPosture = false;          // FRIK's posture: the torso pitches forward and the hips go back as the head comes down (PostureLogic.h)
+        posture::Settings posture;                // and its tunables
         float       nearUnits = 3;                // the world's near plane; 0 leaves the game's 15
         body::WalkSettings bodyWalk;              // how the feet step
         bool        bodyFeetOnGround = true;      // feet on what's under them, not level with the body
