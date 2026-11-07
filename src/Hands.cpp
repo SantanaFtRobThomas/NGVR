@@ -111,6 +111,8 @@ namespace ngvr::hands
         std::atomic<bool> g_adjustingMagazine{ false };
         TwoHand g_twoHand;                         // both hands on it, under g_gripMutex
         std::atomic<bool> g_leftGripOnGun{ false };
+        std::atomic<bool> g_twoHandsOn{ false };      // WristOnTwoHands
+        std::atomic<float> g_wristDown{ 0.0f };
         std::atomic<bool> g_adjusting{ false };
         Targets g_targets;                         // render thread only
 
@@ -942,6 +944,18 @@ namespace ngvr::hands
             const Xform gunNow = Compose(ControllerNow(a_frame.hand[gunSide], a_frame.head, headAt, yaw, heading), GunOnController(gunSide, heldGrip));
             StepTwoHand(s_two, (a_frame.hand[offSide].buttons & kGrip) != 0 && !reload::OwnsOffHand(), gunNow, barrel, palm, kickDt, s.twoHandSettings);
             leftOnGun = s_two.on || OnBarrel(gunNow, barrel, palm).away <= s.twoHandSettings.reach;
+            // The gun hand's wrist against the gun the two hands hold, the user's NVVR design for a lever: in the one-handed gun's own
+            // axes (x right, y along the barrel, z up) the off palm rises as the wrist turns down. From where it was as they took hold,
+            // since the palm needn't be on the barrel's line.
+            static bool s_wasOn = false;
+            static float s_wristAt = 0;
+            if (s_two.on) {
+                const m::Vec3 d = Apply(Inverse(gunNow), palm);
+                const float wrist = std::atan2(d.z, d.y) * 57.29578f;
+                if (!s_wasOn) s_wristAt = wrist;
+                g_wristDown = wrist - s_wristAt;
+            }
+            s_wasOn = s_two.on;
             if (s.logShots) {
                 static bool s_said = false;
                 if (s_two.on != s_said) {
@@ -952,6 +966,7 @@ namespace ngvr::hands
             }
         } else s_two = {};
         g_leftGripOnGun = leftOnGun;
+        g_twoHandsOn = s_two.on;
 
         // A gun comes back from what it would go through: first the hand, on the line from the head, then the barrel from where the hand ends up.
         // Worked out from where the controllers have it, not where it was last drawn, so it doesn't feed on itself.
@@ -1268,6 +1283,11 @@ namespace ngvr::hands
     }
 
     bool LeftGripOnGun() { return g_leftGripOnGun; }
+    bool WristOnTwoHands(float& a_downDegrees)
+    {
+        a_downDegrees = g_twoHandsOn ? g_wristDown.load() : 0.0f;
+        return g_twoHandsOn;
+    }
     Xform GunInHand(int a_side) { return Inverse(HandOnGun(a_side)); }
 
     Xform MagazineHold()

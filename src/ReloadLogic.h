@@ -76,6 +76,7 @@ struct Frame {
     bool pullOut = false;      // [Reload] bPullOut: eject is a press that frees the magazine for the hand, and it drops when let go.
     bool loseDropped = false;  // [Reload] bLoseDropped: a magazine's rounds leave the inventory with it, so a dropped one's are lost.
     bool single = false;       // [Reload] bSingleRounds: this gun takes single rounds through its gate; atWell is the held round at the gate.
+    bool cocking = false;      // [Reload] bWorkLever, on a single-round gun: each shot leaves the chamber empty until the lever's worked.
     int count = 0;             // The game's count.
     int carried = 0;           // Rounds carried, which include the loaded ones.
     int capacity = 0;
@@ -83,9 +84,10 @@ struct Frame {
 };
 
 // Single rounds: how many more the gun takes. With one chambered the game's count holds them all, the chamber's extra with
-// extraInChamber; with none chambered they wait in the tube for the lever.
+// extraInChamber. With none chambered after a shot (bWorkLever) the count is all in the tube. Fired dry, they wait in the tube for the lever.
 inline int RoundRoom(const Gun& g, int count, int capacity, bool extraInChamber) {
     if (g.chambered) return std::max(0, capacity + (extraInChamber ? 1 : 0) - count);
+    if (count > 0) return std::max(0, capacity - count);
     return std::max(0, capacity - std::max(g.waiting, 0));
 }
 // Rounds carried and not in the gun: what's loaded, and what waits in the tube, are among those carried.
@@ -125,6 +127,7 @@ inline Step Update(Gun& g, const Frame& in) {
     if (in.count < g.last) {
         // A shot. The next round comes up by itself, and the last one leaves the slide back.
         if (in.count <= 0) { g.chambered = false; g.locked = true; }
+        else if (g.single && in.cocking) g.chambered = false;   // bWorkLever: the next round waits in the tube for the lever
     } else if (in.count > g.last) {
         // The game's own reload, or the console: the gun is simply loaded.
         out.gameReload = true;
@@ -199,6 +202,7 @@ inline Step Update(Gun& g, const Frame& in) {
                 out.insert = true;
                 out.addRounds = g.taken;
                 if (g.chambered) out.setCount = std::min(in.count + 1, in.capacity + (in.extraInChamber ? 1 : 0));
+                else if (in.count > 0) out.setCount = std::min(in.count + 1, in.capacity);   // the lever still to work: into the tube, in the count
                 else g.waiting = std::min(std::max(g.waiting, 0) + 1, in.capacity);
             } else if (!in.grip) {
                 // Let go of over the shoulder it's put back; anywhere else it drops, and with bLoseDropped it's lost.
@@ -281,6 +285,51 @@ inline int Racked(Gun& g) {
 
 // Is there any reason to work the slide?
 inline bool SlideWanted(const Gun& g) { return g.locked || g.waiting >= 0; }
+
+// [Reload] bWorkLever, the user's NVVR design: a single-round gun's lever is worked after every shot by the gun hand's wrist, turned down
+// and back up while both hands hold the gun. a_share is how far through the stroke the wrist is (0 at rest, 1 all of it). Worked once
+// it went nearly all the way (a_full) and came back near rest (a_home), or the hands let go after the full stroke.
+struct Lever { bool back = false; float share = 0; };
+struct LeverStep { bool reachedBack = false, worked = false; };
+inline LeverStep StepLever(Lever& a, bool a_held, float a_share, float a_full = 0.9f, float a_home = 0.15f) {
+    LeverStep out;
+    if (!a_held) {
+        a.share = 0;
+        if (a.back) { a.back = false; out.worked = true; }
+        return out;
+    }
+    if (!std::isfinite(a_share) || a_share < 0) a_share = 0;
+    if (a_share > 1) a_share = 1;
+    a.share = a_share;
+    if (a_share >= a_full && !a.back) { a.back = true; out.reachedBack = true; }
+    if (a.back && a_share <= a_home) { a.back = false; out.worked = true; }
+    return out;
+}
+// The lever worked: rounds fed into an empty gun come up; after a shot the next round is chambered; with a round already chambered, that
+// round is thrown out and the next fed (with bLoseDropped it's lost from the inventory). Writes the count through setCount.
+struct Cocking { int setCount = -1, removeRounds = 0; bool chambered = false, thrown = false; };
+inline Cocking Cocked(Gun& g, int a_count, bool a_loseDropped) {
+    Cocking out;
+    if (g.waiting > 0) {
+        out.setCount = Racked(g);
+        out.chambered = true;
+    } else if (!g.chambered && a_count > 0) {
+        g.chambered = true;
+        g.locked = false;
+        out.chambered = true;
+    } else if (g.chambered && a_count > 0) {
+        out.thrown = true;
+        out.setCount = a_count - 1;
+        out.removeRounds = a_loseDropped ? 1 : 0;
+        g.chambered = out.setCount > 0;
+        g.locked = out.setCount <= 0;
+        out.chambered = g.chambered;
+        g.last = out.setCount;
+    }
+    return out;
+}
+// The trigger is kept from the game: bWorkLever, a round in the tube and none chambered. An empty gun is the game's own to click.
+inline bool TriggerWithheld(const Gun& g, int a_count, bool a_cocking) { return g.single && a_cocking && !g.chambered && a_count > 0; }
 
 // The slide in the left hand: gripped near it, it follows the hand back along its travel. Let go after nearly all
 // of it, it's racked. pull is how far back it sits: the hand's while held, all of it while locked, none otherwise.

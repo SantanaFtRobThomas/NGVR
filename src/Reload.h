@@ -22,6 +22,9 @@ namespace ngvr::reload
     // A magazine is in the left hand, as the render thread last drew it: the hand closes round it. Any thread.
     bool HoldingMagazine();
 
+    // [Reload] bWorkLever: the gun's lever is still to be worked after a shot, so the trigger mustn't reach the game. Any thread.
+    bool WithholdsTrigger();
+
     // Nothing is held across a load, and what guns held is the save's to say.
     void OnLoadStarting();
     void OnLoadDone();

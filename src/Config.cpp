@@ -335,6 +335,8 @@ namespace ngvr
             s.reloadRoundNode = r.getString("Reload", "sRoundNode", s.reloadRoundNode);
             s.reloadGateCm = std::max(0.0f, r.getFloat("Reload", "fGateCm", s.reloadGateCm));
             s.reloadLeverDegrees = std::clamp(r.getFloat("Reload", "fLeverDegrees", s.reloadLeverDegrees), 5.0f, 90.0f);
+            s.reloadWorkLever = r.getBool("Reload", "bWorkLever", s.reloadWorkLever);
+            s.reloadLeverWristDegrees = std::clamp(r.getFloat("Reload", "fLeverWristDegrees", s.reloadLeverWristDegrees), 10.0f, 120.0f);
             s.reloadInsertCm = r.getFloat("Reload", "fInsertCm", s.reloadInsertCm);
             s.reloadPalm = r.getFloat("Reload", "fPalmUnits", s.reloadPalm);
             s.reloadHeldLiftCm = r.getFloat("Reload", "fHeldLiftCm", s.reloadHeldLiftCm);

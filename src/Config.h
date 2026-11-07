@@ -225,6 +225,8 @@ namespace ngvr
         std::string reloadRoundNode = "WeaponMagazineChild1";   // the round shown in the hand: the lever-action's cartridge
         float       reloadGateCm = 6;             // how near the gate a held round goes in
         float       reloadLeverDegrees = 45;      // how far the lever swings down
+        bool        reloadWorkLever = false;      // the lever worked by the gun hand's wrist after every shot, both hands on the gun (NVVR's way)
+        float       reloadLeverWristDegrees = 50; // the wrist's turn down for the lever's whole swing
         float       reloadInsertCm = 11;          // how near the well a magazine seats
         float       reloadPalm = 6;               // units along the hand from the wrist
         float       reloadHeldLiftCm = 0;         // the magazine above the palm

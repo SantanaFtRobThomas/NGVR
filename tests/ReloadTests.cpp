@@ -446,6 +446,60 @@ int main() {
         s = Update(g, f);
         CHECK(s.addRounds == 1);
     }
+    // [Reload] bWorkLever: the lever worked after every shot by the wrist, both hands on the gun.
+    {   // The stroke: down past 0.9 and back under 0.15 works it; let go after the full stroke also does; part of the way doesn't.
+        Lever l;
+        CHECK(!StepLever(l, true, 0.5f).reachedBack && !StepLever(l, true, 0).worked);
+        CHECK(StepLever(l, true, 0.95f).reachedBack && !StepLever(l, true, 1.4f).reachedBack && l.share == 1);
+        CHECK(!StepLever(l, true, 0.3f).worked && StepLever(l, true, 0.1f).worked && !l.back);
+        StepLever(l, true, 1);
+        CHECK(StepLever(l, false, 1).worked && l.share == 0);
+        CHECK(!StepLever(l, false, 1).worked && !StepLever(l, true, std::nanf("")).reachedBack);
+    }
+    const auto lever = [&](int count, bool lose) { Frame f = single(count, lose); f.cocking = true; return f; };
+    {   // Each shot leaves it to be worked: the trigger's withheld, a round goes into the tube in the count, and the lever chambers it.
+        Gun g; Frame f = lever(5, true);
+        Update(g, f);
+        CHECK(g.chambered && !TriggerWithheld(g, 5, true));
+        f.count = 4; Update(g, f);
+        CHECK(!g.chambered && !g.locked && TriggerWithheld(g, 4, true) && !TriggerWithheld(g, 4, false) && RoundRoom(g, 4, 5, true) == 1);
+        f.grip = true; f.atShoulder = true;
+        CHECK(Update(g, f).take);
+        f.atShoulder = false; f.atWell = true;
+        Step s = Update(g, f);
+        CHECK(s.insert && s.setCount == 5 && g.waiting == -1 && !g.chambered && RoundRoom(g, 5, 5, true) == 0);
+        Cocking c = Cocked(g, 5, true);
+        CHECK(c.chambered && !c.thrown && c.setCount == -1 && g.chambered && !TriggerWithheld(g, 5, true) && RoundRoom(g, 5, 5, true) == 1);
+        // Worked again with that round chambered: it's thrown out, the next fed, and with bLoseDropped it's gone.
+        c = Cocked(g, 5, true);
+        CHECK(c.thrown && c.setCount == 4 && c.removeRounds == 1 && g.chambered && g.last == 4);
+        f = lever(4, true);
+        CHECK(!Update(g, f).gameReload && g.chambered);
+        CHECK(Cocked(g, 1, false).removeRounds == 0 && !g.chambered && g.locked);   // the last one out: empty
+    }
+    {   // The last shot leaves it empty, as before: rounds fed wait in the tube, and the lever brings them up.
+        Gun g; Frame f = lever(1, false);
+        Update(g, f);
+        f.count = 0; Update(g, f);
+        CHECK(g.locked && !g.chambered && !TriggerWithheld(g, 0, true));
+        f.grip = true; f.atShoulder = true; Update(g, f);
+        f.atShoulder = false; f.atWell = true;
+        CHECK(Update(g, f).insert && g.waiting == 1);
+        Cocking c = Cocked(g, 0, false);
+        CHECK(c.setCount == 1 && c.chambered && g.chambered && !g.locked);
+        Gun e; e.single = true; e.locked = true;
+        CHECK(Cocked(e, 0, true).setCount == -1 && e.locked);   // nothing in it: nothing happens
+    }
+    {   // Put away unworked, it comes back unworked; without bWorkLever a shot leaves the next round chambered.
+        Gun g; Frame f = lever(5, false);
+        Update(g, f);
+        f.count = 4; Update(g, f);
+        Gun h; h.single = true;
+        CHECK(Restore(h, Keep(g), 5, 50) == 4 && !h.chambered && !h.locked && TriggerWithheld(h, 4, true));
+        Gun k; f = single(5, false); Update(k, f);
+        f.count = 4; Update(k, f);
+        CHECK(k.chambered);
+    }
     std::puts("logic tests passed");
     return 0;
 }

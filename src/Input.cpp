@@ -83,8 +83,9 @@ namespace ngvr
             const float pollDt = std::min(std::chrono::duration<float>(poll - s_lastPoll).count(), 0.1f);
             s_lastPoll = poll;
             const auto sticks = input::StepSticks(s_sticks, (a_f.hand[0].buttons & kStickClick) != 0, (a_f.hand[1].buttons & kStickClick) != 0, pollDt, s.stickClickWaitSeconds);
-            // Your arm swings a melee weapon, so the attack button mustn't start the game's swing as well.
-            const bool swungNoTrigger = GetSettings().meleeEnabled && !GetSettings().meleeTrigger && hands::SwungOut();
+            // Your arm swings a melee weapon, so the attack button mustn't start the game's swing as well. A lever gun's lever still to be
+            // worked after a shot ([Reload] bWorkLever) keeps the trigger from the game too.
+            const bool swungNoTrigger = (GetSettings().meleeEnabled && !GetSettings().meleeTrigger && hands::SwungOut()) || reload::WithholdsTrigger();
             const auto press = [&](std::uint32_t a_bit) {
                 if (a_bit == 0x10000) pad.bLeftTrigger = 255;
                 else if (a_bit == 0x20000) { if (!swungNoTrigger) pad.bRightTrigger = 255; }

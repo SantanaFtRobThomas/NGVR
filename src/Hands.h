@@ -56,6 +56,10 @@ namespace ngvr::hands
     // The left hand is near a drawn gun's barrel or holding it, so its grip is for the gun, and doesn't go to the game.
     bool LeftGripOnGun();
 
+    // Both hands hold the gun, and how far the gun hand's wrist has turned down from the gun since they took hold, in degrees (up is
+    // negative): [Reload] bWorkLever's stroke. False with one hand on it.
+    bool WristOnTwoHands(float& a_downDegrees);
+
     // How a hand holds a gun by its grip: the gun's frame in the hand bone's, as the animation's ready pose has the right hand, the left
     // mirrored. Any thread.
     Xform GunInHand(int a_side);

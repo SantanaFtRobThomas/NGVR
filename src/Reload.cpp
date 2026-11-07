@@ -34,6 +34,8 @@ namespace ngvr::reload
         constexpr float kGravity = 686.0f;       // 9.8 m/s^2 in units
         constexpr float kHiddenScale = 0.001f;
         std::atomic<bool> g_holdingMagazine{ false };
+        std::atomic<bool> g_withholdTrigger{ false };   // WithholdsTrigger
+        Lever g_lever;                                  // [Reload] bWorkLever: the wrist's stroke
         constexpr float kSettleSeconds = 3.0f;   // how long after a draw the game may yet refill the gun
         constexpr float kZeroedSeconds = 0.5f;   // how long a gun emptied at once is given to be put away
         constexpr int   kMeasureFrames = 10;     // the parts are measured this long after the gun appears, by when it's been placed
@@ -444,6 +446,8 @@ namespace ngvr::reload
             g_manual = false;
             g_single = false;
             g_slide = {};
+            g_lever = {};
+            g_withholdTrigger = false;
             g_fall = {};
             g_tap = {};
             g_hold = {};
@@ -590,6 +594,7 @@ namespace ngvr::reload
     }
 
     bool HoldingMagazine() { return g_holdingMagazine; }
+    bool WithholdsTrigger() { return g_withholdTrigger; }
 
     bool OwnsOffHand() { return g_owns; }
 
@@ -618,6 +623,7 @@ namespace ngvr::reload
         if (!g_manual) {
             g_block = false;
             g_owns = false;
+            g_withholdTrigger = false;
             Update(g_gun, Frame{});
             return;
         }
@@ -711,6 +717,7 @@ namespace ngvr::reload
             g_settle = 0;
             g_fall = {};
             g_slide = {};
+            g_lever = {};
         } else if (g_settle > 0) {
             g_settle -= dt;
             if (count > g_gun.last) {
@@ -733,6 +740,9 @@ namespace ngvr::reload
         in.weapon = g_serial;
         in.manual = true;
         in.single = g_single;
+        // [Reload] bWorkLever: each shot leaves the lever to be worked, by the wrist, not the left hand.
+        const bool cocking = g_single && s.reloadWorkLever;
+        in.cocking = cocking;
         if (g_single) {
             // The eject button does nothing on these.
         } else if (s.reloadPullOut) {
@@ -831,7 +841,7 @@ namespace ngvr::reload
             g_fall.active = false;
             Play(g_sounds.magIn);
             Pulse(0, 1.0f);
-            if (g_single) REX::INFO("reload: a round in through the gate, {:.1f} cm from it: count {}, {} waiting for the lever (capacity {}, carried {})", toWell / kUnitsPerCm, player->GetCurrentAmmoCount(index), g_gun.waiting, g_capacity, carriedNow());
+            if (g_single) REX::INFO("reload: a round in through the gate, {:.1f} cm from it: count {}, chambered {}, {} waiting for the lever (capacity {}, carried {})", toWell / kUnitsPerCm, player->GetCurrentAmmoCount(index), g_gun.chambered, g_gun.waiting, g_capacity, carriedNow());
             else REX::INFO("reload: seated {:.1f} cm from the well: count {}, {} waiting for the slide (capacity {}, carried {})", toWell / kUnitsPerCm, step.setCount, g_gun.waiting, g_capacity, carriedNow());
         }
         if (step.restore) { g_fall.active = false; REX::INFO("reload: magazine put back without a reload"); }
@@ -844,8 +854,8 @@ namespace ngvr::reload
         }
         if (g_fall.active && g_fall.age > s.reloadDropSeconds) g_fall.active = false;
 
-        // The slide.
-        const bool wanted = SlideWanted(g_gun);
+        // The slide; a lever action's lever, swung down by the left hand, unless the wrist works it (bWorkLever).
+        const bool wanted = !cocking && SlideWanted(g_gun);
         const bool atSlide = toBolt <= s.reloadSlideReachCm * kUnitsPerCm;
         // A grip pressed a moment before the hand reaches the slide still takes it, within the grace.
         if (gripPressed) { g_gripAge = 0; g_gripFromHeld = g_gun.phase == Phase::Held || step.take; }
@@ -867,6 +877,45 @@ namespace ngvr::reload
             REX::INFO("reload: slide let go before it was back");
         }
 
+        // [Reload] bWorkLever, the user's NVVR design: both hands on the gun, the gun hand's wrist turned down fLeverWristDegrees and back up
+        // works the lever, after each shot and to bring up rounds fed into an empty gun. Until it's worked the trigger doesn't reach the game.
+        float wrist = 0;
+        const bool twoHands = cocking && hands::WristOnTwoHands(wrist);
+        if (cocking) {
+            const LeverStep lever = StepLever(g_lever, twoHands, s.reloadLeverWristDegrees > 0 ? wrist / s.reloadLeverWristDegrees : 0);
+            if (lever.reachedBack) {
+                Play(g_sounds.boltOpen);
+                Pulse(1, 0.7f);
+                REX::INFO("reload: lever down, the wrist turned {:.0f} degrees", wrist);
+            }
+            if (lever.worked) {
+                const int before = static_cast<int>(player->GetCurrentAmmoCount(index));
+                const Cocking c = Cocked(g_gun, before, s.reloadLoseDropped);
+                if (c.setCount >= 0) {
+                    player->SetCurrentAmmoCount(index, static_cast<std::uint32_t>(c.setCount));
+                    g_said = c.setCount;
+                }
+                if (c.removeRounds > 0) TakeRounds(player, c.removeRounds);
+                Play(g_sounds.boltClose);
+                Pulse(1, 1.0f);
+                REX::INFO("reload: lever worked{}: count {} to {}, chambered {}, carried {}", c.thrown ? (s.reloadLoseDropped ? ", the chambered round thrown out and lost" : ", the chambered round thrown out") : "",
+                    before, player->GetCurrentAmmoCount(index), g_gun.chambered, carriedNow());
+            }
+        } else g_lever = {};
+        const int countNow = static_cast<int>(player->GetCurrentAmmoCount(index));
+        const bool withhold = TriggerWithheld(g_gun, countNow, cocking);
+        g_withholdTrigger = withhold;
+        {   // The trigger pulled before the lever's worked: the game's own click for a gun with nothing to fire.
+            static bool s_was = false, s_withheldWas = false;
+            const bool pulled = (frame.hand[s.controlHand[0]].buttons & kTrigger) != 0;
+            if (withhold && s_withheldWas && pulled && !s_was) {   // not the press that fired the shot that left it to be worked
+                if (const auto gun = EquippedGun(player); gun.instance) Play(gun.instance->attackFailSound);
+                if (s.reloadLog) REX::INFO("reload: the trigger before the lever's worked");
+            }
+            s_was = pulled;
+            s_withheldWas = withhold;
+        }
+
         // A guide for finding the well: ticks in the hand, quicker as it nears.
         if (g_gun.phase == Phase::Held && s.reloadGuideCm > 0) {
             g_guide -= dt;
@@ -880,7 +929,7 @@ namespace ngvr::reload
         out.pullOffset = g_pullOffset;
         if (g_single) {
             // The bolt goes back with the lever, as far as a slide would.
-            out.lever = travel > 0 ? std::clamp(g_slide.pull / travel, 0.0f, 1.0f) : 0;
+            out.lever = cocking ? g_lever.share : travel > 0 ? std::clamp(g_slide.pull / travel, 0.0f, 1.0f) : 0;
             out.pull = out.lever * s.reloadSlideTravelCm * kUnitsPerCm;
         }
         if (g_gun.phase == Phase::Held) out.magazine = Shown::kHeld;
@@ -925,6 +974,8 @@ namespace ngvr::reload
                 g_logClock = 0;
                 REX::INFO("reload: phase {} count {} chambered {} locked {} waiting {} pull {:.2f}; left {:.0f} right {:.0f} forward {:.0f} up, shoulder {}; well {:.1f} cm, slide {:.1f} cm; button {} grip {} target {} owns {}; blocked {}",
                     static_cast<int>(g_gun.phase), count, g_gun.chambered, g_gun.locked, g_gun.waiting, g_slide.pull, fromRight, fromForward, fromUp, atShoulder, toWell / kUnitsPerCm, toBolt / kUnitsPerCm, button, grip, target, g_owns.load(), g_blocked.load());
+                if (g_single)
+                    REX::INFO("reload:   two hands {} wrist {:.0f} degrees, lever {:.2f}{}; trigger withheld {}", twoHands, wrist, g_lever.share, g_lever.back ? " (down)" : "", withhold);
                 if (collide && g_gun.phase == Phase::Held)
                     REX::INFO("reload:   against the well's line: {:.1f} up it, {:.1f} off it, turned {:.0f} degrees; in it {}, pushed {:.1f}", placed.along, placed.aside, placed.degrees, placed.inWell, placed.pushed);
             }
