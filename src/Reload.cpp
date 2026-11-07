@@ -34,6 +34,7 @@ namespace ngvr::reload
         constexpr float kGravity = 686.0f;       // 9.8 m/s^2 in units
         constexpr float kHiddenScale = 0.001f;
         std::atomic<bool> g_holdingMagazine{ false };
+        std::atomic<bool> g_holdingRound{ false };      // HoldingRound
         std::atomic<bool> g_withholdTrigger{ false };   // WithholdsTrigger
         Lever g_lever;                                  // [Reload] bWorkLever: the wrist's stroke
         Bolt g_bolt;                                    // [Reload] bWorkBolt: the bolt in the left hand
@@ -98,6 +99,10 @@ namespace ngvr::reload
             const auto& s = GetSettings();
             Xform inHand = hands::Compose(hands::GunInHand(1 - s.gunHand), a_onGun);
             inHand.t = { s.reloadPalm, 0, 0 };
+            // bLearnedHolds: the round's hold saved for this weapon, a turn about the round's origin and a move, in the hand's axes.
+            const Xform learned = hands::RoundHold();
+            inHand.r = m::Mul(learned.r, inHand.r);
+            inHand.t = m::Add(inHand.t, learned.t);
             return hands::Compose(a_hand, inHand);
         }
 
@@ -612,6 +617,7 @@ namespace ngvr::reload
     }
 
     bool HoldingMagazine() { return g_holdingMagazine; }
+    bool HoldingRound() { return g_holdingRound; }
     bool WithholdsTrigger() { return g_withholdTrigger; }
 
     bool OwnsOffHand() { return g_owns; }
@@ -1087,7 +1093,7 @@ namespace ngvr::reload
         static Xform s_roundOnGun;
 
         const auto& s = GetSettings();
-        g_holdingMagazine = false;   // until it's known to be held this frame
+        g_holdingMagazine = g_holdingRound = false;   // until it's known to be held this frame
         if (!s.reloadEnabled) return;
         if (a_held != s_held.get()) {
             s_held.reset(a_held);
@@ -1179,7 +1185,7 @@ namespace ngvr::reload
             Wanted wanted;
             { std::scoped_lock l(g_mutex); wanted = g_wanted; }
             if (wanted.serial != s_serial) wanted = {};
-            g_holdingMagazine = wanted.magazine == Shown::kHeld;
+            g_holdingRound = wanted.magazine == Shown::kHeld;   // a round, not a magazine: the adjust mode moves its own hold
             RE::NiUpdateData data;
             const Xform gun = hands::ToXform(a_weaponNode->world);
             // The round: where the gun's own reload keeps it, in the hand, or falling in the world.

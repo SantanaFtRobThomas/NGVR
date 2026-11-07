@@ -1204,7 +1204,19 @@ Unit-tested only: an empty magazine dropping at once, the left-handed `bEjectSwa
 
 `lw2` never drew the gun: the trigger press at 17 s was missed (weapon state 0 all run). The same path as `lw3` worked. The `lv2` run name was used twice: the first was a `find.sh` form-ID lookup, now overwritten (its IDs are in the list above). `lv.sh` refuses a name that exists.
 
-**Not done.** A round has no collision, only a distance to the gate. The round's turn in the hand is the gun's. Adjust mode reads a held round as a magazine (`HoldingMagazine`). The right hand isn't drawn following the lever. No haptic guide to the gate. Revolvers, the double-barrel and the Pipe Bolt-Action keep the game's reload.
+- *The round's hold* (`sRound` in NGVR-Weapons.ini, with `bLearnedHolds`; 2026-11-07). Adjust mode with a round in the hand used to take it for a magazine and move the gun's `sMagazine`, which nothing drew. A round now sets `reload::HoldingRound`, not `HoldingMagazine`, and the adjust mode moves the round's own hold (`g_heldRound`), saved as `sRound` beside the weapon's `sGrip`; `HeldRound` turns the round about its origin by it and moves it, in the hand's axes, as `HeldInGrip` does a magazine. The gate's distance follows, since it's measured from the drawn round. The hold kind is fixed when the adjust mode starts, so the cancel, save and lost-round paths are the magazine's. `shots/work/withini.sh` now keeps the user's NGVR-Weapons.ini aside and restores it, and `WEAPONSINI=path` installs a test one for the run.
+
+| Run | What | Result |
+|---|---|---|
+| `rh1` to `rh3` | | the old DLL: `build.sh` without `--install`. Not evidence |
+| `rh4` | a test Weapons INI: `sRound` roll 90 and up 0.05 m on `dlccoast.esm\|02c8b0`, and a decoy `sMagazine` pitch 45, right 0.1 m | "has a saved round hold"; the round's local 3.5 units (5 cm) from `rh5`'s, turned by 90 degrees (trace 1.0): the decoy unused |
+| `rh5` | no Weapons INI | the round at (-23.05 -19.06 12.78), unturned |
+| `rh6` | `rh4`'s file with `bLearnedHolds=0` | as `rh5` |
+| `rh9` | a round in hand, both sticks in 3 s, the right stick up 1 s, B | "Adjusting the round for Lever Action Rifle"; "round hold now 0.11,..." and the drawn round turning; "Round hold unchanged" and it's back where it was, still in the hand |
+
+`rh7` never drew the gun (the trigger at 17 s missed). `rh8` held the sticks 1.99 s against `fAdjustHoldSeconds` 2, so the adjust mode didn't start.
+
+**Not done.** A round has no collision, only a distance to the gate. The right hand isn't drawn following the lever. No haptic guide to the gate. Revolvers, the double-barrel and the Pipe Bolt-Action keep the game's reload.
 
 **The bolt worked after every shot: bolt actions** (`bWorkBolt`, `fBoltReachCm`, `fBoltLiftDegrees`, `fBoltTravelCm`; 2026-11-07; repo off, on in the user's INI). The user asked for the lever, then "Likewise for shotgun pumping", "And lever racking", then "I mean on bolt action guns". This is the user's NVVR design: after every shot the bolt is taken by its handle, turned up, drawn back, pushed home and turned down, and it stays where it's let go.
 

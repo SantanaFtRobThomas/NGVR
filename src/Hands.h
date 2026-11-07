@@ -68,7 +68,11 @@ namespace ngvr::hands
     // bone's axes, from where bHeldInGrip puts it. Saved by the adjust mode with a magazine in the hand; none is no change. Any thread.
     Xform MagazineHold();
 
-    // The adjust mode has the held magazine, so letting go of the left grip doesn't drop it. Any thread.
+    // [Reload] bLearnedHolds with bSingleRounds: the same for a round in the left hand, a turn about the round's origin and a move, from
+    // where the reload puts it. Saved by the adjust mode with a round in the hand. Any thread.
+    Xform RoundHold();
+
+    // The adjust mode has the held magazine or round, so letting go of the left grip doesn't drop it. Any thread.
     bool AdjustingMagazine();
 
     // [Hands] bHandDamping: steadies the controllers' poses in a frame just read from the headset, before anything else reads it. Once a frame.
