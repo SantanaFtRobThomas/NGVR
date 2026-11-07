@@ -324,6 +324,10 @@ namespace ngvr
             s.reloadExtraRound = r.getBool("Reload", "bExtraRoundInChamber", s.reloadExtraRound);
             s.reloadDryFire = r.getBool("Reload", "bDryFire", s.reloadDryFire);
             s.reloadTapSeconds = r.getFloat("Reload", "fTapSeconds", s.reloadTapSeconds);
+            s.reloadPullOut = r.getBool("Reload", "bPullOut", s.reloadPullOut);
+            s.reloadPullReachCm = std::max(0.0f, r.getFloat("Reload", "fPullReachCm", s.reloadPullReachCm));
+            s.reloadLoseDropped = r.getBool("Reload", "bLoseDropped", s.reloadLoseDropped);
+            s.reloadEjectSpeed = std::clamp(r.getFloat("Reload", "fEjectSpeed", s.reloadEjectSpeed), 0.0f, 20.0f);
             s.reloadInsertCm = r.getFloat("Reload", "fInsertCm", s.reloadInsertCm);
             s.reloadPalm = r.getFloat("Reload", "fPalmUnits", s.reloadPalm);
             s.reloadHeldLiftCm = r.getFloat("Reload", "fHeldLiftCm", s.reloadHeldLiftCm);

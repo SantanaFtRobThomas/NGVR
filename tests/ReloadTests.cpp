@@ -1,5 +1,6 @@
 // ReloadTests.cpp - the rules of a manual reload. The first part is VRReload's own tests, as they were (../fo4-vr-plus/mods/VRReload/tests/logic_tests.cpp).
 #include "ReloadLogic.h"
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 using namespace ngvr::reload;
@@ -166,9 +167,147 @@ int main() {
         CHECK(Restore(back, Keep(g), 6, 100) == 7);
     }
     {   // Falling stops at the floor.
-        Fall f; f.z = 100; f.active = true;
-        for (int i = 0; i < 200; i++) StepFall(f, 0.016f, 20, 686);
-        CHECK(f.z == 20 && f.speed == 0);
+        Fall f = DropFall({ 0, 0, 100 });
+        for (int i = 0; i < 200; i++) StepFall(f, 0.016f, {}, { 0, 0, -1 }, 10, 20, 686);
+        CHECK(f.at.z == 20 && f.velocity.z == 0);
+    }
+    {   // Out of the gun: along the well's line, with the gun, until it's its length out; then free from the mouth at that speed.
+        using ngvr::math::Vec3;
+        const Vec3 down = ngvr::math::Normalized(Vec3{ 0, -1, -1 });   // the well leans back
+        Fall f = EjectFall(0, 100);
+        CHECK(f.active && !f.free);
+        CHECK(!StepFall(f, 0.05f, { 0, 0, 50 }, down, 15, 0, 686));
+        CHECK(!f.free && std::fabs(f.out - 5) < 1e-4f && std::fabs(f.at.y - down.y * 5) < 1e-4f);
+        CHECK(!StepFall(f, 0.05f, { 10, 0, 50 }, down, 15, 0, 686));   // the gun moved: so does the magazine in it
+        CHECK(std::fabs(f.at.x - 10) < 1e-4f && std::fabs(f.out - 10) < 1e-4f);
+        CHECK(StepFall(f, 0.06f, { 10, 0, 50 }, down, 15, 0, 686));     // out of the mouth
+        CHECK(f.free && f.velocity.y < -60 && f.at.z < 50 + down.z * 15);
+        const float x = f.at.x;
+        StepFall(f, 0.05f, { 99, 0, 50 }, down, 15, 0, 686);           // free: the gun no longer carries it
+        CHECK(f.at.x == x);
+        Fall still = EjectFall(0, 0);                                    // speed 0: straight down from where it sat, as before
+        CHECK(StepFall(still, 0.016f, { 0, 0, 50 }, down, 15, 0, 686) && still.free && still.at.y == 0 && still.at.z < 50);
+        Fall part = EjectFall(12, 100);                                  // let go of part way up the well: out from there
+        CHECK(!StepFall(part, 0.01f, {}, down, 15, -100, 686) && std::fabs(part.out - 13) < 1e-4f);
+    }
+    {   // bPullOut: held, the magazine's free in the well for the hand; let go before the hand has it, it drops.
+        Hold h;
+        HoldStep e = EjectHold(h, true, false);
+        CHECK(e.press && e.held);
+        e = EjectHold(h, true, false);
+        CHECK(!e.press && e.held);
+        e = EjectHold(h, false, false);
+        CHECK(!e.press && !e.held);
+        e = EjectHold(h, true, true);                                    // something to activate: it's the game's
+        CHECK(!e.press && !e.held);
+        CHECK(!EjectHold(h, true, false).held);                          // still the same press
+    }
+    const auto pulled = [](int count, bool lose) {
+        Frame f = base(count); f.pullOut = true; f.loseDropped = lose;
+        return f;
+    };
+    {   // Freed and dropped: with bLoseDropped its rounds leave the inventory as it's freed, and aren't put back.
+        Gun g; Frame f = pulled(8, true);
+        Update(g, f);
+        f.eject = f.ejectHeld = true;
+        Step s = Update(g, f);
+        CHECK(s.loose && !s.eject && g.phase == Phase::Loose && s.setCount == 1 && s.removeRounds == 7 && g.magazine == 7 && g.taken == 7);
+        f = pulled(1, true); f.ejectHeld = true;
+        CHECK(Update(g, f).setCount == -1 && g.phase == Phase::Loose);  // waits for the hand
+        f.ejectHeld = false;
+        s = Update(g, f);
+        CHECK(s.eject && g.phase == Phase::Out && s.addRounds == 0 && g.taken == 0);
+    }
+    {   // Without bLoseDropped nothing moves in the inventory.
+        Gun g; Frame f = pulled(8, false);
+        Update(g, f);
+        f.eject = f.ejectHeld = true;
+        const Step s = Update(g, f);
+        CHECK(s.loose && s.removeRounds == 0 && g.magazine == 7 && g.taken == 0);
+    }
+    {   // Empty: it drops at once.
+        Gun g; Frame f = pulled(1, true);
+        Update(g, f);
+        f.eject = f.ejectHeld = true;
+        const Step s = Update(g, f);
+        CHECK(s.eject && !s.loose && g.phase == Phase::Out && s.removeRounds == 0 && s.setCount == 1);
+    }
+    {   // Pulled out by the hand, stowed over the shoulder: what's in it goes back.
+        Gun g; Frame f = pulled(8, true);
+        Update(g, f);
+        f.eject = f.ejectHeld = true;
+        Update(g, f);
+        f = pulled(1, true); f.ejectHeld = true; f.grip = true;        // the grip, but not at the magazine
+        Update(g, f);
+        CHECK(g.phase == Phase::Loose);
+        f.grip = false; Update(g, f);
+        f.grip = true; f.atMagazine = true;
+        Step s = Update(g, f);
+        CHECK(s.pull && g.phase == Phase::Held && g.magazine == 7);
+        f.ejectHeld = false; f.atMagazine = false;                      // the button doesn't matter now
+        CHECK(Update(g, f).addRounds == 0 && g.phase == Phase::Held);
+        f.grip = false; f.atShoulder = true;
+        s = Update(g, f);
+        CHECK(s.stow && !s.drop && s.addRounds == 7 && g.phase == Phase::Out && g.taken == 0);
+    }
+    {   // Pulled out and let go of anywhere else: it drops, with what's in it.
+        Gun g; Frame f = pulled(8, true);
+        Update(g, f);
+        f.eject = f.ejectHeld = true; Update(g, f);
+        f = pulled(1, true); f.ejectHeld = true; f.grip = true; f.atMagazine = true; Update(g, f);
+        f.grip = false;
+        const Step s = Update(g, f);
+        CHECK(s.drop && !s.stow && s.addRounds == 0 && g.phase == Phase::Out);
+    }
+    {   // Pulled out and put back in: it goes in with what it held, not a fresh load.
+        Gun g; Frame f = pulled(8, true);
+        Update(g, f);
+        f.eject = f.ejectHeld = true; Update(g, f);
+        f = pulled(1, true); f.grip = true; f.atMagazine = true; f.ejectHeld = true; Update(g, f);
+        f.atWell = true;
+        const Step s = Update(g, f);
+        CHECK(s.insert && s.addRounds == 7 && s.setCount == 8 && g.phase == Phase::In);
+    }
+    {   // A fresh one with bLoseDropped: its rounds leave as it's taken, go back as it's seated; fumbled, they're lost.
+        Gun g; Frame f = pulled(1, true);
+        Update(g, f);
+        f.eject = true; f.ejectHeld = false; f.count = 1;
+        Update(g, f);                                                    // empty: dropped
+        f = pulled(1, true); f.grip = true; f.atShoulder = true;
+        Step s = Update(g, f);
+        CHECK(s.take && s.removeRounds == 12 && g.magazine == 12);
+        f.atShoulder = false; f.atWell = true;
+        s = Update(g, f);
+        CHECK(s.insert && s.addRounds == 12 && s.setCount == 13);
+        Gun h; Frame k = pulled(1, true);
+        Update(h, k);
+        k.eject = true; Update(h, k);
+        k = pulled(1, true); k.grip = true; k.atShoulder = true; Update(h, k);
+        k.grip = false; k.atShoulder = false;
+        s = Update(h, k);
+        CHECK(s.drop && s.addRounds == 0);
+    }
+    {   // The gun put away, or the game's reload, with one out: what was taken goes back, and the gun comes back with its well empty.
+        Gun g; Frame f = pulled(8, true);
+        Update(g, f);
+        f.eject = f.ejectHeld = true; Update(g, f);
+        CHECK(Keep(g).phase == Phase::Out);
+        const Step s = Update(g, Frame{});
+        CHECK(s.restore && s.addRounds == 7);
+        Gun r; Frame k = pulled(8, true);
+        Update(r, k);
+        k.eject = k.ejectHeld = true; Update(r, k);
+        k = pulled(12, true); k.ejectHeld = true;
+        const Step back = Update(r, k);
+        CHECK(back.gameReload && back.addRounds == 7 && r.phase == Phase::In && r.taken == 0);
+    }
+    {   // bPullOut off: over the shoulder is just somewhere to drop it.
+        Gun g; Frame f = base(1);
+        Update(g, f);
+        f.eject = true; Update(g, f);
+        f = base(1); f.grip = true; f.atShoulder = true; Update(g, f);
+        f.grip = false;
+        CHECK(Update(g, f).drop);
     }
     CHECK(GuideInterval(60, 50) == 0 && GuideInterval(0, 50) > 0.05f && GuideInterval(49, 50) > GuideInterval(5, 50));
     {   // Where a magazine comes from: behind the face, not below the belt, not out at arm's length.

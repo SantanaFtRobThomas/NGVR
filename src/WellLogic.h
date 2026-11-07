@@ -305,4 +305,17 @@ namespace ngvr::reload::well
     }
 
     inline Memory Remember(const Placed& a_placed) { return { true, a_placed.inWell, a_placed.top, a_placed.placedTurn }; }
+
+    // A magazine sitting in the gun, as the last call would have left it: so the next takes it up the well.
+    inline Memory Seated(const Vec3& a_top, const Mat3& a_turn) { return { true, true, a_top, a_turn }; }
+
+    // [Reload] bPullOut: a magazine pulled out of the well by a hand that took it a_offset further out along the line than it sits
+    // (negative: further in). How far back up the line to put it from where the hand would have it, a_along out from seated (negative:
+    // down it): all of a_offset as the hand takes it, so it starts where it sat, and none once the hand is where it would have it at the
+    // mouth, a_length out, so it has caught up with the hand as it leaves the well, without a jump either way. Never further in than it sat.
+    inline float PullBack(float a_along, float a_offset, float a_length)
+    {
+        if (a_offset == 0 || !std::isfinite(a_offset) || !std::isfinite(a_along) || !(a_length > a_offset)) return 0;
+        return std::min(a_offset * std::clamp((a_length - a_along) / (a_length - a_offset), 0.0f, 1.0f), a_along);
+    }
 }

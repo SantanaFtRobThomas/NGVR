@@ -3,6 +3,8 @@
 //
 // Ported from VRReload (the same author's FO4VR mod, ../fo4-vr-plus/mods/VRReload/src/ReloadLogic.h), which ported them from the FNV mod's MagazineLogic.h.
 // The same phases, chamber rules and slide. FO4 keeps the count at 0 until the slide is racked, so an unracked gun can't fire without touching the trigger.
+#include "MathLogic.h"
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <cstdint>
@@ -11,7 +13,7 @@
 
 namespace ngvr::reload {
 
-// Right A's eject: a press with nothing to activate, let go within maxSeconds. A longer hold is left to the scope.
+// [Reload] bPullOut=0: right A's eject, a press with nothing to activate, let go within maxSeconds.
 struct Tap { bool down = false, armed = false; float held = 0; };
 inline bool Eject(Tap& t, bool down, bool target, float dt, float maxSeconds) {
     bool fire = false;
@@ -30,8 +32,22 @@ inline int Fill(int capacity, int carried) {
     return carried < capacity ? carried : capacity;
 }
 
-// Where the magazine is. Out covers both the falling magazine and the empty well.
-enum class Phase : std::uint8_t { In, Out, Held };
+// [Reload] bPullOut=1: the eject button pressed with nothing to activate frees the magazine at once (Press), and it stays free while that
+// press is held (Held).
+struct Hold { bool down = false, armed = false; };
+struct HoldStep { bool press = false, held = false; };
+inline HoldStep EjectHold(Hold& h, bool down, bool target) {
+    HoldStep out;
+    if (down && !h.down) { h.armed = !target; out.press = h.armed; }
+    if (!down) h.armed = false;
+    h.down = down;
+    out.held = down && h.armed;
+    return out;
+}
+
+// Where the magazine is. Out covers both the falling magazine and the empty well. Loose: freed by the eject button and still in the
+// well, for the other hand to pull out while the button's held.
+enum class Phase : std::uint8_t { In, Out, Held, Loose };
 
 struct Gun {
     Phase phase = Phase::In;
@@ -41,6 +57,9 @@ struct Gun {
     bool locked = false;       // The slide is held back: the last round was fired, or the gun was drawn empty.
     int waiting = -1;          // Rounds in a seated magazine that the slide has yet to bring up, or -1 for none.
     int last = 0;              // The game's count on the last frame.
+    int magazine = 0;          // Rounds in the magazine out of the gun, loose or in the hand.
+    int taken = 0;             // How many of those were taken out of the inventory as it left the gun or the shoulder ([Reload] bLoseDropped):
+                               // they go back if it's seated, stowed or the gun's put away, and are lost if it drops.
 };
 
 struct Frame {
@@ -50,6 +69,10 @@ struct Frame {
     bool grip = false;         // The left grip.
     bool atShoulder = false;   // The left hand is where a fresh magazine is taken.
     bool atWell = false;       // The held magazine is at its place in the gun.
+    bool ejectHeld = false;    // bPullOut: the press that freed the magazine is still held.
+    bool atMagazine = false;   // bPullOut: the left hand is where it would hold the magazine as it sits in the gun.
+    bool pullOut = false;      // [Reload] bPullOut: eject is a press that frees the magazine for the hand, and it drops when let go.
+    bool loseDropped = false;  // [Reload] bLoseDropped: a magazine's rounds leave the inventory with it, so a dropped one's are lost.
     int count = 0;             // The game's count.
     int carried = 0;           // Rounds carried, which include the loaded ones.
     int capacity = 0;
@@ -58,7 +81,12 @@ struct Frame {
 
 struct Step {
     bool eject = false, take = false, insert = false, drop = false, restore = false, gameReload = false;
-    int setCount = -1;  // What the game's count should become, or -1 to leave it.
+    bool loose = false;     // freed, still in the well
+    bool pull = false;      // the left hand took the loose magazine
+    bool stow = false;      // let go of over the shoulder: put away with what's in it
+    int setCount = -1;      // What the game's count should become, or -1 to leave it.
+    int removeRounds = 0;   // Rounds to take out of the inventory now (bLoseDropped).
+    int addRounds = 0;      // Rounds to put back into it now.
 };
 
 // One frame. Writes to the game's count go through setCount, and are remembered as our own, so that only changes
@@ -69,7 +97,9 @@ inline Step Update(Gun& g, const Frame& in) {
     g.gripWas = in.grip;
 
     if (in.weapon != g.weapon || !in.manual) {
+        // A gun put away or changed with its magazine out: whatever's in it is put away, as if stowed.
         out.restore = g.phase != Phase::In;
+        out.addRounds = g.phase == Phase::Loose || g.phase == Phase::Held ? g.taken : 0;
         g = Gun{};
         g.weapon = in.weapon;
         g.gripWas = in.grip;
@@ -86,6 +116,8 @@ inline Step Update(Gun& g, const Frame& in) {
         // The game's own reload, or the console: the gun is simply loaded.
         out.gameReload = true;
         out.restore = g.phase != Phase::In;
+        out.addRounds = g.phase == Phase::Loose || g.phase == Phase::Held ? g.taken : 0;
+        g.magazine = g.taken = 0;
         g.phase = Phase::In;
         g.chambered = true;
         g.locked = false;
@@ -98,32 +130,65 @@ inline Step Update(Gun& g, const Frame& in) {
     switch (g.phase) {
     case Phase::In:
         if (in.eject) {
-            g.phase = Phase::Out;
-            out.eject = true;
+            // What's in the magazine leaves with it; the chambered round stays.
+            const int rounds = std::max(0, in.count - (g.chambered ? 1 : 0));
             g.waiting = -1;
             out.setCount = g.chambered ? 1 : 0;
+            g.magazine = rounds;
+            g.taken = in.loseDropped ? rounds : 0;
+            out.removeRounds = g.taken;
+            if (in.pullOut && rounds > 0) {
+                g.phase = Phase::Loose;
+                out.loose = true;
+            } else {
+                // Empty, or bPullOut off: it drops at once, and anything in it is lost.
+                g.phase = Phase::Out;
+                out.eject = true;
+                g.magazine = g.taken = 0;
+            }
+        }
+        break;
+    case Phase::Loose:
+        if (gripPressed && in.atMagazine) {
+            g.phase = Phase::Held;
+            out.pull = true;
+        } else if (!in.ejectHeld) {
+            g.phase = Phase::Out;
+            out.eject = true;
+            g.magazine = g.taken = 0;
         }
         break;
     case Phase::Out:
         if (gripPressed && in.atShoulder && in.carried > (g.chambered ? 1 : 0)) {
             g.phase = Phase::Held;
             out.take = true;
+            g.magazine = Fill(in.capacity, in.carried - (g.chambered ? 1 : 0));
+            g.taken = in.loseDropped ? g.magazine : 0;
+            out.removeRounds = g.taken;
         }
         break;
     case Phase::Held:
         if (in.atWell) {
+            // It goes in with what it holds: a fresh one as full as the rounds carried let it be, one pulled out as it was.
             g.phase = Phase::In;
             out.insert = true;
-            const int spare = in.carried - (g.chambered ? 1 : 0);
+            out.addRounds = g.taken;
             if (g.chambered) {
                 const int room = in.extraInChamber ? in.capacity : in.capacity - 1;
-                out.setCount = Fill(room, spare) + 1;
+                out.setCount = Fill(room, g.magazine) + 1;
             } else {
-                g.waiting = Fill(in.capacity, spare);
+                g.waiting = Fill(in.capacity, g.magazine);
             }
+            g.magazine = g.taken = 0;
         } else if (!in.grip) {
             g.phase = Phase::Out;
-            out.drop = true;
+            if (in.pullOut && in.atShoulder) {
+                out.stow = true;
+                out.addRounds = g.taken;
+            } else {
+                out.drop = true;
+            }
+            g.magazine = g.taken = 0;
         }
         break;
     }
@@ -140,7 +205,7 @@ struct Kept {
 };
 inline Kept Keep(const Gun& g) {
     Kept k;
-    k.phase = g.phase == Phase::Held ? Phase::Out : g.phase;
+    k.phase = g.phase == Phase::Held || g.phase == Phase::Loose ? Phase::Out : g.phase;
     k.chambered = g.chambered;
     k.locked = g.locked;
     k.waiting = g.waiting;
@@ -203,14 +268,49 @@ inline SlideStep StepSlide(Slide& s, bool gripPressed, bool grip, bool atSlide, 
     return out;
 }
 
-// A magazine let go falls until it reaches the floor. No bounce yet.
-struct Fall { float z = 0, speed = 0, age = 0; bool active = false; };
-inline void StepFall(Fall& f, float dt, float floorZ, float gravity) {
-    if (!f.active || !std::isfinite(dt) || dt <= 0) return;
+// A magazine let go of. Out of the gun ([Reload] fEjectSpeed): it slides out along the well's line at a speed, with the gun while it's in
+// it, so it can't pass through the gun, and from the mouth falls free with that speed. From the hand, or at speed 0, it falls from where
+// it is. Until the floor; no bounce yet. Positions are its origin's, in the world.
+struct Fall {
+    bool active = false, free = false;
+    float age = 0;
+    float out = 0, speed = 0;    // in the well: how far it is from seated, and how fast it's going out
+    math::Vec3 at, velocity;     // free
+};
+// Out of the well from a_out along its line at a_speed (units a second); at 0, free where it sits.
+inline Fall EjectFall(float a_out, float a_speed) {
+    Fall f;
+    f.active = true;
+    f.out = std::max(a_out, 0.0f);
+    f.speed = a_speed > 0 ? a_speed : 0;
+    return f;
+}
+inline Fall DropFall(const math::Vec3& a_at) {
+    Fall f;
+    f.active = f.free = true;
+    f.at = a_at;
+    return f;
+}
+// One frame. a_seated and a_down: where the magazine sits in the gun and the well's line out of it (unit), in the world, this frame;
+// a_length: how far it goes from seated until it's clear of the mouth. Returns true the frame it leaves the well.
+inline bool StepFall(Fall& f, float dt, const math::Vec3& a_seated, const math::Vec3& a_down, float a_length, float floorZ, float gravity) {
+    if (!f.active || !std::isfinite(dt) || dt <= 0) return false;
     f.age += dt;
-    f.speed += gravity * dt;
-    f.z -= f.speed * dt;
-    if (f.z < floorZ) { f.z = floorZ; f.speed = 0; }
+    bool left = false;
+    if (!f.free) {
+        if (f.speed > 0) f.out += f.speed * dt;
+        if (f.speed > 0 && f.out < a_length) {
+            f.at = math::Add(a_seated, math::Scale(a_down, f.out));
+            return false;
+        }
+        f.free = left = true;
+        f.at = math::Add(a_seated, math::Scale(a_down, f.speed > 0 ? std::max(a_length, 0.0f) : f.out));
+        f.velocity = math::Scale(a_down, f.speed);
+    }
+    f.velocity.z -= gravity * dt;
+    f.at = math::Add(f.at, math::Scale(f.velocity, dt));
+    if (f.at.z < floorZ) { f.at.z = floorZ; f.velocity = {}; }
+    return left;
 }
 
 // Ticks in the left hand from rangeCm out, quicker as the held magazine nears the well. The seconds until the next,

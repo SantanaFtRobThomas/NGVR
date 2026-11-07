@@ -214,6 +214,10 @@ namespace ngvr
         bool        reloadExtraRound = true;      // a chambered round takes no place in the magazine
         bool        reloadDryFire = true;         // the trigger on an empty gun clicks
         float       reloadTapSeconds = 0.4f;      // how long the button can be held and still eject
+        bool        reloadPullOut = false;        // the eject button held frees the magazine for the other hand to pull out; let go, it drops
+        float       reloadPullReachCm = 15;       // with bPullOut: how near the loose magazine the hand takes it
+        bool        reloadLoseDropped = false;    // a magazine's rounds leave the inventory with it, so a dropped one's are lost
+        float       reloadEjectSpeed = 1.5f;      // m/s: a magazine let go of the gun slides out along the well, then falls; 0 = straight down
         float       reloadInsertCm = 11;          // how near the well a magazine seats
         float       reloadPalm = 6;               // units along the hand from the wrist
         float       reloadHeldLiftCm = 0;         // the magazine above the palm

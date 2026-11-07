@@ -265,6 +265,31 @@ int main()
         const Placed p = Collide(b, { 20, 0, -5 }, { 0, 0, -1 });
         CHECK(Near(p.top, { 20, 0, -5 }) && Near(math::Column(p.placedTurn, 2), { 0, 0, 1 }));
     }
+    {   // bPullOut: pulled from the well, it starts where it sat and has caught up with the hand as it leaves the mouth (15 out).
+        CHECK(PullBack(3, 3, 15) == 3);                        // as it's taken: back to seated
+        CHECK(std::fabs(PullBack(9, 3, 15) - 1.5f) < 1e-5f);   // half way
+        CHECK(PullBack(15, 3, 15) == 0 && PullBack(40, 3, 15) == 0);
+        CHECK(PullBack(1, 3, 15) == 1 && PullBack(-4, 3, 15) == -4);   // pushed further in than it was taken: seated, no further in
+        CHECK(PullBack(5, 0, 15) == 0 && PullBack(5, 3, 0) == 0 && PullBack(5, 16, 15) == 0);
+        // Taken by a hand further in than it sits (measured, pull1: 7 in): seated as it's taken, caught up at the mouth.
+        CHECK(PullBack(-7, -7, 15) == -7);
+        CHECK(PullBack(15, -7, 15) == 0 && PullBack(20, -7, 15) == 0);
+        CHECK(std::fabs(PullBack(4, -7, 15) - -3.5f) < 1e-5f);
+        CHECK(PullBack(-9, -7, 15) == -9);                     // further in still: seated
+        // Where it's drawn, a_along - PullBack, is never further in than seated, never goes backwards as the hand goes out, and is the
+        // hand's own at the mouth.
+        for (const float offset : { 3.0f, -7.0f, 10.0f, -10.0f }) {
+            float last = 0;
+            for (float a = -15; a < 30; a += 0.25f) {
+                const float at = a - PullBack(a, offset, 15);
+                CHECK(at >= 0 && at >= last - 1e-5f);
+                last = at;
+            }
+            CHECK(PullBack(15, offset, 15) == 0);
+        }
+        const Memory m = Seated({ 1, 2, 3 }, math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }));
+        CHECK(m.known && m.inWell && m.top.z == 3);
+    }
     std::printf("WellTests passed\n");
     return 0;
 }

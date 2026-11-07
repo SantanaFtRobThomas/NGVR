@@ -15,6 +15,8 @@ namespace ngvr
     namespace
     {
         std::mutex g_poseMutex;
+        float      g_headsetRoot[3]{};        // under g_poseMutex: HeadsetRootOffPlayer
+        bool       g_headsetRootKnown = false;
         Frame      g_frame;
 
         // NiMatrix3 keeps the local axes as its rows (row-vector convention: world = local * M), seen in the game on
@@ -263,6 +265,15 @@ namespace ngvr
             if (logFrame) { REX::INFO("camera: frame {} before", g_frames); LogCameraTree(a_cam); }
             ApplyHeadset(a_cam);
             if (logFrame) { REX::INFO("camera: frame {} after", g_frames); LogCameraTree(a_cam); }
+            if (auto* root = a_cam->cameraRoot.get()) {
+                if (auto* p = RE::PlayerCharacter::GetSingleton()) {
+                    std::scoped_lock l(g_poseMutex);
+                    g_headsetRoot[0] = root->world.translate.x - p->data.location.x;
+                    g_headsetRoot[1] = root->world.translate.y - p->data.location.y;
+                    g_headsetRoot[2] = root->world.translate.z - p->data.location.z;
+                    g_headsetRootKnown = true;
+                }
+            }
         }
 
         void HookedUpdate(RE::PlayerCamera* a_cam) { (*g_updateHook)(a_cam); ++g_viaVft; AfterUpdate(a_cam); }
@@ -295,6 +306,13 @@ namespace ngvr
         if (frame.serial != g_cameraSerial) PlaceCamera(cam, frame, g_updateHeading, false);
     }
     Frame GetLatestFrame() { std::scoped_lock l(g_poseMutex); return g_frame; }
+    bool HeadsetRootOffPlayer(float a_out[3])
+    {
+        std::scoped_lock l(g_poseMutex);
+        if (!g_headsetRootKnown) return false;
+        std::copy_n(g_headsetRoot, 3, a_out);
+        return true;
+    }
 
     bool InstallCameraHook()
     {

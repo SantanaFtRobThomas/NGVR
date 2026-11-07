@@ -183,6 +183,28 @@ namespace ngvr::reload
         // A magazine's length, top to bottom, in its own axes. The 10mm's axes lean back 27 degrees on the gun, with its grip (run mh4).
         const m::Vec3 kMagazineDown = well::kOwnDown;
 
+        // How far a magazine goes from seated until it's clear of the well's mouth: fMagazineLengthUnits, or measured, its whole length
+        // (its origin can be anywhere in it), or from its bound. One answer for the collision and the eject.
+        float WellLength(float a_bound, const Geometry* a_geometry)
+        {
+            const auto& s = GetSettings();
+            if (s.reloadMagazineLength > 0) return s.reloadMagazineLength;
+            if (a_geometry && s.reloadMeasureShapes && s.reloadCollide) return a_geometry->magazine.hi.z - a_geometry->magazine.lo.z;
+            return a_bound;
+        }
+
+        // [Reload] bPullOut: a magazine being pulled out of the well, put back up the line from where the hand would hold it by
+        // well::PullBack, so it comes out from where it sat. a_held and a_gun in one frame, a_onGun on the gun's.
+        Xform PulledBack(const Xform& a_held, const Xform& a_gun, const Xform& a_onGun, float a_offset, float a_length)
+        {
+            if (a_offset == 0) return a_held;
+            Xform inGun = hands::Compose(hands::Inverse(a_gun), a_held);
+            const m::Vec3 down = m::Normalized(m::Mul(a_onGun.r, well::kOwnDown));
+            const float along = m::Dot(m::Sub(inGun.t, a_onGun.t), down);
+            inGun.t = m::Sub(inGun.t, m::Scale(down, well::PullBack(along, a_offset, a_length)));
+            return hands::Compose(a_gun, inGun);
+        }
+
         // [Reload] bCollide: a held magazine against the gun (WellLogic.h). a_held and a_gun in one frame, a_onGun and a_line on the gun's.
         struct Against
         {
@@ -212,7 +234,7 @@ namespace ngvr::reload
                 g.magazineLo = mg.lo;
                 g.magazineHi = mg.hi;
                 // From seated to its top out of the mouth: its whole length, origin anywhere in it.
-                g.length = s.reloadMagazineLength > 0 ? s.reloadMagazineLength : mg.hi.z - mg.lo.z;
+                g.length = WellLength(a_length, a_geometry);
                 g.gap = s.reloadCollideGap;
                 g.step = std::clamp(std::min({ mg.Half().x, mg.Half().y, mg.Half().z }), 0.1f, 0.5f);
                 g.letGo = s.reloadLetGoCm * kUnitsPerCm;
@@ -230,7 +252,9 @@ namespace ngvr::reload
         {
             std::uint32_t serial = 0;
             Shown         magazine = Shown::kInPlace;
-            Xform         falling;    // in the world
+            Xform         falling;    // in the world, or with fallingOnGun on the gun: still in the well, on its way out
+            bool          fallingOnGun = false;
+            float         pullOffset = 0;   // bPullOut: pulled from the well, PulledBack's offset (either way); 0 once it's out
             float         pull = 0;   // how far back the slide is, in units
             well::Memory  well;       // bCollide: where the game's thread last had the held magazine against the gun
         };
@@ -250,9 +274,12 @@ namespace ngvr::reload
         std::unordered_map<std::uint32_t, KeptGun> g_kept;
         Gun           g_gun;
         Tap           g_tap;
+        Hold          g_hold;
         Slide         g_slide;
         Fall          g_fall;
-        Xform         g_fallWorld;
+        m::Mat3       g_fallTurn;          // a falling magazine's turn in the world, once it's out of the well
+        float         g_pullOffset = 0;    // bPullOut: PulledBack's offset while a pulled magazine is still in the well
+        bool          g_pulling = false;   // bPullOut: a magazine taken from the gun that hasn't left the well yet, so it doesn't seat again
         std::uint32_t g_serial = 0, g_form = 0;
         RE::TESAmmo*  g_ammo = nullptr;
         int           g_capacity = 0;
@@ -323,6 +350,37 @@ namespace ngvr::reload
         }
 
         // There's something for the activate button to do: what the game's own activate reads (0x1409942b0, in DoAction and ReadyWeaponHandler).
+        // [Reload] bLoseDropped: a magazine's rounds out of the inventory as it leaves the gun or the shoulder, and back as it's seated,
+        // stowed or put away with the gun. Through the player's own RemoveItem and AddObjectToContainer, TESObjectREFR's slots 0x6D and
+        // 0x7A: 0x140500ba0 (ID 2200919, and that slot of TESObjectREFR's vtable 0x1424a4c28 in the exe) and 0x140509580 (that slot), each
+        // overridden by PlayerCharacter (vtable 0x14256c938): 0x140c9acd0 reads the items at +0x18 and the form at +0x20 of the data, as
+        // CommonLibF4's RemoveItemData has them; 0x140c7aa20 takes the form, the extra data, the count and the old container, and for the
+        // equipped gun's ammo calls on with the equip index (decompiled).
+        void TakeRounds(RE::PlayerCharacter* a_player, int a_count)
+        {
+            if (a_count <= 0 || !g_ammo) return;
+            RE::TESObjectREFR::RemoveItemData data{ g_ammo, a_count };
+            a_player->RemoveItem(data);
+        }
+        void GiveRounds(RE::PlayerCharacter* a_player, int a_count)
+        {
+            if (a_count <= 0 || !g_ammo) return;
+            a_player->AddObjectToContainer(g_ammo, nullptr, a_count, nullptr, RE::ITEM_REMOVE_REASON::kNone);
+        }
+        // A gun leaving the hand with its magazine out: what was taken for it goes back, as if stowed, in the gun's own ammo. Not while a
+        // save loads: the inventory is the save's then.
+        void ReturnRounds(const char* a_why)
+        {
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            if (g_gun.taken > 0 && player && !g_loading) {
+                const int before = g_ammo ? static_cast<int>(player->GetInventoryObjectCount(g_ammo)) : 0;
+                GiveRounds(player, g_gun.taken);
+                REX::INFO("reload: {}: the {} rounds in the magazine out of it put back, carried {} to {}", a_why, g_gun.taken, before,
+                    g_ammo ? static_cast<int>(player->GetInventoryObjectCount(g_ammo)) : 0);
+            }
+            g_gun.taken = 0;
+        }
+
         bool SomethingToActivate()
         {
             using Fn = std::uint32_t*(void*, std::uint32_t*);
@@ -349,6 +407,7 @@ namespace ngvr::reload
         void Forget()
         {
             KeepGun();
+            ReturnRounds("gun put away");
             if (g_serial && GetSettings().reloadLog) REX::INFO("reload: gun put away");
             g_serial = 0;
             g_form = 0;
@@ -357,6 +416,9 @@ namespace ngvr::reload
             g_slide = {};
             g_fall = {};
             g_tap = {};
+            g_hold = {};
+            g_pullOffset = 0;
+            g_pulling = false;
             g_block = false;
             g_owns = false;
             g_latched = false;
@@ -368,6 +430,7 @@ namespace ngvr::reload
         {
             const auto& s = GetSettings();
             KeepGun();
+            ReturnRounds("another gun");
             g_serial = a_parts.serial;
             const auto equipped = EquippedGun(a_player);
             g_form = equipped.form ? equipped.form->GetFormID() : 0;
@@ -523,6 +586,19 @@ namespace ngvr::reload
         // left: the hand that takes magazines, the one that isn't the gun's; right: the gun's. Left-handed ([Hands] bLeftHanded) they change places.
         const int gunSide = s.gunHand, offSide = 1 - gunSide;
         if (!hands::WorldWeapon(gunFrame, line) || !hands::WorldHand(offSide, left) || !hands::WorldHand(gunSide, right) || !frame.head.valid) return;
+        // Those have the camera root in them as the game left it, since this runs from the camera's update before the headset places it
+        // (Camera.cpp AfterUpdate), and the arms and the gun are drawn from where the headset put it: measured 8.5 units apart in height
+        // with the fake headset (ej2, ej3), and on the move the game's root trails the player. Only a magazine let go is drawn in the
+        // world rather than on the gun or in the hand, so they go onto the headset's root here, as it sat off the player at the last update.
+        if (float off[3]; HeadsetRootOffPlayer(off)) {
+            if (auto* cam = RE::PlayerCamera::GetSingleton(); cam && cam->cameraRoot) {
+                const auto& game = cam->cameraRoot->world.translate;
+                const m::Vec3 shift{ player->data.location.x + off[0] - game.x, player->data.location.y + off[1] - game.y, player->data.location.z + off[2] - game.z };
+                gunFrame.t = m::Add(gunFrame.t, shift);
+                left.t = m::Add(left.t, shift);
+                right.t = m::Add(right.t, shift);
+            }
+        }
 
         const bool inMenu = ui->GameIsPaused();
         Button eject;
@@ -532,7 +608,7 @@ namespace ngvr::reload
         const bool gripPressed = grip && !g_gripWas;
         g_gripWas = grip;
         const bool target = button && SomethingToActivate();
-        if (button && !g_tap.down && s.reloadLog) REX::INFO("reload: the eject button, with {}", target ? "something to activate: it's the game's" : "nothing to activate");
+        if (button && !(s.reloadPullOut ? g_hold.down : g_tap.down) && s.reloadLog) REX::INFO("reload: the eject button, with {}", target ? "something to activate: it's the game's" : "nothing to activate");
 
         // Where things are.
         // The held magazine's top, which goes into the well: where it's drawn.
@@ -541,17 +617,30 @@ namespace ngvr::reload
         const bool collide = s.reloadCollide && parts.complete;
         static well::Memory s_well;   // the last frame's, so it goes in only by the mouth; the render thread draws from it too
         well::Placed placed;
+        const float wellLength = WellLength(parts.length, parts.geometry.get());
+        const Xform wellWorld = hands::Compose(gunFrame, parts.magazine);
+        Xform heldWorld;          // where the held magazine is drawn
+        float heldFree = 1e9f;    // bPullOut: how far where the hand would hold one is from where the magazine sits in the gun
+        float heldAlong = 0;      // and how far out along the well's line from it
         if (parts.complete) {
-            const Xform held = HeldBy(left, right, gunFrame, parts.magazine);
+            Xform held = HeldBy(left, right, gunFrame, parts.magazine);
+            heldFree = m::Length(m::Sub(held.t, wellWorld.t));
+            heldAlong = m::Dot(m::Sub(held.t, wellWorld.t), m::Normalized(m::Mul(wellWorld.r, well::kOwnDown)));
+            if (g_gun.phase == Phase::Held) held = PulledBack(held, gunFrame, parts.magazine, g_pullOffset, wellLength);
             heldPoint = held.t;
+            heldWorld = held;
             if (collide) {
                 const Against against = AgainstGun(held, gunFrame, parts.magazine, parts.length, line, s_well, parts.geometry.get());
                 heldPoint = against.where.t;
+                heldWorld = against.where;
                 placed = against.placed;
             }
         }
-        s_well = collide && g_gun.phase == Phase::Held ? well::Remember(placed) : well::Memory{};
-        const Xform wellWorld = hands::Compose(gunFrame, parts.magazine);
+        // Held, as the collision left it; loose in the gun, as it sits there, so the hand that takes it takes it up the well.
+        s_well = collide && g_gun.phase == Phase::Held ? well::Remember(placed)
+               : collide && g_gun.phase == Phase::Loose ? well::Seated(parts.magazine.t, parts.magazine.r) : well::Memory{};
+        if (g_gun.phase != Phase::Held || (collide && !placed.inWell)) g_pullOffset = 0;   // out of the mouth: the hand has it now
+        if (g_gun.phase != Phase::Held || (collide ? !placed.inWell : m::Length(m::Sub(heldPoint, wellWorld.t)) > s.reloadInsertCm * kUnitsPerCm)) g_pulling = false;
         const Xform boltWorld = hands::Compose(gunFrame, parts.bolt);
         const float toWell = m::Length(m::Sub(heldPoint, wellWorld.t));
         const float toBolt = m::Length(m::Sub(hands::Apply(left, { s.reloadPalm, 0, 0 }), boltWorld.t));
@@ -594,11 +683,20 @@ namespace ngvr::reload
         Frame in;
         in.weapon = g_serial;
         in.manual = true;
-        in.eject = Eject(g_tap, button, target, dt, s.reloadTapSeconds);
+        if (s.reloadPullOut) {
+            const HoldStep held = EjectHold(g_hold, button, target);
+            in.eject = held.press;
+            in.ejectHeld = held.held;
+        } else {
+            in.eject = Eject(g_tap, button, target, dt, s.reloadTapSeconds);
+        }
+        in.pullOut = s.reloadPullOut;
+        in.loseDropped = s.reloadLoseDropped;
+        in.atMagazine = heldFree <= s.reloadPullReachCm * kUnitsPerCm;
         in.grip = grip;
         in.atShoulder = atShoulder;
         // bCollide: only up the well, and nearly home. Otherwise near enough is in.
-        in.atWell = collide ? placed.inWell && placed.depth <= s.reloadSeatCm * kUnitsPerCm : toWell <= s.reloadInsertCm * kUnitsPerCm;
+        in.atWell = !g_pulling && (collide ? placed.inWell && placed.depth <= s.reloadSeatCm * kUnitsPerCm : toWell <= s.reloadInsertCm * kUnitsPerCm);
         in.count = count;
         in.capacity = g_capacity;
         in.extraInChamber = s.reloadExtraRound;
@@ -623,36 +721,72 @@ namespace ngvr::reload
             }
         }
 
-        // The magazine leaves the gun, or the hand.
-        if (step.eject || step.drop) {
-            g_fall = {};
-            g_fall.active = true;
-            g_fallWorld = step.eject ? wellWorld : hands::Compose(left, hands::Compose(hands::Inverse(right), wellWorld));
-            if (step.drop) g_fallWorld.t = heldPoint;
-            g_fall.z = g_fallWorld.t.z;
+        // bLoseDropped: the rounds of a magazine out of the gun, out of the inventory and back.
+        const auto carriedNow = [&] { return g_ammo ? static_cast<int>(player->GetInventoryObjectCount(g_ammo)) : 0; };
+        if (step.removeRounds > 0 || step.addRounds > 0) {
+            const int before = carriedNow();
+            TakeRounds(player, step.removeRounds);
+            GiveRounds(player, step.addRounds);
+            REX::INFO("reload: {} {} rounds {} the inventory: carried {} to {}, the gun's count {}", step.removeRounds > 0 ? "took" : "put back",
+                step.removeRounds > 0 ? step.removeRounds : step.addRounds, step.removeRounds > 0 ? "out of" : "into", before, carriedNow(),
+                player->GetCurrentAmmoCount(index));
+        }
+
+        // The magazine leaves the gun, or the hand. Out of the gun it slides out along the well first (fEjectSpeed), with the gun.
+        const float ejectSpeed = s.reloadEjectSpeed * 100.0f * kUnitsPerCm;
+        if (step.eject) g_fall = EjectFall(0, ejectSpeed);
+        if (step.drop) {
+            if (collide && placed.inWell) g_fall = EjectFall(placed.depth, ejectSpeed);   // let go of part way up the well: out along it
+            else {
+                g_fall = DropFall(heldWorld.t);
+                g_fallTurn = heldWorld.r;
+            }
         }
         if (step.eject) {
             Play(g_sounds.magOut);
             Pulse(1, 0.5f);
-            REX::INFO("reload: eject: {} loaded, now {} (chambered {}, carried {})", count, step.setCount, g_gun.chambered, in.carried);
+            REX::INFO("reload: eject: {} loaded, now {} (chambered {}, carried {}); it drops{}", count, step.setCount, g_gun.chambered, carriedNow(),
+                s.reloadLoseDropped ? ", and what was in it is lost" : "");
+        }
+        if (step.loose) {
+            Play(g_sounds.magOut);
+            Pulse(1, 0.5f);
+            REX::INFO("reload: magazine freed with {} rounds: {} loaded, now {} (chambered {}); held by the eject button for the other hand", g_gun.magazine, count,
+                step.setCount, g_gun.chambered);
+        }
+        if (step.pull) {
+            g_pullOffset = heldAlong;
+            g_pulling = true;
+            Pulse(0, 0.7f);
+            REX::INFO("reload: the loose magazine taken by the hand, {:.1f} cm from it ({:.1f} out along the well), {} rounds in it", heldFree / kUnitsPerCm,
+                heldAlong / kUnitsPerCm, g_gun.magazine);
+        }
+        if (step.stow) {
+            Play(g_soundTake);
+            Pulse(0, 0.7f);
+            REX::INFO("reload: magazine stowed over the shoulder; carried {}", carriedNow());
         }
         if (step.take) {
             g_fall.active = false;
             Play(g_soundTake);
             Pulse(0, 0.7f);
-            REX::INFO("reload: took a magazine, the hand at {:.0f} right, {:.0f} forward, {:.0f} up from the head", fromRight, fromForward, fromUp);
+            REX::INFO("reload: took a magazine with {} rounds, the hand at {:.0f} right, {:.0f} forward, {:.0f} up from the head", g_gun.magazine, fromRight, fromForward, fromUp);
         }
-        if (step.drop) REX::INFO("reload: let the magazine go, {:.1f} cm from the well", toWell / kUnitsPerCm);
+        if (step.drop) REX::INFO("reload: let the magazine go, {:.1f} cm from the well{}; carried {}", toWell / kUnitsPerCm, collide && placed.inWell ? ", in it" : "", carriedNow());
         if (step.insert) {
             g_fall.active = false;
             Play(g_sounds.magIn);
             Pulse(0, 1.0f);
-            REX::INFO("reload: seated {:.1f} cm from the well: count {}, {} waiting for the slide (capacity {}, carried {})", toWell / kUnitsPerCm, step.setCount, g_gun.waiting, g_capacity, in.carried);
+            REX::INFO("reload: seated {:.1f} cm from the well: count {}, {} waiting for the slide (capacity {}, carried {})", toWell / kUnitsPerCm, step.setCount, g_gun.waiting, g_capacity, carriedNow());
         }
         if (step.restore) { g_fall.active = false; REX::INFO("reload: magazine put back without a reload"); }
         if (step.gameReload) REX::INFO("reload: the game's count rose by itself, to {}", count);
 
-        StepFall(g_fall, dt, player->data.location.z, kGravity);
+        const m::Vec3 wellDown = m::Normalized(m::Mul(wellWorld.r, well::kOwnDown));
+        if (StepFall(g_fall, dt, wellWorld.t, wellDown, wellLength, player->data.location.z, kGravity)) {
+            g_fallTurn = wellWorld.r;   // out of the mouth: turned as it was as it left
+            if (s.reloadLog) REX::INFO("reload: the magazine out of the well after {:.3f} s, falling at {:.0f} cm/s", g_fall.age, m::Length(g_fall.velocity) / kUnitsPerCm);
+        }
         if (g_fall.active && g_fall.age > s.reloadDropSeconds) g_fall.active = false;
 
         // The slide.
@@ -687,17 +821,27 @@ namespace ngvr::reload
         Wanted out;
         out.pull = g_slide.pull;
         out.well = s_well;
+        out.pullOffset = g_pullOffset;
         if (g_gun.phase == Phase::Held) out.magazine = Shown::kHeld;
         else if (g_gun.phase == Phase::Out) {
             out.magazine = g_fall.active ? Shown::kFalling : Shown::kHidden;
-            out.falling = g_fallWorld;
-            out.falling.t.z = g_fall.z;
+            if (g_fall.active && !g_fall.free) {
+                // Still in the well: on the gun, so it goes with it as it's drawn.
+                out.fallingOnGun = true;
+                out.falling = parts.magazine;
+                out.falling.t = m::Add(parts.magazine.t, m::Scale(m::Normalized(m::Mul(parts.magazine.r, well::kOwnDown)), g_fall.out));
+            } else {
+                out.falling.r = g_fallTurn;
+                out.falling.t = g_fall.at;
+                out.falling.s = wellWorld.s;
+            }
         }
         Publish(out);
 
         // Whose grip it is. Something already in the hand stays there.
         const int spareFrom = g_gun.chambered ? 1 : 0;
-        const bool wants = g_gun.phase == Phase::Held || g_slide.held || (!grab::Holding(0) && ((g_gun.phase == Phase::Out && atShoulder && in.carried > spareFrom) || (wanted && atSlide)));
+        const bool wants = g_gun.phase == Phase::Held || g_slide.held ||
+            (!grab::Holding(0) && ((g_gun.phase == Phase::Out && atShoulder && in.carried > spareFrom) || (wanted && atSlide) || (g_gun.phase == Phase::Loose && in.atMagazine)));
         g_owns = OwnsGrip(wants, grip, g_latched);
 
         if (s.reloadLog && collide) {
@@ -808,12 +952,15 @@ namespace ngvr::reload
                 Xform where;
                 if (wanted.magazine == Shown::kHeld) {
                     where = HeldBy(a_leftHand, a_rightHand, gun, s_magazineOnGun);
+                    where = PulledBack(where, gun, s_magazineOnGun, wanted.pullOffset, WellLength(s_length, s_geometry.get()));
                     if (s.reloadCollide) {
                         Xform unused;
                         hands::WeaponLine line;
                         hands::WorldWeapon(unused, line);
                         where = AgainstGun(where, gun, s_magazineOnGun, s_length, line, wanted.well, s_geometry.get()).where;
                     }
+                } else if (wanted.fallingOnGun) {
+                    where = hands::Compose(gun, wanted.falling);   // still in the well, going out with the gun as it's drawn
                 } else {
                     // The world, into first-person space, where this skeleton lives.
                     auto* const player = RE::PlayerCharacter::GetSingleton();
@@ -823,6 +970,21 @@ namespace ngvr::reload
                 hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(s_magazine->parent->world)), where), s_magazine->local);
             }
             s_magazine->UpdateDownwardPass(data, 0);
+            // bLog: a falling magazine against the gun's parts, drawn, each frame of its first 60: it should be in none once it's out of the
+            // well (in it, it's in the well's hole, which the boxes don't have).
+            static int s_fallFrames = 0;
+            if (wanted.magazine != Shown::kFalling) s_fallFrames = 0;
+            else if (s.reloadLog && s_geometry && s_fallFrames < 60) {
+                ++s_fallFrames;
+                const Xform drawn = hands::Compose(hands::Inverse(gun), hands::ToXform(s_magazine->world));
+                const well::Box3 box = well::BoxOf(s_geometry->magazine.lo, s_geometry->magazine.hi, drawn.r, drawn.t, drawn.s);
+                int in = 0;
+                for (const auto& part : s_geometry->parts) in += well::Overlap(box, part) ? 1 : 0;
+                const m::Vec3 down = m::Mul(s_magazineOnGun.r, kMagazineDown);
+                REX::INFO("reload: falling, frame {}: {:.1f} out along the well's line, {:.1f} off it; in {} of the gun's parts{}", s_fallFrames,
+                    m::Dot(m::Sub(drawn.t, s_magazineOnGun.t), down), m::Length(m::Sub(m::Sub(drawn.t, s_magazineOnGun.t), m::Scale(down, m::Dot(m::Sub(drawn.t, s_magazineOnGun.t), down)))),
+                    in, wanted.fallingOnGun ? ", in the well" : "");
+            }
             if (s.reloadLog && wanted.magazine == Shown::kHeld) {
                 // Where it's drawn, read back from its node after the update: against the well's line, as the collision sees it.
                 static int s_said = 0;

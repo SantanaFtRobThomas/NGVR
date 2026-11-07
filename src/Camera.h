@@ -24,4 +24,8 @@ namespace ngvr
     float PlayYaw();
     // The heading the headset's forward was laid onto at the last camera update (clockwise from north, radians).
     float PlayHeading();
+    // Where the camera's root was against the player's location once the headset had placed it, at the last camera update: what the arms
+    // and the gun are drawn from. What's called from that update before the headset places the camera (physics, grab, reload, melee,
+    // workshop) finds the game's own root there instead. False before the first update.
+    bool HeadsetRootOffPlayer(float a_out[3]);
 }
