@@ -1030,6 +1030,12 @@ namespace ngvr::hands
         bool haveRightGun = false;
         Xform gunHeld, gunHandAt, weaponAt;   // left-handed: the gun's frame, the hand that holds it, and where the node goes
         bool haveGunHeld = false;
+        // [Reload] bHandOnLever: the lever worked by the wrist, the gun hand is drawn this far from the grip toward where its controller
+        // has it, so it goes down with the wrist; the gun stays where the two hands hold it. Right-handed the gun's node hangs off that
+        // hand, so it's put back on the gun below, as left-handed.
+        const float stroke = gun && held ? reload::LeverStroke() : 0.0f;
+        const float ride = s.reloadHandOnLever ? stroke : 0.0f;
+        bool rodeRight = false;
         for (const int i : { gunSide, offSide }) {
             const auto& hand = a_frame.hand[i];
             const auto& arm = bones.arm[i];
@@ -1037,13 +1043,18 @@ namespace ngvr::hands
             const bool gunHand = i == gunSide;
             const Xform controller = ControllerNow(hand, a_frame.head, headAt, yaw, heading);
             Xform gunAt = Compose(controller, GunOnController(i, gunHand && held ? heldGrip : GunGripDefault()));
+            const Xform alone = gunAt;   // the gun as this hand alone would hold it
             if (gunHand && gun) { gunAt = HeldByTwo(gunAt, s_two, palm); gunAt.t = m::Add(gunAt.t, s_push); }
             if (gunHand && gun && s_kick > 1e-3f) gunAt = Compose(gunAt, KickOf(s_kick, s.recoilPitchDegrees, s.recoilBack));
             if (gunHand && gun) { rightGun = gunAt; haveRightGun = true; }
             Xform handAt;
-            if (gunHand && gun && !s.leftHanded) handAt = Compose(gunAt, Inverse(LocalOf(tree, bones.weapon)));   // wherever the animation holds it against the gun
+            if (gunHand && gun && !s.leftHanded) handAt = Compose(gunAt, Inverse(g_animWeapon));   // wherever the animation holds it against the gun (not what NGVR last wrote there)
             else if (gunHand && gun && leftGun) handAt = Compose(gunAt, MirrorHandOnGun(Inverse(g_animWeapon)));          // that hold, mirrored into the left hand
             else handAt = Compose(gunAt, HandOnGun(i));
+            if (gunHand && gun && ride > 0) {
+                handAt = Blend(handAt, Compose(alone, Compose(Inverse(gunAt), handAt)), ride);
+                if (!s.leftHanded && bones.weapon >= 0 && i == 1) { rodeRight = true; weaponAt = gunAt; }
+            }
             if (gunHand && leftGun) {
                 gunHeld = gunAt;
                 gunHandAt = handAt;
@@ -1086,7 +1097,12 @@ namespace ngvr::hands
         // Left-handed: the weapon's node, a child of the right hand bone, moved to the gun in the left. From where the right hand was put,
         // not where the bones last were, which the update below hasn't made yet; the right hand where it is, if it wasn't put.
         g_wroteWeapon = false;
-        if (leftGun && haveGunHeld) {
+        // The ride over, the node goes back to the animation's place on the hand, in case the animation doesn't write it every frame:
+        // what was written for the ride would otherwise be taken for the animation's from the next frame.
+        static bool s_rodeRightWas = false;
+        if (s_rodeRightWas && !rodeRight && !leftGun && bones.weapon >= 0) PutLocal(tree, bones.weapon, g_animWeapon);
+        s_rodeRightWas = rodeRight;
+        if ((leftGun && haveGunHeld) || rodeRight) {
             const Xform rightHand = g_targets.tracked[1] ? g_targets.hand[1] : WorldOf(tree, bones.arm[1].hand);
             const Xform onRight = Compose(Inverse(rightHand), weaponAt);
             PutLocal(tree, bones.weapon, onRight);
@@ -1100,6 +1116,26 @@ namespace ngvr::hands
             }
         }
         fp->UpdateDownwardPass(data, 0);
+        // [Reload] bLog with bWorkLever: through the stroke, the gun hand as drawn against the gun as drawn, from how it sat with the lever
+        // home, and the gun against the other hand, which mustn't move as the gun hand does (bHandOnLever).
+        if (s.reloadLog && s.reloadWorkLever && gun && weaponNode && bones.arm[gunSide].hand >= 0 && bones.arm[offSide].hand >= 0) {
+            static Xform s_restInGun;
+            static bool s_haveRest = false, s_wasRiding = false;
+            static float s_since = 0;
+            const Xform gunWorld = ToXform(weaponNode->world);
+            const Xform handInGun = Compose(Inverse(gunWorld), WorldOf(tree, bones.arm[gunSide].hand));
+            const Xform gunInOff = Compose(Inverse(WorldOf(tree, bones.arm[offSide].hand)), gunWorld);
+            if (stroke <= 0 && !s_wasRiding) { s_restInGun = handInGun; s_haveRest = true; }
+            s_since += kickDt;
+            if (s_haveRest && (stroke > 0 || s_wasRiding) && (s_since >= 0.2f || (stroke > 0) != s_wasRiding)) {
+                s_since = 0;
+                const m::Mat3 turn = m::Mul(m::Transpose(s_restInGun.r), handInGun.r);
+                const float cosAngle = std::clamp((turn.m[0][0] + turn.m[1][1] + turn.m[2][2] - 1) * 0.5f, -1.0f, 1.0f);
+                REX::INFO("reload: the lever {:.0f}% worked, the gun hand drawn {:.0f}% of the way to its controller: turned {:.1f} degrees and {:.1f} units off the grip; the gun at ({:.1f} {:.1f} {:.1f}) from the other hand",
+                    stroke * 100, ride * 100, std::acos(cosAngle) * 57.29578f, m::Length(m::Sub(handInGun.t, s_restInGun.t)), gunInOff.t.x, gunInOff.t.y, gunInOff.t.z);
+            }
+            s_wasRiding = stroke > 0;
+        }
         // bLogGrip: the weapon's node as drawn, against each hand bone, so which hand holds it shows ([Hands] bLeftHanded).
         if (s.logGrip && held && bones.weapon >= 0 && bones.arm[0].hand >= 0 && bones.arm[1].hand >= 0) {
             static int s_said = 0;

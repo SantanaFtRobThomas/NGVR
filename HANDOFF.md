@@ -1212,11 +1212,21 @@ Unit-tested only: an empty magazine dropping at once, the left-handed `bEjectSwa
 | `rh4` | a test Weapons INI: `sRound` roll 90 and up 0.05 m on `dlccoast.esm\|02c8b0`, and a decoy `sMagazine` pitch 45, right 0.1 m | "has a saved round hold"; the round's local 3.5 units (5 cm) from `rh5`'s, turned by 90 degrees (trace 1.0): the decoy unused |
 | `rh5` | no Weapons INI | the round at (-23.05 -19.06 12.78), unturned |
 | `rh6` | `rh4`'s file with `bLearnedHolds=0` | as `rh5` |
-| `rh9` | a round in hand, both sticks in 3 s, the right stick up 1 s, B | "Adjusting the round for Lever Action Rifle"; "round hold now 0.11,..." and the drawn round turning; "Round hold unchanged" and it's back where it was, still in the hand |
+| `rh9` | a round in hand at the shoulder, both sticks in 3 s, the right stick up 1 s, B | "Adjusting the round for Lever Action Rifle"; "round hold now 0.11,..." and the drawn round turning; "Round hold unchanged" and it's back where it was, still in the hand |
 
-`rh7` never drew the gun (the trigger at 17 s missed). `rh8` held the sticks 1.99 s against `fAdjustHoldSeconds` 2, so the adjust mode didn't start.
+`rh7` never drew the gun (the trigger at 17 s missed). `rh8` held the sticks 1.99 s against `fAdjustHoldSeconds` 2, so the adjust mode didn't start. In all of these the round was in the hand over the shoulder, where it was taken: `QUIT=27` ended `rh4` to `rh6` before the hand moved on, and `rh9` kept it there. The same poses in each run make the comparison fair, but a round held out in front wasn't seen.
 
-**Not done.** A round has no collision, only a distance to the gate. The right hand isn't drawn following the lever. No haptic guide to the gate. Revolvers, the double-barrel and the Pipe Bolt-Action keep the game's reload.
+- *The gun hand on the lever* (`bHandOnLever`; 2026-11-07; repo off, on in the user's INI). NGVR's own, not NVVR's: NVVR keeps the right hand on the gun and lets the wrist go free (its Arms.cpp). As the wrist works the lever (`reload::LeverStroke`, the stroke's share), the gun hand is drawn that share of the way from the grip to where its controller alone would put it (`Blend` toward `alone`, the gun in that hand before `HeldByTwo`), so it turns down as the wrist does. Swinging the hand about the lever's pivot instead was ruled out: the pivot is ahead of the grip, so the hand would pitch up while the wrist goes down. The gun stays on the two hands' line: right-handed its node hangs off the hand bone, so it's put back on the gun as the left-handed node is (`rodeRight`), and when the stroke ends the node goes back to the animation's place (`g_animWeapon`, now used for the right hand's hold too, so a written node isn't taken for the animation's).
+
+| Run | What | Result |
+|---|---|---|
+| `hl1` | the `lw9` stroke, `bHandOnLever=1`, a still at the bottom | the drawn hand against the drawn gun: 20% 3.0 degrees, 60% 21.1, 100% 55.1 degrees and 6.4 units, back to 0.0 after; the gun against the left hand (-13.9 0.4 -1.8) throughout; worked, a shot |
+| `hl2` | the same, `bHandOnLever=0` | 0.0 degrees all through; the gun at the same place; the still has the hand on the stock and the lever swung below it, where `hl1`'s has the hand dropped to the lever |
+| `hl4` | the user's own INI | 100%: 55.1 degrees, 6.4 units; worked, a shot |
+
+`hl3` never drew the gun (the trigger at 17 s missed); the same run as `hl4` worked.
+
+**Not done.** A round has no collision, only a distance to the gate. No haptic guide to the gate. Revolvers, the double-barrel and the Pipe Bolt-Action keep the game's reload.
 
 **The bolt worked after every shot: bolt actions** (`bWorkBolt`, `fBoltReachCm`, `fBoltLiftDegrees`, `fBoltTravelCm`; 2026-11-07; repo off, on in the user's INI). The user asked for the lever, then "Likewise for shotgun pumping", "And lever racking", then "I mean on bolt action guns". This is the user's NVVR design: after every shot the bolt is taken by its handle, turned up, drawn back, pushed home and turned down, and it stays where it's let go.
 

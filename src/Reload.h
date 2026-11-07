@@ -25,6 +25,10 @@ namespace ngvr::reload
     // [Reload] bSingleRounds: a round is in the left hand, as the render thread last drew it. Any thread.
     bool HoldingRound();
 
+    // [Reload] bWorkLever: how far the lever's worked by the wrist, 0 to 1; with bHandOnLever the gun hand is drawn that far from the
+    // grip toward where its controller is. 0 otherwise. Any thread.
+    float LeverStroke();
+
     // [Reload] bWorkLever: the gun's lever is still to be worked after a shot, so the trigger mustn't reach the game. Any thread.
     bool WithholdsTrigger();
 

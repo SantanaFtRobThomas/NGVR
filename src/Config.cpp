@@ -337,6 +337,7 @@ namespace ngvr
             s.reloadLeverDegrees = std::clamp(r.getFloat("Reload", "fLeverDegrees", s.reloadLeverDegrees), 5.0f, 90.0f);
             s.reloadWorkLever = r.getBool("Reload", "bWorkLever", s.reloadWorkLever);
             s.reloadLeverWristDegrees = std::clamp(r.getFloat("Reload", "fLeverWristDegrees", s.reloadLeverWristDegrees), 10.0f, 120.0f);
+            s.reloadHandOnLever = r.getBool("Reload", "bHandOnLever", s.reloadHandOnLever);
             s.reloadWorkBolt = r.getBool("Reload", "bWorkBolt", s.reloadWorkBolt);
             s.reloadBoltReachCm = std::max(0.0f, r.getFloat("Reload", "fBoltReachCm", s.reloadBoltReachCm));
             s.reloadBoltLiftDegrees = std::clamp(r.getFloat("Reload", "fBoltLiftDegrees", s.reloadBoltLiftDegrees), 10.0f, 180.0f);

@@ -301,6 +301,7 @@ namespace ngvr::reload
             bool          byHand = false;   // bWorkLever, bWorkBolt: the action's worked by hand, so its parts are drawn every frame and the
                                             // game's own cycling of them after a shot doesn't show
             float         boltDegrees = 0;  // bWorkBolt: how far the bolt's turned up about the barrel's line, the way the game turns it
+            float         stroke = 0;       // bWorkLever: how far the wrist has the lever swung, 0 to 1 (LeverStroke)
             well::Memory  well;       // bCollide: where the game's thread last had the held magazine against the gun
         };
 
@@ -618,6 +619,12 @@ namespace ngvr::reload
 
     bool HoldingMagazine() { return g_holdingMagazine; }
     bool HoldingRound() { return g_holdingRound; }
+
+    float LeverStroke()
+    {
+        std::scoped_lock l(g_mutex);
+        return g_wanted.serial ? g_wanted.stroke : 0.0f;
+    }
     bool WithholdsTrigger() { return g_withholdTrigger; }
 
     bool OwnsOffHand() { return g_owns; }
@@ -1019,6 +1026,7 @@ namespace ngvr::reload
             // The bolt goes back with the lever, as far as a slide would.
             out.lever = cocking ? g_lever.share : travel > 0 ? std::clamp(g_slide.pull / travel, 0.0f, 1.0f) : 0;
             out.pull = out.lever * s.reloadSlideTravelCm * kUnitsPerCm;
+            out.stroke = cocking ? g_lever.share : 0.0f;
         }
         if (g_gun.phase == Phase::Held) out.magazine = Shown::kHeld;
         else if (g_single) {
