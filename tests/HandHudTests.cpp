@@ -96,6 +96,16 @@ int main()
         // Straight above it: still a frame.
         const auto above = FacingFrom({ 0, 0, 0 }, { 0, 2, 0 });
         CHECK(Near(math::Column(above, 2), { 0, 0, 1 }));
+        // Tilted: z straight at the eye, x as before (level, to the eye's right), y up and square to both, so it leans back to face eyes above.
+        const auto tilted = FacingFrom(at, eye, true);
+        const math::Vec3 tx = math::Column(tilted, 0), ty = math::Column(tilted, 1), tz = math::Column(tilted, 2);
+        CHECK(Near(tz, math::Normalized(math::Sub(eye, at))));
+        CHECK(Near(tx, x));
+        CHECK(Near(math::Length(ty), 1) && Near(ty.x * tz.x + ty.y * tz.y + ty.z * tz.z, 0));
+        CHECK(Near(ty.y, std::cos(std::atan2(1.1f, std::sqrt(5.0f)))));   // the eye 26 degrees above it: up leans back as far
+        CHECK(Near(math::Cross(tx, ty), tz));
+        // The eye above: the top leans away from the eye, as a lectern's would.
+        CHECK(ty.x * (eye.x - at.x) + ty.z * (eye.z - at.z) < 0);
     }
 
     std::printf("HandHud tests passed\n");

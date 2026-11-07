@@ -46,6 +46,7 @@ namespace ngvr::handhud
         std::mutex              g_mutex;
         std::vector<PieceState> g_pieces;
         std::atomic<bool>       g_asked{ false };
+        std::vector<char>       g_shownWas;            // UI thread: each piece's sShownBy as the last reading found it (1 cut, 0 not)
         std::chrono::steady_clock::time_point g_nextAsk{}, g_lastDraw{};
         ID3D11Texture2D*        g_piecesTex = nullptr;
         ID3D11Texture2D*        g_rtvOf = nullptr;
@@ -64,6 +65,26 @@ namespace ngvr::handhud
             v.GetMember("visible", &visible);
             v.GetMember("alpha", &alpha);
             return (!visible.IsBoolean() || visible.GetBoolean()) && (alpha.IsUndefined() || Num(alpha) > 0.01);
+        }
+
+        // sShownBy met: that element showing, or with ! first, not.
+        bool ShownBy(Scaleform::GFx::Movie* a_movie, const std::string& a_shownBy)
+        {
+            const bool reverse = a_shownBy[0] == '!';
+            return Showing(a_movie, reverse ? a_shownBy.substr(1) : a_shownBy) != reverse;
+        }
+
+        // On the UI thread, between readings: whether any piece's sShownBy has changed since the last, so the next reading comes at once. The
+        // quick container's list took up to fRefreshSeconds to move off the overlay, and the user saw the old cut flash up.
+        bool ShownByChanged()
+        {
+            const auto& s = GetSettings();
+            Scaleform::GFx::Movie* movie = nullptr;
+            if (!MovieOf(movie)) return false;
+            if (g_shownWas.size() != s.hudPieces.size()) return true;
+            for (std::size_t i = 0; i < s.hudPieces.size(); ++i)
+                if (!s.hudPieces[i].shownBy.empty() && (ShownBy(movie, s.hudPieces[i].shownBy) ? 1 : 0) != g_shownWas[i]) return true;
+            return false;
         }
 
         // On the UI thread. Each piece: the union of its elements, as the movie has them now.
@@ -100,6 +121,7 @@ namespace ngvr::handhud
                 if (now != s_was) { s_was = now; REX::INFO("hand HUD: the prompt says '{}'", now); }
             }
             std::vector<PieceState> fresh(s.hudPieces.size());
+            g_shownWas.assign(s.hudPieces.size(), 1);
             // In power armor the HUD is another movie laid out its own way: all of it stays on the overlay.
             static const RE::BSFixedString armorHud("PowerArmorHUDMenu");
             auto* ui = RE::UI::GetSingleton();
@@ -107,11 +129,7 @@ namespace ngvr::handhud
             for (std::size_t i = 0; i < s.hudPieces.size() && !otherHud; ++i) {
                 const auto& piece = s.hudPieces[i];
                 // sShownBy: only while that element shows (or, with !, while it doesn't). Otherwise nothing is cut, so the pieces round it keep theirs.
-                if (!piece.shownBy.empty()) {
-                    const bool reverse = piece.shownBy[0] == '!';
-                    const bool showing = Showing(movie, reverse ? piece.shownBy.substr(1) : piece.shownBy);
-                    if (showing == reverse) continue;
-                }
+                if (!piece.shownBy.empty() && !ShownBy(movie, piece.shownBy)) { g_shownWas[i] = 0; continue; }
                 for (const auto& element : piece.alwaysOn) {
                     GV v, on(true), solid(1.0);
                     const std::string path = "root." + element;
@@ -180,11 +198,24 @@ namespace ngvr::handhud
         const auto& s = GetSettings();
         if (!s.handHudEnabled || s.hudPieces.empty()) return;
         const auto now = std::chrono::steady_clock::now();
-        if (now < g_nextAsk || g_asked.exchange(true)) return;
-        g_nextAsk = now + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<float>(std::max(s.handHudRefresh, 0.02f)));
+        if (g_asked.exchange(true)) return;
         auto* task = F4SE::GetTaskInterface();
         if (!task) { g_asked = false; return; }
-        task->AddUITask([] { ReadBounds(); g_asked = false; });
+        if (now >= g_nextAsk) {
+            g_nextAsk = now + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<float>(std::max(s.handHudRefresh, 0.02f)));
+            task->AddUITask([] { ReadBounds(); g_asked = false; });
+            return;
+        }
+        const bool anyShownBy = std::ranges::any_of(s.hudPieces, [](const auto& a_piece) { return !a_piece.shownBy.empty(); });
+        if (!anyShownBy) { g_asked = false; return; }
+        task->AddUITask([] {
+            if (ShownByChanged()) {
+                static int s_said = 0;
+                if (s_said++ < 10) REX::INFO("hand HUD: a piece's sShownBy changed; reading now");
+                ReadBounds();
+            }
+            g_asked = false;
+        });
     }
 
     void TakePieces(ID3D11DeviceContext* a_ctx, ID3D11Device* a_device, ID3D11Texture2D* a_layer)
@@ -271,7 +302,7 @@ namespace ngvr::handhud
                     }
                 }
                 there = state.anchored && hands::TrackFromWorld(state.anchor, framePos);
-                if (there) frameRot = FacingFrom(framePos, headPos);
+                if (there) frameRot = FacingFrom(framePos, headPos, s.handHudTargetTilt);
             } else if (onHand) {
                 const auto& hand = a_frame.hand[piece.on == "right" ? 1 : 0];
                 there = hand.tracked && hand.pose.valid;
@@ -282,7 +313,13 @@ namespace ngvr::handhud
             const float unit = piece.metresPerUnit > 0 ? piece.metresPerUnit : s.handHudUnit;
             const float width = piece.width > 0 ? piece.width : state.stage.w * unit;
             const float height = state.stage.w > 0 ? width * state.stage.h / state.stage.w : 0;
-            const auto pose = PieceOn(framePos, frameRot, Mount{ piece.mount[0], piece.mount[1], piece.mount[2], piece.mount[3], piece.mount[4], piece.mount[5] }, width, height);
+            auto pose = PieceOn(framePos, frameRot, Mount{ piece.mount[0], piece.mount[1], piece.mount[2], piece.mount[3], piece.mount[4], piece.mount[5] }, width, height);
+            // A target piece brought towards you stops at fTargetNearestMetres, when the thing is close already.
+            if (piece.on == "target" && s.handHudTargetNearest > 0) {
+                const auto out = math::Sub(pose.centre, headPos);
+                const float away = math::Length(out);
+                if (away > 1e-4f && away < s.handHudTargetNearest) pose.centre = math::Add(headPos, math::Scale(out, s.handHudTargetNearest / away));
+            }
             if (a_eyeIndex == 0) {
                 bool show = true;
                 if (onHand && s.handHudGlance) {

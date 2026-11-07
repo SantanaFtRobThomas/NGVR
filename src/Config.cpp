@@ -403,13 +403,15 @@ namespace ngvr
             s.handHudFade = r.getFloat("HandHud", "fFadeSeconds", s.handHudFade);
             // Each piece's defaults; [HandHud.<name>] overrides them, and a name of your own in sPieces starts from nothing.
             s.handHudTargetMove = r.getFloat("HandHud", "fTargetMoveMetres", s.handHudTargetMove);
+            s.handHudTargetTilt = r.getBool("HandHud", "bTargetFacesEyes", s.handHudTargetTilt);
+            s.handHudTargetNearest = r.getFloat("HandHud", "fTargetNearestMetres", s.handHudTargetNearest);
             struct PieceDefault { const char* name; const char* elements; const char* on; const char* mount; float unit; const char* shownBy; float width; };
             static constexpr PieceDefault kPieces[]{
                 { "Health", "LeftMeters_mc.HPMeter_mc,LeftMeters_mc.RadsMeter_mc", "left", "0,0.08,0.07,-70,0,0", 0, "", 0 },
                 { "Compass", "BottomCenterGroup_mc.CompassWidget_mc", "left", "0,0.068,0.103,-70,0,0", 0.00035f, "", 0 },
                 { "ActionPoints", "RightMeters_mc.ActionPointMeter_mc", "right", "0,0.08,0.07,-70,0,0", 0, "", 0 },
                 { "Ammo", "RightMeters_mc.AmmoCount_mc", "right", "0,0.091,0.039,-70,0,0", 0, "", 0 },
-                { "Loot", "CenterGroup_mc.QuickContainerWidget_mc,CenterGroup_mc.RolloverWidget_mc", "target", "0.3,0.15,0.3,0,0,0", 0, "CenterGroup_mc.QuickContainerWidget_mc", 0.4f },
+                { "Loot", "CenterGroup_mc.QuickContainerWidget_mc,CenterGroup_mc.RolloverWidget_mc", "target", "0.25,0.1,0.5,0,0,0", 0, "CenterGroup_mc.QuickContainerWidget_mc", 0.4f },
                 { "Info", "CenterGroup_mc.RolloverWidget_mc", "right", "0,0.104,0.003,-70,0,0", 0, "!CenterGroup_mc.QuickContainerWidget_mc", 0 },
                 { "Crosshair", "CenterGroup_mc.HUDCrosshair_mc", "hide", "0,0,0,0,0,0", 0, "", 0 },
             };

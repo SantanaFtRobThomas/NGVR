@@ -73,16 +73,19 @@ namespace ngvr::handhud
         return p;
     }
 
-    // A frame at a_at that faces a_eye: z back towards the eye, y as near the room's up as that allows, x right. Straight above or below
-    // the eye, it faces along the room's -z instead.
-    inline math::Mat3 FacingFrom(const math::Vec3& a_at, const math::Vec3& a_eye)
+    // A frame at a_at that faces a_eye: z back towards the eye, y as near the room's up as that allows, x right. With a_tilt, z points
+    // straight at the eye, so the frame leans back or forward to face eyes above or below it; without, z stays level and the frame upright.
+    // Straight above or below the eye, it faces along the room's +z instead.
+    inline math::Mat3 FacingFrom(const math::Vec3& a_at, const math::Vec3& a_eye, bool a_tilt = false)
     {
-        math::Vec3 z = math::Sub(a_eye, a_at);
-        z.y = 0;
-        if (!(math::Length(z) > 1e-4f)) z = { 0, 0, 1 };
-        z = math::Normalized(z);
-        const math::Vec3 y{ 0, 1, 0 };
-        const math::Vec3 x = math::Cross(y, z);
+        const math::Vec3 to = math::Sub(a_eye, a_at);
+        math::Vec3 level{ to.x, 0, to.z };
+        if (!(math::Length(level) > 1e-4f)) return math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 });
+        level = math::Normalized(level);
+        const math::Vec3 z = a_tilt ? math::Normalized(to) : level;
+        // Up, less its part along z: for a level z that's the room's up.
+        const math::Vec3 x = math::Normalized(math::Cross(math::Vec3{ 0, 1, 0 }, level));
+        const math::Vec3 y = math::Cross(z, x);
         return math::FromColumns(x, y, z);
     }
 

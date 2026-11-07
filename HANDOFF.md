@@ -631,6 +631,8 @@ The point is cast on the layer the game's own pick goes on, read from the pick h
 
 Untested: the headset, whether 0.4 m at that distance reads well, a body or a corpse's list, and a moving container.
 
+The user's first look in the headset, 2026-11-07: "it should tilt to face the player's eyes, and be a little closer. I also saw the cut-off one flash up briefly before it moved." Now `FacingFrom` with `bTargetFacesEyes` (on) points the piece's z straight at the eyes, its x kept level, so it leans back like a lectern (tested). The mount is 0.25 right, 0.1 up and 0.5 towards you, and `fTargetNearestMetres` (0.5) keeps it from coming nearer the eyes than that when the container is close. The flash: the pieces' boxes were read every `fRefreshSeconds` (0.25 s), so for up to that long after the list came up, `Info` still cut the rollover's box and took the list's lower rows to the hand. Between readings a UI task now checks each `sShownBy` and reads at once when one changes ("hand HUD: a piece's sShownBy changed; reading now"). In `loot11` it fired twice as the list came up; the list leans back to the eyes, 2:1 as drawn against 2.8:1 upright in `loot8`.
+
 **The crosshair (`[UI] bHideCrosshair`, 2026-11-06, the user: "Occasionally, the game's crosshair shows").** The `Crosshair` piece cut its rectangle from the
 overlay, read four times a second, so a crosshair that moved or grew between readings, or came with a menu on the panel, showed: a small green dot, also in the
 user's F10s. Now the game draws none: its own Display switch, a pref named plain `bCrosshairEnabled` with no section (`bCrosshairEnabled:Main` isn't found;

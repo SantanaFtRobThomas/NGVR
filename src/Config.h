@@ -314,6 +314,8 @@ namespace ngvr
         };
         std::vector<HudPiece> hudPieces;
         float       handHudTargetMove = 0.75f;   // [HandHud] metres the pick moves from a target piece's place before the piece follows it
+        bool        handHudTargetTilt = true;    // [HandHud] a target piece leans to face the eyes, not only turns
+        float       handHudTargetNearest = 0.5f; // [HandHud] metres from the eyes a target piece comes no nearer than
         bool        hudInEyes = true;      // the game's HUD layers composited onto each eye as a fixed overlay
         std::vector<int> hudLayers{ 18 };   // the render targets holding the Scaleform layers
         std::string noBackdropMenus = "DialogueMenu";   // menus that keep the world behind them clear of the panel's backdrop
