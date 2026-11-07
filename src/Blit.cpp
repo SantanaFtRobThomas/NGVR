@@ -149,6 +149,9 @@ float4 PSMain(VSOut i) : SV_Target
     float3 c = t.rgb;
     if (colour.a > 0) c = dot(c, float3(0.2126, 0.7152, 0.0722)) * colour.rgb;   // a tint: its brightness in this colour
     if (opts.x > 0.5) c = EncodeSrgb(c);
+    // opts.y: 0 opaque, 1 straight alpha, 2 premultiplied (the colour already carries its alpha, as ImGui's picture over a clear target
+    // does), so the alpha multiplier scales the colour too.
+    if (opts.y > 1.5) c *= opts.z;
     return float4(c, (opts.y > 0.5 ? t.a : 1) * opts.z);
 }
 )";
@@ -287,6 +290,7 @@ float4 PSMain(VSOut i) : SV_Target
             ID3D11Texture2D* src = nullptr;   // null: a solid colour
             ID3D11Texture2D* dst = nullptr;
             bool srgb = false, clear = false, blend = false;
+            bool premultiplied = false;       // with blend: the source's colour already carries its alpha
             const float* rect = nullptr;
             const float* srcRect = nullptr;
             const float (*corners)[4] = nullptr;   // a quad in clip space, rather than the fullscreen triangle
@@ -301,9 +305,9 @@ float4 PSMain(VSOut i) : SV_Target
         bool Run(ID3D11DeviceContext* a_ctx, const Job& a_job);
     }
 
-    bool DrawQuad(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, const float a_corners[4][4], bool a_blend, bool a_clear, const float* a_srcRect, float a_alpha, bool a_srgbEncode, const float* a_tint)
+    bool DrawQuad(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, const float a_corners[4][4], bool a_blend, bool a_clear, const float* a_srcRect, float a_alpha, bool a_srgbEncode, const float* a_tint, bool a_premultiplied)
     {
-        Job j; j.src = a_src; j.dst = a_dst; j.corners = a_corners; j.blend = a_blend; j.clear = a_clear; j.srcRect = a_srcRect; j.alpha = a_alpha; j.srgb = a_srgbEncode; j.tint = a_tint;
+        Job j; j.src = a_src; j.dst = a_dst; j.corners = a_corners; j.blend = a_blend; j.clear = a_clear; j.srcRect = a_srcRect; j.alpha = a_alpha; j.srgb = a_srgbEncode; j.tint = a_tint; j.premultiplied = a_premultiplied;
         return Run(a_ctx, j);
     }
 
@@ -380,7 +384,7 @@ float4 PSMain(VSOut i) : SV_Target
         // Draw.
         D3D11_MAPPED_SUBRESOURCE m{};
         if (SUCCEEDED(a_ctx->Map(g_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
-            float params[60]{ a_srgbEncode ? 1.0f : 0.0f, a_blend ? 1.0f : 0.0f, a_job.alpha, a_job.sharpen, 0, 0, 1, 1 };
+            float params[60]{ a_srgbEncode ? 1.0f : 0.0f, a_blend ? (a_job.premultiplied ? 2.0f : 1.0f) : 0.0f, a_job.alpha, a_job.sharpen, 0, 0, 1, 1 };
             if (a_job.corners) std::memcpy(params + 8, a_job.corners, 16 * sizeof(float));
             if (a_job.colour) std::memcpy(params + 24, a_job.colour, 4 * sizeof(float));
             else if (a_job.tint) std::memcpy(params + 24, a_job.tint, 4 * sizeof(float));
@@ -428,7 +432,7 @@ float4 PSMain(VSOut i) : SV_Target
         a_ctx->RSSetState(g_raster);
         a_ctx->OMSetDepthStencilState(g_depth, 0);
         const float blendFactor[4]{ 0, 0, 0, 0 };
-        a_ctx->OMSetBlendState(a_job.frame || a_job.glow ? g_blendPremul : a_blend ? g_blendAlpha : g_blend, blendFactor, 0xffffffff);
+        a_ctx->OMSetBlendState(a_job.frame || a_job.glow || (a_blend && a_job.premultiplied) ? g_blendPremul : a_blend ? g_blendAlpha : g_blend, blendFactor, 0xffffffff);
         a_ctx->Draw(a_job.corners ? 4 : 3, 0);
 
         // Restore.

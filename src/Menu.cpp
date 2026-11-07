@@ -931,7 +931,8 @@ namespace ngvr::menu
         if (g_quick) {
             const float side = static_cast<float>(std::min(g_w, g_h));
             const float square[4]{ 0, 0, side, side };
-            blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, square);
+            // ImGui draws over a target cleared to nothing (above), so the picture is premultiplied: blended as it is, its colours are ImGui's.
+            blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, square, 1.0f, false, nullptr, true);
         } else {
             blit::DrawQuad(a_ctx, g_tex, a_eye, clip, false, false);
         }
