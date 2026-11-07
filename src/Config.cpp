@@ -455,6 +455,13 @@ namespace ngvr
             s.hudOffsetY = r.getFloat("UI", "fHudOffsetY", s.hudOffsetY);
             s.hudDepth = r.getFloat("UI", "fHudDepth", s.hudDepth);
             s.markersOnOverlay = r.getBool("UI", "bMarkersOnOverlay", s.markersOnOverlay);
+            s.questMarkersEnabled = r.getBool("QuestMarkers", "bEnabled", s.questMarkersEnabled);
+            s.questMarkersHideGame = r.getBool("QuestMarkers", "bHideHudMarkers", s.questMarkersHideGame);
+            s.questMarkerTypes = r.getString("QuestMarkers", "sTypes", s.questMarkerTypes);
+            s.questMarkerDegrees = std::clamp(r.getFloat("QuestMarkers", "fDegrees", s.questMarkerDegrees), 0.2f, 20.0f);
+            s.questMarkerMaxMetres = std::clamp(r.getFloat("QuestMarkers", "fMaxMetres", s.questMarkerMaxMetres), 1.0f, 500.0f);
+            s.questMarkerRaise = std::clamp(r.getFloat("QuestMarkers", "fRaiseUnits", s.questMarkerRaise), -500.0f, 500.0f);
+            s.questMarkerAlpha = std::clamp(r.getFloat("QuestMarkers", "fAlpha", s.questMarkerAlpha), 0.0f, 1.0f);
             s.flatOnPanel = r.getBool("UI", "bFlatOnPanel", s.flatOnPanel);
             s.panelWidth = r.getFloat("UI", "fPanelWidth", s.panelWidth);
             s.panelDepth = r.getFloat("UI", "fPanelDepth", s.panelDepth);

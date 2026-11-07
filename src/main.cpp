@@ -21,6 +21,7 @@
 #include "Physics.h"
 #include "Workshop.h"
 #include "Markers.h"
+#include "QuestMarkers.h"
 
 F4SE_PLUGIN_VERSION = []() noexcept {
     F4SE::PluginVersionData v{};
@@ -114,6 +115,7 @@ namespace
                 ngvr::InstallPresentHook();
                 ngvr::InstallCameraHook();
                 ngvr::markers::Install();
+                ngvr::questmarkers::Install();
             }
             break;
         }

@@ -1,0 +1,78 @@
+// QuestMarkersTests.cpp - a quest marker in the world: along the line to its target, no further than its limit, the same angle across at
+// any distance, upright and facing the head; the gaze's angle; the picture; the type list.
+#include "QuestMarkersLogic.h"
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+using namespace ngvr;
+using namespace ngvr::questmarkers;
+#define CHECK(x) do { if (!(x)) { std::printf("FAILED line %d: %s\n", __LINE__, #x); std::exit(1); } } while (0)
+
+namespace
+{
+    bool Near(float a, float b, float tol = 1e-4f) { return std::fabs(a - b) <= tol; }
+    bool Near(const math::Vec3& a, const math::Vec3& b, float tol = 1e-4f) { return Near(a.x, b.x, tol) && Near(a.y, b.y, tol) && Near(a.z, b.z, tol); }
+}
+
+int main()
+{
+    const math::Vec3 head{ 0, 1.6f, 0 };
+    const math::Mat3 level = math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 });   // looking along -z
+
+    {   // A target 10 m ahead and up a little: on its line, 10 m off, 2 degrees across, facing the head.
+        const math::Vec3 target{ 0, 2.6f, -10 };
+        ui::PanelPose p;
+        CHECK(Billboard(head, target, 25, 2, p, 0));
+        CHECK(Near(p.centre, target));
+        CHECK(Near(p.width, 2 * math::Length(math::Sub(target, head)) * std::tan(1.0f * 3.14159265f / 180.0f)));
+        CHECK(Near(p.height, p.width));
+        const math::Vec3 normal = math::Cross(p.right, p.up);   // towards the viewer
+        CHECK(Near(normal, math::Normalized(math::Sub(head, target))));
+        CHECK(Near(p.right.y, 0) && Near(math::Length(p.right), 1) && p.right.x > 0.99f);   // level, to the right as the head sees it
+        CHECK(p.up.y > 0.99f);
+    }
+    {   // 100 m away: hung at 25 m on the same line, so the same angle across.
+        const math::Vec3 target{ 60, 1.6f, -80 };
+        ui::PanelPose p;
+        CHECK(Billboard(head, target, 25, 2, p, 0));
+        CHECK(Near(math::Length(math::Sub(p.centre, head)), 25));
+        CHECK(Near(math::Normalized(math::Sub(p.centre, head)), math::Normalized(math::Sub(target, head))));
+        CHECK(Near(p.width / 25, 2 * std::tan(1.0f * 3.14159265f / 180.0f)));
+        CHECK(Near(math::Dot(p.right, math::Sub(target, head)), 0, 1e-3f));
+    }
+    {   // By default its point, not its middle, is on the line: the middle kPointBelowMiddle of its height above it.
+        const math::Vec3 target{ 0, 2.6f, -10 };
+        ui::PanelPose p;
+        CHECK(Billboard(head, target, 25, 2, p));
+        CHECK(Near(p.centre, math::Add(target, math::Scale(p.up, kPointBelowMiddle * p.height))));
+    }
+    {   // On the head: none. Straight above: still a frame.
+        ui::PanelPose p;
+        CHECK(!Billboard(head, head, 25, 2, p));
+        CHECK(Billboard(head, { 0, 20, 0 }, 25, 2, p));
+        CHECK(Near(p.right, { 1, 0, 0 }) && Near(math::Length(p.up), 1));
+    }
+    // The gaze: straight ahead 0, to the side 90, behind 180, 10 degrees off.
+    CHECK(Near(GazeDegrees(head, level, { 0, 1.6f, -5 }), 0, 1e-2f));
+    CHECK(Near(GazeDegrees(head, level, { 5, 1.6f, 0 }), 90, 1e-2f));
+    CHECK(Near(GazeDegrees(head, level, { 0, 1.6f, 5 }), 180, 1e-2f));
+    CHECK(Near(GazeDegrees(head, level, { std::tan(10 * 3.14159265f / 180) * 5, 1.6f, -5 }), 10, 1e-2f));
+
+    // The picture: the stroke on the top edge and on the sides, hollow in the middle, nothing outside or below the point.
+    CHECK(Chevron(0.5f, 0.18f + 0.07f) > 0.99f);          // in the top stroke
+    CHECK(Chevron(0.5f, 0.86f - 0.08f) > 0.99f);          // just above the point, between the sides' strokes
+    CHECK(Chevron(0.5f, 0.42f) < 0.01f);                  // the hollow
+    CHECK(Chevron(0.5f, 0.10f) < 0.01f);                  // above the top
+    CHECK(Chevron(0.5f, 0.95f) < 0.01f);                  // below the point
+    CHECK(Chevron(0.05f, 0.5f) < 0.01f && Chevron(0.95f, 0.5f) < 0.01f);   // beside it
+    CHECK(Near(Chevron(0.3f, 0.6f), Chevron(0.7f, 0.6f)));   // mirrored
+
+    // The type list.
+    const auto types = TypesOf("1, 2,3");
+    CHECK(types.size() == 3 && types[0] == 1 && types[1] == 2 && types[2] == 3);
+    CHECK(Drawn(2, types) && !Drawn(4, types));
+    CHECK(TypesOf("").empty());
+
+    std::printf("QuestMarkers tests passed\n");
+    return 0;
+}

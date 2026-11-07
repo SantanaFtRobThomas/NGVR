@@ -575,7 +575,7 @@ Measured on the fake headset (`qm.sh` in the scratchpad: Codsworth, the Out of T
 
 In `qm4`'s straight-ahead still, Codsworth hadn't arrived yet, so that still isn't compared. The markers are on the overlay, so they're at its depth, `fHudDepth`, not the target's. Between the eyes the marker sits 10.7 px apart against Codsworth, where 2 m against 21 m gives about 9. A target outside the overlay, beyond about 33 degrees with the defaults, has no floating marker (`qm5`, the head 60 degrees round), though the eye sees to about 53. Both would need the markers drawn per eye: cut from the layer like the hand pieces and placed at their targets' depth. That's the follow-up if the user wants it. Untested: the headset, a marker while the head is turning (the marker is placed from the game's camera a frame or two before the eyes), `PowerArmorHUDMenu`.
 
-**Markers in the world: the plan, not started.** The user, 2026-11-07, asked how F4VR and NVVR do it. F4VR draws a 3D marker mesh where a trace from the view meets the world, turned to the camera (`bPlaceQuestMarkerAtWorldTrace:VR`, `bQuestMarkerFacesCamera:VR` in Fallout4VR.exe's strings); the mesh is Bethesda's and isn't used or shipped. NVVR, the user's own code, draws a billboard in each eye towards each target: at most 25 m away however far the target is, 2 degrees across, 90 units above it, drawn through walls, with the target's name while it's within 10 degrees of where you look (`QuestMarkersLogic.h`: `DoorToMark`, `TargetHere`, `HeadLocal`, `GazeDegrees`, `LabelFor`, `LabelText`, `Billboard`). For NGVR:
+**Markers in the world: the plan** (built 2026-11-07, see the next section). The user, 2026-11-07, asked how F4VR and NVVR do it. F4VR draws a 3D marker mesh where a trace from the view meets the world, turned to the camera (`bPlaceQuestMarkerAtWorldTrace:VR`, `bQuestMarkerFacesCamera:VR` in Fallout4VR.exe's strings); the mesh is Bethesda's and isn't used or shipped. NVVR, the user's own code, draws a billboard in each eye towards each target: at most 25 m away however far the target is, 2 degrees across, 90 units above it, drawn through walls, with the target's name while it's within 10 degrees of where you look (`QuestMarkersLogic.h`: `DoorToMark`, `TargetHere`, `HeadLocal`, `GazeDegrees`, `LabelFor`, `LabelText`, `Billboard`). For NGVR:
 
 1. Read each marker's world point where the markers' update 0x1409c82c0 projects it: the call at 0x1409c87da to 0x1409cc840 has the marker's entry in rsi, with the point at +4, the distance squared at +0x1c and the type at +0x24. That's from the disassembly alone; it needs a second source before it ships.
 2. Hide the game's floating markers on the overlay (`FloatingQuestMarkerBase`) while the world ones are on, behind a setting.
@@ -583,6 +583,23 @@ In `qm4`'s straight-ahead still, Codsworth hadn't arrived yet, so that still isn
 4. Optionally the label within 10 degrees of the gaze.
 
 `QuestMarkersLogic.h` ports with its tests into a tested logic header. Nothing of the game's mesh or textures is needed.
+
+### Quest markers in the world (`QuestMarkers.cpp`, `QuestMarkersLogic.h`, `[QuestMarkers]`, on)
+
+The user, 2026-11-07: "Proceed with the quest markers in the world plan." Each eye draws a marker along the line from the head to each marker's point, NVVR's way (`Billboard`, ported from the user's own `QuestMarkersLogic.h`): never further off than `fMaxMetres` (25) however far the target is, `fDegrees` (2) across at any distance, upright and facing the head, its point on the line, so it hangs over the target. It's drawn after the overlay, the hand pieces and the sight, so it shows through walls as the HUD's do. The picture is a hollow triangle pointing down, made in code at load with its mips (`Chevron`, tested), white, tinted with the HUD's colour from `iHUDColorR`, `G` and `B:Interface`.
+
+The points are the game's. Its HUD markers' update (Address Library 2220476, 0x1409c82c0) hands each floating marker to 0x1409cc840 (2220506) at +0x51a, which projects it and says whether it's on show. The hook checks those call bytes first. The argument is a `HUDMarkerData`: the point at +0x04, the distance squared at +0x1c, the type at +0x24, both from CommonLibF4's `HUDMarkerData.h` and from what 0x1409cc840 reads (`[rcx+0x24]`, `sqrtss [rcx+0x1c]`, `rcx+0x4` to `WorldPtToScreenPt3`). The game has already chosen the door on the way for a target elsewhere. `sTypes` (1, 2, 3: quest, quest door, the player's own) picks which are drawn, and for those the hook returns false, so the HUD's flat one isn't placed (`bHideHudMarkers`). The update hands over a fresh `HUDMarkerData` each time, so markers are kept by their target's handle and type, and dropped half a second after the last one.
+
+Measured on the fake headset (`shots/work/qmw.sh`: Sanctuary, Codsworth, the Out of Time target, 13.9 m off, the head turned 20 degrees at 12 s):
+
+| Run | Settings | Result |
+|---|---|---|
+| `qmw0` | `bEnabled=0` | the HUD's small marker just above and right of his head, at the overlay's depth |
+| `qmw2` | `bHideHudMarkers=0` | both: the triangle and the HUD's marker |
+| `qmw1` | defaults, the triangle's middle on the point | the triangle only, on his chest; one drawn per frame's copy, five at once (keyed by the copy then) |
+| `qmw3` | defaults | one triangle, its point on the top of his head, in both eyes, and still on him with the head turned |
+
+Not done: the label (NVVR shows the name and distance within 10 degrees of the gaze; NGVR has no font of its own outside the menu yet), power armor's HUD, and a target beyond the game's own distance for floating quest markers, which the update may not hand over. Untested: the headset, the door case, `fMaxMetres` with a far target.
 
 ### No aim (`AimBlock.cpp`, `AimBlockLogic.h`, `[Input] bBlockAim`, on)
 
