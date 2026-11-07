@@ -536,6 +536,16 @@ namespace ngvr::menu
                 Hovered("Measure seated", HelpFor("Camera", "fHeightOffset", ", which this sets to lift your eyes to where they were standing"));
                 ImGui::EndDisabled();
             }
+            // By eye, live: each step moves the view at once, so it can be set against something whose height is known. The user,
+            // 2026-11-07: "I had to just adjust the height offset manually to get the height right; an interactive calibration mode would be
+            // the best."
+            if (OnNow("Camera", "bHeightFromHeadset")) {
+                ImGui::TextUnformatted("Or by eye: look at something whose height you know, such as a door handle, a counter or a doorway, and step "
+                    "until it sits where it would. Each step moves your eyes 2 cm at once.");
+                Steppers("Lower eyes", "Higher eyes", "Camera", "fHeightOffset", 0.02f, -0.5f, 1.5f);
+                // On the steppers' row: below it, the page's fold hid it (ht1).
+                if (g_headY >= 0) { ImGui::SameLine(); ImGui::TextDisabled("eyes %.2f m up", g_headY + NumberNow("Camera", "fHeightOffset")); }
+            }
             if (offset != 0) {
                 ImGui::Text("The game lifts your eyes %.2f m.", offset);
                 ImGui::SameLine();

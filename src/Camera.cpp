@@ -206,6 +206,12 @@ namespace ngvr
             if (s.heightFromHeadset && player) {
                 const float armor = s.powerArmorHeightOffset != 0 && RE::PowerArmor::ActorInPowerArmor(*player) ? s.powerArmorHeightOffset : 0.0f;
                 root->local.translate.z = player->data.location.z + (pose.pos[1] + s.heightOffset + armor) * units;
+                // A lift changed while playing (the Calibrate page's steps): the eyes' new height over the feet, as written.
+                static float s_lift = s.heightOffset;
+                if (s.heightOffset != s_lift) {
+                    s_lift = s.heightOffset;
+                    REX::INFO("camera: fHeightOffset {:.2f}: the eyes {:.2f} m over the feet", s.heightOffset, (root->local.translate.z - player->data.location.z) / units);
+                }
             }
             // Leaning: the head's offset from the anchor. If the game hasn't set the root's position since we last did, the old offset is
             // still in it, so it comes off first.
