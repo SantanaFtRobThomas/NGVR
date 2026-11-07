@@ -91,6 +91,25 @@ namespace ngvr::actions
             return e;
         }
 
+        // Once, as the gameplay map is first read: the actions the Controls page offers that it hasn't, as a mod's control map might
+        // leave out. A control set to one does nothing.
+        void CheckList(const RE::ControlMap::InputContext& a_context)
+        {
+            static bool s_done = false;
+            if (s_done) return;
+            s_done = true;
+            std::string missing;
+            for (const auto name : kGameplayActions) {
+                const RE::BSFixedString wanted{ std::string(name) };
+                bool found = false;
+                for (const auto& device : a_context.deviceMappings)
+                    for (const auto& m : device) found = found || (m.eventID == wanted && static_cast<std::uint32_t>(m.inputKey) != 0xff);
+                if (!found) missing += std::format(" {}", name);
+            }
+            if (missing.empty()) REX::INFO("actions: the game's gameplay map has every action the Controls page offers");
+            else REX::WARN("actions: the game's gameplay map has no key for these, which do nothing as a control:{}", missing);
+        }
+
         // A slot's setting against the game's gameplay map. A pad button's name: the action on that button. Anything else is the name of
         // an action, sent as the pad's if the pad has it, else as the keyboard's, else the mouse's, with that device's code. 0xff in the
         // map is no key.
@@ -104,6 +123,7 @@ namespace ngvr::actions
             auto* const map = RE::ControlMap::GetSingleton();
             const auto* const context = map ? map->controlMaps[std::to_underlying(RE::UserEvents::INPUT_CONTEXT_ID::kMainGameplay)] : nullptr;
             if (!context) return;   // tried again next frame
+            CheckList(*context);
             a_slot.resolved = true;
             if (a_text.empty() || a_text == "none") return;
             const auto& pad = context->deviceMappings[std::to_underlying(RE::INPUT_DEVICE::kGamepad)];
@@ -281,6 +301,7 @@ namespace ngvr::actions
 
         void HookedPlayer(RE::BSInputEventReceiver* a_this, const RE::InputEvent* a_head)
         {
+            Build();   // each control's action read from the map, for PadFallback even when none is sent
             const auto* head = GetSettings().sendActions ? WithOurs(0, a_this, a_head) : a_head;
             if (GetSettings().logInputEvents) { LogMap(); LogEvents("PlayerControls", head, _ReturnAddress()); }
             (*g_player)(a_this, head);
@@ -289,6 +310,7 @@ namespace ngvr::actions
 
         void HookedMenu(RE::BSInputEventReceiver* a_this, const RE::InputEvent* a_head)
         {
+            Build();
             const auto* head = GetSettings().sendActions ? WithOurs(1, a_this, a_head) : a_head;
             if (GetSettings().logInputEvents) LogEvents("MenuControls", head, _ReturnAddress());
             (*g_menu)(a_this, head);
@@ -308,7 +330,7 @@ namespace ngvr::actions
     void Install()
     {
         const auto& s = GetSettings();
-        if (!s.logInputEvents && !s.sendActions) return;
+        if (!s.inputEnabled && !s.logInputEvents) return;
         static REL::THookVFT<Receive> player{ "PlayerControls::PerformInputProcessing", REL::Offset{ RE::VTABLE::PlayerControls[0].offset() }, 0, &HookedPlayer };
         static REL::THookVFT<Receive> menu{ "MenuControls::PerformInputProcessing", REL::Offset{ RE::VTABLE::MenuControls[0].offset() }, 0, &HookedMenu };
         g_player = &player;

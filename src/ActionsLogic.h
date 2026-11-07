@@ -2,9 +2,22 @@
 // ActionsLogic.h - [Input] bSendActions: a control held, as the game's own devices report a button (measured with [Debug]
 // bLogInputEvents, HANDOFF "Actions"). No game types; tested in tests/ActionsTests.cpp.
 #include <cstdint>
+#include <string_view>
 
 namespace ngvr::actions
 {
+    // The game's actions in play that a VR control can be, as its gameplay map names them (measured, [Debug] bLogInputEvents, evl2): those
+    // on the pad, then those only on the keyboard. Left out: Move and Look (sticks), Forward, Back, StrafeLeft and StrafeRight (the moving
+    // stick does them), ZoomIn and ZoomOut (the mouse wheel), and Screenshot, Console, ConsoleToggles and CameraPath. Their order is the
+    // Controls page's.
+    inline constexpr std::string_view kGameplayActions[]{
+        "Activate", "Jump", "Sneak", "Sprint", "ReadyWeapon", "PrimaryAttack", "SecondaryAttack", "Melee", "VATS", "Pipboy", "Pause",
+        "TogglePOV", "QuickkeyUp", "QuickkeyDown", "QuickkeyLeft", "QuickkeyRight",
+        "Run", "ToggleAlwaysRun", "AutoMove", "Quickkeys", "QuickInventory", "QuickData", "QuickStats", "QuickMap", "QuickRadio",
+        "Quickkey1", "Quickkey2", "Quickkey3", "Quickkey4", "Quickkey5", "Quickkey6", "Quickkey7", "Quickkey8", "Quickkey9", "Quickkey10",
+        "Quickkey11", "Quickkey12", "Quicksave", "Quickload",
+    };
+
     // What one frame sends for a button: nothing, or one event with its value and the seconds it's been held.
     struct Step
     {

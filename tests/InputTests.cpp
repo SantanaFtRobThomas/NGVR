@@ -107,7 +107,8 @@ int main()
         CHECK(PadBitOf("none") == 0 && PadBitOf("jump") == 0 && PadBitOf("") == 0);
         CHECK(GameCodeOf(0x10000) == 0x9 && GameCodeOf(0x20000) == 0xa && GameCodeOf(0x8000) == 0x8000);
         for (const char* n : { "a", "b", "x", "y", "lb", "rb", "start", "back", "ls", "rs", "dpadup", "dpaddown", "dpadleft", "dpadright", "lt", "rt" })
-            CHECK(PadBitOfGameCode(GameCodeOf(PadBitOf(n))) == PadBitOf(n));
+            CHECK(PadBitOfGameCode(GameCodeOf(PadBitOf(n))) == PadBitOf(n) && PadNameOf(PadBitOf(n)) == n);
+        CHECK(PadNameOf(0).empty() && PadNameOf(0x0400).empty() && PadNameOf(0x9).empty());
         CHECK(PadBitOfGameCode(0xb) == 0 && PadBitOfGameCode(0xc) == 0 && PadBitOfGameCode(0xff) == 0 && PadBitOfGameCode(0) == 0);
     }
     std::printf("InputTests: all passed\n");

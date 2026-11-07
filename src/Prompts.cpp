@@ -6,6 +6,8 @@
 // change and every two seconds; between walks only the display objects that held hints are looked at, by their names from the root,
 // so a bar that rebuilds its hints is caught the next frame.
 #include "Prompts.h"
+#include "Actions.h"
+#include "InputLogic.h"
 #include "PromptsLogic.h"
 #include "Config.h"
 #include "SideLogic.h"
@@ -208,7 +210,11 @@ namespace ngvr::prompts
             if (mine != a_menu.written.end() && before == mine->second) return;
             bool moved[12];
             for (int i = 0; i < 12; ++i) moved[i] = a_s.controlHand[i] != hands::kControlHand[i];   // left-handed, a control that swaps
-            const char glyph = Wanted(shown, a_s.map, a_s.laserKeys, a_s.laserHandAt, moved);
+            // A control set to an action is the pad button the game's gameplay map has it on, the glyph the game draws for it.
+            std::string map[12];
+            for (int i = 0; i < 12; ++i)
+                map[i] = input::PadBitOf(a_s.map[i]) != 0 ? a_s.map[i] : std::string(input::PadNameOf(actions::PadFallback(i)));
+            const char glyph = Wanted(shown, map, a_s.laserKeys, a_s.laserHandAt, moved);
             if (!glyph) { if (mine != a_menu.written.end()) a_menu.written.erase(mine); return; }
             double was[4]{}, now[4]{};
             const bool measured = Bounds(holder, a_hint, was);

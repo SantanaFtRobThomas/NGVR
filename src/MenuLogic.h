@@ -283,13 +283,19 @@ namespace ngvr::menu
         std::string_view section, key, values;
         bool             byIndex = false;
     };
-    inline constexpr std::string_view kPadButtons = "A,B,X,Y,LB,RB,LT,RT,Start,Back,LS,RS,DpadUp,DpadDown,DpadLeft,DpadRight,None";
+    // A control or a flick: None, the game's actions in play (ActionsLogic.h kGameplayActions, in its order), then the pad's buttons.
+    inline constexpr std::string_view kControlValues =
+        "None,Activate,Jump,Sneak,Sprint,ReadyWeapon,PrimaryAttack,SecondaryAttack,Melee,VATS,Pipboy,Pause,TogglePOV,QuickkeyUp,QuickkeyDown,"
+        "QuickkeyLeft,QuickkeyRight,Run,ToggleAlwaysRun,AutoMove,Quickkeys,QuickInventory,QuickData,QuickStats,QuickMap,QuickRadio,Quickkey1,"
+        "Quickkey2,Quickkey3,Quickkey4,Quickkey5,Quickkey6,Quickkey7,Quickkey8,Quickkey9,Quickkey10,Quickkey11,Quickkey12,Quicksave,Quickload,"
+        "A,B,X,Y,LB,RB,LT,RT,Start,Back,LS,RS,DpadUp,DpadDown,DpadLeft,DpadRight";
     inline constexpr Choices kChoices[]{
-        { "Input", "sRightTrigger", kPadButtons }, { "Input", "sLeftTrigger", kPadButtons }, { "Input", "sRightGrip", kPadButtons },
-        { "Input", "sLeftGrip", kPadButtons }, { "Input", "sRightA", kPadButtons }, { "Input", "sRightB", kPadButtons }, { "Input", "sLeftA", kPadButtons },
-        { "Input", "sLeftB", kPadButtons }, { "Input", "sRightStickClick", kPadButtons }, { "Input", "sLeftStickClick", kPadButtons },
-        { "Input", "sRightMenu", kPadButtons }, { "Input", "sLeftMenu", kPadButtons }, { "Input", "sTurnStickUp", kPadButtons },
-        { "Input", "sTurnStickDown", kPadButtons }, { "Input", "sLeftStick", "Move,Turn,None" }, { "Input", "sRightStick", "Move,Turn,None" },
+        { "Input", "sRightTrigger", kControlValues }, { "Input", "sLeftTrigger", kControlValues }, { "Input", "sRightGrip", kControlValues },
+        { "Input", "sLeftGrip", kControlValues }, { "Input", "sRightA", kControlValues }, { "Input", "sRightB", kControlValues },
+        { "Input", "sLeftA", kControlValues }, { "Input", "sLeftB", kControlValues }, { "Input", "sRightStickClick", kControlValues },
+        { "Input", "sLeftStickClick", kControlValues }, { "Input", "sRightMenu", kControlValues }, { "Input", "sLeftMenu", kControlValues },
+        { "Input", "sTurnStickUp", kControlValues }, { "Input", "sTurnStickDown", kControlValues }, { "Input", "sLeftStick", "Move,Turn,None" },
+        { "Input", "sRightStick", "Move,Turn,None" },
         { "Input", "sMoveRelativeTo", "head,left,right" }, { "Activate", "sHand", "right,left,head" },
         { "Reload", "sEject", "RightA,RightB,RightStick,LeftA,LeftB,LeftStick" }, { "Pipboy", "iHand", "Left,Right", true },
         { "Laser", "iHand", "Left,Right", true },

@@ -110,6 +110,15 @@ namespace ngvr::input
         return 0;
     }
 
+    // And back: a pad button's name in the INI (lower case) by its bit, the triggers by NGVR's tags; "" for anything else.
+    inline std::string_view PadNameOf(std::uint32_t a_bit)
+    {
+        constexpr std::string_view kNames[]{ "a", "b", "x", "y", "lb", "rb", "start", "back", "ls", "rs", "dpadup", "dpaddown", "dpadleft",
+            "dpadright", "lt", "rt" };
+        for (const auto n : kNames) if (PadBitOf(n) == a_bit && a_bit != 0) return n;
+        return {};
+    }
+
     // The code the game's control map has for a pad button: the XInput bit, but 0x9 and 0xa for the triggers (measured, its gameplay
     // map: SecondaryAttack 0x9, PrimaryAttack 0xa). And back.
     inline std::uint32_t GameCodeOf(std::uint32_t a_bit) { return a_bit == 0x10000 ? 0x9 : a_bit == 0x20000 ? 0xa : a_bit; }

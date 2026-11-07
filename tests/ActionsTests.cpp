@@ -1,14 +1,19 @@
 // ActionsTests.cpp - [Input] bSendActions: a button's events as the game's own pad makes them.
 #include "ActionsLogic.h"
+#include "InputLogic.h"
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
+#include <string>
 using namespace ngvr::actions;
 #define CHECK(x) do { if (!(x)) { std::printf("FAILED line %d: %s\n", __LINE__, #x); std::exit(1); } } while (0)
 
 namespace
 {
     bool Near(float a, float b) { return std::fabs(a - b) < 1e-4f; }
+    std::string Lower(std::string_view a) { std::string s(a); for (auto& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c))); return s; }
 }
 
 int main()
@@ -27,6 +32,15 @@ int main()
         CHECK(!StepTrack(t, false, 2.3).emit);
         const Step e = StepTrack(t, true, 3.0);   // a second press starts its own count
         CHECK(e.emit && e.held == 0.0f);
+    }
+    {   // The actions a control can be: each once, and none of them a pad button's name or None, which the INI reads first.
+        constexpr std::size_t n = std::size(kGameplayActions);
+        static_assert(n == 39);
+        for (std::size_t i = 0; i < n; ++i) {
+            CHECK(!kGameplayActions[i].empty() && kGameplayActions[i].find(',') == std::string_view::npos);
+            CHECK(ngvr::input::PadBitOf(Lower(kGameplayActions[i])) == 0 && Lower(kGameplayActions[i]) != "none");
+            for (std::size_t j = i + 1; j < n; ++j) CHECK(Lower(kGameplayActions[i]) != Lower(kGameplayActions[j]));
+        }
     }
     std::printf("Actions tests passed\n");
     return 0;

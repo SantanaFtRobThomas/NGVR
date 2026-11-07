@@ -1,7 +1,9 @@
 // MenuTests.cpp - the menu's hold, the presses it counts, the laser on its picture, its numbers, why a setting is idle, the calibration's
 // sums, and that the Quick page's switches are in NGVR.ini.
+#include "ActionsLogic.h"
 #include "ConfigLogic.h"
 #include "Headset.h"
+#include "InputLogic.h"
 #include "MenuLogic.h"
 #include <cmath>
 #include <cstdio>
@@ -197,8 +199,16 @@ int main()
         const auto* trigger = ChoicesOf("input", "SRIGHTTRIGGER");
         CHECK(trigger && !trigger->byIndex);
         CHECK(ItemsOf("A,B,None").size() == 3 && ItemsOf("A,B,None")[2] == "None" && ItemsOf("").empty());
-        CHECK(ChosenOf(*trigger, "rt") == 7 && ChosenOf(*trigger, " RT ") == 7 && ChosenOf(*trigger, "Q") == -1);
-        CHECK(ChoiceText(*trigger, 7) == "RT" && ChoiceText(*trigger, 99).empty());
+        CHECK(ChosenOf(*trigger, "rt") == 47 && ChosenOf(*trigger, " RT ") == 47 && ChosenOf(*trigger, "Q") == -1);
+        CHECK(ChoiceText(*trigger, 47) == "RT" && ChoiceText(*trigger, 99).empty());
+        CHECK(ChosenOf(*trigger, "jump") == 2 && ChoiceText(*trigger, 2) == "Jump" && ChosenOf(*trigger, "none") == 0);
+        // A control's list: None, every action of ActionsLogic's in its order, then every pad button.
+        const auto items = ItemsOf(trigger->values);
+        constexpr auto actions = std::size(ngvr::actions::kGameplayActions);
+        CHECK(items.size() == 1 + actions + 16 && items[0] == "None");
+        for (std::size_t i = 0; i < actions; ++i) CHECK(items[1 + i] == ngvr::actions::kGameplayActions[i]);
+        for (std::size_t i = 1 + actions; i < items.size(); ++i) CHECK(ngvr::input::PadBitOf(ngvr::config::lower(items[i])) != 0);
+        for (const char* key : { "sLeftGrip", "sLeftMenu", "sTurnStickUp", "sTurnStickDown" }) CHECK(ChoicesOf("Input", key)->values == trigger->values);
         const auto* wrist = ChoicesOf("Pipboy", "iHand");
         CHECK(wrist && wrist->byIndex && ChosenOf(*wrist, "1") == 1 && ChosenOf(*wrist, "2") == -1 && ChoiceText(*wrist, 0) == "0");
         CHECK(ChoicesOf("Input", "fStickDeadzone") == nullptr);

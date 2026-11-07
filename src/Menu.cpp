@@ -5,6 +5,7 @@
 #include "Config.h"
 #include "Hands.h"
 #include "Input.h"
+#include "InputLogic.h"
 #include "MenuLogic.h"
 #include "Panel.h"
 #include "UiLogic.h"
@@ -269,10 +270,14 @@ namespace ngvr::menu
             const auto items = ItemsOf(a_c.values);
             const int now = ChosenOf(a_c, a_r.valueText);
             const std::string shown = now >= 0 ? std::string(items[static_cast<std::size_t>(now)]) : a_r.valueText;
-            if (!ImGui::BeginCombo("##v", shown.c_str())) return;
+            const bool control = a_c.values == kControlValues;   // None, the game's actions, the pad's buttons: a line between each
+            if (!ImGui::BeginCombo("##v", shown.c_str(), control ? ImGuiComboFlags_HeightLarge : 0)) return;
             for (int i = 0; i < static_cast<int>(items.size()); ++i) {
                 const std::string item(items[static_cast<std::size_t>(i)]);
+                if (control && (i == 1 || (i > 1 && input::PadBitOf(config::lower(item)) != 0 && input::PadBitOf(config::lower(items[static_cast<std::size_t>(i - 1)])) == 0)))
+                    ImGui::Separator();
                 if (ImGui::Selectable(item.c_str(), i == now) && i != now) Set(a_r, ChoiceText(a_c, i));
+                if (i == now) ImGui::SetItemDefaultFocus();   // opened scrolled to it
                 Hovered(a_r.section + "." + a_r.key + "=" + item);
             }
             ImGui::EndCombo();

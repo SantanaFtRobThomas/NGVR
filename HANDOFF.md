@@ -597,7 +597,28 @@ Measured on the fake headset (`shots/work/flick.sh`, the player watched once a s
 
 The flick down sent 'Sneak'; whether the player crouched isn't logged. In `act8`, `flick.sh` with no controller tracked, QuickInventory
 went but the Pip-Boy didn't open; not looked into. Whether a keyboard event turns the game's prompts to the keyboard's isn't measured.
-Not done yet: the Controls page listing actions, the button hints, and PlayerCamera's receiver.
+
+**Action names without sending, the Controls page and the hints.** The receivers are now hooked whenever `[Input] bEnabled` is on, and
+each frame every control's setting is read against the gameplay map whether or not `bSendActions` is, so an action's name works with it
+off: the control presses the pad button the game has that action on (`PadFallback`). The keyboard's ones do nothing then. As the map is
+first read, the actions the page offers that it has no key for are logged as a warning, for a mod's control map. The Controls page's
+lists for the twelve controls and both flicks are None, the 39 actions of `ActionsLogic.h`'s `kGameplayActions` (tested against the
+page's list), then the pad's buttons, with a line between each part, a taller drop-down, and opened scrolled to the one chosen. The
+button hints read a control set to an action as the pad button that action is on (`InputLogic.h`'s `PadNameOf`), so the game's glyph
+for that button is redrawn as the control's.
+
+| Run | Setting | Result |
+|---|---|---|
+| act15 | `flick.sh`, `bSendActions=0`, `sTurnStickUp=Jump` | "12 is 'Jump', sent as the pad's 0x8000"; the game's own pad events went, 'Jump' code 0x8000, six presses; the player rose to 7871.4, 87.1 up |
+| act16 | the same, `sTurnStickUp=Jumpx` | "isn't an action in the game's gameplay map: it does nothing"; stayed at 7784.3 in all 20 samples |
+| act22 | a brahmin's corpse (`tai`, `killall`, `[Activate] sHand=head`), `sRightTrigger=Activate`, `sRightA=None`, `[Prompts] bLog=1` | the loot list's three "A" icons redrawn as glyph N, the right trigger's; the main menu's Upsell button's too |
+| act23 | the same, `sRightTrigger=Activatex` | the list shown in 4 of the HUD movie's readings; no icon redrawn |
+| act24 | `shots/work/cpage2.sh`, `sRightTrigger=Jump`, Activate chosen from its list | the list opened at Jump, None then the actions, a scrollbar; "set [Input] sRightTrigger to Activate"; "0 is 'Activate', sent as the pad's 0x1000" the same frame |
+
+act22's proof is the icon's text as the game reads it back after the write; the floating loot list wasn't in the eyes' pictures, so it
+isn't seen in pixels. In act17 to act21 the toolbox wasn't in reach of the pick (placed out of view or inside the player).
+
+Not done yet: PlayerCamera's receiver.
 
 ### Left-handed, and where each control is (`SideLogic.h`, `InputLogic.h`, `[Hands] bLeftHanded`, off; the Controls page)
 
