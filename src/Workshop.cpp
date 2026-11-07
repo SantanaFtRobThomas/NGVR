@@ -60,6 +60,7 @@ namespace ngvr::workshop
         };
 
         std::atomic<bool> g_inMode{ false };
+        std::atomic<bool> g_holding{ false };   // something's held to place, as of the last Update
 
         // Workshop mode starting and ending: for InMode, and the log's workshop.
         struct ModeLog final : RE::BSTEventSink<RE::Workshop::WorkshopModeEvent>
@@ -302,8 +303,15 @@ namespace ngvr::workshop
 
     bool InMode() { return g_inMode; }
 
+    bool StickRotates() { return g_inMode && g_holding && GetSettings().workshopStickRotates; }
+
     void Update()
     {
+        // What's held to place, for [Workshop] bStickRotates (StickRotates, read by the input and the camera).
+        {
+            const auto* handle = RE::Workshop::GetPlacementItem();
+            g_holding = g_inMode && handle && handle->get();
+        }
         // [Workshop] bGridSnap and bOutlines onto the game's own settings as each changes, kept out of Fallout4Prefs.ini. In 1.11.240
         // their values are at 0x142edf7c0 and 0x142edf148 (the Setting objects 8 bytes before), and the game reads them where it uses
         // them, so a change takes at once: grid snap in the placement solver (re/text.asm 0x140380ce1), the outline in seven places,

@@ -183,9 +183,24 @@ Three routes, with a recommendation:
 
 NGVR presents the controllers as a gamepad, so the game's workshop pad controls arrive already: A accepts, B cancels, and so on. Three things need more, all as settings:
 
-- **Rotating.** The right stick left and right, in the chosen step, instead of the pad's shoulder buttons. Later, twisting the hand while holding the grip.
+- **Rotating. Done (wq14 to wq20).** The game rotates on the pad's triggers, not its shoulder buttons. `WorkshopMenu`'s handler (re/text.asm 0x140b2c267 to 0x140b2c320) calls the rotate, 0x1403a1f80, with the direction and the event's value. That value is how far the trigger is pressed. The turn goes into 0x1430f6efc, which is added to the facing the solver gives, and it stays after the trigger is let go (wq17). With a full trigger every facing seen was a multiple of 5, which fits the value times `fItemRotationSpeed` (5) added each frame; that's inferred, not read. 0x1403a1a80 zeroes the angle (at 0x1403a1b6b), and the solver calls it at its start when 0x1430f6ee3 is set. What sets that flag hasn't been read. `bStickRotates` (default 0) turns the stick's x into those trigger values while something's held, so a stick pushed further rotates faster. It also stops the snap turn and smooth turn while it does. `bStickRotatesReversed` (default 0) swaps the direction. The shoulder buttons do nothing in workshop mode (wq14). Twisting the hand while holding the grip is still an idea.
 - **Distance.** The right stick up and down moves the object along the ray. What `fWorkshopForwardCastMaxXYBound` allows needs checking.
-- **Snap turn and locomotion.** The right stick mustn't also turn the player while it's rotating an object, only while nothing's held.
+- **Snap turn and locomotion.** Done for rotating: the stick doesn't turn the player while it's rotating something held, and turns them as ever with nothing held.
+
+The facing below is the item's angle z, the engine's heading, clockwise from north. Each tap was 0.1 s. wq15's 2 s holds looked like the right trigger turned clockwise, but the angle went round more than once between the half-second samples, so the short taps are the ones to read.
+
+| Run | Input | Facing before | After | Measured |
+|---|---|---|---|---|
+| wq18, `bStickRotates=1` | stick right 0.3 | 45.0 | 36.3 | -8.7 |
+| wq18 | right trigger, full | 36.3 | -13.7 | -50.0 |
+| wq18 | left trigger, full | -13.7 | 46.3 | +60.0 |
+| wq18 | stick left 0.3 | 46.3 | 54.3 | +8.0 |
+| wq19, `bStickRotatesReversed=1` | stick right 0.3 | 45.0 | 53.7 | +8.7 |
+| wq19 | right trigger, full | 53.7 | 13.7 | -40.0 |
+| wq17, `bStickRotates=1` | stick right 0.5 for 0.6 s | 45.0 | -101.9, held for 5 s after | |
+| wq20, `bStickRotates=0`, the control | stick right 0.9 for 0.3 s | 45.0 | 90.0 | +45.0, the player's 45-degree snap turn: the hand's bearing 45 to 90, the item carried round with the view |
+
+So the right trigger, and stick right, turn the item anticlockwise seen from above: the side nearest you goes right. A full trigger turns it 400 to 600 degrees a second. That's inferred from the two 0.1 s taps; the frame rate moves it. wq16 pushed the stick right and then left for 2 s each. The facing ended at 45.0 again, because the two pushes cancelled. The player's heading stayed at 45 through every run with `bStickRotates=1`.
 
 ### Other points to settle while building
 
@@ -207,7 +222,7 @@ Each is small enough to test by itself with the fake-input harness.
 4. Done (wq4, wq5). Place in red, one reason at a time, reading the status byte and the highlight. Test: an item inside a wall and one outside the build area, on and off.
 5. Done: grid snap and outlines (wq1), ground snap (wq8 to wq10), object snap (wq11, wq12). Snap and outline switches, the same way.
 6. The wheel. Done for what exists: entering, leaving, grid snap, outlines (wq1).
-7. Rotation and distance on the stick, and keeping the stick from turning the player.
+7. Rotation on the stick, keeping it from turning the player: done (wq14 to wq20). Distance on the stick is left.
 8. The user's check in the headset, then Sim Settlements 2.
 
 Steps 1 to 5 can reach a working setup, driven by the INI, before the wheel exists. That's useful in itself, since it's already what FO4VR offers.

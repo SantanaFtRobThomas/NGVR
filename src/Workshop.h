@@ -11,4 +11,7 @@ namespace ngvr::workshop
     void Update();
     // Whether workshop mode is on, from the game's WorkshopModeEvent; any thread.
     bool InMode();
+    // [Workshop] bStickRotates is on, workshop mode is, and something's held to place: the turning stick rotates it (Input.cpp) and
+    // doesn't turn the player (Camera.cpp). From the last Update; any thread.
+    bool StickRotates();
 }

@@ -10,6 +10,7 @@
 #include "Hands.h"
 #include "InputLogic.h"
 #include "Menu.h"
+#include "Workshop.h"
 
 namespace ngvr
 {
@@ -163,6 +164,17 @@ namespace ngvr
             pad.sThumbRY = paused ? Axis(turn.y) : 0;
             // With snap or smooth turning the stick's x is the plugin's (Camera.cpp turns the player), not the pad's.
             pad.sThumbRX = s.smoothTurn || s.snapTurnDegrees > 0 ? 0 : Axis(turn.x);
+            // [Workshop] bStickRotates: with something held to place, the stick's x is the game's rotate, which in workshop mode is on its
+            // triggers (WorkshopMenu's handler, re/text.asm 0x140b2c267 to 0x140b2c320, turns the item by the event's value, each frame
+            // it's held: the right trigger anticlockwise seen from above, the left clockwise; run wq18), so as far as it's pushed: stick
+            // right is the right trigger, or the left with bStickRotatesReversed. It doesn't turn the player (Camera.cpp).
+            if (workshop::StickRotates()) {
+                const float x = AfterDeadzone(turn.x) * (s.workshopStickRotatesReversed ? -1.0f : 1.0f);
+                const auto amount = static_cast<std::uint8_t>(std::clamp(std::abs(x), 0.0f, 1.0f) * 255.0f);
+                if (x > 0) pad.bRightTrigger = std::max(pad.bRightTrigger, amount);
+                else if (x < 0) pad.bLeftTrigger = std::max(pad.bLeftTrigger, amount);
+                pad.sThumbRX = 0;
+            }
             return pad;
         }
 
