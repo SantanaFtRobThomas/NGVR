@@ -19,6 +19,7 @@
 #include "Reload.h"
 #include "Physics.h"
 #include "Workshop.h"
+#include "Markers.h"
 
 F4SE_PLUGIN_VERSION = []() noexcept {
     F4SE::PluginVersionData v{};
@@ -111,6 +112,7 @@ namespace
             if (ngvr::GetHeadset()) {
                 ngvr::InstallPresentHook();
                 ngvr::InstallCameraHook();
+                ngvr::markers::Install();
             }
             break;
         }

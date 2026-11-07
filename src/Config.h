@@ -322,6 +322,7 @@ namespace ngvr
         float       hudScale = 0.6f;       // the overlay's width as a fraction of the eye's width
         float       hudOffsetX = 0, hudOffsetY = 0;   // shift, as fractions of the eye
         float       hudDepth = 2.0f;       // metres ahead where the eyes' lines of sight to the overlay meet; 0 = infinitely far
+        bool        markersOnOverlay = true;   // the HUD's floating quest markers projected so the overlay shows each over its target
         bool        flatOnPanel = true;    // flat frames and menus go on a panel, not stretched over each eye
         float       panelWidth = 2.4f;     // its width, in metres
         float       panelDepth = 1.5f;     // how far ahead it is, in metres

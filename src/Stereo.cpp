@@ -13,6 +13,7 @@
 #include "Sight.h"
 #include "HandHud.h"
 #include "Prompts.h"
+#include "Markers.h"
 #include "Menu.h"
 #include "Input.h"
 #include "Config.h"
@@ -467,6 +468,7 @@ namespace ngvr
                 const float sw = vw > 0 ? std::min(vw, static_cast<float>(ld.Width)) : static_cast<float>(ld.Width);
                 const float sh = vh > 0 ? std::min(vh, static_cast<float>(ld.Height)) : static_cast<float>(ld.Height);
                 const float srcRect[4]{ 0, 0, sw, sh };
+                if (idx == s.hudLayers.front()) markers::SetOverlaySizes(ew, eh, sw, sh);
                 const float w = ew * s.hudScale, h = w * sh / sw;
                 const float rect[4]{ centre.u * ew - w * 0.5f + s.hudOffsetX * ew, centre.v * eh - h * 0.5f + s.hudOffsetY * eh, w, h };
                 blit::Draw(g_context, layer, a_eye, true, rect, false, true, srcRect);

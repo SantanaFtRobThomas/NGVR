@@ -447,6 +447,7 @@ namespace ngvr
             s.hudOffsetX = r.getFloat("UI", "fHudOffsetX", s.hudOffsetX);
             s.hudOffsetY = r.getFloat("UI", "fHudOffsetY", s.hudOffsetY);
             s.hudDepth = r.getFloat("UI", "fHudDepth", s.hudDepth);
+            s.markersOnOverlay = r.getBool("UI", "bMarkersOnOverlay", s.markersOnOverlay);
             s.flatOnPanel = r.getBool("UI", "bFlatOnPanel", s.flatOnPanel);
             s.panelWidth = r.getFloat("UI", "fPanelWidth", s.panelWidth);
             s.panelDepth = r.getFloat("UI", "fPanelDepth", s.panelDepth);
