@@ -529,6 +529,8 @@ namespace ngvr
             s.workshopLog = r.getBool("Workshop", "bLog", s.workshopLog);
             s.workshopGridSnap = r.getBool("Workshop", "bGridSnap", s.workshopGridSnap);
             s.workshopOutlines = r.getBool("Workshop", "bOutlines", s.workshopOutlines);
+            s.workshopObjectSnap = r.getBool("Workshop", "bObjectSnap", s.workshopObjectSnap);
+            s.workshopGroundSnap = r.getBool("Workshop", "bGroundSnap", s.workshopGroundSnap);
             {
                 const auto pointer = config::lower(r.getString("Workshop", "sPointer", "head"));
                 s.workshopPointerHand = pointer == "right" ? 1 : pointer == "left" ? 0 : -1;

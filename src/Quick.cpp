@@ -395,6 +395,7 @@ namespace ngvr::quick
             bool Settings::*value;
         };
         constexpr Switch kSwitches[]{ { "bPlaceInRed", "Place in red", &Settings::workshopPlaceInRed }, { "bGridSnap", "Grid snap", &Settings::workshopGridSnap },
+            { "bObjectSnap", "Object snap", &Settings::workshopObjectSnap }, { "bGroundSnap", "Ground snap", &Settings::workshopGroundSnap },
             { "bOutlines", "Outlines", &Settings::workshopOutlines } };
 
         void ReadWorkshop(std::vector<Item>& a_out)

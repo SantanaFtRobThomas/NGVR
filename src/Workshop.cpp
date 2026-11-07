@@ -199,22 +199,25 @@ namespace ngvr::workshop
             return true;
         }
 
+        // The function a_function+a_offset calls, if it's an E8 call to a_target's Address Library address; 0, with a warning, if not.
+        std::uintptr_t CallTarget(REL::ID a_function, std::ptrdiff_t a_offset, REL::ID a_target, const char* a_what)
+        {
+            const auto at = a_function.address() + a_offset;
+            const auto* op = reinterpret_cast<const std::uint8_t*>(at);
+            std::int32_t rel = 0;
+            std::memcpy(&rel, op + 1, sizeof rel);
+            if (op[0] != 0xE8 || at + 5 + rel != a_target.address()) { REX::WARN("workshop: {:#x} isn't the call to {}; left alone", at, a_what); return 0; }
+            return a_target.address();
+        }
+
         void InstallPlaceInRed()
         {
             if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) {
                 REX::WARN("workshop: the placement status is only known for 1.11.240; [Workshop] bPlaceInRed does nothing");
                 return;
             }
-            const auto call = [](REL::ID a_function, std::ptrdiff_t a_offset, REL::ID a_target, const char* a_what) -> std::uintptr_t {
-                const auto at = a_function.address() + a_offset;
-                const auto* op = reinterpret_cast<const std::uint8_t*>(at);
-                std::int32_t rel = 0;
-                std::memcpy(&rel, op + 1, sizeof rel);
-                if (op[0] != 0xE8 || at + 5 + rel != a_target.address()) { REX::WARN("workshop: {:#x} isn't the call to {}; place in red does nothing", at, a_what); return 0; }
-                return a_target.address();
-            };
-            const auto tail = call(REL::ID{ 2194908 }, 0x386b, REL::ID{ 2195421 }, "the solver's last destructor");
-            const auto test = call(REL::ID{ 2195155 }, 0x298, REL::ID{ 2195129 }, "PlaceCurrentReference's test");
+            const auto tail = CallTarget(REL::ID{ 2194908 }, 0x386b, REL::ID{ 2195421 }, "the solver's last destructor");
+            const auto test = CallTarget(REL::ID{ 2195155 }, 0x298, REL::ID{ 2195129 }, "PlaceCurrentReference's test");
             if (!tail || !test) return;
             g_status = REL::Relocation<std::int8_t*>{ REL::ID{ 4797145 } }.get();
             g_solverTail = reinterpret_cast<SolverTail*>(tail);
@@ -224,6 +227,41 @@ namespace ngvr::workshop
             const bool ok = tailHook.Init() && tailHook.Enable() && testHook.Init() && testHook.Enable();
             REX::INFO("workshop: place in red {} (status at {:#x}); [Workshop] bPlaceInRed={}, reasons {:#x}", ok ? "hooked" : "FAILED",
                 reinterpret_cast<std::uintptr_t>(g_status), GetSettings().workshopPlaceInRed ? 1 : 0, GetSettings().workshopPlaceInRedMask);
+        }
+
+        // ---- Ground snap ([Workshop] bGroundSnap) ----
+        //
+        // The solver holds the item along the look ray at its holding distance (lookPos + lookDir times 0x1430f76e4, decompiled at
+        // 0x14037ea00 and after), then drops it to the ground with one function (Address Library 2195553, 0x1403b9e30), called twice:
+        // at solver+0xd98 (0x14037f438) before the snap search, and at solver+0x2631 (0x140380cd1) when the item didn't snap and isn't
+        // one that clamps up or casts forward (CurrentPlacementItemData's clampUp and forwardCast, +0xB5 and +0xB6). Both write the
+        // dropped position over the held one (the r8 argument) and the first sets the query's "nothing under it" byte (+0x58, read at
+        // 0x14037f43d). With ground snap off, in workshop mode, neither runs: the item stays where it's held, and its answer is "not
+        // dropped", which is the game's own answer when nothing is under it.
+        using DropCast = bool(void*, RE::Workshop::PlacementItemData*, RE::NiPoint3*, bool);
+        DropCast*                  g_dropCast = nullptr;
+        std::atomic<std::uint32_t> g_dropsSkipped{ 0 };
+
+        bool HookedDropCast(void* a_query, RE::Workshop::PlacementItemData* a_data, RE::NiPoint3* a_out, bool a_flag)
+        {
+            if (!GetSettings().workshopGroundSnap && g_inMode) { ++g_dropsSkipped; return false; }
+            return g_dropCast(a_query, a_data, a_out, a_flag);
+        }
+
+        void InstallGroundSnap()
+        {
+            if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) {
+                REX::WARN("workshop: the drop to the ground is only known for 1.11.240; [Workshop] bGroundSnap does nothing");
+                return;
+            }
+            const auto first = CallTarget(REL::ID{ 2194908 }, 0xd98, REL::ID{ 2195553 }, "the solver's first drop");
+            const auto second = CallTarget(REL::ID{ 2194908 }, 0x2631, REL::ID{ 2195553 }, "the solver's second drop");
+            if (!first || !second) { REX::WARN("workshop: [Workshop] bGroundSnap does nothing"); return; }
+            g_dropCast = reinterpret_cast<DropCast*>(first);
+            static REL::THook<DropCast> firstHook{ "workshop ground snap: first drop", REL::ID{ 2194908 }, 0xd98, &HookedDropCast };
+            static REL::THook<DropCast> secondHook{ "workshop ground snap: second drop", REL::ID{ 2194908 }, 0x2631, &HookedDropCast };
+            const bool ok = firstHook.Init() && firstHook.Enable() && secondHook.Init() && secondHook.Enable();
+            REX::INFO("workshop: ground snap {}; [Workshop] bGroundSnap={}", ok ? "hooked" : "FAILED", GetSettings().workshopGroundSnap ? 1 : 0);
         }
 
         double g_lastBudget = -1;
@@ -236,6 +274,7 @@ namespace ngvr::workshop
         InstallNoObjectLimit();
         InstallPointer();
         InstallPlaceInRed();
+        InstallGroundSnap();
     }
 
     void OnGameData()
@@ -284,6 +323,30 @@ namespace ngvr::workshop
             set("bWorkshopEnableGridBasedSnapping:Workshop", GetSettings().workshopGridSnap, s_grid);
             set("bWorkshopShaderOutlineByDefault:Workshop", GetSettings().workshopOutlines, s_outlines);
         }
+        // [Workshop] bObjectSnap through uWorkshopSnapTargetOnlyThreshold:Workshop (75 by default, at 0x142edf070 in 1.11.240). The
+        // solver searches the snap points only while the item's count of them (0x1430f7748, in CurrentPlacementItemData at +0x48) is
+        // under it, and goes on to grid snap when not (re/text.asm 0x14037f59d to the jae at 0x14037f5b2, which jumps to the grid snap's
+        // read at 0x140380ce1); nothing else reads it. 0 turns the search off; on, it goes back to the value it had.
+        {
+            static int s_objectSnap = -1;
+            static std::uint32_t s_threshold = 0;
+            const bool on = GetSettings().workshopObjectSnap;
+            if (s_objectSnap != -2 && s_objectSnap != static_cast<int>(on)) {
+                auto* setting = RE::GetINISetting("uWorkshopSnapTargetOnlyThreshold:Workshop");
+                if (!setting || setting->GetType() != RE::Setting::SETTING_TYPE::kUInt) {
+                    REX::WARN("workshop: no game setting uWorkshopSnapTargetOnlyThreshold:Workshop; [Workshop] bObjectSnap does nothing");
+                    s_objectSnap = -2;
+                } else {
+                    hands::KeepOutOfPrefs(setting);
+                    const std::uint32_t was = setting->GetUInt();
+                    if (s_objectSnap == -1) s_threshold = was;   // the game's own, before NGVR touched it
+                    setting->SetUInt(on ? s_threshold : 0);
+                    s_objectSnap = static_cast<int>(on);
+                    REX::INFO("workshop: object snap {}: uWorkshopSnapTargetOnlyThreshold:Workshop {}, was {} (the setting at {:#x})", on ? "on" : "off",
+                        setting->GetUInt(), was, reinterpret_cast<std::uintptr_t>(setting));
+                }
+            }
+        }
         if (!GetSettings().workshopLog) return;
         auto* ui = RE::UI::GetSingleton();
         static const RE::BSFixedString menuName(RE::WorkshopMenu::MENU_NAME);
@@ -318,9 +381,11 @@ namespace ngvr::workshop
                 const bool pointing = hand >= 0 && hands::WorldPointing(hand, from, along);
                 const auto& p = itemRef->data.location;
                 const auto& me = player ? player->data.location : RE::NiPoint3{};
-                REX::INFO("workshop: the item at ({:.0f} {:.0f} {:.0f}), {:.0f} from the player at bearing {:.0f}; {} along ({:.2f} {:.2f} {:.2f}) at bearing {:.0f}; {} contexts pointed",
-                    p.x, p.y, p.z, std::hypot(p.x - me.x, p.y - me.y), math::Deg(std::atan2(p.x - me.x, p.y - me.y)),
-                    pointing ? "the hand" : "the head", along.x, along.y, along.z, math::Deg(std::atan2(along.x, along.y)), g_pointed.load());
+                // 0x1430f6ed0: snapped, set with the snap sound (re/text.asm after 0x140380e58) and cleared on the path with no snap (0x140380bea).
+                const bool snapped = *reinterpret_cast<const std::uint8_t*>(REL::Offset{ 0x30f6ed0 }.address()) != 0;
+                REX::INFO("workshop: the item at ({:.0f} {:.0f} {:.0f}), {:.0f} from the player at bearing {:.0f}, {:.0f} above the player's feet, facing {:.1f}; {} along ({:.2f} {:.2f} {:.2f}) at bearing {:.0f}; {} contexts pointed; snapped {}; {} drops skipped",
+                    p.x, p.y, p.z, std::hypot(p.x - me.x, p.y - me.y), math::Deg(std::atan2(p.x - me.x, p.y - me.y)), p.z - me.z, math::Deg(itemRef->data.angle.z),
+                    pointing ? "the hand" : "the head", along.x, along.y, along.z, math::Deg(std::atan2(along.x, along.y)), g_pointed.load(), snapped, g_dropsSkipped.load());
             }
         }
         // The workshop's own count of what's built, which placing adds to whatever the meter says.

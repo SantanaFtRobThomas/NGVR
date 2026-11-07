@@ -94,6 +94,27 @@ Measured, from the game's placed event and its menu sounds. wq5 logged no put-do
 
 Grid snap and outlines look like settings to flip at run time, if they're read live and not cached, which each needs testing. Object snap and ground snap have no setting. Both are branches in the solver, around 0x14037ed46 and 0x14037f570 (`DAT_1430f6ee9`) and the snap candidate search that uses the threshold (line 1002 of the decompile). They'll take a closer read at implementation.
 
+**What the snap flags are:** the block at 0x1430f7700 is CommonLibF4's `Workshop::PlacementItemData`, the current item's (Address Library 4797261, `CurrentPlacementItemData`). So 0x1430f7780 is its `sinkDepth`, 0x1430f77b5 `clampUp`, 0x1430f77b6 `forwardCast`, 0x1430f77ba `isSet` and 0x1430f77bb `mustSnap`; 0x1430f7730 is the size of its `body` array and 0x1430f7748 the size of the array after it, the one compared with `uWorkshopSnapTargetOnlyThreshold`. The setting names come from the executable's own Setting objects: the solver also reads `fDropModeCastDist` (eight times), `fWorkshopSnapIntersectAdjust`, `fMaxPushAwayDistance` and `fPlayerOutsideBuildAreaTimerDuration`.
+
+**Done, ground snap (2026-11-08):** the solver holds the item along the look ray (lookPos plus lookDir times the holding distance at 0x1430f76e4, plus two offsets), then drops it with one function, Address Library 2195553 (0x1403b9e30), called at solver+0xd98 before the snap search and at solver+0x2631 when nothing snapped and the item doesn't clamp up or cast forward. Both write the dropped position over the held one. `[Workshop] bGroundSnap=0` skips both calls in workshop mode and answers "not dropped", the game's own answer when nothing's under the item.
+
+| Run | bGroundSnap | Hand | Item's origin above the player's feet | Status | Drops skipped |
+|---|---|---|---|---|---|
+| wq8 | 1 | 10 degrees up | 60 | 1 Valid | 0 |
+| wq9 | 0 | 10 degrees up | 76 | 2 Floating | 128 |
+| wq10 | 0 | 35 degrees up | 309 | 2 Floating | 130 |
+
+Measured. With it off the item stays on the hand's ray. The game holds its middle there, not its origin, which is why a tall prefab's origin sits a little over 100 units below the ray. Floating items go down only with place in red letting `Floating` through, which its default list does.
+
+**Done, object snap (2026-11-08):** the snap search runs only while the item's count at 0x1430f7748 is under `uWorkshopSnapTargetOnlyThreshold` (re/text.asm 0x14037f59d to the jae at 0x14037f5b2, which jumps to grid snap at 0x140380ce1), and nothing else reads that setting. `[Workshop] bObjectSnap=0` sets it to 0, kept out of `Fallout4Prefs.ini`, so the search never runs and grid snap, if on, still does; 1 puts back the value it had.
+
+| Run | bObjectSnap | The second floor, once the first was down | Snap sound | Status |
+|---|---|---|---|---|
+| wq11 | 1 | jumped 256 units to the first's far edge, turned 180 degrees; snapped flag up | yes | 1 |
+| wq12 | 0 | stayed where it was held, on the first; snapped flag down | no | 3 Intersecting |
+
+Measured, from the game's snap sound, its snapped flag (0x1430f6ed0, set with the sound after 0x140380e58 and cleared at 0x140380bea) and the item's position.
+
 **Done, grid snap and outlines (2026-11-08):** both are read live. `[Workshop] bGridSnap` and `bOutlines` go onto the two settings as each changes, through `hands::KeepOutOfPrefs`, so `Fallout4Prefs.ini` keeps the user's own values. The game reads grid snap in the solver (0x140380ce1) and the outline in seven places, among them the highlight's own function (0x1403c52a9), so nothing's cached. Run wq1: the wheel's Grid snap went 0 to 1 and Outlines 1 to 0, each in the config and the game setting at once.
 
 ### The look ray: where placement points (read)
@@ -112,7 +133,7 @@ Grid snap and outlines look like settings to flip at run time, if they're read l
 | wq2 | right | swung to 50 degrees left | -76 | -82 | 5,941 at the end |
 | wq3 | head | 50 degrees right | 45 | the player's heading, 45 | 0 |
 
-Measured. The item follows the hand's ray, a few degrees off it because the ray starts at the hand and not the player, and with `head` it stays ahead of the player whatever the hand does. The fake pose's ray points steeply down, so its bearing swings further than the pose's yaw; a real controller's laser should be gentler. In wq3 the item's position log stopped after two lines while the game went on, which isn't explained yet.
+Measured. The item follows the hand's ray, a few degrees off it because the ray starts at the hand and not the player, and with `head` it stays ahead of the player whatever the hand does. The fake pose's ray points steeply down, so its bearing swings further than the pose's yaw; a real controller's laser should be gentler. In wq3 the item's position log looked as if it stopped after two lines: `shots/work/wsq.sh` prints a line only when it differs from the one before, and the item didn't move. `NGVR.log` has every line.
 
 ### Getting in and out (read and from `HANDOFF.md`)
 
@@ -184,7 +205,7 @@ Each is small enough to test by itself with the fake-input harness.
 2. Entering and leaving. The world in view is done (`WorkshopMenu` a world menu, above). Left for the user: whether the workbench enters workshop mode in a real save, and which control, if any, enters it from anywhere.
 3. Done (wq2, wq3). The look ray. Test: the placement reference's position from a known fake controller pose, predicted against measured, with the head turned the other way as the control.
 4. Done (wq4, wq5). Place in red, one reason at a time, reading the status byte and the highlight. Test: an item inside a wall and one outside the build area, on and off.
-5. Grid snap and outlines done (wq1). Object and ground snap left: the object snap search is behind the branch at 0x14037f597, which skips to the grid snap code at 0x140380ce1 when the flag at 0x1430f6ee9 is up or the candidate count at 0x1430f7748 is 0 or past `uWorkshopSnapTargetOnlyThreshold`. Snap and outline switches, the same way.
+5. Done: grid snap and outlines (wq1), ground snap (wq8 to wq10), object snap (wq11, wq12). Snap and outline switches, the same way.
 6. The wheel. Done for what exists: entering, leaving, grid snap, outlines (wq1).
 7. Rotation and distance on the stick, and keeping the stick from turning the player.
 8. The user's check in the headset, then Sim Settlements 2.
