@@ -402,11 +402,11 @@ namespace ngvr::reload
             // bBreeches, the load's shapes by their chamber (bit N for chamber N): which are in place in the gun, which falling, and which
             // one is in the hand (-1: the whole load, when magazine is kHeld). A load of them all sets every bit or none, as magazine has it.
             // fallingFromHand: the falling chamber is a shell let go of, framed by its own middle as it was held; else they fall together,
-            // framed by the load's middle. bulletsHidden: no live round left in what's shown, so its bullets aren't.
-            std::uint8_t  chambersIn = 0xFF, chambersFalling = 0;
+            // framed by the load's middle. chambersSpent: the chambers whose cases are spent, in place or thrown out, whose bullets
+            // (sBreechBulletShapes) aren't drawn.
+            std::uint8_t  chambersIn = 0xFF, chambersFalling = 0, chambersSpent = 0;
             int           chamberHeld = -1;
             bool          fallingFromHand = false;
-            bool          bulletsHidden = false;
             well::Memory  well;       // bCollide: where the game's thread last had the held magazine against the gun
         };
 
@@ -456,6 +456,7 @@ namespace ngvr::reload
         int           g_loadedAtClose = 0;
         std::uint8_t  g_fallChambers = 0xFF;
         int           g_fallChamber = -1;      // the shell let go of, framed by its own middle as it was held; -1: thrown out together
+        bool          g_openedSpent = false;   // a load of them all opened with no live round in it: what's thrown out is cases
         Sounds        g_sounds;
         std::uint32_t g_soundTake = 0;
         bool          g_gripWas = false, g_gripFromHeld = false, g_latched = false;
@@ -616,6 +617,7 @@ namespace ngvr::reload
             g_loadedAtClose = 0;
             g_fallChambers = 0xFF;
             g_fallChamber = -1;
+            g_openedSpent = false;
             g_slide = {};
             g_lever = {};
             g_bolt = {};
@@ -977,6 +979,7 @@ namespace ngvr::reload
                 g_loadedAtClose = count;
                 g_fallChambers = 0xFF;
                 g_fallChamber = -1;
+                g_openedSpent = false;
             } else if (g_breechSettle > 0) {
                 g_breechSettle -= dt;
                 if (count > g_breechLast) {
@@ -1041,6 +1044,7 @@ namespace ngvr::reload
                 } else {
                     // A load of them all comes out whole, as the game's own reload has it, live rounds and all.
                     const int live = count;
+                    g_openedSpent = live == 0;
                     if (live > 0) {
                         setCount(0);
                         if (!s.reloadBreechKeepsRounds) TakeRounds(player, live);
@@ -1054,6 +1058,7 @@ namespace ngvr::reload
                 REX::INFO("reload: no load to take: {} loaded of {}, carried {}{}", count, g_capacity, bin.carried, grab::Holding(0) ? ", and the hand's holding something" : "");
             if (step.taken) {
                 g_fall.active = false;
+                g_openedSpent = false;
                 Play(g_soundTake);
                 Pulse(0, 0.7f);
                 REX::INFO("reload: took {}, the hand at {:.0f} right, {:.0f} forward, {:.0f} up from the head; carried {}", g_perChamber ? std::format("a shell for chamber {}", next) : std::string("a load"),
@@ -1133,11 +1138,17 @@ namespace ngvr::reload
                 out.chamberHeld = g_breechState.phase == BreechPhase::Held ? next : -1;
                 out.chambersFalling = g_fall.active ? g_fallChambers : 0;
                 out.fallingFromHand = g_fall.active && g_fallChamber >= 0;
+                // Spent: the cases in the gun, and those thrown out, not a shell let go of from the hand.
+                out.chambersSpent = static_cast<std::uint8_t>(inGun.spent | (g_ejectPending || (g_fall.active && g_fallChamber < 0) ? g_fallChambers : 0));
             } else {
                 out.chambersIn = out.magazine == Shown::kInPlace ? 0xFF : 0;
                 out.chamberHeld = -1;
                 out.chambersFalling = out.magazine == Shown::kFalling ? 0xFF : 0;
                 out.fallingFromHand = false;
+                // A load of them all is spent shut with nothing left to fire, or opened with nothing live in it until it's thrown out.
+                const bool spent = out.magazine == Shown::kInPlace ? (g_breechState.phase == BreechPhase::Closed ? count == 0 : g_ejectPending && g_openedSpent)
+                    : out.magazine == Shown::kFalling && g_openedSpent;
+                out.chambersSpent = spent ? 0xFF : 0;
             }
             Publish(out);
 
@@ -1958,7 +1969,7 @@ namespace ngvr::reload
             g_holdingRound = wanted.magazine == Shown::kHeld;   // the adjust mode moves its hold as a round's
             RE::NiUpdateData data;
             const std::uint8_t allChambers = static_cast<std::uint8_t>((1u << std::clamp(s_chambers, 1, kMaxChambers)) - 1u);
-            if (wanted.breech == 0 && wanted.magazine == Shown::kInPlace && (wanted.chambersIn & allChambers) == allChambers) {
+            if (wanted.breech == 0 && wanted.magazine == Shown::kInPlace && (wanted.chambersIn & allChambers) == allChambers && (wanted.chambersSpent & allChambers) == 0) {
                 if (s_breechMoved) {
                     s_breechMoved = false;
                     for (auto* list : { &s_openerShapes, &s_loadShapes })
@@ -1995,13 +2006,16 @@ namespace ngvr::reload
                 hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(r.node->parent->world)), hands::Compose(a_where, a_onIt)), r.node->local);
                 r.node->UpdateDownwardPass(data, 0);
             };
+            int spentBullets = 0;
             for (auto& r : s_loadShapes) {
                 const std::uint8_t bit = static_cast<std::uint8_t>(1u << r.chamber);
+                const bool spentBullet = r.bullet && (wanted.chambersSpent & bit);   // the case is empty: its bullet isn't drawn
+                spentBullets += spentBullet ? 1 : 0;
                 if (wanted.magazine == Shown::kHeld && (wanted.chamberHeld < 0 || wanted.chamberHeld == r.chamber))
                     at(r, heldWhere, wanted.chamberHeld < 0 ? r.chain : r.inChamber);
-                else if (wanted.magazine == Shown::kFalling && (wanted.chambersFalling & bit))
+                else if (wanted.magazine == Shown::kFalling && (wanted.chambersFalling & bit) && !spentBullet)
                     at(r, fallWhere, wanted.fallingFromHand ? r.inChamber : r.chain);
-                else if (wanted.chambersIn & bit) onOpener(r);
+                else if ((wanted.chambersIn & bit) && !spentBullet) onOpener(r);
                 else {
                     r.node->local = r.rest;
                     r.node->local.scale = kHiddenScale;
@@ -2017,9 +2031,9 @@ namespace ngvr::reload
                     RE::NiTransform t;
                     hands::FromXform(turn, t);
                     const Xform drawn = hands::Compose(hands::Inverse(hands::ToXform(s_opener->world)), hands::ToXform(r.node->world));
-                    REX::INFO("reload: the opener drawn turned {:.0f} about ({:.2f} {:.2f} {:.2f}), shifted ({:.2f} {:.2f} {:.2f}): rows ({:.2f} {:.2f} {:.2f}) ({:.2f} {:.2f} {:.2f}) ({:.2f} {:.2f} {:.2f}); '{}' at ({:.2f} {:.2f} {:.2f}) on it; load {}",
+                    REX::INFO("reload: the opener drawn turned {:.0f} about ({:.2f} {:.2f} {:.2f}), shifted ({:.2f} {:.2f} {:.2f}): rows ({:.2f} {:.2f} {:.2f}) ({:.2f} {:.2f} {:.2f}) ({:.2f} {:.2f} {:.2f}); '{}' at ({:.2f} {:.2f} {:.2f}) on it; load {}, {} spent bullets hidden",
                         wanted.breech, wanted.breechAxis.x, wanted.breechAxis.y, wanted.breechAxis.z, wanted.breechShift.x, wanted.breechShift.y, wanted.breechShift.z, t.rotate.entry[0].x, t.rotate.entry[0].y, t.rotate.entry[0].z, t.rotate.entry[1].x, t.rotate.entry[1].y, t.rotate.entry[1].z,
-                        t.rotate.entry[2].x, t.rotate.entry[2].y, t.rotate.entry[2].z, r.node->name.c_str(), drawn.t.x, drawn.t.y, drawn.t.z, static_cast<int>(wanted.magazine));
+                        t.rotate.entry[2].x, t.rotate.entry[2].y, t.rotate.entry[2].z, r.node->name.c_str(), drawn.t.x, drawn.t.y, drawn.t.z, static_cast<int>(wanted.magazine), spentBullets);
                 }
             }
             return;

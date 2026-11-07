@@ -1366,7 +1366,7 @@ NVVR has one more way to work a bolt that NGVR hasn't: with the left hand on the
 - *Keeping.* `sBreech=opener ...|turn x y z degrees|shift x y z|load a,b,c|ejector name|push x y z` (`ParseBreech`, `BreechText`), saved through `hands::SaveBreech` with the grips (render thread, as the adjust mode saves). Writing the file now keeps each section's "; name" line. A record wins over `sBreechWeapons`; the load is its shapes by exact name. The gun is then found again from the next frame, so it's by hand within the same draw (`lx1`).
 - *Using it.* `Opening` carries the axis as a vector and the shift; `TurnOf(axis, degrees, shift)` draws it.
 - *The crane's drift was a misreading.* The "0.85 unit drift" above isn't in the game's reload: the crane's local stays at (-0.433 5.743 -1.090) while it turns (`rm3`), and the learning finds no shift. The ejector's push is 1.40 back along the crane's -y (`lx4`; `rm3` steps it 1.37 at 26.0 to 26.3 s).
-- *Chambers.* The load's shapes are put in chambers by their boxes on the opener (`ChambersOf`, `fBreechChamberGap`): the .44's moon clip, cases and bullets are one (`lx4`), the double-barrel's shells two (`lx5`). `sBreechBulletShapes` marks its bullets, which nothing uses yet.
+- *Chambers.* The load's shapes are put in chambers by their boxes on the opener (`ChambersOf`, `fBreechChamberGap`): the .44's moon clip, cases and bullets are one (`lx4`), the double-barrel's shells two (`lx5`). `sBreechBulletShapes` marks its bullets (below).
 
 | Run | Gun | What | Result |
 |---|---|---|---|
@@ -1388,9 +1388,17 @@ NVVR has one more way to work a bolt that NGVR hasn't: with the left hand on the
 | `ch3` | .44 | `bx3`'s path, the switch on | as `bx3`: 6 to 5; 5 live out; the moon clip in the fingers; in at 0.0 cm, count 6; flick; 6 to 5 |
 | `ch4` | double-barrel | `ch1`'s path, the switch off: the control | 2 to 1; "1 live rounds out"; both chambers empty in the dump; both shells in at once, count 2; flick; 2 to 1 |
 
+**Spent bullets hidden** (2026-11-08, with `bBreeches`). A chamber holding only spent cases has its bullet shapes (`sBreechBulletShapes`) drawn hidden, in the gun or thrown out, so the .44 shot dry shows empty cases. `Wanted.chambersSpent` carries the chambers: for a load of them all, spent while it's shut with the count at 0, or opened with no live round in it until it's thrown out; for separate chambers, `ChambersNow`'s spent ones and those thrown out. A load in the hand is fresh, so it always shows its bullets. The render thread's half-second line counts the bullet shapes it hid.
+
+| Run | Gun | What | Result |
+|---|---|---|---|
+| `ch5` | .44 | fired dry, open, a moon clip, flick | 6 to 0 in six shots; shut and empty, 1 bullet shape hidden; opened with 0 live, still 1 while it falls; in the hand and seated, 0 |
+| `ch6` | .44 | a shot and open (5 live out), reload, fired dry, open | the live load falls with 0 hidden, the spent one with 1. Dumps looking down didn't find the load: it lands under the arm |
+| `ch8` | .44 | the muzzle turned to the camera, full and then fired dry | full: the bullets' noses in the chamber mouths; dry: the same chambers empty (`shots/dumps/ch8/cylinder-full-then-dry.png`). `ch7`'s pose aimed the muzzle at the body |
+
 `lx1` to `lx3` ran without `withini.sh`: their records went into the user's NGVR-Weapons.ini and testrun left the repo's NGVR.ini installed. Both were put back from the reference copies; `lx4` on ran inside it.
 
-**Not done.** The hammer: NVVR cocks a single-action revolver's by hand; the Western's `WeaponExtra1` is still the game's. The ejector's push isn't drawn. On a revolver the whole load still falls, as the game's does, and the gun shows a full cylinder whatever its count: the bullets aren't hidden when they're spent. A gun put away open comes back shut, and the chambers' state isn't kept through it.
+**Not done.** The hammer: NVVR cocks a single-action revolver's by hand; the Western's `WeaponExtra1` is still the game's. The ejector's push isn't drawn. On a revolver the whole load still falls, as the game's does. A gun put away open comes back shut, and the chambers' state isn't kept through it.
 
 ### Laser sight (phase 6, `Sight.cpp`, `[Sight]`)
 
