@@ -360,6 +360,7 @@ namespace ngvr
             s.hapticSeconds = r.getFloat("Hands", "fHapticSeconds", s.hapticSeconds);
             s.hapticStrength = r.getFloat("Hands", "fHapticStrength", s.hapticStrength);
             s.aimFromMuzzle = r.getBool("Hands", "bAimFromMuzzle", s.aimFromMuzzle);
+            s.placeMuzzleFlash = r.getBool("Hands", "bPlaceMuzzleFlash", s.placeMuzzleFlash);
             s.logShots = r.getBool("Hands", "bLogShots", s.logShots);
             s.eyeSizedTargets = r.getBool("Stereo", "bEyeSizedTargets", s.eyeSizedTargets);
             s.eyeWidth = r.getInt("Stereo", "iEyeWidth", s.eyeWidth);

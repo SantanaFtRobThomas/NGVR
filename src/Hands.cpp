@@ -287,6 +287,72 @@ namespace ngvr::hands
             return node->GetObjectByName(s_name);
         }
 
+        // A shot's flash and smoke. The game hangs them on a node of their own under the first-person root, and each frame places that
+        // node from the projectile node as the animation posed it: MuzzleFlash's placement (Address Library 2236918, 0x140e3f750 in
+        // 1.11.240), from its update (2236917, 0x140e3f560), copies the projectile node's world through the inverse of the root's into the
+        // flash node's local. That runs before the gun goes on the controller, so the flash and the smoke stayed where the animation holds
+        // the gun, in front of the body. Once the gun is posed, PlaceMuzzleFlash does the same sum from where the projectile node is now.
+        // FRIK's WeaponPositionAdjuster::fixMuzzleFlashPosition (Fallout 4 VR Body, GPL-3.0) does this for FO4VR, and NVVR's
+        // PlaceMuzzleFlash for New Vegas. The layout, from FRIK's MuzzleFlash and from what the placement reads and writes: the flash's
+        // node at +0x10, the projectile node at +0x18.
+        struct MuzzleFlashNodes
+        {
+            std::uint64_t   unk00;
+            std::uint64_t   unk08;
+            RE::NiAVObject* flash;        // 10
+            RE::NiAVObject* projectile;   // 18
+        };
+
+        // Calls a_do(flash nodes) for the player's gun's muzzle flash, under the equipped items' lock, if it has one.
+        template <class F>
+        void WithMuzzleFlash(RE::PlayerCharacter* a_player, F&& a_do)
+        {
+            auto* const process = a_player->currentProcess;
+            auto* const data = process ? process->middleHigh : nullptr;
+            if (!data) return;
+            static const std::uintptr_t s_weaponData = RE::VTABLE::EquippedWeaponData[0].address();
+            RE::BSAutoLock lock{ data->equippedItemsLock };
+            for (auto& item : data->equippedItems) {
+                auto* const itemData = item.data.get();
+                if (!itemData || *reinterpret_cast<const std::uintptr_t*>(itemData) != s_weaponData) continue;
+                auto* const nodes = reinterpret_cast<MuzzleFlashNodes*>(static_cast<RE::EquippedWeaponData*>(itemData)->muzzleFlash);
+                if (nodes && nodes->flash && nodes->projectile) { a_do(*nodes); return; }
+            }
+        }
+
+        // bLogShots: what hangs under the flash, a line a node.
+        void LogFlashTree(RE::NiAVObject* a_obj, const m::Vec3& a_from, int a_depth)
+        {
+            if (!a_obj || a_depth > 6) return;
+            const m::Vec3 at = ToXform(a_obj->world).t;
+            REX::INFO("hands:   {:{}}{} '{}' culled {} {:.1f} units from the projectile node", "", a_depth * 2, a_obj->GetRTTI() ? a_obj->GetRTTI()->GetName() : "?", a_obj->name.c_str(),
+                a_obj->GetAppCulled(), m::Length(m::Sub(at, a_from)));
+            if (auto* n = a_obj->IsNode())
+                for (auto& c : n->children) LogFlashTree(c.get(), a_from, a_depth + 1);
+        }
+
+        // Puts the flash where the projectile node is now (a_place), and logs where it was (a_log).
+        void PlaceMuzzleFlash(RE::PlayerCharacter* a_player, RE::NiAVObject* a_fireNode, bool a_place, bool a_log)
+        {
+            WithMuzzleFlash(a_player, [&](MuzzleFlashNodes& a_nodes) {
+                auto* const parent = a_nodes.flash->parent;
+                if (!parent) return;
+                const Xform was = ToXform(a_nodes.flash->world), at = ToXform(a_nodes.projectile->world);
+                if (a_log) {
+                    REX::INFO("hands: muzzle flash '{}' under '{}', from '{}'{}; the game had it {:.1f} units from that node", a_nodes.flash->name.c_str(), parent->name.c_str(),
+                        a_nodes.projectile->name.c_str(), a_nodes.projectile == a_fireNode ? ", the gun's own" : ", NOT the gun's own", m::Length(m::Sub(was.t, at.t)));
+                    static RE::NiAVObject* s_treeLogged = nullptr;
+                    if (s_treeLogged != a_nodes.flash) { s_treeLogged = a_nodes.flash; LogFlashTree(a_nodes.flash, at.t, 0); }
+                }
+                if (!a_place) return;
+                FromXform(Compose(Inverse(ToXform(parent->world)), at), a_nodes.flash->local);
+                RE::NiUpdateData update;
+                a_nodes.flash->UpdateDownwardPass(update, 0);
+                const m::Vec3 now = ToXform(a_nodes.flash->world).t;
+                if (a_log) REX::INFO("hands: muzzle flash placed {:.1f} units from where the game had it, now {:.2f} from the node", m::Length(m::Sub(was.t, now)), m::Length(m::Sub(now, at.t)));
+            });
+        }
+
         REL::THook<bool(RE::ProjectileLaunchData*)>* g_prepareHook = nullptr;
         std::uint64_t g_shots = 0;
 
@@ -922,6 +988,14 @@ namespace ngvr::hands
             g_targets.hand[i] = handAt;
         }
         fp->UpdateDownwardPass(data, 0);
+        // The shot's flash and smoke onto the gun as it's now drawn. bLogShots: where they were, for a while after each shot.
+        if (gun) {
+            static std::uint64_t s_shotsSeen = 0;
+            static int s_logFrames = 0;
+            if (g_shots != s_shotsSeen) { s_shotsSeen = g_shots; s_logFrames = 30; }
+            const bool log = s.logShots && s_logFrames > 0 && s_logFrames-- % 5 == 0;
+            if (s.placeMuzzleFlash || log) PlaceMuzzleFlash(player, muzzle, s.placeMuzzleFlash, log);
+        }
         // bLogGrip: where the left hand is drawn against the drawn weapon, against the game's hold it was meant to take.
         if (s.logGrip && s_two.on && haveRightGun && s_hold.ok && bones.arm[0].hand >= 0) {
             static int s_said = 0;
