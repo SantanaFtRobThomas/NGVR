@@ -1318,6 +1318,7 @@ NVVR has one more way to work a bolt that NGVR hasn't: with the left hand on the
 | `bx5` | Western | `bx3`'s path | as `bx3`, in at 0.0 cm |
 | `bu3` | Pipe Bolt-Action | `bu2` again on this build, the user's INI | as `bu2`: the round in 5.7 cm from the gate, the bolt worked, 6 to 5; no lever line. The key gate keeps its parts |
 | `bx6` | .44 | `bx3`'s path on the user's INI with `bBreeches=1`, no overrides but the test's | in at 5.1 cm, count 6; flick at 1 degree; 6 to 5; the user's INI unchanged |
+| `bx7` | .44 | `bx3`'s path with `bBreechKeepsRounds=0`, and the trigger pulled loaded before the flick | "4 live rounds out, lost": carried 52 to 48; "the trigger with the breech open" with the count at 6, and 6 until the flick; then 6 to 5 |
 
 **Not done.** The hammer: NVVR cocks a single-action revolver's by hand; the Western's `WeaponExtra1` is still the game's. The ejector's 0.9 unit push and the 0.85 unit drift of the crane's pivot in the game's own reload aren't drawn. The spent cases aren't apart from the live rounds: the whole load falls, as the game's does, and the gun shows a full cylinder whatever its count. A gun put away open comes back shut. Loading a round at a time into a revolver; NVVR allows it for shells. The double-barrel isn't on the list yet.
 
