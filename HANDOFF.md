@@ -573,6 +573,15 @@ Measured on the fake headset (`qm.sh` in the scratchpad: Codsworth, the Out of T
 
 In `qm4`'s straight-ahead still, Codsworth hadn't arrived yet, so that still isn't compared. The markers are on the overlay, so they're at its depth, `fHudDepth`, not the target's. Between the eyes the marker sits 10.7 px apart against Codsworth, where 2 m against 21 m gives about 9. A target outside the overlay, beyond about 33 degrees with the defaults, has no floating marker (`qm5`, the head 60 degrees round), though the eye sees to about 53. Both would need the markers drawn per eye: cut from the layer like the hand pieces and placed at their targets' depth. That's the follow-up if the user wants it. Untested: the headset, a marker while the head is turning (the marker is placed from the game's camera a frame or two before the eyes), `PowerArmorHUDMenu`.
 
+**Markers in the world: the plan, not started.** The user, 2026-11-07, asked how F4VR and NVVR do it. F4VR draws a 3D marker mesh where a trace from the view meets the world, turned to the camera (`bPlaceQuestMarkerAtWorldTrace:VR`, `bQuestMarkerFacesCamera:VR` in Fallout4VR.exe's strings); the mesh is Bethesda's and isn't used or shipped. NVVR, the user's own code, draws a billboard in each eye towards each target: at most 25 m away however far the target is, 2 degrees across, 90 units above it, drawn through walls, with the target's name while it's within 10 degrees of where you look (`QuestMarkersLogic.h`: `DoorToMark`, `TargetHere`, `HeadLocal`, `GazeDegrees`, `LabelFor`, `LabelText`, `Billboard`). For NGVR:
+
+1. Read each marker's world point where the markers' update 0x1409c82c0 projects it: the call at 0x1409c87da to 0x1409cc840 has the marker's entry in rsi, with the point at +4, the distance squared at +0x1c and the type at +0x24. That's from the disassembly alone; it needs a second source before it ships.
+2. Hide the game's floating markers on the overlay (`FloatingQuestMarkerBase`) while the world ones are on, behind a setting.
+3. Draw the billboards per eye, in the HUD's colour, at the target's direction and depth, the way the laser sight is drawn into each eye.
+4. Optionally the label within 10 degrees of the gaze.
+
+`QuestMarkersLogic.h` ports with its tests into a tested logic header. Nothing of the game's mesh or textures is needed.
+
 ### No aim (`AimBlock.cpp`, `AimBlockLogic.h`, `[Input] bBlockAim`, on)
 
 The user, 2026-11-07: "we don't want aim mode at all: there'll definitely be scoping, but obviously we don't want to raise the gun, so hard block that". The left trigger reaches the game as the pad's LT, which is `SecondaryAttack`: with a gun out the game raises it to its sights and narrows the view, and the narrower view also narrowed the cull for a moment, which the user saw. FO4VR has no aim button: its sights and scopes come from looking down the gun (`bDoVrIronSightsCheck:VRInput`, `fHmdToWeaponAngleEnterIronSightsConeDegrees`, `fHmdToWeaponAngleEnterScopeConeDegrees` in Fallout4VR.exe's strings).
