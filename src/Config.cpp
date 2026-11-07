@@ -614,6 +614,20 @@ namespace ngvr
             s.menuFontSize = std::clamp(r.getFloat("Menu", "fFontSize", s.menuFontSize), 8.0f, 128.0f);
             s.menuFonts = r.getString("Menu", "sFonts", s.menuFonts);
             s.menuScrollSpeed = r.getFloat("Menu", "fScrollSpeed", s.menuScrollSpeed);
+            s.quickEnabled = r.getBool("Quick", "bEnabled", s.quickEnabled);
+            {
+                const auto open = config::lower(r.getString("Quick", "sOpen", "RightStickClick"));
+                s.quickOpenHand = open == "rightstickclick" ? 1 : open == "leftstickclick" ? 0 : -1;
+                if (s.quickOpenHand < 0 && open != "none") REX::WARN("config: [Quick] sOpen={} isn't RightStickClick, LeftStickClick or None: none", open);
+            }
+            s.quickSections = r.getString("Quick", "sSections", s.quickSections);
+            s.quickAmmoSwitchers = r.getString("Quick", "sAmmoSwitchers", s.quickAmmoSwitchers);
+            s.quickAmmoItems = r.getString("Quick", "sAmmoItems", s.quickAmmoItems);
+            s.quickDepth = std::clamp(r.getFloat("Quick", "fDepth", s.quickDepth), 0.0f, 2.0f);
+            s.quickLift = std::clamp(r.getFloat("Quick", "fLift", s.quickLift), -1.0f, 1.0f);
+            s.quickWidth = std::clamp(r.getFloat("Quick", "fWidth", s.quickWidth), 0.1f, 2.0f);
+            s.quickCloseOnSelect = r.getBool("Quick", "bCloseOnSelect", s.quickCloseOnSelect);
+            s.quickLog = r.getBool("Quick", "bLog", s.quickLog);
             s.worldMenus = r.getString("UI", "sWorldMenus", s.worldMenus);
             s.windowSizeTargets = intList(r.getString("Stereo", "sWindowSizeTargets", "15,16,17,18,63"));
             s.uiEyeSizeTargets = intList(r.getString("Stereo", "sUiEyeSizeTargets", "62"));

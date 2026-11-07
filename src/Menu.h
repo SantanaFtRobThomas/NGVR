@@ -18,7 +18,11 @@ namespace ngvr::menu
 {
     // Opens it ahead of the head, or closes it: the hold in Hands.cpp. It won't open over the game's panel.
     void Toggle();
-    bool IsOpen();   // any thread
+    bool IsOpen();   // any thread, either mode
+    // The quick menu ([Quick], Quick.h): the same picture as a wheel, ahead of a_hand as it opens, worked by the same laser. Opens it,
+    // or closes it if it's open; any thread. It won't open over the settings or a game menu.
+    void ToggleQuick(int a_hand);
+    bool QuickOpen();   // any thread
     // Once a frame at Present, on the render thread, with the pose the eyes were drawn from: the laser, the buttons and ImGui's frame,
     // drawn into the menu's picture. ImGui starts the first time the menu opens.
     void Update(ID3D11Device* a_device, ID3D11DeviceContext* a_ctx, const Frame& a_frame);

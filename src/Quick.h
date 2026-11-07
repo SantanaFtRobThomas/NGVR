@@ -1,0 +1,66 @@
+#pragma once
+// Quick.h - the quick menu ([Quick]): a wheel ahead of the hand for what you carry, after RobCo PALM's design (Bruno Catani,
+// GPL-3.0-or-later, https://github.com/brunocatani/RobCo_PALM). Cancel in the middle, the sections round it, the chosen section's
+// things round those, eight at a time. Menu.cpp opens it, places it and draws it; this file has the sections, what they show and
+// what choosing one does. A section is a module: Add puts one on the wheel, and the ammo section takes switchers the same way, so a
+// mod's own switching (Loads of Ammo, say) is one more switcher.
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace ngvr::quick
+{
+    // One thing on the wheel.
+    struct Item
+    {
+        std::string   name;
+        std::string   detail;            // a smaller line under the name, if any
+        std::uint32_t count = 0;         // shown as "x N" when more than one
+        bool          active = false;    // equipped, the gun's ammo now, a switch that's on: drawn lit
+        std::uint32_t form = 0;          // what it is, for its section's Choose
+        std::uint32_t stack = 0;         // which of the form's stacks, for equipment
+        std::string   key;               // anything else its section needs to find it again
+    };
+
+    // A section of the wheel. Read and Choose run on the game's main thread (F4SE's tasks), so they may use the game freely; Choose's
+    // text, if any, goes to the HUD and the log.
+    struct Section
+    {
+        std::string id;     // as [Quick] sSections names it
+        std::string name;   // as the wheel shows it
+        std::function<void(std::vector<Item>&)>  read;
+        std::function<std::string(const Item&)> choose;
+    };
+    // Adds a section, or replaces the one with its id. [Quick] sSections says which are on the wheel and in what order.
+    void Add(Section a_section);
+
+    // An ammo switcher for the Ammo section. Options, given the gun in hand (its form ID), fills the ammo it can switch the gun to and
+    // returns true, or returns false if it doesn't switch this gun; Choose switches it. Both on the game's main thread. The first in
+    // [Quick] sAmmoSwitchers order that takes the gun has the section; with none, the section lists the ammo carried and says so.
+    struct AmmoSwitcher
+    {
+        std::string id;   // as [Quick] sAmmoSwitchers names it
+        std::function<bool(std::uint32_t, std::vector<Item>&)>   options;
+        std::function<std::string(std::uint32_t, const Item&)> choose;
+    };
+    void AddAmmoSwitcher(AmmoSwitcher a_switcher);
+
+    // The built-in sections and switchers: Weapons, Grenades, Aid, Food, Armor, Ammo. Once, at the start.
+    void Start();
+
+    // From Menu.cpp, on the render thread.
+    void Opened();   // the wheel has opened: the sections from [Quick] sSections, and a fresh reading of them
+    struct Place { float u0 = 0, v0 = 0, u1 = 0, v1 = 0; };   // fractions of the wheel's square from its top left
+    struct Wheel
+    {
+        bool        close = false;
+        std::string hovered;                                   // the label under the laser, "" for none
+        std::vector<std::pair<std::string, Place>> places;     // every label on show and where it is, for [Debug] sFakeInput's RM entries
+    };
+    // Draws the wheel into ImGui's background draw list, in the a_side pixel square at the picture's top left, inside an ImGui frame.
+    // a_at: the laser's point on that square, 0..1 from its top left, when it's on it; a_click: the trigger's press this frame.
+    Wheel Build(float a_side, std::optional<std::pair<float, float>> a_at, bool a_click);
+}

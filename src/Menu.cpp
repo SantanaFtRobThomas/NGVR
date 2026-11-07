@@ -8,6 +8,7 @@
 #include "InputLogic.h"
 #include "MenuLogic.h"
 #include "Panel.h"
+#include "Quick.h"
 #include "UiLogic.h"
 
 #include <imgui.h>
@@ -21,6 +22,8 @@ namespace ngvr::menu
     {
         std::atomic<bool> g_open{ false };
         std::atomic<bool> g_opening{ false };   // set as it opens: the next Update places it ahead of the head and arms the buttons
+        std::atomic<bool> g_quick{ false };     // open as the quick menu's wheel ([Quick]) rather than the settings
+        std::atomic<int>  g_quickHand{ 1 };     // the hand whose click opened the wheel: it opens ahead of that hand
 
         // ImGui and the picture it draws into: made the first time the menu opens, kept for good.
         bool                    g_ready = false, g_failed = false;
@@ -745,12 +748,29 @@ namespace ngvr::menu
     {
         if (g_open) { Close("the hold"); return; }
         if (panel::Up()) { Tell("Close the game's menu first"); return; }
+        g_quick = false;
         g_opening = true;
         g_open = true;
         REX::INFO("menu: opening");
     }
 
     bool IsOpen() { return g_open; }
+
+    void ToggleQuick(int a_hand)
+    {
+        if (g_open) {
+            if (g_quick) Close("the stick click");
+            return;   // not over the settings
+        }
+        if (!GetSettings().quickEnabled || panel::Up()) return;
+        g_quick = true;
+        g_quickHand = a_hand;
+        g_opening = true;
+        g_open = true;
+        REX::INFO("menu: opening the quick menu ahead of the {} hand", a_hand == 0 ? "left" : "right");
+    }
+
+    bool QuickOpen() { return g_open && g_quick; }
 
     std::optional<math::Vec3> PointOf(std::string_view a_label, float a_du, float a_dv)
     {
@@ -770,7 +790,9 @@ namespace ngvr::menu
     {
         if (!g_open) return;
         const auto& s = GetSettings();
-        if (!s.menuEnabled) { Close("[Menu] bEnabled is off"); return; }
+        const bool quick = g_quick;
+        if (!quick && !s.menuEnabled) { Close("[Menu] bEnabled is off"); return; }
+        if (quick && !s.quickEnabled) { Close("[Quick] bEnabled is off"); return; }
         if (panel::Up()) { Close("a game menu came up"); return; }
         if (!Start(a_device, a_ctx)) { Close("it couldn't start"); return; }
         const auto now = std::chrono::steady_clock::now();
@@ -785,16 +807,27 @@ namespace ngvr::menu
             g_hold = {};
             Arm(g_buttons, buttons);
         }
+        // The quick menu's wheel is the picture's top left square, drawn over the world with its alpha.
+        const int side = std::min(g_w, g_h);
         if (!g_placed && a_frame.head.valid) {
             const auto forward = math::Mul(MatOf(a_frame.head), math::Vec3{ 0, 0, -1 });
-            g_pose = ui::PlacePanel(PosOf(a_frame.head), forward, s.menuDepth, s.menuLift, s.menuWidth, static_cast<float>(g_w) / static_cast<float>(g_h));
+            if (quick) {
+                // [Quick] fDepth ahead of the hand that opened it along the head's heading, fLift above it, facing the head, as PALM
+                // puts its wheel ahead of the opening hand.
+                const auto& hand = a_frame.hand[std::clamp(g_quickHand.load(), 0, 1)];
+                const auto from = hand.pose.valid ? PosOf(hand.pose) : PosOf(a_frame.head);
+                g_pose = ui::PlacePanel(from, forward, s.quickDepth, s.quickLift, s.quickWidth, 1.0f);
+                quick::Opened();
+            } else {
+                g_pose = ui::PlacePanel(PosOf(a_frame.head), forward, s.menuDepth, s.menuLift, s.menuWidth, static_cast<float>(g_w) / static_cast<float>(g_h));
+            }
             g_placed = true;
-            REX::INFO("menu: open, {:.2f} m wide at ({:.2f} {:.2f} {:.2f})", s.menuWidth, g_pose.centre.x, g_pose.centre.y, g_pose.centre.z);
+            REX::INFO("menu: open, {:.2f} m wide at ({:.2f} {:.2f} {:.2f})", quick ? s.quickWidth : s.menuWidth, g_pose.centre.x, g_pose.centre.y, g_pose.centre.z);
         }
         if (!g_placed) return;
         // [Menu] fWidth takes effect at once, about the middle; fDepth and fLift at the next opening, so it doesn't move away as it's used.
-        g_pose.width = s.menuWidth;
-        g_pose.height = s.menuWidth * static_cast<float>(g_h) / static_cast<float>(g_w);
+        g_pose.width = quick ? s.quickWidth : s.menuWidth;
+        g_pose.height = quick ? s.quickWidth : s.menuWidth * static_cast<float>(g_h) / static_cast<float>(g_w);
         const Step step = StepButtons(g_buttons, buttons);
         if (step.pressed[1] & kB) { Close("right B"); return; }
 
@@ -811,6 +844,45 @@ namespace ngvr::menu
             g_laserTo = math::Add(g_laserFrom, math::Scale(dir, g_hit.hit ? g_hit.distance : s.laserMissLength));
         }
         const bool down = (step.held[hand] & kTrigger) != 0;
+        if (quick) {
+            // The wheel takes the laser's point on it and the trigger's press itself: no ImGui window, only its draw list.
+            if (g_hit.hit) {
+                const auto px = ToPixels(g_hit.u, g_hit.v, side, side);
+                g_cursor = ui::SmoothCursor(g_cursor, ui::Cursor{ px.x, px.y }, s.laserSmoothing, s.laserSnapPixels, g_haveCursor);
+                g_haveCursor = true;
+            } else {
+                g_haveCursor = false;
+            }
+            std::optional<std::pair<float, float>> at;
+            if (g_hit.hit) at = std::pair{ g_cursor.x / static_cast<float>(side), g_cursor.y / static_cast<float>(side) };
+            io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+            io.AddMouseButtonEvent(0, false);
+            io.DisplaySize = ImVec2(static_cast<float>(g_w), static_cast<float>(g_h));
+            io.DeltaTime = std::clamp(dt, 1e-4f, 0.1f);
+            ImGui_ImplDX11_NewFrame();
+            ImGui::NewFrame();
+            const auto wheel = quick::Build(static_cast<float>(side), at, (step.pressed[hand] & kTrigger) != 0);
+            ImGui::Render();
+            Render(a_ctx);
+            g_drawn = true;
+            {
+                std::scoped_lock l(g_placesMutex);
+                g_places.clear();
+                for (const auto& [label, p] : wheel.places) {
+                    g_places[label] = Place{ p.u0, p.v0, p.u1, p.v1 };
+                    if (std::find(g_placesLogged.begin(), g_placesLogged.end(), label) != g_placesLogged.end()) continue;
+                    g_placesLogged.push_back(label);
+                    REX::INFO("menu: '{}' is at u {:.3f}..{:.3f} v {:.3f}..{:.3f}", label, p.u0, p.u1, p.v0, p.v1);
+                }
+            }
+            g_hovered = wheel.hovered;
+            if (wheel.close) { Close("Cancel"); return; }
+            if (g_hovered != g_hoveredLogged) {
+                g_hoveredLogged = g_hovered;
+                REX::INFO("menu: laser on '{}', u {:.3f} v {:.3f}", g_hovered, g_hit.u, g_hit.v);
+            }
+            return;
+        }
         // [Laser] fSmoothing, fSnapPixels and fClickSlopPixels, taken here as the menu picture's pixels.
         if (g_hit.hit) {
             const auto px = ToPixels(g_hit.u, g_hit.v, g_w, g_h);
@@ -856,7 +928,13 @@ namespace ngvr::menu
         float clip[4][4];
         ui::PanelCorners(g_pose, corners);
         panel::EyeClip(corners, headPos, headRot, e, clip);
-        blit::DrawQuad(a_ctx, g_tex, a_eye, clip, false, false);
+        if (g_quick) {
+            const float side = static_cast<float>(std::min(g_w, g_h));
+            const float square[4]{ 0, 0, side, side };
+            blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, square);
+        } else {
+            blit::DrawQuad(a_ctx, g_tex, a_eye, clip, false, false);
+        }
         if (!g_laserShows) return;
         const auto eyePos = math::Add(headPos, math::Mul(headRot, math::Vec3{ e.toHead[0][3], e.toHead[1][3], e.toHead[2][3] }));
         ui::BeamCorners(g_laserFrom, g_laserTo, eyePos, s.laserBeamWidth * 0.5f, corners);

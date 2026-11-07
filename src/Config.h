@@ -452,6 +452,17 @@ namespace ngvr
         float       menuFontSize = 34.0f;  // in the picture's pixels; read at the start
         std::string menuFonts = "segoeui.ttf,tahoma.ttf,arial.ttf";   // tried in turn from the Windows fonts folder; read at the start
         float       menuScrollSpeed = 3.0f;   // mouse-wheel notches (five lines each) a second the right stick scrolls, all the way over
+        // [Quick] the quick menu: a wheel ahead of the hand for what you carry (Quick.cpp)
+        bool        quickEnabled = false;
+        int         quickOpenHand = 1;     // sOpen: whose lone stick click opens and closes it, 1 right, 0 left, -1 none
+        std::string quickSections = "Weapons,Grenades,Aid,Food,Armor,Ammo";
+        std::string quickAmmoSwitchers = "";   // ammo switchers tried in turn for the gun in hand
+        std::string quickAmmoItems = "Loads.esm|A5A,Loads.esm|A60,Loads.esm|A61,Loads.esm|A62,Loads.esm|A63,Loads.esm|A64,Loads.esm|A65,Loads.esm|A66";   // the Items switcher's aid items
+        float       quickDepth = 0.35f;    // metres ahead of the opening hand, along the head's heading
+        float       quickLift = 0.05f;     // metres above the opening hand
+        float       quickWidth = 0.5f;     // metres
+        bool        quickCloseOnSelect = false;
+        bool        quickLog = false;
         // [Input]
         bool        inputEnabled = true;   // the motion controllers reach the game as a gamepad
         float       stickDeadzone = 0.15f;

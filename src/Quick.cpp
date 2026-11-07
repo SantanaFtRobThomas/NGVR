@@ -1,0 +1,607 @@
+// Quick.cpp - the quick menu's sections and its wheel ([Quick]). See Quick.h.
+//
+// The built-in sections and how they read the inventory and equip or use what's chosen are ported from RobCo PALM (Bruno Catani,
+// GPL-3.0-or-later, https://github.com/brunocatani/RobCo_PALM, src/Inventory.cpp classify and readInventory, src/Equipment.cpp
+// toggleEquipment and useInventoryItem) to the flat game's CommonLibF4. PALM keeps eight favourites a section, chosen in its
+// settings; here a section shows everything it has, seven a page and More when there are more than eight.
+#include "Quick.h"
+#include "Config.h"
+#include "QuickLogic.h"
+
+#include <imgui.h>
+#undef ERROR
+
+namespace ngvr::quick
+{
+    namespace
+    {
+        // The sections and switchers, and which are on the wheel: changed on the render thread as it opens, read on the main thread.
+        std::mutex                g_registryMutex;
+        std::vector<Section>      g_sections;
+        std::vector<AmmoSwitcher> g_switchers;
+        std::vector<std::string>  g_order;     // [Quick] sSections as it opened
+        bool                      g_started = false;
+
+        // What the sections read last, on the main thread; drawn on the render thread.
+        struct Shown
+        {
+            std::string       id, name;
+            std::vector<Item> items;
+        };
+        std::mutex             g_shownMutex;
+        std::vector<Shown>     g_shown;
+        std::atomic<bool>      g_reading{ false };
+        std::atomic<int>       g_choosing{ 0 };   // choices queued and not yet done: a reading waits for them
+
+        // The wheel as the render thread has it.
+        std::string g_section;   // the section on show, by id
+        int         g_page = 0;
+        std::chrono::steady_clock::time_point g_readAt{};
+
+        void Tell(const std::string& a_text)
+        {
+            if (a_text.empty()) return;
+            REX::INFO("quick: {}", a_text);
+            if (auto* task = F4SE::GetTaskInterface()) task->AddUITask([text = a_text] { RE::SendHUDMessage::ShowHUDMessage(text.c_str(), nullptr, false, false); });
+        }
+
+        // The section's items, on the main thread.
+        std::vector<Shown> ReadAll()
+        {
+            std::vector<Section> sections;
+            std::vector<std::string> order;
+            {
+                std::scoped_lock l(g_registryMutex);
+                sections = g_sections;
+                order = g_order;
+            }
+            std::vector<Shown> out;
+            for (const auto& id : order) {
+                const auto at = std::find_if(sections.begin(), sections.end(), [&](const Section& s) { return s.id == id; });
+                if (at == sections.end()) continue;
+                Shown shown{ at->id, at->name, {} };
+                try {
+                    if (at->read) at->read(shown.items);
+                } catch (...) {
+                    REX::ERROR("quick: reading the {} section failed", at->id);
+                    shown.items.clear();
+                }
+                out.push_back(std::move(shown));
+            }
+            return out;
+        }
+
+        // A fresh reading on the main thread, unless one is already on its way.
+        void AskForReading()
+        {
+            if (g_reading.exchange(true)) return;
+            auto* task = F4SE::GetTaskInterface();
+            if (!task) { g_reading = false; return; }
+            task->AddTask([] {
+                auto shown = ReadAll();
+                {
+                    std::scoped_lock l(g_shownMutex);
+                    g_shown = std::move(shown);
+                }
+                g_reading = false;
+            });
+        }
+
+        void Choose(const std::string& a_section, const Item& a_item)
+        {
+            auto* task = F4SE::GetTaskInterface();
+            if (!task) return;
+            if (GetSettings().quickLog) REX::INFO("quick: chose '{}' ({:08X} stack {}) in {}", a_item.name, a_item.form, a_item.stack, a_section);
+            ++g_choosing;
+            task->AddTask([a_section, a_item] {
+                std::function<std::string(const Item&)> choose;
+                {
+                    std::scoped_lock l(g_registryMutex);
+                    for (const auto& s : g_sections) if (s.id == a_section) choose = s.choose;
+                }
+                std::string said;
+                try {
+                    if (choose) said = choose(a_item);
+                } catch (...) {
+                    said = "That didn't work";
+                    REX::ERROR("quick: choosing '{}' in {} failed", a_item.name, a_section);
+                }
+                Tell(said);
+                --g_choosing;
+            });
+            g_readAt = {};   // read again at once: what's equipped has changed
+        }
+
+        // ---- The inventory, after PALM's Inventory.cpp and Equipment.cpp ----
+
+        enum class Kind { Weapons, Grenades, Aid, Food, Armor, Ammo };
+
+        std::optional<Kind> KindOf(RE::TESBoundObject* a_object)
+        {
+            if (!a_object) return std::nullopt;
+            if (a_object->Is(RE::ENUM_FORM_ID::kAMMO)) return Kind::Ammo;
+            if (!a_object->GetPlayable(nullptr)) return std::nullopt;
+            if (a_object->Is(RE::ENUM_FORM_ID::kALCH)) {
+                auto* aid = static_cast<RE::AlchemyItem*>(a_object);
+                if (aid->IsPoison()) return std::nullopt;
+                return aid->IsFood() ? Kind::Food : Kind::Aid;
+            }
+            if (a_object->Is(RE::ENUM_FORM_ID::kWEAP)) {
+                const auto type = static_cast<RE::TESObjectWEAP*>(a_object)->weaponData.type.get();
+                return type == RE::WEAPON_TYPE::kGrenade || type == RE::WEAPON_TYPE::kMine ? Kind::Grenades : Kind::Weapons;
+            }
+            if (a_object->Is(RE::ENUM_FORM_ID::kARMO)) return Kind::Armor;
+            return std::nullopt;
+        }
+
+        // A stack's own name, as the game gives a renamed or modded one, else its form's.
+        std::string NameOf(RE::TESBoundObject* a_object, const RE::BGSInventoryItem::Stack* a_stack)
+        {
+            if (a_stack && a_stack->extra)
+                if (const auto* text = a_stack->extra->GetByType<RE::ExtraTextDisplayData>(); text && !text->displayName.empty()) return std::string(text->displayName.c_str());
+            return std::string(RE::TESFullName::GetFullName(*a_object, false));
+        }
+
+        constexpr std::size_t kMaxItems = 256, kMaxStacks = 4096;
+
+        // [Quick] sAmmoItems as forms in the game now, those not in it left out; empty unless the Items switcher is on.
+        std::vector<RE::TESBoundObject*> AmmoItems()
+        {
+            std::vector<RE::TESBoundObject*> out;
+            const std::string_view items[]{ "Items" };
+            if (SectionsOf(GetSettings().quickAmmoSwitchers, items).empty()) return out;
+            auto* handler = RE::TESDataHandler::GetSingleton();
+            if (!handler) return out;
+            for (const auto& key : FormKeysOf(GetSettings().quickAmmoItems))
+                if (auto* item = handler->LookupForm<RE::AlchemyItem>(key.id, key.plugin)) out.push_back(item);
+            return out;
+        }
+
+        // How many of a form the player carries.
+        std::uint32_t CountOf(const RE::TESForm* a_form)
+        {
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            if (!player || !player->inventoryList || !a_form) return 0;
+            std::uint64_t count = 0;
+            const RE::BSAutoReadLock lock{ player->inventoryList->rwLock };
+            for (auto& entry : player->inventoryList->data) {
+                if (entry.object != a_form) continue;
+                std::size_t stacks = 0;
+                for (auto* stack = entry.stackData.get(); stack && ++stacks <= kMaxStacks; stack = stack->nextStack.get()) count += stack->GetCount();
+            }
+            return static_cast<std::uint32_t>(std::min<std::uint64_t>(count, UINT32_MAX));
+        }
+
+        // Weapons and armour by stack, those alike by name taken together, the equipped one's stack kept; the rest by form, counted.
+        void ReadKind(Kind a_kind, std::vector<Item>& a_out)
+        {
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            if (!player || !player->inventoryList) return;
+            const bool equipment = a_kind == Kind::Weapons || a_kind == Kind::Armor;
+            const auto skip = a_kind == Kind::Aid || a_kind == Kind::Food ? AmmoItems() : std::vector<RE::TESBoundObject*>{};   // the Ammo section's
+            const RE::BSAutoReadLock lock{ player->inventoryList->rwLock };
+            for (auto& entry : player->inventoryList->data) {
+                if (a_out.size() >= kMaxItems) break;
+                if (KindOf(entry.object) != a_kind) continue;
+                if (std::find(skip.begin(), skip.end(), entry.object) != skip.end()) continue;
+                if (equipment) {
+                    std::uint32_t index = 0;
+                    for (auto* stack = entry.stackData.get(); stack && index < kMaxStacks; stack = stack->nextStack.get(), ++index) {
+                        if (!stack->GetCount()) continue;
+                        auto name = NameOf(entry.object, stack);
+                        if (name.empty()) continue;
+                        const auto same = std::find_if(a_out.begin(), a_out.end(), [&](const Item& i) { return i.form == entry.object->GetFormID() && i.name == name; });
+                        if (same == a_out.end()) {
+                            if (a_out.size() >= kMaxItems) break;
+                            a_out.push_back({ std::move(name), {}, stack->GetCount(), stack->IsEquipped(), entry.object->GetFormID(), index, {} });
+                        } else {
+                            same->count += stack->GetCount();
+                            if (stack->IsEquipped()) { same->active = true; same->stack = index; }
+                        }
+                    }
+                    continue;
+                }
+                std::uint64_t count = 0;
+                bool equipped = false;
+                std::size_t stacks = 0;
+                for (auto* stack = entry.stackData.get(); stack && ++stacks <= kMaxStacks; stack = stack->nextStack.get()) {
+                    count += stack->GetCount();
+                    equipped = equipped || stack->IsEquipped();
+                }
+                if (count == 0) continue;
+                auto name = NameOf(entry.object, nullptr);
+                if (name.empty()) continue;
+                a_out.push_back({ std::move(name), {}, static_cast<std::uint32_t>(std::min<std::uint64_t>(count, UINT32_MAX)), equipped, entry.object->GetFormID(), 0, {} });
+            }
+            std::sort(a_out.begin(), a_out.end(), [](const Item& a, const Item& b) { return a.name == b.name ? a.form < b.form : a.name < b.name; });
+        }
+
+        // The stack of a_item now, by its form, its name and, of those, the equipped one first; and its instance. Under the inventory's
+        // lock, which the equip manager mustn't be called under.
+        struct Found
+        {
+            RE::TESBoundObject*                       object = nullptr;
+            std::uint32_t                             stack = 0;
+            bool                                      equipped = false;
+            RE::BSTSmartPointer<RE::TBO_InstanceData> instance;
+        };
+        std::optional<Found> FindStack(const Item& a_item, bool a_byName)
+        {
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            auto* object = RE::TESForm::GetFormByID<RE::TESBoundObject>(a_item.form);
+            if (!player || !player->inventoryList || !object) return std::nullopt;
+            std::optional<Found> out;
+            const RE::BSAutoReadLock lock{ player->inventoryList->rwLock };
+            for (auto& entry : player->inventoryList->data) {
+                if (entry.object != object) continue;
+                std::uint32_t index = 0;
+                for (auto* stack = entry.stackData.get(); stack && index < kMaxStacks; stack = stack->nextStack.get(), ++index) {
+                    if (!stack->GetCount()) continue;
+                    if (a_byName && NameOf(object, stack) != a_item.name) continue;
+                    if (out && (out->equipped || !stack->IsEquipped())) continue;
+                    out = Found{ object, index, stack->IsEquipped(), {} };
+                    if (stack->extra)
+                        if (const auto* extra = stack->extra->GetByType<RE::ExtraInstanceData>()) out->instance = extra->data;
+                }
+                break;
+            }
+            return out;
+        }
+
+        // Weapons and armour: equip it, or take it off if it's on (PALM's toggleEquipment, without ROCK).
+        std::string Toggle(const Item& a_item)
+        {
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            auto* manager = RE::ActorEquipManager::GetSingleton();
+            const auto found = FindStack(a_item, true);
+            if (!player || !manager) return "Equipping isn't available";
+            if (!found) return a_item.name + " isn't carried now";
+            const RE::BGSObjectInstance instance(found->object, found->instance.get());
+            // What these answer isn't whether it happened: an unequip answered false and the 10mm was off (qk5), as PALM found for
+            // ROCK's. The wheel's next reading, lit or not, says.
+            const bool answered = found->equipped
+                ? manager->UnequipObject(player, &instance, 1, nullptr, found->stack, false, false, true, true, nullptr)
+                : manager->EquipObject(player, instance, found->stack, 1, nullptr, false, false, true, true, false);
+            REX::INFO("quick: {} {:08X} stack {} '{}' (answered {})", found->equipped ? "unequip" : "equip", a_item.form, found->stack, a_item.name, answered);
+            return {};
+        }
+
+        // Aid, food and grenades: use it, or take the grenade in hand (PALM's useInventoryItem).
+        std::string Use(const Item& a_item)
+        {
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            auto* manager = RE::ActorEquipManager::GetSingleton();
+            const auto found = FindStack(a_item, false);
+            if (!player || !manager) return "Using things isn't available";
+            if (!found) return a_item.name + " isn't carried now";
+            const RE::BGSObjectInstance instance(found->object, found->instance.get());
+            // Not applied now, so its answer isn't whether it was used: a Stimpak used this way answered false and was used (qk2). The
+            // count read again says.
+            const bool answered = manager->EquipObject(player, instance, found->stack, 1, nullptr, false, false, true, false, false);
+            REX::INFO("quick: use {:08X} stack {} '{}' (answered {})", a_item.form, found->stack, a_item.name, answered);
+            return {};
+        }
+
+        // ---- Ammo ----
+
+        // The gun in the hand and the ammo it fires now. The equip index the game's fire and reload paths pass: 0x1430f9f80, as
+        // Reload.cpp has it.
+        RE::BGSEquipIndex GunIndex()
+        {
+            static REL::Relocation<std::uint32_t*> s_index{ REL::ID{ 4797725 } };
+            RE::BGSEquipIndex out;
+            out.index = *s_index;
+            return out;
+        }
+        RE::TESObjectWEAP* GunInHand(RE::PlayerCharacter* a_player)
+        {
+            auto* const process = a_player ? a_player->currentProcess : nullptr;
+            auto* const data = process ? process->middleHigh : nullptr;
+            if (!data) return nullptr;
+            const auto index = GunIndex().index;
+            RE::BSAutoLock lock{ data->equippedItemsLock };
+            for (auto& item : data->equippedItems)
+                if (item.equipIndex.index == index && item.item.object) return item.item.object->As<RE::TESObjectWEAP>();
+            return nullptr;
+        }
+
+        std::string g_ammoBy;   // which switcher has the section now; main thread only
+
+        void ReadAmmo(std::vector<Item>& a_out)
+        {
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            auto* gun = GunInHand(player);
+            g_ammoBy.clear();
+            if (gun) {
+                std::vector<AmmoSwitcher> switchers;
+                {
+                    std::scoped_lock l(g_registryMutex);
+                    switchers = g_switchers;
+                }
+                for (const auto& id : SectionsOf(GetSettings().quickAmmoSwitchers, [&] {
+                         std::vector<std::string_view> ids;
+                         for (const auto& s : switchers) ids.emplace_back(s.id);
+                         return ids;
+                     }())) {
+                    const auto at = std::find_if(switchers.begin(), switchers.end(), [&](const AmmoSwitcher& s) { return s.id == id; });
+                    if (at == switchers.end() || !at->options) continue;
+                    std::vector<Item> options;
+                    if (at->options(gun->GetFormID(), options)) {
+                        g_ammoBy = at->id;
+                        a_out = std::move(options);
+                        return;
+                    }
+                }
+            }
+            // No switcher has this gun: the ammo carried, the gun's own lit.
+            ReadKind(Kind::Ammo, a_out);
+            const auto* now = player && gun ? player->GetCurrentAmmo(GunIndex()) : nullptr;
+            for (auto& item : a_out) {
+                item.active = now && item.form == now->GetFormID();
+                item.key = "carried";
+            }
+        }
+
+        std::string ChooseAmmo(const Item& a_item)
+        {
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            auto* gun = GunInHand(player);
+            if (a_item.key == "carried") return gun ? "Nothing here switches this gun's ammo ([Quick] sAmmoSwitchers)" : "Draw a gun to switch its ammo";
+            if (!gun) return "Draw a gun to switch its ammo";
+            std::vector<AmmoSwitcher> switchers;
+            {
+                std::scoped_lock l(g_registryMutex);
+                switchers = g_switchers;
+            }
+            for (const auto& s : switchers)
+                if (s.id == g_ammoBy && s.choose) return s.choose(gun->GetFormID(), a_item);
+            return "That ammo switcher has gone";
+        }
+
+        // ---- The Items switcher: a mod's own aid items that switch the gun's ammo, Loads of Ammo's by default ----
+
+        bool ItemsOptions(std::uint32_t, std::vector<Item>& a_out)
+        {
+            const auto items = AmmoItems();
+            if (items.empty()) return false;
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            const auto* now = player ? player->GetCurrentAmmo(GunIndex()) : nullptr;
+            a_out.push_back({ now ? std::string(RE::TESFullName::GetFullName(*now, false)) : std::string("No ammo"), "in the gun", now ? CountOf(now) : 0, true, now ? now->GetFormID() : 0, 0, "now" });
+            for (auto* item : items) {
+                std::string name(RE::TESFullName::GetFullName(*item, false));
+                if (name.size() > 2 && name.front() == '[' && name.back() == ']') name = name.substr(1, name.size() - 2);   // "[Ammunition - Next Type]"
+                const auto count = CountOf(item);
+                a_out.push_back({ std::move(name), count ? std::string{} : std::string("none carried"), count, false, item->GetFormID(), 0, "item" });
+            }
+            return true;
+        }
+
+        std::string ItemsChoose(std::uint32_t, const Item& a_item)
+        {
+            if (a_item.key != "item") return {};   // the gun's ammo now: nothing to do
+            if (CountOf(RE::TESForm::GetFormByID(a_item.form)) == 0) return a_item.name + ": none carried";
+            return Use(a_item);
+        }
+
+        // ---- Drawing ----
+
+        constexpr ImU32 kFill = IM_COL32(16, 28, 20, 215), kFillHover = IM_COL32(40, 96, 60, 235), kFillOn = IM_COL32(28, 70, 44, 230);
+        constexpr ImU32 kEdge = IM_COL32(70, 160, 100, 255), kEdgeOn = IM_COL32(140, 255, 170, 255);
+        constexpr ImU32 kText = IM_COL32(190, 255, 205, 255), kTextDim = IM_COL32(120, 180, 135, 255);
+        constexpr ImU32 kCancelFill = IM_COL32(60, 22, 22, 220), kCancelHover = IM_COL32(120, 40, 40, 240);
+
+        // An annular sector of the wheel: sector a_index of a_count from a_inner to a_outer, fractions of a_side, gaps at its edges.
+        void Sector(ImDrawList* a_dl, ImVec2 a_c, float a_side, float a_inner, float a_outer, int a_index, int a_count, ImU32 a_fill, ImU32 a_edge, float a_edgeWidth)
+        {
+            const float step = 2 * math::kPi / static_cast<float>(a_count);
+            const float mid = -math::kPi / 2 + static_cast<float>(a_index) * step;
+            const float half = a_count == 1 ? math::kPi : step * (0.5f - kGap);
+            const float a0 = mid - half, a1 = mid + half;
+            const int   n = std::max(8, static_cast<int>(48.0f / static_cast<float>(a_count)));
+            const float ri = a_inner * a_side, ro = a_outer * a_side;
+            for (int k = 0; k < n; ++k) {
+                const float t0 = a0 + (a1 - a0) * static_cast<float>(k) / static_cast<float>(n), t1 = a0 + (a1 - a0) * static_cast<float>(k + 1) / static_cast<float>(n);
+                const ImVec2 o0{ a_c.x + std::cos(t0) * ro, a_c.y + std::sin(t0) * ro }, o1{ a_c.x + std::cos(t1) * ro, a_c.y + std::sin(t1) * ro };
+                const ImVec2 i0{ a_c.x + std::cos(t0) * ri, a_c.y + std::sin(t0) * ri }, i1{ a_c.x + std::cos(t1) * ri, a_c.y + std::sin(t1) * ri };
+                a_dl->AddQuadFilled(o0, o1, i1, i0, a_fill);
+            }
+            a_dl->PathArcTo(a_c, ro, a0, a1, n);
+            a_dl->PathArcTo(a_c, ri, a1, a0, n);
+            a_dl->PathStroke(a_edge, a_count == 1 ? 0 : ImDrawFlags_Closed, a_edgeWidth);
+        }
+
+        // Text centred on a_at, in one line or two, made smaller to fit a_width if it must.
+        void Label(ImDrawList* a_dl, ImVec2 a_at, float a_width, float a_size, std::string_view a_text, ImU32 a_colour)
+        {
+            ImFont* font = ImGui::GetFont();
+            const auto width = [&](std::string_view t, float size) { return font->CalcTextSizeA(size, FLT_MAX, 0, t.data(), t.data() + t.size()).x; };
+            std::vector<std::string_view> lines{ a_text };
+            if (width(a_text, a_size) > a_width) {
+                std::size_t best = std::string_view::npos;
+                float bestWidth = FLT_MAX;
+                for (std::size_t i = 0; i < a_text.size(); ++i) {
+                    if (a_text[i] != ' ') continue;
+                    const float w = std::max(width(a_text.substr(0, i), a_size), width(a_text.substr(i + 1), a_size));
+                    if (w < bestWidth) { bestWidth = w; best = i; }
+                }
+                if (best != std::string_view::npos) lines = { a_text.substr(0, best), a_text.substr(best + 1) };
+            }
+            float size = a_size, widest = 0;
+            for (const auto line : lines) widest = std::max(widest, width(line, size));
+            if (widest > a_width) size = std::max(a_size * 0.55f, a_size * a_width / widest);
+            const float height = size * static_cast<float>(lines.size());
+            float y = a_at.y - height / 2;
+            for (const auto line : lines) {
+                const float w = width(line, size);
+                a_dl->AddText(font, size, ImVec2(a_at.x - w / 2, y), a_colour, line.data(), line.data() + line.size());
+                y += size;
+            }
+        }
+
+        Place PlaceAt(math::Vec3 a_middle)
+        {
+            const float u = 0.5f + a_middle.x, v = 0.5f + a_middle.y;
+            return { u - 0.01f, v - 0.01f, u + 0.01f, v + 0.01f };
+        }
+    }
+
+    void Add(Section a_section)
+    {
+        std::scoped_lock l(g_registryMutex);
+        const auto at = std::find_if(g_sections.begin(), g_sections.end(), [&](const Section& s) { return s.id == a_section.id; });
+        if (at != g_sections.end()) *at = std::move(a_section);
+        else g_sections.push_back(std::move(a_section));
+    }
+
+    void AddAmmoSwitcher(AmmoSwitcher a_switcher)
+    {
+        std::scoped_lock l(g_registryMutex);
+        const auto at = std::find_if(g_switchers.begin(), g_switchers.end(), [&](const AmmoSwitcher& s) { return s.id == a_switcher.id; });
+        if (at != g_switchers.end()) *at = std::move(a_switcher);
+        else g_switchers.push_back(std::move(a_switcher));
+    }
+
+    void Start()
+    {
+        {
+            std::scoped_lock l(g_registryMutex);
+            if (g_started) return;
+            g_started = true;
+        }
+        Add({ "Weapons", "Weapons", [](std::vector<Item>& a_out) { ReadKind(Kind::Weapons, a_out); }, Toggle });
+        Add({ "Grenades", "Grenades", [](std::vector<Item>& a_out) { ReadKind(Kind::Grenades, a_out); }, Use });
+        Add({ "Aid", "Aid", [](std::vector<Item>& a_out) { ReadKind(Kind::Aid, a_out); }, Use });
+        Add({ "Food", "Food", [](std::vector<Item>& a_out) { ReadKind(Kind::Food, a_out); }, Use });
+        Add({ "Armor", "Apparel", [](std::vector<Item>& a_out) { ReadKind(Kind::Armor, a_out); }, Toggle });
+        Add({ "Ammo", "Ammo", ReadAmmo, ChooseAmmo });
+        AddAmmoSwitcher({ "Items", ItemsOptions, ItemsChoose });
+    }
+
+    void Opened()
+    {
+        Start();
+        std::vector<std::string_view> known;
+        std::vector<std::string>      order;
+        {
+            std::scoped_lock l(g_registryMutex);
+            for (const auto& s : g_sections) known.emplace_back(s.id);
+            order = SectionsOf(GetSettings().quickSections, known);
+            g_order = order;
+        }
+        if (std::find(order.begin(), order.end(), g_section) == order.end()) { g_section = order.empty() ? std::string{} : order.front(); g_page = 0; }
+        {
+            std::scoped_lock l(g_shownMutex);
+            g_shown.clear();
+        }
+        g_readAt = {};
+        REX::INFO("quick: open, sections {}", GetSettings().quickSections);
+    }
+
+    Wheel Build(float a_side, std::optional<std::pair<float, float>> a_at, bool a_click)
+    {
+        Wheel out;
+        const auto now = std::chrono::steady_clock::now();
+        if (g_choosing == 0 && now >= g_readAt) {   // twice a second while it's open, and at once after a choice
+            AskForReading();
+            g_readAt = now + std::chrono::milliseconds(500);
+        }
+        std::vector<Shown> shown;
+        {
+            std::scoped_lock l(g_shownMutex);
+            shown = g_shown;
+        }
+        std::vector<std::string> order;
+        {
+            std::scoped_lock l(g_registryMutex);
+            order = g_order;
+        }
+        const int sections = static_cast<int>(order.size());
+        int active = -1;
+        for (int i = 0; i < sections; ++i) if (order[i] == g_section) active = i;
+        const Shown* current = nullptr;
+        for (const auto& s : shown) if (s.id == g_section) current = &s;
+        const int total = current ? static_cast<int>(current->items.size()) : 0;
+        const Page page = PageOf(total, g_page);
+        const int slots = kSlots;   // always eight, as PALM has: a thing keeps its place
+
+        Hit hit;
+        if (a_at) hit = HitWheel(a_at->first - 0.5f, a_at->second - 0.5f, sections, slots);
+
+        ImDrawList* dl = ImGui::GetBackgroundDrawList();
+        const ImVec2 c{ a_side / 2, a_side / 2 };
+        const float size = ImGui::GetFontSize();
+
+        // Cancel in the middle.
+        dl->AddCircleFilled(c, kCancel * a_side, hit.cancel ? kCancelHover : kCancelFill, 48);
+        dl->AddCircle(c, kCancel * a_side, kEdge, 48, 2);
+        Label(dl, c, kCancel * a_side * 1.6f, size, "Cancel", kText);
+        out.places.push_back({ "Cancel", PlaceAt({}) });
+        if (hit.cancel) out.hovered = "Cancel";
+
+        // The sections round it.
+        const float sectionMiddle = (kSectionsInner + kSectionsOuter) / 2;
+        for (int i = 0; i < sections; ++i) {
+            const bool on = i == active, over = hit.section == i;
+            Sector(dl, c, a_side, kSectionsInner, kSectionsOuter, i, sections, over ? kFillHover : on ? kFillOn : kFill, on ? kEdgeOn : kEdge, on ? 3.0f : 1.5f);
+            std::string name = order[i];
+            for (const auto& s : shown) if (s.id == order[i]) name = s.name;
+            const auto m = SectorMiddle(i, sections, sectionMiddle);
+            const float arc = 2 * math::kPi * sectionMiddle * a_side / static_cast<float>(sections);
+            Label(dl, ImVec2(c.x + m.x * a_side, c.y + m.y * a_side), std::min(arc * 0.85f, (kSectionsOuter - kSectionsInner) * a_side * 1.9f), size * 0.8f, name, on ? kText : kTextDim);
+            out.places.push_back({ name, PlaceAt(m) });
+            if (over) out.hovered = name;
+        }
+
+        // The section's things round those, a page at a time.
+        const float itemMiddle = (kItemsInner + kItemsOuter) / 2;
+        const float itemArc = 2 * math::kPi * itemMiddle * a_side / static_cast<float>(slots);
+        std::map<std::string, int> seen;
+        for (int k = 0; k < slots; ++k) {
+            const bool more = page.more && k == kSlots - 1;
+            const bool real = more || k < page.count;
+            const Item* item = real && !more ? &current->items[page.first + k] : nullptr;
+            const bool over = hit.slot == k && real;
+            Sector(dl, c, a_side, kItemsInner, kItemsOuter, k, slots, over ? kFillHover : item && item->active ? kFillOn : kFill, item && item->active ? kEdgeOn : kEdge, item && item->active ? 3.0f : 1.5f);
+            const auto m = SectorMiddle(k, slots, itemMiddle);
+            const ImVec2 at{ c.x + m.x * a_side, c.y + m.y * a_side };
+            const float width = std::min(itemArc * 0.82f, (kItemsOuter - kItemsInner) * a_side * 2.2f);
+            if (!real) {
+                if (k == 0) Label(dl, at, width, size * 0.8f, !current ? "Reading..." : "Nothing", kTextDim);
+                continue;
+            }
+            std::string label;
+            if (more) {
+                label = "More";
+                Label(dl, at, width, size, "More", kText);
+                Label(dl, ImVec2(at.x, at.y + size * 0.9f), width, size * 0.6f, std::to_string((((g_page % PageCount(total)) + PageCount(total)) % PageCount(total)) + 1) + " of " + std::to_string(PageCount(total)), kTextDim);
+            } else {
+                label = item->name;
+                if (const int n = ++seen[label]; n > 1) label += " #" + std::to_string(n);   // two alike: the second's label has its number
+                Label(dl, ImVec2(at.x, at.y - (item->count > 1 || !item->detail.empty() ? size * 0.3f : 0)), width, size * 0.85f, item->name, item->active ? kText : kTextDim);
+                std::string under = item->detail;
+                if (item->count > 1) under = (under.empty() ? "" : under + "  ") + "x " + std::to_string(item->count);
+                if (!under.empty()) Label(dl, ImVec2(at.x, at.y + size * 0.6f), width, size * 0.6f, under, kTextDim);
+            }
+            out.places.push_back({ label, PlaceAt(m) });
+            out.places.push_back({ "slot " + std::to_string(k + 1), PlaceAt(m) });   // for tests, whatever's in it: names change with a weapon's mods
+            if (over) out.hovered = label;
+            if (over && a_click) {
+                if (more) {
+                    ++g_page;
+                    if (GetSettings().quickLog) REX::INFO("quick: page {} of {}", (g_page % PageCount(total)) + 1, PageCount(total));
+                } else {
+                    Choose(g_section, *item);
+                    if (GetSettings().quickCloseOnSelect) out.close = true;
+                }
+            }
+        }
+
+        if (a_click && hit.cancel) out.close = true;
+        if (a_click && hit.section >= 0 && hit.section < sections && order[hit.section] != g_section) {
+            g_section = order[hit.section];
+            g_page = 0;
+            if (GetSettings().quickLog) REX::INFO("quick: section {}", g_section);
+        }
+        return out;
+    }
+}
