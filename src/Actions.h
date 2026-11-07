@@ -5,14 +5,20 @@
 
 namespace ngvr::actions
 {
-    // The things that can be held: the turning stick's flick up and flick down.
-    inline constexpr int kFlickUp = 0, kFlickDown = 1, kSlots = 2;
+    // What can be held: the twelve controls in the order of Settings::map, then the turning stick's flick up and flick down. Each is
+    // read from its own setting, a pad button's name or an action's.
+    inline constexpr int kFlickUp = 12, kFlickDown = 13, kSlots = 14;
 
-    // From the pad's side: slot is held or not, as the gameplay action the game puts on this pad button (an XInput bit).
-    void Hold(int a_slot, std::uint32_t a_padBit, bool a_down);
+    // From the pad's side: the slot is held or not.
+    void Hold(int a_slot, bool a_down);
 
-    // [Input] bSendActions is on and the game is in plain play, so a held slot goes as the game's action, not the pad button.
-    bool Sending();
+    // The slot goes to the game as an action now: [Input] bSendActions, plain play, and its setting is a pad button the game's gameplay
+    // map has an action on, or the name of an action the game has.
+    bool Takes(int a_slot);
+
+    // For a setting that names an action, the pad button the game's gameplay map puts it on (an XInput bit, or 0x10000 and 0x20000 for
+    // LT and RT), pressed when the action isn't sent; 0 if it has none, or the map isn't read yet.
+    std::uint32_t PadFallback(int a_slot);
 
     // Hooks the two receivers of the game's input events, PlayerControls and MenuControls, when [Debug] bLogInputEvents or
     // [Input] bSendActions is on. Called once at plugin load.

@@ -3,7 +3,9 @@
 // the menu, grip adjust mode). Hands can't press both on the same frame, so the first one down waits a moment before the game sees it.
 // And what each stick is for ([Input] sLeftStick, sRightStick): one moves; the other turns, and a flick of it up or down presses a button.
 #include <cmath>
+#include <cstdint>
 #include <string_view>
+#include <utility>
 
 namespace ngvr::input
 {
@@ -93,5 +95,28 @@ namespace ngvr::input
             }
         }
         return out;
+    }
+
+    // A pad button by its name in the INI (lower case): its XInput bit, or for the triggers NGVR's own tags 0x10000 (LT) and 0x20000 (RT),
+    // which aren't XInput bits; 0 for anything else, None included.
+    inline std::uint32_t PadBitOf(std::string_view a_name)
+    {
+        constexpr std::pair<std::string_view, std::uint32_t> kNames[]{
+            { "a", 0x1000 }, { "b", 0x2000 }, { "x", 0x4000 }, { "y", 0x8000 }, { "lb", 0x0100 }, { "rb", 0x0200 }, { "start", 0x0010 },
+            { "back", 0x0020 }, { "ls", 0x0040 }, { "rs", 0x0080 }, { "dpadup", 0x0001 }, { "dpaddown", 0x0002 }, { "dpadleft", 0x0004 },
+            { "dpadright", 0x0008 }, { "lt", 0x10000 }, { "rt", 0x20000 }
+        };
+        for (const auto& [n, bit] : kNames) if (a_name == n) return bit;
+        return 0;
+    }
+
+    // The code the game's control map has for a pad button: the XInput bit, but 0x9 and 0xa for the triggers (measured, its gameplay
+    // map: SecondaryAttack 0x9, PrimaryAttack 0xa). And back.
+    inline std::uint32_t GameCodeOf(std::uint32_t a_bit) { return a_bit == 0x10000 ? 0x9 : a_bit == 0x20000 ? 0xa : a_bit; }
+    inline std::uint32_t PadBitOfGameCode(std::uint32_t a_code)
+    {
+        if (a_code == 0x9) return 0x10000;
+        if (a_code == 0xa) return 0x20000;
+        return a_code != 0 && a_code <= 0xF3FF && (a_code & (a_code - 1)) == 0 ? a_code : 0;   // one XInput button
     }
 }

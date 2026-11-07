@@ -2,6 +2,7 @@
 #include "ActionsLogic.h"
 #include "Camera.h"
 #include "Config.h"
+#include "InputLogic.h"
 
 #include <array>
 #include <atomic>
@@ -45,17 +46,20 @@ namespace ngvr::actions
         std::atomic<int> g_logged{ 0 };
         constexpr int kMaxLogged = 600;
 
-        // What the XInput side wants held, by slot, as the pad button whose gameplay action to send.
-        std::array<std::atomic<std::uint32_t>, kSlots> g_padBit{};
+        // From the XInput side: each slot held or not. To it: whether a slot goes as an action now, and the pad button for one that names
+        // an action, when it doesn't.
         std::array<std::atomic<bool>, kSlots>          g_down{};
-        std::atomic<bool>                              g_sending{ false };
+        std::array<std::atomic<bool>, kSlots>          g_takes{};
+        std::array<std::atomic<std::uint32_t>, kSlots> g_fallback{};
 
         // The main thread's side.
         struct Slot
         {
-            std::uint32_t      padBit = 0;    // what it was resolved for
-            RE::BSFixedString  userEvent;     // the game's gameplay action on that pad button, empty if none
-            std::uint32_t      groups = 0;    // its enable groups
+            std::string        text;            // the setting it was resolved from
+            bool               resolved = false;
+            RE::BSFixedString  userEvent;       // the game's action, empty if none
+            RE::INPUT_DEVICE   device = RE::INPUT_DEVICE::kGamepad;
+            std::uint32_t      code = 0;        // as the game's map has it for that device
             Track              track;
             RE::ButtonEvent*   event = nullptr;
         };
@@ -67,6 +71,11 @@ namespace ngvr::actions
         std::uint64_t g_delivered[2]{ ~0ull, ~0ull };
 
         double Now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
+        const std::string& SlotText(const Settings& a_s, int a_slot)
+        {
+            return a_slot < 12 ? a_s.map[a_slot] : a_slot == kFlickUp ? a_s.turnStickUp : a_s.turnStickDown;
+        }
 
         // A ButtonEvent of NGVR's own, the game's vtable on it, its fields as the queue's constructor leaves its pooled ones.
         RE::ButtonEvent* MakeEvent(int a_slot)
@@ -82,23 +91,50 @@ namespace ngvr::actions
             return e;
         }
 
-        // The gameplay action the game's control map puts on a pad button, and its enable groups.
-        void Resolve(Slot& a_slot, std::uint32_t a_padBit)
+        // A slot's setting against the game's gameplay map. A pad button's name: the action on that button. Anything else is the name of
+        // an action, sent as the pad's if the pad has it, else as the keyboard's, else the mouse's, with that device's code. 0xff in the
+        // map is no key.
+        void Resolve(int a_index, Slot& a_slot, const std::string& a_text)
         {
-            a_slot.padBit = a_padBit;
+            a_slot.text = a_text;
+            a_slot.resolved = false;
             a_slot.userEvent = RE::BSFixedString{};
-            a_slot.groups = 0;
+            a_slot.code = 0;
+            g_fallback[a_index] = 0;
             auto* const map = RE::ControlMap::GetSingleton();
             const auto* const context = map ? map->controlMaps[std::to_underlying(RE::UserEvents::INPUT_CONTEXT_ID::kMainGameplay)] : nullptr;
-            if (!context || a_padBit == 0) return;
-            for (const auto& m : context->deviceMappings[std::to_underlying(RE::INPUT_DEVICE::kGamepad)]) {
-                if (static_cast<std::uint32_t>(m.inputKey) != a_padBit) continue;
-                a_slot.userEvent = m.eventID;
-                a_slot.groups = static_cast<std::uint32_t>(m.userEventGroupFlag.underlying());
-                REX::INFO("actions: the pad's {:#x} is '{}' in gameplay, groups {:#x}", a_padBit, m.eventID.c_str(), a_slot.groups);
+            if (!context) return;   // tried again next frame
+            a_slot.resolved = true;
+            if (a_text.empty() || a_text == "none") return;
+            const auto& pad = context->deviceMappings[std::to_underlying(RE::INPUT_DEVICE::kGamepad)];
+            if (const auto bit = input::PadBitOf(a_text); bit != 0) {
+                const auto code = input::GameCodeOf(bit);
+                for (const auto& m : pad) {
+                    if (static_cast<std::uint32_t>(m.inputKey) != code) continue;
+                    a_slot.userEvent = m.eventID;
+                    a_slot.device = RE::INPUT_DEVICE::kGamepad;
+                    a_slot.code = code;
+                    REX::INFO("actions: {} is the pad's {}, '{}' in play", a_index, a_text, m.eventID.c_str());
+                    return;
+                }
+                REX::INFO("actions: {} is the pad's {}, which has no action in play: it stays the pad's", a_index, a_text);
                 return;
             }
-            REX::INFO("actions: the pad's {:#x} has no gameplay action", a_padBit);
+            const RE::BSFixedString wanted{ a_text };
+            constexpr RE::INPUT_DEVICE kOrder[]{ RE::INPUT_DEVICE::kGamepad, RE::INPUT_DEVICE::kKeyboard, RE::INPUT_DEVICE::kMouse };
+            for (const auto device : kOrder) {
+                for (const auto& m : context->deviceMappings[std::to_underlying(device)]) {
+                    if (m.eventID != wanted || static_cast<std::uint32_t>(m.inputKey) == 0xff) continue;
+                    a_slot.userEvent = m.eventID;
+                    a_slot.device = device;
+                    a_slot.code = static_cast<std::uint32_t>(m.inputKey);
+                    if (device == RE::INPUT_DEVICE::kGamepad) g_fallback[a_index] = input::PadBitOfGameCode(a_slot.code);
+                    REX::INFO("actions: {} is '{}', sent as the {}'s {:#x}", a_index, m.eventID.c_str(),
+                        device == RE::INPUT_DEVICE::kGamepad ? "pad" : device == RE::INPUT_DEVICE::kKeyboard ? "keyboard" : "mouse", a_slot.code);
+                    return;
+                }
+            }
+            REX::WARN("actions: {} is '{}', which isn't an action in the game's gameplay map: it does nothing", a_index, a_text);
         }
 
         bool InGameplay()
@@ -114,6 +150,23 @@ namespace ngvr::actions
             return top == RE::UserEvents::INPUT_CONTEXT_ID::kMainGameplay;
         }
 
+        // [Debug] bLogInputEvents: the game's gameplay map, every action with its pad, keyboard and mouse codes, once it's loaded.
+        void LogMap()
+        {
+            static bool s_done = false;
+            auto* const map = RE::ControlMap::GetSingleton();
+            const auto* const context = map ? map->controlMaps[std::to_underlying(RE::UserEvents::INPUT_CONTEXT_ID::kMainGameplay)] : nullptr;
+            if (s_done || !context) return;
+            s_done = true;
+            static const char* const kDevice[3]{ "keyboard", "mouse", "pad" };
+            for (int d = 0; d < 3; ++d) {
+                std::string line;
+                for (const auto& m : context->deviceMappings[d])
+                    line += std::format(" {}={:#x}/{:#x}", m.eventID.c_str(), static_cast<std::uint32_t>(m.inputKey), static_cast<std::uint32_t>(m.userEventGroupFlag.underlying()));
+                REX::INFO("actions: gameplay map, {} ({}):{}", kDevice[d], context->deviceMappings[d].size(), line);
+            }
+        }
+
         // Once a frame, at whichever receiver comes first: each slot's event for this frame, if it has one.
         void Build()
         {
@@ -122,8 +175,8 @@ namespace ngvr::actions
             g_batchSerial = serial;
             g_batchCount = 0;
             const auto& s = GetSettings();
+            if (s.logInputEvents) LogMap();
             const bool sending = s.sendActions && InGameplay();
-            g_sending = sending;
             const double now = Now();
             // For tests: the player's weapon out or away, which a held ReadyWeapon changes.
             if (s.logInputEvents) {
@@ -134,15 +187,18 @@ namespace ngvr::actions
             }
             for (int i = 0; i < kSlots; ++i) {
                 auto& slot = g_slots[i];
-                const auto bit = g_padBit[i].load();
-                if (bit != slot.padBit) Resolve(slot, bit);
-                const bool down = sending && g_down[i].load() && !slot.userEvent.empty();
+                const auto& text = SlotText(s, i);
+                if (!slot.resolved || text != slot.text) Resolve(i, slot, text);
+                const bool has = !slot.userEvent.empty();
+                g_takes[i] = sending && has;
+                const bool down = sending && has && g_down[i].load();
                 const Step step = StepTrack(slot.track, down, now);
                 if (!step.emit) continue;
                 if (!slot.event) slot.event = MakeEvent(i);
                 auto* e = slot.event;
                 e->strUserEvent = slot.userEvent;
-                e->idCode = static_cast<std::int32_t>(slot.padBit);
+                e->device = slot.device;
+                e->idCode = static_cast<std::int32_t>(slot.code);
                 e->disabled = false;   // as the pad's own: the handlers ask the enable manager themselves
                 e->value = step.value;
                 e->heldDownSecs = step.held;
@@ -158,13 +214,24 @@ namespace ngvr::actions
         }
 
         // NGVR's events for this frame before the receiver's first new one, once for each receiver.
-        const RE::InputEvent* WithOurs(int a_receiver, const RE::InputEvent* a_head)
+        // Each event takes the receiver's count, which the queue has just set to its own (0x141673ae0), as its time: the pad's have
+        // theirs from the same count.
+        const RE::InputEvent* WithOurs(int a_receiver, RE::BSInputEventReceiver* a_this, const RE::InputEvent* a_head)
         {
             Build();
             if (g_delivered[a_receiver] == g_batchSerial) return a_head;
             g_delivered[a_receiver] = g_batchSerial;
             if (g_batchCount == 0 || GetSettings().skipActionEvents) return a_head;
-            for (int i = 0; i < g_batchCount; ++i) g_batch[i]->next = i + 1 < g_batchCount ? g_batch[i + 1] : const_cast<RE::InputEvent*>(a_head);
+            for (int i = 0; i < g_batchCount; ++i) {
+                g_batch[i]->next = i + 1 < g_batchCount ? g_batch[i + 1] : const_cast<RE::InputEvent*>(a_head);
+                g_batch[i]->timeCode = a_this->currInputTimeCount;
+            }
+            if (GetSettings().logInputEvents && a_receiver == 0) {
+                static int s_frames = 0;
+                for (int i = 0; i < g_batchCount && s_frames < 300; ++i, ++s_frames)
+                    REX::INFO("actions: to PlayerControls '{}' value {:.0f} held {:.3f} time {} (serial {})", g_batch[i]->QRawUserEvent().c_str(),
+                        g_batch[i]->value, g_batch[i]->heldDownSecs, g_batch[i]->timeCode, g_batchSerial);
+            }
             return g_batch[0];
         }
 
@@ -200,29 +267,43 @@ namespace ngvr::actions
             }
         }
 
+        // [Debug] bLogInputEvents: NGVR's own presses and let-gos as a receiver left them, whether one of its handlers took them.
+        void LogTaken(const char* a_who, const RE::InputEvent* a_head, const RE::InputEvent* a_theirs)
+        {
+            for (auto* e = a_head; e && e != a_theirs && g_logged < kMaxLogged; e = e->next) {
+                const auto* b = static_cast<const RE::ButtonEvent*>(e);
+                if (b->value != 0.0f && b->heldDownSecs != 0.0f) continue;
+                ++g_logged;
+                REX::INFO("actions: {} left '{}' {} handled {}", a_who, b->QRawUserEvent().c_str(), b->value != 0.0f ? "pressed" : "let go",
+                    static_cast<int>(e->handled.get()));
+            }
+        }
+
         void HookedPlayer(RE::BSInputEventReceiver* a_this, const RE::InputEvent* a_head)
         {
-            const auto* head = GetSettings().sendActions ? WithOurs(0, a_head) : a_head;
-            if (GetSettings().logInputEvents) LogEvents("PlayerControls", head, _ReturnAddress());
+            const auto* head = GetSettings().sendActions ? WithOurs(0, a_this, a_head) : a_head;
+            if (GetSettings().logInputEvents) { LogMap(); LogEvents("PlayerControls", head, _ReturnAddress()); }
             (*g_player)(a_this, head);
+            if (GetSettings().logInputEvents) LogTaken("PlayerControls", head, a_head);
         }
 
         void HookedMenu(RE::BSInputEventReceiver* a_this, const RE::InputEvent* a_head)
         {
-            const auto* head = GetSettings().sendActions ? WithOurs(1, a_head) : a_head;
+            const auto* head = GetSettings().sendActions ? WithOurs(1, a_this, a_head) : a_head;
             if (GetSettings().logInputEvents) LogEvents("MenuControls", head, _ReturnAddress());
             (*g_menu)(a_this, head);
+            if (GetSettings().logInputEvents) LogTaken("MenuControls", head, a_head);
         }
     }
 
-    void Hold(int a_slot, std::uint32_t a_padBit, bool a_down)
+    void Hold(int a_slot, bool a_down)
     {
-        if (a_slot < 0 || a_slot >= kSlots) return;
-        g_padBit[a_slot] = a_padBit;
-        g_down[a_slot] = a_down;
+        if (a_slot >= 0 && a_slot < kSlots) g_down[a_slot] = a_down;
     }
 
-    bool Sending() { return g_sending.load(); }
+    bool Takes(int a_slot) { return a_slot >= 0 && a_slot < kSlots && g_takes[a_slot].load(); }
+
+    std::uint32_t PadFallback(int a_slot) { return a_slot >= 0 && a_slot < kSlots ? g_fallback[a_slot].load() : 0; }
 
     void Install()
     {

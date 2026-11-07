@@ -42,16 +42,12 @@ namespace ngvr
             { 1, kStickClick }, { 0, kStickClick }, { 1, kMenu }, { 0, kMenu }
         };
 
-        // A gamepad button name from the INI -> the XInput bit, or a trigger tag (lt/rt), or 0 for none.
-        std::uint32_t PadBit(const std::string& a_name)
+        // What a control or flick presses on the pad when it isn't sent as an action: its pad button, or for the name of one of the game's
+        // actions, the pad button the game's gameplay map puts that on (Actions.cpp).
+        std::uint32_t PadFor(const std::string& a_name, int a_slot)
         {
-            static const std::pair<const char*, std::uint32_t> names[]{
-                { "a", kBtnA }, { "b", kBtnB }, { "x", kBtnX }, { "y", kBtnY }, { "lb", kLB }, { "rb", kRB }, { "start", kStart }, { "back", kBack },
-                { "ls", kLS }, { "rs", kRS }, { "dpadup", kDpadUp }, { "dpaddown", kDpadDown }, { "dpadleft", kDpadLeft }, { "dpadright", kDpadRight },
-                { "lt", 0x10000 }, { "rt", 0x20000 }
-            };
-            for (const auto& [n, bit] : names) if (a_name == n) return bit;
-            return 0;
+            const auto bit = input::PadBitOf(a_name);
+            return bit != 0 ? bit : actions::PadFallback(a_slot);
         }
 
         float AfterDeadzone(float a_v)
@@ -95,24 +91,30 @@ namespace ngvr
                 else pad.wButtons |= static_cast<std::uint16_t>(a_bit);
             };
             const int off = 1 - s.gunHand;
-            // Each control from the hand it's on now ([Hands] bLeftHanded and its own switch, Config.cpp's Placed).
+            // Each control from the hand it's on now ([Hands] bLeftHanded and its own switch, Config.cpp's Placed). With [Input]
+            // bSendActions, in play it goes to the game as its action (Actions.cpp), and the pad doesn't press it.
             for (int i = 0; i < 12; ++i) {
                 const auto& c = kControls[i];
                 const int hand = s.controlHand[i];
-                const bool held = c.bit == kStickClick ? sticks.pass[hand] : (a_f.hand[hand].buttons & c.bit) != 0;
-                if (!held) continue;
-                if (hand == off && c.bit == kGrip && hands::LeftGripOnGun()) continue;   // holding the gun's barrel
-                if (c.bit == kGrip && grab::OwnsGrip(hand)) continue;
-                if (hand == off && c.bit == kGrip && reload::OwnsOffHand()) continue;
-                press(PadBit(s.map[i]));
+                bool held = c.bit == kStickClick ? sticks.pass[hand] : (a_f.hand[hand].buttons & c.bit) != 0;
+                if (hand == off && c.bit == kGrip && hands::LeftGripOnGun()) held = false;   // holding the gun's barrel
+                if (c.bit == kGrip && grab::OwnsGrip(hand)) held = false;
+                if (hand == off && c.bit == kGrip && reload::OwnsOffHand()) held = false;
+                const auto bit = PadFor(s.map[i], i);
+                if (bit == 0x20000 && swungNoTrigger) held = false;
+                const bool take = s.sendActions && actions::Takes(i);
+                actions::Hold(i, take && held);
+                if (held && !take) press(bit);
             }
-            // analogue triggers, if the mapping says trigger -> trigger
-            if (PadBit(s.map[0]) == 0x20000) pad.bRightTrigger = swungNoTrigger ? 0 : static_cast<std::uint8_t>(std::clamp(a_f.hand[s.controlHand[0]].trigger, 0.0f, 1.0f) * 255.0f);
-            if (PadBit(s.map[1]) == 0x10000) pad.bLeftTrigger = static_cast<std::uint8_t>(std::clamp(a_f.hand[s.controlHand[1]].trigger, 0.0f, 1.0f) * 255.0f);
+            // analogue triggers, if the mapping says trigger -> trigger and it isn't sent as an action
+            if (PadFor(s.map[0], 0) == 0x20000 && !(s.sendActions && actions::Takes(0)))
+                pad.bRightTrigger = swungNoTrigger ? 0 : static_cast<std::uint8_t>(std::clamp(a_f.hand[s.controlHand[0]].trigger, 0.0f, 1.0f) * 255.0f);
+            if (PadFor(s.map[1], 1) == 0x10000 && !(s.sendActions && actions::Takes(1)))
+                pad.bLeftTrigger = static_cast<std::uint8_t>(std::clamp(a_f.hand[s.controlHand[1]].trigger, 0.0f, 1.0f) * 255.0f);
             // On the panel, the laser's trigger is a click, not the pad's.
             if (const int laser = panel::ClickHand(); laser >= 0) {
-                if (laser == s.controlHand[0] && PadBit(s.map[0]) == 0x20000) pad.bRightTrigger = 0;
-                if (laser == s.controlHand[1] && PadBit(s.map[1]) == 0x10000) pad.bLeftTrigger = 0;
+                if (laser == s.controlHand[0] && PadFor(s.map[0], 0) == 0x20000) pad.bRightTrigger = 0;
+                if (laser == s.controlHand[1] && PadFor(s.map[1], 1) == 0x10000) pad.bLeftTrigger = 0;
             }
             if (hands::Adjusting()) return XINPUT_GAMEPAD{};
             // A stick click reaching the game, logged as each starts: the two-stick hold mustn't let one through.
@@ -120,7 +122,7 @@ namespace ngvr
             for (int k = 0; k < 2; ++k) {
                 const int i = k == 0 ? 8 : 9;   // sRightStickClick, sLeftStickClick
                 const int h = s.controlHand[i];
-                const bool alone = sticks.pass[h] && PadBit(s.map[i]) != 0;
+                const bool alone = sticks.pass[h] && (PadFor(s.map[i], i) != 0 || actions::Takes(i));
                 if (alone && !s_alone[k]) REX::INFO("input: the {} stick click reaches the game as {}", h == 1 ? "right" : "left", s.map[i]);
                 s_alone[k] = alone;
             }
@@ -142,12 +144,12 @@ namespace ngvr
                 if (s_flick.up || s_flick.down) REX::INFO("input: a flick {} presses {}", s_flick.up ? "up" : "down", s_flick.up ? s.turnStickUp : s.turnStickDown);
                 s_said = s_flick;
             }
-            // [Input] bSendActions: in plain play the flick goes to the game as the action it puts on that pad button (Actions.cpp).
-            const bool send = s.sendActions && actions::Sending();
-            actions::Hold(actions::kFlickUp, PadBit(s.turnStickUp), send && s_flick.up);
-            actions::Hold(actions::kFlickDown, PadBit(s.turnStickDown), send && s_flick.down);
-            if (s_flick.up && !send) press(PadBit(s.turnStickUp));
-            if (s_flick.down && !send) press(PadBit(s.turnStickDown));
+            // [Input] bSendActions: in plain play the flick goes to the game as its action (Actions.cpp).
+            const bool sendUp = s.sendActions && actions::Takes(actions::kFlickUp), sendDown = s.sendActions && actions::Takes(actions::kFlickDown);
+            actions::Hold(actions::kFlickUp, sendUp && s_flick.up);
+            actions::Hold(actions::kFlickDown, sendDown && s_flick.down);
+            if (s_flick.up && !sendUp) press(PadFor(s.turnStickUp, actions::kFlickUp));
+            if (s_flick.down && !sendDown) press(PadFor(s.turnStickDown, actions::kFlickDown));
             pad.sThumbRY = paused ? Axis(turn.y) : 0;
             // With snap or smooth turning the stick's x is the plugin's (Camera.cpp turns the player), not the pad's.
             pad.sThumbRX = s.smoothTurn || s.snapTurnDegrees > 0 ? 0 : Axis(turn.x);
@@ -171,7 +173,10 @@ namespace ngvr
                 if (s_held[h] & kTrigger) f.hand[h].trigger = 0;
             }
             s_wasMouse = mouse;
-            if (mouse) return ERROR_DEVICE_NOT_CONNECTED_;   // the game's menus take the mouse only with no pad connected
+            if (mouse) {   // the game's menus take the mouse only with no pad connected
+                for (int i = 0; i < actions::kSlots; ++i) actions::Hold(i, false);
+                return ERROR_DEVICE_NOT_CONNECTED_;
+            }
             XINPUT_GAMEPAD pad = PadFromFrame(f);
             // A real pad on port 0 still works: its buttons and axes are merged in.
             XINPUT_STATE real{};

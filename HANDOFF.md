@@ -567,10 +567,19 @@ How the game takes input, from the decompile and measured with `[Debug] bLogInpu
   handlers' own checks keep an action off in a scene is inferred from those calls, not tested.
 
 NGVR's events are the game's ButtonEvent (its vtable, checked against its RTTI) filled as the pad's are, put before the receiver's first new
-event once a frame for each of PlayerControls and MenuControls, the same objects for both. They go only while the game's input context is
-plain play (`ControlMap`'s stack top 0); elsewhere the pad goes as before. So far only the turning stick's flicks use it: the action is the
-one the game's gameplay map puts on the flick's pad button (Y 'Jump', RS 'Sneak', X 'ReadyWeapon'), and the pad bit is held back.
-`[Debug] bSkipActionEvents` makes and logs them but doesn't hand them over: the control.
+event once a frame for each of PlayerControls and MenuControls, the same objects for both. Each takes the receiver's count as its time,
+which the queue has just set to its own: with the time left at -1, as the game's own stack-made events have it, one 0.3 s pull of the
+trigger fired the 10mm five times (`act10`) where the pad fired once (`act12`). They go only while the game's input context is plain play
+(`ControlMap`'s stack top 0); elsewhere the pad goes as before. `[Debug] bSkipActionEvents` makes and logs them but doesn't hand them over:
+the control.
+
+Every control and both flicks go this way (`Actions.h`'s fourteen slots). A setting that's a pad button's name sends the action the game's
+gameplay map puts on that button, its code as the map has it (the triggers are 0x9 and 0xa there, not XInput bits: `InputLogic.h`'s
+`GameCodeOf`). Any other name is one of the game's actions, sent as the pad's if the pad has it, else as the keyboard's (Quicksave, the
+Quick* tabs, Run), else the mouse's. Outside plain play such a name presses the pad button the game has it on, if any. The gameplay map,
+measured (`evl2`): pad QuickkeyUp/Down/Left/Right on the d-pad, SecondaryAttack 0x9, PrimaryAttack 0xa, Pause Start, TogglePOV Back,
+Sprint LS, Sneak RS, VATS LB, Melee RB, Activate A, Pipboy B, ReadyWeapon X, Jump Y; the keyboard adds Quicksave, Quickload, Quickkeys,
+Quickkey1 to 12, QuickInventory, QuickData, QuickStats, QuickMap, QuickRadio, Run, ToggleAlwaysRun, AutoMove, Screenshot, Console.
 
 Measured on the fake headset (`shots/work/flick.sh`, the player watched once a second):
 
@@ -580,9 +589,15 @@ Measured on the fake headset (`shots/work/flick.sh`, the player watched once a s
 | act5 | the same, `bSkipActionEvents=1` | 'Jump' made six times, not sent; the player stayed at 7784.3 in all 40 samples |
 | act6 | `sTurnStickUp=X`, a 0.3 s flick then a 1.5 s one | 'ReadyWeapon': drawn 0.14 s after the tap; away 0.8 s into the hold, before it was let go |
 | act7 | the same, `bSkipActionEvents=1` | the weapon stayed away |
+| act10 | `shots/work/gun.sh` (a 10mm, tracked controllers): the left A, the right trigger, `sTurnStickDown=QuickInventory` | 'ReadyWeapon' drew it; 'PrimaryAttack' fired five shots in 0.3 s (the time at -1); 'QuickInventory', the keyboard's, opened the Pip-Boy 0.18 s after it was let go, MenuControls taking it |
+| act11 | the same, `bSkipActionEvents=1` | not drawn, no shot, no Pip-Boy |
+| act12 | the same, `bSendActions=0` | the pad: one shot |
+| act13 | `bSendActions=1`, each event at the receiver's count | one shot for the 0.3 s pull |
+| act14 | three pulls 1.2 s apart | three shots, one each, though no game event came between them, so all three had the same time |
 
-The flick down sent 'Sneak'; whether the player crouched isn't logged. Not done yet: the controls' buttons, actions with no pad button
-(QuickSave on the keyboard), the Controls page listing actions, the button hints, and PlayerCamera's receiver.
+The flick down sent 'Sneak'; whether the player crouched isn't logged. In `act8`, `flick.sh` with no controller tracked, QuickInventory
+went but the Pip-Boy didn't open; not looked into. Whether a keyboard event turns the game's prompts to the keyboard's isn't measured.
+Not done yet: the Controls page listing actions, the button hints, and PlayerCamera's receiver.
 
 ### Left-handed, and where each control is (`SideLogic.h`, `InputLogic.h`, `[Hands] bLeftHanded`, off; the Controls page)
 

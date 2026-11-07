@@ -101,6 +101,15 @@ int main()
         CHECK(StepSnap(armed, 0.2f, 0, 0.6f) == 0 && armed);
         CHECK(StepSnap(armed, -0.7f, 0, 0.6f) == -1);
     }
+    {   // Pad names, and the game's codes for them.
+        CHECK(PadBitOf("y") == 0x8000 && PadBitOf("a") == 0x1000 && PadBitOf("rs") == 0x0080 && PadBitOf("dpadleft") == 0x0004);
+        CHECK(PadBitOf("lt") == 0x10000 && PadBitOf("rt") == 0x20000);
+        CHECK(PadBitOf("none") == 0 && PadBitOf("jump") == 0 && PadBitOf("") == 0);
+        CHECK(GameCodeOf(0x10000) == 0x9 && GameCodeOf(0x20000) == 0xa && GameCodeOf(0x8000) == 0x8000);
+        for (const char* n : { "a", "b", "x", "y", "lb", "rb", "start", "back", "ls", "rs", "dpadup", "dpaddown", "dpadleft", "dpadright", "lt", "rt" })
+            CHECK(PadBitOfGameCode(GameCodeOf(PadBitOf(n))) == PadBitOf(n));
+        CHECK(PadBitOfGameCode(0xb) == 0 && PadBitOfGameCode(0xc) == 0 && PadBitOfGameCode(0xff) == 0 && PadBitOfGameCode(0) == 0);
+    }
     std::printf("InputTests: all passed\n");
     return 0;
 }
