@@ -346,6 +346,13 @@ namespace ngvr
             s.reloadBreechKeepsRounds = r.getBool("Reload", "bBreechKeepsRounds", s.reloadBreechKeepsRounds);
             s.reloadFlickDegrees = std::clamp(r.getFloat("Reload", "fFlickDegrees", s.reloadFlickDegrees), 0.0f, 90.0f);
             s.reloadFlickSeconds = std::clamp(r.getFloat("Reload", "fFlickSeconds", s.reloadFlickSeconds), 0.02f, 1.0f);
+            s.reloadBreechBulletShapes = r.getString("Reload", "sBreechBulletShapes", s.reloadBreechBulletShapes);
+            s.reloadBreechChamberGap = std::clamp(r.getFloat("Reload", "fBreechChamberGap", s.reloadBreechChamberGap), 0.0f, 10.0f);
+            s.reloadLearnBreeches = r.getBool("Reload", "bLearnBreeches", s.reloadLearnBreeches);
+            s.reloadLearnSeconds = std::clamp(r.getFloat("Reload", "fLearnSeconds", s.reloadLearnSeconds), 1.0f, 30.0f);
+            s.reloadLearnTurnDegrees = std::clamp(r.getFloat("Reload", "fLearnTurnDegrees", s.reloadLearnTurnDegrees), 5.0f, 170.0f);
+            s.reloadLearnSlideUnits = std::clamp(r.getFloat("Reload", "fLearnSlideUnits", s.reloadLearnSlideUnits), 0.0f, 20.0f);
+            s.reloadLearnTravelUnits = std::clamp(r.getFloat("Reload", "fLearnTravelUnits", s.reloadLearnTravelUnits), 0.5f, 100.0f);
             s.reloadLeverDegrees = std::clamp(r.getFloat("Reload", "fLeverDegrees", s.reloadLeverDegrees), 5.0f, 90.0f);
             s.reloadWorkLever = r.getBool("Reload", "bWorkLever", s.reloadWorkLever);
             s.reloadLeverWristDegrees = std::clamp(r.getFloat("Reload", "fLeverWristDegrees", s.reloadLeverWristDegrees), 10.0f, 120.0f);

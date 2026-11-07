@@ -596,6 +596,119 @@ int main() {
         CHECK(NameHasAny("ShotgunShellL:1", "MoonClip,BulletCase,Bullets,SpeedLoader,ShotgunShell") && !NameHasAny("ShotgunStock:0", "MoonClip,BulletCase,Bullets,SpeedLoader,ShotgunShell"));
         CHECK(!NameHasAny("Shotgun_Barrel_Long:0", "MoonClip,BulletCase,Bullets,SpeedLoader,ShotgunShell") && !NameHasAny("RevolverCylinder:1", "MoonClip,BulletCase,Bullets,SpeedLoader,ShotgunShell"));
         CHECK(Toward(0, 1, 0.1f, 0.2f) == 0.5f && Toward(0.9f, 1, 0.1f, 0.2f) == 1 && Toward(0.3f, 0, 0.1f, 0.2f) == 0 && Toward(0, 1, 0.1f, 0) == 1);
+        CHECK(OpeningOf("fallout4.esm|05df30:x:55", "fallout4.esm|5df30", o) && o.about.x == 1 && o.about.y == 0 && o.about.z == 0);
+    }
+    {   // A turn as an axis and degrees, both ways, read as sBreechWeapons reads a letter: y:100 is RotY(-100 degrees).
+        namespace m = ngvr::math;
+        const auto near = [](const m::Mat3& a, const m::Mat3& b) {
+            for (int i = 0; i < 3; ++i) for (int j = 0; j < 3; ++j) if (std::fabs(a.m[i][j] - b.m[i][j]) > 1e-4f) return false;
+            return true;
+        };
+        CHECK(near(AxisTurn({ 0, 1, 0 }, 100), m::RotY(-m::Rad(100))));
+        CHECK(near(AxisTurn({ 1, 0, 0 }, 55), m::RotX(-m::Rad(55))));
+        CHECK(near(AxisTurn({ 0, 0, 2 }, -40), m::RotZ(m::Rad(40))));   // the axis needn't be unit
+        m::Vec3 axis;
+        CHECK(std::fabs(AxisOfTurn(m::RotY(-m::Rad(100)), axis) - 100) < 0.01f && std::fabs(axis.y - 1) < 1e-4f);
+        CHECK(std::fabs(AxisOfTurn(m::RotX(m::Rad(55)), axis) - 55) < 0.01f && std::fabs(axis.x + 1) < 1e-4f);   // the other way: the axis flips
+        const m::Vec3 tilted = m::Normalized({ 0.3f, 0.9f, -0.2f });
+        CHECK(std::fabs(AxisOfTurn(AxisTurn(tilted, 37), axis) - 37) < 0.01f && m::Length(m::Sub(axis, tilted)) < 1e-3f);
+        CHECK(AxisOfTurn(m::Mat3{}, axis) < 0.01f && axis.y == 1);
+        CHECK(near(AxisTurn({}, 50), m::Mat3{}));
+    }
+    {   // An sBreech record, read and written.
+        BreechRecord r;
+        CHECK(ParseBreech("opener WeaponMagazine|turn 0 1 0 100|shift 0 0.85 0|load MoonClip:0, BulletCase:0 ,Bullets:0|ejector Child2|push 0 -1 0", r));
+        CHECK(r.opener == "WeaponMagazine" && r.axis.y == 1 && r.degrees == 100 && r.shift.y == 0.85f && r.load.size() == 3 && r.load[1] == "BulletCase:0");
+        CHECK(r.ejector == "Child2" && r.push.y == -1);
+        BreechRecord back;
+        CHECK(ParseBreech(BreechText(r), back) && back.opener == r.opener && back.load == r.load && back.degrees == 100 && back.ejector == "Child2" && back.push.y == -1);
+        CHECK(BreechText(r) == "opener WeaponMagazine|turn 0.000 1.000 0.000 100.0|shift 0.00 0.85 0.00|load MoonClip:0,BulletCase:0,Bullets:0|ejector Child2|push 0.00 -1.00 0.00");
+        CHECK(ParseBreech(" opener Shotgun Hinge | turn 2 0 0 55 | load ShotgunShellL:1,ShotgunShellR:1 ", r) && r.opener == "Shotgun Hinge" && r.axis.x == 1 && r.ejector.empty());
+        BreechRecord kept = r;
+        CHECK(!ParseBreech("opener A|load B", r) && r.opener == kept.opener);          // no turn: unchanged
+        CHECK(!ParseBreech("turn 0 1 0 90|load B", r) && !ParseBreech("opener A|turn 0 1 0 90", r));
+        CHECK(!ParseBreech("opener A|turn 0 1 0|load B", r) && !ParseBreech("opener A|turn 0 1 0 9x|load B", r) && !ParseBreech("opener A|turn 0 0 0 90|load B", r));
+        CHECK(!ParseBreech("opener A|turn 0 1 0 90|load B|spin 3", r));                 // a field it doesn't know
+    }
+    {   // Learning a breech from what the game's reload did. The .44 as lx1 saw it: the crane turns 100 without drifting; on it the cylinder
+        // spins 54, the ejector slides 1.41 and spins with it, and the moon clip, cases and bullets fly 39 out and back; the hammer turns 45.
+        std::vector<Tracked> v(9);
+        v[0] = { -1, 3 };                                               // the gun: frame, grip, barrel
+        v[1] = { 0, 1, false, 100, 0, 0, 0, 0 };                        // WeaponMagazine: the crane
+        v[2] = { 1, 1, false, 54, 0, 1.41f, 0, 0 };                     // Child2: the ejector
+        v[3] = { 1, 1, true, 62, 26, 39, 0, 0 };                        // Child3: the moon clip, tumbling as it flies
+        v[4] = { 1, 1, true, 62, 26, 39, 0, 0 };                        // Child4: the cases
+        v[5] = { 1, 1, true, 62, 27, 39, 0, 0 };                        // Child5: the bullets
+        v[6] = { 1, 1, false, 54, 0, 0, 0, 0 };                         // Child1: the cylinder, spinning about the barrel on the crane
+        v[7] = { 0, 1, false, 45, 0, 0, 0, 0 };                         // WeaponExtra1: the hammer
+        v[8] = { 0, 0, false, 0, 0, 0, 0, 0 };                          // an empty node
+        Learned l = LearnBreech(v);
+        CHECK(l.opener == 1 && l.load.size() == 3 && l.load[0] == 3 && l.load[2] == 5 && l.ejector == 2 && !l.byName);
+        v[2].travel = 3.5f;                                             // too far for an ejector
+        CHECK(LearnBreech(v).ejector < 0);
+        v[2].travel = 1.41f;
+        v[1].slid = 2.5f;                                               // drifting more than fLearnSlideUnits: not an opener
+        CHECK(LearnBreech(v).opener < 0);
+        CHECK(LearnBreech(v, { 20, 3 }).opener == 1);
+        v[1].slid = 0.85f;
+        v[1].endTurn = 60;                                              // still open when the window closed
+        CHECK(LearnBreech(v).opener < 0);
+        v[1].endTurn = 0;
+        v[4].endOff = 9; v[3].endOff = 9; v[5].endOff = 9;              // the load never came back, but its shapes are named
+        l = LearnBreech(v);
+        CHECK(l.opener == 1 && l.byName && l.load.size() == 3);
+        v[3].named = v[4].named = v[5].named = false;
+        l = LearnBreech(v);
+        CHECK(l.opener < 0 && std::string_view(l.why).find("travelled") != std::string_view::npos);
+    }
+    {   // The double-barrel: the hinge turns 55 with the barrels and both shells, which fly out and back on their own.
+        std::vector<Tracked> v(6);
+        v[0] = { -1, 2 };                                               // the stock and frame
+        v[1] = { 0, 2, false, 55, 0.1f, 0, 0, 0 };                      // WeaponMagazine: the hinge, with the barrels and the forend
+        v[2] = { 1, 0, false, 0, 0, 0, 0, 0 };                          // a node between
+        v[3] = { 2, 1, true, 0, 0, 9, 0, 0 };                           // Child1: ShotgunShellL
+        v[4] = { 2, 1, true, 0, 0, 9, 0, 0 };                           // Child2: ShotgunShellR
+        v[5] = { 0, 1, false, 0, 0, 0.6f, 0, 0 };                       // a part off the hinge that slides: not under the opener, not the ejector
+        Learned l = LearnBreech(v);
+        CHECK(l.opener == 1 && l.load.size() == 2 && l.ejector < 0);
+        // The whole gun turning in the reload isn't an opener: its hinge is.
+        std::vector<Tracked> w(v);
+        w[0].turned = 40;
+        w.insert(w.begin(), Tracked{ -1, 0 });
+        for (std::size_t i = 1; i < w.size(); ++i) w[i].parent += 1;
+        CHECK(LearnBreech(w).opener == 2);
+        // A lever gun: the lever turns, the rounds travel in through the gate, not on the lever.
+        std::vector<Tracked> g(4);
+        g[0] = { -1, 3 };
+        g[1] = { 0, 1, false, 40, 0, 0, 0, 0 };                         // the lever
+        g[2] = { 0, 1, true, 0, 0, 8, 0, 0 };                           // the round
+        g[3] = { 0, 1, false, 0, 0, 3, 0, 0 };                          // the bolt
+        CHECK(LearnBreech(g).opener < 0 && std::string_view(LearnBreech(g).why) == "the load travelled, but nothing above it turned");
+        CHECK(LearnBreech(std::vector<Tracked>(3)).opener < 0);
+    }
+    {   // Which shapes are bullets, and the chambers a load's shapes make.
+        CHECK(NameMatches("44MagnumBullets:0", "Bullets,!SpeedLoader") && !NameMatches("RevolverSpeedLoaderBullets:0", "Bullets,!SpeedLoader"));
+        CHECK(!NameMatches("44MagnumBulletCase:0", "Bullets,!SpeedLoader") && !NameMatches("44MagnumBullets:0", "") && !NameMatches("44MagnumBullets:0", "!Moon"));
+        CHECK(NameMatches("44MagnumBullets:0", " ! Case , bullets "));
+        // The .44: the moon clip at the back, the cases in it, the bullets ahead of them, touching. One chamber.
+        std::vector<LoadBox> b{ { { -2, -5, 0 }, { 2, -4.6f, 4 } }, { { -2, -4.8f, 0 }, { 2, -1.5f, 4 } }, { { -2, -1.5f, 0 }, { 2, -0.5f, 4 } } };
+        std::vector<int> c = ChambersOf(b, 0.3f);
+        CHECK(c.size() == 3 && c[0] == 0 && c[1] == 0 && c[2] == 0);
+        // The double-barrel's two shells, side by side 2.9 apart. Two.
+        b = { { { -2.15f, -4.8f, 2.3f }, { -0.75f, 3.1f, 3.7f } }, { { 0.75f, -4.8f, 2.3f }, { 2.15f, 3.1f, 3.7f } } };
+        c = ChambersOf(b, 0.3f);
+        CHECK(c[0] == 0 && c[1] == 1);
+        CHECK(ChambersOf(b, 1.6f)[1] == 0);   // a gap that wide joins them
+        // Joined through a third: 0 and 2 apart, both touching 1.
+        b = { { { 0, 0, 0 }, { 1, 1, 1 } }, { { 5, 0, 0 }, { 6, 1, 1 } }, { { 0.9f, 0, 0 }, { 5.1f, 1, 1 } }, { { 9, 9, 9 }, { 10, 10, 10 } } };
+        c = ChambersOf(b, 0);
+        CHECK(c[0] == 0 && c[1] == 0 && c[2] == 0 && c[3] == 1);
+        CHECK(ChambersOf({}, 0.3f).empty());
+        // A push: a whole load fills what's carried; a chamber's shell loads one.
+        CHECK(BreechLoaded(false, 0, 6, 54) == 6 && BreechLoaded(false, 2, 6, 4) == 4);
+        CHECK(BreechLoaded(true, 0, 2, 50) == 1 && BreechLoaded(true, 1, 2, 50) == 2 && BreechLoaded(true, 2, 2, 50) == 2);
+        CHECK(BreechLoaded(true, 1, 2, 1) == 1);   // nothing more carried
+        CHECK(BreechLoaded(true, 0, 1, 5) == 1);   // a gun of one round
     }
     std::puts("logic tests passed");
     return 0;

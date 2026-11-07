@@ -8,8 +8,11 @@
 #include <charconv>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 namespace ngvr::reload {
 
@@ -634,6 +637,8 @@ inline bool StepFlick(Flick& f, float dt, float elevation, float a_window = 0.15
 struct Opening {
     int axis = 1;
     float degrees = 0;
+    math::Vec3 about{ 0, 1, 0 };   // the axis as a vector: the letter's, or a learned sBreech's (AxisTurn)
+    math::Vec3 shift{};            // how far the opener's origin has moved when it's open, in its own axes
 };
 inline bool OpeningOf(std::string_view list, std::string_view key, Opening& out) {
     while (!list.empty()) {
@@ -656,8 +661,10 @@ inline bool OpeningOf(std::string_view list, std::string_view key, Opening& out)
             float degrees = 0;
             const auto [end, error] = std::from_chars(number.data(), number.data() + number.size(), degrees);
             if (error != std::errc{} || end != number.data() + number.size() || !std::isfinite(degrees)) return false;
+            out = {};
             out.axis = a - 'x';
             out.degrees = degrees;
+            out.about = { out.axis == 0 ? 1.0f : 0.0f, out.axis == 1 ? 1.0f : 0.0f, out.axis == 2 ? 1.0f : 0.0f };
             return true;
         }
         if (comma == std::string_view::npos) break;
@@ -692,6 +699,261 @@ inline float Toward(float a_share, float a_target, float dt, float a_seconds) {
     if (!(a_seconds > 0)) return a_target;
     const float step = dt / a_seconds;
     return a_share < a_target ? std::min(a_target, a_share + step) : std::max(a_target, a_share - step);
+}
+
+// ---- A breech learned from the game's own reload ([Reload] bLearnBreeches) ----
+
+// A turn of a_degrees about a_axis, read the way sBreechWeapons reads "y:100": as the node log's rows, so the right-handed turn the
+// other way. AxisTurn({0,1,0}, d) is TurnOf's y turn.
+inline math::Mat3 AxisTurn(math::Vec3 a_axis, float a_degrees) {
+    a_axis = math::Normalized(a_axis);
+    if (math::Length(a_axis) < 0.5f) return {};
+    const float half = -math::Rad(a_degrees) * 0.5f, s = std::sin(half);
+    return math::MatOf(math::Quat{ std::cos(half), a_axis.x * s, a_axis.y * s, a_axis.z * s });
+}
+
+// The other way: a turn as AxisTurn's axis and its degrees, 0 to 180. A turn of nothing has the y axis.
+inline float AxisOfTurn(const math::Mat3& a_turn, math::Vec3& a_axis) {
+    math::Quat q = math::QuatOf(a_turn);
+    const float n = std::sqrt(q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z);
+    if (!(n > 0)) { a_axis = { 0, 1, 0 }; return 0; }
+    q = { q.w / n, q.x / n, q.y / n, q.z / n };
+    if (q.w < 0) q = { -q.w, -q.x, -q.y, -q.z };
+    const float w = std::clamp(q.w, 0.0f, 1.0f), s = std::sqrt(std::max(0.0f, 1 - w * w));
+    a_axis = s > 1e-4f ? math::Vec3{ -q.x / s, -q.y / s, -q.z / s } : math::Vec3{ 0, 1, 0 };
+    return math::Deg(2 * std::acos(w));
+}
+
+// One NGVR-Weapons.ini sBreech, as the learning writes it and a person can edit it, fields split by '|':
+//   opener WeaponMagazine|turn 0 1 0 100|shift 0 0.85 0|load MoonClip:0,BulletCase:0,Bullets:0|ejector Child2|push 0 -1 0
+// opener: the node that turns; turn: AxisTurn's axis in the opener's own axes, then degrees; shift: how far its origin moves by then
+// (the pivot's drift), in its own axes; load: the names of the shapes that come out and go in; ejector and push: a node under the
+// opener that pushes the load out, and how far, in the opener's axes. opener, turn and load are needed.
+struct BreechRecord {
+    std::string opener;
+    math::Vec3 axis{ 0, 1, 0 };
+    float degrees = 0;
+    math::Vec3 shift{};
+    std::vector<std::string> load;
+    std::string ejector;
+    math::Vec3 push{};
+};
+
+namespace detail {
+inline std::string_view Trim(std::string_view a) {
+    while (!a.empty() && (a.front() == ' ' || a.front() == '\t')) a.remove_prefix(1);
+    while (!a.empty() && (a.back() == ' ' || a.back() == '\t')) a.remove_suffix(1);
+    return a;
+}
+// a_count numbers split by spaces, and nothing after them.
+inline bool Numbers(std::string_view a, float* a_out, int a_count) {
+    for (int i = 0; i < a_count; ++i) {
+        a = Trim(a);
+        const auto [end, error] = std::from_chars(a.data(), a.data() + a.size(), a_out[i]);
+        if (error != std::errc{} || !std::isfinite(a_out[i])) return false;
+        a.remove_prefix(static_cast<std::size_t>(end - a.data()));
+    }
+    return Trim(a).empty();
+}
+}  // namespace detail
+
+inline bool ParseBreech(std::string_view a_text, BreechRecord& a_out) {
+    BreechRecord r;
+    bool turn = false;
+    while (!a_text.empty()) {
+        const auto bar = a_text.find('|');
+        const std::string_view field = detail::Trim(a_text.substr(0, bar));
+        a_text.remove_prefix(bar == std::string_view::npos ? a_text.size() : bar + 1);
+        if (field.empty()) continue;
+        const auto space = field.find(' ');
+        const std::string_view word = field.substr(0, space), value = space == std::string_view::npos ? std::string_view{} : detail::Trim(field.substr(space + 1));
+        float v[4]{};
+        if (word == "opener") r.opener = std::string(value);
+        else if (word == "turn") { if (!detail::Numbers(value, v, 4)) return false; r.axis = { v[0], v[1], v[2] }; r.degrees = v[3]; turn = true; }
+        else if (word == "shift") { if (!detail::Numbers(value, v, 3)) return false; r.shift = { v[0], v[1], v[2] }; }
+        else if (word == "push") { if (!detail::Numbers(value, v, 3)) return false; r.push = { v[0], v[1], v[2] }; }
+        else if (word == "ejector") r.ejector = std::string(value);
+        else if (word == "load") {
+            std::string_view names = value;
+            while (!names.empty()) {
+                const auto comma = names.find(',');
+                if (const auto name = detail::Trim(names.substr(0, comma)); !name.empty()) r.load.emplace_back(name);
+                names.remove_prefix(comma == std::string_view::npos ? names.size() : comma + 1);
+            }
+        } else return false;
+    }
+    if (r.opener.empty() || !turn || r.load.empty() || math::Length(r.axis) < 0.5f) return false;
+    r.axis = math::Normalized(r.axis);
+    a_out = std::move(r);
+    return true;
+}
+
+inline std::string BreechText(const BreechRecord& a_r) {
+    char buf[160];
+    std::string out = "opener " + a_r.opener;
+    std::snprintf(buf, sizeof buf, "|turn %.3f %.3f %.3f %.1f|shift %.2f %.2f %.2f", a_r.axis.x, a_r.axis.y, a_r.axis.z, a_r.degrees, a_r.shift.x, a_r.shift.y, a_r.shift.z);
+    out += buf;
+    out += "|load ";
+    for (std::size_t i = 0; i < a_r.load.size(); ++i) out += (i ? "," : "") + a_r.load[i];
+    if (!a_r.ejector.empty()) {
+        std::snprintf(buf, sizeof buf, "|push %.2f %.2f %.2f", a_r.push.x, a_r.push.y, a_r.push.z);
+        out += "|ejector " + a_r.ejector + buf;
+    }
+    return out;
+}
+
+// What the learning saw of one node under the gun while the game's reload played, against where it was when the reload began.
+struct Tracked {
+    int parent = -1;          // its parent's place in the list, -1 for none
+    int shapes = 0;           // shapes hanging straight off it
+    bool named = false;       // one of them is named in sBreechLoadShapes
+    float turned = 0;         // its widest turn, degrees
+    float slid = 0;           // how far its origin had moved at that widest turn, in its own axes: a pivot's drift
+    float travel = 0;         // the farthest its origin went, in its parent's axes
+    float endOff = 0;         // how far from where it began it ended, units
+    float endTurn = 0;        // and turned, degrees
+};
+struct LearnLimits {
+    float turn = 20;          // fLearnTurnDegrees: the least an opener turns
+    float slide = 2;          // fLearnSlideUnits: the most its origin drifts as it turns
+    float travel = 5;         // fLearnTravelUnits: the least a load travels out and back
+    float pushMin = 0.3f, pushMax = 3;   // an ejector slides this far
+};
+struct Learned {
+    int opener = -1;
+    std::vector<int> load;    // the nodes that carry the load, the top one of each
+    int ejector = -1;
+    bool byName = false;      // nothing travelled: the load is the shapes named in sBreechLoadShapes
+    const char* why = "";     // when nothing was learned
+};
+
+// The opener is the highest node that turns a_lim.turn degrees or more, drifting no more than a_lim.slide, comes back, and has under
+// it the load: nodes with shapes that travel a_lim.travel or more and come back, taking the top one where they nest. The node that has
+// every shape of the gun under it is the whole gun, not an opener. Where the most loads share an opener, that one. With no travelling
+// load, the shapes named in sBreechLoadShapes under a turning node are the load. The ejector: a node with shapes under the opener,
+// not the load or on it, that slides between a_lim.pushMin and pushMax and comes back; the one that slides furthest. It may turn: the
+// .44's spins with the cylinder as the crane closes (lx1, rm3).
+inline Learned LearnBreech(const std::vector<Tracked>& a_nodes, const LearnLimits& a_lim = {}) {
+    Learned out;
+    const int n = static_cast<int>(a_nodes.size());
+    const auto under = [&](int i, int a_above) {   // a_above is one of i's parents
+        for (int p = a_nodes[i].parent, guard = 0; p >= 0 && guard < 256; p = a_nodes[p].parent, ++guard)
+            if (p == a_above) return true;
+        return false;
+    };
+    std::vector<int> shapesBelow(n, 0);
+    int allShapes = 0;
+    for (int i = 0; i < n; ++i) {
+        allShapes += a_nodes[i].shapes;
+        if (a_nodes[i].shapes == 0) continue;
+        shapesBelow[i] += a_nodes[i].shapes;
+        for (int p = a_nodes[i].parent, guard = 0; p >= 0 && guard < 256; p = a_nodes[p].parent, ++guard) shapesBelow[p] += a_nodes[i].shapes;
+    }
+    const auto back = [&](const Tracked& t) { return t.endOff <= std::max(1.0f, 0.2f * t.travel); };
+    const auto turning = [&](int i) {
+        const auto& t = a_nodes[i];
+        return t.turned >= a_lim.turn && t.slid <= a_lim.slide && t.endTurn <= std::max(5.0f, 0.25f * t.turned) && shapesBelow[i] > 0 && shapesBelow[i] < allShapes;
+    };
+    bool anyTurned = false;
+    for (int i = 0; i < n; ++i) anyTurned = anyTurned || turning(i);
+    if (!anyTurned) { out.why = "nothing turned far enough and came back"; return out; }
+    const auto openerOf = [&](int i) {   // the highest turning node above i
+        int found = -1;
+        for (int p = a_nodes[i].parent, guard = 0; p >= 0 && guard < 256; p = a_nodes[p].parent, ++guard)
+            if (turning(p)) found = p;
+        return found;
+    };
+    std::vector<int> loads;
+    for (int i = 0; i < n; ++i) {
+        const auto& t = a_nodes[i];
+        if (t.travel >= a_lim.travel && back(t) && shapesBelow[i] > 0) loads.push_back(i);
+    }
+    std::vector<int> top;
+    for (int i : loads) {
+        bool nested = false;
+        for (int j : loads) nested = nested || (j != i && under(i, j));
+        if (!nested) top.push_back(i);
+    }
+    const auto pick = [&](const std::vector<int>& a_from) {
+        std::vector<int> count(n, 0);
+        int best = -1;
+        for (int i : a_from)
+            if (const int o = openerOf(i); o >= 0 && ++count[o] > (best >= 0 ? count[best] : 0)) best = o;
+        return best;
+    };
+    out.opener = pick(top);
+    if (out.opener < 0) {
+        std::vector<int> named;
+        for (int i = 0; i < n; ++i) if (a_nodes[i].named) named.push_back(i);
+        out.opener = pick(named);
+        if (out.opener < 0) { out.why = top.empty() ? "something turned, but nothing under it travelled and came back, and none of its shapes is named in sBreechLoadShapes" : "the load travelled, but nothing above it turned"; return out; }
+        out.byName = true;
+        for (int i : named) if (under(i, out.opener)) out.load.push_back(i);
+    } else {
+        for (int i : top) if (under(i, out.opener)) out.load.push_back(i);
+    }
+    float furthest = 0;
+    for (int i = 0; i < n; ++i) {
+        const auto& t = a_nodes[i];
+        if (!under(i, out.opener) || shapesBelow[i] == 0 || t.travel < a_lim.pushMin || t.travel > a_lim.pushMax || !back(t)) continue;
+        bool onLoad = false;
+        for (int l : out.load) onLoad = onLoad || l == i || under(i, l);
+        if (!onLoad && t.travel > furthest) { furthest = t.travel; out.ejector = i; }
+    }
+    return out;
+}
+
+// ---- What's in each chamber of an opening breech ([Reload] bBreeches) ----
+
+// Like NameHasAny, but a part starting with '!' rules a name out: "Bullets,!SpeedLoader" takes the .44's 44MagnumBullets:0 and not the Pipe
+// Revolver's RevolverSpeedLoaderBullets:0.
+inline bool NameMatches(std::string_view a_name, std::string_view a_parts) {
+    bool any = false;
+    while (!a_parts.empty()) {
+        const auto comma = a_parts.find(',');
+        std::string_view part = detail::Trim(a_parts.substr(0, comma));
+        a_parts.remove_prefix(comma == std::string_view::npos ? a_parts.size() : comma + 1);
+        const bool out = !part.empty() && part.front() == '!';
+        if (out) part.remove_prefix(1);
+        part = detail::Trim(part);
+        if (part.empty()) continue;
+        const std::string one(part);
+        if (NameHasAny(a_name, one)) { if (out) return false; any = true; }
+    }
+    return any;
+}
+
+// The load's shapes, by their boxes on the opener, put in chambers: shapes whose boxes touch, or come within a_gap, share one. The .44's
+// moon clip, cases and bullets are one load; the double-barrel's two shells are two chambers. Each shape's chamber, numbered in the order
+// they first come.
+struct LoadBox { math::Vec3 lo, hi; };
+inline std::vector<int> ChambersOf(const std::vector<LoadBox>& a_boxes, float a_gap) {
+    const int n = static_cast<int>(a_boxes.size());
+    std::vector<int> group(n);
+    for (int i = 0; i < n; ++i) group[i] = i;
+    const auto root = [&](int i) { while (group[i] != i) i = group[i] = group[group[i]]; return i; };
+    const auto near = [&](const LoadBox& a, const LoadBox& b) {
+        return a.lo.x <= b.hi.x + a_gap && b.lo.x <= a.hi.x + a_gap && a.lo.y <= b.hi.y + a_gap && b.lo.y <= a.hi.y + a_gap && a.lo.z <= b.hi.z + a_gap && b.lo.z <= a.hi.z + a_gap;
+    };
+    for (int i = 0; i < n; ++i)
+        for (int j = i + 1; j < n; ++j)
+            if (near(a_boxes[i], a_boxes[j])) group[root(j)] = root(i);
+    std::vector<int> number(n, -1), out(n);
+    int next = 0;
+    for (int i = 0; i < n; ++i) {
+        const int r = root(i);
+        if (number[r] < 0) number[r] = next++;
+        out[i] = number[r];
+    }
+    return out;
+}
+
+// After a push into an open breech, the rounds then loaded (NVVR's Loaded): a load of all the chambers at once (a moon clip, a
+// speedloader, a gun of one round) fills what it holds of what's carried; one of separate chambers (the double-barrel's shells) loads one.
+inline int BreechLoaded(bool a_perChamber, int a_loaded, int a_capacity, int a_carried) {
+    if (!a_perChamber || a_capacity <= 1) return Fill(a_capacity, a_carried);
+    const int next = a_loaded + 1;
+    return next <= a_capacity && next <= a_carried ? next : a_loaded;
 }
 
 }  // namespace ngvr::reload

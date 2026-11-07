@@ -153,6 +153,8 @@ namespace ngvr::hands
         std::map<std::string, Grip> g_savedMagazines;   // [Reload] bLearnedHolds: a magazine's hold for each weapon, from the adjust mode
         std::map<std::string, Grip> g_savedRounds;      // and a round's, for a gun loaded a round at a time
         std::map<std::string, std::string> g_savedNames;
+        std::mutex g_breechMutex;                       // the reload's thread reads g_savedBreeches
+        std::map<std::string, std::string> g_savedBreeches;   // [Reload] bLearnBreeches: an opening breech learned from the game's reload, as text
 
         void LoadGrips()
         {
@@ -162,6 +164,20 @@ namespace ngvr::hands
             const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
             config::Values values;
             values.parse(text);
+            // Each section's name line ("; 10mm" under its header), so writing the file again keeps it.
+            {
+                std::string section;
+                std::size_t at = 0;
+                while (at < text.size()) {
+                    const auto nl = text.find('\n', at);
+                    std::string_view line = std::string_view{ text }.substr(at, nl == std::string::npos ? std::string::npos : nl - at);
+                    at = nl == std::string::npos ? text.size() : nl + 1;
+                    if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+                    if (line.size() > 2 && line.front() == '[' && line.back() == ']') { section = config::lower(line.substr(1, line.size() - 2)); continue; }
+                    if (!section.empty() && line.size() > 2 && line.starts_with("; ") && !g_savedNames.contains(section)) g_savedNames[section] = std::string(line.substr(2));
+                    section.clear();
+                }
+            }
             const auto take = [&](std::string_view a_suffix, std::map<std::string, Grip>& a_into) {
                 for (const auto& [key, value] : values.entries) {
                     if (key.size() <= a_suffix.size() || !key.ends_with(a_suffix)) continue;
@@ -172,7 +188,12 @@ namespace ngvr::hands
             take(".sgrip", g_savedGrips);
             take(".smagazine", g_savedMagazines);
             take(".sround", g_savedRounds);
-            REX::INFO("hands: {} saved grips, {} magazine holds and {} round holds in {}", g_savedGrips.size(), g_savedMagazines.size(), g_savedRounds.size(), path.string());
+            {
+                std::scoped_lock l(g_breechMutex);
+                for (const auto& [key, value] : values.entries)
+                    if (key.size() > 8 && key.ends_with(".sbreech") && !value.empty()) g_savedBreeches[key.substr(0, key.size() - 8)] = value;
+            }
+            REX::INFO("hands: {} saved grips, {} magazine holds, {} round holds and {} breeches in {}", g_savedGrips.size(), g_savedMagazines.size(), g_savedRounds.size(), g_savedBreeches.size(), path.string());
         }
 
         void SaveGrips()
@@ -186,18 +207,25 @@ namespace ngvr::hands
             out << "; controller's axes and turning about the magazine's top. Made by the adjust mode with a magazine in the hand.\r\n";
             out << "; sRound=the same for a round held in the left hand to load a gun a round at a time ([Reload] bSingleRounds), from where the\r\n";
             out << "; reload puts it, turning about the round's origin. Made by the adjust mode with a round in the hand.\r\n";
+            out << "; sBreech=how a revolver or break-action opens, learned from the game's own reload ([Reload] bLearnBreeches), fields split by '|':\r\n";
+            out << ";   opener: the node that turns. turn: the axis it turns about, in its own axes, then degrees, as sBreechWeapons reads them.\r\n";
+            out << ";   shift: how far its origin moves by then. load: the shapes that come out and go in, comma-separated. ejector and push: a node\r\n";
+            out << ";   on the opener that pushes the load out, and how far, in the opener's axes. Edit it, or delete it to learn again.\r\n";
+            std::scoped_lock breeches(g_breechMutex);
             std::set<std::string> keys;
             for (const auto& [key, grip] : g_savedGrips) keys.insert(key);
             for (const auto& [key, hold] : g_savedMagazines) keys.insert(key);
             for (const auto& [key, hold] : g_savedRounds) keys.insert(key);
+            for (const auto& [key, text] : g_savedBreeches) keys.insert(key);
             for (const auto& key : keys) {
                 out << "[" << key << "]\r\n";
                 if (const auto name = g_savedNames.find(key); name != g_savedNames.end() && !name->second.empty()) out << "; " << name->second << "\r\n";
                 if (const auto grip = g_savedGrips.find(key); grip != g_savedGrips.end()) out << "sGrip=" << GripText(grip->second) << "\r\n";
                 if (const auto hold = g_savedMagazines.find(key); hold != g_savedMagazines.end()) out << "sMagazine=" << GripText(hold->second) << "\r\n";
                 if (const auto hold = g_savedRounds.find(key); hold != g_savedRounds.end()) out << "sRound=" << GripText(hold->second) << "\r\n";
+                if (const auto text = g_savedBreeches.find(key); text != g_savedBreeches.end()) out << "sBreech=" << text->second << "\r\n";
             }
-            REX::INFO("hands: {} saved grips, {} magazine holds and {} round holds written to {}", g_savedGrips.size(), g_savedMagazines.size(), g_savedRounds.size(), path.string());
+            REX::INFO("hands: {} saved grips, {} magazine holds, {} round holds and {} breeches written to {}", g_savedGrips.size(), g_savedMagazines.size(), g_savedRounds.size(), g_savedBreeches.size(), path.string());
         }
 
         // Where the weapon's own node says which form it is, so nothing depends on the layout of the process data.
@@ -1390,6 +1418,22 @@ namespace ngvr::hands
     }
 
     bool AdjustingMagazine() { return g_adjustingMagazine; }
+
+    bool SavedBreech(const std::string& a_key, std::string& a_text)
+    {
+        std::scoped_lock l(g_breechMutex);
+        const auto it = g_savedBreeches.find(a_key);
+        if (it == g_savedBreeches.end()) return false;
+        a_text = it->second;
+        return true;
+    }
+
+    void SaveBreech(const std::string& a_key, const std::string& a_name, const std::string& a_text)
+    {
+        { std::scoped_lock l(g_breechMutex); g_savedBreeches[a_key] = a_text; }
+        if (!a_name.empty()) g_savedNames[a_key] = a_name;
+        SaveGrips();
+    }
     bool GunOut() { return g_gunDrawn; }
 
     bool PickPoint(math::Vec3& a_world)

@@ -47,7 +47,8 @@ namespace ngvr::reload
         std::atomic<std::uint32_t> g_learnedSerial{ 0 };
         constexpr float kSettleSeconds = 3.0f;   // how long after a draw the game may yet refill the gun
         constexpr float kZeroedSeconds = 0.5f;   // how long a gun emptied at once is given to be put away
-        constexpr int   kMeasureFrames = 10;     // the parts are measured this long after the gun appears, by when it's been placed
+        constexpr int   kMeasureFrames = 10;
+        constexpr int   kMaxChambers = 8;        // bBreeches: a load in more chambers than this is taken as one     // the parts are measured this long after the gun appears, by when it's been placed
 
         // PlayerControls::DoAction's actions, from DEFAULT_OBJECT.
         constexpr int kActionFireEmpty = 0x75;
@@ -77,6 +78,10 @@ namespace ngvr::reload
             Xform         opener;
             m::Vec3       loadMiddle;
             float         loadLength = 4;
+            // Its chambers (ChambersOf): 1 for a load of them all, the .44's moon clip; the double-barrel's 2 shells, loaded one a push. Each
+            // chamber's middle on the opener.
+            int           chambers = 1;
+            m::Vec3       chamberMiddle[kMaxChambers];
         };
 
         // Where the render thread is to put them.
@@ -115,13 +120,13 @@ namespace ngvr::reload
             return hands::Compose(a_hand, inHand);
         }
 
-        // bBreeches: an opener's turn about an axis of its own (0 x, 1 y, 2 z), as the game's own reload turns it: a_degrees as the node log's
-        // rows read it. Those rows are the columns of an Xform's turn, so it's math::RotX/Y/Z the other way round.
-        Xform TurnOf(int a_axis, float a_degrees)
+        // bBreeches: an opener's turn about an axis of its own, as the game's own reload turns it: a_degrees as the node log's rows read it
+        // (AxisTurn), and its origin moved a_shift in its own axes, as the .44's crane drifts.
+        Xform TurnOf(const m::Vec3& a_axis, float a_degrees, const m::Vec3& a_shift = {})
         {
             Xform t;
-            const float rad = -m::Rad(a_degrees);
-            t.r = a_axis == 0 ? m::RotX(rad) : a_axis == 2 ? m::RotZ(rad) : m::RotY(rad);
+            t.r = AxisTurn(a_axis, a_degrees);
+            t.t = a_shift;
             return t;
         }
 
@@ -132,6 +137,26 @@ namespace ngvr::reload
             Xform where = HeldRound(a_hand, a_openerOnGun);
             where.t = m::Add(where.t, m::Scale(m::Mul(where.r, m::Vec3{ 0, GetSettings().reloadBreechHeldUnits, 0 }), where.s));
             return where;
+        }
+
+        // [Reload] bLearnBreeches: the gun's sBreech from NGVR-Weapons.ini, if it has one that reads, and how it opens from it.
+        bool LearnedBreech(const std::string& a_key, BreechRecord& a_out)
+        {
+            std::string text;
+            if (a_key.empty() || !hands::SavedBreech(a_key, text)) return false;
+            if (ParseBreech(text, a_out)) return true;
+            REX::WARN("reload: '{}': its sBreech in NGVR-Weapons.ini doesn't read: {}", a_key, text);
+            return false;
+        }
+        Opening OpeningFrom(const BreechRecord& a_record)
+        {
+            Opening o;
+            o.degrees = a_record.degrees;
+            o.about = a_record.axis;
+            o.shift = a_record.shift;
+            const m::Vec3 a{ std::fabs(a_record.axis.x), std::fabs(a_record.axis.y), std::fabs(a_record.axis.z) };
+            o.axis = a.x >= a.y && a.x >= a.z ? 0 : a.y >= a.z ? 1 : 2;
+            return o;
         }
 
         // The transform from a_node's frame into a_stop's, a_stop being one of its parents.
@@ -148,6 +173,10 @@ namespace ngvr::reload
             RE::NiAVObject* node = nullptr;
             RE::NiTransform rest;
             Xform chain;
+            // bBreeches: the load's chamber, where it sits on that chamber's frame (its middle), and whether it's a bullet (sBreechBulletShapes)
+            int   chamber = 0;
+            Xform inChamber;
+            bool  bullet = false;
         };
 
         // Every shape under a_node, a few levels down, each on a_top's frame.
@@ -368,7 +397,14 @@ namespace ngvr::reload
             float         stroke = 0;       // bWorkLever: how far the wrist has the lever swung, 0 to 1 (LeverStroke)
             bool          boltHeld = false; // bWorkBolt: the bolt's in the left hand (BoltHeld)
             float         breech = 0;       // bBreeches: how far the opener's turned, in degrees about breechAxis of its own (TurnOf); magazine is the load
-            int           breechAxis = 1;
+            m::Vec3       breechAxis{ 0, 1, 0 };
+            m::Vec3       breechShift;      // and how far its origin's moved
+            // A load in separate chambers: which have a shell in the gun, which are falling (from the hand, or thrown out together), which
+            // is in the hand. A load of them all is magazine's. bulletsHidden: no live round left in what's shown, so its bullets aren't.
+            std::uint8_t  chambersIn = 0xFF, chambersFalling = 0;
+            int           chamberHeld = -1;
+            bool          fallingFromHand = false;
+            bool          bulletsHidden = false;
             well::Memory  well;       // bCollide: where the game's thread last had the held magazine against the gun
         };
 
@@ -376,6 +412,8 @@ namespace ngvr::reload
         Parts             g_parts;
         Wanted            g_wanted;
         std::atomic<bool> g_block{ false }, g_owns{ false }, g_loading{ false };
+        std::atomic<bool> g_learnable{ false };          // bLearnBreeches: the gun's own reload is to be watched
+        std::atomic<std::uint32_t> g_learnAsk{ 0 };      // a reload of it started: the render thread watches from its next frame
         std::atomic<int>  g_blocked{ 0 };
 
         // The game thread's.
@@ -554,6 +592,7 @@ namespace ngvr::reload
             g_serial = 0;
             g_form = 0;
             g_ammo = nullptr;
+            g_learnable = false;
             g_manual = false;
             g_single = false;
             g_boltFed = false;
@@ -599,9 +638,12 @@ namespace ngvr::reload
             const bool boltListed = OnKeys(s.reloadBoltFedWeapons, key);
             g_boltFed = s.reloadSingleRounds && s.reloadWorkBolt && a_parts.boltFed && !a_parts.complete && boltListed;
             g_single = (s.reloadSingleRounds && a_parts.single && !a_parts.complete && listed) || g_boltFed;
-            // sBreechWeapons: opened to load, by how its opener turns.
+            // A learned sBreech, or sBreechWeapons: opened to load, by how its opener turns.
             Opening opening;
-            const bool breechListed = OpeningOf(s.reloadBreechWeapons, key, opening);
+            BreechRecord record;
+            const bool learned = LearnedBreech(key, record);
+            if (learned) opening = OpeningFrom(record);
+            const bool breechListed = learned || OpeningOf(s.reloadBreechWeapons, key, opening);
             g_breech = s.reloadBreeches && a_parts.breech && !a_parts.complete && breechListed;
             g_opening = opening;
             if (g_breech) g_single = g_boltFed = false;
@@ -612,7 +654,8 @@ namespace ngvr::reload
                 : !s.reloadSingleRounds ? ", and bSingleRounds is off" : !listed ? ", but isn't on sSingleWeapons" : ", but isn't loaded by hand (see the next line)");
             if (s.reloadLog && a_parts.boltFed) REX::INFO("reload: '{}' has a gate, a bolt and a round{}", key, g_boltFed ? ": single rounds through the open bolt"
                 : !s.reloadSingleRounds ? ", and bSingleRounds is off" : !s.reloadWorkBolt ? ", and bWorkBolt is off" : !boltListed ? ", but isn't on sBoltFedWeapons" : ", but isn't loaded by hand (see the next line)");
-            if (s.reloadLog && a_parts.breech) REX::INFO("reload: '{}' has an opener and a load{}", key, g_breech ? std::format(": opened by hand, {:.0f} degrees about its {}", g_opening.degrees, "xyz"[g_opening.axis])
+            if (s.reloadLog && a_parts.breech) REX::INFO("reload: '{}' has an opener and a load{}", key, g_breech ? std::format(": opened by hand, {:.0f} degrees about ({:.2f} {:.2f} {:.2f}), shifting ({:.2f} {:.2f} {:.2f}), {}",
+                g_opening.degrees, g_opening.about.x, g_opening.about.y, g_opening.about.z, g_opening.shift.x, g_opening.shift.y, g_opening.shift.z, learned ? "as learned (sBreech)" : "from sBreechWeapons")
                 : !s.reloadBreeches ? std::string(", and bBreeches is off") : !breechListed ? std::string(", but isn't on sBreechWeapons") : std::string(", but isn't loaded by hand (see the next line)"));
             // The instance's flags: WEAPON_FLAGS, the DNAM flags as xEdit lists them (bit 15 Automatic, bit 22 Bolt Action).
             const std::uint32_t flags = equipped.instance ? equipped.instance->flags.underlying() : 0;
@@ -636,6 +679,10 @@ namespace ngvr::reload
                 const auto& b = a_parts.bolt.t;
                 REX::INFO("reload:   on the gun, the well's at ({:.1f} {:.1f} {:.1f}) and the slide at ({:.1f} {:.1f} {:.1f})", w.x, w.y, w.z, b.x, b.y, b.z);
             }
+            // bLearnBreeches: the game's reload of a gun with nothing known about how it loads is watched, to learn its breech.
+            g_learnable = s.reloadEnabled && s.reloadLearnBreeches && !g_manual && !a_parts.complete && !a_parts.single && !a_parts.boltFed && !learned && g_capacity > 0
+                && Manual(s.reloadWeapons, s.reloadSkipWeapons, g_form);
+            if (g_learnable && s.reloadLog) REX::INFO("reload: '{}' will be watched through the game's reload, to learn how it opens", key);
             if (g_manual) {
                 g_sounds = SoundsFrom(s.reloadSounds, {});
                 g_soundTake = FormOf(s.reloadSoundTake);
@@ -653,7 +700,10 @@ namespace ngvr::reload
         template <int N>
         bool StopReload(void* a_controls, int a_action, int a_how)
         {
-            if (!g_block) return (*g_site<N>)(a_controls, a_action, a_how);
+            if (!g_block) {
+                if (g_learnable) ++g_learnAsk;
+                return (*g_site<N>)(a_controls, a_action, a_how);
+            }
             if (GetSettings().reloadLog) REX::INFO("reload: the game's reload stopped at site {}", N);
             ++g_blocked;
             return true;
@@ -668,7 +718,10 @@ namespace ngvr::reload
         template <int N>
         bool StopRun(void* a_action)
         {
-            if (!g_block) return (*g_run<N>)(a_action);
+            if (!g_block) {
+                if (g_learnable) ++g_learnAsk;
+                return (*g_run<N>)(a_action);
+            }
             if (GetSettings().reloadLog) REX::INFO("reload: the game's own reload after the last round stopped at site {}", N);
             ++g_blocked;
             return false;
@@ -678,7 +731,10 @@ namespace ngvr::reload
         REL::THook<DoActionFn>* g_dry = nullptr;
         bool FireDry(void* a_controls, int a_action, int a_how)
         {
-            if (!g_block) return (*g_dry)(a_controls, a_action, a_how);
+            if (!g_block) {
+                if (g_learnable) ++g_learnAsk;
+                return (*g_dry)(a_controls, a_action, a_how);
+            }
             ++g_blocked;
             if (!GetSettings().reloadDryFire) return true;
             const bool out = (*g_dry)(a_controls, kActionFireEmpty, a_how);
@@ -728,6 +784,7 @@ namespace ngvr::reload
         g_loading = true;
         g_block = false;
         g_owns = false;
+        g_learnable = false;
     }
 
     void OnLoadDone()
@@ -927,7 +984,7 @@ namespace ngvr::reload
             // Where the load sits in the gun as it's open now, and where the hand holds one: by its middle, both.
             Xform middle;
             middle.t = parts.loadMiddle;
-            const auto loadAt = [&](float a_share) { return hands::Compose(gunFrame, hands::Compose(parts.opener, hands::Compose(TurnOf(g_opening.axis, g_opening.degrees * a_share), middle))); };
+            const auto loadAt = [&](float a_share) { return hands::Compose(gunFrame, hands::Compose(parts.opener, hands::Compose(TurnOf(g_opening.about, g_opening.degrees * a_share, m::Scale(g_opening.shift, a_share)), middle))); };
             const Xform held = HeldLoad(left, parts.opener);
             const float toLoad = m::Length(m::Sub(held.t, loadAt(1).t));
 
@@ -1016,7 +1073,8 @@ namespace ngvr::reload
 
             Wanted out;
             out.breech = g_opening.degrees * g_breechShare;
-            out.breechAxis = g_opening.axis;
+            out.breechAxis = g_opening.about;
+            out.breechShift = m::Scale(g_opening.shift, g_breechShare);
             if (g_breechState.phase == BreechPhase::Held) out.magazine = Shown::kHeld;
             else if (g_fall.active) {
                 out.magazine = Shown::kFalling;
@@ -1421,6 +1479,21 @@ namespace ngvr::reload
         static RE::NiAVObject* s_opener = nullptr;
         static Xform s_openerOnGun;
         static std::vector<RoundShape> s_openerShapes, s_loadShapes;
+        static int s_chambers = 1;
+        // bLearnBreeches: the gun's plugin|id and name, and each node under it as the game's reload moves it, from the reload's start.
+        struct Watched
+        {
+            RE::NiPointer<RE::NiAVObject> node;
+            Xform rest, widest, last;   // its local when the reload began; its turn from there at its widest (Inverse(rest) after it), and at the end
+            float turned = 0, travel = 0;
+            m::Vec3 far;                // its origin's farthest from rest, in its parent's axes
+        };
+        static std::string s_key, s_name;
+        static std::uint32_t s_learnAsk = 0;
+        static bool s_learning = false;
+        static std::chrono::steady_clock::time_point s_learnStart;
+        static std::vector<Watched> s_watched;
+        static std::vector<Tracked> s_tracked;
 
         const auto& s = GetSettings();
         g_holdingMagazine = g_holdingRound = false;   // until it's known to be held this frame
@@ -1435,6 +1508,12 @@ namespace ngvr::reload
             s_opener = nullptr;
             s_openerShapes.clear();
             s_loadShapes.clear();
+            s_key.clear();
+            s_name.clear();
+            s_learnAsk = g_learnAsk;
+            s_learning = false;
+            s_watched.clear();
+            s_tracked.clear();
             s_geometry.reset();
             s_frames = a_held ? kMeasureFrames : 0;
             s_magazineMoved = s_boltMoved = false;
@@ -1482,40 +1561,95 @@ namespace ngvr::reload
             }
             // The [Reload] lists of guns name them plugin|id: the gun in the hand's. Only for a gun without a magazine.
             std::string key;
+            s_key.clear();
+            s_name.clear();
             if (!parts.complete)
-                if (auto* const player = RE::PlayerCharacter::GetSingleton()) key = KeyOf(EquippedGun(player).form);
+                if (auto* const player = RE::PlayerCharacter::GetSingleton())
+                    if (auto* const form = EquippedGun(player).form) {
+                        key = s_key = KeyOf(form);
+                        s_name = std::string(RE::TESFullName::GetFullName(*form));
+                    }
             Opening opening;
-            if (!parts.complete && OpeningOf(s.reloadBreechWeapons, key, opening)) {
-                // sBreechWeapons, found with bBreeches off too, so Discover can say why it's the game's reload: the opener by name, and on it the load, by parts of its shapes' names; the rest of its shapes turn with it.
-                const RE::BSFixedString openerName{ s.reloadBreechOpenerNode.c_str() };
+            BreechRecord record;
+            const bool learned = !parts.complete && LearnedBreech(key, record);
+            if (!parts.complete && (learned || OpeningOf(s.reloadBreechWeapons, key, opening))) {
+                // A learned sBreech, or sBreechWeapons, found with bBreeches off too, so Discover can say why it's the game's reload: the opener
+                // by name, and on it the load: the record's shapes by name, or sBreechWeapons' by parts of their names. The rest turn with it.
+                const RE::BSFixedString openerName{ learned ? record.opener.c_str() : s.reloadBreechOpenerNode.c_str() };
                 auto* const opener = a_held->GetObjectByName(openerName);
                 std::vector<RoundShape> all;
                 if (opener) CollectShapes(opener, opener, all);
                 s_openerShapes.clear();
                 s_loadShapes.clear();
-                for (auto& r : all) (NameHasAny(r.node->name.c_str(), s.reloadBreechLoadShapes) ? s_loadShapes : s_openerShapes).push_back(r);
+                const auto isLoad = [&](const char* a_name) {
+                    if (!learned) return NameHasAny(a_name, s.reloadBreechLoadShapes);
+                    return std::find(record.load.begin(), record.load.end(), std::string_view(a_name)) != record.load.end();
+                };
+                for (auto& r : all) (isLoad(r.node->name.c_str()) ? s_loadShapes : s_openerShapes).push_back(r);
                 // A load the gun keeps hidden by scale, as it might a speedloader it shows only in its own reload, is held and falls at full size.
                 for (auto& r : s_loadShapes) {
                     if (s.reloadLog) REX::INFO("reload:   the load: '{}', its scale {:.3f}, on the opener {:.3f}, in the world {:.3f}, culled {}", r.node->name.c_str(), r.rest.scale, r.chain.s, r.node->world.scale, r.node->GetAppCulled());
                     if (r.chain.s < 0.05f) r.chain.s = 1;
                 }
-                if (s.reloadLog) REX::INFO("reload: '{}': opener {}, {} shapes on it, {} of them the load", a_held->name.c_str(), opener != nullptr, all.size(), s_loadShapes.size());
+                if (s.reloadLog) REX::INFO("reload: '{}': opener '{}' {}, {} shapes on it, {} of them the load{}", a_held->name.c_str(), openerName.c_str(), opener != nullptr, all.size(), s_loadShapes.size(),
+                    learned ? ", as its sBreech has them" : "");
                 if (opener && !s_loadShapes.empty()) {
                     parts.breech = s_breech = true;
                     s_opener = opener;
                     s_openerOnGun = parts.opener = chainOf(opener);
-                    // Held, and found in the gun, by its middle.
+                    // Held, and found in the gun, by its middle; and in chambers, by where each shape's box is on the opener.
                     shape::Box box;
+                    std::vector<LoadBox> boxes;
                     for (const auto& r : s_loadShapes) {
-                        shape::Box own;
+                        shape::Box own, onOpener;
                         MeasureMagazine(r.node, r.node, own);
+                        if (own.Empty()) onOpener.Add(r.chain.t);
+                        else for (int c = 0; c < 8; ++c) onOpener.Add(hands::Apply(r.chain, m::Vec3{ c & 1 ? own.hi.x : own.lo.x, c & 2 ? own.hi.y : own.lo.y, c & 4 ? own.hi.z : own.lo.z }));
+                        boxes.push_back({ onOpener.lo, onOpener.hi });
                         if (own.Empty()) continue;
-                        for (int c = 0; c < 8; ++c) box.Add(hands::Apply(r.chain, m::Vec3{ c & 1 ? own.hi.x : own.lo.x, c & 2 ? own.hi.y : own.lo.y, c & 4 ? own.hi.z : own.lo.z }));
+                        box.Add(onOpener.lo);
+                        box.Add(onOpener.hi);
                     }
                     const m::Vec3 middle = box.Empty() ? m::Vec3{} : m::Scale(m::Add(box.lo, box.hi), 0.5f);
-                    for (auto& r : s_loadShapes) r.chain.t = m::Sub(r.chain.t, middle);
+                    // Chambers in the order of their shapes' names (ShotgunShellL before ShotgunShellR), as NVVR orders them by number.
+                    std::vector<int> chamber = ChambersOf(boxes, s.reloadBreechChamberGap);
+                    int chambers = 0;
+                    for (const int c : chamber) chambers = std::max(chambers, c + 1);
+                    if (chambers > kMaxChambers || chambers < 1) { chambers = 1; std::fill(chamber.begin(), chamber.end(), 0); }
+                    std::vector<std::string> first(chambers);
+                    for (std::size_t i = 0; i < s_loadShapes.size(); ++i) {
+                        const std::string name = s_loadShapes[i].node->name.c_str();
+                        if (first[chamber[i]].empty() || name < first[chamber[i]]) first[chamber[i]] = name;
+                    }
+                    std::vector<int> order(chambers), place(chambers);
+                    for (int c = 0; c < chambers; ++c) order[c] = c;
+                    std::sort(order.begin(), order.end(), [&](int a, int b) { return first[a] < first[b]; });
+                    for (int k = 0; k < chambers; ++k) place[order[k]] = k;
+                    shape::Box each[kMaxChambers];
+                    for (std::size_t i = 0; i < s_loadShapes.size(); ++i) {
+                        chamber[i] = place[chamber[i]];
+                        each[chamber[i]].Add(boxes[i].lo);
+                        each[chamber[i]].Add(boxes[i].hi);
+                    }
+                    parts.chambers = chambers;
+                    for (int c = 0; c < chambers; ++c) parts.chamberMiddle[c] = chambers == 1 ? middle : each[c].Centre();
+                    for (std::size_t i = 0; i < s_loadShapes.size(); ++i) {
+                        auto& r = s_loadShapes[i];
+                        r.chamber = chamber[i];
+                        r.inChamber = r.chain;
+                        r.inChamber.t = m::Sub(r.chain.t, parts.chamberMiddle[r.chamber]);
+                        r.chain.t = m::Sub(r.chain.t, middle);
+                        r.bullet = NameMatches(r.node->name.c_str(), s.reloadBreechBulletShapes);
+                    }
+                    s_chambers = chambers;
                     parts.loadMiddle = middle;
                     parts.loadLength = box.Empty() ? 4.0f : std::max(1.0f, box.hi.y - box.lo.y);
+                    if (s.reloadLog)
+                        for (std::size_t i = 0; i < s_loadShapes.size(); ++i) {
+                            const auto& r = s_loadShapes[i];
+                            const auto& c = parts.chamberMiddle[r.chamber];
+                            REX::INFO("reload:   '{}' in chamber {} of {}, its middle at ({:.2f} {:.2f} {:.2f}) on the opener{}", r.node->name.c_str(), r.chamber, chambers, c.x, c.y, c.z, r.bullet ? "; a bullet" : "");
+                        }
                     if (s.reloadLog) {
                         REX::INFO("reload:   the load's middle at ({:.2f} {:.2f} {:.2f}) on the opener, {:.1f} long; the opener on the gun at ({:.1f} {:.1f} {:.1f})", middle.x, middle.y, middle.z,
                             parts.loadLength, parts.opener.t.x, parts.opener.t.y, parts.opener.t.z);
@@ -1605,6 +1739,120 @@ namespace ngvr::reload
             std::scoped_lock l(g_mutex);
             g_parts = parts;
         }
+        // bLearnBreeches: the game's own reload of this gun has begun (g_learnAsk). Every node under it is watched for fLearnSeconds against
+        // where it was then, and what turned and what travelled out and back (LearnBreech) is kept as its sBreech. Then the gun is found
+        // again, as if just drawn, so the breech is used from now on.
+        if (const std::uint32_t ask = g_learnAsk; ask != s_learnAsk) {
+            s_learnAsk = ask;
+            if (!s_learning && !s_key.empty() && !s_breech && !s_single && !s_magazine) {
+                s_watched.clear();
+                s_tracked.clear();
+                const auto walk = [&](auto&& self, RE::NiAVObject* a_node, int a_parent, int a_depth) -> void {
+                    if (!a_node || a_depth > 16 || s_watched.size() >= 512) return;
+                    if (a_node->IsGeometry()) {
+                        if (a_parent >= 0) {
+                            ++s_tracked[a_parent].shapes;
+                            if (NameHasAny(a_node->name.c_str(), s.reloadBreechLoadShapes)) s_tracked[a_parent].named = true;
+                        }
+                        return;
+                    }
+                    const int me = static_cast<int>(s_watched.size());
+                    Watched w;
+                    w.node.reset(a_node);
+                    w.rest = w.last = hands::ToXform(a_node->local);
+                    w.widest = {};
+                    s_watched.push_back(std::move(w));
+                    Tracked t;
+                    t.parent = a_parent;
+                    s_tracked.push_back(t);
+                    if (auto* const node = a_node->IsNode())
+                        for (auto& child : node->children) self(self, child.get(), me, a_depth + 1);
+                };
+                walk(walk, a_held, -1, 0);
+                s_learning = true;
+                s_learnStart = std::chrono::steady_clock::now();
+                REX::INFO("reload: '{}' ({}): the game's reload began: watching {} nodes for {:.0f} seconds, to learn how it opens", s_key, s_name, s_watched.size(), s.reloadLearnSeconds);
+            }
+        }
+        if (s_learning) {
+            for (auto& w : s_watched) {
+                const Xform now = hands::ToXform(w.node->local);
+                const Xform d = hands::Compose(hands::Inverse(w.rest), now);
+                m::Vec3 axis;
+                if (const float turned = AxisOfTurn(d.r, axis); turned > w.turned) { w.turned = turned; w.widest = d; }
+                const m::Vec3 moved = m::Sub(now.t, w.rest.t);
+                if (const float travel = m::Length(moved); travel > w.travel) { w.travel = travel; w.far = moved; }
+                w.last = d;
+            }
+            if (std::chrono::steady_clock::now() - s_learnStart >= std::chrono::duration<float>(s.reloadLearnSeconds)) {
+                s_learning = false;
+                for (std::size_t i = 0; i < s_watched.size(); ++i) {
+                    const auto& w = s_watched[i];
+                    auto& t = s_tracked[i];
+                    m::Vec3 axis;
+                    t.turned = w.turned;
+                    t.slid = m::Length(w.widest.t) * w.rest.s;
+                    t.travel = w.travel;
+                    t.endOff = m::Length(w.last.t) * w.rest.s;
+                    t.endTurn = AxisOfTurn(w.last.r, axis);
+                }
+                LearnLimits limits;
+                limits.turn = s.reloadLearnTurnDegrees;
+                limits.slide = s.reloadLearnSlideUnits;
+                limits.travel = s.reloadLearnTravelUnits;
+                const Learned found = LearnBreech(s_tracked, limits);
+                const auto nameOf = [&](int i) { return std::string(s_watched[i].node->name.c_str()); };
+                const auto unique = [&](int i) {
+                    const std::string name = nameOf(i);
+                    if (name.empty()) return false;
+                    int same = 0;
+                    for (std::size_t j = 0; j < s_watched.size(); ++j) same += nameOf(static_cast<int>(j)) == name;
+                    return same == 1;
+                };
+                if (s.reloadLog || found.opener < 0) {
+                    // What moved, for a gun that didn't learn and for anyone checking one that did.
+                    int said = 0;
+                    for (std::size_t i = 0; i < s_watched.size() && said < 16; ++i) {
+                        const auto& t = s_tracked[i];
+                        if (t.turned < 10 && t.travel < 0.3f) continue;
+                        ++said;
+                        REX::INFO("reload:   '{}' under '{}': turned {:.0f} (drifting {:.2f}), travelled {:.2f}, ended {:.2f} and {:.0f} from where it began; {} shapes on it{}", nameOf(static_cast<int>(i)),
+                            t.parent >= 0 ? nameOf(t.parent) : std::string("-"), t.turned, t.slid, t.travel, t.endOff, t.endTurn, t.shapes, t.named ? ", named as a load" : "");
+                    }
+                }
+                std::string why = found.why;
+                if (found.opener >= 0 && !unique(found.opener)) why = "the node that turned, '" + nameOf(found.opener) + "', hasn't a name of its own to find it by";
+                BreechRecord record;
+                if (why.empty()) {
+                    auto* const opener = s_watched[found.opener].node.get();
+                    record.opener = nameOf(found.opener);
+                    const auto& widest = s_watched[found.opener].widest;
+                    record.degrees = AxisOfTurn(widest.r, record.axis);
+                    record.shift = m::Scale(widest.t, s_watched[found.opener].rest.s);
+                    for (const int i : found.load) {
+                        std::vector<RoundShape> shapes;
+                        CollectShapes(s_watched[i].node.get(), s_watched[i].node.get(), shapes);
+                        for (const auto& r : shapes)
+                            if (std::string name = r.node->name.c_str(); !name.empty() && std::find(record.load.begin(), record.load.end(), name) == record.load.end()) record.load.push_back(std::move(name));
+                    }
+                    if (found.ejector >= 0 && unique(found.ejector) && s_watched[found.ejector].node->parent) {
+                        const Xform chain = ChainTo(s_watched[found.ejector].node->parent, opener);
+                        record.ejector = nameOf(found.ejector);
+                        record.push = m::Scale(m::Mul(chain.r, s_watched[found.ejector].far), chain.s);
+                    }
+                    if (record.load.empty()) why = "the load's shapes have no names to find them by";
+                }
+                if (!why.empty()) {
+                    REX::INFO("reload: '{}' ({}): nothing learned from its reload: {}", s_key, s_name, why);
+                } else {
+                    const std::string text = BreechText(record);
+                    REX::INFO("reload: '{}' ({}): learned from its reload: sBreech={}{}", s_key, s_name, text, found.byName ? " (the load by sBreechLoadShapes: nothing travelled)" : "");
+                    hands::SaveBreech(s_key, s_name, text);
+                    s_held.reset();   // found again from the next frame, with its sBreech
+                    return;
+                }
+            }
+        }
         // The bolt where Update says, turned as bWorkBolt has it; and what the game's own animation does to it, learned. Both paths.
         const auto DrawBolt = [&](const Wanted& wanted, const Xform& gun, RE::NiUpdateData& data) {
             // bWorkBolt: the game's own fire animation still turns the bolt and draws it back after each shot. What it has written since this drew
@@ -1666,7 +1914,7 @@ namespace ngvr::reload
             // The shapes are moved, not the opener: the game may put its animated nodes back after this, as it did the Pipe Bolt-Action's
             // round (br5), and it leaves shapes alone. Each turns about the opener's origin, from where the nodes between have it now (the
             // cylinder turns a chamber a shot).
-            const Xform turn = TurnOf(wanted.breechAxis, wanted.breech);
+            const Xform turn = TurnOf(wanted.breechAxis, wanted.breech, wanted.breechShift);
             const auto onOpener = [&](RoundShape& r) {
                 if (!r.node->parent) return;
                 const Xform chain = ChainTo(r.node->parent, s_opener);
@@ -1705,8 +1953,8 @@ namespace ngvr::reload
                     RE::NiTransform t;
                     hands::FromXform(turn, t);
                     const Xform drawn = hands::Compose(hands::Inverse(hands::ToXform(s_opener->world)), hands::ToXform(r.node->world));
-                    REX::INFO("reload: the opener drawn turned {:.0f} about its {}: rows ({:.2f} {:.2f} {:.2f}) ({:.2f} {:.2f} {:.2f}) ({:.2f} {:.2f} {:.2f}); '{}' at ({:.2f} {:.2f} {:.2f}) on it; load {}",
-                        wanted.breech, "xyz"[wanted.breechAxis], t.rotate.entry[0].x, t.rotate.entry[0].y, t.rotate.entry[0].z, t.rotate.entry[1].x, t.rotate.entry[1].y, t.rotate.entry[1].z,
+                    REX::INFO("reload: the opener drawn turned {:.0f} about ({:.2f} {:.2f} {:.2f}), shifted ({:.2f} {:.2f} {:.2f}): rows ({:.2f} {:.2f} {:.2f}) ({:.2f} {:.2f} {:.2f}) ({:.2f} {:.2f} {:.2f}); '{}' at ({:.2f} {:.2f} {:.2f}) on it; load {}",
+                        wanted.breech, wanted.breechAxis.x, wanted.breechAxis.y, wanted.breechAxis.z, wanted.breechShift.x, wanted.breechShift.y, wanted.breechShift.z, t.rotate.entry[0].x, t.rotate.entry[0].y, t.rotate.entry[0].z, t.rotate.entry[1].x, t.rotate.entry[1].y, t.rotate.entry[1].z,
                         t.rotate.entry[2].x, t.rotate.entry[2].y, t.rotate.entry[2].z, r.node->name.c_str(), drawn.t.x, drawn.t.y, drawn.t.z, static_cast<int>(wanted.magazine));
                 }
             }

@@ -79,6 +79,12 @@ namespace ngvr::hands
     // The adjust mode has the held magazine or round, so letting go of the left grip doesn't drop it. Any thread.
     bool AdjustingMagazine();
 
+    // [Reload] bLearnBreeches: a weapon's sBreech in NGVR-Weapons.ini, by plugin|id, as text (ReloadLogic.h's ParseBreech reads it). Any thread.
+    bool SavedBreech(const std::string& a_key, std::string& a_text);
+
+    // Keeps a learned sBreech for a weapon and writes NGVR-Weapons.ini with it. Render thread, as the adjust mode saves.
+    void SaveBreech(const std::string& a_key, const std::string& a_name, const std::string& a_text);
+
     // [Hands] bHandDamping: steadies the controllers' poses in a frame just read from the headset, before anything else reads it. Once a frame.
     void SteadyHands(Frame& a_frame);
 

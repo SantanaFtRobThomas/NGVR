@@ -236,6 +236,13 @@ namespace ngvr
         bool        reloadBreechKeepsRounds = true;   // live rounds thrown out as it opens go back into the inventory; 0 = lost
         float       reloadFlickDegrees = 25;      // the gun's muzzle raised this far within fFlickSeconds closes an open breech; 0 = only the eject button closes it
         float       reloadFlickSeconds = 0.15f;
+        std::string reloadBreechBulletShapes = "Bullets";   // the load's live rounds' shapes, hidden when all it holds is spent; '!' rules a name out
+        float       reloadBreechChamberGap = 0.3f;   // the load's shapes this near each other, in units, are one chamber; apart, separate chambers loaded one a push
+        bool        reloadLearnBreeches = false;  // a gun the game reloads, without a magazine or a breech known, is watched through its reload: what turns, what comes out and goes back, saved as its sBreech in NGVR-Weapons.ini
+        float       reloadLearnSeconds = 6;       // how long it's watched from the reload's start
+        float       reloadLearnTurnDegrees = 20;  // the least an opener turns
+        float       reloadLearnSlideUnits = 2;    // the most an opener's origin drifts as it turns
+        float       reloadLearnTravelUnits = 5;   // the least the load travels out of the gun and back
         float       reloadLeverDegrees = 45;      // how far the lever swings down
         bool        reloadWorkLever = false;      // the lever worked by the gun hand's wrist after every shot, both hands on the gun (NVVR's way)
         float       reloadLeverWristDegrees = 50; // the wrist's turn down for the lever's whole swing
