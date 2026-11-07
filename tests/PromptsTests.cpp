@@ -28,6 +28,10 @@ int main()
         CHECK(Wanted(Shown{ true, false, "Esc)" }, map, keys) == 'O');
         CHECK(Wanted(Shown{ true, false, "Enter)" }, map, keys) == 0);
         CHECK(Wanted(Shown{ true, false, "Z)" }, map, keys) == 0);
+        // The Pip-Boy map's place marker, "Mouse1)": the laser's click, the trigger on its hand.
+        CHECK(KeyOfLabel("Mouse1)") == kLeftMouse);
+        CHECK(Wanted(Shown{ true, false, "Mouse1)" }, map, keys) == 'N');
+        CHECK(Wanted(Shown{ true, false, "Mouse1)" }, map, keys, 0) == 'I');
     }
     {   // Pad glyphs: A B X Y, the sticks' clicks, triggers and menu are already the Quest's; RB is the right grip, which the font can't draw.
         for (const char c : { 'A', 'B', 'C', 'D', 'H', 'M', 'N', 'I', 'O' }) CHECK(Wanted(Shown{ true, true, std::string(1, c) }, map, keys) == 0);

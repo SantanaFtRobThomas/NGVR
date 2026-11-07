@@ -205,7 +205,7 @@ namespace ngvr::prompts
             const Shown shown = ReadShown(before);
             const auto mine = a_menu.written.find(a_key);
             if (mine != a_menu.written.end() && before == mine->second) return;
-            const char glyph = Wanted(shown, a_s.map, a_s.laserKeys);
+            const char glyph = Wanted(shown, a_s.map, a_s.laserKeys, a_s.laserHand);
             if (!glyph) { if (mine != a_menu.written.end()) a_menu.written.erase(mine); return; }
             double was[4]{}, now[4]{};
             const bool measured = Bounds(holder, a_hint, was);

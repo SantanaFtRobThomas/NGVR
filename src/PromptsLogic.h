@@ -74,21 +74,28 @@ namespace ngvr::prompts
         return Control::None;
     }
 
-    // The key a hint names in the mouse mode, "R)" or "TAB)", as a virtual key; 0 if it isn't one.
+    constexpr int kLeftMouse = 0x01;   // VK_LBUTTON
+
+    // The key a hint names in the mouse mode, "R)" or "TAB)", as a virtual key; 0 if it isn't one. The left mouse button, as the Pip-Boy's map
+    // names it ("Mouse1)", place marker), is kLeftMouse.
     inline int KeyOfLabel(std::string_view a_label)
     {
         while (!a_label.empty() && (a_label.back() == ' ' || a_label.back() == ')')) a_label.remove_suffix(1);
         while (!a_label.empty() && a_label.front() == ' ') a_label.remove_prefix(1);
         if (a_label.empty()) return 0;
-        if (Lower(a_label) == "escape") return 0x1B;
+        const auto lower = Lower(a_label);
+        if (lower == "escape") return 0x1B;
+        if (lower == "mouse1") return kLeftMouse;
         return ui::VirtualKey(a_label);
     }
 
-    // The VR control that sends this key in the mouse mode ([Laser] sRightA, sRightB, sLeftA, sLeftB, sRightMenu, sLeftMenu).
-    inline Control ControlOfKey(int a_vk, const std::string (&a_keys)[6])
+    // The VR control that sends this key in the mouse mode ([Laser] sRightA, sRightB, sLeftA, sLeftB, sRightMenu, sLeftMenu). The left mouse
+    // button is the laser's click: the trigger on [Laser] iHand's hand (0 left).
+    inline Control ControlOfKey(int a_vk, const std::string (&a_keys)[6], int a_laserHand = 1)
     {
         static constexpr Control kOrder[6]{ Control::RightA, Control::RightB, Control::LeftA, Control::LeftB, Control::RightMenu, Control::LeftMenu };
         if (a_vk == 0) return Control::None;
+        if (a_vk == kLeftMouse) return a_laserHand == 0 ? Control::LeftTrigger : Control::RightTrigger;
         for (int i = 0; i < 6; ++i)
             if (ui::VirtualKey(a_keys[i]) == a_vk) return kOrder[i];
         return Control::None;
@@ -136,7 +143,7 @@ namespace ngvr::prompts
 
     // The glyph a hint should show instead of what it shows, or 0 to leave it. A pad glyph goes through [Input] to the VR control that
     // presses that button; a key goes through [Laser] to the VR control that sends it. Nothing pressing it, or the grips: left alone.
-    inline char Wanted(const Shown& a_shown, const std::string (&a_map)[12], const std::string (&a_keys)[6])
+    inline char Wanted(const Shown& a_shown, const std::string (&a_map)[12], const std::string (&a_keys)[6], int a_laserHand = 1)
     {
         if (!a_shown.ok || a_shown.text.empty()) return 0;
         Control c = Control::None;
@@ -144,7 +151,7 @@ namespace ngvr::prompts
             if (a_shown.text.size() != 1) return 0;
             c = ControlOfPad(PadOfGlyph(a_shown.text[0]), a_map);
         } else {
-            c = ControlOfKey(KeyOfLabel(a_shown.text), a_keys);
+            c = ControlOfKey(KeyOfLabel(a_shown.text), a_keys, a_laserHand);
         }
         const char g = GlyphOfControl(c);
         // A glyph that draws the button already, as the Pip-Boy's wide trigger pills, stays.
