@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 using namespace ngvr::reload;
 #define CHECK(x) do { if (!(x)) { std::printf("FAILED line %d: %s\n", __LINE__, #x); std::exit(1); } } while (0)
 
@@ -728,6 +729,54 @@ int main() {
             CHECK(cg.live == 0xFF && cg.spent == 0 && cg.next == -1);
             const auto ch = ChambersNow(-1, -3, 2);
             CHECK(ch.live == 0 && ch.spent == 0 && ch.next == 0);
+        }
+        // The hammer: cocked, nothing takes it; a shot drops it; taken in reach and drawn the pull back, cocked.
+        {
+            namespace m = ngvr::math;
+            Hammer h;
+            CHECK(!StepHammer(h, true, true, true, 5, 1.4f).grabbed);   // cocked: the grip is someone else's
+            HammerFell(h);
+            CHECK(!h.cocked && h.share == 0);
+            CHECK(!StepHammer(h, true, true, false, 0, 1.4f).grabbed);   // out of reach
+            CHECK(StepHammer(h, true, true, true, 0, 1.4f).grabbed && h.held);
+            StepHammer(h, false, true, false, 0.7f, 1.4f);   // half back, and out of reach is fine once held
+            CHECK(h.held && !h.cocked && std::fabs(h.share - 0.5f) < 1e-4f);
+            StepHammer(h, false, false, false, 0.7f, 1.4f);   // let go short: it falls
+            CHECK(!h.held && !h.cocked && h.share == 0);
+            StepHammer(h, true, true, true, 0, 1.4f);
+            CHECK(StepHammer(h, false, true, true, 1.5f, 1.4f).cocked && h.cocked && h.share == 1);
+            CHECK(StepHammer(h, false, false, true, 0, 1.4f).letGo && !h.held && h.cocked && h.share == 1);   // let go cocked: stays cocked
+            Hammer n;
+            HammerFell(n);
+            StepHammer(n, true, true, true, 0, 1.4f);
+            StepHammer(n, false, true, true, std::numeric_limits<float>::quiet_NaN(), 1.4f);
+            CHECK(n.share == 0 && !n.cocked);
+            CHECK(std::fabs(HammerAlong({ 0, -2, 0 }, {}) - 2) < 1e-4f && std::fabs(HammerAlong({ 0, 1, -3 }, {}) - 3) < 1e-4f && HammerAlong({ 0, 1, 1 }, {}) < 0);
+            // Run cm1's hammer on the Western Revolver: cocked at rest, turned 45 about its own x; the fire animation's down pose has it
+            // straight. The turn from rest to down reads as AxisTurn's axis and degrees, and AxisTurn of them gives that turn back. The
+            // log's rows go in as hands::ToXform has them, each a column.
+            m::Mat3 rest{}, down{};
+            const float rr[3][3] = { { 1.000f, 0.006f, -0.008f }, { 0.001f, 0.704f, 0.710f }, { 0.010f, -0.710f, 0.704f } };
+            const float dd[3][3] = { { 1.000f, 0.006f, -0.008f }, { -0.006f, 1.000f, 0.004f }, { 0.008f, -0.004f, 1.000f } };
+            for (int ri = 0; ri < 3; ++ri)
+                for (int ci = 0; ci < 3; ++ci) rest.m[ci][ri] = rr[ri][ci], down.m[ci][ri] = dd[ri][ci];
+            const m::Mat3 turn = m::Mul(m::Transpose(rest), down);
+            m::Vec3 axis;
+            const float degrees = AxisOfTurn(turn, axis);
+            CHECK(std::fabs(degrees - 45) < 1.5f && std::fabs(std::fabs(axis.x) - 1) < 0.02f);
+            const m::Mat3 back = AxisTurn(axis, degrees);
+            float off = 0;
+            for (int ri = 0; ri < 3; ++ri)
+                for (int ci = 0; ci < 3; ++ci) off += std::fabs(back.m[ri][ci] - turn.m[ri][ci]);
+            CHECK(off < 0.05f);
+            m::Vec3 ax;
+            float dg = 0;
+            CHECK(ParseHammerTurn("1 0 0 45", ax, dg) && ax.x == 1 && dg == 45);
+            CHECK(ParseHammerTurn(" 0 2 0 30 ", ax, dg) && std::fabs(ax.y - 1) < 1e-5f && dg == 30);
+            CHECK(!ParseHammerTurn("0 0 0 45", ax, dg) && !ParseHammerTurn("1 0 0", ax, dg) && !ParseHammerTurn("1 0 0 45 x", ax, dg) && !ParseHammerTurn("", ax, dg));
+            // The default, sHammerTurn=1 0 0 45, is that turn.
+            CHECK(axis.x > 0.98f);
+            std::printf("hammer turn from rest to down: axis (%.3f %.3f %.3f), %.1f degrees\n", axis.x, axis.y, axis.z, degrees);
         }
     }
     std::puts("logic tests passed");

@@ -240,6 +240,13 @@ namespace ngvr
         float       reloadBreechChamberGap = 0.3f;   // the load's shapes this near each other, in units, are one chamber; apart, separate chambers
         bool        reloadBreechChambers = false;   // separate chambers, as many as the gun holds, are loaded one a push, and only the spent come out
         float       reloadBreechEjectorSeconds = 0.3f;   // a learned ejector pushes out and back this long as the load's thrown out; 0 = not drawn
+        bool        reloadHammers = false;        // a single-action revolver's hammer falls with each shot and is cocked by hand before the next (with bBreeches)
+        std::string reloadHammerWeapons = "dlcnukaworld.esm|0415b3";   // plugin|id: the guns cocked by hand (the Western Revolver)
+        std::string reloadHammerNode = "WeaponExtra1";   // the node the hammer turns on; a gun without it, the node holding a shape named with "Hammer"
+        std::string reloadHammerTurn = "1 0 0 45";   // its fall from cocked, as sBreech's turn reads (axis, degrees), until the game's own fire animation has shown it
+        float       reloadHammerReachCm = 12;     // the left grip this near the hammer's pivot takes it
+        float       reloadHammerPullCm = 2;       // drawn this far back or down, it's cocked
+        std::string reloadHammerSound;            // played as it's cocked, a sound form; blank = the gun's bolt home sound (sSounds, sGunSounds)
         bool        reloadLearnBreeches = false;  // a gun the game reloads, without a magazine or a breech known, is watched through its reload: what turns, what comes out and goes back, saved as its sBreech in NGVR-Weapons.ini
         float       reloadLearnSeconds = 6;       // how long it's watched from the reload's start
         float       reloadLearnTurnDegrees = 20;  // the least an opener turns

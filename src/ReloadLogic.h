@@ -977,4 +977,59 @@ inline ChamberSets ChambersNow(int a_count, int a_loadedAtClose, int a_chambers)
     return out;
 }
 
+// ---- A single-action revolver's hammer ([Reload] bHammers) ----
+// The user's NVVR design (Hammer, StepHammer and HammerFell in nvvr-hands/src/MagazineLogic.h, the user's own code): a shot leaves the
+// hammer down and the trigger only clicks; the left grip takes it within reach and draws it a_pull back: cocked, ready to fire. share:
+// how far back it is, 0 down to 1 cocked, following the hand while it's held; let go short of cocked, it falls back down. a_along: how far
+// the hand's gone back or down since it took hold.
+struct Hammer {
+    bool  cocked = true, held = false;
+    float share = 1;
+};
+struct HammerStep {
+    bool grabbed = false, cocked = false, letGo = false;
+};
+inline HammerStep StepHammer(Hammer& h, bool a_gripPressed, bool a_grip, bool a_atHammer, float a_along, float a_pull) {
+    HammerStep out;
+    if (!h.held) {
+        if (h.cocked || !(a_gripPressed && a_atHammer)) return out;
+        h.held = true;
+        out.grabbed = true;
+    }
+    if (!a_grip) {
+        h.held = false;
+        out.letGo = true;
+        if (!h.cocked) h.share = 0;
+        return out;
+    }
+    const float share = a_pull > 0 && std::isfinite(a_along) ? std::clamp(a_along / a_pull, 0.0f, 1.0f) : 0.0f;
+    if (!h.cocked) {
+        h.share = share;
+        if (share >= 1) {
+            h.cocked = true;
+            out.cocked = true;
+        }
+    }
+    return out;
+}
+// A shot: the hammer falls.
+inline void HammerFell(Hammer& h) {
+    h.cocked = false;
+    h.share = 0;
+}
+// sHammerTurn: an axis and degrees, as sBreech's turn reads. False for anything else, or an axis of nothing.
+inline bool ParseHammerTurn(std::string_view a_text, math::Vec3& a_axis, float& a_degrees) {
+    float v[4];
+    if (!detail::Numbers(a_text, v, 4) || math::Length(math::Vec3{ v[0], v[1], v[2] }) < 0.5f) return false;
+    a_axis = math::Normalized(math::Vec3{ v[0], v[1], v[2] });
+    a_degrees = v[3];
+    return true;
+}
+// How far the hand's drawn it since it took hold, from where it took hold, both in the gun's axes (+y to the muzzle, z up): back along
+// the barrel or down, whichever is more.
+inline float HammerAlong(const math::Vec3& a_handInGun, const math::Vec3& a_grabbedInGun) {
+    const math::Vec3 d = math::Sub(a_handInGun, a_grabbedInGun);
+    return std::max(-d.y, -d.z);
+}
+
 }  // namespace ngvr::reload

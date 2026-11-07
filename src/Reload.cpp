@@ -45,6 +45,16 @@ namespace ngvr::reload
         std::unordered_map<std::uint32_t, BoltMotion> g_boltMotion;
         std::atomic<float> g_learnedLift{ 0 }, g_learnedTravel{ 0 };
         std::atomic<std::uint32_t> g_learnedSerial{ 0 };
+        // bHammers: a gun cocked by hand's hammer, where the hand took it (in the gun's axes), and the shots it's fallen for. How far each gun's
+        // falls is the game's own, from its fire animation: the render thread's widest since the gun appeared (g_hammerSeen, under g_mutex),
+        // kept per form for the session.
+        struct HammerFall { m::Vec3 axis{ 1, 0, 0 }; float degrees = 0; std::uint32_t serial = 0; };
+        Hammer g_hammer;
+        bool g_hammerGun = false;
+        m::Vec3 g_hammerGrab;
+        std::uint32_t g_hammerShots = 0;
+        HammerFall g_hammerSeen;
+        std::unordered_map<std::uint32_t, HammerFall> g_hammerFall;
         constexpr float kSettleSeconds = 3.0f;   // how long after a draw the game may yet refill the gun
         constexpr float kZeroedSeconds = 0.5f;   // how long a gun emptied at once is given to be put away
         constexpr int   kMeasureFrames = 10;
@@ -82,6 +92,9 @@ namespace ngvr::reload
             // chamber's middle on the opener.
             int           chambers = 1;
             m::Vec3       chamberMiddle[kMaxChambers];
+            // [Reload] bHammers: a single-action revolver's hammer (sHammerNode), its node's place on the gun: its pivot.
+            bool          hammer = false;
+            Xform         hammerOn;
         };
 
         // Where the render thread is to put them.
@@ -409,6 +422,14 @@ namespace ngvr::reload
             int           chamberHeld = -1;
             bool          fallingFromHand = false;
             float         ejector = 0;   // how far a learned ejector's pushed out, 0 to 1 of its push
+            // bHammers: the hammer drawn every frame, turned hammerDegrees x (1 - hammerShare) about hammerAxis (AxisTurn's) from its rest, so
+            // the game's own thumbing of it after a shot doesn't show. hammerShots counts the shots: the render thread watches the game's fall
+            // after each.
+            bool          hammerByHand = false;
+            float         hammerShare = 1;
+            m::Vec3       hammerAxis{ 1, 0, 0 };
+            float         hammerDegrees = 0;
+            std::uint32_t hammerShots = 0;
             well::Memory  well;       // bCollide: where the game's thread last had the held magazine against the gun
         };
 
@@ -635,6 +656,9 @@ namespace ngvr::reload
             g_fallChamber = -1;
             g_openedSpent = false;
             g_ejectorAge = -1;
+            g_hammer = {};
+            g_hammerGun = false;
+            g_hammerShots = 0;
             g_slide = {};
             g_lever = {};
             g_bolt = {};
@@ -685,6 +709,13 @@ namespace ngvr::reload
             if (s.reloadLog && g_breech && a_parts.chambers >= 2)
                 REX::INFO("reload: '{}': its load is in {} chambers{}", key, a_parts.chambers, g_perChamber ? ", loaded one a push, and only the spent come out"
                     : !s.reloadBreechChambers ? ", and bBreechChambers is off: all out and in at once" : std::format(", but it holds {}: all out and in at once", g_capacity));
+            // bHammers: a single-action revolver on sHammerWeapons, its hammer found: it falls with each shot and is cocked by hand.
+            const bool hammerListed = s.reloadHammers && OnKeys(s.reloadHammerWeapons, key);
+            g_hammerGun = g_breech && hammerListed && a_parts.hammer;
+            g_hammer = {};
+            g_hammerShots = 0;
+            if (s.reloadLog && hammerListed && g_breech)
+                REX::INFO("reload: '{}': {}", key, g_hammerGun ? "its hammer falls with each shot and is cocked by hand" : "on sHammerWeapons, but no hammer was found (sHammerNode)");
             g_block = g_manual;
             if (s.reloadLog && a_parts.single) REX::INFO("reload: '{}' has a gate, a lever, a bolt and a round{}", key, g_single ? ": single rounds"
                 : !s.reloadSingleRounds ? ", and bSingleRounds is off" : !listed ? ", but isn't on sSingleWeapons" : ", but isn't loaded by hand (see the next line)");
@@ -1006,6 +1037,7 @@ namespace ngvr::reload
                 g_fallChamber = -1;
                 g_openedSpent = false;
                 g_ejectorAge = -1;
+                g_hammer = {};   // drawn again, it's cocked
             } else if (g_breechSettle > 0) {
                 g_breechSettle -= dt;
                 if (count > g_breechLast) {
@@ -1021,6 +1053,12 @@ namespace ngvr::reload
                 return;
             }
             g_zeroed = 0;
+            // bHammers: a shot, fewer loaded with it shut, lets the hammer fall. setCount's changes aren't shots: they set g_said too.
+            if (g_hammerGun && count < g_said && g_breechState.phase == BreechPhase::Closed) {
+                HammerFell(g_hammer);
+                ++g_hammerShots;
+                if (s.reloadLog) REX::INFO("reload: the hammer down, from {} to {}: shot {}", g_said, count, g_hammerShots);
+            }
             if (count != g_said) {
                 if (s.reloadLog) REX::INFO("reload: count {} to {}", g_said, count);
                 g_said = count;
@@ -1136,16 +1174,58 @@ namespace ngvr::reload
                 REX::INFO("reload: the load clear of the gun after {:.3f} s", g_fall.age);
             if (g_fall.active && g_fall.age > s.reloadDropSeconds) g_fall.active = false;
 
-            const bool withhold = g_breechState.phase != BreechPhase::Closed;
+            // [Reload] bHammers, the user's NVVR design (Cock in nvvr-hands/src/Magazine.cpp): after a shot the hammer's down and the trigger
+            // only clicks; the left grip within fHammerReachCm of its pivot takes it, and drawn fHammerPullCm back or down, it's cocked. Not
+            // while it's open. How far it falls is the game's own, once its fire animation has shown it; sHammerTurn until then.
+            HammerFall fall;
+            bool hammerWants = false;
+            const m::Vec3 palm = hands::Apply(left, { s.reloadPalm, 0, 0 });
+            const m::Vec3 hammerAt = hands::Apply(gunFrame, parts.hammerOn.t);
+            const float toHammer = m::Length(m::Sub(palm, hammerAt));
+            if (g_hammerGun) {
+                HammerFall seen;
+                { std::scoped_lock l(g_mutex); seen = g_hammerSeen; }
+                auto& known = g_hammerFall[g_form];
+                if (seen.serial == static_cast<std::uint32_t>(g_serial) && seen.degrees >= 10 && seen.degrees > known.degrees + 1) {
+                    known = seen;
+                    REX::INFO("reload: the game's animation drops this hammer {:.0f} degrees about ({:.2f} {:.2f} {:.2f}) of its own", known.degrees, known.axis.x, known.axis.y, known.axis.z);
+                }
+                if (known.degrees >= 10) fall = known;
+                else if (!ParseHammerTurn(s.reloadHammerTurn, fall.axis, fall.degrees)) fall.degrees = 0;
+            }
+            if (g_hammerGun && fall.degrees > 0) {
+                const bool atHammer = toHammer <= s.reloadHammerReachCm * kUnitsPerCm && g_breechState.phase == BreechPhase::Closed;
+                if (!g_hammer.held) g_hammerGrab = handInGun;
+                const bool wasDown = !g_hammer.cocked;
+                const HammerStep hs = StepHammer(g_hammer, gripPressed, grip, atHammer, HammerAlong(handInGun, g_hammerGrab), s.reloadHammerPullCm * kUnitsPerCm);
+                if (hs.grabbed) {
+                    Pulse(0, 0.5f);
+                    REX::INFO("reload: the hammer taken, {:.1f} cm from it", toHammer / kUnitsPerCm);
+                } else if (gripPressed && wasDown && !g_hammer.held && toHammer <= 3 * s.reloadHammerReachCm * kUnitsPerCm)
+                    REX::INFO("reload: the grip missed the hammer, {:.1f} cm from it (it's taken within {:.0f})", toHammer / kUnitsPerCm, s.reloadHammerReachCm);
+                if (hs.cocked) {
+                    if (const std::uint32_t sound = FormOf(s.reloadHammerSound); sound != 0) Play(sound);
+                    else Play(g_sounds.boltClose);
+                    Pulse(0, 0.7f);
+                    Pulse(1, 0.7f);
+                    REX::INFO("reload: the hammer cocked: ready to fire");
+                }
+                if (hs.letGo) REX::INFO("reload: the hammer let go, {}", g_hammer.cocked ? "cocked" : "short of cocked: down again");
+                hammerWants = g_hammer.held || (atHammer && !g_hammer.cocked);
+            } else g_hammer = {};
+            const bool hammerDown = !g_hammer.cocked && count > 0;
+            const bool withhold = g_breechState.phase != BreechPhase::Closed || hammerDown;
             g_withholdTrigger = withhold;
-            {   // The trigger while it's open: the game's own click for a gun with nothing to fire.
-                static bool s_was = false;
+            {   // The trigger while it's open, or the hammer's down: the game's own click for a gun with nothing to fire. Not the press that
+                // fired the shot that let the hammer fall.
+                static bool s_was = false, s_withheldWas = false;
                 const bool pulled = (frame.hand[s.controlHand[0]].buttons & kTrigger) != 0;
-                if (withhold && pulled && !s_was) {
+                if (withhold && s_withheldWas && pulled && !s_was) {
                     if (const auto gun = EquippedGun(player); gun.instance) Play(gun.instance->attackFailSound);
-                    if (s.reloadLog) REX::INFO("reload: the trigger with the breech open");
+                    if (s.reloadLog) REX::INFO("reload: the trigger with {}", g_breechState.phase != BreechPhase::Closed ? "the breech open" : "the hammer down");
                 }
                 s_was = pulled;
+                s_withheldWas = withhold;
             }
 
             // A learned ejector pushes out and back as the load's thrown out, over fBreechEjectorSeconds: out in the first half, back in the second.
@@ -1158,6 +1238,11 @@ namespace ngvr::reload
             }
             Wanted out;
             out.ejector = ejector;
+            out.hammerByHand = g_hammerGun && fall.degrees > 0;
+            out.hammerShare = g_hammer.share;
+            out.hammerAxis = fall.axis;
+            out.hammerDegrees = fall.degrees;
+            out.hammerShots = g_hammerShots;
             out.breech = g_opening.degrees * g_breechShare;
             out.breechAxis = g_opening.about;
             out.breechShift = m::Scale(g_opening.shift, g_breechShare);
@@ -1189,7 +1274,7 @@ namespace ngvr::reload
             }
             Publish(out);
 
-            const bool wants = g_breechState.phase == BreechPhase::Held
+            const bool wants = g_breechState.phase == BreechPhase::Held || hammerWants
                 || (g_breechState.phase == BreechPhase::Open && !grab::Holding(0) && atShoulder && count < g_capacity && carriedNow() > count);
             g_owns = OwnsGrip(wants, grip, g_latched);
             g_breechLast = static_cast<int>(player->GetCurrentAmmoCount(index));
@@ -1206,6 +1291,13 @@ namespace ngvr::reload
                     hands::FromHead toPlace;
                     if (hands::GameMoveFromHead(m::Sub(onOpenerAt(placeOn, 1).t, held.t), toPlace))
                         REX::INFO("reload:   for the left controller: the load's place at {:.1f} right, {:.1f} up, {:.1f} forward of the head", fromRight + toPlace.right, fromUp + toPlace.up, fromForward + toPlace.forward);
+                    // And where it would put the palm on the hammer.
+                    if (g_hammerGun) {
+                        hands::FromHead toHammerFrom;
+                        if (hands::GameMoveFromHead(m::Sub(hammerAt, palm), toHammerFrom))
+                            REX::INFO("reload:   the hammer {}{}, {:.1f} cm from the palm; for the left controller: at {:.1f} right, {:.1f} up, {:.1f} forward of the head", g_hammer.cocked ? "cocked" : "down",
+                                g_hammer.held ? std::format(", held {:.2f} back", g_hammer.share) : std::string(), toHammer / kUnitsPerCm, fromRight + toHammerFrom.right, fromUp + toHammerFrom.up, fromForward + toHammerFrom.forward);
+                    }
                 }
             }
             return;
@@ -1587,6 +1679,14 @@ namespace ngvr::reload
         static std::vector<RoundShape> s_openerShapes, s_loadShapes;
         static int s_chambers = 1;
         static m::Vec3 s_ejectorPush;   // a learned ejector's push, on the opener's frame
+        // bHammers: the hammer's node and its rest, cocked; what this last wrote to it; and the game's fall watched after each shot, its widest.
+        static RE::NiAVObject* s_hammer = nullptr;
+        static RE::NiTransform s_hammerRest, s_hammerWritten;
+        static bool s_hammerWrote = false, s_hammerMoved = false;
+        static std::uint32_t s_hammerShots = 0;
+        static float s_hammerWidest = 0, s_hammerPublished = 0;
+        static m::Vec3 s_hammerWidestAxis{ 1, 0, 0 };
+        static std::chrono::steady_clock::time_point s_hammerShotAt;
         // bLearnBreeches: the gun's plugin|id and name, and each node under it as the game's reload moves it, from the reload's start.
         struct Watched
         {
@@ -1613,6 +1713,10 @@ namespace ngvr::reload
             s_single = s_leverMoved = false;
             s_breech = s_breechMoved = false;
             s_opener = nullptr;
+            s_hammer = nullptr;
+            s_hammerWrote = s_hammerMoved = false;
+            s_hammerShots = 0;
+            s_hammerWidest = s_hammerPublished = 0;
             s_openerShapes.clear();
             s_loadShapes.clear();
             s_key.clear();
@@ -1638,23 +1742,29 @@ namespace ngvr::reload
         // Measured at rest: not while the gun's being drawn or put away, nor while an animation moves WeaponMagazine. Equipped again from the
         // console with the weapon out, the double-barrel was measured 0.08 s in, its barrels at (-5.7 4.5 3.0) on the gun and its shells on
         // one spot (runs ch9, ch10), as the .44's equip animation has its crane (rm3), with the weapon state drawn all along. The frames
-        // count again from when the state's settled and that node has stopped.
+        // count again from when the state's settled and that node has stopped. With bHammers, the hammer's node too: its rest is taken then,
+        // and the .44's was still a degree short of it at the end of the equip animation (run cm2).
         if (s_frames > 0) {
             static bool s_waiting = false;
-            static RE::NiTransform s_was;
-            static std::uint32_t s_wasFor = 0;
+            static RE::NiTransform s_was[2];
+            static std::uint32_t s_wasFor[2]{};
             auto* const player = RE::PlayerCharacter::GetSingleton();
             const auto state = player ? player->weaponState : RE::WEAPON_STATE::kSheathed;
             bool moving = state != RE::WEAPON_STATE::kSheathed && state != RE::WEAPON_STATE::kDrawn;
             static const RE::BSFixedString s_watchName{ "WeaponMagazine" };
-            if (const auto* const watched = a_held->GetObjectByName(s_watchName)) {
+            const RE::BSFixedString hammerName{ s.reloadHammers && !s.reloadHammerNode.empty() ? s.reloadHammerNode.c_str() : "WeaponMagazine" };
+            const RE::BSFixedString* const names[2]{ &s_watchName, &hammerName };
+            for (int i = 0; i < 2; ++i) {
+                const auto* const watched = a_held->GetObjectByName(*names[i]);
+                if (!watched) continue;
                 const auto& l = watched->local;
-                float off = std::fabs(l.translate.x - s_was.translate.x) + std::fabs(l.translate.y - s_was.translate.y) + std::fabs(l.translate.z - s_was.translate.z);
+                const auto& was = s_was[i];
+                float off = std::fabs(l.translate.x - was.translate.x) + std::fabs(l.translate.y - was.translate.y) + std::fabs(l.translate.z - was.translate.z);
                 for (int r = 0; r < 3; ++r)
-                    off += std::fabs(l.rotate.entry[r].x - s_was.rotate.entry[r].x) + std::fabs(l.rotate.entry[r].y - s_was.rotate.entry[r].y) + std::fabs(l.rotate.entry[r].z - s_was.rotate.entry[r].z);
-                if (s_wasFor != s_serial || off > 0.01f) moving = true;
-                s_was = l;
-                s_wasFor = s_serial;
+                    off += std::fabs(l.rotate.entry[r].x - was.rotate.entry[r].x) + std::fabs(l.rotate.entry[r].y - was.rotate.entry[r].y) + std::fabs(l.rotate.entry[r].z - was.rotate.entry[r].z);
+                if (s_wasFor[i] != s_serial || off > 0.01f) moving = true;
+                s_was[i] = l;
+                s_wasFor[i] = s_serial;
             }
             if (moving) {
                 if (s.reloadLog && !s_waiting) REX::INFO("reload: '{}': waiting to measure until it's still (weapon state {})", a_held->name.c_str(), static_cast<int>(state));
@@ -1743,6 +1853,40 @@ namespace ngvr::reload
                             s_ejectorPush = record.push;
                             if (s.reloadLog) REX::INFO("reload:   the ejector '{}': {} shapes on it, pushed ({:.2f} {:.2f} {:.2f}) on the opener", record.ejector, marked, record.push.x, record.push.y, record.push.z);
                         } else if (s.reloadLog) REX::INFO("reload:   the ejector '{}' isn't on the opener", record.ejector);
+                    }
+                    // bHammers: a gun on sHammerWeapons, its hammer: sHammerNode, or the node holding a shape with "Hammer" in its name. As it
+                    // sits now, at rest, it's cocked (runs cm1, cm2).
+                    if (s.reloadHammers && OnKeys(s.reloadHammerWeapons, key)) {
+                        RE::NiAVObject* hammer = s.reloadHammerNode.empty() ? nullptr : a_held->GetObjectByName(RE::BSFixedString{ s.reloadHammerNode.c_str() });
+                        const char* how = "sHammerNode";
+                        if (!hammer) {
+                            const auto find = [&](auto&& self, RE::NiAVObject* a_node, int a_depth) -> RE::NiAVObject* {
+                                if (!a_node || a_depth > 12) return nullptr;
+                                if (a_node->IsGeometry()) return NameHasAny(a_node->name.c_str(), "Hammer") ? a_node->parent : nullptr;
+                                if (auto* const node = a_node->IsNode())
+                                    for (auto& child : node->children)
+                                        if (auto* const found = self(self, child.get(), a_depth + 1)) return found;
+                                return nullptr;
+                            };
+                            hammer = find(find, a_held, 0);
+                            how = "its shape's name";
+                        }
+                        if (hammer && hammer != a_held && hammer->parent) {
+                            s_hammer = hammer;
+                            s_hammerRest = hammer->local;
+                            parts.hammer = true;
+                            parts.hammerOn = chainOf(hammer);
+                            if (s.reloadLog) {
+                                std::vector<RoundShape> on;
+                                CollectShapes(hammer, hammer, on);
+                                std::string names;
+                                for (const auto& r : on) names += std::format("{}'{}'", names.empty() ? "" : ", ", r.node->name.c_str());
+                                const auto& l = hammer->local;
+                                REX::INFO("reload:   the hammer '{}', by {}, with {}: on the gun at ({:.2f} {:.2f} {:.2f}), its local ({:.3f} {:.3f} {:.3f}) rows ({:.3f} {:.3f} {:.3f}) ({:.3f} {:.3f} {:.3f}) ({:.3f} {:.3f} {:.3f})",
+                                    hammer->name.c_str(), how, names.empty() ? "no shapes" : names, parts.hammerOn.t.x, parts.hammerOn.t.y, parts.hammerOn.t.z, l.translate.x, l.translate.y, l.translate.z,
+                                    l.rotate.entry[0].x, l.rotate.entry[0].y, l.rotate.entry[0].z, l.rotate.entry[1].x, l.rotate.entry[1].y, l.rotate.entry[1].z, l.rotate.entry[2].x, l.rotate.entry[2].y, l.rotate.entry[2].z);
+                            }
+                        } else if (s.reloadLog) REX::INFO("reload:   on sHammerWeapons, but no hammer: no '{}', nor a shape named with Hammer", s.reloadHammerNode);
                     }
                     // Held, and found in the gun, by its middle; and in chambers, by where each shape's box is on the opener.
                     shape::Box box;
@@ -2046,6 +2190,45 @@ namespace ngvr::reload
             if (wanted.serial != s_serial) wanted = {};
             g_holdingRound = wanted.magazine == Shown::kHeld;   // the adjust mode moves its hold as a round's
             RE::NiUpdateData data;
+            // bHammers: the hammer as the game thread has it, drawn every frame while it's cocked by hand, over the game's own thumbing of it.
+            // And how far the game's fire animation drops it: its widest turn from rest in the second after each shot, read in a frame the game
+            // wrote it (it differs from what this wrote last), as bWorkBolt learns the bolt's. Given to the game thread as that second ends.
+            if (s_hammer && s_hammer->parent) {
+                const auto now = std::chrono::steady_clock::now();
+                if (wanted.hammerShots != s_hammerShots) {
+                    s_hammerShots = wanted.hammerShots;
+                    s_hammerShotAt = now;
+                }
+                const bool watching = s_hammerShots > 0 && now - s_hammerShotAt < std::chrono::seconds(1);
+                if (watching && (!s_hammerWrote || std::memcmp(&s_hammer->local, &s_hammerWritten, sizeof s_hammerWritten) != 0)) {
+                    const Xform d = hands::Compose(hands::Inverse(hands::ToXform(s_hammerRest)), hands::ToXform(s_hammer->local));
+                    m::Vec3 axis;
+                    if (const float turned = AxisOfTurn(d.r, axis); turned <= 120 && turned > s_hammerWidest) {
+                        s_hammerWidest = turned;
+                        s_hammerWidestAxis = axis;
+                    }
+                }
+                if (!watching && s_hammerWidest > s_hammerPublished) {
+                    s_hammerPublished = s_hammerWidest;
+                    std::scoped_lock l(g_mutex);
+                    g_hammerSeen = { s_hammerWidestAxis, s_hammerWidest, s_serial };
+                }
+                if (wanted.hammerByHand) {
+                    Xform l = hands::ToXform(s_hammerRest);
+                    l.r = m::Mul(l.r, AxisTurn(wanted.hammerAxis, wanted.hammerDegrees * (1 - std::clamp(wanted.hammerShare, 0.0f, 1.0f))));
+                    hands::FromXform(l, s_hammer->local);
+                    s_hammer->UpdateDownwardPass(data, 0);
+                    s_hammerWritten = s_hammer->local;
+                    s_hammerWrote = s_hammerMoved = true;
+                } else {
+                    s_hammerWrote = false;
+                    if (s_hammerMoved) {
+                        s_hammerMoved = false;
+                        s_hammer->local = s_hammerRest;
+                        s_hammer->UpdateDownwardPass(data, 0);
+                    }
+                }
+            }
             const std::uint8_t allChambers = static_cast<std::uint8_t>((1u << std::clamp(s_chambers, 1, kMaxChambers)) - 1u);
             if (wanted.breech == 0 && wanted.magazine == Shown::kInPlace && (wanted.chambersIn & allChambers) == allChambers && (wanted.chambersSpent & allChambers) == 0 && wanted.ejector == 0) {
                 if (s_breechMoved) {

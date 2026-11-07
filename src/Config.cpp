@@ -351,6 +351,13 @@ namespace ngvr
             s.reloadBreechChamberGap = std::clamp(r.getFloat("Reload", "fBreechChamberGap", s.reloadBreechChamberGap), 0.0f, 10.0f);
             s.reloadBreechChambers = r.getBool("Reload", "bBreechChambers", s.reloadBreechChambers);
             s.reloadBreechEjectorSeconds = std::clamp(r.getFloat("Reload", "fBreechEjectorSeconds", s.reloadBreechEjectorSeconds), 0.0f, 5.0f);
+            s.reloadHammers = r.getBool("Reload", "bHammers", s.reloadHammers);
+            s.reloadHammerWeapons = r.getString("Reload", "sHammerWeapons", s.reloadHammerWeapons);
+            s.reloadHammerNode = r.getString("Reload", "sHammerNode", s.reloadHammerNode);
+            s.reloadHammerTurn = r.getString("Reload", "sHammerTurn", s.reloadHammerTurn);
+            s.reloadHammerReachCm = std::clamp(r.getFloat("Reload", "fHammerReachCm", s.reloadHammerReachCm), 1.0f, 50.0f);
+            s.reloadHammerPullCm = std::clamp(r.getFloat("Reload", "fHammerPullCm", s.reloadHammerPullCm), 0.5f, 20.0f);
+            s.reloadHammerSound = r.getString("Reload", "sHammerSound", s.reloadHammerSound);
             s.reloadLearnBreeches = r.getBool("Reload", "bLearnBreeches", s.reloadLearnBreeches);
             s.reloadLearnSeconds = std::clamp(r.getFloat("Reload", "fLearnSeconds", s.reloadLearnSeconds), 1.0f, 30.0f);
             s.reloadLearnTurnDegrees = std::clamp(r.getFloat("Reload", "fLearnTurnDegrees", s.reloadLearnTurnDegrees), 5.0f, 170.0f);

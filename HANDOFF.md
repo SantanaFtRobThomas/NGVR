@@ -1418,7 +1418,28 @@ NVVR has one more way to work a bolt that NGVR hasn't: with the left hand on the
 
 `lx1` to `lx3` ran without `withini.sh`: their records went into the user's NGVR-Weapons.ini and testrun left the repo's NGVR.ini installed. Both were put back from the reference copies; `lx4` on ran inside it.
 
-**Not done.** The hammer: NVVR cocks a single-action revolver's by hand; the Western's `WeaponExtra1` is still the game's. On a revolver the whole load still falls, as the game's does. Shut with one round left and put away, the gun comes back empty: the count dropping from 1 can't be told from a shot.
+**The hammer by hand** (`bHammers`, off in the repo; 2026-11-08). The user's NVVR design (`StepHammer` in `nvvr-hands/src/MagazineLogic.h`, `Cock` in `Magazine.cpp`): a shot leaves a single-action revolver's hammer down and the trigger only clicks; the left grip within `fHammerReachCm` (12) of its pivot takes it, and drawn `fHammerPullCm` (2) back along the barrel or down, it's cocked, with the gun's bolt home sound (`sHammerSound` blank) and a pulse in both hands. Let go short, it falls back down. NVVR's back and down were FNV's gun frame (-x, -y); here they're the gun's -y and -z (`HammerAlong`).
+
+- *What the game does.* `sLogNodes=WeaponExtra1` on the Western (`cm1`) and the .44 (`cm2`): the hammer rests cocked, turned 45 degrees about its own x (rows (0 .704 .710), (0 -.710 .704)); each shot drops it to straight in 0.24 s, it sits there 0.33 s, and the fire animation's thumb brings it back to 53 and settles at 45. Both guns carry the bolt-action flag (`00400100`, `00600100`), which is what plays that cycle. The .44 is animated the same way, so it can go on `sHammerWeapons`; the default is the Western alone.
+- *Which guns.* `sHammerWeapons` (plugin|id, `dlcnukaworld.esm|0415b3`), opened by `bBreeches`. The hammer is `sHammerNode` (`WeaponExtra1`), or for a gun without that node the node holding a shape with "Hammer" in its name. Its rest is taken at measuring, and the stillness wait now watches it too: the .44's was a degree short at the end of its equip animation (`cm2`).
+- *How far it falls.* The game's own, learned as `bWorkBolt` learns the bolt: for a second after each shot, in each frame the game wrote the node, the turn from rest (`AxisOfTurn`), the widest kept and handed over when the second ends, per form for the session. `sHammerTurn` (`1 0 0 45`, `sBreech`'s turn) is used until then; blank leaves the first shot the game's. A test turns `cm1`'s two matrices into (1 0 0), 45 and back.
+- *Drawn.* Every frame while the gun's cocked by hand, `rest x AxisTurn(axis, degrees x (1 - share))`, so the game's thumbing never shows.
+- *The trigger.* Withheld while the hammer's down and there's a round, with the game's `attackFailSound`. The breech's click now waits for the trigger to have been withheld the frame before, as the bolt's does, so the press that fired the shot never clicks. The grip at a down hammer is the reload's (`OwnsGrip`), not the two-handed hold.
+
+| Run | Gun, setting | What | Result |
+|---|---|---|---|
+| `cm1` | Western, game's | `sLogNodes=WeaponExtra1`, three pulls | as above. QUIT counts from the startup commands, about 6.5 s before fake time 0, so the third pull was after it quit |
+| `cm2` | .44, game's | the same, two pulls | the same motion |
+| `cm3` | Western, on | finding the hammer | "the hammer 'WeaponExtra1', by sHammerNode, with '44MagnumHammer:0'"; the left controller's place for it logged |
+| `cm4` | Western, on | pulls at 19 and 20.5, the left hand to the hammer, 1 cm then 4 cm down, a pull at 24.5 | the 19 s pull didn't fire (nothing withheld, no "prepare launch"; see below); the 20.5 one did, the hammer down; taken 0.1 cm from it; 0.38 back; cocked at 4 cm; let go cocked; fired at 24.5 and down again. The learned fall 45 about (1 0 0) |
+| `cm5` | Western, off | `cm4`'s path | fired at 19, 20.5 and 24.5. Pixels at 21.4 s, both runs a shot at 20.5 and the game's thumb raised: down in `cm4`, cocked in `cm5`; the same at 25.6 s (`shots/dumps/cm4/hammer-on-against-off.png`) |
+| `cm6` | Western, on | a shot, two pulls with it down, cocked by hand, a shot, a pull | fired at 19; 20.5 and 21.8 "the trigger with the hammer down" with sound 1DACD and no shot; taken, cocked, let go; fired at 25.5; 27.2 withheld |
+| `cm7` | Western, on | the learned fall handed over once; meant to let it go short | one line, "drops this hammer 45 degrees about (1.00 0 0)", 1 s after the shot. The 19 s pull missed again, so the let-go came before any shot; the hammer taken 1.0 cm from it, cocked 3 cm on, fired at 25.5 |
+| `cm8` | Western, on | a shot, a pull, drawn 1 cm and let go, a pull, taken again and cocked, a shot | fired at 19; 20.5 withheld; taken 0.1 cm from it, 0.39 back at 1 cm (the gun's tipped, so 1 cm down the head is 0.78 down the gun); "let go, short of cocked: down again"; 23.5 withheld; taken 1.0 cm from it, cocked; fired at 26.5 |
+
+*The missed first pull.* Of 82 runs in `shots/dumps` with a pull at 19 s and a shot, 9 fired first at a later pull: `bx1`, `bx2`, `bx6`, `ch3`, `ch5` (revolvers, before the hammer), `be4`, `rm1`, and `cm4`, `cm7`. The game never starts the shot ("prepare launch" isn't logged) and nothing is withheld, so it's the game's, mostly with the revolvers, and not the hammer's.
+
+**Not done.** On a revolver the whole load still falls, as the game's does. Shut with one round left and put away, the gun comes back empty: the count dropping from 1 can't be told from a shot. The hammer's learned fall isn't saved; each session's first shot of a gun uses `sHammerTurn`. No cock sound of the game's own was found in `Fallout4.esm`'s names, so it's the gun's bolt home sound.
 
 ### Laser sight (phase 6, `Sight.cpp`, `[Sight]`)
 
