@@ -19,6 +19,12 @@ namespace ngvr::borrow
         const float* viewProj = nullptr;
         const float* proj = nullptr;
         const float* pos = nullptr;
+        // What the game works the motion vectors out from: this frame's view-projection with its position, and the eye's last frame's
+        // with its. Optional: without them the right eye's borrowed motion vectors are the left eye's, uncorrected.
+        const float* current = nullptr;
+        const float* posNow = nullptr;
+        const float* previous = nullptr;
+        const float* posThen = nullptr;
     };
 
     bool Init(ID3D11Device* a_device);   // compiles the shaders; false (and logs) if it can't

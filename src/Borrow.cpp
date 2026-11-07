@@ -20,6 +20,11 @@ cbuffer Borrow : register(b0)
     float4 opts;             // x: depth under this is the first person; y: crack tolerance; z: the tint's alpha; w: crack width in pixels
     int4   zone;             // x, y: added to the left eye's first person's leftmost and rightmost columns; z: rows either side
     float4 projR;            // the right eye's P22, P32 and P23, for distances
+    float4 cr0, cr1, cr2, cr3;   // the right eye's clip space to where the motion vectors put a point now, in the right eye
+    float4 pr0, pr1, pr2, pr3;   // and a frame ago
+    float4 cl0, cl1, cl2, cl3;   // the same for the left eye
+    float4 pl0, pl1, pl2, pl3;
+    float4 motionFix;            // x: 1 to correct the left eye's motion vectors for the right eye
 };
 
 Texture2D<float>  leftDepth  : register(t0);
@@ -120,8 +125,13 @@ Texture2D<float4> leftMotion : register(t5);
 SamplerState      smooth     : register(s0);
 SamplerState      nearest    : register(s1);
 
+float2 Uv(float4 c) { return float2(c.x / c.w + 1, 1 - c.y / c.w) * 0.5; }
+
 // Each borrowed pixel back to where the left eye saw it: its colour there, blended between the four nearest, and its motion, the nearest's,
 // so motion isn't mixed across an edge. And the depth it was borrowed at, for image-space and DLSS.
+// The left eye's motion vector is where the point was a frame ago less where it is, in the left eye. The right eye's differs where the eyes
+// moving apart in the world shows: a near point when the head moves. So the camera's share of each is worked out for the point, and the
+// right's put in place of the left's; what the point itself did (a walking NPC) stays as the left eye saw it.
 struct ComposeOut { float4 colour : SV_Target0; float4 motion : SV_Target1; float depth : SV_Depth; };
 ComposeOut PSCompose(float4 pos : SV_Position)
 {
@@ -133,6 +143,12 @@ ComposeOut PSCompose(float4 pos : SV_Position)
     ComposeOut o;
     o.colour = leftColour.SampleLevel(smooth, uv, 0);
     o.motion = leftMotion.SampleLevel(nearest, uv, 0);
+    if (motionFix.x > 0) {
+        float4 nowR = Mul(c, cr0, cr1, cr2, cr3), thenR = Mul(c, pr0, pr1, pr2, pr3);
+        float4 nowL = Mul(c, cl0, cl1, cl2, cl3), thenL = Mul(c, pl0, pl1, pl2, pl3);
+        if (min(min(nowR.w, thenR.w), min(nowL.w, thenL.w)) > 1e-6)
+            o.motion.xy += (Uv(thenR) - Uv(nowR)) - (Uv(thenL) - Uv(nowL));
+    }
     o.depth = d;
     return o;
 }
@@ -152,6 +168,8 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
             float opts[4];
             int   zone[4];
             float projR[4];
+            float nowR[16], thenR[16], nowL[16], thenL[16];
+            float motionFix[4];
         };
         static_assert(sizeof(Constants) % 16 == 0);
 
@@ -206,6 +224,8 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         GameView g_colourView, g_motionView, g_depthView;
 
         float    g_leftViewProj[16]{}, g_leftProj[16]{}, g_leftPos[3]{};
+        float    g_leftNow[16]{}, g_leftThen[16]{}, g_leftPosNow[3]{}, g_leftPosThen[3]{};
+        bool     g_leftHistory = false;   // the four above were given
         bool     g_haveLeft = false;
         bool     g_maskedThisEye = false;
         ZoneInfo g_zoneInfo;
@@ -515,6 +535,13 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         std::memcpy(g_leftViewProj, a_left.viewProj, sizeof g_leftViewProj);
         std::memcpy(g_leftProj, a_left.proj, sizeof g_leftProj);
         std::memcpy(g_leftPos, a_left.pos, sizeof g_leftPos);
+        g_leftHistory = a_left.current && a_left.previous && a_left.posNow && a_left.posThen;
+        if (g_leftHistory) {
+            std::memcpy(g_leftNow, a_left.current, sizeof g_leftNow);
+            std::memcpy(g_leftThen, a_left.previous, sizeof g_leftThen);
+            std::memcpy(g_leftPosNow, a_left.posNow, sizeof g_leftPosNow);
+            std::memcpy(g_leftPosThen, a_left.posThen, sizeof g_leftPosThen);
+        }
         g_haveLeft = true;
     }
 
@@ -547,6 +574,15 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         c.opts[0] = s.borrowFirstPersonDepth; c.opts[1] = s.borrowCrackTolerance; c.opts[2] = 0.6f; c.opts[3] = static_cast<float>(s.borrowCrackWidth);
         c.zone[0] = zone.left; c.zone[1] = zone.right; c.zone[2] = zone.rows;
         c.projR[0] = a_right.proj[10]; c.projR[1] = a_right.proj[14]; c.projR[2] = a_right.proj[11];
+        // [Stereo] bBorrowMotionFix: from the right eye's clip space to each eye's now and a frame ago, as the motion vectors are made.
+        if (s.borrowMotionFix && g_leftHistory && a_right.current && a_right.previous && a_right.posNow && a_right.posThen) {
+            Mat4 nowR{}, thenR{}, nowL{}, thenL{};
+            if (EyeToEye(a_right.viewProj, a_right.pos, a_right.current, a_right.posNow, nowR) && EyeToEye(a_right.viewProj, a_right.pos, a_right.previous, a_right.posThen, thenR) &&
+                EyeToEye(a_right.viewProj, a_right.pos, g_leftNow, g_leftPosNow, nowL) && EyeToEye(a_right.viewProj, a_right.pos, g_leftThen, g_leftPosThen, thenL)) {
+                ToFloats(nowR, c.nowR); ToFloats(thenR, c.thenR); ToFloats(nowL, c.nowL); ToFloats(thenL, c.thenL);
+                c.motionFix[0] = 1.0f;
+            }
+        }
         D3D11_MAPPED_SUBRESOURCE m{};
         if (FAILED(a_ctx->Map(g_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) return false;
         std::memcpy(m.pData, &c, sizeof c);

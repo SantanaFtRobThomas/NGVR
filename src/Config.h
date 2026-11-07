@@ -65,6 +65,7 @@ namespace ngvr
         float       borrowFirstPersonDepth = 0.01f;   // [Stereo] depth under this is the first person, which the right eye always draws for itself
         float       borrowFirstPersonNear = 0.1f;     // [Stereo] metres: the nearest the first person comes to the eyes
         int         borrowMargin = 16;     // [Stereo] pixels added round the first person's zone
+        bool        borrowMotionFix = true; // [Stereo] the borrowed pixels' motion vectors corrected from the left eye's to the right eye's
         int         borrowCrackWidth = 1;  // [Stereo] gaps this many pixels wide between borrowed pixels on one surface are borrowed too
         float       borrowCrackTolerance = 0.02f;   // [Stereo] how far apart in depth, as a share, a gap's two sides can be and be one surface
         bool        borrowShowMask = false; // [Debug] the right eye's borrowed pixels tinted magenta

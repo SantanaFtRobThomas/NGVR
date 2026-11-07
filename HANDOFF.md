@@ -1454,6 +1454,19 @@ At the user's own settings, DLAA at the same eye, so a 3149x3432 render with `fS
 - **No halo where drawn meets borrowed**, despite depth 0 in borrowed pixels during s4130's dispatches. Across the zone's top edge, the signed difference by row is flat, -0.5 to -1.2 on both sides.
 - In a head-yaw sweep, ±30° at 60°/s (`tools/t/headsweep.py yaw`, runs `borrowF` and `borrowG`), DLSS Quality's right eye shows no trails or ghosting on the tree or the houses.
 
+**The borrowed pixels' motion vectors (`[Stereo] bBorrowMotionFix`, on).** The user, 2026-11-07, on F10s taken while moving: "when moving fast, something feels wrong to me. I can't tell if it's the borrowing, or maybe if it's the video artifacting". The right eye's near road showed streaks the left eye didn't, in the window's picture too, which is before the encoder. The compose copied the left eye's vector, which is right for a turn (both eyes turn alike) and wrong for a near point when the head moves: the eyes see it move by different amounts. Now each borrowed pixel gets the left eye's vector less the share the left eye's own camera move gave that point, plus the right eye's share. Each eye's this-frame and last-frame view-projection and position are in the camera entry (+0x150 with +0x21c, +0x190 with +0x228; `HookedShiftCameras` keeps them per eye). What the point did itself, such as an NPC walking, stays as the left eye saw it.
+
+`tools/mvcheck.py` measures it from a `bDumpDepth` dump, which now also writes each eye's motion vectors (`eyeN-motion.raw`) and those matrices. Fake headset, Sanctuary, DLAA at 1307x1307, about 145 fps, running forward with the head 35° down, the first person left out. Pixels in px:
+
+| Run | What | All | Under 2 m | 2 to 5 m | 5 to 20 m |
+|---|---|---|---|---|---|
+| `mvA`, borrowing off | the left eye's copy against the right eye's own | 0.221 | 0.561 | 0.141 | 0.018 |
+| `mvA`, borrowing off | corrected against the right eye's own | 0.021 | 0.064 | 0.004 | 0.001 |
+| `mvB`, borrowing, fix on | borrowed pixels against the corrected sum | 0.001 | 0.006 | 0.002 | 0.000 |
+| `mvC`, borrowing, fix off | borrowed pixels against the left eye's copy | 0.000 | 0.000 | 0.000 | 0.000 |
+
+So the shader does what the sum does, and the sum is about ten times nearer the game's own right-eye vectors. At the user's 2144-wide eye and 72 fps the copy's error near the feet scales to about 1 px a frame running, more sprinting (inferred). The camera-only prediction is itself 0.56 px off the game's own vectors under 2 m, the same in both eyes, so it cancels in the difference; not chased. Not known: whether it's what the user felt. DLAA can also ghost in both eyes, and the right eye stays about 10% softer from the bilinear resample.
+
 Open: the drawn still pixels' 1.89% over 8, against the left eye's 0%. Likely the coarse mask calling edge pixels drawn, not explained. The next pair of runs, with the mask full size, settles it.
 
 Not done or not measured:

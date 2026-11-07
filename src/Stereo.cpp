@@ -372,10 +372,31 @@ namespace ngvr
             put("proj", 0x90, 16);
             put("viewproj", 0x110, 16);
             put("pos", 0x210, 12);
+            put("current", 0x150, 16);    // what the motion vectors are worked out from: this frame's, with the second position in "pos"
+            put("previous", 0x190, 16);   // and the eye's last frame's, with the third
             put("up", 0x20, 3);
             put("right", 0x30, 3);
             put("forward", 0x40, 3);
             t << std::format("colour {}x{} depth {}x{} format {} slot {}\n", c.Width, c.Height, mainDesc.Width, mainDesc.Height, static_cast<int>(mainDesc.Format), mainSlot);
+            // The motion vectors ([DLSS] iMotionTarget) as they are now, after any borrowing composed into them (eyeN-motion.raw: "NGM1", width,
+            // height and DXGI format as uint32, then each pixel's bytes as stored, row by row from the top). For tools/mvcheck.py.
+            const int motionSlot = GetSettings().dlssMotionTarget;
+            auto* const motion = motionSlot >= 0 && motionSlot < 101 ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[motionSlot].texture) : nullptr;
+            D3D11_TEXTURE2D_DESC md{};
+            if (motion) motion->GetDesc(&md);
+            if (!motion || md.Format != DXGI_FORMAT_R16G16_FLOAT) { REX::WARN("stereo: depth dump: eye {}: no R16G16_FLOAT motion target in slot {}", a_eye, motionSlot); return; }
+            auto* const staging = CloneLike(motion, 0, D3D11_USAGE_STAGING, D3D11_CPU_ACCESS_READ);
+            if (!staging) return;
+            g_context->CopyResource(staging, motion);
+            D3D11_MAPPED_SUBRESOURCE m{};
+            if (SUCCEEDED(g_context->Map(staging, 0, D3D11_MAP_READ, 0, &m))) {
+                std::ofstream mf(dir / std::format("eye{}-motion.raw", a_eye), std::ios::binary);
+                const std::uint32_t mhead[4]{ 0x314d474e, md.Width, md.Height, static_cast<std::uint32_t>(md.Format) };   // "NGM1"
+                mf.write(reinterpret_cast<const char*>(mhead), sizeof mhead);
+                for (UINT y = 0; y < md.Height; ++y) mf.write(static_cast<const char*>(m.pData) + static_cast<std::size_t>(y) * m.RowPitch, static_cast<std::streamsize>(md.Width) * 4);
+                g_context->Unmap(staging, 0);
+            }
+            staging->Release();
         }
 
         void CopyWorldTargetTo(ID3D11Texture2D*& a_dst, bool& a_valid, int a_eyeIndex)
@@ -546,7 +567,11 @@ namespace ngvr
             char* e = camera ? CameraEntry(camera, true) : nullptr;
             if (!e && camera) e = CameraEntry(camera, false);
             if (!e) return {};
-            return { reinterpret_cast<const float*>(e + 0x110), reinterpret_cast<const float*>(e + 0x90), reinterpret_cast<const float*>(e + 0x210) };
+            // +0x150 and +0x21c: this frame's view-projection and position for the motion vectors; +0x190 and +0x228: the eye's own last
+            // frame's, which HookedShiftCameras keeps per eye.
+            return { reinterpret_cast<const float*>(e + 0x110), reinterpret_cast<const float*>(e + 0x90), reinterpret_cast<const float*>(e + 0x210),
+                     reinterpret_cast<const float*>(e + 0x150), reinterpret_cast<const float*>(e + 0x21c), reinterpret_cast<const float*>(e + 0x190),
+                     reinterpret_cast<const float*>(e + 0x228) };
         }
         bool g_maskThisEye = false;   // the right eye's world render, in a masked window
         int g_maskClears = 0;         // clears of the main depth seen in this eye

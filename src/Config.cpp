@@ -94,6 +94,7 @@ namespace ngvr
             s.borrowFirstPersonNear = std::clamp(r.getFloat("Stereo", "fBorrowFirstPersonNear", s.borrowFirstPersonNear), 0.02f, 10.0f);
             s.borrowMargin = std::clamp(r.getInt("Stereo", "iBorrowMargin", s.borrowMargin), 0, 512);
             s.borrowCrackWidth = std::clamp(r.getInt("Stereo", "iBorrowCrackWidth", s.borrowCrackWidth), 0, 4);
+            s.borrowMotionFix = r.getBool("Stereo", "bBorrowMotionFix", s.borrowMotionFix);
             s.borrowCrackTolerance = std::clamp(r.getFloat("Stereo", "fBorrowCrackTolerance", s.borrowCrackTolerance), 0.0f, 1.0f);
             s.skyOnEye = r.getBool("Stereo", "bSkyOnEye", s.skyOnEye);
             s.cullPerEye = r.getBool("Stereo", "bCullPerEye", s.cullPerEye);
