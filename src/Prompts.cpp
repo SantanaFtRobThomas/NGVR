@@ -143,7 +143,7 @@ namespace ngvr::prompts
         struct MenuHints
         {
             std::vector<Chain>          places;    // the display objects holding hints (a bar, or a header with its own)
-            std::map<std::string, char> written;   // the glyph each icon was given, by place, hint name and which icon
+            std::map<std::string, std::string> written;   // each icon's htmlText as it read after we wrote it, by place, hint name and which icon
             int                         objects = -1;   // display objects the last walk went over; -1 before the first
             Clock::time_point           nextWalk{};
         };
@@ -204,14 +204,15 @@ namespace ngvr::prompts
             const std::string before = html.GetString();
             const Shown shown = ReadShown(before);
             const auto mine = a_menu.written.find(a_key);
-            if (mine != a_menu.written.end() && shown.glyph && shown.text.size() == 1 && shown.text[0] == mine->second) return;
+            if (mine != a_menu.written.end() && before == mine->second) return;
             const char glyph = Wanted(shown, a_s.map, a_s.laserKeys);
             if (!glyph) { if (mine != a_menu.written.end()) a_menu.written.erase(mine); return; }
             double was[4]{}, now[4]{};
             const bool measured = Bounds(holder, a_hint, was);
             const std::string after = WithGlyph(before, glyph, kFont);
             icon.SetMember("htmlText", GV(after.c_str()));
-            a_menu.written[a_key] = glyph;
+            GV back;
+            a_menu.written[a_key] = icon.GetMember("htmlText", &back) && back.IsString() ? std::string(back.GetString()) : after;
             // The label sat right after the old key; it moves by what the icon narrowed or widened.
             GV label, x;
             double shift = 0;
