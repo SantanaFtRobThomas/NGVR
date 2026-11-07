@@ -218,6 +218,13 @@ namespace ngvr
         float       reloadPullReachCm = 15;       // with bPullOut: how near the loose magazine the hand takes it
         bool        reloadLoseDropped = false;    // a magazine's rounds leave the inventory with it, so a dropped one's are lost
         float       reloadEjectSpeed = 1.5f;      // m/s: a magazine let go of the gun slides out along the well, then falls; 0 = straight down
+        bool        reloadSingleRounds = false;   // sSingleWeapons are loaded a round at a time through their gate, and chambered with the lever
+        std::string reloadSingleWeapons = "dlccoast.esm|02c8b0,dlccoast.esm|02f835,dlccoast.esm|04d39b";   // plugin|id: the lever-action rifle
+        std::string reloadGateNode = "WeaponExtra2";            // the loading gate: the lever-action's door
+        std::string reloadLeverNode = "WeaponExtra3";           // the lever, which turns about its origin: the lever-action's guard
+        std::string reloadRoundNode = "WeaponMagazineChild1";   // the round shown in the hand: the lever-action's cartridge
+        float       reloadGateCm = 6;             // how near the gate a held round goes in
+        float       reloadLeverDegrees = 45;      // how far the lever swings down
         float       reloadInsertCm = 11;          // how near the well a magazine seats
         float       reloadPalm = 6;               // units along the hand from the wrist
         float       reloadHeldLiftCm = 0;         // the magazine above the palm

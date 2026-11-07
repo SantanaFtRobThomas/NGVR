@@ -328,6 +328,13 @@ namespace ngvr
             s.reloadPullReachCm = std::max(0.0f, r.getFloat("Reload", "fPullReachCm", s.reloadPullReachCm));
             s.reloadLoseDropped = r.getBool("Reload", "bLoseDropped", s.reloadLoseDropped);
             s.reloadEjectSpeed = std::clamp(r.getFloat("Reload", "fEjectSpeed", s.reloadEjectSpeed), 0.0f, 20.0f);
+            s.reloadSingleRounds = r.getBool("Reload", "bSingleRounds", s.reloadSingleRounds);
+            s.reloadSingleWeapons = r.getString("Reload", "sSingleWeapons", s.reloadSingleWeapons);
+            s.reloadGateNode = r.getString("Reload", "sGateNode", s.reloadGateNode);
+            s.reloadLeverNode = r.getString("Reload", "sLeverNode", s.reloadLeverNode);
+            s.reloadRoundNode = r.getString("Reload", "sRoundNode", s.reloadRoundNode);
+            s.reloadGateCm = std::max(0.0f, r.getFloat("Reload", "fGateCm", s.reloadGateCm));
+            s.reloadLeverDegrees = std::clamp(r.getFloat("Reload", "fLeverDegrees", s.reloadLeverDegrees), 5.0f, 90.0f);
             s.reloadInsertCm = r.getFloat("Reload", "fInsertCm", s.reloadInsertCm);
             s.reloadPalm = r.getFloat("Reload", "fPalmUnits", s.reloadPalm);
             s.reloadHeldLiftCm = r.getFloat("Reload", "fHeldLiftCm", s.reloadHeldLiftCm);

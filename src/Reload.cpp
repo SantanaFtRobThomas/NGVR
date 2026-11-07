@@ -51,6 +51,12 @@ namespace ngvr::reload
             Xform         magazine, bolt;   // on the frame WorldWeapon gives: +y to the muzzle
             float         length = 8;       // the magazine's, from its origin to its bottom, from its bound
             std::shared_ptr<const Geometry> geometry;   // bMeasureShapes: the parts and the magazine as boxes, if they could be had
+            // [Reload] bSingleRounds: a gun with a loading gate, a lever, a bolt and a round, by their node names. On the same frame.
+            bool          single = false;
+            m::Vec3       gate;             // the gate's middle, where a round goes in
+            m::Vec3       leverGrab;        // the lever's middle, where the hand takes it
+            Xform         lever, round;     // the lever as it sits (it turns about its origin), the round as it sits
+            float         leverReach = 1;   // from the lever's origin to its middle, across the turn
         };
 
         // Where the render thread is to put them.
@@ -73,6 +79,16 @@ namespace ngvr::reload
             Xform where = hands::Compose(a_hand, inHand);
             where.t.z += s.reloadHeldLiftCm * kUnitsPerCm;
             return where;
+        }
+
+        // [Reload] bSingleRounds: a round in the hand that isn't the gun's, turned as it would sit in a gun held by that hand, so it points
+        // ahead of it, its origin on the palm (fPalmUnits along the hand). a_onGun: its place on the gun.
+        Xform HeldRound(const Xform& a_hand, const Xform& a_onGun)
+        {
+            const auto& s = GetSettings();
+            Xform inHand = hands::Compose(hands::GunInHand(1 - s.gunHand), a_onGun);
+            inHand.t = { s.reloadPalm, 0, 0 };
+            return hands::Compose(a_hand, inHand);
         }
 
         // The transform from a_node's frame into a_stop's, a_stop being one of its parents.
@@ -142,6 +158,16 @@ namespace ngvr::reload
             const Xform to = ChainTo(shape, a_magazine);
             shape::EachPosition(static_cast<const std::uint8_t*>(vb->data), vb->dataSize, shape->numVertices, shape::LayoutOf(shape->vertexDesc.desc),
                 [&](const m::Vec3& a_p) { a_out.Add(hands::Apply(to, a_p)); });
+        }
+
+        // The middle of the shapes under a_node, on the frame a_chain carries a_node's into; its origin if they can't be read.
+        m::Vec3 MiddleOnGun(RE::NiAVObject* a_node, const Xform& a_chain, shape::Box* a_box = nullptr)
+        {
+            shape::Box box;
+            MeasureMagazine(a_node, a_node, box);
+            if (a_box) *a_box = box;
+            if (box.Empty()) return a_chain.t;
+            return hands::Apply(a_chain, m::Scale(m::Add(box.lo, box.hi), 0.5f));
         }
 
         // Both, or none if either can't be had.
@@ -255,7 +281,8 @@ namespace ngvr::reload
             Xform         falling;    // in the world, or with fallingOnGun on the gun: still in the well, on its way out
             bool          fallingOnGun = false;
             float         pullOffset = 0;   // bPullOut: pulled from the well, PulledBack's offset (either way); 0 once it's out
-            float         pull = 0;   // how far back the slide is, in units
+            float         pull = 0;   // how far back the slide is, in units; a single-round gun's bolt too
+            float         lever = 0;  // bSingleRounds: how far the lever is swung down, 0 to 1
             well::Memory  well;       // bCollide: where the game's thread last had the held magazine against the gun
         };
 
@@ -284,6 +311,7 @@ namespace ngvr::reload
         RE::TESAmmo*  g_ammo = nullptr;
         int           g_capacity = 0;
         bool          g_manual = false;
+        bool          g_single = false;    // bSingleRounds: this gun is loaded a round at a time
         Sounds        g_sounds;
         std::uint32_t g_soundTake = 0;
         bool          g_gripWas = false, g_gripFromHeld = false, g_latched = false;
@@ -375,7 +403,8 @@ namespace ngvr::reload
             if (g_gun.taken > 0 && player && !g_loading) {
                 const int before = g_ammo ? static_cast<int>(player->GetInventoryObjectCount(g_ammo)) : 0;
                 GiveRounds(player, g_gun.taken);
-                REX::INFO("reload: {}: the {} rounds in the magazine out of it put back, carried {} to {}", a_why, g_gun.taken, before,
+                REX::INFO("reload: {}: the {} put back, carried {} to {}", a_why,
+                    g_gun.single ? std::string("round in the hand") : std::format("{} rounds in the magazine out of it", g_gun.taken), before,
                     g_ammo ? static_cast<int>(player->GetInventoryObjectCount(g_ammo)) : 0);
             }
             g_gun.taken = 0;
@@ -413,6 +442,7 @@ namespace ngvr::reload
             g_form = 0;
             g_ammo = nullptr;
             g_manual = false;
+            g_single = false;
             g_slide = {};
             g_fall = {};
             g_tap = {};
@@ -437,10 +467,23 @@ namespace ngvr::reload
             g_capacity = equipped.instance ? equipped.instance->ammoCapacity : 0;
             g_ammo = a_player->GetCurrentAmmo(EquipIndex());
             if (!g_ammo && equipped.instance) g_ammo = equipped.instance->ammo;
-            g_manual = s.reloadEnabled && a_parts.complete && g_capacity > 0 && g_ammo && Manual(s.reloadWeapons, s.reloadSkipWeapons, g_form);
+            std::string key;   // plugin|id, as NGVR-Weapons.ini has it
+            if (auto* file = equipped.form ? equipped.form->GetFile(0) : nullptr)
+                key = hands::WeaponKey(file->GetFilename(), file->IsLight() ? (g_form & 0xFFF) : (g_form & 0xFFFFFF));
+            const bool listed = OnKeys(s.reloadSingleWeapons, key);
+            g_single = s.reloadSingleRounds && a_parts.single && !a_parts.complete && listed;
+            g_manual = s.reloadEnabled && (a_parts.complete || g_single) && g_capacity > 0 && g_ammo && Manual(s.reloadWeapons, s.reloadSkipWeapons, g_form);
+            if (!g_manual) g_single = false;
             g_block = g_manual;
+            if (s.reloadLog && a_parts.single) REX::INFO("reload: '{}' has a gate, a lever, a bolt and a round{}", key, g_single ? ": single rounds"
+                : !s.reloadSingleRounds ? ", and bSingleRounds is off" : !listed ? ", but isn't on sSingleWeapons" : ", but isn't loaded by hand (see the next line)");
             REX::INFO("reload: weapon {:08X}: {} its parts, capacity {}, ammo {:08X}, equip index {}: {}", g_form, a_parts.complete ? "has" : "lacks some of", g_capacity, g_ammo ? g_ammo->GetFormID() : 0, EquipIndex().index,
                 g_manual ? "by hand" : "the game's reload");
+            if (g_single) {
+                const auto& gt = a_parts.gate;
+                const auto& lv = a_parts.leverGrab;
+                REX::INFO("reload:   on the gun, the gate's at ({:.1f} {:.1f} {:.1f}), the lever's middle at ({:.1f} {:.1f} {:.1f}), {:.1f} from its pivot", gt.x, gt.y, gt.z, lv.x, lv.y, lv.z, a_parts.leverReach);
+            }
             if (a_parts.complete) {
                 const auto& w = a_parts.magazine.t;
                 const auto& b = a_parts.bolt.t;
@@ -622,7 +665,10 @@ namespace ngvr::reload
         Xform heldWorld;          // where the held magazine is drawn
         float heldFree = 1e9f;    // bPullOut: how far where the hand would hold one is from where the magazine sits in the gun
         float heldAlong = 0;      // and how far out along the well's line from it
-        if (parts.complete) {
+        if (g_single) {
+            heldWorld = HeldRound(left, parts.round);
+            heldPoint = heldWorld.t;
+        } else if (parts.complete) {
             Xform held = HeldBy(left, right, gunFrame, parts.magazine);
             heldFree = m::Length(m::Sub(held.t, wellWorld.t));
             heldAlong = m::Dot(m::Sub(held.t, wellWorld.t), m::Normalized(m::Mul(wellWorld.r, well::kOwnDown)));
@@ -642,10 +688,13 @@ namespace ngvr::reload
         if (g_gun.phase != Phase::Held || (collide && !placed.inWell)) g_pullOffset = 0;   // out of the mouth: the hand has it now
         if (g_gun.phase != Phase::Held || (collide ? !placed.inWell : m::Length(m::Sub(heldPoint, wellWorld.t)) > s.reloadInsertCm * kUnitsPerCm)) g_pulling = false;
         const Xform boltWorld = hands::Compose(gunFrame, parts.bolt);
-        const float toWell = m::Length(m::Sub(heldPoint, wellWorld.t));
-        const float toBolt = m::Length(m::Sub(hands::Apply(left, { s.reloadPalm, 0, 0 }), boltWorld.t));
-        const float travel = s.reloadSlideTravelCm * kUnitsPerCm;
-        const float handOnGun = hands::Apply(hands::Inverse(gunFrame), hands::Apply(left, { s.reloadPalm, 0, 0 })).y;
+        // bSingleRounds: the gate stands for the well, and the lever for the slide: taken at its middle, swung down by the hand going down.
+        const m::Vec3 gateWorld = hands::Apply(gunFrame, parts.gate);
+        const float toWell = m::Length(m::Sub(heldPoint, g_single ? gateWorld : wellWorld.t));
+        const float toBolt = m::Length(m::Sub(hands::Apply(left, { s.reloadPalm, 0, 0 }), g_single ? hands::Apply(gunFrame, parts.leverGrab) : boltWorld.t));
+        const float travel = g_single ? parts.leverReach * m::Rad(s.reloadLeverDegrees) : s.reloadSlideTravelCm * kUnitsPerCm;
+        const m::Vec3 handInGun = hands::Apply(hands::Inverse(gunFrame), hands::Apply(left, { s.reloadPalm, 0, 0 }));
+        const float handOnGun = g_single ? handInGun.z : handInGun.y;
 
         // The left controller from the headset, in centimetres.
         m::Mat3 hmd;
@@ -683,7 +732,10 @@ namespace ngvr::reload
         Frame in;
         in.weapon = g_serial;
         in.manual = true;
-        if (s.reloadPullOut) {
+        in.single = g_single;
+        if (g_single) {
+            // The eject button does nothing on these.
+        } else if (s.reloadPullOut) {
             const HoldStep held = EjectHold(g_hold, button, target);
             in.eject = held.press;
             in.ejectHeld = held.held;
@@ -696,11 +748,12 @@ namespace ngvr::reload
         in.grip = grip;
         in.atShoulder = atShoulder;
         // bCollide: only up the well, and nearly home. Otherwise near enough is in.
-        in.atWell = !g_pulling && (collide ? placed.inWell && placed.depth <= s.reloadSeatCm * kUnitsPerCm : toWell <= s.reloadInsertCm * kUnitsPerCm);
+        in.atWell = g_single ? toWell <= s.reloadGateCm * kUnitsPerCm
+                  : !g_pulling && (collide ? placed.inWell && placed.depth <= s.reloadSeatCm * kUnitsPerCm : toWell <= s.reloadInsertCm * kUnitsPerCm);
         in.count = count;
         in.capacity = g_capacity;
         in.extraInChamber = s.reloadExtraRound;
-        in.carried = (g_gun.phase != Phase::In || in.eject) && g_ammo ? static_cast<int>(player->GetInventoryObjectCount(g_ammo)) : 0;
+        in.carried = (g_single || g_gun.phase != Phase::In || in.eject) && g_ammo ? static_cast<int>(player->GetInventoryObjectCount(g_ammo)) : 0;
 
         if (count != g_said) {
             if (s.reloadLog) REX::INFO("reload: count {} to {}", g_said, count);
@@ -764,20 +817,22 @@ namespace ngvr::reload
         if (step.stow) {
             Play(g_soundTake);
             Pulse(0, 0.7f);
-            REX::INFO("reload: magazine stowed over the shoulder; carried {}", carriedNow());
+            REX::INFO("reload: {} put back over the shoulder; carried {}", g_single ? "the round" : "magazine", carriedNow());
         }
         if (step.take) {
             g_fall.active = false;
             Play(g_soundTake);
             Pulse(0, 0.7f);
-            REX::INFO("reload: took a magazine with {} rounds, the hand at {:.0f} right, {:.0f} forward, {:.0f} up from the head", g_gun.magazine, fromRight, fromForward, fromUp);
+            if (g_single) REX::INFO("reload: took a round, the hand at {:.0f} right, {:.0f} forward, {:.0f} up from the head; the gun's count {}, {} waiting", fromRight, fromForward, fromUp, count, g_gun.waiting);
+            else REX::INFO("reload: took a magazine with {} rounds, the hand at {:.0f} right, {:.0f} forward, {:.0f} up from the head", g_gun.magazine, fromRight, fromForward, fromUp);
         }
-        if (step.drop) REX::INFO("reload: let the magazine go, {:.1f} cm from the well{}; carried {}", toWell / kUnitsPerCm, collide && placed.inWell ? ", in it" : "", carriedNow());
+        if (step.drop) REX::INFO("reload: let the {} go, {:.1f} cm from the {}{}; carried {}", g_single ? "round" : "magazine", toWell / kUnitsPerCm, g_single ? "gate" : "well", collide && placed.inWell ? ", in it" : "", carriedNow());
         if (step.insert) {
             g_fall.active = false;
             Play(g_sounds.magIn);
             Pulse(0, 1.0f);
-            REX::INFO("reload: seated {:.1f} cm from the well: count {}, {} waiting for the slide (capacity {}, carried {})", toWell / kUnitsPerCm, step.setCount, g_gun.waiting, g_capacity, carriedNow());
+            if (g_single) REX::INFO("reload: a round in through the gate, {:.1f} cm from it: count {}, {} waiting for the lever (capacity {}, carried {})", toWell / kUnitsPerCm, player->GetCurrentAmmoCount(index), g_gun.waiting, g_capacity, carriedNow());
+            else REX::INFO("reload: seated {:.1f} cm from the well: count {}, {} waiting for the slide (capacity {}, carried {})", toWell / kUnitsPerCm, step.setCount, g_gun.waiting, g_capacity, carriedNow());
         }
         if (step.restore) { g_fall.active = false; REX::INFO("reload: magazine put back without a reload"); }
         if (step.gameReload) REX::INFO("reload: the game's count rose by itself, to {}", count);
@@ -798,9 +853,10 @@ namespace ngvr::reload
         const bool tryTake = grip && !g_gripFromHeld && g_gripAge <= s.reloadSlideGraceSeconds;
         if (!g_slide.held) g_slideGrabAt = handOnGun;
         if (gripPressed && wanted && !g_slide.held && g_gun.phase != Phase::Held && !atSlide) REX::INFO("reload: the grip missed the slide, {:.1f} cm from it", toBolt / kUnitsPerCm);
-        const SlideStep slid = StepSlide(g_slide, tryTake, grip, atSlide, wanted, g_slideGrabAt - handOnGun, travel, g_gun.locked, s.reloadRackShare);
-        if (slid.grabbed) { Pulse(0, 0.5f); REX::INFO("reload: slide taken, {:.1f} cm from it", toBolt / kUnitsPerCm); }
-        if (slid.reachedBack) { Play(g_sounds.boltOpen); Pulse(0, 0.7f); REX::INFO("reload: slide back"); }
+        // A lever isn't held open by the last shot as a slide is: it hangs shut until it's worked.
+        const SlideStep slid = StepSlide(g_slide, tryTake, grip, atSlide, wanted, g_slideGrabAt - handOnGun, travel, g_gun.locked && !g_single, s.reloadRackShare);
+        if (slid.grabbed) { Pulse(0, 0.5f); REX::INFO("reload: {} taken, {:.1f} cm from it", g_single ? "lever" : "slide", toBolt / kUnitsPerCm); }
+        if (slid.reachedBack) { Play(g_sounds.boltOpen); Pulse(0, 0.7f); REX::INFO("reload: {}", g_single ? "lever down" : "slide back"); }
         if (slid.racked) {
             const int racked = Racked(g_gun);
             if (racked >= 0) { player->SetCurrentAmmoCount(index, static_cast<std::uint32_t>(racked)); g_said = racked; }
@@ -822,8 +878,18 @@ namespace ngvr::reload
         out.pull = g_slide.pull;
         out.well = s_well;
         out.pullOffset = g_pullOffset;
+        if (g_single) {
+            // The bolt goes back with the lever, as far as a slide would.
+            out.lever = travel > 0 ? std::clamp(g_slide.pull / travel, 0.0f, 1.0f) : 0;
+            out.pull = out.lever * s.reloadSlideTravelCm * kUnitsPerCm;
+        }
         if (g_gun.phase == Phase::Held) out.magazine = Shown::kHeld;
-        else if (g_gun.phase == Phase::Out) {
+        else if (g_single) {
+            out.magazine = g_fall.active ? Shown::kFalling : Shown::kInPlace;
+            out.falling.r = g_fallTurn;
+            out.falling.t = g_fall.at;
+            out.falling.s = gunFrame.s;
+        } else if (g_gun.phase == Phase::Out) {
             out.magazine = g_fall.active ? Shown::kFalling : Shown::kHidden;
             if (g_fall.active && !g_fall.free) {
                 // Still in the well: on the gun, so it goes with it as it's drawn.
@@ -841,7 +907,8 @@ namespace ngvr::reload
         // Whose grip it is. Something already in the hand stays there.
         const int spareFrom = g_gun.chambered ? 1 : 0;
         const bool wants = g_gun.phase == Phase::Held || g_slide.held ||
-            (!grab::Holding(0) && ((g_gun.phase == Phase::Out && atShoulder && in.carried > spareFrom) || (wanted && atSlide) || (g_gun.phase == Phase::Loose && in.atMagazine)));
+            (!grab::Holding(0) && ((g_gun.phase == Phase::Out && atShoulder && in.carried > spareFrom) || (wanted && atSlide) || (g_gun.phase == Phase::Loose && in.atMagazine) ||
+                                   (g_single && g_gun.phase == Phase::In && atShoulder && RoundRoom(g_gun, count, g_capacity, s.reloadExtraRound) > 0 && SpareRounds(g_gun, count, in.carried) > 0)));
         g_owns = OwnsGrip(wants, grip, g_latched);
 
         if (s.reloadLog && collide) {
@@ -876,6 +943,12 @@ namespace ngvr::reload
         static std::uint32_t s_serial = 0;
         static int s_frames = 0;
         static bool s_magazineMoved = false, s_boltMoved = false;
+        // bSingleRounds
+        static bool s_single = false, s_leverMoved = false;
+        static RE::NiAVObject* s_round = nullptr;
+        static RE::NiAVObject* s_lever = nullptr;
+        static RE::NiTransform s_roundRest, s_leverRest;
+        static Xform s_roundOnGun;
 
         const auto& s = GetSettings();
         g_holdingMagazine = false;   // until it's known to be held this frame
@@ -883,6 +956,8 @@ namespace ngvr::reload
         if (a_held != s_held.get()) {
             s_held.reset(a_held);
             s_magazine = s_bolt = nullptr;
+            s_round = s_lever = nullptr;
+            s_single = s_leverMoved = false;
             s_geometry.reset();
             s_frames = a_held ? kMeasureFrames : 0;
             s_magazineMoved = s_boltMoved = false;
@@ -925,8 +1000,94 @@ namespace ngvr::reload
                         2 * magazine->worldBound.fRadius);
                 }
             }
+            if (!parts.complete && s.reloadSingleRounds) {
+                // A gun loaded a round at a time: its gate, its lever and the round its own reload shows, by name, and its bolt.
+                const RE::BSFixedString gateName{ s.reloadGateNode.c_str() }, leverName{ s.reloadLeverNode.c_str() }, roundName{ s.reloadRoundNode.c_str() };
+                auto* const gate = a_held->GetObjectByName(gateName);
+                auto* const lever = a_held->GetObjectByName(leverName);
+                auto* const round = a_held->GetObjectByName(roundName);
+                if (s.reloadLog) REX::INFO("reload: '{}': gate {}, lever {}, round {}", a_held->name.c_str(), gate != nullptr, lever != nullptr, round != nullptr);
+                if (gate && lever && round && bolt) {
+                    parts.single = s_single = true;
+                    s_bolt = bolt;
+                    s_boltRest = bolt->local;
+                    s_boltOnGun = parts.bolt = chainOf(bolt);
+                    s_lever = lever;
+                    s_leverRest = lever->local;
+                    parts.lever = chainOf(lever);
+                    s_round = round;
+                    s_roundRest = round->local;
+                    s_roundOnGun = parts.round = chainOf(round);
+                    shape::Box gateBox, leverBox, roundBox;
+                    parts.gate = MiddleOnGun(gate, chainOf(gate), &gateBox);
+                    parts.leverGrab = MiddleOnGun(lever, parts.lever, &leverBox);
+                    MiddleOnGun(round, parts.round, &roundBox);
+                    const m::Vec3 arm = m::Sub(parts.leverGrab, parts.lever.t);
+                    parts.leverReach = std::max(1.0f, std::sqrt(arm.y * arm.y + arm.z * arm.z));
+                    if (s.reloadLog) {
+                        const auto size = [](const shape::Box& b) { return b.Empty() ? m::Vec3{} : m::Sub(b.hi, b.lo); };
+                        const m::Vec3 g = size(gateBox), l = size(leverBox), r = size(roundBox);
+                        REX::INFO("reload:   sizes in their own axes: the gate ({:.1f} {:.1f} {:.1f}), the lever ({:.1f} {:.1f} {:.1f}), the round ({:.1f} {:.1f} {:.1f}); the round on the gun at ({:.1f} {:.1f} {:.1f})",
+                            g.x, g.y, g.z, l.x, l.y, l.z, r.x, r.y, r.z, parts.round.t.x, parts.round.t.y, parts.round.t.z);
+                    }
+                }
+            }
             std::scoped_lock l(g_mutex);
             g_parts = parts;
+        }
+        if (s_single) {
+            if (!s_round || !s_lever || !s_bolt || !s_round->parent || !s_lever->parent || !s_bolt->parent) return;
+            Wanted wanted;
+            { std::scoped_lock l(g_mutex); wanted = g_wanted; }
+            if (wanted.serial != s_serial) wanted = {};
+            g_holdingMagazine = wanted.magazine == Shown::kHeld;
+            RE::NiUpdateData data;
+            const Xform gun = hands::ToXform(a_weaponNode->world);
+            // The round: where the gun's own reload keeps it, in the hand, or falling in the world.
+            if (wanted.magazine == Shown::kInPlace || wanted.magazine == Shown::kHidden) {
+                if (s_magazineMoved) {
+                    s_magazineMoved = false;
+                    s_round->local = s_roundRest;
+                    s_round->UpdateDownwardPass(data, 0);
+                }
+            } else {
+                s_magazineMoved = true;
+                Xform where;
+                if (wanted.magazine == Shown::kHeld) where = HeldRound(a_leftHand, s_roundOnGun);
+                else {
+                    auto* const player = RE::PlayerCharacter::GetSingleton();
+                    where = wanted.falling;   // the world, into first-person space
+                    if (player) where.t = m::Sub(where.t, m::Vec3{ player->data.location.x, player->data.location.y, player->data.location.z });
+                }
+                hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(s_round->parent->world)), where), s_round->local);
+                s_round->UpdateDownwardPass(data, 0);
+            }
+            // The lever turned down about its origin, the rear going down; the bolt back with it.
+            if (wanted.lever > 0) {
+                s_leverMoved = true;
+                Xform lever = hands::ToXform(s_leverRest);
+                lever.r = m::Mul(lever.r, m::RotX(m::Rad(s.reloadLeverDegrees) * wanted.lever));
+                hands::FromXform(lever, s_lever->local);
+                s_lever->UpdateDownwardPass(data, 0);
+            } else if (s_leverMoved) {
+                s_leverMoved = false;
+                s_lever->local = s_leverRest;
+                s_lever->UpdateDownwardPass(data, 0);
+            }
+            if (wanted.pull <= 0) {
+                if (s_boltMoved) {
+                    s_boltMoved = false;
+                    s_bolt->local = s_boltRest;
+                    s_bolt->UpdateDownwardPass(data, 0);
+                }
+            } else {
+                s_boltMoved = true;
+                Xform target = s_boltOnGun;
+                target.t.y -= wanted.pull;
+                hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(s_bolt->parent->world)), hands::Compose(gun, target)), s_bolt->local);
+                s_bolt->UpdateDownwardPass(data, 0);
+            }
+            return;
         }
         if (!s_magazine || !s_bolt || !s_magazine->parent || !s_bolt->parent) return;
 

@@ -60,6 +60,8 @@ struct Gun {
     int magazine = 0;          // Rounds in the magazine out of the gun, loose or in the hand.
     int taken = 0;             // How many of those were taken out of the inventory as it left the gun or the shoulder ([Reload] bLoseDropped):
                                // they go back if it's seated, stowed or the gun's put away, and are lost if it drops.
+    bool single = false;       // [Reload] bSingleRounds: loaded a round at a time through its gate. Held is then a round in the hand,
+                               // magazine 1, and nothing leaves the gun.
 };
 
 struct Frame {
@@ -73,11 +75,21 @@ struct Frame {
     bool atMagazine = false;   // bPullOut: the left hand is where it would hold the magazine as it sits in the gun.
     bool pullOut = false;      // [Reload] bPullOut: eject is a press that frees the magazine for the hand, and it drops when let go.
     bool loseDropped = false;  // [Reload] bLoseDropped: a magazine's rounds leave the inventory with it, so a dropped one's are lost.
+    bool single = false;       // [Reload] bSingleRounds: this gun takes single rounds through its gate; atWell is the held round at the gate.
     int count = 0;             // The game's count.
     int carried = 0;           // Rounds carried, which include the loaded ones.
     int capacity = 0;
     bool extraInChamber = true;  // A chambered round doesn't take a place in the magazine, so capacity + 1 fits.
 };
+
+// Single rounds: how many more the gun takes. With one chambered the game's count holds them all, the chamber's extra with
+// extraInChamber; with none chambered they wait in the tube for the lever.
+inline int RoundRoom(const Gun& g, int count, int capacity, bool extraInChamber) {
+    if (g.chambered) return std::max(0, capacity + (extraInChamber ? 1 : 0) - count);
+    return std::max(0, capacity - std::max(g.waiting, 0));
+}
+// Rounds carried and not in the gun: what's loaded, and what waits in the tube, are among those carried.
+inline int SpareRounds(const Gun& g, int count, int carried) { return carried - std::max(count, 0) - std::max(g.waiting, 0); }
 
 struct Step {
     bool eject = false, take = false, insert = false, drop = false, restore = false, gameReload = false;
@@ -102,6 +114,7 @@ inline Step Update(Gun& g, const Frame& in) {
         out.addRounds = g.phase == Phase::Loose || g.phase == Phase::Held ? g.taken : 0;
         g = Gun{};
         g.weapon = in.weapon;
+        g.single = in.single;
         g.gripWas = in.grip;
         g.last = in.count;
         g.chambered = in.manual && in.count > 0;
@@ -129,6 +142,17 @@ inline Step Update(Gun& g, const Frame& in) {
 
     switch (g.phase) {
     case Phase::In:
+        if (g.single) {
+            // A round from the shoulder, if there's room for it and one to spare. The eject button does nothing here.
+            if (gripPressed && in.atShoulder && RoundRoom(g, in.count, in.capacity, in.extraInChamber) > 0 && SpareRounds(g, in.count, in.carried) > 0) {
+                g.phase = Phase::Held;
+                out.take = true;
+                g.magazine = 1;
+                g.taken = in.loseDropped ? 1 : 0;
+                out.removeRounds = g.taken;
+            }
+            break;
+        }
         if (in.eject) {
             // What's in the magazine leaves with it; the chambered round stays.
             const int rounds = std::max(0, in.count - (g.chambered ? 1 : 0));
@@ -168,6 +192,23 @@ inline Step Update(Gun& g, const Frame& in) {
         }
         break;
     case Phase::Held:
+        if (g.single) {
+            if (in.atWell) {
+                // Through the gate: into the count behind a chambered round, or into the tube to wait for the lever.
+                g.phase = Phase::In;
+                out.insert = true;
+                out.addRounds = g.taken;
+                if (g.chambered) out.setCount = std::min(in.count + 1, in.capacity + (in.extraInChamber ? 1 : 0));
+                else g.waiting = std::min(std::max(g.waiting, 0) + 1, in.capacity);
+            } else if (!in.grip) {
+                // Let go of over the shoulder it's put back; anywhere else it drops, and with bLoseDropped it's lost.
+                g.phase = Phase::In;
+                if (in.atShoulder) { out.stow = true; out.addRounds = g.taken; }
+                else out.drop = true;
+            }
+            if (g.phase == Phase::In) g.magazine = g.taken = 0;
+            break;
+        }
         if (in.atWell) {
             // It goes in with what it holds: a fresh one as full as the rounds carried let it be, one pulled out as it was.
             g.phase = Phase::In;
@@ -197,7 +238,7 @@ inline Step Update(Gun& g, const Frame& in) {
 }
 
 // What a gun holds while it's put away, because the game refills a gun whenever it's drawn. A magazine in the left
-// hand is lost with the gun, so that gun comes back with its well empty.
+// hand is lost with the gun, so that gun comes back with its well empty; a single round in it, and the gun's as it was.
 struct Kept {
     Phase phase = Phase::In;
     bool chambered = false, locked = false;
@@ -205,7 +246,7 @@ struct Kept {
 };
 inline Kept Keep(const Gun& g) {
     Kept k;
-    k.phase = g.phase == Phase::Held || g.phase == Phase::Loose ? Phase::Out : g.phase;
+    k.phase = g.phase == Phase::Held || g.phase == Phase::Loose ? (g.single ? Phase::In : Phase::Out) : g.phase;
     k.chambered = g.chambered;
     k.locked = g.locked;
     k.waiting = g.waiting;
@@ -342,6 +383,45 @@ inline bool OnList(std::string_view list, std::uint32_t form) {
         const auto comma = list.find(',');
         const std::string_view one = list.substr(0, comma);
         if (one.find('*') != std::string_view::npos || (form != 0 && FormOf(one) == form)) return true;
+        if (comma == std::string_view::npos) break;
+        list.remove_prefix(comma + 1);
+    }
+    return false;
+}
+
+// Is this weapon, as plugin|id (NGVR-Weapons.ini's names), on a comma-separated list of them? Case and spaces don't matter, nor
+// leading zeros in the id.
+inline bool OnKeys(std::string_view list, std::string_view key) {
+    const auto trim = [](std::string_view s) {
+        while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) s.remove_prefix(1);
+        while (!s.empty() && (s.back() == ' ' || s.back() == '\t')) s.remove_suffix(1);
+        return s;
+    };
+    const auto split = [&](std::string_view s, std::string_view& plugin, std::uint32_t& id) {
+        s = trim(s);
+        const auto bar = s.rfind('|');
+        if (bar == std::string_view::npos) return false;
+        plugin = trim(s.substr(0, bar));
+        id = FormOf(s.substr(bar + 1));
+        return !plugin.empty() && id != 0;
+    };
+    const auto same = [](std::string_view a, std::string_view b) {
+        if (a.size() != b.size()) return false;
+        for (std::size_t i = 0; i < a.size(); ++i) {
+            const char x = a[i] >= 'A' && a[i] <= 'Z' ? static_cast<char>(a[i] - 'A' + 'a') : a[i];
+            const char y = b[i] >= 'A' && b[i] <= 'Z' ? static_cast<char>(b[i] - 'A' + 'a') : b[i];
+            if (x != y) return false;
+        }
+        return true;
+    };
+    std::string_view plugin;
+    std::uint32_t id = 0;
+    if (!split(key, plugin, id)) return false;
+    while (!list.empty()) {
+        const auto comma = list.find(',');
+        std::string_view onePlugin;
+        std::uint32_t oneId = 0;
+        if (split(list.substr(0, comma), onePlugin, oneId) && oneId == id && same(onePlugin, plugin)) return true;
         if (comma == std::string_view::npos) break;
         list.remove_prefix(comma + 1);
     }

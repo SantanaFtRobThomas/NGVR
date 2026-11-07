@@ -366,6 +366,86 @@ int main() {
         CHECK(!OwnsGrip(false, false, latched) && !latched);
         CHECK(OwnsGrip(true, false, latched) && !latched); // reaching for it, and nothing to hold on to yet
     }
+    {   // sSingleWeapons: plugin|id, as NGVR-Weapons.ini names weapons.
+        const char* list = "dlccoast.esm|02c8b0, DLCCoast.esm|2F835 ,dlccoast.esm|04d39b";
+        CHECK(OnKeys(list, "dlccoast.esm|02c8b0") && OnKeys(list, "dlccoast.esm|02f835") && OnKeys(list, "DLCCOAST.ESM|04D39B"));
+        CHECK(!OnKeys(list, "dlccoast.esm|02c8b1") && !OnKeys(list, "fallout4.esm|02c8b0") && !OnKeys(list, "") && !OnKeys("", "dlccoast.esm|02c8b0"));
+        CHECK(!OnKeys("dlccoast.esm", "dlccoast.esm|02c8b0") && !OnKeys(list, "dlccoast.esm|"));
+    }
+    // [Reload] bSingleRounds: the lever-action rifle, 5 in the tube and one more in the chamber.
+    const auto single = [](int count, bool lose) { Frame f; f.weapon = 9; f.manual = true; f.single = true; f.count = count; f.carried = 100; f.capacity = 5; f.loseDropped = lose; return f; };
+    {   // Topped up behind a chambered round: each goes straight into the count; with bLoseDropped it leaves the inventory as it's taken and comes back as it goes in.
+        Gun g; Frame f = single(3, true);
+        Update(g, f);
+        CHECK(g.single && g.chambered && RoundRoom(g, 3, 5, true) == 3);
+        f.grip = true; f.atShoulder = true;
+        Step s = Update(g, f);
+        CHECK(s.take && s.removeRounds == 1 && g.phase == Phase::Held && g.magazine == 1);
+        f.atShoulder = false; f.atWell = true;
+        s = Update(g, f);
+        CHECK(s.insert && s.addRounds == 1 && s.setCount == 4 && g.phase == Phase::In && g.magazine == 0 && !SlideWanted(g));
+        f = single(4, true); f.grip = true; f.atWell = true;   // still at the gate with the grip down: nothing more till a new press at the shoulder
+        CHECK(!Update(g, f).take && g.phase == Phase::In);
+    }
+    {   // Fired dry: rounds wait in the tube, the count stays 0, and the lever brings them up.
+        Gun g; Frame f = single(1, false);
+        Update(g, f);
+        f.count = 0; Update(g, f);
+        CHECK(g.locked && !g.chambered && SlideWanted(g));
+        for (int i = 1; i <= 3; ++i) {
+            f = single(0, false); f.grip = false; Update(g, f);
+            f.grip = true; f.atShoulder = true;
+            Step s = Update(g, f);
+            CHECK(s.take && s.removeRounds == 0);
+            f.atShoulder = false; f.atWell = true;
+            s = Update(g, f);
+            CHECK(s.insert && s.setCount == -1 && s.addRounds == 0 && g.waiting == i);
+        }
+        CHECK(Racked(g) == 3 && g.chambered && !g.locked && g.last == 3);
+        f = single(3, false);
+        CHECK(!Update(g, f).gameReload && RoundRoom(g, 3, 5, true) == 3);
+    }
+    {   // Full, or nothing to spare: no round is taken.
+        Gun g; Frame f = single(6, false);
+        Update(g, f);
+        f.grip = true; f.atShoulder = true;
+        CHECK(!Update(g, f).take && g.phase == Phase::In);
+        Gun h; f = single(5, false); f.extraInChamber = false;
+        Update(h, f);
+        f.grip = true; f.atShoulder = true;
+        CHECK(!Update(h, f).take);
+        Gun k; f = single(2, false); f.carried = 2;
+        Update(k, f);
+        f.grip = true; f.atShoulder = true;
+        CHECK(!Update(k, f).take);
+        Gun w; f = single(0, false); w.weapon = 9; w.single = true; w.locked = true; w.waiting = 2; f.carried = 2;   // the two waiting in the tube are the two carried
+        f.grip = true; f.atShoulder = true;
+        CHECK(SpareRounds(w, 0, 2) == 0 && !Update(w, f).take);
+    }
+    {   // Let go of: over the shoulder it's put back, anywhere else it drops and with bLoseDropped it's lost. The eject button does nothing.
+        Gun g; Frame f = single(2, true);
+        Update(g, f);
+        f.eject = true;
+        Step s = Update(g, f);
+        CHECK(!s.eject && !s.loose && s.setCount == -1 && g.phase == Phase::In);
+        f = single(2, true); f.grip = true; f.atShoulder = true;
+        CHECK(Update(g, f).removeRounds == 1);
+        f.grip = false;
+        s = Update(g, f);
+        CHECK(s.stow && s.addRounds == 1 && g.phase == Phase::In && g.taken == 0);
+        f.grip = true;
+        CHECK(Update(g, f).take);
+        f.grip = false; f.atShoulder = false;
+        s = Update(g, f);
+        CHECK(s.drop && s.addRounds == 0 && g.phase == Phase::In);
+        // Put away with a round in the hand: it goes back, and the gun comes back as it was, not with a magazine out.
+        f = single(2, true); f.grip = true; f.atShoulder = true;
+        Update(g, f);
+        CHECK(g.phase == Phase::Held && Keep(g).phase == Phase::In);
+        f = Frame{};
+        s = Update(g, f);
+        CHECK(s.addRounds == 1);
+    }
     std::puts("logic tests passed");
     return 0;
 }
