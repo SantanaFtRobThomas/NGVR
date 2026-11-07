@@ -593,6 +593,8 @@ int main() {
         CHECK(NameHasAny("44MagnumMoonClip:0", "MoonClip,BulletCase") && NameHasAny("RevolverSpeedLoaderBullets:0", "moonclip, speedloader"));
         CHECK(!NameHasAny("44MagnumCylinder:0", "MoonClip,BulletCase,Bullets,SpeedLoader") && !NameHasAny("PipeRifleBullet:0", "Bullets"));
         CHECK(!NameHasAny("44MagnumBullets:0", "") && !NameHasAny("x", " , ,") && NameHasAny("Bullets", "bullets"));
+        CHECK(NameHasAny("ShotgunShellL:1", "MoonClip,BulletCase,Bullets,SpeedLoader,ShotgunShell") && !NameHasAny("ShotgunStock:0", "MoonClip,BulletCase,Bullets,SpeedLoader,ShotgunShell"));
+        CHECK(!NameHasAny("Shotgun_Barrel_Long:0", "MoonClip,BulletCase,Bullets,SpeedLoader,ShotgunShell") && !NameHasAny("RevolverCylinder:1", "MoonClip,BulletCase,Bullets,SpeedLoader,ShotgunShell"));
         CHECK(Toward(0, 1, 0.1f, 0.2f) == 0.5f && Toward(0.9f, 1, 0.1f, 0.2f) == 1 && Toward(0.3f, 0, 0.1f, 0.2f) == 0 && Toward(0, 1, 0.1f, 0) == 1);
     }
     std::puts("logic tests passed");

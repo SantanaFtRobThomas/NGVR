@@ -986,7 +986,8 @@ namespace ngvr::reload
             }
 
             g_breechShare = Toward(g_breechShare, g_breechState.phase == BreechPhase::Closed ? 0.0f : 1.0f, dt, s.reloadBreechOpenSeconds);
-            // What was in it comes out once it's all the way open, back along the barrel's line and then falling; shut first, it falls from there.
+            // What was in it comes out once it's all the way open, back along the opener's own line (the barrels', tipped with them) and then
+            // falling; shut first, it falls from there.
             const Xform loadNow = loadAt(g_breechShare);
             if (g_ejectPending && (g_breechShare >= 1.0f || g_breechState.phase == BreechPhase::Closed)) {
                 g_ejectPending = false;
@@ -997,8 +998,8 @@ namespace ngvr::reload
                 if (s.reloadLog) REX::INFO("reload: the load falls out");
             }
             if (g_fall.active && !g_fall.free) g_fallTurn = loadNow.r;
-            if (StepFall(g_fall, dt, loadNow.t, m::Scale(muzzle, -1.0f), parts.loadLength, player->data.location.z, kGravity) && s.reloadLog)
-                REX::INFO("reload: the load clear of the cylinder after {:.3f} s", g_fall.age);
+            if (StepFall(g_fall, dt, loadNow.t, m::Normalized(m::Mul(loadNow.r, m::Vec3{ 0, -1, 0 })), parts.loadLength, player->data.location.z, kGravity) && s.reloadLog)
+                REX::INFO("reload: the load clear of the gun after {:.3f} s", g_fall.age);
             if (g_fall.active && g_fall.age > s.reloadDropSeconds) g_fall.active = false;
 
             const bool withhold = g_breechState.phase != BreechPhase::Closed;
