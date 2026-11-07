@@ -307,6 +307,18 @@ Three separate faults stopped the stick picking a line. Press and release in one
 `[Laser] iStickTapMs`. The test sent it before the choices were up. And arrow keys without `RI_KEY_E0` are the number pad's: the keyboard handler at
 0x141675140 switches on that flag for virtual keys 0x0C to 0x2E.
 
+XDI (Extended Dialogue Interface, the 1.11.240 build, v1.4.4) is in the user's own install, not NGVR's: the user downloaded it, and it may not
+be redistributed or copied from. `shots/work/xdi-install.sh` put it in, refusing to overwrite anything, and wrote `shots/work/xdi-manifest.txt`
+(each file and its sha256) and a copy of Plugins.txt from before `*XDI.esm` was added; `shots/work/xdi-install.sh - uninstall` takes it out again.
+It replaces `Interface/DialogueMenu.swf` with a list of the full lines. Measured on the fake headset (`shots/work/xdi.sh`, Codsworth 1.2 m ahead):
+
+| Run | What | Result |
+|---|---|---|
+| xdi1 | XDI loaded, the conversation left alone | F4SE: `plugin XDI.dll (00000001 XDI 00000001) loaded correctly`; XDI.log finds each of its signatures, no warnings. Codsworth greets the player himself; the panel shows four full lines, the one under the laser outlined |
+| xdi2 | the laser's trigger at 13 s | `panel: click down at (810 585)`; the list goes and the cursor with it while the line plays, and Codsworth answers |
+
+The list is small on the panel at the default size; the user hasn't seen it in the headset yet.
+
 ### The eye's projection
 
 Until 2026-11-05 no eye was ever drawn with its own projection. The user saw it the first time they looked properly: zoomed in, and a tilt of the head sheared
