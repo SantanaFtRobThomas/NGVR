@@ -1409,9 +1409,16 @@ NVVR has one more way to work a bolt that NGVR hasn't: with the left hand on the
 | `ch13` | .44 | a shot, open, put away, drawn again, load, flick, a shot | kept open, 0 loaded, the load out; drawn again so, the dump with the cylinder out and empty; in at 0.1 cm, count 6; flick; 6 to 5 |
 | `ch12` | Hunting Rifle | the stillness wait on a box gun | measured after one waiting frame and 9 more; 5 to 4; the bolt holds the trigger as before |
 
+**The ejector's push** (`fBreechEjectorSeconds`, 0.3 by default as `rm3` measured, 0 not drawn; 2026-11-08). A learned `sBreech` with an ejector has the shapes turning with the opener that are under that node marked at measuring. As the load is thrown out, its own clock pushes them along the record's push, on the opener's frame, out in the first half and back in the second, before the opener's turn so a cylinder turned by a shot doesn't change it. The opener's learned shift was drawn already, with its turn (`TurnOf`); the .44's is 0. A gun from `sBreechWeapons` has no ejector known, and a listed gun is never learned, since only a gun the game reloads is, so the user's .44 needs learning once off the list to get it. The tests used `lx4`'s record in a Weapons INI (`WEAPONSINI=shots/work/weapons-44-learned.ini`) instead of learning each run.
+
+| Run | What | Result |
+|---|---|---|
+| `ch14` | the .44 with `lx4`'s record, open, 0.3 s | "the ejector 'WeaponMagazineChild2': 1 shapes on it, pushed (0 -1.40 0)"; `44MagnumEjector:0` drawn at y -3.54 on the opener 0.54 out and -2.79 home: 0.75, which is 0.54 of 1.40 |
+| `ch15` | the same at 2 s, dumped 0.8 out and home | the star standing out of the cylinder's back on its rod, then flush (`shots/dumps/ch15/ejector-out-then-home.png`). 0, the off setting, wasn't run |
+
 `lx1` to `lx3` ran without `withini.sh`: their records went into the user's NGVR-Weapons.ini and testrun left the repo's NGVR.ini installed. Both were put back from the reference copies; `lx4` on ran inside it.
 
-**Not done.** The hammer: NVVR cocks a single-action revolver's by hand; the Western's `WeaponExtra1` is still the game's. The ejector's push isn't drawn. On a revolver the whole load still falls, as the game's does. Shut with one round left and put away, the gun comes back empty: the count dropping from 1 can't be told from a shot.
+**Not done.** The hammer: NVVR cocks a single-action revolver's by hand; the Western's `WeaponExtra1` is still the game's. On a revolver the whole load still falls, as the game's does. Shut with one round left and put away, the gun comes back empty: the count dropping from 1 can't be told from a shot.
 
 ### Laser sight (phase 6, `Sight.cpp`, `[Sight]`)
 

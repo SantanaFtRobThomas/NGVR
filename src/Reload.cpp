@@ -177,6 +177,7 @@ namespace ngvr::reload
             int   chamber = 0;
             Xform inChamber;
             bool  bullet = false;
+            bool  ejector = false;   // a learned sBreech's ejector is it or above it: pushed as the load's thrown out
         };
 
         // Every shape under a_node, a few levels down, each on a_top's frame.
@@ -407,6 +408,7 @@ namespace ngvr::reload
             std::uint8_t  chambersIn = 0xFF, chambersFalling = 0, chambersSpent = 0;
             int           chamberHeld = -1;
             bool          fallingFromHand = false;
+            float         ejector = 0;   // how far a learned ejector's pushed out, 0 to 1 of its push
             well::Memory  well;       // bCollide: where the game's thread last had the held magazine against the gun
         };
 
@@ -462,6 +464,7 @@ namespace ngvr::reload
         std::uint8_t  g_fallChambers = 0xFF;
         int           g_fallChamber = -1;      // the shell let go of, framed by its own middle as it was held; -1: thrown out together
         bool          g_openedSpent = false;   // a load of them all opened with no live round in it: what's thrown out is cases
+        float         g_ejectorAge = -1;       // seconds since the load was thrown out, for the ejector's push; -1: not pushing
         Sounds        g_sounds;
         std::uint32_t g_soundTake = 0;
         bool          g_gripWas = false, g_gripFromHeld = false, g_latched = false;
@@ -631,6 +634,7 @@ namespace ngvr::reload
             g_fallChambers = 0xFF;
             g_fallChamber = -1;
             g_openedSpent = false;
+            g_ejectorAge = -1;
             g_slide = {};
             g_lever = {};
             g_bolt = {};
@@ -1001,6 +1005,7 @@ namespace ngvr::reload
                 g_fallChambers = 0xFF;
                 g_fallChamber = -1;
                 g_openedSpent = false;
+                g_ejectorAge = -1;
             } else if (g_breechSettle > 0) {
                 g_breechSettle -= dt;
                 if (count > g_breechLast) {
@@ -1122,6 +1127,7 @@ namespace ngvr::reload
                 if (!g_perChamber) g_loadIn = false;
                 g_fall = EjectFall(0, ejectSpeed);
                 g_fallTurn = loadNow.r;
+                g_ejectorAge = 0;
                 Play(g_sounds.magOut);
                 if (s.reloadLog) REX::INFO("reload: {} out", g_perChamber ? "the spent shells fall" : "the load falls");
             }
@@ -1142,7 +1148,16 @@ namespace ngvr::reload
                 s_was = pulled;
             }
 
+            // A learned ejector pushes out and back as the load's thrown out, over fBreechEjectorSeconds: out in the first half, back in the second.
+            float ejector = 0;
+            if (g_ejectorAge >= 0) {
+                g_ejectorAge += dt;
+                const float whole = s.reloadBreechEjectorSeconds;
+                if (whole <= 0 || g_ejectorAge >= whole) g_ejectorAge = -1;
+                else ejector = 1.0f - std::fabs(2.0f * g_ejectorAge / whole - 1.0f);
+            }
             Wanted out;
+            out.ejector = ejector;
             out.breech = g_opening.degrees * g_breechShare;
             out.breechAxis = g_opening.about;
             out.breechShift = m::Scale(g_opening.shift, g_breechShare);
@@ -1571,6 +1586,7 @@ namespace ngvr::reload
         static Xform s_openerOnGun;
         static std::vector<RoundShape> s_openerShapes, s_loadShapes;
         static int s_chambers = 1;
+        static m::Vec3 s_ejectorPush;   // a learned ejector's push, on the opener's frame
         // bLearnBreeches: the gun's plugin|id and name, and each node under it as the game's reload moves it, from the reload's start.
         struct Watched
         {
@@ -1715,6 +1731,19 @@ namespace ngvr::reload
                     parts.breech = s_breech = true;
                     s_opener = opener;
                     s_openerOnGun = parts.opener = chainOf(opener);
+                    // A learned ejector: the shapes turning with the opener that are under it, pushed along record.push (on the opener's frame).
+                    s_ejectorPush = {};
+                    if (learned && !record.ejector.empty()) {
+                        const RE::BSFixedString ejectorName{ record.ejector.c_str() };
+                        if (const auto* const ejector = opener->GetObjectByName(ejectorName)) {
+                            int marked = 0;
+                            for (auto& r : s_openerShapes)
+                                for (const RE::NiAVObject* n = r.node; n && n != opener; n = n->parent)
+                                    if (n == ejector) { r.ejector = true; ++marked; break; }
+                            s_ejectorPush = record.push;
+                            if (s.reloadLog) REX::INFO("reload:   the ejector '{}': {} shapes on it, pushed ({:.2f} {:.2f} {:.2f}) on the opener", record.ejector, marked, record.push.x, record.push.y, record.push.z);
+                        } else if (s.reloadLog) REX::INFO("reload:   the ejector '{}' isn't on the opener", record.ejector);
+                    }
                     // Held, and found in the gun, by its middle; and in chambers, by where each shape's box is on the opener.
                     shape::Box box;
                     std::vector<LoadBox> boxes;
@@ -2018,7 +2047,7 @@ namespace ngvr::reload
             g_holdingRound = wanted.magazine == Shown::kHeld;   // the adjust mode moves its hold as a round's
             RE::NiUpdateData data;
             const std::uint8_t allChambers = static_cast<std::uint8_t>((1u << std::clamp(s_chambers, 1, kMaxChambers)) - 1u);
-            if (wanted.breech == 0 && wanted.magazine == Shown::kInPlace && (wanted.chambersIn & allChambers) == allChambers && (wanted.chambersSpent & allChambers) == 0) {
+            if (wanted.breech == 0 && wanted.magazine == Shown::kInPlace && (wanted.chambersIn & allChambers) == allChambers && (wanted.chambersSpent & allChambers) == 0 && wanted.ejector == 0) {
                 if (s_breechMoved) {
                     s_breechMoved = false;
                     for (auto* list : { &s_openerShapes, &s_loadShapes })
@@ -2034,10 +2063,14 @@ namespace ngvr::reload
             // round (br5), and it leaves shapes alone. Each turns about the opener's origin, from where the nodes between have it now (the
             // cylinder turns a chamber a shot).
             const Xform turn = TurnOf(wanted.breechAxis, wanted.breech, wanted.breechShift);
+            // A learned ejector's shapes are pushed along the crane before it's turned, so a cylinder turned by a shot doesn't change the push.
+            Xform push;
+            push.t = m::Scale(s_ejectorPush, wanted.ejector);
+            const Xform pushedTurn = hands::Compose(turn, push);
             const auto onOpener = [&](RoundShape& r) {
                 if (!r.node->parent) return;
                 const Xform chain = ChainTo(r.node->parent, s_opener);
-                hands::FromXform(hands::Compose(hands::Inverse(chain), hands::Compose(turn, hands::Compose(chain, hands::ToXform(r.rest)))), r.node->local);
+                hands::FromXform(hands::Compose(hands::Inverse(chain), hands::Compose(r.ejector ? pushedTurn : turn, hands::Compose(chain, hands::ToXform(r.rest)))), r.node->local);
                 r.node->UpdateDownwardPass(data, 0);
             };
             for (auto& r : s_openerShapes) onOpener(r);
@@ -2070,6 +2103,17 @@ namespace ngvr::reload
                     r.node->local.scale = kHiddenScale;
                     r.node->UpdateDownwardPass(data, 0);
                 }
+            }
+            {   // The ejector as drawn, on the opener, as its push passes half way out and as it's back.
+                static float s_ejectorWas = 0;
+                if (s.reloadLog && ((wanted.ejector >= 0.5f) != (s_ejectorWas >= 0.5f) || (wanted.ejector == 0 && s_ejectorWas > 0)))
+                    for (const auto& r : s_openerShapes)
+                        if (r.ejector) {
+                            const Xform drawn = hands::Compose(hands::Inverse(hands::ToXform(s_opener->world)), hands::ToXform(r.node->world));
+                            REX::INFO("reload: the ejector {:.2f} out: '{}' at ({:.2f} {:.2f} {:.2f}) on the opener", wanted.ejector, r.node->name.c_str(), drawn.t.x, drawn.t.y, drawn.t.z);
+                            break;
+                        }
+                s_ejectorWas = wanted.ejector;
             }
             if (s.reloadLog) {
                 static auto s_said = std::chrono::steady_clock::now();
