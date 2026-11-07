@@ -1,6 +1,7 @@
 #include "Config.h"
 #include "InputLogic.h"
 #include "SideLogic.h"
+#include "WorkshopLogic.h"
 
 namespace ngvr
 {
@@ -532,6 +533,14 @@ namespace ngvr
                 const auto pointer = config::lower(r.getString("Workshop", "sPointer", "head"));
                 s.workshopPointerHand = pointer == "right" ? 1 : pointer == "left" ? 0 : -1;
                 if (s.workshopPointerHand < 0 && pointer != "head") REX::WARN("config: [Workshop] sPointer={} isn't right, left or head: head", pointer);
+            }
+            s.workshopPlaceInRed = r.getBool("Workshop", "bPlaceInRed", s.workshopPlaceInRed);
+            s.workshopPlaceInRedReasons = r.getString("Workshop", "sPlaceInRedReasons", s.workshopPlaceInRedReasons);
+            {
+                std::vector<std::string> ignored;
+                s.workshopPlaceInRedMask = workshop::ReasonsOf(s.workshopPlaceInRedReasons, &ignored);
+                for (const auto& name : ignored)
+                    REX::WARN("config: [Workshop] sPlaceInRedReasons: {} isn't a placement status place in red can let through; left out", name);
             }
             s.noBackdropMenus = r.getString("UI", "sNoBackdropMenus", s.noBackdropMenus);
             s.gameSettings = r.getString("Game", "sGameSettings", s.gameSettings);

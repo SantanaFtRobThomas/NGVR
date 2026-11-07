@@ -2,6 +2,7 @@
 #include "Config.h"
 #include "Hands.h"
 #include "MathLogic.h"
+#include "WorkshopLogic.h"
 
 #include "RE/W/Workshop.h"
 #include "RE/W/WorkshopMenu.h"
@@ -134,6 +135,97 @@ namespace ngvr::workshop
             REX::INFO("workshop: {} of {} of ContextData's callers take [Workshop] sPointer's line", hooked, std::size(kContextCalls));
         }
 
+        // ---- Place in red ([Workshop] bPlaceInRed, sPlaceInRedReasons) ----
+        //
+        // Two gates refuse a red spot, and both are passed for the reasons let through (docs/BASE-BUILDING.md, "Red or green").
+        //
+        // 1. The placement solver (Address Library 2194908, 0x14037e6a0 in 1.11.240) writes its status byte (Address Library 4797145,
+        //    0x1430f6ee6) at a few sites from 0x140381bc8 to 0x140381d9e, then at 0x140381fef copies it to the published status
+        //    (0x1430f6ee7) and sends PlacementStatusEvent if it changed. PlaceCurrentReference places only with the published status 1,
+        //    and the menu asks the same of it. Between the two, at solver+0x386b (0x140381f0b), is a call to a local array's destructor
+        //    (Address Library 2195421) on every path that has an item: the only jump past it, at 0x14037eb64, is taken with no item, and
+        //    the solver's one return is after the publish. Hooked there, the status is set to Valid after the solver's last write, so the
+        //    menu and the event see a good spot. The highlight was chosen before (0x140381da5), so it stays red.
+        // 2. PlaceCurrentReference (Address Library 2195155, CommonLibF4's ID for it) asks its own test (Address Library 2195129,
+        //    0x140394930) at +0x298 (0x140398f48). The test writes 7, 4 or 5 when the spot is outside the build area, terrain only or
+        //    water, and for the item being placed says no when the solver's floating or intersecting flag is up (its last clause, which
+        //    reads 0x1430f6ee0 and 0x1430f6ee1, the flags the solver sets as it chooses 2 and 3 at 0x140381c78 and 0x140381c49). If it
+        //    says no for a reason let through, the hook says yes.
+        using SolverTail = void(void*);
+        using PlaceTest = bool(RE::TESObjectREFR*);
+        SolverTail*            g_solverTail = nullptr;
+        PlaceTest*             g_placeTest = nullptr;
+        std::int8_t*           g_status = nullptr;
+        std::atomic<int>       g_solverStatus{ -1 };   // the solver's status this frame, before the override
+        std::atomic<std::uint32_t> g_letThrough{ 0 };  // frames given Valid, for the log
+
+        void HookedSolverTail(void* a_array)
+        {
+            g_solverTail(a_array);
+            const auto& s = GetSettings();
+            const int status = *g_status;
+            g_solverStatus = status;
+            const int after = StatusAfterSolver(status, s.workshopPlaceInRed && g_inMode, s.workshopPlaceInRedMask);
+            if (after == status) return;
+            *g_status = static_cast<std::int8_t>(after);
+            ++g_letThrough;
+            if (!s.workshopLog) return;
+            static int s_last = -1;
+            static auto s_next = std::chrono::steady_clock::time_point{};
+            if (const auto now = std::chrono::steady_clock::now(); status != s_last || now >= s_next) {
+                REX::INFO("workshop: place in red: status {} {}, given as Valid ({} frames so far)", status, StatusName(status), g_letThrough.load());
+                s_last = status;
+                s_next = now + std::chrono::seconds(2);
+            }
+        }
+
+        bool HookedPlaceTest(RE::TESObjectREFR* a_ref)
+        {
+            const int before = *g_status;
+            const bool yes = g_placeTest(a_ref);
+            const int after = *g_status;
+            const auto& s = GetSettings();
+            if (yes) {
+                if (s.workshopLog) REX::INFO("workshop: placing: the game's test says yes (status {})", after);
+                return true;
+            }
+            const int reason = TestRefusal(before, after, g_solverStatus);
+            const bool let = s.workshopPlaceInRed && Lets(s.workshopPlaceInRedMask, reason);
+            if (s.workshopLog)
+                REX::INFO("workshop: placing: the game's test says no, status {} to {}, the solver's {}: {} {}, {}", before, after, g_solverStatus.load(),
+                    reason, StatusName(reason), let ? "let through" : "refused");
+            if (!let) return false;
+            *g_status = static_cast<std::int8_t>(before);   // the solver starts its next frame from this, as from any good spot
+            return true;
+        }
+
+        void InstallPlaceInRed()
+        {
+            if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) {
+                REX::WARN("workshop: the placement status is only known for 1.11.240; [Workshop] bPlaceInRed does nothing");
+                return;
+            }
+            const auto call = [](REL::ID a_function, std::ptrdiff_t a_offset, REL::ID a_target, const char* a_what) -> std::uintptr_t {
+                const auto at = a_function.address() + a_offset;
+                const auto* op = reinterpret_cast<const std::uint8_t*>(at);
+                std::int32_t rel = 0;
+                std::memcpy(&rel, op + 1, sizeof rel);
+                if (op[0] != 0xE8 || at + 5 + rel != a_target.address()) { REX::WARN("workshop: {:#x} isn't the call to {}; place in red does nothing", at, a_what); return 0; }
+                return a_target.address();
+            };
+            const auto tail = call(REL::ID{ 2194908 }, 0x386b, REL::ID{ 2195421 }, "the solver's last destructor");
+            const auto test = call(REL::ID{ 2195155 }, 0x298, REL::ID{ 2195129 }, "PlaceCurrentReference's test");
+            if (!tail || !test) return;
+            g_status = REL::Relocation<std::int8_t*>{ REL::ID{ 4797145 } }.get();
+            g_solverTail = reinterpret_cast<SolverTail*>(tail);
+            g_placeTest = reinterpret_cast<PlaceTest*>(test);
+            static REL::THook<SolverTail> tailHook{ "workshop place in red: solver", REL::ID{ 2194908 }, 0x386b, &HookedSolverTail };
+            static REL::THook<PlaceTest> testHook{ "workshop place in red: test", REL::ID{ 2195155 }, 0x298, &HookedPlaceTest };
+            const bool ok = tailHook.Init() && tailHook.Enable() && testHook.Init() && testHook.Enable();
+            REX::INFO("workshop: place in red {} (status at {:#x}); [Workshop] bPlaceInRed={}, reasons {:#x}", ok ? "hooked" : "FAILED",
+                reinterpret_cast<std::uintptr_t>(g_status), GetSettings().workshopPlaceInRed ? 1 : 0, GetSettings().workshopPlaceInRedMask);
+        }
+
         double g_lastBudget = -1;
         bool g_menuSeen = false;
         float g_lastCount[4]{ -1, -1, -1, -1 };
@@ -143,6 +235,7 @@ namespace ngvr::workshop
     {
         InstallNoObjectLimit();
         InstallPointer();
+        InstallPlaceInRed();
     }
 
     void OnGameData()

@@ -371,6 +371,9 @@ namespace ngvr
         bool        workshopGridSnap = false;   // the game's bWorkshopEnableGridBasedSnapping:Workshop
         bool        workshopOutlines = true;    // the game's bWorkshopShaderOutlineByDefault:Workshop
         int         workshopPointerHand = -1;   // sPointer: what workshop mode points with, 1 right, 0 left, -1 the head (the game's own)
+        bool        workshopPlaceInRed = false;   // things go down where the game shows them red, for the reasons below
+        std::string workshopPlaceInRedReasons = "Floating,Intersecting,Unsupported,MustSnap,RadiusOverlap";   // sPlaceInRedReasons
+        std::uint32_t workshopPlaceInRedMask = 0;   // the same as bits, bit N for placement status N (WorkshopLogic.h)
         bool        freshLayers = true;    // clear those layers every frame, so what closed doesn't stay in them
         float       hudScale = 0.6f;       // the overlay's width as a fraction of the eye's width
         float       hudOffsetX = 0, hudOffsetY = 0;   // shift, as fractions of the eye

@@ -59,16 +59,27 @@ The status is the byte at 0x1430f6ee6, with the values of `RE::Workshop::Placeme
 | Site | Status | Meaning |
 |---|---|---|
 | 0x140381d19 | 1 | valid |
-| 0x140381d9e | 3 | intersecting, when `FUN_140394930` says no |
+| 0x140381bc8 from 0x140381c60, 0x140381d9e | 3 | intersecting: the solver's flag at 0x1430f6ee1 is up, or `FUN_140394930` refused while the status still read valid |
 | 0x140381ccb | 0xa | unsupported |
 | 0x140381ce8 | 0xb | must snap |
 | 0x140381d0d | 0xc | radius overlap, when `FUN_1403909a0` says no |
 | 0x140381c3a | 0xd | timer |
-| 0x140381c26, 0x140381bc8 | from a register | floating (2), outside the build area (7), others |
+| 0x140381c26, 0x140381bc8 | from a register | floating (2, with the flag at 0x1430f6ee0 set at 0x140381c78), outside the build area (7), others |
 
 `FUN_14038ced0` handles wires (6, 8 and 2), and `FUN_140395221` writes 5, the water restriction. `PlaceCurrentReference` is `FUN_140398cb0` and needs reading in full to see which of these it reads for itself.
 
-**The plan:** place in red as a set of reasons, not one switch. Intercept the two tests, `FUN_140394930` and `FUN_1403909a0`, at their call sites to answer yes for the reasons turned on, and handle the build area and floating at the branches around 0x140381c03. If that leaves a stubborn case, overwriting the status after the solver returns (its two callers are `FUN_140bd5660` and `FUN_1403a1a40`) is the fallback, though the highlight would then need setting too. Wires are a separate case: leave them to the game at first.
+**The first plan, not taken:** place in red as a set of reasons, not one switch. Intercept the two tests, `FUN_140394930` and `FUN_1403909a0`, at their call sites to answer yes for the reasons turned on, and handle the build area and floating at the branches around 0x140381c03. If that leaves a stubborn case, overwriting the status after the solver returns (its two callers are `FUN_140bd5660` and `FUN_1403a1a40`) is the fallback, though the highlight would then need setting too. Wires are a separate case: leave them to the game at first.
+
+**Done, place in red (2026-11-08):** two hooks, both checked to be `E8` calls to the function the Address Library names. The first is at solver+0x386b (0x140381f0b), a call on every path with an item, after the last status write and before the publish at 0x140381fef. There a status in `sPlaceInRedReasons` becomes Valid, so the published status, the menu and `PlacementStatusEvent` all see a good spot. The highlight was already chosen, so the outline stays red. The second is PlaceCurrentReference's own test, at +0x298. That test writes 7, 4 or 5 itself. It also refuses the item being placed while the solver's floating or intersecting flag is up. When it refuses for a reason in the list, the hook says yes. The default list is Floating, Intersecting, Unsupported, MustSnap and RadiusOverlap; OutsideBuildArea, TerrainOnly and Water can be added. Wires and the timer can't be.
+
+| Run | bPlaceInRed | Status held | A pressed | Result |
+|---|---|---|---|---|
+| wq4 | 0 | 3 Intersecting | yes | `UIWorkshopModeItemPutDownFail`, nothing placed |
+| wq4 | 0 | 10 Unsupported | yes | `UIWorkshopModeItemPutDownFail`, nothing placed |
+| wq5 | 1 | 3, given as Valid | yes | the test said no, Intersecting, let through; placed FF00101B |
+| wq5 | 1 | 10, given as Valid | yes | the test said yes; placed FF001025 |
+
+Measured, from the game's placed event and its menu sounds. wq5 logged no put-down sound on success, though wq4 logged the fail sound, so the success sound goes another way. The placed event is the proof.
 
 ### Snapping and outlines (read)
 
@@ -172,8 +183,8 @@ Each is small enough to test by itself with the fake-input harness.
 1. `bNoObjectLimit`. Done: an item the game refused goes down, with the meter empty (the table above).
 2. Entering and leaving. The world in view is done (`WorkshopMenu` a world menu, above). Left for the user: whether the workbench enters workshop mode in a real save, and which control, if any, enters it from anywhere.
 3. Done (wq2, wq3). The look ray. Test: the placement reference's position from a known fake controller pose, predicted against measured, with the head turned the other way as the control.
-4. Place in red, one reason at a time, reading the status byte and the highlight. Test: an item inside a wall and one outside the build area, on and off.
-5. Grid snap and outlines done (wq1). Object and ground snap left. Snap and outline switches, the same way.
+4. Done (wq4, wq5). Place in red, one reason at a time, reading the status byte and the highlight. Test: an item inside a wall and one outside the build area, on and off.
+5. Grid snap and outlines done (wq1). Object and ground snap left: the object snap search is behind the branch at 0x14037f597, which skips to the grid snap code at 0x140380ce1 when the flag at 0x1430f6ee9 is up or the candidate count at 0x1430f7748 is 0 or past `uWorkshopSnapTargetOnlyThreshold`. Snap and outline switches, the same way.
 6. The wheel. Done for what exists: entering, leaving, grid snap, outlines (wq1).
 7. Rotation and distance on the stick, and keeping the stick from turning the player.
 8. The user's check in the headset, then Sim Settlements 2.
