@@ -1,5 +1,7 @@
 #include "Workshop.h"
 #include "Config.h"
+#include "Hands.h"
+#include "MathLogic.h"
 
 #include "RE/W/Workshop.h"
 #include "RE/W/WorkshopMenu.h"
@@ -56,11 +58,15 @@ namespace ngvr::workshop
             }
         };
 
+        std::atomic<bool> g_inMode{ false };
+
+        // Workshop mode starting and ending: for InMode, and the log's workshop.
         struct ModeLog final : RE::BSTEventSink<RE::Workshop::WorkshopModeEvent>
         {
             RE::BSEventNotifyControl ProcessEvent(const RE::Workshop::WorkshopModeEvent& a_event, RE::BSTEventSource<RE::Workshop::WorkshopModeEvent>*) override
             {
                 auto* w = a_event.workshop.get();
+                g_inMode = a_event.start;
                 REX::INFO("workshop: mode {} on {:08X}", a_event.start ? "started" : "ended", w ? w->GetFormID() : 0);
                 std::scoped_lock l(g_workshopMutex);
                 g_workshop = a_event.start && w ? w->GetHandle() : RE::ObjectRefHandle{};
@@ -76,6 +82,58 @@ namespace ngvr::workshop
             return (*g_soundHook)(a_name);
         }
 
+        // ---- What workshop mode points with ([Workshop] sPointer) ----
+        //
+        // Workshop::ContextData's constructor (0x1403897f0 in 1.11.240, no Address Library name) fills where the player looks:
+        // lookPos at +0 and lookDir at +0xC, from the player's virtual at +0x738 (GetEyeVector). Its code matches CommonLibF4's inline
+        // ContextData field for field: zAngle at +0x18 from the actor's +0xC8, parentCell at +0x20 from +0xB8, the worldspace at +0x28,
+        // then GetEyeVector(lookPos, lookDir, false) (re/text.asm 0x1403897f0 to 0x14038989a). Its 17 callers (Ghidra's references) are
+        // the placement solver's (0x140bd56ac, 0x1403a1a5e), WorkshopMenu's input, placing and scrapping (0x140b2...), and the rest of
+        // the workshop's: so hooking every call, and not the virtual, moves placing, picking and scrapping together without moving
+        // activation or line of sight. After the original, in workshop mode, the line becomes the chosen hand's.
+        using ContextCtor = RE::Workshop::ContextData*(RE::Workshop::ContextData*, RE::Actor*);
+        constexpr std::uintptr_t kContextCtor = 0x3897f0;
+        constexpr std::uintptr_t kContextCalls[]{ 0x37d102, 0x37d39c, 0x37d66b, 0x3a1a5e, 0x3b8308, 0x3c1c05, 0xb2e9ad, 0xb2b8e5, 0xb2c1b5,
+            0xb2e425, 0xb2e889, 0xb2ded4, 0xb2e103, 0xbd56ac, 0xbd5999, 0x115eaa2, 0xa09ff4 };
+        ContextCtor*               g_contextCtor = nullptr;
+        std::atomic<std::uint32_t> g_pointed{ 0 };   // contexts given the hand's line, for the log
+
+        RE::Workshop::ContextData* HookedContext(RE::Workshop::ContextData* a_this, RE::Actor* a_actor)
+        {
+            auto* out = g_contextCtor(a_this, a_actor);
+            const int hand = GetSettings().workshopPointerHand;
+            if (hand < 0 || !g_inMode || !a_this || !a_actor || a_actor != RE::PlayerCharacter::GetSingleton()) return out;
+            math::Vec3 from, along;
+            if (!hands::WorldPointing(hand, from, along)) return out;
+            a_this->lookPos = { from.x, from.y, from.z };
+            a_this->lookDir = { along.x, along.y, along.z };
+            ++g_pointed;
+            return out;
+        }
+
+        void InstallPointer()
+        {
+            if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) {
+                REX::WARN("workshop: where it points is only known for 1.11.240; [Workshop] sPointer does nothing");
+                return;
+            }
+            const auto ctor = REL::Offset{ kContextCtor }.address();
+            const std::uint8_t start[]{ 0x48, 0x89, 0x5C, 0x24, 0x08 };   // mov [rsp+8],rbx, as re/text.asm has it
+            if (std::memcmp(reinterpret_cast<const void*>(ctor), start, sizeof start) != 0) { REX::WARN("workshop: ContextData's constructor isn't at {:#x}; sPointer does nothing", ctor); return; }
+            g_contextCtor = reinterpret_cast<ContextCtor*>(ctor);
+            int hooked = 0;
+            for (const auto rva : kContextCalls) {
+                const auto at = REL::Offset{ rva }.address();
+                const auto* op = reinterpret_cast<const std::uint8_t*>(at);
+                std::int32_t rel = 0;
+                std::memcpy(&rel, op + 1, sizeof rel);
+                if (op[0] != 0xE8 || at + 5 + rel != ctor) { REX::WARN("workshop: {:#x} isn't a call to ContextData's constructor; left alone", at); continue; }
+                auto* hook = new REL::THook<ContextCtor>("workshop pointer", REL::Offset{ rva }, 0, &HookedContext);   // kept for good
+                if (hook->Init() && hook->Enable()) ++hooked;
+            }
+            REX::INFO("workshop: {} of {} of ContextData's callers take [Workshop] sPointer's line", hooked, std::size(kContextCalls));
+        }
+
         double g_lastBudget = -1;
         bool g_menuSeen = false;
         float g_lastCount[4]{ -1, -1, -1, -1 };
@@ -84,15 +142,16 @@ namespace ngvr::workshop
     void InstallPatches()
     {
         InstallNoObjectLimit();
+        InstallPointer();
     }
 
     void OnGameData()
     {
+        static ModeLog mode;
+        RE::Workshop::RegisterForWorkshopModeEvent(&mode);
         if (!GetSettings().workshopLog) return;
         static PlacedLog placed;
-        static ModeLog mode;
         RE::Workshop::RegisterForItemPlaced(&placed);
-        RE::Workshop::RegisterForWorkshopModeEvent(&mode);
         // UIUtils::PlayMenuSound (Address Library 2249707, 0x141086570 in 1.11.240; WorkshopMenu calls it with the sounds' names, re/text.asm
         // 0x140b2d6a3 to 0x140b2d7da) still holds the name in rcx at its first call, +0xD. Only for the log, and only on 1.11.240.
         if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
@@ -109,8 +168,29 @@ namespace ngvr::workshop
         REX::INFO("workshop: logging workshop mode and what's placed");
     }
 
+    bool InMode() { return g_inMode; }
+
     void Update()
     {
+        // [Workshop] bGridSnap and bOutlines onto the game's own settings as each changes, kept out of Fallout4Prefs.ini. In 1.11.240
+        // their values are at 0x142edf7c0 and 0x142edf148 (the Setting objects 8 bytes before), and the game reads them where it uses
+        // them, so a change takes at once: grid snap in the placement solver (re/text.asm 0x140380ce1), the outline in seven places,
+        // among them the highlight's own function (0x1403c52a9).
+        {
+            static int s_grid = -1, s_outlines = -1;
+            const auto set = [](const char* a_name, bool a_value, int& a_was) {
+                if (a_was == static_cast<int>(a_value) || a_was == -2) return;
+                auto* setting = RE::GetINISetting(a_name);
+                if (!setting || setting->GetType() != RE::Setting::SETTING_TYPE::kBinary) { REX::WARN("workshop: no game setting {}", a_name); a_was = -2; return; }
+                hands::KeepOutOfPrefs(setting);
+                const bool was = setting->GetBinary();
+                setting->SetBinary(a_value);
+                a_was = static_cast<int>(a_value);
+                REX::INFO("workshop: {} {}, was {} (the setting at {:#x})", a_name, a_value ? 1 : 0, was ? 1 : 0, reinterpret_cast<std::uintptr_t>(setting));
+            };
+            set("bWorkshopEnableGridBasedSnapping:Workshop", GetSettings().workshopGridSnap, s_grid);
+            set("bWorkshopShaderOutlineByDefault:Workshop", GetSettings().workshopOutlines, s_outlines);
+        }
         if (!GetSettings().workshopLog) return;
         auto* ui = RE::UI::GetSingleton();
         static const RE::BSFixedString menuName(RE::WorkshopMenu::MENU_NAME);
@@ -135,6 +215,20 @@ namespace ngvr::workshop
             if (status != lastStatus || item != lastItem || row != lastRow)
                 REX::INFO("workshop: placing {:08X} {}, status {}, menu row {}", item, itemRef ? NameOf(itemRef.get()) : "(nothing)", status, row);
             lastStatus = status; lastItem = item; lastRow = row;
+            // Where the thing being placed is, against the player and the line pointed along, twice a second: the look ray's test.
+            static auto s_next = std::chrono::steady_clock::time_point{};
+            if (const auto now = std::chrono::steady_clock::now(); itemRef && now >= s_next) {
+                s_next = now + std::chrono::milliseconds(500);
+                auto* player = RE::PlayerCharacter::GetSingleton();
+                math::Vec3 from{}, along{};
+                const int hand = GetSettings().workshopPointerHand;
+                const bool pointing = hand >= 0 && hands::WorldPointing(hand, from, along);
+                const auto& p = itemRef->data.location;
+                const auto& me = player ? player->data.location : RE::NiPoint3{};
+                REX::INFO("workshop: the item at ({:.0f} {:.0f} {:.0f}), {:.0f} from the player at bearing {:.0f}; {} along ({:.2f} {:.2f} {:.2f}) at bearing {:.0f}; {} contexts pointed",
+                    p.x, p.y, p.z, std::hypot(p.x - me.x, p.y - me.y), math::Deg(std::atan2(p.x - me.x, p.y - me.y)),
+                    pointing ? "the hand" : "the head", along.x, along.y, along.z, math::Deg(std::atan2(along.x, along.y)), g_pointed.load());
+            }
         }
         // The workshop's own count of what's built, which placing adds to whatever the meter says.
         RE::ObjectRefHandle handle;

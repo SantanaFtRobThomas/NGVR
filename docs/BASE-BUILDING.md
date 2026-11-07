@@ -83,6 +83,8 @@ The status is the byte at 0x1430f6ee6, with the values of `RE::Workshop::Placeme
 
 Grid snap and outlines look like settings to flip at run time, if they're read live and not cached, which each needs testing. Object snap and ground snap have no setting. Both are branches in the solver, around 0x14037ed46 and 0x14037f570 (`DAT_1430f6ee9`) and the snap candidate search that uses the threshold (line 1002 of the decompile). They'll take a closer read at implementation.
 
+**Done, grid snap and outlines (2026-11-08):** both are read live. `[Workshop] bGridSnap` and `bOutlines` go onto the two settings as each changes, through `hands::KeepOutOfPrefs`, so `Fallout4Prefs.ini` keeps the user's own values. The game reads grid snap in the solver (0x140380ce1) and the outline in seven places, among them the highlight's own function (0x1403c52a9), so nothing's cached. Run wq1: the wheel's Grid snap went 0 to 1 and Outlines 1 to 0, each in the config and the game setting at once.
+
 ### The look ray: where placement points (read)
 
 `FUN_1403897f0` is `ContextData`'s constructor. It fills `lookPos` and `lookDir` by calling the player's virtual at +0x738 (`GetEyeVector`). It has 17 callers, including the per-frame solver and the place and scrap paths, so they all agree on where you're looking.
@@ -91,11 +93,23 @@ Grid snap and outlines look like settings to flip at run time, if they're read l
 
 `Rays.cpp` already casts from a controller. `[Workshop] sPointer=right|left|head` makes it a setting.
 
+**Done (2026-11-08):** the 17 call sites are hooked, each checked to be an `E8` call to the constructor, which is checked by its first bytes. The constructor's code matches CommonLibF4's `ContextData` field for field (`lookPos` at 0, `lookDir` at 0xC, `zAngle` at 0x18, the cell at 0x20, the worldspace at 0x28), which is the second source. With `sPointer` a hand, in workshop mode and for the player only, the hook writes `hands::WorldPointing`'s ray over the eye's. The default is `head`, the game's own ray.
+
+| Run | sPointer | Hand | Item's bearing from the player | Ray's bearing | Contexts pointed |
+|---|---|---|---|---|---|
+| wq2 | right | 50 degrees right | 166 | 172 | 3,511 rising |
+| wq2 | right | swung to 50 degrees left | -76 | -82 | 5,941 at the end |
+| wq3 | head | 50 degrees right | 45 | the player's heading, 45 | 0 |
+
+Measured. The item follows the hand's ray, a few degrees off it because the ray starts at the hand and not the player, and with `head` it stays ahead of the player whatever the hand does. The fake pose's ray points steeply down, so its bearing swings further than the pose's yaw; a real controller's laser should be gentler. In wq3 the item's position log stopped after two lines while the game went on, which isn't explained yet.
+
 ### Getting in and out (read and from `HANDOFF.md`)
 
 `StartWorkshop` is 0x1403960a0, `RequestExitWorkshop` 0x140396770, `ToggleEditMode` 0x140395420. `StartWorkshop` pushes a "Workshop Input Layer". Today workshop mode needs the pad's Back button, which no VR control presses, and `WorkshopMenu` isn't on `sNoBackdropMenus`, so the world's hidden behind its backdrop. Both are known gaps.
 
 **The plan:** the quick menu gets an entry that calls `StartWorkshop` on the nearest workshop (`FindNearestValidWorkshop` is 0x140385720) or exits, so it needs no spare button. `sLeftMenu`-style binding of `Back` stays available.
+
+**Done, from the wheel (2026-11-08):** the quick menu's Workshop section says Enter workshop near a workshop, calling `StartWorkshop` on `FindNearestValidWorkshop`'s answer, and Leave workshop in workshop mode, calling `RequestExitWorkshop`. In workshop mode the wheel shows `[Quick] sWorkshopSections` instead of `sSections`. Run wq1: entered on 000250FE, the wheel opened in workshop mode, and Leave ended it.
 
 **Done, the world in view (2026-11-06):** `WorkshopMenu` is in `[UI] sWorldMenus`, not `sNoBackdropMenus` as planned. As a world menu it brings no panel, so the laser's mouse mode stays off and the controllers stay a gamepad, which is what builds (the mouse mode's E only works the lists). Its bars go on the overlay with the HUD. Run wr1, with the repo's defaults and nothing else changed: the help box on entry comes up on the panel and the first A closes it, three more go down Structures, Wood and Prefabs, and two build, each with the game's placed event. In the stills the preview and what's built stand in the stereo world, and the top bar, the item's name and costs, the path and the button hints read clearly on the overlay. The other route, a panel with no backdrop, would need a new setting to keep the mouse mode off; it isn't needed.
 
@@ -124,6 +138,8 @@ The defaults follow the user's `PlaceInRedVR.toml`, except that the two step cyc
 Later entries could include the rest of `place.ini`'s ideas (scale, moving by steps). `[dangerous] deleteEnabled` and the `duplicate` cheat stay out at first.
 
 ### How to draw it
+
+**As built:** the wheel is drawn with ImGui into the settings menu's picture, which is the route NGVR's settings menu had already taken, so routes 1 and 2 below weren't needed. See `HANDOFF.md`, the quick menu.
 
 Three routes, with a recommendation:
 
@@ -155,10 +171,10 @@ Each is small enough to test by itself with the fake-input harness.
 
 1. `bNoObjectLimit`. Done: an item the game refused goes down, with the meter empty (the table above).
 2. Entering and leaving. The world in view is done (`WorkshopMenu` a world menu, above). Left for the user: whether the workbench enters workshop mode in a real save, and which control, if any, enters it from anywhere.
-3. The look ray. Test: the placement reference's position from a known fake controller pose, predicted against measured, with the head turned the other way as the control.
+3. Done (wq2, wq3). The look ray. Test: the placement reference's position from a known fake controller pose, predicted against measured, with the head turned the other way as the control.
 4. Place in red, one reason at a time, reading the status byte and the highlight. Test: an item inside a wall and one outside the build area, on and off.
-5. Snap and outline switches, the same way.
-6. The wheel: font, drawing, laser and clicks, wired to all of the above.
+5. Grid snap and outlines done (wq1). Object and ground snap left. Snap and outline switches, the same way.
+6. The wheel. Done for what exists: entering, leaving, grid snap, outlines (wq1).
 7. Rotation and distance on the stick, and keeping the stick from turning the player.
 8. The user's check in the headset, then Sim Settlements 2.
 

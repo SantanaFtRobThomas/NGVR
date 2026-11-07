@@ -7,6 +7,9 @@
 #include "Quick.h"
 #include "Config.h"
 #include "QuickLogic.h"
+#include "Workshop.h"
+
+#include "RE/W/Workshop.h"
 
 #include <imgui.h>
 #undef ERROR
@@ -383,6 +386,52 @@ namespace ngvr::quick
             return Use(a_item);
         }
 
+        // ---- Workshop: into and out of workshop mode, and the [Workshop] switches ----
+
+        struct Switch
+        {
+            const char* key;
+            const char* name;
+            bool Settings::*value;
+        };
+        constexpr Switch kSwitches[]{ { "bGridSnap", "Grid snap", &Settings::workshopGridSnap }, { "bOutlines", "Outlines", &Settings::workshopOutlines } };
+
+        void ReadWorkshop(std::vector<Item>& a_out)
+        {
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            if (workshop::InMode()) {
+                a_out.push_back({ "Leave workshop", {}, 0, false, 0, 0, "leave" });
+            } else {
+                // The game's own search for the workshop to enter: Address Library 2194970, 0x140385720 in 1.11.240, as the disassembly
+                // found it (docs/BASE-BUILDING.md).
+                auto* near = player ? RE::Workshop::FindNearestValidWorkshop(*player) : nullptr;
+                if (near) a_out.push_back({ "Enter workshop", {}, 0, false, near->GetFormID(), 0, "enter" });
+                else a_out.push_back({ "No workshop near", {}, 0, false, 0, 0, "none" });
+            }
+            const auto& s = GetSettings();
+            for (const auto& w : kSwitches) a_out.push_back({ w.name, {}, 0, s.*(w.value), 0, 0, std::string("Workshop.") + w.key });
+        }
+
+        std::string ChooseWorkshop(const Item& a_item)
+        {
+            if (a_item.key == "leave") {
+                // Address Library 2195135, 0x140396770: it only asks, setting the two flags the workshop's update acts on.
+                RE::Workshop::RequestExitWorkshop(false);
+                return {};
+            }
+            if (a_item.key == "enter") {
+                auto* player = RE::PlayerCharacter::GetSingleton();
+                auto* near = player ? RE::Workshop::FindNearestValidWorkshop(*player) : nullptr;
+                if (!near) return "No workshop near";
+                REX::INFO("quick: entering workshop mode at {:08X}", near->GetFormID());
+                RE::Workshop::StartWorkshop(near);   // Address Library 2195134, 0x1403960a0, as the console's StartWorkshop
+                return {};
+            }
+            if (a_item.key == "none") return "No workshop near";
+            if (a_item.key.rfind("Workshop.", 0) == 0) ApplySetting("Workshop", a_item.key.substr(9), a_item.active ? "0" : "1");
+            return {};
+        }
+
         // ---- Drawing ----
 
         constexpr ImU32 kFill = IM_COL32(16, 28, 20, 215), kFillHover = IM_COL32(40, 96, 60, 235), kFillOn = IM_COL32(28, 70, 44, 230);
@@ -474,6 +523,7 @@ namespace ngvr::quick
         Add({ "Food", "Food", [](std::vector<Item>& a_out) { ReadKind(Kind::Food, a_out); }, Use });
         Add({ "Armor", "Apparel", [](std::vector<Item>& a_out) { ReadKind(Kind::Armor, a_out); }, Toggle });
         Add({ "Ammo", "Ammo", ReadAmmo, ChooseAmmo });
+        Add({ "Workshop", "Workshop", ReadWorkshop, ChooseWorkshop });
         AddAmmoSwitcher({ "Items", ItemsOptions, ItemsChoose });
     }
 
@@ -485,7 +535,7 @@ namespace ngvr::quick
         {
             std::scoped_lock l(g_registryMutex);
             for (const auto& s : g_sections) known.emplace_back(s.id);
-            order = SectionsOf(GetSettings().quickSections, known);
+            order = SectionsOf(workshop::InMode() ? GetSettings().quickWorkshopSections : GetSettings().quickSections, known);
             g_order = order;
         }
         if (std::find(order.begin(), order.end(), g_section) == order.end()) { g_section = order.empty() ? std::string{} : order.front(); g_page = 0; }
@@ -494,7 +544,7 @@ namespace ngvr::quick
             g_shown.clear();
         }
         g_readAt = {};
-        REX::INFO("quick: open, sections {}", GetSettings().quickSections);
+        REX::INFO("quick: open{}, sections {}", workshop::InMode() ? " in workshop mode" : "", workshop::InMode() ? GetSettings().quickWorkshopSections : GetSettings().quickSections);
     }
 
     Wheel Build(float a_side, std::optional<std::pair<float, float>> a_at, bool a_click)

@@ -368,6 +368,9 @@ namespace ngvr
         bool        hideCrosshair = true;  // the game's crosshair off (its own bCrosshairEnabled): the gun and the laser are the aim
         bool        workshopNoObjectLimit = true;   // settlements have no object limit: the budget always reads empty
         bool        workshopLog = false;   // log workshop mode, what's placed and the budget meter, for tests
+        bool        workshopGridSnap = false;   // the game's bWorkshopEnableGridBasedSnapping:Workshop
+        bool        workshopOutlines = true;    // the game's bWorkshopShaderOutlineByDefault:Workshop
+        int         workshopPointerHand = -1;   // sPointer: what workshop mode points with, 1 right, 0 left, -1 the head (the game's own)
         bool        freshLayers = true;    // clear those layers every frame, so what closed doesn't stay in them
         float       hudScale = 0.6f;       // the overlay's width as a fraction of the eye's width
         float       hudOffsetX = 0, hudOffsetY = 0;   // shift, as fractions of the eye
@@ -455,7 +458,8 @@ namespace ngvr
         // [Quick] the quick menu: a wheel ahead of the hand for what you carry (Quick.cpp)
         bool        quickEnabled = false;
         int         quickOpenHand = 1;     // sOpen: whose lone stick click opens and closes it, 1 right, 0 left, -1 none
-        std::string quickSections = "Weapons,Grenades,Aid,Food,Armor,Ammo";
+        std::string quickSections = "Weapons,Grenades,Aid,Food,Armor,Ammo,Workshop";
+        std::string quickWorkshopSections = "Workshop";   // the sections when it opens in workshop mode
         std::string quickAmmoSwitchers = "";   // ammo switchers tried in turn for the gun in hand
         std::string quickAmmoItems = "Loads.esm|A5A,Loads.esm|A60,Loads.esm|A61,Loads.esm|A62,Loads.esm|A63,Loads.esm|A64,Loads.esm|A65,Loads.esm|A66";   // the Items switcher's aid items
         float       quickDepth = 0.35f;    // metres ahead of the opening hand, along the head's heading

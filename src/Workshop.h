@@ -6,6 +6,9 @@ namespace ngvr::workshop
     void InstallPatches();
     // Once the game's data is loaded: the log's event sinks, with [Workshop] bLog=1.
     void OnGameData();
-    // Each frame on the game's update thread: the log's look at the budget meter.
+    // Each frame on the game's update thread: [Workshop] bGridSnap and bOutlines onto the game's settings, and the log's look at the
+    // budget meter.
     void Update();
+    // Whether workshop mode is on, from the game's WorkshopModeEvent; any thread.
+    bool InMode();
 }

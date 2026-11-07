@@ -526,6 +526,13 @@ namespace ngvr
             s.hideCrosshair = r.getBool("UI", "bHideCrosshair", s.hideCrosshair);
             s.workshopNoObjectLimit = r.getBool("Workshop", "bNoObjectLimit", s.workshopNoObjectLimit);
             s.workshopLog = r.getBool("Workshop", "bLog", s.workshopLog);
+            s.workshopGridSnap = r.getBool("Workshop", "bGridSnap", s.workshopGridSnap);
+            s.workshopOutlines = r.getBool("Workshop", "bOutlines", s.workshopOutlines);
+            {
+                const auto pointer = config::lower(r.getString("Workshop", "sPointer", "head"));
+                s.workshopPointerHand = pointer == "right" ? 1 : pointer == "left" ? 0 : -1;
+                if (s.workshopPointerHand < 0 && pointer != "head") REX::WARN("config: [Workshop] sPointer={} isn't right, left or head: head", pointer);
+            }
             s.noBackdropMenus = r.getString("UI", "sNoBackdropMenus", s.noBackdropMenus);
             s.gameSettings = r.getString("Game", "sGameSettings", s.gameSettings);
             s.positionalTracking = r.getBool("Camera", "bPositionalTracking", s.positionalTracking);
@@ -621,6 +628,7 @@ namespace ngvr
                 if (s.quickOpenHand < 0 && open != "none") REX::WARN("config: [Quick] sOpen={} isn't RightStickClick, LeftStickClick or None: none", open);
             }
             s.quickSections = r.getString("Quick", "sSections", s.quickSections);
+            s.quickWorkshopSections = r.getString("Quick", "sWorkshopSections", s.quickWorkshopSections);
             s.quickAmmoSwitchers = r.getString("Quick", "sAmmoSwitchers", s.quickAmmoSwitchers);
             s.quickAmmoItems = r.getString("Quick", "sAmmoItems", s.quickAmmoItems);
             s.quickDepth = std::clamp(r.getFloat("Quick", "fDepth", s.quickDepth), 0.0f, 2.0f);
