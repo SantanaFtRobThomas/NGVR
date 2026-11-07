@@ -36,6 +36,14 @@ namespace ngvr::reload
         std::atomic<bool> g_holdingMagazine{ false };
         std::atomic<bool> g_withholdTrigger{ false };   // WithholdsTrigger
         Lever g_lever;                                  // [Reload] bWorkLever: the wrist's stroke
+        Bolt g_bolt;                                    // [Reload] bWorkBolt: the bolt in the left hand
+        bool g_bolting = false;                         // this gun's bolt is worked after every shot
+        // bWorkBolt: how far each gun's bolt turns (signed, the game's way round) and comes back (units), from the game's own animation of it
+        // after a shot (PoseParts reads it before drawing the bolt where the hand has it). Per form, for the session.
+        struct BoltMotion { float lift = 0, travel = 0; };
+        std::unordered_map<std::uint32_t, BoltMotion> g_boltMotion;
+        std::atomic<float> g_learnedLift{ 0 }, g_learnedTravel{ 0 };
+        std::atomic<std::uint32_t> g_learnedSerial{ 0 };
         constexpr float kSettleSeconds = 3.0f;   // how long after a draw the game may yet refill the gun
         constexpr float kZeroedSeconds = 0.5f;   // how long a gun emptied at once is given to be put away
         constexpr int   kMeasureFrames = 10;     // the parts are measured this long after the gun appears, by when it's been placed
@@ -285,6 +293,9 @@ namespace ngvr::reload
             float         pullOffset = 0;   // bPullOut: pulled from the well, PulledBack's offset (either way); 0 once it's out
             float         pull = 0;   // how far back the slide is, in units; a single-round gun's bolt too
             float         lever = 0;  // bSingleRounds: how far the lever is swung down, 0 to 1
+            bool          byHand = false;   // bWorkLever, bWorkBolt: the action's worked by hand, so its parts are drawn every frame and the
+                                            // game's own cycling of them after a shot doesn't show
+            float         boltDegrees = 0;  // bWorkBolt: how far the bolt's turned up about the barrel's line, the way the game turns it
             well::Memory  well;       // bCollide: where the game's thread last had the held magazine against the gun
         };
 
@@ -447,6 +458,8 @@ namespace ngvr::reload
             g_single = false;
             g_slide = {};
             g_lever = {};
+            g_bolt = {};
+            g_bolting = false;
             g_withholdTrigger = false;
             g_fall = {};
             g_tap = {};
@@ -481,8 +494,13 @@ namespace ngvr::reload
             g_block = g_manual;
             if (s.reloadLog && a_parts.single) REX::INFO("reload: '{}' has a gate, a lever, a bolt and a round{}", key, g_single ? ": single rounds"
                 : !s.reloadSingleRounds ? ", and bSingleRounds is off" : !listed ? ", but isn't on sSingleWeapons" : ", but isn't loaded by hand (see the next line)");
-            REX::INFO("reload: weapon {:08X}: {} its parts, capacity {}, ammo {:08X}, equip index {}: {}", g_form, a_parts.complete ? "has" : "lacks some of", g_capacity, g_ammo ? g_ammo->GetFormID() : 0, EquipIndex().index,
-                g_manual ? "by hand" : "the game's reload");
+            // The instance's flags: WEAPON_FLAGS, the DNAM flags as xEdit lists them (bit 15 Automatic, bit 22 Bolt Action).
+            const std::uint32_t flags = equipped.instance ? equipped.instance->flags.underlying() : 0;
+            REX::INFO("reload: weapon {:08X}: {} its parts, capacity {}, ammo {:08X}, equip index {}, flags {:08X} (automatic {}, bolt action {}): {}", g_form, a_parts.complete ? "has" : "lacks some of", g_capacity,
+                g_ammo ? g_ammo->GetFormID() : 0, EquipIndex().index, flags, (flags & 0x8000) != 0, (flags & 0x400000) != 0, g_manual ? "by hand" : "the game's reload");
+            // bWorkBolt: a gun with its magazine and bolt, flagged a bolt action. The lever-action rifle has the flag too, and keeps to its lever.
+            g_bolting = s.reloadWorkBolt && g_manual && a_parts.complete && !g_single && (flags & 0x400000) != 0;
+            if (g_bolting) REX::INFO("reload: a bolt action: its bolt is worked by hand after every shot");
             if (g_single) {
                 const auto& gt = a_parts.gate;
                 const auto& lv = a_parts.leverGrab;
@@ -718,6 +736,7 @@ namespace ngvr::reload
             g_fall = {};
             g_slide = {};
             g_lever = {};
+            g_bolt = {};
         } else if (g_settle > 0) {
             g_settle -= dt;
             if (count > g_gun.last) {
@@ -742,7 +761,8 @@ namespace ngvr::reload
         in.single = g_single;
         // [Reload] bWorkLever: each shot leaves the lever to be worked, by the wrist, not the left hand.
         const bool cocking = g_single && s.reloadWorkLever;
-        in.cocking = cocking;
+        const bool bolting = g_bolting;   // bWorkBolt
+        in.cocking = cocking || bolting;
         if (g_single) {
             // The eject button does nothing on these.
         } else if (s.reloadPullOut) {
@@ -855,7 +875,7 @@ namespace ngvr::reload
         if (g_fall.active && g_fall.age > s.reloadDropSeconds) g_fall.active = false;
 
         // The slide; a lever action's lever, swung down by the left hand, unless the wrist works it (bWorkLever).
-        const bool wanted = !cocking && SlideWanted(g_gun);
+        const bool wanted = !cocking && !bolting && SlideWanted(g_gun);
         const bool atSlide = toBolt <= s.reloadSlideReachCm * kUnitsPerCm;
         // A grip pressed a moment before the hand reaches the slide still takes it, within the grace.
         if (gripPressed) { g_gripAge = 0; g_gripFromHeld = g_gun.phase == Phase::Held || step.take; }
@@ -902,15 +922,72 @@ namespace ngvr::reload
                     before, player->GetCurrentAmmoCount(index), g_gun.chambered, carriedNow());
             }
         } else g_lever = {};
+
+        // [Reload] bWorkBolt, the user's NVVR design: the left grip at the bolt takes it; turned up about the barrel's line, drawn back, pushed
+        // home and turned down, it's worked. How far it turns and comes back is the game's own, once its animation has shown this gun's.
+        BoltMotion motion{ s.reloadBoltLiftDegrees, s.reloadBoltTravelCm * kUnitsPerCm };
+        bool atBolt = false;
+        if (bolting) {
+            auto& known = g_boltMotion[g_form];
+            if (g_learnedSerial == static_cast<std::uint32_t>(g_serial)) {
+                const float lift = g_learnedLift, back = g_learnedTravel;
+                const bool more = (std::fabs(lift) >= 10 && std::fabs(lift) > std::fabs(known.lift) + 1) || (back >= 1 && back > known.travel + 0.1f);
+                if (more) {
+                    if (std::fabs(lift) > std::fabs(known.lift)) known.lift = lift;
+                    if (back > known.travel) known.travel = back;
+                    REX::INFO("reload: the game's animation turns this bolt {:.0f} degrees and brings it back {:.1f} cm", known.lift, known.travel / kUnitsPerCm);
+                }
+            }
+            if (std::fabs(known.lift) >= 10) motion.lift = known.lift;   // each once the animation has shown enough of it
+            if (known.travel >= 1) motion.travel = known.travel;
+            // The hand about the bolt's line, in the gun's axes: its angle up from the side it took hold on, and how far back it is.
+            const m::Vec3 off = m::Sub(handInGun, parts.bolt.t);
+            const float theta = std::atan2(off.z, off.x) * 57.29578f;
+            static float s_theta = 0, s_turned = 0, s_side = 1;
+            if (!g_bolt.held) {
+                // The handle's side, from a hand that takes it shut; a bolt left turned up keeps the side it was turned from.
+                if (g_bolt.lift < 0.1f * std::fabs(motion.lift)) s_side = off.x >= 0 ? 1.0f : -1.0f;
+                s_turned = 0;
+            } else {
+                float d = theta - s_theta;
+                if (d > 180) d -= 360;
+                if (d < -180) d += 360;
+                s_turned += d;
+            }
+            s_theta = theta;
+            // Within reach of the bolt where it is now, drawn back or not.
+            const float toBoltNow = m::Length(m::Sub(hands::Apply(left, { s.reloadPalm, 0, 0 }), hands::Apply(gunFrame, m::Sub(parts.bolt.t, m::Vec3{ 0, g_bolt.pull, 0 }))));
+            atBolt = toBoltNow <= s.reloadBoltReachCm * kUnitsPerCm && (g_gun.phase == Phase::In || g_gun.phase == Phase::Out);
+            const float liftMax = std::fabs(motion.lift);
+            const BoltStep bolt = StepBolt(g_bolt, tryTake && atBolt, grip, s_side * s_turned, -off.y, liftMax, motion.travel);
+            if (bolt.grabbed) { Pulse(0, 0.5f); REX::INFO("reload: bolt taken, {:.1f} cm from it, on its {} side; turned {:.0f}, back {:.1f} cm", toBoltNow / kUnitsPerCm, s_side > 0 ? "right" : "left", g_bolt.lift, g_bolt.pull / kUnitsPerCm); }
+            if (gripPressed && !g_bolt.held && !atBolt && g_gun.phase == Phase::In && toBoltNow <= 2 * s.reloadBoltReachCm * kUnitsPerCm) REX::INFO("reload: the grip missed the bolt, {:.1f} cm from it", toBoltNow / kUnitsPerCm);
+            if (bolt.back) { Play(g_sounds.boltOpen); Pulse(0, 0.7f); REX::INFO("reload: bolt back"); }
+            if (bolt.letGo) REX::INFO("reload: bolt let go, turned {:.0f} and back {:.1f} cm", g_bolt.lift, g_bolt.pull / kUnitsPerCm);
+            if (bolt.worked) {
+                const int before = static_cast<int>(player->GetCurrentAmmoCount(index));
+                const Cocking c = Cocked(g_gun, before, s.reloadLoseDropped);
+                if (c.setCount >= 0) {
+                    player->SetCurrentAmmoCount(index, static_cast<std::uint32_t>(c.setCount));
+                    g_said = c.setCount;
+                }
+                if (c.removeRounds > 0) TakeRounds(player, c.removeRounds);
+                Play(g_sounds.boltClose);
+                Pulse(0, 1.0f);
+                REX::INFO("reload: bolt worked{}: count {} to {}, chambered {}, carried {}", c.thrown ? (s.reloadLoseDropped ? ", the chambered round thrown out and lost" : ", the chambered round thrown out") : "",
+                    before, player->GetCurrentAmmoCount(index), g_gun.chambered, carriedNow());
+            }
+        }
+        const bool boltOpen = bolting && !BoltClosed(g_bolt, std::fabs(motion.lift), motion.travel);
         const int countNow = static_cast<int>(player->GetCurrentAmmoCount(index));
-        const bool withhold = TriggerWithheld(g_gun, countNow, cocking);
+        const bool withhold = TriggerWithheld(g_gun, countNow, cocking || bolting) || boltOpen;
         g_withholdTrigger = withhold;
         {   // The trigger pulled before the lever's worked: the game's own click for a gun with nothing to fire.
             static bool s_was = false, s_withheldWas = false;
             const bool pulled = (frame.hand[s.controlHand[0]].buttons & kTrigger) != 0;
             if (withhold && s_withheldWas && pulled && !s_was) {   // not the press that fired the shot that left it to be worked
                 if (const auto gun = EquippedGun(player); gun.instance) Play(gun.instance->attackFailSound);
-                if (s.reloadLog) REX::INFO("reload: the trigger before the lever's worked");
+                if (s.reloadLog) REX::INFO("reload: the trigger before the {}'s worked{}", bolting ? "bolt" : "lever", boltOpen ? ", the bolt open" : "");
             }
             s_was = pulled;
             s_withheldWas = withhold;
@@ -927,6 +1004,11 @@ namespace ngvr::reload
         out.pull = g_slide.pull;
         out.well = s_well;
         out.pullOffset = g_pullOffset;
+        out.byHand = cocking || bolting;
+        if (bolting) {
+            out.pull = g_bolt.pull;
+            out.boltDegrees = (motion.lift < 0 ? -1.0f : 1.0f) * g_bolt.lift;
+        }
         if (g_single) {
             // The bolt goes back with the lever, as far as a slide would.
             out.lever = cocking ? g_lever.share : travel > 0 ? std::clamp(g_slide.pull / travel, 0.0f, 1.0f) : 0;
@@ -955,7 +1037,7 @@ namespace ngvr::reload
 
         // Whose grip it is. Something already in the hand stays there.
         const int spareFrom = g_gun.chambered ? 1 : 0;
-        const bool wants = g_gun.phase == Phase::Held || g_slide.held ||
+        const bool wants = g_gun.phase == Phase::Held || g_slide.held || g_bolt.held || atBolt ||
             (!grab::Holding(0) && ((g_gun.phase == Phase::Out && atShoulder && in.carried > spareFrom) || (wanted && atSlide) || (g_gun.phase == Phase::Loose && in.atMagazine) ||
                                    (g_single && g_gun.phase == Phase::In && atShoulder && RoundRoom(g_gun, count, g_capacity, s.reloadExtraRound) > 0 && SpareRounds(g_gun, count, in.carried) > 0)));
         g_owns = OwnsGrip(wants, grip, g_latched);
@@ -976,6 +1058,9 @@ namespace ngvr::reload
                     static_cast<int>(g_gun.phase), count, g_gun.chambered, g_gun.locked, g_gun.waiting, g_slide.pull, fromRight, fromForward, fromUp, atShoulder, toWell / kUnitsPerCm, toBolt / kUnitsPerCm, button, grip, target, g_owns.load(), g_blocked.load());
                 if (g_single)
                     REX::INFO("reload:   two hands {} wrist {:.0f} degrees, lever {:.2f}{}; trigger withheld {}", twoHands, wrist, g_lever.share, g_lever.back ? " (down)" : "", withhold);
+                if (bolting)
+                    REX::INFO("reload:   bolt {} turned {:.0f} of {:.0f}, back {:.1f} of {:.1f} cm{}, {:.1f} cm from it; trigger withheld {}", g_bolt.held ? "held" : "free", g_bolt.lift, motion.lift,
+                        g_bolt.pull / kUnitsPerCm, motion.travel / kUnitsPerCm, g_bolt.back ? " (been back)" : "", toBolt / kUnitsPerCm, withhold);
                 if (collide && g_gun.phase == Phase::Held)
                     REX::INFO("reload:   against the well's line: {:.1f} up it, {:.1f} off it, turned {:.0f} degrees; in it {}, pushed {:.1f}", placed.along, placed.aside, placed.degrees, placed.inWell, placed.pushed);
             }
@@ -1032,6 +1117,9 @@ namespace ngvr::reload
             parts.serial = s_serial;
             parts.measured = true;
             parts.complete = magazine && plug && bolt;
+            g_learnedLift = 0;   // bWorkBolt: nothing seen of this gun's bolt yet
+            g_learnedTravel = 0;
+            g_learnedSerial = s_serial;
             if (s.reloadLog) REX::INFO("reload: '{}': magazine {}, plug {}, bolt {}", a_held->name.c_str(), magazine != nullptr, plug != nullptr, bolt != nullptr);
             if (parts.complete) {
                 s_magazine = magazine;
@@ -1114,7 +1202,7 @@ namespace ngvr::reload
                 s_round->UpdateDownwardPass(data, 0);
             }
             // The lever turned down about its origin, the rear going down; the bolt back with it.
-            if (wanted.lever > 0) {
+            if (wanted.lever > 0 || wanted.byHand) {
                 s_leverMoved = true;
                 Xform lever = hands::ToXform(s_leverRest);
                 lever.r = m::Mul(lever.r, m::RotX(m::Rad(s.reloadLeverDegrees) * wanted.lever));
@@ -1125,7 +1213,7 @@ namespace ngvr::reload
                 s_lever->local = s_leverRest;
                 s_lever->UpdateDownwardPass(data, 0);
             }
-            if (wanted.pull <= 0) {
+            if (wanted.pull <= 0 && !wanted.byHand) {
                 if (s_boltMoved) {
                     s_boltMoved = false;
                     s_bolt->local = s_boltRest;
@@ -1216,7 +1304,19 @@ namespace ngvr::reload
                 }
             }
         }
-        if (wanted.pull <= 0) {
+        // bWorkBolt: the game's own fire animation still turns the bolt and draws it back after each shot. What it has written since this drew
+        // the bolt last is how far this gun's bolt goes: the turn about the barrel's line (+y) against its rest, signed, and how far back.
+        static RE::NiTransform s_boltWritten;
+        static bool s_boltWrote = false;
+        if (wanted.byHand && s_boltWrote && std::memcmp(&s_bolt->local, &s_boltWritten, sizeof s_boltWritten) != 0) {
+            const RE::NiMatrix3 turn = s_boltRest.rotate.Transpose() * s_bolt->local.rotate;
+            const float degrees = std::atan2(-turn.entry[0].z, turn.entry[0].x) * 57.29578f;
+            const float back = s_boltRest.translate.y - s_bolt->local.translate.y;
+            if (std::fabs(degrees) > std::fabs(g_learnedLift.load())) g_learnedLift = degrees;
+            if (back > g_learnedTravel) g_learnedTravel = back;
+        }
+        if (wanted.pull <= 0 && !wanted.byHand) {
+            s_boltWrote = false;
             if (s_boltMoved) {
                 s_boltMoved = false;
                 s_bolt->local = s_boltRest;
@@ -1226,8 +1326,28 @@ namespace ngvr::reload
             s_boltMoved = true;
             Xform target = s_boltOnGun;
             target.t.y -= wanted.pull;   // +y is towards the muzzle
+            if (wanted.boltDegrees != 0) {
+                // Turned about its own y as the game turns it: rows (c 0 -s) (0 1 0) (s 0 c), measured on the Hunting Rifle (bm1).
+                const float a = m::Rad(wanted.boltDegrees), c = std::cos(a), sn = std::sin(a);
+                RE::NiTransform turn;
+                turn.rotate.entry[0] = { c, 0, -sn, 0 };
+                turn.rotate.entry[1] = { 0, 1, 0, 0 };
+                turn.rotate.entry[2] = { sn, 0, c, 0 };
+                target.r = m::Mul(target.r, hands::ToXform(turn).r);
+            }
             hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(s_bolt->parent->world)), hands::Compose(gun, target)), s_bolt->local);
             s_bolt->UpdateDownwardPass(data, 0);
+            s_boltWritten = s_bolt->local;
+            s_boltWrote = wanted.byHand;
+            if (wanted.byHand && s.reloadLog) {
+                static auto s_said = std::chrono::steady_clock::now();
+                if (const auto now = std::chrono::steady_clock::now(); now - s_said > std::chrono::milliseconds(500)) {
+                    s_said = now;
+                    const auto& l = s_bolt->local;
+                    REX::INFO("reload: the bolt drawn turned {:.0f} and back {:.2f} units: local ({:.2f} {:.2f} {:.2f}), first row ({:.2f} {:.2f} {:.2f})", wanted.boltDegrees, wanted.pull,
+                        l.translate.x, l.translate.y, l.translate.z, l.rotate.entry[0].x, l.rotate.entry[0].y, l.rotate.entry[0].z);
+                }
+            }
         }
     }
 }

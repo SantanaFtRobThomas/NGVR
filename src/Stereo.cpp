@@ -1502,6 +1502,33 @@ namespace ngvr
             if (dumpNextFrame) g_dumpPending = true;
             CarryUiLayers();
             // [Debug] fDumpEverySeconds: a flipbook of the Pip-Boy's screen and the left eye, each with the cursor where the game has it.
+            // [Debug] sLogNodes: these first-person nodes' local transforms, on each frame one has moved since it was last logged, such as
+            // a gun's bolt as the game's own animations work it.
+            if (const auto& ds = GetSettings(); !ds.logNodes.empty()) {
+                static std::map<std::string, RE::NiTransform> s_logged;
+                auto* p = RE::PlayerCharacter::GetSingleton();
+                if (auto* fp = p ? p->firstPerson3D.get() : nullptr) {
+                    std::string_view rest = ds.logNodes;
+                    while (!rest.empty()) {
+                        const auto comma = rest.find(',');
+                        std::string name{ rest.substr(0, comma) };
+                        rest = comma == std::string_view::npos ? std::string_view{} : rest.substr(comma + 1);
+                        while (!name.empty() && name.front() == ' ') name.erase(name.begin());
+                        while (!name.empty() && name.back() == ' ') name.pop_back();
+                        auto* n = name.empty() ? nullptr : fp->GetObjectByName(RE::BSFixedString{ name.c_str() });
+                        if (!n) continue;
+                        const auto& l = n->local;
+                        auto& was = s_logged[name];
+                        float moved = std::fabs(l.translate.x - was.translate.x) + std::fabs(l.translate.y - was.translate.y) + std::fabs(l.translate.z - was.translate.z);
+                        for (int i = 0; i < 3; ++i) moved += std::fabs(l.rotate.entry[i].x - was.rotate.entry[i].x) + std::fabs(l.rotate.entry[i].y - was.rotate.entry[i].y) + std::fabs(l.rotate.entry[i].z - was.rotate.entry[i].z);
+                        if (moved < 0.005f) continue;
+                        was = l;
+                        REX::INFO("node {:.3f} s '{}' local ({:.3f} {:.3f} {:.3f}) rows ({:.3f} {:.3f} {:.3f}) ({:.3f} {:.3f} {:.3f}) ({:.3f} {:.3f} {:.3f})", DebugSecondsSinceLoad(), name,
+                            l.translate.x, l.translate.y, l.translate.z, l.rotate.entry[0].x, l.rotate.entry[0].y, l.rotate.entry[0].z, l.rotate.entry[1].x, l.rotate.entry[1].y, l.rotate.entry[1].z,
+                            l.rotate.entry[2].x, l.rotate.entry[2].y, l.rotate.entry[2].z);
+                    }
+                }
+            }
             if (const auto& ds = GetSettings(); ds.dumpEverySeconds > 0 && ds.dumpAfterSeconds > 0) {
                 static int s_flip = 0;
                 const float t = DebugSecondsSinceLoad();

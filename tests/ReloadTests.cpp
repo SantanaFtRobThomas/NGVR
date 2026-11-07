@@ -500,6 +500,59 @@ int main() {
         f.count = 4; Update(k, f);
         CHECK(k.chambered);
     }
+    // [Reload] bWorkBolt: the bolt turned up 90, back 6 units, home, down.
+    {   // The stroke, in order, and the gates: no drawing back till it's turned up, no turning down till it's home.
+        Bolt b;
+        CHECK(!StepBolt(b, false, true, 0, 0, 90, 6).grabbed && !b.held);
+        CHECK(StepBolt(b, true, true, 10, 2, 90, 6).grabbed && b.lift == 0 && b.pull == 0);
+        StepBolt(b, false, true, 40, 4, 90, 6);   // half turned, the hand back: not drawn yet
+        CHECK(b.lift == 30 && b.pull == 0);
+        StepBolt(b, false, true, 130, 4, 90, 6);  // past the stop: turned up, and from here it can come back
+        CHECK(b.lift == 90 && b.pull == 0);
+        StepBolt(b, false, true, 115, 7, 90, 6);  // coming back the stop's taken along: turned down 15 at once, too far down to draw back
+        CHECK(b.lift == 75 && b.pull == 0);
+        StepBolt(b, false, true, 130, 7, 90, 6);
+        CHECK(b.lift == 90);
+        BoltStep st = StepBolt(b, false, true, 130, 12.5f, 90, 6);
+        CHECK(st.back && b.pull == 5.5f && b.lift == 90);
+        StepBolt(b, false, true, 40, 12.5f, 90, 6);   // turning while back: it stays up
+        CHECK(b.lift == 90 && !BoltClosed(b, 90, 6));
+        StepBolt(b, false, true, 40, 6, 90, 6);       // home
+        CHECK(b.pull == 0 && b.lift == 90);
+        st = StepBolt(b, false, true, -50, 6, 90, 6); // turned down
+        CHECK(st.worked && b.lift == 0 && BoltClosed(b, 90, 6) && !b.back);
+        // Let go part way: it stays, and taken again it goes on from there.
+        StepBolt(b, false, true, 0, 6, 90, 6);
+        StepBolt(b, false, true, 90, 6, 90, 6);
+        StepBolt(b, false, true, 90, 9, 90, 6);
+        CHECK(StepBolt(b, false, false, 90, 9, 90, 6).letGo && b.pull == 3 && b.lift == 90 && !b.held);
+        CHECK(!StepBolt(b, false, true, 0, 0, 90, 6).grabbed && b.pull == 3);   // the grip held on from elsewhere doesn't take it
+        CHECK(StepBolt(b, true, true, -20, 1, 90, 6).grabbed && b.pull == 3 && b.lift == 90);
+        StepBolt(b, false, true, -20, 4, 90, 6);
+        CHECK(b.pull == 6 && b.back);
+        CHECK(!StepBolt(b, false, true, std::nanf(""), 4, 90, 6).worked && b.pull == 6);
+    }
+    {   // Each shot leaves it to be worked; worked it chambers the next; a fresh magazine in an emptied gun waits for it.
+        const auto bolt = [](int count) { Frame f; f.weapon = 7; f.manual = true; f.cocking = true; f.count = count; f.carried = 50; f.capacity = 5; return f; };
+        Gun g; Frame f = bolt(6);
+        Update(g, f);
+        f.count = 5; Update(g, f);
+        CHECK(!g.chambered && TriggerWithheld(g, 5, true));
+        Cocking c = Cocked(g, 5, false);
+        CHECK(c.chambered && c.setCount == -1 && g.chambered && !TriggerWithheld(g, 5, true));
+        // Unworked, the magazine out: nothing's chambered, so it all leaves with the magazine; seated again it waits for the bolt.
+        f.count = 4; Update(g, f);
+        f.eject = true;
+        Step s = Update(g, f);
+        CHECK(s.eject && s.setCount == 0 && g.magazine == 0);
+        f = bolt(0); f.grip = true; f.atShoulder = true;
+        CHECK(Update(g, f).take);
+        f.atShoulder = false; f.atWell = true;
+        s = Update(g, f);
+        CHECK(s.insert && s.setCount == -1 && g.waiting == 5);
+        c = Cocked(g, 0, false);
+        CHECK(c.setCount == 5 && g.chambered && g.waiting == -1);
+    }
     std::puts("logic tests passed");
     return 0;
 }

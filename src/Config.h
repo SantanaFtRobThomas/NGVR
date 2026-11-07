@@ -227,6 +227,10 @@ namespace ngvr
         float       reloadLeverDegrees = 45;      // how far the lever swings down
         bool        reloadWorkLever = false;      // the lever worked by the gun hand's wrist after every shot, both hands on the gun (NVVR's way)
         float       reloadLeverWristDegrees = 50; // the wrist's turn down for the lever's whole swing
+        bool        reloadWorkBolt = false;       // a bolt action's bolt worked by the left hand after every shot (NVVR's way)
+        float       reloadBoltReachCm = 10;       // how near the bolt the left grip takes it
+        float       reloadBoltLiftDegrees = 90;   // how far a bolt turns up, until the game's own animation has shown this gun's
+        float       reloadBoltTravelCm = 8.9f;    // how far it comes back, likewise
         float       reloadInsertCm = 11;          // how near the well a magazine seats
         float       reloadPalm = 6;               // units along the hand from the wrist
         float       reloadHeldLiftCm = 0;         // the magazine above the palm
@@ -483,6 +487,7 @@ namespace ngvr
         std::string loadedCommands;        // console commands run this long after a game has loaded (new or saved)
         float       loadedDelaySeconds = 3;
         bool        dumpFirstPersonTree = false;  // log the first-person skeleton at the first flipbook frame
+        std::string logNodes;                     // first-person nodes whose local transforms are logged each frame one moves
         bool        logActivate = false;   // the prompt's text and what you carry into the log as they change
         bool        dumpBody = false;      // the player's third- and first-person models into the log at the flipbook's frames
         bool        logGrip = false;       // the game's own hold for the left hand, as [Hands] bTwoHandAnimationGrip reads it, every 120 frames

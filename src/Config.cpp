@@ -337,6 +337,10 @@ namespace ngvr
             s.reloadLeverDegrees = std::clamp(r.getFloat("Reload", "fLeverDegrees", s.reloadLeverDegrees), 5.0f, 90.0f);
             s.reloadWorkLever = r.getBool("Reload", "bWorkLever", s.reloadWorkLever);
             s.reloadLeverWristDegrees = std::clamp(r.getFloat("Reload", "fLeverWristDegrees", s.reloadLeverWristDegrees), 10.0f, 120.0f);
+            s.reloadWorkBolt = r.getBool("Reload", "bWorkBolt", s.reloadWorkBolt);
+            s.reloadBoltReachCm = std::max(0.0f, r.getFloat("Reload", "fBoltReachCm", s.reloadBoltReachCm));
+            s.reloadBoltLiftDegrees = std::clamp(r.getFloat("Reload", "fBoltLiftDegrees", s.reloadBoltLiftDegrees), 10.0f, 180.0f);
+            s.reloadBoltTravelCm = std::clamp(r.getFloat("Reload", "fBoltTravelCm", s.reloadBoltTravelCm), 1.0f, 30.0f);
             s.reloadInsertCm = r.getFloat("Reload", "fInsertCm", s.reloadInsertCm);
             s.reloadPalm = r.getFloat("Reload", "fPalmUnits", s.reloadPalm);
             s.reloadHeldLiftCm = r.getFloat("Reload", "fHeldLiftCm", s.reloadHeldLiftCm);
@@ -686,6 +690,7 @@ namespace ngvr
             s.loadedCommands = r.getString("Debug", "sLoadedCommands", s.loadedCommands);
             s.loadedDelaySeconds = r.getFloat("Debug", "fLoadedDelaySeconds", s.loadedDelaySeconds);
             s.dumpFirstPersonTree = r.getBool("Debug", "bDumpFirstPersonTree", s.dumpFirstPersonTree);
+            s.logNodes = r.getString("Debug", "sLogNodes", s.logNodes);
             s.logActivate = r.getBool("Debug", "bLogActivate", s.logActivate);
             s.dumpBody = r.getBool("Debug", "bDumpBody", s.dumpBody);
             s.logGrip = r.getBool("Debug", "bLogGrip", s.logGrip);

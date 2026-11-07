@@ -76,7 +76,7 @@ struct Frame {
     bool pullOut = false;      // [Reload] bPullOut: eject is a press that frees the magazine for the hand, and it drops when let go.
     bool loseDropped = false;  // [Reload] bLoseDropped: a magazine's rounds leave the inventory with it, so a dropped one's are lost.
     bool single = false;       // [Reload] bSingleRounds: this gun takes single rounds through its gate; atWell is the held round at the gate.
-    bool cocking = false;      // [Reload] bWorkLever, on a single-round gun: each shot leaves the chamber empty until the lever's worked.
+    bool cocking = false;      // [Reload] bWorkLever on a single-round gun, bWorkBolt on a bolt action: each shot leaves the chamber empty until it's worked.
     int count = 0;             // The game's count.
     int carried = 0;           // Rounds carried, which include the loaded ones.
     int capacity = 0;
@@ -127,7 +127,7 @@ inline Step Update(Gun& g, const Frame& in) {
     if (in.count < g.last) {
         // A shot. The next round comes up by itself, and the last one leaves the slide back.
         if (in.count <= 0) { g.chambered = false; g.locked = true; }
-        else if (g.single && in.cocking) g.chambered = false;   // bWorkLever: the next round waits in the tube for the lever
+        else if (in.cocking) g.chambered = false;   // bWorkLever, bWorkBolt: the next round waits for the lever or the bolt
     } else if (in.count > g.last) {
         // The game's own reload, or the console: the gun is simply loaded.
         out.gameReload = true;
@@ -328,8 +328,38 @@ inline Cocking Cocked(Gun& g, int a_count, bool a_loseDropped) {
     }
     return out;
 }
-// The trigger is kept from the game: bWorkLever, a round in the tube and none chambered. An empty gun is the game's own to click.
-inline bool TriggerWithheld(const Gun& g, int a_count, bool a_cocking) { return g.single && a_cocking && !g.chambered && a_count > 0; }
+// The trigger is kept from the game: bWorkLever or bWorkBolt, a round to come up and none chambered. An empty gun is the game's own to click.
+inline bool TriggerWithheld(const Gun& g, int a_count, bool a_cocking) { return a_cocking && !g.chambered && a_count > 0; }
+
+// [Reload] bWorkBolt, the user's NVVR design: a bolt action's bolt in the left hand is turned up about the barrel's line (a_liftMax degrees),
+// drawn back along it (a_travel units), pushed home and turned down. It turns only while home and comes back only once turned up, and stays
+// where it's let go. a_angle is the hand's angle about the bolt's line, up positive; a_along how far back along the barrel it is; both
+// count from where the hand took hold, so a bolt left open is taken up again where it is. Worked once drawn back (a_share of the travel),
+// then home and turned down.
+struct Bolt { bool held = false, back = false; float lift = 0, pull = 0, angleAt = 0, alongAt = 0; };
+struct BoltStep { bool grabbed = false, back = false, worked = false, letGo = false; };
+inline bool BoltClosed(const Bolt& b, float a_liftMax, float a_travel) { return b.pull <= 0.05f * a_travel && b.lift <= 0.1f * a_liftMax; }
+inline BoltStep StepBolt(Bolt& b, bool a_take, bool a_grip, float a_angle, float a_along, float a_liftMax, float a_travel, float a_share = 0.9f) {
+    BoltStep out;
+    if (!b.held) {
+        if (!a_take || !a_grip) return out;
+        b.held = true;
+        out.grabbed = true;
+        b.angleAt = a_angle - b.lift;
+        b.alongAt = a_along - b.pull;
+    }
+    if (!a_grip) { b.held = false; out.letGo = true; return out; }
+    if (!(a_liftMax > 0) || !(a_travel > 0) || !std::isfinite(a_angle) || !std::isfinite(a_along)) return out;
+    // Back along the barrel it stays turned up; home it turns. Each measure follows the hand from where it took hold, and a hand past a
+    // stop takes the stop with it, so coming back moves the bolt at once.
+    b.lift = b.pull > 0.05f * a_travel ? a_liftMax : std::clamp(a_angle - b.angleAt, 0.0f, a_liftMax);
+    b.angleAt = a_angle - b.lift;
+    b.pull = b.lift >= a_share * a_liftMax ? std::clamp(a_along - b.alongAt, 0.0f, a_travel) : 0.0f;
+    b.alongAt = a_along - b.pull;
+    if (b.pull >= a_share * a_travel && !b.back) { b.back = true; out.back = true; }
+    if (b.back && BoltClosed(b, a_liftMax, a_travel)) { b.back = false; out.worked = true; }
+    return out;
+}
 
 // The slide in the left hand: gripped near it, it follows the hand back along its travel. Let go after nearly all
 // of it, it's racked. pull is how far back it sits: the hand's while held, all of it while locked, none otherwise.

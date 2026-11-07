@@ -1204,7 +1204,34 @@ Unit-tested only: an empty magazine dropping at once, the left-handed `bEjectSwa
 
 `lw2` never drew the gun: the trigger press at 17 s was missed (weapon state 0 all run). The same path as `lw3` worked. The `lv2` run name was used twice: the first was a `find.sh` form-ID lookup, now overwritten (its IDs are in the list above). `lv.sh` refuses a name that exists.
 
-**Not done.** A round has no collision, only a distance to the gate. The round's turn in the hand is the gun's. Adjust mode reads a held round as a magazine (`HoldingMagazine`). The right hand isn't drawn following the lever. No haptic guide to the gate. Revolvers, the double-barrel and the Pipe Bolt-Action keep the game's reload. Pumps and bolt actions worked after every shot (the user's next asks) aren't done.
+**Not done.** A round has no collision, only a distance to the gate. The round's turn in the hand is the gun's. Adjust mode reads a held round as a magazine (`HoldingMagazine`). The right hand isn't drawn following the lever. No haptic guide to the gate. Revolvers, the double-barrel and the Pipe Bolt-Action keep the game's reload.
+
+**The bolt worked after every shot: bolt actions** (`bWorkBolt`, `fBoltReachCm`, `fBoltLiftDegrees`, `fBoltTravelCm`; 2026-11-07; repo off, on in the user's INI). The user asked for the lever, then "Likewise for shotgun pumping", "And lever racking", then "I mean on bolt action guns". This is the user's NVVR design: after every shot the bolt is taken by its handle, turned up, drawn back, pushed home and turned down, and it stays where it's let go.
+
+- *Which guns.* A gun is a bolt action when its instance has `WEAPON_FLAGS` 0x400000 (`kBoltAction`). Source 1 is CommonLibF4's enum. Source 2 is the game: the flags logged in `Discover` were 00400100 on the Hunting Rifle 4F46A, the Pipe Bolt-Action 14831A and the Lever Action Rifle 302C8B0, and 00010100 on the Combat Shotgun 14831C. The bolt is worked only on a gun the magazine rules take (`g_manual` and all its parts) that isn't on the single-round path, so in the base game that's the Hunting Rifle. The Pipe Bolt-Action lacks `P-Mag`; the lever gun keeps its lever.
+- *The rules.* The shot leaves the chamber empty and withholds the trigger as for the lever (`in.cocking`, `TriggerWithheld`); a press clicks. While the bolt is open the trigger is withheld too, chambered or not. `StepBolt` (ReloadLogic.h): the left grip within `fBoltReachCm` of the bolt where it is now takes it; the hand's angle about the bolt's axis turns it up, only while it's home; drawn along the gun it comes back, only once turned past 0.9 of the lift, and it can't turn down while out. Past 0.9 of the travel it's `back`; home and turned down after that it's `worked` (`Cocked`: chambers the next round, brings up what's fed, or throws a chambered round out, as for the lever). At the stops the hand's anchor follows it, so moving past a stop and back moves the bolt at once. Let go, it stays; taken again it carries on from there.
+- *The hand.* In the gun's frame about the bolt's rest place: the angle `atan2(z, x)`, unwrapped, with the side (left or right of the gun) set only when the bolt is taken home; along is `-y`.
+- *Each gun's motion, learned from the game.* In `PoseParts`, a bolt local that differs from what NGVR last wrote was the game's own fire animation. Its turn (`atan2(-r0.z, r0.x)` of rest-transposed-times-local) and travel (rest y minus y) are kept per form (`g_boltMotion`). A lift under 10 degrees or a travel under 1 unit isn't used; `fBoltLiftDegrees` and `fBoltTravelCm` stand in until it's seen, and their defaults are the Hunting Rifle's. While the bolt is worked by hand (`Wanted.byHand`) NGVR writes the bolt every frame, so the game's own cycle after a shot doesn't show. The turn is drawn as the game turns it, rows (c 0 -s)(0 1 0)(s 0 c).
+
+| Gun (run `bm1`, `bWorkBolt=0`, `sLogNodes`) | Bolt turn | Bolt travel |
+|---|---|---|
+| Hunting Rifle | 90 degrees | 6.2 units (8.9 cm) |
+| Pipe Bolt-Action | 40 degrees | 5.3 units |
+| Lever Action Rifle | 0 | 6.5 units; its lever `WeaponExtra3` swings about 90 degrees 0.7 to 1.0 s after the shot |
+| Combat Shotgun | 0 | 3.3 units |
+
+| Run | What | Result |
+|---|---|---|
+| `bo1` | a shot, the hand held still | 5 to 4, withheld; the bolt 11.5 cm from the hand |
+| `bo2` | strokes, stills | taken 3.5 cm off, back, worked, chambered, a shot; let go open at 90 degrees and 8.7 cm, then not taken again: the reach was to the bolt's rest place |
+| `bo3` | let go open, taken again (`bo2.path`) | 5 to 4; open, the trigger clicks; taken again 4.3 cm off at 90 degrees and 8.9 cm, home: worked, a shot 4 to 3. Drawn at 90 degrees: first row (0.01 0 -1.00), y 10.60, as the game's animation. Stills: closed 0.9 s after the shot, open and back where let go |
+| `bo4` | the user's own INI (`BASEINI`) | 5 to 4, a stroke, worked, a shot 4 to 3; the user's INI unchanged. The learner logged the game's animation turning the bolt to 90 degrees and back 8.9 cm |
+| `bo5` | the learner's control: `fBoltLiftDegrees=45`, `fBoltTravelCm=5` | still "turned 90 of 90, back 8.8 of 8.8 cm" and let go at 90 and 8.8 cm: the learned motion, not the INI's |
+| `lw8`, `lw9` | the lever after `byHand` | worked, chambered, 5 to 4 to 3; `lw9` with `sLogNodes=WeaponExtra3`: the lever never moved from 17.2 s to the stroke at 22 s, nor after the shot at 26 s (the control is `bm1`, where the game swung it) |
+
+`[Debug] sLogNodes` (Stereo.cpp) logs first-person nodes' locals on each frame one has moved. The `bm1` run name was used twice: the first was an 11-05 picture run from `tools/t/gr.sh`, now overwritten. Test scripts check their names first (`shots/work/run.sh`, `lv.sh`, `bolt.sh`).
+
+**Not done.** Pumps: no gun in the load order has one. The Combat Shotgun has a box magazine and a side `WeaponBolt`, the double-barrel breaks open. The Pipe Bolt-Action keeps the game's reload. The right hand isn't drawn on the bolt handle.
 
 ### Laser sight (phase 6, `Sight.cpp`, `[Sight]`)
 
