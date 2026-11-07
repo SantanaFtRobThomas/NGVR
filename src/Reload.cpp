@@ -1742,7 +1742,7 @@ namespace ngvr::reload
         // Measured at rest: not while the gun's being drawn or put away, nor while an animation moves WeaponMagazine. Equipped again from the
         // console with the weapon out, the double-barrel was measured 0.08 s in, its barrels at (-5.7 4.5 3.0) on the gun and its shells on
         // one spot (runs ch9, ch10), as the .44's equip animation has its crane (rm3), with the weapon state drawn all along. The frames
-        // count again from when the state's settled and that node has stopped. With bHammers, the hammer's node too: its rest is taken then,
+        // count again from when the state's settled and that node has stopped. With bHammers, a listed gun's hammer node too: its rest is taken then,
         // and the .44's was still a degree short of it at the end of the equip animation (run cm2).
         if (s_frames > 0) {
             static bool s_waiting = false;
@@ -1752,7 +1752,10 @@ namespace ngvr::reload
             const auto state = player ? player->weaponState : RE::WEAPON_STATE::kSheathed;
             bool moving = state != RE::WEAPON_STATE::kSheathed && state != RE::WEAPON_STATE::kDrawn;
             static const RE::BSFixedString s_watchName{ "WeaponMagazine" };
-            const RE::BSFixedString hammerName{ s.reloadHammers && !s.reloadHammerNode.empty() ? s.reloadHammerNode.c_str() : "WeaponMagazine" };
+            // Only a gun on sHammerWeapons: WeaponExtra1 is any gun's spare node, and one that moves all the time would never be measured.
+            const auto* const gunForm = player ? EquippedGun(player).form : nullptr;
+            const bool hammerGun = s.reloadHammers && !s.reloadHammerNode.empty() && gunForm && OnKeys(s.reloadHammerWeapons, KeyOf(gunForm));
+            const RE::BSFixedString hammerName{ hammerGun ? s.reloadHammerNode.c_str() : "WeaponMagazine" };
             const RE::BSFixedString* const names[2]{ &s_watchName, &hammerName };
             for (int i = 0; i < 2; ++i) {
                 const auto* const watched = a_held->GetObjectByName(*names[i]);
