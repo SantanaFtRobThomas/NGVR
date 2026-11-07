@@ -114,6 +114,13 @@ namespace ngvr
             s.elbowDown = r.getFloat("Hands", "fElbowDown", s.elbowDown);
             s.forearmTwist = r.getFloat("Hands", "fForearmTwist", s.forearmTwist);
             s.frikArms = r.getBool("Hands", "bFrikArms", s.frikArms);
+            s.logArms = r.getBool("Hands", "bLogArms", s.logArms);
+            s.wristAwareElbow = r.getBool("Hands", "bWristAwareElbow", s.wristAwareElbow);
+            s.wrist.bendFreeDegrees = std::clamp(r.getFloat("Hands", "fWristBendFreeDegrees", s.wrist.bendFreeDegrees), 0.0f, 90.0f);
+            s.wrist.rollFreeDegrees = std::clamp(r.getFloat("Hands", "fWristRollFreeDegrees", s.wrist.rollFreeDegrees), 0.0f, 180.0f);
+            s.wrist.rollWeight = std::clamp(r.getFloat("Hands", "fWristRollWeight", s.wrist.rollWeight), 0.0f, 10.0f);
+            s.wrist.stayWeight = std::clamp(r.getFloat("Hands", "fWristStayWeight", s.wrist.stayWeight), 0.0f, 10.0f);
+            s.wrist.retention = std::clamp(r.getFloat("Hands", "fWristTurnRetention", s.wrist.retention), 0.0f, 0.99f);
             s.frikArm.shoulderReach = std::clamp(r.getFloat("Hands", "fArmShoulderReach", s.frikArm.shoulderReach), 0.0f, 0.5f);
             s.frikArm.shoulderDownwardDamp = std::clamp(r.getFloat("Hands", "fArmShoulderDownwardDamp", s.frikArm.shoulderDownwardDamp), 0.0f, 1.0f);
             s.frikArm.minFlexionDegrees = std::clamp(r.getFloat("Hands", "fArmElbowMinFlexionDegrees", s.frikArm.minFlexionDegrees), 0.0f, 60.0f);

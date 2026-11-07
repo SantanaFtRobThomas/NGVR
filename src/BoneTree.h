@@ -34,6 +34,8 @@ namespace ngvr::hands
         arm::Twist twist;
         std::chrono::steady_clock::time_point last{};
         bool reached = false;   // the last solve moved the collarbone
+        float turn = 0;         // bWristAwareElbow: last frame's turn of the elbow, radians, and when
+        std::chrono::steady_clock::time_point turnAt{};
     };
 
     // A side's arm on this skeleton, 0 left, 1 right; upper -1 if bones are missing.

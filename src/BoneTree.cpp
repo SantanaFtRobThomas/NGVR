@@ -3,6 +3,10 @@
 
 #include "Config.h"
 
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+
 namespace ngvr::hands
 {
     Xform ToXform(const RE::NiTransform& a_t)
@@ -66,6 +70,15 @@ Arm ArmOf(const RE::BSFlattenedBoneTree* a_tree, int a_side)
             a.upperAtRest = LocalOf(a_tree, a.upper);
             a.upperLength = m::Length(LocalOf(a_tree, a.fore1).t);
         a.foreLength = m::Length(LocalOf(a_tree, a.fore2).t) + m::Length(LocalOf(a_tree, a.fore3).t) + m::Length(LocalOf(a_tree, a.hand).t);
+        if (GetSettings().logArms) {
+            // The hand against its forearm as the skeleton has it now: PoseArm takes a quarter turn round (right +, left -) as none.
+            const m::Mat3 handOnFore = LocalOf(a_tree, a.hand).r;
+            const m::Mat3 neutral = RollX(m::Mat3{}, (a_side == 1 ? 1.0f : -1.0f) * m::Rad(90));
+            const m::Vec3 hx = m::Column(handOnFore, 0);
+            REX::INFO("hands: arm {} of a skeleton of {} bones: the hand rolled {:.0f} from the forearm and bent {:.0f}, its forearm bones rolled {:.0f} and {:.0f}", a_side, a_tree->boneCount,
+                m::Deg(RollBetween(neutral, handOnFore, 1)), m::Deg(std::acos(std::clamp(hx.x, -1.0f, 1.0f))), m::Deg(RollBetween(m::Mat3{}, LocalOf(a_tree, a.fore2).r, 1)),
+                m::Deg(RollBetween(m::Mat3{}, LocalOf(a_tree, a.fore3).r, 1)));
+        }
         return a;
 }
 
@@ -118,6 +131,20 @@ void UnfoldArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm)
             if (e.ok) { elbow = e.at; solved = true; }
         }
         if (!solved) elbow = SolveElbow(shoulder, a_hand.t, upperLength, foreLength, hint);
+        // bWristAwareElbow: turned round the line from the shoulder to the hand for a wrist that can be made (WristLogic.h). Not for an
+        // elbow given from elsewhere, which had it there, nor a folded arm, which isn't seen.
+        if (s.wristAwareElbow && !a_elbow && !a_fold) {
+            const float best = arm::wrist::BestTurn(a_side, shoulder, elbow, a_hand.t, a_hand.r, a_ik ? a_ik->turn : 0.0f, s.wrist);
+            float turn = best;
+            if (a_ik) {
+                const auto now = std::chrono::steady_clock::now();
+                const bool first = a_ik->turnAt.time_since_epoch().count() == 0;
+                const float dt = first ? 1.0f : std::min(std::chrono::duration<float>(now - a_ik->turnAt).count(), 0.25f);
+                a_ik->turnAt = now;
+                turn = a_ik->turn = first ? best : arm::wrist::Toward(a_ik->turn, best, arm::MoveFraction(s.wrist.retention, dt));
+            }
+            elbow = arm::wrist::TurnedElbow(shoulder, elbow, a_hand.t, turn);
+        }
 
         const m::Vec3 ux = m::Normalized(m::Sub(elbow, shoulder));
         const m::Vec3 fx = m::Normalized(m::Sub(a_hand.t, elbow));
@@ -134,6 +161,24 @@ void UnfoldArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm)
         const float roll = RollBetween(neutral, a_hand.r, 1) * s.forearmTwist * 0.5f;
         const m::Mat3 fore2Rot = RollX(foreRot, roll);
         const m::Mat3 fore3Rot = RollX(fore2Rot, roll);
+        if (s.logArms) {
+            static std::chrono::steady_clock::time_point s_said[2][3]{};   // each arm, each way it's solved
+            const int way = a_elbow ? 0 : (s.frikArms && a_ik && !a_shoulder && !a_fold ? 1 : 2);
+            const auto now = std::chrono::steady_clock::now();
+            if (!(a_fold && a_arm.collar >= 0) && now - s_said[a_side][way] > std::chrono::milliseconds(500)) {   // a folded arm isn't seen
+                s_said[a_side][way] = now;
+                // The bend: the hand's length (its x) against the forearm's. Up the hinge's way is the bend's own direction in the hand.
+                const m::Vec3 handX = m::Column(a_hand.r, 0);
+                const float bend = m::Deg(std::acos(std::clamp(m::Dot(fx, handX), -1.0f, 1.0f)));
+                const m::Vec3 off = m::Sub(handX, m::Scale(fx, m::Dot(handX, fx)));
+                const float aboutHinge = m::Deg(std::atan2(m::Dot(off, m::Cross(hinge, fx)), m::Dot(handX, fx)));
+                const float acrossHinge = m::Deg(std::atan2(m::Dot(off, hinge), m::Dot(handX, fx)));
+                const m::Mat3 bodyT = m::Transpose(a_body);
+                const m::Vec3 e = m::Mul(bodyT, m::Sub(elbow, shoulder)), h = m::Mul(bodyT, m::Sub(a_hand.t, shoulder));
+                REX::INFO("hands: arm {}: wrist bent {:.0f} degrees ({:.0f} with the elbow's hinge, {:.0f} across it), rolled {:.0f} from the forearm; elbow ({:.1f} {:.1f} {:.1f}), hand ({:.1f} {:.1f} {:.1f}) from the shoulder, body axes; {}",
+                    a_side, bend, aboutHinge, acrossHinge, m::Deg(RollBetween(neutral, a_hand.r, 1)), e.x, e.y, e.z, h.x, h.y, h.z, a_elbow ? "given" : (s.frikArms && a_ik && !a_shoulder && !a_fold ? "FRIK" : "NGVR"));
+            }
+        }
 
         const float forearm = m::Length(m::Sub(a_hand.t, elbow));
         constexpr float kFolded = 0.01f;

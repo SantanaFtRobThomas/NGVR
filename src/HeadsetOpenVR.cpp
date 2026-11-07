@@ -84,11 +84,12 @@ namespace ngvr
                         for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) h.pose.rot[r][c] = aim.m[r][c];
                     }
                 } else if (what.size() > 2 && (what[0] == 'L' || what[0] == 'R') && what[1] == 'A') {
-                    // RA<yaw>,<pitch>[,<right>,<up>,<back>]: the controller is tracked and aims this many degrees left and up of the head;
-                    // it's beside and below the head unless given a place in metres in the head's axes.
-                    float values[5]{ 0, 0, 1e9f, 0, 0 };
+                    // RA<yaw>,<pitch>[,<right>,<up>,<back>[,<roll>]]: the controller is tracked and aims this many degrees left and up of the
+                    // head, rolled this many to the right about where it aims; it's beside and below the head unless given a place in metres in
+                    // the head's axes.
+                    float values[6]{ 0, 0, 1e9f, 0, 0, 0 };
                     int count = 0;
-                    for (std::size_t from = 2; from <= what.size() && count < 5; ++count) {
+                    for (std::size_t from = 2; from <= what.size() && count < 6; ++count) {
                         const auto to = what.find(',', from);
                         if (!config::parseFloat(what.substr(from, to == std::string_view::npos ? to : to - from), values[count])) break;
                         if (to == std::string_view::npos) { ++count; break; }
@@ -103,7 +104,8 @@ namespace ngvr
                         const auto head = math::FromColumns({ a_f.head.rot[0][0], a_f.head.rot[1][0], a_f.head.rot[2][0] },
                             { a_f.head.rot[0][1], a_f.head.rot[1][1], a_f.head.rot[2][1] }, { a_f.head.rot[0][2], a_f.head.rot[1][2], a_f.head.rot[2][2] });
                         const float cosY = std::cos(math::Rad(yaw)), sinY = std::sin(math::Rad(yaw)), cosP = std::cos(math::Rad(pitch)), sinP = std::sin(math::Rad(pitch));
-                        const auto aim = math::Mul(head, math::FromColumns({ cosY, 0, -sinY }, { sinY * sinP, cosP, cosY * sinP }, { sinY * cosP, -sinP, cosY * cosP }));
+                        const auto aim = math::Mul(math::Mul(head, math::FromColumns({ cosY, 0, -sinY }, { sinY * sinP, cosP, cosY * sinP }, { sinY * cosP, -sinP, cosY * cosP })),
+                            math::RotZ(-math::Rad(values[5])));
                         const auto handAt = math::Mul(head, count >= 5 ? math::Vec3{ values[2], values[3], values[4] } : math::Vec3{ i == 0 ? -0.2f : 0.2f, -0.3f, -0.25f });
                         h.pose.pos[0] = a_f.head.pos[0] + handAt.x; h.pose.pos[1] = a_f.head.pos[1] + handAt.y; h.pose.pos[2] = a_f.head.pos[2] + handAt.z;
                         for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) h.pose.rot[r][c] = aim.m[r][c];
