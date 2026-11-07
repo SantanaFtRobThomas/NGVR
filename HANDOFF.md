@@ -599,7 +599,7 @@ Measured on the fake headset (`shots/work/qmw.sh`: Sanctuary, Codsworth, the Out
 | `qmw1` | defaults, the triangle's middle on the point | the triangle only, on his chest; one drawn per frame's copy, five at once (keyed by the copy then) |
 | `qmw3` | defaults | one triangle, its point on the top of his head, in both eyes, and still on him with the head turned |
 
-Not done: the label (NVVR shows the name and distance within 10 degrees of the gaze; NGVR has no font of its own outside the menu yet), power armor's HUD, and a target beyond the game's own distance for floating quest markers, which the update may not hand over. Untested: the headset, the door case, `fMaxMetres` with a far target.
+Not done: the label (NVVR shows the name and distance within 10 degrees of the gaze; NGVR has no font of its own outside the menu yet), power armor's HUD, and a quest target beyond the game's own distance for floating ones: the hooked call is what drops those, so NGVR gets them and draws them, which isn't seen yet. Untested: the headset, the door case, `fMaxMetres` with a far target.
 
 ### No aim (`AimBlock.cpp`, `AimBlockLogic.h`, `[Input] bBlockAim`, on)
 
