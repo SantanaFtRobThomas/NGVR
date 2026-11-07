@@ -1366,7 +1366,7 @@ NVVR has one more way to work a bolt that NGVR hasn't: with the left hand on the
 - *Keeping.* `sBreech=opener ...|turn x y z degrees|shift x y z|load a,b,c|ejector name|push x y z` (`ParseBreech`, `BreechText`), saved through `hands::SaveBreech` with the grips (render thread, as the adjust mode saves). Writing the file now keeps each section's "; name" line. A record wins over `sBreechWeapons`; the load is its shapes by exact name. The gun is then found again from the next frame, so it's by hand within the same draw (`lx1`).
 - *Using it.* `Opening` carries the axis as a vector and the shift; `TurnOf(axis, degrees, shift)` draws it.
 - *The crane's drift was a misreading.* The "0.85 unit drift" above isn't in the game's reload: the crane's local stays at (-0.433 5.743 -1.090) while it turns (`rm3`), and the learning finds no shift. The ejector's push is 1.40 back along the crane's -y (`lx4`; `rm3` steps it 1.37 at 26.0 to 26.3 s).
-- *Chambers, found and logged only.* The load's shapes are put in chambers by their boxes on the opener (`ChambersOf`, `fBreechChamberGap`): the .44's moon clip, cases and bullets are one (`lx4`), the double-barrel's shells two (`lx5`). `sBreechBulletShapes` marks its bullets. Nothing uses either yet.
+- *Chambers.* The load's shapes are put in chambers by their boxes on the opener (`ChambersOf`, `fBreechChamberGap`): the .44's moon clip, cases and bullets are one (`lx4`), the double-barrel's shells two (`lx5`). `sBreechBulletShapes` marks its bullets, which nothing uses yet.
 
 | Run | Gun | What | Result |
 |---|---|---|---|
@@ -1376,9 +1376,21 @@ NVVR has one more way to work a bolt that NGVR hasn't: with the left hand on the
 | `lx4` | .44 | `lx1` with the ejector rule fixed | as `lx1`, and `ejector WeaponMagazineChild2\|push 0 -1.40 0`; one chamber |
 | `lx5` | double-barrel | `sBreechWeapons` as it is, a shot | `ShotgunShellL:1` chamber 0 at (-1.45 -0.85 3.00), `ShotgunShellR:1` chamber 1 at (1.45 -0.85 3.00); 2 to 1 |
 
+**A chamber a push** (`bBreechChambers`, 2026-11-08, repo off). The user's NVVR design for separate chambers (`SpentSince` and NVVR's chamber order, the user's own code): as it opens only the spent cases come out and the live rounds stay, and each push loads one chamber, a shell in the hand at a time. Only for a load in as many chambers as the gun holds: the double-barrel's 2. A gun of one chamber, the revolvers, empties whole as before, as the game's own reload does.
+
+- *Which chamber is which.* The game never says which barrel fired, so chambers 0 to count - 1 hold the live rounds and count to the count at the last close - 1 the spent cases (`ChambersNow`, ReloadLogic.h, tested). The chambers go in the order of their shapes' names, `ShotgunShellL` first, so a shot spends the right barrel and the left keeps its round. A case stays drawn in its chamber until the gun opens.
+- *Drawing.* `Wanted` carries the chambers as bits: in place, falling and which one is in the hand. Each of the load's shapes is drawn by its chamber's bit. A shell in the hand is held by its own middle (`inChamber`), so it goes in at that chamber's middle, and a shell let go of falls from there. The cases thrown out together fall from the load's middle, keeping their spacing. A load of them all sets every bit or none, so the revolvers draw as before.
+
+| Run | Gun | What | Result |
+|---|---|---|---|
+| `ch1` | double-barrel | a shot, open, a shell, flick | 2 to 1; "1 spent out, 1 live staying in their chambers; count 1"; a shell for chamber 1; in at 2.1 cm, count 2; closed by a flick. The dump while open: the left chamber's shell in, the right empty; seated, both in. The shot after came past `QUIT` |
+| `ch2` | double-barrel | both fired, open, two shells, flick, a shot | 2 to 1 to 0; "2 spent out, 0 live"; chamber 0 in at 2.1 cm, count 1; chamber 1, count 2; flick; 2 to 1. Dumps: both empty with a shell in the hand, then the left in with the second in the hand |
+| `ch3` | .44 | `bx3`'s path, the switch on | as `bx3`: 6 to 5; 5 live out; the moon clip in the fingers; in at 0.0 cm, count 6; flick; 6 to 5 |
+| `ch4` | double-barrel | `ch1`'s path, the switch off: the control | 2 to 1; "1 live rounds out"; both chambers empty in the dump; both shells in at once, count 2; flick; 2 to 1 |
+
 `lx1` to `lx3` ran without `withini.sh`: their records went into the user's NGVR-Weapons.ini and testrun left the repo's NGVR.ini installed. Both were put back from the reference copies; `lx4` on ran inside it.
 
-**Not done.** The hammer: NVVR cocks a single-action revolver's by hand; the Western's `WeaponExtra1` is still the game's. The ejector's push isn't drawn. The spent cases aren't apart from the live rounds: the whole load falls, as the game's does, and the gun shows a full cylinder whatever its count. A gun put away open comes back shut. Loading a round at a time, "a round per push" in the user's design: the whole load goes in at once, two shells on the double-barrel.
+**Not done.** The hammer: NVVR cocks a single-action revolver's by hand; the Western's `WeaponExtra1` is still the game's. The ejector's push isn't drawn. On a revolver the whole load still falls, as the game's does, and the gun shows a full cylinder whatever its count: the bullets aren't hidden when they're spent. A gun put away open comes back shut, and the chambers' state isn't kept through it.
 
 ### Laser sight (phase 6, `Sight.cpp`, `[Sight]`)
 

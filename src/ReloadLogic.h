@@ -956,4 +956,25 @@ inline int BreechLoaded(bool a_perChamber, int a_loaded, int a_capacity, int a_c
     return next <= a_capacity && next <= a_carried ? next : a_loaded;
 }
 
+// [Reload] bBreechChambers, the user's NVVR design (SpentSince and the chamber order in nvvr-hands/src/MagazineLogic.h, the user's own code):
+// the cases fired since the gun was last closed with a_loadedAtClose in it.
+inline int SpentSince(int a_loadedAtClose, int a_count) { return a_loadedAtClose > a_count ? a_loadedAtClose - a_count : 0; }
+
+// What's in each chamber of a load of separate ones, as bits, chamber 0 the lowest. The game never says which barrel fired, so chambers 0
+// to a_count - 1 hold the live rounds and a_count to a_loadedAtClose - 1 the spent cases, which stay in the gun until it opens. next: the
+// chamber the next push fills, -1 when they're all loaded. Up to 8 chambers.
+struct ChamberSets {
+    std::uint8_t live = 0, spent = 0;
+    int next = -1;
+};
+inline ChamberSets ChambersNow(int a_count, int a_loadedAtClose, int a_chambers) {
+    ChamberSets out;
+    const int n = std::clamp(a_chambers, 0, 8);
+    const int live = std::clamp(a_count, 0, n);
+    const int shells = std::clamp(std::max(a_loadedAtClose, live), 0, n);
+    for (int c = 0; c < shells; ++c) (c < live ? out.live : out.spent) |= static_cast<std::uint8_t>(1u << c);
+    out.next = live < n ? live : -1;
+    return out;
+}
+
 }  // namespace ngvr::reload

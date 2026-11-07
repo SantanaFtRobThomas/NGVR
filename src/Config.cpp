@@ -349,6 +349,7 @@ namespace ngvr
             s.reloadFlickSeconds = std::clamp(r.getFloat("Reload", "fFlickSeconds", s.reloadFlickSeconds), 0.02f, 1.0f);
             s.reloadBreechBulletShapes = r.getString("Reload", "sBreechBulletShapes", s.reloadBreechBulletShapes);
             s.reloadBreechChamberGap = std::clamp(r.getFloat("Reload", "fBreechChamberGap", s.reloadBreechChamberGap), 0.0f, 10.0f);
+            s.reloadBreechChambers = r.getBool("Reload", "bBreechChambers", s.reloadBreechChambers);
             s.reloadLearnBreeches = r.getBool("Reload", "bLearnBreeches", s.reloadLearnBreeches);
             s.reloadLearnSeconds = std::clamp(r.getFloat("Reload", "fLearnSeconds", s.reloadLearnSeconds), 1.0f, 30.0f);
             s.reloadLearnTurnDegrees = std::clamp(r.getFloat("Reload", "fLearnTurnDegrees", s.reloadLearnTurnDegrees), 5.0f, 170.0f);

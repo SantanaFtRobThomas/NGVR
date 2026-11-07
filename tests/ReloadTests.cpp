@@ -709,6 +709,26 @@ int main() {
         CHECK(BreechLoaded(true, 0, 2, 50) == 1 && BreechLoaded(true, 1, 2, 50) == 2 && BreechLoaded(true, 2, 2, 50) == 2);
         CHECK(BreechLoaded(true, 1, 2, 1) == 1);   // nothing more carried
         CHECK(BreechLoaded(true, 0, 1, 5) == 1);   // a gun of one round
+        // Spent and live chambers: the double-barrel closed with 2, one shot.
+        CHECK(SpentSince(2, 1) == 1 && SpentSince(2, 0) == 2 && SpentSince(1, 2) == 0 && SpentSince(0, 0) == 0);
+        {
+            const auto ca = ChambersNow(1, 2, 2);
+            CHECK(ca.live == 0b01 && ca.spent == 0b10 && ca.next == 1);
+            const auto cb = ChambersNow(0, 2, 2);   // both fired: both cases in
+            CHECK(cb.live == 0 && cb.spent == 0b11 && cb.next == 0);
+            const auto cc = ChambersNow(2, 2, 2);   // full
+            CHECK(cc.live == 0b11 && cc.spent == 0 && cc.next == -1);
+            const auto cd = ChambersNow(1, 1, 2);   // opened, the case out, one live stays
+            CHECK(cd.live == 0b01 && cd.spent == 0 && cd.next == 1);
+            const auto ce = ChambersNow(2, 1, 2);   // then a shell pushed in while open
+            CHECK(ce.live == 0b11 && ce.spent == 0);
+            const auto cf = ChambersNow(0, 0, 2);   // empty and open
+            CHECK(cf.live == 0 && cf.spent == 0 && cf.next == 0);
+            const auto cg = ChambersNow(9, 12, 10);   // no more than 8 chambers
+            CHECK(cg.live == 0xFF && cg.spent == 0 && cg.next == -1);
+            const auto ch = ChambersNow(-1, -3, 2);
+            CHECK(ch.live == 0 && ch.spent == 0 && ch.next == 0);
+        }
     }
     std::puts("logic tests passed");
     return 0;

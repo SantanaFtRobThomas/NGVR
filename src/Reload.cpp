@@ -399,8 +399,10 @@ namespace ngvr::reload
             float         breech = 0;       // bBreeches: how far the opener's turned, in degrees about breechAxis of its own (TurnOf); magazine is the load
             m::Vec3       breechAxis{ 0, 1, 0 };
             m::Vec3       breechShift;      // and how far its origin's moved
-            // A load in separate chambers: which have a shell in the gun, which are falling (from the hand, or thrown out together), which
-            // is in the hand. A load of them all is magazine's. bulletsHidden: no live round left in what's shown, so its bullets aren't.
+            // bBreeches, the load's shapes by their chamber (bit N for chamber N): which are in place in the gun, which falling, and which
+            // one is in the hand (-1: the whole load, when magazine is kHeld). A load of them all sets every bit or none, as magazine has it.
+            // fallingFromHand: the falling chamber is a shell let go of, framed by its own middle as it was held; else they fall together,
+            // framed by the load's middle. bulletsHidden: no live round left in what's shown, so its bullets aren't.
             std::uint8_t  chambersIn = 0xFF, chambersFalling = 0;
             int           chamberHeld = -1;
             bool          fallingFromHand = false;
@@ -448,6 +450,12 @@ namespace ngvr::reload
         std::uint32_t g_breechFor = 0;         // the serial the state above is for
         int           g_breechLast = 0;        // the count on the last frame
         float         g_breechSettle = 0;
+        // bBreechChambers: this gun's load is in separate chambers, one a round, loaded one a push (ChambersNow); the count when it was last
+        // closed; and what's falling: the chambers thrown out together as it opened, their cases, or the one shell let go of from the hand.
+        bool          g_perChamber = false;
+        int           g_loadedAtClose = 0;
+        std::uint8_t  g_fallChambers = 0xFF;
+        int           g_fallChamber = -1;      // the shell let go of, framed by its own middle as it was held; -1: thrown out together
         Sounds        g_sounds;
         std::uint32_t g_soundTake = 0;
         bool          g_gripWas = false, g_gripFromHeld = false, g_latched = false;
@@ -604,6 +612,10 @@ namespace ngvr::reload
             g_ejectPending = false;
             g_breechFor = 0;
             g_breechSettle = 0;
+            g_perChamber = false;
+            g_loadedAtClose = 0;
+            g_fallChambers = 0xFF;
+            g_fallChamber = -1;
             g_slide = {};
             g_lever = {};
             g_bolt = {};
@@ -649,6 +661,11 @@ namespace ngvr::reload
             if (g_breech) g_single = g_boltFed = false;
             g_manual = s.reloadEnabled && (a_parts.complete || g_single || g_breech) && g_capacity > 0 && g_ammo && Manual(s.reloadWeapons, s.reloadSkipWeapons, g_form);
             if (!g_manual) g_single = g_boltFed = g_breech = false;
+            // bBreechChambers: a chamber a push only where there's a chamber for each round the gun holds.
+            g_perChamber = g_breech && s.reloadBreechChambers && a_parts.chambers >= 2 && a_parts.chambers == g_capacity;
+            if (s.reloadLog && g_breech && a_parts.chambers >= 2)
+                REX::INFO("reload: '{}': its load is in {} chambers{}", key, a_parts.chambers, g_perChamber ? ", loaded one a push, and only the spent come out"
+                    : !s.reloadBreechChambers ? ", and bBreechChambers is off: all out and in at once" : std::format(", but it holds {}: all out and in at once", g_capacity));
             g_block = g_manual;
             if (s.reloadLog && a_parts.single) REX::INFO("reload: '{}' has a gate, a lever, a bolt and a round{}", key, g_single ? ": single rounds"
                 : !s.reloadSingleRounds ? ", and bSingleRounds is off" : !listed ? ", but isn't on sSingleWeapons" : ", but isn't loaded by hand (see the next line)");
@@ -957,6 +974,9 @@ namespace ngvr::reload
                         REX::INFO("reload: drawn again: {} loaded, and the game gave it {}", count, gave);
                     }
                 }
+                g_loadedAtClose = count;
+                g_fallChambers = 0xFF;
+                g_fallChamber = -1;
             } else if (g_breechSettle > 0) {
                 g_breechSettle -= dt;
                 if (count > g_breechLast) {
@@ -981,12 +1001,20 @@ namespace ngvr::reload
             const m::Vec3 muzzle = m::Normalized(m::Mul(gunFrame.r, m::Vec3{ 0, 1, 0 }));
             const float elevation = std::asin(std::clamp(muzzle.z, -1.0f, 1.0f)) * 57.29578f;
             const bool flicked = s.reloadFlickDegrees > 0 && StepFlick(g_flick, dt, elevation, s.reloadFlickSeconds, s.reloadFlickDegrees);
-            // Where the load sits in the gun as it's open now, and where the hand holds one: by its middle, both.
-            Xform middle;
-            middle.t = parts.loadMiddle;
-            const auto loadAt = [&](float a_share) { return hands::Compose(gunFrame, hands::Compose(parts.opener, hands::Compose(TurnOf(g_opening.about, g_opening.degrees * a_share, m::Scale(g_opening.shift, a_share)), middle))); };
+            // bBreechChambers: which chambers have a live round and which a spent case, and the one the next push fills.
+            const ChamberSets sets = g_perChamber ? ChambersNow(count, g_loadedAtClose, parts.chambers) : ChamberSets{};
+            const int next = g_perChamber ? sets.next : -1;
+            // Where the load sits in the gun as it's open now, and where the hand holds one: by its middle, both. With chambers loaded one a
+            // push, the hand holds the next one's shell by that shell's middle, and it goes in at that chamber.
+            const auto onOpenerAt = [&](const m::Vec3& a_on, float a_share) {
+                Xform at;
+                at.t = a_on;
+                return hands::Compose(gunFrame, hands::Compose(parts.opener, hands::Compose(TurnOf(g_opening.about, g_opening.degrees * a_share, m::Scale(g_opening.shift, a_share)), at)));
+            };
+            const auto loadAt = [&](float a_share) { return onOpenerAt(parts.loadMiddle, a_share); };
+            const m::Vec3 placeOn = next >= 0 && next < parts.chambers ? parts.chamberMiddle[next] : parts.loadMiddle;
             const Xform held = HeldLoad(left, parts.opener);
-            const float toLoad = m::Length(m::Sub(held.t, loadAt(1).t));
+            const float toLoad = m::Length(m::Sub(held.t, onOpenerAt(placeOn, 1).t));
 
             BreechIn bin;
             bin.tap = tap;
@@ -1003,13 +1031,24 @@ namespace ngvr::reload
             if (step.opened) {
                 Play(g_sounds.boltOpen);
                 Pulse(1, 0.5f);
-                const int live = count;
-                if (live > 0) {
-                    setCount(0);
-                    if (!s.reloadBreechKeepsRounds) TakeRounds(player, live);
+                g_fallChamber = -1;
+                if (g_perChamber) {
+                    // Only the spent cases come out, together; the live rounds stay in their chambers and in the count.
+                    g_fallChambers = sets.spent;
+                    g_ejectPending = sets.spent != 0;
+                    REX::INFO("reload: breech open: {} spent out, {} live staying in their chambers; count {}, carried {}", SpentSince(g_loadedAtClose, count), count, count, carriedNow());
+                    g_loadedAtClose = count;
+                } else {
+                    // A load of them all comes out whole, as the game's own reload has it, live rounds and all.
+                    const int live = count;
+                    if (live > 0) {
+                        setCount(0);
+                        if (!s.reloadBreechKeepsRounds) TakeRounds(player, live);
+                    }
+                    g_fallChambers = 0xFF;
+                    g_ejectPending = g_loadIn;
+                    REX::INFO("reload: breech open: {} live rounds out{}; carried {}", live, live > 0 ? (s.reloadBreechKeepsRounds ? ", back in the inventory" : ", lost") : "", carriedNow());
                 }
-                g_ejectPending = g_loadIn;
-                REX::INFO("reload: breech open: {} live rounds out{}; carried {}", live, live > 0 ? (s.reloadBreechKeepsRounds ? ", back in the inventory" : ", lost") : "", carriedNow());
             }
             if (gripPressed && was == BreechPhase::Open && atShoulder && !step.taken)
                 REX::INFO("reload: no load to take: {} loaded of {}, carried {}{}", count, g_capacity, bin.carried, grab::Holding(0) ? ", and the hand's holding something" : "");
@@ -1017,26 +1056,31 @@ namespace ngvr::reload
                 g_fall.active = false;
                 Play(g_soundTake);
                 Pulse(0, 0.7f);
-                REX::INFO("reload: took a load, the hand at {:.0f} right, {:.0f} forward, {:.0f} up from the head; carried {}", fromRight, fromForward, fromUp, bin.carried);
+                REX::INFO("reload: took {}, the hand at {:.0f} right, {:.0f} forward, {:.0f} up from the head; carried {}", g_perChamber ? std::format("a shell for chamber {}", next) : std::string("a load"),
+                    fromRight, fromForward, fromUp, bin.carried);
             }
             if (step.loaded) {
-                setCount(std::min(g_capacity, carriedNow()));
+                const int into = next;
+                setCount(g_perChamber ? BreechLoaded(true, count, g_capacity, carriedNow()) : std::min(g_capacity, carriedNow()));
                 g_loadIn = true;
                 g_ejectPending = false;
                 g_fall.active = false;
                 Play(g_sounds.magIn);
                 Pulse(0, 1.0f);
-                REX::INFO("reload: the load in, {:.1f} cm from its place: count {} (capacity {}, carried {})", toLoad / kUnitsPerCm, count, g_capacity, carriedNow());
+                REX::INFO("reload: the load in{}, {:.1f} cm from its place: count {} (capacity {}, carried {})", g_perChamber ? std::format(" chamber {}", into) : std::string(), toLoad / kUnitsPerCm, count, g_capacity, carriedNow());
             }
             if (step.dropped) {
                 if (atShoulder) REX::INFO("reload: the load put back over the shoulder");
                 else {
                     g_fall = DropFall(held.t);
                     g_fallTurn = held.r;
+                    g_fallChambers = g_perChamber && next >= 0 ? static_cast<std::uint8_t>(1u << next) : std::uint8_t{ 0xFF };
+                    g_fallChamber = g_perChamber ? next : -1;
                     REX::INFO("reload: let the load go, {:.1f} cm from its place{}", toLoad / kUnitsPerCm, g_breechShare < 1.0f ? ", the breech not yet open" : "");
                 }
             }
             if (step.closed) {
+                g_loadedAtClose = count;
                 Play(g_sounds.boltClose);
                 Pulse(1, 0.7f);
                 REX::INFO("reload: breech closed by {}, the muzzle at {:.0f} degrees: count {}", tap ? "the eject button" : "a flick", elevation, count);
@@ -1048,11 +1092,11 @@ namespace ngvr::reload
             const Xform loadNow = loadAt(g_breechShare);
             if (g_ejectPending && (g_breechShare >= 1.0f || g_breechState.phase == BreechPhase::Closed)) {
                 g_ejectPending = false;
-                g_loadIn = false;
+                if (!g_perChamber) g_loadIn = false;
                 g_fall = EjectFall(0, ejectSpeed);
                 g_fallTurn = loadNow.r;
                 Play(g_sounds.magOut);
-                if (s.reloadLog) REX::INFO("reload: the load falls out");
+                if (s.reloadLog) REX::INFO("reload: {} out", g_perChamber ? "the spent shells fall" : "the load falls");
             }
             if (g_fall.active && !g_fall.free) g_fallTurn = loadNow.r;
             if (StepFall(g_fall, dt, loadNow.t, m::Normalized(m::Mul(loadNow.r, m::Vec3{ 0, -1, 0 })), parts.loadLength, player->data.location.z, kGravity) && s.reloadLog)
@@ -1082,6 +1126,19 @@ namespace ngvr::reload
                 out.falling.t = g_fall.at;
                 out.falling.s = gunFrame.s;
             } else out.magazine = g_loadIn ? Shown::kInPlace : Shown::kHidden;
+            if (g_perChamber) {
+                // Each chamber: in place with a round or a case in it (the cases thrown out stay until they fall), the next in the hand.
+                const ChamberSets inGun = ChambersNow(count, g_loadedAtClose, parts.chambers);
+                out.chambersIn = static_cast<std::uint8_t>(inGun.live | inGun.spent | (g_ejectPending ? g_fallChambers : 0));
+                out.chamberHeld = g_breechState.phase == BreechPhase::Held ? next : -1;
+                out.chambersFalling = g_fall.active ? g_fallChambers : 0;
+                out.fallingFromHand = g_fall.active && g_fallChamber >= 0;
+            } else {
+                out.chambersIn = out.magazine == Shown::kInPlace ? 0xFF : 0;
+                out.chamberHeld = -1;
+                out.chambersFalling = out.magazine == Shown::kFalling ? 0xFF : 0;
+                out.fallingFromHand = false;
+            }
             Publish(out);
 
             const bool wants = g_breechState.phase == BreechPhase::Held
@@ -1094,11 +1151,12 @@ namespace ngvr::reload
                 if (g_logClock >= 0.5f) {
                     g_logClock = 0;
                     REX::INFO("reload: breech {} open {:.2f}, count {} carried {}, load {}; {:.1f} cm from its place; muzzle at {:.0f}; left {:.0f} right {:.0f} forward {:.0f} up, shoulder {}; button {} grip {} target {} owns {}; trigger withheld {}",
-                        static_cast<int>(g_breechState.phase), g_breechShare, count, carriedNow(), g_loadIn ? "in" : g_fall.active ? "falling" : "out", toLoad / kUnitsPerCm, elevation,
+                        static_cast<int>(g_breechState.phase), g_breechShare, count, carriedNow(),
+                        g_perChamber ? std::format("in chambers {:08b} live, {:08b} spent, next {}{}", sets.live, sets.spent, next, g_fall.active ? ", falling" : "") : std::string(g_loadIn ? "in" : g_fall.active ? "falling" : "out"), toLoad / kUnitsPerCm, elevation,
                         fromRight, fromForward, fromUp, atShoulder, button, grip, target, g_owns.load(), withhold);
                     // Where the left controller would put a held load on its place in the open gun, as the head has it: a fake hand's place for tests.
                     hands::FromHead toPlace;
-                    if (hands::GameMoveFromHead(m::Sub(loadAt(1).t, held.t), toPlace))
+                    if (hands::GameMoveFromHead(m::Sub(onOpenerAt(placeOn, 1).t, held.t), toPlace))
                         REX::INFO("reload:   for the left controller: the load's place at {:.1f} right, {:.1f} up, {:.1f} forward of the head", fromRight + toPlace.right, fromUp + toPlace.up, fromForward + toPlace.forward);
                 }
             }
@@ -1899,7 +1957,8 @@ namespace ngvr::reload
             if (wanted.serial != s_serial) wanted = {};
             g_holdingRound = wanted.magazine == Shown::kHeld;   // the adjust mode moves its hold as a round's
             RE::NiUpdateData data;
-            if (wanted.breech == 0 && wanted.magazine == Shown::kInPlace) {
+            const std::uint8_t allChambers = static_cast<std::uint8_t>((1u << std::clamp(s_chambers, 1, kMaxChambers)) - 1u);
+            if (wanted.breech == 0 && wanted.magazine == Shown::kInPlace && (wanted.chambersIn & allChambers) == allChambers) {
                 if (s_breechMoved) {
                     s_breechMoved = false;
                     for (auto* list : { &s_openerShapes, &s_loadShapes })
@@ -1922,25 +1981,30 @@ namespace ngvr::reload
                 r.node->UpdateDownwardPass(data, 0);
             };
             for (auto& r : s_openerShapes) onOpener(r);
-            if (wanted.magazine == Shown::kInPlace) {
-                for (auto& r : s_loadShapes) onOpener(r);
-            } else if (wanted.magazine == Shown::kHidden) {
-                for (auto& r : s_loadShapes) {
+            // Each of the load's shapes by its chamber: in the hand (by the load's middle, or by its own chamber's), falling, in place turned
+            // with the opener, or hidden.
+            Xform heldWhere, fallWhere;
+            if (wanted.magazine == Shown::kHeld) heldWhere = HeldLoad(a_leftHand, s_openerOnGun);
+            if (wanted.magazine == Shown::kFalling) {
+                auto* const player = RE::PlayerCharacter::GetSingleton();
+                fallWhere = wanted.falling;   // the world, into first-person space
+                if (player) fallWhere.t = m::Sub(fallWhere.t, m::Vec3{ player->data.location.x, player->data.location.y, player->data.location.z });
+            }
+            const auto at = [&](RoundShape& r, const Xform& a_where, const Xform& a_onIt) {
+                if (!r.node->parent) return;
+                hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(r.node->parent->world)), hands::Compose(a_where, a_onIt)), r.node->local);
+                r.node->UpdateDownwardPass(data, 0);
+            };
+            for (auto& r : s_loadShapes) {
+                const std::uint8_t bit = static_cast<std::uint8_t>(1u << r.chamber);
+                if (wanted.magazine == Shown::kHeld && (wanted.chamberHeld < 0 || wanted.chamberHeld == r.chamber))
+                    at(r, heldWhere, wanted.chamberHeld < 0 ? r.chain : r.inChamber);
+                else if (wanted.magazine == Shown::kFalling && (wanted.chambersFalling & bit))
+                    at(r, fallWhere, wanted.fallingFromHand ? r.inChamber : r.chain);
+                else if (wanted.chambersIn & bit) onOpener(r);
+                else {
                     r.node->local = r.rest;
                     r.node->local.scale = kHiddenScale;
-                    r.node->UpdateDownwardPass(data, 0);
-                }
-            } else {
-                Xform where;
-                if (wanted.magazine == Shown::kHeld) where = HeldLoad(a_leftHand, s_openerOnGun);
-                else {
-                    auto* const player = RE::PlayerCharacter::GetSingleton();
-                    where = wanted.falling;   // the world, into first-person space
-                    if (player) where.t = m::Sub(where.t, m::Vec3{ player->data.location.x, player->data.location.y, player->data.location.z });
-                }
-                for (auto& r : s_loadShapes) {
-                    if (!r.node->parent) continue;
-                    hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(r.node->parent->world)), hands::Compose(where, r.chain)), r.node->local);
                     r.node->UpdateDownwardPass(data, 0);
                 }
             }
