@@ -9,6 +9,7 @@
 #include "GameSpeed.h"
 #include "Headset.h"
 #include "Input.h"
+#include "AimBlock.h"
 #include "Panel.h"
 #include "Hands.h"
 #include "RenderTargets.h"
@@ -167,6 +168,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     ngvr::uisize::Install();
     ngvr::InstallRenderTargetHooks();
     ngvr::InstallInputHooks();
+    ngvr::aimblock::Install();
     ngvr::panel::InstallHooks();
     ngvr::hands::InstallHooks();
     ngvr::reload::InstallHooks();

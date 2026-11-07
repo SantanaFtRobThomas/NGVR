@@ -573,6 +573,21 @@ Measured on the fake headset (`qm.sh` in the scratchpad: Codsworth, the Out of T
 
 In `qm4`'s straight-ahead still, Codsworth hadn't arrived yet, so that still isn't compared. The markers are on the overlay, so they're at its depth, `fHudDepth`, not the target's. Between the eyes the marker sits 10.7 px apart against Codsworth, where 2 m against 21 m gives about 9. A target outside the overlay, beyond about 33 degrees with the defaults, has no floating marker (`qm5`, the head 60 degrees round), though the eye sees to about 53. Both would need the markers drawn per eye: cut from the layer like the hand pieces and placed at their targets' depth. That's the follow-up if the user wants it. Untested: the headset, a marker while the head is turning (the marker is placed from the game's camera a frame or two before the eyes), `PowerArmorHUDMenu`.
 
+### No aim (`AimBlock.cpp`, `AimBlockLogic.h`, `[Input] bBlockAim`, on)
+
+The user, 2026-11-07: "we don't want aim mode at all: there'll definitely be scoping, but obviously we don't want to raise the gun, so hard block that". The left trigger reaches the game as the pad's LT, which is `SecondaryAttack`: with a gun out the game raises it to its sights and narrows the view, and the narrower view also narrowed the cull for a moment, which the user saw. FO4VR has no aim button: its sights and scopes come from looking down the gun (`bDoVrIronSightsCheck:VRInput`, `fHmdToWeaponAngleEnterIronSightsConeDegrees`, `fHmdToWeaponAngleEnterScopeConeDegrees` in Fallout4VR.exe's strings).
+
+AttackBlockHandler's `OnButtonEvent`, slot 8 of its vtable at 0x142571c50, drops `SecondaryAttack` while a gun (weapon type 9, the instance's type when it has one) is drawn. The vtable is from the address library (ID 1001789) and, separately, from the complete object locator before it, which names `.?AUAttackBlockHandler@@` at 0x14300c640 (RTTI ID 4849136). Whole presses only: once a press is dropped, so is everything to its release, and a fresh press starts again (`aimblock::Swallow`). Fists and melee weapons still block. A real pad's LT and the right mouse button are dropped too, since it's the event, not the button.
+
+Fake headset, a 10mm drawn with left A, the left trigger held twice for 3 s, the player's gun state (`ActorState::gunState`) logged half a second into each hold:
+
+| Run | bBlockAim | Gun state |
+|---|---|---|
+| `noaim1` | 0 | 6, 6 (sighted) |
+| `noaim2` | 1 | 0, 0 (drawn) |
+
+Not tried: fists or a melee weapon blocking with it, the headset, and whether the cull still narrows (inferred not: the view's width never changes). Scopes later want FO4VR's way, and the cull will need to follow a scope's view when it narrows.
+
 ### The HUD on the hands (`HandHud.cpp`, `HandHudLogic.h`, `[HandHud]`)
 
 Everything is in one layer, target 18, so pieces are rectangles cut from it. **Where they are comes from the movie**: `movie->GetVariable("root.X")`,
