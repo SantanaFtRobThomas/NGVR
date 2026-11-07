@@ -9,8 +9,10 @@
 #include <chrono>
 #include <format>
 #include <intrin.h>
+#include <mutex>
 #include <new>
 #include <string>
+#include <windows.h>
 
 // Each frame the game's input event queue hands its new events, made by its devices from the keyboard, mouse and pad, to each receiver
 // of them: PlayerControls and MenuControls, both BSInputEventReceiver, whose slot 0 is PerformInputProcessing(the first new event).
@@ -299,10 +301,37 @@ namespace ngvr::actions
             }
         }
 
+        // Whether the two receivers ever run at once: PlayerControls runs on the game's main thread and MenuControls on its workers, and
+        // Build, Resolve and the linking share state. Measured (act31, the Pip-Boy and the pause menu opened): one after the other, never
+        // overlapping. g_lock keeps NGVR's part to one at a time anyway. Each receiver's thread as it changes (the first few) and each
+        // overlap (the first few) are logged.
+        std::mutex       g_lock;
+        std::atomic<int> g_inside{ 0 };
+        std::atomic<int> g_overlaps{ 0 };
+        struct Inside
+        {
+            explicit Inside(int a_who)
+            {
+                static std::atomic<int> s_threadLogs{ 0 };
+                static std::atomic<DWORD> s_thread[2]{};
+                const DWORD id = GetCurrentThreadId();
+                if (s_thread[a_who].exchange(id) != id && s_threadLogs.fetch_add(1) < 12)
+                    REX::INFO("actions: {} runs on thread {}", a_who == 0 ? "PlayerControls" : "MenuControls", id);
+                if (g_inside.fetch_add(1) > 0 && g_overlaps.fetch_add(1) < 8)
+                    REX::WARN("actions: {} began on thread {} while the other receiver was still running", a_who == 0 ? "PlayerControls" : "MenuControls", id);
+            }
+            ~Inside() { g_inside.fetch_sub(1); }
+        };
+
         void HookedPlayer(RE::BSInputEventReceiver* a_this, const RE::InputEvent* a_head)
         {
-            Build();   // each control's action read from the map, for PadFallback even when none is sent
-            const auto* head = GetSettings().sendActions ? WithOurs(0, a_this, a_head) : a_head;
+            const Inside inside{ 0 };
+            const RE::InputEvent* head = a_head;
+            {
+                const std::scoped_lock lock{ g_lock };
+                Build();   // each control's action read from the map, for PadFallback even when none is sent
+                if (GetSettings().sendActions) head = WithOurs(0, a_this, a_head);
+            }
             if (GetSettings().logInputEvents) { LogMap(); LogEvents("PlayerControls", head, _ReturnAddress()); }
             (*g_player)(a_this, head);
             if (GetSettings().logInputEvents) LogTaken("PlayerControls", head, a_head);
@@ -310,8 +339,13 @@ namespace ngvr::actions
 
         void HookedMenu(RE::BSInputEventReceiver* a_this, const RE::InputEvent* a_head)
         {
-            Build();
-            const auto* head = GetSettings().sendActions ? WithOurs(1, a_this, a_head) : a_head;
+            const Inside inside{ 1 };
+            const RE::InputEvent* head = a_head;
+            {
+                const std::scoped_lock lock{ g_lock };
+                Build();
+                if (GetSettings().sendActions) head = WithOurs(1, a_this, a_head);
+            }
             if (GetSettings().logInputEvents) LogEvents("MenuControls", head, _ReturnAddress());
             (*g_menu)(a_this, head);
             if (GetSettings().logInputEvents) LogTaken("MenuControls", head, a_head);

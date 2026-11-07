@@ -634,6 +634,12 @@ menu at 24 and 28. The sneak meter is the HUD movie's `StealthMeter_mc`, read ev
 | act26 | the same, `bSendActions=0` | the same on the pad, but no pause: see below |
 | act29 | `BASEINI` the user's migrated INI, nothing of [Input] overridden | "bSendActions = 1"; every control resolved to its action as the pad's; drawn, sneak on and off, the Pip-Boy open and closed, the pause menu open and closed by the left menu; no pad button in play |
 
+**The two receivers' threads.** With the hooks now on for every Input user, whether PlayerControls and MenuControls can run at once
+mattered: Build, Resolve and the linking share state. Measured (act31, the migrated values, the Pip-Boy and the pause menu opened):
+PlayerControls ran on the game's main thread (584) and MenuControls on four of its workers (520, 524, 532, 536), never overlapping, by a
+counter over each whole hooked call. NGVR's part of each call holds `g_lock` anyway, and an overlap logs a warning. act32, the user's INI
+again with the lock: the same results as act29, no overlap.
+
 In act25 and act26 the left menu did nothing because `gun.sh` appends "9:L1 9.3:L0" after its `INPUT`, and the entries in effect apply
 in the order written, so its L0 undid each later left-hand press. `migrated.sh` has its own input, in time order.
 
