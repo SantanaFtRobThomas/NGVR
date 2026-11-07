@@ -572,4 +572,126 @@ inline bool OwnsGrip(bool wants, bool grip, bool& latched) {
     return wants || latched;
 }
 
+// ---- Revolvers and break-actions: opened, loaded, closed ([Reload] bBreeches) ----
+// The user's NVVR design (nvvr-hands/src/MagazineLogic.h, StepBreech and StepFlick, the user's own code after the fork): the eject button's
+// tap opens it, and the trigger then only clicks; the left grip over a shoulder takes a load (a moon clip, a speedloader, shells), and pushed
+// into the chambers it loads what the gun holds; a flick of the gun upwards, or the tap again, closes it.
+enum class BreechPhase : std::uint8_t { Closed, Open, Held };
+struct Breech {
+    BreechPhase phase = BreechPhase::Closed;
+    bool gripWas = false;
+};
+// loaded: the gun's count; carried: all the gun's ammo the player has, the loaded rounds among it, as the game counts it.
+struct BreechIn {
+    bool tap = false, grip = false, atShoulder = false, seated = false, flick = false;
+    int loaded = 0, capacity = 0, carried = 0;
+};
+struct BreechStep {
+    bool opened = false, taken = false, loaded = false, dropped = false, closed = false;
+};
+inline BreechStep StepBreech(Breech& b, const BreechIn& in) {
+    BreechStep out;
+    const bool pressed = in.grip && !b.gripWas;
+    b.gripWas = in.grip;
+    switch (b.phase) {
+    case BreechPhase::Closed:
+        if (in.tap) { b.phase = BreechPhase::Open; out.opened = true; }
+        break;
+    case BreechPhase::Open:
+        if (in.tap || in.flick) { b.phase = BreechPhase::Closed; out.closed = true; }
+        else if (pressed && in.atShoulder && in.loaded < in.capacity && in.carried > in.loaded) { b.phase = BreechPhase::Held; out.taken = true; }
+        break;
+    case BreechPhase::Held:
+        if (in.seated) { b.phase = BreechPhase::Open; out.loaded = true; }
+        else if (!in.grip) { b.phase = BreechPhase::Open; out.dropped = true; }
+        break;
+    }
+    return out;
+}
+
+// A flick upwards: the gun's elevation (degrees) risen by a_rise within a_window seconds.
+struct Flick {
+    float when[16]{}, angle[16]{};
+    unsigned count = 0, next = 0;
+    float clock = 0;
+};
+inline bool StepFlick(Flick& f, float dt, float elevation, float a_window = 0.15f, float a_rise = 25) {
+    if (!std::isfinite(dt) || dt < 0 || !std::isfinite(elevation)) return false;
+    f.clock += dt;
+    bool flick = false;
+    for (unsigned i = 0; i < f.count; ++i)
+        if (f.clock - f.when[i] <= a_window && elevation - f.angle[i] >= a_rise) flick = true;
+    if (flick) { f.count = 0; f.next = 0; return true; }
+    f.when[f.next] = f.clock;
+    f.angle[f.next] = elevation;
+    f.next = (f.next + 1) % 16;
+    if (f.count < 16) ++f.count;
+    return false;
+}
+
+// How a gun's breech opens, from [Reload] sBreechWeapons: plugin|id:axis:degrees, comma-separated. The opener (the crane, the barrels)
+// turns this far about this axis of its own (x, y or z). False if the gun isn't on the list, or its entry doesn't read.
+struct Opening {
+    int axis = 1;
+    float degrees = 0;
+};
+inline bool OpeningOf(std::string_view list, std::string_view key, Opening& out) {
+    while (!list.empty()) {
+        const auto comma = list.find(',');
+        std::string_view entry = list.substr(0, comma);
+        const auto bar = entry.find('|');
+        const auto colon = bar == std::string_view::npos ? std::string_view::npos : entry.find(':', bar);
+        if (colon != std::string_view::npos && OnKeys(entry.substr(0, colon), key)) {
+            std::string_view rest = entry.substr(colon + 1);
+            while (!rest.empty() && rest.front() == ' ') rest.remove_prefix(1);
+            if (rest.empty()) return false;
+            const char a = rest.front() >= 'A' && rest.front() <= 'Z' ? static_cast<char>(rest.front() - 'A' + 'a') : rest.front();
+            if (a < 'x' || a > 'z') return false;
+            rest.remove_prefix(1);
+            while (!rest.empty() && rest.front() == ' ') rest.remove_prefix(1);
+            if (rest.empty() || rest.front() != ':') return false;
+            std::string_view number = rest.substr(1);
+            while (!number.empty() && number.front() == ' ') number.remove_prefix(1);
+            while (!number.empty() && number.back() == ' ') number.remove_suffix(1);
+            float degrees = 0;
+            const auto [end, error] = std::from_chars(number.data(), number.data() + number.size(), degrees);
+            if (error != std::errc{} || end != number.data() + number.size() || !std::isfinite(degrees)) return false;
+            out.axis = a - 'x';
+            out.degrees = degrees;
+            return true;
+        }
+        if (comma == std::string_view::npos) break;
+        list.remove_prefix(comma + 1);
+    }
+    return false;
+}
+
+// A node's name has one of a comma-separated list of parts in it, any case: [Reload] sBreechLoadShapes.
+inline bool NameHasAny(std::string_view a_name, std::string_view a_parts) {
+    const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; };
+    while (!a_parts.empty()) {
+        const auto comma = a_parts.find(',');
+        std::string_view part = a_parts.substr(0, comma);
+        while (!part.empty() && part.front() == ' ') part.remove_prefix(1);
+        while (!part.empty() && part.back() == ' ') part.remove_suffix(1);
+        if (!part.empty() && part.size() <= a_name.size()) {
+            for (std::size_t i = 0; i + part.size() <= a_name.size(); ++i) {
+                std::size_t j = 0;
+                while (j < part.size() && lower(a_name[i + j]) == lower(part[j])) ++j;
+                if (j == part.size()) return true;
+            }
+        }
+        if (comma == std::string_view::npos) break;
+        a_parts.remove_prefix(comma + 1);
+    }
+    return false;
+}
+
+// A share (0 shut .. 1 open) moved toward its target, all the way in a_seconds.
+inline float Toward(float a_share, float a_target, float dt, float a_seconds) {
+    if (!(a_seconds > 0)) return a_target;
+    const float step = dt / a_seconds;
+    return a_share < a_target ? std::min(a_target, a_share + step) : std::max(a_target, a_share - step);
+}
+
 }  // namespace ngvr::reload

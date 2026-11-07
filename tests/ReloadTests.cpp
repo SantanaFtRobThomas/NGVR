@@ -553,6 +553,48 @@ int main() {
         c = Cocked(g, 0, false);
         CHECK(c.setCount == 5 && g.chambered && g.waiting == -1);
     }
+    {   // Breeches (the user's NVVR tests, MagazineTests.cpp): tap open, a load from the shoulder, seated, flicked shut; a load let go stays open.
+        Breech b;
+        BreechIn in;
+        in.capacity = 6; in.carried = 20;
+        in.tap = true; CHECK(StepBreech(b, in).opened && b.phase == BreechPhase::Open); in.tap = false;
+        in.grip = true; in.atShoulder = false; CHECK(!StepBreech(b, in).taken); in.grip = false; StepBreech(b, in);   // not at the shoulder
+        in.grip = true; in.atShoulder = true; CHECK(StepBreech(b, in).taken && b.phase == BreechPhase::Held);
+        CHECK(!StepBreech(b, in).loaded); in.seated = true; CHECK(StepBreech(b, in).loaded && b.phase == BreechPhase::Open); in.seated = false;
+        in.loaded = 6; in.grip = false; StepBreech(b, in); in.grip = true; CHECK(!StepBreech(b, in).taken);   // full: none taken
+        in.grip = false; in.flick = true; CHECK(StepBreech(b, in).closed && b.phase == BreechPhase::Closed);
+        in.flick = false; in.tap = true; StepBreech(b, in); in.tap = false; in.loaded = 0; in.grip = true; StepBreech(b, in);
+        in.grip = false; CHECK(StepBreech(b, in).dropped && b.phase == BreechPhase::Open);
+        in.grip = true; in.carried = 0; CHECK(!StepBreech(b, in).taken);   // none to take
+        in.grip = false; StepBreech(b, in); in.tap = true; CHECK(StepBreech(b, in).closed);   // the tap shuts it too
+        in.tap = false; in.flick = true; CHECK(!StepBreech(b, in).opened && b.phase == BreechPhase::Closed);   // a flick doesn't open it
+    }
+    {   // A flick: 30 degrees up in 0.1 s is one; slowly, it isn't.
+        Flick f;
+        CHECK(!StepFlick(f, 0.01f, -40)); CHECK(!StepFlick(f, 0.05f, -30)); CHECK(StepFlick(f, 0.05f, -10));
+        CHECK(!StepFlick(f, 0.05f, 0));
+        Flick g;
+        StepFlick(g, 0.01f, -40); StepFlick(g, 0.3f, -20); CHECK(!StepFlick(g, 0.3f, 0));
+        Flick h;
+        CHECK(!StepFlick(h, 0.01f, -40)); CHECK(!StepFlick(h, 0.05f, -30, 0.15f, 40)); CHECK(!StepFlick(h, 0.05f, -10, 0.15f, 40));   // its own rise
+        CHECK(!StepFlick(h, std::nanf(""), 50));
+    }
+    {   // How a breech opens, by gun.
+        Opening o;
+        const char* list = "fallout4.esm|0ce97d:y:100, fallout4.esm|5BBA7 : Y : 99.5,dlcnukaworld.esm|0415b3:z:-40";
+        CHECK(OpeningOf(list, "Fallout4.esm|0CE97D", o) && o.axis == 1 && o.degrees == 100);
+        CHECK(OpeningOf(list, "fallout4.esm|05bba7", o) && o.axis == 1 && o.degrees == 99.5f);
+        CHECK(OpeningOf(list, "dlcnukaworld.esm|415b3", o) && o.axis == 2 && o.degrees == -40);
+        CHECK(!OpeningOf(list, "fallout4.esm|05df30", o));
+        CHECK(!OpeningOf("fallout4.esm|05df30", "fallout4.esm|05df30", o));   // no motion: not taken
+        CHECK(!OpeningOf("fallout4.esm|05df30:w:40", "fallout4.esm|05df30", o));
+        CHECK(!OpeningOf("fallout4.esm|05df30:x:4o", "fallout4.esm|05df30", o));
+        CHECK(OpeningOf("fallout4.esm|05df30:X:40", "fallout4.esm|5df30", o) && o.axis == 0 && o.degrees == 40);
+        CHECK(NameHasAny("44MagnumMoonClip:0", "MoonClip,BulletCase") && NameHasAny("RevolverSpeedLoaderBullets:0", "moonclip, speedloader"));
+        CHECK(!NameHasAny("44MagnumCylinder:0", "MoonClip,BulletCase,Bullets,SpeedLoader") && !NameHasAny("PipeRifleBullet:0", "Bullets"));
+        CHECK(!NameHasAny("44MagnumBullets:0", "") && !NameHasAny("x", " , ,") && NameHasAny("Bullets", "bullets"));
+        CHECK(Toward(0, 1, 0.1f, 0.2f) == 0.5f && Toward(0.9f, 1, 0.1f, 0.2f) == 1 && Toward(0.3f, 0, 0.1f, 0.2f) == 0 && Toward(0, 1, 0.1f, 0) == 1);
+    }
     std::puts("logic tests passed");
     return 0;
 }

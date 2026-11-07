@@ -226,6 +226,16 @@ namespace ngvr
         std::string reloadBoltFedWeapons = "fallout4.esm|14831a";  // plugin|id: loaded a round at a time through the open bolt (the Pipe Bolt-Action)
         std::string reloadBoltFedGateNode = "WeaponMagazine";      // where their rounds go in: the round in the chamber
         float       reloadGateCm = 6;             // how near the gate a held round goes in
+        bool        reloadBreeches = false;       // sBreechWeapons open with the eject button, take a load from over the shoulder and close with a flick (NVVR's way)
+        std::string reloadBreechWeapons = "fallout4.esm|0ce97d:y:100,dlcnukaworld.esm|0415b3:y:100,fallout4.esm|05bba7:y:100";   // plugin|id:axis:degrees
+        std::string reloadBreechOpenerNode = "WeaponMagazine";   // what turns to open them: the revolvers' crane
+        std::string reloadBreechLoadShapes = "MoonClip,BulletCase,Bullets,SpeedLoader";   // the shapes that are the load, by parts of their names
+        float       reloadBreechOpenSeconds = 0.2f;   // how long the opener takes to swing open or shut
+        float       reloadBreechCm = 6;           // how near its place in the open gun a held load goes in
+        float       reloadBreechHeldUnits = 4;    // a held load's middle this far ahead of the palm along its rounds, so it's in the fingers, not the fist
+        bool        reloadBreechKeepsRounds = true;   // live rounds thrown out as it opens go back into the inventory; 0 = lost
+        float       reloadFlickDegrees = 25;      // the gun's muzzle raised this far within fFlickSeconds closes an open breech; 0 = only the eject button closes it
+        float       reloadFlickSeconds = 0.15f;
         float       reloadLeverDegrees = 45;      // how far the lever swings down
         bool        reloadWorkLever = false;      // the lever worked by the gun hand's wrist after every shot, both hands on the gun (NVVR's way)
         float       reloadLeverWristDegrees = 50; // the wrist's turn down for the lever's whole swing

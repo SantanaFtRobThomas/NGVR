@@ -336,6 +336,16 @@ namespace ngvr
             s.reloadBoltFedWeapons = r.getString("Reload", "sBoltFedWeapons", s.reloadBoltFedWeapons);
             s.reloadBoltFedGateNode = r.getString("Reload", "sBoltFedGateNode", s.reloadBoltFedGateNode);
             s.reloadGateCm = std::max(0.0f, r.getFloat("Reload", "fGateCm", s.reloadGateCm));
+            s.reloadBreeches = r.getBool("Reload", "bBreeches", s.reloadBreeches);
+            s.reloadBreechWeapons = r.getString("Reload", "sBreechWeapons", s.reloadBreechWeapons);
+            s.reloadBreechOpenerNode = r.getString("Reload", "sBreechOpenerNode", s.reloadBreechOpenerNode);
+            s.reloadBreechLoadShapes = r.getString("Reload", "sBreechLoadShapes", s.reloadBreechLoadShapes);
+            s.reloadBreechOpenSeconds = std::clamp(r.getFloat("Reload", "fBreechOpenSeconds", s.reloadBreechOpenSeconds), 0.0f, 2.0f);
+            s.reloadBreechCm = std::max(0.0f, r.getFloat("Reload", "fBreechCm", s.reloadBreechCm));
+            s.reloadBreechHeldUnits = std::clamp(r.getFloat("Reload", "fBreechHeldUnits", s.reloadBreechHeldUnits), -20.0f, 20.0f);
+            s.reloadBreechKeepsRounds = r.getBool("Reload", "bBreechKeepsRounds", s.reloadBreechKeepsRounds);
+            s.reloadFlickDegrees = std::clamp(r.getFloat("Reload", "fFlickDegrees", s.reloadFlickDegrees), 0.0f, 90.0f);
+            s.reloadFlickSeconds = std::clamp(r.getFloat("Reload", "fFlickSeconds", s.reloadFlickSeconds), 0.02f, 1.0f);
             s.reloadLeverDegrees = std::clamp(r.getFloat("Reload", "fLeverDegrees", s.reloadLeverDegrees), 5.0f, 90.0f);
             s.reloadWorkLever = r.getBool("Reload", "bWorkLever", s.reloadWorkLever);
             s.reloadLeverWristDegrees = std::clamp(r.getFloat("Reload", "fLeverWristDegrees", s.reloadLeverWristDegrees), 10.0f, 120.0f);
