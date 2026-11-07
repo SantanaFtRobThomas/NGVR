@@ -54,6 +54,18 @@ int main()
         CHECK(back.glyph && back.text == "B" && Wanted(back, map, keys) == 0);
         CHECK(WithGlyph("no font", 'A', "$F") == R"(<font face="$F">A</font>)");
     }
+    {   // Left-handed, a control that swaps is pressed with the other hand, and its hint names that one: the attack (RT) on the left
+        // trigger. One that doesn't swap keeps its own; the laser's click is on the laser's hand as given.
+        bool moved[12]{ true, true, true, true };
+        CHECK(OtherHand(Control::RightA) == Control::LeftA && OtherHand(Control::LeftMenu) == Control::RightMenu && OtherHand(Control::None) == Control::None);
+        CHECK(Wanted(Shown{ true, true, "N" }, map, keys, 0, moved) == 'I');   // RT: the left trigger now
+        CHECK(Wanted(Shown{ true, true, "I" }, map, keys, 0, moved) == 'N');   // LT: the right
+        CHECK(Wanted(Shown{ true, true, "A" }, map, keys, 0, moved) == 0);     // A stays right A, which the glyph is already
+        CHECK(Wanted(Shown{ true, false, "Mouse1)" }, map, keys, 0, moved) == 'I');
+        bool buttons[12]{};
+        buttons[4] = true;   // right A swapped: E) is the left A's, X
+        CHECK(Wanted(Shown{ true, false, "E)" }, map, keys, 1, buttons) == 'C');
+    }
     std::printf("PromptsTests passed\n");
     return 0;
 }

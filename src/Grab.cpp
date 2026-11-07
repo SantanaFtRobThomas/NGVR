@@ -329,7 +329,7 @@ namespace ngvr::grab
         bool HandBusy(int a_side)
         {
             if (hands::Adjusting()) return true;
-            return a_side == 1 ? (hands::GunOut() || hands::SwungOut()) : hands::LeftGripOnGun() || reload::OwnsOffHand();
+            return a_side == GetSettings().gunHand ? (hands::GunOut() || hands::SwungOut()) : hands::LeftGripOnGun() || reload::OwnsOffHand();
         }
 
         // Why it can't go into the inventory, or nullptr if it can. What can't drops as before: things that move but can't be carried, a book that can't be taken.

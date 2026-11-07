@@ -1,4 +1,5 @@
 #include "Camera.h"
+#include "Input.h"
 #include "Hands.h"
 #include "Workshop.h"
 #include "Grab.h"
@@ -59,17 +60,17 @@ namespace ngvr
             }
         }
 
-        // Snap turn: a flick of the right stick past fSnapTurnThreshold turns the player by iSnapTurnDegrees once; the
-        // stick has to come back under the threshold before the next. The camera follows through the heading below.
+        // Snap turn: a push of the turning stick ([Input] sRightStick=Turn by default) past fSnapTurnThreshold, further across than up or
+        // down, turns the player by iSnapTurnDegrees once; the stick has to come back under the threshold before the next. The camera
+        // follows through the heading below.
         bool g_snapArmed = true;
         void SnapTurn(const Frame& a_frame)
         {
             const auto& s = GetSettings();
             if (s.snapTurnDegrees <= 0) return;
-            const float x = a_frame.hand[1].stickX;
-            if (std::fabs(x) < s.snapTurnThreshold) { g_snapArmed = true; return; }
-            if (!g_snapArmed) return;
-            g_snapArmed = false;
+            const auto turn = input::StickWith(a_frame, input::StickRole::Turn);
+            const float x = turn.x;
+            if (input::StepSnap(g_snapArmed, turn.x, turn.y, s.snapTurnThreshold) == 0) return;
             auto* player = RE::PlayerCharacter::GetSingleton();
             if (!player) return;
             // The engine's heading is clockwise from north; stick right turns right (clockwise).
@@ -91,7 +92,7 @@ namespace ngvr
             g_turnLast = now;
             if (auto* const ui = RE::UI::GetSingleton(); !ui || ui->GameIsPaused()) return;
             constexpr float kLongestStep = 0.05f;   // seconds: below 20 frames a second, slower rather than in jumps
-            const float step = math::SmoothTurnStep(a_frame.hand[1].stickX, s.stickDeadzone, s.smoothTurnSpeed, seconds, kLongestStep);
+            const float step = math::SmoothTurnStep(input::StickWith(a_frame, input::StickRole::Turn).x, s.stickDeadzone, s.smoothTurnSpeed, seconds, kLongestStep);
             if (step == 0.0f) return;
             auto* const player = RE::PlayerCharacter::GetSingleton();
             if (!player) return;

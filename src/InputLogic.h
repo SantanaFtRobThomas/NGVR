@@ -1,9 +1,55 @@
 #pragma once
 // InputLogic.h - the two stick clicks. Alone, each is the game's (sprint and sneak on the pad); both together are NGVR's hold (recentre,
 // the menu, grip adjust mode). Hands can't press both on the same frame, so the first one down waits a moment before the game sees it.
+// And what each stick is for ([Input] sLeftStick, sRightStick): one moves; the other turns, and a flick of it up or down presses a button.
+#include <cmath>
+#include <string_view>
 
 namespace ngvr::input
 {
+    // What a stick does. Move: the player walks and strafes by it. Turn: its x turns the player, snapping or smooth, and in play a flick
+    // up or down presses [Input] sTurnStickUp or sTurnStickDown; in a menu that pauses the game its y goes to the pad, to scroll.
+    enum class StickRole { None, Move, Turn };
+
+    inline StickRole StickRoleOf(std::string_view a_text)
+    {
+        auto is = [&](std::string_view a_word) {
+            if (a_text.size() != a_word.size()) return false;
+            for (std::size_t i = 0; i < a_word.size(); ++i) {
+                const char c = a_text[i];
+                if ((c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c) != a_word[i]) return false;
+            }
+            return true;
+        };
+        if (is("move")) return StickRole::Move;
+        if (is("turn")) return StickRole::Turn;
+        return StickRole::None;
+    }
+
+    // A flick up or down, held: on once the stick's y is past a_threshold and more than its x, so a turn pushed a little up isn't one;
+    // off again once it's back under half that.
+    struct Flick
+    {
+        bool up = false, down = false;
+    };
+    inline void StepFlick(Flick& a_f, float a_x, float a_y, float a_threshold)
+    {
+        const float release = a_threshold * 0.5f;
+        const bool leads = std::fabs(a_y) > std::fabs(a_x);
+        a_f.up = a_f.up ? a_y > release : (!a_f.down && leads && a_y >= a_threshold);
+        a_f.down = a_f.down ? a_y < -release : (!a_f.up && leads && a_y <= -a_threshold);
+    }
+
+    // A snap turn: +1 right or -1 left once the stick's x is past a_threshold and more than its y, so a flick up doesn't turn; then
+    // nothing until it's back under the threshold.
+    inline int StepSnap(bool& a_armed, float a_x, float a_y, float a_threshold)
+    {
+        if (std::fabs(a_x) < a_threshold) { a_armed = true; return 0; }
+        if (!a_armed || std::fabs(a_x) <= std::fabs(a_y)) return 0;
+        a_armed = false;
+        return a_x > 0 ? 1 : -1;
+    }
+
     struct Sticks
     {
         float down[2]{};      // seconds each has been down, while the other hasn't joined

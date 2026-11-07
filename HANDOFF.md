@@ -531,6 +531,48 @@ Runs on the render thread before the eyes, first-person camera state only:
 
 The cost of the two passes hasn't been measured.
 
+### Left-handed, and where each control is (`SideLogic.h`, `InputLogic.h`, `[Hands] bLeftHanded`, off; the Controls page)
+
+The user, 2026-11-07: left-handed mode is "not a straight swap". Controls are configurable on both hands, with a Controls page in the menu,
+and by default the sticks are as FO4VR has them, "strafe on the left, turn/jump/crouch on the right". They chose a switch per control for
+whether it changes hands left-handed, and a role per stick with flicks as buttons.
+
+- A frame's hands stay as the headset gives them, 0 left and 1 right. Everything that meant "the gun's hand" by `hand[1]` or `i == 1` now
+  reads `Settings::gunHand` (1, or 0 left-handed); bones, `GunOnController`, `HandOnGun`, `PalmOn` and `GunInHand` take the hand as it is.
+- Each of the twelve `[Input]` controls has `b<Control>Swaps`. Config.cpp's `Placed()` works out `controlHand[12]` as the settings are
+  read, and every reader of a control goes through it: the pad (`Input.cpp`), the laser's keys (`Panel.cpp`), the button hints
+  (`PromptsLogic.h`'s `Wanted`, which names the hand it's on now). Defaults: the triggers and grips swap, so the gun's hand fires and the
+  other aims; the face buttons, stick clicks and menu buttons don't.
+- Settings that name a hand have their own: `[Activate] bHandSwaps`, `[Pipboy] bHandSwaps` (the screen on the other wrist, `fWristX`,
+  yaw and roll mirrored, `MirrorMount`), `[Laser] bHandSwaps`, `[Reload] bEjectSwaps`, `[HandHud] bHandsSwap` (mounts mirrored). All 1.
+- `[Input] sLeftStick=Move`, `sRightStick=Turn`, `bSticksSwap=0`. The turning stick's x turns; in play a flick up or down past
+  `fFlickThreshold` (0.7), further up than across, holds `sTurnStickUp` (Y, jump) or `sTurnStickDown` (RS, sneak) while it's held, and
+  lets go under half that; while a menu pauses the game its y goes to the pad's right stick, to scroll. A snap turn now needs the push to be
+  further across than up (`StepSnap`), so a flick doesn't turn. Before, the right stick's y always went to the pad's look axis.
+- The gun in the left hand. The weapon's node hangs off `RArm_Hand`, checked once a frame (`tree->bone[weapon].parent == arm[1].hand`). The
+  left hand bone goes at the gun's frame times the animation's hold, mirrored (`MirrorHandOnGun`, the mirror `HandOnGun(0)` always used,
+  its own inverse). After both arms, the node's local is written as the right hand's target inverse times the gun's frame, from the target
+  `PoseArm` was given, not the bones, which the update pass hasn't made yet. Since that write may still be there next frame, the animation's
+  local is kept from whenever the node's local differs from what was written (`g_animWeapon`), and the game's support hold is read
+  against that. Something swung hangs off the left hand by the animation's local, mirrored. The off hand's animation hold
+  (`bTwoHandAnimationGrip`) is mirrored onto the right hand, without its fingers; both hands' fingers come from the controllers.
+- The magazine hold learned for the left hand is mirrored onto the right (`MirrorGrip`); saved grips mirror through `GunOnController(0)`.
+
+Measured on the fake headset:
+
+| Run | Setting | Result |
+|---|---|---|
+| flk1 | right stick flicked up 6 times, down once | `a flick up presses y`, pad 0x8000; the player rose up to 84.6 units each time (`sWatchActor=14`) |
+| flk2 | the same, `sTurnStickUp=None`, `sTurnStickDown=None` | the player stayed at 7784.3 |
+| lhg1 | `bLeftHanded=1`, the 10mm drawn | the weapon node drawn 7.4 units from the left hand bone, 30.9 from the right; the still shows it in the left hand |
+| lhg0 | `bLeftHanded=0`, the same | 30.9 from the left hand bone, 7.4 from the right; the gun in the right hand |
+| cpg1 | the Controls page, the right trigger's drop-down set to RB | `config: [Input] sRightTrigger = RB, was RT`; the page drawn. The left A's swap box is below the page's scroll, so that click missed |
+| cpg2 | the same, then the left grip's swap box | `sRightTrigger = RB, was RT` and `bLeftGripSwaps = 0, was 1`; both rows show Default, the swap boxes are faint while right-handed |
+
+Not verified: a manual reload left-handed (the magazine in the right hand), the mirrored learned hold, the Pip-Boy and hand HUD on the
+other wrist, the mirrored two-hand animation hold, and any of it on the real headset. The adjust mode's sticks still move a left-handed
+grip mirrored (pushing right moves it outward, which is left). The game's 3D Pip-Boy stays on the left forearm.
+
 ### Shots
 
 `TESObjectWEAP::Fire` calls prepare at +0x285 (see "How a shot is aimed"). `HookedPrepareLaunch` overwrites the origin and angles after

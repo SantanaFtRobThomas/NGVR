@@ -176,6 +176,32 @@ int main()
             if (!v.find(r.otherSection, r.otherKey)) std::printf("missing [%.*s] %.*s\n", static_cast<int>(r.otherSection.size()), r.otherSection.data(), static_cast<int>(r.otherKey.size()), r.otherKey.data());
             CHECK(v.find(r.section, r.key) && v.find(r.otherSection, r.otherKey));
         }
+        // The Controls page: every setting it shows is in the file, and a list's value there is one of its items.
+        const auto has = [&](std::string_view a_section, std::string_view a_key) {
+            const bool there = v.find(a_section, a_key) != nullptr;
+            if (!there) std::printf("missing [%.*s] %.*s\n", static_cast<int>(a_section.size()), a_section.data(), static_cast<int>(a_key.size()), a_key.data());
+            return there;
+        };
+        for (const auto& c : kControlRows) CHECK(has("Input", c.key) && has("Input", c.swaps));
+        for (const auto& n : kStickRows) CHECK(has(n.section, n.key));
+        for (const auto& n : kHandRows) CHECK(has(n.section, n.key));
+        for (const auto& c : kChoices) {
+            CHECK(has(c.section, c.key));
+            const int chosen = ChosenOf(c, *v.find(c.section, c.key));
+            if (chosen < 0) std::printf("[%.*s] %.*s isn't one of its choices\n", static_cast<int>(c.section.size()), c.section.data(), static_cast<int>(c.key.size()), c.key.data());
+            CHECK(chosen >= 0);
+        }
+    }
+
+    {   // a list's items, which one a setting is, and what choosing one writes
+        const auto* trigger = ChoicesOf("input", "SRIGHTTRIGGER");
+        CHECK(trigger && !trigger->byIndex);
+        CHECK(ItemsOf("A,B,None").size() == 3 && ItemsOf("A,B,None")[2] == "None" && ItemsOf("").empty());
+        CHECK(ChosenOf(*trigger, "rt") == 7 && ChosenOf(*trigger, " RT ") == 7 && ChosenOf(*trigger, "Q") == -1);
+        CHECK(ChoiceText(*trigger, 7) == "RT" && ChoiceText(*trigger, 99).empty());
+        const auto* wrist = ChoicesOf("Pipboy", "iHand");
+        CHECK(wrist && wrist->byIndex && ChosenOf(*wrist, "1") == 1 && ChosenOf(*wrist, "2") == -1 && ChoiceText(*wrist, 0) == "0");
+        CHECK(ChoicesOf("Input", "fStickDeadzone") == nullptr);
     }
 
     std::printf("MenuTests: all passed\n");

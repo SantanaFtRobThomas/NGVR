@@ -1,5 +1,7 @@
 #include "Panel.h"
 #include "Hands.h"
+#include "Input.h"
+#include "SideLogic.h"
 #include "Blit.h"
 #include "Config.h"
 #include "MathLogic.h"
@@ -142,6 +144,7 @@ namespace ngvr::panel
         // The controls that send keys in the mouse mode, in the order of Settings::laserKeys.
         struct KeyControl { int hand; std::uint32_t bit; };
         constexpr KeyControl kKeyControls[6]{ { 1, kA }, { 1, kB }, { 0, kA }, { 0, kB }, { 1, kMenu }, { 0, kMenu } };
+        constexpr int kKeyControl[6]{ 4, 5, 6, 7, 10, 11 };   // each in Settings::map's order
         std::uint32_t  g_heldKeys = 0;            // bit per kKeyControls: the key is down in the game
         std::uint32_t  g_lastButtons[2]{};
         bool           g_haveButtons = false;
@@ -170,8 +173,9 @@ namespace ngvr::panel
             const auto& s = GetSettings();
             for (int i = 0; i < 6; ++i) {
                 const auto& k = kKeyControls[i];
-                const bool now = (a_frame.hand[k.hand].buttons & k.bit) != 0;
-                const bool was = (g_lastButtons[k.hand] & k.bit) != 0;
+                const int hand = s.controlHand[kKeyControl[i]];   // the hand that control is on now ([Input] bRightASwaps and the rest)
+                const bool now = (a_frame.hand[hand].buttons & k.bit) != 0;
+                const bool was = (g_lastButtons[hand] & k.bit) != 0;
                 // Only a press made in this mode counts: the one that opened the menu is still held when it arrives.
                 if (now && !was && g_haveButtons) {
                     PostKey(ui::VirtualKey(s.laserKeys[i]), true);
@@ -184,10 +188,10 @@ namespace ngvr::panel
             const auto now = std::chrono::steady_clock::now();
             std::erase_if(g_taps, [&](const Tap& a_tap) { if (now < a_tap.until) return false; PostKey(a_tap.vk, false); return true; });
             auto tap = [&](int a_vk) { PostKey(a_vk, true); g_taps.push_back({ a_vk, now + std::chrono::milliseconds(s.laserTapMs) }); };
-            const auto& l = a_frame.hand[0];
-            if (const int x = ui::StepFromStick(g_stepX, l.stickX, a_seconds); x != 0) tap(x > 0 ? VK_RIGHT : VK_LEFT);
-            if (const int y = ui::StepFromStick(g_stepY, l.stickY, a_seconds); y != 0) tap(y > 0 ? VK_UP : VK_DOWN);
-            if (const int w = ui::StepFromStick(g_stepWheel, a_frame.hand[1].stickY, a_seconds); w != 0)
+            const auto l = input::StickWith(a_frame, input::StickRole::Move);   // the moving stick steps, the turning one scrolls
+            if (const int x = ui::StepFromStick(g_stepX, l.x, a_seconds); x != 0) tap(x > 0 ? VK_RIGHT : VK_LEFT);
+            if (const int y = ui::StepFromStick(g_stepY, l.y, a_seconds); y != 0) tap(y > 0 ? VK_UP : VK_DOWN);
+            if (const int w = ui::StepFromStick(g_stepWheel, input::StickWith(a_frame, input::StickRole::Turn).y, a_seconds); w != 0)
                 PostMouseFlags(RI_MOUSE_WHEEL, static_cast<USHORT>(static_cast<SHORT>(w > 0 ? WHEEL_DELTA : -WHEEL_DELTA)));
             for (int h = 0; h < 2; ++h) g_lastButtons[h] = a_frame.hand[h].buttons;
             g_haveButtons = true;
@@ -299,10 +303,12 @@ namespace ngvr::panel
             const float screenAspect = td.Height ? static_cast<float>(td.Width) / static_cast<float>(td.Height) : 1.25f;
             g_shown = s.pipboyLayout == "game" ? ui::PanelRect{ g_screen.u0, g_screen.v0, g_screen.u1, g_screen.v1 }
                                                : ui::CentredRect(s.pipboyTop, s.pipboyHeight, screenAspect, a_aspect);
-            const auto& wristHand = a_frame.hand[s.pipboyHand == 1 ? 1 : 0];
+            const auto& wristHand = a_frame.hand[s.pipboyHandAt];
             if (s.pipboyMode == "wrist" && wristHand.tracked && wristHand.pose.valid) {
-                g_wristPose = ui::WristPanel(PosOf(wristHand.pose), MatOf(wristHand.pose), { s.pipboyOffset[0], s.pipboyOffset[1], s.pipboyOffset[2] },
-                    s.pipboyTurn[0], s.pipboyTurn[1], s.pipboyTurn[2], s.pipboyWidth, screenAspect);
+                // On the other wrist than its offsets were given for ([Pipboy] bHandSwaps, left-handed): mirrored there.
+                hands::Mount3 on{ { s.pipboyOffset[0], s.pipboyOffset[1], s.pipboyOffset[2] }, s.pipboyTurn[0], s.pipboyTurn[1], s.pipboyTurn[2] };
+                if (s.pipboyMirrored) on = hands::MirrorMount(on);
+                g_wristPose = ui::WristPanel(PosOf(wristHand.pose), MatOf(wristHand.pose), on.offset, on.pitch, on.yaw, on.roll, s.pipboyWidth, screenAspect);
                 g_wrist = true;
             }
         }
@@ -319,7 +325,7 @@ namespace ngvr::panel
         // The left grip puts the panel where you're looking.
         if (a_up && g_placed && headValid && s.laserGripReplaces) {
             static bool s_gripWas = false;
-            const bool grip = (a_frame.hand[0].buttons & kGrip) != 0;
+            const bool grip = (a_frame.hand[s.controlHand[3]].buttons & kGrip) != 0;   // the left grip's, wherever [Input] bLeftGripSwaps has it
             if (grip && !s_gripWas) {
                 const auto forward = math::Mul(MatOf(a_frame.head), math::Vec3{ 0, 0, -1 });
                 g_pose = ui::PlacePanel(PosOf(a_frame.head), forward, s.panelDepth, s.panelLift, s.panelWidth, a_aspect);
@@ -330,7 +336,7 @@ namespace ngvr::panel
         // The laser.
         const bool wasDown = g_clickDown;
         g_laserShows = false;
-        const int hand = s.laserHand == 0 ? 0 : 1;
+        const int hand = s.laserHandAt;
         const auto& c = a_frame.hand[hand];
         if (!s.laserEnabled || !a_up || !g_placed || !c.tracked || !c.pose.valid) {
             if (wasDown) { PostMouseFlags(RI_MOUSE_LEFT_BUTTON_UP); g_clickDown = false; }

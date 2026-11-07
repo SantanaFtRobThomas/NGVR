@@ -143,15 +143,29 @@ namespace ngvr::prompts
 
     // The glyph a hint should show instead of what it shows, or 0 to leave it. A pad glyph goes through [Input] to the VR control that
     // presses that button; a key goes through [Laser] to the VR control that sends it. Nothing pressing it, or the grips: left alone.
-    inline char Wanted(const Shown& a_shown, const std::string (&a_map)[12], const std::string (&a_keys)[6], int a_laserHand = 1)
+    // The same control on the other hand: what a control that swaps hands left-handed ([Input] bRightTriggerSwaps and the rest) is pressed
+    // with. The order is Settings::map's, as SideLogic.h's kControlTwin.
+    inline Control OtherHand(Control a_c)
+    {
+        static constexpr int kTwin[12]{ 1, 0, 3, 2, 6, 7, 4, 5, 9, 8, 11, 10 };
+        const int i = static_cast<int>(a_c);
+        return i >= 0 && i < 12 ? static_cast<Control>(kTwin[i]) : a_c;
+    }
+
+    // a_laserHand: the hand the laser is on now. a_moved: for each control in Settings::map's order, whether it's on the other hand now;
+    // null for none.
+    inline char Wanted(const Shown& a_shown, const std::string (&a_map)[12], const std::string (&a_keys)[6], int a_laserHand = 1, const bool* a_moved = nullptr)
     {
         if (!a_shown.ok || a_shown.text.empty()) return 0;
         Control c = Control::None;
+        const auto moved = [&](Control a_c) { const int i = static_cast<int>(a_c); return a_moved && i >= 0 && i < 12 && a_moved[i] ? OtherHand(a_c) : a_c; };
         if (a_shown.glyph) {
             if (a_shown.text.size() != 1) return 0;
-            c = ControlOfPad(PadOfGlyph(a_shown.text[0]), a_map);
+            c = moved(ControlOfPad(PadOfGlyph(a_shown.text[0]), a_map));
         } else {
-            c = ControlOfKey(KeyOfLabel(a_shown.text), a_keys, a_laserHand);
+            const int vk = KeyOfLabel(a_shown.text);
+            c = ControlOfKey(vk, a_keys, a_laserHand);
+            if (vk != kLeftMouse) c = moved(c);   // the laser's click is on its hand already
         }
         const char g = GlyphOfControl(c);
         // A glyph that draws the button already, as the Pip-Boy's wide trigger pills, stays.

@@ -423,6 +423,22 @@ namespace ngvr
         float       smoothTurnSpeed = 120.0f;   // [Input] degrees a second with the stick all the way over
         float       snapTurnThreshold = 0.6f;
         std::string map[12];               // VR control -> gamepad button, see Input.cpp's table; filled by Config.cpp
+        // [Hands] bLeftHanded and what goes with it (SideLogic.h). Each control's switch, in map's order: with the gun in the left hand,
+        // that control is on the other hand. The triggers and grips do by default, the buttons, stick clicks and menu buttons don't.
+        bool        leftHanded = false;
+        bool        controlSwaps[12]{ true, true, true, true, false, false, false, false, false, false, false, false };
+        std::string stickRole[2]{ "move", "turn" };   // [Input] sLeftStick, sRightStick: move, turn or none
+        bool        sticksSwap = false;    // [Input] bSticksSwap: left-handed, the two sticks' jobs change places
+        std::string turnStickUp = "y", turnStickDown = "rs";   // [Input] the buttons a flick of the turning stick presses in play
+        float       flickThreshold = 0.7f; // [Input] how far up or down a flick is
+        bool        pickHandSwaps = true, pipboyHandSwaps = true, laserHandSwaps = true, reloadEjectSwaps = true, handHudSwaps = true;
+        // Worked out from those as the settings are read: where each thing is now, 0 left and 1 right.
+        int         controlHand[12]{ 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0 };
+        int         stickRoleAt[2]{ 1, 2 };   // input::StickRole of the left and right sticks
+        int         gunHand = 1;
+        int         laserHandAt = 1, pipboyHandAt = 0;
+        bool        pipboyMirrored = false, handHudMirrored = false;   // put on the other wrist than its offsets were given for
+        std::string pickHandAt = "right", reloadEjectAt = "RightA", moveRelativeToAt = "head";
         // [Window]
         std::string mirror = "right";      // what the game window shows while stereo renders: left, right, or game (its own picture)
         // [Game]

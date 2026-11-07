@@ -304,7 +304,8 @@ namespace ngvr::handhud
                 there = state.anchored && hands::TrackFromWorld(state.anchor, framePos);
                 if (there) frameRot = FacingFrom(framePos, headPos, s.handHudTargetTilt);
             } else if (onHand) {
-                const auto& hand = a_frame.hand[piece.on == "right" ? 1 : 0];
+                const int side = piece.on == "right" ? 1 : 0;
+                const auto& hand = a_frame.hand[s.handHudMirrored ? 1 - side : side];   // left-handed with [HandHud] bHandsSwap: the other hand
                 there = hand.tracked && hand.pose.valid;
                 framePos = PosOf(hand.pose);
                 frameRot = MatOf(hand.pose);
@@ -313,7 +314,9 @@ namespace ngvr::handhud
             const float unit = piece.metresPerUnit > 0 ? piece.metresPerUnit : s.handHudUnit;
             const float width = piece.width > 0 ? piece.width : state.stage.w * unit;
             const float height = state.stage.w > 0 ? width * state.stage.h / state.stage.w : 0;
-            auto pose = PieceOn(framePos, frameRot, Mount{ piece.mount[0], piece.mount[1], piece.mount[2], piece.mount[3], piece.mount[4], piece.mount[5] }, width, height);
+            Mount mount{ piece.mount[0], piece.mount[1], piece.mount[2], piece.mount[3], piece.mount[4], piece.mount[5] };
+            if (onHand && s.handHudMirrored) { mount.x = -mount.x; mount.yaw = -mount.yaw; mount.roll = -mount.roll; }   // as SideLogic.h's MirrorMount
+            auto pose = PieceOn(framePos, frameRot, mount, width, height);
             // A target piece brought towards you stops at fTargetNearestMetres, when the thing is close already.
             if (piece.on == "target" && s.handHudTargetNearest > 0) {
                 const auto out = math::Sub(pose.centre, headPos);

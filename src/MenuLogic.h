@@ -195,6 +195,24 @@ namespace ngvr::menu
         { "Hands", "bTwoHandAnimationGrip", Tie::Tunes, "Hands", "fTwoHandAnimationGripMostUnits", {} },
         { "Hands", "bTwoHandAnimationGrip", Tie::With, "Hands", "fTwoHandSeconds", "The off hand swings to the animation's hold over this time." },
         { "Input", "bSmoothTurn", Tie::Tunes, "Input", "fSmoothTurnSpeed", {} },
+        { "Hands", "bLeftHanded", Tie::Tunes, "Input", "bRightTriggerSwaps", {} },
+        { "Hands", "bLeftHanded", Tie::Tunes, "Input", "bLeftTriggerSwaps", {} },
+        { "Hands", "bLeftHanded", Tie::Tunes, "Input", "bRightGripSwaps", {} },
+        { "Hands", "bLeftHanded", Tie::Tunes, "Input", "bLeftGripSwaps", {} },
+        { "Hands", "bLeftHanded", Tie::Tunes, "Input", "bRightASwaps", {} },
+        { "Hands", "bLeftHanded", Tie::Tunes, "Input", "bRightBSwaps", {} },
+        { "Hands", "bLeftHanded", Tie::Tunes, "Input", "bLeftASwaps", {} },
+        { "Hands", "bLeftHanded", Tie::Tunes, "Input", "bLeftBSwaps", {} },
+        { "Hands", "bLeftHanded", Tie::Tunes, "Input", "bRightStickClickSwaps", {} },
+        { "Hands", "bLeftHanded", Tie::Tunes, "Input", "bLeftStickClickSwaps", {} },
+        { "Hands", "bLeftHanded", Tie::Tunes, "Input", "bRightMenuSwaps", {} },
+        { "Hands", "bLeftHanded", Tie::Tunes, "Input", "bLeftMenuSwaps", {} },
+        { "Hands", "bLeftHanded", Tie::Tunes, "Input", "bSticksSwap", {} },
+        { "Hands", "bLeftHanded", Tie::Tunes, "Activate", "bHandSwaps", {} },
+        { "Hands", "bLeftHanded", Tie::Tunes, "Pipboy", "bHandSwaps", {} },
+        { "Hands", "bLeftHanded", Tie::Tunes, "Laser", "bHandSwaps", {} },
+        { "Hands", "bLeftHanded", Tie::Tunes, "Reload", "bEjectSwaps", {} },
+        { "Hands", "bLeftHanded", Tie::Tunes, "HandHud", "bHandsSwap", {} },
         { "Input", "bSmoothTurn", Tie::Instead, "Input", "iSnapTurnDegrees", {} },
         { "Input", "bSmoothTurn", Tie::Instead, "Input", "fSnapTurnThreshold", {} },
     };
@@ -254,5 +272,86 @@ namespace ngvr::menu
         { "Body", "bFrikPosture", "Bend at the hips", "As the head comes down the body leans and the hips go back, as FRIK does." },
         { "Hands", "bTwoHandAnimationGrip", "Off hand from the animation", "The other hand holds a two-handed gun where the game's animation has it." },
         { "Input", "bSmoothTurn", "Smooth turning", "The right stick turns you steadily instead of in snaps." },
+        { "Hands", "bLeftHanded", "Left-handed", "The gun in the left hand. Which controls change hands with it is on the Controls page." },
     };
+
+    // ---- The Controls page -----------------------------------------------------------------------------------------------------
+    // A setting offered as a list instead of as text: its values as NGVR.ini spells them, comma-separated. byIndex: an int setting, the
+    // value being the place in the list (iHand: 0 left, 1 right).
+    struct Choices
+    {
+        std::string_view section, key, values;
+        bool             byIndex = false;
+    };
+    inline constexpr std::string_view kPadButtons = "A,B,X,Y,LB,RB,LT,RT,Start,Back,LS,RS,DpadUp,DpadDown,DpadLeft,DpadRight,None";
+    inline constexpr Choices kChoices[]{
+        { "Input", "sRightTrigger", kPadButtons }, { "Input", "sLeftTrigger", kPadButtons }, { "Input", "sRightGrip", kPadButtons },
+        { "Input", "sLeftGrip", kPadButtons }, { "Input", "sRightA", kPadButtons }, { "Input", "sRightB", kPadButtons }, { "Input", "sLeftA", kPadButtons },
+        { "Input", "sLeftB", kPadButtons }, { "Input", "sRightStickClick", kPadButtons }, { "Input", "sLeftStickClick", kPadButtons },
+        { "Input", "sRightMenu", kPadButtons }, { "Input", "sLeftMenu", kPadButtons }, { "Input", "sTurnStickUp", kPadButtons },
+        { "Input", "sTurnStickDown", kPadButtons }, { "Input", "sLeftStick", "Move,Turn,None" }, { "Input", "sRightStick", "Move,Turn,None" },
+        { "Input", "sMoveRelativeTo", "head,left,right" }, { "Activate", "sHand", "right,left,head" },
+        { "Reload", "sEject", "RightA,RightB,RightStick,LeftA,LeftB,LeftStick" }, { "Pipboy", "iHand", "Left,Right", true },
+        { "Laser", "iHand", "Left,Right", true },
+    };
+
+    inline const Choices* ChoicesOf(std::string_view a_section, std::string_view a_key)
+    {
+        for (const auto& c : kChoices)
+            if (config::lower(c.section) == config::lower(a_section) && config::lower(c.key) == config::lower(a_key)) return &c;
+        return nullptr;
+    }
+
+    // The list's items, in order.
+    inline std::vector<std::string_view> ItemsOf(std::string_view a_values)
+    {
+        std::vector<std::string_view> out;
+        while (!a_values.empty()) {
+            const auto comma = a_values.find(',');
+            out.push_back(a_values.substr(0, comma));
+            a_values = comma == std::string_view::npos ? std::string_view{} : a_values.substr(comma + 1);
+        }
+        return out;
+    }
+
+    // Which item a setting's text is, either case; -1 for none of them. byIndex: the number itself.
+    inline int ChosenOf(const Choices& a_c, std::string_view a_text)
+    {
+        const auto items = ItemsOf(a_c.values);
+        if (a_c.byIndex) {
+            int i = -1;
+            return config::parseInt(a_text, i) && i >= 0 && i < static_cast<int>(items.size()) ? i : -1;
+        }
+        for (std::size_t i = 0; i < items.size(); ++i)
+            if (config::lower(items[i]) == config::lower(config::trim(a_text))) return static_cast<int>(i);
+        return -1;
+    }
+
+    // What choosing item a_i writes.
+    inline std::string ChoiceText(const Choices& a_c, int a_i)
+    {
+        const auto items = ItemsOf(a_c.values);
+        if (a_i < 0 || a_i >= static_cast<int>(items.size())) return {};
+        return a_c.byIndex ? std::to_string(a_i) : std::string(items[a_i]);
+    }
+
+    // The Controls page's buttons: each VR control by name, with its key and its switch for changing hands left-handed, in
+    // Settings::map's order.
+    struct ControlRow
+    {
+        std::string_view label, key, swaps;
+    };
+    inline constexpr ControlRow kControlRows[12]{
+        { "Right trigger", "sRightTrigger", "bRightTriggerSwaps" }, { "Left trigger", "sLeftTrigger", "bLeftTriggerSwaps" },
+        { "Right grip", "sRightGrip", "bRightGripSwaps" }, { "Left grip", "sLeftGrip", "bLeftGripSwaps" },
+        { "Right A", "sRightA", "bRightASwaps" }, { "Right B", "sRightB", "bRightBSwaps" }, { "Left A (X)", "sLeftA", "bLeftASwaps" },
+        { "Left B (Y)", "sLeftB", "bLeftBSwaps" }, { "Right stick click", "sRightStickClick", "bRightStickClickSwaps" },
+        { "Left stick click", "sLeftStickClick", "bLeftStickClickSwaps" }, { "Right menu", "sRightMenu", "bRightMenuSwaps" },
+        { "Left menu", "sLeftMenu", "bLeftMenuSwaps" },
+    };
+    // The page's other settings, by group, each a [Section] key.
+    inline constexpr Named kStickRows[]{ { "Input", "sLeftStick" }, { "Input", "sRightStick" }, { "Input", "bSticksSwap" }, { "Input", "sTurnStickUp" },
+        { "Input", "sTurnStickDown" }, { "Input", "fFlickThreshold" }, { "Input", "sMoveRelativeTo" }, { "Input", "bSmoothTurn" }, { "Input", "iSnapTurnDegrees" } };
+    inline constexpr Named kHandRows[]{ { "Activate", "sHand" }, { "Activate", "bHandSwaps" }, { "Pipboy", "iHand" }, { "Pipboy", "bHandSwaps" },
+        { "Laser", "iHand" }, { "Laser", "bHandSwaps" }, { "Reload", "sEject" }, { "Reload", "bEjectSwaps" }, { "HandHud", "bHandsSwap" } };
 }

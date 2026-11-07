@@ -8,6 +8,7 @@
 #include "Prompts.h"
 #include "PromptsLogic.h"
 #include "Config.h"
+#include "SideLogic.h"
 
 #include <atomic>
 #include <cmath>
@@ -205,7 +206,9 @@ namespace ngvr::prompts
             const Shown shown = ReadShown(before);
             const auto mine = a_menu.written.find(a_key);
             if (mine != a_menu.written.end() && before == mine->second) return;
-            const char glyph = Wanted(shown, a_s.map, a_s.laserKeys, a_s.laserHand);
+            bool moved[12];
+            for (int i = 0; i < 12; ++i) moved[i] = a_s.controlHand[i] != hands::kControlHand[i];   // left-handed, a control that swaps
+            const char glyph = Wanted(shown, a_s.map, a_s.laserKeys, a_s.laserHandAt, moved);
             if (!glyph) { if (mine != a_menu.written.end()) a_menu.written.erase(mine); return; }
             double was[4]{}, now[4]{};
             const bool measured = Bounds(holder, a_hint, was);

@@ -4,6 +4,7 @@
 #include "Camera.h"
 #include "Config.h"
 #include "Hands.h"
+#include "Input.h"
 #include "MenuLogic.h"
 #include "Panel.h"
 #include "UiLogic.h"
@@ -262,37 +263,32 @@ namespace ngvr::menu
             ApplySetting(a_r.section, a_r.key, a_value);
         }
 
-        // One setting: its name, yellow while changed and not saved, "restart" if it's read only at the start; its value, a box for a
-        // switch and a drag for a number, set as the drag lets go; and a button back to the code's default when it's not there.
-        void Row(const config::Record& a_r, const std::vector<std::string>& a_changed, std::string_view a_note = {})
+        // A list's setting as a drop-down, each item a place of its own for sFakeInput to point at, as "Input.sRightTrigger=RB".
+        void ChoiceCombo(const config::Record& a_r, const Choices& a_c)
         {
-            const std::string name = a_r.section + "." + a_r.key;
-            const auto idle = IdleNow(a_r.section, a_r.key);
-            std::string facts = idle.empty() ? std::string{} : ", " + idle;
-            if (!a_note.empty()) facts += std::format(". {}", a_note);
-            facts += std::format(", default {}", a_r.defaultText.empty() ? "empty" : a_r.defaultText);
-            if (a_r.atLoad) facts += ", takes effect at the next start";
-            if (a_r.type == "string") facts += ", text: change it in NGVR.ini";
-            if (Locked(a_r.section, a_r.key)) facts += ", not changed from here: off, it would shut this menu with no way back to it";
-            const std::string help = HelpFor(a_r.section, a_r.key, facts);
-            ImGui::PushID(name.c_str());
-            ImGui::TableNextRow();
-            if (!idle.empty()) Faint();
-            ImGui::TableSetColumnIndex(0);
-            const bool changed = std::any_of(a_changed.begin(), a_changed.end(), [&](const std::string& a_n) { return config::lower(a_n) == config::lower(name); });
-            if (changed) ImGui::PushStyleColor(ImGuiCol_Text, kChanged);
-            ImGui::TextUnformatted(a_r.key.c_str());
-            if (changed) ImGui::PopStyleColor();
-            if (ImGui::IsItemHovered()) g_help = help;
-            if (a_r.atLoad) { ImGui::SameLine(); ImGui::TextDisabled("restart"); }
+            const auto items = ItemsOf(a_c.values);
+            const int now = ChosenOf(a_c, a_r.valueText);
+            const std::string shown = now >= 0 ? std::string(items[static_cast<std::size_t>(now)]) : a_r.valueText;
+            if (!ImGui::BeginCombo("##v", shown.c_str())) return;
+            for (int i = 0; i < static_cast<int>(items.size()); ++i) {
+                const std::string item(items[static_cast<std::size_t>(i)]);
+                if (ImGui::Selectable(item.c_str(), i == now) && i != now) Set(a_r, ChoiceText(a_c, i));
+                Hovered(a_r.section + "." + a_r.key + "=" + item);
+            }
+            ImGui::EndCombo();
+        }
 
-            ImGui::TableSetColumnIndex(1);
+        // A setting's value, a box for a switch, a drop-down for a list and a drag for a number, set as the drag lets go.
+        void ValueCell(const config::Record& a_r, const std::string& name, const std::string& help)
+        {
             ImGui::SetNextItemWidth(-FLT_MIN);
             if (Locked(a_r.section, a_r.key)) {
                 ImGui::BeginDisabled();
                 bool on = IsOn(a_r.valueText);
                 ImGui::Checkbox("##v", &on);
                 ImGui::EndDisabled();
+            } else if (const auto* choices = ChoicesOf(a_r.section, a_r.key)) {
+                ChoiceCombo(a_r, *choices);
             } else if (a_r.type == "bool") {
                 bool on = IsOn(a_r.valueText);
                 if (ImGui::Checkbox("##v", &on)) Set(a_r, on ? "1" : "0");
@@ -327,6 +323,34 @@ namespace ngvr::menu
                 ImGui::TextUnformatted(a_r.valueText.c_str());
             }
             Hovered(name, help);
+        }
+
+        // One setting: its name, yellow while changed and not saved, "restart" if it's read only at the start; its value, a box for a
+        // switch and a drag for a number, set as the drag lets go; and a button back to the code's default when it's not there.
+        void Row(const config::Record& a_r, const std::vector<std::string>& a_changed, std::string_view a_note = {})
+        {
+            const std::string name = a_r.section + "." + a_r.key;
+            const auto idle = IdleNow(a_r.section, a_r.key);
+            std::string facts = idle.empty() ? std::string{} : ", " + idle;
+            if (!a_note.empty()) facts += std::format(". {}", a_note);
+            facts += std::format(", default {}", a_r.defaultText.empty() ? "empty" : a_r.defaultText);
+            if (a_r.atLoad) facts += ", takes effect at the next start";
+            if (a_r.type == "string" && !ChoicesOf(a_r.section, a_r.key)) facts += ", text: change it in NGVR.ini";
+            if (Locked(a_r.section, a_r.key)) facts += ", not changed from here: off, it would shut this menu with no way back to it";
+            const std::string help = HelpFor(a_r.section, a_r.key, facts);
+            ImGui::PushID(name.c_str());
+            ImGui::TableNextRow();
+            if (!idle.empty()) Faint();
+            ImGui::TableSetColumnIndex(0);
+            const bool changed = std::any_of(a_changed.begin(), a_changed.end(), [&](const std::string& a_n) { return config::lower(a_n) == config::lower(name); });
+            if (changed) ImGui::PushStyleColor(ImGuiCol_Text, kChanged);
+            ImGui::TextUnformatted(a_r.key.c_str());
+            if (changed) ImGui::PopStyleColor();
+            if (ImGui::IsItemHovered()) g_help = help;
+            if (a_r.atLoad) { ImGui::SameLine(); ImGui::TextDisabled("restart"); }
+
+            ImGui::TableSetColumnIndex(1);
+            ValueCell(a_r, name, help);
 
             ImGui::TableSetColumnIndex(2);
             if (!Locked(a_r.section, a_r.key) && !SameValue(a_r.type, a_r.valueText, a_r.defaultText)) {
@@ -574,6 +598,86 @@ namespace ngvr::menu
             ImGui::EndChild();
         }
 
+        // The Controls page: left-handed, each button with what it presses on the pad and whether it changes hands left-handed, the
+        // sticks, and the settings that name a hand. The same settings as the INI's, so either changes the other.
+        void ControlsPage(float a_height)
+        {
+            ImGui::BeginChild("controls", ImVec2(0, a_height));
+            const auto changed = ChangedSettingNames();
+            using Rows = std::vector<std::pair<const config::Record*, std::string_view>>;
+            const auto rowsOf = [&](const auto& a_named) {
+                Rows rows;
+                for (const auto& n : a_named)
+                    if (const auto* r = Find(n.section, n.key)) rows.emplace_back(r, NoteFor(r->section, r->key));
+                return rows;
+            };
+            const Named handed[]{ { "Hands", "bLeftHanded" } };
+            Table("handed", rowsOf(handed), changed);
+
+            ImGui::SeparatorText("Buttons");
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextDisabled("What each presses on the game's pad, and whether it moves to the other hand left-handed.");
+            ImGui::PopTextWrapPos();
+            const auto isChanged = [&](const config::Record& a_r) {
+                const std::string n = a_r.section + "." + a_r.key;
+                return std::any_of(changed.begin(), changed.end(), [&](const std::string& a_n) { return config::lower(a_n) == config::lower(n); });
+            };
+            if (ImGui::BeginTable("buttons", 4, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
+                ImGui::TableSetupColumn("control", ImGuiTableColumnFlags_WidthStretch, 0.34f);
+                ImGui::TableSetupColumn("presses", ImGuiTableColumnFlags_WidthStretch, 0.30f);
+                ImGui::TableSetupColumn("swaps", ImGuiTableColumnFlags_WidthStretch, 0.18f);
+                ImGui::TableSetupColumn("default", ImGuiTableColumnFlags_WidthStretch, 0.18f);
+                ImGui::TableNextRow();
+                ImGui::TableSetColumnIndex(1); ImGui::TextDisabled("presses");
+                ImGui::TableSetColumnIndex(2); ImGui::TextDisabled("swaps");
+                for (const auto& c : kControlRows) {
+                    const auto* key = Find("Input", c.key);
+                    const auto* swaps = Find("Input", c.swaps);
+                    if (!key || !swaps) continue;
+                    const std::string keyName = key->section + "." + key->key, swapsName = swaps->section + "." + swaps->key;
+                    const auto idle = IdleNow(swaps->section, swaps->key);
+                    const std::string keyHelp = HelpFor(key->section, key->key, std::format(", default {}", key->defaultText));
+                    const std::string swapsHelp = HelpFor(swaps->section, swaps->key, std::format("{}, default {}", idle.empty() ? std::string{} : ", " + idle, swaps->defaultText));
+                    ImGui::PushID(keyName.c_str());
+                    ImGui::TableNextRow();
+                    ImGui::TableSetColumnIndex(0);
+                    const bool changedNow = isChanged(*key) || isChanged(*swaps);
+                    if (changedNow) ImGui::PushStyleColor(ImGuiCol_Text, kChanged);
+                    ImGui::TextUnformatted(c.label.data(), c.label.data() + c.label.size());
+                    if (changedNow) ImGui::PopStyleColor();
+                    if (ImGui::IsItemHovered()) g_help = keyHelp;
+                    ImGui::TableSetColumnIndex(1);
+                    ImGui::PushID("key");
+                    ValueCell(*key, keyName, keyHelp);
+                    ImGui::PopID();
+                    ImGui::TableSetColumnIndex(2);
+                    ImGui::PushID("swaps");
+                    if (!idle.empty()) Faint();
+                    ValueCell(*swaps, swapsName, swapsHelp);
+                    if (!idle.empty()) Unfaint();
+                    ImGui::PopID();
+                    ImGui::TableSetColumnIndex(3);
+                    if (!SameValue(key->type, key->valueText, key->defaultText) || !SameValue(swaps->type, swaps->valueText, swaps->defaultText)) {
+                        if (ImGui::SmallButton("Default")) {
+                            const std::string keyDefault = key->defaultText, swapsDefault = swaps->defaultText;
+                            const config::Record keyRecord = *key, swapsRecord = *swaps;   // Set replaces the records these point into
+                            Set(keyRecord, keyDefault);
+                            Set(swapsRecord, swapsDefault);
+                        }
+                        Hovered(keyName + " default", keyHelp);
+                    }
+                    ImGui::PopID();
+                }
+                ImGui::EndTable();
+            }
+
+            ImGui::SeparatorText("Sticks");
+            Table("sticks", rowsOf(kStickRows), changed);
+            ImGui::SeparatorText("What names a hand");
+            Table("hands", rowsOf(kHandRows), changed);
+            ImGui::EndChild();
+        }
+
         // The menu: its pages, then what the setting under the laser does, and saving.
         void Build()
         {
@@ -596,6 +700,9 @@ namespace ngvr::menu
                 const bool calibrate = ImGui::BeginTabItem("Calibrate");
                 Hovered("Calibrate");
                 if (calibrate) { CalibratePage(ImGui::GetContentRegionAvail().y - footer); ImGui::EndTabItem(); }
+                const bool controls = ImGui::BeginTabItem("Controls");
+                Hovered("Controls");
+                if (controls) { ControlsPage(ImGui::GetContentRegionAvail().y - footer); ImGui::EndTabItem(); }
                 const bool all = ImGui::BeginTabItem("All settings");
                 Hovered("All settings");
                 if (all) { AllPage(ImGui::GetContentRegionAvail().y - footer); ImGui::EndTabItem(); }
@@ -687,7 +794,7 @@ namespace ngvr::menu
         if (step.pressed[1] & kB) { Close("right B"); return; }
 
         // The laser, from [Laser] iHand, as the game's panel has it.
-        const int hand = s.laserHand == 0 ? 0 : 1;
+        const int hand = s.laserHandAt;
         const auto& c = a_frame.hand[hand];
         auto& io = ImGui::GetIO();
         g_laserShows = c.tracked && c.pose.valid;
@@ -711,7 +818,7 @@ namespace ngvr::menu
             io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
         }
         io.AddMouseButtonEvent(0, down);
-        if (const float wheel = WheelNotches(a_frame.hand[1].stickY, s.stickDeadzone, s.menuScrollSpeed, dt); wheel != 0) io.AddMouseWheelEvent(0, wheel);
+        if (const float wheel = WheelNotches(input::StickWith(a_frame, input::StickRole::Turn).y, s.stickDeadzone, s.menuScrollSpeed, dt); wheel != 0) io.AddMouseWheelEvent(0, wheel);
 
         io.DisplaySize = ImVec2(static_cast<float>(g_w), static_cast<float>(g_h));
         io.DeltaTime = std::clamp(dt, 1e-4f, 0.1f);

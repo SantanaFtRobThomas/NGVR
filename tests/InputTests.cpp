@@ -71,6 +71,36 @@ int main()
         Run(s, false, false, 5, passed, 0);
         CHECK(passed[0] == 5 && passed[1] == 0);
     }
+    {   // what a stick is for, as the INI writes it
+        CHECK(StickRoleOf("Move") == StickRole::Move && StickRoleOf("turn") == StickRole::Turn);
+        CHECK(StickRoleOf("None") == StickRole::None && StickRoleOf("") == StickRole::None && StickRoleOf("moves") == StickRole::None);
+    }
+    {   // a flick up: on past the threshold, held while it stays past half of it, off below; then down
+        Flick f;
+        StepFlick(f, 0, 0.5f, 0.7f);
+        CHECK(!f.up && !f.down);
+        StepFlick(f, 0.1f, 0.8f, 0.7f);
+        CHECK(f.up && !f.down);
+        StepFlick(f, 0.1f, 0.4f, 0.7f);
+        CHECK(f.up);
+        StepFlick(f, 0, 0.3f, 0.7f);
+        CHECK(!f.up);
+        StepFlick(f, 0, -0.9f, 0.7f);
+        CHECK(f.down && !f.up);
+        StepFlick(f, 0, 0.9f, 0.7f);   // straight across in one poll: down lets go, and up waits for the next
+        CHECK(!f.down);
+    }
+    {   // a turn pushed up a little isn't a flick; a flick pushed a little sideways isn't a snap
+        Flick f;
+        StepFlick(f, 0.85f, 0.75f, 0.7f);
+        CHECK(!f.up);
+        bool armed = true;
+        CHECK(StepSnap(armed, 0.75f, 0.85f, 0.6f) == 0 && armed);
+        CHECK(StepSnap(armed, 0.9f, 0.3f, 0.6f) == 1 && !armed);
+        CHECK(StepSnap(armed, 0.95f, 0.1f, 0.6f) == 0);   // once a push
+        CHECK(StepSnap(armed, 0.2f, 0, 0.6f) == 0 && armed);
+        CHECK(StepSnap(armed, -0.7f, 0, 0.6f) == -1);
+    }
     std::printf("InputTests: all passed\n");
     return 0;
 }

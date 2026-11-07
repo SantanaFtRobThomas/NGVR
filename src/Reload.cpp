@@ -63,7 +63,7 @@ namespace ngvr::reload
         Xform HeldInGrip(const Xform& a_hand, const Xform& a_onGun)
         {
             const auto& s = GetSettings();
-            const Xform gunInHand = hands::GunInHand(0);
+            const Xform gunInHand = hands::GunInHand(1 - GetSettings().gunHand);   // the hand that isn't the gun's: the left, or left-handed the right
             Xform inHand = hands::Compose(gunInHand, a_onGun);
             inHand.t = hands::Apply(gunInHand, m::Vec3{ 0, s.reloadHeldForward, -s.reloadHeldDown });
             // bLearnedHolds: the hold saved for this weapon, a turn about the magazine's top and a move, in the hand's axes.
@@ -314,11 +314,12 @@ namespace ngvr::reload
             Play(sound);
         }
 
-        void Pulse(int a_side, float a_share)
+        // a_role: 1 the gun's hand, 0 the one that takes magazines; left-handed ([Hands] bLeftHanded) they're the other way round.
+        void Pulse(int a_role, float a_share)
         {
             const auto& s = GetSettings();
             if (!s.reloadHaptics) return;
-            if (auto* const headset = GetHeadset()) headset->Haptic(a_side, s.reloadHapticSeconds, std::clamp(s.reloadHapticStrength * a_share, 0.0f, 1.0f));
+            if (auto* const headset = GetHeadset()) headset->Haptic(a_role == 1 ? s.gunHand : 1 - s.gunHand, s.reloadHapticSeconds, std::clamp(s.reloadHapticStrength * a_share, 0.0f, 1.0f));
         }
 
         // There's something for the activate button to do: what the game's own activate reads (0x1409942b0, in DoAction and ReadyWeaponHandler).
@@ -519,13 +520,15 @@ namespace ngvr::reload
         Xform gunFrame, left, right;
         hands::WeaponLine line;
         const ngvr::Frame frame = GetLatestFrame();
-        if (!hands::WorldWeapon(gunFrame, line) || !hands::WorldHand(0, left) || !hands::WorldHand(1, right) || !frame.head.valid) return;
+        // left: the hand that takes magazines, the one that isn't the gun's; right: the gun's. Left-handed ([Hands] bLeftHanded) they change places.
+        const int gunSide = s.gunHand, offSide = 1 - gunSide;
+        if (!hands::WorldWeapon(gunFrame, line) || !hands::WorldHand(offSide, left) || !hands::WorldHand(gunSide, right) || !frame.head.valid) return;
 
         const bool inMenu = ui->GameIsPaused();
         Button eject;
-        ButtonFrom(s.reloadEject, eject);
+        ButtonFrom(s.reloadEjectAt, eject);   // the gun's hand's, left-handed with [Reload] bEjectSwaps
         const bool button = !inMenu && (frame.hand[eject.hand].buttons & eject.bit) != 0;
-        const bool grip = hands::AdjustingMagazine() || (!inMenu && (frame.hand[0].buttons & kGrip) != 0);   // adjusting its hold, it stays in the hand
+        const bool grip = hands::AdjustingMagazine() || (!inMenu && (frame.hand[offSide].buttons & kGrip) != 0);   // adjusting its hold, it stays in the hand
         const bool gripPressed = grip && !g_gripWas;
         g_gripWas = grip;
         const bool target = button && SomethingToActivate();
@@ -558,10 +561,10 @@ namespace ngvr::reload
         // The left controller from the headset, in centimetres.
         m::Mat3 hmd;
         std::memcpy(hmd.m, frame.head.rot, sizeof hmd.m);
-        const auto& hand = frame.hand[0].pose;
+        const auto& hand = frame.hand[offSide].pose;
         const hands::FromHead from = hands::FromHeadCm({ frame.head.pos[0], frame.head.pos[1], frame.head.pos[2] }, hmd, { hand.pos[0], hand.pos[1], hand.pos[2] });
         const float fromRight = from.right, fromUp = from.up, fromForward = from.forward;
-        const bool atShoulder = frame.hand[0].tracked && AtShoulder(fromRight, fromForward, fromUp, { s.reloadShoulderForwardCm, s.reloadShoulderBelowCm, s.reloadShoulderSideCm });
+        const bool atShoulder = frame.hand[offSide].tracked && AtShoulder(fromRight, fromForward, fromUp, { s.reloadShoulderForwardCm, s.reloadShoulderBelowCm, s.reloadShoulderSideCm });
 
         const RE::BGSEquipIndex index = EquipIndex();
         int count = static_cast<int>(player->GetCurrentAmmoCount(index));

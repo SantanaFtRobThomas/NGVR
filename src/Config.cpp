@@ -1,4 +1,6 @@
 #include "Config.h"
+#include "InputLogic.h"
+#include "SideLogic.h"
 
 namespace ngvr
 {
@@ -50,6 +52,40 @@ namespace ngvr
             wchar_t buf[REX::W32::MAX_PATH];
             REX::W32::GetModuleFileNameW(REX::W32::GetCurrentModule(), buf, REX::W32::MAX_PATH);
             return std::filesystem::path(buf).replace_extension(L".ini");
+        }
+
+        // "right" for "left" and back, keeping the case of the first letter; anything else as it is.
+        std::string OtherSide(const std::string& a_text)
+        {
+            const std::string lower = config::lower(a_text);
+            const auto swapped = [&](std::string_view a_from, std::string_view a_to) {
+                std::string out(a_to);
+                if (!a_text.empty() && a_text[0] >= 'A' && a_text[0] <= 'Z') out[0] = static_cast<char>(out[0] - 'a' + 'A');
+                return out + a_text.substr(a_from.size());
+            };
+            if (lower.starts_with("right")) return swapped("right", "left");
+            if (lower.starts_with("left")) return swapped("left", "right");
+            return a_text;
+        }
+
+        // Where each thing is with [Hands] bLeftHanded and each one's switch (SideLogic.h).
+        void Placed(Settings& s)
+        {
+            const bool lh = s.leftHanded;
+            for (int i = 0; i < 12; ++i) s.controlHand[i] = hands::OnHand(hands::kControlHand[i], s.controlSwaps[i], lh);
+            int roles[2]{ static_cast<int>(input::StickRoleOf(s.stickRole[0])), static_cast<int>(input::StickRoleOf(s.stickRole[1])) };
+            if (s.sticksSwap && lh) std::swap(roles[0], roles[1]);
+            s.stickRoleAt[0] = roles[0];
+            s.stickRoleAt[1] = roles[1];
+            s.gunHand = hands::Physical(1, lh);
+            s.laserHandAt = hands::OnHand(s.laserHand == 0 ? 0 : 1, s.laserHandSwaps, lh);
+            const int wrist = s.pipboyHand == 1 ? 1 : 0;
+            s.pipboyHandAt = hands::OnHand(wrist, s.pipboyHandSwaps, lh);
+            s.pipboyMirrored = s.pipboyHandAt != wrist;
+            s.handHudMirrored = s.handHudSwaps && lh;
+            s.pickHandAt = s.pickHandSwaps && lh ? OtherSide(s.pickHand) : s.pickHand;
+            s.reloadEjectAt = s.reloadEjectSwaps && lh ? OtherSide(s.reloadEject) : s.reloadEject;
+            s.moveRelativeToAt = s.sticksSwap && lh ? OtherSide(s.moveRelativeTo) : s.moveRelativeTo;
         }
 
         Settings Read(config::Reader& r)
@@ -116,6 +152,7 @@ namespace ngvr
             s.frikArms = r.getBool("Hands", "bFrikArms", s.frikArms);
             s.logArms = r.getBool("Hands", "bLogArms", s.logArms);
             s.wristAwareElbow = r.getBool("Hands", "bWristAwareElbow", s.wristAwareElbow);
+            s.leftHanded = r.getBool("Hands", "bLeftHanded", s.leftHanded);
             s.wrist.bendFreeDegrees = std::clamp(r.getFloat("Hands", "fWristBendFreeDegrees", s.wrist.bendFreeDegrees), 0.0f, 90.0f);
             s.wrist.rollFreeDegrees = std::clamp(r.getFloat("Hands", "fWristRollFreeDegrees", s.wrist.rollFreeDegrees), 0.0f, 180.0f);
             s.wrist.rollWeight = std::clamp(r.getFloat("Hands", "fWristRollWeight", s.wrist.rollWeight), 0.0f, 10.0f);
@@ -553,6 +590,20 @@ namespace ngvr
             static const char* controls[12]{ "sRightTrigger", "sLeftTrigger", "sRightGrip", "sLeftGrip", "sRightA", "sRightB", "sLeftA", "sLeftB", "sRightStickClick", "sLeftStickClick", "sRightMenu", "sLeftMenu" };
             static const char* defaults[12]{ "RT", "LT", "RB", "None", "A", "B", "X", "Y", "RS", "LS", "None", "Start" };
             for (int i = 0; i < 12; ++i) s.map[i] = config::lower(r.getString("Input", controls[i], defaults[i]));
+            static const char* swaps[12]{ "bRightTriggerSwaps", "bLeftTriggerSwaps", "bRightGripSwaps", "bLeftGripSwaps", "bRightASwaps", "bRightBSwaps", "bLeftASwaps",
+                "bLeftBSwaps", "bRightStickClickSwaps", "bLeftStickClickSwaps", "bRightMenuSwaps", "bLeftMenuSwaps" };
+            for (int i = 0; i < 12; ++i) s.controlSwaps[i] = r.getBool("Input", swaps[i], s.controlSwaps[i]);
+            s.stickRole[0] = config::lower(r.getString("Input", "sLeftStick", s.stickRole[0]));
+            s.stickRole[1] = config::lower(r.getString("Input", "sRightStick", s.stickRole[1]));
+            s.sticksSwap = r.getBool("Input", "bSticksSwap", s.sticksSwap);
+            s.turnStickUp = config::lower(r.getString("Input", "sTurnStickUp", s.turnStickUp));
+            s.turnStickDown = config::lower(r.getString("Input", "sTurnStickDown", s.turnStickDown));
+            s.flickThreshold = std::clamp(r.getFloat("Input", "fFlickThreshold", s.flickThreshold), 0.2f, 1.0f);
+            s.pickHandSwaps = r.getBool("Activate", "bHandSwaps", s.pickHandSwaps);
+            s.pipboyHandSwaps = r.getBool("Pipboy", "bHandSwaps", s.pipboyHandSwaps);
+            s.laserHandSwaps = r.getBool("Laser", "bHandSwaps", s.laserHandSwaps);
+            s.reloadEjectSwaps = r.getBool("Reload", "bEjectSwaps", s.reloadEjectSwaps);
+            s.handHudSwaps = r.getBool("HandHud", "bHandsSwap", s.handHudSwaps);
             s.mirror = config::lower(r.getString("Window", "sMirror", s.mirror));
             s.untieSpeedFromFPS = r.getBool("Game", "bUntieSpeedFromFPS", s.untieSpeedFromFPS);
             s.physicsStepPerFrame = r.getBool("Game", "bPhysicsStepPerFrame", s.physicsStepPerFrame);
@@ -632,6 +683,7 @@ namespace ngvr
             s.timedSettings = r.getString("Debug", "sTimedSettings", s.timedSettings);
             s.saveTimedSettings = r.getBool("Debug", "bSaveTimedSettings", s.saveTimedSettings);
             s.laterDelaySeconds = r.getFloat("Debug", "fLaterDelaySeconds", s.laterDelaySeconds);
+            Placed(s);
             return s;
         }
     }

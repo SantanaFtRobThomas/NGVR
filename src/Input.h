@@ -2,8 +2,17 @@
 // Input.h - the motion controllers reach the game as an Xbox gamepad: the game's XInput import is hooked and answered
 // with a state built from the latest controller frame ([Input] in NGVR.ini maps the buttons). VR-only actions (grip
 // gestures, the laser) read the frame directly through Camera.h's GetLatestFrame.
+#include "Headset.h"
+#include "InputLogic.h"
+
 namespace ngvr
 {
+    namespace input
+    {
+        struct Axes { float x = 0, y = 0; };
+        // The sticks doing a_role now ([Input] sLeftStick and sRightStick, bSticksSwap left-handed), added and kept within -1..1.
+        Axes StickWith(const Frame& a_f, StickRole a_role);
+    }
     bool InstallInputHooks();   // at plugin load, before the game polls
     // How many times the game has read the pad: once a frame, on its update thread.
     std::uint64_t InputPollCount();

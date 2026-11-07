@@ -67,7 +67,7 @@ namespace ngvr
         void TurnMoveStick(const Frame& a_f, float& a_x, float& a_y)
         {
             const auto& s = GetSettings();
-            const Pose* ref = s.moveRelativeTo == "left" ? &a_f.hand[0].pose : s.moveRelativeTo == "right" ? &a_f.hand[1].pose : &a_f.head;
+            const Pose* ref = s.moveRelativeToAt == "left" ? &a_f.hand[0].pose : s.moveRelativeToAt == "right" ? &a_f.hand[1].pose : &a_f.head;
             if (!ref->valid) return;
             math::Mat3 rot;
             std::memcpy(rot.m, ref->rot, sizeof rot.m);
@@ -88,40 +88,64 @@ namespace ngvr
             const auto sticks = input::StepSticks(s_sticks, (a_f.hand[0].buttons & kStickClick) != 0, (a_f.hand[1].buttons & kStickClick) != 0, pollDt, s.stickClickWaitSeconds);
             // Your arm swings a melee weapon, so the attack button mustn't start the game's swing as well.
             const bool swungNoTrigger = GetSettings().meleeEnabled && !GetSettings().meleeTrigger && hands::SwungOut();
+            const auto press = [&](std::uint32_t a_bit) {
+                if (a_bit == 0x10000) pad.bLeftTrigger = 255;
+                else if (a_bit == 0x20000) { if (!swungNoTrigger) pad.bRightTrigger = 255; }
+                else pad.wButtons |= static_cast<std::uint16_t>(a_bit);
+            };
+            const int off = 1 - s.gunHand;
+            // Each control from the hand it's on now ([Hands] bLeftHanded and its own switch, Config.cpp's Placed).
             for (int i = 0; i < 12; ++i) {
                 const auto& c = kControls[i];
-                const bool held = c.bit == kStickClick ? sticks.pass[c.hand] : (a_f.hand[c.hand].buttons & c.bit) != 0;
+                const int hand = s.controlHand[i];
+                const bool held = c.bit == kStickClick ? sticks.pass[hand] : (a_f.hand[hand].buttons & c.bit) != 0;
                 if (!held) continue;
-                if (c.hand == 0 && c.bit == kGrip && hands::LeftGripOnGun()) continue;
-                if (c.bit == kGrip && grab::OwnsGrip(c.hand)) continue;
-                if (c.hand == 0 && c.bit == kGrip && reload::OwnsOffHand()) continue;
-                if (swungNoTrigger && c.hand == 1 && c.bit == kTrigger) continue;
-                const auto bit = PadBit(s.map[i]);
-                if (bit == 0x10000) pad.bLeftTrigger = 255;
-                else if (bit == 0x20000) pad.bRightTrigger = 255;
-                else pad.wButtons |= static_cast<std::uint16_t>(bit);
+                if (hand == off && c.bit == kGrip && hands::LeftGripOnGun()) continue;   // holding the gun's barrel
+                if (c.bit == kGrip && grab::OwnsGrip(hand)) continue;
+                if (hand == off && c.bit == kGrip && reload::OwnsOffHand()) continue;
+                press(PadBit(s.map[i]));
             }
             // analogue triggers, if the mapping says trigger -> trigger
-            if (PadBit(s.map[0]) == 0x20000) pad.bRightTrigger = swungNoTrigger ? 0 : static_cast<std::uint8_t>(std::clamp(a_f.hand[1].trigger, 0.0f, 1.0f) * 255.0f);
-            if (PadBit(s.map[1]) == 0x10000) pad.bLeftTrigger = static_cast<std::uint8_t>(std::clamp(a_f.hand[0].trigger, 0.0f, 1.0f) * 255.0f);
+            if (PadBit(s.map[0]) == 0x20000) pad.bRightTrigger = swungNoTrigger ? 0 : static_cast<std::uint8_t>(std::clamp(a_f.hand[s.controlHand[0]].trigger, 0.0f, 1.0f) * 255.0f);
+            if (PadBit(s.map[1]) == 0x10000) pad.bLeftTrigger = static_cast<std::uint8_t>(std::clamp(a_f.hand[s.controlHand[1]].trigger, 0.0f, 1.0f) * 255.0f);
             // On the panel, the laser's trigger is a click, not the pad's.
-            if (const int laser = panel::ClickHand(); laser == 1 && PadBit(s.map[0]) == 0x20000) pad.bRightTrigger = 0;
-            else if (laser == 0 && PadBit(s.map[1]) == 0x10000) pad.bLeftTrigger = 0;
+            if (const int laser = panel::ClickHand(); laser >= 0) {
+                if (laser == s.controlHand[0] && PadBit(s.map[0]) == 0x20000) pad.bRightTrigger = 0;
+                if (laser == s.controlHand[1] && PadBit(s.map[1]) == 0x10000) pad.bLeftTrigger = 0;
+            }
             if (hands::Adjusting()) return XINPUT_GAMEPAD{};
             // A stick click reaching the game, logged as each starts: the two-stick hold mustn't let one through.
             static bool s_alone[2]{};
-            for (int h = 0; h < 2; ++h) {
-                const auto& name = s.map[h == 1 ? 8 : 9];
-                const bool alone = sticks.pass[h] && PadBit(name) != 0;
-                if (alone && !s_alone[h]) REX::INFO("input: the {} stick click reaches the game as {}", h == 1 ? "right" : "left", name);
-                s_alone[h] = alone;
+            for (int k = 0; k < 2; ++k) {
+                const int i = k == 0 ? 8 : 9;   // sRightStickClick, sLeftStickClick
+                const int h = s.controlHand[i];
+                const bool alone = sticks.pass[h] && PadBit(s.map[i]) != 0;
+                if (alone && !s_alone[k]) REX::INFO("input: the {} stick click reaches the game as {}", h == 1 ? "right" : "left", s.map[i]);
+                s_alone[k] = alone;
             }
-            float moveX = AfterDeadzone(a_f.hand[0].stickX), moveY = AfterDeadzone(a_f.hand[0].stickY);
+            // The sticks by what each is for ([Input] sLeftStick, sRightStick).
+            const auto move = input::StickWith(a_f, input::StickRole::Move);
+            float moveX = AfterDeadzone(move.x), moveY = AfterDeadzone(move.y);
             if (moveX != 0 || moveY != 0) TurnMoveStick(a_f, moveX, moveY);
             pad.sThumbLX = ToAxis(moveX); pad.sThumbLY = ToAxis(moveY);
-            pad.sThumbRY = Axis(a_f.hand[1].stickY);
-            // With snap or smooth turning the right stick's x is the plugin's (Camera.cpp turns the player), not the pad's.
-            pad.sThumbRX = s.smoothTurn || s.snapTurnDegrees > 0 ? 0 : Axis(a_f.hand[1].stickX);
+            const auto turn = input::StickWith(a_f, input::StickRole::Turn);
+            // In play a flick of the turning stick up or down is a button, held while it is; in a menu that pauses the game its y is the
+            // pad's, to scroll.
+            auto* const ui = RE::UI::GetSingleton();
+            const bool paused = !ui || ui->GameIsPaused();
+            static input::Flick s_flick;
+            if (paused) s_flick = {};
+            else input::StepFlick(s_flick, turn.x, turn.y, s.flickThreshold);
+            static input::Flick s_said;
+            if (s_flick.up != s_said.up || s_flick.down != s_said.down) {
+                if (s_flick.up || s_flick.down) REX::INFO("input: a flick {} presses {}", s_flick.up ? "up" : "down", s_flick.up ? s.turnStickUp : s.turnStickDown);
+                s_said = s_flick;
+            }
+            if (s_flick.up) press(PadBit(s.turnStickUp));
+            if (s_flick.down) press(PadBit(s.turnStickDown));
+            pad.sThumbRY = paused ? Axis(turn.y) : 0;
+            // With snap or smooth turning the stick's x is the plugin's (Camera.cpp turns the player), not the pad's.
+            pad.sThumbRX = s.smoothTurn || s.snapTurnDegrees > 0 ? 0 : Axis(turn.x);
             return pad;
         }
 
@@ -211,6 +235,20 @@ namespace ngvr
             }
             return 0;
         }
+    }
+
+    input::Axes input::StickWith(const Frame& a_f, StickRole a_role)
+    {
+        const auto& s = GetSettings();
+        Axes out;
+        for (int h = 0; h < 2; ++h) {
+            if (s.stickRoleAt[h] != static_cast<int>(a_role)) continue;
+            out.x += a_f.hand[h].stickX;
+            out.y += a_f.hand[h].stickY;
+        }
+        out.x = std::clamp(out.x, -1.0f, 1.0f);
+        out.y = std::clamp(out.y, -1.0f, 1.0f);
+        return out;
     }
 
     bool InstallInputHooks()
