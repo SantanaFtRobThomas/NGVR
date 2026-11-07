@@ -315,9 +315,10 @@ It replaces `Interface/DialogueMenu.swf` with a list of the full lines. Measured
 | Run | What | Result |
 |---|---|---|
 | xdi1 | XDI loaded, the conversation left alone | F4SE: `plugin XDI.dll (00000001 XDI 00000001) loaded correctly`; XDI.log finds each of its signatures, no warnings. Codsworth greets the player himself; the panel shows four full lines, the one under the laser outlined |
-| xdi2 | the laser's trigger at 13 s | `panel: click down at (810 585)`; the list goes and the cursor with it while the line plays, and Codsworth answers |
+| xdi2 | the laser's trigger at 13 s | `panel: click down at (810 585)`; the list goes from the next picture on and the cursor with it, `DialogueMenu` stays open and Codsworth moves; his reply itself isn't in a picture or the log |
 
-The list is small on the panel at the default size; the user hasn't seen it in the headset yet.
+The list is small on the panel at the default size; the user hasn't seen it in the headset yet. A flick of the turning stick can't press a
+button here: while the laser works a panel menu the pad is disconnected (`HookedGetState`), and the panel's mouse mode stayed on through xdi2.
 
 ### The eye's projection
 
