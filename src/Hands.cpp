@@ -809,7 +809,10 @@ namespace ngvr::hands
             const bool toggled = menu::StepHold(s_chord, (l.buttons & kStickClick) && (r.buttons & kStickClick), adjustDt, s.adjustHoldSeconds);
             const bool asked = g_adjustAsked.exchange(false);
             const auto pressed = [&](const Controller& a_h, int a_i, std::uint32_t a_bit) { return (a_h.buttons & a_bit) && !(s_buttonsWas[a_i] & a_bit); };
-            if (!g_adjusting && toggled && s.menuEnabled) {
+            // A magazine in the left hand takes the hold even with the menu on: the menu would drop it (Reload lets go in a menu), so its
+            // button can't reach it. The user, 2026-11-07: "Holding the magazine and both sticks in just opens the config menu".
+            const bool magazineHold = held && muzzle && reload::HoldingMagazine() && !menu::IsOpen();
+            if (!g_adjusting && toggled && s.menuEnabled && !magazineHold) {
                 menu::Toggle();
             } else if (!g_adjusting && (toggled || asked)) {
                 if (!held || s_heldKey.empty()) TellPlayer("Draw a weapon to adjust its grip");
