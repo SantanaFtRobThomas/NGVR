@@ -1,4 +1,5 @@
 #include "Input.h"
+#include "Actions.h"
 #include "Camera.h"
 #include "Config.h"
 #include "Headset.h"
@@ -141,8 +142,12 @@ namespace ngvr
                 if (s_flick.up || s_flick.down) REX::INFO("input: a flick {} presses {}", s_flick.up ? "up" : "down", s_flick.up ? s.turnStickUp : s.turnStickDown);
                 s_said = s_flick;
             }
-            if (s_flick.up) press(PadBit(s.turnStickUp));
-            if (s_flick.down) press(PadBit(s.turnStickDown));
+            // [Input] bSendActions: in plain play the flick goes to the game as the action it puts on that pad button (Actions.cpp).
+            const bool send = s.sendActions && actions::Sending();
+            actions::Hold(actions::kFlickUp, PadBit(s.turnStickUp), send && s_flick.up);
+            actions::Hold(actions::kFlickDown, PadBit(s.turnStickDown), send && s_flick.down);
+            if (s_flick.up && !send) press(PadBit(s.turnStickUp));
+            if (s_flick.down && !send) press(PadBit(s.turnStickDown));
             pad.sThumbRY = paused ? Axis(turn.y) : 0;
             // With snap or smooth turning the stick's x is the plugin's (Camera.cpp turns the player), not the pad's.
             pad.sThumbRX = s.smoothTurn || s.snapTurnDegrees > 0 ? 0 : Axis(turn.x);

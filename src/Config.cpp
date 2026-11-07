@@ -20,11 +20,11 @@ namespace ngvr
         // one is kept and saved, but takes a restart. From where each is read (Install*, Init, OnGameData, the render targets' creation).
         constexpr std::string_view kAtLoad[] = {
             "Activate.sHand", "Camera.bRecentreOnLoad", "Camera.fNearUnits", "DLSS.bEnable", "DLSS.bMipBias", "DLSS.fMipBias", "DLSS.fRenderFraction",
-            "DLSS.iLogLevel", "DLSS.sFolder", "DLSS.sMode", "Debug.bBorrowAlternate", "Debug.bFakeHeadset", "Debug.bLogConsole", "Debug.bMaskDepthBounds",
+            "DLSS.iLogLevel", "DLSS.sFolder", "DLSS.sMode", "Debug.bBorrowAlternate", "Debug.bFakeHeadset", "Debug.bLogConsole", "Debug.bLogInputEvents", "Debug.bMaskDepthBounds",
             "Debug.bTraceCull", "Debug.bTraceD3dCalls", "Debug.bTraceDepth", "Debug.bTraceGpu", "Debug.bTracePasses", "Debug.bTraceStages",
             "Debug.bTraceTaa", "Debug.bTraceUiBinds", "Debug.bTraceWaits", "Debug.fMaskRightEye", "Debug.iDumpFrame", "Debug.sPixelTrace",
             "Debug.sSkipStage", "Game.bPhysicsStepPerFrame", "Game.bUntieSpeedFromFPS", "Game.sGameSettings", "General.bEnabled", "General.iLogLevel",
-            "Hands.bEnabled", "Hands.bViewRecoil", "Input.bEnabled", "Laser.bEnabled", "Menu.fFontSize", "Menu.iPixelsHigh", "Menu.iPixelsWide", "Menu.sFonts", "Pipboy.bScreenEffects", "Pipboy.fScreenScale",
+            "Hands.bEnabled", "Hands.bViewRecoil", "Input.bEnabled", "Input.bSendActions", "Laser.bEnabled", "Menu.fFontSize", "Menu.iPixelsHigh", "Menu.iPixelsWide", "Menu.sFonts", "Pipboy.bScreenEffects", "Pipboy.fScreenScale",
             "Reload.bEnabled", "Stereo.bAmbientOcclusion", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
             "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bScreenSpaceReflections", "Stereo.bZPrePass",
             "Stereo.fRenderScale", "Stereo.iEyeHeight", "Stereo.iEyeWidth", "UI.bHideCrosshair", "UI.bNoMenuBlur", "UI.bUiOwnDepth", "UI.fUiMipBias", "UI.iUiWidth",
@@ -599,6 +599,7 @@ namespace ngvr
             s.turnStickUp = config::lower(r.getString("Input", "sTurnStickUp", s.turnStickUp));
             s.turnStickDown = config::lower(r.getString("Input", "sTurnStickDown", s.turnStickDown));
             s.flickThreshold = std::clamp(r.getFloat("Input", "fFlickThreshold", s.flickThreshold), 0.2f, 1.0f);
+            s.sendActions = r.getBool("Input", "bSendActions", s.sendActions);
             s.pickHandSwaps = r.getBool("Activate", "bHandSwaps", s.pickHandSwaps);
             s.pipboyHandSwaps = r.getBool("Pipboy", "bHandSwaps", s.pipboyHandSwaps);
             s.laserHandSwaps = r.getBool("Laser", "bHandSwaps", s.laserHandSwaps);
@@ -627,6 +628,8 @@ namespace ngvr
             s.fakeInputFromStart = r.getBool("Debug", "bFakeInputFromStart", s.fakeInputFromStart);
             s.logCamera = r.getBool("Debug", "bLogCamera", s.logCamera);
             s.logConsole = r.getBool("Debug", "bLogConsole", s.logConsole);
+            s.logInputEvents = r.getBool("Debug", "bLogInputEvents", s.logInputEvents);
+            s.skipActionEvents = r.getBool("Debug", "bSkipActionEvents", s.skipActionEvents);
             s.dumpEverySeconds = r.getFloat("Debug", "fDumpEverySeconds", s.dumpEverySeconds);
             s.noTaaAlways = r.getBool("Debug", "bNoTAAAlways", s.noTaaAlways);
             s.traceTaa = r.getBool("Debug", "bTraceTaa", s.traceTaa);

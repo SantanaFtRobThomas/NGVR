@@ -431,6 +431,7 @@ namespace ngvr
         bool        sticksSwap = false;    // [Input] bSticksSwap: left-handed, the two sticks' jobs change places
         std::string turnStickUp = "y", turnStickDown = "rs";   // [Input] the buttons a flick of the turning stick presses in play
         float       flickThreshold = 0.7f; // [Input] how far up or down a flick is
+        bool        sendActions = false;   // [Input] in play, send the game its actions as input events instead of pad buttons
         bool        pickHandSwaps = true, pipboyHandSwaps = true, laserHandSwaps = true, reloadEjectSwaps = true, handHudSwaps = true;
         // Worked out from those as the settings are read: where each thing is now, 0 left and 1 right.
         int         controlHand[12]{ 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0 };
@@ -461,6 +462,8 @@ namespace ngvr
         std::string fakeInput;             // timed changes: "6:L32 6.3:L0 8:LY1" (seconds after the game loaded, then L/R buttons or LX/LY/RX/RY sticks)
         bool        logCamera = false;     // log the camera node tree and matrices on a few frames
         bool        logConsole = false;    // log what the game's console prints, for tests that run console commands
+        bool        logInputEvents = false;   // log the game's own input events as its receivers get them, and who calls them
+        bool        skipActionEvents = false; // [Input] bSendActions makes its events but doesn't hand them to the game: the control for a test
         std::string startupCommands;       // console commands, ';' separated, run once the main menu has been up
         int         startupDelayFrames = 120;
         float       quitAfterSeconds = 0;  // quit this long after the startup commands ran (0 = never)

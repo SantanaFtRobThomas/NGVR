@@ -544,6 +544,46 @@ Runs on the render thread before the eyes, first-person camera state only:
 
 The cost of the two passes hasn't been measured.
 
+### Actions sent to the game (`Actions.cpp`, `ActionsLogic.h`, `[Input] bSendActions`, off)
+
+The user, 2026-11-07, asked why the controls are still Xbox pad presses, and chose "Send actions to the game directly". Fallout 4 VR has the
+controllers as an input device of its own (`BSVIVEControllerDevice`, `BSPCVIVEControllerDevice` beside `BSGamepadDevice`, VR event types
+`VrWandTouchpadPositionEvent` and the rest, a primary and a secondary wand, prompts in a controller font: its RTTI and strings in
+`../fo4-vr-plus/re/strings.txt`). The flat game's control map has only the keyboard, mouse and pad, so NGVR keeps its own map and hands the
+game its actions as the input events its devices make.
+
+How the game takes input, from the decompile and measured with `[Debug] bLogInputEvents` (`shots/work/evlog.sh`, `evl1`):
+- The queue (0x143273ae0, set by its constructor 0x141672a30, which pools 30 ButtonEvents) hands each receiver its new events through
+  0x141673ae0: past the ones older than the receiver's count, then slot 0, `PerformInputProcessing(first new event)`. PlayerControls and
+  MenuControls are both called from 0x141673b74. PlayerControls passes the events on to a third receiver at +0x38 of what looks like
+  PlayerCamera.
+- Each receiver offers every event to each handler unless its handled is 2; the handler's CanProcess decides by the user event.
+- The pad's events: one per frame while a button is down, device 2, the XInput bit as the code (Y 0x8000 'Jump', A 0x1000 'Activate'),
+  value 1 and the seconds held rising from 0; one as it's let go, value 0 and the whole time. PlayerControls gets each first and leaves it
+  handled 1 for MenuControls.
+- Scenes and menus turn groups of actions off through BSInputEnableManager, and the handlers ask it themselves (0x141668c20, ID 2268248,
+  and 0x141668d20, ID 2268249, beside its AllocateNewLayer and EnableUserEvent). CommonLibF4's layout of the manager doesn't fit
+  1.11.240: its cached flags read 0 in play and its layers 100 zeros. So NGVR's events leave `disabled` false, as the pad's do. That the
+  handlers' own checks keep an action off in a scene is inferred from those calls, not tested.
+
+NGVR's events are the game's ButtonEvent (its vtable, checked against its RTTI) filled as the pad's are, put before the receiver's first new
+event once a frame for each of PlayerControls and MenuControls, the same objects for both. They go only while the game's input context is
+plain play (`ControlMap`'s stack top 0); elsewhere the pad goes as before. So far only the turning stick's flicks use it: the action is the
+one the game's gameplay map puts on the flick's pad button (Y 'Jump', RS 'Sneak', X 'ReadyWeapon'), and the pad bit is held back.
+`[Debug] bSkipActionEvents` makes and logs them but doesn't hand them over: the control.
+
+Measured on the fake headset (`shots/work/flick.sh`, the player watched once a second):
+
+| Run | Setting | Result |
+|---|---|---|
+| act4 | `bSendActions=1`, six flicks up | 'Jump' sent six times; the player rose up to 7869.1, 84.8 above the ground; the pad's Y never pressed |
+| act5 | the same, `bSkipActionEvents=1` | 'Jump' made six times, not sent; the player stayed at 7784.3 in all 40 samples |
+| act6 | `sTurnStickUp=X`, a 0.3 s flick then a 1.5 s one | 'ReadyWeapon': drawn 0.14 s after the tap; away 0.8 s into the hold, before it was let go |
+| act7 | the same, `bSkipActionEvents=1` | the weapon stayed away |
+
+The flick down sent 'Sneak'; whether the player crouched isn't logged. Not done yet: the controls' buttons, actions with no pad button
+(QuickSave on the keyboard), the Controls page listing actions, the button hints, and PlayerCamera's receiver.
+
 ### Left-handed, and where each control is (`SideLogic.h`, `InputLogic.h`, `[Hands] bLeftHanded`, off; the Controls page)
 
 The user, 2026-11-07: left-handed mode is "not a straight swap". Controls are configurable on both hands, with a Controls page in the menu,
