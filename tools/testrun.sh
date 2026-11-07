@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # testrun.sh NAME [KEY=VALUE ...] - one unattended run of the game with NGVR, for comparisons.
-#   Resets the installed NGVR.ini from the repo copy, applies the KEY=VALUE overrides (a key in several sections is written Section.KEY),
+#   Resets the installed NGVR.ini from the repo copy (or from the file BASEINI names, as a user's own INI), applies the KEY=VALUE
+#   overrides (a key in several sections is written Section.KEY),
 #   launches the game, takes a window shot 27 s after the startup commands ran, waits for the game to quit itself,
 #   then saves the frame dumps (if iDumpFrame was set) and the shot under shots/dumps/NAME/ and prints the timing lines.
 #   Defaults: fake headset, coc SanctuaryExt with clear weather, quit after 40 s, dump at frame 600.
@@ -17,7 +18,7 @@ OUT="shots/dumps/$NAME"; mkdir -p "$OUT" logs
 pgrep -f '^Z:.*Fallout4\.exe' >/dev/null && { echo "the game is already running" >&2; exit 1; }
 # With no Steam client, Proton's steam.exe starts one inside the nested session and the game never comes up. After a reboot, start Steam first.
 pgrep -x steam >/dev/null || { echo "Steam isn't running: start it on the desktop first, as 'steam -silent'" >&2; exit 1; }
-cp NGVR.ini "$INI"
+cp "${BASEINI:-NGVR.ini}" "$INI" || exit 1
 # The INI as the game left it is kept with the run, since NGVR can save settings into it (NGVR.ini.after, beside NGVR.ini.before).
 restore_ini() { [ -f "$OUT/NGVR.ini.before" ] && cp "$INI" "$OUT/NGVR.ini.after"; cp NGVR.ini "$INI"; }
 trap restore_ini EXIT

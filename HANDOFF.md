@@ -618,6 +618,25 @@ for that button is redrawn as the control's.
 act22's proof is the icon's text as the game reads it back after the write; the floating loot list wasn't in the eyes' pictures, so it
 isn't seen in pixels. In act17 to act21 the toolbox wasn't in reach of the pick (placed out of view or inside the player).
 
+**The user's INI, 2026-11-07.** Per their choice to send actions directly, the installed INI now has `bSendActions=1` and each control's
+pad button replaced by the action the gameplay map puts on it: the triggers PrimaryAttack and SecondaryAttack, the right grip Melee, the
+right A Activate, right B Pipboy, left A ReadyWeapon, left B Jump, the stick clicks Sneak (right) and Sprint (left), the left menu Pause,
+the flicks Jump and Sneak. Nothing else in it changed; its copy before is `shots/work/NGVR.user-installed-before-actions.ini`. The repo's
+defaults stay pad names with `bSendActions=0`. `tools/testrun.sh` always started from the repo's NGVR.ini, so a run never used the user's;
+`BASEINI=<file>` now starts it from another.
+
+`shots/work/migrated.sh` (a 10mm, tracked controllers): the left A at 9 s, a flick down at 11 and 13, the right B at 16 and 20, the left
+menu at 24 and 28. The sneak meter is the HUD movie's `StealthMeter_mc`, read every 2 s.
+
+| Run | Setting | Result |
+|---|---|---|
+| act25, act27 | the migrated values as overrides, `bSendActions=1` | drawn; the sneak meter shown at 12 s, hidden at 14 s; 'Pipboy' opened the Pip-Boy (context 3 then 4) and the right B closed it on the pad's side; 'Pause' opened the pause menu (context 2); the pad pressed no button in play |
+| act26 | the same, `bSendActions=0` | the same on the pad, but no pause: see below |
+| act29 | `BASEINI` the user's migrated INI, nothing of [Input] overridden | "bSendActions = 1"; every control resolved to its action as the pad's; drawn, sneak on and off, the Pip-Boy open and closed, the pause menu open and closed by the left menu; no pad button in play |
+
+In act25 and act26 the left menu did nothing because `gun.sh` appends "9:L1 9.3:L0" after its `INPUT`, and the entries in effect apply
+in the order written, so its L0 undid each later left-hand press. `migrated.sh` has its own input, in time order.
+
 Not done yet: PlayerCamera's receiver.
 
 ### Left-handed, and where each control is (`SideLogic.h`, `InputLogic.h`, `[Hands] bLeftHanded`, off; the Controls page)
