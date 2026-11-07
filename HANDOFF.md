@@ -1226,7 +1226,7 @@ Unit-tested only: an empty magazine dropping at once, the left-handed `bEjectSwa
 
 `hl3` never drew the gun (the trigger at 17 s missed); the same run as `hl4` worked.
 
-**Not done.** A round has no collision, only a distance to the gate. No haptic guide to the gate. Revolvers, the double-barrel and the Pipe Bolt-Action keep the game's reload.
+**Not done.** A round has no collision, only a distance to the gate. NVVR's tube shell is the same in practice (checked 2026-11-07): it goes through `StepSocket` as a magazine does, which only blocks a part held turned off the port's line, and NVVR's default `MagazineAlignDegrees` 180 takes any turn, so a shell is caught by its distance from the port's line (`EntryRadius`, along it within the stroke and mouth either side) and is loaded as it's caught. NVVR does tick the hand and play a click as it's caught. No haptic guide to the gate. Revolvers, the double-barrel and the Pipe Bolt-Action keep the game's reload.
 
 **The bolt worked after every shot: bolt actions** (`bWorkBolt`, `fBoltReachCm`, `fBoltLiftDegrees`, `fBoltTravelCm`; 2026-11-07; repo off, on in the user's INI). The user asked for the lever, then "Likewise for shotgun pumping", "And lever racking", then "I mean on bolt action guns". This is the user's NVVR design: after every shot the bolt is taken by its handle, turned up, drawn back, pushed home and turned down, and it stays where it's let go.
 
