@@ -1,0 +1,324 @@
+// Prompts.cpp - the button prompts in the game's menus and HUD, for the VR controllers.
+//
+// A hint's icon (BSButtonHint's IconHolderInstance.IconAnimInstance.Icon_tf) shows a pad glyph with the pad connected, and a keyboard
+// key such as "R)" in the laser's mouse mode, where the pad is hidden. Each frame, on the UI thread, each icon whose button or key a VR
+// control presses gets that control's glyph instead (PromptsLogic.h). The hints are found by a walk over each open menu when the menus
+// change and every two seconds; between walks only the display objects that held hints are looked at, by their names from the root,
+// so a bar that rebuilds its hints is caught the next frame.
+#include "Prompts.h"
+#include "PromptsLogic.h"
+#include "Config.h"
+
+#include <atomic>
+#include <cmath>
+#include <chrono>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace ngvr::prompts
+{
+    namespace
+    {
+        using GV = Scaleform::GFx::Value;
+        using Clock = std::chrono::steady_clock;
+
+        constexpr const char* kFont = "$Controller_Buttons_inverted";   // the game's own, for its pad hints
+        constexpr const char* kHolders[2]{ "IconHolderInstance", "SecondaryIconHolderInstance" };
+
+        std::string Text(const GV& a_v)
+        {
+            switch (a_v.GetType()) {
+            case GV::ValueType::kString: return std::string("\"") + a_v.GetString() + "\"";
+            case GV::ValueType::kBoolean: return a_v.GetBoolean() ? "true" : "false";
+            case GV::ValueType::kInt: return std::to_string(a_v.GetInt());
+            case GV::ValueType::kUInt: return std::to_string(a_v.GetUInt());
+            case GV::ValueType::kNumber: return std::to_string(a_v.GetNumber());
+            case GV::ValueType::kUndefined: return "undefined";
+            case GV::ValueType::kNull: return "null";
+            default: return "<object>";
+            }
+        }
+
+        double Num(const GV& a_v)
+        {
+            return a_v.IsNumber() ? a_v.GetNumber() : a_v.IsInt() ? a_v.GetInt() : a_v.IsUInt() ? static_cast<double>(a_v.GetUInt()) : 0.0;
+        }
+
+        int ChildCount(const GV& a_obj)
+        {
+            GV count;
+            return a_obj.GetMember("numChildren", &count) ? static_cast<int>(Num(count)) : 0;
+        }
+
+        bool ChildAt(GV& a_obj, int a_i, GV& a_out)
+        {
+            GV index(a_i);
+            return a_obj.Invoke("getChildAt", &a_out, &index, 1) && a_out.IsObject();
+        }
+
+        std::string NameOf(const GV& a_obj)
+        {
+            GV name;
+            return a_obj.GetMember("name", &name) && name.IsString() ? name.GetString() : "";
+        }
+
+        // x, y, width, height of a display object in another's space.
+        bool Bounds(GV& a_obj, GV& a_space, double (&a_out)[4])
+        {
+            GV rect;
+            if (!a_obj.Invoke("getBounds", &rect, &a_space, 1) || !rect.IsObject()) return false;
+            const char* names[4]{ "x", "y", "width", "height" };
+            for (int i = 0; i < 4; ++i) {
+                GV v;
+                rect.GetMember(names[i], &v);
+                a_out[i] = Num(v);
+            }
+            return true;
+        }
+
+        bool Hinty(const std::string& a_name)
+        {
+            const std::string n = Lower(a_name);
+            return n.find("button") != std::string::npos || n.find("hint") != std::string::npos || n.find("prompt") != std::string::npos ||
+                   n.find("key") != std::string::npos || n.find("xenon") != std::string::npos || n.find("icon") != std::string::npos;
+        }
+
+        // A node's own members: the simple ones by value, the rest by type.
+        void LogMembers(const GV& a_obj, const std::string& a_path)
+        {
+            std::string line;
+            a_obj.VisitMembers([&](const char* a_name, const GV& a_val) {
+                if (line.size() > 1500) return;
+                line += ' ';
+                line += a_name;
+                line += '=';
+                line += Text(a_val);
+            });
+            for (const char* m : { "text", "htmlText", "currentLabel", "currentFrame", "totalFrames", "ButtonText", "PCKey", "XenonButton", "PSNButton",
+                     "ButtonEnabled", "ButtonVisible", "Justification", "SecondaryButtonText", "ButtonHintData", "_ButtonHintData", "buttonHintData",
+                     "Data", "data", "_data", "HintData", "_hintData", "DynamicMovieClipName", "ButtonDisabled", "ButtonFlashing", "hasSecondaryButton" }) {
+                GV v;
+                if (a_obj.GetMember(m, &v) && !v.IsUndefined()) { line += " ."; line += m; line += '='; line += Text(v); }
+            }
+            REX::INFO("hints: {} {}", a_path, line);
+        }
+
+        void Walk(GV& a_obj, GV& a_root, int a_depth, const std::string& a_path, bool a_inHint, int& a_lines)
+        {
+            if (a_depth > 14 || a_lines > 600) return;
+            const int children = ChildCount(a_obj);
+            for (int i = 0; i < children; ++i) {
+                GV child;
+                if (!ChildAt(a_obj, i, child)) continue;
+                GV visible;
+                child.GetMember("visible", &visible);
+                const std::string nameText = NameOf(child).empty() ? "?" : NameOf(child);
+                const std::string path = a_path + "." + nameText;
+                const bool hint = a_inHint || Hinty(nameText);
+                if (hint) {
+                    double b[4]{};
+                    Bounds(child, a_root, b);
+                    REX::INFO("hints: {} visible {} bounds ({:.0f} {:.0f} {:.0f} {:.0f})", path, visible.IsBoolean() && visible.GetBoolean(), b[0], b[1], b[2], b[3]);
+                    LogMembers(child, path);
+                    ++a_lines;
+                    if (const auto& test = GetSettings().glyphTest; !test.empty() && nameText == "Icon_tf" && path.find(".IconHolderInstance.") != std::string::npos) {
+                        static const std::string kChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+                        static std::size_t s_next = 0;
+                        const std::string html = "<font face=\"" + test + "\">" + kChars[s_next++ % kChars.size()] + "</font>";
+                        child.SetMember("htmlText", GV(html.c_str()));
+                        GV now;
+                        child.GetMember("text", &now);
+                        REX::INFO("hints: {} now shows {}", path, Text(now));
+                    }
+                }
+                Walk(child, a_root, a_depth + 1, path, hint, a_lines);
+            }
+        }
+
+        // ---- The glyphs, on the UI thread only ----
+
+        using Chain = std::vector<std::string>;   // names from a menu's root down to a display object
+
+        struct MenuHints
+        {
+            std::vector<Chain>          places;    // the display objects holding hints (a bar, or a header with its own)
+            std::map<std::string, char> written;   // the glyph each icon was given, by place, hint name and which icon
+            int                         objects = -1;   // display objects the last walk went over; -1 before the first
+            Clock::time_point           nextWalk{};
+        };
+
+        // A menu this small is walked every frame, so a bar that fills in after its menu opens is caught at once; a bigger one as it
+        // opens and then every kWalkEvery, one a frame.
+        constexpr int  kSmallMenu = 100;
+        constexpr auto kWalkEvery = std::chrono::seconds(5);
+
+        std::map<std::string, MenuHints> g_menus;   // the menus on the stack last frame
+        std::atomic<bool>                g_asked{ false };
+        int                              g_findLogs = 0;
+        double                           g_slowestWalk = 0, g_slowestFix = 0;
+
+        bool IsHint(GV& a_obj)
+        {
+            GV holder;
+            return a_obj.GetMember(kHolders[0], &holder) && holder.IsDisplayObject();
+        }
+
+        void Find(GV& a_obj, Chain& a_chain, std::vector<Chain>& a_places, int a_depth, int& a_nodes)
+        {
+            if (a_depth > 14 || a_nodes > 5000) return;
+            const int n = ChildCount(a_obj);
+            bool holds = false;
+            for (int i = 0; i < n; ++i) {
+                GV child;
+                if (!ChildAt(a_obj, i, child)) continue;
+                ++a_nodes;
+                if (IsHint(child)) { holds = true; continue; }
+                a_chain.push_back(NameOf(child));
+                Find(child, a_chain, a_places, a_depth + 1, a_nodes);
+                a_chain.pop_back();
+            }
+            if (holds) a_places.push_back(a_chain);
+        }
+
+        bool Resolve(GV& a_root, const Chain& a_chain, GV& a_out)
+        {
+            a_out = a_root;
+            for (const auto& name : a_chain) {
+                if (name.empty()) return false;
+                GV arg(name.c_str()), next;
+                if (!a_out.Invoke("getChildByName", &next, &arg, 1) || !next.IsObject()) return false;
+                a_out = next;
+            }
+            return true;
+        }
+
+        // One icon of a hint: the glyph its key or pad button should show, and the label moved up to it.
+        void FixIcon(GV& a_hint, const char* a_holder, const std::string& a_key, MenuHints& a_menu, const Settings& a_s)
+        {
+            GV holder, anim, icon, html;
+            if (!a_hint.GetMember(a_holder, &holder) || !holder.IsDisplayObject()) return;
+            if (!holder.GetMember("IconAnimInstance", &anim) || !anim.IsDisplayObject()) return;
+            if (!anim.GetMember("Icon_tf", &icon) || !icon.IsDisplayObject()) return;
+            if (!icon.GetMember("htmlText", &html) || !html.IsString()) return;
+            const std::string before = html.GetString();
+            const Shown shown = ReadShown(before);
+            const auto mine = a_menu.written.find(a_key);
+            if (mine != a_menu.written.end() && shown.glyph && shown.text.size() == 1 && shown.text[0] == mine->second) return;
+            const char glyph = Wanted(shown, a_s.map, a_s.laserKeys);
+            if (!glyph) { if (mine != a_menu.written.end()) a_menu.written.erase(mine); return; }
+            double was[4]{}, now[4]{};
+            const bool measured = Bounds(holder, a_hint, was);
+            const std::string after = WithGlyph(before, glyph, kFont);
+            icon.SetMember("htmlText", GV(after.c_str()));
+            a_menu.written[a_key] = glyph;
+            // The label sat right after the old key; it moves by what the icon narrowed or widened.
+            GV label, x;
+            double shift = 0;
+            if (measured && Bounds(holder, a_hint, now) && a_hint.GetMember("textField_tf", &label) && label.IsDisplayObject() && label.GetMember("x", &x)) {
+                shift = (now[0] + now[2]) - (was[0] + was[2]);
+                if (Num(x) >= was[0] + was[2] - 4 && std::abs(shift) > 0.5) label.SetMember("x", GV(Num(x) + shift));
+                else shift = 0;
+            }
+            if (a_s.logPrompts) REX::INFO("prompts: {} \"{}\" to glyph {}, its label moved {:.1f}", a_key, shown.text, glyph, shift);
+        }
+
+        void FixMenu(GV& a_root, MenuHints& a_menu, const Settings& a_s)
+        {
+            for (const auto& chain : a_menu.places) {
+                GV place;
+                if (!Resolve(a_root, chain, place)) continue;
+                std::string where;
+                for (const auto& n : chain) { where += n; where += '.'; }
+                const int n = ChildCount(place);
+                for (int i = 0; i < n; ++i) {
+                    GV hint;
+                    if (!ChildAt(place, i, hint) || !IsHint(hint)) continue;
+                    const std::string name = where + NameOf(hint);
+                    for (const char* h : kHolders) FixIcon(hint, h, name + '.' + h, a_menu, a_s);
+                }
+            }
+        }
+
+        void Tick()
+        {
+            const auto& s = GetSettings();
+            auto* ui = RE::UI::GetSingleton();
+            if (!ui) return;
+            const auto start = Clock::now();
+            std::map<std::string, MenuHints> kept;
+            std::string found;
+            bool bigWalked = false, walked = false;
+            for (const auto& menu : ui->menuStack) {
+                auto* movie = menu ? menu->uiMovie.get() : nullptr;
+                if (!movie) continue;
+                GV root;
+                if (!movie->GetVariable(&root, "root") || !root.IsObject()) continue;
+                const std::string name = menu->menuName.c_str();
+                auto at = g_menus.find(name);
+                MenuHints hints = at != g_menus.end() ? std::move(at->second) : MenuHints{};
+                const bool small = hints.objects >= 0 && hints.objects <= kSmallMenu;
+                if (hints.objects < 0 || small || (!bigWalked && start >= hints.nextWalk)) {
+                    if (!small && hints.objects >= 0) bigWalked = true;
+                    walked = true;
+                    std::vector<Chain> places;
+                    Chain chain;
+                    int nodes = 0;
+                    Find(root, chain, places, 0, nodes);
+                    if (places != hints.places) {
+                        found += ' ' + name + " (" + std::to_string(nodes) + " objects):";
+                        for (const auto& p : places) {
+                            found += ' ';
+                            for (const auto& n : p) { found += n; found += '.'; }
+                        }
+                        if (places.empty()) found += " none";
+                    }
+                    hints.places = std::move(places);
+                    hints.objects = nodes;
+                    hints.nextWalk = start + kWalkEvery;
+                }
+                FixMenu(root, hints, s);
+                kept[name] = std::move(hints);
+            }
+            g_menus = std::move(kept);
+            const double ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+            if (!found.empty() && g_findLogs < 40) {
+                ++g_findLogs;
+                REX::INFO("prompts: hints found in{}; that frame took {:.2f} ms", found, ms);
+            }
+            // The cost, as it grows: a frame with a big menu's walk, and one with only the small ones' and the hints.
+            double& slowest = bigWalked ? g_slowestWalk : g_slowestFix;
+            if (ms > slowest * 1.25 && ms > 0.1) {
+                slowest = ms;
+                REX::INFO("prompts: slowest frame {} so far, {:.2f} ms", bigWalked ? "with a big menu's walk" : walked ? "with new or small menus walked" : "without a walk", ms);
+            }
+        }
+    }
+
+    void Update()
+    {
+        if (!GetSettings().promptsEnabled || g_asked.exchange(true)) return;
+        auto* task = F4SE::GetTaskInterface();
+        if (!task) { g_asked = false; return; }
+        task->AddUITask([] { Tick(); g_asked = false; });
+    }
+
+    void DumpHints()
+    {
+        auto* task = F4SE::GetTaskInterface();
+        if (!task) return;
+        task->AddUITask([] {
+            auto* ui = RE::UI::GetSingleton();
+            if (!ui) return;
+            for (const auto& menu : ui->menuStack) {
+                auto* movie = menu ? menu->uiMovie.get() : nullptr;
+                if (!movie) continue;
+                GV root;
+                if (!movie->GetVariable(&root, "root") || !root.IsObject()) continue;
+                REX::INFO("hints: menu {}", menu->menuName.c_str());
+                int lines = 0;
+                Walk(root, root, 0, menu->menuName.c_str(), false, lines);
+            }
+        });
+    }
+}

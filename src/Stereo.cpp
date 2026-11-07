@@ -12,6 +12,7 @@
 #include "Hands.h"
 #include "Sight.h"
 #include "HandHud.h"
+#include "Prompts.h"
 #include "Menu.h"
 #include "Input.h"
 #include "Config.h"
@@ -1408,6 +1409,7 @@ namespace ngvr
         {
             ++g_frames;
             DebugFrame();
+            prompts::Update();
             if (const auto& ds = GetSettings(); ds.dumpPresented > 0 && g_frames == static_cast<std::uint64_t>(ds.dumpPresented)) g_dumpPending = true;
             auto* hs = GetHeadset();
             // Set for the next frame, so its image-space pass can dump the render targets ([Debug] bDumpTargets) before its Present.
@@ -1516,6 +1518,7 @@ namespace ngvr
                             root ? root->world.translate.x : 0, root ? root->world.translate.y : 0, root ? root->world.translate.z : 0, tp != nullptr);
                     }
                     if (ds.dumpHudMovie) handhud::DumpMovie();
+                    if (ds.dumpButtonHints) prompts::DumpHints();
                     if (ds.dumpBody) DumpBody();
                     if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
                         const auto* fpPos = reinterpret_cast<const float*>(REL::ID{ 2712911 }.address());

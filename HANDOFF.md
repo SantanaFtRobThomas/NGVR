@@ -545,6 +545,18 @@ it's that comparison rather than a mark on a wall that shows it leaves the barre
 
 `player.additem` of a gun rolls its mods: some runs get an automatic receiver, with four shots to a 0.3 s pull. That's the template, not a bug.
 
+### Button prompts (`Prompts.cpp`, `PromptsLogic.h`, `[Prompts]`)
+
+The game's hints are AS3 `BSButtonHint`s. The icon is one text field, `IconHolderInstance.IconAnimInstance.Icon_tf`; `SecondaryIconHolderInstance` is usually hidden, and the label is `textField_tf`, placed right after the icon. With the pad connected the icon holds one character in `$Controller_Buttons_inverted`. In the laser's mouse mode, which is on whenever a panel menu is up, it holds the key in `$MAIN_Font`, as `R)`. So a menu showed keyboard keys the controllers don't have.
+
+The font's characters were read off by putting one into each hint (`[Debug] sGlyphTest`, run `bh6`): A B C D are A B X Y, E view, G and L the shoulders, H and M the stick clicks, I and N the triggers, O menu, F and K the sticks moved, P to W the d-pad, X and Y the triggers as wide pills, the lower case the PlayStation set. The game's own pad hints agree (`bh4`, `bMouseMode=0`): in a container STORE is A, TAKE ALL C, INSPECT M, EXIT B, SORT H, as its control map gives Accept, XButton, R3, Cancel and L3.
+
+Each frame a UI task looks at every hint. A key goes through `[Laser]` to the VR control that sends it, a pad glyph through `[Input]` to the control that presses it, and the icon gets that control's glyph, the Quest's letters being the game's. The label moves by what the icon narrowed or widened, which gives the game's own pad spacing. Left alone: a key nothing sends (Enter, X and Z in a container), a pad button only a grip presses (RB), and a glyph that already draws the right button (the Pip-Boy header's trigger pills). What was written is remembered per hint, so a glyph isn't mapped twice; when the game redraws a hint, the new text differs and is mapped again.
+
+Hints are found by a walk over each menu's display list for objects with an `IconHolderInstance`, keeping the names from the root to the object holding them (resolved with `getChildByName`, so no `GFx::Value` is kept between tasks). A menu of up to 100 objects (`ButtonBarMenu`, 11 to 16; the Pip-Boy, 53) is walked every frame, since its bar fills in a moment after it opens; a bigger one (`ContainerMenu` 417 to 445, `MainMenu` 880, `PauseMenu` 834) as it opens and then every 5 s, one a frame.
+
+Measured on the fake headset (`hints2.sh` in the scratchpad, Codsworth's inventory from the console, then the Pip-Boy): the container's bar shows X TAKE ALL and B EXIT, with Enter, X and Z keeping their keys (`bp2`; off, `bp3`, shows R and TAB). The Pip-Boy's bar shows A STIMPAK, X RADAWAY, Y PERK CHART (`bp9`; off `bp10`). Both swaps land in the frame the bar fills, before the panel logs the menu (`bp11`). Cost on the UI thread: a big menu's walk 1.1 to 1.6 ms once every 5 s, other frames under 0.1 ms. The game redrew the Pip-Boy bar once 50 ms after opening and it was mapped again, so a frame of the old keys may show then. Untested: the HUD with a changed `[Input]` map, other menus (barter, workshop, dialogue), the headset.
+
 ### The HUD on the hands (`HandHud.cpp`, `HandHudLogic.h`, `[HandHud]`)
 
 Everything is in one layer, target 18, so pieces are rectangles cut from it. **Where they are comes from the movie**: `movie->GetVariable("root.X")`,

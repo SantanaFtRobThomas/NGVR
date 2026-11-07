@@ -1,0 +1,154 @@
+#pragma once
+// PromptsLogic.h - which VR control a button hint means, and the game's own glyph for it. Tested in tests/PromptsTests.cpp.
+//
+// A hint's icon is one text field (IconHolderInstance.IconAnimInstance.Icon_tf). With the pad connected it holds one character in the
+// controller font ($Controller_Buttons, or _inverted), which draws a pad button; with the pad hidden for the laser's mouse mode, it holds
+// the key in the main font, as "R)". Read off the font (run bh6, a character a hint): A B C D are A B X Y, E the view button, G and L the
+// shoulders, H and M the stick clicks, I and N the triggers, O the menu button, F and K the sticks moved, P to W the d-pad, X and Y
+// the triggers again as wide pills; the lower case is the PlayStation set.
+#include "UiLogic.h"
+#include <cctype>
+#include <string>
+#include <string_view>
+
+namespace ngvr::prompts
+{
+    // The VR controls, in the order of Settings::map ([Input] sRightTrigger to sLeftMenu).
+    enum class Control : int
+    {
+        RightTrigger, LeftTrigger, RightGrip, LeftGrip, RightA, RightB, LeftA, LeftB, RightStickClick, LeftStickClick, RightMenu, LeftMenu,
+        None
+    };
+
+    // The pad button a glyph of the controller font draws, by the name [Input] gives it ("a", "rb", "start"), or "" for none of them.
+    inline std::string_view PadOfGlyph(char a_c)
+    {
+        switch (a_c) {
+        case 'A': return "a";
+        case 'B': return "b";
+        case 'C': return "x";
+        case 'D': return "y";
+        case 'E': return "back";
+        case 'G': return "lb";
+        case 'L': return "rb";
+        case 'H': return "ls";
+        case 'M': return "rs";
+        case 'I': case 'J': case 'Y': return "lt";
+        case 'N': case 'X': return "rt";
+        case 'O': return "start";
+        default: return "";
+        }
+    }
+
+    // The game's glyph for a VR control: the Quest's own letters (its left A and B are X and Y), its triggers, stick clicks and menu
+    // button. 0 for the grips, which the font has nothing for.
+    inline char GlyphOfControl(Control a_c)
+    {
+        switch (a_c) {
+        case Control::RightA: return 'A';
+        case Control::RightB: return 'B';
+        case Control::LeftA: return 'C';
+        case Control::LeftB: return 'D';
+        case Control::RightTrigger: return 'N';
+        case Control::LeftTrigger: return 'I';
+        case Control::RightStickClick: return 'M';
+        case Control::LeftStickClick: return 'H';
+        case Control::RightMenu: case Control::LeftMenu: return 'O';
+        default: return 0;
+        }
+    }
+
+    inline std::string Lower(std::string_view a_s)
+    {
+        std::string out(a_s);
+        for (auto& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return out;
+    }
+
+    // The first VR control [Input] maps to this pad button.
+    inline Control ControlOfPad(std::string_view a_pad, const std::string (&a_map)[12])
+    {
+        if (a_pad.empty()) return Control::None;
+        for (int i = 0; i < 12; ++i)
+            if (Lower(a_map[i]) == a_pad) return static_cast<Control>(i);
+        return Control::None;
+    }
+
+    // The key a hint names in the mouse mode, "R)" or "TAB)", as a virtual key; 0 if it isn't one.
+    inline int KeyOfLabel(std::string_view a_label)
+    {
+        while (!a_label.empty() && (a_label.back() == ' ' || a_label.back() == ')')) a_label.remove_suffix(1);
+        while (!a_label.empty() && a_label.front() == ' ') a_label.remove_prefix(1);
+        if (a_label.empty()) return 0;
+        if (Lower(a_label) == "escape") return 0x1B;
+        return ui::VirtualKey(a_label);
+    }
+
+    // The VR control that sends this key in the mouse mode ([Laser] sRightA, sRightB, sLeftA, sLeftB, sRightMenu, sLeftMenu).
+    inline Control ControlOfKey(int a_vk, const std::string (&a_keys)[6])
+    {
+        static constexpr Control kOrder[6]{ Control::RightA, Control::RightB, Control::LeftA, Control::LeftB, Control::RightMenu, Control::LeftMenu };
+        if (a_vk == 0) return Control::None;
+        for (int i = 0; i < 6; ++i)
+            if (ui::VirtualKey(a_keys[i]) == a_vk) return kOrder[i];
+        return Control::None;
+    }
+
+    // An Icon_tf's htmlText, as the game writes it: <TEXTFORMAT ...><P ...><FONT FACE="..." SIZE="20" COLOR="#FFFFFF" ...>R)</FONT></P></TEXTFORMAT>.
+    struct Shown
+    {
+        bool        ok = false;
+        bool        glyph = false;   // in the controller font
+        std::string text;            // what's between the font tags
+    };
+
+    inline Shown ReadShown(std::string_view a_html)
+    {
+        Shown s;
+        const auto face = Lower(a_html).find("face=\"");
+        if (face == std::string::npos) return s;
+        const auto faceEnd = a_html.find('"', face + 6);
+        const auto open = a_html.find('>', face);
+        const auto close = Lower(a_html).find("</font>", open == std::string_view::npos ? 0 : open);
+        if (faceEnd == std::string_view::npos || open == std::string_view::npos || close == std::string::npos || close < open) return s;
+        s.ok = true;
+        s.glyph = Lower(a_html.substr(face + 6, faceEnd - face - 6)).find("controller_buttons") != std::string::npos;
+        s.text = std::string(a_html.substr(open + 1, close - open - 1));
+        return s;
+    }
+
+    // The same html with the controller font and this glyph, its size and colour kept.
+    inline std::string WithGlyph(std::string_view a_html, char a_glyph, std::string_view a_font)
+    {
+        const auto lower = Lower(a_html);
+        const auto face = lower.find("face=\"");
+        const auto faceEnd = face == std::string::npos ? std::string::npos : a_html.find('"', face + 6);
+        const auto open = face == std::string::npos ? std::string::npos : a_html.find('>', face);
+        const auto close = open == std::string::npos ? std::string::npos : lower.find("</font>", open);
+        if (faceEnd == std::string::npos || close == std::string::npos) return std::string("<font face=\"") + std::string(a_font) + "\">" + a_glyph + "</font>";
+        std::string out(a_html.substr(0, face + 6));
+        out += a_font;
+        out += a_html.substr(faceEnd, open + 1 - faceEnd);
+        out += a_glyph;
+        out += a_html.substr(close);
+        return out;
+    }
+
+    // The glyph a hint should show instead of what it shows, or 0 to leave it. A pad glyph goes through [Input] to the VR control that
+    // presses that button; a key goes through [Laser] to the VR control that sends it. Nothing pressing it, or the grips: left alone.
+    inline char Wanted(const Shown& a_shown, const std::string (&a_map)[12], const std::string (&a_keys)[6])
+    {
+        if (!a_shown.ok || a_shown.text.empty()) return 0;
+        Control c = Control::None;
+        if (a_shown.glyph) {
+            if (a_shown.text.size() != 1) return 0;
+            c = ControlOfPad(PadOfGlyph(a_shown.text[0]), a_map);
+        } else {
+            c = ControlOfKey(KeyOfLabel(a_shown.text), a_keys);
+        }
+        const char g = GlyphOfControl(c);
+        // A glyph that draws the button already, as the Pip-Boy's wide trigger pills, stays.
+        if (g == 0 || (a_shown.glyph && PadOfGlyph(a_shown.text[0]) == PadOfGlyph(g))) return 0;
+        return g;
+    }
+}

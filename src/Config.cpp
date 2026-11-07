@@ -499,6 +499,8 @@ namespace ngvr
             s.laserKeys[5] = r.getString("Laser", "sLeftMenu", s.laserKeys[5]);
             s.laserGripReplaces = r.getBool("Laser", "bLeftGripReplacesPanel", s.laserGripReplaces);
             s.menuBackdrop = r.getFloat("UI", "fMenuBackdrop", s.menuBackdrop);
+            s.promptsEnabled = r.getBool("Prompts", "bEnabled", s.promptsEnabled);
+            s.logPrompts = r.getBool("Prompts", "bLog", s.logPrompts);
             s.laserColor[0] = r.getFloat("Laser", "fRed", s.laserColor[0]);
             s.laserColor[1] = r.getFloat("Laser", "fGreen", s.laserColor[1]);
             s.laserColor[2] = r.getFloat("Laser", "fBlue", s.laserColor[2]);
@@ -597,6 +599,8 @@ namespace ngvr
             s.logGrip = r.getBool("Debug", "bLogGrip", s.logGrip);
             s.logHandDamping = r.getBool("Debug", "bLogHandDamping", s.logHandDamping);
             s.dumpHudMovie = r.getBool("Debug", "bDumpHudMovie", s.dumpHudMovie);
+            s.dumpButtonHints = r.getBool("Debug", "bDumpButtonHints", s.dumpButtonHints);
+            s.glyphTest = r.getString("Debug", "sGlyphTest", s.glyphTest);
             s.watchActor = r.getString("Debug", "sWatchActor", s.watchActor);
             s.laterCommands = r.getString("Debug", "sLaterCommands", s.laterCommands);
             s.timedCommands = r.getString("Debug", "sTimedCommands", s.timedCommands);

@@ -378,6 +378,10 @@ namespace ngvr
         std::string laserKeys[6]{ "E", "Tab", "R", "T", "None", "Esc" };   // right A, right B, left A, left B, right menu, left menu
         bool        laserGripReplaces = true;   // the left grip puts the panel where you're looking
         float       menuBackdrop = 0.35f;  // how dark the panel is behind a menu over the world, 0..1
+
+        // [Prompts] the button hints in the game's menus and HUD
+        bool        promptsEnabled = true;  // each hint shows the glyph of the VR control that presses it
+        bool        logPrompts = false;     // each glyph given, into the log
         std::string worldMenus = "HUDMenu,PowerArmorHUDMenu,CursorMenu,FaderMenu,ButtonBarMenu,ScopeMenu,VignetteMenu,MultiActivateMenu,WorkshopMenu";
         std::vector<int> windowSizeDepthTargets{};  // depth targets kept at the window's size
         std::vector<int> windowSizeTargets{ 15, 16, 17, 18, 63 };  // render targets kept at the window's size (the UI's)
@@ -431,6 +435,8 @@ namespace ngvr
         bool        logGrip = false;       // the game's own hold for the left hand, as [Hands] bTwoHandAnimationGrip reads it, every 120 frames
         bool        logHandDamping = false; // [Hands] bHandDamping: the right controller as read and steadied, and the hand drawn, after it jumps
         bool        dumpHudMovie = false;  // the HUD movie's display tree into the log at each flipbook frame
+        bool        dumpButtonHints = false;  // every open menu's button hints and their members into the log at each flipbook frame
+        std::string glyphTest;              // with dumpButtonHints, each hint's icon shows a row of the alphabet in this font
         std::string watchActor;            // hex reference id, or nearest, logged once a second: where it is and its health
         std::string timedCommands;         // seconds since the game loaded:command, with | between them
         std::string timedSettings;         // seconds since the game loaded:Section.key=value, with | between them, changed as the menu would

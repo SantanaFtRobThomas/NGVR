@@ -1,0 +1,55 @@
+// PromptsTests.cpp - a button hint's glyph for the VR controls.
+#include "PromptsLogic.h"
+#include <cstdio>
+#include <cstdlib>
+using namespace ngvr::prompts;
+#define CHECK(x) do { if (!(x)) { std::printf("FAILED line %d: %s\n", __LINE__, #x); std::exit(1); } } while (0)
+
+int main()
+{
+    // NGVR.ini's defaults.
+    const std::string map[12]{ "RT", "LT", "RB", "None", "A", "B", "X", "Y", "RS", "LS", "None", "Start" };
+    const std::string keys[6]{ "E", "Tab", "R", "T", "None", "Esc" };
+
+    {   // What the game wrote, as logged in run bh3 (the mouse mode) and bh4 (the pad).
+        const Shown key = ReadShown(R"(<TEXTFORMAT INDENT="0" LEFTMARGIN="0" RIGHTMARGIN="0" LEADING="2"><P ALIGN="LEFT"><FONT FACE="$MAIN_Font" SIZE="20" COLOR="#FFFFFF" LETTERSPACING="0.000000" KERNING="1">TAB)</FONT></P></TEXTFORMAT>)");
+        CHECK(key.ok && !key.glyph && key.text == "TAB)");
+        const Shown pad = ReadShown(R"(<TEXTFORMAT INDENT="0" LEFTMARGIN="0" RIGHTMARGIN="0" LEADING="2"><P ALIGN="LEFT"><FONT FACE="$Controller_buttons_inverted" SIZE="20" COLOR="#FFFFFF" LETTERSPACING="0.000000" KERNING="1">L</FONT></P></TEXTFORMAT>)");
+        CHECK(pad.ok && pad.glyph && pad.text == "L");
+        CHECK(!ReadShown("plain").ok);
+    }
+    {   // Keys: each to the control that sends it, and that control's own letter. Nothing sends Enter, X or Z.
+        CHECK(KeyOfLabel("TAB)") == 0x09 && KeyOfLabel("R)") == 'R' && KeyOfLabel("Enter)") == 0x0D && KeyOfLabel(" Esc) ") == 0x1B && KeyOfLabel(")") == 0);
+        CHECK(ControlOfKey(KeyOfLabel("TAB)"), keys) == Control::RightB);
+        CHECK(Wanted(Shown{ true, false, "TAB)" }, map, keys) == 'B');
+        CHECK(Wanted(Shown{ true, false, "R)" }, map, keys) == 'C');    // left A, which the Quest calls X
+        CHECK(Wanted(Shown{ true, false, "T)" }, map, keys) == 'D');
+        CHECK(Wanted(Shown{ true, false, "E)" }, map, keys) == 'A');
+        CHECK(Wanted(Shown{ true, false, "Esc)" }, map, keys) == 'O');
+        CHECK(Wanted(Shown{ true, false, "Enter)" }, map, keys) == 0);
+        CHECK(Wanted(Shown{ true, false, "Z)" }, map, keys) == 0);
+    }
+    {   // Pad glyphs: A B X Y, the sticks' clicks, triggers and menu are already the Quest's; RB is the right grip, which the font can't draw.
+        for (const char c : { 'A', 'B', 'C', 'D', 'H', 'M', 'N', 'I', 'O' }) CHECK(Wanted(Shown{ true, true, std::string(1, c) }, map, keys) == 0);
+        CHECK(Wanted(Shown{ true, true, "L" }, map, keys) == 0);
+        CHECK(Wanted(Shown{ true, true, "G" }, map, keys) == 0);   // LB: nothing presses it
+        for (const char c : { 'J', 'Y', 'X' }) CHECK(Wanted(Shown{ true, true, std::string(1, c) }, map, keys) == 0);   // the triggers' other shapes
+        const std::string triggersSwapped[12]{ "LT", "RT", "RB", "None", "A", "B", "X", "Y", "RS", "LS", "None", "Start" };
+        CHECK(Wanted(Shown{ true, true, "Y" }, triggersSwapped, keys) == 'N');   // the LT pill, pressed by the right trigger
+        CHECK(PadOfGlyph('Y') == "lt" && PadOfGlyph('X') == "rt" && PadOfGlyph('a').empty());
+        // A different layout: X on the right A shows the X glyph's control.
+        const std::string swapped[12]{ "RT", "LT", "RB", "None", "X", "B", "A", "Y", "RS", "LS", "None", "Start" };
+        CHECK(Wanted(Shown{ true, true, "C" }, swapped, keys) == 'A');
+        CHECK(Wanted(Shown{ true, true, "A" }, swapped, keys) == 'C');
+    }
+    {   // The glyph goes in with the font changed and the rest kept; what that gives reads back as wanted, so it's stable.
+        const std::string html = R"(<TEXTFORMAT LEADING="2"><P ALIGN="LEFT"><FONT FACE="$MAIN_Font" SIZE="20" COLOR="#FFFFFF" KERNING="1">TAB)</FONT></P></TEXTFORMAT>)";
+        const std::string out = WithGlyph(html, 'B', "$Controller_Buttons_inverted");
+        CHECK(out == R"(<TEXTFORMAT LEADING="2"><P ALIGN="LEFT"><FONT FACE="$Controller_Buttons_inverted" SIZE="20" COLOR="#FFFFFF" KERNING="1">B</FONT></P></TEXTFORMAT>)");
+        const Shown back = ReadShown(out);
+        CHECK(back.glyph && back.text == "B" && Wanted(back, map, keys) == 0);
+        CHECK(WithGlyph("no font", 'A', "$F") == R"(<font face="$F">A</font>)");
+    }
+    std::printf("PromptsTests passed\n");
+    return 0;
+}
