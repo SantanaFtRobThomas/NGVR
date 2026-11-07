@@ -226,6 +226,9 @@ namespace ngvr
         float       reloadWellAlignDegrees = 20;  // how far from the well's line it may be turned and go in; twice that once in
         float       reloadSeatCm = 2;             // with bCollide: up the well, it seats this near home, in place of fInsertCm
         float       reloadMagazineLength = 0;     // units, its top to its bottom; 0: from its bound
+        bool        reloadMeasureShapes = true;   // with bCollide: the gun's parts and the magazine as boxes from their meshes, not the capsules
+        float       reloadCollideGap = 0.1f;      // with bMeasureShapes, units kept between the magazine and the gun's parts
+        float       reloadLetGoCm = 20;           // a hand this far from where the gun holds the magazine back takes it at once
         float       reloadSlideReachCm = 20;      // how near the slide the palm takes it
         float       reloadSlideGraceSeconds = 0.4f;   // how long before reaching it the grip can have been pressed
         float       reloadSlideTravelCm = 4;      // how far the slide moves

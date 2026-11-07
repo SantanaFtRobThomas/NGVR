@@ -1,7 +1,8 @@
 #pragma once
 // WellLogic.h - a held magazine against the gun ([Reload] bCollide), with no game in it. Tested in tests/WellTests.cpp.
 //
-// The gun is two capsules: its grip, round the line a seated magazine fills, and its slide and barrel. The held magazine is a capsule
+// Measured ([Reload] bMeasureShapes), the gun is a box round each of its parts and the held magazine a box round its points; it can't
+// enter a part except up the well (MoveAgainst, below). Otherwise the gun is two capsules: its grip, round the line a seated magazine fills, and its slide and barrel. The held magazine is a capsule
 // down its own length from its top. It's pushed out of both, unless it's lined up with the well and its top is near the well's line:
 // then it goes up that line and nowhere else, straightening onto it as it goes in. What the last call gave (Memory) keeps the way in
 // to the mouth: a magazine is taken into the well only if it was in it or below the mouth before, so one pushed through the grip's
@@ -12,6 +13,8 @@
 #include "MathLogic.h"
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <limits>
 
 namespace ngvr::reload::well
 {
@@ -37,6 +40,90 @@ namespace ngvr::reload::well
         else if (a_t > 1) { a_t = 1; a_s = std::clamp((b - c) / a, 0.0f, 1.0f); }
     }
 
+    // ---- Boxes ([Reload] bMeasureShapes) ----
+    // The gun as a box round each of its parts and the held magazine as the box round its points, each in its own axes, so a long or a
+    // drum magazine is its own size. The 10mm's magazine is 15.7 units long with its origin in its middle (run shp6), so a line from its
+    // origin down missed its upper half.
+
+    // An oriented box: its middle, its axes as a turn's columns, and half its size along each.
+    struct Box3
+    {
+        Vec3 centre;
+        Mat3 axes = math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 });
+        Vec3 half;
+    };
+
+    // The box a_lo to a_hi in a frame turned a_turn, its origin at a_at, scaled a_scale.
+    inline Box3 BoxOf(const Vec3& a_lo, const Vec3& a_hi, const Mat3& a_turn, const Vec3& a_at, float a_scale = 1)
+    {
+        Box3 b;
+        b.axes = a_turn;
+        b.half = math::Scale(math::Sub(a_hi, a_lo), 0.5f * a_scale);
+        b.centre = math::Add(a_at, math::Mul(a_turn, math::Scale(math::Add(a_lo, a_hi), 0.5f * a_scale)));
+        return b;
+    }
+
+    // How far a box reaches from its middle along a unit axis.
+    inline float Reach(const Box3& b, const Vec3& a_axis)
+    {
+        return b.half.x * std::fabs(math::Dot(math::Column(b.axes, 0), a_axis)) + b.half.y * std::fabs(math::Dot(math::Column(b.axes, 1), a_axis)) +
+               b.half.z * std::fabs(math::Dot(math::Column(b.axes, 2), a_axis));
+    }
+
+    // The axes that can part two boxes: each one's three, and the cross of each pair. How many.
+    inline int PartingAxes(const Box3& a, const Box3& b, Vec3 (&a_out)[15])
+    {
+        int n = 0;
+        for (int i = 0; i < 3; ++i) a_out[n++] = math::Column(a.axes, i);
+        for (int j = 0; j < 3; ++j) a_out[n++] = math::Column(b.axes, j);
+        for (int i = 0; i < 3; ++i)
+            for (int j = 0; j < 3; ++j) {
+                const Vec3 c = math::Cross(math::Column(a.axes, i), math::Column(b.axes, j));
+                const float l = math::Length(c);
+                if (l > 1e-3f) a_out[n++] = math::Scale(c, 1.0f / l);   // parallel edges: one of the boxes' own axes already does
+            }
+        return n;
+    }
+
+    inline bool Overlap(const Box3& a, const Box3& b)
+    {
+        Vec3 axes[15];
+        const int n = PartingAxes(a, b, axes);
+        const Vec3 d = math::Sub(b.centre, a.centre);
+        for (int k = 0; k < n; ++k)
+            if (std::fabs(math::Dot(d, axes[k])) >= Reach(a, axes[k]) + Reach(b, axes[k])) return false;
+        return true;
+    }
+
+    // a_m out of a_g, as little as will do: along an axis a_was (where it was before) was clear of a_g on, back to that side, so it can't
+    // be pushed through; with none (a_was was in it too, or there's no a_was), along the axis they overlap least on. The move: zero if
+    // they're apart. a_gap is kept between them.
+    inline Vec3 PushOut(const Box3& a_m, const Box3& a_g, const Box3* a_was, float a_gap)
+    {
+        if (!Overlap(a_m, a_g)) return {};
+        Vec3 axes[15];
+        float best = std::numeric_limits<float>::max();
+        Vec3 move{};
+        const auto consider = [&](const Vec3& a_axis, float a_side) {
+            // How far a_m goes along -a_side * a_axis to leave a_g on a_side of it, a_gap apart.
+            const float push = Reach(a_m, a_axis) + Reach(a_g, a_axis) + a_gap - a_side * math::Dot(math::Sub(a_g.centre, a_m.centre), a_axis);
+            if (push < best) { best = push; move = math::Scale(a_axis, -a_side * push); }
+        };
+        if (a_was) {
+            const int n = PartingAxes(*a_was, a_g, axes);
+            const Vec3 d = math::Sub(a_g.centre, a_was->centre);
+            for (int k = 0; k < n; ++k) {
+                const float along = math::Dot(d, axes[k]);
+                if (std::fabs(along) >= Reach(*a_was, axes[k]) + Reach(a_g, axes[k])) consider(axes[k], along >= 0 ? 1.0f : -1.0f);
+            }
+            if (best < std::numeric_limits<float>::max()) return move;
+        }
+        const int n = PartingAxes(a_m, a_g, axes);
+        const Vec3 d = math::Sub(a_g.centre, a_m.centre);
+        for (int k = 0; k < n; ++k) consider(axes[k], math::Dot(d, axes[k]) >= 0 ? 1.0f : -1.0f);
+        return move;
+    }
+
     struct Gun
     {
         Vec3  top;                      // where a seated magazine's top is
@@ -48,12 +135,24 @@ namespace ngvr::reload::well
         float catchRadius = 2.0f;       // how near the well's line an aligned magazine's top is taken into it; twice that keeps it there
         float alignDegrees = 20;        // how far from the well's line it may be turned and go in; twice that once it's past the mouth
         float straightenShare = 0.3f;   // it's straight on the line by this share of its length in
+        // Measured: with these, the capsules aren't used. "top" above is then the magazine's origin, wherever that is in it, and length
+        // how far it goes from seated to clear of the mouth.
+        const Box3* parts = nullptr;    // the gun's parts, in its frame
+        std::size_t partCount = 0;
+        Vec3  magazineLo, magazineHi;   // the magazine's box in its own axes, about its origin
+        float gap = 0.1f;               // kept between it and the parts
+        float step = 0.5f;              // the most it moves at once on its way to the hand
+        float letGo = 14;               // a hand this far from where the magazine is held back takes it at once, if it's clear there
     };
+
+    // A magazine's length, top to bottom, in its own axes.
+    inline const Vec3 kOwnDown{ 0, 0, -1 };
 
     struct Placed
     {
         Vec3  top;          // where the magazine's top goes
         Mat3  turn;         // a turn to put on the left of its rotation, about its top
+        Mat3  placedTurn;   // its rotation after that turn
         bool  inWell = false;
         float depth = 0;    // in the well: how far its top is from seated, along the line
         float pushed = 0;   // out of it: how far the gun pushed it
@@ -65,15 +164,58 @@ namespace ngvr::reload::well
     {
         bool known = false, inWell = false;
         Vec3 top;
+        Mat3 turn = math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 });   // measured: its rotation
     };
 
-    // a_top and a_axis: the held magazine's top and its length, top to bottom, where the hand has it.
-    inline Placed Collide(const Gun& g, const Vec3& a_top, const Vec3& a_axis, const Memory& a_last = {})
+    // Measured: the held magazine on its way from where it was to where the hand has it, a_step at a time, pushed out of each part it
+    // meets back to the side it was on (PushOut). A step that would still leave it in a part it wasn't in goes nowhere. Where it ends up,
+    // turned as the hand has it.
+    inline Vec3 MoveAgainst(const Gun& g, const Vec3& a_top, const Mat3& a_turn, const Memory& a_last)
+    {
+        constexpr int kMostSteps = 64;
+        Vec3 at = a_last.known ? a_last.top : a_top;
+        Mat3 turnWas = a_last.known ? a_last.turn : a_turn;
+        if (!(math::Length(math::Sub(a_top, at)) <= g.letGo)) {
+            // The hand far from where it's held back: it goes to the hand if it's clear of the gun there, and stays held back if not.
+            bool clear = true;
+            const Box3 there = BoxOf(g.magazineLo, g.magazineHi, a_turn, a_top);
+            for (std::size_t k = 0; k < g.partCount && clear; ++k) clear = !Overlap(there, g.parts[k]);
+            if (clear || !a_last.known) { at = a_top; turnWas = a_turn; }
+        }
+        const float step = std::max(g.step, 0.05f);
+        for (int i = 0; i < kMostSteps; ++i) {
+            const Vec3 to = math::Sub(a_top, at);
+            const float far = math::Length(to);
+            const bool last = far <= step;
+            Vec3 next = last ? a_top : math::Add(at, math::Scale(to, step / far));
+            const Box3 was = BoxOf(g.magazineLo, g.magazineHi, turnWas, at);
+            for (int pass = 0; pass < 3; ++pass) {   // out of one can be into another
+                bool moved = false;
+                for (std::size_t k = 0; k < g.partCount; ++k) {
+                    const Vec3 move = PushOut(BoxOf(g.magazineLo, g.magazineHi, a_turn, next), g.parts[k], &was, g.gap);
+                    if (move.x != 0 || move.y != 0 || move.z != 0) { next = math::Add(next, move); moved = true; }
+                }
+                if (!moved) break;
+            }
+            const Box3 now = BoxOf(g.magazineLo, g.magazineHi, a_turn, next);
+            for (std::size_t k = 0; k < g.partCount; ++k)
+                if (Overlap(now, g.parts[k]) && !Overlap(was, g.parts[k])) { next = at; break; }
+            const float moved = math::Length(math::Sub(next, at));
+            at = next;
+            turnWas = a_turn;
+            if (last || moved < 1e-4f) break;
+        }
+        return at;
+    }
+
+    // a_top and a_turn: the held magazine's top and its rotation where the hand has it, its length along a_turn * kOwnDown.
+    inline Placed CollideTurned(const Gun& g, const Vec3& a_top, const Mat3& a_turn, const Memory& a_last = {})
     {
         Placed p;
         p.top = a_top;
         p.turn = math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 });
-        const Vec3 axis = math::Normalized(a_axis);
+        p.placedTurn = a_turn;
+        const Vec3 axis = math::Normalized(math::Mul(a_turn, kOwnDown));
         const Vec3 down = math::Normalized(g.down);
         const Vec3 fromTop = math::Sub(a_top, g.top);
         const float along = math::Dot(fromTop, down);   // 0 seated, length at the mouth
@@ -88,7 +230,10 @@ namespace ngvr::reload::well
         const float lastAlong = a_last.known ? math::Dot(math::Sub(a_last.top, g.top), down) : g.length;
         const bool cameUp = !a_last.known || a_last.inWell || lastAlong >= g.length - g.magazineRadius;   // in it, or at the mouth or below
         const float reach = a_last.inWell ? 2 * g.catchRadius : g.catchRadius;
-        if (cameUp && aligned && aside <= reach && along <= g.length + g.catchRadius && along >= -g.catchRadius) {
+        // Measured, the well is a hole in the gun's parts: once in, it stays on the line until its top is out of the mouth, however it's
+        // turned, unless the hand goes right off.
+        const bool held = g.parts && a_last.known && a_last.inWell && pastMouth && along >= -g.catchRadius && aside <= g.letGo;
+        if (held || (cameUp && aligned && aside <= reach && along <= g.length + g.catchRadius && along >= -g.catchRadius)) {
             p.inWell = true;
             p.depth = std::max(along, 0.0f);
             p.top = math::Add(g.top, math::Scale(down, p.depth));
@@ -98,6 +243,12 @@ namespace ngvr::reload::well
                 const math::Quat whole = math::QuatOf(arm::TurnBetween(axis, down));
                 p.turn = math::MatOf(math::Slerp(math::Quat{}, whole, share));
             }
+            p.placedTurn = math::Mul(p.turn, a_turn);
+            return p;
+        }
+        if (g.parts && g.partCount) {
+            p.top = MoveAgainst(g, a_top, a_turn, a_last);
+            p.pushed = math::Length(math::Sub(p.top, a_top));
             return p;
         }
         Vec3 top = a_top;
@@ -147,5 +298,11 @@ namespace ngvr::reload::well
         return p;
     }
 
-    inline Memory Remember(const Placed& a_placed) { return { true, a_placed.inWell, a_placed.top }; }
+    // The same with its length, a_axis, in place of its rotation: turned the least way from kOwnDown.
+    inline Placed Collide(const Gun& g, const Vec3& a_top, const Vec3& a_axis, const Memory& a_last = {})
+    {
+        return CollideTurned(g, a_top, arm::TurnBetween(kOwnDown, math::Normalized(a_axis)), a_last);
+    }
+
+    inline Memory Remember(const Placed& a_placed) { return { true, a_placed.inWell, a_placed.top, a_placed.placedTurn }; }
 }

@@ -296,6 +296,9 @@ namespace ngvr
             s.reloadWellAlignDegrees = std::clamp(r.getFloat("Reload", "fWellAlignDegrees", s.reloadWellAlignDegrees), 0.0f, 85.0f);
             s.reloadSeatCm = std::max(0.0f, r.getFloat("Reload", "fSeatCm", s.reloadSeatCm));
             s.reloadMagazineLength = std::max(0.0f, r.getFloat("Reload", "fMagazineLengthUnits", s.reloadMagazineLength));
+            s.reloadMeasureShapes = r.getBool("Reload", "bMeasureShapes", s.reloadMeasureShapes);
+            s.reloadCollideGap = std::clamp(r.getFloat("Reload", "fGapUnits", s.reloadCollideGap), 0.0f, 2.0f);
+            s.reloadLetGoCm = std::clamp(r.getFloat("Reload", "fLetGoCm", s.reloadLetGoCm), 2.0f, 200.0f);
             s.reloadSlideReachCm = r.getFloat("Reload", "fSlideReachCm", s.reloadSlideReachCm);
             s.reloadSlideGraceSeconds = r.getFloat("Reload", "fSlideGraceSeconds", s.reloadSlideGraceSeconds);
             s.reloadSlideTravelCm = r.getFloat("Reload", "fSlideTravelCm", s.reloadSlideTravelCm);

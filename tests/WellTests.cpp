@@ -125,6 +125,146 @@ int main()
         CHECK(Apart(p.top, { 0, 1, 0 }, g.length, g.barrelFrom, g.barrelTo) >= g.barrelRadius + g.magazineRadius - 1e-3f);
     }
     (void)mouth;
+
+    // ---- Boxes ----
+    const Mat3 none = math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 });
+    {   // A box's middle and half sizes, turned and moved.
+        const Mat3 quarter = math::FromColumns({ 0, 1, 0 }, { -1, 0, 0 }, { 0, 0, 1 });   // x to y
+        const Box3 b = BoxOf({ 0, -1, -2 }, { 2, 1, 2 }, quarter, { 10, 0, 0 });
+        CHECK(Near(b.centre, { 10, 1, 0 }) && Near(b.half, { 1, 1, 2 }));
+        CHECK(Near(Reach(b, { 1, 0, 0 }), 1) && Near(Reach(b, { 0, 0, 1 }), 2));
+    }
+    {   // Overlap: apart, touching inside, and two corners that only a cross axis parts.
+        const Box3 a = BoxOf({ -1, -1, -1 }, { 1, 1, 1 }, none, {});
+        CHECK(!Overlap(a, BoxOf({ -1, -1, -1 }, { 1, 1, 1 }, none, { 2.1f, 0, 0 })));
+        CHECK(Overlap(a, BoxOf({ -1, -1, -1 }, { 1, 1, 1 }, none, { 1.9f, 0.5f, 0 })));
+        const Mat3 turned = arm::TurnBetween({ 1, 0, 0 }, math::Normalized({ 1, 1, 0 }));
+        // Turned 45 degrees about z, its edge reaches sqrt(2) along x: clear at 2.5, in at 2.3.
+        CHECK(!Overlap(a, BoxOf({ -1, -1, -1 }, { 1, 1, 1 }, turned, { 2.5f, 0, 0 })));
+        CHECK(Overlap(a, BoxOf({ -1, -1, -1 }, { 1, 1, 1 }, turned, { 2.3f, 0, 0 })));
+    }
+    {   // Pushed out: the least way with nothing to go by; back to the side it was on when there is.
+        const Box3 g0 = BoxOf({ -1, -3, -3 }, { 1, 3, 3 }, none, {});
+        const Box3 m = BoxOf({ -0.5f, -0.5f, -0.5f }, { 0.5f, 0.5f, 0.5f }, none, { -0.4f, 0, 0 });   // just left of the middle
+        const Vec3 least = PushOut(m, g0, nullptr, 0.1f);
+        CHECK(Near(least, { -1.2f, 0, 0 }));                                                   // out the near side, x, the thin way
+        const Box3 wasRight = BoxOf({ -0.5f, -0.5f, -0.5f }, { 0.5f, 0.5f, 0.5f }, none, { 1.6f, 0, 0 });
+        const Vec3 back = PushOut(m, g0, &wasRight, 0.1f);
+        CHECK(Near(back, { 2.0f, 0, 0 }));                                                     // back out on the right, though left is nearer
+        CHECK(Near(PushOut(BoxOf({ -0.5f, -0.5f, -0.5f }, { 0.5f, 0.5f, 0.5f }, none, { 5, 0, 0 }), g0, &wasRight, 0.1f), {}));   // apart: no push
+    }
+
+    // ---- Measured: a gun of boxes, a long magazine with its origin in its middle ----
+    const Box3 parts[2] = {
+        BoxOf({ -1.6f, -2.5f, -7 }, { 1.6f, 2.5f, 0 }, none, {}),   // the grip, round the seated magazine's lower half
+        BoxOf({ -1.5f, -3, 0 }, { 1.5f, 13, 6 }, none, {}),         // the receiver and slide, round its upper half
+    };
+    Gun b = g;
+    b.barrel = false;
+    b.parts = parts;
+    b.partCount = 2;
+    b.magazineLo = { -1, -1.5f, -7.5f };
+    b.magazineHi = { 1, 1.5f, 7.5f };
+    b.length = 15;   // seated to clear of the mouth: its whole length
+    b.gap = 0.1f;
+    b.letGo = 14;
+    const auto apartFromGun = [&](const Vec3& a_top, const Mat3& a_turn) {
+        const Box3 m = BoxOf(b.magazineLo, b.magazineHi, a_turn, a_top);
+        return !Overlap(m, parts[0]) && !Overlap(m, parts[1]);
+    };
+    // A hand moving from a_from to a_to over a_frames frames, the magazine turned a_turn; the last placing.
+    const auto sweep = [&](Memory& a_mem, const Vec3& a_from, const Vec3& a_to, int a_frames, const Mat3& a_turn, bool& a_everIn, bool& a_everInside) {
+        Placed p;
+        for (int f = 1; f <= a_frames; ++f) {
+            p = CollideTurned(b, Lerp(a_from, a_to, static_cast<float>(f) / a_frames), a_turn, a_mem);
+            a_mem = Remember(p);
+            a_everIn = a_everIn || p.inWell;
+            a_everInside = a_everInside || (!p.inWell && !apartFromGun(p.top, p.placedTurn));
+        }
+        return p;
+    };
+    {   // Far off: where the hand has it.
+        const Placed p = CollideTurned(b, { 20, 0, -5 }, none);
+        CHECK(!p.inWell && p.pushed == 0 && Near(p.top, { 20, 0, -5 }));
+    }
+    {   // From beside the grip straight across it, its upper half at the grip and the receiver: held on the side it came from, all the way
+        // to past the far side, and never in the well.
+        Memory mem;
+        bool in = false, inside = false;
+        Placed p = sweep(mem, { 6, 0, -4 }, { 6, 0, -4 }, 1, none, in, inside);
+        CHECK(Near(p.top, { 6, 0, -4 }));
+        p = sweep(mem, { 6, 0, -4 }, { -5, 0, -4 }, 40, none, in, inside);
+        CHECK(!in && !inside);
+        CHECK(Near(p.top.x, 1.6f + 1 + 0.1f, 2e-3f) && Near(p.top.z, -4));   // against the grip's side, the gap kept
+        // The hand further across, still within the let-go: still there.
+        p = sweep(mem, { -5, 0, -4 }, { -10, 0, -4 }, 10, none, in, inside);
+        CHECK(Near(p.top.x, 2.7f, 2e-3f) && !inside);
+        // Further: the hand takes it, clear on the far side.
+        p = sweep(mem, { -10, 0, -4 }, { -12, 0, -4 }, 4, none, in, inside);
+        CHECK(Near(p.top, { -12, 0, -4 }) && p.pushed == 0);
+    }
+    {   // From beside, down and round the grip's end, and up the far side: it goes round, nothing in the way.
+        Memory mem;
+        bool in = false, inside = false;
+        Placed p = sweep(mem, { 6, 0, -4 }, { 6, 0, -4 }, 1, none, in, inside);
+        p = sweep(mem, { 6, 0, -4 }, { 6, 0, -26 }, 30, none, in, inside);
+        p = sweep(mem, { 6, 0, -26 }, { -5, 0, -26 }, 30, none, in, inside);
+        p = sweep(mem, { -5, 0, -26 }, { -5, 0, -4 }, 30, none, in, inside);
+        CHECK(!in && !inside && Near(p.top, { -5, 0, -4 }) && p.pushed == 0);
+    }
+    {   // From below, lined up: up the well and seated.
+        Memory mem;
+        bool in = false, inside = false;
+        Placed p = sweep(mem, { 0.5f, 0, -30 }, { 0.5f, 0, -30 }, 1, none, in, inside);
+        p = sweep(mem, { 0.5f, 0, -30 }, { 0.3f, 0, 0 }, 60, none, in, inside);
+        CHECK(p.inWell && Near(p.depth, 0) && Near(p.top, b.top));
+        CHECK(!inside);
+    }
+    {   // From below, a little off the line: stopped under the grip; brought onto the line, taken in.
+        Memory mem;
+        bool in = false, inside = false;
+        Placed p = sweep(mem, { 2.4f, 0, -30 }, { 2.4f, 0, -30 }, 1, none, in, inside);
+        p = sweep(mem, { 2.4f, 0, -30 }, { 2.4f, 0, -10 }, 40, none, in, inside);
+        CHECK(!in && !inside);
+        CHECK(Near(p.top.z, -7 - 7.5f - 0.1f, 2e-3f) && Near(p.top.x, 2.4f));   // its top under the grip's end
+        p = sweep(mem, { 2.4f, 0, -10 }, { 1.0f, 0, -10 }, 8, none, in, inside);
+        CHECK(p.inWell && Near(p.top, { 0, 0, -10 }));
+        // In the well the hand goes off sideways: it stays on the line until it's out of the mouth.
+        p = sweep(mem, { 1.0f, 0, -10 }, { 8.0f, 0, -10 }, 10, none, in, inside);
+        CHECK(p.inWell && Near(p.top, { 0, 0, -10 }));
+        // Drawn down out of the mouth, the hand still off to the side: free, and pushed nowhere it shouldn't be.
+        p = sweep(mem, { 8.0f, 0, -10 }, { 8.0f, 0, -20 }, 20, none, in, inside);
+        CHECK(!p.inWell && !inside);
+    }
+    {   // Beside the grip, turned so its length would go into it: pushed back out on its side, not through.
+        Memory mem;
+        bool in = false, inside = false;
+        Placed p = sweep(mem, { 3, 0, -4 }, { 3, 0, -4 }, 1, none, in, inside);
+        CHECK(Near(p.top, { 3, 0, -4 }));
+        const Mat3 lying = arm::TurnBetween({ 0, 0, -1 }, { -1, 0, 0 });   // its length along -x, at the grip
+        p = CollideTurned(b, { 3, 0, -4 }, lying, mem);
+        CHECK(!p.inWell && apartFromGun(p.top, p.placedTurn) && p.top.x > 3);
+    }
+    {   // Held back by a big part with the hand deep in it, past the let-go: still held back. The hand right through and clear: taken.
+        const Box3 block[1] = { BoxOf({ -10, -10, -10 }, { 10, 10, 10 }, none, {}) };
+        Gun big = b;
+        big.parts = block;
+        big.partCount = 1;
+        big.letGo = 14;
+        Memory mem;
+        Placed p;
+        for (int f = 0; f <= 20; ++f) { p = CollideTurned(big, { 30.0f - 1.5f * f, 0, 0 }, none, mem); mem = Remember(p); }   // to x 0, inside
+        CHECK(Near(p.top.x, 10 + 1 + 0.1f, 2e-3f) && !Overlap(BoxOf(big.magazineLo, big.magazineHi, none, p.top), block[0]));
+        p = CollideTurned(big, { -9, 0, 0 }, none, mem);   // 20 from it, still inside
+        CHECK(Near(p.top.x, 11.1f, 2e-3f));
+        mem = Remember(p);
+        p = CollideTurned(big, { -25, 0, 0 }, none, mem);  // through and clear
+        CHECK(Near(p.top, { -25, 0, 0 }));
+    }
+    {   // The old call, with an axis, on the boxes: the same.
+        const Placed p = Collide(b, { 20, 0, -5 }, { 0, 0, -1 });
+        CHECK(Near(p.top, { 20, 0, -5 }) && Near(math::Column(p.placedTurn, 2), { 0, 0, 1 }));
+    }
     std::printf("WellTests passed\n");
     return 0;
 }

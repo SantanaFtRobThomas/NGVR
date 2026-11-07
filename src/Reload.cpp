@@ -14,10 +14,14 @@
 #include "Hands.h"
 #include "Headset.h"
 #include "ReloadLogic.h"
+#include "ShapeLogic.h"
 #include "WellLogic.h"
 
+#include <algorithm>
 #include <atomic>
+#include <memory>
 #include <mutex>
+#include <vector>
 
 namespace ngvr::reload
 {
@@ -37,13 +41,16 @@ namespace ngvr::reload
         // PlayerControls::DoAction's actions, from DEFAULT_OBJECT.
         constexpr int kActionFireEmpty = 0x75;
 
+        struct Geometry;
+
         // What the render thread found.
         struct Parts
         {
             std::uint32_t serial = 0;
             bool          measured = false, complete = false;
             Xform         magazine, bolt;   // on the frame WorldWeapon gives: +y to the muzzle
-            float         length = 8;       // the magazine's, top to bottom, from its bound
+            float         length = 8;       // the magazine's, from its origin to its bottom, from its bound
+            std::shared_ptr<const Geometry> geometry;   // bMeasureShapes: the parts and the magazine as boxes, if they could be had
         };
 
         // Where the render thread is to put them.
@@ -51,8 +58,8 @@ namespace ngvr::reload
 
         // A magazine held in the left hand's grip ([Reload] bHeldInGrip): turned as the right hand holds the gun by its grip, mirrored, so
         // it's upright, its rounds up and forward, and its origin fHeldDownUnits below and fHeldForwardUnits ahead of where the gun's frame
-        // would be in that hand, then moved by the hold learned for the weapon, if any. a_onGun: its place on the gun. Any frame, the hand's and the result alike. Its shapes' bounds can't place
-        // its middle: the 10mm's is a sphere 16 units across on the origin (run mg2).
+        // would be in that hand, then moved by the hold learned for the weapon, if any. a_onGun: its place on the gun. Any frame, the hand's and the result alike. Its origin is its middle:
+        // the 10mm's runs 8 units down and 7.7 up from it (run shp6), so it's held there.
         Xform HeldInGrip(const Xform& a_hand, const Xform& a_onGun)
         {
             const auto& s = GetSettings();
@@ -68,6 +75,99 @@ namespace ngvr::reload
             return where;
         }
 
+        // The transform from a_node's frame into a_stop's, a_stop being one of its parents.
+        Xform ChainTo(const RE::NiAVObject* a_node, const RE::NiAVObject* a_stop)
+        {
+            Xform chain;
+            for (const RE::NiAVObject* n = a_node; n && n != a_stop; n = n->parent) chain = hands::Compose(hands::ToXform(n->local), chain);
+            return chain;
+        }
+
+        // A tri shape's box in its own frame, from its vertices as the game keeps them on the CPU (ShapeLogic.h). Empty if they aren't
+        // there.
+        shape::Box ShapeBox(RE::BSTriShape* a_shape)
+        {
+            auto* rd = a_shape ? static_cast<RE::BSGraphics::TriShape*>(a_shape->rendererData) : nullptr;
+            auto* vb = rd ? rd->vertexBuffer : nullptr;
+            if (!vb || !vb->data || vb->invalidCpuData) return {};
+            return shape::BoundsOf(static_cast<const std::uint8_t*>(vb->data), vb->dataSize, a_shape->numVertices, shape::LayoutOf(a_shape->vertexDesc.desc));
+        }
+
+        // [Reload] bMeasureShapes: the gun's parts as boxes in its frame, the held magazine's box in its own, from their meshes.
+        struct Geometry
+        {
+            shape::Box              magazine;   // in WeaponMagazine's axes, about its origin
+            std::vector<well::Box3> parts;      // in the weapon node's
+            int                     fromBounds = 0;   // parts whose points couldn't be read, taken as the sphere round them
+        };
+
+        // Each part under a_root, a_skip's left out, as a box in a_frame's axes: round its shape's points in that shape's own axes, or, if
+        // they can't be read, round its world bound.
+        void MeasureParts(RE::NiAVObject* a_root, const RE::NiAVObject* a_frame, const RE::NiAVObject* a_skip, Geometry& a_out, int a_depth = 0)
+        {
+            if (!a_root || a_root == a_skip || a_depth > 16 || a_root->GetAppCulled()) return;
+            if (auto* node = a_root->IsNode()) {
+                for (auto& child : node->children) MeasureParts(child.get(), a_frame, a_skip, a_out, a_depth + 1);
+                return;
+            }
+            auto* shape = a_root->IsTriShape();
+            if (!shape) return;
+            const shape::Box own = shape->skinInstance ? shape::Box{} : ShapeBox(shape);
+            if (!own.Empty()) {
+                const Xform to = ChainTo(shape, a_frame);
+                a_out.parts.push_back(well::BoxOf(own.lo, own.hi, to.r, to.t, to.s));
+                return;
+            }
+            const auto& bound = shape->worldBound;
+            if (!(bound.fRadius > 0)) return;
+            const Xform toFrame = hands::Inverse(hands::ToXform(a_frame->world));
+            const float r = bound.fRadius * toFrame.s;
+            a_out.parts.push_back(well::BoxOf({ -r, -r, -r }, { r, r, r }, m::Mat3{},
+                hands::Apply(toFrame, { bound.center.x, bound.center.y, bound.center.z })));
+            ++a_out.fromBounds;
+        }
+
+        // The box round every point of the shapes under a_magazine, in its axes.
+        void MeasureMagazine(RE::NiAVObject* a_root, const RE::NiAVObject* a_magazine, shape::Box& a_out, int a_depth = 0)
+        {
+            if (!a_root || a_depth > 16 || a_root->GetAppCulled()) return;
+            if (auto* node = a_root->IsNode()) {
+                for (auto& child : node->children) MeasureMagazine(child.get(), a_magazine, a_out, a_depth + 1);
+                return;
+            }
+            auto* shape = a_root->IsTriShape();
+            auto* rd = shape && !shape->skinInstance ? static_cast<RE::BSGraphics::TriShape*>(shape->rendererData) : nullptr;
+            auto* vb = rd ? rd->vertexBuffer : nullptr;
+            if (!vb || !vb->data || vb->invalidCpuData) return;
+            const Xform to = ChainTo(shape, a_magazine);
+            shape::EachPosition(static_cast<const std::uint8_t*>(vb->data), vb->dataSize, shape->numVertices, shape::LayoutOf(shape->vertexDesc.desc),
+                [&](const m::Vec3& a_p) { a_out.Add(hands::Apply(to, a_p)); });
+        }
+
+        // Both, or none if either can't be had.
+        std::shared_ptr<const Geometry> Measure(RE::NiAVObject* a_held, RE::NiAVObject* a_weaponNode, RE::NiAVObject* a_magazine)
+        {
+            auto out = std::make_shared<Geometry>();
+            MeasureMagazine(a_magazine, a_magazine, out->magazine);
+            MeasureParts(a_held, a_weaponNode, a_magazine, *out);
+            const auto& mg = out->magazine;
+            if (GetSettings().reloadLog) {
+                if (!mg.Empty())
+                    REX::INFO("reload: measured: the magazine ({:.2f} {:.2f} {:.2f}) to ({:.2f} {:.2f} {:.2f}) in its axes, {} points; the gun {} parts, {} from their bounds",
+                        mg.lo.x, mg.lo.y, mg.lo.z, mg.hi.x, mg.hi.y, mg.hi.z, mg.points, out->parts.size(), out->fromBounds);
+                for (const auto& b : out->parts) {
+                    const auto& x = b.axes;
+                    REX::INFO("reload:   part at ({:.2f} {:.2f} {:.2f}), half ({:.2f} {:.2f} {:.2f}), its z ({:.2f} {:.2f} {:.2f})", b.centre.x, b.centre.y, b.centre.z,
+                        b.half.x, b.half.y, b.half.z, x.m[0][2], x.m[1][2], x.m[2][2]);
+                }
+            }
+            if (mg.Empty() || out->parts.empty()) {
+                REX::INFO("reload: the gun's shapes couldn't be measured ({} magazine points, {} parts): the capsules stand in", mg.points, out->parts.size());
+                return nullptr;
+            }
+            return out;
+        }
+
         // Where a held magazine goes for these hands and this gun, all in one frame. a_onGun: its place on the gun.
         Xform HeldBy(const Xform& a_left, const Xform& a_right, const Xform& a_gun, const Xform& a_onGun)
         {
@@ -81,7 +181,7 @@ namespace ngvr::reload
         }
 
         // A magazine's length, top to bottom, in its own axes. The 10mm's axes lean back 27 degrees on the gun, with its grip (run mh4).
-        const m::Vec3 kMagazineDown{ 0, 0, -1 };
+        const m::Vec3 kMagazineDown = well::kOwnDown;
 
         // [Reload] bCollide: a held magazine against the gun (WellLogic.h). a_held and a_gun in one frame, a_onGun and a_line on the gun's.
         struct Against
@@ -89,7 +189,8 @@ namespace ngvr::reload
             Xform        where;
             well::Placed placed;
         };
-        Against AgainstGun(const Xform& a_held, const Xform& a_gun, const Xform& a_onGun, float a_length, const hands::WeaponLine& a_line, const well::Memory& a_last)
+        Against AgainstGun(const Xform& a_held, const Xform& a_gun, const Xform& a_onGun, float a_length, const hands::WeaponLine& a_line, const well::Memory& a_last,
+            const Geometry* a_geometry)
         {
             const auto& s = GetSettings();
             well::Gun g;
@@ -104,12 +205,24 @@ namespace ngvr::reload
             g.magazineRadius = s.reloadMagazineRadius;
             g.catchRadius = s.reloadWellCatch;
             g.alignDegrees = s.reloadWellAlignDegrees;
+            if (a_geometry && s.reloadMeasureShapes) {
+                const auto& mg = a_geometry->magazine;
+                g.parts = a_geometry->parts.data();
+                g.partCount = a_geometry->parts.size();
+                g.magazineLo = mg.lo;
+                g.magazineHi = mg.hi;
+                // From seated to its top out of the mouth: its whole length, origin anywhere in it.
+                g.length = s.reloadMagazineLength > 0 ? s.reloadMagazineLength : mg.hi.z - mg.lo.z;
+                g.gap = s.reloadCollideGap;
+                g.step = std::clamp(std::min({ mg.Half().x, mg.Half().y, mg.Half().z }), 0.1f, 0.5f);
+                g.letGo = s.reloadLetGoCm * kUnitsPerCm;
+            }
             const Xform inGun = hands::Compose(hands::Inverse(a_gun), a_held);
             Against out;
-            out.placed = well::Collide(g, inGun.t, m::Mul(inGun.r, kMagazineDown), a_last);
+            out.placed = well::CollideTurned(g, inGun.t, inGun.r, a_last);
             Xform placed = inGun;
             placed.t = out.placed.top;
-            placed.r = m::Mul(out.placed.turn, inGun.r);
+            placed.r = out.placed.placedTurn;
             out.where = hands::Compose(a_gun, placed);
             return out;
         }
@@ -429,7 +542,7 @@ namespace ngvr::reload
             const Xform held = HeldBy(left, right, gunFrame, parts.magazine);
             heldPoint = held.t;
             if (collide) {
-                const Against against = AgainstGun(held, gunFrame, parts.magazine, parts.length, line, s_well);
+                const Against against = AgainstGun(held, gunFrame, parts.magazine, parts.length, line, s_well, parts.geometry.get());
                 heldPoint = against.where.t;
                 placed = against.placed;
             }
@@ -612,6 +725,7 @@ namespace ngvr::reload
         static RE::NiTransform s_magazineRest, s_boltRest;
         static Xform s_magazineOnGun, s_boltOnGun;
         static float s_length = 8;
+        static std::shared_ptr<const Geometry> s_geometry;
         static std::uint32_t s_serial = 0;
         static int s_frames = 0;
         static bool s_magazineMoved = false, s_boltMoved = false;
@@ -622,6 +736,7 @@ namespace ngvr::reload
         if (a_held != s_held.get()) {
             s_held.reset(a_held);
             s_magazine = s_bolt = nullptr;
+            s_geometry.reset();
             s_frames = a_held ? kMeasureFrames : 0;
             s_magazineMoved = s_boltMoved = false;
             ++s_serial;
@@ -654,6 +769,8 @@ namespace ngvr::reload
                 s_boltOnGun = parts.bolt = chainOf(bolt);
                 // Its bound is a sphere on its origin, its top, so the radius is about its length: 8 units on the 10mm (run mg2).
                 s_length = parts.length = magazine->worldBound.fRadius > 1 ? magazine->worldBound.fRadius : 8.0f;
+                // Measured for bLog too, so the log can say whether the capsules let it into the gun.
+                if (s.reloadCollide && (s.reloadMeasureShapes || s.reloadLog)) parts.geometry = s_geometry = Measure(a_held, a_weaponNode, magazine);
                 if (s.reloadLog) {
                     const auto& r = parts.magazine.r;
                     REX::INFO("reload: the magazine on the gun at ({:.2f} {:.2f} {:.2f}), its axes x ({:.2f} {:.2f} {:.2f}) y ({:.2f} {:.2f} {:.2f}) z ({:.2f} {:.2f} {:.2f}); its bound {:.1f} across",
@@ -692,7 +809,7 @@ namespace ngvr::reload
                         Xform unused;
                         hands::WeaponLine line;
                         hands::WorldWeapon(unused, line);
-                        where = AgainstGun(where, gun, s_magazineOnGun, s_length, line, wanted.well).where;
+                        where = AgainstGun(where, gun, s_magazineOnGun, s_length, line, wanted.well, s_geometry.get()).where;
                     }
                 } else {
                     // The world, into first-person space, where this skeleton lives.
@@ -706,11 +823,19 @@ namespace ngvr::reload
             if (s.reloadLog && wanted.magazine == Shown::kHeld) {
                 // Where it's drawn, read back from its node after the update: against the well's line, as the collision sees it.
                 static int s_said = 0;
-                if (++s_said % 45 == 0) {
+                if (++s_said % 20 == 0) {
                     const Xform drawn = hands::Compose(hands::Inverse(gun), hands::ToXform(s_magazine->world));
                     const m::Vec3 down = m::Mul(s_magazineOnGun.r, kMagazineDown), from = m::Sub(drawn.t, s_magazineOnGun.t);
                     const float up = m::Dot(from, down);
-                    REX::INFO("reload: drawn: the magazine's top {:.1f} up the well's line and {:.1f} off it", up, m::Length(m::Sub(from, m::Scale(down, up))));
+                    // And how many of the gun's parts its box, as drawn, is in.
+                    int in = -1;
+                    if (s_geometry) {
+                        in = 0;
+                        const well::Box3 box = well::BoxOf(s_geometry->magazine.lo, s_geometry->magazine.hi, drawn.r, drawn.t, drawn.s);
+                        for (const auto& part : s_geometry->parts) in += well::Overlap(box, part) ? 1 : 0;
+                    }
+                    REX::INFO("reload: drawn: the magazine's top {:.1f} up the well's line and {:.1f} off it, at ({:.1f} {:.1f} {:.1f}) on the gun, in {} of its parts{}", up,
+                        m::Length(m::Sub(from, m::Scale(down, up))), drawn.t.x, drawn.t.y, drawn.t.z, in, wanted.well.inWell ? ", in the well" : "");
                 }
             }
         }

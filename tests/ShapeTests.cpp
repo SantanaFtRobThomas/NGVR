@@ -1,0 +1,70 @@
+// ShapeTests.cpp - half floats, the vertex layout, and a shape's box from its vertices.
+#include "ShapeLogic.h"
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
+using namespace ngvr;
+using namespace ngvr::shape;
+#define CHECK(x) do { if (!(x)) { std::printf("FAILED line %d: %s\n", __LINE__, #x); std::exit(1); } } while (0)
+
+namespace
+{
+    bool Near(float a, float b, float tol = 1e-4f) { return std::fabs(a - b) <= tol; }
+
+    void PutHalf(std::uint8_t* a_at, std::uint16_t a_h) { std::memcpy(a_at, &a_h, 2); }
+}
+
+int main()
+{
+    // Halves: 1, -2, 0.5, 65504 (the largest), the smallest subnormal, zero and minus zero, infinity.
+    CHECK(HalfToFloat(0x3C00) == 1.0f);
+    CHECK(HalfToFloat(0xC000) == -2.0f);
+    CHECK(HalfToFloat(0x3800) == 0.5f);
+    CHECK(HalfToFloat(0x7BFF) == 65504.0f);
+    CHECK(Near(HalfToFloat(0x0001), 5.9604645e-8f, 1e-12f));
+    CHECK(HalfToFloat(0x0000) == 0.0f && HalfToFloat(0x8000) == 0.0f);
+    CHECK(std::isinf(HalfToFloat(0x7C00)) && std::isnan(HalfToFloat(0x7E00)));
+    CHECK(Near(HalfToFloat(0x4248), 3.140625f));   // pi to a half's precision
+
+    // The 10mm's descriptor (run shp4): flags 0x1b, stride 20, positions at 0, halves.
+    const Layout gun = LayoutOf(0x1b00000430205ull);
+    CHECK(gun.valid && gun.stride == 20 && gun.position == 0 && gun.flags == 0x1b && !gun.full);
+    // Full precision: flag 0x400, stride 9 * 4.
+    const Layout full = LayoutOf((0x401ull << 44) | 0x9);
+    CHECK(full.valid && full.full && full.stride == 36);
+    // No positions, or a stride too short for them: not valid.
+    CHECK(!LayoutOf(0x1aull << 44 | 0x5).valid);
+    CHECK(!LayoutOf(0x1ull << 44 | 0x1).valid);
+
+    {   // Three half vertices at stride 20: the box round them.
+        std::vector<std::uint8_t> data(3 * 20, 0);
+        const std::uint16_t xyz[3][3] = { { 0x3C00, 0xC000, 0x0000 }, { 0x3800, 0x3C00, 0xBC00 }, { 0xBC00, 0x0000, 0x4000 } };   // (1 -2 0) (0.5 1 -1) (-1 0 2)
+        for (int v = 0; v < 3; ++v) for (int a = 0; a < 3; ++a) PutHalf(&data[v * 20 + a * 2], xyz[v][a]);
+        const Box b = BoundsOf(data.data(), data.size(), 3, gun);
+        CHECK(b.points == 3);
+        CHECK(b.lo.x == -1 && b.lo.y == -2 && b.lo.z == -1);
+        CHECK(b.hi.x == 1 && b.hi.y == 1 && b.hi.z == 2);
+        CHECK(Near(b.Centre().y, -0.5f) && Near(b.Half().z, 1.5f));
+        // A buffer shorter than the count says: nothing.
+        CHECK(BoundsOf(data.data(), data.size() - 1, 3, gun).Empty());
+        // A vertex that isn't finite is left out.
+        PutHalf(&data[20 + 0], 0x7C00);
+        CHECK(BoundsOf(data.data(), data.size(), 3, gun).points == 2);
+    }
+    {   // Full-precision floats at stride 16.
+        const Layout f16 = LayoutOf((0x401ull << 44) | 0x4);
+        CHECK(f16.valid && f16.stride == 16);
+        std::vector<std::uint8_t> data(2 * 16, 0);
+        const float a[3] = { 3, -4, 5 }, b[3] = { -6, 7, -8 };
+        std::memcpy(&data[0], a, 12);
+        std::memcpy(&data[16], b, 12);
+        const Box box = BoundsOf(data.data(), data.size(), 2, f16);
+        CHECK(box.lo.x == -6 && box.hi.y == 7 && box.lo.z == -8 && box.hi.z == 5);
+    }
+    CHECK(Box{}.Empty());
+
+    std::printf("Shape tests passed\n");
+    return 0;
+}
