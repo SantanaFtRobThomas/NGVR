@@ -73,6 +73,19 @@ namespace ngvr::handhud
         return p;
     }
 
+    // A frame at a_at that faces a_eye: z back towards the eye, y as near the room's up as that allows, x right. Straight above or below
+    // the eye, it faces along the room's -z instead.
+    inline math::Mat3 FacingFrom(const math::Vec3& a_at, const math::Vec3& a_eye)
+    {
+        math::Vec3 z = math::Sub(a_eye, a_at);
+        z.y = 0;
+        if (!(math::Length(z) > 1e-4f)) z = { 0, 0, 1 };
+        z = math::Normalized(z);
+        const math::Vec3 y{ 0, 1, 0 };
+        const math::Vec3 x = math::Cross(y, z);
+        return math::FromColumns(x, y, z);
+    }
+
     // Within this cone of the direction, once in; further out to leave, so it doesn't flicker at the edge.
     inline bool WithinCone(const math::Vec3& a_dir, const math::Vec3& a_to, float a_enterDegrees, float a_leaveDegrees, bool a_shown)
     {

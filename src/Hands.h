@@ -44,6 +44,12 @@ namespace ngvr::hands
     // A gun is out.
     bool GunOut();
 
+    // Where the hand's pick (what you'd activate) last met something within 500 units, in the game's world; false if nothing.
+    bool PickPoint(math::Vec3& a_world);
+
+    // A point in the game's world in tracking space, metres, as the last frame's eyes had it; false before the first frame.
+    bool TrackFromWorld(const math::Vec3& a_world, math::Vec3& a_track);
+
     // Something swung is out, such as a bat or a knife.
     bool SwungOut();
 

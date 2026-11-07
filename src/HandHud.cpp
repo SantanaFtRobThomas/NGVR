@@ -2,6 +2,7 @@
 #include "Blit.h"
 #include "Config.h"
 #include "HandHudLogic.h"
+#include "Hands.h"
 #include "Panel.h"
 
 #include "Scaleform/G/GFx_Viewport.h"
@@ -38,6 +39,9 @@ namespace ngvr::handhud
             Rect  stage;               // as the movie has it, padded
             float fade = 0;
             bool  shown = false;
+            // sOn=target: where in the game's world it hangs from, kept while it shows so it stays put as you move.
+            math::Vec3 anchor{};
+            bool  anchored = false;
         };
         std::mutex              g_mutex;
         std::vector<PieceState> g_pieces;
@@ -50,6 +54,17 @@ namespace ngvr::handhud
         bool                    g_cut = false;   // the pieces have been taken at least once
         blit::MipCopy           g_piecesMips;
         ID3D11Texture2D*        g_piecesShown = nullptr;   // the pieces as they're drawn
+
+        // An element showing: visible, and not faded right out.
+        bool Showing(Scaleform::GFx::Movie* a_movie, const std::string& a_element)
+        {
+            GV v, visible, alpha;
+            const std::string path = "root." + a_element;
+            if (!a_movie->GetVariable(&v, path.c_str()) || !v.IsObject()) return false;
+            v.GetMember("visible", &visible);
+            v.GetMember("alpha", &alpha);
+            return (!visible.IsBoolean() || visible.GetBoolean()) && (alpha.IsUndefined() || Num(alpha) > 0.01);
+        }
 
         // On the UI thread. Each piece: the union of its elements, as the movie has them now.
         void ReadBounds()
@@ -91,6 +106,12 @@ namespace ngvr::handhud
             const bool otherHud = ui && ui->GetMenuOpen(armorHud);
             for (std::size_t i = 0; i < s.hudPieces.size() && !otherHud; ++i) {
                 const auto& piece = s.hudPieces[i];
+                // sShownBy: only while that element shows (or, with !, while it doesn't). Otherwise nothing is cut, so the pieces round it keep theirs.
+                if (!piece.shownBy.empty()) {
+                    const bool reverse = piece.shownBy[0] == '!';
+                    const bool showing = Showing(movie, reverse ? piece.shownBy.substr(1) : piece.shownBy);
+                    if (showing == reverse) continue;
+                }
                 for (const auto& element : piece.alwaysOn) {
                     GV v, on(true), solid(1.0);
                     const std::string path = "root." + element;
@@ -229,12 +250,29 @@ namespace ngvr::handhud
         for (std::size_t i = 0; i < g_pieces.size() && i < s.hudPieces.size(); ++i) {
             const auto& piece = s.hudPieces[i];
             auto& state = g_pieces[i];
-            if (Empty(state.pixels) || piece.on == "hide" || piece.on == "overlay") continue;
+            if (Empty(state.pixels) || piece.on == "hide" || piece.on == "overlay") { state.anchored = false; continue; }
             math::Vec3 framePos = headPos;
             math::Mat3 frameRot = headRot;
             bool there = true;
             const bool onHand = piece.on == "left" || piece.on == "right";
-            if (onHand) {
+            if (piece.on == "target") {
+                // Beside what the pick met when it came up, facing you. It moves only when the pick goes further than fTargetMoveMetres from
+                // there, as to another container, so running the pointer over one doesn't drag it about.
+                if (a_eyeIndex == 0) {
+                    math::Vec3 pick;
+                    if (hands::PickPoint(pick) && (!state.anchored || math::Length(math::Sub(pick, state.anchor)) > s.handHudTargetMove * math::kUnitsPerMetre * s.worldScale)) {
+                        state.anchor = pick;
+                        state.anchored = true;
+                        math::Vec3 track;
+                        const bool known = hands::TrackFromWorld(pick, track);
+                        static int s_said = 0;
+                        if (s_said++ < 20) REX::INFO("hand HUD: {} hangs from ({:.1f} {:.1f} {:.1f}) in the world, ({:.2f} {:.2f} {:.2f}) m in the room{}; the head at ({:.2f} {:.2f} {:.2f})",
+                            piece.name, pick.x, pick.y, pick.z, track.x, track.y, track.z, known ? "" : " (not yet known)", headPos.x, headPos.y, headPos.z);
+                    }
+                }
+                there = state.anchored && hands::TrackFromWorld(state.anchor, framePos);
+                if (there) frameRot = FacingFrom(framePos, headPos);
+            } else if (onHand) {
                 const auto& hand = a_frame.hand[piece.on == "right" ? 1 : 0];
                 there = hand.tracked && hand.pose.valid;
                 framePos = PosOf(hand.pose);

@@ -76,6 +76,28 @@ int main()
     CHECK(Near(StepFade(0.5f, false, 0, 0), 0.0f));
     CHECK(Near(StepFade(0.5f, true, 0, 0), 1.0f));
 
+    {   // Facing the eye from beside a container: upright, z towards the eye in the level, a mount's +x to the eye's right.
+        const math::Vec3 eye{ 0, 1.6f, 0 }, at{ 1.0f, 0.5f, -2.0f };
+        const auto facing = FacingFrom(at, eye);
+        const math::Vec3 x = math::Column(facing, 0), y = math::Column(facing, 1), z = math::Column(facing, 2);
+        CHECK(Near(y, { 0, 1, 0 }));
+        CHECK(Near(z.y, 0) && Near(math::Length(z), 1));
+        const math::Vec3 level = math::Normalized(math::Vec3{ eye.x - at.x, 0, eye.z - at.z });
+        CHECK(Near(z, level));
+        CHECK(Near(math::Length(x), 1) && Near(x.x * z.x + x.z * z.z, 0));
+        // The eye looks along -z at it; its right is the panel's +x: (eye's forward) x (up) is right.
+        const math::Vec3 forward = math::Sub(at, eye);
+        const math::Vec3 right = math::Normalized(math::Cross(math::Vec3{ forward.x, 0, forward.z }, math::Vec3{ 0, 1, 0 }));
+        CHECK(Near(x, right));
+        // A mount 0.3 right, 0.15 up and 0.3 towards the eye.
+        const auto pose = PieceOn(at, facing, Mount{ 0.3f, 0.15f, 0.3f, 0, 0, 0 }, 0.4f, 0.2f);
+        CHECK(Near(pose.centre, math::Add(math::Add(at, math::Mul(facing, math::Vec3{ 0.3f, 0, 0.3f })), math::Vec3{ 0, 0.15f, 0 })));
+        CHECK(math::Length(math::Sub(pose.centre, eye)) < math::Length(math::Sub(at, eye)));
+        // Straight above it: still a frame.
+        const auto above = FacingFrom({ 0, 0, 0 }, { 0, 2, 0 });
+        CHECK(Near(math::Column(above, 2), { 0, 0, 1 }));
+    }
+
     std::printf("HandHud tests passed\n");
     return 0;
 }

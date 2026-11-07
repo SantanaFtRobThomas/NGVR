@@ -302,7 +302,8 @@ namespace ngvr
         {
             std::string name;
             std::vector<std::string> elements;   // display objects under the movie's root
-            std::string on = "left";             // left, right, head, hide, or overlay (stays with the rest of the layer)
+            std::string on = "left";             // left, right, head, target (beside what you'd activate), hide, or overlay (stays with the rest)
+            std::string shownBy;                 // an element whose showing the piece follows: only while it shows, or with ! first only while it doesn't
             std::vector<std::string> alwaysOn;   // of these elements, the ones kept showing when the game would fade them out
             float mount[6]{};                    // x y z metres, pitch yaw roll degrees
             float width = 0;                     // metres across; 0 goes by metres per unit
@@ -312,6 +313,7 @@ namespace ngvr
             float region[4]{};                   // fractions of the screen, when no element is found
         };
         std::vector<HudPiece> hudPieces;
+        float       handHudTargetMove = 0.75f;   // [HandHud] metres the pick moves from a target piece's place before the piece follows it
         bool        hudInEyes = true;      // the game's HUD layers composited onto each eye as a fixed overlay
         std::vector<int> hudLayers{ 18 };   // the render targets holding the Scaleform layers
         std::string noBackdropMenus = "DialogueMenu";   // menus that keep the world behind them clear of the panel's backdrop

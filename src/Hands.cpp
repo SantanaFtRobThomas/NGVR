@@ -130,6 +130,14 @@ namespace ngvr::hands
         m::Vec3           g_gunPush{};             // under g_gripMutex: how far a wall has the gun back, in the game's axes
         WeaponLine        g_weaponLine;            // under g_gripMutex: what's in the right hand, as a line on the frame WorldWeapon gives
         std::atomic<bool> g_swungDrawn{ false };
+        // The pick's point and the way from the game's world to tracking space, as the last frame had them (PickPoint, TrackFromWorld).
+        constexpr float kPickReachUnits = 500.0f;
+        struct ToTrack { bool ok = false; m::Vec3 player, headAt, head; float yaw = 0, heading = 0, units = 1; };
+        std::mutex g_pickMutex;
+        bool       g_pickMet = false;
+        std::atomic<std::int32_t> g_pickLayer{ -1 };   // the layer the game's own pick goes on, from its last call: the sight's (41) lets a toolbox through
+        m::Vec3    g_pickAt{};
+        ToTrack    g_toTrack;
         std::atomic<bool> g_gunDrawn{ false };     // a gun is out, so the pick goes along its barrel; a bat's adjusted grip doesn't move the pick
         std::atomic<bool> g_blockPad{ false };     // adjusting or NGVR's menu, or a button pressed for it still down: it mustn't reach the game when it stops
         std::atomic<bool> g_adjustAsked{ false };  // NGVR's menu's button for adjusting the grip, taken on the next update
@@ -367,14 +375,16 @@ namespace ngvr::hands
         using PickFn = void(void*, void*, const RE::NiPoint3*, const RE::NiPoint3*, std::int32_t);
         REL::THook<PickFn>* g_pickHook = nullptr;
 
-        void HookedPick(void* a_caster, void* a_what, const RE::NiPoint3* a_origin, const RE::NiPoint3* a_direction, std::int32_t a_layer)
+        // Where the hand's pick goes from, in the game's world, and along; false when the game's own pick stays ([Hands] sPickHand=head, or no
+        // tracked hand). Update calls it before it has set g_active, having already got past everything g_active stands for.
+        bool PickRay(const Frame& a_frame, RE::NiPoint3& a_origin, m::Vec3& a_along, bool a_inUpdate = false)
         {
             const auto& s = GetSettings();
             const int side = s.pickHand == "right" ? 1 : s.pickHand == "left" ? 0 : -1;
             auto* cam = RE::PlayerCamera::GetSingleton();
             auto* root = cam ? cam->cameraRoot.get() : nullptr;
-            const Frame frame = GetLatestFrame();
-            if (side < 0 || !g_active || !root || !frame.head.valid || !frame.hand[side].tracked) { (*g_pickHook)(a_caster, a_what, a_origin, a_direction, a_layer); return; }
+            const Frame& frame = a_frame;
+            if (side < 0 || !(g_active || a_inUpdate) || !root || !frame.head.valid || !frame.hand[side].tracked) return false;
             Grip grip = GunGripDefault();
             if (side == 1 && g_gunDrawn) { std::scoped_lock l(g_gripMutex); grip = g_heldGrip; }
             const Xform controller = ControllerNow(frame.hand[side], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
@@ -386,8 +396,18 @@ namespace ngvr::hands
                 std::scoped_lock l(g_gripMutex);
                 aim.t = m::Add(aim.t, g_gunPush);
             }
-            const m::Vec3 along = m::Column(aim.r, 1);
-            const RE::NiPoint3 origin{ root->world.translate.x + aim.t.x, root->world.translate.y + aim.t.y, root->world.translate.z + aim.t.z };
+            a_along = m::Column(aim.r, 1);
+            a_origin = { root->world.translate.x + aim.t.x, root->world.translate.y + aim.t.y, root->world.translate.z + aim.t.z };
+            return true;
+        }
+
+        void HookedPick(void* a_caster, void* a_what, const RE::NiPoint3* a_origin, const RE::NiPoint3* a_direction, std::int32_t a_layer)
+        {
+            const auto& s = GetSettings();
+            RE::NiPoint3 origin;
+            m::Vec3 along;
+            if (g_pickLayer.exchange(a_layer) != a_layer) REX::INFO("hands: the game's pick goes on layer {}", a_layer);
+            if (!PickRay(GetLatestFrame(), origin, along)) { (*g_pickHook)(a_caster, a_what, a_origin, a_direction, a_layer); return; }
             const RE::NiPoint3 direction{ along.x, along.y, along.z };
             if (s.logShots) {
                 static int s_logged = 0;
@@ -1063,6 +1083,29 @@ namespace ngvr::hands
                 if (++s_frames % 300 == 0) REX::INFO("hands: sight {} hit {}: from ({:.2f} {:.2f} {:.2f}) to ({:.2f} {:.2f} {:.2f}) m; head ({:.2f} {:.2f} {:.2f})", any, hit, from.x, from.y, from.z, to.x, to.y, to.z, a_frame.head.pos[0], a_frame.head.pos[1], a_frame.head.pos[2]);
             }
             sight::Set(any, from, to, hit);
+            // Where the pick meets something, for a HUD piece hung beside what you'd activate ([HandHud.Loot], sOn=target), and this frame's
+            // way from the game's world to tracking space, for that piece to stay put in the world while you move.
+            {
+                RE::NiPoint3 origin;
+                m::Vec3 along;
+                bool met = false;
+                m::Vec3 at{};
+                if (PickRay(a_frame, origin, along, true)) {
+                    const m::Vec3 start{ origin.x, origin.y, origin.z };
+                    const m::Vec3 end = m::Add(start, m::Scale(along, kPickReachUnits));
+                    const std::int32_t layer = g_pickLayer.load();
+                    const auto ray = rays::Cast(start, end, static_cast<std::uint32_t>(layer >= 0 ? layer : s.sightLayer));
+                    if (ray.hit) { met = true; at = m::Add(start, m::Scale(m::Sub(end, start), ray.fraction)); }
+                    if (s.logShots) {
+                        static int s_picks = 0;
+                        if (++s_picks % 300 == 0) REX::INFO("hands: the pick's point: met {} at ({:.1f} {:.1f} {:.1f}) on layer {}", met, at.x, at.y, at.z, ray.layer);
+                    }
+                }
+                std::scoped_lock l(g_pickMutex);
+                g_pickMet = met;
+                g_pickAt = at;
+                g_toTrack = { true, world, headAt, head, yaw, heading, units };
+            }
             unpublished.done = true;
         }
 
@@ -1179,6 +1222,22 @@ namespace ngvr::hands
 
     bool AdjustingMagazine() { return g_adjustingMagazine; }
     bool GunOut() { return g_gunDrawn; }
+
+    bool PickPoint(math::Vec3& a_world)
+    {
+        std::scoped_lock l(g_pickMutex);
+        if (g_pickMet) a_world = g_pickAt;
+        return g_pickMet;
+    }
+
+    bool TrackFromWorld(const math::Vec3& a_world, math::Vec3& a_track)
+    {
+        std::scoped_lock l(g_pickMutex);
+        const auto& t = g_toTrack;
+        if (!t.ok || !(t.units > 0)) return false;
+        a_track = m::Add(t.head, m::Scale(GameToTrack(m::Sub(m::Sub(a_world, t.player), t.headAt), t.yaw, t.heading), 1.0f / t.units));
+        return true;
+    }
     bool SwungOut() { return g_swungDrawn; }
 
     bool WorldHand(int a_side, Xform& a_out)

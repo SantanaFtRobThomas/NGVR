@@ -618,6 +618,19 @@ What the movie has, in stage units: `LeftMeters_mc`: `HPMeter_mc` (61 644 237 37
 The bars fade at full, so `sAlwaysOn` sets `visible` and `alpha` on them at each reading. The game only fills HP's bar at the first change in health
 (`MeterBar_mc.Percent` reads 0, against AP's 1), so `bFillHealthBar` sets it from the player's values while it reads 0. Mount values are NVVR's and untested here on real controllers.
 
+**The loot list (`[HandHud.Loot]`, `sOn=target`, `sShownBy`, 2026-11-07).** The user: "The loot menu is a) cut off, and b) locked to the player's head. It should float next to the object". The quick container's list sits under the rollover's line: in stage units `QuickContainerWidget_mc` is (758 190 270 230), its five rows `ListItems_mc.ItemText0` to `4` from y 226 to 376 and its button bar at 388, and `RolloverWidget_mc` is (731 346 325 74) (`loot1`'s movie dump). The `Info` piece cut the rollover's box from the overlay for the right hand, so it took the list's lower rows and buttons with it: in the user's F10 the hand showed "Paintbrush" over TAKE and TRANSFER, and the overlay kept only the header and "Duct Tape".
+
+Now `Loot` takes both widgets' box while the quick container shows (`sShownBy=CenterGroup_mc.QuickContainerWidget_mc`), and `Info` only while it doesn't (`!` first). A piece whose condition fails cuts nothing. Showing means `visible` and an `alpha` over 0.01; hidden, the widget reads `visible false alpha 0.00`. `sOn=target` hangs it beside where the hand's pick meets something (`hands::PickPoint`: the pick's own ray, `PickRay`, shared with the pick hook, cast 500 units), turned to face you and upright (`FacingFrom`), offset by `sMount` in that frame: 0.3 m right, 0.15 up, 0.3 towards you, 0.4 m wide. It stays where it came up, kept in the game's world and taken to the room each frame (`hands::TrackFromWorld`), until the pick lands more than `[HandHud] fTargetMoveMetres` (0.75) from there.
+
+The point is cast on the layer the game's own pick goes on, read from the pick hook's argument (8 in Sanctuary; logged as "hands: the game's pick goes on layer"): the sight's layer 41, line of sight, went through the toolbox, so the piece was cut from the overlay and drawn nowhere (`loot6`). The cast runs in `hands::Update` before it sets `g_active`, so `PickRay` takes a flag for that caller. Measured on the fake headset, Sanctuary, a toolbox (`player.placeatme 670B1`), the head 35 degrees down, the right hand at `RA0,47` (`shots/work/loot.sh`; the pick goes along the gun's line, about 39 degrees below the controller's):
+
+| Run | What happened |
+|---|---|
+| `loot8` | Hung from the box's lid, 1.42 m ahead and 0.47 m up in the room. Both eyes show the whole list beside the box: TOOLBOX, Duct Tape, Flip Lighter, Silver Fork, TAKE, TRANSFER; nothing of it on the overlay or the hand. Pointing away and back hung it again from the same spot |
+| `loot10` | The head 0.3 m forward while it showed: the box and the list grew and moved down together, the list still just right of the box; no new anchor |
+
+Untested: the headset, whether 0.4 m at that distance reads well, a body or a corpse's list, and a moving container.
+
 **The crosshair (`[UI] bHideCrosshair`, 2026-11-06, the user: "Occasionally, the game's crosshair shows").** The `Crosshair` piece cut its rectangle from the
 overlay, read four times a second, so a crosshair that moved or grew between readings, or came with a menu on the panel, showed: a small green dot, also in the
 user's F10s. Now the game draws none: its own Display switch, a pref named plain `bCrosshairEnabled` with no section (`bCrosshairEnabled:Main` isn't found;
