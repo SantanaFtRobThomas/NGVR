@@ -1396,9 +1396,22 @@ NVVR has one more way to work a bolt that NGVR hasn't: with the left hand on the
 | `ch6` | .44 | a shot and open (5 live out), reload, fired dry, open | the live load falls with 0 hidden, the spent one with 1. Dumps looking down didn't find the load: it lands under the arm |
 | `ch8` | .44 | the muzzle turned to the camera, full and then fired dry | full: the bullets' noses in the chamber mouths; dry: the same chambers empty (`shots/dumps/ch8/cylinder-full-then-dry.png`). `ch7`'s pose aimed the muzzle at the body |
 
+**Kept when put away** (2026-11-08, with `bKeepCount`). `KeepGun` keeps a breech gun's state with its count: open or shut (a load in the hand goes back), its load in, out or about to fall, and the count at its last close, which says what's spent in its chambers. Drawn again it comes back as it was. Two things were wrong on the way:
+
+- *The put-away guard.* The game empties a gun a frame before it's gone, and the guard that tells that from a shot only waited when more than one round was in. Put away open with one live shell (`ch9`), the 1 to 0 was taken for a shot and the shell lost. It now waits for any drop while the breech is open, which can't fire.
+- *Measured mid-animation.* A gun equipped from the console with the weapon out was measured 0.08 s in, inside the weapon-swap animation: the double-barrel's barrels at (-5.7 4.5 3.0) on the gun, both shells on one spot, so one chamber, and the seat 20 cm off (`ch9`, `ch10`). The weapon state read drawn all along. `PoseParts` now measures only once the state is sheathed or drawn and `WeaponMagazine` has held still for the measuring frames; the redraw waited 0.32 s (`ch11`).
+
+| Run | Gun | What | Result |
+|---|---|---|---|
+| `ch9` | double-barrel | a shot, open, put away, drawn again, a shell, flick, a shot | kept with 0 loaded (the guard); measured mid-swap, one chamber; the shell let go 20.1 cm off |
+| `ch10` | double-barrel | the same, the guard fixed | kept and drawn again with 1, open; still measured mid-swap, the seat 20.2 cm off |
+| `ch11` | double-barrel | the same, measured once still | "kept as it's put away: open, 1 loaded"; measured with 2 chambers and the barrels at (0.0 15.4 0.2); drawn again open, the dump with the left shell in; a shell for chamber 1, count 2; flick; 2 to 1 |
+| `ch13` | .44 | a shot, open, put away, drawn again, load, flick, a shot | kept open, 0 loaded, the load out; drawn again so, the dump with the cylinder out and empty; in at 0.1 cm, count 6; flick; 6 to 5 |
+| `ch12` | Hunting Rifle | the stillness wait on a box gun | measured after one waiting frame and 9 more; 5 to 4; the bolt holds the trigger as before |
+
 `lx1` to `lx3` ran without `withini.sh`: their records went into the user's NGVR-Weapons.ini and testrun left the repo's NGVR.ini installed. Both were put back from the reference copies; `lx4` on ran inside it.
 
-**Not done.** The hammer: NVVR cocks a single-action revolver's by hand; the Western's `WeaponExtra1` is still the game's. The ejector's push isn't drawn. On a revolver the whole load still falls, as the game's does. A gun put away open comes back shut, and the chambers' state isn't kept through it.
+**Not done.** The hammer: NVVR cocks a single-action revolver's by hand; the Western's `WeaponExtra1` is still the game's. The ejector's push isn't drawn. On a revolver the whole load still falls, as the game's does. Shut with one round left and put away, the gun comes back empty: the count dropping from 1 can't be told from a shot.
 
 ### Laser sight (phase 6, `Sight.cpp`, `[Sight]`)
 

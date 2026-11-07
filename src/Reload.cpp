@@ -423,6 +423,11 @@ namespace ngvr::reload
         {
             Kept         kept;
             RE::TESAmmo* ammo = nullptr;
+            // bBreeches: how it was left: open or shut (a load in the hand goes back), its load in or out or about to fall, and the count
+            // when it was last closed, which says what's spent in its chambers. -1: not a breech.
+            BreechPhase  breechPhase = BreechPhase::Closed;
+            bool         loadIn = true, ejectPending = false;
+            int          loadedAtClose = -1;
         };
         std::unordered_map<std::uint32_t, KeptGun> g_kept;
         Gun           g_gun;
@@ -587,9 +592,17 @@ namespace ngvr::reload
             if (!GetSettings().reloadKeepCount || !g_manual || !g_serial) return;
             if (g_breech) {
                 if (g_breechFor != g_serial) return;
-                Kept k;
-                k.count = g_breechLast;
-                g_kept[g_form] = { k, g_ammo };
+                KeptGun kept;
+                kept.kept.count = g_breechLast;
+                kept.ammo = g_ammo;
+                kept.breechPhase = g_breechState.phase == BreechPhase::Closed ? BreechPhase::Closed : BreechPhase::Open;
+                kept.loadIn = g_loadIn;
+                kept.ejectPending = g_ejectPending;
+                kept.loadedAtClose = g_loadedAtClose;
+                g_kept[g_form] = kept;
+                if (GetSettings().reloadLog)
+                    REX::INFO("reload: kept as it's put away: {}, {} loaded, the load {}, closed with {}", kept.breechPhase == BreechPhase::Open ? "open" : "shut", kept.kept.count,
+                        kept.ejectPending ? "about to fall" : kept.loadIn ? "in" : "out", kept.loadedAtClose);
             } else if (g_gun.weapon == g_serial) g_kept[g_form] = { Keep(g_gun), g_ammo };
         }
 
@@ -968,15 +981,23 @@ namespace ngvr::reload
                 g_breechSettle = 0;
                 g_breechLast = count;
                 g_zeroed = 0;
+                int keptClose = -1;
                 if (s.reloadKeepCount) {
                     if (const auto found = g_kept.find(g_form); found != g_kept.end() && found->second.ammo == g_ammo) {
                         const int gave = count;
                         setCount(std::min(Fill(found->second.kept.count, carriedNow()), g_capacity));
                         g_breechSettle = kSettleSeconds;
-                        REX::INFO("reload: drawn again: {} loaded, and the game gave it {}", count, gave);
+                        // As it was put away: open, its load out or about to fall, the cases still in their chambers.
+                        g_breechState.phase = found->second.breechPhase;
+                        g_breechShare = g_breechState.phase == BreechPhase::Closed ? 0.0f : 1.0f;
+                        g_loadIn = found->second.loadIn;
+                        g_ejectPending = found->second.ejectPending;
+                        keptClose = found->second.loadedAtClose;
+                        REX::INFO("reload: drawn again: {} loaded, and the game gave it {}; {}, the load {}, closed with {}", count, gave, g_breechState.phase == BreechPhase::Open ? "open" : "shut",
+                            g_ejectPending ? "about to fall" : g_loadIn ? "in" : "out", keptClose);
                     }
                 }
-                g_loadedAtClose = count;
+                g_loadedAtClose = keptClose >= 0 ? std::clamp(keptClose, 0, g_capacity) : count;
                 g_fallChambers = 0xFF;
                 g_fallChamber = -1;
                 g_openedSpent = false;
@@ -987,8 +1008,9 @@ namespace ngvr::reload
                     setCount(g_breechLast);
                 }
             }
-            // Put away, it's emptied a frame or so before it's gone. That isn't a shot.
-            if (count == 0 && g_breechLast > 1 && !newGun && g_zeroed < kZeroedSeconds) {
+            // Put away, it's emptied a frame or so before it's gone. That isn't a shot: from more than one, or from any while it's open, which
+            // can't fire (run ch9 put away the double-barrel open with one live shell). Shut with one, a shot can't be told from it.
+            if (count == 0 && (g_breechLast > 1 || (g_breechLast > 0 && g_breechState.phase != BreechPhase::Closed)) && !newGun && g_zeroed < kZeroedSeconds) {
                 if (g_zeroed == 0 && s.reloadLog) REX::INFO("reload: emptied from {} at once: waiting to see if it's being put away", g_breechLast);
                 g_zeroed += dt;
                 return;
@@ -1597,6 +1619,33 @@ namespace ngvr::reload
             for (RE::NiAVObject* n = a_node; n && n != a_weaponNode; n = n->parent) chain = hands::Compose(hands::ToXform(n->local), chain);
             return chain;
         };
+        // Measured at rest: not while the gun's being drawn or put away, nor while an animation moves WeaponMagazine. Equipped again from the
+        // console with the weapon out, the double-barrel was measured 0.08 s in, its barrels at (-5.7 4.5 3.0) on the gun and its shells on
+        // one spot (runs ch9, ch10), as the .44's equip animation has its crane (rm3), with the weapon state drawn all along. The frames
+        // count again from when the state's settled and that node has stopped.
+        if (s_frames > 0) {
+            static bool s_waiting = false;
+            static RE::NiTransform s_was;
+            static std::uint32_t s_wasFor = 0;
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            const auto state = player ? player->weaponState : RE::WEAPON_STATE::kSheathed;
+            bool moving = state != RE::WEAPON_STATE::kSheathed && state != RE::WEAPON_STATE::kDrawn;
+            static const RE::BSFixedString s_watchName{ "WeaponMagazine" };
+            if (const auto* const watched = a_held->GetObjectByName(s_watchName)) {
+                const auto& l = watched->local;
+                float off = std::fabs(l.translate.x - s_was.translate.x) + std::fabs(l.translate.y - s_was.translate.y) + std::fabs(l.translate.z - s_was.translate.z);
+                for (int r = 0; r < 3; ++r)
+                    off += std::fabs(l.rotate.entry[r].x - s_was.rotate.entry[r].x) + std::fabs(l.rotate.entry[r].y - s_was.rotate.entry[r].y) + std::fabs(l.rotate.entry[r].z - s_was.rotate.entry[r].z);
+                if (s_wasFor != s_serial || off > 0.01f) moving = true;
+                s_was = l;
+                s_wasFor = s_serial;
+            }
+            if (moving) {
+                if (s.reloadLog && !s_waiting) REX::INFO("reload: '{}': waiting to measure until it's still (weapon state {})", a_held->name.c_str(), static_cast<int>(state));
+                s_frames = kMeasureFrames + 1;
+            } else if (s_waiting && s.reloadLog) REX::INFO("reload: '{}': still, measured in {} frames", a_held->name.c_str(), s_frames - 1);
+            s_waiting = moving;
+        }
         if (s_frames > 0 && --s_frames == 0) {
             static const RE::BSFixedString s_magazineName{ "WeaponMagazine" }, s_plugName{ "P-Mag" }, s_boltName{ "WeaponBolt" };
             auto* const magazine = a_held->GetObjectByName(s_magazineName);
