@@ -1253,7 +1253,19 @@ Unit-tested only: an empty magazine dropping at once, the left-handed `bEjectSwa
 
 `[Debug] sLogNodes` (Stereo.cpp) logs first-person nodes' locals on each frame one has moved. The `bm1` run name was used twice: the first was an 11-05 picture run from `tools/t/gr.sh`, now overwritten. Test scripts check their names first (`shots/work/run.sh`, `lv.sh`, `bolt.sh`).
 
-**Not done.** Pumps: no gun in the load order has one. The Combat Shotgun has a box magazine and a side `WeaponBolt`, the double-barrel breaks open. The Pipe Bolt-Action keeps the game's reload. The right hand isn't drawn on the bolt handle.
+- *The left hand on the bolt* (`bHandOnBolt`; 2026-11-07; repo off, on in the user's INI). Holding the bolt, the left hand is drawn carried with it: its palm (`fPalmUnits` along the hand, as the reach is measured) is kept at the point in the bolt's frame where it was as the hand took it, while the hand keeps its controller's turn, so the bolt turning up 90 degrees doesn't roll the hand. Let go, it's back on its controller. `reload::BoltHeld` gives the bolt as drawn this frame in the gun's frame (`BoltDrawn`, shared with `PoseParts`); the reload itself reads the controllers (`hands::WorldHand`), not the drawn hand, so carrying it can't feed back into the bolt. The bolt's 0.5 s log line has the left palm in the bolt's frame.
+
+| Run | What | Result |
+|---|---|---|
+| `hb3` | the `bo4` stroke, `bHandOnBolt=1`, a still with the bolt open | the palm at (1.95 1.00 -1.13) in the bolt's frame from taken to let go, through turned 90 and back 5.6 units; worked; the still has the hand at the receiver beside the bolt's knob |
+| `hb2` | the same, `bHandOnBolt=0` | the palm from (-0.43 1.00 1.52) to (2.30 1.00 -2.53), up to about 4 units (6 cm) off where it was taken; the still has the hand ahead, over the scope |
+| `hb5` | the user's own INI | the palm at (1.95 1.00 -1.13) all through; worked, a shot 4 to 3 |
+
+`hb1` stopped at once: `testrun.sh` said `Reload.bHandOnBolt` was missing when it wasn't. With `pipefail`, `grep -q` quitting at the match left `sed` with a broken pipe now and then; the check reads it all now (`grep -c`). `hb4` never drew the gun (the trigger at 17 s missed); the same run as `hb5` worked.
+
+NVVR has one more way to work a bolt that NGVR hasn't: with the left hand on the fore-end, the right grip at the bolt hands the gun to the left hand and the right works the bolt (`[TwoHand] RightWorksAction`, on by default there; its `StepHandOff`, `HoldGivesWay`).
+
+**Not done.** Pumps: no gun in the load order has one. The Combat Shotgun has a box magazine and a side `WeaponBolt`, the double-barrel breaks open. The Pipe Bolt-Action keeps the game's reload. The right hand can't work the bolt (NVVR's hand-off, above).
 
 ### Laser sight (phase 6, `Sight.cpp`, `[Sight]`)
 

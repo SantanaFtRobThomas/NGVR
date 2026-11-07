@@ -209,6 +209,22 @@ namespace ngvr::reload
             return out;
         }
 
+        // [Reload] bWorkBolt: the bolt drawn back a_pull units and turned a_degrees, from a_rest, its place on the gun, in the gun's frame.
+        // Turned about its own y as the game turns it: rows (c 0 -s) (0 1 0) (s 0 c), measured on the Hunting Rifle (bm1).
+        Xform BoltDrawn(Xform a_rest, float a_pull, float a_degrees)
+        {
+            a_rest.t.y -= a_pull;   // +y is towards the muzzle
+            if (a_degrees != 0) {
+                const float a = m::Rad(a_degrees), c = std::cos(a), sn = std::sin(a);
+                RE::NiTransform turn;
+                turn.rotate.entry[0] = { c, 0, -sn, 0 };
+                turn.rotate.entry[1] = { 0, 1, 0, 0 };
+                turn.rotate.entry[2] = { sn, 0, c, 0 };
+                a_rest.r = m::Mul(a_rest.r, hands::ToXform(turn).r);
+            }
+            return a_rest;
+        }
+
         // Where a held magazine goes for these hands and this gun, all in one frame. a_onGun: its place on the gun.
         Xform HeldBy(const Xform& a_left, const Xform& a_right, const Xform& a_gun, const Xform& a_onGun)
         {
@@ -302,6 +318,7 @@ namespace ngvr::reload
                                             // game's own cycling of them after a shot doesn't show
             float         boltDegrees = 0;  // bWorkBolt: how far the bolt's turned up about the barrel's line, the way the game turns it
             float         stroke = 0;       // bWorkLever: how far the wrist has the lever swung, 0 to 1 (LeverStroke)
+            bool          boltHeld = false; // bWorkBolt: the bolt's in the left hand (BoltHeld)
             well::Memory  well;       // bCollide: where the game's thread last had the held magazine against the gun
         };
 
@@ -619,6 +636,14 @@ namespace ngvr::reload
 
     bool HoldingMagazine() { return g_holdingMagazine; }
     bool HoldingRound() { return g_holdingRound; }
+
+    bool BoltHeld(Xform& a_boltInGun)
+    {
+        std::scoped_lock l(g_mutex);
+        if (!g_wanted.serial || !g_wanted.boltHeld || g_wanted.serial != g_parts.serial) return false;
+        a_boltInGun = BoltDrawn(g_parts.bolt, g_wanted.pull, g_wanted.boltDegrees);
+        return true;
+    }
 
     float LeverStroke()
     {
@@ -1021,6 +1046,7 @@ namespace ngvr::reload
         if (bolting) {
             out.pull = g_bolt.pull;
             out.boltDegrees = (motion.lift < 0 ? -1.0f : 1.0f) * g_bolt.lift;
+            out.boltHeld = g_bolt.held;
         }
         if (g_single) {
             // The bolt goes back with the lever, as far as a slide would.
@@ -1338,17 +1364,7 @@ namespace ngvr::reload
             }
         } else {
             s_boltMoved = true;
-            Xform target = s_boltOnGun;
-            target.t.y -= wanted.pull;   // +y is towards the muzzle
-            if (wanted.boltDegrees != 0) {
-                // Turned about its own y as the game turns it: rows (c 0 -s) (0 1 0) (s 0 c), measured on the Hunting Rifle (bm1).
-                const float a = m::Rad(wanted.boltDegrees), c = std::cos(a), sn = std::sin(a);
-                RE::NiTransform turn;
-                turn.rotate.entry[0] = { c, 0, -sn, 0 };
-                turn.rotate.entry[1] = { 0, 1, 0, 0 };
-                turn.rotate.entry[2] = { sn, 0, c, 0 };
-                target.r = m::Mul(target.r, hands::ToXform(turn).r);
-            }
+            const Xform target = BoltDrawn(s_boltOnGun, wanted.pull, wanted.boltDegrees);
             hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(s_bolt->parent->world)), hands::Compose(gun, target)), s_bolt->local);
             s_bolt->UpdateDownwardPass(data, 0);
             s_boltWritten = s_bolt->local;
@@ -1358,8 +1374,9 @@ namespace ngvr::reload
                 if (const auto now = std::chrono::steady_clock::now(); now - s_said > std::chrono::milliseconds(500)) {
                     s_said = now;
                     const auto& l = s_bolt->local;
-                    REX::INFO("reload: the bolt drawn turned {:.0f} and back {:.2f} units: local ({:.2f} {:.2f} {:.2f}), first row ({:.2f} {:.2f} {:.2f})", wanted.boltDegrees, wanted.pull,
-                        l.translate.x, l.translate.y, l.translate.z, l.rotate.entry[0].x, l.rotate.entry[0].y, l.rotate.entry[0].z);
+                    const m::Vec3 palm = hands::Apply(hands::Inverse(hands::Compose(gun, target)), hands::Apply(a_leftHand, { s.reloadPalm, 0, 0 }));   // bHandOnBolt keeps it still
+                    REX::INFO("reload: the bolt drawn turned {:.0f} and back {:.2f} units: local ({:.2f} {:.2f} {:.2f}), first row ({:.2f} {:.2f} {:.2f}); the left palm at ({:.2f} {:.2f} {:.2f}) in its frame", wanted.boltDegrees, wanted.pull,
+                        l.translate.x, l.translate.y, l.translate.z, l.rotate.entry[0].x, l.rotate.entry[0].y, l.rotate.entry[0].z, palm.x, palm.y, palm.z);
                 }
             }
         }

@@ -1066,6 +1066,19 @@ namespace ngvr::hands
             // left-handed it's mirrored onto the right, and the fingers come from the controller.
             const float onGun = !gunHand && haveRightGun && s.twoHandAnimationGrip && s_hold.ok ? s_two.weight : 0.0f;
             if (onGun > 0) handAt = Blend(handAt, Compose(rightGun, s.leftHanded ? MirrorHandOnGun(s_hold.inWeapon) : s_hold.inWeapon), onGun);
+            // [Reload] bHandOnBolt: holding the bolt, the hand's carried with it, its palm kept where it was on the bolt as it took it, turned
+            // as its controller is (the bolt turning up shouldn't roll the hand); let go, it's back on its controller.
+            if (!gunHand) {
+                static bool s_onBolt = false;
+                static m::Vec3 s_palmInBolt{};
+                Xform boltInGun;
+                if (s.reloadHandOnBolt && haveRightGun && reload::BoltHeld(boltInGun)) {
+                    const Xform boltAt = Compose(rightGun, boltInGun);
+                    const m::Vec3 palmAt = Apply(handAt, m::Vec3{ s.reloadPalm, 0, 0 });
+                    if (!s_onBolt) { s_palmInBolt = Apply(Inverse(boltAt), palmAt); s_onBolt = true; }
+                    handAt.t = m::Add(handAt.t, m::Sub(Apply(boltAt, s_palmInBolt), palmAt));
+                } else s_onBolt = false;
+            }
             static ArmIk s_ik[2];   // [Hands] bFrikArms, this place's own
             PoseArm(tree, arm, i, handAt, body, fold, nullptr, nullptr, &s_ik[i]);
             // What's in the right hand has the fingers the animation gave it; left-handed, the fingers come from the controllers.

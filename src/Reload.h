@@ -29,6 +29,10 @@ namespace ngvr::reload
     // grip toward where its controller is. 0 otherwise. Any thread.
     float LeverStroke();
 
+    // [Reload] bWorkBolt: the bolt's in the left hand; a_boltInGun is where it's drawn this frame, turned and back, in the gun's frame.
+    // Any thread.
+    bool BoltHeld(hands::Xform& a_boltInGun);
+
     // [Reload] bWorkLever: the gun's lever is still to be worked after a shot, so the trigger mustn't reach the game. Any thread.
     bool WithholdsTrigger();
 
