@@ -223,6 +223,8 @@ namespace ngvr
         std::string reloadGateNode = "WeaponExtra2";            // the loading gate: the lever-action's door
         std::string reloadLeverNode = "WeaponExtra3";           // the lever, which turns about its origin: the lever-action's guard
         std::string reloadRoundNode = "WeaponMagazineChild1";   // the round shown in the hand: the lever-action's cartridge
+        std::string reloadBoltFedWeapons = "fallout4.esm|14831a";  // plugin|id: loaded a round at a time through the open bolt (the Pipe Bolt-Action)
+        std::string reloadBoltFedGateNode = "WeaponMagazine";      // where their rounds go in: the round in the chamber
         float       reloadGateCm = 6;             // how near the gate a held round goes in
         float       reloadLeverDegrees = 45;      // how far the lever swings down
         bool        reloadWorkLever = false;      // the lever worked by the gun hand's wrist after every shot, both hands on the gun (NVVR's way)

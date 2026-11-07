@@ -68,6 +68,9 @@ namespace ngvr::reload
             m::Vec3       leverGrab;        // the lever's middle, where the hand takes it
             Xform         lever, round;     // the lever as it sits (it turns about its origin), the round as it sits
             float         leverReach = 1;   // from the lever's origin to its middle, across the turn
+            // [Reload] sBoltFedWeapons: a bolt action loaded a round at a time through its open bolt: the gate (sBoltFedGateNode), the round
+            // and the bolt, no lever. gate and round as above.
+            bool          boltFed = false;
         };
 
         // Where the render thread is to put them.
@@ -112,6 +115,26 @@ namespace ngvr::reload
             Xform chain;
             for (const RE::NiAVObject* n = a_node; n && n != a_stop; n = n->parent) chain = hands::Compose(hands::ToXform(n->local), chain);
             return chain;
+        }
+
+        // A shape drawn as part of a held round: it, its local as the gun has it, and where it sits on the round's frame.
+        struct RoundShape
+        {
+            RE::NiAVObject* node = nullptr;
+            RE::NiTransform rest;
+            Xform chain;
+        };
+
+        // Every shape under a_node, a few levels down, each on a_top's frame.
+        void CollectShapes(RE::NiAVObject* a_node, const RE::NiAVObject* a_top, std::vector<RoundShape>& a_out, int a_depth = 0)
+        {
+            if (!a_node || a_depth > 4) return;
+            if (a_node->IsGeometry()) {
+                a_out.push_back({ a_node, a_node->local, ChainTo(a_node, a_top) });
+                return;
+            }
+            if (auto* const node = a_node->IsNode())
+                for (auto& child : node->children) CollectShapes(child.get(), a_top, a_out, a_depth + 1);
         }
 
         // A tri shape's box in its own frame, from its vertices as the game keeps them on the CPU (ShapeLogic.h). Empty if they aren't
@@ -348,6 +371,7 @@ namespace ngvr::reload
         int           g_capacity = 0;
         bool          g_manual = false;
         bool          g_single = false;    // bSingleRounds: this gun is loaded a round at a time
+        bool          g_boltFed = false;   // sBoltFedWeapons: ...through its open bolt, which bWorkBolt works, not a lever
         Sounds        g_sounds;
         std::uint32_t g_soundTake = 0;
         bool          g_gripWas = false, g_gripFromHeld = false, g_latched = false;
@@ -479,6 +503,7 @@ namespace ngvr::reload
             g_ammo = nullptr;
             g_manual = false;
             g_single = false;
+            g_boltFed = false;
             g_slide = {};
             g_lever = {};
             g_bolt = {};
@@ -511,20 +536,30 @@ namespace ngvr::reload
             if (auto* file = equipped.form ? equipped.form->GetFile(0) : nullptr)
                 key = hands::WeaponKey(file->GetFilename(), file->IsLight() ? (g_form & 0xFFF) : (g_form & 0xFFFFFF));
             const bool listed = OnKeys(s.reloadSingleWeapons, key);
-            g_single = s.reloadSingleRounds && a_parts.single && !a_parts.complete && listed;
+            // sBoltFedWeapons: the bolt is how they're opened to load, so they need bWorkBolt too.
+            const bool boltListed = OnKeys(s.reloadBoltFedWeapons, key);
+            g_boltFed = s.reloadSingleRounds && s.reloadWorkBolt && a_parts.boltFed && !a_parts.complete && boltListed;
+            g_single = (s.reloadSingleRounds && a_parts.single && !a_parts.complete && listed) || g_boltFed;
             g_manual = s.reloadEnabled && (a_parts.complete || g_single) && g_capacity > 0 && g_ammo && Manual(s.reloadWeapons, s.reloadSkipWeapons, g_form);
-            if (!g_manual) g_single = false;
+            if (!g_manual) g_single = g_boltFed = false;
             g_block = g_manual;
             if (s.reloadLog && a_parts.single) REX::INFO("reload: '{}' has a gate, a lever, a bolt and a round{}", key, g_single ? ": single rounds"
                 : !s.reloadSingleRounds ? ", and bSingleRounds is off" : !listed ? ", but isn't on sSingleWeapons" : ", but isn't loaded by hand (see the next line)");
+            if (s.reloadLog && a_parts.boltFed) REX::INFO("reload: '{}' has a gate, a bolt and a round{}", key, g_boltFed ? ": single rounds through the open bolt"
+                : !s.reloadSingleRounds ? ", and bSingleRounds is off" : !s.reloadWorkBolt ? ", and bWorkBolt is off" : !boltListed ? ", but isn't on sBoltFedWeapons" : ", but isn't loaded by hand (see the next line)");
             // The instance's flags: WEAPON_FLAGS, the DNAM flags as xEdit lists them (bit 15 Automatic, bit 22 Bolt Action).
             const std::uint32_t flags = equipped.instance ? equipped.instance->flags.underlying() : 0;
             REX::INFO("reload: weapon {:08X}: {} its parts, capacity {}, ammo {:08X}, equip index {}, flags {:08X} (automatic {}, bolt action {}): {}", g_form, a_parts.complete ? "has" : "lacks some of", g_capacity,
                 g_ammo ? g_ammo->GetFormID() : 0, EquipIndex().index, flags, (flags & 0x8000) != 0, (flags & 0x400000) != 0, g_manual ? "by hand" : "the game's reload");
             // bWorkBolt: a gun with its magazine and bolt, flagged a bolt action. The lever-action rifle has the flag too, and keeps to its lever.
-            g_bolting = s.reloadWorkBolt && g_manual && a_parts.complete && !g_single && (flags & 0x400000) != 0;
+            g_bolting = s.reloadWorkBolt && g_manual && ((a_parts.complete && !g_single) || g_boltFed) && (flags & 0x400000) != 0;
+            if (g_boltFed && !g_bolting) g_single = g_boltFed = g_manual = g_block = false;   // not flagged a bolt action: nothing would open it
             if (g_bolting) REX::INFO("reload: a bolt action: its bolt is worked by hand after every shot");
-            if (g_single) {
+            if (g_boltFed) {
+                const auto& gt = a_parts.gate;
+                const auto& b = a_parts.bolt.t;
+                REX::INFO("reload:   on the gun, the gate's at ({:.1f} {:.1f} {:.1f}) and the bolt at ({:.1f} {:.1f} {:.1f})", gt.x, gt.y, gt.z, b.x, b.y, b.z);
+            } else if (g_single) {
                 const auto& gt = a_parts.gate;
                 const auto& lv = a_parts.leverGrab;
                 REX::INFO("reload:   on the gun, the gate's at ({:.1f} {:.1f} {:.1f}), the lever's middle at ({:.1f} {:.1f} {:.1f}), {:.1f} from its pivot", gt.x, gt.y, gt.z, lv.x, lv.y, lv.z, a_parts.leverReach);
@@ -753,10 +788,11 @@ namespace ngvr::reload
         // bSingleRounds: the gate stands for the well, and the lever for the slide: taken at its middle, swung down by the hand going down.
         const m::Vec3 gateWorld = hands::Apply(gunFrame, parts.gate);
         const float toWell = m::Length(m::Sub(heldPoint, g_single ? gateWorld : wellWorld.t));
-        const float toBolt = m::Length(m::Sub(hands::Apply(left, { s.reloadPalm, 0, 0 }), g_single ? hands::Apply(gunFrame, parts.leverGrab) : boltWorld.t));
-        const float travel = g_single ? parts.leverReach * m::Rad(s.reloadLeverDegrees) : s.reloadSlideTravelCm * kUnitsPerCm;
+        const bool leverGun = g_single && !g_boltFed;   // the lever stands for the slide; a bolt-fed gun's bolt is worked as a bolt action's
+        const float toBolt = m::Length(m::Sub(hands::Apply(left, { s.reloadPalm, 0, 0 }), leverGun ? hands::Apply(gunFrame, parts.leverGrab) : boltWorld.t));
+        const float travel = leverGun ? parts.leverReach * m::Rad(s.reloadLeverDegrees) : s.reloadSlideTravelCm * kUnitsPerCm;
         const m::Vec3 handInGun = hands::Apply(hands::Inverse(gunFrame), hands::Apply(left, { s.reloadPalm, 0, 0 }));
-        const float handOnGun = g_single ? handInGun.z : handInGun.y;
+        const float handOnGun = leverGun ? handInGun.z : handInGun.y;
 
         // The left controller from the headset, in centimetres.
         m::Mat3 hmd;
@@ -798,7 +834,7 @@ namespace ngvr::reload
         in.manual = true;
         in.single = g_single;
         // [Reload] bWorkLever: each shot leaves the lever to be worked, by the wrist, not the left hand.
-        const bool cocking = g_single && s.reloadWorkLever;
+        const bool cocking = leverGun && s.reloadWorkLever;
         const bool bolting = g_bolting;   // bWorkBolt
         in.cocking = cocking || bolting;
         if (g_single) {
@@ -816,7 +852,8 @@ namespace ngvr::reload
         in.grip = grip;
         in.atShoulder = atShoulder;
         // bCollide: only up the well, and nearly home. Otherwise near enough is in.
-        in.atWell = g_single ? toWell <= s.reloadGateCm * kUnitsPerCm
+        // sBoltFedWeapons: the way in is open only with the bolt back.
+        in.atWell = g_single ? toWell <= s.reloadGateCm * kUnitsPerCm && (!g_boltFed || g_bolt.back)
                   : !g_pulling && (collide ? placed.inWell && placed.depth <= s.reloadSeatCm * kUnitsPerCm : toWell <= s.reloadInsertCm * kUnitsPerCm);
         in.count = count;
         in.capacity = g_capacity;
@@ -899,7 +936,7 @@ namespace ngvr::reload
             g_fall.active = false;
             Play(g_sounds.magIn);
             Pulse(0, 1.0f);
-            if (g_single) REX::INFO("reload: a round in through the gate, {:.1f} cm from it: count {}, chambered {}, {} waiting for the lever (capacity {}, carried {})", toWell / kUnitsPerCm, player->GetCurrentAmmoCount(index), g_gun.chambered, g_gun.waiting, g_capacity, carriedNow());
+            if (g_single) REX::INFO("reload: a round in through the gate, {:.1f} cm from it: count {}, chambered {}, {} waiting for the {} (capacity {}, carried {})", toWell / kUnitsPerCm, player->GetCurrentAmmoCount(index), g_gun.chambered, g_gun.waiting, g_boltFed ? "bolt" : "lever", g_capacity, carriedNow());
             else REX::INFO("reload: seated {:.1f} cm from the well: count {}, {} waiting for the slide (capacity {}, carried {})", toWell / kUnitsPerCm, step.setCount, g_gun.waiting, g_capacity, carriedNow());
         }
         if (step.restore) { g_fall.active = false; REX::INFO("reload: magazine put back without a reload"); }
@@ -1048,7 +1085,7 @@ namespace ngvr::reload
             out.boltDegrees = (motion.lift < 0 ? -1.0f : 1.0f) * g_bolt.lift;
             out.boltHeld = g_bolt.held;
         }
-        if (g_single) {
+        if (leverGun) {
             // The bolt goes back with the lever, as far as a slide would.
             out.lever = cocking ? g_lever.share : travel > 0 ? std::clamp(g_slide.pull / travel, 0.0f, 1.0f) : 0;
             out.pull = out.lever * s.reloadSlideTravelCm * kUnitsPerCm;
@@ -1096,8 +1133,16 @@ namespace ngvr::reload
                 g_logClock = 0;
                 REX::INFO("reload: phase {} count {} chambered {} locked {} waiting {} pull {:.2f}; left {:.0f} right {:.0f} forward {:.0f} up, shoulder {}; well {:.1f} cm, slide {:.1f} cm; button {} grip {} target {} owns {}; blocked {}",
                     static_cast<int>(g_gun.phase), count, g_gun.chambered, g_gun.locked, g_gun.waiting, g_slide.pull, fromRight, fromForward, fromUp, atShoulder, toWell / kUnitsPerCm, toBolt / kUnitsPerCm, button, grip, target, g_owns.load(), g_blocked.load());
-                if (g_single)
+                if (leverGun)
                     REX::INFO("reload:   two hands {} wrist {:.0f} degrees, lever {:.2f}{}; trigger withheld {}", twoHands, wrist, g_lever.share, g_lever.back ? " (down)" : "", withhold);
+                // Where the left controller would put the palm on the gate and on the bolt, as the head has them: a fake hand's place for tests.
+                static int s_fakeSaid = 0;
+                hands::FromHead toGate, toBoltHere;
+                const m::Vec3 palmAt = hands::Apply(left, { s.reloadPalm, 0, 0 });
+                if ((g_single || bolting) && ++s_fakeSaid % 4 == 1 && hands::GameMoveFromHead(m::Sub(gateWorld, palmAt), toGate)
+                    && hands::GameMoveFromHead(m::Sub(boltWorld.t, palmAt), toBoltHere))
+                    REX::INFO("reload:   for the left controller: the gate at {:.1f} right, {:.1f} up, {:.1f} forward of the head; the bolt at {:.1f}, {:.1f}, {:.1f}",
+                        fromRight + toGate.right, fromUp + toGate.up, fromForward + toGate.forward, fromRight + toBoltHere.right, fromUp + toBoltHere.up, fromForward + toBoltHere.forward);
                 if (bolting)
                     REX::INFO("reload:   bolt {} turned {:.0f} of {:.0f}, back {:.1f} of {:.1f} cm{}, {:.1f} cm from it; trigger withheld {}", g_bolt.held ? "held" : "free", g_bolt.lift, motion.lift,
                         g_bolt.pull / kUnitsPerCm, motion.travel / kUnitsPerCm, g_bolt.back ? " (been back)" : "", toBolt / kUnitsPerCm, withhold);
@@ -1125,6 +1170,7 @@ namespace ngvr::reload
         static RE::NiAVObject* s_lever = nullptr;
         static RE::NiTransform s_roundRest, s_leverRest;
         static Xform s_roundOnGun;
+        static std::vector<RoundShape> s_roundShapes;   // sBoltFedWeapons: the shapes drawn as the round, on its frame (s_roundOnGun)
 
         const auto& s = GetSettings();
         g_holdingMagazine = g_holdingRound = false;   // until it's known to be held this frame
@@ -1133,6 +1179,7 @@ namespace ngvr::reload
             s_held.reset(a_held);
             s_magazine = s_bolt = nullptr;
             s_round = s_lever = nullptr;
+            s_roundShapes.clear();
             s_single = s_leverMoved = false;
             s_geometry.reset();
             s_frames = a_held ? kMeasureFrames : 0;
@@ -1211,11 +1258,97 @@ namespace ngvr::reload
                     }
                 }
             }
+            if (!parts.complete && !parts.single && s.reloadSingleRounds) {
+                // sBoltFedWeapons: loaded through the open bolt, no lever: where the round goes in, the round its own reload shows, the bolt.
+                const RE::BSFixedString gateName{ s.reloadBoltFedGateNode.c_str() }, roundName{ s.reloadRoundNode.c_str() };
+                auto* const gate = a_held->GetObjectByName(gateName);
+                auto* const round = a_held->GetObjectByName(roundName);
+                if (s.reloadLog) REX::INFO("reload: '{}': through the bolt: gate {}, round {}, bolt {}", a_held->name.c_str(), gate != nullptr, round != nullptr, bolt != nullptr);
+                if (gate && round && bolt) {
+                    parts.boltFed = s_single = true;   // drawn as a single-round gun's round, with a bolt action's bolt
+                    s_bolt = bolt;
+                    s_boltRest = bolt->local;
+                    s_boltOnGun = parts.bolt = chainOf(bolt);
+                    // The round in the hand is the cartridge the gun shows in its chamber: every shape under the gate, its case and its bullet
+                    // (the Pipe Bolt-Action's PipeRifleCasing:0 and, under WeaponMagazineChild1, PipeRifleBullet:0). The bullet alone is 1.8 units
+                    // long and sat inside the palm, out of sight (runs br6 to br9; drawn six times its size in bs1, it was in the palm). The shapes
+                    // are moved, not their nodes: the game puts WeaponMagazineChild1 back at its rest every frame before this draws (br5), and
+                    // the shapes it leaves alone, as it does the bolt.
+                    s_round = round;
+                    s_roundRest = round->local;
+                    s_roundOnGun = parts.round = chainOf(gate);
+                    s_roundShapes.clear();
+                    CollectShapes(gate, gate, s_roundShapes);
+                    // Held by its middle: the gate's origin is the case's mouth (the case runs 3.66 units back from it, the bullet 0.9 ahead,
+                    // run bc1), so the round sat mostly back inside the hand.
+                    shape::Box all;
+                    for (const auto& r : s_roundShapes) {
+                        shape::Box box;
+                        MeasureMagazine(r.node, r.node, box);
+                        if (box.Empty()) continue;
+                        for (int c = 0; c < 8; ++c) {
+                            const m::Vec3 corner{ c & 1 ? box.hi.x : box.lo.x, c & 2 ? box.hi.y : box.lo.y, c & 4 ? box.hi.z : box.lo.z };
+                            all.Add(hands::Apply(r.chain, corner));
+                        }
+                    }
+                    const m::Vec3 middle = all.Empty() ? m::Vec3{} : m::Scale(m::Add(all.lo, all.hi), 0.5f);
+                    for (auto& r : s_roundShapes) r.chain.t = m::Sub(r.chain.t, middle);
+                    if (s.reloadLog) REX::INFO("reload: its round held by its middle, ({:.2f} {:.2f} {:.2f}) on the gate", middle.x, middle.y, middle.z);
+                    if (s.reloadLog) {
+                        for (const auto& r : s_roundShapes) {
+                            shape::Box box;
+                            MeasureMagazine(r.node, r.node, box);
+                            REX::INFO("reload: its round drawn by '{}' at ({:.2f} {:.2f} {:.2f}) on the gate, in its own axes from ({:.2f} {:.2f} {:.2f}) to ({:.2f} {:.2f} {:.2f})", r.node->name.c_str(),
+                                r.chain.t.x, r.chain.t.y, r.chain.t.z, box.lo.x, box.lo.y, box.lo.z, box.hi.x, box.hi.y, box.hi.z);
+                        }
+                    }
+                    parts.gate = MiddleOnGun(gate, chainOf(gate));
+                }
+            }
             std::scoped_lock l(g_mutex);
             g_parts = parts;
         }
+        // The bolt where Update says, turned as bWorkBolt has it; and what the game's own animation does to it, learned. Both paths.
+        const auto DrawBolt = [&](const Wanted& wanted, const Xform& gun, RE::NiUpdateData& data) {
+            // bWorkBolt: the game's own fire animation still turns the bolt and draws it back after each shot. What it has written since this drew
+            // the bolt last is how far this gun's bolt goes: the turn about the barrel's line (+y) against its rest, signed, and how far back.
+            static RE::NiTransform s_boltWritten;
+            static bool s_boltWrote = false;
+            if (wanted.byHand && s_boltWrote && std::memcmp(&s_bolt->local, &s_boltWritten, sizeof s_boltWritten) != 0) {
+                const RE::NiMatrix3 turn = s_boltRest.rotate.Transpose() * s_bolt->local.rotate;
+                const float degrees = std::atan2(-turn.entry[0].z, turn.entry[0].x) * 57.29578f;
+                const float back = s_boltRest.translate.y - s_bolt->local.translate.y;
+                if (std::fabs(degrees) > std::fabs(g_learnedLift.load())) g_learnedLift = degrees;
+                if (back > g_learnedTravel) g_learnedTravel = back;
+            }
+            if (wanted.pull <= 0 && !wanted.byHand) {
+                s_boltWrote = false;
+                if (s_boltMoved) {
+                    s_boltMoved = false;
+                    s_bolt->local = s_boltRest;
+                    s_bolt->UpdateDownwardPass(data, 0);
+                }
+            } else {
+                s_boltMoved = true;
+                const Xform target = BoltDrawn(s_boltOnGun, wanted.pull, wanted.boltDegrees);
+                hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(s_bolt->parent->world)), hands::Compose(gun, target)), s_bolt->local);
+                s_bolt->UpdateDownwardPass(data, 0);
+                s_boltWritten = s_bolt->local;
+                s_boltWrote = wanted.byHand;
+                if (wanted.byHand && s.reloadLog) {
+                    static auto s_said = std::chrono::steady_clock::now();
+                    if (const auto now = std::chrono::steady_clock::now(); now - s_said > std::chrono::milliseconds(500)) {
+                        s_said = now;
+                        const auto& l = s_bolt->local;
+                        const m::Vec3 palm = hands::Apply(hands::Inverse(hands::Compose(gun, target)), hands::Apply(a_leftHand, { s.reloadPalm, 0, 0 }));   // bHandOnBolt keeps it still
+                        REX::INFO("reload: the bolt drawn turned {:.0f} and back {:.2f} units: local ({:.2f} {:.2f} {:.2f}), first row ({:.2f} {:.2f} {:.2f}); the left palm at ({:.2f} {:.2f} {:.2f}) in its frame", wanted.boltDegrees, wanted.pull,
+                            l.translate.x, l.translate.y, l.translate.z, l.rotate.entry[0].x, l.rotate.entry[0].y, l.rotate.entry[0].z, palm.x, palm.y, palm.z);
+                    }
+                }
+            }
+        };
         if (s_single) {
-            if (!s_round || !s_lever || !s_bolt || !s_round->parent || !s_lever->parent || !s_bolt->parent) return;
+            if (!s_round || !s_bolt || !s_round->parent || !s_bolt->parent || (s_lever && !s_lever->parent)) return;
             Wanted wanted;
             { std::scoped_lock l(g_mutex); wanted = g_wanted; }
             if (wanted.serial != s_serial) wanted = {};
@@ -1226,8 +1359,14 @@ namespace ngvr::reload
             if (wanted.magazine == Shown::kInPlace || wanted.magazine == Shown::kHidden) {
                 if (s_magazineMoved) {
                     s_magazineMoved = false;
-                    s_round->local = s_roundRest;
-                    s_round->UpdateDownwardPass(data, 0);
+                    if (s_roundShapes.empty()) {
+                        s_round->local = s_roundRest;
+                        s_round->UpdateDownwardPass(data, 0);
+                    }
+                    for (auto& r : s_roundShapes) {
+                        r.node->local = r.rest;
+                        r.node->UpdateDownwardPass(data, 0);
+                    }
                 }
             } else {
                 s_magazineMoved = true;
@@ -1238,8 +1377,20 @@ namespace ngvr::reload
                     where = wanted.falling;   // the world, into first-person space
                     if (player) where.t = m::Sub(where.t, m::Vec3{ player->data.location.x, player->data.location.y, player->data.location.z });
                 }
-                hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(s_round->parent->world)), where), s_round->local);
-                s_round->UpdateDownwardPass(data, 0);
+                if (s_roundShapes.empty()) {
+                    hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(s_round->parent->world)), where), s_round->local);
+                    s_round->UpdateDownwardPass(data, 0);
+                }
+                for (auto& r : s_roundShapes) {
+                    if (!r.node->parent) continue;
+                    hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(r.node->parent->world)), hands::Compose(where, r.chain)), r.node->local);
+                    r.node->UpdateDownwardPass(data, 0);
+                }
+            }
+            // sBoltFedWeapons: no lever; the bolt as a bolt action's.
+            if (!s_lever) {
+                DrawBolt(wanted, gun, data);
+                return;
             }
             // The lever turned down about its origin, the rear going down; the bolt back with it.
             if (wanted.lever > 0 || wanted.byHand) {
@@ -1344,41 +1495,6 @@ namespace ngvr::reload
                 }
             }
         }
-        // bWorkBolt: the game's own fire animation still turns the bolt and draws it back after each shot. What it has written since this drew
-        // the bolt last is how far this gun's bolt goes: the turn about the barrel's line (+y) against its rest, signed, and how far back.
-        static RE::NiTransform s_boltWritten;
-        static bool s_boltWrote = false;
-        if (wanted.byHand && s_boltWrote && std::memcmp(&s_bolt->local, &s_boltWritten, sizeof s_boltWritten) != 0) {
-            const RE::NiMatrix3 turn = s_boltRest.rotate.Transpose() * s_bolt->local.rotate;
-            const float degrees = std::atan2(-turn.entry[0].z, turn.entry[0].x) * 57.29578f;
-            const float back = s_boltRest.translate.y - s_bolt->local.translate.y;
-            if (std::fabs(degrees) > std::fabs(g_learnedLift.load())) g_learnedLift = degrees;
-            if (back > g_learnedTravel) g_learnedTravel = back;
-        }
-        if (wanted.pull <= 0 && !wanted.byHand) {
-            s_boltWrote = false;
-            if (s_boltMoved) {
-                s_boltMoved = false;
-                s_bolt->local = s_boltRest;
-                s_bolt->UpdateDownwardPass(data, 0);
-            }
-        } else {
-            s_boltMoved = true;
-            const Xform target = BoltDrawn(s_boltOnGun, wanted.pull, wanted.boltDegrees);
-            hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(s_bolt->parent->world)), hands::Compose(gun, target)), s_bolt->local);
-            s_bolt->UpdateDownwardPass(data, 0);
-            s_boltWritten = s_bolt->local;
-            s_boltWrote = wanted.byHand;
-            if (wanted.byHand && s.reloadLog) {
-                static auto s_said = std::chrono::steady_clock::now();
-                if (const auto now = std::chrono::steady_clock::now(); now - s_said > std::chrono::milliseconds(500)) {
-                    s_said = now;
-                    const auto& l = s_bolt->local;
-                    const m::Vec3 palm = hands::Apply(hands::Inverse(hands::Compose(gun, target)), hands::Apply(a_leftHand, { s.reloadPalm, 0, 0 }));   // bHandOnBolt keeps it still
-                    REX::INFO("reload: the bolt drawn turned {:.0f} and back {:.2f} units: local ({:.2f} {:.2f} {:.2f}), first row ({:.2f} {:.2f} {:.2f}); the left palm at ({:.2f} {:.2f} {:.2f}) in its frame", wanted.boltDegrees, wanted.pull,
-                        l.translate.x, l.translate.y, l.translate.z, l.rotate.entry[0].x, l.rotate.entry[0].y, l.rotate.entry[0].z, palm.x, palm.y, palm.z);
-                }
-            }
-        }
+        DrawBolt(wanted, gun, data);
     }
 }

@@ -333,6 +333,8 @@ namespace ngvr
             s.reloadGateNode = r.getString("Reload", "sGateNode", s.reloadGateNode);
             s.reloadLeverNode = r.getString("Reload", "sLeverNode", s.reloadLeverNode);
             s.reloadRoundNode = r.getString("Reload", "sRoundNode", s.reloadRoundNode);
+            s.reloadBoltFedWeapons = r.getString("Reload", "sBoltFedWeapons", s.reloadBoltFedWeapons);
+            s.reloadBoltFedGateNode = r.getString("Reload", "sBoltFedGateNode", s.reloadBoltFedGateNode);
             s.reloadGateCm = std::max(0.0f, r.getFloat("Reload", "fGateCm", s.reloadGateCm));
             s.reloadLeverDegrees = std::clamp(r.getFloat("Reload", "fLeverDegrees", s.reloadLeverDegrees), 5.0f, 90.0f);
             s.reloadWorkLever = r.getBool("Reload", "bWorkLever", s.reloadWorkLever);

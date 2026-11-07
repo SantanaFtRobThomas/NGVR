@@ -1409,6 +1409,18 @@ namespace ngvr::hands
     }
     bool SwungOut() { return g_swungDrawn; }
 
+    bool GameMoveFromHead(const math::Vec3& a_move, FromHead& a_out)
+    {
+        const Frame frame = GetLatestFrame();
+        if (!frame.head.valid) return false;
+        const float units = m::kUnitsPerMetre * GetSettings().worldScale;
+        const m::Vec3 room = m::Scale(GameToTrack(a_move, PlayYaw(), PlayHeading()), 1.0f / units);
+        m::Mat3 hmd;
+        std::memcpy(hmd.m, frame.head.rot, sizeof hmd.m);
+        a_out = FromHeadCm({ 0, 0, 0 }, hmd, room);
+        return true;
+    }
+
     bool WorldHand(int a_side, Xform& a_out)
     {
         auto* cam = RE::PlayerCamera::GetSingleton();

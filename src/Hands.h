@@ -27,6 +27,10 @@ namespace ngvr::hands
     // Where a hand's bone is in the world, from the controllers as they are now. Any thread. False if the hand isn't tracked or it isn't in play.
     bool WorldHand(int a_side, Xform& a_out);
 
+    // A move in first-person space as the headset's right, up and forward in the room's centimetres: how far a hand has to go to make it,
+    // which is where a fake hand ([Debug] sFakeInput) has to be put. False without a head pose. Any thread.
+    bool GameMoveFromHead(const math::Vec3& a_move, FromHead& a_out);
+
     // The line a hand points along, the way the activate pick goes with no gun in that hand: from a_from, in the world, along the unit a_along. Any thread. False if it isn't tracked.
     bool WorldPointing(int a_side, math::Vec3& a_from, math::Vec3& a_along);
 
