@@ -3,13 +3,16 @@
 // has them, so a UI mod that moves them moves the cut with them. What's left of the layer stays on the eyes' overlay.
 #include "Headset.h"
 
+#include <string>
+
 struct ID3D11Device;
 struct ID3D11DeviceContext;
 struct ID3D11Texture2D;
 
 namespace ngvr::handhud
 {
-    void DumpMovie();   // [Debug] bDumpHudMovie: the HUD movie's display tree into the log, on the UI thread
+    // [Debug] bDumpHudMovie and sDumpMenus: a menu's display tree, a_maxDepth below its root, into the log, on the UI thread, if it's open.
+    void DumpMovie(const std::string& a_menu, int a_maxDepth);
     void Update();      // once a frame, on the render thread: asks the UI thread for the pieces' bounds now and then
     // As the layer is carried for the next frame's eyes: the pieces go from a_layer to a texture of their own, and a_layer keeps the rest.
     void TakePieces(ID3D11DeviceContext* a_ctx, ID3D11Device* a_device, ID3D11Texture2D* a_layer);

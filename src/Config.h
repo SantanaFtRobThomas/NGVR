@@ -378,6 +378,7 @@ namespace ngvr
         std::vector<HudPiece> hudPieces;
         float       handHudTargetMove = 0.75f;   // [HandHud] metres the pick moves from a target piece's place before the piece follows it
         bool        handHudTargetTilt = true;    // [HandHud] a target piece leans to face the eyes, not only turns
+        std::vector<std::string> handHudCovering{ "WorkshopMenu" };   // [HandHud] menus drawn over the HUD's places: while one's open, the HUD's pieces cut nothing
         float       handHudTargetNearest = 0.5f; // [HandHud] metres from the eyes a target piece comes no nearer than
         bool        hudInEyes = true;      // the game's HUD layers composited onto each eye as a fixed overlay
         std::vector<int> hudLayers{ 18 };   // the render targets holding the Scaleform layers
@@ -554,6 +555,7 @@ namespace ngvr
         bool        logGrip = false;       // the game's own hold for the left hand, as [Hands] bTwoHandAnimationGrip reads it, every 120 frames
         bool        logHandDamping = false; // [Hands] bHandDamping: the right controller as read and steadied, and the hand drawn, after it jumps
         bool        dumpHudMovie = false;  // the HUD movie's display tree into the log at each flipbook frame
+        std::vector<std::string> dumpMenus;   // these menus' display trees into the log at each flipbook frame, while open
         bool        dumpButtonHints = false;  // every open menu's button hints and their members into the log at each flipbook frame
         std::string glyphTest;              // with dumpButtonHints, each hint's icon shows a row of the alphabet in this font
         std::string watchActor;            // hex reference id, or nearest, logged once a second: where it is and its health

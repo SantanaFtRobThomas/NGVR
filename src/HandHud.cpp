@@ -47,6 +47,7 @@ namespace ngvr::handhud
         std::vector<PieceState> g_pieces;
         std::atomic<bool>       g_asked{ false };
         std::vector<char>       g_shownWas;            // UI thread: each piece's sShownBy as the last reading found it (1 cut, 0 not)
+        int                     g_coveredWas = -1;     // UI thread: whether a [HandHud] sCoveringMenus menu was open at the last reading (-1 none yet)
         std::chrono::steady_clock::time_point g_nextAsk{}, g_lastDraw{};
         ID3D11Texture2D*        g_piecesTex = nullptr;
         ID3D11Texture2D*        g_rtvOf = nullptr;
@@ -74,11 +75,24 @@ namespace ngvr::handhud
             return Showing(a_movie, reverse ? a_shownBy.substr(1) : a_shownBy) != reverse;
         }
 
-        // On the UI thread, between readings: whether any piece's sShownBy has changed since the last, so the next reading comes at once. The
-        // quick container's list took up to fRefreshSeconds to move off the overlay, and the user saw the old cut flash up.
+        // On the UI thread: a menu of [HandHud] sCoveringMenus open, drawn over the places the HUD's pieces are cut from.
+        bool Covered()
+        {
+            auto* ui = RE::UI::GetSingleton();
+            if (!ui) return false;
+            for (const auto& name : GetSettings().handHudCovering) {
+                const RE::BSFixedString menu(name);
+                if (ui->GetMenuOpen(menu)) return true;
+            }
+            return false;
+        }
+
+        // On the UI thread, between readings: whether any piece's sShownBy, or a covering menu, has changed since the last, so the next reading
+        // comes at once. The quick container's list took up to fRefreshSeconds to move off the overlay, and the user saw the old cut flash up.
         bool ShownByChanged()
         {
             const auto& s = GetSettings();
+            if ((Covered() ? 1 : 0) != g_coveredWas) return true;
             Scaleform::GFx::Movie* movie = nullptr;
             if (!MovieOf(movie)) return false;
             if (g_shownWas.size() != s.hudPieces.size()) return true;
@@ -126,7 +140,13 @@ namespace ngvr::handhud
             static const RE::BSFixedString armorHud("PowerArmorHUDMenu");
             auto* ui = RE::UI::GetSingleton();
             const bool otherHud = ui && ui->GetMenuOpen(armorHud);
-            for (std::size_t i = 0; i < s.hudPieces.size() && !otherHud; ++i) {
+            // A covering menu, the workshop's, draws where the HUD's pieces are: they'd cut its BUILD and CANCEL hints out for a hand (run wq14).
+            const bool covered = Covered();
+            if ((covered ? 1 : 0) != g_coveredWas) {
+                if (g_coveredWas >= 0) REX::INFO("hand HUD: {}", covered ? "a covering menu is open: the HUD's pieces cut nothing" : "no covering menu open: the HUD's pieces cut again");
+                g_coveredWas = covered ? 1 : 0;
+            }
+            for (std::size_t i = 0; i < s.hudPieces.size() && !otherHud && !covered; ++i) {
                 const auto& piece = s.hudPieces[i];
                 // sShownBy: only while that element shows (or, with !, while it doesn't). Otherwise nothing is cut, so the pieces round it keep theirs.
                 if (!piece.shownBy.empty() && !ShownBy(movie, piece.shownBy)) { g_shownWas[i] = 0; continue; }
@@ -170,7 +190,7 @@ namespace ngvr::handhud
         }
         math::Vec3 PosOf(const Pose& a_p) { return { a_p.pos[0], a_p.pos[1], a_p.pos[2] }; }
 
-        void DumpTree(GV& a_obj, GV& a_root, int a_depth, int a_maxDepth, const std::string& a_path)
+        void DumpTree(GV& a_obj, GV& a_root, int a_depth, int a_maxDepth, const std::string& a_path, const std::string& a_tag)
         {
             GV count;
             const std::int32_t children = a_obj.GetMember("numChildren", &count) ? static_cast<std::int32_t>(Num(count)) : 0;
@@ -187,8 +207,8 @@ namespace ngvr::handhud
                     rect.GetMember("x", &x); rect.GetMember("y", &y); rect.GetMember("width", &w); rect.GetMember("height", &h);
                     bx = static_cast<float>(Num(x)); by = static_cast<float>(Num(y)); bw = static_cast<float>(Num(w)); bh = static_cast<float>(Num(h));
                 }
-                REX::INFO("hud movie: {}{}.{} bounds ({:.0f} {:.0f} {:.0f} {:.0f}) visible {} alpha {:.2f}", std::string(static_cast<std::size_t>(a_depth) * 2, ' '), a_path, nameText, bx, by, bw, bh, visible.IsBoolean() && visible.GetBoolean(), Num(alpha));
-                if (a_depth < a_maxDepth) DumpTree(child, a_root, a_depth + 1, a_maxDepth, a_path + "." + nameText);
+                REX::INFO("{}: {}{}.{} bounds ({:.0f} {:.0f} {:.0f} {:.0f}) visible {} alpha {:.2f}", a_tag, std::string(static_cast<std::size_t>(a_depth) * 2, ' '), a_path, nameText, bx, by, bw, bh, visible.IsBoolean() && visible.GetBoolean(), Num(alpha));
+                if (a_depth < a_maxDepth) DumpTree(child, a_root, a_depth + 1, a_maxDepth, a_path + "." + nameText, a_tag);
             }
         }
     }
@@ -207,11 +227,11 @@ namespace ngvr::handhud
             return;
         }
         const bool anyShownBy = std::ranges::any_of(s.hudPieces, [](const auto& a_piece) { return !a_piece.shownBy.empty(); });
-        if (!anyShownBy) { g_asked = false; return; }
+        if (!anyShownBy && s.handHudCovering.empty()) { g_asked = false; return; }
         task->AddUITask([] {
             if (ShownByChanged()) {
                 static int s_said = 0;
-                if (s_said++ < 10) REX::INFO("hand HUD: a piece's sShownBy changed; reading now");
+                if (s_said++ < 10) REX::INFO("hand HUD: a piece's sShownBy or a covering menu changed; reading now");
                 ReadBounds();
             }
             g_asked = false;
@@ -344,33 +364,35 @@ namespace ngvr::handhud
         }
     }
 
-    void DumpMovie()
+    void DumpMovie(const std::string& a_menu, int a_maxDepth)
     {
         auto* task = F4SE::GetTaskInterface();
         if (!task) return;
-        task->AddUITask([] {
+        task->AddUITask([a_menu, a_maxDepth] {
+            const bool hud = a_menu == "HUDMenu";
+            const std::string tag = hud ? "hud movie" : "movie " + a_menu;
             auto* ui = RE::UI::GetSingleton();
-            static const RE::BSFixedString hudName("HUDMenu");
-            auto menu = ui ? ui->GetMenu(hudName) : nullptr;
+            const RE::BSFixedString name(a_menu);
+            auto menu = ui && ui->GetMenuOpen(name) ? ui->GetMenu(name) : nullptr;
             auto* movie = menu ? menu->uiMovie.get() : nullptr;
-            if (!movie) { REX::INFO("hud movie: no HUDMenu"); return; }
+            if (!movie) { REX::INFO("{}: not open", tag); return; }
             Scaleform::GFx::Viewport vp;
             movie->GetViewport(&vp);
             const auto vis = movie->GetVisibleFrameRect();
             GV root;
-            if (!movie->GetVariable(&root, "root") || !root.IsObject()) { REX::INFO("hud movie: no root"); return; }
+            if (!movie->GetVariable(&root, "root") || !root.IsObject()) { REX::INFO("{}: no root", tag); return; }
             GV rootCount;
             root.GetMember("numChildren", &rootCount);
-            REX::INFO("hud movie: root type {}, numChildren type {} value {}", static_cast<int>(root.GetType()), static_cast<int>(rootCount.GetType()), Num(rootCount));
-            REX::INFO("hud movie: viewport buffer {}x{} at ({} {}) size {}x{}; visible frame ({:.0f} {:.0f}) to ({:.0f} {:.0f})", vp.bufferWidth, vp.bufferHeight, vp.left, vp.top, vp.width, vp.height, vis.x1, vis.y1, vis.x2, vis.y2);
-            for (const char* path : { "root.LeftMeters_mc.HPMeter_mc.MeterBar_mc", "root.RightMeters_mc.ActionPointMeter_mc.MeterBar_mc" }) {
+            REX::INFO("{}: root type {}, numChildren type {} value {}", tag, static_cast<int>(root.GetType()), static_cast<int>(rootCount.GetType()), Num(rootCount));
+            REX::INFO("{}: viewport buffer {}x{} at ({} {}) size {}x{}; visible frame ({:.0f} {:.0f}) to ({:.0f} {:.0f})", tag, vp.bufferWidth, vp.bufferHeight, vp.left, vp.top, vp.width, vp.height, vis.x1, vis.y1, vis.x2, vis.y2);
+            if (hud) for (const char* path : { "root.LeftMeters_mc.HPMeter_mc.MeterBar_mc", "root.RightMeters_mc.ActionPointMeter_mc.MeterBar_mc" }) {
                 GV bar, percent, last, inner;
                 if (!movie->GetVariable(&bar, path)) continue;
                 bar.GetMember("Percent", &percent);
                 bar.GetMember("LastPercent", &last);
                 REX::INFO("hud movie: {}: Percent type {} value {}, LastPercent type {} value {}", path, static_cast<int>(percent.GetType()), Num(percent), static_cast<int>(last.GetType()), Num(last));
             }
-            DumpTree(root, root, 0, 3, "root");
+            DumpTree(root, root, 0, a_maxDepth, "root", tag);
         });
     }
 }

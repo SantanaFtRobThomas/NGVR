@@ -1723,7 +1723,8 @@ namespace ngvr
                             h != nullptr, h ? h->world.translate.x : 0, h ? h->world.translate.y : 0, h ? h->world.translate.z : 0,
                             root ? root->world.translate.x : 0, root ? root->world.translate.y : 0, root ? root->world.translate.z : 0, tp != nullptr);
                     }
-                    if (ds.dumpHudMovie) handhud::DumpMovie();
+                    if (ds.dumpHudMovie) handhud::DumpMovie("HUDMenu", 3);
+                    for (const auto& menu : ds.dumpMenus) handhud::DumpMovie(menu, 6);
                     if (ds.dumpButtonHints) prompts::DumpHints();
                     if (ds.dumpBody) DumpBody();
                     if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {

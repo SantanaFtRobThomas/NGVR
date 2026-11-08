@@ -508,6 +508,7 @@ namespace ngvr
             // Each piece's defaults; [HandHud.<name>] overrides them, and a name of your own in sPieces starts from nothing.
             s.handHudTargetMove = r.getFloat("HandHud", "fTargetMoveMetres", s.handHudTargetMove);
             s.handHudTargetTilt = r.getBool("HandHud", "bTargetFacesEyes", s.handHudTargetTilt);
+            s.handHudCovering = stringList(r.getString("HandHud", "sCoveringMenus", "WorkshopMenu"));
             s.handHudTargetNearest = r.getFloat("HandHud", "fTargetNearestMetres", s.handHudTargetNearest);
             struct PieceDefault { const char* name; const char* elements; const char* on; const char* mount; float unit; const char* shownBy; float width; };
             static constexpr PieceDefault kPieces[]{
@@ -772,6 +773,7 @@ namespace ngvr
             s.logGrip = r.getBool("Debug", "bLogGrip", s.logGrip);
             s.logHandDamping = r.getBool("Debug", "bLogHandDamping", s.logHandDamping);
             s.dumpHudMovie = r.getBool("Debug", "bDumpHudMovie", s.dumpHudMovie);
+            s.dumpMenus = stringList(r.getString("Debug", "sDumpMenus", ""));
             s.dumpButtonHints = r.getBool("Debug", "bDumpButtonHints", s.dumpButtonHints);
             s.glyphTest = r.getString("Debug", "sGlyphTest", s.glyphTest);
             s.watchActor = r.getString("Debug", "sWatchActor", s.watchActor);
