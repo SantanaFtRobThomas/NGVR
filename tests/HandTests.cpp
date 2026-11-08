@@ -207,6 +207,11 @@ int main()
         CHECK(KeptGripFileLines("[a|000001]\nsGrip=1,2,3,4,5,6\nsMagazine=1,2,3,4,5,6\n").empty());   // only the writer's own keys
         CHECK(KeptGripFileLines("").empty());
         CHECK(KeptGripFileLines("[a|000001]\nx=1").at("a|000001").at(0) == "x=1");   // no line break at the end
+        // magpose's holds for one magazine mod: the key carries the mod's plugin|id, so it isn't the gun's own sMagazine.
+        const auto drum = KeptGripFileLines("[fallout4.esm|00463f]\r\nsMagazine=1,2,3,4,5,6\r\nsMagazine.fallout4.esm|18896f=7,8,9,0.1,0.2,0.3\r\n"
+                                            "sMagazineFingersRight.fallout4.esm|18896f=0.5\r\n");
+        CHECK(drum.at("fallout4.esm|00463f").size() == 2);
+        CHECK(drum.at("fallout4.esm|00463f")[0] == "sMagazine.fallout4.esm|18896f=7,8,9,0.1,0.2,0.3");
     }
 
     std::printf("hand tests passed\n");
