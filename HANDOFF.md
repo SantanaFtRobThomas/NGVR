@@ -862,6 +862,39 @@ Fake headset, a 10mm drawn with left A, the left trigger held twice for 3 s, the
 
 Not tried: fists or a melee weapon blocking with it, the headset, and whether the cull still narrows (inferred not: the view's width never changes). Scopes later want FO4VR's way, and the cull will need to follow a scope's view when it narrows.
 
+### See-Through Scopes (not NGVR's; in the user's game since 2026-11-08)
+
+The user: "See-Through Scopes is downloaded to ~/Downloads. Install it and see if it Just Works. If not, investigate what would need to be done to get it working." Version 2.7.1 (Nexus 9476), no DLL. Installed as its fomod's ADD with both DLCs merged: `3dscopes.esp` from `02 - GOTY ESP`, and `3dscopes - Main.BA2` and `3dscopes - Textures.BA2` from `05 - Prepacked`, into Data, and `*3dscopes.esp` at the end of Plugins.txt (full index 0A). The list before it is `shots/work/Plugins.before-sts.txt`. Taking it out is those three files and that line. Nothing of it is in the repo.
+
+**It doesn't just work**, for two reasons:
+
+1. *The see-through parts only show while the gun's own graph thinks the player is aiming.* Each STS scope's first-person model (`Scopes\...\*_1.nif`) has two branches under `P-Scope`. `ScopeNormal` holds the opaque glass. `ScopeAiming` holds `ScopeViewParts`: the see-through lens (`HuntingScopeGlass:1` on the Hunting Rifle), `ScopeFade:0` (`Scopes\ScopeRadiusCircle.dds`), `Glass:0`, and `ReticleNode` with `Reticle:0` and `Dot:0`. An `NiControllerManager` in the model switches them with the Gamebryo sequences `scopeInit`, `scopeStartAiming`, `scopeAiming`, `scopeRechamber` and `scopeFire`. The weapon's FX graph plays those, from `sightedStateEnter` and `sightedStateExit`. For the Hunting Rifle, STS's `HuntingRifleDummyParent.nif` points its `BSBehaviorGraphExtraData` at `UniqueBehaviors\RevolverFX\RevolverFX.hkx`, STS's copy with a `ScopeState` machine. `[Input] bBlockAim` keeps the game out of its sighted state, so the lens stays glass (`sts1`, `sts6`).
+2. *Its magnification is the flat game's sighted view narrowing.* Its scope mods set the weapon's `kFOVMult` (property 49: 2.5, 4 or 8 for the short, mid and long scopes) and `kCameraOffsetX/Y/Z` (70 to 72). They don't set `kHasScope` (48) or `kZoomData` (67), as the game's own scopes do. Two sources: CommonLibF4's `BGSMod::Property` names the numbers, and the game's reflex sights carry 1.25 and 1.5 in 49. The eyes' projection comes from the headset, so no narrowing reaches them.
+
+**The lens can be switched on without aiming, but it shows nothing useful.** `player.cf "Actor.PlaySubGraphAnimation" "sightedStateEnter"` sends the event to the gun's graph only. STS's own script uses the same Papyrus call. The result: `ScopeNormal` culled, `ScopeAiming` shown, gun state still 0, the gun not raised, and no whole-screen blur from STS's script (`sts2` to `sts5`, `sts7`). From a real eye, though, the lens is useless. With the eye 9 cm behind the eyepiece and about 1 cm above its axis, the tube is black apart from a crescent of unmagnified ground at the bottom (`sts5`, `shots/dumps/sts5/lens-off-on.png` against `sts6`). With the eye on the axis, it's all black (`sts7`, `lens-on-axis.png`). STS's view parts are made for the flat camera: the camera offset puts it at the eyepiece, with a view narrowed 4 times.
+
+The Hunting Rifle's eyepiece in NGVR's hold, measured from the two eyes' disparity in `sts2`, is 16 cm ahead of the right controller and 1.7 cm above it. The drawn hand rises above that line. So the eye has to be between the eyepiece and the hand, with the hand under the chin: `sts5` has it 7 cm behind the eye.
+
+STS also replaces the first-person `GunBehavior.hkx`, `RootBehavior.hkx` and `PowerArmorFirstRoot.hkx`, and the Syringer, Alien Blaster and Prototype Gauss meshes. NGVR's reload on the 10mm is unchanged with it. `grs1` against `grc1`: the game's reload stopped at site 2, a sound played, and the eject took 10 rounds and left 1 chambered. The Syringer's ammo-model reload hasn't been run with it. The peer session found its range batch and magpose's cache unchanged.
+
+**What would get it working**, cheapest first. Each goes behind INI settings, off by default.
+
+1. *The lens.* Send `sightedStateEnter` and `sightedStateExit` to the gun's graph when the eye is behind the scope, as FO4VR does with `fHmdToWeaponAngleEnterScopeConeDegrees`. That's what `PlaySubGraphAnimation` does; the other way is the sequences directly, through `NiControllerManager::GetSequenceByName` and `NiControllerSequence::Activate` (both in CommonLibF4). Alone, it gives the black tube above.
+2. *The picture.* Render the world a third time from the scope, narrowed by its `kFOVMult`, into a small texture drawn on the lens (`...Glass:1` or the `ScopeFade` disc), as FO4VR's scopes do. `HookedRenderPreUI` already renders the world twice with the camera moved. This is a third pass with its own camera, frustum, cull and target, at the GPU cost of a third, small render. A cheaper picture: crop the eye's own image round the scope's line and enlarge it onto the lens. It would be blurry: enlarged 4 times, about 5 pixels a degree on the Quest 2.
+3. *STS's own effects.* Its hold-breath, sway idle and blur only run from the player's graph's `sightedStateEnter`, so they stay off with step 1. In VR the hand is the sway.
+
+Fake headset, the Hunting Rifle with `mod_HuntingRifle_Scope_CombatScopeMid` (`3dscopes.esp|000802`, 4x) fitted by `cf`, head level, the event at 22 s and the still at 26 s (`shots/work/sts.sh`):
+
+| Run | Right controller (`RA`: right, up, back from the head, m) | Event | Seen |
+|---|---|---|---|
+| `sts1` | .035, -.06, -.22 | none | `ScopeNormal` shown, `ScopeAiming` culled; the tube's underside close above the eye |
+| `sts2` | .010, -.125, -.12 | yes | `ScopeAiming` shown, gun state 0; the eyepiece 28 cm out and 11 cm below the eye |
+| `sts3` | .030, -.075, -.12 | yes | the back of the right hand fills the view |
+| `sts4` | .034, -.017, -.06 | yes | the eye inside the hand |
+| `sts5` | .034, -.017, .07 | yes | a black tube, a crescent of ground at its bottom |
+| `sts6` | .034, -.017, .07 | none | opaque, reflective glass |
+| `sts7` | .031, -.007, .07 | yes | on the axis: all black |
+
 ### The HUD on the hands (`HandHud.cpp`, `HandHudLogic.h`, `[HandHud]`)
 
 Everything is in one layer, target 18, so pieces are rectangles cut from it. **Where they are comes from the movie**: `movie->GetVariable("root.X")`,
