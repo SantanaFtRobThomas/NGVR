@@ -511,9 +511,24 @@ inline bool OnKeys(std::string_view list, std::string_view key) {
     return false;
 }
 
+// Is this gun on a comma-separated list of [Reload] sWeapons' kind? Each entry is * for any gun, a form id in hex as the game has it
+// while running, or plugin|id as NGVR-Weapons.ini names it (a_key, Reload.cpp's KeyOf). Hex can only name a gun the same way in every load
+// order when it's from Fallout4.esm: a DLC's or a light plugin's id depends on where the plugin loads. plugin|id doesn't.
+inline bool Listed(std::string_view list, std::uint32_t form, std::string_view key) {
+    while (!list.empty()) {
+        const auto comma = list.find(',');
+        const std::string_view one = list.substr(0, comma);
+        if (one.find('*') != std::string_view::npos) return true;
+        if (one.find('|') != std::string_view::npos ? OnKeys(one, key) : form != 0 && FormOf(one) == form) return true;
+        if (comma == std::string_view::npos) break;
+        list.remove_prefix(comma + 1);
+    }
+    return false;
+}
+
 // Which gun is taken by the rules of [Reload] sWeapons and sSkipWeapons.
-inline bool Manual(std::string_view weapons, std::string_view skip, std::uint32_t form) {
-    return !OnList(skip, form) && OnList(weapons, form);
+inline bool Manual(std::string_view weapons, std::string_view skip, std::uint32_t form, std::string_view key = {}) {
+    return !Listed(skip, form, key) && Listed(weapons, form, key);
 }
 
 // The four sounds of a gun, as sound descriptor forms. 0 is silence, and kUnset takes the default.

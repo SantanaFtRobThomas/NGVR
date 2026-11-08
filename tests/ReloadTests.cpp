@@ -362,6 +362,22 @@ int main() {
         CHECK(!Manual("4822,463F", "", 0xDF42E));
         CHECK(!Manual("", "", 0x4822));
         CHECK(!Manual("4822", "4822", 0x4822));
+        // plugin|id entries, beside hex: the Heavy Incinerator from a light plugin, loaded as FE 012 809.
+        const char* heavy = "ccbgsfo4116-heavyflamer.esl|000809";
+        CHECK(!Manual("*", "E5881,ccbgsfo4116-heavyflamer.esl|000809", 0xFE012809, heavy));
+        CHECK(!Manual("*", "E5881, CCBGSFO4116-HeavyFlamer.esl | 809", 0xFE012809, heavy));
+        CHECK(!Manual("*", "E5881,ccbgsfo4116-heavyflamer.esl|000809", 0xE5881, "fallout4.esm|0e5881"));
+        CHECK(Manual("*", "E5881,ccbgsfo4116-heavyflamer.esl|000809", 0x4822, "fallout4.esm|004822"));
+        CHECK(Manual("4822,dlccoast.esm|025fc4", "", 0x04025FC4, "dlccoast.esm|025fc4"));
+        CHECK(Manual("4822,dlccoast.esm|025fc4", "", 0x4822, "fallout4.esm|004822"));
+        CHECK(!Manual("4822,dlccoast.esm|025fc4", "", 0x0E025FC4, "dlcnukaworld.esm|025fc4"));
+        // A hex entry names the running id only, and a key names the plugin and its own id only.
+        CHECK(Manual("*", "809", 0xFE012809, heavy));
+        CHECK(Manual("*", "fallout4.esm|000809", 0x809, heavy));
+        CHECK(!Manual("*", "fallout4.esm|000809", 0x809, "fallout4.esm|000809"));
+        CHECK(Manual("4822", "", 0x4822, ""));
+        CHECK(!Manual("dlccoast.esm|025fc4", "", 0x04025FC4, ""));
+        CHECK(Listed("dlccoast.esm|025fc4,*", 0, "") && !Listed("", 0x4822, "fallout4.esm|004822"));
         CHECK(!OnList("", 0));
     }
     {   // A gun's sounds on the default's.

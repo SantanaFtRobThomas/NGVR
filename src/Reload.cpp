@@ -791,7 +791,7 @@ namespace ngvr::reload
             g_breech = s.reloadBreeches && a_parts.breech && !a_parts.complete && breechListed;
             g_opening = opening;
             if (g_breech) g_single = g_boltFed = false;
-            g_manual = s.reloadEnabled && (a_parts.complete || g_single || g_breech) && g_capacity > 0 && g_ammo && Manual(s.reloadWeapons, s.reloadSkipWeapons, g_form);
+            g_manual = s.reloadEnabled && (a_parts.complete || g_single || g_breech) && g_capacity > 0 && g_ammo && Manual(s.reloadWeapons, s.reloadSkipWeapons, g_form, key);
             if (!g_manual) g_single = g_boltFed = g_breech = false;
             // bBreechChambers: a chamber a push only where there's a chamber for each round the gun holds.
             g_perChamber = g_breech && s.reloadBreechChambers && a_parts.chambers >= 2 && a_parts.chambers == g_capacity;
@@ -837,7 +837,7 @@ namespace ngvr::reload
             }
             // bLearnBreeches: the game's reload of a gun with nothing known about how it loads is watched, to learn its breech.
             g_learnable = s.reloadEnabled && s.reloadLearnBreeches && !g_manual && !a_parts.complete && !a_parts.single && !a_parts.boltFed && !learned && g_capacity > 0
-                && Manual(s.reloadWeapons, s.reloadSkipWeapons, g_form);
+                && Manual(s.reloadWeapons, s.reloadSkipWeapons, g_form, key);
             if (g_learnable && s.reloadLog) REX::INFO("reload: '{}' will be watched through the game's reload, to learn how it opens", key);
             if (g_manual) {
                 g_sounds = SoundsFrom(s.reloadSounds, {});
