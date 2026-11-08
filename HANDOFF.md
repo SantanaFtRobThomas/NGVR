@@ -871,6 +871,38 @@ Untested: the headset, whether 0.4 m at that distance reads well, a body or a co
 
 The user's first look in the headset, 2026-11-07: "it should tilt to face the player's eyes, and be a little closer. I also saw the cut-off one flash up briefly before it moved." Now `FacingFrom` with `bTargetFacesEyes` (on) points the piece's z straight at the eyes, its x kept level, so it leans back like a lectern (tested). The mount is 0.25 right, 0.1 up and 0.5 towards you, and `fTargetNearestMetres` (0.5) keeps it from coming nearer the eyes than that when the container is close. The flash: the pieces' boxes were read every `fRefreshSeconds` (0.25 s), so for up to that long after the list came up, `Info` still cut the rollover's box and took the list's lower rows to the hand. Between readings a UI task now checks each `sShownBy` and reads at once when one changes ("hand HUD: a piece's sShownBy changed; reading now"). In `loot11` it fired twice as the list came up; the list leans back to the eyes, 2:1 as drawn against 2.8:1 upright in `loot8`.
 
+**The workshop on the hands (`sMenu`, `sWithMenu`, `[HandHud.Workshop*]`, `sCoveringMenus`, 2026-11-08).** The user: "The workshop UI is all
+messed up, it projects in front of the player but should be more like the f4VR one." FO4VR draws it on two wand meshes, `WS_InvWand.nif`
+and `WS_PrimaryWand.nif`, which aren't on disk to copy from, so the parts are placed by name instead. Three changes.
+
+First, the HUD's pieces cut whether or not the HUD showed there, and in workshop mode they cut its BUILD and CANCEL hints onto the left hand
+with HP's bar. While a menu in `sCoveringMenus` (`WorkshopMenu`) is open, the HUD's own pieces cut nothing (run `wu1`).
+
+Second, a piece names its movie with `sMenu` (default `HUDMenu`) and can need another menu open with `sWithMenu`. Each reading looks each
+menu's movie up once, with its own stage-to-layer map. A piece cuts only while its menus are open. Between readings `ShownByChanged`
+compares, for every piece, whether it would cut (its menus, `sShownBy`, and for HUD pieces the covering menu and power armor) with the
+last reading, so opening the workshop moves the parts at once. `[Debug] sDumpMenus` logs any open menu's tree as `bDumpHudMovie` does.
+
+Third, four pieces with defaults, not in the repo's `sPieces`. The workshop movie (1304 by 736 viewport, visible frame 0 −1 to 1280 721)
+holds everything under `WorkshopBase_mc`; the hints are `ButtonBarMenu`'s `ButtonBarHolder_mc` (415 652 450 32 with four hints), a menu
+other modes use too, hence `sWithMenu=WorkshopMenu`.
+
+| Piece | Hand | Elements | Box in the layer, `wu7` |
+|---|---|---|---|
+| `WorkshopStats` | left | the eight `HappyBarBackground*_mc` and `Happiness*Base_mc` | 20 26 1255 38 |
+| `WorkshopRow` | left | `DisplayPathBase_mc`, `RowBrackets_mc`, `SelectionBracket_mc`, `BuiltItemCountText_mc` | 41 520 1221 125 |
+| `WorkshopItem` | right | `ItemNameBase_mc`, `RequirementsBase_mc`, `IconCardBase_mc`, `PerkPanel0_mc` | 638 132 603 401 |
+| `WorkshopHints` | right | `ButtonBarHolder_mc` | follows the bar |
+
+Units are 0.00025 m, half the HUD's, as the parts are wide: the row is 30 cm across. Overlapping pieces both show what they share. `wu6`
+had `PerkPanel1_mc` (823 375 193 184) in `WorkshopItem`; it reaches the path, and "WOOD > PREFABS" showed on the right hand too. Without it
+(`wu7`) that's gone, and the second perk panel stays in front when an item wants two perks. `RequirementsBase_mc` moves between y 164
+and 229, so the item's box still meets the row's padding by 13 pixels, with nothing drawn there in `wu7`. With `[UI] sModelLayerMenus` the
+row carries the models (`wu6`, left hand). Nothing of the workshop is left in front of the eyes in `wu6` or `wu7`.
+
+Untested: every mount on a headset (the fake hands aim 40° up), whether 0.25 mm a unit reads, `DescriptionBase_mc` (413 60 454 68, hidden
+in every dump, so it stays in front if it shows), and the two-perk layout.
+
 **The crosshair (`[UI] bHideCrosshair`, 2026-11-06, the user: "Occasionally, the game's crosshair shows").** The `Crosshair` piece cut its rectangle from the
 overlay, read four times a second, so a crosshair that moved or grew between readings, or came with a menu on the panel, showed: a small green dot, also in the
 user's F10s. Now the game draws none: its own Display switch, a pref named plain `bCrosshairEnabled` with no section (`bCrosshairEnabled:Main` isn't found;

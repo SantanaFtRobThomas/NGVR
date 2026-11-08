@@ -365,6 +365,8 @@ namespace ngvr
         {
             std::string name;
             std::vector<std::string> elements;   // display objects under the movie's root
+            std::string menu = "HUDMenu";       // the menu whose movie has them
+            std::string withMenu;                // a menu that must be open too, or the piece cuts nothing; empty: none
             std::string on = "left";             // left, right, head, target (beside what you'd activate), hide, or overlay (stays with the rest)
             std::string shownBy;                 // an element whose showing the piece follows: only while it shows, or with ! first only while it doesn't
             std::vector<std::string> alwaysOn;   // of these elements, the ones kept showing when the game would fade them out

@@ -24,14 +24,46 @@ namespace ngvr::handhud
             return 0;
         }
 
-        bool MovieOf(Scaleform::GFx::Movie*& a_movie)
+        bool MenuOpen(const std::string& a_menu)
         {
             auto* ui = RE::UI::GetSingleton();
-            static const RE::BSFixedString hudName("HUDMenu");
-            auto menu = ui ? ui->GetMenu(hudName) : nullptr;
-            a_movie = menu ? menu->uiMovie.get() : nullptr;
-            return a_movie != nullptr;
+            const RE::BSFixedString name(a_menu);
+            return ui && ui->GetMenuOpen(name);
         }
+
+        bool IsHud(const std::string& a_menu) { return _stricmp(a_menu.c_str(), "HUDMenu") == 0; }
+
+        // On the UI thread, for one reading: each piece's menu's movie, looked up once, with its root and how its stage maps to the layer.
+        // A menu that isn't open has no movie, and its pieces cut nothing.
+        struct MenuMovie
+        {
+            Scaleform::Ptr<RE::IMenu> menu;   // keeps the menu, and so its movie, for the reading
+            Scaleform::GFx::Movie* movie = nullptr;
+            GV root;
+            StageMap map{};
+        };
+        struct Movies
+        {
+            std::map<std::string, MenuMovie> byName;
+            MenuMovie& Of(const std::string& a_menu)
+            {
+                auto [it, fresh] = byName.try_emplace(a_menu);
+                if (!fresh) return it->second;
+                auto& m = it->second;
+                auto* ui = RE::UI::GetSingleton();
+                const RE::BSFixedString name(a_menu);
+                if (ui && ui->GetMenuOpen(name)) m.menu = ui->GetMenu(name);
+                m.movie = m.menu ? m.menu->uiMovie.get() : nullptr;
+                if (m.movie && (!m.movie->GetVariable(&m.root, "root") || !m.root.IsObject())) m.movie = nullptr;
+                if (m.movie) {
+                    Scaleform::GFx::Viewport vp;
+                    m.movie->GetViewport(&vp);
+                    const auto vis = m.movie->GetVisibleFrameRect();
+                    m.map = StageMap{ vis.x1, vis.y1, vis.x2, vis.y2, static_cast<float>(vp.left), static_cast<float>(vp.top), static_cast<float>(vp.width), static_cast<float>(vp.height) };
+                }
+                return m;
+            }
+        };
 
         struct PieceState
         {
@@ -46,7 +78,7 @@ namespace ngvr::handhud
         std::mutex              g_mutex;
         std::vector<PieceState> g_pieces;
         std::atomic<bool>       g_asked{ false };
-        std::vector<char>       g_shownWas;            // UI thread: each piece's sShownBy as the last reading found it (1 cut, 0 not)
+        std::vector<char>       g_shownWas;            // UI thread: whether each piece cut at the last reading (1 cut, 0 not), as Cuts has it
         int                     g_coveredWas = -1;     // UI thread: whether a [HandHud] sCoveringMenus menu was open at the last reading (-1 none yet)
         std::chrono::steady_clock::time_point g_nextAsk{}, g_lastDraw{};
         ID3D11Texture2D*        g_piecesTex = nullptr;
@@ -87,17 +119,36 @@ namespace ngvr::handhud
             return false;
         }
 
-        // On the UI thread, between readings: whether any piece's sShownBy, or a covering menu, has changed since the last, so the next reading
-        // comes at once. The quick container's list took up to fRefreshSeconds to move off the overlay, and the user saw the old cut flash up.
+        // In power armor the HUD is another movie laid out its own way: all of it stays on the overlay.
+        bool OtherHud()
+        {
+            static const std::string armorHud("PowerArmorHUDMenu");
+            return MenuOpen(armorHud);
+        }
+
+        // On the UI thread: whether a piece cuts at all now. Its menu is open, and its sWithMenu, and its sShownBy is met. The HUD's own pieces
+        // also cut nothing under a covering menu or in power armor.
+        bool Cuts(const Settings::HudPiece& a_piece, Movies& a_movies, bool a_covered, bool a_otherHud)
+        {
+            if (IsHud(a_piece.menu) && (a_covered || a_otherHud)) return false;
+            if (!a_piece.withMenu.empty() && !MenuOpen(a_piece.withMenu)) return false;
+            auto* movie = a_movies.Of(a_piece.menu).movie;
+            return movie && (a_piece.shownBy.empty() || ShownBy(movie, a_piece.shownBy));
+        }
+
+        // On the UI thread, between readings: whether any piece has started or stopped cutting since the last, by its sShownBy or its menus, or a
+        // covering menu has opened or closed, so the next reading comes at once. The quick container's list took up to fRefreshSeconds to move
+        // off the overlay, and the user saw the old cut flash up.
         bool ShownByChanged()
         {
             const auto& s = GetSettings();
-            if ((Covered() ? 1 : 0) != g_coveredWas) return true;
-            Scaleform::GFx::Movie* movie = nullptr;
-            if (!MovieOf(movie)) return false;
+            const bool covered = Covered();
+            if ((covered ? 1 : 0) != g_coveredWas) return true;
             if (g_shownWas.size() != s.hudPieces.size()) return true;
+            Movies movies;
+            const bool otherHud = OtherHud();
             for (std::size_t i = 0; i < s.hudPieces.size(); ++i)
-                if (!s.hudPieces[i].shownBy.empty() && (ShownBy(movie, s.hudPieces[i].shownBy) ? 1 : 0) != g_shownWas[i]) return true;
+                if ((Cuts(s.hudPieces[i], movies, covered, otherHud) ? 1 : 0) != g_shownWas[i]) return true;
             return false;
         }
 
@@ -105,19 +156,14 @@ namespace ngvr::handhud
         void ReadBounds()
         {
             const auto& s = GetSettings();
-            Scaleform::GFx::Movie* movie = nullptr;
-            GV root;
-            if (!MovieOf(movie) || !movie->GetVariable(&root, "root") || !root.IsObject()) return;
-            Scaleform::GFx::Viewport vp;
-            movie->GetViewport(&vp);
-            const auto vis = movie->GetVisibleFrameRect();
-            const StageMap map{ vis.x1, vis.y1, vis.x2, vis.y2, static_cast<float>(vp.left), static_cast<float>(vp.top), static_cast<float>(vp.width), static_cast<float>(vp.height) };
+            Movies movies;
+            auto* hud = movies.Of("HUDMenu").movie;
             // The game fills HP's bar at the first change in health, as it fades in, so it's empty on a hand until then.
-            if (s.handHudFillHealth) {
+            if (hud && s.handHudFillHealth) {
                 GV bar, percent;
                 auto* player = RE::PlayerCharacter::GetSingleton();
                 auto* avs = RE::ActorValue::GetSingleton();
-                if (player && avs && avs->health && movie->GetVariable(&bar, "root.LeftMeters_mc.HPMeter_mc.MeterBar_mc") && bar.IsObject() && bar.GetMember("Percent", &percent) && Num(percent) <= 0) {
+                if (player && avs && avs->health && hud->GetVariable(&bar, "root.LeftMeters_mc.HPMeter_mc.MeterBar_mc") && bar.IsObject() && bar.GetMember("Percent", &percent) && Num(percent) <= 0) {
                     const float max = player->GetPermanentActorValue(*avs->health);
                     const float now = player->GetActorValue(*avs->health);
                     if (max > 0 && now > 0) {
@@ -127,29 +173,32 @@ namespace ngvr::handhud
                     }
                 }
             }
-            if (s.logActivate) {
+            if (hud && s.logActivate) {
                 GV name, text;
                 static std::string s_was = "?";
                 std::string now;
-                if (movie->GetVariable(&name, "root.CenterGroup_mc.RolloverWidget_mc.RolloverName_tf") && name.IsObject() && name.GetMember("text", &text) && text.IsString()) now = text.GetString();
+                if (hud->GetVariable(&name, "root.CenterGroup_mc.RolloverWidget_mc.RolloverName_tf") && name.IsObject() && name.GetMember("text", &text) && text.IsString()) now = text.GetString();
                 if (now != s_was) { s_was = now; REX::INFO("hand HUD: the prompt says '{}'", now); }
             }
             std::vector<PieceState> fresh(s.hudPieces.size());
-            g_shownWas.assign(s.hudPieces.size(), 1);
-            // In power armor the HUD is another movie laid out its own way: all of it stays on the overlay.
-            static const RE::BSFixedString armorHud("PowerArmorHUDMenu");
-            auto* ui = RE::UI::GetSingleton();
-            const bool otherHud = ui && ui->GetMenuOpen(armorHud);
+            g_shownWas.assign(s.hudPieces.size(), 0);
+            const bool otherHud = OtherHud();
             // A covering menu, the workshop's, draws where the HUD's pieces are: they'd cut its BUILD and CANCEL hints out for a hand (run wq14).
             const bool covered = Covered();
             if ((covered ? 1 : 0) != g_coveredWas) {
                 if (g_coveredWas >= 0) REX::INFO("hand HUD: {}", covered ? "a covering menu is open: the HUD's pieces cut nothing" : "no covering menu open: the HUD's pieces cut again");
                 g_coveredWas = covered ? 1 : 0;
             }
-            for (std::size_t i = 0; i < s.hudPieces.size() && !otherHud && !covered; ++i) {
+            for (std::size_t i = 0; i < s.hudPieces.size(); ++i) {
                 const auto& piece = s.hudPieces[i];
-                // sShownBy: only while that element shows (or, with !, while it doesn't). Otherwise nothing is cut, so the pieces round it keep theirs.
-                if (!piece.shownBy.empty() && !ShownBy(movie, piece.shownBy)) { g_shownWas[i] = 0; continue; }
+                // sShownBy: only while that element shows (or, with !, while it doesn't), and only while the piece's menus are open. Otherwise
+                // nothing is cut, so the pieces round it keep theirs.
+                if (!Cuts(piece, movies, covered, otherHud)) continue;
+                g_shownWas[i] = 1;
+                auto& m = movies.Of(piece.menu);
+                auto* movie = m.movie;
+                auto& root = m.root;
+                const auto& map = m.map;
                 for (const auto& element : piece.alwaysOn) {
                     GV v, on(true), solid(1.0);
                     const std::string path = "root." + element;
@@ -171,15 +220,20 @@ namespace ngvr::handhud
                 fresh[i].stage = Padded(u, pad);
                 fresh[i].pixels = Clipped(ToPixels(fresh[i].stage, map), map.left + map.width, map.top + map.height);
             }
-            static bool s_logged = false;
+            // Each piece's place, the first time it's found.
+            static std::vector<char> s_logged;
+            s_logged.resize(fresh.size());
             std::scoped_lock l(g_mutex);
             g_pieces.resize(fresh.size());
             for (std::size_t i = 0; i < fresh.size(); ++i) {
                 g_pieces[i].stage = fresh[i].stage;
                 g_pieces[i].pixels = fresh[i].pixels;
-                if (!s_logged) REX::INFO("hand HUD: {} is at ({:.0f} {:.0f} {:.0f} {:.0f}) in the layer, on {}", s.hudPieces[i].name, fresh[i].pixels.x, fresh[i].pixels.y, fresh[i].pixels.w, fresh[i].pixels.h, s.hudPieces[i].on);
+                if (!s_logged[i] && !Empty(fresh[i].pixels)) {
+                    s_logged[i] = 1;
+                    REX::INFO("hand HUD: {} is at ({:.0f} {:.0f} {:.0f} {:.0f}) in the layer, from {}, on {}", s.hudPieces[i].name, fresh[i].pixels.x, fresh[i].pixels.y, fresh[i].pixels.w, fresh[i].pixels.h,
+                        s.hudPieces[i].menu, s.hudPieces[i].on);
+                }
             }
-            s_logged = true;
         }
 
         math::Mat3 MatOf(const Pose& a_p)
@@ -226,12 +280,13 @@ namespace ngvr::handhud
             task->AddUITask([] { ReadBounds(); g_asked = false; });
             return;
         }
-        const bool anyShownBy = std::ranges::any_of(s.hudPieces, [](const auto& a_piece) { return !a_piece.shownBy.empty(); });
-        if (!anyShownBy && s.handHudCovering.empty()) { g_asked = false; return; }
+        // Between readings, only what can start or stop a piece cutting is looked at: sShownBy, a piece's menus, a covering menu.
+        const bool anyChange = std::ranges::any_of(s.hudPieces, [](const auto& a_piece) { return !a_piece.shownBy.empty() || !a_piece.withMenu.empty() || !IsHud(a_piece.menu); });
+        if (!anyChange && s.handHudCovering.empty()) { g_asked = false; return; }
         task->AddUITask([] {
             if (ShownByChanged()) {
                 static int s_said = 0;
-                if (s_said++ < 10) REX::INFO("hand HUD: a piece's sShownBy or a covering menu changed; reading now");
+                if (s_said++ < 10) REX::INFO("hand HUD: a piece's sShownBy or menus, or a covering menu, changed; reading now");
                 ReadBounds();
             }
             g_asked = false;

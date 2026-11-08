@@ -510,7 +510,15 @@ namespace ngvr
             s.handHudTargetTilt = r.getBool("HandHud", "bTargetFacesEyes", s.handHudTargetTilt);
             s.handHudCovering = stringList(r.getString("HandHud", "sCoveringMenus", "WorkshopMenu"));
             s.handHudTargetNearest = r.getFloat("HandHud", "fTargetNearestMetres", s.handHudTargetNearest);
-            struct PieceDefault { const char* name; const char* elements; const char* on; const char* mount; float unit; const char* shownBy; float width; };
+            struct PieceDefault { const char* name; const char* elements; const char* on; const char* mount; float unit; const char* shownBy; float width; const char* menu = "HUDMenu"; const char* withMenu = ""; };
+            // The workshop's parts, cut from its own movie, and its hints from the button bar's while the workshop is open. Not in sPieces by
+            // default. Left: the settlement's figures and the item row with its path, as FO4VR's left wand. Right: the item and what it needs,
+            // and the hints, as its right. The units halve the HUD's, as the workshop's parts are wide. Mounts untried on a headset.
+            static constexpr const char* kWorkshopStats = "WorkshopBase_mc.HappyBarBackground1_mc,WorkshopBase_mc.HappyBarBackground2_mc,WorkshopBase_mc.HappyBarBackground3_mc,"
+                "WorkshopBase_mc.HappyBarBackground4_mc,WorkshopBase_mc.HappyBarBackground5_mc,WorkshopBase_mc.HappyBarBackground6_mc,WorkshopBase_mc.HappyBarBackground7_mc,"
+                "WorkshopBase_mc.HappyBarBackground8_mc,WorkshopBase_mc.HappinessPeopleBase_mc,WorkshopBase_mc.HappinessFoodBase_mc,WorkshopBase_mc.HappinessWaterBase_mc,"
+                "WorkshopBase_mc.HappinessPowerBase_mc,WorkshopBase_mc.HappinessSafetyBase_mc,WorkshopBase_mc.HappinessBedsBase_mc,WorkshopBase_mc.HappinessHappyBase_mc,"
+                "WorkshopBase_mc.HappinessSizeBase_mc";
             static constexpr PieceDefault kPieces[]{
                 { "Health", "LeftMeters_mc.HPMeter_mc,LeftMeters_mc.RadsMeter_mc", "left", "0,0.08,0.07,-70,0,0", 0, "", 0 },
                 { "Compass", "BottomCenterGroup_mc.CompassWidget_mc", "left", "0,0.068,0.103,-70,0,0", 0.00035f, "", 0 },
@@ -519,6 +527,12 @@ namespace ngvr
                 { "Loot", "CenterGroup_mc.QuickContainerWidget_mc,CenterGroup_mc.RolloverWidget_mc", "target", "0.25,0.1,0.5,0,0,0", 0, "CenterGroup_mc.QuickContainerWidget_mc", 0.4f },
                 { "Info", "CenterGroup_mc.RolloverWidget_mc", "right", "0,0.104,0.003,-70,0,0", 0, "!CenterGroup_mc.QuickContainerWidget_mc", 0 },
                 { "Crosshair", "CenterGroup_mc.HUDCrosshair_mc", "hide", "0,0,0,0,0,0", 0, "", 0 },
+                { "WorkshopStats", kWorkshopStats, "left", "0,0.089,0.047,-70,0,0", 0.00025f, "", 0, "WorkshopMenu" },
+                { "WorkshopRow", "WorkshopBase_mc.DisplayPathBase_mc,WorkshopBase_mc.RowBrackets_mc,WorkshopBase_mc.SelectionBracket_mc,WorkshopBase_mc.BuiltItemCountText_mc",
+                    "left", "0,0.08,0.07,-70,0,0", 0.00025f, "", 0, "WorkshopMenu" },
+                { "WorkshopItem", "WorkshopBase_mc.ItemNameBase_mc,WorkshopBase_mc.RequirementsBase_mc,WorkshopBase_mc.IconCardBase_mc,WorkshopBase_mc.PerkPanel0_mc",
+                    "right", "0,0.08,0.07,-70,0,0", 0.00025f, "", 0, "WorkshopMenu" },
+                { "WorkshopHints", "ButtonBarHolder_mc", "right", "0,0.059,0.129,-70,0,0", 0.00025f, "", 0, "ButtonBarMenu", "WorkshopMenu" },
             };
             s.hudPieces.clear();
             for (const auto& name : stringList(r.getString("HandHud", "sPieces", "Health,Compass,ActionPoints,Ammo,Loot,Info,Crosshair"))) {
@@ -528,6 +542,8 @@ namespace ngvr
                 Settings::HudPiece piece;
                 piece.name = name;
                 piece.elements = stringList(r.getString(section, "sElements", def ? def->elements : ""));
+                piece.menu = r.getString(section, "sMenu", def ? def->menu : "HUDMenu");
+                piece.withMenu = r.getString(section, "sWithMenu", def ? def->withMenu : "");
                 piece.on = r.getString(section, "sOn", def ? def->on : "overlay");
                 piece.shownBy = r.getString(section, "sShownBy", def ? def->shownBy : "");
                 floatsInto(r.getString(section, "sMount", def ? def->mount : "0,0,0,0,0,0"), piece.mount, 6);
