@@ -486,7 +486,9 @@ infinitely far away. `[Stereo] bFirstPersonPerEye` adds the eye offset to those 
 **Its motion vectors (`[Stereo] bFirstPersonHistory`, off in the repo, on in the user's INI since 2026-11-08).** `NiAVObject::UpdateWorldData`
 (vtable slot 52, 0x1416c8ac0) copies `world` (+0x70) into `previousWorld` (+0xc0) on every call. ROCK's `HeldScenePresentationPolicy.h`
 says the same. NGVR updates `firstPerson3D` two or three more times a frame after the game: the skeleton under the head, then the hands and
-gun, then the arms on the body. So by the render, the gun's and gun hand's `previousWorld` is where they already are. With the setting on,
+gun, then the arms on the body. By the render, the gun's and gun hand's `previousWorld` is where they already are. Not every node is caught:
+14 of 139 had `previousWorld` equal to `world` at the left eye's render in fpm5, and those include the gun and the hand that holds it. The
+still Pip-Boy's `previousWorld` was somewhere else entirely, 40 px away on screen. With the setting on,
 before each eye renders, every node under `firstPerson3D` gets back the `world` it had when that eye last drew it. A node seen for the first
 time keeps `previousWorld = world`. Found from the user's F10 of 2026-11-08 12:04, which shows smear lines along the bottom of the right
 eye's laser pistol grip.
@@ -502,7 +504,11 @@ Tests: Sanctuary, DLSS on, the head still, the right controller swaying in yaw (
 | fpm4 | 25 deg | 0 | 0 while moving; the forearm moves | 40 px false | 15%, 25% |
 | fpm5 | 25 deg | 1 | barrel one way, elbow the other, grip near 0 | 0 | 1%, 12.5% (the forearm) |
 
-- Borrowing on in the fpm runs. The Pip-Boy is in depth and motion but not in the colour DLSS gets, so its false vectors dragged whatever
+- Both eyes draw the same first person: in fpm6, 0 of 137 nodes moved between the left eye's render and the right's. Matched pieces of
+  gun and forearm (`shots/work/fpmatch.py`, 24 px blocks of the right eye found in the left by colour) move alike: in fpm5, -6.3 against
+  -6.9 px on the gun, 8.4 to 10.6 against 7.3 to 10.0 on the forearm. The right eye's larger share over 20 px is its view taking in more
+  of the fast-moving forearm.
+- Borrowing on in the fpm runs. It isn't what streaked the grip: the grip is inside the first person's zone, which the right eye draws itself. The Pip-Boy is in depth and motion but not in the colour DLSS gets, so its false vectors dragged whatever
   was under it.
 - Not shown: any change in the finished picture. `shots/work/ghost.py` compares each eye's output with its own input around the first
   person. It read the same with the fix on and off, at both sways: 1.55 and 1.48 against 1.55 and 1.49 at 25 degrees. One frame isn't enough,

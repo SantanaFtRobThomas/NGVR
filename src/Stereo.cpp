@@ -200,8 +200,8 @@ namespace ngvr
         // [Stereo] bFirstPersonHistory. A node's update (NiAVObject::UpdateWorldData, 0x1416c8ac0 in 1.11.240: world at +0x70 copied to
         // previousWorld at +0xc0 first; ROCK's HeldScenePresentationPolicy.h says the same) makes what it was this frame its "last frame".
         // NGVR updates the first person again after the game, two or three times a frame (the skeleton under the head, the hands and gun,
-        // the arms on the body), so by the render a moving gun's previousWorld is where it already is: its motion vectors read 0, and DLSS
-        // left its old picture behind, streaks on its edges. So before each eye renders, every node in the first person gets back where
+        // the arms on the body), so by the render a moving gun's previousWorld is where it already is: its motion vectors read 0, which
+        // DLSS takes for a gun standing still. The still Pip-Boy's read 40 px. So before each eye renders, every node in the first person gets back where
         // it was when that eye last drew it. A node new this frame keeps previousWorld = world: no motion.
         struct NodeHistory { std::unordered_map<const RE::NiAVObject*, RE::NiTransform> last, now; };
         NodeHistory g_fpHistory[2];
@@ -220,11 +220,15 @@ namespace ngvr
             h.now.clear();
             auto* const player = RE::PlayerCharacter::GetSingleton();
             auto* const fp = player ? player->firstPerson3D.get() : nullptr;
-            std::size_t nodes = 0, stale = 0, moved = 0;
+            std::size_t nodes = 0, stale = 0, moved = 0, sinceLeft = 0;
             if (fp) {
                 ForEachNode(fp, [&](RE::NiAVObject* a_node) {
                     ++nodes;
                     stale += SameTransform(a_node->previousWorld, a_node->world);
+                    if (a_eye == 1) {   // the left eye's of this frame, as it drew them: anything that moves the first person between the eyes
+                        const auto left = g_fpHistory[0].last.find(a_node);
+                        sinceLeft += left != g_fpHistory[0].last.end() && !SameTransform(left->second, a_node->world);
+                    }
                     const auto it = h.last.find(a_node);
                     a_node->previousWorld = it != h.last.end() ? it->second : a_node->world;
                     moved += !SameTransform(a_node->previousWorld, a_node->world);
@@ -235,7 +239,8 @@ namespace ngvr
             static bool s_said = false;
             if (!s_said || (g_dumpPending && GetSettings().dumpDepth)) {
                 s_said = true;
-                REX::INFO("stereo: eye {}'s first person: {} nodes, {} of them already updated to where they're drawn, {} moved since the eye last drew them", a_eye, nodes, stale, moved);
+                REX::INFO("stereo: eye {}'s first person: {} nodes, {} with previousWorld at where they're drawn, {} moved since the eye last drew them{}", a_eye, nodes, stale, moved,
+                    a_eye == 1 ? std::format(", {} moved since the left eye drew them", sinceLeft) : std::string{});
             }
         }
 
