@@ -483,6 +483,34 @@ The arms and weapon are not drawn in world coordinates. `firstPerson3D` sits nea
 So the per-eye move of the camera root never reached them: 0 px between the eyes, against the 151 px that 64 mm should give at 27 units. They looked
 infinitely far away. `[Stereo] bFirstPersonPerEye` adds the eye offset to those floats; measured 151 px after.
 
+**Its motion vectors (`[Stereo] bFirstPersonHistory`, off in the repo, on in the user's INI since 2026-11-08).** `NiAVObject::UpdateWorldData`
+(vtable slot 52, 0x1416c8ac0) copies `world` (+0x70) into `previousWorld` (+0xc0) on every call. ROCK's `HeldScenePresentationPolicy.h`
+says the same. NGVR updates `firstPerson3D` two or three more times a frame after the game: the skeleton under the head, then the hands and
+gun, then the arms on the body. So by the render, the gun's and gun hand's `previousWorld` is where they already are. With the setting on,
+before each eye renders, every node under `firstPerson3D` gets back the `world` it had when that eye last drew it. A node seen for the first
+time keeps `previousWorld = world`. Found from the user's F10 of 2026-11-08 12:04, which shows smear lines along the bottom of the right
+eye's laser pistol grip.
+
+Tests: Sanctuary, DLSS on, the head still, the right controller swaying in yaw (`shots/work/fpm.sh`, `SWAY` degrees, 0.8 s cycle), dump at
+24 s, with the yaw passing 0 at its fastest. Measured on the motion target DLSS reads (`shots/work/fpmv2.py` colours it):
+
+| Run | Sway | bFirstPersonHistory | Gun and gun hand | Pip-Boy, still on the left wrist | First person over 20 px |
+|---|---|---|---|---|---|
+| fp1 | none | 0 | 0 | 40 px false, both eyes | 14 to 16% |
+| fpm1, fpm3 | 6 deg | 0 | 0 while moving | 40 px false | 13 to 15% |
+| fpm2 | 6 deg | 1 | moving, both eyes alike | 0 | 0% |
+| fpm4 | 25 deg | 0 | 0 while moving; the forearm moves | 40 px false | 15%, 25% |
+| fpm5 | 25 deg | 1 | barrel one way, elbow the other, grip near 0 | 0 | 1%, 12.5% (the forearm) |
+
+- Borrowing on in the fpm runs. The Pip-Boy is in depth and motion but not in the colour DLSS gets, so its false vectors dragged whatever
+  was under it.
+- Not shown: any change in the finished picture. `shots/work/ghost.py` compares each eye's output with its own input around the first
+  person. It read the same with the fix on and off, at both sways: 1.55 and 1.48 against 1.55 and 1.49 at 25 degrees. One frame isn't enough,
+  the HUD and the tone mapping swamp it, and `additem` draws a different Hunting Rifle variant each run. Whether this was the streak is for
+  the user to see in the headset.
+- Cost: 81 to 139 nodes a frame, two hash maps.
+- The third-person body is updated several times a frame in `Body.cpp` too, so it likely has the same fault. Not measured.
+
 First-person space plus the player's location is world space. 0x140c33365 writes the player's location into the globals at 0x1434484e0 (2703465)
 and the launch code at 0x140e43059 adds them to the fire node's position.
 

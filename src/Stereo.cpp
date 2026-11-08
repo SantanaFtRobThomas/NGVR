@@ -1,5 +1,8 @@
+#include <cstring>
+#include <functional>
 #include <map>
 #include <set>
+#include <unordered_map>
 #include "Stereo.h"
 #include "Dlss.h"
 #include "GpuTimer.h"
@@ -193,6 +196,48 @@ namespace ngvr
         void NotePass(ID3D11DeviceContext* a_ctx, bool a_dispatch);
         void LogPasses();
         bool g_dumpPending = false;   // the dump frame ([Debug] iDumpFrame and the like), from the world render's start to the Present that writes it
+
+        // [Stereo] bFirstPersonHistory. A node's update (NiAVObject::UpdateWorldData, 0x1416c8ac0 in 1.11.240: world at +0x70 copied to
+        // previousWorld at +0xc0 first; ROCK's HeldScenePresentationPolicy.h says the same) makes what it was this frame its "last frame".
+        // NGVR updates the first person again after the game, two or three times a frame (the skeleton under the head, the hands and gun,
+        // the arms on the body), so by the render a moving gun's previousWorld is where it already is: its motion vectors read 0, and DLSS
+        // left its old picture behind, streaks on its edges. So before each eye renders, every node in the first person gets back where
+        // it was when that eye last drew it. A node new this frame keeps previousWorld = world: no motion.
+        struct NodeHistory { std::unordered_map<const RE::NiAVObject*, RE::NiTransform> last, now; };
+        NodeHistory g_fpHistory[2];
+        void ForEachNode(RE::NiAVObject* a_object, const std::function<void(RE::NiAVObject*)>& a_fn)
+        {
+            a_fn(a_object);
+            if (auto* const node = a_object->IsNode()) {
+                for (auto& child : node->children) { if (child) ForEachNode(child.get(), a_fn); }
+            }
+        }
+        bool SameTransform(const RE::NiTransform& a, const RE::NiTransform& b) { return std::memcmp(&a, &b, sizeof a) == 0; }
+        void KeepFirstPersonHistory(int a_eye)
+        {
+            if (a_eye < 0) { for (auto& h : g_fpHistory) { h.last.clear(); h.now.clear(); } return; }
+            auto& h = g_fpHistory[a_eye];
+            h.now.clear();
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            auto* const fp = player ? player->firstPerson3D.get() : nullptr;
+            std::size_t nodes = 0, stale = 0, moved = 0;
+            if (fp) {
+                ForEachNode(fp, [&](RE::NiAVObject* a_node) {
+                    ++nodes;
+                    stale += SameTransform(a_node->previousWorld, a_node->world);
+                    const auto it = h.last.find(a_node);
+                    a_node->previousWorld = it != h.last.end() ? it->second : a_node->world;
+                    moved += !SameTransform(a_node->previousWorld, a_node->world);
+                    h.now.emplace(a_node, a_node->world);
+                });
+            }
+            std::swap(h.last, h.now);
+            static bool s_said = false;
+            if (!s_said || (g_dumpPending && GetSettings().dumpDepth)) {
+                s_said = true;
+                REX::INFO("stereo: eye {}'s first person: {} nodes, {} of them already updated to where they're drawn, {} moved since the eye last drew them", a_eye, nodes, stale, moved);
+            }
+        }
 
         // The renderer's cache of camera data, the entry for a camera: BSGraphics::State+0x140, 0x250 each, camera at +0x238, jitter flag at +0x240.
         char* CameraEntry(const RE::NiCamera* a_camera, bool a_jitter)
@@ -1139,6 +1184,7 @@ namespace ngvr
             WatchInventory();
             ApplyPrecullMode(g_stereoFrame);
             if (!g_stereoFrame) {
+                KeepFirstPersonHistory(-1);
                 (*g_renderHook)();
                 CopyBackBufferTo(g_world, g_worldValid);
                 return;
@@ -1168,6 +1214,7 @@ namespace ngvr
             if (useDlss) SetEyeJitter(0, eyeW, eyeH);
             g_shareSunShadows = s.sunShadowsOnce;
             std::ranges::fill(g_sunMap.saved, false);
+            if (s.firstPersonHistory) KeepFirstPersonHistory(0);
             TraceLightFlag("before", "the left eye's render");
             (*g_renderHook)();
             TraceLightFlag("after", "the left eye's render");
@@ -1219,6 +1266,7 @@ namespace ngvr
             g_maskClears = 0;
             g_passTrace = g_passHooked && g_worldFrames == 600;
             g_passStage = nullptr;
+            if (s.firstPersonHistory) KeepFirstPersonHistory(1);
             TraceLightFlag("before", "the right eye's render");
             (*g_renderHook)();
             TraceLightFlag("after", "the right eye's render");

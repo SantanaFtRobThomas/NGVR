@@ -750,6 +750,7 @@ namespace ngvr
             s.dlssJitterSignY = r.getFloat("DLSS", "fJitterSignY", s.dlssJitterSignY);
             s.dlssResetDistance = r.getFloat("DLSS", "fResetDistance", s.dlssResetDistance);
             s.perEyeTemporal = r.getBool("Stereo", "bPerEyeTemporal", s.perEyeTemporal);
+            s.firstPersonHistory = r.getBool("Stereo", "bFirstPersonHistory", s.firstPersonHistory);
             s.startupCommands = r.getString("Debug", "sStartupCommands", s.startupCommands);
             s.startupDelayFrames = r.getInt("Debug", "iStartupDelayFrames", s.startupDelayFrames);
             s.quitAfterSeconds = r.getFloat("Debug", "fQuitAfterSeconds", s.quitAfterSeconds);
