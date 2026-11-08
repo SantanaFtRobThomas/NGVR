@@ -4,6 +4,10 @@
 // The arm solve follows the idea in FRIK's Skeleton::setArms (Fallout 4 VR Body, rollingrock and contributors, GPL-3.0): solve the elbow from the
 // triangle of the two bones, aim each bone's +x at the next joint and spread the wrist's roll down the forearm. NGVR's is simpler and written fresh.
 #include "MathLogic.h"
+#include "ConfigLogic.h"
+#include <array>
+#include <map>
+#include <vector>
 #include <cstdint>
 #include <string_view>
 #include <string>
@@ -287,6 +291,37 @@ namespace ngvr::hands
         char id[16];
         std::snprintf(id, sizeof id, "|%06x", a_localId);
         return key + id;
+    }
+
+    // The keys the saved-grips file's writer makes itself, in lower case (Hands.cpp SaveGrips).
+    inline constexpr std::array<std::string_view, 4> kGripFileKeys{ "sgrip", "smagazine", "sround", "sbreech" };
+
+    // The saved-grips file's other settings, by section in lower case, each line as it was and in the file's order: another tool's keys, such
+    // as magpose's sMagazineRight, sMagazineFingers and sMagazineFingersRight, so the writer puts them back. Lines are read as config::Values
+    // reads them: a comment starts at ';' or '#' at the start or after a space. Comment lines and settings before the first header aren't kept.
+    inline std::map<std::string, std::vector<std::string>> KeptGripFileLines(std::string_view a_text)
+    {
+        std::map<std::string, std::vector<std::string>> kept;
+        std::string section;
+        while (!a_text.empty()) {
+            const auto nl = a_text.find('\n');
+            std::string_view line = a_text.substr(0, nl);
+            a_text.remove_prefix(nl == std::string_view::npos ? a_text.size() : nl + 1);
+            if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+            const std::string_view content = config::trim(line.substr(0, config::CommentStart(line)));
+            if (content.empty()) continue;
+            if (content.front() == '[') {
+                const auto e = content.find(']');
+                if (e != std::string_view::npos) section = config::lower(config::trim(content.substr(1, e - 1)));
+                continue;
+            }
+            const auto eq = content.find('=');
+            if (eq == std::string_view::npos || section.empty()) continue;
+            const std::string key = config::lower(config::trim(content.substr(0, eq)));
+            if (std::find(kGripFileKeys.begin(), kGripFileKeys.end(), key) != kGripFileKeys.end()) continue;
+            kept[section].emplace_back(config::trim(line));
+        }
+        return kept;
     }
 
     // One frame of adjusting. Right stick: pitch and yaw, or with a_alt, roll. Left stick: right and up, or with a_alt, back.

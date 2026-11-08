@@ -157,6 +157,7 @@ namespace ngvr::hands
         std::map<std::string, Grip> g_savedMagazines;   // [Reload] bLearnedHolds: a magazine's hold for each weapon, from the adjust mode
         std::map<std::string, Grip> g_savedRounds;      // and a round's, for a gun loaded a round at a time
         std::map<std::string, std::string> g_savedNames;
+        std::map<std::string, std::vector<std::string>> g_savedOther;   // the file's settings SaveGrips doesn't make, such as magpose's, as written
         std::mutex g_breechMutex;                       // the reload's thread reads g_savedBreeches
         std::map<std::string, std::string> g_savedBreeches;   // [Reload] bLearnBreeches: an opening breech learned from the game's reload, as text
 
@@ -192,12 +193,15 @@ namespace ngvr::hands
             take(".sgrip", g_savedGrips);
             take(".smagazine", g_savedMagazines);
             take(".sround", g_savedRounds);
+            g_savedOther = KeptGripFileLines(text);
             {
                 std::scoped_lock l(g_breechMutex);
                 for (const auto& [key, value] : values.entries)
                     if (key.size() > 8 && key.ends_with(".sbreech") && !value.empty()) g_savedBreeches[key.substr(0, key.size() - 8)] = value;
             }
-            REX::INFO("hands: {} saved grips, {} magazine holds, {} round holds and {} breeches in {}", g_savedGrips.size(), g_savedMagazines.size(), g_savedRounds.size(), g_savedBreeches.size(), path.string());
+            std::size_t other = 0;
+            for (const auto& [key, lines] : g_savedOther) other += lines.size();
+            REX::INFO("hands: {} saved grips, {} magazine holds, {} round holds, {} breeches and {} other settings in {}", g_savedGrips.size(), g_savedMagazines.size(), g_savedRounds.size(), g_savedBreeches.size(), other, path.string());
         }
 
         void SaveGrips()
@@ -215,21 +219,27 @@ namespace ngvr::hands
             out << ";   opener: the node that turns. turn: the axis it turns about, in its own axes, then degrees, as sBreechWeapons reads them.\r\n";
             out << ";   shift: how far its origin moves by then. load: the shapes that come out and go in, comma-separated. ejector and push: a node\r\n";
             out << ";   on the opener that pushes the load out, and how far, in the opener's axes. Edit it, or delete it to learn again.\r\n";
+            out << "; Other settings in a section, such as magpose's sMagazineRight and sMagazineFingers, are written back as they were.\r\n";
             std::scoped_lock breeches(g_breechMutex);
             std::set<std::string> keys;
             for (const auto& [key, grip] : g_savedGrips) keys.insert(key);
             for (const auto& [key, hold] : g_savedMagazines) keys.insert(key);
             for (const auto& [key, hold] : g_savedRounds) keys.insert(key);
             for (const auto& [key, text] : g_savedBreeches) keys.insert(key);
-            for (const auto& key : keys) {
+            for (const auto& [key, lines] : g_savedOther) keys.insert(key);
+            for (const auto& key : keys) {   // its keys are kGripFileKeys (HandLogic.h): a new one goes there too, or it's written twice
                 out << "[" << key << "]\r\n";
                 if (const auto name = g_savedNames.find(key); name != g_savedNames.end() && !name->second.empty()) out << "; " << name->second << "\r\n";
                 if (const auto grip = g_savedGrips.find(key); grip != g_savedGrips.end()) out << "sGrip=" << GripText(grip->second) << "\r\n";
                 if (const auto hold = g_savedMagazines.find(key); hold != g_savedMagazines.end()) out << "sMagazine=" << GripText(hold->second) << "\r\n";
                 if (const auto hold = g_savedRounds.find(key); hold != g_savedRounds.end()) out << "sRound=" << GripText(hold->second) << "\r\n";
                 if (const auto text = g_savedBreeches.find(key); text != g_savedBreeches.end()) out << "sBreech=" << text->second << "\r\n";
+                if (const auto lines = g_savedOther.find(key); lines != g_savedOther.end())
+                    for (const auto& line : lines->second) out << line << "\r\n";
             }
-            REX::INFO("hands: {} saved grips, {} magazine holds, {} round holds and {} breeches written to {}", g_savedGrips.size(), g_savedMagazines.size(), g_savedRounds.size(), g_savedBreeches.size(), path.string());
+            std::size_t other = 0;
+            for (const auto& [key, lines] : g_savedOther) other += lines.size();
+            REX::INFO("hands: {} saved grips, {} magazine holds, {} round holds, {} breeches and {} other settings written to {}", g_savedGrips.size(), g_savedMagazines.size(), g_savedRounds.size(), g_savedBreeches.size(), other, path.string());
         }
 
         // Where the weapon's own node says which form it is, so nothing depends on the layout of the process data.

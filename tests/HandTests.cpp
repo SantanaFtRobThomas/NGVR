@@ -178,6 +178,36 @@ int main()
         const Grip b = AdjustGrip({}, 0, 1, 1, 1, true, 0.5f, 10, 0.1f);
         CHECK(Near(b.roll, 5) && Near(b.back, -0.05f) && Near(b.yaw, 0) && Near(b.pitch, 0) && Near(b.up, 0));
     }
+    // The saved-grips file's settings the writer doesn't make: magpose's keys survive a grip saved in the game.
+    {
+        const char* file =
+            "; NGVR's saved grips\r\n"
+            "stray=1\r\n"
+            "[Fallout4.esm|004822]\r\n"
+            "; 10mm\r\n"
+            "sGrip=1.00,2.00,3.00,0.0100,0.0200,0.0300\r\n"
+            "sMagazine=4.00,5.00,6.00,0.0400,0.0500,0.0600\r\n"
+            "sMagazineRight=7.00,8.00,9.00,0.0700,0.0800,0.0900\r\n"
+            "  SMAGAZINEFINGERS = 0.10,0.20 ; posed in magpose\r\n"
+            "; sMagazineFingersRight=0.5\r\n"
+            "sRound=1,2,3,4,5,6\r\n"
+            "sBreech=CylinderNode|0,1,0,-60\r\n"
+            "\r\n"
+            "[fallout4.esm|0df42e]\r\n"
+            "; Combat Rifle\r\n"
+            "sMagazineFingersRight=0.30\r\n";
+        const auto kept = KeptGripFileLines(file);
+        CHECK(kept.size() == 2);
+        const auto& pistol = kept.at("fallout4.esm|004822");
+        CHECK(pistol.size() == 2);
+        CHECK(pistol[0] == "sMagazineRight=7.00,8.00,9.00,0.0700,0.0800,0.0900");   // in the file's order, without the '\r'
+        CHECK(pistol[1] == "SMAGAZINEFINGERS = 0.10,0.20 ; posed in magpose");     // as written: its case, its comment
+        const auto& rifle = kept.at("fallout4.esm|0df42e");                         // a section with only another tool's key
+        CHECK(rifle.size() == 1 && rifle[0] == "sMagazineFingersRight=0.30");
+        CHECK(KeptGripFileLines("[a|000001]\nsGrip=1,2,3,4,5,6\nsMagazine=1,2,3,4,5,6\n").empty());   // only the writer's own keys
+        CHECK(KeptGripFileLines("").empty());
+        CHECK(KeptGripFileLines("[a|000001]\nx=1").at("a|000001").at(0) == "x=1");   // no line break at the end
+    }
 
     std::printf("hand tests passed\n");
     {
