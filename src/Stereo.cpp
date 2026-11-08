@@ -637,6 +637,29 @@ namespace ngvr
         // from a camera that shares the world camera's rotation and frustum but takes its position from these three floats.
         float* FirstPersonCameraPosition() { return reinterpret_cast<float*>(REL::ID{ 2712911 }.address()); }
 
+        // [Debug] iTraceAfterPause: the world renders after the game unpauses (the Pip-Boy closing, say), a line each, to catch the hands
+        // drawn somewhere else for a moment. Two ways that could happen: the hands not placed that frame, or placed and then moved again before
+        // the eyes draw them. The game sets the first-person camera's floats in Main::OnIdle (ID 2228974, 0x140c3910e) from the first-person
+        // state's position before the render, and ApplyEye replaces them with the head the hands were placed from, or keeps the game's when
+        // they weren't. Its other writer, 0x1401dbdb0, is a static initializer.
+        struct PauseTrace
+        {
+            bool         wasPaused = false;
+            int          left = 0, index = 0;
+            int          cameraState = -1, weaponState = -1;
+            const char*  hands = "";
+            bool         culled = false, handFound = false;
+            float        game[3]{}, drew[3]{};
+            RE::NiPoint3 placed, afterLeft;
+        } g_pauseTrace;
+        RE::NiAVObject* GunHandNode()
+        {
+            auto* const p = RE::PlayerCharacter::GetSingleton();
+            auto* const fp = p ? p->firstPerson3D.get() : nullptr;
+            static const RE::BSFixedString s_right{ "RArm_Hand" }, s_left{ "LArm_Hand" };
+            return fp ? fp->GetObjectByName(GetSettings().gunHand == 0 ? s_left : s_right) : nullptr;
+        }
+
         // [Debug] bDumpFirstPersonTree: the first-person skeleton, a line per node.
         void LogTree(RE::NiAVObject* a_obj, int a_depth)
         {
@@ -1179,6 +1202,18 @@ namespace ngvr
             g_pollsAtWorldStart = InputPollCount();
             g_cameraUpdatesAtWorldStart = CameraUpdateCount();
             g_renderFrame = GetLatestFrame();
+            auto& pt = g_pauseTrace;
+            if (s.traceAfterPause > 0) {
+                auto* const ui = RE::UI::GetSingleton();
+                const bool paused = ui && ui->GameIsPaused();
+                if (pt.wasPaused && !paused) {
+                    pt.left = s.traceAfterPause;
+                    pt.index = 0;
+                    REX::INFO("trace after pause: the game unpaused at world render {}", g_worldFrames);
+                }
+                pt.wasPaused = paused;
+                if (pt.left > 0) std::copy_n(FirstPersonCameraPosition(), 3, pt.game);
+            }
             if (g_stereoFrame) {
                 PlaceCameraFromNewestPose();
                 hands::Update(g_renderFrame);
@@ -1220,9 +1255,24 @@ namespace ngvr
             g_shareSunShadows = s.sunShadowsOnce;
             std::ranges::fill(g_sunMap.saved, false);
             if (s.firstPersonHistory) KeepFirstPersonHistory(0);
+            if (pt.left > 0) {
+                auto* const cam = RE::PlayerCamera::GetSingleton();
+                auto* const p = RE::PlayerCharacter::GetSingleton();
+                pt.cameraState = cam && cam->currentState ? static_cast<int>(cam->currentState->id.get()) : -1;
+                pt.weaponState = p ? static_cast<int>(p->weaponState) : -1;
+                pt.hands = hands::UpdateExit();
+                auto* const fp = p ? p->firstPerson3D.get() : nullptr;
+                pt.culled = fp && fp->GetAppCulled();
+                auto* const hand = GunHandNode();
+                pt.handFound = hand != nullptr;
+                if (hand) pt.placed = hand->world.translate;
+                std::copy_n(FirstPersonCameraPosition(), 3, pt.drew);
+            }
             TraceLightFlag("before", "the left eye's render");
             (*g_renderHook)();
             TraceLightFlag("after", "the left eye's render");
+            if (pt.left > 0)
+                if (auto* const hand = GunHandNode()) pt.afterLeft = hand->world.translate;
             gputimer::Stamp(gputimer::kWorldL);
             // [Debug] bDumpDepth: the colour targets as the left eye's world render leaves them, to see which holds the lit scene.
             if (g_dumpPending && s.dumpDepth) {
@@ -1275,6 +1325,17 @@ namespace ngvr
             TraceLightFlag("before", "the right eye's render");
             (*g_renderHook)();
             TraceLightFlag("after", "the right eye's render");
+            if (pt.left > 0) {
+                --pt.left;
+                const auto apart = [](const RE::NiPoint3& a, const RE::NiPoint3& b) { return std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z)); };
+                auto* const hand = GunHandNode();
+                const float byLeft = pt.handFound ? apart(pt.placed, pt.afterLeft) : -1.0f;
+                const float byRight = pt.handFound && hand ? apart(pt.placed, hand->world.translate) : -1.0f;
+                REX::INFO("trace after pause {}: camera state {}, weapon state {}; hands {}; first person culled {}; the first-person camera ({:.2f} {:.2f} {:.2f}) as the game "
+                          "left it, ({:.2f} {:.2f} {:.2f}) for the left eye; the gun hand at ({:.1f} {:.1f} {:.1f}), moved {:.2f} by the end of the left eye's render and {:.2f} by the right's",
+                    ++pt.index, pt.cameraState, pt.weaponState, pt.hands, pt.culled, pt.game[0], pt.game[1], pt.game[2], pt.drew[0], pt.drew[1], pt.drew[2],
+                    pt.placed.x, pt.placed.y, pt.placed.z, byLeft, byRight);
+            }
             if (g_passTrace) g_passStage = "image-space, after the world";
             if ((g_maskThisEye || g_borrowThisEye) && g_maskClears != 1) { static int s_warned = 0; if (s_warned++ < 3) REX::WARN("mask: the right eye cleared the main depth {} times, where 1 was expected", g_maskClears); }
             g_maskThisEye = false;

@@ -112,6 +112,7 @@ namespace ngvr
             s.worldTarget = r.getInt("Stereo", "iWorldTarget", s.worldTarget);
             s.lateHeadPose = r.getBool("Stereo", "bLateHeadPose", s.lateHeadPose);
             s.logHeadLag = r.getBool("Debug", "bLogHeadLag", s.logHeadLag);
+            s.traceAfterPause = std::clamp(r.getInt("Debug", "iTraceAfterPause", s.traceAfterPause), 0, 600);
             s.useEyeFrustum = r.getBool("Stereo", "bUseEyeFrustum", s.useEyeFrustum);
             s.disableTAA = r.getBool("Stereo", "bDisableTAA", s.disableTAA);
             s.depthOfField = r.getBool("Stereo", "bDepthOfField", s.depthOfField);

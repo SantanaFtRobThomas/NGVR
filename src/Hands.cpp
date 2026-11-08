@@ -43,6 +43,7 @@ namespace ngvr::hands
         m::Mat3 g_armBody;                         // this frame's first-person arms were laid with this body and fold, for LayArmsOnBody
         bool g_armFold = false;
         float             g_head[3]{};
+        const char*       g_exit = "not run";       // [Debug] iTraceAfterPause: how the last Update ended
 
         struct Bones
         {
@@ -722,6 +723,7 @@ namespace ngvr::hands
     void Update(const Frame& a_frame)
     {
         g_active = false;
+        g_exit = "returned early";
         g_targets = {};
         // Whatever way this returns before the sight and the markers are worked out, none are drawn: out of first person, a beam would otherwise hang where it was.
         struct Unpublished
@@ -736,9 +738,9 @@ namespace ngvr::hands
                 sight::SetMarks(none, nowhere);
             }
         } unpublished;
-        if (g_gameLoading) return;
+        if (g_gameLoading) { g_exit = "not placed: loading"; return; }
         const auto& s = GetSettings();
-        if (!s.handsEnabled || !a_frame.head.valid) return;
+        if (!s.handsEnabled || !a_frame.head.valid) { g_exit = "not placed: off, or no head pose"; return; }
         auto* player = RE::PlayerCharacter::GetSingleton();
         auto* cam = RE::PlayerCamera::GetSingleton();
         auto* root = cam ? cam->cameraRoot.get() : nullptr;
@@ -747,12 +749,12 @@ namespace ngvr::hands
             const int gun = static_cast<int>(player->gunState), weapon = static_cast<int>(player->weaponState);
             if (gun != s_gun || weapon != s_weapon) { REX::INFO("hands: gun state {}, weapon state {}", gun, weapon); s_gun = gun; s_weapon = weapon; }
         }
-        if (!player || !root || !cam->currentState || cam->currentState->id.get() != RE::CameraState::kFirstPerson) return;
+        if (!player || !root || !cam->currentState || cam->currentState->id.get() != RE::CameraState::kFirstPerson) { g_exit = "not placed: the camera isn't first person"; return; }
         auto* fp = player->firstPerson3D.get();
         auto* tree = fp ? RE::BSUtilities::GetFlattenedBoneTree(fp) : nullptr;
-        if (!tree) return;
+        if (!tree) { g_exit = "not placed: no first-person skeleton"; return; }
         auto& bones = BonesOf(tree);
-        if (bones.camera < 0) return;
+        if (bones.camera < 0) { g_exit = "not placed: no camera bone"; return; }
 
         // The weapon's node against the right hand as the animation has it: left-handed, what's there may be what was written last frame.
         if (bones.weapon >= 0) {
@@ -1380,7 +1382,10 @@ namespace ngvr::hands
             g_targets.gazeUp = m::Mul(turn, gaze.up);
         }
         g_active = true;
+        g_exit = "placed";
     }
+
+    const char* UpdateExit() { return g_exit; }
 
     const Targets& LastTargets() { return g_targets; }
 

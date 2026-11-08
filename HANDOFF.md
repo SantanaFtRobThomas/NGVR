@@ -517,6 +517,24 @@ Tests: Sanctuary, DLSS on, the head still, the right controller swaying in yaw (
 - Cost: 81 to 139 nodes a frame, two hash maps.
 - The third-person body is updated several times a frame in `Body.cpp` too, so it likely has the same fault. Not measured.
 
+**The hands out of place for a moment as the Pip-Boy closes (the user, 2026-11-08), open.** Read from the code only: the GPU was with the
+user's VM. Ruled out: hand damping runs on the real clock every Present; the weapon state held at 3 through a Pip-Boy in `act27`; the world
+isn't kept as a picture while the game is paused. What draws the first person:
+- `hands::Update` places them each world render, in `HookedRenderPreUI`, unless it returns early. One early return is the camera's state not
+  being first person. That would also leave the root at the game's place and show the third-person head and weapon (`Body.cpp`).
+- The first-person camera's floats (2712911) are set by the game in `Main::OnIdle` (ID 2228974, the call at 0x140c3910e) from
+  `cameraStates[kFirstPerson]`'s position (0x141026820, the default 2703451 with none), before the render call. `ApplyEye` replaces them with
+  the head the hands were placed from, or keeps the game's on a frame the hands weren't placed. The other writer, 0x1401dbdb0, is in the static
+  initializer table.
+- In `bh4`, unarmed, the game's floats read z 120.49 0.64 s after a Pip-Boy close against 112.00 elsewhere, 8.49 units apart. The right hand
+  bone was in the same place, so the hands were placed and the eyes drew from NGVR's head. The game's value differs for a while after a
+  close; it only reaches the picture on a frame the hands skip.
+
+`[Debug] iTraceAfterPause` (off in the repo, 90 in the user's INI) logs each world render for that many after the game unpauses: the camera's
+state, the weapon's, `hands::UpdateExit()` (placed, or why not), the floats as the game left them and as the left eye drew from them, and
+how far the gun hand moved from where NGVR left it by the end of each eye's render. A frame not placed, or a hand moved during the render,
+names the cause. Not yet run.
+
 First-person space plus the player's location is world space. 0x140c33365 writes the player's location into the globals at 0x1434484e0 (2703465)
 and the launch code at 0x140e43059 adds them to the fire node's position.
 

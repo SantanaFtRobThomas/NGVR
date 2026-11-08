@@ -35,6 +35,7 @@ namespace ngvr
         int         worldTarget = 3;      // the render target holding the tonemapped world after Imagespace (1.11.240: 3)
         bool        lateHeadPose = true;   // the camera takes the newest head pose just before the eyes are drawn
         bool        logHeadLag = false;    // [Debug] log the head against the camera in the renderer's matrices
+        int         traceAfterPause = 0;   // [Debug] a line for each of this many world renders after the game unpauses (0 = none)
         bool        useEyeFrustum = true;  // each eye rendered with the headset's projection (0 = the game's own FOV, for tests)
         float       dumpEverySeconds = 0;  // after fDumpAfterSeconds, a flipbook at this interval
         bool        dlss = false;          // [DLSS] start NVIDIA Streamline, if its DLLs are installed
