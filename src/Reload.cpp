@@ -656,15 +656,21 @@ namespace ngvr::reload
         // overridden by PlayerCharacter (vtable 0x14256c938): 0x140c9acd0 reads the items at +0x18 and the form at +0x20 of the data, as
         // CommonLibF4's RemoveItemData has them; 0x140c7aa20 takes the form, the extra data, the count and the old container, and for the
         // equipped gun's ammo calls on with the equip index (decompiled).
+        // [Reload] bQuietRounds: no "removed" or "added" on the HUD. The game's own scope for it, PlayerCharacter::
+        // ScopedInventoryChangeMessageContext (ID 2233292, 0x140d80440, and 2233293 to end it; CommonLibF4 has both): it counts up a
+        // thread-local at +0x8d4 that the HUD's handler of the change (ID 2220747, 0x1409d8940) reads first and returns on (decompiled).
+        // The game wraps its own quiet changes the same way, the message silenced and the sound not.
         void TakeRounds(RE::PlayerCharacter* a_player, int a_count)
         {
             if (a_count <= 0 || !g_ammo) return;
+            const RE::PlayerCharacter::ScopedInventoryChangeMessageContext quiet{ GetSettings().reloadQuietRounds, false };
             RE::TESObjectREFR::RemoveItemData data{ g_ammo, a_count };
             a_player->RemoveItem(data);
         }
         void GiveRounds(RE::PlayerCharacter* a_player, int a_count)
         {
             if (a_count <= 0 || !g_ammo) return;
+            const RE::PlayerCharacter::ScopedInventoryChangeMessageContext quiet{ GetSettings().reloadQuietRounds, false };
             a_player->AddObjectToContainer(g_ammo, nullptr, a_count, nullptr, RE::ITEM_REMOVE_REASON::kNone);
         }
         // A gun leaving the hand with its magazine out: what was taken for it goes back, as if stowed, in the gun's own ammo. Not while a

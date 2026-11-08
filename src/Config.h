@@ -220,6 +220,7 @@ namespace ngvr
         bool        reloadPullOut = false;        // the eject button held frees the magazine for the other hand to pull out; let go, it drops
         float       reloadPullReachCm = 15;       // with bPullOut: how near the loose magazine the hand takes it
         bool        reloadLoseDropped = false;    // a magazine's rounds leave the inventory with it, so a dropped one's are lost
+        bool        reloadQuietRounds = false;    // rounds the reload takes from or gives back to the inventory put nothing on the HUD
         float       reloadEjectSpeed = 1.5f;      // m/s: a magazine let go of the gun slides out along the well, then falls; 0 = straight down
         bool        reloadSingleRounds = false;   // sSingleWeapons are loaded a round at a time through their gate, and chambered with the lever
         std::string reloadSingleWeapons = "dlccoast.esm|02c8b0,dlccoast.esm|02f835,dlccoast.esm|04d39b";   // plugin|id: the lever-action rifle
