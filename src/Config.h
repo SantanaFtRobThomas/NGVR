@@ -298,7 +298,7 @@ namespace ngvr
         float       reloadShoulderSideCm = 60;    // and no further to either side
         std::string reloadSounds = "C7D61,C7D62,C7D63,C7D64";   // magazine out, in, slide back, home
         std::string reloadSoundTake = "347DF";    // taking a magazine
-        std::string reloadGunSounds;              // each gun's own: form:out,in,back,home|...
+        std::string reloadGunSounds;              // each gun's own: gun:out,in,back,home|..., the gun in hex or as plugin|id
         bool        reloadHaptics = true;
         float       reloadHapticSeconds = 0.03f;
         float       reloadHapticStrength = 0.8f;

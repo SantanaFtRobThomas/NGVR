@@ -842,7 +842,7 @@ namespace ngvr::reload
             if (g_manual) {
                 g_sounds = SoundsFrom(s.reloadSounds, {});
                 g_soundTake = FormOf(s.reloadSoundTake);
-                if (const auto table = GunSounds(s.reloadGunSounds, g_sounds); table.contains(g_form)) g_sounds = table.at(g_form);
+                if (const auto own = GunSoundsFor(s.reloadGunSounds, g_sounds, g_form, key)) g_sounds = *own;
             }
         }
 

@@ -388,11 +388,22 @@ int main() {
         CHECK(some.magOut == 1 && some.magIn == 0xB && some.boltOpen == 3 && some.boltClose == 4);
         const auto silent = SoundsFrom("0", fallback);
         CHECK(silent.magOut == 0 && silent.magIn == 2);
-        const auto table = GunSounds("463F:C7D65,C7D66,C7D67,C7D68|DC8E7:E1F60,DDB83,,DDB84|nope:1|:2", fallback);
-        CHECK(table.size() == 2);
-        CHECK(table.at(0x463F).boltClose == 0xC7D68);
-        CHECK(table.at(0xDC8E7).boltOpen == 3);
-        CHECK(GunSounds("", fallback).empty());
+        const char* table = "463F:C7D65,C7D66,C7D67,C7D68|DC8E7:E1F60,DDB83,,DDB84|nope:1|:2";
+        CHECK(GunSoundsFor(table, fallback, 0x463F, "").value().boltClose == 0xC7D68);
+        CHECK(GunSoundsFor(table, fallback, 0xDC8E7, "").value().boltOpen == 3);   // left blank: the default's
+        CHECK(!GunSoundsFor(table, fallback, 0x4822, "fallout4.esm|004822"));
+        CHECK(!GunSoundsFor(table, fallback, 0, "") && !GunSoundsFor(table, fallback, 0, "nope|000001"));   // "nope" and "" aren't guns
+        CHECK(!GunSoundsFor("", fallback, 0x463F, ""));
+        // A gun as plugin|id, as sWeapons takes it, among hex ones: found by its key, whatever the case and leading zeros, not by its form.
+        const char* both = "463F:A,B,C,D|DLCCoast.esm|25FC4:E,,F,0|ccsbjfo4003-grenade.esl|000071:7,8,9,A";
+        const auto radium = GunSoundsFor(both, fallback, 0x04025FC4, "dlccoast.esm|025fc4");
+        CHECK(radium && radium->magOut == 0xE && radium->magIn == 2 && radium->boltOpen == 0xF && radium->boltClose == 0);
+        CHECK(!GunSoundsFor(both, fallback, 0x04025FC4, ""));
+        CHECK(GunSoundsFor(both, fallback, 0xFE001071, "ccsbjfo4003-grenade.esl|000071").value().magOut == 7);
+        CHECK(GunSoundsFor(both, fallback, 0x463F, "fallout4.esm|00463f").value().magOut == 0xA);   // the hex entry, by its form
+        CHECK(!GunSoundsFor("fallout4.esm|00463f:A,B,C,D", fallback, 0x463F, ""));               // a key needs a key
+        CHECK(GunSoundsFor("463F:A|463F:B", fallback, 0x463F, "").value().magOut == 0xB);       // the last one counts
+        CHECK(!GunSoundsFor("nope|463F:A", fallback, 0x463F, ""));   // a gun runs to its ':', so this is a key, and not one that's found
     }
     {   // The eject button, by name.
         Button b;

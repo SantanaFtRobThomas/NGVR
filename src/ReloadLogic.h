@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -555,17 +556,19 @@ inline Sounds SoundsFrom(std::string_view text, const Sounds& fallback) {
     return out;
 }
 
-// "form:out,in,open,close|form:..." into a table.
-inline std::unordered_map<std::uint32_t, Sounds> GunSounds(std::string_view text, const Sounds& fallback) {
-    std::unordered_map<std::uint32_t, Sounds> out;
+// A gun's own sounds from [Reload] sGunSounds, "gun:out,in,open,close|gun:...", each on the default's, or nothing if the gun isn't there.
+// An entry's gun runs to its ':': its form in hex, or plugin|id as NGVR-Weapons.ini names it (OnKeys). The last entry for a gun counts.
+inline std::optional<Sounds> GunSoundsFor(std::string_view text, const Sounds& fallback, std::uint32_t form, std::string_view key) {
+    std::optional<Sounds> out;
     while (!text.empty()) {
+        const auto colon = text.find(':');
+        if (colon == std::string_view::npos) break;
+        const std::string_view gun = text.substr(0, colon);
+        text.remove_prefix(colon + 1);
         const auto bar = text.find('|');
-        const std::string_view one = text.substr(0, bar);
-        if (const auto colon = one.find(':'); colon != std::string_view::npos) {
-            if (const std::uint32_t form = FormOf(one.substr(0, colon)); form != 0) out[form] = SoundsFrom(one.substr(colon + 1), fallback);
-        }
-        if (bar == std::string_view::npos) break;
-        text.remove_prefix(bar + 1);
+        const std::string_view value = text.substr(0, bar);
+        text.remove_prefix(bar == std::string_view::npos ? text.size() : bar + 1);
+        if (gun.find('|') != std::string_view::npos ? OnKeys(gun, key) : form != 0 && FormOf(gun) == form) out = SoundsFrom(value, fallback);
     }
     return out;
 }
