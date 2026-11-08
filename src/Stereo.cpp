@@ -552,6 +552,7 @@ namespace ngvr
         std::uint64_t    g_pollsAtWorldStart = 0;
         std::uint64_t    g_cameraUpdatesAtWorldStart = 0;
         int              g_eyeIndex = 0;
+        void TraceLightFlag(const char* a_when, const char* a_where);
         bool g_maskHooked = false;    // [Debug] fMaskRightEye: ClearDepthStencilView is hooked
         bool g_borrowReady = false;   // [Stereo] bBorrowRightEye: the shaders are made and ClearDepthStencilView is hooked
         bool g_borrowThisEye = false; // the right eye's world render, borrowing from the left eye
@@ -839,6 +840,37 @@ namespace ngvr
                     if (auto* cull = *reinterpret_cast<RE::NiCullingProcess**>(REL::Offset{ off }.address())) cull->SetFrustum(&nicam->viewFrustum);
                 }
             }
+        }
+
+        // [Stereo] bRightEyeLights. Every render, MainAccum runs precull's pass (FUN_1421ae5d0), which ends in FUN_1421af1b0: for each light
+        // registered with precull (FUN_1421add90, at load) it calls FUN_14051d0b0 with whether the light's in what precull found visible,
+        // and that sets light+0x17c, which makes the light update (FUN_1421fd330) cull the light. On the right eye's pass every light came
+        // out hidden, with the same 184 visible IDs in the list: at the Vault 81 entry 0 of 100 lights lit, against 54 in the left eye, so
+        // the right eye's cave was dark. Precull's visibility depends on where the camera stands, and
+        // the eyes stand 64 mm apart, so the right eye's pass skips the callbacks (the tail jump at 0x1421aeaa4) and the left eye's
+        // visibility stands. The set the pass filled is cleared by the next left eye's pass. Why the right eye's pass hides them isn't known.
+        // The culling processes the light update tests against (Address Library 2712909, 2712910), for [Debug] bTraceStages's light log.
+        constexpr std::uintptr_t kLightCullers[]{ 0x3e622a8, 0x3e622b0 };
+        constexpr std::size_t kCullPlanesAt = 0x3c;   // NiCullingProcess::planes (CommonLibF4 RE/N/NiCullingProcess.h; FUN_1421fd330 reads +0x3c to +0x9c)
+        RE::NiCullingProcess* LightCuller(int a_i)
+        {
+            if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) return nullptr;
+            return *reinterpret_cast<RE::NiCullingProcess**>(REL::Offset{ kLightCullers[a_i] }.address());
+        }
+        REL::THook<int()>* g_precullCallbacksHook = nullptr;
+        int HookedPrecullCallbacks()
+        {
+            if (g_stereoFrame && g_eyeIndex == 1 && GetSettings().rightEyeLights) return 0;
+            return (*g_precullCallbacksHook)();
+        }
+        void InstallRightEyeLights()
+        {
+            if (!GetSettings().rightEyeLights) return;
+            if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) { REX::WARN("stereo: bRightEyeLights is only for 1.11.240"); return; }
+            static REL::THook<int()> hook{ "precull's light callbacks (FUN_1421af1b0) from its pass", REL::Offset{ 0x21aeaa4 }, 0, &HookedPrecullCallbacks };
+            g_precullCallbacksHook = &hook;
+            hook.Init();
+            REX::INFO("stereo: the right eye keeps the left eye's precull light visibility: {}", hook.Enable() ? "installed" : "FAILED");
         }
 
         // After the game's world render (geometry, lights, forward) and after its image-space pass: copies of the back buffer.
@@ -1136,7 +1168,9 @@ namespace ngvr
             if (useDlss) SetEyeJitter(0, eyeW, eyeH);
             g_shareSunShadows = s.sunShadowsOnce;
             std::ranges::fill(g_sunMap.saved, false);
+            TraceLightFlag("before", "the left eye's render");
             (*g_renderHook)();
+            TraceLightFlag("after", "the left eye's render");
             gputimer::Stamp(gputimer::kWorldL);
             // [Debug] bDumpDepth: the colour targets as the left eye's world render leaves them, to see which holds the lit scene.
             if (g_dumpPending && s.dumpDepth) {
@@ -1185,7 +1219,9 @@ namespace ngvr
             g_maskClears = 0;
             g_passTrace = g_passHooked && g_worldFrames == 600;
             g_passStage = nullptr;
+            TraceLightFlag("before", "the right eye's render");
             (*g_renderHook)();
+            TraceLightFlag("after", "the right eye's render");
             if (g_passTrace) g_passStage = "image-space, after the world";
             if ((g_maskThisEye || g_borrowThisEye) && g_maskClears != 1) { static int s_warned = 0; if (s_warned++ < 3) REX::WARN("mask: the right eye cleared the main depth {} times, where 1 was expected", g_maskClears); }
             g_maskThisEye = false;
@@ -1772,6 +1808,9 @@ namespace ngvr
             { "s4de0", 0x21f9ff6, false }, { "s4130", 0x21f9ffb, false }, { "lights", 0x21fa02c, false }, { "composite", 0x21fa031, false }, { "forward", 0x21fa036, false },
             { "p.5ea0a", 0x21f3bb7, true }, { "p.6cd0a", 0x21f3bd0, true }, { "p.6010a", 0x21f3bdc, true }, { "p.6cd0b", 0x21f3c21, true }, { "p.5ea0b", 0x21f3c3b, true },
             { "p.group0", 0x21f3c4c, true }, { "p.8450", 0x21f3cbd, true }, { "p.group1", 0x21f3cd0, true }, { "p.6010b", 0x21f3cdc, true },
+            // Inside MainAccum: FUN_1421b9050 (the shadow scene node and the light culler), and in FUN_1421f1010 precull's pass
+            // (FUN_1421ae5d0) and the light update after it (FUN_1421f0e90). All take four register arguments or fewer.
+            { "a.b9050", 0x21f2417, true }, { "a.precull", 0x21f1184, true }, { "a.lights", 0x21f1189, true },
         };
         constexpr int kStageCount = static_cast<int>(std::size(kStages));
         constexpr int kForwardStage = 10;
@@ -1855,6 +1894,64 @@ namespace ngvr
         double g_stageBeforeMs[2]{}, g_stageAfterMs[2]{};   // from the eye's start to the first stage; from the last stage to the eye's end
         std::uint64_t g_stageBeforeDraws[2]{};
         std::uint32_t g_stageFrames = 0;
+        // With bTraceStages, on the frame the stages are logged: the first eight lights' +0x17c (which makes FUN_1421fd330 cull a light),
+        // logged wherever it has changed since the last look, to find what sets it between the eyes.
+        void TraceLightFlag(const char* a_when, const char* a_where)
+        {
+            if (!GetSettings().traceStages || g_stageFrames < 598) return;
+            if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) return;
+            const auto* node = *reinterpret_cast<std::uint8_t* const*>(REL::Offset{ 0x3e5df60 }.address());
+            if (!node) return;
+            const auto size = *reinterpret_cast<const std::uint32_t*>(node + 0x168);
+            const auto* list = *reinterpret_cast<std::uint8_t* const* const*>(node + 0x158);
+            std::string now;
+            for (std::uint32_t i = 0; list && i < size && i < 8; ++i) now += list[i] ? std::format("{}", list[i][0x17c]) : "-";
+            // precull's visible list (0x143e5e678, its count at 0x143e5e688), which FUN_1421ae5d0 reads
+            now += std::format(" visible list {}", *reinterpret_cast<const std::uint32_t*>(REL::Offset{ 0x3e5e688 }.address()));
+            static std::string s_was;
+            if (now != s_was) REX::INFO("lights: +0x17c {} {} {} (frame {}, eye {})", now, a_when, a_where, g_stageFrames, g_eyeIndex);
+            s_was = now;
+        }
+        // With bTraceStages, once per 600 frames as each eye's lights stage (0x1421f4fd0) starts: the tiled lights' double buffer
+        // (index 0x143e710a0, counts 0x143e62630, used when 0x143e62254 is set) and each shadow scene node's (0x143e5df60, five) light lists:
+        // sizes of the lists at +0x158, +0x170, +0x188 and what FUN_1421be060 found visible in each (+0x148, +0x14c, +0x150). 1.11.240.
+        void LogLightLists(int a_eye)
+        {
+            if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) return;
+            const auto at = [](std::uintptr_t a_off) { return REL::Offset{ a_off }.address(); };
+            const auto idx = *reinterpret_cast<const std::uint32_t*>(at(0x3e710a0));
+            const auto* counts = reinterpret_cast<const std::uint32_t*>(at(0x3e62630));
+            std::string text = std::format("lights: eye {} tiled {} index {} counts {} {}", a_eye, *reinterpret_cast<const std::uint8_t*>(at(0x3e62254)), idx, counts[0], counts[1]);
+            const auto* nodes = reinterpret_cast<std::uint8_t* const*>(at(0x3e5df60));
+            for (int n = 0; n < 5; ++n) {
+                const auto* node = nodes[n];
+                if (!node) continue;
+                const auto u32 = [&](std::size_t a_o) { return *reinterpret_cast<const std::uint32_t*>(node + a_o); };
+                text += std::format("; node {}: lists {} {} {} visible {} {} {}", n, u32(0x168), u32(0x180), u32(0x198), u32(0x148), u32(0x14c), u32(0x150));
+                const auto size = u32(0x168);
+                const auto* list = *reinterpret_cast<std::uint8_t* const* const*>(node + 0x158);
+                if (list && size) {
+                    text += " states";
+                    for (std::uint32_t i = 0; i < size && i < 12; ++i) if (list[i]) text += std::format(" {:x}", *reinterpret_cast<const std::uint32_t*>(list[i] + 0x18));
+                }
+                // Why FUN_1421fd330 gave each of the first six 0xff: the light node's flag bit 0, the light's +0x17c, its colour (with
+                // +0x171), and its sphere (the node's world translate, radius +0x138) against the culler's planes: the least margin.
+                const auto* cull = reinterpret_cast<const std::uint8_t*>(LightCuller(0));
+                for (std::uint32_t i = 0; n == 0 && list && cull && i < size && i < 6; ++i) {
+                    const auto* light = list[i];
+                    const auto* ln = light ? *reinterpret_cast<const std::uint8_t* const*>(light + 0xb8) : nullptr;
+                    if (!ln) continue;
+                    const auto f = [&](std::size_t a_o) { return *reinterpret_cast<const float*>(ln + a_o); };
+                    const auto* planes = reinterpret_cast<const float*>(cull + kCullPlanesAt);
+                    float least = 1e30f;
+                    for (int p = 0; p < 6; ++p) least = std::min(least, f(0xa0) * planes[p * 4] + f(0xa4) * planes[p * 4 + 1] + f(0xa8) * planes[p * 4 + 2] - planes[p * 4 + 3] + f(0x138));
+                    text += std::format("; light {}: type {} flags {:x} 17c {} 171 {} colour {:.2f} {:.2f} {:.2f} at {:.0f} {:.0f} {:.0f} r {:.0f} margin {:.0f}", i,
+                        *reinterpret_cast<const std::uint32_t*>(light + 0x180), *reinterpret_cast<const std::uint32_t*>(ln + 0x108), light[0x17c], light[0x171],
+                        f(0x12c), f(0x130), f(0x134), f(0xa0), f(0xa4), f(0xa8), f(0x138), least);
+                }
+            }
+            REX::INFO("{}", text);
+        }
         int g_skipStageIndex = -1;   // [Debug] sSkipStage
         template <int N>
         std::uint64_t HookedStage(std::uint64_t a_1, std::uint64_t a_2, std::uint64_t a_3, std::uint64_t a_4)
@@ -1864,6 +1961,8 @@ namespace ngvr
             const auto t0 = std::chrono::steady_clock::now();
             const bool inEye = g_stereoFrame && (eye == 0 || eye == 1);
             if constexpr (N == 0) { if (inEye) { g_stageBeforeMs[eye] += Ms(g_stageEyeMark, t0); g_stageBeforeDraws[eye] += g_drawCalls - g_stageEyeDraws; gputimer::StageStamp(eye, "start"); } }
+            if constexpr (kStages[N].site == 0x21fa02c) { if (inEye && g_stageFrames == 599) LogLightLists(eye); }
+            TraceLightFlag("before", kStages[N].name);
             if (g_skipStageIndex == N) return 0;
             const char* outerStage = threadtrace::EnterStage(kStages[N].name);
             const char* outerPass = g_passStage;
@@ -1874,6 +1973,7 @@ namespace ngvr
             if constexpr (gBuffer) SetInGBuffer(false);
             threadtrace::EnterStage(outerStage);
             g_passStage = outerPass;
+            TraceLightFlag("after", kStages[N].name);
             if (inEye) {
                 gputimer::StageStamp(eye, kStages[N].name);
                 const auto t1 = std::chrono::steady_clock::now();
@@ -2404,6 +2504,7 @@ namespace ngvr
             REX::INFO("stereo: Imagespace call hook {}", hook2.Enable() ? "installed" : "FAILED");
             InstallSunShadowHooks();
             InstallIdleFovHooks();
+            InstallRightEyeLights();
             culltrace::Install();
             if (GetSettings().dumpFrame > 0) {
                 static REL::THook<void()> p0{ "probe0", REL::Offset{ kProbeSites[0] }, 0, &HookedProbe<0> };

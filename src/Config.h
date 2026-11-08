@@ -60,6 +60,7 @@ namespace ngvr
         bool        screenSpaceReflections = false;  // [Stereo] the game's SSR, which each eye would trace in its own view
         bool        clearZPrepass = true;  // [Stereo] clear the z-prepass list between the eyes, or the right eye redraws the left's
         bool        sunShadowsOnce = true;  // [Stereo] the right eye uses the left eye's sun shadow maps
+        bool        rightEyeLights = false; // [Stereo] the right eye keeps the left eye's precull light visibility
         bool        perEyeTemporal = true; // [Stereo] each eye's motion vectors compare with its own last frame, not the other eye's
         bool        borrowRightEye = false; // [Stereo] the right eye takes from the left eye the pixels the left eye saw, and draws only the rest
         int         borrowColourTarget = 4; // [Stereo] the render target slot holding the lit world before image-space (1.11.240: 4)

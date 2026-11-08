@@ -1984,7 +1984,7 @@ Not done or not measured:
 - the stencil in borrowed pixels, which is 0 where the left's might be 1 or 129: image-space's 9 stencil draws could differ there, and the diff didn't show it
 - an interior: at the Vault 81 entry the right eye is broken without borrowing (below), so there's nothing true to compare with
 
-**The right eye is nearly black at the Vault 81 entry, borrowing or not. Found 2026-11-06, open.** Fake headset, 3149x3432, DLSS off, `coc Vault81Entry`. Without borrowing the right eye is missing the big light on the cave's ceiling and walls; fog and the small lamps are there. Means of 255:
+**The right eye is nearly black at the Vault 81 entry, borrowing or not. Found 2026-11-06; cause found and fixed 2026-11-08, see "The right eye's lights (`[Stereo] bRightEyeLights`)" below.** Fake headset, 3149x3432, DLSS off, `coc Vault81Entry`. Without borrowing the right eye is missing the big light on the cave's ceiling and walls; fog and the small lamps are there. Means of 255:
 
 | Run | Frame dumped | Left eye | Right eye |
 |---|---|---|---|
@@ -1995,10 +1995,41 @@ Not done or not measured:
 
 So it isn't the eye adaptation settling, and it isn't the sun's shadows shared.
 
-**Likely what the user saw as "a weird shadow under my hands" (F10s 2026-11-07 12:30; inferred, not measured).** With borrowing on, the right eye draws only the zone round its first person, and in shade its own lighting there was about 30% darker than the left eye's borrowed lighting round it: a cabinet face read 55 to 57 inside the zone against 75 to 85 outside and in the left eye, with the zone's top edge a straight line. So the borrow would show a right-eye lighting fault as a patch that moves with the hands. The user's spot was a shaded garage outdoors at about 30% darker; Vault 81 is an interior at about 75%, so one cause for both is plausible, not shown. Bisect at the Vault 81 entry, borrowing off, the current build at `fRenderScale=0.817`, each eye's mean of 255 from the dumped eye (runs `vb0` to `vb6`): the defaults 110.2 and 27.8; `bAmbientOcclusion=0` 112.6 and 28.4; `bCullPerEye=0` 110.1 and 27.7; `bLockImagespace=0` 109.8 and 27.7; `bPerEyeTemporal=0` 109.7 and 27.7; `bCullWholeView=0` 109.8 and 27.7; `bSkyOnEye=0` 109.8 and 27.7. None of them. A second round (`vc1` to `vc6`): `bBeginSecondEye=1` 110.2 and 27.8; `fEyeOffsetScale=0` 109.7 and 27.8; `iPrecull=1` 109.8 and 27.7; `bClearZPrepass=0` 109.8 and 27.7; `bFirstPersonPerEye=0` 109.8 and 27.7. None of them either. With `fEyeOffsetScale=0` both eyes stand in one place and the right is still dark, so it isn't where the right eye stands. The right eye lacks the big light on the cave's roof and walls; the small lamps and fog are there. With borrowing on, 86% of the right eye is the left eye's lighting. The pixels it draws for itself, such as the hand zone, are dark as before. The left eye is darker then too, which suggests the exposure is shared between the eyes and each eye's image-space moves it. Not known: when it started, whether other interiors do it, the headset. Sanctuary's eyes match: 72.2 and 69.7.
+**Likely what the user saw as "a weird shadow under my hands" (F10s 2026-11-07 12:30; inferred, not measured; the cause is below).** With borrowing on, the right eye draws only the zone round its first person, and in shade its own lighting there was about 30% darker than the left eye's borrowed lighting round it: a cabinet face read 55 to 57 inside the zone against 75 to 85 outside and in the left eye, with the zone's top edge a straight line. So the borrow would show a right-eye lighting fault as a patch that moves with the hands. The user's spot was a shaded garage outdoors at about 30% darker; Vault 81 is an interior at about 75%, so one cause for both is plausible, not shown. Bisect at the Vault 81 entry, borrowing off, the current build at `fRenderScale=0.817`, each eye's mean of 255 from the dumped eye (runs `vb0` to `vb6`): the defaults 110.2 and 27.8; `bAmbientOcclusion=0` 112.6 and 28.4; `bCullPerEye=0` 110.1 and 27.7; `bLockImagespace=0` 109.8 and 27.7; `bPerEyeTemporal=0` 109.7 and 27.7; `bCullWholeView=0` 109.8 and 27.7; `bSkyOnEye=0` 109.8 and 27.7. None of them. A second round (`vc1` to `vc6`): `bBeginSecondEye=1` 110.2 and 27.8; `fEyeOffsetScale=0` 109.7 and 27.8; `iPrecull=1` 109.8 and 27.7; `bClearZPrepass=0` 109.8 and 27.7; `bFirstPersonPerEye=0` 109.8 and 27.7. None of them either. With `fEyeOffsetScale=0` both eyes stand in one place and the right is still dark, so it isn't where the right eye stands. The right eye lacks the big light on the cave's roof and walls; the small lamps and fog are there. With borrowing on, 86% of the right eye is the left eye's lighting. The pixels it draws for itself, such as the hand zone, are dark as before. The left eye is darker then too, which suggests the exposure is shared between the eyes and each eye's image-space moves it. Not known: when it started, whether other interiors do it, the headset. Sanctuary's eyes match: 72.2 and 69.7.
 
 Ways to save more:
 - The zone is wide because `fBorrowFirstPersonNear` is 0.1 m. The controllers' real distance would narrow it.
+
+**The right eye's lights (`[Stereo] bRightEyeLights`, off in the repo, on in the user's INI since 2026-11-08).** The cause of the dark right eye at Vault 81. Each render, MainAccum (0x1421f2360) runs precull's pass (FUN_1421ae5d0, called at 0x1421f1184 in FUN_1421f1010), which ends in FUN_1421af1b0 (the tail jump at 0x1421aeaa4). That calls, for each light registered with precull at load (FUN_1421add90, callback FUN_14051d0b0), whether its form is among what precull found visible. The callback sets the light's byte +0x17c (unnamed in CommonLibF4's BSLight), and the light update right after (FUN_1421f0e90 at 0x1421f1189, then FUN_1421ba6f0 and the gate FUN_1421fd330) culls any light with it set: no tiled entry, no light draw. On the right eye's pass every light came out hidden, with the same 184 IDs in precull's visible list (0x143e5e678, count 0x143e5e688) as the left eye's. Why the second pass hides them isn't known. Precull's visibility depends on where the camera stands, and the eyes are 64 mm apart, so with the setting on the right eye's pass skips the callbacks and the left eye's visibility stands; the set the pass filled is cleared by the next left eye's pass.
+
+How it was found, at the Vault 81 entry, fake headset, a 1300x1400 eye (`sPixelTrace` skips square targets, and the fake headset's eye is square), `bTraceStages=1`, borrowing off (`shots/work/px.sh`, runs `px1` to `px11`; measured):
+
+| What | Left eye | Right eye |
+|---|---|---|
+| A ceiling pixel after the composite, linear (`px2`, `px3`) | 0.078 0.096 0.080 | 0.0002 0.0002 0.0003 |
+| Draws in the lights stage (`px3`) | 725 | 3 |
+| Lights FUN_1421ba6f0 found visible, of 100 (`px4`) | 54 | 0 |
+| The culler's planes as the light update runs (`px5`) | a view frustum | the same, within the eye offset |
+| Each light's sphere against them (`px6`) | inside | inside |
+| +0x17c on the first eight lights, after precull's pass (`px9`) | 00001111 | 11111111 |
+| Precull's visible list as the pass starts (`px10`) | 184 | 184 |
+
+Dead ends, kept so they aren't retried: the culler's planes (a first version of the setting kept and restored them: no change, they were right); `iPrecull=2` (`px8`), which answers QEnabled only at Render_PreUI's two call sites, so MainAccum still runs the pass; and the tiled lights' double buffer (0x143e710a0), which both eyes fill.
+
+With the setting, means of 255 and the light log, measured:
+
+| Run | Left eye | Right eye | Right eye's lights-stage draws | Lights visible, left and right |
+|---|---|---|---|---|
+| `px10`, Vault 81, off | 109.7 | 27.7 | 3 | 54, 0 |
+| `px11`, Vault 81, on | 96.2 | 95.3 | 733 (left 733) | 54, 54 |
+| `el1`, Sanctuary, off | 135.7 | 133.1 | 19 | 8, 2 |
+| `el2`, Sanctuary, on | 135.9 | 133.1 | 25 | 8, 8 |
+
+- The left eye falls from 109.7 to 96.2 at Vault 81 with the setting on: the exposure is shared between the eyes, and the dark right eye was pushing it up (inferred).
+- The right eye's main thread is unchanged at Sanctuary: 1.54 ms off, 1.55 on.
+- At Sanctuary's spawn the six restored lights light nothing in view: each eye differs between `el1` and `el2` by a mean of about 4 of 255, the wind's run-to-run noise, in both eyes alike.
+- The user's F10 of 2026-11-08 12:09 (`shots/f10/shot-20261108-120941-quest.png`), borrowing on: a cabinet face in the right eye matches the left above a straight row (right over left 0.96 to 1.00) and is 0.86 to 0.88 below it, the right eye's own zone. That is this fault's signature; that the setting removes it there is inferred until the user looks.
+- With `bTraceStages=1`, `LogLightLists` logs each eye's tiled counts, the shadow scene nodes' list sizes and visible counts, and the first six lights' cull inputs; `TraceLightFlag` logs the first eight lights' +0x17c and precull's visible count wherever they change, over two frames; and three stages inside MainAccum (`a.b9050`, `a.precull`, `a.lights`) are timed and traced.
 - The mask's 0.27 ms has two clears of 19 MB and an atomic per left pixel.
 - What's left of the right eye is the G-buffer's vertex work, the local lights' shadow maps and s4130.
 
@@ -2051,7 +2082,7 @@ the HUD on an overlay, menus and videos on a panel, your body under you. `shots/
 
 Open, in the order to take them:
 - Borrowing (`bBorrowRightEye`) is on in the user's installed INI with DLAA at `fRenderScale=0.817`, for the user's look in the headset. The repo default stays 0 until then. Revisit the render size and the stream later: see "What DLSS does at these sizes".
-- The right eye loses the main light at the Vault 81 entry, borrowing or not: see "The right eye is nearly black at the Vault 81 entry".
+- The right eye lost the scene's lights to precull's second pass (dark at Vault 81, darker in the hand zone in shade): `[Stereo] bRightEyeLights` keeps the left eye's, on in the user's INI 2026-11-08 for their look in the headset; the repo default stays 0 until then. See "The right eye's lights".
 0. DLSS and the render work since session 2's first sight: the user's judgement in the headset (DLAA, Quality, presets, the new shadows, including distant shadows at the right edge of the right eye), the frame rate on the real headset with the culling, z-prepass and shadow fixes in, and the licence decision on NVIDIA's DLLs (`PLAN.md`). Next levers on the main thread are in `PLAN.md` 4.2 Phase B. The hidden area mesh and the radial density mask are parked with their numbers ("Hidden area mesh: parked", "Radial density mask: parked"); variable-rate shading through NVAPI isn't in DXVK-NVAPI, so it waits for a Windows tester.
 1. The user's check: comfort, scale (`fWorldScale`), IPD, and whether the TAA-off aliasing is tolerable.
 2. Phase 3, done: controllers into the game's input as a gamepad, stick locomotion, snap turn, camera height and position from the
