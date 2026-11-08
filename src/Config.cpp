@@ -541,6 +541,9 @@ namespace ngvr
             }
             s.hudInEyes = r.getBool("UI", "bHudInEyes", s.hudInEyes);
             s.hudLayers = intList(r.getString("UI", "sHudLayers", "18"));
+            s.modelLayerMenus = stringList(r.getString("UI", "sModelLayerMenus", ""));
+            s.modelLayer = r.getInt("UI", "iModelLayer", s.modelLayer);
+            floatsInto(r.getString("UI", "sModelLayerRegion", "0.167,0.765,0.665,0.101"), s.modelLayerRegion, 4);
             s.freshLayers = r.getBool("UI", "bFreshLayers", s.freshLayers);
             s.noMenuBlur = r.getBool("UI", "bNoMenuBlur", s.noMenuBlur);
             s.hideCrosshair = r.getBool("UI", "bHideCrosshair", s.hideCrosshair);

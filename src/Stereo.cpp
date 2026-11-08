@@ -555,6 +555,18 @@ namespace ngvr
         // the eyes take the layer whole. The layer as this frame made it goes to a copy for the eyes of the next frame, which take
         // the UI before the game draws that frame's, and is cleared, so it holds next frame's widgets alone. Seen in the dumps with stereo
         // on and off: the same stale pixels.
+        // [UI] sModelLayerMenus: one of these menus is open, so its 3D models go into the eyes.
+        bool ModelMenuOpen(const std::vector<std::string>& a_menus)
+        {
+            auto* ui = a_menus.empty() ? nullptr : RE::UI::GetSingleton();
+            if (!ui) return false;
+            for (const auto& name : a_menus) {
+                const RE::BSFixedString menu(name);
+                if (ui->GetMenuOpen(menu)) return true;
+            }
+            return false;
+        }
+
         void CarryUiLayers()
         {
             const auto& s = GetSettings();
@@ -573,7 +585,20 @@ namespace ngvr
                     if (!copy) copy = CloneLike(tex, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET, D3D11_USAGE_DEFAULT, 0);
                     if (!copy) return;
                     g_context->CopyResource(copy, tex);
-                    if (!s.hudLayers.empty() && a_idx == s.hudLayers.front() && !(s.flatOnPanel && MenuNeedsPanel())) handhud::TakePieces(g_context, g_device, copy);
+                    const bool first = !s.hudLayers.empty() && a_idx == s.hudLayers.front();
+                    if (first && s.modelLayer >= 0 && s.modelLayer < 101 && s.modelLayer != a_idx && ModelMenuOpen(s.modelLayerMenus)) {
+                        // The models are drawn across the whole of their target, which is stretched over the whole layer, as the flat screen has it,
+                        // and shown only inside sModelLayerRegion, as the flat screen clips them to the workshop row's brackets.
+                        if (auto* models = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[s.modelLayer].texture)) {
+                            D3D11_TEXTURE2D_DESC md{};
+                            models->GetDesc(&md);
+                            const float* f = s.modelLayerRegion;
+                            const float src[4]{ f[0] * md.Width, f[1] * md.Height, f[2] * md.Width, f[3] * md.Height };
+                            const float dst[4]{ f[0] * td.Width, f[1] * td.Height, f[2] * td.Width, f[3] * td.Height };
+                            if (f[2] > 0 && f[3] > 0) blit::Draw(g_context, models, copy, false, dst, false, true, src);
+                        }
+                    }
+                    if (first && !(s.flatOnPanel && MenuNeedsPanel())) handhud::TakePieces(g_context, g_device, copy);
                     blit::WithMips(g_context, copy, g_uiMips[a_idx]);
                 }
                 const float none[4]{ 0, 0, 0, 0 };

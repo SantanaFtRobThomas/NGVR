@@ -277,6 +277,17 @@ ours. The eyes read the layer before the game draws that frame's UI, so `CarryUi
 (`[UI] bFreshLayers`). This also made the HUD right: the HP bar, compass and quest message now all show in the eyes. Only layer 18 is
 used now (`sHudLayers`). Dumps of `rt18` taken with `bDumpTargets` come from the image-space pass, after the clear, so they show it empty.
 
+### The workshop row's models (`[UI] sModelLayerMenus`, `iModelLayer`, `sModelLayerRegion`, 2026-11-08)
+
+The workshop's item row showed empty brackets in the eyes. The game draws the row's 3D models into render target 25 (the eye's size,
+1307 by 1307 after NGVR's resize, format 28, alpha solid on the models) and puts that only on the flat back buffer, with a green band
+behind them. Layer 18 never has them. The models sit at the same x and y fractions of target 25 as the row has in the layer, so the
+target stretched over the whole layer lines them up (run `wu2`'s `rt25`). While a menu in `sModelLayerMenus` is open, `CarryUiLayers` blends
+it over the layer's copy before the HUD's pieces are cut, so a piece cut from the row carries them. The flat screen shows them only inside
+`RowBrackets_mc` (214 551 851 73 of the 1280 by 722 stage); the row draws a fifth model past the right bracket, so `sModelLayerRegion`
+clips to that box. Run `wu3`: the models in the eyes, fifth included. Run `wu4`: four, the fifth gone. The green band isn't drawn.
+Off in the repo, on in the user's INI.
+
 ### The blur behind menus
 
 Two sources, both off under `[UI] bNoMenuBlur`. Menus with `kUsesBlurredBackground` send an event to `UIBlurManager`: the sender (Address

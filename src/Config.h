@@ -382,6 +382,9 @@ namespace ngvr
         float       handHudTargetNearest = 0.5f; // [HandHud] metres from the eyes a target piece comes no nearer than
         bool        hudInEyes = true;      // the game's HUD layers composited onto each eye as a fixed overlay
         std::vector<int> hudLayers{ 18 };   // the render targets holding the Scaleform layers
+        std::vector<std::string> modelLayerMenus;   // [UI] while one of these menus is open, modelLayer goes over the first HUD layer's copy
+        int         modelLayer = 25;       // [UI] the render target the game draws menus' 3D models into, for the flat screen only
+        float       modelLayerRegion[4]{ 0.167f, 0.765f, 0.665f, 0.101f };   // [UI] x y w h fractions of both: the part of modelLayer that goes over
         std::string noBackdropMenus = "DialogueMenu";   // menus that keep the world behind them clear of the panel's backdrop
         bool        noMenuBlur = true;     // the world stays sharp behind menus
         bool        hideCrosshair = true;  // the game's crosshair off (its own bCrosshairEnabled): the gun and the laser are the aim
