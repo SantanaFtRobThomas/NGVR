@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 #include <limits>
 
 namespace ngvr::reload::well
@@ -128,6 +129,7 @@ namespace ngvr::reload::well
     {
         Vec3  top;                      // where a seated magazine's top is
         Vec3  down{ 0, 0, -1 };         // a seated magazine's length, top to bottom (unit): the well's line, out of the gun
+        Vec3  ownDown{ 0, 0, -1 };      // the same in the magazine's own axes (unit): -z, unless it loads another way (the Pipe's, from the side)
         float length = 8;               // a seated magazine's length, so the grip it fills runs from top to top + down * length
         bool  barrel = false;           // the slide and barrel's line is known
         Vec3  barrelFrom, barrelTo;
@@ -145,8 +147,21 @@ namespace ngvr::reload::well
         float letGo = 14;               // a hand this far from where the magazine is held back takes it at once, if it's clear there
     };
 
-    // A magazine's length, top to bottom, in its own axes.
+    // A magazine's length, top to bottom, in its own axes, as most guns' are.
     inline const Vec3 kOwnDown{ 0, 0, -1 };
+
+    // The way a magazine runs from its origin, from its box in its own axes: towards the face farthest from the origin. A box magazine
+    // runs down from its top (-z: the 10mm's reaches 14.95 down against 3.86 up); the Pipe's, on its side, runs out along -x (3.78 against
+    // 2.74, magpose's pmag-facts.txt and run pp2). Ties go to -z, then the order below.
+    inline Vec3 FarthestFace(const Vec3& a_lo, const Vec3& a_hi)
+    {
+        const struct { float reach; Vec3 axis; } faces[]{
+            { -a_lo.z, { 0, 0, -1 } }, { a_hi.z, { 0, 0, 1 } }, { -a_lo.x, { -1, 0, 0 } }, { a_hi.x, { 1, 0, 0 } }, { -a_lo.y, { 0, -1, 0 } }, { a_hi.y, { 0, 1, 0 } },
+        };
+        std::size_t best = 0;
+        for (std::size_t i = 1; i < std::size(faces); ++i) if (faces[i].reach > faces[best].reach) best = i;
+        return faces[best].axis;
+    }
 
     struct Placed
     {
@@ -208,14 +223,14 @@ namespace ngvr::reload::well
         return at;
     }
 
-    // a_top and a_turn: the held magazine's top and its rotation where the hand has it, its length along a_turn * kOwnDown.
+    // a_top and a_turn: the held magazine's top and its rotation where the hand has it, its length along a_turn * g.ownDown.
     inline Placed CollideTurned(const Gun& g, const Vec3& a_top, const Mat3& a_turn, const Memory& a_last = {})
     {
         Placed p;
         p.top = a_top;
         p.turn = math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 });
         p.placedTurn = a_turn;
-        const Vec3 axis = math::Normalized(math::Mul(a_turn, kOwnDown));
+        const Vec3 axis = math::Normalized(math::Mul(a_turn, g.ownDown));
         const Vec3 down = math::Normalized(g.down);
         const Vec3 fromTop = math::Sub(a_top, g.top);
         const float along = math::Dot(fromTop, down);   // 0 seated, length at the mouth
@@ -298,10 +313,10 @@ namespace ngvr::reload::well
         return p;
     }
 
-    // The same with its length, a_axis, in place of its rotation: turned the least way from kOwnDown.
+    // The same with its length, a_axis, in place of its rotation: turned the least way from g.ownDown.
     inline Placed Collide(const Gun& g, const Vec3& a_top, const Vec3& a_axis, const Memory& a_last = {})
     {
-        return CollideTurned(g, a_top, arm::TurnBetween(kOwnDown, math::Normalized(a_axis)), a_last);
+        return CollideTurned(g, a_top, arm::TurnBetween(math::Normalized(g.ownDown), math::Normalized(a_axis)), a_last);
     }
 
     inline Memory Remember(const Placed& a_placed) { return { true, a_placed.inWell, a_placed.top, a_placed.placedTurn }; }

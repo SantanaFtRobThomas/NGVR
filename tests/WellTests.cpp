@@ -290,6 +290,34 @@ int main()
         const Memory m = Seated({ 1, 2, 3 }, math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }));
         CHECK(m.known && m.inWell && m.top.z == 3);
     }
+    {   // The way a magazine runs, from its box: down for a box magazine, out to the side for the Pipe's.
+        CHECK(Near(FarthestFace({ -0.45f, -2.78f, -14.95f }, { 0.59f, 2.83f, 3.86f }), kOwnDown));     // the Nail Gun's, as the 10mm's
+        CHECK(Near(FarthestFace({ -1.15f, -2.55f, -10.98f }, { 1.17f, 7.19f, 2.32f }), kOwnDown));     // the Handmade's, curved forward
+        CHECK(Near(FarthestFace({ -4.55f, -3.65f, -10.33f }, { 4.87f, 3.48f, -0.49f }), kOwnDown));    // the Chinese Grenade Launcher's
+        CHECK(Near(FarthestFace({ -3.78f, -2.49f, -0.76f }, { 2.74f, 2.50f, 0.62f }), { -1, 0, 0 }));  // the Pipe's short straight one (pp2)
+        CHECK(Near(FarthestFace({ -9.20f, -2.49f, -0.76f }, { 2.74f, 2.50f, 0.62f }), { -1, 0, 0 }));  // its large one
+        CHECK(Near(FarthestFace({ -2.53f, -3.0f, -9.22f }, { 6.47f, 3.0f, 0.57f }), kOwnDown));        // its drum, under the receiver
+        CHECK(Near(FarthestFace({ -1, -1, -1 }, { 1, 1, 1 }), kOwnDown));                              // a tie goes down
+    }
+    {   // A magazine that loads from the side takes the well as one that loads from below, turned: the same reach, offset and turn.
+        Gun below;
+        below.length = 8;
+        const Mat3 level = math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 });
+        const Placed fromBelow = CollideTurned(below, { 0.5f, 0, -6 }, level);
+        CHECK(fromBelow.inWell && Near(fromBelow.along, 6) && Near(fromBelow.aside, 0.5f) && Near(fromBelow.degrees, 0));
+        Gun side = below;                                            // turned 90 degrees about y: its -z is the gun's -x
+        side.down = { -1, 0, 0 };
+        side.ownDown = { -1, 0, 0 };
+        const Placed fromSide = CollideTurned(side, { -6, 0, -0.5f }, level);
+        CHECK(fromSide.inWell && Near(fromSide.along, fromBelow.along) && Near(fromSide.aside, fromBelow.aside) && Near(fromSide.degrees, fromBelow.degrees));
+        CHECK(Near(fromSide.top, { -6, 0, 0 }));                            // taken onto the line, 6 out along it
+        const Placed byAxis = Collide(side, { -6, 0, -0.5f }, { -1, 0, 0 });
+        CHECK(byAxis.inWell && Near(byAxis.degrees, 0));
+        Gun wrong = side;                                            // the side well with the magazine's own way left as down: turned 90, kept out
+        wrong.ownDown = kOwnDown;
+        const Placed wrongWay = CollideTurned(wrong, { -6, 0, -0.5f }, level);
+        CHECK(!wrongWay.inWell && Near(wrongWay.degrees, 90));
+    }
     std::printf("WellTests passed\n");
     return 0;
 }

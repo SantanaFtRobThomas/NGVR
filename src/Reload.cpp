@@ -72,6 +72,7 @@ namespace ngvr::reload
             bool          measured = false, complete = false;
             Xform         magazine, bolt;   // on the frame WorldWeapon gives: +y to the muzzle
             float         length = 8;       // the magazine's, from its origin to its bottom, from its bound
+            m::Vec3       ownDown{ 0, 0, -1 };   // the way it runs out of the well in its own axes: -z, or bMagazineOnPlug's measured face
             std::shared_ptr<const Geometry> geometry;   // bMeasureShapes: the parts and the magazine as boxes, if they could be had
             // [Reload] bSingleRounds: a gun with a loading gate, a lever, a bolt and a round, by their node names. On the same frame.
             bool          single = false;
@@ -179,6 +180,14 @@ namespace ngvr::reload
         bool Holds(const RE::NiAVObject* a_branch, const RE::NiAVObject* a_node)
         {
             for (const RE::NiAVObject* n = a_node; n; n = n->parent) if (n == a_branch) return true;
+            return false;
+        }
+        // Whether anything under a node is drawn: a shape, not only empty nodes.
+        bool HoldsShapes(RE::NiAVObject* a_object)
+        {
+            if (a_object->IsGeometry()) return true;
+            if (auto* const node = a_object->IsNode())
+                for (auto& child : node->children) if (child && HoldsShapes(child.get())) return true;
             return false;
         }
         void CullAllBut(RE::NiAVObject* a_object, const RE::NiAVObject* a_keep, std::vector<RE::NiPointer<RE::NiAVObject>>& a_culled)
@@ -417,26 +426,25 @@ namespace ngvr::reload
             return where;
         }
 
-        // A magazine's length, top to bottom, in its own axes. The 10mm's axes lean back 27 degrees on the gun, with its grip (run mh4).
-        const m::Vec3 kMagazineDown = well::kOwnDown;
-
         // How far a magazine goes from seated until it's clear of the well's mouth: fMagazineLengthUnits, or measured, its whole length
-        // (its origin can be anywhere in it), or from its bound. One answer for the collision and the eject.
-        float WellLength(float a_bound, const Geometry* a_geometry)
+        // along a_ownDown, the way it runs out (its origin can be anywhere in it), or from its bound. One answer for the collision and
+        // the eject.
+        float WellLength(float a_bound, const Geometry* a_geometry, const m::Vec3& a_ownDown)
         {
             const auto& s = GetSettings();
             if (s.reloadMagazineLength > 0) return s.reloadMagazineLength;
-            if (a_geometry && s.reloadMeasureShapes && s.reloadCollide) return a_geometry->magazine.hi.z - a_geometry->magazine.lo.z;
+            if (a_geometry && s.reloadMeasureShapes && s.reloadCollide)
+                return std::abs(m::Dot(m::Sub(a_geometry->magazine.hi, a_geometry->magazine.lo), a_ownDown));
             return a_bound;
         }
 
         // [Reload] bPullOut: a magazine being pulled out of the well, put back up the line from where the hand would hold it by
-        // well::PullBack, so it comes out from where it sat. a_held and a_gun in one frame, a_onGun on the gun's.
-        Xform PulledBack(const Xform& a_held, const Xform& a_gun, const Xform& a_onGun, float a_offset, float a_length)
+        // well::PullBack, so it comes out from where it sat. a_held and a_gun in one frame, a_onGun on the gun's, a_ownDown in its own.
+        Xform PulledBack(const Xform& a_held, const Xform& a_gun, const Xform& a_onGun, const m::Vec3& a_ownDown, float a_offset, float a_length)
         {
             if (a_offset == 0) return a_held;
             Xform inGun = hands::Compose(hands::Inverse(a_gun), a_held);
-            const m::Vec3 down = m::Normalized(m::Mul(a_onGun.r, well::kOwnDown));
+            const m::Vec3 down = m::Normalized(m::Mul(a_onGun.r, a_ownDown));
             const float along = m::Dot(m::Sub(inGun.t, a_onGun.t), down);
             inGun.t = m::Sub(inGun.t, m::Scale(down, well::PullBack(along, a_offset, a_length)));
             return hands::Compose(a_gun, inGun);
@@ -448,13 +456,14 @@ namespace ngvr::reload
             Xform        where;
             well::Placed placed;
         };
-        Against AgainstGun(const Xform& a_held, const Xform& a_gun, const Xform& a_onGun, float a_length, const hands::WeaponLine& a_line, const well::Memory& a_last,
-            const Geometry* a_geometry)
+        Against AgainstGun(const Xform& a_held, const Xform& a_gun, const Xform& a_onGun, const m::Vec3& a_ownDown, float a_length, const hands::WeaponLine& a_line,
+            const well::Memory& a_last, const Geometry* a_geometry)
         {
             const auto& s = GetSettings();
             well::Gun g;
             g.top = a_onGun.t;
-            g.down = m::Mul(a_onGun.r, kMagazineDown);
+            g.ownDown = a_ownDown;
+            g.down = m::Mul(a_onGun.r, a_ownDown);
             g.length = s.reloadMagazineLength > 0 ? s.reloadMagazineLength : a_length;
             g.barrel = a_line.any;
             g.barrelFrom = a_line.a;
@@ -471,7 +480,7 @@ namespace ngvr::reload
                 g.magazineLo = mg.lo;
                 g.magazineHi = mg.hi;
                 // From seated to its top out of the mouth: its whole length, origin anywhere in it.
-                g.length = WellLength(a_length, a_geometry);
+                g.length = WellLength(a_length, a_geometry, a_ownDown);
                 g.gap = s.reloadCollideGap;
                 g.step = std::clamp(std::min({ mg.Half().x, mg.Half().y, mg.Half().z }), 0.1f, 0.5f);
                 g.letGo = s.reloadLetGoCm * kUnitsPerCm;
@@ -839,9 +848,9 @@ namespace ngvr::reload
             if (a_parts.complete) {
                 const auto& w = a_parts.magazine.t;
                 const auto& b = a_parts.bolt.t;
-                const m::Vec3 d = m::Mul(a_parts.magazine.r, kMagazineDown);   // the well's line, out of the gun, and how far its mouth is down it
+                const m::Vec3 d = m::Mul(a_parts.magazine.r, a_parts.ownDown);   // the well's line, out of the gun, and how far its mouth is down it
                 REX::INFO("reload:   on the gun, the well's at ({:.1f} {:.1f} {:.1f}) and the slide at ({:.1f} {:.1f} {:.1f}); the well's line runs out ({:.3f} {:.3f} {:.3f}), the mouth {:.1f} down it",
-                    w.x, w.y, w.z, b.x, b.y, b.z, d.x, d.y, d.z, s.reloadMagazineLength > 0 ? s.reloadMagazineLength : a_parts.length);
+                    w.x, w.y, w.z, b.x, b.y, b.z, d.x, d.y, d.z, WellLength(a_parts.length, a_parts.geometry.get(), a_parts.ownDown));
             }
             // bLearnBreeches: the game's reload of a gun with nothing known about how it loads is watched, to learn its breech.
             g_learnable = s.reloadEnabled && s.reloadLearnBreeches && !g_manual && !a_parts.complete && !a_parts.single && !a_parts.boltFed && !learned && g_capacity > 0
@@ -1050,7 +1059,7 @@ namespace ngvr::reload
         const bool collide = s.reloadCollide && parts.complete && !gunHidden;
         static well::Memory s_well;   // the last frame's, so it goes in only by the mouth; the render thread draws from it too
         well::Placed placed;
-        const float wellLength = WellLength(parts.length, parts.geometry.get());
+        const float wellLength = WellLength(parts.length, parts.geometry.get(), parts.ownDown);
         const Xform wellWorld = hands::Compose(gunFrame, parts.magazine);
         Xform heldWorld;          // where the held magazine is drawn
         float heldFree = 1e9f;    // bPullOut: how far where the hand would hold one is from where the magazine sits in the gun
@@ -1061,12 +1070,12 @@ namespace ngvr::reload
         } else if (parts.complete) {
             Xform held = HeldBy(left, right, gunFrame, parts.magazine);
             heldFree = m::Length(m::Sub(held.t, wellWorld.t));
-            heldAlong = m::Dot(m::Sub(held.t, wellWorld.t), m::Normalized(m::Mul(wellWorld.r, well::kOwnDown)));
-            if (g_gun.phase == Phase::Held) held = PulledBack(held, gunFrame, parts.magazine, g_pullOffset, wellLength);
+            heldAlong = m::Dot(m::Sub(held.t, wellWorld.t), m::Normalized(m::Mul(wellWorld.r, parts.ownDown)));
+            if (g_gun.phase == Phase::Held) held = PulledBack(held, gunFrame, parts.magazine, parts.ownDown, g_pullOffset, wellLength);
             heldPoint = held.t;
             heldWorld = held;
             if (collide) {
-                const Against against = AgainstGun(held, gunFrame, parts.magazine, parts.length, line, s_well, parts.geometry.get());
+                const Against against = AgainstGun(held, gunFrame, parts.magazine, parts.ownDown, parts.length, line, s_well, parts.geometry.get());
                 heldPoint = against.where.t;
                 heldWorld = against.where;
                 placed = against.placed;
@@ -1545,7 +1554,7 @@ namespace ngvr::reload
         if (step.restore) { g_fall.active = false; REX::INFO("reload: magazine put back without a reload"); }
         if (step.gameReload) REX::INFO("reload: the game's count rose by itself, to {}", count);
 
-        const m::Vec3 wellDown = m::Normalized(m::Mul(wellWorld.r, well::kOwnDown));
+        const m::Vec3 wellDown = m::Normalized(m::Mul(wellWorld.r, parts.ownDown));
         if (StepFall(g_fall, dt, wellWorld.t, wellDown, wellLength, player->data.location.z, kGravity)) {
             g_fallTurn = wellWorld.r;   // out of the mouth: turned as it was as it left
             if (s.reloadLog) REX::INFO("reload: the magazine out of the well after {:.3f} s, falling at {:.0f} cm/s", g_fall.age, m::Length(g_fall.velocity) / kUnitsPerCm);
@@ -1706,7 +1715,7 @@ namespace ngvr::reload
                 // Still in the well: on the gun, so it goes with it as it's drawn.
                 out.fallingOnGun = true;
                 out.falling = parts.magazine;
-                out.falling.t = m::Add(parts.magazine.t, m::Scale(m::Normalized(m::Mul(parts.magazine.r, well::kOwnDown)), g_fall.out));
+                out.falling.t = m::Add(parts.magazine.t, m::Scale(m::Normalized(m::Mul(parts.magazine.r, parts.ownDown)), g_fall.out));
             } else {
                 out.falling.r = g_fallTurn;
                 out.falling.t = g_fall.at;
@@ -1762,6 +1771,7 @@ namespace ngvr::reload
         static RE::NiAVObject* s_bolt = nullptr;
         static RE::NiTransform s_magazineRest, s_boltRest;
         static Xform s_magazineOnGun, s_boltOnGun;
+        static m::Vec3 s_ownDown = well::kOwnDown;
         static float s_length = 8;
         static std::shared_ptr<const Geometry> s_geometry;
         static std::uint32_t s_serial = 0;
@@ -1880,9 +1890,17 @@ namespace ngvr::reload
         }
         if (s_frames > 0 && --s_frames == 0) {
             static const RE::BSFixedString s_magazineName{ "WeaponMagazine" }, s_plugName{ "P-Mag" }, s_boltName{ "WeaponBolt" };
-            auto* const magazine = a_held->GetObjectByName(s_magazineName);
+            auto* magazine = a_held->GetObjectByName(s_magazineName);
             auto* const plug = a_held->GetObjectByName(s_plugName);
             auto* const bolt = a_held->GetObjectByName(s_boltName);
+            // [Reload] bMagazineOnPlug: the magazine mod hung on P-Mag away from a WeaponMagazine with nothing to see, as on the Pipe guns (P-Mag
+            // on WeaponExtra3, run pp1 and magpose's pmag-facts.txt): P-Mag is what's moved. The Gauss, with its own magazine under
+            // WeaponMagazine, and the Harpoon Gun, with no WeaponMagazine, stay as they were.
+            if (s.reloadMagazineOnPlug && magazine && plug && !Holds(magazine, plug) && !HoldsShapes(magazine) && HoldsShapes(plug)) {
+                if (s.reloadLog) REX::INFO("reload: '{}': nothing to see under WeaponMagazine, and P-Mag is on '{}': P-Mag is the magazine", a_held->name.c_str(),
+                    plug->parent ? plug->parent->name.c_str() : "");
+                magazine = plug;
+            }
             Parts parts;
             parts.serial = s_serial;
             parts.measured = true;
@@ -1902,6 +1920,13 @@ namespace ngvr::reload
                 s_length = parts.length = magazine->worldBound.fRadius > 1 ? magazine->worldBound.fRadius : 8.0f;
                 // Measured for bLog too, so the log can say whether the capsules let it into the gun.
                 if (s.reloadCollide && (s.reloadMeasureShapes || s.reloadLog)) parts.geometry = s_geometry = Measure(a_held, a_weaponNode, magazine);
+                // bMagazineOnPlug: P-Mag's magazine may load from the side, as the Pipe's does: it runs out to its box's farthest face. Any other
+                // magazine runs down -z, as every gun's proven so far does.
+                if (magazine == plug && parts.geometry && !parts.geometry->magazine.Empty())
+                    parts.ownDown = well::FarthestFace(parts.geometry->magazine.lo, parts.geometry->magazine.hi);
+                s_ownDown = parts.ownDown;
+                if (s.reloadLog && magazine == plug)
+                    REX::INFO("reload: P-Mag's magazine runs out along ({:.0f} {:.0f} {:.0f}) in its axes", parts.ownDown.x, parts.ownDown.y, parts.ownDown.z);
                 if (s.reloadLog) {
                     const auto& r = parts.magazine.r;
                     REX::INFO("reload: the magazine on the gun at ({:.2f} {:.2f} {:.2f}), its axes x ({:.2f} {:.2f} {:.2f}) y ({:.2f} {:.2f} {:.2f}) z ({:.2f} {:.2f} {:.2f}); its bound {:.1f} across",
@@ -2520,12 +2545,12 @@ namespace ngvr::reload
                     if (hands::LearningByHand() && hands::LearnGunHidden()) {
                         where = LearnByHand(a_leftHand, a_rightHand, s_magazineOnGun, where);   // nothing to pull it back up or push against
                     } else {
-                        where = PulledBack(where, gun, s_magazineOnGun, wanted.pullOffset, WellLength(s_length, s_geometry.get()));
+                        where = PulledBack(where, gun, s_magazineOnGun, s_ownDown, wanted.pullOffset, WellLength(s_length, s_geometry.get(), s_ownDown));
                         if (s.reloadCollide) {
                             Xform unused;
                             hands::WeaponLine line;
                             hands::WorldWeapon(unused, line);
-                            where = AgainstGun(where, gun, s_magazineOnGun, s_length, line, wanted.well, s_geometry.get()).where;
+                            where = AgainstGun(where, gun, s_magazineOnGun, s_ownDown, s_length, line, wanted.well, s_geometry.get()).where;
                         }
                     }
                 } else if (wanted.fallingOnGun) {
@@ -2549,7 +2574,7 @@ namespace ngvr::reload
                 const well::Box3 box = well::BoxOf(s_geometry->magazine.lo, s_geometry->magazine.hi, drawn.r, drawn.t, drawn.s);
                 int in = 0;
                 for (const auto& part : s_geometry->parts) in += well::Overlap(box, part) ? 1 : 0;
-                const m::Vec3 down = m::Mul(s_magazineOnGun.r, kMagazineDown);
+                const m::Vec3 down = m::Mul(s_magazineOnGun.r, s_ownDown);
                 REX::INFO("reload: falling, frame {}: {:.1f} out along the well's line, {:.1f} off it; in {} of the gun's parts{}", s_fallFrames,
                     m::Dot(m::Sub(drawn.t, s_magazineOnGun.t), down), m::Length(m::Sub(m::Sub(drawn.t, s_magazineOnGun.t), m::Scale(down, m::Dot(m::Sub(drawn.t, s_magazineOnGun.t), down)))),
                     in, wanted.fallingOnGun ? ", in the well" : "");
@@ -2559,7 +2584,7 @@ namespace ngvr::reload
                 static int s_said = 0;
                 if (++s_said % 20 == 0) {
                     const Xform drawn = hands::Compose(hands::Inverse(gun), hands::ToXform(s_magazine->world));
-                    const m::Vec3 down = m::Mul(s_magazineOnGun.r, kMagazineDown), from = m::Sub(drawn.t, s_magazineOnGun.t);
+                    const m::Vec3 down = m::Mul(s_magazineOnGun.r, s_ownDown), from = m::Sub(drawn.t, s_magazineOnGun.t);
                     const float up = m::Dot(from, down);
                     // And how many of the gun's parts its box, as drawn, is in.
                     int in = -1;

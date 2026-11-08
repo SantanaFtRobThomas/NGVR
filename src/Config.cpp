@@ -332,6 +332,7 @@ namespace ngvr
             s.reloadPullReachCm = std::max(0.0f, r.getFloat("Reload", "fPullReachCm", s.reloadPullReachCm));
             s.reloadLoseDropped = r.getBool("Reload", "bLoseDropped", s.reloadLoseDropped);
             s.reloadQuietRounds = r.getBool("Reload", "bQuietRounds", s.reloadQuietRounds);
+            s.reloadMagazineOnPlug = r.getBool("Reload", "bMagazineOnPlug", s.reloadMagazineOnPlug);
             s.reloadEjectSpeed = std::clamp(r.getFloat("Reload", "fEjectSpeed", s.reloadEjectSpeed), 0.0f, 20.0f);
             s.reloadSingleRounds = r.getBool("Reload", "bSingleRounds", s.reloadSingleRounds);
             s.reloadSingleWeapons = r.getString("Reload", "sSingleWeapons", s.reloadSingleWeapons);
