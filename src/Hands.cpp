@@ -310,7 +310,8 @@ namespace ngvr::hands
             const float wanted[5]{
                 ThumbCurl((b & (kA | kATouch)) != 0, (b & (kB | kBTouch)) != 0, (b & (kStickClick | kStickTouch)) != 0, s.thumbCurlA, s.thumbCurlB, s.thumbCurlStick),
                 FingerCurl(a_hand.trigger, (b & kTriggerTouch) != 0, s.fingerTouchCurl), grip, grip, grip };
-            const float holding = a_side == 0 && (reload::HoldingMagazine() || reload::HoldingRound()) ? s.reloadHeldCurl : 0.0f;   // the fingers round a magazine or a round; the thumb keeps to its control
+            // The fingers round a magazine or a round, in the hand that isn't the gun's: the right one left-handed. The thumb keeps to its control.
+            const float holding = a_side == 1 - s.gunHand && (reload::HoldingMagazine() || reload::HoldingRound()) ? s.reloadHeldCurl : 0.0f;
             for (int f = 0; f < 5; ++f) {
                 s_curl[a_side][f] = StepCurl(s_curl[a_side][f], std::max({ wanted[f], s.fingerRestCurl, f > 0 ? holding : 0.0f }), s.fingerSeconds, a_dt);
                 for (int j = 0; j < 3; ++j) {
