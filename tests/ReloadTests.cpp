@@ -404,6 +404,94 @@ int main() {
         CHECK(!GunSoundsFor("fallout4.esm|00463f:A,B,C,D", fallback, 0x463F, ""));               // a key needs a key
         CHECK(GunSoundsFor("463F:A|463F:B", fallback, 0x463F, "").value().magOut == 0xB);       // the last one counts
         CHECK(!GunSoundsFor("nope|463F:A", fallback, 0x463F, ""));   // a gun runs to its ':', so this is a key, and not one that's found
+        // Sounds as plugin|id, the lookup standing in for the data handler: the Far Harbor sounds at load slot 03, nothing else found.
+        const SoundLookup lookup = [](std::string_view a_plugin, std::uint32_t a_id, void* a_asked) -> std::uint32_t {
+            ++*static_cast<int*>(a_asked);
+            return a_plugin == "dlccoast.esm" && (a_id & 0xFFFFFF) >= 0x05D42D && (a_id & 0xFFFFFF) <= 0x05D430 ? 0x03000000 | a_id : 0;
+        };
+        int asked = 0;
+        const auto named = SoundsFrom("dlccoast.esm|05d430, dlccoast.esm|05D42F ,,nope.esm|1", fallback, lookup, &asked);
+        CHECK(named.magOut == 0x0305D430 && named.magIn == 0x0305D42F && named.boltOpen == 3 && named.boltClose == 4 && asked == 3);   // not found: the default
+        CHECK(SoundsFrom("dlccoast.esm|05d430", fallback).magOut == 1);                // no lookup: the default
+        CHECK(SoundsFrom("|05d430,dlccoast.esm|,dlccoast.esm|xyz", fallback, lookup, &asked).magOut == 1 && asked == 3);   // not names: not asked
+        // Where a gun's sounds end: a '|' after a '.' in the place is the sound's; the next is the next gun's.
+        CHECK(SoundsEnd("A,B,C,D|463F:E") == 7 && SoundsEnd("A,B") == std::string_view::npos);
+        CHECK(SoundsEnd("a.esm|1,B,C,a.esm|4|463F:E") == 19 && SoundsEnd("a.esm|1|b.esm|2:X") == 7);
+        const char* named2 = "dlccoast.esm|025fc4:dlccoast.esm|05d430,dlccoast.esm|05d42f,dlccoast.esm|05d42e,dlccoast.esm|05d42d|463F:A,B,C,D|"
+                             "dlcnukaworld.esm|033b60:,dlccoast.esm|05d42f";
+        asked = 0;
+        const auto radium2 = GunSoundsFor(named2, fallback, 0x03025FC4, "dlccoast.esm|025fc4", lookup, &asked);
+        CHECK(radium2 && radium2->magOut == 0x0305D430 && radium2->boltClose == 0x0305D42D && asked == 4);
+        CHECK(GunSoundsFor(named2, fallback, 0x463F, "fallout4.esm|00463f", lookup, &asked).value().boltClose == 0xD);
+        const auto handmade = GunSoundsFor(named2, fallback, 0x06033B60, "dlcnukaworld.esm|033b60", lookup, &asked);
+        CHECK(handmade && handmade->magOut == 1 && handmade->magIn == 0x0305D42F);
+    }
+    {   // sCellWeapons: a gun, its cell's shape, and the way it runs out.
+        CellEntry cell;
+        const char* list = "fallout4.esm|09983b:LaserRifleMicrofusionCell, fallout4.esm|100ae9 : PlasmaCellMagazine : -X,fallout4.esm|01f669:Minigun_AmmoDrum:y";
+        CHECK(CellOf(list, "fallout4.esm|09983b", cell) && cell.shape == "LaserRifleMicrofusionCell" && !cell.way);
+        CHECK(CellOf(list, "Fallout4.esm|100AE9", cell) && cell.shape == "PlasmaCellMagazine" && cell.way && cell.down.x == -1 && cell.down.y == 0 && cell.down.z == 0);
+        CHECK(CellOf(list, "fallout4.esm|01f669", cell) && cell.down.x == 0 && cell.down.y == 1 && cell.down.z == 0);
+        CHECK(!CellOf(list, "fallout4.esm|004822", cell) && !CellOf("", "fallout4.esm|09983b", cell));
+        CHECK(!CellOf("fallout4.esm|09983b:", "fallout4.esm|09983b", cell));            // no shape
+        CHECK(!CellOf("fallout4.esm|09983b:Cell:w", "fallout4.esm|09983b", cell));      // not an axis
+        CHECK(!CellOf("fallout4.esm|09983b:Cell:-xy", "fallout4.esm|09983b", cell));
+        CHECK(NameStarts("LaserRifleMicrofusionCell:0", "laserriflemicrofusioncell") && !NameStarts("Cell", "CellCore") && !NameStarts("x", ""));
+    }
+    {   // sAmmoModelWeapons: a gun and its gate, WeaponMagazine if none is given.
+        std::string gate;
+        const char* list = "fallout4.esm|14d09e, fallout4.esm|0bd56f:FatManSled ,dlccoast.esm|010b81:";
+        CHECK(AmmoModelOf(list, "fallout4.esm|14d09e", gate) && gate == "WeaponMagazine");
+        CHECK(AmmoModelOf(list, "Fallout4.esm|0BD56F", gate) && gate == "FatManSled");
+        CHECK(AmmoModelOf(list, "dlccoast.esm|010b81", gate) && gate == "WeaponMagazine");
+        CHECK(!AmmoModelOf(list, "fallout4.esm|004822", gate) && !AmmoModelOf("", "fallout4.esm|14d09e", gate));
+        // Loaded a round at a time with no chamber, lever or bolt: each round goes straight into the count, up to the capacity.
+        Gun g;
+        Frame f;
+        f.weapon = 1; f.manual = true; f.single = true; f.cell = true; f.count = 0; f.capacity = 1; f.carried = 10;
+        Update(g, f);
+        CHECK(g.single && g.cell && RoundRoom(g, 0, 1, true) == 1);
+        f.grip = true; f.atShoulder = true;
+        Update(g, f);
+        CHECK(g.phase == Phase::Held);
+        f.atShoulder = false; f.atWell = true;
+        const Step in = Update(g, f);
+        CHECK(in.insert && in.setCount == 1 && g.waiting < 0 && !SlideWanted(g));
+        f.count = 1; f.atWell = false; f.grip = false;
+        Update(g, f);
+        f.grip = true; f.atShoulder = true;
+        Update(g, f);
+        CHECK(g.phase == Phase::In && RoundRoom(g, 1, 1, true) == 0);   // full: no round taken
+    }
+    {   // A cell has no chamber: all of it leaves, and seated it fires at once, as full as the capacity.
+        Gun g;
+        Frame f;
+        f.weapon = 1; f.manual = true; f.cell = true; f.count = 30; f.capacity = 30; f.carried = 100;
+        Update(g, f);
+        CHECK(g.cell && !g.chambered && !g.locked && !SlideWanted(g));
+        f.count = 0;
+        Update(g, f);   // fired dry: not locked back, since there's nothing to rack
+        CHECK(!g.locked && !SlideWanted(g));
+        f.count = 5;
+        Update(g, f);   // the game's reload
+        CHECK(!g.chambered);
+        f.eject = true;
+        const Step out = Update(g, f);
+        CHECK(out.setCount == 0 && g.phase == Phase::Out);   // all five left with it
+        f.eject = false; f.count = 0; f.grip = true; f.atShoulder = true; f.carried = 95;
+        Update(g, f);
+        CHECK(g.phase == Phase::Held && g.magazine == 30);
+        f.atShoulder = false; f.atWell = true;
+        const Step in = Update(g, f);
+        CHECK(in.insert && in.setCount == 30 && g.waiting < 0 && !SlideWanted(g));
+        Kept k = Keep(g);
+        Gun again;
+        again.cell = true;
+        CHECK(Restore(again, k, 30, 95) == 30 && !again.chambered && !again.locked);
+        k.count = 0;
+        Gun empty;
+        empty.cell = true;
+        CHECK(Restore(empty, k, 30, 95) == 0 && !empty.locked && !SlideWanted(empty));
     }
     {   // The eject button, by name.
         Button b;

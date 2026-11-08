@@ -73,6 +73,8 @@ namespace ngvr::reload
             Xform         magazine, bolt;   // on the frame WorldWeapon gives: +y to the muzzle
             float         length = 8;       // the magazine's, from its origin to its bottom, from its bound
             m::Vec3       ownDown{ 0, 0, -1 };   // the way it runs out of the well in its own axes: -z, or bMagazineOnPlug's measured face
+            bool          cell = false;          // [Reload] sCellWeapons: the magazine is a cell, core or drum with no chamber behind it
+            bool          ammoModel = false;     // [Reload] sAmmoModelWeapons: single rounds, the round in the hand its ammo's model, no lever
             std::shared_ptr<const Geometry> geometry;   // bMeasureShapes: the parts and the magazine as boxes, if they could be had
             // [Reload] bSingleRounds: a gun with a loading gate, a lever, a bolt and a round, by their node names. On the same frame.
             bool          single = false;
@@ -564,6 +566,8 @@ namespace ngvr::reload
         int           g_capacity = 0;
         bool          g_manual = false;
         bool          g_single = false;    // bSingleRounds: this gun is loaded a round at a time
+        bool          g_cell = false;      // sCellWeapons: its magazine is a cell with no chamber
+        bool          g_ammoModel = false; // sAmmoModelWeapons: single rounds of the ammo's model, ready as each goes in
         bool          g_boltFed = false;   // sBoltFedWeapons: ...through its open bolt, which bWorkBolt works, not a lever
         // bBreeches: this gun opens to load (sBreechWeapons), how, and where it is.
         bool          g_breech = false;
@@ -640,6 +644,15 @@ namespace ngvr::reload
             RE::BSSoundHandle handle;
             const bool played = audio->GetSoundHandle(handle, a_sound, 0.0f, 0x10, nullptr) && handle.Play();
             if (GetSettings().reloadLog) REX::INFO("reload: sound {:X}: {}", a_sound->GetFormID(), played ? "playing" : "failed");
+        }
+
+        // [Reload] sSounds and sGunSounds: a sound named plugin|id, as the game has it in this load order.
+        std::uint32_t LookupSound(std::string_view a_plugin, std::uint32_t a_id, void*)
+        {
+            auto* const handler = RE::TESDataHandler::GetSingleton();
+            auto* const sound = handler ? handler->LookupForm<RE::BGSSoundDescriptorForm>(a_id & 0xFFFFFF, a_plugin) : nullptr;
+            if (!sound) REX::WARN("reload: no sound {}|{:06X} in the game: that place keeps its default", a_plugin, a_id);
+            return sound ? sound->GetFormID() : 0;
         }
 
         void Play(std::uint32_t a_form)
@@ -745,6 +758,8 @@ namespace ngvr::reload
             g_learnable = false;
             g_manual = false;
             g_single = false;
+            g_cell = false;
+            g_ammoModel = false;
             g_boltFed = false;
             g_breech = false;
             g_breechState = {};
@@ -796,7 +811,9 @@ namespace ngvr::reload
             // sBoltFedWeapons: the bolt is how they're opened to load, so they need bWorkBolt too.
             const bool boltListed = OnKeys(s.reloadBoltFedWeapons, key);
             g_boltFed = s.reloadSingleRounds && s.reloadWorkBolt && a_parts.boltFed && !a_parts.complete && boltListed;
-            g_single = (s.reloadSingleRounds && a_parts.single && !a_parts.complete && listed) || g_boltFed;
+            // sAmmoModelWeapons: single rounds with no lever, listed there rather than on sSingleWeapons.
+            g_ammoModel = s.reloadSingleRounds && a_parts.ammoModel && !a_parts.complete && !g_boltFed;
+            g_single = (s.reloadSingleRounds && a_parts.single && !a_parts.complete && (listed || g_ammoModel)) || g_boltFed;
             // A learned sBreech, or sBreechWeapons: opened to load, by how its opener turns.
             Opening opening;
             BreechRecord record;
@@ -805,9 +822,12 @@ namespace ngvr::reload
             const bool breechListed = learned || OpeningOf(s.reloadBreechWeapons, key, opening);
             g_breech = s.reloadBreeches && a_parts.breech && !a_parts.complete && breechListed;
             g_opening = opening;
-            if (g_breech) g_single = g_boltFed = false;
+            if (g_breech) g_single = g_boltFed = g_ammoModel = false;
             g_manual = s.reloadEnabled && (a_parts.complete || g_single || g_breech) && g_capacity > 0 && g_ammo && Manual(s.reloadWeapons, s.reloadSkipWeapons, g_form, key);
-            if (!g_manual) g_single = g_boltFed = g_breech = false;
+            if (!g_manual) g_single = g_boltFed = g_breech = g_ammoModel = false;
+            if (g_ammoModel) REX::INFO("reload: '{}': loaded a round at a time with its ammo's model (sAmmoModelWeapons), each ready as it goes in", key);
+            g_cell = g_manual && a_parts.cell && !g_single && !g_breech;
+            if (g_cell) REX::INFO("reload: '{}': a cell with no chamber (sCellWeapons): it fires as soon as it's seated", key);
             // bBreechChambers: a chamber a push only where there's a chamber for each round the gun holds.
             g_perChamber = g_breech && s.reloadBreechChambers && a_parts.chambers >= 2 && a_parts.chambers == g_capacity;
             if (s.reloadLog && g_breech && a_parts.chambers >= 2)
@@ -821,7 +841,7 @@ namespace ngvr::reload
             if (s.reloadLog && hammerListed && g_breech)
                 REX::INFO("reload: '{}': {}", key, g_hammerGun ? "its hammer falls with each shot and is cocked by hand" : "on sHammerWeapons, but no hammer was found (sHammerNode)");
             g_block = g_manual;
-            if (s.reloadLog && a_parts.single) REX::INFO("reload: '{}' has a gate, a lever, a bolt and a round{}", key, g_single ? ": single rounds"
+            if (s.reloadLog && a_parts.single && !a_parts.ammoModel) REX::INFO("reload: '{}' has a gate, a lever, a bolt and a round{}", key, g_single ? ": single rounds"
                 : !s.reloadSingleRounds ? ", and bSingleRounds is off" : !listed ? ", but isn't on sSingleWeapons" : ", but isn't loaded by hand (see the next line)");
             if (s.reloadLog && a_parts.boltFed) REX::INFO("reload: '{}' has a gate, a bolt and a round{}", key, g_boltFed ? ": single rounds through the open bolt"
                 : !s.reloadSingleRounds ? ", and bSingleRounds is off" : !s.reloadWorkBolt ? ", and bWorkBolt is off" : !boltListed ? ", but isn't on sBoltFedWeapons" : ", but isn't loaded by hand (see the next line)");
@@ -840,6 +860,9 @@ namespace ngvr::reload
                 const auto& gt = a_parts.gate;
                 const auto& b = a_parts.bolt.t;
                 REX::INFO("reload:   on the gun, the gate's at ({:.1f} {:.1f} {:.1f}) and the bolt at ({:.1f} {:.1f} {:.1f})", gt.x, gt.y, gt.z, b.x, b.y, b.z);
+            } else if (g_ammoModel) {
+                const auto& gt = a_parts.gate;
+                REX::INFO("reload:   on the gun, the gate's at ({:.1f} {:.1f} {:.1f})", gt.x, gt.y, gt.z);
             } else if (g_single) {
                 const auto& gt = a_parts.gate;
                 const auto& lv = a_parts.leverGrab;
@@ -857,9 +880,10 @@ namespace ngvr::reload
                 && Manual(s.reloadWeapons, s.reloadSkipWeapons, g_form, key);
             if (g_learnable && s.reloadLog) REX::INFO("reload: '{}' will be watched through the game's reload, to learn how it opens", key);
             if (g_manual) {
-                g_sounds = SoundsFrom(s.reloadSounds, {});
+                g_sounds = SoundsFrom(s.reloadSounds, {}, LookupSound);
                 g_soundTake = FormOf(s.reloadSoundTake);
-                if (const auto own = GunSoundsFor(s.reloadGunSounds, g_sounds, g_form, key)) g_sounds = *own;
+                if (const auto own = GunSoundsFor(s.reloadGunSounds, g_sounds, g_form, key, LookupSound)) g_sounds = *own;
+                if (s.reloadLog) REX::INFO("reload: sounds {:X} {:X} {:X} {:X}", g_sounds.magOut, g_sounds.magIn, g_sounds.boltOpen, g_sounds.boltClose);
             }
         }
 
@@ -1090,7 +1114,7 @@ namespace ngvr::reload
         // bSingleRounds: the gate stands for the well, and the lever for the slide: taken at its middle, swung down by the hand going down.
         const m::Vec3 gateWorld = hands::Apply(gunFrame, parts.gate);
         const float toWell = m::Length(m::Sub(heldPoint, g_single ? gateWorld : wellWorld.t));
-        const bool leverGun = g_single && !g_boltFed;   // the lever stands for the slide; a bolt-fed gun's bolt is worked as a bolt action's
+        const bool leverGun = g_single && !g_boltFed && !g_ammoModel;   // the lever stands for the slide; a bolt-fed gun's bolt is worked as a bolt action's
         const float toBolt = m::Length(m::Sub(hands::Apply(left, { s.reloadPalm, 0, 0 }), leverGun ? hands::Apply(gunFrame, parts.leverGrab) : boltWorld.t));
         const float travel = leverGun ? parts.leverReach * m::Rad(s.reloadLeverDegrees) : s.reloadSlideTravelCm * kUnitsPerCm;
         const m::Vec3 handInGun = hands::Apply(hands::Inverse(gunFrame), hands::Apply(left, { s.reloadPalm, 0, 0 }));
@@ -1445,6 +1469,7 @@ namespace ngvr::reload
         in.weapon = g_serial;
         in.manual = true;
         in.single = g_single;
+        in.cell = g_cell || g_ammoModel;   // sAmmoModelWeapons: no chamber, lever or bolt between a round and the count
         // [Reload] bWorkLever: each shot leaves the lever to be worked, by the wrist, not the left hand.
         const bool cocking = leverGun && s.reloadWorkLever;
         const bool bolting = g_bolting;   // bWorkBolt
@@ -1548,7 +1573,9 @@ namespace ngvr::reload
             g_fall.active = false;
             Play(g_sounds.magIn);
             Pulse(0, 1.0f);
-            if (g_single) REX::INFO("reload: a round in through the gate, {:.1f} cm from it: count {}, chambered {}, {} waiting for the {} (capacity {}, carried {})", toWell / kUnitsPerCm, player->GetCurrentAmmoCount(index), g_gun.chambered, g_gun.waiting, g_boltFed ? "bolt" : "lever", g_capacity, carriedNow());
+            if (g_ammoModel) REX::INFO("reload: a round in through the gate, {:.1f} cm from it: count {}, ready (capacity {}, carried {})", toWell / kUnitsPerCm, player->GetCurrentAmmoCount(index), g_capacity, carriedNow());
+            else if (g_single) REX::INFO("reload: a round in through the gate, {:.1f} cm from it: count {}, chambered {}, {} waiting for the {} (capacity {}, carried {})", toWell / kUnitsPerCm, player->GetCurrentAmmoCount(index), g_gun.chambered, g_gun.waiting, g_boltFed ? "bolt" : "lever", g_capacity, carriedNow());
+            else if (g_cell) REX::INFO("reload: seated {:.1f} cm from the well: count {}, a cell with no slide (capacity {}, carried {})", toWell / kUnitsPerCm, step.setCount, g_capacity, carriedNow());
             else REX::INFO("reload: seated {:.1f} cm from the well: count {}, {} waiting for the slide (capacity {}, carried {})", toWell / kUnitsPerCm, step.setCount, g_gun.waiting, g_capacity, carriedNow());
         }
         if (step.restore) { g_fall.active = false; REX::INFO("reload: magazine put back without a reload"); }
@@ -1747,6 +1774,11 @@ namespace ngvr::reload
                     static_cast<int>(g_gun.phase), count, g_gun.chambered, g_gun.locked, g_gun.waiting, g_slide.pull, fromRight, fromForward, fromUp, atShoulder, toWell / kUnitsPerCm, toBolt / kUnitsPerCm, button, grip, target, g_owns.load(), g_blocked.load());
                 if (leverGun)
                     REX::INFO("reload:   two hands {} wrist {:.0f} degrees, lever {:.2f}{}; trigger withheld {}", twoHands, wrist, g_lever.share, g_lever.back ? " (down)" : "", withhold);
+                if (g_single && g_gun.phase == Phase::Held) {
+                    // The held round's place on the gun, against the gate's: for a test's left hand to bring it there.
+                    const m::Vec3 on = hands::Apply(hands::Inverse(gunFrame), heldPoint);
+                    REX::INFO("reload:   the round held at ({:.1f} {:.1f} {:.1f}) on the gun, the gate at ({:.1f} {:.1f} {:.1f})", on.x, on.y, on.z, parts.gate.x, parts.gate.y, parts.gate.z);
+                }
                 // Where the left controller would put the palm on the gate and on the bolt, as the head has them: a fake hand's place for tests.
                 static int s_fakeSaid = 0;
                 hands::FromHead toGate, toBoltHere;
@@ -1779,6 +1811,7 @@ namespace ngvr::reload
         static bool s_magazineMoved = false, s_boltMoved = false;
         // bSingleRounds
         static bool s_single = false, s_leverMoved = false;
+        static bool s_ammoModel = false;   // sAmmoModelWeapons: s_round is the ammo's model, shown only in the hand or falling
         static RE::NiAVObject* s_round = nullptr;
         static RE::NiAVObject* s_lever = nullptr;
         static RE::NiTransform s_roundRest, s_leverRest;
@@ -1823,7 +1856,7 @@ namespace ngvr::reload
             s_magazine = s_bolt = nullptr;
             s_round = s_lever = nullptr;
             s_roundShapes.clear();
-            s_single = s_leverMoved = false;
+            s_single = s_leverMoved = s_ammoModel = false;
             s_breech = s_breechMoved = false;
             s_opener = nullptr;
             s_hammer = nullptr;
@@ -1892,7 +1925,7 @@ namespace ngvr::reload
             static const RE::BSFixedString s_magazineName{ "WeaponMagazine" }, s_plugName{ "P-Mag" }, s_boltName{ "WeaponBolt" };
             auto* magazine = a_held->GetObjectByName(s_magazineName);
             auto* const plug = a_held->GetObjectByName(s_plugName);
-            auto* const bolt = a_held->GetObjectByName(s_boltName);
+            auto* bolt = a_held->GetObjectByName(s_boltName);
             // [Reload] bMagazineOnPlug: the magazine mod hung on P-Mag away from a WeaponMagazine with nothing to see, as on the Pipe guns (P-Mag
             // on WeaponExtra3, run pp1 and magpose's pmag-facts.txt): P-Mag is what's moved. The Gauss, with its own magazine under
             // WeaponMagazine, and the Harpoon Gun, with no WeaponMagazine, stay as they were.
@@ -1901,10 +1934,30 @@ namespace ngvr::reload
                     plug->parent ? plug->parent->name.c_str() : "");
                 magazine = plug;
             }
+            // [Reload] sCellWeapons: a gun listed with its cell's shape under WeaponMagazine has that shape moved as its magazine. The rest of
+            // WeaponMagazine stays: the Gatling Laser's arms and claws. A gun with no WeaponBolt (the Plasma) has no slide to work, nor needs one.
+            CellEntry cellEntry;
+            bool cell = false;
+            if (!s.reloadCellWeapons.empty() && magazine)
+                if (auto* const player = RE::PlayerCharacter::GetSingleton())
+                    if (auto* const form = EquippedGun(player).form; form && CellOf(s.reloadCellWeapons, KeyOf(form), cellEntry)) {
+                        RE::NiAVObject* found = nullptr;
+                        const auto look = [&](auto&& a_self, RE::NiAVObject* a_object) -> void {
+                            if (!a_object || found) return;
+                            if (NameStarts(a_object->name.c_str(), cellEntry.shape)) { found = a_object; return; }
+                            if (auto* const node = a_object->IsNode())
+                                for (auto& child : node->children) a_self(a_self, child.get());
+                        };
+                        look(look, magazine);
+                        if (s.reloadLog) REX::INFO("reload: '{}': on sCellWeapons, its cell '{}' {}", a_held->name.c_str(), cellEntry.shape, found ? std::format("is '{}'", found->name.c_str()) : std::string("isn't under WeaponMagazine"));
+                        if (found) { magazine = found; cell = true; }
+                    }
             Parts parts;
             parts.serial = s_serial;
             parts.measured = true;
-            parts.complete = magazine && plug && bolt;
+            parts.cell = cell;
+            parts.complete = cell || (magazine && plug && bolt);
+            if (cell && !bolt) bolt = magazine;   // no slide: where it would be is never wanted
             g_learnedLift = 0;   // bWorkBolt: nothing seen of this gun's bolt yet
             g_learnedTravel = 0;
             g_learnedSerial = s_serial;
@@ -1922,11 +1975,18 @@ namespace ngvr::reload
                 if (s.reloadCollide && (s.reloadMeasureShapes || s.reloadLog)) parts.geometry = s_geometry = Measure(a_held, a_weaponNode, magazine);
                 // bMagazineOnPlug: P-Mag's magazine may load from the side, as the Pipe's does: it runs out to its box's farthest face. Any other
                 // magazine runs down -z, as every gun's proven so far does.
-                if (magazine == plug && parts.geometry && !parts.geometry->magazine.Empty())
+                // sCellWeapons: a cell runs out the way listed, or to its box's farthest face as P-Mag's does.
+                if (cell && cellEntry.way) parts.ownDown = cellEntry.down;
+                else if ((magazine == plug || cell) && parts.geometry && !parts.geometry->magazine.Empty())
                     parts.ownDown = well::FarthestFace(parts.geometry->magazine.lo, parts.geometry->magazine.hi);
                 s_ownDown = parts.ownDown;
-                if (s.reloadLog && magazine == plug)
-                    REX::INFO("reload: P-Mag's magazine runs out along ({:.0f} {:.0f} {:.0f}) in its axes", parts.ownDown.x, parts.ownDown.y, parts.ownDown.z);
+                if (s.reloadLog && (magazine == plug || cell))
+                    REX::INFO("reload: the {} runs out along ({:.0f} {:.0f} {:.0f}) in its axes{}", cell ? "cell" : "P-Mag's magazine", parts.ownDown.x, parts.ownDown.y, parts.ownDown.z,
+                        cell && cellEntry.way ? ", as sCellWeapons says" : "");
+                if (s.reloadLog && cell && parts.geometry && !parts.geometry->magazine.Empty()) {
+                    const auto& g = parts.geometry->magazine;
+                    REX::INFO("reload: the cell's box in its axes ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f})", g.lo.x, g.lo.y, g.lo.z, g.hi.x, g.hi.y, g.hi.z);
+                }
                 if (s.reloadLog) {
                     const auto& r = parts.magazine.r;
                     REX::INFO("reload: the magazine on the gun at ({:.2f} {:.2f} {:.2f}), its axes x ({:.2f} {:.2f} {:.2f}) y ({:.2f} {:.2f} {:.2f}) z ({:.2f} {:.2f} {:.2f}); its bound {:.1f} across",
@@ -2156,6 +2216,61 @@ namespace ngvr::reload
                         }
                     }
                     parts.gate = MiddleOnGun(gate, chainOf(gate));
+                }
+            }
+            // [Reload] sAmmoModelWeapons: what's loaded isn't in the gun's model, so the round in the hand is the ammo's own (its MODL), loaded
+            // once and copied onto the gate, where it sits when it goes in. There's no lever: each round is ready as it goes in. The bolt, if
+            // there is one, stays as it is.
+            std::string ammoGate;
+            if (!parts.complete && !parts.single && !parts.breech && s.reloadSingleRounds && AmmoModelOf(s.reloadAmmoModelWeapons, key, ammoGate)) {
+                auto* const gateNode = a_held->GetObjectByName(RE::BSFixedString{ ammoGate.c_str() });
+                auto* const gate = gateNode ? gateNode->IsNode() : nullptr;
+                auto* const player = RE::PlayerCharacter::GetSingleton();
+                const auto equipped = player ? EquippedGun(player) : Equipped{};
+                RE::TESAmmo* ammo = player ? player->GetCurrentAmmo(EquipIndex()) : nullptr;
+                if (!ammo && equipped.instance) ammo = equipped.instance->ammo;
+                const char* const path = ammo ? static_cast<RE::TESModel*>(ammo)->GetModel() : nullptr;
+                RE::NiAVObject* round = nullptr;
+                static const RE::BSFixedString s_roundName{ "NGVRAmmoRound" };
+                if (gate)
+                    for (auto& child : gate->children)
+                        if (child && child->name == s_roundName) round = child.get();   // put there when this gun was last found
+                if (gate && !round && path && *path) {
+                    RE::NiPointer<RE::NiNode> loaded;
+                    RE::BSModelDB::DBTraits::ArgsType args{};
+                    args.prepareAfterLoad = 1;
+                    args.performProcess = 1;
+                    args.loadTextures = 1;
+                    const auto error = RE::BSModelDB::Demand(path, std::addressof(loaded), args);
+                    // The model database keeps the one it loaded for everyone: the round is a copy of it.
+                    auto* const copy = loaded ? static_cast<RE::NiAVObject*>(loaded->Clone()) : nullptr;
+                    if (copy) {
+                        copy->name = s_roundName;
+                        copy->local = {};
+                        copy->SetAppCulled(true);
+                        gate->AttachChild(copy, true);
+                        round = copy;
+                    }
+                    REX::INFO("reload: '{}': its round is the ammo's model 'meshes\\{}': {}", key, path, copy ? "loaded onto the gate" : std::format("not loaded (error {})", static_cast<int>(error)));
+                }
+                if (s.reloadLog) REX::INFO("reload: '{}': on sAmmoModelWeapons, gate '{}' {}, round {}", a_held->name.c_str(), ammoGate, gate != nullptr, round != nullptr);
+                if (gate && round) {
+                    parts.single = parts.ammoModel = s_single = s_ammoModel = true;
+                    auto* const slide = bolt ? bolt : gate;
+                    s_bolt = slide;
+                    s_boltRest = slide->local;
+                    s_boltOnGun = parts.bolt = chainOf(slide);
+                    s_lever = nullptr;
+                    s_round = round;
+                    s_roundRest = round->local;
+                    s_roundOnGun = parts.round = chainOf(round);
+                    s_roundShapes.clear();
+                    shape::Box roundBox;
+                    parts.gate = MiddleOnGun(round, parts.round, &roundBox);
+                    if (s.reloadLog) {
+                        const m::Vec3 size = roundBox.Empty() ? m::Vec3{} : m::Sub(roundBox.hi, roundBox.lo);
+                        REX::INFO("reload:   the round ({:.1f} {:.1f} {:.1f}) in its own axes, its middle on the gun at ({:.1f} {:.1f} {:.1f})", size.x, size.y, size.z, parts.gate.x, parts.gate.y, parts.gate.z);
+                    }
                 }
             }
             std::scoped_lock l(g_mutex);
@@ -2454,6 +2569,7 @@ namespace ngvr::reload
             RE::NiUpdateData data;
             const Xform gun = hands::ToXform(a_weaponNode->world);
             // The round: where the gun's own reload keeps it, in the hand, or falling in the world.
+            if (s_ammoModel) s_round->SetAppCulled(wanted.magazine != Shown::kHeld && wanted.magazine != Shown::kFalling);
             if (wanted.magazine == Shown::kInPlace || wanted.magazine == Shown::kHidden) {
                 if (s_magazineMoved) {
                     s_magazineMoved = false;

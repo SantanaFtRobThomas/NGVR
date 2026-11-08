@@ -66,6 +66,8 @@ struct Gun {
                                // they go back if it's seated, stowed or the gun's put away, and are lost if it drops.
     bool single = false;       // [Reload] bSingleRounds: loaded a round at a time through its gate. Held is then a round in the hand,
                                // magazine 1, and nothing leaves the gun.
+    bool cell = false;         // [Reload] sCellWeapons: a cell, core or drum with no chamber: all its rounds leave with it, it fires as
+                               // soon as it's seated, and nothing's ever chambered, locked back or waiting for a slide.
 };
 
 struct Frame {
@@ -81,6 +83,7 @@ struct Frame {
     bool loseDropped = false;  // [Reload] bLoseDropped: a magazine's rounds leave the inventory with it, so a dropped one's are lost.
     bool single = false;       // [Reload] bSingleRounds: this gun takes single rounds through its gate; atWell is the held round at the gate.
     bool cocking = false;      // [Reload] bWorkLever on a single-round gun, bWorkBolt on a bolt action: each shot leaves the chamber empty until it's worked.
+    bool cell = false;         // [Reload] sCellWeapons: Gun::cell.
     int count = 0;             // The game's count.
     int carried = 0;           // Rounds carried, which include the loaded ones.
     int capacity = 0;
@@ -90,6 +93,7 @@ struct Frame {
 // Single rounds: how many more the gun takes. With one chambered the game's count holds them all, the chamber's extra with
 // extraInChamber. With none chambered after a shot (bWorkLever) the count is all in the tube. Fired dry, they wait in the tube for the lever.
 inline int RoundRoom(const Gun& g, int count, int capacity, bool extraInChamber) {
+    if (g.cell) return std::max(0, capacity - count);   // no chamber: the count is all there is
     if (g.chambered) return std::max(0, capacity + (extraInChamber ? 1 : 0) - count);
     if (count > 0) return std::max(0, capacity - count);
     return std::max(0, capacity - std::max(g.waiting, 0));
@@ -121,16 +125,17 @@ inline Step Update(Gun& g, const Frame& in) {
         g = Gun{};
         g.weapon = in.weapon;
         g.single = in.single;
+        g.cell = in.cell;
         g.gripWas = in.grip;
         g.last = in.count;
-        g.chambered = in.manual && in.count > 0;
-        g.locked = in.manual && in.count <= 0;
+        g.chambered = in.manual && in.count > 0 && !in.cell;
+        g.locked = in.manual && in.count <= 0 && !in.cell;
         return out;
     }
 
     if (in.count < g.last) {
         // A shot. The next round comes up by itself, and the last one leaves the slide back.
-        if (in.count <= 0) { g.chambered = false; g.locked = true; }
+        if (in.count <= 0) { g.chambered = false; g.locked = !g.cell; }
         else if (in.cocking) g.chambered = false;   // bWorkLever, bWorkBolt: the next round waits for the lever or the bolt
     } else if (in.count > g.last) {
         // The game's own reload, or the console: the gun is simply loaded.
@@ -139,7 +144,7 @@ inline Step Update(Gun& g, const Frame& in) {
         out.addRounds = g.phase == Phase::Loose || g.phase == Phase::Held ? g.taken : 0;
         g.magazine = g.taken = 0;
         g.phase = Phase::In;
-        g.chambered = true;
+        g.chambered = !g.cell;
         g.locked = false;
         g.waiting = -1;
         g.last = in.count;
@@ -206,7 +211,8 @@ inline Step Update(Gun& g, const Frame& in) {
                 g.phase = Phase::In;
                 out.insert = true;
                 out.addRounds = g.taken;
-                if (g.chambered) out.setCount = std::min(in.count + 1, in.capacity + (in.extraInChamber ? 1 : 0));
+                if (g.cell) out.setCount = std::min(in.count + 1, in.capacity);   // sAmmoModelWeapons: no lever or bolt, ready at once
+                else if (g.chambered) out.setCount = std::min(in.count + 1, in.capacity + (in.extraInChamber ? 1 : 0));
                 else if (in.count > 0) out.setCount = std::min(in.count + 1, in.capacity);   // the lever still to work: into the tube, in the count
                 else g.waiting = std::min(std::max(g.waiting, 0) + 1, in.capacity);
             } else if (!in.grip) {
@@ -223,7 +229,9 @@ inline Step Update(Gun& g, const Frame& in) {
             g.phase = Phase::In;
             out.insert = true;
             out.addRounds = g.taken;
-            if (g.chambered) {
+            if (g.cell) {
+                out.setCount = Fill(in.capacity, g.magazine);   // no chamber: it fires at once, and holds no more than the capacity
+            } else if (g.chambered) {
                 const int room = in.extraInChamber ? in.capacity : in.capacity - 1;
                 out.setCount = Fill(room, g.magazine) + 1;
             } else {
@@ -267,8 +275,8 @@ inline int Restore(Gun& g, const Kept& k, int capacity, int carried) {
     int count = Fill(k.count, carried);
     if (count > capacity + 1) count = capacity + 1;
     g.phase = k.phase;
-    g.chambered = k.chambered && count > 0;
-    g.locked = k.locked || (count <= 0 && k.waiting < 0);
+    g.chambered = k.chambered && count > 0 && !g.cell;
+    g.locked = !g.cell && (k.locked || (count <= 0 && k.waiting < 0));
     g.waiting = k.waiting >= 0 ? Fill(k.waiting, carried) : -1;
     g.last = count;
     return count;
@@ -289,7 +297,7 @@ inline int Racked(Gun& g) {
 }
 
 // Is there any reason to work the slide?
-inline bool SlideWanted(const Gun& g) { return g.locked || g.waiting >= 0; }
+inline bool SlideWanted(const Gun& g) { return !g.cell && (g.locked || g.waiting >= 0); }
 
 // [Reload] bWorkLever, the user's NVVR design: a single-round gun's lever is worked after every shot by the gun hand's wrist, turned down
 // and back up while both hands hold the gun. a_share is how far through the stroke the wrist is (0 at rest, 1 all of it). Worked once
@@ -536,19 +544,33 @@ inline bool Manual(std::string_view weapons, std::string_view skip, std::uint32_
 inline constexpr std::uint32_t kUnset = 0xFFFFFFFF;
 struct Sounds { std::uint32_t magOut = kUnset, magIn = kUnset, boltOpen = kUnset, boltClose = kUnset; };
 
-// A gun's own sounds on the default's: "out,in,open,close" in hex, where a place left blank comes from the default and 0 is silence.
-inline Sounds SoundsFrom(std::string_view text, const Sounds& fallback) {
+// A sound named plugin|id, as the form the game has for it now, or 0 when it hasn't one: Reload.cpp asks the data handler, the tests
+// a table. A place in hex is the game's form id already and isn't asked about.
+using SoundLookup = std::uint32_t (*)(std::string_view a_plugin, std::uint32_t a_id, void* a_context);
+
+// A gun's own sounds on the default's: "out,in,open,close", where a place left blank comes from the default and 0 is silence. Each place
+// is a form id in hex, or plugin|id ("dlccoast.esm|05d430"), which a_lookup turns into the game's form; one it can't find keeps the default.
+inline Sounds SoundsFrom(std::string_view text, const Sounds& fallback, SoundLookup a_lookup = nullptr, void* a_context = nullptr) {
     Sounds out = fallback;
     std::uint32_t* const places[]{ &out.magOut, &out.magIn, &out.boltOpen, &out.boltClose };
     for (auto* place : places) {
         const auto comma = text.find(',');
-        const std::string_view one = text.substr(0, comma);
-        if (one.find_first_not_of(" \t") != std::string_view::npos) {
-            std::uint32_t value = 0;
-            const auto first = one.find_first_not_of(" \t");
-            const auto last = one.find_last_not_of(" \t");
-            const auto r = std::from_chars(one.data() + first, one.data() + last + 1, value, 16);
-            if (r.ec == std::errc{} && r.ptr == one.data() + last + 1) *place = value;
+        std::string_view one = text.substr(0, comma);
+        while (!one.empty() && (one.front() == ' ' || one.front() == '\t')) one.remove_prefix(1);
+        while (!one.empty() && (one.back() == ' ' || one.back() == '\t')) one.remove_suffix(1);
+        if (!one.empty()) {
+            const auto bar = one.find('|');
+            if (bar == std::string_view::npos) {
+                std::uint32_t value = 0;
+                const auto r = std::from_chars(one.data(), one.data() + one.size(), value, 16);
+                if (r.ec == std::errc{} && r.ptr == one.data() + one.size()) *place = value;
+            } else if (bar > 0 && a_lookup) {
+                const std::string_view id = one.substr(bar + 1);
+                std::uint32_t value = 0;
+                const auto r = std::from_chars(id.data(), id.data() + id.size(), value, 16);
+                if (!id.empty() && r.ec == std::errc{} && r.ptr == id.data() + id.size())
+                    if (const auto form = a_lookup(one.substr(0, bar), value, a_context)) *place = form;
+            }
         }
         if (comma == std::string_view::npos) break;
         text.remove_prefix(comma + 1);
@@ -556,19 +578,37 @@ inline Sounds SoundsFrom(std::string_view text, const Sounds& fallback) {
     return out;
 }
 
+// Where one gun's sounds in sGunSounds end: at the '|' that starts the next gun. A '|' after a '.' in the same place belongs to that
+// place, a sound named plugin|id: a hex id has no '.', and a plugin's name has its extension. Tested in ReloadTests.
+inline std::size_t SoundsEnd(std::string_view text) {
+    bool dot = false, bar = false;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        if (c == ',') dot = bar = false;
+        else if (c == '.') dot = true;
+        else if (c == '|') {
+            if (dot && !bar) bar = true;
+            else return i;
+        }
+    }
+    return std::string_view::npos;
+}
+
 // A gun's own sounds from [Reload] sGunSounds, "gun:out,in,open,close|gun:...", each on the default's, or nothing if the gun isn't there.
 // An entry's gun runs to its ':': its form in hex, or plugin|id as NGVR-Weapons.ini names it (OnKeys). The last entry for a gun counts.
-inline std::optional<Sounds> GunSoundsFor(std::string_view text, const Sounds& fallback, std::uint32_t form, std::string_view key) {
+// The sounds are as SoundsFrom takes them.
+inline std::optional<Sounds> GunSoundsFor(std::string_view text, const Sounds& fallback, std::uint32_t form, std::string_view key, SoundLookup a_lookup = nullptr,
+    void* a_context = nullptr) {
     std::optional<Sounds> out;
     while (!text.empty()) {
         const auto colon = text.find(':');
         if (colon == std::string_view::npos) break;
         const std::string_view gun = text.substr(0, colon);
         text.remove_prefix(colon + 1);
-        const auto bar = text.find('|');
-        const std::string_view value = text.substr(0, bar);
-        text.remove_prefix(bar == std::string_view::npos ? text.size() : bar + 1);
-        if (gun.find('|') != std::string_view::npos ? OnKeys(gun, key) : form != 0 && FormOf(gun) == form) out = SoundsFrom(value, fallback);
+        const auto end = SoundsEnd(text);
+        const std::string_view value = text.substr(0, end);
+        text.remove_prefix(end == std::string_view::npos ? text.size() : end + 1);
+        if (gun.find('|') != std::string_view::npos ? OnKeys(gun, key) : form != 0 && FormOf(gun) == form) out = SoundsFrom(value, fallback, a_lookup, a_context);
     }
     return out;
 }
@@ -665,6 +705,78 @@ inline bool StepFlick(Flick& f, float dt, float elevation, float a_window = 0.15
     f.next = (f.next + 1) % 16;
     if (f.count < 16) ++f.count;
     return false;
+}
+
+// [Reload] sCellWeapons: a gun whose cell, core or drum is a shape of its own under WeaponMagazine, "plugin|id:shape" or
+// "plugin|id:shape:way", comma-separated. The shape is the start of its name, any case; the way, x, -x, y, -y, z or -z, is how it runs out
+// of the gun in its own axes, or, left out, the face of its box farthest from its origin. False for a gun that isn't there.
+struct CellEntry {
+    std::string shape;
+    bool        way = false;
+    math::Vec3  down{ 0, 0, -1 };
+};
+inline bool CellOf(std::string_view list, std::string_view key, CellEntry& out) {
+    const auto trim = [](std::string_view t) {
+        while (!t.empty() && (t.front() == ' ' || t.front() == '\t')) t.remove_prefix(1);
+        while (!t.empty() && (t.back() == ' ' || t.back() == '\t')) t.remove_suffix(1);
+        return t;
+    };
+    while (!list.empty()) {
+        const auto comma = list.find(',');
+        const std::string_view entry = list.substr(0, comma);
+        list.remove_prefix(comma == std::string_view::npos ? list.size() : comma + 1);
+        const auto bar = entry.find('|');
+        const auto colon = bar == std::string_view::npos ? std::string_view::npos : entry.find(':', bar);
+        if (colon == std::string_view::npos || !OnKeys(entry.substr(0, colon), key)) continue;
+        std::string_view rest = entry.substr(colon + 1);
+        const auto second = rest.find(':');
+        const std::string_view shape = trim(rest.substr(0, second));
+        if (shape.empty()) return false;
+        CellEntry e;
+        e.shape = std::string(shape);
+        if (second != std::string_view::npos) {
+            std::string_view way = trim(rest.substr(second + 1));
+            float sign = 1;
+            if (!way.empty() && (way.front() == '-' || way.front() == '+')) { sign = way.front() == '-' ? -1.0f : 1.0f; way.remove_prefix(1); }
+            if (way.size() != 1) return false;
+            const char a = way.front() >= 'A' && way.front() <= 'Z' ? static_cast<char>(way.front() - 'A' + 'a') : way.front();
+            if (a < 'x' || a > 'z') return false;
+            e.way = true;
+            e.down = { a == 'x' ? sign : 0.0f, a == 'y' ? sign : 0.0f, a == 'z' ? sign : 0.0f };
+        }
+        out = e;
+        return true;
+    }
+    return false;
+}
+// [Reload] sAmmoModelWeapons: a gun loaded a round at a time with its ammo's own model, "plugin|id" or "plugin|id:gate", comma-separated.
+// The gate is the node the round goes in at, WeaponMagazine if it isn't given. False for a gun that isn't there.
+inline bool AmmoModelOf(std::string_view list, std::string_view key, std::string& gate) {
+    while (!list.empty()) {
+        const auto comma = list.find(',');
+        const std::string_view entry = list.substr(0, comma);
+        list.remove_prefix(comma == std::string_view::npos ? list.size() : comma + 1);
+        const auto bar = entry.find('|');
+        const auto colon = bar == std::string_view::npos ? std::string_view::npos : entry.find(':', bar);
+        if (!OnKeys(entry.substr(0, colon), key)) continue;
+        std::string_view name = colon == std::string_view::npos ? std::string_view{} : entry.substr(colon + 1);
+        while (!name.empty() && (name.front() == ' ' || name.front() == '\t')) name.remove_prefix(1);
+        while (!name.empty() && (name.back() == ' ' || name.back() == '\t')) name.remove_suffix(1);
+        gate = name.empty() ? std::string("WeaponMagazine") : std::string(name);
+        return true;
+    }
+    return false;
+}
+
+// Whether a node's name starts with a_start, any case: sCellWeapons' shape among the gun's, whose names may end ":0".
+inline bool NameStarts(std::string_view a_name, std::string_view a_start) {
+    if (a_start.empty() || a_name.size() < a_start.size()) return false;
+    for (std::size_t i = 0; i < a_start.size(); ++i) {
+        const char x = a_name[i] >= 'A' && a_name[i] <= 'Z' ? static_cast<char>(a_name[i] - 'A' + 'a') : a_name[i];
+        const char y = a_start[i] >= 'A' && a_start[i] <= 'Z' ? static_cast<char>(a_start[i] - 'A' + 'a') : a_start[i];
+        if (x != y) return false;
+    }
+    return true;
 }
 
 // How a gun's breech opens, from [Reload] sBreechWeapons: plugin|id:axis:degrees, comma-separated. The opener (the crane, the barrels)
