@@ -102,6 +102,9 @@ namespace ngvr
                 else pad.wButtons |= static_cast<std::uint16_t>(a_bit);
             };
             const int off = 1 - s.gunHand;
+            // Adjusting a hold, or with NGVR's menu open, the game gets nothing: no pad, and no action either (a B press in the magazine's
+            // learn mode is the gun's switch, and mustn't open the Pip-Boy).
+            const bool blocked = hands::Adjusting();
             // Each control from the hand it's on now ([Hands] bLeftHanded and its own switch, Config.cpp's Placed). With [Input]
             // bSendActions, in play it goes to the game as its action (Actions.cpp), and the pad doesn't press it.
             for (int i = 0; i < 12; ++i) {
@@ -114,7 +117,7 @@ namespace ngvr
                 const auto bit = PadFor(s.map[i], i);
                 if (bit == 0x20000 && swungNoTrigger) held = false;
                 const bool take = s.sendActions && actions::Takes(i);
-                actions::Hold(i, take && held);
+                actions::Hold(i, take && held && !blocked);
                 if (held && !take) press(bit);
             }
             // analogue triggers, if the mapping says trigger -> trigger and it isn't sent as an action
@@ -127,7 +130,11 @@ namespace ngvr
                 if (laser == s.controlHand[0] && PadFor(s.map[0], 0) == 0x20000) pad.bRightTrigger = 0;
                 if (laser == s.controlHand[1] && PadFor(s.map[1], 1) == 0x10000) pad.bLeftTrigger = 0;
             }
-            if (hands::Adjusting()) return XINPUT_GAMEPAD{};
+            if (blocked) {
+                actions::Hold(actions::kFlickUp, false);
+                actions::Hold(actions::kFlickDown, false);
+                return XINPUT_GAMEPAD{};
+            }
             // A stick click reaching the game, logged as each starts: the two-stick hold mustn't let one through.
             static bool s_alone[2]{};
             for (int k = 0; k < 2; ++k) {

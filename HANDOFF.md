@@ -1204,6 +1204,25 @@ soon: `QUIT` counts from startup and the input from the load.
 Found on the way, not changed: in `lh2` a magazine seated in an emptied gun, its rounds waiting for the slide, was dropped as empty
 by the eject and its 12 rounds lost (`ReloadLogic.h` `Update`, `Phase::In`: the eject counts `count` less the chamber, not `waiting`).
 
+The user's first try, 2026-11-08 13:46 with `[Input] bSendActions=1`: each RightB hid the gun and opened the Pip-Boy, and the
+magazine didn't seat in 17 s with the gun shown (`[Reload] bLog` was off). The adjust mode blocked only the pad. `Input.cpp` held each
+control's action before its `hands::Adjusting()` return, and the flick actions weren't released there. Now no control's action is
+held while the pad is blocked, and both flicks are let go. That covers the adjust modes and NGVR's menu. The pad stays blocked after
+saving until every button is up, as before, so a grip still on the magazine keeps the game's input off. Runs with the user's
+`NGVR-Weapons.ini` (10mm `sMagazine=-0.48,-0.40,0.00,0.0019,0.0542,-0.0941`) and their `bSendActions`, `bHandDamping`, `bFrikArms`,
+`bTwoHandAnimationGrip` and `bFrikPosture`. The seat path is lh5's, moved by the hold (`shots/work/lhpath.py`):
+
+| Run | Build | What | Result (measured, from the log) |
+|---|---|---|---|
+| `lh6` | fixed | seat, eject and pull out, B, sweep hidden, B, save | seated 1.7 cm; no action from either B; seated again when shown; saved. The plain-play B after saving logged nothing: the left grip was still down |
+| `lh7` | old | seat, eject and pull out, B, B, then up the well, save, let go, B, B | the first B: `'Pipboy' pressed`, PipboyMenu opened; the second closed it; then seated 1.7 cm |
+| `lh8` | fixed | as `lh7` | the gun never drew, so the hold opened NGVR's menu; the plain-play B opened the Pip-Boy |
+| `lh9` | fixed | as `lh7` | no action from either B in learn mode, no Pip-Boy; seated 1.7 cm when shown; the plain-play B after letting go: `'Pipboy' pressed`, PipboyMenu opened and closed |
+
+The no-seat isn't reproduced. The Pip-Boy opening mid-learn didn't stop it in `lh7`, and the user's hold seats in all three runs. The
+entry is strict: the top comes up from below the mouth within `fWellCatchUnits` (2) of the well's line and `fWellAlignDegrees` (20) of it.
+`[Reload] bLog=1` is on in the user's INI so the next try logs where it was.
+
 **The magazine against the gun** (`bCollide`, on, `WellLogic.h`, tested in `WellTests.cpp`). The user asked for the magazine and the gun to collide. Two keyframed bodies in Havok don't push each other, so it's geometry, in the gun's frame. The gun is two capsules: one round the line a seated magazine fills, its top at `WeaponMagazine`'s place and down its own -z (the 10mm's axes lean back 27 degrees with the grip, run `mh4`), as long as the magazine (its bound's radius, 8 units on the 10mm); and one round `WeaponLine`, the slide and barrel. The held magazine is a capsule down its own -z from its top. It's pushed out of both, or, lined up within `fWellAlignDegrees` and within `fWellCatchUnits` of the well's line, it goes up that line and nowhere else, straightening as it goes in, and seats `fSeatCm` from home instead of `fInsertCm` from the well. The game's thread works it out for the rules and keeps what it gave (`well::Memory`), and the render thread draws with that memory and its own newer hands. The memory keeps the way in to the mouth: it's taken in only if it was in the well or below the mouth the frame before. It also keeps the side: a magazine pushed at the grip stays on the side it came from, and a hand that crosses up to twice the reach past the line in one step doesn't take it through. The capsule is round, so a magazine pressed at its middle slides round it towards the hand. Only the magazine moves; the hand stays on its controller.
 
 | Run | Collision | What | Result |
