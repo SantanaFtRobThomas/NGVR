@@ -1086,6 +1086,36 @@ Neither `EquipObject` nor `UnequipObject` answers whether it happened (qk2's Sti
 
 Not done: the OMOD switcher, which would name each ammo the gun can take and attach its OMOD directly (Loads of Ammo's OMODs sit in the `a0aLOADS_KYWD_Slot_Load` attach point, `Loads.esm|800`, and its calibre lists are FormLists). It needs the typed keyword index (`BGSKeywordGetIndexForTypedKeyword`), the OMOD's property list (`BGSMod::Container::GetData`) and `ObjectReference.AttachModToInventoryItem`, which `IVirtualMachine::DispatchMethodCall` reaches without a new address. Favourites as PALM has them; icons; the hand's own gestures; ROCK's equip into the selecting hand. Not seen in the headset.
 
+**The game's font on the wheel (`[Quick] sFont`, `GameFont.cpp`, `FontLogic.h`, `InflateLogic.h`, 2026-11-08).** The user: "Make the quick
+menu use the game's UI font". The game's fonts are Flash fonts in `Interface\fonts_en.swf`, named by `Interface\FontConfig.txt`
+(`map "$MAIN_Font" = "Roboto Condensed" Normal`, `$MAIN_Font_Bold` the Bold one). The movie is in `Fallout4 - Interface.ba2`, stored raw,
+and is CWS: zlib after the eight-byte header, 336290 bytes to 564820. Its fonts are DefineFont3 tags (75): flags 0x8c (layout, wide offsets
+and codes), coordinates at 20 to a unit, an em of 1024, quadratic outlines with y down, and an empty bounds table. Roboto Condensed has
+796 glyphs, ascent 973 and descent 256. The movie also holds Brody, Futura PT Cond Medium and Bold, the two controller-button fonts,
+Share-TechMono and Handwritten_Institute.
+
+Flash and TrueType both draw quadratic curves, so each glyph's edges become TrueType points directly: `FontLogic.h` writes a minimal
+TrueType file (cmap format 4, glyf, head, hhea, hmtx, loca, maxp; no hinting, no checksums, which stb_truetype doesn't check) that
+`AddFontFromMemoryTTF` takes. `InflateLogic.h` is NGVR's own inflater after zlib's puff.c (zlib licence), with the Adler-32 checked, so no
+new dependency. `GameFont.cpp` reads FontConfig.txt and the movie loose under `Data` first, then from the archive by its own reading of a
+general BA2's index; no game addresses. Nothing is written to disk. A font mod in a BA2 of its own isn't seen; one as loose files is.
+
+The menu adds the font to ImGui's atlas after its own ([Menu] `sFonts`), at the same size, and `Quick.cpp`'s `Label`, which draws all the
+wheel's text, takes it through `menu::QuickFont()`. Empty `sFont`, or a font that isn't found, keeps the menu's font, with the reason
+logged. Read at the start (`kAtLoad`).
+
+The first conversion put every glyph one along ("Quick" drew "Rvjdl"): `loca` lacked glyph 0's empty entry. `FontTests` now builds a
+Flash font of its own (a square, a curve, a space, a square with a hole drawn the other way round), reads it back, rebuilds it and checks
+through stb_truetype that each code finds its own box, advance and hole; with the old `loca` it fails. `InflateTests` has stored, fixed,
+dynamic and mixed streams from Python's zlib, and refuses a bad checksum, a cut-off stream, a bad header and too much out.
+
+| Run | What happened |
+|---|---|
+| `qf1` | "game font: $MAIN_Font is Roboto Condensed, from Interface\fonts_en.swf (Fallout4 - Interface.ba2): 796 glyphs, ascent 973 and descent 256 of 1024; 154096 bytes as TrueType". The still was missed: the quit came first |
+| `qf2` | The wheel in the left eye with its labels in Roboto Condensed, narrower than `qk5`'s Tahoma; Weapons, Grenades, Aid, Ammo, Workshop, Cancel and Nothing all read |
+
+Untested: the headset, `$MAIN_Font_Bold`, and a font mod.
+
 ### Keeping up with FRIK, ROCK and PAPER (`docs/UPSTREAM.tsv`, `tools/upstream.sh`)
 
 The user asked, 2026-11-06, whether to fork the three so they pull in updates and work with NGVR, or to take their code in. They're taken in, piece by piece. All three are FO4VR plugins: FRIK is built on CommonLibF4VR and F4VR-CommonFramework and works on FO4VR's own player nodes (the HMD and wand nodes, the room node) and VR-only addresses; ROCK runs inside FRIK's frame phases through FRIK's API v2.3; PAPER runs on ROCK. A fork that ran on flat 1.11.240 inside NGVR would replace the platform layer under all three, so almost every file would differ from upstream and every pull would conflict.

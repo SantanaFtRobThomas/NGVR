@@ -497,6 +497,7 @@ namespace ngvr
         float       quickLift = 0.05f;     // metres above the opening hand
         float       quickWidth = 0.5f;     // metres
         bool        quickCloseOnSelect = false;
+        std::string quickFont;            // [Quick] sFont: one of the game's UI fonts for the wheel; empty: the menu's. Read at the start
         bool        quickLog = false;
         // [Input]
         bool        inputEnabled = true;   // the motion controllers reach the game as a gamepad

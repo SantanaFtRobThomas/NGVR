@@ -6,6 +6,7 @@
 // settings; here a section shows everything it has, seven a page and More when there are more than eight.
 #include "Quick.h"
 #include "Config.h"
+#include "Menu.h"
 #include "QuickLogic.h"
 #include "Workshop.h"
 
@@ -464,7 +465,7 @@ namespace ngvr::quick
         // Text centred on a_at, in one line or two, made smaller to fit a_width if it must.
         void Label(ImDrawList* a_dl, ImVec2 a_at, float a_width, float a_size, std::string_view a_text, ImU32 a_colour)
         {
-            ImFont* font = ImGui::GetFont();
+            ImFont* font = menu::QuickFont();
             const auto width = [&](std::string_view t, float size) { return font->CalcTextSizeA(size, FLT_MAX, 0, t.data(), t.data() + t.size()).x; };
             std::vector<std::string_view> lines{ a_text };
             if (width(a_text, a_size) > a_width) {

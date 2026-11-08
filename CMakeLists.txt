@@ -81,5 +81,8 @@ foreach(t ${NGVR_TESTS})
   target_include_directories(${n} PRIVATE src)
   target_compile_options(${n} PRIVATE /W4 /WX)
   target_compile_definitions(${n} PRIVATE NGVR_SOURCE_DIR="${PROJECT_SOURCE_DIR}")   # Wine reads a Unix path on the drive it runs from
+  if(n STREQUAL "FontTests")
+    target_include_directories(${n} PRIVATE ${imgui_SOURCE_DIR})   # imstb_truetype.h, to read the fonts as ImGui does
+  endif()
   add_test(NAME ${n} COMMAND ${n})
 endforeach()

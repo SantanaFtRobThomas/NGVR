@@ -13,6 +13,7 @@
 struct ID3D11Device;
 struct ID3D11DeviceContext;
 struct ID3D11Texture2D;
+struct ImFont;
 
 namespace ngvr::menu
 {
@@ -23,6 +24,8 @@ namespace ngvr::menu
     // or closes it if it's open; any thread. It won't open over the settings or a game menu.
     void ToggleQuick(int a_hand);
     bool QuickOpen();   // any thread
+    // The quick menu's font, [Quick] sFont, else the menu's own. On the render thread, while ImGui draws.
+    ImFont* QuickFont();
     // Once a frame at Present, on the render thread, with the pose the eyes were drawn from: the laser, the buttons and ImGui's frame,
     // drawn into the menu's picture. ImGui starts the first time the menu opens.
     void Update(ID3D11Device* a_device, ID3D11DeviceContext* a_ctx, const Frame& a_frame);

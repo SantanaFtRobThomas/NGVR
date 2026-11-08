@@ -8,6 +8,7 @@
 #include "InputLogic.h"
 #include "MenuLogic.h"
 #include "Panel.h"
+#include "GameFont.h"
 #include "Quick.h"
 #include "UiLogic.h"
 
@@ -30,6 +31,7 @@ namespace ngvr::menu
         ID3D11Texture2D*        g_tex = nullptr;
         ID3D11RenderTargetView* g_rtv = nullptr;
         int                     g_w = 0, g_h = 0;
+        ImFont*                 g_quickFont = nullptr;   // [Quick] sFont, in the atlas after the menu's
 
         ui::PanelPose g_pose;
         bool          g_placed = false;
@@ -128,6 +130,15 @@ namespace ngvr::menu
                 ImFontConfig cfg;
                 cfg.SizePixels = s.menuFontSize;
                 io.Fonts->AddFontDefault(&cfg);
+            }
+            // [Quick] sFont: the game's own, after the menu's, so the menu keeps its font.
+            if (!s.quickFont.empty()) {
+                if (auto ttf = gamefont::Load(s.quickFont); !ttf.empty()) {
+                    void* data = IM_ALLOC(ttf.size());
+                    std::memcpy(data, ttf.data(), ttf.size());
+                    g_quickFont = io.Fonts->AddFontFromMemoryTTF(data, static_cast<int>(ttf.size()), s.menuFontSize);
+                }
+                if (!g_quickFont) REX::WARN("menu: the quick menu keeps the menu's font: {} couldn't be had", s.quickFont);
             }
 
             ImGui::StyleColorsDark();
@@ -771,6 +782,8 @@ namespace ngvr::menu
     }
 
     bool QuickOpen() { return g_open && g_quick; }
+
+    ImFont* QuickFont() { return g_quickFont ? g_quickFont : ImGui::GetFont(); }
 
     std::optional<math::Vec3> PointOf(std::string_view a_label, float a_du, float a_dv)
     {
