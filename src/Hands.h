@@ -118,4 +118,7 @@ namespace ngvr::hands
     bool FirstPersonHead(float a_out[3]);
     // [Debug] iTraceAfterPause: how the last Update ended, "placed" or why not.
     const char* UpdateExit();
+    // [Debug] iTraceAfterPause: how far from the gun hand the animation's hold of the weapon was at the last capture, and the hold used
+    // ([Hands] fGunHoldMostUnits), in units.
+    void HoldTrace(float& a_live, float& a_used);
 }

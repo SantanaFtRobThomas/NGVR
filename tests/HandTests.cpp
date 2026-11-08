@@ -317,5 +317,34 @@ int main()
         away.t = { 30, 10, 0 };
         CHECK(!OnTheGun(away, 40, 15));
     }
+    // NearHold: a near hold is used and kept; a far one gives the kept one; off, or nothing kept yet, gives the live one.
+    {
+        KeptHold kept;
+        Xform far;
+        far.t = { 190, -50, 10 };
+        CHECK(Near(NearHold(far, kept, 15, 0.2f, 0.011f).t, far.t) && !kept.have);   // nothing near yet: the animation's, whatever it is
+        Xform near;
+        near.t = { 6.39f, -2.10f, -3.13f };   // the 10mm's, from the log
+        CHECK(Near(NearHold(near, kept, 15, 0.2f, 0.011f).t, near.t) && kept.have);   // never far: no going over
+        CHECK(Near(NearHold(far, kept, 15, 0.2f, 0.011f).t, near.t));
+        // Near again 6 units off, as in pbe5: a little way over each frame, there after the ease, not before.
+        Xform back;
+        back.t = { 12.39f, -2.10f, -3.13f };
+        const Xform first = NearHold(back, kept, 15, 0.2f, 0.011f);
+        CHECK(first.t.x > near.t.x && first.t.x < near.t.x + 0.1f);
+        for (int i = 0; i < 16; ++i) NearHold(back, kept, 15, 0.2f, 0.011f);
+        CHECK(!Near(NearHold(back, kept, 15, 0.2f, 0.011f).t, back.t));   // 18 frames: 0.198 s
+        CHECK(Near(NearHold(back, kept, 15, 0.2f, 0.011f).t, back.t));
+        // Far in the middle of going over: the hold where it had got to, and over again from there.
+        NearHold(far, kept, 15, 0.2f, 0.011f);
+        const Xform midway = NearHold(near, kept, 15, 0.2f, 0.1f);
+        NearHold(far, kept, 15, 0.2f, 0.011f);
+        CHECK(Near(kept.hold.t, midway.t) && Near(NearHold(far, kept, 15, 0.2f, 0.011f).t, midway.t));
+        CHECK(Near(NearHold(back, kept, 15, 0, 0.011f).t, back.t));   // no ease: at once
+        Xform edge;
+        edge.t = { 15, 0, 0 };
+        CHECK(Near(NearHold(edge, kept, 15, 0, 0.011f).t, edge.t) && Near(kept.hold.t, edge.t));   // at the limit still counts
+        CHECK(Near(NearHold(far, kept, 0, 0.2f, 0.011f).t, far.t) && !kept.have);   // off
+    }
     return 0;
 }

@@ -339,6 +339,8 @@ namespace ngvr
         float       twoHandPalm = 6;              // the palm, ahead of the hand bone, in units
         bool        twoHandAnimationGrip = false; // two hands on a gun: the left hand sits where the game's animation holds the gun, with its fingers
         float       twoHandAnimationGripMost = 15; // and only if the animation's left hand is this near the barrel's line, in units
+        float       gunHoldMost = 0;       // [Hands] fGunHoldMostUnits: the animation's hold of the gun farther from the hand than this is passed over for the last near one; 0 off
+        float       gunHoldEaseSeconds = 0.2f;   // [Hands] fGunHoldEaseSeconds: the hand goes back over to the animation's hold in this time once it's near again
         float       recoilPitchDegrees = 4.0f, recoilBack = 1.0f, recoilReturnSeconds = 0.07f;   // the gun's kick for a weapon of the reference size
         bool        recoilByWeapon = true;
         float       recoilReference = 1.5f;      // the game's degrees of kick a shot that makes the gun's kick its full size

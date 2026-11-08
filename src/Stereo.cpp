@@ -1356,10 +1356,13 @@ namespace ngvr
                 auto* const hand = GunHandNode();
                 const float byLeft = pt.handFound ? apart(pt.placed, pt.afterLeft) : -1.0f;
                 const float byRight = pt.handFound && hand ? apart(pt.placed, hand->world.translate) : -1.0f;
+                float holdLive = 0, holdUsed = 0;
+                hands::HoldTrace(holdLive, holdUsed);
                 REX::INFO("trace after pause {}: camera state {}, weapon state {}; hands {}; first person culled {}; the first-person camera ({:.2f} {:.2f} {:.2f}) as the game "
-                          "left it, ({:.2f} {:.2f} {:.2f}) for the left eye; the gun hand at ({:.1f} {:.1f} {:.1f}), moved {:.2f} by the end of the left eye's render and {:.2f} by the right's",
+                          "left it, ({:.2f} {:.2f} {:.2f}) for the left eye; the gun hand at ({:.1f} {:.1f} {:.1f}), moved {:.2f} by the end of the left eye's render and {:.2f} by the right's; "
+                          "the animation holds the weapon {:.1f} from the hand, {:.1f} used",
                     ++pt.index, pt.cameraState, pt.weaponState, pt.hands, pt.culled, pt.game[0], pt.game[1], pt.game[2], pt.drew[0], pt.drew[1], pt.drew[2],
-                    pt.placed.x, pt.placed.y, pt.placed.z, byLeft, byRight);
+                    pt.placed.x, pt.placed.y, pt.placed.z, byLeft, byRight, holdLive, holdUsed);
             }
             if (g_passTrace) g_passStage = "image-space, after the world";
             if ((g_maskThisEye || g_borrowThisEye) && g_maskClears != 1) { static int s_warned = 0; if (s_warned++ < 3) REX::WARN("mask: the right eye cleared the main depth {} times, where 1 was expected", g_maskClears); }

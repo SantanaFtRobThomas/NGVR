@@ -528,7 +528,8 @@ Tests: Sanctuary, DLSS on, the head still, the right controller swaying in yaw (
 - Cost: 81 to 139 nodes a frame, two hash maps.
 - The third-person body is updated several times a frame in `Body.cpp` too, so it likely has the same fault. Not measured.
 
-**The hands out of place for a moment as the Pip-Boy closes (the user, 2026-11-08), open.** Read from the code only: the GPU was with the
+**The hands out of place for a moment as the Pip-Boy closes (the user, 2026-11-08), found: `[Hands] fGunHoldMostUnits`.** The next two paragraphs
+were read from the code before the cause was found: the GPU was with the
 user's VM. Ruled out: hand damping runs on the real clock every Present; the weapon state held at 3 through a Pip-Boy in `act27`; the world
 isn't kept as a picture while the game is paused. What draws the first person:
 - `hands::Update` places them each world render, in `HookedRenderPreUI`, unless it returns early. One early return is the camera's state not
@@ -544,7 +545,33 @@ isn't kept as a picture while the game is paused. What draws the first person:
 `[Debug] iTraceAfterPause` (off in the repo, 90 in the user's INI) logs each world render for that many after the game unpauses: the camera's
 state, the weapon's, `hands::UpdateExit()` (placed, or why not), the floats as the game left them and as the left eye drew from them, and
 how far the gun hand moved from where NGVR left it by the end of each eye's render. A frame not placed, or a hand moved during the render,
-names the cause. Not yet run.
+names the cause. The user's run found it, below.
+
+Found, 2026-11-08 evening, from the user's F10 ("captured in the fraction of a second after leaving the pip-boy: the hand quickly moves to
+meet the gun") and their `iTraceAfterPause` log of four closes. The gun was on the controller; the right hand stood off to the side with
+its sleeve stretched. The trace: hands placed every frame and nothing moved the hand during either eye's render, yet the placed gun hand
+started about 195 units from the player and swept in, dipping 90 units and overshooting, settling about 45 frames (0.6 s) later. All
+four closes drew the same curve. The hand is placed from the gun through the animation's hold of the weapon node,
+`handAt = gunAt * Inverse(g_animWeapon)`, and as the Pip-Boy closes the game brings the gun back from out of sight: the node starts
+about 220 units from the hand and takes over a second to return, against 7 to 9 units for every weapon in the logs. So the hand went
+where the animation's gun was, relative to the real one.
+
+The fix, `[Hands] fGunHoldMostUnits` (0, off, in the repo; 15 in the user's INI): a hold farther from the hand than that isn't the hand
+holding it, and `NearHold` (HandLogic.h) gives the last near one instead. The kept hold starts afresh when the weapon node's child changes,
+so a weapon held farther out keeps its own. When the animation's hold is near again, `[Hands] fGunHoldEaseSeconds` (0.2) takes the hand over
+to it with a smoothstep: without it the hold came back at 13.4 units against the kept 7.4, and the hand jumped 15 units in a frame. The trace
+line now ends with the animation's hold and the one used. Runs with `shots/work/pbexit.sh` (Sanctuary, the 10mm drawn at 6 s, the Pip-Boy
+open from 9 s to 13 s), the gun hand in first-person space:
+
+| Run | Setting | Frames traced | Largest step in a frame | Hand at the first frame | Measured or inferred |
+|---|---|---|---|---|---|
+| pbe3 | off | 60 | 15.1 units, frame 7 | (-182.1 40.8 176.8) | measured |
+| pbe5 | 15, no ease | 260 | 15.1 units, frame 78, as the hold came back | (17.3 -2.1 89.6) | measured |
+| pbe6 | 15, ease 0.2 s | 120 | 0.1 units | (17.3 -2.1 89.6) | measured |
+
+In pbe6 the hold went from 223.5 units to 7.9 by frame 98 while the hand stayed within 0.54 units of (17.3 -2.1 89.6): the last of that is
+the game settling at 7.9 against the kept 7.4. Heavy weapons' holds are untested: one held farther than 15 units from the hand would never
+be near, and keeps the animation's, sweep and all.
 
 First-person space plus the player's location is world space. 0x140c33365 writes the player's location into the globals at 0x1434484e0 (2703465)
 and the launch code at 0x140e43059 adds them to the fire node's position.

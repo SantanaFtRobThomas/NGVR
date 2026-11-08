@@ -136,6 +136,8 @@ namespace ngvr::hands
         // Left-handed, the weapon's node is written here, so its local isn't always the animation's: the animation's, kept from when it
         // last differed from what was written, and what was.
         Xform g_animWeapon, g_weaponWrote;
+        KeptHold g_keptHold;                    // [Hands] fGunHoldMostUnits: the last near hold
+        float    g_holdLive = 0, g_holdUsed = 0; // [Debug] iTraceAfterPause: how far the animation's hold and the one used are from the hand
         bool  g_wroteWeapon = false;
         bool g_leftWrote = false;
         std::atomic<int> g_dampLogStart{ 0 };      // [Debug] bLogHandDamping: frames to log the drawn right hand for, set when its controller jumps
@@ -774,7 +776,20 @@ namespace ngvr::hands
                 for (int c = 0; c < 3; ++c) d = std::max(d, m::Length(m::Sub(m::Column(a.r, c), m::Column(b.r, c))));
                 return d;
             };
-            if (!g_wroteWeapon || apart(now, g_weaponWrote) > 1e-4f) g_animWeapon = now;
+            // A near hold kept from another weapon isn't this one's: a weapon held farther out than fGunHoldMostUnits would keep it for good.
+            auto* const node = tree->bone[bones.weapon].node.get();
+            RE::NiAVObject* const inHand = node && !node->children.empty() ? node->children[0].get() : nullptr;
+            static RE::NiAVObject* s_keptFor = nullptr;
+            if (inHand != s_keptFor) { s_keptFor = inHand; g_keptHold = {}; }
+            if (!g_wroteWeapon || apart(now, g_weaponWrote) > 1e-4f) {
+                static auto s_lastHold = std::chrono::steady_clock::now();
+                const auto nowHold = std::chrono::steady_clock::now();
+                const float holdDt = std::min(std::chrono::duration<float>(nowHold - s_lastHold).count(), 0.1f);   // a pause isn't time going over
+                s_lastHold = nowHold;
+                g_animWeapon = NearHold(now, g_keptHold, s.gunHoldMost, s.gunHoldEaseSeconds, holdDt);
+                g_holdLive = m::Length(now.t);
+                g_holdUsed = m::Length(g_animWeapon.t);
+            }
         }
 
         // The game's own hold for the left hand, before step 1 moves anything.
@@ -1396,6 +1411,7 @@ namespace ngvr::hands
     }
 
     const char* UpdateExit() { return g_exit; }
+    void HoldTrace(float& a_live, float& a_used) { a_live = g_holdLive; a_used = g_holdUsed; }
 
     const Targets& LastTargets() { return g_targets; }
 

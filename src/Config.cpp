@@ -459,6 +459,8 @@ namespace ngvr
             s.twoHandSettings.seconds = r.getFloat("Hands", "fTwoHandSeconds", s.twoHandSettings.seconds);
             s.twoHandPalm = r.getFloat("Hands", "fTwoHandPalmUnits", s.twoHandPalm);
             s.twoHandAnimationGrip = r.getBool("Hands", "bTwoHandAnimationGrip", s.twoHandAnimationGrip);
+            s.gunHoldMost = r.getFloat("Hands", "fGunHoldMostUnits", s.gunHoldMost);
+            s.gunHoldEaseSeconds = r.getFloat("Hands", "fGunHoldEaseSeconds", s.gunHoldEaseSeconds);
             s.twoHandAnimationGripMost = std::clamp(r.getFloat("Hands", "fTwoHandAnimationGripMostUnits", s.twoHandAnimationGripMost), 0.0f, 100.0f);
             s.recoilByWeapon = r.getBool("Hands", "bRecoilByWeapon", s.recoilByWeapon);
             s.recoilReference = r.getFloat("Hands", "fRecoilReferenceDegrees", s.recoilReference);

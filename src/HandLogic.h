@@ -396,6 +396,35 @@ namespace ngvr::hands
         return out;
     }
 
+    // [Hands] fGunHoldMostUnits: the animation's hold of the weapon against the hand, or the last one that was near. The gun hand is placed
+    // from the gun through this hold. As a Pip-Boy closes the game brings the gun back from out of sight, its node about 200 units from the
+    // hand, and the hand swept in to the gun from 2.8 m away (the user's F10 and iTraceAfterPause, 2026-11-08). A hold farther than
+    // a_mostUnits isn't the hand holding it. 0 or less: always the animation's.
+    // [Hands] fGunHoldEaseSeconds: once the animation's hold is near again, the hand goes over to it from the kept one in this time, not
+    // at once: in run pbe5 it came back at 13.4 units against the kept 7.4, and the hand jumped 15 units in a frame.
+    struct KeptHold
+    {
+        Xform hold;       // the one last used
+        Xform from;       // the one the going over started from
+        float over = 1;   // how far over to the animation's, 1 when there
+        bool  have = false;
+    };
+    inline Xform NearHold(const Xform& a_live, KeptHold& a_kept, float a_mostUnits, float a_easeSeconds, float a_dt)
+    {
+        if (a_mostUnits <= 0) { a_kept = {}; return a_live; }
+        if (math::Length(a_live.t) > a_mostUnits) {
+            if (!a_kept.have) return a_live;
+            a_kept.from = a_kept.hold;
+            a_kept.over = 0;
+            return a_kept.hold;
+        }
+        a_kept.over = a_easeSeconds > 1e-4f ? std::min(1.0f, a_kept.over + std::max(a_dt, 0.0f) / a_easeSeconds) : 1.0f;
+        const float t = a_kept.over;
+        a_kept.hold = Blend(a_kept.from, a_live, t * t * (3 - 2 * t));
+        a_kept.have = true;
+        return a_kept.hold;
+    }
+
     // Whether the game's own hold for the off hand is on the gun: within a_most of the barrel's line, in the weapon's axes (the barrel along
     // +y from the weapon's origin, a_length long).
     inline bool OnTheGun(const Xform& a_handInWeapon, float a_length, float a_most)
