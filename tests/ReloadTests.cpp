@@ -355,6 +355,10 @@ int main() {
         CHECK(ButtonFrom("RightA", b) && b.hand == 1 && b.bit == 1);
         CHECK(ButtonFrom("LeftB", b) && b.hand == 0 && b.bit == 2);
         CHECK(ButtonFrom("RightStick", b) && b.hand == 1 && b.bit == 16);
+        Button p, q;
+        CHECK(ButtonPairFrom("RightA,LeftA", p, q) && p.hand == 1 && p.bit == 1 && q.hand == 0 && q.bit == 1);
+        CHECK(ButtonPairFrom("LeftB , RightStick", p, q) && p.hand == 0 && p.bit == 2 && q.hand == 1 && q.bit == 16);
+        CHECK(!ButtonPairFrom("RightA", p, q) && !ButtonPairFrom("RightA,Nope", p, q));
         b = {};
         CHECK(!ButtonFrom("righta", b) && b.hand == 1 && b.bit == 1);
     }

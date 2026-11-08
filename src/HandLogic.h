@@ -209,6 +209,43 @@ namespace ngvr::hands
 
     struct Grip { float pitch = 0, yaw = 0, roll = 0, right = 0, up = 0, back = 0; };
 
+    // FromEulerDegrees backwards: y from the top right of the matrix, x and z from the rest of its row and column. Turned straight up or
+    // down in y only x + z is fixed, and x is taken as 0.
+    inline void ToEulerDegrees(const Mat3& a_m, float& a_x, float& a_y, float& a_z)
+    {
+        const float cy = std::sqrt(a_m.m[0][0] * a_m.m[0][0] + a_m.m[0][1] * a_m.m[0][1]);
+        a_y = math::Deg(std::atan2(a_m.m[0][2], cy));
+        if (cy > 1e-5f) {
+            a_x = math::Deg(std::atan2(-a_m.m[1][2], a_m.m[2][2]));
+            a_z = math::Deg(std::atan2(-a_m.m[0][1], a_m.m[0][0]));
+        } else {
+            a_x = 0;
+            a_z = math::Deg(std::atan2(a_m.m[1][0], a_m.m[1][1]));
+        }
+    }
+
+    // A learned hold ([Reload] bLearnedHolds) as a turn and a move in the hand's axes, from its grip, which is in the controller's: a_c is
+    // the controller's axes in the hand's. The grip moves in metres, the hold in units at kUnitsPerMetre: the hand's own size, not the world's.
+    struct GripHold { Mat3 r; Vec3 t; };
+    inline GripHold HoldFromGrip(const Mat3& a_c, const Grip& a_g)
+    {
+        GripHold h;
+        h.r = math::Mul(math::Mul(a_c, FromEulerDegrees(a_g.pitch, a_g.yaw, a_g.roll)), math::Transpose(a_c));
+        h.t = math::Mul(a_c, math::Scale(Vec3{ a_g.right, a_g.up, a_g.back }, math::kUnitsPerMetre));
+        return h;
+    }
+    // And back: the grip that gives this hold.
+    inline Grip GripFromHold(const Mat3& a_c, const GripHold& a_h)
+    {
+        Grip g;
+        ToEulerDegrees(math::Mul(math::Mul(math::Transpose(a_c), a_h.r), a_c), g.pitch, g.yaw, g.roll);
+        const Vec3 t = math::Scale(math::Mul(math::Transpose(a_c), a_h.t), 1.0f / math::kUnitsPerMetre);
+        g.right = t.x;
+        g.up = t.y;
+        g.back = t.z;
+        return g;
+    }
+
     inline std::string GripText(const Grip& a_g)
     {
         char buf[128];

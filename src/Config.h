@@ -271,6 +271,10 @@ namespace ngvr
         float       reloadHeldForward = 0.0f;     // and this many forward
         float       reloadHeldCurl = 0.8f;        // with bHeldInGrip: the left hand's fingers at least this closed while it holds one
         bool        reloadLearnedHolds = true;    // with bHeldInGrip: a hold saved for the weapon by the adjust mode moves it from there
+        bool        reloadLearnByHand = false;    // the adjust mode with a magazine: placed by hand, the gun hidden or tried in it, the sticks to save
+        std::string reloadLearnGun = "RightB";    // bLearnByHand: the button that hides and shows the gun
+        std::string reloadLearnReset = "RightA,LeftA";   // bLearnByHand: the buttons pressed together that put the hold back to none
+        float       reloadLearnGrabCm = 20.0f;    // bLearnByHand: the gun's hand takes the magazine with its grip within this of it
         bool        reloadCollide = true;         // a held magazine can't go through the gun, and goes in only by the well (WellLogic.h)
         float       reloadGunRadius = 1.5f;       // with bCollide, in units: round the slide and barrel's line
         float       reloadGripRadius = 1.5f;      // round the line a seated magazine fills
@@ -503,14 +507,14 @@ namespace ngvr
         std::string turnStickUp = "y", turnStickDown = "rs";   // [Input] the buttons a flick of the turning stick presses in play
         float       flickThreshold = 0.7f; // [Input] how far up or down a flick is
         bool        sendActions = false;   // [Input] in play, send the game its actions as input events instead of pad buttons
-        bool        pickHandSwaps = true, pipboyHandSwaps = true, laserHandSwaps = true, reloadEjectSwaps = true, handHudSwaps = true;
+        bool        pickHandSwaps = true, pipboyHandSwaps = true, laserHandSwaps = true, reloadEjectSwaps = true, reloadLearnGunSwaps = true, handHudSwaps = true;
         // Worked out from those as the settings are read: where each thing is now, 0 left and 1 right.
         int         controlHand[12]{ 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0 };
         int         stickRoleAt[2]{ 1, 2 };   // input::StickRole of the left and right sticks
         int         gunHand = 1;
         int         laserHandAt = 1, pipboyHandAt = 0;
         bool        pipboyMirrored = false, handHudMirrored = false;   // put on the other wrist than its offsets were given for
-        std::string pickHandAt = "right", reloadEjectAt = "RightA", moveRelativeToAt = "head";
+        std::string pickHandAt = "right", reloadEjectAt = "RightA", reloadLearnGunAt = "RightB", moveRelativeToAt = "head";
         // [Window]
         std::string mirror = "right";      // what the game window shows while stereo renders: left, right, or game (its own picture)
         // [Game]

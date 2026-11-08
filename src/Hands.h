@@ -78,6 +78,12 @@ namespace ngvr::hands
 
     // The adjust mode has the held magazine or round, so letting go of the left grip doesn't drop it. Any thread.
     bool AdjustingMagazine();
+    // [Reload] bLearnByHand: the magazine's hold set so that it sits at a_hold, a turn and a move in the bone's axes of the hand that isn't
+    // the gun's, as MagazineHold gives them.
+    void SetMagazineHoldFrom(const Xform& a_hold);
+    // The magazine's hold is being learned by hand ([Reload] bLearnByHand), and with the gun hidden.
+    bool LearningByHand();
+    bool LearnGunHidden();
 
     // [Reload] bLearnBreeches: a weapon's sBreech in NGVR-Weapons.ini, by plugin|id, as text (ReloadLogic.h's ParseBreech reads it). Any thread.
     bool SavedBreech(const std::string& a_key, std::string& a_text);

@@ -86,6 +86,7 @@ namespace ngvr
             s.handHudMirrored = s.handHudSwaps && lh;
             s.pickHandAt = s.pickHandSwaps && lh ? OtherSide(s.pickHand) : s.pickHand;
             s.reloadEjectAt = s.reloadEjectSwaps && lh ? OtherSide(s.reloadEject) : s.reloadEject;
+            s.reloadLearnGunAt = s.reloadLearnGunSwaps && lh ? OtherSide(s.reloadLearnGun) : s.reloadLearnGun;
             s.moveRelativeToAt = s.sticksSwap && lh ? OtherSide(s.moveRelativeTo) : s.moveRelativeTo;
         }
 
@@ -381,6 +382,10 @@ namespace ngvr
             s.reloadHeldForward = r.getFloat("Reload", "fHeldForwardUnits", s.reloadHeldForward);
             s.reloadHeldCurl = std::clamp(r.getFloat("Reload", "fHeldCurl", s.reloadHeldCurl), 0.0f, 1.0f);
             s.reloadLearnedHolds = r.getBool("Reload", "bLearnedHolds", s.reloadLearnedHolds);
+            s.reloadLearnByHand = r.getBool("Reload", "bLearnByHand", s.reloadLearnByHand);
+            s.reloadLearnGun = r.getString("Reload", "sLearnGun", s.reloadLearnGun);
+            s.reloadLearnReset = r.getString("Reload", "sLearnReset", s.reloadLearnReset);
+            s.reloadLearnGrabCm = std::clamp(r.getFloat("Reload", "fLearnGrabCm", s.reloadLearnGrabCm), 1.0f, 100.0f);
             s.reloadCollide = r.getBool("Reload", "bCollide", s.reloadCollide);
             s.reloadGunRadius = std::max(0.0f, r.getFloat("Reload", "fGunRadiusUnits", s.reloadGunRadius));
             s.reloadGripRadius = std::max(0.0f, r.getFloat("Reload", "fGripRadiusUnits", s.reloadGripRadius));
@@ -687,6 +692,7 @@ namespace ngvr
             s.pipboyHandSwaps = r.getBool("Pipboy", "bHandSwaps", s.pipboyHandSwaps);
             s.laserHandSwaps = r.getBool("Laser", "bHandSwaps", s.laserHandSwaps);
             s.reloadEjectSwaps = r.getBool("Reload", "bEjectSwaps", s.reloadEjectSwaps);
+            s.reloadLearnGunSwaps = r.getBool("Reload", "bLearnGunSwaps", s.reloadLearnGunSwaps);
             s.handHudSwaps = r.getBool("HandHud", "bHandsSwap", s.handHudSwaps);
             s.mirror = config::lower(r.getString("Window", "sMirror", s.mirror));
             s.untieSpeedFromFPS = r.getBool("Game", "bUntieSpeedFromFPS", s.untieSpeedFromFPS);

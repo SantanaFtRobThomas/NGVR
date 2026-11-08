@@ -28,6 +28,7 @@
 #include "Config.h"
 #include "HandLogic.h"
 #include "HandPoseData.h"
+#include "ReloadLogic.h"
 #include "ConfigLogic.h"
 
 #include <set>
@@ -110,6 +111,8 @@ namespace ngvr::hands
         Grip g_heldMagazine;                       // under g_gripMutex: how its magazine sits in the left hand, from the hold [Reload] bHeldInGrip gives
         Grip g_heldRound;                          // under g_gripMutex: how a round for it sits in the left hand ([Reload] bSingleRounds)
         std::atomic<bool> g_adjustingMagazine{ false };   // the adjust mode has the left hand's magazine or round
+        std::atomic<bool> g_learningByHand{ false };     // [Reload] bLearnByHand: that, the magazine's, placed by hand
+        std::atomic<bool> g_learnGunHidden{ false };     // and the gun hidden, so the gun's hand can take the magazine and place it
         TwoHand g_twoHand;                         // both hands on it, under g_gripMutex
         std::atomic<bool> g_leftGripOnGun{ false };
         std::atomic<bool> g_twoHandsOn{ false };      // WristOnTwoHands
@@ -881,6 +884,7 @@ namespace ngvr::hands
             static Grip s_before, s_magazineBefore;
             static std::string s_magazineKey;   // whose hold it was, so another weapon drawn meanwhile doesn't get it back
             static bool s_holdIsRound = false;  // the hold adjusted is a round's ([Reload] bSingleRounds), fixed as it starts
+            static bool s_chordLetGo = false;   // [Reload] bLearnByHand: both sticks have been let go since it started, so pressing them ends it
             const bool holdingRound = reload::HoldingRound();
             const bool holdingSomething = reload::HoldingMagazine() || holdingRound;
             Grip& heldHold = s_holdIsRound ? g_heldRound : g_heldMagazine;   // under g_gripMutex
@@ -908,11 +912,53 @@ namespace ngvr::hands
                     s_magazineKey = s_heldKey;
                     g_adjustingMagazine = true;
                     g_adjusting = true;
-                    TellPlayer(std::format("Adjusting the {} for {}. Sticks move it, right grip for roll and back. A saves, B cancels", s_holdIsRound ? "round" : "magazine", s_heldName));
+                    // [Reload] bLearnByHand: a magazine's hold is placed by hand. It's a move from where bHeldInGrip puts it, so needs that.
+                    g_learningByHand = s.reloadLearnByHand && s.reloadHeldInGrip && !s_holdIsRound;
+                    g_learnGunHidden = false;
+                    s_chordLetGo = false;
+                    if (g_learningByHand)
+                        TellPlayer(std::format("Teaching the magazine's hold for {}. {} hides the gun, so the other hand can place it. Both sticks save", s_heldName, s.reloadLearnGunAt));
+                    else
+                        TellPlayer(std::format("Adjusting the {} for {}. Sticks move it, right grip for roll and back. A saves, B cancels", s_holdIsRound ? "round" : "magazine", s_heldName));
                 } else {
                     s_before = heldGrip;
                     g_adjusting = true;
                     TellPlayer(std::format("Adjusting {}. Sticks move it, right grip for roll and back. A saves, B cancels", s_heldName));
+                }
+            } else if (g_adjusting && g_adjustingMagazine && g_learningByHand) {
+                // The magazine can be in the hand, in the gun or gone meanwhile: only the gun put away or changed ends it unsaved.
+                const bool bothSticks = (l.buttons & kStickClick) && (r.buttons & kStickClick);
+                if (!bothSticks) s_chordLetGo = true;
+                reload::Button gunButton, resetA, resetB;
+                const bool haveGun = reload::ButtonFrom(s.reloadLearnGunAt, gunButton);
+                const bool haveReset = reload::ButtonPairFrom(s.reloadLearnReset, resetA, resetB);
+                const auto& handOf = [&](const reload::Button& a_b) -> const Controller& { return a_b.hand == 0 ? l : r; };
+                const auto down = [&](const reload::Button& a_b) { return (handOf(a_b).buttons & a_b.bit) != 0; };
+                const auto pressedNow = [&](const reload::Button& a_b) { return pressed(handOf(a_b), a_b.hand, a_b.bit); };
+                const auto end = [&] { g_adjusting = g_adjustingMagazine = g_learningByHand = g_learnGunHidden = false; };
+                if (!held || s_heldKey != s_magazineKey) {
+                    if (s_heldKey == s_magazineKey) { std::scoped_lock g(g_gripMutex); g_heldMagazine = s_magazineBefore; }
+                    end();
+                    TellPlayer("Magazine hold unchanged");
+                } else if (bothSticks && s_chordLetGo) {
+                    Grip hold;
+                    { std::scoped_lock g(g_gripMutex); hold = g_heldMagazine; }
+                    g_savedMagazines[s_heldKey] = hold;
+                    g_savedNames[s_heldKey] = s_heldName;
+                    SaveGrips();
+                    end();
+                    s_chord.fired = true;   // the sticks still in mustn't start it, or open the menu, after fAdjustHoldSeconds
+                    REX::INFO("hands: {} ({}): sMagazine={}, taught by hand", s_heldKey, s_heldName, GripText(hold));
+                    TellPlayer(std::format("Magazine hold saved for {}", s_heldName));
+                } else {
+                    if (haveGun && pressedNow(gunButton)) {
+                        g_learnGunHidden = !g_learnGunHidden;
+                        TellPlayer(g_learnGunHidden ? "Gun hidden: take the magazine with the gun hand's grip and place it" : "Gun shown: try the magazine in it");
+                    }
+                    if (haveReset && down(resetA) && down(resetB) && (pressedNow(resetA) || pressedNow(resetB))) {
+                        { std::scoped_lock g(g_gripMutex); g_heldMagazine = Grip{}; }
+                        TellPlayer("Magazine hold back to none");
+                    }
                 }
             } else if (g_adjusting && g_adjustingMagazine) {
                 Grip hold;
@@ -1242,7 +1288,7 @@ namespace ngvr::hands
 
             bool any = false, hit = false;
             m::Vec3 from{}, to{};
-            if (gun && s.sightEnabled && a_frame.hand[gunSide].tracked) {
+            if (gun && s.sightEnabled && a_frame.hand[gunSide].tracked && !g_learnGunHidden) {   // no gun drawn while its magazine is placed by hand
                 const Xform at = ToXform(muzzle->world);   // first-person space
                 const m::Vec3 along = m::Normalized(m::Column(at.r, 1));
                 const m::Vec3 end = m::Add(at.t, m::Scale(along, s.sightRange));
@@ -1389,17 +1435,19 @@ namespace ngvr::hands
     }
     Xform GunInHand(int a_side) { return Inverse(HandOnGun(a_side)); }
 
+    // That controller's axes in its hand bone's, as the hand is put on its controller, so the sticks move a hold as they move a grip.
+    static m::Mat3 HoldAxes(int a_side) { return Inverse(Compose(GunOnController(a_side, GunGripDefault()), HandOnGun(a_side))).r; }
+
     // A hold saved for the left hand (a magazine's or a round's), as a turn and a move in the bone's axes of the hand that isn't the gun's.
     static Xform HoldOf(Grip g, int a_gunHand)
     {
         // The hold is kept for the left hand. Left-handed the magazine is in the right, so it's mirrored there (SideLogic.h).
         const int side = 1 - a_gunHand;
         if (side == 1) g = MirrorGrip(g);
-        // That controller's axes in its hand bone's, as the hand is put on its controller, so the sticks move it as they move a grip.
-        const m::Mat3 c = Inverse(Compose(GunOnController(side, GunGripDefault()), HandOnGun(side))).r;
+        const GripHold h = HoldFromGrip(HoldAxes(side), g);
         Xform d;
-        d.r = m::Mul(m::Mul(c, FromEulerDegrees(g.pitch, g.yaw, g.roll)), m::Transpose(c));
-        d.t = m::Mul(c, m::Scale(m::Vec3{ g.right, g.up, g.back }, m::kUnitsPerMetre));   // the hand's own size, not the world's scale
+        d.r = h.r;
+        d.t = h.t;
         return d;
     }
 
@@ -1418,6 +1466,18 @@ namespace ngvr::hands
     }
 
     bool AdjustingMagazine() { return g_adjustingMagazine; }
+
+    // HoldOf backwards, for the magazine's hold: what puts it at a_hold, a turn and a move in the bone's axes of the hand that isn't the gun's.
+    void SetMagazineHoldFrom(const Xform& a_hold)
+    {
+        const int side = 1 - GetSettings().gunHand;
+        Grip g = GripFromHold(HoldAxes(side), GripHold{ a_hold.r, a_hold.t });
+        if (side == 1) g = MirrorGrip(g);
+        std::scoped_lock l(g_gripMutex);
+        g_heldMagazine = g;
+    }
+    bool LearningByHand() { return g_learningByHand; }
+    bool LearnGunHidden() { return g_learnGunHidden; }
 
     bool SavedBreech(const std::string& a_key, std::string& a_text)
     {

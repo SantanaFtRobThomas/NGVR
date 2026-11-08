@@ -14,6 +14,32 @@ int main()
     namespace m = ngvr::math;
     using namespace ngvr::hands;
 
+    {   // ToEulerDegrees undoes FromEulerDegrees, straight up and down in y included: the same matrix back.
+        const auto nearM = [](const math::Mat3& a, const math::Mat3& b) {
+            for (int i = 0; i < 3; ++i) for (int j = 0; j < 3; ++j) if (!Near(a.m[i][j], b.m[i][j], 1e-3f)) return false;
+            return true;
+        };
+        for (const float x : { -170.0f, -45.0f, 0.0f, 30.0f, 179.0f })
+            for (const float y : { -90.0f, -89.9f, -20.0f, 0.0f, 60.0f, 89.9f, 90.0f })
+                for (const float z : { -135.0f, 0.0f, 10.0f, 175.0f }) {
+                    float a, b, c;
+                    ToEulerDegrees(FromEulerDegrees(x, y, z), a, b, c);
+                    CHECK(nearM(FromEulerDegrees(a, b, c), FromEulerDegrees(x, y, z)));
+                }
+        float a, b, c;
+        ToEulerDegrees(FromEulerDegrees(12, -34, 56), a, b, c);
+        CHECK(Near(a, 12) && Near(b, -34) && Near(c, 56));
+        // A grip's hold and back, through controller axes turned every way.
+        const math::Mat3 axes = FromEulerDegrees(13, -47, 71);
+        const Grip g{ 25, -40, 70, 0.012f, -0.03f, 0.05f };
+        const GripHold h = HoldFromGrip(axes, g);
+        const Grip back = GripFromHold(axes, h);
+        CHECK(Near(back.pitch, g.pitch) && Near(back.yaw, g.yaw) && Near(back.roll, g.roll));
+        CHECK(Near(back.right, g.right, 1e-5f) && Near(back.up, g.up, 1e-5f) && Near(back.back, g.back, 1e-5f));
+        CHECK(Near(math::Length(h.t), math::Length(Vec3{ 0.012f, -0.03f, 0.05f }) * math::kUnitsPerMetre));
+        const GripHold none = HoldFromGrip(axes, Grip{});
+        CHECK(nearM(none.r, math::Mat3{}) && Near(none.t, { 0, 0, 0 }));
+    }
     // Facing the anchor at heading 0: right is east, forward is north, up is up.
     CHECK(Near(TrackToGame(math::Vec3{ 1, 0, 0 }, 0, 0), { 1, 0, 0 }));
     CHECK(Near(TrackToGame(math::Vec3{ 0, 0, -1 }, 0, 0), { 0, 1, 0 }));

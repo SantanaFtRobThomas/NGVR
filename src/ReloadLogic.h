@@ -567,6 +567,22 @@ inline bool ButtonFrom(std::string_view name, Button& out) {
     return false;
 }
 
+// Two of those, "RightA,LeftA": pressed together, as [Reload] sLearnReset has them. False unless both are buttons.
+inline bool ButtonPairFrom(std::string_view names, Button& a, Button& b) {
+    const auto comma = names.find(',');
+    if (comma == std::string_view::npos) return false;
+    const auto trim = [](std::string_view v) {
+        while (!v.empty() && v.front() == ' ') v.remove_prefix(1);
+        while (!v.empty() && v.back() == ' ') v.remove_suffix(1);
+        return v;
+    };
+    Button x, y;
+    if (!ButtonFrom(trim(names.substr(0, comma)), x) || !ButtonFrom(trim(names.substr(comma + 1)), y)) return false;
+    a = x;
+    b = y;
+    return true;
+}
+
 // Who has the left grip. While the reload wants it, or took it, it isn't anyone else's until it's let go: a magazine seats with the grip still down,
 // and without this the same press would then become the two-handed grip.
 inline bool OwnsGrip(bool wants, bool grip, bool& latched) {

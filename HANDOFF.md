@@ -1174,6 +1174,36 @@ Tap right A with nothing to activate and the magazine drops out. A round in the 
 
 `NGVR-Weapons.ini` wasn't in the user's install; the test made it and the script removed it after (copies in `shots/t/mh3-Weapons.ini`).
 
+**Teaching it by hand (`[Reload] bLearnByHand`, off in the repo, on in the user's INI since 2026-11-08).** The user's redesign of
+2026-11-08: the sticks were too hard to place it with. Started the same way, with a magazine in the hand and both sticks held in.
+- `sLearnGun` (RightB, the top button on the gun's hand; `bLearnGunSwaps` moves it left-handed) hides and shows the gun. Hiding sets
+  the app-culled flag on every branch of the gun's model that doesn't hold the magazine (`HideGun` in `Reload.cpp`). Reload rewrites the
+  parts' locals every frame, so a scale would be lost; the flag isn't touched. Only flags it set are cleared again. The laser sight is off
+  meanwhile.
+- With the gun hidden, the gun's hand takes the magazine with its grip within `fLearnGrabCm` (20) of it and carries it (`LearnByHand`, in
+  `PoseParts`, so it uses the same hands the magazine is drawn with). Each frame `HoldFor`, `HeldInGrip` backwards, gives the move from where
+  `bHeldInGrip` puts it, and `hands::SetMagazineHoldFrom` turns that into the grip (`GripFromHold` in `HandLogic.h`, `HoldOf` backwards,
+  tested). Letting go leaves it there. Nothing goes into a hidden gun: `atWell` is false and the collision off.
+- With the gun shown, the magazine goes in and comes out as in play. It's kept in the hand only while it's in the hand, so the grip can
+  take it out of the gun again.
+- `sLearnReset` (RightA,LeftA, A and X) pressed together put the hold back to none. With the magazine in the gun, A also frees it, as `sEject`.
+- Pressing both sticks again saves `sMagazine` and ends it. It sets `menu::Hold::fired`, so sticks still held don't start it again or open
+  the menu after `fAdjustHoldSeconds`. Only the gun put away or changed ends it unsaved. Rounds (`sRound`) still use the sticks.
+
+Fake-headset runs, 10mm in Sanctuary, `shots/work/learn.sh` inside `withini.sh` with `WEAPONSINI=none`:
+
+| Run | What | Result (measured, from the log and the saved file) |
+|---|---|---|
+| `lh1` | hide, take with the gun's grip, carry 5 cm down and 25 degrees round, let go, show, save | 8 parts hidden; taken at 14.5 cm; the frame after letting go the hold puts it 0.000 units and 0.00 degrees from where it was let go; `sMagazine=2.79,18.89,-16.69,-0.0150,-0.0305,0.0415`; the still shows no gun |
+| `lh2` | an emptied gun: seat, eject, reset with A and X, save, sticks held 3 s more | seated with the mode on; reset to none; saved zeros; no restart and no menu |
+| `lh5` | a chambered gun: seat, eject and pull out, hide and go up the well, show, save | seated; freed and taken back out with 12 rounds; hidden, nothing seated; shown, it seated at once, being in the well; saved; the still shows no gun and no laser |
+
+`lh3` never drew the gun (its first trigger press was cut), so the hold opened the menu, rightly with no magazine. `lh4` quit too
+soon: `QUIT` counts from startup and the input from the load.
+
+Found on the way, not changed: in `lh2` a magazine seated in an emptied gun, its rounds waiting for the slide, was dropped as empty
+by the eject and its 12 rounds lost (`ReloadLogic.h` `Update`, `Phase::In`: the eject counts `count` less the chamber, not `waiting`).
+
 **The magazine against the gun** (`bCollide`, on, `WellLogic.h`, tested in `WellTests.cpp`). The user asked for the magazine and the gun to collide. Two keyframed bodies in Havok don't push each other, so it's geometry, in the gun's frame. The gun is two capsules: one round the line a seated magazine fills, its top at `WeaponMagazine`'s place and down its own -z (the 10mm's axes lean back 27 degrees with the grip, run `mh4`), as long as the magazine (its bound's radius, 8 units on the 10mm); and one round `WeaponLine`, the slide and barrel. The held magazine is a capsule down its own -z from its top. It's pushed out of both, or, lined up within `fWellAlignDegrees` and within `fWellCatchUnits` of the well's line, it goes up that line and nowhere else, straightening as it goes in, and seats `fSeatCm` from home instead of `fInsertCm` from the well. The game's thread works it out for the rules and keeps what it gave (`well::Memory`), and the render thread draws with that memory and its own newer hands. The memory keeps the way in to the mouth: it's taken in only if it was in the well or below the mouth the frame before. It also keeps the side: a magazine pushed at the grip stays on the side it came from, and a hand that crosses up to twice the reach past the line in one step doesn't take it through. The capsule is round, so a magazine pressed at its middle slides round it towards the hand. Only the magazine moves; the hand stays on its controller.
 
 | Run | Collision | What | Result |
