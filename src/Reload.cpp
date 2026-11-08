@@ -833,7 +833,9 @@ namespace ngvr::reload
             if (a_parts.complete) {
                 const auto& w = a_parts.magazine.t;
                 const auto& b = a_parts.bolt.t;
-                REX::INFO("reload:   on the gun, the well's at ({:.1f} {:.1f} {:.1f}) and the slide at ({:.1f} {:.1f} {:.1f})", w.x, w.y, w.z, b.x, b.y, b.z);
+                const m::Vec3 d = m::Mul(a_parts.magazine.r, kMagazineDown);   // the well's line, out of the gun, and how far its mouth is down it
+                REX::INFO("reload:   on the gun, the well's at ({:.1f} {:.1f} {:.1f}) and the slide at ({:.1f} {:.1f} {:.1f}); the well's line runs out ({:.3f} {:.3f} {:.3f}), the mouth {:.1f} down it",
+                    w.x, w.y, w.z, b.x, b.y, b.z, d.x, d.y, d.z, s.reloadMagazineLength > 0 ? s.reloadMagazineLength : a_parts.length);
             }
             // bLearnBreeches: the game's reload of a gun with nothing known about how it loads is watched, to learn its breech.
             g_learnable = s.reloadEnabled && s.reloadLearnBreeches && !g_manual && !a_parts.complete && !a_parts.single && !a_parts.boltFed && !learned && g_capacity > 0
