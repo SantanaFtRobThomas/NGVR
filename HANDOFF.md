@@ -1201,8 +1201,12 @@ Fake-headset runs, 10mm in Sanctuary, `shots/work/learn.sh` inside `withini.sh` 
 `lh3` never drew the gun (its first trigger press was cut), so the hold opened the menu, rightly with no magazine. `lh4` quit too
 soon: `QUIT` counts from startup and the input from the load.
 
-Found on the way, not changed: in `lh2` a magazine seated in an emptied gun, its rounds waiting for the slide, was dropped as empty
-by the eject and its 12 rounds lost (`ReloadLogic.h` `Update`, `Phase::In`: the eject counts `count` less the chamber, not `waiting`).
+Found on the way: in `lh2` a magazine seated in an emptied gun, its rounds waiting for the slide, was dropped by the eject as if
+empty (`ReloadLogic.h` `Update`, `Phase::In`: the eject counted `count` less the chamber, not `waiting`). Its 12 rounds stayed in
+the inventory, carried 194 before and after, so the gun was left with no magazine and the rounds back in the pool. Fixed 2026-11-08:
+the waiting rounds leave with it, so with `bPullOut` it's freed for the hand and seats again with them. Without `bPullOut` it drops
+at once as before, and with `bLoseDropped` its rounds now go with it, as that setting says. Two tests in `ReloadTests.cpp`; without
+the fix the first fails at the eject. Not run in the game: the GPU was with the user's VM.
 
 The user's first try, 2026-11-08 13:46 with `[Input] bSendActions=1`: each RightB hid the gun and opened the Pip-Boy, and the
 magazine didn't seat in 17 s with the gun shown (`[Reload] bLog` was off). The adjust mode blocked only the pad. `Input.cpp` held each

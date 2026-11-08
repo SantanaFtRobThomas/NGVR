@@ -160,8 +160,9 @@ inline Step Update(Gun& g, const Frame& in) {
             break;
         }
         if (in.eject) {
-            // What's in the magazine leaves with it; the chambered round stays.
-            const int rounds = std::max(0, in.count - (g.chambered ? 1 : 0));
+            // What's in the magazine leaves with it; the chambered round stays. Seated in an emptied gun and not yet racked, its rounds
+            // are the ones waiting for the slide, not in the count.
+            const int rounds = std::max(0, in.count - (g.chambered ? 1 : 0)) + std::max(g.waiting, 0);
             g.waiting = -1;
             out.setCount = g.chambered ? 1 : 0;
             g.magazine = rounds;

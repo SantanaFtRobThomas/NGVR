@@ -60,6 +60,34 @@ int main() {
         f = base(12);
         CHECK(!Update(g, f).gameReload);
     }
+    {   // Seated in an emptied gun and taken out again before the slide's worked: its waiting rounds leave with it, and go back in.
+        Gun g; Frame f = base(0); f.pullOut = true; f.loseDropped = true;
+        Update(g, f);
+        f.eject = true; Update(g, f);
+        f.eject = false; f.grip = true; f.atShoulder = true;
+        CHECK(Update(g, f).removeRounds == 12);
+        f.atShoulder = false; f.atWell = true;
+        Step s = Update(g, f);
+        CHECK(s.insert && s.addRounds == 12 && g.waiting == 12 && g.locked);
+        f.grip = false; f.atWell = false; f.eject = true;
+        s = Update(g, f);
+        CHECK(s.loose && !s.eject && s.setCount == 0 && s.removeRounds == 12 && g.magazine == 12 && g.taken == 12 && g.waiting == -1);
+        CHECK(g.phase == Phase::Loose && g.locked && SlideWanted(g));
+        f.eject = false; f.ejectHeld = true; f.grip = true; f.atMagazine = true;
+        CHECK(Update(g, f).pull && g.phase == Phase::Held && g.magazine == 12);
+        f.ejectHeld = false; f.atMagazine = false; f.atWell = true;
+        s = Update(g, f);
+        CHECK(s.insert && s.addRounds == 12 && g.waiting == 12);
+        CHECK(Racked(g) == 12 && g.chambered);
+    }
+    {   // The same without bPullOut: it drops at once with its waiting rounds, lost only with bLoseDropped.
+        for (const bool lose : { false, true }) {
+            Gun g; g.weapon = 7; g.last = 0; g.locked = true; g.waiting = 12;
+            Frame f = base(0); f.loseDropped = lose; f.eject = true;
+            const Step s = Update(g, f);
+            CHECK(s.eject && s.setCount == 0 && s.removeRounds == (lose ? 12 : 0) && g.phase == Phase::Out && g.waiting == -1 && g.magazine == 0);
+        }
+    }
     {   // A chambered round fired with the magazine out locks the slide, and doesn't read as a reload.
         Gun g; Frame f = base(5);
         Update(g, f);
