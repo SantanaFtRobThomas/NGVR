@@ -19,6 +19,7 @@
 #include "MenuLogic.h"
 
 #include "GameState.h"
+#include "Input.h"
 #include "PhysicsLogic.h"
 #include "Rays.h"
 #include "Reload.h"
@@ -1314,7 +1315,7 @@ namespace ngvr::hands
             const Xform gunDrawn = CarriedGun(HeldByTwo(heldNow, s_two, palm), offController, s_carry);
             const bool inRetake = s_carry.on && InRetake(gunDrawn, gripOnGun, gunPalm, s.carryRetakeReach, s.carryRetakeRadius);
             g_inRetake = inRetake;
-            const CarryStep carry = StepCarry(s_carry, s.offHandCarries, s_two.on, (a_frame.hand[gunSide].buttons & kGrip) != 0, inRetake, kickDt, s.twoHandSettings.seconds);
+            const CarryStep carry = StepCarry(s_carry, s.offHandCarries, s_two.on, (a_frame.hand[gunSide].buttons & kGrip) != 0 && !input::HammerHasGunGrip(), inRetake, kickDt, s.twoHandSettings.seconds);
             if (carry != CarryStep::kNone && carry != CarryStep::kHeld) {
                 const m::Vec3 x = m::Normalized(m::Column(gunDrawn.r, 0));
                 const m::Vec3 to = m::Sub(gunPalm, Apply(gunDrawn, gripOnGun));

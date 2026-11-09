@@ -1185,6 +1185,13 @@ inline HammerStep StepHammer(Hammer& h, bool a_gripPressed, bool a_grip, bool a_
     }
     return out;
 }
+// [Reload] bHammerFlick: the gun hand's thumb cocks a down hammer at once; not one the other hand has hold of. True if it cocked it.
+inline bool ThumbHammer(Hammer& h) {
+    if (h.cocked || h.held) return false;
+    h.cocked = true;
+    h.share = 1;
+    return true;
+}
 // A shot: the hammer falls.
 inline void HammerFell(Hammer& h) {
     h.cocked = false;

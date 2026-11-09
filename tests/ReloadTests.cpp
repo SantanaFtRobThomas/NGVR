@@ -944,6 +944,14 @@ int main() {
             StepHammer(n, true, true, true, 0, 1.4f);
             StepHammer(n, false, true, true, std::numeric_limits<float>::quiet_NaN(), 1.4f);
             CHECK(n.share == 0 && !n.cocked);
+            // bHammerFlick: the thumb cocks a down hammer outright; not a cocked one, nor one the other hand holds.
+            Hammer t;
+            CHECK(!ThumbHammer(t));
+            HammerFell(t);
+            CHECK(ThumbHammer(t) && t.cocked && t.share == 1);
+            HammerFell(t);
+            StepHammer(t, true, true, true, 0, 1.4f);
+            CHECK(t.held && !ThumbHammer(t) && !t.cocked);
             CHECK(std::fabs(HammerAlong({ 0, -2, 0 }, {}) - 2) < 1e-4f && std::fabs(HammerAlong({ 0, 1, -3 }, {}) - 3) < 1e-4f && HammerAlong({ 0, 1, 1 }, {}) < 0);
             // Run cm1's hammer on the Western Revolver: cocked at rest, turned 45 about its own x; the fire animation's down pose has it
             // straight. The turn from rest to down reads as AxisTurn's axis and degrees, and AxisTurn of them gives that turn back. The

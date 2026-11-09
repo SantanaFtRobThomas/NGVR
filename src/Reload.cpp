@@ -36,6 +36,11 @@ namespace ngvr::reload
         std::atomic<bool> g_holdingMagazine{ false };
         std::atomic<bool> g_holdingRound{ false };      // HoldingRound
         std::atomic<bool> g_withholdTrigger{ false };   // WithholdsTrigger
+        // [Reload] bHammerFlick: when the hammer last could be thumbed (steady clock, ms; 0 never), so a frame Update skips lets it lapse; and a
+        // thumb asked for by Input, for the next Update.
+        std::atomic<std::int64_t> g_hammerThumbableAt{ 0 };
+        std::atomic<bool> g_hammerThumbAsked{ false };
+        std::int64_t NowMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
         Lever g_lever;                                  // [Reload] bWorkLever: the wrist's stroke
         Bolt g_bolt;                                    // [Reload] bWorkBolt: the bolt in the left hand
         bool g_bolting = false;                         // this gun's bolt is worked after every shot
@@ -1058,6 +1063,8 @@ namespace ngvr::reload
         return g_wanted.serial ? g_wanted.stroke : 0.0f;
     }
     bool WithholdsTrigger() { return g_withholdTrigger; }
+    bool HammerThumbable() { const auto at = g_hammerThumbableAt.load(); return at != 0 && NowMs() - at < 200; }
+    void ThumbHammerAsked() { g_hammerThumbAsked = true; }
 
     bool OwnsOffHand() { return g_owns; }
 
@@ -1482,6 +1489,13 @@ namespace ngvr::reload
                 const bool atHammer = toHammer <= s.reloadHammerReachCm * kUnitsPerCm && g_breechState.phase == BreechPhase::Closed;
                 if (!g_hammer.held) g_hammerGrab = handInGun;
                 const bool wasDown = !g_hammer.cocked;
+                // bHammerFlick: the gun hand's thumb (its grip and a flick back of its stick, Input.cpp) cocks it at once.
+                if (g_hammerThumbAsked.exchange(false) && s.reloadHammerFlick && g_breechState.phase == BreechPhase::Closed && ThumbHammer(g_hammer)) {
+                    if (const std::uint32_t sound = FormOf(s.reloadHammerSound); sound != 0) Play(sound);
+                    else Play(g_sounds.boltClose);
+                    Pulse(1, 0.7f);
+                    REX::INFO("reload: the hammer thumbed back by the gun hand: ready to fire");
+                }
                 const HammerStep hs = StepHammer(g_hammer, gripPressed, grip, atHammer, HammerAlong(handInGun, g_hammerGrab), s.reloadHammerPullCm * kUnitsPerCm);
                 if (hs.grabbed) {
                     Pulse(0, 0.5f);
@@ -1497,6 +1511,7 @@ namespace ngvr::reload
                 }
                 if (hs.letGo) REX::INFO("reload: the hammer let go, {}", g_hammer.cocked ? "cocked" : "short of cocked: down again");
                 hammerWants = g_hammer.held || (atHammer && !g_hammer.cocked);
+                if (s.reloadHammerFlick && !g_hammer.cocked && !g_hammer.held && count > 0 && g_breechState.phase == BreechPhase::Closed) g_hammerThumbableAt = NowMs();
             } else g_hammer = {};
             const bool hammerDown = !g_hammer.cocked && count > 0;
             const bool withhold = g_breechState.phase != BreechPhase::Closed || hammerDown;

@@ -12,6 +12,9 @@ namespace ngvr
         struct Axes { float x = 0, y = 0; };
         // The sticks doing a_role now ([Input] sLeftStick and sRightStick, bSticksSwap left-handed), added and kept within -1..1.
         Axes StickWith(const Frame& a_f, StickRole a_role);
+        // [Reload] bHammerFlick: the gun hand's grip is the hammer's, held back from the game and from the carry since it was pressed with
+        // a down hammer to thumb, until it's let go. Any thread.
+        bool HammerHasGunGrip();
     }
     bool InstallInputHooks();   // at plugin load, before the game polls
     // How many times the game has read the pad: once a frame, on its update thread.

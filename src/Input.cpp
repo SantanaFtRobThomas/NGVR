@@ -36,6 +36,7 @@ namespace ngvr
         std::uint32_t g_packet = 1;
         XINPUT_GAMEPAD g_lastPad{};
         std::atomic<std::uint64_t> g_polls{ 0 };
+        std::atomic<bool> g_hammerGunGrip{ false };   // input::HammerHasGunGrip
 
         // The twelve VR controls, in the order of Settings::map, as (hand, button bit) pairs.
         struct Control { int hand; std::uint32_t bit; };
@@ -105,6 +106,18 @@ namespace ngvr
                 if (click && !s_quickWas) menu::ToggleQuick(quickHand);
                 s_quickWas = click;
             }
+            // [Reload] bHammerFlick: with a down hammer to thumb, the gun hand's grip is the hammer's (sRightGrip mustn't bash), and stays so
+            // till it's let go, cocked or not, so the held grip doesn't reach the game as a fresh press the frame it cocks. Only with the
+            // turning stick on the gun hand, whose flick back is the thumb.
+            static bool s_thumbGrip = false;
+            const bool thumbStick = s.reloadEnabled && s.reloadHammers && s.reloadHammerFlick && s.stickRoleAt[s.gunHand] == static_cast<int>(input::StickRole::Turn);
+            {
+                const bool gunGrip = (a_f.hand[s.gunHand].buttons & kGrip) != 0;
+                const bool was = s_thumbGrip;
+                s_thumbGrip = thumbStick && gunGrip && (s_thumbGrip || reload::HammerThumbable());
+                if (s_thumbGrip != was) REX::INFO("input: the gun hand's grip {} the hammer's", s_thumbGrip ? "is" : "is no longer");
+                g_hammerGunGrip = s_thumbGrip;
+            }
             // Your arm swings a melee weapon, so the attack button mustn't start the game's swing as well. A lever gun's lever still to be
             // worked after a shot ([Reload] bWorkLever) keeps the trigger from the game too.
             // The gun hand off a gun the other hand carries ([Hands] bOffHandCarries) doesn't fire it either.
@@ -129,6 +142,7 @@ namespace ngvr
                 if (c.bit == kTrigger && grab::OwnsTrigger(hand)) held = false;   // [Grab] bTriggerEquips
                 if (hand == off && c.bit == kGrip && reload::OwnsOffHand()) held = false;
                 if (hand == s.gunHand && c.bit == kGrip && hands::GunGripTaken()) held = false;   // [Hands] bOffHandCarries: the carry's
+                if (hand == s.gunHand && c.bit == kGrip && s_thumbGrip) held = false;   // [Reload] bHammerFlick: the hammer's
                 const auto bit = PadFor(s.map[i], i);
                 if (bit == 0x20000 && swungNoTrigger) held = false;
                 const bool take = s.sendActions && actions::Takes(i);
@@ -172,17 +186,33 @@ namespace ngvr
             static input::Flick s_flick;
             if (paused) s_flick = {};
             else input::StepFlick(s_flick, turn.x, turn.y, s.flickThreshold);
+            // [Reload] bHammerFlick: a flick back begun with the gun hand's grip the hammer's thumbs the hammer, and is never the game's
+            // button, not even once it's cocked, till the stick comes back.
+            static bool s_downWas = false, s_flickThumbs = false;
+            if (s_flick.down && !s_downWas && s_thumbGrip) {
+                s_flickThumbs = true;
+                reload::ThumbHammerAsked();
+            }
+            if (!s_flick.down) s_flickThumbs = false;
+            s_downWas = s_flick.down;
+            input::Flick flick = s_flick;
+            if (s_flickThumbs) flick.down = false;
             static input::Flick s_said;
-            if (s_flick.up != s_said.up || s_flick.down != s_said.down) {
-                if (s_flick.up || s_flick.down) REX::INFO("input: a flick {} presses {}", s_flick.up ? "up" : "down", s_flick.up ? s.turnStickUp : s.turnStickDown);
-                s_said = s_flick;
+            static bool s_saidThumb = false;
+            if (s_flickThumbs != s_saidThumb) {
+                if (s_flickThumbs) REX::INFO("input: a flick down with the gun hand's grip held thumbs the hammer");
+                s_saidThumb = s_flickThumbs;
+            }
+            if (flick.up != s_said.up || flick.down != s_said.down) {
+                if (flick.up || flick.down) REX::INFO("input: a flick {} presses {}", flick.up ? "up" : "down", flick.up ? s.turnStickUp : s.turnStickDown);
+                s_said = flick;
             }
             // [Input] bSendActions: in plain play the flick goes to the game as its action (Actions.cpp).
             const bool sendUp = s.sendActions && actions::Takes(actions::kFlickUp), sendDown = s.sendActions && actions::Takes(actions::kFlickDown);
-            actions::Hold(actions::kFlickUp, sendUp && s_flick.up);
-            actions::Hold(actions::kFlickDown, sendDown && s_flick.down);
-            if (s_flick.up && !sendUp) press(PadFor(s.turnStickUp, actions::kFlickUp));
-            if (s_flick.down && !sendDown) press(PadFor(s.turnStickDown, actions::kFlickDown));
+            actions::Hold(actions::kFlickUp, sendUp && flick.up);
+            actions::Hold(actions::kFlickDown, sendDown && flick.down);
+            if (flick.up && !sendUp) press(PadFor(s.turnStickUp, actions::kFlickUp));
+            if (flick.down && !sendDown) press(PadFor(s.turnStickDown, actions::kFlickDown));
             pad.sThumbRY = paused ? Axis(turn.y) : 0;
             // With snap or smooth turning the stick's x is the plugin's (Camera.cpp turns the player), not the pad's.
             pad.sThumbRX = s.smoothTurn || s.snapTurnDegrees > 0 ? 0 : Axis(turn.x);
@@ -290,6 +320,8 @@ namespace ngvr
             return 0;
         }
     }
+
+    bool input::HammerHasGunGrip() { return g_hammerGunGrip; }
 
     input::Axes input::StickWith(const Frame& a_f, StickRole a_role)
     {

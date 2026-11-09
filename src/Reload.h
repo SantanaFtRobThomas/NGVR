@@ -36,6 +36,12 @@ namespace ngvr::reload
     // [Reload] bWorkLever: the gun's lever is still to be worked after a shot, so the trigger mustn't reach the game. Any thread.
     bool WithholdsTrigger();
 
+    // [Reload] bHammerFlick: a listed gun's hammer is down, with a round to fire, and the gun hand's thumb can cock it: its grip and a flick
+    // back of its stick are the hammer's then, not the game's. Lapses if Update hasn't said so lately. Any thread.
+    bool HammerThumbable();
+    // [Reload] bHammerFlick: the gun hand's thumb flicked the hammer back; the next Update cocks it. Any thread.
+    void ThumbHammerAsked();
+
     // Nothing is held across a load, and what guns held is the save's to say.
     void OnLoadStarting();
     void OnLoadDone();

@@ -257,12 +257,13 @@ namespace ngvr
         bool        reloadBreechChambers = false;   // separate chambers, as many as the gun holds, are loaded one a push, and only the spent come out
         float       reloadBreechEjectorSeconds = 0.3f;   // a learned ejector pushes out and back this long as the load's thrown out; 0 = not drawn
         bool        reloadHammers = false;        // a single-action revolver's hammer falls with each shot and is cocked by hand before the next (with bBreeches)
-        std::string reloadHammerWeapons = "dlcnukaworld.esm|0415b3";   // plugin|id: the guns cocked by hand (the Western Revolver)
+        std::string reloadHammerWeapons = "dlcnukaworld.esm|0415b3,fallout4.esm|0ce97d,fallout4.esm|14831b";   // plugin|id: the guns cocked by hand (the Western, the .44, the Pipe Revolver)
         std::string reloadHammerNode = "WeaponExtra1";   // the node the hammer turns on; a gun without it, the node holding a shape named with "Hammer"
         std::string reloadHammerTurn = "1 0 0 45";   // its fall from cocked, as sBreech's turn reads (axis, degrees), until the game's own fire animation has shown it
         float       reloadHammerReachCm = 12;     // the left grip this near the hammer's pivot takes it
         float       reloadHammerPullCm = 2;       // drawn this far back or down, it's cocked
         std::string reloadHammerSound;            // played as it's cocked, a sound form; blank = the gun's bolt home sound (sSounds, sGunSounds)
+        bool        reloadHammerFlick = false;    // the gun hand's grip held and its stick flicked back thumbs a down hammer back too
         std::string reloadCrankWeapons;           // plugin|id:node[:axis], comma-separated: guns charged by turning a crank, a turn a shot
         float       reloadCrankReachCm = 10;      // the left grip this near the crank's pivot takes it
         float       reloadCrankRadiusCm = 1.5f;   // the hand nearer the crank's axis than this doesn't turn it
