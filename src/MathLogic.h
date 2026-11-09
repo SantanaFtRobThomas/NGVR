@@ -256,4 +256,18 @@ namespace ngvr::math
 
     inline float HeadingOf(const Vec3& a_forward) { return std::atan2(a_forward.x, a_forward.y); }
     inline float PitchOf(const Vec3& a_forward) { return std::atan2(a_forward.z, std::sqrt(a_forward.x * a_forward.x + a_forward.y * a_forward.y)); }
+
+    // The least turn that takes a_from's way onto a_to's. Exactly opposite, none: there's no telling which way round.
+    inline Mat3 TurnFromTo(const Vec3& a_from, const Vec3& a_to)
+    {
+        const Vec3 f = Normalized(a_from), t = Normalized(a_to);
+        const Vec3 axis = Cross(f, t);
+        const float s = Length(axis), c = Dot(f, t);
+        if (s < 1e-6f) return Mat3{};
+        const Vec3 u = Scale(axis, 1.0f / s);
+        const auto turn = [&](const Vec3& v) {   // Rodrigues
+            return Add(Add(Scale(v, c), Scale(Cross(u, v), s)), Scale(u, Dot(u, v) * (1 - c)));
+        };
+        return FromColumns(turn({ 1, 0, 0 }), turn({ 0, 1, 0 }), turn({ 0, 0, 1 }));
+    }
 }

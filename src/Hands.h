@@ -61,6 +61,11 @@ namespace ngvr::hands
     // Something swung is out, such as a bat or a knife.
     bool SwungOut();
 
+    // [Physics] bBipod: the gun's barrel rests on something or the gun's latched there, so the gun hand's lone stick click is the bipod's
+    // and doesn't reach the game; and that click, told from Input.cpp's poll as it starts.
+    bool BipodOwnsClick();
+    void BipodClicked();
+
     // The left hand is near a drawn gun's barrel or holding it, so its grip is for the gun, and doesn't go to the game.
     bool LeftGripOnGun();
 

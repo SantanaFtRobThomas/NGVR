@@ -25,3 +25,6 @@ src/Hands.cpp	rock	src/physics-interaction/grab/GrabFinger.h	bd9c3ca	idea	[Grab]
 src/Grab.cpp	rock	src/physics-interaction/grab/GrabLocalGraspSolve.h	bd9c3ca	idea	[Grab] bPullSeats: a pulled thing seated in front of the palm instead of through the hand
 src/Grab.cpp	rock	src/physics-interaction/hand/Hand.cpp	bd9c3ca	idea	[Grab] bTwoHands: the second hand close-grabs the body the first holds, never by a pull (acquirePeerHeldCloseSelection); here one hand drives it to a target from both holds, not two constraints
 src/Grab.cpp	rock	src/physics-interaction/core/interaction/GrabInput.cpp	bd9c3ca	idea	[Grab] bTwoHands: one hand letting go while the other still holds it is no release, so no throw (makeGrabReleaseContext)
+src/BipodLogic.h	rock	src/physics-interaction/weapon/WeaponSurfaceSupport.h	bd9c3ca	idea	[Physics] bBipod: latch where the gun rests and aim it about that point by the least turn to the grip hand; its 0.25 units and 0.2 s back
+src/Hands.cpp	rock	src/physics-interaction/weapon/WeaponSurfaceSupport.cpp	bd9c3ca	idea	[Physics] bBipod: the right stick click latches and lets go, reserved while touching; here rays down from the barrel, not its collision body
+src/Hands.cpp	rock	src/physics-interaction/weapon/recoil/RecoilProfiles.h	bd9c3ca	idea	[Physics] bBipod: a tenth of the kick while it rests (kBipod)

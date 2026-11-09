@@ -319,8 +319,8 @@ namespace
         t = TwoHandTarget(handA, inA, handA, close, 1);
         CHECK(Near(t.t, HeldAt(handA, inA).t));
         // A directed turn: x onto y, and nothing for exactly opposite.
-        CHECK(Near(math::Column(TurnFromTo({ 1, 0, 0 }, { 0, 2, 0 }), 0), math::Vec3{ 0, 1, 0 }));
-        CHECK(Near(math::Column(TurnFromTo({ 1, 0, 0 }, { -1, 0, 0 }), 0), math::Vec3{ 1, 0, 0 }));
+        CHECK(Near(math::Column(math::TurnFromTo({ 1, 0, 0 }, { 0, 2, 0 }), 0), math::Vec3{ 0, 1, 0 }));
+        CHECK(Near(math::Column(math::TurnFromTo({ 1, 0, 0 }, { -1, 0, 0 }), 0), math::Vec3{ 1, 0, 0 }));
     }
 
     void Throw()

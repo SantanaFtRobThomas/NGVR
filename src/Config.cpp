@@ -281,6 +281,11 @@ namespace ngvr
             layers("sGunStopsAt", s.gunStopLayers);
             s.gunWallMargin = r.getFloat("Physics", "fGunWallMarginUnits", s.gunWallMargin);
             s.gunPushSeconds = r.getFloat("Physics", "fGunPushSeconds", s.gunPushSeconds);
+            s.bipod = r.getBool("Physics", "bBipod", s.bipod);
+            s.bipodReach = std::clamp(r.getFloat("Physics", "fBipodReachUnits", s.bipodReach), 0.0f, 50.0f);
+            s.bipodBreak = std::clamp(r.getFloat("Physics", "fBipodBreakUnits", s.bipodBreak), 1.0f, 500.0f);
+            s.bipodReturnSeconds = std::clamp(r.getFloat("Physics", "fBipodReturnSeconds", s.bipodReturnSeconds), 0.0f, 5.0f);
+            s.bipodRecoil = std::clamp(r.getFloat("Physics", "fBipodRecoil", s.bipodRecoil), 0.0f, 3.0f);
             s.meleeEnabled = r.getBool("Melee", "bEnabled", s.meleeEnabled);
             s.meleeNoNativeHit = r.getBool("Melee", "bNoNativeHit", s.meleeNoNativeHit);
             s.meleeTrigger = r.getBool("Melee", "bTriggerSwings", s.meleeTrigger);

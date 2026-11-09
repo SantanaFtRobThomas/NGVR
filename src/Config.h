@@ -182,6 +182,11 @@ namespace ngvr
         std::vector<int> gunStopLayers{ 1, 2, 9, 10, 13, 17 };   // what stops it
         float       gunWallMargin = 2;            // units kept clear of the wall
         float       gunPushSeconds = 0.12f;       // how long it takes to come out again
+        bool        bipod = false;                // [Physics] bBipod: a gun resting on something solid latches there at the gun hand's stick click
+        float       bipodReach = 3;               // units: how far below the barrel's underside a surface still holds it up
+        float       bipodBreak = 20;              // units: the palm this far from where the rested gun has it lets go
+        float       bipodReturnSeconds = 0.2f;    // how long it takes to come back to the hand
+        float       bipodRecoil = 0.1f;           // the share of the kick while it rests
         bool        meleeEnabled = true;          // [Melee] a swing lands where it touches
         bool        meleeNoNativeHit = true;      // the game's own hit frame does nothing for the player
         bool        meleeTrigger = false;         // the attack button still swings a melee weapon in the game

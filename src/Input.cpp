@@ -85,11 +85,23 @@ namespace ngvr
             const float pollDt = std::min(std::chrono::duration<float>(poll - s_lastPoll).count(), 0.1f);
             s_lastPoll = poll;
             const auto sticks = input::StepSticks(s_sticks, (a_f.hand[0].buttons & kStickClick) != 0, (a_f.hand[1].buttons & kStickClick) != 0, pollDt, s.stickClickWaitSeconds);
+            // [Physics] bBipod: with the barrel resting on something, or latched there, the gun hand's lone click is the bipod's, from
+            // when it starts to when it's let go: it doesn't open the quick menu or reach the game.
+            static bool s_bipodPassWas = false, s_bipodPress = false;
+            {
+                const bool pass = sticks.pass[s.gunHand];
+                if (pass && !s_bipodPassWas) {
+                    s_bipodPress = hands::BipodOwnsClick();
+                    if (s_bipodPress) hands::BipodClicked();
+                }
+                if (!pass) s_bipodPress = false;
+                s_bipodPassWas = pass;
+            }
             // [Quick] sOpen: that stick's lone click opens and closes the quick menu, and doesn't reach the game.
             const int quickHand = s.quickEnabled ? s.quickOpenHand : -1;
             static bool s_quickWas = false;
             {
-                const bool click = quickHand >= 0 && sticks.pass[quickHand];
+                const bool click = quickHand >= 0 && sticks.pass[quickHand] && !(s_bipodPress && quickHand == s.gunHand);
                 if (click && !s_quickWas) menu::ToggleQuick(quickHand);
                 s_quickWas = click;
             }
@@ -111,7 +123,7 @@ namespace ngvr
             for (int i = 0; i < 12; ++i) {
                 const auto& c = kControls[i];
                 const int hand = s.controlHand[i];
-                bool held = c.bit == kStickClick ? sticks.pass[hand] && hand != quickHand : (a_f.hand[hand].buttons & c.bit) != 0;
+                bool held = c.bit == kStickClick ? sticks.pass[hand] && hand != quickHand && !(s_bipodPress && hand == s.gunHand) : (a_f.hand[hand].buttons & c.bit) != 0;
                 if (hand == off && c.bit == kGrip && hands::LeftGripOnGun()) held = false;   // holding the gun's barrel
                 if (c.bit == kGrip && grab::OwnsGrip(hand)) held = false;
                 if (c.bit == kTrigger && grab::OwnsTrigger(hand)) held = false;   // [Grab] bTriggerEquips
@@ -143,7 +155,7 @@ namespace ngvr
             for (int k = 0; k < 2; ++k) {
                 const int i = k == 0 ? 8 : 9;   // sRightStickClick, sLeftStickClick
                 const int h = s.controlHand[i];
-                const bool alone = sticks.pass[h] && h != quickHand && (PadFor(s.map[i], i) != 0 || actions::Takes(i));
+                const bool alone = sticks.pass[h] && h != quickHand && !(s_bipodPress && h == s.gunHand) && (PadFor(s.map[i], i) != 0 || actions::Takes(i));
                 if (alone && !s_alone[k]) REX::INFO("input: the {} stick click reaches the game as {}", h == 1 ? "right" : "left", s.map[i]);
                 s_alone[k] = alone;
             }

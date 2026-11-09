@@ -31,6 +31,7 @@
 #include "HandLogic.h"
 #include "HandPoseData.h"
 #include "GrabLogic.h"
+#include "BipodLogic.h"
 #include "ReloadLogic.h"
 #include "ConfigLogic.h"
 
@@ -155,6 +156,9 @@ namespace ngvr::hands
         bool g_leftWrote = false;
         std::atomic<int> g_dampLogStart{ 0 };      // [Debug] bLogHandDamping: frames to log the drawn right hand for, set when its controller jumps
         m::Vec3           g_gunPush{};             // under g_gripMutex: how far a wall has the gun back, in the game's axes
+        Xform             g_bipodDelta;            // under g_gripMutex: [Physics] bBipod, the rested gun in the frame of the gun as the controllers have it
+        std::atomic<bool> g_bipodOwnsClick{ false };   // the barrel rests on something or it's latched: the gun hand's lone stick click is the bipod's
+        std::atomic<int>  g_bipodClicks{ 0 };      // those clicks, from Input.cpp's poll, as each starts
         WeaponLine        g_weaponLine;            // under g_gripMutex: what's in the right hand, as a line on the frame WorldWeapon gives
         std::atomic<bool> g_swungDrawn{ false };
         // The pick's point and the way from the game's world to tracking space, as the last frame had them (PickPoint, TrackFromWorld).
@@ -586,7 +590,10 @@ namespace ngvr::hands
                 { std::scoped_lock l(g_gripMutex); two = g_twoHand; carry = g_carry; }
                 const Xform offController = ControllerNow(frame.hand[off], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
                 aim = CarriedGun(HeldByTwo(aim, two, PalmOn(offController, off)), offController, carry);
+            }
+            if (side == gun && g_gunDrawn) {
                 std::scoped_lock l(g_gripMutex);
+                aim = Compose(aim, g_bipodDelta);
                 aim.t = m::Add(aim.t, g_gunPush);
             }
             a_along = m::Column(aim.r, 1);
@@ -671,12 +678,14 @@ namespace ngvr::hands
             TwoHand two;
             Carry carry;
             m::Vec3 push;
-            { std::scoped_lock l(g_gripMutex); held = g_heldGrip; two = g_twoHand; carry = g_carry; push = g_gunPush; }
+            Xform bipod;
+            { std::scoped_lock l(g_gripMutex); held = g_heldGrip; two = g_twoHand; carry = g_carry; push = g_gunPush; bipod = g_bipodDelta; }
             Xform at = Compose(controller, GunOnController(gunSide, held));
             if (frame.hand[offSide].tracked) {
                 const Xform offController = ControllerNow(frame.hand[offSide], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
                 at = CarriedGun(HeldByTwo(at, two, PalmOn(offController, offSide)), offController, carry);
             }
+            at = Compose(at, bipod);     // [Physics] bBipod: shots leave the rested gun
             at.t = m::Add(at.t, push);   // shots leave from this side of the wall
             Xform chain;
             for (RE::NiAVObject* n = muzzle; n && n != weapon; n = n->parent) chain = Compose(ToXform(n->local), chain);
@@ -1374,7 +1383,130 @@ namespace ngvr::hands
                 if (std::fabs(amount - s_said) > 2) { s_said = amount; REX::INFO("hands: the gun's back {:.1f} units from what's in the way", amount); }
             }
         }
-        { std::scoped_lock l(g_gripMutex); g_twoHand = s_two; g_carry = s_carry; g_gunPush = s_push; }
+        // [Physics] bBipod: the barrel resting on something solid, the gun hand's lone stick click latches it there, and the hand aims it
+        // about the point it rests on (BipodLogic.h). Worked out here alone, in the world, and handed to the other places as the rested gun
+        // in the frame of the gun as the controllers have it: their frames differ from this one by a move, so each can take it as it is.
+        static bipod::Rest s_rest;
+        static Xform s_bipodDelta;            // what's handed on: the rested gun, or on its way back to the hand
+        static float s_bipodBack = -1;        // seconds into the way back; -1 none
+        static Xform s_backFrom;
+        static RE::NiAVObject* s_restFor = nullptr;
+        static bool s_touchWas = false;
+        constexpr float kBipodLeast = 0.25f;  // units: a palm nearer the point it rests on than this gives no aim (ROCK's)
+        {
+            int clicks = g_bipodClicks.exchange(0);
+            const m::Vec3 world{ player->data.location.x, player->data.location.y, player->data.location.z };   // first-person space to the world's
+            bool touching = false;
+            const auto release = [&](const std::string& a_why) {
+                if (!s_rest.latched) return;
+                s_rest = {};
+                s_backFrom = s_bipodDelta;
+                s_bipodBack = 0;
+                REX::INFO("hands: the bipod let go: {}", a_why);
+                if (auto* hs = GetHeadset()) hs->Haptic(gunSide, 0.04f, 0.3f);
+            };
+            if (s.bipod && gun && a_frame.hand[gunSide].tracked) {
+                Xform free = Compose(ControllerNow(a_frame.hand[gunSide], a_frame.head, headAt, yaw, heading), GunOnController(gunSide, heldGrip));
+                if (a_frame.hand[offSide].tracked) free = CarriedGun(HeldByTwo(free, s_two, palm), offController, s_carry);
+                Xform freeWorld = free;
+                freeWorld.t = m::Add(free.t, world);
+                Xform drawnWorld = freeWorld;   // as it's drawn, pushed back from a wall or not
+                drawnWorld.t = m::Add(drawnWorld.t, s_push);
+                const m::Vec3 grip = Apply(HandOnGun(gunSide), m::Vec3{ s.twoHandPalm, 0, 0 });   // the gun hand's palm on the gun
+                Xform chain;
+                for (RE::NiAVObject* n = muzzle; n && n != weaponNode; n = n->parent) chain = Compose(ToXform(n->local), chain);
+                if (s_rest.latched) {
+                    const Xform rested = bipod::Rested(s_rest, freeWorld, kBipodLeast);
+                    const float off = bipod::PulledOff(s_rest, freeWorld, rested);
+                    if (clicks > 0) { release("the stick clicked again"); clicks = 0; }
+                    else if (held != s_restFor) release("the gun changed");
+                    else if (off > s.bipodBreak) release(std::format("the palm {:.1f} units from the rested gun's", off));
+                    else {
+                        s_bipodDelta = bipod::DeltaOf(freeWorld, rested);
+                        if (s.physicsLog) {
+                            static int s_said = 0;
+                            if (++s_said % 30 == 0) {
+                                // The point it rests on as the rested gun has it, and its muzzle. The muzzle the game drew is in bLogShots' shot
+                                // lines: the tree here still holds the animation's.
+                                const m::Vec3 rests = Apply(rested, s_rest.support), muzzleAt = Apply(rested, chain.t);
+                                const auto along = m::Column(rested.r, 1);
+                                REX::INFO("hands: the bipod rests at ({:.1f} {:.1f} {:.1f}), {:.2f} from where it latched; heading {:.1f} pitch {:.1f}; the palm {:.1f} off; muzzle ({:.1f} {:.1f} {:.1f})",
+                                    rests.x, rests.y, rests.z, m::Length(m::Sub(rests, s_rest.anchor)), m::Deg(m::HeadingOf(along)), m::Deg(m::PitchOf(along)), off,
+                                    muzzleAt.x, muzzleAt.y, muzzleAt.z);
+                            }
+                        }
+                    }
+                }
+                if (!s_rest.latched) {
+                    // What's under the barrel: rays down from five points from the grip to the muzzle, from the top of the barrel's
+                    // capsule to fBipodReachUnits under its underside.
+                    bipod::Under under[5];
+                    const float radius = s.physicsWeaponRadius;
+                    for (int i = 0; i < 5; ++i) {
+                        const m::Vec3 p = Apply(drawnWorld, m::Scale(chain.t, (i + 1) / 5.0f));
+                        const float length = 2 * radius + s.bipodReach;
+                        const auto hit = rays::Cast(m::Add(p, m::Vec3{ 0, 0, radius }), m::Sub(p, m::Vec3{ 0, 0, radius + s.bipodReach }), static_cast<std::uint32_t>(s.gunRayLayer));
+                        if (hit.hit && std::ranges::find(s.gunStopLayers, static_cast<int>(hit.layer)) != s.gunStopLayers.end())
+                            under[i] = { true, hit.fraction * length - 2 * radius, hit.point };
+                    }
+                    const int at = bipod::RestsOn(under, -radius, s.bipodReach);
+                    touching = at >= 0 && s_bipodBack < 0;
+                    if (s.physicsLog) {
+                        static int s_said = 0;
+                        if (++s_said % 45 == 0) {
+                            // Where the barrel is, and what the rays found under each of the five points.
+                            const m::Vec3 from = drawnWorld.t, to = Apply(drawnWorld, chain.t);
+                            std::string gaps;
+                            for (const auto& u : under) gaps += u.hit ? std::format(" {:.1f}", u.gap) : " -";
+                            REX::INFO("hands: the barrel from ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f}), pitch {:.1f}; under it, grip to muzzle:{}", from.x, from.y, from.z, to.x, to.y, to.z,
+                                m::Deg(m::PitchOf(m::Sub(to, from))), gaps);
+                        }
+                    }
+                    if (touching != s_touchWas) {
+                        if (touching) REX::INFO("hands: the barrel rests on something {:.1f} units under it, {}/5 of the way to the muzzle", under[at].gap, at + 1);
+                        else REX::INFO("hands: the barrel rests on nothing");
+                    }
+                    s_touchWas = touching;
+                    if (clicks > 0 && touching) {
+                        // As it's drawn: after this the push is in what's handed on, and the push itself is 0.
+                        if (bipod::Latch(s_rest, freeWorld, s_push, under[at].point, grip, kBipodLeast)) {
+                            s_restFor = held;
+                            s_bipodDelta = bipod::DeltaOf(freeWorld, drawnWorld);
+                            const float along = m::Length(m::Scale(chain.t, (at + 1) / 5.0f));
+                            REX::INFO("hands: the bipod latched at ({:.1f} {:.1f} {:.1f}), {:.1f} units along the barrel, {:.1f} under it", under[at].point.x, under[at].point.y, under[at].point.z, along, under[at].gap);
+                            if (auto* hs = GetHeadset()) hs->Haptic(gunSide, 0.06f, 0.5f);
+                            touching = false;
+                        }
+                    } else if (clicks > 0) REX::INFO("hands: the stick clicked for the bipod with nothing under the barrel");
+                }
+                if (!s_rest.latched) {
+                    if (s_bipodBack >= 0) {
+                        s_bipodBack += kickDt;
+                        const float share = s.bipodReturnSeconds > 0 ? s_bipodBack / s.bipodReturnSeconds : 1.0f;
+                        s_bipodDelta = bipod::EaseOff(s_backFrom, share);
+                        if (share >= 1) {
+                            REX::INFO("hands: the gun's back in the hand after {:.2f} s", s_bipodBack);
+                            s_bipodBack = -1;
+                            s_bipodDelta = {};
+                        }
+                    } else {
+                        s_bipodDelta = {};
+                    }
+                }
+            } else {
+                if (s_rest.latched) REX::INFO("hands: the bipod let go: {}", !s.bipod ? "bBipod is off" : !gun ? "the gun's away" : "the gun hand isn't tracked");
+                s_rest = {};
+                s_bipodBack = -1;
+                s_bipodDelta = {};
+                s_touchWas = false;
+            }
+            g_bipodOwnsClick = s.bipod && gun && (touching || s_rest.latched);
+        }
+        // Rested or on the way back, what a wall would do is in the delta already.
+        const m::Vec3 pushOut = s_rest.latched || s_bipodBack >= 0 ? m::Vec3{} : s_push;
+        const float restKick = s_rest.latched ? s.bipodRecoil : 1.0f;
+        if (added > 0 && s_rest.latched) REX::INFO("hands: a kick while the bipod rests: {:.2f} of it, the gun turned up {:.2f} degrees", restKick, s.recoilPitchDegrees * s_kick * kickScale * restKick);
+        { std::scoped_lock l(g_gripMutex); g_twoHand = s_two; g_carry = s_carry; g_gunPush = pushOut; g_bipodDelta = s_bipodDelta; }
 
         // The gun's hand first: with the game's hold, the other goes on the gun where the first has put it. Each i is a hand as it is, 0 left.
         // Left-handed ([Hands] bLeftHanded) the gun is in the left hand, but its node hangs off the right hand bone, so once both are
@@ -1402,8 +1534,8 @@ namespace ngvr::hands
             const Xform controller = ControllerNow(hand, a_frame.head, headAt, yaw, heading);
             Xform gunAt = Compose(controller, GunOnController(i, gunHand && held ? heldGrip : GunGripDefault()));
             const Xform alone = gunAt;   // the gun as this hand alone would hold it
-            if (gunHand && gun) { gunAt = CarriedGun(HeldByTwo(gunAt, s_two, palm), offController, s_carry); gunAt.t = m::Add(gunAt.t, s_push); }
-            if (gunHand && gun && s_kick > 1e-3f) gunAt = Compose(gunAt, KickOf(s_kick * kickScale, s.recoilPitchDegrees, s.recoilBack));
+            if (gunHand && gun) { gunAt = Compose(CarriedGun(HeldByTwo(gunAt, s_two, palm), offController, s_carry), s_bipodDelta); gunAt.t = m::Add(gunAt.t, pushOut); }
+            if (gunHand && gun && s_kick > 1e-3f) gunAt = Compose(gunAt, KickOf(s_kick * kickScale * restKick, s.recoilPitchDegrees, s.recoilBack));
             if (gunHand && gun) { rightGun = gunAt; haveRightGun = true; }
             // [Hands] bOffHandCarries: the other hand carrying the gun, the gun hand's free, on its controller as the other hand is.
             const bool freeHand = gunHand && gun && s_carry.on;
@@ -1846,15 +1978,17 @@ namespace ngvr::hands
         TwoHand two;
         Carry carry;
         m::Vec3 push{};
+        Xform bipod;
         // The gun hand holds the gun by its grip, unless the other hand carries it ([Hands] bOffHandCarries): then it's free, as the other is.
         const bool onGun = a_side == gun && g_gunDrawn && !g_carried;
-        if (onGun) { std::scoped_lock l(g_gripMutex); grip = g_heldGrip; two = g_twoHand; carry = g_carry; push = g_gunPush; }
+        if (onGun) { std::scoped_lock l(g_gripMutex); grip = g_heldGrip; two = g_twoHand; carry = g_carry; push = g_gunPush; bipod = g_bipodDelta; }
         const Xform controller = ControllerNow(frame.hand[a_side], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
         Xform at = Compose(controller, GunOnController(a_side, grip));
         if (onGun && frame.hand[off].tracked) {
             const Xform offController = ControllerNow(frame.hand[off], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
             at = CarriedGun(HeldByTwo(at, two, PalmOn(offController, off)), offController, carry);
         }
+        if (onGun) at = Compose(at, bipod);
         a_out = Compose(at, HandOnGun(a_side));
         a_out.t = m::Add(m::Add(a_out.t, push), m::Vec3{ root->world.translate.x, root->world.translate.y, root->world.translate.z });
         return true;
@@ -1871,7 +2005,8 @@ namespace ngvr::hands
         TwoHand two;
         Carry carry;
         m::Vec3 push;
-        { std::scoped_lock l(g_gripMutex); a_line = g_weaponLine; grip = g_heldGrip; two = g_twoHand; carry = g_carry; push = g_gunPush; }
+        Xform bipod;
+        { std::scoped_lock l(g_gripMutex); a_line = g_weaponLine; grip = g_heldGrip; two = g_twoHand; carry = g_carry; push = g_gunPush; bipod = g_bipodDelta; }
         if (!a_line.any) return false;
         a_out = Compose(ControllerNow(frame.hand[gun], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading()), GunOnController(gun, grip));
         if (g_gunDrawn) {
@@ -1879,11 +2014,15 @@ namespace ngvr::hands
                 const Xform offController = ControllerNow(frame.hand[off], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
                 a_out = CarriedGun(HeldByTwo(a_out, two, PalmOn(offController, off)), offController, carry);
             }
+            a_out = Compose(a_out, bipod);
             a_out.t = m::Add(a_out.t, push);
         }
         a_out.t = m::Add(a_out.t, m::Vec3{ root->world.translate.x, root->world.translate.y, root->world.translate.z });
         return true;
     }
+
+    bool BipodOwnsClick() { return g_bipodOwnsClick.load(); }
+    void BipodClicked() { ++g_bipodClicks; }
 
     bool FirstPersonHead(float a_out[3])
     {
