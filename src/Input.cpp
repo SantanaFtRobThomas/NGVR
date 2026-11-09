@@ -118,10 +118,10 @@ namespace ngvr
                 if (s_thumbGrip != was) REX::INFO("input: the gun hand's grip {} the hammer's", s_thumbGrip ? "is" : "is no longer");
                 g_hammerGunGrip = s_thumbGrip;
             }
-            // Your arm swings a melee weapon, so the attack button mustn't start the game's swing as well. A lever gun's lever still to be
-            // worked after a shot ([Reload] bWorkLever) keeps the trigger from the game too.
-            // The gun hand off a gun the other hand carries ([Hands] bOffHandCarries) doesn't fire it either.
-            const bool swungNoTrigger = (GetSettings().meleeEnabled && !GetSettings().meleeTrigger && hands::SwungOut()) || reload::WithholdsTrigger() || hands::Carried();
+            // Your arm swings a melee weapon, so the attack button mustn't start the game's swing as well; nor a punch with bare fists out
+            // while they strike by themselves ([Melee] bFists). A lever gun's lever still to be worked after a shot ([Reload] bWorkLever)
+            // keeps the trigger from the game too. The gun hand off a gun the other hand carries ([Hands] bOffHandCarries) doesn't fire it either.
+            const bool swungNoTrigger = (s.meleeEnabled && !s.meleeTrigger && (hands::SwungOut() || (s.meleeFists && hands::FistsOut()))) || reload::WithholdsTrigger() || hands::Carried();
             const auto press = [&](std::uint32_t a_bit) {
                 if (a_bit == 0x10000) pad.bLeftTrigger = 255;
                 else if (a_bit == 0x20000) { if (!swungNoTrigger) pad.bRightTrigger = 255; }

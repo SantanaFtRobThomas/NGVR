@@ -162,6 +162,7 @@ namespace ngvr::hands
         std::atomic<int>  g_bipodClicks{ 0 };      // those clicks, from Input.cpp's poll, as each starts
         WeaponLine        g_weaponLine;            // under g_gripMutex: what's in the right hand, as a line on the frame WorldWeapon gives
         std::atomic<bool> g_swungDrawn{ false };
+        std::atomic<bool> g_fistsDrawn{ false };   // drawn with nothing in the weapon node: bare fists
         // The pick's point and the way from the game's world to tracking space, as the last frame had them (PickPoint, TrackFromWorld).
         constexpr float kPickReachUnits = 500.0f;
         struct ToTrack { bool ok = false; m::Vec3 player, headAt, head; float yaw = 0, heading = 0, units = 1; };
@@ -1051,6 +1052,7 @@ namespace ngvr::hands
         // Which weapon is out, and how it sits.
         RE::NiAVObject* held = drawn && weaponNode && !weaponNode->children.empty() ? weaponNode->children[0].get() : nullptr;
         g_swungDrawn = held && !muzzle;
+        if (const bool fists = drawn && !held && !muzzle; fists != g_fistsDrawn.exchange(fists)) REX::INFO("hands: bare fists {}", fists ? "out" : "put away");
         static RE::NiAVObject* s_heldWas = nullptr;
         static std::string s_heldKey, s_heldName;
         static RE::TESForm* s_heldForm = nullptr;
@@ -1941,6 +1943,7 @@ namespace ngvr::hands
         return true;
     }
     bool SwungOut() { return g_swungDrawn; }
+    bool FistsOut() { return g_fistsDrawn; }
 
     bool GameMoveFromHead(const math::Vec3& a_move, FromHead& a_out)
     {
