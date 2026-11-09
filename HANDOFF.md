@@ -895,7 +895,7 @@ Fake headset, the Hunting Rifle with `mod_HuntingRifle_Scope_CombatScopeMid` (`3
 | `sts6` | .034, -.017, .07 | none | opaque, reflective glass |
 | `sts7` | .031, -.007, .07 | yes | on the axis: all black |
 
-### A scope of NGVR's own (`Scope.cpp`, `ScopeLogic.h`, `[Scope]`, being built)
+### A scope of NGVR's own (`Scope.cpp`, `ScopeLogic.h`, `[Scope]`, off in the repo, on in the user's INI since 2026-11-09)
 
 The user, 2026-11-09: "proceed with your STS plan. That said, if it would be easier to build something from the ground up, investigate and do that." From the ground up is the choice. See-Through Scopes' lens shows only while the gun's graph is in its sighted state, and from a real eye it's black (above). The magnified picture has to be NGVR's own render either way. So NGVR draws the picture onto the eyepiece itself, for the game's own scopes and for STS's alike, using nothing of STS's.
 
@@ -906,7 +906,7 @@ The plan, one step at a time, each proven before the next:
 3. That texture drawn onto the eyepiece's disc in each eye, through a round mask, with a drawn reticle. No image asset can go in the repo, and nothing of STS's. Done (`scp8`, `scp9`).
 4. Shown only when an eye is behind the eyepiece, in NGVR's own terms, not the gun's sighted state. Done (`sca1`, `sca2`), as a real scope's optics.
 
-Every behaviour is behind `[Scope]` settings, off in the repo.
+Every behaviour is behind `[Scope]` settings, off in the repo. `bRender` and `bDraw` are on in the user's INI since 2026-11-09 for their look in the headset, not yet tried there.
 
 **Step 1: the scope, logged** (`bLog`). Once a model, Scope.cpp logs the shapes under `sScopeNode` (`P-Scope`) as boxes on the gun's frame, culled or not, those named with a part of `sLensShapes` marked, and the magnification from the instance and each mod. The Hunting Rifle (`fallout4.esm|04f46a`), `scp1` and `scp2`:
 
