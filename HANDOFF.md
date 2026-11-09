@@ -1804,7 +1804,7 @@ Unit-tested only: an empty magazine dropping at once, the left-handed `bEjectSwa
 
 NVVR has one more way to work a bolt that NGVR hasn't: with the left hand on the fore-end, the right grip at the bolt hands the gun to the left hand and the right works the bolt (`[TwoHand] RightWorksAction`, on by default there; its `StepHandOff`, `HoldGivesWay`).
 
-- *Let go short of down* (`fBoltDropShare`, 0 in the repo, 0.3 in the user's INI since 2026-11-09). The user's play test let the Pipe Bolt-Action's handle go at 14 to 17 of its 90 degrees: it stayed open, as NVVR's does, and the trigger only clicked. Let go home (drawn out no more than 5% of the travel) and turned up no more than this share of the lift, the bolt drops shut, and if it had been drawn back it's worked. `StepBolt`'s `a_drop`, with tests. `shots/work/bd.sh NAME SHARE`: `be4`'s bolt path, let go at 21 of 40 (the learned lift), a shot at 31 s.
+- *Let go short of down* (`fBoltDropShare`, 0 in the repo, 0.6 in the user's INI since 2026-11-09). The user's play test let the Pipe Bolt-Action's handle go at 14 to 17 of 90 degrees before its lift was learned (0.16 to 0.19 of it) and at 21 of the learned 40 after (0.53): it stayed open, as NVVR's does, and the trigger only clicked. Let go home (drawn out no more than 5% of the travel) and turned up no more than this share of the lift, the bolt drops shut, and if it had been drawn back it's worked. `StepBolt`'s `a_drop`, with tests. `shots/work/bd.sh NAME SHARE`: `be4`'s bolt path, let go at 21 of 40 (the learned lift), a shot at 31 s.
 
 | Run | Share | Result |
 |---|---|---|
