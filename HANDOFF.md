@@ -1528,8 +1528,8 @@ The places are the hand bones. A thing pulled and seated sits 8 units in front o
 
 | Run | What | Measured |
 |---|---|---|
-| `tw1` | control, `fPullDegrees=30` | the pull missed: the umbrella was 47 degrees off the hand's line |
-| `tw1b` | control, the build before, the switch absent | the left hand took it from the right; let go at 20 s, it fell at 0 units a second |
+| `tw1` | control, `fPullDegrees=30` | the pull missed: "nothing there", the umbrella more than 30 degrees off the hand's line |
+| `tw1b` | control, the build before, the switch absent | pulled at 47.4 degrees off; the left hand took it from the right; let go at 20 s, it fell at 0 units a second |
 | `tw2` | `bTwoHands=1`, the left hand 20 cm under the right, then 20 cm back, then 15 cm right and 5 up; the left lets go at 20 s, the right at 23 s | "takes hold of body 37 too", places 14.6 units apart; line 0.0 degrees off the hands', middle 0.02 units off theirs throughout; each hand 0.02, then 2.8, then 2.0 units off its place; after the left let go the right held it where it was, to 0.1 units |
 | `tw3` | the left hand to 30 cm left and 15 cm ahead; the right lets go at 19 s, the left throws at 22 s | each hand 6.45 units off its place, line 0.0 degrees; after the right let go the left held it where it was, to 0.1 units; thrown at 124 units a second, it came down 90 units from where it was held. Still: the umbrella between the hands, reaching neither, as they were 13 units further apart than their places |
 | `tw4` | the left hand to 20 cm left of the right, the controllers unturned; 70 cm left at 19 s | each 1.79 units off; still: the umbrella above both hands, the right hand's fingers shut on nothing (all 1); at 19 s 26 units off, "came off body 37: 26 units off its place for 0.40 s", no throw; the right kept it |

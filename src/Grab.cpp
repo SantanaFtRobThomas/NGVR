@@ -730,7 +730,7 @@ namespace ngvr::grab
             const Xform thing = XformOf(*BodyOf(a_world, other.body));
             Xform first;
             if (!hands::WorldHand(1 - a_side, first)) return;
-            if (other.easing) { other.inHand = other.easeTo; other.easing = false; }
+            other.easing = false;   // a saved hold it was turning to is given up: it's held as it is
             other.presenting = false;
             other.inHand = HeldIn(InHavok(first), thing);
             other.tooFarFor = 0;
