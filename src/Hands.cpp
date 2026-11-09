@@ -676,6 +676,27 @@ namespace ngvr::hands
             m::Vec3 along;
             if (g_pickLayer.exchange(a_layer) != a_layer) REX::INFO("hands: the game's pick goes on layer {}", a_layer);
             if (!PickRay(GetLatestFrame(), origin, along)) { (*g_pickHook)(a_caster, a_what, a_origin, a_direction, a_layer); return; }
+            // [Activate] fSmoothSeconds: the line eased toward the hand's, the game's pick threads sharing the one eased line.
+            if (s.pickSmoothSeconds > 0) {
+                static std::mutex s_mutex;
+                static RE::NiPoint3 s_origin;
+                static m::Vec3 s_along{};
+                static std::chrono::steady_clock::time_point s_at{};
+                std::scoped_lock l(s_mutex);
+                const auto now = std::chrono::steady_clock::now();
+                const float dt = std::chrono::duration<float>(now - s_at).count();
+                s_at = now;
+                if (dt > 0.5f || m::Length(s_along) < 0.5f) { s_origin = origin; s_along = along; }
+                else {
+                    const float k = 1.0f - std::exp(-dt / s.pickSmoothSeconds);
+                    s_origin = { s_origin.x + (origin.x - s_origin.x) * k, s_origin.y + (origin.y - s_origin.y) * k, s_origin.z + (origin.z - s_origin.z) * k };
+                    const m::Vec3 mixed = m::Add(s_along, m::Scale(m::Sub(along, s_along), k));
+                    const float len = m::Length(mixed);
+                    if (len > 1e-4f) s_along = m::Scale(mixed, 1.0f / len);
+                }
+                origin = s_origin;
+                along = s_along;
+            }
             const RE::NiPoint3 direction{ along.x, along.y, along.z };
             if (s.logShots) {
                 static int s_logged = 0;

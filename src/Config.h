@@ -603,6 +603,7 @@ namespace ngvr
         std::string turnStickUp = "y", turnStickDown = "rs";   // [Input] the buttons a flick of the turning stick presses in play
         float       flickThreshold = 0.7f; // [Input] how far up or down a flick is
         bool        sendActions = false;   // [Input] in play, send the game its actions as input events instead of pad buttons
+        float       pickSmoothSeconds = 0;   // [Activate] fSmoothSeconds: the pick's line eased toward the hand's over this, so a hand's shake at an edge doesn't flip it
         bool        pickHandSwaps = true, pipboyHandSwaps = true, laserHandSwaps = true, reloadEjectSwaps = true, reloadLearnGunSwaps = true, handHudSwaps = true;
         // Worked out from those as the settings are read: where each thing is now, 0 left and 1 right.
         int         controlHand[12]{ 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0 };

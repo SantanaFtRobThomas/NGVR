@@ -606,8 +606,20 @@ The user: the Fat Man "still can't draw from over the shoulder". The take worked
 
 - Play-test item 2, the right eye brighter in workshop mode: reproduced (wsb1, StartWorkshop: left 137, right 198; wsb3 without, 137 and 136). Not eye adaptation (a trial left pass at adapt speed 0, wsb2, changed nothing); one game image-space pass per world render (wsb4); both eyes' image-space state the same, `[Debug] bLogImagespace` (wsb5); the world pictures within 3% (wsb6, `[Debug] bDumpDepth` now dumps `rightworld-rtN` too). Next: the HDR effect's shader inputs at each eye's pass.
 - Item 10, the console: done, see below.
-- Items 8 and 11, the loot list flashing: with the 10mm drawn no aim brought the list up (lfl1 to lfl5), so the still-hand flip test wasn't reached; not NGVR's gun body (lfl4, `[Physics] bWeapon=0`).
+- Items 8 and 11, the loot list flashing: done, see below.
 - Item 16, the minigun: the animation's left hand is on the top carry handle, 37.6 units up, refused by `fTwoHandAnimationGripMostUnits` (mgh2); faked poses can't show the user's hold (mgh3).
+
+### The pick eased against a shaking hand (`[Activate] fSmoothSeconds`, 0)
+
+Play-test items 8 and 11, with 7's restarts: the user's log had the quick container's input context (25) pushed and popped 28 to 108 times a minute while looking at a container. A still hand never flips it: the 10mm aimed along the no-gun hand's working line (lfl8, lfl9) held the list from 10 s on; turning the head away didn't either (lfl10). A shaking one does: `shots/work/lft.sh` swings the gun's pitch between 38 (off the toolbox) and 46 (on it) every 0.1 s. `fSmoothSeconds` eases the pick's line toward the hand's with that time constant, shared by the game's pick threads.
+
+| Run | fSmoothSeconds | The list opened, 12 to 24 s (measured) |
+|---|---|---|
+| lft1 | 0 | 60 times |
+| lft2 | 0.3 | 0: open from 10.2 s throughout |
+| lft3 | 0.15 | 0: open from 10.1 s throughout |
+
+Earlier tries (lfl1 to lfl7) never had the gun on the box: aiming by eye missed, and without the step back the box is too near. lfl8 logged the working no-gun line to aim by.
 
 ### The console on the panel (`[UI] bConsoleFromScreen`, off)
 
