@@ -21,6 +21,7 @@
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <optional>
 
 namespace ngvr::grab
 {
@@ -365,6 +366,11 @@ namespace ngvr::grab
         Locked                 g_locked[2];
         std::vector<Leaving>   g_leaving;
         std::atomic<bool>      g_owns[2]{ false, false };
+        std::atomic<bool>      g_ownsTrigger[2]{ false, false };   // bTriggerEquips
+        bool                   g_triggerWas[2]{ false, false };
+        bool                   g_triggerKept[2]{ false, false };     // the press that equipped, kept from the game till it's let go
+        struct EquipCheck { RE::TESBoundObject* base = nullptr; float at = 0; int side = -1; };
+        EquipCheck             g_equipCheck;                        // read back a moment after an equip, for the log
         bool                   g_wasDown[2]{ false, false };
         bool                   g_inReach[2]{ false, false };
         bool                   g_atStash[2]{ false, false };   // held behind the shoulder, where letting go puts it away
@@ -416,6 +422,9 @@ namespace ngvr::grab
             for (auto& lock : g_locked) lock = {};
             g_leaving.clear();
             for (auto& owns : g_owns) owns = false;
+            for (auto& owns : g_ownsTrigger) owns = false;
+            for (auto& kept : g_triggerKept) kept = false;
+            g_equipCheck = {};
             for (auto& was : g_wasDown) was = false;
             for (auto& at : g_atStash) at = false;
             g_adjust.active = false;
@@ -472,7 +481,7 @@ namespace ngvr::grab
 
         // Into the inventory through the game's own activation, as a press on it would: the message, the sound, scripts and stealing are the game's.
         // Its filter goes back first, since once it's taken its body goes with its 3D. True if it was taken; if not, it's still held, with our filter.
-        bool Stash(RE::hknpBSWorld* a_world, int a_side)
+        bool Stash(RE::hknpBSWorld* a_world, int a_side, const char* a_why = "at the shoulder")
         {
             auto& held = g_held[a_side];
             const RE::NiPointer<RE::TESObjectREFR> ref = held.ref.get();
@@ -484,7 +493,7 @@ namespace ngvr::grab
             const std::int32_t count = CountOf(ref.get());
             const bool took = ref->ActivateRef(me, nullptr, count, false, false, false);
             const std::uint32_t has = me->GetInventoryObjectCount(base);
-            REX::INFO("grab: hand {} {} {:08X}, base {:08X}, {} at the shoulder: {} carried, now {}; the reference is {}{}", a_side, took ? "put away" : "couldn't put away", ref->GetFormID(), base->GetFormID(), count, had, has,
+            REX::INFO("grab: hand {} {} {:08X}, base {:08X}, {} {}: {} carried, now {}; the reference is {}{}", a_side, took ? "put away" : "couldn't put away", ref->GetFormID(), base->GetFormID(), count, a_why, had, has,
                 ref->IsDeleted() ? "deleted" : ref->IsDisabled() ? "disabled" : "still there", ref->Get3D() ? ", with its 3D" : ", without 3D");
             if (!took) {
                 if (StillThere(a_world, held.body, held.shape, held.filter)) a_world->SetBodyCollisionFilterInfo(IdOf(held.body), held.ourFilter);
@@ -493,6 +502,64 @@ namespace ngvr::grab
             held = {};
             const auto& s = GetSettings();
             if (s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(a_side, s.grabHapticSeconds * 2, s.grabHapticStrength);
+            return true;
+        }
+
+        // [Grab] bTriggerEquips: a weapon or armour the stash would take. ROCK's trigger equip of a held loose weapon (GPL-3.0-only) is the
+        // idea; none of its code.
+        bool Equippable(RE::TESObjectREFR* a_ref)
+        {
+            if (!a_ref || Unstashable(a_ref)) return false;
+            const auto type = a_ref->GetObjectReference()->GetFormType();
+            return type == RE::ENUM_FORM_ID::kWEAP || type == RE::ENUM_FORM_ID::kARMO;
+        }
+
+        // The player's stacks of a_base, as they are: which stack, how many in it, whether it's on. Under the inventory's lock; the equip
+        // manager mustn't be called under it.
+        struct StackSeen { const void* stack = nullptr; std::uint32_t count = 0; bool equipped = false; RE::BSTSmartPointer<RE::TBO_InstanceData> instance; };
+        std::vector<StackSeen> StacksOf(RE::PlayerCharacter* a_me, RE::TESBoundObject* a_base)
+        {
+            constexpr std::size_t kMaxStacks = 4096;   // as Quick.cpp reads them
+            std::vector<StackSeen> out;
+            if (!a_me->inventoryList) return out;
+            const RE::BSAutoReadLock lock{ a_me->inventoryList->rwLock };
+            for (auto& entry : a_me->inventoryList->data) {
+                if (entry.object != a_base) continue;
+                for (auto* stack = entry.stackData.get(); stack && out.size() < kMaxStacks; stack = stack->nextStack.get()) {
+                    StackSeen seen{ stack, stack->GetCount(), stack->IsEquipped(), {} };
+                    if (stack->extra)
+                        if (const auto* extra = stack->extra->GetByType<RE::ExtraInstanceData>()) seen.instance = extra->data;
+                    out.push_back(std::move(seen));
+                }
+                break;
+            }
+            return out;
+        }
+
+        // Into the inventory as the stash puts it, then equipped as the quick menu equips (Quick.cpp's Toggle): the stack it went to, one
+        // that wasn't there before or else one that grew. What the equip answers isn't whether it happened (Quick.cpp), so it's read back
+        // a moment later. True if it was taken.
+        bool EquipHeld(RE::hknpBSWorld* a_world, int a_side, float a_now)
+        {
+            const RE::NiPointer<RE::TESObjectREFR> ref = g_held[a_side].ref.get();
+            auto* const me = RE::PlayerCharacter::GetSingleton();
+            auto* const manager = RE::ActorEquipManager::GetSingleton();
+            if (!ref || !me || !manager || !Equippable(ref.get())) return false;
+            auto* const base = ref->GetObjectReference();
+            const auto before = StacksOf(me, base);
+            if (!Stash(a_world, a_side, "to equip it")) return false;
+            const auto after = StacksOf(me, base);
+            std::optional<std::uint32_t> index;
+            for (std::uint32_t i = 0; i < after.size() && !index; ++i) {
+                const auto was = std::find_if(before.begin(), before.end(), [&](const StackSeen& b) { return b.stack == after[i].stack; });
+                if (was == before.end() || was->count < after[i].count) index = i;
+            }
+            if (!index) { REX::INFO("grab: hand {} put away base {:08X} to equip it, but no stack of it is new or grew: not equipped", a_side, base->GetFormID()); return true; }
+            const RE::BGSObjectInstance instance(base, after[*index].instance.get());
+            const bool answered = manager->EquipObject(me, instance, *index, 1, nullptr, false, false, true, true, false);
+            REX::INFO("grab: hand {} equips base {:08X} '{}', stack {} of {}{} (answered {})", a_side, base->GetFormID(), RE::TESFullName::GetFullName(*base), *index, after.size(),
+                after[*index].instance ? ", with its own instance" : "", answered);
+            g_equipCheck = { base, a_now + 0.5f, a_side };
             return true;
         }
 
@@ -769,6 +836,8 @@ namespace ngvr::grab
 
     bool OwnsGrip(int a_side) { return g_owns[a_side]; }
 
+    bool OwnsTrigger(int a_side) { return a_side >= 0 && a_side < 2 && g_ownsTrigger[a_side]; }
+
     void OnLoadStarting()
     {
         std::scoped_lock lock(g_mutex);
@@ -844,6 +913,15 @@ namespace ngvr::grab
             g_atStash[side] = stashable;
             if (stashable && !down && !busy && Stash(world, side)) { g_owns[side] = false; g_atStash[side] = false; }
 
+            // bTriggerEquips: the trigger takes a weapon or armour held and equips it. The press stays from the game till it's let go.
+            const bool trigger = (frame.hand[side].buttons & kTrigger) != 0;
+            const bool triggerWas = g_triggerWas[side];
+            g_triggerWas[side] = trigger;
+            const bool equippable = s.grabTriggerEquips && held.Any() && !held.pulling && tracked && !busy && Equippable(held.ref.get().get());
+            if (equippable && trigger && !triggerWas && EquipHeld(world, side, now)) { g_owns[side] = false; g_triggerKept[side] = true; }
+            if (!trigger) g_triggerKept[side] = false;
+            g_ownsTrigger[side] = (equippable && held.Any()) || g_triggerKept[side];
+
             if (held.Any() && (!down || !tracked || busy)) {
                 Let(world, side, !down, now);
                 g_owns[side] = false;
@@ -918,6 +996,12 @@ namespace ngvr::grab
                 g_inReach[side] = reach;
                 g_owns[side] = reach;
             }
+        }
+        if (g_equipCheck.base && now >= g_equipCheck.at) {
+            const auto stacks = StacksOf(me, g_equipCheck.base);
+            const auto on = std::count_if(stacks.begin(), stacks.end(), [](const StackSeen& a_s) { return a_s.equipped; });
+            REX::INFO("grab: hand {}'s equip, read back: base {:08X} has {} stacks, {} equipped", g_equipCheck.side, g_equipCheck.base->GetFormID(), stacks.size(), on);
+            g_equipCheck = {};
         }
         const int off = 1 - s.gunHand;
         const auto ready = [&](int a_side) { return g_held[a_side].Any() && !g_held[a_side].pulling && !g_held[a_side].key.empty(); };

@@ -17,3 +17,4 @@ src/Grab.cpp	rock	src/physics-interaction/input/FarPullGesturePolicy.h	bd9c3ca	i
 src/RecoilLogic.h	rock	src/physics-interaction/weapon/recoil	bd9c3ca	idea	[Hands] bRecoilProfiles: a kick strength per gun family and hold, lasers and power armour apart
 src/Grab.cpp	rock	src/physics-interaction/grab/GrabCore.h	bd9c3ca	idea	[Grab] bPullPresents: a long thing pulled turns on the way to lie along the grip line
 src/Grab.cpp	rock	src/physics-interaction/grab/SavedGrabOffsetStore.h	bd9c3ca	idea	[Grab] bSavedHolds: a hold saved per base form, made with the adjust mode, eased into on taking
+src/Grab.cpp	rock	src/physics-interaction/core/interaction/GrabInput.cpp	bd9c3ca	idea	[Grab] bTriggerEquips: a held loose weapon (and here armour) equipped by that hand's trigger

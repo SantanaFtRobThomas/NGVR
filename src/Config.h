@@ -362,6 +362,7 @@ namespace ngvr
         float       grabPresentTilt = 0.0f;       // degrees the grip line leans from through the fist toward the fingers
         bool        grabSavedHolds = false;       // a thing picked up takes the hold the adjust mode saved for it (NGVR-Holds.ini)
         float       grabHoldEaseSeconds = 0.15f;  // a thing taken in reach goes over to its saved hold in this time
+        bool        grabTriggerEquips = false;    // a weapon or armour held, that hand's trigger takes it and equips it
         int         grabScanFrames = 6;           // how often to look for something in reach
         bool        grabMarker = true;            // a dot on what a press would take
         float       grabMarkerDegrees = 0.6f;     // across, as the eye sees it

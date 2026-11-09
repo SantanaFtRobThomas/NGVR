@@ -473,6 +473,7 @@ namespace ngvr
             s.grabPresentTilt = std::clamp(r.getFloat("Grab", "fPresentTiltDegrees", s.grabPresentTilt), -90.0f, 90.0f);
             s.grabSavedHolds = r.getBool("Grab", "bSavedHolds", s.grabSavedHolds);
             s.grabHoldEaseSeconds = std::clamp(r.getFloat("Grab", "fHoldEaseSeconds", s.grabHoldEaseSeconds), 0.0f, 2.0f);
+            s.grabTriggerEquips = r.getBool("Grab", "bTriggerEquips", s.grabTriggerEquips);
             s.grabScanFrames = std::max(r.getInt("Grab", "iScanFrames", s.grabScanFrames), 1);
             s.grabMarker = r.getBool("Grab", "bMarker", s.grabMarker);
             s.grabMarkerDegrees = r.getFloat("Grab", "fMarkerDegrees", s.grabMarkerDegrees);
