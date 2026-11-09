@@ -211,7 +211,21 @@ namespace ngvr
             const float units = math::kUnitsPerMetre * s.worldScale;
             if (s.heightFromHeadset && player) {
                 const float armor = s.powerArmorHeightOffset != 0 && RE::PowerArmor::ActorInPowerArmor(*player) ? s.powerArmorHeightOffset : 0.0f;
-                root->local.translate.z = player->data.location.z + (pose.pos[1] + s.heightOffset + armor) * units;
+                // [Camera] fSneakDropCm: lowered while sneaking, eased in and out over about a fifth of a second. Actor::IsSneaking
+                // (2207655, 0x140666050) reads the actor state's stance, [actor+0x134] & 0x3800 == 0x800, as CommonLibF4's ActorState
+                // has it (stance at +0x0C bit 11, the state at +0x128).
+                static float s_drop = 0;
+                static auto s_dropAt = std::chrono::steady_clock::now();
+                const auto dropNow = std::chrono::steady_clock::now();
+                const float dropDt = std::min(0.1f, std::chrono::duration<float>(dropNow - s_dropAt).count());
+                s_dropAt = dropNow;
+                const float dropWant = s.sneakDropCm > 0 && player->IsSneaking() ? s.sneakDropCm / 100.0f : 0.0f;
+                s_drop += (dropWant - s_drop) * std::min(1.0f, dropDt / 0.2f);
+                if (static bool s_sneakWas = false; (dropWant > 0) != s_sneakWas) {
+                    s_sneakWas = dropWant > 0;
+                    REX::INFO("camera: {} sneaking: the view {:.0f} cm under the headset's height", s_sneakWas ? "started" : "stopped", s_sneakWas ? s.sneakDropCm : 0.0f);
+                }
+                root->local.translate.z = player->data.location.z + (pose.pos[1] + s.heightOffset + armor - s_drop) * units;
                 // A lift changed while playing (the Calibrate page's steps): the eyes' new height over the feet, as written.
                 static float s_lift = s.heightOffset;
                 if (s.heightOffset != s_lift) {

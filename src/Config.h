@@ -24,6 +24,7 @@ namespace ngvr
         bool        headTracking = true;
         bool        heightFromHeadset = true;  // the camera's height is the headset's above the floor (plus fHeightOffset)
         float       heightOffset = 0.0f;   // metres added to the headset's height (seated play)
+        float       sneakDropCm = 0.0f;    // [Camera] how far the view lowers while sneaking; 0 = it doesn't
         float       powerArmorHeightOffset = 0.28f;   // and in power armor, whose eyes are higher
         float       worldScale = 1.0f;     // game metres (70 units) to a real metre, 1.0 = the game's own scale; larger makes the world look smaller
         int         cameraForwardAxis = 2; // which local axis of the camera root node looks forward: 1 x, 2 y, 3 z, negative for the opposite
