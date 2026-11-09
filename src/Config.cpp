@@ -884,6 +884,7 @@ namespace ngvr
             s.dumpFirstPersonTree = r.getBool("Debug", "bDumpFirstPersonTree", s.dumpFirstPersonTree);
             s.logNodes = r.getString("Debug", "sLogNodes", s.logNodes);
             s.logActivate = r.getBool("Debug", "bLogActivate", s.logActivate);
+            s.logImagespace = r.getBool("Debug", "bLogImagespace", s.logImagespace);
             s.dumpBody = r.getBool("Debug", "bDumpBody", s.dumpBody);
             s.logGrip = r.getBool("Debug", "bLogGrip", s.logGrip);
             s.logHandDamping = r.getBool("Debug", "bLogHandDamping", s.logHandDamping);

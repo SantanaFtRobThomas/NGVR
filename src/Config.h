@@ -639,6 +639,7 @@ namespace ngvr
         float       loadedDelaySeconds = 3;
         bool        dumpFirstPersonTree = false;  // log the first-person skeleton at the first flipbook frame
         std::string logNodes;                     // first-person nodes whose local transforms are logged each frame one moves
+        bool        logImagespace = false;   // [Debug] bLogImagespace: the image-space state at each eye's pass, every 600 world renders and as it changes
         bool        logActivate = false;   // the prompt's text and what you carry into the log as they change
         bool        dumpBody = false;      // the player's third- and first-person models into the log at the flipbook's frames
         bool        logGrip = false;       // the game's own hold for the left hand, as [Hands] bTwoHandAnimationGrip reads it, every 120 frames

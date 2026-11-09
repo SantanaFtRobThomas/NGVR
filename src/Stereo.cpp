@@ -173,6 +173,7 @@ namespace ngvr
         // The finished, tonemapped world of this frame before the HUD: render target [Stereo] iWorldTarget (3 in 1.11.240,
         // R11G11B10_FLOAT, linear) after DrawWorld::Imagespace. The back buffer has the HUD on it by then.
         bool             g_stereoFrame = false;   // this frame is being rendered per eye
+        void             LogImagespace(int a_eye);
         std::uint64_t    g_stereoFrames = 0, g_stereoLogged = 0;
 
         void SetSkyPrevious(RE::NiAVObject* a_object, float a_dx, float a_dy, float a_dz)
@@ -1599,6 +1600,7 @@ namespace ngvr
             const auto t1 = std::chrono::steady_clock::now();
             auto* renderer = RE::BSGraphics::Renderer::GetSingleton();
             if (s.stereoLockImagespace && renderer) renderer->Lock();
+            LogImagespace(0);
             RE::DrawWorld::Imagespace();
             if (s.stereoLockImagespace && renderer) renderer->Unlock();
             CopyWorldTargetTo(g_eyeTex[0], g_eyeValid[0], 0);
@@ -1771,8 +1773,31 @@ namespace ngvr
             WrapInterfacePointer<1>(2712901);
         }
 
+        // [Debug] bLogImagespace: what an eye's image-space pass works from, as it starts.
+        void LogImagespace(int a_eye)
+        {
+            if (!GetSettings().logImagespace) return;
+            auto* const ism = RE::ImageSpaceManager::GetSingleton();
+            if (!ism) return;
+            const auto& h = ism->currentEOFData.baseData.hdrData;
+            std::string on;
+            for (decltype(ism->effectList.size()) i = 0; i < ism->effectList.size(); ++i)
+                if (auto* e = ism->effectList[i]; e && e->isActive) on += std::format(" {}", i);
+            const std::string now = std::format("main target {}, base {:p}, override {:p}, console {:p}; HDR speed {:.3f} tonemap {:.3f} bloom {:.3f}/{:.3f} exposure {:.3f} to {:.3f} sun {:.3f} sky {:.3f} grey {:.3f}; effects on:{}",
+                ism->mainTarget, static_cast<const void*>(ism->baseData), static_cast<const void*>(ism->overRideBaseData), static_cast<const void*>(ism->consoleBaseData),
+                h.eyeAdaptSpeed, h.tonemapE, h.bloomThreshold, h.bloomScale, h.autoExposureMin, h.autoExposureMax, h.sunlightScale, h.skyScale, h.middleGray, on);
+            static std::string s_said[2];
+            static std::uint64_t s_at[2]{};
+            if (now != s_said[a_eye] || g_worldFrames >= s_at[a_eye] + 600) {
+                REX::INFO("stereo: {} eye's image-space: {}", a_eye == 0 ? "left" : "right", now);
+                s_said[a_eye] = now;
+                s_at[a_eye] = g_worldFrames;
+            }
+        }
+
         void HookedImagespace()
         {
+            if (g_stereoFrame) LogImagespace(1);
             (*g_imagespaceHook)();
             UiBindTrace(false);
             if (g_dumpPending && GetSettings().dumpTargets) DumpRenderTargets();
