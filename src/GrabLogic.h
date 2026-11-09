@@ -125,6 +125,45 @@ namespace ngvr::grab
         return math::FromColumns(turn({ 1, 0, 0 }), turn({ 0, 1, 0 }), turn({ 0, 0, 1 }));
     }
 
+    // The least turn that takes a_from's way onto a_to's. Exactly opposite, none: there's no telling which way round.
+    inline math::Mat3 TurnFromTo(const math::Vec3& a_from, const math::Vec3& a_to)
+    {
+        const math::Vec3 f = math::Normalized(a_from), t = math::Normalized(a_to);
+        const math::Vec3 axis = math::Cross(f, t);
+        const float s = math::Length(axis), c = math::Dot(f, t);
+        if (s < 1e-6f) return math::Mat3{};
+        const math::Vec3 u = math::Scale(axis, 1.0f / s);
+        const auto turn = [&](const math::Vec3& v) {   // Rodrigues
+            return math::Add(math::Add(math::Scale(v, c), math::Scale(math::Cross(u, v), s)), math::Scale(u, math::Dot(u, v) * (1 - c)));
+        };
+        return math::FromColumns(turn({ 1, 0, 0 }), turn({ 0, 1, 0 }), turn({ 0, 0, 1 }));
+    }
+
+    // [Grab] bTwoHands: where a thing held in both hands goes. Each hand's hold (the thing in that hand, as HeldIn has it) says where on
+    // the thing the hand is. The thing turns halfway between what the two holds would turn it to, then the least more that lays the line
+    // between those two places along the line between the hands, and the middle of the two places goes midway between the hands. With
+    // the two places nearer than a_least, the first hand's hold alone.
+    inline Xform TwoHandTarget(const Xform& a_handA, const Xform& a_inA, const Xform& a_handB, const Xform& a_inB, float a_least)
+    {
+        const Xform wantA = HeldAt(a_handA, a_inA), wantB = HeldAt(a_handB, a_inB);
+        const math::Vec3 pA = hands::Inverse(a_inA).t, pB = hands::Inverse(a_inB).t;   // where each hand is, in the thing's own frame
+        const math::Vec3 span = math::Sub(pB, pA);
+        if (math::Length(span) < a_least) return wantA;
+        math::Mat3 r = math::MatOf(math::Slerp(math::QuatOf(wantA.r), math::QuatOf(wantB.r), 0.5f));
+        const math::Vec3 handLine = math::Sub(a_handB.t, a_handA.t);
+        if (math::Length(handLine) > 1e-6f) r = math::Mul(TurnFromTo(math::Mul(r, span), handLine), r);
+        Xform out;
+        out.r = r;
+        out.t = math::Sub(math::Scale(math::Add(a_handA.t, a_handB.t), 0.5f), math::Mul(r, math::Scale(math::Add(pA, pB), 0.5f)));
+        return out;
+    }
+
+    // How far a hand is from where the thing held in both hands has its place for it: a_target is where the thing went, a_in that hand's hold.
+    inline float OffItsPlace(const Xform& a_hand, const Xform& a_target, const Xform& a_in)
+    {
+        return math::Length(math::Sub(a_hand.t, hands::Apply(a_target, hands::Inverse(a_in).t)));
+    }
+
     // The hand's grip line, in its bone's axes: z, through the fist, tilted a_tiltDegrees toward the fingers (x). The left hand's bone has
     // its z the other way (SideLogic.h's MirrorHandOnGun), so its line leans the same way in the world.
     inline math::Vec3 GripLine(int a_side, float a_tiltDegrees)

@@ -308,6 +308,18 @@ namespace ngvr::grab
         Adjust                 g_adjust;
         std::atomic<int>       g_holdingSide{ -1 };
 
+        // bTwoHands: both hands on one thing. The first hand to hold it drives it, to where the two holds together put it; the second only says
+        // where it is, and lets go if it's pulled off its place.
+        struct TwoHeld
+        {
+            bool  on = false;
+            int   first = -1;
+            bool  known = false;
+            Xform target;   // where the first hand last sent it, in Havok's metres
+        };
+        TwoHeld                g_two;
+        constexpr float        kTwoPlacesLeast = 2;   // units: grab places nearer than this make no line, and the first hand's hold is all
+
         // bFingersClose: each held thing's bounds in its hand, for the fingers on the render thread.
         struct FingerBoxNow { bool on = false; Xform inHand; m::Vec3 lo, hi; };
         std::mutex             g_fingerBoxMutex;
@@ -464,6 +476,7 @@ namespace ngvr::grab
             for (auto& was : g_wasDown) was = false;
             for (auto& at : g_atStash) at = false;
             g_adjust.active = false;
+            g_two = {};
             g_holdingSide = -1;
             { std::scoped_lock box(g_fingerBoxMutex); for (auto& b : g_fingerBox) b = {}; }
             Unmark(0);
@@ -693,14 +706,67 @@ namespace ngvr::grab
             return true;
         }
 
+        // bTwoHands: one of two hands let go, or lost it; the other keeps it alone, its hold read again from where the thing is now, so it doesn't jump.
+        void KeepAlone(RE::hknpBSWorld* a_world, int a_keeper, const char* a_why)
+        {
+            g_two = {};
+            auto& keeper = g_held[a_keeper];
+            if (!keeper.Any()) return;
+            Xform hand;
+            if (StillThere(a_world, keeper.body, keeper.shape, keeper.ourFilter) && hands::WorldHand(a_keeper, hand))
+                keeper.inHand = HeldIn(InHavok(hand), XformOf(*BodyOf(a_world, keeper.body)));
+            keeper.easing = false;
+            keeper.presenting = false;
+            keeper.tooFarFor = 0;
+            REX::INFO("grab: hand {} holds body {} alone: {}", a_keeper, keeper.body, a_why);
+        }
+
+        // bTwoHands: a press in reach of what the other hand holds puts this hand on it too. Each hand's hold is read from where the thing is
+        // now, so the two together put it where it is.
+        void Join(RE::hknpBSWorld* a_world, int a_side, const Xform& a_hand)
+        {
+            auto& held = g_held[a_side];
+            auto& other = g_held[1 - a_side];
+            const Xform thing = XformOf(*BodyOf(a_world, other.body));
+            Xform first;
+            if (!hands::WorldHand(1 - a_side, first)) return;
+            if (other.easing) { other.inHand = other.easeTo; other.easing = false; }
+            other.presenting = false;
+            other.inHand = HeldIn(InHavok(first), thing);
+            other.tooFarFor = 0;
+            held = {};
+            held.ref = other.ref;
+            held.body = other.body;
+            held.shape = other.shape;
+            held.filter = other.filter;
+            held.ourFilter = other.ourFilter;
+            held.inHand = HeldIn(InHavok(a_hand), thing);
+            held.key = other.key;
+            held.name = other.name;
+            held.hasLong = other.hasLong;
+            held.longSide = other.longSide;
+            held.inside = other.inside;
+            held.modelKnown = other.modelKnown;
+            held.modelInBody = other.modelInBody;
+            held.modelLo = other.modelLo;
+            held.modelHi = other.modelHi;
+            g_two = { true, 1 - a_side, false, {} };
+            const float apart = m::Length(m::Sub(hands::Inverse(held.inHand).t, hands::Inverse(other.inHand).t)) / kHavokPerUnit;
+            REX::INFO("grab: hand {} takes hold of body {} too, which hand {} holds: their places on it {:.1f} units apart", a_side, held.body, 1 - a_side, apart);
+            const auto& s = GetSettings();
+            if (s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(a_side, s.grabHapticSeconds, s.grabHapticStrength);
+        }
+
         void Take(RE::hknpBSWorld* a_world, int a_side, const Candidate& a_what, const Xform& a_hand, std::uint32_t a_group, bool a_arc = false)
         {
             const auto& s = GetSettings();
             auto& held = g_held[a_side];
             std::uint32_t filter = BodyOf(a_world, a_what.body)->m_collisionFilterInfo;
 
-            // In the other hand already: it changes hands. Just let go: what it had before stays what it goes back to.
+            // In the other hand already: with bTwoHands, and in reach, both hold it; otherwise it changes hands. Just let go: what it had
+            // before stays what it goes back to.
             auto& other = g_held[1 - a_side];
+            if (other.body == a_what.body && s.grabTwoHands && !a_what.pulled && !other.pulling && !g_adjust.active && !g_two.on) { Join(a_world, a_side, a_hand); return; }
             if (other.body == a_what.body) { filter = other.filter; other = {}; g_owns[1 - a_side] = false; }
             for (auto it = g_leaving.begin(); it != g_leaving.end(); ++it) {
                 if (it->body == a_what.body) { filter = it->filter; g_leaving.erase(it); break; }
@@ -844,6 +910,14 @@ namespace ngvr::grab
             const auto& s = GetSettings();
             auto& held = g_held[a_side];
             if (!held.Any()) return;
+            // bTwoHands: the other hand still has it. It isn't thrown or given its filter back; the other keeps it, with how it's been moving.
+            if (auto& other = g_held[1 - a_side]; g_two.on && other.Any() && other.body == held.body) {
+                if (a_side == g_two.first) { other.recent = held.recent; other.spin = held.spin; }
+                REX::INFO("grab: hand {} let go of body {}, which hand {} still holds", a_side, held.body, 1 - a_side);
+                held = {};
+                KeepAlone(a_world, 1 - a_side, "the other hand let go");
+                return;
+            }
             if (StillThere(a_world, held.body, held.shape, held.ourFilter)) {
                 m::Vec3 v;
                 // Either way it's set: what it's been told last may be the top speed, pressing it into the floor, and that would go with it.
@@ -864,10 +938,24 @@ namespace ngvr::grab
             if (!ref || ref->IsDeleted() || ref->IsDisabled() || !StillThere(a_world, held.body, held.shape, held.ourFilter)) {
                 REX::INFO("grab: hand {} lost body {}: it's gone", a_side, held.body);
                 held = {};
+                g_two = {};
                 return;
             }
             const auto& body = *BodyOf(a_world, held.body);
             const Xform now = XformOf(body);
+            // bTwoHands: the second hand doesn't drive it. It lets go if it's pulled further than fTwoHandsBreakUnits off its place for fBreakSeconds.
+            if (g_two.on && a_side != g_two.first && !(g_held[g_two.first].Any() && g_held[g_two.first].body == held.body))
+                KeepAlone(a_world, a_side, "the other hand hasn't it");   // gone from the first hand some way that didn't say
+            if (g_two.on && a_side != g_two.first) {
+                if (g_two.known) {
+                    const float off = OffItsPlace(InHavok(a_hand), g_two.target, held.inHand) / kHavokPerUnit;
+                    if (LostHold(off, s.grabTwoHandsBreak, a_dt, s.grabBreakSeconds, held.tooFarFor)) {
+                        REX::INFO("grab: hand {} came off body {}: {:.0f} units off its place for {:.2f} s", a_side, held.body, off, held.tooFarFor);
+                        Let(a_world, a_side, false, a_now);
+                    }
+                }
+                return;
+            }
             // bPullPresents: turned on the way, from as it was in the hand to presented, its centre of mass kept at the palm.
             if (held.pulling) held.pullFor += a_dt;
             const auto present = [&](float a_share) {
@@ -889,7 +977,29 @@ namespace ngvr::grab
                 held.easeFor += a_dt;
                 ease(std::clamp(held.easeFor / std::max(held.easeSeconds, 1e-3f), 0.0f, 1.0f));
             }
-            const Xform wanted = HeldAt(InHavok(a_hand), held.inHand);
+            Xform wanted = HeldAt(InHavok(a_hand), held.inHand);
+            // bTwoHands: where the two holds together put it.
+            if (auto& second = g_held[1 - a_side]; g_two.on && a_side == g_two.first && second.Any() && second.body == held.body) {
+                Xform otherHand;
+                if (hands::WorldHand(1 - a_side, otherHand)) {
+                    wanted = TwoHandTarget(InHavok(a_hand), held.inHand, InHavok(otherHand), second.inHand, kTwoPlacesLeast * kHavokPerUnit);
+                    g_two.target = wanted;
+                    g_two.known = true;
+                    if (s.grabLog) {
+                        static int s_said = 0;
+                        if (++s_said % 30 == 0) {
+                            // The thing's line between the two places against the line between the hands, and how far each hand is from its place.
+                            const m::Vec3 pA = hands::Inverse(held.inHand).t, pB = hands::Inverse(second.inHand).t;
+                            const m::Vec3 line = m::Mul(now.r, m::Sub(pB, pA)), handLine = m::Sub(InHavok(otherHand).t, InHavok(a_hand).t);
+                            const float c = m::Length(line) > 1e-6f && m::Length(handLine) > 1e-6f ? m::Dot(m::Normalized(line), m::Normalized(handLine)) : 1.0f;
+                            const m::Vec3 middle = hands::Apply(now, m::Scale(m::Add(pA, pB), 0.5f)), between = m::Scale(m::Add(InHavok(a_hand).t, InHavok(otherHand).t), 0.5f);
+                            REX::INFO("grab: hands {} and {} hold body {}: its line {:.1f} degrees off the hands', its middle {:.2f} units from theirs; hand {} {:.2f} units off its place, hand {} {:.2f}",
+                                a_side, 1 - a_side, held.body, std::acos(std::clamp(c, -1.0f, 1.0f)) * 57.29578f, m::Length(m::Sub(middle, between)) / kHavokPerUnit,
+                                a_side, OffItsPlace(InHavok(a_hand), now, held.inHand) / kHavokPerUnit, 1 - a_side, OffItsPlace(InHavok(otherHand), now, second.inHand) / kHavokPerUnit);
+                        }
+                    }
+                }
+            }
             const float distance = m::Length(m::Sub(wanted.t, now.t)) / kHavokPerUnit;
             if (held.pulling) {
                 held.pullLeft -= a_dt;
@@ -978,7 +1088,7 @@ namespace ngvr::grab
         std::scoped_lock lock(g_mutex);
         if (a_side < 0 || a_side > 1) return false;
         auto& held = g_held[a_side];
-        if (!held.Any() || held.pulling || held.key.empty()) return false;
+        if (!held.Any() || held.pulling || held.key.empty() || g_two.on) return false;
         if (held.easing) { held.inHand = held.easeTo; held.easing = false; }
         g_adjust = { true, a_side, held.body, held.inHand, GripOf(a_side, held.inHand) };
         a_grip = g_adjust.grip;
@@ -1105,7 +1215,9 @@ namespace ngvr::grab
             const bool busy = HandBusy(side, adjusting || (held.Any() && held.sticky));
 
             // Held behind the shoulder, a tap says letting go would put it away; and letting go there does.
-            const bool atStash = s.grabStash && held.Any() && !held.pulling && tracked && AtStash(frame, side);
+            // bTwoHands: with both hands on it, it isn't put away, equipped or used.
+            const bool alone = held.Any() && !g_two.on;
+            const bool atStash = s.grabStash && alone && !held.pulling && tracked && AtStash(frame, side);
             const char* const unstashable = atStash ? Unstashable(held.ref.get().get()) : nullptr;
             const bool stashable = atStash && !unstashable;
             if (unstashable && !down && !busy) REX::INFO("grab: hand {} let go behind the shoulder of something that can't be put away: {}", side, unstashable);
@@ -1117,13 +1229,13 @@ namespace ngvr::grab
             const bool trigger = (frame.hand[side].buttons & kTrigger) != 0;
             const bool triggerWas = g_triggerWas[side];
             g_triggerWas[side] = trigger;
-            const bool equippable = s.grabTriggerEquips && held.Any() && !held.pulling && tracked && !busy && Equippable(held.ref.get().get());
+            const bool equippable = s.grabTriggerEquips && alone && !held.pulling && tracked && !busy && Equippable(held.ref.get().get());
             if (equippable && trigger && !triggerWas && EquipHeld(world, side, now)) { g_owns[side] = false; g_triggerKept[side] = true; }
             if (!trigger) g_triggerKept[side] = false;
             g_ownsTrigger[side] = (equippable && held.Any()) || g_triggerKept[side];
 
             // bMouthUse: food, drink or a chem held at the mouth, steadily, a moment, is used.
-            if (s.grabMouthUse && held.Any() && !held.pulling && tracked && !busy && Edible(held.ref.get().get(), held.key)) {
+            if (s.grabMouthUse && alone && !held.pulling && tracked && !busy && Edible(held.ref.get().get(), held.key)) {
                 Xform head;
                 float gap = 0;
                 m::Vec3 middle;
@@ -1148,7 +1260,7 @@ namespace ngvr::grab
             }
 
             // bAidInjects: an injector held against the torso or the other forearm, pointing into it, a moment, is used.
-            if (held.Any() && !held.pulling && tracked && !busy && Injectable(held.ref.get().get(), held.key)) {
+            if (alone && !held.pulling && tracked && !busy && Injectable(held.ref.get().get(), held.key)) {
                 Xform head;
                 ModelBox box;
                 if (hands::WorldHead(head) && BoxOf(held.ref.get().get(), box)) {
@@ -1281,7 +1393,7 @@ namespace ngvr::grab
             g_equipCheck = {};
         }
         const int off = 1 - s.gunHand;
-        const auto ready = [&](int a_side) { return g_held[a_side].Any() && !g_held[a_side].pulling && !g_held[a_side].key.empty(); };
+        const auto ready = [&](int a_side) { return g_held[a_side].Any() && !g_held[a_side].pulling && !g_held[a_side].key.empty() && !g_two.on; };
         g_holdingSide = ready(off) ? off : ready(1 - off) ? 1 - off : -1;
         // bFingersClose: where each held thing's bounds are in its hand, from the hold it's meant to be in, which doesn't lag as the thing
         // does and is already where a pull will bring it.
@@ -1293,6 +1405,8 @@ namespace ngvr::grab
                 out.on = s.grabFingersClose && held.Any() && held.modelKnown;
                 if (!out.on) continue;
                 out.inHand = Compose(InUnits(held.inHand), held.modelInBody);
+                // bTwoHands: where the two holds together put it, which is neither hand's own hold.
+                if (Xform hand; g_two.on && g_two.known && hands::WorldHand(side, hand)) out.inHand = Compose(HeldIn(hand, InUnits(g_two.target)), held.modelInBody);
                 out.lo = held.modelLo;
                 out.hi = held.modelHi;
             }

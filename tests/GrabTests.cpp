@@ -289,6 +289,40 @@ namespace
         CHECK(Near(SeatDepth(box, lo, hi, math::Vec3{ 0, -1, 0 }, 1.5f), 11));
     }
 
+    void TwoHands()
+    {
+        // A pole along x, held by the right hand 20 from its middle each way. Both hands where the holds say: it stays as it is.
+        Xform pole;
+        pole.t = { 0, 50, 100 };
+        Xform handA, handB;
+        handA.t = { -20, 50, 100 };
+        handB.t = { 20, 50, 100 };
+        handB.r = math::FromColumns({ 0, 1, 0 }, { -1, 0, 0 }, { 0, 0, 1 });   // turned, as a second hand is: its hold says so
+        const Xform inA = HeldIn(handA, pole), inB = HeldIn(handB, pole);
+        Xform t = TwoHandTarget(handA, inA, handB, inB, 1);
+        CHECK(Near(t.t, pole.t) && Near(math::Column(t.r, 0), math::Vec3{ 1, 0, 0 }));
+        CHECK(Near(OffItsPlace(handA, t, inA), 0) && Near(OffItsPlace(handB, t, inB), 0));
+        // The right hand raised 40, turning nothing: the pole lies from one hand to the other, its middle between them.
+        Xform raised = handB;
+        raised.t.z += 40;
+        t = TwoHandTarget(handA, inA, raised, inB, 1);
+        const math::Vec3 along = math::Column(t.r, 0), want = math::Normalized(math::Vec3{ 40, 0, 40 });
+        CHECK(Near(along, want, 1e-4f) && Near(t.t, math::Vec3{ 0, 50, 120 }, 1e-3f));
+        CHECK(Near(OffItsPlace(handA, t, inA), OffItsPlace(raised, t, inB), 1e-3f));   // each off by the same, as the hands are further apart than the places
+        // Pulled apart along the pole by 30: each hand 15 off its place.
+        Xform apart = handB;
+        apart.t.x += 30;
+        t = TwoHandTarget(handA, inA, apart, inB, 1);
+        CHECK(Near(OffItsPlace(handA, t, inA), 15, 1e-3f) && Near(OffItsPlace(apart, t, inB), 15, 1e-3f));
+        // The two places together: the first hand's hold alone.
+        const Xform close = HeldIn(handA, pole);
+        t = TwoHandTarget(handA, inA, handA, close, 1);
+        CHECK(Near(t.t, HeldAt(handA, inA).t));
+        // A directed turn: x onto y, and nothing for exactly opposite.
+        CHECK(Near(math::Column(TurnFromTo({ 1, 0, 0 }, { 0, 2, 0 }), 0), math::Vec3{ 0, 1, 0 }));
+        CHECK(Near(math::Column(TurnFromTo({ 1, 0, 0 }, { -1, 0, 0 }), 0), math::Vec3{ 1, 0, 0 }));
+    }
+
     void Throw()
     {
         Recent r;
@@ -367,6 +401,7 @@ int main()
     Aid();
     Fingers();
     Seat();
+    TwoHands();
     Lost();
     Heavy();
     Filters();

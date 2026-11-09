@@ -495,6 +495,8 @@ namespace ngvr
             s.grabFingerRadius = std::clamp(r.getFloat("Grab", "fFingerRadiusUnits", s.grabFingerRadius), 0.0f, 5.0f);
             s.grabFingerTip = std::clamp(r.getFloat("Grab", "fFingerTipUnits", s.grabFingerTip), 0.0f, 10.0f);
             s.grabFingersRoundWithin = std::clamp(r.getFloat("Grab", "fFingersRoundWithin", s.grabFingersRoundWithin), 0.0f, 10.0f);
+            s.grabTwoHands = r.getBool("Grab", "bTwoHands", s.grabTwoHands);
+            s.grabTwoHandsBreak = std::clamp(r.getFloat("Grab", "fTwoHandsBreakUnits", s.grabTwoHandsBreak), 1.0f, 200.0f);
             s.grabScanFrames = std::max(r.getInt("Grab", "iScanFrames", s.grabScanFrames), 1);
             s.grabMarker = r.getBool("Grab", "bMarker", s.grabMarker);
             s.grabMarkerDegrees = r.getFloat("Grab", "fMarkerDegrees", s.grabMarkerDegrees);

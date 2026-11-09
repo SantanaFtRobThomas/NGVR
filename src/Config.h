@@ -384,6 +384,8 @@ namespace ngvr
         float       grabFingerRadius = 0.6f;      // units: how thick a finger is taken to be, half across
         float       grabFingerTip = 2.0f;         // units: how far a fingertip is past its last joint
         float       grabFingersRoundWithin = 0.2f;// a thing whose two short sides are within this share of each other is round: a capsule, not its box
+        bool        grabTwoHands = false;         // a press in reach of what the other hand holds puts both hands on it, instead of changing hands
+        float       grabTwoHandsBreak = 20;       // units: the second hand that far off its place on the thing, for fBreakSeconds, comes off it
         int         grabScanFrames = 6;           // how often to look for something in reach
         bool        grabMarker = true;            // a dot on what a press would take
         float       grabMarkerDegrees = 0.6f;     // across, as the eye sees it
