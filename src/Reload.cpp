@@ -2086,6 +2086,12 @@ namespace ngvr::reload
             auto* const player = RE::PlayerCharacter::GetSingleton();
             const auto state = player ? player->weaponState : RE::WEAPON_STATE::kSheathed;
             bool moving = state != RE::WEAPON_STATE::kSheathed && state != RE::WEAPON_STATE::kDrawn;
+            // Equipped in the Pip-Boy, the game's paused and the equip animation waits for it to close, so WeaponMagazine holds still in
+            // the equip pose: every gun's cell and gate were measured at (-5.7 4.5 3.0) and missed (the user's play test, 2026-11-09).
+            // Nothing counts as still till the game runs.
+            auto* const ui = RE::UI::GetSingleton();
+            const bool paused = !ui || ui->GameIsPaused();
+            if (paused) moving = true;
             static const RE::BSFixedString s_watchName{ "WeaponMagazine" };
             // Only a gun on sHammerWeapons: WeaponExtra1 is any gun's spare node, and one that moves all the time would never be measured.
             const auto* const gunForm = player ? EquippedGun(player).form : nullptr;
@@ -2105,7 +2111,7 @@ namespace ngvr::reload
                 s_wasFor[i] = s_serial;
             }
             if (moving) {
-                if (s.reloadLog && !s_waiting) REX::INFO("reload: '{}': waiting to measure until it's still (weapon state {})", a_held->name.c_str(), static_cast<int>(state));
+                if (s.reloadLog && !s_waiting) REX::INFO("reload: '{}': waiting to measure until it's still (weapon state {}{})", a_held->name.c_str(), static_cast<int>(state), paused ? ", the game paused" : "");
                 s_frames = kMeasureFrames + 1;
             } else if (s_waiting && s.reloadLog) REX::INFO("reload: '{}': still, measured in {} frames", a_held->name.c_str(), s_frames - 1);
             s_waiting = moving;
