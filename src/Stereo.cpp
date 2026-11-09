@@ -1798,6 +1798,12 @@ namespace ngvr
         void HookedImagespace()
         {
             if (g_stereoFrame) LogImagespace(1);
+            // [Debug] bDumpDepth: the right eye's world as its render leaves them, beside the left's leftworld-rt*.
+            if (g_stereoFrame && g_dumpPending && GetSettings().dumpDepth) {
+                if (auto* rd = RE::BSGraphics::GetRendererData())
+                    for (const int slot : { 1, 2, 3, 4 })
+                        if (auto* tex = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[slot].texture)) DumpBmp(tex, DumpDir() / std::format("rightworld-rt{}.bmp", slot));
+            }
             (*g_imagespaceHook)();
             UiBindTrace(false);
             if (g_dumpPending && GetSettings().dumpTargets) DumpRenderTargets();
