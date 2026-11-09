@@ -405,14 +405,15 @@ namespace ngvr::reload
         }
 
         // Both, or none if either can't be had.
-        std::shared_ptr<const Geometry> Measure(RE::NiAVObject* a_held, RE::NiAVObject* a_weaponNode, RE::NiAVObject* a_magazine, const Xform& a_seated)
+        std::shared_ptr<const Geometry> Measure(RE::NiAVObject* a_held, RE::NiAVObject* a_weaponNode, RE::NiAVObject* a_magazine, const Xform& a_seated, bool a_cell)
         {
             auto out = std::make_shared<Geometry>();
             MeasureMagazine(a_magazine, a_magazine, out->magazine);
             MeasureParts(a_held, a_weaponNode, a_magazine, *out);
             const auto& mg = out->magazine;
-            // bSeatClearsParts: the parts it overlaps seated go.
-            if (GetSettings().reloadSeatClearsParts && !mg.Empty()) {
+            // bSeatClearsParts: on a cell's gun, the parts it overlaps seated go. A box magazine's seat is inside the grip and receiver, so
+            // it would leave the 10mm 3 of its 7 parts (seatc3): those stay.
+            if (GetSettings().reloadSeatClearsParts && a_cell && !mg.Empty()) {
                 const well::Box3 seated = well::BoxOf(mg.lo, mg.hi, a_seated.r, a_seated.t, a_seated.s);
                 std::vector<well::Box3> gone;
                 for (const auto& b : out->parts) if (well::Overlap(seated, b)) gone.push_back(b);
@@ -2251,7 +2252,7 @@ namespace ngvr::reload
                 // Its bound is a sphere on its origin, its top, so the radius is about its length: 8 units on the 10mm (run mg2).
                 s_length = parts.length = magazine->worldBound.fRadius > 1 ? magazine->worldBound.fRadius : 8.0f;
                 // Measured for bLog too, so the log can say whether the capsules let it into the gun.
-                if (s.reloadCollide && (s.reloadMeasureShapes || s.reloadLog)) parts.geometry = s_geometry = Measure(a_held, a_weaponNode, magazine, s_magazineOnGun);
+                if (s.reloadCollide && (s.reloadMeasureShapes || s.reloadLog)) parts.geometry = s_geometry = Measure(a_held, a_weaponNode, magazine, s_magazineOnGun, cell);
                 // bMagazineOnPlug: P-Mag's magazine may load from the side, as the Pipe's does: it runs out to its box's farthest face. Any other
                 // magazine runs down -z, as every gun's proven so far does.
                 // sCellWeapons: a cell runs out the way listed, or to its box's farthest face as P-Mag's does.

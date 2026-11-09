@@ -602,14 +602,16 @@ Measured on the fake headset with the double-barrel (92217, shells 1F673), at ni
 
 The user: the Fat Man "still can't draw from over the shoulder". The take worked (`fm2`: "took a round"), but nothing was drawn in the hand (`fm3`, the left hand brought in front of the eyes). The ammo model's copy hung on the gate node, `WeaponMagazineChild2`, which the game hides once the Fat Man has fired, and a child of a hidden node isn't drawn whatever its own flag. The copy now hangs on the gun's root, placed where the gate is, so the measures and the rest place are the same. Its collision objects are also taken off (the nuke's model has one; the copy is only drawn). With the reload log on, the held round's place against the hand is logged every 90 frames. `fm4` to `fm9` were spent on a bug of my own in that log (it split an if from its else, so a held round was placed as a falling one, at the player's place negated); `fm10` has the nuke in the hand, held at the hand every frame. Run with `shots/work/cellprobe.sh` (`FIRE=1`, `PATHS` with a shot at 20 and the hand brought in at 22.5, `DUMP=23.3`, `BASEINI=shots/work/userbase-cell.ini`). Not run: the Missile Launcher and the other ammo-model guns since this change.
 
-### Parts over the slot left out (`[Reload] bSeatClearsParts`, off)
+### Parts over a cell's slot left out (`[Reload] bSeatClearsParts`, off)
 
-Play-test item 12: the automatic plasma rifle wouldn't take its cell. The user's tries had the cell "against the gun, pushed" over and over, held 13 to 16 up the well's line: a receiver part's box, (-0.03 8.44 4.43) half (5.35 13.73 6.57), reaches over the slot, and coming down from the top the cell meets it before it's in. With `bSeatClearsParts=1` the parts the magazine's box overlaps where it sits seated are left out of the collision (`well::DropSeatParts`): they're the slot's own pieces or reach over it, so they can't be what stops a seated magazine.
+Play-test item 12: the automatic plasma rifle wouldn't take its cell. The user's tries had the cell "against the gun, pushed" over and over, held 13 to 16 up the well's line: a receiver part's box, (-0.03 8.44 4.43) half (5.35 13.73 6.57), reaches over the slot, and coming down from the top the cell meets it before it's in. With `bSeatClearsParts=1`, on an `sCellWeapons` gun, the parts the cell's box overlaps where it sits seated are left out of the collision (`well::DropSeatParts`): they're the slot's own pieces or reach over it, so they can't be what stops a seated magazine.
 
 | Check | Result |
 |---|---|
 | WellTests (inferred from the logic) | a cell coming down onto a part over its slot is held above it (z over 12); with the part left out it goes to the seat |
 | seatc2, the plasma rifle 100AE9, measured | 5 of its 12 parts left out, that receiver part among them; the 7 kept are the six small pins at z 10.4 to 11.3 and the grip |
+| seatc3, the 10mm, measured | before it was cells only: 4 of its 7 parts left out, the grip and receiver among them (a box magazine's seat is inside them), so it's cells only now |
+| seatc4, both, cells only | the 10mm keeps all 7; the plasma rifle leaves out 4, that receiver part among them |
 
 Not yet run with hands bringing a cell in at an angle: the user's play is the test. The Cryolator (12b) and Baseball Launcher (12a) may gain too.
 

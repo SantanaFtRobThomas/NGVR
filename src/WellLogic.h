@@ -126,7 +126,7 @@ namespace ngvr::reload::well
         return move;
     }
 
-    // [Reload] bSeatClearsParts: the parts the magazine overlaps where it sits seated are the slot's own pieces, or a part whose box
+    // [Reload] bSeatClearsParts, cells only: the parts the cell overlaps where it sits seated are the slot's own pieces, or a part whose box
     // reaches over the slot (the automatic plasma rifle's receiver, over its cell). Left out, they can't push it out of its slot on its way
     // in. a_parts keeps the rest, in order; the count left out.
     inline std::size_t DropSeatParts(std::vector<Box3>& a_parts, const Box3& a_seated)
