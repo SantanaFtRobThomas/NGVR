@@ -1683,7 +1683,8 @@ namespace ngvr::reload
         in.loseDropped = s.reloadLoseDropped && !g_gameCount;   // sGameCountWeapons: a core's charge isn't rounds to take
         in.atMagazine = heldFree <= s.reloadPullReachCm * kUnitsPerCm;
         in.grip = grip;
-        in.atShoulder = atShoulder;
+        // bTakeWithBoltOpen: a bolt-fed gun's round goes in only through the open bolt, so none is taken while it's shut.
+        in.atShoulder = atShoulder && !(s.reloadTakeWithBoltOpen && g_boltFed && !g_bolt.back);
         // bCollide: only up the well, and nearly home. Otherwise near enough is in.
         // sBoltFedWeapons: the way in is open only with the bolt back.
         in.atWell = g_single ? toWell <= s.reloadGateCm * kUnitsPerCm && (!g_boltFed || g_bolt.back)

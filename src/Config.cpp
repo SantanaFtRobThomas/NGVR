@@ -389,6 +389,7 @@ namespace ngvr
             s.reloadWorkBolt = r.getBool("Reload", "bWorkBolt", s.reloadWorkBolt);
             s.reloadBoltReachCm = std::max(0.0f, r.getFloat("Reload", "fBoltReachCm", s.reloadBoltReachCm));
             s.reloadOffTriggerWorks = r.getBool("Reload", "bOffTriggerWorks", s.reloadOffTriggerWorks);
+            s.reloadTakeWithBoltOpen = r.getBool("Reload", "bTakeWithBoltOpen", s.reloadTakeWithBoltOpen);
             s.reloadBoltLiftDegrees = std::clamp(r.getFloat("Reload", "fBoltLiftDegrees", s.reloadBoltLiftDegrees), 10.0f, 180.0f);
             s.reloadBoltTravelCm = std::clamp(r.getFloat("Reload", "fBoltTravelCm", s.reloadBoltTravelCm), 1.0f, 30.0f);
             s.reloadBoltDropShare = std::clamp(r.getFloat("Reload", "fBoltDropShare", s.reloadBoltDropShare), 0.0f, 1.0f);
