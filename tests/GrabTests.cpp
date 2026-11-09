@@ -161,6 +161,31 @@ namespace
         CHECK(Near(OffLine({ 0, 1, 1 }, { 0, 0, -1 }), 45, 0.01f));
     }
 
+    void Mouth()
+    {
+        // In front of the head and below it, along the head's own axes: tilted back, the mouth goes up and forward with it.
+        CHECK(Near(MouthAt({ 0, 0, 100 }, { 0, 1, 0 }, { 0, 0, 1 }, 7, 7), math::Vec3{ 0, 7, 93 }));
+        const float c = std::cos(0.5f), s = std::sin(0.5f);
+        CHECK(Near(MouthAt({ 0, 0, 100 }, { 0, c, s }, { 0, -s, c }, 7, 7), math::Vec3{ 0, 7 * c + 7 * s, 100 + 7 * s - 7 * c }));
+
+        // A wine bottle's bounds, upright at (10, 0, 0): its side, its top, inside, and turned on its side and scaled.
+        const math::Mat3 upright = math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 });
+        const math::Vec3 lo{ -3, -3, 0 }, hi{ 3, 3, 25 };
+        CHECK(Near(BoxGap({ 20, 0, 10 }, upright, { 10, 0, 0 }, 1, lo, hi), 7));
+        CHECK(Near(BoxGap({ 10, 0, 30 }, upright, { 10, 0, 0 }, 1, lo, hi), 5));
+        CHECK(Near(BoxGap({ 11, 1, 12 }, upright, { 10, 0, 0 }, 1, lo, hi), 0));
+        const math::Mat3 lying = math::FromColumns({ 0, 0, 1 }, { 0, 1, 0 }, { -1, 0, 0 });   // its z along the world's -x
+        CHECK(Near(BoxGap({ 10 - 50 - 4, 0, 0 }, lying, { 10, 0, 0 }, 2, lo, hi), 4));          // twice the size, its top 50 out, 4 beyond it
+        CHECK(Near(BoxGap({ 10 - 20, 0, 6 + 1 }, lying, { 10, 0, 0 }, 2, lo, hi), 1));          // beside it, 1 off its side
+
+        // The time at the mouth builds while it's there and steady, and starts again when it leaves or moves fast.
+        float held = 0;
+        CHECK(!AtMouth(5, 5.5f, 10, 120, 0.05f, 0.08f, held) && Near(held, 0.05f));
+        CHECK(AtMouth(0, 5.5f, 10, 120, 0.05f, 0.08f, held));
+        CHECK(!AtMouth(0, 5.5f, 200, 120, 0.05f, 0.08f, held) && held == 0);
+        CHECK(!AtMouth(6, 5.5f, 0, 120, 0.05f, 0.08f, held) && held == 0);
+    }
+
     void Throw()
     {
         Recent r;
@@ -235,6 +260,7 @@ int main()
     Flick();
     Arc();
     Present();
+    Mouth();
     Lost();
     Heavy();
     Filters();

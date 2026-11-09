@@ -1779,6 +1779,20 @@ namespace ngvr::hands
         return true;
     }
 
+    bool WorldHead(Xform& a_out)
+    {
+        auto* cam = RE::PlayerCamera::GetSingleton();
+        auto* root = cam ? cam->cameraRoot.get() : nullptr;
+        const Frame frame = GetLatestFrame();
+        if (!g_active || !root || !frame.head.valid) return false;
+        m::Mat3 rot;
+        std::memcpy(rot.m, frame.head.rot, sizeof rot.m);
+        a_out.r = TrackToGame(rot, PlayYaw(), PlayHeading());
+        a_out.t = { root->world.translate.x, root->world.translate.y, root->world.translate.z };   // the controllers are placed from it as the head
+        a_out.s = 1;
+        return true;
+    }
+
     bool WorldHand(int a_side, Xform& a_out)
     {
         auto* cam = RE::PlayerCamera::GetSingleton();

@@ -363,6 +363,12 @@ namespace ngvr
         bool        grabSavedHolds = false;       // a thing picked up takes the hold the adjust mode saved for it (NGVR-Holds.ini)
         float       grabHoldEaseSeconds = 0.15f;  // a thing taken in reach goes over to its saved hold in this time
         bool        grabTriggerEquips = false;    // a weapon or armour held, that hand's trigger takes it and equips it
+        bool        grabMouthUse = false;         // food, drink or a chem held to the mouth is used
+        float       grabMouthForward = 7.0f;      // units in front of the headset, along its forward
+        float       grabMouthBelow = 7.0f;        // units below it, along its up
+        float       grabMouthRadius = 5.5f;       // units from there to the held thing's bounds
+        float       grabMouthSeconds = 0.08f;     // held there this long
+        float       grabMouthMostSpeed = 120.0f;  // units a second, and no faster, against the mouth
         int         grabScanFrames = 6;           // how often to look for something in reach
         bool        grabMarker = true;            // a dot on what a press would take
         float       grabMarkerDegrees = 0.6f;     // across, as the eye sees it

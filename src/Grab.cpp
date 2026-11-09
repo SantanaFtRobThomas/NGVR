@@ -272,6 +272,10 @@ namespace ngvr::grab
             float               easeFor = 0, easeSeconds = 0;
             // After its hold is adjusted, it stays in the hand with the grip let go, till the grip is pressed again; then it's held as ever.
             bool                sticky = false;
+            // bMouthUse: how long it's been at the mouth, and its middle against the mouth last frame, for how fast it moves against it.
+            float               mouthFor = 0;
+            bool                mouthHad = false, atMouth = false;
+            m::Vec3             mouthLast;
             bool Any() const { return body != kNoBody; }
         };
 
@@ -369,7 +373,7 @@ namespace ngvr::grab
         std::atomic<bool>      g_ownsTrigger[2]{ false, false };   // bTriggerEquips
         bool                   g_triggerWas[2]{ false, false };
         bool                   g_triggerKept[2]{ false, false };     // the press that equipped, kept from the game till it's let go
-        struct EquipCheck { RE::TESBoundObject* base = nullptr; float at = 0; int side = -1; };
+        struct EquipCheck { RE::TESBoundObject* base = nullptr; float at = 0; int side = -1; bool use = false; std::uint32_t carried = 0; };
         EquipCheck             g_equipCheck;                        // read back a moment after an equip, for the log
         bool                   g_wasDown[2]{ false, false };
         bool                   g_inReach[2]{ false, false };
@@ -560,6 +564,55 @@ namespace ngvr::grab
             REX::INFO("grab: hand {} equips base {:08X} '{}', stack {} of {}{} (answered {})", a_side, base->GetFormID(), RE::TESFullName::GetFullName(*base), *index, after.size(),
                 after[*index].instance ? ", with its own instance" : "", answered);
             g_equipCheck = { base, a_now + 0.5f, a_side };
+            return true;
+        }
+
+        // bMouthUse: food, drink or a chem, the stash would take.
+        bool Edible(RE::TESObjectREFR* a_ref)
+        {
+            return a_ref && !Unstashable(a_ref) && a_ref->GetObjectReference()->GetFormType() == RE::ENUM_FORM_ID::kALCH;
+        }
+
+        // How far the held thing's model bounds are from the mouth, in units, and its bounds' middle in the world. False without its 3D.
+        bool MouthGap(RE::TESObjectREFR* a_ref, const m::Vec3& a_mouth, float& a_gap, m::Vec3& a_middle)
+        {
+            auto* const base = a_ref->GetObjectReference();
+            auto* const model = a_ref->Get3D();
+            if (!base || !model) return false;
+            const auto& w = model->world;
+            const auto& e = w.rotate.entry;   // row i is the model's axis i in the world (HANDOFF, "The skeleton")
+            const m::Mat3 r = m::FromColumns({ e[0].x, e[0].y, e[0].z }, { e[1].x, e[1].y, e[1].z }, { e[2].x, e[2].y, e[2].z });
+            const m::Vec3 t{ w.translate.x, w.translate.y, w.translate.z };
+            const auto& b = base->boundData;
+            const m::Vec3 lo{ b.boundMin.x * 1.0f, b.boundMin.y * 1.0f, b.boundMin.z * 1.0f }, hi{ b.boundMax.x * 1.0f, b.boundMax.y * 1.0f, b.boundMax.z * 1.0f };
+            a_gap = BoxGap(a_mouth, r, t, w.scale, lo, hi);
+            a_middle = m::Add(t, m::Mul(r, m::Scale(m::Add(lo, hi), 0.5f * w.scale)));
+            return true;
+        }
+
+        // Into the inventory as the stash puts it, then used as the quick menu uses it (Quick.cpp's Use: not applied at once, and what it
+        // answers isn't whether it was used), on the stack it went to. The count's read back a moment later. True if it was taken.
+        bool UseHeld(RE::hknpBSWorld* a_world, int a_side, float a_now)
+        {
+            const RE::NiPointer<RE::TESObjectREFR> ref = g_held[a_side].ref.get();
+            auto* const me = RE::PlayerCharacter::GetSingleton();
+            auto* const manager = RE::ActorEquipManager::GetSingleton();
+            if (!ref || !me || !manager || !Edible(ref.get())) return false;
+            auto* const base = ref->GetObjectReference();
+            const auto before = StacksOf(me, base);
+            if (!Stash(a_world, a_side, "to use it")) return false;
+            const auto after = StacksOf(me, base);
+            std::optional<std::uint32_t> index;
+            for (std::uint32_t i = 0; i < after.size() && !index; ++i) {
+                const auto was = std::find_if(before.begin(), before.end(), [&](const StackSeen& b) { return b.stack == after[i].stack; });
+                if (was == before.end() || was->count < after[i].count) index = i;
+            }
+            const std::uint32_t carried = me->GetInventoryObjectCount(base);
+            if (!index) { REX::INFO("grab: hand {} put away base {:08X} to use it, but no stack of it is new or grew: not used", a_side, base->GetFormID()); return true; }
+            const RE::BGSObjectInstance instance(base, after[*index].instance.get());
+            const bool answered = manager->EquipObject(me, instance, *index, 1, nullptr, false, false, true, false, false);
+            REX::INFO("grab: hand {} uses base {:08X} '{}' at the mouth, stack {} of {}, {} carried (answered {})", a_side, base->GetFormID(), RE::TESFullName::GetFullName(*base), *index, after.size(), carried, answered);
+            g_equipCheck = { base, a_now + 0.5f, a_side, true, carried };
             return true;
         }
 
@@ -922,6 +975,30 @@ namespace ngvr::grab
             if (!trigger) g_triggerKept[side] = false;
             g_ownsTrigger[side] = (equippable && held.Any()) || g_triggerKept[side];
 
+            // bMouthUse: food, drink or a chem held at the mouth, steadily, a moment, is used.
+            if (s.grabMouthUse && held.Any() && !held.pulling && tracked && !busy && Edible(held.ref.get().get())) {
+                Xform head;
+                float gap = 0;
+                m::Vec3 middle;
+                if (hands::WorldHead(head) && MouthGap(held.ref.get().get(), MouthAt(head.t, m::Scale(m::Column(head.r, 2), -1), m::Column(head.r, 1), s.grabMouthForward, s.grabMouthBelow), gap, middle)) {
+                    const m::Vec3 rel = m::Sub(middle, head.t);
+                    const float speed = held.mouthHad && dt > 1e-4f ? m::Length(m::Sub(rel, held.mouthLast)) / dt : 0.0f;
+                    held.mouthLast = rel;
+                    held.mouthHad = true;
+                    const bool near = gap <= s.grabMouthRadius;
+                    if (near != held.atMouth) {
+                        REX::INFO("grab: hand {} {} the mouth: {:.1f} units off, {:.0f} units a second", side, near ? "is at" : "left", gap, speed);
+                        if (near && s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(side, s.grabHapticSeconds * 0.5f, s.grabHapticStrength * 0.5f);
+                        held.atMouth = near;
+                    }
+                    if (s.grabLog) {
+                        static int s_said = 0;
+                        if (++s_said % 30 == 0) REX::INFO("grab: hand {} holds it {:.1f} units from the mouth, {:.0f} units a second against it", side, gap, speed);
+                    }
+                    if (AtMouth(gap, s.grabMouthRadius, speed, s.grabMouthMostSpeed, dt, s.grabMouthSeconds, held.mouthFor) && UseHeld(world, side, now)) g_owns[side] = false;
+                }
+            }
+
             if (held.Any() && (!down || !tracked || busy)) {
                 Let(world, side, !down, now);
                 g_owns[side] = false;
@@ -1000,7 +1077,10 @@ namespace ngvr::grab
         if (g_equipCheck.base && now >= g_equipCheck.at) {
             const auto stacks = StacksOf(me, g_equipCheck.base);
             const auto on = std::count_if(stacks.begin(), stacks.end(), [](const StackSeen& a_s) { return a_s.equipped; });
-            REX::INFO("grab: hand {}'s equip, read back: base {:08X} has {} stacks, {} equipped", g_equipCheck.side, g_equipCheck.base->GetFormID(), stacks.size(), on);
+            if (g_equipCheck.use)
+                REX::INFO("grab: hand {}'s use, read back: base {:08X}, {} carried, {} before the use", g_equipCheck.side, g_equipCheck.base->GetFormID(), me->GetInventoryObjectCount(g_equipCheck.base), g_equipCheck.carried);
+            else
+                REX::INFO("grab: hand {}'s equip, read back: base {:08X} has {} stacks, {} equipped", g_equipCheck.side, g_equipCheck.base->GetFormID(), stacks.size(), on);
             g_equipCheck = {};
         }
         const int off = 1 - s.gunHand;

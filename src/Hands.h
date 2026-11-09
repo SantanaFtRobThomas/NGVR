@@ -24,6 +24,10 @@ namespace ngvr::hands
     // Starts adjusting the drawn weapon's grip on the next update, as the hold does: NGVR's menu's button.
     void AskToAdjust();
 
+    // Where the headset is in the world, from its pose as it is now: the camera root's place, and its axes as the game's, x right, y up,
+    // z back. Any thread. False if there's no head pose or it isn't in play.
+    bool WorldHead(Xform& a_out);
+
     // Where a hand's bone is in the world, from the controllers as they are now. Any thread. False if the hand isn't tracked or it isn't in play.
     bool WorldHand(int a_side, Xform& a_out);
 

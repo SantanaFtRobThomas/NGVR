@@ -145,6 +145,31 @@ namespace ngvr::grab
         return std::acos(std::min(c, 1.0f)) * 57.29578f;
     }
 
+    // [Grab] bMouthUse: food, drink or a chem held to the mouth is used. ROCK's mouth consume (GPL-3.0-only) is the idea, and its numbers
+    // the defaults: a sphere 7 units in front of the headset and 7 below, 5.5 across, held there 0.08 s slower than 120 units a second.
+    // None of its code. Where the mouth is: a_forwardUnits along the head's forward and a_belowUnits down its up, so it tilts with the head.
+    inline math::Vec3 MouthAt(const math::Vec3& a_head, const math::Vec3& a_forward, const math::Vec3& a_up, float a_forwardUnits, float a_belowUnits)
+    {
+        return math::Add(a_head, math::Sub(math::Scale(a_forward, a_forwardUnits), math::Scale(a_up, a_belowUnits)));
+    }
+
+    // How far a point is from a box: bounds a_min to a_max on a frame whose axes are a_r's columns, at a_t, scaled a_scale, as a model's
+    // bounds are in the world. Inside it is nothing.
+    inline float BoxGap(const math::Vec3& a_point, const math::Mat3& a_r, const math::Vec3& a_t, float a_scale, const math::Vec3& a_min, const math::Vec3& a_max)
+    {
+        const float s = a_scale > 1e-6f ? a_scale : 1.0f;
+        const math::Vec3 local = math::Scale(math::Mul(math::Transpose(a_r), math::Sub(a_point, a_t)), 1.0f / s);
+        const math::Vec3 nearest{ std::clamp(local.x, a_min.x, a_max.x), std::clamp(local.y, a_min.y, a_max.y), std::clamp(local.z, a_min.z, a_max.z) };
+        return math::Length(math::Sub(local, nearest)) * s;
+    }
+
+    // Held at the mouth long enough, and steadily: the time builds while it's within a_radius and slower than a_most, and starts again when not.
+    inline bool AtMouth(float a_gap, float a_radius, float a_speed, float a_most, float a_dt, float a_seconds, float& a_for)
+    {
+        a_for = a_gap <= a_radius && a_speed <= a_most ? a_for + a_dt : 0.0f;
+        return a_for >= a_seconds;
+    }
+
     // How long that arc takes at a_speed: its length, near enough for a parabola no higher than its span, over the speed.
     inline float ArcSeconds(float a_distance, float a_height, float a_speed)
     {
