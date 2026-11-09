@@ -605,12 +605,24 @@ The user: the Fat Man "still can't draw from over the shoulder". The take worked
 ### Open from the 2026-11-10 night pass
 
 - Play-test item 2, the right eye brighter in workshop mode: reproduced (wsb1, StartWorkshop: left 137, right 198; wsb3 without, 137 and 136). Not eye adaptation (a trial left pass at adapt speed 0, wsb2, changed nothing); one game image-space pass per world render (wsb4); both eyes' image-space state the same, `[Debug] bLogImagespace` (wsb5); the world pictures within 3% (wsb6, `[Debug] bDumpDepth` now dumps `rightworld-rtN` too). The right eye is the wrong one: it's hazed (blacks lifted), and the left matches plain play (wsb13, the help box dismissed: 138 and 198). Not the workshop's outline (wsb12, `[Workshop] bOutlines=0`: the same 113 and 160 with the box up), not the help box. A frame's image-space draws, left 25 and right 47 in workshop mode, 19 against 34 to 46 without (wsb10, wsb11; `bLogImagespace` with `bTraceStages`; the interface calls weren't wrapped then, so they weren't counted). Between the world render and its image-space call the game's caller runs 2318317 (target releases), an import pair (2269152, 2269154), 2316602 and UI 2284756 (walks the menus); NGVR's left pass skips those. The HUD glass effect (67) is never on in either pass (wsb5's lists). wsb14 counted the two interface calls inside the pass (wrapped whenever `bLogImagespace` is on): the second draws in both eyes, the right about 20 more a frame in and out of workshop mode (8 against 27 before it, 84 against 107 with the box dismissed), so that count doesn't single out the haze either. Parked. Next: which effect or draw renders only in the right's pass, by a per-draw trace of both passes in workshop mode.
+- Item 1, the workshop menu: worked by stick and bigger, see below.
 - Item 5, the headset set down: done, see below.
 - Item 33, night vision in the scope: done, see below. The left eye showing the Pip-Boy and hand in the scope is still open (read from the code: the wrist quad and the hands are drawn over the eyepiece's picture).
 - Item 14b, the Cryolator's stream by the head: open. Its stream is a flame projectile (Fallout4.esm's CryolatorStream, PROJ type 8), not a beam. A trial hook on FlameProjectile::UpdateImpl (VTABLE 407784 slot 0xCF, 0x140e2fd30) found 'CryolatorProjectileSprayMedium01' held 24 to 45 units from the drawn muzzle (fl1, fl3), but moving it onto the muzzle, on the render thread (fl2, fl4) or in its update (fl5), left the white mist straight ahead of the head in the stills, while the shots themselves leave the drawn muzzle. Reverted. Next: what node the mist hangs from.
 - Item 10, the console: done, see below.
 - Items 8 and 11, the loot list flashing: done, see below.
 - Item 16, the minigun: the animation's left hand is on the top carry handle, 37.6 units up, refused by `fTwoHandAnimationGripMostUnits` (mgh2); faked poses can't show the user's hold (mgh3).
+
+### The workshop menu by stick, and bigger (`[Workshop] bStickBrowses`, off)
+
+Play-test item 1: the workshop's menus couldn't be worked, and its parts were too small to read. The game works its menu on a pad's d-pad (its help box: left and right along the row, up to go into what's picked), and the user's `[Input]` maps no d-pad. With `bStickBrowses=1`, in workshop mode the turning stick is the d-pad, held while it is so the game repeats, and it doesn't turn, jump or sneak. The grip of the stick's hand gives its x back to `bStickRotates`, which otherwise takes it whenever a row item's preview is held (`workshop::SetBrowseGripHeld`). `wsq.sh` runs: the help box dismissed by A at 9 and 10 s, then the stick right at 12 and 13, up at 14.5, right at 16.
+
+| Run | Setting | The menu at 17 s | Heading | Source |
+|---|---|---|---|---|
+| wsr1 | 1 | STRUCTURES > BARN > WALLS; the game's row 1 to 2 at the up | 45 throughout | measured |
+| wsr2 | 0 | STRUCTURES > WOOD | 45, 135, 180: snap turns; the flick up jumped | measured |
+
+The size is the user's INI alone: its four `[HandHud.Workshop*]` sections, added at its end, put the item card and hints at 0.0005 m a unit and the row and stats bar at 0.0004 (49 and 50 cm across), against the code's 0.00025. wsz1 (those) against wsz3 (without), the user's INI with the left hand up: the path, the stats bar and the hints draw about 1.6 to 2 times as big; the stats bar runs past the view's left edge. wsz2 was meant as the control but `withini.sh` had just overwritten its base with the new INI. Not judged in a headset.
 
 ### The view held while the headset is off (`[VR] bHoldHeadWhenOff`, off)
 
