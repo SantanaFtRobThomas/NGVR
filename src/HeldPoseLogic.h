@@ -167,6 +167,18 @@ namespace ngvr::hands
         return nullptr;
     }
 
+    // A joint's curl in magpose's 15: a_finger thumb (0) to little finger (4), a_joint base (0) to tip (2).
+    inline float JointCurl(const std::array<float, 15>& a_fingers, int a_finger, int a_joint) { return a_fingers[a_finger * 3 + a_joint]; }
+
+    // The key FingersFor's curls came from: "sMagazineFingers" or "sRoundFingers", "Right" when they're the right hand's own, then ".<mod>".
+    inline std::string FingersKey(const HoldSet& a_set, int a_side, bool a_round, std::string_view a_mod)
+    {
+        std::string key = a_round ? "sRoundFingers" : "sMagazineFingers";
+        if (a_side == 1 && a_set.side[1].hasFingers) key += "Right";
+        if (!a_mod.empty()) key.append(".").append(a_mod);
+        return key;
+    }
+
     // a_key's line in a section's kept lines set to a_value, its key spelled as it was. With a_append, a line is added when there's none.
     // False when there was none and nothing was added.
     inline bool SetKeptLine(std::vector<std::string>& a_lines, std::string_view a_key, const std::string& a_value, bool a_append)

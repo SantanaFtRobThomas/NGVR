@@ -283,6 +283,7 @@ namespace ngvr
         float       reloadHeldForward = 0.0f;     // and this many forward
         float       reloadHeldCurl = 0.8f;        // with bHeldInGrip: the left hand's fingers at least this closed while it holds one
         bool        reloadLearnedHolds = true;    // with bHeldInGrip: a hold saved for the weapon by the adjust mode moves it from there
+        bool        reloadHeldFingers = false;    // with bLearnedHolds: the holding hand's fingers take magpose's saved curls (sMagazineFingers...)
         bool        reloadLearnByHand = false;    // the adjust mode with a magazine: placed by hand, the gun hidden or tried in it, the sticks to save
         std::string reloadLearnGun = "RightB";    // bLearnByHand: the button that hides and shows the gun
         std::string reloadLearnReset = "RightA,LeftA";   // bLearnByHand: the buttons pressed together that put the hold back to none

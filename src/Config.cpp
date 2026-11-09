@@ -392,6 +392,7 @@ namespace ngvr
             s.reloadHeldForward = r.getFloat("Reload", "fHeldForwardUnits", s.reloadHeldForward);
             s.reloadHeldCurl = std::clamp(r.getFloat("Reload", "fHeldCurl", s.reloadHeldCurl), 0.0f, 1.0f);
             s.reloadLearnedHolds = r.getBool("Reload", "bLearnedHolds", s.reloadLearnedHolds);
+            s.reloadHeldFingers = r.getBool("Reload", "bHeldFingers", s.reloadHeldFingers);
             s.reloadLearnByHand = r.getBool("Reload", "bLearnByHand", s.reloadLearnByHand);
             s.reloadLearnGun = r.getString("Reload", "sLearnGun", s.reloadLearnGun);
             s.reloadLearnReset = r.getString("Reload", "sLearnReset", s.reloadLearnReset);

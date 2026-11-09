@@ -319,6 +319,18 @@ namespace ngvr::hands
             return Apply(hand, m::Vec3{ GetSettings().twoHandPalm, 0, 0 });
         }
 
+        // [Reload] bHeldFingers: the curls saved for a_side's hand holding the weapon's magazine (or a round), and the key they came from.
+        bool HeldFingers(bool a_round, int a_side, std::array<float, 15>& a_out, std::string& a_key)
+        {
+            std::scoped_lock l(g_gripMutex);
+            const HeldHolds& held = a_round ? g_heldRound : g_heldMagazine;
+            const auto* fingers = FingersFor(held.set, a_side);
+            if (!fingers) return false;
+            a_out = *fingers;
+            a_key = FingersKey(held.set, a_side, a_round, held.mod);
+            return true;
+        }
+
         // The hand's fingers from the controller, as whole poses: the game's animation moves underneath, so a turn from what it left would never open the hand.
         void PoseFingers(RE::BSFlattenedBoneTree* a_tree, const Bones& a_bones, int a_side, const Controller& a_hand, float a_dt)
         {
@@ -338,22 +350,34 @@ namespace ngvr::hands
                 }
                 return poses;
             }();
-            static float s_curl[2][5]{};
+            static float s_curl[2][5][3]{};
             const std::uint32_t b = a_hand.buttons;
             const float grip = FingerCurl(std::max(a_hand.grip, (b & kGrip) ? 1.0f : 0.0f), false, s.fingerTouchCurl);   // some controllers only say it's pressed
             const float wanted[5]{
                 ThumbCurl((b & (kA | kATouch)) != 0, (b & (kB | kBTouch)) != 0, (b & (kStickClick | kStickTouch)) != 0, s.thumbCurlA, s.thumbCurlB, s.thumbCurlStick),
                 FingerCurl(a_hand.trigger, (b & kTriggerTouch) != 0, s.fingerTouchCurl), grip, grip, grip };
             // The fingers round a magazine or a round, in the hand that isn't the gun's: the right one left-handed. The thumb keeps to its control.
-            const float holding = a_side == 1 - s.gunHand && (reload::HoldingMagazine() || reload::HoldingRound()) ? s.reloadHeldCurl : 0.0f;
+            const bool holdingRound = reload::HoldingRound();
+            const bool holdingHere = a_side == 1 - s.gunHand && (holdingRound || reload::HoldingMagazine());
+            const float holding = holdingHere ? s.reloadHeldCurl : 0.0f;
+            // [Reload] bHeldFingers: or each joint to the curl magpose saved for it, the thumb too.
+            std::array<float, 15> saved{};
+            std::string savedKey;
+            const bool posed = holdingHere && s.reloadHeldFingers && HeldFingers(holdingRound, a_side, saved, savedKey);
+            static bool s_posed[2]{};
+            if (posed != s_posed[a_side] && s.reloadLog)
+                REX::INFO("hands: the {} hand's fingers {}", a_side == 1 ? "right" : "left", posed ? "from " + savedKey : std::string{ "from its controller" });
+            s_posed[a_side] = posed;
             for (int f = 0; f < 5; ++f) {
-                s_curl[a_side][f] = StepCurl(s_curl[a_side][f], std::max({ wanted[f], s.fingerRestCurl, f > 0 ? holding : 0.0f }), s.fingerSeconds, a_dt);
+                const float fromController = std::max({ wanted[f], s.fingerRestCurl, f > 0 ? holding : 0.0f });
                 for (int j = 0; j < 3; ++j) {
+                    float& curl = s_curl[a_side][f][j];
+                    curl = StepCurl(curl, posed ? JointCurl(saved, f, j) : fromController, s.fingerSeconds, a_dt);
                     const int bone = a_bones.finger[a_side][f][j];
                     if (bone < 0) continue;
                     const auto& pose = s_poses.joint[a_side][f][j];
                     Xform local = LocalOf(a_tree, bone);
-                    local.r = m::MatOf(m::Slerp(pose.open, pose.closed, s_curl[a_side][f]));
+                    local.r = m::MatOf(m::Slerp(pose.open, pose.closed, curl));
                     PutLocal(a_tree, bone, local);
                 }
             }

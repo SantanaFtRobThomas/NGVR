@@ -125,6 +125,12 @@ int main()
         HoldSet onlyRight;
         onlyRight.side[1].hasFingers = true;
         CHECK(!FingersFor(onlyRight, 0) && FingersFor(onlyRight, 1) == &onlyRight.side[1].fingers);
+        CHECK(FingersKey(set, 1, false, "") == "sMagazineFingersRight" && FingersKey(set, 0, true, "") == "sRoundFingers");
+        CHECK(FingersKey(onlyRight, 0, false, "fallout4.esm|18896f") == "sMagazineFingers.fallout4.esm|18896f");
+        // the order: each finger's three joints, base to tip, thumb first
+        std::array<float, 15> f{};
+        for (int i = 0; i < 15; ++i) f[i] = static_cast<float>(i);
+        CHECK(Near(JointCurl(f, 0, 0), 0) && Near(JointCurl(f, 0, 2), 2) && Near(JointCurl(f, 1, 0), 3) && Near(JointCurl(f, 4, 2), 14));
     }
     {   // a kept line set: its key spelled as it was, its comment dropped; added only when asked
         std::vector<std::string> lines{ "sMagazineRight=1,2,3,0,0,0 ; mine", "sMagazineFingers=0,0,0,0,0,0,0,0,0,0,0,0,0,0,0" };
