@@ -58,6 +58,7 @@ namespace ngvr::grab
         RE::hkVector4f ToHk(const m::Vec3& a_v) { return RE::hkVector4f{ a_v.x, a_v.y, a_v.z, 0 }; }
 
         Xform InHavok(Xform a_x) { a_x.t = m::Scale(a_x.t, kHavokPerUnit); return a_x; }
+        Xform InUnits(Xform a_x) { a_x.t = m::Scale(a_x.t, 1.0f / kHavokPerUnit); return a_x; }
 
         Xform XformOf(const RE::hknpBody& a_body)
         {
@@ -264,6 +265,7 @@ namespace ngvr::grab
             bool                hasLong = false, presenting = false;
             m::Vec3             longSide, inside;
             m::Mat3             presentFrom, presentTo;
+            m::Vec3             palmAt;          // where its centre of mass is brought, in the hand, in Havok's metres; bPullSeats moves it off the palm
             float               pullFor = 0, pullSeconds = 0;
             // [Grab] bSavedHolds: its base form's key and name, and the way over to its saved hold, from easeFrom to easeTo in the hand.
             std::string         key, name;
@@ -282,6 +284,10 @@ namespace ngvr::grab
             const char*         aidPart = nullptr;
             bool                aidSaid = false;
             bool                drawTold = false;   // told to draw a weapon to use it (NeedsDrawn)
+            // bFingersClose: its model's bounds and their frame on the body, in units, as it was taken.
+            bool                modelKnown = false;
+            Xform               modelInBody;
+            m::Vec3             modelLo, modelHi;
             bool Any() const { return body != kNoBody; }
         };
 
@@ -301,6 +307,11 @@ namespace ngvr::grab
         };
         Adjust                 g_adjust;
         std::atomic<int>       g_holdingSide{ -1 };
+
+        // bFingersClose: each held thing's bounds in its hand, for the fingers on the render thread.
+        struct FingerBoxNow { bool on = false; Xform inHand; m::Vec3 lo, hi; };
+        std::mutex             g_fingerBoxMutex;
+        FingerBoxNow           g_fingerBox[2];
 
         std::filesystem::path HoldsFile() { return PluginFile(L"NGVR-Holds.ini"); }
 
@@ -454,6 +465,7 @@ namespace ngvr::grab
             for (auto& at : g_atStash) at = false;
             g_adjust.active = false;
             g_holdingSide = -1;
+            { std::scoped_lock box(g_fingerBoxMutex); for (auto& b : g_fingerBox) b = {}; }
             Unmark(0);
             Unmark(1);
         }
@@ -712,12 +724,23 @@ namespace ngvr::grab
             held.filter = filter;
             held.ourFilter = ours;
             held.inHand = HeldIn(InHavok(a_hand), thing);
+            if (ModelBox box; BoxOf(a_what.ref, box)) {   // bFingersClose: the model's bounds, kept on the body
+                Xform model;
+                model.r = box.r;
+                model.t = box.t;
+                model.s = box.s;
+                held.modelInBody = Compose(Inverse(InUnits(thing)), model);
+                held.modelLo = box.lo;
+                held.modelHi = box.hi;
+                held.modelKnown = true;
+            }
             const auto* const motion = MotionOf(a_world, body);
             if (a_what.pulled) {
                 held.pulling = true;
                 held.pullLeft = s.grabPullSeconds;
                 const m::Vec3 inside = m::Mul(m::Transpose(thing.r), m::Sub(CentreOf(motion), thing.t));
-                held.inHand = ArrivingAt(held.inHand, inside, { s.grabPalm * kHavokPerUnit, 0, 0 });
+                held.palmAt = { s.grabPalm * kHavokPerUnit, 0, 0 };
+                held.inHand = ArrivingAt(held.inHand, inside, held.palmAt);
                 if (a_arc) {
                     const float distance = m::Length(m::Sub(HeldAt(InHavok(a_hand), held.inHand).t, thing.t));
                     held.arc = true;
@@ -752,11 +775,13 @@ namespace ngvr::grab
             }
             // bSavedHolds: over to the hold saved for its base form, in fHoldEaseSeconds, or on the way when it's pulled, instead of being presented.
             held.key = KeyOf(a_what.ref->GetObjectReference(), held.name);
+            bool saved = false;
             if (s.grabSavedHolds && !held.key.empty()) {
                 ReadObjectHolds();
                 if (const auto it = g_objectHolds.find(held.key); it != g_objectHolds.end()) {
                     const hands::ShownHold shown = hands::HoldFor(it->second, a_side);
                     if (shown.from != hands::HoldFrom::kNone) {
+                        saved = true;
                         held.presenting = false;
                         held.easeFrom = held.inHand;
                         held.easeTo = InHandOf(a_side, shown.grip);
@@ -792,6 +817,22 @@ namespace ngvr::grab
                     REX::INFO("grab: hand {} turns the injector {} ({}) to lie along the grip line, {:.1f} degrees off it as taken, over {:.2f} s", a_side, held.key, held.name,
                         OffLine(m::Mul(held.inHand.r, longIn), line), held.easeSeconds);
                 }
+            }
+            // bPullSeats: a thing pulled, with no saved hold, is brought in front of the palm instead of through it, so the fingers can close round
+            // it: its bounds, as they'll end up in the hand, moved along the way the palm faces till all of them are fSeatUnits off the hand's bone.
+            if (s.grabPullSeats && a_what.pulled && !saved && held.modelKnown) {
+                Xform end = held.easing ? held.easeTo : held.inHand;
+                if (held.presenting) {
+                    end.r = held.presentTo;
+                    end.t = m::Sub(held.palmAt, m::Mul(end.r, held.inside));
+                }
+                const m::Vec3 normal = PalmNormal(a_side);
+                const float depth = SeatDepth(Compose(InUnits(end), held.modelInBody), held.modelLo, held.modelHi, normal, s.grabSeatUnits);
+                const m::Vec3 seat = m::Scale(normal, depth * kHavokPerUnit);
+                if (held.presenting) held.palmAt = m::Add(held.palmAt, seat);
+                else if (held.easing) held.easeTo.t = m::Add(held.easeTo.t, seat);
+                else held.inHand.t = m::Add(held.inHand.t, seat);
+                REX::INFO("grab: hand {} seats it {:.1f} units off the palm, along ({:.2f} {:.2f} {:.2f}) in the hand", a_side, depth, normal.x, normal.y, normal.z);
             }
             REX::INFO("grab: hand {} {} {:08X}, base {:08X}, body {}, {:.1f} units from the hand, preset {} now {}, {:.2f} kg, filter {:#x} now {:#x}", a_side, a_what.pulled ? "pulls" : "took", a_what.ref->GetFormID(),
                 a_what.ref->GetObjectReference()->GetFormID(), a_what.body, a_what.gap, preset, PresetOf(motion), MassOf(motion), filter, ours);
@@ -832,7 +873,7 @@ namespace ngvr::grab
             const auto present = [&](float a_share) {
                 const float e = a_share * a_share * (3 - 2 * a_share);
                 held.inHand.r = m::MatOf(m::Slerp(m::QuatOf(held.presentFrom), m::QuatOf(held.presentTo), e));
-                held.inHand.t = m::Sub(m::Vec3{ s.grabPalm * kHavokPerUnit, 0, 0 }, m::Mul(held.inHand.r, held.inside));
+                held.inHand.t = m::Sub(held.palmAt, m::Mul(held.inHand.r, held.inside));
             };
             if (held.pulling && held.presenting) present(held.pullSeconds > 0 ? std::clamp(held.pullFor / held.pullSeconds, 0.0f, 1.0f) : 1.0f);
             // bSavedHolds: over to its saved hold.
@@ -900,11 +941,14 @@ namespace ngvr::grab
             if (s.grabLog) {
                 static int s_said = 0;
                 if (++s_said % 30 == 0) {
-                    REX::INFO("grab: hand {} wants ({:.1f} {:.1f} {:.1f}), body at ({:.1f} {:.1f} {:.1f}), {:.2f} units off at up to {:.0f} a second, ref at ({:.1f} {:.1f} {:.1f}){}", a_side,
+                    ModelBox model;
+                    const bool modelSeen = BoxOf(ref.get(), model);
+                    REX::INFO("grab: hand {} wants ({:.1f} {:.1f} {:.1f}), body at ({:.1f} {:.1f} {:.1f}), {:.2f} units off at up to {:.0f} a second, ref at ({:.1f} {:.1f} {:.1f}){}{}", a_side,
                         wanted.t.x / kHavokPerUnit, wanted.t.y / kHavokPerUnit, wanted.t.z / kHavokPerUnit, now.t.x / kHavokPerUnit, now.t.y / kHavokPerUnit, now.t.z / kHavokPerUnit, distance,
                         held.pulling ? s.grabPullMostSpeed : s.grabMostSpeed * share,
                         ref->data.location.x, ref->data.location.y, ref->data.location.z,
-                        held.hasLong ? std::format(", its long side {:.1f} degrees off the grip line", OffLine(m::Mul(now.r, held.longSide), m::Mul(InHavok(a_hand).r, GripLine(a_side, s.grabPresentTilt)))) : std::string{});
+                        held.hasLong ? std::format(", its long side {:.1f} degrees off the grip line", OffLine(m::Mul(now.r, held.longSide), m::Mul(InHavok(a_hand).r, GripLine(a_side, s.grabPresentTilt)))) : std::string{},
+                        modelSeen ? std::format(", its bounds' middle at ({:.1f} {:.1f} {:.1f})", model.middle.x, model.middle.y, model.middle.z) : std::string{});
                     // Where the body is in the hand, as the adjust mode and NGVR-Holds.ini have a hold: what its saved hold is checked against.
                     if (s.grabSavedHolds) REX::INFO("grab: hand {} holds {} as {}, wanted as {}", a_side, held.key, hands::GripText(GripOf(a_side, HeldIn(InHavok(a_hand), now))), hands::GripText(GripOf(a_side, held.inHand)));
                 }
@@ -915,6 +959,19 @@ namespace ngvr::grab
     bool Holding(int a_side) { return g_held[a_side].Any(); }
 
     int HoldingSide() { return g_holdingSide; }
+
+    bool FingerBox(int a_side, hands::Xform& a_box, math::Vec3& a_min, math::Vec3& a_max)
+    {
+        const auto& s = GetSettings();
+        if (a_side < 0 || a_side > 1 || !s.grabEnabled || !s.grabFingersClose) return false;
+        std::scoped_lock box(g_fingerBoxMutex);
+        const auto& b = g_fingerBox[a_side];
+        if (!b.on) return false;
+        a_box = b.inHand;
+        a_min = b.lo;
+        a_max = b.hi;
+        return true;
+    }
 
     bool BeginAdjust(int a_side, hands::Grip& a_grip, std::string& a_name)
     {
@@ -1226,6 +1283,20 @@ namespace ngvr::grab
         const int off = 1 - s.gunHand;
         const auto ready = [&](int a_side) { return g_held[a_side].Any() && !g_held[a_side].pulling && !g_held[a_side].key.empty(); };
         g_holdingSide = ready(off) ? off : ready(1 - off) ? 1 - off : -1;
+        // bFingersClose: where each held thing's bounds are in its hand, from the hold it's meant to be in, which doesn't lag as the thing
+        // does and is already where a pull will bring it.
+        {
+            std::scoped_lock box(g_fingerBoxMutex);
+            for (int side = 0; side < 2; ++side) {
+                const auto& held = g_held[side];
+                auto& out = g_fingerBox[side];
+                out.on = s.grabFingersClose && held.Any() && held.modelKnown;
+                if (!out.on) continue;
+                out.inHand = Compose(InUnits(held.inHand), held.modelInBody);
+                out.lo = held.modelLo;
+                out.hi = held.modelHi;
+            }
+        }
         if (g_adjust.active && g_held[g_adjust.side].body != g_adjust.body) {
             REX::INFO("grab: hand {} lost the thing whose hold was being adjusted", g_adjust.side);
             g_adjust.active = false;

@@ -21,3 +21,5 @@ src/Grab.cpp	rock	src/physics-interaction/core/interaction/GrabInput.cpp	bd9c3ca
 src/Grab.cpp	rock	src/physics-interaction/consume/MouthConsumeDetector.cpp	bd9c3ca	idea	[Grab] bMouthUse: an ALCH held at a sphere by the mouth is used; ROCK's numbers as defaults
 src/GrabLogic.h	rock	src/physics-interaction/consume/ImmersiveAidPolicy.h	bd9c3ca	idea	[Grab] bAidInjects: Fallout4.esm's ten injectors, and half a second of contact before the use
 src/Grab.cpp	rock	src/physics-interaction/consume/ImmersiveAid.cpp	bd9c3ca	idea	[Grab] bAidInjects: a held injector touching the body is used; here two capsules, from the head and the other hand, against its bounds
+src/Hands.cpp	rock	src/physics-interaction/grab/GrabFinger.h	bd9c3ca	idea	[Grab] bFingersClose: each finger closes till it meets the held thing; here its bounds or a rod, not its mesh
+src/Grab.cpp	rock	src/physics-interaction/grab/GrabLocalGraspSolve.h	bd9c3ca	idea	[Grab] bPullSeats: a pulled thing seated in front of the palm instead of through the hand

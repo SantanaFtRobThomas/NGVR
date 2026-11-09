@@ -205,6 +205,90 @@ namespace
         CHECK(!HeldFor(true, 0.3f, 0.5f, t) && HeldFor(true, 0.3f, 0.5f, t) && !HeldFor(false, 0.3f, 0.5f, t) && t == 0);
     }
 
+    void Fingers()
+    {
+        // A finger along x from 5 ahead of the hand, joints 3 and 2 long and a tip 2 past, each joint closing 90 degrees about z: x toward y.
+        FingerChain c;
+        c.at[0] = { 5, 0, 0 };
+        c.at[1] = { 3, 0, 0 };
+        c.at[2] = { 2, 0, 0 };
+        const float h = 0.70710678f;
+        for (int j = 0; j < 3; ++j) c.closed[j] = { h, 0, 0, h };
+        auto p = FingerPoints(c, 0);
+        CHECK(Near(p[0], math::Vec3{ 5, 0, 0 }) && Near(p[1], math::Vec3{ 8, 0, 0 }) && Near(p[2], math::Vec3{ 10, 0, 0 }) && Near(p[3], math::Vec3{ 12, 0, 0 }));
+        p = FingerPoints(c, 1);   // a fist: up y, back along -x, then down -y
+        CHECK(Near(p[0], math::Vec3{ 5, 0, 0 }) && Near(p[1], math::Vec3{ 5, 3, 0 }) && Near(p[2], math::Vec3{ 3, 3, 0 }) && Near(p[3], math::Vec3{ 3, 1, 0 }));
+        // Nothing near: it closes all the way.
+        Xform box;
+        const math::Vec3 lo{ -1, -1, -1 }, hi{ 1, 1, 1 };
+        box.t = { 0, 0, 50 };
+        CHECK(Near(CurlToTouch(c, ShapeOf(box, lo, hi, 0), 0.5f, 1), 1));
+        // A thing in the curl, a slab above the finger at y 2 and up: it stops short, clear at what it says and touching a step on.
+        const math::Vec3 slabLo{ 0, 2, -1 }, slabHi{ 20, 10, 1 };
+        box.t = {};
+        const float stop = CurlToTouch(c, ShapeOf(box, slabLo, slabHi, 0), 0.5f, 1);
+        CHECK(stop > 0 && stop < 1);
+        const auto gap = [&](float a_curl) {
+            const auto q = FingerPoints(c, a_curl);
+            float least = 1e9f;
+            for (int k = 0; k < 3; ++k) least = std::min(least, SegmentBoxGap(q[k], q[k + 1], box.r, box.t, box.s, slabLo, slabHi, 5));
+            return least;
+        };
+        CHECK(gap(stop) > 0.5f && gap(stop + 1.0f / 24) <= 0.5f);
+        // A thicker thing, nearer: it stops sooner.
+        CHECK(CurlToTouch(c, ShapeOf(box, math::Vec3{ 0, 1, -1 }, slabHi, 0), 0.5f, 1) < stop);
+        // All of it in the box when open: it closes as if nothing were held.
+        CHECK(Near(CurlToTouch(c, ShapeOf(box, math::Vec3{ 0, -1, -1 }, slabHi, 0), 0.5f, 1), 1));
+        // Only the first two bones in it (x 4 to 9): those say nothing, and the tip stops where it comes into the box.
+        const float tipStop = CurlToTouch(c, ShapeOf(box, math::Vec3{ 4, -1, -1 }, math::Vec3{ 9, 3, 1 }, 0), 0.5f, 1);
+        CHECK(tipStop > 0 && tipStop < 1);
+        const auto tip = [&](float a_curl) { const auto q = FingerPoints(c, a_curl); return SegmentBoxGap(q[2], q[3], box.r, box.t, box.s, math::Vec3{ 4, -1, -1 }, math::Vec3{ 9, 3, 1 }, 5); };
+        CHECK(tip(tipStop) > 0.5f && tip(tipStop + 1.0f / 24) <= 0.5f);
+        // The box turned and scaled as a model's can be: the slab's half as big, on a frame turned 90 degrees about x, so its y is z.
+        box.r = math::FromColumns({ 1, 0, 0 }, { 0, 0, 1 }, { 0, -1, 0 });
+        box.s = 2;
+        CHECK(Near(CurlToTouch(c, ShapeOf(box, math::Vec3{ 0, -0.5f, 1 }, math::Vec3{ 10, 0.5f, 5 }, 0), 0.5f, 1), 1));   // y -10 to -2, the side it doesn't close to: never met
+
+        // Two segments: crossing apart, parallel, and end to end.
+        CHECK(Near(SegmentGap({ -5, 0, 0 }, { 5, 0, 0 }, { 0, -5, 3 }, { 0, 5, 3 }), 3));
+        CHECK(Near(SegmentGap({ 0, 0, 0 }, { 10, 0, 0 }, { 2, 4, 0 }, { 8, 4, 0 }), 4));
+        CHECK(Near(SegmentGap({ 0, 0, 0 }, { 10, 0, 0 }, { 13, 4, 0 }, { 20, 4, 0 }), 5));
+        // A can, 8 across and 21 long, its long side along z, its middle at (6, 6): round, a capsule of radius 4 from z 4 to z 17.
+        box = {};
+        const math::Vec3 canLo{ 2, 2, 0 }, canHi{ 10, 10, 21 };
+        const HeldShape can = ShapeOf(box, canLo, canHi, 0.2f);
+        CHECK(can.round && Near(can.radius, 4) && Near(can.a, math::Vec3{ 6, 6, 4 }) && Near(can.b, math::Vec3{ 6, 6, 17 }));
+        CHECK(ShapeOf(box, canLo, math::Vec3{ 11, 10, 21 }, 0.2f).round && !ShapeOf(box, canLo, math::Vec3{ 12, 10, 21 }, 0.2f).round);   // 9 by 8 is; 10 by 8 isn't
+        CHECK(!ShapeOf(box, canLo, canHi, 0).round);
+        // The finger closes further round the can than round its box, whose corner it meets first, and stops clear of the can.
+        const math::Vec3 lowLo{ 2, 2, -10 }, lowHi{ 10, 10, 11 };   // the same can, its middle level with the finger
+        const float onBox = CurlToTouch(c, ShapeOf(box, lowLo, lowHi, 0), 0.5f, 1), onCan = CurlToTouch(c, ShapeOf(box, lowLo, lowHi, 0.2f), 0.5f, 1);
+        CHECK(onBox > 0 && onCan > onBox && onCan < 1);
+        const HeldShape low = ShapeOf(box, lowLo, lowHi, 0.2f);
+        const auto clear = [&](float a_curl) { const auto q = FingerPoints(c, a_curl); float g = 1e9f; for (int k = 0; k < 3; ++k) g = std::min(g, ShapeGap(low, q[k], q[k + 1])); return g; };
+        CHECK(clear(onCan) > 0.5f && clear(onCan + 1.0f / 24) <= 0.5f);
+    }
+
+    void Seat()
+    {
+        // The palm faces the bone's -y, both hands, a little toward the thumb's side: FRIK's closed index finger, measured in the table.
+        const math::Vec3 right = PalmNormal(1), left = PalmNormal(0);
+        CHECK(Near(right, math::Vec3{ 0, -0.99916f, -0.04096f }, 1e-4f) && Near(left, math::Vec3{ 0, -0.99916f, 0.04096f }, 1e-4f));
+        // A can (8 by 8 by 21) through the hand, its axis along z at x 6 in the bone's plane, seated 1.5 in front of -y: it moves 5.5.
+        Xform box;
+        box.t = { 6, 0, -10 };
+        const math::Vec3 lo{ -4, -4, 0 }, hi{ 4, 4, 21 };
+        CHECK(Near(SeatDepth(box, lo, hi, math::Vec3{ 0, -1, 0 }, 1.5f), 5.5f));
+        // Already well in front: not drawn in.
+        box.t = { 6, -20, -10 };
+        CHECK(SeatDepth(box, lo, hi, math::Vec3{ 0, -1, 0 }, 1.5f) == 0);
+        // Turned and scaled as a model can be: the box's z along the hand's -y at half size, so it reaches y -1 to 9.5, and moves 11.
+        box.r = math::FromColumns({ 1, 0, 0 }, { 0, 0, 1 }, { 0, -1, 0 });
+        box.t = { 6, 9.5f, 0 };
+        box.s = 0.5f;
+        CHECK(Near(SeatDepth(box, lo, hi, math::Vec3{ 0, -1, 0 }, 1.5f), 11));
+    }
+
     void Throw()
     {
         Recent r;
@@ -281,6 +365,8 @@ int main()
     Present();
     Mouth();
     Aid();
+    Fingers();
+    Seat();
     Lost();
     Heavy();
     Filters();

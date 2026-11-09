@@ -1,6 +1,7 @@
 // GrabLogic.h - a loose thing held in the hand: where it belongs, how fast it has to go, and how it leaves. See HANDOFF, "Grabbing".
 #pragma once
 #include "HandLogic.h"
+#include "HandPoseData.h"
 #include "PhysicsLogic.h"
 
 #include <algorithm>
@@ -222,6 +223,127 @@ namespace ngvr::grab
         if (math::Length(in) < 1e-4f || math::Length(a_long) < 1e-6f) return 0;
         const float c = std::fabs(math::Dot(math::Normalized(a_long), math::Normalized(in)));
         return std::acos(std::min(c, 1.0f)) * 57.29578f;
+    }
+
+    // [Grab] bPullSeats: the way the hand's palm faces, in its bone's frame: the way its fingers close. From the open and closed hand
+    // (HandPoseData.h), the index finger's first bone, closed, with its part along the hand taken out.
+    inline math::Vec3 PalmNormal(int a_side)
+    {
+        const auto& rows = hands::kFingerPoses[a_side == 0 ? 0 : 1][1][0].closed;   // its first row is where the bone's x goes, as PoseFingers reads it
+        return math::Normalized(math::Vec3{ 0, rows[1], rows[2] });
+    }
+
+    // How far a box (bounds a_min to a_max on a_box, in the hand's frame) has to move along a_normal for all of it to be a_clear in front of
+    // the hand's bone that way. 0 if it already is: it's never drawn in.
+    inline float SeatDepth(const Xform& a_box, const math::Vec3& a_min, const math::Vec3& a_max, const math::Vec3& a_normal, float a_clear)
+    {
+        float least = 1e30f;
+        for (int i = 0; i < 8; ++i) {
+            const math::Vec3 corner{ (i & 1) ? a_max.x : a_min.x, (i & 2) ? a_max.y : a_min.y, (i & 4) ? a_max.z : a_min.z };
+            least = std::min(least, math::Dot(Apply(a_box, corner), a_normal));
+        }
+        return std::max(0.0f, a_clear - least);
+    }
+
+    // [Grab] bFingersClose: one finger as the hand's bones have it. Its three joints' places, each in the one before and the first in the
+    // hand, their open and closed turns (HandPoseData.h's, as PoseFingers blends them), and how far its tip is past the last joint, along x.
+    struct FingerChain
+    {
+        math::Vec3 at[3];
+        math::Quat open[3], closed[3];
+        float      tip = 2;
+    };
+
+    // The finger's three joints and its tip in the hand's frame, a_curl of the way from open (0) to closed (1).
+    inline std::array<math::Vec3, 4> FingerPoints(const FingerChain& a_c, float a_curl)
+    {
+        std::array<math::Vec3, 4> out{};
+        Xform x;
+        for (int j = 0; j < 3; ++j) {
+            Xform local;
+            local.r = math::MatOf(math::Slerp(a_c.open[j], a_c.closed[j], a_curl));
+            local.t = a_c.at[j];
+            x = Compose(x, local);
+            out[j] = x.t;
+        }
+        out[3] = Apply(x, math::Vec3{ a_c.tip, 0, 0 });
+        return out;
+    }
+
+    // The least distance between two segments, a_a0 to a_a1 and a_b0 to a_b1.
+    inline float SegmentGap(const math::Vec3& a_a0, const math::Vec3& a_a1, const math::Vec3& a_b0, const math::Vec3& a_b1)
+    {
+        const math::Vec3 d1 = math::Sub(a_a1, a_a0), d2 = math::Sub(a_b1, a_b0), r = math::Sub(a_a0, a_b0);
+        const float a = math::Dot(d1, d1), e = math::Dot(d2, d2), f = math::Dot(d2, r);
+        float s = 0, t = 0;
+        if (a <= 1e-8f && e <= 1e-8f) return math::Length(r);
+        if (a <= 1e-8f) t = std::clamp(f / e, 0.0f, 1.0f);
+        else {
+            const float c = math::Dot(d1, r);
+            if (e <= 1e-8f) s = std::clamp(-c / a, 0.0f, 1.0f);
+            else {
+                const float b = math::Dot(d1, d2), denom = a * e - b * b;
+                s = denom > 1e-8f ? std::clamp((b * f - c * e) / denom, 0.0f, 1.0f) : 0.0f;
+                t = (b * s + f) / e;
+                if (t < 0) { t = 0; s = std::clamp(-c / a, 0.0f, 1.0f); }
+                else if (t > 1) { t = 1; s = std::clamp((b - c) / a, 0.0f, 1.0f); }
+            }
+        }
+        return math::Length(math::Sub(math::Add(a_a0, math::Scale(d1, s)), math::Add(a_b0, math::Scale(d2, t))));
+    }
+
+    // What a held thing's fingers close on, in the hand's frame: its bounds, or, when its two short sides are within a_roundWithin of each
+    // other (a can, a bottle, a syringe), a capsule along its long side as round as the wider of them, which a box's corners would hold the
+    // fingers off.
+    struct HeldShape
+    {
+        Xform      box;
+        math::Vec3 lo, hi;
+        bool       round = false;
+        math::Vec3 a, b;
+        float      radius = 0;
+    };
+    inline HeldShape ShapeOf(const Xform& a_box, const math::Vec3& a_min, const math::Vec3& a_max, float a_roundWithin)
+    {
+        HeldShape out{ a_box, a_min, a_max };
+        const float e[3]{ a_max.x - a_min.x, a_max.y - a_min.y, a_max.z - a_min.z };
+        float ratio = 0;
+        const int longest = LongSide(a_min, a_max, ratio);
+        const float s1 = e[(longest + 1) % 3], s2 = e[(longest + 2) % 3];
+        if (a_roundWithin <= 0 || std::min(s1, s2) <= 1e-4f || std::max(s1, s2) > std::min(s1, s2) * (1 + a_roundWithin)) return out;
+        out.round = true;
+        out.radius = std::max(s1, s2) * 0.5f * a_box.s;
+        const float half = std::max(e[longest] * 0.5f * a_box.s - out.radius, 0.0f);
+        const math::Vec3 middle = Apply(a_box, math::Scale(math::Add(a_min, a_max), 0.5f));
+        const math::Vec3 along = math::Normalized(math::Column(a_box.r, longest));
+        out.a = math::Sub(middle, math::Scale(along, half));
+        out.b = math::Add(middle, math::Scale(along, half));
+        return out;
+    }
+
+    // How far a segment is from the shape.
+    inline float ShapeGap(const HeldShape& a_shape, const math::Vec3& a_p0, const math::Vec3& a_p1)
+    {
+        if (a_shape.round) return SegmentGap(a_p0, a_p1, a_shape.a, a_shape.b) - a_shape.radius;
+        return SegmentBoxGap(a_p0, a_p1, a_shape.box.r, a_shape.box.t, a_shape.box.s, a_shape.lo, a_shape.hi, 5);
+    }
+
+    // How far the finger closes before its bones, a_radius round, touch the shape: the last of a_steps curls from 0 to a_most that's
+    // clear, or a_most if none touches. A bone already in it when the finger's open says nothing, as it can't be moved out of it; with all
+    // three in, the finger closes all the way, as it would with nothing held.
+    inline float CurlToTouch(const FingerChain& a_c, const HeldShape& a_shape, float a_radius, float a_most, int a_steps = 24)
+    {
+        const auto touches = [&](const std::array<math::Vec3, 4>& a_p, int a_k) { return ShapeGap(a_shape, a_p[a_k], a_p[a_k + 1]) <= a_radius; };
+        const auto open = FingerPoints(a_c, 0);
+        const bool in[3]{ touches(open, 0), touches(open, 1), touches(open, 2) };
+        if (in[0] && in[1] && in[2]) return a_most;
+        const int n = std::max(a_steps, 1);
+        for (int i = 1; i <= n; ++i) {
+            const auto p = FingerPoints(a_c, a_most * static_cast<float>(i) / static_cast<float>(n));
+            for (int k = 0; k < 3; ++k)
+                if (!in[k] && touches(p, k)) return a_most * static_cast<float>(i - 1) / static_cast<float>(n);
+        }
+        return a_most;
     }
 
     // In a place long enough: the time builds while a_in, and starts again when not.

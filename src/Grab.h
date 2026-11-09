@@ -4,7 +4,7 @@
 
 #include <string>
 
-namespace ngvr::hands { struct Grip; }
+namespace ngvr::hands { struct Grip; struct Xform; }
 
 namespace ngvr::grab
 {
@@ -20,6 +20,10 @@ namespace ngvr::grab
     // [Grab] bTriggerEquips: this hand's trigger is taken, by a weapon or armour it holds, or by a press that just equipped one and is
     // still down. Any thread. The game doesn't get the trigger then.
     bool OwnsTrigger(int a_side);
+
+    // [Grab] bFingersClose: the bounds of what this hand holds (a_min to a_max on a_box), in the hand's frame as hands::WorldHand has it, in
+    // units, from the hold it's meant to be in. Any thread. False when it holds nothing, or with bFingersClose off.
+    bool FingerBox(int a_side, hands::Xform& a_box, math::Vec3& a_min, math::Vec3& a_max);
 
     // This hand holds something now. On the game's update thread.
     bool Holding(int a_side);

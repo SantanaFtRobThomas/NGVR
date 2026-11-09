@@ -30,6 +30,7 @@
 #include "Config.h"
 #include "HandLogic.h"
 #include "HandPoseData.h"
+#include "GrabLogic.h"
 #include "ReloadLogic.h"
 #include "ConfigLogic.h"
 
@@ -398,11 +399,52 @@ namespace ngvr::hands
             if (posed != s_posed[a_side] && s.reloadLog)
                 REX::INFO("hands: the {} hand's fingers {}", a_side == 1 ? "right" : "left", posed ? "from " + savedKey : std::string{ "from its controller" });
             s_posed[a_side] = posed;
+            // [Grab] bFingersClose: or each finger, the thumb too, closed till it meets the bounds of the loose thing the hand holds, grip or no.
+            Xform box;
+            m::Vec3 boxLo, boxHi;
+            const bool closing = !holdingHere && grab::FingerBox(a_side, box, boxLo, boxHi);
+            float touch[5]{ 1, 1, 1, 1, 1 };
+            grab::HeldShape shape;
+            const Xform boxInHand = box;   // in units, in the hand's frame, for the log
+            if (closing) {
+                const Xform handBone = WorldOf(a_tree, a_bones.arm[a_side].hand);
+                if (handBone.s > 1e-4f) { box.t = m::Scale(box.t, 1.0f / handBone.s); box.s /= handBone.s; }   // the fingers' places are in the bone's units
+                shape = grab::ShapeOf(box, boxLo, boxHi, s.grabFingersRoundWithin);
+                for (int f = 0; f < 5; ++f) {
+                    grab::FingerChain chain;
+                    chain.tip = s.grabFingerTip;
+                    bool bones = true;
+                    for (int j = 0; j < 3 && bones; ++j) {
+                        const int bone = a_bones.finger[a_side][f][j];
+                        bones = bone >= 0;
+                        if (!bones) break;
+                        chain.at[j] = LocalOf(a_tree, bone).t;
+                        chain.open[j] = s_poses.joint[a_side][f][j].open;
+                        chain.closed[j] = s_poses.joint[a_side][f][j].closed;
+                    }
+                    if (bones) touch[f] = grab::CurlToTouch(chain, shape, s.grabFingerRadius, 1.0f);
+                }
+            }
+            static bool s_closing[2]{};
+            static int s_closingSaid[2]{};
+            if (closing != s_closing[a_side] && s.grabLog)
+                REX::INFO("hands: the {} hand's fingers {}", a_side == 1 ? "right" : "left", closing ? "close on what it holds" : "from its controller again");
+            s_closing[a_side] = closing;
+            if (closing && s.grabLog && s_closingSaid[a_side]++ % 90 == 0) {
+                const m::Vec3 middle = Apply(boxInHand, m::Scale(m::Add(boxLo, boxHi), 0.5f));
+                const m::Vec3 bx = m::Column(boxInHand.r, 0), by = m::Column(boxInHand.r, 1), bz = m::Column(boxInHand.r, 2);
+                REX::INFO("hands: the {} hand's fingers on what it holds, thumb to little: {:.2f} {:.2f} {:.2f} {:.2f} {:.2f}; on {}; its bounds ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f}) "
+                    "at ({:.1f} {:.1f} {:.1f}) in the hand, x ({:.2f} {:.2f} {:.2f}) y ({:.2f} {:.2f} {:.2f}) z ({:.2f} {:.2f} {:.2f}), scale {:.2f}; their middle at ({:.1f} {:.1f} {:.1f}) in the hand",
+                    a_side == 1 ? "right" : "left", touch[0], touch[1], touch[2], touch[3], touch[4], shape.round ? std::format("a rod {:.1f} round", shape.radius) : std::string("its box"),
+                    boxLo.x, boxLo.y, boxLo.z, boxHi.x, boxHi.y, boxHi.z, boxInHand.t.x, boxInHand.t.y, boxInHand.t.z, bx.x, bx.y, bx.z, by.x, by.y, by.z, bz.x, bz.y, bz.z, boxInHand.s,
+                    middle.x, middle.y, middle.z);
+            }
+            if (!closing) s_closingSaid[a_side] = 0;
             for (int f = 0; f < 5; ++f) {
                 const float fromController = std::max({ wanted[f], s.fingerRestCurl, f > 0 ? holding : 0.0f });
                 for (int j = 0; j < 3; ++j) {
                     float& curl = s_curl[a_side][f][j];
-                    curl = StepCurl(curl, posed ? JointCurl(saved, f, j) : fromController, s.fingerSeconds, a_dt);
+                    curl = StepCurl(curl, posed ? JointCurl(saved, f, j) : closing ? touch[f] : fromController, s.fingerSeconds, a_dt);
                     const int bone = a_bones.finger[a_side][f][j];
                     if (bone < 0) continue;
                     const auto& pose = s_poses.joint[a_side][f][j];
@@ -1402,6 +1444,8 @@ namespace ngvr::hands
             }
             static ArmIk s_ik[2];   // [Hands] bFrikArms, this place's own
             PoseArm(tree, arm, i, handAt, body, fold, nullptr, nullptr, &s_ik[i]);
+            g_targets.tracked[i] = true;   // before the fingers, which check the hand's bone against it
+            g_targets.hand[i] = handAt;
             // What's in the right hand has the fingers the animation gave it; left-handed, the fingers come from the controllers.
             if (s.fingers && !(gunHand && held && !s.leftHanded && !freeHand)) PoseFingers(tree, bones, i, hand, kickDt);
             if (onGun > 0 && !s.leftHanded) {
@@ -1425,8 +1469,6 @@ namespace ngvr::hands
                     REX::INFO("hands: two hands: the other hand {:.1f} units from its controller's place, {} the game's hold (weight {:.2f})",
                         m::Length(m::Sub(handAt.t, Compose(gunAt, HandOnGun(i)).t)), onGun > 0 ? "at" : "not at", onGun);
             }
-            g_targets.tracked[i] = true;
-            g_targets.hand[i] = handAt;
         }
         // Left-handed: the weapon's node, a child of the right hand bone, moved to the gun in the left. From where the right hand was put,
         // not where the bones last were, which the update below hasn't made yet; the right hand where it is, if it wasn't put.

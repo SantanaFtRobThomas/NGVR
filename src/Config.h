@@ -378,6 +378,12 @@ namespace ngvr
         float       grabAidTorsoRadiusCm = 17.0f;
         float       grabAidArmCm = 25.0f;         // the other forearm, a capsule this long back from its hand
         float       grabAidArmRadiusCm = 5.0f;
+        bool        grabPullSeats = false;        // a thing pulled, with no saved hold, sits in front of the palm instead of through it
+        float       grabSeatUnits = 1.5f;         // how far in front of the hand's bone its near side sits, the way the palm faces
+        bool        grabFingersClose = false;     // the holding hand's fingers close till they meet the held thing's bounds, whatever the controller says
+        float       grabFingerRadius = 0.6f;      // units: how thick a finger is taken to be, half across
+        float       grabFingerTip = 2.0f;         // units: how far a fingertip is past its last joint
+        float       grabFingersRoundWithin = 0.2f;// a thing whose two short sides are within this share of each other is round: a capsule, not its box
         int         grabScanFrames = 6;           // how often to look for something in reach
         bool        grabMarker = true;            // a dot on what a press would take
         float       grabMarkerDegrees = 0.6f;     // across, as the eye sees it
