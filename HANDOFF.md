@@ -989,6 +989,13 @@ With the scope on (`v81s1`) both eyes' world came out 6 to 10% brighter, the sam
 
 So with it held the eyes' world is as with the scope off, closer to `v81s0` than `v81s2` is. In both eyes the picture's in the eyepiece, the left eye shows the gun's own lens, and DLSS and borrowing leave the disc alone: it goes on after each eye's copy. The scope costs about 0.75 ms here against Sanctuary's 1.7, at the same 392x392. That the cave is cheaper to draw than the open town is likely why (inferred). In the headset, `fExitPupil`, `fPupilEdge` and `fEyeRelief` are the ones to tune.
 
+**The body in the scope** (`bHideBody`, off in the repo, on in the user's INI since 2026-11-09). The user's play test saw the Vault suit's sleeve and the hand through the Institute rifle's scope. The scope's render culls the first-person tree, but the body is the player's third-person 3D (`Get3D(false)`), and its left arm reaches along the gun in front of the eyepiece. `bHideBody` culls it for the scope's render too and puts its flag back after. `shots/work/scopebody.sh NAME HIDE` (env `INPUT` moves the left hand): the Hunting Rifle's 6x, the left forearm put across the objective (hand at 0.25 right, 0.10 down, 0.9 forward). `sbody1` to `sbody5` didn't show it: `sbody1` and `sbody7` quit before their stills, `sbody3` never drew the gun, and in `sbody4` and `sbody5` the arm wasn't on the scope's line (the objective is about 0.65 m out).
+
+| Run | bHideBody | The scope's picture at 24 s |
+|---|---|---|
+| `sbody6` | 0 | the body's Pip-Boy across its bottom third |
+| `sbody8` | 1 | clear; the eyes still draw the arm |
+
 **What a third render costs: the renderer's own dynamic resolution** (`[Debug] fDynamicResTest`, `iDynamicResTestMode`, off). `BSGraphics::RenderTargetManager` keeps a width and a height ratio at +0xFB8 and +0xFBC. Two sources: CommonLibF4's `GetDynamicResolutionOffsets` for NG and AE, and `UpdateDynamicResolution` (ID 2277195, 0x141839ed0) writing 1.0 to both and setting +0xFE5 when either isn't 1. The game's code reads the two ratios in 56 places. The test sets them around the left eye's render and puts them back.
 
 | Run | Eye size | Ratio a side | World L, GPU ms | Image L, ms | World R, ms | Picture |
@@ -1797,6 +1804,15 @@ Unit-tested only: an empty magazine dropping at once, the left-handed `bEjectSwa
 
 NVVR has one more way to work a bolt that NGVR hasn't: with the left hand on the fore-end, the right grip at the bolt hands the gun to the left hand and the right works the bolt (`[TwoHand] RightWorksAction`, on by default there; its `StepHandOff`, `HoldGivesWay`).
 
+- *Let go short of down* (`fBoltDropShare`, 0 in the repo, 0.3 in the user's INI since 2026-11-09). The user's play test let the Pipe Bolt-Action's handle go at 14 to 17 of its 90 degrees: it stayed open, as NVVR's does, and the trigger only clicked. Let go home (drawn out no more than 5% of the travel) and turned up no more than this share of the lift, the bolt drops shut, and if it had been drawn back it's worked. `StepBolt`'s `a_drop`, with tests. `shots/work/bd.sh NAME SHARE`: `be4`'s bolt path, let go at 21 of 40 (the learned lift), a shot at 31 s.
+
+| Run | Share | Result |
+|---|---|---|
+| `bd1` | 0.5 | not the case: the path turned the bolt fully down before letting go, so it was worked while held |
+| `bd2` | 0.6 | "bolt let go, turned 0 and back 0.0 cm: dropped shut (fBoltDropShare)", worked, chambered; the shot fired, 5 to 4 |
+| `bd3`, `bd4` | 0 | never drew the gun (the trigger at 17 s missed); `bd4` also loaded in 19 s and quit before the bolt |
+| `bd5` | 0 | let go at 21 of 40 and stayed there, the trigger held; the shot at 31 s didn't fire |
+
 **Rounds through the open bolt: the Pipe Bolt-Action** (`sBoltFedWeapons`, `sBoltFedGateNode`; 2026-11-07; needs `bSingleRounds` and `bWorkBolt`, both off in the repo, on in the user's INI). The game's reload (run `pm2`): the bolt opens, the casing comes out, rounds go in at the top of the open action ahead of the bolt, the bolt closes. NGVR now does the same by hand.
 
 - *The gun.* Under `P-Receiver`, on the gun's frame: `WeaponBolt` (-0.03 12.81 1.01) with `PipeRifleSpring` and `PipeRifleBolt`; `WeaponMagazine` (-0.04 16.79 1.02), the cartridge in the chamber, whose `WeaponMagazineChild1` holds `PipeRifleBullet:0` and which the fire animation flings out as the casing about 0.7 s after a shot; `WeaponExtra1` the firing pin; `WeaponExtra2` the hammer, which is why `sGateNode` can't serve; `WeaponOptics1` the box magazine's shapes. There's no lever.
@@ -1946,6 +1962,16 @@ NVVR has one more way to work a bolt that NGVR hasn't: with the left hand on the
 
 *The missed first pull.* Of 82 runs in `shots/dumps` with a pull at 19 s and a shot, 9 fired first at a later pull: `bx1`, `bx2`, `bx6`, `ch3`, `ch5` (revolvers, before the hammer), `be4`, `rm1`, and `cm4`, `cm7`. On the pull's frame nothing is withheld and the game never starts the shot ("prepare launch" isn't logged). Two of five runs with the hammer missed (`cm6`, `cm8` and `cm10` fired at 19), against 7 of 79 without it and 5 of the revolver runs listed: consistent with the game's own miss, not proof the hammer has no part in it.
 
+**The thumb** (`bHammerFlick`, off in the repo, on in the user's INI since 2026-11-09). The user: the Western had to be fanned by the other hand while the .44 played the game's own cocking; "Make it so a grab + stick flick back on the gun hand flicks the hammer as well as fanning using the other hand", and the Pipe Revolver "also needs the cocking". With the hammer down, a round to fire and the breech shut, Reload publishes that the hammer can be thumbed (`HammerThumbable`, a timestamp that lapses after 200 ms so a skipped Update can't leave it set). Input then latches the gun hand's grip as the hammer's until it's let go: it's held back from the game (the user's `sRightGrip=Melee`, the gun's bash) and from the `bOffHandCarries` carry (`input::HammerHasGunGrip`). A flick down of the turning stick begun with that grip asks for the thumb (`ThumbHammerAsked`); the next Update cocks it (`ThumbHammer`, with tests), with the hammer's sound and a pulse in the gun hand. The flick is swallowed until the stick comes back, so it's never `sTurnStickDown` (Sneak). Only with the turning stick on the gun hand. The .44 (`fallout4.esm|0ce97d`) and the Pipe Revolver (`fallout4.esm|14831b`, its hammer `WeaponExtra1` too) are now on the default `sHammerWeapons` with the Western. `shots/work/hf.sh`: three shots, the grip at 21.5 s, the stick back at 21.8 and up at 22.1, the grip let go at 22.4, shots at 23.5 and 25.
+
+| Run | Gun | Result |
+|---|---|---|
+| `hf1` | Western | not the case: the first shot after the draw missed, so the hammer was still cocked at the flick |
+| `hf2` | Western | the grip the hammer's, "thumbed back by the gun hand", the 23.5 s shot fired, the 25 s one withheld; no sneak |
+| `hf3` | .44 | the same |
+| `hf4` | Pipe Revolver | the same |
+| `hf5` | Western, off | "a flick down presses sneak"; the hammer stayed down |
+
 **Not done.** On a revolver the whole load still falls, as the game's does. Shut with one round left and put away, the gun comes back empty: the count dropping from 1 can't be told from a shot. The hammer's learned fall isn't saved; each session's first shot of a gun uses `sHammerTurn`. No cock sound of the game's own was found in `Fallout4.esm`'s names, so it's the gun's bolt home sound.
 
 ### Laser sight (phase 6, `Sight.cpp`, `[Sight]`)
@@ -2046,6 +2072,8 @@ Each game-thread frame with a weapon drawn (`AfterUpdate`, after `physics::Updat
 The way in, from the Address Library and the decompile. `HitFrameHandler` (vtable 846835) queues command 9 (2231141, 2229201) on `ProcessLists`. The queue's executor 2229323, case 9 at +0x7BA, calls the hit frame 2231149, which finds its targets by reach and cone and calls **2231181 once per target, `(attacker, target, equip index, projectile or 0)`: the blow**. `LandBlow` calls that with our own target. `bNoNativeHit` hooks the call at 2229323+0x7BA and drops the player's hit frame; everyone else's goes on. The hook at 2231181+0x28B, on HitData's melee setup 2236845, scales `healthDamage`, `totalDamage` and `physicalDamage` by the swing's speed (`fDamageAtSlowest` to `fDamageAtFastest`) and writes the contact into `DamageImpactData`. `REL::THook` is a hook at a call only, so both are call sites.
 
 What a swing is: `Carried` moves last frame's line by the player's walking and by a change in `PlayYaw - PlayHeading` (the stick or a snap turn, which go round the camera; turning your head doesn't change it), and speed and rays go from there. A line measured afresh (`line.serial`) resets, or it counts as a swing: the rifle showed 124.9 m/s on that frame. The attack button is masked with a melee weapon drawn (`bTriggerSwings`), since it'd only play the game's swing and land nothing. The right grip still sends RB, which plays the game's bash and lands nothing.
+
+Bare fists (2026-11-09, the user's play test). With `bFists=1` the trigger still reached the game with bare fists out, so each press threw the game's punch too: its action points, whoosh and shake. Bare fists out (drawn, nothing in the weapon node, `hands::FistsOut`, logged as "bare fists out") are now masked as a melee weapon is, unless `bTriggerSwings=1`. `shots/work/fist.sh NAME SWINGS`: triggers at 17, 18.5 and 20 s, the grip (`sRightGrip=Melee`) at 22. `fist2` (1): the player's hit frame at 18.5 and 20 s. `fist4` (0): fists out at 17.1 s, no hit frame from the triggers, one from the grip's bash. `fist1` and `fist3` showed no hit frames but couldn't show the fists were out; that's why the log line was added.
 
 Proof, all with faked controllers and a brahmin (DR leaves 10.82 of the bat's 17.6). Fake input moves in steps, so a sweep has to be small steps to read a true speed: `tools/t/ml.sh`, `SPEEDS="metres a second:seconds ..."`, entries 8 ms apart. Past 128 KB of `sFakeInput` the shell refuses it.
 
