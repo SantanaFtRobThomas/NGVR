@@ -1850,11 +1850,11 @@ namespace ngvr::reload
             const float toBoltNow = m::Length(m::Sub(hands::Apply(boltHand, { s.reloadPalm, 0, 0 }), hands::Apply(gunFrame, m::Sub(parts.bolt.t, m::Vec3{ 0, g_bolt.pull, 0 }))));
             atBolt = toBoltNow <= s.reloadBoltReachCm * kUnitsPerCm && (g_gun.phase == Phase::In || g_gun.phase == Phase::Out);
             const float liftMax = std::fabs(motion.lift);
-            const BoltStep bolt = StepBolt(g_bolt, boltTake && atBolt, boltGrip, s_side * s_turned, -off.y, liftMax, motion.travel);
+            const BoltStep bolt = StepBolt(g_bolt, boltTake && atBolt, boltGrip, s_side * s_turned, -off.y, liftMax, motion.travel, 0.9f, s.reloadBoltDropShare);
             if (bolt.grabbed) { Pulse(carried ? 1 : 0, 0.5f); REX::INFO("reload: bolt taken by the {} hand, {:.1f} cm from it, on its {} side; turned {:.0f}, back {:.1f} cm", carried ? "gun's" : "other", toBoltNow / kUnitsPerCm, s_side > 0 ? "right" : "left", g_bolt.lift, g_bolt.pull / kUnitsPerCm); }
             if (boltPressed && !g_bolt.held && !atBolt && g_gun.phase == Phase::In && toBoltNow <= 2 * s.reloadBoltReachCm * kUnitsPerCm) REX::INFO("reload: the grip missed the bolt, {:.1f} cm from it", toBoltNow / kUnitsPerCm);
             if (bolt.back) { Play(g_sounds.boltOpen); Pulse(0, 0.7f); REX::INFO("reload: bolt back"); }
-            if (bolt.letGo) REX::INFO("reload: bolt let go, turned {:.0f} and back {:.1f} cm", g_bolt.lift, g_bolt.pull / kUnitsPerCm);
+            if (bolt.letGo) REX::INFO("reload: bolt let go, turned {:.0f} and back {:.1f} cm{}", g_bolt.lift, g_bolt.pull / kUnitsPerCm, bolt.dropped ? ": dropped shut (fBoltDropShare)" : "");
             if (bolt.worked) {
                 const int before = static_cast<int>(player->GetCurrentAmmoCount(index));
                 const Cocking c = Cocked(g_gun, before, s.reloadLoseDropped);

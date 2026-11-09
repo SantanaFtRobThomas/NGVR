@@ -704,6 +704,27 @@ int main() {
         StepBolt(b, false, true, -20, 4, 90, 6);
         CHECK(b.pull == 6 && b.back);
         CHECK(!StepBolt(b, false, true, std::nanf(""), 4, 90, 6).worked && b.pull == 6);
+
+        // fBoltDropShare: let go home a little short of down, it drops shut, and worked if it had been back; drawn out or turned up past
+        // the share, it stays; 0, it stays.
+        Bolt d;
+        StepBolt(d, true, true, 0, 0, 90, 6);
+        StepBolt(d, false, true, 15, 0, 90, 6);
+        BoltStep ds = StepBolt(d, false, false, 15, 0, 90, 6, 0.9f, 0.5f);
+        CHECK(ds.letGo && ds.dropped && !ds.worked && d.lift == 0 && BoltClosed(d, 90, 6));
+        Bolt e;
+        e.back = true; e.lift = 15;
+        ds = StepBolt(e, true, true, 15, 0, 90, 6);
+        ds = StepBolt(e, false, false, 15, 0, 90, 6, 0.9f, 0.5f);
+        CHECK(ds.dropped && ds.worked && !e.back && e.lift == 0);
+        Bolt f2;
+        f2.lift = 60;
+        StepBolt(f2, true, true, 60, 0, 90, 6);
+        CHECK(!StepBolt(f2, false, false, 60, 0, 90, 6, 0.9f, 0.5f).dropped && f2.lift == 60);
+        Bolt g2;
+        g2.lift = 15;
+        StepBolt(g2, true, true, 15, 0, 90, 6);
+        CHECK(!StepBolt(g2, false, false, 15, 0, 90, 6).dropped && g2.lift == 15);
     }
     {   // Each shot leaves it to be worked; worked it chambers the next; a fresh magazine in an emptied gun waits for it.
         const auto bolt = [](int count) { Frame f; f.weapon = 7; f.manual = true; f.cocking = true; f.count = count; f.carried = 50; f.capacity = 5; return f; };

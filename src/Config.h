@@ -281,6 +281,7 @@ namespace ngvr
         float       reloadBoltReachCm = 10;       // how near the bolt the left grip takes it
         float       reloadBoltLiftDegrees = 90;   // how far a bolt turns up, until the game's own animation has shown this gun's
         float       reloadBoltTravelCm = 8.9f;    // how far it comes back, likewise
+        float       reloadBoltDropShare = 0;      // let go home, turned up no more than this share of its lift, it drops shut; 0 = it stays
         float       reloadInsertCm = 11;          // how near the well a magazine seats
         float       reloadPalm = 6;               // units along the hand from the wrist
         float       reloadHeldLiftCm = 0;         // the magazine above the palm

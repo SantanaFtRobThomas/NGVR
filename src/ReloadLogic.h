@@ -354,9 +354,11 @@ inline bool TriggerWithheld(const Gun& g, int a_count, bool a_cocking) { return 
 // count from where the hand took hold, so a bolt left open is taken up again where it is. Worked once drawn back (a_share of the travel),
 // then home and turned down.
 struct Bolt { bool held = false, back = false; float lift = 0, pull = 0, angleAt = 0, alongAt = 0; };
-struct BoltStep { bool grabbed = false, back = false, worked = false, letGo = false; };
+struct BoltStep { bool grabbed = false, back = false, worked = false, letGo = false, dropped = false; };
 inline bool BoltClosed(const Bolt& b, float a_liftMax, float a_travel) { return b.pull <= 0.05f * a_travel && b.lift <= 0.1f * a_liftMax; }
-inline BoltStep StepBolt(Bolt& b, bool a_take, bool a_grip, float a_angle, float a_along, float a_liftMax, float a_travel, float a_share = 0.9f) {
+// a_drop ([Reload] fBoltDropShare): let go home and turned up no more than this share of the lift, it drops shut, and if it had been back
+// it's worked. 0: it stays where it's let go.
+inline BoltStep StepBolt(Bolt& b, bool a_take, bool a_grip, float a_angle, float a_along, float a_liftMax, float a_travel, float a_share = 0.9f, float a_drop = 0) {
     BoltStep out;
     if (!b.held) {
         if (!a_take || !a_grip) return out;
@@ -365,7 +367,16 @@ inline BoltStep StepBolt(Bolt& b, bool a_take, bool a_grip, float a_angle, float
         b.angleAt = a_angle - b.lift;
         b.alongAt = a_along - b.pull;
     }
-    if (!a_grip) { b.held = false; out.letGo = true; return out; }
+    if (!a_grip) {
+        b.held = false;
+        out.letGo = true;
+        if (a_drop > 0 && b.lift > 0 && b.pull <= 0.05f * a_travel && b.lift <= a_drop * a_liftMax) {
+            b.lift = 0;
+            out.dropped = true;
+            if (b.back) { b.back = false; out.worked = true; }
+        }
+        return out;
+    }
     if (!(a_liftMax > 0) || !(a_travel > 0) || !std::isfinite(a_angle) || !std::isfinite(a_along)) return out;
     // Back along the barrel it stays turned up; home it turns. Each measure follows the hand from where it took hold, and a hand past a
     // stop takes the stop with it, so coming back moves the bolt at once.
