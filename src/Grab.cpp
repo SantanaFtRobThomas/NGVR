@@ -255,6 +255,12 @@ namespace ngvr::grab
             bool                arc = false;     // pulled by a flick (iPullMode 2): along an arc from where it was, in Havok's metres
             m::Vec3             arcFrom;
             float               arcFor = 0, arcSeconds = 0, arcHeight = 0;
+            // A pulled thing's long side, in its own axes, when it has one; and with bPullPresents, its turn in the hand from as it was to
+            // presented, over pullSeconds of the pull.
+            bool                hasLong = false, presenting = false;
+            m::Vec3             longSide, inside;
+            m::Mat3             presentFrom, presentTo;
+            float               pullFor = 0, pullSeconds = 0;
             bool Any() const { return body != kNoBody; }
         };
 
@@ -459,6 +465,29 @@ namespace ngvr::grab
                     held.arcSeconds = ArcSeconds(distance, held.arcHeight, s.grabPullMostSpeed * kHavokPerUnit);
                     held.pullLeft += held.arcSeconds;   // the timeout counts from when the arc is flown
                 }
+                // Its long side, from its base form's bounds turned as its model is in the world, then into the body's own axes.
+                held.inside = inside;
+                const float span = m::Length(m::Sub(HeldAt(InHavok(a_hand), held.inHand).t, thing.t));
+                held.pullSeconds = held.arc ? held.arcSeconds : span / std::max(s.grabPullMostSpeed * kHavokPerUnit, 1e-3f);
+                auto* const base = a_what.ref->GetObjectReference();
+                auto* const model = a_what.ref->Get3D();
+                if (base && model) {
+                    const auto& b = base->boundData;
+                    float ratio = 0;
+                    const int side = LongSide({ b.boundMin.x * 1.0f, b.boundMin.y * 1.0f, b.boundMin.z * 1.0f }, { b.boundMax.x * 1.0f, b.boundMax.y * 1.0f, b.boundMax.z * 1.0f }, ratio);
+                    if (ratio >= s.grabPresentRatio) {
+                        const auto& axis = model->world.rotate.entry[side];   // the model's axis in the world (HANDOFF, "The skeleton")
+                        held.hasLong = true;
+                        held.longSide = m::Normalized(m::Mul(m::Transpose(thing.r), m::Vec3{ axis.x, axis.y, axis.z }));
+                        const m::Vec3 line = GripLine(a_side, s.grabPresentTilt);
+                        const float off = OffLine(m::Mul(held.inHand.r, held.longSide), line);
+                        held.presentFrom = held.inHand.r;
+                        held.presentTo = s.grabPullPresents ? Presented(held.inHand.r, held.longSide, line) : held.inHand.r;
+                        held.presenting = s.grabPullPresents;
+                        REX::INFO("grab: hand {} pulls a long thing, {:.1f} times its width along its {}: {:.1f} degrees off the grip line as it comes{}", a_side, ratio, "xyz"[side], off,
+                            s.grabPullPresents ? ", to be turned onto it" : "");
+                    }
+                }
             }
             REX::INFO("grab: hand {} {} {:08X}, base {:08X}, body {}, {:.1f} units from the hand, preset {} now {}, {:.2f} kg, filter {:#x} now {:#x}", a_side, a_what.pulled ? "pulls" : "took", a_what.ref->GetFormID(),
                 a_what.ref->GetObjectReference()->GetFormID(), a_what.body, a_what.gap, preset, PresetOf(motion), MassOf(motion), filter, ours);
@@ -494,13 +523,24 @@ namespace ngvr::grab
             }
             const auto& body = *BodyOf(a_world, held.body);
             const Xform now = XformOf(body);
+            // bPullPresents: turned on the way, from as it was in the hand to presented, its centre of mass kept at the palm.
+            if (held.pulling) held.pullFor += a_dt;
+            const auto present = [&](float a_share) {
+                const float e = a_share * a_share * (3 - 2 * a_share);
+                held.inHand.r = m::MatOf(m::Slerp(m::QuatOf(held.presentFrom), m::QuatOf(held.presentTo), e));
+                held.inHand.t = m::Sub(m::Vec3{ s.grabPalm * kHavokPerUnit, 0, 0 }, m::Mul(held.inHand.r, held.inside));
+            };
+            if (held.pulling && held.presenting) present(held.pullSeconds > 0 ? std::clamp(held.pullFor / held.pullSeconds, 0.0f, 1.0f) : 1.0f);
             const Xform wanted = HeldAt(InHavok(a_hand), held.inHand);
             const float distance = m::Length(m::Sub(wanted.t, now.t)) / kHavokPerUnit;
             if (held.pulling) {
                 held.pullLeft -= a_dt;
                 if (distance <= s.grabPullArrive) {
                     held.pulling = false;
-                    REX::INFO("grab: hand {} has body {} after {:.2f} s", a_side, held.body, s.grabPullSeconds + held.arcSeconds - held.pullLeft);
+                    if (held.presenting) { present(1.0f); held.presenting = false; }   // there before the turn was done: the rest at once
+                    std::string off;
+                    if (held.hasLong) off = std::format(", its long side {:.1f} degrees off the grip line", OffLine(m::Mul(now.r, held.longSide), m::Mul(InHavok(a_hand).r, GripLine(a_side, s.grabPresentTilt))));
+                    REX::INFO("grab: hand {} has body {} after {:.2f} s{}", a_side, held.body, s.grabPullSeconds + held.arcSeconds - held.pullLeft, off);
                 }
                 else if (held.pullLeft <= 0) {
                     REX::INFO("grab: hand {} gave up on body {}, still {:.0f} units away", a_side, held.body, distance);
@@ -542,10 +582,11 @@ namespace ngvr::grab
             if (s.grabLog) {
                 static int s_said = 0;
                 if (++s_said % 30 == 0) {
-                    REX::INFO("grab: hand {} wants ({:.1f} {:.1f} {:.1f}), body at ({:.1f} {:.1f} {:.1f}), {:.2f} units off at up to {:.0f} a second, ref at ({:.1f} {:.1f} {:.1f})", a_side,
+                    REX::INFO("grab: hand {} wants ({:.1f} {:.1f} {:.1f}), body at ({:.1f} {:.1f} {:.1f}), {:.2f} units off at up to {:.0f} a second, ref at ({:.1f} {:.1f} {:.1f}){}", a_side,
                         wanted.t.x / kHavokPerUnit, wanted.t.y / kHavokPerUnit, wanted.t.z / kHavokPerUnit, now.t.x / kHavokPerUnit, now.t.y / kHavokPerUnit, now.t.z / kHavokPerUnit, distance,
                         held.pulling ? s.grabPullMostSpeed : s.grabMostSpeed * share,
-                        ref->data.location.x, ref->data.location.y, ref->data.location.z);
+                        ref->data.location.x, ref->data.location.y, ref->data.location.z,
+                        held.hasLong ? std::format(", its long side {:.1f} degrees off the grip line", OffLine(m::Mul(now.r, held.longSide), m::Mul(InHavok(a_hand).r, GripLine(a_side, s.grabPresentTilt)))) : std::string{});
                 }
             }
         }

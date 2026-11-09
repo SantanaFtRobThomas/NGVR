@@ -357,6 +357,9 @@ namespace ngvr
         float       grabFlickSpeed = 1.2f;        // metres a second toward the head, for mode 2
         float       grabFlickSeconds = 0.1f;      // over this long
         float       grabPullArc = 0.25f;          // mode 2's arc: its height as a share of the distance; 0 is the straight line
+        bool        grabPullPresents = false;     // a long thing pulled turns on the way to lie along the hand's grip line
+        float       grabPresentRatio = 2.0f;      // long: its longest side this many times the next
+        float       grabPresentTilt = 0.0f;       // degrees the grip line leans from through the fist toward the fingers
         int         grabScanFrames = 6;           // how often to look for something in reach
         bool        grabMarker = true;            // a dot on what a press would take
         float       grabMarkerDegrees = 0.6f;     // across, as the eye sees it

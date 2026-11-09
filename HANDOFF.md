@@ -1418,6 +1418,17 @@ The pull goes in an arc: the servo is sent each frame to a point on a parabola f
 
 The still in `gflick1` at 15.5 s has the bear at the hand, with the forearm across the view: the flick leaves the hand 10 cm in front of the face. How hard a flick should be is for the headset.
 
+**A long thing turns to lie in the fist (`bPullPresents`, `fPresentLongRatio`, `fPresentTiltDegrees`; 2026-11-09; repo off).** The user asked for ROCK's pull presentation. ROCK's idea (its long-axis presentation, `bPullLongAxisPresentationEnabled`, GPL-3.0-only), none of its code, row in `docs/UPSTREAM.tsv`. On a pull, either mode, the thing's long side is found from its base form's bounds (`TESBoundObject::boundData`, `LongSide`): long when the longest side is at least `fPresentLongRatio` (2) times the next. That side, turned as the model is in the world (`NiMatrix3::entry[i]` is model axis i), goes into the body's own axes, so a body that sits off its model's axes still turns the right side. Its turn in the hand then goes from as it was to the least turn that lays the long side along the hand's grip line (`Presented`, `TurnOnto`), either end first. The grip line is the hand bone's z, through the fist, as a gun's grip runs (the gun's z is the hand's z in `HandOnGun`; `GripLine`), leaned `fPresentTiltDegrees` toward the fingers. The turn is spread over the pull's time with a smoothstep, its centre of mass kept at the palm. If it arrives first, the rest goes at once. The angle to the grip line, from Havok's own turn of the body, is on the arrival line and on `bLog`'s lines.
+
+`tools/t/gb.sh` with `ITEM=DEDED` (BottleEmptyWine01, 25 by 6 by 6 units, found in Fallout4.esm by its bounds), `REACH=1`, `fPullDegrees=25`, `iPullMode=1`, gc6's path, a still at 15 s:
+
+| Run | `bPullPresents` | Off the grip line: setting off, mid-flight, arrived, held |  The still |
+|---|---|---|---|
+| `prs1` | 1 | 43.8, 5.6, 0.4, then 0.0 in every line after | the bottle leans forward through the fist, neck away |
+| `prs2` | 0 | 43.8, 43.8, 43.8, 43.8 | the bottle stands as it stood on the ground, mouth up |
+
+Not done: ROCK also rolls a held thing's face to the palm and tilts its line 15 degrees by default; the tilt is here, at 0 until the headset says. Not tried on the left hand, whose grip line is its bone's -z. Not seen in the headset.
+
 **Not done.** The marker's a dot, not an outline. The game's own highlight, which VATS and the workbench use, would need its functions found in this version; ROCK's addresses for it are FO4VR's. That work is shared with base building's outlines, so it waits for them. Nothing's been put away that's owned, so stealing that way is untested. Hands don't shape to what they hold. Nothing here changes what's picked up by activating. Bodies, dead or alive, can't be taken. Only the first collision body is driven, so a thing made of several would trail the rest.
 
 ### Manual reloads (phase 7, `Reload.cpp`, `ReloadLogic.h`, `[Reload]`, `tools/t/rl.sh`, `rlp.sh`)

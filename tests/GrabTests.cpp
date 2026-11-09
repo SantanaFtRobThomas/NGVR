@@ -129,6 +129,38 @@ namespace
         CHECK(Near(ArcSeconds(100, 25, 0), 0));
     }
 
+    void Present()
+    {
+        // The long side of a box, and how many times the next it is: a wine bottle's bounds.
+        float ratio = 0;
+        CHECK(LongSide({ -3, -3, 0 }, { 3, 3, 25 }, ratio) == 2 && Near(ratio, 25.0f / 6));
+        CHECK(LongSide({ -50, -1, -2 }, { 50, 1, 2 }, ratio) == 0 && Near(ratio, 25));
+        CHECK(LongSide({ 0, 0, 0 }, { 4, 4, 4 }, ratio) == 0 && Near(ratio, 1));   // a cube: no long side to speak of
+        CHECK(LongSide({ 0, 0, 0 }, { 0, 7, 0 }, ratio) == 1 && ratio > 1e6f);      // a stick with no thickness
+
+        // The least turn onto a line, either way along it.
+        const math::Vec3 z{ 0, 0, 1 };
+        CHECK(Near(math::Mul(TurnOnto({ 1, 0, 0 }, z), math::Vec3{ 1, 0, 0 }), z));
+        CHECK(Near(math::Mul(TurnOnto({ 0, 0, -1 }, z), math::Vec3{ 0, 0, -1 }), math::Vec3{ 0, 0, -1 }));   // already on it, backwards: no turn
+        CHECK(Near(math::Mul(TurnOnto({ 0.1f, 0, -1 }, z), math::Vec3{ 0, 1, 0 }), math::Vec3{ 0, 1, 0 }));  // nearer backwards: a small turn, about y
+        const math::Mat3 r = TurnOnto({ 1, 1, 0 }, { 0, 1, 1 });
+        CHECK(Near(math::Mul(r, math::Normalized({ 1, 1, 0 })), math::Normalized({ 0, 1, 1 })));
+        CHECK(Near(math::Dot(math::Column(r, 0), math::Column(r, 1)), 0) && Near(math::Length(math::Column(r, 2)), 1));   // still a rotation
+
+        // The grip line: through the fist, z; the left bone's z is the other way; tilted toward the fingers.
+        CHECK(Near(GripLine(1, 0), math::Vec3{ 0, 0, 1 }) && Near(GripLine(0, 0), math::Vec3{ 0, 0, -1 }));
+        CHECK(Near(GripLine(1, 90), math::Vec3{ 1, 0, 0 }) && Near(GripLine(0, 90), math::Vec3{ 1, 0, 0 }));
+
+        // A bottle along the hand (its z on the hand's x) is turned to lie along the grip line; turned already, it's left.
+        const math::Mat3 along = math::FromColumns({ 0, 1, 0 }, { 0, 0, 1 }, { 1, 0, 0 });   // its z is the hand's x
+        const math::Mat3 shown = Presented(along, { 0, 0, 1 }, GripLine(1, 0));
+        CHECK(Near(OffLine(math::Mul(along, math::Vec3{ 0, 0, 1 }), GripLine(1, 0)), 90));
+        CHECK(Near(OffLine(math::Mul(shown, math::Vec3{ 0, 0, 1 }), GripLine(1, 0)), 0, 0.01f));
+        const math::Mat3 again = Presented(shown, { 0, 0, 1 }, GripLine(1, 0));
+        for (int c = 0; c < 3; ++c) CHECK(Near(math::Column(again, c), math::Column(shown, c)));
+        CHECK(Near(OffLine({ 0, 1, 1 }, { 0, 0, -1 }), 45, 0.01f));
+    }
+
     void Throw()
     {
         Recent r;
@@ -202,6 +234,7 @@ int main()
     Throw();
     Flick();
     Arc();
+    Present();
     Lost();
     Heavy();
     Filters();

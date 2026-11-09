@@ -95,6 +95,56 @@ namespace ngvr::grab
         return at;
     }
 
+    // [Grab] bPullPresents: a long thing pulled to the hand turns on the way to lie along the hand's grip line, as a gun's grip does: through
+    // the fist, the hand bone's z (the gun's z in Hands.cpp's HandOnGun). ROCK's long-axis presentation (GPL-3.0-only) is the idea; none of
+    // its code. Which side of a box (a base form's bounds) is longest, 0 x, 1 y, 2 z, and how many times the next longest it is.
+    inline int LongSide(const math::Vec3& a_min, const math::Vec3& a_max, float& a_ratio)
+    {
+        const float e[3]{ a_max.x - a_min.x, a_max.y - a_min.y, a_max.z - a_min.z };
+        const int longest = e[0] >= e[1] && e[0] >= e[2] ? 0 : e[1] >= e[2] ? 1 : 2;
+        const float next = std::max(e[(longest + 1) % 3], e[(longest + 2) % 3]);
+        a_ratio = next > 1e-4f ? e[longest] / next : (e[longest] > 1e-4f ? 1e9f : 1.0f);
+        return longest;
+    }
+
+    // The least turn that lays a_from along the line of a_to, either way along it, whichever is nearer: a long thing has no ends to tell apart.
+    inline math::Mat3 TurnOnto(const math::Vec3& a_from, const math::Vec3& a_to)
+    {
+        const math::Vec3 f = math::Normalized(a_from);
+        math::Vec3 t = math::Normalized(a_to);
+        if (math::Dot(f, t) < 0) t = math::Scale(t, -1);
+        const math::Vec3 axis = math::Cross(f, t);
+        const float s = math::Length(axis), c = math::Dot(f, t);
+        if (s < 1e-6f) return math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 });
+        const math::Vec3 u = math::Scale(axis, 1.0f / s);
+        const auto turn = [&](const math::Vec3& v) {   // Rodrigues
+            return math::Add(math::Add(math::Scale(v, c), math::Scale(math::Cross(u, v), s)), math::Scale(u, math::Dot(u, v) * (1 - c)));
+        };
+        return math::FromColumns(turn({ 1, 0, 0 }), turn({ 0, 1, 0 }), turn({ 0, 0, 1 }));
+    }
+
+    // The hand's grip line, in its bone's axes: z, through the fist, tilted a_tiltDegrees toward the fingers (x). The left hand's bone has
+    // its z the other way (SideLogic.h's MirrorHandOnGun), so its line leans the same way in the world.
+    inline math::Vec3 GripLine(int a_side, float a_tiltDegrees)
+    {
+        const float t = a_tiltDegrees * 0.017453292f;
+        return { std::sin(t), 0.0f, a_side == 0 ? -std::cos(t) : std::cos(t) };
+    }
+
+    // How a held thing's turn in the hand (a_inHand, its axes in the hand's) becomes presented: turned the least that lays its long side
+    // (a_longInThing, in its own axes) along the grip line.
+    inline math::Mat3 Presented(const math::Mat3& a_inHand, const math::Vec3& a_longInThing, const math::Vec3& a_gripLine)
+    {
+        return math::Mul(TurnOnto(math::Mul(a_inHand, a_longInThing), a_gripLine), a_inHand);
+    }
+
+    // The angle between a long side and the grip line, either way along it, in degrees: 0 is presented.
+    inline float OffLine(const math::Vec3& a_long, const math::Vec3& a_line)
+    {
+        const float c = std::fabs(math::Dot(math::Normalized(a_long), math::Normalized(a_line)));
+        return std::acos(std::min(c, 1.0f)) * 57.29578f;
+    }
+
     // How long that arc takes at a_speed: its length, near enough for a parabola no higher than its span, over the speed.
     inline float ArcSeconds(float a_distance, float a_height, float a_speed)
     {
