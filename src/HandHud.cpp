@@ -267,6 +267,13 @@ namespace ngvr::handhud
         }
     }
 
+    bool ElementShowing(const std::string& a_menu, const std::string& a_element)
+    {
+        Movies movies;
+        auto* movie = movies.Of(a_menu).movie;
+        return movie && Showing(movie, a_element);
+    }
+
     void Update()
     {
         const auto& s = GetSettings();

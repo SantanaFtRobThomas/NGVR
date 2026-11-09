@@ -6,6 +6,7 @@
 #include "MathLogic.h"
 #include "Panel.h"
 #include "Grab.h"
+#include "HandHud.h"
 #include "Reload.h"
 #include "Hands.h"
 #include "InputLogic.h"
@@ -198,6 +199,24 @@ namespace ngvr
             s_downWas = s_flick.down;
             input::Flick flick = s_flick;
             if (s_flickThumbs) flick.down = false;
+            // [Input] bFlickScrollsLoot: while the HUD's quick container (the loot list of what's looked at) shows, a flick up or down is the
+            // pad's d-pad up or down, which steps its list, instead of sTurnStickUp or sTurnStickDown. The UI thread looks, once a frame.
+            static std::atomic<bool> s_loot{ false }, s_lootAsked{ false };
+            if (s.flickScrollsLoot && !paused && !s_lootAsked.exchange(true)) {
+                if (auto* task = F4SE::GetTaskInterface()) task->AddUITask([] { s_loot = handhud::ElementShowing("HUDMenu", "CenterGroup_mc.QuickContainerWidget_mc"); s_lootAsked = false; });
+                else s_lootAsked = false;
+            }
+            const bool lootScrolls = s.flickScrollsLoot && !paused && s_loot;
+            static bool s_saidLoot = false;
+            if (lootScrolls != s_saidLoot) {
+                REX::INFO("input: the loot list {}", lootScrolls ? "shows: a flick up or down steps it" : "has gone: flicks press their buttons again");
+                s_saidLoot = lootScrolls;
+            }
+            if (lootScrolls) {
+                if (flick.up) press(kDpadUp);
+                if (flick.down) press(kDpadDown);
+                flick = {};
+            }
             static input::Flick s_said;
             static bool s_saidThumb = false;
             if (s_flickThumbs != s_saidThumb) {

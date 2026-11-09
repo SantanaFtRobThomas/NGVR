@@ -602,6 +602,17 @@ Measured on the fake headset with the double-barrel (92217, shells 1F673), at ni
 
 The user: the Fat Man "still can't draw from over the shoulder". The take worked (`fm2`: "took a round"), but nothing was drawn in the hand (`fm3`, the left hand brought in front of the eyes). The ammo model's copy hung on the gate node, `WeaponMagazineChild2`, which the game hides once the Fat Man has fired, and a child of a hidden node isn't drawn whatever its own flag. The copy now hangs on the gun's root, placed where the gate is, so the measures and the rest place are the same. Its collision objects are also taken off (the nuke's model has one; the copy is only drawn). With the reload log on, the held round's place against the hand is logged every 90 frames. `fm4` to `fm9` were spent on a bug of my own in that log (it split an if from its else, so a held round was placed as a falling one, at the player's place negated); `fm10` has the nuke in the hand, held at the hand every frame. Run with `shots/work/cellprobe.sh` (`FIRE=1`, `PATHS` with a shot at 20 and the hand brought in at 22.5, `DUMP=23.3`, `BASEINI=shots/work/userbase-cell.ini`). Not run: the Missile Launcher and the other ammo-model guns since this change.
 
+### The loot list steps by a flick (`[Input] bFlickScrollsLoot`, off)
+
+The user: the loot menu doesn't respond, the stick's flicks jump and sneak while it's up. With `bFlickScrollsLoot=1`, while the HUD's quick container (`CenterGroup_mc.QuickContainerWidget_mc`) shows, a flick up or down of the turning stick is the pad's d-pad up or down, which steps its list, and never `sTurnStickUp` or `sTurnStickDown`. Input.cpp asks the UI thread once a frame (`handhud::ElementShowing`).
+
+| Run | Setup | Result (measured) |
+|---|---|---|
+| lsc2, lsc4 | the toolbox as loot11 had it, flicks down at 11.5 and 14.5, on | "the loot list shows"; the highlight Duct Tape, then Silver Locket, then Adjustable Wrench (stills at 10, 13, 16 s) |
+| lsc3 | the same, off | "a flick down presses rs" twice; the highlight stays on Duct Tape |
+
+The left hand's pull (play-test item 9) didn't reproduce: `gg4`, the 10mm drawn, the left grip pulled a Stimpak 74 units off in 0.14 s.
+
 ### A beam's start (`[Hands] bPlaceBeams`, off in the repo, on in the user's INI since 2026-11-09)
 
 The user's play test: the Gatling Laser's beams "come from a fixed point attached to the player's head", and the same for the Scattered Institute laser and the Cryolator. A shot already leaves the drawn muzzle (`bAimFromMuzzle`), but each frame a beam's update puts it back on its shooter's projectile node as the animation holds the gun, in front of the body. NVVR had the same and its `PlaceBeams` (Sight.cpp, the user's design) moved each live beam's subtree onto the muzzle; the user confirmed it fixed.

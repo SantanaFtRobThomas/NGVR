@@ -13,6 +13,8 @@ namespace ngvr::handhud
 {
     // [Debug] bDumpHudMovie and sDumpMenus: a menu's display tree, a_maxDepth below its root, into the log, on the UI thread, if it's open.
     void DumpMovie(const std::string& a_menu, int a_maxDepth);
+    // On the UI thread: an element of an open menu's movie (a path below its root) visible and not faded right out.
+    bool ElementShowing(const std::string& a_menu, const std::string& a_element);
     void Update();      // once a frame, on the render thread: asks the UI thread for the pieces' bounds now and then
     // As the layer is carried for the next frame's eyes: the pieces go from a_layer to a texture of their own, and a_layer keeps the rest.
     void TakePieces(ID3D11DeviceContext* a_ctx, ID3D11Device* a_device, ID3D11Texture2D* a_layer);

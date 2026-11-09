@@ -596,6 +596,7 @@ namespace ngvr
         bool        controlSwaps[12]{ true, true, true, true, false, false, false, false, false, false, false, false };
         std::string stickRole[2]{ "move", "turn" };   // [Input] sLeftStick, sRightStick: move, turn or none
         bool        sticksSwap = false;    // [Input] bSticksSwap: left-handed, the two sticks' jobs change places
+        bool        flickScrollsLoot = false;   // [Input] bFlickScrollsLoot: with the loot list up, a flick steps it (the d-pad) instead
         std::string turnStickUp = "y", turnStickDown = "rs";   // [Input] the buttons a flick of the turning stick presses in play
         float       flickThreshold = 0.7f; // [Input] how far up or down a flick is
         bool        sendActions = false;   // [Input] in play, send the game its actions as input events instead of pad buttons

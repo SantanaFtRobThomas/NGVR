@@ -802,6 +802,7 @@ namespace ngvr
             s.sticksSwap = r.getBool("Input", "bSticksSwap", s.sticksSwap);
             s.turnStickUp = config::lower(r.getString("Input", "sTurnStickUp", s.turnStickUp));
             s.turnStickDown = config::lower(r.getString("Input", "sTurnStickDown", s.turnStickDown));
+            s.flickScrollsLoot = r.getBool("Input", "bFlickScrollsLoot", s.flickScrollsLoot);
             s.flickThreshold = std::clamp(r.getFloat("Input", "fFlickThreshold", s.flickThreshold), 0.2f, 1.0f);
             s.sendActions = r.getBool("Input", "bSendActions", s.sendActions);
             s.pickHandSwaps = r.getBool("Activate", "bHandSwaps", s.pickHandSwaps);
