@@ -459,6 +459,8 @@ namespace ngvr
             s.scopePupilEdge = std::clamp(r.getFloat("Scope", "fPupilEdge", s.scopePupilEdge), 0.01f, 100.0f);
             s.scopeKeepAdaptation = r.getBool("Scope", "bKeepEyeAdaptation", s.scopeKeepAdaptation);
             s.scopeHideBody = r.getBool("Scope", "bHideBody", s.scopeHideBody);
+            s.scopeNightVision = r.getBool("Scope", "bNightVision", s.scopeNightVision);
+            s.scopeNightVisionModifiers = r.getString("Scope", "sNightVisionModifiers", s.scopeNightVisionModifiers);
             s.grabEnabled = r.getBool("Grab", "bEnabled", s.grabEnabled);
             s.grabReach = r.getFloat("Grab", "fReachUnits", s.grabReach);
             s.grabPalm = r.getFloat("Grab", "fPalmUnits", s.grabPalm);
@@ -656,6 +658,7 @@ namespace ngvr
             floatsInto(r.getString("UI", "sModelLayerRegion", "0.167,0.765,0.665,0.101"), s.modelLayerRegion, 4);
             s.consoleFromScreen = r.getBool("UI", "bConsoleFromScreen", s.consoleFromScreen);
             floatsInto(r.getString("UI", "sConsoleRegion", "0,0.58,1,0.42"), s.consoleRegion, 4);
+            floatsInto(r.getString("Scope", "sNightVisionLook", "0,2.5,1.1,0.8,0.3,1,0.3"), s.scopeNightVisionLook, 7);
             s.freshLayers = r.getBool("UI", "bFreshLayers", s.freshLayers);
             s.noMenuBlur = r.getBool("UI", "bNoMenuBlur", s.noMenuBlur);
             s.hideCrosshair = r.getBool("UI", "bHideCrosshair", s.hideCrosshair);

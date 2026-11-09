@@ -348,6 +348,9 @@ namespace ngvr
         float       scopePupilEdge = 0.75f;       // [Scope] fPupilEdge: how far across its edge fades, units
         bool        scopeKeepAdaptation = true;   // [Scope] bKeepEyeAdaptation: the scope's render doesn't move the eyes' exposure
         bool        scopeHideBody = false;        // [Scope] bHideBody: the scope's render leaves out the player's body as well as the first-person gun and hands
+        bool        scopeNightVision = false;     // [Scope] bNightVision: a night-vision scope's picture gets the look below in its own image-space pass
+        std::string scopeNightVisionModifiers = "zd_ScopeNightVision";   // [Scope] sNightVisionModifiers: the zoom data's image-space modifiers (editor IDs) that mean night vision
+        float       scopeNightVisionLook[7]{ 0.0f, 2.5f, 1.1f, 0.8f, 0.3f, 1.0f, 0.3f };   // [Scope] sNightVisionLook: saturation, brightness, contrast, tint amount, tint red, green, blue
         bool        grabEnabled = true;           // [Grab] grip picks up a loose thing near the hand
         float       grabReach = 14;               // units from the palm to the thing's surface, as near as a sphere says
         float       grabPalm = 6;                 // units along the hand from the wrist

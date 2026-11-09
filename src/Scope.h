@@ -17,6 +17,7 @@ namespace ngvr::scope
         math::Vec3 at, forward, up;
         float      tanHalf = 0;
         float      radius = 0;
+        bool       nightVision = false;   // [Scope] bNightVision and the zoom data's modifier on sNightVisionModifiers
     };
     bool ViewThisFrame(View& a_out);
 }

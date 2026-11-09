@@ -1389,7 +1389,31 @@ namespace ngvr
             auto* const ism = s.scopeKeepAdaptation ? RE::ImageSpaceManager::GetSingleton() : nullptr;
             const float adaptSpeed = ism ? ism->currentEOFData.baseData.hdrData.eyeAdaptSpeed : 0.0f;
             if (ism) ism->currentEOFData.baseData.hdrData.eyeAdaptSpeed = 0.0f;
+            // [Scope] bNightVision: the pass reads the manager's current data as it runs (as the adaptation speed above shows), so a
+            // night-vision scope's look goes into its cinematic and tint settings for this pass only, and they're put back after.
+            auto* const nvIsm = v.nightVision ? RE::ImageSpaceManager::GetSingleton() : nullptr;
+            RE::ImageSpaceBaseData::Cinematic nvCinematic{};
+            RE::ImageSpaceBaseData::Tint      nvTint{};
+            if (nvIsm) {
+                auto& base = nvIsm->currentEOFData.baseData;
+                nvCinematic = base.cinematicData;
+                nvTint = base.tintData;
+                const float* nv = s.scopeNightVisionLook;
+                base.cinematicData = { nv[0], nv[1], nv[2] };
+                base.tintData = { nv[3], { nv[4], nv[5], nv[6] } };
+                static bool s_said = false;
+                if (!s_said) {
+                    s_said = true;
+                    REX::INFO("scope: night vision: cinematic {:.2f} {:.2f} {:.2f} and tint {:.2f} ({:.2f} {:.2f} {:.2f}) in place of {:.2f} {:.2f} {:.2f} and {:.2f} ({:.2f} {:.2f} {:.2f})",
+                        nv[0], nv[1], nv[2], nv[3], nv[4], nv[5], nv[6], nvCinematic.saturation, nvCinematic.brightness, nvCinematic.contrast,
+                        nvTint.amount, nvTint.color.red, nvTint.color.green, nvTint.color.blue);
+                }
+            }
             RE::DrawWorld::Imagespace();
+            if (nvIsm) {
+                nvIsm->currentEOFData.baseData.cinematicData = nvCinematic;
+                nvIsm->currentEOFData.baseData.tintData = nvTint;
+            }
             if (ism) ism->currentEOFData.baseData.hdrData.eyeAdaptSpeed = adaptSpeed;
             if (dump) DumpBmp(target, DumpDir() / "scope-image.bmp");
             if (g_scopeTex) {

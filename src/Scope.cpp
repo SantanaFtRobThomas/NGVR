@@ -138,8 +138,9 @@ namespace ngvr::scope
             if (a_gun.instance) {
                 const bool hasScope = a_gun.instance->flags.all(RE::WEAPON_FLAGS::kHasScope);
                 if (auto* const zoom = a_gun.instance->zoomData)
-                    REX::INFO("scope: the instance: has a scope {}; zoom data {:08X}, field of view times {:.3f}, overlay {}, camera offset ({:.2f} {:.2f} {:.2f})", hasScope,
-                        zoom->GetFormID(), zoom->zoomData.fovMult, zoom->zoomData.overlay, zoom->zoomData.cameraOffset.x, zoom->zoomData.cameraOffset.y, zoom->zoomData.cameraOffset.z);
+                    REX::INFO("scope: the instance: has a scope {}; zoom data {:08X}, field of view times {:.3f}, overlay {}, camera offset ({:.2f} {:.2f} {:.2f}), image-space modifier {:08X} '{}'", hasScope,
+                        zoom->GetFormID(), zoom->zoomData.fovMult, zoom->zoomData.overlay, zoom->zoomData.cameraOffset.x, zoom->zoomData.cameraOffset.y, zoom->zoomData.cameraOffset.z,
+                        zoom->isMod ? zoom->isMod->GetFormID() : 0, zoom->isMod ? zoom->isMod->formEditorID.c_str() : "");
                 else
                     REX::INFO("scope: the instance: has a scope {}; no zoom data", hasScope);
             }
@@ -205,6 +206,7 @@ namespace ngvr::scope
             bool            done = false;
             Lens            lens;
             float           magnification = 0;
+            bool            nightVision = false;
         } g_found;
         View g_view;
         bool g_viewValid = false;
@@ -220,7 +222,15 @@ namespace ngvr::scope
             g_found.done = true;
             auto* const player = RE::PlayerCharacter::GetSingleton();
             const Equipped gun = player ? EquippedGun(player) : Equipped{};
-            if (gun.instance && gun.instance->zoomData) g_found.magnification = gun.instance->zoomData->zoomData.fovMult;
+            if (gun.instance && gun.instance->zoomData) {
+                g_found.magnification = gun.instance->zoomData->zoomData.fovMult;
+                // [Scope] bNightVision: the zoom data's image-space modifier, by its editor ID or its form ID in hex.
+                if (auto* const mod = gun.instance->zoomData->isMod; mod && s.scopeNightVision) {
+                    const std::string names = std::format("{} {:08X}", mod->formEditorID.c_str(), mod->GetFormID());
+                    g_found.nightVision = NameHasPart(names, s.scopeNightVisionModifiers);
+                    REX::INFO("scope: the zoom data's image-space modifier {}: {}", names, g_found.nightVision ? "night vision" : "not night vision");
+                }
+            }
             if (!node) return;
             std::vector<ShapeBox> boxes;
             std::vector<m::Vec3> points;
@@ -254,6 +264,7 @@ namespace ngvr::scope
         g_view.up = m::Normalized(m::Sub(hands::Apply(gun, m::Add(l.middle, m::Vec3{ 0, 0, 1 })), at));
         g_view.radius = l.radius * m::Length(m::Sub(hands::Apply(gun, m::Add(l.middle, m::Vec3{ 1, 0, 0 })), at));
         g_view.tanHalf = PictureTanHalf(s.scopeFieldDegrees, g_found.magnification);
+        g_view.nightVision = g_found.nightVision;
         g_viewValid = true;
     }
 
