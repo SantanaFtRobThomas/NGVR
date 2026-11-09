@@ -2481,7 +2481,10 @@ namespace ngvr::reload
                     auto* const copy = loaded ? static_cast<RE::NiAVObject*>(loaded->Clone()) : nullptr;
                     if (copy) {
                         copy->name = s_roundName;
+                        // CommonLibF4's NiMatrix3 starts all zeros: {} alone made the round a point, measured (0 0 0) and drawn in the hand
+                        // as nothing (the user's play test, 2026-11-09: the Broadsider's hand empty; run bsr5's rows all 0).
                         copy->local = {};
+                        copy->local.rotate.MakeIdentity();
                         copy->SetAppCulled(true);
                         gate->AttachChild(copy, true);
                         round = copy;
@@ -2502,7 +2505,11 @@ namespace ngvr::reload
                     s_roundOnGun = parts.round = chainOf(round);
                     s_roundShapes.clear();
                     shape::Box roundBox;
+                    // Measured shown: MeasureMagazine skips what's culled, and the round's culled till it's held, so it measured (0 0 0).
+                    const bool roundCulled = round->GetAppCulled();
+                    round->SetAppCulled(false);
                     parts.gate = MiddleOnGun(round, parts.round, &roundBox);
+                    round->SetAppCulled(roundCulled);
                     if (s.reloadLog) {
                         const m::Vec3 size = roundBox.Empty() ? m::Vec3{} : m::Sub(roundBox.hi, roundBox.lo);
                         REX::INFO("reload:   the round ({:.1f} {:.1f} {:.1f}) in its own axes, its middle on the gun at ({:.1f} {:.1f} {:.1f})", size.x, size.y, size.z, parts.gate.x, parts.gate.y, parts.gate.z);
