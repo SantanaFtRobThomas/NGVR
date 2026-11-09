@@ -89,6 +89,46 @@ namespace
         CHECK(Near(hands::Apply(there, { 1, 0, 0 }), math::Vec3{ 5, 5, 0 }));
     }
 
+    void Flick()
+    {
+        // Toward the head counts, away from it is negative, across it is nothing.
+        CHECK(Near(TowardHead({ 0, 0, 2 }, { 0, 0, -1 }, { 0, 0, 0 }), 2));
+        CHECK(Near(TowardHead({ 0, 0, -2 }, { 0, 0, -1 }, { 0, 0, 0 }), -2));
+        CHECK(Near(TowardHead({ 3, 0, 0 }, { 0, 0, -1 }, { 0, 0, 0 }), 0));
+        CHECK(Near(TowardHead({ 0, 3, 4 }, { 0, 0, -1 }, { 0, 0, 0 }), 4));
+        CHECK(Near(TowardHead({ 1, 1, 1 }, { 1, 2, 3 }, { 1, 2, 3 }), 0));   // the hand at the head: no direction, no flick
+        // From the hand's recent places, as Update reads it: 0.2 m toward the head in 0.1 s is 2 m/s.
+        Recent hand;
+        for (int i = 0; i <= 10; ++i) hand.Push(i * 0.01f, { 0, 0, -0.5f + i * 0.02f });
+        CHECK(Near(TowardHead(hand.Velocity(0.1f), { 0, 0, -0.3f }, {}), 2));
+        // Held still a while after: no flick.
+        for (int i = 11; i <= 30; ++i) hand.Push(i * 0.01f, { 0, 0, -0.3f });
+        CHECK(Near(TowardHead(hand.Velocity(0.1f), { 0, 0, -0.3f }, {}), 0));
+
+        CHECK(StepFlick(true, true, 1.0f, 1.2f) == FlickStep::kWait);
+        CHECK(StepFlick(true, true, 1.3f, 1.2f) == FlickStep::kPull);
+        CHECK(StepFlick(true, true, 1.2f, 1.2f) == FlickStep::kWait);    // the least itself isn't enough
+        CHECK(StepFlick(false, true, 5.0f, 1.2f) == FlickStep::kCancel); // let go first, even mid-flick
+        CHECK(StepFlick(true, false, 5.0f, 1.2f) == FlickStep::kCancel); // the thing's gone
+    }
+
+    void Arc()
+    {
+        // From where it set off to the hand, raised at the middle by the height, on the line at both ends.
+        const math::Vec3 from{ 0, 0, 0 }, to{ 10, 0, 2 };
+        CHECK(Near(ArcPoint(from, to, 0, 3), from));
+        CHECK(Near(ArcPoint(from, to, 1, 3), to));
+        CHECK(Near(ArcPoint(from, to, 0.5f, 3), math::Vec3{ 5, 0, 4 }));
+        CHECK(Near(ArcPoint(from, to, 0.25f, 3), math::Vec3{ 2.5f, 0, 0.5f + 2.25f }));
+        CHECK(Near(ArcPoint(from, to, 2, 3), to));       // held to the ends
+        CHECK(Near(ArcPoint(from, to, -1, 3), from));
+        CHECK(Near(ArcPoint(from, to, 0.5f, 0), math::Vec3{ 5, 0, 1 }));   // no height: the straight line
+        // Its time: the straight line's with no height; a quarter of the span high is about 15% longer (a parabola's is 14.8%).
+        CHECK(Near(ArcSeconds(100, 0, 500), 0.2f));
+        CHECK(Near(ArcSeconds(100, 25, 500), 0.2309f));
+        CHECK(Near(ArcSeconds(100, 25, 0), 0));
+    }
+
     void Throw()
     {
         Recent r;
@@ -160,6 +200,8 @@ int main()
     Reach();
     Pull();
     Throw();
+    Flick();
+    Arc();
     Lost();
     Heavy();
     Filters();

@@ -1402,6 +1402,22 @@ Only things to carry go in: MISC, WEAP, ARMO, AMMO, ALCH, BOOK, KEYM, NOTE and I
 | `st6` | A 45 kg crate (MSTT, taken with `fMostKg=100`) let go behind the shoulder | "can't be put away: not a thing to carry", dropped |
 | `st7` | A bear put away, with the cell's references listed every 2 s | six bears in the cell before, the held one at the shoulder; five after, that one gone |
 
+**A flick pulls it (`iPullMode`, `fFlickMetresPerSecond`, `fFlickSeconds`, `fPullArcShare`; 2026-11-09; repo 1, the old pull).** The user asked to port ROCK's "gravity gloves". ROCK's `iFarGrabMode=2` (its Higgs-style pull, `FarPullGesturePolicy.h` and the pull flight in `GrabCore.h`, GPL-3.0-only) is the idea; none of its code, row in `docs/UPSTREAM.tsv`. With `iPullMode=2`, a grip press that would pull something locks onto it instead (`Locked`). The dot stays on it and a light tap says it's locked. While the grip is held, each frame takes the hand's place in the headset's own space (`Recent`), and its average velocity over `fFlickSeconds` toward the headset (`TowardHead`). Once that's over `fFlickMetresPerSecond` (1.2, ROCK's figure), it's pulled (`StepFlick`). Letting go first, or the thing going, ends the lock with nothing pulled. Being in the headset's space, walking backwards isn't a flick; ROCK reads the controller's velocity the same way.
+
+The pull goes in an arc: the servo is sent each frame to a point on a parabola from where the thing was to where the hand wants it (`ArcPoint`), peaking `fPullArcShare` (0.25) of the distance above the straight line. It takes the arc's length at `fPullMostUnitsPerSecond` (`ArcSeconds`). The end of the arc is where the hand is now, so it follows a hand that moves, and the servo may go twice that speed to keep up. ROCK throws it instead (a launch velocity, then Havok's gravity, caught near the hand); the servo keeps NGVR's walls and arrival as they were. `fPullSeconds` counts from the end of the arc. `bLog` logs every frame of the arc: where it's wanted, where Havok has the body, and how far above the straight line that is.
+
+`tools/t/gb.sh` with `REACH=1`, `Grab.fPullDegrees=25` and gc6's path: hand down at a bear 112 units off, grip at 13 s, hand toward the face (0,-.2,-.1) at 14.5 s, out to the right at 16 s, let go at 18 s:
+
+| Run | Mode, input | Result |
+|---|---|---|
+| `gflick1` | 2, flick | Locked at 13.0 s; nothing for 1.5 s; the flick read 1.82 m/s (1.79 by hand); arrived in 0.28 s of a 0.30 s arc; then followed the hand right |
+| `gflick1` | The arc, from Havok's body places | 32.2 units above the straight line at its middle (0.50 along); 15 units at 0.87 along. A quarter of the 129 units from the bear to where the hand wanted it is 32 |
+| `gflick2` | 2, no flick, the same sideways move at 16 s | Nothing pulled: "let go ... unpulled; the fastest toward the head was 0.00 m/s". All six bears where they were from 15 s to 29 s. The still at 17 s has the bear on the ground with the dot on it |
+| `gflick3` | 1, the flick input | The old pull: at the press, there in 0.22 s (as `gc6`), no lock or arc lines. The still at 17 s has the bear in the right hand |
+| `gflick4` | 2, flick, still at 17 s | Locked, flicked at 1.85 m/s, there in 0.28 s, 31.8 units above the line at most. The still has the bear in the right hand, as `gflick3`'s |
+
+The still in `gflick1` at 15.5 s has the bear at the hand, with the forearm across the view: the flick leaves the hand 10 cm in front of the face. How hard a flick should be is for the headset.
+
 **Not done.** The marker's a dot, not an outline. The game's own highlight, which VATS and the workbench use, would need its functions found in this version; ROCK's addresses for it are FO4VR's. That work is shared with base building's outlines, so it waits for them. Nothing's been put away that's owned, so stealing that way is untested. Hands don't shape to what they hold. Nothing here changes what's picked up by activating. Bodies, dead or alive, can't be taken. Only the first collision body is driven, so a thing made of several would trail the rest.
 
 ### Manual reloads (phase 7, `Reload.cpp`, `ReloadLogic.h`, `[Reload]`, `tools/t/rl.sh`, `rlp.sh`)

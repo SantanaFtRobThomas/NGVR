@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 
 namespace ngvr::grab
 {
@@ -63,6 +64,41 @@ namespace ngvr::grab
         Xform out = a_held;
         out.t = math::Sub(a_palm, math::Mul(a_held.r, a_inside));
         return out;
+    }
+
+    // [Grab] iPullMode 2: a press locks the thing pointed at, and a flick of the hand toward you pulls it. ROCK's Higgs-style pull
+    // (iFarGrabMode 2, GPL-3.0-only) is the idea; none of its code. The flick is read in the headset's own space, so walking backwards
+    // isn't one. How fast a_hand moves toward a_head, from its velocity: positive toward, negative away, nothing with the two together.
+    inline float TowardHead(const math::Vec3& a_velocity, const math::Vec3& a_hand, const math::Vec3& a_head)
+    {
+        const math::Vec3 to = math::Sub(a_head, a_hand);
+        const float length = math::Length(to);
+        return length < 1e-4f ? 0.0f : math::Dot(a_velocity, to) / length;
+    }
+
+    // What a locked thing does this frame: let go with the grip or with the thing gone, pulled once the flick is faster than a_least, else wait.
+    enum class FlickStep { kWait, kPull, kCancel };
+    inline FlickStep StepFlick(bool a_gripDown, bool a_thingThere, float a_towardHead, float a_least)
+    {
+        if (!a_gripDown || !a_thingThere) return FlickStep::kCancel;
+        return a_towardHead > a_least ? FlickStep::kPull : FlickStep::kWait;
+    }
+
+    // Where a thing pulled in an arc is wanted, a_u of the way (0 to 1) from where it set off to where the hand wants it: on the line
+    // between, raised by a parabola that peaks a_height above it halfway. Up is z, the game's and Havok's.
+    inline math::Vec3 ArcPoint(const math::Vec3& a_from, const math::Vec3& a_to, float a_u, float a_height)
+    {
+        const float u = std::clamp(a_u, 0.0f, 1.0f);
+        math::Vec3 at = math::Add(a_from, math::Scale(math::Sub(a_to, a_from), u));
+        at.z += 4.0f * a_height * u * (1.0f - u);
+        return at;
+    }
+
+    // How long that arc takes at a_speed: its length, near enough for a parabola no higher than its span, over the speed.
+    inline float ArcSeconds(float a_distance, float a_height, float a_speed)
+    {
+        if (a_speed <= 0) return 0;
+        return std::sqrt(a_distance * a_distance + 16.0f / 3.0f * a_height * a_height) / a_speed;
     }
 
     // Where the thing has been lately, so that a throw is the arm's motion and not the last frame's jitter.

@@ -352,6 +352,10 @@ namespace ngvr
         float       grabPullMostSpeed = 500;      // units a second
         float       grabPullSeconds = 2;          // and it's let go if it hasn't arrived by then
         float       grabPullArrive = 8;           // units from the palm counts as there
+        int         grabPullMode = 1;             // 1: the pointed thing comes at the press; 2: the press locks it and a flick toward you pulls it
+        float       grabFlickSpeed = 1.2f;        // metres a second toward the head, for mode 2
+        float       grabFlickSeconds = 0.1f;      // over this long
+        float       grabPullArc = 0.25f;          // mode 2's arc: its height as a share of the distance; 0 is the straight line
         int         grabScanFrames = 6;           // how often to look for something in reach
         bool        grabMarker = true;            // a dot on what a press would take
         float       grabMarkerDegrees = 0.6f;     // across, as the eye sees it

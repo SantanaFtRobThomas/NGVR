@@ -252,6 +252,21 @@ namespace ngvr::grab
             float               tooFarFor = 0;
             bool                pulling = false;
             float               pullLeft = 0;
+            bool                arc = false;     // pulled by a flick (iPullMode 2): along an arc from where it was, in Havok's metres
+            m::Vec3             arcFrom;
+            float               arcFor = 0, arcSeconds = 0, arcHeight = 0;
+            bool Any() const { return body != kNoBody; }
+        };
+
+        // iPullMode 2: what a press locked onto, waiting for the flick. The hand's places are in the headset's space, in metres.
+        struct Locked
+        {
+            RE::ObjectRefHandle ref;
+            std::uint32_t       body = kNoBody;
+            std::uint32_t       form = 0;
+            float               gap = 0;
+            float               fastest = -1e9f;   // the fastest toward the head while locked, for the log
+            Recent              hand;
             bool Any() const { return body != kNoBody; }
         };
 
@@ -268,6 +283,7 @@ namespace ngvr::grab
         bool                   g_loading = false;
         RE::hkRefPtr<RE::hknpBSWorld> g_world;   // held by reference, so its bodies can still be seen to after the player's left it
         Held                   g_held[2];
+        Locked                 g_locked[2];
         std::vector<Leaving>   g_leaving;
         std::atomic<bool>      g_owns[2]{ false, false };
         bool                   g_wasDown[2]{ false, false };
@@ -318,6 +334,7 @@ namespace ngvr::grab
                 for (auto& leaving : g_leaving) if (StillThere(world, leaving.body, leaving.shape, leaving.ourFilter)) world->SetBodyCollisionFilterInfo(IdOf(leaving.body), leaving.filter);
             }
             for (auto& held : g_held) held = {};
+            for (auto& lock : g_locked) lock = {};
             g_leaving.clear();
             for (auto& owns : g_owns) owns = false;
             for (auto& was : g_wasDown) was = false;
@@ -397,7 +414,7 @@ namespace ngvr::grab
             return true;
         }
 
-        void Take(RE::hknpBSWorld* a_world, int a_side, const Candidate& a_what, const Xform& a_hand, std::uint32_t a_group)
+        void Take(RE::hknpBSWorld* a_world, int a_side, const Candidate& a_what, const Xform& a_hand, std::uint32_t a_group, bool a_arc = false)
         {
             const auto& s = GetSettings();
             auto& held = g_held[a_side];
@@ -434,6 +451,14 @@ namespace ngvr::grab
                 held.pullLeft = s.grabPullSeconds;
                 const m::Vec3 inside = m::Mul(m::Transpose(thing.r), m::Sub(CentreOf(motion), thing.t));
                 held.inHand = ArrivingAt(held.inHand, inside, { s.grabPalm * kHavokPerUnit, 0, 0 });
+                if (a_arc) {
+                    const float distance = m::Length(m::Sub(HeldAt(InHavok(a_hand), held.inHand).t, thing.t));
+                    held.arc = true;
+                    held.arcFrom = thing.t;
+                    held.arcHeight = s.grabPullArc * distance;
+                    held.arcSeconds = ArcSeconds(distance, held.arcHeight, s.grabPullMostSpeed * kHavokPerUnit);
+                    held.pullLeft += held.arcSeconds;   // the timeout counts from when the arc is flown
+                }
             }
             REX::INFO("grab: hand {} {} {:08X}, base {:08X}, body {}, {:.1f} units from the hand, preset {} now {}, {:.2f} kg, filter {:#x} now {:#x}", a_side, a_what.pulled ? "pulls" : "took", a_what.ref->GetFormID(),
                 a_what.ref->GetObjectReference()->GetFormID(), a_what.body, a_what.gap, preset, PresetOf(motion), MassOf(motion), filter, ours);
@@ -475,7 +500,7 @@ namespace ngvr::grab
                 held.pullLeft -= a_dt;
                 if (distance <= s.grabPullArrive) {
                     held.pulling = false;
-                    REX::INFO("grab: hand {} has body {} after {:.2f} s", a_side, held.body, s.grabPullSeconds - held.pullLeft);
+                    REX::INFO("grab: hand {} has body {} after {:.2f} s", a_side, held.body, s.grabPullSeconds + held.arcSeconds - held.pullLeft);
                 }
                 else if (held.pullLeft <= 0) {
                     REX::INFO("grab: hand {} gave up on body {}, still {:.0f} units away", a_side, held.body, distance);
@@ -488,11 +513,28 @@ namespace ngvr::grab
                 Let(a_world, a_side, false, a_now);
                 return;
             }
+            // A flick's pull goes by way of the arc: the place on it for now, where the hand wants it at the end. The servo can go twice the
+            // arc's own speed, so it keeps up with a hand that moves.
+            Xform target = wanted;
+            const bool arcing = held.pulling && held.arc;
+            if (arcing) {
+                held.arcFor += a_dt;
+                target.t = ArcPoint(held.arcFrom, wanted.t, held.arcFor / std::max(held.arcSeconds, 1e-3f), held.arcHeight);
+                if (s.grabLog) {
+                    // How far above the straight line from where it set off to the hand it is, where it is along that line.
+                    const m::Vec3 span = m::Sub(wanted.t, held.arcFrom), off = m::Sub(now.t, held.arcFrom);
+                    const float flat = span.x * span.x + span.y * span.y;
+                    const float along = flat > 1e-8f ? (off.x * span.x + off.y * span.y) / flat : 0.0f;
+                    REX::INFO("grab: hand {} arc at {:.2f} of {:.2f} s: wanted at ({:.1f} {:.1f} {:.1f}), body at ({:.1f} {:.1f} {:.1f}), {:.2f} along, {:.1f} units above the line", a_side, held.arcFor,
+                        held.arcSeconds, target.t.x / kHavokPerUnit, target.t.y / kHavokPerUnit, target.t.z / kHavokPerUnit, now.t.x / kHavokPerUnit, now.t.y / kHavokPerUnit, now.t.z / kHavokPerUnit, along,
+                        (off.z - along * span.z) / kHavokPerUnit);
+                }
+            }
             const m::Vec3 centre = CentreOf(MotionOf(a_world, body));
             held.recent.Push(a_now, centre);
             // Heavy things lag: less of the top speed, and less of the turn each frame. A pull keeps its own speed, or a heavy one would run out of time.
             const float share = held.pulling ? 1.0f : HeavyShare(MassOf(MotionOf(a_world, body)), s.grabLightKg, s.grabHeavyLeast);
-            auto v = Servo(centre, now, wanted, std::max(a_dt, 1e-3f), (held.pulling ? s.grabPullMostSpeed : s.grabMostSpeed * share) * kHavokPerUnit);
+            auto v = Servo(centre, now, target, std::max(a_dt, 1e-3f), (held.pulling ? s.grabPullMostSpeed * (arcing ? 2.0f : 1.0f) : s.grabMostSpeed * share) * kHavokPerUnit);
             v.angular = m::Scale(v.angular, share);
             held.spin = v.angular;
             a_world->ActivateBody(IdOf(held.body));
@@ -587,13 +629,59 @@ namespace ngvr::grab
                 Let(world, side, !down, now);
                 g_owns[side] = false;
             }
-            if (!tracked || busy) { g_owns[side] = false; g_inReach[side] = false; Unmark(side); continue; }
+            if (!tracked || busy) { g_owns[side] = false; g_inReach[side] = false; g_locked[side] = {}; Unmark(side); continue; }
             if (held.Any()) { Drive(world, side, hand, dt, now); g_owns[side] = held.Any(); Unmark(side); continue; }
 
             const m::Vec3 palm = hands::Apply(hand, { s.grabPalm, 0, 0 });
+            const auto& handPose = frame.hand[side].pose.pos;
+            const m::Vec3 handAt{ handPose[0], handPose[1], handPose[2] };   // in the headset's space, for the flick
+            if (auto& pending = g_locked[side]; pending.Any()) {
+                const auto ref = pending.ref.get();
+                const bool there = ref && !ref->IsDeleted() && !ref->IsDisabled() && BodyIdOf(world, ref.get()) == pending.body;
+                pending.hand.Push(now, handAt);
+                const float toward = TowardHead(pending.hand.Velocity(s.grabFlickSeconds), handAt, { frame.head.pos[0], frame.head.pos[1], frame.head.pos[2] });
+                pending.fastest = std::max(pending.fastest, toward);
+                switch (StepFlick(down, there, toward, s.grabFlickSpeed)) {
+                case FlickStep::kCancel:
+                    REX::INFO("grab: hand {} {} {:08X} unpulled; the fastest toward the head was {:.2f} m/s", side, there ? "let go of" : "lost", pending.form, pending.fastest);
+                    pending = {};
+                    g_owns[side] = down;   // a grip still held stays ours till it's let go
+                    Unmark(side);
+                    break;
+                case FlickStep::kPull: {
+                    REX::INFO("grab: hand {} flicked toward the head at {:.2f} m/s", side, toward);
+                    const Candidate what{ ref.get(), pending.body, pending.gap, true };
+                    pending = {};
+                    Take(world, side, what, hand, group, true);
+                    g_owns[side] = true;
+                    Unmark(side);
+                    break;
+                }
+                case FlickStep::kWait:
+                    Mark(world, side, Candidate{ ref.get(), pending.body });
+                    g_owns[side] = true;
+                    break;
+                }
+                continue;
+            }
             if (down && !was) {
                 // Looked at afresh on the press, whatever the last look said, since that may be a few frames old.
                 const Candidate what = LookFor(world, side, palm, true);
+                if (what.ref && what.pulled && s.grabPullMode == 2) {
+                    // Locked: the dot stays on it, and a flick pulls it.
+                    auto& pending = g_locked[side];
+                    pending = {};
+                    pending.ref = what.ref->GetHandle();
+                    pending.body = what.body;
+                    pending.form = what.ref->GetFormID();
+                    pending.gap = what.gap;
+                    pending.hand.Push(now, handAt);
+                    g_owns[side] = true;
+                    Mark(world, side, what);
+                    REX::INFO("grab: hand {} locked on {:08X}, {:.1f} units from the hand: a flick toward you pulls it", side, pending.form, what.gap);
+                    if (s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(side, s.grabHapticSeconds * 0.5f, s.grabHapticStrength * 0.5f);
+                    continue;
+                }
                 if (what.ref) { Take(world, side, what, hand, group); g_owns[side] = held.Any(); }
                 else g_owns[side] = false;
                 Unmark(side);
