@@ -128,4 +128,88 @@ namespace ngvr::scope
         }
         return true;
     }
+
+    // An eye on the scope's frame: x right of the eyepiece's middle, y up, z how far behind its plane.
+    struct EyeOnScope { float x = 0, y = 0, z = 0; };
+    inline EyeOnScope EyeOn(const Vec3& a_middle, const Vec3& a_forward, const Vec3& a_up, const Vec3& a_eye)
+    {
+        const Axes s = LookAxes(a_forward, a_up);
+        const Vec3 d = math::Sub(a_eye, a_middle);
+        return { math::Dot(d, s.right), math::Dot(d, s.up), -math::Dot(d, s.forward) };
+    }
+
+    // The eyepiece as an eye sees through it, in the gun's units.
+    struct Eyepiece
+    {
+        float radius = 1;                   // the disc's
+        float tanField = 0.176f;            // the tangent of half the field the eye sees: the field stop
+        float tanX = 0.176f, tanY = 0.176f; // the picture's half extents as the eye sees them: its frustum's tangents times the magnification
+        float relief = 6;                   // how far behind the eyepiece the exit pupil is
+        float pupil = 1;                    // its radius
+        float edge = 0.75f;                 // how far across its edge fades
+    };
+
+    // fEyeRelief 0: where the eyepiece's rim and the field stop meet for an eye on the axis, its radius over the field's tangent.
+    inline float Relief(float a_setting, float a_radius, float a_tanField)
+    {
+        return a_setting > 0 ? a_setting : a_radius / std::fmax(a_tanField, 1e-4f);
+    }
+
+    // One point on the disc, a_px right of its middle and a_py up, as a_eye sees it through a real scope. The ray from the eye through the
+    // point, as tangents off the scope's axis, sees what the scope's camera sees at those tangents over the magnification. So where the
+    // picture is read depends on the ray's direction alone, as through a real scope, whose picture is at infinity: it's as magnified however
+    // far the eye is, and the crosshair, at tangent 0, stays where the scope points. The field stop is the circle of tanField. The ray,
+    // followed to the exit pupil's plane, has to land inside the pupil for light to come through: off the axis that darkens one side, and
+    // too far back or too near it narrows the picture to a tunnel. Blit.cpp's PSScope is the same, line for line.
+    struct DiscSample
+    {
+        float u = 0.5f, v = 0.5f;   // where in the picture: u right, v down
+        float tx = 0, ty = 0;       // the ray's tangents, right and up
+        float lit = 0;              // 0 to 1: how much of it comes through the pupil
+        bool  inField = false;
+        bool  onDisc = false;
+    };
+    inline DiscSample SampleDisc(const EyeOnScope& a_eye, const Eyepiece& a_e, float a_px, float a_py)
+    {
+        DiscSample o;
+        o.onDisc = a_px * a_px + a_py * a_py <= a_e.radius * a_e.radius;
+        if (a_eye.z <= 0) return o;
+        o.tx = (a_px - a_eye.x) / a_eye.z;
+        o.ty = (a_py - a_eye.y) / a_eye.z;
+        o.u = 0.5f + 0.5f * o.tx / a_e.tanX;
+        o.v = 0.5f - 0.5f * o.ty / a_e.tanY;
+        o.inField = o.tx * o.tx + o.ty * o.ty <= a_e.tanField * a_e.tanField;
+        const float s = a_eye.z - a_e.relief;   // from the eye forward to the pupil's plane; less than 0 when it's behind the eye
+        const float cx = a_eye.x + o.tx * s, cy = a_eye.y + o.ty * s;
+        const float lit = (a_e.pupil - std::sqrt(cx * cx + cy * cy)) / std::fmax(a_e.edge, 1e-4f) + 0.5f;
+        o.lit = lit < 0 ? 0 : lit > 1 ? 1 : lit;
+        return o;
+    }
+
+    // Whether any light through the eyepiece reaches a_eye: SampleDisc on a grid a_steps a side over the disc, its middle and rim among
+    // them. False draws nothing, so the gun's own eyepiece shows: to the other eye, or with the gun held low.
+    inline bool AnyLight(const EyeOnScope& a_eye, const Eyepiece& a_e, int a_steps = 9)
+    {
+        if (a_eye.z <= 0 || a_steps < 2) return false;
+        for (int i = 0; i < a_steps; ++i)
+            for (int j = 0; j < a_steps; ++j) {
+                const float px = a_e.radius * (2.0f * static_cast<float>(i) / static_cast<float>(a_steps - 1) - 1.0f);
+                const float py = a_e.radius * (2.0f * static_cast<float>(j) / static_cast<float>(a_steps - 1) - 1.0f);
+                const DiscSample d = SampleDisc(a_eye, a_e, px, py);
+                if (d.onDisc && d.inField && d.lit > 0) return true;
+            }
+        return false;
+    }
+
+    // Where a direction lands in an eye's picture, as the eye's normalized device coordinates (x right, y up, -1 to 1 across its frustum):
+    // the scope's axis, for where the crosshair should be. False when it points behind the eye.
+    inline bool DirectionInEye(const Vec3& a_direction, const EyeCamera& a_eye, float& a_x, float& a_y)
+    {
+        const float z = math::Dot(a_direction, a_eye.forward);
+        if (z <= 1e-6f) return false;
+        const float x = math::Dot(a_direction, a_eye.right) / z, y = math::Dot(a_direction, a_eye.up) / z;
+        a_x = (2 * x - (a_eye.right_ + a_eye.left)) / (a_eye.right_ - a_eye.left);
+        a_y = (2 * y - (a_eye.top + a_eye.bottom)) / (a_eye.top - a_eye.bottom);
+        return true;
+    }
 }

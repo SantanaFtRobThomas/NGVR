@@ -439,6 +439,9 @@ namespace ngvr
             }
             s.scopeRimShare = std::clamp(r.getFloat("Scope", "fRimShare", s.scopeRimShare), 0.0f, 1.0f);
             s.scopeRimDarkness = std::clamp(r.getFloat("Scope", "fRimDarkness", s.scopeRimDarkness), 0.0f, 1.0f);
+            s.scopeEyeRelief = std::clamp(r.getFloat("Scope", "fEyeRelief", s.scopeEyeRelief), 0.0f, 100.0f);
+            s.scopeExitPupil = std::clamp(r.getFloat("Scope", "fExitPupil", s.scopeExitPupil), 0.05f, 10000.0f);
+            s.scopePupilEdge = std::clamp(r.getFloat("Scope", "fPupilEdge", s.scopePupilEdge), 0.01f, 100.0f);
             s.grabEnabled = r.getBool("Grab", "bEnabled", s.grabEnabled);
             s.grabReach = r.getFloat("Grab", "fReachUnits", s.grabReach);
             s.grabPalm = r.getFloat("Grab", "fPalmUnits", s.grabPalm);

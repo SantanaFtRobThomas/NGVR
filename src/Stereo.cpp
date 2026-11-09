@@ -1248,6 +1248,7 @@ namespace ngvr
         ID3D11Texture2D* g_scopeTex = nullptr;
         bool             g_scopeValid = false;
         scope::View      g_scopeView;   // what the picture was drawn from, for bDraw
+        float            g_scopeTan[3]{};   // for bDraw, as tangents at the eye: the field stop, the picture's half width and half height
         void RenderScope(RE::BSGraphics::State* a_gfx)
         {
             const auto& s = GetSettings();
@@ -1373,6 +1374,11 @@ namespace ngvr
             const float corner[4]{ 0, 0, static_cast<float>(w), static_cast<float>(h) };
             g_scopeValid = g_scopeTex && blit::Draw(g_context, target, g_scopeTex, true, nullptr, false, false, corner);
             g_scopeView = v;
+            {   // the picture spans the frustum's tangents, which are the eye's over the magnification: tanHalf is the field's over it
+                const float field = std::tan(0.5f * s.scopeFieldDegrees * 3.14159265f / 180.0f);
+                const float m = v.tanHalf > 0 ? field / v.tanHalf : 1.0f;
+                g_scopeTan[0] = field; g_scopeTan[1] = tan.x * m; g_scopeTan[2] = tan.y * m;
+            }
             rtm->SetDynamicResolutionState(dynW, dynH, dynOn);
             g_skipSunShadows = false;
             gameFov = gameFovWas;
@@ -1400,18 +1406,53 @@ namespace ngvr
             g_eyeCamera[a_eye] = { { fp[0], fp[1], fp[2] }, { r.entry[0].x, r.entry[0].y, r.entry[0].z }, { r.entry[1].x, r.entry[1].y, r.entry[1].z },
                 { r.entry[2].x, r.entry[2].y, r.entry[2].z }, f.left, f.right, f.top, f.bottom };
         }
+        // The eye's place on the scope's frame decides what it sees (ScopeLogic.h, SampleDisc): with no light through the exit pupil it's
+        // not drawn, and the gun's own eyepiece shows.
         void DrawScopeOnEye(ID3D11Texture2D* a_eye, int a_eyeIndex)
         {
             const auto& s = GetSettings();
             if (!s.scopeDraw || !g_scopeValid || !g_scopeTex || a_eyeIndex < 0 || a_eyeIndex > 1 || !g_eyeCameraKept[a_eyeIndex]) return;
             const auto& v = g_scopeView;
+            const auto& eye = g_eyeCamera[a_eyeIndex];
+            scope::Eyepiece ep;
+            ep.radius = v.radius;
+            ep.tanField = g_scopeTan[0];
+            ep.tanX = g_scopeTan[1];
+            ep.tanY = g_scopeTan[2];
+            ep.relief = scope::Relief(s.scopeEyeRelief, v.radius, ep.tanField);
+            ep.pupil = s.scopeExitPupil;
+            ep.edge = s.scopePupilEdge;
+            const auto on = scope::EyeOn(v.at, v.forward, v.up, eye.at);
+            const bool light = scope::AnyLight(on, ep);
             float corners[4][4];
-            if (!scope::DiscClip(v.at, v.forward, v.up, v.radius, g_eyeCamera[a_eyeIndex], corners)) return;
+            const bool placed = light && scope::DiscClip(v.at, v.forward, v.up, v.radius, eye, corners);
+            static int s_logged[2]{};
+            if (s.scopeLog && s_logged[a_eyeIndex]++ % 600 == 0) {
+                // Where the scope's line is in this eye, for the crosshair: a direction, so as far away as anything.
+                float ax = 0, ay = 0;
+                const bool ahead = scope::DirectionInEye(v.forward, eye, ax, ay);
+                D3D11_TEXTURE2D_DESC d{};
+                a_eye->GetDesc(&d);
+                REX::INFO("scope: eye {} at {}: {:.2f} right, {:.2f} up and {:.2f} behind the eyepiece; relief {:.2f}, pupil {:.2f}, field {:.4f}, picture {:.4f} x {:.4f}; {}; "
+                          "the scope's line at pixel ({:.1f} {:.1f}) of {}x{}{}; the eye's frustum {:.4f} {:.4f} {:.4f} {:.4f}",
+                    a_eyeIndex, s_logged[a_eyeIndex], on.x, on.y, on.z, ep.relief, ep.pupil, ep.tanField, ep.tanX, ep.tanY,
+                    !light ? "no light through, not drawn" : placed ? "drawn" : "not in front of the eye", (0.5f + 0.5f * ax) * static_cast<float>(d.Width),
+                    (0.5f - 0.5f * ay) * static_cast<float>(d.Height), d.Width, d.Height, ahead ? "" : ", behind the eye", eye.left, eye.right_, eye.top, eye.bottom);
+            }
+            if (!placed) return;
             blit::ScopeLook look;
             look.reticleWidth = s.scopeReticleWidth;
             std::copy_n(s.scopeReticleColor, 4, look.reticle);
             look.rimShare = s.scopeRimShare;
             look.rimDarkness = s.scopeRimDarkness;
+            look.tanField = ep.tanField;
+            look.tanX = ep.tanX;
+            look.tanY = ep.tanY;
+            look.eye[0] = on.x; look.eye[1] = on.y; look.eye[2] = on.z;
+            look.radius = ep.radius;
+            look.relief = ep.relief;
+            look.pupil = ep.pupil;
+            look.edge = ep.edge;
             blit::DrawScope(g_context, g_scopeTex, a_eye, corners, look);
         }
 

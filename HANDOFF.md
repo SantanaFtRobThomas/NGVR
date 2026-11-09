@@ -904,7 +904,7 @@ The plan, one step at a time, each proven before the next:
 1. Which gun has a scope, its magnification, and where its eyepiece is on the gun. Done (`scp1`, `scp2`).
 2. The picture: a third, narrow render from the eyepiece into a texture, dumped and timed. Done (`scp2` to `scp7`).
 3. That texture drawn onto the eyepiece's disc in each eye, through a round mask, with a drawn reticle. No image asset can go in the repo, and nothing of STS's. Done (`scp8`, `scp9`).
-4. Shown only when an eye is behind the eyepiece, in NGVR's own terms, not the gun's sighted state.
+4. Shown only when an eye is behind the eyepiece, in NGVR's own terms, not the gun's sighted state. Done (`sca1`, `sca2`), as a real scope's optics.
 
 Every behaviour is behind `[Scope]` settings, off in the repo.
 
@@ -956,7 +956,26 @@ So the scope's render costs about 1.7 ms here, and the frame about 1.8 ms more. 
 | `scp9` | STS's 4x the same way | The same, smaller, its eyepiece being further forward | measured |
 | `scp9` against `scp7` | GPU | `copy L` and `copy R` 0.06 ms with it and without | measured |
 
-What's not yet like a real scope. The left eye, off the axis, sees the picture too. The picture is stuck to the disc, so how magnified it looks depends on how far the eye is from the eyepiece. And the crosshair moves with the disc, not with where the scope points. Step 4 is for these. Nothing is tested against depth, so a hand between the eye and the eyepiece would be drawn over.
+What wasn't like a real scope. The left eye, off the axis, saw the picture too. The picture was stuck to the disc, so how magnified it looked depended on how far the eye was from the eyepiece. And the crosshair moved with the disc, not with where the scope points. Step 4 fixes these. Nothing is tested against depth, so a hand between the eye and the eyepiece is drawn over.
+
+**Step 4: as through a real scope** (`fEyeRelief`, `fExitPupil`, `fPupilEdge`; `fFieldDegrees` is now the field the eye sees). Each pixel of the disc reads the picture by the eye's ray through it, not by its place on the disc (`ScopeLogic.h`, `SampleDisc`, tested; `PSScope` is the same, line for line). The ray's tangents off the scope's axis, over the magnification, are what the scope's camera saw there. So the picture is at infinity, as a real scope's is: it's as magnified however far the eye is, and the crosshair, drawn in those tangents, stays on the scope's line. The field stop is the circle of `tan(fFieldDegrees / 2)`: inside the disc and beyond it, black. The rim's darkening and the crosshair go by it, not by the disc.
+
+The ray, followed to the exit pupil's plane `fEyeRelief` behind the eyepiece, has to land within `fExitPupil` of the axis, and fades out across `fPupilEdge`. `fEyeRelief=0` puts the plane where the eyepiece's rim and the field stop meet for an eye on the axis: its radius over the field's tangent, 5.96 units for the game's 6x and 5.17 for STS's 4x. Off the axis at that distance, the whole picture dims at once. Further back or nearer, one side goes dark first. The same function, sampled on a 9 by 9 grid over the disc (`AnyLight`), decides whether to draw at all. With no light through, the gun's own eyepiece shows. A real exit pupil is about 0.2 units across its radius; the default 1 is a guess at what a head in a headset can hold, not tried in one.
+
+The runs held the right eye on the axis with `RA0,40,.031,-.093,-.056`: about 6 units behind the game's eyepiece, at its relief, and 11.27 behind STS's, which is 5.3 units further forward on the gun. The magnification is measured where it's seen. For each pixel d from the scope's line in the right eye, the plain right eye's picture before the gun came up, at d/M, is the best match. M and a shift were fitted by correlation (`shots/work/fitscale.py`, gitignored: `fitscale.py PLAIN SCOPED LX LY RADIUS`).
+
+| Run | Scope, eye | Pupil | What | Result | Measured or inferred |
+|---|---|---|---|---|---|
+| `sca1` | STS's 4x, 11.27 back, on the axis | 1000 | Magnification seen | 4.00 (r 0.59); step 3's drawing, `scp9`: 1.85 against 1.83 worked out | measured |
+| `sca1` | The game's 6x, about 6 back | 1000 | Magnification seen | 6.00 (r 0.58); `scp9` 5.85, the same there as it's at the relief | measured |
+| `sca1` | both | 1000 | The crosshair's middle | pixel (607, 630), where the logged scope line (607.8, 630.5) is | measured |
+| `sca1` | both, the left eye, 4.4 units off | 1000 | Drawn? | no: its rays all miss the field stop. The gun's own eyepiece shows | measured |
+| `sca2` | STS's 4x, on the axis | 1 | | the whole picture, the crosshair | measured |
+| `sca2` | 0.97 units off | 1 | | drawn; the left side dimmer; the scope's line just off the disc, so no vertical line | measured |
+| `sca2` | 1.97 units off | 1 | | drawn, black but for a dim band left of the middle: the pupil darkens the left and the field stop cuts the right | measured |
+| `sca2` | the left eye throughout | 1 | | not drawn; the gun's red lens shows | measured |
+
+Before `bRender` and `bDraw` go on in the user's INI, the Vault 81 lights check above is still to run. In the headset, `fExitPupil`, `fPupilEdge` and `fEyeRelief` are the ones to tune.
 
 **What a third render costs: the renderer's own dynamic resolution** (`[Debug] fDynamicResTest`, `iDynamicResTestMode`, off). `BSGraphics::RenderTargetManager` keeps a width and a height ratio at +0xFB8 and +0xFBC. Two sources: CommonLibF4's `GetDynamicResolutionOffsets` for NG and AE, and `UpdateDynamicResolution` (ID 2277195, 0x141839ed0) writing 1.0 to both and setting +0xFE5 when either isn't 1. The game's code reads the two ratios in 56 places. The test sets them around the left eye's render and puts them back.
 

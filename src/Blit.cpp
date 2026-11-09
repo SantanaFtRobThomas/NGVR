@@ -28,7 +28,7 @@ Texture2D    tex : register(t0);
 SamplerState smp : register(s0);
 cbuffer Params : register(b0) { float4 opts; float4 uvRect; float4 corners[4]; float4 colour; float4 frame; float4 frame2; float4 frameColour;
                                 float4 glow; float4 glowQ; float4 glowCore; float4 glowDepth; float4 glowDepth2; }
-// opts.x: 1 = encode sRGB; opts.y: keep alpha; opts.z: alpha times this; uvRect: source rect in uv. frame, frame2, frameColour: PSFramed's.
+// opts.x: 1 = encode sRGB; opts.y: keep alpha; opts.z: alpha times this; uvRect: source rect in uv. frame, frame2, frameColour: PSFramed's, or PSScope's with glow.xy.
 // glow, glowQ, glowCore, glowDepth, glowDepth2, colour: PSGlow's.
 
 struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
@@ -143,20 +143,30 @@ float4 PSFramed(VSOut i) : SV_Target
     return float4(lerp(frameColour.rgb, c, inner) * outer, lerp(1, frame2.y, inner) * outer);
 }
 
-// [Scope] bDraw: the scope's picture through the circle inside the quad, its rim darkened, a duplex crosshair over it: thin out to half
-// the radius, three times as thick beyond. frame: x the thin line's half-width in the radius, y the rim's share of it, z how dark the rim
-// gets; colour: the crosshair, its strength in alpha. Both pictures are already sRGB. Premultiplied out, so the edge is soft.
+// [Scope] bDraw: the scope's picture on its eyepiece as an eye sees it through a real scope: ScopeLogic.h's SampleDisc, line for line, so
+// the tests hold for it. The quad is the disc's square, uv 0,0 its top left. frame: x the crosshair's thin line's half-width in the field
+// stop's radius, y the rim's share of that radius, z how dark the rim gets, w the field stop's tangent; frame2: the eye on the scope's
+// frame (x right, y up, z behind the eyepiece), w the disc's radius; frameColour: x the exit pupil's distance behind the eyepiece, y its
+// radius, z its edge's width; glow: x, y the picture's half extents as tangents at the eye; colour: the crosshair, its strength in alpha.
+// Off the disc nothing; on it, outside the field or the pupil, black. The picture is already sRGB. Premultiplied out.
 float4 PSScope(VSOut i) : SV_Target
 {
-    float2 p = i.uv * 2 - 1;
-    float r = length(p);
-    float inside = saturate((1 - r) / max(fwidth(r), 1e-4) + 0.5);
-    float3 c = tex.Sample(smp, i.uv).rgb * (1 - frame.z * smoothstep(1 - frame.y, 1, r));
-    float2 q = abs(p), aa = max(fwidth(p), 1e-5);
+    float2 p = (i.uv * 2 - 1) * float2(1, -1) * frame2.w;        // the point on the disc: right and up of its middle
+    float pr = length(p);
+    float onDisc = saturate((frame2.w - pr) / max(fwidth(pr), 1e-5) + 0.5);
+    float2 t = (p - frame2.xy) / frame2.z;                       // SampleDisc's tx, ty
+    float2 uv = float2(0.5 + 0.5 * t.x / glow.x, 0.5 - 0.5 * t.y / glow.y);
+    float2 f = t / frame.w;                                      // in the field stop's radius
+    float fr = length(f);
+    float inField = saturate((1 - fr) / max(fwidth(fr), 1e-5) + 0.5);
+    float2 c = frame2.xy + t * (frame2.z - frameColour.x);       // where the ray crosses the exit pupil's plane
+    float lit = saturate((frameColour.y - length(c)) / max(frameColour.z, 1e-4) + 0.5);
+    float3 col = tex.Sample(smp, uv).rgb * (1 - frame.z * smoothstep(1 - frame.y, 1, fr));
+    float2 q = abs(f), aa = max(fwidth(f), 1e-5);
     float across = saturate(((q.x < 0.5 ? 1 : 3) * frame.x - q.y) / aa.y + 0.5);   // the horizontal line
     float down = saturate(((q.y < 0.5 ? 1 : 3) * frame.x - q.x) / aa.x + 0.5);     // the vertical one
-    c = lerp(c, colour.rgb, max(across, down) * colour.a);
-    return float4(c * inside, inside);
+    col = lerp(col, colour.rgb, max(across, down) * colour.a);
+    return float4(col * (inField * lit * onDisc), onDisc);
 }
 
 float4 PSMain(VSOut i) : SV_Target
@@ -416,7 +426,10 @@ float4 PSMain(VSOut i) : SV_Target
             else if (a_job.tint) std::memcpy(params + 24, a_job.tint, 4 * sizeof(float));
             if (const auto* o = a_job.scope) {
                 std::memcpy(params + 24, o->reticle, 4 * sizeof(float));
-                params[28] = o->reticleWidth; params[29] = o->rimShare; params[30] = o->rimDarkness;
+                params[28] = o->reticleWidth; params[29] = o->rimShare; params[30] = o->rimDarkness; params[31] = o->tanField;
+                params[32] = o->eye[0]; params[33] = o->eye[1]; params[34] = o->eye[2]; params[35] = o->radius;
+                params[36] = o->relief; params[37] = o->pupil; params[38] = o->edge;
+                params[40] = o->tanX; params[41] = o->tanY;
             }
             if (const auto* f = a_job.frame) {
                 const float look[12]{ f->aspect, f->margin, f->bulge, f->corner, f->border, f->backdrop, 0, 0, f->colour[0], f->colour[1], f->colour[2], f->colour[3] };

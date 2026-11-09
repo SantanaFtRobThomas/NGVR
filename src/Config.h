@@ -327,6 +327,9 @@ namespace ngvr
         float       scopeReticleColor[4]{ 0.0f, 0.0f, 0.0f, 0.9f };   // [Scope] fReticleRed, Green, Blue, Alpha
         float       scopeRimShare = 0.12f;        // [Scope] fRimShare: the darkened ring, a share of the picture's radius
         float       scopeRimDarkness = 0.85f;     // [Scope] fRimDarkness: how dark its edge gets
+        float       scopeEyeRelief = 0.0f;        // [Scope] fEyeRelief: the exit pupil's distance behind the eyepiece, units; 0 = from its radius
+        float       scopeExitPupil = 1.0f;        // [Scope] fExitPupil: its radius, units
+        float       scopePupilEdge = 0.75f;       // [Scope] fPupilEdge: how far across its edge fades, units
         bool        grabEnabled = true;           // [Grab] grip picks up a loose thing near the hand
         float       grabReach = 14;               // units from the palm to the thing's surface, as near as a sphere says
         float       grabPalm = 6;                 // units along the hand from the wrist

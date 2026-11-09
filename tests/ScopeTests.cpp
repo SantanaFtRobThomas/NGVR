@@ -85,6 +85,69 @@ int main()
         // behind the eye: nothing
         CHECK(!DiscClip({ 0, -10, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, 1.0f, eye, c));
     }
+    {   // the eye on the scope's frame: the scope at (0, 10, 0) looking north, up +z; the eye 6 behind, 1 right and 0.5 up
+        const EyeOnScope e = EyeOn({ 0, 10, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { 1, 4, 0.5f });
+        CHECK(Near(e.x, 1) && Near(e.y, 0.5f) && Near(e.z, 6));
+    }
+    {   // what an eye sees through the eyepiece: the game's 6x, radius 1.05, the field 20 degrees; relief from the radius
+        Eyepiece ep;
+        ep.radius = 1.05f;
+        ep.tanField = ep.tanX = ep.tanY = std::tan(10.0f * 3.14159265f / 180.0f);
+        ep.relief = Relief(0, ep.radius, ep.tanField);
+        CHECK(Near(ep.relief, 1.05f / 0.17633f, 1e-2f));
+        CHECK(Near(Relief(4.0f, ep.radius, ep.tanField), 4.0f));
+        ep.pupil = 1.0f; ep.edge = 0.5f;
+        // on the axis at the relief: the middle reads the picture's middle, lit, and the rim is the field's edge
+        const EyeOnScope at{ 0, 0, ep.relief };
+        const DiscSample mid = SampleDisc(at, ep, 0, 0);
+        CHECK(mid.onDisc && mid.inField && Near(mid.u, 0.5f) && Near(mid.v, 0.5f) && Near(mid.lit, 1));
+        const DiscSample rim = SampleDisc(at, ep, 0.99f * ep.radius, 0);
+        CHECK(rim.inField && Near(rim.u, 0.5f + 0.5f * 0.99f, 1e-3f) && Near(rim.lit, 1));
+        CHECK(Near(SampleDisc(at, ep, 0, 0.5f).v, 0.5f - 0.5f * (0.5f / ep.relief) / ep.tanY));   // up on the disc is up in the picture
+        // the same direction from twice as far: the same place in the picture, so as magnified (the picture is at infinity)
+        const float t = 0.05f;
+        const DiscSample nearer = SampleDisc({ 0, 0, 6 }, ep, t * 6, 0), further = SampleDisc({ 0, 0, 12 }, ep, t * 12 - 0.0f, 0);
+        CHECK(Near(nearer.u, further.u) && Near(nearer.tx, t));
+        // from off the axis, a ray parallel to it reads the picture's middle: the crosshair stays where the scope points
+        const DiscSample parallel = SampleDisc({ 0.3f, -0.2f, 6 }, ep, 0.3f, -0.2f);
+        CHECK(Near(parallel.u, 0.5f) && Near(parallel.v, 0.5f));
+        // at the relief, 0.8 to the side: inside the pupil's fade, lit a little; 2 to the side: nothing anywhere
+        CHECK(SampleDisc({ 0.8f, 0, ep.relief }, ep, 0, 0).lit > 0 && SampleDisc({ 0.8f, 0, ep.relief }, ep, 0, 0).lit < 1);
+        CHECK(AnyLight(at, ep) && AnyLight({ 0.8f, 0, ep.relief }, ep) && !AnyLight({ 2.0f, 0, ep.relief }, ep));
+        // the other eye, 6.4 cm (4.5 units) over: nothing, so it sees the gun's own eyepiece
+        CHECK(!AnyLight({ -4.5f, 0, ep.relief }, ep));
+        // far back on the axis with a small pupil: a tunnel. 3 times the relief back, a ray crosses the pupil's plane at 2/3 of where it
+        // crosses the disc: lit to 0.375 out (0.25 at the pupil), dark from 0.525 (0.35), still in the field
+        Eyepiece small = ep;
+        small.pupil = 0.3f; small.edge = 0.1f;
+        const EyeOnScope back{ 0, 0, 3 * ep.relief };
+        CHECK(Near(SampleDisc(back, small, 0, 0).lit, 1) && Near(SampleDisc(back, small, 0.37f, 0).lit, 1));
+        const DiscSample dark = SampleDisc(back, small, 0.8f, 0);
+        CHECK(dark.onDisc && dark.inField && Near(dark.lit, 0));
+        CHECK(AnyLight(back, small));
+        // the generous pupil there: the disc's rim is the edge, all of it lit
+        CHECK(Near(SampleDisc(back, ep, 0.99f * ep.radius, 0).lit, 1));
+        // in front of the plane, or level with it: nothing
+        CHECK(!AnyLight({ 0, 0, 0 }, ep) && !AnyLight({ 0, 0, -1 }, ep));
+        // a pupil as big as anything: lit everywhere in the field, as step 3 drew
+        Eyepiece open = ep;
+        open.pupil = 1000;
+        CHECK(Near(SampleDisc({ 3, 2, 20 }, open, 0, 0).lit, 1) && AnyLight({ 3, 2, 20 }, open));
+        // a picture wider than tall: the same tangent reads nearer the middle across than down
+        Eyepiece wide = ep;
+        wide.tanX = 2 * ep.tanY;
+        const DiscSample diag = SampleDisc(at, wide, 0.5f, 0.5f);
+        CHECK(Near(diag.u - 0.5f, 0.5f * (0.5f - diag.v)));
+    }
+    {   // the scope's axis in an eye: straight ahead is the middle of a centred frustum, and off a lopsided one
+        EyeCamera eye{ { 0, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { 1, 0, 0 } };
+        float x = 0, y = 0;
+        CHECK(DirectionInEye({ 0, 1, 0 }, eye, x, y) && Near(x, 0) && Near(y, 0));
+        CHECK(DirectionInEye({ 0.5f, 1, 0.25f }, eye, x, y) && Near(x, 0.5f) && Near(y, 0.25f));
+        eye.left = -1.15f;
+        CHECK(DirectionInEye({ 0, 1, 0 }, eye, x, y) && Near(x, 0.15f / 2.15f));
+        CHECK(!DirectionInEye({ 0, -1, 0 }, eye, x, y));
+    }
     std::printf("ScopeTests passed\n");
     return 0;
 }

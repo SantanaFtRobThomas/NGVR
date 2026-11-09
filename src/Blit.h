@@ -65,11 +65,17 @@ namespace ngvr::blit
     // drawn over it: thin out to half the radius, three times as thick beyond. Premultiplied over a_dst. Both are already sRGB.
     // reticleWidth: the thin line's width as a share of the picture's width; reticle: its colour, strength in alpha; rimShare: the
     // darkened ring's share of the radius; rimDarkness: how dark its edge gets, 0 to 1.
+    // [Scope] bDraw: the scope's picture on its eyepiece as an eye sees it, ScopeLogic.h's SampleDisc. Lengths in the gun's units.
     struct ScopeLook
     {
-        float reticleWidth = 0.006f;
+        float reticleWidth = 0.006f;           // the crosshair's thin line's half-width, a share of the field stop's radius
         float reticle[4]{ 0, 0, 0, 0.9f };
         float rimShare = 0.12f, rimDarkness = 0.85f;
+        float tanField = 0.176f;               // the field stop, as a tangent at the eye
+        float tanX = 0.176f, tanY = 0.176f;    // the picture's half extents as tangents at the eye
+        float eye[3]{ 0, 0, 6 };               // the eye on the scope's frame: right, up, behind the eyepiece
+        float radius = 1;                      // the eyepiece's disc
+        float relief = 6, pupil = 1, edge = 0.75f;   // the exit pupil: how far behind the eyepiece, its radius, its edge's width
     };
     bool DrawScope(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, const float a_corners[4][4], const ScopeLook& a_look);
     bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, bool a_srgbEncode, const float* a_rect = nullptr, bool a_clear = false, bool a_blend = false, const float* a_srcRect = nullptr);
