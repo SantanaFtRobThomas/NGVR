@@ -250,6 +250,19 @@ namespace ngvr::hands
         return g;
     }
 
+    // The adjust mode's sticks for a thing's hold ([Grab] bSavedHolds): a_delta, AdjustGrip's change from no grip, turns a_g about the
+    // controller's own axes and moves it along them. A thing can be held turned any way, and changing its angles themselves, as a gun's grip
+    // does from near none, would lose a way to turn near a yaw of 90 degrees, where pitch and roll turn about the same axis.
+    inline Grip TurnedGrip(const Grip& a_g, const Grip& a_delta)
+    {
+        Grip out;
+        ToEulerDegrees(math::Mul(FromEulerDegrees(a_delta.pitch, a_delta.yaw, a_delta.roll), FromEulerDegrees(a_g.pitch, a_g.yaw, a_g.roll)), out.pitch, out.yaw, out.roll);
+        out.right = a_g.right + a_delta.right;
+        out.up = a_g.up + a_delta.up;
+        out.back = a_g.back + a_delta.back;
+        return out;
+    }
+
     inline std::string GripText(const Grip& a_g)
     {
         char buf[128];

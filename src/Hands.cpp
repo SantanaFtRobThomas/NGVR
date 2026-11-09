@@ -1059,6 +1059,9 @@ namespace ngvr::hands
             static std::string s_magazineKey;   // whose hold it was, so another weapon drawn meanwhile doesn't get it back
             static bool s_holdIsRound = false;  // the hold adjusted is a round's ([Reload] bSingleRounds), fixed as it starts
             static bool s_chordLetGo = false;   // [Reload] bLearnByHand: both sticks have been let go since it started, so pressing them ends it
+            static bool s_objectAdjust = false; // [Grab] bSavedHolds: it's a thing picked up whose hold is adjusted
+            static Grip s_objectGrip, s_objectBefore;
+            static std::string s_objectName;
             const bool holdingRound = reload::HoldingRound();
             const bool holdingSomething = reload::HoldingMagazine() || holdingRound;
             HeldHolds& heldHolds = s_holdIsRound ? g_heldRound : g_heldMagazine;   // under g_gripMutex
@@ -1074,8 +1077,17 @@ namespace ngvr::hands
             // A magazine in the left hand takes the hold even with the menu on: the menu would drop it (Reload lets go in a menu), so its
             // button can't reach it. The user, 2026-11-07: "Holding the magazine and both sticks in just opens the config menu".
             const bool magazineHold = held && muzzle && holdingSomething && !menu::IsOpen();
-            if (!g_adjusting && toggled && s.menuEnabled && !magazineHold) {
+            // [Grab] bSavedHolds: a thing picked up takes the hold the same way, the menu would make the hand let go of it too.
+            const int objectSide = s.grabSavedHolds && !g_adjusting && !menu::IsOpen() ? grab::HoldingSide() : -1;
+            if (!g_adjusting && toggled && s.menuEnabled && !magazineHold && objectSide < 0) {
                 menu::Toggle();
+            } else if (!g_adjusting && toggled && objectSide >= 0) {
+                if (grab::BeginAdjust(objectSide, s_objectGrip, s_objectName)) {
+                    s_objectBefore = s_objectGrip;
+                    s_objectAdjust = true;
+                    g_adjusting = true;
+                    TellPlayer(std::format("Adjusting how you hold {}. Let go of the grip, it stays. Sticks move it, right grip for roll and back. A saves, B cancels", s_objectName));
+                }
             } else if (!g_adjusting && (toggled || asked)) {
                 if (!held || s_heldKey.empty()) TellPlayer("Draw a weapon to adjust its grip");
                 else if (muzzle && holdingSomething) {
@@ -1098,6 +1110,25 @@ namespace ngvr::hands
                     s_before = heldGrip;
                     g_adjusting = true;
                     TellPlayer(std::format("Adjusting {}. Sticks move it, right grip for roll and back. A saves, B cancels", s_heldName));
+                }
+            } else if (g_adjusting && s_objectAdjust) {
+                // The thing can be dropped, taken from the hand or lost meanwhile: that ends it unsaved.
+                const bool still = grab::AdjustStillHeld();
+                if (toggled || pressed(r, 1, kB) || !still) {
+                    grab::CancelAdjust();
+                    g_adjusting = s_objectAdjust = false;
+                    TellPlayer(still ? std::string("Hold unchanged") : std::format("{} gone: its hold unchanged", s_objectName));
+                } else if (pressed(r, 1, kA)) {
+                    const std::string key = grab::SaveAdjust();
+                    g_adjusting = s_objectAdjust = false;
+                    TellPlayer(key.empty() ? std::format("{} gone: its hold unchanged", s_objectName) : std::format("Hold saved for {}", s_objectName));
+                } else {
+                    const Grip from = pressed(l, 0, kA) ? s_objectBefore : s_objectGrip;
+                    const Grip next = TurnedGrip(from, AdjustGrip(Grip{}, l.stickX, l.stickY, r.stickX, r.stickY, (r.buttons & kGrip) != 0, adjustDt, s.adjustDegreesPerSecond, s.adjustMetresPerSecond));
+                    s_objectGrip = next;
+                    grab::SetAdjust(next);
+                    s_sinceTold += adjustDt;
+                    if (s_sinceTold > 1.0f && (l.stickX != 0 || l.stickY != 0 || r.stickX != 0 || r.stickY != 0)) { s_sinceTold = 0; REX::INFO("hands: {}'s hold now {}", s_objectName, GripText(next)); }
                 }
             } else if (g_adjusting && g_adjustingMagazine && g_learningByHand) {
                 // The magazine can be in the hand, in the gun or gone meanwhile: only the gun put away or changed ends it unsaved.
@@ -1661,6 +1692,7 @@ namespace ngvr::hands
 
     // That controller's axes in its hand bone's, as the hand is put on its controller, so the sticks move a hold as they move a grip.
     static m::Mat3 HoldAxes(int a_side) { return Inverse(Compose(GunOnController(a_side, GunGripDefault()), HandOnGun(a_side))).r; }
+    m::Mat3 ControllerAxesInHand(int a_side) { return HoldAxes(a_side); }
 
     // A magazine's or a round's hold, as a turn and a move in the bone's axes of the hand that isn't the gun's: the right hand's own
     // (sMagazineRight) as it is, or else the left's mirrored (HeldPoseLogic.h, HoldFor).

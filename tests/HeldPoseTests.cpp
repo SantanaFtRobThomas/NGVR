@@ -140,6 +140,24 @@ int main()
         CHECK(Near(HoldsFromLines(lines).magazineByMod.at("fallout4.esm|18896f").side[0].hold.pitch, 9));
         CHECK(Near(HoldsFromLines(lines).magazine.side[1].hold.pitch, 4));
     }
+    {   // a thing's saved holds: read as written, the right's own or none, names kept, a section with nothing that reads dropped
+        const std::string text = "; a comment\r\n[fallout4.esm|0deded]\r\nsName=Wine Bottle\r\nsHold=10,20,30,0.01,0.02,0.03\r\n"
+                                 "[Fallout4.esm|0822CB]\r\nsHoldRight=-45,0,90,0,0.05,0\r\n[mine.esp|000800]\r\nsHold=nonsense\r\n";
+        std::map<std::string, std::string> names;
+        const auto holds = ObjectHoldsFromText(text, names);
+        CHECK(holds.size() == 2 && names.size() == 1 && names.at("fallout4.esm|0deded") == "Wine Bottle");
+        const HoldSet& bottle = holds.at("fallout4.esm|0deded");
+        CHECK(bottle.side[0].hasHold && !bottle.side[1].hasHold && Same(bottle.side[0].hold, Grip{ 10, 20, 30, 0.01f, 0.02f, 0.03f }));
+        CHECK(HoldFor(bottle, 1).from == HoldFrom::kLeftMirrored);   // the right hand takes the left's mirrored
+        const HoldSet& shovel = holds.at("fallout4.esm|0822cb");      // sections in lower case, as the reader has them
+        CHECK(!shovel.side[0].hasHold && shovel.side[1].hasHold && HoldFor(shovel, 1).from == HoldFrom::kRight && HoldFor(shovel, 0).from == HoldFrom::kNone);
+        // Written and read again, the same.
+        std::map<std::string, std::string> again;
+        const auto back = ObjectHoldsFromText(ObjectHoldsText(holds, names), again);
+        CHECK(back.size() == 2 && again == names);
+        CHECK(Same(back.at("fallout4.esm|0deded").side[0].hold, bottle.side[0].hold) && Same(back.at("fallout4.esm|0822cb").side[1].hold, shovel.side[1].hold));
+        CHECK(ObjectHoldsText(holds, names).find("sName=Wine Bottle") != std::string::npos);
+    }
     std::printf("HeldPoseTests passed\n");
     return 0;
 }

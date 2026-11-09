@@ -179,6 +179,44 @@ namespace ngvr::hands
         return key;
     }
 
+    // [Grab] bSavedHolds: a thing picked up has a hold of its own, made by the adjust mode and kept in NGVR-Holds.ini, one section per
+    // base form (plugin|id, WeaponKey's form): sHold the left hand's, sHoldRight the right's, Grips in that hand's controller's axes as a
+    // magazine's are, for the body's origin; sName what it's called. The right hand without its own takes the left's mirrored (HoldFor).
+    // ROCK's saved grab offsets (GPL-3.0-only) are the idea; none of its code.
+    inline std::map<std::string, HoldSet> ObjectHoldsFromText(std::string_view a_text, std::map<std::string, std::string>& a_names)
+    {
+        config::Values values;
+        values.parse(a_text);
+        std::map<std::string, HoldSet> out;
+        for (const auto& [key, value] : values.entries) {
+            const auto dot = key.rfind('.');   // the section has dots of its own: "fallout4.esm|0deded.shold"
+            if (dot == std::string::npos) continue;
+            const std::string section = key.substr(0, dot), name = key.substr(dot + 1);
+            Grip g;
+            if (name == "shold" && GripFromText(value, g)) out[section].side[0] = { true, g };
+            else if (name == "sholdright" && GripFromText(value, g)) out[section].side[1] = { true, g };
+            else if (name == "sname" && !value.empty()) a_names[section] = value;
+        }
+        for (auto it = out.begin(); it != out.end();) it = it->second.Any() ? std::next(it) : out.erase(it);
+        return out;
+    }
+
+    inline std::string ObjectHoldsText(const std::map<std::string, HoldSet>& a_holds, const std::map<std::string, std::string>& a_names)
+    {
+        std::string out = "; NGVR's holds for things picked up ([Grab] bSavedHolds), one section per base form: plugin|id. Made by the adjust mode\r\n"
+                          "; (both sticks held in) with the thing in the hand. sHold is the left hand's, sHoldRight the right's: pitch,yaw,roll degrees,\r\n"
+                          "; then right,up,back metres, in that hand's controller's axes, for the thing's origin. Without sHoldRight the right hand\r\n"
+                          "; takes sHold mirrored. Delete a section to go back to holding things where they're taken.\r\n";
+        for (const auto& [key, set] : a_holds) {
+            if (!set.side[0].hasHold && !set.side[1].hasHold) continue;
+            out += "[" + key + "]\r\n";
+            if (const auto name = a_names.find(key); name != a_names.end()) out += "sName=" + name->second + "\r\n";
+            if (set.side[0].hasHold) out += "sHold=" + GripText(set.side[0].hold) + "\r\n";
+            if (set.side[1].hasHold) out += "sHoldRight=" + GripText(set.side[1].hold) + "\r\n";
+        }
+        return out;
+    }
+
     // a_key's line in a section's kept lines set to a_value, its key spelled as it was. With a_append, a line is added when there's none.
     // False when there was none and nothing was added.
     inline bool SetKeptLine(std::vector<std::string>& a_lines, std::string_view a_key, const std::string& a_value, bool a_append)

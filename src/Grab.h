@@ -2,6 +2,10 @@
 #pragma once
 #include "MathLogic.h"
 
+#include <string>
+
+namespace ngvr::hands { struct Grip; }
+
 namespace ngvr::grab
 {
     // Each frame, on the game's update thread, after the hands' bodies have moved.
@@ -15,6 +19,16 @@ namespace ngvr::grab
 
     // This hand holds something now. On the game's update thread.
     bool Holding(int a_side);
+
+    // [Grab] bSavedHolds, for the adjust mode, on any thread. The hand that holds a thing now, the off hand first, or -1.
+    int HoldingSide();
+    // Start adjusting that hand's thing's hold: the hold it has now, as a grip in that hand's controller's axes, and what it's called.
+    // While adjusting, the hand keeps it with the grip let go. False if that hand holds nothing.
+    bool BeginAdjust(int a_side, hands::Grip& a_grip, std::string& a_name);
+    void SetAdjust(const hands::Grip& a_grip);   // the hold it's shown in
+    bool AdjustStillHeld();                      // the thing being adjusted is still in the hand
+    std::string SaveAdjust();                    // kept for its base form, written to NGVR-Holds.ini, and the adjusting ends; the key
+    void CancelAdjust();                         // back as it was, and the adjusting ends
 
     // A load empties the worlds behind our back, so nothing is held across one.
     void OnLoadStarting();

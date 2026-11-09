@@ -79,6 +79,10 @@ namespace ngvr::hands
     // bone's axes, from where bHeldInGrip puts it. Saved by the adjust mode with a magazine in the hand; none is no change. Any thread.
     Xform MagazineHold();
 
+    // That controller's axes in its hand bone's, as the hand is put on its controller: a hold kept as a Grip in the controller's axes
+    // (HandLogic.h, HoldFromGrip) becomes a turn and a move in the bone's. Any thread.
+    math::Mat3 ControllerAxesInHand(int a_side);
+
     // [Reload] bLearnedHolds with bSingleRounds: the same for a round in the left hand, a turn about the round's origin and a move, from
     // where the reload puts it. Saved by the adjust mode with a round in the hand. Any thread.
     Xform RoundHold();

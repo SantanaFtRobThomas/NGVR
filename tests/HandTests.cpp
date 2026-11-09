@@ -177,6 +177,27 @@ int main()
         CHECK(Near(a.yaw, -5) && Near(a.pitch, 5) && Near(a.up, 0.05f) && Near(a.right, 0.025f) && Near(a.roll, 0) && Near(a.back, 0));
         const Grip b = AdjustGrip({}, 0, 1, 1, 1, true, 0.5f, 10, 0.1f);
         CHECK(Near(b.roll, 5) && Near(b.back, -0.05f) && Near(b.yaw, 0) && Near(b.pitch, 0) && Near(b.up, 0));
+
+        // TurnedGrip: nothing leaves the hold as it was; from no hold it's the change itself; and at a yaw of 90 degrees a pitch still
+        // turns 10 degrees about the controller's x and a roll 10 about its z, two different turns, where the angles alone would be alike.
+        const auto turnOf = [](const Grip& g) { return FromEulerDegrees(g.pitch, g.yaw, g.roll); };
+        const auto angleBetween = [](const math::Mat3& p, const math::Mat3& q, math::Vec3& axis) {
+            const math::Mat3 d = math::Mul(q, math::Transpose(p));
+            const float c = std::clamp((d.m[0][0] + d.m[1][1] + d.m[2][2] - 1) * 0.5f, -1.0f, 1.0f);
+            axis = math::Normalized({ d.m[2][1] - d.m[1][2], d.m[0][2] - d.m[2][0], d.m[1][0] - d.m[0][1] });
+            return math::Deg(std::acos(c));
+        };
+        const Grip held{ -56.45f, -89.9f, 89.59f, 0.006f, -0.2059f, -0.0782f };
+        const Grip same = TurnedGrip(held, Grip{});
+        math::Vec3 axis;
+        CHECK(Near(angleBetween(turnOf(held), turnOf(same), axis), 0, 0.05f) && Near(same.right, held.right) && Near(same.up, held.up) && Near(same.back, held.back));
+        const Grip moved = TurnedGrip(Grip{}, a);
+        CHECK(Near(angleBetween(turnOf(a), turnOf(moved), axis), 0, 0.05f) && Near(moved.up, 0.05f) && Near(moved.right, 0.025f));
+        Grip pitch{}, roll{};
+        pitch.pitch = 10;
+        roll.roll = 10;
+        CHECK(Near(angleBetween(turnOf(held), turnOf(TurnedGrip(held, pitch)), axis), 10, 0.05f) && Near(std::fabs(axis.x), 1, 1e-3f));
+        CHECK(Near(angleBetween(turnOf(held), turnOf(TurnedGrip(held, roll)), axis), 10, 0.05f) && Near(std::fabs(axis.z), 1, 1e-3f));
     }
     // The saved-grips file's settings the writer doesn't make: magpose's keys survive a grip saved in the game.
     {
