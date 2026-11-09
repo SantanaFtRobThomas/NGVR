@@ -222,6 +222,7 @@ namespace ngvr
         bool        reloadLoseDropped = false;    // a magazine's rounds leave the inventory with it, so a dropped one's are lost
         bool        reloadMagazineOnPlug = false; // P-Mag is the magazine moved when WeaponMagazine holds nothing to see and P-Mag isn't under it
         std::string reloadCellWeapons;            // plugin|id:shape[:way], comma-separated: a cell, core or drum under WeaponMagazine is the magazine, with no chamber
+        std::string reloadGameCountWeapons;       // plugin|id, comma-separated: cell guns whose seat is counted by the game's own reload (fusion cores)
         std::string reloadAmmoModelWeapons;       // plugin|id[:gate], comma-separated: loaded a round at a time with the ammo's own model (bSingleRounds)
         bool        reloadQuietRounds = false;    // rounds the reload takes from or gives back to the inventory put nothing on the HUD
         float       reloadEjectSpeed = 1.5f;      // m/s: a magazine let go of the gun slides out along the well, then falls; 0 = straight down
@@ -254,6 +255,10 @@ namespace ngvr
         float       reloadHammerReachCm = 12;     // the left grip this near the hammer's pivot takes it
         float       reloadHammerPullCm = 2;       // drawn this far back or down, it's cocked
         std::string reloadHammerSound;            // played as it's cocked, a sound form; blank = the gun's bolt home sound (sSounds, sGunSounds)
+        std::string reloadCrankWeapons;           // plugin|id:node[:axis], comma-separated: guns charged by turning a crank, a turn a shot
+        float       reloadCrankReachCm = 10;      // the left grip this near the crank's pivot takes it
+        float       reloadCrankRadiusCm = 1.5f;   // the hand nearer the crank's axis than this doesn't turn it
+        std::string reloadCrankSound;             // played for each charge, a sound form; blank = the gun's magazine in sound (sSounds, sGunSounds)
         bool        reloadLearnBreeches = false;  // a gun the game reloads, without a magazine or a breech known, is watched through its reload: what turns, what comes out and goes back, saved as its sBreech in NGVR-Weapons.ini
         float       reloadLearnSeconds = 6;       // how long it's watched from the reload's start
         float       reloadLearnTurnDegrees = 20;  // the least an opener turns
@@ -307,6 +312,7 @@ namespace ngvr
         float       reloadHapticSeconds = 0.03f;
         float       reloadHapticStrength = 0.8f;
         bool        reloadLog = false;
+        bool        reloadLogTree = false;        // each gun's model tree into the log as it's measured
         bool        grabEnabled = true;           // [Grab] grip picks up a loose thing near the hand
         float       grabReach = 14;               // units from the palm to the thing's surface, as near as a sphere says
         float       grabPalm = 6;                 // units along the hand from the wrist

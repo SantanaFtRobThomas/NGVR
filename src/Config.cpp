@@ -334,6 +334,7 @@ namespace ngvr
             s.reloadQuietRounds = r.getBool("Reload", "bQuietRounds", s.reloadQuietRounds);
             s.reloadMagazineOnPlug = r.getBool("Reload", "bMagazineOnPlug", s.reloadMagazineOnPlug);
             s.reloadCellWeapons = r.getString("Reload", "sCellWeapons", s.reloadCellWeapons);
+            s.reloadGameCountWeapons = r.getString("Reload", "sGameCountWeapons", s.reloadGameCountWeapons);
             s.reloadAmmoModelWeapons = r.getString("Reload", "sAmmoModelWeapons", s.reloadAmmoModelWeapons);
             s.reloadEjectSpeed = std::clamp(r.getFloat("Reload", "fEjectSpeed", s.reloadEjectSpeed), 0.0f, 20.0f);
             s.reloadSingleRounds = r.getBool("Reload", "bSingleRounds", s.reloadSingleRounds);
@@ -365,6 +366,10 @@ namespace ngvr
             s.reloadHammerReachCm = std::clamp(r.getFloat("Reload", "fHammerReachCm", s.reloadHammerReachCm), 1.0f, 50.0f);
             s.reloadHammerPullCm = std::clamp(r.getFloat("Reload", "fHammerPullCm", s.reloadHammerPullCm), 0.5f, 20.0f);
             s.reloadHammerSound = r.getString("Reload", "sHammerSound", s.reloadHammerSound);
+            s.reloadCrankWeapons = r.getString("Reload", "sCrankWeapons", s.reloadCrankWeapons);
+            s.reloadCrankReachCm = std::clamp(r.getFloat("Reload", "fCrankReachCm", s.reloadCrankReachCm), 1.0f, 50.0f);
+            s.reloadCrankRadiusCm = std::clamp(r.getFloat("Reload", "fCrankRadiusCm", s.reloadCrankRadiusCm), 0.1f, 20.0f);
+            s.reloadCrankSound = r.getString("Reload", "sCrankSound", s.reloadCrankSound);
             s.reloadLearnBreeches = r.getBool("Reload", "bLearnBreeches", s.reloadLearnBreeches);
             s.reloadLearnSeconds = std::clamp(r.getFloat("Reload", "fLearnSeconds", s.reloadLearnSeconds), 1.0f, 30.0f);
             s.reloadLearnTurnDegrees = std::clamp(r.getFloat("Reload", "fLearnTurnDegrees", s.reloadLearnTurnDegrees), 5.0f, 170.0f);
@@ -418,6 +423,7 @@ namespace ngvr
             s.reloadHapticSeconds = r.getFloat("Reload", "fHapticSeconds", s.reloadHapticSeconds);
             s.reloadHapticStrength = r.getFloat("Reload", "fHapticStrength", s.reloadHapticStrength);
             s.reloadLog = r.getBool("Reload", "bLog", s.reloadLog);
+            s.reloadLogTree = r.getBool("Reload", "bLogTree", s.reloadLogTree);
             s.grabEnabled = r.getBool("Grab", "bEnabled", s.grabEnabled);
             s.grabReach = r.getFloat("Grab", "fReachUnits", s.grabReach);
             s.grabPalm = r.getFloat("Grab", "fPalmUnits", s.grabPalm);

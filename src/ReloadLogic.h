@@ -68,6 +68,7 @@ struct Gun {
                                // magazine 1, and nothing leaves the gun.
     bool cell = false;         // [Reload] sCellWeapons: a cell, core or drum with no chamber: all its rounds leave with it, it fires as
                                // soon as it's seated, and nothing's ever chambered, locked back or waiting for a slide.
+    bool whole = false;        // [Reload] sAmmoModelWeapons' "all": with single, the round in the hand is as many as there's room for.
 };
 
 struct Frame {
@@ -84,6 +85,7 @@ struct Frame {
     bool single = false;       // [Reload] bSingleRounds: this gun takes single rounds through its gate; atWell is the held round at the gate.
     bool cocking = false;      // [Reload] bWorkLever on a single-round gun, bWorkBolt on a bolt action: each shot leaves the chamber empty until it's worked.
     bool cell = false;         // [Reload] sCellWeapons: Gun::cell.
+    bool whole = false;        // Gun::whole.
     int count = 0;             // The game's count.
     int carried = 0;           // Rounds carried, which include the loaded ones.
     int capacity = 0;
@@ -126,6 +128,7 @@ inline Step Update(Gun& g, const Frame& in) {
         g.weapon = in.weapon;
         g.single = in.single;
         g.cell = in.cell;
+        g.whole = in.whole && in.single && in.cell;
         g.gripWas = in.grip;
         g.last = in.count;
         g.chambered = in.manual && in.count > 0 && !in.cell;
@@ -159,8 +162,9 @@ inline Step Update(Gun& g, const Frame& in) {
             if (gripPressed && in.atShoulder && RoundRoom(g, in.count, in.capacity, in.extraInChamber) > 0 && SpareRounds(g, in.count, in.carried) > 0) {
                 g.phase = Phase::Held;
                 out.take = true;
-                g.magazine = 1;
-                g.taken = in.loseDropped ? 1 : 0;
+                // Gun::whole: as many as there's room for and to spare, in at once.
+                g.magazine = g.whole ? std::min(RoundRoom(g, in.count, in.capacity, in.extraInChamber), SpareRounds(g, in.count, in.carried)) : 1;
+                g.taken = in.loseDropped ? g.magazine : 0;
                 out.removeRounds = g.taken;
             }
             break;
@@ -211,7 +215,7 @@ inline Step Update(Gun& g, const Frame& in) {
                 g.phase = Phase::In;
                 out.insert = true;
                 out.addRounds = g.taken;
-                if (g.cell) out.setCount = std::min(in.count + 1, in.capacity);   // sAmmoModelWeapons: no lever or bolt, ready at once
+                if (g.cell) out.setCount = std::min(in.count + g.magazine, in.capacity);   // sAmmoModelWeapons: no lever or bolt, ready at once
                 else if (g.chambered) out.setCount = std::min(in.count + 1, in.capacity + (in.extraInChamber ? 1 : 0));
                 else if (in.count > 0) out.setCount = std::min(in.count + 1, in.capacity);   // the lever still to work: into the tube, in the count
                 else g.waiting = std::min(std::max(g.waiting, 0) + 1, in.capacity);
@@ -749,9 +753,10 @@ inline bool CellOf(std::string_view list, std::string_view key, CellEntry& out) 
     }
     return false;
 }
-// [Reload] sAmmoModelWeapons: a gun loaded a round at a time with its ammo's own model, "plugin|id" or "plugin|id:gate", comma-separated.
-// The gate is the node the round goes in at, WeaponMagazine if it isn't given. False for a gun that isn't there.
-inline bool AmmoModelOf(std::string_view list, std::string_view key, std::string& gate) {
+// [Reload] sAmmoModelWeapons: a gun loaded a round at a time with its ammo's own model, "plugin|id", "plugin|id:gate" or
+// "plugin|id:gate:all", comma-separated. The gate is the node the round goes in at, WeaponMagazine if it isn't given. "all": the one in
+// the hand is as many as the gun has room for and there are to spare, all in at once (a_whole). False for a gun that isn't there.
+inline bool AmmoModelOf(std::string_view list, std::string_view key, std::string& gate, bool* a_whole = nullptr) {
     while (!list.empty()) {
         const auto comma = list.find(',');
         const std::string_view entry = list.substr(0, comma);
@@ -760,9 +765,19 @@ inline bool AmmoModelOf(std::string_view list, std::string_view key, std::string
         const auto colon = bar == std::string_view::npos ? std::string_view::npos : entry.find(':', bar);
         if (!OnKeys(entry.substr(0, colon), key)) continue;
         std::string_view name = colon == std::string_view::npos ? std::string_view{} : entry.substr(colon + 1);
-        while (!name.empty() && (name.front() == ' ' || name.front() == '\t')) name.remove_prefix(1);
-        while (!name.empty() && (name.back() == ' ' || name.back() == '\t')) name.remove_suffix(1);
+        std::string_view flag;
+        if (const auto second = name.find(':'); second != std::string_view::npos) {
+            flag = name.substr(second + 1);
+            name = name.substr(0, second);
+        }
+        const auto trim = [](std::string_view& t) {
+            while (!t.empty() && (t.front() == ' ' || t.front() == '\t')) t.remove_prefix(1);
+            while (!t.empty() && (t.back() == ' ' || t.back() == '\t')) t.remove_suffix(1);
+        };
+        trim(name);
+        trim(flag);
         gate = name.empty() ? std::string("WeaponMagazine") : std::string(name);
+        if (a_whole) *a_whole = flag.size() == 3 && (flag[0] | 0x20) == 'a' && (flag[1] | 0x20) == 'l' && (flag[2] | 0x20) == 'l';
         return true;
     }
     return false;
@@ -1177,6 +1192,67 @@ inline bool ParseHammerTurn(std::string_view a_text, math::Vec3& a_axis, float& 
 inline float HammerAlong(const math::Vec3& a_handInGun, const math::Vec3& a_grabbedInGun) {
     const math::Vec3 d = math::Sub(a_handInGun, a_grabbedInGun);
     return std::max(-d.y, -d.z);
+}
+
+// [Reload] sCrankWeapons: a gun charged by a crank, as the Laser Musket is. The left grip takes the handle within reach and the hand going
+// round the crank's axis turns it. Each whole turn, either way round, charges one shot; a turn back undoes what's not yet a whole one, so
+// a hand that shakes on the handle charges nothing. total: the crank's own turn since it was taken, in degrees, for drawing it.
+struct Crank {
+    bool  held = false;
+    float last = 0, turned = 0, total = 0;
+};
+struct CrankStep {
+    bool grabbed = false, letGo = false;
+    int  charges = 0;
+};
+inline CrankStep StepCrank(Crank& c, bool a_gripPressed, bool a_grip, bool a_atCrank, bool a_angleKnown, float a_angleDegrees) {
+    CrankStep out;
+    if (!c.held) {
+        if (!(a_gripPressed && a_atCrank && a_angleKnown)) return out;
+        c.held = true;
+        c.last = a_angleDegrees;
+        c.turned = 0;
+        out.grabbed = true;
+        return out;
+    }
+    if (!a_grip) {
+        c.held = false;
+        out.letGo = true;
+        return out;
+    }
+    if (!a_angleKnown || !std::isfinite(a_angleDegrees)) return out;
+    float d = std::fmod(a_angleDegrees - c.last, 360.0f);
+    if (d > 180) d -= 360;
+    if (d < -180) d += 360;
+    c.last = a_angleDegrees;
+    c.turned += d;
+    c.total += d;
+    while (std::fabs(c.turned) >= 359.5f) {   // a whole turn, give or take what adding up small steps loses (run cse4: -359.99)
+        c.turned -= std::copysign(360.0f, c.turned);
+        ++out.charges;
+    }
+    return out;
+}
+// Where the hand is round the crank's axis, in degrees: a_hand and a_pivot in the gun's axes, a_axis the crank's. False with the hand
+// within a_minRadius of the axis, where the angle means nothing.
+inline bool CrankAngle(const math::Vec3& a_hand, const math::Vec3& a_pivot, const math::Vec3& a_axis, float a_minRadius, float& a_degrees) {
+    const math::Vec3 axis = math::Normalized(a_axis);
+    if (math::Length(axis) < 0.5f) return false;
+    const math::Vec3 helper = std::fabs(axis.z) < 0.9f ? math::Vec3{ 0, 0, 1 } : math::Vec3{ 1, 0, 0 };
+    const math::Vec3 u = math::Normalized(math::Cross(helper, axis));
+    const math::Vec3 v = math::Cross(axis, u);
+    const math::Vec3 d = math::Sub(a_hand, a_pivot);
+    const float x = math::Dot(d, u), y = math::Dot(d, v);
+    if (std::sqrt(x * x + y * y) < a_minRadius) return false;
+    a_degrees = std::atan2(y, x) * 57.29578f;
+    return true;
+}
+// The crank's turn in its own axes for a_degrees of the hand round a_axis as CrankAngle reads it, so the handle follows the hand.
+// AxisTurn turns the other way about its axis (the node log's rows), hence the minus.
+inline math::Mat3 CrankTurn(const math::Vec3& a_axis, float a_degrees) { return AxisTurn(a_axis, -a_degrees); }
+// How many charges a whole turn adds now: one, while the gun has room and there's a round carried for it.
+inline int Charged(int a_count, int a_capacity, int a_carried, int a_charges) {
+    return std::max(0, std::min({ a_count + a_charges, a_capacity, a_carried }) - a_count);
 }
 
 }  // namespace ngvr::reload

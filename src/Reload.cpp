@@ -51,6 +51,12 @@ namespace ngvr::reload
         struct HammerFall { m::Vec3 axis{ 1, 0, 0 }; float degrees = 0; std::uint32_t serial = 0; };
         Hammer g_hammer;
         bool g_hammerGun = false;
+        // [Reload] sCrankWeapons: charged by a crank turned by the left hand.
+        bool          g_crank = false;
+        Crank         g_crankState;
+        std::uint64_t g_crankFor = 0;    // the gun the crank's state is for
+        int           g_crankLast = 0;   // the count as this last left it
+        float         g_crankSettle = 0; // drawn again: the game's refill is undone this long
         m::Vec3 g_hammerGrab;
         std::uint32_t g_hammerShots = 0;
         HammerFall g_hammerSeen;
@@ -75,6 +81,7 @@ namespace ngvr::reload
             m::Vec3       ownDown{ 0, 0, -1 };   // the way it runs out of the well in its own axes: -z, or bMagazineOnPlug's measured face
             bool          cell = false;          // [Reload] sCellWeapons: the magazine is a cell, core or drum with no chamber behind it
             bool          ammoModel = false;     // [Reload] sAmmoModelWeapons: single rounds, the round in the hand its ammo's model, no lever
+            bool          ammoWhole = false;     // sAmmoModelWeapons' "all": the one in the hand is as many as there's room for
             std::shared_ptr<const Geometry> geometry;   // bMeasureShapes: the parts and the magazine as boxes, if they could be had
             // [Reload] bSingleRounds: a gun with a loading gate, a lever, a bolt and a round, by their node names. On the same frame.
             bool          single = false;
@@ -98,6 +105,10 @@ namespace ngvr::reload
             // [Reload] bHammers: a single-action revolver's hammer (sHammerNode), its node's place on the gun: its pivot.
             bool          hammer = false;
             Xform         hammerOn;
+            // [Reload] sCrankWeapons: the crank's node on the gun, its origin the pivot, and the axis it turns about, in its own axes.
+            bool          crank = false;
+            Xform         crankOn;
+            m::Vec3       crankAxis{ 1, 0, 0 };
         };
 
         // Where the render thread is to put them.
@@ -530,6 +541,9 @@ namespace ngvr::reload
             m::Vec3       hammerAxis{ 1, 0, 0 };
             float         hammerDegrees = 0;
             std::uint32_t hammerShots = 0;
+            // sCrankWeapons: the crank drawn turned crankDegrees about crankAxis of its own from its rest, every frame, over the game's.
+            float         crankDegrees = 0;
+            m::Vec3       crankAxis{ 1, 0, 0 };
             well::Memory  well;       // bCollide: where the game's thread last had the held magazine against the gun
         };
 
@@ -567,7 +581,10 @@ namespace ngvr::reload
         bool          g_manual = false;
         bool          g_single = false;    // bSingleRounds: this gun is loaded a round at a time
         bool          g_cell = false;      // sCellWeapons: its magazine is a cell with no chamber
+        bool          g_gameCount = false; // sGameCountWeapons: a cell whose seated count is the game's own reload's (a fusion core's charge)
+        int           g_gameKept = -1;     // sGameCountWeapons: the count as the core came out, given back as it's seated
         bool          g_ammoModel = false; // sAmmoModelWeapons: single rounds of the ammo's model, ready as each goes in
+        bool          g_ammoWhole = false; // sAmmoModelWeapons' "all": the one in the hand is as many as there's room for
         bool          g_boltFed = false;   // sBoltFedWeapons: ...through its open bolt, which bWorkBolt works, not a lever
         // bBreeches: this gun opens to load (sBreechWeapons), how, and where it is.
         bool          g_breech = false;
@@ -731,6 +748,15 @@ namespace ngvr::reload
         void KeepGun()
         {
             if (!GetSettings().reloadKeepCount || !g_manual || !g_serial) return;
+            if (g_crank) {
+                if (g_crankFor != g_serial) return;
+                KeptGun kept;
+                kept.kept.count = g_crankLast;
+                kept.ammo = g_ammo;
+                g_kept[g_form] = kept;
+                if (GetSettings().reloadLog) REX::INFO("reload: kept as it's put away: {} charged", kept.kept.count);
+                return;
+            }
             if (g_breech) {
                 if (g_breechFor != g_serial) return;
                 KeptGun kept;
@@ -759,6 +785,9 @@ namespace ngvr::reload
             g_manual = false;
             g_single = false;
             g_cell = false;
+            g_crank = false;
+            g_gameCount = false;
+            g_gameKept = -1;
             g_ammoModel = false;
             g_boltFed = false;
             g_breech = false;
@@ -813,6 +842,7 @@ namespace ngvr::reload
             g_boltFed = s.reloadSingleRounds && s.reloadWorkBolt && a_parts.boltFed && !a_parts.complete && boltListed;
             // sAmmoModelWeapons: single rounds with no lever, listed there rather than on sSingleWeapons.
             g_ammoModel = s.reloadSingleRounds && a_parts.ammoModel && !a_parts.complete && !g_boltFed;
+            g_ammoWhole = g_ammoModel && a_parts.ammoWhole;
             g_single = (s.reloadSingleRounds && a_parts.single && !a_parts.complete && (listed || g_ammoModel)) || g_boltFed;
             // A learned sBreech, or sBreechWeapons: opened to load, by how its opener turns.
             Opening opening;
@@ -823,11 +853,21 @@ namespace ngvr::reload
             g_breech = s.reloadBreeches && a_parts.breech && !a_parts.complete && breechListed;
             g_opening = opening;
             if (g_breech) g_single = g_boltFed = g_ammoModel = false;
-            g_manual = s.reloadEnabled && (a_parts.complete || g_single || g_breech) && g_capacity > 0 && g_ammo && Manual(s.reloadWeapons, s.reloadSkipWeapons, g_form, key);
-            if (!g_manual) g_single = g_boltFed = g_breech = g_ammoModel = false;
-            if (g_ammoModel) REX::INFO("reload: '{}': loaded a round at a time with its ammo's model (sAmmoModelWeapons), each ready as it goes in", key);
+            // sCrankWeapons: charged by its crank, with nothing to load.
+            g_crank = a_parts.crank && !a_parts.complete && !g_single && !g_breech;
+            g_manual = s.reloadEnabled && (a_parts.complete || g_single || g_breech || g_crank) && g_capacity > 0 && g_ammo && Manual(s.reloadWeapons, s.reloadSkipWeapons, g_form, key);
+            if (!g_manual) g_single = g_boltFed = g_breech = g_ammoModel = g_crank = false;
+            if (g_crank) REX::INFO("reload: '{}': charged by turning its crank (sCrankWeapons), a whole turn a shot, up to {}", key, g_capacity);
+            if (!g_manual) g_ammoWhole = false;
+            if (g_ammoModel) REX::INFO("reload: '{}': loaded {} with its ammo's model (sAmmoModelWeapons), ready as it goes in", key,
+                g_ammoWhole ? "all at once, as many as there's room for" : "a round at a time");
             g_cell = g_manual && a_parts.cell && !g_single && !g_breech;
             if (g_cell) REX::INFO("reload: '{}': a cell with no chamber (sCellWeapons): it fires as soon as it's seated", key);
+            // sGameCountWeapons: the Gatling Laser's fusion core counts charge, not cores, so the rules' rounds aren't items: the game's own
+            // reload fills it, and nothing goes in or out of the inventory by the rules.
+            g_gameCount = g_cell && OnKeys(s.reloadGameCountWeapons, key);
+            g_gameKept = -1;
+            if (g_gameCount) REX::INFO("reload: '{}': its count is the game's own reload's as it's seated (sGameCountWeapons)", key);
             // bBreechChambers: a chamber a push only where there's a chamber for each round the gun holds.
             g_perChamber = g_breech && s.reloadBreechChambers && a_parts.chambers >= 2 && a_parts.chambers == g_capacity;
             if (s.reloadLog && g_breech && a_parts.chambers >= 2)
@@ -1127,6 +1167,98 @@ namespace ngvr::reload
         const hands::FromHead from = hands::FromHeadCm({ frame.head.pos[0], frame.head.pos[1], frame.head.pos[2] }, hmd, { hand.pos[0], hand.pos[1], hand.pos[2] });
         const float fromRight = from.right, fromUp = from.up, fromForward = from.forward;
         const bool atShoulder = frame.hand[offSide].tracked && AtShoulder(fromRight, fromForward, fromUp, { s.reloadShoulderForwardCm, s.reloadShoulderBelowCm, s.reloadShoulderSideCm });
+
+        // [Reload] sCrankWeapons, the Laser Musket's way: the left grip takes the crank near its pivot and the hand going round its axis turns
+        // it, a whole turn a charge, from what's carried, up to the capacity. Nothing goes in or out, and the game's reload never runs.
+        if (g_crank) {
+            const RE::BGSEquipIndex index = EquipIndex();
+            int count = static_cast<int>(player->GetCurrentAmmoCount(index));
+            const auto carriedNow = [&] { return g_ammo ? static_cast<int>(player->GetInventoryObjectCount(g_ammo)) : 0; };
+            const auto setCount = [&](int a_count) {
+                player->SetCurrentAmmoCount(index, static_cast<std::uint32_t>(a_count));
+                count = g_crankLast = g_said = a_count;
+            };
+            if (g_crankFor != g_serial) {
+                g_crankFor = g_serial;
+                g_crankState = {};
+                g_crankSettle = 0;
+                g_crankLast = g_said = count;
+                g_zeroed = 0;
+                if (s.reloadKeepCount)
+                    if (const auto found = g_kept.find(g_form); found != g_kept.end() && found->second.ammo == g_ammo) {
+                        const int gave = count;
+                        setCount(std::min(Fill(found->second.kept.count, carriedNow()), g_capacity));
+                        g_crankSettle = kSettleSeconds;
+                        REX::INFO("reload: drawn again: {} charged, and the game gave it {}", count, gave);
+                    }
+            } else if (g_crankSettle > 0) {
+                g_crankSettle -= dt;
+                if (count > g_crankLast) {
+                    REX::INFO("reload: the game refilled it to {}: back to {}", count, g_crankLast);
+                    setCount(g_crankLast);
+                }
+            }
+            // Put away, it's emptied a frame or so before it's gone; a shot empties it too, all its charges at once. Waited out, it's a shot.
+            if (count == 0 && g_crankLast > 0 && g_zeroed < kZeroedSeconds) {
+                if (g_zeroed == 0 && s.reloadLog) REX::INFO("reload: emptied from {} at once: waiting to see if it's being put away", g_crankLast);
+                g_zeroed += dt;
+                return;
+            }
+            g_zeroed = 0;
+            if (count != g_said) {
+                if (s.reloadLog) REX::INFO("reload: count {} to {}", g_said, count);
+                g_said = count;
+            }
+            g_crankLast = count;
+            // Round the crank on the gun, so the gun moving or turning doesn't turn it.
+            const m::Vec3 palm = hands::Apply(left, { s.reloadPalm, 0, 0 });
+            const m::Vec3 pivot = hands::Apply(gunFrame, parts.crankOn.t);
+            const float toCrank = m::Length(m::Sub(palm, pivot));
+            const bool atCrank = toCrank <= s.reloadCrankReachCm * kUnitsPerCm;
+            const m::Vec3 axisOnGun = m::Mul(parts.crankOn.r, parts.crankAxis);
+            float degrees = 0;
+            const bool known = CrankAngle(hands::Apply(hands::Inverse(gunFrame), palm), parts.crankOn.t, axisOnGun,
+                s.reloadCrankRadiusCm * kUnitsPerCm / std::max(gunFrame.s, 0.01f), degrees);
+            const CrankStep cs = StepCrank(g_crankState, gripPressed, grip, atCrank, known, degrees);
+            if (cs.grabbed) {
+                Pulse(0, 0.5f);
+                REX::INFO("reload: the crank taken, {:.1f} cm from its pivot, the hand at {:.0f} degrees round it", toCrank / kUnitsPerCm, degrees);
+            } else if (gripPressed && !g_crankState.held && toCrank <= 3 * s.reloadCrankReachCm * kUnitsPerCm)
+                REX::INFO("reload: the grip missed the crank, {:.1f} cm from its pivot (it's taken within {:.0f}){}", toCrank / kUnitsPerCm, s.reloadCrankReachCm,
+                    known ? "" : ", the hand on its axis");
+            if (cs.charges > 0) {
+                const int add = Charged(count, g_capacity, carriedNow(), cs.charges);
+                if (add > 0) {
+                    setCount(count + add);
+                    if (const std::uint32_t sound = FormOf(s.reloadCrankSound); sound != 0) Play(sound);
+                    else Play(g_sounds.magIn);
+                    Pulse(0, 0.7f);
+                }
+                REX::INFO("reload: the crank turned {} whole: {}, count {} (capacity {}, carried {})", cs.charges, add > 0 ? "charged" : count >= g_capacity ? "full already" : "nothing to charge it with",
+                    count, g_capacity, carriedNow());
+            }
+            if (cs.letGo) REX::INFO("reload: the crank let go, {:.0f} degrees past its last whole turn", g_crankState.turned);
+            Wanted out;
+            out.crankDegrees = g_crankState.total;
+            out.crankAxis = parts.crankAxis;
+            Publish(out);
+            g_withholdTrigger = false;
+            g_owns = OwnsGrip(g_crankState.held || atCrank, grip, g_latched);
+            if (s.reloadLog) {
+                g_logClock += dt;
+                if (g_logClock >= 0.5f) {
+                    g_logClock = 0;
+                    // Where the left controller would put the palm on the pivot, as the head has it: a fake hand's place for tests.
+                    hands::FromHead toPivot;
+                    const bool where = hands::GameMoveFromHead(m::Sub(pivot, palm), toPivot);
+                    REX::INFO("reload: crank {}, turned {:.0f} in all and {:.0f} since its last whole turn, the hand at {:.0f}{}; {:.1f} cm from the pivot{}; count {}, carried {}; grip {} owns {}",
+                        g_crankState.held ? "held" : "free", g_crankState.total, g_crankState.turned, degrees, known ? "" : " (on the axis)", toCrank / kUnitsPerCm,
+                        where ? std::format(", for the left controller at {:.1f} right, {:.1f} up, {:.1f} forward of the head", fromRight + toPivot.right, fromUp + toPivot.up, fromForward + toPivot.forward) : std::string(),
+                        count, carriedNow(), grip, g_owns.load());
+                }
+            }
+            return;
+        }
 
         // [Reload] bBreeches, the user's NVVR way for revolvers: the eject button opens it and what's in it falls out; a load from over the
         // shoulder goes into the open cylinder; a flick of the muzzle up, or the button again, closes it. The trigger waits while it's open.
@@ -1470,6 +1602,7 @@ namespace ngvr::reload
         in.manual = true;
         in.single = g_single;
         in.cell = g_cell || g_ammoModel;   // sAmmoModelWeapons: no chamber, lever or bolt between a round and the count
+        in.whole = g_ammoWhole;
         // [Reload] bWorkLever: each shot leaves the lever to be worked, by the wrist, not the left hand.
         const bool cocking = leverGun && s.reloadWorkLever;
         const bool bolting = g_bolting;   // bWorkBolt
@@ -1484,7 +1617,7 @@ namespace ngvr::reload
             in.eject = Eject(g_tap, button, target, dt, s.reloadTapSeconds);
         }
         in.pullOut = s.reloadPullOut;
-        in.loseDropped = s.reloadLoseDropped;
+        in.loseDropped = s.reloadLoseDropped && !g_gameCount;   // sGameCountWeapons: a core's charge isn't rounds to take
         in.atMagazine = heldFree <= s.reloadPullReachCm * kUnitsPerCm;
         in.grip = grip;
         in.atShoulder = atShoulder;
@@ -1505,6 +1638,26 @@ namespace ngvr::reload
         if (step.setCount >= 0) {
             player->SetCurrentAmmoCount(index, static_cast<std::uint32_t>(step.setCount));
             g_said = step.setCount;
+        }
+        // sGameCountWeapons: the count the core had as it came out is kept, and as one's seated it's given back and the game's own reload
+        // (PlayerCharacter::ReloadWeapon, ID 2232907) loads the fullest core it carries, as its reload would: what the item's charge says.
+        if (g_gameCount && (step.eject || step.loose)) g_gameKept = count;
+        if (g_gameCount && step.insert) {
+            const int kept = std::max(g_gameKept, 0);
+            const int carriedBefore = g_ammo ? static_cast<int>(player->GetInventoryObjectCount(g_ammo)) : 0;
+            player->SetCurrentAmmoCount(index, static_cast<std::uint32_t>(kept));
+            const auto equipped = EquippedGun(player);
+            bool reloaded = false;
+            if (equipped.form) {
+                const RE::BGSObjectInstanceT<RE::TESObjectWEAP> instance{ equipped.form, equipped.instance };
+                reloaded = player->ReloadWeapon(std::addressof(instance), EquipIndex());
+            }
+            const int after = static_cast<int>(player->GetCurrentAmmoCount(index));
+            g_gun.last = after;   // the game's write, made for the rules: not a shot, nor a reload of its own
+            g_said = after;
+            g_gameKept = -1;
+            REX::INFO("reload: the game's reload for the seated core: count {} given back, {} after (it said {}); carried {} to {}", kept, after, reloaded,
+                carriedBefore, g_ammo ? static_cast<int>(player->GetInventoryObjectCount(g_ammo)) : 0);
         }
         if (newGun && s.reloadKeepCount) {
             if (const auto found = g_kept.find(g_form); found != g_kept.end() && found->second.ammo == g_ammo) {
@@ -1573,9 +1726,9 @@ namespace ngvr::reload
             g_fall.active = false;
             Play(g_sounds.magIn);
             Pulse(0, 1.0f);
-            if (g_ammoModel) REX::INFO("reload: a round in through the gate, {:.1f} cm from it: count {}, ready (capacity {}, carried {})", toWell / kUnitsPerCm, player->GetCurrentAmmoCount(index), g_capacity, carriedNow());
+            if (g_ammoModel) REX::INFO("reload: {} in through the gate, {:.1f} cm from it: count {}, ready (capacity {}, carried {})", g_ammoWhole ? "the load" : "a round", toWell / kUnitsPerCm, player->GetCurrentAmmoCount(index), g_capacity, carriedNow());
             else if (g_single) REX::INFO("reload: a round in through the gate, {:.1f} cm from it: count {}, chambered {}, {} waiting for the {} (capacity {}, carried {})", toWell / kUnitsPerCm, player->GetCurrentAmmoCount(index), g_gun.chambered, g_gun.waiting, g_boltFed ? "bolt" : "lever", g_capacity, carriedNow());
-            else if (g_cell) REX::INFO("reload: seated {:.1f} cm from the well: count {}, a cell with no slide (capacity {}, carried {})", toWell / kUnitsPerCm, step.setCount, g_capacity, carriedNow());
+            else if (g_cell) REX::INFO("reload: seated {:.1f} cm from the well: count {}, a cell with no slide (capacity {}, carried {})", toWell / kUnitsPerCm, player->GetCurrentAmmoCount(index), g_capacity, carriedNow());
             else REX::INFO("reload: seated {:.1f} cm from the well: count {}, {} waiting for the slide (capacity {}, carried {})", toWell / kUnitsPerCm, step.setCount, g_gun.waiting, g_capacity, carriedNow());
         }
         if (step.restore) { g_fall.active = false; REX::INFO("reload: magazine put back without a reload"); }
@@ -1828,6 +1981,8 @@ namespace ngvr::reload
         static RE::NiAVObject* s_hammer = nullptr;
         static RE::NiTransform s_hammerRest, s_hammerWritten;
         static bool s_hammerWrote = false, s_hammerMoved = false;
+        static RE::NiAVObject* s_crank = nullptr;   // sCrankWeapons: the crank's node, drawn turned every frame
+        static RE::NiTransform s_crankRest;
         static std::uint32_t s_hammerShots = 0;
         static float s_hammerWidest = 0, s_hammerPublished = 0;
         static m::Vec3 s_hammerWidestAxis{ 1, 0, 0 };
@@ -1861,6 +2016,7 @@ namespace ngvr::reload
             s_opener = nullptr;
             s_hammer = nullptr;
             s_hammerWrote = s_hammerMoved = false;
+            s_crank = nullptr;
             s_hammerShots = 0;
             s_hammerWidest = s_hammerPublished = 0;
             s_openerShapes.clear();
@@ -1952,11 +2108,34 @@ namespace ngvr::reload
                         if (s.reloadLog) REX::INFO("reload: '{}': on sCellWeapons, its cell '{}' {}", a_held->name.c_str(), cellEntry.shape, found ? std::format("is '{}'", found->name.c_str()) : std::string("isn't under WeaponMagazine"));
                         if (found) { magazine = found; cell = true; }
                     }
+            if (s.reloadLogTree) {
+                int budget = 400;
+                const auto tree = [&](auto&& a_self, RE::NiAVObject* a_object, int a_depth) -> void {
+                    if (!a_object || budget-- <= 0 || a_depth > 40) return;
+                    const auto& t = a_object->local.translate;
+                    const auto& r = a_object->local.rotate;
+                    REX::INFO("reload: tree {:{}}{} '{}' culled {} at ({:.2f} {:.2f} {:.2f}) rows ({:.3f} {:.3f} {:.3f}) ({:.3f} {:.3f} {:.3f}) ({:.3f} {:.3f} {:.3f}) scale {:.2f} radius {:.1f}", "", a_depth,
+                        a_object->GetRTTI() ? a_object->GetRTTI()->GetName() : "?", a_object->name.c_str(), a_object->GetAppCulled(), t.x, t.y, t.z, r.entry[0].x, r.entry[0].y, r.entry[0].z,
+                        r.entry[1].x, r.entry[1].y, r.entry[1].z, r.entry[2].x, r.entry[2].y, r.entry[2].z, a_object->local.scale, a_object->worldBound.fRadius);
+                    if (auto* const node = a_object->IsNode())
+                        for (auto& child : node->children) a_self(a_self, child.get(), a_depth + 1);
+                };
+                tree(tree, a_held, 0);
+            }
+            // [Reload] sAmmoModelWeapons wins over a magazine: the Broadsider with its Multi Shot Canister has all three nodes, but what
+            // they'd move as its magazine is the barrels (run bdr5).
+            bool ammoListed = false;
+            if (!cell && s.reloadSingleRounds && !s.reloadAmmoModelWeapons.empty())
+                if (auto* const player = RE::PlayerCharacter::GetSingleton())
+                    if (auto* const form = EquippedGun(player).form) {
+                        std::string unused;
+                        ammoListed = AmmoModelOf(s.reloadAmmoModelWeapons, KeyOf(form), unused);
+                    }
             Parts parts;
             parts.serial = s_serial;
             parts.measured = true;
             parts.cell = cell;
-            parts.complete = cell || (magazine && plug && bolt);
+            parts.complete = cell || (magazine && plug && bolt && !ammoListed);
             if (cell && !bolt) bolt = magazine;   // no slide: where it would be is never wanted
             g_learnedLift = 0;   // bWorkBolt: nothing seen of this gun's bolt yet
             g_learnedTravel = 0;
@@ -2139,7 +2318,8 @@ namespace ngvr::reload
                     }
                 }
             }
-            if (!parts.complete && !parts.breech && s.reloadSingleRounds) {
+            // sAmmoModelWeapons wins over a lever gun's parts too: the Salvaged Assaultron Head has nodes by those names (run cse3).
+            if (!parts.complete && !parts.breech && s.reloadSingleRounds && !ammoListed) {
                 // A gun loaded a round at a time: its gate, its lever and the round its own reload shows, by name, and its bolt.
                 const RE::BSFixedString gateName{ s.reloadGateNode.c_str() }, leverName{ s.reloadLeverNode.c_str() }, roundName{ s.reloadRoundNode.c_str() };
                 auto* const gate = a_held->GetObjectByName(gateName);
@@ -2222,7 +2402,8 @@ namespace ngvr::reload
             // once and copied onto the gate, where it sits when it goes in. There's no lever: each round is ready as it goes in. The bolt, if
             // there is one, stays as it is.
             std::string ammoGate;
-            if (!parts.complete && !parts.single && !parts.breech && s.reloadSingleRounds && AmmoModelOf(s.reloadAmmoModelWeapons, key, ammoGate)) {
+            bool ammoWhole = false;
+            if (!parts.complete && !parts.single && !parts.breech && s.reloadSingleRounds && AmmoModelOf(s.reloadAmmoModelWeapons, key, ammoGate, &ammoWhole)) {
                 auto* const gateNode = a_held->GetObjectByName(RE::BSFixedString{ ammoGate.c_str() });
                 auto* const gate = gateNode ? gateNode->IsNode() : nullptr;
                 auto* const player = RE::PlayerCharacter::GetSingleton();
@@ -2256,6 +2437,7 @@ namespace ngvr::reload
                 if (s.reloadLog) REX::INFO("reload: '{}': on sAmmoModelWeapons, gate '{}' {}, round {}", a_held->name.c_str(), ammoGate, gate != nullptr, round != nullptr);
                 if (gate && round) {
                     parts.single = parts.ammoModel = s_single = s_ammoModel = true;
+                    parts.ammoWhole = ammoWhole;
                     auto* const slide = bolt ? bolt : gate;
                     s_bolt = slide;
                     s_boltRest = slide->local;
@@ -2271,6 +2453,23 @@ namespace ngvr::reload
                         const m::Vec3 size = roundBox.Empty() ? m::Vec3{} : m::Sub(roundBox.hi, roundBox.lo);
                         REX::INFO("reload:   the round ({:.1f} {:.1f} {:.1f}) in its own axes, its middle on the gun at ({:.1f} {:.1f} {:.1f})", size.x, size.y, size.z, parts.gate.x, parts.gate.y, parts.gate.z);
                     }
+                }
+            }
+            // [Reload] sCrankWeapons: the crank by its node's name, turned about its own origin and the axis listed.
+            s_crank = nullptr;
+            if (CellEntry crankEntry; !parts.complete && !parts.single && !parts.breech && CellOf(s.reloadCrankWeapons, key, crankEntry)) {
+                auto* const crank = a_held->GetObjectByName(RE::BSFixedString{ crankEntry.shape.c_str() });
+                if (crank && crank != a_held && crank->parent) {
+                    s_crank = crank;
+                    s_crankRest = crank->local;
+                    parts.crank = true;
+                    parts.crankOn = chainOf(crank);
+                    parts.crankAxis = crankEntry.way ? crankEntry.down : m::Vec3{ 1, 0, 0 };
+                }
+                if (s.reloadLog) {
+                    const m::Vec3 axis = m::Mul(parts.crankOn.r, parts.crankAxis);
+                    REX::INFO("reload: '{}': on sCrankWeapons, its crank '{}' {}", a_held->name.c_str(), crankEntry.shape, crank ? std::format("on the gun at ({:.2f} {:.2f} {:.2f}), turning about ({:.2f} {:.2f} {:.2f}) of the gun",
+                        parts.crankOn.t.x, parts.crankOn.t.y, parts.crankOn.t.z, axis.x, axis.y, axis.z) : std::string("isn't there"));
                 }
             }
             std::scoped_lock l(g_mutex);
@@ -2429,6 +2628,19 @@ namespace ngvr::reload
                 }
             }
         };
+        // sCrankWeapons: the crank drawn as far round as the hand's turned it, every frame, so the game's own turning of it doesn't show.
+        if (s_crank) {
+            if (!s_crank->parent) return;
+            Wanted wanted;
+            { std::scoped_lock l(g_mutex); wanted = g_wanted; }
+            if (wanted.serial != s_serial) return;
+            Xform l = hands::ToXform(s_crankRest);
+            l.r = m::Mul(l.r, CrankTurn(wanted.crankAxis, wanted.crankDegrees));
+            hands::FromXform(l, s_crank->local);
+            RE::NiUpdateData data;
+            s_crank->UpdateDownwardPass(data, 0);
+            return;
+        }
         if (s_breech) {
             if (!s_opener || !s_opener->parent) return;
             Wanted wanted;

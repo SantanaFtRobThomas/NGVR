@@ -445,6 +445,31 @@ int main() {
         CHECK(AmmoModelOf(list, "Fallout4.esm|0BD56F", gate) && gate == "FatManSled");
         CHECK(AmmoModelOf(list, "dlccoast.esm|010b81", gate) && gate == "WeaponMagazine");
         CHECK(!AmmoModelOf(list, "fallout4.esm|004822", gate) && !AmmoModelOf("", "fallout4.esm|14d09e", gate));
+        bool whole = true;
+        CHECK(AmmoModelOf(list, "fallout4.esm|14d09e", gate, &whole) && !whole);
+        const char* all = "ccbgsfo4046-tescan.esl|000f99:CoreLight:ALL, dlcrobot.esm|0100b7: Panel02 : all ,fallout4.esm|0ddb7c::x";
+        CHECK(AmmoModelOf(all, "ccbgsfo4046-tescan.esl|000f99", gate, &whole) && whole && gate == "CoreLight");
+        CHECK(AmmoModelOf(all, "dlcrobot.esm|0100b7", gate, &whole) && whole && gate == "Panel02");
+        CHECK(AmmoModelOf(all, "fallout4.esm|0ddb7c", gate, &whole) && !whole && gate == "WeaponMagazine");
+        {   // "all": the cell in the hand is as many as there's room for and to spare, all in at once.
+            Gun w;
+            Frame a;
+            a.weapon = 1; a.manual = true; a.single = true; a.cell = true; a.whole = true; a.capacity = 15; a.count = 3; a.carried = 10;
+            Update(w, a);
+            CHECK(w.whole);
+            a.grip = true; a.atShoulder = true;
+            Step st = Update(w, a);
+            CHECK(st.take && w.magazine == 7);                                  // 12 of room, 7 to spare
+            a.atShoulder = false; a.atWell = true;
+            st = Update(w, a);
+            CHECK(st.insert && st.setCount == 10);
+            Gun n;
+            a = {};
+            a.weapon = 1; a.manual = true; a.single = true; a.cell = true; a.capacity = 15; a.count = 3; a.carried = 10;
+            Update(n, a);
+            a.grip = true; a.atShoulder = true;
+            CHECK(Update(n, a).take && n.magazine == 1 && !n.whole);           // without it, one
+        }
         // Loaded a round at a time with no chamber, lever or bolt: each round goes straight into the count, up to the capacity.
         Gun g;
         Frame f;
@@ -924,6 +949,50 @@ int main() {
             // The default, sHammerTurn=1 0 0 45, is that turn.
             CHECK(axis.x > 0.98f);
             std::printf("hammer turn from rest to down: axis (%.3f %.3f %.3f), %.1f degrees\n", axis.x, axis.y, axis.z, degrees);
+        }
+    }
+    {   // The crank: taken at the handle, a whole turn either way charges one; shaking back and forth charges nothing.
+        Crank c;
+        CHECK(!StepCrank(c, true, true, false, true, 0).grabbed && !c.held);    // not at the handle
+        CHECK(!StepCrank(c, true, true, true, false, 0).grabbed && !c.held);    // at it, but the hand on the axis
+        CHECK(StepCrank(c, true, true, true, true, 10).grabbed && c.held);
+        int charges = 0;
+        for (int a = 10; a <= 10 + 350; a += 10) charges += StepCrank(c, false, true, true, true, static_cast<float>(a)).charges;
+        CHECK(charges == 0);                                                    // 350 degrees: not yet
+        charges += StepCrank(c, false, true, true, true, 380).charges;          // 370: one, the angle wrapping past 180 on the way
+        CHECK(charges == 1 && std::fabs(c.turned - 10) < 1e-3f && std::fabs(c.total - 370) < 1e-3f);
+        for (int i = 0; i < 40; ++i) charges += StepCrank(c, false, true, true, true, i % 2 ? 40.0f : 0.0f).charges;
+        CHECK(charges == 1);                                                    // shaking
+        Crank back;
+        StepCrank(back, true, true, true, true, 0);
+        for (int a = -20; a >= -740; a -= 20) charges += StepCrank(back, false, true, true, true, static_cast<float>(a)).charges;
+        CHECK(charges == 3);                                                    // two turns the other way
+        CHECK(StepCrank(back, false, false, true, true, 0).letGo && !back.held);
+        CHECK(StepCrank(back, false, true, true, true, 0).charges == 0 && !back.held);   // let go: nothing until it's taken again
+        {   // Three turns in 30 degree steps from 180, as run cse4's hand went: three charges, though the steps add up to a hair under.
+            Crank s;
+            StepCrank(s, true, true, true, true, 180);
+            int got = 0;
+            for (int k = 1; k <= 36; ++k) {
+                float a = std::fmod(180.0f - 30.0f * k + 3600.0f, 360.0f);
+                if (a > 180) a -= 360;
+                got += StepCrank(s, false, true, true, true, a + 1e-4f * static_cast<float>(k % 3)).charges;
+            }
+            CHECK(got == 3);
+        }
+        float deg = 0;
+        CHECK(CrankAngle({ 1, 5, 0 }, { 0, 0, 0 }, { 0, 1, 0 }, 0.5f, deg));   // along the axis doesn't count
+        float deg2 = 0;
+        CHECK(CrankAngle({ 0, 0, 3 }, { 0, 0, 0 }, { 0, 1, 0 }, 0.5f, deg2) && std::fabs(std::fabs(deg2 - deg) - 90) < 1e-3f);
+        CHECK(!CrankAngle({ 0.1f, 5, 0.1f }, { 0, 0, 0 }, { 0, 1, 0 }, 0.5f, deg));   // on the axis
+        CHECK(Charged(1, 2, 50, 1) == 1 && Charged(2, 2, 50, 1) == 0 && Charged(1, 6, 1, 1) == 0 && Charged(0, 6, 50, 3) == 3);
+        // The drawn crank goes the hand's way: a point on it turned by CrankTurn reads that many more degrees round the axis.
+        for (const ngvr::math::Vec3 axis : { ngvr::math::Vec3{ 1, 0, 0 }, ngvr::math::Vec3{ 0, -1, 0 }, ngvr::math::Vec3{ 0.3f, 0.2f, 0.9f } }) {
+            const ngvr::math::Vec3 p = ngvr::math::Cross(axis, ngvr::math::Vec3{ 0.2f, 0.7f, -0.4f });
+            float before = 0, after = 0;
+            CHECK(CrankAngle(p, { 0, 0, 0 }, axis, 0.01f, before) && CrankAngle(ngvr::math::Mul(CrankTurn(axis, 30), p), { 0, 0, 0 }, axis, 0.01f, after));
+            float d = std::fmod(after - before + 540.0f, 360.0f) - 180.0f;
+            CHECK(std::fabs(d - 30) < 0.01f);
         }
     }
     std::puts("logic tests passed");
