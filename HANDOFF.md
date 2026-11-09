@@ -943,7 +943,7 @@ GPU, fake headset, 1307x1307 an eye, Sanctuary, 600-frame windows (measured):
 | `scp7`, before the gun | off | 0.00 | 2.42 to 2.50 | 1.32 to 1.43 | 4.15 to 4.37 |
 | `scp7` | 6x and 4x, 392x392, the hook on | 1.65 to 1.73 | 2.33 to 2.35 | 1.51 to 1.56 | 5.94 to 6.04 |
 
-Not tested: the light and precull answers. The scope's render now runs before the left eye and takes the right eye's (`bRightEyeLights` and `iPrecull=2` skip for eye index 1 and up), so it lights by the last frame's left eye, and the left eye runs precull's callbacks after it. Only Sanctuary by day was run. Before `bRender` goes on in the user's INI, a Vault 81 run with it on against off, the eyes' lit lights compared, is the check.
+The light and precull answers. The scope's render runs before the left eye and takes the right eye's (`bRightEyeLights` and `iPrecull=2` skip for eye index 1 and up), so it lights by the last frame's left eye, and the left eye runs precull's callbacks after it. Checked at the Vault 81 entry with the user's render settings, below: no light is lost in either eye. What the check found instead was the eyes' exposure, fixed by `bKeepEyeAdaptation`.
 
 So the scope's render costs about 1.7 ms here, and the frame about 1.8 ms more. That's more than the 1 ms the `dyn` runs suggested: at this size the fixed cost of a world render is most of it. The right eye's world rises by about 0.2 ms with it; why isn't known. Ways to bring it down, untried: skip screen-space reflections, ambient occlusion and the volumetrics in its pass, or render it every other frame.
 
@@ -975,7 +975,18 @@ The runs held the right eye on the axis with `RA0,40,.031,-.093,-.056`: about 6 
 | `sca2` | 1.97 units off | 1 | | drawn, black but for a dim band left of the middle: the pupil darkens the left and the field stop cuts the right | measured |
 | `sca2` | the left eye throughout | 1 | | not drawn; the gun's red lens shows | measured |
 
-Before `bRender` and `bDraw` go on in the user's INI, the Vault 81 lights check above is still to run. In the headset, `fExitPupil`, `fPupilEdge` and `fEyeRelief` are the ones to tune.
+**The Vault 81 check, and the eyes' exposure** (`bKeepEyeAdaptation`, on). `shots/work/scope-v81.sh NAME on|off`: scope.sh at the Vault 81 entry with the user's render settings: DLSS, borrowing, first-person history, `bRightEyeLights` and `fSharpen=1`. The right eye's on the 6x's axis from 22 s. Compared by `shots/work/eyediff.py` and by the top 40% of each eye, the cave's lit ceiling and walls, where the first person hardly reaches. In `v81s2` the gun didn't come back after STS's re-equip, so the whole-eye differences are mostly the first person.
+
+With the scope on (`v81s1`) both eyes' world came out 6 to 10% brighter, the same share on the ceiling, a wall, the far room and the floor: 109.7 against 102.5 in the left eye's top at 24 s, fading to 105.6 by 44 s. That's the eye adaptation. The HDR effect's params (`FUN_14220a730`, entry 9 of `ImageSpaceEffectHDR`'s vtable at 0x1429158a8) blend the adapted luminance it reads toward the view's by `1 - (1 - speed k)^(dt k')`, the speed read from the image-space manager's +0x80. CommonLibF4 has that as `currentEOFData.baseData.hdrData.eyeAdaptSpeed`. The scope's image-space ran it with the vault door in view, darker than the eyes', and the eyes went on from there. `bKeepEyeAdaptation` sets the speed to 0 for the scope's image-space only, so it writes back what it read; the picture is then exposed as the eyes are.
+
+| Run | Scope | Left eye's top, 20 to 44 s | Right eye's | Mean difference from `v81s0`, top | Frame, GPU ms | Scope ms | Measured or inferred |
+|---|---|---|---|---|---|---|---|
+| `v81s0` | off | 102.07 to 102.65 | 99.41 to 99.99 | | 5.08 to 5.09 | 0 | measured |
+| `v81s2` | off again | 101.63 to 101.77 | 98.99 to 99.12 | 1.75 to 7.36 | | 0 | measured |
+| `v81s1` | on, adapting | 103.97 to 109.71 | 101.30 to 106.97 | 2.05 to 7.20 | 6.03 | 0.78 | measured |
+| `v81s3` | on, held | 102.06 to 102.64 | 99.43 to 100.01 | 0.55 to 1.21 | 5.98 | 0.75 | measured |
+
+So with it held the eyes' world is as with the scope off, closer to `v81s0` than `v81s2` is. In both eyes the picture's in the eyepiece, the left eye shows the gun's own lens, and DLSS and borrowing leave the disc alone: it goes on after each eye's copy. The scope costs about 0.75 ms here against Sanctuary's 1.7, at the same 392x392. That the cave is cheaper to draw than the open town is likely why (inferred). In the headset, `fExitPupil`, `fPupilEdge` and `fEyeRelief` are the ones to tune.
 
 **What a third render costs: the renderer's own dynamic resolution** (`[Debug] fDynamicResTest`, `iDynamicResTestMode`, off). `BSGraphics::RenderTargetManager` keeps a width and a height ratio at +0xFB8 and +0xFBC. Two sources: CommonLibF4's `GetDynamicResolutionOffsets` for NG and AE, and `UpdateDynamicResolution` (ID 2277195, 0x141839ed0) writing 1.0 to both and setting +0xFE5 when either isn't 1. The game's code reads the two ratios in 56 places. The test sets them around the left eye's render and puts them back.
 

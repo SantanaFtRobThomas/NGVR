@@ -3,6 +3,7 @@
 #include <map>
 #include <set>
 #include <unordered_map>
+#include "RE/I/ImageSpaceManager.h"
 #include "Stereo.h"
 #include "Dlss.h"
 #include "GpuTimer.h"
@@ -1358,7 +1359,14 @@ namespace ngvr
                 REX::INFO("scope: dumped at render {}: the viewport after its world {}x{} at {},{}; the ratios {:.2f} x {:.2f}", s_logged, vp.Width, vp.Height, vp.TopLeftX, vp.TopLeftY,
                     rtm->GetDynamicWidthRatio(), rtm->GetDynamicHeightRatio());
             }
+            // [Scope] bKeepEyeAdaptation. The HDR effect blends the adapted luminance it reads toward this view's by 1 - (1 - speed k)^(dt k')
+            // (its params, FUN_14220a730, vtable entry 9 of ImageSpaceEffectHDR), the speed being the manager's +0x80: CommonLibF4's
+            // currentEOFData.baseData.hdrData.eyeAdaptSpeed. At 0 it writes back what it read, so the eyes' adaptation goes on from theirs.
+            auto* const ism = s.scopeKeepAdaptation ? RE::ImageSpaceManager::GetSingleton() : nullptr;
+            const float adaptSpeed = ism ? ism->currentEOFData.baseData.hdrData.eyeAdaptSpeed : 0.0f;
+            if (ism) ism->currentEOFData.baseData.hdrData.eyeAdaptSpeed = 0.0f;
             RE::DrawWorld::Imagespace();
+            if (ism) ism->currentEOFData.baseData.hdrData.eyeAdaptSpeed = adaptSpeed;
             if (dump) DumpBmp(target, DumpDir() / "scope-image.bmp");
             if (g_scopeTex) {
                 D3D11_TEXTURE2D_DESC have{};
