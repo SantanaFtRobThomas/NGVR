@@ -554,7 +554,7 @@ namespace ngvr
         // [Prompts] the button hints in the game's menus and HUD
         bool        promptsEnabled = true;  // each hint shows the glyph of the VR control that presses it
         bool        logPrompts = false;     // each glyph given, into the log
-        std::string worldMenus = "HUDMenu,PowerArmorHUDMenu,CursorMenu,FaderMenu,ButtonBarMenu,ScopeMenu,VignetteMenu,MultiActivateMenu,WorkshopMenu";
+        std::string worldMenus = "HUDMenu,PowerArmorHUDMenu,CursorMenu,FaderMenu,ButtonBarMenu,ScopeMenu,VignetteMenu,MultiActivateMenu,WorkshopMenu,PromptMenu";
         std::vector<int> windowSizeDepthTargets{};  // depth targets kept at the window's size
         std::vector<int> windowSizeTargets{ 15, 16, 17, 18, 63 };  // render targets kept at the window's size (the UI's)
         // [Menu] NGVR's own menu in the headset, its settings while the game runs
