@@ -1877,6 +1877,24 @@ kick would throw it. An SMG burst holds heading 44.7, against 45.5 with `bViewRe
 `fRecoilReferenceDegrees` (clamped 0.25 to 3) if `bRecoilByWeapon`, `Update` turns it about x and pushes it back (`fRecoilPitchDegrees`, `fRecoilBack`), and it decays over
 `fRecoilReturnSeconds`. A pulse goes to the controller: `Headset::Haptic`, `fHapticSeconds`, `fHapticStrength`. Haptics have never been felt, since the controllers were faked.
 
+**Recoil for the kind of gun and the hold (`[Hands] bRecoilProfiles`, `fRecoil<Family>OneHand`, `fRecoil<Family>TwoHands`, `fRecoilLaser`, `fRecoilPowerArmor`; 2026-11-09; repo off).** The user asked for ROCK's recoil profiles. ROCK's idea (`weapon/recoil/RecoilProfiles.h`, GPL-3.0-only), none of its code. ROCK's percentages scale FO4VR's own recoil, which NGVR doesn't have, so its numbers don't carry over; NGVR's are multipliers of its own kick, 1 being the kick as it was. `GunFired` sorts the gun (`RecoilLogic.h`, tested) and stores a scale (`g_kickScale`). `Update` multiplies the kick by it where it's drawn (`KickOf(s_kick * kickScale)`), so the kick's ceiling of 3 and how it dies away are as they were, and a scale of 1 changes nothing (`rcp2`). The pulse doesn't change with it.
+
+- *The family.* From the instance's keywords, as its mods leave them, else the weapon's (`InstanceData::keywords`, +0x80). By editor ID, which a keyword keeps (`BGSKeyword::formEditorID`, +0x20): a laser (`WeaponTypeLaser`, `LaserMusket`, `GatlingLaser`) first, then `HeavyGun`, `Shotgun`, `Pistol`, then a rifle (`Rifle`, `AssaultRifle`, `GaussRifle`, `Sniper`), else other. Several guns have no pistol or rifle keyword in their own record and get one from their mods: the assault rifle, Gauss rifle, Deliverer, pipe guns, laser and plasma guns (Fallout4.esm read directly). The keywords' form IDs, from ROCK's table, are a second source: `OnGameData` checks each against its editor ID and logged 7 of 7. A third: Fallout4.esm's KYWD records give the same seven.
+- *The scale.* A laser's own in any hold, else power armour's in any hold, else the family's for one hand or two (`g_twoHandsOn`). The defaults are guesses for the headset: two hands 1 for all, one hand 1.5 for rifles, shotguns and heavy guns, 1 for pistols and others, lasers 0.3, power armour 0.5. Heavy one-handed was 2 for `rcp4`, where a minigun burst turned the gun up 21.1 degrees, against 10.6 at 1; it's 1.5 now.
+
+`shots/work/bolt.sh`, `bLogShots=1 Reload.bWorkBolt=0`, one shot at 19 s with one hand, then the left grip on the barrel and a shot at 22 s. The "kick drawn" line is logged in `Update` on the frame the kick lands, from what `KickOf` gets:
+
+| Run | Gun | Family, keywords | One hand | Two hands |
+|---|---|---|---|---|
+| `rcp1` | Hunting Rifle | rifle; Rifle Ballistic Sniper | 1.50, up 6.00 degrees, back 1.50 units | 1.00, up 4.00, back 1.00 |
+| `rcp2` | the same, `bRecoilProfiles=0` | not sorted | up 4.00, back 1.00 | up 4.00, back 1.00 |
+| `rcp3` | Combat Shotgun | shotgun; Rifle Ballistic Shotgun | 1.50, up 6.00 | 1.00, up 4.00 |
+| `rcp4` | Minigun, trigger held 2.5 s | heavy; Ballistic HeavyGun Minigun | 2.00 then; 41 shots, at most up 21.13 | not run |
+| `rcp5` | Laser Gun | laser; Laser Automatic Rifle, from its mods | 0.30, up 1.20 | 0.30, up 1.20 |
+| `rcp6` | 10mm | pistol; Pistol Ballistic | 1.00, up 4.00 | not run |
+
+Not run: power armour; a gun whose mods change its family mid-play (the keywords are read at each shot, so it should follow). Not felt in a headset.
+
 ### Melee (phase 6, `Melee.cpp`, `MeleeLogic.h`, `[Melee]`)
 
 Each game-thread frame with a weapon drawn (`AfterUpdate`, after `physics::Update`), the strikers are what's in the right hand (`hands::WorldWeapon`, a gun only under `bGunBash`) or both fists (`hands::WorldHand` plus `fHandLengthUnits`) with nothing held. Above `fSlowestMetresPerSecond` at the far end, three rays go as `iRayLayer`: the far end's path, the path at 0.6 along it, and along the whole line as it is now. A ray that ends on a living actor who isn't you lands a blow, once per target per `fCooldownSeconds`, with a pulse to that controller. Holstered, nothing strikes.

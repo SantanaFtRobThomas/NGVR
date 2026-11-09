@@ -6,6 +6,7 @@
 #include "BodyLogic.h"
 #include "PostureLogic.h"
 #include "HandLogic.h"
+#include "RecoilLogic.h"
 #include "ConfigLogic.h"
 
 namespace ngvr
@@ -378,6 +379,8 @@ namespace ngvr
         float       recoilPitchDegrees = 4.0f, recoilBack = 1.0f, recoilReturnSeconds = 0.07f;   // the gun's kick for a weapon of the reference size
         bool        recoilByWeapon = true;
         float       recoilReference = 1.5f;      // the game's degrees of kick a shot that makes the gun's kick its full size
+        bool        recoilProfiles = false;      // [Hands] bRecoilProfiles: the kick scaled for the kind of gun and the hold
+        recoil::Profiles recoilProfile;
         float       hapticSeconds = 0.04f, hapticStrength = 1.0f;
         bool        aimFromMuzzle = true;   // shots leave the muzzle along the barrel (0 = the game's: from the camera at the crosshair)
         bool        placeMuzzleFlash = true; // a shot's flash and smoke go on the gun in the hand (0 = the game's: where its animation holds the gun)

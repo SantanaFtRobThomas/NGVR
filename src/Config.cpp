@@ -499,6 +499,18 @@ namespace ngvr
             s.twoHandAnimationGripMost = std::clamp(r.getFloat("Hands", "fTwoHandAnimationGripMostUnits", s.twoHandAnimationGripMost), 0.0f, 100.0f);
             s.recoilByWeapon = r.getBool("Hands", "bRecoilByWeapon", s.recoilByWeapon);
             s.recoilReference = r.getFloat("Hands", "fRecoilReferenceDegrees", s.recoilReference);
+            s.recoilProfiles = r.getBool("Hands", "bRecoilProfiles", s.recoilProfiles);
+            {
+                static constexpr const char* kFamily[]{ "Other", "Pistol", "Rifle", "Shotgun", "Heavy" };
+                for (std::size_t i = 0; i < std::size(kFamily); ++i) {
+                    auto& one = s.recoilProfile.oneHand[i];
+                    auto& two = s.recoilProfile.twoHands[i];
+                    one = std::clamp(r.getFloat("Hands", (std::string("fRecoil") + kFamily[i] + "OneHand").c_str(), one), 0.0f, 3.0f);
+                    two = std::clamp(r.getFloat("Hands", (std::string("fRecoil") + kFamily[i] + "TwoHands").c_str(), two), 0.0f, 3.0f);
+                }
+                s.recoilProfile.laser = std::clamp(r.getFloat("Hands", "fRecoilLaser", s.recoilProfile.laser), 0.0f, 3.0f);
+                s.recoilProfile.powerArmor = std::clamp(r.getFloat("Hands", "fRecoilPowerArmor", s.recoilProfile.powerArmor), 0.0f, 3.0f);
+            }
             s.hapticSeconds = r.getFloat("Hands", "fHapticSeconds", s.hapticSeconds);
             s.hapticStrength = r.getFloat("Hands", "fHapticStrength", s.hapticStrength);
             s.aimFromMuzzle = r.getBool("Hands", "bAimFromMuzzle", s.aimFromMuzzle);

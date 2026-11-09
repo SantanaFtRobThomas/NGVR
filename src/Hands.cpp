@@ -496,6 +496,26 @@ namespace ngvr::hands
         // aim model of its own, made from one of these.
         std::unordered_map<const RE::BGSAimModel*, float> g_viewKick;
         std::atomic<float> g_kickToAdd{ 0.0f };   // from the game's thread to the render thread
+        std::atomic<float> g_kickScale{ 1.0f };   // [Hands] bRecoilProfiles: the last shot's, for the kick as it's drawn
+
+        // Which family a gun is for its recoil, from its keywords as its mods leave them: the instance's when it has its own, else the
+        // weapon's. Fallout4.esm's WeaponType keywords, by editor ID, which a keyword keeps (BGSKeyword +0x20).
+        recoil::Family FamilyOf(const RE::ProjectileLaunchData* a_data, const RE::TESObjectWEAP::InstanceData* a_instance, std::string& a_names)
+        {
+            const RE::BGSKeywordForm* form = a_instance && a_instance->keywords ? a_instance->keywords : nullptr;
+            if (!form) if (auto* weapon = a_data->fromWeapon.object ? a_data->fromWeapon.object->As<RE::TESObjectWEAP>() : nullptr) form = weapon;
+            recoil::Seen seen;
+            if (form) form->ForEachKeyword([&](RE::BGSKeyword* a_keyword) {
+                if (!a_keyword) return RE::BSContainer::ForEachResult::kContinue;
+                const std::string_view name = a_keyword->formEditorID.c_str();
+                seen.Add(name);
+                if (name.starts_with("WeaponType")) a_names.append(a_names.empty() ? "" : " ").append(name.substr(10));
+                return RE::BSContainer::ForEachResult::kContinue;
+            });
+            if (a_names.empty()) a_names = "none";
+            a_names.append(a_instance && form == a_instance->keywords ? ", the instance's" : ", the weapon's");
+            return seen.Of();
+        }
 
         // What you activate. The game aims its pick from the camera's node, and hands the origin and the direction to one function (Address
         // Library 2219554, 0x140994b80 in 1.11.240; its only caller is 2233116, at +0x12d). The hand's ray goes in their place. It's the
@@ -562,6 +582,18 @@ namespace ngvr::hands
                 if (!s.viewRecoil) { data.aimModelRecoilMaxDegPerShot = 0; data.aimModelRecoilMinDegPerShot = 0; }
             }
             const float strength = s.recoilByWeapon && s.recoilReference > 0 ? std::clamp(degrees / s.recoilReference, 0.25f, 3.0f) : 1.0f;
+            // bRecoilProfiles scales the kick where it's drawn, so its ceiling and how it dies away are as they were, and 1 is no change.
+            float scale = 1.0f;
+            if (s.recoilProfiles) {
+                auto* const me = RE::PlayerCharacter::GetSingleton();
+                std::string names;
+                const recoil::Family family = FamilyOf(a_data, instance, names);
+                const bool armor = me && RE::PowerArmor::ActorInPowerArmor(*me);
+                const bool two = g_twoHandsOn.load();
+                scale = recoil::ScaleFor(s.recoilProfile, family, two, armor);
+                if (s.logShots) REX::INFO("hands: recoil profile: {} (WeaponType {}), {}{}, scale {:.2f}", recoil::Name(family), names, two ? "two hands" : "one hand", armor ? ", in power armour" : "", scale);
+            }
+            g_kickScale = scale;
             if (s.logShots) REX::INFO("hands: fired; the game's kick {:.2f} degrees, in the hand {:.2f}", degrees, strength);
             float expected = g_kickToAdd.load();
             while (!g_kickToAdd.compare_exchange_weak(expected, expected + strength)) {}
@@ -684,6 +716,21 @@ namespace ngvr::hands
 
     void OnGameData()
     {
+        // bRecoilProfiles reads the WeaponType keywords by editor ID. Their form IDs, from ROCK's table (WeaponCollisionInternal.h), are a
+        // second source: each pair is checked once here, and a keyword that isn't where both say is logged.
+        {
+            static constexpr std::pair<RE::TESFormID, const char*> kTypes[]{ { 0x0004A0A0, "WeaponTypePistol" }, { 0x0004A0A1, "WeaponTypeRifle" },
+                { 0x00226454, "WeaponTypeShotgun" }, { 0x0004A0A3, "WeaponTypeHeavyGun" }, { 0x00092A84, "WeaponTypeLaser" },
+                { 0x00226452, "WeaponTypeLaserMusket" }, { 0x0022575E, "WeaponTypeGatlingLaser" } };
+            int agree = 0;
+            for (const auto& [id, name] : kTypes) {
+                auto* const keyword = RE::TESForm::GetFormByID<RE::BGSKeyword>(id);
+                const char* const has = keyword ? keyword->formEditorID.c_str() : "nothing";
+                if (keyword && std::string_view(has) == name) ++agree;
+                else REX::WARN("hands: recoil keyword {:08X} is {}, not {}", id, has ? has : "unnamed", name);
+            }
+            REX::INFO("hands: recoil's WeaponType keywords: {} of {} have the editor IDs ROCK's form IDs give", agree, std::size(kTypes));
+        }
         if (const float near3 = GetSettings().nearUnits; near3 > 0) {
             if (auto* setting = RE::GetINISetting("fNearDistance:Display")) {
                 REX::INFO("camera: the near plane from {} to {} units", setting->GetFloat(), near3);
@@ -1145,6 +1192,11 @@ namespace ngvr::hands
         s_lastKick = nowKick;
         const float added = g_kickToAdd.exchange(0.0f);
         s_kick = StepKick(s_kick, added, 3.0f, kickDt, s.recoilReturnSeconds);
+        const float kickScale = g_kickScale.load();
+        if (added > 0 && s.logShots) {
+            const Xform k = KickOf(s_kick * kickScale, s.recoilPitchDegrees, s.recoilBack);
+            REX::INFO("hands: kick drawn: {:.2f} times {:.2f}, the gun turned up {:.2f} degrees and back {:.2f} units", s_kick, kickScale, s.recoilPitchDegrees * s_kick * kickScale, -k.t.y);
+        }
         if (added > 0 && s.hapticSeconds > 0) { if (auto* hs = GetHeadset()) hs->Haptic(s.gunHand, s.hapticSeconds, std::clamp(added * s.hapticStrength, 0.0f, 1.0f)); }
         // Both hands on a gun. This is at the head's place, and the shots' at the origin, which doesn't change where the hands are to each other.
         static TwoHand s_two;
@@ -1278,7 +1330,7 @@ namespace ngvr::hands
             Xform gunAt = Compose(controller, GunOnController(i, gunHand && held ? heldGrip : GunGripDefault()));
             const Xform alone = gunAt;   // the gun as this hand alone would hold it
             if (gunHand && gun) { gunAt = CarriedGun(HeldByTwo(gunAt, s_two, palm), offController, s_carry); gunAt.t = m::Add(gunAt.t, s_push); }
-            if (gunHand && gun && s_kick > 1e-3f) gunAt = Compose(gunAt, KickOf(s_kick, s.recoilPitchDegrees, s.recoilBack));
+            if (gunHand && gun && s_kick > 1e-3f) gunAt = Compose(gunAt, KickOf(s_kick * kickScale, s.recoilPitchDegrees, s.recoilBack));
             if (gunHand && gun) { rightGun = gunAt; haveRightGun = true; }
             // [Hands] bOffHandCarries: the other hand carrying the gun, the gun hand's free, on its controller as the other hand is.
             const bool freeHand = gunHand && gun && s_carry.on;
