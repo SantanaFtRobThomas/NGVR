@@ -469,7 +469,9 @@ namespace ngvr
         std::vector<int> hudLayers{ 18 };   // the render targets holding the Scaleform layers
         std::vector<std::string> modelLayerMenus;   // [UI] while one of these menus is open, modelLayer goes over the first HUD layer's copy
         int         modelLayer = 25;       // [UI] the render target the game draws menus' 3D models into, for the flat screen only
-        float       modelLayerRegion[4]{ 0.167f, 0.765f, 0.665f, 0.101f };   // [UI] x y w h fractions of both: the part of modelLayer that goes over
+        float       modelLayerRegion[4]{ 0.167f, 0.765f, 0.665f, 0.101f };
+        bool        consoleFromScreen = false;   // [UI] bConsoleFromScreen: the console's part of the flat screen goes over the menus' layer
+        float       consoleRegion[4]{ 0.0f, 0.58f, 1.0f, 0.42f };   // [UI] sConsoleRegion: x y w h fractions of both   // [UI] x y w h fractions of both: the part of modelLayer that goes over
         std::string noBackdropMenus = "DialogueMenu";   // menus that keep the world behind them clear of the panel's backdrop
         bool        noMenuBlur = true;     // the world stays sharp behind menus
         bool        hideCrosshair = true;  // the game's crosshair off (its own bCrosshairEnabled): the gun and the laser are the aim

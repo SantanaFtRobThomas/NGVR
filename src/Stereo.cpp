@@ -573,6 +573,25 @@ namespace ngvr
             return false;
         }
 
+        // [UI] bConsoleFromScreen: the console isn't drawn with the menus (its menu lacks kCustomRendering, con3) but straight onto the
+        // flat screen, where it is by Present (con8's present.bmp): its part of that, opaque, over a_layer, the menus' layer the panel shows.
+        void ConsoleOver(ID3D11Texture2D* a_flat, ID3D11Texture2D* a_layer)
+        {
+            const auto& s = GetSettings();
+            static const std::vector<std::string> console{ "Console" };
+            if (!s.consoleFromScreen || !a_flat || !a_layer || !ModelMenuOpen(console)) return;
+            D3D11_TEXTURE2D_DESC fd{}, ld{};
+            a_flat->GetDesc(&fd);
+            a_layer->GetDesc(&ld);
+            const float* f = s.consoleRegion;
+            if (!(f[2] > 0 && f[3] > 0)) return;
+            const float src[4]{ f[0] * fd.Width, f[1] * fd.Height, f[2] * fd.Width, f[3] * fd.Height };
+            const float dst[4]{ f[0] * ld.Width, f[1] * ld.Height, f[2] * ld.Width, f[3] * ld.Height };
+            const bool drawn = blit::Draw(g_context, a_flat, a_layer, false, dst, false, false, src);
+            static bool s_said = false;
+            if (!s_said) { s_said = true; REX::INFO("stereo: the console from the flat screen ({}x{}) over the menus' layer ({}x{}){}, [UI] bConsoleFromScreen", fd.Width, fd.Height, ld.Width, ld.Height, drawn ? "" : ": not drawn"); }
+        }
+
         void CarryUiLayers()
         {
             const auto& s = GetSettings();
@@ -1958,6 +1977,7 @@ namespace ngvr
                             auto* rd = RE::BSGraphics::GetRendererData();
                             auto* layer = (s.menuOnly && rd && s.menuLayer >= 0 && s.menuLayer < 101) ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[s.menuLayer].texture) : nullptr;
                             ID3D11Texture2D* eyes[2]{ g_eyeTex[0], g_eyeTex[1] };
+                            ConsoleOver(bb, layer);
                             if (layer) DrawPanel(layer, eyes, false, true);
                             else {
                                 g_context->CopyResource(g_eye, bb);

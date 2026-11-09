@@ -605,9 +605,13 @@ The user: the Fat Man "still can't draw from over the shoulder". The take worked
 ### Open from the 2026-11-10 night pass
 
 - Play-test item 2, the right eye brighter in workshop mode: reproduced (wsb1, StartWorkshop: left 137, right 198; wsb3 without, 137 and 136). Not eye adaptation (a trial left pass at adapt speed 0, wsb2, changed nothing); one game image-space pass per world render (wsb4); both eyes' image-space state the same, `[Debug] bLogImagespace` (wsb5); the world pictures within 3% (wsb6, `[Debug] bDumpDepth` now dumps `rightworld-rtN` too). Next: the HDR effect's shader inputs at each eye's pass.
-- Item 10, the console: `ngvr.showmenu Console` opens it (con1). Its menu lacks `kCustomRendering` (flags 0x8c7, depth 19; the pause menu 0x84c8e5d, depth 11; con3, con4), so the game draws it straight to the flat screen. Setting the flag once it's open, and reshowing it (con6, con7), didn't bring it onto the panel; reverted.
+- Item 10, the console: done, see below.
 - Items 8 and 11, the loot list flashing: with the 10mm drawn no aim brought the list up (lfl1 to lfl5), so the still-hand flip test wasn't reached; not NGVR's gun body (lfl4, `[Physics] bWeapon=0`).
 - Item 16, the minigun: the animation's left hand is on the top carry handle, 37.6 units up, refused by `fTwoHandAnimationGripMostUnits` (mgh2); faked poses can't show the user's hold (mgh3).
+
+### The console on the panel (`[UI] bConsoleFromScreen`, off)
+
+Play-test item 10: the console opened (the game stopped) but never showed. `ngvr.showmenu Console` opens it in a run (con1). Its movie is open, visible, at full alpha (con2), but its menu lacks `kCustomRendering` (flags 0x8c7, depth 19; the pause menu 0x84c8e5d, depth 11; con3, con4), so the game draws it straight onto the flat screen (con8's present.bmp has its text), never into the menus' layer the panel shows. Setting the flag once open, and reshowing it, didn't change that (con6, con7). With `bConsoleFromScreen=1`, while it's open, its part of the flat screen (`sConsoleRegion`, 0,0.58,1,0.42) goes over the menus' layer, opaque, just before the panel's drawn: con10 shows its lines and "Command: fw 2B52A" on the panel, readable, over the flat picture behind them. A first try into the carried copy (con9) showed nothing: the panel draws the live layer.
 
 ### Parts over a cell's slot left out (`[Reload] bSeatClearsParts`, off)
 

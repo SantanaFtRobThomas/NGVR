@@ -653,6 +653,8 @@ namespace ngvr
             s.modelLayerMenus = stringList(r.getString("UI", "sModelLayerMenus", ""));
             s.modelLayer = r.getInt("UI", "iModelLayer", s.modelLayer);
             floatsInto(r.getString("UI", "sModelLayerRegion", "0.167,0.765,0.665,0.101"), s.modelLayerRegion, 4);
+            s.consoleFromScreen = r.getBool("UI", "bConsoleFromScreen", s.consoleFromScreen);
+            floatsInto(r.getString("UI", "sConsoleRegion", "0,0.58,1,0.42"), s.consoleRegion, 4);
             s.freshLayers = r.getBool("UI", "bFreshLayers", s.freshLayers);
             s.noMenuBlur = r.getBool("UI", "bNoMenuBlur", s.noMenuBlur);
             s.hideCrosshair = r.getBool("UI", "bHideCrosshair", s.hideCrosshair);
