@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <iterator>
 #include <limits>
+#include <vector>
 
 namespace ngvr::reload::well
 {
@@ -123,6 +124,16 @@ namespace ngvr::reload::well
         const Vec3 d = math::Sub(a_g.centre, a_m.centre);
         for (int k = 0; k < n; ++k) consider(axes[k], math::Dot(d, axes[k]) >= 0 ? 1.0f : -1.0f);
         return move;
+    }
+
+    // [Reload] bSeatClearsParts: the parts the magazine overlaps where it sits seated are the slot's own pieces, or a part whose box
+    // reaches over the slot (the automatic plasma rifle's receiver, over its cell). Left out, they can't push it out of its slot on its way
+    // in. a_parts keeps the rest, in order; the count left out.
+    inline std::size_t DropSeatParts(std::vector<Box3>& a_parts, const Box3& a_seated)
+    {
+        const auto before = a_parts.size();
+        std::erase_if(a_parts, [&](const Box3& a_part) { return Overlap(a_seated, a_part); });
+        return before - a_parts.size();
     }
 
     struct Gun

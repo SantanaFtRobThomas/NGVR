@@ -344,5 +344,24 @@ int main()
         CHECK(in.inWell && Near(in.along, 6) && Near(in.degrees, 0));
     }
     std::printf("WellTests passed\n");
+    {   // bSeatClearsParts: a part over the slot, that the seated cell overlaps, holds it back on its way down; left out, it goes in.
+        const Mat3 I = math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 });
+        std::vector<Box3> slotParts{ BoxOf({ -5, -5, -0.5f }, { 5, 5, 8.5f }, I, {}), BoxOf({ -5, -5, -10 }, { 5, 5, -6 }, I, {}) };
+        Gun sg;
+        sg.magazineLo = { -1, -1, -4 };
+        sg.magazineHi = { 1, 1, 0 };
+        sg.letGo = 100;
+        sg.parts = slotParts.data();
+        sg.partCount = slotParts.size();
+        Memory from;
+        from.known = true;
+        from.top = { 0, 0, 14 };
+        from.turn = I;
+        CHECK(MoveAgainst(sg, {}, I, from).z > 12);
+        CHECK(DropSeatParts(slotParts, BoxOf(sg.magazineLo, sg.magazineHi, I, {})) == 1 && slotParts.size() == 1);
+        sg.parts = slotParts.data();
+        sg.partCount = slotParts.size();
+        CHECK(Near(MoveAgainst(sg, {}, I, from), {}));
+    }
     return 0;
 }
