@@ -20,6 +20,7 @@ namespace ngvr
         bool        vrEnabled = true;      // open a headset session at all (0 = plain flat game with the plugin loaded)
         std::string backend = "openvr";    // openvr | none
         bool        requireHeadset = false; // 1 = refuse to run without a headset; 0 = carry on flat if the runtime fails
+        bool        holdHeadWhenOff = false;   // [VR] bHoldHeadWhenOff: while the headset's activity level says it's not worn, the head stays where it last was worn
         // [Camera]
         bool        headTracking = true;
         bool        heightFromHeadset = true;  // the camera's height is the headset's above the floor (plus fHeightOffset)

@@ -38,6 +38,7 @@ namespace ngvr
     struct Frame
     {
         Pose       head;
+        bool       headsetOff = false;   // the runtime's activity level says it isn't worn ([Debug] sFakeInput's Ho1 fakes it)
         Controller hand[2];   // 0 left, 1 right
         std::uint64_t serial = 0;   // counts the frames handed over, so a user of one can tell how old it is
     };

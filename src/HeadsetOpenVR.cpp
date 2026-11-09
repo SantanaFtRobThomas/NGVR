@@ -46,6 +46,9 @@ namespace ngvr
                     if (comma2 != std::string_view::npos && !config::parseFloat(what.substr(comma2 + 1), roll)) continue;
                     const auto turned = math::Mul(math::Mul(math::RotY(-math::Rad(v)), math::RotX(math::Rad(up))), math::RotZ(-math::Rad(roll)));
                     for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) a_f.head.rot[r][c] = turned.m[r][c];
+                } else if (what.size() == 3 && what[0] == 'H' && what[1] == 'o' && (what[2] == '0' || what[2] == '1')) {
+                    // Ho1: the headset reads as taken off, as its activity level would; Ho0: worn again.
+                    a_f.headsetOff = what[2] == '1';
                 } else if (what.size() > 2 && what[0] == 'H' && what[1] == 'p') {
                     // Hp<x>,<y>,<z>: the head this far from where it starts, in metres, in the room.
                     const auto c1 = what.find(','), c2 = what.find(',', c1 == std::string_view::npos ? 0 : c1 + 1);
@@ -121,6 +124,22 @@ namespace ngvr
                 ++applied;
             }
             if (applied != s_applied) { s_applied = applied; REX::INFO("fake input: {} entries in effect at {:.1f} s", applied, t); }
+        }
+
+        // [VR] bHoldHeadWhenOff: while the headset is off, the head's pose is the last one read while it was worn. After the fake input.
+        void HoldHeadWhenOff(Frame& a_f)
+        {
+            static Pose s_worn{};
+            static bool s_haveWorn = false, s_wasOff = false;
+            if (a_f.headsetOff != s_wasOff) {
+                REX::INFO("headset: {}{}", a_f.headsetOff ? "taken off" : "worn again", a_f.headsetOff && GetSettings().holdHeadWhenOff && s_haveWorn ? ": the view held where it was" : "");
+                s_wasOff = a_f.headsetOff;
+            }
+            if (!a_f.headsetOff) {
+                if (a_f.head.valid) { s_worn = a_f.head; s_haveWorn = true; }
+            } else if (GetSettings().holdHeadWhenOff && s_haveWorn) {
+                a_f.head = s_worn;
+            }
         }
 
         class OpenVRHeadset final : public Headset
@@ -257,12 +276,19 @@ namespace ngvr
                     return out;
                 }
                 out.head = ToPose(poses[vr::k_unTrackedDeviceIndex_Hmd]);
+                const auto level = m_system->GetTrackedDeviceActivityLevel(vr::k_unTrackedDeviceIndex_Hmd);
+                if (level != m_level) {
+                    REX::INFO("openvr: the headset's activity level {} (was {}): 0 idle, 1 user interaction, 2 its timeout, 3 standby, 4 idle timeout", static_cast<int>(level), static_cast<int>(m_level));
+                    m_level = level;
+                }
+                out.headsetOff = level != vr::k_EDeviceActivityLevel_UserInteraction && level != vr::k_EDeviceActivityLevel_UserInteraction_Timeout;
                 PulseControllers();
                 ReadController(m_system->GetTrackedDeviceIndexForControllerRole(vr::TrackedControllerRole_LeftHand), poses, out.hand[0]);
                 ReadController(m_system->GetTrackedDeviceIndexForControllerRole(vr::TrackedControllerRole_RightHand), poses, out.hand[1]);
                 if (m_frames++ == 0 || m_frames % 3600 == 0)
                     REX::INFO("openvr: controllers left {} right {}", out.hand[0].tracked ? "tracked" : "-", out.hand[1].tracked ? "tracked" : "-");
                 ApplyFakeInput(out);   // [Debug] sFakeInput drives unattended tests on the real headset too
+                HoldHeadWhenOff(out);
                 return out;
             }
 
@@ -290,6 +316,7 @@ namespace ngvr
             }
 
         private:
+            vr::EDeviceActivityLevel m_level = vr::k_EDeviceActivityLevel_Unknown;
             vr::IVRSystem*     m_system = nullptr;
             vr::IVRCompositor* m_compositor = nullptr;
             std::uint32_t      m_width = 0, m_height = 0;
@@ -336,6 +363,7 @@ namespace ngvr
                 f.hand[0].trigger = (st.fakeLeftButtons & kTrigger) ? 1.0f : 0.0f;
                 f.hand[1].trigger = (st.fakeRightButtons & kTrigger) ? 1.0f : 0.0f;
                 ApplyFakeInput(f);
+                HoldHeadWhenOff(f);
                 return f;
             }
 

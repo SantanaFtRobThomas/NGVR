@@ -98,6 +98,7 @@ namespace ngvr
             s.vrEnabled = r.getBool("VR", "bEnabled", s.vrEnabled);
             s.backend = r.getString("VR", "sBackend", s.backend);
             s.requireHeadset = r.getBool("VR", "bRequireHeadset", s.requireHeadset);
+            s.holdHeadWhenOff = r.getBool("VR", "bHoldHeadWhenOff", s.holdHeadWhenOff);
             s.headTracking = r.getBool("Camera", "bHeadTracking", s.headTracking);
             s.heightFromHeadset = r.getBool("Camera", "bHeightFromHeadset", s.heightFromHeadset);
             s.heightOffset = r.getFloat("Camera", "fHeightOffset", s.heightOffset);
