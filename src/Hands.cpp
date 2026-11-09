@@ -266,15 +266,42 @@ namespace ngvr::hands
         }
 
         // Where the weapon's own node says which form it is, so nothing depends on the layout of the process data.
-        std::string KeyOfWeapon(RE::NiAVObject* a_child, std::string& a_name)
+        std::string KeyOfWeapon(RE::NiAVObject* a_child, std::string& a_name, RE::TESForm*& a_form)
         {
+            a_form = nullptr;
             std::uint32_t id = 0;
             if (!a_child || !FormIdFromNodeName(a_child->name.c_str(), id)) return {};
             auto* form = RE::TESForm::GetFormByID(id);
             auto* file = form ? form->GetFile(0) : nullptr;
             if (!file) return {};
+            a_form = form;
             a_name = std::string(RE::TESFullName::GetFullName(*form));
             return WeaponKey(file->GetFilename(), file->IsLight() ? (id & 0xFFF) : (id & 0xFFFFFF));
+        }
+
+        // The mods on the player's equipped copy of a_form (its BGSObjectInstanceExtra), named as weapons are (plugin|id), for a fitted
+        // magazine mod's own holds (HeldPoseLogic.h, MagazineSetFor).
+        std::vector<std::string> FittedModKeys(RE::TESForm* a_form)
+        {
+            std::vector<std::string> keys;
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            if (!a_form || !player || !player->inventoryList) return keys;
+            const RE::BSAutoReadLock lock{ player->inventoryList->rwLock };
+            for (auto& entry : player->inventoryList->data) {
+                if (entry.object != a_form) continue;
+                int stacks = 0;
+                for (auto* stack = entry.stackData.get(); stack && ++stacks <= 64; stack = stack->nextStack.get()) {
+                    if (!stack->IsEquipped() || !stack->extra) continue;
+                    if (auto* const mods = stack->extra->GetByType<RE::BGSObjectInstanceExtra>())
+                        for (const auto& index : mods->GetIndexData()) {
+                            auto* const mod = RE::TESForm::GetFormByID(index.objectID);
+                            auto* const file = mod ? mod->GetFile(0) : nullptr;
+                            if (file) keys.push_back(WeaponKey(file->GetFilename(), file->IsLight() ? (index.objectID & 0xFFF) : (index.objectID & 0xFFFFFF)));
+                        }
+                    return keys;
+                }
+            }
+            return keys;
         }
 
         void TellPlayer(std::string a_text)
@@ -918,11 +945,12 @@ namespace ngvr::hands
         g_swungDrawn = held && !muzzle;
         static RE::NiAVObject* s_heldWas = nullptr;
         static std::string s_heldKey, s_heldName;
+        static RE::TESForm* s_heldForm = nullptr;
         static bool s_heldFirst = true;
         if (held != s_heldWas || s_heldFirst) {
             s_heldFirst = false;
             s_heldWas = held;
-            s_heldKey = KeyOfWeapon(held, s_heldName);
+            s_heldKey = KeyOfWeapon(held, s_heldName, s_heldForm);
             Grip grip = held && !muzzle ? SwungGripDefault() : GunGripDefault();   // nothing in the hand: it still points, for the pick
             if (const auto saved = g_savedGrips.find(s_heldKey); saved != g_savedGrips.end()) {
                 grip = saved->second;
@@ -933,7 +961,12 @@ namespace ngvr::hands
                 // magpose's keys are kept lines of the weapon's section; sMagazine and sRound are LoadGrips' own.
                 const auto other = g_savedOther.find(s_heldKey);
                 const WeaponHolds holds = other != g_savedOther.end() ? HoldsFromLines(other->second) : WeaponHolds{};
-                magazine.set = MagazineSetFor(holds, {}, magazine.mod);
+                // A magazine mod with keys of its own uses them in place of the gun's, all four as a set.
+                const std::vector<std::string> fitted = holds.magazineByMod.empty() ? std::vector<std::string>{} : FittedModKeys(s_heldForm);
+                magazine.set = MagazineSetFor(holds, fitted, magazine.mod);
+                if (!holds.magazineByMod.empty())
+                    REX::INFO("hands: {} has {} mods fitted and holds for {} magazine mods; the magazine's are {}", s_heldKey, fitted.size(), holds.magazineByMod.size(),
+                        magazine.mod.empty() ? std::string{ "the gun's" } : magazine.mod + "'s");
                 if (const auto saved = g_savedMagazines.find(s_heldKey); saved != g_savedMagazines.end() && magazine.mod.empty())
                     magazine.set.side[0] = { true, saved->second, magazine.set.side[0].hasFingers, magazine.set.side[0].fingers };
                 round.set = holds.round;
