@@ -1799,11 +1799,12 @@ namespace ngvr
         std::uint64_t WrappedInterface3D(std::uint64_t a_1, std::uint64_t a_2, std::uint64_t a_3, std::uint64_t a_4)
         {
             if (g_uiBindTrace) REX::INFO("uibind: interface render {} starts", N);
-            UseWorldDepth(false);
+            const bool depth = HaveUiDepth();   // [Debug] bLogImagespace wraps them without it, only to count their draws
+            if (depth) UseWorldDepth(false);
             const auto draws = g_drawCalls;
             const auto result = g_interfaceFn[N](a_1, a_2, a_3, a_4);
             if (g_eyeIndex >= 0 && g_eyeIndex <= 2) g_isDraws[g_eyeIndex][1 + N] += g_drawCalls - draws;
-            UseWorldDepth(true);
+            if (depth) UseWorldDepth(true);
             if (g_uiBindTrace) REX::INFO("uibind: interface render {} ends", N);
             return result;
         }
@@ -1817,7 +1818,7 @@ namespace ngvr
         }
         void WrapInterface3D()
         {
-            if (!HaveUiDepth()) return;
+            if (!HaveUiDepth() && !GetSettings().logImagespace) return;
             WrapInterfacePointer<0>(2712900);
             WrapInterfacePointer<1>(2712901);
         }
@@ -1858,8 +1859,12 @@ namespace ngvr
             if (g_stereoFrame) {
                 g_isDraws[1][0] += g_drawCalls - rightDraws;
                 if (static std::uint64_t s_frames = 0; GetSettings().logImagespace && ++s_frames % 300 == 0) {
-                    REX::INFO("stereo: image-space draws over 300 frames: left {} (interface {} {}), right {} (interface {} {})",
-                        g_isDraws[0][0], g_isDraws[0][1], g_isDraws[0][2], g_isDraws[1][0], g_isDraws[1][1], g_isDraws[1][2]);
+                    // The interface calls are counted only while they're wrapped (WrapInterface3D, with the UI's depth).
+                    if (g_interfaceFn[0])
+                        REX::INFO("stereo: image-space draws over 300 frames: left {} (interface {} {}), right {} (interface {} {})",
+                            g_isDraws[0][0], g_isDraws[0][1], g_isDraws[0][2], g_isDraws[1][0], g_isDraws[1][1], g_isDraws[1][2]);
+                    else
+                        REX::INFO("stereo: image-space draws over 300 frames: left {}, right {} (the interface calls not wrapped, so not counted)", g_isDraws[0][0], g_isDraws[1][0]);
                     for (auto& e : g_isDraws) std::ranges::fill(e, 0);
                 }
             }
