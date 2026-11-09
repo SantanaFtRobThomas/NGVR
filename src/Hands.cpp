@@ -1444,8 +1444,6 @@ namespace ngvr::hands
             }
             static ArmIk s_ik[2];   // [Hands] bFrikArms, this place's own
             PoseArm(tree, arm, i, handAt, body, fold, nullptr, nullptr, &s_ik[i]);
-            g_targets.tracked[i] = true;   // before the fingers, which check the hand's bone against it
-            g_targets.hand[i] = handAt;
             // What's in the right hand has the fingers the animation gave it; left-handed, the fingers come from the controllers.
             if (s.fingers && !(gunHand && held && !s.leftHanded && !freeHand)) PoseFingers(tree, bones, i, hand, kickDt);
             if (onGun > 0 && !s.leftHanded) {
@@ -1469,6 +1467,8 @@ namespace ngvr::hands
                     REX::INFO("hands: two hands: the other hand {:.1f} units from its controller's place, {} the game's hold (weight {:.2f})",
                         m::Length(m::Sub(handAt.t, Compose(gunAt, HandOnGun(i)).t)), onGun > 0 ? "at" : "not at", onGun);
             }
+            g_targets.tracked[i] = true;
+            g_targets.hand[i] = handAt;
         }
         // Left-handed: the weapon's node, a child of the right hand bone, moved to the gun in the left. From where the right hand was put,
         // not where the bones last were, which the update below hasn't made yet; the right hand where it is, if it wasn't put.
