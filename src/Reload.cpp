@@ -2503,10 +2503,13 @@ namespace ngvr::reload
                 const char* const path = ammo ? static_cast<RE::TESModel*>(ammo)->GetModel() : nullptr;
                 RE::NiAVObject* round = nullptr;
                 static const RE::BSFixedString s_roundName{ "NGVRAmmoRound" };
-                if (gate)
-                    for (auto& child : gate->children)
+                // Hung on the gun's root, at the gate: the game hides the gate's own node once it's fired (the Fat Man's
+                // WeaponMagazineChild2), and a child of a hidden node isn't drawn (the user, 2026-11-09: the Fat Man's hand empty, run fm3).
+                auto* const holder = a_held->IsNode();
+                if (holder)
+                    for (auto& child : holder->children)
                         if (child && child->name == s_roundName) round = child.get();   // put there when this gun was last found
-                if (gate && !round && path && *path) {
+                if (gate && holder && !round && path && *path) {
                     RE::NiPointer<RE::NiNode> loaded;
                     RE::BSModelDB::DBTraits::ArgsType args{};
                     args.prepareAfterLoad = 1;
@@ -2521,8 +2524,19 @@ namespace ngvr::reload
                         // as nothing (the user's play test, 2026-11-09: the Broadsider's hand empty; run bsr5's rows all 0).
                         copy->local = {};
                         copy->local.rotate.MakeIdentity();
+                        hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(holder->world)), hands::ToXform(gate->world)), copy->local);
+                        // Without its collision: the round in the hand is only drawn, and the Fat Man's nuke has a body (run fm8).
+                        int bodies = 0;
+                        const auto strip = [&](auto&& a_self, RE::NiAVObject* a_object) -> void {
+                            if (!a_object) return;
+                            if (a_object->collisionObject) { a_object->collisionObject.reset(); ++bodies; }
+                            if (auto* const node = a_object->IsNode())
+                                for (auto& child : node->children) a_self(a_self, child.get());
+                        };
+                        strip(strip, copy);
+                        if (bodies && s.reloadLog) REX::INFO("reload: '{}': its round's copy had {} collision objects, taken off", key, bodies);
                         copy->SetAppCulled(true);
-                        gate->AttachChild(copy, true);
+                        holder->AttachChild(copy, true);
                         round = copy;
                     }
                     REX::INFO("reload: '{}': its round is the ammo's model 'meshes\\{}': {}", key, path, copy ? "loaded onto the gate" : std::format("not loaded (error {})", static_cast<int>(error)));
@@ -2894,6 +2908,12 @@ namespace ngvr::reload
             } else {
                 s_magazineMoved = true;
                 Xform where;
+                if (static bool s_heldWas = false; s.reloadLog && s_ammoModel && (wanted.magazine == Shown::kHeld) != s_heldWas) {
+                    s_heldWas = wanted.magazine == Shown::kHeld;
+                    std::string hidden;
+                    for (auto* n = s_round->parent; n && n != a_weaponNode->parent; n = n->parent) if (n->GetAppCulled()) hidden += std::format(" '{}'", n->name.c_str());
+                    if (s_heldWas) REX::INFO("reload: the round held, under '{}'; hidden above it:{}", s_round->parent->name.c_str(), hidden.empty() ? " none" : hidden);
+                }
                 if (wanted.magazine == Shown::kHeld) where = HeldRound(a_leftHand, s_roundOnGun);
                 else {
                     auto* const player = RE::PlayerCharacter::GetSingleton();
@@ -2903,6 +2923,16 @@ namespace ngvr::reload
                 if (s_roundShapes.empty()) {
                     hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(s_round->parent->world)), where), s_round->local);
                     s_round->UpdateDownwardPass(data, 0);
+                    if (static int s_logged = 0; s.reloadLog && s_ammoModel && wanted.magazine == Shown::kHeld && s_logged++ % 90 == 0) {
+                        shape::Box box;
+                        MeasureMagazine(s_round, s_round, box);
+                        const auto& w = s_round->world.translate;
+                        const auto& pw = s_round->parent->world.translate;
+                        const auto& l = s_round->local.translate;
+                        REX::INFO("reload: the held round at ({:.1f} {:.1f} {:.1f}), wanted at ({:.1f} {:.1f} {:.1f}), the left hand at ({:.1f} {:.1f} {:.1f}); its parent '{}' at ({:.1f} {:.1f} {:.1f}) scale {:.2f}, its local ({:.1f} {:.1f} {:.1f}) scale {:.2f}; flags {:x}; box ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f})",
+                            w.x, w.y, w.z, where.t.x, where.t.y, where.t.z, a_leftHand.t.x, a_leftHand.t.y, a_leftHand.t.z, s_round->parent->name.c_str(), pw.x, pw.y, pw.z, s_round->parent->world.scale,
+                            l.x, l.y, l.z, s_round->local.scale, s_round->flags.flags, box.lo.x, box.lo.y, box.lo.z, box.hi.x, box.hi.y, box.hi.z);
+                    }
                 }
                 for (auto& r : s_roundShapes) {
                     if (!r.node->parent) continue;
