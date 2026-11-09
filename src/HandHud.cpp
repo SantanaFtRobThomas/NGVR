@@ -438,6 +438,8 @@ namespace ngvr::handhud
             auto menu = ui && ui->GetMenuOpen(name) ? ui->GetMenu(name) : nullptr;
             auto* movie = menu ? menu->uiMovie.get() : nullptr;
             if (!movie) { REX::INFO("{}: not open", tag); return; }
+            REX::INFO("{}: menu flags {:#x}, depth {}, custom renderer '{}', can be visible {}", tag, menu->menuFlags.underlying(), static_cast<int>(menu->depthPriority),
+                menu->customRendererName.c_str(), menu->menuCanBeVisible);
             Scaleform::GFx::Viewport vp;
             movie->GetViewport(&vp);
             const auto vis = movie->GetVisibleFrameRect();

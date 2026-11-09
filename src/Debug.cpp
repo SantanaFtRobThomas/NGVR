@@ -21,6 +21,15 @@ namespace ngvr
                 auto cmd = config::trim(rest.substr(0, semi));
                 rest.remove_prefix(semi == std::string_view::npos ? rest.size() : semi + 1);
                 if (cmd.empty()) continue;
+                // "ngvr.showmenu Name": the menu opened as the game opens it, through the UI message queue (AddMessage, Address Library
+                // 2284929, 0x141a89630; its queue the pointer at 4796377, 0x1430e8b20: the game's call at 0x1402d42c1 loads it into rcx,
+                // a menu name into rdx and 1, show, into r8d). For menus no console command opens, such as the console itself.
+                if (constexpr std::string_view show = "ngvr.showmenu "; cmd.starts_with(show)) {
+                    const std::string name(config::trim(cmd.substr(show.size())));
+                    const bool queued = QueueMenuMessage(name.c_str(), 1);
+                    REX::INFO("debug: showing the menu '{}'{}", name, queued ? "" : ": no message queue");
+                    continue;
+                }
                 REX::INFO("debug: console '{}'", cmd);
                 RE::Console::ExecuteCommand(std::string(cmd).c_str());
             }
@@ -42,6 +51,18 @@ namespace ngvr
             }
             (*g_consoleHook)(a_log, a_line);
         }
+    }
+
+    // Through the UI message queue: AddMessage, Address Library 2284929, 0x141a89630; its queue the pointer at 4796377, 0x1430e8b20 (the
+    // game's call at 0x1402d42c1 loads it into rcx, a menu name into rdx and 1, show, into r8d).
+    bool QueueMenuMessage(const char* a_menu, int a_type)
+    {
+        auto* const queue = *reinterpret_cast<RE::UIMessageQueue**>(REL::ID{ 4796377 }.address());
+        if (!queue) return false;
+        using AddMessage = void (*)(RE::UIMessageQueue*, const RE::BSFixedString&, RE::UI_MESSAGE_TYPE);
+        static REL::Relocation<AddMessage> add{ REL::ID{ 2284929 } };
+        add(queue, RE::BSFixedString(a_menu), static_cast<RE::UI_MESSAGE_TYPE>(a_type));
+        return true;
     }
 
     void InstallConsoleLog()

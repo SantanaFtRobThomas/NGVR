@@ -8,6 +8,9 @@ namespace ngvr
     void DebugGameLoaded();
     // [Debug] bLogConsole: what the game's console prints goes to the log too. Call once, at plugin load.
     void InstallConsoleLog();
+    // A message for a menu through the game's UI message queue, as the game opens and closes them (a_type: UI_MESSAGE_TYPE, 1 show,
+    // 2 reshow). False if there's no queue yet.
+    bool QueueMenuMessage(const char* a_menu, int a_type);
     // Seconds since the game loaded (new or saved), or -1 before that.
     float DebugSecondsSinceLoad();
 }
