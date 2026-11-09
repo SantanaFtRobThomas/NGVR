@@ -280,6 +280,7 @@ namespace ngvr
         bool        reloadHandOnBolt = false;     // the left hand drawn carried with the bolt it holds, not where its controller is
         bool        reloadWorkBolt = false;       // a bolt action's bolt worked by the left hand after every shot (NVVR's way)
         float       reloadBoltReachCm = 10;       // how near the bolt the left grip takes it
+        bool        reloadOffTriggerWorks = false; // the off hand's trigger takes slides and bolts, not its grip
         float       reloadBoltLiftDegrees = 90;   // how far a bolt turns up, until the game's own animation has shown this gun's
         float       reloadBoltTravelCm = 8.9f;    // how far it comes back, likewise
         float       reloadBoltDropShare = 0;      // let go home, turned up no more than this share of its lift, it drops shut; 0 = it stays

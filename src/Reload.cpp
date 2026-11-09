@@ -36,6 +36,7 @@ namespace ngvr::reload
         std::atomic<bool> g_holdingMagazine{ false };
         std::atomic<bool> g_holdingRound{ false };      // HoldingRound
         std::atomic<bool> g_withholdTrigger{ false };   // WithholdsTrigger
+        std::atomic<bool> g_ownsTrigger{ false };       // OwnsOffTrigger: [Reload] bOffTriggerWorks, the off hand's trigger on a slide or bolt
         // [Reload] bHammerFlick: when the hammer last could be thumbed (steady clock, ms; 0 never), so a frame Update skips lets it lapse; and a
         // thumb asked for by Input, for the next Update.
         std::atomic<std::int64_t> g_hammerThumbableAt{ 0 };
@@ -845,6 +846,7 @@ namespace ngvr::reload
             g_bolt = {};
             g_bolting = false;
             g_withholdTrigger = false;
+            g_ownsTrigger = false;
             g_fall = {};
             g_tap = {};
             g_hold = {};
@@ -1085,6 +1087,7 @@ namespace ngvr::reload
     void ThumbHammerAsked() { g_hammerThumbAsked = true; }
 
     bool OwnsOffHand() { return g_owns; }
+    bool OwnsOffTrigger() { return g_ownsTrigger; }
 
     void Update()
     {
@@ -1112,6 +1115,7 @@ namespace ngvr::reload
             g_block = false;
             g_owns = false;
             g_withholdTrigger = false;
+            g_ownsTrigger = false;
             Update(g_gun, Frame{});
             return;
         }
@@ -1149,6 +1153,13 @@ namespace ngvr::reload
         const bool grip = keepHeld || (!inMenu && (frame.hand[offSide].buttons & kGrip) != 0);
         const bool gripPressed = grip && !g_gripWas;
         g_gripWas = grip;
+        // [Reload] bOffTriggerWorks: the off hand's trigger takes slides and bolts, and its grip only holds the gun and magazines.
+        static bool s_offTriggerWas = false;
+        const bool offTrigger = !inMenu && (frame.hand[offSide].buttons & kTrigger) != 0;
+        const bool offTriggerPressed = offTrigger && !s_offTriggerWas;
+        s_offTriggerWas = offTrigger;
+        const bool works = s.reloadOffTriggerWorks ? offTrigger : grip;
+        const bool worksPressed = s.reloadOffTriggerWorks ? offTriggerPressed : gripPressed;
         // [Hands] bOffHandCarries: while the other hand carries the gun, the gun's hand works the bolt with its grip, though not with a press
         // at the gun's grip, which takes the gun back.
         const bool carried = hands::Carried();
@@ -1286,6 +1297,7 @@ namespace ngvr::reload
             out.crankAxis = parts.crankAxis;
             Publish(out);
             g_withholdTrigger = false;
+            g_ownsTrigger = false;
             g_owns = OwnsGrip(g_crankState.held || atCrank, grip, g_latched);
             if (s.reloadLog) {
                 g_logClock += dt;
@@ -1796,13 +1808,13 @@ namespace ngvr::reload
         const bool wanted = !cocking && !bolting && SlideWanted(g_gun);
         const bool atSlide = toBolt <= s.reloadSlideReachCm * kUnitsPerCm;
         // A grip pressed a moment before the hand reaches the slide still takes it, within the grace.
-        if (gripPressed) { g_gripAge = 0; g_gripFromHeld = g_gun.phase == Phase::Held || step.take; }
-        else if (grip) g_gripAge += dt;
-        const bool tryTake = grip && !g_gripFromHeld && g_gripAge <= s.reloadSlideGraceSeconds;
+        if (worksPressed) { g_gripAge = 0; g_gripFromHeld = g_gun.phase == Phase::Held || (!s.reloadOffTriggerWorks && step.take); }
+        else if (works) g_gripAge += dt;
+        const bool tryTake = works && !g_gripFromHeld && g_gripAge <= s.reloadSlideGraceSeconds;
         if (!g_slide.held) g_slideGrabAt = handOnGun;
-        if (gripPressed && wanted && !g_slide.held && g_gun.phase != Phase::Held && !atSlide) REX::INFO("reload: the grip missed the slide, {:.1f} cm from it", toBolt / kUnitsPerCm);
+        if (worksPressed && wanted && !g_slide.held && g_gun.phase != Phase::Held && !atSlide) REX::INFO("reload: the grip missed the slide, {:.1f} cm from it", toBolt / kUnitsPerCm);
         // A lever isn't held open by the last shot as a slide is: it hangs shut until it's worked.
-        const SlideStep slid = StepSlide(g_slide, tryTake, grip, atSlide, wanted, g_slideGrabAt - handOnGun, travel, g_gun.locked && !g_single, s.reloadRackShare);
+        const SlideStep slid = StepSlide(g_slide, tryTake, works, atSlide, wanted, g_slideGrabAt - handOnGun, travel, g_gun.locked && !g_single, s.reloadRackShare);
         if (slid.grabbed) { Pulse(0, 0.5f); REX::INFO("reload: {} taken, {:.1f} cm from it", g_single ? "lever" : "slide", toBolt / kUnitsPerCm); }
         if (slid.reachedBack) { Play(g_sounds.boltOpen); Pulse(0, 0.7f); REX::INFO("reload: {}", g_single ? "lever down" : "slide back"); }
         if (slid.racked) {
@@ -1861,8 +1873,8 @@ namespace ngvr::reload
             // The hand that works it: the one that isn't the gun's, or the gun's while the other carries the gun.
             const Xform& boltHand = carried ? right : left;
             const m::Vec3 boltHandInGun = carried ? hands::Apply(hands::Inverse(gunFrame), hands::Apply(right, { s.reloadPalm, 0, 0 })) : handInGun;
-            const bool boltGrip = carried ? gunGrip : grip;
-            const bool boltPressed = carried ? gunGripPressed : gripPressed;
+            const bool boltGrip = carried ? gunGrip : works;
+            const bool boltPressed = carried ? gunGripPressed : worksPressed;
             const bool boltTake = carried ? gunGripPressed : tryTake;
             // The hand about the bolt's line, in the gun's axes: its angle up from the side it took hold on, and how far back it is.
             const m::Vec3 off = m::Sub(boltHandInGun, parts.bolt.t);
@@ -1964,8 +1976,14 @@ namespace ngvr::reload
         // Whose grip it is. Something already in the hand stays there. A bolt the gun's hand works while the other carries the gun
         // ([Hands] bOffHandCarries) is that hand's, not this one's.
         const int spareFrom = g_gun.chambered ? 1 : 0;
-        const bool wants = g_gun.phase == Phase::Held || g_slide.held || (!carried && (g_bolt.held || atBolt)) ||
-            (!grab::Holding(0) && ((g_gun.phase == Phase::Out && atShoulder && in.carried > spareFrom) || (wanted && atSlide) || (g_gun.phase == Phase::Loose && in.atMagazine) ||
+        // bOffTriggerWorks: the slide and bolt are the trigger's, from a press made at them, till it's let go; the grip's left to hold the gun.
+        const bool onTrigger = s.reloadOffTriggerWorks;
+        static bool s_triggerLatched = false;
+        if (!onTrigger || !offTrigger) s_triggerLatched = false;
+        else if (offTriggerPressed) s_triggerLatched = (wanted && atSlide) || (!carried && atBolt);
+        g_ownsTrigger = onTrigger && (s_triggerLatched || g_slide.held || (!carried && g_bolt.held));
+        const bool wants = g_gun.phase == Phase::Held || (!onTrigger && (g_slide.held || (!carried && (g_bolt.held || atBolt)))) ||
+            (!grab::Holding(0) && ((g_gun.phase == Phase::Out && atShoulder && in.carried > spareFrom) || (!onTrigger && wanted && atSlide) || (g_gun.phase == Phase::Loose && in.atMagazine) ||
                                    (g_single && g_gun.phase == Phase::In && atShoulder && RoundRoom(g_gun, count, g_capacity, s.reloadExtraRound) > 0 && SpareRounds(g_gun, count, in.carried) > 0)));
         g_owns = OwnsGrip(wants, grip, g_latched);
 

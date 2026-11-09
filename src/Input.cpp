@@ -141,6 +141,7 @@ namespace ngvr
                 if (c.bit == kGrip && grab::OwnsGrip(hand)) held = false;
                 if (c.bit == kTrigger && grab::OwnsTrigger(hand)) held = false;   // [Grab] bTriggerEquips
                 if (hand == off && c.bit == kGrip && reload::OwnsOffHand()) held = false;
+                if (hand == off && c.bit == kTrigger && reload::OwnsOffTrigger()) held = false;
                 if (hand == s.gunHand && c.bit == kGrip && hands::GunGripTaken()) held = false;   // [Hands] bOffHandCarries: the carry's
                 if (hand == s.gunHand && c.bit == kGrip && s_thumbGrip) held = false;   // [Reload] bHammerFlick: the hammer's
                 const auto bit = PadFor(s.map[i], i);
