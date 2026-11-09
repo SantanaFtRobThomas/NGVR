@@ -128,6 +128,17 @@ namespace ngvr::reload
             const Xform learned = hands::MagazineHold();
             inHand.r = m::Mul(learned.r, inHand.r);
             inHand.t = m::Add(inHand.t, learned.t);
+            // bLog: where it's held, in the holding hand's axes, every 300th frame it's held: which hold took it is in the hands log.
+            if (s.reloadLog) {
+                static int s_calls = 0;
+                if (s_calls++ % 300 == 0) {
+                    const m::Vec3 x = m::Column(inHand.r, 0), y = m::Column(inHand.r, 1);
+                    REX::INFO("reload: the magazine held in the {} hand: at ({:.2f} {:.2f} {:.2f}) in its axes, its x ({:.3f} {:.3f} {:.3f}) and y ({:.3f} {:.3f} {:.3f}); "
+                              "the hold's turn trace {:.3f}, move ({:.2f} {:.2f} {:.2f})",
+                        s.gunHand == 1 ? "left" : "right", inHand.t.x, inHand.t.y, inHand.t.z, x.x, x.y, x.z, y.x, y.y, y.z,
+                        learned.r.m[0][0] + learned.r.m[1][1] + learned.r.m[2][2], learned.t.x, learned.t.y, learned.t.z);
+                }
+            }
             Xform where = hands::Compose(a_hand, inHand);
             where.t.z += s.reloadHeldLiftCm * kUnitsPerCm;
             return where;
