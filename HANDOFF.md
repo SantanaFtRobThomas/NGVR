@@ -1700,6 +1700,15 @@ How the well is found, for mod weapons: by the node names `WeaponMagazine`, `P-M
 | `cfl4` | 1 | "into the well, 7.4 up it, 0.1 off its line, turned 0 degrees from it"; "seated 2.0 cm from the well: count 27" |
 | `cfl5` | 0 | the same path: 0.1 off the line, turned 180 degrees, never in, pushed 18.6 units |
 
+**The off hand's trigger works the action** (`[Reload] bOffTriggerWorks`, off in the repo, on in the user's INI since 2026-11-09). The user's idea, after the hunting rifle wouldn't fire: their log (22:23:03 to 22:23:26) has the left grip retaking the bolt 0.4 to 1 s after each drop shut, 7.6 to 10 cm from it, every work after the first throwing a live round out, and the trigger refused with "the bolt open". With this on, the off hand's trigger takes a slide or bolt (the same reaches and grace), held to work it, and its grip only holds the gun and takes magazines; a trigger press made at one isn't sent to the game (`reload::OwnsOffTrigger`, Input.cpp). The crank, hammer and breeches still take the grip.
+
+`shots/work/ot.sh NAME BUTTON ON`: the Pipe Bolt-Action, `bd.sh`'s bolt path with the left hand's BUTTON, a shot at 31 s that fires only if the bolt was worked shut.
+
+| Run | Button | bOffTriggerWorks | Result |
+|---|---|---|---|
+| `ot1` | trigger | 1 | "bolt taken by the other hand, 3.8 cm from it"; back; dropped shut; the shot at 31 fired (count 5 to 4) |
+| `ot2` | grip | 1 | the bolt never taken; "the trigger before the bolt's worked" at 31 |
+
 **Stopping the game's reload.** Six places start one for the player. Each is a call-site hook that returns without calling through while the gun in hand is taken by hand:
 
 | Site | In | When |
