@@ -421,6 +421,7 @@ namespace ngvr
         float       hapticSeconds = 0.04f, hapticStrength = 1.0f;
         bool        aimFromMuzzle = true;   // shots leave the muzzle along the barrel (0 = the game's: from the camera at the crosshair)
         bool        placeMuzzleFlash = true; // a shot's flash and smoke go on the gun in the hand (0 = the game's: where its animation holds the gun)
+        bool        placeBeams = false;      // the player's beams (the Gatling Laser's, the Cryolator's) start at the gun in the hand, not where its animation holds it
         bool        logShots = false;       // a line for every shot, not just the first few
 
         bool        firstPersonPerEye = true;  // the arms and the weapon get the eye offset too (0 = both eyes at the head: they look infinitely far)

@@ -537,6 +537,72 @@ namespace ngvr::hands
             });
         }
 
+        // [Hands] bPlaceBeams: the player's live beams, as BeamProjectile::UpdateImpl last saw them on the game's thread. A beam's update
+        // puts it on its shooter's projectile node as the animation poses it (the decompile of 0x140e1e600, vtable 0x14257b2f0 slot 0xCF:
+        // CommonLibF4's VTABLE::BeamProjectile, ID 700255, and the vtable's own RTTI, .?AVBeamProjectile@@; it looks up the shooter by the
+        // handle at +0x1A8, Projectile::shooter), so it's drawn from in front of the body. PlaceBeams moves each onto the drawn muzzle,
+        // after the gun is posed, as NVVR's PlaceBeams (Sight.cpp, the user's design) does for New Vegas.
+        struct LiveBeam
+        {
+            RE::ObjectRefHandle                   ref;
+            std::chrono::steady_clock::time_point seen;
+        };
+        std::mutex                                                g_beamMutex;
+        std::array<LiveBeam, 16>                                  g_beams{};
+        REL::THookVFT<void(RE::BeamProjectile*, float)>*         g_beamHook = nullptr;
+        std::uint64_t                                             g_beamsMoved = 0;
+
+        void HookedBeamUpdate(RE::BeamProjectile* a_this, float a_delta)
+        {
+            (*g_beamHook)(a_this, a_delta);
+            if (!a_this || !GetSettings().placeBeams) return;
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            if (!player || a_this->shooter.get().get() != player) return;
+            const auto now = std::chrono::steady_clock::now();
+            const RE::ObjectRefHandle me = a_this->GetHandle();
+            std::scoped_lock l(g_beamMutex);
+            LiveBeam* slot = &g_beams[0];
+            for (auto& b : g_beams) {
+                if (b.ref == me) { slot = &b; break; }
+                if (!b.ref || b.seen < slot->seen) slot = &b;
+            }
+            *slot = { me, now };
+        }
+
+        // Moves each live beam of the player's, whole, so its root is on the muzzle as drawn now. A beam not updated for 0.25 s is gone.
+        // The first-person tree's world is the game's less the player's place (the shot log's "drawn muzzle"); a beam's is the game's.
+        void PlaceBeams(const RE::PlayerCharacter* a_player, const RE::NiAVObject* a_muzzle, bool a_log)
+        {
+            std::array<LiveBeam, 16> beams;
+            const auto now = std::chrono::steady_clock::now();
+            {
+                std::scoped_lock l(g_beamMutex);
+                for (auto& b : g_beams)
+                    if (b.ref && now - b.seen > std::chrono::milliseconds(250)) b = {};
+                beams = g_beams;
+            }
+            const m::Vec3 muzzle = m::Add(ToXform(a_muzzle->world).t, m::Vec3{ a_player->data.location.x, a_player->data.location.y, a_player->data.location.z });
+            for (const auto& b : beams) {
+                if (!b.ref) continue;
+                const RE::NiPointer<RE::TESObjectREFR> ref = b.ref.get();
+                auto* const root = ref ? ref->Get3D() : nullptr;
+                if (!root || !root->parent) continue;
+                Xform world = ToXform(root->world);
+                const m::Vec3 shift = m::Sub(muzzle, world.t);
+                const float units = m::Length(shift);
+                if (!(units > 0.5f) || units > 300.0f) {
+                    if (a_log) REX::INFO("hands: a beam {:.1f} units from the muzzle: left where it is", units);
+                    continue;
+                }
+                world.t = muzzle;
+                FromXform(Compose(Inverse(ToXform(root->parent->world)), world), root->local);
+                RE::NiUpdateData update;
+                root->UpdateDownwardPass(update, 0);
+                if (a_log || g_beamsMoved < 5) REX::INFO("hands: a beam '{}' moved {:.1f} units onto the muzzle as drawn", root->name.c_str(), units);
+                ++g_beamsMoved;
+            }
+        }
+
         REL::THook<bool(RE::ProjectileLaunchData*)>* g_prepareHook = nullptr;
         std::uint64_t g_shots = 0;
 
@@ -868,6 +934,13 @@ namespace ngvr::hands
         g_prepareHook = &hook;
         hook.Init();
         REX::INFO("hands: launch hook {}", hook.Enable() ? "installed" : "FAILED");
+        if (GetSettings().placeBeams) {
+            // BeamProjectile::UpdateImpl, vtable slot 0xCF (see g_beams).
+            static REL::THookVFT<void(RE::BeamProjectile*, float)> beam{ "BeamProjectile::UpdateImpl", REL::Offset{ RE::VTABLE::BeamProjectile[0].offset() }, 0xCF, &HookedBeamUpdate };
+            g_beamHook = &beam;
+            beam.Init();
+            REX::INFO("hands: beams onto the drawn muzzle (bPlaceBeams): {}", beam.Enable() ? "installed" : "FAILED");
+        }
     }
 
     void SteadyHands(Frame& a_frame)
@@ -1663,6 +1736,7 @@ namespace ngvr::hands
             if (g_shots != s_shotsSeen) { s_shotsSeen = g_shots; s_logFrames = 30; }
             const bool log = s.logShots && s_logFrames > 0 && s_logFrames-- % 5 == 0;
             if (s.placeMuzzleFlash || log) PlaceMuzzleFlash(player, muzzle, s.placeMuzzleFlash, log);
+            if (s.placeBeams && muzzle) PlaceBeams(player, muzzle, log);
         }
         // bLogGrip: where the left hand is drawn against the drawn weapon, against the game's hold it was meant to take.
         if (s.logGrip && !s.leftHanded && s_two.on && haveRightGun && s_hold.ok && bones.arm[0].hand >= 0) {

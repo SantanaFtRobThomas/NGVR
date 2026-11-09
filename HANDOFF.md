@@ -598,6 +598,23 @@ After the gun is posed, `PlaceMuzzleFlash` does the game's sum from where the pr
 
 Measured on the fake headset with the double-barrel (92217, shells 1F673), at night, two shots, a still every 0.04 s from the second (`tools/t/smoke.sh`, `MORE`, `EXTRA`): off (`mf7`), the fireball sits above and to the right of the barrel's end, and the sparks and brown smoke bunch at that point. On (`mf8`), the fireball is on the barrel's end in both eyes, and the sparks and smoke come out of it along the shot's line. Log: "muzzle flash placed 21.4 to 26.7 units from where the game had it, now 0.00 from the node". The first shot after the gun is drawn shows no flash on the fake headset in one run (`mf6`), where the flash node was attached about 0.1 s late; the next run's first shot (`mf7`) had it at once. Untested: other guns, automatic fire, the headset, and smoke against a moving hand. The placement runs once a frame before the eyes, so smoke emitted while the hand moves fast may lag a frame.
 
+### A beam's start (`[Hands] bPlaceBeams`, off in the repo, on in the user's INI since 2026-11-09)
+
+The user's play test: the Gatling Laser's beams "come from a fixed point attached to the player's head", and the same for the Scattered Institute laser and the Cryolator. A shot already leaves the drawn muzzle (`bAimFromMuzzle`), but each frame a beam's update puts it back on its shooter's projectile node as the animation holds the gun, in front of the body. NVVR had the same and its `PlaceBeams` (Sight.cpp, the user's design) moved each live beam's subtree onto the muzzle; the user confirmed it fixed.
+
+- *Finding the beams.* `BeamProjectile::UpdateImpl`, vtable slot 0xCF, is hooked (`REL::THookVFT`). The vtable is 0x14257b2f0 by CommonLibF4's `VTABLE::BeamProjectile` (ID 700255) and by its own RTTI (the pointer before it leads to `.?AVBeamProjectile@@`). The slot is CommonLibF4's `Projectile` layout, and the decompile of 0x140e1e600 is a per-frame update that looks up the actor by the handle at +0x1A8 (`Projectile::shooter`) and reads its place at +0xD0. After the game's update, a beam whose shooter is the player has its handle and time kept, 16 at most.
+- *Moving them.* In `hands::Update`, after the gun is posed and next to `PlaceMuzzleFlash`, each kept beam not updated for 0.25 s is dropped; the rest have their 3D root's local set so its world origin is the drawn muzzle, and the subtree updated. The first-person tree's world is the game's less the player's place, so the muzzle is put back in the game's world first (`glb1` left the beams alone: "120575 units from the muzzle", the player's distance from the world's origin). Only the place moves: the beam keeps the direction the game gave it, from the animation's node to what it hit, as NVVR's does.
+- *Not a beam.* The Cryolator fired five shots in `glc2` and no beam was kept: its stream is something else, still to find. In `glc3` and `glc4`, A on its examine screen left it unequipped and nothing was drawn.
+
+`shots/work/gl.sh NAME PLACE` (env `GUN`, `AMMO`, `AMMON`): the gun held 30 degrees left of the body's heading, the trigger held 17 to 22 s, stills every second from 18.5.
+
+| Run | Gun | bPlaceBeams | Result |
+|---|---|---|---|
+| `glb1` | Gatling Laser | 1 | the muzzle in first-person space: every beam left alone |
+| `glb2` | Gatling Laser | 1 | "a beam 'LaserRifleBeamRed' moved 41.2 units onto the muzzle as drawn", 581 moves; a new beam about 1 unit off (it starts at the launch origin); the stills show the beams leaving the barrel's end |
+| `glb3` | Gatling Laser | 0 | the beams start near the body's middle, well right of the barrel |
+| `glc1` to `glc4` | Cryolator | 1 | no beams (above) |
+
 ### The skeleton, and what's on it
 
 `BSUtilities::GetFlattenedBoneTree(firstPerson3D)` gives a `BSFlattenedBoneTree` of 111 bones in a flat table, stride 0xA0: `local`,
