@@ -1319,6 +1319,10 @@ namespace ngvr
             auto* const fp3d = player->firstPerson3D.get();
             const bool fpCulled = fp3d && fp3d->GetAppCulled();
             if (fp3d) fp3d->SetAppCulled(true);
+            // [Scope] bHideBody: the body is the player's third-person 3D, its arms along the gun in front of the eyepiece.
+            auto* const body = GetSettings().scopeHideBody ? player->Get3D(false) : nullptr;
+            const bool bodyCulled = body && body->GetAppCulled();
+            if (body) body->SetAppCulled(true);
             const auto taaWas = a_gfx->GetTAAState();
             a_gfx->SetTAAState(RE::BSGraphics::TAA_STATE::kDisabled);   // its history would be the eyes'
             bool& gameFov = GameFovSetsFrustum();
@@ -1392,6 +1396,7 @@ namespace ngvr
             gameFov = gameFovWas;
             a_gfx->SetTAAState(taaWas);
             if (fp3d) fp3d->SetAppCulled(fpCulled);
+            if (body) body->SetAppCulled(bodyCulled);
             root->local = headLocal;
             nicam->viewFrustum = headFrustum;
             CameraPlaced(root, nicam, -1);
@@ -1965,6 +1970,7 @@ namespace ngvr
             // a gun's bolt as the game's own animations work it.
             if (const auto& ds = GetSettings(); !ds.logNodes.empty()) {
                 static std::map<std::string, RE::NiTransform> s_logged;
+                static std::map<std::string, std::pair<bool, float>> s_shown;   // culled, and the world scale, as last logged
                 auto* p = RE::PlayerCharacter::GetSingleton();
                 if (auto* fp = p ? p->firstPerson3D.get() : nullptr) {
                     std::string_view rest = ds.logNodes;
@@ -1980,11 +1986,17 @@ namespace ngvr
                         auto& was = s_logged[name];
                         float moved = std::fabs(l.translate.x - was.translate.x) + std::fabs(l.translate.y - was.translate.y) + std::fabs(l.translate.z - was.translate.z);
                         for (int i = 0; i < 3; ++i) moved += std::fabs(l.rotate.entry[i].x - was.rotate.entry[i].x) + std::fabs(l.rotate.entry[i].y - was.rotate.entry[i].y) + std::fabs(l.rotate.entry[i].z - was.rotate.entry[i].z);
-                        if (moved < 0.005f) continue;
+                        // Culled, by itself or a node above it, and its world scale: whether it's drawn at all.
+                        bool culled = false;
+                        for (RE::NiAVObject* up = n; up && !culled; up = up->parent) culled = up->GetAppCulled();
+                        auto& shownWas = s_shown[name];
+                        const bool shownMoved = culled != shownWas.first || std::fabs(n->world.scale - shownWas.second) > 0.001f;
+                        if (moved < 0.005f && !shownMoved) continue;
                         was = l;
-                        REX::INFO("node {:.3f} s '{}' local ({:.3f} {:.3f} {:.3f}) rows ({:.3f} {:.3f} {:.3f}) ({:.3f} {:.3f} {:.3f}) ({:.3f} {:.3f} {:.3f})", DebugSecondsSinceLoad(), name,
+                        shownWas = { culled, n->world.scale };
+                        REX::INFO("node {:.3f} s '{}' local ({:.3f} {:.3f} {:.3f}) rows ({:.3f} {:.3f} {:.3f}) ({:.3f} {:.3f} {:.3f}) ({:.3f} {:.3f} {:.3f}); scale {:.3f}, world scale {:.3f}, culled {} (itself {})", DebugSecondsSinceLoad(), name,
                             l.translate.x, l.translate.y, l.translate.z, l.rotate.entry[0].x, l.rotate.entry[0].y, l.rotate.entry[0].z, l.rotate.entry[1].x, l.rotate.entry[1].y, l.rotate.entry[1].z,
-                            l.rotate.entry[2].x, l.rotate.entry[2].y, l.rotate.entry[2].z);
+                            l.rotate.entry[2].x, l.rotate.entry[2].y, l.rotate.entry[2].z, l.scale, n->world.scale, culled, n->GetAppCulled());
                     }
                 }
             }

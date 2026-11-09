@@ -338,6 +338,7 @@ namespace ngvr
         float       scopeExitPupil = 1.0f;        // [Scope] fExitPupil: its radius, units
         float       scopePupilEdge = 0.75f;       // [Scope] fPupilEdge: how far across its edge fades, units
         bool        scopeKeepAdaptation = true;   // [Scope] bKeepEyeAdaptation: the scope's render doesn't move the eyes' exposure
+        bool        scopeHideBody = false;        // [Scope] bHideBody: the scope's render leaves out the player's body as well as the first-person gun and hands
         bool        grabEnabled = true;           // [Grab] grip picks up a loose thing near the hand
         float       grabReach = 14;               // units from the palm to the thing's surface, as near as a sphere says
         float       grabPalm = 6;                 // units along the hand from the wrist
