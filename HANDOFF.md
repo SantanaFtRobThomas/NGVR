@@ -623,7 +623,7 @@ Play-test item 1: the workshop's menus couldn't be worked, and its parts were to
 | wsr2 | 0 | STRUCTURES > WOOD | 45, 135, 180: snap turns; the flick up jumped | measured |
 | wsr3 | 1, with `bStickRotates=1` as in the user's INI | STRUCTURES > BARN > WALLS | 45 throughout | measured |
 
-The game logged "placing nothing" at every level in these runs, so a held preview, where the grip gives the stick to `bStickRotates`, wasn't reached.
+wsr1 to wsr3 never held a preview ("placing nothing" at every level). wsr4 (both on) went one level further, up at 17.5 s, to "placing Wall" at row 3, then held the right grip with the stick right from 19 to 20 s, then the stick right alone at 21. Measured from the stills: at 18.5 s the red barn wall faces the eye; at 20.5 s it's turned round, its grey back and crossbars showing, and no d-pad press was logged; at 22.5 s, after "presses the d-pad right", a different wall piece, one with an opening. The heading stayed 45 throughout. The game's own log printed no new "placing" line for that step.
 
 The size is the user's INI alone: its four `[HandHud.Workshop*]` sections, added at its end, put the item card and hints at 0.0005 m a unit and the row and stats bar at 0.0004 (49 and 50 cm across), against the code's 0.00025. wsz1 (those) against wsz3 (without), the user's INI with the left hand up: the path, the stats bar and the hints draw about 1.6 to 2 times as big; the stats bar runs past the view's left edge. wsz2 was meant as the control but `withini.sh` had just overwritten its base with the new INI. Not judged in a headset.
 
