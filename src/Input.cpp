@@ -199,6 +199,32 @@ namespace ngvr
             s_downWas = s_flick.down;
             input::Flick flick = s_flick;
             if (s_flickThumbs) flick.down = false;
+            // [Workshop] bStickBrowses: in workshop mode the turning stick is the pad's d-pad, which is how the game's workshop menu is worked
+            // on a pad: left and right along the row, up into what's picked and down back out (its help box). Held while the stick is, so
+            // the game's own repeat steps a long row. Holding the grip of the stick's hand gives its x back to bStickRotates.
+            if (workshop::StickBrowses() && !paused) {
+                bool grip = false;
+                for (int h = 0; h < 2; ++h)
+                    if (s.stickRoleAt[h] == static_cast<int>(input::StickRole::Turn) && (a_f.hand[h].buttons & kGrip)) grip = true;
+                workshop::SetBrowseGripHeld(grip);
+                static input::Flick s_side;   // the flick's logic across: up is right, down is left
+                input::StepFlick(s_side, turn.y, turn.x, s.flickThreshold);
+                if (grip) s_side = {};
+                const bool up = flick.up, down = flick.down;
+                static int s_said = 0;
+                const int now = up ? 1 : down ? 2 : s_side.up ? 3 : s_side.down ? 4 : 0;
+                if (now != s_said) {
+                    if (now) REX::INFO("input: workshop mode: the stick presses the d-pad {}", now == 1 ? "up" : now == 2 ? "down" : now == 3 ? "right" : "left");
+                    s_said = now;
+                }
+                if (up) press(kDpadUp);
+                if (down) press(kDpadDown);
+                if (s_side.up) press(kDpadRight);
+                if (s_side.down) press(kDpadLeft);
+                flick = {};
+            } else {
+                workshop::SetBrowseGripHeld(false);
+            }
             // [Input] bFlickScrollsLoot: while the HUD's quick container (the loot list of what's looked at) shows, a flick up or down is the
             // pad's d-pad up or down, which steps its list, instead of sTurnStickUp or sTurnStickDown. The UI thread looks, once a frame.
             static std::atomic<bool> s_loot{ false }, s_lootAsked{ false };

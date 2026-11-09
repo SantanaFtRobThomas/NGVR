@@ -669,6 +669,7 @@ namespace ngvr
             s.workshopObjectSnap = r.getBool("Workshop", "bObjectSnap", s.workshopObjectSnap);
             s.workshopGroundSnap = r.getBool("Workshop", "bGroundSnap", s.workshopGroundSnap);
             s.workshopStickRotates = r.getBool("Workshop", "bStickRotates", s.workshopStickRotates);
+            s.workshopStickBrowses = r.getBool("Workshop", "bStickBrowses", s.workshopStickBrowses);
             s.workshopStickRotatesReversed = r.getBool("Workshop", "bStickRotatesReversed", s.workshopStickRotatesReversed);
             {
                 const auto pointer = config::lower(r.getString("Workshop", "sPointer", "head"));

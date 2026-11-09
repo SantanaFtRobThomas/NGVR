@@ -485,6 +485,7 @@ namespace ngvr
         bool        workshopOutlines = true;    // the game's bWorkshopShaderOutlineByDefault:Workshop
         bool        workshopObjectSnap = true;  // things snap to each other's snap points, as the game does
         bool        workshopGroundSnap = true;  // things drop to the ground under where they're held, as the game does
+        bool        workshopStickBrowses = false;  // [Workshop] bStickBrowses: in workshop mode the turning stick is the menu's d-pad
         bool        workshopStickRotates = false;  // the turning stick's x rotates what's held, as the game's triggers do, instead of turning
         bool        workshopStickRotatesReversed = false;  // stick right works the left trigger's rotate instead: clockwise seen from above
         int         workshopPointerHand = -1;   // sPointer: what workshop mode points with, 1 right, 0 left, -1 the head (the game's own)

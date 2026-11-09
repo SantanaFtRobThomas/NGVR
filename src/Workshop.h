@@ -14,4 +14,10 @@ namespace ngvr::workshop
     // [Workshop] bStickRotates is on, workshop mode is, and something's held to place: the turning stick rotates it (Input.cpp) and
     // doesn't turn the player (Camera.cpp). From the last Update; any thread.
     bool StickRotates();
+    // [Workshop] bStickBrowses is on and workshop mode is: the turning stick is the menu's d-pad (Input.cpp) and doesn't turn the player
+    // (Camera.cpp). Any thread.
+    bool StickBrowses();
+    // With bStickBrowses: the grip of the turning stick's hand is held, so the stick's x rotates what's held (bStickRotates) instead of
+    // stepping the row. Input.cpp sets it each poll.
+    void SetBrowseGripHeld(bool a_held);
 }

@@ -71,7 +71,7 @@ namespace ngvr
             const auto& s = GetSettings();
             if (s.snapTurnDegrees <= 0) return;
             // The stick rotates what's held in workshop mode ([Workshop] bStickRotates), and must come back before it turns again.
-            if (workshop::StickRotates()) { g_snapArmed = false; return; }
+            if (workshop::StickRotates() || workshop::StickBrowses()) { g_snapArmed = false; return; }
             const auto turn = input::StickWith(a_frame, input::StickRole::Turn);
             const float x = turn.x;
             if (input::StepSnap(g_snapArmed, turn.x, turn.y, s.snapTurnThreshold) == 0) return;
@@ -95,7 +95,7 @@ namespace ngvr
             const float seconds = g_turnLast == std::chrono::steady_clock::time_point{} ? 0.0f : std::chrono::duration<float>(now - g_turnLast).count();
             g_turnLast = now;
             if (auto* const ui = RE::UI::GetSingleton(); !ui || ui->GameIsPaused()) return;
-            if (workshop::StickRotates()) return;   // the stick rotates what's held in workshop mode ([Workshop] bStickRotates)
+            if (workshop::StickRotates() || workshop::StickBrowses()) return;   // the stick rotates what's held, or steps the menu, in workshop mode
             constexpr float kLongestStep = 0.05f;   // seconds: below 20 frames a second, slower rather than in jumps
             const float step = math::SmoothTurnStep(input::StickWith(a_frame, input::StickRole::Turn).x, s.stickDeadzone, s.smoothTurnSpeed, seconds, kLongestStep);
             if (step == 0.0f) return;

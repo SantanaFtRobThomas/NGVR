@@ -303,7 +303,10 @@ namespace ngvr::workshop
 
     bool InMode() { return g_inMode; }
 
-    bool StickRotates() { return g_inMode && g_holding && GetSettings().workshopStickRotates; }
+    static std::atomic<bool> g_browseGrip{ false };
+    bool StickBrowses() { return g_inMode && GetSettings().workshopStickBrowses; }
+    void SetBrowseGripHeld(bool a_held) { g_browseGrip = a_held; }
+    bool StickRotates() { return g_inMode && g_holding && GetSettings().workshopStickRotates && (!GetSettings().workshopStickBrowses || g_browseGrip); }
 
     void Update()
     {
