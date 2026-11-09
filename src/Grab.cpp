@@ -258,7 +258,7 @@ namespace ngvr::grab
             bool Any() const { return body != kNoBody; }
         };
 
-        // iPullMode 2: what a press locked onto, waiting for the flick. The hand's places are in the headset's space, in metres.
+        // iPullMode 2: what a press locked onto, waiting for the flick. The hand's places are in tracking space, in metres.
         struct Locked
         {
             RE::ObjectRefHandle ref;
@@ -634,7 +634,7 @@ namespace ngvr::grab
 
             const m::Vec3 palm = hands::Apply(hand, { s.grabPalm, 0, 0 });
             const auto& handPose = frame.hand[side].pose.pos;
-            const m::Vec3 handAt{ handPose[0], handPose[1], handPose[2] };   // in the headset's space, for the flick
+            const m::Vec3 handAt{ handPose[0], handPose[1], handPose[2] };   // in tracking space, for the flick: the stick's movement isn't in it
             if (auto& pending = g_locked[side]; pending.Any()) {
                 const auto ref = pending.ref.get();
                 const bool there = ref && !ref->IsDeleted() && !ref->IsDisabled() && BodyIdOf(world, ref.get()) == pending.body;

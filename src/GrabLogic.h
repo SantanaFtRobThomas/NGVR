@@ -67,8 +67,9 @@ namespace ngvr::grab
     }
 
     // [Grab] iPullMode 2: a press locks the thing pointed at, and a flick of the hand toward you pulls it. ROCK's Higgs-style pull
-    // (iFarGrabMode 2, GPL-3.0-only) is the idea; none of its code. The flick is read in the headset's own space, so walking backwards
-    // isn't one. How fast a_hand moves toward a_head, from its velocity: positive toward, negative away, nothing with the two together.
+    // (iFarGrabMode 2, GPL-3.0-only) is the idea; none of its code. The flick is read from the hand's places in tracking space, so moving
+    // with the stick isn't one; a real step back moves the hand toward where the head was, and is. How fast a_hand moves toward a_head,
+    // from its velocity: positive toward, negative away, nothing with the two together.
     inline float TowardHead(const math::Vec3& a_velocity, const math::Vec3& a_hand, const math::Vec3& a_head)
     {
         const math::Vec3 to = math::Sub(a_head, a_hand);
