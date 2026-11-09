@@ -322,6 +322,11 @@ namespace ngvr
         float       scopeRenderScale = 0.3f;      // [Scope] fRenderScale: that picture's size a side, as a share of the eye's render
         float       scopeFieldDegrees = 20.0f;    // [Scope] fFieldDegrees: the angle the eyepiece is taken to fill at the eye
         float       scopeMinMagnification = 2.0f; // [Scope] fMinMagnification: less than this, no picture (reflex and iron sights)
+        bool        scopeDraw = false;            // [Scope] bDraw: the picture on the eyepiece in each eye
+        float       scopeReticleWidth = 0.006f;   // [Scope] fReticleWidth: the crosshair's thin line, a share of the picture's width
+        float       scopeReticleColor[4]{ 0.0f, 0.0f, 0.0f, 0.9f };   // [Scope] fReticleRed, Green, Blue, Alpha
+        float       scopeRimShare = 0.12f;        // [Scope] fRimShare: the darkened ring, a share of the picture's radius
+        float       scopeRimDarkness = 0.85f;     // [Scope] fRimDarkness: how dark its edge gets
         bool        grabEnabled = true;           // [Grab] grip picks up a loose thing near the hand
         float       grabReach = 14;               // units from the palm to the thing's surface, as near as a sphere says
         float       grabPalm = 6;                 // units along the hand from the wrist

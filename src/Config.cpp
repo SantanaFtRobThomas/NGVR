@@ -431,6 +431,14 @@ namespace ngvr
             s.scopeRenderScale = std::clamp(r.getFloat("Scope", "fRenderScale", s.scopeRenderScale), 0.1f, 1.0f);
             s.scopeFieldDegrees = std::clamp(r.getFloat("Scope", "fFieldDegrees", s.scopeFieldDegrees), 1.0f, 90.0f);
             s.scopeMinMagnification = std::clamp(r.getFloat("Scope", "fMinMagnification", s.scopeMinMagnification), 1.0f, 100.0f);
+            s.scopeDraw = r.getBool("Scope", "bDraw", s.scopeDraw);
+            s.scopeReticleWidth = std::clamp(r.getFloat("Scope", "fReticleWidth", s.scopeReticleWidth), 0.0f, 0.1f);
+            {
+                static const char* const kRgba[]{ "Red", "Green", "Blue", "Alpha" };
+                for (int i = 0; i < 4; ++i) s.scopeReticleColor[i] = std::clamp(r.getFloat("Scope", std::string("fReticle").append(kRgba[i]), s.scopeReticleColor[i]), 0.0f, 1.0f);
+            }
+            s.scopeRimShare = std::clamp(r.getFloat("Scope", "fRimShare", s.scopeRimShare), 0.0f, 1.0f);
+            s.scopeRimDarkness = std::clamp(r.getFloat("Scope", "fRimDarkness", s.scopeRimDarkness), 0.0f, 1.0f);
             s.grabEnabled = r.getBool("Grab", "bEnabled", s.grabEnabled);
             s.grabReach = r.getFloat("Grab", "fReachUnits", s.grabReach);
             s.grabPalm = r.getFloat("Grab", "fPalmUnits", s.grabPalm);

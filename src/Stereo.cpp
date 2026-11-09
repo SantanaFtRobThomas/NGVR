@@ -192,6 +192,7 @@ namespace ngvr
         bool g_boundsOn = false;      // the depth bounds test is on now
         bool g_boundsAvailable = false;   // DXVK's extension context was found
         void DepthBounds(bool a_on);
+        void DrawScopeOnEye(ID3D11Texture2D* a_eye, int a_eyeIndex);
         bool g_passHooked = false;    // [Debug] bTracePasses: Dispatch is hooked
         bool g_passTrace = false;     // noting each draw and dispatch of the right eye, this frame
         const char* g_passStage = nullptr;   // the stage being drawn, for bTracePasses
@@ -482,6 +483,7 @@ namespace ngvr
             }
             if (const float sharpen = GetSettings().sharpen; a_dst && blit::Init(g_device)) a_valid = sharpen > 0.0f ? blit::DrawSharpened(g_context, src, a_dst, sharpen) : blit::Draw(g_context, src, a_dst, true);
             else a_valid = false;
+            if (a_valid && g_stereoFrame) DrawScopeOnEye(a_dst, a_eyeIndex);
             if (a_valid) CompositeUI(a_dst, a_eyeIndex);
             if (g_stereoFrame) gputimer::Stamp(a_eyeIndex == 0 ? gputimer::kCopyL : gputimer::kCopyR);
         }
@@ -1245,6 +1247,7 @@ namespace ngvr
         // frustum are put back after, for ApplyEye(0) to take as the head.
         ID3D11Texture2D* g_scopeTex = nullptr;
         bool             g_scopeValid = false;
+        scope::View      g_scopeView;   // what the picture was drawn from, for bDraw
         void RenderScope(RE::BSGraphics::State* a_gfx)
         {
             const auto& s = GetSettings();
@@ -1369,6 +1372,7 @@ namespace ngvr
             }
             const float corner[4]{ 0, 0, static_cast<float>(w), static_cast<float>(h) };
             g_scopeValid = g_scopeTex && blit::Draw(g_context, target, g_scopeTex, true, nullptr, false, false, corner);
+            g_scopeView = v;
             rtm->SetDynamicResolutionState(dynW, dynH, dynOn);
             g_skipSunShadows = false;
             gameFov = gameFovWas;
@@ -1379,6 +1383,36 @@ namespace ngvr
             CameraPlaced(root, nicam, -1);
             // What this render put on the z-prepass list would be drawn again by the left eye.
             if (s.clearZPrepass) { static REL::Relocation<void (*)()> clear{ REL::ID{ 2276968 } }; clear(); }
+        }
+
+        // [Scope] bDraw: each eye's camera as it drew, in first-person space, so the picture goes on the eyepiece where the gun was drawn. The
+        // first-person camera is turned as the world camera is (DrawWorld::Move1stPersonToOrigin), and its frustum is the same.
+        scope::EyeCamera g_eyeCamera[2];
+        bool             g_eyeCameraKept[2]{};
+        void KeepEyeCamera(int a_eye)
+        {
+            auto* const nicam = RE::Main::WorldRootCamera();
+            g_eyeCameraKept[a_eye] = nicam != nullptr;
+            if (!nicam) return;
+            const float* const fp = FirstPersonCameraPosition();
+            const auto& r = nicam->world.rotate;   // the NiCamera's rows: forward, up, right (Camera.cpp)
+            const auto& f = nicam->viewFrustum;
+            g_eyeCamera[a_eye] = { { fp[0], fp[1], fp[2] }, { r.entry[0].x, r.entry[0].y, r.entry[0].z }, { r.entry[1].x, r.entry[1].y, r.entry[1].z },
+                { r.entry[2].x, r.entry[2].y, r.entry[2].z }, f.left, f.right, f.top, f.bottom };
+        }
+        void DrawScopeOnEye(ID3D11Texture2D* a_eye, int a_eyeIndex)
+        {
+            const auto& s = GetSettings();
+            if (!s.scopeDraw || !g_scopeValid || !g_scopeTex || a_eyeIndex < 0 || a_eyeIndex > 1 || !g_eyeCameraKept[a_eyeIndex]) return;
+            const auto& v = g_scopeView;
+            float corners[4][4];
+            if (!scope::DiscClip(v.at, v.forward, v.up, v.radius, g_eyeCamera[a_eyeIndex], corners)) return;
+            blit::ScopeLook look;
+            look.reticleWidth = s.scopeReticleWidth;
+            std::copy_n(s.scopeReticleColor, 4, look.reticle);
+            look.rimShare = s.scopeRimShare;
+            look.rimDarkness = s.scopeRimDarkness;
+            blit::DrawScope(g_context, g_scopeTex, a_eye, corners, look);
         }
 
         void HookedRenderPreUI()
@@ -1433,7 +1467,7 @@ namespace ngvr
             }
             ++g_stereoFrames;
             // Left eye: world, then the image-space pass the caller would only run once, then keep the picture.
-            const auto t0 = std::chrono::steady_clock::now();
+            auto t0 = std::chrono::steady_clock::now();   // taken again after the scope's render, so the left eye's time is its own
             bool& gameFov = GameFovSetsFrustum();
             const bool gameFovWas = gameFov;
             if (s.useEyeFrustum) gameFov = false;
@@ -1450,11 +1484,13 @@ namespace ngvr
             gputimer::Stamp(gputimer::kStart);
             RenderScope(gfx);
             gputimer::Stamp(gputimer::kScope);
-            g_stageEyeMark = std::chrono::steady_clock::now();
+            t0 = std::chrono::steady_clock::now();
+            g_stageEyeMark = t0;
             g_stageEyeDraws = g_drawCalls;
             g_eyeIndex = 0;
             pixeltrace::EyeBegin(0);
             ApplyEye(0);
+            KeepEyeCamera(0);
             if (useDlss) SetEyeJitter(0, eyeW, eyeH);
             g_shareSunShadows = s.sunShadowsOnce;
             std::ranges::fill(g_sunMap.saved, false);
@@ -1524,6 +1560,7 @@ namespace ngvr
             g_stageEyeMark = std::chrono::steady_clock::now();
             g_stageEyeDraws = g_drawCalls;
             ApplyEye(1);
+            KeepEyeCamera(1);
             const auto tBegin = std::chrono::steady_clock::now();
             if (s.beginSecondEye) RE::DrawWorld::Begin();   // the game's per-frame setup, which its caller ran once before the first eye
             g_secondBeginMs = Ms(tBegin, std::chrono::steady_clock::now());

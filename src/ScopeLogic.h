@@ -97,4 +97,35 @@ namespace ngvr::scope
         const Vec3 u = math::Normalized(math::Sub(a_up, math::Scale(f, math::Dot(f, a_up))));
         return { f, u, math::Cross(f, u) };
     }
+
+    // An eye's camera as it drew: where it is, its axes, and its frustum's tangents (left and bottom negative), all in one space.
+    struct EyeCamera
+    {
+        Vec3  at, forward, up, right;
+        float left = -1, right_ = 1, top = 1, bottom = -1;
+    };
+
+    // The eyepiece's disc, a square of a_radius round a_middle facing back along a_forward, as a quad in the eye's clip space (x, y, z, w;
+    // top left, top right, bottom left, bottom right as the scope's camera sees them, so the picture lands the right way up). False with
+    // the eye in front of the disc's plane, which would see it through the scope, or a corner not in front of the eye by a_nearest.
+    inline bool DiscClip(const Vec3& a_middle, const Vec3& a_forward, const Vec3& a_up, float a_radius, const EyeCamera& a_eye, float a_out[4][4],
+        float a_nearest = 0.1f)
+    {
+        const Axes s = LookAxes(a_forward, a_up);
+        if (math::Dot(math::Sub(a_eye.at, a_middle), s.forward) >= 0) return false;
+        const Vec3 r = math::Scale(s.right, a_radius), u = math::Scale(s.up, a_radius);
+        const Vec3 corner[4]{ math::Add(math::Sub(a_middle, r), u), math::Add(math::Add(a_middle, r), u), math::Sub(math::Sub(a_middle, r), u),
+                              math::Sub(math::Add(a_middle, r), u) };
+        for (int i = 0; i < 4; ++i) {
+            const Vec3 d = math::Sub(corner[i], a_eye.at);
+            const float z = math::Dot(d, a_eye.forward);
+            if (z < a_nearest) return false;
+            const float x = math::Dot(d, a_eye.right) / z, y = math::Dot(d, a_eye.up) / z;
+            a_out[i][0] = (2 * x - (a_eye.right_ + a_eye.left)) / (a_eye.right_ - a_eye.left) * z;
+            a_out[i][1] = (2 * y - (a_eye.top + a_eye.bottom)) / (a_eye.top - a_eye.bottom) * z;
+            a_out[i][2] = 0.5f * z;   // inside the depth range; nothing tests it
+            a_out[i][3] = z;          // so the picture is laid on in perspective
+        }
+        return true;
+    }
 }

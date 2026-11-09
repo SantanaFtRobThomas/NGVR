@@ -903,7 +903,7 @@ The plan, one step at a time, each proven before the next:
 
 1. Which gun has a scope, its magnification, and where its eyepiece is on the gun. Done (`scp1`, `scp2`).
 2. The picture: a third, narrow render from the eyepiece into a texture, dumped and timed. Done (`scp2` to `scp7`).
-3. That texture drawn onto the eyepiece's disc in each eye, through a round mask, with a drawn reticle. No image asset can go in the repo, and nothing of STS's.
+3. That texture drawn onto the eyepiece's disc in each eye, through a round mask, with a drawn reticle. No image asset can go in the repo, and nothing of STS's. Done (`scp8`, `scp9`).
 4. Shown only when an eye is behind the eyepiece, in NGVR's own terms, not the gun's sighted state.
 
 Every behaviour is behind `[Scope]` settings, off in the repo.
@@ -920,7 +920,7 @@ The rule (`ScopeLogic.h`, `ChooseLens`): the rearmost lens shape thinner than 1 
 **Step 2: the picture** (`bRender`, `fRenderScale`, `fFieldDegrees`, `fMinMagnification`). `RenderScope` in Stereo.cpp, first in the frame, before the left eye:
 
 - The camera root is turned to look down the barrel, as Camera.cpp turns it for the head. It's moved so the world camera, which hangs off the root, lands on the eyepiece: the eyepiece's first-person place, plus the world camera less NGVR's first-person head.
-- The frustum's tangent is `tan(fFieldDegrees / 2)` over the magnification: 0.0294 at 6x and 20 degrees.
+- The frustum's tangent is `tan(fFieldDegrees / 2)` over the magnification: 0.0294 at 6x and 20 degrees. Why 20: the game's scope's eyepiece is 1.05 units across its radius, about 1.5 cm, and with the eye about 9 cm behind it that fills about 19 degrees (inferred from `sts5`'s distance).
 - First person is culled, TAA is off, and the sun shadows are the left eye's from the last frame. The eye index is 2: the per-eye camera history, the stage timers and the pixel trace leave it alone, and it takes the right eye's light and precull answers.
 - The renderer's own dynamic resolution draws it at `fRenderScale` a side, kept through its image-space. The finished picture is then the world target's top-left corner, copied by blit. CopyWorldTargetTo would run DLSS on it. The z-prepass list is cleared after.
 - The camera root and frustum are put back for `ApplyEye(0)` to take as the head.
@@ -943,7 +943,20 @@ GPU, fake headset, 1307x1307 an eye, Sanctuary, 600-frame windows (measured):
 | `scp7`, before the gun | off | 0.00 | 2.42 to 2.50 | 1.32 to 1.43 | 4.15 to 4.37 |
 | `scp7` | 6x and 4x, 392x392, the hook on | 1.65 to 1.73 | 2.33 to 2.35 | 1.51 to 1.56 | 5.94 to 6.04 |
 
+Not tested: the light and precull answers. The scope's render now runs before the left eye and takes the right eye's (`bRightEyeLights` and `iPrecull=2` skip for eye index 1 and up), so it lights by the last frame's left eye, and the left eye runs precull's callbacks after it. Only Sanctuary by day was run. Before `bRender` goes on in the user's INI, a Vault 81 run with it on against off, the eyes' lit lights compared, is the check.
+
 So the scope's render costs about 1.7 ms here, and the frame about 1.8 ms more. That's more than the 1 ms the `dyn` runs suggested: at this size the fixed cost of a world render is most of it. The right eye's world rises by about 0.2 ms with it; why isn't known. Ways to bring it down, untried: skip screen-space reflections, ambient occlusion and the volumetrics in its pass, or render it every other frame.
+
+**Step 3: the picture on the eyepiece** (`bDraw`, `fReticleWidth`, `fReticleRed`, `fReticleGreen`, `fReticleBlue`, `fReticleAlpha`, `fRimShare`, `fRimDarkness`). Each eye keeps its camera as it drew: its place, its axes and its frustum. In CopyWorldTargetTo, after the eye's picture is copied and before the UI, `DrawScopeOnEye` lays the scope's picture over the eyepiece. That's a square of the eyepiece's radius round its middle, facing back along the barrel, put through the eye's camera (`ScopeLogic.h`, `DiscClip`). Its w is the depth, so the picture lands in perspective. The pixel shader (`Blit.cpp`, `PSScope`) cuts the square's inscribed circle with an antialiased edge. It darkens the outer `fRimShare` of it by up to `fRimDarkness`, and draws a duplex crosshair: `fReticleWidth` of the radius wide out to half the radius, three times that beyond. It's all drawn, with no image. It isn't drawn with the eye in front of the eyepiece's plane, or with a corner nearer the eye than 0.1 units.
+
+| Run | What | Result | Measured or inferred |
+|---|---|---|---|
+| `scp8` | The left eye at 20 s, the game's 6x | The disc sits exactly in the eyepiece's bell, the crosshair on it | measured |
+| `scp9` | The gun held so the right eye looks down the axis (`RA0,40,.031,-.093,-.056` at 22 s) | In the right eye the picture fills the eyepiece the right way up: the dead tree's trunk left, the blue house right, as in `flip01-scope` | measured |
+| `scp9` | STS's 4x the same way | The same, smaller, its eyepiece being further forward | measured |
+| `scp9` against `scp7` | GPU | `copy L` and `copy R` 0.06 ms with it and without | measured |
+
+What's not yet like a real scope. The left eye, off the axis, sees the picture too. The picture is stuck to the disc, so how magnified it looks depends on how far the eye is from the eyepiece. And the crosshair moves with the disc, not with where the scope points. Step 4 is for these. Nothing is tested against depth, so a hand between the eye and the eyepiece would be drawn over.
 
 **What a third render costs: the renderer's own dynamic resolution** (`[Debug] fDynamicResTest`, `iDynamicResTestMode`, off). `BSGraphics::RenderTargetManager` keeps a width and a height ratio at +0xFB8 and +0xFBC. Two sources: CommonLibF4's `GetDynamicResolutionOffsets` for NG and AE, and `UpdateDynamicResolution` (ID 2277195, 0x141839ed0) writing 1.0 to both and setting +0xFE5 when either isn't 1. The game's code reads the two ratios in 56 places. The test sets them around the left eye's render and puts them back.
 
@@ -1649,7 +1662,7 @@ NVVR has one more way to work a bolt that NGVR hasn't: with the left hand on the
 | `bx6` | .44 | `bx3`'s path on the user's INI with `bBreeches=1`, no overrides but the test's | in at 5.1 cm, count 6; flick at 1 degree; 6 to 5; the user's INI unchanged |
 | `bx7` | .44 | `bx3`'s path with `bBreechKeepsRounds=0`, and the trigger pulled loaded before the flick | "4 live rounds out, lost": carried 52 to 48; "the trigger with the breech open" with the count at 6, and 6 until the flick; then 6 to 5 |
 
-- *The double-barrel* (`fallout4.esm|092217:x:55`, 2026-11-08; the runs used Cait's copy, `05df30`, on the same model and receiver, which can't be carried. The peer session found the player's two missing from the list on 2026-11-09). `WeaponMagazine` (0 15.42 0.20 on the gun) is the hinge, below and ahead of the chambers. Under it: `WeaponMagazineChild1` and `2` with `ShotgunShellL:1` and `ShotgunShellR:1` at (-1.45 -0.85 3.00) and (1.45 -0.85 3.00), `P-Barrel` with `Shotgun_Barrel_Long:0`, and `Object007:0` and `ShotgunStock:0`, the forend, which goes with the barrels. `Child3` to `5` have no shapes. The game's reload turns the hinge about its own x to 55 degrees, muzzle down (`dx2`: the second row at its widest (0 0.586 -0.810)), and throws the shells back out of the chambers and brings new ones in through the same two nodes. The load is both shells, by `ShotgunShell` in `sBreechLoadShapes`, held side by side; its middle is (0 -0.85 3.00) on the hinge and its box 7.9 units long. A load falls out along the opener's own line backwards, so the double-barrel's shells come up out of the tipped chambers rather than back through the receiver (the revolvers' crane keeps the barrel's line, so it's the same for them).
+- *The double-barrel* (`fallout4.esm|092217:x:55`, 2026-11-08; the runs used Cait's copy, `05df30`, on the same model and receiver, which can't be carried. The peer session found the player's two missing from the list on 2026-11-09. That the player's copies reload the same is inferred from the shared model and magpose's matching load middles, not run). `WeaponMagazine` (0 15.42 0.20 on the gun) is the hinge, below and ahead of the chambers. Under it: `WeaponMagazineChild1` and `2` with `ShotgunShellL:1` and `ShotgunShellR:1` at (-1.45 -0.85 3.00) and (1.45 -0.85 3.00), `P-Barrel` with `Shotgun_Barrel_Long:0`, and `Object007:0` and `ShotgunStock:0`, the forend, which goes with the barrels. `Child3` to `5` have no shapes. The game's reload turns the hinge about its own x to 55 degrees, muzzle down (`dx2`: the second row at its widest (0 0.586 -0.810)), and throws the shells back out of the chambers and brings new ones in through the same two nodes. The load is both shells, by `ShotgunShell` in `sBreechLoadShapes`, held side by side; its middle is (0 -0.85 3.00) on the hinge and its box 7.9 units long. A load falls out along the opener's own line backwards, so the double-barrel's shells come up out of the tipped chambers rather than back through the receiver (the revolvers' crane keeps the barrel's line, so it's the same for them).
 
 | Run | What | Result |
 |---|---|---|

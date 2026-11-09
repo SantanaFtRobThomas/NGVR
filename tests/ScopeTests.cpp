@@ -67,6 +67,24 @@ int main()
         CHECK(Near(ngvr::math::Dot(b.forward, b.up), 0) && Near(ngvr::math::Dot(b.forward, b.right), 0) && Near(ngvr::math::Dot(b.up, b.right), 0));
         CHECK(Near(ngvr::math::Length(b.right), 1) && b.up.z > 0);
     }
+    {   // the disc in an eye's clip space: an eye at the origin looking north (+y), up +z, its frustum 1 each way, the disc 10 ahead
+        EyeCamera eye{ { 0, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, { 1, 0, 0 } };
+        float c[4][4];
+        CHECK(DiscClip({ 0, 10, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, 1.0f, eye, c));
+        // top left: 1 left and 1 up at 10 ahead, a tenth of the way to the frustum's edges; w the distance
+        CHECK(Near(c[0][0] / c[0][3], -0.1f) && Near(c[0][1] / c[0][3], 0.1f) && Near(c[0][3], 10));
+        CHECK(Near(c[1][0] / c[1][3], 0.1f) && Near(c[2][1] / c[2][3], -0.1f) && Near(c[3][0] / c[3][3], 0.1f) && Near(c[3][1] / c[3][3], -0.1f));
+        CHECK(c[0][2] > 0 && c[0][2] < c[0][3]);
+        // a frustum off to one side, as an eye's is: the middle of the view isn't the middle of the picture
+        EyeCamera wide = eye;
+        wide.left = -1.15f; wide.right_ = 1.0f;
+        CHECK(DiscClip({ 0, 10, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, 1.0f, wide, c));
+        CHECK(Near((c[0][0] + c[1][0]) / 2 / c[0][3], (0 - (1.0f - 1.15f)) / 2.15f));
+        // from in front of the eyepiece, looking back at it: nothing
+        CHECK(!DiscClip({ 0, 10, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, 1.0f, eye, c));
+        // behind the eye: nothing
+        CHECK(!DiscClip({ 0, -10, 0 }, { 0, 1, 0 }, { 0, 0, 1 }, 1.0f, eye, c));
+    }
     std::printf("ScopeTests passed\n");
     return 0;
 }
