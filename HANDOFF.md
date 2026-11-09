@@ -1437,7 +1437,7 @@ Taking a thing that has a hold, it goes over from where it was taken to the save
 
 | Run | What | Measured |
 |---|---|---|
-| `hld1` | pulled, chord, grip let go, 2 s right stick x, 2 s right stick y, 1 s left stick y, A, grip pressed and let go | held with the grip let go from 17.5 s to 26 s, through the adjust and after it; yaw -51.91 to -81.89, pitch -86.49 to -56.45, up -0.2358 to -0.2059 m; saved as `sHold=-56.45,81.89,-89.59,-0.0060,-0.2059,-0.0782`, the right hand's mirrored; let go when the grip was pressed and let go again |
+| `hld1` | pulled, chord, grip let go, 2 s right stick x, 2 s right stick y, 1 s left stick y, A, grip pressed and let go | held with the grip let go from 17.5 s to 26 s, through the adjust and after it; the sticks then changed the angles themselves, before `TurnedGrip`: yaw -51.91 to -81.89, pitch -86.49 to -56.45, up -0.2358 to -0.2059 m; saved as `sHold=-56.45,81.89,-89.59,-0.0060,-0.2059,-0.0782`, the right hand's mirrored; let go when the grip was pressed and let go again |
 | `hld2` | the next load, the same bottle pulled, `bSavedHolds=1` | "takes ... to its saved hold -56.45,-81.89,89.59,0.0060,-0.2059,-0.0782, the left hand's mirrored, over 0.22 s"; held as `-56.45,-81.89,89.59,0.0060,-0.2061,-0.0782` from then on; the still matches `hld1`'s after the adjust |
 | `hld3` | the same, `bSavedHolds=0` | no hold read; the bottle upright in the hand, as pulled in `hld1` before its adjust |
 | `hld4` | taken in reach, `fReachUnits` 300 | in its saved hold after 0.15 s, held as saved; chord, 1 s right stick, B: "Hold unchanged", back to `-56.45,-81.89,89.59`, the file's bytes as before |
