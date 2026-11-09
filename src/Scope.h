@@ -1,0 +1,22 @@
+#pragma once
+#include "MathLogic.h"
+
+// [Scope]: a scoped gun's picture through its eyepiece, NGVR's own, with or without See-Through Scopes. HANDOFF's plan, steps 1 and 2:
+// what the gun's scope is, logged (bLog), and where its eyepiece is each frame, for Stereo.cpp's third render (bRender). Nothing shows
+// the picture yet.
+namespace ngvr::scope
+{
+    // Render thread, each frame, after the hands are placed: a_held is the drawn gun's model (null with none), a_weaponNode the gun's frame.
+    void Update(RE::NiAVObject* a_held, RE::NiAVObject* a_weaponNode);
+
+    // The scope's camera this frame in first-person space, as the gun is drawn: the eyepiece's middle, the barrel's way and the gun's up,
+    // the tangent of half the picture's angle, and the eyepiece's radius in units. False with no scoped gun drawn, or bRender off. Taken
+    // once: a second call in the same frame is false.
+    struct View
+    {
+        math::Vec3 at, forward, up;
+        float      tanHalf = 0;
+        float      radius = 0;
+    };
+    bool ViewThisFrame(View& a_out);
+}

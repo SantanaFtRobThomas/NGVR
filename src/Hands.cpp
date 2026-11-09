@@ -21,6 +21,7 @@
 #include "PhysicsLogic.h"
 #include "Rays.h"
 #include "Reload.h"
+#include "Scope.h"
 #include "Grab.h"
 #include "Sight.h"
 #include "BoneTree.h"
@@ -1292,6 +1293,7 @@ namespace ngvr::hands
             }
         }
         reload::PoseParts(gun ? held : nullptr, weaponNode, g_targets.hand[offSide], g_targets.hand[gunSide]);   // the magazine's hand, the gun's
+        scope::Update(gun ? held : nullptr, weaponNode);
 
         // The laser sight: from the muzzle along the barrel to what it meets, into tracking space for the eyes. And the grab markers, from the game's world the same way.
         {

@@ -38,6 +38,8 @@ namespace ngvr
         int         traceAfterPause = 0;   // [Debug] a line for each of this many world renders after the game unpauses (0 = none)
         bool        useEyeFrustum = true;  // each eye rendered with the headset's projection (0 = the game's own FOV, for tests)
         float       dumpEverySeconds = 0;  // after fDumpAfterSeconds, a flipbook at this interval
+        float       dynamicResTest = 0;    // [Debug] fDynamicResTest: the left eye at the renderer's dynamic resolution, this ratio a side; 0 = off
+        int         dynamicResTestMode = 1; // [Debug] iDynamicResTestMode: 1 = its world render only, 2 = its image-space too
         bool        dlss = false;          // [DLSS] start NVIDIA Streamline, if its DLLs are installed
         std::string dlssFolder = "NGVR_Streamline";   // [DLSS] where they are, under Data/F4SE/Plugins
         int         dlssLogLevel = 1;      // [DLSS] Streamline's log: 0 off, 1 errors and warnings, 2 everything
@@ -235,7 +237,7 @@ namespace ngvr
         std::string reloadBoltFedGateNode = "WeaponMagazine";      // where their rounds go in: the round in the chamber
         float       reloadGateCm = 6;             // how near the gate a held round goes in
         bool        reloadBreeches = false;       // sBreechWeapons open with the eject button, take a load from over the shoulder and close with a flick (NVVR's way)
-        std::string reloadBreechWeapons = "fallout4.esm|0ce97d:y:100,dlcnukaworld.esm|0415b3:y:100,fallout4.esm|05bba7:y:100,fallout4.esm|05df30:x:55";   // plugin|id:axis:degrees
+        std::string reloadBreechWeapons = "fallout4.esm|0ce97d:y:100,dlcnukaworld.esm|0415b3:y:100,fallout4.esm|14831b:y:100,fallout4.esm|092217:x:55,fallout4.esm|05bba7:y:100,fallout4.esm|05df30:x:55";   // plugin|id:axis:degrees
         std::string reloadBreechOpenerNode = "WeaponMagazine";   // what turns to open them: the revolvers' crane, the double-barrel's barrels
         std::string reloadBreechLoadShapes = "MoonClip,BulletCase,Bullets,SpeedLoader,ShotgunShell";   // the shapes that are the load, by parts of their names
         float       reloadBreechOpenSeconds = 0.2f;   // how long the opener takes to swing open or shut
@@ -313,6 +315,13 @@ namespace ngvr
         float       reloadHapticStrength = 0.8f;
         bool        reloadLog = false;
         bool        reloadLogTree = false;        // each gun's model tree into the log as it's measured
+        bool        scopeLog = false;             // [Scope] bLog: a scoped gun's scope logged once as it's drawn
+        std::string scopeNode = "P-Scope";        // [Scope] sScopeNode: where the scope hangs on the gun
+        std::string scopeLensShapes = "Glass,Lens"; // [Scope] sLensShapes: parts of a lens shape's name
+        bool        scopeRender = false;          // [Scope] bRender: a third render from a scoped gun's eyepiece, into a picture of its own
+        float       scopeRenderScale = 0.3f;      // [Scope] fRenderScale: that picture's size a side, as a share of the eye's render
+        float       scopeFieldDegrees = 20.0f;    // [Scope] fFieldDegrees: the angle the eyepiece is taken to fill at the eye
+        float       scopeMinMagnification = 2.0f; // [Scope] fMinMagnification: less than this, no picture (reflex and iron sights)
         bool        grabEnabled = true;           // [Grab] grip picks up a loose thing near the hand
         float       grabReach = 14;               // units from the palm to the thing's surface, as near as a sphere says
         float       grabPalm = 6;                 // units along the hand from the wrist

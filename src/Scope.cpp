@@ -1,0 +1,267 @@
+#include "Scope.h"
+#include "BoneTree.h"
+#include "Config.h"
+#include "HandLogic.h"
+#include "ScopeLogic.h"
+#include "ShapeLogic.h"
+#include <string_view>
+#include <vector>
+
+// [Scope] step 1: what a scoped gun's scope is, logged once as the gun is drawn (bLog). Its shapes under sScopeNode, each as a box on the
+// gun's frame, the ones whose names have a part of sLensShapes in them marked; and its magnification, from the instance (kHasScope and
+// its zoom data, as the game's own scopes set them) and from each attached mod's properties (kFOVMult, 49, as See-Through Scopes sets
+// it; kZoomData, 67; kCameraOffsetX to Z, 70 to 72: CommonLibF4's BGSMod::Property names).
+// Step 2 (bRender): the eyepiece on the gun, found once a model (ScopeLogic.h's ChooseLens), and each frame where it's drawn, for
+// Stereo.cpp's third render.
+namespace ngvr::scope
+{
+    namespace
+    {
+        namespace m = math;
+        using hands::Xform;
+
+        // Does a_name have one of the comma-separated parts of a_list in it, whatever the case?
+        bool NameHasPart(std::string_view a_name, std::string_view a_list)
+        {
+            const auto same = [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); };
+            while (!a_list.empty()) {
+                const auto comma = a_list.find(',');
+                std::string_view part = a_list.substr(0, comma);
+                a_list = comma == std::string_view::npos ? std::string_view{} : a_list.substr(comma + 1);
+                while (!part.empty() && part.front() == ' ') part.remove_prefix(1);
+                while (!part.empty() && part.back() == ' ') part.remove_suffix(1);
+                if (!part.empty() && std::search(a_name.begin(), a_name.end(), part.begin(), part.end(), same) != a_name.end()) return true;
+            }
+            return false;
+        }
+
+        Xform ChainTo(const RE::NiAVObject* a_node, const RE::NiAVObject* a_stop)
+        {
+            Xform chain;
+            for (const RE::NiAVObject* n = a_node; n && n != a_stop; n = n->parent) chain = hands::Compose(hands::ToXform(n->local), chain);
+            return chain;
+        }
+
+        RE::NiAVObject* FindNamed(RE::NiAVObject* a_root, std::string_view a_name, int a_depth = 0)
+        {
+            if (!a_root || a_depth > 40) return nullptr;
+            if (a_root->name.c_str() && a_name == a_root->name.c_str()) return a_root;
+            if (auto* const node = a_root->IsNode())
+                for (auto& child : node->children)
+                    if (auto* const found = FindNamed(child.get(), a_name, a_depth + 1)) return found;
+            return nullptr;
+        }
+
+        // A shape's points on a_frame's axes, as a box, and each point onto a_points too when it's given. Skinned shapes have none to read.
+        shape::Box ShapeOnGun(RE::BSTriShape* a_shape, const RE::NiAVObject* a_frame, std::vector<m::Vec3>* a_points)
+        {
+            shape::Box box;
+            auto* const rd = a_shape->skinInstance ? nullptr : static_cast<RE::BSGraphics::TriShape*>(a_shape->rendererData);
+            auto* const vb = rd ? rd->vertexBuffer : nullptr;
+            if (vb && vb->data && !vb->invalidCpuData) {
+                const Xform to = ChainTo(a_shape, a_frame);
+                shape::EachPosition(static_cast<const std::uint8_t*>(vb->data), vb->dataSize, a_shape->numVertices, shape::LayoutOf(a_shape->vertexDesc.desc),
+                    [&](const m::Vec3& a_p) {
+                        const m::Vec3 p = hands::Apply(to, a_p);
+                        box.Add(p);
+                        if (a_points) a_points->push_back(p);
+                    });
+            }
+            return box;
+        }
+
+        // Each shape under a_root, culled or not (See-Through Scopes keeps its see-through parts culled until the gun's graph aims), as a
+        // box round its points on a_frame's axes.
+        void LogShapes(RE::NiAVObject* a_root, const RE::NiAVObject* a_frame, std::string_view a_lens, int& a_budget, int a_depth = 0)
+        {
+            if (!a_root || a_depth > 16 || a_budget <= 0) return;
+            if (auto* const node = a_root->IsNode()) {
+                REX::INFO("scope:   {:{}}node '{}' culled {}", "", a_depth * 2, node->name.c_str(), node->GetAppCulled());
+                for (auto& child : node->children) LogShapes(child.get(), a_frame, a_lens, a_budget, a_depth + 1);
+                return;
+            }
+            auto* const shape = a_root->IsTriShape();
+            if (!shape) return;
+            --a_budget;
+            const shape::Box box = ShapeOnGun(shape, a_frame, nullptr);
+            const bool lens = NameHasPart(shape->name.c_str() ? shape->name.c_str() : "", a_lens);
+            if (box.Empty())
+                REX::INFO("scope:   {:{}}shape '{}' culled {}{}: no points to read", "", a_depth * 2, shape->name.c_str(), shape->GetAppCulled(), lens ? ", a lens" : "");
+            else
+                REX::INFO("scope:   {:{}}shape '{}' culled {}{}: on the gun ({:.2f} {:.2f} {:.2f}) to ({:.2f} {:.2f} {:.2f}), middle ({:.2f} {:.2f} {:.2f})", "", a_depth * 2,
+                    shape->name.c_str(), shape->GetAppCulled(), lens ? ", a lens" : "", box.lo.x, box.lo.y, box.lo.z, box.hi.x, box.hi.y, box.hi.z,
+                    box.Centre().x, box.Centre().y, box.Centre().z);
+        }
+
+        // Every shape under a_root, culled or not, as a box on a_frame's axes with its lens mark, and all their points.
+        void GatherShapes(RE::NiAVObject* a_root, const RE::NiAVObject* a_frame, std::string_view a_lens, std::vector<ShapeBox>& a_boxes,
+            std::vector<m::Vec3>& a_points, int a_depth = 0)
+        {
+            if (!a_root || a_depth > 16 || a_boxes.size() >= 200) return;
+            if (auto* const node = a_root->IsNode()) {
+                for (auto& child : node->children) GatherShapes(child.get(), a_frame, a_lens, a_boxes, a_points, a_depth + 1);
+                return;
+            }
+            auto* const shape = a_root->IsTriShape();
+            if (!shape) return;
+            const shape::Box box = ShapeOnGun(shape, a_frame, &a_points);
+            if (!box.Empty()) a_boxes.push_back({ box.lo, box.hi, NameHasPart(shape->name.c_str() ? shape->name.c_str() : "", a_lens) });
+        }
+
+        struct Equipped
+        {
+            RE::TESObjectWEAP*               form = nullptr;
+            RE::TESObjectWEAP::InstanceData* instance = nullptr;
+        };
+
+        Equipped EquippedGun(RE::PlayerCharacter* a_player)
+        {
+            Equipped out;
+            auto* const process = a_player->currentProcess;
+            auto* const data = process ? process->middleHigh : nullptr;
+            if (!data) return out;
+            RE::BSAutoLock lock{ data->equippedItemsLock };
+            for (auto& item : data->equippedItems) {
+                if (!item.item.object) continue;
+                if (auto* const form = item.item.object->As<RE::TESObjectWEAP>()) {
+                    out.form = form;
+                    out.instance = static_cast<RE::TESObjectWEAP::InstanceData*>(item.item.instanceData.get());
+                    break;
+                }
+            }
+            return out;
+        }
+
+        // The gun's magnification as the instance has it, and as each mod attached to the equipped stack sets it.
+        void LogMagnification(RE::PlayerCharacter* a_player, const Equipped& a_gun)
+        {
+            if (a_gun.instance) {
+                const bool hasScope = a_gun.instance->flags.all(RE::WEAPON_FLAGS::kHasScope);
+                if (auto* const zoom = a_gun.instance->zoomData)
+                    REX::INFO("scope: the instance: has a scope {}; zoom data {:08X}, field of view times {:.3f}, overlay {}, camera offset ({:.2f} {:.2f} {:.2f})", hasScope,
+                        zoom->GetFormID(), zoom->zoomData.fovMult, zoom->zoomData.overlay, zoom->zoomData.cameraOffset.x, zoom->zoomData.cameraOffset.y, zoom->zoomData.cameraOffset.z);
+                else
+                    REX::INFO("scope: the instance: has a scope {}; no zoom data", hasScope);
+            }
+            if (!a_player->inventoryList || !a_gun.form) return;
+            const RE::BSAutoReadLock lock{ a_player->inventoryList->rwLock };
+            for (auto& entry : a_player->inventoryList->data) {
+                if (entry.object != a_gun.form) continue;
+                int stacks = 0;
+                for (auto* stack = entry.stackData.get(); stack && ++stacks <= 64; stack = stack->nextStack.get()) {
+                    if (!stack->IsEquipped() || !stack->extra) continue;
+                    auto* const mods = stack->extra->GetByType<RE::BGSObjectInstanceExtra>();
+                    if (!mods) { REX::INFO("scope: the equipped stack has no mods"); return; }
+                    for (const auto& index : mods->GetIndexData()) {
+                        auto* const mod = RE::TESForm::GetFormByID<RE::BGSMod::Attachment::Mod>(index.objectID);
+                        if (!mod) continue;
+                        RE::BGSMod::Attachment::Mod::Data data{};
+                        mod->GetData(data);
+                        std::string props;
+                        for (std::uint32_t i = 0; i < data.propertyModCount && data.propertyMods; ++i) {
+                            const auto& p = data.propertyMods[i];
+                            const std::uint32_t target = p.target;
+                            if (target == 48 || target == 49 || target == 67 || (target >= 70 && target <= 72)) {
+                                if (target == 67)
+                                    props += std::format(" {}=form {:08X}", target, p.data.form ? p.data.form->GetFormID() : 0);
+                                else
+                                    props += std::format(" {}=({:.3f}, {:.3f} / int {}) op {}", target, p.data.mm.min.f, p.data.mm.max.f, p.data.mm.min.i, static_cast<int>(p.op));
+                            }
+                        }
+                        REX::INFO("scope: mod {:08X} '{}':{}", index.objectID, RE::TESFullName::GetFullName(*mod), props.empty() ? " no scope properties" : props);
+                    }
+                    return;
+                }
+            }
+        }
+
+        void LogScope(RE::NiAVObject* a_held, RE::NiAVObject* a_weaponNode)
+        {
+            const auto& s = GetSettings();
+            static RE::NiAVObject* s_logged = nullptr;
+            if (a_held == s_logged) return;
+            auto* const scope = FindNamed(a_held, s.scopeNode);
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            if (!scope || !player) {
+                s_logged = a_held;
+                REX::INFO("scope: '{}' has no '{}'", a_held->name.c_str(), s.scopeNode);
+                return;
+            }
+            // The model's put together over a few frames: wait until the scope has something under it.
+            auto* const node = scope->IsNode();
+            if (!node || node->children.empty()) return;
+            s_logged = a_held;
+            const Xform onGun = ChainTo(scope, a_weaponNode);
+            REX::INFO("scope: '{}' has '{}' at ({:.2f} {:.2f} {:.2f}) on the gun", a_held->name.c_str(), s.scopeNode, onGun.t.x, onGun.t.y, onGun.t.z);
+            int budget = 60;
+            LogShapes(scope, a_weaponNode, s.scopeLensShapes, budget);
+            LogMagnification(player, EquippedGun(player));
+        }
+
+        // The drawn gun's eyepiece on its frame and its magnification, worked out once a model.
+        struct Found
+        {
+            RE::NiAVObject* held = nullptr;
+            bool            done = false;
+            Lens            lens;
+            float           magnification = 0;
+        } g_found;
+        View g_view;
+        bool g_viewValid = false;
+
+        void Find(RE::NiAVObject* a_held, RE::NiAVObject* a_weaponNode)
+        {
+            const auto& s = GetSettings();
+            if (g_found.held != a_held) g_found = { a_held };
+            if (g_found.done) return;
+            auto* const scope = FindNamed(a_held, s.scopeNode);
+            auto* const node = scope ? scope->IsNode() : nullptr;
+            if (node && node->children.empty()) return;   // still being put together
+            g_found.done = true;
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            const Equipped gun = player ? EquippedGun(player) : Equipped{};
+            if (gun.instance && gun.instance->zoomData) g_found.magnification = gun.instance->zoomData->zoomData.fovMult;
+            if (!node) return;
+            std::vector<ShapeBox> boxes;
+            std::vector<m::Vec3> points;
+            GatherShapes(scope, a_weaponNode, s.scopeLensShapes, boxes, points);
+            g_found.lens = ChooseLens(boxes, points);
+            const auto& l = g_found.lens;
+            REX::INFO("scope: '{}': {} shapes, {} points; the eyepiece {} at ({:.2f} {:.2f} {:.2f}) on the gun, radius {:.2f}; magnification {:.2f}{}", a_held->name.c_str(),
+                boxes.size(), points.size(), !l.found ? "not found" : l.byName ? "a lens shape" : "the back of the scope", l.middle.x, l.middle.y, l.middle.z, l.radius,
+                g_found.magnification, g_found.magnification < s.scopeMinMagnification ? ", too little for a picture" : "");
+        }
+    }
+
+    void Update(RE::NiAVObject* a_held, RE::NiAVObject* a_weaponNode)
+    {
+        const auto& s = GetSettings();
+        g_viewValid = false;
+        if (!a_held || !a_weaponNode) {
+            g_found = {};
+            return;
+        }
+        if (s.scopeLog) LogScope(a_held, a_weaponNode);
+        if (!s.scopeRender) return;
+        Find(a_held, a_weaponNode);
+        const auto& l = g_found.lens;
+        if (!l.found || g_found.magnification < s.scopeMinMagnification) return;
+        // The gun's frame as it's drawn now: the eyepiece, and the barrel's way and the gun's up from it, whatever the frame's scale.
+        const Xform gun = hands::ToXform(a_weaponNode->world);
+        const m::Vec3 at = hands::Apply(gun, l.middle);
+        g_view.at = at;
+        g_view.forward = m::Normalized(m::Sub(hands::Apply(gun, m::Add(l.middle, m::Vec3{ 0, 1, 0 })), at));
+        g_view.up = m::Normalized(m::Sub(hands::Apply(gun, m::Add(l.middle, m::Vec3{ 0, 0, 1 })), at));
+        g_view.radius = l.radius * m::Length(m::Sub(hands::Apply(gun, m::Add(l.middle, m::Vec3{ 1, 0, 0 })), at));
+        g_view.tanHalf = PictureTanHalf(s.scopeFieldDegrees, g_found.magnification);
+        g_viewValid = true;
+    }
+
+    bool ViewThisFrame(View& a_out)
+    {
+        if (!g_viewValid) return false;
+        a_out = g_view;
+        g_viewValid = false;   // a frame the hands aren't placed, Update isn't called: no picture then, rather than the last one's
+        return true;
+    }
+}

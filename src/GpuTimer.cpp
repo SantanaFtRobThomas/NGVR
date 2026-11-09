@@ -13,7 +13,7 @@ namespace ngvr::gputimer
     {
         constexpr int kRing = 8;
         int g_windows = 0;
-        constexpr const char* kNames[kMarkCount]{ "start", "world L", "image L", "dlss L", "copy L", "world R", "image R", "dlss R", "copy R" };
+        constexpr const char* kNames[kMarkCount]{ "start", "scope", "world L", "image L", "dlss L", "copy L", "world R", "image R", "dlss R", "copy R" };
         constexpr int kMaxStageMarks = 32;
         struct Frame
         {

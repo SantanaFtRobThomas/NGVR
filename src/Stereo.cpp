@@ -18,6 +18,8 @@
 #include "Prompts.h"
 #include "Markers.h"
 #include "QuestMarkers.h"
+#include "Scope.h"
+#include "ScopeLogic.h"
 #include "Menu.h"
 #include "Input.h"
 #include "Config.h"
@@ -857,6 +859,7 @@ namespace ngvr
             REX::INFO("stereo: idle-loop FOV hooks {} {}", h0.Enable() ? "ok" : "FAILED", h1.Enable() ? "ok" : "FAILED");
         }
 
+        void CameraPlaced(RE::NiAVObject* a_root, RE::NiCamera* a_nicam, int a_eye);
         // Moves the camera root to the eye (the headset's eye-to-head offset, in the root's own axes) and sets the
         // NiCamera's frustum to the eye's projection. a_eye < 0 restores the head.
         void ApplyEye(int a_eye)
@@ -908,22 +911,29 @@ namespace ngvr
                     nicam->viewFrustum.bottom = t.down;
                 }
             }
+            CameraPlaced(root, nicam, a_eye);
+        }
+
+        // After the camera root's been given a place and the world camera a frustum: the tree updated, and what DrawWorld::Begin set for the
+        // head once a frame set again for this camera. a_eye 0 and 1 are the eyes, 2 the scope's render, below 0 the head.
+        void CameraPlaced(RE::NiAVObject* a_root, RE::NiCamera* a_nicam, int a_eye)
+        {
             RE::NiUpdateData data;
-            root->UpdateDownwardPass(data, 0);
+            a_root->UpdateDownwardPass(data, 0);
             // The sky is a small dome, its clouds 300 to 600 units out, that looks infinitely far away only because it's kept on the camera. DrawWorld::Begin does that once a
             // frame, at the head. Left there, each eye sees it from a little to one side, and the clouds sit about 4 metres away, following your head around.
             if (GetSettings().skyOnEye) {
                 if (auto* const sky = RE::Sky::GetSingleton(); sky && sky->root) {
-                    sky->root->local.translate = nicam->world.translate;
+                    sky->root->local.translate = a_nicam->world.translate;
                     RE::NiUpdateData skyData;
-                    skyData.camera = nicam;   // as Begin has it
+                    skyData.camera = a_nicam;   // as Begin has it
                     sky->root->UpdateDownwardPass(skyData, 0);
                     if (GetSettings().perEyeTemporal && a_eye >= 0 && a_eye <= 1) {
                         // That move reads as motion: the objects' previousWorld is now the other eye's, which puts the distance
                         // between the eyes in the sky's motion vectors. So: where this eye saw them on its last frame.
                         static RE::NiPoint3 s_lastEye[2]{};
                         static bool s_seen[2]{};
-                        const auto& now = nicam->world.translate;
+                        const auto& now = a_nicam->world.translate;
                         const auto& then = s_seen[a_eye] ? s_lastEye[a_eye] : now;
                         SetSkyPrevious(sky->root.get(), then.x - now.x, then.y - now.y, then.z - now.z);
                         s_lastEye[a_eye] = now;
@@ -935,7 +945,7 @@ namespace ngvr
             // the wider headset view loses objects at its edges. 1.11.240 only until the globals have IDs.
             if (GetSettings().cullPerEye && REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
                 for (auto off : { std::uintptr_t{ 0x3e622a8 }, std::uintptr_t{ 0x3e622b0 } }) {   // Address Library 2712909, 2712910
-                    if (auto* cull = *reinterpret_cast<RE::NiCullingProcess**>(REL::Offset{ off }.address())) cull->SetFrustum(&nicam->viewFrustum);
+                    if (auto* cull = *reinterpret_cast<RE::NiCullingProcess**>(REL::Offset{ off }.address())) cull->SetFrustum(&a_nicam->viewFrustum);
                 }
             }
         }
@@ -958,9 +968,31 @@ namespace ngvr
         REL::THook<int()>* g_precullCallbacksHook = nullptr;
         int HookedPrecullCallbacks()
         {
-            if (g_stereoFrame && g_eyeIndex == 1 && GetSettings().rightEyeLights) return 0;
+            if (g_stereoFrame && g_eyeIndex >= 1 && GetSettings().rightEyeLights) return 0;   // the scope's render (2) too
             return (*g_precullCallbacksHook)();
         }
+        // [Scope] bRender. Render_PreUI (ID 2318321, 0x1421f9c90) calls UpdateDynamicResolution (ID 2277195, 0x141839ed0) at 0x1421f9f2f, its
+        // one caller in re/text.asm, with the camera's place and turn against the last call's. Every 30 calls the camera's moved it steps the
+        // ratios by +0xFC8 (0.029), so the scope's picture came out 392x397 and 432x426 by turns, its texture made again 200 times (scp6). The
+        // scope's render skips it and keeps the ratio it set.
+        REL::THook<void(void*, void*, void*, void*, void*)>* g_dynamicResolutionHook = nullptr;
+        void HookedUpdateDynamicResolution(void* a_manager, void* a_2, void* a_3, void* a_4, void* a_5)
+        {
+            if (g_stereoFrame && g_eyeIndex == 2) return;
+            (*g_dynamicResolutionHook)(a_manager, a_2, a_3, a_4, a_5);
+        }
+        void InstallScopeDynamicResolution()
+        {
+            if (!GetSettings().scopeRender) return;
+            if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) { REX::WARN("scope: bRender is only for 1.11.240"); return; }
+            static REL::THook<void(void*, void*, void*, void*, void*)> hook{ "UpdateDynamicResolution (ID 2277195) from Render_PreUI", REL::Offset{ 0x21f9f2f }, 0,
+                &HookedUpdateDynamicResolution };
+            hook.Init();
+            const bool ok = hook.Enable();
+            if (ok) g_dynamicResolutionHook = &hook;   // RenderScope waits for it
+            REX::INFO("scope: the scope's render keeps its own dynamic resolution: {}", ok ? "installed" : "FAILED");
+        }
+
         void InstallRightEyeLights()
         {
             if (!GetSettings().rightEyeLights) return;
@@ -982,7 +1014,7 @@ namespace ngvr
         bool HookedPrecullEnabled()
         {
             const bool enabled = (*g_precullHooks[N])();
-            if (g_stereoFrame && g_eyeIndex == 1 && GetSettings().precull == 2) return false;
+            if (g_stereoFrame && g_eyeIndex >= 1 && GetSettings().precull == 2) return false;   // the scope's render (2) too
             return enabled;
         }
 
@@ -1204,6 +1236,151 @@ namespace ngvr
             REX::INFO("stereo: sun shadow hooks {}", ok ? "installed" : "FAILED");
         }
 
+        // [Scope] bRender: the scope's picture, a third render, from the eyepiece along the barrel (scope::ViewThisFrame), narrowed by the
+        // magnification. It's drawn at fRenderScale of the eye's render a side by the renderer's own dynamic resolution (RenderTargetManager
+        // +0xFB8 and +0xFBC: HANDOFF's dyn runs), kept through its image-space, so the finished picture is the top-left corner of the world
+        // target. It comes first in the frame, before the left eye: between the eyes the ratio read 0.30 and the world drew at full size all
+        // the same (scp4). Copied by blit, not CopyWorldTargetTo, which would run DLSS on it. The eye index is 2: the per-eye camera history,
+        // the stage timers and the pixel trace leave it alone, and it gets the right eye's light and precull answers. The camera root and
+        // frustum are put back after, for ApplyEye(0) to take as the head.
+        ID3D11Texture2D* g_scopeTex = nullptr;
+        bool             g_scopeValid = false;
+        void RenderScope(RE::BSGraphics::State* a_gfx)
+        {
+            const auto& s = GetSettings();
+            scope::View v;
+            g_scopeValid = false;
+            if (!s.scopeRender || !g_dynamicResolutionHook || !scope::ViewThisFrame(v)) return;
+            auto* const cam = RE::PlayerCamera::GetSingleton();
+            auto* const root = cam ? cam->cameraRoot.get() : nullptr;
+            auto* const nicam = RE::Main::WorldRootCamera();
+            auto* const rtm = RE::BSGraphics::RenderTargetManager::GetSingleton();
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            auto* const target = GameTarget(RE::BSGraphics::GetRendererData(), s.worldTarget);
+            if (!root || !nicam || !rtm || !player || !target || !blit::Init(g_device)) return;
+            // First-person space is drawn from the first-person camera as the world is from the world camera, turned the same way: so the
+            // eyepiece is in the world where it's drawn, by the left eye's two cameras' difference.
+            // The head: where ApplyEye starts the first-person camera, and the world camera as Camera.cpp left it.
+            float fp[3];
+            if (!hands::FirstPersonHead(fp)) std::copy_n(FirstPersonCameraPosition(), 3, fp);
+            const auto& eyeAt = nicam->world.translate;
+            const RE::NiMatrix3 eyeTurn = nicam->world.rotate;   // for the log
+            const math::Vec3 at{ v.at.x + eyeAt.x - fp[0], v.at.y + eyeAt.y - fp[1], v.at.z + eyeAt.z - fp[2] };
+            const RE::NiTransform headLocal = root->local;
+            const RE::NiFrustum headFrustum = nicam->viewFrustum;
+            // The root turned to look down the barrel, as Camera.cpp turns it for the head, then moved so the world camera, which hangs off
+            // it, comes out at the eyepiece.
+            const auto look = scope::LookAxes(v.forward, v.up);
+            math::Mat3 turn = math::CameraRotation({ look.forward, look.up, look.right }, math::CameraAxes{ s.cameraForwardAxis, s.cameraUpAxis, s.cameraRightAxis });
+            if (root->parent) turn = math::Mul(math::Transpose(RowsToMat(root->parent->world.rotate)), turn);
+            for (int i = 0; i < 3; ++i) { root->local.rotate.entry[i].x = turn.m[0][i]; root->local.rotate.entry[i].y = turn.m[1][i]; root->local.rotate.entry[i].z = turn.m[2][i]; }
+            {
+                RE::NiUpdateData data;
+                root->UpdateDownwardPass(data, 0);
+                root->local.translate.x += at.x - nicam->world.translate.x;
+                root->local.translate.y += at.y - nicam->world.translate.y;
+                root->local.translate.z += at.z - nicam->world.translate.z;
+            }
+            D3D11_TEXTURE2D_DESC td{};
+            target->GetDesc(&td);
+            const float scale = s.scopeRenderScale;
+            // The picture's size: what the game's viewport came out as last time at this size and scale (392x397 of 1307x1307 at 0.3, scp5:
+            // it rounds the ratio its own way), else the ratio's share of the target.
+            static struct { UINT targetW = 0, targetH = 0, w = 0, h = 0; float scale = 0; } s_drew;
+            const bool same = s_drew.targetW == td.Width && s_drew.targetH == td.Height && s_drew.scale == scale && s_drew.w > 0;
+            UINT w = same ? s_drew.w : std::max(1u, static_cast<UINT>(static_cast<float>(td.Width) * scale));
+            UINT h = same ? s_drew.h : std::max(1u, static_cast<UINT>(static_cast<float>(td.Height) * scale));
+            const auto tan = scope::PictureTangents(v.tanHalf, static_cast<float>(w), static_cast<float>(h));
+            nicam->viewFrustum = headFrustum;
+            nicam->viewFrustum.left = -tan.x;
+            nicam->viewFrustum.right = tan.x;
+            nicam->viewFrustum.top = tan.y;
+            nicam->viewFrustum.bottom = -tan.y;
+            CameraPlaced(root, nicam, 2);
+            static int s_logged = 0;
+            if (s_logged++ % 600 == 0) {
+                const auto& c = nicam->world.translate;
+                const auto& r = nicam->world.rotate;
+                REX::INFO("scope: render {}: the camera at ({:.1f} {:.1f} {:.1f}), {:.2f} units from the eyepiece; looking ({:.3f} {:.3f} {:.3f}); tangents {:.4f} x {:.4f}; picture {}x{} of {}x{}; "
+                          "the world camera's rows ({:.3f} {:.3f} {:.3f}) ({:.3f} {:.3f} {:.3f}) ({:.3f} {:.3f} {:.3f}), the head's ({:.3f} {:.3f} {:.3f}) ({:.3f} {:.3f} {:.3f}) ({:.3f} {:.3f} {:.3f}); parent {}; +0xFE4 {} +0xFE5 {}",
+                    s_logged, c.x, c.y, c.z, std::sqrt((c.x - at.x) * (c.x - at.x) + (c.y - at.y) * (c.y - at.y) + (c.z - at.z) * (c.z - at.z)),
+                    look.forward.x, look.forward.y, look.forward.z, tan.x, tan.y, w, h, td.Width, td.Height,
+                    r.entry[0].x, r.entry[0].y, r.entry[0].z, r.entry[1].x, r.entry[1].y, r.entry[1].z, r.entry[2].x, r.entry[2].y, r.entry[2].z,
+                    eyeTurn.entry[0].x, eyeTurn.entry[0].y, eyeTurn.entry[0].z, eyeTurn.entry[1].x, eyeTurn.entry[1].y, eyeTurn.entry[1].z, eyeTurn.entry[2].x, eyeTurn.entry[2].y, eyeTurn.entry[2].z,
+                    nicam->parent == root ? "the root" : nicam->parent ? nicam->parent->name.c_str() : "none",
+                    *(reinterpret_cast<const std::uint8_t*>(rtm) + 0xFE4), *(reinterpret_cast<const std::uint8_t*>(rtm) + 0xFE5));
+            }
+            // The gun and the hands would fill the view from inside the scope.
+            auto* const fp3d = player->firstPerson3D.get();
+            const bool fpCulled = fp3d && fp3d->GetAppCulled();
+            if (fp3d) fp3d->SetAppCulled(true);
+            const auto taaWas = a_gfx->GetTAAState();
+            a_gfx->SetTAAState(RE::BSGraphics::TAA_STATE::kDisabled);   // its history would be the eyes'
+            bool& gameFov = GameFovSetsFrustum();
+            const bool gameFovWas = gameFov;
+            gameFov = false;
+            g_eyeIndex = 2;
+            g_skipSunShadows = s.sunShadowsOnce;   // the left eye's maps from the last frame, which the eyes' own hooks kept
+            DepthBounds(false);
+            const float dynW = rtm->GetDynamicWidthRatio(), dynH = rtm->GetDynamicHeightRatio();
+            const bool dynOn = rtm->IsDynamicResolutionCurrentlyActivated();
+            rtm->SetDynamicResolutionState(scale, scale, true);
+            (*g_renderHook)();
+            {
+                D3D11_VIEWPORT vp{};
+                UINT n = 1;
+                g_context->RSGetViewports(&n, &vp);
+                const auto vw = static_cast<UINT>(vp.Width), vh = static_cast<UINT>(vp.Height);
+                if (n == 1 && vw > 0 && vh > 0 && vw <= td.Width && vh <= td.Height) {
+                    if (vw != s_drew.w || vh != s_drew.h) REX::INFO("scope: the picture drew {}x{} of {}x{} at {:.2f}", vw, vh, td.Width, td.Height, scale);
+                    s_drew = { td.Width, td.Height, vw, vh, scale };
+                    w = vw;
+                    h = vh;
+                }
+            }
+            // [Debug] bDumpDepth: once, at the 300th, the colour targets as the scope's world render leaves them, the viewport, and the world target after
+            // its image-space, to see where its picture is.
+            const bool dump = s.dumpDepth && s_logged == 300;
+            if (dump) {
+                const auto dir = DumpDir();
+                std::error_code ec;
+                std::filesystem::create_directories(dir, ec);
+                auto* const rd = RE::BSGraphics::GetRendererData();
+                for (const int slot : { 1, 2, 3, 4 })
+                    if (auto* tex = GameTarget(rd, slot)) DumpBmp(tex, dir / std::format("scope-world-rt{}.bmp", slot));
+                D3D11_VIEWPORT vp{};
+                UINT n = 1;
+                g_context->RSGetViewports(&n, &vp);
+                REX::INFO("scope: dumped at render {}: the viewport after its world {}x{} at {},{}; the ratios {:.2f} x {:.2f}", s_logged, vp.Width, vp.Height, vp.TopLeftX, vp.TopLeftY,
+                    rtm->GetDynamicWidthRatio(), rtm->GetDynamicHeightRatio());
+            }
+            RE::DrawWorld::Imagespace();
+            if (dump) DumpBmp(target, DumpDir() / "scope-image.bmp");
+            if (g_scopeTex) {
+                D3D11_TEXTURE2D_DESC have{};
+                g_scopeTex->GetDesc(&have);
+                if (have.Width != w || have.Height != h) { g_scopeTex->Release(); g_scopeTex = nullptr; }
+            }
+            if (!g_scopeTex) {
+                D3D11_TEXTURE2D_DESC d{};
+                d.Width = w; d.Height = h; d.MipLevels = 1; d.ArraySize = 1; d.Format = DXGI_FORMAT_R8G8B8A8_UNORM; d.SampleDesc = { 1, 0 };
+                d.Usage = D3D11_USAGE_DEFAULT; d.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+                if (SUCCEEDED(g_device->CreateTexture2D(&d, nullptr, &g_scopeTex))) REX::INFO("scope: picture texture {}x{}", w, h);
+            }
+            const float corner[4]{ 0, 0, static_cast<float>(w), static_cast<float>(h) };
+            g_scopeValid = g_scopeTex && blit::Draw(g_context, target, g_scopeTex, true, nullptr, false, false, corner);
+            rtm->SetDynamicResolutionState(dynW, dynH, dynOn);
+            g_skipSunShadows = false;
+            gameFov = gameFovWas;
+            a_gfx->SetTAAState(taaWas);
+            if (fp3d) fp3d->SetAppCulled(fpCulled);
+            root->local = headLocal;
+            nicam->viewFrustum = headFrustum;
+            CameraPlaced(root, nicam, -1);
+            // What this render put on the z-prepass list would be drawn again by the left eye.
+            if (s.clearZPrepass) { static REL::Relocation<void (*)()> clear{ REL::ID{ 2276968 } }; clear(); }
+        }
+
         void HookedRenderPreUI()
         {
             UseWorldDepth(true);
@@ -1271,7 +1448,9 @@ namespace ngvr
             if (useDlss) gfx->SetTAAState(RE::BSGraphics::TAA_STATE::kEnabled);
             else if (s.disableTAA) gfx->SetTAAState(RE::BSGraphics::TAA_STATE::kDisabled);
             gputimer::Stamp(gputimer::kStart);
-            g_stageEyeMark = t0;
+            RenderScope(gfx);
+            gputimer::Stamp(gputimer::kScope);
+            g_stageEyeMark = std::chrono::steady_clock::now();
             g_stageEyeDraws = g_drawCalls;
             g_eyeIndex = 0;
             pixeltrace::EyeBegin(0);
@@ -1294,7 +1473,22 @@ namespace ngvr
                 std::copy_n(FirstPersonCameraPosition(), 3, pt.drew);
             }
             TraceLightFlag("before", "the left eye's render");
+            // [Debug] fDynamicResTest: the renderer's own dynamic resolution for the left eye, to see whether a small third render for a scope
+            // can be had this way. The ratios are RenderTargetManager +0xFB8 and +0xFBC: CommonLibF4's GetDynamicResolutionOffsets, and
+            // UpdateDynamicResolution (ID 2277195, 0x141839ed0) writing 1.0 to both. The game's code reads them in 56 places.
+            auto* const dynRtm = s.dynamicResTest > 0 ? RE::BSGraphics::RenderTargetManager::GetSingleton() : nullptr;
+            float dynW = 1, dynH = 1;
+            bool dynOn = false;
+            if (dynRtm) {
+                dynW = dynRtm->GetDynamicWidthRatio();
+                dynH = dynRtm->GetDynamicHeightRatio();
+                dynOn = dynRtm->IsDynamicResolutionCurrentlyActivated();
+                dynRtm->SetDynamicResolutionState(s.dynamicResTest, s.dynamicResTest, true);
+                static int s_dynLogged = 0;
+                if (s_dynLogged++ < 3) REX::INFO("dynres: the left eye at {:.2f} a side (mode {}); before it {:.2f} x {:.2f}, activated {}", s.dynamicResTest, s.dynamicResTestMode, dynW, dynH, dynOn);
+            }
             (*g_renderHook)();
+            if (dynRtm && s.dynamicResTestMode == 1) dynRtm->SetDynamicResolutionState(dynW, dynH, dynOn);
             TraceLightFlag("after", "the left eye's render");
             if (pt.left > 0)
                 if (auto* const hand = GunHandNode()) pt.afterLeft = hand->world.translate;
@@ -1318,6 +1512,7 @@ namespace ngvr
             RE::DrawWorld::Imagespace();
             if (s.stereoLockImagespace && renderer) renderer->Unlock();
             CopyWorldTargetTo(g_eyeTex[0], g_eyeValid[0], 0);
+            if (dynRtm && s.dynamicResTestMode == 2) dynRtm->SetDynamicResolutionState(dynW, dynH, dynOn);
             const auto t2 = std::chrono::steady_clock::now();
             // The z-prepass list (ID 2276968 clears it, DoZPrePass 2276973 draws it; the game clears once a frame, from 0x1403715b5 and 0x140a3e060) still
             // holds what the left eye just drew. Left there, the right eye draws all of it again on top of its own: at Boston
@@ -1772,6 +1967,7 @@ namespace ngvr
                     }
                     if (g_eyeValid[0]) DumpBmp(g_eyeTex[0], dir / std::format("flip{:02}-left.bmp", s_flip));
                     if (g_eyeValid[1]) DumpBmp(g_eyeTex[1], dir / std::format("flip{:02}-right.bmp", s_flip));
+                    if (g_scopeValid) DumpBmp(g_scopeTex, dir / std::format("flip{:02}-scope.bmp", s_flip));
                     ++s_flip;
                 }
             }
@@ -2648,6 +2844,7 @@ namespace ngvr
             InstallSunShadowHooks();
             InstallIdleFovHooks();
             InstallRightEyeLights();
+            InstallScopeDynamicResolution();
             culltrace::Install();
             if (GetSettings().dumpFrame > 0) {
                 static REL::THook<void()> p0{ "probe0", REL::Offset{ kProbeSites[0] }, 0, &HookedProbe<0> };

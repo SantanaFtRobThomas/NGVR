@@ -424,6 +424,13 @@ namespace ngvr
             s.reloadHapticStrength = r.getFloat("Reload", "fHapticStrength", s.reloadHapticStrength);
             s.reloadLog = r.getBool("Reload", "bLog", s.reloadLog);
             s.reloadLogTree = r.getBool("Reload", "bLogTree", s.reloadLogTree);
+            s.scopeLog = r.getBool("Scope", "bLog", s.scopeLog);
+            s.scopeNode = r.getString("Scope", "sScopeNode", s.scopeNode);
+            s.scopeLensShapes = r.getString("Scope", "sLensShapes", s.scopeLensShapes);
+            s.scopeRender = r.getBool("Scope", "bRender", s.scopeRender);
+            s.scopeRenderScale = std::clamp(r.getFloat("Scope", "fRenderScale", s.scopeRenderScale), 0.1f, 1.0f);
+            s.scopeFieldDegrees = std::clamp(r.getFloat("Scope", "fFieldDegrees", s.scopeFieldDegrees), 1.0f, 90.0f);
+            s.scopeMinMagnification = std::clamp(r.getFloat("Scope", "fMinMagnification", s.scopeMinMagnification), 1.0f, 100.0f);
             s.grabEnabled = r.getBool("Grab", "bEnabled", s.grabEnabled);
             s.grabReach = r.getFloat("Grab", "fReachUnits", s.grabReach);
             s.grabPalm = r.getFloat("Grab", "fPalmUnits", s.grabPalm);
@@ -754,6 +761,8 @@ namespace ngvr
             s.logInputEvents = r.getBool("Debug", "bLogInputEvents", s.logInputEvents);
             s.skipActionEvents = r.getBool("Debug", "bSkipActionEvents", s.skipActionEvents);
             s.dumpEverySeconds = r.getFloat("Debug", "fDumpEverySeconds", s.dumpEverySeconds);
+            s.dynamicResTest = std::clamp(r.getFloat("Debug", "fDynamicResTest", s.dynamicResTest), 0.0f, 1.0f);
+            s.dynamicResTestMode = std::clamp(r.getInt("Debug", "iDynamicResTestMode", s.dynamicResTestMode), 1, 2);
             s.noTaaAlways = r.getBool("Debug", "bNoTAAAlways", s.noTaaAlways);
             s.traceTaa = r.getBool("Debug", "bTraceTaa", s.traceTaa);
             s.traceMotion = r.getBool("Debug", "bTraceMotion", s.traceMotion);
