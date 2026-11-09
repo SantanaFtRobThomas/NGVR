@@ -610,6 +610,7 @@ The user: the loot menu doesn't respond, the stick's flicks jump and sneak while
 |---|---|---|
 | lsc2, lsc4 | the toolbox as loot11 had it, flicks down at 11.5 and 14.5, on | "the loot list shows"; the highlight Duct Tape, then Silver Locket, then Adjustable Wrench (stills at 10, 13, 16 s) |
 | lsc3 | the same, off | "a flick down presses rs" twice; the highlight stays on Duct Tape |
+| lsc7 | the user's own INI (`bSendActions=1`, `sTurnStickDown=Sneak`), `fHeightOffset=0` so the fake headset's hand finds the box, on | the highlight Bobby Pin, then Duct Tape, then Fuse; no sneaking |
 
 The left hand's pull (play-test item 9) didn't reproduce: `gg4`, the 10mm drawn, the left grip pulled a Stimpak 74 units off in 0.14 s.
 
