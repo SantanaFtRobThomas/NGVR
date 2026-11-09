@@ -479,6 +479,9 @@ namespace ngvr::reload
             return hands::Compose(a_gun, inGun);
         }
 
+        // sCellWeapons: the gun in hand is loaded with a cell, for AgainstGun on either thread (set by Discover).
+        std::atomic<bool> g_cellGun{ false };
+
         // [Reload] bCollide: a held magazine against the gun (WellLogic.h). a_held and a_gun in one frame, a_onGun and a_line on the gun's.
         struct Against
         {
@@ -500,7 +503,8 @@ namespace ngvr::reload
             g.gripRadius = s.reloadGripRadius;
             g.barrelRadius = s.reloadGunRadius;
             g.magazineRadius = s.reloadMagazineRadius;
-            g.catchRadius = s.reloadWellCatch;
+            const bool cell = g_cellGun.load();
+            g.catchRadius = cell && s.reloadCellCatch > 0 ? s.reloadCellCatch : s.reloadWellCatch;
             g.alignDegrees = s.reloadWellAlignDegrees;
             if (a_geometry && s.reloadMeasureShapes) {
                 const auto& mg = a_geometry->magazine;
@@ -514,9 +518,21 @@ namespace ngvr::reload
                 g.step = std::clamp(std::min({ mg.Half().x, mg.Half().y, mg.Half().z }), 0.1f, 0.5f);
                 g.letGo = s.reloadLetGoCm * kUnitsPerCm;
             }
-            const Xform inGun = hands::Compose(hands::Inverse(a_gun), a_held);
+            Xform inGun = hands::Compose(hands::Inverse(a_gun), a_held);
             Against out;
             out.placed = well::CollideTurned(g, inGun.t, inGun.r, a_last);
+            // bCellEitherEnd: held end for end, a cell is tried turned about its middle, and taken that way if that goes in.
+            if (cell && s.reloadCellEitherEnd && !out.placed.inWell && m::Dot(m::Mul(inGun.r, a_ownDown), g.down) < 0) {
+                const m::Vec3 middle = a_geometry && s.reloadMeasureShapes && !a_geometry->magazine.Empty() ? m::Scale(m::Add(a_geometry->magazine.lo, a_geometry->magazine.hi), 0.5f)
+                                                                                                             : m::Scale(a_ownDown, 0.5f * g.length);
+                Xform turned = inGun;
+                well::EndForEnd(a_ownDown, middle, turned.r, turned.t);
+                const well::Placed other = well::CollideTurned(g, turned.t, turned.r, a_last);
+                if (other.inWell) {
+                    out.placed = other;
+                    inGun = turned;
+                }
+            }
             Xform placed = inGun;
             placed.t = out.placed.top;
             placed.r = out.placed.placedTurn;
@@ -801,6 +817,7 @@ namespace ngvr::reload
             g_manual = false;
             g_single = false;
             g_cell = false;
+            g_cellGun = false;
             g_crank = false;
             g_gameCount = false;
             g_gameKept = -1;
@@ -878,6 +895,7 @@ namespace ngvr::reload
             if (g_ammoModel) REX::INFO("reload: '{}': loaded {} with its ammo's model (sAmmoModelWeapons), ready as it goes in", key,
                 g_ammoWhole ? "all at once, as many as there's room for" : "a round at a time");
             g_cell = g_manual && a_parts.cell && !g_single && !g_breech;
+            g_cellGun = g_cell;
             if (g_cell) REX::INFO("reload: '{}': a cell with no chamber (sCellWeapons): it fires as soon as it's seated", key);
             // sGameCountWeapons: the Gatling Laser's fusion core counts charge, not cores, so the rules' rounds aren't items: the game's own
             // reload fills it, and nothing goes in or out of the inventory by the rules.

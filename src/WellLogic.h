@@ -223,6 +223,23 @@ namespace ngvr::reload::well
         return at;
     }
 
+    // [Reload] bCellEitherEnd: a magazine turned end for end about its middle, so a near-symmetric cell can go in its far end first.
+    // a_turn and a_origin: its rotation and origin on the gun's frame; a_middle: its middle in its own axes. The turn is half a turn about
+    // an axis across a_ownDown, so its own down comes out reversed and its middle stays where it was.
+    inline void EndForEnd(const Vec3& a_ownDown, const Vec3& a_middle, Mat3& a_turn, Vec3& a_origin)
+    {
+        const Vec3 d = math::Normalized(a_ownDown);
+        Vec3 a = std::fabs(d.x) < 0.9f ? Vec3{ 1, 0, 0 } : Vec3{ 0, 1, 0 };
+        a = math::Normalized(math::Sub(a, math::Scale(d, math::Dot(a, d))));
+        const float v[3]{ a.x, a.y, a.z };
+        Mat3 half;
+        for (int i = 0; i < 3; ++i)
+            for (int j = 0; j < 3; ++j) half.m[i][j] = 2 * v[i] * v[j] - (i == j ? 1.0f : 0.0f);
+        const Vec3 middle = math::Add(a_origin, math::Mul(a_turn, a_middle));
+        a_turn = math::Mul(a_turn, half);
+        a_origin = math::Sub(middle, math::Mul(a_turn, a_middle));
+    }
+
     // a_top and a_turn: the held magazine's top and its rotation where the hand has it, its length along a_turn * g.ownDown.
     inline Placed CollideTurned(const Gun& g, const Vec3& a_top, const Mat3& a_turn, const Memory& a_last = {})
     {

@@ -410,6 +410,8 @@ namespace ngvr
             s.reloadMagazineRadius = std::max(0.0f, r.getFloat("Reload", "fMagazineRadiusUnits", s.reloadMagazineRadius));
             s.reloadWellCatch = std::max(0.0f, r.getFloat("Reload", "fWellCatchUnits", s.reloadWellCatch));
             s.reloadWellAlignDegrees = std::clamp(r.getFloat("Reload", "fWellAlignDegrees", s.reloadWellAlignDegrees), 0.0f, 85.0f);
+            s.reloadCellCatch = std::max(0.0f, r.getFloat("Reload", "fCellCatchUnits", s.reloadCellCatch));
+            s.reloadCellEitherEnd = r.getBool("Reload", "bCellEitherEnd", s.reloadCellEitherEnd);
             s.reloadSeatCm = std::max(0.0f, r.getFloat("Reload", "fSeatCm", s.reloadSeatCm));
             s.reloadMagazineLength = std::max(0.0f, r.getFloat("Reload", "fMagazineLengthUnits", s.reloadMagazineLength));
             s.reloadMeasureShapes = r.getBool("Reload", "bMeasureShapes", s.reloadMeasureShapes);

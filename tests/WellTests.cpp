@@ -318,6 +318,31 @@ int main()
         const Placed wrongWay = CollideTurned(wrong, { -6, 0, -0.5f }, level);
         CHECK(!wrongWay.inWell && Near(wrongWay.degrees, 90));
     }
+    {
+        // bCellEitherEnd: end for end about its middle, its own down reversed, the middle kept; twice is where it began.
+        const Vec3 own{ 0, 0, -1 }, middle{ 0, 0, -4 };
+        Mat3 turn = math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 });
+        Vec3 origin{ 1, 2, 3 };
+        const Vec3 midWas = math::Add(origin, math::Mul(turn, middle));
+        EndForEnd(own, middle, turn, origin);
+        CHECK(Near(math::Mul(turn, own), { 0, 0, 1 }));
+        CHECK(Near(math::Add(origin, math::Mul(turn, middle)), midWas));
+        CHECK(Near(origin, { 1, 2, -5 }));                              // its top now 8 below where it was, at the far end
+        EndForEnd(own, middle, turn, origin);
+        CHECK(Near(origin, { 1, 2, 3 }) && Near(math::Mul(turn, own), own));
+        // Held upside down under a well whose line is straight down: out; turned end for end, it goes in.
+        Gun cg;
+        cg.top = { 0, 0, 0 };
+        cg.down = { 0, 0, -1 };
+        cg.ownDown = own;
+        cg.length = 8;
+        Mat3 flipped = math::FromColumns({ 1, 0, 0 }, { 0, -1, 0 }, { 0, 0, -1 });   // upside down: its own down is the gun's up
+        Vec3 top{ 0.5f, 0, -14 };                                                    // its top 14 down, its far end 6 down
+        CHECK(!CollideTurned(cg, top, flipped).inWell);
+        EndForEnd(own, middle, flipped, top);
+        const Placed in = CollideTurned(cg, top, flipped);
+        CHECK(in.inWell && Near(in.along, 6) && Near(in.degrees, 0));
+    }
     std::printf("WellTests passed\n");
     return 0;
 }

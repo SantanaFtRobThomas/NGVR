@@ -302,6 +302,8 @@ namespace ngvr
         float       reloadMagazineRadius = 0.5f;  // round the held magazine's own line
         float       reloadWellCatch = 2.0f;       // how near the well's line its top is taken in, from the mouth; twice that keeps it there
         float       reloadWellAlignDegrees = 20;  // how far from the well's line it may be turned and go in; twice that once in
+        float       reloadCellCatch = 0;          // sCellWeapons: the catch off the well's line in place of reloadWellCatch; 0 = that
+        bool        reloadCellEitherEnd = false;  // sCellWeapons: a cell goes in either end first
         float       reloadSeatCm = 2;             // with bCollide: up the well, it seats this near home, in place of fInsertCm
         float       reloadMagazineLength = 0;     // units, its top to its bottom; 0: from its bound
         bool        reloadMeasureShapes = true;   // with bCollide: the gun's parts and the magazine as boxes from their meshes, not the capsules

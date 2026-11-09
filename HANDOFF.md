@@ -1690,6 +1690,16 @@ The stills of the side runs don't show it: from the eye, both hands hide the mag
 
 How the well is found, for mod weapons: by the node names `WeaponMagazine`, `P-Mag` and `WeaponBolt` under the gun. A mod weapon with those names gets the manual reload, and its sizes are measured from its own meshes; one without them keeps the game's reload. Not done: the hand stopping with the magazine (only the magazine stops); a turn against the gun is pushed out, not stopped; the boxes are a part's whole extent, so the 10mm's grip box takes in the space in front of the grip; the default hold has the magazine's middle in the fist, as its origin is there (the user's learned hold moves it).
 
+**A cell either end first** (`[Reload] bCellEitherEnd`, off in the repo, on in the user's INI since 2026-11-09; `fCellCatchUnits`, 0). The user's play test: "the Institute rifle still won't accept the cell". In the 27 tries logged every 0.5 s, 15 had the cell turned 119 to 176 degrees, its far end going in first; the rest came 2.3 to 3.5 units off the line against `fWellCatchUnits` 2. A cell is held by the generic hold (no magpose hold for it) and is near symmetric, so on a gun on `sCellWeapons` a cell that misses the well while pointing up the gun's line is tried again turned end for end about its middle (`well::EndForEnd`, the magazine's measured box's middle, or half its length down its own line without shapes), and if that goes in it's placed and seated that way. `fCellCatchUnits` widens the catch for cells; it isn't proven or enabled.
+
+`shots/work/cflip.sh NAME EITHER` (the Institute rifle 05A665; run with `BASEINI=shots/work/userbase-cell.ini`, the user's INI with the two keys, since the repo's `sCellWeapons` is empty): the cell ejected, a fresh one taken at the shoulder, the hand turned to yaw 180 so it's held end for end; `PATHS` from `shots/work/wellflip.py LOG 24` brings it up the well's line far end first (the probe `cfl3` showed the turn leaves its top in place on the gun, so the path is `cse2`'s moved 5.7 units out the line).
+
+| Run | bCellEitherEnd | Result |
+|---|---|---|
+| `cfl3` | 1 | the probe: held at the shoulder, "turned 180 degrees" |
+| `cfl4` | 1 | "into the well, 7.4 up it, 0.1 off its line, turned 0 degrees from it"; "seated 2.0 cm from the well: count 27" |
+| `cfl5` | 0 | the same path: 0.1 off the line, turned 180 degrees, never in, pushed 18.6 units |
+
 **Stopping the game's reload.** Six places start one for the player. Each is a call-site hook that returns without calling through while the gun in hand is taken by hand:
 
 | Site | In | When |
