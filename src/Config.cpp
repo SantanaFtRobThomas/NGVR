@@ -480,6 +480,15 @@ namespace ngvr
             s.grabMouthRadius = std::clamp(r.getFloat("Grab", "fMouthRadiusUnits", s.grabMouthRadius), 0.0f, 30.0f);
             s.grabMouthSeconds = std::clamp(r.getFloat("Grab", "fMouthSeconds", s.grabMouthSeconds), 0.0f, 5.0f);
             s.grabMouthMostSpeed = std::clamp(r.getFloat("Grab", "fMouthMostSpeed", s.grabMouthMostSpeed), 0.0f, 10000.0f);
+            s.grabAidInjects = r.getBool("Grab", "bAidInjects", s.grabAidInjects);
+            s.grabAidSeconds = std::clamp(r.getFloat("Grab", "fAidSeconds", s.grabAidSeconds), 0.0f, 5.0f);
+            s.grabAidPointDegrees = std::clamp(r.getFloat("Grab", "fAidPointDegrees", s.grabAidPointDegrees), 0.0f, 90.0f);
+            s.grabAidTorsoTopCm = std::clamp(r.getFloat("Grab", "fAidTorsoTopCm", s.grabAidTorsoTopCm), 0.0f, 200.0f);
+            s.grabAidTorsoBottomCm = std::clamp(r.getFloat("Grab", "fAidTorsoBottomCm", s.grabAidTorsoBottomCm), 0.0f, 200.0f);
+            s.grabAidTorsoBackCm = std::clamp(r.getFloat("Grab", "fAidTorsoBackCm", s.grabAidTorsoBackCm), -50.0f, 50.0f);
+            s.grabAidTorsoRadiusCm = std::clamp(r.getFloat("Grab", "fAidTorsoRadiusCm", s.grabAidTorsoRadiusCm), 0.0f, 60.0f);
+            s.grabAidArmCm = std::clamp(r.getFloat("Grab", "fAidArmCm", s.grabAidArmCm), 0.0f, 60.0f);
+            s.grabAidArmRadiusCm = std::clamp(r.getFloat("Grab", "fAidArmRadiusCm", s.grabAidArmRadiusCm), 0.0f, 30.0f);
             s.grabScanFrames = std::max(r.getInt("Grab", "iScanFrames", s.grabScanFrames), 1);
             s.grabMarker = r.getBool("Grab", "bMarker", s.grabMarker);
             s.grabMarkerDegrees = r.getFloat("Grab", "fMarkerDegrees", s.grabMarkerDegrees);

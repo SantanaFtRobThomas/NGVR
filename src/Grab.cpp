@@ -268,6 +268,7 @@ namespace ngvr::grab
             // [Grab] bSavedHolds: its base form's key and name, and the way over to its saved hold, from easeFrom to easeTo in the hand.
             std::string         key, name;
             bool                easing = false;
+            const char*         easeTo_ = "its saved hold";   // what it's going over to, for the log
             Xform               easeFrom, easeTo;
             float               easeFor = 0, easeSeconds = 0;
             // After its hold is adjusted, it stays in the hand with the grip let go, till the grip is pressed again; then it's held as ever.
@@ -276,6 +277,11 @@ namespace ngvr::grab
             float               mouthFor = 0;
             bool                mouthHad = false, atMouth = false;
             m::Vec3             mouthLast;
+            // bAidInjects: how long an injector's been against the body, the part it's against, and whether the parts were logged.
+            float               aidFor = 0;
+            const char*         aidPart = nullptr;
+            bool                aidSaid = false;
+            bool                drawTold = false;   // told to draw a weapon to use it (NeedsDrawn)
             bool Any() const { return body != kNoBody; }
         };
 
@@ -297,6 +303,13 @@ namespace ngvr::grab
         std::atomic<int>       g_holdingSide{ -1 };
 
         std::filesystem::path HoldsFile() { return PluginFile(L"NGVR-Holds.ini"); }
+
+        // A line on the HUD, as Hands.cpp's TellPlayer puts one, and in the log.
+        void Tell(std::string a_text)
+        {
+            REX::INFO("grab: {}", a_text);
+            if (auto* task = F4SE::GetTaskInterface()) task->AddUITask([text = std::move(a_text)] { RE::SendHUDMessage::ShowHUDMessage(text.c_str(), nullptr, false, false); });
+        }
 
         void ReadObjectHolds()
         {
@@ -373,7 +386,15 @@ namespace ngvr::grab
         std::atomic<bool>      g_ownsTrigger[2]{ false, false };   // bTriggerEquips
         bool                   g_triggerWas[2]{ false, false };
         bool                   g_triggerKept[2]{ false, false };     // the press that equipped, kept from the game till it's let go
-        struct EquipCheck { RE::TESBoundObject* base = nullptr; float at = 0; int side = -1; bool use = false; std::uint32_t carried = 0; };
+        struct EquipCheck { RE::TESBoundObject* base = nullptr; float at = 0; int side = -1; bool use = false; std::uint32_t carried = 0; float health = -1; };
+
+        // The player's health now and at most, for the log of a use: a Stimpak's is what it's for. -1 when it can't be read.
+        float HealthOf(RE::PlayerCharacter* a_me, bool a_most = false)
+        {
+            auto* const avs = RE::ActorValue::GetSingleton();
+            if (!a_me || !avs || !avs->health) return -1;
+            return a_most ? a_me->GetPermanentActorValue(*avs->health) : a_me->GetActorValue(*avs->health);
+        }
         EquipCheck             g_equipCheck;                        // read back a moment after an equip, for the log
         bool                   g_wasDown[2]{ false, false };
         bool                   g_inReach[2]{ false, false };
@@ -567,37 +588,71 @@ namespace ngvr::grab
             return true;
         }
 
-        // bMouthUse: food, drink or a chem, the stash would take.
-        bool Edible(RE::TESObjectREFR* a_ref)
+        // Food, drink or a chem, the stash would take.
+        bool Usable(RE::TESObjectREFR* a_ref)
         {
             return a_ref && !Unstashable(a_ref) && a_ref->GetObjectReference()->GetFormType() == RE::ENUM_FORM_ID::kALCH;
+        }
+        // bAidInjects: one of the injectors, which is injected and not drunk.
+        bool Injectable(RE::TESObjectREFR* a_ref, const std::string& a_key) { return GetSettings().grabAidInjects && Usable(a_ref) && IsInjector(a_key); }
+        // bMouthUse: the rest.
+        bool Edible(RE::TESObjectREFR* a_ref, const std::string& a_key) { return Usable(a_ref) && !Injectable(a_ref, a_key); }
+
+        // A held thing's model bounds on its 3D's world transform, as BoxGap takes them, its bounds' middle and its long side in the world.
+        struct ModelBox
+        {
+            m::Mat3 r;
+            m::Vec3 t, lo, hi, middle, along;
+            float   s = 1;
+        };
+        bool BoxOf(RE::TESObjectREFR* a_ref, ModelBox& a_box)
+        {
+            auto* const base = a_ref ? a_ref->GetObjectReference() : nullptr;
+            auto* const model = a_ref ? a_ref->Get3D() : nullptr;
+            if (!base || !model) return false;
+            const auto& w = model->world;
+            const auto& e = w.rotate.entry;   // row i is the model's axis i in the world (HANDOFF, "The skeleton")
+            a_box.r = m::FromColumns({ e[0].x, e[0].y, e[0].z }, { e[1].x, e[1].y, e[1].z }, { e[2].x, e[2].y, e[2].z });
+            a_box.t = { w.translate.x, w.translate.y, w.translate.z };
+            a_box.s = w.scale;
+            const auto& b = base->boundData;
+            a_box.lo = { b.boundMin.x * 1.0f, b.boundMin.y * 1.0f, b.boundMin.z * 1.0f };
+            a_box.hi = { b.boundMax.x * 1.0f, b.boundMax.y * 1.0f, b.boundMax.z * 1.0f };
+            a_box.middle = m::Add(a_box.t, m::Mul(a_box.r, m::Scale(m::Add(a_box.lo, a_box.hi), 0.5f * w.scale)));
+            float ratio = 0;
+            a_box.along = m::Column(a_box.r, LongSide(a_box.lo, a_box.hi, ratio));
+            return true;
         }
 
         // How far the held thing's model bounds are from the mouth, in units, and its bounds' middle in the world. False without its 3D.
         bool MouthGap(RE::TESObjectREFR* a_ref, const m::Vec3& a_mouth, float& a_gap, m::Vec3& a_middle)
         {
-            auto* const base = a_ref->GetObjectReference();
-            auto* const model = a_ref->Get3D();
-            if (!base || !model) return false;
-            const auto& w = model->world;
-            const auto& e = w.rotate.entry;   // row i is the model's axis i in the world (HANDOFF, "The skeleton")
-            const m::Mat3 r = m::FromColumns({ e[0].x, e[0].y, e[0].z }, { e[1].x, e[1].y, e[1].z }, { e[2].x, e[2].y, e[2].z });
-            const m::Vec3 t{ w.translate.x, w.translate.y, w.translate.z };
-            const auto& b = base->boundData;
-            const m::Vec3 lo{ b.boundMin.x * 1.0f, b.boundMin.y * 1.0f, b.boundMin.z * 1.0f }, hi{ b.boundMax.x * 1.0f, b.boundMax.y * 1.0f, b.boundMax.z * 1.0f };
-            a_gap = BoxGap(a_mouth, r, t, w.scale, lo, hi);
-            a_middle = m::Add(t, m::Mul(r, m::Scale(m::Add(lo, hi), 0.5f * w.scale)));
+            ModelBox box;
+            if (!BoxOf(a_ref, box)) return false;
+            a_gap = BoxGap(a_mouth, box.r, box.t, box.s, box.lo, box.hi);
+            a_middle = box.middle;
             return true;
         }
 
+        // A Stimpak's use answered false and did nothing with no weapon or fists out (aid4 to aid6), and worked with the 10mm or the fists drawn
+        // (aid7, aid8, aid14); Med-X and RadAway were used with neither (aid15, aid16). So a Stimpak then stays in the hand, and the player's told once.
+        bool ReadyToUse(RE::PlayerCharacter* a_me, Held& a_held)
+        {
+            if (!NeedsDrawn(a_held.key) || a_me->GetWeaponMagicDrawn()) return true;
+            if (!a_held.drawTold) {
+                a_held.drawTold = true;
+                Tell(std::format("Draw a weapon or your fists to use the {}", a_held.name.empty() ? std::string("Stimpak") : a_held.name));
+            }
+            return false;
+        }
+
         // Into the inventory as the stash puts it, then used as the quick menu uses it (Quick.cpp's Use: not applied at once, and what it
-        // answers isn't whether it was used), on the stack it went to. The count's read back a moment later. True if it was taken.
-        bool UseHeld(RE::hknpBSWorld* a_world, int a_side, float a_now)
+        // answers isn't whether it was used), on the stack it went to. The count's read back 1.5 s later. True if it was taken.
+        bool UseHeld(RE::hknpBSWorld* a_world, int a_side, float a_now, const char* a_where)
         {
             const RE::NiPointer<RE::TESObjectREFR> ref = g_held[a_side].ref.get();
             auto* const me = RE::PlayerCharacter::GetSingleton();
-            auto* const manager = RE::ActorEquipManager::GetSingleton();
-            if (!ref || !me || !manager || !Edible(ref.get())) return false;
+            if (!ref || !me || !RE::ActorEquipManager::GetSingleton() || !Usable(ref.get())) return false;
             auto* const base = ref->GetObjectReference();
             const auto before = StacksOf(me, base);
             if (!Stash(a_world, a_side, "to use it")) return false;
@@ -609,10 +664,20 @@ namespace ngvr::grab
             }
             const std::uint32_t carried = me->GetInventoryObjectCount(base);
             if (!index) { REX::INFO("grab: hand {} put away base {:08X} to use it, but no stack of it is new or grew: not used", a_side, base->GetFormID()); return true; }
-            const RE::BGSObjectInstance instance(base, after[*index].instance.get());
-            const bool answered = manager->EquipObject(me, instance, *index, 1, nullptr, false, false, true, false, false);
-            REX::INFO("grab: hand {} uses base {:08X} '{}' at the mouth, stack {} of {}, {} carried (answered {})", a_side, base->GetFormID(), RE::TESFullName::GetFullName(*base), *index, after.size(), carried, answered);
-            g_equipCheck = { base, a_now + 0.5f, a_side, true, carried };
+            // From a task on the main thread, as the quick menu's is (Quick.cpp's Choose). A Stimpak's use answered false and wasn't used from
+            // here or from the task (aid4 to aid6); what it wanted was a weapon or the fists out (aid7), which ReadyToUse checks for.
+            const float health = HealthOf(me);
+            const auto use = [base, stack = *index, instance = after[*index].instance, side = a_side, where = std::string(a_where), carried, count = after.size()] {
+                auto* const player = RE::PlayerCharacter::GetSingleton();
+                auto* const equip = RE::ActorEquipManager::GetSingleton();
+                if (!player || !equip) return;
+                const bool answered = equip->EquipObject(player, RE::BGSObjectInstance(base, instance.get()), stack, 1, nullptr, false, false, true, false, false);
+                REX::INFO("grab: hand {} uses base {:08X} '{}' {}, stack {} of {}, {} carried, health {:.0f} of {:.0f} (answered {})", side, base->GetFormID(), RE::TESFullName::GetFullName(*base), where, stack, count,
+                    carried, HealthOf(player), HealthOf(player, true), answered);
+            };
+            if (auto* const task = F4SE::GetTaskInterface()) task->AddTask(use);
+            else use();
+            g_equipCheck = { base, a_now + 1.5f, a_side, true, carried, health };   // a Stimpak counted a second after its use in Quick.cpp's qk2
             return true;
         }
 
@@ -703,6 +768,31 @@ namespace ngvr::grab
                     }
                 }
             }
+            // bAidInjects: an injector with no saved hold, and not presented by the pull, turns its long side along the grip line, its centre of
+            // mass kept where it is: a syringe's grip, whichever end down it comes. A saved hold chooses the end.
+            if (s.grabAidInjects && !held.easing && !held.presenting && IsInjector(held.key)) {
+                auto* const base = a_what.ref->GetObjectReference();
+                auto* const model = a_what.ref->Get3D();
+                if (base && model) {
+                    const auto& b = base->boundData;
+                    float ratio = 0;
+                    const int longest = LongSide({ b.boundMin.x * 1.0f, b.boundMin.y * 1.0f, b.boundMin.z * 1.0f }, { b.boundMax.x * 1.0f, b.boundMax.y * 1.0f, b.boundMax.z * 1.0f }, ratio);
+                    const auto& axis = model->world.rotate.entry[longest];
+                    const m::Vec3 longIn = m::Normalized(m::Mul(m::Transpose(thing.r), m::Vec3{ axis.x, axis.y, axis.z }));
+                    const m::Vec3 inside = m::Mul(m::Transpose(thing.r), m::Sub(CentreOf(motion), thing.t));
+                    const m::Vec3 line = GripLine(a_side, s.grabPresentTilt);
+                    held.easeFrom = held.inHand;
+                    held.easeTo = held.inHand;
+                    held.easeTo.r = Presented(held.inHand.r, longIn, line);
+                    held.easeTo.t = m::Add(held.inHand.t, m::Sub(m::Mul(held.inHand.r, inside), m::Mul(held.easeTo.r, inside)));
+                    held.easeTo_ = "the syringe grip";
+                    held.easeSeconds = a_what.pulled ? held.pullSeconds : s.grabHoldEaseSeconds;
+                    held.easing = held.easeSeconds > 0;
+                    if (!held.easing) held.inHand = held.easeTo;
+                    REX::INFO("grab: hand {} turns the injector {} ({}) to lie along the grip line, {:.1f} degrees off it as taken, over {:.2f} s", a_side, held.key, held.name,
+                        OffLine(m::Mul(held.inHand.r, longIn), line), held.easeSeconds);
+                }
+            }
             REX::INFO("grab: hand {} {} {:08X}, base {:08X}, body {}, {:.1f} units from the hand, preset {} now {}, {:.2f} kg, filter {:#x} now {:#x}", a_side, a_what.pulled ? "pulls" : "took", a_what.ref->GetFormID(),
                 a_what.ref->GetObjectReference()->GetFormID(), a_what.body, a_what.gap, preset, PresetOf(motion), MassOf(motion), filter, ours);
             if (s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(a_side, s.grabHapticSeconds, s.grabHapticStrength);
@@ -752,7 +842,7 @@ namespace ngvr::grab
                 held.inHand.t = m::Add(held.easeFrom.t, m::Scale(m::Sub(held.easeTo.t, held.easeFrom.t), e));
                 if (a_share < 1) return;
                 held.easing = false;
-                REX::INFO("grab: hand {} has body {} in its saved hold after {:.2f} s", a_side, held.body, held.easeFor);
+                REX::INFO("grab: hand {} has body {} in {} after {:.2f} s", a_side, held.body, held.easeTo_, held.easeFor);
             };
             if (held.easing) {
                 held.easeFor += a_dt;
@@ -976,7 +1066,7 @@ namespace ngvr::grab
             g_ownsTrigger[side] = (equippable && held.Any()) || g_triggerKept[side];
 
             // bMouthUse: food, drink or a chem held at the mouth, steadily, a moment, is used.
-            if (s.grabMouthUse && held.Any() && !held.pulling && tracked && !busy && Edible(held.ref.get().get())) {
+            if (s.grabMouthUse && held.Any() && !held.pulling && tracked && !busy && Edible(held.ref.get().get(), held.key)) {
                 Xform head;
                 float gap = 0;
                 m::Vec3 middle;
@@ -995,7 +1085,56 @@ namespace ngvr::grab
                         static int s_said = 0;
                         if (++s_said % 30 == 0) REX::INFO("grab: hand {} holds it {:.1f} units from the mouth, {:.0f} units a second against it", side, gap, speed);
                     }
-                    if (AtMouth(gap, s.grabMouthRadius, speed, s.grabMouthMostSpeed, dt, s.grabMouthSeconds, held.mouthFor) && UseHeld(world, side, now)) g_owns[side] = false;
+                    if (AtMouth(gap, s.grabMouthRadius, speed, s.grabMouthMostSpeed, dt, s.grabMouthSeconds, held.mouthFor) && ReadyToUse(me, held) && UseHeld(world, side, now, "at the mouth"))
+                        g_owns[side] = false;
+                }
+            }
+
+            // bAidInjects: an injector held against the torso or the other forearm, pointing into it, a moment, is used.
+            if (held.Any() && !held.pulling && tracked && !busy && Injectable(held.ref.get().get(), held.key)) {
+                Xform head;
+                ModelBox box;
+                if (hands::WorldHead(head) && BoxOf(held.ref.get().get(), box)) {
+                    const float cm = m::kUnitsPerMetre * s.worldScale / 100.0f;   // as ControllerNow places the hands from the head
+                    // The torso hangs straight down from behind the eyes. Looking straight down there's no telling behind, so it hangs from them.
+                    m::Vec3 back = m::Column(head.r, 2);
+                    back.z = 0;
+                    const float flat = m::Length(back);
+                    const m::Vec3 hang = flat > 0.2f ? m::Add(head.t, m::Scale(back, s.grabAidTorsoBackCm * cm / flat)) : head.t;
+                    struct Part { const char* name; m::Vec3 a, b; float radius; };
+                    std::array<Part, 2> parts{ Part{ "the torso", m::Sub(hang, m::Vec3{ 0, 0, s.grabAidTorsoTopCm * cm }), m::Sub(hang, m::Vec3{ 0, 0, s.grabAidTorsoBottomCm * cm }), s.grabAidTorsoRadiusCm * cm } };
+                    int count = 1;
+                    Xform other;
+                    if (hands::WorldHand(1 - side, other)) {   // the forearm runs back from the hand along its bone's -x: x is toward the fingers
+                        parts[1] = { side == 1 ? "the left forearm" : "the right forearm", other.t, m::Sub(other.t, m::Scale(m::Normalized(m::Column(other.r, 0)), s.grabAidArmCm * cm)), s.grabAidArmRadiusCm * cm };
+                        count = 2;
+                    }
+                    if (!held.aidSaid && s.grabLog) {
+                        held.aidSaid = true;
+                        for (int i = 0; i < count; ++i)
+                            REX::INFO("grab: hand {} holds an injector; {} runs ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f}), {:.1f} units round", side, parts[i].name, parts[i].a.x, parts[i].a.y, parts[i].a.z,
+                                parts[i].b.x, parts[i].b.y, parts[i].b.z, parts[i].radius);
+                    }
+                    const char* against = nullptr;
+                    float gapSaid = 1e9f, angleSaid = 0;
+                    for (int i = 0; i < count; ++i) {
+                        const float gap = SegmentBoxGap(parts[i].a, parts[i].b, box.r, box.t, box.s, box.lo, box.hi) - parts[i].radius;
+                        const float angle = IntoAngle(box.along, box.middle, parts[i].a, parts[i].b);
+                        if (gap < gapSaid) { gapSaid = gap; angleSaid = angle; }
+                        if (gap <= 0 && angle <= s.grabAidPointDegrees && !against) against = parts[i].name;
+                    }
+                    if (against != held.aidPart) {
+                        if (against) REX::INFO("grab: hand {} holds the injector against {}: {:.1f} units in, its long side {:.0f} degrees off pointing in", side, against, -gapSaid, angleSaid);
+                        else REX::INFO("grab: hand {} took the injector off {}", side, held.aidPart);
+                        if (against && s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(side, s.grabHapticSeconds * 0.5f, s.grabHapticStrength * 0.5f);
+                        held.aidPart = against;
+                    }
+                    if (s.grabLog) {
+                        static int s_said = 0;
+                        if (++s_said % 30 == 0) REX::INFO("grab: hand {} holds the injector {:.1f} units from the body, its long side {:.0f} degrees off pointing in", side, gapSaid, angleSaid);
+                    }
+                    if (HeldFor(against != nullptr, dt, s.grabAidSeconds, held.aidFor) && ReadyToUse(me, held) && UseHeld(world, side, now, std::format("into {}", against).c_str()))
+                        g_owns[side] = false;
                 }
             }
 
@@ -1078,7 +1217,8 @@ namespace ngvr::grab
             const auto stacks = StacksOf(me, g_equipCheck.base);
             const auto on = std::count_if(stacks.begin(), stacks.end(), [](const StackSeen& a_s) { return a_s.equipped; });
             if (g_equipCheck.use)
-                REX::INFO("grab: hand {}'s use, read back: base {:08X}, {} carried, {} before the use", g_equipCheck.side, g_equipCheck.base->GetFormID(), me->GetInventoryObjectCount(g_equipCheck.base), g_equipCheck.carried);
+                REX::INFO("grab: hand {}'s use, read back: base {:08X}, {} carried, {} before the use; health {:.0f}, {:.0f} before", g_equipCheck.side, g_equipCheck.base->GetFormID(),
+                    me->GetInventoryObjectCount(g_equipCheck.base), g_equipCheck.carried, HealthOf(me), g_equipCheck.health);
             else
                 REX::INFO("grab: hand {}'s equip, read back: base {:08X} has {} stacks, {} equipped", g_equipCheck.side, g_equipCheck.base->GetFormID(), stacks.size(), on);
             g_equipCheck = {};

@@ -186,6 +186,25 @@ namespace
         CHECK(!AtMouth(6, 5.5f, 0, 120, 0.05f, 0.08f, held) && held == 0);
     }
 
+    void Aid()
+    {
+        CHECK(IsInjector("fallout4.esm|023736") && IsInjector("fallout4.esm|0ec4f7") && !IsInjector("fallout4.esm|04835d") && !IsInjector("Fallout4.esm|023736"));
+        CHECK(NeedsDrawn("fallout4.esm|023736") && !NeedsDrawn("fallout4.esm|033779") && !NeedsDrawn("fallout4.esm|023742"));
+        CHECK(Near(NearestOnSegment({ 5, 3, 0 }, { 0, 0, 0 }, { 10, 0, 0 }), math::Vec3{ 5, 0, 0 }));
+        CHECK(Near(NearestOnSegment({ -5, 3, 0 }, { 0, 0, 0 }, { 10, 0, 0 }), math::Vec3{ 0, 0, 0 }));
+        // A stimpak's bounds (11 by 24 by 2), lying along the world's y at (0, 0, 0), against a forearm along x 10 above it.
+        const math::Mat3 flat = math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 });
+        const math::Vec3 lo{ -5, -13, 0 }, hi{ 6, 11, 2 };
+        CHECK(Near(SegmentBoxGap({ -20, 0, 12 }, { 20, 0, 12 }, flat, {}, 1, lo, hi), 10));
+        CHECK(Near(SegmentBoxGap({ -20, 0, 1 }, { 20, 0, 1 }, flat, {}, 1, lo, hi), 0));
+        // Its long side, y, against an axis above it: across it, 90; pointed at it, 0; at 45, 45; either end alike.
+        CHECK(Near(IntoAngle({ 0, 1, 0 }, {}, { -20, 0, 12 }, { 20, 0, 12 }), 90, 0.01f));
+        CHECK(Near(IntoAngle({ 0, 0, 1 }, {}, { -20, 0, 12 }, { 20, 0, 12 }), 0, 0.01f) && Near(IntoAngle({ 0, 0, -1 }, {}, { -20, 0, 12 }, { 20, 0, 12 }), 0, 0.01f));
+        CHECK(Near(IntoAngle({ 0, 1, 1 }, {}, { -20, 0, 12 }, { 20, 0, 12 }), 45, 0.01f));
+        float t = 0;
+        CHECK(!HeldFor(true, 0.3f, 0.5f, t) && HeldFor(true, 0.3f, 0.5f, t) && !HeldFor(false, 0.3f, 0.5f, t) && t == 0);
+    }
+
     void Throw()
     {
         Recent r;
@@ -261,6 +280,7 @@ int main()
     Arc();
     Present();
     Mouth();
+    Aid();
     Lost();
     Heavy();
     Filters();

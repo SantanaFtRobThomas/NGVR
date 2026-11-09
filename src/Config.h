@@ -369,6 +369,15 @@ namespace ngvr
         float       grabMouthRadius = 5.5f;       // units from there to the held thing's bounds
         float       grabMouthSeconds = 0.08f;     // held there this long
         float       grabMouthMostSpeed = 120.0f;  // units a second, and no faster, against the mouth
+        bool        grabAidInjects = false;       // an injector held against the body a moment is used, and isn't drunk at the mouth
+        float       grabAidSeconds = 0.5f;        // against it this long
+        float       grabAidPointDegrees = 60.0f;  // its long side within this of pointing into the body part
+        float       grabAidTorsoTopCm = 20.0f;    // the torso, a capsule from this far below the headset
+        float       grabAidTorsoBottomCm = 100.0f;// to this far
+        float       grabAidTorsoBackCm = 14.0f;   // its line this far behind the eyes
+        float       grabAidTorsoRadiusCm = 17.0f;
+        float       grabAidArmCm = 25.0f;         // the other forearm, a capsule this long back from its hand
+        float       grabAidArmRadiusCm = 5.0f;
         int         grabScanFrames = 6;           // how often to look for something in reach
         bool        grabMarker = true;            // a dot on what a press would take
         float       grabMarkerDegrees = 0.6f;     // across, as the eye sees it

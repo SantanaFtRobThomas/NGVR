@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <string_view>
 
 namespace ngvr::grab
 {
@@ -168,6 +169,66 @@ namespace ngvr::grab
     {
         a_for = a_gap <= a_radius && a_speed <= a_most ? a_for + a_dt : 0.0f;
         return a_for >= a_seconds;
+    }
+
+    // [Grab] bAidInjects: an injector held against the body a moment is used. ROCK's immersive aid (GPL-3.0-only) is the idea, and its list
+    // of Fallout4.esm's injectors, each checked by its editor ID in the esm; none of its code. By key, plugin|id as WeaponKey makes it.
+    inline bool IsInjector(std::string_view a_key)
+    {
+        for (std::string_view k : { "fallout4.esm|023736",     // Stimpak
+                                    "fallout4.esm|19c0d9",     // CurieHealthpak
+                                    "fallout4.esm|055f10",     // MS19Cure
+                                    "fallout4.esm|033779",     // MedX
+                                    "fallout4.esm|058aa7",     // Calmex
+                                    "fallout4.esm|03377d",     // Psycho
+                                    "fallout4.esm|058aac",     // Psychobuff
+                                    "fallout4.esm|058aaa",     // Psychotats
+                                    "fallout4.esm|058aa8",     // PsychoJet
+                                    "fallout4.esm|0ec4f7" })   // MS09LorenzoSerum
+            if (a_key == k) return true;
+        return false;
+    }
+
+    // The game uses a Stimpak only with a weapon or the fists out: with neither its use did nothing, where Med-X and RadAway were used
+    // (HANDOFF, "An injector held against the body"). A key as IsInjector takes it.
+    inline bool NeedsDrawn(std::string_view a_key) { return a_key == "fallout4.esm|023736"; }
+
+    // The nearest point to a_p on the segment from a_a to a_b.
+    inline math::Vec3 NearestOnSegment(const math::Vec3& a_p, const math::Vec3& a_a, const math::Vec3& a_b)
+    {
+        const math::Vec3 ab = math::Sub(a_b, a_a);
+        const float l2 = math::Dot(ab, ab);
+        const float u = l2 > 1e-8f ? std::clamp(math::Dot(math::Sub(a_p, a_a), ab) / l2, 0.0f, 1.0f) : 0.0f;
+        return math::Add(a_a, math::Scale(ab, u));
+    }
+
+    // How far a box (as BoxGap has it) is from a segment, near enough: the least of its gaps to a_samples points along it.
+    inline float SegmentBoxGap(const math::Vec3& a_a, const math::Vec3& a_b, const math::Mat3& a_r, const math::Vec3& a_t, float a_scale, const math::Vec3& a_min, const math::Vec3& a_max, int a_samples = 9)
+    {
+        float least = 1e30f;
+        const int n = std::max(a_samples, 2);
+        for (int i = 0; i < n; ++i) {
+            const float u = static_cast<float>(i) / static_cast<float>(n - 1);
+            least = std::min(least, BoxGap(math::Add(a_a, math::Scale(math::Sub(a_b, a_a), u)), a_r, a_t, a_scale, a_min, a_max));
+        }
+        return least;
+    }
+
+    // The angle, in degrees, between a thing's long side and the way into a body part from it: from its middle straight to the part's
+    // axis, either end of the long side. 0 points straight in; 90 lies along the part or across it. A middle on the axis counts as 0.
+    inline float IntoAngle(const math::Vec3& a_long, const math::Vec3& a_middle, const math::Vec3& a_a, const math::Vec3& a_b)
+    {
+        const math::Vec3 in = math::Sub(NearestOnSegment(a_middle, a_a, a_b), a_middle);
+        if (math::Length(in) < 1e-4f || math::Length(a_long) < 1e-6f) return 0;
+        const float c = std::fabs(math::Dot(math::Normalized(a_long), math::Normalized(in)));
+        return std::acos(std::min(c, 1.0f)) * 57.29578f;
+    }
+
+    // In a place long enough: the time builds while a_in, and starts again when not.
+    inline bool HeldFor(bool a_in, float a_dt, float a_seconds, float& a_for)
+    {
+        a_for = a_in ? a_for + a_dt : 0.0f;
+        return a_in && a_for >= a_seconds;
     }
 
     // How long that arc takes at a_speed: its length, near enough for a parabola no higher than its span, over the speed.
