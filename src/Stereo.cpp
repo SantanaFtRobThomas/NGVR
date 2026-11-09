@@ -652,6 +652,8 @@ namespace ngvr
         std::uint64_t    g_pollsAtWorldStart = 0;
         std::uint64_t    g_cameraUpdatesAtWorldStart = 0;
         int              g_eyeIndex = 0;
+        // [Debug] bLogImagespace with bTraceStages (which counts the draws): each eye's image-space pass's draws, and the two interface calls' within it.
+        std::uint64_t g_isDraws[3][3]{};   // [eye][the pass, interface 0, interface 1]
         void TraceLightFlag(const char* a_when, const char* a_where);
         bool g_maskHooked = false;    // [Debug] fMaskRightEye: ClearDepthStencilView is hooked
         bool g_borrowReady = false;   // [Stereo] bBorrowRightEye: the shaders are made and ClearDepthStencilView is hooked
@@ -1644,7 +1646,9 @@ namespace ngvr
             auto* renderer = RE::BSGraphics::Renderer::GetSingleton();
             if (s.stereoLockImagespace && renderer) renderer->Lock();
             LogImagespace(0);
+            const auto leftDraws = g_drawCalls;
             RE::DrawWorld::Imagespace();
+            g_isDraws[0][0] += g_drawCalls - leftDraws;
             if (s.stereoLockImagespace && renderer) renderer->Unlock();
             CopyWorldTargetTo(g_eyeTex[0], g_eyeValid[0], 0);
             if (dynRtm && s.dynamicResTestMode == 2) dynRtm->SetDynamicResolutionState(dynW, dynH, dynOn);
@@ -1796,7 +1800,9 @@ namespace ngvr
         {
             if (g_uiBindTrace) REX::INFO("uibind: interface render {} starts", N);
             UseWorldDepth(false);
+            const auto draws = g_drawCalls;
             const auto result = g_interfaceFn[N](a_1, a_2, a_3, a_4);
+            if (g_eyeIndex >= 0 && g_eyeIndex <= 2) g_isDraws[g_eyeIndex][1 + N] += g_drawCalls - draws;
             UseWorldDepth(true);
             if (g_uiBindTrace) REX::INFO("uibind: interface render {} ends", N);
             return result;
@@ -1847,7 +1853,16 @@ namespace ngvr
                     for (const int slot : { 1, 2, 3, 4 })
                         if (auto* tex = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[slot].texture)) DumpBmp(tex, DumpDir() / std::format("rightworld-rt{}.bmp", slot));
             }
+            const auto rightDraws = g_drawCalls;
             (*g_imagespaceHook)();
+            if (g_stereoFrame) {
+                g_isDraws[1][0] += g_drawCalls - rightDraws;
+                if (static std::uint64_t s_frames = 0; GetSettings().logImagespace && ++s_frames % 300 == 0) {
+                    REX::INFO("stereo: image-space draws over 300 frames: left {} (interface {} {}), right {} (interface {} {})",
+                        g_isDraws[0][0], g_isDraws[0][1], g_isDraws[0][2], g_isDraws[1][0], g_isDraws[1][1], g_isDraws[1][2]);
+                    for (auto& e : g_isDraws) std::ranges::fill(e, 0);
+                }
+            }
             UiBindTrace(false);
             if (g_dumpPending && GetSettings().dumpTargets) DumpRenderTargets();
             if (g_stereoFrame) {
