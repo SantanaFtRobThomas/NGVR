@@ -604,10 +604,35 @@ The user: the Fat Man "still can't draw from over the shoulder". The take worked
 
 ### Open from the 2026-11-10 night pass
 
-- Play-test item 2, the right eye brighter in workshop mode: reproduced (wsb1, StartWorkshop: left 137, right 198; wsb3 without, 137 and 136). Not eye adaptation (a trial left pass at adapt speed 0, wsb2, changed nothing); one game image-space pass per world render (wsb4); both eyes' image-space state the same, `[Debug] bLogImagespace` (wsb5); the world pictures within 3% (wsb6, `[Debug] bDumpDepth` now dumps `rightworld-rtN` too). Next: the HDR effect's shader inputs at each eye's pass.
+- Play-test item 2, the right eye brighter in workshop mode: reproduced (wsb1, StartWorkshop: left 137, right 198; wsb3 without, 137 and 136). Not eye adaptation (a trial left pass at adapt speed 0, wsb2, changed nothing); one game image-space pass per world render (wsb4); both eyes' image-space state the same, `[Debug] bLogImagespace` (wsb5); the world pictures within 3% (wsb6, `[Debug] bDumpDepth` now dumps `rightworld-rtN` too). The right eye is the wrong one: it's hazed (blacks lifted), and the left matches plain play (wsb13, the help box dismissed: 138 and 198). Not the workshop's outline (wsb12, `[Workshop] bOutlines=0`: the same 113 and 160 with the box up), not the help box. A frame's image-space draws, left 25 and right 47 in workshop mode, 19 against 34 to 46 without (wsb10, wsb11; `bLogImagespace` with `bTraceStages`). Between the world render and its image-space call the game's caller runs 2318317 (target releases), an import pair (2269152, 2269154), 2316602 and UI 2284756 (walks the menus); NGVR's left pass skips those. Next: which effect renders only in the right's pass.
+- Item 5, the headset set down: done, see below.
+- Item 33, night vision in the scope: done, see below. The left eye showing the Pip-Boy and hand in the scope is still open (read from the code: the wrist quad and the hands are drawn over the eyepiece's picture).
+- Item 14b, the Cryolator's stream by the head: open. Its stream is a flame projectile (Fallout4.esm's CryolatorStream, PROJ type 8), not a beam. A trial hook on FlameProjectile::UpdateImpl (VTABLE 407784 slot 0xCF, 0x140e2fd30) found 'CryolatorProjectileSprayMedium01' held 24 to 45 units from the drawn muzzle (fl1, fl3), but moving it onto the muzzle, on the render thread (fl2, fl4) or in its update (fl5), left the white mist straight ahead of the head in the stills, while the shots themselves leave the drawn muzzle. Reverted. Next: what node the mist hangs from.
 - Item 10, the console: done, see below.
 - Items 8 and 11, the loot list flashing: done, see below.
 - Item 16, the minigun: the animation's left hand is on the top carry handle, 37.6 units up, refused by `fTwoHandAnimationGripMostUnits` (mgh2); faked poses can't show the user's hold (mgh3).
+
+### The view held while the headset is off (`[VR] bHoldHeadWhenOff`, off)
+
+Play-test item 5: set down in the pause menu, the headset looked at the ceiling from 0.45 m under standing, and the body closed round the camera. OpenVR's activity level for the headset says whether it's worn ("user interaction" or its short timeout); every change is logged. With the setting on, the head keeps its last worn pose while it's off. `sFakeInput`'s `Ho1` and `Ho0` fake taking it off and putting it on (`shots/work/ho.sh`: off at 12 s, the head turned to the floor at 12.5, on again at 18).
+
+| Run | Setting | The 15 s still, off | The 19 s still, worn | Source |
+|---|---|---|---|---|
+| ho2 | 1 | ahead, held | the floor | measured |
+| ho3 | 0 | the floor | the floor | measured |
+
+Not known: whether ALVR passes the Quest's proximity sensor on, so that the level changes as soon as it's off. Without a sensor SteamVR goes idle only after about 10 s still. The user's log will say.
+
+### Night vision in the scope (`[Scope] bNightVision`, off)
+
+Play-test item 33. The game marks a night-vision scope by the image-space modifier its zoom data names (BGSZoomData +0x38: zd_ScopeNightVision, 00094636, on every `_NV` scope zoom in Fallout4.esm) and applies it to the whole flat screen. NGVR's scope is a picture on the eyepiece, so the look goes into the scope's own image-space pass: the cinematic and tint settings in ImageSpaceManager's current data are set from `sNightVisionLook` (saturation, brightness, contrast, tint amount and colour; default 0, 2.5, 1.1, 0.8, 0.3/1/0.3) for that pass and put back after. `sNightVisionModifiers` lists modifiers by editor ID or form ID. The game's own modifier isn't read: its values are in interpolators CommonLibF4 doesn't lay out. `shots/work/nv.sh` (the Hunting Rifle with the Medium Night Vision Scope, AF2B6, at 23:00):
+
+| Run | Setting | Scope picture mean RGB | Right eye mean RGB | Source |
+|---|---|---|---|---|
+| nv5 | 1 | 35/56/35 | 26/40/50 | measured |
+| nv6 | 0 | 25/33/36 | 29/42/51 | measured |
+
+nv1 to nv4 never drew the gun: since the draw also needs a trigger pull after A, as fl.sh and scope.sh have.
 
 ### The pick eased against a shaking hand (`[Activate] fSmoothSeconds`, 0)
 
