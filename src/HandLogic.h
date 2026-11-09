@@ -450,4 +450,62 @@ namespace ngvr::hands
         out.r = Mul(math::MatOf(q), a_gun.r);
         return out;
     }
+
+    // [Hands] bOffHandCarries, ROCK's detach into a support-hand carry (its idea, none of its code): with both hands on a gun, a press of the
+    // gun hand's grip lets go with that hand, and the other hand carries the gun as it was held, so the gun hand is free to work a bolt.
+    // A press of the gun hand's grip back at the gun's grip takes it again; the other hand letting go gives it back too.
+    struct Carry
+    {
+        bool  on = false;
+        bool  gripWas = false;   // the gun hand's grip, last time
+        Xform gunInOff;          // the gun's frame in the other controller's, as the two hands held it when it was taken
+        float back = 1;          // since it went back to the gun hand, 0 to 1 over the swing; 1 once there
+    };
+    enum class CarryStep { kNone, kTaken, kHeld, kRetaken, kLetGo };
+
+    // a_both: both hands on the gun (TwoHand::on); a_gunGrip: the gun hand's grip; a_inRetake: that hand's palm where it takes the gun back
+    // (InRetake). On kTaken the caller sets gunInOff from the gun as it's drawn.
+    inline CarryStep StepCarry(Carry& a_c, bool a_enabled, bool a_both, bool a_gunGrip, bool a_inRetake, float a_dt, float a_seconds)
+    {
+        const bool pressed = a_gunGrip && !a_c.gripWas;
+        a_c.gripWas = a_gunGrip;
+        if (!a_c.on) {
+            a_c.back = std::min(1.0f, a_c.back + (a_seconds > 1e-4f ? std::max(a_dt, 0.0f) / a_seconds : 1.0f));
+            if (a_enabled && a_both && pressed) {
+                a_c.on = true;
+                return CarryStep::kTaken;
+            }
+            return CarryStep::kNone;
+        }
+        if (!a_enabled || !a_both) {
+            a_c.on = false;
+            a_c.back = 0;
+            return CarryStep::kLetGo;
+        }
+        if (pressed && a_inRetake) {
+            a_c.on = false;
+            a_c.back = 0;
+            return CarryStep::kRetaken;
+        }
+        return CarryStep::kHeld;
+    }
+
+    // Whether a palm is where it takes the gun back: within a_reach of the gun's grip along the gun's own x, either side, and within a_radius
+    // of that line. ROCK's two cylinders from the grip, one each side. a_gripOnGun is the grip in the gun's axes.
+    inline bool InRetake(const Xform& a_gun, const Vec3& a_gripOnGun, const Vec3& a_palm, float a_reach, float a_radius)
+    {
+        const Vec3 x = Normalized(math::Column(a_gun.r, 0));
+        const Vec3 to = Sub(a_palm, Apply(a_gun, a_gripOnGun));
+        const float along = Dot(to, x);
+        return std::fabs(along) <= a_reach && Length(Sub(to, Scale(x, along))) <= a_radius;
+    }
+
+    // The gun as it's drawn: carried by the other controller, or on its way back from it to a_held, as two hands or one hold it.
+    inline Xform CarriedGun(const Xform& a_held, const Xform& a_offController, const Carry& a_c)
+    {
+        if (a_c.on) return Compose(a_offController, a_c.gunInOff);
+        if (a_c.back >= 1) return a_held;
+        const float t = std::max(a_c.back, 0.0f);
+        return Blend(Compose(a_offController, a_c.gunInOff), a_held, t * t * (3 - 2 * t));
+    }
 }

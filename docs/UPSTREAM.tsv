@@ -12,3 +12,4 @@ src/Physics.cpp	rock	src/physics-interaction	bd9c3ca	idea	hands and weapon as hk
 src/Grab.cpp	rock	src/physics-interaction	bd9c3ca	idea	hknpMotion's offsets as ROCK reads them; holding by velocity is NGVR's own
 src/Hands.cpp	rock	src/physics-interaction/animation/AuthoredWeaponGripCapture.cpp	bd9c3ca	idea	[Hands] bTwoHandAnimationGrip: the off hand from the animation's locals, against the weapon, with its fingers
 src/PostureLogic.h	frik	src/skeleton/Skeleton.cpp	0a2a61d	code	getBodyPitch and setBodyPosture: the torso's pitch for a lowered head, and the hips back about the neck
+src/Hands.cpp	rock	src/physics-interaction/weapon	bd9c3ca	idea	[Hands] bOffHandCarries: the firing grip letting go into the support hand's carry, and the side cylinders at the grip that take it back

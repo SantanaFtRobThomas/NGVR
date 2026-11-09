@@ -346,5 +346,53 @@ int main()
         CHECK(Near(NearHold(edge, kept, 15, 0, 0.011f).t, edge.t) && Near(kept.hold.t, edge.t));   // at the limit still counts
         CHECK(Near(NearHold(far, kept, 0, 0.2f, 0.011f).t, far.t) && !kept.have);   // off
     }
+    {   // [Hands] bOffHandCarries: the gun hand's grip lets go of a gun both hands hold, the other carries it; back at the grip it's taken again
+        Carry c;
+        CHECK(StepCarry(c, true, false, true, false, 0.01f, 0.08f) == CarryStep::kNone && !c.on);   // one hand on it: nothing
+        CHECK(StepCarry(c, true, true, true, false, 0.01f, 0.08f) == CarryStep::kNone);             // held already, not a press
+        CHECK(StepCarry(c, true, true, false, false, 0.01f, 0.08f) == CarryStep::kNone);
+        CHECK(StepCarry(c, false, true, true, false, 0.01f, 0.08f) == CarryStep::kNone && !c.on);   // off
+        StepCarry(c, true, true, false, false, 0.01f, 0.08f);
+        CHECK(StepCarry(c, true, true, true, false, 0.01f, 0.08f) == CarryStep::kTaken && c.on);
+        CHECK(StepCarry(c, true, true, true, true, 0.01f, 0.08f) == CarryStep::kHeld);              // the same press, still held
+        CHECK(StepCarry(c, true, true, false, true, 0.01f, 0.08f) == CarryStep::kHeld);
+        CHECK(StepCarry(c, true, true, true, false, 0.01f, 0.08f) == CarryStep::kHeld && c.on);     // pressed away from the grip: a bolt, say
+        StepCarry(c, true, true, false, false, 0.01f, 0.08f);
+        CHECK(StepCarry(c, true, true, true, true, 0.01f, 0.08f) == CarryStep::kRetaken && !c.on && Near(c.back, 0));
+        CHECK(StepCarry(c, true, true, true, true, 0.04f, 0.08f) == CarryStep::kNone && Near(c.back, 0.5f));
+        StepCarry(c, true, true, false, false, 0.1f, 0.08f);
+        CHECK(Near(c.back, 1));
+        StepCarry(c, true, true, true, false, 0.01f, 0.08f);
+        CHECK(c.on && StepCarry(c, true, false, true, false, 0.01f, 0.08f) == CarryStep::kLetGo && !c.on && Near(c.back, 0));   // the other hand let go
+        StepCarry(c, true, true, false, false, 0.2f, 0.08f);
+        StepCarry(c, true, true, true, false, 0.01f, 0.08f);
+        CHECK(c.on && StepCarry(c, false, true, true, false, 0.01f, 0.08f) == CarryStep::kLetGo);   // turned off while carried
+
+        // The retake zone: along the gun's x from the grip, either side, within the radius of that line.
+        Xform gun;
+        gun.t = { 100, 0, 0 };
+        gun.r = ngvr::math::FromColumns({ 0, 1, 0 }, { -1, 0, 0 }, { 0, 0, 1 });   // the gun's x along the world's y
+        const Vec3 grip{ 0, -2, -3 };   // on the gun; in the world (102, 0, -3)
+        CHECK(InRetake(gun, grip, { 102, 0, -3 }, 10, 3));
+        CHECK(InRetake(gun, grip, { 102, 9.5f, -3 }, 10, 3) && InRetake(gun, grip, { 102, -9.5f, -3 }, 10, 3));   // out to either side
+        CHECK(!InRetake(gun, grip, { 102, 10.5f, -3 }, 10, 3));   // past the reach
+        CHECK(InRetake(gun, grip, { 104.9f, 5, -3 }, 10, 3) && !InRetake(gun, grip, { 105.1f, 5, -3 }, 10, 3));   // off the line
+        CHECK(!InRetake(gun, grip, { 102, 0, 0.5f }, 10, 3));
+
+        // Drawn: carried as taken, then back to the held frame over the swing.
+        Xform off;
+        off.t = { 10, 20, 30 };
+        Carry k;
+        k.on = true;
+        k.gunInOff.t = { 1, 2, 3 };
+        CHECK(Near(CarriedGun(gun, off, k).t, Vec3{ 11, 22, 33 }));
+        k.on = false;
+        k.back = 0;
+        CHECK(Near(CarriedGun(gun, off, k).t, Vec3{ 11, 22, 33 }));
+        k.back = 0.5f;
+        CHECK(Near(CarriedGun(gun, off, k).t, Vec3{ 55.5f, 11, 16.5f }));
+        k.back = 1;
+        CHECK(Near(CarriedGun(gun, off, k).t, gun.t));
+    }
     return 0;
 }

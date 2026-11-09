@@ -95,7 +95,8 @@ namespace ngvr
             }
             // Your arm swings a melee weapon, so the attack button mustn't start the game's swing as well. A lever gun's lever still to be
             // worked after a shot ([Reload] bWorkLever) keeps the trigger from the game too.
-            const bool swungNoTrigger = (GetSettings().meleeEnabled && !GetSettings().meleeTrigger && hands::SwungOut()) || reload::WithholdsTrigger();
+            // The gun hand off a gun the other hand carries ([Hands] bOffHandCarries) doesn't fire it either.
+            const bool swungNoTrigger = (GetSettings().meleeEnabled && !GetSettings().meleeTrigger && hands::SwungOut()) || reload::WithholdsTrigger() || hands::Carried();
             const auto press = [&](std::uint32_t a_bit) {
                 if (a_bit == 0x10000) pad.bLeftTrigger = 255;
                 else if (a_bit == 0x20000) { if (!swungNoTrigger) pad.bRightTrigger = 255; }
@@ -114,6 +115,7 @@ namespace ngvr
                 if (hand == off && c.bit == kGrip && hands::LeftGripOnGun()) held = false;   // holding the gun's barrel
                 if (c.bit == kGrip && grab::OwnsGrip(hand)) held = false;
                 if (hand == off && c.bit == kGrip && reload::OwnsOffHand()) held = false;
+                if (hand == s.gunHand && c.bit == kGrip && hands::GunGripTaken()) held = false;   // [Hands] bOffHandCarries: the carry's
                 const auto bit = PadFor(s.map[i], i);
                 if (bit == 0x20000 && swungNoTrigger) held = false;
                 const bool take = s.sendActions && actions::Takes(i);

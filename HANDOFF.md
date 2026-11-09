@@ -1832,6 +1832,28 @@ Not done: melee weapons, which have no two-handed hold here; a left-handed playe
 Survey of the game's own hold with a gun: SMG (-7.07 -3.58 -4.13), combat rifle (6.94 -1.87 -2.52), laser (6.72 -1.91 -6.62, barrel y (0.87 0.22 -0.44)), bolt (8.39 -1.76 -5.57),
 shotgun (6.72 -2.17 -0.10), Fat Man (6.11 -2.38 -0.59). Muzzles run along y of the node.
 
+**The other hand carries the gun (`[Hands] bOffHandCarries`, `fCarryRetakeMetres`, `fCarryRetakeRadiusMetres`; 2026-11-09; repo off).** The user asked whether FRIK had a gun hand-off, then "Port from ROCK". FRIK has none; ROCK has it (its firing grip letting go into the support hand's part carry, and a zone at the grip to take it back, `src/physics-interaction/weapon`, GPL-3.0-only). ROCK targets FO4VR 1.2.72 and runs inside FRIK, so this is its idea written fresh, none of its code, row in `docs/UPSTREAM.tsv`.
+
+- *Taking it.* With two hands on the gun, a press of the gun hand's grip lets that hand go: the gun is kept where it is against the other controller (`gunInOff`, `Carry` in `HandLogic.h`) and goes where that controller goes. The gun hand is drawn on its own controller, with its controller's fingers. The weapon node is put on the gun as `bHandOnLever` does (`rodeRight`). A short pulse on the gun hand.
+- *While carried.* The trigger does nothing (`swungNoTrigger`). Shots, the activate ray, walls, `WorldHand` and `WorldWeapon` all use the carried gun (`CarriedGun`). The gun hand can work the bolt (`bWorkBolt`): Reload reads the gun hand for the bolt while carried, and that hand's grip takes it, outside the retake zone. `bHandOnBolt` then draws the gun hand on the bolt instead of the other.
+- *Taking it back.* A gun-hand grip press with its palm within `fCarryRetakeMetres` (0.143, 10 units) of the grip along the gun's sideways line, and within `fCarryRetakeRadiusMetres` (0.043, 3 units) of that line: ROCK's two side cylinders. The gun eases back to the gun hand over `fTwoHandSeconds`. The other hand letting go also ends the carry and eases it back.
+- *What it costs.* With it on, the gun hand's grip doesn't go to the game while two hands are on the gun or it's carried. So no gun bash while two-handed. Reload's grip claim (`OwnsOffHand`) leaves out the bolt while carried, or the bolt in reach of the gun hand would take the other hand's grip and drop the carry (`cry2`).
+- *Not done.* Left-handed: every side is `gunSide` or `offSide`, but it hasn't been run. NVVR's hand-off at the action (a held grip at the bolt hands the gun over, letting go hands it back) isn't built. Not seen in the headset.
+
+`shots/work/bolt.sh`, Hunting Rifle, the user's settings, with `bOffHandCarries=1 bLogGrip=1 bLogShots=1 bHandOnBolt=1`:
+
+| Run | What | Result |
+|---|---|---|
+| `cry1` | Carried, then the gun hand moved off | The node 25.4 from the left hand bone throughout; 7.4 from the right, then 18.7 as it moved off, then 7.4 back |
+| `cry1` | Taken back | The palm 0.2 units from the grip; fired, 5 to 4 |
+| `cry2` | The trigger while carried | No shot, the count stayed 5 |
+| `cry2` | The left hand up 5 cm while carried | The node 25.4 from the left hand bone still; from the right 7.4 to 9.4 |
+| `cry2` | The gun hand at the bolt | The carry ended: Reload's grip claim counted the gun hand's bolt reach. Fixed |
+| `cry3` | The gun hand works the bolt while carried | "bolt taken by the gun's hand", back 8.9 of 8.9 cm, "bolt worked: count 4 to 4, chambered true" |
+| `cry3` | Taken back after the bolt | The palm 0.2 units from the grip; fired, 4 to 3 |
+
+`cry3`'s stills: at 23.6 s the left hand holds the gun and the right hand is open beside the stock; at 27.6 s the right hand is at the bolt; at 31.6 s it's back near the grip. For the gun's controller the bolt is at 5.6 right, -12.8 up, 54.9 forward of the head (the log's test aid line); for the left controller, 11.6, -12.8, 54.9. `cry0` had the left hand at `.1,-.2,-.6`, in the bolt's reach, so its grip took the bolt and the two-hand hold dropped; the run keeps it at `-.75`.
+
 ### Recoil and haptics
 
 `OnGameData` zeroes `aimModelRecoilMaxDegPerShot` and `Min` on every `BGSAimModel` and keeps them per form, unless `bViewRecoil`: your head is the camera, so the game's view

@@ -60,6 +60,13 @@ namespace ngvr::hands
     // The left hand is near a drawn gun's barrel or holding it, so its grip is for the gun, and doesn't go to the game.
     bool LeftGripOnGun();
 
+    // [Hands] bOffHandCarries: the other hand carries the gun, the gun hand being off it (HandLogic.h, Carry). Any thread.
+    bool Carried();
+    // And the gun hand's palm is where a press of its grip takes the gun back (InRetake), so the press isn't a bolt's. Any thread.
+    bool InRetakeZone();
+    // The gun hand's grip is the carry's, both hands being on the gun or the other carrying it, so it doesn't go to the game. Any thread.
+    bool GunGripTaken();
+
     // Both hands hold the gun, and how far the gun hand's wrist has turned down from the gun since they took hold, in degrees (up is
     // negative): [Reload] bWorkLever's stroke. False with one hand on it.
     bool WristOnTwoHands(float& a_downDegrees);

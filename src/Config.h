@@ -365,6 +365,9 @@ namespace ngvr
         hands::TwoHandSettings twoHandSettings;   // the distances in units, from the INI's metres
         float       twoHandPalm = 6;              // the palm, ahead of the hand bone, in units
         bool        twoHandAnimationGrip = false; // two hands on a gun: the left hand sits where the game's animation holds the gun, with its fingers
+        bool        offHandCarries = false;       // two hands on a gun: the gun hand's grip lets go, the other hand carries it, the gun hand's free
+        float       carryRetakeReach = 10.0f;     // the gun hand takes it back within this of the gun's grip along the gun's x, either side, in units
+        float       carryRetakeRadius = 3.0f;     // and within this of that line, in units
         float       twoHandAnimationGripMost = 15; // and only if the animation's left hand is this near the barrel's line, in units
         float       gunHoldMost = 0;       // [Hands] fGunHoldMostUnits: the animation's hold of the gun farther from the hand than this is passed over for the last near one; 0 off
         float       gunHoldEaseSeconds = 0.2f;   // [Hands] fGunHoldEaseSeconds: the hand goes back over to the animation's hold in this time once it's near again

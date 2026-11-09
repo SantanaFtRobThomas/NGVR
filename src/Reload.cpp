@@ -1124,6 +1124,13 @@ namespace ngvr::reload
         const bool grip = keepHeld || (!inMenu && (frame.hand[offSide].buttons & kGrip) != 0);
         const bool gripPressed = grip && !g_gripWas;
         g_gripWas = grip;
+        // [Hands] bOffHandCarries: while the other hand carries the gun, the gun's hand works the bolt with its grip, though not with a press
+        // at the gun's grip, which takes the gun back.
+        const bool carried = hands::Carried();
+        static bool s_gunGripWas = false;
+        const bool gunGrip = !inMenu && (frame.hand[gunSide].buttons & kGrip) != 0;
+        const bool gunGripPressed = gunGrip && !s_gunGripWas && !hands::InRetakeZone();
+        s_gunGripWas = gunGrip;
         const bool target = button && SomethingToActivate();
         if (button && !(s.reloadPullOut ? g_hold.down : g_tap.down) && s.reloadLog) REX::INFO("reload: the eject button, with {}", target ? "something to activate: it's the game's" : "nothing to activate");
 
@@ -1818,8 +1825,14 @@ namespace ngvr::reload
             }
             if (std::fabs(known.lift) >= 10) motion.lift = known.lift;   // each once the animation has shown enough of it
             if (known.travel >= 1) motion.travel = known.travel;
+            // The hand that works it: the one that isn't the gun's, or the gun's while the other carries the gun.
+            const Xform& boltHand = carried ? right : left;
+            const m::Vec3 boltHandInGun = carried ? hands::Apply(hands::Inverse(gunFrame), hands::Apply(right, { s.reloadPalm, 0, 0 })) : handInGun;
+            const bool boltGrip = carried ? gunGrip : grip;
+            const bool boltPressed = carried ? gunGripPressed : gripPressed;
+            const bool boltTake = carried ? gunGripPressed : tryTake;
             // The hand about the bolt's line, in the gun's axes: its angle up from the side it took hold on, and how far back it is.
-            const m::Vec3 off = m::Sub(handInGun, parts.bolt.t);
+            const m::Vec3 off = m::Sub(boltHandInGun, parts.bolt.t);
             const float theta = std::atan2(off.z, off.x) * 57.29578f;
             static float s_theta = 0, s_turned = 0, s_side = 1;
             if (!g_bolt.held) {
@@ -1834,12 +1847,12 @@ namespace ngvr::reload
             }
             s_theta = theta;
             // Within reach of the bolt where it is now, drawn back or not.
-            const float toBoltNow = m::Length(m::Sub(hands::Apply(left, { s.reloadPalm, 0, 0 }), hands::Apply(gunFrame, m::Sub(parts.bolt.t, m::Vec3{ 0, g_bolt.pull, 0 }))));
+            const float toBoltNow = m::Length(m::Sub(hands::Apply(boltHand, { s.reloadPalm, 0, 0 }), hands::Apply(gunFrame, m::Sub(parts.bolt.t, m::Vec3{ 0, g_bolt.pull, 0 }))));
             atBolt = toBoltNow <= s.reloadBoltReachCm * kUnitsPerCm && (g_gun.phase == Phase::In || g_gun.phase == Phase::Out);
             const float liftMax = std::fabs(motion.lift);
-            const BoltStep bolt = StepBolt(g_bolt, tryTake && atBolt, grip, s_side * s_turned, -off.y, liftMax, motion.travel);
-            if (bolt.grabbed) { Pulse(0, 0.5f); REX::INFO("reload: bolt taken, {:.1f} cm from it, on its {} side; turned {:.0f}, back {:.1f} cm", toBoltNow / kUnitsPerCm, s_side > 0 ? "right" : "left", g_bolt.lift, g_bolt.pull / kUnitsPerCm); }
-            if (gripPressed && !g_bolt.held && !atBolt && g_gun.phase == Phase::In && toBoltNow <= 2 * s.reloadBoltReachCm * kUnitsPerCm) REX::INFO("reload: the grip missed the bolt, {:.1f} cm from it", toBoltNow / kUnitsPerCm);
+            const BoltStep bolt = StepBolt(g_bolt, boltTake && atBolt, boltGrip, s_side * s_turned, -off.y, liftMax, motion.travel);
+            if (bolt.grabbed) { Pulse(carried ? 1 : 0, 0.5f); REX::INFO("reload: bolt taken by the {} hand, {:.1f} cm from it, on its {} side; turned {:.0f}, back {:.1f} cm", carried ? "gun's" : "other", toBoltNow / kUnitsPerCm, s_side > 0 ? "right" : "left", g_bolt.lift, g_bolt.pull / kUnitsPerCm); }
+            if (boltPressed && !g_bolt.held && !atBolt && g_gun.phase == Phase::In && toBoltNow <= 2 * s.reloadBoltReachCm * kUnitsPerCm) REX::INFO("reload: the grip missed the bolt, {:.1f} cm from it", toBoltNow / kUnitsPerCm);
             if (bolt.back) { Play(g_sounds.boltOpen); Pulse(0, 0.7f); REX::INFO("reload: bolt back"); }
             if (bolt.letGo) REX::INFO("reload: bolt let go, turned {:.0f} and back {:.1f} cm", g_bolt.lift, g_bolt.pull / kUnitsPerCm);
             if (bolt.worked) {
@@ -1915,9 +1928,10 @@ namespace ngvr::reload
         }
         Publish(out);
 
-        // Whose grip it is. Something already in the hand stays there.
+        // Whose grip it is. Something already in the hand stays there. A bolt the gun's hand works while the other carries the gun
+        // ([Hands] bOffHandCarries) is that hand's, not this one's.
         const int spareFrom = g_gun.chambered ? 1 : 0;
-        const bool wants = g_gun.phase == Phase::Held || g_slide.held || g_bolt.held || atBolt ||
+        const bool wants = g_gun.phase == Phase::Held || g_slide.held || (!carried && (g_bolt.held || atBolt)) ||
             (!grab::Holding(0) && ((g_gun.phase == Phase::Out && atShoulder && in.carried > spareFrom) || (wanted && atSlide) || (g_gun.phase == Phase::Loose && in.atMagazine) ||
                                    (g_single && g_gun.phase == Phase::In && atShoulder && RoundRoom(g_gun, count, g_capacity, s.reloadExtraRound) > 0 && SpareRounds(g_gun, count, in.carried) > 0)));
         g_owns = OwnsGrip(wants, grip, g_latched);
@@ -1951,6 +1965,14 @@ namespace ngvr::reload
                     && hands::GameMoveFromHead(m::Sub(boltWorld.t, palmAt), toBoltHere))
                     REX::INFO("reload:   for the left controller: the gate at {:.1f} right, {:.1f} up, {:.1f} forward of the head; the bolt at {:.1f}, {:.1f}, {:.1f}",
                         fromRight + toGate.right, fromUp + toGate.up, fromForward + toGate.forward, fromRight + toBoltHere.right, fromUp + toBoltHere.up, fromForward + toBoltHere.forward);
+                // [Hands] bOffHandCarries: the same for the gun's controller, while the other hand carries the gun.
+                if (bolting && carried && s_fakeSaid % 4 == 1) {
+                    const auto& gunPose = frame.hand[gunSide].pose;
+                    const hands::FromHead g = hands::FromHeadCm({ frame.head.pos[0], frame.head.pos[1], frame.head.pos[2] }, hmd, { gunPose.pos[0], gunPose.pos[1], gunPose.pos[2] });
+                    hands::FromHead toBoltGun;
+                    if (hands::GameMoveFromHead(m::Sub(boltWorld.t, hands::Apply(right, { s.reloadPalm, 0, 0 })), toBoltGun))
+                        REX::INFO("reload:   for the gun's controller: the bolt at {:.1f} right, {:.1f} up, {:.1f} forward of the head", g.right + toBoltGun.right, g.up + toBoltGun.up, g.forward + toBoltGun.forward);
+                }
                 if (bolting)
                     REX::INFO("reload:   bolt {} turned {:.0f} of {:.0f}, back {:.1f} of {:.1f} cm{}, {:.1f} cm from it; trigger withheld {}", g_bolt.held ? "held" : "free", g_bolt.lift, motion.lift,
                         g_bolt.pull / kUnitsPerCm, motion.travel / kUnitsPerCm, g_bolt.back ? " (been back)" : "", toBolt / kUnitsPerCm, withhold);
