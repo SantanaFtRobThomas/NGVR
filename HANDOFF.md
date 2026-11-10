@@ -719,6 +719,22 @@ Runs, `wsq.sh` in Sanctuary as above:
 
 Not tried in a headset: how the ticks feel, and whether 200 a second suits the move mode.
 
+### The game's clock while building (`[Workshop] fBuildTimescale`, off)
+
+The review's rank 9, Place Everywhere VR's buildTimescale (0.01). The Calendar's TimeScale global (game time per real time, 20) is set while workshop mode is on, so the sun and the shadows hold still, and put back as the mode ends. Globals go into saves, so it's put back at F4SE's PreSaveGame and set again at PostSaveGame, and put back at PreLoadGame. A load also clears NGVR's workshop-mode flag: the game's mode-ended event comes only after PostLoadGame (wsc6). The mode's event comes on the main thread and Update on a job thread, so the setter is under a lock and checks the save flag inside it.
+
+Runs, `wsq.sh` in Sanctuary; `sTimedCommands` for the saves, the load and StartWorkshop:
+
+| Run | Setting | What was done | Result | Source |
+|---|---|---|---|---|
+| wsc3 | 0.01 | 20 s in workshop mode | 0.459100 days throughout; the timing line's game clock 0.0 s/s | measured |
+| wsc4 | 0 | the same | 0.459166 to 0.463826 days in 20 s, 20.1 game seconds a second | measured |
+| wsc5 | 0.01 | `save` before workshop mode | PreSaveGame and PostSaveGame; the clock not touched | measured |
+| wsc5, wsc6 | 0.01 | `save` in workshop mode | the game made no save and sent no PreSaveGame | measured |
+| wsc6 | 0.01 | `load` in workshop mode, the Creations box answered with A | "the game's clock back to 20 (a load)" at PreLoadGame; 20.1 game seconds a second after | measured |
+
+The first pair (wsc1, wsc2) left the game's workshop tutorial box open, which pauses the game; later runs answer it with A at 9 or 10 s. Not proven: a save in workshop mode, as the console's was refused. If the pause menu or an autosave makes one there, the PreSaveGame path puts the clock back for it.
+
 ### The view held while the headset is off (`[VR] bHoldHeadWhenOff`, off)
 
 Play-test item 5: set down in the pause menu, the headset looked at the ceiling from 0.45 m under standing, and the body closed round the camera. OpenVR's activity level for the headset says whether it's worn ("user interaction" or its short timeout); every change is logged. With the setting on, the head keeps its last worn pose while it's off. `sFakeInput`'s `Ho1` and `Ho0` fake taking it off and putting it on (`shots/work/ho.sh`: off at 12 s, the head turned to the floor at 12.5, on again at 18).

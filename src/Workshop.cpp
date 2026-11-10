@@ -6,6 +6,7 @@
 #include "MathLogic.h"
 #include "WorkshopLogic.h"
 
+#include "RE/C/Calendar.h"
 #include "RE/W/Workshop.h"
 #include "RE/W/WorkshopMenu.h"
 
@@ -84,6 +85,38 @@ namespace ngvr::workshop
         std::atomic<bool> g_inMode{ false };
         std::atomic<bool> g_holding{ false };   // something's held to place, as of the last Update
 
+        // ---- The game's clock while building ([Workshop] fBuildTimescale) ----
+        //
+        // Place Everywhere VR slows the game's clock while building (its buildTimescale, 0.01), so the sun and shadows hold still. Here: the
+        // Calendar's TimeScale global (game time per real time, 20 by default) is set while workshop mode is on and put back as it ends.
+        // Globals go into saves, so it's put back before each save and set again after (F4SE's PreSaveGame and PostSaveGame), and put back
+        // before a load. The mode's event comes on the main thread and Update on a job thread, so it's under a lock.
+        std::mutex        g_timeMutex;
+        std::atomic<bool> g_timeSet{ false };  // written under g_timeMutex, as is g_timeWas
+        std::atomic<bool> g_saving{ false };   // between PreSaveGame and PostSaveGame: not set again, whatever frames pass
+        float             g_timeWas = 0;
+
+        void SetBuildTime(bool a_on, const char* a_why)
+        {
+            std::scoped_lock l(g_timeMutex);
+            if (a_on && g_saving) return;   // checked under the lock, so a frame can't set it between PreSaveGame and the save
+            auto* calendar = RE::Calendar::GetSingleton();
+            auto* scale = calendar ? calendar->timeScale : nullptr;
+            if (!scale) return;
+            const float want = GetSettings().workshopBuildTimescale;
+            if (a_on && want > 0) {
+                if (!g_timeSet) { g_timeWas = scale->value; g_timeSet = true; }
+                if (scale->value != want) {
+                    REX::INFO("workshop: the game's clock at {} ({}), was {}", want, a_why, scale->value);
+                    scale->value = want;
+                }
+            } else if (g_timeSet) {
+                REX::INFO("workshop: the game's clock back to {} ({})", g_timeWas, a_why);
+                scale->value = g_timeWas;
+                g_timeSet = false;
+            }
+        }
+
         // Workshop mode starting and ending: for InMode, and the log's workshop.
         struct ModeLog final : RE::BSTEventSink<RE::Workshop::WorkshopModeEvent>
         {
@@ -92,6 +125,7 @@ namespace ngvr::workshop
                 auto* w = a_event.workshop.get();
                 g_inMode = a_event.start;
                 REX::INFO("workshop: mode {} on {:08X}", a_event.start ? "started" : "ended", w ? w->GetFormID() : 0);
+                SetBuildTime(a_event.start, a_event.start ? "workshop mode" : "workshop mode ended");
                 std::scoped_lock l(g_workshopMutex);
                 g_workshop = a_event.start && w ? w->GetHandle() : RE::ObjectRefHandle{};
                 return RE::BSEventNotifyControl::kContinue;
@@ -597,6 +631,17 @@ namespace ngvr::workshop
 
     bool InMode() { return g_inMode; }
 
+    void OnSaving(bool a_before)
+    {
+        g_saving = a_before;
+        SetBuildTime(!a_before && g_inMode, a_before ? "a save" : "the save done");
+    }
+    void OnLoadStarting()
+    {
+        g_inMode = false;   // a load lands outside workshop mode, whether or not the game says the mode ended
+        SetBuildTime(false, "a load");
+    }
+
     static std::atomic<bool> g_browseGrip{ false };
     bool StickBrowses() { return g_inMode && GetSettings().workshopStickBrowses; }
     void SetBrowseGripHeld(bool a_held) { g_browseGrip = a_held; }
@@ -680,10 +725,16 @@ namespace ngvr::workshop
                 }
             }
         }
+        if (g_inMode || g_timeSet) SetBuildTime(g_inMode, "the setting");   // a change from the menu takes at once
         UpdateReach();
         UpdateSnapRadius();
         WatchPointedAndSnap();
         if (!GetSettings().workshopLog) return;
+        if (static auto s_next = std::chrono::steady_clock::time_point{}; g_inMode && std::chrono::steady_clock::now() >= s_next) {
+            s_next = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+            if (auto* calendar = RE::Calendar::GetSingleton(); calendar && calendar->gameDaysPassed && calendar->timeScale)
+                REX::INFO("workshop: the game's clock at {:.6f} days, its timescale {}", calendar->gameDaysPassed->value, calendar->timeScale->value);
+        }
         auto* ui = RE::UI::GetSingleton();
         static const RE::BSFixedString menuName(RE::WorkshopMenu::MENU_NAME);
         auto menu = ui ? ui->GetMenu(menuName) : nullptr;

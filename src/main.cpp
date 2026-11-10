@@ -120,8 +120,17 @@ namespace
             }
             break;
         }
+        case F4SE::MessagingInterface::kPreSaveGame:
+            REX::INFO("message: PreSaveGame");
+            ngvr::workshop::OnSaving(true);
+            break;
+        case F4SE::MessagingInterface::kPostSaveGame:
+            REX::INFO("message: PostSaveGame");
+            ngvr::workshop::OnSaving(false);
+            break;
         case F4SE::MessagingInterface::kPreLoadGame:
             REX::INFO("message: PreLoadGame");
+            ngvr::workshop::OnLoadStarting();
             ngvr::g_gameLoading = true;
             ngvr::physics::OnLoadStarting();
             ngvr::grab::OnLoadStarting();

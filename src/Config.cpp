@@ -705,6 +705,7 @@ namespace ngvr
             s.workshopHapticSeconds = std::clamp(r.getFloat("Workshop", "fHapticSeconds", s.workshopHapticSeconds), 0.0f, 0.5f);
             s.workshopHapticStrength = std::clamp(r.getFloat("Workshop", "fHapticStrength", s.workshopHapticStrength), 0.0f, 1.0f);
             s.workshopOffGripRaises = r.getBool("Workshop", "bOffGripRaises", s.workshopOffGripRaises);
+            s.workshopBuildTimescale = std::clamp(r.getFloat("Workshop", "fBuildTimescale", s.workshopBuildTimescale), 0.0f, 1000.0f);
             s.workshopMoveSpeed = std::clamp(r.getFloat("Workshop", "fMoveSpeed", s.workshopMoveSpeed), 0.0f, 10000.0f);
             s.workshopLogItemSeconds = std::max(r.getFloat("Workshop", "fLogItemSeconds", s.workshopLogItemSeconds), 0.0f);
             s.workshopPlaceInRed = r.getBool("Workshop", "bPlaceInRed", s.workshopPlaceInRed);

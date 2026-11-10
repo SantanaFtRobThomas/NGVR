@@ -11,6 +11,10 @@ namespace ngvr::workshop
     void Update();
     // Whether workshop mode is on, from the game's WorkshopModeEvent; any thread.
     bool InMode();
+    // F4SE's PreSaveGame (a_before) and PostSaveGame, and PreLoadGame: [Workshop] fBuildTimescale's clock goes back for the save or the
+    // load, so the save keeps the game's own. Any thread.
+    void OnSaving(bool a_before);
+    void OnLoadStarting();
     // [Workshop] bStickRotates is on, workshop mode is, and something's held to place: the turning stick rotates it (Input.cpp) and
     // doesn't turn the player (Camera.cpp). From the last Update; any thread.
     bool StickRotates();
