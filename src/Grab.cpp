@@ -430,6 +430,8 @@ namespace ngvr::grab
         bool                   g_atStash[2]{ false, false };   // held behind the shoulder, where letting go puts it away
         std::mutex             g_markMutex;   // the marker's, read on the render thread
         bool                   g_marked[2]{ false, false };
+        bool                   g_markPulled[2]{ false, false };   // what's marked would be pulled, not taken from reach
+        float                  g_hint[2]{ 0, 0 };                 // [Grab] bFingerHint: the curl the fingers are given, read on the render thread
         m::Vec3                g_markAt[2];
         RE::ObjectRefHandle    g_markRef[2];  // what's marked, for [Grab] bHighlight; on the update thread only
 
@@ -441,6 +443,7 @@ namespace ngvr::grab
             g_markRef[a_side] = a_what.ref ? a_what.ref->GetHandle() : RE::ObjectRefHandle{};
             std::scoped_lock l(g_markMutex);
             g_marked[a_side] = a_what.ref != nullptr;
+            g_markPulled[a_side] = a_what.pulled;
             g_markAt[a_side] = at;
         }
         void Unmark(int a_side)
@@ -450,6 +453,9 @@ namespace ngvr::grab
             g_marked[a_side] = false;
         }
         int                    g_scan[2]{ 0, 0 };
+        Recent                 g_handTrack[2];               // [Grab] bFingerHint: the hand's places in tracking space, for its speed
+        float                  g_letAt[2]{ -1, -1 };         // when the hand last let go of what it held; -1 for not since the load
+        bool                   g_hinted[2]{ false, false };  // for the log
 
         // What a press would take: what's in reach, or else what the hand points at.
         Candidate LookFor(RE::hknpBSWorld* a_world, int a_side, const m::Vec3& a_palm, bool a_say)
@@ -731,6 +737,13 @@ namespace ngvr::grab
             { std::scoped_lock box(g_fingerBoxMutex); for (auto& b : g_fingerBox) b = {}; }
             Unmark(0);
             Unmark(1);
+            for (int side = 0; side < 2; ++side) {
+                g_handTrack[side].Clear();
+                g_letAt[side] = -1;
+                g_hinted[side] = false;
+                std::scoped_lock l(g_markMutex);
+                g_hint[side] = 0;
+            }
             highlight::DropAll();
         }
 
@@ -1185,6 +1198,7 @@ namespace ngvr::grab
                 if (a_throw && !held.pulling) v = ThrowOf(held.recent.Velocity(s.grabThrowSeconds), s.grabThrowScale, s.grabThrowMost * kHavokPerUnit);
                 a_world->ActivateBody(IdOf(held.body));
                 a_world->SetBodyVelocity(IdOf(held.body), ToHk(v), ToHk(a_throw && !held.pulling ? held.spin : m::Vec3{}));
+                g_letAt[a_side] = a_now;
                 g_leaving.push_back({ held.body, held.shape, held.filter, held.ourFilter, a_now + s.grabLeaveSeconds });
                 REX::INFO("grab: hand {} let go of body {}{}, at {:.0f} units a second", a_side, held.body, a_throw ? "" : ", no throw", m::Length(v) / kHavokPerUnit);
             }
@@ -1597,12 +1611,13 @@ namespace ngvr::grab
                 Let(world, side, !down, now);
                 g_owns[side] = false;
             }
-            if (!tracked || busy) { g_owns[side] = false; g_inReach[side] = false; g_locked[side] = {}; Unmark(side); continue; }
+            if (!tracked || busy) { g_owns[side] = false; g_inReach[side] = false; g_locked[side] = {}; g_handTrack[side].Clear(); Unmark(side); continue; }
             if (held.Any()) { Drive(world, side, hand, dt, now); g_owns[side] = held.Any(); Unmark(side); continue; }
 
             const m::Vec3 palm = hands::Apply(hand, { s.grabPalm, 0, 0 });
             const auto& handPose = frame.hand[side].pose.pos;
             const m::Vec3 handAt{ handPose[0], handPose[1], handPose[2] };   // in tracking space, for the flick: the stick's movement isn't in it
+            g_handTrack[side].Push(now, handAt);
             if (auto& pending = g_locked[side]; pending.Any()) {
                 const auto ref = pending.ref.get();
                 const bool there = ref && !ref->IsDeleted() && !ref->IsDisabled() && BodyIdOf(world, ref.get()) == pending.body;
@@ -1626,7 +1641,7 @@ namespace ngvr::grab
                     break;
                 }
                 case FlickStep::kWait:
-                    Mark(world, side, Candidate{ ref.get(), pending.body });
+                    Mark(world, side, Candidate{ ref.get(), pending.body, pending.gap, true });
                     g_owns[side] = true;
                     break;
                 }
@@ -1677,6 +1692,21 @@ namespace ngvr::grab
                 g_owns[side] = reach;
             }
         }
+        // [Grab] bFingerHint: the curl each hand's fingers are given before the grip, and just after a let-go.
+        for (int side = 0; side < 2; ++side) {
+            const float speed = m::Length(g_handTrack[side].Velocity(s.grabFingerHintSpeedSeconds));
+            bool near, on;
+            {
+                std::scoped_lock l(g_markMutex);
+                near = g_marked[side] && !g_markPulled[side];
+                on = s.grabFingerHint && FingerHintOn(near, speed, s.grabFingerHintMostSpeed, g_letAt[side] < 0 ? -1.0f : now - g_letAt[side], s.grabFingerHintAfterLet);
+                g_hint[side] = on ? s.grabFingerHintCurl : 0.0f;
+            }
+            if (on != g_hinted[side] && s.grabLog)
+                REX::INFO("grab: hand {} finger hint {}: {} in reach, the hand at {:.2f} m/s, {:.2f} s since it let go", side, on ? "on" : "off", near ? "something" : "nothing", speed,
+                    g_letAt[side] < 0 ? -1.0f : now - g_letAt[side]);
+            g_hinted[side] = on;
+        }
         {
             // [Grab] bHighlight: what each hand's dot is on, lit by the game's own highlight.
             const RE::NiPointer<RE::TESObjectREFR> left = g_markRef[0].get(), right = g_markRef[1].get();
@@ -1722,6 +1752,14 @@ namespace ngvr::grab
 
 namespace ngvr::grab
 {
+    float FingerHint(int a_side)
+    {
+        const auto& s = GetSettings();
+        if (!s.grabEnabled || !s.physicsEnabled || !s.grabFingerHint || a_side < 0 || a_side > 1) return 0;
+        std::scoped_lock l(g_markMutex);
+        return g_hint[a_side];
+    }
+
     bool Marked(int a_side, math::Vec3& a_world)
     {
         const auto& s = GetSettings();

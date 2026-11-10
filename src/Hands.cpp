@@ -451,8 +451,14 @@ namespace ngvr::hands
                     middle.x, middle.y, middle.z);
             }
             if (!closing) s_closingSaid[a_side] = 0;
+            // [Grab] bFingerHint: a little curl on what a press would take, the thumb too, as HIGGS does.
+            const float hint = grab::FingerHint(a_side);
+            static bool s_hintSaid[2]{};
+            if ((hint > 0) != s_hintSaid[a_side] && s.grabLog)
+                REX::INFO("hands: the {} hand's fingers {} {:.2f}; index curl now {:.2f}", a_side == 1 ? "right" : "left", hint > 0 ? "hint, at least" : "lose the hint of", hint, s_curl[a_side][1][0]);
+            s_hintSaid[a_side] = hint > 0;
             for (int f = 0; f < 5; ++f) {
-                const float fromController = std::max({ wanted[f], s.fingerRestCurl, f > 0 ? holding : 0.0f });
+                const float fromController = std::max({ wanted[f], s.fingerRestCurl, hint, f > 0 ? holding : 0.0f });
                 for (int j = 0; j < 3; ++j) {
                     float& curl = s_curl[a_side][f][j];
                     curl = StepCurl(curl, posed ? JointCurl(saved, f, j) : closing ? touch[f] : fromController, s.fingerSeconds, a_dt);

@@ -437,6 +437,11 @@ namespace ngvr
         float       grabFingerRadius = 0.6f;      // units: how thick a finger is taken to be, half across
         float       grabFingerTip = 2.0f;         // units: how far a fingertip is past its last joint
         float       grabFingersRoundWithin = 0.2f;// a thing whose two short sides are within this share of each other is round: a capsule, not its box
+        bool        grabFingerHint = false;       // the fingers curl a little on what a press would take, with the hand slow, and just after letting go
+        float       grabFingerHintCurl = 0.1f;    // 0 open to 1 closed: HIGGS's 0.9 of the way open
+        float       grabFingerHintMostSpeed = 0.9f;   // m/s: the hand faster than this, no hint
+        float       grabFingerHintSpeedSeconds = 0.06f;  // the hand's speed is its movement over this long
+        float       grabFingerHintAfterLet = 0.3f;    // seconds the hint stays after the hand lets go of what it held
         bool        grabTwoHands = false;         // a press in reach of what the other hand holds puts both hands on it, instead of changing hands
         float       grabTwoHandsBreak = 20;       // units: the second hand that far off its place on the thing, for fBreakSeconds, comes off it
         int         grabScanFrames = 6;           // how often to look for something in reach

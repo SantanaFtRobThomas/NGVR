@@ -387,9 +387,20 @@ namespace
     }
 }
 
+static void Hint()
+{
+    CHECK(FingerHintOn(true, 0.2f, 0.9f, -1, 0.3f));      // slow, in reach
+    CHECK(!FingerHintOn(true, 0.9f, 0.9f, -1, 0.3f));     // at the limit: off, as HIGGS's < is
+    CHECK(!FingerHintOn(false, 0.0f, 0.9f, -1, 0.3f));    // nothing near
+    CHECK(FingerHintOn(false, 2.0f, 0.9f, 0.1f, 0.3f));   // just let go, however fast
+    CHECK(!FingerHintOn(false, 0.0f, 0.9f, 0.3f, 0.3f));  // the hold after the let-go is over
+    CHECK(!FingerHintOn(false, 0.0f, 0.9f, 0.1f, 0.0f));  // no hold after a let-go
+}
+
 int main()
 {
     Held();
+    Hint();
     ServoAtTheCentre();
     Reach();
     Pull();

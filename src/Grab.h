@@ -17,6 +17,9 @@ namespace ngvr::grab
     // Where the thing a press of this hand's grip would take is, in the game's world, in units: its centre of mass. Any thread. False for nothing, or with [Grab] bMarker off.
     bool Marked(int a_side, math::Vec3& a_world);
 
+    // [Grab] bFingerHint: how far this hand's fingers curl before the grip, 0 open to 1 closed; 0 with nothing to hint at. Any thread.
+    float FingerHint(int a_side);
+
     // [Grab] bTriggerEquips: this hand's trigger is taken, by a weapon or armour it holds, or by a press that just equipped one and is
     // still down. Any thread. The game doesn't get the trigger then.
     bool OwnsTrigger(int a_side);

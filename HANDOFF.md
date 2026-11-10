@@ -816,6 +816,21 @@ Logged, not felt: the fake headset has no controller. In OpenVR's legacy call th
 
 HIGGS damps resting bodies within 0.1 of the grabbed one (7 units at FO4's Havok scale) for 0.1 s. `shots/work/drag.sh` with `PLACE` six teddy bears, one lifted at 12 s (`Physics.iLogForm=367380` logs each bear's place every 2 s). pile1's `placeatme 59B14 6` spread them in a ring 80 units apart, so nothing touched. pile2's six single `placeatme` calls put them in a line 10 to 40 units apart, all awake (preset 5). The one lifted had a neighbour 11.5 units away, their 17.5-unit bounding spheres overlapping; it moved under 1 unit while the other was lifted out, and the rest didn't move (measured). No stacked heap formed in the two runs, so a can on a can is untested; HIGGS's freeze isn't built until a spill is seen.
 
+### A hint before the grip, HIGGS's way (`[Grab] bFingerHint`, off)
+
+Row 11 of `docs/HIGGS.md`. While the dot is on something in reach (not something that would be pulled) and the hand moves slower than `fFingerHintMostSpeed` (0.9 m/s over `fFingerHintSpeedSeconds`, 0.06), every finger and the thumb curl at least `fFingerHintCurl` (0.1); and for `fFingerHintAfterLetSeconds` (0.3) after the hand lets go of what it held. HIGGS's numbers: its 0.9 is a lerp from closed to open, so 0.1 closed here, and its 0.9 m/s is the controller's own speed in m/s. The speed here is from the hand's places in tracking space, so the stick's movement isn't in it. HIGGS speeds its fingers up over a tenth of a second; here they move at `[Hands] fFingerSeconds`. With `bLog`, "grab: hand N finger hint on/off" with the speed, and "hands: the right hand's fingers hint" with the index finger's curl. `shots/work/fh.sh`: six teddy bears in reach (`fReachUnits=300`), the right hand jumped 0.3 m at 9 s and back at 9.5, a grip at 12, a throw at 22.24.
+
+| Run | Setting | What | Value | Source |
+|---|---|---|---|---|
+| fh1 | on, 0.1 | index curl once the hint is on | 0.10 | logged |
+| fh1 | on | the hand's speed on the 0.3 m jump | 5.11 m/s, hint off for one scan, then on | logged |
+| fh0 | off | hint lines | none | logged |
+| fh2 | on | hint at the let-go, nothing in reach | on, 0.00 s after | logged |
+| fhv1 | on, 1 | both hands at 9 s, raised in front | fists | measured, still |
+| fhv0 | off, 1 | the same | open | measured, still |
+
+Not seen in a run: the hint ending 0.3 s after a let-go. In fh2 other bears were in reach with the hand still, so it stayed on for that reason; the end is in `FingerHintOn`'s tests. The fake headset's hands only move in jumps, so a slow reach is the user's to judge.
+
 ### The view held while the headset is off (`[VR] bHoldHeadWhenOff`, off)
 
 Play-test item 5: set down in the pause menu, the headset looked at the ceiling from 0.45 m under standing, and the body closed round the camera. OpenVR's activity level for the headset says whether it's worn ("user interaction" or its short timeout); every change is logged. With the setting on, the head keeps its last worn pose while it's off. `sFakeInput`'s `Ho1` and `Ho0` fake taking it off and putting it on (`shots/work/ho.sh`: off at 12 s, the head turned to the floor at 12.5, on again at 18).

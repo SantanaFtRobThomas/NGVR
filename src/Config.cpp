@@ -546,6 +546,11 @@ namespace ngvr
             s.grabFingerRadius = std::clamp(r.getFloat("Grab", "fFingerRadiusUnits", s.grabFingerRadius), 0.0f, 5.0f);
             s.grabFingerTip = std::clamp(r.getFloat("Grab", "fFingerTipUnits", s.grabFingerTip), 0.0f, 10.0f);
             s.grabFingersRoundWithin = std::clamp(r.getFloat("Grab", "fFingersRoundWithin", s.grabFingersRoundWithin), 0.0f, 10.0f);
+            s.grabFingerHint = r.getBool("Grab", "bFingerHint", s.grabFingerHint);
+            s.grabFingerHintCurl = std::clamp(r.getFloat("Grab", "fFingerHintCurl", s.grabFingerHintCurl), 0.0f, 1.0f);
+            s.grabFingerHintMostSpeed = std::clamp(r.getFloat("Grab", "fFingerHintMostSpeed", s.grabFingerHintMostSpeed), 0.0f, 20.0f);
+            s.grabFingerHintSpeedSeconds = std::clamp(r.getFloat("Grab", "fFingerHintSpeedSeconds", s.grabFingerHintSpeedSeconds), 0.01f, 0.5f);
+            s.grabFingerHintAfterLet = std::clamp(r.getFloat("Grab", "fFingerHintAfterLetSeconds", s.grabFingerHintAfterLet), 0.0f, 5.0f);
             s.grabTwoHands = r.getBool("Grab", "bTwoHands", s.grabTwoHands);
             s.grabTwoHandsBreak = std::clamp(r.getFloat("Grab", "fTwoHandsBreakUnits", s.grabTwoHandsBreak), 1.0f, 200.0f);
             s.grabScanFrames = std::max(r.getInt("Grab", "iScanFrames", s.grabScanFrames), 1);

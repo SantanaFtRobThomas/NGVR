@@ -87,6 +87,14 @@ namespace ngvr::grab
         return a_towardHead > a_least ? FlickStep::kPull : FlickStep::kWait;
     }
 
+    // [Grab] bFingerHint: the fingers curl a little before the grip, as HIGGS's do (its hand.cpp, selectedCloseFingerAnimValue; the idea and
+    // its numbers, none of its code). On while a thing in reach is marked, not one that would be pulled, and the hand is slower than
+    // a_mostSpeed; and for a_afterLet seconds after the hand lets go of what it held, a_sinceLet ago (negative: never).
+    inline bool FingerHintOn(bool a_nearMarked, float a_speed, float a_mostSpeed, float a_sinceLet, float a_afterLet)
+    {
+        return (a_nearMarked && a_speed < a_mostSpeed) || (a_sinceLet >= 0 && a_sinceLet < a_afterLet);
+    }
+
     // Where a thing pulled in an arc is wanted, a_u of the way (0 to 1) from where it set off to where the hand wants it: on the line
     // between, raised by a parabola that peaks a_height above it halfway. Up is z, the game's and Havok's.
     inline math::Vec3 ArcPoint(const math::Vec3& a_from, const math::Vec3& a_to, float a_u, float a_height)
