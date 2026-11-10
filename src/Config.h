@@ -644,6 +644,8 @@ namespace ngvr
         std::string fakeInput;             // timed changes: "6:L32 6.3:L0 8:LY1" (seconds after the game loaded, then L/R buttons or LX/LY/RX/RY sticks)
         bool        logCamera = false;     // log the camera node tree and matrices on a few frames
         bool        logConsole = false;    // log what the game's console prints, for tests that run console commands
+        bool        logListener = false;   // [Debug] where the game puts the sound listener, against the player and the camera, about once a second
+        bool        logExplosions = false; // [Debug] each explosion's place, its distance from the listener, its sounds and whether they play
         bool        logInputEvents = false;   // log the game's own input events as its receivers get them, and who calls them
         bool        skipActionEvents = false; // [Input] bSendActions makes its events but doesn't hand them to the game: the control for a test
         std::string startupCommands;       // console commands, ';' separated, run once the main menu has been up

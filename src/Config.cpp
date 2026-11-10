@@ -846,6 +846,8 @@ namespace ngvr
             s.fakeInputFromStart = r.getBool("Debug", "bFakeInputFromStart", s.fakeInputFromStart);
             s.logCamera = r.getBool("Debug", "bLogCamera", s.logCamera);
             s.logConsole = r.getBool("Debug", "bLogConsole", s.logConsole);
+            s.logListener = r.getBool("Debug", "bLogListener", s.logListener);
+            s.logExplosions = r.getBool("Debug", "bLogExplosions", s.logExplosions);
             s.logInputEvents = r.getBool("Debug", "bLogInputEvents", s.logInputEvents);
             s.skipActionEvents = r.getBool("Debug", "bSkipActionEvents", s.skipActionEvents);
             s.dumpEverySeconds = r.getFloat("Debug", "fDumpEverySeconds", s.dumpEverySeconds);

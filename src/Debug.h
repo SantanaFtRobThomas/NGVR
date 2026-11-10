@@ -8,6 +8,9 @@ namespace ngvr
     void DebugGameLoaded();
     // [Debug] bLogConsole: what the game's console prints goes to the log too. Call once, at plugin load.
     void InstallConsoleLog();
+    // [Debug] bLogListener and bLogExplosions: the game's sound listener's place, and each explosion against it, logged. Call once, at
+    // plugin load.
+    void InstallListenerLog();
     // A message for a menu through the game's UI message queue, as the game opens and closes them (a_type: UI_MESSAGE_TYPE, 1 show,
     // 2 reshow). False if there's no queue yet.
     bool QueueMenuMessage(const char* a_menu, int a_type);

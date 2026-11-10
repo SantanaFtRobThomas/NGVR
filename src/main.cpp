@@ -181,6 +181,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     ngvr::InstallPhysicsStepPatches();
     ngvr::workshop::InstallPatches();
     ngvr::InstallConsoleLog();
+    ngvr::InstallListenerLog();
     REX::INFO("NGVR loaded");
     return true;
 }
