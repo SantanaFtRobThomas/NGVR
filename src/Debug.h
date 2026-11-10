@@ -4,6 +4,8 @@ namespace ngvr
 {
     // Called every presented frame (any thread); schedules work on the game thread through F4SE's task interface.
     void DebugFrame();
+    // [General] bHarnessOnly: hooks the swap chain's Present to call DebugFrame and nothing else. Call once the renderer exists.
+    bool InstallHarnessPresentHook();
     // Called from the F4SE message listener when a game has loaded (new or saved): starts the [Debug] sLoadedCommands timer.
     void DebugGameLoaded();
     // [Debug] bLogConsole: what the game's console prints goes to the log too. Call once, at plugin load.

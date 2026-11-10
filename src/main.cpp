@@ -162,6 +162,13 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
         REX::INFO("[General] bEnabled=0: NGVR does nothing this run");
         return true;
     }
+    if (s.harnessOnly) {
+        REX::INFO("[General] bHarnessOnly=1: only the test harness this run");
+        F4SE::GetMessagingInterface()->RegisterListener([](F4SE::MessagingInterface::Message* a_msg) {
+            if (a_msg->type == F4SE::MessagingInterface::kGameDataReady) ngvr::InstallHarnessPresentHook();
+        });
+        return true;
+    }
     F4SE::GetMessagingInterface()->RegisterListener(OnMessage);
     // The headset is opened now, before the renderer exists, so its eye size is known when the render targets are made.
     ngvr::InitHeadset();

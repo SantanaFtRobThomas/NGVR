@@ -94,6 +94,7 @@ namespace ngvr
         {
             Settings s;
             s.enabled = r.getBool("General", "bEnabled", s.enabled);
+            s.harnessOnly = r.getBool("General", "bHarnessOnly", s.harnessOnly);
             s.logLevel = r.getInt("General", "iLogLevel", s.logLevel);
             s.vrEnabled = r.getBool("VR", "bEnabled", s.vrEnabled);
             s.backend = r.getString("VR", "sBackend", s.backend);
@@ -848,6 +849,7 @@ namespace ngvr
             s.logConsole = r.getBool("Debug", "bLogConsole", s.logConsole);
             s.logListener = r.getBool("Debug", "bLogListener", s.logListener);
             s.logExplosions = r.getBool("Debug", "bLogExplosions", s.logExplosions);
+            s.soundTest = r.getInt("Debug", "iSoundTest", s.soundTest);
             s.logInputEvents = r.getBool("Debug", "bLogInputEvents", s.logInputEvents);
             s.skipActionEvents = r.getBool("Debug", "bSkipActionEvents", s.skipActionEvents);
             s.dumpEverySeconds = r.getFloat("Debug", "fDumpEverySeconds", s.dumpEverySeconds);

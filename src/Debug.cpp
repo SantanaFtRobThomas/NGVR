@@ -170,6 +170,214 @@ namespace ngvr
 
     namespace
     {
+        // [Debug] bLogExplosions with bLogListener: each game sound's attenuation update for the 2 s after a blast, for the sounds among the
+        // blasts' handles or as far off as one of them (within 60 units). That update is slot 0x0C of BSXAudio2GameSound's vtable
+        // (CommonLibF4 VTABLE ID 40050, 0x142679e28, whose RTTI in the exe is .?AVBSXAudio2GameSound@@), 0x14164e490, CommonLibF4's Unk_0C:
+        // it sets the effective distance (+0xA8), puts 10000 millibels in +0xB8 when that is past the sound's reach, calls X3DAudio and
+        // puts the result on its XAudio2 voice (+0x220). Logged: those, the descriptor and fade attenuations (+0xB4, +0xB6), +0xBA, the
+        // volume (+0xA4), and what the game last put on the voice. The voice methods are slots of Wine's XAudio2SourceVoice_Vtbl for
+        // XAUDIO2_VER 7 (dlls/xaudio2_7/xaudio_dll.c); 10, 12 and 16 also match the game's own calls in 0x14164e490 and SetVolumeImpl
+        // (slot 0x17, 0x14164fc90): 10 SetOutputFilterParameters ([vtable+0x50] with a low-pass of 2 sin(pi/6 x LPF direct)), 12 SetVolume
+        // ([vtable+0x60], the volume and 0), 16 SetOutputMatrix ([vtable+0x80], X3DAudio's matrix); 19 Start and 20 Stop. Those slots of the
+        // first voice's vtable are swapped for loggers. (GetState, 25, gave 0 samples played for voices heard playing, so it isn't read.)
+        struct VoiceLog
+        {
+            float                                         volume = -1.0f;
+            std::array<std::pair<const void*, float>, 4>  sends{};     // destination voice, the sum of the matrix put on it
+            float                                         filter = -1.0f;
+            int                                           starts = 0;
+            int                                           stops = 0;
+            std::string                                   other;       // the other setters: name, count and last arguments
+            void Note(std::string_view a_name, const std::string& a_args)
+            {
+                const auto at = other.find(std::string(a_name) + "#");
+                if (at == std::string::npos) { other += std::format(" {}#1({})", a_name, a_args); return; }
+                const auto end = other.find(' ', at + 1);
+                const auto hash = at + a_name.size() + 1;
+                const int count = std::atoi(other.c_str() + hash) + 1;
+                other.replace(at, (end == std::string::npos ? other.size() : end) - at, std::format("{}#{}({})", a_name, count, a_args));
+            }
+        };
+        std::mutex                                  g_voiceMutex;
+        std::unordered_map<const void*, VoiceLog>   g_voices;
+        using VoiceSetVolume = long(__stdcall*)(void*, float, std::uint32_t);
+        using VoiceSetOutputMatrix = long(__stdcall*)(void*, void*, std::uint32_t, std::uint32_t, const float*, std::uint32_t);
+        using VoiceSetOutputFilter = long(__stdcall*)(void*, void*, const float*, std::uint32_t);   // XAUDIO2_FILTER_PARAMETERS: type, frequency, 1/Q
+        using VoiceStartStop = long(__stdcall*)(void*, std::uint32_t, std::uint32_t);
+        VoiceSetVolume       g_voiceSetVolume = nullptr;
+        VoiceSetOutputMatrix g_voiceSetOutputMatrix = nullptr;
+        VoiceSetOutputFilter g_voiceSetOutputFilter = nullptr;
+        VoiceStartStop       g_voiceStart = nullptr;
+        VoiceStartStop       g_voiceStop = nullptr;
+        long __stdcall HookedVoiceSetVolume(void* a_voice, float a_volume, std::uint32_t a_operation)
+        {
+            { std::scoped_lock l(g_voiceMutex); g_voices[a_voice].volume = a_volume; }
+            return g_voiceSetVolume(a_voice, a_volume, a_operation);
+        }
+        long __stdcall HookedVoiceSetOutputMatrix(void* a_voice, void* a_destination, std::uint32_t a_sources, std::uint32_t a_destinations, const float* a_matrix, std::uint32_t a_operation)
+        {
+            float sum = 0.0f;
+            for (std::uint32_t i = 0; a_matrix && i < a_sources * a_destinations && i < 64; ++i) sum += a_matrix[i];
+            {
+                std::scoped_lock l(g_voiceMutex);
+                auto& sends = g_voices[a_voice].sends;
+                auto it = std::find_if(sends.begin(), sends.end(), [&](auto& a_send) { return a_send.first == a_destination; });
+                if (it == sends.end()) it = std::find_if(sends.begin(), sends.end(), [](auto& a_send) { return a_send.first == nullptr; });
+                if (it != sends.end()) *it = { a_destination ? a_destination : reinterpret_cast<void*>(1), sum };
+            }
+            return g_voiceSetOutputMatrix(a_voice, a_destination, a_sources, a_destinations, a_matrix, a_operation);
+        }
+        long __stdcall HookedVoiceSetOutputFilter(void* a_voice, void* a_destination, const float* a_parameters, std::uint32_t a_operation)
+        {
+            if (a_parameters) { std::scoped_lock l(g_voiceMutex); g_voices[a_voice].filter = a_parameters[1]; }
+            if (GetSettings().soundTest == 1) return 0;   // [Debug] iSoundTest 1: the game's output low-pass dropped
+            return g_voiceSetOutputFilter(a_voice, a_destination, a_parameters, a_operation);
+        }
+        // The other setters, each counted and its last arguments kept: 1 SetOutputVoices, 2 SetEffectChain, 3 EnableEffect, 4 DisableEffect,
+        // 6 SetEffectParameters, 8 SetFilterParameters, 14 SetChannelVolumes, 21 SubmitSourceBuffer, 26 SetFrequencyRatio.
+        void* g_voiceOther[32]{};
+        void NoteVoice(void* a_voice, std::string_view a_name, const std::string& a_args) { std::scoped_lock l(g_voiceMutex); g_voices[a_voice].Note(a_name, a_args); }
+        long __stdcall HookedVoiceSetOutputVoices(void* a_voice, const std::uint32_t* a_sends)
+        {
+            std::string args = a_sends ? std::format("{}", a_sends[0]) : "null";
+            if (a_sends && a_sends[0]) {
+                const auto* list = *reinterpret_cast<const std::uint8_t* const*>(reinterpret_cast<const std::uint8_t*>(a_sends) + 8);   // {flags, pad, voice} each 16 bytes
+                for (std::uint32_t i = 0; list && i < a_sends[0] && i < 4; ++i)
+                    args += std::format(" {:#x}:{}", *reinterpret_cast<const std::uint32_t*>(list + i * 16), *reinterpret_cast<void* const*>(list + i * 16 + 8));
+            }
+            NoteVoice(a_voice, "outputs", args);
+            return reinterpret_cast<long(__stdcall*)(void*, const std::uint32_t*)>(g_voiceOther[1])(a_voice, a_sends);
+        }
+        long __stdcall HookedVoiceSetEffectChain(void* a_voice, const std::uint32_t* a_chain)
+        {
+            NoteVoice(a_voice, "chain", a_chain ? std::format("{}", a_chain[0]) : "null");
+            return reinterpret_cast<long(__stdcall*)(void*, const std::uint32_t*)>(g_voiceOther[2])(a_voice, a_chain);
+        }
+        long __stdcall HookedVoiceEnableEffect(void* a_voice, std::uint32_t a_index, std::uint32_t a_operation)
+        {
+            NoteVoice(a_voice, "enable", std::format("{}", a_index));
+            return reinterpret_cast<long(__stdcall*)(void*, std::uint32_t, std::uint32_t)>(g_voiceOther[3])(a_voice, a_index, a_operation);
+        }
+        long __stdcall HookedVoiceDisableEffect(void* a_voice, std::uint32_t a_index, std::uint32_t a_operation)
+        {
+            NoteVoice(a_voice, "disable", std::format("{}", a_index));
+            return reinterpret_cast<long(__stdcall*)(void*, std::uint32_t, std::uint32_t)>(g_voiceOther[4])(a_voice, a_index, a_operation);
+        }
+        long __stdcall HookedVoiceSetEffectParameters(void* a_voice, std::uint32_t a_index, const void* a_parameters, std::uint32_t a_size, std::uint32_t a_operation)
+        {
+            std::string args = std::format("{} {}b", a_index, a_size);
+            for (std::uint32_t i = 0; a_parameters && i * 4 < a_size && i < 6; ++i) args += std::format(" {:.3f}", static_cast<const float*>(a_parameters)[i]);
+            NoteVoice(a_voice, "effect", args);
+            return reinterpret_cast<long(__stdcall*)(void*, std::uint32_t, const void*, std::uint32_t, std::uint32_t)>(g_voiceOther[6])(a_voice, a_index, a_parameters, a_size, a_operation);
+        }
+        long __stdcall HookedVoiceSetFilterParameters(void* a_voice, const float* a_parameters, std::uint32_t a_operation)
+        {
+            NoteVoice(a_voice, "filter", a_parameters ? std::format("{} {:.3f} {:.3f}", *reinterpret_cast<const std::int32_t*>(a_parameters), a_parameters[1], a_parameters[2]) : "null");
+            return reinterpret_cast<long(__stdcall*)(void*, const float*, std::uint32_t)>(g_voiceOther[8])(a_voice, a_parameters, a_operation);
+        }
+        long __stdcall HookedVoiceSetChannelVolumes(void* a_voice, std::uint32_t a_count, const float* a_volumes, std::uint32_t a_operation)
+        {
+            std::string args = std::format("{}", a_count);
+            for (std::uint32_t i = 0; a_volumes && i < a_count && i < 4; ++i) args += std::format(" {:.3f}", a_volumes[i]);
+            NoteVoice(a_voice, "channels", args);
+            return reinterpret_cast<long(__stdcall*)(void*, std::uint32_t, const float*, std::uint32_t)>(g_voiceOther[14])(a_voice, a_count, a_volumes, a_operation);
+        }
+        // 21 SubmitSourceBuffer: XAUDIO2_BUFFER {flags, bytes, data, play begin, play length, loop begin, loop length, loop count, context}
+        // and, for xWMA, XAUDIO2_BUFFER_WMA {cumulative bytes per packet, packet count}.
+        long __stdcall HookedVoiceSubmitSourceBuffer(void* a_voice, const std::uint32_t* a_buffer, const std::uint32_t* a_wma)
+        {
+            if (a_buffer) {
+                const auto* data = *reinterpret_cast<const std::int16_t* const*>(a_buffer + 2);
+                int nonzero = 0;
+                for (std::uint32_t i = 0; !a_wma && data && i < a_buffer[1] / 2 && i < 4096; ++i) nonzero += data[i] != 0;
+                NoteVoice(a_voice, "submit", std::format("{:#x} {}b from {} for {}{}{}", a_buffer[0], a_buffer[1], a_buffer[4], a_buffer[5],
+                    a_wma ? std::format(" wma {} packets", a_wma[2]) : std::string{}, a_wma ? std::string{} : std::format(", {} of the first 4096 nonzero", nonzero)));
+            }
+            return reinterpret_cast<long(__stdcall*)(void*, const std::uint32_t*, const std::uint32_t*)>(g_voiceOther[21])(a_voice, a_buffer, a_wma);
+        }
+        long __stdcall HookedVoiceSetFrequencyRatio(void* a_voice, float a_ratio, std::uint32_t a_operation)
+        {
+            NoteVoice(a_voice, "ratio", std::format("{:.3f}", a_ratio));
+            return reinterpret_cast<long(__stdcall*)(void*, float, std::uint32_t)>(g_voiceOther[26])(a_voice, a_ratio, a_operation);
+        }
+        long __stdcall HookedVoiceStart(void* a_voice, std::uint32_t a_flags, std::uint32_t a_operation)
+        {
+            { std::scoped_lock l(g_voiceMutex); ++g_voices[a_voice].starts; }
+            return g_voiceStart(a_voice, a_flags, a_operation);
+        }
+        long __stdcall HookedVoiceStop(void* a_voice, std::uint32_t a_flags, std::uint32_t a_operation)
+        {
+            { std::scoped_lock l(g_voiceMutex); ++g_voices[a_voice].stops; }
+            return g_voiceStop(a_voice, a_flags, a_operation);
+        }
+        void HookVoice(void* a_voice)
+        {
+            static std::once_flag s_once;
+            std::call_once(s_once, [a_voice] {
+                auto** const vtbl = *reinterpret_cast<void***>(a_voice);
+                std::uint32_t old = 0;
+                if (!REX::W32::VirtualProtect(&vtbl[0], 27 * sizeof(void*), 0x04 /*PAGE_READWRITE*/, &old)) { REX::WARN("debug: the XAudio2 voice's methods can't be hooked"); return; }
+                const std::pair<int, void*> others[]{ { 1, &HookedVoiceSetOutputVoices }, { 2, &HookedVoiceSetEffectChain }, { 3, &HookedVoiceEnableEffect },
+                    { 4, &HookedVoiceDisableEffect }, { 6, &HookedVoiceSetEffectParameters }, { 8, &HookedVoiceSetFilterParameters },
+                    { 14, &HookedVoiceSetChannelVolumes }, { 21, &HookedVoiceSubmitSourceBuffer }, { 26, &HookedVoiceSetFrequencyRatio } };
+                for (auto& [slot, hook] : others) { g_voiceOther[slot] = vtbl[slot]; vtbl[slot] = hook; }
+                g_voiceSetOutputFilter = reinterpret_cast<VoiceSetOutputFilter>(vtbl[10]);
+                g_voiceSetVolume = reinterpret_cast<VoiceSetVolume>(vtbl[12]);
+                g_voiceSetOutputMatrix = reinterpret_cast<VoiceSetOutputMatrix>(vtbl[16]);
+                g_voiceStart = reinterpret_cast<VoiceStartStop>(vtbl[19]);
+                g_voiceStop = reinterpret_cast<VoiceStartStop>(vtbl[20]);
+                vtbl[10] = reinterpret_cast<void*>(&HookedVoiceSetOutputFilter);
+                vtbl[12] = reinterpret_cast<void*>(&HookedVoiceSetVolume);
+                vtbl[16] = reinterpret_cast<void*>(&HookedVoiceSetOutputMatrix);
+                vtbl[19] = reinterpret_cast<void*>(&HookedVoiceStart);
+                vtbl[20] = reinterpret_cast<void*>(&HookedVoiceStop);
+                REX::W32::VirtualProtect(&vtbl[0], 27 * sizeof(void*), old, &old);
+                REX::INFO("debug: the XAudio2 voice's methods hooked (vtable {})", static_cast<const void*>(vtbl));
+            });
+        }
+
+        // The blasts of the current 2 s window: their handles' sound IDs and their distances, under g_blastMutex.
+        std::vector<std::uint32_t> g_blastSoundIDs;
+        std::vector<float>         g_blastDistances;
+        REL::THookVFT<void(RE::BSGameSound*)>* g_soundAttenuationHook = nullptr;
+        void HookedSoundAttenuation(RE::BSGameSound* a_this)
+        {
+            (*g_soundAttenuationHook)(a_this);
+            if (!a_this) return;
+            const auto base = reinterpret_cast<std::uintptr_t>(a_this);
+            void* const voice = *reinterpret_cast<void**>(base + 0x220);
+            if (voice) HookVoice(voice);
+            RE::NiPoint3 listener{};
+            { std::scoped_lock l(g_listenerMutex); listener = g_listenerAt; }
+            const auto& e = a_this->emitterPosition;
+            const float d = std::sqrt((e.x - listener.x) * (e.x - listener.x) + (e.y - listener.y) * (e.y - listener.y) + (e.z - listener.z) * (e.z - listener.z));
+            {
+                static std::unordered_map<const void*, std::chrono::steady_clock::time_point> s_seen;
+                static int s_said = 0;
+                std::scoped_lock l(g_blastMutex);
+                const auto now = std::chrono::steady_clock::now();
+                if (now >= g_blastUntil) { s_said = 0; s_seen.clear(); return; }
+                const bool ours = std::find(g_blastSoundIDs.begin(), g_blastSoundIDs.end(), a_this->soundID) != g_blastSoundIDs.end();
+                if (!ours && std::none_of(g_blastDistances.begin(), g_blastDistances.end(), [d](float a_d) { return std::abs(d - a_d) < 60.0f; })) return;
+                auto& seen = s_seen[a_this];
+                if (s_said >= 60 || (seen != std::chrono::steady_clock::time_point{} && now - seen < std::chrono::milliseconds(400))) return;
+                seen = now;
+                ++s_said;
+            }
+            VoiceLog v{};
+            if (voice) { std::scoped_lock l(g_voiceMutex); if (auto it = g_voices.find(voice); it != g_voices.end()) v = it->second; }
+            std::string sends;
+            for (auto& [to, sum] : v.sends) if (to) sends += std::format(" {}:{:.4f}", to, sum);
+            const auto u16 = [base](std::uintptr_t a_off) { return *reinterpret_cast<const std::uint16_t*>(base + a_off); };
+            REX::INFO("debug: blast sound {:#x} {}: emitter {:.0f} units off, effective distance {:.0f}; volume {:.3f}; millibels descriptor {} fade {} past-reach {} BA {}; "
+                      "flags {:#x} output {:#x}; its voice {}: volume {:.4f}, matrices{}, low-pass {:.3f}, started {} stopped {};{}",
+                a_this->soundID, static_cast<const void*>(a_this), d, a_this->effectiveDistance, a_this->volume, u16(0xB4), u16(0xB6), u16(0xB8), u16(0xBA),
+                a_this->flags.underlying(), a_this->outputFlags, voice, v.volume, sends.empty() ? " none" : sends, v.filter, v.starts, v.stops, v.other.empty() ? " nothing else" : v.other);
+        }
+    }
+
+    namespace
+    {
         // [Debug] bLogExplosions. Explosion::Update, slot 0xC7 of CommonLibF4's VTABLE::Explosion (ID 1408942, 0x14257c7f0, whose RTTI in
         // the exe is .?AVExplosion@@), 0x140e265d0. Each explosion logged at its first update and once past half a second of age.
         REL::THookVFT<void(RE::Explosion*, float)>* g_explosionHook = nullptr;
@@ -190,10 +398,13 @@ namespace ngvr
             const float dx = at.x - listener.x, dy = at.y - listener.y, dz = at.z - listener.z;
             if (first) {
                 std::scoped_lock l(g_blastMutex);
-                g_blastUntil = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+                const auto now = std::chrono::steady_clock::now();
+                if (now >= g_blastUntil) { g_blastSaid = 0; g_blastEmitters.clear(); g_blastSoundIDs.clear(); g_blastDistances.clear(); }   // a new window
+                g_blastUntil = now + std::chrono::seconds(2);
                 g_blastDistance = std::sqrt(dx * dx + dy * dy + dz * dz);
-                g_blastSaid = 0;
-                g_blastEmitters.clear();
+                for (auto& h : a_this->soundHandles)
+                    if (g_blastSoundIDs.size() < 32 && std::find(g_blastSoundIDs.begin(), g_blastSoundIDs.end(), h.soundID) == g_blastSoundIDs.end()) g_blastSoundIDs.push_back(h.soundID);
+                if (g_blastDistances.size() < 16) g_blastDistances.push_back(g_blastDistance);
             }
             auto* const base = a_this->GetObjectReference();
             auto* const expl = base ? base->As<RE::BGSExplosion>() : nullptr;
@@ -226,6 +437,10 @@ namespace ngvr
         static REL::THookVFT<void(RE::Explosion*, float)> explosion{ "Explosion::Update", REL::Offset{ RE::VTABLE::Explosion[0].offset() }, 0xC7, &HookedExplosionUpdate };
         g_explosionHook = &explosion;
         REX::INFO("debug: explosion log {}", explosion.Init() && explosion.Enable() ? "on" : "FAILED");
+        if (!s.logListener) return;
+        static REL::THookVFT<void(RE::BSGameSound*)> attenuation{ "BSXAudio2GameSound::Unk_0C", REL::Offset{ RE::VTABLE::BSXAudio2GameSound[0].offset() }, 0x0C, &HookedSoundAttenuation };
+        g_soundAttenuationHook = &attenuation;
+        REX::INFO("debug: sound attenuation log {}", attenuation.Init() && attenuation.Enable() ? "on" : "FAILED");
     }
 
     std::atomic<bool> g_loadedEver{ false };
@@ -241,6 +456,44 @@ namespace ngvr
     {
         if (!g_loadedEver) return -1;
         return std::chrono::duration<float>(std::chrono::steady_clock::now() - g_loadedTime).count();
+    }
+
+    namespace
+    {
+        using HarnessPresentFn = long(__stdcall*)(void*, std::uint32_t, std::uint32_t);
+        HarnessPresentFn g_harnessPresent = nullptr;
+        long __stdcall HookedHarnessPresent(void* a_swapChain, std::uint32_t a_sync, std::uint32_t a_flags)
+        {
+            // A new game from the console sends no load message (Stereo.cpp starts the timer at its first world frame): the first frame
+            // with the player in a cell and neither the main menu nor the loading menu up stands for it.
+            static bool s_loaded = false;
+            if (!s_loaded) {
+                auto* player = RE::PlayerCharacter::GetSingleton();
+                auto* ui = RE::UI::GetSingleton();
+                if (player && player->parentCell && ui && !ui->GetMenuOpen(RE::BSFixedString("MainMenu")) && !ui->GetMenuOpen(RE::BSFixedString("LoadingMenu"))) {
+                    s_loaded = true;
+                    REX::INFO("harness: the player is in a cell; the game counts as loaded");
+                    DebugGameLoaded();
+                }
+            }
+            DebugFrame();
+            return g_harnessPresent(a_swapChain, a_sync, a_flags);
+        }
+    }
+
+    bool InstallHarnessPresentHook()
+    {
+        auto* rd = RE::BSGraphics::GetRendererData();
+        if (!rd || !rd->renderWindow[0].swapChain) { REX::ERROR("harness: no swap chain yet"); return false; }
+        // IDXGISwapChain's virtual table: IUnknown 0-2, IDXGIObject 3-6, IDXGIDeviceSubObject 7, Present 8 (as InstallPresentHook).
+        auto** const vtable = *reinterpret_cast<void***>(rd->renderWindow[0].swapChain);
+        std::uint32_t old = 0;
+        if (!REX::W32::VirtualProtect(&vtable[8], sizeof(void*), 0x04 /*PAGE_READWRITE*/, &old)) { REX::ERROR("harness: VirtualProtect failed"); return false; }
+        g_harnessPresent = reinterpret_cast<HarnessPresentFn>(vtable[8]);
+        vtable[8] = reinterpret_cast<void*>(&HookedHarnessPresent);
+        REX::W32::VirtualProtect(&vtable[8], sizeof(void*), old, &old);
+        REX::INFO("harness: Present hooked; nothing else of NGVR is in");
+        return true;
     }
 
     void DebugFrame()
