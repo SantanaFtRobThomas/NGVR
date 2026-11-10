@@ -12,7 +12,7 @@ The user's decision on row 1 (2026-11-10): follow HIGGS, a constraint for actors
 |---|---|---|---|
 | Pull time from distance | `[Grab] bPullTimeByDistance` | f88f435 | gbh4 to gbh7 |
 | 1, dead bodies held by a constraint and dragged | `[Grab] bBodies`, `fBodyBreakUnits` | 43b9d11 | drg2 to drg7 |
-| 5, what's held slows the player | `[Grab] bHeavySlows`, `fHeavySlowPercentPerKg`, `fHeavySlowExponent`, `fHeavySlowMostPercent`, `fHeavySlowFadeSeconds` | see git log | hs1 to hs17 |
+| 5, what's held slows the player | `[Grab] bHeavySlows`, `fHeavySlowPercentPerKg`, `fHeavySlowExponent`, `fHeavySlowMostPercent`, `fHeavySlowFadeSeconds` | b7f7787 | hs1 to hs17 |
 
 ## What decides most of it
 
