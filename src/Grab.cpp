@@ -40,6 +40,7 @@ namespace ngvr::grab
         constexpr std::ptrdiff_t kMotionInverseMass = 0x26;   // an hkHalf, the last of four after the inverse inertia at 0x20
         constexpr std::ptrdiff_t kMotionProperties = 0x38;    // a preset in its low byte
         constexpr std::ptrdiff_t kMotionLinear = 0x40;        // its velocity, Havok's metres a second
+        constexpr std::ptrdiff_t kMotionAngular = 0x50;       // its spin, radians a second (ROCK's offsets, as above)
 
         using Preset = RE::hknpMotionPropertiesId::Preset;
 
@@ -266,6 +267,7 @@ namespace ngvr::grab
             Xform               inHand;          // in Havok's metres
             Recent              recent;
             m::Vec3             spin;
+            m::Vec3             palm;            // the palm last frame, Havok's metres, for the throw's spin
             float               tooFarFor = 0;
             bool                pulling = false;
             float               pullLeft = 0;
@@ -1356,9 +1358,27 @@ namespace ngvr::grab
             if (StillThere(a_world, held.body, held.shape, held.ourFilter)) {
                 m::Vec3 v;
                 // Either way it's set: what it's been told last may be the top speed, pressing it into the floor, and that would go with it.
-                if (a_throw && !held.pulling) v = ThrowOf(held.recent.Velocity(s.grabThrowSeconds), s.grabThrowScale, s.grabThrowMost * kHavokPerUnit);
+                m::Vec3 spin{};
+                if (a_throw && !held.pulling) {
+                    v = ThrowOf(held.recent.Velocity(s.grabThrowSeconds), s.grabThrowScale, s.grabThrowMost * kHavokPerUnit);
+                    // HIGGS's spin (row 13): a share of it, cut so the centre of mass goes round the palm no faster than fThrowSpinMost.
+                    const float turn = m::Length(held.spin);
+                    float across = 0;
+                    if (turn > 1e-4f) {
+                        const m::Vec3 axis = m::Scale(held.spin, 1.0f / turn);
+                        const m::Vec3 out = m::Sub(CentreOf(MotionOf(a_world, *BodyOf(a_world, held.body))), held.palm);
+                        across = m::Length(m::Sub(out, m::Scale(axis, m::Dot(out, axis))));
+                    }
+                    const float share = higgs::ThrowSpinShare(turn, across, s.grabThrowSpinScale, s.grabThrowSpinMost);
+                    spin = m::Scale(held.spin, share);
+                    if (s.grabLog) REX::INFO("grab: hand {} throws body {} with {:.2f} rad/s of its {:.2f}, its centre of mass {:.2f} m off the axis", a_side, held.body, turn * share, turn, across);
+                }
                 a_world->ActivateBody(IdOf(held.body));
-                a_world->SetBodyVelocity(IdOf(held.body), ToHk(v), ToHk(a_throw && !held.pulling ? held.spin : m::Vec3{}));
+                a_world->SetBodyVelocity(IdOf(held.body), ToHk(v), ToHk(spin));
+                if (s.grabLog && a_throw) {
+                    const auto* const w = reinterpret_cast<const float*>(MotionOf(a_world, *BodyOf(a_world, held.body)) + kMotionAngular);
+                    REX::INFO("grab: body {}'s motion now turns at {:.2f} rad/s", held.body, m::Length(m::Vec3{ w[0], w[1], w[2] }));
+                }
                 g_letAt[a_side] = a_now;
                 g_leaving.push_back({ held.body, held.shape, held.filter, held.ourFilter, a_now + s.grabLeaveSeconds });
                 REX::INFO("grab: hand {} let go of body {}{}, at {:.0f} units a second", a_side, held.body, a_throw ? "" : ", no throw", m::Length(v) / kHavokPerUnit);
@@ -1380,6 +1400,7 @@ namespace ngvr::grab
             }
             const auto& body = *BodyOf(a_world, held.body);
             const Xform now = XformOf(body);
+            held.palm = m::Scale(hands::Apply(a_hand, { s.grabPalm, 0, 0 }), kHavokPerUnit);
             // bTwoHands: the second hand doesn't drive it. It lets go if it's pulled further than fTwoHandsBreakUnits off its place for fBreakSeconds.
             if (g_two.on && a_side != g_two.first && !(g_held[g_two.first].Any() && g_held[g_two.first].body == held.body))
                 KeepAlone(a_world, a_side, "the other hand hasn't it");   // gone from the first hand some way that didn't say

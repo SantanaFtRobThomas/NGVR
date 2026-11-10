@@ -41,3 +41,4 @@ src/HiggsLogic.h	higgs	src/physics.cpp	93bf67b	code	GetSoundLevelByMass and drop
 src/Grab.cpp	higgs	src/physics.cpp	93bf67b	idea	HeldObjectCollisionListener and droppedObjMinDetectionSpeed (include/config.h): a dropped thing landing raises a detection event; here watched by velocity, no contact listener, [Grab] bThrownNoise
 src/HiggsLogic.h	higgs	src/physics.cpp	93bf67b	code	HeldObjectCollisionListener's mass test (the dropped thing at least as heavy as what it hits), [Grab] bThrownBreaks
 src/Grab.cpp	higgs	src/physics.cpp	93bf67b	idea	droppedObjMinDestructibleSpeed/DestructibleInflictedDamage/DestructibleSelfDamage (include/config.h): a fast landing damages the thing and what it hits, [Grab] bThrownBreaks
+src/HiggsLogic.h	higgs	src/hand.cpp	93bf67b	code	the throw's spin, angularVelocityMultiplier and tangentialVelocityLimit (include/config.h): a share of the spin, cut at a speed round the palm, [Grab] fThrowSpinScale

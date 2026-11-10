@@ -14,6 +14,8 @@
 //   grabProportionalHapticStrength and grabHapticMassExponent in include/config.h.
 //   SoundLevelByMass: src/physics.cpp GetSoundLevelByMass, and droppedObjDetectionMassSilent/Normal/Loud in include/config.h.
 //   DamagesWhatItHits: src/physics.cpp HeldObjectCollisionListener::contactPointCallback, the mass test before the damage.
+//   ThrowSpinShare: src/hand.cpp, the throw on letting go (inheritTangentialVelocity), and angularVelocityMultiplier and
+//   tangentialVelocityLimit in include/config.h.
 
 #include <algorithm>
 #include <cmath>
@@ -57,6 +59,15 @@ namespace ngvr::higgs
         if (a_kg < a_normal) return 50;
         if (a_kg < a_loud) return 100;
         return 200;
+    }
+
+    // How much of a held thing's spin, a_spin rad/s, a throw keeps: a_scale of it, and less if then its centre of mass, a_distance metres
+    // off the spin's axis through the palm, would go round faster than a_most m/s (0: no limit). HIGGS's own are 0.6 and 5
+    // (angularVelocityMultiplier, tangentialVelocityLimit); it takes the controller's spin, NGVR the held thing's.
+    inline float ThrowSpinShare(float a_spin, float a_distance, float a_scale, float a_most)
+    {
+        if (a_most > 0 && a_distance > 0 && a_spin > 0 && a_spin * a_scale * a_distance > a_most) return a_most / (a_distance * a_spin);
+        return a_scale;
     }
 
     // What a dropped thing lands on is damaged only if the dropped one is at least as heavy, so a bottle on a bottle breaks both.

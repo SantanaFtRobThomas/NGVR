@@ -864,6 +864,17 @@ The crash in brk1 was the watcher's own: the destruction swapped the box's body 
 
 Not run: something thrown onto a destructible that breaks it. The box was the only destructible there. The rule's in the tests and uses the same call.
 
+### The throw's spin, HIGGS's way (`[Grab] fThrowSpinScale`, `fThrowSpinMostMetresPerSecond`; 1 and 0, as before)
+
+Row 13 of `docs/HIGGS.md`. A thrown thing keeps `fThrowSpinScale` of the spin it had in the hand, and less if its centre of mass would then go round the palm faster than `fThrowSpinMostMetresPerSecond`: the distance is across the spin's axis, from the palm as `Drive` last had it (`higgs::ThrowSpinShare`, tested). HIGGS's are 0.6 and 5; it takes the controller's spin, NGVR the held thing's, which is the servo's last turn. HIGGS also adds that turn's speed at the centre of mass to the throw: NGVR's throw is the thing's own measured velocity, which has it already, uncut. `shots/work/spin.sh`: a teddy bear thrown with the wrist turning 90 degrees in 0.24 s.
+
+| Run | Setting | Spin in the hand | Spin thrown | The motion's spin read back | Source |
+|---|---|---|---|---|---|
+| spin1 | 0.6, 5 m/s | 35.91 rad/s | 5.82 rad/s, cut to 5 m/s at 0.86 m off the axis | 5.82 rad/s | logged |
+| spin0 | 1, 0 | 34.26 rad/s | 34.26 rad/s | 34.26 rad/s | logged |
+
+The fake hand turns in jumps of 15 degrees, so the servo turns hard to catch it: 35 rad/s is the harness, not a wrist. Whether throws want HIGGS's numbers is for the headset.
+
 ### Hands setting off traps (row 9 of `docs/HIGGS.md`): tried, not working, parked
 
 HIGGS makes a hand count as the player in a trigger volume. FO4's path, read in text.asm:

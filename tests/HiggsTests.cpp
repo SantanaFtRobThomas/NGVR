@@ -57,6 +57,13 @@ int main()
         CHECK(SoundLevelByMass(50, 5, 10, 50) == 200);
         CHECK(SoundLevelByMass(1e9f, 5, 10, 50) == 200);
     }
+    {   // HIGGS's throw spin: 0.6 of it, and the centre of mass round the palm at 5 m/s at most.
+        CHECK(Near(ThrowSpinShare(10, 0.1f, 0.6f, 5), 0.6f));       // 6 rad/s at 0.1 m: 0.6 m/s, kept
+        CHECK(Near(ThrowSpinShare(20, 0.5f, 0.6f, 5), 0.5f));       // 12 rad/s at 0.5 m would be 6 m/s: cut to 10 rad/s
+        CHECK(Near(ThrowSpinShare(20, 0.5f, 1, 0), 1));             // no limit, all of it
+        CHECK(Near(ThrowSpinShare(0, 0.5f, 0.6f, 5), 0.6f));        // no spin
+        CHECK(Near(ThrowSpinShare(20, 0, 0.6f, 5), 0.6f));          // centre of mass on the axis
+    }
     {   // HIGGS's rule: what's hit is damaged if the dropped thing is at least as heavy; a bottle on a bottle, both.
         CHECK(DamagesWhatItHits(1, 1));
         CHECK(DamagesWhatItHits(45, 1.5f));
