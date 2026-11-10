@@ -18,7 +18,7 @@ The user's decision on row 1 (2026-11-10): follow HIGGS, a constraint for actors
 | 11, the fingers' hint before the grip and after a let-go | `[Grab] bFingerHint`, `fFingerHintCurl`, `fFingerHintMostSpeed`, `fFingerHintSpeedSeconds`, `fFingerHintAfterLetSeconds` | ae2bd5c | fh1, fh0, fh2, fhv1, fhv0 |
 | 9, hands setting off traps: tried, no trigger event comes for a hand's body; parked on the local branch `wip/hands-trigger` | | | plate1 to plate5 |
 | 14, the Havok step measured: substeps and step length over each 600 frames in the `timing:` line; nothing changed | (the `timing:` line, always on) | 39f18c0 | plate3 |
-| 4, in part: thrown things make a noise by their mass; the game stores the event, no NPC seen reacting yet | `[Grab] bThrownNoise`, `fNoiseLeastSpeed`, `fNoiseSilentKg`, `fNoiseNormalKg`, `fNoiseLoudKg`, `fLandChange`, `fLandWatchSeconds`, `fLandEverySeconds` | (this commit) | land1, lnd1, lnd0 |
+| 4, in part: thrown things make a noise by their mass; the game stores the event, no NPC seen reacting yet | `[Grab] bThrownNoise`, `fNoiseLeastSpeed`, `fNoiseSilentKg`, `fNoiseNormalKg`, `fNoiseLoudKg`, `fLandChange`, `fLandWatchSeconds`, `fLandEverySeconds` | a000da2 | land1, lnd1, lnd0 |
 
 ## What decides most of it
 
