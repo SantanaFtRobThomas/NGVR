@@ -2515,12 +2515,12 @@ Not proven: a killing blow taking the struck part off (the flags allow it; no ru
 | sbf3 | 0.3 | 50.5 for 2.8 at 1 to 1.5 s, while it fades | measured |
 | sbg24 | 0.6, push 24, near 16 | 29.7 units along the swing in 0.1 s, back by 0.25 s; 58.2 for 5.0 at 1 to 1.5 s | measured |
 | sbh24 | the same, no fade (`fSoftBodyBlendOut=0`) | 74.8 for 2.8 at 1 to 1.5 s: the fade isn't the cause | measured |
-| sbcw1 | on, AI back on at 24 s | stood till then, then walked about 1800 units: the unenrol frees it | measured |
+| sbcw1 | on, AI back on at 24 s | stood till then, then walked about 1800 units: the unenrol frees it. Run at most stiffness 1, before 0.6; the end is the same code | measured |
 | sba1, sbbw1 | first tries | skipped: a placed raider's stale `inSyncAnim` (now checked with the sync manager) and its scale (now `fSoftBodySizeWithin`) | measured |
 
-A smaller shake stays late in the reaction at push 24 and at 0.3 stiffness, not at push 8 with 0.6: one run each, so the line between them is a guess. DRS's push of 8 moves the arm about 5 units more than the stagger alone, hard to see; 24 is about 25.
+A smaller shake stays late in the reaction at push 24 and at 0.3 stiffness, not at push 8 with 0.6: one run each, so the line between them is a guess. DRS's push of 8 moves the arm about 5 units more than the stagger alone, hard to see; 24 is about 25. The push scales with damage up to `fSoftBodyMostScale` (2): a 50-damage blow at push 24 would set 48 Havok units a second (34 m/s) on the arm, not run. The user's INI has `bSoftBody=1` at push 8, with 24 and 16 as commented lines.
 
-Not proven: how it looks in the headset; the shaking was measured on one body (the arm struck), not the feet, which stay at full strength as in DRS; 8 of 18 ragdoll bodies had no mass a frame after going dynamic and weren't pushed; DRS's joint fitting for skeletons not sized 1 isn't ported, so a 0.9 or 1.1 NPC reacts with a grown-up's joints; DRS's firmer drive during the NPC's own melee attack isn't ported; killing blows (no reaction: the engine's death ragdoll); power armor (`fSoftBodyPowerArmorSoftness`, not run); a reaction during a save.
+Not proven: how it looks in the headset; the shaking was measured on one body (the arm struck), not the feet, which stay at full strength as in DRS; 8 of 18 ragdoll bodies had no mass a frame after going dynamic and weren't pushed; DRS's joint fitting for skeletons not sized 1 isn't ported, so a 0.9 or 1.1 NPC reacts with a grown-up's joints; DRS's firmer drive during the NPC's own melee attack isn't ported; killing blows (no reaction: the engine's death ragdoll); power armor (`fSoftBodyPowerArmorSoftness`, not run); a reaction during a save; the undo for a downed essential NPC and for a feral ghoul's legless crawl (knock state 7), both animated, which mirrors DRS (`EnginesRagdoll`).
 
 ### What you activate
 

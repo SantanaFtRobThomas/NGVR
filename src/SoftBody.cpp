@@ -534,14 +534,27 @@ namespace ngvr::softbody
             return true;
         }
 
-        // Back to following the animation. Not when the engine has the ragdoll now (it died, or it's knocked down), nor with the 3D gone.
+        // Whether the engine has the ragdoll now: dead, or knocked down. Not a downed essential NPC, nor knock state 7, the legless crawl of
+        // a feral ghoul that's lost a leg: both are animated, and DRS found each fell through the floor when left dynamic.
+        constexpr std::uint32_t kLeglessCrawl = 7;
+
+        bool EnginesRagdoll(RE::Actor* a_actor)
+        {
+            using State = RE::ACTOR_LIFE_STATE;
+            const auto life = a_actor->lifeState;
+            const bool dead = a_actor->IsDead(false) && !a_actor->boolFlags.all(RE::Actor::BOOL_FLAGS::kEssential) &&
+                              life != static_cast<std::uint32_t>(State::kEssentialDown) && life != static_cast<std::uint32_t>(State::kBleedout);
+            return dead || (a_actor->knockState != 0 && a_actor->knockState != kLeglessCrawl);
+        }
+
+        // Back to following the animation. Not when the engine has the ragdoll now, nor with the 3D gone.
         // False: try again next frame (the world's lock was busy).
         bool End(const Reaction& a_r)
         {
             auto* const actor = RE::TESForm::GetFormByID<RE::Actor>(a_r.form);
             auto* const root = actor ? actor->Get3D() : nullptr;
             auto* const world = actor ? WorldOf(actor) : nullptr;
-            const bool engine = actor && (actor->IsDead(false) || actor->knockState != 0);
+            const bool engine = actor && EnginesRagdoll(actor);
             if (root && world && !engine && actor->currentProcess && actor->currentProcess->middleHigh) {
                 WriteLock lock(world);
                 if (!lock.held) return false;
