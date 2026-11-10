@@ -15,7 +15,7 @@ The user's decision on row 1 (2026-11-10): follow HIGGS, a constraint for actors
 | 5, what's held slows the player | `[Grab] bHeavySlows`, `fHeavySlowPercentPerKg`, `fHeavySlowExponent`, `fHeavySlowMostPercent`, `fHeavySlowFadeSeconds` | b7f7787 | hs1 to hs17 |
 | 3, in part: the pick-up pulse by mass | `[Grab] bHapticByMass`, `fHapticBase`, `fHapticPerKg`, `fHapticMassExponent` | f6cf23b | hp1, hp2 |
 | 6, a pile spilling: measured, no spill seen, not built | | | pile1, pile2 |
-| 11, the fingers' hint before the grip and after a let-go | `[Grab] bFingerHint`, `fFingerHintCurl`, `fFingerHintMostSpeed`, `fFingerHintSpeedSeconds`, `fFingerHintAfterLetSeconds` | (this commit) | fh1, fh0, fh2, fhv1, fhv0 |
+| 11, the fingers' hint before the grip and after a let-go | `[Grab] bFingerHint`, `fFingerHintCurl`, `fFingerHintMostSpeed`, `fFingerHintSpeedSeconds`, `fFingerHintAfterLetSeconds` | ae2bd5c | fh1, fh0, fh2, fhv1, fhv0 |
 
 ## What decides most of it
 
