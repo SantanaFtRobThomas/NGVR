@@ -699,6 +699,13 @@ namespace ngvr
             s.workshopRotateFine = r.getBool("Workshop", "bRotateFine", s.workshopRotateFine);
             s.workshopStickPushPull = r.getBool("Workshop", "bStickPushPull", s.workshopStickPushPull);
             s.workshopPushPullSpeed = std::clamp(r.getFloat("Workshop", "fPushPullSpeed", s.workshopPushPullSpeed), 0.0f, 10000.0f);
+            s.workshopSnapRadiusScale = std::clamp(r.getFloat("Workshop", "fSnapRadiusScale", s.workshopSnapRadiusScale), 0.1f, 10.0f);
+            s.workshopPickReach = std::clamp(r.getFloat("Workshop", "fPickReach", s.workshopPickReach), 0.0f, 5000.0f);
+            s.workshopHaptics = r.getBool("Workshop", "bHaptics", s.workshopHaptics);
+            s.workshopHapticSeconds = std::clamp(r.getFloat("Workshop", "fHapticSeconds", s.workshopHapticSeconds), 0.0f, 0.5f);
+            s.workshopHapticStrength = std::clamp(r.getFloat("Workshop", "fHapticStrength", s.workshopHapticStrength), 0.0f, 1.0f);
+            s.workshopOffGripRaises = r.getBool("Workshop", "bOffGripRaises", s.workshopOffGripRaises);
+            s.workshopMoveSpeed = std::clamp(r.getFloat("Workshop", "fMoveSpeed", s.workshopMoveSpeed), 0.0f, 10000.0f);
             s.workshopLogItemSeconds = std::max(r.getFloat("Workshop", "fLogItemSeconds", s.workshopLogItemSeconds), 0.0f);
             s.workshopPlaceInRed = r.getBool("Workshop", "bPlaceInRed", s.workshopPlaceInRed);
             s.workshopPlaceInRedReasons = r.getString("Workshop", "sPlaceInRedReasons", s.workshopPlaceInRedReasons);

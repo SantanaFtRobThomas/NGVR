@@ -693,6 +693,32 @@ Smoothing, `sPointer=right`, `fLogItemSeconds=0` (every frame, about 7 ms), the 
 
 Not tried in a headset. Not run: a push refused by the game (its revalidation), the trigger held into the game's move mode.
 
+### More of FO4VR's workshop (`[Workshop] fSnapRadiusScale`, `fPickReach`, `bHaptics`, `bOffGripRaises`, `fMoveSpeed`, all off)
+
+The review's ranks 5 to 8, and a speed for the game's own move mode.
+
+- **Snap radius.** `fSnapRadiusScale`: the held item's `snapPointQueryRadius` (CommonLibF4's CurrentPlacementItemData +0x8C; the solver's only read, 0x14037f789, checked at first use) times the scale. The game sets it with each item, so a value NGVR didn't write is the game's. FO4VR's is 2.5. The Wall's is 48.
+- **Pick reach.** `fPickReach`: workshop mode's per-frame pick (2194909) calls two casts, 2195314 and 2195312, each with its own function-local 600 (4797560 and 4797565; each read at +0xCF, checked at load). Each is written once its thread-safe static's guard (4797561, 4797566) is set: 0 before, -1 while being set, then a negative epoch, as MSVC counts from INT_MIN. A first try that waited for a positive guard never wrote (wsp1), and covering only 2195312 missed the one that runs (wsp3): only 4797560's guard was ever set.
+- **Ticks.** `bHaptics`, `fHapticSeconds` 0.01, `fHapticStrength` 0.3, FO4VR's: a tick in the pointing hand when the pick's ref (the handle at 4797235, which 2194909 clears at 0x1403821c3) changes, which includes a new item from the menu; when the solver's snapped flag (0x1430f6ed0, set at 0x140380e75) rises; and on ItemPlacedEvent. At most one each 0.05 s. The placed sink is now always registered; it logs only with `bLog`.
+- **The game's move mode.** Accept held past 0.25 s (the trigger with `bTriggerAccepts`) is the game's own: its left-stick handler (0x140b2deb0) pushes, pulls and moves sideways, or with LB held raises and lowers. Its flag is 4797137 (0x1430f6ede: set by 2195143, read by the solver and the spot's check). `bOffGripRaises`: the other hand's grip is LB then. NGVR's left stick isn't turned to the head in that mode. `fMoveSpeed`: the left stick goes to NGVR, which calls the game's push and pull and its two offset steps (2195140, 2195141, each checked to read `fItemHoldDistantSpeed` as push and pull does) at that many units a second. The game's own step is 10 units a frame, about 1000 a second here.
+
+Runs, `wsq.sh` in Sanctuary as above:
+
+| Run | Settings | What was done | Result | Source |
+|---|---|---|---|---|
+| wsn2 | `bOffGripRaises=0` | trigger held from 19 s, left stick up 1 s | 366 to 747 away, the game's own move mode, at the build area's edge | measured |
+| wsn2 | | the left grip and the left stick up 1 s | height stays 49 | measured |
+| wsn1 | `bOffGripRaises=1` | the same | height 49 to 935 in 0.9 s | measured |
+| wsn3 | `bOffGripRaises=1`, `fMoveSpeed=200` | left stick up 1 s | 366 to 566 | measured |
+| wsn3 | | the left grip and the left stick up 1 s | height 7829 to 8018 | measured |
+| wss2 | `fSnapRadiusScale=1` (48) | a second wall swept in beside a placed one, the head 60 degrees right to 20 in 1-degree steps each 0.25 s | first snap at 46 degrees, held 275 units from where it snapped | measured |
+| wss1 | `fSnapRadiusScale=2.5` (120) | the same | first snap at 57 degrees, 345 units off | measured |
+| wsp2, wsp3 | `fPickReach` 0, and 1200 on 2195312 only | a wall placed 748 off, out of the menu, nothing held | pointing at nothing | measured |
+| wsp4 | `fPickReach=1200` | the same | "pointing at Wall, 748 from the player"; the still has it outlined with Select, Store, Scrap | measured |
+| wsn1, wss1, wsp4 | `bHaptics=1` | | ticks logged on the new wall, on placing, on the snap | measured (the fake headset's pulse does nothing) |
+
+Not tried in a headset: how the ticks feel, and whether 200 a second suits the move mode.
+
 ### The view held while the headset is off (`[VR] bHoldHeadWhenOff`, off)
 
 Play-test item 5: set down in the pause menu, the headset looked at the ceiling from 0.45 m under standing, and the body closed round the camera. OpenVR's activity level for the headset says whether it's worn ("user interaction" or its short timeout); every change is logged. With the setting on, the head keeps its last worn pose while it's off. `sFakeInput`'s `Ho1` and `Ho0` fake taking it off and putting it on (`shots/work/ho.sh`: off at 12 s, the head turned to the floor at 12.5, on again at 18).

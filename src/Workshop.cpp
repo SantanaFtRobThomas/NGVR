@@ -2,6 +2,7 @@
 #include "Config.h"
 #include "Camera.h"
 #include "Hands.h"
+#include "Headset.h"
 #include "MathLogic.h"
 #include "WorkshopLogic.h"
 
@@ -48,10 +49,30 @@ namespace ngvr::workshop
             return name && *name ? name : "(no name)";
         }
 
+        // ---- Ticks in the hand ([Workshop] bHaptics) ----
+        //
+        // FO4VR pulses its primary hand (0.01 s at 0.3, fWorkshopEditRumbleDuration and fWorkshopEditRumbleIntensity:VRInput) when the
+        // ref pointed at changes and at two places in its solver (0x1402170a0, 0x140202240 and 0x140202384 in 1.2.72). Here: what's
+        // pointed at changing, a snap and a placing. At most one each 0.05 s, so a sweep over many things isn't a buzz.
+        void Tick(const char* a_why)
+        {
+            const auto& s = GetSettings();
+            if (!s.workshopHaptics) return;
+            static auto s_next = std::chrono::steady_clock::time_point{};
+            const auto now = std::chrono::steady_clock::now();
+            if (now < s_next) return;
+            s_next = now + std::chrono::milliseconds(50);
+            const int hand = s.workshopPointerHand >= 0 ? s.workshopPointerHand : s.controlHand[0];
+            if (auto* headset = GetHeadset()) headset->Haptic(hand, s.workshopHapticSeconds, s.workshopHapticStrength);
+            if (s.workshopLog) REX::INFO("workshop: a tick in the {} hand, {} s at {}: {}", hand == 1 ? "right" : "left", s.workshopHapticSeconds, s.workshopHapticStrength, a_why);
+        }
+
         struct PlacedLog final : RE::BSTEventSink<RE::Workshop::ItemPlacedEvent>
         {
             RE::BSEventNotifyControl ProcessEvent(const RE::Workshop::ItemPlacedEvent& a_event, RE::BSTEventSource<RE::Workshop::ItemPlacedEvent>*) override
             {
+                Tick("placed");
+                if (!GetSettings().workshopLog) return RE::BSEventNotifyControl::kContinue;
                 auto* item = a_event.placedItem.get();
                 REX::INFO("workshop: placed {} ({:08X}, base {:08X}) at {:.0f} {:.0f} {:.0f}", NameOf(item), item ? item->GetFormID() : 0,
                     item && item->GetObjectReference() ? item->GetObjectReference()->GetFormID() : 0, item ? item->data.location.x : 0.0f,
@@ -302,15 +323,19 @@ namespace ngvr::workshop
         using PushPullFn = void(RE::Workshop::ContextData*, bool, float);
         RotateFn*    g_rotate = nullptr;
         PushPullFn*  g_pushPull = nullptr;
+        PushPullFn*  g_sideways = nullptr;   // 2195140, 0x140396e20: the move mode's sideways offset, its stick's x (0x140b2df38)
+        PushPullFn*  g_vertical = nullptr;   // 2195141, 0x140396e80: its height offset, the stick's y with LB held (0x140b2df4d)
+        std::atomic<float> g_moveX{ 0 }, g_moveY{ 0 };
+        std::atomic<bool>  g_moveUp{ false };
         const float* g_rotateDegrees = nullptr;   // fItemRotationSpeed:Workshop's value, as Rotate reads it
         const float* g_pushUnits = nullptr;       // fItemHoldDistantSpeed:Workshop's value, as push and pull reads it
         std::atomic<float> g_stickTurn{ 0 }, g_stickPush{ 0 };
 
-        // The rip-relative movss at a_at (F3 0F 10, ModRM 05 or 0D): the address it reads.
+        // The rip-relative movss at a_at (F3 0F 10, a ModRM of mod 0 and rm 5, into xmm0 to xmm7): the address it reads.
         const float* MovssTarget(std::uintptr_t a_at)
         {
             const auto* op = reinterpret_cast<const std::uint8_t*>(a_at);
-            if (op[0] != 0xF3 || op[1] != 0x0F || op[2] != 0x10 || (op[3] != 0x05 && op[3] != 0x0D)) return nullptr;
+            if (op[0] != 0xF3 || op[1] != 0x0F || op[2] != 0x10 || (op[3] & 0xC7) != 0x05) return nullptr;
             std::int32_t rel = 0;
             std::memcpy(&rel, op + 4, sizeof rel);
             return reinterpret_cast<const float*>(a_at + 8 + rel);
@@ -333,6 +358,13 @@ namespace ngvr::workshop
                 g_pushPull = reinterpret_cast<PushPullFn*>(push);
             else
                 REX::WARN("workshop: the game's push and pull isn't as expected at {:#x}; bStickPushPull does nothing", push);
+            // The move mode's other two steps read the same setting first thing, as push and pull does.
+            const auto side = REL::Relocation<std::uintptr_t>{ REL::ID{ 2195140 } }.address();
+            const auto up = REL::Relocation<std::uintptr_t>{ REL::ID{ 2195141 } }.address();
+            for (const auto [at, out] : { std::pair{ side, &g_sideways }, std::pair{ up, &g_vertical } }) {
+                if (g_pushUnits && std::memcmp(reinterpret_cast<const void*>(at), frame, sizeof frame) == 0 && MovssTarget(at + 4) == g_pushUnits) *out = reinterpret_cast<PushPullFn*>(at);
+                else REX::WARN("workshop: the game's move-mode step isn't as expected at {:#x}; fMoveSpeed does nothing", at);
+            }
         }
 
         // Once the game runs: each step's setting is the one it should be, by the name the Setting keeps 8 bytes past its value.
@@ -350,6 +382,34 @@ namespace ngvr::workshop
                 g_rotateDegrees ? *g_rotateDegrees : 0.0f, g_pushPull ? "found" : "not used", g_pushUnits ? *g_pushUnits : 0.0f);
             s_ok = 1;
             return true;
+        }
+
+        // [Workshop] fMoveSpeed: in the game's move mode, the left stick through the game's three steps at so many units a second, with its
+        // handler's signs (re/text.asm 0x140b2deee to 0x140b2df4d): y up further off, or up with LB; x right is the sideways step's dl 0.
+        void StepMove(float a_dt)
+        {
+            const auto& s = GetSettings();
+            const float x = g_moveX.load(), y = g_moveY.load();
+            const bool  up = g_moveUp.load();
+            static bool s_moving = false;
+            static double s_since = 0;
+            static float s_from = 0;
+            const bool moving = (x != 0 || y != 0) && s.workshopMoveSpeed > 0 && Adjusting() && g_contextCtor && StepsChecked() && g_pushPull && g_sideways && g_vertical;
+            const RE::NiPointer<RE::TESObjectREFR> item = moving || s_moving ? RE::Workshop::GetPlacementItem()->get() : RE::NiPointer<RE::TESObjectREFR>{};
+            if (moving && !s_moving) { s_since = NowSeconds(); s_from = item ? item->data.location.z : 0; if (s.workshopLog) REX::INFO("workshop: the move mode's stick at {} units a second", s.workshopMoveSpeed); }
+            if (!moving && s_moving && s.workshopLog) REX::INFO("workshop: the move mode's stick let go after {:.2f} s, the item's height {:.0f} to {:.0f}", NowSeconds() - s_since, s_from, item ? item->data.location.z : 0.0f);
+            s_moving = moving;
+            if (!moving) return;
+            alignas(16) std::byte raw[sizeof(RE::Workshop::ContextData)]{};
+            auto* context = reinterpret_cast<RE::Workshop::ContextData*>(raw);
+            HookedContext(context, RE::PlayerCharacter::GetSingleton());
+            const auto along = StepFor(y, s.workshopMoveSpeed, a_dt, *g_pushUnits, 0);
+            if (up) {
+                if (along.amount > 0) g_vertical(context, along.positive, along.amount);
+                return;
+            }
+            if (along.amount > 0) g_pushPull(context, along.positive, along.amount);
+            if (const auto side = StepFor(x, s.workshopMoveSpeed, a_dt, *g_pushUnits, 0); side.amount > 0) g_sideways(context, !side.positive, side.amount);
         }
 
         void StepStick(float a_dt)
@@ -388,6 +448,107 @@ namespace ngvr::workshop
             s_pushing = pushing;
         }
 
+        // ---- Pick reach ([Workshop] fPickReach) ----
+        //
+        // Workshop mode's per-frame pick for what to move or scrap (2194909, 0x1403820f0 in 1.11.240) calls two casts, 0x1403abf60 (Address
+        // Library 2195314) and 0x1403ab130 (2195312). Each casts as far as a function-local static of its own, 4797560 (0x1430f882c) and
+        // 4797565 (0x1430f8844), times 0.0142875 for Havok: each reads it at +0xCF, and its first run sets it to 600 (0x142483e54) under a
+        // thread-safe static's guard (4797561 and 4797566: 0 before, -1 while being set, then the epoch it was set in, which MSVC counts up
+        // from INT_MIN, so negative; the cast runs the set-up while the guard is above the thread's epoch). FO4VR's VR path takes
+        // fPrimaryWorkshopGrabDistance:VR (1200) instead. Written once a guard says it's set.
+        struct Reach
+        {
+            float*              value = nullptr;
+            const std::int32_t* guard = nullptr;
+            float               game = 0;   // the game's own, 600, before any change
+        };
+        Reach g_reaches[2];
+
+        void InstallReach()
+        {
+            if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) return;
+            constexpr std::uint64_t kIds[2][3]{ { 2195314, 4797560, 4797561 }, { 2195312, 4797565, 4797566 } };
+            for (int i = 0; i < 2; ++i) {
+                auto* value = REL::Relocation<float*>{ REL::ID{ kIds[i][1] } }.get();
+                const auto pick = REL::Relocation<std::uintptr_t>{ REL::ID{ kIds[i][0] } }.address();
+                if (MovssTarget(pick + 0xCF) != value) { REX::WARN("workshop: the pick at {:#x} doesn't read its reach at {:#x}; fPickReach leaves it", pick, reinterpret_cast<std::uintptr_t>(value)); continue; }
+                g_reaches[i] = { value, REL::Relocation<const std::int32_t*>{ REL::ID{ kIds[i][2] } }.get(), 0 };
+            }
+        }
+
+        void UpdateReach()
+        {
+            if (!g_inMode) return;
+            for (auto& r : g_reaches) {
+                if (!r.value || *r.guard == 0 || *r.guard == -1) continue;
+                if (r.game == 0) r.game = *r.value;
+                const float want = GetSettings().workshopPickReach > 0 ? GetSettings().workshopPickReach : r.game;
+                if (*r.value == want) continue;
+                REX::INFO("workshop: the pick at {:#x} reaches {:.0f} units, was {:.0f} ([Workshop] fPickReach)", reinterpret_cast<std::uintptr_t>(r.value), want, *r.value);
+                *r.value = want;
+            }
+        }
+
+        // ---- Snap radius ([Workshop] fSnapRadiusScale) ----
+        //
+        // CurrentPlacementItemData (CommonLibF4's ID, 4797261, 0x1430f7700 in 1.11.240) keeps the held item's snapPointQueryRadius at +0x8C,
+        // and the solver reads it there for its snap search (re/text.asm 0x14037f789, 0x1430f778c; its only read), each frame. FO4VR multiplies
+        // the same read by fWorkshopSnapRadiusMultiplier:VRInput (2.5). It's set with each item, so a value that isn't the one NGVR wrote is the
+        // game's own, and NGVR's is that times the scale.
+        void UpdateSnapRadius()
+        {
+            static int s_checked = -1;
+            if (s_checked < 0) {
+                if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) s_checked = 0;
+                else {
+                    const auto* field = &RE::Workshop::GetCurrentPlacementItemData()->snapPointQueryRadius;
+                    s_checked = MovssTarget(REL::Relocation<std::uintptr_t>{ REL::ID{ 2194908 } }.address() + 0x10E9) == field ? 1 : 0;
+                    if (!s_checked) REX::WARN("workshop: the solver doesn't read the snap radius where CommonLibF4 has it; fSnapRadiusScale does nothing");
+                }
+            }
+            if (s_checked != 1 || !g_inMode) return;
+            static float s_written = -1, s_base = 0;
+            float& radius = RE::Workshop::GetCurrentPlacementItemData()->snapPointQueryRadius;
+            if (radius != s_written) s_base = radius;
+            const float want = s_base * GetSettings().workshopSnapRadiusScale;
+            if (std::isfinite(want) && radius != want) {
+                if (GetSettings().workshopLog) REX::INFO("workshop: the snap search radius {:.1f}, the game's {:.1f}", want, s_base);
+                radius = want;
+            }
+            s_written = radius;
+        }
+
+        // ---- What's pointed at, and a snap: for bHaptics, and the log ----
+        //
+        // The pick for what to move or scrap (2194909, 0x1403820f0) keeps the ref it found as a handle at 4797235 (0x1430f7680), clearing it
+        // when that's gone (0x1403821c3). The solver sets 0x1430f6ed0 as it snaps, with the snap sound (0x140380e75), and clears it on its
+        // path with no snap (0x140380bea).
+        void WatchPointedAndSnap()
+        {
+            if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 } || !g_inMode) return;
+            static std::uint32_t s_pointed = 0;
+            static bool s_snapped = false;
+            const auto* pointed = REL::Relocation<RE::ObjectRefHandle*>{ REL::ID{ 4797235 } }.get();
+            const std::uint32_t now = *reinterpret_cast<const std::uint32_t*>(pointed);
+            if (now != s_pointed) {
+                s_pointed = now;
+                if (now) {
+                    if (GetSettings().workshopLog) {
+                        auto ref = pointed->get();
+                        auto* player = RE::PlayerCharacter::GetSingleton();
+                        const float far = ref && player ? ref->data.location.GetDistance(player->data.location) : -1.0f;
+                        REX::INFO("workshop: pointing at {} ({:08X}), {:.0f} from the player", ref ? NameOf(ref.get()) : "(gone)", ref ? ref->GetFormID() : 0, far);
+                    }
+                    Tick("pointing at another thing");
+                } else if (GetSettings().workshopLog) {
+                    REX::INFO("workshop: pointing at nothing");
+                }
+            }
+            const bool snapped = *reinterpret_cast<const std::uint8_t*>(REL::Offset{ 0x30f6ed0 }.address()) != 0;
+            if (snapped && !s_snapped) Tick("snapped");
+            s_snapped = snapped;
+        }
+
         double g_lastBudget = -1;
         bool g_menuSeen = false;
         float g_lastCount[4]{ -1, -1, -1, -1 };
@@ -400,15 +561,24 @@ namespace ngvr::workshop
         InstallPlaceInRed();
         InstallGroundSnap();
         InstallStickSteps();
+        InstallReach();
+    }
+
+    bool Adjusting()
+    {
+        // The game's move mode (Accept held past 0.25 s): 0x140396f20 (Address Library 2195143) sets it from dl, the solver and the spot's
+        // check read it (0x14037ebce, 0x1403a3c5f): Address Library 4797137, 0x1430f6ede in 1.11.240.
+        static const bool known = REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 };
+        return known && g_inMode && *REL::Relocation<const std::uint8_t*>{ REL::ID{ 4797137 } }.get() != 0;
     }
 
     void OnGameData()
     {
         static ModeLog mode;
         RE::Workshop::RegisterForWorkshopModeEvent(&mode);
-        if (!GetSettings().workshopLog) return;
-        static PlacedLog placed;
+        static PlacedLog placed;   // the log's, with bLog, and bHaptics' tick
         RE::Workshop::RegisterForItemPlaced(&placed);
+        if (!GetSettings().workshopLog) return;
         // UIUtils::PlayMenuSound (Address Library 2249707, 0x141086570 in 1.11.240; WorkshopMenu calls it with the sounds' names, re/text.asm
         // 0x140b2d6a3 to 0x140b2d7da) still holds the name in rcx at its first call, +0xD. Only for the log, and only on 1.11.240.
         if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
@@ -432,6 +602,13 @@ namespace ngvr::workshop
     void SetBrowseGripHeld(bool a_held) { g_browseGrip = a_held; }
     bool StickRotates() { return g_inMode && g_holding && GetSettings().workshopStickRotates && (!GetSettings().workshopStickBrowses || g_browseGrip); }
 
+    void SetMoveStick(float a_x, float a_y, bool a_up)
+    {
+        g_moveX = a_x;
+        g_moveY = a_y;
+        g_moveUp = a_up;
+    }
+
     void SetStick(float a_turn, float a_push)
     {
         g_stickTurn = a_turn;
@@ -453,6 +630,7 @@ namespace ngvr::workshop
             s_last = now;
             if (!g_inMode) { std::scoped_lock l(g_smoothMutex); g_smoother.Clear(); }
             StepStick(dt);
+            StepMove(dt);
         }
         // What's held to place, for [Workshop] bStickRotates (StickRotates, read by the input and the camera).
         {
@@ -502,6 +680,9 @@ namespace ngvr::workshop
                 }
             }
         }
+        UpdateReach();
+        UpdateSnapRadius();
+        WatchPointedAndSnap();
         if (!GetSettings().workshopLog) return;
         auto* ui = RE::UI::GetSingleton();
         static const RE::BSFixedString menuName(RE::WorkshopMenu::MENU_NAME);

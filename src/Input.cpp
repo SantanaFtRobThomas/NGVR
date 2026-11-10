@@ -159,6 +159,17 @@ namespace ngvr
                 actions::Hold(i, take && held && !blocked);
                 if (held && !take) press(bit);
             }
+            // [Workshop] bOffGripRaises: in the game's move mode the other hand's grip is the pad's LB, which makes the left stick raise and
+            // lower what's held (WorkshopMenu's stick handler, re/text.asm 0x140b2deee: +0x41B, set while LShoulder is held).
+            bool raising = false;
+            if (s.workshopOffGripRaises && workshop::Adjusting()) {
+                const int pointing = s.workshopPointerHand >= 0 ? s.workshopPointerHand : s.controlHand[0];
+                const bool grip = (a_f.hand[1 - pointing].buttons & kGrip) != 0;
+                static bool s_said = false;
+                if (grip != s_said) { REX::INFO("input: workshop move mode: the other grip {} LB", grip ? "presses" : "lets go of"); s_said = grip; }
+                if (grip) press(kLB);
+                raising = grip;
+            }
             // analogue triggers, if the mapping says trigger -> trigger and it isn't sent as an action
             if (PadFor(s.map[0], 0) == 0x20000 && !(s.sendActions && actions::Takes(0)) && s.controlHand[0] != acceptHand)
                 pad.bRightTrigger = swungNoTrigger || grab::OwnsTrigger(s.controlHand[0]) ? 0 : static_cast<std::uint8_t>(std::clamp(a_f.hand[s.controlHand[0]].trigger, 0.0f, 1.0f) * 255.0f);
@@ -171,6 +182,7 @@ namespace ngvr
             }
             if (blocked) {
                 workshop::SetStick(0, 0);
+                workshop::SetMoveStick(0, 0, false);
                 actions::Hold(actions::kFlickUp, false);
                 actions::Hold(actions::kFlickDown, false);
                 return XINPUT_GAMEPAD{};
@@ -187,8 +199,16 @@ namespace ngvr
             // The sticks by what each is for ([Input] sLeftStick, sRightStick).
             const auto move = input::StickWith(a_f, input::StickRole::Move);
             float moveX = AfterDeadzone(move.x), moveY = AfterDeadzone(move.y);
-            if (moveX != 0 || moveY != 0) TurnMoveStick(a_f, moveX, moveY);
+            if ((moveX != 0 || moveY != 0) && !workshop::Adjusting()) TurnMoveStick(a_f, moveX, moveY);   // the game's move mode takes it as it is
             pad.sThumbLX = ToAxis(moveX); pad.sThumbLY = ToAxis(moveY);
+            // [Workshop] fMoveSpeed: in the game's move mode the left stick goes to Workshop.cpp, which moves what's held at that speed, and
+            // not to the game, whose own step is 10 units a frame.
+            if (s.workshopMoveSpeed > 0 && workshop::Adjusting()) {
+                workshop::SetMoveStick(moveX, moveY, raising);
+                pad.sThumbLX = pad.sThumbLY = 0;
+            } else {
+                workshop::SetMoveStick(0, 0, false);
+            }
             const auto turn = input::StickWith(a_f, input::StickRole::Turn);
             // In play a flick of the turning stick up or down is a button, held while it is; in a menu that pauses the game its y is the
             // pad's, to scroll.

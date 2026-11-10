@@ -26,4 +26,9 @@ namespace ngvr::workshop
     // fRotateSpeed (or fRotateFineSpeed, with bRotateFine) isn't 0 and the game's rotate was found: Update turns what's held, not the
     // pad's triggers.
     bool TurnsByStep();
+    // The game's own move mode is on (Accept held past a quarter of a second, in workshop mode): the left stick moves what's held. Any thread.
+    bool Adjusting();
+    // With fMoveSpeed: the left stick in the game's move mode, after the dead zone (Input.cpp), and whether LB (bOffGripRaises) is held:
+    // Update moves what's held with the game's own steps at that speed.
+    void SetMoveStick(float a_x, float a_y, bool a_up);
 }
