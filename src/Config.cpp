@@ -489,6 +489,10 @@ namespace ngvr
             s.grabPullMostSpeed = r.getFloat("Grab", "fPullMostUnitsPerSecond", s.grabPullMostSpeed);
             s.grabPullSeconds = r.getFloat("Grab", "fPullSeconds", s.grabPullSeconds);
             s.grabPullArrive = r.getFloat("Grab", "fPullArriveUnits", s.grabPullArrive);
+            s.grabPullTimeByDistance = r.getBool("Grab", "bPullTimeByDistance", s.grabPullTimeByDistance);
+            s.grabPullTimeA = r.getFloat("Grab", "fPullTimeA", s.grabPullTimeA);
+            s.grabPullTimeB = r.getFloat("Grab", "fPullTimeB", s.grabPullTimeB);
+            s.grabPullTimeC = std::max(r.getFloat("Grab", "fPullTimeC", s.grabPullTimeC), 0.0f);
             s.grabPullMode = std::clamp(r.getInt("Grab", "iPullMode", s.grabPullMode), 1, 2);
             s.grabFlickSpeed = std::max(r.getFloat("Grab", "fFlickMetresPerSecond", s.grabFlickSpeed), 0.0f);
             s.grabFlickSeconds = std::clamp(r.getFloat("Grab", "fFlickSeconds", s.grabFlickSeconds), 0.02f, 0.3f);

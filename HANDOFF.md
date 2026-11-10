@@ -738,6 +738,21 @@ Runs, `wsq.sh` in Sanctuary; `sTimedCommands` for the saves, the load and StartW
 
 The first pair (wsc1, wsc2) left the game's workshop tutorial box open, which pauses the game; later runs answer it with A at 9 or 10 s. Not proven: a save in workshop mode, as the console's was refused. If the pause menu or an autosave makes one there, the PreSaveGame path puts the clock back for it.
 
+### HIGGS's pull time (`[Grab] bPullTimeByDistance`, off)
+
+The first of `docs/HIGGS.md`'s rows. A pull takes HIGGS's time for its distance, `fPullTimeA + fPullTimeB * e^(-fPullTimeC * metres)` (Hand::SetPulledDuration, constants 0.715619, -0.415619, 0.656256), instead of flying at `fPullMostUnitsPerSecond`: the top speed is the distance over that time, and an arc (`iPullMode=2`) is flown in it. Havok's metres are the distance, and the formula is in `src/HiggsLogic.h` (GPL-3.0-only, tested). With `bLog`, "grab: hand N pulls body B from D units, to take T s at up to S a second".
+
+`tools/t/gb.sh` with `REACH=10 Grab.fPullDegrees=45`, the grip at 12 s; the far pair stepped back 1.5 s first. The bears land at random, so the distances differ:
+
+| Run | Setting | Distance | Planned | Arrived | Source |
+|---|---|---|---|---|---|
+| gbh4 | 0 | 88 units | 0.18 s | 0.17 s | measured |
+| gbh7 | 1 | 91 units | 0.54 s | 0.50 s | measured |
+| gbh6 | 0 | 371 units | 0.74 s | 0.74 s | measured |
+| gbh5 | 1 | 260 units | 0.68 s | 0.67 s | measured |
+
+It arrives a little early because `fPullArriveUnits` (8) counts as there. The arc wasn't run; it uses the same time. gbh3 pointed at nothing.
+
 ### The view held while the headset is off (`[VR] bHoldHeadWhenOff`, off)
 
 Play-test item 5: set down in the pause menu, the headset looked at the ceiling from 0.45 m under standing, and the body closed round the camera. OpenVR's activity level for the headset says whether it's worn ("user interaction" or its short timeout); every change is logged. With the setting on, the head keeps its last worn pose while it's off. `sFakeInput`'s `Ho1` and `Ho0` fake taking it off and putting it on (`shots/work/ho.sh`: off at 12 s, the head turned to the floor at 12.5, on again at 18).

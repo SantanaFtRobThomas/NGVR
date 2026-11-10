@@ -381,6 +381,8 @@ namespace ngvr
         float       grabPullMostSpeed = 500;      // units a second
         float       grabPullSeconds = 2;          // and it's let go if it hasn't arrived by then
         float       grabPullArrive = 8;           // units from the palm counts as there
+        bool        grabPullTimeByDistance = false;   // HIGGS's pull time from the distance (HiggsLogic.h PullSeconds), not a top speed
+        float       grabPullTimeA = 0.715619f, grabPullTimeB = -0.415619f, grabPullTimeC = 0.656256f;   // its A + B e^(-C metres)
         int         grabPullMode = 1;             // 1: the pointed thing comes at the press; 2: the press locks it and a flick toward you pulls it
         float       grabFlickSpeed = 1.2f;        // metres a second toward the head, for mode 2
         float       grabFlickSeconds = 0.1f;      // over this long

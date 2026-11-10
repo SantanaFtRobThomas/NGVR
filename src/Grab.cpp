@@ -11,6 +11,7 @@
 #include "GrabLogic.h"
 #include "Hands.h"
 #include "HeldPoseLogic.h"
+#include "HiggsLogic.h"
 #include "Highlight.h"
 #include "Headset.h"
 #include "Rays.h"
@@ -268,6 +269,7 @@ namespace ngvr::grab
             m::Mat3             presentFrom, presentTo;
             m::Vec3             palmAt;          // where its centre of mass is brought, in the hand, in Havok's metres; bPullSeats moves it off the palm
             float               pullFor = 0, pullSeconds = 0;
+            float               pullSpeed = 0;   // the pull's top speed, Havok's metres a second (bPullTimeByDistance sets it from the time)
             // [Grab] bSavedHolds: its base form's key and name, and the way over to its saved hold, from easeFrom to easeTo in the hand.
             std::string         key, name;
             bool                easing = false;
@@ -812,18 +814,26 @@ namespace ngvr::grab
                 const m::Vec3 inside = m::Mul(m::Transpose(thing.r), m::Sub(CentreOf(motion), thing.t));
                 held.palmAt = { s.grabPalm * kHavokPerUnit, 0, 0 };
                 held.inHand = ArrivingAt(held.inHand, inside, held.palmAt);
+                // How far it comes, in Havok's metres; with [Grab] bPullTimeByDistance, HIGGS's time for that, and the top speed that flies it
+                // in that time (along the arc, its length over the time).
+                const float span = m::Length(m::Sub(HeldAt(InHavok(a_hand), held.inHand).t, thing.t));
+                const float timed = s.grabPullTimeByDistance ? std::max(higgs::PullSeconds(span, s.grabPullTimeA, s.grabPullTimeB, s.grabPullTimeC), 0.05f) : 0.0f;
+                held.pullSpeed = s.grabPullMostSpeed * kHavokPerUnit;
                 if (a_arc) {
-                    const float distance = m::Length(m::Sub(HeldAt(InHavok(a_hand), held.inHand).t, thing.t));
                     held.arc = true;
                     held.arcFrom = thing.t;
-                    held.arcHeight = s.grabPullArc * distance;
-                    held.arcSeconds = ArcSeconds(distance, held.arcHeight, s.grabPullMostSpeed * kHavokPerUnit);
+                    held.arcHeight = s.grabPullArc * span;
+                    held.arcSeconds = timed > 0 ? timed : ArcSeconds(span, held.arcHeight, held.pullSpeed);
+                    if (timed > 0) held.pullSpeed = ArcSeconds(span, held.arcHeight, 1.0f) / timed;
                     held.pullLeft += held.arcSeconds;   // the timeout counts from when the arc is flown
+                } else if (timed > 0) {
+                    held.pullSpeed = span / timed;
                 }
+                held.pullSeconds = held.arc ? held.arcSeconds : span / std::max(held.pullSpeed, 1e-3f);
+                if (s.grabLog) REX::INFO("grab: hand {} pulls body {} from {:.0f} units, to take {:.2f} s at up to {:.0f} a second{}", a_side, held.body, span / kHavokPerUnit, held.pullSeconds,
+                    held.pullSpeed / kHavokPerUnit, timed > 0 ? " (bPullTimeByDistance)" : "");
                 // Its long side, from its base form's bounds turned as its model is in the world, then into the body's own axes.
                 held.inside = inside;
-                const float span = m::Length(m::Sub(HeldAt(InHavok(a_hand), held.inHand).t, thing.t));
-                held.pullSeconds = held.arc ? held.arcSeconds : span / std::max(s.grabPullMostSpeed * kHavokPerUnit, 1e-3f);
                 auto* const base = a_what.ref->GetObjectReference();
                 auto* const model = a_what.ref->Get3D();
                 if (base && model) {
@@ -1048,7 +1058,7 @@ namespace ngvr::grab
             held.recent.Push(a_now, centre);
             // Heavy things lag: less of the top speed, and less of the turn each frame. A pull keeps its own speed, or a heavy one would run out of time.
             const float share = held.pulling ? 1.0f : HeavyShare(MassOf(MotionOf(a_world, body)), s.grabLightKg, s.grabHeavyLeast);
-            auto v = Servo(centre, now, target, std::max(a_dt, 1e-3f), (held.pulling ? s.grabPullMostSpeed * (arcing ? 2.0f : 1.0f) : s.grabMostSpeed * share) * kHavokPerUnit);
+            auto v = Servo(centre, now, target, std::max(a_dt, 1e-3f), held.pulling ? held.pullSpeed * (arcing ? 2.0f : 1.0f) : s.grabMostSpeed * share * kHavokPerUnit);
             v.angular = m::Scale(v.angular, share);
             held.spin = v.angular;
             a_world->ActivateBody(IdOf(held.body));
@@ -1060,7 +1070,7 @@ namespace ngvr::grab
                     const bool modelSeen = BoxOf(ref.get(), model);
                     REX::INFO("grab: hand {} wants ({:.1f} {:.1f} {:.1f}), body at ({:.1f} {:.1f} {:.1f}), {:.2f} units off at up to {:.0f} a second, ref at ({:.1f} {:.1f} {:.1f}){}{}", a_side,
                         wanted.t.x / kHavokPerUnit, wanted.t.y / kHavokPerUnit, wanted.t.z / kHavokPerUnit, now.t.x / kHavokPerUnit, now.t.y / kHavokPerUnit, now.t.z / kHavokPerUnit, distance,
-                        held.pulling ? s.grabPullMostSpeed : s.grabMostSpeed * share,
+                        held.pulling ? held.pullSpeed / kHavokPerUnit : s.grabMostSpeed * share,
                         ref->data.location.x, ref->data.location.y, ref->data.location.z,
                         held.hasLong ? std::format(", its long side {:.1f} degrees off the grip line", OffLine(m::Mul(now.r, held.longSide), m::Mul(InHavok(a_hand).r, GripLine(a_side, s.grabPresentTilt)))) : std::string{},
                         modelSeen ? std::format(", its bounds' middle at ({:.1f} {:.1f} {:.1f})", model.middle.x, model.middle.y, model.middle.z) : std::string{});

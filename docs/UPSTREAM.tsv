@@ -1,4 +1,4 @@
-# What NGVR took from FRIK, ROCK and PAPER, and from which commit. tools/upstream.sh reads this: it fetches each project into refs/NAME
+# What NGVR took from FRIK, ROCK, PAPER, CF and HIGGS, and from which commit. tools/upstream.sh reads this: it fetches each project into refs/NAME
 # and shows what changed upstream in these paths since the commit recorded here. After taking an upstream change, update the commit.
 # kind: code (ported, the file carries the upstream notice), data (copied), idea (written fresh from the design, no code).
 # Columns, tab separated: NGVR file	upstream	upstream path	commit	kind	what
@@ -29,3 +29,4 @@ src/BipodLogic.h	rock	src/physics-interaction/weapon/WeaponSurfaceSupport.h	bd9c
 src/Hands.cpp	rock	src/physics-interaction/weapon/WeaponSurfaceSupport.cpp	bd9c3ca	idea	[Physics] bBipod: the right stick click latches and lets go, reserved while touching; here rays down from the barrel, not its collision body
 src/Hands.cpp	rock	src/physics-interaction/weapon/recoil/RecoilProfiles.h	bd9c3ca	idea	[Physics] bBipod: a tenth of the kick while it rests (kBipod)
 src/Highlight.cpp	rock	src/physics-interaction/hand/VatsSelectionHighlight.cpp	bd9c3ca	code	[Grab] bHighlight: the VatsEffectTarget in the game's target list, enable(false, true), the override colour saved and put back while still ours; addresses re-found for 1.11.240; stopping leaves the game's targets in
+src/HiggsLogic.h	higgs	src/hand.cpp	93bf67b	code	Hand::SetPulledDuration and pullDurationA/B/C (include/config.h): a pull's time from its distance, [Grab] bPullTimeByDistance
