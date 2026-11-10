@@ -477,6 +477,11 @@ namespace ngvr
             s.grabMostSpeed = r.getFloat("Grab", "fMostUnitsPerSecond", s.grabMostSpeed);
             s.grabLightKg = r.getFloat("Grab", "fLightKg", s.grabLightKg);
             s.grabHeavyLeast = r.getFloat("Grab", "fHeavyLeast", s.grabHeavyLeast);
+            s.grabHeavySlows = r.getBool("Grab", "bHeavySlows", s.grabHeavySlows);
+            s.grabSlowPerKg = std::max(r.getFloat("Grab", "fHeavySlowPercentPerKg", s.grabSlowPerKg), 0.0f);
+            s.grabSlowExponent = std::clamp(r.getFloat("Grab", "fHeavySlowExponent", s.grabSlowExponent), 0.0f, 4.0f);
+            s.grabSlowMost = std::clamp(r.getFloat("Grab", "fHeavySlowMostPercent", s.grabSlowMost), 0.0f, 95.0f);
+            s.grabSlowFade = std::max(r.getFloat("Grab", "fHeavySlowFadeSeconds", s.grabSlowFade), 0.0f);
             s.grabThrowSeconds = r.getFloat("Grab", "fThrowSeconds", s.grabThrowSeconds);
             s.grabThrowScale = r.getFloat("Grab", "fThrowScale", s.grabThrowScale);
             s.grabThrowMost = r.getFloat("Grab", "fThrowMostUnitsPerSecond", s.grabThrowMost);

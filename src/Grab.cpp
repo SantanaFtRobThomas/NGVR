@@ -485,9 +485,94 @@ namespace ngvr::grab
             m::Vec3              pivot;              // the held point, in the limb's own frame, Havok's metres
             float                tooFarFor = 0;
             int                  said = 0;
+            float                kg = 0;             // the whole body's, every part that can move, for bHeavySlows
             bool Any() const { return constraint != 0x7FFFFFFF || anchor.Valid(); }
         };
         Drag g_drag[2];
+
+        // [Grab] bHeavySlows: the player's speed cut by what's held. HIGGS (UpdateSpeedReduction, ModSpeedMult) and ROCK
+        // (applyPlayerSpeedReduction, for FO4) do it the same way: a temporary modifier on SpeedMult, then the carry weight nudged up and back
+        // so the game takes the new speed. `applied` is what's on the player now, so each change is the difference and is undone exactly.
+        // Neither takes it off for a save; here PreSaveGame and PreLoadGame do. Under g_mutex.
+        struct Slow
+        {
+            float applied = 0;      // percent on the player now
+            float start = 0;        // the cut when the last thing was let go, fading from there
+            float since = 0;        // seconds since then
+            float kg = 0;           // held last frame
+            float saidAt = -1;      // when the log last said it
+            bool  saving = false;   // PreSaveGame to PostSaveGame: none on the player
+        };
+        Slow g_slow;
+
+        float SpeedMultOf(RE::PlayerCharacter* a_me)
+        {
+            auto* const avs = RE::ActorValue::GetSingleton();
+            return a_me && avs && avs->speedMult ? a_me->GetActorValue(*avs->speedMult) : -1;
+        }
+
+        // a_why for the log, or empty for none.
+        void SetSlow(float a_percent, const std::string& a_why)
+        {
+            if (std::fabs(a_percent - g_slow.applied) <= 0.001f && (a_percent > 0 || g_slow.applied <= 0)) return;
+            auto* const me = RE::PlayerCharacter::GetSingleton();
+            auto* const avs = RE::ActorValue::GetSingleton();
+            if (!me || !avs || !avs->speedMult || !avs->carryWeight) return;
+            const float before = SpeedMultOf(me);
+            me->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kTemporary, *avs->speedMult, g_slow.applied - a_percent);
+            me->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kTemporary, *avs->carryWeight, 0.1f);
+            me->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kTemporary, *avs->carryWeight, -0.1f);
+            if (!a_why.empty())
+                REX::INFO("grab: speed cut {:.1f} % to {:.1f} % ({}): SpeedMult {:.1f} to {:.1f}", g_slow.applied, a_percent, a_why, before, SpeedMultOf(me));
+            g_slow.applied = a_percent;
+        }
+
+        // Each frame: what both hands hold, a thing in both hands or a body dragged by both counted once, and the cut from it.
+        void UpdateSlow(RE::hknpBSWorld* a_world, float a_now, float a_dt)
+        {
+            const auto& s = GetSettings();
+            float kg = 0;
+            if (s.grabHeavySlows) {
+                RE::TESObjectREFR* dragged[2]{};
+                std::uint32_t      held[2]{ kNoBody, kNoBody };
+                for (int side = 0; side < 2; ++side) {
+                    if (const auto& drag = g_drag[side]; drag.Any()) {
+                        const auto ref = drag.ref.get();
+                        dragged[side] = ref.get();
+                        if (ref && !(side == 1 && dragged[0] == dragged[1])) kg += drag.kg;
+                        continue;
+                    }
+                    const auto& h = g_held[side];
+                    if (!h.Any() || h.pulling || h.body == kNoBody) continue;
+                    held[side] = h.body;
+                    if (side == 1 && held[0] == held[1]) continue;
+                    const float mass = MassOf(MotionOf(a_world, *BodyOf(a_world, h.body)));
+                    if (mass < 1e8f) kg += mass;
+                }
+            }
+            const float holding = higgs::HeavySlowPercent(kg, s.grabSlowPerKg, s.grabSlowExponent, s.grabSlowMost);
+            float target = holding;
+            if (holding > 0) {
+                g_slow.start = holding;
+                g_slow.since = 0;
+            } else if (g_slow.start > 0) {
+                g_slow.since += a_dt;
+                target = higgs::FadedSlow(g_slow.start, g_slow.since, s.grabSlowFade);
+                if (target <= 0) g_slow.start = 0;
+            }
+            const bool newKg = std::fabs(kg - g_slow.kg) > 0.05f;
+            g_slow.kg = kg;
+            if (g_slow.saving) return;
+            // Every quarter of a percent, so a fade isn't a change each frame; all the way to none, and back on after a save.
+            if (!newKg && (target > 0) == (g_slow.applied > 0) && std::fabs(target - g_slow.applied) < 0.25f) return;
+            std::string why;
+            if (newKg) why = std::format("holding {:.1f} kg", kg);
+            else if (target <= 0) why = "faded";
+            else if (g_slow.applied <= 0) why = "back after the save";
+            else if (s.grabLog && a_now - g_slow.saidAt >= 1) why = std::format("fading, {:.1f} s since let go", g_slow.since);
+            if (!why.empty()) g_slow.saidAt = a_now;
+            SetSlow(target, why);
+        }
 
         // The constraint goes before its data or the anchor does. a_world is the one they're in, which g_world keeps alive.
         void LetLimb(RE::hknpWorld* a_world, int a_side, const std::string& a_why)
@@ -580,9 +665,14 @@ namespace ngvr::grab
             drag.ref = a_what.ref->GetHandle();
             drag.body = a_what.body;
             drag.shape = body.m_shape;
+            drag.kg = 0;
+            ForEachBodyOf(a_world, a_what.ref->Get3D(), 64, [&](std::uint32_t a_id, RE::NiAVObject*) {
+                const float mass = MassOf(MotionOf(a_world, *BodyOf(a_world, a_id)));
+                if (mass < 1e8f) drag.kg += mass;
+            });
             a_world->ActivateBody(IdOf(a_what.body));
-            REX::INFO("grab: hand {} holds body {} ({}) of the dead {:08X} by constraint {} from anchor {}: {:.1f} kg, held {:.1f} units from its centre, {:.1f} from the palm", a_side, a_what.body,
-                a_what.part, a_what.ref->GetFormID(), drag.constraint, drag.anchor.id, MassOf(MotionOf(a_world, body)), m::Length(m::Sub(point, centre)) / kHavokPerUnit, m::Length(m::Sub(point, palm)) / kHavokPerUnit);
+            REX::INFO("grab: hand {} holds body {} ({}) of the dead {:08X} by constraint {} from anchor {}: {:.1f} kg of {:.1f}, held {:.1f} units from its centre, {:.1f} from the palm", a_side, a_what.body,
+                a_what.part, a_what.ref->GetFormID(), drag.constraint, drag.anchor.id, MassOf(MotionOf(a_world, body)), drag.kg, m::Length(m::Sub(point, centre)) / kHavokPerUnit, m::Length(m::Sub(point, palm)) / kHavokPerUnit);
             if (s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(a_side, s.grabHapticSeconds, s.grabHapticStrength);
             return true;
         }
@@ -1314,6 +1404,21 @@ namespace ngvr::grab
         g_loading = true;
         ForgetAll();
         g_world = nullptr;
+        SetSlow(0, g_slow.applied > 0 ? "a game's loading" : "");   // off the player as it is, whatever the load does with it
+        g_slow = {};
+    }
+
+    void OnSaving(bool a_starting)
+    {
+        std::scoped_lock lock(g_mutex);
+        if (a_starting) SetSlow(0, g_slow.applied > 0 ? "the game's saving" : "");
+        g_slow.saving = a_starting;   // after, the next frame puts it back
+    }
+
+    void OnNewGame()
+    {
+        std::scoped_lock lock(g_mutex);
+        g_slow = {};   // a new player, with none on it
     }
 
     void OnLoadDone()
@@ -1325,7 +1430,12 @@ namespace ngvr::grab
     void Update()
     {
         const auto& s = GetSettings();
-        if (!s.grabEnabled || !s.physicsEnabled) { highlight::DropAll(); return; }
+        if (!s.grabEnabled || !s.physicsEnabled) {
+            highlight::DropAll();
+            std::scoped_lock lock(g_mutex);
+            if (!g_loading && !g_slow.saving) SetSlow(0, g_slow.applied > 0 ? "grabbing's off" : "");
+            return;
+        }
         std::scoped_lock lock(g_mutex);
         if (g_loading) return;
         auto* const me = RE::PlayerCharacter::GetSingleton();
@@ -1595,6 +1705,7 @@ namespace ngvr::grab
             REX::INFO("grab: hand {} lost the thing whose hold was being adjusted", g_adjust.side);
             g_adjust.active = false;
         }
+        UpdateSlow(world, now, dt);
     }
 }
 

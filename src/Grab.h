@@ -41,4 +41,9 @@ namespace ngvr::grab
     // A load empties the worlds behind our back, so nothing is held across one.
     void OnLoadStarting();
     void OnLoadDone();
+
+    // [Grab] bHeavySlows: the player's speed cut is taken off from PreSaveGame (true) to PostSaveGame (false), so no save keeps it, and
+    // forgotten for a new game's player. On the main thread.
+    void OnSaving(bool a_starting);
+    void OnNewGame();
 }

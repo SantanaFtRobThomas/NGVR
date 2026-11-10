@@ -8,7 +8,10 @@
 //
 // What's here, and where it is in HIGGS:
 //   PullSeconds: src/hand.cpp Hand::SetPulledDuration, and its constants pullDurationA/B/C in include/config.h.
+//   HeavySlowPercent, FadedSlow: src/main.cpp UpdateSpeedReduction, and slowMovementMassProportion/MassExponent/MaxReduction/FadeOutTime
+//   in include/config.h.
 
+#include <algorithm>
 #include <cmath>
 
 namespace ngvr::higgs
@@ -18,5 +21,20 @@ namespace ngvr::higgs
     inline float PullSeconds(float a_metres, float a_a, float a_b, float a_c)
     {
         return a_a + a_b * std::exp(-a_c * a_metres);
+    }
+
+    // How much slower a_kg held makes you, in percent of your speed: a_perKg * a_kg^a_exponent, up to a_most. HIGGS's own are 0.675, 1 and
+    // 75, so 10 kg is 6.75 % and 111 kg or more is 75 %.
+    inline float HeavySlowPercent(float a_kg, float a_perKg, float a_exponent, float a_most)
+    {
+        if (!(a_kg > 0)) return 0;
+        return std::min(a_most, std::pow(a_kg, a_exponent) * a_perKg);
+    }
+
+    // Once nothing's held, the slowing a_start fades to nothing in a straight line over a_fade seconds (HIGGS's 5).
+    inline float FadedSlow(float a_start, float a_elapsed, float a_fade)
+    {
+        if (!(a_fade > 0) || a_elapsed >= a_fade) return 0;
+        return a_start * (1 - std::max(a_elapsed, 0.0f) / a_fade);
     }
 }

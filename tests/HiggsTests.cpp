@@ -26,6 +26,20 @@ int main()
             last = t;
         }
     }
+    {   // HIGGS's slowing: 0.675 % a kg, up to 75 %; nothing for nothing held.
+        CHECK(Near(HeavySlowPercent(10, 0.675f, 1, 75), 6.75f));
+        CHECK(Near(HeavySlowPercent(100, 0.675f, 1, 75), 67.5f));
+        CHECK(Near(HeavySlowPercent(200, 0.675f, 1, 75), 75));
+        CHECK(HeavySlowPercent(0, 0.675f, 1, 75) == 0);
+        CHECK(HeavySlowPercent(-3, 0.675f, 1, 75) == 0);
+        CHECK(Near(HeavySlowPercent(4, 1, 0.5f, 75), 2));
+        // The fade: all of it at first, 60 % after 2 s of 5, none from 5 s on, none with no fade time.
+        CHECK(Near(FadedSlow(50, 0, 5), 50));
+        CHECK(Near(FadedSlow(50, 2, 5), 30));
+        CHECK(FadedSlow(50, 5, 5) == 0);
+        CHECK(FadedSlow(50, 9, 5) == 0);
+        CHECK(FadedSlow(50, 1, 0) == 0);
+    }
     std::printf("HiggsTests: all passed\n");
     return 0;
 }

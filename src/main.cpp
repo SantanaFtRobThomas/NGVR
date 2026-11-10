@@ -123,10 +123,12 @@ namespace
         case F4SE::MessagingInterface::kPreSaveGame:
             REX::INFO("message: PreSaveGame");
             ngvr::workshop::OnSaving(true);
+            ngvr::grab::OnSaving(true);
             break;
         case F4SE::MessagingInterface::kPostSaveGame:
             REX::INFO("message: PostSaveGame");
             ngvr::workshop::OnSaving(false);
+            ngvr::grab::OnSaving(false);
             break;
         case F4SE::MessagingInterface::kPreLoadGame:
             REX::INFO("message: PreLoadGame");
@@ -148,6 +150,7 @@ namespace
         case F4SE::MessagingInterface::kNewGame:
             REX::INFO("message: NewGame");
             ngvr::g_gameLoading = false;
+            ngvr::grab::OnNewGame();
             ngvr::physics::OnLoadDone();
             ngvr::grab::OnLoadDone();
             ngvr::reload::OnLoadDone();

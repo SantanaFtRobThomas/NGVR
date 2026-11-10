@@ -773,6 +773,34 @@ The game's functions, each checked by its bytes before it's called (`src/Physics
 
 The still at 18 s in drg3 shows the brahmin lifted by its tail in front of the player. Not run: a human body, the default `fReachUnits` (14) with a hand reaching down, a body shot or unloaded while held. HIGGS's motors cap the force at 2500; a ball and socket has no cap, so a body snagged on something pulls as hard as the solver allows until `fBodyBreakUnits` lets go.
 
+### What's held slows the player, HIGGS's way (`[Grab] bHeavySlows`, off)
+
+Row 5 of `docs/HIGGS.md`. Each frame the mass in both hands is summed: a loose thing's body, or every part of a dragged body (`bBodies`), a thing in both hands counted once, a pull in flight not at all. The cut is `fHeavySlowPercentPerKg` × kg^`fHeavySlowExponent` percent, up to `fHeavySlowMostPercent` (HIGGS's 0.675, 1 and 75), and once nothing's held it fades in a straight line over `fHeavySlowFadeSeconds` (5). It's put on the player as HIGGS and ROCK both do it: a temporary modifier on SpeedMult, then the carry weight nudged up 0.1 and back so the game takes the new speed. Every change is the difference from what's on the player, so it comes off exactly. The formulas are in `src/HiggsLogic.h` (tested). Neither HIGGS nor ROCK takes it off for a save; here PreSaveGame takes it off and the next frame after PostSaveGame puts it back, PreLoadGame takes it off and forgets it, and a new game forgets it. HIGGS also shortens jumps by up to 65 %; that needs a jump hook FO4 hasn't been searched for, so jumps are untouched.
+
+A whole body counts, as HIGGS counts every body joined to the one held: a brahmin is 102 to 150 kg, so dragging one is at the 75 % cap.
+
+`shots/work/drag.sh` with `REACH=150` (the brahmin falls at random, and a press that takes nothing goes to the game, which changes the player's walk: hs2, hs3 and hs4 caught nothing and walked at 210 to 234 a second, so they aren't the baseline). The walks are with `LY-1` at 16 to 18 s, holding, and 22 to 24 s, let go at 20. Steps a second from `shots/work/walkper.py` (the watch lines' player position):
+
+| Run | Setting | Fade | Walk 1, holding | Walk 2, 2 to 4 s after letting go | Walk 2 expected | Source |
+|---|---|---|---|---|---|---|
+| hs7 | 0 | | 341 to 363 | 346 to 355 | | measured |
+| hs5 | 1 | 0 s | 89 to 93 | 346 to 355 | as hs7 | measured |
+| hs1 | 1 | 5 s | 87 to 93 | 235 to 272 | 190 to 300 | measured |
+| hs6 | 1 | 30 s | 88 to 94 | 117 to 118 | about 120 | measured |
+
+Walk 1 is 26 % of hs7's, for a 75 % cut. The log has SpeedMult as the game reads it: 100 to 25 on the grab, back to 100 five seconds after letting go (hs1).
+
+Saves: hs17 saves with `sTimedCommands` at 17 s, mid-drag with the cut at 75 %, and loads that save at 27 s. The fake input replays from the start after a load, so the drag is done again on the loaded game.
+
+| When | SpeedMult | Walk, units a second | Source |
+|---|---|---|---|
+| Dragging, before the save | 25 | 89 to 127 | measured |
+| PreSaveGame to PostSaveGame | 100 | | read back in the log |
+| 3 s after the load, nothing held | 100 (`player.getav speedmult`) | | measured |
+| The drag again on the loaded game | 100 to 25 | 69 to 93 | measured |
+
+A save that kept the cut would have loaded at 25, and the second drag would have stacked another 75 % and stopped the walk. In-game `load` from the console prints "ERR: Could not load savefile" and puts up a message box either way; the load goes ahead once the box is accepted (an A press 2 s after, `29:R1`). hs11 to hs15 didn't press it, hs16's player stood still the whole run (the brahmin fell against them), and a save made in one session can't be loaded by name in another, whose new game is a different character (hs9, hs10). The test saves were deleted.
+
 ### The view held while the headset is off (`[VR] bHoldHeadWhenOff`, off)
 
 Play-test item 5: set down in the pause menu, the headset looked at the ceiling from 0.45 m under standing, and the body closed round the camera. OpenVR's activity level for the headset says whether it's worn ("user interaction" or its short timeout); every change is logged. With the setting on, the head keeps its last worn pose while it's off. `sFakeInput`'s `Ho1` and `Ho0` fake taking it off and putting it on (`shots/work/ho.sh`: off at 12 s, the head turned to the floor at 12.5, on again at 18).

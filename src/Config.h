@@ -369,6 +369,11 @@ namespace ngvr
         float       grabMostSpeed = 1000;         // units a second, at most
         float       grabLightKg = 10;             // heavier than this follows the hand slower, in proportion
         float       grabHeavyLeast = 0.25f;       // but never slower than this share of the top speed
+        bool        grabHeavySlows = false;       // what's held slows the player, HIGGS's way
+        float       grabSlowPerKg = 0.675f;       // percent of the player's speed for each kg
+        float       grabSlowExponent = 1;         // the kg raised to this first
+        float       grabSlowMost = 75;            // percent, at most
+        float       grabSlowFade = 5;             // seconds it fades over once nothing's held
         float       grabThrowSeconds = 0.1f;      // the throw is the average velocity over this long
         float       grabThrowScale = 1;
         float       grabThrowMost = 1400;         // units a second
