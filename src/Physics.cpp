@@ -10,6 +10,9 @@
 #include "Hands.h"
 #include "PhysicsLogic.h"
 
+#include <cstddef>
+#include <cstring>
+
 namespace ngvr::physics
 {
     namespace
@@ -285,5 +288,179 @@ namespace ngvr::physics
                 REX::INFO("physics: weapon: body {} at ({:.1f} {:.1f} {:.1f}), filter {:#x}", weapon.id, frame.t.x, frame.t.y, frame.t.z, weapon.filter);
             }
         }
+    }
+}
+
+namespace ngvr::physics
+{
+    Anchor MakeAnchor(RE::hknpBSWorld* a_world, const hands::Xform& a_at)
+    {
+        const auto& s = GetSettings();
+        const Body made = CreateCapsule(a_world, a_at, { 0, 0, 0 }, { 0.5f, 0, 0 }, 1.0f, (1u << 14) | static_cast<std::uint32_t>(s.physicsLayer));
+        Anchor out;
+        out.id = made.id;
+        out.shape = made.shape;
+        out.filter = made.filter;
+        return out;
+    }
+
+    bool AnchorStillOurs(RE::hknpWorld* a_world, const Anchor& a_anchor)
+    {
+        return a_anchor.Valid() && StillOurs(a_world, Body{ a_anchor.id, a_anchor.shape, a_anchor.filter });
+    }
+
+    void DriveAnchor(RE::hknpBSWorld* a_world, const Anchor& a_anchor, const hands::Xform& a_to, float a_dt)
+    {
+        if (AnchorStillOurs(a_world, a_anchor)) Drive(a_world, Body{ a_anchor.id, a_anchor.shape, a_anchor.filter }, a_to, a_dt);
+    }
+
+    void DropAnchor(RE::hknpWorld* a_world, Anchor& a_anchor)
+    {
+        Body body{ a_anchor.id, a_anchor.shape, a_anchor.filter };
+        ForgetBody(a_world, body);
+        a_anchor = {};
+    }
+
+    namespace
+    {
+        // hknpWorld::createConstraint (2255691, 0x141269ae0) and destroyConstraints (2255692, 0x141269c80). Read in re/text.asm: the first takes
+        // (world, id out, const hknpConstraintCinfo&), gives the constraint a slot of 0x38 and fires the world's constraintCreated signal
+        // (world +0x4B0 +0xA0, CommonLibF4's hknpWorldSignals) at +0xB6; its assert names hknpworld.cpp, "Unsupported constraint type.
+        // Disabling the constraint.". The second takes (world, ids, count) and fires constraintDestroyed (+0x558) at +0x94. Each is checked
+        // here by those instructions' bytes before it's called.
+        // The cinfo, as the slot's set-up (0x1413ca4c0) reads it: the data at +0, body A at +8, body B at +0xC, flags at +0x10.
+        struct ConstraintCinfo
+        {
+            void*         data = nullptr;
+            std::uint32_t bodyA = 0x7FFFFFFF;
+            std::uint32_t bodyB = 0x7FFFFFFF;
+            std::uint8_t  flags = 0;
+            std::uint8_t  pad[15]{};
+        };
+        static_assert(offsetof(ConstraintCinfo, bodyB) == 0xC && offsetof(ConstraintCinfo, flags) == 0x10);
+
+        bool BytesAt(std::uintptr_t a_at, std::initializer_list<std::uint8_t> a_bytes)
+        {
+            std::size_t i = 0;
+            for (const auto b : a_bytes)
+                if (reinterpret_cast<const std::uint8_t*>(a_at)[i++] != b) return false;
+            return true;
+        }
+
+        using Create_t = std::uint32_t* (*)(RE::hknpWorld*, std::uint32_t*, const ConstraintCinfo*);
+        using Destroy_t = void (*)(RE::hknpWorld*, const std::uint32_t*, std::int32_t);
+        // hkpBallAndSocketConstraintData's constructor (2261961, 0x1415044a0: the vtable from its RTTI, 4858075, at +0; the atoms local
+        // translations (3) at +0x20, stabilisation (0x17) at +0x50 and ball-socket (5) at +0x60; 0x70 bytes, as its destructor frees) and
+        // setInBodySpace (2261962, 0x141504540: the two pivots to +0x30 and +0x40).
+        using Construct_t = void* (*)(void*);
+        using Pivots_t = void (*)(void*, const RE::hkVector4f*, const RE::hkVector4f*);
+
+        // The world's constraint slots: 0x38 bytes each from the pointer at world +0x128. destroyConstraints reads them there at +0x64 and writes
+        // 0x7FFFFFFF over body A at +0xB4; the slot's set-up (2258787, 0x1413ca4c0) writes the data at +8, body A at +0 and body B at +4 at +0x96.
+        // The id allocator (2258794) keeps the highest id it's handed out at world +0x148. destroyBodies leaves a body's constraints alone, and a
+        // destroyed id is handed out again later, so a slot is ours only while it still names our data and both our bodies.
+        struct ConstraintSlot
+        {
+            std::uint32_t bodyA;
+            std::uint32_t bodyB;
+            void*         data;
+            std::byte     rest[0x28];
+        };
+        static_assert(sizeof(ConstraintSlot) == 0x38);
+
+        struct Natives
+        {
+            Create_t    create = nullptr;
+            Destroy_t   destroy = nullptr;
+            Construct_t construct = nullptr;
+            Pivots_t    pivots = nullptr;
+            bool        ok = false;
+        };
+
+        const Natives& GetNatives()
+        {
+            static const Natives s_natives = [] {
+                Natives n;
+                const auto create = REL::Relocation<std::uintptr_t>{ REL::ID{ 2255691 } }.address();
+                const auto destroy = REL::Relocation<std::uintptr_t>{ REL::ID{ 2255692 } }.address();
+                const auto construct = REL::Relocation<std::uintptr_t>{ REL::ID{ 2261961 } }.address();
+                const auto pivots = REL::Relocation<std::uintptr_t>{ REL::ID{ 2261962 } }.address();
+                const bool createOk = BytesAt(create + 0xB6, { 0x48, 0x8D, 0x8F, 0x50, 0x05, 0x00, 0x00 });     // lea rcx,[rdi+0x550]
+                const bool destroyOk = BytesAt(destroy + 0x94, { 0x48, 0x8D, 0x8E, 0x58, 0x05, 0x00, 0x00 });  // lea rcx,[rsi+0x558]
+                const bool constructOk = BytesAt(construct + 0x1D, { 0xC7, 0x41, 0x08, 0x01, 0x00, 0xFF, 0xFF }); // mov dword [rcx+8],0xffff0001
+                const bool pivotsOk = BytesAt(pivots, { 0x0F, 0x10, 0x02, 0x0F, 0x11, 0x41, 0x30, 0x41, 0x0F, 0x10, 0x08, 0x0F, 0x11, 0x49, 0x40 });
+                const auto setUp = REL::Relocation<std::uintptr_t>{ REL::ID{ 2258787 } }.address();
+                const auto allocate = REL::Relocation<std::uintptr_t>{ REL::ID{ 2258794 } }.address();
+                const bool slotsOk = BytesAt(destroy + 0x64, { 0x48, 0x8B, 0x86, 0x28, 0x01, 0x00, 0x00, 0x4C, 0x6B, 0xF3, 0x38 })   // mov rax,[rsi+0x128]; imul r14,rbx,0x38
+                    && BytesAt(destroy + 0xB4, { 0x41, 0xC7, 0x06, 0xFF, 0xFF, 0xFF, 0x7F })                                       // mov dword [r14],0x7fffffff
+                    && BytesAt(setUp + 0x96, { 0x4D, 0x89, 0x77, 0x08, 0x48, 0x8D, 0x54, 0x24, 0x20, 0x41, 0x89, 0x1F, 0x49, 0x8B, 0xCE, 0x41, 0x89, 0x7F, 0x04 })
+                    && BytesAt(allocate + 0x2D, { 0x8B, 0x41, 0x28 });                                                              // mov eax,[rcx+0x28]
+                n.ok = createOk && destroyOk && constructOk && pivotsOk && slotsOk;
+                if (!n.ok) {
+                    REX::WARN("physics: the constraint functions aren't as read (create {}, destroy {}, ball and socket {}, its pivots {}, the slots {}); no constraints", createOk, destroyOk, constructOk, pivotsOk, slotsOk);
+                    return n;
+                }
+                n.create = reinterpret_cast<Create_t>(create);
+                n.destroy = reinterpret_cast<Destroy_t>(destroy);
+                n.construct = reinterpret_cast<Construct_t>(construct);
+                n.pivots = reinterpret_cast<Pivots_t>(pivots);
+                return n;
+            }();
+            return s_natives;
+        }
+    }
+
+    std::uint32_t Join(RE::hknpWorld* a_world, BallSocket& a_data, std::uint32_t a_bodyA, const math::Vec3& a_pivotA, std::uint32_t a_bodyB, const math::Vec3& a_pivotB)
+    {
+        const auto& n = GetNatives();
+        if (!n.ok || !a_world) return 0x7FFFFFFF;
+        std::memset(a_data.data, 0, sizeof a_data.data);
+        n.construct(a_data.data);
+        // The atoms the constructor laid down, as read: if they're not there, it isn't the constructor it was taken for.
+        const auto u16 = [&](std::size_t a_at) { return *reinterpret_cast<const std::uint16_t*>(a_data.data + a_at); };
+        if (u16(0x20) != 3 || u16(0x50) != 0x17 || u16(0x60) != 5) {
+            REX::WARN("physics: the ball and socket's atoms read {} {} {}, not 3 23 5; no constraint", u16(0x20), u16(0x50), u16(0x60));
+            return 0x7FFFFFFF;
+        }
+        *reinterpret_cast<std::uint16_t*>(a_data.data + 0xA) = 0;   // its memory size: 0 is never counted or freed
+        const RE::hkVector4f a = ToHk(a_pivotA), b = ToHk(a_pivotB);
+        n.pivots(a_data.data, &a, &b);
+        ConstraintCinfo cinfo;
+        cinfo.data = a_data.data;
+        cinfo.bodyA = a_bodyA;
+        cinfo.bodyB = a_bodyB;
+        std::uint32_t id = 0x7FFFFFFF;
+        n.create(a_world, &id, &cinfo);
+        return id;
+    }
+
+    bool StillJoined(RE::hknpWorld* a_world, std::uint32_t a_constraint, const BallSocket& a_data, std::uint32_t a_bodyA, std::uint32_t a_bodyB)
+    {
+        const auto& n = GetNatives();
+        if (!n.ok || !a_world || a_constraint == 0x7FFFFFFF) return false;
+        const auto world = reinterpret_cast<const std::byte*>(a_world);
+        const auto highest = *reinterpret_cast<const std::uint32_t*>(world + 0x148);
+        const auto slots = *reinterpret_cast<const ConstraintSlot* const*>(world + 0x128);
+        if (!slots || highest == 0x7FFFFFFF || a_constraint > highest) return false;
+        const auto& slot = slots[a_constraint];
+        return slot.data == a_data.data && slot.bodyA == a_bodyA && slot.bodyB == a_bodyB;
+    }
+
+    void Unjoin(RE::hknpWorld* a_world, std::uint32_t a_constraint, const BallSocket& a_data, std::uint32_t a_bodyA, std::uint32_t a_bodyB)
+    {
+        if (!StillJoined(a_world, a_constraint, a_data, a_bodyA, a_bodyB)) {
+            if (a_constraint != 0x7FFFFFFF && a_world) {
+                const auto world = reinterpret_cast<const std::byte*>(a_world);
+                const auto highest = *reinterpret_cast<const std::uint32_t*>(world + 0x148);
+                const auto slots = *reinterpret_cast<const ConstraintSlot* const*>(world + 0x128);
+                if (slots && highest != 0x7FFFFFFF && a_constraint <= highest)
+                    REX::WARN("physics: constraint {} isn't ours any more (its slot joins {} and {} with data {}, not {} and {} with {}); left alone", a_constraint,
+                        slots[a_constraint].bodyA, slots[a_constraint].bodyB, slots[a_constraint].data, a_bodyA, a_bodyB, static_cast<const void*>(a_data.data));
+                else
+                    REX::WARN("physics: constraint {} isn't ours any more (past the highest, {}); left alone", a_constraint, highest);
+            }
+            return;
+        }
+        GetNatives().destroy(a_world, &a_constraint, 1);
     }
 }

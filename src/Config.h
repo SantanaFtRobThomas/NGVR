@@ -373,6 +373,8 @@ namespace ngvr
         float       grabThrowScale = 1;
         float       grabThrowMost = 1400;         // units a second
         float       grabBreak = 70;               // stuck further than this from the hand, in units
+        bool        grabBodies = false;           // a dead body's part held by a constraint, HIGGS's way
+        float       grabBodyBreak = 40;           // and let go once the held point's further than this from the palm, for grabBreakSeconds
         float       grabBreakSeconds = 0.4f;      // for this long, and it's dropped
         float       grabLeaveSeconds = 0.3f;      // a thing let go passes through you for this long
         bool        grabPull = true;              // a thing pointed at comes to the hand

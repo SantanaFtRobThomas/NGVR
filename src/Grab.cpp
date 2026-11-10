@@ -13,6 +13,7 @@
 #include "HeldPoseLogic.h"
 #include "HiggsLogic.h"
 #include "Highlight.h"
+#include "Physics.h"
 #include "Headset.h"
 #include "Rays.h"
 #include "Reload.h"
@@ -154,6 +155,8 @@ namespace ngvr::grab
             std::uint32_t      body = kNoBody;
             float              gap = 1e9f;   // units
             bool               pulled = false;
+            m::Vec3            point{};      // [Grab] bBodies: the point on the part to hold, in Havok's metres
+            const char*        part = "";    // and its bone's name
         };
 
         // What's about, from the scene alone. This runs under each cell's lock and the world has a lock of its own, which a cell being attached may hold while it wants the
@@ -465,9 +468,151 @@ namespace ngvr::grab
             return body->m_id.m_value == a_body && body->m_shape == a_shape && body->m_collisionFilterInfo == a_filter;
         }
 
+        // ---- [Grab] bBodies: a dead body held by a limb, HIGGS's way (docs/HIGGS.md, row 1) ----
+        //
+        // HIGGS holds a loose thing by moving it, as the hold above does, and an actor or anything with constraints of its own by a constraint
+        // from its hand body to the part taken (ShouldUsePhysicsBasedGrab, TransitionHeld): a ragdoll's parts are joined to each other, and
+        // moving one by velocity fights the joints. Here: a ball-and-socket from an anchor body of NGVR's own (physics::MakeAnchor, driven to
+        // the palm) to the point on the limb nearest the palm; the rest follows by its own joints. HIGGS's design (GPL-3.0), none of its code.
+        struct Drag
+        {
+            RE::ObjectRefHandle  ref;
+            std::uint32_t        body = kNoBody;     // the limb's
+            const RE::hknpShape* shape = nullptr;    // the slot's still the limb while it has this shape
+            physics::Anchor      anchor;
+            physics::BallSocket  data;               // the constraint's data, which lives as long as it does
+            std::uint32_t        constraint = 0x7FFFFFFF;
+            m::Vec3              pivot;              // the held point, in the limb's own frame, Havok's metres
+            float                tooFarFor = 0;
+            int                  said = 0;
+            bool Any() const { return constraint != 0x7FFFFFFF || anchor.Valid(); }
+        };
+        Drag g_drag[2];
+
+        // The constraint goes before its data or the anchor does. a_world is the one they're in, which g_world keeps alive.
+        void LetLimb(RE::hknpWorld* a_world, int a_side, const std::string& a_why)
+        {
+            auto& drag = g_drag[a_side];
+            if (!drag.Any()) return;
+            if (a_world) {
+                physics::Unjoin(a_world, drag.constraint, drag.data, drag.anchor.id, drag.body);
+                physics::DropAnchor(a_world, drag.anchor);
+            }
+            REX::INFO("grab: hand {} let go of body {}: {}", a_side, drag.body, a_why);
+            drag = {};
+        }
+
+        // Each body under a 3D in this world: an actor's ragdoll has one for each part.
+        template <class F>
+        void ForEachBodyOf(RE::hknpWorld* a_world, RE::NiAVObject* a_object, int a_depth, F&& a_each)
+        {
+            if (!a_object) return;
+            if (auto* const own = a_object->collisionObject.get()) {
+                if (auto* const np = netimmerse_cast<RE::bhkNPCollisionObject*>(own)) {
+                    const auto* const system = reinterpret_cast<const std::byte*>(np->system.get());
+                    const auto* const instance = system ? *reinterpret_cast<const std::byte* const*>(system + 0x18) : nullptr;
+                    if (instance && *reinterpret_cast<RE::hknpWorld* const*>(instance + 0x18) == a_world) {   // as BodyIdOf checks it
+                        RE::hknpBodyId id;
+                        np->GetBodyId(id);
+                        if (id.m_value != kNoBody && BodyOf(a_world, id.m_value)->m_id.m_value == id.m_value) a_each(id.m_value, a_object);
+                    }
+                }
+            }
+            if (a_depth <= 0) return;
+            if (auto* const node = a_object->IsNode())
+                for (auto& child : node->children) ForEachBodyOf(a_world, child.get(), a_depth - 1, a_each);
+        }
+
+        // The part of a dead actor nearest the palm, in reach. Under the cell's lock only the actors are gathered (LooseAbout's reason);
+        // their 3D and bodies are read after. Parts with no mass to move (fixed, or keyframed) don't count. A part's bounding sphere can be
+        // far bigger than it (55 units on a 6.5 kg part, drg2), so it's taken as a line: from its bone's joint through its centre of mass to
+        // as far again. Its point nearest the palm is what's held, and the palm's distance from it, less kLimbUnits, is its gap.
+        Candidate NearestLimb(RE::hknpBSWorld* a_world, const m::Vec3& a_palm, bool a_say)
+        {
+            const auto& s = GetSettings();
+            Candidate best;
+            auto* const tes = RE::TES::GetSingleton();
+            if (!tes) return best;
+            std::vector<RE::NiPointer<RE::TESObjectREFR>> dead;
+            tes->ForEachReferenceInRange(RE::NiPoint3{ a_palm.x, a_palm.y, a_palm.z }, s.grabReach + s.grabSearchMargin, [&](RE::TESObjectREFR* a_ref) {
+                if (a_ref && a_ref->IsActor() && !a_ref->IsDeleted() && !a_ref->IsDisabled() && a_ref->IsDead(false)) dead.emplace_back(a_ref);
+                return RE::BSContainer::ForEachResult::kContinue;
+            });
+            const m::Vec3 palm = m::Scale(a_palm, kHavokPerUnit);
+            int parts = 0, still = 0;
+            constexpr float kLimbUnits = 3;   // about a limb's half thickness
+            for (const auto& ref : dead) {
+                ForEachBodyOf(a_world, ref->Get3D(), 64, [&](std::uint32_t a_id, RE::NiAVObject* a_bone) {
+                    const auto& body = *BodyOf(a_world, a_id);
+                    const auto* const motion = MotionOf(a_world, body);
+                    ++parts;
+                    if (MassOf(motion) >= 1e8f) { ++still; return; }
+                    const m::Vec3 centre = CentreOf(motion);
+                    const auto& j = a_bone->world.translate;
+                    const m::Vec3 joint = m::Scale({ j.x, j.y, j.z }, kHavokPerUnit);
+                    const m::Vec3 point = NearestOnSegment(palm, joint, m::Add(centre, m::Sub(centre, joint)));
+                    const float gap = std::max(m::Length(m::Sub(point, palm)) / kHavokPerUnit - kLimbUnits, 0.0f);
+                    if (gap <= s.grabReach && gap < best.gap) best = { ref.get(), a_id, gap, false, point, a_bone->name.c_str() };
+                });
+            }
+            if (a_say && s.grabLog) REX::INFO("grab: {} dead about, {} parts, {} of them with no mass to move; nearest in reach {}", dead.size(), parts, still,
+                best.ref ? std::format("body {} ({}) of {:08X}, {:.1f} units off", best.body, best.part, best.ref->GetFormID(), best.gap) : std::string("none"));
+            return best;
+        }
+
+        bool TakeLimb(RE::hknpBSWorld* a_world, int a_side, const Candidate& a_what, const Xform& a_hand)
+        {
+            const auto& s = GetSettings();
+            auto& drag = g_drag[a_side];
+            LetLimb(a_world, a_side, "taken again");
+            Xform at = a_hand;
+            at.t = hands::Apply(a_hand, { s.grabPalm, 0, 0 });
+            const auto& body = *BodyOf(a_world, a_what.body);
+            const Xform limb = XformOf(body);
+            const m::Vec3 centre = CentreOf(MotionOf(a_world, body));
+            const m::Vec3 palm = m::Scale(at.t, kHavokPerUnit);
+            const m::Vec3 point = a_what.point;   // on the part's line, nearest the palm (NearestLimb)
+            drag.anchor = physics::MakeAnchor(a_world, at);
+            if (!drag.anchor.Valid()) { REX::WARN("grab: hand {} made no anchor for body {}", a_side, a_what.body); return false; }
+            drag.pivot = m::Mul(m::Transpose(limb.r), m::Sub(point, limb.t));
+            drag.constraint = physics::Join(a_world, drag.data, drag.anchor.id, { 0, 0, 0 }, a_what.body, drag.pivot);
+            if (drag.constraint == 0x7FFFFFFF) { LetLimb(a_world, a_side, "no constraint"); return false; }
+            drag.ref = a_what.ref->GetHandle();
+            drag.body = a_what.body;
+            drag.shape = body.m_shape;
+            a_world->ActivateBody(IdOf(a_what.body));
+            REX::INFO("grab: hand {} holds body {} ({}) of the dead {:08X} by constraint {} from anchor {}: {:.1f} kg, held {:.1f} units from its centre, {:.1f} from the palm", a_side, a_what.body,
+                a_what.part, a_what.ref->GetFormID(), drag.constraint, drag.anchor.id, MassOf(MotionOf(a_world, body)), m::Length(m::Sub(point, centre)) / kHavokPerUnit, m::Length(m::Sub(point, palm)) / kHavokPerUnit);
+            if (s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(a_side, s.grabHapticSeconds, s.grabHapticStrength);
+            return true;
+        }
+
+        // Each frame a limb's held: the anchor to the palm; let go if the limb's gone, or kept off the palm.
+        void KeepLimb(RE::hknpBSWorld* a_world, int a_side, const Xform& a_hand, float a_dt)
+        {
+            const auto& s = GetSettings();
+            auto& drag = g_drag[a_side];
+            const auto ref = drag.ref.get();
+            const auto* const body = BodyOf(a_world, drag.body);
+            if (!ref || ref->IsDeleted() || ref->IsDisabled() || !ref->Get3D() || body->m_id.m_value != drag.body || body->m_shape != drag.shape) { LetLimb(a_world, a_side, "it's gone"); return; }
+            if (!physics::AnchorStillOurs(a_world, drag.anchor)) { LetLimb(a_world, a_side, "the anchor's gone"); return; }
+            if (!physics::StillJoined(a_world, drag.constraint, drag.data, drag.anchor.id, drag.body)) { LetLimb(a_world, a_side, "the constraint's gone"); return; }
+            Xform at = a_hand;
+            at.t = hands::Apply(a_hand, { s.grabPalm, 0, 0 });
+            physics::DriveAnchor(a_world, drag.anchor, at, a_dt);
+            const Xform limb = XformOf(*body);
+            const m::Vec3 point = m::Add(limb.t, m::Mul(limb.r, drag.pivot));
+            const float off = m::Length(m::Sub(m::Scale(point, 1.0f / kHavokPerUnit), at.t));
+            if (LostHold(off, s.grabBodyBreak, a_dt, s.grabBreakSeconds, drag.tooFarFor)) { LetLimb(a_world, a_side, std::format("kept {:.0f} units from the palm for {:.2f} s", off, drag.tooFarFor)); return; }
+            if (s.grabLog && ++drag.said % 30 == 1)
+                REX::INFO("grab: hand {} drags body {}: its point at ({:.1f} {:.1f} {:.1f}), {:.1f} units from the palm; {:08X} at ({:.1f} {:.1f} {:.1f})", a_side, drag.body, point.x / kHavokPerUnit,
+                    point.y / kHavokPerUnit, point.z / kHavokPerUnit, off, ref->GetFormID(), ref->data.location.x, ref->data.location.y, ref->data.location.z);
+        }
+
         // With the world still there, things get back the filter they came with: one let go just before a door would otherwise keep the player's group until it's rebuilt.
         void ForgetAll()
         {
+            for (int side = 0; side < 2; ++side) LetLimb(g_world.get(), side, "everything's let go");
             if (auto* const world = g_world.get()) {
                 for (auto& held : g_held) if (held.Any() && StillThere(world, held.body, held.shape, held.ourFilter)) world->SetBodyCollisionFilterInfo(IdOf(held.body), held.filter);
                 for (auto& leaving : g_leaving) if (StillThere(world, leaving.body, leaving.shape, leaving.ourFilter)) world->SetBodyCollisionFilterInfo(IdOf(leaving.body), leaving.filter);
@@ -1322,6 +1467,11 @@ namespace ngvr::grab
                 }
             }
 
+            if (g_drag[side].Any()) {
+                if (down && tracked && !busy) { KeepLimb(world, side, hand, dt); g_owns[side] = g_drag[side].Any(); Unmark(side); continue; }
+                LetLimb(world, side, !down ? "the grip's let go" : "the hand's lost or busy");
+                g_owns[side] = false;
+            }
             if (held.Any() && (!down || !tracked || busy)) {
                 Let(world, side, !down, now);
                 g_owns[side] = false;
@@ -1364,6 +1514,15 @@ namespace ngvr::grab
             if (down && !was) {
                 // Looked at afresh on the press, whatever the last look said, since that may be a few frames old.
                 const Candidate what = LookFor(world, side, palm, true);
+                // [Grab] bBodies: a dead body's part in reach, unless something loose is nearer.
+                if (s.grabBodies) {
+                    const Candidate limb = NearestLimb(world, palm, true);
+                    if (limb.ref && (!what.ref || what.pulled || limb.gap < what.gap) && TakeLimb(world, side, limb, hand)) {
+                        g_owns[side] = true;
+                        Unmark(side);
+                        continue;
+                    }
+                }
                 if (what.ref && what.pulled && s.grabPullMode == 2) {
                     // Locked: the dot stays on it, and a flick pulls it.
                     auto& pending = g_locked[side];
@@ -1390,7 +1549,7 @@ namespace ngvr::grab
             if (++g_scan[side] >= s.grabScanFrames) {
                 g_scan[side] = 0;
                 const Candidate what = LookFor(world, side, palm, false);
-                const bool reach = what.ref != nullptr;
+                const bool reach = what.ref != nullptr || (s.grabBodies && NearestLimb(world, palm, false).ref);
                 Mark(world, side, what);
                 if (reach && !g_inReach[side] && s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(side, s.grabHapticSeconds * 0.5f, s.grabHapticStrength * 0.5f);
                 g_inReach[side] = reach;

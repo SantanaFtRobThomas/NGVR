@@ -753,6 +753,24 @@ The first of `docs/HIGGS.md`'s rows. A pull takes HIGGS's time for its distance,
 
 It arrives a little early because `fPullArriveUnits` (8) counts as there. The arc wasn't run; it uses the same time. gbh3 pointed at nothing.
 
+### Dead bodies held by a constraint, HIGGS's way (`[Grab] bBodies`, off)
+
+Row 1 of `docs/HIGGS.md`; the user's decision was to follow HIGGS: actors and constrained things are held by a constraint from a body at the hand, and loose clutter keeps NGVR's velocity hold. With `bBodies` a grip press also looks at the dead actors in reach: each ragdoll part's line runs from its bone's joint through the part's centre, and the part whose line passes nearest the palm (less 3 units for its flesh) is taken, unless a loose thing is nearer. A keyframed capsule of NGVR's own that touches nothing (filter bit 14) is driven to the palm, and the game's `hkpBallAndSocketConstraintData` joins it to that point on the part, so the rest of the ragdoll hangs from it. The grip let go, the hand lost or busy, or the point further than `fBodyBreakUnits` (40) from the palm for `fBreakSeconds`, and the constraint and the capsule go. Parts of 1e8 kg or more (keyframed) are skipped.
+
+The game's functions, each checked by its bytes before it's called (`src/Physics.cpp`): hknpWorld::createConstraint (2255691) and destroyConstraints (2255692), the ball-and-socket's constructor (2261961) and setInBodySpace (2261962). The data lives in NGVR's own storage with its memory size set to 0, so Havok never counts or frees it. `destroyBodies` leaves a body's constraints alone and a destroyed id is handed out again, so the world's constraint slot (0x38 bytes from world +0x128: body A, body B, the data) is checked each frame and before the destroy; a slot that isn't ours any more is left alone, with a warning.
+
+`shots/work/drag.sh`: Sanctuary, a brahmin (1BBCA1) placed and killed 3 s after the load, the head 40 degrees down, the right grip at 12 s with the hand raised to 15 s, the player backing off 16 to 18 s, the grip let go at 20 s. `REACH=60` stands in for the hand going down to the body.
+
+| Run | Setting | Held | What | Source |
+|---|---|---|---|---|
+| drg2 | 1, the pivot on the bounding sphere | body 3455, 6.5 kg | dragged about 700 units, the point 0.1 to 3.9 units from the palm, but held 55 units out from the part | measured |
+| drg3 | 1 | Tail1, 3.8 kg, 45.7 units from the palm at the press | the point 0.1 to 0.3 units from the palm once there, up to 11.9 while walking; the brahmin from (-80332, 89575) to (-80831, 89089); let go by the grip | measured |
+| drg4 | 0 | nothing | the brahmin stayed at (-80329, 89541) | measured |
+| drg5 | 1, the slot check reading 16-byte slots | Tail1 | let go 7 ms later: "the constraint's gone" | measured |
+| drg7 | 1, the slot check fixed | Tail1, 3.8 kg | held 8.0 s, the brahmin from (-80330, 89546) to (-80832, 89088), let go by the grip with no warning | measured |
+
+The still at 18 s in drg3 shows the brahmin lifted by its tail in front of the player. Not run: a human body, the default `fReachUnits` (14) with a hand reaching down, a body shot or unloaded while held. HIGGS's motors cap the force at 2500; a ball and socket has no cap, so a body snagged on something pulls as hard as the solver allows until `fBodyBreakUnits` lets go.
+
 ### The view held while the headset is off (`[VR] bHoldHeadWhenOff`, off)
 
 Play-test item 5: set down in the pause menu, the headset looked at the ceiling from 0.45 m under standing, and the body closed round the camera. OpenVR's activity level for the headset says whether it's worn ("user interaction" or its short timeout); every change is logged. With the setting on, the head keeps its last worn pose while it's off. `sFakeInput`'s `Ho1` and `Ho0` fake taking it off and putting it on (`shots/work/ho.sh`: off at 12 s, the head turned to the floor at 12.5, on again at 18).

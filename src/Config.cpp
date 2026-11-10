@@ -481,6 +481,8 @@ namespace ngvr
             s.grabThrowScale = r.getFloat("Grab", "fThrowScale", s.grabThrowScale);
             s.grabThrowMost = r.getFloat("Grab", "fThrowMostUnitsPerSecond", s.grabThrowMost);
             s.grabBreak = r.getFloat("Grab", "fBreakUnits", s.grabBreak);
+            s.grabBodies = r.getBool("Grab", "bBodies", s.grabBodies);
+            s.grabBodyBreak = std::max(r.getFloat("Grab", "fBodyBreakUnits", s.grabBodyBreak), 1.0f);
             s.grabBreakSeconds = r.getFloat("Grab", "fBreakSeconds", s.grabBreakSeconds);
             s.grabLeaveSeconds = r.getFloat("Grab", "fLeaveSeconds", s.grabLeaveSeconds);
             s.grabPull = r.getBool("Grab", "bPull", s.grabPull);

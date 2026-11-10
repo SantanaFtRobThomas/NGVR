@@ -30,3 +30,4 @@ src/Hands.cpp	rock	src/physics-interaction/weapon/WeaponSurfaceSupport.cpp	bd9c3
 src/Hands.cpp	rock	src/physics-interaction/weapon/recoil/RecoilProfiles.h	bd9c3ca	idea	[Physics] bBipod: a tenth of the kick while it rests (kBipod)
 src/Highlight.cpp	rock	src/physics-interaction/hand/VatsSelectionHighlight.cpp	bd9c3ca	code	[Grab] bHighlight: the VatsEffectTarget in the game's target list, enable(false, true), the override colour saved and put back while still ours; addresses re-found for 1.11.240; stopping leaves the game's targets in
 src/HiggsLogic.h	higgs	src/hand.cpp	93bf67b	code	Hand::SetPulledDuration and pullDurationA/B/C (include/config.h): a pull's time from its distance, [Grab] bPullTimeByDistance
+src/Grab.cpp	higgs	src/hand.cpp	93bf67b	idea	ShouldUsePhysicsBasedGrab and TransitionHeld: a dead actor held by a constraint from a body at the hand, [Grab] bBodies
