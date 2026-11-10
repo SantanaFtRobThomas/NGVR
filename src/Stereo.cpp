@@ -2294,6 +2294,7 @@ namespace ngvr
             const auto now = std::chrono::steady_clock::now();
             if (g_lastPresent.time_since_epoch().count()) g_tFrame.add(Ms(g_lastPresent, now));
             g_lastPresent = now;
+            SampleHavokStep();
             if (g_frames == 1 || g_frames % 600 == 0) {
                 const auto p = GetLatestPose();
                 if (auto* player = RE::PlayerCharacter::GetSingleton(); player && player->parentCell) {

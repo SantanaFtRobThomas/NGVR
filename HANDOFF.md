@@ -831,6 +831,19 @@ Row 11 of `docs/HIGGS.md`. While the dot is on something in reach (not something
 
 Not seen in a run: the hint ending 0.3 s after a let-go. In fh2 other bears were in reach with the hand still, so it stayed on for that reason; the end is in `FingerHintOn`'s tests. The fake headset's hands only move in jumps, so a slow reach is the user's to judge.
 
+### Havok's step at the headset's rate (row 14 of `docs/HIGGS.md`): measured in the log, nothing changed
+
+HIGGS steps physics once a frame by the frame's length, split in 2 or 3 when the frame is longer than 1/70 s. `[Game] bPhysicsStepPerFrame` (on, `GameSpeed.cpp`) already steps once a frame by the frame's length and never splits, so the two agree up to 14.3 ms frames. The `timing:` line, every 600 frames, now ends with what Havok did over those frames: "substeps 0/1/2/3+: a/b/c/d, step A to B ms, mean C" (`SampleHavokStep` each presented frame, the engine's globals 2704764 and 2704758; 0x143d87e8c is the step after NGVR's patch, times the game's time scale, as text.asm shows at 2277709 +0x161). plate3, the fake headset:
+
+| What | Value | Source |
+|---|---|---|
+| frame rate | 168 to 173 fps | logged |
+| substeps a frame | 1 on all 600 of each window | logged |
+| step | 5.00 to 8.00 ms, mean 5.78 to 5.97, the frame's own | logged |
+| at 90 Hz | 11 and 12 ms in turn, mean 11.1 | inferred |
+
+The step comes in whole milliseconds: the frame timer works in integer ms (2267969, as `InstallGameSpeedPatches` reads it). At 90 Hz a step 9 % longer every few frames is a candidate for jitter in held things, which HIGGS's split wouldn't touch. Not changed; the headset log will show it.
+
 ### The view held while the headset is off (`[VR] bHoldHeadWhenOff`, off)
 
 Play-test item 5: set down in the pause menu, the headset looked at the ceiling from 0.45 m under standing, and the body closed round the camera. OpenVR's activity level for the headset says whether it's worn ("user interaction" or its short timeout); every change is logged. With the setting on, the head keeps its last worn pose while it's off. `sFakeInput`'s `Ho1` and `Ho0` fake taking it off and putting it on (`shots/work/ho.sh`: off at 12 s, the head turned to the floor at 12.5, on again at 18).

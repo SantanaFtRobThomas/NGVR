@@ -6,6 +6,9 @@ namespace ngvr
 {
     bool  InstallGameSpeedPatches();
     bool  InstallPhysicsStepPatches();
+    // Each frame, on the present hook's thread: what Havok did that frame, for HavokStepInfo.
+    void SampleHavokStep();
+    // The last frame's substeps and step, and since the last call how many substeps each frame took and how long they were.
     std::string HavokStepInfo();
     // Game seconds per real second since the last call (expect the timescale, 20 by default); -1 when unknown.
     float GameClockRate();

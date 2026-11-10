@@ -82,17 +82,53 @@ namespace ngvr
         return ok;
     }
 
-    // What Havok did last frame: substeps and the step length, from the engine's globals (Address Library 2704764,
-    // 2704758 and 2704760: 0x143d87ea4, 0x143d87e8c, 0x143d87e94 in 1.11.240, written by the step code above).
+    // What Havok did: substeps and the step length, from the engine's globals (Address Library 2704764, 2704758 and
+    // 2704760: 0x143d87ea4, 0x143d87e8c, 0x143d87e94 in 1.11.240, written by the step code above). HIGGS's row 14
+    // (docs/HIGGS.md) asks how long a step is at the headset's rate, and how many a frame: so every frame is counted.
+    namespace
+    {
+        REL::Relocation<const std::int32_t*>& CountPtr() { static REL::Relocation<const std::int32_t*> p{ REL::ID{ 2704764 } }; return p; }
+        REL::Relocation<const float*>& StepPtr() { static REL::Relocation<const float*> p{ REL::ID{ 2704758 } }; return p; }
+        REL::Relocation<const float*>& RemPtr() { static REL::Relocation<const float*> p{ REL::ID{ 2704760 } }; return p; }
+
+        struct StepWindow
+        {
+            int   frames = 0;
+            int   counts[4]{};   // frames with 0, 1, 2, and 3 or more substeps
+            int   stepped = 0;   // frames with any
+            float least = 1e9f, most = 0, sum = 0;   // the step's length on those, s
+        };
+        StepWindow g_steps;   // the present hook's thread only
+    }
+
+    void SampleHavokStep()
+    {
+        const auto count = *CountPtr();
+        const auto step = *StepPtr();
+        auto& w = g_steps;
+        ++w.frames;
+        ++w.counts[std::clamp(count, 0, 3)];
+        if (count > 0) {
+            ++w.stepped;
+            w.least = std::min(w.least, step);
+            w.most = std::max(w.most, step);
+            w.sum += step;
+        }
+    }
+
     std::string HavokStepInfo()
     {
-        static REL::Relocation<const std::int32_t*> countPtr{ REL::ID{ 2704764 } };
-        static REL::Relocation<const float*> stepPtr{ REL::ID{ 2704758 } };
-        static REL::Relocation<const float*> remPtr{ REL::ID{ 2704760 } };
-        const auto count = *countPtr;
-        const auto step = *stepPtr;
-        const auto rem = *remPtr;
-        return std::format("{} x {:.2f} ms (+{:.2f})", count, step * 1000.0f, rem * 1000.0f);
+        const auto count = *CountPtr();
+        const auto step = *StepPtr();
+        const auto rem = *RemPtr();
+        std::string out = std::format("{} x {:.2f} ms (+{:.2f})", count, step * 1000.0f, rem * 1000.0f);
+        auto& w = g_steps;
+        if (w.frames > 0) {
+            out += std::format("; over {} frames, substeps 0/1/2/3+: {}/{}/{}/{}", w.frames, w.counts[0], w.counts[1], w.counts[2], w.counts[3]);
+            if (w.stepped > 0) out += std::format(", step {:.2f} to {:.2f} ms, mean {:.2f}", w.least * 1000.0f, w.most * 1000.0f, w.sum / w.stepped * 1000.0f);
+        }
+        w = {};
+        return out;
     }
 
     float GameClockRate()
