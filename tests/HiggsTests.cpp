@@ -40,6 +40,13 @@ int main()
         CHECK(FadedSlow(50, 9, 5) == 0);
         CHECK(FadedSlow(50, 1, 0) == 0);
     }
+    {   // HIGGS's pick-up pulse: 0.25 + 0.06 kg^0.6, up to 1.
+        CHECK(Near(GrabHapticStrength(1, 0.25f, 0.06f, 0.6f), 0.31f));
+        CHECK(Near(GrabHapticStrength(10, 0.25f, 0.06f, 0.6f), 0.489f));
+        CHECK(Near(GrabHapticStrength(40, 0.25f, 0.06f, 0.6f), 0.799f));
+        CHECK(Near(GrabHapticStrength(0, 0.25f, 0.06f, 0.6f), 0.25f));
+        CHECK(GrabHapticStrength(1000, 0.25f, 0.06f, 0.6f) == 1);
+    }
     std::printf("HiggsTests: all passed\n");
     return 0;
 }

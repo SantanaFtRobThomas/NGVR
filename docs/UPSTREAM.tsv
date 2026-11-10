@@ -32,3 +32,4 @@ src/Highlight.cpp	rock	src/physics-interaction/hand/VatsSelectionHighlight.cpp	b
 src/HiggsLogic.h	higgs	src/hand.cpp	93bf67b	code	Hand::SetPulledDuration and pullDurationA/B/C (include/config.h): a pull's time from its distance, [Grab] bPullTimeByDistance
 src/Grab.cpp	higgs	src/hand.cpp	93bf67b	idea	ShouldUsePhysicsBasedGrab and TransitionHeld: a dead actor held by a constraint from a body at the hand, [Grab] bBodies
 src/HiggsLogic.h	higgs	src/main.cpp	93bf67b	code	UpdateSpeedReduction and slowMovementMassProportion/MassExponent/MaxReduction/FadeOutTime (include/config.h): the speed cut from the mass held and its fade, [Grab] bHeavySlows
+src/HiggsLogic.h	higgs	src/hand.cpp	93bf67b	code	the grab's haptic strength and grabBaseHapticStrength/ProportionalHapticStrength/HapticMassExponent (include/config.h), [Grab] bHapticByMass

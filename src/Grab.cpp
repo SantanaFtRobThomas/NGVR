@@ -505,6 +505,13 @@ namespace ngvr::grab
         };
         Slow g_slow;
 
+        // The pulse when a_kg is picked up: [Grab] fHapticStrength, or with bHapticByMass HIGGS's from the mass.
+        float PickUpStrength(float a_kg)
+        {
+            const auto& s = GetSettings();
+            return s.grabHapticByMass ? higgs::GrabHapticStrength(a_kg, s.grabHapticBase, s.grabHapticPerKg, s.grabHapticExponent) : s.grabHapticStrength;
+        }
+
         float SpeedMultOf(RE::PlayerCharacter* a_me)
         {
             auto* const avs = RE::ActorValue::GetSingleton();
@@ -673,7 +680,9 @@ namespace ngvr::grab
             a_world->ActivateBody(IdOf(a_what.body));
             REX::INFO("grab: hand {} holds body {} ({}) of the dead {:08X} by constraint {} from anchor {}: {:.1f} kg of {:.1f}, held {:.1f} units from its centre, {:.1f} from the palm", a_side, a_what.body,
                 a_what.part, a_what.ref->GetFormID(), drag.constraint, drag.anchor.id, MassOf(MotionOf(a_world, body)), drag.kg, m::Length(m::Sub(point, centre)) / kHavokPerUnit, m::Length(m::Sub(point, palm)) / kHavokPerUnit);
-            if (s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(a_side, s.grabHapticSeconds, s.grabHapticStrength);
+            const float pulse = PickUpStrength(MassOf(MotionOf(a_world, body)));
+            if (s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(a_side, s.grabHapticSeconds, pulse);
+            if (s.grabLog) REX::INFO("grab: hand {} pulse {:.2f} for {:.2f} s", a_side, pulse, s.grabHapticSeconds);
             return true;
         }
 
@@ -996,7 +1005,7 @@ namespace ngvr::grab
             const float apart = m::Length(m::Sub(hands::Inverse(held.inHand).t, hands::Inverse(other.inHand).t)) / kHavokPerUnit;
             REX::INFO("grab: hand {} takes hold of body {} too, which hand {} holds: their places on it {:.1f} units apart", a_side, held.body, 1 - a_side, apart);
             const auto& s = GetSettings();
-            if (s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(a_side, s.grabHapticSeconds, s.grabHapticStrength);
+            if (s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(a_side, s.grabHapticSeconds, PickUpStrength(MassOf(MotionOf(a_world, *BodyOf(a_world, held.body)))));
         }
 
         void Take(RE::hknpBSWorld* a_world, int a_side, const Candidate& a_what, const Xform& a_hand, std::uint32_t a_group, bool a_arc = false)
@@ -1152,7 +1161,9 @@ namespace ngvr::grab
             }
             REX::INFO("grab: hand {} {} {:08X}, base {:08X}, body {}, {:.1f} units from the hand, preset {} now {}, {:.2f} kg, filter {:#x} now {:#x}", a_side, a_what.pulled ? "pulls" : "took", a_what.ref->GetFormID(),
                 a_what.ref->GetObjectReference()->GetFormID(), a_what.body, a_what.gap, preset, PresetOf(motion), MassOf(motion), filter, ours);
-            if (s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(a_side, s.grabHapticSeconds, s.grabHapticStrength);
+            const float pulse = PickUpStrength(MassOf(motion));
+            if (s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(a_side, s.grabHapticSeconds, pulse);
+            if (s.grabLog) REX::INFO("grab: hand {} pulse {:.2f} for {:.2f} s", a_side, pulse, s.grabHapticSeconds);
         }
 
         void Let(RE::hknpBSWorld* a_world, int a_side, bool a_throw, float a_now)

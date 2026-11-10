@@ -801,6 +801,21 @@ Saves: hs17 saves with `sTimedCommands` at 17 s, mid-drag with the cut at 75 %, 
 
 A save that kept the cut would have loaded at 25, and the second drag would have stacked another 75 % and stopped the walk. In-game `load` from the console prints "ERR: Could not load savefile" and puts up a message box either way; the load goes ahead once the box is accepted (an A press 2 s after, `29:R1`). hs11 to hs15 didn't press it, hs16's player stood still the whole run (the brahmin fell against them), and a save made in one session can't be loaded by name in another, whose new game is a different character (hs9, hs10). The test saves were deleted.
 
+### A pick-up pulse by mass, HIGGS's way (`[Grab] bHapticByMass`, off)
+
+Part of row 3 of `docs/HIGGS.md`. The pulse when something's picked up (taken, pulled, a second hand on it, a dead body's part) is `fHapticBase` + `fHapticPerKg` × kg^`fHapticMassExponent`, up to 1 (HIGGS's 0.25, 0.06, 0.6, in `src/HiggsLogic.h`, tested), in place of `fHapticStrength`. HIGGS's queue of fading events, and its bumps from collisions, aren't here: NGVR's pulses stay single taps. With `bLog`, "grab: hand N pulse S for T s". `shots/work/drag.sh` with one teddy bear (59B14, 1 kg):
+
+| Run | Setting | Pulse | Source |
+|---|---|---|---|
+| hp1 | 1 | 0.31 | logged |
+| hp2 | 0 | 0.60 | logged |
+
+Logged, not felt: the fake headset has no controller. In OpenVR's legacy call the strength is the pulse's length in microseconds out of 3999.
+
+### A pile spilling when one thing is taken (row 6 of `docs/HIGGS.md`): measured, not built
+
+HIGGS damps resting bodies within 0.1 of the grabbed one (7 units at FO4's Havok scale) for 0.1 s. `shots/work/drag.sh` with `PLACE` six teddy bears, one lifted at 12 s (`Physics.iLogForm=367380` logs each bear's place every 2 s). pile1's `placeatme 59B14 6` spread them in a ring 80 units apart, so nothing touched. pile2's six single `placeatme` calls put them in a line 10 to 40 units apart, all awake (preset 5). The one lifted had a neighbour 11.5 units away, their 17.5-unit bounding spheres overlapping; it moved under 1 unit while the other was lifted out, and the rest didn't move (measured). No stacked heap formed in the two runs, so a can on a can is untested; HIGGS's freeze isn't built until a spill is seen.
+
 ### The view held while the headset is off (`[VR] bHoldHeadWhenOff`, off)
 
 Play-test item 5: set down in the pause menu, the headset looked at the ceiling from 0.45 m under standing, and the body closed round the camera. OpenVR's activity level for the headset says whether it's worn ("user interaction" or its short timeout); every change is logged. With the setting on, the head keeps its last worn pose while it's off. `sFakeInput`'s `Ho1` and `Ho0` fake taking it off and putting it on (`shots/work/ho.sh`: off at 12 s, the head turned to the floor at 12.5, on again at 18).

@@ -434,6 +434,8 @@ namespace ngvr
         float       grabStashForwardCm = -5, grabStashBelowCm = 30, grabStashSideCm = 45;   // where, from the headset
         bool        grabHaptics = true;
         float       grabHapticSeconds = 0.03f, grabHapticStrength = 0.6f;
+        bool        grabHapticByMass = false;     // the pick-up pulse from the mass, HIGGS's way
+        float       grabHapticBase = 0.25f, grabHapticPerKg = 0.06f, grabHapticExponent = 0.6f;
         bool        grabLog = false;
         bool        twoHand = true;               // the left grip near the barrel holds a gun with both hands
         hands::TwoHandSettings twoHandSettings;   // the distances in units, from the INI's metres

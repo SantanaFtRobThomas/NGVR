@@ -553,6 +553,10 @@ namespace ngvr
             s.grabHaptics = r.getBool("Grab", "bHaptics", s.grabHaptics);
             s.grabHapticSeconds = r.getFloat("Grab", "fHapticSeconds", s.grabHapticSeconds);
             s.grabHapticStrength = r.getFloat("Grab", "fHapticStrength", s.grabHapticStrength);
+            s.grabHapticByMass = r.getBool("Grab", "bHapticByMass", s.grabHapticByMass);
+            s.grabHapticBase = std::clamp(r.getFloat("Grab", "fHapticBase", s.grabHapticBase), 0.0f, 1.0f);
+            s.grabHapticPerKg = std::max(r.getFloat("Grab", "fHapticPerKg", s.grabHapticPerKg), 0.0f);
+            s.grabHapticExponent = std::clamp(r.getFloat("Grab", "fHapticMassExponent", s.grabHapticExponent), 0.0f, 4.0f);
             s.grabLog = r.getBool("Grab", "bLog", s.grabLog);
             s.physicsLogForm = static_cast<std::uint32_t>(r.getInt("Physics", "iLogForm", static_cast<int>(s.physicsLogForm)));
             s.twoHand = r.getBool("Hands", "bTwoHand", s.twoHand);
