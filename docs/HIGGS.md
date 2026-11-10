@@ -19,7 +19,7 @@ The user's decision on row 1 (2026-11-10): follow HIGGS, a constraint for actors
 | 9, hands setting off traps: tried, no trigger event comes for a hand's body; parked on the local branch `wip/hands-trigger` | | | plate1 to plate5 |
 | 14, the Havok step measured: substeps and step length over each 600 frames in the `timing:` line; nothing changed | (the `timing:` line, always on) | 39f18c0 | plate3 |
 | 4, thrown things make a noise by their mass; the game stores the event, no NPC seen reacting yet | `[Grab] bThrownNoise`, `fNoiseLeastSpeed`, `fNoiseSilentKg`, `fNoiseNormalKg`, `fNoiseLoudKg`, `fLandChange`, `fLandWatchSeconds`, `fLandEverySeconds` | a000da2 | land1, lnd1, lnd0 |
-| 4, and they break: themselves, and what they land on if no lighter | `[Grab] bThrownBreaks`, `fBreakLeastSpeed`, `fBreakDamage`, `fBreakSelfDamage` | (this commit) | brk2, brk3, brk0 |
+| 4, and they break: themselves, and what they land on if no lighter | `[Grab] bThrownBreaks`, `fBreakLeastSpeed`, `fBreakDamage`, `fBreakSelfDamage` | efa9e87 | brk2, brk3, brk0 |
 
 ## What decides most of it
 
