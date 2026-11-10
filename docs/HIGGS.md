@@ -18,7 +18,7 @@ The user's decision on row 1 (2026-11-10): follow HIGGS, a constraint for actors
 | 11, the fingers' hint before the grip and after a let-go | `[Grab] bFingerHint`, `fFingerHintCurl`, `fFingerHintMostSpeed`, `fFingerHintSpeedSeconds`, `fFingerHintAfterLetSeconds` | ae2bd5c | fh1, fh0, fh2, fhv1, fhv0 |
 | 9, hands setting off traps: tried, no trigger event comes for a hand's body; parked on the local branch `wip/hands-trigger` | | | plate1 to plate5 |
 | 14, the Havok step measured: substeps and step length over each 600 frames in the `timing:` line; nothing changed | (the `timing:` line, always on) | 39f18c0 | plate3 |
-| 13, the throw's spin: a share kept, cut so the centre of mass goes round the palm at most so fast; defaults throw as before | `[Grab] fThrowSpinScale`, `fThrowSpinMostMetresPerSecond` | (this commit) | spin1, spin0 |
+| 13, the throw's spin: a share kept, cut so the centre of mass goes round the palm at most so fast; defaults throw as before | `[Grab] fThrowSpinScale`, `fThrowSpinMostMetresPerSecond` | 8e256af | spin1, spin0 |
 | 17, checked: FO4 has no stuck projectile to pull out; not built | | | Fallout4.esm's PROJ records |
 | 14, follow-up: the step from the frame's real length, not whole ms | `[Game] bPhysicsStepFractional`, `fPhysicsStepFractionalWithinMs` | 074081c | frac1, frac0 |
 | 4, thrown things make a noise by their mass; the game stores the event, no NPC seen reacting yet | `[Grab] bThrownNoise`, `fNoiseLeastSpeed`, `fNoiseSilentKg`, `fNoiseNormalKg`, `fNoiseLoudKg`, `fLandChange`, `fLandWatchSeconds`, `fLandEverySeconds` | a000da2 | land1, lnd1, lnd0 |
