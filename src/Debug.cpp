@@ -187,6 +187,7 @@ namespace ngvr
             float                                         filter = -1.0f;
             int                                           starts = 0;
             int                                           stops = 0;
+            int                                           wma = -1;    // its last buffer: 1 xWMA, 0 PCM
             std::string                                   other;       // the other setters: name, count and last arguments
             void Note(std::string_view a_name, const std::string& a_args)
             {
@@ -211,7 +212,9 @@ namespace ngvr
         VoiceStartStop       g_voiceStop = nullptr;
         long __stdcall HookedVoiceSetVolume(void* a_voice, float a_volume, std::uint32_t a_operation)
         {
-            { std::scoped_lock l(g_voiceMutex); g_voices[a_voice].volume = a_volume; }
+            bool pcm = false;
+            { std::scoped_lock l(g_voiceMutex); auto& v = g_voices[a_voice]; v.volume = a_volume; pcm = v.wma == 0; }
+            if (pcm && GetSettings().soundTest == 2) a_volume = 0.0f;   // [Debug] iSoundTest 2: PCM voices muted, only xWMA ones heard
             return g_voiceSetVolume(a_voice, a_volume, a_operation);
         }
         long __stdcall HookedVoiceSetOutputMatrix(void* a_voice, void* a_destination, std::uint32_t a_sources, std::uint32_t a_destinations, const float* a_matrix, std::uint32_t a_operation)
@@ -287,6 +290,8 @@ namespace ngvr
         long __stdcall HookedVoiceSubmitSourceBuffer(void* a_voice, const std::uint32_t* a_buffer, const std::uint32_t* a_wma)
         {
             if (a_buffer) {
+                { std::scoped_lock l(g_voiceMutex); g_voices[a_voice].wma = a_wma ? 1 : 0; }
+                if (GetSettings().soundTest == 2 && !a_wma && g_voiceSetVolume) g_voiceSetVolume(a_voice, 0.0f, 0);
                 const auto* data = *reinterpret_cast<const std::int16_t* const*>(a_buffer + 2);
                 int nonzero = 0;
                 for (std::uint32_t i = 0; !a_wma && data && i < a_buffer[1] / 2 && i < 4096; ++i) nonzero += data[i] != 0;

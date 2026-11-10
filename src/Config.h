@@ -647,7 +647,7 @@ namespace ngvr
         bool        logConsole = false;    // log what the game's console prints, for tests that run console commands
         bool        logListener = false;   // [Debug] where the game puts the sound listener, against the player and the camera, about once a second
         bool        logExplosions = false; // [Debug] each explosion's place, its distance from the listener, its sounds and whether they play
-        int         soundTest = 0;         // [Debug] with bLogListener: 1 drops the game's output low-pass calls on its XAudio2 voices (play-test 26)
+        int         soundTest = 0;         // [Debug] with bLogListener: 1 drops the game's output low-pass calls on its XAudio2 voices, 2 mutes those fed PCM (play-test 26)
         bool        logInputEvents = false;   // log the game's own input events as its receivers get them, and who calls them
         bool        skipActionEvents = false; // [Input] bSendActions makes its events but doesn't hand them to the game: the control for a test
         std::string startupCommands;       // console commands, ';' separated, run once the main menu has been up
