@@ -673,6 +673,18 @@ int main() {
         f.count = 4; Update(k, f);
         CHECK(k.chambered);
     }
+    // [Reload] bBoltGrabAtHandle: the knob is the point farthest from the bolt's own y, however far along it.
+    {
+        BoltHandle h;
+        CHECK(!h.Found() && h.FromLine() == 0);
+        h.Add({ 0, 0, 0 });
+        CHECK(!h.Found());                    // on the line: no handle
+        h.Add({ 0.5f, 12, 0.5f });             // far along, near the line: the bolt's body
+        h.Add({ 3, -4, -1 });                  // the knob, out to the side
+        h.Add({ 1, -30, 2 });
+        CHECK(h.Found() && h.at.x == 3 && h.at.y == -4 && h.at.z == -1 && h.points == 4);
+        CHECK(std::fabs(h.FromLine() - std::sqrt(10.0f)) < 1e-5f);
+    }
     // [Reload] bWorkBolt: the bolt turned up 90, back 6 units, home, down.
     {   // The stroke, in order, and the gates: no drawing back till it's turned up, no turning down till it's home.
         Bolt b;

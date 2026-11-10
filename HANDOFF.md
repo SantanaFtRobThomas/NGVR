@@ -2007,6 +2007,16 @@ Unit-tested only: an empty magazine dropping at once, the left-handed `bEjectSwa
 
 NVVR has one more way to work a bolt that NGVR hasn't: with the left hand on the fore-end, the right grip at the bolt hands the gun to the left hand and the right works the bolt (`[TwoHand] RightWorksAction`, on by default there; its `StepHandOff`, `HoldGivesWay`).
 
+- *Taken at the handle* (`bBoltGrabAtHandle`; play-test item 34c, 2026-11-10; repo off, on in the user's INI). The user: "bolt working works, but the point where you grab the bolt is wrong". The grip took the bolt within `fBoltReachCm` of the `WeaponBolt` node's origin. On the Hunting Rifle that origin is over the magazine, at (0.2 16.8 3.6) on the gun, well ahead of the handle. The user's log (18:38): every take was "on its left side" at 7.5 to 9.9 cm, and the reaches for the handle missed at 11.9 to 17.6 cm. Now, when the gun's parts are measured, every point of the bolt's shapes is read in the bolt's axes, and the one farthest from the line it turns about (its own y through its origin, as `BoltDrawn` turns it) is the handle's knob (`BoltHandle`, ReloadLogic.h, tested). The reach is to that point, turned and drawn back as the bolt is drawn. The stroke itself counts from where the hand took hold, so it's unchanged. `bHandOnBolt` keeps the palm in the bolt's frame from the take, so the drawn hand stays on the knob. Shapes that can't be read leave the origin. The test log gives both places: "the bolt at R, U, F; its handle at R, U, F". The Hunting Rifle's handle is on the gun's left, below the line: "the bolt 'WeaponBolt' has its handle at (-3.00 -11.45 -3.43) in its axes, 4.56 units from its line, of 791 points; on the gun at (-2.85 5.36 0.17)", 17.6 cm from the origin. `shots/work/bolt.sh` (the repo INI), the path in `shots/work/bhd.path`: a shot, the left hand to the handle, turned 105 degrees about the line, drawn back 10 cm, home, turned down, a shot.
+
+| Run | bBoltGrabAtHandle | The grip | The stroke | The next shot |
+|---|---|---|---|---|
+| `bhd1` | 1 | at the old place, by the origin: "missed the bolt, 19.4 cm from it" | none | |
+| `bhd2` | 1 | at the handle: "bolt taken by the other hand, 0.0 cm from it, on its left side" | turned 90, back 8.0 of 8.8 cm, "bolt worked: count 4 to 4, chambered true" | fired, 4 to 3 |
+| `bhd3` | 0 | at the handle: "missed the bolt, 17.6 cm from it" | none | withheld |
+
+Not run: the Pipe Bolt-Action (`sBoltFedWeapons`), whose handle is measured the same way; the user's INI in the game.
+
 - *Let go short of down* (`fBoltDropShare`, 0 in the repo, 0.6 in the user's INI since 2026-11-09). The user's play test let the Pipe Bolt-Action's handle go at 14 to 17 of 90 degrees before its lift was learned (0.16 to 0.19 of it) and at 21 of the learned 40 after (0.53): it stayed open, as NVVR's does, and the trigger only clicked. Let go home (drawn out no more than 5% of the travel) and turned up no more than this share of the lift, the bolt drops shut, and if it had been drawn back it's worked. `StepBolt`'s `a_drop`, with tests. `shots/work/bd.sh NAME SHARE`: `be4`'s bolt path, let go at 21 of 40 (the learned lift), a shot at 31 s.
 
 | Run | Share | Result |

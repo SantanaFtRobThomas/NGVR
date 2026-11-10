@@ -83,6 +83,9 @@ namespace ngvr::reload
             std::uint32_t serial = 0;
             bool          measured = false, complete = false;
             Xform         magazine, bolt;   // on the frame WorldWeapon gives: +y to the muzzle
+            // [Reload] bBoltGrabAtHandle: the bolt's handle, its knob (BoltHandle), in the bolt's own axes, if its shapes could be read.
+            bool          boltHandleKnown = false;
+            m::Vec3       boltHandle;
             float         length = 8;       // the magazine's, from its origin to its bottom, from its bound
             m::Vec3       ownDown{ 0, 0, -1 };   // the way it runs out of the well in its own axes: -z, or bMagazineOnPlug's measured face
             bool          cell = false;          // [Reload] sCellWeapons: the magazine is a cell, core or drum with no chamber behind it
@@ -390,6 +393,23 @@ namespace ngvr::reload
             auto* vb = rd ? rd->vertexBuffer : nullptr;
             if (!vb || !vb->data || vb->invalidCpuData) return;
             const Xform to = ChainTo(shape, a_magazine);
+            shape::EachPosition(static_cast<const std::uint8_t*>(vb->data), vb->dataSize, shape->numVertices, shape::LayoutOf(shape->vertexDesc.desc),
+                [&](const m::Vec3& a_p) { a_out.Add(hands::Apply(to, a_p)); });
+        }
+
+        // [Reload] bBoltGrabAtHandle: every point of the shapes under a_root, in a_bolt's axes, for the one farthest from its line.
+        void MeasureBoltHandle(RE::NiAVObject* a_root, const RE::NiAVObject* a_bolt, BoltHandle& a_out, int a_depth = 0)
+        {
+            if (!a_root || a_depth > 16 || a_root->GetAppCulled()) return;
+            if (auto* node = a_root->IsNode()) {
+                for (auto& child : node->children) MeasureBoltHandle(child.get(), a_bolt, a_out, a_depth + 1);
+                return;
+            }
+            auto* shape = a_root->IsTriShape();
+            auto* rd = shape && !shape->skinInstance ? static_cast<RE::BSGraphics::TriShape*>(shape->rendererData) : nullptr;
+            auto* vb = rd ? rd->vertexBuffer : nullptr;
+            if (!vb || !vb->data || vb->invalidCpuData) return;
+            const Xform to = ChainTo(shape, a_bolt);
             shape::EachPosition(static_cast<const std::uint8_t*>(vb->data), vb->dataSize, shape->numVertices, shape::LayoutOf(shape->vertexDesc.desc),
                 [&](const m::Vec3& a_p) { a_out.Add(hands::Apply(to, a_p)); });
         }
@@ -1872,6 +1892,7 @@ namespace ngvr::reload
         // home and turned down, it's worked. How far it turns and comes back is the game's own, once its animation has shown this gun's.
         BoltMotion motion{ s.reloadBoltLiftDegrees, s.reloadBoltTravelCm * kUnitsPerCm };
         bool atBolt = false;
+        m::Vec3 boltGrabWorld = boltWorld.t;   // where the grip takes the bolt, in the world: its origin, or bBoltGrabAtHandle's knob
         if (bolting) {
             auto& known = g_boltMotion[g_form];
             if (g_learnedSerial == static_cast<std::uint32_t>(g_serial)) {
@@ -1907,7 +1928,12 @@ namespace ngvr::reload
             }
             s_theta = theta;
             // Within reach of the bolt where it is now, drawn back or not.
-            const float toBoltNow = m::Length(m::Sub(hands::Apply(boltHand, { s.reloadPalm, 0, 0 }), hands::Apply(gunFrame, m::Sub(parts.bolt.t, m::Vec3{ 0, g_bolt.pull, 0 }))));
+            // [Reload] bBoltGrabAtHandle: at its handle's knob, turned and drawn back as the bolt's drawn; else at its origin.
+            const m::Vec3 grabOnGun = s.reloadBoltGrabAtHandle && parts.boltHandleKnown
+                ? hands::Apply(BoltDrawn(parts.bolt, g_bolt.pull, (motion.lift < 0 ? -1.0f : 1.0f) * g_bolt.lift), parts.boltHandle)
+                : m::Sub(parts.bolt.t, m::Vec3{ 0, g_bolt.pull, 0 });
+            boltGrabWorld = hands::Apply(gunFrame, grabOnGun);
+            const float toBoltNow = m::Length(m::Sub(hands::Apply(boltHand, { s.reloadPalm, 0, 0 }), boltGrabWorld));
             atBolt = toBoltNow <= s.reloadBoltReachCm * kUnitsPerCm && (g_gun.phase == Phase::In || g_gun.phase == Phase::Out);
             const float liftMax = std::fabs(motion.lift);
             const BoltStep bolt = StepBolt(g_bolt, boltTake && atBolt, boltGrip, s_side * s_turned, -off.y, liftMax, motion.travel, 0.9f, s.reloadBoltDropShare);
@@ -2025,23 +2051,25 @@ namespace ngvr::reload
                 }
                 // Where the left controller would put the palm on the gate and on the bolt, as the head has them: a fake hand's place for tests.
                 static int s_fakeSaid = 0;
-                hands::FromHead toGate, toBoltHere;
+                hands::FromHead toGate, toBoltHere, toHandle;
                 const m::Vec3 palmAt = hands::Apply(left, { s.reloadPalm, 0, 0 });
                 if ((g_single || bolting) && ++s_fakeSaid % 4 == 1 && hands::GameMoveFromHead(m::Sub(gateWorld, palmAt), toGate)
                     && hands::GameMoveFromHead(m::Sub(boltWorld.t, palmAt), toBoltHere))
-                    REX::INFO("reload:   for the left controller: the gate at {:.1f} right, {:.1f} up, {:.1f} forward of the head; the bolt at {:.1f}, {:.1f}, {:.1f}",
-                        fromRight + toGate.right, fromUp + toGate.up, fromForward + toGate.forward, fromRight + toBoltHere.right, fromUp + toBoltHere.up, fromForward + toBoltHere.forward);
+                    REX::INFO("reload:   for the left controller: the gate at {:.1f} right, {:.1f} up, {:.1f} forward of the head; the bolt at {:.1f}, {:.1f}, {:.1f}{}",
+                        fromRight + toGate.right, fromUp + toGate.up, fromForward + toGate.forward, fromRight + toBoltHere.right, fromUp + toBoltHere.up, fromForward + toBoltHere.forward,
+                        bolting && parts.boltHandleKnown && s.reloadBoltGrabAtHandle && hands::GameMoveFromHead(m::Sub(boltGrabWorld, palmAt), toHandle)
+                            ? std::format("; its handle at {:.1f}, {:.1f}, {:.1f}", fromRight + toHandle.right, fromUp + toHandle.up, fromForward + toHandle.forward) : std::string());
                 // [Hands] bOffHandCarries: the same for the gun's controller, while the other hand carries the gun.
                 if (bolting && carried && s_fakeSaid % 4 == 1) {
                     const auto& gunPose = frame.hand[gunSide].pose;
                     const hands::FromHead g = hands::FromHeadCm({ frame.head.pos[0], frame.head.pos[1], frame.head.pos[2] }, hmd, { gunPose.pos[0], gunPose.pos[1], gunPose.pos[2] });
                     hands::FromHead toBoltGun;
-                    if (hands::GameMoveFromHead(m::Sub(boltWorld.t, hands::Apply(right, { s.reloadPalm, 0, 0 })), toBoltGun))
+                    if (hands::GameMoveFromHead(m::Sub(boltGrabWorld, hands::Apply(right, { s.reloadPalm, 0, 0 })), toBoltGun))
                         REX::INFO("reload:   for the gun's controller: the bolt at {:.1f} right, {:.1f} up, {:.1f} forward of the head", g.right + toBoltGun.right, g.up + toBoltGun.up, g.forward + toBoltGun.forward);
                 }
                 if (bolting)
                     REX::INFO("reload:   bolt {} turned {:.0f} of {:.0f}, back {:.1f} of {:.1f} cm{}, {:.1f} cm from it; trigger withheld {}", g_bolt.held ? "held" : "free", g_bolt.lift, motion.lift,
-                        g_bolt.pull / kUnitsPerCm, motion.travel / kUnitsPerCm, g_bolt.back ? " (been back)" : "", toBolt / kUnitsPerCm, withhold);
+                        g_bolt.pull / kUnitsPerCm, motion.travel / kUnitsPerCm, g_bolt.back ? " (been back)" : "", m::Length(m::Sub(palmAt, boltGrabWorld)) / kUnitsPerCm, withhold);
                 if (collide && g_gun.phase == Phase::Held)
                     REX::INFO("reload:   against the well's line: {:.1f} up it, {:.1f} off it, turned {:.0f} degrees; in it {}, pushed {:.1f}", placed.along, placed.aside, placed.degrees, placed.inWell, placed.pushed);
             }
@@ -2602,6 +2630,20 @@ namespace ngvr::reload
                     const m::Vec3 axis = m::Mul(parts.crankOn.r, parts.crankAxis);
                     REX::INFO("reload: '{}': on sCrankWeapons, its crank '{}' {}", a_held->name.c_str(), crankEntry.shape, crank ? std::format("on the gun at ({:.2f} {:.2f} {:.2f}), turning about ({:.2f} {:.2f} {:.2f}) of the gun",
                         parts.crankOn.t.x, parts.crankOn.t.y, parts.crankOn.t.z, axis.x, axis.y, axis.z) : std::string("isn't there"));
+                }
+            }
+            // [Reload] bBoltGrabAtHandle: the bolt's handle, where the grip takes it.
+            if (s.reloadBoltGrabAtHandle && ((parts.complete && !parts.cell) || parts.boltFed) && s_bolt && s_bolt != s_magazine) {
+                BoltHandle handle;
+                MeasureBoltHandle(s_bolt, s_bolt, handle);
+                parts.boltHandleKnown = handle.Found();
+                parts.boltHandle = handle.at;
+                if (s.reloadLog) {
+                    const m::Vec3 on = hands::Apply(parts.bolt, handle.at);
+                    REX::INFO("reload: '{}': the bolt '{}' {}", a_held->name.c_str(), s_bolt->name.c_str(), handle.Found()
+                        ? std::format("has its handle at ({:.2f} {:.2f} {:.2f}) in its axes, {:.2f} units from its line, of {} points; on the gun at ({:.2f} {:.2f} {:.2f}) (bBoltGrabAtHandle)",
+                            handle.at.x, handle.at.y, handle.at.z, handle.FromLine(), handle.points, on.x, on.y, on.z)
+                        : std::format("has no handle to be read, {} points: taken at its origin", handle.points));
                 }
             }
             std::scoped_lock l(g_mutex);

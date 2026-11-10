@@ -288,6 +288,7 @@ namespace ngvr
         float       reloadLeverWristDegrees = 50; // the wrist's turn down for the lever's whole swing
         bool        reloadHandOnLever = false;    // the gun hand drawn going with the wrist as it works the lever, not left on the grip
         bool        reloadHandOnBolt = false;     // the left hand drawn carried with the bolt it holds, not where its controller is
+        bool        reloadBoltGrabAtHandle = false;   // the grip takes a bolt at its handle's knob, measured from its shapes, not at its origin
         bool        reloadWorkBolt = false;       // a bolt action's bolt worked by the left hand after every shot (NVVR's way)
         float       reloadBoltReachCm = 10;       // how near the bolt the left grip takes it
         bool        reloadOffTriggerWorks = false; // the off hand's trigger takes slides and bolts, not its grip

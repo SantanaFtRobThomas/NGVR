@@ -353,6 +353,20 @@ inline bool TriggerWithheld(const Gun& g, int a_count, bool a_cocking) { return 
 // where it's let go. a_angle is the hand's angle about the bolt's line, up positive; a_along how far back along the barrel it is; both
 // count from where the hand took hold, so a bolt left open is taken up again where it is. Worked once drawn back (a_share of the travel),
 // then home and turned down.
+// [Reload] bBoltGrabAtHandle: the handle's knob is the bolt's point farthest from the line it turns about, its own y through its origin
+// (BoltDrawn turns it so). Fed every point of the bolt's shapes in its axes.
+struct BoltHandle {
+    math::Vec3 at{};
+    float      r2 = -1;
+    int        points = 0;
+    void Add(const math::Vec3& a_p) {
+        ++points;
+        const float d = a_p.x * a_p.x + a_p.z * a_p.z;
+        if (std::isfinite(d) && d > r2) { r2 = d; at = a_p; }
+    }
+    bool  Found() const { return r2 > 0; }
+    float FromLine() const { return r2 > 0 ? std::sqrt(r2) : 0.0f; }
+};
 struct Bolt { bool held = false, back = false; float lift = 0, pull = 0, angleAt = 0, alongAt = 0; };
 struct BoltStep { bool grabbed = false, back = false, worked = false, letGo = false, dropped = false; };
 inline bool BoltClosed(const Bolt& b, float a_liftMax, float a_travel) { return b.pull <= 0.05f * a_travel && b.lift <= 0.1f * a_liftMax; }
