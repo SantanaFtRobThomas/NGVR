@@ -1,5 +1,6 @@
 #include "Workshop.h"
 #include "Config.h"
+#include "Camera.h"
 #include "Hands.h"
 #include "MathLogic.h"
 #include "WorkshopLogic.h"
@@ -100,6 +101,20 @@ namespace ngvr::workshop
         ContextCtor*               g_contextCtor = nullptr;
         std::atomic<std::uint32_t> g_pointed{ 0 };   // contexts given the hand's line, for the log
 
+        // [Workshop] fSmoothSeconds: the hand's line, averaged (WorkshopLogic.h), for every caller alike.
+        std::mutex   g_smoothMutex;
+        LineSmoother g_smoother;
+
+        double NowSeconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
+        // How far off what's held is: Address Library 4797254, 0x1430f76e4 in 1.11.240, which StartWorkshop sets to 300 and the
+        // solver holds the item at along the look line (docs/BASE-BUILDING.md; its push and pull below writes it too).
+        float HoldDistance()
+        {
+            const float d = *REL::Relocation<float*>{ REL::ID{ 4797254 } }.get();
+            return std::isfinite(d) && d > 0 ? d : 300.0f;
+        }
+
         RE::Workshop::ContextData* HookedContext(RE::Workshop::ContextData* a_this, RE::Actor* a_actor)
         {
             auto* out = g_contextCtor(a_this, a_actor);
@@ -107,6 +122,12 @@ namespace ngvr::workshop
             if (hand < 0 || !g_inMode || !a_this || !a_actor || a_actor != RE::PlayerCharacter::GetSingleton()) return out;
             math::Vec3 from, along;
             if (!hands::WorldPointing(hand, from, along)) return out;
+            if (const auto& s = GetSettings(); s.workshopSmoothSeconds > 0) {
+                std::scoped_lock l(g_smoothMutex);
+                g_smoother.Step(GetLatestFrame().serial, from, along, HoldDistance(), NowSeconds(), s.workshopSmoothSeconds, s.workshopSmoothResetUnits);
+                from = g_smoother.outFrom;
+                along = g_smoother.outAlong;
+            }
             a_this->lookPos = { from.x, from.y, from.z };
             a_this->lookDir = { along.x, along.y, along.z };
             ++g_pointed;
@@ -265,6 +286,108 @@ namespace ngvr::workshop
             REX::INFO("workshop: ground snap {}; [Workshop] bGroundSnap={}", ok ? "hooked" : "FAILED", GetSettings().workshopGroundSnap ? 1 : 0);
         }
 
+        // ---- The stick on what's held ([Workshop] fRotateSpeed, fRotateFineSpeed, bRotateFine, bStickPushPull) ----
+        //
+        // The game's own two steps, called from Update with what the stick asks this frame (Input.cpp, through SetStick):
+        // - Rotate (Address Library 2195211, 0x1403a1f80 in 1.11.240): WorkshopMenu's handler calls it for the triggers (re/text.asm
+        //   0x140b2c2a2 to 0x140b2c320, cl 0 for RTrigger, 1 for LTrigger, the event's value in xmm1, r8b set only on a first press,
+        //   which steps through the snap points instead). It turns the item's angle (Address Library 4797155) by fItemRotationSpeed
+        //   (+0x8C reads it) degrees times the value, which it caps at 1; cl 0 takes the angle down, anticlockwise seen from above.
+        // - Push and pull (Address Library 2195139, 0x140396da0): the handler's ZoomIn and ZoomOut call it (0x140b2c230, the mouse wheel),
+        //   with the ContextData it made, farther in dl and the amount in xmm2. It moves the hold distance (4797254) by
+        //   fItemHoldDistantSpeed (its first read) times the amount, up to fMaxPushAwayDistance or down to the least (4797158), then asks
+        //   0x1403a3b60 (2195217) whether the spot still holds, with the ContextData, and puts the distance back if not.
+        // Each reads its game setting first thing; that the setting is the one named is checked once, at the first use.
+        using RotateFn = void(bool, float, bool);
+        using PushPullFn = void(RE::Workshop::ContextData*, bool, float);
+        RotateFn*    g_rotate = nullptr;
+        PushPullFn*  g_pushPull = nullptr;
+        const float* g_rotateDegrees = nullptr;   // fItemRotationSpeed:Workshop's value, as Rotate reads it
+        const float* g_pushUnits = nullptr;       // fItemHoldDistantSpeed:Workshop's value, as push and pull reads it
+        std::atomic<float> g_stickTurn{ 0 }, g_stickPush{ 0 };
+
+        // The rip-relative movss at a_at (F3 0F 10, ModRM 05 or 0D): the address it reads.
+        const float* MovssTarget(std::uintptr_t a_at)
+        {
+            const auto* op = reinterpret_cast<const std::uint8_t*>(a_at);
+            if (op[0] != 0xF3 || op[1] != 0x0F || op[2] != 0x10 || (op[3] != 0x05 && op[3] != 0x0D)) return nullptr;
+            std::int32_t rel = 0;
+            std::memcpy(&rel, op + 4, sizeof rel);
+            return reinterpret_cast<const float*>(a_at + 8 + rel);
+        }
+
+        void InstallStickSteps()
+        {
+            if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) {
+                REX::WARN("workshop: the game's rotate and push are only known for 1.11.240; fRotateSpeed and bStickPushPull do nothing");
+                return;
+            }
+            const auto rotate = REL::Relocation<std::uintptr_t>{ REL::ID{ 2195211 } }.address();
+            const auto push = REL::Relocation<std::uintptr_t>{ REL::ID{ 2195139 } }.address();
+            const std::uint8_t frame[]{ 0x48, 0x83, 0xEC, 0x38 };   // sub rsp,0x38, both
+            if (std::memcmp(reinterpret_cast<const void*>(rotate), frame, sizeof frame) == 0 && (g_rotateDegrees = MovssTarget(rotate + 0x8C)))
+                g_rotate = reinterpret_cast<RotateFn*>(rotate);
+            else
+                REX::WARN("workshop: the game's rotate isn't as expected at {:#x}; fRotateSpeed does nothing", rotate);
+            if (std::memcmp(reinterpret_cast<const void*>(push), frame, sizeof frame) == 0 && (g_pushUnits = MovssTarget(push + 4)))
+                g_pushPull = reinterpret_cast<PushPullFn*>(push);
+            else
+                REX::WARN("workshop: the game's push and pull isn't as expected at {:#x}; bStickPushPull does nothing", push);
+        }
+
+        // Once the game runs: each step's setting is the one it should be, by the name the Setting keeps 8 bytes past its value.
+        bool StepsChecked()
+        {
+            static int s_ok = -1;
+            if (s_ok >= 0) return s_ok == 1;
+            const auto named = [](const float* a_value, const char* a_name) {
+                auto* setting = RE::GetINISetting(a_name);
+                return setting && reinterpret_cast<const std::uint8_t*>(setting) + 8 == reinterpret_cast<const std::uint8_t*>(a_value);
+            };
+            if (g_rotate && !named(g_rotateDegrees, "fItemRotationSpeed:Workshop")) { REX::WARN("workshop: the game's rotate doesn't read fItemRotationSpeed:Workshop; fRotateSpeed does nothing"); g_rotate = nullptr; }
+            if (g_pushPull && !named(g_pushUnits, "fItemHoldDistantSpeed:Workshop")) { REX::WARN("workshop: the game's push and pull doesn't read fItemHoldDistantSpeed:Workshop; bStickPushPull does nothing"); g_pushPull = nullptr; }
+            REX::INFO("workshop: the game's rotate {} ({} degrees a call), its push and pull {} ({} units a call)", g_rotate ? "found" : "not used",
+                g_rotateDegrees ? *g_rotateDegrees : 0.0f, g_pushPull ? "found" : "not used", g_pushUnits ? *g_pushUnits : 0.0f);
+            s_ok = 1;
+            return true;
+        }
+
+        void StepStick(float a_dt)
+        {
+            const auto& s = GetSettings();
+            const float turn = g_stickTurn.load(), push = g_stickPush.load();
+            static float s_turned = 0, s_pushedFrom = -1;
+            static double s_since = 0;
+            static bool s_turning = false, s_pushing = false;
+            const bool asked = g_inMode && g_holding && (turn != 0 || push != 0) && StepsChecked();   // the check may drop either
+            const bool turning = asked && turn != 0 && g_rotate;
+            const bool pushing = asked && push != 0 && g_pushPull && g_contextCtor;
+            auto* angle = REL::Relocation<float*>{ REL::ID{ 4797155 } }.get();
+            if (turning) {
+                const float speed = TurnSpeed(s.workshopRotateFine, s.workshopRotateSpeed, s.workshopRotateFineSpeed);
+                const auto step = StepFor(turn, speed, a_dt, *g_rotateDegrees, 1.0f);
+                if (!s_turning) { s_turned = 0; s_since = NowSeconds(); if (s.workshopLog) REX::INFO("workshop: the stick turns what's held, {} degrees a second ({}), angle {:.1f}", speed, s.workshopRotateFine ? "fine" : "coarse", math::Deg(*angle)); }
+                const float before = *angle;
+                if (step.amount > 0) g_rotate(!step.positive, step.amount, false);
+                s_turned += math::Deg(math::WrapPi(*angle - before));
+            } else if (s_turning && s.workshopLog) {
+                REX::INFO("workshop: the stick turned what's held {:.1f} degrees in {:.2f} s, angle {:.1f}", s_turned, NowSeconds() - s_since, math::Deg(*angle));
+            }
+            s_turning = turning;
+            if (pushing) {
+                if (!s_pushing) { s_pushedFrom = HoldDistance(); s_since = NowSeconds(); if (s.workshopLog) REX::INFO("workshop: the stick {} what's held, from {:.0f}", push > 0 ? "pushes" : "pulls", s_pushedFrom); }
+                if (const auto step = StepFor(push, s.workshopPushPullSpeed, a_dt, *g_pushUnits, 0); step.amount > 0) {
+                    alignas(16) std::byte raw[sizeof(RE::Workshop::ContextData)]{};
+                    auto* context = reinterpret_cast<RE::Workshop::ContextData*>(raw);
+                    HookedContext(context, RE::PlayerCharacter::GetSingleton());   // the game's own, then the hand's line, as every caller gets
+                    g_pushPull(context, step.positive, step.amount);
+                }
+            } else if (s_pushing && s.workshopLog) {
+                REX::INFO("workshop: the hold distance went {:.0f} to {:.0f} in {:.2f} s", s_pushedFrom, HoldDistance(), NowSeconds() - s_since);
+            }
+            s_pushing = pushing;
+        }
+
         double g_lastBudget = -1;
         bool g_menuSeen = false;
         float g_lastCount[4]{ -1, -1, -1, -1 };
@@ -276,6 +399,7 @@ namespace ngvr::workshop
         InstallPointer();
         InstallPlaceInRed();
         InstallGroundSnap();
+        InstallStickSteps();
     }
 
     void OnGameData()
@@ -308,8 +432,28 @@ namespace ngvr::workshop
     void SetBrowseGripHeld(bool a_held) { g_browseGrip = a_held; }
     bool StickRotates() { return g_inMode && g_holding && GetSettings().workshopStickRotates && (!GetSettings().workshopStickBrowses || g_browseGrip); }
 
+    void SetStick(float a_turn, float a_push)
+    {
+        g_stickTurn = a_turn;
+        g_stickPush = a_push;
+    }
+
+    bool TurnsByStep()
+    {
+        const auto& s = GetSettings();
+        return g_rotate && TurnSpeed(s.workshopRotateFine, s.workshopRotateSpeed, s.workshopRotateFineSpeed) > 0;
+    }
+
     void Update()
     {
+        {
+            static auto s_last = std::chrono::steady_clock::now();
+            const auto now = std::chrono::steady_clock::now();
+            const float dt = std::min(std::chrono::duration<float>(now - s_last).count(), 0.1f);
+            s_last = now;
+            if (!g_inMode) { std::scoped_lock l(g_smoothMutex); g_smoother.Clear(); }
+            StepStick(dt);
+        }
         // What's held to place, for [Workshop] bStickRotates (StickRotates, read by the input and the camera).
         {
             const auto* handle = RE::Workshop::GetPlacementItem();
@@ -382,10 +526,10 @@ namespace ngvr::workshop
             if (status != lastStatus || item != lastItem || row != lastRow)
                 REX::INFO("workshop: placing {:08X} {}, status {}, menu row {}", item, itemRef ? NameOf(itemRef.get()) : "(nothing)", status, row);
             lastStatus = status; lastItem = item; lastRow = row;
-            // Where the thing being placed is, against the player and the line pointed along, twice a second: the look ray's test.
+            // Where the thing being placed is, against the player and the line pointed along, each fLogItemSeconds: the look ray's test.
             static auto s_next = std::chrono::steady_clock::time_point{};
             if (const auto now = std::chrono::steady_clock::now(); itemRef && now >= s_next) {
-                s_next = now + std::chrono::milliseconds(500);
+                s_next = now + std::chrono::microseconds(static_cast<std::int64_t>(GetSettings().workshopLogItemSeconds * 1e6f));
                 auto* player = RE::PlayerCharacter::GetSingleton();
                 math::Vec3 from{}, along{};
                 const int hand = GetSettings().workshopPointerHand;

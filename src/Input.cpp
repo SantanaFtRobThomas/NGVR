@@ -12,6 +12,7 @@
 #include "InputLogic.h"
 #include "Menu.h"
 #include "Workshop.h"
+#include "WorkshopLogic.h"
 
 namespace ngvr
 {
@@ -132,6 +133,8 @@ namespace ngvr
             // Adjusting a hold, or with NGVR's menu open, the game gets nothing: no pad, and no action either (a B press in the magazine's
             // learn mode is the gun's switch, and mustn't open the Pip-Boy).
             const bool blocked = hands::Adjusting();
+            // [Workshop] bTriggerAccepts: in workshop mode the pointing hand's trigger is the pad's A, the workshop's Accept.
+            const int acceptHand = s.workshopTriggerAccepts && workshop::InMode() ? (s.workshopPointerHand >= 0 ? s.workshopPointerHand : s.controlHand[0]) : -1;
             // Each control from the hand it's on now ([Hands] bLeftHanded and its own switch, Config.cpp's Placed). With [Input]
             // bSendActions, in play it goes to the game as its action (Actions.cpp), and the pad doesn't press it.
             for (int i = 0; i < 12; ++i) {
@@ -145,16 +148,21 @@ namespace ngvr
                 if (hand == off && c.bit == kTrigger && reload::OwnsOffTrigger()) held = false;
                 if (hand == s.gunHand && c.bit == kGrip && hands::GunGripTaken()) held = false;   // [Hands] bOffHandCarries: the carry's
                 if (hand == s.gunHand && c.bit == kGrip && s_thumbGrip) held = false;   // [Reload] bHammerFlick: the hammer's
-                const auto bit = PadFor(s.map[i], i);
+                const bool accepts = c.bit == kTrigger && hand == acceptHand;
+                const auto bit = accepts ? std::uint32_t{ kBtnA } : PadFor(s.map[i], i);
                 if (bit == 0x20000 && swungNoTrigger) held = false;
-                const bool take = s.sendActions && actions::Takes(i);
+                if (accepts) {
+                    static bool s_said = false;
+                    if (held != s_said) { REX::INFO("input: workshop mode: the trigger {} A", held ? "presses" : "lets go of"); s_said = held; }
+                }
+                const bool take = !accepts && s.sendActions && actions::Takes(i);
                 actions::Hold(i, take && held && !blocked);
                 if (held && !take) press(bit);
             }
             // analogue triggers, if the mapping says trigger -> trigger and it isn't sent as an action
-            if (PadFor(s.map[0], 0) == 0x20000 && !(s.sendActions && actions::Takes(0)))
+            if (PadFor(s.map[0], 0) == 0x20000 && !(s.sendActions && actions::Takes(0)) && s.controlHand[0] != acceptHand)
                 pad.bRightTrigger = swungNoTrigger || grab::OwnsTrigger(s.controlHand[0]) ? 0 : static_cast<std::uint8_t>(std::clamp(a_f.hand[s.controlHand[0]].trigger, 0.0f, 1.0f) * 255.0f);
-            if (PadFor(s.map[1], 1) == 0x10000 && !(s.sendActions && actions::Takes(1)))
+            if (PadFor(s.map[1], 1) == 0x10000 && !(s.sendActions && actions::Takes(1)) && s.controlHand[1] != acceptHand)
                 pad.bLeftTrigger = grab::OwnsTrigger(s.controlHand[1]) ? 0 : static_cast<std::uint8_t>(std::clamp(a_f.hand[s.controlHand[1]].trigger, 0.0f, 1.0f) * 255.0f);
             // On the panel, the laser's trigger is a click, not the pad's.
             if (const int laser = panel::ClickHand(); laser >= 0) {
@@ -162,6 +170,7 @@ namespace ngvr
                 if (laser == s.controlHand[1] && PadFor(s.map[1], 1) == 0x10000) pad.bLeftTrigger = 0;
             }
             if (blocked) {
+                workshop::SetStick(0, 0);
                 actions::Hold(actions::kFlickUp, false);
                 actions::Hold(actions::kFlickDown, false);
                 return XINPUT_GAMEPAD{};
@@ -199,6 +208,12 @@ namespace ngvr
             s_downWas = s_flick.down;
             input::Flick flick = s_flick;
             if (s_flickThumbs) flick.down = false;
+            // [Workshop] bStickRotates with bStickBrowses' grip, or with bStickPushPull: while the stick works what's held it presses no
+            // d-pad or flick, nor till it's back in the middle (WorkshopLogic.h).
+            static bool s_workKept = false;
+            const bool working = workshop::StickRotates() && (s.workshopStickBrowses || s.workshopStickPushPull);
+            const bool kept = !paused && workshop::StepStickKept(s_workKept, working, turn.x, turn.y, s.flickThreshold * 0.5f);
+            if (kept) flick = {};
             // [Workshop] bStickBrowses: in workshop mode the turning stick is the pad's d-pad, which is how the game's workshop menu is worked
             // on a pad: left and right along the row, up into what's picked and down back out (its help box). Held while the stick is, so
             // the game's own repeat steps a long row. Holding the grip of the stick's hand gives its x back to bStickRotates.
@@ -209,7 +224,7 @@ namespace ngvr
                 workshop::SetBrowseGripHeld(grip);
                 static input::Flick s_side;   // the flick's logic across: up is right, down is left
                 input::StepFlick(s_side, turn.y, turn.x, s.flickThreshold);
-                if (grip) s_side = {};
+                if (grip || kept) s_side = {};
                 const bool up = flick.up, down = flick.down;
                 static int s_said = 0;
                 const int now = up ? 1 : down ? 2 : s_side.up ? 3 : s_side.down ? 4 : 0;
@@ -266,13 +281,24 @@ namespace ngvr
             // triggers (WorkshopMenu's handler, re/text.asm 0x140b2c267 to 0x140b2c320, turns the item by the event's value, each frame
             // it's held: the right trigger anticlockwise seen from above, the left clockwise; run wq18), so as far as it's pushed: stick
             // right is the right trigger, or the left with bStickRotatesReversed. It doesn't turn the player (Camera.cpp).
+            // With fRotateSpeed (or bRotateFine's speed) the stick's x goes to Workshop.cpp, which calls the game's rotate itself at that many
+            // degrees a second, and the triggers are left alone. With bStickPushPull its y goes there too, to the game's push and pull, and
+            // the longer axis wins.
+            float workTurn = 0, workPush = 0;
             if (workshop::StickRotates()) {
                 const float x = AfterDeadzone(turn.x) * (s.workshopStickRotatesReversed ? -1.0f : 1.0f);
-                const auto amount = static_cast<std::uint8_t>(std::clamp(std::abs(x), 0.0f, 1.0f) * 255.0f);
-                if (x > 0) pad.bRightTrigger = std::max(pad.bRightTrigger, amount);
-                else if (x < 0) pad.bLeftTrigger = std::max(pad.bLeftTrigger, amount);
+                const auto split = workshop::SplitStick(x, AfterDeadzone(turn.y), s.workshopStickPushPull);
+                workPush = split.push;
+                if (workshop::TurnsByStep()) {
+                    workTurn = split.turn;
+                } else {
+                    const auto amount = static_cast<std::uint8_t>(std::clamp(std::abs(split.turn), 0.0f, 1.0f) * 255.0f);
+                    if (split.turn > 0) pad.bRightTrigger = std::max(pad.bRightTrigger, amount);
+                    else if (split.turn < 0) pad.bLeftTrigger = std::max(pad.bLeftTrigger, amount);
+                }
                 pad.sThumbRX = 0;
             }
+            workshop::SetStick(workTurn, workPush);
             return pad;
         }
 

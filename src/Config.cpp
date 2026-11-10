@@ -691,6 +691,15 @@ namespace ngvr
                 s.workshopPointerHand = pointer == "right" ? 1 : pointer == "left" ? 0 : -1;
                 if (s.workshopPointerHand < 0 && pointer != "head") REX::WARN("config: [Workshop] sPointer={} isn't right, left or head: head", pointer);
             }
+            s.workshopSmoothSeconds = std::clamp(r.getFloat("Workshop", "fSmoothSeconds", s.workshopSmoothSeconds), 0.0f, 1.0f);
+            s.workshopSmoothResetUnits = std::max(r.getFloat("Workshop", "fSmoothResetUnits", s.workshopSmoothResetUnits), 0.0f);
+            s.workshopTriggerAccepts = r.getBool("Workshop", "bTriggerAccepts", s.workshopTriggerAccepts);
+            s.workshopRotateSpeed = std::clamp(r.getFloat("Workshop", "fRotateSpeed", s.workshopRotateSpeed), 0.0f, 3600.0f);
+            s.workshopRotateFineSpeed = std::clamp(r.getFloat("Workshop", "fRotateFineSpeed", s.workshopRotateFineSpeed), 0.0f, 3600.0f);
+            s.workshopRotateFine = r.getBool("Workshop", "bRotateFine", s.workshopRotateFine);
+            s.workshopStickPushPull = r.getBool("Workshop", "bStickPushPull", s.workshopStickPushPull);
+            s.workshopPushPullSpeed = std::clamp(r.getFloat("Workshop", "fPushPullSpeed", s.workshopPushPullSpeed), 0.0f, 10000.0f);
+            s.workshopLogItemSeconds = std::max(r.getFloat("Workshop", "fLogItemSeconds", s.workshopLogItemSeconds), 0.0f);
             s.workshopPlaceInRed = r.getBool("Workshop", "bPlaceInRed", s.workshopPlaceInRed);
             s.workshopPlaceInRedReasons = r.getString("Workshop", "sPlaceInRedReasons", s.workshopPlaceInRedReasons);
             {

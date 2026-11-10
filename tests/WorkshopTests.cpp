@@ -1,5 +1,6 @@
 // WorkshopTests.cpp - [Workshop]'s pure logic (WorkshopLogic.h).
 #include "WorkshopLogic.h"
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 using namespace ngvr::workshop;
@@ -46,6 +47,61 @@ int main()
         CHECK(TestRefusal(1, 1, 1) == -1);      // the solver had it valid: no reason to let through
         CHECK(TestRefusal(1, 1, 0) == -1);
         CHECK(TestRefusal(1, 5, 1) == 5);
+    }
+    {   // One call of the game's rotate or push and pull, for a speed a second.
+        const auto r = StepFor(1.0f, 90.0f, 0.01f, 5.0f, 1.0f);   // 0.9 degrees this frame, of the game's 5 a call
+        CHECK(r.positive && std::fabs(r.amount - 0.18f) < 1e-5f);
+        const auto l = StepFor(-0.5f, 90.0f, 0.01f, 5.0f, 1.0f);
+        CHECK(!l.positive && std::fabs(l.amount - 0.09f) < 1e-5f);
+        CHECK(StepFor(1.0f, 9000.0f, 0.01f, 5.0f, 1.0f).amount == 1.0f);   // the game's cap: 5 degrees a call at most
+        CHECK(std::fabs(StepFor(1.0f, 200.0f, 0.02f, 10.0f, 0).amount - 0.4f) < 1e-5f);   // 4 units, no cap
+        CHECK(StepFor(0, 90.0f, 0.01f, 5.0f, 1.0f).amount == 0);
+        CHECK(StepFor(1.0f, 0, 0.01f, 5.0f, 1.0f).amount == 0);
+        CHECK(StepFor(1.0f, 90.0f, 0, 5.0f, 1.0f).amount == 0);
+        CHECK(StepFor(1.0f, 90.0f, 0.01f, 0, 1.0f).amount == 0);
+        CHECK(TurnSpeed(false, 90, 15) == 90 && TurnSpeed(true, 90, 15) == 15 && TurnSpeed(false, 0, 15) == 0);
+    }
+    {   // The longer axis wins with push and pull; without it the stick's x always turns.
+        CHECK(SplitStick(0.6f, 0.4f, true).turn == 0.6f && SplitStick(0.6f, 0.4f, true).push == 0);
+        CHECK(SplitStick(0.3f, -0.8f, true).turn == 0 && SplitStick(0.3f, -0.8f, true).push == -0.8f);
+        CHECK(SplitStick(0.3f, -0.8f, false).turn == 0.3f && SplitStick(0.3f, -0.8f, false).push == 0);
+        CHECK(SplitStick(0.5f, 0.5f, true).turn == 0.5f);   // a tie turns
+    }
+    {   // Kept from the d-pad while it works what's held, and till it's back in the middle.
+        bool kept = false;
+        CHECK(StepStickKept(kept, true, 0.9f, 0, 0.25f) && kept);
+        CHECK(StepStickKept(kept, false, 0.9f, 0, 0.25f));    // the grip let go, the stick still over
+        CHECK(StepStickKept(kept, false, 0.3f, 0.1f, 0.25f));
+        CHECK(!StepStickKept(kept, false, 0.1f, 0.1f, 0.25f) && !kept);   // back in the middle
+        CHECK(!StepStickKept(kept, false, 0.9f, 0, 0.25f));   // a fresh push with nothing held is the d-pad's
+        CHECK(StepStickKept(kept, true, 0, 0, 0.25f) && !kept);   // working what's held, centred
+    }
+    {   // The line averaged over a time; a frame's second caller adds nothing; a still hand adds each frame; a jump starts again.
+        using ngvr::math::Vec3;
+        LineSmoother m;
+        const Vec3 o{ 0, 0, 0 }, ahead{ 0, 1, 0 };
+        for (int k = 0; k < 10; ++k) m.Step(k + 1, o, ahead, 300, 0.011 * k, 0.1f, 6);   // held still
+        CHECK(m.samples.size() == 10 && m.outAlong.y == 1);
+        const float a = 0.5f * 3.14159265f / 180;   // half a degree right: 2.6 units at 300, under the restart
+        const Vec3 right{ std::sin(a), std::cos(a), 0 };
+        m.Step(11, o, right, 300, 0.11, 0.1f, 6);
+        CHECK(m.restarts == 0);
+        const std::size_t n = m.samples.size();
+        CHECK(std::fabs(m.outAlong.x - std::sin(a) / static_cast<float>(n)) < 1e-4f);   // one sample of n in: eased in
+        m.Step(11, o, ahead, 300, 0.111, 0.1f, 6);   // another caller, the same frame
+        CHECK(m.samples.size() == n && std::fabs(m.outAlong.x - std::sin(a) / static_cast<float>(n)) < 1e-4f);
+        for (int k = 12; k <= 30; ++k) m.Step(k, o, right, 300, 0.011 * (k - 1), 0.1f, 6);
+        CHECK(m.samples.size() <= 11 && m.samples.size() >= 9);   // 0.1 s of 0.011 s frames
+        CHECK(std::fabs(m.outAlong.x - std::sin(a)) < 1e-4f);     // caught up
+        const Vec3 far{ std::sin(0.2f), std::cos(0.2f), 0 };       // 11 degrees: 60 units, a sweep
+        m.Step(31, o, far, 300, 0.35, 0.1f, 6);
+        CHECK(m.restarts == 1 && m.samples.size() == 1 && m.outAlong.x == far.x);
+        const Vec3 moved{ 0, 0, 2 };                               // the hand moved up 2 units, the line kept
+        m.Step(32, moved, far, 300, 0.361, 0.1f, 6);
+        CHECK(m.restarts == 1 && std::fabs(m.outFrom.z - 1.0f) < 1e-5f);
+        m.Clear();
+        m.Step(32, o, ahead, 300, 1.0, 0.1f, 6);   // after a clear, even the same frame counts
+        CHECK(m.samples.size() == 1 && m.outAlong.y == 1);
     }
     std::printf("WorkshopTests passed\n");
     return 0;

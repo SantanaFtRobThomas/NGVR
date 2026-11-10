@@ -20,4 +20,10 @@ namespace ngvr::workshop
     // With bStickBrowses: the grip of the turning stick's hand is held, so the stick's x rotates what's held (bStickRotates) instead of
     // stepping the row. Input.cpp sets it each poll.
     void SetBrowseGripHeld(bool a_held);
+    // What the stick asks of what's held this poll (Input.cpp): a_turn, -1 to 1, stick right as the right trigger turns it; a_push, up
+    // is further off. Update turns it with the game's rotate when TurnsByStep, and pushes or pulls it with bStickPushPull.
+    void SetStick(float a_turn, float a_push);
+    // fRotateSpeed (or fRotateFineSpeed, with bRotateFine) isn't 0 and the game's rotate was found: Update turns what's held, not the
+    // pad's triggers.
+    bool TurnsByStep();
 }

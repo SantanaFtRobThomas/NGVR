@@ -503,6 +503,15 @@ namespace ngvr
         bool        workshopStickRotates = false;  // the turning stick's x rotates what's held, as the game's triggers do, instead of turning
         bool        workshopStickRotatesReversed = false;  // stick right works the left trigger's rotate instead: clockwise seen from above
         int         workshopPointerHand = -1;   // sPointer: what workshop mode points with, 1 right, 0 left, -1 the head (the game's own)
+        float       workshopSmoothSeconds = 0;   // [Workshop] fSmoothSeconds: the hand's pointing line averaged over this long; 0 = not
+        float       workshopSmoothResetUnits = 6;   // [Workshop] fSmoothResetUnits: a held point moved further than this in a frame starts it again
+        bool        workshopTriggerAccepts = false;   // [Workshop] bTriggerAccepts: the pointing hand's trigger is the pad's A in workshop mode
+        float       workshopRotateSpeed = 0;   // [Workshop] fRotateSpeed: degrees a second at full stick; 0 = the game's own, by its triggers
+        float       workshopRotateFineSpeed = 15;   // [Workshop] fRotateFineSpeed: the same with bRotateFine on
+        bool        workshopRotateFine = false;   // [Workshop] bRotateFine: the fine speed; the quick menu's Workshop section switches it
+        bool        workshopStickPushPull = false;   // [Workshop] bStickPushPull: the stick's y sends what's held away and brings it back
+        float       workshopPushPullSpeed = 200;   // [Workshop] fPushPullSpeed: units a second at full stick
+        float       workshopLogItemSeconds = 0.5f;   // [Workshop] fLogItemSeconds: how often bLog's line on the held item; 0 = every frame
         bool        workshopPlaceInRed = false;   // things go down where the game shows them red, for the reasons below
         std::string workshopPlaceInRedReasons = "Floating,Intersecting,Unsupported,MustSnap,RadiusOverlap";   // sPlaceInRedReasons
         std::uint32_t workshopPlaceInRedMask = 0;   // the same as bits, bit N for placement status N (WorkshopLogic.h)

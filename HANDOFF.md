@@ -662,6 +662,37 @@ wsr1 to wsr3 never held a preview ("placing nothing" at every level). wsr4 (both
 
 The size is the user's INI alone: its four `[HandHud.Workshop*]` sections, added at its end, put the item card and hints at 0.0005 m a unit and the row and stats bar at 0.0004 (49 and 50 cm across), against the code's 0.00025. wsz1 (those) against wsz3 (without), the user's INI with the left hand up: the path, the stats bar and the hints draw about 1.6 to 2 times as big; the stats bar runs past the view's left edge. wsz2 was meant as the control but `withini.sh` had just overwritten its base with the new INI. Not judged in a headset.
 
+### FO4VR's workshop hands (`[Workshop] fRotateSpeed`, `bRotateFine`, `bStickPushPull`, `bTriggerAccepts`, `fSmoothSeconds`, all off)
+
+From the review of FO4VR's workshop (`shots/work/workshop-fo4vr-review.md`, ranks 1 to 4), the user asking for coarse and fine turning chosen from the quick menu. All are NGVR's own code calling the flat game's functions; nothing of FO4VR's is used.
+
+- **Turning speed.** With `fRotateSpeed` above 0, `Update` calls the game's rotate itself (Address Library 2195211, 0x1403a1f80) each frame at that many degrees a second, instead of the stick working the pad's triggers. The rotate takes `fItemRotationSpeed:Workshop` (5) degrees times an amount it caps at 1; cl 0 is the RTrigger branch (the `RTrigger` and `LTrigger` user-event strings at 0x143273ad0 and 0x143273aa0 are built from "RTrigger" and "LTrigger" at 0x1409a3a29 and 0x1409a3999). `bRotateFine` picks `fRotateFineSpeed`, and the quick menu's Workshop section has it as "Fine turning". The game's own adjust-mode factor is 0.5 (0x142929448).
+- **Push and pull.** `bStickPushPull`: the stick's y, while it works what's held, calls the game's push and pull (2195139, 0x140396da0; the menu's ZoomIn and ZoomOut call it at 0x140b2c230) with a ContextData from the game's constructor and the hand's line. It moves the hold distance (4797254) by `fItemHoldDistantSpeed:Workshop` (10) times the amount, clamps it, and puts it back if 0x1403a3b60 refuses the spot. The longer axis wins, as FO4VR's stick does (0x140c0184f in 1.2.72).
+- Each function's game setting is checked by name once at first use (the Setting's name 8 bytes past the value it reads): the log says "the game's rotate found (5 degrees a call), its push and pull found (10 units a call)".
+- **The trigger as Accept.** `bTriggerAccepts`: the pointing hand's trigger (`sPointer`'s, or `sRightTrigger`'s with head) presses the pad's A in workshop mode. The trigger goes the pad's way there: `[Input] bSendActions` sends actions only in the gameplay context, and workshop mode's is 16.
+- **Steadied pointing.** `fSmoothSeconds`: the hand's line averaged over that time, one sample per tracking frame (the frame's serial, so several ContextData callers in one frame agree), started again when the held point moves more than `fSmoothResetUnits` (6) in a frame (FO4VR's `bWorkshopPlacementPositionalAverage`, 10 frames, 6 units).
+- **A change to `bStickBrowses`.** While the stick works what's held it presses no d-pad or flick, nor till it's back in the middle (`StepStickKept`). Before, the grip let go with the stick still over pressed the d-pad, and the grip with the stick up or down pressed the d-pad up or down.
+- `[Workshop] fLogItemSeconds` (0.5): how often `bLog`'s line on the held item is written; 0 is every frame.
+
+`wsq.sh` in Sanctuary, `CMDS="StartWorkshop; "`, `bStickBrowses` and `bStickRotates` on, a Wall held at 17.8 s (`shots/work/wsk.path`): the grip with the stick right 19.2 to 21.2 s, the stick up 21.5 to 22.5, the grip let go, the trigger tapped at 23.5. wsk1 never entered workshop mode (no `CMDS`).
+
+| Run | Settings | 2 s of stick right | 1 s of stick up | Trigger tap | Source |
+|---|---|---|---|---|---|
+| wsk3 | all off | the game's 5 degrees a frame: facing jumps 175 degrees between 0.25 s samples | hold distance 369 stays 369; no d-pad press | turned the wall 65 degrees; nothing placed | measured |
+| wsk2 | `fRotateSpeed=90`, `bStickPushPull=1`, `bTriggerAccepts=1` | -179.8 degrees in 2.00 s, facing 45 to 224.5 | 369 to 570 in 1.00 s; no d-pad press | "placed Wall" at the pushed spot | measured |
+| wsk4 | `fRotateSpeed=90`, "Fine turning" chosen in the quick menu at 19.5 s (`bRotateFine` 0 to 1) | facing 45 to 15.1 in 2 s, 15 a second | | | measured |
+
+wsk2's stills: the wall's wooden face at 18.5 s, its back and crossbars at 21.5, smaller and further at 22.5.
+
+Smoothing, `sPointer=right`, `fLogItemSeconds=0` (every frame, about 7 ms), the right hand aimed 0.5 degrees left at 21 s and 5 degrees more at 23 (`shots/work/wsm.path`). The item's place, at the consumer:
+
+| Run | `fSmoothSeconds` | Half a degree, 2.8 units | Five degrees, 27 units | Source |
+|---|---|---|---|---|
+| wsk6 | 0 | there in one frame | one frame | measured |
+| wsk5 | 0.11 | eased over 0.116 s, about 16 frames | one frame: started again | measured |
+
+Not tried in a headset. Not run: a push refused by the game (its revalidation), the trigger held into the game's move mode.
+
 ### The view held while the headset is off (`[VR] bHoldHeadWhenOff`, off)
 
 Play-test item 5: set down in the pause menu, the headset looked at the ceiling from 0.45 m under standing, and the body closed round the camera. OpenVR's activity level for the headset says whether it's worn ("user interaction" or its short timeout); every change is logged. With the setting on, the head keeps its last worn pose while it's off. `sFakeInput`'s `Ho1` and `Ho0` fake taking it off and putting it on (`shots/work/ho.sh`: off at 12 s, the head turned to the floor at 12.5, on again at 18).
