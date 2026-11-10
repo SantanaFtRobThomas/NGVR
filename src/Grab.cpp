@@ -11,6 +11,7 @@
 #include "GrabLogic.h"
 #include "Hands.h"
 #include "HeldPoseLogic.h"
+#include "Highlight.h"
 #include "Headset.h"
 #include "Rays.h"
 #include "Reload.h"
@@ -425,18 +426,21 @@ namespace ngvr::grab
         std::mutex             g_markMutex;   // the marker's, read on the render thread
         bool                   g_marked[2]{ false, false };
         m::Vec3                g_markAt[2];
+        RE::ObjectRefHandle    g_markRef[2];  // what's marked, for [Grab] bHighlight; on the update thread only
 
         // What a press would take, for the marker; nothing when a_what has no reference.
         void Mark(RE::hknpBSWorld* a_world, int a_side, const Candidate& a_what)
         {
             m::Vec3 at;
             if (a_what.ref) at = m::Scale(CentreOf(MotionOf(a_world, *BodyOf(a_world, a_what.body))), 1.0f / kHavokPerUnit);
+            g_markRef[a_side] = a_what.ref ? a_what.ref->GetHandle() : RE::ObjectRefHandle{};
             std::scoped_lock l(g_markMutex);
             g_marked[a_side] = a_what.ref != nullptr;
             g_markAt[a_side] = at;
         }
         void Unmark(int a_side)
         {
+            g_markRef[a_side] = {};
             std::scoped_lock l(g_markMutex);
             g_marked[a_side] = false;
         }
@@ -481,6 +485,7 @@ namespace ngvr::grab
             { std::scoped_lock box(g_fingerBoxMutex); for (auto& b : g_fingerBox) b = {}; }
             Unmark(0);
             Unmark(1);
+            highlight::DropAll();
         }
 
         // With a_adjustOk, the adjust mode doesn't make it busy: the hand whose thing's hold is adjusted, or was till a moment ago.
@@ -1165,12 +1170,12 @@ namespace ngvr::grab
     void Update()
     {
         const auto& s = GetSettings();
-        if (!s.grabEnabled || !s.physicsEnabled) return;
+        if (!s.grabEnabled || !s.physicsEnabled) { highlight::DropAll(); return; }
         std::scoped_lock lock(g_mutex);
         if (g_loading) return;
         auto* const me = RE::PlayerCharacter::GetSingleton();
         auto* const world = WorldOfPlayer();
-        if (!me || !world) return;
+        if (!me || !world) { highlight::DropAll(); return; }
 
         // Through a door or a coc there's no PreLoadGame, and references are being made and freed all the while, so their 3D isn't to be read.
         static const RE::BSFixedString s_loading{ "LoadingMenu" };
@@ -1381,6 +1386,12 @@ namespace ngvr::grab
                 g_inReach[side] = reach;
                 g_owns[side] = reach;
             }
+        }
+        {
+            // [Grab] bHighlight: what each hand's dot is on, lit by the game's own highlight.
+            const RE::NiPointer<RE::TESObjectREFR> left = g_markRef[0].get(), right = g_markRef[1].get();
+            RE::TESObjectREFR* const want[2]{ left.get(), right.get() };
+            highlight::Update(want);
         }
         if (g_equipCheck.base && now >= g_equipCheck.at) {
             const auto stacks = StacksOf(me, g_equipCheck.base);

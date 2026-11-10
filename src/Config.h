@@ -413,6 +413,9 @@ namespace ngvr
         bool        grabMarker = true;            // a dot on what a press would take
         float       grabMarkerDegrees = 0.6f;     // across, as the eye sees it
         float       grabMarkerColor[4]{ 0.35f, 0.85f, 1.0f, 0.85f };
+        bool        grabHighlight = false;        // what a press would take is lit with the game's VATS highlight
+        float       grabHighlightColor[3]{ 0.0f, 0.25f, 1.0f };
+        float       grabHighlightIntensity = 0.8f;
         bool        grabStash = true;             // let go behind the shoulder and it goes into the inventory
         float       grabStashForwardCm = -5, grabStashBelowCm = 30, grabStashSideCm = 45;   // where, from the headset
         bool        grabHaptics = true;
