@@ -875,6 +875,19 @@ Row 13 of `docs/HIGGS.md`. A thrown thing keeps `fThrowSpinScale` of the spin it
 
 The fake hand turns in jumps of 15 degrees, so the servo turns hard to catch it: 35 rad/s is the harness, not a wrist. Whether throws want HIGGS's numbers is for the headset.
 
+### What you hold doesn't push you (row 8 of `docs/HIGGS.md`): measured, nothing to build
+
+A held thing is given the player's collision group with its own layer (`filter 0x1d30004 now 0x80004` in the `took` line), and bodies of one group don't collide, so it can't shove the player. `shots/work/push.sh`: Sanctuary's 45 kg crate held, then the hand moved into the player's chest from 16 s to 26 s.
+
+| Run | What | Value | Source |
+|---|---|---|---|
+| push1 | `fReachUnits=300`: the crate held where it was taken, about 180 units out | never reached the player: no test | logged |
+| push2 | the player set beside the crate, `fReachUnits=45`; the crate's centre while the hand was in the chest | 28 units off the player's axis, 30 up, 0.02 units from where the hand wanted it | logged |
+| push2 | the player's place from the setpos to the quit | (-80275.3 89385.0), unchanged | logged |
+| push2 | the crate, 36 units across, inside the player's capsule | | inferred |
+
+A grab with `fReachUnits` well past the default (14) holds the thing at the distance it was taken, which is also why `spin1`'s bear was 0.86 m off the palm.
+
 ### Hands setting off traps (row 9 of `docs/HIGGS.md`): tried, not working, parked
 
 HIGGS makes a hand count as the player in a trigger volume. FO4's path, read in text.asm:
