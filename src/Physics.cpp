@@ -10,6 +10,7 @@
 #include "Hands.h"
 #include "PhysicsLogic.h"
 
+#include <atomic>
 #include <cstddef>
 #include <cstring>
 
@@ -462,5 +463,79 @@ namespace ngvr::physics
             return;
         }
         GetNatives().destroy(a_world, &a_constraint, 1);
+    }
+}
+
+namespace ngvr::physics
+{
+    namespace
+    {
+        // [Physics] bLog: the trigger volumes' events. One goes to 2208739 (0x1406b11f0), subscribed to each trigger body's signal (0x14050e97a),
+        // which at +0x18 asks 2208693 for the trigger's own reference (bhkNPCollisionObject::Getbhk, 2277919, on the body's user data at +0x88,
+        // then TESObjectREFR::FindReferenceFor3D, 2201082, as CommonLibF4 names both), then calls the enter path (2208756) or the leave path
+        // (2208757) with the other body. HIGGS row 9 (hands setting off traps) was tried on these: see HANDOFF.
+        // With bLog, every trigger event and the trigger it's for: the call at 2208739 +0x18.
+        using RefOfBody_t = RE::TESObjectREFR*(RE::hknpWorld*, std::uint32_t);
+        REL::THook<RefOfBody_t>* g_refHook = nullptr;
+
+        RE::TESObjectREFR* HookedRefOfBody(RE::hknpWorld* a_world, std::uint32_t a_body)
+        {
+            RE::TESObjectREFR* const ref = (*g_refHook)(a_world, a_body);
+            static std::atomic<int> s_said{ 0 };
+            if (s_said++ < 400) {
+                const int layer = a_world && a_body != 0x7FFFFFFF ? static_cast<int>(BodyOf(a_world, a_body)->m_collisionFilterInfo & 0x7F) : -1;
+                REX::INFO("physics: an event for trigger body {} on layer {}, {:08X}", a_body, layer, ref ? ref->GetFormID() : 0);
+            }
+            return ref;
+        }
+
+        // With bLog, what the scripts are told: the Papyrus VM's sink for TESTriggerEnterEvent, slot 1 of GameScript::BasicEventHandler's
+        // vtable 51 (4826712, 0x1425da5c8; its RTTI says BasicEventHandler, and slot 1 is 0x141195ca0, which sends OnTriggerEnter). The event
+        // is the trigger's reference, then the one that entered.
+        using TriggerSink_t = std::int32_t(void*, const void*, void*);
+        REL::THookVFT<TriggerSink_t>* g_sinkHook = nullptr;
+
+        std::int32_t HookedTriggerEnter(void* a_sink, const void* a_event, void* a_source)
+        {
+            if (a_event && GetSettings().physicsLog) {
+                static std::atomic<int> s_said{ 0 };
+                const auto* const refs = static_cast<RE::TESObjectREFR* const*>(a_event);
+                const auto* const trigger = refs[0];
+                const auto* const by = refs[1];
+                if (s_said++ < 200) {
+                    const auto* const base = trigger ? trigger->GetObjectReference() : nullptr;
+                    REX::INFO("physics: the scripts are told {:08X} (base {:08X}) was entered by {:08X}{}", trigger ? trigger->GetFormID() : 0, base ? base->GetFormID() : 0,
+                        by ? by->GetFormID() : 0, by && by == RE::PlayerCharacter::GetSingleton() ? ", the player" : "");
+                }
+            }
+            return (*g_sinkHook)(a_sink, a_event, a_source);
+        }
+    }
+
+    void InstallHooks()
+    {
+        const auto& s = GetSettings();
+        // Each call as text.asm has it: an E8 to the function named.
+        const auto calls = [](std::uint64_t a_id, std::size_t a_at, std::uint64_t a_to) {
+            const auto at = REL::ID{ a_id }.address() + a_at;
+            const auto* const call = reinterpret_cast<const std::uint8_t*>(at);
+            std::int32_t rel = 0;
+            std::memcpy(&rel, call + 1, sizeof(rel));
+            return call[0] == 0xE8 && at + 5 + rel == REL::ID{ a_to }.address();
+        };
+        if (!s.physicsLog) return;
+        if (!calls(2208739, 0x18, 2208693)) {
+            REX::WARN("physics: the trigger event's code isn't as expected, so its log is off");
+            return;
+        }
+        static REL::THook<RefOfBody_t> hook{ "a trigger event's trigger, for the log", REL::ID{ 2208739 }, 0x18, &HookedRefOfBody };
+        g_refHook = &hook;
+        hook.Init();
+        hook.Enable();
+        static REL::THookVFT<TriggerSink_t> sink{ "the scripts' trigger entered event, for the log", REL::ID{ 4826712 }, 1, &HookedTriggerEnter };
+        g_sinkHook = &sink;
+        sink.Init();
+        sink.Enable();
+        REX::INFO("physics: trigger events logged");
     }
 }

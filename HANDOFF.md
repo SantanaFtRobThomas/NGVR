@@ -831,6 +831,28 @@ Row 11 of `docs/HIGGS.md`. While the dot is on something in reach (not something
 
 Not seen in a run: the hint ending 0.3 s after a let-go. In fh2 other bears were in reach with the hand still, so it stayed on for that reason; the end is in `FingerHintOn`'s tests. The fake headset's hands only move in jumps, so a slow reach is the user's to judge.
 
+### Hands setting off traps (row 9 of `docs/HIGGS.md`): tried, not working, parked
+
+HIGGS makes a hand count as the player in a trigger volume. FO4's path, read in text.asm:
+
+| Address | What | Source |
+|---|---|---|
+| 2208739 (0x1406b11f0) | the trigger event's handler, subscribed to each trigger body's signal at 0x14050e97a | text.asm |
+| 2208739 +0x18 | 2208693: the trigger's own reference, via `bhkNPCollisionObject::Getbhk` (2277919, the body's user data at +0x88) and `TESObjectREFR::FindReferenceFor3D` (2201082) | text.asm, CommonLibF4 names |
+| 2208756 (enter) +0x1C, +0x36 | the entering body's user data (2277918), then its reference; none, and it gives up | text.asm |
+| 2208756 +0xB8 | 2229904, the knock state at +0x130 not 0 or 7: an actor's body other than its controller (layer 30) counts only dead or knocked down | text.asm, as SoftBody reads the knock state |
+| 2208757 (leave) +0x25, +0x37 | the same two for a leaving body; its actor case calls ActiveTriggers' body collector (RTTI in CommonLibF4) | text.asm |
+| 4826712 slot 1 (0x141195ca0) | `GameScript::BasicEventHandler`'s `TESTriggerEnterEvent` sink, which sends OnTriggerEnter; the event is the trigger's reference, then the one entering | RTTI, CommonLibF4's vtable IDs |
+
+`TrapTrigPlate01` (EB4D4) has its zone on layer 22, the actor zone, not 12. `shots/work/tr.sh` (the repo's NGVR.ini, `Physics.bLog=1`): the plate placed at the player, the player moved 39 units back, the right hand's capsule held over it from 9 to 13 s and 15 to 17 s (13 units above its middle down to about 1), then a walk over it.
+
+| Run | Setting | The plate tells the scripts | Hand bodies in a trigger event | Source |
+|---|---|---|---|---|
+| plate3 | hand hooks on, the hands' layer touching 12 and 22 (row 0x205a3636) | the player entered, at the walk, from 28 units off | none | logged |
+| plate4 | off | the player entered, at the walk | none | logged |
+
+So with the hooks a hand would count, but no event ever comes for a hand's body. Why is inferred, not shown: either hknp makes no pair for a keyframed body against a static trigger, or actor zones are seen by the character controller's own task (`CharProxyBeforeWholePhysicsUpdateTriggerSeenTask`, and the `TriggerEvent bodyIds=` command string) rather than by Havok's pairs. The route left: NGVR's own per-frame overlap query of the hand capsules against layers 12 and 22, calling 2208756 and 2208757 with the hand's body, the hooks making it the player's. The hooks and `[Physics] bHandsTrigger` are on the local branch `wip/hands-trigger` (a2946a0); main keeps only the two log hooks, under `[Physics] bLog`.
+
 ### Havok's step at the headset's rate (row 14 of `docs/HIGGS.md`): measured in the log, nothing changed
 
 HIGGS steps physics once a frame by the frame's length, split in 2 or 3 when the frame is longer than 1/70 s. `[Game] bPhysicsStepPerFrame` (on, `GameSpeed.cpp`) already steps once a frame by the frame's length and never splits, so the two agree up to 14.3 ms frames. The `timing:` line, every 600 frames, now ends with what Havok did over those frames: "substeps 0/1/2/3+: a/b/c/d, step A to B ms, mean C" (`SampleHavokStep` each presented frame, the engine's globals 2704764 and 2704758; 0x143d87e8c is the step after NGVR's patch, times the game's time scale, as text.asm shows at 2277709 +0x161). plate3, the fake headset:

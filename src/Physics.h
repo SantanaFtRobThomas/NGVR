@@ -13,6 +13,9 @@ namespace ngvr::physics
     // Each frame, on the game's update thread.
     void Update();
 
+    // [Physics] bLog: every trigger volume's event, and what the scripts are told entered it, logged. At GameDataReady, with the settings read.
+    void InstallHooks();
+
     // A load empties the worlds behind our back, so the bodies go first and none come back until it's over.
     void OnLoadStarting();
     void OnLoadDone();

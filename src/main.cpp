@@ -113,6 +113,7 @@ namespace
             ngvr::hands::OnGameData();
             ngvr::melee::InstallHooks();
             ngvr::softbody::InstallHooks();
+            ngvr::physics::InstallHooks();
             ngvr::workshop::OnGameData();
             if (ngvr::GetHeadset()) {
                 ngvr::InstallPresentHook();
