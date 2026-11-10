@@ -450,6 +450,10 @@ namespace ngvr
         float       grabLandChange = 1;           // m/s: its velocity changed this much in a frame is a landing
         float       grabLandWatchSeconds = 10;    // a thing let go is watched for landings this long
         float       grabLandEverySeconds = 0.25f; // one landing a thing in this long at most: a box tumbling hits several frames running
+        bool        grabThrownBreaks = false;     // a thing let go that lands fast enough damages itself, and what it lands on if it's no lighter (HIGGS's)
+        float       grabBreakLeastSpeed = 5;      // m/s against what it lands on
+        float       grabBreakDamage = 1;          // to what it lands on
+        float       grabBreakSelfDamage = 1;      // to itself
         bool        grabTwoHands = false;         // a press in reach of what the other hand holds puts both hands on it, instead of changing hands
         float       grabTwoHandsBreak = 20;       // units: the second hand that far off its place on the thing, for fBreakSeconds, comes off it
         int         grabScanFrames = 6;           // how often to look for something in reach

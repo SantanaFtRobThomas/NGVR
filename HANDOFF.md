@@ -831,7 +831,7 @@ Row 11 of `docs/HIGGS.md`. While the dot is on something in reach (not something
 
 Not seen in a run: the hint ending 0.3 s after a let-go. In fh2 other bears were in reach with the hand still, so it stayed on for that reason; the end is in `FingerHintOn`'s tests. The fake headset's hands only move in jumps, so a slow reach is the user's to judge.
 
-### Thrown things make a noise NPCs hear, HIGGS's way (`[Grab] bThrownNoise`, off)
+### Thrown things make a noise NPCs hear and break, HIGGS's way (`[Grab] bThrownNoise`, `bThrownBreaks`, off)
 
 Row 4 of `docs/HIGGS.md`, its first half. HIGGS hangs a contact listener on a dropped body. FO4's hknp has no per-body contact callback to hang one on, so a thing let go is watched for `fLandWatchSeconds` (10): a frame where its velocity changes by `fLandChange` (1 m/s) or more is a landing (`Landed`, tested; gravity alone adds 0.33 m/s a frame at 30 fps). Its velocity to start with is the one `Let` has just set, so the jump from the hold to the throw isn't one. A ray from last frame's centre along its way, as its own layer, finds what it landed on; the speed is last frame's against that body's. Nothing found is the ground, still. On someone, or a hand or gun body, there's no noise, as HIGGS leaves actors out. At `fNoiseLeastSpeed` (3 m/s) or more, the player raises a detection event at the place it lands, as loud as the thing is heavy (`higgs::SoundLevelByMass`, HIGGS's bands, tested): under 5 kg silent (0), under 10 normal (50), under 50 loud (100), heavier very loud (200). One landing a thing every `fLandEverySeconds` (0.25) at most: a box tumbling hits several frames running.
 
@@ -848,6 +848,21 @@ The game's call is `AIProcess::SetActorsDetectionEvent` (2231738, 0x140cfd4e0), 
 | lnd0 | off | landings, noises | none | logged |
 
 Not measured: an NPC hearing it. The read-back proves the game's own setter stored the event, not that anyone acted on it. Both tries to show a raider coming to look failed in the same way, on and off alike. In `land1`/`land0`, `setav invisibility 1` didn't hide the player: the raider ran to them in 2 s and killed them. In `lnd1`/`lnd0`, with detection off (`tdetect`) while it was placed 12 m behind the sneaking player, it came straight to them 3 s after detection came back on, before the drop. A raider out of sight of the player is the setup still needed: in the headset, a can thrown past a raider that hasn't seen you.
+
+**Breaking (`bThrownBreaks`).** The same landings, at `fBreakLeastSpeed` (5 m/s) or more and not on someone: the thing takes `fBreakSelfDamage` (1), and what it landed on takes `fBreakDamage` (1) if the thing is at least as heavy (`higgs::DamagesWhatItHits`, tested; a static reads as too heavy). The damage is the game's queued destruction damage, 2229197 (0x140c461e0) on CommonLibF4's `TaskQueueInterface` (2698331): (queue, ref, damage, attacker, bool). Its two callers in the exe, Papyrus's `DamageObject` functor (0x1411503b0) and 0x1406a66b3, pass no attacker; the functor passes true, as NGVR does. HIGGS passes the player as the attacker, which may matter for ownership and crime: not done. The thing is no longer watched once damaged.
+
+`shots/work/brk.sh`: a kids' lunch box (`LunchBoxKids01`, MISC 1E55E5; destruction health 1, one stage, from the ESM) placed at the player, taken, raised above the head and thrown down.
+
+| Run | Setting | What | Value | Source |
+|---|---|---|---|---|
+| brk1 | breaks on, before the fix below | landed at 7.16 m/s on a static (layer 1), damaged by 1 | then NGVR crashed 1.5 s later | logged, crash log |
+| brk2 | breaks on | landed at 6.36 m/s, damaged by 1 | a second later its 3D replaced, the reference still enabled | logged |
+| brk3 | breaks and noise on | landed at 7.09 m/s; the box reads 10.0 kg | a noise of level 50, stored; damaged; its 3D replaced | logged |
+| brk0 | off | landings, damage | none | logged |
+
+The crash in brk1 was the watcher's own: the destruction swapped the box's body out, and the slot it had kept its id and shape, so the watcher read a freed motion (`[rax+0x40]`, the velocity). Each frame it now checks that the body is still its reference's own (`BodyIdOf`), which `bThrownNoise` needed too. brk2 and brk3 ran to the planned quit; their crash logs are the known exit crash in `GetMusicType`.
+
+Not run: something thrown onto a destructible that breaks it. The box was the only destructible there. The rule's in the tests and uses the same call.
 
 ### Hands setting off traps (row 9 of `docs/HIGGS.md`): tried, not working, parked
 

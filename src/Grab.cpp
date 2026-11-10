@@ -432,6 +432,10 @@ namespace ngvr::grab
             float                until = 0, quietUntil = 0;
         };
         std::vector<Landing>   g_landing;
+
+        // [Grab] bThrownBreaks, for the log: what was damaged, looked at again a second later.
+        struct Damaged { RE::ObjectRefHandle ref; float at = 0; const void* model = nullptr; float damage = 0; };
+        std::vector<Damaged>   g_damaged;
         std::atomic<bool>      g_owns[2]{ false, false };
         std::atomic<bool>      g_ownsTrigger[2]{ false, false };   // bTriggerEquips
         bool                   g_triggerWas[2]{ false, false };
@@ -747,6 +751,7 @@ namespace ngvr::grab
             for (auto& lock : g_locked) lock = {};
             g_leaving.clear();
             g_landing.clear();
+            g_damaged.clear();
             for (auto& owns : g_owns) owns = false;
             for (auto& owns : g_ownsTrigger) owns = false;
             for (auto& kept : g_triggerKept) kept = false;
@@ -1237,6 +1242,36 @@ namespace ngvr::grab
             return hit;
         }
 
+        // [Grab] bThrownBreaks: damage to a reference's destruction, queued for the game's main thread to apply. The game's own function
+        // (2229197, 0x140c461e0) on the TaskQueueInterface (2698331, CommonLibF4's singleton): (queue, ref, damage, attacker, bool). Its two
+        // callers in the exe, the Papyrus DamageObject functor (0x1411503b0) and 0x1406a66b3, pass no attacker; the functor's bool is
+        // true, as here. HIGGS passes the player as the attacker, which may matter for ownership and crime: not done.
+        void Damage(RE::TESObjectREFR* a_ref, float a_damage, float a_now)
+        {
+            using func_t = void(RE::TaskQueueInterface*, RE::TESObjectREFR*, float, RE::Actor*, bool);
+            static REL::Relocation<func_t*> s_queueDamage{ REL::ID{ 2229197 } };
+            auto* const queue = RE::TaskQueueInterface::GetSingleton();
+            if (!a_ref || !queue) return;
+            s_queueDamage(queue, a_ref, a_damage, nullptr, true);
+            if (GetSettings().grabLog) {
+                REX::INFO("grab: {:08X} (base {:08X}) damaged by {:.1f}", a_ref->GetFormID(), a_ref->GetObjectReference() ? a_ref->GetObjectReference()->GetFormID() : 0u, a_damage);
+                g_damaged.push_back({ a_ref->GetHandle(), a_now + 1.0f, a_ref->Get3D(), a_damage });
+            }
+        }
+
+        // For the log: a second after the damage, whether the reference is still there and has the same 3D.
+        void LookAtDamaged(float a_now)
+        {
+            for (auto it = g_damaged.begin(); it != g_damaged.end();) {
+                if (a_now < it->at) { ++it; continue; }
+                const auto ref = it->ref.get();
+                if (!ref) REX::INFO("grab: a second after the damage, the reference is gone");
+                else REX::INFO("grab: a second after the damage, {:08X} {}{}, its 3D {}", ref->GetFormID(), ref->IsDisabled() ? "disabled" : "enabled", ref->IsDeleted() ? ", deleted" : "",
+                    ref->Get3D() == it->model ? "the same" : ref->Get3D() ? "replaced" : "gone");
+                it = g_damaged.erase(it);
+            }
+        }
+
         // Each frame: a frame's change in velocity of fLandChange or more is a landing. The speed it's taken at is last frame's against
         // what the ray finds it landed on (nothing found is the ground, still). On someone, nothing: HIGGS leaves actors out too.
         // SetActorsDetectionEvent (2231738) is what Papyrus's CreateDetectionEvent calls, from a VM thread; this is the game's main thread.
@@ -1245,9 +1280,16 @@ namespace ngvr::grab
             const auto& s = GetSettings();
             for (auto it = g_landing.begin(); it != g_landing.end();) {
                 auto& l = *it;
-                const auto* const body = BodyOf(a_world, l.body);
+                // Still its reference's own body. A freed slot can keep its id and shape: a lunch box's destruction swapped its body out
+                // and the watcher read a freed motion (brk1, a crash 1.5 s after the damage).
+                const auto self = l.ref.get();
                 const bool held = g_held[0].body == l.body || g_held[1].body == l.body;
-                if (!s.grabThrownNoise || a_now > l.until || held || body->m_id.m_value != l.body || body->m_shape != l.shape) {
+                if (!(s.grabThrownNoise || s.grabThrownBreaks) || a_now > l.until || held || !self || self->IsDeleted() || BodyIdOf(a_world, self.get()) != l.body) {
+                    it = g_landing.erase(it);
+                    continue;
+                }
+                const auto* const body = BodyOf(a_world, l.body);
+                if (body->m_shape != l.shape) {
                     it = g_landing.erase(it);
                     continue;
                 }
@@ -1263,7 +1305,7 @@ namespace ngvr::grab
                     if (hit.hit && hit.body != kNoBody) other = VelocityOf(MotionOf(a_world, *BodyOf(a_world, hit.body)));
                     const float speed = m::Length(m::Sub(l.v, other));
                     const int level = higgs::SoundLevelByMass(l.kg, s.grabNoiseSilentKg, s.grabNoiseNormalKg, s.grabNoiseLoudKg);
-                    const bool noise = !onSomeone && !onHand && speed >= s.grabNoiseLeastSpeed && a_me->currentProcess;
+                    const bool noise = s.grabThrownNoise && !onSomeone && !onHand && speed >= s.grabNoiseLeastSpeed && a_me->currentProcess;
                     const m::Vec3 at = m::Scale(CentreOf(motion), 1.0f / kHavokPerUnit);
                     if (s.grabLog) {
                         REX::INFO("grab: body {} ({:.1f} kg) landed at {:.2f} m/s, from ({:.2f} {:.2f} {:.2f}) to ({:.2f} {:.2f} {:.2f}) m/s, at ({:.0f} {:.0f} {:.0f}); on {}{}{}",
@@ -1279,6 +1321,16 @@ namespace ngvr::grab
                             const auto* const e = high ? high->actorsGeneratedDetectionEvent : nullptr;
                             REX::INFO("grab: a noise of level {} at ({:.0f} {:.0f} {:.0f}); the player's detection event now {}", level, at.x, at.y, at.z,
                                 e ? std::format("level {} at ({:.0f} {:.0f} {:.0f})", e->actionValue, e->location.x, e->location.y, e->location.z) : std::string{ "none" });
+                        }
+                    }
+                    // bThrownBreaks: HIGGS's rule. What it lands on is damaged if this is at least as heavy (a static reads as too heavy to
+                    // lift), and this always is. What it lands on isn't this: the ray started past it.
+                    if (s.grabThrownBreaks && !onSomeone && !onHand && speed >= s.grabBreakLeastSpeed) {
+                        const float hitKg = hit.hit && hit.body != kNoBody ? MassOf(MotionOf(a_world, *BodyOf(a_world, hit.body))) : 1e9f;
+                        if (onRef && onRef != self.get() && s.grabBreakDamage > 0 && higgs::DamagesWhatItHits(l.kg, hitKg)) Damage(onRef, s.grabBreakDamage, a_now);
+                        if (s.grabBreakSelfDamage > 0) {
+                            Damage(self.get(), s.grabBreakSelfDamage, a_now);
+                            l.until = 0;   // its destruction may swap its body out: no more watching
                         }
                     }
                 }
@@ -1310,7 +1362,7 @@ namespace ngvr::grab
                 g_letAt[a_side] = a_now;
                 g_leaving.push_back({ held.body, held.shape, held.filter, held.ourFilter, a_now + s.grabLeaveSeconds });
                 REX::INFO("grab: hand {} let go of body {}{}, at {:.0f} units a second", a_side, held.body, a_throw ? "" : ", no throw", m::Length(v) / kHavokPerUnit);
-                if (s.grabThrownNoise) WatchLanding(a_world, held, v, a_now);
+                if (s.grabThrownNoise || s.grabThrownBreaks) WatchLanding(a_world, held, v, a_now);
             }
             held = {};
         }
@@ -1602,6 +1654,7 @@ namespace ngvr::grab
             it = g_leaving.erase(it);
         }
         WatchLandings(world, me, now, dt);
+        LookAtDamaged(now);
 
         const std::uint32_t group = me->GetCollisionFilter().GetSystemGroup() << 16;
         const Frame frame = GetLatestFrame();

@@ -57,5 +57,11 @@ int main()
         CHECK(SoundLevelByMass(50, 5, 10, 50) == 200);
         CHECK(SoundLevelByMass(1e9f, 5, 10, 50) == 200);
     }
+    {   // HIGGS's rule: what's hit is damaged if the dropped thing is at least as heavy; a bottle on a bottle, both.
+        CHECK(DamagesWhatItHits(1, 1));
+        CHECK(DamagesWhatItHits(45, 1.5f));
+        CHECK(!DamagesWhatItHits(1, 45));
+        CHECK(!DamagesWhatItHits(45, 1e9f));   // a static, as MassOf reads one
+    }
     return 0;
 }

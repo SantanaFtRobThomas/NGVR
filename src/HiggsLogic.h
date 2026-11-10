@@ -13,6 +13,7 @@
 //   GrabHapticStrength: src/hand.cpp, the grab's haptic event (Hand::TransitionHeld), and grabBaseHapticStrength,
 //   grabProportionalHapticStrength and grabHapticMassExponent in include/config.h.
 //   SoundLevelByMass: src/physics.cpp GetSoundLevelByMass, and droppedObjDetectionMassSilent/Normal/Loud in include/config.h.
+//   DamagesWhatItHits: src/physics.cpp HeldObjectCollisionListener::contactPointCallback, the mass test before the damage.
 
 #include <algorithm>
 #include <cmath>
@@ -56,5 +57,11 @@ namespace ngvr::higgs
         if (a_kg < a_normal) return 50;
         if (a_kg < a_loud) return 100;
         return 200;
+    }
+
+    // What a dropped thing lands on is damaged only if the dropped one is at least as heavy, so a bottle on a bottle breaks both.
+    inline bool DamagesWhatItHits(float a_droppedKg, float a_hitKg)
+    {
+        return a_droppedKg >= a_hitKg;
     }
 }
