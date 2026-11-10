@@ -1888,9 +1888,14 @@ namespace ngvr
             std::string on;
             for (decltype(ism->effectList.size()) i = 0; i < ism->effectList.size(); ++i)
                 if (auto* e = ism->effectList[i]; e && e->isActive) on += std::format(" {}", i);
-            const std::string now = std::format("main target {}, base {:p}, override {:p}, console {:p}; HDR speed {:.3f} tonemap {:.3f} bloom {:.3f}/{:.3f} exposure {:.3f} to {:.3f} sun {:.3f} sky {:.3f} grey {:.3f}; effects on:{}",
+            // The top-level effects (ImageSpaceEffectEnum below 72) whose own IsActive says yes as the pass starts: the flag above can be
+            // set and the effect still skip itself, or the other way round (play-test item 2, the right eye's extra draws in workshop mode).
+            std::string active;
+            for (decltype(ism->effectList.size()) i = 0; i < ism->effectList.size() && i < 72; ++i)
+                if (auto* e = ism->effectList[i]; e && e->IsActive()) active += std::format(" {}", i);
+            const std::string now = std::format("main target {}, base {:p}, override {:p}, console {:p}; HDR speed {:.3f} tonemap {:.3f} bloom {:.3f}/{:.3f} exposure {:.3f} to {:.3f} sun {:.3f} sky {:.3f} grey {:.3f}; effects on:{}; top-level IsActive:{}",
                 ism->mainTarget, static_cast<const void*>(ism->baseData), static_cast<const void*>(ism->overRideBaseData), static_cast<const void*>(ism->consoleBaseData),
-                h.eyeAdaptSpeed, h.tonemapE, h.bloomThreshold, h.bloomScale, h.autoExposureMin, h.autoExposureMax, h.sunlightScale, h.skyScale, h.middleGray, on);
+                h.eyeAdaptSpeed, h.tonemapE, h.bloomThreshold, h.bloomScale, h.autoExposureMin, h.autoExposureMax, h.sunlightScale, h.skyScale, h.middleGray, on, active);
             static std::string s_said[2];
             static std::uint64_t s_at[2]{};
             if (now != s_said[a_eye] || g_worldFrames >= s_at[a_eye] + 600) {
@@ -3025,6 +3030,17 @@ namespace ngvr
             if (GetSettings().noTaaAlways) return false;
             return (*g_taaActiveHook)(a_self);
         }
+
+        // [Stereo] bBokehDepthOfField=0. The game's caller sets the depth of field's strengths before its own image-space call (the
+        // checks in ImageSpaceEffectBokehDepthOfField::IsActive, 0x142215b90, read the ImageSpaceManager's +0x10c and +0x11c), so in
+        // workshop mode it runs in the right eye's pass and not the left's (wst2: effect 20 active in the right's only). After the colour
+        // grading (effect 15) it moves the graded output into render target 3, which NGVR copies and encodes again (wst1).
+        REL::THookVFT<bool(RE::ImageSpaceEffectBokehDepthOfField*)>* g_bokehActiveHook = nullptr;
+        bool HookedBokehIsActive(RE::ImageSpaceEffectBokehDepthOfField* a_self)
+        {
+            if (g_stereoFrame && !GetSettings().bokehDepthOfField) return false;
+            return (*g_bokehActiveHook)(a_self);
+        }
     }
 
     bool InstallPresentHook()
@@ -3057,6 +3073,13 @@ namespace ngvr
         g_taaActiveHook = &taaHook;
         taaHook.Init();
         REX::INFO("stereo: TAA IsActive hook {}", taaHook.Enable() ? "installed" : "FAILED");
+        // CommonLibF4's VTABLE::ImageSpaceEffectBokehDepthOfField (ID 795043, 0x142915fc0), whose RTTI in the exe is
+        // .?AVImageSpaceEffectBokehDepthOfField@@; slot 8, 0x142215b90.
+        static REL::THookVFT<bool(RE::ImageSpaceEffectBokehDepthOfField*)> bokehHook{ "ImageSpaceEffectBokehDepthOfField::IsActive",
+            REL::Offset{ RE::VTABLE::ImageSpaceEffectBokehDepthOfField[0].offset() }, 8, &HookedBokehIsActive };
+        g_bokehActiveHook = &bokehHook;
+        bokehHook.Init();
+        REX::INFO("stereo: bokeh depth of field IsActive hook {}", bokehHook.Enable() ? "installed" : "FAILED");
         if (GetSettings().traceTaa) InstallTaaTrace();
         if (GetSettings().traceStages) InstallStageTrace();
         if (GetSettings().traceUiBinds) InstallUiBindTrace();
