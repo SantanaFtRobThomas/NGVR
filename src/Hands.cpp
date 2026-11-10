@@ -1789,6 +1789,23 @@ namespace ngvr::hands
             PoseArm(tree, arm, i, handAt, body, fold, nullptr, nullptr, &s_ik[i]);
             // What's in the right hand has the fingers the animation gave it; left-handed, the fingers come from the controllers.
             if (s.fingers && !(gunHand && held && !s.leftHanded && !freeHand)) PoseFingers(tree, bones, i, hand, kickDt);
+            // [Reload] bHammerThumbStill: while a hammer's down by hand, the gun hand's thumb as it was before the shot. The game's fire
+            // animation thumbs the hammer back about 0.6 s after each shot (rvh1, the Pipe Revolver), which does nothing with it held down.
+            if (gunHand) {
+                static Xform s_thumb[3]{};
+                static bool  s_thumbKept = false;
+                const bool still = held && s.reloadHammerThumbStill && reload::HammerDownByHand();
+                if (!held) s_thumbKept = false;
+                else {
+                    for (int j = 0; j < 3; ++j) {
+                        const int bone = bones.finger[i][0][j];
+                        if (bone < 0) continue;
+                        if (!still) s_thumb[j] = LocalOf(tree, bone);
+                        else if (s_thumbKept) PutLocal(tree, bone, s_thumb[j]);
+                    }
+                    if (!still) s_thumbKept = true;
+                }
+            }
             if (onGun > 0 && !s.leftHanded) {
                 for (int f = 0; f < 5; ++f)
                     for (int j = 0; j < 3; ++j) {

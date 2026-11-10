@@ -40,6 +40,7 @@ namespace ngvr::reload
         // [Reload] bHammerFlick: when the hammer last could be thumbed (steady clock, ms; 0 never), so a frame Update skips lets it lapse; and a
         // thumb asked for by Input, for the next Update.
         std::atomic<std::int64_t> g_hammerThumbableAt{ 0 };
+        std::atomic<std::int64_t> g_hammerDownAt{ 0 };   // HammerDownByHand
         std::atomic<bool> g_hammerThumbAsked{ false };
         std::int64_t NowMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
         Lever g_lever;                                  // [Reload] bWorkLever: the wrist's stroke
@@ -1117,6 +1118,7 @@ namespace ngvr::reload
     }
     bool WithholdsTrigger() { return g_withholdTrigger; }
     bool HammerThumbable() { const auto at = g_hammerThumbableAt.load(); return at != 0 && NowMs() - at < 200; }
+    bool HammerDownByHand() { const auto at = g_hammerDownAt.load(); return at != 0 && NowMs() - at < 200; }
     void ThumbHammerAsked() { g_hammerThumbAsked = true; }
 
     bool OwnsOffHand() { return g_owns; }
@@ -1575,6 +1577,7 @@ namespace ngvr::reload
                 if (hs.letGo) REX::INFO("reload: the hammer let go, {}", g_hammer.cocked ? "cocked" : "short of cocked: down again");
                 hammerWants = g_hammer.held || (atHammer && !g_hammer.cocked);
                 if (s.reloadHammerFlick && !g_hammer.cocked && !g_hammer.held && count > 0 && g_breechState.phase == BreechPhase::Closed) g_hammerThumbableAt = NowMs();
+                if (!g_hammer.cocked) g_hammerDownAt = NowMs();
             } else g_hammer = {};
             const bool hammerDown = !g_hammer.cocked && count > 0;
             const bool withhold = g_breechState.phase != BreechPhase::Closed || hammerDown;

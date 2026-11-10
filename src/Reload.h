@@ -40,6 +40,8 @@ namespace ngvr::reload
     // [Reload] bHammerFlick: a listed gun's hammer is down, with a round to fire, and the gun hand's thumb can cock it: its grip and a flick
     // back of its stick are the hammer's then, not the game's. Lapses if Update hasn't said so lately. Any thread.
     bool HammerThumbable();
+    // [Reload] bHammers: a listed gun's hammer is down, to be cocked by hand. Lapses if Update hasn't said so lately. Any thread.
+    bool HammerDownByHand();
     // [Reload] bHammerFlick: the gun hand's thumb flicked the hammer back; the next Update cocks it. Any thread.
     void ThumbHammerAsked();
 
