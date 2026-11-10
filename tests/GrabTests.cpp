@@ -397,10 +397,21 @@ static void Hint()
     CHECK(!FingerHintOn(false, 0.0f, 0.9f, 0.1f, 0.0f));  // no hold after a let-go
 }
 
+static void Landing()
+{
+    using ngvr::math::Vec3;
+    CHECK(!Landed(Vec3{ 0, 0, -4.0f }, Vec3{ 0, 0, -4.33f }, 1));   // falling at 30 frames a second: gravity's change only
+    CHECK(Landed(Vec3{ 0, 0, -4.4f }, Vec3{ 0, 0, 0.5f }, 1));      // stopped by the floor, a little bounce
+    CHECK(Landed(Vec3{ 3, 0, 0 }, Vec3{ 0, 2.5f, 0 }, 1));          // turned by a wall
+    CHECK(!Landed(Vec3{ 3, 0, 0 }, Vec3{ 2.5f, 0, 0 }, 1));         // slowed by less than the change
+    CHECK(Landed(Vec3{ 3, 0, 0 }, Vec3{ 2, 0, 0 }, 1));             // at the change exactly
+}
+
 int main()
 {
     Held();
     Hint();
+    Landing();
     ServoAtTheCentre();
     Reach();
     Pull();

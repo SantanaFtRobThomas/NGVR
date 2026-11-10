@@ -551,6 +551,14 @@ namespace ngvr
             s.grabFingerHintMostSpeed = std::clamp(r.getFloat("Grab", "fFingerHintMostSpeed", s.grabFingerHintMostSpeed), 0.0f, 20.0f);
             s.grabFingerHintSpeedSeconds = std::clamp(r.getFloat("Grab", "fFingerHintSpeedSeconds", s.grabFingerHintSpeedSeconds), 0.01f, 0.5f);
             s.grabFingerHintAfterLet = std::clamp(r.getFloat("Grab", "fFingerHintAfterLetSeconds", s.grabFingerHintAfterLet), 0.0f, 5.0f);
+            s.grabThrownNoise = r.getBool("Grab", "bThrownNoise", s.grabThrownNoise);
+            s.grabNoiseLeastSpeed = std::clamp(r.getFloat("Grab", "fNoiseLeastSpeed", s.grabNoiseLeastSpeed), 0.0f, 100.0f);
+            s.grabNoiseSilentKg = std::max(r.getFloat("Grab", "fNoiseSilentKg", s.grabNoiseSilentKg), 0.0f);
+            s.grabNoiseNormalKg = std::max(r.getFloat("Grab", "fNoiseNormalKg", s.grabNoiseNormalKg), 0.0f);
+            s.grabNoiseLoudKg = std::max(r.getFloat("Grab", "fNoiseLoudKg", s.grabNoiseLoudKg), 0.0f);
+            s.grabLandChange = std::clamp(r.getFloat("Grab", "fLandChange", s.grabLandChange), 0.1f, 100.0f);
+            s.grabLandWatchSeconds = std::clamp(r.getFloat("Grab", "fLandWatchSeconds", s.grabLandWatchSeconds), 0.0f, 120.0f);
+            s.grabLandEverySeconds = std::clamp(r.getFloat("Grab", "fLandEverySeconds", s.grabLandEverySeconds), 0.0f, 10.0f);
             s.grabTwoHands = r.getBool("Grab", "bTwoHands", s.grabTwoHands);
             s.grabTwoHandsBreak = std::clamp(r.getFloat("Grab", "fTwoHandsBreakUnits", s.grabTwoHandsBreak), 1.0f, 200.0f);
             s.grabScanFrames = std::max(r.getInt("Grab", "iScanFrames", s.grabScanFrames), 1);

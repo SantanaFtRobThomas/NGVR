@@ -831,6 +831,24 @@ Row 11 of `docs/HIGGS.md`. While the dot is on something in reach (not something
 
 Not seen in a run: the hint ending 0.3 s after a let-go. In fh2 other bears were in reach with the hand still, so it stayed on for that reason; the end is in `FingerHintOn`'s tests. The fake headset's hands only move in jumps, so a slow reach is the user's to judge.
 
+### Thrown things make a noise NPCs hear, HIGGS's way (`[Grab] bThrownNoise`, off)
+
+Row 4 of `docs/HIGGS.md`, its first half. HIGGS hangs a contact listener on a dropped body. FO4's hknp has no per-body contact callback to hang one on, so a thing let go is watched for `fLandWatchSeconds` (10): a frame where its velocity changes by `fLandChange` (1 m/s) or more is a landing (`Landed`, tested; gravity alone adds 0.33 m/s a frame at 30 fps). Its velocity to start with is the one `Let` has just set, so the jump from the hold to the throw isn't one. A ray from last frame's centre along its way, as its own layer, finds what it landed on; the speed is last frame's against that body's. Nothing found is the ground, still. On someone, or a hand or gun body, there's no noise, as HIGGS leaves actors out. At `fNoiseLeastSpeed` (3 m/s) or more, the player raises a detection event at the place it lands, as loud as the thing is heavy (`higgs::SoundLevelByMass`, HIGGS's bands, tested): under 5 kg silent (0), under 10 normal (50), under 50 loud (100), heavier very loud (200). One landing a thing every `fLandEverySeconds` (0.25) at most: a box tumbling hits several frames running.
+
+The game's call is `AIProcess::SetActorsDetectionEvent` (2231738, 0x140cfd4e0), CommonLibF4's name and Papyrus's `CreateDetectionEvent` native (0x1411541d0), which calls it from a VM thread. Here it's called on the main thread, from the player's own process.
+
+`shots/work/land.sh`, then `land2.sh`: Sanctuary's 45 kg crate pulled into the right hand, raised, let go with the hand still.
+
+| Run | Setting | What | Value | Source |
+|---|---|---|---|---|
+| land1 | on | the crate trailing the hand (`fLightKg` 10), let go | landed at 1.33 m/s, under 3: no noise | logged |
+| lnd1 | on, `fLightKg=0` (a test aid) | the crate raised above the head, let go | landed at 3.19 m/s on the ground (layer 17) | logged |
+| lnd1 | on | the noise | level 100, the crate's 45 kg | logged |
+| lnd1 | on | the player's `actorsGeneratedDetectionEvent` read back after the call | level 100 at the landing's place | logged, game state |
+| lnd0 | off | landings, noises | none | logged |
+
+Not measured: an NPC hearing it. The read-back proves the game's own setter stored the event, not that anyone acted on it. Both tries to show a raider coming to look failed in the same way, on and off alike. In `land1`/`land0`, `setav invisibility 1` didn't hide the player: the raider ran to them in 2 s and killed them. In `lnd1`/`lnd0`, with detection off (`tdetect`) while it was placed 12 m behind the sneaking player, it came straight to them 3 s after detection came back on, before the drop. A raider out of sight of the player is the setup still needed: in the headset, a can thrown past a raider that hasn't seen you.
+
 ### Hands setting off traps (row 9 of `docs/HIGGS.md`): tried, not working, parked
 
 HIGGS makes a hand count as the player in a trigger volume. FO4's path, read in text.asm:

@@ -39,6 +39,7 @@ namespace ngvr::grab
         constexpr std::ptrdiff_t kMotionCentre = 0x00;        // xyz in the world, w a mass factor
         constexpr std::ptrdiff_t kMotionInverseMass = 0x26;   // an hkHalf, the last of four after the inverse inertia at 0x20
         constexpr std::ptrdiff_t kMotionProperties = 0x38;    // a preset in its low byte
+        constexpr std::ptrdiff_t kMotionLinear = 0x40;        // its velocity, Havok's metres a second
 
         using Preset = RE::hknpMotionPropertiesId::Preset;
 
@@ -98,6 +99,12 @@ namespace ngvr::grab
         }
 
         // In kilograms, as Havok has it: a teddy bear reads 1, a 36-unit box 45. Something with no inverse mass is reported as too heavy to lift.
+        m::Vec3 VelocityOf(const std::byte* a_motion)
+        {
+            const auto* const f = reinterpret_cast<const float*>(a_motion + kMotionLinear);
+            return { f[0], f[1], f[2] };
+        }
+
         float MassOf(const std::byte* a_motion)
         {
             const float inverse = FromHalf(*reinterpret_cast<const std::int16_t*>(a_motion + kMotionInverseMass));
@@ -411,6 +418,20 @@ namespace ngvr::grab
         Held                   g_held[2];
         Locked                 g_locked[2];
         std::vector<Leaving>   g_leaving;
+
+        // [Grab] bThrownNoise: a thing let go, watched for its landing. Its velocity and centre are last frame's, in Havok's metres.
+        struct Landing
+        {
+            RE::ObjectRefHandle  ref;
+            std::uint32_t        body = kNoBody;
+            const RE::hknpShape* shape = nullptr;
+            std::uint32_t        layer = 0;      // its own, for the ray to what it lands on
+            float                kg = 0;
+            float                size = 0;       // units, half its model's bounds across
+            m::Vec3              v, at;
+            float                until = 0, quietUntil = 0;
+        };
+        std::vector<Landing>   g_landing;
         std::atomic<bool>      g_owns[2]{ false, false };
         std::atomic<bool>      g_ownsTrigger[2]{ false, false };   // bTriggerEquips
         bool                   g_triggerWas[2]{ false, false };
@@ -725,6 +746,7 @@ namespace ngvr::grab
             for (auto& held : g_held) held = {};
             for (auto& lock : g_locked) lock = {};
             g_leaving.clear();
+            g_landing.clear();
             for (auto& owns : g_owns) owns = false;
             for (auto& owns : g_ownsTrigger) owns = false;
             for (auto& kept : g_triggerKept) kept = false;
@@ -1179,6 +1201,93 @@ namespace ngvr::grab
             if (s.grabLog) REX::INFO("grab: hand {} pulse {:.2f} for {:.2f} s", a_side, pulse, s.grabHapticSeconds);
         }
 
+        // [Grab] bThrownNoise: a thing let go is watched till it lands. Its velocity to start with is what Let has just set, so the jump from
+        // the hold's to the throw's isn't taken for a landing.
+        void WatchLanding(RE::hknpBSWorld* a_world, const Held& a_held, const m::Vec3& a_v, float a_now)
+        {
+            const auto& s = GetSettings();
+            std::erase_if(g_landing, [&](const Landing& a_l) { return a_l.body == a_held.body; });
+            const auto* const body = BodyOf(a_world, a_held.body);
+            const auto* const motion = MotionOf(a_world, *body);
+            Landing l;
+            l.ref = a_held.ref;
+            l.body = a_held.body;
+            l.shape = a_held.shape;
+            l.layer = a_held.filter & 0x7F;
+            l.kg = MassOf(motion);
+            ModelBox box;
+            if (const auto ref = a_held.ref.get(); ref && BoxOf(ref.get(), box)) l.size = 0.5f * box.s * m::Length(m::Sub(box.hi, box.lo));
+            l.v = a_v;
+            l.at = CentreOf(motion);
+            l.until = a_now + s.grabLandWatchSeconds;
+            g_landing.push_back(l);
+        }
+
+        // What it landed on: a ray from its centre last frame along the way it was going, as far as it went in the frame twice over and
+        // its own size. The ray may start inside the thing itself; then it goes again from past that.
+        rays::Hit LandedOn(const Landing& a_l, float a_dt)
+        {
+            const float speed = m::Length(a_l.v);
+            if (speed < 1e-3f) return {};
+            const m::Vec3 along = m::Scale(a_l.v, 1.0f / speed);
+            const m::Vec3 from = m::Scale(a_l.at, 1.0f / kHavokPerUnit);
+            const m::Vec3 to = m::Add(from, m::Scale(along, 2.0f * speed / kHavokPerUnit * std::max(a_dt, 1.0f / 90.0f) + a_l.size + 5.0f));
+            auto hit = rays::Cast(from, to, a_l.layer);
+            for (int i = 0; i < 2 && hit.hit && hit.body == a_l.body; ++i) hit = rays::Cast(m::Add(hit.point, along), to, a_l.layer);
+            return hit;
+        }
+
+        // Each frame: a frame's change in velocity of fLandChange or more is a landing. The speed it's taken at is last frame's against
+        // what the ray finds it landed on (nothing found is the ground, still). On someone, nothing: HIGGS leaves actors out too.
+        // SetActorsDetectionEvent (2231738) is what Papyrus's CreateDetectionEvent calls, from a VM thread; this is the game's main thread.
+        void WatchLandings(RE::hknpBSWorld* a_world, RE::PlayerCharacter* a_me, float a_now, float a_dt)
+        {
+            const auto& s = GetSettings();
+            for (auto it = g_landing.begin(); it != g_landing.end();) {
+                auto& l = *it;
+                const auto* const body = BodyOf(a_world, l.body);
+                const bool held = g_held[0].body == l.body || g_held[1].body == l.body;
+                if (!s.grabThrownNoise || a_now > l.until || held || body->m_id.m_value != l.body || body->m_shape != l.shape) {
+                    it = g_landing.erase(it);
+                    continue;
+                }
+                const auto* const motion = MotionOf(a_world, *body);
+                const m::Vec3 v = VelocityOf(motion);
+                if (a_now >= l.quietUntil && Landed(l.v, v, s.grabLandChange)) {
+                    l.quietUntil = a_now + s.grabLandEverySeconds;
+                    const auto hit = LandedOn(l, a_dt);
+                    auto* const onRef = hit.hit && hit.object ? RE::TESObjectREFR::FindReferenceFor3D(hit.object) : nullptr;
+                    const bool onSomeone = onRef && onRef->As<RE::Actor>();
+                    const bool onHand = hit.hit && (hit.layer == static_cast<std::uint32_t>(s.physicsLayer) || hit.layer == static_cast<std::uint32_t>(s.physicsWeaponLayer));
+                    m::Vec3 other{};
+                    if (hit.hit && hit.body != kNoBody) other = VelocityOf(MotionOf(a_world, *BodyOf(a_world, hit.body)));
+                    const float speed = m::Length(m::Sub(l.v, other));
+                    const int level = higgs::SoundLevelByMass(l.kg, s.grabNoiseSilentKg, s.grabNoiseNormalKg, s.grabNoiseLoudKg);
+                    const bool noise = !onSomeone && !onHand && speed >= s.grabNoiseLeastSpeed && a_me->currentProcess;
+                    const m::Vec3 at = m::Scale(CentreOf(motion), 1.0f / kHavokPerUnit);
+                    if (s.grabLog) {
+                        REX::INFO("grab: body {} ({:.1f} kg) landed at {:.2f} m/s, from ({:.2f} {:.2f} {:.2f}) to ({:.2f} {:.2f} {:.2f}) m/s, at ({:.0f} {:.0f} {:.0f}); on {}{}{}",
+                            l.body, l.kg, speed, l.v.x, l.v.y, l.v.z, v.x, v.y, v.z, at.x, at.y, at.z,
+                            hit.hit ? std::format("layer {} body {}", hit.layer, hit.body) : std::string{ "nothing the ray found" },
+                            onRef ? std::format(", {:08X}", onRef->GetFormID()) : std::string{}, onSomeone ? ", someone: no noise" : onHand ? ", a hand: no noise" : "");
+                    }
+                    if (noise) {
+                        const auto ref = l.ref.get();
+                        a_me->currentProcess->SetActorsDetectionEvent(a_me, RE::NiPoint3{ at.x, at.y, at.z }, level, ref.get());
+                        if (s.grabLog) {
+                            const auto* const high = a_me->currentProcess->high;
+                            const auto* const e = high ? high->actorsGeneratedDetectionEvent : nullptr;
+                            REX::INFO("grab: a noise of level {} at ({:.0f} {:.0f} {:.0f}); the player's detection event now {}", level, at.x, at.y, at.z,
+                                e ? std::format("level {} at ({:.0f} {:.0f} {:.0f})", e->actionValue, e->location.x, e->location.y, e->location.z) : std::string{ "none" });
+                        }
+                    }
+                }
+                l.v = v;
+                l.at = CentreOf(motion);
+                ++it;
+            }
+        }
+
         void Let(RE::hknpBSWorld* a_world, int a_side, bool a_throw, float a_now)
         {
             const auto& s = GetSettings();
@@ -1201,6 +1310,7 @@ namespace ngvr::grab
                 g_letAt[a_side] = a_now;
                 g_leaving.push_back({ held.body, held.shape, held.filter, held.ourFilter, a_now + s.grabLeaveSeconds });
                 REX::INFO("grab: hand {} let go of body {}{}, at {:.0f} units a second", a_side, held.body, a_throw ? "" : ", no throw", m::Length(v) / kHavokPerUnit);
+                if (s.grabThrownNoise) WatchLanding(a_world, held, v, a_now);
             }
             held = {};
         }
@@ -1491,6 +1601,7 @@ namespace ngvr::grab
             }
             it = g_leaving.erase(it);
         }
+        WatchLandings(world, me, now, dt);
 
         const std::uint32_t group = me->GetCollisionFilter().GetSystemGroup() << 16;
         const Frame frame = GetLatestFrame();

@@ -12,6 +12,7 @@
 //   in include/config.h.
 //   GrabHapticStrength: src/hand.cpp, the grab's haptic event (Hand::TransitionHeld), and grabBaseHapticStrength,
 //   grabProportionalHapticStrength and grabHapticMassExponent in include/config.h.
+//   SoundLevelByMass: src/physics.cpp GetSoundLevelByMass, and droppedObjDetectionMassSilent/Normal/Loud in include/config.h.
 
 #include <algorithm>
 #include <cmath>
@@ -45,5 +46,15 @@ namespace ngvr::higgs
     inline float GrabHapticStrength(float a_kg, float a_base, float a_perKg, float a_exponent)
     {
         return std::min(1.0f, a_base + a_perKg * std::max(0.0f, a_kg > 0 ? std::pow(a_kg, a_exponent) : 0.0f));
+    }
+
+    // The noise a dropped thing makes when it lands, by its mass: the game's sound levels, 0 silent, 50 normal, 100 loud, 200 very loud.
+    // Under a_silent kg it's silent, under a_normal normal, under a_loud loud, and very loud from there. HIGGS's own are 5, 10 and 50.
+    inline int SoundLevelByMass(float a_kg, float a_silent, float a_normal, float a_loud)
+    {
+        if (a_kg < a_silent) return 0;
+        if (a_kg < a_normal) return 50;
+        if (a_kg < a_loud) return 100;
+        return 200;
     }
 }

@@ -95,6 +95,14 @@ namespace ngvr::grab
         return (a_nearMarked && a_speed < a_mostSpeed) || (a_sinceLet >= 0 && a_sinceLet < a_afterLet);
     }
 
+    // [Grab] bThrownNoise: a thing let go has landed on something when its velocity changed by a_leastChange or more in a frame (m/s, any
+    // direction), from a_before last frame to a_now. Gravity alone adds 0.33 m/s at 30 frames a second, so the default 1 isn't fooled by
+    // falling. HIGGS hears a contact from Havok instead; FO4's hknp gives no contact callback to hang on a body, so it's watched.
+    inline bool Landed(const math::Vec3& a_before, const math::Vec3& a_now, float a_leastChange)
+    {
+        return math::Length(math::Sub(a_now, a_before)) >= a_leastChange;
+    }
+
     // Where a thing pulled in an arc is wanted, a_u of the way (0 to 1) from where it set off to where the hand wants it: on the line
     // between, raised by a parabola that peaks a_height above it halfway. Up is z, the game's and Havok's.
     inline math::Vec3 ArcPoint(const math::Vec3& a_from, const math::Vec3& a_to, float a_u, float a_height)

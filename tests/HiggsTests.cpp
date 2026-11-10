@@ -48,5 +48,14 @@ int main()
         CHECK(GrabHapticStrength(1000, 0.25f, 0.06f, 0.6f) == 1);
     }
     std::printf("HiggsTests: all passed\n");
+    {   // HIGGS's bands: under 5 kg silent, under 10 normal, under 50 loud, and very loud from there.
+        CHECK(SoundLevelByMass(1, 5, 10, 50) == 0);
+        CHECK(SoundLevelByMass(5, 5, 10, 50) == 50);
+        CHECK(SoundLevelByMass(9.9f, 5, 10, 50) == 50);
+        CHECK(SoundLevelByMass(10, 5, 10, 50) == 100);
+        CHECK(SoundLevelByMass(45, 5, 10, 50) == 100);
+        CHECK(SoundLevelByMass(50, 5, 10, 50) == 200);
+        CHECK(SoundLevelByMass(1e9f, 5, 10, 50) == 200);
+    }
     return 0;
 }
