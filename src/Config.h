@@ -471,6 +471,11 @@ namespace ngvr
         float       handHudPad = 6.0f;          // stage units added round each piece, for the glow
         float       handHudUnit = 0.0005f;      // metres per stage unit, for a piece with no width of its own
         bool        handHudFillHealth = true;   // HP's bar filled from the player's health until the game first does it
+        bool        handHudPowerArmorNormal = false;   // [HandHud] bPowerArmorAsNormal: in power armor the HUD as outside it
+        std::vector<std::string> handHudPowerArmorShow;  // [HandHud] sPowerArmorShow: the HUD's elements kept showing in power armor
+        bool        handHudFusionCore = false;       // [HandHud] bFusionCoreMeter: with bPowerArmorAsNormal, a fusion core meter and count in power armor
+        std::string handHudFusionCoreLabel = "FC";   // [HandHud] sFusionCoreLabel: its label, before the count
+        float       handHudFusionCoreOffset[2]{ -90, -46 };   // [HandHud] sFusionCoreOffset: its place from the AP meter's, stage units
         bool        handHudGlance = false;      // pieces on a hand show only while it's turned towards the eyes
         float       handHudGlanceEnter = 35, handHudGlanceLeave = 50, handHudLook = 35, handHudFade = 0.15f;
         struct HudPiece

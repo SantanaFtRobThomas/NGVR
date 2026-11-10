@@ -626,6 +626,12 @@ namespace ngvr
             s.handHudPad = r.getFloat("HandHud", "fPadUnits", s.handHudPad);
             s.handHudUnit = r.getFloat("HandHud", "fMetresPerUnit", s.handHudUnit);
             s.handHudFillHealth = r.getBool("HandHud", "bFillHealthBar", s.handHudFillHealth);
+            s.handHudPowerArmorNormal = r.getBool("HandHud", "bPowerArmorAsNormal", s.handHudPowerArmorNormal);
+            s.handHudPowerArmorShow = stringList(r.getString("HandHud", "sPowerArmorShow",
+                "LeftMeters_mc.HPMeter_mc,RightMeters_mc.ActionPointMeter_mc,RightMeters_mc.AmmoCount_mc,BottomCenterGroup_mc.CompassWidget_mc"));
+            s.handHudFusionCore = r.getBool("HandHud", "bFusionCoreMeter", s.handHudFusionCore);
+            s.handHudFusionCoreLabel = r.getString("HandHud", "sFusionCoreLabel", s.handHudFusionCoreLabel);
+            floatsInto(r.getString("HandHud", "sFusionCoreOffset", "-90,-46"), s.handHudFusionCoreOffset, 2);
             s.handHudGlance = r.getBool("HandHud", "bGlance", s.handHudGlance);
             s.handHudGlanceEnter = r.getFloat("HandHud", "fGlanceEnterDegrees", s.handHudGlanceEnter);
             s.handHudGlanceLeave = r.getFloat("HandHud", "fGlanceLeaveDegrees", s.handHudGlanceLeave);
@@ -653,6 +659,7 @@ namespace ngvr
                 { "Loot", "CenterGroup_mc.QuickContainerWidget_mc,CenterGroup_mc.RolloverWidget_mc", "target", "0.25,0.1,0.5,0,0,0", 0, "CenterGroup_mc.QuickContainerWidget_mc", 0.4f },
                 { "Info", "CenterGroup_mc.RolloverWidget_mc", "right", "0,0.104,0.003,-70,0,0", 0, "!CenterGroup_mc.QuickContainerWidget_mc", 0 },
                 { "Crosshair", "CenterGroup_mc.HUDCrosshair_mc", "hide", "0,0,0,0,0,0", 0, "", 0 },
+                { "FusionCore", "RightMeters_mc.NGVRFusionCore_mc", "right", "0,0.08,0.095,-70,0,0", 0, "RightMeters_mc.NGVRFusionCore_mc", 0 },
                 { "WorkshopStats", kWorkshopStats, "left", "0,0.089,0.047,-70,0,0", 0.00025f, "", 0, "WorkshopMenu" },
                 { "WorkshopRow", "WorkshopBase_mc.DisplayPathBase_mc,WorkshopBase_mc.RowBrackets_mc,WorkshopBase_mc.SelectionBracket_mc,WorkshopBase_mc.BuiltItemCountText_mc",
                     "left", "0,0.08,0.07,-70,0,0", 0.00025f, "", 0, "WorkshopMenu" },
@@ -661,7 +668,7 @@ namespace ngvr
                 { "WorkshopHints", "ButtonBarHolder_mc", "right", "0,0.059,0.129,-70,0,0", 0.00025f, "", 0, "ButtonBarMenu", "WorkshopMenu" },
             };
             s.hudPieces.clear();
-            for (const auto& name : stringList(r.getString("HandHud", "sPieces", "Health,Compass,ActionPoints,Ammo,Loot,Info,Crosshair"))) {
+            for (const auto& name : stringList(r.getString("HandHud", "sPieces", "Health,Compass,ActionPoints,Ammo,Loot,Info,Crosshair,FusionCore"))) {
                 const PieceDefault* def = nullptr;
                 for (const auto& d : kPieces) { if (name == d.name) def = &d; }
                 const std::string section = "HandHud." + name;

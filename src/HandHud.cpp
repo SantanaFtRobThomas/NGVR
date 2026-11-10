@@ -33,6 +33,30 @@ namespace ngvr::handhud
 
         bool IsHud(const std::string& a_menu) { return _stricmp(a_menu.c_str(), "HUDMenu") == 0; }
 
+        // An element under the movie's root by its dotted path. A display object added at run time, as bFusionCoreMeter's meter, isn't a
+        // member of its parent, so each step that isn't one is looked for among the parent's children by name.
+        bool Find(Scaleform::GFx::Movie* a_movie, const std::string& a_element, GV& a_out)
+        {
+            const std::string path = "root." + a_element;
+            if (a_movie->GetVariable(&a_out, path.c_str()) && a_out.IsObject()) return true;
+            GV at;
+            if (!a_movie->GetVariable(&at, "root") || !at.IsObject()) return false;
+            std::size_t from = 0;
+            while (from <= a_element.size()) {
+                const std::size_t dot = std::min(a_element.find('.', from), a_element.size());
+                const std::string step = a_element.substr(from, dot - from);
+                GV next;
+                if (!at.GetMember(step.c_str(), &next) || !next.IsObject()) {
+                    GV name(step.c_str());
+                    if (!at.Invoke("getChildByName", &next, &name, 1) || !next.IsObject()) return false;
+                }
+                at = next;
+                from = dot + 1;
+            }
+            a_out = at;
+            return true;
+        }
+
         // On the UI thread, for one reading: each piece's menu's movie, looked up once, with its root and how its stage maps to the layer.
         // A menu that isn't open has no movie, and its pieces cut nothing.
         struct MenuMovie
@@ -93,8 +117,7 @@ namespace ngvr::handhud
         bool Showing(Scaleform::GFx::Movie* a_movie, const std::string& a_element)
         {
             GV v, visible, alpha;
-            const std::string path = "root." + a_element;
-            if (!a_movie->GetVariable(&v, path.c_str()) || !v.IsObject()) return false;
+            if (!Find(a_movie, a_element, v)) return false;
             v.GetMember("visible", &visible);
             v.GetMember("alpha", &alpha);
             return (!visible.IsBoolean() || visible.GetBoolean()) && (alpha.IsUndefined() || Num(alpha) > 0.01);
@@ -119,12 +142,14 @@ namespace ngvr::handhud
             return false;
         }
 
-        // In power armor the HUD is another movie laid out its own way: all of it stays on the overlay.
-        bool OtherHud()
+        // In power armor the HUD is another movie laid out its own way: all of it stays on the overlay. With [HandHud] bPowerArmorAsNormal
+        // the HUD's pieces cut as they do outside it (ReadBounds keeps them showing).
+        bool InPowerArmor()
         {
             static const std::string armorHud("PowerArmorHUDMenu");
             return MenuOpen(armorHud);
         }
+        bool OtherHud() { return !GetSettings().handHudPowerArmorNormal && InPowerArmor(); }
 
         // On the UI thread: whether a piece cuts at all now. Its menu is open, and its sWithMenu, and its sShownBy is met. The HUD's own pieces
         // also cut nothing under a covering menu or in power armor.
@@ -152,6 +177,91 @@ namespace ngvr::handhud
             return false;
         }
 
+        // bFusionCoreMeter: the core in the power armor and the cores carried. The game's own AP meter class, so it looks as the AP meter does
+        // and takes the power armor colour with the rest of the HUD; added to RightMeters_mc beside it, its bar the core's charge and its label
+        // sFusionCoreLabel and the count. Hidden out of power armor. Its piece, FusionCore, cuts it.
+        constexpr const char* kFusionCoreName = "NGVRFusionCore_mc";
+        void FusionCoreMeter(Scaleform::GFx::Movie* a_hud, bool a_show)
+        {
+            const auto& s = GetSettings();
+            GV parent, meter, name(kFusionCoreName);
+            if (!a_hud->GetVariable(&parent, "root.RightMeters_mc") || !parent.IsObject()) return;
+            static bool s_warned = false;
+            if (!parent.Invoke("getChildByName", &meter, &name, 1) || !meter.IsObject()) {
+                if (!a_show) return;
+                a_hud->CreateObject(&meter, "ActionPointMeter");
+                GV added;
+                if (!meter.IsObject() || !meter.SetMember("name", name) || !parent.Invoke("addChild", &added, &meter, 1)) {
+                    if (!s_warned) REX::WARN("hand HUD: the fusion core meter couldn't be made from the HUD's ActionPointMeter class");
+                    s_warned = true;
+                    return;
+                }
+                REX::INFO("hand HUD: the fusion core meter made, as RightMeters_mc.{}", kFusionCoreName);
+            }
+            GV shown(a_show);
+            meter.SetMember("visible", shown);
+            if (!a_show) return;
+            GV ap, x, y, solid(1.0);
+            if (a_hud->GetVariable(&ap, "root.RightMeters_mc.ActionPointMeter_mc") && ap.IsObject() && ap.GetMember("x", &x) && ap.GetMember("y", &y)) {
+                GV atX(Num(x) + s.handHudFusionCoreOffset[0]), atY(Num(y) + s.handHudFusionCoreOffset[1]);
+                meter.SetMember("x", atX);
+                meter.SetMember("y", atY);
+            }
+            // The game tints its own elements, not one added among them: run pah4's meter was white beside the amber AP bar. Nor is the tint a
+            // colour transform or a filter on the AP meter that could be copied (pah5: none). So the meter is tinted with the power armor's
+            // colour, the Pip-Boy settings fPAEffectColorR, G and B, which the game's elements take in power armor.
+            {
+                static RE::Setting* const rgb[3]{ RE::GetINISetting("fPAEffectColorR:Pipboy"), RE::GetINISetting("fPAEffectColorG:Pipboy"), RE::GetINISetting("fPAEffectColorB:Pipboy") };
+                double colour[3]{ 1, 0.82, 0.41 };
+                for (int i = 0; i < 3; ++i)
+                    if (rgb[i] && rgb[i]->GetType() == RE::Setting::SETTING_TYPE::kFloat) colour[i] = std::clamp(static_cast<double>(rgb[i]->GetFloat()), 0.0, 1.0);
+                GV args[8]{ GV(colour[0]), GV(colour[1]), GV(colour[2]), GV(1.0), GV(0.0), GV(0.0), GV(0.0), GV(0.0) };
+                GV tint, ourForm;
+                a_hud->CreateObject(&tint, "flash.geom.ColorTransform", args, 8);
+                if (tint.IsObject() && meter.GetMember("transform", &ourForm) && ourForm.IsObject()) ourForm.SetMember("colorTransform", tint);
+                static bool s_said = false;
+                if (!s_said) {
+                    s_said = true;
+                    REX::INFO("hand HUD: the fusion core meter tinted {:.2f} {:.2f} {:.2f} (fPAEffectColor{}){}", colour[0], colour[1], colour[2],
+                        rgb[0] && rgb[1] && rgb[2] ? "" : ": a setting not found, defaults kept", tint.IsObject() ? "" : "; no ColorTransform made");
+                }
+            }
+            meter.SetMember("alpha", solid);
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            auto* avs = RE::ActorValue::GetSingleton();
+            if (!player || !avs || !avs->powerArmorBattery) return;
+            const float most = player->GetPermanentActorValue(*avs->powerArmorBattery);
+            const float now = player->GetActorValue(*avs->powerArmorBattery);
+            const float fraction = std::clamp(now / (most > 0 ? most : 100.0f), 0.0f, 1.0f);
+            // Cores carried: what the game's own test calls a battery (an AMMO, MISC or ALCH with the power armor battery keyword), so a
+            // mod's cores count too.
+            auto* core = RE::PowerArmor::GetDefaultBatteryObject();
+            std::uint32_t count = 0;
+            if (player->inventoryList) {
+                const RE::BSAutoReadLock lock{ player->inventoryList->rwLock };
+                for (const auto& item : player->inventoryList->data) if (item.object && RE::PowerArmor::IsPowerArmorBattery(item.object)) count += item.GetCount();
+            }
+            GV bar, label;
+            if (meter.GetMember("MeterBar_mc", &bar) && bar.IsObject()) {
+                GV percent(static_cast<double>(fraction));
+                bar.SetMember("Percent", percent);
+            }
+            const std::string text = s.handHudFusionCoreLabel.empty() ? std::to_string(count) : s.handHudFusionCoreLabel + " " + std::to_string(count);
+            if (meter.GetMember("DisplayText_tf", &label) && label.IsObject()) {
+                GV grow("left"), said(text.c_str());
+                label.SetMember("autoSize", grow);
+                label.SetMember("text", said);
+            }
+            static int s_percentWas = -1;
+            static std::uint32_t s_countWas = UINT32_MAX;
+            const int percent = static_cast<int>(std::lround(fraction * 100));
+            if (percent != s_percentWas || count != s_countWas) {
+                REX::INFO("hand HUD: fusion core at {} % (PowerArmorBattery {:.1f} of {:.1f}); {} carried (the default core {:08X})", percent, now, most, count, core ? core->GetFormID() : 0);
+                s_percentWas = percent;
+                s_countWas = count;
+            }
+        }
+
         // On the UI thread. Each piece: the union of its elements, as the movie has them now.
         void ReadBounds()
         {
@@ -171,6 +281,36 @@ namespace ngvr::handhud
                         bar.SetMember("Percent", fraction);
                         REX::INFO("hand HUD: HP's bar filled to {:.2f}", now / max);
                     }
+                }
+            }
+            // bPowerArmorAsNormal: the game hides these in power armor for gauges of its own that never reach the headset. Kept showing at
+            // each reading, and the power armor's movie (a compass the HUD's own now doubles) hidden.
+            if (s.handHudPowerArmorNormal) {
+                const bool armor = InPowerArmor();
+                static int s_was = -1;
+                if (armor) {
+                    if (hud)
+                        for (const auto& element : s.handHudPowerArmorShow) {
+                            GV v, on(true), solid(1.0);
+                            if (!Find(hud, element, v)) continue;
+                            v.SetMember("visible", on);
+                            v.SetMember("alpha", solid);
+                        }
+                    if (hud && s.handHudFusionCore) FusionCoreMeter(hud, true);
+                    if (auto* armorMovie = movies.Of("PowerArmorHUDMenu").movie) {
+                        GV root, off(false);
+                        if (armorMovie->GetVariable(&root, "root") && root.IsObject()) root.SetMember("visible", off);
+                    }
+                }
+                if ((armor ? 1 : 0) != s_was) {
+                    if (!armor && hud && s.handHudFusionCore) FusionCoreMeter(hud, false);
+                    if (s_was >= 0 || armor) {
+                        auto* player = RE::PlayerCharacter::GetSingleton();
+                        auto* avs = RE::ActorValue::GetSingleton();
+                        const float battery = player && avs && avs->powerArmorBattery ? player->GetActorValue(*avs->powerArmorBattery) : -1;
+                        REX::INFO("hand HUD: {}; PowerArmorBattery {:.1f}", armor ? "in power armor: the HUD kept as outside it, the power armor's movie hidden" : "out of power armor", battery);
+                    }
+                    s_was = armor ? 1 : 0;
                 }
             }
             if (hud && s.logActivate) {
@@ -201,16 +341,14 @@ namespace ngvr::handhud
                 const auto& map = m.map;
                 for (const auto& element : piece.alwaysOn) {
                     GV v, on(true), solid(1.0);
-                    const std::string path = "root." + element;
-                    if (!movie->GetVariable(&v, path.c_str()) || !v.IsObject()) continue;
+                    if (!Find(movie, element, v)) continue;
                     v.SetMember("visible", on);
                     v.SetMember("alpha", solid);
                 }
                 Rect u;
                 for (const auto& element : piece.elements) {
                     GV v, rect, x, y, w, h;
-                    const std::string path = "root." + element;
-                    if (!movie->GetVariable(&v, path.c_str()) || !v.IsObject()) continue;
+                    if (!Find(movie, element, v)) continue;
                     if (!v.Invoke("getBounds", &rect, &root, 1) || !rect.IsObject()) continue;
                     rect.GetMember("x", &x); rect.GetMember("y", &y); rect.GetMember("width", &w); rect.GetMember("height", &h);
                     u = Union(u, Rect{ static_cast<float>(Num(x)), static_cast<float>(Num(y)), static_cast<float>(Num(w)), static_cast<float>(Num(h)) });
@@ -261,7 +399,12 @@ namespace ngvr::handhud
                     rect.GetMember("x", &x); rect.GetMember("y", &y); rect.GetMember("width", &w); rect.GetMember("height", &h);
                     bx = static_cast<float>(Num(x)); by = static_cast<float>(Num(y)); bw = static_cast<float>(Num(w)); bh = static_cast<float>(Num(h));
                 }
-                REX::INFO("{}: {}{}.{} bounds ({:.0f} {:.0f} {:.0f} {:.0f}) visible {} alpha {:.2f}", a_tag, std::string(static_cast<std::size_t>(a_depth) * 2, ' '), a_path, nameText, bx, by, bw, bh, visible.IsBoolean() && visible.GetBoolean(), Num(alpha));
+                // Its class, as AS3's toString gives it ("[object HUDMeter]"), and a text field's text.
+                GV what, text;
+                const std::string kind = child.Invoke("toString", &what) && what.IsString() ? what.GetString() : "?";
+                const std::string said = child.GetMember("text", &text) && text.IsString() ? std::string(" text '") + text.GetString() + "'" : "";
+                REX::INFO("{}: {}{}.{} bounds ({:.0f} {:.0f} {:.0f} {:.0f}) visible {} alpha {:.2f} {}{}", a_tag, std::string(static_cast<std::size_t>(a_depth) * 2, ' '), a_path, nameText, bx, by, bw, bh,
+                    visible.IsBoolean() && visible.GetBoolean(), Num(alpha), kind, said);
                 if (a_depth < a_maxDepth) DumpTree(child, a_root, a_depth + 1, a_maxDepth, a_path + "." + nameText, a_tag);
             }
         }
