@@ -732,6 +732,9 @@ Runs, `wsq.sh` in Sanctuary; `sTimedCommands` for the saves, the load and StartW
 | wsc5 | 0.01 | `save` before workshop mode | PreSaveGame and PostSaveGame; the clock not touched | measured |
 | wsc5, wsc6 | 0.01 | `save` in workshop mode | the game made no save and sent no PreSaveGame | measured |
 | wsc6 | 0.01 | `load` in workshop mode, the Creations box answered with A | "the game's clock back to 20 (a load)" at PreLoadGame; 20.1 game seconds a second after | measured |
+| wsc10 | 0.01 | Leave workshop from the quick menu | "the game's clock back to 20 (workshop mode ended)" with the mode's end; 20.1 game seconds a second from 6 s after | measured |
+| wsc8, wsc9 | 0.01 | the right B once, then twice | each stepped the workshop menu back; the mode didn't end | measured |
+| wsc7 | 0.01, the user's INI | `wsk.path` | the clock held; turned -179.5 degrees in 1.99 s, 369 to 570 away, placed, as wsk8 | measured |
 
 The first pair (wsc1, wsc2) left the game's workshop tutorial box open, which pauses the game; later runs answer it with A at 9 or 10 s. Not proven: a save in workshop mode, as the console's was refused. If the pause menu or an autosave makes one there, the PreSaveGame path puts the clock back for it.
 
