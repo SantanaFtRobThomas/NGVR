@@ -161,15 +161,25 @@ namespace ngvr::highlight
 
         bool AnyLit() { return g_lit[0].target || g_lit[1].target; }
 
-        // The last of ours out: the effect off if the list is empty, and the colour back if it's still ours.
-        void AfterLast()
+        // Workshop mode or VATS: the game runs the effect then. It empties the list on entering and lights its own as it picks them.
+        bool GameMode()
         {
-            const bool off = *g_game.count == 0;
+            static const RE::BSFixedString s_vats{ "VATSMenu" };
+            auto* const ui = RE::UI::GetSingleton();
+            return workshop::InMode() || (ui && ui->GetMenuOpen(s_vats));
+        }
+
+        // The last of ours out: the colour back if it's still ours, and the effect off if the list is empty. Not when the game took ours
+        // out itself, nor in its own modes: it turned the effect on for itself then (gh3: the workshop emptied the list on entering, and
+        // turning it off after undid the workshop's own enable).
+        void AfterLast(bool a_mayTurnOff)
+        {
+            const bool off = a_mayTurnOff && *g_game.count == 0 && !GameMode();
             if (off) g_game.disable(false);
             const bool back = g_haveSaved && ShouldRestore(Read(), g_ours);
             if (back) Write(g_saved);
             if (GetSettings().grabLog)
-                REX::INFO("highlight: the last unlit; the effect {}, the colour {}", off ? "off" : "left on, the game has targets in", back ? "put back" : "left, it's the game's now");
+                REX::INFO("highlight: the last unlit; the effect {}, the colour {}", off ? "off" : "left to the game", back ? "put back" : "left, it's the game's now");
             g_haveSaved = false;
         }
 
@@ -180,7 +190,7 @@ namespace ngvr::highlight
             a_lit = {};
             if (a_inList) g_game.remove(&t);
             Release(t);
-            if (!AnyLit()) AfterLast();
+            if (!AnyLit()) AfterLast(a_inList);
         }
 
         void Start(Lit& a_slot, RE::NiAVObject* a_root, std::uint32_t a_form)
@@ -226,11 +236,9 @@ namespace ngvr::highlight
             if (InList(lit.target)) ++oursIn;
             else Stop(lit, false);
         }
-        // In workshop mode and VATS nothing's lit even with the list empty: the game empties it on entering, then lights its own as it
-        // picks them (gh3: the bear relit in workshop mode, the workshop's pointer elsewhere).
-        static const RE::BSFixedString s_vats{ "VATSMenu" };
-        auto* const ui = RE::UI::GetSingleton();
-        const bool gameHas = *g_game.count > oursIn || workshop::InMode() || (ui && ui->GetMenuOpen(s_vats));
+        // In workshop mode and VATS nothing's lit even with the list empty (gh3: the bear relit in workshop mode, the workshop's pointer
+        // elsewhere).
+        const bool gameHas = *g_game.count > oursIn || GameMode();
 
         std::array<Key, 2> want{};
         RE::NiAVObject* root[2]{};

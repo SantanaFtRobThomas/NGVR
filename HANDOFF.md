@@ -1564,6 +1564,9 @@ The game's functions were found from ROCK's FO4VR IDs through the original game'
 | `gh5` | `gh3` after the fix: nothing lit in workshop mode or VATS | unlit at the workshop's start, "the effect off, the colour put back", not lit again; no blue pixels at 25 s |
 | `gh6` | `gh5`, then A pressed at 20 to 28 s: the tutorial shut, a Floor and Roof picked to place | the workshop's own green outline on the preview at 30 s: 17999 green pixels left, 14768 right; the bear unlit |
 | `gh7` | `gh6` with `bHighlight=0` | 17984 and 14755: the workshop's outline the same after ours was on and off |
+| `gh8` | `gh6` after a second fix: the effect isn't turned off when the game took ours out itself, nor in workshop mode or VATS | at the workshop's start "the effect left to the game, the colour put back"; the outline 17975 and 14756 |
+
+Before gh8, the game emptying the list at the workshop's start was followed by our `disable(false)`, turning off the active byte the workshop had just set; the workshop set it again when it picked something, so gh6 still showed its outline. VATS may set it only once, on entering. So if VATS shows no highlight with `bHighlight=1`, the first suspect is any remaining path to `disable` while VATS is open.
 
 Not tried: VATS (its menu's check is read, not run), and the headset.
 
