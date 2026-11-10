@@ -44,6 +44,7 @@ namespace ngvr::pixeltrace
         int  g_framesLeft = 0;
         bool g_atDump = false;       // start at the first dump frame instead of after g_framesLeft
         bool g_through = false;      // on through the eye's image-space pass
+        bool g_everySize = false;    // through = 2: targets of every size watched in the world too, not only the eye's
         bool g_done[2]{};
         int  g_tracingEye = -1;
         UINT g_w = 0, g_h = 0;       // the eye's size: only targets this size are watched
@@ -121,7 +122,7 @@ namespace ngvr::pixeltrace
         bool EyeSized(const D3D11_TEXTURE2D_DESC& a_desc)
         {
             if (a_desc.SampleDesc.Count != 1 || a_desc.ArraySize != 1) return false;
-            if (g_inImagespace && g_w) return true;
+            if ((g_inImagespace || g_everySize) && g_w) return true;
             if (a_desc.Width <= g_x || a_desc.Height <= g_y) return false;
             return g_w ? a_desc.Width == g_w && a_desc.Height == g_h : a_desc.Width != a_desc.Height;
         }
@@ -302,6 +303,7 @@ namespace ngvr::pixeltrace
         g_atDump = std::string_view{ wait } == "dump";
         if (!g_atDump && std::sscanf(wait, "%d", &g_framesLeft) != 1) { REX::ERROR("pixeltrace: the wait is a frame count or 'dump': {}", spec); return; }
         g_through = got == 5 && through != 0;
+        g_everySize = got == 5 && through == 2;
         // ID3D11DeviceContext's vtable (d3d11.h's C interface order): DrawIndexed 12, Draw 13, DrawIndexedInstanced 20, DrawInstanced 21,
         // Dispatch 41.
         auto** table = *reinterpret_cast<void***>(a_context);
@@ -320,7 +322,7 @@ namespace ngvr::pixeltrace
         VirtualProtect(table + 12, 30 * sizeof(void*), protect, &protect);
         g_on = true;
         REX::INFO("pixeltrace: eye {} pixel {},{} {}, {}", eye, x, y, g_atDump ? std::string{ "at the first dump frame" } : std::format("after {} frames", g_framesLeft),
-            g_through ? "through image-space" : "the world only");
+            g_everySize ? "through image-space, every size watched in the world too" : g_through ? "through image-space" : "the world only");
     }
 
     void EyeBegin(int a_eye, bool a_dumpFrame, unsigned a_width, unsigned a_height)

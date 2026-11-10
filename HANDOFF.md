@@ -1570,6 +1570,27 @@ Before gh8, the game emptying the list at the workshop's start was followed by o
 
 Not tried: VATS (its menu's check is read, not run), and the headset.
 
+**The highlight in the right eye, and the ghost over it (play-test item 2c, 2026-11-10).** The user's F10s of the workshop with borrowing on: the red outline on the bed in the left eye only, and "a weird outline of the bed" in the tree above it in the right eye. Two faults, one cause.
+
+The highlight draws what it lights into a mask at the end of each eye's world, and its image-space outline reads that mask. `ImageSpaceEffectVatsTarget`'s Setup (slot 3 of vtable 0x142914550, 0x1421db0c0) passes 15 as its input target. The pixel trace (`sPixelTrace` mode 2, every target at the pixel scaled to its size) shows the draw into it: left eye draw 2838 in gh14, 3324 indices, into a 1304x736 RGBA8 target with the eye's 1307x1307 main depth bound. Logical target 15 (CommonLibF4's `kMenuBackground`) was in `sWindowSizeTargets` with the UI's layers since fe78cef, by assumption; only 63 was bisected. So the mask stayed at the window's size while the depth went to the eye's, and the lit thing's depth went in squashed toward the top of the eye. Borrowing read that phantom as real: the left pixels there moved by its near disparity, and the right eye drew for itself the holes left, in the phantom's shape. Its own pixels there differ a little from the borrowed ones round them, so the shape shows: the bed's outline in the tree. And the right eye's world draws skip borrowed pixels, the mask's draw with them, so its outline was missing.
+
+The fixes: target 15 out of `sWindowSizeTargets` (the mask at the eye's size), and `[Stereo] bBorrowHighlight`: `KeepLeft` keeps the left eye's mask, and `FinishRight` puts it into every borrowed pixel from where the left eye saw it, nearest texel, as the motion vectors. The log names the slot: logical 15 is slot 16, 1307x1307, format 28. Runs on the user's INI, `shots/work/ghb.sh` (the bear lit by `[Grab] bHighlight`, then a Floor and Roof preview in workshop mode); counts are per 800-pixel still, blue on the bear at 14 s and green on the preview at 32 s (`lit.py`):
+
+| Run | Borrowing | Target 15 | `bBorrowHighlight` | Bear blue L/R | Preview green L/R | Own pixels above the roof |
+|---|---|---|---|---|---|---|
+| `gh9` | on | window | - | 486/0 | 14001/132 | |
+| `gh10` | off | window | - | 444/436 | 14005/13919 | |
+| `gh11` | on, `bBorrowShowMask` | window | - | | | 2440 (1750 before the preview) |
+| `gh17` | on, `bBorrowShowMask` | eye | 0 | | | 1795 |
+| `gh18` | on | eye | 1 | 490/474 | 16025/16076 | |
+| `gh19` | off | eye | - | 472/450 | 16062/15985 | |
+
+- gh18's right eye against gh19's, by intersection over union of the lit pixels: the preview 0.97, the bear 0.72 to 0.74. The left eye, which borrowing doesn't touch, gives 0.98 to 0.99 and 0.77 between the same two runs, so that's run-to-run. By eye, no doubled outline and no seam.
+- The outline is about 15% more pixels with the mask at the eye's size, in both eyes, borrowing or not. The squashed draw also tested depth in the wrong place before.
+- In gh11 the holes above the roof look like posts: the preview's posts, squashed up. In gh17 they're gone and the box is back to its count before the preview.
+- Menus with target 15 at the eye's size: the pause menu and the Pip-Boy look the same as with it at the window's size (`shots/work/mbg.sh`), with the blur behind menus off (`mbg1`, `mbg2`) and on (`mbg3`, `mbg4`). Every still is within the wind's 3 to 4 of the other run's, menus or none; the blur shows in `mbg4`'s pause menu.
+- So the repo's `sWindowSizeTargets` is now `16,17,18,63`, and `bBorrowHighlight` is 0 in the repo, on in the user's INI. Not seen in the headset; VATS not run.
+
 **Putting things away.** Let go of a held thing behind the shoulder and it goes into the inventory (`bStash`, `fStashForwardCm`, `fStashBelowCm`, `fStashSideCm`). The zone is measured from the headset along its own axes, as the reload's shoulder is (`FromHeadCm`), and a light tap says when letting go would put the thing away. It goes in through the game's own activation, so the message, the sound, scripts and whether it's theft are the game's. That's `TESObjectREFR::ActivateRef`, ID 2201147, 0x1405144b0. Its seven arguments match CommonLib's, and it calls the base object's `LoopingActivate` and `Activate`, slots 0x3F and 0x40. The count passed is the stack's own, from the game's reader at ID 2190227, 0x1402800f0, which returns 1 when there's no count and otherwise the 16 bits at +0x18 of extra data 0x24, as ROCK also reads it. The game's own activation passes that count at 0x140e00974. Passing 1, as many of its other callers do, took one round of a dropped stack of 20 and deleted the rest. The thing's own filter goes back before the activation, since its body goes with its 3D.
 
 Only things to carry go in: MISC, WEAP, ARMO, AMMO, ALCH, BOOK, KEYM, NOTE and INGR, playable, and not a book that can't be taken. Anything else drops as before, with the reason in the log.

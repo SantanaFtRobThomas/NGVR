@@ -78,6 +78,8 @@ namespace ngvr
         bool        borrowEdgeZone = false; // [Stereo] where the left eye's first person leaves by its right edge, the rows below keep the strip past it for the right eye
         bool        borrowMotionFix = true; // [Stereo] the borrowed pixels' motion vectors corrected from the left eye's to the right eye's
         int         borrowCrackWidth = 1;  // [Stereo] gaps this many pixels wide between borrowed pixels on one surface are borrowed too
+        bool        borrowHighlight = false;   // [Stereo] the right eye's borrowed pixels get the left eye's VATS and workshop highlight mask
+        int         borrowHighlightTarget = 15; // [Stereo] that mask's render target, a logical id
         float       borrowCrackTolerance = 0.02f;   // [Stereo] how far apart in depth, as a share, a gap's two sides can be and be one surface
         bool        borrowShowMask = false; // [Debug] the right eye's borrowed pixels tinted magenta
         bool        borrowAlternate = false; // [Debug] borrow only in odd GPU timer windows, to compare with and without in one run
@@ -575,7 +577,7 @@ namespace ngvr
         bool        logPrompts = false;     // each glyph given, into the log
         std::string worldMenus = "HUDMenu,PowerArmorHUDMenu,CursorMenu,FaderMenu,ButtonBarMenu,ScopeMenu,VignetteMenu,MultiActivateMenu,WorkshopMenu,PromptMenu";
         std::vector<int> windowSizeDepthTargets{};  // depth targets kept at the window's size
-        std::vector<int> windowSizeTargets{ 15, 16, 17, 18, 63 };  // render targets kept at the window's size (the UI's)
+        std::vector<int> windowSizeTargets{ 16, 17, 18, 63 };  // render targets kept at the window's size (the UI's); not 15, the highlight's mask
         // [Menu] NGVR's own menu in the headset, its settings while the game runs
         bool        menuEnabled = false;   // the hold that starts adjusting a grip ([Hands] fAdjustHoldSeconds) opens it instead
         float       menuWidth = 0.9f;      // metres

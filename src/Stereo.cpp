@@ -712,6 +712,24 @@ namespace ngvr
         {
             return a_rd && a_slot >= 0 && a_slot < static_cast<int>(std::size(a_rd->renderTargets)) ? reinterpret_cast<ID3D11Texture2D*>(a_rd->renderTargets[a_slot].texture) : nullptr;
         }
+        // [Stereo] bBorrowHighlight: the mask the game's VATS and workshop highlight draws what it lights into, at the end of each eye's world
+        // render, and its image-space outline reads. Null with the setting off.
+        ID3D11Texture2D* HighlightMask(RE::BSGraphics::RendererData* a_rd)
+        {
+            const auto& s = GetSettings();
+            auto* const manager = RE::BSGraphics::RenderTargetManager::GetSingleton();
+            if (!s.borrowHighlight || !manager || s.borrowHighlightTarget < 0) return nullptr;
+            const int slot = static_cast<int>(manager->GetRenderTargetPlatformID(static_cast<std::size_t>(s.borrowHighlightTarget)));
+            auto* const mask = GameTarget(a_rd, slot);
+            static bool s_logged = false;
+            if (!s_logged && mask) {
+                s_logged = true;
+                D3D11_TEXTURE2D_DESC d{};
+                mask->GetDesc(&d);
+                REX::INFO("borrow: the highlight's mask, logical target {}, is slot {}: {}x{}, format {}", s.borrowHighlightTarget, slot, d.Width, d.Height, static_cast<int>(d.Format));
+            }
+            return mask;
+        }
         // The renderer's cache entry for the world camera as the eye being drawn has it: the one with the jitter, which EvaluateDlss
         // reads, else the other. Pointers into the cache, good until the next eye.
         borrow::Camera EyeCamera()
@@ -1687,7 +1705,7 @@ namespace ngvr
                 if (auto* rd = RE::BSGraphics::GetRendererData()) LogNonFinite(GameTarget(rd, s.borrowColourTarget), "the left eye's world");
             if (g_borrowReady) {
                 auto* const rd = RE::BSGraphics::GetRendererData();
-                borrow::KeepLeft(g_context, MainDepthTexture(), GameTarget(rd, s.borrowColourTarget), GameTarget(rd, s.dlssMotionTarget), EyeCamera());
+                borrow::KeepLeft(g_context, MainDepthTexture(), GameTarget(rd, s.borrowColourTarget), GameTarget(rd, s.dlssMotionTarget), EyeCamera(), HighlightMask(rd));
             }
             pixeltrace::EyeEnd(0);
             if (s.traceStages) StageEyeEnd(0);
@@ -1762,7 +1780,7 @@ namespace ngvr
                 DepthBounds(false);
                 auto* const rd = RE::BSGraphics::GetRendererData();
                 gputimer::StageStamp(1, "before the compose");
-                borrow::FinishRight(g_context, MainDepthTexture(), GameTarget(rd, s.borrowColourTarget), GameTarget(rd, s.dlssMotionTarget));
+                borrow::FinishRight(g_context, MainDepthTexture(), GameTarget(rd, s.borrowColourTarget), GameTarget(rd, s.dlssMotionTarget), HighlightMask(rd));
                 gputimer::StageStamp(1, "borrow compose");
                 if (g_dumpPending && s.dumpDepth) LogBorrowed();
             }

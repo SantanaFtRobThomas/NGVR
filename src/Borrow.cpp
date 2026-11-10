@@ -163,6 +163,16 @@ ComposeOut PSCompose(float4 pos : SV_Position)
     return o;
 }
 
+// [Stereo] bBorrowHighlight: the left eye's highlight mask from where it saw each borrowed pixel, the nearest texel, as the motion is.
+Texture2D<float4> leftHighlight : register(t6);
+float4 PSComposeHighlight(float4 pos : SV_Position) : SV_Target
+{
+    float d = borrowedIn.Load(int3(pos.xy, 0));
+    if (d > 1.5) discard;
+    float4 l = Mul(float4(pos.x * size.z * 2 - 1, 1 - pos.y * size.w * 2, d, 1), l0, l1, l2, l3);
+    return leftHighlight.SampleLevel(nearest, Uv(l), 0);
+}
+
 float4 PSTint(float4 pos : SV_Position) : SV_Target
 {
     if (borrowedIn.Load(int3(pos.xy, 0)) > 1.5) discard;
@@ -192,6 +202,7 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         ID3D11PixelShader*       g_psMask = nullptr;
         ID3D11PixelShader*       g_psTint = nullptr;
         ID3D11PixelShader*       g_psCompose = nullptr;
+        ID3D11PixelShader*       g_psHighlight = nullptr;
         ID3D11SamplerState*      g_samplers[2]{};   // linear and point, clamped
         ID3D11Buffer*            g_cb = nullptr;
         ID3D11RasterizerState*   g_raster = nullptr;
@@ -223,6 +234,10 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         ID3D11ShaderResourceView*  g_leftColourSrv = nullptr;
         ID3D11Texture2D*           g_leftMotion = nullptr;
         ID3D11ShaderResourceView*  g_leftMotionSrv = nullptr;
+        // [Stereo] bBorrowHighlight: the left eye's highlight mask, as its world render leaves it; g_haveHighlight while it's this frame's.
+        ID3D11Texture2D*           g_leftHighlight = nullptr;
+        ID3D11ShaderResourceView*  g_leftHighlightSrv = nullptr;
+        bool                       g_haveHighlight = false;
 
         // Views of the game's textures, made once for each texture seen; the textures aren't held.
         struct GameView
@@ -231,7 +246,7 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
             ID3D11RenderTargetView* rtv = nullptr;
             ID3D11DepthStencilView* dsv = nullptr;
         };
-        GameView g_colourView, g_motionView, g_depthView;
+        GameView g_colourView, g_motionView, g_depthView, g_highlightView;
 
         float    g_leftViewProj[16]{}, g_leftProj[16]{}, g_leftPos[3]{};
         float    g_leftNow[16]{}, g_leftThen[16]{}, g_leftPosNow[3]{}, g_leftPosThen[3]{};
@@ -475,14 +490,16 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         auto* mask = Compile(compile, "PSMask", "ps_5_0");
         auto* tint = Compile(compile, "PSTint", "ps_5_0");
         auto* compose = Compile(compile, "PSCompose", "ps_5_0");
-        bool ok = splat && zone && vs && mask && tint && compose;
+        auto* highlight = Compile(compile, "PSComposeHighlight", "ps_5_0");
+        bool ok = splat && zone && vs && mask && tint && compose && highlight;
         ok = ok && SUCCEEDED(a_device->CreateComputeShader(splat->GetBufferPointer(), splat->GetBufferSize(), nullptr, &g_csSplat)) &&
              SUCCEEDED(a_device->CreateComputeShader(zone->GetBufferPointer(), zone->GetBufferSize(), nullptr, &g_csZone)) &&
              SUCCEEDED(a_device->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, &g_vs)) &&
              SUCCEEDED(a_device->CreatePixelShader(mask->GetBufferPointer(), mask->GetBufferSize(), nullptr, &g_psMask)) &&
              SUCCEEDED(a_device->CreatePixelShader(tint->GetBufferPointer(), tint->GetBufferSize(), nullptr, &g_psTint)) &&
-             SUCCEEDED(a_device->CreatePixelShader(compose->GetBufferPointer(), compose->GetBufferSize(), nullptr, &g_psCompose));
-        for (auto* b : { splat, zone, vs, mask, tint, compose }) if (b) b->Release();
+             SUCCEEDED(a_device->CreatePixelShader(compose->GetBufferPointer(), compose->GetBufferSize(), nullptr, &g_psCompose)) &&
+             SUCCEEDED(a_device->CreatePixelShader(highlight->GetBufferPointer(), highlight->GetBufferSize(), nullptr, &g_psHighlight));
+        for (auto* b : { splat, zone, vs, mask, tint, compose, highlight }) if (b) b->Release();
         D3D11_SAMPLER_DESC sd{};
         sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
         sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
@@ -515,9 +532,11 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         return ok;
     }
 
-    void KeepLeft(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_depth, ID3D11Texture2D* a_colour, ID3D11Texture2D* a_motion, const Camera& a_left)
+    void KeepLeft(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_depth, ID3D11Texture2D* a_colour, ID3D11Texture2D* a_motion, const Camera& a_left,
+                  ID3D11Texture2D* a_highlight)
     {
         g_haveLeft = false;
+        g_haveHighlight = false;
         g_maskedThisEye = false;
         if (!g_ready || !a_ctx || !a_depth || !a_colour || !a_motion || !a_left.viewProj || !a_left.proj || !a_left.pos) return;
         D3D11_TEXTURE2D_DESC d{};
@@ -542,6 +561,19 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
             return;
         }
         a_ctx->CopyResource(g_leftDepth, a_depth);
+        if (a_highlight) {
+            D3D11_TEXTURE2D_DESC h{};
+            a_highlight->GetDesc(&h);
+            if (h.Width != d.Width || h.Height != d.Height) {
+                static bool s_warned = false;
+                if (!s_warned) { s_warned = true; REX::WARN("borrow: the highlight's mask is {}x{}, not the eye's {}x{}, so the right eye's borrowed pixels go without it; take its target out of [Stereo] sWindowSizeTargets", h.Width, h.Height, d.Width, d.Height); }
+            } else if (CopyOf(a_ctx, a_highlight, g_leftHighlight, g_leftHighlightSrv)) {
+                g_haveHighlight = true;
+            } else {
+                static bool s_warned = false;
+                if (!s_warned) { s_warned = true; REX::WARN("borrow: can't copy the left eye's highlight mask (format {})", static_cast<int>(h.Format)); }
+            }
+        }
         std::memcpy(g_leftViewProj, a_left.viewProj, sizeof g_leftViewProj);
         std::memcpy(g_leftProj, a_left.proj, sizeof g_leftProj);
         std::memcpy(g_leftPos, a_left.pos, sizeof g_leftPos);
@@ -638,10 +670,11 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         return true;
     }
 
-    void FinishRight(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_depth, ID3D11Texture2D* a_colour, ID3D11Texture2D* a_motion)
+    void FinishRight(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_depth, ID3D11Texture2D* a_colour, ID3D11Texture2D* a_motion,
+                     ID3D11Texture2D* a_highlight)
     {
-        const bool masked = g_maskedThisEye;
-        g_maskedThisEye = false;
+        const bool masked = g_maskedThisEye, haveHighlight = g_haveHighlight;
+        g_maskedThisEye = g_haveHighlight = false;
         if (!masked || !a_ctx || !a_depth || !a_colour || !a_motion) return;
         D3D11_TEXTURE2D_DESC d{};
         a_colour->GetDesc(&d);
@@ -659,6 +692,19 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
             a_ctx->PSSetSamplers(0, 2, g_samplers);
             a_ctx->PSSetShader(g_psCompose, nullptr, 0);
             a_ctx->OMSetDepthStencilState(g_depthWrite, 0);
+            a_ctx->OMSetBlendState(g_blendOff, factor, 0xffffffff);
+            a_ctx->Draw(3, 0);
+        }
+        // [Stereo] bBorrowHighlight: the left eye's highlight mask into the right eye's, the same way. The game's image-space draws the outline
+        // from it, after this.
+        D3D11_TEXTURE2D_DESC h{};
+        if (haveHighlight && a_highlight) a_highlight->GetDesc(&h);
+        if (h.Width == g_w && h.Height == g_h && ViewOf(a_highlight, g_highlightView, false)) {
+            a_ctx->OMSetRenderTargets(1, &g_highlightView.rtv, nullptr);
+            ID3D11ShaderResourceView* views[7]{ nullptr, nullptr, nullptr, g_borrowedSrv, nullptr, nullptr, g_leftHighlightSrv };
+            a_ctx->PSSetShaderResources(0, 7, views);
+            a_ctx->PSSetShader(g_psHighlight, nullptr, 0);
+            a_ctx->OMSetDepthStencilState(g_depthOff, 0);
             a_ctx->OMSetBlendState(g_blendOff, factor, 0xffffffff);
             a_ctx->Draw(3, 0);
         }

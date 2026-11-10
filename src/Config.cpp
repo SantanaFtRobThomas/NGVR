@@ -139,6 +139,8 @@ namespace ngvr
             s.borrowMargin = std::clamp(r.getInt("Stereo", "iBorrowMargin", s.borrowMargin), 0, 512);
             s.borrowEdgeZone = r.getBool("Stereo", "bBorrowEdgeZone", s.borrowEdgeZone);
             s.borrowCrackWidth = std::clamp(r.getInt("Stereo", "iBorrowCrackWidth", s.borrowCrackWidth), 0, 4);
+            s.borrowHighlight = r.getBool("Stereo", "bBorrowHighlight", s.borrowHighlight);
+            s.borrowHighlightTarget = std::clamp(r.getInt("Stereo", "iBorrowHighlightTarget", s.borrowHighlightTarget), -1, 100);
             s.borrowMotionFix = r.getBool("Stereo", "bBorrowMotionFix", s.borrowMotionFix);
             s.borrowCrackTolerance = std::clamp(r.getFloat("Stereo", "fBorrowCrackTolerance", s.borrowCrackTolerance), 0.0f, 1.0f);
             s.skyOnEye = r.getBool("Stereo", "bSkyOnEye", s.skyOnEye);
@@ -799,7 +801,7 @@ namespace ngvr
             s.quickLog = r.getBool("Quick", "bLog", s.quickLog);
             s.quickFont = r.getString("Quick", "sFont", s.quickFont);
             s.worldMenus = r.getString("UI", "sWorldMenus", s.worldMenus);
-            s.windowSizeTargets = intList(r.getString("Stereo", "sWindowSizeTargets", "15,16,17,18,63"));
+            s.windowSizeTargets = intList(r.getString("Stereo", "sWindowSizeTargets", "16,17,18,63"));
             s.uiEyeSizeTargets = intList(r.getString("Stereo", "sUiEyeSizeTargets", "62"));
             s.windowSizeDepthTargets = intList(r.getString("Stereo", "sWindowSizeDepthTargets", ""));
             s.inputEnabled = r.getBool("Input", "bEnabled", s.inputEnabled);
