@@ -564,6 +564,7 @@ namespace ngvr::reload
             float         boltDegrees = 0;  // bWorkBolt: how far the bolt's turned up about the barrel's line, the way the game turns it
             float         stroke = 0;       // bWorkLever: how far the wrist has the lever swung, 0 to 1 (LeverStroke)
             bool          boltHeld = false; // bWorkBolt: the bolt's in the left hand (BoltHeld)
+            std::uint32_t inserts = 0;      // bShowGunRound: rounds in by hand on a sAmmoModelWeapons gun so far, whatever the gun
             float         breech = 0;       // bBreeches: how far the opener's turned, in degrees about breechAxis of its own (TurnOf); magazine is the load
             m::Vec3       breechAxis{ 0, 1, 0 };
             m::Vec3       breechShift;      // and how far its origin's moved
@@ -628,6 +629,7 @@ namespace ngvr::reload
         int           g_gameKept = -1;     // sGameCountWeapons: the count as the core came out, given back as it's seated
         bool          g_ammoModel = false; // sAmmoModelWeapons: single rounds of the ammo's model, ready as each goes in
         bool          g_ammoWhole = false; // sAmmoModelWeapons' "all": the one in the hand is as many as there's room for
+        std::uint32_t g_ammoInserts = 0;   // bShowGunRound: rounds in by hand on a sAmmoModelWeapons gun so far, for PoseParts
         bool          g_boltFed = false;   // sBoltFedWeapons: ...through its open bolt, which bWorkBolt works, not a lever
         // bBreeches: this gun opens to load (sBreechWeapons), how, and where it is.
         bool          g_breech = false;
@@ -784,6 +786,7 @@ namespace ngvr::reload
         void Publish(Wanted a_wanted)
         {
             a_wanted.serial = g_serial;
+            a_wanted.inserts = g_ammoInserts;
             std::scoped_lock l(g_mutex);
             g_wanted = a_wanted;
         }
@@ -1800,6 +1803,7 @@ namespace ngvr::reload
             g_fall.active = false;
             Play(g_sounds.magIn);
             Pulse(0, 1.0f);
+            if (g_ammoModel) ++g_ammoInserts;
             if (g_ammoModel) REX::INFO("reload: {} in through the gate, {:.1f} cm from it: count {}, ready (capacity {}, carried {})", g_ammoWhole ? "the load" : "a round", toWell / kUnitsPerCm, player->GetCurrentAmmoCount(index), g_capacity, carriedNow());
             else if (g_single) REX::INFO("reload: a round in through the gate, {:.1f} cm from it: count {}, chambered {}, {} waiting for the {} (capacity {}, carried {})", toWell / kUnitsPerCm, player->GetCurrentAmmoCount(index), g_gun.chambered, g_gun.waiting, g_boltFed ? "bolt" : "lever", g_capacity, carriedNow());
             else if (g_cell) REX::INFO("reload: seated {:.1f} cm from the well: count {}, a cell with no slide (capacity {}, carried {})", toWell / kUnitsPerCm, player->GetCurrentAmmoCount(index), g_capacity, carriedNow());
@@ -2060,6 +2064,9 @@ namespace ngvr::reload
         // bSingleRounds
         static bool s_single = false, s_leverMoved = false;
         static bool s_ammoModel = false;   // sAmmoModelWeapons: s_round is the ammo's model, shown only in the hand or falling
+        static RE::NiAVObject* s_gate = nullptr;   // and the gun's gate, shown again after a round goes in (bShowGunRound)
+        static std::uint32_t s_insertsSeen = 0;
+        static bool s_insertsKnown = false;
         static RE::NiAVObject* s_round = nullptr;
         static RE::NiAVObject* s_lever = nullptr;
         static RE::NiTransform s_roundRest, s_leverRest;
@@ -2107,6 +2114,8 @@ namespace ngvr::reload
             s_round = s_lever = nullptr;
             s_roundShapes.clear();
             s_single = s_leverMoved = s_ammoModel = false;
+            s_gate = nullptr;
+            s_insertsKnown = false;
             s_breech = s_breechMoved = false;
             s_opener = nullptr;
             s_hammer = nullptr;
@@ -2555,6 +2564,7 @@ namespace ngvr::reload
                 if (s.reloadLog) REX::INFO("reload: '{}': on sAmmoModelWeapons, gate '{}' {}, round {}", a_held->name.c_str(), ammoGate, gate != nullptr, round != nullptr);
                 if (gate && round) {
                     parts.single = parts.ammoModel = s_single = s_ammoModel = true;
+                    s_gate = gate;
                     parts.ammoWhole = ammoWhole;
                     auto* const slide = bolt ? bolt : gate;
                     s_bolt = slide;
@@ -2904,6 +2914,17 @@ namespace ngvr::reload
             const Xform gun = hands::ToXform(a_weaponNode->world);
             // The round: where the gun's own reload keeps it, in the hand, or falling in the world.
             if (s_ammoModel) s_round->SetAppCulled(wanted.magazine != Shown::kHeld && wanted.magazine != Shown::kFalling);
+            // bShowGunRound: the game hides the gate as the gun fires and shows it in its own reload only. A round in by hand shows it.
+            if (s_ammoModel && s_gate && wanted.serial) {
+                if (!s_insertsKnown) { s_insertsKnown = true; s_insertsSeen = wanted.inserts; }
+                else if (wanted.inserts != s_insertsSeen) {
+                    s_insertsSeen = wanted.inserts;
+                    if (s.reloadShowGunRound && s_gate->GetAppCulled()) {
+                        s_gate->SetAppCulled(false);
+                        if (s.reloadLog) REX::INFO("reload: the round in; '{}', hidden since the gun fired, shown again (bShowGunRound)", s_gate->name.c_str());
+                    }
+                }
+            }
             if (wanted.magazine == Shown::kInPlace || wanted.magazine == Shown::kHidden) {
                 if (s_magazineMoved) {
                     s_magazineMoved = false;

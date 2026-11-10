@@ -348,6 +348,7 @@ namespace ngvr
             s.reloadCellWeapons = r.getString("Reload", "sCellWeapons", s.reloadCellWeapons);
             s.reloadGameCountWeapons = r.getString("Reload", "sGameCountWeapons", s.reloadGameCountWeapons);
             s.reloadAmmoModelWeapons = r.getString("Reload", "sAmmoModelWeapons", s.reloadAmmoModelWeapons);
+            s.reloadShowGunRound = r.getBool("Reload", "bShowGunRound", s.reloadShowGunRound);
             s.reloadEjectSpeed = std::clamp(r.getFloat("Reload", "fEjectSpeed", s.reloadEjectSpeed), 0.0f, 20.0f);
             s.reloadSingleRounds = r.getBool("Reload", "bSingleRounds", s.reloadSingleRounds);
             s.reloadSingleWeapons = r.getString("Reload", "sSingleWeapons", s.reloadSingleWeapons);

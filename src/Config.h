@@ -241,6 +241,7 @@ namespace ngvr
         std::string reloadCellWeapons;            // plugin|id:shape[:way], comma-separated: a cell, core or drum under WeaponMagazine is the magazine, with no chamber
         std::string reloadGameCountWeapons;       // plugin|id, comma-separated: cell guns whose seat is counted by the game's own reload (fusion cores)
         std::string reloadAmmoModelWeapons;       // plugin|id[:gate], comma-separated: loaded a round at a time with the ammo's own model (bSingleRounds)
+        bool        reloadShowGunRound = false;   // [Reload] bShowGunRound: a round in by hand shows those guns' gate again, which the game hides as it fires
         bool        reloadQuietRounds = false;    // rounds the reload takes from or gives back to the inventory put nothing on the HUD
         float       reloadEjectSpeed = 1.5f;      // m/s: a magazine let go of the gun slides out along the well, then falls; 0 = straight down
         bool        reloadSingleRounds = false;   // sSingleWeapons are loaded a round at a time through their gate, and chambered with the lever
