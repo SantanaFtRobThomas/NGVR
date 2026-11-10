@@ -11,7 +11,7 @@ The user's decision on row 1 (2026-11-10): follow HIGGS, a constraint for actors
 | Row | Setting | Commit | Proof |
 |---|---|---|---|
 | Pull time from distance | `[Grab] bPullTimeByDistance` | f88f435 | gbh4 to gbh7 |
-| 1, dead bodies held by a constraint and dragged | `[Grab] bBodies`, `fBodyBreakUnits` | see git log | drg2 to drg7 |
+| 1, dead bodies held by a constraint and dragged | `[Grab] bBodies`, `fBodyBreakUnits` | 43b9d11 | drg2 to drg7 |
 
 ## What decides most of it
 

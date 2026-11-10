@@ -768,6 +768,8 @@ The game's functions, each checked by its bytes before it's called (`src/Physics
 | drg4 | 0 | nothing | the brahmin stayed at (-80329, 89541) | measured |
 | drg5 | 1, the slot check reading 16-byte slots | Tail1 | let go 7 ms later: "the constraint's gone" | measured |
 | drg7 | 1, the slot check fixed | Tail1, 3.8 kg | held 8.0 s, the brahmin from (-80330, 89546) to (-80832, 89088), let go by the grip with no warning | measured |
+| drg8 | 1, the user's INI (`BASEINI=shots/work/base-user.ini`, `fHeightOffset=0`, `coc SanctuaryExt`) | nothing | the brahmin fell about 110 units off, out of the 60-unit test reach: "nearest in reach none" | measured |
+| drg9 | 1, the user's INI again | Tail1, 3.8 kg | held 8.0 s, the brahmin from (-80331, 89543) to (-80830, 89089), let go by the grip with no warning | measured |
 
 The still at 18 s in drg3 shows the brahmin lifted by its tail in front of the player. Not run: a human body, the default `fReachUnits` (14) with a hand reaching down, a body shot or unloaded while held. HIGGS's motors cap the force at 2500; a ball and socket has no cap, so a body snagged on something pulls as hard as the solver allows until `fBodyBreakUnits` lets go.
 
