@@ -74,6 +74,7 @@ namespace ngvr
         float       borrowFirstPersonDepth = 0.01f;   // [Stereo] depth under this is the first person, which the right eye always draws for itself
         float       borrowFirstPersonNear = 0.1f;     // [Stereo] metres: the nearest the first person comes to the eyes
         int         borrowMargin = 16;     // [Stereo] pixels added round the first person's zone
+        bool        borrowEdgeZone = false; // [Stereo] where the left eye's first person leaves by its right edge, the rows below keep the strip past it for the right eye
         bool        borrowMotionFix = true; // [Stereo] the borrowed pixels' motion vectors corrected from the left eye's to the right eye's
         int         borrowCrackWidth = 1;  // [Stereo] gaps this many pixels wide between borrowed pixels on one surface are borrowed too
         float       borrowCrackTolerance = 0.02f;   // [Stereo] how far apart in depth, as a share, a gap's two sides can be and be one surface
@@ -89,7 +90,9 @@ namespace ngvr
         bool        traceWaits = false;    // [Debug] what the render thread blocks on, by return address, in the log
         bool        traceCull = false;     // [Debug] the frustum the camera holds and the one the cell cull reads, in the log
         bool        traceD3dCalls = false; // [Debug] D3D calls a frame on the immediate context, by method, and how buffers are mapped, in the log
-        std::string pixelTrace;            // [Debug] eye,x,y,frames: one pixel's history through one eye after that many frames, in the log
+        std::string pixelTrace;            // [Debug] eye,x,y,wait[,through]: one pixel's history through one eye (2 both) after that many frames or at the first dump frame, in the log
+        bool        logNonFinite = false;  // [Debug] at the dump frame, each eye's scene colour's infinite and not-a-number texels counted, before image-space
+        std::string cullNodes;             // [Debug] names of nodes, under the weapon in the hand or a flame's of the player's, to leave undrawn, ',' separated
         std::string skipStage;             // [Debug] a stage named by bTraceStages to leave undrawn, to find what paints what; needs bTraceStages
         bool        traceDepth = false;    // [Debug] the depth states each stage's draws use, in the log; needs bTraceStages
         bool        traceStages = false;   // [Debug] main thread time and draw calls for each stage of each eye's world render, in the log
@@ -432,6 +435,7 @@ namespace ngvr
         bool        aimFromMuzzle = true;   // shots leave the muzzle along the barrel (0 = the game's: from the camera at the crosshair)
         bool        placeMuzzleFlash = true; // a shot's flash and smoke go on the gun in the hand (0 = the game's: where its animation holds the gun)
         bool        placeBeams = false;      // the player's beams (the Gatling Laser's, the Cryolator's) start at the gun in the hand, not where its animation holds it
+        bool        placeFlames = false;     // the player's flames (the Cryolator's stream) moved, in their own update, as far and turned as the gun is from where its animation holds it
         bool        logShots = false;       // a line for every shot, not just the first few
 
         bool        firstPersonPerEye = true;  // the arms and the weapon get the eye offset too (0 = both eyes at the head: they look infinitely far)

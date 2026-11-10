@@ -36,7 +36,12 @@
 #include "ReloadLogic.h"
 #include "ConfigLogic.h"
 
+#include <algorithm>
+#include <ranges>
 #include <set>
+#include <unordered_map>
+#include <string>
+#include <vector>
 
 namespace ngvr::hands
 {
@@ -515,6 +520,25 @@ namespace ngvr::hands
                 for (auto& c : n->children) LogFlashTree(c.get(), a_from, a_depth + 1);
         }
 
+        // [Debug] sCullNodes: whether a_name is one of the ','-separated names in a_list.
+        bool Named(std::string_view a_name, std::string_view a_list)
+        {
+            for (auto part : std::views::split(a_list, ','))
+                if (std::string_view{ part.begin(), part.end() } == a_name && !a_name.empty()) return true;
+            return false;
+        }
+        // [Debug] sCullNodes over the weapon's subtree: each named node left undrawn, for finding which part draws what.
+        void CullNamed(RE::NiAVObject* a_object, std::string_view a_list, int a_depth)
+        {
+            if (!a_object || a_depth > 32) return;
+            if (!a_object->GetAppCulled() && Named(a_object->name.c_str(), a_list)) {
+                a_object->SetAppCulled(true);
+                REX::INFO("hands: '{}' under the weapon left undrawn (sCullNodes)", a_object->name.c_str());
+            }
+            if (auto* node = a_object->IsNode())
+                for (auto& child : node->children) CullNamed(child.get(), a_list, a_depth + 1);
+        }
+
         // Puts the flash where the projectile node is now (a_place), and logs where it was (a_log).
         void PlaceMuzzleFlash(RE::PlayerCharacter* a_player, RE::NiAVObject* a_fireNode, bool a_place, bool a_log)
         {
@@ -567,6 +591,87 @@ namespace ngvr::hands
                 if (!b.ref || b.seen < slot->seen) slot = &b;
             }
             *slot = { me, now };
+        }
+
+        // [Hands] bPlaceFlames. The Cryolator's stream is a flame projectile (Fallout4.esm's CryolatorStream, PROJ type 8), not a beam. Its
+        // spray stayed in front of the head with the gun aimed elsewhere, and moving its 3D onto the drawn muzzle, on the render thread or
+        // in its update, didn't move it (fl2, fl4, fl5): those moved it without turning it. Here, in its update on the game's thread, it's
+        // moved by the gun's whole move, turn included, from the muzzle as the game's animation holds it to the muzzle as drawn.
+        // [Debug] sCullNodes leaves a flame's root undrawn by its name. With bLogShots, the first flames' place and turn against both muzzles.
+        // FlameProjectile::UpdateImpl: slot 0xCF of CommonLibF4's VTABLE::FlameProjectile (ID 407784, 0x14257d158, whose RTTI in the exe is
+        // .?AVFlameProjectile@@), 0x140e2fd30.
+        REL::THookVFT<void(RE::FlameProjectile*, float)>* g_flameHook = nullptr;
+        std::mutex                                         g_flameMutex;
+        Xform                                              g_flameGame, g_flameDrawn;   // the first-person tree's frame: the world less the player's place
+        std::chrono::steady_clock::time_point              g_flameSeen{};
+        void HookedFlameUpdate(RE::FlameProjectile* a_this, float a_delta)
+        {
+            (*g_flameHook)(a_this, a_delta);
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            if (!a_this || !player || a_this->shooter.get().get() != player) return;
+            auto* const root = a_this->Get3D();
+            if (!root || !root->parent) return;
+            const auto& s = GetSettings();
+            if (!s.cullNodes.empty() && !root->GetAppCulled() && Named(root->name.c_str(), s.cullNodes)) {
+                root->SetAppCulled(true);
+                REX::INFO("hands: a flame's '{}' left undrawn (sCullNodes)", root->name.c_str());
+            }
+            Xform game, drawn;
+            {
+                std::scoped_lock l(g_flameMutex);
+                if (std::chrono::steady_clock::now() - g_flameSeen > std::chrono::milliseconds(200)) return;
+                game = g_flameGame;
+                drawn = g_flameDrawn;
+            }
+            // The game puts the root on its parent, which follows the muzzle as the animation holds it, and doesn't set the root's local
+            // again: what's written here stays, and moved again it went 28, 52, 74 and more units off (fl9). So the game's own local is
+            // kept per root, and used while the root still holds what was written.
+            struct Locals { RE::NiTransform game, written; std::uint64_t seen; };
+            static std::unordered_map<RE::NiAVObject*, Locals> s_locals;
+            static std::uint64_t s_updates = 0;
+            ++s_updates;
+            const auto same = [](const RE::NiTransform& a, const RE::NiTransform& b) {
+                if (a.translate.x != b.translate.x || a.translate.y != b.translate.y || a.translate.z != b.translate.z || a.scale != b.scale) return false;
+                for (int r = 0; r < 3; ++r)
+                    if (a.rotate.entry[r].x != b.rotate.entry[r].x || a.rotate.entry[r].y != b.rotate.entry[r].y || a.rotate.entry[r].z != b.rotate.entry[r].z) return false;
+                return true;
+            };
+            RE::NiTransform gameLocal = root->local;
+            if (const auto it = s_locals.find(root); it != s_locals.end() && same(root->local, it->second.written)) gameLocal = it->second.game;
+            const m::Vec3 place{ player->data.location.x, player->data.location.y, player->data.location.z };
+            Xform here = Compose(ToXform(root->parent->world), ToXform(gameLocal));
+            here.t = m::Sub(here.t, place);
+            if (s.logShots) {
+                static int s_said = 0;
+                if (s_said++ < 8) {
+                    const auto degrees = [](const m::Vec3& a, const m::Vec3& b) { return std::acos(std::clamp(m::Dot(a, b) / std::max(m::Length(a) * m::Length(b), 1e-6f), -1.0f, 1.0f)) * 57.29578f; };
+                    const m::Vec3 y = m::Column(here.r, 1);
+                    REX::INFO("hands: a flame '{}' under '{}' {:.1f} units from the game's muzzle and {:.1f} from the drawn; its y {:.1f} degrees off the game's muzzle's, {:.1f} off the drawn's",
+                        root->name.c_str(), root->parent->name.c_str(), m::Length(m::Sub(here.t, game.t)), m::Length(m::Sub(here.t, drawn.t)), degrees(y, m::Column(game.r, 1)), degrees(y, m::Column(drawn.r, 1)));
+                }
+            }
+            if (!s.placeFlames) return;
+            // Only where the game has it on its muzzle: a new flame's first update has it at the launch, already the drawn muzzle (fl8, fl9).
+            if (m::Length(m::Sub(here.t, game.t)) >= m::Length(m::Sub(here.t, drawn.t))) return;
+            Xform moved = Compose(Compose(drawn, Inverse(game)), here);
+            // Moved whole, its y stayed 13 degrees off the drawn muzzle's, as it was off the game's (fl11, fl12): the spray went below the
+            // laser. Shots leave along the drawn muzzle's y (bAimFromMuzzle), so the spray is turned onto that line, the least turn.
+            moved.r = m::Mul(m::TurnFromTo(m::Column(moved.r, 1), m::Column(drawn.r, 1)), moved.r);
+            moved.t = m::Add(moved.t, place);
+            FromXform(Compose(Inverse(ToXform(root->parent->world)), moved), root->local);
+            s_locals[root] = { gameLocal, root->local, s_updates };
+            if (s_locals.size() > 256) std::erase_if(s_locals, [](const auto& a_entry) { return a_entry.second.seen + 600 < s_updates; });
+            RE::NiUpdateData update;
+            root->UpdateDownwardPass(update, 0);
+            if (s.logShots) {
+                static int s_said = 0;
+                if (s_said++ < 8) {
+                    const m::Vec3 y = m::Column(moved.r, 1), want = m::Column(drawn.r, 1);
+                    REX::INFO("hands: a flame '{}' moved {:.1f} units with the gun, onto the drawn muzzle's place {:.1f} off, its y {:.1f} degrees off the drawn's", root->name.c_str(),
+                        m::Length(m::Sub(moved.t, m::Add(here.t, place))), m::Length(m::Sub(m::Sub(moved.t, place), drawn.t)),
+                        std::acos(std::clamp(m::Dot(y, want) / std::max(m::Length(y) * m::Length(want), 1e-6f), -1.0f, 1.0f)) * 57.29578f);
+                }
+            }
         }
 
         // Moves each live beam of the player's, whole, so its root is on the muzzle as drawn now. A beam not updated for 0.25 s is gone.
@@ -962,6 +1067,12 @@ namespace ngvr::hands
             beam.Init();
             REX::INFO("hands: beams onto the drawn muzzle (bPlaceBeams): {}", beam.Enable() ? "installed" : "FAILED");
         }
+        if ((GetSettings().placeFlames || !GetSettings().cullNodes.empty()) && REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
+            static REL::THookVFT<void(RE::FlameProjectile*, float)> flame{ "FlameProjectile::UpdateImpl", REL::Offset{ RE::VTABLE::FlameProjectile[0].offset() }, 0xCF, &HookedFlameUpdate };
+            g_flameHook = &flame;
+            flame.Init();
+            REX::INFO("hands: flames{} (bPlaceFlames, sCullNodes): {}", GetSettings().placeFlames ? " moved with the gun" : " seen", flame.Enable() ? "installed" : "FAILED");
+        }
     }
 
     void SteadyHands(Frame& a_frame)
@@ -1042,6 +1153,9 @@ namespace ngvr::hands
         if (!tree) { g_exit = "not placed: no first-person skeleton"; return; }
         auto& bones = BonesOf(tree);
         if (bones.camera < 0) { g_exit = "not placed: no camera bone"; return; }
+        // [Hands] bPlaceGunParticles: the weapon's node as the game left it, before anything here moves it.
+        const bool haveGameWeapon = bones.weapon >= 0 && tree->bone[bones.weapon].node;
+        const Xform gameWeapon = haveGameWeapon ? ToXform(tree->bone[bones.weapon].node->world) : Xform{};
 
         // The weapon's node against the right hand as the animation has it: left-handed, what's there may be what was written last frame.
         if (bones.weapon >= 0) {
@@ -1784,6 +1898,21 @@ namespace ngvr::hands
         }
         reload::PoseParts(gun ? held : nullptr, weaponNode, g_targets.hand[offSide], g_targets.hand[gunSide]);   // the magazine's hand, the gun's
         scope::Update(gun ? held : nullptr, weaponNode);
+        if (gun && weaponNode && !s.cullNodes.empty()) CullNamed(weaponNode, s.cullNodes, 0);
+        // [Hands] bPlaceFlames: the muzzle as the game's animation holds it and as it's drawn, for the flames' update on the game's thread.
+        // Kept only when the game has posed the weapon since the last frame drawn, not from what this function wrote last time.
+        if (g_flameHook && gun && muzzle && weaponNode && haveGameWeapon) {
+            static Xform s_drawnWeapon;
+            if (m::Length(m::Sub(gameWeapon.t, s_drawnWeapon.t)) > 0.01f) {
+                Xform chain;
+                for (RE::NiAVObject* n = muzzle; n && n != weaponNode; n = n->parent) chain = Compose(ToXform(n->local), chain);
+                std::scoped_lock l(g_flameMutex);
+                g_flameGame = Compose(gameWeapon, chain);
+                g_flameDrawn = ToXform(muzzle->world);
+                g_flameSeen = std::chrono::steady_clock::now();
+            }
+            s_drawnWeapon = ToXform(weaponNode->world);
+        }
 
         // The laser sight: from the muzzle along the barrel to what it meets, into tracking space for the eyes. And the grab markers, from the game's world the same way.
         {

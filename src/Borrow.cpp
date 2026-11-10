@@ -18,7 +18,7 @@ cbuffer Borrow : register(b0)
     float4 l0, l1, l2, l3;   // and back
     float4 size;             // the eye's width and height in pixels, and their reciprocals
     float4 opts;             // x: depth under this is the first person; y: crack tolerance; z: the tint's alpha; w: crack width in pixels
-    int4   zone;             // x, y: added to the left eye's first person's leftmost and rightmost columns; z: rows either side
+    int4   zone;             // x, y: added to the left eye's first person's leftmost and rightmost columns; z: rows either side; w: 1 for bBorrowEdgeZone
     float4 projR;            // the right eye's P22, P32 and P23, for distances
     float4 cr0, cr1, cr2, cr3;   // the right eye's clip space to where the motion vectors put a point now, in the right eye
     float4 pr0, pr1, pr2, pr3;   // and a frame ago
@@ -69,6 +69,16 @@ void CSZone(uint3 id : SV_DispatchThreadID)
     for (int k = max(0, y - zone.z); k <= min(h - 1, y + zone.z); ++k) {
         uint a = rows[k * 2], b = rows[k * 2 + 1];
         if (a != 0xffffffff) { lo = min(lo, (int)a); hi = max(hi, w - 1 - (int)b); }
+    }
+    // [Stereo] bBorrowEdgeZone. The left eye's first person leaving its view by its right edge goes on past it, where the left eye can't
+    // see it, in the rows below: a forearm coming up from the bottom right. The right eye sees that far past the edge, so from the first
+    // row where it touches the edge, less the rows either side, every row down keeps for the right eye the strip past it. Without it the
+    // left eye's world behind the arm was borrowed there, over the right eye's own arm, along the zone's steps (play-test item 24, ex12).
+    if (zone.w != 0) {
+        int top = h;
+        for (int r = 0; r < h; ++r)
+            if (rows[r * 2] != 0xffffffff && rows[r * 2 + 1] == 0) { top = r; break; }
+        if (y >= top - zone.z) { lo = min(lo, w - 1); hi = max(hi, w - 1); }
     }
     bool any = hi >= 0;
     zoneOut[y * 2] = any ? lo + zone.x : 1;        // none: the first after the last
@@ -572,7 +582,7 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         ToFloats(toLeft, c.toLeft);
         c.size[0] = static_cast<float>(g_w); c.size[1] = static_cast<float>(g_h); c.size[2] = 1.0f / c.size[0]; c.size[3] = 1.0f / c.size[1];
         c.opts[0] = s.borrowFirstPersonDepth; c.opts[1] = s.borrowCrackTolerance; c.opts[2] = 0.6f; c.opts[3] = static_cast<float>(s.borrowCrackWidth);
-        c.zone[0] = zone.left; c.zone[1] = zone.right; c.zone[2] = zone.rows;
+        c.zone[0] = zone.left; c.zone[1] = zone.right; c.zone[2] = zone.rows; c.zone[3] = s.borrowEdgeZone ? 1 : 0;
         c.projR[0] = a_right.proj[10]; c.projR[1] = a_right.proj[14]; c.projR[2] = a_right.proj[11];
         // [Stereo] bBorrowMotionFix: from the right eye's clip space to each eye's now and a frame ago, as the motion vectors are made.
         if (s.borrowMotionFix && g_leftHistory && a_right.current && a_right.previous && a_right.posNow && a_right.posThen) {

@@ -85,6 +85,47 @@ namespace ngvr
             return t;
         }
 
+        // [Debug] bLogNonFinite: the texels of a float colour target that are infinite or not a number, counted, with the box they lie in.
+        // One such texel in the scene goes into image-space's blurs and comes out as a black block (play-test item 24's steps, ex9: the
+        // tonemap read a nonzero pixel and wrote 0).
+        void LogNonFinite(ID3D11Texture2D* a_tex, std::string_view a_what)
+        {
+            if (!a_tex) return;
+            D3D11_TEXTURE2D_DESC d{};
+            a_tex->GetDesc(&d);
+            const bool f11 = d.Format == DXGI_FORMAT_R11G11B10_FLOAT, f16 = d.Format == DXGI_FORMAT_R16G16B16A16_FLOAT;
+            if (!f11 && !f16) { REX::INFO("stereo: non-finite texels in {}: format {} not read", a_what, static_cast<int>(d.Format)); return; }
+            auto* staging = CloneLike(a_tex, 0, D3D11_USAGE_STAGING, D3D11_CPU_ACCESS_READ);
+            if (!staging) return;
+            g_context->CopyResource(staging, a_tex);
+            D3D11_MAPPED_SUBRESOURCE m{};
+            if (FAILED(g_context->Map(staging, 0, D3D11_MAP_READ, 0, &m))) { staging->Release(); return; }
+            std::uint64_t count = 0, negative = 0;
+            UINT x0 = d.Width, y0 = d.Height, x1 = 0, y1 = 0;
+            for (UINT y = 0; y < d.Height; ++y) {
+                const auto* row = static_cast<const std::uint8_t*>(m.pData) + static_cast<std::size_t>(y) * m.RowPitch;
+                for (UINT x = 0; x < d.Width; ++x) {
+                    bool bad = false;
+                    if (f11) {
+                        std::uint32_t v;
+                        std::memcpy(&v, row + x * 4, 4);
+                        bad = ((v >> 6) & 0x1f) == 0x1f || ((v >> 17) & 0x1f) == 0x1f || ((v >> 27) & 0x1f) == 0x1f;
+                    } else {
+                        std::uint16_t h[4];
+                        std::memcpy(h, row + x * 8, 8);
+                        for (int c = 0; c < 3; ++c) { bad |= ((h[c] >> 10) & 0x1f) == 0x1f; if ((h[c] & 0x8000) && (h[c] & 0x7fff)) ++negative; }
+                    }
+                    if (!bad) continue;
+                    ++count;
+                    x0 = std::min(x0, x); y0 = std::min(y0, y); x1 = std::max(x1, x); y1 = std::max(y1, y);
+                }
+            }
+            g_context->Unmap(staging, 0);
+            staging->Release();
+            if (count) REX::INFO("stereo: non-finite texels in {} ({}x{}): {}, from ({} {}) to ({} {}){}", a_what, d.Width, d.Height, count, x0, y0, x1, y1, f16 ? std::format("; negative channels {}", negative) : std::string{});
+            else REX::INFO("stereo: non-finite texels in {} ({}x{}): none{}", a_what, d.Width, d.Height, f16 ? std::format("; negative channels {}", negative) : std::string{});
+        }
+
         // Writes an R8G8B8A8/B8G8R8A8 texture as a 24-bit BMP, through a staging copy. For looking at what the headset gets.
         bool DumpBmp(ID3D11Texture2D* a_tex, const std::filesystem::path& a_path, bool a_alphaOnly = false)
         {
@@ -659,6 +700,13 @@ namespace ngvr
         bool g_borrowReady = false;   // [Stereo] bBorrowRightEye: the shaders are made and ClearDepthStencilView is hooked
         bool g_borrowThisEye = false; // the right eye's world render, borrowing from the left eye
         ID3D11Texture2D* MainDepthTexture();
+        // [Debug] sPixelTrace: the eye's size is the main depth's, so only targets that size are watched.
+        void PixelTraceBegin(int a_eye)
+        {
+            D3D11_TEXTURE2D_DESC desc{};
+            if (auto* depth = MainDepthTexture()) depth->GetDesc(&desc);
+            pixeltrace::EyeBegin(a_eye, g_dumpPending, desc.Width, desc.Height);
+        }
         void LogBorrowed();
         ID3D11Texture2D* GameTarget(RE::BSGraphics::RendererData* a_rd, int a_slot)
         {
@@ -1588,7 +1636,7 @@ namespace ngvr
             g_stageEyeMark = t0;
             g_stageEyeDraws = g_drawCalls;
             g_eyeIndex = 0;
-            pixeltrace::EyeBegin(0);
+            PixelTraceBegin(0);
             ApplyEye(0);
             KeepEyeCamera(0);
             if (useDlss) SetEyeJitter(0, eyeW, eyeH);
@@ -1635,6 +1683,8 @@ namespace ngvr
                     for (const int slot : { 1, 2, 3, 4 })
                         if (auto* t = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[slot].texture)) DumpBmp(t, DumpDir() / std::format("leftworld-rt{}.bmp", slot));
             }
+            if (g_dumpPending && s.logNonFinite)
+                if (auto* rd = RE::BSGraphics::GetRendererData()) LogNonFinite(GameTarget(rd, s.borrowColourTarget), "the left eye's world");
             if (g_borrowReady) {
                 auto* const rd = RE::BSGraphics::GetRendererData();
                 borrow::KeepLeft(g_context, MainDepthTexture(), GameTarget(rd, s.borrowColourTarget), GameTarget(rd, s.dlssMotionTarget), EyeCamera());
@@ -1646,9 +1696,12 @@ namespace ngvr
             auto* renderer = RE::BSGraphics::Renderer::GetSingleton();
             if (s.stereoLockImagespace && renderer) renderer->Lock();
             LogImagespace(0);
+            if (g_dumpPending && s.logNonFinite)
+                if (auto* rd = RE::BSGraphics::GetRendererData()) LogNonFinite(GameTarget(rd, s.borrowColourTarget), "the left eye's image-space input");
             const auto leftDraws = g_drawCalls;
             RE::DrawWorld::Imagespace();
             g_isDraws[0][0] += g_drawCalls - leftDraws;
+            pixeltrace::ImagespaceEnd(0);
             if (s.stereoLockImagespace && renderer) renderer->Unlock();
             CopyWorldTargetTo(g_eyeTex[0], g_eyeValid[0], 0);
             if (dynRtm && s.dynamicResTestMode == 2) dynRtm->SetDynamicResolutionState(dynW, dynH, dynOn);
@@ -1659,7 +1712,7 @@ namespace ngvr
             if (s.clearZPrepass) { static REL::Relocation<void (*)()> clear{ REL::ID{ 2276968 } }; clear(); }
             // Right eye: world now; the caller's own Imagespace follows and HookedImagespace keeps that picture.
             g_eyeIndex = 1;
-            pixeltrace::EyeBegin(1);
+            PixelTraceBegin(1);
             g_stageEyeMark = std::chrono::steady_clock::now();
             g_stageEyeDraws = g_drawCalls;
             ApplyEye(1);
@@ -1702,6 +1755,8 @@ namespace ngvr
             if (g_passTrace) g_passStage = "image-space, after the world";
             if ((g_maskThisEye || g_borrowThisEye) && g_maskClears != 1) { static int s_warned = 0; if (s_warned++ < 3) REX::WARN("mask: the right eye cleared the main depth {} times, where 1 was expected", g_maskClears); }
             g_maskThisEye = false;
+            if (g_dumpPending && s.logNonFinite)
+                if (auto* rd = RE::BSGraphics::GetRendererData()) LogNonFinite(GameTarget(rd, s.borrowColourTarget), g_borrowThisEye ? "the right eye's world, before the borrow's compose" : "the right eye's world");
             if (g_borrowThisEye) {
                 // Image-space has to run on every pixel.
                 DepthBounds(false);
@@ -1848,6 +1903,8 @@ namespace ngvr
         void HookedImagespace()
         {
             if (g_stereoFrame) LogImagespace(1);
+            if (g_stereoFrame && g_dumpPending && GetSettings().logNonFinite)
+                if (auto* rd = RE::BSGraphics::GetRendererData()) LogNonFinite(GameTarget(rd, GetSettings().borrowColourTarget), "the right eye's image-space input");
             // [Debug] bDumpDepth: the right eye's world as its render leaves them, beside the left's leftworld-rt*.
             if (g_stereoFrame && g_dumpPending && GetSettings().dumpDepth) {
                 if (auto* rd = RE::BSGraphics::GetRendererData())
@@ -1856,6 +1913,7 @@ namespace ngvr
             }
             const auto rightDraws = g_drawCalls;
             (*g_imagespaceHook)();
+            if (g_stereoFrame) pixeltrace::ImagespaceEnd(1);
             if (g_stereoFrame) {
                 g_isDraws[1][0] += g_drawCalls - rightDraws;
                 if (static std::uint64_t s_frames = 0; GetSettings().logImagespace && ++s_frames % 300 == 0) {

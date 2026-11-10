@@ -25,7 +25,7 @@ namespace ngvr
             "Debug.bTraceCull", "Debug.bTraceD3dCalls", "Debug.bTraceDepth", "Debug.bTraceGpu", "Debug.bTracePasses", "Debug.bTraceStages",
             "Debug.bTraceTaa", "Debug.bTraceUiBinds", "Debug.bTraceWaits", "Debug.fMaskRightEye", "Debug.iDumpFrame", "Debug.sPixelTrace",
             "Debug.sSkipStage", "Game.bPhysicsStepPerFrame", "Game.bUntieSpeedFromFPS", "Game.sGameSettings", "General.bEnabled", "General.iLogLevel",
-            "Hands.bEnabled", "Hands.bViewRecoil", "Input.bEnabled", "Input.bSendActions", "Laser.bEnabled", "Menu.fFontSize", "Menu.iPixelsHigh", "Menu.iPixelsWide", "Menu.sFonts", "Pipboy.bScreenEffects", "Pipboy.fScreenScale",
+            "Hands.bEnabled", "Hands.bPlaceFlames", "Hands.bViewRecoil", "Input.bEnabled", "Input.bSendActions", "Laser.bEnabled", "Menu.fFontSize", "Menu.iPixelsHigh", "Menu.iPixelsWide", "Menu.sFonts", "Pipboy.bScreenEffects", "Pipboy.fScreenScale",
             "Quick.sFont", "Reload.bEnabled", "Stereo.bAmbientOcclusion", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
             "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bScreenSpaceReflections", "Stereo.bZPrePass",
             "Stereo.fRenderScale", "Stereo.iEyeHeight", "Stereo.iEyeWidth", "UI.bHideCrosshair", "UI.bNoMenuBlur", "UI.bUiOwnDepth", "UI.fUiMipBias", "UI.iUiWidth",
@@ -135,6 +135,7 @@ namespace ngvr
             s.borrowFirstPersonDepth = std::clamp(r.getFloat("Stereo", "fBorrowFirstPersonDepth", s.borrowFirstPersonDepth), 0.0f, 0.5f);
             s.borrowFirstPersonNear = std::clamp(r.getFloat("Stereo", "fBorrowFirstPersonNear", s.borrowFirstPersonNear), 0.02f, 10.0f);
             s.borrowMargin = std::clamp(r.getInt("Stereo", "iBorrowMargin", s.borrowMargin), 0, 512);
+            s.borrowEdgeZone = r.getBool("Stereo", "bBorrowEdgeZone", s.borrowEdgeZone);
             s.borrowCrackWidth = std::clamp(r.getInt("Stereo", "iBorrowCrackWidth", s.borrowCrackWidth), 0, 4);
             s.borrowMotionFix = r.getBool("Stereo", "bBorrowMotionFix", s.borrowMotionFix);
             s.borrowCrackTolerance = std::clamp(r.getFloat("Stereo", "fBorrowCrackTolerance", s.borrowCrackTolerance), 0.0f, 1.0f);
@@ -562,6 +563,7 @@ namespace ngvr
             s.aimFromMuzzle = r.getBool("Hands", "bAimFromMuzzle", s.aimFromMuzzle);
             s.placeMuzzleFlash = r.getBool("Hands", "bPlaceMuzzleFlash", s.placeMuzzleFlash);
             s.placeBeams = r.getBool("Hands", "bPlaceBeams", s.placeBeams);
+            s.placeFlames = r.getBool("Hands", "bPlaceFlames", s.placeFlames);
             s.logShots = r.getBool("Hands", "bLogShots", s.logShots);
             s.eyeSizedTargets = r.getBool("Stereo", "bEyeSizedTargets", s.eyeSizedTargets);
             s.eyeWidth = r.getInt("Stereo", "iEyeWidth", s.eyeWidth);
@@ -858,6 +860,8 @@ namespace ngvr
             s.traceDepth = r.getBool("Debug", "bTraceDepth", s.traceDepth);
             s.skipStage = r.getString("Debug", "sSkipStage", s.skipStage);
             s.pixelTrace = r.getString("Debug", "sPixelTrace", s.pixelTrace);
+            s.cullNodes = r.getString("Debug", "sCullNodes", s.cullNodes);
+            s.logNonFinite = r.getBool("Debug", "bLogNonFinite", s.logNonFinite);
             s.traceGpu = r.getBool("Debug", "bTraceGpu", s.traceGpu);
             s.maskRightEye = r.getFloat("Debug", "fMaskRightEye", s.maskRightEye);
             s.tracePasses = r.getBool("Debug", "bTracePasses", s.tracePasses);
