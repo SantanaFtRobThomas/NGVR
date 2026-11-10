@@ -1,0 +1,713 @@
+// SoftBody.cpp - [Melee] bSoftBody: the body part a blow of NGVR's lands on gives, and is pulled back to its animation while the one
+// struck carries on. It's Dynamic Ragdoll System's hit reaction (docs/DRS.md, row 1), written for NGVR from DRS's notes and its map of
+// the game's addresses, with each call site read again in text.asm; the formulas are DrsLogic.h's, from DRS.
+//
+// On a blow, on the next frame and under the world's write lock:
+//   the actor's graph is enrolled with the world as a knockdown does it: AddRagdollToWorld (2230588), then the register visitor (2230583);
+//   its ragdoll's bodies go on layer 33, BipedNoCC (2278105), or its own character controller climbs them, and are made dynamic
+//   (2277723, CommonLib's bhkUtilFunctions SetMotion).
+// Once they're dynamic, each is pushed along the swing, the one struck most and those joined to it less (drs::PushSpeed), as a change
+// of velocity. For fSoftBodySeconds, at the behaviour graph's call to driveToPose (2256836+0x144, to 2258034), the generator output's
+// track 13, the rigid-body controls, is written, so the engine's own controller pulls the bodies to the animation, softly at first
+// (drs::Stiffness), the feet at full strength. Track 15, the powered controls, is off, and track 16's mode is USE_INPUT, so the root
+// keeps coming from the animation. The graph's "is the ragdoll active?" (its vtable slot 19, 2256904) answers no to the graph's own
+// update (2256850+0x6F) and to the movement update (2229934+0x4F3), so the NPC walks on.
+// At the end: keyframed, layer 8 (Biped), and the remove visitor (2230587). Without that the NPC never moves again.
+#include "SoftBody.h"
+
+#include "Config.h"
+#include "DrsLogic.h"
+#include "GameState.h"
+#include "GrabLogic.h"
+
+#include <bitset>
+#include <chrono>
+#include <cstring>
+#include <mutex>
+
+#include <windows.h>
+
+namespace ngvr::softbody
+{
+    namespace
+    {
+        namespace m = math;
+
+        constexpr std::uint32_t kNoBody = 0x7FFFFFFF;
+        constexpr float         kHavokPerUnit = 0.0142875f;   // 0x142468474, 2332645
+        constexpr std::uint32_t kBiped = 8;
+        constexpr std::uint32_t kBipedNoCC = 33;
+        constexpr int           kMaxBones = 128;
+
+        float Now()
+        {
+            static const auto start = std::chrono::steady_clock::now();
+            return std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
+        }
+
+        // The ragdoll's layout is DRS's reading, not CommonLib's, so it's read without faulting.
+        template <class T>
+        bool Read(std::uintptr_t a_at, T& a_out)
+        {
+            SIZE_T got = 0;
+            return a_at >= 0x10000 && ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(a_at), &a_out, sizeof(T), &got) && got == sizeof(T);
+        }
+
+        // An hkArray: its data, then a 32-bit size.
+        template <class T>
+        bool ReadArray(std::uintptr_t a_at, std::vector<T>& a_out)
+        {
+            std::uintptr_t data = 0;
+            std::int32_t   size = 0;
+            if (!Read(a_at, data) || !Read(a_at + 8, size) || data < 0x10000 || size <= 0 || size > kMaxBones) return false;
+            a_out.resize(static_cast<std::size_t>(size));
+            SIZE_T got = 0;
+            const auto bytes = a_out.size() * sizeof(T);
+            return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(data), a_out.data(), bytes, &got) && got == bytes;
+        }
+
+        // The ragdoll driver of the actor's graph that has one: graph+0x208 the driver, +0x210 its ragdoll interface, which the driver holds at +0x70.
+        std::uintptr_t DriverOf(RE::Actor* a_actor)
+        {
+            auto* const middle = a_actor->currentProcess ? a_actor->currentProcess->middleHigh : nullptr;
+            auto* const manager = middle ? middle->animationGraphManager.get() : nullptr;
+            if (!manager || manager->graph.empty() || manager->graph.size() > 8) return 0;
+            for (const auto& g : manager->graph) {
+                const auto graph = reinterpret_cast<std::uintptr_t>(g.get());
+                std::uintptr_t driver = 0, face = 0, driverFace = 0;
+                if (graph && Read(graph + 0x208, driver) && Read(graph + 0x210, face) && driver && face && Read(driver + 0x70, driverFace) && driverFace == face) return driver;
+            }
+            return 0;
+        }
+
+        // The ragdoll's bones: each one's body (kNoBody if none) and the nearest bone above it with a body (-1 if none). The interface at
+        // driver+0x70 holds the ragdoll at +0x18; the ragdoll its body ids at +0x20, each bone's index into them at +0x48 (-1 none), and its
+        // skeleton at +0x40, whose bones' parents (16-bit) are at +0x18.
+        struct Ragdoll
+        {
+            std::vector<std::uint32_t> body;
+            std::vector<int>           up;
+        };
+
+        bool RagdollOf(std::uintptr_t a_driver, Ragdoll& a_out)
+        {
+            std::uintptr_t face = 0, ragdoll = 0, skeleton = 0;
+            std::vector<std::uint32_t> ids;
+            std::vector<std::int32_t>  boneToBody;
+            std::vector<std::int16_t>  parents;
+            if (!Read(a_driver + 0x70, face) || !Read(face + 0x18, ragdoll) || !Read(ragdoll + 0x40, skeleton) || !ReadArray(ragdoll + 0x20, ids) ||
+                !ReadArray(ragdoll + 0x48, boneToBody) || !ReadArray(skeleton + 0x18, parents) || boneToBody.size() != parents.size()) {
+                return false;
+            }
+            const int bones = static_cast<int>(parents.size());
+            a_out.body.assign(parents.size(), kNoBody);
+            a_out.up.assign(parents.size(), -1);
+            for (int bone = 0; bone < bones; ++bone) {
+                if (parents[bone] < -1 || parents[bone] >= bones || parents[bone] == bone) return false;
+                const auto at = boneToBody[bone];
+                if (at >= 0 && at < static_cast<int>(ids.size())) a_out.body[bone] = ids[at];
+            }
+            for (int bone = 0; bone < bones; ++bone) {
+                int above = parents[bone];
+                for (int steps = 0; above >= 0 && a_out.body[above] == kNoBody && steps < bones; ++steps) above = parents[above];
+                a_out.up[bone] = above >= 0 && a_out.body[above] != kNoBody ? above : -1;
+            }
+            return true;
+        }
+
+        RE::hknpBSWorld* WorldOf(RE::Actor* a_actor, RE::bhkWorld** a_bhk = nullptr)
+        {
+            auto* const cell = a_actor->GetParentCell();
+            auto* const bhk = cell ? cell->GetbhkWorld() : nullptr;
+            if (a_bhk) *a_bhk = bhk;
+            return bhk ? bhk->m_worldNP.get() : nullptr;
+        }
+
+        RE::hknpBody* BodyOf(RE::hknpWorld* a_world, std::uint32_t a_id)
+        {
+            auto* const bodies = *reinterpret_cast<RE::hknpBody**>(reinterpret_cast<std::byte*>(a_world) + 0x20);   // as bhkNPCollisionObject::Getbhk reads it
+            auto* const body = bodies + a_id;
+            return body->m_id.m_value == a_id ? body : nullptr;
+        }
+
+        m::Vec3 PlaceOf(const RE::hknpBody& a_body)
+        {
+            const auto& t = a_body.m_transform.m_translation;
+            return { t[0], t[1], t[2] };
+        }
+
+        // Moved by the simulation: it has mass. A keyframed body carries hknp's dynamic flag too, with no mass (an inverse mass of 0 at +0x26).
+        bool Moving(RE::hknpBSWorld* a_world, const RE::hknpBody& a_body)
+        {
+            if (!a_body.m_flags.all(RE::hknpCollisionFlagsEnum::kIsDynamic)) return false;
+            const auto* const motion = reinterpret_cast<const std::byte*>(a_world->AccessMotion(a_body.m_motionId));
+            return motion && grab::FromHalf(*reinterpret_cast<const std::int16_t*>(motion + 0x26)) > 0;
+        }
+
+        struct WriteLock
+        {
+            explicit WriteLock(RE::hknpBSWorld* a_world) : lock(&a_world->m_worldLock), held(lock->try_lock_write()) {}
+            ~WriteLock() { if (held) lock->unlock_write(); }
+            WriteLock(const WriteLock&) = delete;
+            WriteLock& operator=(const WriteLock&) = delete;
+            RE::BSReadWriteLock* lock;
+            bool                 held;
+        };
+
+        RE::IAnimationGraphManagerHolder* HolderOf(RE::Actor* a_actor) { return static_cast<RE::IAnimationGraphManagerHolder*>(a_actor); }
+
+        void SetLayer(RE::NiAVObject* a_root, std::uint32_t a_layer)
+        {
+            static REL::Relocation<void (*)(RE::NiAVObject*, std::uint32_t)> set{ REL::ID{ 2278105 } };
+            set(a_root, a_layer);
+        }
+
+        void SetMotion(RE::NiAVObject* a_root, RE::hknpMotionPropertiesId::Preset a_preset)
+        {
+            static REL::Relocation<bool (*)(RE::NiAVObject*, RE::hknpMotionPropertiesId::Preset, bool, bool, bool)> set{ REL::ID{ 2277723 } };
+            set(a_root, a_preset, true, true, true);
+        }
+
+        void Enrol(RE::Actor* a_actor, RE::bhkWorld* a_world)
+        {
+            struct Args { RE::bhkWorld* world; bool flag; } args{ a_world, false };
+            static REL::Relocation<bool (*)(void*, Args*)> add{ REL::ID{ 2230588 } };
+            static REL::Relocation<bool (*)(void*, bool*)> enrol{ REL::ID{ 2230583 } };
+            add(HolderOf(a_actor), &args);
+            bool done = false;
+            enrol(HolderOf(a_actor), &done);
+        }
+
+        void Unenrol(RE::Actor* a_actor)
+        {
+            static REL::Relocation<bool (*)(void*, bool*)> remove{ REL::ID{ 2230587 } };
+            bool done = false;
+            remove(HolderOf(a_actor), &done);
+        }
+
+        bool Humanoid(const RE::Actor* a_actor)
+        {
+            const auto* const race = a_actor->race;
+            if (!race) return false;
+            // Fallout4.esm's ActorTypeHuman, ActorTypeGhoul, ActorTypeFeralGhoul, ActorTypeSuperMutant, ActorTypeRobot and ActorTypeChild.
+            constexpr RE::TESFormID kHuman = 0x0002CB72, kGhoul = 0x000EAFB7, kFeral = 0x0006B4F2, kMutant = 0x0006D7B6, kRobot = 0x0002CB73, kChild = 0x001157E8;
+            return (race->HasKeywordID(kHuman) || race->HasKeywordID(kGhoul) || race->HasKeywordID(kFeral) || race->HasKeywordID(kMutant)) &&
+                   !race->HasKeywordID(kRobot) && !race->HasKeywordID(kChild);
+        }
+
+        // Whether the actor is in a paired animation the game is running. Its inSyncAnim bit can stay set after one ends badly, as on an
+        // actor just placed, so the game's sync manager is asked, as DRS does: the manager (CommonLib's singleton 4798289) holds its
+        // instances at +0x18 and their count at +0x28; 2214404 (instance, &handle, false) looks under the instance's lock without changing it.
+        bool InRunningSync(RE::Actor* a_actor)
+        {
+            static REL::Relocation<std::uintptr_t*> manager{ REL::ID{ 4798289 } };
+            static REL::Relocation<bool (*)(std::uintptr_t, const std::uint32_t*, bool)> isIn{ REL::ID{ 2214404 } };
+            const auto mgr = *manager.get();
+            std::uintptr_t list = 0;
+            std::uint32_t  count = 0;
+            if (!mgr || !Read(mgr + 0x18, list) || !Read(mgr + 0x28, count) || count > 256) return true;   // can't tell: as if it is
+            const std::uint32_t handle = a_actor->GetHandle().get_handle();
+            for (std::uint32_t i = 0; i < count; ++i) {
+                std::uintptr_t instance = 0;
+                if (Read(list + i * sizeof(instance), instance) && instance && isIn(instance, &handle, false)) return true;
+            }
+            return false;
+        }
+
+        // Why an actor isn't to react, or nothing. Where its animation is locked (furniture, a paired animation, a kill move) the engine
+        // snaps it out of any ragdoll.
+        const char* WhyNot(RE::Actor* a_actor)
+        {
+            if (a_actor->IsDead(false) || a_actor->lifeState != static_cast<std::uint32_t>(RE::ACTOR_LIFE_STATE::kAlive)) return "it isn't alive";
+            if (a_actor->knockState != 0) return "it's knocked down";
+            auto* const middle = a_actor->currentProcess ? a_actor->currentProcess->middleHigh : nullptr;
+            if (!middle) return "it isn't fully processed";
+            if (!Humanoid(a_actor)) return "it isn't a human, ghoul or super mutant";
+            if (middle->occupiedFurniture.get()) return "it's in furniture";
+            if (a_actor->DoGetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal) return "it's sitting or sleeping";
+            if (a_actor->inSyncAnim && InRunningSync(a_actor)) return "it's in a paired animation";
+            if (a_actor->interactingState != static_cast<RE::INTERACTING_STATE>(0)) return "it's interacting";
+            if (a_actor->boolFlags.all(RE::Actor::BOOL_FLAGS::kIsInKillMove)) return "it's in a kill move";
+            auto* const root = a_actor->Get3D();
+            if (!root) return "it has no 3D";
+            if (std::fabs(root->world.scale - 1.0f) > GetSettings().softBodySizeWithin) return "its skeleton is sized further from 1 than fSoftBodySizeWithin";
+            return nullptr;
+        }
+
+        struct Pending
+        {
+            std::uint32_t form = 0, body = kNoBody;
+            m::Vec3       point{}, along{};
+            float         damage = 0;
+            int           tries = 0;
+        };
+        std::vector<Pending> g_pending;   // the game thread's
+
+        struct Reaction
+        {
+            std::uint32_t          form = 0;
+            std::uintptr_t         driver = 0;
+            float                  start = 0, end = 0;
+            float                  softness = 0.1f, recover = 0.8f, blendOut = 0.3f, catchUp = 7, most = 1;
+            float                  scale = 1;   // the skeleton's
+            std::bitset<kMaxBones> feet;
+            bool                   pushed = false, refused = false;
+            Pending                blow;
+            std::uint32_t          calls = 0, injected = 0, answered = 0;
+        };
+        std::mutex            g_mutex;   // g_reactions: driveToPose and slot 19 are called on the animation's threads
+        std::vector<Reaction> g_reactions;
+        std::atomic<int>      g_count{ 0 };
+
+        // bLog: a struck body's place against its actor's, at these seconds after the blow, on or off.
+        struct Watch
+        {
+            std::uint32_t form = 0, body = kNoBody;
+            float         start = 0;
+            std::size_t   next = 0;
+            m::Vec3       last{}, atMark{};   // from its feet, in game units
+            float         path = 0;           // how far it went, frame by frame, since the last mark
+            bool          have = false;
+        };
+        constexpr float    kMarks[]{ 0.0f, 0.1f, 0.25f, 0.5f, 0.75f, 1.0f, 1.5f, 2.0f };
+        std::vector<Watch> g_watches;
+
+        // bLog: where an actor is every 2 s for 30 s from a blow, and for 20 s from when its reaction ends, to see that it still moves.
+        struct After
+        {
+            std::uint32_t form = 0;
+            float         next = 0;
+            int           left = 10;
+        };
+        std::vector<After> g_after;
+
+        bool                         g_installed = false;
+        using DriveToPose_t = void(void*, float, void*, void*);
+        REL::THook<DriveToPose_t>*   g_driveHook = nullptr;
+        REL::THookVFT<bool(void*)>*  g_activeHook = nullptr;
+        std::uintptr_t               g_graphReturn = 0, g_moveReturn = 0;
+
+        // The generator output's tracks: their count at +4, then from +0x10 a 16-byte header each.
+        struct Track
+        {
+            std::int16_t capacity, numData, dataOffset, elementSize;
+            float        onFraction;
+            std::uint8_t flags, type, pad[2];
+        };
+        static_assert(sizeof(Track) == 0x10);
+
+        // Track 13's data: its palette of controls, then from the next 16 bytes each bone's index into it.
+        bool Inject(void* a_output, float a_stiffness, float a_weight, float a_dt, float a_catchUp, const std::bitset<kMaxBones>& a_feet)
+        {
+            auto* const output = *static_cast<std::byte**>(a_output);
+            if (!output) return false;
+            const auto count = *reinterpret_cast<const std::int32_t*>(output + 4);
+            if (count < 16) return false;
+            auto* const tracks = reinterpret_cast<Track*>(output + 0x10);
+            auto& rigid = tracks[13];
+            if (rigid.elementSize != static_cast<std::int16_t>(sizeof(drs::Control)) || rigid.capacity <= 0 || rigid.capacity > kMaxBones || rigid.dataOffset <= 0) return false;
+            auto* const data = output + rigid.dataOffset;
+            auto* const map = data + ((static_cast<std::size_t>(rigid.capacity) * rigid.elementSize + 0xF) & ~std::size_t{ 0xF });
+            const auto soft = drs::Soften(a_stiffness, a_dt, a_catchUp);
+            std::memcpy(data, &soft, sizeof(soft));
+            std::memset(map, 0, static_cast<std::size_t>(rigid.capacity));
+            std::int16_t entries = 1;
+            if (a_feet.any() && rigid.capacity > 1) {
+                const auto full = drs::Soften(1.0f, a_dt, a_catchUp);
+                std::memcpy(data + rigid.elementSize, &full, sizeof(full));
+                for (int bone = 0; bone < rigid.capacity; ++bone)
+                    if (a_feet[static_cast<std::size_t>(bone)]) map[bone] = std::byte{ 1 };
+                entries = 2;
+            }
+            rigid.numData = entries;
+            rigid.onFraction = a_weight;
+            tracks[15].onFraction = 0;
+            if (count > 16) {
+                auto& rootMode = tracks[16];
+                if (rootMode.elementSize == 8 && rootMode.capacity >= 1 && rootMode.dataOffset > 0) {
+                    reinterpret_cast<std::uint8_t*>(output + rootMode.dataOffset)[6] = 1;
+                    rootMode.numData = 1;
+                    rootMode.onFraction = 1;
+                }
+            }
+            return true;
+        }
+
+        // driveToPose's targets come from track 2, the local pose (a 0x30-byte hkQsTransform a bone, its translation first), which doesn't
+        // have the skeleton's scale: a smaller NPC was pulled to a grown-up's size. So for the call each bone's offset is scaled by it, as DRS
+        // does, and put back after. Not when track 2's flags have 0x10, which DRS leaves alone.
+        struct PoseScale
+        {
+            float*                         pose = nullptr;
+            int                            count = 0;
+            std::array<float, 3 * 256>     saved{};
+
+            void Apply(void* a_output, float a_scale)
+            {
+                auto* const output = *static_cast<std::byte**>(a_output);
+                if (!output || std::fabs(a_scale - 1.0f) <= 0.01f || *reinterpret_cast<const std::int32_t*>(output + 4) <= 2) return;
+                const auto& local = reinterpret_cast<const Track*>(output + 0x10)[2];
+                if ((local.flags & 0x10) || local.dataOffset <= 0) return;
+                count = std::clamp<int>(local.numData, 0, 256);
+                pose = reinterpret_cast<float*>(output + local.dataOffset);
+                for (int i = 0; i < count; ++i)
+                    for (int k = 0; k < 3; ++k) {
+                        saved[static_cast<std::size_t>(i * 3 + k)] = pose[i * 12 + k];
+                        pose[i * 12 + k] *= a_scale;
+                    }
+            }
+
+            void Restore()
+            {
+                for (int i = 0; pose && i < count; ++i)
+                    for (int k = 0; k < 3; ++k) pose[i * 12 + k] = saved[static_cast<std::size_t>(i * 3 + k)];
+            }
+        };
+
+        void HookedDriveToPose(void* a_driver, float a_dt, void* a_context, void* a_output)
+        {
+            float scale = 1;
+            if (g_count.load(std::memory_order_relaxed) > 0 && a_output && a_dt > 0) {
+                std::scoped_lock lock(g_mutex);
+                for (auto& r : g_reactions) {
+                    if (r.driver != reinterpret_cast<std::uintptr_t>(a_driver) || r.refused) continue;
+                    ++r.calls;
+                    const float now = Now();
+                    const float stiffness = r.most * drs::Stiffness(now - r.start, r.softness / r.most, r.recover);   // from the softness up to r.most
+                    if (Inject(a_output, stiffness, drs::Weight(r.end - now, r.blendOut), a_dt, r.catchUp, r.feet)) ++r.injected;
+                    else r.refused = true;
+                    scale = r.scale;
+                    break;
+                }
+            }
+            thread_local PoseScale pose;
+            pose.pose = nullptr;
+            pose.count = 0;
+            if (scale != 1) pose.Apply(a_output, scale);
+            (*g_driveHook)(a_driver, a_dt, a_context, a_output);
+            pose.Restore();
+        }
+
+        bool HookedRagdollActive(void* a_graph)
+        {
+            const auto back = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
+            if (g_count.load(std::memory_order_relaxed) > 0 && a_graph && (back == g_graphReturn || back == g_moveReturn)) {
+                const auto driver = *reinterpret_cast<const std::uintptr_t*>(static_cast<const std::byte*>(a_graph) + 0x208);
+                std::scoped_lock lock(g_mutex);
+                for (auto& r : g_reactions) {
+                    if (r.driver == driver) {
+                        ++r.answered;
+                        return false;
+                    }
+                }
+            }
+            return (*g_activeHook)(a_graph);
+        }
+
+        void LogOnce(std::uint32_t a_form, const char* a_why)
+        {
+            static std::vector<std::pair<std::uint32_t, const char*>> said;
+            if (!GetSettings().meleeLog || std::find(said.begin(), said.end(), std::pair{ a_form, a_why }) != said.end()) return;
+            said.emplace_back(a_form, a_why);
+            REX::INFO("soft body: {:X} doesn't react: {}", a_form, a_why);
+        }
+
+        // Starts a reaction, or begins one again. False: try again next frame (the world's lock was busy).
+        bool Start(const Pending& a_blow, float a_now)
+        {
+            auto* const actor = RE::TESForm::GetFormByID<RE::Actor>(a_blow.form);
+            if (!actor) return true;
+            if (const char* why = WhyNot(actor)) { LogOnce(a_blow.form, why); return true; }
+            const auto& s = GetSettings();
+            RE::bhkWorld* bhk = nullptr;
+            auto* const world = WorldOf(actor, &bhk);
+            const auto driver = DriverOf(actor);
+            Ragdoll ragdoll;
+            if (!world || !driver || !RagdollOf(driver, ragdoll)) { LogOnce(a_blow.form, "it has no ragdoll to drive"); return true; }
+            {
+                std::scoped_lock lock(g_mutex);
+                for (auto& r : g_reactions) {
+                    if (r.form != a_blow.form) continue;
+                    r.start = a_now;
+                    r.end = a_now + s.softBodySeconds;
+                    r.blow = a_blow;
+                    r.pushed = false;
+                    return true;
+                }
+            }
+            auto* const root = actor->Get3D();
+            {
+                WriteLock lock(world);
+                if (!lock.held) return false;
+                Enrol(actor, bhk);
+                SetLayer(root, kBipedNoCC);
+                SetMotion(root, RE::hknpMotionPropertiesId::Preset::kDynamic);
+            }
+            Reaction r;
+            r.form = a_blow.form;
+            r.driver = driver;
+            r.start = a_now;
+            r.end = a_now + s.softBodySeconds;
+            r.softness = RE::PowerArmor::ActorInPowerArmor(*actor) ? s.softBodyPowerArmorSoftness : s.softBodySoftness;
+            r.recover = s.softBodyRecoverSeconds;
+            r.most = std::max(s.softBodyMostStiffness, r.softness);
+            r.blendOut = s.softBodyBlendOut;
+            r.catchUp = s.softBodyCatchUp;
+            r.blow = a_blow;
+            r.scale = root->world.scale;
+            float lowest = 1e9f;
+            for (const auto id : ragdoll.body)
+                if (const auto* const body = id != kNoBody ? BodyOf(world, id) : nullptr) lowest = std::min(lowest, PlaceOf(*body).z);
+            for (std::size_t bone = 0; bone < ragdoll.body.size() && bone < kMaxBones; ++bone)
+                if (const auto* const body = ragdoll.body[bone] != kNoBody ? BodyOf(world, ragdoll.body[bone]) : nullptr; body && PlaceOf(*body).z - lowest < drs::kFootHeight) r.feet.set(bone);
+            {
+                std::scoped_lock lock(g_mutex);
+                g_reactions.push_back(r);
+                g_count = static_cast<int>(g_reactions.size());
+            }
+            if (s.meleeLog) REX::INFO("soft body: {:X} reacts, its ragdoll's {} bones on layer {}, dynamic; {} feet", a_blow.form, ragdoll.body.size(), kBipedNoCC, r.feet.count());
+            return true;
+        }
+
+        // The push along the swing, once the bodies are dynamic. False: not yet.
+        bool Push(RE::Actor* a_actor, const Pending& a_blow)
+        {
+            const auto& s = GetSettings();
+            auto* const world = WorldOf(a_actor);
+            const auto driver = DriverOf(a_actor);
+            Ragdoll ragdoll;
+            if (!world || !driver || !RagdollOf(driver, ragdoll)) return true;
+            WriteLock lock(world);
+            if (!lock.held) return false;
+            struct Part { std::uint32_t id; m::Vec3 at; };
+            std::vector<Part> parts;
+            std::vector<std::pair<std::uint32_t, std::uint32_t>> tree;
+            std::size_t total = 0;
+            float lowest = 1e9f;
+            for (std::size_t bone = 0; bone < ragdoll.body.size(); ++bone) {
+                const auto id = ragdoll.body[bone];
+                if (id == kNoBody) continue;
+                ++total;
+                tree.emplace_back(id, ragdoll.up[bone] >= 0 ? ragdoll.body[static_cast<std::size_t>(ragdoll.up[bone])] : kNoBody);
+                const auto* const body = BodyOf(world, id);
+                if (!body || !Moving(world, *body)) continue;
+                parts.push_back({ id, PlaceOf(*body) });
+                lowest = std::min(lowest, parts.back().at.z);
+            }
+            if (parts.empty() || parts.size() * 2 < total) return false;
+            // The body struck: the one the weapon's ray ended on, if it's the ragdoll's, or else the one nearest where it landed.
+            const m::Vec3 point = m::Scale(a_blow.point, kHavokPerUnit);
+            std::uint32_t struck = kNoBody;
+            float nearest = 1e9f;
+            for (const auto& p : parts) {
+                if (p.id == a_blow.body) { struck = p.id; break; }
+                if (const float d = m::Length(m::Sub(p.at, point)); d < nearest) { nearest = d; struck = p.id; }
+            }
+            const float scale = drs::PushScale(a_blow.damage, s.softBodyDamageRef, s.softBodyLeastScale, s.softBodyMostScale);
+            int pushed = 0;
+            for (const auto& p : parts) {
+                const float speed = drs::PushSpeed(drs::JointsBetween(tree, struck, p.id), s.softBodyHitPush, s.softBodyNearPush) * scale;
+                if (speed <= 0) continue;
+                m::Vec3 dv = m::Scale(a_blow.along, speed);
+                dv.z = drs::KeepOffFloor(dv.z, p.at.z - lowest, drs::kFloorHeight);
+                const auto* const body = BodyOf(world, p.id);
+                const auto* const motion = reinterpret_cast<const float*>(world->AccessMotion(body->m_motionId));
+                if (!motion) continue;
+                const RE::hkVector4f linear{ motion[16] + dv.x, motion[17] + dv.y, motion[18] + dv.z, 0 };   // the motion's linear velocity at +0x40, angular at +0x50
+                const RE::hkVector4f angular{ motion[20], motion[21], motion[22], 0 };
+                const m::Vec3 was{ motion[16], motion[17], motion[18] };
+                RE::hknpBodyId id;
+                id.m_value = p.id;
+                world->SetBodyVelocity(id, linear, angular);
+                if (p.id == struck && s.meleeLog) {
+                    const auto* const now = reinterpret_cast<const float*>(world->AccessMotion(body->m_motionId));
+                    REX::INFO("soft body: the struck body was going ({:.0f} {:.0f} {:.0f}) a second, now ({:.0f} {:.0f} {:.0f})", was.x / kHavokPerUnit, was.y / kHavokPerUnit,
+                        was.z / kHavokPerUnit, now[16] / kHavokPerUnit, now[17] / kHavokPerUnit, now[18] / kHavokPerUnit);
+                }
+                ++pushed;
+            }
+            if (s.meleeLog) {
+                auto* const struckBone = RE::bhkUtilFunctions::GetAVObjectFromBodyID(world, [&] { RE::hknpBodyId id; id.m_value = struck; return id; }());
+                REX::INFO("soft body: {:X} pushed: {} of {} bodies along ({:.2f} {:.2f} {:.2f}) x{:.2f}, the struck one {} '{}' ({})", a_blow.form, pushed, parts.size(), a_blow.along.x,
+                    a_blow.along.y, a_blow.along.z, scale, struck, struckBone ? struckBone->name.c_str() : "?", struck == a_blow.body ? "the ray's" : "nearest the contact");
+            }
+            return true;
+        }
+
+        // Back to following the animation. Not when the engine has the ragdoll now (it died, or it's knocked down), nor with the 3D gone.
+        // False: try again next frame (the world's lock was busy).
+        bool End(const Reaction& a_r)
+        {
+            auto* const actor = RE::TESForm::GetFormByID<RE::Actor>(a_r.form);
+            auto* const root = actor ? actor->Get3D() : nullptr;
+            auto* const world = actor ? WorldOf(actor) : nullptr;
+            const bool engine = actor && (actor->IsDead(false) || actor->knockState != 0);
+            if (root && world && !engine && actor->currentProcess && actor->currentProcess->middleHigh) {
+                WriteLock lock(world);
+                if (!lock.held) return false;
+                SetMotion(root, RE::hknpMotionPropertiesId::Preset::kKeyframed);
+                SetLayer(root, kBiped);
+                Unenrol(actor);
+            }
+            if (GetSettings().meleeLog) {
+                std::erase_if(g_after, [&](const After& a_a) { return a_a.form == a_r.form; });
+                g_after.push_back({ a_r.form, Now(), 10 });
+                REX::INFO("soft body: {:X} done{}: driveToPose {} times, controls written {}, 'not ragdolled' {} times{}", a_r.form, engine ? ", the engine's ragdoll now" : "", a_r.calls, a_r.injected,
+                    a_r.answered, a_r.refused ? "; its controls' track wasn't as expected" : "");
+            }
+            return true;
+        }
+
+        void Watching(float a_now)
+        {
+            for (auto& w : g_watches) {
+                if (w.next >= std::size(kMarks)) continue;
+                auto* const actor = RE::TESForm::GetFormByID<RE::Actor>(w.form);
+                auto* const world = actor ? WorldOf(actor) : nullptr;
+                const auto* const body = world && w.body != kNoBody ? BodyOf(world, w.body) : nullptr;
+                if (!body) { w.next = std::size(kMarks); continue; }
+                const m::Vec3 at = m::Scale(PlaceOf(*body), 1.0f / kHavokPerUnit);
+                const m::Vec3 from{ actor->data.location.x, actor->data.location.y, actor->data.location.z };
+                const m::Vec3 off = m::Sub(at, from);
+                if (w.have) w.path += m::Length(m::Sub(off, w.last));
+                w.last = off;
+                w.have = true;
+                if (a_now - w.start < kMarks[w.next]) continue;
+                ++w.next;
+                const float net = m::Length(m::Sub(off, w.atMark));
+                const float path = w.path;
+                w.atMark = off;
+                w.path = 0;
+                const auto* const motion = reinterpret_cast<const float*>(world->AccessMotion(body->m_motionId));
+                const m::Vec3 v = motion ? m::Scale(m::Vec3{ motion[16], motion[17], motion[18] }, 1.0f / kHavokPerUnit) : m::Vec3{};
+                REX::INFO("soft body: {:X}'s body {} at {:.2f} s: ({:.1f} {:.1f} {:.1f}) from its feet, going ({:.0f} {:.0f} {:.0f}) a second, layer {}, {}; since the last mark {:.1f} "
+                    "units frame by frame for {:.1f} net", w.form, w.body, a_now - w.start, off.x, off.y, off.z, v.x, v.y, v.z, body->m_collisionFilterInfo & 0x7F,
+                    Moving(world, *body) ? "moving" : "keyframed", path, net);
+            }
+            std::erase_if(g_watches, [](const Watch& a_w) { return a_w.next >= std::size(kMarks); });
+            for (auto& a : g_after) {
+                if (a_now < a.next) continue;
+                a.next += 2.0f;
+                --a.left;
+                if (auto* const actor = RE::TESForm::GetFormByID<RE::Actor>(a.form))
+                    REX::INFO("soft body: {:X} after its reaction: at ({:.1f} {:.1f} {:.1f}), facing {:.0f} deg", a.form, actor->data.location.x, actor->data.location.y, actor->data.location.z,
+                        actor->data.angle.z * 57.29578f);
+            }
+            std::erase_if(g_after, [](const After& a_a) { return a_a.left <= 0; });
+        }
+    }
+
+    void Struck(RE::Actor* a_actor, std::uint32_t a_body, const math::Vec3& a_point, const math::Vec3& a_along, float a_damage)
+    {
+        if (!a_actor) return;
+        const auto& s = GetSettings();
+        if (s.meleeLog) {
+            // The ragdoll's body nearest where it landed, which a reaction moves; the ray's can be another.
+            std::uint32_t watched = kNoBody;
+            Ragdoll ragdoll;
+            auto* const world = WorldOf(a_actor);
+            if (const auto driver = DriverOf(a_actor); world && driver && RagdollOf(driver, ragdoll)) {
+                float nearest = 1e9f;
+                for (const auto id : ragdoll.body)
+                    if (const auto* const body = id != kNoBody ? BodyOf(world, id) : nullptr) {
+                        if (const float d = m::Length(m::Sub(PlaceOf(*body), m::Scale(a_point, kHavokPerUnit))); d < nearest) { nearest = d; watched = id; }
+                    }
+                if (watched != kNoBody) {
+                    RE::hknpBodyId id;
+                    id.m_value = watched;
+                    auto* const bone = RE::bhkUtilFunctions::GetAVObjectFromBodyID(world, id);
+                    REX::INFO("soft body: {:X}'s ragdoll body nearest the blow is {} '{}', {:.1f} units off; the ray's is {}", a_actor->GetFormID(), watched, bone ? bone->name.c_str() : "?",
+                        nearest / kHavokPerUnit, a_body);
+                }
+            }
+            g_watches.push_back({ a_actor->GetFormID(), watched, Now(), 0 });
+            if (std::none_of(g_after.begin(), g_after.end(), [&](const After& a_a) { return a_a.form == a_actor->GetFormID(); })) g_after.push_back({ a_actor->GetFormID(), Now(), 15 });
+        }
+        if (!s.softBody || !g_installed || m::Length(a_along) < 0.5f) return;
+        g_pending.push_back({ a_actor->GetFormID(), a_body, a_point, a_along, a_damage, 0 });
+    }
+
+    void Update()
+    {
+        const float now = Now();
+        if (g_gameLoading) return;
+        Watching(now);
+        if (!g_installed) return;
+
+        auto pending = std::move(g_pending);
+        g_pending.clear();
+        for (auto& blow : pending)
+            if (!Start(blow, now) && ++blow.tries < 10) g_pending.push_back(blow);
+
+        std::vector<Reaction> mine;
+        {
+            std::scoped_lock lock(g_mutex);
+            mine = g_reactions;
+        }
+        for (const auto& r : mine) {
+            auto* const actor = RE::TESForm::GetFormByID<RE::Actor>(r.form);
+            const bool over = !actor || r.refused || now >= r.end || actor->IsDead(false) || actor->knockState != 0;
+            if (over) {
+                if (!End(r)) continue;
+                std::scoped_lock lock(g_mutex);
+                std::erase_if(g_reactions, [&](const Reaction& a_r) { return a_r.form == r.form; });
+                g_count = static_cast<int>(g_reactions.size());
+                continue;
+            }
+            if (!r.pushed && now > r.start && Push(actor, r.blow)) {   // a frame after the bodies were made dynamic
+                std::scoped_lock lock(g_mutex);
+                for (auto& live : g_reactions)
+                    if (live.form == r.form) live.pushed = true;
+            }
+        }
+    }
+
+    void InstallHooks()
+    {
+        if (GetModuleHandleW(L"DynamicRagdollSystem.dll")) {
+            REX::INFO("soft body: Dynamic Ragdoll System is loaded, so it reacts to blows and bSoftBody does nothing");
+            return;
+        }
+        if (!GetSettings().softBody) return;
+        // Every site as DRS's map has it and text.asm reads it: the driveToPose call, and the two calls to slot 19 whose answer is changed.
+        const auto driveAt = REL::ID{ 2256836 }.address() + 0x144;
+        const auto graphAt = REL::ID{ 2256850 }.address() + 0x69;
+        const auto moveAt = REL::ID{ 2229934 }.address() + 0x4ED;
+        const auto* const drive = reinterpret_cast<const std::uint8_t*>(driveAt);
+        std::int32_t rel = 0;
+        std::memcpy(&rel, drive + 1, sizeof(rel));
+        static constexpr std::uint8_t kSlot19[]{ 0xFF, 0x90, 0x98, 0x00, 0x00, 0x00 };
+        const auto* const vtable = reinterpret_cast<const std::uintptr_t*>(RE::VTABLE::BShkbAnimationGraph[0].address());
+        if (drive[0] != 0xE8 || driveAt + 5 + rel != REL::ID{ 2258034 }.address() || std::memcmp(reinterpret_cast<const void*>(graphAt), kSlot19, sizeof(kSlot19)) != 0 ||
+            std::memcmp(reinterpret_cast<const void*>(moveAt), kSlot19, sizeof(kSlot19)) != 0 || vtable[19] != REL::ID{ 2256904 }.address()) {
+            REX::WARN("soft body: the game's code isn't as expected, so bSoftBody does nothing");
+            return;
+        }
+        static REL::THook<DriveToPose_t> driveHook{ "driveToPose, for the soft body", REL::ID{ 2256836 }, 0x144, &HookedDriveToPose };
+        g_driveHook = &driveHook;
+        driveHook.Init();
+        driveHook.Enable();
+        static REL::THookVFT<bool(void*)> activeHook{ "BShkbAnimationGraph's ragdoll active, for the soft body", REL::Offset{ RE::VTABLE::BShkbAnimationGraph[0].offset() }, 19, &HookedRagdollActive };
+        g_activeHook = &activeHook;
+        activeHook.Init();
+        activeHook.Enable();
+        g_graphReturn = graphAt + 6;
+        g_moveReturn = moveAt + 6;
+        g_installed = true;
+        REX::INFO("soft body: hooks on");
+    }
+
+    void OnLoadStarting()
+    {
+        g_pending.clear();
+        g_watches.clear();
+        g_after.clear();
+        std::vector<Reaction> mine;
+        {
+            std::scoped_lock lock(g_mutex);
+            mine.swap(g_reactions);
+            g_count = 0;
+        }
+        for (const auto& r : mine) End(r);
+    }
+}

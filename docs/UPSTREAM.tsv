@@ -1,4 +1,4 @@
-# What NGVR took from FRIK, ROCK, PAPER, CF and HIGGS, and from which commit. tools/upstream.sh reads this: it fetches each project into refs/NAME
+# What NGVR took from FRIK, ROCK, PAPER, CF, HIGGS and DRS, and from which commit. tools/upstream.sh reads this: it fetches each project into refs/NAME
 # and shows what changed upstream in these paths since the commit recorded here. After taking an upstream change, update the commit.
 # kind: code (ported, the file carries the upstream notice), data (copied), idea (written fresh from the design, no code).
 # Columns, tab separated: NGVR file	upstream	upstream path	commit	kind	what
@@ -33,3 +33,6 @@ src/HiggsLogic.h	higgs	src/hand.cpp	93bf67b	code	Hand::SetPulledDuration and pul
 src/Grab.cpp	higgs	src/hand.cpp	93bf67b	idea	ShouldUsePhysicsBasedGrab and TransitionHeld: a dead actor held by a constraint from a body at the hand, [Grab] bBodies
 src/HiggsLogic.h	higgs	src/main.cpp	93bf67b	code	UpdateSpeedReduction and slowMovementMassProportion/MassExponent/MaxReduction/FadeOutTime (include/config.h): the speed cut from the mass held and its fade, [Grab] bHeavySlows
 src/HiggsLogic.h	higgs	src/hand.cpp	93bf67b	code	the grab's haptic strength and grabBaseHapticStrength/ProportionalHapticStrength/HapticMassExponent (include/config.h), [Grab] bHapticByMass
+src/DrsLogic.h	drs	src/Reaction.cpp	820f5ce	code	GainForStep, Stiffness, Weight, PushScale, PushSpeed, JointsBetween, KeepOffFloor and Soften: makeControl, Hook_DriveToPose, HitPushScale, PushSpeed, JointsFromHit, ApplyHitPush, [Melee] bSoftBody
+src/DrsLogic.h	drs	src/Common.h	820f5ce	code	RigidBodyControl's defaults and the reaction constants (kHitSoftness, kRecoverTime, kBlendOut, kHitPush, kBodyPush, kPushDamageRef, kMaxCatchUpSpeed, kFloorBodyHeight, kFootBodyHeight), [Melee] fSoftBody*
+src/SoftBody.cpp	drs	src/Reaction.cpp	820f5ce	idea	QueueReaction, ProcessPending, InjectRigidBodyControls, Hook_IsRagdollActive, EndStumble and RE_NOTES_AE.md's addresses: the hit reaction, written fresh, [Melee] bSoftBody

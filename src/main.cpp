@@ -17,6 +17,7 @@
 #include "UiSize.h"
 #include "Stereo.h"
 #include "Melee.h"
+#include "SoftBody.h"
 #include "Grab.h"
 #include "Reload.h"
 #include "Physics.h"
@@ -111,6 +112,7 @@ namespace
             ApplyCrosshair();
             ngvr::hands::OnGameData();
             ngvr::melee::InstallHooks();
+            ngvr::softbody::InstallHooks();
             ngvr::workshop::OnGameData();
             if (ngvr::GetHeadset()) {
                 ngvr::InstallPresentHook();
@@ -137,6 +139,7 @@ namespace
             ngvr::physics::OnLoadStarting();
             ngvr::grab::OnLoadStarting();
             ngvr::reload::OnLoadStarting();
+            ngvr::softbody::OnLoadStarting();
             break;
         case F4SE::MessagingInterface::kPostLoadGame:
             REX::INFO("message: PostLoadGame");

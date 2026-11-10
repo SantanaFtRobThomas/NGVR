@@ -27,6 +27,7 @@ namespace ngvr::rays
         const float length = math::Length(normal);
         if (length > 1e-4f) out.normal = math::Scale(normal, 1.0f / length);
         out.layer = static_cast<std::uint32_t>(pick.result.hitBodyInfo.shapeCollisionFilterInfo.storage.GetCollisionLayer());
+        out.body = pick.result.hitBodyInfo.bodyId.m_value;
         return out;
     }
 }

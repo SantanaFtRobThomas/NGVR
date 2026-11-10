@@ -210,6 +210,21 @@ namespace ngvr
         float       meleeHapticSeconds = 0.08f, meleeHapticStrength = 1.0f;
         bool        meleeImpactAtContact = true;  // tell the game where and which way it landed
         bool        meleeLimbAtContact = false;   // [Melee] bLimbAtContact: the game picks the limb along the swing, through the contact
+        // [Melee] bSoftBody and its f settings: the body part a blow lands on gives and is pulled back to its animation (SoftBody.cpp, DRS's defaults).
+        bool        softBody = false;
+        float       softBodySeconds = 1.5f;          // fSoftBodySeconds: how long a reaction lasts
+        float       softBodySoftness = 0.1f;         // fSoftBodySoftness: how stiff the body is at the blow, 1 as animated
+        float       softBodyPowerArmorSoftness = 0.5f;
+        float       softBodyRecoverSeconds = 0.8f;   // back to fSoftBodyMostStiffness over this
+        float       softBodyMostStiffness = 0.6f;    // fSoftBodyMostStiffness: the stiffness it recovers to; DRS's 1 shook here (sbe1)
+        float       softBodyBlendOut = 0.3f;         // and the controls fade out over the reaction's last this
+        float       softBodyHitPush = 8.0f;          // the struck body's push, Havok units a second (one is 70 game units)
+        float       softBodyNearPush = 5.5f;         // the next body's, halved for each joint after, three joints at most
+        float       softBodyDamageRef = 25.0f;       // a blow of this much damage pushes as set
+        float       softBodyLeastScale = 0.5f;
+        float       softBodyMostScale = 2.0f;
+        float       softBodyCatchUp = 7.0f;          // how fast the bodies may catch up with the animation, Havok units a second
+        float       softBodySizeWithin = 0.1f;       // only skeletons sized within this of 1 react: a ragdoll's joints are a grown-up's
         bool        meleeLog = false;
         bool        physicsLog = false;
         std::uint32_t physicsLogForm = 0;         // log where things of this base form are, for a test

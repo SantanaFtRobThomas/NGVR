@@ -5,6 +5,7 @@
 #include "Grab.h"
 #include "Reload.h"
 #include "Melee.h"
+#include "SoftBody.h"
 #include "Physics.h"
 #include "Config.h"
 #include "MathLogic.h"
@@ -268,6 +269,7 @@ namespace ngvr
             grab::Update();     // reads last frame's reload::OwnsOffHand, which is fine: the reload wants the grip from where the hand is, before any press
             reload::Update();
             melee::Update();
+            softbody::Update();
             workshop::Update();
             ++g_frames;
             if (g_frames == 1 || g_frames % 1200 == 0)

@@ -1,10 +1,10 @@
 #!/bin/bash
-# upstream.sh [-p] [NAME...] - what changed in FRIK, ROCK, PAPER, CF and HIGGS since NGVR took from them.
+# upstream.sh [-p] [NAME...] - what changed in FRIK, ROCK, PAPER, CF, HIGGS and DRS since NGVR took from them.
 #
 # Each project is a plain clone in refs/NAME (refs/ is kept out of NGVR's git), made here if it's missing. For every row of
 # docs/UPSTREAM.tsv it fetches, then lists the upstream commits since the recorded one that touch that row's path, with a diff stat;
 # -p prints the whole diff too. Nothing is merged: an upstream change is read, then ported by hand into the NGVR file, and the row's
-# commit moved on. NAME limits it to some projects (frik rock paper cf higgs).
+# commit moved on. NAME limits it to some projects (frik rock paper cf higgs drs).
 cd "$(dirname "$0")/.." || exit 1
 declare -A URL=(
     [frik]=https://github.com/rollingrock/Fallout-4-VR-Body
@@ -12,11 +12,12 @@ declare -A URL=(
     [paper]=https://github.com/brunocatani/PAPER
     [cf]=https://github.com/ArthurHub/F4VR-CommonFramework
     [higgs]=https://github.com/adamhynek/higgs
+    [drs]=https://github.com/80x08/DynamicRagdollSystem-F4
 )
 patch=0
 [ "$1" = "-p" ] && { patch=1; shift; }
 want=("$@")
-[ ${#want[@]} -eq 0 ] && want=(frik rock paper cf higgs)
+[ ${#want[@]} -eq 0 ] && want=(frik rock paper cf higgs drs)
 
 declare -A fetched
 for name in "${want[@]}"; do

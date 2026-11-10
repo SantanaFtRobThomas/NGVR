@@ -12,6 +12,7 @@
 #include "Headset.h"
 #include "MeleeLogic.h"
 #include "Rays.h"
+#include "SoftBody.h"
 
 #include <cmath>
 #include <cstring>
@@ -43,6 +44,7 @@ namespace ngvr::melee
         float     g_turnWas = 0;
         Cooldowns g_cooldowns;
         float     g_scale = 1;     // during LandBlow
+        float     g_damage = 0;    // the last blow's, as LandBlow made it
 
         // Where and which way it landed, during LandBlow. The game's melee leaves these empty, and when a blow kills it looks for the body part nearest
         // the location, which for an empty one is whichever is nearest the world's origin. The normal goes against the swing: a ray's on a body reads
@@ -167,6 +169,7 @@ namespace ngvr::melee
                 a_hit->totalDamage *= g_scale;
                 a_hit->physicalDamage *= g_scale;
             }
+            g_damage = a_hit->totalDamage;
             if (g_contact.have) PutContact(a_hit);
             if (GetSettings().meleeLog && a_attacker && a_target) {
                 const auto* const health = RE::ActorValue::GetSingleton()->health;
@@ -314,7 +317,9 @@ namespace ngvr::melee
                     LogLimbs(target, "before the blow");
                     g_limbWatch = { target->GetFormID(), now + 0.5f };
                 }
+                g_damage = 0;
                 LandBlow(me, target);
+                softbody::Struck(target, hit.body, hit.point, tipLength > 1e-4f ? m::Scale(tip, 1.0f / tipLength) : m::Vec3{}, g_damage);
                 REX::INFO("melee: a blow on {:X} at {:.1f} m/s, {:.2f} of the damage; it had {:.1f} health", target->GetFormID(), speed / 70.0f, g_scale, before);
                 g_scale = 1;
                 g_contact.have = false;

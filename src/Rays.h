@@ -17,6 +17,7 @@ namespace ngvr::rays
         math::Vec3      normal{};              // unit length, off the surface. On an actor's body it reads (0, 1, 0) however the ray arrives: don't rely on it there
         std::uint32_t   layer = 0;             // what it hit, a COL_LAYER
         RE::NiAVObject* object = nullptr;      // its 3D, if it has any
+        std::uint32_t   body = 0x7FFFFFFF;     // its Havok body's id; 0x7FFFFFFF, none
     };
 
     // The first thing between two points, ignoring the player. Any thread, in the game's own way (it takes the world's lock).

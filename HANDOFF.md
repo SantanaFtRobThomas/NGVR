@@ -2501,6 +2501,27 @@ Not proven: a real arm's speeds against the 1.5 and 6 m/s, haptics, the player a
 
 Not proven: a killing blow taking the struck part off (the flags allow it; no run dismembered), creatures, power armor.
 
+**Soft body (`bSoftBody`, `SoftBody.cpp`, `DrsLogic.h`, off in the repo, 2026-11-11).** The user: "Softbody physics for melee". It's Dynamic Ragdoll System's hit reaction (`docs/DRS.md` row 1), written fresh from DRS's notes and address map, each call site read again in text.asm, with its formulas ported into `DrsLogic.h` (GPL-3.0-only, tested). On a blow of NGVR's, the next frame: the graph is enrolled with the world as a knockdown does it, the ragdoll goes to layer 33 and dynamic, and a frame later each body gets a change of velocity along the swing, the one nearest the contact most. For `fSoftBodySeconds` the driveToPose hook writes the rigid-body controls (track 13) softly at first, and slot 19 tells the graph's and the movement's updates "not ragdolled", so the NPC walks on. At the end it's keyframed, layer 8 and unenrolled. Stands down if `DynamicRagdollSystem.dll` is loaded. `shots/work/sbbatch*.sh`: a raider with AI off, blows at a twentieth of the damage so it lives; `[Melee] bLog` logs the ragdoll body nearest the blow at marks, with its path frame by frame against its net movement, on or off.
+
+| Run | What | Result | Measured or inferred |
+|---|---|---|---|
+| sbc1 | on | 18 bones to layer 33; the struck arm's body "moving" through the reaction, layer 8 and keyframed after; driveToPose written 244 times, "not ragdolled" 732 times | measured |
+| sbd1 | push a frame after going dynamic (the same frame did nothing) | the struck body from (-4, -67) to (-43, -344) units a second | measured |
+| sbd0, sbe0 | off | the arm moves 4.2 and 6.4 units along the swing in 0.1 s: the game's own stagger | measured |
+| sbd1, sbe1 | on, push 8 (DRS) | 9.5 and 11.0 units | measured |
+| sbd5 | on, push 40 | 34.8 units, back with the animation by 0.25 s | measured |
+| sbe1 | most stiffness 1 (DRS) | shook: 153.8 units frame by frame for 12.5 net at 0.75 to 1 s, 312.4 for 3.9 at 1 to 1.5 s | measured |
+| sbf6 | 0.6, the default now | 13.9 for 13.1, 5.4 for 2.5 | measured |
+| sbf3 | 0.3 | 50.5 for 2.8 at 1 to 1.5 s, while it fades | measured |
+| sbg24 | 0.6, push 24, near 16 | 29.7 units along the swing in 0.1 s, back by 0.25 s; 58.2 for 5.0 at 1 to 1.5 s | measured |
+| sbh24 | the same, no fade (`fSoftBodyBlendOut=0`) | 74.8 for 2.8 at 1 to 1.5 s: the fade isn't the cause | measured |
+| sbcw1 | on, AI back on at 24 s | stood till then, then walked about 1800 units: the unenrol frees it | measured |
+| sba1, sbbw1 | first tries | skipped: a placed raider's stale `inSyncAnim` (now checked with the sync manager) and its scale (now `fSoftBodySizeWithin`) | measured |
+
+A smaller shake stays late in the reaction at push 24 and at 0.3 stiffness, not at push 8 with 0.6: one run each, so the line between them is a guess. DRS's push of 8 moves the arm about 5 units more than the stagger alone, hard to see; 24 is about 25.
+
+Not proven: how it looks in the headset; the shaking was measured on one body (the arm struck), not the feet, which stay at full strength as in DRS; 8 of 18 ragdoll bodies had no mass a frame after going dynamic and weren't pushed; DRS's joint fitting for skeletons not sized 1 isn't ported, so a 0.9 or 1.1 NPC reacts with a grown-up's joints; DRS's firmer drive during the NPC's own melee attack isn't ported; killing blows (no reaction: the engine's death ragdoll); power armor (`fSoftBodyPowerArmorSoftness`, not run); a reaction during a save.
+
 ### What you activate
 
 The game's pick isn't in the input code. `AutoAim_PickRef` is a job on the job list (`.data` 0x142f30d30 is { function 2227564, its name }). It reaches 2233116, which at +0x12d calls
