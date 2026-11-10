@@ -16,7 +16,7 @@ The user's decision on row 1 (2026-11-10): follow HIGGS, a constraint for actors
 | 3, in part: the pick-up pulse by mass | `[Grab] bHapticByMass`, `fHapticBase`, `fHapticPerKg`, `fHapticMassExponent` | f6cf23b | hp1, hp2 |
 | 6, a pile spilling: measured, no spill seen, not built | | | pile1, pile2 |
 | 11, the fingers' hint before the grip and after a let-go | `[Grab] bFingerHint`, `fFingerHintCurl`, `fFingerHintMostSpeed`, `fFingerHintSpeedSeconds`, `fFingerHintAfterLetSeconds` | ae2bd5c | fh1, fh0, fh2, fhv1, fhv0 |
-| 14, the Havok step measured: substeps and step length over each 600 frames in the `timing:` line; nothing changed | (the `timing:` line, always on) | (this commit) | plate3 |
+| 14, the Havok step measured: substeps and step length over each 600 frames in the `timing:` line; nothing changed | (the `timing:` line, always on) | 39f18c0 | plate3 |
 
 ## What decides most of it
 
