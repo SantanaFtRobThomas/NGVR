@@ -6,6 +6,8 @@ namespace ngvr
 {
     bool  InstallGameSpeedPatches();
     bool  InstallPhysicsStepPatches();
+    // [Game] bPhysicsStepFractional: Havok's step from the frame's real length, not the game's whole milliseconds.
+    bool  InstallFractionalStep();
     // Each frame, on the present hook's thread: what Havok did that frame, for HavokStepInfo.
     void SampleHavokStep();
     // The last frame's substeps and step, and since the last call how many substeps each frame took and how long they were.

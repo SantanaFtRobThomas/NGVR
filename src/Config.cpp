@@ -909,6 +909,8 @@ namespace ngvr
             s.mirror = config::lower(r.getString("Window", "sMirror", s.mirror));
             s.untieSpeedFromFPS = r.getBool("Game", "bUntieSpeedFromFPS", s.untieSpeedFromFPS);
             s.physicsStepPerFrame = r.getBool("Game", "bPhysicsStepPerFrame", s.physicsStepPerFrame);
+            s.physicsStepFractional = r.getBool("Game", "bPhysicsStepFractional", s.physicsStepFractional);
+            s.physicsStepFractionalWithin = std::clamp(r.getFloat("Game", "fPhysicsStepFractionalWithinMs", s.physicsStepFractionalWithin * 1000.0f), 0.0f, 50.0f) / 1000.0f;
             s.dumpFrame = r.getInt("Debug", "iDumpFrame", s.dumpFrame);
             s.dumpPresented = r.getInt("Debug", "iDumpPresented", s.dumpPresented);
             s.dumpAfterSeconds = r.getFloat("Debug", "fDumpAfterSeconds", s.dumpAfterSeconds);

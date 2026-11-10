@@ -899,6 +899,15 @@ HIGGS steps physics once a frame by the frame's length, split in 2 or 3 when the
 
 The step comes in whole milliseconds: the frame timer works in integer ms (2267969, as `InstallGameSpeedPatches` reads it). At 90 Hz a step 9 % longer every few frames is a candidate for jitter in held things, which HIGGS's split wouldn't touch. Not changed; the headset log will show it.
 
+**The step from the frame's real length (`[Game] bPhysicsStepFractional`, off).** The user, 2026-11-11: build it, off, to test later. The step function (2277709) takes the frame's time as its one float, then two bools. `Main::OnIdle` (2228917, CommonLibF4's name) calls it at +0xEB, and 2228926 at +0x92, each with `BSTimer`'s delta (2703181, CommonLibF4's `QGameDeltaTime`: the timer's +0x10, its whole-ms delta times the time multiplier). Beside it at +0x14 is the delta before the multiplier (CommonLibF4's `realTimeDelta`; BSTimer's update, 2267969, writes both, read in text.asm). The hook times its own calls on the steady clock and hands on that, times the same multiplier, while it's within `fPhysicsStepFractionalWithinMs` (2) of the game's; otherwise, as after a load, the game's (`gamespeed::FractionalStep`, tested, with a 900-frame run whose sum stays with the game's). The three other calls, on loads, keep the game's. `shots/work/frac.sh`: Sanctuary, six teddy bears, the `timing:` lines.
+
+| Run | Setting | Step range | Step mean | Frame mean | Steps from the real length | Source |
+|---|---|---|---|---|---|---|
+| frac1 | on | 5.50 to 8.33 ms, fractional | 6.06 to 6.37 ms | 6.05 to 6.36 ms | 599 to 601 of each 600 | logged |
+| frac0 | off | 5.00 to 8.00 ms, whole ms | 6.12 to 6.82 ms | 6.11 to 6.79 ms | | logged |
+
+The fake headset runs uncapped, about 160 fps, so this shows the step following the frame, not the 90 Hz case. Untested: the headset, held things' jitter with it on and off, VATS and other slow time (the multiplier is the timer's own, so slow time should still slow physics).
+
 ### The view held while the headset is off (`[VR] bHoldHeadWhenOff`, off)
 
 Play-test item 5: set down in the pause menu, the headset looked at the ceiling from 0.45 m under standing, and the body closed round the camera. OpenVR's activity level for the headset says whether it's worn ("user interaction" or its short timeout); every change is logged. With the setting on, the head keeps its last worn pose while it's off. `sFakeInput`'s `Ho1` and `Ho0` fake taking it off and putting it on (`shots/work/ho.sh`: off at 12 s, the head turned to the floor at 12.5, on again at 18).

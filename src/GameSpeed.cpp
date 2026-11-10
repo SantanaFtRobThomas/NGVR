@@ -1,5 +1,8 @@
 #include "GameSpeed.h"
 #include "Config.h"
+#include "GameSpeedLogic.h"
+
+#include <atomic>
 
 namespace ngvr
 {
@@ -82,6 +85,63 @@ namespace ngvr
         return ok;
     }
 
+    // [Game] bPhysicsStepFractional: Havok's step from the frame's real length, not the game's whole milliseconds. The step function
+    // (2277709, 0x141874260, the one bPhysicsStepPerFrame patches) takes the frame's time as its one float, then two bools. Main::OnIdle
+    // (2228917, CommonLibF4's name) calls it at +0xEB, and 2228926 at +0x92, each with BSTimer's delta (2703181, CommonLibF4's
+    // QGameDeltaTime): the timer's +0x10, its whole-ms delta times the time multiplier, beside +0x14, the delta before it (CommonLibF4's
+    // realTimeDelta; BSTimer's update, 2267969, writes both). The hook times the calls itself and hands on that, times the same multiplier
+    // (gamespeed::FractionalStep, tested). The other three calls, on loads, keep the game's.
+    namespace
+    {
+        using HavokStep_t = void(float, bool, bool);
+        REL::THook<HavokStep_t>* g_stepHooks[2]{};
+        std::atomic<int> g_fracUsed{ 0 }, g_fracFell{ 0 };
+
+        void Step(int a_which, float a_seconds, bool a_b, bool a_c)
+        {
+            static std::chrono::steady_clock::time_point s_last{};
+            const auto now = std::chrono::steady_clock::now();
+            const float measured = s_last.time_since_epoch().count() ? std::chrono::duration<float>(now - s_last).count() : -1.0f;
+            s_last = now;
+            float seconds = a_seconds;
+            if (GetSettings().physicsStepFractional) {
+                const auto* const timer = reinterpret_cast<const std::byte*>(RE::BSTimer::GetSingleton());
+                const float real = timer ? *reinterpret_cast<const float*>(timer + 0x14) : 0.0f;
+                const float within = GetSettings().physicsStepFractionalWithin;
+                seconds = gamespeed::FractionalStep(measured, a_seconds, real, within);
+                ++(gamespeed::ClocksAgree(measured, real, within) ? g_fracUsed : g_fracFell);
+            }
+            (*g_stepHooks[a_which])(seconds, a_b, a_c);
+        }
+        void StepA(float a_seconds, bool a_b, bool a_c) { Step(0, a_seconds, a_b, a_c); }
+        void StepB(float a_seconds, bool a_b, bool a_c) { Step(1, a_seconds, a_b, a_c); }
+    }
+
+    bool InstallFractionalStep()
+    {
+        const auto& s = GetSettings();
+        if (!s.physicsStepFractional) return false;
+        const auto calls = [](std::uint64_t a_id, std::ptrdiff_t a_at, std::uint64_t a_to) {
+            const auto at = REL::ID{ a_id }.address() + a_at;
+            const auto* const call = reinterpret_cast<const std::uint8_t*>(at);
+            std::int32_t rel = 0;
+            std::memcpy(&rel, call + 1, sizeof(rel));
+            return call[0] == 0xE8 && at + 5 + rel == REL::ID{ a_to }.address();
+        };
+        if (!calls(2228917, 0xEB, 2277709) || !calls(2228926, 0x92, 2277709)) {
+            REX::WARN("gamespeed: the calls to Havok's step aren't as expected; bPhysicsStepFractional is off");
+            return false;
+        }
+        static REL::THook<HavokStep_t> a{ "Havok's step from Main::OnIdle", REL::ID{ 2228917 }, 0xEB, &StepA };
+        static REL::THook<HavokStep_t> b{ "Havok's step from 2228926", REL::ID{ 2228926 }, 0x92, &StepB };
+        g_stepHooks[0] = &a;
+        g_stepHooks[1] = &b;
+        a.Init(); a.Enable();
+        b.Init(); b.Enable();
+        REX::INFO("gamespeed: Havok's step from the frame's real length, within {:.1f} ms of the game's", s.physicsStepFractionalWithin * 1000.0f);
+        return true;
+    }
+
     // What Havok did: substeps and the step length, from the engine's globals (Address Library 2704764, 2704758 and
     // 2704760: 0x143d87ea4, 0x143d87e8c, 0x143d87e94 in 1.11.240, written by the step code above). HIGGS's row 14
     // (docs/HIGGS.md) asks how long a step is at the headset's rate, and how many a frame: so every frame is counted.
@@ -127,6 +187,7 @@ namespace ngvr
             out += std::format("; over {} frames, substeps 0/1/2/3+: {}/{}/{}/{}", w.frames, w.counts[0], w.counts[1], w.counts[2], w.counts[3]);
             if (w.stepped > 0) out += std::format(", step {:.2f} to {:.2f} ms, mean {:.2f}", w.least * 1000.0f, w.most * 1000.0f, w.sum / w.stepped * 1000.0f);
         }
+        if (GetSettings().physicsStepFractional) out += std::format("; real-length steps {}, the game's {}", g_fracUsed.exchange(0), g_fracFell.exchange(0));
         w = {};
         return out;
     }

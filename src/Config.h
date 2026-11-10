@@ -702,6 +702,8 @@ namespace ngvr
         // [Game]
         bool        untieSpeedFromFPS = true;  // remove the engine's 8 ms minimum frame delta (the game runs fast above 125 fps otherwise)
         bool        physicsStepPerFrame = true; // Havok steps once per frame by the frame's length instead of 60 Hz substeps
+        bool        physicsStepFractional = false;     // Havok's step from the frame's real length, not the game's whole milliseconds
+        float       physicsStepFractionalWithin = 0.002f;   // s: the real length is used while it's this near the game's
         // [Debug]
         int         dumpFrame = 0;         // write NGVR-dumps/*.bmp at this world render (counted in play, not at menus; 0 = never)
         int         dumpPresented = 0;     // or at this presented frame (menus and loading screens included; 0 = never)
