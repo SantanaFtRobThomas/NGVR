@@ -2489,6 +2489,18 @@ A blow has no attack data, since no animation set `HighProcessData::attackData`:
 
 Not proven: a real arm's speeds against the 1.5 and 6 m/s, haptics, the player as target of an NPC's blow, a raider crippled by a first blow (flags 40100) falls below chest height and the test's sweep didn't reach it again, a swing's sound (the game's comes with its animation, which no longer runs).
 
+**Locational damage (`bLimbAtContact`, off in the repo, 2026-11-11).** The user: "if dismemberment/locational melee damage mods exist, build off those". None with source was found (`docs/DRS.md`), so it's the game's own. A blow's limb comes from the setup's limb finder (2236863, called at 2236845+0x677). With no projectile it picks into the target's 3D along the player's eye, and when that finds nothing, as on every NPC tried, it takes the node nearest a point by the attacker. So every blow on a raider facing the player crippled its left arm, wherever it landed. With the setting on, during NGVR's blow the eye looks along the swing through the contact (2236863+0x51D, `call [rax+0x738]`, GetEyeVector, patched in place as an FF 15 call) and the nearest-node point is the contact (the call at +0x727). The impact's location is never read: writing it before the setup (the first try) changed nothing. The limb is at HitData+0xD0, not CommonLib's +0xD4. `shots/work/lc*.sh`, a raider (1B498C) with AI off, 30 health; a 14 to 17 damage blow writes 100 limb damage, 200 on the head, and cripples that part.
+
+| Run | Setting | Where the bat met it | The finder's node | Limb | Crippled | Measured or inferred |
+|---|---|---|---|---|---|---|
+| lc5k, lc7k | off | 22 units above its feet, by the left calf | LArm_UpperArm | 6 | left arm | measured |
+| lc0r | off (first build) | 121 units up, the right side | | 6 | left arm | measured |
+| lc6k | on | 22 units up, by the left calf | LLeg_Calf | 10 | left leg | measured |
+| lc6r | on | 121 units up, the right side by the head | Head | 1 | head, and it died | measured |
+| lc4k, lc5k | on and off | | the pick along the eye or the swing finds nothing | | | measured |
+
+Not proven: a killing blow taking the struck part off (the flags allow it; no run dismembered), creatures, power armor.
+
 ### What you activate
 
 The game's pick isn't in the input code. `AutoAim_PickRef` is a job on the job list (`.data` 0x142f30d30 is { function 2227564, its name }). It reaches 2233116, which at +0x12d calls

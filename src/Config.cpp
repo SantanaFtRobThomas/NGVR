@@ -307,6 +307,7 @@ namespace ngvr
             s.meleeHapticSeconds = r.getFloat("Melee", "fHapticSeconds", s.meleeHapticSeconds);
             s.meleeHapticStrength = r.getFloat("Melee", "fHapticStrength", s.meleeHapticStrength);
             s.meleeImpactAtContact = r.getBool("Melee", "bImpactAtContact", s.meleeImpactAtContact);
+            s.meleeLimbAtContact = r.getBool("Melee", "bLimbAtContact", s.meleeLimbAtContact);
             s.meleeLog = r.getBool("Melee", "bLog", s.meleeLog);
             s.physicsHandLength = r.getFloat("Physics", "fHandLengthUnits", s.physicsHandLength);
             s.physicsHandRadius = r.getFloat("Physics", "fHandRadiusUnits", s.physicsHandRadius);

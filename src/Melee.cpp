@@ -14,6 +14,7 @@
 #include "Rays.h"
 
 #include <cmath>
+#include <cstring>
 #include <numbers>
 
 namespace ngvr::melee
@@ -50,6 +51,7 @@ namespace ngvr::melee
         {
             bool    have = false;
             m::Vec3 point{}, normal{}, velocity{};
+            bool    first = false;   // bLimbAtContact: the setup's limb finder looks along the swing (HookedEyeVector)
         };
         Contact   g_contact;
 
@@ -70,28 +72,139 @@ namespace ngvr::melee
         using InitMelee_t = void(RE::HitData*, RE::Actor*, RE::Actor*, void*, std::uint64_t, std::uint8_t);
         REL::THook<InitMelee_t>* g_initHook = nullptr;
 
+        // DamageImpactData at the start of HitData: location 00, normal 10, velocity 20, as three floats in each. Its members are private in the library.
+        void PutContact(RE::HitData* a_hit)
+        {
+            auto* const impact = reinterpret_cast<float*>(a_hit);
+            const auto put = [&](int a_at, const m::Vec3& a_v) { impact[a_at] = a_v.x; impact[a_at + 1] = a_v.y; impact[a_at + 2] = a_v.z; };
+            put(0, g_contact.point);
+            put(4, g_contact.normal);
+            put(8, g_contact.velocity);
+        }
+
+        // The limb a blow damages and by how much, where the setup leaves them: the limb at +D0 (CommonLib's header has it at D4) and the limb's
+        // damage at +9C (targetedLimbDamage), both from the setup's call at +0x677 to its limb finder (2236863). 0x140c92bd0, called by DoHitMe,
+        // reads +D0 as a limb for the body part data's lookup 0x140617b40.
+        std::int32_t LimbOf(const RE::HitData* a_hit) { return *reinterpret_cast<const std::int32_t*>(reinterpret_cast<const std::byte*>(a_hit) + 0xD0); }
+
+        // bLimbAtContact. A blow has no projectile, so for the player the limb finder looks along the player's eye: GetEyeVector (Actor's vfunc
+        // 0xE7, CommonLib) called at 2236863+0x51D, then a pick into the target's 3D (0x140e47570) up to 512 units, and the limb is the one of the
+        // node the pick ends on. On every NPC tried that pick finds nothing, along the eye or along the swing (lc4k, lc5k), and the finder takes
+        // the node nearest a point by the attacker instead (0x1406ad670 at +0x727, the point from 0x140cd0ad0 in Havok units): the left upper arm
+        // of a raider facing the player, wherever the blow landed. The impact's location isn't read. So while the setup runs for a blow of
+        // NGVR's, the eye is put kEyeBack units back along the swing, looking along it through the contact, and the point is the contact.
+        bool g_eyeAtContact = false;
+        constexpr float kEyeBack = 24.0f;
+        constexpr float kHavokPerUnit = 0.0142875f;   // 0x142468474, 2332645: the finder scales its point by it
+        using EyeVector_t = void(const RE::Actor*, RE::NiPoint3&, RE::NiPoint3&, bool);
+
+        void HookedEyeVector(const RE::Actor* a_actor, RE::NiPoint3& a_origin, RE::NiPoint3& a_direction, bool a_cameraOffset)
+        {
+            const auto* const vtable = *reinterpret_cast<EyeVector_t* const* const*>(a_actor);
+            vtable[0xE7](a_actor, a_origin, a_direction, a_cameraOffset);
+            if (!g_eyeAtContact || m::Length(g_contact.normal) < 0.5f) return;
+            const m::Vec3 along = m::Scale(g_contact.normal, -1.0f);   // the normal is against the swing
+            const m::Vec3 from = m::Sub(g_contact.point, m::Scale(along, kEyeBack));
+            if (GetSettings().meleeLog) {
+                REX::INFO("melee: the limb finder looks from ({:.1f} {:.1f} {:.1f}) along ({:.2f} {:.2f} {:.2f}), not from the eye at ({:.1f} {:.1f} {:.1f}) along ({:.2f} {:.2f} {:.2f})",
+                    from.x, from.y, from.z, along.x, along.y, along.z, a_origin.x, a_origin.y, a_origin.z, a_direction.x, a_direction.y, a_direction.z);
+            }
+            a_origin = { from.x, from.y, from.z };
+            a_direction = { along.x, along.y, along.z };
+        }
+
+        // What the limb finder's own path finds, at its calls: the pick along the eye into the target's 3D (0x140e47570, +0x54D), else the
+        // node nearest a point by the attacker (0x1406ad670, +0x727; bLimbAtContact moves the point), and the limb of the node found
+        // (0x140c87e40, +0x752). Logged with bLog.
+        using FinderPick_t = RE::NiAVObject*(RE::NiAVObject*, RE::NiPoint3*, RE::NiPoint3*, float*, bool);
+        using FinderNearest_t = RE::NiAVObject*(RE::NiAVObject*, const float*, std::uint32_t);
+        using FinderLimb_t = std::int32_t(RE::Actor*, RE::NiAVObject*);
+        REL::THook<FinderPick_t>*    g_finderPick = nullptr;
+        REL::THook<FinderNearest_t>* g_finderNearest = nullptr;
+        REL::THook<FinderLimb_t>*    g_finderLimb = nullptr;
+
+        RE::NiAVObject* HookedFinderPick(RE::NiAVObject* a_root, RE::NiPoint3* a_origin, RE::NiPoint3* a_direction, float* a_reach, bool a_flag)
+        {
+            const float reach = a_reach ? *a_reach : 0;
+            auto* const found = (*g_finderPick)(a_root, a_origin, a_direction, a_reach, a_flag);
+            REX::INFO("melee: the limb finder's pick into '{}' from ({:.1f} {:.1f} {:.1f}), {:.0f} units, finds '{}' at {:.1f}", a_root ? a_root->name.c_str() : "nothing",
+                a_origin ? a_origin->x : 0, a_origin ? a_origin->y : 0, a_origin ? a_origin->z : 0, reach, found ? found->name.c_str() : "nothing", a_reach ? *a_reach : 0);
+            return found;
+        }
+
+        RE::NiAVObject* HookedFinderNearest(RE::NiAVObject* a_root, const float* a_point, std::uint32_t a_flag)
+        {
+            alignas(16) float point[4]{};
+            if (g_eyeAtContact && a_point) {
+                std::memcpy(point, a_point, sizeof(point));
+                point[0] = g_contact.point.x * kHavokPerUnit;
+                point[1] = g_contact.point.y * kHavokPerUnit;
+                point[2] = g_contact.point.z * kHavokPerUnit;
+                a_point = point;
+            }
+            auto* const found = (*g_finderNearest)(a_root, a_point, a_flag);
+            if (!GetSettings().meleeLog) return found;
+            REX::INFO("melee: the limb finder's nearest node in '{}' to ({:.1f} {:.1f} {:.1f}) is '{}'", a_root ? a_root->name.c_str() : "nothing",
+                a_point ? a_point[0] : 0, a_point ? a_point[1] : 0, a_point ? a_point[2] : 0, found ? found->name.c_str() : "nothing");
+            return found;
+        }
+
+        std::int32_t HookedFinderLimb(RE::Actor* a_actor, RE::NiAVObject* a_node)
+        {
+            const auto limb = (*g_finderLimb)(a_actor, a_node);
+            REX::INFO("melee: the limb finder makes '{}' limb {}", a_node ? a_node->name.c_str() : "nothing", limb);
+            return limb;
+        }
+
         void HookedInitMelee(RE::HitData* a_hit, RE::Actor* a_attacker, RE::Actor* a_target, void* a_weapon, std::uint64_t a_equip, std::uint8_t a_flag)
         {
+            g_eyeAtContact = g_contact.have && g_contact.first;
             (*g_initHook)(a_hit, a_attacker, a_target, a_weapon, a_equip, a_flag);
+            g_eyeAtContact = false;
             const float fromGame = a_hit->healthDamage;
             if (g_scale != 1) {
                 a_hit->healthDamage *= g_scale;
                 a_hit->totalDamage *= g_scale;
                 a_hit->physicalDamage *= g_scale;
             }
-            if (g_contact.have) {
-                // DamageImpactData at the start of it: location 00, normal 10, velocity 20, as three floats in each. Its members are private in the library.
-                auto* const impact = reinterpret_cast<float*>(a_hit);
-                const auto put = [&](int a_at, const m::Vec3& a_v) { impact[a_at] = a_v.x; impact[a_at + 1] = a_v.y; impact[a_at + 2] = a_v.z; };
-                put(0, g_contact.point);
-                put(4, g_contact.normal);
-                put(8, g_contact.velocity);
-            }
+            if (g_contact.have) PutContact(a_hit);
             if (GetSettings().meleeLog && a_attacker && a_target) {
                 const auto* const health = RE::ActorValue::GetSingleton()->health;
-                REX::INFO("melee: {:X} strikes {:X}: the game makes it {:.2f} of health, {:.2f} of that lands, flags {:X}; it has {:.1f}", a_attacker->GetFormID(), a_target->GetFormID(), fromGame, g_scale,
-                    a_hit->flags.underlying(), health ? a_target->GetActorValue(*health) : 0);
+                const auto atD4 = *reinterpret_cast<const std::int32_t*>(reinterpret_cast<const std::byte*>(a_hit) + 0xD4);
+                REX::INFO("melee: {:X} strikes {:X}: the game makes it {:.2f} of health, {:.2f} of that lands, flags {:X}, limb {} (+D4 holds {}) with {:.2f} of limb damage; it has {:.1f}, facing {:.1f} deg",
+                    a_attacker->GetFormID(), a_target->GetFormID(), fromGame, g_scale, a_hit->flags.underlying(), LimbOf(a_hit), atD4, a_hit->targetedLimbDamage,
+                    health ? a_target->GetActorValue(*health) : 0, a_target->data.angle.z * 57.29578f);
             }
+        }
+
+        // bLog: a target's limbs' conditions at a blow and half a second later, when the game has applied it.
+        struct LimbWatch
+        {
+            std::uint32_t form = 0;
+            float         at = -1;
+        };
+        LimbWatch g_limbWatch;
+
+        void LogLimbs(RE::Actor* a_actor, const char* a_when)
+        {
+            auto* const avs = RE::ActorValue::GetSingleton();
+            if (!avs || !a_actor) return;
+            const auto of = [&](RE::ActorValueInfo* a_av) { return a_av ? a_actor->GetActorValue(*a_av) : -1.0f; };
+            REX::INFO("melee: {:X}'s limbs {}: head {:.1f}, torso {:.1f}, left arm {:.1f}, right arm {:.1f}, left leg {:.1f}, right leg {:.1f}; health {:.1f}", a_actor->GetFormID(), a_when,
+                of(avs->perceptionCondition), of(avs->enduranceCondition), of(avs->leftAttackCondition), of(avs->rightAttackCondition), of(avs->leftMobiltyCondition),
+                of(avs->rightMobilityCondition), of(avs->health));
+        }
+
+        // bLog: the target's node nearest where the blow landed, to compare with the limb the game picks.
+        void NearestNode(RE::NiAVObject* a_object, const m::Vec3& a_point, int a_depth, const RE::NiAVObject*& a_best, float& a_bestGap)
+        {
+            if (!a_object || a_depth < 0) return;
+            const auto& t = a_object->world.translate;
+            const float gap = m::Length(m::Sub(m::Vec3{ t.x, t.y, t.z }, a_point));
+            auto* const node = a_object->IsNode();
+            if (!node) return;   // a mesh's own place isn't where its part of the body is
+            if (gap < a_bestGap && a_object->name.c_str() && *a_object->name.c_str()) { a_best = a_object; a_bestGap = gap; }
+            for (auto& child : node->children) NearestNode(child.get(), a_point, a_depth - 1, a_best, a_bestGap);
         }
 
         // Whoever that ray ended on, if it's someone living who isn't you.
@@ -119,6 +232,11 @@ namespace ngvr::melee
         const float dt = std::chrono::duration<float>(clock - s_last).count();
         const float now = std::chrono::duration<float>(clock - s_start).count();
         s_last = clock;
+
+        if (g_limbWatch.form && now >= g_limbWatch.at) {
+            if (auto* const watched = RE::TESForm::GetFormByID<RE::Actor>(g_limbWatch.form)) LogLimbs(watched, "half a second after");
+            g_limbWatch.form = 0;
+        }
 
         const m::Vec3 player{ me->data.location.x, me->data.location.y, me->data.location.z };
         const m::Vec3 moved = m::Sub(player, g_playerWas);
@@ -185,7 +303,17 @@ namespace ngvr::melee
                 g_scale = DamageScale(speed, slowest, fastest, s.meleeDamageAtSlowest, s.meleeDamageAtFastest);
                 const m::Vec3 tip = m::Sub(now_[i].b, carried.b);
                 const float tipLength = m::Length(tip);
-                g_contact = { s.meleeImpactAtContact, hit.point, tipLength > 1e-4f ? m::Scale(tip, -1.0f / tipLength) : m::Vec3{}, dt > 1e-5f ? m::Scale(tip, 1.0f / dt) : m::Vec3{} };
+                g_contact = { s.meleeImpactAtContact || s.meleeLimbAtContact, hit.point, tipLength > 1e-4f ? m::Scale(tip, -1.0f / tipLength) : m::Vec3{}, dt > 1e-5f ? m::Scale(tip, 1.0f / dt) : m::Vec3{},
+                    s.meleeLimbAtContact };
+                if (s.meleeLog) {
+                    const RE::NiAVObject* nearest = nullptr;
+                    float gap = 1e9f;
+                    NearestNode(target->Get3D(), hit.point, 64, nearest, gap);
+                    REX::INFO("melee: the blow lands on '{}' at ({:.1f} {:.1f} {:.1f}), {:.1f} above its feet; the nearest node '{}', {:.1f} away", hit.object ? hit.object->name.c_str() : "nothing",
+                        hit.point.x, hit.point.y, hit.point.z, hit.point.z - target->data.location.z, nearest ? nearest->name.c_str() : "none", gap);
+                    LogLimbs(target, "before the blow");
+                    g_limbWatch = { target->GetFormID(), now + 0.5f };
+                }
                 LandBlow(me, target);
                 REX::INFO("melee: a blow on {:X} at {:.1f} m/s, {:.2f} of the damage; it had {:.1f} health", target->GetFormID(), speed / 70.0f, g_scale, before);
                 g_scale = 1;
@@ -208,6 +336,30 @@ namespace ngvr::melee
         g_initHook = &init;
         init.Init();
         init.Enable();
+        static REL::THook<FinderNearest_t> nearest{ "the limb finder's nearest node", REL::ID{ 2236863 }, 0x727, &HookedFinderNearest };
+        g_finderNearest = &nearest;
+        nearest.Init();
+        nearest.Enable();
+        if (GetSettings().meleeLog) {
+            static REL::THook<FinderPick_t> pick{ "the limb finder's pick", REL::ID{ 2236863 }, 0x54D, &HookedFinderPick };
+            static REL::THook<FinderLimb_t> limb{ "the limb finder's node to limb", REL::ID{ 2236863 }, 0x752, &HookedFinderLimb };
+            g_finderPick = &pick;
+            g_finderLimb = &limb;
+            for (REL::FHook* hook : { static_cast<REL::FHook*>(&pick), static_cast<REL::FHook*>(&limb) }) {
+                hook->Init();
+                hook->Enable();
+            }
+        }
+        // And the eye the setup's limb finder looks along (above): FF 90 38 07 00 00, call [rax+0x738]. THook knows only FF 15 and FF 25 calls;
+        // FF 15 through a trampoline slot is as long, so it goes in place. Read in text.asm and against CommonLib's vfunc 0xE7.
+        const auto eyeAt = REL::ID{ 2236863 }.address() + 0x51D;
+        static constexpr std::uint8_t kEyeCall[]{ 0xFF, 0x90, 0x38, 0x07, 0x00, 0x00 };
+        if (std::memcmp(reinterpret_cast<const void*>(eyeAt), kEyeCall, sizeof(kEyeCall)) == 0) {
+            const REL::ASM::CALL6 call(eyeAt, REL::GetTrampoline().allocate_branch6(reinterpret_cast<std::uintptr_t>(&HookedEyeVector)));
+            REL::WriteSafe(eyeAt, &call, sizeof(call));
+        } else {
+            REX::WARN("melee: the limb finder's eye call isn't as expected, so bLimbAtContact does nothing");
+        }
         REX::INFO("melee: hooks on");
     }
 }

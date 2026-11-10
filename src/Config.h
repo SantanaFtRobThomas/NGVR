@@ -209,6 +209,7 @@ namespace ngvr
         float       meleeCooldownSeconds = 0.4f;  // before the same target can be struck again
         float       meleeHapticSeconds = 0.08f, meleeHapticStrength = 1.0f;
         bool        meleeImpactAtContact = true;  // tell the game where and which way it landed
+        bool        meleeLimbAtContact = false;   // [Melee] bLimbAtContact: the game picks the limb along the swing, through the contact
         bool        meleeLog = false;
         bool        physicsLog = false;
         std::uint32_t physicsLogForm = 0;         // log where things of this base form are, for a test
