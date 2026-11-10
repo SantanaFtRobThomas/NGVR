@@ -2014,8 +2014,9 @@ NVVR has one more way to work a bolt that NGVR hasn't: with the left hand on the
 | `bhd1` | 1 | at the old place, by the origin: "missed the bolt, 19.4 cm from it" | none | |
 | `bhd2` | 1 | at the handle: "bolt taken by the other hand, 0.0 cm from it, on its left side" | turned 90, back 8.0 of 8.8 cm, "bolt worked: count 4 to 4, chambered true" | fired, 4 to 3 |
 | `bhd3` | 0 | at the handle: "missed the bolt, 17.6 cm from it" | none | withheld |
+| `bhu2` | 1, the user's INI (`BASEINI`, `fHeightOffset=0`), the left trigger as its `bOffTriggerWorks` has it | at the handle: taken, 0.0 cm, on its left side | back, worked, chambered; let go, dropped shut | fired, 6 to 5 |
 
-Not run: the Pipe Bolt-Action (`sBoltFedWeapons`), whose handle is measured the same way; the user's INI in the game.
+Not run: the Pipe Bolt-Action (`sBoltFedWeapons`), whose handle is measured the same way.
 
 - *Let go short of down* (`fBoltDropShare`, 0 in the repo, 0.6 in the user's INI since 2026-11-09). The user's play test let the Pipe Bolt-Action's handle go at 14 to 17 of 90 degrees before its lift was learned (0.16 to 0.19 of it) and at 21 of the learned 40 after (0.53): it stayed open, as NVVR's does, and the trigger only clicked. Let go home (drawn out no more than 5% of the travel) and turned up no more than this share of the lift, the bolt drops shut, and if it had been drawn back it's worked. `StepBolt`'s `a_drop`, with tests. `shots/work/bd.sh NAME SHARE`: `be4`'s bolt path, let go at 21 of 40 (the learned lift), a shot at 31 s.
 
