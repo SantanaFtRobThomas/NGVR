@@ -1155,12 +1155,16 @@ and weapon were borrowed from the left eye like the world. On the user's INI (bo
 | exf1 | on, as first built | `shots/work/exp.sh`, the Fat Man's explosion | in the right eye its light over the launcher's lower edge and a bright rim on its left edge, dark with borrowing off (exf2) | measured |
 | fib3 | on, `fBorrowNearMetres` 1.5 | the rifle in the open | rifle, hand and the ground near them drawn by the right eye; 67.8% tinted | measured |
 | fib3 | the same | at the wall | nothing borrowed: the wall is within 1.5 m | measured |
-| exf3 | on, `fBorrowNearMetres` 1.5 | the explosion | the right eye's launcher, hand and arm as the left eye's | measured |
+| exf3 | on, `fBorrowNearMetres` 1.5 | the explosion | the right eye's launcher, hand and arm as the left eye's, by eye from a crop | inferred |
 
 So now, with the setting on, whatever the left eye sees nearer than `fBorrowNearMetres` counts as the first person, the hands, the weapon
 and a wall close by alike. `armcut.py` counts for exf3 against exf2 (4, 131 and 80 at frames 2 to 4, against exf1's 292, 220 and 134) mostly
 measure the explosion: exf3's was brighter in both eyes. The right eye's world took 1.9 to 2.4 ms in fib0, fib2 and fib3; the fake headset is
 held up elsewhere, so what drawing more per eye costs isn't measured.
+
+Where the two models meet, the first-person forearm and Pip-Boy against the body looking down (fpw2 on, fpw3 off, full-size crops), the
+two look the same, no mesh showing through the other. NGVR's scope picture (`[Scope] bRender`) is the same with it on and off (fib2,
+fib0). On in the user's INI since 2026-11-12, `fBorrowNearMetres` at its default.
 
 Not tested: the headset; melee weapons (the same pass, so inferred to behave the same); DLSS's look of the hands, which now get real
 depth; the laser sight's depth test, which with the setting on reads every depth with the world's terms (`EyeDepth::firstInWorld`), a code
