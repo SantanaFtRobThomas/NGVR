@@ -799,6 +799,18 @@ namespace ngvr
             s.positionalTracking = r.getBool("Camera", "bPositionalTracking", s.positionalTracking);
             s.headingFollowsHead = r.getBool("Camera", "bHeadingFollowsHead", s.headingFollowsHead);
             s.recentreOnLoad = r.getBool("Camera", "bRecentreOnLoad", s.recentreOnLoad);
+            s.workshopNudge = r.getBool("Workshop", "bNudge", s.workshopNudge);
+            s.workshopNudgeSteps = r.getString("Workshop", "sNudgeSteps", s.workshopNudgeSteps);
+            s.workshopNudgeTurnSteps = r.getString("Workshop", "sNudgeTurnSteps", s.workshopNudgeTurnSteps);
+            s.workshopNudgeStep = std::clamp(r.getInt("Workshop", "iNudgeStep", s.workshopNudgeStep), 0, 63);
+            s.workshopNudgeTurnStep = std::clamp(r.getInt("Workshop", "iNudgeTurnStep", s.workshopNudgeTurnStep), 0, 63);
+            {
+                const auto name = r.getString("Workshop", "sNudgeFrame", s.workshopNudgeFrame);
+                const auto frame = workshop::NudgeFrameOf(name);
+                if (!frame) REX::WARN("config: [Workshop] sNudgeFrame={} isn't World, Player or Object: World", name);
+                s.workshopNudgeFrame = std::string(workshop::NudgeFrameName(frame.value_or(workshop::NudgeFrame::World)));
+            }
+            s.workshopNudgeStopsSnaps = r.getBool("Workshop", "bNudgeStopsSnaps", s.workshopNudgeStopsSnaps);
             s.blockAim = r.getBool("Input", "bBlockAim", s.blockAim);
             s.recentreHoldSeconds = r.getFloat("Input", "fRecentreHoldSeconds", s.recentreHoldSeconds);
             s.stickClickWaitSeconds = r.getFloat("Input", "fStickClickWaitSeconds", s.stickClickWaitSeconds);

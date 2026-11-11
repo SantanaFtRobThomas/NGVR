@@ -397,7 +397,8 @@ namespace ngvr::quick
         };
         constexpr Switch kSwitches[]{ { "bPlaceInRed", "Place in red", &Settings::workshopPlaceInRed }, { "bGridSnap", "Grid snap", &Settings::workshopGridSnap },
             { "bObjectSnap", "Object snap", &Settings::workshopObjectSnap }, { "bGroundSnap", "Ground snap", &Settings::workshopGroundSnap },
-            { "bOutlines", "Outlines", &Settings::workshopOutlines }, { "bRotateFine", "Fine turning", &Settings::workshopRotateFine } };
+            { "bOutlines", "Outlines", &Settings::workshopOutlines }, { "bRotateFine", "Fine turning", &Settings::workshopRotateFine },
+            { "bNudge", "Nudge mode", &Settings::workshopNudge } };
 
         void ReadWorkshop(std::vector<Item>& a_out)
         {

@@ -2,6 +2,7 @@
 
 #include <charconv>
 #include "Config.h"
+#include "Workshop.h"
 
 namespace ngvr
 {
@@ -80,6 +81,13 @@ namespace ngvr
                         }
                     }
                     REX::INFO("debug: rewire {:08X}: {}", id, !ref ? std::string("none within 20 m") : !links ? std::format("{:08X} has no power links", ref->GetFormID()) : std::format("{:08X}, {} wires rebuilt", ref->GetFormID(), rebuilt));
+                    continue;
+                }
+                // "ngvr.nudge name": a nudge, as the nudge wheel's button of that name does (Workshop.h Nudge: +x, -yaw, drop, step...).
+                if (constexpr std::string_view nudge = "ngvr.nudge "; cmd.starts_with(nudge)) {
+                    const auto name = config::trim(cmd.substr(nudge.size()));
+                    const auto said = workshop::Nudge(name);
+                    REX::INFO("debug: nudge {}: {}", name, said.empty() ? std::string("no such nudge") : said);
                     continue;
                 }
                 // "ngvr.pickup FormID": the player activates the nearest reference of that base form within 20 m, as a press of

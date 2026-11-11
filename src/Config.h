@@ -591,6 +591,13 @@ namespace ngvr
         float       hudDepth = 2.0f;       // metres ahead where the eyes' lines of sight to the overlay meet; 0 = infinitely far
         bool        markersOnOverlay = true;   // the HUD's floating quest markers projected so the overlay shows each over its target
         bool        questMarkersEnabled = true;      // [QuestMarkers] markers in the world, per eye, at their targets
+        bool        workshopNudge = false;   // [Workshop] bNudge: what's held stays where it is, moved and turned only by nudges
+        std::string workshopNudgeSteps = "1,5,10,25,50";      // [Workshop] sNudgeSteps: a move's lengths to choose from, in units
+        std::string workshopNudgeTurnSteps = "1,5,15,45,90";  // [Workshop] sNudgeTurnSteps: a turn's sizes to choose from, in degrees
+        int         workshopNudgeStep = 2;       // [Workshop] iNudgeStep: which of sNudgeSteps a move takes, from 0
+        int         workshopNudgeTurnStep = 2;   // [Workshop] iNudgeTurnStep: which of sNudgeTurnSteps a turn takes, from 0
+        std::string workshopNudgeFrame = "World";   // [Workshop] sNudgeFrame: which way X, Y and Z point: World, Player or Object
+        bool        workshopNudgeStopsSnaps = true;   // [Workshop] bNudgeStopsSnaps: ground, object and grid snap off while nudging
         bool        questMarkersHideGame = true;     // [QuestMarkers] and the HUD's flat floating ones left out
         std::string questMarkerTypes = "1,2,3";      // [QuestMarkers] the game's marker types drawn: 1 quest, 2 quest door, 3 your own
         float       questMarkerDegrees = 2.0f;       // [QuestMarkers] across, as the eye sees it

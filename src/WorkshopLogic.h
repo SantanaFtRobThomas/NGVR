@@ -5,8 +5,11 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -165,4 +168,96 @@ namespace ngvr::workshop
             outAlong = math::Length(along) > 0 ? math::Normalized(along) : a_along;
         }
     };
+
+    // ---- Nudge mode ([Workshop] bNudge, sNudgeSteps, sNudgeTurnSteps, sNudgeFrame; docs/BASE-BUILDING.md) ----
+
+    // A list of steps, comma separated, kept in the order given: each a positive number, with spaces round it allowed; anything else
+    // is left out. Nothing usable in it gives a_fallback.
+    inline std::vector<float> StepList(std::string_view a_list, const std::vector<float>& a_fallback)
+    {
+        std::vector<float> out;
+        std::size_t at = 0;
+        for (;;) {
+            const auto comma = a_list.find(',', at);
+            std::string item(a_list.substr(at, comma == std::string_view::npos ? std::string_view::npos : comma - at));
+            while (!item.empty() && (item.back() == ' ' || item.back() == '\t')) item.pop_back();
+            char* stop = nullptr;
+            const float v = std::strtof(item.c_str(), &stop);
+            if (!item.empty() && stop && *stop == 0 && std::isfinite(v) && v > 0) out.push_back(v);
+            if (comma == std::string_view::npos) break;
+            at = comma + 1;
+        }
+        return out.empty() ? a_fallback : out;
+    }
+
+    // The settings' own defaults, for a list with nothing usable in it.
+    inline constexpr std::string_view kNudgeStepsDefault = "1,5,10,25,50", kNudgeTurnStepsDefault = "1,5,15,45,90";
+
+    // The step a_index picks from a_list (StepList, with a_default's in its place if it has none), the last one past its end.
+    inline float NudgeStep(std::string_view a_list, std::string_view a_default, int a_index)
+    {
+        const auto steps = StepList(a_list, StepList(a_default, { 1.0f }));
+        return steps[static_cast<std::size_t>(std::clamp(a_index, 0, static_cast<int>(steps.size()) - 1))];
+    }
+
+    // The index after a_index in a_list, round to 0 after the last.
+    inline int NextNudgeStep(std::string_view a_list, std::string_view a_default, int a_index)
+    {
+        const int n = static_cast<int>(StepList(a_list, StepList(a_default, { 1.0f })).size());
+        return (std::clamp(a_index, 0, n - 1) + 1) % n;
+    }
+
+    // Which way a nudge's X, Y and Z point.
+    enum class NudgeFrame { World, Player, Object };
+    inline constexpr std::array<std::string_view, 3> kNudgeFrameNames{ "World", "Player", "Object" };
+    inline std::string_view NudgeFrameName(NudgeFrame a_frame) { return kNudgeFrameNames[static_cast<std::size_t>(a_frame)]; }
+    inline std::optional<NudgeFrame> NudgeFrameOf(std::string_view a_name)
+    {
+        for (std::size_t i = 0; i < kNudgeFrameNames.size(); ++i) {
+            const auto n = kNudgeFrameNames[i];
+            if (n.size() == a_name.size() && std::equal(n.begin(), n.end(), a_name.begin(), [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); }))
+                return static_cast<NudgeFrame>(i);
+        }
+        return std::nullopt;
+    }
+    inline NudgeFrame NextNudgeFrame(NudgeFrame a_frame) { return static_cast<NudgeFrame>((static_cast<int>(a_frame) + 1) % 3); }
+
+    // The way a nudge along a_axis (0 X, 1 Y, 2 Z) moves, a unit vector in the world. World: the world's own axes. Player: X to the right
+    // of the player's heading, Y along it. Object: the same about the held thing's yaw. Z is up in all three, as the game turns things
+    // about up only. Headings are the engine's: radians clockwise from north, the world's +Y, so a heading h faces (sin h, cos h, 0) and
+    // its right is (cos h, -sin h, 0).
+    inline math::Vec3 NudgeAxis(NudgeFrame a_frame, int a_axis, float a_playerHeading, float a_objectYaw)
+    {
+        if (a_axis == 2) return math::Vec3{ 0, 0, 1 };
+        if (a_frame == NudgeFrame::World) return a_axis == 0 ? math::Vec3{ 1, 0, 0 } : math::Vec3{ 0, 1, 0 };
+        const float h = a_frame == NudgeFrame::Player ? a_playerHeading : a_objectYaw;
+        return a_axis == 0 ? math::Vec3{ std::cos(h), -std::sin(h), 0 } : math::Vec3{ std::sin(h), std::cos(h), 0 };
+    }
+
+    // What a nudge asks: a move along an axis, a turn about one, a drop to the floor, or the next step, turn step or frame. Its name is
+    // what `ngvr.nudge` and the wheel use: +x -x +y -y +z -z, +pitch -pitch +roll -roll +yaw -yaw, drop, step, turnstep, frame.
+    struct NudgeAction
+    {
+        enum class Kind { Move, Turn, Drop, Step, TurnStep, Frame } kind = Kind::Move;
+        int axis = 0;   // Move: 0 X, 1 Y, 2 Z. Turn: 0 pitch (the angle's x), 1 roll (its y), 2 yaw (its z)
+        int sign = 1;
+    };
+    inline std::optional<NudgeAction> NudgeActionOf(std::string_view a_name)
+    {
+        std::string n(a_name);
+        for (auto& c : n) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (n == "drop") return NudgeAction{ NudgeAction::Kind::Drop };
+        if (n == "step") return NudgeAction{ NudgeAction::Kind::Step };
+        if (n == "turnstep") return NudgeAction{ NudgeAction::Kind::TurnStep };
+        if (n == "frame") return NudgeAction{ NudgeAction::Kind::Frame };
+        if (n.size() < 2 || (n[0] != '+' && n[0] != '-')) return std::nullopt;
+        const int sign = n[0] == '+' ? 1 : -1;
+        const auto rest = std::string_view(n).substr(1);
+        constexpr std::array<std::string_view, 3> moves{ "x", "y", "z" }, turns{ "pitch", "roll", "yaw" };
+        for (int i = 0; i < 3; ++i) {
+            if (rest == moves[static_cast<std::size_t>(i)]) return NudgeAction{ NudgeAction::Kind::Move, i, sign };
+            if (rest == turns[static_cast<std::size_t>(i)]) return NudgeAction{ NudgeAction::Kind::Turn, i, sign };
+        }
+        return std::nullopt;
+    }
 }

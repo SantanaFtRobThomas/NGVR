@@ -356,6 +356,45 @@ All in `[Workshop]`, each documented:
 7. A 0.4 s trigger on a held thing: does it fall into the move mode?
 8. The palette: a poke on each button flips its setting (the log) and doesn't move what's held.
 
+### Nudge mode's core: done (nudge1, nudge2)
+
+`[Workshop] bNudge` and its settings, `workshop::Nudge` (the nudges by name) and the console's `ngvr.nudge name` for tests. The wheel,
+the axes and the palette are still to build. How it works:
+- **Held, not pointed at:** the status isn't NoEditItem, and `CurrentPlacementItemData` is set for the item the game has. The status
+  alone isn't enough. After a put-down it stays Valid while the item handle follows what's pointed at, so nudge1 froze Codsworth.
+- **The freeze:** the first ContextData after that keeps its `lookPos`, `lookDir` and `zAngle`. Every later one gets them back, with
+  the nudges' offset added to `lookPos`.
+- **Where it stays:** the freeze's frame puts it where the game had it the frame before. With the drop skipped, it would sit at the
+  line's raw point instead; a placed wall jumped 46 units up in nudge1. The offset takes the difference.
+- **Yaw:** written to the game's turn (4797155) as its rotate writes it, plus the step, then fmod 2π. Calling the rotate is wrong
+  here: it also keeps its last step (0x1430f6f00), and the facing carries that too. In nudge1 three 5-degree calls turned the wall
+  20 degrees, and three back turned it 25.
+- **Pitch and roll:** `SetAngleOnReference` on the held reference, with z left as it is.
+- **Drop:** the solver's own drop, let run once; what it moved goes into the offset.
+- **Snaps:** with `bNudgeStopsSnaps`, ground, object and grid snap are off while nudging.
+
+nudge2 (`shots/work/nudge.sh`): a Wall selected with A at 24 s, the hand swung 30 degrees away at 25 s, nudges from 26 s, the trigger
+at 33 s.
+
+| Nudge | Asked | Measured |
+|---|---|---|
+| Select | stays where it stood | held at z 7818.2, its place before; the line's point was 7864.0 |
+| Hand swung away | doesn't move | no change logged until the first nudge |
+| +x, World, 10 | x +10 | x +10.0, z +0.4 |
+| +z, 10 | z +10 | z 7828.2 (+10.0 from where it stood) |
+| +yaw, 15 | facing +15 | 45.0 to 60.0; it turns about its own pivot, so x and y move under 1 unit |
+| +pitch, 15 | pitch 15 | 15.0 |
+| drop | down to the ground | z -7.5, to 7820.8: pitched, its low edge meets the ground higher |
+| frame, then +y, 10 | along the player's heading (45 degrees) | the axis (0.707 0.707 0); x and y +7.1 each |
+| step, then -x, 25 | 25 along the player's right | the axis (0.707 -0.707 0) |
+| -yaw, 15 | facing back to 45 | 45.0 |
+| Put down | kept | getangle x 15, z 45; getpos matches the last held place |
+| Codsworth walks under the pointer | not held | "not held"; nothing frozen |
+
+On the ground a sideways nudge also lifts it 0.4 to 1.5 units. The game seems to push it out of the ground; this wasn't read. In the
+air (nudge1) the same nudges moved it exactly. A thing built from the menu in nudge mode stays where it first shows, on the ground
+where the hand pointed.
+
 ### How big
 
 - **The palette is the most work,** because `Menu.cpp` assumes one menu.

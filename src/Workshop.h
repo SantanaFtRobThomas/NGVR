@@ -35,4 +35,11 @@ namespace ngvr::workshop
     // With fMoveSpeed: the left stick in the game's move mode, after the dead zone (Input.cpp), and whether LB (bOffGripRaises) is held:
     // Update moves what's held with the game's own steps at that speed.
     void SetMoveStick(float a_x, float a_y, bool a_up);
+    // [Workshop] bNudge is on and something's held: what's held stays where it was taken, moved only by nudges. From the last Update;
+    // any thread.
+    bool Nudging();
+    // One nudge, by its name (WorkshopLogic.h NudgeActionOf: +x -x +y -y +z -z, +pitch -pitch +roll -roll +yaw -yaw, drop, step,
+    // turnstep, frame). Step, turnstep and frame change their setting at once; the rest go to the next Update, which does them to
+    // what's held, if nudging. What was asked, for the log or a label ("+X 10", "25 units", "Player"); empty if no such nudge. Any thread.
+    std::string Nudge(std::string_view a_name);
 }

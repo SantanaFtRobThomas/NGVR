@@ -170,22 +170,77 @@ namespace ngvr::workshop
             return std::isfinite(d) && d > 0 ? d : 300.0f;
         }
 
-        RE::Workshop::ContextData* HookedContext(RE::Workshop::ContextData* a_this, RE::Actor* a_actor)
+        // ---- Nudge mode ([Workshop] bNudge and the rest; docs/BASE-BUILDING.md, "The off-hand palette and nudge mode") ----
+        //
+        // The solver holds the item at lookPos plus lookDir times the hold distance, plus the move mode's two offsets (re/text.asm
+        // 0x14037ed46 to 0x14037ee1c), before the drop and the snaps. So with the ContextData's line frozen where it was as the item was
+        // taken, the item stays put whatever the hand and head do, and lookPos moved by a nudge moves the item with it. zAngle, the
+        // player's heading, is frozen too, so turning yourself doesn't turn it. Yaw is the game's own rotate (its turn at 4797155 is added
+        // to the solver's facing); pitch and roll are the reference's angle x and y, which the hold and the game's put-down keep (tilt1,
+        // tilt2). The game puts it down as anything placed, wires and all. With bNudgeStopsSnaps the snaps are off while nudging, and the
+        // drop nudge lets the solver's own drop run once, its change kept in the offset.
+        struct NudgeState
         {
-            auto* out = g_contextCtor(a_this, a_actor);
+            bool          frozen = false;
+            bool          logged = false;   // the freeze is in the log
+            std::uint32_t ref = 0;          // what's held, by form ID: another is frozen anew
+            math::Vec3    from{}, along{}, offset{};
+            float         zAngle = 0;
+            math::Vec3    anchor{};               // where the game had it the frame before the freeze
+            bool          anchorSet = false;
+            bool          anchorPending = false;  // the freeze's frame: its drop puts it at the anchor, not the line's point
+        };
+        std::mutex                          g_nudgeMutex;
+        NudgeState                          g_nudge;        // under g_nudgeMutex
+        std::vector<workshop::NudgeAction>  g_nudgeQueue;   // under g_nudgeMutex: asked of Nudge, done by Update
+        std::atomic<bool>                   g_nudging{ false };     // bNudge with something held, as of the last Update
+        std::atomic<bool>                   g_dropAsked{ false };   // the drop nudge, for the solver's next drop
+        const std::int8_t*                  g_placeStatus = nullptr;   // the solver's status (4797145), on 1.11.240
+
+        // After the pointing hand's line: the frozen line, with the nudges' offset, in place of whatever it was.
+        void NudgeLine(RE::Workshop::ContextData& a_context)
+        {
+            if (!g_nudging) return;
+            std::scoped_lock l(g_nudgeMutex);
+            auto& n = g_nudge;
+            if (!n.frozen) {
+                n.frozen = true;
+                n.logged = false;
+                n.from = { a_context.lookPos.x, a_context.lookPos.y, a_context.lookPos.z };
+                n.along = { a_context.lookDir.x, a_context.lookDir.y, a_context.lookDir.z };
+                n.zAngle = a_context.zAngle;
+                n.offset = {};
+                n.anchorPending = n.anchorSet;
+                return;
+            }
+            a_context.lookPos = { n.from.x + n.offset.x, n.from.y + n.offset.y, n.from.z + n.offset.z };
+            a_context.lookDir = { n.along.x, n.along.y, n.along.z };
+            a_context.zAngle = n.zAngle;
+        }
+
+        // [Workshop] sPointer: the hand's line in place of the eye's.
+        void PointWithHand(RE::Workshop::ContextData& a_context)
+        {
             const int hand = GetSettings().workshopPointerHand;
-            if (hand < 0 || !g_inMode || !a_this || !a_actor || a_actor != RE::PlayerCharacter::GetSingleton()) return out;
             math::Vec3 from, along;
-            if (!hands::WorldPointing(hand, from, along)) return out;
+            if (hand < 0 || !hands::WorldPointing(hand, from, along)) return;
             if (const auto& s = GetSettings(); s.workshopSmoothSeconds > 0) {
                 std::scoped_lock l(g_smoothMutex);
                 g_smoother.Step(GetLatestFrame().serial, from, along, HoldDistance(), NowSeconds(), s.workshopSmoothSeconds, s.workshopSmoothResetUnits);
                 from = g_smoother.outFrom;
                 along = g_smoother.outAlong;
             }
-            a_this->lookPos = { from.x, from.y, from.z };
-            a_this->lookDir = { along.x, along.y, along.z };
+            a_context.lookPos = { from.x, from.y, from.z };
+            a_context.lookDir = { along.x, along.y, along.z };
             ++g_pointed;
+        }
+
+        RE::Workshop::ContextData* HookedContext(RE::Workshop::ContextData* a_this, RE::Actor* a_actor)
+        {
+            auto* out = g_contextCtor(a_this, a_actor);
+            if (!g_inMode || !a_this || !a_actor || a_actor != RE::PlayerCharacter::GetSingleton()) return out;
+            PointWithHand(*a_this);
+            NudgeLine(*a_this);
             return out;
         }
 
@@ -321,8 +376,42 @@ namespace ngvr::workshop
 
         bool HookedDropCast(void* a_query, RE::Workshop::PlacementItemData* a_data, RE::NiPoint3* a_out, bool a_flag)
         {
-            if (!GetSettings().workshopGroundSnap && g_inMode) { ++g_dropsSkipped; return false; }
-            return g_dropCast(a_query, a_data, a_out, a_flag);
+            const auto& s = GetSettings();
+            const bool nudging = g_nudging && g_inMode;
+            if (!g_inMode || (s.workshopGroundSnap && !(nudging && s.workshopNudgeStopsSnaps))) {
+                g_dropAsked = false;   // the game drops it every frame anyway
+                if (nudging) { std::scoped_lock l(g_nudgeMutex); g_nudge.anchorPending = false; }
+                return g_dropCast(a_query, a_data, a_out, a_flag);
+            }
+            if (nudging && a_out) {
+                // The freeze's frame: held where the game had it, not at the frozen line's point, which is where it would be before
+                // the drop (a placed wall jumped 46 units up in nudge1). The offset takes the difference, so it stays there.
+                std::unique_lock l(g_nudgeMutex);
+                if (auto& n = g_nudge; n.anchorPending) {
+                    const RE::NiPoint3 raw = *a_out;
+                    const math::Vec3 by{ n.anchor.x - raw.x, n.anchor.y - raw.y, n.anchor.z - raw.z };
+                    n.offset = { n.offset.x + by.x, n.offset.y + by.y, n.offset.z + by.z };
+                    n.anchorPending = false;
+                    *a_out = { n.anchor.x, n.anchor.y, n.anchor.z };
+                    l.unlock();
+                    if (s.workshopLog) REX::INFO("workshop: nudge: held where it was, ({:.1f} {:.1f} {:.1f}); the line's point was ({:.1f} {:.1f} {:.1f})", a_out->x, a_out->y, a_out->z, raw.x, raw.y, raw.z);
+                    ++g_dropsSkipped;
+                    return false;
+                }
+            }
+            if (!nudging || !a_out || !g_dropAsked.exchange(false)) { ++g_dropsSkipped; return false; }
+            // The drop nudge: the solver's own drop once, from where the frozen line holds it, and what it moved kept in the offset.
+            const RE::NiPoint3 before = *a_out;
+            const bool dropped = g_dropCast(a_query, a_data, a_out, a_flag);
+            const math::Vec3 by{ a_out->x - before.x, a_out->y - before.y, a_out->z - before.z };
+            {
+                std::scoped_lock l(g_nudgeMutex);
+                g_nudge.offset = { g_nudge.offset.x + by.x, g_nudge.offset.y + by.y, g_nudge.offset.z + by.z };
+            }
+            if (s.workshopLog)
+                REX::INFO("workshop: nudge: drop to the floor from ({:.1f} {:.1f} {:.1f}): {}, by ({:.1f} {:.1f} {:.1f})", before.x, before.y, before.z,
+                    dropped ? "dropped" : "the game says not dropped", by.x, by.y, by.z);
+            return dropped;
         }
 
         void InstallGroundSnap()
@@ -583,6 +672,114 @@ namespace ngvr::workshop
             s_snapped = snapped;
         }
 
+        // Nudge mode, each frame: whether something's held to nudge, a new one frozen anew, and the nudges asked since the last frame.
+        void UpdateNudge()
+        {
+            const auto& s = GetSettings();
+            static const bool known = REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 };
+            if (known && !g_placeStatus) g_placeStatus = REL::Relocation<const std::int8_t*>{ REL::ID{ 4797145 } }.get();
+            if (!known && s.workshopNudge) {
+                static bool s_warned = false;
+                if (!s_warned) REX::WARN("workshop: the placement status is only known for 1.11.240; [Workshop] bNudge does nothing");
+                s_warned = true;
+            }
+            // Held, not just pointed at. The item's handle is set while a placed thing is only pointed at, with the status NoEditItem; but
+            // after a put-down the status stays as it was (Valid, nudge1) while the handle follows what's pointed at, Codsworth included.
+            // So also: the solver's own item data (CurrentPlacementItemData, set by its Set as a thing is taken) is set, and for this one.
+            auto* data = RE::Workshop::GetCurrentPlacementItemData();
+            const auto* handle = RE::Workshop::GetPlacementItem();
+            const bool taken = g_inMode && g_placeStatus && *g_placeStatus != kNoEditItem && data && data->isSet && handle && data->placementItem == *handle;
+            const auto item = taken ? handle->get() : RE::NiPointer<RE::TESObjectREFR>{};
+            if (s.workshopLog) {
+                static int s_was = -1;
+                if (const int now = (data && data->isSet ? 1 : 0) + (handle && data && data->placementItem == *handle ? 2 : 0) + (taken ? 4 : 0); g_inMode && now != s_was) {
+                    REX::INFO("workshop: nudge: the solver's item data {}set, {} the pointed or held item; status {}: {}", now & 1 ? "" : "not ",
+                        now & 2 ? "for" : "not for", g_placeStatus ? *g_placeStatus : -1, taken ? "held" : "not held");
+                    s_was = now;
+                }
+            }
+            const bool on = s.workshopNudge && item;
+            std::vector<NudgeAction> asked;
+            NudgeState was;
+            {
+                std::scoped_lock l(g_nudgeMutex);
+                asked.swap(g_nudgeQueue);
+                if (g_nudge.frozen && (!on || g_nudge.ref != item->GetFormID())) {
+                    if (s.workshopLog) REX::INFO("workshop: nudge: {:08X} let go, the line no longer frozen ({})", g_nudge.ref, !on ? "nothing held or nudge mode off" : "another held");
+                    g_nudge = {};
+                }
+                if (on) g_nudge.ref = item->GetFormID();
+                if (on && !g_nudge.frozen) {
+                    g_nudge.anchor = { item->data.location.x, item->data.location.y, item->data.location.z };
+                    g_nudge.anchorSet = true;
+                }
+                if (g_nudge.frozen && !g_nudge.logged) { was = g_nudge; g_nudge.logged = true; }
+            }
+            g_nudging = on;
+            if (!on) {
+                g_dropAsked = false;
+                if (!asked.empty() && s.workshopLog) REX::INFO("workshop: nudge: {} nudges with {}; none done", asked.size(), s.workshopNudge ? "nothing held" : "nudge mode off");
+                return;
+            }
+            const auto& p = item->data.location;
+            const auto& a = item->data.angle;
+            if (was.frozen && s.workshopLog)
+                REX::INFO("workshop: nudge: {} ({:08X}) frozen at ({:.1f} {:.1f} {:.1f}) facing {:.1f}, pitch {:.1f}, roll {:.1f}; the line from ({:.1f} {:.1f} {:.1f}) along ({:.3f} {:.3f} {:.3f}), {:.0f} out",
+                    NameOf(item.get()), item->GetFormID(), p.x, p.y, p.z, math::Deg(a.z), math::Deg(a.x), math::Deg(a.y), was.from.x, was.from.y, was.from.z,
+                    was.along.x, was.along.y, was.along.z, HoldDistance());
+            // Where it is each time it moves or turns, so a nudge's effect is in the log the frame the solver shows it.
+            static RE::NiPoint3 s_at{}, s_angle{};
+            if (s.workshopLog && (p.GetDistance(s_at) > 0.05f || std::abs(math::WrapPi(a.x - s_angle.x)) + std::abs(math::WrapPi(a.y - s_angle.y)) + std::abs(math::WrapPi(a.z - s_angle.z)) > 0.001f))
+                REX::INFO("workshop: nudge: {:08X} at ({:.1f} {:.1f} {:.1f}), facing {:.1f}, pitch {:.1f}, roll {:.1f}", item->GetFormID(), p.x, p.y, p.z, math::Deg(a.z), math::Deg(a.x), math::Deg(a.y));
+            s_at = p;
+            s_angle = a;
+            const auto frame = NudgeFrameOf(s.workshopNudgeFrame).value_or(NudgeFrame::World);
+            for (const auto& n : asked) {
+                if (n.kind == NudgeAction::Kind::Move) {
+                    const float step = NudgeStep(s.workshopNudgeSteps, kNudgeStepsDefault, s.workshopNudgeStep) * static_cast<float>(n.sign);
+                    auto* player = RE::PlayerCharacter::GetSingleton();
+                    const auto axis = NudgeAxis(frame, n.axis, player ? player->data.angle.z : 0.0f, a.z);
+                    math::Vec3 offset;
+                    {
+                        std::scoped_lock l(g_nudgeMutex);
+                        auto& o = g_nudge.offset;
+                        o = { o.x + axis.x * step, o.y + axis.y * step, o.z + axis.z * step };
+                        offset = o;
+                    }
+                    if (s.workshopLog)
+                        REX::INFO("workshop: nudge: {:+.1f} along {} ({}: {:.3f} {:.3f} {:.3f}); the offset now ({:.1f} {:.1f} {:.1f})", step, "XYZ"[n.axis], NudgeFrameName(frame),
+                            axis.x, axis.y, axis.z, offset.x, offset.y, offset.z);
+                } else if (n.kind == NudgeAction::Kind::Turn) {
+                    const float degrees = NudgeStep(s.workshopNudgeTurnSteps, kNudgeTurnStepsDefault, s.workshopNudgeTurnStep);
+                    if (n.axis == 2) {
+                        // Yaw: the game's turn (4797155), which the solver adds to the facing, written as its rotate writes it: plus the
+                        // step, then fmod 2 pi and up into 0 to 2 pi (re/text.asm 0x1403a203b to 0x1403a205a); clockwise from above, as the
+                        // engine's heading goes. Not the rotate itself: it also keeps its last step (0x1430f6f00, 0x1403a2033), which the
+                        // facing carries too, so in nudge1 three calls of 5 degrees turned the wall 20 and three back turned it 25.
+                        auto* turn = REL::Relocation<float*>{ REL::ID{ 4797155 } }.get();
+                        const float before = *turn;
+                        float after = std::fmod(before + math::Rad(degrees) * static_cast<float>(n.sign), 2.0f * math::kPi);
+                        if (after < 0) after += 2.0f * math::kPi;
+                        *turn = after;
+                        if (s.workshopLog)
+                            REX::INFO("workshop: nudge: yaw {:+.1f}: the game's turn {:.1f} to {:.1f}", degrees * static_cast<float>(n.sign), math::Deg(before), math::Deg(after));
+                    } else {
+                        // Pitch and roll: the reference's own angle x and y, z left as the game has it.
+                        RE::NiPoint3 angle = a;
+                        float& which = n.axis == 0 ? angle.x : angle.y;
+                        which = math::WrapPi(which + math::Rad(degrees) * static_cast<float>(n.sign));
+                        item->SetAngleOnReference(angle);
+                        if (s.workshopLog)
+                            REX::INFO("workshop: nudge: {} {:+.1f}: pitch {:.1f}, roll {:.1f} asked; {:.1f} and {:.1f} after", n.axis == 0 ? "pitch" : "roll", degrees * static_cast<float>(n.sign),
+                                math::Deg(angle.x), math::Deg(angle.y), math::Deg(item->data.angle.x), math::Deg(item->data.angle.y));
+                    }
+                } else if (n.kind == NudgeAction::Kind::Drop) {
+                    g_dropAsked = true;
+                    if (s.workshopLog) REX::INFO("workshop: nudge: drop to the floor asked, for the solver's next drop");
+                }
+            }
+        }
+
         double g_lastBudget = -1;
         bool g_menuSeen = false;
         float g_lastCount[4]{ -1, -1, -1, -1 };
@@ -666,6 +863,42 @@ namespace ngvr::workshop
         return g_rotate && TurnSpeed(s.workshopRotateFine, s.workshopRotateSpeed, s.workshopRotateFineSpeed) > 0;
     }
 
+    bool Nudging() { return g_nudging; }
+
+    std::string Nudge(std::string_view a_name)
+    {
+        const auto action = NudgeActionOf(a_name);
+        if (!action) { REX::WARN("workshop: nudge: no nudge '{}'", a_name); return {}; }
+        const auto& s = GetSettings();
+        using Kind = NudgeAction::Kind;
+        // The step, turn step and frame are settings, changed at once, kept in NGVR.ini only by the menu's save.
+        if (action->kind == Kind::Step || action->kind == Kind::TurnStep) {
+            const bool move = action->kind == Kind::Step;
+            const auto& list = move ? s.workshopNudgeSteps : s.workshopNudgeTurnSteps;
+            const auto fallback = move ? kNudgeStepsDefault : kNudgeTurnStepsDefault;
+            const int next = NextNudgeStep(list, fallback, move ? s.workshopNudgeStep : s.workshopNudgeTurnStep);
+            ApplySetting("Workshop", move ? "iNudgeStep" : "iNudgeTurnStep", std::to_string(next));
+            const auto text = std::format("{} {}", NudgeStep(list, fallback, next), move ? "units" : "degrees");
+            if (s.workshopLog) REX::INFO("workshop: nudge: the {} now {}", move ? "step" : "turn step", text);
+            return text;
+        }
+        if (action->kind == Kind::Frame) {
+            const auto next = NudgeFrameName(NextNudgeFrame(NudgeFrameOf(s.workshopNudgeFrame).value_or(NudgeFrame::World)));
+            ApplySetting("Workshop", "sNudgeFrame", next);
+            if (s.workshopLog) REX::INFO("workshop: nudge: X, Y and Z now the {}'s", next);
+            return std::string(next);
+        }
+        {
+            std::scoped_lock l(g_nudgeMutex);
+            g_nudgeQueue.push_back(*action);
+        }
+        if (action->kind == Kind::Drop) return "drop";
+        if (action->kind == Kind::Move)
+            return std::format("{}{} {}", action->sign > 0 ? '+' : '-', "XYZ"[action->axis], NudgeStep(s.workshopNudgeSteps, kNudgeStepsDefault, s.workshopNudgeStep));
+        constexpr std::string_view turns[]{ "pitch", "roll", "yaw" };
+        return std::format("{}{} {}", action->sign > 0 ? '+' : '-', turns[action->axis], NudgeStep(s.workshopNudgeTurnSteps, kNudgeTurnStepsDefault, s.workshopNudgeTurnStep));
+    }
+
     void Update()
     {
         {
@@ -682,6 +915,9 @@ namespace ngvr::workshop
             const auto* handle = RE::Workshop::GetPlacementItem();
             g_holding = g_inMode && handle && handle->get();
         }
+        UpdateNudge();
+        // [Workshop] bNudgeStopsSnaps: grid and object snap off while nudging, as the drop is (HookedDropCast).
+        const bool snapsStopped = g_nudging && GetSettings().workshopNudgeStopsSnaps;
         // [Workshop] bGridSnap and bOutlines onto the game's own settings as each changes, kept out of Fallout4Prefs.ini. In 1.11.240
         // their values are at 0x142edf7c0 and 0x142edf148 (the Setting objects 8 bytes before), and the game reads them where it uses
         // them, so a change takes at once: grid snap in the placement solver (re/text.asm 0x140380ce1), the outline in seven places,
@@ -698,7 +934,7 @@ namespace ngvr::workshop
                 a_was = static_cast<int>(a_value);
                 REX::INFO("workshop: {} {}, was {} (the setting at {:#x})", a_name, a_value ? 1 : 0, was ? 1 : 0, reinterpret_cast<std::uintptr_t>(setting));
             };
-            set("bWorkshopEnableGridBasedSnapping:Workshop", GetSettings().workshopGridSnap, s_grid);
+            set("bWorkshopEnableGridBasedSnapping:Workshop", GetSettings().workshopGridSnap && !snapsStopped, s_grid);
             set("bWorkshopShaderOutlineByDefault:Workshop", GetSettings().workshopOutlines, s_outlines);
         }
         // [Workshop] bObjectSnap through uWorkshopSnapTargetOnlyThreshold:Workshop (75 by default, at 0x142edf070 in 1.11.240). The
@@ -708,7 +944,7 @@ namespace ngvr::workshop
         {
             static int s_objectSnap = -1;
             static std::uint32_t s_threshold = 0;
-            const bool on = GetSettings().workshopObjectSnap;
+            const bool on = GetSettings().workshopObjectSnap && !snapsStopped;
             if (s_objectSnap != -2 && s_objectSnap != static_cast<int>(on)) {
                 auto* setting = RE::GetINISetting("uWorkshopSnapTargetOnlyThreshold:Workshop");
                 if (!setting || setting->GetType() != RE::Setting::SETTING_TYPE::kUInt) {

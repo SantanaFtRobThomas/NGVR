@@ -103,6 +103,59 @@ int main()
         m.Step(32, o, ahead, 300, 1.0, 0.1f, 6);   // after a clear, even the same frame counts
         CHECK(m.samples.size() == 1 && m.outAlong.y == 1);
     }
+    {   // Nudge steps: the list in its own order, spaces allowed, the bad ones left out, the fallback for nothing usable.
+        const std::vector<float> fallback{ 1, 5, 10, 25, 50 };
+        const auto steps = StepList(" 1, 5 ,10,25,50", fallback);
+        CHECK(steps.size() == 5 && steps[0] == 1 && steps[2] == 10 && steps[4] == 50);
+        const auto mixed = StepList("2.5,abc,-3,0,,7", fallback);
+        CHECK(mixed.size() == 2 && mixed[0] == 2.5f && mixed[1] == 7);
+        CHECK(StepList("", fallback) == fallback);
+        CHECK(StepList("x,-1", fallback) == fallback);
+        CHECK(StepList("90,15", fallback)[0] == 90);   // not sorted
+        CHECK(NudgeStep("1,5,10,25,50", kNudgeStepsDefault, 2) == 10);
+        CHECK(NudgeStep("1,5,10", kNudgeStepsDefault, 9) == 10);   // the last past the end
+        CHECK(NudgeStep("1,5,10", kNudgeStepsDefault, -3) == 1);
+        CHECK(NudgeStep("junk", kNudgeTurnStepsDefault, 4) == 90);   // the default list in its place
+        CHECK(NextNudgeStep("1,5,10", kNudgeStepsDefault, 1) == 2);
+        CHECK(NextNudgeStep("1,5,10", kNudgeStepsDefault, 2) == 0);
+        CHECK(NextNudgeStep("1,5,10", kNudgeStepsDefault, 7) == 0);   // past the end counts as the last
+    }
+    {   // Nudge frames: by name in any case, and round in order.
+        CHECK(NudgeFrameOf("world") == NudgeFrame::World && NudgeFrameOf("PLAYER") == NudgeFrame::Player && NudgeFrameOf("Object") == NudgeFrame::Object);
+        CHECK(!NudgeFrameOf("room") && !NudgeFrameOf(""));
+        CHECK(NextNudgeFrame(NudgeFrame::World) == NudgeFrame::Player && NextNudgeFrame(NudgeFrame::Object) == NudgeFrame::World);
+        CHECK(NudgeFrameName(NudgeFrame::Player) == "Player");
+    }
+    {   // Nudge axes. World: its own. Player and Object: X right of the heading, Y along it; headings clockwise from north (+Y).
+        using ngvr::math::Vec3;
+        const auto near = [](Vec3 a, Vec3 b) { return std::fabs(a.x - b.x) < 1e-5f && std::fabs(a.y - b.y) < 1e-5f && std::fabs(a.z - b.z) < 1e-5f; };
+        const float east = ngvr::math::kPi / 2;
+        CHECK(near(NudgeAxis(NudgeFrame::World, 0, east, 0), Vec3{ 1, 0, 0 }));
+        CHECK(near(NudgeAxis(NudgeFrame::World, 1, east, 0), Vec3{ 0, 1, 0 }));
+        CHECK(near(NudgeAxis(NudgeFrame::Player, 1, 0, east), Vec3{ 0, 1, 0 }));    // facing north: Y is north
+        CHECK(near(NudgeAxis(NudgeFrame::Player, 0, 0, east), Vec3{ 1, 0, 0 }));    // and X is east
+        CHECK(near(NudgeAxis(NudgeFrame::Player, 1, east, 0), Vec3{ 1, 0, 0 }));    // facing east: Y is east
+        CHECK(near(NudgeAxis(NudgeFrame::Player, 0, east, 0), Vec3{ 0, -1, 0 }));   // and X is south
+        CHECK(near(NudgeAxis(NudgeFrame::Object, 1, 0, east), Vec3{ 1, 0, 0 }));    // the object's yaw, not the player's
+        for (const auto f : { NudgeFrame::World, NudgeFrame::Player, NudgeFrame::Object }) CHECK(near(NudgeAxis(f, 2, 1.0f, 2.0f), Vec3{ 0, 0, 1 }));
+        const float h = 0.7f;   // X and Y stay square to each other and level
+        const auto x = NudgeAxis(NudgeFrame::Player, 0, h, 0), y = NudgeAxis(NudgeFrame::Player, 1, h, 0);
+        CHECK(std::fabs(x.x * y.x + x.y * y.y) < 1e-6f && std::fabs(ngvr::math::Length(x) - 1) < 1e-6f && x.z == 0);
+    }
+    {   // Nudge actions by name.
+        using K = NudgeAction::Kind;
+        const auto px = NudgeActionOf("+x");
+        CHECK(px && px->kind == K::Move && px->axis == 0 && px->sign == 1);
+        const auto mz = NudgeActionOf("-Z");
+        CHECK(mz && mz->kind == K::Move && mz->axis == 2 && mz->sign == -1);
+        const auto roll = NudgeActionOf("-roll");
+        CHECK(roll && roll->kind == K::Turn && roll->axis == 1 && roll->sign == -1);
+        const auto yaw = NudgeActionOf("+yaw");
+        CHECK(yaw && yaw->kind == K::Turn && yaw->axis == 2);
+        CHECK(NudgeActionOf("drop")->kind == K::Drop && NudgeActionOf("Frame")->kind == K::Frame);
+        CHECK(NudgeActionOf("step")->kind == K::Step && NudgeActionOf("turnstep")->kind == K::TurnStep);
+        CHECK(!NudgeActionOf("x") && !NudgeActionOf("+w") && !NudgeActionOf("") && !NudgeActionOf("+"));
+    }
     std::printf("WorkshopTests passed\n");
     return 0;
 }
