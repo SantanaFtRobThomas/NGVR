@@ -11,6 +11,8 @@ struct ID3D11DeviceContext;
 struct ID3D11Texture2D;
 struct ID3D11DepthStencilView;
 
+#include "BorrowLogic.h"
+
 namespace ngvr::borrow
 {
     // An eye's camera, from the renderer's cache: the view-projection without the camera's position, the projection, and the position.
@@ -28,6 +30,11 @@ namespace ngvr::borrow
         // The first person was drawn with the world's depth ([Stereo] bFirstPersonInWorld), not under fBorrowFirstPersonDepth: then the
         // left eye's pixels nearer than fBorrowNearMetres count as it.
         bool firstInWorld = false;
+        // [Stereo] bBorrowEdgeParts: the hands, forearms and what's held, as balls where they're drawn, and the right eye's first-person
+        // camera they're drawn from. None without the setting.
+        const Ball* parts = nullptr;
+        int         partCount = 0;
+        EyeView     view;
     };
 
     bool Init(ID3D11Device* a_device);   // compiles the shaders; false (and logs) if it can't
@@ -46,10 +53,11 @@ namespace ngvr::borrow
     // The depth the right eye borrowed at each pixel, R32 float, 2 where it drew for itself; null before the first mask. For the log.
     ID3D11Texture2D* BorrowedDepth();
     // The first person's zone in the last mask: what was added to the left eye's first person's leftmost and rightmost columns, and how
-    // many rows either side it was widened by.
+    // many rows either side it was widened by; and the rows bBorrowEdgeParts kept the strip past the edge in, the first after the last for none.
     struct ZoneInfo
     {
         int left = 0, right = 0, rows = 0;
+        int edgeFirst = 1, edgeLast = 0;
     };
     ZoneInfo LastZone();
 }

@@ -140,4 +140,84 @@ namespace ngvr::borrow
         z.rows = static_cast<int>(std::ceil(std::max(std::fabs(nearShift.y), std::fabs(farShift.y)) - 0.01)) + a_margin;   // the float matrices' rounding isn't a row
         return z;
     }
+
+    // [Stereo] bBorrowEdgeParts. The left eye can't say where the right eye's first person is past the left eye's right edge: a blade held
+    // up and out to the right is seen there by the right eye alone, in rows the left eye's first person never reaches. So the parts are
+    // found where they're drawn, as balls, and put through the right eye.
+    struct EyeView
+    {
+        double at[3]{}, forward[3]{ 0, 1, 0 }, up[3]{ 0, 0, 1 }, right[3]{ 1, 0, 0 };
+        double left = -1, rightTan = 1, top = 1, bottom = -1;   // the frustum's tangents
+    };
+    struct Ball
+    {
+        double c[3]{};
+        double r = 0;
+    };
+    struct RowSpan
+    {
+        int first = 1, last = 0;   // none: the first after the last
+        bool Any() const { return first <= last; }
+    };
+
+    // The rows of an a_width by a_height eye that any ball's picture spans, a_rowsEither more either side, counting only the balls whose
+    // picture reaches column a_fromColumn or further right. A ball's picture is bounded, not traced: its tangents can't go past the
+    // nearest and furthest of it. What's nearer the eye than a_nearest, the near plane, isn't drawn, so a ball reaching past it counts
+    // from there: an elbow beside the head, behind the eye, is no part of the picture.
+    inline RowSpan EdgeRows(const Ball* a_balls, int a_count, const EyeView& a_eye, int a_width, int a_height, int a_fromColumn, int a_rowsEither,
+        double a_nearest = 1.0)
+    {
+        RowSpan span;
+        if (a_width <= 0 || a_height <= 0 || a_eye.rightTan <= a_eye.left || a_eye.top <= a_eye.bottom) return span;
+        auto dot = [](const double* a, const double* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+        for (int i = 0; i < a_count; ++i) {
+            const Ball& b = a_balls[i];
+            if (!(b.r >= 0)) continue;
+            const double d[3]{ b.c[0] - a_eye.at[0], b.c[1] - a_eye.at[1], b.c[2] - a_eye.at[2] };
+            const double x = dot(d, a_eye.right), y = dot(d, a_eye.up), z = dot(d, a_eye.forward), r = b.r;
+            if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) continue;
+            if (z + r < a_nearest) continue;   // all of it nearer than the near plane, or behind the eye
+            const double zNear = std::max(z - r, a_nearest), zFar = z + r;
+            const double xMost = (x + r) / (x + r > 0 ? zNear : zFar);
+            const double yMost = (y + r) / (y + r > 0 ? zNear : zFar);
+            const double yLeast = (y - r) / (y - r < 0 ? zNear : zFar);
+            const double column = (xMost - a_eye.left) / (a_eye.rightTan - a_eye.left) * a_width;
+            if (column < a_fromColumn) continue;
+            const double span_ = a_eye.top - a_eye.bottom;
+            const double top = (a_eye.top - yMost) / span_ * a_height, bottom = (a_eye.top - yLeast) / span_ * a_height;
+            if (bottom < 0 || top > a_height) continue;
+            const int first = std::max(0, static_cast<int>(std::floor(top)) - a_rowsEither);
+            const int last = std::min(a_height - 1, static_cast<int>(std::ceil(bottom)) + a_rowsEither);
+            if (!span.Any()) span = { first, last };
+            else { span.first = std::min(span.first, first); span.last = std::max(span.last, last); }
+        }
+        return span;
+    }
+
+    // A box, from a_lo to a_hi on its own frame, as balls that hold all of it: cut along its longest side into pieces no longer than
+    // its second longest, at most a_most, each piece's ball round its corners. A blade's ball is then about its width, where one ball
+    // round it all would be half its length. The count made.
+    inline int BoxBalls(const double a_lo[3], const double a_hi[3], Ball* a_out, int a_most)
+    {
+        if (a_most <= 0) return 0;
+        double size[3]{};
+        for (int i = 0; i < 3; ++i) { size[i] = a_hi[i] - a_lo[i]; if (!(size[i] >= 0)) return 0; }
+        int longest = 0;
+        for (int i = 1; i < 3; ++i) if (size[i] > size[longest]) longest = i;
+        double second = 0;
+        for (int i = 0; i < 3; ++i) if (i != longest) second = std::max(second, size[i]);
+        int n = second > 0 ? static_cast<int>(std::ceil(size[longest] / second - 1e-9)) : a_most;
+        n = std::clamp(n, 1, a_most);
+        const double piece = size[longest] / n;
+        double half[3]{ size[0] / 2, size[1] / 2, size[2] / 2 };
+        half[longest] = piece / 2;
+        const double r = std::sqrt(half[0] * half[0] + half[1] * half[1] + half[2] * half[2]);
+        for (int k = 0; k < n; ++k) {
+            Ball& b = a_out[k];
+            for (int i = 0; i < 3; ++i) b.c[i] = (a_lo[i] + a_hi[i]) / 2;
+            b.c[longest] = a_lo[longest] + piece * (k + 0.5);
+            b.r = r;
+        }
+        return n;
+    }
 }

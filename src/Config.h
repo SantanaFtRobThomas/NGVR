@@ -78,6 +78,7 @@ namespace ngvr
         float       borrowNearMetres = 1.5f;          // [Stereo] with bFirstPersonInWorld, what's nearer than this counts as the first person
         int         borrowMargin = 16;     // [Stereo] pixels added round the first person's zone
         bool        borrowEdgeZone = false; // [Stereo] where the left eye's first person leaves by its right edge, the rows below keep the strip past it for the right eye
+        bool        borrowEdgeParts = false; // [Stereo] the rows where the right eye's own hands, forearms and what's held reach past the left eye's right edge keep that strip too
         bool        borrowMotionFix = true; // [Stereo] the borrowed pixels' motion vectors corrected from the left eye's to the right eye's
         int         borrowCrackWidth = 1;  // [Stereo] gaps this many pixels wide between borrowed pixels on one surface are borrowed too
         bool        borrowHighlight = false;   // [Stereo] the right eye's borrowed pixels get the left eye's VATS and workshop highlight mask

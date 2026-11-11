@@ -139,6 +139,7 @@ namespace ngvr
             s.borrowNearMetres = std::clamp(r.getFloat("Stereo", "fBorrowNearMetres", s.borrowNearMetres), 0.1f, 100.0f);
             s.borrowMargin = std::clamp(r.getInt("Stereo", "iBorrowMargin", s.borrowMargin), 0, 512);
             s.borrowEdgeZone = r.getBool("Stereo", "bBorrowEdgeZone", s.borrowEdgeZone);
+            s.borrowEdgeParts = r.getBool("Stereo", "bBorrowEdgeParts", s.borrowEdgeParts);
             s.borrowCrackWidth = std::clamp(r.getInt("Stereo", "iBorrowCrackWidth", s.borrowCrackWidth), 0, 4);
             s.borrowHighlight = r.getBool("Stereo", "bBorrowHighlight", s.borrowHighlight);
             s.borrowHighlightTarget = std::clamp(r.getInt("Stereo", "iBorrowHighlightTarget", s.borrowHighlightTarget), -1, 100);

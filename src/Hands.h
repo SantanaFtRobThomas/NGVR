@@ -68,6 +68,10 @@ namespace ngvr::hands
     // Where what's in the right hand is in the world, from the controllers as they are now. Any thread. False if nothing's out.
     bool WorldWeapon(Xform& a_out, WeaponLine& a_line);
 
+    // [Stereo] bBorrowEdgeParts: the box round every point of what's in the hand, on the weapon node's own frame. False if it hasn't been
+    // measured, or the setting's off. Any thread.
+    bool HeldBox(math::Vec3& a_lo, math::Vec3& a_hi);
+
     // Where the weapon's node was last drawn, in the world, for logs. False if nothing's drawn. Any thread.
     bool DrawnWeaponAt(math::Vec3& a_out);
 

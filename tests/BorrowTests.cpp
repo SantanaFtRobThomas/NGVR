@@ -118,6 +118,98 @@ int main()
         CHECK(zone.left < zone.right && zone.rows == 16);
     }
 
+    // bBorrowEdgeParts: the rows a ball spans in an eye looking along +y with z up, tangents 1 either way, 1000 by 2000 pixels.
+    {
+        EyeView eye;   // at the origin, forward +y, up +z, right +x
+        const int ew = 1000, eh = 2000;
+        // A ball dead ahead, 10 out, radius 1: tangents within 1/9 either way, rows 1000 -+ 111.1, columns up to 555.6.
+        Ball ahead{ { 0, 10, 0 }, 1 };
+        RowSpan s = EdgeRows(&ahead, 1, eye, ew, eh, 500, 0);
+        CHECK(s.Any() && s.first == static_cast<int>(std::floor(1000 - 1000.0 / 9)) && s.last == static_cast<int>(std::ceil(1000 + 1000.0 / 9)));
+        // Its picture doesn't reach column 600, so nothing; with 5 rows either side it's 5 wider.
+        CHECK(!EdgeRows(&ahead, 1, eye, ew, eh, 600, 0).Any());
+        RowSpan wide = EdgeRows(&ahead, 1, eye, ew, eh, 500, 5);
+        CHECK(wide.first == s.first - 5 && wide.last == s.last + 5);
+        // The picture's bound holds every point of the ball: sample its surface and check each lands inside.
+        Ball off{ { 6, 9, 4 }, 2.5 };
+        RowSpan o = EdgeRows(&off, 1, eye, ew, eh, 0, 0);
+        CHECK(o.Any());
+        for (int i = 0; i < 64; ++i)
+            for (int j = 0; j <= 32; ++j) {
+                const double th = 6.283185307179586 * i / 64, ph = 3.141592653589793 * j / 32;
+                const double p[3]{ off.c[0] + off.r * std::sin(ph) * std::cos(th), off.c[1] + off.r * std::sin(ph) * std::sin(th), off.c[2] + off.r * std::cos(ph) };
+                const double row = (1 - p[2] / p[1]) / 2 * eh;
+                CHECK(row >= o.first - 1e-9 && row <= o.last + 1e-9);
+            }
+        // Two balls: the union of their rows. One left of column 900 counts for nothing.
+        Ball two[2]{ { { 9, 10, 5 }, 1 }, { { -3, 10, -5 }, 1 } };
+        RowSpan u = EdgeRows(two, 2, eye, ew, eh, 900, 0);
+        RowSpan first = EdgeRows(&two[0], 1, eye, ew, eh, 900, 0);
+        CHECK(u.Any() && u.first == first.first && u.last == first.last);
+        RowSpan both = EdgeRows(two, 2, eye, ew, eh, 0, 0);
+        CHECK(both.first == first.first && both.last == EdgeRows(&two[1], 1, eye, ew, eh, 0, 0).last);
+        // Above the view: nothing. Over the near plane at the eye's height and right of it: from the near plane out it spans every row.
+        Ball above{ { 0, 10, 30 }, 1 };
+        CHECK(!EdgeRows(&above, 1, eye, ew, eh, 0, 0).Any());
+        Ball beside{ { 3, 0.5, 0 }, 2 };
+        RowSpan all = EdgeRows(&beside, 1, eye, ew, eh, 900, 0);
+        CHECK(all.first == 0 && all.last == eh - 1);
+        // Behind the eye, or nearer than the near plane all through: nothing. Over the near plane but well below the eye, an elbow: nothing,
+        // as what of it is past the near plane is below the view. Left of the eye, over the near plane: it doesn't reach column 500.
+        Ball behind{ { 3, -10, 0 }, 2 }, tooNear{ { 3, 0.2, 0 }, 0.5 }, elbow{ { 3, 0.5, -10 }, 2 }, leftOf{ { -5, 0.5, 0 }, 2 };
+        CHECK(!EdgeRows(&behind, 1, eye, ew, eh, 0, 0).Any() && !EdgeRows(&tooNear, 1, eye, ew, eh, 0, 0).Any());
+        CHECK(!EdgeRows(&elbow, 1, eye, ew, eh, 0, 0).Any() && !EdgeRows(&leftOf, 1, eye, ew, eh, 500, 0).Any());
+        // A ball over the near plane: every point of it past the plane lands inside its rows.
+        Ball cut{ { 2, 1.5, -3 }, 2.5 };
+        RowSpan c = EdgeRows(&cut, 1, eye, ew, eh, 0, 0);
+        CHECK(c.Any());
+        for (int i = 0; i < 64; ++i)
+            for (int j = 0; j <= 32; ++j)
+                for (double f : { 0.25, 0.5, 0.75, 1.0 }) {
+                    const double th = 6.283185307179586 * i / 64, ph = 3.141592653589793 * j / 32;
+                    const double p[3]{ cut.c[0] + f * cut.r * std::sin(ph) * std::cos(th), cut.c[1] + f * cut.r * std::sin(ph) * std::sin(th), cut.c[2] + f * cut.r * std::cos(ph) };
+                    if (p[1] < 1.0) continue;
+                    const double row = (1 - p[2] / p[1]) / 2 * eh;
+                    if (row < 0 || row > eh) continue;
+                    CHECK(row >= c.first - 1e-9 && row <= c.last + 1 + 1e-9);
+                }
+        // A turned eye: the same ball moved with it lands on the same rows.
+        EyeView turned;
+        turned.at[0] = 100; turned.at[1] = -50; turned.at[2] = 20;
+        turned.forward[0] = 1; turned.forward[1] = 0; turned.right[0] = 0; turned.right[1] = -1;
+        Ball moved{ { 100 + 10, -50 - 0, 20 + 0 }, 1 };
+        RowSpan t = EdgeRows(&moved, 1, turned, ew, eh, 500, 0);
+        CHECK(t.first == s.first && t.last == s.last);
+    }
+
+    // BoxBalls: a blade 60 long, 6 wide and 1 thick is ten balls along it, each holding its tenth; a cube is one; none past a_most.
+    {
+        const double lo[3]{ -3, 0, -0.5 }, hi[3]{ 3, 60, 0.5 };
+        Ball balls[16];
+        const int n = BoxBalls(lo, hi, balls, 16);
+        CHECK(n == 10);
+        for (int k = 0; k < n; ++k) {
+            CHECK(Near(balls[k].c[0], 0) && Near(balls[k].c[1], 3 + 6 * k) && Near(balls[k].c[2], 0));
+            CHECK(Near(balls[k].r, std::sqrt(9 + 9 + 0.25)));
+        }
+        // Every point of the box is in a ball.
+        for (double x : { -3.0, 0.0, 3.0 })
+            for (double y : { 0.0, 7.3, 29.9, 60.0 })
+                for (double z : { -0.5, 0.5 }) {
+                    bool in = false;
+                    for (int k = 0; k < n; ++k) {
+                        const double d = std::sqrt((x - balls[k].c[0]) * (x - balls[k].c[0]) + (y - balls[k].c[1]) * (y - balls[k].c[1]) + (z - balls[k].c[2]) * (z - balls[k].c[2]));
+                        in = in || d <= balls[k].r + 1e-9;
+                    }
+                    CHECK(in);
+                }
+        CHECK(BoxBalls(lo, hi, balls, 4) == 4 && Near(balls[3].c[1], 52.5) && Near(balls[0].r, std::sqrt(9 + 7.5 * 7.5 + 0.25)));
+        const double clo[3]{ 0, 0, 0 }, chi[3]{ 2, 2, 2 };
+        CHECK(BoxBalls(clo, chi, balls, 16) == 1 && Near(balls[0].r, std::sqrt(3.0)) && Near(balls[0].c[0], 1));
+        const double bad[3]{ 1, 1, 1 };
+        CHECK(BoxBalls(chi, bad, balls, 16) == 0 && BoxBalls(lo, hi, balls, 0) == 0);
+    }
+
     std::printf("BorrowTests: all passed\n");
     return 0;
 }

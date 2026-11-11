@@ -25,6 +25,7 @@ cbuffer Borrow : register(b0)
     float4 cl0, cl1, cl2, cl3;   // the same for the left eye
     float4 pl0, pl1, pl2, pl3;
     float4 motionFix;            // x: 1 to correct the left eye's motion vectors for the right eye
+    int4   edge;                 // x, y: the first and last row in which the right eye's own first person reaches past the left eye's right edge
 };
 
 Texture2D<float>  leftDepth  : register(t0);
@@ -80,6 +81,10 @@ void CSZone(uint3 id : SV_DispatchThreadID)
             if (rows[r * 2] != 0xffffffff && rows[r * 2 + 1] == 0) { top = r; break; }
         if (y >= top - zone.z) { lo = min(lo, w - 1); hi = max(hi, w - 1); }
     }
+    // [Stereo] bBorrowEdgeParts. The same strip in the rows where the right eye's own hands, forearms or what's held reach it, found from
+    // where they're drawn: a blade held up and out to the right goes past the left eye's edge in rows the left eye's first person doesn't
+    // reach, and was cut off there in the right eye by the left eye's world.
+    if (y >= edge.x && y <= edge.y) { lo = min(lo, w - 1); hi = max(hi, w - 1); }
     bool any = hi >= 0;
     zoneOut[y * 2] = any ? lo + zone.x : 1;        // none: the first after the last
     zoneOut[y * 2 + 1] = any ? hi + zone.y : 0;
@@ -190,6 +195,7 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
             float projR[4];
             float nowR[16], thenR[16], nowL[16], thenL[16];
             float motionFix[4];
+            int   edge[4];
         };
         static_assert(sizeof(Constants) % 16 == 0);
 
@@ -623,6 +629,23 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         }
         c.opts[0] = firstDepth; c.opts[1] = s.borrowCrackTolerance; c.opts[2] = 0.6f; c.opts[3] = static_cast<float>(s.borrowCrackWidth);
         c.zone[0] = zone.left; c.zone[1] = zone.right; c.zone[2] = zone.rows; c.zone[3] = s.borrowEdgeZone ? 1 : 0;
+        // [Stereo] bBorrowEdgeParts: the rows where the parts reach the strip the right eye sees past the left eye's right edge.
+        const RowSpan edge = s.borrowEdgeParts && a_right.parts
+            ? EdgeRows(a_right.parts, a_right.partCount, a_right.view, static_cast<int>(g_w), static_cast<int>(g_h), static_cast<int>(g_w) - 1 + zone.left, zone.rows)
+            : RowSpan{};
+        c.edge[0] = edge.first; c.edge[1] = edge.last;
+        static int s_edgeLogged = 0;
+        if (s.borrowEdgeParts && a_right.partCount > 0 && s_edgeLogged < 3) {
+            ++s_edgeLogged;
+            const auto& v = a_right.view;
+            std::string balls;
+            for (int i = 0; i < a_right.partCount; ++i)
+                balls += std::format(" ({:.1f} {:.1f} {:.1f} r {:.1f})", a_right.parts[i].c[0], a_right.parts[i].c[1], a_right.parts[i].c[2], a_right.parts[i].r);
+            REX::INFO("borrow: edge parts: {} from the eye at ({:.1f} {:.1f} {:.1f}) looking ({:.2f} {:.2f} {:.2f}), tangents {:.3f} {:.3f} {:.3f} {:.3f}; strip from column {}; rows {} to {};{}",
+                a_right.partCount, v.at[0], v.at[1], v.at[2], v.forward[0], v.forward[1], v.forward[2], v.left, v.rightTan, v.top, v.bottom,
+                static_cast<int>(g_w) - 1 + zone.left, edge.first, edge.last, balls);
+        }
+        g_zoneInfo.edgeFirst = edge.first; g_zoneInfo.edgeLast = edge.last;
         c.projR[0] = a_right.proj[10]; c.projR[1] = a_right.proj[14]; c.projR[2] = a_right.proj[11];
         // [Stereo] bBorrowMotionFix: from the right eye's clip space to each eye's now and a frame ago, as the motion vectors are made.
         if (s.borrowMotionFix && g_leftHistory && a_right.current && a_right.previous && a_right.posNow && a_right.posThen) {

@@ -188,6 +188,8 @@ namespace ngvr::hands
         std::atomic<bool> g_bipodOwnsClick{ false };   // the barrel rests on something or it's latched: the gun hand's lone stick click is the bipod's
         std::atomic<int>  g_bipodClicks{ 0 };      // those clicks, from Input.cpp's poll, as each starts
         WeaponLine        g_weaponLine;            // under g_gripMutex: what's in the right hand, as a line on the frame WorldWeapon gives
+        m::Vec3           g_heldLo, g_heldHi;      // under g_gripMutex: [Stereo] bBorrowEdgeParts, the box round what's held on the weapon node's frame
+        bool              g_heldBoxed = false;
         m::Vec3           g_drawnWeaponAt;         // under g_gripMutex: DrawnWeaponAt
         bool              g_drawnWeaponKnown = false;
         std::atomic<bool> g_swungDrawn{ false };
@@ -2315,6 +2317,7 @@ namespace ngvr::hands
             std::scoped_lock l(g_gripMutex);
             g_weaponLine.any = false;
             ++g_weaponLine.serial;
+            g_heldBoxed = false;
         }
         if (held && weaponNode && s_lineIn > 0 && --s_lineIn == 0) {
             WeaponLine line;
@@ -2344,6 +2347,26 @@ namespace ngvr::hands
                 g_weaponLine = line;
                 REX::INFO("hands: what's in the hand is a line from ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f}), {:.1f} long; {} meshes read for its shape", line.a.x, line.a.y,
                     line.a.z, line.b.x, line.b.y, line.b.z, m::Length(m::Sub(line.b, line.a)), parts->size());
+            }
+            // [Stereo] bBorrowEdgeParts: the box round every point of what's held, on the weapon node's own frame, so the borrow can find
+            // where it's drawn more closely than its bound's ball says.
+            if (s.borrowEdgeParts) {
+                std::vector<std::vector<m::Vec3>> points;
+                partsOf(partsOf, held, weaponNode, Xform{}, points, 0);
+                m::Vec3 lo{ 1e9f, 1e9f, 1e9f }, hi{ -1e9f, -1e9f, -1e9f };
+                std::size_t count = 0;
+                for (const auto& part : points)
+                    for (const auto& p : part) {
+                        lo = { std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z) };
+                        hi = { std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z) };
+                        ++count;
+                    }
+                std::scoped_lock l(g_gripMutex);
+                g_heldBoxed = count > 0;
+                g_heldLo = lo;
+                g_heldHi = hi;
+                REX::INFO("hands: what's held is in a box from ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f}) on the weapon node, from {} points of {} meshes", lo.x, lo.y, lo.z,
+                    hi.x, hi.y, hi.z, count, points.size());
             }
         }
 
@@ -2625,6 +2648,14 @@ namespace ngvr::hands
         }
         a_out.t = m::Add(m::Add(a_out.t, m::Vec3{ root->world.translate.x, root->world.translate.y, root->world.translate.z }), ViewShift());
         return true;
+    }
+
+    bool HeldBox(m::Vec3& a_lo, m::Vec3& a_hi)
+    {
+        std::scoped_lock l(g_gripMutex);
+        a_lo = g_heldLo;
+        a_hi = g_heldHi;
+        return g_heldBoxed;
     }
 
     bool DrawnWeaponAt(m::Vec3& a_out)

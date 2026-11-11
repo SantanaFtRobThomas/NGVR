@@ -13,6 +13,7 @@
 #include "DlssLogic.h"
 #include "Camera.h"
 #include "Body.h"
+#include "BoneTree.h"
 #include "Hands.h"
 #include "Sight.h"
 #include "HandHud.h"
@@ -1588,6 +1589,57 @@ namespace ngvr
             g_eyeCamera[a_eye] = { { fp[0], fp[1], fp[2] }, { r.entry[0].x, r.entry[0].y, r.entry[0].z }, { r.entry[1].x, r.entry[1].y, r.entry[1].z },
                 { r.entry[2].x, r.entry[2].y, r.entry[2].z }, f.left, f.right, f.top, f.bottom };
         }
+        // [Stereo] bBorrowEdgeParts: the first person's forearms and hands, and what the hand holds, as balls where they're drawn, and the
+        // right eye's first-person camera they're drawn from. The radii are generous, a forearm in a sleeve: its three bones are about 6
+        // units apart, so balls of 7 leave no gap along it. The hand is the wrist, the knuckles, and the thumb's and middle finger's ends.
+        // What's held is the box round its points (hands::HeldBox) as a row of balls, else its bound's one ball.
+        constexpr int kMostHeldBalls = 12;
+        int DrawnParts(std::array<borrow::Ball, 14 + kMostHeldBalls>& a_out, borrow::EyeView& a_view)
+        {
+            constexpr double kForearmUnits = 7, kWristUnits = 8, kFingerUnits = 6;
+            // The first-person root is culled through the world's pass, which draws it in a pass of its own, so it can't say whether it's
+            // shown: the camera's state does.
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            auto* const fp = player ? player->firstPerson3D.get() : nullptr;
+            auto* const cam = RE::PlayerCamera::GetSingleton();
+            if (!fp || !cam || !cam->currentState || cam->currentState->id.get() != RE::CameraState::kFirstPerson) return 0;
+            const auto& e = g_eyeCamera[1];
+            const math::Vec3* axes[4]{ &e.at, &e.forward, &e.up, &e.right };
+            double* into[4]{ a_view.at, a_view.forward, a_view.up, a_view.right };
+            for (int i = 0; i < 4; ++i) { into[i][0] = axes[i]->x; into[i][1] = axes[i]->y; into[i][2] = axes[i]->z; }
+            a_view.left = e.left; a_view.rightTan = e.right_; a_view.top = e.top; a_view.bottom = e.bottom;
+            static const RE::BSFixedString s_names[14]{ "RArm_ForeArm1", "RArm_ForeArm2", "RArm_ForeArm3", "RArm_Hand", "RArm_Finger13", "RArm_Finger31", "RArm_Finger33",
+                "LArm_ForeArm1", "LArm_ForeArm2", "LArm_ForeArm3", "LArm_Hand", "LArm_Finger13", "LArm_Finger31", "LArm_Finger33" };
+            static const RE::BSFixedString s_weapon{ "WEAPON" };
+            int n = 0;
+            for (int i = 0; i < 14; ++i) {
+                auto* const node = fp->GetObjectByName(s_names[i]);
+                if (!node) continue;
+                const auto& t = node->world.translate;
+                a_out[n++] = { { t.x, t.y, t.z }, i % 7 < 3 ? kForearmUnits : i % 7 == 3 ? kWristUnits : kFingerUnits };
+            }
+            auto* const held = fp->GetObjectByName(s_weapon);
+            if (!held || held->GetAppCulled()) return n;
+            math::Vec3 lo, hi;
+            if (hands::HeldBox(lo, hi)) {
+                const double l[3]{ lo.x, lo.y, lo.z }, h[3]{ hi.x, hi.y, hi.z };
+                const int made = borrow::BoxBalls(l, h, a_out.data() + n, kMostHeldBalls);
+                const auto on = hands::ToXform(held->world);
+                for (int k = n; k < n + made; ++k) {
+                    auto& b = a_out[k];
+                    const auto c = hands::Apply(on, math::Vec3{ static_cast<float>(b.c[0]), static_cast<float>(b.c[1]), static_cast<float>(b.c[2]) });
+                    b.c[0] = c.x; b.c[1] = c.y; b.c[2] = c.z;
+                    b.r *= held->world.scale;
+                }
+                return n + made;
+            }
+            if (held->worldBound.fRadius > 0) {
+                const auto& b = held->worldBound;
+                a_out[n++] = { { b.center.x, b.center.y, b.center.z }, b.fRadius };
+            }
+            return n;
+        }
+
         // The eye's place on the scope's frame decides what it sees (ScopeLogic.h, SampleDisc): with no light through the exit pupil it's
         // not drawn, and the gun's own eyepiece shows.
         void DrawScopeOnEye(ID3D11Texture2D* a_eye, int a_eyeIndex)
@@ -2823,7 +2875,13 @@ namespace ngvr
             if (g_maskClears++ != 0) return;
             if (g_borrowThisEye) {
                 gputimer::StageStamp(1, "before the mask");   // each stage's time is named by the mark that ends it
-                if (borrow::MaskRight(g_context, a_dsv, EyeCamera())) DepthBounds(true);   // from here to the end of the right eye's world
+                borrow::Camera camera = EyeCamera();
+                std::array<borrow::Ball, 14 + kMostHeldBalls> parts;
+                if (GetSettings().borrowEdgeParts && g_eyeCameraKept[1]) {
+                    camera.partCount = DrawnParts(parts, camera.view);
+                    camera.parts = parts.data();
+                }
+                if (borrow::MaskRight(g_context, a_dsv, camera)) DepthBounds(true);   // from here to the end of the right eye's world
                 gputimer::StageStamp(1, "borrow mask");
                 return;
             }
@@ -2878,8 +2936,9 @@ namespace ngvr
                 pgm.push_back(static_cast<char>(x >= 1.5f ? 0 : x >= 1.0f ? 110 : 255));
             }
             const auto z = borrow::LastZone();
-            REX::INFO("borrow: {}x{}, {:.1f}% borrowed, {:.1f}% of that sky; the first person's zone runs from its leftmost column {:+} to its rightmost {:+}, {} rows either side",
-                d.Width, d.Height, 100.0 * borrowed / v.size(), borrowed ? 100.0 * sky / borrowed : 0.0, z.left, z.right, z.rows);
+            REX::INFO("borrow: {}x{}, {:.1f}% borrowed, {:.1f}% of that sky; the first person's zone runs from its leftmost column {:+} to its rightmost {:+}, {} rows either side; {}",
+                d.Width, d.Height, 100.0 * borrowed / v.size(), borrowed ? 100.0 * sky / borrowed : 0.0, z.left, z.right, z.rows,
+                z.edgeFirst <= z.edgeLast ? std::format("the strip past the edge kept for the parts in rows {} to {}", z.edgeFirst, z.edgeLast) : std::string("no parts at the edge"));
             std::error_code ec;
             std::filesystem::create_directories(DumpDir(), ec);
             std::ofstream f(DumpDir() / "borrow-mask.pgm", std::ios::binary);

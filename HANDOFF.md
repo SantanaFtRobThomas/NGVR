@@ -1254,19 +1254,48 @@ headset.
 
 ### Not fixed yet from the evening play test
 
-- **1c, the gun culled at the view's edge.** Neither 18:27 still shows a cull: the left eye's blade is cut by the lens about 400 px
-  right of the right eye's, a near blade's parallax. The first-person camera gets each eye's own frustum (`Stereo.cpp` at
-  `bUseEyeFrustum`). `edge.sh` (edg1) never drew the rifle (A on the repo's controls doesn't); `edge2.sh` draws it with the trigger.
-  edg2 moved the drawn hunting rifle right of the head 0.15 to 0.65 m, a step each second, with both eyes' stills: in both the
-  rifle slides off the right edge with the image, cut by the edge and never gone early, and the log has WEAPON "culled false" at
-  every step, from (24.7 9.9 101.5) to (49.5 -14.9 101.5). `edge3.sh` (edg3) is the same sweep to the left: the rifle slides off
-  the left edge in both eyes, never culled. The log has the first-person frustum only once a frame, l -1.000 r 1.150, the right
-  eye's, the last copied. That the left eye's gun gets the left eye's (l -1.150 r 1.000) is measured by disparity in edg3's
-  frame 2 (500 px stills): the far tree's is 35 px, the eyes' frustum offset alone; the muzzle's 50 px, 15 more, about 1.0 m
-  away, as the rifle is. The right eye's frustum in the left eye would make it 15 or 85. Not reproduced on the fake headset (the
-  Quest 2's frustum); a still from the headset at the moment it happens would show which edge and which eye.
+- **1c, the blade cut off at the right eye's right edge: found and fixed, `[Stereo] bBorrowEdgeParts` (off in the repo, 2026-11-12).**
+  Not a cull. My first reading of the 18:27 stills, a near blade's parallax, was wrong. The user: "At the very right hand side of the
+  right eye, the blade was cut off." In `shots/f10/shot-20261111-182711-quest.png` the right eye's machete stops at a straight row about
+  halfway up the eye; above that row, where the blade should be, the left eye's world shows (the house's wall and a tree), and a sliver of
+  the blade shows again in the eye's outermost strip. That's borrowing. The right eye keeps for itself only a zone round the left eye's
+  first person and, with `bBorrowEdgeZone`, the strip past the left eye's right edge in the rows below where the left eye's first person
+  meets that edge. A blade held up and out to the right goes past the left eye's edge in rows above that, which the left eye's first
+  person never reaches, so the left eye's world was borrowed over it. Only the outermost strip, which no left pixel reaches at any
+  depth, kept the right eye's own. A hand held far enough right that the left eye doesn't see it at all loses the same way, which may
+  be the "weapon culls when held at edge of view" of the play test (inferred).
+
+  Reproduced on the fake headset, `edb1`: `shots/work/tc.sh` on the user's INI (`BASEINI=shots/work/base-user.ini`,
+  `Camera.fHeightOffset=0`), the Machete (33FE0) equipped by `sLaterCommands`, and six poses of the right hand at the right of the view,
+  one per still (`shots/work/edge-poses.txt`, the `INPUT`). Stills 1 and 3 lose the blade between the hilt and the tip, and part of the hand.
+
+  The fix finds the right eye's own forearms, hands and what the hand holds where they're drawn, as balls, and puts them through the
+  right eye's first-person camera (`KeepEyeCamera`, as the scope's picture does). The strip is kept in every row a ball reaches it
+  (`BorrowLogic.h` `EdgeRows`, tested in `BorrowTests.cpp`). The balls: three per forearm (7 units), the wrist (8), and the thumb's end, the
+  knuckles and the middle finger's end (6 each). What's held is the box round its meshes' points on the weapon node's frame, measured with
+  the weapon's line (`hands::HeldBox`), cut into at most 12 balls about its width across (`BoxBalls`, tested); without points, its
+  bound's one ball. Nothing nearer than the near plane is drawn, so a ball counts only from 1 unit out: an elbow beside the head adds
+  nothing. Two things went wrong on the way. The first-person root reads as culled while the world's pass runs, since it's drawn in a
+  pass of its own, so nothing was found until the test became the camera's state (`edb3`). Then, with one ball round the whole machete
+  (28 units round a point 23 units ahead) and a ball over the eye's plane taken as anywhere, every row was kept every frame (`edb4`).
+
+  Pixels of each still that differ by more than 40 of 255, left eye and right, at stills 0 to 5; and the right eye's borrowed share at
+  12 s, the blade up through the right of the view (`Debug.bDumpDepth`):
+
+  | Runs | Settings | Left eye, stills 0 to 5 | Right eye, stills 0 to 5 | Borrowed | Source |
+  |---|---|---|---|---|---|
+  | edb6 against edb1 | off, off (edb6 on the final build) | 2,320 to 2,541 | 2,178 to 2,426 | 58.4% | measured |
+  | edb6 against edb5 | off, on | 2,694 to 2,784 | 2,553, 18,123, 2,954, 5,486, 107,728, 2,612 | 58.4% against 55.7% | measured |
+
+  The two off runs differ by the dummies moving, about 2,500 a still. On, the right eye's stills 1, 3 and 4 change: the blade whole
+  from hilt to tip in 1, the hand whole in 3, and in 4 the blade's broad face where edb1 had a sliver at the edge. Stills 0, 2 and 5,
+  with the blade inside the left eye's view, don't. The rows kept (edb5's log): 987 to 1306 of 1307 for the hand alone at rest, 197 to
+  1306 and the whole height with the blade raised. Its cost: 2.7 points of the right eye borrowed in that pose.
+
+  Not checked: the headset, a gun, a two-handed hold, the left hand's weapon. The box is measured on the bone `Weapon` and placed by the
+  node `WEAPON`, taken to be one node since the game's strings ignore case; the stills agree.
 - **S, shadows changing with the right hand's line.** Parked by the user, who'll mark the stills.
-- **1a, stabbing.** Not started in this pass.
+- **1a, stabbing.** Built 2026-11-12, `[Melee] bStab`: see "Stabbing" above.
 - **10b, guns pushing props:** not reproduced (above); the melee half is `bMeleeStopsAtWalls`.
 - **1b** wanted an answer only: the existing `[Hands] fMeleeGrip*` settings (not in the user's INI) and the adjust mode.
 - **8:** no action.
