@@ -3,6 +3,7 @@
 // Matrices are row-major float[3][3] applied to column vectors: v' = M v, so M's columns are the images of the axes.
 #include <algorithm>
 #include <cmath>
+#include <string_view>
 
 namespace ngvr::math
 {
@@ -269,5 +270,44 @@ namespace ngvr::math
             return Add(Add(Scale(v, c), Scale(Cross(u, v), s)), Scale(u, Dot(u, v) * (1 - c)));
         };
         return FromColumns(turn({ 1, 0, 0 }), turn({ 0, 1, 0 }), turn({ 0, 0, 1 }));
+    }
+
+    // The game's camera states by number (CameraState, 0 to 12), as the log names them.
+    inline constexpr const char* kCameraStateNames[13]{ "first person", "auto vanity", "VATS", "free", "iron sights", "transition", "tween",
+        "animated", "third person", "furniture", "mount", "bleedout", "dialogue" };
+
+    // [Camera] sFirstPersonStates: whether a_state is on a_list, comma-separated, each a state's number or its name as
+    // kCameraStateNames has it, any case, with or without its spaces ("bleedout", "Furniture", "thirdperson", "9").
+    inline bool CameraStateListed(std::string_view a_list, int a_state)
+    {
+        const auto same = [](std::string_view a_entry, std::string_view a_name) {
+            std::size_t i = 0;
+            for (const char c : a_name) {
+                if (c == ' ') continue;
+                while (i < a_entry.size() && (a_entry[i] == ' ' || a_entry[i] == '_' || a_entry[i] == '\t')) ++i;
+                if (i == a_entry.size() || (a_entry[i] | 0x20) != (c | 0x20)) return false;
+                ++i;
+            }
+            while (i < a_entry.size() && (a_entry[i] == ' ' || a_entry[i] == '_' || a_entry[i] == '\t')) ++i;
+            return i == a_entry.size();
+        };
+        while (!a_list.empty()) {
+            const auto comma = a_list.find(',');
+            std::string_view entry = a_list.substr(0, comma);
+            a_list.remove_prefix(comma == std::string_view::npos ? a_list.size() : comma + 1);
+            while (!entry.empty() && (entry.front() == ' ' || entry.front() == '\t')) entry.remove_prefix(1);
+            while (!entry.empty() && (entry.back() == ' ' || entry.back() == '\t')) entry.remove_suffix(1);
+            if (entry.empty()) continue;
+            if (entry.find_first_not_of("0123456789") == std::string_view::npos) {
+                if (entry.size() < 4) {
+                    int n = 0;
+                    for (const char c : entry) n = n * 10 + (c - '0');
+                    if (n == a_state) return true;
+                }
+                continue;
+            }
+            if (a_state >= 0 && a_state < 13 && same(entry, kCameraStateNames[a_state])) return true;
+        }
+        return false;
     }
 }

@@ -159,5 +159,14 @@ int main()
         CHECK(SmoothTurnStep(1.0f, 0.15f, 90.0f, 0.0f, 0.05f) == 0.0f);
         CHECK(SmoothTurnStep(1.2f, 0.15f, 90.0f, 0.01f, 0.05f) == SmoothTurnStep(1.0f, 0.15f, 90.0f, 0.01f, 0.05f));
     }
+    {
+        // [Camera] sFirstPersonStates: numbers or names, any case, spaces optional; nothing else matches.
+        CHECK(CameraStateListed("bleedout,furniture", 11) && CameraStateListed("bleedout,furniture", 9));
+        CHECK(!CameraStateListed("bleedout,furniture", 0) && !CameraStateListed("bleedout,furniture", 8));
+        CHECK(CameraStateListed(" 11 , 9", 9) && CameraStateListed("2", 2) && !CameraStateListed("12", 2) && !CameraStateListed("1", 11));
+        CHECK(CameraStateListed("ThirdPerson", 8) && CameraStateListed("third person", 8) && CameraStateListed("third_person", 8) && CameraStateListed("vats", 2));
+        CHECK(!CameraStateListed("third", 8) && !CameraStateListed("bleedouts", 11) && !CameraStateListed("", 11) && !CameraStateListed(",,", 0));
+        CHECK(!CameraStateListed("furniture", -1) && !CameraStateListed("furniture", 13) && !CameraStateListed("99999", 11));
+    }
     return 0;
 }

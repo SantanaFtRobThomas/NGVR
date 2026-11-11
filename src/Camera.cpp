@@ -132,11 +132,59 @@ namespace ngvr
 
         void PlaceCamera(RE::PlayerCamera* a_cam, const Frame& a_frame, float a_heading, bool a_fromUpdate);
 
+        // [Camera] sFirstPersonStates: where the view's held, taken as a listed state begins: the player's place and the heading the last
+        // update left. Fixed, not followed: at a death the body's flung (dth3: 286 units and from 134 to 357 degrees in 2 s), and the
+        // view went with it. Written on the update's thread before g_heldOn.
+        struct HeldPlace { float x = 0, y = 0, z = 0, heading = 0; };
+        HeldPlace         g_held;
+        std::atomic<bool> g_heldOn{ false };
+
+        // [Camera] sFirstPersonStates: the game's camera is in a state listed there, other than first person.
+        bool HeldOverPlayer(const RE::PlayerCamera* a_cam)
+        {
+            const auto& s = GetSettings();
+            if (s.firstPersonStates.empty() || !a_cam->currentState) return false;
+            const auto state = a_cam->currentState->id.get();
+            return state != RE::CameraState::kFirstPerson && math::CameraStateListed(s.firstPersonStates, static_cast<int>(state));
+        }
+
         void ApplyHeadset(RE::PlayerCamera* a_cam)
         {
             ++g_cameraUpdates;
+            {   // each change of the game's camera state, for the logs
+                static int s_state = -2;
+                const int state = a_cam->currentState ? static_cast<int>(a_cam->currentState->id.get()) : -1;
+                if (state != s_state) {
+                    REX::INFO("camera: the game's camera state is now {} ({})", state, state >= 0 && state < 13 ? math::kCameraStateNames[state] : "none");
+                    s_state = state;
+                }
+            }
             const auto& s = GetSettings();
             if (!s.headTracking) return;
+            {   // [Camera] sFirstPersonStates: in those states the view's held over the player (PlaceCamera), so the player's own body isn't
+                // drawn, as in first person: the game shows it outside first person, a body seen from 230 units at a death (run dth2).
+                static bool s_hidden = false;
+                auto* const player = RE::PlayerCharacter::GetSingleton();
+                auto* const third = player ? player->Get3D(false) : nullptr;
+                const bool held = HeldOverPlayer(a_cam);
+                if (held && !g_heldOn && player) {
+                    g_held = { player->data.location.x, player->data.location.y, player->data.location.z, g_updateHeading };
+                    g_heldOn = true;
+                } else if (!held && g_heldOn) {
+                    g_heldOn = false;
+                }
+                if (held && third) {
+                    if (!third->GetAppCulled()) third->SetAppCulled(true);
+                    if (!s_hidden) REX::INFO("camera: the view's held at ({:.0f} {:.0f} {:.0f}), heading {:.0f}, in camera state {} (sFirstPersonStates), the body hidden",
+                        g_held.x, g_held.y, g_held.z, math::Deg(g_held.heading), static_cast<int>(a_cam->currentState->id.get()));
+                    s_hidden = true;
+                } else if (s_hidden && !held) {
+                    s_hidden = false;
+                    const bool first = a_cam->currentState && a_cam->currentState->id.get() == RE::CameraState::kFirstPerson;
+                    if (third && !first) third->SetAppCulled(false);   // first person hides it itself
+                    REX::INFO("camera: the view's the game's again, the body {}", first ? "left to first person" : "shown");
+                }
+            }
             const Frame frame = GetLatestFrame();
             // In adjust mode the sticks move the grip (Hands.cpp), not the player; nor with [Laser] bHandStickSteps while the laser works a
             // menu, when the laser hand's stick steps the menu, even one that doesn't pause the game. The stick has to come back before a snap.
@@ -162,7 +210,7 @@ namespace ngvr
             const math::CameraAxes axes{ s.cameraForwardAxis, s.cameraUpAxis, s.cameraRightAxis };
             // The game's own look direction this frame gives the heading the headset's forward is laid onto.
             const math::Mat3 gameRot = ToMat(root->world.rotate);
-            PlaceCamera(a_cam, frame, math::HeadingOf(math::Mul(gameRot, math::AxisVec(axes.forward))), true);
+            PlaceCamera(a_cam, frame, g_heldOn ? g_held.heading : math::HeadingOf(math::Mul(gameRot, math::AxisVec(axes.forward))), true);
         }
 
         // Puts the head on the camera. From the game's update, a turn of the head also turns the player and the anchor, and that's kept. From the
@@ -228,7 +276,8 @@ namespace ngvr
                     s_sneakWas = dropWant > 0;
                     REX::INFO("camera: {} sneaking: the view {:.0f} cm under the headset's height", s_sneakWas ? "started" : "stopped", s_sneakWas ? s.sneakDropCm : 0.0f);
                 }
-                root->local.translate.z = player->data.location.z + (pose.pos[1] + s.heightOffset + armor - s_drop) * units;
+                const float feet = g_heldOn && HeldOverPlayer(a_cam) ? g_held.z : player->data.location.z;
+                root->local.translate.z = feet + (pose.pos[1] + s.heightOffset + armor - s_drop) * units;
                 // A lift changed while playing (the Calibrate page's steps): the eyes' new height over the feet, as written.
                 static float s_lift = s.heightOffset;
                 if (s.heightOffset != s_lift) {
@@ -244,8 +293,10 @@ namespace ngvr
                 auto& at = root->local.translate;
                 if (at.x == s_written.x && at.y == s_written.y) { at.x -= s_applied.x; at.y -= s_applied.y; }
                 // Walking, the game has the root some way behind the player (23 units at a run in 1.11.240), and swaying with its animation:
-                // fine on a flat screen, but the view has to be over the body. In a scene or VATS, the game's place stands.
+                // fine on a flat screen, but the view has to be over the body. In a scene or VATS, the game's place stands, unless
+                // [Camera] sFirstPersonStates holds that state over the player too.
                 if (player && firstPerson) { at.x = player->data.location.x; at.y = player->data.location.y; }
+                else if (g_heldOn && HeldOverPlayer(a_cam)) { at.x = g_held.x; at.y = g_held.y; }
                 s_applied = math::OffsetInWorld(anchor, pose.pos[0], pose.pos[2], heading, units);
                 at.x += s_applied.x; at.y += s_applied.y;
                 s_written = at;

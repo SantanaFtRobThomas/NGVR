@@ -649,6 +649,7 @@ namespace ngvr
         std::string gameSettings = "bDialogueCameraEnable:Interface=0,bPlayDialogueRotations:Dialogue=0";   // the game's own, set at load
         bool        positionalTracking = true;   // moving the head sideways moves the view
         bool        headingFollowsHead = true;   // the player's heading turns with the head
+        std::string firstPersonStates;           // [Camera] sFirstPersonStates: camera states held over the player, the body hidden
         bool        recentreOnLoad = true;       // a game load recentres
         float       recentreHoldSeconds = 0.6f;  // both stick clicks held this long recentres. 0 = never.
         float       stickClickWaitSeconds = 0.15f;   // a stick click alone waits this long before the game sees it, for the other to join
