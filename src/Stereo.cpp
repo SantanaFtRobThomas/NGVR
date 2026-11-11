@@ -785,8 +785,10 @@ namespace ngvr
             const auto& lt = a_obj->local.translate;
             const auto& wt = a_obj->world.translate;
             const auto& r = a_obj->world.rotate;
-            REX::INFO("tree {:{}}{} '{}' culled {} local ({:.2f} {:.2f} {:.2f}) world ({:.2f} {:.2f} {:.2f}) x({:.2f} {:.2f} {:.2f}) y({:.2f} {:.2f} {:.2f}) z({:.2f} {:.2f} {:.2f})", "", a_depth, a_obj->GetRTTI() ? a_obj->GetRTTI()->GetName() : "?", a_obj->name.c_str(), a_obj->GetAppCulled(),
-                lt.x, lt.y, lt.z, wt.x, wt.y, wt.z, r.entry[0].x, r.entry[0].y, r.entry[0].z, r.entry[1].x, r.entry[1].y, r.entry[1].z, r.entry[2].x, r.entry[2].y, r.entry[2].z);
+            const auto* const collision = a_obj->collisionObject.get();
+            REX::INFO("tree {:{}}{} '{}' culled {} local ({:.2f} {:.2f} {:.2f}) world ({:.2f} {:.2f} {:.2f}) x({:.2f} {:.2f} {:.2f}) y({:.2f} {:.2f} {:.2f}) z({:.2f} {:.2f} {:.2f}){}{}", "", a_depth, a_obj->GetRTTI() ? a_obj->GetRTTI()->GetName() : "?", a_obj->name.c_str(), a_obj->GetAppCulled(),
+                lt.x, lt.y, lt.z, wt.x, wt.y, wt.z, r.entry[0].x, r.entry[0].y, r.entry[0].z, r.entry[1].x, r.entry[1].y, r.entry[1].z, r.entry[2].x, r.entry[2].y, r.entry[2].z,
+                collision ? "; collision " : "", collision && collision->GetRTTI() ? collision->GetRTTI()->GetName() : "");
             if (auto* n = a_obj->IsNode()) {
                 for (auto& c : n->children) LogTree(c.get(), a_depth + 1);
             }
