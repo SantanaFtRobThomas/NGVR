@@ -7,9 +7,11 @@
 #include "Physics.h"
 
 #include "Config.h"
+#include "GrabLogic.h"
 #include "Hands.h"
 #include "PhysicsLogic.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <cstring>
@@ -187,12 +189,163 @@ namespace ngvr::physics
                 if (++s_said % 480 == 0) REX::INFO("physics: body {}: wanted ({:.1f} {:.1f} {:.1f}) is at ({:.1f} {:.1f} {:.1f})", a_body.id, a_wanted.t.x, a_wanted.t.y, a_wanted.t.z, at.x / kHavokPerUnit, at.y / kHavokPerUnit, at.z / kHavokPerUnit);
             }
         }
+
+        // [Physics] bHandsSetOffTraps: a hand in a trap's trigger sets it off, as the player walking into it would (HIGGS row 9). Havok raises no
+        // trigger event for a hand's keyframed body (HANDOFF, plate3), so NGVR looks for itself and calls the game's own trigger paths, enter
+        // 2208756 (0x1406b22c0) and leave 2208757 (0x1406b28a0), as the trigger event handler 2208739 does at +0xF8 and +0x132: the other body,
+        // then a pointer to the trigger's reference. Of the body they read three things (text.asm): its user data, +0x88 (2277918), whose +0x10
+        // is the scene object its reference is found by (FindReferenceFor3D, 2201082); its layer, +0x44 & 0x7F; and its id, +0x60, which
+        // ActiveTriggers (0x1431f19e0) lists for each trigger and reference, the leave event going out when the last is taken off. So a hand goes
+        // in as a body of NGVR's making: the hand body's own id, the character controller's layer (30: CommonLibF4's kCharController, and the
+        // compares at 0x1406b2352 and 0x1406b2a3a; an actor's body on any other layer counts only dead or knocked down), and user data whose scene
+        // object is the player's. hknpBody.h has the three offsets too. Only on the change: entering again re-sends the event after a while.
+        using TriggerPath_t = void(const void*, RE::NiPointer<RE::TESObjectREFR>*);
+        constexpr std::uint64_t kTriggerEnter = 2208756;
+        constexpr std::uint64_t kTriggerLeave = 2208757;
+        constexpr std::uint32_t kControllerLayer = 30;
+        constexpr float         kTrapScanUnits = 600;   // traps are looked for this far round the player, every kTrapScanFrames
+        constexpr int           kTrapScanFrames = 10;
+        constexpr float         kTrapOutUnits = 1;      // and a hand is out a unit past fTrapReachUnits, so it doesn't flicker
+        bool                    g_trapsCode = false;    // the trigger code is as expected (InstallHooks)
+        struct StandIn { std::byte pad[0x10]{}; RE::NiAVObject* scene = nullptr; std::byte rest[0x8]{}; };
+        StandIn                 g_standIn;
+        struct TrapIn { RE::ObjectRefHandle trap; std::uint32_t form = 0; std::uint32_t body = 0x7FFFFFFF; };
+        std::vector<TrapIn>     g_trapsIn[2];           // what each hand is in, and the body id it went in as
+        std::vector<RE::ObjectRefHandle> g_trapsNear;
+
+        // The scene object FindReferenceFor3D turns into the player: the first-person 3D, which it has a case of its own for, or the third's.
+        RE::NiAVObject* PlayersScene(RE::PlayerCharacter* a_me)
+        {
+            if (!a_me) return nullptr;
+            for (const bool first : { true, false })
+                if (auto* const scene = a_me->Get3D(first); scene && RE::TESObjectREFR::FindReferenceFor3D(scene) == a_me) {
+                    static bool s_said = false;
+                    if (!s_said) {
+                        s_said = true;
+                        static REL::Relocation<RE::PlayerCharacter**> theirs{ REL::ID{ 2698073 } };   // what FindReferenceFor3D's player case returns
+                        REX::INFO("physics: a hand in a trap is the player by their {}-person 3D; the trigger code's player is {}", first ? "first" : "third",
+                            *theirs.get() == a_me ? "CommonLibF4's" : "another");
+                    }
+                    return scene;
+                }
+            return nullptr;
+        }
+
+        bool CallTrigger(std::uint64_t a_path, std::uint32_t a_body, RE::TESObjectREFR* a_trap, RE::PlayerCharacter* a_me)
+        {
+            g_standIn.scene = PlayersScene(a_me);
+            if (!g_standIn.scene || !a_trap) return false;
+            alignas(16) std::byte body[0x90]{};   // sizeof(hknpBody)
+            const std::uint32_t filter = kControllerLayer;
+            const auto* const user = &g_standIn;
+            std::memcpy(body + 0x44, &filter, sizeof(filter));
+            std::memcpy(body + 0x60, &a_body, sizeof(a_body));
+            std::memcpy(body + 0x88, &user, sizeof(user));
+            RE::NiPointer<RE::TESObjectREFR> trap{ a_trap };
+            REL::Relocation<TriggerPath_t*> path{ REL::ID{ a_path } };
+            path(body, &trap);
+            return true;
+        }
+
+        // How far a hand's capsule is from a trap's model bounds, in units.
+        float TrapGap(const hands::Xform& a_hand, RE::TESObjectREFR* a_trap)
+        {
+            const auto& s = GetSettings();
+            auto* const base = a_trap ? a_trap->GetObjectReference() : nullptr;
+            auto* const model = a_trap ? a_trap->Get3D() : nullptr;
+            if (!base || !model) return 1e9f;
+            const auto& w = model->world;
+            const auto& e = w.rotate.entry;   // row i is the model's axis i in the world (HANDOFF, "The skeleton")
+            const m::Mat3 r = m::FromColumns({ e[0].x, e[0].y, e[0].z }, { e[1].x, e[1].y, e[1].z }, { e[2].x, e[2].y, e[2].z });
+            const auto& b = base->boundData;
+            const m::Vec3 lo{ b.boundMin.x * 1.0f, b.boundMin.y * 1.0f, b.boundMin.z * 1.0f }, hi{ b.boundMax.x * 1.0f, b.boundMax.y * 1.0f, b.boundMax.z * 1.0f };
+            return grab::SegmentBoxGap(a_hand.t, hands::Apply(a_hand, { s.physicsHandLength, 0, 0 }), r, { w.translate.x, w.translate.y, w.translate.z }, w.scale, lo, hi) -
+                s.physicsHandRadius;
+        }
+
+        void LeaveTraps(int a_hand, RE::PlayerCharacter* a_me, const char* a_why)
+        {
+            for (const auto& in : g_trapsIn[a_hand]) {
+                const auto trap = in.trap.get();
+                const bool told = trap && !trap->IsDeleted() && CallTrigger(kTriggerLeave, in.body, trap.get(), a_me);
+                REX::INFO("physics: hand {} out of trap {:08X} ({}): {}", a_hand, trap ? trap->GetFormID() : 0, a_why, told ? "the trigger code's told that body of the player's left" : "forgotten");
+            }
+            g_trapsIn[a_hand].clear();
+        }
+
+        void LeaveAllTraps(const char* a_why)
+        {
+            auto* const me = RE::PlayerCharacter::GetSingleton();
+            for (int i = 0; i < 2; ++i) LeaveTraps(i, me, a_why);
+            g_trapsNear.clear();
+        }
+
+        void Traps(RE::PlayerCharacter* a_me)
+        {
+            const auto& s = GetSettings();
+            if (!s.physicsHandsTraps || !s.physicsHands || !g_trapsCode || s.physicsTrapTriggers.empty()) {
+                if (!g_trapsIn[0].empty() || !g_trapsIn[1].empty()) LeaveAllTraps("the setting's off");
+                g_trapsNear.clear();
+                return;
+            }
+            static int s_frame = 0;
+            const bool say = s.physicsLog && s_frame % 45 == 0;
+            if (s_frame++ % kTrapScanFrames == 0) {
+                // Under the cells' locks: nothing in here touches the world or the handles.
+                std::vector<RE::NiPointer<RE::TESObjectREFR>> found;
+                if (auto* const tes = RE::TES::GetSingleton())
+                    tes->ForEachReferenceInRange(a_me->data.location, kTrapScanUnits, [&](RE::TESObjectREFR* a_ref) {
+                        auto* const base = a_ref ? a_ref->GetObjectReference() : nullptr;
+                        if (base && !a_ref->IsDeleted() && !a_ref->IsDisabled() &&
+                            std::find(s.physicsTrapTriggers.begin(), s.physicsTrapTriggers.end(), base->GetFormID()) != s.physicsTrapTriggers.end())
+                            found.emplace_back(a_ref);
+                        return RE::BSContainer::ForEachResult::kContinue;
+                    });
+                g_trapsNear.clear();
+                for (const auto& ref : found) g_trapsNear.push_back(ref->GetHandle());
+            }
+            for (int i = 0; i < 2; ++i) {
+                hands::Xform hand;
+                const bool tracked = hands::WorldHand(i, hand) && g_body[i].Valid();
+                auto& in = g_trapsIn[i];
+                for (auto it = in.begin(); it != in.end();) {
+                    const auto trap = it->trap.get();
+                    const char* why = !tracked ? "the hand's gone" : it->body != g_body[i].id ? "another hand body" : !trap || trap->IsDeleted() || trap->IsDisabled() ? "the trap's gone" : nullptr;
+                    float gap = 0;
+                    if (!why && (gap = TrapGap(hand, trap.get())) > s.physicsTrapReach + kTrapOutUnits) why = "the hand left it";
+                    if (!why) { ++it; continue; }
+                    const bool told = trap && !trap->IsDeleted() && CallTrigger(kTriggerLeave, it->body, trap.get(), a_me);
+                    REX::INFO("physics: hand {} out of trap {:08X} (base {:08X}), {:.1f} units off ({}): {}", i, trap ? trap->GetFormID() : 0, it->form, gap, why,
+                        told ? "the trigger code's told that body of the player's left" : "forgotten");
+                    it = in.erase(it);
+                }
+                if (!tracked) continue;
+                float nearest = 1e9f;
+                RE::TESObjectREFR* nearestTrap = nullptr;
+                for (const auto& handle : g_trapsNear) {
+                    const auto trap = handle.get();
+                    if (!trap || trap->IsDeleted() || trap->IsDisabled()) continue;
+                    if (std::any_of(in.begin(), in.end(), [&](const TrapIn& a_in) { return a_in.trap == handle; })) continue;
+                    const float gap = TrapGap(hand, trap.get());
+                    if (gap < nearest) { nearest = gap; nearestTrap = trap.get(); }
+                    if (gap > s.physicsTrapReach) continue;
+                    auto* const base = trap->GetObjectReference();
+                    const std::uint32_t form = base ? base->GetFormID() : 0;
+                    const bool told = CallTrigger(kTriggerEnter, g_body[i].id, trap.get(), a_me);
+                    REX::INFO("physics: hand {} in trap {:08X} (base {:08X}), {:.1f} units off, as body {}: {}", i, trap->GetFormID(), form, gap, g_body[i].id,
+                        told ? "the trigger code's told a body of the player's entered" : "the player's 3D isn't theirs, so nothing");
+                    if (told) in.push_back({ handle, form, g_body[i].id });
+                }
+                if (say && nearestTrap) REX::INFO("physics: hand {} is {:.1f} units from trap {:08X}, the nearest of {} about", i, nearest, nearestTrap->GetFormID(), g_trapsNear.size());
+            }
+        }
     }
 
     void OnLoadStarting()
     {
         std::scoped_lock lock(g_mutex);
         g_loading = true;
+        LeaveAllTraps("a load");
         DropBodies();
     }
 
@@ -231,6 +384,7 @@ namespace ngvr::physics
 
         if (world != g_world.get()) {
             REX::INFO("physics: a new world {:p}", static_cast<void*>(world));
+            LeaveAllTraps("a new world");
             DropBodies();
             g_world = world;
         }
@@ -289,6 +443,8 @@ namespace ngvr::physics
                 REX::INFO("physics: weapon: body {} at ({:.1f} {:.1f} {:.1f}), filter {:#x}", weapon.id, frame.t.x, frame.t.y, frame.t.z, weapon.filter);
             }
         }
+
+        Traps(me);
     }
 }
 
@@ -473,7 +629,7 @@ namespace ngvr::physics
         // [Physics] bLog: the trigger volumes' events. One goes to 2208739 (0x1406b11f0), subscribed to each trigger body's signal (0x14050e97a),
         // which at +0x18 asks 2208693 for the trigger's own reference (bhkNPCollisionObject::Getbhk, 2277919, on the body's user data at +0x88,
         // then TESObjectREFR::FindReferenceFor3D, 2201082, as CommonLibF4 names both), then calls the enter path (2208756) or the leave path
-        // (2208757) with the other body. HIGGS row 9 (hands setting off traps) was tried on these: see HANDOFF.
+        // (2208757) with the other body. [Physics] bHandsSetOffTraps calls those two itself: see Traps.
         // With bLog, every trigger event and the trigger it's for: the call at 2208739 +0x18.
         using RefOfBody_t = RE::TESObjectREFR*(RE::hknpWorld*, std::uint32_t);
         REL::THook<RefOfBody_t>* g_refHook = nullptr;
@@ -510,6 +666,25 @@ namespace ngvr::physics
             }
             return (*g_sinkHook)(a_sink, a_event, a_source);
         }
+
+        // And the leave: slot 1 of vtable 52 (4826713, 0x1425da5e0), whose 0x141195e20 sends OnTriggerLeave (the string at 0x1424c1d50).
+        REL::THookVFT<TriggerSink_t>* g_leaveSinkHook = nullptr;
+
+        std::int32_t HookedTriggerLeave(void* a_sink, const void* a_event, void* a_source)
+        {
+            if (a_event && GetSettings().physicsLog) {
+                static std::atomic<int> s_said{ 0 };
+                const auto* const refs = static_cast<RE::TESObjectREFR* const*>(a_event);
+                const auto* const trigger = refs[0];
+                const auto* const by = refs[1];
+                if (s_said++ < 200) {
+                    const auto* const base = trigger ? trigger->GetObjectReference() : nullptr;
+                    REX::INFO("physics: the scripts are told {:08X} (base {:08X}) was left by {:08X}{}", trigger ? trigger->GetFormID() : 0, base ? base->GetFormID() : 0,
+                        by ? by->GetFormID() : 0, by && by == RE::PlayerCharacter::GetSingleton() ? ", the player" : "");
+                }
+            }
+            return (*g_leaveSinkHook)(a_sink, a_event, a_source);
+        }
     }
 
     void InstallHooks()
@@ -523,6 +698,18 @@ namespace ngvr::physics
             std::memcpy(&rel, call + 1, sizeof(rel));
             return call[0] == 0xE8 && at + 5 + rel == REL::ID{ a_to }.address();
         };
+        // [Physics] bHandsSetOffTraps: the trigger paths as the comment at Traps reads them. Checked whatever the setting, as it can change.
+        const auto bytes = [](std::uint64_t a_id, std::size_t a_at, std::initializer_list<std::uint8_t> a_want) {
+            const auto* const at = reinterpret_cast<const std::uint8_t*>(REL::ID{ a_id }.address() + a_at);
+            return std::equal(a_want.begin(), a_want.end(), at);
+        };
+        g_trapsCode = calls(2208739, 0xF8, kTriggerEnter) && calls(2208739, 0x132, kTriggerLeave) && calls(kTriggerEnter, 0x1C, 2277918) &&
+                      calls(kTriggerEnter, 0x36, 2201082) && calls(kTriggerLeave, 0x25, 2277918) && calls(kTriggerLeave, 0x37, 2201082) &&
+                      bytes(kTriggerEnter, 0x8B, { 0x41, 0x8B, 0x47, 0x44, 0x83, 0xE0, 0x7F, 0x3C, 0x1E }) &&   // the layer, 30 being the controller's
+                      bytes(kTriggerEnter, 0x1D1, { 0x41, 0x8B, 0x47, 0x60 }) &&                               // the id
+                      bytes(kTriggerLeave, 0x194, { 0x8B, 0x48, 0x44, 0x83, 0xE1, 0x7F, 0x80, 0xF9, 0x1E }) &&
+                      bytes(kTriggerLeave, 0x156, { 0x48, 0x83, 0xC2, 0x60 });
+        if (!g_trapsCode) REX::WARN("physics: the trigger paths aren't as expected, so bHandsSetOffTraps does nothing");
         if (!s.physicsLog) return;
         if (!calls(2208739, 0x18, 2208693)) {
             REX::WARN("physics: the trigger event's code isn't as expected, so its log is off");
@@ -536,6 +723,10 @@ namespace ngvr::physics
         g_sinkHook = &sink;
         sink.Init();
         sink.Enable();
+        static REL::THookVFT<TriggerSink_t> leaveSink{ "the scripts' trigger left event, for the log", REL::ID{ 4826713 }, 1, &HookedTriggerLeave };
+        g_leaveSinkHook = &leaveSink;
+        leaveSink.Init();
+        leaveSink.Enable();
         REX::INFO("physics: trigger events logged");
     }
 }

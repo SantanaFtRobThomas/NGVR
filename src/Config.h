@@ -228,6 +228,9 @@ namespace ngvr
         bool        meleeLog = false;
         bool        physicsLog = false;
         std::uint32_t physicsLogForm = 0;         // log where things of this base form are, for a test
+        bool        physicsHandsTraps = false;    // a hand in a trap's trigger sets it off, as you would (HIGGS's)
+        std::vector<std::uint32_t> physicsTrapTriggers{ 0xEB4D4, 0x10BE7F, 0x10BE8C, 0x112877, 0x198849, 0x115BA7, 0x163EB3, 0x163EB5, 0x163EB6 };
+        float       physicsTrapReach = 2;         // units: a hand this near a trap's model bounds is in it
         bool        sightEnabled = true;          // [Sight] a laser sight on a gun
         bool        sightBeam = true;             // the beam as well as the dot
         float       sightRange = 3500;            // units it reaches

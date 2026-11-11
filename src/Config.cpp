@@ -328,6 +328,20 @@ namespace ngvr
             s.physicsMostSpeed = r.getFloat("Physics", "fMostUnitsPerSecond", s.physicsMostSpeed);
             s.physicsSnap = r.getFloat("Physics", "fSnapUnits", s.physicsSnap);
             s.physicsLog = r.getBool("Physics", "bLog", s.physicsLog);
+            s.physicsHandsTraps = r.getBool("Physics", "bHandsSetOffTraps", s.physicsHandsTraps);
+            {
+                const std::string list = r.getString("Physics", "sTrapTriggers", "?");   // left empty, no trap is set off
+                if (list != "?") {
+                    s.physicsTrapTriggers.clear();
+                    for (std::size_t at = 0; at <= list.size();) {
+                        const std::size_t comma = std::min(list.find(',', at), list.size());
+                        const std::string item = list.substr(at, comma - at);
+                        if (!item.empty()) s.physicsTrapTriggers.push_back(static_cast<std::uint32_t>(std::strtoul(item.c_str(), nullptr, 16)));
+                        at = comma + 1;
+                    }
+                }
+            }
+            s.physicsTrapReach = std::clamp(r.getFloat("Physics", "fTrapReachUnits", s.physicsTrapReach), 0.0f, 50.0f);
             s.sightEnabled = r.getBool("Sight", "bEnabled", s.sightEnabled);
             s.sightBeam = r.getBool("Sight", "bBeam", s.sightBeam);
             s.sightRange = r.getFloat("Sight", "fRangeUnits", s.sightRange);

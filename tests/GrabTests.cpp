@@ -397,6 +397,20 @@ static void Hint()
     CHECK(!FingerHintOn(false, 0.0f, 0.9f, 0.1f, 0.0f));  // no hold after a let-go
 }
 
+static void TrapGap()
+{
+    // [Physics] bHandsSetOffTraps: a hand's capsule, its line less its radius, against a pressure plate's model bounds.
+    using ngvr::math::Vec3;
+    const auto I = ngvr::math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 });
+    const Vec3 lo{ -20, -20, 0 }, hi{ 20, 20, 2 };   // a plate 40 across, 2 high, at the origin
+    const auto gap = [&](Vec3 a_a, Vec3 a_b, Vec3 a_t) { return SegmentBoxGap(a_a, a_b, I, a_t, 1, lo, hi) - 1.5f; };
+    CHECK(gap({ -3, 0, 4 }, { 4, 0, 4 }, {}) < 1.0f);         // a hand lying 2 above it: 0.5 off
+    CHECK(gap({ 0, 0, 1 }, { 7, 0, 1 }, {}) < 0);             // pressed into it
+    CHECK(gap({ 0, 0, 30 }, { 0, 0, 37 }, {}) > 25);          // well above it
+    CHECK(gap({ 30, 0, 1 }, { 23, 0, 1 }, {}) < 1.6f);        // its tip just past the edge
+    CHECK(gap({ 30, 0, 1 }, { 23, 0, 1 }, { 100, 0, 0 }) > 48);   // the plate moved away: its edge 50 off, less the radius
+}
+
 static void Landing()
 {
     using ngvr::math::Vec3;
@@ -412,6 +426,7 @@ int main()
     Held();
     Hint();
     Landing();
+    TrapGap();
     ServoAtTheCentre();
     Reach();
     Pull();

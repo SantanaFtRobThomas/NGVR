@@ -888,27 +888,33 @@ A held thing is given the player's collision group with its own layer (`filter 0
 
 A grab with `fReachUnits` well past the default (14) holds the thing at the distance it was taken, which is also why `spin1`'s bear was 0.86 m off the palm.
 
-### Hands setting off traps (row 9 of `docs/HIGGS.md`): tried, not working, parked
+### Hands setting off traps (`[Physics] bHandsSetOffTraps`, `sTrapTriggers`, `fTrapReachUnits`, off; row 9 of `docs/HIGGS.md`)
 
-HIGGS makes a hand count as the player in a trigger volume. FO4's path, read in text.asm:
+HIGGS makes a hand count as the player in a trigger volume. The user's decision (2026-11-11): traps only. FO4's path, read in text.asm:
 
 | Address | What | Source |
 |---|---|---|
-| 2208739 (0x1406b11f0) | the trigger event's handler, subscribed to each trigger body's signal at 0x14050e97a | text.asm |
+| 2208739 (0x1406b11f0) | the trigger event's handler, subscribed to each trigger body's signal at 0x14050e97a; calls enter at +0xF8, leave at +0x132 | text.asm |
 | 2208739 +0x18 | 2208693: the trigger's own reference, via `bhkNPCollisionObject::Getbhk` (2277919, the body's user data at +0x88) and `TESObjectREFR::FindReferenceFor3D` (2201082) | text.asm, CommonLibF4 names |
-| 2208756 (enter) +0x1C, +0x36 | the entering body's user data (2277918), then its reference; none, and it gives up | text.asm |
-| 2208756 +0xB8 | 2229904, the knock state at +0x130 not 0 or 7: an actor's body other than its controller (layer 30) counts only dead or knocked down | text.asm, as SoftBody reads the knock state |
-| 2208757 (leave) +0x25, +0x37 | the same two for a leaving body; its actor case calls ActiveTriggers' body collector (RTTI in CommonLibF4) | text.asm |
-| 4826712 slot 1 (0x141195ca0) | `GameScript::BasicEventHandler`'s `TESTriggerEnterEvent` sink, which sends OnTriggerEnter; the event is the trigger's reference, then the one entering | RTTI, CommonLibF4's vtable IDs |
+| 2208756 (enter) | reads three things of the other body: user data +0x88 (2277918 at +0x1C), whose +0x10 goes to FindReferenceFor3D (+0x36); the layer, +0x44 & 0x7F, against 30 (+0x8B); the id, +0x60 (+0x1D1), listed in ActiveTriggers (0x1431f19e0) under the trigger's and the reference's handles | text.asm, hknpBody.h's offsets |
+| 2208756 +0xB8 | 2229904, the knock state at +0x130 not 0 or 7: an actor's body on a layer other than 30 counts only dead or knocked down | text.asm |
+| 2208757 (leave) | the same three; takes the id off the list, and with none left sends the leave event | text.asm |
+| 4826712 and 4826713 slot 1 (0x141195ca0, 0x141195e20) | `GameScript::BasicEventHandler`'s trigger sinks, which send OnTriggerEnter and OnTriggerLeave (strings at 0x1424c1d40 and 0x1424c1d50); the event is the trigger's reference, then the one entering or leaving | CommonLibF4's vtable IDs, text.asm and .rdata |
 
-`TrapTrigPlate01` (EB4D4) has its zone on layer 22, the actor zone, not 12. `shots/work/tr.sh` (the repo's NGVR.ini, `Physics.bLog=1`): the plate placed at the player, the player moved 39 units back, the right hand's capsule held over it from 9 to 13 s and 15 to 17 s (13 units above its middle down to about 1), then a walk over it.
+Havok raises no trigger event for a hand's keyframed body, hooks or not (plate3 and plate4, below). So NGVR looks for itself. Every 10 frames it lists the references within 600 units of the player whose base is in `sTrapTriggers`. Each frame it measures each hand's capsule against each one's model bounds. A hand within `fTrapReachUnits` is in: NGVR calls the enter path itself, with a body of its own making. That body is 0x90 bytes with the hand body's id, layer 30 (the character controller's, so the actor check passes for a live player), and user data whose scene object FindReferenceFor3D turns into the player. A hand a unit past the reach is out, and NGVR calls the leave path with the id it went in as. Two hands are two ids, and the player's feet a third: the game sends the leave event when the last one goes. There are no hooks. The code is checked at GameDataReady: the two calls in 2208739, the four calls and four reads above. If any differs, a warning, and the setting does nothing. A load, a new world or the setting turned off takes every hand out first.
 
-| Run | Setting | The plate tells the scripts | Hand bodies in a trigger event | Source |
+`shots/work/tr.sh` (the repo's NGVR.ini, `Physics.bLog=1`): the plate placed at the player, the player moved 39 units back, the right hand's capsule over it from 9 to 13 s and 15 to 17 s, then a walk over it from 20 s.
+
+| Run | Setting | The scripts are told, 9 to 17 s | At the walk, 20 s | Source |
 |---|---|---|---|---|
-| plate3 | hand hooks on, the hands' layer touching 12 and 22 (row 0x205a3636) | the player entered, at the walk, from 28 units off | none | logged |
-| plate4 | off | the player entered, at the walk | none | logged |
+| plate3 | the old hooks on the branch, the hands' layer touching 12 and 22 | nothing; no trigger event for a hand's body | the player entered | logged |
+| trap1 | `bHandsSetOffTraps=1` | the player entered at 9.0 and 15.0 s, left at 13.0 and 17.0 s, each the frame the hand moved; the hand 3.5 units inside the bounds when down, 33.6 off when up | the player entered and left, Havok's own events | logged |
+| trap0 | off | nothing | the player entered and left | logged |
+| trapmix1 | on; the player left standing on the plate (no move back), the hand in and out 14 units ahead of the feet | nothing: the hand's body went on and off the list (NGVR's log) while the feet kept the player in | the player left, as the feet stepped off | logged |
 
-So with the hooks a hand would count, but no event ever comes for a hand's body. Why is inferred, not shown: either hknp makes no pair for a keyframed body against a static trigger, or actor zones are seen by the character controller's own task (`CharProxyBeforeWholePhysicsUpdateTriggerSeenTask`, and the `TriggerEvent bodyIds=` command string) rather than by Havok's pairs. The route left: NGVR's own per-frame overlap query of the hand capsules against layers 12 and 22, calling 2208756 and 2208757 with the hand's body, the hooks making it the player's. The hooks and `[Physics] bHandsTrigger` are on the local branch `wip/hands-trigger` (a2946a0); main keeps only the two log hooks, under `[Physics] bLog`.
+The first call also logged that FindReferenceFor3D takes the player's first-person 3D as the player, and that the player the trigger code returns for it (2698073) is CommonLibF4's singleton (4798212): two sources agreeing. trap1 and trapmix1 ran to their quit with no crash.
+
+Measured: the plate's events, by the scripts' own sinks. Not measured: a trap firing at the end of it (the plate here is linked to nothing), a tripwire, a bear trap, and a real hand's feel for `fTrapReachUnits`. The test is against each trap's model bounds from its OBND, not its trigger shape: the plate's are 54 by 40 by 16 units, the handmade tripwire's 178 by 24 by 20, so a hand counts up to about 12 units beside that wire. Not handled: `[Physics] bEnabled` turned off while a hand is in leaves it listed until a load.
 
 ### Havok's step at the headset's rate (row 14 of `docs/HIGGS.md`): measured in the log, nothing changed
 
