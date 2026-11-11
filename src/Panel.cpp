@@ -230,6 +230,77 @@ namespace ngvr::panel
             return out;
         }
 
+        // Whether the element at a_path under a_at shows, it and each step to it visible and not see-through. A step "*" is any child of the
+        // one before (getChildAt): the Pip-Boy's page is an instance the movie names itself (pdg2: Menu_mc.instance105, a Pipboy_MapPage).
+        // On the UI thread.
+        bool ShowsAlong(Scaleform::GFx::Value& a_at, std::string_view a_path)
+        {
+            using GV = Scaleform::GFx::Value;
+            if (a_path.empty()) return true;
+            const auto num = [](const GV& a_v) { return a_v.IsNumber() ? a_v.GetNumber() : a_v.IsInt() ? a_v.GetInt() : a_v.IsUInt() ? a_v.GetUInt() : 0.0; };
+            const auto shows = [&](GV& a_v) {
+                GV visible, alpha;
+                a_v.GetMember("visible", &visible);
+                a_v.GetMember("alpha", &alpha);
+                return (!visible.IsBoolean() || visible.GetBoolean()) && (alpha.IsUndefined() || num(alpha) > 0.01);
+            };
+            const auto dot = a_path.find('.');
+            const std::string step(a_path.substr(0, dot));
+            const auto rest = dot == std::string_view::npos ? std::string_view{} : a_path.substr(dot + 1);
+            if (step == "*") {
+                GV count;
+                const int children = a_at.GetMember("numChildren", &count) ? static_cast<int>(num(count)) : 0;
+                for (int i = 0; i < children; ++i) {
+                    GV child, index(i);
+                    if (a_at.Invoke("getChildAt", &child, &index, 1) && child.IsObject() && shows(child) && ShowsAlong(child, rest)) return true;
+                }
+                return false;
+            }
+            GV next;
+            if (!a_at.GetMember(step.c_str(), &next) || !next.IsObject()) {
+                GV name(step.c_str());
+                if (!a_at.Invoke("getChildByName", &next, &name, 1) || !next.IsObject()) return false;
+            }
+            return shows(next) && ShowsAlong(next, rest);
+        }
+
+        // [Laser] sMouseMenus' menu.path entries: whether one of a_elements shows in a_menu's movie, as last looked at on the UI thread, a
+        // frame or two ago. False until the first look at this menu and these elements has come back. One look in flight at a time.
+        bool ElementsShow(const std::string& a_menu, const std::vector<std::string>& a_elements)
+        {
+            static std::atomic<bool> s_asked{ false };
+            static std::mutex        s_lock;
+            static std::string       s_for;         // the menu and elements s_shows is for
+            static bool              s_shows = false;
+            if (a_elements.empty()) return false;
+            std::string key = a_menu;
+            for (const auto& e : a_elements) key += '|' + e;
+            bool shows = false;
+            {
+                std::scoped_lock l(s_lock);
+                shows = s_for == key && s_shows;
+            }
+            if (!s_asked.exchange(true)) {
+                auto* task = F4SE::GetTaskInterface();
+                if (!task) { s_asked = false; return shows; }
+                task->AddUITask([a_menu, a_elements, key] {
+                    bool any = false;
+                    auto* ui = RE::UI::GetSingleton();
+                    auto menu = ui ? ui->GetMenu(RE::BSFixedString(a_menu)) : nullptr;
+                    Scaleform::GFx::Value root;
+                    if (auto* movie = menu ? menu->uiMovie.get() : nullptr; movie && movie->GetVariable(&root, "root") && root.IsObject())
+                        for (const auto& e : a_elements) any = any || ShowsAlong(root, e);
+                    {
+                        std::scoped_lock l(s_lock);
+                        s_for = key;
+                        s_shows = any;
+                    }
+                    s_asked = false;
+                });
+            }
+            return shows;
+        }
+
         // [Laser] bLog: what has the keyboard's focus in the menu in use (its stage.focus, as names up the display list), logged as it
         // changes. Read on the UI thread, one look in flight at a time.
         void WatchFocus(const std::string& a_menu)
@@ -562,7 +633,11 @@ namespace ngvr::panel
         // the laser's hover and click did nothing there (lz19), in the mouse mode they chose a perk (lz20).
         const auto pointed = PointedMenus(stack, s.pipboyPassive);
         const std::string top = pointed.empty() ? std::string{} : pointed.back();
-        const bool mouseMenu = s.laserPadMenus && !top.empty() && ui::NameInList(s.laserMouseMenus, top);
+        // A menu.path entry puts it in the mouse mode only while that element shows: the Pip-Boy's map, dragged by the mouse only on a PC's
+        // platform (pdg0: with the pad connected the laser's drag didn't move it, and its release placed a marker; pdg1, the mouse mode: it moved).
+        std::vector<std::string> mouseElements;
+        const bool mouseWhole = !top.empty() && ui::MouseMenuEntries(s.laserMouseMenus, top, mouseElements);
+        const bool mouseMenu = s.laserPadMenus && (mouseWhole || ElementsShow(top, mouseElements));
         const bool padMenus = s.laserPadMenus && !mouseMenu;
         const bool mouse = s.laserPadMenus ? mouseMenu : s.laserMouseMode;
         if (mouse && !g_mouseMode) REX::INFO("panel: mouse mode on{}", mouseMenu ? " for " + top + " ([Laser] sMouseMenus)" : std::string{});

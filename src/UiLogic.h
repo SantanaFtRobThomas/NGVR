@@ -62,6 +62,23 @@ namespace ngvr::ui
         return false;
     }
 
+    // [Laser] sMouseMenus' entries for a_menu: a_menu alone puts the whole menu in the mouse mode; a_menu.path only while that element
+    // of its movie shows (the Pip-Boy's map page, say), the paths given in a_elements.
+    inline bool MouseMenuEntries(std::string_view a_list, std::string_view a_menu, std::vector<std::string>& a_elements)
+    {
+        a_elements.clear();
+        bool whole = false;
+        while (!a_list.empty() && !a_menu.empty()) {
+            const auto end = a_list.find_first_of(", ");
+            const auto item = a_list.substr(0, end);
+            if (item == a_menu) whole = true;
+            else if (item.size() > a_menu.size() + 1 && item.substr(0, a_menu.size()) == a_menu && item[a_menu.size()] == '.')
+                a_elements.emplace_back(item.substr(a_menu.size() + 1));
+            a_list.remove_prefix(end == std::string_view::npos ? a_list.size() : end + 1);
+        }
+        return whole;
+    }
+
     // True when the stack holds a menu that isn't one of a_worldMenus: those leave the world on show, anything else needs
     // the panel. a_names: anything iterable whose items convert to string_view.
     template <class Names>

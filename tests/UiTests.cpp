@@ -44,6 +44,15 @@ int main()
     CHECK(ui::NameInList("HUDMenu,CursorMenu", "CursorMenu"));
     CHECK(ui::NameInList("HUDMenu, CursorMenu", "CursorMenu"));
     CHECK(ui::NameInList("HUDMenu CursorMenu", "HUDMenu"));
+    {   // sMouseMenus: a menu whole, or a menu while an element of it shows
+        std::vector<std::string> e;
+        CHECK(ui::MouseMenuEntries("LevelUpMenu,PipboyMenu.Menu_mc.Map_mc", "LevelUpMenu", e) && e.empty());
+        CHECK(!ui::MouseMenuEntries("LevelUpMenu,PipboyMenu.Menu_mc.Map_mc", "PipboyMenu", e) && e.size() == 1 && e[0] == "Menu_mc.Map_mc");
+        CHECK(!ui::MouseMenuEntries("LevelUpMenu, PipboyMenuX.a", "PipboyMenu", e) && e.empty());
+        CHECK(!ui::MouseMenuEntries("PipboyMenu.", "PipboyMenu", e) && e.empty());
+        CHECK(!ui::MouseMenuEntries("", "PipboyMenu", e) && !ui::MouseMenuEntries("LevelUpMenu", "", e));
+        CHECK(ui::MouseMenuEntries("PipboyMenu.a,PipboyMenu,PipboyMenu.b", "PipboyMenu", e) && e.size() == 2);
+    }
     CHECK(!ui::NameInList("HUDMenu,CursorMenu", "Cursor"));
     CHECK(!ui::NameInList("HUDMenu,CursorMenu", "PauseMenu"));
     CHECK(!ui::NameInList("", "PauseMenu"));
