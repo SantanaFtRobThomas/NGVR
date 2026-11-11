@@ -899,6 +899,105 @@ Points that weren't obvious:
   right stick (gmr1) and the left (gmr2) each pushed a new Wall from 369 to 669 units in 1.5 s and pulled it to 470 in 1 s
   (`batch-ws.sh`). Their 18:50 log has no workshop lines (`[Workshop] bLog=0`), and the 17:59 one is gone.
 
+### The Experimental MIRV's pack of nukes in the hand (`[Reload] sAmmoModelWeapons`' `gun` flag)
+
+Play-test item M: the Fat Man with the Experimental MIRV loads a mini nuke by hand, not the MIRV's pack. The round in the hand on a
+`sAmmoModelWeapons` gun was its ammo's model, and the MIRV's ammo is the mini nuke. The gun's own `WeaponMagazineChild2` has the pack:
+`bDumpFirstPersonTree` with the barrel attached (`mirv.sh`, mv1) has `CNuke` with `CNuke:0`, `:1` and `:2` there; without it (mv0),
+`CNuke` with `FatManProjectile:1`. An entry's `gun` flag (`plugin|id:gate:gun`, with `all` too in any order) makes the round in the
+hand a copy of the gate node as the gun has it, renamed and hung on the gun's root as the ammo's model was (`ReloadLogic.h`'s
+`AmmoModelOf`, tested).
+
+| Run | Entry | What was logged (measured) |
+|---|---|---|
+| mvn2 | `0bd56f:WeaponMagazineChild2` | "its round is the ammo's model 'meshes\Ammo\FatMan\AmmoFatMan.nif'", taken and held at the hand |
+| mvg3 | `0bd56f:WeaponMagazineChild2:gun` | "its round is a copy of 'WeaponMagazineChild2' as the gun has it, 3 shapes", taken and held at the hand |
+| mvn5 | `0bd56f:WeaponMagazineChild2`, `mirvhand4.sh` | still at 27.5 s: the mini nuke in the left hand |
+| mvg5 | the same with `:gun` | the hand empty: the copy's shapes 9 to 39 units off its origin along the gun, held by the origin |
+| mvg6 | mvg5's, the shapes moved to their middle (b8d3b21) | "the copy's shapes span (-6.6 9.2 -7.1) to (6.6 38.9 5.9) of its origin: moved to their middle"; the pack in the hand where mvn5 has the nuke |
+| mvp1 | the plain Fat Man, no MIRV, with `:gun` (`mirvplain.sh`) | "a copy of 'WeaponMagazineChild2' as the gun has it, 1 shapes": its own mini nuke in the hand, turned as it sits on the gun, so side-on and nearer the eye than mvn5's |
+
+The user's INI has `:gun` on the Fat Man's entry (2026-11-11), which covers the plain Fat Man too (mvp1).
+
+`mirvhand.sh`'s first path (fm11's) fired at 18 s, before the gun was drawn (mh0: the count stayed 1); `mirvhand2.sh` (fm13's)
+and later fire at 22. mvg2 never drew the gun at all, as fv1 didn't draw the fists: a draw that sometimes doesn't take.
+
+### The death and the weapons bench in first person (`[Camera] sFirstPersonStates`, empty in the repo)
+
+Play-test item W: "Entering the weapons modification bench forces the camera into 3D and does an animation. Suppress this. Likewise
+for death camera." Camera states listed there keep the view where the player stood as the state began, at the headset's height and
+the heading of the last update, turned only by the head, and the player's third-person body is culled while they last. The place and
+heading are taken once: followed, a death flung the view 286 units and turned it from 134 to 357 degrees in 2 s (dth3). The state
+changes are logged ("camera: the game's camera state is now N (name)").
+
+| Run | Settings | What happened (measured) |
+|---|---|---|
+| dth1 | repo | player.kill: state 2, VATS's kill camera on the body, close in third person |
+| dth2 | `[Game] sGameSettings` with `bVATSPlayerDeath:VATS=0` | state 11 (bleedout): the body from 230 units, standing height |
+| dth3 | dth2 and `sFirstPersonStates=bleedout`, followed | camera minus player (-1.5 -1.6) then (0 0); no body; the view slid with the body |
+| dth4 | the same, fixed | held at (-80352 89600), heading 45, till the main menu; the body flung 830 units away, not seen |
+| wbx1 | repo, `wbench.sh` | first person, 8 third person, 5 transition, 7 animated with ExamineMenu up; the camera 147 units off; the body walks and works at the bench |
+| wbx2 | `sFirstPersonStates=thirdperson,transition,animated` | camera minus player (0 0 112) throughout; no body; ExamineMenu's panel as before |
+| wbx3 | the same, fixed | held at (-80352 89600), heading 45: 18 units off while the bench moved the player, then 0.05 |
+
+Not seen in either bench run: the weapon ExamineMenu inspects (wbx1 had none in view either). The bench was placed on the player
+(placeatme), so they stand inside it.
+
+### Push and pull with the line pointed down (`[Workshop] bPushAlongGround`, off)
+
+Play-test item 43: with the grip held the stick turned what's held, but up and down didn't push or pull it. The game's push and
+pull move the hold distance and put it back when the spot doesn't hold. With the line pointed down, the point the hold distance
+along it is under the ground what's held stands on, wherever the stick takes it, so every step was put back. Fix: when a step's
+refused with that point under what's held, the line handed to the game is lifted till it's 10 units over it (`WorkshopLogic.h`'s
+`LiftToHold`, `LiftedLine`), and the game's next steps hold. The lift lasts while that one thing's held.
+
+| Run | Hand | Push / pull (measured) |
+|---|---|---|
+| gmr1 | pitched up 10 degrees, right stick | 369 to 669 in 1.5 s, back to 469 in 1 s |
+| gmr2 | the same, left stick | 369 to 669, back to 470 |
+| gmr3 | 20 degrees down, the point 369 along it 38 under the Wall's base | 369 to 369 both ways; the turn did -90 degrees in 1 s |
+| gmr5 | gmr3's, `bPushAlongGround=1` | the first refused step lifted the line 11.8 degrees; 369 to 661 in 1.5 s, back to 461 in 1 s; 16.4 degrees lifted in all; the turn -90.4 |
+
+`batch-ws.sh`, `batch-ws2.sh`, `batch-ws5.sh` (gmr4 was refused: `base-user.ini` lacked the new key till `mkbase-user.py` ran again).
+
+### Picking for the console with the laser (`[Laser] bConsolePick`, off)
+
+Play-test item 4. With the console up, a trigger pull with the laser off the console's panel picks what the laser points at: the
+laser's line into the world (`hands::WorldFromTrack`), a ray on the projectiles' layer 6 for `fConsolePickUnits`, the hit's reference
+(`FindReferenceFor3D`), and `prid` on it from the game's task queue. The user's INI has it on (2026-11-11, 50122d3).
+
+| Run | Aim | What happened (measured) |
+|---|---|---|
+| cpk1 | `conpick.sh`: 35 left, 40 right, 60 down | the first two pulls met the console's panel (it spans about 33 degrees left to 29 right); the third the ground, "no reference" |
+| cpk2 | `conpick2.sh`: 50 left, 50 right, 60 down | 'skeleton.nif' on layer 8, reference 0001CA7D (Codsworth); terrain twice, no reference |
+| cpk3, cpk4 | `conpick3.sh`, head 50 left, on and off | the pick as cpk2; the still shows Codsworth the same size in both, so a still can't prove it (the panel draws no console text either) |
+| cpk5 | `conpick4.sh` 1, `bLogConsole=1` | "console: prid 0001CA7D"; bare getscale 1.00, setscale 3, getscale 3.00, getpos z 7818.92 |
+| cpk6 | `conpick4.sh` 0 | no pick, no prid; the same bare commands got no answer |
+
+In Sanctuary after `coc SanctuaryExt` the player faces heading 45, so "50 left" is along (-0.09 0.99): the logged lines match the aim.
+
+### Not fixed yet from the evening play test
+
+- **35, the marker you set on the map doesn't float in the world.** `mkr.sh` (mkr1): a custom marker set by the map's release
+  (as pdg4), the Pip-Boy shut, the head turned right round. The HUD markers' update QuestMarkers takes its points from handed over
+  type 1 only (a quest target 13.9 m off, then one 9.1 m off as the Pip-Boy shut), never type 3, so `sTypes`' 3 has nothing to draw.
+  The way on: take the custom marker from the player's own map marker reference (CommonLibF4's `PlayerCharacter::playerMapMarker`,
+  +0xBC4, a second source wanted for 1.11.240) and draw it as type 3.
+- **1c, the gun culled at the view's edge.** Neither 18:27 still shows a cull: the left eye's blade is cut by the lens about 400 px
+  right of the right eye's, a near blade's parallax. The first-person camera gets each eye's own frustum (`Stereo.cpp` at
+  `bUseEyeFrustum`). `edge.sh` (edg1) never drew the rifle (A on the repo's controls doesn't); `edge2.sh` draws it with the trigger.
+  edg2 moved the drawn hunting rifle right of the head 0.15 to 0.65 m, a step each second, with both eyes' stills: in both the
+  rifle slides off the right edge with the image, cut by the edge and never gone early, and the log has WEAPON "culled false" at
+  every step, from (24.7 9.9 101.5) to (49.5 -14.9 101.5), each eye with its own frustum (left l -1.150 r 1.000, right l -1.000
+  r 1.150, against the world camera's ±1.323). Not reproduced on the fake headset (the Quest 2's frustum); a still from the
+  headset at the moment it happens would show which edge and which eye.
+- **S, shadows changing with the right hand's line.** Parked by the user, who'll mark the stills.
+- **41, the workshop's controls and its placing laser.** Designed, not coded.
+- **9/10, the hands and weapons drawn in front of the world and physics objects; 10b, collisions; 1a, stabbing; 27, 15.** Not
+  started in this pass.
+- **1b** wanted an answer only: the existing `[Hands] fMeleeGrip*` settings (not in the user's INI) and the adjust mode.
+- **8:** no action.
+
 ### HIGGS's pull time (`[Grab] bPullTimeByDistance`, off)
 
 The first of `docs/HIGGS.md`'s rows. A pull takes HIGGS's time for its distance, `fPullTimeA + fPullTimeB * e^(-fPullTimeC * metres)` (Hand::SetPulledDuration, constants 0.715619, -0.415619, 0.656256), instead of flying at `fPullMostUnitsPerSecond`: the top speed is the distance over that time, and an arc (`iPullMode=2`) is flown in it. Havok's metres are the distance, and the formula is in `src/HiggsLogic.h` (GPL-3.0-only, tested). With `bLog`, "grab: hand N pulls body B from D units, to take T s at up to S a second".
