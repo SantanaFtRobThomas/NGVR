@@ -109,6 +109,11 @@ growth a shot are set to the game's times the scale, and the cone now is kept be
 
 So scaling the form works only through a re-equip, and could reach NPCs who share it; scaling the copy works from the first shot.
 
+`[Hands] bSpreadAtSights` (default 0) takes each gun's own share at its sights (the aim model's iron sights multiplier) instead of
+`fSpreadScale`, as if every shot were aimed. alog8, the 10mm: a hip cone of 2.10 to 5.95 degrees and 0.30 at the sights, so the copy
+held 0.63 to 1.78. Six shots landed 0.05 to 0.67 degrees off the barrel's line at 11 m (measured). The Hunting Rifles in alog4 to
+alog7 had 0 and 0.12 at their sights: their receivers differ run to run.
+
 ## Session 1 (2026-11-04)
 Feasibility investigation (see `PLAN.md`), environment, and the start of phase 1.
 

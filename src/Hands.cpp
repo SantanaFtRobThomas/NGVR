@@ -782,7 +782,8 @@ namespace ngvr::hands
             const bool fresh = it == g_cones.end() || d.aimModelMinConeDegrees != it->second.wroteLeast || d.aimModelMaxConeDegrees != it->second.wroteMost ||
                 d.aimModelConeIncreasePerShot != it->second.wrotePerShot;
             if (fresh) it = g_cones.insert_or_assign(aim, Cone{ d.aimModelMinConeDegrees, d.aimModelMaxConeDegrees, d.aimModelConeIncreasePerShot }).first;
-            const float k = GetSettings().spreadScale;
+            const auto& s = GetSettings();
+            const float k = s.spreadAtSights ? std::max(0.0f, d.aimModelConeIronSightsMultiplier) : s.spreadScale;
             if (fresh) {
                 REX::INFO("hands: the player's gun has a cone of {:.2f} to {:.2f} degrees, {:.2f} more a shot, {:.2f} now; the player's shots get {:.2f} of it",
                     it->second.least, it->second.most, it->second.perShot, aim->fireConeSize, k);
@@ -929,7 +930,7 @@ namespace ngvr::hands
             auto* player = RE::PlayerCharacter::GetSingleton();
             const bool ok = (*g_prepareHook)(a_data);
             // The spread is added after this, at the launch (alog4: the misses are off the angles set below).
-            if (ok && a_data && player && a_data->shooter == player && (s.spreadScale != 1.0f || !g_cones.empty())) ScaleSpread(player, a_data);
+            if (ok && a_data && player && a_data->shooter == player && (s.spreadScale != 1.0f || s.spreadAtSights || !g_cones.empty())) ScaleSpread(player, a_data);
             static int s_calls = 0;
             if (s.logShots || s_calls < 5) REX::INFO("hands: prepare launch {}: result {}, shooter {} player {}, active {}", s_calls, ok, a_data ? static_cast<const void*>(a_data->shooter) : nullptr, static_cast<const void*>(player), g_active.load());
             ++s_calls;

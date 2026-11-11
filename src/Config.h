@@ -518,6 +518,7 @@ namespace ngvr
         float       hapticSeconds = 0.04f, hapticStrength = 1.0f;
         bool        aimFromMuzzle = true;   // shots leave the muzzle along the barrel (0 = the game's: from the camera at the crosshair)
         float       spreadScale = 1.0f;     // [Hands] fSpreadScale: the player's shots spread this share of the gun's hip-fire cone (1 the game's, 0 none)
+        bool        spreadAtSights = false; // [Hands] bSpreadAtSights: the share is each gun's own at its sights, as the game's aimed shots have it
         bool        placeMuzzleFlash = true; // a shot's flash and smoke go on the gun in the hand (0 = the game's: where its animation holds the gun)
         bool        placeBeams = false;      // the player's beams (the Gatling Laser's, the Cryolator's) start at the gun in the hand, not where its animation holds it
         bool        placeFlames = false;     // the player's flames (the Cryolator's stream) moved, in their own update, as far and turned as the gun is from where its animation holds it
