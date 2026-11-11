@@ -867,6 +867,38 @@ FO4VR's placing control: with something held to place, the pointing hand's grip 
   reading: no run has left workshop mode and come back after a tap).
 - **The stick stays kept** from walking till it's back near the middle, as the turning stick is kept from the d-pad.
 
+### The 2026-11-11 evening play test's fixes (all off in the repo, on in the user's INI)
+
+Each is a setting with the old behaviour as its default; the runs are in `shots/work`'s scripts named below.
+
+| Setting | What it does | Runs |
+|---|---|---|
+| `[Melee] bBashSwings=0` | the game's bash (its Melee action, the grip by default) kept from it while a melee weapon or bare fists are out: with fists it's the game's punch | `fistb.sh`: fb1 one hit frame from the grip, fb0 none, fbr1 a rifle's bash untouched |
+| `[Quick] fOpenHoldSeconds` | the quick menu's stick click has to be held that long, so a hard push on the turning stick doesn't open it | `qkh.sh`: qkh4 (0.4) a 0.2 s click nothing, 0.7 s holds open and close; qkh0 each toggles |
+| `[UI] bPanelOnlyForInput` | a menu not in `sWorldMenus` brings up the dark panel only if its flags take input (pause, cursor, menu context, modal) | `lvq.sh`: lvq1 PromptMenu (0x8cc840) left on the overlay; lvq0 the panel |
+| `[Prompts] sHiddenHints` | hints hidden by menu and path: the Pip-Boy's header LT and RT | `pbhs.sh`: pbh2 RT gone, pbh3 RT shown |
+| `[Grab] sPullFrom`, `fPullRadiusUnits`, `fPullLeewaySeconds` | the pull's line out of the palm; anything within the radius of it as well as the cone, the nearest the line winning; what was pointed at kept a moment (HIGGS's far grab, an idea) | `gpl.sh`, `gplee.sh`: gpo1/gpo2, gpo3/gpo4, gpo5/gpo6 |
+| `[Laser] bHandStickSteps` | in a menu that takes input, the laser hand's stick is the pad's left stick (or the arrows), the other the right stick (or the wheel); no snap or smooth turn meanwhile | `lsh.sh` lsh1/lsh0, `snp.sh` snp1/snp0 |
+| `[Laser] sMouseMenus` with `Menu.path` | the mouse mode only while that element shows; `*` is any child | `pdrag2.sh`: pdg3 the map dragged, pdg4 a marker dropped instead |
+
+Points that weren't obvious:
+- **Every panel in the user's 18:50 session was for a menu that takes input** (ContainerMenu, ExamineMenu, MessageBoxMenu,
+  PipboyMenu, PauseMenu, Console), so `bPanelOnlyForInput` doesn't stop those; it stops the kind that needed a hand-made
+  `sWorldMenus` entry, as PromptMenu did. `fMenuBackdrop=0` is what takes the dark away from the rest.
+- **The map is dragged only on a PC's platform.** With `bPadAndLaser` the pad stays connected, the map's drag does nothing and the
+  release places a custom marker (pdg0, pdg4). The map page has no name of its own: it's `Menu_mc.instance105`, a `Pipboy_MapPage`
+  (pdg2's `sDumpMenus=PipboyMenu`), hence the `*` step. On the map page the pad reads as unplugged, so the triggers don't change
+  tabs there; the laser clicks them.
+- **The snap turn has no menu guard of its own** (snp0: 45 degrees a push with the Pip-Boy open). Only `bHandStickSteps` stops it.
+- **The palm's line turns with the hand's roll:** at the fake controller's pitch 0, roll +90 points it up and -90 down (gpo5).
+- **The punches on the user's own controls** (`fistu2.sh`, their INI with only `bBashSwings` set): fv0 (0) the grip drew the
+  fists, then "the bash is kept from the game"; the right trigger never reached the game and no press made a hit frame. fv1 (1) never
+  drew the fists from three grip presses that did reach the game: the setting can't be why, as it acts only once fists are out
+  (`Input.cpp`'s noBash), so it's a draw that sometimes doesn't take.
+- **Item 43 (the stick doesn't push or pull what's held) didn't happen here:** on the user's settings with the right grip held, the
+  right stick (gmr1) and the left (gmr2) each pushed a new Wall from 369 to 669 units in 1.5 s and pulled it to 470 in 1 s
+  (`batch-ws.sh`). Their 18:50 log has no workshop lines (`[Workshop] bLog=0`), and the 17:59 one is gone.
+
 ### HIGGS's pull time (`[Grab] bPullTimeByDistance`, off)
 
 The first of `docs/HIGGS.md`'s rows. A pull takes HIGGS's time for its distance, `fPullTimeA + fPullTimeB * e^(-fPullTimeC * metres)` (Hand::SetPulledDuration, constants 0.715619, -0.415619, 0.656256), instead of flying at `fPullMostUnitsPerSecond`: the top speed is the distance over that time, and an arc (`iPullMode=2`) is flown in it. Havok's metres are the distance, and the formula is in `src/HiggsLogic.h` (GPL-3.0-only, tested). With `bLog`, "grab: hand N pulls body B from D units, to take T s at up to S a second".
