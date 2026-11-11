@@ -21,7 +21,7 @@
 #include "AimLogic.h"
 #include "Config.h"
 #include "RE/P/Projectile.h"
-#include "RE/P/ProjectileLaunchData.h"
+#include "RE/A/AimModel.h"
 #include <algorithm>
 #include <chrono>
 #include <deque>
@@ -104,7 +104,7 @@ namespace ngvr::aimlog
         }
     }
 
-    void Fired(const RE::ProjectileLaunchData& a_launch, const m::Vec3& a_from, const m::Vec3& a_way, const m::Vec3* a_eye, const m::Vec3* a_eyeWay,
+    void Fired(const RE::AimModel* a_cone, const m::Vec3& a_from, const m::Vec3& a_way, const m::Vec3* a_eye, const m::Vec3* a_eyeWay,
         std::string_view a_how)
     {
         if (!GetSettings().logAim) return;
@@ -124,13 +124,12 @@ namespace ngvr::aimlog
             while (g_shots.size() > 8) g_shots.pop_front();
         }
         REX::INFO("aim: shot {} ({}) from ({:.1f} {:.1f} {:.1f}) along ({:.4f} {:.4f} {:.4f})", shot.n, a_how, shot.from.x, shot.from.y, shot.from.z, shot.way.x, shot.way.y, shot.way.z);
-        // The game spreads a shot within its aim model's cone, which grows with each shot and narrows at the sights; [Input] bBlockAim keeps
-        // the game from its sights.
-        auto* const instance = a_launch.fromWeapon.instanceData ? static_cast<RE::TESObjectWEAP::InstanceData*>(a_launch.fromWeapon.instanceData.get()) : nullptr;
-        if (auto* const model = instance ? instance->aimModel : nullptr) {
-            const auto& c = model->aimModelData;
-            REX::INFO("aim: shot {}'s gun: aim model {:08X}, its cone {:.2f} to {:.2f} degrees, {:.2f} more a shot, {:.2f} times at the sights and {:.2f} sneaking",
-                shot.n, model->GetFormID(), c.aimModelMinConeDegrees, c.aimModelMaxConeDegrees, c.aimModelConeIncreasePerShot, c.aimModelConeIronSightsMultiplier,
+        // The game spreads a shot within its gun's cone, which grows with each shot and narrows at the sights; [Input] bBlockAim keeps the
+        // game from its sights, and [Hands] fSpreadScale scales it. The player's copy of the aim model, as the game has it for this shot.
+        if (a_cone) {
+            const auto& c = a_cone->aimModelData;
+            REX::INFO("aim: shot {}'s cone: {:.2f} degrees now, {:.2f} to {:.2f}, {:.2f} more a shot, {:.2f} times at the sights and {:.2f} sneaking",
+                shot.n, a_cone->fireConeSize, c.aimModelMinConeDegrees, c.aimModelMaxConeDegrees, c.aimModelConeIncreasePerShot, c.aimModelConeIronSightsMultiplier,
                 c.aimModelConeSneakMultiplier);
         }
         if (shot.sighted) {

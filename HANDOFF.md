@@ -94,9 +94,20 @@ picture's middle at any range, and that doesn't grow with distance.
 **The spread is the game's hip-fire cone (alog4).** The Hunting Rifle's aim model has a cone of 8 to 12 degrees, 0.8 more a shot,
 and 0 times that at the sights. `[Input] bBlockAim` keeps the game out of its sights, so every shot gets the hip's cone. Three shots
 at one point landed 2.0 to 3.5 degrees off the barrel's line, in all directions. At 100 m that's 3.5 to 6 m. That is very likely the
-user's scope aiming trouble. The spread is added after hands' launch hook, which sets the muzzle's angles: where isn't found yet. A
-setting to give NGVR's shots the sights' cone (or a share of the hip's) is the fix to build. Changing the aim model in place, as
-`bViewRecoil=0` does for the kick, would also change NPCs who share it.
+user's scope aiming trouble. The spread is added after hands' launch hook, which sets the muzzle's angles.
+
+**`[Hands] fSpreadScale` (default 1, the game's).** The player's equipped weapon data keeps its own copy of the aim model
+(`EquippedWeaponData` +0x20, CommonLibF4's `AimModel`), made as the gun's equipped, with the cone as it is now (`fireConeSize`,
++0x90). That copy is what the shot's spread comes from. Each shot, as the launch is prepared, the copy's least and most cone and its
+growth a shot are set to the game's times the scale, and the cone now is kept between them. NPCs' guns keep theirs.
+
+| Run | What | Shots against the barrel's line | Measured or inferred |
+|---|---|---|---|
+| alog5 | the gun's aim model form scaled to 0, not the copy | 1.3, 1.1 and 1.6 degrees off: no change | measured |
+| alog6 | the same, then the gun unequipped and equipped again | the first 3.0 degrees off; the three after the re-equip 0.0 cm off at 10.65 m | measured |
+| alog7 | the copy scaled to 0, no re-equip | all three 0.0 cm off at 11.05 m, the first too | measured |
+
+So scaling the form works only through a re-equip, and could reach NPCs who share it; scaling the copy works from the first shot.
 
 ## Session 1 (2026-11-04)
 Feasibility investigation (see `PLAN.md`), environment, and the start of phase 1.

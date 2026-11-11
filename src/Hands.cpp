@@ -12,6 +12,8 @@
 // The arm solve follows the idea of FRIK's Skeleton::setArms (Fallout 4 VR Body, GPL-3.0); see HandLogic.h.
 #include "RE/I/ImageSpaceEffectScalableAmbientObscuranceCS.h"
 #include "RE/I/ImageSpaceManager.h"
+#include "RE/A/AimModel.h"
+#include "RE/E/EquippedWeaponData.h"
 #include "Hands.h"
 #include "SideLogic.h"
 #include "HeldPoseLogic.h"
@@ -747,6 +749,52 @@ namespace ngvr::hands
         // What each aim model kicked the view by, in degrees per shot, before [Hands] bViewRecoil took it away. A modded gun has an
         // aim model of its own, made from one of these.
         std::unordered_map<const RE::BGSAimModel*, float> g_viewKick;
+
+        // [Hands] fSpreadScale. The game spreads a shot within its gun's cone, which the player's equipped weapon data keeps a copy of from the
+        // aim model, made as the gun's equipped, with the cone as it is now (fireConeSize). Changing the aim model itself does nothing to a
+        // gun already equipped (alog5; after a re-equip, every shot on the barrel's line, alog6), and could change NPCs' guns that share it.
+        // So it's the copy that's scaled, from what it held when first seen, each shot as the launch is prepared. A copy that doesn't hold
+        // what was last written to it is a new one, at a freed one's address. The game's thread only.
+        struct Cone
+        {
+            float least = 0, most = 0, perShot = 0;      // as the game made it
+            float wroteLeast = 0, wroteMost = 0, wrotePerShot = 0;
+        };
+        std::unordered_map<const RE::AimModel*, Cone> g_cones;
+        RE::AimModel* PlayersAimModel(RE::PlayerCharacter* a_player, std::uint32_t a_equipIndex)
+        {
+            auto* const process = a_player->currentProcess;
+            auto* const data = process ? process->middleHigh : nullptr;
+            if (!data) return nullptr;
+            RE::BSAutoLock lock{ data->equippedItemsLock };
+            for (auto& item : data->equippedItems) {
+                if (!item.item.object || !item.item.object->As<RE::TESObjectWEAP>() || item.equipIndex.index != a_equipIndex || !item.data) continue;
+                return static_cast<RE::EquippedWeaponData*>(item.data.get())->aimModel;
+            }
+            return nullptr;
+        }
+        void ScaleSpread(RE::PlayerCharacter* a_player, const RE::ProjectileLaunchData* a_data)
+        {
+            auto* const aim = PlayersAimModel(a_player, a_data->equipIndex.index);
+            if (!aim) return;
+            auto& d = aim->aimModelData;
+            auto it = g_cones.find(aim);
+            const bool fresh = it == g_cones.end() || d.aimModelMinConeDegrees != it->second.wroteLeast || d.aimModelMaxConeDegrees != it->second.wroteMost ||
+                d.aimModelConeIncreasePerShot != it->second.wrotePerShot;
+            if (fresh) it = g_cones.insert_or_assign(aim, Cone{ d.aimModelMinConeDegrees, d.aimModelMaxConeDegrees, d.aimModelConeIncreasePerShot }).first;
+            const float k = GetSettings().spreadScale;
+            if (fresh) {
+                REX::INFO("hands: the player's gun has a cone of {:.2f} to {:.2f} degrees, {:.2f} more a shot, {:.2f} now; the player's shots get {:.2f} of it",
+                    it->second.least, it->second.most, it->second.perShot, aim->fireConeSize, k);
+            }
+            d.aimModelMinConeDegrees = it->second.least * k;
+            d.aimModelMaxConeDegrees = it->second.most * k;
+            d.aimModelConeIncreasePerShot = it->second.perShot * k;
+            it->second.wroteLeast = d.aimModelMinConeDegrees;
+            it->second.wroteMost = d.aimModelMaxConeDegrees;
+            it->second.wrotePerShot = d.aimModelConeIncreasePerShot;
+            aim->fireConeSize = std::clamp(aim->fireConeSize, d.aimModelMinConeDegrees, d.aimModelMaxConeDegrees);
+        }
         std::atomic<float> g_kickToAdd{ 0.0f };   // from the game's thread to the render thread
         std::atomic<float> g_kickScale{ 1.0f };   // [Hands] bRecoilProfiles: the last shot's, for the kick as it's drawn
 
@@ -877,9 +925,11 @@ namespace ngvr::hands
 
         bool HookedPrepareLaunch(RE::ProjectileLaunchData* a_data)
         {
-            const bool ok = (*g_prepareHook)(a_data);
             const auto& s = GetSettings();
             auto* player = RE::PlayerCharacter::GetSingleton();
+            const bool ok = (*g_prepareHook)(a_data);
+            // The spread is added after this, at the launch (alog4: the misses are off the angles set below).
+            if (ok && a_data && player && a_data->shooter == player && (s.spreadScale != 1.0f || !g_cones.empty())) ScaleSpread(player, a_data);
             static int s_calls = 0;
             if (s.logShots || s_calls < 5) REX::INFO("hands: prepare launch {}: result {}, shooter {} player {}, active {}", s_calls, ok, a_data ? static_cast<const void*>(a_data->shooter) : nullptr, static_cast<const void*>(player), g_active.load());
             ++s_calls;
@@ -888,7 +938,7 @@ namespace ngvr::hands
             const auto gameAims = [&](const char* a_why) {
                 if (s.logAim && ok && a_data && a_data->shooter == player) {
                     const m::Vec3 origin{ a_data->origin.x, a_data->origin.y, a_data->origin.z };
-                    aimlog::Fired(*a_data, origin, aim::WayOf(a_data->zAngle, a_data->xAngle), nullptr, nullptr, a_why);
+                    aimlog::Fired(PlayersAimModel(player, a_data->equipIndex.index), origin, aim::WayOf(a_data->zAngle, a_data->xAngle), nullptr, nullptr, a_why);
                 }
                 return ok;
             };
@@ -937,9 +987,9 @@ namespace ngvr::hands
                 if (scope::EyepieceOnGun(eyeOnGun)) {
                     const m::Vec3 eye = m::Add(rootAt, Apply(gunFrame, eyeOnGun));
                     const m::Vec3 eyeWay = m::Column(gunFrame.r, 1);
-                    aimlog::Fired(*a_data, from, along, &eye, &eyeWay, "NGVR's, from the muzzle");
+                    aimlog::Fired(PlayersAimModel(player, a_data->equipIndex.index), from, along, &eye, &eyeWay, "NGVR's, from the muzzle");
                 } else {
-                    aimlog::Fired(*a_data, from, along, nullptr, nullptr, "NGVR's, from the muzzle");
+                    aimlog::Fired(PlayersAimModel(player, a_data->equipIndex.index), from, along, nullptr, nullptr, "NGVR's, from the muzzle");
                 }
             }
             const auto angles = AnglesFor(along);
