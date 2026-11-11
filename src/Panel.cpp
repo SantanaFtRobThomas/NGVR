@@ -545,8 +545,8 @@ namespace ngvr::panel
                     for (const auto& m : ui->menuStack) {
                         if (!m) continue;
                         auto* movie = m->uiMovie.get();
-                        REX::INFO("panel:   {} flags {:#x} renderer '{}' depth {} can be visible {} quads {} movie visible {}", m->menuName.c_str(),
-                            m->menuFlags.underlying(), m->customRendererName.c_str(), static_cast<int>(m->depthPriority), m->menuCanBeVisible,
+                        REX::INFO("panel:   {} flags {:#x} input context {:#x} renderer '{}' depth {} can be visible {} quads {} movie visible {}", m->menuName.c_str(),
+                            m->menuFlags.underlying(), static_cast<std::int32_t>(m->inputContext.underlying()), m->customRendererName.c_str(), static_cast<int>(m->depthPriority), m->menuCanBeVisible,
                             m->hasQuadsForCumstomRenderer, movie ? movie->GetVisible() : false);
                     }
                 }
@@ -558,7 +558,7 @@ namespace ngvr::panel
             static std::set<std::string> s_said;
             for (const auto& m : MenusUp()) {
                 if (m.name.empty() || ui::NameInList(s.worldMenus, m.name) || ui::MenuNeedsPanel(m, s.worldMenus, true)) continue;
-                if (s_said.emplace(m.name).second) REX::INFO("panel: '{}' (flags {:#x}) takes no input, so it stays on the overlay with the HUD", m.name, m.flags);
+                if (s_said.emplace(m.name).second) REX::INFO("panel: '{}' (flags {:#x}, input context {:#x}) takes no input, so it stays on the overlay with the HUD", m.name, m.flags, m.context);
             }
         }
         // The Pip-Boy: its screen on the panel, or on the wrist with the laser reading from it. Only while it's the menu in use:
@@ -921,7 +921,7 @@ namespace ngvr::panel
         std::vector<ui::MenuUp> out;
         if (auto* ui = RE::UI::GetSingleton())
             for (const auto& m : ui->menuStack)
-                if (m) out.push_back({ m->menuName.c_str(), static_cast<std::uint32_t>(m->menuFlags.underlying()) });
+                if (m) out.push_back({ m->menuName.c_str(), static_cast<std::uint32_t>(m->menuFlags.underlying()), static_cast<std::int32_t>(m->inputContext.underlying()) });
         return out;
     }
 

@@ -91,22 +91,32 @@ namespace ngvr::ui
         return false;
     }
 
-    // A menu on the game's stack, its name and its flags (UI_MENU_FLAGS).
+    // The input context a menu has when it brings none of its own (INPUT_CONTEXT_ID::kNone).
+    inline constexpr std::int32_t kNoInputContext = 0x22;
+
+    // A menu on the game's stack: its name, its flags (UI_MENU_FLAGS) and the input context it brings (IMenu::inputContext).
     struct MenuUp
     {
         std::string_view name;
         std::uint32_t    flags = 0;
+        std::int32_t     context = kNoInputContext;
     };
 
-    // The flags of a menu that takes input: kPausesGame, kUsesCursor, kUsesMenuContext and kModal.
-    inline constexpr std::uint32_t kInputMenuFlags = 0x1 | 0x4 | 0x8 | 0x10;
+    // The flags of a menu that takes input: kPausesGame, kUsesCursor, kUsesMenuContext, kModal and kUpdateUsesCursor. The last is
+    // the weapons and armour benches' ExamineMenu's only one (0x80ca540, runs mfr6 and mfr7: its update reads the cursor, which turns
+    // the item); the level-up notice (PromptMenu 0x8cc840), the HUD, the fader and the vignette have none of them.
+    inline constexpr std::uint32_t kInputMenuFlags = 0x1 | 0x4 | 0x8 | 0x10 | 0x400;
+
+    // A menu takes input if it has one of those flags or brings an input context of its own (the main menu's is 0x18, the loading
+    // screen's 0x3; ExamineMenu brings none, mfr7).
+    inline bool TakesInput(const MenuUp& a_menu) { return (a_menu.flags & kInputMenuFlags) != 0 || a_menu.context != kNoInputContext; }
 
     // A menu that isn't one of a_worldMenus needs the panel, unless a_onlyInput and it takes no input: a notice, a fader, a mod's HUD
     // piece, which then stay on the overlay with the HUD.
     inline bool MenuNeedsPanel(const MenuUp& a_menu, std::string_view a_worldMenus, bool a_onlyInput)
     {
         if (a_menu.name.empty() || NameInList(a_worldMenus, a_menu.name)) return false;
-        return !a_onlyInput || (a_menu.flags & kInputMenuFlags) != 0;
+        return !a_onlyInput || TakesInput(a_menu);
     }
 
     inline bool NeedsPanel(const std::vector<MenuUp>& a_menus, std::string_view a_worldMenus, bool a_onlyInput)

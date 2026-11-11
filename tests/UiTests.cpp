@@ -64,7 +64,7 @@ int main()
     {   // By flags (bPanelOnlyForInput): the flags logged for each (panel: ... flags).
         using M = std::vector<ui::MenuUp>;
         const ui::MenuUp hud{ "HUDMenu", 0x80c840 }, pause{ "PauseMenu", 0x1 }, pipboy{ "PipboyMenu", 0xa4a145 }, loading{ "LoadingMenu", 0x8ac1 };
-        const ui::MenuUp notice{ "SomeModNotice", 0x840 }, dialogue{ "DialogueMenu", 0x8 }, modal{ "MessageBoxMenu", 0x10 }, cursor{ "ExamineMenu", 0x4 };
+        const ui::MenuUp notice{ "SomeModNotice", 0x840 }, dialogue{ "DialogueMenu", 0x8 }, modal{ "MessageBoxMenu", 0x10 }, cursor{ "SomeCursorMenu", 0x4 };
         CHECK(!ui::NeedsPanel(M{ hud }, world, true));
         CHECK(ui::NeedsPanel(M{ hud, pause }, world, true));
         CHECK(ui::NeedsPanel(M{ hud, pipboy }, world, true) && ui::NeedsPanel(M{ loading }, world, true));
@@ -73,6 +73,13 @@ int main()
         CHECK(ui::NeedsPanel(M{ hud, notice }, world, false));    // the old way: anything unlisted
         CHECK(!ui::NeedsPanel(M{ { "PauseMenu", 0x1 } }, "PauseMenu", true));   // a listed one never
         CHECK(!ui::NeedsPanel(M{ { "", 0x1 } }, world, true));
+        // Measured (mfr7, lvq): the benches' menu takes input by its update's cursor alone; the level-up notice takes none; a menu
+        // with only an input context of its own takes input.
+        const ui::MenuUp examine{ "ExamineMenu", 0x80ca540, ui::kNoInputContext }, prompt{ "PromptMenu", 0x8cc840, ui::kNoInputContext };
+        CHECK(ui::TakesInput(examine) && ui::NeedsPanel(M{ hud, examine }, world, true));
+        CHECK(!ui::TakesInput(prompt) && !ui::NeedsPanel(M{ hud, prompt }, world, true));
+        CHECK(ui::TakesInput({ "SomeMenu", 0x840, 0x18 }) && !ui::TakesInput({ "SomeMenu", 0x840 }));
+        CHECK(!ui::TakesInput(hud) && !ui::TakesInput({ "FaderMenu", 0x842 }) && !ui::TakesInput({ "VignetteMenu", 0x840 }));
     }
     std::puts("UiTests: ok");
     {   // The panel in the room: upright, ahead, at the head's height, whatever the head's pitch.

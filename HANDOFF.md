@@ -342,7 +342,18 @@ menu on top of it, so the screen stands aside (`ui::OnTopOfStack`, `sPassiveMenu
   | Mean of 255 just inside the square's top-left corner, outside the rounded one | 130.6 left, 130.8 right | 106.3, 106.5 | measured |
   | Mean inside the panel, and above it | 97.5 and 121.3 | 97.6 and 121.3 | measured |
 
-  So the outline's there, the corner shows the world undimmed where the square backdrop darkened it, and the backdrop inside is as dark as before. A workbench's menu isn't checked: in the test cell the weapons bench (`mfr5`, `ngvr.prid 17B3A4`) took the activation without entering, probably for want of a navmesh to walk to its entry (inferred); in Sanctuary it opens (wbench2). Not checked: the headset, power armor's HUD colour. Inside the transfer menu's panel the world shows a second time, with `bMenuOnly=1`, frame or not: the game draws that menu over a picture of the world, not looked into.
+  So the outline's there, the corner shows the world undimmed where the square backdrop darkened it, and the backdrop inside is as dark as before. The world seen through the panel is the eyes' own, dimmed by the backdrop, not a second picture: the locker beside the footlocker runs on unbroken across the panel's edge and reads 71 of 255 inside it against 101 below it (mfr4), and mfr3's outline crosses it whole (250 of 250 pixels in rows 369 to 371). In the test cell the weapons bench (`mfr5`, `ngvr.prid 17B3A4`) took the activation without entering, probably for want of a navmesh to walk to its entry (inferred); in Sanctuary it opens (`shots/work/wbench2.sh`).
+
+  The weapons bench showed that, on the user's INI, the benches' menu had no panel at all (`mfr6`, `mfr7`): `[UI] bPanelOnlyForInput` took ExamineMenu (flags 0x80ca540) for a menu without input and left it on the overlay with the HUD, so no backdrop, no frame, no laser, and no turning weapon, which reaches the headset only through the panel (`sInspectLayerMenus`). Its only input flag is kUpdateUsesCursor (0x400): the game drops kUsesCursor from such a menu while a pad is connected (0x141b19500, under "The pad and the laser together" below), and `bPadAndLaser` keeps it connected. 0x400 is now one of the flags that take input (`ui::kInputMenuFlags`), and a menu that brings an input context of its own takes input too, as refs/cf's menu check has it (`IMenu::inputContext`, logged now: the main menu's 0x18 agrees with the game's own switch to 24; ExamineMenu brings none, 0x22). Left eye at 19 s, 600 square, the bench's menu up since 10 s:
+
+  | What | mfr7 (before) | mfr8 (after) | Source |
+  |---|---|---|---|
+  | The panel | not placed; "'ExamineMenu' ... takes no input" | placed, and "the inspected item from render target 25 over the menus' layer" | measured (log) |
+  | HUD-green pixels in the frame's top row (row 109) | none in rows 80 to 140 | 350 of 350 | measured |
+  | Mean of 255 in the sky inside the panel, and above it | 134.2 and 108.5 | 87.3 and 108.5 | measured |
+  | The level-up notice (PromptMenu, 0x8cc840), `lvq.sh` | | `lvq5`: still "takes no input", no panel | measured |
+
+  Not checked: the headset, power armor's HUD colour, the chemistry, cooking and power armor stations' menus.
 
 
 - **FO4VR's frame (`bFrame`, on, `fFrameBulge`, `fFrameCorner`, `fFrameBorder`, `fScreenBackdrop`).** The user's FO4VR screenshot (2026-11-06, "Try and recreate this") shows the projected Pip-Boy as a rounded screen whose sides bow out a little, outlined in the Pip-Boy colour, with the world dim through its black. `Blit.cpp`'s `PSFramed` draws that on one quad, the screen's rectangle with a margin round it (`ui::FrameRect`): a rounded-rectangle distance whose half-sizes grow by the bow towards each side's middle, an outline inside the outer edge, and the picture stretched to the outline's inside. It writes premultiplied, so the picture adds to a world darkened by `fScreenBackdrop` (0.8). `ui::ScreenUvOnFrame` is the same sums in C++ (tested), and the laser goes through it to find the cursor on the bowed picture. Runs `pfr1` (frame) against `pfr0` (`bFrame=0`), fake headset, the Pip-Boy opened by right B at 8 s, left eye at 12 s: the frame round the STAT page, its corners smooth, the street and trees seen through the screen. The laser's end on the LEVEL bar in both, at screen v 0.911 framed against 0.923 plain, the picture being stretched to the bow. The X and Y glyphs FO4VR has by the tabs aren't drawn; they're the button prompts' job. Not seen in the headset.
@@ -958,7 +969,7 @@ Each is a setting with the old behaviour as its default; the runs are in `shots/
 |---|---|---|
 | `[Melee] bBashSwings=0` | the game's bash (its Melee action, the grip by default) kept from it while a melee weapon or bare fists are out: with fists it's the game's punch | `fistb.sh`: fb1 one hit frame from the grip, fb0 none, fbr1 a rifle's bash untouched |
 | `[Quick] fOpenHoldSeconds` | the quick menu's stick click has to be held that long, so a hard push on the turning stick doesn't open it | `qkh.sh`: qkh4 (0.4) a 0.2 s click nothing, 0.7 s holds open and close; qkh0 each toggles |
-| `[UI] bPanelOnlyForInput` | a menu not in `sWorldMenus` brings up the dark panel only if its flags take input (pause, cursor, menu context, modal) | `lvq.sh`: lvq1 PromptMenu (0x8cc840) left on the overlay; lvq0 the panel |
+| `[UI] bPanelOnlyForInput` | a menu not in `sWorldMenus` brings up the dark panel only if its flags take input (pause, cursor, menu context, modal, and since mfr8 the update's cursor) or it brings an input context of its own | `lvq.sh`: lvq1 PromptMenu (0x8cc840) left on the overlay; lvq0 the panel |
 | `[Prompts] sHiddenHints` | hints hidden by menu and path: the Pip-Boy's header LT and RT | `pbhs.sh`: pbh2 RT gone, pbh3 RT shown |
 | `[Grab] sPullFrom`, `fPullRadiusUnits`, `fPullLeewaySeconds` | the pull's line out of the palm; anything within the radius of it as well as the cone, the nearest the line winning; what was pointed at kept a moment (HIGGS's far grab, an idea) | `gpl.sh`, `gplee.sh`: gpo1/gpo2, gpo3/gpo4, gpo5/gpo6 |
 | `[Laser] bHandStickSteps` | in a menu that takes input, the laser hand's stick is the pad's left stick (or the arrows), the other the right stick (or the wheel); no snap or smooth turn meanwhile | `lsh.sh` lsh1/lsh0, `snp.sh` snp1/snp0 |
@@ -966,7 +977,8 @@ Each is a setting with the old behaviour as its default; the runs are in `shots/
 
 Points that weren't obvious:
 - **Every panel in the user's 18:50 session was for a menu that takes input** (ContainerMenu, ExamineMenu, MessageBoxMenu,
-  PipboyMenu, PauseMenu, Console), so `bPanelOnlyForInput` doesn't stop those; it stops the kind that needed a hand-made
+  PipboyMenu, PauseMenu, Console), so `bPanelOnlyForInput` doesn't stop those. Not so for ExamineMenu until 2026-11-12: its flags
+  (0x80ca540) had none of the four, and the benches' menu stayed on the overlay (mfr6; fixed, "The frame round other menus" above); it stops the kind that needed a hand-made
   `sWorldMenus` entry, as PromptMenu did. `fMenuBackdrop=0` is what takes the dark away from the rest.
 - **The map is dragged only on a PC's platform.** With `bPadAndLaser` the pad stays connected, the map's drag does nothing and the
   release places a custom marker (pdg0, pdg4). The map page has no name of its own: it's `Menu_mc.instance105`, a `Pipboy_MapPage`
