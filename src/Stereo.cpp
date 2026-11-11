@@ -532,11 +532,14 @@ namespace ngvr
             if (g_stereoFrame) gputimer::Stamp(a_eyeIndex == 0 ? gputimer::kCopyL : gputimer::kCopyR);
         }
 
+        std::atomic<bool> g_firstInWorldNow{ false };   // what the game was last told for the first person's depth ([Stereo] bFirstPersonInWorld)
+
         // The eye's depth as the game left it after this eye's world, which is still in the main depth target here, for the laser
         // sight ([Sight] bDepthTest): its view and the world projection's two terms that give the distance.
         sight::EyeDepth EyeDepthNow()
         {
             sight::EyeDepth out;
+            out.firstInWorld = g_firstInWorldNow;
             auto* const rd = RE::BSGraphics::GetRendererData();
             auto* const manager = RE::BSGraphics::RenderTargetManager::GetSingleton();
             auto* const camera = RE::Main::WorldRootCamera();
@@ -954,6 +957,54 @@ namespace ngvr
             g_idleFovHooks[0] = &h0; g_idleFovHooks[1] = &h1;
             h0.Init(); h1.Init();
             REX::INFO("stereo: idle-loop FOV hooks {} {}", h0.Enable() ? "ok" : "FAILED", h1.Enable() ? "ok" : "FAILED");
+        }
+
+        // [Stereo] bFirstPersonInWorld (play-test items 9 and 10: the hands and weapons drawn in front of everything). DrawWorld::Begin
+        // (2318286, 0x1421f0ac0) shares the depth range out by a flag (2712889, 0x143e62250). Clear, the first-person pass gets 0 to 0.01
+        // (4784622 is set to the constant 0.01 at 4585284) and the world 0.01 to 1 (2712859 to the same), so the arms and the weapon are
+        // over everything; set, the first person gets 0 to 1.0 (4585305) and the world 0 to 1, and the render (0x1421f3271) gives the
+        // first-person camera the world camera's frustum, near plane and all, after Move1stPersonToOrigin set its near to 1. The constants
+        // were read from the exe; the log below has what Begin made of them. Main::OnIdle (2228974) sets the flag each frame by calling
+        // 2318348 at +0x448 with what it read from the player's behaviour graph (variable 0x11 by a virtual call, which the game's static
+        // list of graph variable names calls bRenderFirstPersonInWorld: inferred, not traced). The setting passes 1 there instead.
+        REL::THook<void(bool)>* g_firstInWorldHook = nullptr;
+        void HookedSetFirstPersonInWorld(bool a_game)
+        {
+            const bool on = a_game || GetSettings().firstPersonInWorld;
+            (*g_firstInWorldHook)(on);
+            g_firstInWorldNow = on;
+            // A line when the game's own value or what Begin last made of it changes: the first person's range, then the world's.
+            static int s_game = -1;
+            static float s_was[4]{ -1, -1, -1, -1 };
+            const auto at = [](std::uint64_t a_id) { return *reinterpret_cast<const float*>(REL::ID{ a_id }.address()); };
+            const float now[4]{ at(2712858), at(4784622), at(2712859), at(4784623) };
+            if (s_game != static_cast<int>(a_game) || !std::equal(now, now + 4, s_was)) {
+                s_game = a_game;
+                std::copy_n(now, 4, s_was);
+                REX::INFO("stereo: the game's first person in world {}, passed {}; the last frame's depth ranges: first person {:.4f} to {:.4f}, world {:.4f} to {:.4f}",
+                    a_game ? 1 : 0, on ? 1 : 0, now[0], now[1], now[2], now[3]);
+            }
+        }
+        void InstallFirstPersonInWorld()
+        {
+            if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) {
+                REX::WARN("stereo: the first person's depth switch is only known for 1.11.240; bFirstPersonInWorld does nothing");
+                return;
+            }
+            const auto site = REL::ID{ 2228974 }.address() + 0x448;
+            const auto setter = REL::ID{ 2318348 }.address();
+            const auto* call = reinterpret_cast<const std::uint8_t*>(site);
+            const auto* body = reinterpret_cast<const std::uint8_t*>(setter);
+            const auto called = site + 5 + *reinterpret_cast<const std::int32_t*>(call + 1);
+            const auto wrote = setter + 6 + *reinterpret_cast<const std::int32_t*>(body + 2);   // mov [rip+rel32], cl; ret
+            if (call[0] != 0xE8 || called != setter || body[0] != 0x88 || body[1] != 0x0D || body[6] != 0xC3 || wrote != REL::ID{ 2712889 }.address()) {
+                REX::WARN("stereo: the first person's depth switch isn't as expected ({:#x} calls {:#x}, which writes {:#x}); bFirstPersonInWorld does nothing", site, called, wrote);
+                return;
+            }
+            static REL::THook<void(bool)> hook{ "Main::OnIdle first person in world", REL::ID{ 2228974 }, 0x448, &HookedSetFirstPersonInWorld };
+            g_firstInWorldHook = &hook;
+            hook.Init();
+            REX::INFO("stereo: the first person's depth switch hook {}", hook.Enable() ? "installed" : "FAILED");
         }
 
         void CameraPlaced(RE::NiAVObject* a_root, RE::NiCamera* a_nicam, int a_eye);
@@ -3165,6 +3216,7 @@ namespace ngvr
             REX::INFO("stereo: Imagespace call hook {}", hook2.Enable() ? "installed" : "FAILED");
             InstallSunShadowHooks();
             InstallIdleFovHooks();
+            InstallFirstPersonInWorld();
             InstallRightEyeLights();
             InstallScopeDynamicResolution();
             culltrace::Install();

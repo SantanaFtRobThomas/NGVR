@@ -54,7 +54,7 @@ namespace ngvr::sight
                 a_look.depth = a_depth.srv;
                 a_look.p22 = a_depth.p22;
                 a_look.p32 = a_depth.p32;
-                a_look.firstTop = kFirstPersonTop;
+                a_look.firstTop = a_depth.firstInWorld ? 0.0f : kFirstPersonTop;
                 a_look.firstNear = kFirstPersonNear;
                 a_look.unitsPerMetre = math::kUnitsPerMetre * s.worldScale;
             };

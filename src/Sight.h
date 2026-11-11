@@ -21,6 +21,7 @@ namespace ngvr::sight
     {
         ID3D11ShaderResourceView* srv = nullptr;
         float p22 = 1.0f, p32 = -3.0f;
+        bool  firstInWorld = false;   // the first-person pass drew with the world's depth too ([Stereo] bFirstPersonInWorld), not under 0.01
     };
 
     // Over an eye's picture, with the HUD, while that eye's depth is still the game's.
