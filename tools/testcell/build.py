@@ -24,8 +24,9 @@ The cell:
   The workshop    The cell is a workshop as Home Plate is: an interior workshop bench (WorkshopWorkbenchInterior) owned by the player, the
                   cell's location listing it as its workshop. Building works anywhere in the cell.
   Terminals       Two of NGVR's own, the wall one and the desk one, each with a short entry, a long one that has to scroll, and a submenu.
-  The talker      A dummy who talks: activate them and they greet you and offer four lines, two short and two long, each with a reply,
-                  one of them short and one long. Unvoiced: the lines play with no sound.
+  The talker      Test Talker, a settler who talks: activate them (from within the game's reach, about 2 m) and the dialogue menu offers
+                  four lines, two short, one long and one long enough to wrap. Picking one ends the talk; activate them again for
+                  more. The lines are unvoiced, so the greeting and the replies (short and long) flash by without staying up.
   Ownership       The cell is the player's, so taking things isn't stealing.
 
 There's no navmesh: the dummies stand where they are put, and a companion brought here won't walk.
@@ -136,10 +137,14 @@ class Builder:
             raise SystemExit("more than 2048 forms: too many for a light plugin")
         return fid
 
-    def place(self, base, pos, rot=(0.0, 0.0, 0.0), persistent=False, extra=(), vmad=None, rtype='REFR', flags=0, fid=None):
-        """A reference to base (an editor id, or a form id as this plugin numbers it) at pos, turned by rot (radians)."""
+    def place(self, base, pos, rot=(0.0, 0.0, 0.0), persistent=False, extra=(), vmad=None, rtype='REFR', flags=0, fid=None, edid=None):
+        """A reference to base (an editor id, or a form id as this plugin numbers it) at pos, turned by rot (radians). With edid, the
+        reference is persistent and named, so it's easy to find in a plugin viewer. The console can't take a reference's editor id
+        ("Invalid reference"): select one with `ngvr.prid BASE`, the nearest of a base form, then `activate player`."""
         fid = fid or self.new()
-        subs = [('VMAD', vmad)] if vmad else []
+        persistent = persistent or edid is not None
+        subs = [('EDID', esp.zstr(edid))] if edid else []
+        subs += [('VMAD', vmad)] if vmad else []
         subs.append(('NAME', u32(self.m.fid(base) if isinstance(base, str) else base)))
         subs += list(extra)
         subs.append(('DATA', struct.pack('<6f', *pos, *rot)))
@@ -222,6 +227,7 @@ def talk(b, m, talker_base, talker_ref):
     player, reply = {}, {}
     for key, (prompt, said, answer) in LINES.items():
         player[key] = topic(f'NGVRTestTalk{key}', bytes([0, 2, 0x0E, 0]), b'SCEN', [info(said, prompt=prompt)])
+        # A reply ends the talk: one that started the scene again left the dialogue menu open and hidden (run tc16).
         reply[key] = topic(f'NGVRTestTalk{key}Reply', bytes([0, 2, 0x0E, 0]), b'SCEN', [info(answer, goodbye=(key == 'NTOP'))])
     npc = {'PTOP': 'NPOT', 'NTOP': 'NNGT', 'NETO': 'NNUT', 'QTOP': 'NQUT'}
     ssubs = [('EDID', esp.zstr('NGVRTestTalkScene')), ('FNAM', u32(0x24)), ('HNAM', b''), ('NAM0', b'\0'), ('NEXT', b''), ('NEXT', b''),
@@ -251,16 +257,17 @@ def build(m):
             b.place('IndBldShellInMidFlrOnlyBg01', (x, y, 0.0))
 
     # Row W: the workbenches and the suit.
-    benches = ['workbenchWeaponsA', 'WorkbenchArmorA', 'WorkbenchChemistryA', 'WorkbenchCookingStove', 'WorkbenchPowerArmor']
+    benches = [('workbenchWeaponsA', 'Weapons'), ('WorkbenchArmorA', 'Armor'), ('WorkbenchChemistryA', 'Chemistry'),
+               ('WorkbenchCookingStove', 'Cooking'), ('WorkbenchPowerArmor', 'PowerArmorStation')]
     if m.has('WorkbenchRobot'):
-        benches.append('WorkbenchRobot')
+        benches.append(('WorkbenchRobot', 'Robot'))
     x = 0.0
-    for e in benches:
-        b.place(e, (x, -700.0, 0.0), (0.0, 0.0, SOUTH))
+    for e, name in benches:
+        b.place(e, (x, -700.0, 0.0), (0.0, 0.0, SOUTH), edid=f'NGVRTest{name}BenchRef')
         x += 350.0
-    workshop = b.place('WorkshopWorkbenchInterior', (x, -700.0, 0.0), (0.0, 0.0, SOUTH), persistent=True,
+    workshop = b.place('WorkshopWorkbenchInterior', (x, -700.0, 0.0), (0.0, 0.0, SOUTH), edid='NGVRTestWorkshopRef',
                        vmad=esp.vmad([('workshopscript', {'OwnedByPlayer': True, 'MaxTriangles': 1000000, 'MaxDraws': 1000})]))
-    b.place('PowerArmorFurnitureT60', (x + 400.0, -700.0, 0.0), (0.0, 0.0, SOUTH))
+    b.place('PowerArmorFurnitureT60', (x + 400.0, -700.0, 0.0), (0.0, 0.0, SOUTH), edid='NGVRTestPowerArmorRef')
 
     # Row C: the containers. The safe is locked, at the lowest level (XLOC level 0, as most of the game's safes that aren't harder).
     containers = ['FootLocker01', 'Prewar_Locker_01', 'OfficeDesk01', 'Loot_Prewar_Safe', 'OfficeFileCabinet02', 'Loot_Toolbox',
@@ -271,19 +278,20 @@ def build(m):
         lo, hi = m.bounds(e)
         x += -lo[0] + 40.0
         extra = [('XLOC', bytes(16))] if e == 'Loot_Prewar_Safe' else []
-        b.place(e, (x, -1050.0, 0.0), (0.0, 0.0, SOUTH), extra=extra)
+        b.place(e, (x, -1050.0, 0.0), (0.0, 0.0, SOUTH), extra=extra, edid=f"NGVRTest{e.replace('Loot_', '').replace('_', '')}Ref")
         x += hi[0]
 
-    # Row T. The wall terminal on a wall's south face; the desk terminal on a desk.
+    # Row T. The wall terminal on a wall's south face; the desk terminal on a desk. The wall's model is a flat panel at its own x -112
+    # (bounds x -112 to -112, y -128 to 128): turned a quarter (as DebugRange turns them), the panel faces south at the reference's y + 112.
+    # Both terminals' models stand on the floor at their origin, the wall one's back at its y 0 and its screen 86 to 135 up, the desk one
+    # 56 up, a desk's height.
     sub_wall, wall_term, desk_term, sub_desk = b.new(), b.new(), b.new(), b.new()
     lo, hi = m.bounds('BldConcSmWall01')
-    b.place('BldConcSmWall01', (0.0, -1400.0, 0.0), (0.0, 0.0, 0.0))
-    tlo, thi = m.bounds('DefaultTerminalWall')
-    b.place(wall_term, (0.0, -1400.0 + lo[1] - thi[1], 0.0), (0.0, 0.0, SOUTH))
-    dlo, dhi = m.bounds('OfficeDesk01')
+    b.place('BldConcSmWall01', (0.0, -1400.0 + lo[0], 0.0), (0.0, 0.0, math.pi / 2))
+    b.place(wall_term, (0.0, -1400.0, 0.0), (0.0, 0.0, SOUTH), edid='NGVRTestTerminalWallRef')
     desk_x = 400.0
     b.place('OfficeDesk01', (desk_x, -1400.0, 0.0), (0.0, 0.0, SOUTH))
-    b.place(desk_term, (desk_x, -1400.0, float(dhi[2])), (0.0, 0.0, SOUTH))
+    b.place(desk_term, (desk_x, -1400.0, 0.0), (0.0, 0.0, SOUTH), edid='NGVRTestTerminalDeskRef')
 
     # A table of loose things, and more on the floor.
     table_x = 800.0
@@ -302,29 +310,33 @@ def build(m):
 
     # The talker, three dummies for melee, a dead raider.
     talker_base = b.new()
-    talker = b.place(talker_base, (1900.0, -1400.0, 0.0), (0.0, 0.0, NORTH_FACING_SOUTH), persistent=True, rtype='ACHR')
+    talker = b.place(talker_base, (1900.0, -1400.0, 0.0), (0.0, 0.0, NORTH_FACING_SOUTH), rtype='ACHR', edid='NGVRTestTalkerRef')
     for i in range(3):
         pose = b.place('Tpose', (2300.0 + 150.0 * i, -1400.0, 0.0), (0.0, 0.0, NORTH_FACING_SOUTH), persistent=True)
         b.place('DebugShootingRangeNPC', (2300.0 + 150.0 * i, -1400.0, 0.0), (0.0, 0.0, NORTH_FACING_SOUTH), rtype='ACHR',
-                extra=[('XLCM', u32(0)), ('XLKR', struct.pack('<II', 0, pose))])
-    b.place('LvlRaider', (2900.0, -1400.0, 0.0), (0.0, 0.0, NORTH_FACING_SOUTH), rtype='ACHR', flags=0x200)  # starts dead
+                extra=[('XLCM', u32(0)), ('XLKR', struct.pack('<II', 0, pose))], edid=f'NGVRTestDummy{i + 1}Ref')
+    b.place('LvlRaider', (2900.0, -1400.0, 0.0), (0.0, 0.0, NORTH_FACING_SOUTH), rtype='ACHR', flags=0x200,  # starts dead
+            edid='NGVRTestDeadRaiderRef')
 
     # The location: what makes the cell a workshop, as Home Plate's location lists its bench, and a centre marker.
     centre = b.place('XMarker', (1000.0, -1000.0, 0.0), persistent=True,
                      extra=[('XLRT', u32(m.fid('LocationCenterMarker')))]) if m.has('XMarker') else None
 
-    # The talker's record: the game's range dummy without its hit tracker or T-pose package, named, essential, and with its own
-    # base data rather than its template's (so the name is this one).
+    # The talker's record: the game's range dummy without its hit tracker or T-pose package, named and essential. Its looks and
+    # clothes come from one fixed settler (EncWorkshopNPCMaleFarmer01b, template flags traits and inventory): the dummy's own template
+    # is a levelled raider list, a different man or woman each load. A copy of the settler's own record wouldn't do, as the game finds
+    # a face's prebuilt mesh by the form id of the NPC whose traits it uses.
     nsubs = []
     for st, d in m.rec('DebugShootingRangeNPC').subs:
-        if st in ('VMAD', 'PKID'):
+        if st in ('VMAD', 'PKID', 'TPTA'):
             continue
         if st == 'EDID':
             d = esp.zstr('NGVRTestTalker')
+        if st == 'TPLT':
+            d = u32(m.fid('EncWorkshopNPCMaleFarmer01b'))
         if st == 'ACBS':
             flags, = struct.unpack_from('<I', d, 0)
-            tflags, = struct.unpack_from('<H', d, 14)
-            d = struct.pack('<I', flags | 0x02) + d[4:14] + struct.pack('<H', tflags & ~0x80) + d[16:]
+            d = struct.pack('<I', flags | 0x02) + d[4:14] + struct.pack('<H', 0x0101) + d[16:]
         nsubs.append((st, d))
         if st == 'OBND':
             nsubs.append(('FULL', esp.zstr('Test Talker')))
@@ -362,6 +374,9 @@ def build(m):
     groups = [esp.Group(b'NPC_', 0, [npc]), esp.Group(b'TERM', 0, terms), cells, talk(b, m, talker_base, talker),
               esp.Group(b'LCTN', 0, [lctn])]
     print(f"{copied} references copied from DebugRange, {len(b.persistent) + len(b.temporary)} in the cell, forms 0x800 to {b.next - 1:#x}")
+    print(f"for ngvr.prid, the low 12 bits of the runtime ids (FE, the light slot, then these): talker {talker_base & 0xFFF:03X}, "
+          f"wall terminal {wall_term & 0xFFF:03X}, desk terminal {desk_term & 0xFFF:03X}; references (plain prid): talker {talker & 0xFFF:03X}, "
+          f"workshop {workshop & 0xFFF:03X}")
     return groups, b.next
 
 
