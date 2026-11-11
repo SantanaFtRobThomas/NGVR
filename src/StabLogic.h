@@ -1,0 +1,79 @@
+#pragma once
+// StabLogic.h - [Melee] bStab: a thrust with a blade sticks in what it struck and holds there until it's pulled back out. Pure sums,
+// tested (tests/StabTests.cpp). The game's side is in Melee.cpp (what counts as a stab) and Hands.cpp (the blade held where it went in).
+#include "HandLogic.h"
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
+namespace ngvr::stab
+{
+    using hands::Xform;
+    namespace m = math;
+
+    // A thrust: the far end moved within a_coneDegrees of the blade's own way, hilt to tip, from where it was carried to (MeleeLogic's
+    // Carried) to where it is. a_carriedTip, a_hilt and a_tip are in the same space; a slash moves the tip across the blade's way.
+    inline bool IsThrust(const m::Vec3& a_carriedTip, const m::Vec3& a_hilt, const m::Vec3& a_tip, float a_coneDegrees)
+    {
+        const m::Vec3 move = m::Sub(a_tip, a_carriedTip);
+        const m::Vec3 blade = m::Sub(a_tip, a_hilt);
+        const float lm = m::Length(move), lb = m::Length(blade);
+        if (lm < 1e-4f || lb < 1e-4f) return false;
+        return m::Dot(move, blade) / (lm * lb) >= std::cos(a_coneDegrees * std::numbers::pi_v<float> / 180.0f);
+    }
+
+    // A blade stuck in: the weapon's frame on the struck node's frame as it went in, the blade's hilt and tip on the weapon's frame,
+    // and how deep the tip was then and can go, in units along the blade from where it went in.
+    struct Pin
+    {
+        Xform   onNode;
+        m::Vec3 hilt, tip;
+        float   depth = 0;
+        float   most = 0;
+    };
+
+    // a_weapon and a_node are the weapon's and the struck node's frames as the blade goes in, a_contact where it met the body, all in
+    // the same space; a_hilt and a_tip on the weapon's frame. a_share of the blade's length is how deep it can go.
+    inline Pin PinAt(const Xform& a_weapon, const Xform& a_node, const m::Vec3& a_contact, const m::Vec3& a_hilt, const m::Vec3& a_tip, float a_share)
+    {
+        Pin p;
+        p.onNode = hands::Compose(hands::Inverse(a_node), a_weapon);
+        p.hilt = a_hilt;
+        p.tip = a_tip;
+        const m::Vec3 hiltAt = hands::Apply(a_weapon, a_hilt), tipAt = hands::Apply(a_weapon, a_tip);
+        const m::Vec3 blade = m::Sub(tipAt, hiltAt);
+        const float length = m::Length(blade);
+        p.most = length * a_share;
+        const float in = length > 1e-4f ? m::Dot(m::Sub(tipAt, a_contact), m::Scale(blade, 1.0f / length)) : 0.0f;
+        p.depth = std::clamp(in, 0.0f, p.most);
+        return p;
+    }
+
+    // Where the stuck blade is now: on the node as it is (a_node), slid along its own way as far as the hand (a_free, the weapon as the
+    // controllers have it) takes it, no deeper than the most. a_depth is how deep the tip is, below 0 once it's out; a_off how far the
+    // hand's hilt is from the stuck one, the pull against the body.
+    struct Held
+    {
+        Xform weapon;
+        float depth = 0;
+        float off = 0;
+    };
+    inline Held HeldAt(const Pin& a_pin, const Xform& a_node, const Xform& a_free)
+    {
+        Held h;
+        const Xform in = hands::Compose(a_node, a_pin.onNode);   // as it went in, where the node is now
+        const m::Vec3 hiltIn = hands::Apply(in, a_pin.hilt), tipIn = hands::Apply(in, a_pin.tip);
+        const m::Vec3 blade = m::Sub(tipIn, hiltIn);
+        const float length = m::Length(blade);
+        const m::Vec3 way = length > 1e-4f ? m::Scale(blade, 1.0f / length) : m::Vec3{ 0, 1, 0 };
+        const float along = m::Dot(m::Sub(hands::Apply(a_free, a_pin.tip), tipIn), way);   // the hand's push in, or pull out
+        h.depth = std::min(a_pin.depth + along, a_pin.most);
+        h.weapon = in;
+        h.weapon.t = m::Add(in.t, m::Scale(way, h.depth - a_pin.depth));
+        h.off = m::Length(m::Sub(hands::Apply(a_free, a_pin.hilt), hands::Apply(h.weapon, a_pin.hilt)));
+        return h;
+    }
+
+    // Out: the tip back out of the body, or the hand pulled further than a_break from the stuck hilt.
+    inline bool Out(const Held& a_held, float a_break) { return a_held.depth < 0 || a_held.off > a_break; }
+}

@@ -39,6 +39,7 @@
 #include "HandPoseData.h"
 #include "GrabLogic.h"
 #include "BipodLogic.h"
+#include "StabLogic.h"
 #include "ReloadLogic.h"
 #include "ConfigLogic.h"
 
@@ -173,6 +174,17 @@ namespace ngvr::hands
         std::atomic<int> g_dampLogStart{ 0 };      // [Debug] bLogHandDamping: frames to log the drawn right hand for, set when its controller jumps
         m::Vec3           g_gunPush{};             // under g_gripMutex: how far a wall has the gun back, in the game's axes
         Xform             g_bipodDelta;            // under g_gripMutex: [Physics] bBipod, the rested gun in the frame of the gun as the controllers have it
+        Xform             g_stabDelta;             // under g_gripMutex: [Melee] bStab, the stuck blade in the frame of the weapon as the controllers have it
+        // [Melee] bStab: a blade gone in, from the game's thread (StickBlade) to the render thread's posing, which holds it.
+        struct NewStab
+        {
+            bool                          fresh = false;
+            stab::Pin                     pin;
+            RE::NiPointer<RE::NiAVObject> into;
+        };
+        std::mutex        g_stabMutex;
+        NewStab           g_newStab;               // under g_stabMutex
+        std::atomic<bool> g_bladeStuck{ false };   // stuck, or on its way back to the hand
         std::atomic<bool> g_bipodOwnsClick{ false };   // the barrel rests on something or it's latched: the gun hand's lone stick click is the bipod's
         std::atomic<int>  g_bipodClicks{ 0 };      // those clicks, from Input.cpp's poll, as each starts
         WeaponLine        g_weaponLine;            // under g_gripMutex: what's in the right hand, as a line on the frame WorldWeapon gives
@@ -1863,7 +1875,74 @@ namespace ngvr::hands
         const m::Vec3 pushOut = s_rest.latched || s_bipodBack >= 0 ? m::Vec3{} : s_push;
         const float restKick = s_rest.latched ? s.bipodRecoil : 1.0f;
         if (added > 0 && s_rest.latched) REX::INFO("hands: a kick while the bipod rests: {:.2f} of it, the gun turned up {:.2f} degrees", restKick, s.recoilPitchDegrees * s_kick * kickScale * restKick);
-        { std::scoped_lock l(g_gripMutex); g_twoHand = s_two; g_twoMelee = s_twoMelee; g_carry = s_carry; g_gunPush = pushOut; g_bipodDelta = s_bipodDelta; }
+        // [Melee] bStab: a blade stuck in someone held where it went in, moving with that part of them, sliding along its own way as the
+        // hand does (StabLogic.h), and handed on as the bipod's is. Out when it's pulled back out or the hand's too far from it, then back
+        // in the hand over fStabReturnSeconds. Where the weapon's drawn, the place Melee.cpp pins it in (DrawnShift): WorldWeapon has the
+        // game's camera root in it without [Physics] bHandsAtView, 8.5 units off (stb2).
+        static stab::Pin s_pin;
+        static RE::NiPointer<RE::NiAVObject> s_into;
+        static RE::NiAVObject* s_stuckWith = nullptr;
+        static Xform s_stabDelta, s_stabFrom;
+        static float s_stabBack = -1;
+        {
+            {
+                std::scoped_lock l(g_stabMutex);
+                if (g_newStab.fresh) {
+                    s_pin = g_newStab.pin;
+                    s_into = g_newStab.into;
+                    s_stuckWith = held;
+                    s_stabBack = -1;
+                    g_newStab = {};
+                }
+            }
+            bool holding = false;
+            if (s_into) {
+                std::string why;
+                if (!held || gun || held != s_stuckWith) why = "the blade's put away or changed";
+                else if (!s_into->parent) why = "what it was in is gone";
+                else if (!a_frame.hand[gunSide].tracked) why = "the hand isn't tracked";
+                else {
+                    Xform free = Compose(ControllerNow(a_frame.hand[gunSide], a_frame.head, headAt, yaw, heading), GunOnController(gunSide, heldGrip));
+                    if (s_twoMelee.weight > 0) free = HeldByTwo(free, s_twoMelee, palm);
+                    if (s.meleeStopsAtWalls) free.t = m::Add(free.t, pushOut);
+                    Xform freeWorld = free;
+                    freeWorld.t = m::Add(m::Add(free.t, m::Vec3{ player->data.location.x, player->data.location.y, player->data.location.z }), ViewShift());
+                    const stab::Held h = stab::HeldAt(s_pin, ToXform(s_into->world), freeWorld);
+                    if (stab::Out(h, s.stabBreakUnits)) {
+                        why = h.depth < 0 ? "pulled back out" : std::format("the hand {:.1f} units from where it holds it", h.off);
+                    } else {
+                        s_stabDelta = bipod::DeltaOf(freeWorld, h.weapon);
+                        holding = true;
+                        static int s_said = 0;
+                        if (s.meleeLog && ++s_said % 15 == 0) {
+                            const m::Vec3 tip = Apply(h.weapon, s_pin.tip);
+                            REX::INFO("hands: the blade's {:.1f} units in '{}', its tip at ({:.1f} {:.1f} {:.1f}); the hand {:.1f} units from where it holds it", h.depth,
+                                s_into->name.c_str(), tip.x, tip.y, tip.z, h.off);
+                        }
+                    }
+                }
+                if (!holding) {
+                    REX::INFO("hands: the blade came out: {}", why);
+                    s_into.reset();
+                    s_stabFrom = s_stabDelta;
+                    s_stabBack = 0;
+                    if (s.stabOutHapticStrength > 0) { if (auto* hs = GetHeadset()) hs->Haptic(gunSide, s.meleeHapticSeconds, s.stabOutHapticStrength); }
+                }
+            }
+            if (!holding) {
+                if (s_stabBack >= 0) {
+                    s_stabBack += kickDt;
+                    const float share = s.stabReturnSeconds > 0 ? s_stabBack / s.stabReturnSeconds : 1.0f;
+                    s_stabDelta = bipod::EaseOff(s_stabFrom, share);
+                    if (share >= 1) { s_stabBack = -1; s_stabDelta = {}; }
+                } else {
+                    s_stabDelta = {};
+                }
+            }
+            std::scoped_lock l(g_stabMutex);
+            g_bladeStuck = holding || s_stabBack >= 0 || g_newStab.fresh;
+        }
+        { std::scoped_lock l(g_gripMutex); g_twoHand = s_two; g_twoMelee = s_twoMelee; g_carry = s_carry; g_gunPush = pushOut; g_bipodDelta = s_bipodDelta; g_stabDelta = s_stabDelta; }
 
         // The gun's hand first: with the game's hold, the other goes on the gun where the first has put it. Each i is a hand as it is, 0 left.
         // Left-handed ([Hands] bLeftHanded) the gun is in the left hand, but its node hangs off the right hand bone, so once both are
@@ -1893,6 +1972,7 @@ namespace ngvr::hands
             const Xform alone = gunAt;   // the gun as this hand alone would hold it
             if (gunHand && !gun && s_twoMelee.weight > 0) gunAt = HeldByTwo(gunAt, s_twoMelee, palm);   // [Hands] bTwoHandMelee
             if (gunHand && !gun && held && s.meleeStopsAtWalls) gunAt.t = m::Add(gunAt.t, pushOut);   // [Physics] bMeleeStopsAtWalls
+            if (gunHand && !gun && held) gunAt = Compose(gunAt, s_stabDelta);   // [Melee] bStab: a stuck blade, where it's held
             if (gunHand && gun) { gunAt = Compose(CarriedGun(HeldByTwo(gunAt, s_two, palm), offController, s_carry), s_bipodDelta); gunAt.t = m::Add(gunAt.t, pushOut); }
             if (gunHand && gun && s_kick > 1e-3f) gunAt = Compose(gunAt, KickOf(s_kick * kickScale * restKick, s.recoilPitchDegrees, s.recoilBack));
             if (gunHand && gun) { rightGun = gunAt; haveRightGun = true; }
@@ -2461,17 +2541,23 @@ namespace ngvr::hands
     // fake headset, Reload.cpp's ej2 and ej3), while the arms are drawn from where the headset puts it. The shift from the one to the other,
     // as the headset's root sat off the player at the last update, as Reload.cpp has done for a magazine let go. Once the headset has placed
     // the root this frame, it's nothing.
-    m::Vec3 ViewShift()
+    namespace
     {
-        if (!GetSettings().handsAtView) return {};
-        auto* cam = RE::PlayerCamera::GetSingleton();
-        auto* root = cam ? cam->cameraRoot.get() : nullptr;
-        auto* player = RE::PlayerCharacter::GetSingleton();
-        float off[3];
-        if (!root || !player || !HeadsetRootOffPlayer(off)) return {};
-        const auto& game = root->world.translate;
-        return { player->data.location.x + off[0] - game.x, player->data.location.y + off[1] - game.y, player->data.location.z + off[2] - game.z };
+        // The headset's root, as it sat off the player at the last update, against the game's camera root as it is now.
+        m::Vec3 HeadsetOffGame()
+        {
+            auto* cam = RE::PlayerCamera::GetSingleton();
+            auto* root = cam ? cam->cameraRoot.get() : nullptr;
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            float off[3];
+            if (!root || !player || !HeadsetRootOffPlayer(off)) return {};
+            const auto& game = root->world.translate;
+            return { player->data.location.x + off[0] - game.x, player->data.location.y + off[1] - game.y, player->data.location.z + off[2] - game.z };
+        }
     }
+
+    m::Vec3 ViewShift() { return GetSettings().handsAtView ? HeadsetOffGame() : m::Vec3{}; }
+    m::Vec3 DrawnShift() { return GetSettings().handsAtView ? m::Vec3{} : HeadsetOffGame(); }
 
     bool FingerTipInHand(int a_side, math::Vec3& a_out)
     {
@@ -2520,8 +2606,8 @@ namespace ngvr::hands
         TwoHand two, twoMelee;
         Carry carry;
         m::Vec3 push;
-        Xform bipod;
-        { std::scoped_lock l(g_gripMutex); a_line = g_weaponLine; grip = g_heldGrip; two = g_twoHand; twoMelee = g_twoMelee; carry = g_carry; push = g_gunPush; bipod = g_bipodDelta; }
+        Xform bipod, stabbed;
+        { std::scoped_lock l(g_gripMutex); a_line = g_weaponLine; grip = g_heldGrip; two = g_twoHand; twoMelee = g_twoMelee; carry = g_carry; push = g_gunPush; bipod = g_bipodDelta; stabbed = g_stabDelta; }
         if (!a_line.any || g_laserHidden) return false;   // hidden while a laser shows: no body, no hits (the line's still there, so no fists either)
         a_out = Compose(ControllerNow(frame.hand[gun], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading()), GunOnController(gun, grip));
         if (g_gunDrawn) {
@@ -2535,6 +2621,7 @@ namespace ngvr::hands
             if (twoMelee.weight > 0 && frame.hand[off].tracked)   // [Hands] bTwoHandMelee
                 a_out = HeldByTwo(a_out, twoMelee, PalmOn(ControllerNow(frame.hand[off], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading()), off));
             if (GetSettings().meleeStopsAtWalls) a_out.t = m::Add(a_out.t, push);   // [Physics] bMeleeStopsAtWalls
+            a_out = Compose(a_out, stabbed);   // [Melee] bStab: a stuck blade, where it's held
         }
         a_out.t = m::Add(m::Add(a_out.t, m::Vec3{ root->world.translate.x, root->world.translate.y, root->world.translate.z }), ViewShift());
         return true;
@@ -2548,6 +2635,14 @@ namespace ngvr::hands
     }
 
     bool BipodOwnsClick() { return g_bipodOwnsClick.load(); }
+
+    void StickBlade(const stab::Pin& a_pin, RE::NiAVObject* a_node)
+    {
+        std::scoped_lock l(g_stabMutex);
+        g_newStab = { true, a_pin, RE::NiPointer<RE::NiAVObject>(a_node) };
+        g_bladeStuck = true;
+    }
+    bool BladeStuck() { return g_bladeStuck.load(); }
     void BipodClicked() { ++g_bipodClicks; }
 
     bool FirstPersonHead(float a_out[3])

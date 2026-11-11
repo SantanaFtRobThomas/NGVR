@@ -7,6 +7,7 @@
 #include <vector>
 
 namespace RE { class Setting; }
+namespace ngvr::stab { struct Pin; }
 
 namespace ngvr::hands
 {
@@ -42,6 +43,10 @@ namespace ngvr::hands
     // [Physics] bHandsAtView: what WorldHand and WorldWeapon add to the camera root's place, so that what's called from the camera's update
     // before the headset places the camera (physics, grab, melee, reload, workshop) has the hands where they're drawn. Nothing with it off.
     math::Vec3 ViewShift();
+    // The rest of the way: what takes WorldHand's and WorldWeapon's places to where the hands are drawn, the headset's root against the
+    // game's, with [Physics] bHandsAtView off (8.5 units in height with the fake headset, Reload.cpp's ej2 and ej3); nothing with it on,
+    // since ViewShift has it in them already. From the camera's update, as ViewShift.
+    math::Vec3 DrawnShift();
 
     // A move in first-person space as the headset's right, up and forward in the room's centimetres: how far a hand has to go to make it,
     // which is where a fake hand ([Debug] sFakeInput) has to be put. False without a head pose. Any thread.
@@ -87,6 +92,11 @@ namespace ngvr::hands
     // and doesn't reach the game; and that click, told from Input.cpp's poll as it starts.
     bool BipodOwnsClick();
     void BipodClicked();
+
+    // [Melee] bStab: a blade stuck in a_node (part of someone's body) as a_pin has it, from the game's thread at the blow. The hands hold
+    // it there until it's pulled out (StabLogic.h). BladeStuck: while it's in, or on its way back to the hand. Any thread.
+    void StickBlade(const stab::Pin& a_pin, RE::NiAVObject* a_node);
+    bool BladeStuck();
 
     // The left hand is near a drawn gun's barrel or holding it, so its grip is for the gun, and doesn't go to the game.
     bool LeftGripOnGun();

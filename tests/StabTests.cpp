@@ -1,0 +1,83 @@
+// StabTests.cpp - [Melee] bStab's sums: a thrust told from a slash, and a blade held where it went in.
+#include "StabLogic.h"
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+
+#define CHECK(x) do { if (!(x)) { std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); std::exit(1); } } while (0)
+
+namespace
+{
+    namespace m = ngvr::math;
+    using ngvr::hands::Xform;
+    using namespace ngvr::stab;
+    bool Near(float a, float b, float e = 1e-3f) { return std::fabs(a - b) <= e; }
+    bool Near(const m::Vec3& a, const m::Vec3& b, float e = 1e-3f) { return Near(a.x, b.x, e) && Near(a.y, b.y, e) && Near(a.z, b.z, e); }
+    Xform At(float x, float y, float z) { Xform f; f.t = { x, y, z }; return f; }
+
+    void Thrusts()
+    {
+        // A blade along +y: the tip moving along it is a thrust, across it a slash, and the cone's edge decides between.
+        const m::Vec3 hilt{ 0, 0, 0 }, tip{ 0, 30, 0 };
+        CHECK(IsThrust({ 0, 20, 0 }, hilt, tip, 35));
+        CHECK(!IsThrust({ 10, 30, 0 }, hilt, tip, 35));
+        const float d20 = 20 * 3.14159265f / 180, d50 = 50 * 3.14159265f / 180;
+        CHECK(IsThrust(m::Sub(tip, { std::sin(d20), std::cos(d20), 0 }), hilt, tip, 35));
+        CHECK(!IsThrust(m::Sub(tip, { std::sin(d50), std::cos(d50), 0 }), hilt, tip, 35));
+        CHECK(!IsThrust({ 0, 40, 0 }, hilt, tip, 35));   // pulled back
+        CHECK(!IsThrust(tip, hilt, tip, 35));             // no move
+    }
+
+    // A 30-unit blade, hilt at the weapon's origin, going 5 in at a node 25 along.
+    Pin Stuck() { return PinAt(At(0, 0, 0), At(0, 25, 0), { 0, 25, 0 }, { 0, 0, 0 }, { 0, 30, 0 }, 0.5f); }
+
+    void Pins()
+    {
+        const Pin p = Stuck();
+        CHECK(Near(p.depth, 5) && Near(p.most, 15) && Near(p.onNode.t, { 0, -25, 0 }));
+        // A contact past the tip is no depth; the depth never passes the most.
+        CHECK(Near(PinAt(At(0, 0, 0), At(0, 25, 0), { 0, 40, 0 }, { 0, 0, 0 }, { 0, 30, 0 }, 0.5f).depth, 0));
+        CHECK(Near(PinAt(At(0, 0, 0), At(0, 0, 0), { 0, 0, 0 }, { 0, 0, 0 }, { 0, 30, 0 }, 0.5f).depth, 15));
+    }
+
+    void Holds()
+    {
+        const Pin p = Stuck();
+        // The node moved 10 east and the hand pushed 5 further in: the blade goes with the node, 5 deeper, and the hand is 10 off it.
+        const Held h = HeldAt(p, At(10, 25, 0), At(0, 5, 0));
+        CHECK(Near(h.depth, 10) && Near(h.weapon.t, { 10, 5, 0 }) && Near(h.off, 10) && !Out(h, 25));
+        CHECK(Out(h, 8));
+        // Pushed far: no deeper than the most.
+        const Held deep = HeldAt(p, At(0, 25, 0), At(0, 50, 0));
+        CHECK(Near(deep.depth, 15) && Near(deep.weapon.t, { 0, 10, 0 }));
+        // Pulled back past where it went in: out.
+        const Held pulled = HeldAt(p, At(0, 25, 0), At(0, -10, 0));
+        CHECK(pulled.depth < 0 && Out(pulled, 25));
+        // The hand still: it stays as it went in.
+        const Held still = HeldAt(p, At(0, 25, 0), At(0, 0, 0));
+        CHECK(Near(still.depth, 5) && Near(still.weapon.t, { 0, 0, 0 }) && Near(still.off, 0));
+    }
+
+    void Turns()
+    {
+        // The node turned a quarter round z (its +y now the world's -x): the blade turns with it about the node.
+        const Pin p = Stuck();
+        Xform node = At(0, 25, 0);
+        node.r = m::RotZ(3.14159265f / 2);
+        const Xform hand = ngvr::hands::Compose(node, p.onNode);   // a hand holding the blade as it's turned
+        const Held h = HeldAt(p, node, hand);
+        CHECK(Near(ngvr::hands::Apply(h.weapon, { 0, 30, 0 }), { -5, 25, 0 }) && Near(h.depth, 5) && Near(h.off, 0));
+        // The hand not turned with it, its blade pointing north: its tip is 30 back along the stuck blade's way (west), so it's out.
+        CHECK(Out(HeldAt(p, node, At(25, 25, 0)), 25));
+    }
+}
+
+int main()
+{
+    Thrusts();
+    Pins();
+    Holds();
+    Turns();
+    std::printf("StabTests passed\n");
+    return 0;
+}

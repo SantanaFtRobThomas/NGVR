@@ -317,6 +317,14 @@ namespace ngvr
             s.meleeHapticStrength = r.getFloat("Melee", "fHapticStrength", s.meleeHapticStrength);
             s.meleeImpactAtContact = r.getBool("Melee", "bImpactAtContact", s.meleeImpactAtContact);
             s.meleeLimbAtContact = r.getBool("Melee", "bLimbAtContact", s.meleeLimbAtContact);
+            s.stab = r.getBool("Melee", "bStab", s.stab);
+            s.stabWeapons = r.getString("Melee", "sStabWeapons", s.stabWeapons);
+            s.stabConeDegrees = std::clamp(r.getFloat("Melee", "fStabConeDegrees", s.stabConeDegrees), 0.0f, 90.0f);
+            s.stabDepth = std::clamp(r.getFloat("Melee", "fStabDepth", s.stabDepth), 0.0f, 1.0f);
+            s.stabBreakUnits = std::max(0.0f, r.getFloat("Melee", "fStabBreakUnits", s.stabBreakUnits));
+            s.stabPush = r.getBool("Melee", "bStabPush", s.stabPush);
+            s.stabReturnSeconds = std::max(0.0f, r.getFloat("Melee", "fStabReturnSeconds", s.stabReturnSeconds));
+            s.stabOutHapticStrength = std::clamp(r.getFloat("Melee", "fStabOutHapticStrength", s.stabOutHapticStrength), 0.0f, 1.0f);
             s.softBody = r.getBool("Melee", "bSoftBody", s.softBody);
             s.softBodySeconds = r.getFloat("Melee", "fSoftBodySeconds", s.softBodySeconds);
             s.softBodySoftness = r.getFloat("Melee", "fSoftBodySoftness", s.softBodySoftness);

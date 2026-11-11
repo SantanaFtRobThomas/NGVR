@@ -219,6 +219,16 @@ namespace ngvr
         float       meleeHapticSeconds = 0.08f, meleeHapticStrength = 1.0f;
         bool        meleeImpactAtContact = true;  // tell the game where and which way it landed
         bool        meleeLimbAtContact = false;   // [Melee] bLimbAtContact: the game picks the limb along the swing, through the contact
+        // [Melee] bStab and its settings: a thrust with a blade on sStabWeapons sticks in and holds until it's pulled out (StabLogic.h).
+        bool        stab = false;
+        std::string stabWeapons = "fallout4.esm|0913ca,fallout4.esm|062aa3,fallout4.esm|0fdc81,fallout4.esm|033fe0,fallout4.esm|147be4,fallout4.esm|143ab5,"
+                                  "fallout4.esm|0fa2fb,dlcnukaworld.esm|01aabc";   // sStabWeapons: weapons, or keywords they carry, as plugin|id
+        float       stabConeDegrees = 35;         // fStabConeDegrees: a thrust is the tip moving within this of the blade's way
+        float       stabDepth = 0.5f;             // fStabDepth: how deep it goes at most, a share of the blade's length
+        float       stabBreakUnits = 20;          // fStabBreakUnits: the hand this far from the stuck hilt pulls the blade out
+        bool        stabPush = false;             // bStabPush: a stab gives bSoftBody's push as a blow does
+        float       stabReturnSeconds = 0.1f;     // fStabReturnSeconds: the blade back in the hand, once out, over this
+        float       stabOutHapticStrength = 0.4f; // fStabOutHapticStrength: the pulse as it comes out (fHapticSeconds long); 0 none
         // [Melee] bSoftBody and its f settings: the body part a blow lands on gives and is pulled back to its animation (SoftBody.cpp, DRS's defaults).
         bool        softBody = false;
         float       softBodySeconds = 1.5f;          // fSoftBodySeconds: how long a reaction lasts

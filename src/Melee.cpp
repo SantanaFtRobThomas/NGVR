@@ -10,9 +10,12 @@
 #include "GameState.h"
 #include "Hands.h"
 #include "Headset.h"
+#include "BoneTree.h"
 #include "MeleeLogic.h"
 #include "Rays.h"
+#include "ReloadLogic.h"
 #include "SoftBody.h"
+#include "StabLogic.h"
 
 #include <cmath>
 #include <cstring>
@@ -45,6 +48,12 @@ namespace ngvr::melee
         Cooldowns g_cooldowns;
         float     g_scale = 1;     // during LandBlow
         float     g_damage = 0;    // the last blow's, as LandBlow made it
+        // [Melee] bStab: who the blade was last stuck in, and until when it's still coming out of them (-1 once it's out). A blade drawn
+        // out strikes nothing it's still in: once it's let go, the one it was in can't be struck until the weapon's whole line doesn't
+        // end on them, or for a second at most. Damage once (the user's decisions).
+        std::uint32_t g_stuckIn = 0;
+        bool          g_stuckWas = false;
+        float         g_clearUntil = -1;
 
         // Where and which way it landed, during LandBlow. The game's melee leaves these empty, and when a blow kills it looks for the body part nearest
         // the location, which for an empty one is whichever is nearest the world's origin. The normal goes against the swing: a ray's on a body reads
@@ -210,6 +219,38 @@ namespace ngvr::melee
             for (auto& child : node->children) NearestNode(child.get(), a_point, a_depth - 1, a_best, a_bestGap);
         }
 
+        // [Melee] bStab: the drawn weapon is on sStabWeapons, by itself or by a keyword it or its mods carry, as plugin|id.
+        std::string KeyOf(const RE::TESForm* a_form)
+        {
+            auto* const file = a_form ? a_form->GetFile(0) : nullptr;
+            if (!file) return {};
+            const std::uint32_t id = a_form->GetFormID();
+            return hands::WeaponKey(file->GetFilename(), file->IsLight() ? (id & 0xFFF) : (id & 0xFFFFFF));
+        }
+        bool StabWeaponOut(RE::Actor* a_me)
+        {
+            auto* const process = a_me->currentProcess;
+            auto* const data = process ? process->middleHigh : nullptr;
+            if (!data) return false;
+            const auto& list = GetSettings().stabWeapons;
+            const auto listed = [&](const RE::BGSKeywordForm* a_keywords) {
+                bool found = false;
+                if (a_keywords) a_keywords->ForEachKeyword([&](RE::BGSKeyword* a_keyword) {
+                    found = reload::OnKeys(list, KeyOf(a_keyword));
+                    return found ? RE::BSContainer::ForEachResult::kStop : RE::BSContainer::ForEachResult::kContinue;
+                });
+                return found;
+            };
+            RE::BSAutoLock lock{ data->equippedItemsLock };
+            for (auto& item : data->equippedItems) {
+                auto* const weapon = item.item.object ? item.item.object->As<RE::TESObjectWEAP>() : nullptr;
+                if (!weapon) continue;
+                auto* const instance = static_cast<RE::TESObjectWEAP::InstanceData*>(item.item.instanceData.get());
+                return reload::OnKeys(list, KeyOf(weapon)) || listed(weapon) || (instance && listed(instance->keywords));
+            }
+            return false;
+        }
+
         // Whoever that ray ended on, if it's someone living who isn't you.
         RE::Actor* ActorHit(const rays::Hit& a_hit, RE::Actor* a_me)
         {
@@ -275,14 +316,39 @@ namespace ngvr::melee
             }
         }
 
+        // With bLog, about once a second: the weapon's line in the world and the way it points, hilt to tip.
+        if (s.meleeLog && on[1]) {
+            static float s_saidAt = -1;
+            if (now - s_saidAt >= 1.0f) {
+                s_saidAt = now;
+                const m::Vec3 way = m::Normalized(m::Sub(now_[1].b, now_[1].a));
+                REX::INFO("melee: the weapon's line from ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f}), pointing ({:.2f} {:.2f} {:.2f}){}", now_[1].a.x, now_[1].a.y, now_[1].a.z,
+                    now_[1].b.x, now_[1].b.y, now_[1].b.z, way.x, way.y, way.z, hands::BladeStuck() ? "; a blade's stuck" : "");
+            }
+        }
         // A line measured afresh jumps: that isn't a swing.
         static std::uint32_t s_serial = 0;
         if (line.serial != s_serial) { s_serial = line.serial; g_strikers[0].have = g_strikers[1].have = false; }
 
+        // [Melee] bStab: a blade let go of is coming out of whoever it was in until the weapon's whole line clears them.
+        if (const bool stuck = hands::BladeStuck(); stuck != g_stuckWas) {
+            g_stuckWas = stuck;
+            if (!stuck && g_stuckIn) g_clearUntil = now + 1.0f;
+        }
+        if (g_clearUntil >= 0) {
+            RE::Actor* still = nullptr;
+            if (on[1]) still = ActorHit(rays::Cast(now_[1].a, now_[1].b, static_cast<std::uint32_t>(s.meleeRayLayer)), me);
+            if (!still || still->GetFormID() != g_stuckIn || now > g_clearUntil) {
+                if (s.meleeLog) REX::INFO("melee: the blade's clear of {:X}{}", g_stuckIn, now > g_clearUntil ? ", a second after it was let go" : "");
+                g_clearUntil = -1;
+                g_stuckIn = 0;
+            }
+        }
+
         const float slowest = s.meleeSlowestMetres * 70.0f, fastest = s.meleeFastestMetres * 70.0f;
         for (int i = 0; i < 2; ++i) {
             auto& striker = g_strikers[i];
-            if (!on[i]) { striker.have = false; continue; }
+            if (!on[i] || (i == 1 && hands::BladeStuck())) { striker.have = false; continue; }   // [Melee] bStab: a stuck blade strikes nothing
             const Segment was = striker.was;
             const bool had = striker.have;
             striker.was = now_[i];
@@ -300,7 +366,14 @@ namespace ngvr::melee
                     REX::INFO("melee: ray {} ended on layer {} at ({:.1f} {:.1f} {:.1f}), fraction {:.2f}, normal ({:.2f} {:.2f} {:.2f}), '{}'{}", &ray - lines, hit.layer, hit.point.x, hit.point.y, hit.point.z, hit.fraction, hit.normal.x, hit.normal.y, hit.normal.z,
                         hit.object ? hit.object->name.c_str() : "nothing", target ? " on someone" : "");
                 }
-                if (!target || !g_cooldowns.Take(target->GetFormID(), now, s.meleeCooldownSeconds)) continue;
+                if (!target) continue;
+                if (i == 1 && g_clearUntil >= 0 && target->GetFormID() == g_stuckIn) {   // [Melee] bStab: still coming out of them
+                    if (s.meleeLog) REX::INFO("melee: no blow on {:X}: the blade's coming out of them", target->GetFormID());
+                    continue;
+                }
+                if (!g_cooldowns.Take(target->GetFormID(), now, s.meleeCooldownSeconds)) continue;
+                // [Melee] bStab: a thrust with a blade on the list goes in and stays (StabLogic.h).
+                const bool stabbing = s.stab && i == 1 && line.any && stab::IsThrust(carried.b, now_[i].a, now_[i].b, s.stabConeDegrees) && StabWeaponOut(me);
 
                 const auto* const health = RE::ActorValue::GetSingleton()->health;
                 const float before = health ? target->GetActorValue(*health) : 0;
@@ -320,8 +393,33 @@ namespace ngvr::melee
                 }
                 g_damage = 0;
                 LandBlow(me, target);
-                softbody::Struck(target, hit.body, hit.point, tipLength > 1e-4f ? m::Scale(tip, 1.0f / tipLength) : m::Vec3{}, g_damage);
-                REX::INFO("melee: a blow on {:X} at {:.1f} m/s, {:.2f} of the damage; it had {:.1f} health", target->GetFormID(), speed / 70.0f, g_scale, before);
+                if (!stabbing || s.stabPush) softbody::Struck(target, hit.body, hit.point, tipLength > 1e-4f ? m::Scale(tip, 1.0f / tipLength) : m::Vec3{}, g_damage);
+                REX::INFO("melee: a {} on {:X} at {:.1f} m/s, {:.2f} of the damage; it had {:.1f} health", stabbing ? "stab" : "blow", target->GetFormID(), speed / 70.0f, g_scale, before);
+                if (stabbing) {
+                    // What it went into: the part of the body the ray met, or the node nearest where it met it when that's none or the whole
+                    // of them (a living body's capsule is on its root, 'skeleton.nif', which a stagger moves while the chest stays: stb2).
+                    RE::NiAVObject* into = hit.object != target->Get3D() ? hit.object : nullptr;
+                    float gap = 0;
+                    if (!into) {
+                        const RE::NiAVObject* nearest = nullptr;
+                        gap = 1e9f;
+                        NearestNode(target->Get3D(), hit.point, 64, nearest, gap);
+                        into = const_cast<RE::NiAVObject*>(nearest);
+                    }
+                    if (into) {
+                        // The weapon's frame now and its line on it, where it's drawn, which is the hold's place (Hands.cpp): without
+                        // [Physics] bHandsAtView, WorldWeapon's has the game's camera root in it, not the headset's (hands::DrawnShift).
+                        const m::Vec3 shift = hands::DrawnShift();
+                        hands::Xform drawn = frame;
+                        drawn.t = m::Add(frame.t, shift);
+                        const stab::Pin pin = stab::PinAt(drawn, hands::ToXform(into->world), m::Add(hit.point, shift), line.a, line.b, s.stabDepth);
+                        hands::StickBlade(pin, into);
+                        g_stuckIn = target->GetFormID();
+                        g_clearUntil = -1;
+                        REX::INFO("melee: the blade went into '{}' ({:.1f} from where it met them) at ({:.1f} {:.1f} {:.1f}), {:.1f} units in of {:.1f} at most; drawn {:.1f} {:.1f} {:.1f} off that",
+                            into->name.c_str(), gap, hit.point.x, hit.point.y, hit.point.z, pin.depth, pin.most, shift.x, shift.y, shift.z);
+                    }
+                }
                 g_scale = 1;
                 g_contact.have = false;
                 if (auto* const headset = GetHeadset()) headset->Haptic(i, s.meleeHapticSeconds, s.meleeHapticStrength);
