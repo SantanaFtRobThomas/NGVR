@@ -63,6 +63,9 @@ namespace ngvr::hands
     // Where what's in the right hand is in the world, from the controllers as they are now. Any thread. False if nothing's out.
     bool WorldWeapon(Xform& a_out, WeaponLine& a_line);
 
+    // Where the weapon's node was last drawn, in the world, for logs. False if nothing's drawn. Any thread.
+    bool DrawnWeaponAt(math::Vec3& a_out);
+
     // A gun is out.
     bool GunOut();
 

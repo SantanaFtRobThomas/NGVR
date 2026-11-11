@@ -172,6 +172,8 @@ namespace ngvr::hands
         std::atomic<bool> g_bipodOwnsClick{ false };   // the barrel rests on something or it's latched: the gun hand's lone stick click is the bipod's
         std::atomic<int>  g_bipodClicks{ 0 };      // those clicks, from Input.cpp's poll, as each starts
         WeaponLine        g_weaponLine;            // under g_gripMutex: what's in the right hand, as a line on the frame WorldWeapon gives
+        m::Vec3           g_drawnWeaponAt;         // under g_gripMutex: DrawnWeaponAt
+        bool              g_drawnWeaponKnown = false;
         std::atomic<bool> g_swungDrawn{ false };
         std::atomic<bool> g_fistsDrawn{ false };   // drawn with nothing in the weapon node: bare fists
         // The pick's point and the way from the game's world to tracking space, as the last frame had them (PickPoint, TrackFromWorld).
@@ -1642,7 +1644,8 @@ namespace ngvr::hands
             if (((gun && s.gunStopsAtWalls) || swungLine.any) && a_frame.hand[gunSide].tracked) {
                 const m::Vec3 world{ player->data.location.x, player->data.location.y, player->data.location.z };   // first-person space to the world's
                 Xform free = Compose(ControllerNow(a_frame.hand[gunSide], a_frame.head, headAt, yaw, heading), GunOnController(gunSide, heldGrip));
-                if (a_frame.hand[offSide].tracked) free = CarriedGun(HeldByTwo(free, s_two, palm), offController, s_carry);
+                if (gun && a_frame.hand[offSide].tracked) free = CarriedGun(HeldByTwo(free, s_two, palm), offController, s_carry);
+                if (!gun && s_twoMelee.weight > 0) free = HeldByTwo(free, s_twoMelee, palm);
                 Xform chain;
                 if (gun) for (RE::NiAVObject* n = muzzle; n && n != weaponNode; n = n->parent) chain = Compose(ToXform(n->local), chain);
                 else chain.t = swungLine.b;
@@ -1929,6 +1932,14 @@ namespace ngvr::hands
             g_wroteForShot = true;
         }
         fp->UpdateDownwardPass(data, 0);
+        // Where the weapon's node is drawn, in the world (first-person space plus the player's place, as the wall stop has it), for [Physics]
+        // bLog to set beside where its body is put.
+        if (weaponNode && drawn) {
+            const auto& w = weaponNode->world.translate;
+            std::scoped_lock l(g_gripMutex);
+            g_drawnWeaponAt = { w.x + player->data.location.x, w.y + player->data.location.y, w.z + player->data.location.z };
+            g_drawnWeaponKnown = true;
+        } else { std::scoped_lock l(g_gripMutex); g_drawnWeaponKnown = false; }
         // [Reload] bLog with bHammers: for 2 s after a hammer falls, the gun hand as drawn against the gun as drawn, from how it sat at the
         // shot, each 0.1 s, on or off bHammerHoldStill: whether the hand moves along the handle.
         if (s.reloadLog && gun && weaponNode && bones.arm[gunSide].hand >= 0) {
@@ -2451,6 +2462,13 @@ namespace ngvr::hands
         }
         a_out.t = m::Add(m::Add(a_out.t, m::Vec3{ root->world.translate.x, root->world.translate.y, root->world.translate.z }), ViewShift());
         return true;
+    }
+
+    bool DrawnWeaponAt(m::Vec3& a_out)
+    {
+        std::scoped_lock l(g_gripMutex);
+        a_out = g_drawnWeaponAt;
+        return g_drawnWeaponKnown;
     }
 
     bool BipodOwnsClick() { return g_bipodOwnsClick.load(); }

@@ -531,17 +531,20 @@ namespace ngvr::physics
             forgetParts();
         }
         if (out) {
+            if ((weapon.Valid() || !g_weaponParts.empty()) && s.physicsLog) {   // where the body or parts are wanted: their frame, every 90th
+                static int s_said = 0;
+                if (++s_said % 90 == 0) {
+                    const m::Vec3 x = m::Column(frame.r, 0), y = m::Column(frame.r, 1), z = m::Column(frame.r, 2);
+                    m::Vec3 drawn;
+                    const bool known = hands::DrawnWeaponAt(drawn);
+                    REX::INFO("physics: weapon {} frame at ({:.1f} {:.1f} {:.1f}), x ({:.2f} {:.2f} {:.2f}) y ({:.2f} {:.2f} {:.2f}) z ({:.2f} {:.2f} {:.2f}); the player at ({:.1f} {:.1f} {:.1f}){}",
+                        weapon.Valid() ? "body's" : "parts'", frame.t.x, frame.t.y, frame.t.z, x.x, x.y, x.z, y.x, y.y, y.z, z.x, z.y, z.z, me->data.location.x, me->data.location.y,
+                        me->data.location.z, known ? std::format("; the weapon's node drawn at ({:.1f} {:.1f} {:.1f}), {:.1f} off", drawn.x, drawn.y, drawn.z, m::Length(m::Sub(drawn, frame.t))) : std::string{});
+                }
+            }
             if (weapon.Valid()) Drive(world, weapon, frame, dt);
             else if (!g_weaponParts.empty()) {
                 for (const auto& part : g_weaponParts) Drive(world, part, frame, dt, true);
-                if (s.physicsLog) {   // where the parts are wanted: their frame, every 90th
-                    static int s_said = 0;
-                    if (++s_said % 90 == 0) {
-                        const m::Vec3 x = m::Column(frame.r, 0), y = m::Column(frame.r, 1), z = m::Column(frame.r, 2);
-                        REX::INFO("physics: weapon parts' frame at ({:.1f} {:.1f} {:.1f}), x ({:.2f} {:.2f} {:.2f}) y ({:.2f} {:.2f} {:.2f}) z ({:.2f} {:.2f} {:.2f}); the player at ({:.1f} {:.1f} {:.1f})",
-                            frame.t.x, frame.t.y, frame.t.z, x.x, x.y, x.z, y.x, y.y, y.z, z.x, z.y, z.z, me->data.location.x, me->data.location.y, me->data.location.z);
-                    }
-                }
             } else {
                 const std::uint32_t filter = group | static_cast<std::uint32_t>(s.physicsWeaponLayer);
                 if (s.physicsWeaponShape && line.parts) {
