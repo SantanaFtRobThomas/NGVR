@@ -536,6 +536,14 @@ namespace ngvr
             s.grabPull = r.getBool("Grab", "bPull", s.grabPull);
             s.grabPullReach = r.getFloat("Grab", "fPullReachUnits", s.grabPullReach);
             s.grabPullDegrees = r.getFloat("Grab", "fPullDegrees", s.grabPullDegrees);
+            s.grabPullRadius = std::clamp(r.getFloat("Grab", "fPullRadiusUnits", s.grabPullRadius), 0.0f, 140.0f);
+            s.grabPullLeeway = std::clamp(r.getFloat("Grab", "fPullLeewaySeconds", s.grabPullLeeway), 0.0f, 2.0f);
+            {
+                std::string from = r.getString("Grab", "sPullFrom", s.grabPullFromPalm ? "palm" : "pointer");
+                std::transform(from.begin(), from.end(), from.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                if (from != "palm" && from != "pointer") REX::WARN("config: [Grab] sPullFrom={} isn't palm or pointer: pointer", from);
+                s.grabPullFromPalm = from == "palm";
+            }
             s.grabPullMostSpeed = r.getFloat("Grab", "fPullMostUnitsPerSecond", s.grabPullMostSpeed);
             s.grabPullSeconds = r.getFloat("Grab", "fPullSeconds", s.grabPullSeconds);
             s.grabPullArrive = r.getFloat("Grab", "fPullArriveUnits", s.grabPullArrive);

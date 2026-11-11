@@ -175,7 +175,8 @@ namespace ngvr::grab
             std::uint32_t                    body = kNoBody;
         };
 
-        std::vector<Found>& LooseAbout(RE::hknpBSWorld* a_world, const m::Vec3& a_at, float a_radius, const m::Vec3* a_from = nullptr, const m::Vec3* a_along = nullptr, float a_roughly = -1)
+        std::vector<Found>& LooseAbout(RE::hknpBSWorld* a_world, const m::Vec3& a_at, float a_radius, const m::Vec3* a_from = nullptr, const m::Vec3* a_along = nullptr, float a_roughly = -1,
+            float a_offLine = 0)
         {
             static std::vector<Found> s_found;
             s_found.clear();
@@ -184,7 +185,11 @@ namespace ngvr::grab
             tes->ForEachReferenceInRange(RE::NiPoint3{ a_at.x, a_at.y, a_at.z }, a_radius, [&](RE::TESObjectREFR* a_ref) {
                 const auto next = RE::BSContainer::ForEachResult::kContinue;
                 if (!a_ref || a_ref->IsActor() || a_ref->IsDeleted() || a_ref->IsDisabled() || !a_ref->GetObjectReference()) return next;
-                if (a_from && Pointing(*a_from, *a_along, { a_ref->data.location.x, a_ref->data.location.y, a_ref->data.location.z }, a_radius * 1.2f) < a_roughly) return next;
+                if (a_from) {
+                    const m::Vec3 at{ a_ref->data.location.x, a_ref->data.location.y, a_ref->data.location.z };
+                    const bool near = a_offLine > 0 && PullOffLine(*a_from, *a_along, at, a_radius * 1.2f, 2.0f, a_offLine) >= 0;
+                    if (!near && Pointing(*a_from, *a_along, at, a_radius * 1.2f) < a_roughly) return next;
+                }
                 const std::uint32_t id = BodyIdOf(a_world, a_ref);
                 if (id != kNoBody) s_found.push_back({ RE::NiPointer<RE::TESObjectREFR>{ a_ref }, id });
                 return next;
@@ -201,21 +206,25 @@ namespace ngvr::grab
             return MassOf(motion) <= GetSettings().grabMostKg;
         }
 
-        // What the hand points at: nearest the line, with nothing solid in the way.
+        // What the hand points at: nearest the line, with nothing solid in the way. Nearest its way (the angle), or with [Grab]
+        // fPullRadiusUnits, nearest the line itself.
         Candidate Pointed(RE::hknpBSWorld* a_world, const m::Vec3& a_from, const m::Vec3& a_along, bool a_say)
         {
             const auto& s = GetSettings();
             Candidate best;
             const float least = std::cos(s.grabPullDegrees * 0.017453292f);
             const float roughly = std::cos(std::min(s.grabPullDegrees * 2.5f + 4.0f, 80.0f) * 0.017453292f);   // an object's origin isn't quite its centre
-            float nearest = least;
+            const bool byLine = s.grabPullRadius > 0;
+            float nearest = byLine ? -1e30f : least;
             m::Vec3 centre{};
             float radius = 0;
-            for (const auto& found : LooseAbout(a_world, a_from, s.grabPullReach, &a_from, &a_along, roughly)) {
+            for (const auto& found : LooseAbout(a_world, a_from, s.grabPullReach, &a_from, &a_along, roughly, byLine ? s.grabPullRadius * 1.5f + 20.0f : 0.0f)) {
                 if (!Takeable(a_world, found)) continue;
                 const auto& body = *BodyOf(a_world, found.body);
                 const m::Vec3 at = m::Scale(CentreOf(MotionOf(a_world, body)), 1.0f / kHavokPerUnit);
-                const float how = Pointing(a_from, a_along, at, s.grabPullReach);
+                const float off = PullOffLine(a_from, a_along, at, s.grabPullReach, least, s.grabPullRadius);
+                if (off < 0) continue;
+                const float how = byLine ? -off : Pointing(a_from, a_along, at, s.grabPullReach);
                 if (how <= nearest) continue;
                 nearest = how;
                 best = { found.ref.get(), found.body, m::Length(m::Sub(at, a_from)), true };
@@ -226,7 +235,9 @@ namespace ngvr::grab
                 // It's in the way of itself, if a ray can see it: what counts is something stopping the ray well short of the thing.
                 const auto hit = rays::Cast(a_from, centre, rays::kSight);
                 const bool blocked = hit.hit && m::Length(m::Sub(hit.point, centre)) > radius + 4.0f;
-                if (a_say) REX::INFO("grab: pointing from ({:.0f} {:.0f} {:.0f}) along ({:.2f} {:.2f} {:.2f}): {:08X} is {:.1f} degrees off{}", a_from.x, a_from.y, a_from.z, a_along.x, a_along.y, a_along.z, best.ref->GetFormID(), std::acos(std::min(nearest, 1.0f)) * 57.29578f, blocked ? ", with something in the way" : "");
+                const float cosine = std::clamp(Pointing(a_from, a_along, centre, s.grabPullReach * 2.0f), -1.0f, 1.0f);
+                if (a_say) REX::INFO("grab: pointing from ({:.0f} {:.0f} {:.0f}) along ({:.2f} {:.2f} {:.2f}): {:08X} is {:.1f} degrees off, {:.1f} units off the line{}", a_from.x, a_from.y, a_from.z, a_along.x, a_along.y,
+                    a_along.z, best.ref->GetFormID(), std::acos(cosine) * 57.29578f, std::sqrt(std::max(0.0f, 1.0f - cosine * cosine)) * best.gap, blocked ? ", with something in the way" : "");
                 if (blocked) best = {};
             }
             else if (a_say) REX::INFO("grab: pointing from ({:.0f} {:.0f} {:.0f}) along ({:.2f} {:.2f} {:.2f}): nothing there", a_from.x, a_from.y, a_from.z, a_along.x, a_along.y, a_along.z);
@@ -492,14 +503,52 @@ namespace ngvr::grab
         float                  g_letAt[2]{ -1, -1 };         // when the hand last let go of what it held; -1 for not since the load
         bool                   g_hinted[2]{ false, false };  // for the log
 
-        // What a press would take: what's in reach, or else what the hand points at.
-        Candidate LookFor(RE::hknpBSWorld* a_world, int a_side, const m::Vec3& a_palm, bool a_say)
+        // [Grab] fPullLeewaySeconds: what each hand last pointed at, and when.
+        struct Seen
+        {
+            RE::ObjectRefHandle ref;
+            std::uint32_t       body = kNoBody;
+            float               at = -1e9f;
+        };
+        Seen g_seen[2];
+
+        float Clock()
+        {
+            static const auto s_start = std::chrono::steady_clock::now();
+            return std::chrono::duration<float>(std::chrono::steady_clock::now() - s_start).count();
+        }
+
+        // What a press would take: what's in reach, or else what the hand points at: along the controller, or with [Grab] sPullFrom=palm,
+        // out of the palm. With fPullLeewaySeconds, what it pointed at a moment ago, if it points at nothing now.
+        Candidate LookFor(RE::hknpBSWorld* a_world, int a_side, const m::Vec3& a_palm, const Xform& a_hand, bool a_say)
         {
             const auto& s = GetSettings();
             Candidate what = Nearest(a_world, a_palm, a_say);
             if (what.ref || !s.grabPull) return what;
             m::Vec3 from, along;
-            return hands::WorldPointing(a_side, from, along) ? Pointed(a_world, from, along, a_say) : what;
+            if (s.grabPullFromPalm) {
+                from = a_palm;
+                along = m::Normalized(m::Mul(a_hand.r, PalmNormal(a_side)));
+            } else if (!hands::WorldPointing(a_side, from, along)) {
+                return what;
+            }
+            const Candidate pointed = Pointed(a_world, from, along, a_say);
+            const float now = Clock();
+            auto& seen = g_seen[a_side];
+            if (pointed.ref) {
+                seen = { pointed.ref->GetHandle(), pointed.body, now };
+                return pointed;
+            }
+            if (s.grabPullLeeway <= 0 || now - seen.at > s.grabPullLeeway || seen.body == kNoBody) return pointed;
+            const auto ref = seen.ref.get();
+            if (!ref || BodyIdOf(a_world, ref.get()) != seen.body || !Takeable(a_world, Found{ ref, seen.body })) return pointed;
+            const auto& body = *BodyOf(a_world, seen.body);
+            const m::Vec3 at = m::Scale(CentreOf(MotionOf(a_world, body)), 1.0f / kHavokPerUnit);
+            const auto hit = rays::Cast(from, at, rays::kSight);
+            const float radius = FromHalf(body.m_radiusOfComCenteredBoundingSphere.m_value) / kHavokPerUnit;
+            if (hit.hit && m::Length(m::Sub(hit.point, at)) > radius + 4.0f) return pointed;
+            if (a_say) REX::INFO("grab: hand {} still has {:08X}, pointed at {:.2f} s ago (fPullLeewaySeconds)", a_side, ref->GetFormID(), now - seen.at);
+            return { ref.get(), seen.body, m::Length(m::Sub(at, from)), true };
         }
 
         // The body is still in its slot, as it was when taken: a slot can be given to something else.
@@ -1958,7 +2007,7 @@ namespace ngvr::grab
             }
             if (down && !was) {
                 // Looked at afresh on the press, whatever the last look said, since that may be a few frames old.
-                const Candidate what = LookFor(world, side, palm, true);
+                const Candidate what = LookFor(world, side, palm, hand, true);
                 // [Grab] bBodies: a dead body's part in reach, unless something loose is nearer.
                 if (s.grabBodies) {
                     const Candidate limb = NearestLimb(world, palm, true);
@@ -1993,7 +2042,7 @@ namespace ngvr::grab
             // While it's up, whether a press would pick something up, so that the game doesn't see that press at all.
             if (++g_scan[side] >= s.grabScanFrames) {
                 g_scan[side] = 0;
-                const Candidate what = LookFor(world, side, palm, false);
+                const Candidate what = LookFor(world, side, palm, hand, false);
                 const bool reach = what.ref != nullptr || (s.grabBodies && NearestLimb(world, palm, false).ref);
                 Mark(world, side, what);
                 if (reach && !g_inReach[side] && s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(side, s.grabHapticSeconds * 0.5f, s.grabHapticStrength * 0.5f);

@@ -60,6 +60,20 @@ namespace ngvr::grab
         return math::Dot(to, a_along) / length;
     }
 
+    // [Grab] fPullRadiusUnits: how far a thing at a_at is off the pull's line, in units, if it's ahead within a_most and within the cone
+    // (a_cosLeast, the cosine of fPullDegrees) or a_radius of the line; < 0 if neither. HIGGS's far grab casts a 0.3 m ball along the
+    // line and takes what's nearest it, so a near thing counts though it's well off the line's way: its idea, none of its code.
+    inline float PullOffLine(const math::Vec3& a_from, const math::Vec3& a_along, const math::Vec3& a_at, float a_most, float a_cosLeast, float a_radius)
+    {
+        const math::Vec3 to = math::Sub(a_at, a_from);
+        const float length = math::Length(to);
+        if (length < 1e-4f || length > a_most) return -1;
+        const float ahead = math::Dot(to, a_along);
+        if (ahead <= 0) return -1;
+        const float off = std::sqrt(std::max(length * length - ahead * ahead, 0.0f));
+        return ahead / length >= a_cosLeast || off <= a_radius ? off : -1;
+    }
+
     // A thing pulled to the hand arrives with its centre of mass at the palm, turned as it was. a_held is where it was in the hand, a_inside its centre of mass on its own frame.
     inline Xform ArrivingAt(const Xform& a_held, const math::Vec3& a_inside, const math::Vec3& a_palm)
     {

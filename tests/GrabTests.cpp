@@ -82,6 +82,14 @@ namespace
         CHECK(Near(Pointing({}, { 1, 0, 0 }, { 0, 5, 0 }, 10), 0));
         CHECK(Near(Pointing({}, { 1, 0, 0 }, { 50, 0, 0 }, 10), -1));   // beyond the reach
         CHECK(Near(Pointing({}, { 1, 0, 0 }, { 3, 4, 0 }, 10), 0.6f));
+        // fPullRadiusUnits: within the cone, or within the radius of the line; off the line by so much.
+        const float c6 = std::cos(6 * 0.017453292f);
+        CHECK(PullOffLine({}, { 0, 1, 0 }, { 0, 100, 5 }, 420, c6, 0) > 4.9f);    // 2.9 degrees: in the cone
+        CHECK(PullOffLine({}, { 0, 1, 0 }, { 0, 100, 20 }, 420, c6, 0) < 0);      // 11 degrees and no radius
+        CHECK(Near(PullOffLine({}, { 0, 1, 0 }, { 0, 100, 20 }, 420, c6, 21), 20));   // 20 units off, within 21
+        CHECK(PullOffLine({}, { 0, 1, 0 }, { 0, 300, 25 }, 420, c6, 21) > 0);     // 25 units off but 4.8 degrees: the cone
+        CHECK(PullOffLine({}, { 0, 1, 0 }, { 0, -50, 1 }, 420, c6, 21) < 0);      // behind
+        CHECK(PullOffLine({}, { 0, 1, 0 }, { 0, 500, 0 }, 420, c6, 21) < 0);      // beyond the reach
 
         // Its centre of mass ends up at the palm, whichever way round it's held.
         const Xform held = At(0, 0, 0, 1.5707964f);
