@@ -11,11 +11,13 @@
 #include "PromptsLogic.h"
 #include "Config.h"
 #include "SideLogic.h"
+#include "UiLogic.h"
 
 #include <atomic>
 #include <cmath>
 #include <chrono>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -233,7 +235,20 @@ namespace ngvr::prompts
             if (a_s.logPrompts) REX::INFO("prompts: {} \"{}\" to glyph {}, its label moved {:.1f}", a_key, shown.text, glyph, shift);
         }
 
-        void FixMenu(GV& a_root, MenuHints& a_menu, const Settings& a_s)
+        // [Prompts] sHiddenHints: a hint named there by its menu and path is hidden, each frame the game shows it again.
+        bool HideHint(GV& a_hint, const std::string& a_path, const Settings& a_s)
+        {
+            if (a_s.hiddenHints.empty() || !ui::NameInList(a_s.hiddenHints, a_path)) return false;
+            GV visible;
+            if (a_hint.GetMember("visible", &visible) && visible.IsBoolean() && visible.GetBoolean()) {
+                a_hint.SetMember("visible", GV(false));
+                static std::set<std::string> s_said;
+                if (s_said.emplace(a_path).second) REX::INFO("prompts: {} hidden (sHiddenHints)", a_path);
+            }
+            return true;
+        }
+
+        void FixMenu(GV& a_root, MenuHints& a_menu, const Settings& a_s, const std::string& a_menuName)
         {
             for (const auto& chain : a_menu.places) {
                 GV place;
@@ -245,6 +260,7 @@ namespace ngvr::prompts
                     GV hint;
                     if (!ChildAt(place, i, hint) || !IsHint(hint)) continue;
                     const std::string name = where + NameOf(hint);
+                    if (HideHint(hint, a_menuName + '.' + name, a_s)) continue;
                     for (const char* h : kHolders) FixIcon(hint, h, name + '.' + h, a_menu, a_s);
                 }
             }
@@ -287,7 +303,7 @@ namespace ngvr::prompts
                     hints.objects = nodes;
                     hints.nextWalk = start + kWalkEvery;
                 }
-                FixMenu(root, hints, s);
+                FixMenu(root, hints, s, name);
                 kept[name] = std::move(hints);
             }
             g_menus = std::move(kept);
