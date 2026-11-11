@@ -943,6 +943,75 @@ changes are logged ("camera: the game's camera state is now N (name)").
 Not seen in either bench run: the weapon ExamineMenu inspects (wbx1 had none in view either). The bench was placed on the player
 (placeatme), so they stand inside it.
 
+The user, after this: W meant the camera and the animation, which `sFirstPersonStates` already keeps out (the user's INI has
+`thirdperson,transition,animated`). The animation still plays, unseen; the menu is up 0.2 s after the activation. Leaving
+(`wbench2.sh`, B at 20 s for ExamineConfirmMenu, then A at 21.5 s for its "Exit Workbench?"): in wbx4 B alone only opened the
+confirm box; in wbx5 the camera went back to state 0 about 1.3 s after the menu shut, and the game had moved the player about 42
+units, so the view steps those 42 units at that moment. No body is seen. `animated` holds every camera state 7, not only the
+bench's.
+
+### The weapons bench's weapon on the menu's panel (`[UI] sInspectLayerMenus`, empty in the repo)
+
+Not asked for in W, found on the way: ExamineMenu's weapon was never on the panel. The game draws the inspected item into render
+target 25 (`iInspectLayer`) with alpha 0, so it shows only on the flat present. The panel takes the menus' layer (render target 18)
+at Present (`DrawPanel`), not the HUD layer's copy from `CarryUiLayers`. With a listed menu up, target 25 is blended over the menus'
+layer just before the panel draws it, keyed on its colour (`blit::DrawKeyed`: alpha is the brightest channel, the shader's opts.y 3).
+The user's INI has `sInspectLayerMenus=ExamineMenu` (2026-11-11, c3564de).
+
+| Run | What was tried | Weapon on the panel (stills, measured) |
+|---|---|---|
+| wbw1 | target 25 as it is | no: its alpha is 0 |
+| wbw2 | keyed onto the HUD layer's copy | no: the panel doesn't take that copy |
+| wbw3 | keyed onto the menus' layer at Present | yes; "the inspected item from render target 25 over the menus' layer 18 for the panel" |
+
+### The marker you set on the map (`[QuestMarkers] bPlayerMarker`, off)
+
+Play-test item 35. The HUD never floats the custom marker, so the hooked update never sees a type 3. Each frame `Update` (from
+`Camera.cpp`'s AfterUpdate) reads `PlayerCharacter::playerMapMarker` (+0xBC4, a handle). The second source for 1.11.240 is the
+Pip-Boy map's code at 0x140ad8674: it compares [player+0xBC4] with the invalid handle and hands the answer to "HasSetPlayerMarker"
+(0x14253c630). 2225553 (0x140b57a30) resolves the same handle for the compass. The marker goes into the drawn list as type 3, only
+when it's in the player's own worldspace, both cells outside. The map's z is 0, so it's drawn level, at the camera's height.
+The user's INI has it on (0a2d503).
+
+| Run | Setting | What happened (measured) |
+|---|---|---|
+| mkr2 | on, drawn at the map's z | "your map marker FF001011 at (-78760 66155 0) ... 353.6 m off"; 7896 units below the camera at that distance, 18 degrees down |
+| mkr4 | on, drawn level | "drawn level, at the camera's height 7896" |
+| mkr3 | off | no marker line, none drawn |
+
+Not followed: a marker set while inside, or in another worldspace (not drawn, by the worldspace check).
+
+### The workshop's placing laser (`[Workshop] bPointerBeam`, off)
+
+Play-test item 41. In workshop mode a beam goes along the pointing hand's line (`sPointer`): out to what's held at the hold
+distance, else to the first hit on the projectiles' layer (`rays::Cast`) within `fPointerBeamUnits`, with a dot at the end.
+`fPointerBeamWidth`, `fPointerBeamDotDegrees` and `sPointerBeamColour` set its look; `NudgeAxes.cpp` draws it after the axes. With
+`[Workshop] bLog`, its line each second. The user's INI has it on (7981e3e).
+
+wbm1 (measured): "2000 units to its reach" with nothing in the way, "369 units to the hold distance" while placing, "125 units to
+a hit on layer 1" with the line down at the ground; the stills show the orange beam each time.
+
+### The hand kept on a hammer gun through its fire animation (`[Reload] bHammerHoldStill`, off)
+
+Play-test item 27: with `bHammerThumbStill` on the thumb stayed still, "but the hand still moves up the handle then back down
+again". The fire animation moves the Weapon node in the hand bone as it thumbs the hammer back. With the Pipe Revolver, from
+(9.2 -1.6 -4.8) to (7.1 -2.3 -2.4) and back, 0.2 to 0.9 s after the shot (rvt1, `sLogNodes`). NGVR puts the hand from that hold
+(`gunAt` × the hold's inverse), so the hand slid along the gun while the gun stayed at the controller. With the setting on, the
+hold from before the shot is kept for `fHammerHoldStillSeconds` (1.2) after a hammer falls, and the Weapon node is written to it.
+The gun stays at the controller and the hand on it; then the hold goes back over in `fGunHoldEaseSeconds` (`NearHold`'s keep,
+tested). With `Reload.bLog`, for 2 s after each fall, the drawn gun hand against the drawn gun, after the update. `rv2.sh`, the user's
+INI, a shot at 16 s:
+
+| Run | Setting | Gun hand from its place on the gun at the shot | Source |
+|---|---|---|---|
+| rvt3 | 0 | 0.00 to 0.21 s; 2.67 at 0.43; 4.71 at 0.65; 0.02 at 0.86, then 0.00 | measured |
+| rvt2 | 1 | 0.00 throughout; the kept state never ended (fixed in rvt4) | measured |
+| rvt4 | 1 | 0.00 throughout; "going back over to the animation's" at 1.20 s, 0.00 apart | measured |
+
+The stills agree: rvt3's hand is higher on the grip 0.66 s after the shot than before it; rvt2's is unchanged. Each run's revolver
+had different mods, as `additem` rolls them. The user's INI has it on (63a704c).
+
+
 ### Push and pull with the line pointed down (`[Workshop] bPushAlongGround`, off)
 
 Play-test item 43: with the grip held the stick turned what's held, but up and down didn't push or pull it. The game's push and
@@ -978,11 +1047,6 @@ In Sanctuary after `coc SanctuaryExt` the player faces heading 45, so "50 left" 
 
 ### Not fixed yet from the evening play test
 
-- **35, the marker you set on the map doesn't float in the world.** `mkr.sh` (mkr1): a custom marker set by the map's release
-  (as pdg4), the Pip-Boy shut, the head turned right round. The HUD markers' update QuestMarkers takes its points from handed over
-  type 1 only (a quest target 13.9 m off, then one 9.1 m off as the Pip-Boy shut), never type 3, so `sTypes`' 3 has nothing to draw.
-  The way on: take the custom marker from the player's own map marker reference (CommonLibF4's `PlayerCharacter::playerMapMarker`,
-  +0xBC4, a second source wanted for 1.11.240) and draw it as type 3.
 - **1c, the gun culled at the view's edge.** Neither 18:27 still shows a cull: the left eye's blade is cut by the lens about 400 px
   right of the right eye's, a near blade's parallax. The first-person camera gets each eye's own frustum (`Stereo.cpp` at
   `bUseEyeFrustum`). `edge.sh` (edg1) never drew the rifle (A on the repo's controls doesn't); `edge2.sh` draws it with the trigger.
@@ -995,8 +1059,7 @@ In Sanctuary after `coc SanctuaryExt` the player faces heading 45, so "50 left" 
   away, as the rifle is. The right eye's frustum in the left eye would make it 15 or 85. Not reproduced on the fake headset (the
   Quest 2's frustum); a still from the headset at the moment it happens would show which edge and which eye.
 - **S, shadows changing with the right hand's line.** Parked by the user, who'll mark the stills.
-- **41, the workshop's controls and its placing laser.** Designed, not coded.
-- **9/10, the hands and weapons drawn in front of the world and physics objects; 10b, collisions; 1a, stabbing; 27, 15.** Not
+- **9/10, the hands and weapons drawn in front of the world and physics objects; 10b, collisions; 1a, stabbing.** Not
   started in this pass.
 - **1b** wanted an answer only: the existing `[Hands] fMeleeGrip*` settings (not in the user's INI) and the adjust mode.
 - **8:** no action.
