@@ -13,6 +13,24 @@ namespace ngvr
         std::atomic<bool>     g_loadedPending{ false };
         std::chrono::steady_clock::time_point g_loadedTime;
 
+        // The player's nearest reference of a base form within 20 m, neither deleted nor disabled, and how far; null for none.
+        RE::TESObjectREFR* NearestOf(std::uint32_t a_base, float& a_distance)
+        {
+            auto* const me = RE::PlayerCharacter::GetSingleton();
+            auto* const tes = RE::TES::GetSingleton();
+            RE::TESObjectREFR* best = nullptr;
+            if (!me || !tes || !a_base) return nullptr;
+            tes->ForEachReferenceInRange(me->data.location, 1400.0f, [&](RE::TESObjectREFR* a_ref) {
+                auto* const base = a_ref ? a_ref->GetObjectReference() : nullptr;
+                if (base && base->GetFormID() == a_base && !a_ref->IsDeleted() && !a_ref->IsDisabled()) {
+                    const float d = a_ref->data.location.GetDistance(me->data.location);
+                    if (!best || d < a_distance) { best = a_ref; a_distance = d; }
+                }
+                return RE::BSContainer::ForEachResult::kContinue;
+            });
+            return best;
+        }
+
         void RunCommands(const std::string& a_list)
         {
             std::string_view rest = a_list;
@@ -28,6 +46,40 @@ namespace ngvr
                     const std::string name(config::trim(cmd.substr(show.size())));
                     const bool queued = QueueMenuMessage(name.c_str(), 1);
                     REX::INFO("debug: showing the menu '{}'{}", name, queued ? "" : ": no message queue");
+                    continue;
+                }
+                // "ngvr.prid FormID": the console's prid on the nearest reference of that base form within 20 m, so the console lines
+                // after it (setpos, setangle, getangle) act on something the test built, whose ID the script can't know.
+                if (constexpr std::string_view prid = "ngvr.prid "; cmd.starts_with(prid)) {
+                    const std::string hex(config::trim(cmd.substr(prid.size())));
+                    std::uint32_t id = 0;
+                    std::from_chars(hex.data(), hex.data() + hex.size(), id, 16);
+                    float distance = 0;
+                    auto* const ref = NearestOf(id, distance);
+                    REX::INFO("debug: prid {:08X}: {}", id, ref ? std::format("{:08X}, {:.0f} units away", ref->GetFormID(), distance) : std::string("none within 20 m"));
+                    if (ref) RE::Console::ExecuteCommand(std::format("prid {:08X}", ref->GetFormID()).c_str());
+                    continue;
+                }
+                // "ngvr.rewire FormID": each wire of the nearest reference of that base form (the references in its ExtraPowerLinks)
+                // rebuilt as the game rebuilds a bendable spline, collision included (TESObjectREFR::RebuildBendableSpline, Address
+                // Library 2201119), for tests of what a direct move does to a wire.
+                if (constexpr std::string_view rewire = "ngvr.rewire "; cmd.starts_with(rewire)) {
+                    const std::string hex(config::trim(cmd.substr(rewire.size())));
+                    std::uint32_t id = 0;
+                    std::from_chars(hex.data(), hex.data() + hex.size(), id, 16);
+                    float distance = 0;
+                    auto* const ref = NearestOf(id, distance);
+                    auto* const links = ref && ref->extraList ? ref->extraList->GetByType<RE::ExtraPowerLinks>() : nullptr;
+                    int rebuilt = 0;
+                    if (links) {
+                        for (const auto& link : links->powerLinks) {
+                            auto* const wire = RE::TESForm::GetFormByID<RE::TESObjectREFR>(link.formID);
+                            auto* const base = wire ? wire->GetObjectReference() : nullptr;
+                            REX::INFO("debug: rewire: {:08X} links to {:08X} (type {}), base {:08X}", ref->GetFormID(), link.formID, link.linkType, base ? base->GetFormID() : 0);
+                            if (wire) { wire->RebuildBendableSpline(true, nullptr); ++rebuilt; }
+                        }
+                    }
+                    REX::INFO("debug: rewire {:08X}: {}", id, !ref ? std::string("none within 20 m") : !links ? std::format("{:08X} has no power links", ref->GetFormID()) : std::format("{:08X}, {} wires rebuilt", ref->GetFormID(), rebuilt));
                     continue;
                 }
                 // "ngvr.pickup FormID": the player activates the nearest reference of that base form within 20 m, as a press of

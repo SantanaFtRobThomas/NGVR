@@ -213,7 +213,35 @@ So the right trigger, and stick right, turn the item anticlockwise seen from abo
 The user, 2026-11-11, for workshop mode: a menu that's always open round the off hand, switching place in red, coarse or fine
 turning, snap, and nudge mode; and a nudge mode in which a selected object stays lit, a PALM-style menu shows, an XYZ marker shows which
 way each nudge goes (relative to the player, the object or the world), the nudge's size can be set, a press moves it by that much, and it
-can be dropped to the floor. Nothing below is built or run.
+can be dropped to the floor. Nothing below is built.
+
+**Decided by the user (2026-11-11):**
+- Nudging turns things too: pitch, yaw and roll.
+- The off-hand palette is pressed by poke.
+- Nudges are buttons on a PALM-style wheel.
+- The steps are INI settings. Moves default to 1, 5, 10, 25 and 50 units. Turns need their own list; proposed: 1, 5, 15, 45 and 90
+  degrees.
+
+**The workshop turns a held thing about up only.** ContextData has only `zAngle`, and the only turn in the held state is 0x1430f6efc. So
+pitch and roll have to be written to the reference itself. Two runs asked what such a write survives. Both used `shots/work/wsq.sh` with
+the user's INI as base and `wsk.path`'s menu steps:
+1. A Wall built at 19 s and B at 20 s.
+2. `ngvr.prid 03054591`, a new test command that selects the nearest reference of a base form in the console.
+3. A at 24 s, which picks the wall up with the game's Select.
+4. The trigger at 27 or 28 s, which puts it down.
+
+The angles are the console's `getangle`, logged with `bLogConsole`; stills at 23, 26 and 29 s.
+
+| Run | Written | Placed | Held | Put down again | Source |
+|---|---|---|---|---|---|
+| tilt1 | `setangle x 30` on the placed wall, at 21.5 s | x 30, z 45 | x 30, z 45; the green preview leans | x 30, z 45; leaning | measured |
+| tilt2 | `setangle x 30`, `y 20`, `z 90` on the held wall, at 25 s | x 0 | x 30, y 20, z 45 | x 30, y 20, z 45; leaning | measured |
+
+So a pitch or roll written to the reference holds while the game holds it and is kept when the game puts it down. That works whether it
+was written before the pick-up or during it. The game puts its own z back every frame (90 read as 45), so yaw stays the game's: its rotate,
+or the turn at 0x1430f6efc. That makes (A) below work for everything asked: moving by the frozen ray, yaw by the game's turn, pitch and roll
+by a write to the held reference, and the game's own put-down for the bookkeeping. The wire test is only needed for (B), which nothing now
+needs. A wired thing nudged and put down is one of the runs for the finished feature instead.
 
 ### What's there already
 
@@ -351,7 +379,8 @@ Each is small enough to test by itself with the fake-input harness.
 7. Rotation on the stick, keeping it from turning the player: done (wq14 to wq20). Distance on the stick is left.
 8. The user's check in the headset, then Sim Settlements 2.
 9. The off-hand palette, by poke (above, 2026-11-11). Test: each button flips its setting and leaves what's held alone.
-10. Nudge mode by the frozen ray, then its wheel and the axes. Tests: the runs listed above.
+10. Nudge mode by the frozen ray, with pitch and roll written to the held reference (tilt1, tilt2) and yaw by the game's turn, then its
+    wheel and the axes. Tests: the runs listed above, and a wired thing nudged and put down.
 
 Steps 1 to 5 can reach a working setup, driven by the INI, before the wheel exists. That's useful in itself, since it's already what FO4VR offers.
 
