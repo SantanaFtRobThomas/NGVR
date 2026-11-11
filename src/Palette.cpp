@@ -35,6 +35,7 @@ namespace ngvr::palette
         std::vector<std::string_view> g_keys;
         math::Vec3                    g_tip{ 0, -0.02f, -0.07f };   // the fingertip in the poking controller's axes, this frame
         int                           g_tipFrom = -1;               // 1 the drawn forefinger, 0 sPaletteTip's offset; for the log
+        std::chrono::steady_clock::time_point g_fingerAt{};          // when the drawn forefinger last gave g_tip
 
         math::Mat3 MatOf(const Pose& a_p)
         {
@@ -132,7 +133,16 @@ namespace ngvr::palette
         }
         if (!up) return;
         bool finger = false;
-        g_tip = TipNow(a_frame, PokingHand(), finger);
+        const auto tipNow = TipNow(a_frame, PokingHand(), finger);
+        const auto now = std::chrono::steady_clock::now();
+        if (finger) {
+            g_tip = tipNow;
+            g_fingerAt = now;
+        } else if (g_tipFrom == 1 && now - g_fingerAt < std::chrono::milliseconds(250)) {
+            finger = true;   // a frame or two without it, as the hand jumps (pal5): the finger's last, not a 5 cm jump to the offset
+        } else {
+            g_tip = tipNow;
+        }
         if (static_cast<int>(finger) != g_tipFrom) {
             g_tipFrom = finger ? 1 : 0;
             if (s.workshopLog) REX::INFO("palette: the fingertip from {}, ({:.3f} {:.3f} {:.3f}) m in the controller's axes", finger ? "the drawn forefinger" : "sPaletteTip", g_tip.x, g_tip.y, g_tip.z);

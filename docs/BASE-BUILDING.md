@@ -415,7 +415,7 @@ nudges moved it exactly.
 | nudge5 | `bNudgeNew=1` | the copy after the build kept status 13 with the wheel open, though its timer ran out, so its Place failed | measured |
 | nudge6 | nudge4 again, with angular widths | the same numbers; the axes in the stills: blue up, red east, green north | measured |
 
-### The off-hand palette (`bPalette`, off): done (pal1 to pal4)
+### The off-hand palette (`bPalette`, off): done (pal1 to pal6)
 
 - **One ImGui context, a strip of the menu's picture.** The picture grew by 320 pixels to the right of the menu's 1100 by 900. The palette
   draws there with the wheel's look (`quick::DrawLabel`, `quick::Look`), in the wheel's frame when the wheel's open and in a frame of its
@@ -442,6 +442,8 @@ nudges moved it exactly.
 | pal2 | pal1 with A at 5 s for the box; mount 0.09,0,0.04,-25,60 | Place in red 1 to 0 at 9 s; Object snap 0 to 1 at 12 s, nothing from the shallow back-out (0.008 m) and push at 12.7 and 13.2 s, 1 to 0 at 15 s; no Accept; the palette on the left hand below HandHud's row, seen nearly edge on | measured |
 | pal3 | the drawn forefinger; mount 0.1,-0.01,0.03,-43,32, 0.08 by 0.032 | the same three flips; the tip from the forefinger at (-0.002 -0.067 -0.079) m; the labels read and the palette faces the eye; on the jump into the poke the tip came through from behind and pressed nothing | measured |
 | pal4 | nudge mode: a placed wall selected, the wheel open, then a poke | Place in red 1 to 0; the wall's getpos (-80080.14 89852.05 7818.25) the same before and after; the wheel stayed open; both drawn, the wheel over the palette where they meet | measured |
+| pal5 | pal3 with `[Physics] bHandsAtView=0` (the user's INI has 1) | the forefinger's offset the same to the millimetre, so `WorldHand` and `TrackFromWorld` agree either way; but twice, as the hand jumped into the poke, the tip fell back to the offset for a frame, 4.7 cm higher | measured |
+| pal6 | pal3 with the finger's last offset kept through a gap under 0.25 s | the tip from the forefinger throughout; the same three flips | measured |
 
 Not tried: the headset (where the default mount sits on a real hand, how the poke feels), left-handed (the mount mirrored onto the
 right hand), and the palette under the quick wheel when the two meet in front of you.
