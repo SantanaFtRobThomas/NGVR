@@ -451,6 +451,13 @@ int main() {
         CHECK(AmmoModelOf(all, "ccbgsfo4046-tescan.esl|000f99", gate, &whole) && whole && gate == "CoreLight");
         CHECK(AmmoModelOf(all, "dlcrobot.esm|0100b7", gate, &whole) && whole && gate == "Panel02");
         CHECK(AmmoModelOf(all, "fallout4.esm|0ddb7c", gate, &whole) && !whole && gate == "WeaponMagazine");
+        bool gun = true;   // "gun": a copy of what the gate holds in the gun's model, with or beside "all", any order
+        CHECK(AmmoModelOf(all, "dlcrobot.esm|0100b7", gate, &whole, &gun) && whole && !gun);
+        const char* guns = "fallout4.esm|0bd56f:WeaponMagazineChild2:gun,dlcrobot.esm|0100b7:Panel02: GUN :all,fallout4.esm|14d09e::gun,fallout4.esm|03f6f8:x:gunny";
+        CHECK(AmmoModelOf(guns, "fallout4.esm|0bd56f", gate, &whole, &gun) && gun && !whole && gate == "WeaponMagazineChild2");
+        CHECK(AmmoModelOf(guns, "dlcrobot.esm|0100b7", gate, &whole, &gun) && gun && whole && gate == "Panel02");
+        CHECK(AmmoModelOf(guns, "fallout4.esm|14d09e", gate, &whole, &gun) && gun && !whole && gate == "WeaponMagazine");
+        CHECK(AmmoModelOf(guns, "fallout4.esm|03f6f8", gate, &whole, &gun) && !gun && !whole && gate == "x");
         {   // "all": the cell in the hand is as many as there's room for and to spare, all in at once.
             Gun w;
             Frame a;

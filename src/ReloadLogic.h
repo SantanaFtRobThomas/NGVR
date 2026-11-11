@@ -779,9 +779,23 @@ inline bool CellOf(std::string_view list, std::string_view key, CellEntry& out) 
     return false;
 }
 // [Reload] sAmmoModelWeapons: a gun loaded a round at a time with its ammo's own model, "plugin|id", "plugin|id:gate" or
-// "plugin|id:gate:all", comma-separated. The gate is the node the round goes in at, WeaponMagazine if it isn't given. "all": the one in
-// the hand is as many as the gun has room for and there are to spare, all in at once (a_whole). False for a gun that isn't there.
-inline bool AmmoModelOf(std::string_view list, std::string_view key, std::string& gate, bool* a_whole = nullptr) {
+// "plugin|id:gate:flag", comma-separated, with one or more flags after the gate, each after a ':'. The gate is the node the round goes in
+// at, WeaponMagazine if it isn't given. "all": the one in the hand is as many as the gun has room for and there are to spare, all in at
+// once (a_whole). "gun": the one in the hand is a copy of what the gate holds in the gun's own model rather than the ammo's model (a_gun),
+// for a mod that changes what's loaded but not the ammo: the Fat Man's Experimental MIRV, a pack of nukes on the mini nuke's ammo. False
+// for a gun that isn't there.
+inline bool AmmoModelOf(std::string_view list, std::string_view key, std::string& gate, bool* a_whole = nullptr, bool* a_gun = nullptr) {
+    const auto trim = [](std::string_view t) {
+        while (!t.empty() && (t.front() == ' ' || t.front() == '\t')) t.remove_prefix(1);
+        while (!t.empty() && (t.back() == ' ' || t.back() == '\t')) t.remove_suffix(1);
+        return t;
+    };
+    const auto is = [](std::string_view a_flag, std::string_view a_word) {
+        if (a_flag.size() != a_word.size()) return false;
+        for (std::size_t i = 0; i < a_word.size(); ++i)
+            if ((a_flag[i] | 0x20) != a_word[i]) return false;
+        return true;
+    };
     while (!list.empty()) {
         const auto comma = list.find(',');
         const std::string_view entry = list.substr(0, comma);
@@ -789,20 +803,21 @@ inline bool AmmoModelOf(std::string_view list, std::string_view key, std::string
         const auto bar = entry.find('|');
         const auto colon = bar == std::string_view::npos ? std::string_view::npos : entry.find(':', bar);
         if (!OnKeys(entry.substr(0, colon), key)) continue;
-        std::string_view name = colon == std::string_view::npos ? std::string_view{} : entry.substr(colon + 1);
-        std::string_view flag;
-        if (const auto second = name.find(':'); second != std::string_view::npos) {
-            flag = name.substr(second + 1);
-            name = name.substr(0, second);
+        std::string_view rest = colon == std::string_view::npos ? std::string_view{} : entry.substr(colon + 1);
+        const auto second = rest.find(':');
+        const std::string_view name = trim(rest.substr(0, second));
+        rest.remove_prefix(second == std::string_view::npos ? rest.size() : second + 1);
+        bool whole = false, gun = false;
+        while (second != std::string_view::npos && !rest.empty()) {
+            const auto next = rest.find(':');
+            const std::string_view flag = trim(rest.substr(0, next));
+            whole = whole || is(flag, "all");
+            gun = gun || is(flag, "gun");
+            rest.remove_prefix(next == std::string_view::npos ? rest.size() : next + 1);
         }
-        const auto trim = [](std::string_view& t) {
-            while (!t.empty() && (t.front() == ' ' || t.front() == '\t')) t.remove_prefix(1);
-            while (!t.empty() && (t.back() == ' ' || t.back() == '\t')) t.remove_suffix(1);
-        };
-        trim(name);
-        trim(flag);
         gate = name.empty() ? std::string("WeaponMagazine") : std::string(name);
-        if (a_whole) *a_whole = flag.size() == 3 && (flag[0] | 0x20) == 'a' && (flag[1] | 0x20) == 'l' && (flag[2] | 0x20) == 'l';
+        if (a_whole) *a_whole = whole;
+        if (a_gun) *a_gun = gun;
         return true;
     }
     return false;

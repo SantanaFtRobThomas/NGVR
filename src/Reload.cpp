@@ -2545,7 +2545,8 @@ namespace ngvr::reload
             // there is one, stays as it is.
             std::string ammoGate;
             bool ammoWhole = false;
-            if (!parts.complete && !parts.single && !parts.breech && s.reloadSingleRounds && AmmoModelOf(s.reloadAmmoModelWeapons, key, ammoGate, &ammoWhole)) {
+            bool ammoFromGun = false;   // the entry's "gun": the round is a copy of the gate as the gun's model has it
+            if (!parts.complete && !parts.single && !parts.breech && s.reloadSingleRounds && AmmoModelOf(s.reloadAmmoModelWeapons, key, ammoGate, &ammoWhole, &ammoFromGun)) {
                 auto* const gateNode = a_held->GetObjectByName(RE::BSFixedString{ ammoGate.c_str() });
                 auto* const gate = gateNode ? gateNode->IsNode() : nullptr;
                 auto* const player = RE::PlayerCharacter::GetSingleton();
@@ -2561,22 +2562,47 @@ namespace ngvr::reload
                 if (holder)
                     for (auto& child : holder->children)
                         if (child && child->name == s_roundName) round = child.get();   // put there when this gun was last found
-                if (gate && holder && !round && path && *path) {
+                if (gate && holder && !round && (ammoFromGun || (path && *path))) {
                     RE::NiPointer<RE::NiNode> loaded;
-                    RE::BSModelDB::DBTraits::ArgsType args{};
-                    args.prepareAfterLoad = 1;
-                    args.performProcess = 1;
-                    args.loadTextures = 1;
-                    const auto error = RE::BSModelDB::Demand(path, std::addressof(loaded), args);
-                    // The model database keeps the one it loaded for everyone: the round is a copy of it.
-                    auto* const copy = loaded ? static_cast<RE::NiAVObject*>(loaded->Clone()) : nullptr;
+                    auto error = RE::BSResource::ErrorCode::kNone;
+                    if (!ammoFromGun) {
+                        RE::BSModelDB::DBTraits::ArgsType args{};
+                        args.prepareAfterLoad = 1;
+                        args.performProcess = 1;
+                        args.loadTextures = 1;
+                        error = RE::BSModelDB::Demand(path, std::addressof(loaded), args);
+                    }
+                    // The model database keeps the one it loaded for everyone: the round is a copy of it. With "gun", a copy of the gate
+                    // and what it holds: the Fat Man's WeaponMagazineChild2 has the MIRV's pack of nukes in it, where its ammo's model is
+                    // one mini nuke (the user's play test, 2026-11-11; run mv1's tree).
+                    auto* const copy = ammoFromGun ? static_cast<RE::NiAVObject*>(gate->Clone()) : loaded ? static_cast<RE::NiAVObject*>(loaded->Clone()) : nullptr;
+                    // With "gun", the copy's origin is the gate's, its shapes off it along the gun: the MIRV's pack 9 to 39 units ahead (mvg5),
+                    // where an ammo's model has its origin in its middle. A round's held by its origin (HeldRound), so the pack in the hand
+                    // was out past the fingers and not seen in mvg5's still, the hand empty. Its children move so the middle of its shapes is
+                    // its origin, and the copy moves back by as much, so on the gun it's where it was (mvg6: the pack in the hand).
+                    m::Vec3 middle{};
+                    if (copy && ammoFromGun) {
+                        const bool culled = copy->GetAppCulled();
+                        copy->SetAppCulled(false);
+                        shape::Box box;
+                        MeasureMagazine(copy, copy, box);
+                        copy->SetAppCulled(culled);
+                        if (!box.Empty()) middle = m::Scale(m::Add(box.lo, box.hi), 0.5f);
+                        if (auto* const node = copy->IsNode())
+                            for (auto& child : node->children)
+                                if (child) { child->local.translate.x -= middle.x; child->local.translate.y -= middle.y; child->local.translate.z -= middle.z; }
+                        if (s.reloadLog) REX::INFO("reload: '{}': the copy's shapes span ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f}) of its origin: moved to their middle",
+                            key, box.lo.x, box.lo.y, box.lo.z, box.hi.x, box.hi.y, box.hi.z);
+                    }
                     if (copy) {
                         copy->name = s_roundName;
                         // CommonLibF4's NiMatrix3 starts all zeros: {} alone made the round a point, measured (0 0 0) and drawn in the hand
                         // as nothing (the user's play test, 2026-11-09: the Broadsider's hand empty; run bsr5's rows all 0).
                         copy->local = {};
                         copy->local.rotate.MakeIdentity();
-                        hands::FromXform(hands::Compose(hands::Inverse(hands::ToXform(holder->world)), hands::ToXform(gate->world)), copy->local);
+                        Xform onGun = hands::Compose(hands::Inverse(hands::ToXform(holder->world)), hands::ToXform(gate->world));
+                        onGun.t = m::Add(onGun.t, m::Scale(m::Mul(onGun.r, middle), onGun.s));
+                        hands::FromXform(onGun, copy->local);
                         // Without its collision: the round in the hand is only drawn, and the Fat Man's nuke has a body (run fm8).
                         int bodies = 0;
                         const auto strip = [&](auto&& a_self, RE::NiAVObject* a_object) -> void {
@@ -2591,7 +2617,12 @@ namespace ngvr::reload
                         holder->AttachChild(copy, true);
                         round = copy;
                     }
-                    REX::INFO("reload: '{}': its round is the ammo's model 'meshes\\{}': {}", key, path, copy ? "loaded onto the gate" : std::format("not loaded (error {})", static_cast<int>(error)));
+                    if (ammoFromGun) {
+                        std::vector<RoundShape> shapes;
+                        CollectShapes(gate, gate, shapes);
+                        REX::INFO("reload: '{}': its round is a copy of '{}' as the gun has it, {} shapes: {}", key, ammoGate, shapes.size(), copy ? "put on the gate" : "not copied");
+                    }
+                    else REX::INFO("reload: '{}': its round is the ammo's model 'meshes\\{}': {}", key, path, copy ? "loaded onto the gate" : std::format("not loaded (error {})", static_cast<int>(error)));
                 }
                 if (s.reloadLog) REX::INFO("reload: '{}': on sAmmoModelWeapons, gate '{}' {}, round {}", a_held->name.c_str(), ammoGate, gate != nullptr, round != nullptr);
                 if (gate && round) {
