@@ -303,6 +303,10 @@ namespace ngvr::grab
             bool                modelKnown = false;
             Xform               modelInBody;
             m::Vec3             modelLo, modelHi;
+            // bCarryContents: the linear velocity Drive gave it last frame, in Havok's metres a second, and its change this frame, in units a second.
+            bool                driven = false;
+            m::Vec3             drivenLinear, drivenChange;
+            float               drivenAt = -1;   // when drivenChange was had: it's passed on only that frame
             bool Any() const { return body != kNoBody; }
         };
 
@@ -420,6 +424,10 @@ namespace ngvr::grab
         Held                   g_held[2];
         Locked                 g_locked[2];
         std::vector<Leaving>   g_leaving;
+        // [Grab] bKeepUpWithPlayer: the player's own movement, in units (bCarryContents logs it). More than this in a frame is a jump (a door, setpos).
+        PlayerMotion           g_player;
+        constexpr float        kPlayerJumpUnits = 150;
+        constexpr std::size_t  kMostCarried = 8;
 
         // [Grab] bThrownNoise: a thing let go, watched for its landing. Its velocity and centre are last frame's, in Havok's metres.
         struct Landing
@@ -752,6 +760,7 @@ namespace ngvr::grab
             for (auto& held : g_held) held = {};
             for (auto& lock : g_locked) lock = {};
             g_leaving.clear();
+            g_player = {};
             g_landing.clear();
             g_damaged.clear();
             for (auto& owns : g_owns) owns = false;
@@ -1412,6 +1421,8 @@ namespace ngvr::grab
                         Let(a_world, a_side, false, a_now);
                     }
                 }
+                held.driven = false;
+                held.drivenChange = {};
                 return;
             }
             // bPullPresents: turned on the way, from as it was in the hand to presented, its centre of mass kept at the palm.
@@ -1501,11 +1512,20 @@ namespace ngvr::grab
             held.recent.Push(a_now, centre);
             // Heavy things lag: less of the top speed, and less of the turn each frame. A pull keeps its own speed, or a heavy one would run out of time.
             const float share = held.pulling ? 1.0f : HeavyShare(MassOf(MotionOf(a_world, body)), s.grabLightKg, s.grabHeavyLeast);
-            auto v = Servo(centre, now, target, std::max(a_dt, 1e-3f), held.pulling ? held.pullSpeed * (arcing ? 2.0f : 1.0f) : s.grabMostSpeed * share * kHavokPerUnit);
+            // bKeepUpWithPlayer: the top speed is how fast it goes beside the player, not over the ground. Not for a pull.
+            const bool keepUp = s.grabKeepUp && !held.pulling && g_player.Known();
+            const float most = held.pulling ? held.pullSpeed * (arcing ? 2.0f : 1.0f) : s.grabMostSpeed * share * kHavokPerUnit;
+            auto v = Servo(centre, now, target, std::max(a_dt, 1e-3f), keepUp ? 1e9f : most);
+            if (keepUp) v.linear = CapBeside(v.linear, m::Scale(g_player.velocity, kHavokPerUnit), most);
             v.angular = m::Scale(v.angular, share);
             held.spin = v.angular;
             a_world->ActivateBody(IdOf(held.body));
             a_world->SetBodyVelocity(IdOf(held.body), ToHk(v.linear), ToHk(v.angular));
+            // bCarryContents passes this frame's change on to what rests on it: the same change, in the same physics step.
+            held.drivenChange = held.driven && !held.pulling ? m::Scale(m::Sub(v.linear, held.drivenLinear), 1.0f / kHavokPerUnit) : m::Vec3{};
+            held.drivenLinear = v.linear;
+            held.driven = !held.pulling;
+            held.drivenAt = a_now;
             if (s.grabLog) {
                 static int s_said = 0;
                 if (++s_said % 30 == 0) {
@@ -1521,6 +1541,104 @@ namespace ngvr::grab
                     if (s.grabSavedHolds) REX::INFO("grab: hand {} holds {} as {}, wanted as {}", a_side, held.key, hands::GripText(GripOf(a_side, HeldIn(InHavok(a_hand), now))), hands::GripText(GripOf(a_side, held.inHand)));
                 }
             }
+        }
+
+        // [Grab] bCarryContents: loose things resting on or in a held thing (RestsIn, against its model's bounds as it is now) are given the
+        // held thing's own change of speed this frame, as Drive sets it for the same physics step, so they go along with it as the player
+        // moves. HIGGS's container physics (GetContainedRigidBodies and its player-space bodies, GPL-3.0) is the idea; none of its code. Its
+        // test casts each body's shape down onto the container; the bounds here need no new game function. Only the linear velocity is
+        // changed: SetBodyLinearVelocity (2277671, 0x141872860) calls 0x14125f060, which compares the new one against the motion's +0x40, the
+        // linear velocity NGVR reads (kMotionLinear), and leaves the spin alone.
+        void CarryContents(RE::hknpBSWorld* a_world, const m::Vec3& a_room, const m::Vec3& a_playerAt, float a_now)
+        {
+            const auto& s = GetSettings();
+            // The hand that drives a held side's body: with both hands on one thing, the first.
+            const auto driver = [](int a_side) {
+                const int first = g_two.first;
+                return g_two.on && first >= 0 && first < 2 && g_held[first].Any() && g_held[first].body == g_held[a_side].body ? first : a_side;
+            };
+            // Its change this frame, in units a second; fCarryMostChange: a frame whose change is a spike passes on no more than this.
+            const auto kickOf = [&](int a_side, m::Vec3& a_change) {
+                const auto& held = g_held[driver(a_side)];
+                a_change = held.Any() && held.drivenAt == a_now ? held.drivenChange : m::Vec3{};
+                return s.grabCarryMostChange > 0 ? CapBeside(a_change, {}, s.grabCarryMostChange) : a_change;
+            };
+            // A thing stays carried kCarryLinger after it was last seen resting, so a change and the one that takes it back both reach it
+            // even if the first moves it out of the bounds: as HIGGS's player-space bodies get last frame's added velocity taken off.
+            struct Carried { std::uint32_t body; int side; float seen; };
+            static std::vector<Carried> s_linger;
+            constexpr float kCarryLinger = 0.15f;
+            static std::vector<Carried> s_found;
+            static std::size_t s_saidCount = 0;
+            s_found.clear();
+            for (int side = 0; side < 2; ++side) {
+                const auto& held = g_held[side];
+                if (!held.Any() || held.pulling || !held.modelKnown) continue;
+                if (side == 1 && g_held[0].Any() && g_held[0].body == held.body) continue;   // both hands on one thing: once
+                if (!StillThere(a_world, held.body, held.shape, held.ourFilter)) continue;
+                const Xform box = Compose(InUnits(XformOf(*BodyOf(a_world, held.body))), held.modelInBody);
+                const m::Vec3 middle = m::Add(box.t, m::Mul(box.r, m::Scale(m::Add(held.modelLo, held.modelHi), 0.5f * box.s)));
+                const float reach = 0.5f * box.s * m::Length(m::Sub(held.modelHi, held.modelLo)) + s.grabCarryAbove;
+                for (const auto& found : LooseAbout(a_world, middle, reach + s.grabSearchMargin)) {
+                    if (s_found.size() >= kMostCarried) break;
+                    if (found.body == g_held[0].body || found.body == g_held[1].body) continue;
+                    if (std::ranges::any_of(s_found, [&](const Carried& a_c) { return a_c.body == found.body; })) continue;
+                    const auto* const motion = MotionOf(a_world, *BodyOf(a_world, found.body));
+                    const std::uint32_t preset = PresetOf(motion);
+                    if (preset == std::to_underlying(Preset::kStatic) || IsAsleep(preset)) continue;
+                    const m::Vec3 at = m::Scale(CentreOf(motion), 1.0f / kHavokPerUnit);
+                    if (m::Length(m::Sub(at, middle)) > reach) continue;
+                    if (!RestsIn(at, box.r, box.t, box.s, held.modelLo, held.modelHi, s.grabCarryAbove)) continue;
+                    s_found.push_back({ found.body, side, a_now });
+                }
+            }
+            for (const auto& f : s_found) {
+                auto it = std::ranges::find_if(s_linger, [&](const Carried& a_c) { return a_c.body == f.body; });
+                if (it != s_linger.end()) *it = f;
+                else if (s_linger.size() < kMostCarried) s_linger.push_back(f);
+            }
+            std::erase_if(s_linger, [&](const Carried& a_c) {
+                const auto& held = g_held[a_c.side];
+                if (!held.Any() || held.pulling || a_now - a_c.seen > kCarryLinger || a_c.body == g_held[0].body || a_c.body == g_held[1].body) return true;
+                const std::uint32_t preset = PresetOf(MotionOf(a_world, *BodyOf(a_world, a_c.body)));
+                return preset == std::to_underlying(Preset::kStatic) || IsAsleep(preset);
+            });
+            // The log's proof: each frame with a change of speed to pass on, where each carried thing is on the held thing's own axes and
+            // how fast it's going beside it, up to 400 lines a time things are carried.
+            static int s_lines = 0;
+            if (s_linger.empty()) s_lines = 0;
+            for (const auto& c : s_linger) {
+                m::Vec3 change;
+                const m::Vec3 kick = kickOf(c.side, change);
+                if (s.grabLog && m::Length(kick) > 1.0f && s_lines < 400) {
+                    const auto& held = g_held[c.side];
+                    const auto* const heldMotion = MotionOf(a_world, *BodyOf(a_world, held.body));
+                    const auto* const motion = MotionOf(a_world, *BodyOf(a_world, c.body));
+                    const Xform box = Compose(InUnits(XformOf(*BodyOf(a_world, held.body))), held.modelInBody);
+                    const m::Vec3 local = m::Scale(m::Mul(m::Transpose(box.r), m::Sub(m::Scale(CentreOf(motion), 1.0f / kHavokPerUnit), box.t)), 1.0f / box.s);
+                    const m::Vec3 beside = m::Scale(m::Sub(VelocityOf(motion), VelocityOf(heldMotion)), 1.0f / kHavokPerUnit);
+                    const m::Vec3 heldV = m::Scale(VelocityOf(heldMotion), 1.0f / kHavokPerUnit);
+                    const m::Vec3 thingAt = m::Scale(CentreOf(motion), 1.0f / kHavokPerUnit);
+                    REX::INFO("grab: carry: the camera root ({:.1f} {:.1f}) off the player; body {} {:.1f} units from the player across, {:.1f} up", a_room.x - a_playerAt.x, a_room.y - a_playerAt.y, c.body,
+                        std::hypot(thingAt.x - a_playerAt.x, thingAt.y - a_playerAt.y), thingAt.z - a_playerAt.z);
+                    REX::INFO("grab: carry: kick ({:.1f} {:.1f} {:.1f}), the held thing's change this frame; player ({:.0f} {:.0f} {:.0f}), held ({:.0f} {:.0f} {:.0f}); body {} at ({:.1f} {:.1f} {:.1f}) on the held thing's axes (bounds {:.1f} {:.1f} {:.1f} to {:.1f} {:.1f} {:.1f}), going ({:.0f} {:.0f} {:.0f}) beside it as it's driven now, ({:.0f} {:.0f} {:.0f}) with the kick",
+                        kick.x, kick.y, kick.z, g_player.velocity.x, g_player.velocity.y, g_player.velocity.z, heldV.x, heldV.y, heldV.z, c.body, local.x, local.y, local.z, held.modelLo.x, held.modelLo.y, held.modelLo.z,
+                        held.modelHi.x, held.modelHi.y, held.modelHi.z, beside.x, beside.y, beside.z, beside.x + kick.x, beside.y + kick.y, beside.z + kick.z);
+                    ++s_lines;
+                }
+                if (s.grabLog && m::Length(change) > m::Length(kick) + 0.01f)
+                    REX::INFO("grab: carry: a change of ({:.0f} {:.0f} {:.0f}) a second in one frame, cut to {:.0f}", change.x, change.y, change.z, m::Length(kick));
+                if (m::Length(kick) < 1e-3f) continue;
+                const m::Vec3 v = m::Add(VelocityOf(MotionOf(a_world, *BodyOf(a_world, c.body))), m::Scale(kick, kHavokPerUnit));
+                a_world->ActivateBody(IdOf(c.body));
+                a_world->SetBodyLinearVelocity(IdOf(c.body), ToHk(v));
+            }
+            if (s.grabLog && s_linger.size() != s_saidCount) {
+                std::string ids;
+                for (const auto& c : s_linger) ids += std::format(" {}", c.body);
+                REX::INFO("grab: carrying {} thing{} on what's held:{}", s_linger.size(), s_linger.size() == 1 ? "" : "s", ids.empty() ? " none" : ids);
+            }
+            s_saidCount = s_linger.size();
         }
     }
 
@@ -1676,6 +1794,12 @@ namespace ngvr::grab
         }
         WatchLandings(world, me, now, dt);
         LookAtDamaged(now);
+        // bKeepUpWithPlayer: the player's movement this frame, as the camera root's place, which the hands are placed from
+        // (hands::WorldHand), as HIGGS takes the room node's. This early in the frame it isn't the player's place: the game has the root
+        // behind the player at a run, swaying, till Camera.cpp's ApplyHeadset sets it after. Stepped whether they're on or not.
+        m::Vec3 roomAt{ me->data.location.x, me->data.location.y, me->data.location.z };
+        if (auto* const cam = RE::PlayerCamera::GetSingleton(); cam && cam->cameraRoot) roomAt = m::Add({ cam->cameraRoot->world.translate.x, cam->cameraRoot->world.translate.y, cam->cameraRoot->world.translate.z }, hands::ViewShift());
+        g_player.Step(now, roomAt, s.grabPlayerSpeedSeconds, kPlayerJumpUnits);
 
         const std::uint32_t group = me->GetCollisionFilter().GetSystemGroup() << 16;
         const Frame frame = GetLatestFrame();
@@ -1931,6 +2055,7 @@ namespace ngvr::grab
             REX::INFO("grab: hand {} lost the thing whose hold was being adjusted", g_adjust.side);
             g_adjust.active = false;
         }
+        if (s.grabCarry) CarryContents(world, roomAt, { me->data.location.x, me->data.location.y, me->data.location.z }, now);
         UpdateSlow(world, now, dt);
     }
 }

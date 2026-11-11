@@ -2301,6 +2301,23 @@ namespace ngvr::hands
         return true;
     }
 
+    // [Physics] bHandsAtView. Called from the camera's update before the headset places the camera, the root is where the game left it: on
+    // the move it trails the player (23 units at a run in 1.11.240, Camera.cpp) and it sits off the headset's in height (8.5 units with the
+    // fake headset, Reload.cpp's ej2 and ej3), while the arms are drawn from where the headset puts it. The shift from the one to the other,
+    // as the headset's root sat off the player at the last update, as Reload.cpp has done for a magazine let go. Once the headset has placed
+    // the root this frame, it's nothing.
+    m::Vec3 ViewShift()
+    {
+        if (!GetSettings().handsAtView) return {};
+        auto* cam = RE::PlayerCamera::GetSingleton();
+        auto* root = cam ? cam->cameraRoot.get() : nullptr;
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        float off[3];
+        if (!root || !player || !HeadsetRootOffPlayer(off)) return {};
+        const auto& game = root->world.translate;
+        return { player->data.location.x + off[0] - game.x, player->data.location.y + off[1] - game.y, player->data.location.z + off[2] - game.z };
+    }
+
     bool WorldHand(int a_side, Xform& a_out)
     {
         auto* cam = RE::PlayerCamera::GetSingleton();
@@ -2324,7 +2341,7 @@ namespace ngvr::hands
         }
         if (onGun) at = Compose(at, bipod);
         a_out = Compose(at, HandOnGun(a_side));
-        a_out.t = m::Add(m::Add(a_out.t, push), m::Vec3{ root->world.translate.x, root->world.translate.y, root->world.translate.z });
+        a_out.t = m::Add(m::Add(m::Add(a_out.t, push), m::Vec3{ root->world.translate.x, root->world.translate.y, root->world.translate.z }), ViewShift());
         return true;
     }
 
@@ -2353,7 +2370,7 @@ namespace ngvr::hands
         } else if (twoMelee.weight > 0 && frame.hand[off].tracked) {   // [Hands] bTwoHandMelee
             a_out = HeldByTwo(a_out, twoMelee, PalmOn(ControllerNow(frame.hand[off], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading()), off));
         }
-        a_out.t = m::Add(a_out.t, m::Vec3{ root->world.translate.x, root->world.translate.y, root->world.translate.z });
+        a_out.t = m::Add(m::Add(a_out.t, m::Vec3{ root->world.translate.x, root->world.translate.y, root->world.translate.z }), ViewShift());
         return true;
     }
 

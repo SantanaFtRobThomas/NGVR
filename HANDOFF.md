@@ -1064,6 +1064,49 @@ HIGGS moves a two-handed weapon from both hands. NGVR already does this for a gu
 
 The frame logged is the physics body's. The drawn weapon turns too: in the left eye's stills at 16 s, off, the handle stands upright in the right hand with the head across to the right; on, the handle leans across the view to the left, its head turned. 10 cm is 7 units, so a palm 7.4 along the handle turns it about 43 degrees: inferred, and it agrees with the 42. Not run: a swing with both hands against something, a headset, left-handed, a short weapon such as a knife. The hold is on the line from the meshes, so `bWeaponShape` needn't be on; with it on, the hulls turn too. The least distance was a constant of 5 in these runs and is the key's default now.
 
+### Things on a held tray go with the player (`[Grab] bCarryContents`, `bKeepUpWithPlayer`, `[Physics] bHandsAtView`, off; row 10 of `docs/HIGGS.md`)
+
+HIGGS keeps what's in a held container with the player. Each frame it finds the bodies resting on the held one (`GetContainedRigidBodies`: a box query, then each body's shape cast down onto the container) and moves them, and the held body, in the player's space: the room node's movement is added to their velocity before the physics step and taken off after. NGVR holds a thing by steering its velocity toward the hand (`Servo`), so it took three settings, each its own switch.
+
+- `[Physics] bHandsAtView`: `WorldHand` and `WorldWeapon` add `hands::ViewShift`, the player's place plus the headset root's offset at the last update less the game's root now. Without it the grab places the hands from the game's own camera root, which trails the player by 8 to 11 units at a run (`ct12`), so the tray slid back under the can. Reload's own shift (`ej2`, `ej3`) is skipped with it on.
+- `[Grab] bKeepUpWithPlayer`: the top speed (`fMostUnitsPerSecond`, cut for a heavy thing by `fLightKg`) counts beside the player (`CapBeside`), so a 30 kg tray keeps up at a run. The player's speed is the camera root's (`PlayerMotion` in `GrabLogic.h`), over `fPlayerSpeedSeconds`.
+- `[Grab] bCarryContents`: each frame, loose things whose centre of mass is inside the held thing's model bounds, or up to `fCarryAboveUnits` straight above them (`RestsIn`, a slab test), get the held thing's own change of linear speed this frame, as `Drive` sets it for the same step. Only the linear velocity: `SetBodyLinearVelocity` (2277671, 0x141872860) calls 0x14125f060, which compares against the motion's +0x40 and leaves the spin alone. A thing stays carried 0.15 s after it was last seen resting, so a change and the one that takes it back both reach it. `fCarryMostChange` cuts a frame's change past 2000 units a second.
+
+Unlike HIGGS, a quick move of the hand also carries what's on the tray, since the change passed on is the held thing's, not the player's.
+
+`shots/work/ct.sh`: Sanctuary; a cafeteria tray (MISC 59A82, 29.9 kg as Havok has it) and a tin can (1F90A) placed at the player. The left hand pulls the tray at 7 s and holds it level. `ngvr.ontop 1F90A 59A82 10`, a new debug console command, sets the can on it at 13 s. The left stick runs from 17 to 19 s, over a kerb step-up 0.61 s in. A snap turn comes at 24 s. `Physics.iLogForm` logs the can every 2 s. `Grab.bLog` logs, each frame with a change, the kick, the player's and the tray's speeds, the can on the tray's axes, and its speed beside the tray before and with the kick. Stills at 16, 21 and 26 s, off the run: a still is a 31 ms frame.
+
+| Run | bHandsAtView | bKeepUpWithPlayer | bCarryContents | Kick from | The can | Measured or inferred |
+|---|---|---|---|---|---|---|
+| ct20 | 1 | 1 | 1 | the tray's change | on the tray at the end; through the run, the kerb and the snap turn; tipped on its side | measured |
+| ct24 | 1 | 1 | 1 | the tray's change | the same; after the turn at the tray's edge, on its side | measured |
+| ct21 | 1 | 1 | 0 | | off the tray within 1.2 s of being set on it, before the run | measured |
+| ct23 | 1 | 1 | 0 | | off in the run, 74 units behind the player | measured |
+| ct22 | 0 | 0 | 0 | | off in the run | measured |
+| ct19 | 1 | 1 | 1 | the player's change | off 0.83 s into the run, after the kerb | measured |
+| ct18 | 1 | 1 | 1 | the player's change, 0.03 s | off 0.83 s in, after the kerb | measured |
+| ct16 | 1 | 1 | 1 | the player's change, 0.03 s, cut at 100 | off 0.81 s in, after the kerb | measured |
+| ct13 to ct15 | 1 | 1 | 1 | the player's change | off 1.04 to 1.05 s in, at a still's 31 ms frame | measured |
+| ct12 | 0 | 1 | 1 | the player's change | off 0.19 s in: the root 8 to 11 units behind | measured |
+| ct5 to ct8 | 0 | 1 | 1 | the player's change | off 0.14 to 0.37 s in | measured |
+
+The can's speed beside the tray once the kick is in, over the 400 logged frames (units a second):
+
+| Run | Median | 90th percentile | Most | Measured or inferred |
+|---|---|---|---|---|
+| ct19, the player's change | 29 | 90 | 114 | measured, 123 frames |
+| ct20, the tray's change | 4 | 7 | 39 | measured |
+| ct24, the tray's change | 5 | 9 | 25 | measured |
+
+What it took:
+- `ct5`, `ct6`: the player's speed averaged over 0.05 s came late. The tray's dividers pushed the can on first, and the late kick then threw it forward.
+- `ct7`: read over one frame from the player's place, the speed jumps 40 to 60 units a second frame to frame. The place moves by Havok's whole-millisecond steps, the frame by the clock.
+- `ct8`: read from the camera root, the kick matched the tray's own change within a few units a second. The can still went: the game's root trailed the player and the tray with it, so the player's capsule shoved the can. That led to `bHandsAtView`; `ct13` on, the root is 0.0 off the player in every logged frame.
+- `ct13` to `ct15`: a still's 31 ms frame gave a spike in the speed read from places. The +spike reached the can, the can left the tray, and the -spike never did. The 0.15 s linger and `fCarryMostChange` came from this; the stills were moved off the run.
+- `ct16` to `ct19`: the kerb. The tray's own speed differs from the player's frame to frame (the servo's, 245 to 194 across where the player read 219 to 198 in `ct19`), and at the step-up the can, briefly off the tray, slid off its end at 50 to 130 units a second. Passing on the tray's own change, as `Drive` sets it, puts the can and the tray through the same step with the same change.
+
+Not done: the snap turn swings the tray and what's on it round the player (seen in `ct20` and `ct24`, the can kept); the can's mass isn't counted towards `bHeavySlows`; the 400-line log ran out before the turn, so the turn is seen in the 2 s log and the stills only.
+
 ### Havok's step at the headset's rate (row 14 of `docs/HIGGS.md`): measured in the log, nothing changed
 
 HIGGS steps physics once a frame by the frame's length, split in 2 or 3 when the frame is longer than 1/70 s. `[Game] bPhysicsStepPerFrame` (on, `GameSpeed.cpp`) already steps once a frame by the frame's length and never splits, so the two agree up to 14.3 ms frames. The `timing:` line, every 600 frames, now ends with what Havok did over those frames: "substeps 0/1/2/3+: a/b/c/d, step A to B ms, mean C" (`SampleHavokStep` each presented frame, the engine's globals 2704764 and 2704758; 0x143d87e8c is the step after NGVR's patch, times the game's time scale, as text.asm shows at 2277709 +0x161). plate3, the fake headset:
@@ -2350,7 +2393,7 @@ A test leaves `Fallout4Prefs.ini` differing from the backup only in `uPersistent
 - *Pulling.* A press of `sEject` with nothing to activate frees the magazine (phase `Loose`: still drawn in the well, its rounds out of the gun's count). The left grip within `fPullReachCm` of where the hand would hold it as it sits takes it (`Held`); let go of `sEject` first, or eject an empty one, and it drops. The pulled magazine starts where it sat however far the hand is off along the well's line, either way, and catches up with the hand by the time it's out of the mouth (`well::PullBack`; measured, `pull1`, the hand took it 7 cm deeper than it sat, and without this the collision threw it 4 units off the line). Until it's out of the well it can't seat again (`g_pulling`). Over the shoulder it's put away; seated again, it goes in with what it held.
 - *The inventory.* The game's count of the ammo includes what's loaded; the HUD's reserve is that minus the gun's count. With `bLoseDropped` a magazine's rounds leave the inventory as it leaves the gun or a fresh one is taken (`RemoveItem`, slot 0x6D, the player's override 0x140c9acd0, ID 2230239), and go back as it's seated, stowed, or the gun's put away or swapped with it out (`AddObjectToContainer`, slot 0x7A, 0x140c7aa20, ID 2229960; both slots read from `PlayerCharacter`'s vtable in the exe and matched to the address library). A dropped one is never given back. Without it the rounds stay carried whatever happens.
 - *Ejecting clear.* A magazine let go of in the gun slides out along the well at `fEjectSpeed` on the gun's frame, so it goes with the gun, then falls from the mouth with that speed (`EjectFall`, `StepFall`). 0 is the old straight drop.
-- *The camera root.* `AfterUpdate` (Camera.cpp) runs physics, grab, reload, melee and workshop before `ApplyHeadset`, so `WorldWeapon` and `WorldHand` there have the game's own camera root in them, not the headset's, which the arms and gun are drawn from. Measured with the fake headset: the root 7904.8 high at reload's update and 7896.3 when the gun's drawn, the gun 8.5 units apart the same way, x and y equal (`ej2`, `ej3`, head level and pitched). Reload now moves its three frames onto the headset's root as it sat off the player at the last update (`HeadsetRootOffPlayer`). Before that, a dropped magazine jumped 8.5 units as it left the gun, and the old straight drop started that far up, inside the gun. **Open:** grab, melee and physics still have it: hands 8.5 units high here, and on the move the game's root trails the player (23 units at a run, Camera.cpp) and has no lean. Two ways: run `ApplyHeadset` first in `AfterUpdate`, or have `WorldWeapon` and `WorldHand` use the headset's root. Not done: they're tuned and untested that way.
+- *The camera root.* `AfterUpdate` (Camera.cpp) runs physics, grab, reload, melee and workshop before `ApplyHeadset`, so `WorldWeapon` and `WorldHand` there have the game's own camera root in them, not the headset's, which the arms and gun are drawn from. Measured with the fake headset: the root 7904.8 high at reload's update and 7896.3 when the gun's drawn, the gun 8.5 units apart the same way, x and y equal (`ej2`, `ej3`, head level and pitched). Reload now moves its three frames onto the headset's root as it sat off the player at the last update (`HeadsetRootOffPlayer`). Before that, a dropped magazine jumped 8.5 units as it left the gun, and the old straight drop started that far up, inside the gun. **Open:** grab, melee and physics still have it: hands 8.5 units high here, and on the move the game's root trails the player (23 units at a run, Camera.cpp) and has no lean. Two ways: run `ApplyHeadset` first in `AfterUpdate`, or have `WorldWeapon` and `WorldHand` use the headset's root. Not done: they're tuned and untested that way. 2026-11-11: `[Physics] bHandsAtView` (off) does the second: `WorldHand` and `WorldWeapon` add `hands::ViewShift`, the player's place plus the headset root's offset at the last update less the game's root now, and Reload's own shift is skipped with it on. Measured for the grab only ("Things on a held tray", `ct12` against `ct13`); melee, the physics hands and a reload with it on are untried.
 
 | Run | What | Result |
 |---|---|---|

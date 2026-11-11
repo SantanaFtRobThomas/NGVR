@@ -435,6 +435,69 @@ namespace ngvr::grab
         std::size_t m_count = 0, m_next = 0;
     };
 
+    // [Grab] bKeepUpWithPlayer and bCarryContents: the player's own movement, from its place each frame. Step gives the change in its
+    // velocity since the step before, in the units its places are in a second: nothing for the first two steps, and nothing again after
+    // its place jumps more than a_jump in one step (a door, a load, setpos), which starts it over.
+    struct PlayerMotion
+    {
+        Recent     track;
+        math::Vec3 last{}, velocity{};
+        float      lastTime = 0, frame = 0;   // frame: the last step's length
+        int        steps = 0;
+
+        math::Vec3 Step(float a_time, const math::Vec3& a_at, float a_window, float a_jump)
+        {
+            if (steps > 0 && math::Length(math::Sub(a_at, last)) > a_jump) *this = {};
+            track.Push(a_time, a_at);
+            last = a_at;
+            ++steps;
+            // A window shorter than the last frame still takes that frame: 0 is the last frame alone.
+            const math::Vec3 now = track.Velocity(std::max(a_window, a_time - lastTime + 1e-5f));
+            frame = a_time - lastTime;
+            lastTime = a_time;
+            const math::Vec3 change = steps >= 3 ? math::Sub(now, velocity) : math::Vec3{};
+            velocity = now;
+            return change;
+        }
+
+        bool Known() const { return steps >= 2; }
+    };
+
+    // [Grab] bKeepUpWithPlayer: a_v with its speed apart from a_base (the player's velocity) capped at a_most, a_base itself left whole.
+    inline math::Vec3 CapBeside(const math::Vec3& a_v, const math::Vec3& a_base, float a_most)
+    {
+        const math::Vec3 beside = math::Sub(a_v, a_base);
+        const float speed = math::Length(beside);
+        if (speed <= a_most || speed <= 0) return a_v;
+        return math::Add(a_base, math::Scale(beside, a_most / speed));
+    }
+
+    // [Grab] bCarryContents: whether a point rests on or in a box (a held thing's model bounds, a_lo to a_hi on its own axes, which are a_r's
+    // columns, at a_t and scaled by a_s in the world): inside it, or no more than a_above straight above it, the world's up. HIGGS casts each
+    // body's shape down onto the container (GetContainedRigidBodies); this is the cheaper test of the line from the point down a_above
+    // against the bounds, a slab test on the box's own axes.
+    inline bool RestsIn(const math::Vec3& a_point, const math::Mat3& a_r, const math::Vec3& a_t, float a_s, const math::Vec3& a_lo, const math::Vec3& a_hi, float a_above)
+    {
+        if (a_s <= 0) return false;
+        const math::Mat3 back = math::Transpose(a_r);
+        const math::Vec3 from = math::Scale(math::Mul(back, math::Sub(a_point, a_t)), 1.0f / a_s);
+        const math::Vec3 down = math::Scale(math::Mul(back, math::Vec3{ 0, 0, -std::max(a_above, 0.0f) }), 1.0f / a_s);
+        const float f[3]{ from.x, from.y, from.z }, d[3]{ down.x, down.y, down.z }, lo[3]{ a_lo.x, a_lo.y, a_lo.z }, hi[3]{ a_hi.x, a_hi.y, a_hi.z };
+        float enter = 0, leave = 1;
+        for (int i = 0; i < 3; ++i) {
+            if (std::abs(d[i]) < 1e-6f) {
+                if (f[i] < lo[i] || f[i] > hi[i]) return false;
+                continue;
+            }
+            float t0 = (lo[i] - f[i]) / d[i], t1 = (hi[i] - f[i]) / d[i];
+            if (t0 > t1) std::swap(t0, t1);
+            enter = std::max(enter, t0);
+            leave = std::min(leave, t1);
+            if (enter > leave) return false;
+        }
+        return true;
+    }
+
     inline math::Vec3 ThrowOf(const math::Vec3& a_velocity, float a_scale, float a_most)
     {
         const math::Vec3 v = math::Scale(a_velocity, a_scale);

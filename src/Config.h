@@ -176,6 +176,7 @@ namespace ngvr
         bool        viewRecoil = false;          // the game's kick to the view; off, the kick is the gun's alone
         bool        physicsEnabled = true;        // [Physics] anything of ours in the physics world
         bool        physicsHands = true;          // a capsule on each hand
+        bool        handsAtView = false;          // [Physics] bHandsAtView: the hands' places from the headset's camera root, not the game's
         int         physicsLayer = 43;            // a collision layer the game doesn't use: 43 and 44 are named unused
         std::vector<int> physicsCollidesWith{ 1, 2, 4, 5, 9, 10, 13, 17, 19, 20, 29 };   // the layers it touches
         bool        physicsWeapon = true;         // and one along what's in the right hand
@@ -393,6 +394,11 @@ namespace ngvr
         float       grabMostSpeed = 1000;         // units a second, at most
         float       grabLightKg = 10;             // heavier than this follows the hand slower, in proportion
         float       grabHeavyLeast = 0.25f;       // but never slower than this share of the top speed
+        bool        grabKeepUp = false;           // [Grab] bKeepUpWithPlayer: the top speed counts from the player's own movement
+        bool        grabCarry = false;            // [Grab] bCarryContents: what rests on or in a held thing gets its change of speed
+        float       grabCarryAbove = 12;          // units above the held thing's bounds that still count as resting on it
+        float       grabCarryMostChange = 2000;   // units a second passed on in one frame, at most
+        float       grabPlayerSpeedSeconds = 0;   // the player's speed is its average over this long; 0, the last frame
         bool        grabHeavySlows = false;       // what's held slows the player, HIGGS's way
         float       grabSlowPerKg = 0.675f;       // percent of the player's speed for each kg
         float       grabSlowExponent = 1;         // the kg raised to this first

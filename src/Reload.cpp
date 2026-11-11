@@ -1166,7 +1166,8 @@ namespace ngvr::reload
         // (Camera.cpp AfterUpdate), and the arms and the gun are drawn from where the headset put it: measured 8.5 units apart in height
         // with the fake headset (ej2, ej3), and on the move the game's root trails the player. Only a magazine let go is drawn in the
         // world rather than on the gun or in the hand, so they go onto the headset's root here, as it sat off the player at the last update.
-        if (float off[3]; HeadsetRootOffPlayer(off)) {
+        // With [Physics] bHandsAtView, WorldHand and WorldWeapon have the shift in them already (hands::ViewShift).
+        if (float off[3]; !s.handsAtView && HeadsetRootOffPlayer(off)) {
             if (auto* cam = RE::PlayerCamera::GetSingleton(); cam && cam->cameraRoot) {
                 const auto& game = cam->cameraRoot->world.translate;
                 const m::Vec3 shift{ player->data.location.x + off[0] - game.x, player->data.location.y + off[1] - game.y, player->data.location.z + off[2] - game.z };

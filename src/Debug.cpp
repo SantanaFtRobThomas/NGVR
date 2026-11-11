@@ -115,6 +115,42 @@ namespace ngvr
                     REX::INFO("debug: pick up {:08X}: {}", id, best ? std::format("{:08X}, {:.0f} units away, {}", best->GetFormID(), bestDistance, took ? "activated" : "not activated") : std::string("none within 20 m"));
                     continue;
                 }
+                // "ngvr.ontop FormID OtherFormID units": the nearest reference of the first base form is set this many units above the
+                // nearest of the second, by the console's own setpos on each, for tests of what rests on a held thing.
+                if (constexpr std::string_view ontop = "ngvr.ontop "; cmd.starts_with(ontop)) {
+                    const std::string args(config::trim(cmd.substr(ontop.size())));
+                    std::uint32_t ids[2]{};
+                    float units = 0;
+                    const char* at = args.data();
+                    const char* const end = args.data() + args.size();
+                    for (auto& id : ids) {
+                        while (at < end && *at == ' ') ++at;
+                        at = std::from_chars(at, end, id, 16).ptr;
+                    }
+                    while (at < end && *at == ' ') ++at;
+                    std::from_chars(at, end, units);
+                    auto* const me = RE::PlayerCharacter::GetSingleton();
+                    auto* const tes = RE::TES::GetSingleton();
+                    RE::TESObjectREFR* best[2]{};
+                    if (me && tes && ids[0] && ids[1]) {
+                        float bestDistance[2]{};
+                        tes->ForEachReferenceInRange(me->data.location, 1400.0f, [&](RE::TESObjectREFR* a_ref) {
+                            auto* const base = a_ref ? a_ref->GetObjectReference() : nullptr;
+                            if (!base || a_ref->IsDeleted() || a_ref->IsDisabled()) return RE::BSContainer::ForEachResult::kContinue;
+                            for (int i = 0; i < 2; ++i) {
+                                const float d = a_ref->data.location.GetDistance(me->data.location);
+                                if (base->GetFormID() == ids[i] && (!best[i] || d < bestDistance[i])) { best[i] = a_ref; bestDistance[i] = d; }
+                            }
+                            return RE::BSContainer::ForEachResult::kContinue;
+                        });
+                    }
+                    if (!best[0] || !best[1]) { REX::INFO("debug: on top: {:X} or {:X} isn't within 20 m", ids[0], ids[1]); continue; }
+                    const auto to = best[1]->data.location;
+                    REX::INFO("debug: on top: {:08X} set {:.1f} units above {:08X} at ({:.1f} {:.1f} {:.1f})", best[0]->GetFormID(), units, best[1]->GetFormID(), to.x, to.y, to.z);
+                    for (const auto& [axis, value] : { std::pair{ 'x', to.x }, std::pair{ 'y', to.y }, std::pair{ 'z', to.z + units } })
+                        RE::Console::ExecuteCommand(std::format("{:08X}.setpos {} {:.2f}", best[0]->GetFormID(), axis, value).c_str());
+                    continue;
+                }
                 REX::INFO("debug: console '{}'", cmd);
                 RE::Console::ExecuteCommand(std::string(cmd).c_str());
             }

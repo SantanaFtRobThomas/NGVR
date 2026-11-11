@@ -262,6 +262,7 @@ namespace ngvr
             s.recoilReturnSeconds = r.getFloat("Hands", "fRecoilReturnSeconds", s.recoilReturnSeconds);
             s.physicsEnabled = r.getBool("Physics", "bEnabled", s.physicsEnabled);
             s.physicsHands = r.getBool("Physics", "bHands", s.physicsHands);
+            s.handsAtView = r.getBool("Physics", "bHandsAtView", s.handsAtView);
             s.physicsLayer = std::clamp(r.getInt("Physics", "iLayer", s.physicsLayer), 0, 63);
             // A list of layers, or what it was if the setting isn't there.
             const auto layers = [&](const char* a_key, std::vector<int>& a_out) {
@@ -510,6 +511,11 @@ namespace ngvr
             s.grabMostSpeed = r.getFloat("Grab", "fMostUnitsPerSecond", s.grabMostSpeed);
             s.grabLightKg = r.getFloat("Grab", "fLightKg", s.grabLightKg);
             s.grabHeavyLeast = r.getFloat("Grab", "fHeavyLeast", s.grabHeavyLeast);
+            s.grabKeepUp = r.getBool("Grab", "bKeepUpWithPlayer", s.grabKeepUp);
+            s.grabCarry = r.getBool("Grab", "bCarryContents", s.grabCarry);
+            s.grabCarryAbove = std::clamp(r.getFloat("Grab", "fCarryAboveUnits", s.grabCarryAbove), 0.0f, 100.0f);
+            s.grabCarryMostChange = std::max(r.getFloat("Grab", "fCarryMostChange", s.grabCarryMostChange), 0.0f);
+            s.grabPlayerSpeedSeconds = std::clamp(r.getFloat("Grab", "fPlayerSpeedSeconds", s.grabPlayerSpeedSeconds), 0.0f, 0.3f);
             s.grabHeavySlows = r.getBool("Grab", "bHeavySlows", s.grabHeavySlows);
             s.grabSlowPerKg = std::max(r.getFloat("Grab", "fHeavySlowPercentPerKg", s.grabSlowPerKg), 0.0f);
             s.grabSlowExponent = std::clamp(r.getFloat("Grab", "fHeavySlowExponent", s.grabSlowExponent), 0.0f, 4.0f);

@@ -377,6 +377,63 @@ namespace
         CHECK(Near(HeavyShare(100, 10, 2), 1));         // a least over 1 is 1
     }
 
+    // [Grab] bKeepUpWithPlayer and bCarryContents.
+    void Carry()
+    {
+        // The player's change of speed: nothing for the first two steps, then the change; a jump starts it over.
+        PlayerMotion p;
+        CHECK(Near(p.Step(0.00f, { 0, 0, 0 }, 0.05f, 150), math::Vec3{}));
+        CHECK(!p.Known());
+        CHECK(Near(p.Step(0.01f, { 0, 0, 0 }, 0.05f, 150), math::Vec3{}));
+        CHECK(p.Known());
+        CHECK(Near(p.Step(0.02f, { 0, 0, 0 }, 0.05f, 150), math::Vec3{}));   // standing
+        // Sets off at 300 a second: the average over 0.05 s comes up to it, and the changes add up to it.
+        math::Vec3 sum{};
+        for (int i = 1; i <= 20; ++i) sum = math::Add(sum, p.Step(0.02f + i * 0.01f, { i * 3.0f, 0, 0 }, 0.05f, 150));
+        CHECK(Near(sum, math::Vec3{ 300, 0, 0 }, 0.5f));
+        CHECK(Near(p.velocity, math::Vec3{ 300, 0, 0 }, 0.5f));
+        CHECK(Near(p.Step(0.23f, { 63, 0, 0 }, 0.05f, 150), math::Vec3{}, 0.5f));   // running on: no change
+        // A door: 2000 units in a frame passes nothing on, and the next two steps nothing either.
+        CHECK(Near(p.Step(0.24f, { 2063, 0, 0 }, 0.05f, 150), math::Vec3{}));
+        CHECK(!p.Known());
+        CHECK(Near(p.Step(0.25f, { 2066, 0, 0 }, 0.05f, 150), math::Vec3{}));
+        CHECK(p.Known());
+        // A window of 0 is the last frame alone: a change at once.
+        PlayerMotion q;
+        q.Step(0.00f, {}, 0, 150);
+        q.Step(0.01f, {}, 0, 150);
+        CHECK(Near(q.Step(0.02f, { 3, 0, 0 }, 0, 150), math::Vec3{ 300, 0, 0 }, 0.5f));
+
+        // The cap counts from the player's speed: 400 forward with the player at 300 is 100 beside it, under a cap of 334.
+        CHECK(Near(CapBeside({ 400, 0, 0 }, { 300, 0, 0 }, 334), math::Vec3{ 400, 0, 0 }));
+        // Over the ground it would have been cut to 334; beside the player, 600 is cut to 300 + 334.
+        CHECK(Near(CapBeside({ 900, 0, 0 }, { 300, 0, 0 }, 334), math::Vec3{ 634, 0, 0 }));
+        CHECK(Near(CapBeside({ 0, 500, 0 }, {}, 100), math::Vec3{ 0, 100, 0 }));   // standing, as before
+
+        // A tray, 40 by 30 and 1 thick, level at (100, 0, 50).
+        const math::Vec3 lo{ -20, -15, 0 }, hi{ 20, 15, 1 };
+        const math::Mat3 level = math::RotZ(0);
+        CHECK(RestsIn({ 100, 0, 53 }, level, { 100, 0, 50 }, 1, lo, hi, 12));     // a can lying on it
+        CHECK(RestsIn({ 110, 5, 50.5f }, level, { 100, 0, 50 }, 1, lo, hi, 12));  // inside its bounds
+        CHECK(!RestsIn({ 100, 0, 70 }, level, { 100, 0, 50 }, 1, lo, hi, 12));    // 19 above its top: falling, not resting
+        CHECK(!RestsIn({ 125, 0, 53 }, level, { 100, 0, 50 }, 1, lo, hi, 12));    // beside it
+        CHECK(!RestsIn({ 100, 0, 45 }, level, { 100, 0, 50 }, 1, lo, hi, 12));    // under it
+        CHECK(!RestsIn({ 100, 0, 53 }, level, { 100, 0, 50 }, 1, lo, hi, 0));     // nothing above counts with 0
+        // Turned 90 degrees about the up: its long side along y now.
+        const math::Mat3 turned = math::RotZ(1.5707964f);
+        CHECK(RestsIn({ 100, 18, 53 }, turned, { 100, 0, 50 }, 1, lo, hi, 12));
+        CHECK(!RestsIn({ 118, 0, 53 }, turned, { 100, 0, 50 }, 1, lo, hi, 12));
+        // Scaled 2: its bounds twice as big in the world.
+        CHECK(RestsIn({ 135, 0, 53 }, level, { 100, 0, 50 }, 2, lo, hi, 12));
+        // Tipped on its side about x: its own z is the world's -y, so its top faces away, and "above" is straight up the world.
+        const math::Mat3 tipped = math::RotX(1.5707964f);
+        const math::Vec3 colZ = math::Column(tipped, 2);
+        CHECK(Near(std::fabs(colZ.y), 1.0f));
+        // On its upper edge, which is 15 up; y -0.5 is the middle of its thickness, which is its own z from 0 to 1.
+        CHECK(RestsIn({ 100, -0.5f, 50 + 15 + 5 }, tipped, { 100, 0, 50 }, 1, lo, hi, 12));
+        CHECK(!RestsIn({ 100, -0.5f, 50 + 15 + 13 }, tipped, { 100, 0, 50 }, 1, lo, hi, 12));
+    }
+
     void Filters()
     {
         CHECK(InGroup(0x00123F04u, 0x00770000u) == 0x00773F04u);
@@ -442,6 +499,7 @@ int main()
     Lost();
     Heavy();
     Filters();
+    Carry();
     std::printf("grab tests passed\n");
     return 0;
 }
