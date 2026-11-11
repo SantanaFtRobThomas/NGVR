@@ -822,9 +822,8 @@ The first pair (wsc1, wsc2) left the game's workshop tutorial box open, which pa
 
 ### Nudge mode, its wheel and its axes (`[Workshop] bNudge`, off; 2026-11-11)
 
-The user's ask: select a placed thing, and move or turn it by set steps from a PALM wheel, along X, Y and Z shown as an L of beams. The
-off-hand poke palette is still to build. How it works, and every run, is in `docs/BASE-BUILDING.md` ("Nudge mode's core", "The nudge
-wheel"). Points that weren't obvious:
+The user's ask: select a placed thing, and move or turn it by set steps from a PALM wheel, along X, Y and Z shown as an L of beams. How
+it works, and every run, is in `docs/BASE-BUILDING.md` ("Nudge mode's core", "The nudge wheel"). Points that weren't obvious:
 - **Held isn't the status byte.** After a put-down it stays Valid while the item handle follows whatever's pointed at; nudge1 froze
   Codsworth. Held is the status not NoEditItem and `CurrentPlacementItemData` set for that same item.
 - **A selected thing and a new one differ by its workshop link.** The game links what it places to the workshop by
@@ -839,6 +838,23 @@ wheel"). Points that weren't obvious:
   went to Valid in 0.1 s. Not read further; the default, `bNudgeNew=0`, never nudges a new copy.
 
 Not tried in a headset: where the wheel opens (ahead of `[Quick] sOpen`'s hand), and whether 0.5 m axes read well.
+
+### The off-hand palette (`[Workshop] bPalette`, off; 2026-11-11)
+
+The same ask's other half: a column of the workshop's switches on the off hand (Place in red, Fine turning, Object snap, Nudge mode by
+default, `sPaletteButtons`), poked with the other hand's drawn forefinger. `docs/BASE-BUILDING.md` ("The off-hand palette") has the runs.
+Points that weren't obvious:
+- **One ImGui context.** The menu's picture grew a 320-pixel strip to the right, and the palette draws there, in the wheel's frame or a
+  frame of its own. A second context would have had to share the font atlas and swap ImGui's global current context. The palette isn't
+  `menu::IsOpen()`, so the pad isn't blocked; it hides while the settings menu (the whole picture) or a game menu is up.
+- **The workshop's first message box hides it** in harness runs: `StartWorkshop`'s MessageBoxMenu is a game menu (pal1). `pal.sh` presses
+  A at 5 s.
+- **The drawn forefinger's tip** comes from `PoseFingers` (`hands::FingerTipInHand`) and is turned into an offset in the poking
+  controller's axes each frame. It was 4.7 cm below a guessed controller offset (pal3). `[Debug] sFakeInput`'s `RP<label>@depth` puts the
+  fake controller's fingertip in front of a button.
+- **A poke from behind presses nothing.** The hand jumping into place in the harness came through the palette from behind (pal3).
+
+Not tried: the headset (the default mount on a real hand, how the poke feels), left-handed (the mount mirrored onto the right hand).
 
 ### HIGGS's pull time (`[Grab] bPullTimeByDistance`, off)
 

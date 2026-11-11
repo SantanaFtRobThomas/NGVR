@@ -7,6 +7,7 @@
 #include "Input.h"
 #include "InputLogic.h"
 #include "MenuLogic.h"
+#include "Palette.h"
 #include "Panel.h"
 #include "GameFont.h"
 #include "Quick.h"
@@ -30,8 +31,13 @@ namespace ngvr::menu
         bool                    g_ready = false, g_failed = false;
         ID3D11Texture2D*        g_tex = nullptr;
         ID3D11RenderTargetView* g_rtv = nullptr;
-        int                     g_w = 0, g_h = 0;
+        int                     g_w = 0, g_h = 0;           // the menu's part of the picture, from its top left
+        constexpr int           kPaletteStrip = 320;        // [Workshop] bPalette's part: a strip this wide to the right of the menu's
+        int                     g_texW = 0;                 // the picture's width, the two together
         ImFont*                 g_quickFont = nullptr;   // [Quick] sFont, in the atlas after the menu's
+        std::mutex              g_paletteMutex;
+        bool                    g_paletteDrawn = false;  // the picture has the palette in its strip, at g_paletteRect
+        ui::Rect                g_paletteRect;
 
         ui::PanelPose g_pose;
         bool          g_placed = false;
@@ -97,13 +103,14 @@ namespace ngvr::menu
             const auto& s = GetSettings();
             g_w = s.menuPixelsWide;
             g_h = s.menuPixelsHigh;
+            g_texW = g_w + kPaletteStrip;
             D3D11_TEXTURE2D_DESC d{};
-            d.Width = static_cast<UINT>(g_w); d.Height = static_cast<UINT>(g_h); d.MipLevels = 1; d.ArraySize = 1;
+            d.Width = static_cast<UINT>(g_texW); d.Height = static_cast<UINT>(g_h); d.MipLevels = 1; d.ArraySize = 1;
             d.Format = DXGI_FORMAT_R8G8B8A8_UNORM;   // ImGui's colours are already gamma encoded, as the eyes' are
             d.SampleDesc = { 1, 0 }; d.Usage = D3D11_USAGE_DEFAULT; d.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
             if (FAILED(a_device->CreateTexture2D(&d, nullptr, &g_tex)) || FAILED(a_device->CreateRenderTargetView(g_tex, nullptr, &g_rtv))) {
                 g_failed = true;
-                REX::ERROR("menu: its {}x{} picture couldn't be made", g_w, g_h);
+                REX::ERROR("menu: its {}x{} picture couldn't be made", g_texW, g_h);
                 return false;
             }
 
@@ -113,7 +120,7 @@ namespace ngvr::menu
             io.IniFilename = nullptr;   // nothing written beside the game
             io.LogFilename = nullptr;
             io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
-            io.DisplaySize = ImVec2(static_cast<float>(g_w), static_cast<float>(g_h));
+            io.DisplaySize = ImVec2(static_cast<float>(g_texW), static_cast<float>(g_h));
 
             std::string font = "ImGui's own";
             wchar_t windows[MAX_PATH]{};
@@ -154,7 +161,7 @@ namespace ngvr::menu
                 return false;
             }
             g_ready = true;
-            REX::INFO("menu: ImGui {} started; picture {}x{}, font {} at {:.0f} pixels", ImGui::GetVersion(), g_w, g_h, font, s.menuFontSize);
+            REX::INFO("menu: ImGui {} started; picture {}x{} ({} for the palette), font {} at {:.0f} pixels", ImGui::GetVersion(), g_texW, g_h, kPaletteStrip, font, s.menuFontSize);
             return true;
         }
 
@@ -700,12 +707,11 @@ namespace ngvr::menu
         // The menu: its pages, then what the setting under the laser does, and saving.
         void Build()
         {
-            const auto& io = ImGui::GetIO();
             const auto& style = ImGui::GetStyle();
             Refresh();
             g_help.clear();
             ImGui::SetNextWindowPos(ImVec2(0, 0));
-            ImGui::SetNextWindowSize(io.DisplaySize);
+            ImGui::SetNextWindowSize(ImVec2(static_cast<float>(g_w), static_cast<float>(g_h)));   // the picture's palette strip left out
             ImGui::Begin("NGVR", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
             ImGui::TextUnformatted("NGVR");
             ImGui::SameLine();
@@ -752,6 +758,32 @@ namespace ngvr::menu
             std::scoped_lock l(g_placesMutex);
             g_places.swap(g_placesBuilding);
             g_placesBuilding.clear();
+        }
+
+        void PaletteDrawn(bool a_drawn, ui::Rect a_rect = {})
+        {
+            std::scoped_lock l(g_paletteMutex);
+            g_paletteDrawn = a_drawn;
+            g_paletteRect = a_rect;
+        }
+
+        // [Workshop] bPalette with no menu open: a frame of its own, with the palette alone in its strip.
+        void PaletteFrame(ID3D11DeviceContext* a_ctx)
+        {
+            const auto now = std::chrono::steady_clock::now();
+            const float dt = g_last.time_since_epoch().count() ? std::chrono::duration<float>(now - g_last).count() : 1.0f / 72.0f;
+            g_last = now;
+            auto& io = ImGui::GetIO();
+            io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+            io.AddMouseButtonEvent(0, false);
+            io.DisplaySize = ImVec2(static_cast<float>(g_texW), static_cast<float>(g_h));
+            io.DeltaTime = std::clamp(dt, 1e-4f, 0.1f);
+            ImGui_ImplDX11_NewFrame();
+            ImGui::NewFrame();
+            const auto rect = palette::Build(static_cast<float>(g_w), 0, static_cast<float>(kPaletteStrip), static_cast<float>(g_h));
+            ImGui::Render();
+            Render(a_ctx);
+            PaletteDrawn(true, rect);
         }
     }
 
@@ -811,7 +843,14 @@ namespace ngvr::menu
 
     void Update(ID3D11Device* a_device, ID3D11DeviceContext* a_ctx, const Frame& a_frame)
     {
-        if (!g_open) return;
+        // [Workshop] bPalette first: it's up with or without a menu, but not while the settings menu has the whole picture.
+        palette::Update(a_frame, g_open && !g_quick);
+        const bool paletteUp = palette::Shown();
+        if (!g_open) {
+            if (paletteUp && Start(a_device, a_ctx)) PaletteFrame(a_ctx);
+            else PaletteDrawn(false);
+            return;
+        }
         const auto& s = GetSettings();
         const bool quick = g_quick;
         if (!quick && !s.menuEnabled) { Close("[Menu] bEnabled is off"); return; }
@@ -880,14 +919,17 @@ namespace ngvr::menu
             if (g_hit.hit) at = std::pair{ g_cursor.x / static_cast<float>(side), g_cursor.y / static_cast<float>(side) };
             io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
             io.AddMouseButtonEvent(0, false);
-            io.DisplaySize = ImVec2(static_cast<float>(g_w), static_cast<float>(g_h));
+            io.DisplaySize = ImVec2(static_cast<float>(g_texW), static_cast<float>(g_h));
             io.DeltaTime = std::clamp(dt, 1e-4f, 0.1f);
             ImGui_ImplDX11_NewFrame();
             ImGui::NewFrame();
             const auto wheel = quick::Build(static_cast<float>(side), at, (step.pressed[hand] & kTrigger) != 0);
+            ui::Rect paletteRect;
+            if (paletteUp) paletteRect = palette::Build(static_cast<float>(g_w), 0, static_cast<float>(kPaletteStrip), static_cast<float>(g_h));
             ImGui::Render();
             Render(a_ctx);
             g_drawn = true;
+            PaletteDrawn(paletteUp, paletteRect);
             {
                 std::scoped_lock l(g_placesMutex);
                 g_places.clear();
@@ -920,7 +962,7 @@ namespace ngvr::menu
         io.AddMouseButtonEvent(0, down);
         if (const float wheel = WheelNotches(input::StickWith(a_frame, input::StickRole::Turn).y, s.stickDeadzone, s.menuScrollSpeed, dt); wheel != 0) io.AddMouseWheelEvent(0, wheel);
 
-        io.DisplaySize = ImVec2(static_cast<float>(g_w), static_cast<float>(g_h));
+        io.DisplaySize = ImVec2(static_cast<float>(g_texW), static_cast<float>(g_h));
         io.DeltaTime = std::clamp(dt, 1e-4f, 0.1f);
         g_hovered.clear();
         ImGui_ImplDX11_NewFrame();
@@ -929,6 +971,7 @@ namespace ngvr::menu
         ImGui::Render();
         Render(a_ctx);
         g_drawn = true;
+        PaletteDrawn(false);
         if (g_open && g_help != g_helpLogged) {
             g_helpLogged = g_help;
             if (!g_help.empty()) REX::INFO("menu: help: {}", g_help.substr(0, 200));
@@ -957,7 +1000,8 @@ namespace ngvr::menu
             // ImGui draws over a target cleared to nothing (above), so the picture is premultiplied: blended as it is, its colours are ImGui's.
             blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, square, 1.0f, false, nullptr, true);
         } else {
-            blit::DrawQuad(a_ctx, g_tex, a_eye, clip, false, false);
+            const float menu[4]{ 0, 0, static_cast<float>(g_w), static_cast<float>(g_h) };   // not the palette's strip
+            blit::DrawQuad(a_ctx, g_tex, a_eye, clip, false, false, menu);
         }
         if (!g_laserShows) return;
         const auto eyePos = math::Add(headPos, math::Mul(headRot, math::Vec3{ e.toHead[0][3], e.toHead[1][3], e.toHead[2][3] }));
@@ -972,5 +1016,38 @@ namespace ngvr::menu
             panel::EyeClip(corners, headPos, headRot, e, clip);
             blit::DrawSolid(a_ctx, a_eye, clip, s.laserColor);
         }
+    }
+
+    void DrawPalette(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame)
+    {
+        auto* hs = GetHeadset();
+        if (!g_ready || !a_eye || !hs || !a_frame.head.valid) return;
+        ui::Rect rect;
+        {
+            std::scoped_lock l(g_paletteMutex);
+            if (!g_paletteDrawn) return;
+            rect = g_paletteRect;
+        }
+        ui::PanelPose pose;
+        if (!(rect.w > 0 && rect.h > 0) || !palette::PoseOf(a_frame, pose)) return;
+        const auto& s = GetSettings();
+        const auto& e = hs->Eye(a_eyeIndex);
+        const auto headPos = PosOf(a_frame.head);
+        const auto headRot = MatOf(a_frame.head);
+        math::Vec3 corners[4];
+        float clip[4][4];
+        ui::PanelCorners(pose, corners);
+        panel::EyeClip(corners, headPos, headRot, e, clip);
+        const float src[4]{ rect.x, rect.y, rect.w, rect.h };
+        blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, src, 1.0f, false, nullptr, true);
+        // The fingertip as a dot while it's near, so you can see where a poke will land.
+        math::Vec3 tip;
+        if (!(s.workshopPaletteTipDot > 0) || !palette::TipShown(a_frame, tip)) return;
+        ui::PanelPose dot = pose;
+        dot.centre = tip;
+        dot.width = dot.height = s.workshopPaletteTipDot;
+        ui::PanelCorners(dot, corners);
+        panel::EyeClip(corners, headPos, headRot, e, clip);
+        blit::DrawSolid(a_ctx, a_eye, clip, s.laserColor);
     }
 }

@@ -34,6 +34,11 @@ namespace ngvr::hands
     // Where a hand's bone is in the world, from the controllers as they are now. Any thread. False if the hand isn't tracked or it isn't in play.
     bool WorldHand(int a_side, Xform& a_out);
 
+    // [Workshop] bPalette's poke: the drawn forefinger's tip ([Grab] fFingerTipUnits past its last joint) in its hand bone's frame, in the
+    // bone's units, as NGVR last posed that hand's fingers. Any thread. False when NGVR hasn't posed them in the last quarter second
+    // ([Hands] bFingers off, or a gun's animation has them).
+    bool FingerTipInHand(int a_side, math::Vec3& a_out);
+
     // [Physics] bHandsAtView: what WorldHand and WorldWeapon add to the camera root's place, so that what's called from the camera's update
     // before the headset places the camera (physics, grab, melee, reload, workshop) has the hands where they're drawn. Nothing with it off.
     math::Vec3 ViewShift();

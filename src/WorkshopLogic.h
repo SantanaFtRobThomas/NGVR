@@ -306,4 +306,44 @@ namespace ngvr::workshop
         }
         return std::string(a_name);
     }
+
+    // [Workshop]'s switches, as the quick menu's Workshop section and the off-hand palette show them: the key and its label.
+    struct SwitchName { std::string_view key, label; };
+    inline constexpr std::array<SwitchName, 7> kSwitchNames{ { { "bPlaceInRed", "Place in red" }, { "bGridSnap", "Grid snap" }, { "bObjectSnap", "Object snap" },
+        { "bGroundSnap", "Ground snap" }, { "bOutlines", "Outlines" }, { "bRotateFine", "Fine turning" }, { "bNudge", "Nudge mode" } } };
+
+    // The switch with this key, in any case, with or without its b; nullptr for none.
+    inline const SwitchName* SwitchNamed(std::string_view a_key)
+    {
+        const auto same = [](std::string_view a, std::string_view b) {
+            return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) { return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y)); });
+        };
+        for (const auto& s : kSwitchNames)
+            if (same(a_key, s.key) || same(a_key, s.key.substr(1))) return &s;
+        return nullptr;
+    }
+
+    // [Workshop] sPaletteButtons: the off-hand palette's buttons, top to bottom, as the switches' keys. Each once; at most eight; names
+    // that aren't a switch go to a_ignored. Nothing usable is the default.
+    inline constexpr std::string_view kPaletteButtonsDefault = "bPlaceInRed,bRotateFine,bObjectSnap,bNudge";
+    inline constexpr std::size_t      kPaletteMostButtons = 8;
+    inline std::vector<std::string_view> PaletteButtons(std::string_view a_list, std::vector<std::string>* a_ignored = nullptr)
+    {
+        std::vector<std::string_view> out;
+        std::size_t at = 0;
+        for (;;) {
+            const auto comma = a_list.find(',', at);
+            auto name = a_list.substr(at, comma == std::string_view::npos ? std::string_view::npos : comma - at);
+            while (!name.empty() && (name.front() == ' ' || name.front() == '\t')) name.remove_prefix(1);
+            while (!name.empty() && (name.back() == ' ' || name.back() == '\t')) name.remove_suffix(1);
+            if (!name.empty()) {
+                const auto* s = SwitchNamed(name);
+                if (!s || out.size() >= kPaletteMostButtons) { if (a_ignored) a_ignored->emplace_back(name); }
+                else if (std::find(out.begin(), out.end(), s->key) == out.end()) out.push_back(s->key);
+            }
+            if (comma == std::string_view::npos) break;
+            at = comma + 1;
+        }
+        return out.empty() && a_list != kPaletteButtonsDefault ? PaletteButtons(kPaletteButtonsDefault) : out;
+    }
 }

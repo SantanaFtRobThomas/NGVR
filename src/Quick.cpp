@@ -738,4 +738,19 @@ namespace ngvr::quick
         std::scoped_lock l(g_preferMutex);
         return g_showing == a_section;
     }
+
+    void DrawLabel(ImDrawList* a_dl, float a_x, float a_y, float a_width, float a_size, std::string_view a_text, std::uint32_t a_colour)
+    {
+        Label(a_dl, ImVec2(a_x, a_y), a_width, a_size, a_text, a_colour);
+    }
+
+    Colours Look() { return { kFill, kFillHover, kFillOn, kEdge, kEdgeOn, kText, kTextDim }; }
+
+    bool SwitchOn(std::string_view a_key)
+    {
+        const auto& s = GetSettings();
+        for (const auto& w : kSwitches)
+            if (a_key == w.key) return s.*(w.value);
+        return false;
+    }
 }

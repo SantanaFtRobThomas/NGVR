@@ -415,6 +415,37 @@ nudges moved it exactly.
 | nudge5 | `bNudgeNew=1` | the copy after the build kept status 13 with the wheel open, though its timer ran out, so its Place failed | measured |
 | nudge6 | nudge4 again, with angular widths | the same numbers; the axes in the stills: blue up, red east, green north | measured |
 
+### The off-hand palette (`bPalette`, off): done (pal1 to pal4)
+
+- **One ImGui context, a strip of the menu's picture.** The picture grew by 320 pixels to the right of the menu's 1100 by 900. The palette
+  draws there with the wheel's look (`quick::DrawLabel`, `quick::Look`), in the wheel's frame when the wheel's open and in a frame of its
+  own when nothing is. It isn't `menu::IsOpen()`, so the pad isn't blocked and right B, the laser and the game's menus go on as before.
+  The settings menu takes the whole picture, so the palette hides while it's open.
+- **Where it is.** On the off hand (not `[Laser] iHand`'s) by `sPaletteMount`, as HandHud's pieces are, mirrored on the right hand. It's
+  drawn with the UI's overlay, after the nudge axes.
+- **The poke** (`PaletteLogic.h`, `tests/PaletteTests.cpp`). It presses the button where the fingertip crosses the panel from the front,
+  found on the line between two frames, then disarms until it's `fPaletteReleaseMetres` back out or off the palette. From behind it
+  presses nothing. A press flips the setting through `ApplySetting`, as the Workshop section does, and ticks the poking hand.
+- **The fingertip is the drawn forefinger's** (`sPaletteTip=finger`). `PoseFingers` keeps the index's tip in the hand bone's frame
+  (`hands::FingerTipInHand`, `[Grab] fFingerTipUnits` past its last joint). Each frame the palette puts it on the hand bone by `WorldHand`,
+  into the room by `TrackFromWorld`, and against the poking controller, so it's an offset in that controller's axes like the setting's
+  "x,y,z". In pal3 it was (-0.002, -0.067, -0.079) m: 4.7 cm lower than the guessed offset of pal1 and pal2, whose dot sat clear of the
+  drawn fingers. Where a gun's animation has the fingers there's no drawn tip, and the offset `0,-0.02,-0.07` is used.
+- **The test.** `[Debug] sFakeInput`'s `RP<label>@depth` places the poking controller so its fingertip is that far in front of a button,
+  pointing in. Nothing held, so what's held can't move: (a) each poke's setting flips once, in the log, and resting or a shallow back-out
+  doesn't flip it again; (b) no Accept or A from a poke; (c) the stills show the palette on the left hand, clear of HandHud's workshop
+  pieces, the button lit after its poke.
+
+| Run | What | Result | Source |
+|---|---|---|---|
+| pal1 | the pokes, nothing held | the palette went down at once and stayed down: the workshop's first message box (MessageBoxMenu) is a game menu, so `panel::Up()` | measured |
+| pal2 | pal1 with A at 5 s for the box; mount 0.09,0,0.04,-25,60 | Place in red 1 to 0 at 9 s; Object snap 0 to 1 at 12 s, nothing from the shallow back-out (0.008 m) and push at 12.7 and 13.2 s, 1 to 0 at 15 s; no Accept; the palette on the left hand below HandHud's row, seen nearly edge on | measured |
+| pal3 | the drawn forefinger; mount 0.1,-0.01,0.03,-43,32, 0.08 by 0.032 | the same three flips; the tip from the forefinger at (-0.002 -0.067 -0.079) m; the labels read and the palette faces the eye; on the jump into the poke the tip came through from behind and pressed nothing | measured |
+| pal4 | nudge mode: a placed wall selected, the wheel open, then a poke | Place in red 1 to 0; the wall's getpos (-80080.14 89852.05 7818.25) the same before and after; the wheel stayed open; both drawn, the wheel over the palette where they meet | measured |
+
+Not tried: the headset (where the default mount sits on a real hand, how the poke feels), left-handed (the mount mirrored onto the
+right hand), and the palette under the quick wheel when the two meet in front of you.
+
 ### How big
 
 - **The palette is the most work,** because `Menu.cpp` assumes one menu.
@@ -437,7 +468,8 @@ Each is small enough to test by itself with the fake-input harness.
 6. The wheel. Done for what exists: entering, leaving, grid snap, outlines (wq1).
 7. Rotation on the stick, keeping it from turning the player: done (wq14 to wq20). Distance on the stick is left.
 8. The user's check in the headset, then Sim Settlements 2.
-9. The off-hand palette, by poke (above, 2026-11-11). Test: each button flips its setting and leaves what's held alone.
+9. The off-hand palette, by poke (above, 2026-11-11). Done (pal1 to pal4): each button flips its setting once a poke and leaves what's
+   held alone. Left: the user's check in the headset.
 10. Nudge mode by the frozen ray, with pitch and roll written to the held reference (tilt1, tilt2) and yaw by the game's turn, then its
     wheel and the axes. Done: the core, the wheel and the axes (nudge1 to nudge6). Left: a wired thing nudged and put down, things
     that clamp up or cast forward, and the user's check in the headset.

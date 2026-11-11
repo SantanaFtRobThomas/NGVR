@@ -39,4 +39,6 @@ namespace ngvr::menu
     std::optional<math::Vec3> PointOf(std::string_view a_label, float a_du = 0, float a_dv = 0);
     // The picture and the laser over one eye, after everything else, with the same pose.
     void Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);
+    // [Workshop] bPalette over one eye, on the off hand as a_frame has it, with the fingertip's dot while it's near. With the UI's overlay.
+    void DrawPalette(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);
 }

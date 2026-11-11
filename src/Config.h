@@ -604,6 +604,16 @@ namespace ngvr
         std::string workshopNudgeButtons{ workshop::kNudgeButtonsDefault };   // [Workshop] sNudgeButtons: that section's buttons, in order
         float       workshopNudgeAxisMetres = 0.5f;   // [Workshop] fNudgeAxisMetres: the X, Y and Z beams' length while nudging; 0, none
         float       workshopNudgeAxisWidthDegrees = 0.3f;   // [Workshop] fNudgeAxisWidthDegrees: their width, as an angle from the eye
+        bool        workshopPalette = false;   // [Workshop] bPalette: a column of the switches on the off hand in workshop mode, poked with the other hand
+        std::string workshopPaletteButtons{ workshop::kPaletteButtonsDefault };   // [Workshop] sPaletteButtons: its switches, top to bottom
+        float       workshopPaletteMount[6]{ 0.1f, -0.01f, 0.03f, -43.0f, 32.0f, 0.0f };   // [Workshop] sPaletteMount: on the off hand, as [HandHud]'s sMount
+        float       workshopPaletteWidth = 0.08f;       // [Workshop] fPaletteWidth: metres across
+        float       workshopPaletteRowMetres = 0.032f;  // [Workshop] fPaletteRowMetres: each button's height, its share of the gaps included
+        bool        workshopPaletteTipFinger = true;    // [Workshop] sPaletteTip=finger: the drawn forefinger's tip pokes
+        float       workshopPaletteTip[3]{ 0.0f, -0.02f, -0.07f };   // [Workshop] sPaletteTip: or this, in its controller's axes, metres
+        float       workshopPaletteRelease = 0.015f;    // [Workshop] fPaletteReleaseMetres: how far back out a poke goes before it can press again
+        float       workshopPaletteTipDot = 0.006f;     // [Workshop] fPaletteTipDotMetres: the fingertip's dot near the palette; 0, none
+        float       workshopPaletteHapticSeconds = 0.02f, workshopPaletteHapticStrength = 0.5f;   // [Workshop] fPaletteHapticSeconds and fPaletteHapticStrength
         bool        freshLayers = true;    // clear those layers every frame, so what closed doesn't stay in them
         float       hudScale = 0.6f;       // the overlay's width as a fraction of the eye's width
         float       hudOffsetX = 0, hudOffsetY = 0;   // shift, as fractions of the eye

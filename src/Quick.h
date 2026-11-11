@@ -12,6 +12,8 @@
 #include <utility>
 #include <vector>
 
+struct ImDrawList;
+
 namespace ngvr::quick
 {
     // One thing on the wheel.
@@ -71,4 +73,12 @@ namespace ngvr::quick
     // Draws the wheel into ImGui's background draw list, in the a_side pixel square at the picture's top left, inside an ImGui frame.
     // a_at: the laser's point on that square, 0..1 from its top left, when it's on it; a_click: the trigger's press this frame.
     Wheel Build(float a_side, std::optional<std::pair<float, float>> a_at, bool a_click);
+
+    // The wheel's look, for the off-hand palette (Palette.cpp), inside an ImGui frame: text centred on a_x, a_y in one line or two, made
+    // smaller to fit a_width if it must, in the wheel's font; and the wheel's colours, as IM_COL32.
+    void DrawLabel(ImDrawList* a_dl, float a_x, float a_y, float a_width, float a_size, std::string_view a_text, std::uint32_t a_colour);
+    struct Colours { std::uint32_t fill, fillHover, fillOn, edge, edgeOn, text, textDim; };
+    Colours Look();
+    // [Workshop]'s switch with this key (workshop::kSwitchNames's) is on now. Any thread.
+    bool SwitchOn(std::string_view a_key);
 }

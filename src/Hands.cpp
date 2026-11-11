@@ -378,6 +378,10 @@ namespace ngvr::hands
         }
 
         // The hand's fingers from the controller, as whole poses: the game's animation moves underneath, so a turn from what it left would never open the hand.
+        std::mutex                            g_fingerTipMutex;
+        m::Vec3                               g_fingerTip[2]{};
+        std::chrono::steady_clock::time_point g_fingerTipAt[2]{};
+
         void PoseFingers(RE::BSFlattenedBoneTree* a_tree, const Bones& a_bones, int a_side, const Controller& a_hand, float a_dt)
         {
             const auto& s = GetSettings();
@@ -473,6 +477,19 @@ namespace ngvr::hands
                     local.r = m::MatOf(m::Slerp(pose.open, pose.closed, curl));
                     PutLocal(a_tree, bone, local);
                 }
+            }
+            // The forefinger's tip as posed now, in the hand bone's frame, for [Workshop] bPalette's poke.
+            Xform tip;
+            bool bones = true;
+            for (int j = 0; j < 3 && bones; ++j) {
+                const int bone = a_bones.finger[a_side][1][j];
+                bones = bone >= 0;
+                if (bones) tip = Compose(tip, LocalOf(a_tree, bone));
+            }
+            if (bones) {
+                std::scoped_lock l(g_fingerTipMutex);
+                g_fingerTip[a_side] = Apply(tip, m::Vec3{ s.grabFingerTip, 0, 0 });
+                g_fingerTipAt[a_side] = std::chrono::steady_clock::now();
             }
         }
 
@@ -2316,6 +2333,15 @@ namespace ngvr::hands
         if (!root || !player || !HeadsetRootOffPlayer(off)) return {};
         const auto& game = root->world.translate;
         return { player->data.location.x + off[0] - game.x, player->data.location.y + off[1] - game.y, player->data.location.z + off[2] - game.z };
+    }
+
+    bool FingerTipInHand(int a_side, math::Vec3& a_out)
+    {
+        if (a_side < 0 || a_side > 1) return false;
+        std::scoped_lock l(g_fingerTipMutex);
+        if (std::chrono::steady_clock::now() - g_fingerTipAt[a_side] > std::chrono::milliseconds(250)) return false;
+        a_out = g_fingerTip[a_side];
+        return true;
     }
 
     bool WorldHand(int a_side, Xform& a_out)

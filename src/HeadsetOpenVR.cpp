@@ -6,6 +6,7 @@
 #include "Config.h"
 #include "Debug.h"
 #include "Menu.h"
+#include "Palette.h"
 
 #include <openvr.h>
 
@@ -85,6 +86,29 @@ namespace ngvr
                         h.pose.valid = true;
                         h.pose.pos[0] = handAt.x; h.pose.pos[1] = handAt.y; h.pose.pos[2] = handAt.z;
                         for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) h.pose.rot[r][c] = aim.m[r][c];
+                    }
+                } else if (what.size() > 2 && (what[0] == 'L' || what[0] == 'R') && what[1] == 'P') {
+                    // RP<label>[@<depth>]: the poking hand's controller is tracked and placed so its fingertip ([Workshop] sPaletteTip) is depth
+                    // metres (0.03 if not given; below 0 is behind) in front of the middle of [Workshop] bPalette's button with that label or
+                    // switch key, _ for each space, pointing straight in. The poking hand is [Laser] iHand's, whichever of L and R is written.
+                    // From the off hand as it is by then in the entries, so an LA or RA for it goes first.
+                    auto spec = what.substr(2);
+                    float depth = 0.03f;
+                    if (const auto sign = spec.find('@'); sign != std::string_view::npos) {
+                        if (!config::parseFloat(spec.substr(sign + 1), depth)) depth = 0.03f;
+                        spec = spec.substr(0, sign);
+                    }
+                    std::string label(spec);
+                    std::replace(label.begin(), label.end(), '_', ' ');
+                    int i = 1;
+                    math::Vec3 pos;
+                    math::Mat3 rot;
+                    if (palette::PokePose(a_f, label, depth, i, pos, rot)) {
+                        auto& h = a_f.hand[i];
+                        h.tracked = true;
+                        h.pose.valid = true;
+                        h.pose.pos[0] = pos.x; h.pose.pos[1] = pos.y; h.pose.pos[2] = pos.z;
+                        for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) h.pose.rot[r][c] = rot.m[r][c];
                     }
                 } else if (what.size() > 2 && (what[0] == 'L' || what[0] == 'R') && what[1] == 'A') {
                     // RA<yaw>,<pitch>[,<right>,<up>,<back>[,<roll>]]: the controller is tracked and aims this many degrees left and up of the

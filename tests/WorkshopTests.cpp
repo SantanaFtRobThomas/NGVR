@@ -166,6 +166,18 @@ int main()
         CHECK(NudgeButtonLabel("+x") == "+X" && NudgeButtonLabel("-yaw") == "-Yaw" && NudgeButtonLabel("+pitch") == "+Pitch");
         CHECK(NudgeButtonLabel("turnstep") == "Turn step" && NudgeButtonLabel("place") == "Place" && NudgeButtonLabel("drop") == "Drop");
     }
+    {   // [Workshop] sPaletteButtons: switch keys in any case, with or without the b, each once, eight at most; the default when none.
+        CHECK(SwitchNamed("BPLACEINRED") && SwitchNamed("nudge") && SwitchNamed("nudge")->key == "bNudge" && !SwitchNamed("bogus") && !SwitchNamed(""));
+        std::vector<std::string> ignored;
+        const auto b = PaletteButtons(" nudge ,bObjectSnap,bogus,BNUDGE,placeinred", &ignored);
+        CHECK((b == std::vector<std::string_view>{ "bNudge", "bObjectSnap", "bPlaceInRed" }));
+        CHECK((ignored == std::vector<std::string>{ "bogus" }));
+        CHECK((PaletteButtons("bogus") == std::vector<std::string_view>{ "bPlaceInRed", "bRotateFine", "bObjectSnap", "bNudge" }));
+        CHECK(PaletteButtons("").size() == 4);
+        ignored.clear();
+        CHECK(PaletteButtons("bPlaceInRed,bGridSnap,bObjectSnap,bGroundSnap,bOutlines,bRotateFine,bNudge", &ignored).size() == 7 && ignored.empty());
+        for (const auto& s : kSwitchNames) CHECK(SwitchNamed(s.key) == &s && !s.label.empty());
+    }
     std::printf("WorkshopTests passed\n");
     return 0;
 }

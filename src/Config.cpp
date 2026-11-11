@@ -821,6 +821,25 @@ namespace ngvr
             }
             s.workshopNudgeAxisMetres = std::clamp(r.getFloat("Workshop", "fNudgeAxisMetres", s.workshopNudgeAxisMetres), 0.0f, 5.0f);
             s.workshopNudgeAxisWidthDegrees = std::clamp(r.getFloat("Workshop", "fNudgeAxisWidthDegrees", s.workshopNudgeAxisWidthDegrees), 0.05f, 3.0f);
+            s.workshopPalette = r.getBool("Workshop", "bPalette", s.workshopPalette);
+            s.workshopPaletteButtons = r.getString("Workshop", "sPaletteButtons", s.workshopPaletteButtons);
+            {
+                std::vector<std::string> ignored;
+                workshop::PaletteButtons(s.workshopPaletteButtons, &ignored);
+                for (const auto& name : ignored) REX::WARN("config: [Workshop] sPaletteButtons: {} isn't a [Workshop] switch, or is past the eighth; left out", name);
+            }
+            floatsInto(r.getString("Workshop", "sPaletteMount", "0.1,-0.01,0.03,-43,32,0"), s.workshopPaletteMount, 6);
+            s.workshopPaletteWidth = std::clamp(r.getFloat("Workshop", "fPaletteWidth", s.workshopPaletteWidth), 0.02f, 0.5f);
+            s.workshopPaletteRowMetres = std::clamp(r.getFloat("Workshop", "fPaletteRowMetres", s.workshopPaletteRowMetres), 0.01f, 0.2f);
+            {
+                const auto tip = r.getString("Workshop", "sPaletteTip", "finger");
+                s.workshopPaletteTipFinger = config::lower(config::trim(tip)) == "finger";
+                if (!s.workshopPaletteTipFinger) floatsInto(tip, s.workshopPaletteTip, 3);
+            }
+            s.workshopPaletteRelease = std::clamp(r.getFloat("Workshop", "fPaletteReleaseMetres", s.workshopPaletteRelease), 0.0f, 0.1f);
+            s.workshopPaletteTipDot = std::clamp(r.getFloat("Workshop", "fPaletteTipDotMetres", s.workshopPaletteTipDot), 0.0f, 0.05f);
+            s.workshopPaletteHapticSeconds = std::clamp(r.getFloat("Workshop", "fPaletteHapticSeconds", s.workshopPaletteHapticSeconds), 0.0f, 0.5f);
+            s.workshopPaletteHapticStrength = std::clamp(r.getFloat("Workshop", "fPaletteHapticStrength", s.workshopPaletteHapticStrength), 0.0f, 1.0f);
             s.noBackdropMenus = r.getString("UI", "sNoBackdropMenus", s.noBackdropMenus);
             s.wholePictureMenus = r.getString("UI", "sWholePictureMenus", s.wholePictureMenus);
             s.gameSettings = r.getString("Game", "sGameSettings", s.gameSettings);
