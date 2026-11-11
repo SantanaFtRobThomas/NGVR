@@ -22,6 +22,7 @@
 #include "Reload.h"
 #include "Physics.h"
 #include "Workshop.h"
+#include "AimLog.h"
 #include "Markers.h"
 #include "QuestMarkers.h"
 
@@ -138,6 +139,7 @@ namespace
             ngvr::softbody::InstallHooks();
             ngvr::physics::InstallHooks();
             ngvr::workshop::OnGameData();
+            ngvr::aimlog::OnGameData();
             if (ngvr::GetHeadset()) {
                 ngvr::InstallPresentHook();
                 ngvr::InstallCameraHook();

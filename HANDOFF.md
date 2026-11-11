@@ -43,6 +43,61 @@ Start Steam first, `steam -silent`. Without a client, Proton's `steam.exe` start
 `Financial18Ext`. `CorvegaAssemblyPlantExt` drops the player into the raiders and they die within seconds, so it's
 no use for measurements. A wrong name does nothing and the run sits at the main menu (world renders stay 0 in the log).
 
+### NGVR's own: `coc NGVRTestCell` (`tools/testcell/build.py`, `shots/work/tc.sh`)
+The user asked for one cell with one of everything, 2026-11-12. `python3 tools/testcell/build.py --install PLUGINS_TXT` reads the
+game's masters at build time and writes `NGVRTestCell.esp`, a light plugin, into the game's `Data`. It appends `*NGVRTestCell.esp`
+to Plugins.txt and keeps the old file beside it as `Plugins.txt.ngvr-before`. Nothing from the game is in the repo, and the plugin
+isn't either. The script's docstring has the layout. In short: DebugRange's range with its 27 dummies on the diagonal, then three
+rows of the yard south of the firing point. Workbenches and a T-60 at y -700. Containers at y -1050. At y -1400, the wall and desk
+terminals, loose things, the talker, three melee dummies and a dead raider.
+
+- Getting at things. The console can't name a ref by its editor id ("Invalid reference"). Use `ngvr.prid BASE` (the nearest ref of
+  a base within 20 m) then `activate player`. The talker's base is templated, so `prid` its ref id instead: the build prints the
+  ids, low 12 bits. In a run the plugin's slot was FE009, so the talker was FE0099E6 and the workshop bench FE0099B9. An A press
+  works too, from within the game's reach of about 150 units: 130 units from the talker with the right hand pointed at them opened
+  the dialogue.
+- `shots/work/tc.sh NAME` runs it: `fw 2B52A`, AT and FACE for where to stand, HY for the head at each still, TIMED and INPUT for
+  more commands and fake input (kept in time order), EXTRA for more loaded commands. A contact sheet lands in `shots/t/NAME.png`.
+- Proven in runs tc1 to tc18. The cell loads and the yard shows. Both terminals stand right and the wall one's menu works. Workshop
+  mode starts at the bench. The talker's four lines show, the long one wraps, and picking one ends the talk. Not checked yet: the
+  containers, the T-60, the benches' own menus, the desk terminal's menu, the loose things in the hand, the locked safe.
+- The talker's lines are unvoiced, so they flash by. A silent voice file per line would hold them up; not done. A scene started
+  again from the replies left the dialogue menu stuck and hidden (tc16), so picking a line ends the talk.
+- No navmesh: nothing walks here.
+- Rebuilding keeps the form ids as long as the script makes things in the same order.
+- `[Debug] bLogAim`: the shot log for the range, below under "The aim log".
+
+### The aim log (`[Debug] bLogAim`, `AimLog.cpp`, `AimLogic.h`, off)
+The user asked for it with the test cell, for the scope's aim. Each shot of the player's is logged as it leaves, from hands' launch
+hook. The log gives the muzzle and the barrel's way, or the game's own origin and angles when NGVR doesn't aim it. With a scope it
+also gives the line its picture looks down: the eyepiece (`scope::EyepieceOnGun`, found with bRender or bLogAim on) along the gun's
+forward. And it gives the gun's aim model cone. Where each projectile lands comes from the game's AddImpact on beam and missile
+projectiles. The game's bullets are beams (Projectile10mm is PROJ type 4). Each landing is measured against the latest shot in the
+last 3 s: along each line, and right and up of it, in units, cm and degrees. The addresses are in `AimLog.cpp`'s head.
+
+The game's hit event was the first try. It came for the floor as well as the raider, but the floor's had no hit data and its
+location was (0, 0, 0) (alog1, alog2). The pistol on the fake controller points 40 degrees down at `RA0,0`: aim with `RA0,40`.
+
+| Run | Gun | Target | Landed against the barrel's line | Against the scope's line | Measured or inferred |
+|---|---|---|---|---|---|
+| alog2 | 10mm | the raider at 2.9 m, via the hit event | 0.4 cm left, 0.0 up | | measured |
+| alog3 | Hunting Rifle, Medium Scope | the raider at 2.75 m | 2.1 cm right, 1.5 down (0.43, -0.31 degrees) | 2.1 right, 5.6 down | measured |
+| alog3 | the same | the wall behind a dummy, 11 m | 13.8 cm left, 4.2 down (-0.72, -0.22 degrees) | 13.8 left, 8.3 down | measured |
+| alog3 | the same | the floor, 2.5 m | 1.8 cm right, 0.1 down | 1.8 right, 4.3 down | measured |
+| alog4 | the same, aimed at one point three times | a raider, 6.9 m | 39.4 cm right, 12.6 up (3.26, 1.04 degrees) | | measured |
+| alog4 | the same | the wall, 10.8 m | 32.2 cm right, 20.0 up (1.71, 1.06 degrees) | | measured |
+| alog4 | the same | a raider, 9.0 m | 43.3 cm left, 34.4 down (-2.75, -2.19 degrees) | | measured |
+
+The scope's line runs 2.89 units (4.1 cm) above the barrel's and parallel to it: no zeroing. So a shot lands about 4 cm under the
+picture's middle at any range, and that doesn't grow with distance.
+
+**The spread is the game's hip-fire cone (alog4).** The Hunting Rifle's aim model has a cone of 8 to 12 degrees, 0.8 more a shot,
+and 0 times that at the sights. `[Input] bBlockAim` keeps the game out of its sights, so every shot gets the hip's cone. Three shots
+at one point landed 2.0 to 3.5 degrees off the barrel's line, in all directions. At 100 m that's 3.5 to 6 m. That is very likely the
+user's scope aiming trouble. The spread is added after hands' launch hook, which sets the muzzle's angles: where isn't found yet. A
+setting to give NGVR's shots the sights' cone (or a share of the hip's) is the fix to build. Changing the aim model in place, as
+`bViewRecoil=0` does for the kick, would also change NPCs who share it.
+
 ## Session 1 (2026-11-04)
 Feasibility investigation (see `PLAN.md`), environment, and the start of phase 1.
 

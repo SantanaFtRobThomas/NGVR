@@ -20,4 +20,8 @@ namespace ngvr::scope
         bool       nightVision = false;   // [Scope] bNightVision and the zoom data's modifier on sNightVisionModifiers
     };
     bool ViewThisFrame(View& a_out);
+
+    // [Debug] bLogAim: the drawn gun's eyepiece middle on the gun's frame (the weapon node's), as Update last found it, with bRender or
+    // bLogAim on. False with no scoped gun drawn. Any thread.
+    bool EyepieceOnGun(math::Vec3& a_out);
 }

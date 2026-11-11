@@ -1,0 +1,159 @@
+// AimLog.cpp - [Debug] bLogAim: each shot the player fires, where it was aimed, and where it landed against that.
+//
+// A shot is logged as it leaves (hands' launch hook: NGVR's muzzle and barrel, or the game's own origin and angles when NGVR doesn't aim
+// it), with the scope's line when the drawn gun has an eyepiece: the eyepiece's middle, along the gun's own forward, which is what
+// [Scope] bRender's picture looks down. Where it lands comes from the projectile's impacts, as the game adds each one: the contact
+// point, on anything, floors and walls included, measured against the latest shot of the player's in the last 3 s (aim::Measure): how
+// far along each line, and how far right and up of it, in units, centimetres and degrees. A shotgun's pellets are each an impact
+// against the one shot.
+//
+// Projectile::AddImpact, slot 0xE4 of CommonLibF4's Projectile, (this, const ImpactCreation&), returning the new impact's index or
+// 0xFFFFFFFF. Hooked on the two kinds a gun fires: BeamProjectile (the game's bullets, the 10mm's Projectile10mm among them, PROJ type
+// 4) and MissileProjectile. Their vtables by CommonLibF4's ids, 700255 at 0x14257b2f0 and 1432029 at 0x14257efe8 in 1.11.240's
+// database, are the ones whose RTTI is .?AVBeamProjectile@@ and .?AVMissileProjectile@@ in the exe. Their slot 0xE4s, 0x140e1fb50 and
+// 0x140e3cbb0, each call 0x140e4e110, Projectile's own (its slot 0xE4), which appends a 0x60-byte ImpactData to the array at +0x110
+// and copies the creation's +0x00 into its location and +0x10 into its normal, as CommonLibF4 has them (re/text.asm). Only known for
+// 1.11.240, so put in as the game starts, there only.
+//
+// The game's hit event (TESHitEvent) was the first try: it comes for the floor too, but with no hit data, its location (0, 0, 0)
+// (alog1).
+#include "AimLog.h"
+#include "AimLogic.h"
+#include "Config.h"
+#include "RE/P/Projectile.h"
+#include "RE/P/ProjectileLaunchData.h"
+#include <algorithm>
+#include <chrono>
+#include <deque>
+#include <mutex>
+
+namespace ngvr::aimlog
+{
+    namespace m = math;
+
+    namespace
+    {
+        using Clock = std::chrono::steady_clock;
+
+        struct Shot
+        {
+            int               n = 0;
+            Clock::time_point at;
+            m::Vec3           from, way;
+            bool              sighted = false;
+            m::Vec3           eye, eyeWay;
+        };
+
+        std::mutex       g_mutex;
+        std::deque<Shot> g_shots;   // the last few, the newest last
+        int              g_count = 0;
+
+        const char* NameOf(RE::TESObjectREFR* a_ref)
+        {
+            auto* base = a_ref ? a_ref->GetObjectReference() : nullptr;
+            const char* name = base ? RE::TESFullName::GetFullName(*base).data() : nullptr;
+            return name && *name ? name : "(no name)";
+        }
+
+        void LogMiss(const char* a_line, int a_shot, const aim::Miss& a_miss)
+        {
+            REX::INFO("aim: shot {} against {}: {:.2f} m along it, {:+.2f} right and {:+.2f} up ({:+.1f} and {:+.1f} cm; {:+.3f} and {:+.3f} degrees)",
+                a_shot, a_line, a_miss.along / m::kUnitsPerMetre, a_miss.right, a_miss.up, a_miss.right * 100 / m::kUnitsPerMetre,
+                a_miss.up * 100 / m::kUnitsPerMetre, a_miss.rightDegrees, a_miss.upDegrees);
+        }
+
+        // Where one of the player's projectiles struck, measured against the latest shot.
+        void Landed(RE::Projectile* a_projectile, const RE::Projectile::ImpactCreation& a_impact)
+        {
+            if (!GetSettings().logAim || !a_projectile) return;
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            if (!player || a_projectile->shooter.get().get() != player) return;
+            const m::Vec3 hit{ a_impact.contactPoint.x, a_impact.contactPoint.y, a_impact.contactPoint.z };
+            auto* const what = a_impact.collidee;
+            auto* const base = a_projectile->GetObjectReference();
+            REX::INFO("aim: projectile {:08X} ({:08X}) landed on {} ({:08X}) at ({:.1f} {:.1f} {:.1f}), layer {}", a_projectile->GetFormID(), base ? base->GetFormID() : 0,
+                NameOf(what), what ? what->GetFormID() : 0, hit.x, hit.y, hit.z, a_impact.collisionFilter.filter & 0x7F);
+            Shot shot;
+            bool have = false;
+            {
+                std::scoped_lock l(g_mutex);
+                if (!g_shots.empty() && Clock::now() - g_shots.back().at < std::chrono::seconds(3)) { shot = g_shots.back(); have = true; }
+            }
+            if (!have) {
+                REX::INFO("aim: no shot of the player's in the last 3 s to measure it against");
+                return;
+            }
+            LogMiss("the barrel's line", shot.n, aim::Measure(shot.from, shot.way, hit));
+            if (shot.sighted) LogMiss("the scope's line", shot.n, aim::Measure(shot.eye, shot.eyeWay, hit));
+        }
+
+        using AddImpact_t = std::uint32_t(RE::Projectile*, const RE::Projectile::ImpactCreation&);
+        REL::THookVFT<AddImpact_t>* g_beamHook = nullptr;
+        REL::THookVFT<AddImpact_t>* g_missileHook = nullptr;
+        std::uint32_t HookedBeamImpact(RE::Projectile* a_this, const RE::Projectile::ImpactCreation& a_impact)
+        {
+            const std::uint32_t index = (*g_beamHook)(a_this, a_impact);
+            if (index != 0xFFFFFFFF) Landed(a_this, a_impact);
+            return index;
+        }
+        std::uint32_t HookedMissileImpact(RE::Projectile* a_this, const RE::Projectile::ImpactCreation& a_impact)
+        {
+            const std::uint32_t index = (*g_missileHook)(a_this, a_impact);
+            if (index != 0xFFFFFFFF) Landed(a_this, a_impact);
+            return index;
+        }
+    }
+
+    void Fired(const RE::ProjectileLaunchData& a_launch, const m::Vec3& a_from, const m::Vec3& a_way, const m::Vec3* a_eye, const m::Vec3* a_eyeWay,
+        std::string_view a_how)
+    {
+        if (!GetSettings().logAim) return;
+        Shot shot;
+        shot.at = Clock::now();
+        shot.from = a_from;
+        shot.way = m::Normalized(a_way);
+        if (a_eye && a_eyeWay) {
+            shot.sighted = true;
+            shot.eye = *a_eye;
+            shot.eyeWay = m::Normalized(*a_eyeWay);
+        }
+        {
+            std::scoped_lock l(g_mutex);
+            shot.n = ++g_count;
+            g_shots.push_back(shot);
+            while (g_shots.size() > 8) g_shots.pop_front();
+        }
+        REX::INFO("aim: shot {} ({}) from ({:.1f} {:.1f} {:.1f}) along ({:.4f} {:.4f} {:.4f})", shot.n, a_how, shot.from.x, shot.from.y, shot.from.z, shot.way.x, shot.way.y, shot.way.z);
+        // The game spreads a shot within its aim model's cone, which grows with each shot and narrows at the sights; [Input] bBlockAim keeps
+        // the game from its sights.
+        auto* const instance = a_launch.fromWeapon.instanceData ? static_cast<RE::TESObjectWEAP::InstanceData*>(a_launch.fromWeapon.instanceData.get()) : nullptr;
+        if (auto* const model = instance ? instance->aimModel : nullptr) {
+            const auto& c = model->aimModelData;
+            REX::INFO("aim: shot {}'s gun: aim model {:08X}, its cone {:.2f} to {:.2f} degrees, {:.2f} more a shot, {:.2f} times at the sights and {:.2f} sneaking",
+                shot.n, model->GetFormID(), c.aimModelMinConeDegrees, c.aimModelMaxConeDegrees, c.aimModelConeIncreasePerShot, c.aimModelConeIronSightsMultiplier,
+                c.aimModelConeSneakMultiplier);
+        }
+        if (shot.sighted) {
+            // The eyepiece against the barrel's line: how far off it, right and up, and the angle between the two lines.
+            const auto off = aim::Measure(shot.from, shot.way, shot.eye);
+            const float apart = m::Deg(std::acos(std::clamp(m::Dot(shot.way, shot.eyeWay), -1.0f, 1.0f)));
+            REX::INFO("aim: shot {}'s scope: the eyepiece at ({:.1f} {:.1f} {:.1f}), {:+.2f} right and {:+.2f} up of the barrel's line, {:.2f} along it; "
+                "the two lines {:.3f} degrees apart", shot.n, shot.eye.x, shot.eye.y, shot.eye.z, off.right, off.up, off.along, apart);
+        }
+    }
+
+    void OnGameData()
+    {
+        if (!GetSettings().logAim) return;
+        if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) {
+            REX::WARN("aim: the projectiles' impacts are only known for 1.11.240: [Debug] bLogAim logs the shots only");
+            return;
+        }
+        static REL::THookVFT<AddImpact_t> beam{ "BeamProjectile::AddImpact", REL::Offset{ RE::VTABLE::BeamProjectile[0].offset() }, 0xE4, &HookedBeamImpact };
+        static REL::THookVFT<AddImpact_t> missile{ "MissileProjectile::AddImpact", REL::Offset{ RE::VTABLE::MissileProjectile[0].offset() }, 0xE4, &HookedMissileImpact };
+        g_beamHook = &beam;
+        g_missileHook = &missile;
+        const bool ok = beam.Init() && beam.Enable() && missile.Init() && missile.Enable();
+        REX::INFO("aim: the projectiles' impacts {}", ok ? "watched" : "NOT watched: the hooks failed");
+    }
+}

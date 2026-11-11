@@ -4,6 +4,7 @@
 #include "HandLogic.h"
 #include "ScopeLogic.h"
 #include "ShapeLogic.h"
+#include <mutex>
 #include <string_view>
 #include <vector>
 
@@ -211,6 +212,17 @@ namespace ngvr::scope
         View g_view;
         bool g_viewValid = false;
 
+        // [Debug] bLogAim's copy of the eyepiece, for the game's thread as it fires.
+        std::mutex g_eyeMutex;
+        bool       g_eyeKnown = false;
+        m::Vec3    g_eyeOnGun;
+        void PublishEye(bool a_known, const m::Vec3& a_onGun = {})
+        {
+            std::scoped_lock l(g_eyeMutex);
+            g_eyeKnown = a_known;
+            g_eyeOnGun = a_onGun;
+        }
+
         void Find(RE::NiAVObject* a_held, RE::NiAVObject* a_weaponNode)
         {
             const auto& s = GetSettings();
@@ -249,12 +261,15 @@ namespace ngvr::scope
         g_viewValid = false;
         if (!a_held || !a_weaponNode) {
             g_found = {};
+            PublishEye(false);
             return;
         }
         if (s.scopeLog) LogScope(a_held, a_weaponNode);
-        if (!s.scopeRender) return;
+        if (!s.scopeRender && !s.logAim) return;
         Find(a_held, a_weaponNode);
         const auto& l = g_found.lens;
+        PublishEye(l.found, l.middle);
+        if (!s.scopeRender) return;
         if (!l.found || g_found.magnification < s.scopeMinMagnification) return;
         // The gun's frame as it's drawn now: the eyepiece, and the barrel's way and the gun's up from it, whatever the frame's scale.
         const Xform gun = hands::ToXform(a_weaponNode->world);
@@ -273,6 +288,14 @@ namespace ngvr::scope
         if (!g_viewValid) return false;
         a_out = g_view;
         g_viewValid = false;   // a frame the hands aren't placed, Update isn't called: no picture then, rather than the last one's
+        return true;
+    }
+
+    bool EyepieceOnGun(m::Vec3& a_out)
+    {
+        std::scoped_lock l(g_eyeMutex);
+        if (!g_eyeKnown) return false;
+        a_out = g_eyeOnGun;
         return true;
     }
 }

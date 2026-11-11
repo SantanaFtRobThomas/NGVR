@@ -801,6 +801,7 @@ namespace ngvr
         std::string fakeInput;             // timed changes: "6:L32 6.3:L0 8:LY1" (seconds after the game loaded, then L/R buttons or LX/LY/RX/RY sticks)
         bool        logCamera = false;     // log the camera node tree and matrices on a few frames
         bool        logConsole = false;    // log what the game's console prints, for tests that run console commands
+        bool        logAim = false;        // [Debug] bLogAim: each shot of the player's, where it was aimed, and each hit, where it landed against that
         bool        logListener = false;   // [Debug] where the game puts the sound listener, against the player and the camera, about once a second
         bool        logExplosions = false; // [Debug] each explosion's place, its distance from the listener, its sounds and whether they play
         int         soundTest = 0;         // [Debug] with bLogListener: 1 drops the game's output low-pass calls on its XAudio2 voices, 2 mutes those fed PCM (play-test 26)

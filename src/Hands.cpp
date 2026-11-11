@@ -26,6 +26,8 @@
 #include "ShapeLogic.h"
 #include "Reload.h"
 #include "Scope.h"
+#include "AimLog.h"
+#include "AimLogic.h"
 #include "Grab.h"
 #include "Sight.h"
 #include "BoneTree.h"
@@ -882,20 +884,30 @@ namespace ngvr::hands
             if (s.logShots || s_calls < 5) REX::INFO("hands: prepare launch {}: result {}, shooter {} player {}, active {}", s_calls, ok, a_data ? static_cast<const void*>(a_data->shooter) : nullptr, static_cast<const void*>(player), g_active.load());
             ++s_calls;
             if (ok && a_data && a_data->shooter == player) GunFired(a_data);
-            if (!ok || !s.aimFromMuzzle || !g_active || !a_data || a_data->shooter != player) return ok;
+            // [Debug] bLogAim: a shot NGVR doesn't aim, logged as the game has it.
+            const auto gameAims = [&](const char* a_why) {
+                if (s.logAim && ok && a_data && a_data->shooter == player) {
+                    const m::Vec3 origin{ a_data->origin.x, a_data->origin.y, a_data->origin.z };
+                    aimlog::Fired(*a_data, origin, aim::WayOf(a_data->zAngle, a_data->xAngle), nullptr, nullptr, a_why);
+                }
+                return ok;
+            };
+            if (!ok || !a_data || a_data->shooter != player) return ok;
+            if (!s.aimFromMuzzle) return gameAims("the game's: [Hands] bAimFromMuzzle off");
+            if (!g_active) return gameAims("the game's: the hands not on");
             // VATS aims for itself (0x140e42fc4 in 1.11.240).
             auto* fp = player->firstPerson3D.get();
             auto* tree = fp ? RE::BSUtilities::GetFlattenedBoneTree(fp) : nullptr;
             auto* cam = RE::PlayerCamera::GetSingleton();
             auto* root = cam ? cam->cameraRoot.get() : nullptr;
-            if (!tree || !root || !cam->currentState || cam->currentState->id.get() != RE::CameraState::kFirstPerson) return ok;
+            if (!tree || !root || !cam->currentState || cam->currentState->id.get() != RE::CameraState::kFirstPerson) return gameAims("the game's: not the first person's camera");
             const auto& bones = BonesOf(tree);
             auto* muzzle = FireNode(tree, bones.weapon);
             auto* weapon = bones.weapon >= 0 ? tree->bone[bones.weapon].node.get() : nullptr;
             const Frame frame = GetLatestFrame();
             const int gunSide = s.gunHand, offSide = 1 - gunSide;
             const auto& hand = frame.hand[gunSide];
-            if (!muzzle || !weapon || !hand.tracked || !frame.head.valid) return ok;
+            if (!muzzle || !weapon || !hand.tracked || !frame.head.valid) return gameAims("the game's: no muzzle, gun node or tracked hand");
 
             // The controller as it is now, the gun on it, and the muzzle on the gun by the gun's own nodes: the animation may have the nodes elsewhere right now.
             const Xform controller = ControllerNow(hand, frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading());
@@ -912,11 +924,24 @@ namespace ngvr::hands
             }
             at = Compose(at, bipod);     // [Physics] bBipod: shots leave the rested gun
             at.t = m::Add(at.t, push);   // shots leave from this side of the wall
+            const Xform gunFrame = at;
             Xform chain;
             for (RE::NiAVObject* n = muzzle; n && n != weapon; n = n->parent) chain = Compose(ToXform(n->local), chain);
             at = Compose(at, chain);
-            const m::Vec3 from = m::Add(m::Vec3{ root->world.translate.x, root->world.translate.y, root->world.translate.z }, at.t);
+            const m::Vec3 rootAt{ root->world.translate.x, root->world.translate.y, root->world.translate.z };
+            const m::Vec3 from = m::Add(rootAt, at.t);
             const m::Vec3 along = m::Column(at.r, 1);
+            if (s.logAim) {
+                // With a scope, the line its picture looks down: the eyepiece on the same gun the shot leaves, along the gun's forward.
+                m::Vec3 eyeOnGun;
+                if (scope::EyepieceOnGun(eyeOnGun)) {
+                    const m::Vec3 eye = m::Add(rootAt, Apply(gunFrame, eyeOnGun));
+                    const m::Vec3 eyeWay = m::Column(gunFrame.r, 1);
+                    aimlog::Fired(*a_data, from, along, &eye, &eyeWay, "NGVR's, from the muzzle");
+                } else {
+                    aimlog::Fired(*a_data, from, along, nullptr, nullptr, "NGVR's, from the muzzle");
+                }
+            }
             const auto angles = AnglesFor(along);
             if (s.logShots) {
                 // The muzzle as the last frame drew it, in world space, to show the shot leaves the gun that's on show.
