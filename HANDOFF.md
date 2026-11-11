@@ -3339,12 +3339,13 @@ Two things the first runs found. A living body's capsule is on its root, `skelet
 |---|---|---|---|---|
 | stb1 | repo | the Knife at pitch 40, as a pistol is held | blade pointing up, short of the dummy; no ray met it | measured |
 | stb2 | repo | pitch -50, a thrust at 3 m/s, pulled out in 0.1 s steps | stab at 2.8 m/s, 5.1 of 9.4 units in, on `skeleton.nif`; hand 8.5 to 10 units off the hold; a second blow at 15.8 m/s 0.2 s after it came out | measured |
-| stb3 | repo, both fixes | the same, pulled out smoothly at 0.4 m/s | into `Chest_skin`, drawn 8.5 units under `WorldWeapon`; the tip moved about 6 units with the chest; 5 cm sideways took the hand from 6.8 to 10.1 units off the hold and back to 6.4; pulling out went 7.9, 4.1, 0.1 units deep, then out, clear 0.19 s later; one blow, health 30 to 15 | measured |
+| stb3 | repo, both fixes | the same, pulled out smoothly at 0.4 m/s | into `Chest_skin`, drawn 8.5 units under `WorldWeapon`; the tip moved about 6 units with the chest; 5 cm sideways took the hand from 6.8 to 10.1 units off the hold and back to 6.4; pulling out went 7.9, 4.1, 0.1 units deep, then out, clear 0.19 s later; one blow, health 30 to 14.6 half a second after | measured |
 | stb4 | repo, `bHandsAtView=1` | pulled out at 2.5 m/s | no shift; in at height 89.0, the tip held at 88.4 to 90.3; out, clear 0.1 s later, no blow | measured |
 | stb5 | repo, `bHandsAtView=1` | a slash across at 3 m/s and back | two blows, 2.4 and 2.6 m/s, one each way; no stab | measured |
-| stb6 | the user's, `fHeightOffset=0` | the thrust | into `SPINE2` 76 units up; `bLimbAtContact` made it the torso, not the head that the eye's pick gives (stb2, stb3); no soft-body reaction; the body slid off the still hand from 8.8 to 6.9 units deep as it staggered back | measured |
+| stb6 | the user's, `fHeightOffset=0` | the thrust | into `SPINE2` 76 units up; `bLimbAtContact` made it the torso, not the head that the eye's pick gives (stb2, stb3); no soft-body reaction; the body slid off the still hand from 8.8 to 6.9 units deep as it staggered back; health 30 to 23.2, the torso 100 to 56 | measured |
+| stb7 | repo, `bHandsAtView=1`, `fStabReturnSeconds=0` | pulled out at 3 m/s | three blows stopped in the 22 ms after it came out ("no blow on ...: the blade's coming out of them"), then clear; health 14.5, one blow | measured |
 
-Not proven: how it looks in the headset (the stills at 14 s show the hand on the hilt at the body, the blade hidden in it); the pulses; a sword's longer blade; a match by keyword (the Knife matched by its id); a death or a ragdoll with the blade in; creatures; two hands on the hilt (`bTwoHandMelee`); the no-blow-on-the-way-out rule actually stopping a blow (in stb4 the blade was clear before the striker came back).
+Not proven: how it looks in the headset (the stills at 14 s show the hand on the hilt at the body, the blade hidden in it); the pulses; a sword's longer blade; a match by keyword (the Knife matched by its id); a death or a ragdoll with the blade in; creatures; two hands on the hilt (`bTwoHandMelee`).
 
 ### What you activate
 
