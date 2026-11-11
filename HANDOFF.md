@@ -1118,6 +1118,54 @@ To check the body is where the gun is drawn, `bLog`'s weapon frame line now has 
 So a gun pushes a light loose thing here. What the user pushed when it didn't move, and with which gun, would show what's
 different: a heavy thing, a thing the game keeps still until hit, or a gun the parts' shape misses.
 
+### The arms and weapon drawn with the world's depth (`[Stereo] bFirstPersonInWorld`, `fBorrowNearMetres`; off; play-test items 9 and 10)
+
+The user: the hands "always render 'in front'"; melee weapons and guns "render 'in front' of physics objects". Flat Fallout 4 draws the
+first person over everything so a gun never goes into a wall. `DrawWorld::Begin` (2318286, 0x1421f0ac0) shares out the depth range by a
+flag (2712889). Clear, the first-person pass gets 0 to 0.01 and the world 0.01 to 1. Set, both get 0 to 1, and the render (0x1421f3271)
+gives the first-person camera the world camera's frustum, near plane included. The constants were read from the exe: 0.01 at 4585284 and 1.0
+at 4585305; the first person's lower end (2712858) is zeroed memory, the world's upper end (4784623) 1.0. `Main::OnIdle` (2228974) sets the
+flag every frame by calling 2318348 at +0x448 with a value it reads from the player's behaviour graph (variable 0x11; the game's static
+list of graph variable names has `bRenderFirstPersonInWorld`, so that's its name, inferred). The hook checks the call and the setter's bytes
+and passes 1 when the setting is on. The log line "stereo: the game's first person in world" gives what Begin made of it:
+
+| Run | Setting | First person | World | The game's own value | Source |
+|---|---|---|---|---|---|
+| fpw0, fpw3, fpw5 | off | 0.0000 to 0.0100 | 0.0100 to 1.0000 | 0 | measured |
+| fpw1, fpw2, fpw4 | on | 0.0000 to 1.0000 | 0.0000 to 1.0000 | 0 | measured |
+
+`tools/t/wl.sh` walks the hunting rifle into a wall in Diamond City, on the repo's INI with `Physics.bEnabled=0 Physics.bGunStopsAtWalls=0`
+so nothing pushes it back:
+
+| Run | Setting | At the wall, both eyes | Source |
+|---|---|---|---|
+| fiw1 | on | the barrel and receiver hidden in the wall, cut at its face | measured |
+| fiw0 | off | the whole rifle and its scope drawn over the wall | measured |
+
+fiw1 had no scope: fiw4 and fiw5, on, log `CombatRifleSightsIron` on `P-Scope`, `additem`'s random mods. `shots/work/fpw.sh` lowers the
+hand into the street with the head looking down; the hand never came into view (the RA place is in the head's axes), but its stills show the
+left forearm and Pip-Boy against the body the same either way.
+
+Borrowing (`bBorrowRightEye`) found the left eye's first person by its depth under 0.01. With the setting on that's empty, so the hands
+and weapon were borrowed from the left eye like the world. On the user's INI (borrowing, `bBorrowEdgeZone`, DLSS), `Debug.bBorrowShowMask`:
+
+| Run | Setting | What | Result | Source |
+|---|---|---|---|---|
+| fib2 | on, as first built | the rifle in the open | rifle and hand borrowed; 87.7% of the right eye tinted | measured |
+| exf1 | on, as first built | `shots/work/exp.sh`, the Fat Man's explosion | in the right eye its light over the launcher's lower edge and a bright rim on its left edge, dark with borrowing off (exf2) | measured |
+| fib3 | on, `fBorrowNearMetres` 1.5 | the rifle in the open | rifle, hand and the ground near them drawn by the right eye; 67.8% tinted | measured |
+| fib3 | the same | at the wall | nothing borrowed: the wall is within 1.5 m | measured |
+| exf3 | on, `fBorrowNearMetres` 1.5 | the explosion | the right eye's launcher, hand and arm as the left eye's | measured |
+
+So now, with the setting on, whatever the left eye sees nearer than `fBorrowNearMetres` counts as the first person, the hands, the weapon
+and a wall close by alike. `armcut.py` counts for exf3 against exf2 (4, 131 and 80 at frames 2 to 4, against exf1's 292, 220 and 134) mostly
+measure the explosion: exf3's was brighter in both eyes. The right eye's world took 1.9 to 2.4 ms in fib0, fib2 and fib3; the fake headset is
+held up elsewhere, so what drawing more per eye costs isn't measured.
+
+Not tested: the headset; melee weapons (the same pass, so inferred to behave the same); DLSS's look of the hands, which now get real
+depth; the laser sight's depth test, which with the setting on reads every depth with the world's terms (`EyeDepth::firstInWorld`), a code
+change only. What's nearer the eye than `[Camera] fNearUnits` (3 units, 4 cm) is cut.
+
 ### Not fixed yet from the evening play test
 
 - **1c, the gun culled at the view's edge.** Neither 18:27 still shows a cull: the left eye's blade is cut by the lens about 400 px
@@ -1132,7 +1180,7 @@ different: a heavy thing, a thing the game keeps still until hit, or a gun the p
   away, as the rifle is. The right eye's frustum in the left eye would make it 15 or 85. Not reproduced on the fake headset (the
   Quest 2's frustum); a still from the headset at the moment it happens would show which edge and which eye.
 - **S, shadows changing with the right hand's line.** Parked by the user, who'll mark the stills.
-- **9/10, the hands and weapons drawn in front of the world and physics objects; 1a, stabbing.** Not started in this pass.
+- **1a, stabbing.** Not started in this pass.
 - **10b, guns pushing props:** not reproduced (above); the melee half is `bMeleeStopsAtWalls`.
 - **1b** wanted an answer only: the existing `[Hands] fMeleeGrip*` settings (not in the user's INI) and the adjust mode.
 - **8:** no action.
