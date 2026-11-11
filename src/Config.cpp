@@ -520,6 +520,8 @@ namespace ngvr
             s.grabCarryAbove = std::clamp(r.getFloat("Grab", "fCarryAboveUnits", s.grabCarryAbove), 0.0f, 100.0f);
             s.grabCarryMostChange = std::max(r.getFloat("Grab", "fCarryMostChange", s.grabCarryMostChange), 0.0f);
             s.grabPlayerSpeedSeconds = std::clamp(r.getFloat("Grab", "fPlayerSpeedSeconds", s.grabPlayerSpeedSeconds), 0.0f, 0.3f);
+            s.grabLead = r.getBool("Grab", "bLeadWithPlayer", s.grabLead);
+            s.grabLeadSpeedSeconds = std::clamp(r.getFloat("Grab", "fLeadSpeedSeconds", s.grabLeadSpeedSeconds), 0.0f, 0.3f);
             s.grabHeavySlows = r.getBool("Grab", "bHeavySlows", s.grabHeavySlows);
             s.grabSlowPerKg = std::max(r.getFloat("Grab", "fHeavySlowPercentPerKg", s.grabSlowPerKg), 0.0f);
             s.grabSlowExponent = std::clamp(r.getFloat("Grab", "fHeavySlowExponent", s.grabSlowExponent), 0.0f, 4.0f);
@@ -628,6 +630,7 @@ namespace ngvr
             s.grabHapticPerKg = std::max(r.getFloat("Grab", "fHapticPerKg", s.grabHapticPerKg), 0.0f);
             s.grabHapticExponent = std::clamp(r.getFloat("Grab", "fHapticMassExponent", s.grabHapticExponent), 0.0f, 4.0f);
             s.grabLog = r.getBool("Grab", "bLog", s.grabLog);
+            s.grabLogEvery = std::clamp(r.getInt("Grab", "iLogEveryFrames", s.grabLogEvery), 1, 1000);
             s.physicsLogForm = static_cast<std::uint32_t>(r.getInt("Physics", "iLogForm", static_cast<int>(s.physicsLogForm)));
             s.twoHand = r.getBool("Hands", "bTwoHand", s.twoHand);
             s.twoHandMelee = r.getBool("Hands", "bTwoHandMelee", s.twoHandMelee);

@@ -403,6 +403,8 @@ namespace ngvr
         float       grabCarryAbove = 12;          // units above the held thing's bounds that still count as resting on it
         float       grabCarryMostChange = 2000;   // units a second passed on in one frame, at most
         float       grabPlayerSpeedSeconds = 0;   // the player's speed is its average over this long; 0, the last frame
+        bool        grabLead = false;             // [Grab] bLeadWithPlayer: the player's own velocity on top of the drive's
+        float       grabLeadSpeedSeconds = 0.1f;  // [Grab] fLeadSpeedSeconds: that velocity's average over this long
         bool        grabHeavySlows = false;       // what's held slows the player, HIGGS's way
         float       grabSlowPerKg = 0.675f;       // percent of the player's speed for each kg
         float       grabSlowExponent = 1;         // the kg raised to this first
@@ -493,6 +495,7 @@ namespace ngvr
         bool        grabHapticByMass = false;     // the pick-up pulse from the mass, HIGGS's way
         float       grabHapticBase = 0.25f, grabHapticPerKg = 0.06f, grabHapticExponent = 0.6f;
         bool        grabLog = false;
+        int         grabLogEvery = 30;            // [Grab] iLogEveryFrames: the held thing's line every this many frames
         bool        twoHand = true;               // the left grip near the barrel holds a gun with both hands
         bool        twoHandMelee = false;         // and something swung, by its handle
         float       twoHandMeleeLeast = 5;        // [Hands] fTwoHandMeleeLeastUnits: the off hand takes hold no nearer the main hand than this

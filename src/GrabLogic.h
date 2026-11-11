@@ -486,6 +486,13 @@ namespace ngvr::grab
         return math::Add(a_base, math::Scale(beside, a_most / speed));
     }
 
+    // [Grab] bLeadWithPlayer: a_lead (the player's own velocity) on top of the servo's a_servo, that capped at a_most: the thing moves with the
+    // player in the physics step that moves the player, and toward the hand at no more than the top speed beside the player.
+    inline math::Vec3 LeadWith(const math::Vec3& a_servo, const math::Vec3& a_lead, float a_most)
+    {
+        return math::Add(a_lead, CapBeside(a_servo, {}, a_most));
+    }
+
     // [Grab] bCarryContents: whether a point rests on or in a box (a held thing's model bounds, a_lo to a_hi on its own axes, which are a_r's
     // columns, at a_t and scaled by a_s in the world): inside it, or no more than a_above straight above it, the world's up. HIGGS casts each
     // body's shape down onto the container (GetContainedRigidBodies); this is the cheaper test of the line from the point down a_above

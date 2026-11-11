@@ -1563,9 +1563,13 @@ namespace ngvr::grab
             const float share = held.pulling ? 1.0f : HeavyShare(MassOf(MotionOf(a_world, body)), s.grabLightKg, s.grabHeavyLeast);
             // bKeepUpWithPlayer: the top speed is how fast it goes beside the player, not over the ground. Not for a pull.
             const bool keepUp = s.grabKeepUp && !held.pulling && g_player.Known();
+            // bLeadWithPlayer: the player's own velocity on top, so it moves with the player in the step that moves the player, not a step
+            // behind; toward the hand at no more than the top speed beside the player, as bKeepUpWithPlayer has it.
+            const bool lead = s.grabLead && !held.pulling && g_player.Known();
             const float most = held.pulling ? held.pullSpeed * (arcing ? 2.0f : 1.0f) : s.grabMostSpeed * share * kHavokPerUnit;
-            auto v = Servo(centre, now, target, std::max(a_dt, 1e-3f), keepUp ? 1e9f : most);
-            if (keepUp) v.linear = CapBeside(v.linear, m::Scale(g_player.velocity, kHavokPerUnit), most);
+            auto v = Servo(centre, now, target, std::max(a_dt, 1e-3f), keepUp || lead ? 1e9f : most);
+            if (lead) v.linear = LeadWith(v.linear, m::Scale(g_player.track.Velocity(std::max(s.grabLeadSpeedSeconds, g_player.frame + 1e-5f)), kHavokPerUnit), most);
+            else if (keepUp) v.linear = CapBeside(v.linear, m::Scale(g_player.velocity, kHavokPerUnit), most);
             v.angular = m::Scale(v.angular, share);
             held.spin = v.angular;
             a_world->ActivateBody(IdOf(held.body));
@@ -1577,12 +1581,13 @@ namespace ngvr::grab
             held.drivenAt = a_now;
             if (s.grabLog) {
                 static int s_said = 0;
-                if (++s_said % 30 == 0) {
+                if (++s_said % s.grabLogEvery == 0) {
                     ModelBox model;
                     const bool modelSeen = BoxOf(ref.get(), model);
-                    REX::INFO("grab: hand {} wants ({:.1f} {:.1f} {:.1f}), body at ({:.1f} {:.1f} {:.1f}), {:.2f} units off at up to {:.0f} a second, ref at ({:.1f} {:.1f} {:.1f}){}{}", a_side,
+                    REX::INFO("grab: hand {} wants ({:.1f} {:.1f} {:.1f}), body at ({:.1f} {:.1f} {:.1f}), {:.2f} units off at up to {:.0f} a second, the player at {:.0f} a second, given {:.0f}, "
+                        "frame {:.1f} ms, ref at ({:.1f} {:.1f} {:.1f}){}{}", a_side,
                         wanted.t.x / kHavokPerUnit, wanted.t.y / kHavokPerUnit, wanted.t.z / kHavokPerUnit, now.t.x / kHavokPerUnit, now.t.y / kHavokPerUnit, now.t.z / kHavokPerUnit, distance,
-                        held.pulling ? held.pullSpeed / kHavokPerUnit : s.grabMostSpeed * share,
+                        held.pulling ? held.pullSpeed / kHavokPerUnit : s.grabMostSpeed * share, m::Length(g_player.velocity), m::Length(v.linear) / kHavokPerUnit, a_dt * 1000.0f,
                         ref->data.location.x, ref->data.location.y, ref->data.location.z,
                         held.hasLong ? std::format(", its long side {:.1f} degrees off the grip line", OffLine(m::Mul(now.r, held.longSide), m::Mul(InHavok(a_hand).r, GripLine(a_side, s.grabPresentTilt)))) : std::string{},
                         modelSeen ? std::format(", its bounds' middle at ({:.1f} {:.1f} {:.1f})", model.middle.x, model.middle.y, model.middle.z) : std::string{});

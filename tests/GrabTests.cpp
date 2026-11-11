@@ -417,6 +417,12 @@ namespace
         // Over the ground it would have been cut to 334; beside the player, 600 is cut to 300 + 334.
         CHECK(Near(CapBeside({ 900, 0, 0 }, { 300, 0, 0 }, 334), math::Vec3{ 634, 0, 0 }));
         CHECK(Near(CapBeside({ 0, 500, 0 }, {}, 100), math::Vec3{ 0, 100, 0 }));   // standing, as before
+        // bLeadWithPlayer: caught up, the player's velocity alone; behind after a long frame (ct28's still: 9 units at 6 ms is 1500 a
+        // second), the player's and 334 toward the hand; a sprint faster than the top speed still keeps the player's whole.
+        CHECK(Near(LeadWith({}, { 300, 0, 0 }, 334), math::Vec3{ 300, 0, 0 }));
+        CHECK(Near(LeadWith({ 1500, 0, 0 }, { 300, 0, 0 }, 334), math::Vec3{ 634, 0, 0 }));
+        CHECK(Near(LeadWith({ 0, 0, 0 }, { 500, 0, 0 }, 334), math::Vec3{ 500, 0, 0 }));
+        CHECK(Near(LeadWith({ -100, 0, 0 }, { 500, 0, 0 }, 334), math::Vec3{ 400, 0, 0 }));   // ahead of the hand: less than the player
 
         // A tray, 40 by 30 and 1 thick, level at (100, 0, 50).
         const math::Vec3 lo{ -20, -15, 0 }, hi{ 20, 15, 1 };
