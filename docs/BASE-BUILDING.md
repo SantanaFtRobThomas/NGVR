@@ -184,7 +184,7 @@ Three routes, with a recommendation:
 NGVR presents the controllers as a gamepad, so the game's workshop pad controls arrive already: A accepts, B cancels, and so on. Three things need more, all as settings:
 
 - **Rotating. Done (wq14 to wq20).** The game rotates on the pad's triggers, not its shoulder buttons. `WorkshopMenu`'s handler (re/text.asm 0x140b2c267 to 0x140b2c320) calls the rotate, 0x1403a1f80, with the direction and the event's value. That value is how far the trigger is pressed. The turn goes into 0x1430f6efc, which is added to the facing the solver gives, and it stays after the trigger is let go (wq17). With a full trigger every facing seen was a multiple of 5, which fits the value times `fItemRotationSpeed` (5) added each frame; that's inferred, not read. 0x1403a1a80 zeroes the angle (at 0x1403a1b6b), and the solver calls it at its start when 0x1430f6ee3 is set. What sets that flag hasn't been read. `bStickRotates` (default 0) turns the stick's x into those trigger values while something's held, so a stick pushed further rotates faster. It also stops the snap turn and smooth turn while it does. `bStickRotatesReversed` (default 0) swaps the direction. The shoulder buttons do nothing in workshop mode (wq14). Twisting the hand while holding the grip is still an idea.
-- **Distance.** The right stick up and down moves the object along the ray. What `fWorkshopForwardCastMaxXYBound` allows needs checking.
+- **Distance.** The right stick up and down moves the object along the ray. What `fWorkshopForwardCastMaxXYBound` allows needs checking. Done as `bStickPushPull` (wsk2), and on the moving stick with the pointing grip held as `bGripMoveStick` (below).
 - **Snap turn and locomotion.** Done for rotating: the stick doesn't turn the player while it's rotating something held, and turns them as ever with nothing held.
 
 The facing below is the item's angle z, the engine's heading, clockwise from north. Each tap was 0.1 s. wq15's 2 s holds looked like the right trigger turned clockwise, but the angle went round more than once between the half-second samples, so the short taps are the ones to read.
@@ -447,6 +447,35 @@ nudges moved it exactly.
 
 Not tried: the headset (where the default mount sits on a real hand, how the poke feels), left-handed (the mount mirrored onto the
 right hand), and the palette under the quick wheel when the two meet in front of you.
+
+### The pointing grip works the moving stick (`bGripMoveStick`, off): done (gms1, gms0)
+
+The user's ask (2026-11-11), as FO4VR has it: while placing, the primary hand's grip held stops walking and gives the left stick to what's
+held, up and down push it off and bring it near, left and right turn it, and the trigger places.
+
+- **Only while something's held to place**, not nudged and not in the game's move mode (`workshop::GripMoveStick`). The grip is the
+  pointing hand's (`sPointer`, or the primary trigger's hand with `sPointer=head`), and the pad doesn't get it then.
+- **The stick's two axes** go through `SplitStick` (the longer wins) into the same `SetStick` the turning stick uses with `bStickRotates`
+  and `bStickPushPull`, so the speeds are `fRotateSpeed` (or the game's triggers at 0) and `fPushPullSpeed`. Off the middle, it wins over
+  the turning stick. `bStickRotatesReversed` turns it the other way too.
+- **No walking** while the grip works it, nor till the stick's back near the middle (`StepStickKept`): a grip let go with the stick
+  still up doesn't walk you off.
+- **The trigger** (`bTriggerAccepts`): a pull begun with the grip working is a 0.12 s tap of A, so the game places on its release and
+  its move mode (A held 0.25 s) never starts. A pull begun without the grip is the hold of A as before.
+- With the user's INI the pointing grip is also `bStickBrowses`' grip, so while it's held both sticks work what's held.
+
+`shots/work/gms.sh`: a Wall held at 17.8 s (wsk.path), the user's settings, the right grip from 19 s; the left stick right 19.2 to
+21.2 s, up 21.5 to 22.5, down 23 to 23.5; the trigger with the grip at 24.5; the grip with the stick up at 27, let go at 28 with the stick
+still up, the stick back at 29; the stick up without the grip 30 to 31. The player's place by `player.getpos`.
+
+| Run | Setting | Turn and distance | The player (getpos x, y) | Trigger | Source |
+|---|---|---|---|---|---|
+| gms1 | `bGripMoveStick=1` | -179.6 degrees in 2.00 s (angle 0 to 180.4); hold distance 369 to 569 in 1.03 s, then 569 to 470 in 0.50 s | -80351.99, 89600.00 at 18.5, 23.8 and 29.5 s (grip let go with the stick up: still); -80114.60, 89836.40 at 31.5 after the stick up without the grip | "taps A, the grip held"; placed Wall at -80005 89927 7824, 477 from the player | measured |
+| gms0 | `bGripMoveStick=0`, the control | no turn, no push | -79727.02, 89232.72 by 23.8 s: walked on the stick | "presses A", "lets go of A" at 0.17 s; placed | measured |
+
+gms1's stills: the wall's wooden face at 18.5 s, its back and crossbars, further off, at 22.5, the view unmoved.
+
+Not tried: the headset.
 
 ### How big
 

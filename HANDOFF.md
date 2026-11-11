@@ -856,6 +856,17 @@ Points that weren't obvious:
 
 Not tried: the headset (the default mount on a real hand, how the poke feels), left-handed (the mount mirrored onto the right hand).
 
+### The pointing grip works the moving stick (`[Workshop] bGripMoveStick`, off; 2026-11-11)
+
+FO4VR's placing control: with something held to place, the pointing hand's grip held stops walking and gives the moving stick to it
+(left and right turn it, up and down push it off and bring it near, through the same `SetStick` as `bStickRotates` and
+`bStickPushPull`), and a trigger pull begun with it held is a 0.12 s tap of A, which places without starting the game's move mode.
+`docs/BASE-BUILDING.md` has gms1 and its control gms0. Points that weren't obvious:
+- **The trigger's latch** (`s_triggerTaps`, `Input.cpp`) is set at the pull's start and kept to its end, so letting the grip go mid-pull
+  doesn't turn the tap into a hold. It's cleared outside workshop mode, or a pull let go out there would leave the next one dead (by
+  reading: no run has left workshop mode and come back after a tap).
+- **The stick stays kept** from walking till it's back near the middle, as the turning stick is kept from the d-pad.
+
 ### HIGGS's pull time (`[Grab] bPullTimeByDistance`, off)
 
 The first of `docs/HIGGS.md`'s rows. A pull takes HIGGS's time for its distance, `fPullTimeA + fPullTimeB * e^(-fPullTimeC * metres)` (Hand::SetPulledDuration, constants 0.715619, -0.415619, 0.656256), instead of flying at `fPullMostUnitsPerSecond`: the top speed is the distance over that time, and an arc (`iPullMode=2`) is flown in it. Havok's metres are the distance, and the formula is in `src/HiggsLogic.h` (GPL-3.0-only, tested). With `bLog`, "grab: hand N pulls body B from D units, to take T s at up to S a second".

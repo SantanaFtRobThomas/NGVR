@@ -888,6 +888,7 @@ namespace ngvr::workshop
     bool StickBrowses() { return g_inMode && GetSettings().workshopStickBrowses; }
     void SetBrowseGripHeld(bool a_held) { g_browseGrip = a_held; }
     bool StickRotates() { return g_inMode && g_holding && GetSettings().workshopStickRotates && (!GetSettings().workshopStickBrowses || g_browseGrip); }
+    bool GripMoveStick() { return g_inMode && g_holding && GetSettings().workshopGripMoveStick && !g_nudging && !Adjusting(); }
 
     void SetMoveStick(float a_x, float a_y, bool a_up)
     {

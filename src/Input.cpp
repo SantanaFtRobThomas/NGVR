@@ -135,6 +135,19 @@ namespace ngvr
             const bool blocked = hands::Adjusting();
             // [Workshop] bTriggerAccepts: in workshop mode the pointing hand's trigger is the pad's A, the workshop's Accept.
             const int acceptHand = s.workshopTriggerAccepts && workshop::InMode() ? (s.workshopPointerHand >= 0 ? s.workshopPointerHand : s.controlHand[0]) : -1;
+            // [Workshop] bGripMoveStick: with something held to place, the pointing hand's grip held gives the moving stick to what's held, as
+            // FO4VR's grip and stick do (below), and the grip isn't the pad's then. A trigger pull begun while it does is a tap of A, so it
+            // places at once and never starts the game's move mode.
+            const int pointing = s.workshopPointerHand >= 0 ? s.workshopPointerHand : s.controlHand[0];
+            const bool gripWorks = workshop::GripMoveStick() && (a_f.hand[pointing].buttons & kGrip) != 0;
+            static bool s_gripSaid = false;
+            if (gripWorks != s_gripSaid) {
+                REX::INFO("input: workshop mode: the grip {} the moving stick", gripWorks ? "gives what's held" : "gives you back");
+                s_gripSaid = gripWorks;
+            }
+            static bool s_triggerWas = false, s_triggerTaps = false;
+            static auto s_tapUntil = std::chrono::steady_clock::time_point{};
+            if (acceptHand < 0) s_triggerWas = s_triggerTaps = false;   // a pull let go outside workshop mode isn't still under way in it
             // Each control from the hand it's on now ([Hands] bLeftHanded and its own switch, Config.cpp's Placed). With [Input]
             // bSendActions, in play it goes to the game as its action (Actions.cpp), and the pad doesn't press it.
             for (int i = 0; i < 12; ++i) {
@@ -148,10 +161,21 @@ namespace ngvr
                 if (hand == off && c.bit == kTrigger && reload::OwnsOffTrigger()) held = false;
                 if (hand == s.gunHand && c.bit == kGrip && hands::GunGripTaken()) held = false;   // [Hands] bOffHandCarries: the carry's
                 if (hand == s.gunHand && c.bit == kGrip && s_thumbGrip) held = false;   // [Reload] bHammerFlick: the hammer's
+                if (gripWorks && c.bit == kGrip && hand == pointing) held = false;   // [Workshop] bGripMoveStick's
                 const bool accepts = c.bit == kTrigger && hand == acceptHand;
                 const auto bit = accepts ? std::uint32_t{ kBtnA } : PadFor(s.map[i], i);
                 if (bit == 0x20000 && swungNoTrigger) held = false;
                 if (accepts) {
+                    // bGripMoveStick: a pull that began with the grip working the stick taps A as it starts, and holds nothing.
+                    if (held && !s_triggerWas) {
+                        s_triggerTaps = gripWorks;
+                        if (s_triggerTaps) {
+                            s_tapUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(120);
+                            REX::INFO("input: workshop mode: the trigger taps A, the grip held");
+                        }
+                    }
+                    s_triggerWas = held;
+                    if (s_triggerTaps) held = false;
                     static bool s_said = false;
                     if (held != s_said) { REX::INFO("input: workshop mode: the trigger {} A", held ? "presses" : "lets go of"); s_said = held; }
                 }
@@ -163,7 +187,6 @@ namespace ngvr
             // lower what's held (WorkshopMenu's stick handler, re/text.asm 0x140b2deee: +0x41B, set while LShoulder is held).
             bool raising = false;
             if (s.workshopOffGripRaises && workshop::Adjusting()) {
-                const int pointing = s.workshopPointerHand >= 0 ? s.workshopPointerHand : s.controlHand[0];
                 const bool grip = (a_f.hand[1 - pointing].buttons & kGrip) != 0;
                 static bool s_said = false;
                 if (grip != s_said) { REX::INFO("input: workshop move mode: the other grip {} LB", grip ? "presses" : "lets go of"); s_said = grip; }
@@ -186,7 +209,7 @@ namespace ngvr
                 static auto s_placeUntil = std::chrono::steady_clock::time_point{};
                 const auto now = std::chrono::steady_clock::now();
                 if (!blocked && workshop::TakePlace()) s_placeUntil = now + std::chrono::milliseconds(120);
-                if (!blocked && now < s_placeUntil) press(kBtnA);
+                if (!blocked && (now < s_placeUntil || now < s_tapUntil)) press(kBtnA);   // and bGripMoveStick's trigger
             }
             if (blocked) {
                 workshop::SetStick(0, 0);
@@ -207,6 +230,18 @@ namespace ngvr
             // The sticks by what each is for ([Input] sLeftStick, sRightStick).
             const auto move = input::StickWith(a_f, input::StickRole::Move);
             float moveX = AfterDeadzone(move.x), moveY = AfterDeadzone(move.y);
+            // [Workshop] bGripMoveStick: while the grip gives it what's held, the moving stick turns it across and pushes it off or brings it
+            // near up and down, the longer axis winning, as the turning stick does with bStickRotates; you don't walk then, nor till the
+            // stick's back near the middle (a grip let go with the stick still over mustn't walk you off).
+            float gripTurn = 0, gripPush = 0;
+            static bool s_moveKept = false;
+            const bool moveKept = workshop::StepStickKept(s_moveKept, gripWorks, move.x, move.y, s.flickThreshold * 0.5f);
+            if (gripWorks) {
+                const auto split = workshop::SplitStick(moveX * (s.workshopStickRotatesReversed ? -1.0f : 1.0f), moveY, true);
+                gripTurn = split.turn;
+                gripPush = split.push;
+            }
+            if (moveKept) moveX = moveY = 0;
             if ((moveX != 0 || moveY != 0) && !workshop::Adjusting()) TurnMoveStick(a_f, moveX, moveY);   // the game's move mode takes it as it is
             pad.sThumbLX = ToAxis(moveX); pad.sThumbLY = ToAxis(moveY);
             // [Workshop] fMoveSpeed: in the game's move mode the left stick goes to Workshop.cpp, which moves what's held at that speed, and
@@ -325,6 +360,18 @@ namespace ngvr
                     else if (split.turn < 0) pad.bLeftTrigger = std::max(pad.bLeftTrigger, amount);
                 }
                 pad.sThumbRX = 0;
+            }
+            // bGripMoveStick's moving stick, over the turning stick's while it's off the middle.
+            if (gripTurn != 0 || gripPush != 0) {
+                workPush = gripPush;
+                workTurn = 0;
+                if (workshop::TurnsByStep()) {
+                    workTurn = gripTurn;
+                } else if (gripTurn != 0) {
+                    const auto amount = static_cast<std::uint8_t>(std::clamp(std::abs(gripTurn), 0.0f, 1.0f) * 255.0f);
+                    if (gripTurn > 0) pad.bRightTrigger = std::max(pad.bRightTrigger, amount);
+                    else pad.bLeftTrigger = std::max(pad.bLeftTrigger, amount);
+                }
             }
             workshop::SetStick(workTurn, workPush);
             return pad;
