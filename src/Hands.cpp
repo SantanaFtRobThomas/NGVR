@@ -1959,9 +1959,12 @@ namespace ngvr::hands
             const bool settingsLaser = s.laserHideWeaponSettings && menu::IsOpen() && !quick;
             const bool hide = StepLaserHide(s_laserHide, panelLaser || quickLaser || settingsLaser, 3) && held && weaponNode;
             if (s_hidNode && (!hide || s_hidNode.get() != weaponNode)) {
-                s_hidNode->SetAppCulled(false);
+                // Shown again only while it's drawn and the node's still this skeleton's: the game culls the node itself while the weapon's
+                // put away, and shows it again on the draw, so a weapon put away while hidden is left to the game.
+                const bool show = drawn && s_hidNode.get() == weaponNode;
+                if (show) s_hidNode->SetAppCulled(false);
                 s_hidNode.reset();
-                REX::INFO("hands: the weapon back in the hand");
+                REX::INFO("hands: the weapon back in the hand{}", show ? "" : ": left culled, put away or another skeleton");
             }
             if (hide && !s_hidNode && !weaponNode->GetAppCulled()) {   // one the game has culled already is left to the game
                 weaponNode->SetAppCulled(true);
