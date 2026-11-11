@@ -176,9 +176,11 @@ float4 PSMain(VSOut i) : SV_Target
     if (colour.a > 0) c = dot(c, float3(0.2126, 0.7152, 0.0722)) * colour.rgb;   // a tint: its brightness in this colour
     if (opts.x > 0.5) c = EncodeSrgb(c);
     // opts.y: 0 opaque, 1 straight alpha, 2 premultiplied (the colour already carries its alpha, as ImGui's picture over a clear target
-    // does), so the alpha multiplier scales the colour too.
-    if (opts.y > 1.5) c *= opts.z;
-    return float4(c, (opts.y > 0.5 ? t.a : 1) * opts.z);
+    // does), so the alpha multiplier scales the colour too; 3 keyed: straight alpha that's solid wherever the source isn't black, for a
+    // target cleared to black whose alpha the game leaves at 0 (ExamineMenu's model in render target 25).
+    if (opts.y > 1.5 && opts.y < 2.5) c *= opts.z;
+    const float a = opts.y > 2.5 ? saturate(max(t.r, max(t.g, t.b)) * 255) : opts.y > 0.5 ? t.a : 1;
+    return float4(c, a * opts.z);
 }
 )";
         ID3D11VertexShader* g_vs = nullptr;
@@ -320,6 +322,7 @@ float4 PSMain(VSOut i) : SV_Target
             ID3D11Texture2D* dst = nullptr;
             bool srgb = false, clear = false, blend = false;
             bool premultiplied = false;       // with blend: the source's colour already carries its alpha
+            bool keyed = false;               // with blend: solid wherever the source isn't black, its own alpha unread
             const float* rect = nullptr;
             const float* srcRect = nullptr;
             const float (*corners)[4] = nullptr;   // a quad in clip space, rather than the fullscreen triangle
@@ -368,6 +371,12 @@ float4 PSMain(VSOut i) : SV_Target
     bool DrawSharpened(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, float a_amount)
     {
         Job j; j.src = a_src; j.dst = a_dst; j.srgb = true; j.sharpen = a_amount;
+        return Run(a_ctx, j);
+    }
+
+    bool DrawKeyed(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, const float* a_rect, const float* a_srcRect)
+    {
+        Job j; j.src = a_src; j.dst = a_dst; j.rect = a_rect; j.srcRect = a_srcRect; j.blend = true; j.keyed = true;
         return Run(a_ctx, j);
     }
 
@@ -420,7 +429,7 @@ float4 PSMain(VSOut i) : SV_Target
         // Draw.
         D3D11_MAPPED_SUBRESOURCE m{};
         if (SUCCEEDED(a_ctx->Map(g_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
-            float params[60]{ a_srgbEncode ? 1.0f : 0.0f, a_blend ? (a_job.premultiplied ? 2.0f : 1.0f) : 0.0f, a_job.alpha, a_job.sharpen, 0, 0, 1, 1 };
+            float params[60]{ a_srgbEncode ? 1.0f : 0.0f, a_blend ? (a_job.keyed ? 3.0f : a_job.premultiplied ? 2.0f : 1.0f) : 0.0f, a_job.alpha, a_job.sharpen, 0, 0, 1, 1 };
             if (a_job.corners) std::memcpy(params + 8, a_job.corners, 16 * sizeof(float));
             if (a_job.colour) std::memcpy(params + 24, a_job.colour, 4 * sizeof(float));
             else if (a_job.tint) std::memcpy(params + 24, a_job.tint, 4 * sizeof(float));

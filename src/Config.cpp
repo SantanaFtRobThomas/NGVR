@@ -763,6 +763,8 @@ namespace ngvr
             s.modelLayerMenus = stringList(r.getString("UI", "sModelLayerMenus", ""));
             s.modelLayer = r.getInt("UI", "iModelLayer", s.modelLayer);
             floatsInto(r.getString("UI", "sModelLayerRegion", "0.167,0.765,0.665,0.101"), s.modelLayerRegion, 4);
+            s.inspectLayerMenus = stringList(r.getString("UI", "sInspectLayerMenus", ""));
+            s.inspectLayer = r.getInt("UI", "iInspectLayer", s.inspectLayer);
             s.consoleFromScreen = r.getBool("UI", "bConsoleFromScreen", s.consoleFromScreen);
             floatsInto(r.getString("UI", "sConsoleRegion", "0,0.58,1,0.42"), s.consoleRegion, 4);
             floatsInto(r.getString("Scope", "sNightVisionLook", "0,2.5,1.1,0.8,0.3,1,0.3"), s.scopeNightVisionLook, 7);

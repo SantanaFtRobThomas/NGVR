@@ -2120,6 +2120,17 @@ namespace ngvr
                             auto* layer = (s.menuOnly && !whole && rd && s.menuLayer >= 0 && s.menuLayer < 101) ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[s.menuLayer].texture) : nullptr;
                             ID3D11Texture2D* eyes[2]{ g_eyeTex[0], g_eyeTex[1] };
                             ConsoleOver(bb, layer);
+                            // [UI] sInspectLayerMenus: the item a menu shows turning, as the weapons bench's ExamineMenu does, drawn into
+                            // iInspectLayer across the whole target, which is stretched over the whole layer, as the flat screen has it (run
+                            // wbt2's rt25 and present.bmp). Its alpha is 0 there, so it goes over where it isn't black. Onto the menus' layer
+                            // as the panel takes it (wbw2: onto the HUD layer's copy, it never reached the panel).
+                            if (layer && s.inspectLayer >= 0 && s.inspectLayer < 101 && s.inspectLayer != s.menuLayer && ModelMenuOpen(s.inspectLayerMenus)) {
+                                if (auto* item = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[s.inspectLayer].texture)) {
+                                    const bool drawn = blit::DrawKeyed(g_context, item, layer);
+                                    static bool s_said = false;
+                                    if (!s_said) { s_said = true; REX::INFO("stereo: the inspected item from render target {} over the menus' layer {} for the panel{}, [UI] sInspectLayerMenus", s.inspectLayer, s.menuLayer, drawn ? "" : ": not drawn"); }
+                                }
+                            }
                             if (layer) DrawPanel(layer, eyes, false, true);
                             else {
                                 g_context->CopyResource(g_eye, bb);
