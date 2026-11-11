@@ -1915,7 +1915,7 @@ namespace ngvr::hands
                     REX::INFO("hands: left-handed: the weapon's node put {:.1f} units from the left hand and {:.1f} from the right; the frame {:.1f} from the gun",
                         m::Length(m::Sub(weaponAt.t, gunHandAt.t)), m::Length(m::Sub(weaponAt.t, rightHand.t)), m::Length(m::Sub(weaponAt.t, gunHeld.t)));
             }
-        } else if (g_holdForShot && !leftGun && bones.weapon >= 0) {
+        } else if (g_holdForShot && gun && !leftGun && bones.weapon >= 0) {
             // [Reload] bHammerHoldStill: the gun where the kept hold has it in the hand, at the controller, not where the fire animation has
             // moved it in the hand: the hand's put from the same hold, so without this the gun would go where the hand would have.
             PutLocal(tree, bones.weapon, g_animWeapon);

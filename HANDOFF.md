@@ -1008,8 +1008,9 @@ INI, a shot at 16 s:
 | rvt2 | 1 | 0.00 throughout; the kept state never ended (fixed in rvt4) | measured |
 | rvt4 | 1 | 0.00 throughout; "going back over to the animation's" at 1.20 s, 0.00 apart | measured |
 
-The stills agree: rvt3's hand is higher on the grip 0.66 s after the shot than before it; rvt2's is unchanged. Each run's revolver
-had different mods, as `additem` rolls them. The user's INI has it on (63a704c).
+The stills agree, cropped at full size around the grip (flip00 at the shot, flip05 0.66 s after): in rvt3 the forearm has come up
+over the back of the gun; rvt2's two crops match but for the hammer, down after the shot. Each run's revolver had different mods,
+as `additem` rolls them. The user's INI has it on (63a704c).
 
 
 ### Push and pull with the line pointed down (`[Workshop] bPushAlongGround`, off)
