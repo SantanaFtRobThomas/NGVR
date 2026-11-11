@@ -432,6 +432,8 @@ namespace ngvr
             s.reloadHandOnBolt = r.getBool("Reload", "bHandOnBolt", s.reloadHandOnBolt);
             s.reloadBoltGrabAtHandle = r.getBool("Reload", "bBoltGrabAtHandle", s.reloadBoltGrabAtHandle);
             s.reloadHammerThumbStill = r.getBool("Reload", "bHammerThumbStill", s.reloadHammerThumbStill);
+            s.reloadHammerHoldStill = r.getBool("Reload", "bHammerHoldStill", s.reloadHammerHoldStill);
+            s.reloadHammerHoldStillSeconds = std::clamp(r.getFloat("Reload", "fHammerHoldStillSeconds", s.reloadHammerHoldStillSeconds), 0.0f, 10.0f);
             s.reloadWorkBolt = r.getBool("Reload", "bWorkBolt", s.reloadWorkBolt);
             s.reloadBoltReachCm = std::max(0.0f, r.getFloat("Reload", "fBoltReachCm", s.reloadBoltReachCm));
             s.reloadOffTriggerWorks = r.getBool("Reload", "bOffTriggerWorks", s.reloadOffTriggerWorks);

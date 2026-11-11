@@ -406,7 +406,20 @@ int main()
         Xform edge;
         edge.t = { 15, 0, 0 };
         CHECK(Near(NearHold(edge, kept, 15, 0, 0.011f).t, edge.t) && Near(kept.hold.t, edge.t));   // at the limit still counts
-        CHECK(Near(NearHold(far, kept, 0, 0.2f, 0.011f).t, far.t) && !kept.have);   // off
+        CHECK(Near(NearHold(far, kept, 0, 0.2f, 0.011f).t, far.t) && Near(kept.hold.t, far.t));   // off: the live one, kept for a_keep
+        // a_keep, as after a shot (rvt1: the Pipe Revolver's hold 3.2 units off for 0.7 s): the hold before it, then back over with the ease.
+        KeptHold shot;
+        CHECK(Near(NearHold(near, shot, 0, 0.2f, 0.011f).t, near.t));   // off, nothing kept yet
+        CHECK(Near(NearHold(back, shot, 0, 0.2f, 0.011f, true).t, near.t));
+        CHECK(Near(NearHold(back, shot, 0, 0.2f, 0.011f, true).t, near.t));
+        const Xform after = NearHold(back, shot, 0, 0.2f, 0.011f);
+        CHECK(after.t.x > near.t.x && after.t.x < near.t.x + 0.1f);
+        for (int i = 0; i < 17; ++i) NearHold(back, shot, 0, 0.2f, 0.011f);
+        CHECK(Near(NearHold(back, shot, 0, 0.2f, 0.011f).t, back.t));
+        CHECK(Near(NearHold(far, shot, 0, 0.2f, 0.011f).t, far.t));   // off again once over: the live one at once
+        KeptHold none;
+        CHECK(Near(NearHold(back, none, 0, 0.2f, 0.011f, true).t, back.t));   // nothing kept: the live one
+        CHECK(Near(NearHold(back, kept, 15, 0.2f, 0.011f, true).t, kept.hold.t));   // on with fGunHoldMostUnits too
     }
     {   // [Hands] bOffHandCarries: the gun hand's grip lets go of a gun both hands hold, the other carries it; back at the grip it's taken again
         Carry c;

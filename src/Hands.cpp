@@ -163,6 +163,8 @@ namespace ngvr::hands
         KeptHold g_keptHold;                    // [Hands] fGunHoldMostUnits: the last near hold
         float    g_holdLive = 0, g_holdUsed = 0; // [Debug] iTraceAfterPause: how far the animation's hold and the one used are from the hand
         bool  g_wroteWeapon = false;
+        bool  g_holdForShot = false;   // [Reload] bHammerHoldStill: the hold kept for a shot, or going back over from it to the animation's
+        bool  g_wroteForShot = false;  // the weapon's node was last written for that, not for the left hand or a ride
         bool g_leftWrote = false;
         std::atomic<int> g_dampLogStart{ 0 };      // [Debug] bLogHandDamping: frames to log the drawn right hand for, set when its controller jumps
         m::Vec3           g_gunPush{};             // under g_gripMutex: how far a wall has the gun back, in the game's axes
@@ -1197,12 +1199,23 @@ namespace ngvr::hands
             RE::NiAVObject* const inHand = node && !node->children.empty() ? node->children[0].get() : nullptr;
             static RE::NiAVObject* s_keptFor = nullptr;
             if (inHand != s_keptFor) { s_keptFor = inHand; g_keptHold = {}; }
-            if (!g_wroteWeapon || apart(now, g_weaponWrote) > 1e-4f) {
+            // Kept for a shot, it's looked at each frame: the animation may have come back to the very hold written, which would read as nothing new.
+            if (!g_wroteWeapon || g_wroteForShot || apart(now, g_weaponWrote) > 1e-4f) {
                 static auto s_lastHold = std::chrono::steady_clock::now();
                 const auto nowHold = std::chrono::steady_clock::now();
                 const float holdDt = std::min(std::chrono::duration<float>(nowHold - s_lastHold).count(), 0.1f);   // a pause isn't time going over
                 s_lastHold = nowHold;
-                g_animWeapon = NearHold(now, g_keptHold, s.gunHoldMost, s.gunHoldEaseSeconds, holdDt);
+                // [Reload] bHammerHoldStill: the hold before the shot while the fire animation thumbs the hammer back.
+                const bool keep = s.reloadHammerHoldStill && reload::SinceHammerFell() < s.reloadHammerHoldStillSeconds;
+                static bool s_keptSaid = false;
+                if (keep != s_keptSaid && s.reloadLog) {
+                    REX::INFO("hands: the gun's hold {}, {:.2f} units from the animation's", keep ? "kept as before the shot" : "going back over to the animation's",
+                        m::Length(m::Sub(g_keptHold.hold.t, now.t)));
+                    s_keptSaid = keep;
+                }
+                g_animWeapon = NearHold(now, g_keptHold, s.gunHoldMost, s.gunHoldEaseSeconds, holdDt, keep);
+                if (keep) g_holdForShot = true;
+                else if (g_keptHold.over >= 1 || (s.gunHoldMost > 0 && m::Length(now.t) > s.gunHoldMost)) g_holdForShot = false;   // over, or a far hold's
                 g_holdLive = m::Length(now.t);
                 g_holdUsed = m::Length(g_animWeapon.t);
             }
@@ -1884,6 +1897,7 @@ namespace ngvr::hands
         // Left-handed: the weapon's node, a child of the right hand bone, moved to the gun in the left. From where the right hand was put,
         // not where the bones last were, which the update below hasn't made yet; the right hand where it is, if it wasn't put.
         g_wroteWeapon = false;
+        g_wroteForShot = false;
         // The ride over, the node goes back to the animation's place on the hand, in case the animation doesn't write it every frame:
         // what was written for the ride would otherwise be taken for the animation's from the next frame.
         static bool s_rodeRightWas = false;
@@ -1901,8 +1915,31 @@ namespace ngvr::hands
                     REX::INFO("hands: left-handed: the weapon's node put {:.1f} units from the left hand and {:.1f} from the right; the frame {:.1f} from the gun",
                         m::Length(m::Sub(weaponAt.t, gunHandAt.t)), m::Length(m::Sub(weaponAt.t, rightHand.t)), m::Length(m::Sub(weaponAt.t, gunHeld.t)));
             }
+        } else if (g_holdForShot && !leftGun && bones.weapon >= 0) {
+            // [Reload] bHammerHoldStill: the gun where the kept hold has it in the hand, at the controller, not where the fire animation has
+            // moved it in the hand: the hand's put from the same hold, so without this the gun would go where the hand would have.
+            PutLocal(tree, bones.weapon, g_animWeapon);
+            g_weaponWrote = g_animWeapon;
+            g_wroteWeapon = true;
+            g_wroteForShot = true;
         }
         fp->UpdateDownwardPass(data, 0);
+        // [Reload] bLog with bHammers: for 2 s after a hammer falls, the gun hand as drawn against the gun as drawn, from how it sat at the
+        // shot, each 0.1 s, on or off bHammerHoldStill: whether the hand moves along the handle.
+        if (s.reloadLog && gun && weaponNode && bones.arm[gunSide].hand >= 0) {
+            static float s_lastSince = 1e9f, s_said = 0;
+            static Xform s_atShot;
+            const float since = reload::SinceHammerFell();
+            const Xform handInGun = Compose(Inverse(ToXform(weaponNode->world)), WorldOf(tree, bones.arm[gunSide].hand));
+            if (since < s_lastSince) { s_atShot = handInGun; s_said = since; }
+            else if (since < 2.0f && since - s_said >= 0.1f) {
+                s_said = since;
+                const m::Vec3 moved = m::Sub(handInGun.t, s_atShot.t);
+                REX::INFO("hands: {:.2f} s after the hammer fell, the gun hand as drawn {:.2f} units from its place on the gun at the shot ({:.2f} {:.2f} {:.2f}){}", since,
+                    m::Length(moved), moved.x, moved.y, moved.z, g_holdForShot ? ", the hold kept" : "");
+            }
+            s_lastSince = since;
+        }
         // [Reload] bLog with bWorkLever: through the stroke, the gun hand as drawn against the gun as drawn, from how it sat with the lever
         // home, and the gun against the other hand, which mustn't move as the gun hand does (bHandOnLever).
         if (s.reloadLog && s.reloadWorkLever && gun && weaponNode && bones.arm[gunSide].hand >= 0 && bones.arm[offSide].hand >= 0) {

@@ -41,6 +41,7 @@ namespace ngvr::reload
         // thumb asked for by Input, for the next Update.
         std::atomic<std::int64_t> g_hammerThumbableAt{ 0 };
         std::atomic<std::int64_t> g_hammerDownAt{ 0 };   // HammerDownByHand
+        std::atomic<std::int64_t> g_hammerFellAt{ 0 };   // SinceHammerFell
         std::atomic<bool> g_hammerThumbAsked{ false };
         std::int64_t NowMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
         Lever g_lever;                                  // [Reload] bWorkLever: the wrist's stroke
@@ -1119,6 +1120,7 @@ namespace ngvr::reload
     bool WithholdsTrigger() { return g_withholdTrigger; }
     bool HammerThumbable() { const auto at = g_hammerThumbableAt.load(); return at != 0 && NowMs() - at < 200; }
     bool HammerDownByHand() { const auto at = g_hammerDownAt.load(); return at != 0 && NowMs() - at < 200; }
+    float SinceHammerFell() { const auto at = g_hammerFellAt.load(); return at != 0 ? static_cast<float>(NowMs() - at) / 1000.0f : 1e9f; }
     void ThumbHammerAsked() { g_hammerThumbAsked = true; }
 
     bool OwnsOffHand() { return g_owns; }
@@ -1414,6 +1416,7 @@ namespace ngvr::reload
             // bHammers: a shot, fewer loaded with it shut, lets the hammer fall. setCount's changes aren't shots: they set g_said too.
             if (g_hammerGun && count < g_said && g_breechState.phase == BreechPhase::Closed) {
                 HammerFell(g_hammer);
+                g_hammerFellAt = NowMs();
                 ++g_hammerShots;
                 if (s.reloadLog) REX::INFO("reload: the hammer down, from {} to {}: shot {}", g_said, count, g_hammerShots);
             }

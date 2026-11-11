@@ -42,6 +42,8 @@ namespace ngvr::reload
     bool HammerThumbable();
     // [Reload] bHammers: a listed gun's hammer is down, to be cocked by hand. Lapses if Update hasn't said so lately. Any thread.
     bool HammerDownByHand();
+    // [Reload] bHammerHoldStill: seconds since a shot last let a listed gun's hammer fall; very many if none has. Any thread.
+    float SinceHammerFell();
     // [Reload] bHammerFlick: the gun hand's thumb flicked the hammer back; the next Update cocks it. Any thread.
     void ThumbHammerAsked();
 

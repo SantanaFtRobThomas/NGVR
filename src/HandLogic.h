@@ -465,14 +465,20 @@ namespace ngvr::hands
         float over = 1;   // how far over to the animation's, 1 when there
         bool  have = false;
     };
-    inline Xform NearHold(const Xform& a_live, KeptHold& a_kept, float a_mostUnits, float a_easeSeconds, float a_dt)
+    // a_keep ([Reload] bHammerHoldStill, after a shot) passes over the live hold as a far one is, whatever a_mostUnits; with a_mostUnits off,
+    // the live one is still kept for it, and the going back over to the animation's eases as it does here.
+    inline Xform NearHold(const Xform& a_live, KeptHold& a_kept, float a_mostUnits, float a_easeSeconds, float a_dt, bool a_keep = false)
     {
-        if (a_mostUnits <= 0) { a_kept = {}; return a_live; }
-        if (math::Length(a_live.t) > a_mostUnits) {
+        if (a_keep || (a_mostUnits > 0 && math::Length(a_live.t) > a_mostUnits)) {
             if (!a_kept.have) return a_live;
             a_kept.from = a_kept.hold;
             a_kept.over = 0;
             return a_kept.hold;
+        }
+        if (a_mostUnits <= 0 && a_kept.over >= 1) {
+            a_kept.hold = a_kept.from = a_live;
+            a_kept.have = true;
+            return a_live;
         }
         a_kept.over = a_easeSeconds > 1e-4f ? std::min(1.0f, a_kept.over + std::max(a_dt, 0.0f) / a_easeSeconds) : 1.0f;
         const float t = a_kept.over;
