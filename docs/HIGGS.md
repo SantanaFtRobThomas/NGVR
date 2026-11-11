@@ -24,7 +24,7 @@ The user's decision on row 1 (2026-11-10): follow HIGGS, a constraint for actors
 | 14, follow-up: the step from the frame's real length, not whole ms | `[Game] bPhysicsStepFractional`, `fPhysicsStepFractionalWithinMs` | 074081c | frac1, frac0 |
 | 4, thrown things make a noise by their mass; the game stores the event, no NPC seen reacting yet | `[Grab] bThrownNoise`, `fNoiseLeastSpeed`, `fNoiseSilentKg`, `fNoiseNormalKg`, `fNoiseLoudKg`, `fLandChange`, `fLandWatchSeconds`, `fLandEverySeconds` | a000da2 | land1, lnd1, lnd0 |
 | 4, and they break: themselves, and what they land on if no lighter | `[Grab] bThrownBreaks`, `fBreakLeastSpeed`, `fBreakDamage`, `fBreakSelfDamage` | efa9e87 | brk2, brk3, brk0 |
-| 16, the weapon's own shape: a convex hull round each of its meshes by the game's Havok builder, ROCK's way, since the held weapon has no collision shape to copy | `[Physics] bWeaponShape`, `iWeaponShapeMostParts`, `fWeaponShapeLeastUnits`, `fWeaponShapeRadiusUnits` | | wsh5, wsh6, wsh4, wsh0 |
+| 16, the weapon's own shape: a convex hull round each of its meshes by the game's Havok builder, ROCK's way, since the held weapon has no collision shape to copy | `[Physics] bWeaponShape`, `iWeaponShapeMostParts`, `fWeaponShapeLeastUnits`, `fWeaponShapeRadiusUnits` | bdabaec | wsh5, wsh6, wsh4, wsh0 |
 
 ## What decides most of it
 
