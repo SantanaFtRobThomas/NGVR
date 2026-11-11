@@ -5,6 +5,7 @@
 #include "MathLogic.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -70,6 +71,31 @@ namespace ngvr::ui
             const std::string_view n{ name };
             if (!n.empty() && !NameInList(a_worldMenus, n)) return true;
         }
+        return false;
+    }
+
+    // A menu on the game's stack, its name and its flags (UI_MENU_FLAGS).
+    struct MenuUp
+    {
+        std::string_view name;
+        std::uint32_t    flags = 0;
+    };
+
+    // The flags of a menu that takes input: kPausesGame, kUsesCursor, kUsesMenuContext and kModal.
+    inline constexpr std::uint32_t kInputMenuFlags = 0x1 | 0x4 | 0x8 | 0x10;
+
+    // A menu that isn't one of a_worldMenus needs the panel, unless a_onlyInput and it takes no input: a notice, a fader, a mod's HUD
+    // piece, which then stay on the overlay with the HUD.
+    inline bool MenuNeedsPanel(const MenuUp& a_menu, std::string_view a_worldMenus, bool a_onlyInput)
+    {
+        if (a_menu.name.empty() || NameInList(a_worldMenus, a_menu.name)) return false;
+        return !a_onlyInput || (a_menu.flags & kInputMenuFlags) != 0;
+    }
+
+    inline bool NeedsPanel(const std::vector<MenuUp>& a_menus, std::string_view a_worldMenus, bool a_onlyInput)
+    {
+        for (const auto& m : a_menus)
+            if (MenuNeedsPanel(m, a_worldMenus, a_onlyInput)) return true;
         return false;
     }
 

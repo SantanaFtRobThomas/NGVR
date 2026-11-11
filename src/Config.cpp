@@ -844,6 +844,7 @@ namespace ngvr
             s.workshopPaletteHapticSeconds = std::clamp(r.getFloat("Workshop", "fPaletteHapticSeconds", s.workshopPaletteHapticSeconds), 0.0f, 0.5f);
             s.workshopPaletteHapticStrength = std::clamp(r.getFloat("Workshop", "fPaletteHapticStrength", s.workshopPaletteHapticStrength), 0.0f, 1.0f);
             s.noBackdropMenus = r.getString("UI", "sNoBackdropMenus", s.noBackdropMenus);
+            s.panelOnlyForInput = r.getBool("UI", "bPanelOnlyForInput", s.panelOnlyForInput);
             s.wholePictureMenus = r.getString("UI", "sWholePictureMenus", s.wholePictureMenus);
             s.gameSettings = r.getString("Game", "sGameSettings", s.gameSettings);
             s.positionalTracking = r.getBool("Camera", "bPositionalTracking", s.positionalTracking);

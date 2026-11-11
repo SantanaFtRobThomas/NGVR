@@ -3,6 +3,9 @@
 // game's mouse cursor and clicks it through the window's own messages, so it works every menu, and any UI mod's.
 #include "Headset.h"
 #include "MathLogic.h"
+#include "UiLogic.h"
+
+#include <vector>
 
 struct ID3D11DeviceContext;
 struct ID3D11Texture2D;
@@ -26,4 +29,6 @@ namespace ngvr::panel
     bool Up();   // a panel is showing
     bool LaserShows();   // the laser is drawn this frame (any thread: read as Up is)
     bool HoldsPlayer();   // a panel is showing a menu you stop for, not one that keeps the world in view such as a conversation
+    // The game's menu stack, each menu's name and flags, for ui::NeedsPanel. The names live as long as their menus.
+    std::vector<ui::MenuUp> MenusUp();
 }

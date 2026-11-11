@@ -1858,14 +1858,12 @@ namespace ngvr
         // ---- the flat panel: what the game draws flat, floating ahead of the eyes ----------------------------------
         ID3D11Texture2D* g_panelEye[2]{};   // the eyes on frames with no world of their own: black, with the panel
 
-        // The game's menu stack holds a menu that doesn't leave the world on show ([UI] sWorldMenus).
+        // The game's menu stack holds a menu that doesn't leave the world on show ([UI] sWorldMenus, bPanelOnlyForInput).
         bool MenuNeedsPanel()
         {
             auto* uiSingleton = RE::UI::GetSingleton();
             if (!uiSingleton) return false;
-            std::vector<std::string_view> names;
-            for (const auto& m : uiSingleton->menuStack) { if (m) names.emplace_back(m->menuName.c_str()); }
-            return ui::NeedsPanel(names, GetSettings().worldMenus);
+            return ui::NeedsPanel(panel::MenusUp(), GetSettings().worldMenus, GetSettings().panelOnlyForInput);
         }
 
         // [UI] sWholePictureMenus: a menu is up that the game draws straight into its picture, not into the UI's layer

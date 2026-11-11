@@ -52,6 +52,19 @@ int main()
     CHECK(!ui::NeedsPanel(std::vector<std::string_view>{ "HUDMenu", "FaderMenu" }, world));
     CHECK(ui::NeedsPanel(std::vector<std::string_view>{ "HUDMenu", "PauseMenu", "ButtonBarMenu" }, world));
     CHECK(!ui::NeedsPanel(std::vector<std::string_view>{ "" }, world));
+    {   // By flags (bPanelOnlyForInput): the flags logged for each (panel: ... flags).
+        using M = std::vector<ui::MenuUp>;
+        const ui::MenuUp hud{ "HUDMenu", 0x80c840 }, pause{ "PauseMenu", 0x1 }, pipboy{ "PipboyMenu", 0xa4a145 }, loading{ "LoadingMenu", 0x8ac1 };
+        const ui::MenuUp notice{ "SomeModNotice", 0x840 }, dialogue{ "DialogueMenu", 0x8 }, modal{ "MessageBoxMenu", 0x10 }, cursor{ "ExamineMenu", 0x4 };
+        CHECK(!ui::NeedsPanel(M{ hud }, world, true));
+        CHECK(ui::NeedsPanel(M{ hud, pause }, world, true));
+        CHECK(ui::NeedsPanel(M{ hud, pipboy }, world, true) && ui::NeedsPanel(M{ loading }, world, true));
+        CHECK(ui::NeedsPanel(M{ dialogue }, world, true) && ui::NeedsPanel(M{ modal }, world, true) && ui::NeedsPanel(M{ cursor }, world, true));
+        CHECK(!ui::NeedsPanel(M{ hud, notice }, world, true));    // no input: stays with the HUD
+        CHECK(ui::NeedsPanel(M{ hud, notice }, world, false));    // the old way: anything unlisted
+        CHECK(!ui::NeedsPanel(M{ { "PauseMenu", 0x1 } }, "PauseMenu", true));   // a listed one never
+        CHECK(!ui::NeedsPanel(M{ { "", 0x1 } }, world, true));
+    }
     std::puts("UiTests: ok");
     {   // The panel in the room: upright, ahead, at the head's height, whatever the head's pitch.
         const math::Vec3 head{ 0.1f, 1.5f, 0.2f };

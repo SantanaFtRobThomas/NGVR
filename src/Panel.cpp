@@ -8,6 +8,8 @@
 #include "UiLogic.h"
 #include "UiSize.h"
 
+#include <set>
+
 #include "Scaleform/G/GFx_Viewport.h"
 
 #include <deque>
@@ -460,6 +462,14 @@ namespace ngvr::panel
             }
         }
 
+        // A menu the panel leaves alone because it takes no input ([UI] bPanelOnlyForInput), once a name: where it went.
+        if (s.panelOnlyForInput && g_updates % 30 == 0) {
+            static std::set<std::string> s_said;
+            for (const auto& m : MenusUp()) {
+                if (m.name.empty() || ui::NameInList(s.worldMenus, m.name) || ui::MenuNeedsPanel(m, s.worldMenus, true)) continue;
+                if (s_said.emplace(m.name).second) REX::INFO("panel: '{}' (flags {:#x}) takes no input, so it stays on the overlay with the HUD", m.name, m.flags);
+            }
+        }
         // The Pip-Boy: its screen on the panel, or on the wrist with the laser reading from it. Only while it's the menu in use:
         // with the pause menu over it, say, that menu has the panel and the laser.
         g_screen = a_screen ? *a_screen : Screen{};
@@ -468,7 +478,7 @@ namespace ngvr::panel
             if (auto* ui = RE::UI::GetSingleton()) { for (const auto& m : ui->menuStack) { if (m) stack.emplace_back(m->menuName.c_str()); } }
             if (g_screen.tex && !ui::OnTopOfStack(stack, "PipboyMenu", s.pipboyPassive)) g_screen = {};
             // A backdrop if anything's up that doesn't have to keep the world in view.
-            g_backdrop = ui::NeedsPanel(stack, s.worldMenus + "," + s.noBackdropMenus);
+            g_backdrop = ui::NeedsPanel(MenusUp(), s.worldMenus + "," + s.noBackdropMenus, s.panelOnlyForInput);
         }
         // The Pip-Boy blurs the world by an image-space modifier of its own, not the menu blur: triggered by name as it opens and when its
         // shader comes back (re/text.asm 0x140b519b0 and 0x140b5209d, with the string the static initialiser at 0x140131210 gives
@@ -771,5 +781,14 @@ namespace ngvr::panel
     bool MouseMode() { return g_mouseMode; }
     bool Up() { return g_up; }
     bool LaserShows() { return g_laserShows; }
+    std::vector<ui::MenuUp> MenusUp()
+    {
+        std::vector<ui::MenuUp> out;
+        if (auto* ui = RE::UI::GetSingleton())
+            for (const auto& m : ui->menuStack)
+                if (m) out.push_back({ m->menuName.c_str(), static_cast<std::uint32_t>(m->menuFlags.underlying()) });
+        return out;
+    }
+
     bool HoldsPlayer() { return g_up && g_backdrop; }
 }
