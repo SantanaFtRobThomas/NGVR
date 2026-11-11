@@ -113,6 +113,7 @@ namespace ngvr::panel
         ui::ClickHold  g_hold;
         bool           g_clickDown = false;
         std::atomic<int> g_clickHand{ -1 };
+        std::atomic<int> g_stickHand{ -1 };   // [Laser] bHandStickSteps
         std::atomic<bool> g_mouseMode{ false };
         std::uint64_t  g_updates = 0;
         // The Pip-Boy's screen with mipmaps, made once a frame for both eyes: at [Pipboy] fScreenScale=2 it's drawn at about half its size.
@@ -204,10 +205,10 @@ namespace ngvr::panel
             const auto now = std::chrono::steady_clock::now();
             std::erase_if(g_taps, [&](const Tap& a_tap) { if (now < a_tap.until) return false; PostKey(a_tap.vk, false); return true; });
             auto tap = [&](int a_vk) { PostKey(a_vk, true); g_taps.push_back({ a_vk, now + std::chrono::milliseconds(s.laserTapMs) }); };
-            const auto l = input::StickWith(a_frame, input::StickRole::Move);   // the moving stick steps, the turning one scrolls
+            const auto l = input::MenuStickWith(a_frame, input::StickRole::Move);   // the moving stick steps, the turning one scrolls
             if (const int x = ui::StepFromStick(g_stepX, l.x, a_seconds); x != 0) { tap(x > 0 ? VK_RIGHT : VK_LEFT); stepped = true; }
             if (const int y = ui::StepFromStick(g_stepY, l.y, a_seconds); y != 0) { tap(y > 0 ? VK_UP : VK_DOWN); stepped = true; }
-            if (const int w = ui::StepFromStick(g_stepWheel, input::StickWith(a_frame, input::StickRole::Turn).y, a_seconds); w != 0) {
+            if (const int w = ui::StepFromStick(g_stepWheel, input::MenuStickWith(a_frame, input::StickRole::Turn).y, a_seconds); w != 0) {
                 PostMouseFlags(RI_MOUSE_WHEEL, static_cast<USHORT>(static_cast<SHORT>(w > 0 ? WHEEL_DELTA : -WHEEL_DELTA)));
                 stepped = true;
             }
@@ -541,6 +542,7 @@ namespace ngvr::panel
             }
             if (wasDown) { PostMouseFlags(RI_MOUSE_LEFT_BUTTON_UP); g_clickDown = false; }
             g_clickHand = -1;
+            g_stickHand = -1;
             g_haveCursor = false;
             g_movieDown = false;
             if (g_mouseMode) { REX::INFO("panel: mouse mode off"); ReleaseKeys(); }
@@ -587,6 +589,8 @@ namespace ngvr::panel
         g_hit = ui::HitPanel(g_laserFrom, dir, g_wrist ? g_wristPose : g_pose);
         g_laserTo = math::Add(g_laserFrom, math::Scale(dir, g_hit.hit ? g_hit.distance : s.laserMissLength));
         g_laserShows = true;
+        // [Laser] bHandStickSteps: a menu that takes input is up (its flags), not one the panel shows only because it isn't a world menu.
+        g_stickHand = s.laserStickSteps && ui::NeedsPanel(MenusUp(), s.worldMenus, true) ? hand : -1;
         // Where the window's cursor goes: under the laser, except that on the Pip-Boy's screen it goes where the game has that screen.
         float cursorU = g_hit.u, cursorV = g_hit.v;
         float su = 0, sv = 0;
@@ -778,6 +782,7 @@ namespace ngvr::panel
     }
 
     int ClickHand() { return g_clickHand; }
+    int StickHand() { return g_stickHand; }
     bool MouseMode() { return g_mouseMode; }
     bool Up() { return g_up; }
     bool LaserShows() { return g_laserShows; }

@@ -35,6 +35,11 @@ int main()
         held = 0;
         CHECK(HeldFor(held, true, kDt, 0.0f));
     }
+    {   // bHandStickSteps: the laser's hand steps, the other turns; no laser, no hand
+        CHECK(MenuStickHand(StickRole::Move, 1) == 1 && MenuStickHand(StickRole::Turn, 1) == 0);
+        CHECK(MenuStickHand(StickRole::Move, 0) == 0 && MenuStickHand(StickRole::Turn, 0) == 1);
+        CHECK(MenuStickHand(StickRole::Move, -1) == -1 && MenuStickHand(StickRole::None, 1) == -1);
+    }
     {   // the left 0.1 s before the right, held 2 s, the right let go 0.3 s before the left: nothing reaches the game
         Sticks s;
         int passed[2]{};

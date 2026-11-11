@@ -241,7 +241,14 @@ namespace ngvr
                 s_alone[k] = alone;
             }
             // The sticks by what each is for ([Input] sLeftStick, sRightStick).
-            const auto move = input::StickWith(a_f, input::StickRole::Move);
+            // [Laser] bHandStickSteps: in a menu the laser works, the laser hand's stick is the pad's left stick, which steps the menu.
+            const bool laserSticks = panel::StickHand() >= 0;
+            static bool s_laserSticksSaid = false;
+            if (laserSticks != s_laserSticksSaid) {
+                REX::INFO("input: {}", laserSticks ? "the laser's hand has the stick that steps the menu (bHandStickSteps)" : "the sticks are back to sLeftStick and sRightStick");
+                s_laserSticksSaid = laserSticks;
+            }
+            const auto move = input::MenuStickWith(a_f, input::StickRole::Move);
             float moveX = AfterDeadzone(move.x), moveY = AfterDeadzone(move.y);
             // [Workshop] bGripMoveStick: while the grip gives it what's held, the moving stick turns it across and pushes it off or brings it
             // near up and down, the longer axis winning, as the turning stick does with bStickRotates; you don't walk then, nor till the
@@ -255,7 +262,8 @@ namespace ngvr
                 gripPush = split.push;
             }
             if (moveKept) moveX = moveY = 0;
-            if ((moveX != 0 || moveY != 0) && !workshop::Adjusting()) TurnMoveStick(a_f, moveX, moveY);   // the game's move mode takes it as it is
+            // The game's move mode takes it as it is, and a menu's step isn't a way through the world.
+            if ((moveX != 0 || moveY != 0) && !workshop::Adjusting() && !laserSticks) TurnMoveStick(a_f, moveX, moveY);
             pad.sThumbLX = ToAxis(moveX); pad.sThumbLY = ToAxis(moveY);
             // [Workshop] fMoveSpeed: in the game's move mode the left stick goes to Workshop.cpp, which moves what's held at that speed, and
             // not to the game, whose own step is 10 units a frame.
@@ -265,7 +273,7 @@ namespace ngvr
             } else {
                 workshop::SetMoveStick(0, 0, false);
             }
-            const auto turn = input::StickWith(a_f, input::StickRole::Turn);
+            const auto turn = input::MenuStickWith(a_f, input::StickRole::Turn);
             // In play a flick of the turning stick up or down is a button, held while it is; in a menu that pauses the game its y is the
             // pad's, to scroll.
             auto* const ui = RE::UI::GetSingleton();
@@ -482,6 +490,13 @@ namespace ngvr
     }
 
     bool input::HammerHasGunGrip() { return g_hammerGunGrip; }
+
+    input::Axes input::MenuStickWith(const Frame& a_f, StickRole a_role)
+    {
+        const int hand = input::MenuStickHand(a_role, panel::StickHand());
+        if (hand < 0) return StickWith(a_f, a_role);
+        return { std::clamp(a_f.hand[hand].stickX, -1.0f, 1.0f), std::clamp(a_f.hand[hand].stickY, -1.0f, 1.0f) };
+    }
 
     input::Axes input::StickWith(const Frame& a_f, StickRole a_role)
     {

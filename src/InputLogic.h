@@ -104,6 +104,14 @@ namespace ngvr::input
         return a_down && a_held >= a_hold - 1e-5f;
     }
 
+    // [Laser] bHandStickSteps: the hand whose stick does a_role while the laser on a_laserHand works a menu: the laser's moves (it steps
+    // the menu, as the pad's left stick), the other turns (the pad's right stick). -1 when there's no such hand (a_laserHand -1, or None).
+    inline int MenuStickHand(StickRole a_role, int a_laserHand)
+    {
+        if (a_laserHand < 0 || a_laserHand > 1 || a_role == StickRole::None) return -1;
+        return a_role == StickRole::Move ? a_laserHand : 1 - a_laserHand;
+    }
+
     // A pad button by its name in the INI (lower case): its XInput bit, or for the triggers NGVR's own tags 0x10000 (LT) and 0x20000 (RT),
     // which aren't XInput bits; 0 for anything else, None included.
     inline std::uint32_t PadBitOf(std::string_view a_name)

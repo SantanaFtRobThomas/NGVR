@@ -24,6 +24,8 @@ namespace ngvr::panel
     bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_flat, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame, bool a_clear, bool a_blend);
     // The hand whose trigger is a click right now, or -1: that trigger shouldn't also reach the game as the pad's.
     int ClickHand();
+    // [Laser] bHandStickSteps: the laser's hand while it works a menu that takes input, whose stick then steps that menu; -1 otherwise.
+    int StickHand();
     // The panel is up and the laser is working it: the game should be in its mouse mode, with no gamepad connected.
     bool MouseMode();
     bool Up();   // a panel is showing
