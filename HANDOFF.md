@@ -977,9 +977,10 @@ Each is a setting with the old behaviour as its default; the runs are in `shots/
 
 Points that weren't obvious:
 - **Every panel in the user's 18:50 session was for a menu that takes input** (ContainerMenu, ExamineMenu, MessageBoxMenu,
-  PipboyMenu, PauseMenu, Console), so `bPanelOnlyForInput` doesn't stop those. Not so for ExamineMenu until 2026-11-12: its flags
-  (0x80ca540) had none of the four, and the benches' menu stayed on the overlay (mfr6; fixed, "The frame round other menus" above); it stops the kind that needed a hand-made
-  `sWorldMenus` entry, as PromptMenu did. `fMenuBackdrop=0` is what takes the dark away from the rest.
+  PipboyMenu, PauseMenu, Console), so `bPanelOnlyForInput` doesn't stop those; it stops the kind that needed a hand-made
+  `sWorldMenus` entry, as PromptMenu did. `fMenuBackdrop=0` is what takes the dark away from the rest. ExamineMenu was wrongly in that
+  list until 2026-11-12: its flags (0x80ca540) had none of the four, and the benches' menu stayed on the overlay (mfr6; fixed in
+  4492290, "The frame round other menus" above).
 - **The map is dragged only on a PC's platform.** With `bPadAndLaser` the pad stays connected, the map's drag does nothing and the
   release places a custom marker (pdg0, pdg4). The map page has no name of its own: it's `Menu_mc.instance105`, a `Pipboy_MapPage`
   (pdg2's `sDumpMenus=PipboyMenu`), hence the `*` step. On the map page the pad reads as unplugged, so the triggers don't change
@@ -1316,8 +1317,15 @@ headset.
   with the blade inside the left eye's view, don't. The rows kept (edb5's log): 987 to 1306 of 1307 for the hand alone at rest, 197 to
   1306 and the whole height with the blade raised. Its cost: 2.7 points of the right eye borrowed in that pose.
 
-  Not checked: the headset, a gun, a two-handed hold, the left hand's weapon. The box is measured on the bone `Weapon` and placed by the
-  node `WEAPON`, taken to be one node since the game's strings ignore case; the stills agree.
+  A gun, the same six poses with the Hunting Rifle (4F46A, its default short barrel and stock), `edr1` on and `edr0` off: the box is
+  5 by 36 by 12 units, from 3,697 points of 14 meshes, and the strip is kept from row 740 at 12 s, where the bare hand at rest had 987.
+  Pixels differing by more than 40, stills 0 to 6: left eye 2,980 to 3,053, right eye 2,726 to 3,946 (2,471 to 3,704 of them from
+  column 815), the dummies moving, so no still changed; the rifle stays low and in the left eye's view in these poses. Borrowed at 12 s:
+  72.6% on against 76.9% off, so with a gun out the fix costs 4.3 points of the right eye for nothing in these poses (measured).
+
+  Not checked: the headset, a two-handed hold (no fake left hand on the foregrip), a long rifle raised past the edge, the left hand's
+  weapon. The box is measured on the bone `Weapon` and placed by the node `WEAPON`, taken to be one node since the game's strings ignore
+  case; the stills agree.
 - **S, shadows changing with the right hand's line.** Parked by the user, who'll mark the stills.
 - **1a, stabbing.** Built 2026-11-12, `[Melee] bStab`: see "Stabbing" above.
 - **10b, guns pushing props:** not reproduced (above); the melee half is `bMeleeStopsAtWalls`.
