@@ -208,6 +208,132 @@ So the right trigger, and stick right, turn the item anticlockwise seen from abo
 - Outlines are the first thing to check on real objects with the z-prepass off, since the highlight relies on depth tests that have just changed.
 - Sim Settlements 2 is item 35 on `/home/callum/fo4-vr-plus/WISHLIST.md`. It builds through Papyrus and its own framework, so `bNoObjectLimit` should reach it, but nothing here's been tried with it.
 
+## The off-hand palette and nudge mode (plan, 2026-11-11)
+
+The user, 2026-11-11, for workshop mode: a menu that's always open round the off hand, switching place in red, coarse or fine
+turning, snap, and nudge mode; and a nudge mode in which a selected object stays lit, a PALM-style menu shows, an XYZ marker shows which
+way each nudge goes (relative to the player, the object or the world), the nudge's size can be set, a press moves it by that much, and it
+can be dropped to the floor. Nothing below is built or run.
+
+### What's there already
+
+- **Every switch the palette names.** The quick menu's Workshop section (`Quick.cpp` `kSwitches`, each through `ApplySetting`) has
+  Place in red (`bPlaceInRed`), Grid snap, Object snap, Ground snap, Outlines and Fine turning (`bRotateFine`). Nudge mode would be one
+  more.
+- **Fine turning works only with `fRotateSpeed` above 0.** It picks between NGVR's two speeds (`fRotateSpeed`, `fRotateFineSpeed`).
+  The game's own turn, on the triggers, has no fine speed. So the palette's button should turn NGVR's turning on with it, or show that
+  it does nothing.
+- **"Snap" is three settings**: object, ground and grid. Object snap is the one that pulls pieces together, so it would be the palette's
+  Snap; the button list is a setting, so the others can go on too.
+- **Where a held thing goes (read, the solver at 0x14037ed46 to 0x14037ee1c):** `lookPos` plus `lookDir` times the hold distance
+  (0x1430f76e4), plus two offsets along two more axes (0x1430f76e0, 0x1430f76e8). Then the ground drop (2195553) and the snap search may
+  move it. NGVR's hook on ContextData's constructor (`Workshop.cpp` `HookedContext`, 17 callers) already writes `lookPos` and `lookDir` in
+  workshop mode. So a point NGVR writes there moves the held thing one for one, before the drop and the snap.
+- **Selecting.** With nothing held, a placed thing pointed at is outlined with Select, Store and Scrap (`wsp4`), and Select (A) picks it
+  up. Inferred, not read: that a thing picked up goes through the same solver as a new one.
+- **Drawing in the world.** `ui::BeamCorners` and `blit::DrawSolid` draw the laser: a beam facing the eye, in a colour, in each eye, over
+  the world. `hands::TrackFromWorld` turns a world point into the room's, as `[HandHud]`'s `sOn=target` does.
+- **The trigger as A** (`bTriggerAccepts`, `Input.cpp`) holds A for as long as the trigger's held. Held past 0.25 s with an item in hand,
+  that's the game's move mode, not a build.
+
+### 1. The palette on the off hand
+
+A small panel, up for as long as workshop mode is, mounted on the off hand as the HandHud pieces are and facing the head. Its buttons come
+from a setting (`[Workshop] sPaletteButtons`, say `bPlaceInRed,bRotateFine,bObjectSnap,Nudge`), each lit while it's on.
+
+- **A second surface in `Menu.cpp`.** Today there's one menu at a time (`g_open`: the settings or the wheel). It's placed once when it
+  opens, hit-tested as one quad and drawn only while open. The palette needs:
+  - ImGui to run while any surface is up.
+  - Its own region of the picture. The wheel takes the 900-pixel square of the 1100 by 900 picture; the 200 by 900 strip beside it holds a
+    column of four or five buttons, or `menuPixelsWide` grows (read at the start).
+  - Its own pose each frame from the off hand's, through a mount offset as `[HandHud]`'s `sMount`.
+  - Its own quad in `Draw`.
+  - Not to set `hands::Adjusting()`, which gives the game an idle pad for as long as the wheel's open.
+- **Where it sits.** `[HandHud.Workshop*]` already puts the workshop's item card, row and hints on the left hand. The palette has to sit
+  clear of them, along the forearm or on the hand's far side.
+- **How a button's pressed: a choice.**
+  - **Poke, recommended.** A point at the pointing hand's tip (along the laser's line, or the drawn forefinger's tip) crossing the
+    panel inside a button presses it once, with a tick, and has to leave before it presses again. One test; nothing else changes. The
+    trigger stays the workshop's Accept and the held thing goes on following the hand.
+  - **Laser.** The pointing hand's ray on the palette, the trigger to press. Two things to settle: `Input.cpp` mustn't press A from the
+    trigger while the ray's on the palette. And the ContextData hook has to keep the ray it had before the palette, or the held thing
+    swings in to the off hand a few decimetres away.
+  - `[Workshop] sPalettePress=poke|laser`, poke by default.
+
+### 2. Nudge mode
+
+**(A) The game's held state with the ray frozen. Recommended.** With nudge mode on, the trigger on a placed thing selects it as the game
+does (Select, A). The game holds it and outlines it green or red, and places it later with its own code: the wire's end, the navmesh,
+`OnWorkshopObjectMoved`, and B's put-back. When it's picked up, NGVR keeps the ray it was picked up along. From then on the hook writes that
+ray, not the hand's, with the nudges so far added to `lookPos`. So the thing stays put while the hand and head move, and each nudge moves it
+by exactly that much:
+
+| Frame | x | y | z |
+|---|---|---|---|
+| World | the world's x | the world's y | up |
+| Player | right of the player's heading | the heading | up |
+| Object | the held thing's own x | its own y | up |
+
+The object's facing is the solver's angle plus the turn at 0x1430f6efc. Its z is kept as up: the game turns things about up only.
+
+What it costs:
+- **Object snap and ground snap off while nudging,** or the next frame drops or snaps it back. NGVR turns them off at selection and puts
+  the user's values back at Place or Cancel: the game settings, not the INI.
+- **The game's pick and prompts freeze too,** as they use the same ray. Nothing needs them while something's held.
+- **Things that clamp up or cast forward** (`clampUp`, `forwardCast` in `PlacementItemData`: things hung on walls) go through the solver's
+  forward cast, which may not follow `lookPos` one for one. That needs reading before nudging them is promised.
+- **Selection has to be a tap,** or A has to be sent as a short pulse on the press. A trigger held past 0.25 s with something held falls
+  into the game's move mode.
+
+**(B) Moving the placed thing directly.** No pick-up: NGVR selects a placed reference, lights it, moves it with SetPosition, updates its
+3D, and drops it with a cast of its own. It's simpler to picture and would work on things the game won't pick up. But it goes round the
+workshop's bookkeeping: a wire's end, the navmesh cut, the workshop scripts' moved event. And `Highlight.cpp` stands down while the
+workshop lights things, so (B) needs a highlight of its own. The run that decides between them: a generator wired to a light, the light
+nudged. Does the wire follow?
+
+**Drop to floor.** Under (A), ground snap on for one solver frame. The solver drops the thing (2195553), NGVR reads where it went, adds the
+difference to the frozen `lookPos`, and turns ground snap off again. No new address. Calling 2195553 directly is the other way; its
+arguments need reading first.
+
+**The nudge wheel.** A quick-menu section (`quick::Add`), opened by itself when something's selected, beside it or by the off hand.
+- **Its controls.** Six directions on the ring (+X, -X, +Y, -Y, +Z, -Z), coloured to match the axes. Then Step, a cycle through
+  `[Workshop] sNudgeSteps` (say `1,5,10,25,50` units; a unit is 1.43 cm). Then Frame (World, Player, Object), Drop to floor and Place,
+  with Cancel in the middle. That's 10 round a ring of 8, so Drop and Place would go on a second page or an inner ring.
+- **It has to stay up until Place or Cancel.** Today it closes on right B, its stick click, any game menu, and a choice with
+  `bCloseOnSelect`.
+- **Place can't be the trigger's A.** While the wheel's open the game gets an idle pad. So the wheel's Place either calls the game's own
+  place, PlaceCurrentReference (0x140398cb0, still to read in full), or closes the wheel and sends one A.
+- **A cheaper way to aim nudges:** the stick, each push one step, x and y in the frame, the grip with the stick for z. The wheel then keeps
+  only Step, Frame, Drop, Place and Cancel.
+
+**The axes.** Three beams from the held thing's origin along the frame's axes (`ui::BeamCorners`, `blit::DrawSolid`, the origin through
+`hands::TrackFromWorld`), 0.25 m long: red x, green y, blue z, as the wheel's buttons. Drawn over the world, as the laser is. Letters at
+their ends can come later.
+
+### The settings it would add
+
+All in `[Workshop]`, each documented:
+- **The palette:** `bPalette`, `sPaletteButtons`, `sPalettePress`, its mount and width.
+- **Nudging:** `sNudgeSteps`, `sNudgeFrame` (World by default), `bNudgeStopsSnaps` (on), `fNudgeAxisMetres`.
+- **The wheel's Nudge section:** goes in `sWorkshopSections`.
+
+### Runs to prove it (fake headset, with the slot)
+
+1. A on a placed wall: the held state (`CurrentPlacementItemData`'s `isSet`, the solver running for it).
+2. The ray frozen and the hand swung 50 degrees: the thing doesn't move.
+3. +X by 10 in each frame: the measured move against the predicted.
+4. Drop to floor from 100 units up.
+5. Place: the placed event and the new position. Cancel: the old one.
+6. The wire test, under (A), and under (B) if it's built.
+7. A 0.4 s trigger on a held thing: does it fall into the move mode?
+8. The palette: a poke on each button flips its setting (the log) and doesn't move what's held.
+
+### How big
+
+- **The palette is the most work,** because `Menu.cpp` assumes one menu.
+- **Nudging under (A) is moderate:** most of it rides on hooks that are in already.
+- **The wheel's section and the axes are small.**
+
 ## Licences
 
 RobCo PALM is GPL-3.0, so it can be read and ported with attribution, though there's little to port. Place in Red VR and Place Everywhere: no licence checked, so no code from them. The switches they offer are ideas, not code, and every address above was found in the flat game independently.
@@ -224,6 +350,8 @@ Each is small enough to test by itself with the fake-input harness.
 6. The wheel. Done for what exists: entering, leaving, grid snap, outlines (wq1).
 7. Rotation on the stick, keeping it from turning the player: done (wq14 to wq20). Distance on the stick is left.
 8. The user's check in the headset, then Sim Settlements 2.
+9. The off-hand palette, by poke (above, 2026-11-11). Test: each button flips its setting and leaves what's held alone.
+10. Nudge mode by the frozen ray, then its wheel and the axes. Tests: the runs listed above.
 
 Steps 1 to 5 can reach a working setup, driven by the INI, before the wheel exists. That's useful in itself, since it's already what FO4VR offers.
 
