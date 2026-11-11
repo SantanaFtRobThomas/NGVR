@@ -13,6 +13,10 @@ namespace ngvr::physics
     // Each frame, on the game's update thread.
     void Update();
 
+    // [Physics] bLog: each hand's body against where the hand is drawn, every 30th frame. Called once the headset has placed the camera,
+    // when hands::WorldHand gives where the arms are drawn whatever bHandsAtView is.
+    void LogHandsAgainstDrawn();
+
     // [Physics] bLog: every trigger volume's event, and what the scripts are told entered and left, logged; and bHandsSetOffTraps's check of the
     // game's trigger code. At GameDataReady, with the settings read.
     void InstallHooks();

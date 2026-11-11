@@ -293,6 +293,7 @@ namespace ngvr
                     g_headsetRootKnown = true;
                 }
             }
+            physics::LogHandsAgainstDrawn();
         }
 
         void HookedUpdate(RE::PlayerCamera* a_cam) { (*g_updateHook)(a_cam); ++g_viaVft; AfterUpdate(a_cam); }

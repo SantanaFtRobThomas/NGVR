@@ -411,6 +411,34 @@ namespace ngvr::physics
         g_loading = false;
     }
 
+    void LogHandsAgainstDrawn()
+    {
+        const auto& s = GetSettings();
+        if (!s.physicsEnabled || !s.physicsHands || !s.physicsLog) return;
+        static int s_frame = 0;
+        if (s_frame++ % 30 != 0) return;
+        std::scoped_lock lock(g_mutex);
+        auto* const world = g_world.get();
+        auto* const me = RE::PlayerCharacter::GetSingleton();
+        if (g_loading || !world || !me || world != WorldOfPlayer()) return;
+        static m::Vec3 s_playerWas{};
+        static auto s_was = std::chrono::steady_clock::now();
+        const auto now = std::chrono::steady_clock::now();
+        const m::Vec3 player{ me->data.location.x, me->data.location.y, me->data.location.z };
+        const float seconds = std::chrono::duration<float>(now - s_was).count();
+        const float speed = seconds > 0 ? std::hypot(player.x - s_playerWas.x, player.y - s_playerWas.y) / seconds : 0;
+        s_playerWas = player;
+        s_was = now;
+        for (int i = kLeftHand; i <= kRightHand; ++i) {
+            hands::Xform drawn;
+            if (!g_body[i].Valid() || !StillOurs(world, g_body[i]) || !hands::WorldHand(i, drawn)) continue;
+            const auto& t = BodyOf(world, g_body[i].id)->m_transform;
+            const m::Vec3 off = m::Sub(m::Scale({ t.m_translation[0], t.m_translation[1], t.m_translation[2] }, 1.0f / kHavokPerUnit), drawn.t);
+            REX::INFO("physics: hand {}'s body {:.1f} units across and {:.1f} up from where the hand's drawn; the player at {:.0f} units a second", i,
+                std::hypot(off.x, off.y), off.z, speed);
+        }
+    }
+
     void Update()
     {
         const auto& s = GetSettings();
