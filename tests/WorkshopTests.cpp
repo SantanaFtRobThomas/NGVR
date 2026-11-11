@@ -156,6 +156,16 @@ int main()
         CHECK(NudgeActionOf("step")->kind == K::Step && NudgeActionOf("turnstep")->kind == K::TurnStep);
         CHECK(!NudgeActionOf("x") && !NudgeActionOf("+w") && !NudgeActionOf("") && !NudgeActionOf("+"));
     }
+    {   // The nudge wheel's buttons.
+        std::vector<std::string> ignored;
+        const auto b = NudgeButtons(" +X, drop ,Place,+x,bogus,-YAW", &ignored);
+        CHECK((b == std::vector<std::string>{ "+x", "drop", "place", "-yaw" }));   // lower case, each once, order kept
+        CHECK((ignored == std::vector<std::string>{ "bogus" }));
+        CHECK(NudgeButtons("bogus").size() == 17 && NudgeButtons("")[0] == "+y");   // nothing usable: the default
+        for (const auto& name : NudgeButtons(kNudgeButtonsDefault)) CHECK(name == "place" || NudgeActionOf(name));
+        CHECK(NudgeButtonLabel("+x") == "+X" && NudgeButtonLabel("-yaw") == "-Yaw" && NudgeButtonLabel("+pitch") == "+Pitch");
+        CHECK(NudgeButtonLabel("turnstep") == "Turn step" && NudgeButtonLabel("place") == "Place" && NudgeButtonLabel("drop") == "Drop");
+    }
     std::printf("WorkshopTests passed\n");
     return 0;
 }

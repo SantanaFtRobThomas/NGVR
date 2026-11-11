@@ -24,6 +24,10 @@ namespace ngvr::menu
     // or closes it if it's open; any thread. It won't open over the settings or a game menu.
     void ToggleQuick(int a_hand);
     bool QuickOpen();   // any thread
+    // The quick menu opened ahead of a_hand if nothing of NGVR's is open, as its stick click would; and closed if it's the quick menu
+    // that's open. Any thread.
+    void OpenQuick(int a_hand);
+    void CloseQuick(std::string_view a_why);
     // The quick menu's font, [Quick] sFont, else the menu's own. On the render thread, while ImGui draws.
     ImFont* QuickFont();
     // Once a frame at Present, on the render thread, with the pose the eyes were drawn from: the laser, the buttons and ImGui's frame,

@@ -8,6 +8,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -23,6 +24,7 @@ namespace ngvr::quick
         std::uint32_t form = 0;          // what it is, for its section's Choose
         std::uint32_t stack = 0;         // which of the form's stacks, for equipment
         std::string   key;               // anything else its section needs to find it again
+        std::uint32_t tint = 0;          // its name's colour, as ImGui's IM_COL32; 0, the wheel's own
     };
 
     // A section of the wheel. Read and Choose run on the game's main thread (F4SE's tasks), so they may use the game freely; Choose's
@@ -33,6 +35,7 @@ namespace ngvr::quick
         std::string name;   // as the wheel shows it
         std::function<void(std::vector<Item>&)>  read;
         std::function<std::string(const Item&)> choose;
+        bool keepOpen = false;   // a choice doesn't close the wheel, whatever [Quick] bCloseOnSelect says
     };
     // Adds a section, or replaces the one with its id. [Quick] sSections says which are on the wheel and in what order.
     void Add(Section a_section);
@@ -47,6 +50,11 @@ namespace ngvr::quick
         std::function<std::string(std::uint32_t, const Item&)> choose;
     };
     void AddAmmoSwitcher(AmmoSwitcher a_switcher);
+
+    // The next opening shows this section, put on the wheel if [Quick] sSections doesn't have it; "" for none. Any thread.
+    void Prefer(std::string_view a_section);
+    // The wheel is open at this section. Any thread.
+    bool Showing(std::string_view a_section);
 
     // The built-in sections and switchers: Weapons, Grenades, Aid, Food, Armor, Ammo. Once, at the start.
     void Start();

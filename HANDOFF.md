@@ -820,6 +820,26 @@ Runs, `wsq.sh` in Sanctuary; `sTimedCommands` for the saves, the load and StartW
 
 The first pair (wsc1, wsc2) left the game's workshop tutorial box open, which pauses the game; later runs answer it with A at 9 or 10 s. Not proven: a save in workshop mode, as the console's was refused. If the pause menu or an autosave makes one there, the PreSaveGame path puts the clock back for it.
 
+### Nudge mode, its wheel and its axes (`[Workshop] bNudge`, off; 2026-11-11)
+
+The user's ask: select a placed thing, and move or turn it by set steps from a PALM wheel, along X, Y and Z shown as an L of beams. The
+off-hand poke palette is still to build. How it works, and every run, is in `docs/BASE-BUILDING.md` ("Nudge mode's core", "The nudge
+wheel"). Points that weren't obvious:
+- **Held isn't the status byte.** After a put-down it stays Valid while the item handle follows whatever's pointed at; nudge1 froze
+  Codsworth. Held is the status not NoEditItem and `CurrentPlacementItemData` set for that same item.
+- **A selected thing and a new one differ by its workshop link.** The game links what it places to the workshop by
+  WorkshopItemKeyword (00054BA6); the build menu's preview isn't linked. Without that check (nudge3) the wheel opened over the build
+  menu and took the trigger meant for building.
+- **The game's rotate keeps its last step** (0x1430f6f00), and the held facing carries it. So yaw is written to the turn (4797155)
+  directly: three 5-degree calls turned the wall 20 degrees.
+- **The game's Accept places on A's release.** The wheel's Place closes the wheel, then presses A for 0.12 s once every button is let go.
+- **The axes need an angular width.** 4 mm at 5 m is under a pixel; `fNudgeAxisWidthDegrees` (0.3) sizes them by distance.
+- **Open, with `bNudgeNew=1` only:** the new copy after a build kept status 13 (the pause between placings) with the wheel open, though
+  its timer (0x1430f6f04) had run out (nudge5). So its Place failed (UIWorkshopModeItemPutDownFail). Without the wheel, nudge2's copy
+  went to Valid in 0.1 s. Not read further; the default, `bNudgeNew=0`, never nudges a new copy.
+
+Not tried in a headset: where the wheel opens (ahead of `[Quick] sOpen`'s hand), and whether 0.5 m axes read well.
+
 ### HIGGS's pull time (`[Grab] bPullTimeByDistance`, off)
 
 The first of `docs/HIGGS.md`'s rows. A pull takes HIGGS's time for its distance, `fPullTimeA + fPullTimeB * e^(-fPullTimeC * metres)` (Hand::SetPulledDuration, constants 0.715619, -0.415619, 0.656256), instead of flying at `fPullMostUnitsPerSecond`: the top speed is the distance over that time, and an arc (`iPullMode=2`) is flown in it. Havok's metres are the distance, and the formula is in `src/HiggsLogic.h` (GPL-3.0-only, tested). With `bLog`, "grab: hand N pulls body B from D units, to take T s at up to S a second".

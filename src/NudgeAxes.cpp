@@ -1,0 +1,52 @@
+#include "NudgeAxes.h"
+#include "Blit.h"
+#include "Config.h"
+#include "Hands.h"
+#include "Panel.h"
+#include "UiLogic.h"
+#include "Workshop.h"
+
+#include <chrono>
+#include <cstring>
+
+namespace ngvr::nudgeaxes
+{
+    void Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame)
+    {
+        const auto& s = GetSettings();
+        auto* const headset = GetHeadset();
+        if (!headset || !a_ctx || !a_eye || !a_frame.head.valid || s.workshopNudgeAxisMetres <= 0) return;
+        math::Vec3 origin, axes[3];
+        const bool any = workshop::NudgeAxes(origin, axes);
+        // The game's world to tracking space as the last frame had it, end by end, so the beams sit on what's held as it's drawn.
+        math::Vec3 from{};
+        const bool tracked = any && hands::TrackFromWorld(origin, from);
+        if (s.workshopLog && a_eyeIndex == 0) {
+            static auto s_next = std::chrono::steady_clock::time_point{};
+            if (const auto now = std::chrono::steady_clock::now(); any && now >= s_next) {
+                s_next = now + std::chrono::seconds(1);
+                REX::INFO("nudge axes: from ({:.1f} {:.1f} {:.1f}) in the world, {} ({:.2f} {:.2f} {:.2f}) m; head ({:.2f} {:.2f} {:.2f})", origin.x, origin.y, origin.z,
+                    tracked ? "in the room" : "not placed in the room", from.x, from.y, from.z, a_frame.head.pos[0], a_frame.head.pos[1], a_frame.head.pos[2]);
+            }
+        }
+        if (!tracked) return;
+        const auto& e = headset->Eye(a_eyeIndex);
+        const math::Vec3 headPos{ a_frame.head.pos[0], a_frame.head.pos[1], a_frame.head.pos[2] };
+        math::Mat3 headRot;
+        std::memcpy(headRot.m, a_frame.head.rot, sizeof headRot.m);
+        const auto eyePos = math::Add(headPos, math::Mul(headRot, math::Vec3{ e.toHead[0][3], e.toHead[1][3], e.toHead[2][3] }));
+        // X red, Y green, Z blue, as the wheel's buttons are tinted.
+        constexpr float kColours[3][4]{ { 1.0f, 0.25f, 0.2f, 0.9f }, { 0.25f, 0.95f, 0.3f, 0.9f }, { 0.3f, 0.5f, 1.0f, 0.9f } };
+        for (int i = 0; i < 3; ++i) {
+            math::Vec3 to;
+            if (!hands::TrackFromWorld(math::Add(origin, math::Scale(axes[i], s.workshopNudgeAxisMetres * math::kUnitsPerMetre)), to)) continue;
+            math::Vec3 corners[4];
+            float clip[4][4];
+            // As wide as fNudgeAxisWidthDegrees at what's held, however far off: a laser's width there is under a pixel.
+            const float half = math::Length(math::Sub(from, eyePos)) * std::tan(math::Rad(s.workshopNudgeAxisWidthDegrees) * 0.5f);
+            ui::BeamCorners(from, to, eyePos, half, corners);
+            panel::EyeClip(corners, headPos, headRot, e, clip);
+            blit::DrawSolid(a_ctx, a_eye, clip, kColours[i]);
+        }
+    }
+}

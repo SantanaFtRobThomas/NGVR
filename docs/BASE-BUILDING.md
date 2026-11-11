@@ -391,9 +391,29 @@ at 33 s.
 | Put down | kept | getangle x 15, z 45; getpos matches the last held place |
 | Codsworth walks under the pointer | not held | "not held"; nothing frozen |
 
-On the ground a sideways nudge also lifts it 0.4 to 1.5 units. The game seems to push it out of the ground; this wasn't read. In the
-air (nudge1) the same nudges moved it exactly. A thing built from the menu in nudge mode stays where it first shows, on the ground
-where the hand pointed.
+On the ground a sideways nudge also lifts it 0.4 to 1.5 units. The game seems to push it out of the ground; this wasn't read. It
+doesn't add up: -yaw put z back to 7820.8, so it depends on the pose, not on how many nudges there were. In the air (nudge1) the same
+nudges moved it exactly.
+
+### The nudge wheel and the axes: done (nudge3 to nudge6)
+
+- **Only placed things.** Nudge mode takes a thing linked to its workshop by WorkshopItemKeyword (00054BA6), as the game links what it
+  places. The build menu's preview isn't linked, so browsing and building go on as ever. `bNudgeNew=1` takes new ones too.
+- **The wheel.** A quick-menu section, Nudge, with the buttons of `sNudgeButtons`, seven a page. The default puts each + opposite its -:
+  the moves and Step, then the turns and Turn step, then Frame, Drop and Place. Each shows what it does now ("10 World", "15 deg"), and
+  the axes are tinted. With `bNudgeWheel` it opens by itself when a thing is taken, ahead of `[Quick] sOpen`'s hand, and closes when
+  it's let go. A choice doesn't close it.
+- **Place.** It closes the wheel, then presses A for 0.12 s once every button is let go: the game places on A's release, through its
+  own Accept.
+- **The axes.** Three beams from the drawn origin along the frame's axes: X red, Y green, Z blue. They're `fNudgeAxisMetres` long and
+  `fNudgeAxisWidthDegrees` wide as seen, drawn over the world.
+
+| Run | What | Result | Source |
+|---|---|---|---|
+| nudge3 | the wheel opening for anything held | it opened at the build menu's preview, so the trigger at 19 s clicked the wheel and B closed it | measured |
+| nudge4 | the link test; +X, +Z, page, +Yaw, page, Place, all from the wheel by the laser | the build went through; the wheel opened at the selection; getpos x +10.0, z +10.0, getangle z 60 after Place | measured |
+| nudge5 | `bNudgeNew=1` | the copy after the build kept status 13 with the wheel open, though its timer ran out, so its Place failed | measured |
+| nudge6 | nudge4 again, with angular widths | the same numbers; the axes in the stills: blue up, red east, green north | measured |
 
 ### How big
 
@@ -419,7 +439,8 @@ Each is small enough to test by itself with the fake-input harness.
 8. The user's check in the headset, then Sim Settlements 2.
 9. The off-hand palette, by poke (above, 2026-11-11). Test: each button flips its setting and leaves what's held alone.
 10. Nudge mode by the frozen ray, with pitch and roll written to the held reference (tilt1, tilt2) and yaw by the game's turn, then its
-    wheel and the axes. Tests: the runs listed above, and a wired thing nudged and put down.
+    wheel and the axes. Done: the core, the wheel and the axes (nudge1 to nudge6). Left: a wired thing nudged and put down, things
+    that clamp up or cast forward, and the user's check in the headset.
 
 Steps 1 to 5 can reach a working setup, driven by the INI, before the wheel exists. That's useful in itself, since it's already what FO4VR offers.
 

@@ -783,6 +783,16 @@ namespace ngvr::menu
 
     bool QuickOpen() { return g_open && g_quick; }
 
+    void OpenQuick(int a_hand)
+    {
+        if (!g_open) ToggleQuick(a_hand);
+    }
+
+    void CloseQuick(std::string_view a_why)
+    {
+        if (g_open && g_quick) Close(a_why);
+    }
+
     ImFont* QuickFont() { return g_quickFont ? g_quickFont : ImGui::GetFont(); }
 
     std::optional<math::Vec3> PointOf(std::string_view a_label, float a_du, float a_dv)

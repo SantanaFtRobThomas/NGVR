@@ -1,4 +1,8 @@
 #pragma once
+#include "MathLogic.h"
+
+#include <string>
+#include <string_view>
 
 namespace ngvr::workshop
 {
@@ -42,4 +46,11 @@ namespace ngvr::workshop
     // turnstep, frame). Step, turnstep and frame change their setting at once; the rest go to the next Update, which does them to
     // what's held, if nudging. What was asked, for the log or a label ("+X 10", "25 units", "Player"); empty if no such nudge. Any thread.
     std::string Nudge(std::string_view a_name);
+    // The nudge wheel's Place: Input.cpp presses A once (TakePlace), when the pad is next free, so the game puts what's held down as it
+    // does. Asked more than 3 s ago and not yet taken, it's dropped. Any thread.
+    void AskPlace();
+    bool TakePlace();
+    // While nudging, with [Workshop] fNudgeAxisMetres: where what's held is drawn, and the frame's X, Y and Z (unit vectors), in the
+    // game's world. False otherwise. Any thread.
+    bool NudgeAxes(math::Vec3& a_origin, math::Vec3 a_axes[3]);
 }

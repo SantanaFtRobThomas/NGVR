@@ -8,6 +8,7 @@
 #include "HandLogic.h"
 #include "RecoilLogic.h"
 #include "ConfigLogic.h"
+#include "WorkshopLogic.h"
 
 namespace ngvr
 {
@@ -585,12 +586,6 @@ namespace ngvr
         bool        workshopPlaceInRed = false;   // things go down where the game shows them red, for the reasons below
         std::string workshopPlaceInRedReasons = "Floating,Intersecting,Unsupported,MustSnap,RadiusOverlap";   // sPlaceInRedReasons
         std::uint32_t workshopPlaceInRedMask = 0;   // the same as bits, bit N for placement status N (WorkshopLogic.h)
-        bool        freshLayers = true;    // clear those layers every frame, so what closed doesn't stay in them
-        float       hudScale = 0.6f;       // the overlay's width as a fraction of the eye's width
-        float       hudOffsetX = 0, hudOffsetY = 0;   // shift, as fractions of the eye
-        float       hudDepth = 2.0f;       // metres ahead where the eyes' lines of sight to the overlay meet; 0 = infinitely far
-        bool        markersOnOverlay = true;   // the HUD's floating quest markers projected so the overlay shows each over its target
-        bool        questMarkersEnabled = true;      // [QuestMarkers] markers in the world, per eye, at their targets
         bool        workshopNudge = false;   // [Workshop] bNudge: what's held stays where it is, moved and turned only by nudges
         std::string workshopNudgeSteps = "1,5,10,25,50";      // [Workshop] sNudgeSteps: a move's lengths to choose from, in units
         std::string workshopNudgeTurnSteps = "1,5,15,45,90";  // [Workshop] sNudgeTurnSteps: a turn's sizes to choose from, in degrees
@@ -598,6 +593,17 @@ namespace ngvr
         int         workshopNudgeTurnStep = 2;   // [Workshop] iNudgeTurnStep: which of sNudgeTurnSteps a turn takes, from 0
         std::string workshopNudgeFrame = "World";   // [Workshop] sNudgeFrame: which way X, Y and Z point: World, Player or Object
         bool        workshopNudgeStopsSnaps = true;   // [Workshop] bNudgeStopsSnaps: ground, object and grid snap off while nudging
+        bool        workshopNudgeNew = false;         // [Workshop] bNudgeNew: the build menu's new things are nudged too, not only placed ones
+        bool        workshopNudgeWheel = true;        // [Workshop] bNudgeWheel: the quick menu opens at its Nudge section as something's taken
+        std::string workshopNudgeButtons{ workshop::kNudgeButtonsDefault };   // [Workshop] sNudgeButtons: that section's buttons, in order
+        float       workshopNudgeAxisMetres = 0.5f;   // [Workshop] fNudgeAxisMetres: the X, Y and Z beams' length while nudging; 0, none
+        float       workshopNudgeAxisWidthDegrees = 0.3f;   // [Workshop] fNudgeAxisWidthDegrees: their width, as an angle from the eye
+        bool        freshLayers = true;    // clear those layers every frame, so what closed doesn't stay in them
+        float       hudScale = 0.6f;       // the overlay's width as a fraction of the eye's width
+        float       hudOffsetX = 0, hudOffsetY = 0;   // shift, as fractions of the eye
+        float       hudDepth = 2.0f;       // metres ahead where the eyes' lines of sight to the overlay meet; 0 = infinitely far
+        bool        markersOnOverlay = true;   // the HUD's floating quest markers projected so the overlay shows each over its target
+        bool        questMarkersEnabled = true;      // [QuestMarkers] markers in the world, per eye, at their targets
         bool        questMarkersHideGame = true;     // [QuestMarkers] and the HUD's flat floating ones left out
         std::string questMarkerTypes = "1,2,3";      // [QuestMarkers] the game's marker types drawn: 1 quest, 2 quest door, 3 your own
         float       questMarkerDegrees = 2.0f;       // [QuestMarkers] across, as the eye sees it
@@ -688,7 +694,7 @@ namespace ngvr
         bool        quickEnabled = false;
         int         quickOpenHand = 1;     // sOpen: whose lone stick click opens and closes it, 1 right, 0 left, -1 none
         std::string quickSections = "Weapons,Grenades,Aid,Food,Armor,Ammo,Workshop";
-        std::string quickWorkshopSections = "Workshop";   // the sections when it opens in workshop mode
+        std::string quickWorkshopSections = "Workshop,Nudge";   // the sections when it opens in workshop mode
         std::string quickAmmoSwitchers = "";   // ammo switchers tried in turn for the gun in hand
         std::string quickAmmoItems = "Loads.esm|A5A,Loads.esm|A60,Loads.esm|A61,Loads.esm|A62,Loads.esm|A63,Loads.esm|A64,Loads.esm|A65,Loads.esm|A66";   // the Items switcher's aid items
         float       quickDepth = 0.35f;    // metres ahead of the opening hand, along the head's heading

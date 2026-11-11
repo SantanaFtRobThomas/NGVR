@@ -180,6 +180,14 @@ namespace ngvr
                 if (laser == s.controlHand[0] && PadFor(s.map[0], 0) == 0x20000) pad.bRightTrigger = 0;
                 if (laser == s.controlHand[1] && PadFor(s.map[1], 1) == 0x10000) pad.bLeftTrigger = 0;
             }
+            // [Workshop] bNudgeWheel's Place: A for 0.12 s once the pad's free after the wheel (all buttons let go), so the game puts what's
+            // held down on its own Accept. Shorter than the 0.25 s that would start its move mode.
+            {
+                static auto s_placeUntil = std::chrono::steady_clock::time_point{};
+                const auto now = std::chrono::steady_clock::now();
+                if (!blocked && workshop::TakePlace()) s_placeUntil = now + std::chrono::milliseconds(120);
+                if (!blocked && now < s_placeUntil) press(kBtnA);
+            }
             if (blocked) {
                 workshop::SetStick(0, 0);
                 workshop::SetMoveStick(0, 0, false);

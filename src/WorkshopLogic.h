@@ -260,4 +260,50 @@ namespace ngvr::workshop
         }
         return std::nullopt;
     }
+
+    // The nudge wheel's buttons ([Workshop] sNudgeButtons): the nudges' names and place, comma separated, in the wheel's order from twelve
+    // o'clock clockwise, seven a page. Each kept once, lower case; names that aren't one are left out, and *a_ignored gets them. Nothing
+    // usable: the default.
+    inline constexpr std::string_view kNudgeButtonsDefault =
+        "+y,+z,+x,step,-y,-z,-x,+pitch,+yaw,+roll,turnstep,-pitch,-yaw,-roll,frame,drop,place";
+    inline std::vector<std::string> NudgeButtons(std::string_view a_list, std::vector<std::string>* a_ignored = nullptr)
+    {
+        std::vector<std::string> out;
+        std::size_t at = 0;
+        for (;;) {
+            const auto comma = a_list.find(',', at);
+            std::string name(a_list.substr(at, comma == std::string_view::npos ? std::string_view::npos : comma - at));
+            while (!name.empty() && (name.front() == ' ' || name.front() == '\t')) name.erase(name.begin());
+            while (!name.empty() && (name.back() == ' ' || name.back() == '\t')) name.pop_back();
+            for (auto& c : name) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (!name.empty()) {
+                if (name != "place" && !NudgeActionOf(name)) { if (a_ignored) a_ignored->push_back(name); }
+                else if (std::find(out.begin(), out.end(), name) == out.end()) out.push_back(name);
+            }
+            if (comma == std::string_view::npos) break;
+            at = comma + 1;
+        }
+        return out.empty() && a_list != kNudgeButtonsDefault ? NudgeButtons(kNudgeButtonsDefault) : out;
+    }
+
+    // A button's name on the wheel: "+X", "-Yaw", "Step", "Turn step", "Frame", "Drop", "Place".
+    inline std::string NudgeButtonLabel(std::string_view a_name)
+    {
+        if (a_name == "place") return "Place";
+        const auto action = NudgeActionOf(a_name);
+        if (!action) return std::string(a_name);
+        using K = NudgeAction::Kind;
+        switch (action->kind) {
+        case K::Drop: return "Drop";
+        case K::Step: return "Step";
+        case K::TurnStep: return "Turn step";
+        case K::Frame: return "Frame";
+        case K::Move: return std::string(action->sign > 0 ? "+" : "-") + "XYZ"[action->axis];
+        case K::Turn: {
+            constexpr std::array<std::string_view, 3> turns{ "Pitch", "Roll", "Yaw" };
+            return std::string(action->sign > 0 ? "+" : "-") + std::string(turns[static_cast<std::size_t>(action->axis)]);
+        }
+        }
+        return std::string(a_name);
+    }
 }

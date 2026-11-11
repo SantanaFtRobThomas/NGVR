@@ -40,6 +40,9 @@ namespace ngvr::quick
         // The wheel as the render thread has it.
         std::string g_section;   // the section on show, by id
         int         g_page = 0;
+        // Prefer's section for the next opening, and the section on show while open, for Showing: any thread.
+        std::mutex  g_preferMutex;
+        std::string g_prefer, g_showing;
         std::chrono::steady_clock::time_point g_readAt{};
 
         void Tell(const std::string& a_text)
@@ -436,6 +439,56 @@ namespace ngvr::quick
             return {};
         }
 
+        // ---- Nudge ([Workshop] bNudge, sNudgeButtons; Workshop.h Nudge) ----
+        //
+        // The buttons while something's held in nudge mode, each with what it does now; otherwise nudge mode's switch.
+        void ReadNudge(std::vector<Item>& a_out)
+        {
+            const auto& s = GetSettings();
+            if (!workshop::Nudging()) {
+                a_out.push_back({ "Nudge mode", s.workshopNudge ? "take something to nudge" : "", 0, s.workshopNudge, 0, 0, "Workshop.bNudge" });
+                return;
+            }
+            const auto move = workshop::NudgeStep(s.workshopNudgeSteps, workshop::kNudgeStepsDefault, s.workshopNudgeStep);
+            const auto turn = workshop::NudgeStep(s.workshopNudgeTurnSteps, workshop::kNudgeTurnStepsDefault, s.workshopNudgeTurnStep);
+            constexpr std::uint32_t kAxis[3]{ IM_COL32(255, 110, 100, 255), IM_COL32(110, 240, 120, 255), IM_COL32(120, 170, 255, 255) };
+            for (const auto& name : workshop::NudgeButtons(s.workshopNudgeButtons)) {
+                Item item{ workshop::NudgeButtonLabel(name), {}, 0, false, 0, 0, name };
+                using K = workshop::NudgeAction::Kind;
+                if (const auto action = workshop::NudgeActionOf(name)) {
+                    switch (action->kind) {
+                    case K::Move: item.detail = std::format("{} {}", move, s.workshopNudgeFrame); item.tint = kAxis[action->axis]; break;
+                    case K::Turn: item.detail = std::format("{} deg", turn); item.tint = kAxis[action->axis]; break;   // pitch about X, roll about Y, yaw about Z
+                    case K::Step: item.detail = std::format("{} units", move); break;
+                    case K::TurnStep: item.detail = std::format("{} deg", turn); break;
+                    case K::Frame: item.detail = s.workshopNudgeFrame; break;
+                    case K::Drop: break;
+                    }
+                }
+                a_out.push_back(std::move(item));
+            }
+        }
+
+        std::string ChooseNudge(const Item& a_item)
+        {
+            if (a_item.key == "Workshop.bNudge") return ChooseWorkshop(a_item);
+            if (a_item.key == "place") {
+                // The game puts it down on its own Accept: the wheel closes, and A is pressed once the pad's free (Input.cpp).
+                menu::CloseQuick("Place");
+                workshop::AskPlace();
+                return {};
+            }
+            workshop::Nudge(a_item.key);
+            return {};
+        }
+
+        bool KeepsOpen(const std::string& a_section)
+        {
+            std::scoped_lock l(g_registryMutex);
+            for (const auto& s : g_sections) if (s.id == a_section) return s.keepOpen;
+            return false;
+        }
+
         // ---- Drawing ----
 
         constexpr ImU32 kFill = IM_COL32(16, 28, 20, 215), kFillHover = IM_COL32(40, 96, 60, 235), kFillOn = IM_COL32(28, 70, 44, 230);
@@ -528,6 +581,7 @@ namespace ngvr::quick
         Add({ "Armor", "Apparel", [](std::vector<Item>& a_out) { ReadKind(Kind::Armor, a_out); }, Toggle });
         Add({ "Ammo", "Ammo", ReadAmmo, ChooseAmmo });
         Add({ "Workshop", "Workshop", ReadWorkshop, ChooseWorkshop });
+        Add({ "Nudge", "Nudge", ReadNudge, ChooseNudge, true });
         AddAmmoSwitcher({ "Items", ItemsOptions, ItemsChoose });
     }
 
@@ -540,6 +594,15 @@ namespace ngvr::quick
             std::scoped_lock l(g_registryMutex);
             for (const auto& s : g_sections) known.emplace_back(s.id);
             order = SectionsOf(workshop::InMode() ? GetSettings().quickWorkshopSections : GetSettings().quickSections, known);
+            std::string prefer;
+            {
+                std::scoped_lock p(g_preferMutex);
+                prefer.swap(g_prefer);
+            }
+            if (!prefer.empty() && std::find(known.begin(), known.end(), prefer) != known.end()) {
+                if (std::find(order.begin(), order.end(), prefer) == order.end()) order.push_back(prefer);
+                if (g_section != prefer) { g_section = prefer; g_page = 0; }
+            }
             g_order = order;
         }
         if (std::find(order.begin(), order.end(), g_section) == order.end()) { g_section = order.empty() ? std::string{} : order.front(); g_page = 0; }
@@ -631,7 +694,7 @@ namespace ngvr::quick
             } else {
                 label = item->name;
                 if (const int n = ++seen[label]; n > 1) label += " #" + std::to_string(n);   // two alike: the second's label has its number
-                Label(dl, ImVec2(at.x, at.y - (item->count > 1 || !item->detail.empty() ? size * 0.3f : 0)), width, size * 0.85f, item->name, item->active ? kText : kTextDim);
+                Label(dl, ImVec2(at.x, at.y - (item->count > 1 || !item->detail.empty() ? size * 0.3f : 0)), width, size * 0.85f, item->name, item->tint ? item->tint : item->active ? kText : kTextDim);
                 std::string under = item->detail;
                 if (item->count > 1) under = (under.empty() ? "" : under + "  ") + "x " + std::to_string(item->count);
                 if (!under.empty()) Label(dl, ImVec2(at.x, at.y + size * 0.6f), width, size * 0.6f, under, kTextDim);
@@ -645,7 +708,7 @@ namespace ngvr::quick
                     if (GetSettings().quickLog) REX::INFO("quick: page {} of {}", (g_page % PageCount(total)) + 1, PageCount(total));
                 } else {
                     Choose(g_section, *item);
-                    if (GetSettings().quickCloseOnSelect) out.close = true;
+                    if (GetSettings().quickCloseOnSelect && !KeepsOpen(g_section)) out.close = true;
                 }
             }
         }
@@ -656,6 +719,23 @@ namespace ngvr::quick
             g_page = 0;
             if (GetSettings().quickLog) REX::INFO("quick: section {}", g_section);
         }
+        {
+            std::scoped_lock l(g_preferMutex);
+            g_showing = g_section;
+        }
         return out;
+    }
+
+    void Prefer(std::string_view a_section)
+    {
+        std::scoped_lock l(g_preferMutex);
+        g_prefer = a_section;
+    }
+
+    bool Showing(std::string_view a_section)
+    {
+        if (!menu::QuickOpen()) return false;
+        std::scoped_lock l(g_preferMutex);
+        return g_showing == a_section;
     }
 }

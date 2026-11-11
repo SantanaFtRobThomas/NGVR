@@ -19,6 +19,7 @@
 #include "Prompts.h"
 #include "Markers.h"
 #include "QuestMarkers.h"
+#include "NudgeAxes.h"
 #include "Scope.h"
 #include "ScopeLogic.h"
 #include "Menu.h"
@@ -595,6 +596,7 @@ namespace ngvr
             sight::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame, EyeDepthNow());
             handhud::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame);
             questmarkers::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame);
+            nudgeaxes::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame);
         }
 
         // The game never clears its UI layers. Each widget clears its own rectangle, draws there, and that rectangle goes to the back buffer,

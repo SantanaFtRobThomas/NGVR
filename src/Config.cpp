@@ -793,12 +793,6 @@ namespace ngvr
                 for (const auto& name : ignored)
                     REX::WARN("config: [Workshop] sPlaceInRedReasons: {} isn't a placement status place in red can let through; left out", name);
             }
-            s.noBackdropMenus = r.getString("UI", "sNoBackdropMenus", s.noBackdropMenus);
-            s.wholePictureMenus = r.getString("UI", "sWholePictureMenus", s.wholePictureMenus);
-            s.gameSettings = r.getString("Game", "sGameSettings", s.gameSettings);
-            s.positionalTracking = r.getBool("Camera", "bPositionalTracking", s.positionalTracking);
-            s.headingFollowsHead = r.getBool("Camera", "bHeadingFollowsHead", s.headingFollowsHead);
-            s.recentreOnLoad = r.getBool("Camera", "bRecentreOnLoad", s.recentreOnLoad);
             s.workshopNudge = r.getBool("Workshop", "bNudge", s.workshopNudge);
             s.workshopNudgeSteps = r.getString("Workshop", "sNudgeSteps", s.workshopNudgeSteps);
             s.workshopNudgeTurnSteps = r.getString("Workshop", "sNudgeTurnSteps", s.workshopNudgeTurnSteps);
@@ -811,6 +805,22 @@ namespace ngvr
                 s.workshopNudgeFrame = std::string(workshop::NudgeFrameName(frame.value_or(workshop::NudgeFrame::World)));
             }
             s.workshopNudgeStopsSnaps = r.getBool("Workshop", "bNudgeStopsSnaps", s.workshopNudgeStopsSnaps);
+            s.workshopNudgeNew = r.getBool("Workshop", "bNudgeNew", s.workshopNudgeNew);
+            s.workshopNudgeWheel = r.getBool("Workshop", "bNudgeWheel", s.workshopNudgeWheel);
+            s.workshopNudgeButtons = r.getString("Workshop", "sNudgeButtons", s.workshopNudgeButtons);
+            {
+                std::vector<std::string> ignored;
+                workshop::NudgeButtons(s.workshopNudgeButtons, &ignored);
+                for (const auto& name : ignored) REX::WARN("config: [Workshop] sNudgeButtons: {} isn't a nudge or place; left out", name);
+            }
+            s.workshopNudgeAxisMetres = std::clamp(r.getFloat("Workshop", "fNudgeAxisMetres", s.workshopNudgeAxisMetres), 0.0f, 5.0f);
+            s.workshopNudgeAxisWidthDegrees = std::clamp(r.getFloat("Workshop", "fNudgeAxisWidthDegrees", s.workshopNudgeAxisWidthDegrees), 0.05f, 3.0f);
+            s.noBackdropMenus = r.getString("UI", "sNoBackdropMenus", s.noBackdropMenus);
+            s.wholePictureMenus = r.getString("UI", "sWholePictureMenus", s.wholePictureMenus);
+            s.gameSettings = r.getString("Game", "sGameSettings", s.gameSettings);
+            s.positionalTracking = r.getBool("Camera", "bPositionalTracking", s.positionalTracking);
+            s.headingFollowsHead = r.getBool("Camera", "bHeadingFollowsHead", s.headingFollowsHead);
+            s.recentreOnLoad = r.getBool("Camera", "bRecentreOnLoad", s.recentreOnLoad);
             s.blockAim = r.getBool("Input", "bBlockAim", s.blockAim);
             s.recentreHoldSeconds = r.getFloat("Input", "fRecentreHoldSeconds", s.recentreHoldSeconds);
             s.stickClickWaitSeconds = r.getFloat("Input", "fStickClickWaitSeconds", s.stickClickWaitSeconds);

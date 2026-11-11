@@ -2,6 +2,8 @@
 #include "Config.h"
 #include "Camera.h"
 #include "Hands.h"
+#include "Menu.h"
+#include "Quick.h"
 #include "Headset.h"
 #include "MathLogic.h"
 #include "WorkshopLogic.h"
@@ -196,6 +198,12 @@ namespace ngvr::workshop
         std::atomic<bool>                   g_nudging{ false };     // bNudge with something held, as of the last Update
         std::atomic<bool>                   g_dropAsked{ false };   // the drop nudge, for the solver's next drop
         const std::int8_t*                  g_placeStatus = nullptr;   // the solver's status (4797145), on 1.11.240
+        std::atomic<bool>                   g_placeAsked{ false };     // the wheel's Place, for Input.cpp's A
+        std::atomic<double>                 g_placeAskedAt{ 0 };
+        // The axes' beams ([Workshop] fNudgeAxisMetres): from Update, for the render thread.
+        std::mutex                          g_axesMutex;
+        bool                                g_axesOn = false;
+        math::Vec3                          g_axesOrigin{}, g_axes[3]{};
 
         // After the pointing hand's line: the frozen line, with the nudges' offset, in place of whatever it was.
         void NudgeLine(RE::Workshop::ContextData& a_context)
@@ -690,6 +698,17 @@ namespace ngvr::workshop
             const auto* handle = RE::Workshop::GetPlacementItem();
             const bool taken = g_inMode && g_placeStatus && *g_placeStatus != kNoEditItem && data && data->isSet && handle && data->placementItem == *handle;
             const auto item = taken ? handle->get() : RE::NiPointer<RE::TESObjectREFR>{};
+            // Placed already, so a thing selected from the world and not the build menu's new one: linked to its workshop by
+            // WorkshopItemKeyword (Fallout4.esm 00054BA6), as the game links what it places. [Workshop] bNudgeNew takes new ones too.
+            static auto* const s_workshopItem = RE::TESForm::GetFormByID<RE::BGSKeyword>(0x54BA6);
+            const bool placed = item && s_workshopItem && item->GetLinkedRef(s_workshopItem);
+            if (s.workshopLog && item) {
+                static std::uint32_t s_said = 0;
+                if (item->GetFormID() != s_said) {
+                    s_said = item->GetFormID();
+                    REX::INFO("workshop: nudge: {:08X} held, {}", s_said, placed ? "placed before: linked to its workshop" : "new: not linked to a workshop");
+                }
+            }
             if (s.workshopLog) {
                 static int s_was = -1;
                 if (const int now = (data && data->isSet ? 1 : 0) + (handle && data && data->placementItem == *handle ? 2 : 0) + (taken ? 4 : 0); g_inMode && now != s_was) {
@@ -698,7 +717,7 @@ namespace ngvr::workshop
                     s_was = now;
                 }
             }
-            const bool on = s.workshopNudge && item;
+            const bool on = s.workshopNudge && item && (placed || s.workshopNudgeNew);
             std::vector<NudgeAction> asked;
             NudgeState was;
             {
@@ -716,6 +735,32 @@ namespace ngvr::workshop
                 if (g_nudge.frozen && !g_nudge.logged) { was = g_nudge; g_nudge.logged = true; }
             }
             g_nudging = on;
+            // [Workshop] bNudgeWheel: the quick menu at its Nudge section while something's held to nudge.
+            if (static bool s_was = false; on != s_was) {
+                s_was = on;
+                if (s.workshopNudgeWheel && s.quickEnabled) {
+                    if (on) {
+                        quick::Prefer("Nudge");
+                        menu::OpenQuick(s.quickOpenHand >= 0 ? s.quickOpenHand : 1);
+                    } else {
+                        quick::Prefer("");
+                        if (quick::Showing("Nudge")) menu::CloseQuick("nothing held to nudge");
+                    }
+                }
+            }
+            {
+                std::scoped_lock l(g_axesMutex);
+                g_axesOn = on && s.workshopNudgeAxisMetres > 0;
+                if (g_axesOn) {
+                    // Where it's drawn, as the beams are lined up against what's seen; its reference's place if it has no 3D yet.
+                    auto* drawn = item->Get3D();
+                    const auto& at = drawn ? drawn->world.translate : item->data.location;
+                    g_axesOrigin = { at.x, at.y, at.z };
+                    auto* player = RE::PlayerCharacter::GetSingleton();
+                    const auto frame = NudgeFrameOf(s.workshopNudgeFrame).value_or(NudgeFrame::World);
+                    for (int i = 0; i < 3; ++i) g_axes[i] = NudgeAxis(frame, i, player ? player->data.angle.z : 0.0f, item->data.angle.z);
+                }
+            }
             if (!on) {
                 g_dropAsked = false;
                 if (!asked.empty() && s.workshopLog) REX::INFO("workshop: nudge: {} nudges with {}; none done", asked.size(), s.workshopNudge ? "nothing held" : "nudge mode off");
@@ -865,6 +910,31 @@ namespace ngvr::workshop
 
     bool Nudging() { return g_nudging; }
 
+    void AskPlace()
+    {
+        g_placeAskedAt = NowSeconds();
+        g_placeAsked = true;
+        if (GetSettings().workshopLog) REX::INFO("workshop: nudge: Place asked: A once the pad is free");
+    }
+
+    bool TakePlace()
+    {
+        if (!g_placeAsked.exchange(false)) return false;
+        const double since = NowSeconds() - g_placeAskedAt;
+        if (since > 3.0) { REX::INFO("workshop: nudge: Place dropped, {:.1f} s old", since); return false; }
+        if (GetSettings().workshopLog) REX::INFO("workshop: nudge: Place: A pressed, {:.2f} s after it was asked", since);
+        return true;
+    }
+
+    bool NudgeAxes(math::Vec3& a_origin, math::Vec3 a_axes[3])
+    {
+        std::scoped_lock l(g_axesMutex);
+        if (!g_axesOn) return false;
+        a_origin = g_axesOrigin;
+        for (int i = 0; i < 3; ++i) a_axes[i] = g_axes[i];
+        return true;
+    }
+
     std::string Nudge(std::string_view a_name)
     {
         const auto action = NudgeActionOf(a_name);
@@ -994,6 +1064,17 @@ namespace ngvr::workshop
             if (status != lastStatus || item != lastItem || row != lastRow)
                 REX::INFO("workshop: placing {:08X} {}, status {}, menu row {}", item, itemRef ? NameOf(itemRef.get()) : "(nothing)", status, row);
             lastStatus = status; lastItem = item; lastRow = row;
+            // The game's pause between placings (status 13, Timer): the solver counts 0x1430f6f04 down by 0x14339f430 each run
+            // (re/text.asm 0x14037e7c5) and gives 13 while it's above 0 (0x140381c2c). Logged each second it lasts, with the step.
+            if (static auto s_next13 = std::chrono::steady_clock::time_point{}; status == kTimer && std::chrono::steady_clock::now() >= s_next13) {
+                s_next13 = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+                REX::INFO("workshop: the pause between placings: {:.3f} s left, counted down {:.4f} a run",
+                    *reinterpret_cast<const float*>(REL::Offset{ 0x30f6f04 }.address()), *reinterpret_cast<const float*>(REL::Offset{ 0x339f430 }.address()));
+            }
+            if (static int s_edit = -1; workshopMenu->inEditMode != (s_edit == 1)) {
+                s_edit = workshopMenu->inEditMode ? 1 : 0;
+                REX::INFO("workshop: the menu's inEditMode {}", s_edit);
+            }
             // Where the thing being placed is, against the player and the line pointed along, each fLogItemSeconds: the look ray's test.
             static auto s_next = std::chrono::steady_clock::time_point{};
             if (const auto now = std::chrono::steady_clock::now(); itemRef && now >= s_next) {
