@@ -25,6 +25,9 @@ namespace ngvr::borrow
         const float* posNow = nullptr;
         const float* previous = nullptr;
         const float* posThen = nullptr;
+        // The first person was drawn with the world's depth ([Stereo] bFirstPersonInWorld), not under fBorrowFirstPersonDepth: then the
+        // left eye's pixels nearer than fBorrowNearMetres count as it.
+        bool firstInWorld = false;
     };
 
     bool Init(ID3D11Device* a_device);   // compiles the shaders; false (and logs) if it can't

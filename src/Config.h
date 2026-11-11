@@ -75,6 +75,7 @@ namespace ngvr
         int         borrowColourTarget = 4; // [Stereo] the render target slot holding the lit world before image-space (1.11.240: 4)
         float       borrowFirstPersonDepth = 0.01f;   // [Stereo] depth under this is the first person, which the right eye always draws for itself
         float       borrowFirstPersonNear = 0.1f;     // [Stereo] metres: the nearest the first person comes to the eyes
+        float       borrowNearMetres = 1.5f;          // [Stereo] with bFirstPersonInWorld, what's nearer than this counts as the first person
         int         borrowMargin = 16;     // [Stereo] pixels added round the first person's zone
         bool        borrowEdgeZone = false; // [Stereo] where the left eye's first person leaves by its right edge, the rows below keep the strip past it for the right eye
         bool        borrowMotionFix = true; // [Stereo] the borrowed pixels' motion vectors corrected from the left eye's to the right eye's

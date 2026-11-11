@@ -749,7 +749,7 @@ namespace ngvr
             // frame's, which HookedShiftCameras keeps per eye.
             return { reinterpret_cast<const float*>(e + 0x110), reinterpret_cast<const float*>(e + 0x90), reinterpret_cast<const float*>(e + 0x210),
                      reinterpret_cast<const float*>(e + 0x150), reinterpret_cast<const float*>(e + 0x21c), reinterpret_cast<const float*>(e + 0x190),
-                     reinterpret_cast<const float*>(e + 0x228) };
+                     reinterpret_cast<const float*>(e + 0x228), g_firstInWorldNow };
         }
         bool g_maskThisEye = false;   // the right eye's world render, in a masked window
         int g_maskClears = 0;         // clears of the main depth seen in this eye

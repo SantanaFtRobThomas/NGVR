@@ -613,7 +613,15 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         ToFloats(toRight, c.toRight);
         ToFloats(toLeft, c.toLeft);
         c.size[0] = static_cast<float>(g_w); c.size[1] = static_cast<float>(g_h); c.size[2] = 1.0f / c.size[0]; c.size[3] = 1.0f / c.size[1];
-        c.opts[0] = s.borrowFirstPersonDepth; c.opts[1] = s.borrowCrackTolerance; c.opts[2] = 0.6f; c.opts[3] = static_cast<float>(s.borrowCrackWidth);
+        // With the first person at the world's depth, the depth of a point fBorrowNearMetres along the left eye's view.
+        const float firstDepth = a_right.firstInWorld ? static_cast<float>(DepthAt(g_leftProj, static_cast<double>(s.borrowNearMetres) * math::kUnitsPerMetre * s.worldScale))
+                                                      : s.borrowFirstPersonDepth;
+        static int s_said = -1;
+        if (s_said != static_cast<int>(a_right.firstInWorld)) {
+            s_said = a_right.firstInWorld;
+            REX::INFO("borrow: the left eye's first person is what's under depth {:.5f}{}", firstDepth, a_right.firstInWorld ? ", nearer than fBorrowNearMetres" : "");
+        }
+        c.opts[0] = firstDepth; c.opts[1] = s.borrowCrackTolerance; c.opts[2] = 0.6f; c.opts[3] = static_cast<float>(s.borrowCrackWidth);
         c.zone[0] = zone.left; c.zone[1] = zone.right; c.zone[2] = zone.rows; c.zone[3] = s.borrowEdgeZone ? 1 : 0;
         c.projR[0] = a_right.proj[10]; c.projR[1] = a_right.proj[14]; c.projR[2] = a_right.proj[11];
         // [Stereo] bBorrowMotionFix: from the right eye's clip space to each eye's now and a frame ago, as the motion vectors are made.
