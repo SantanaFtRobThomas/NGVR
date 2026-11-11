@@ -554,7 +554,7 @@ namespace ngvr
         std::string wholePictureMenus = "LevelUpMenu";  // [UI] sWholePictureMenus: drawn into the game's picture, not iMenuLayer
         bool        noMenuBlur = true;     // the world stays sharp behind menus
         bool        hideCrosshair = true;  // the game's crosshair off (its own bCrosshairEnabled): the gun and the laser are the aim
-        bool        skipFeaturedItems = true;   // [UI] bSkipFeaturedItems: no paused inspect screen when a legendary item is first picked up
+        bool        skipFeaturedItems = false;  // [UI] bSkipFeaturedItems: no paused inspect screen when a legendary item is first picked up
         bool        workshopNoObjectLimit = true;   // settlements have no object limit: the budget always reads empty
         bool        workshopLog = false;   // log workshop mode, what's placed and the budget meter, for tests
         bool        workshopGridSnap = false;   // the game's bWorkshopEnableGridBasedSnapping:Workshop

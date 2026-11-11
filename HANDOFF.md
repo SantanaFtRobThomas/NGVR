@@ -319,15 +319,20 @@ no selection at all, `lz24`). In the mouse mode the laser chose a perk (`lz20`) 
 the chart opened, the laser's hover and click chose Endurance Training, right B closed it, off again with the Pip-Boy's pad glyphs
 back and its stick working). Empty `sMouseMenus` gives the chart the stick and A instead.
 
-**The legendary item's screen (`[UI] bSkipFeaturedItems`, on; `main.cpp` `ApplyFeaturedItems`).** The user: "the screen when the player
+**The legendary item's screen (`[UI] bSkipFeaturedItems`, off in the repo, on in the user's INI; `main.cpp` `ApplyFeaturedItems`).** The user: "the screen when the player
 finds a legendary item which pauses the game and shows the model". It's the inspect menu in its featured mode, and it comes from the
 default object `FeaturedItem_DO`, keyword 001B3FAC (Fallout4.esm's DFOB 001B3FAD). The legendary mods add that keyword to an item's
-instance (52 `mod_Legendary_*` OMODs carry it in their DATA), and a few base forms carry it (a locket, the birthday sweet roll, notes).
-All seven readers of the default object's form (0x1431ee278: 0x140d62e60 the pick-up, 0x140502c70 the add to the player, 0x140348090,
-0x140465620, 0x140a44a70 a sort, 0x140a40370, 0x140c516a0) only ask whether something has it. So at game data ready it points at a fresh
-keyword nothing carries (logged `was 001B3FAC, now a keyword nothing carries`, `lz30`). Not seen working: the harness never brought the
+instance (73 OMODs carry it in their DATA, 67 of them `mod_Legendary_*`, the rest named items' own, such as Shem Drowne's sword), and a
+few base forms carry it (a locket, the birthday sweet roll, notes). Seven functions read the default object's form (0x1431ee278:
+0x140d62e60 the pick-up, 0x140502c70 the add to the player, 0x140348090, 0x140465620, 0x140a44a70, 0x140a40370, 0x140c516a0), each
+through a has-keyword call. Some act on the answer beyond the screen: 0x140a44a70 is a sort's comparison, 0x140348090 returns an index
+in an item list by it, and 0x140c516a0 sets a flag (`0x140373bd0(0x1430f6ab8, 1)`) when it's there. Those change with the skip too;
+not measured. So at game data ready it points at a fresh keyword nothing carries (logged `was 001B3FAC, now a keyword nothing carries`, `lz30`). Not seen working: the harness never brought the
 screen up with it off (`lz26` a placed sweet roll picked up with `ngvr.pickup`, a new test command; `lz27` a 10mm given
-`player.amod` with a legendary mod, dropped and picked up). It needs a legendary drop in play. After its keyword check the pick-up (0x140d62e60)
+`player.amod` with a legendary mod, dropped and picked up; `amod` acts on the player reference, so that 10mm likely never had the mod,
+and the sweet roll's ref answered "hasn't" through the same keyword call the pick-up makes at 0x140d63298). It needs a legendary drop in
+play. The harness test still to run: `player.AttachModToInventoryItem 4822 1f4426` (the 10mm and `mod_Legendary_Weapon_ArmorPenetrating`), drop
+it, `ngvr.pickup`, with a has-keyword log on the dropped ref first, skip off then on. After its keyword check the pick-up (0x140d62e60)
 also compares the item's owner with something and may set it through extra data; read, not run. With this on that's skipped too.
 
 Untested: all of it in the headset, the barter, workshop and other menus in pad mode, and `bMouseMode=1` users with `bPadAndLaser=0`
