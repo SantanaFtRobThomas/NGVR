@@ -49,4 +49,37 @@ namespace ngvr::nudgeaxes
             blit::DrawSolid(a_ctx, a_eye, clip, kColours[i]);
         }
     }
+
+    void DrawPointer(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame)
+    {
+        const auto& s = GetSettings();
+        auto* const headset = GetHeadset();
+        if (!headset || !a_ctx || !a_eye || !a_frame.head.valid || !s.workshopPointerBeam) return;
+        math::Vec3 fromWorld, toWorld, from, to;
+        if (!workshop::PointerBeam(fromWorld, toWorld) || !hands::TrackFromWorld(fromWorld, from) || !hands::TrackFromWorld(toWorld, to)) return;
+        const auto& e = headset->Eye(a_eyeIndex);
+        const math::Vec3 headPos{ a_frame.head.pos[0], a_frame.head.pos[1], a_frame.head.pos[2] };
+        math::Mat3 headRot;
+        std::memcpy(headRot.m, a_frame.head.rot, sizeof headRot.m);
+        const auto eyePos = math::Add(headPos, math::Mul(headRot, math::Vec3{ e.toHead[0][3], e.toHead[1][3], e.toHead[2][3] }));
+        math::Vec3 corners[4];
+        float clip[4][4];
+        ui::BeamCorners(from, to, eyePos, s.workshopPointerBeamWidth * 0.5f, corners);
+        panel::EyeClip(corners, headPos, headRot, e, clip);
+        const float* c = s.workshopPointerBeamColour;
+        const float colour[4]{ c[0], c[1], c[2], c[3] };
+        blit::DrawSolid(a_ctx, a_eye, clip, colour);
+        // And a dot where it ends, as wide as fPointerBeamDotDegrees from the eye, so the end shows however far off it is.
+        const float half = math::Length(math::Sub(to, eyePos)) * std::tan(math::Rad(s.workshopPointerBeamDotDegrees) * 0.5f);
+        if (half > 0) {
+            const auto along = math::Sub(to, from);
+            const float length = math::Length(along);
+            if (length > 1e-4f) {
+                const auto back = math::Sub(to, math::Scale(along, half / length));
+                ui::BeamCorners(back, to, eyePos, half, corners);
+                panel::EyeClip(corners, headPos, headRot, e, clip);
+                blit::DrawSolid(a_ctx, a_eye, clip, colour);
+            }
+        }
+    }
 }

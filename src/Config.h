@@ -615,6 +615,11 @@ namespace ngvr
         std::string workshopNudgeButtons{ workshop::kNudgeButtonsDefault };   // [Workshop] sNudgeButtons: that section's buttons, in order
         float       workshopNudgeAxisMetres = 0.5f;   // [Workshop] fNudgeAxisMetres: the X, Y and Z beams' length while nudging; 0, none
         float       workshopNudgeAxisWidthDegrees = 0.3f;   // [Workshop] fNudgeAxisWidthDegrees: their width, as an angle from the eye
+        bool        workshopPointerBeam = false;           // [Workshop] bPointerBeam: a beam along the pointing hand's line in workshop mode
+        float       workshopPointerBeamUnits = 2000.0f;    // [Workshop] fPointerBeamUnits: how far it reaches with nothing held
+        float       workshopPointerBeamWidth = 0.004f;     // [Workshop] fPointerBeamWidth: in metres
+        float       workshopPointerBeamDotDegrees = 0.6f;  // [Workshop] fPointerBeamDotDegrees: the dot at its end, as an angle from the eye
+        float       workshopPointerBeamColour[4]{ 1.0f, 0.75f, 0.2f, 0.85f };   // [Workshop] sPointerBeamColour: r, g, b, a
         bool        workshopPalette = false;   // [Workshop] bPalette: a column of the switches on the off hand in workshop mode, poked with the other hand
         std::string workshopPaletteButtons{ workshop::kPaletteButtonsDefault };   // [Workshop] sPaletteButtons: its switches, top to bottom
         float       workshopPaletteMount[6]{ 0.1f, -0.01f, 0.03f, -43.0f, 32.0f, 0.0f };   // [Workshop] sPaletteMount: on the off hand, as [HandHud]'s sMount

@@ -6,6 +6,7 @@
 #include "Quick.h"
 #include "Headset.h"
 #include "MathLogic.h"
+#include "Rays.h"
 #include "WorkshopLogic.h"
 
 #include "RE/C/Calendar.h"
@@ -167,6 +168,10 @@ namespace ngvr::workshop
         constexpr float       kGroundLiftLimit = 1.4f;   // about 80 degrees from level, either way
         math::Vec3            g_givenFrom{}, g_givenAlong{};
         bool                  g_given = false;
+        // [Workshop] bPointerBeam: the line handed to the game, from the hand to what it meets. From Update, for the render thread.
+        std::mutex            g_beamMutex;
+        bool                  g_beamOn = false;
+        math::Vec3            g_beamFrom{}, g_beamTo{};
 
         double NowSeconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
@@ -976,6 +981,15 @@ namespace ngvr::workshop
         return true;
     }
 
+    bool PointerBeam(math::Vec3& a_from, math::Vec3& a_to)
+    {
+        std::scoped_lock l(g_beamMutex);
+        if (!g_beamOn) return false;
+        a_from = g_beamFrom;
+        a_to = g_beamTo;
+        return true;
+    }
+
     bool NudgeAxes(math::Vec3& a_origin, math::Vec3 a_axes[3])
     {
         std::scoped_lock l(g_axesMutex);
@@ -1042,6 +1056,39 @@ namespace ngvr::workshop
                 g_groundLift = 0;
                 s_liftFor = now;
             }
+        }
+        // [Workshop] bPointerBeam: the hand's line as the game was handed it, out to the hold distance while something's held (what's
+        // held is near its end) or fPointerBeamUnits, stopped at the first thing it meets. The game's pick and its hold both go along it.
+        {
+            const auto& s = GetSettings();
+            bool on = false;
+            math::Vec3 from{}, along{}, to{};
+            if (s.workshopPointerBeam && g_inMode && s.workshopPointerHand >= 0) {
+                {
+                    std::scoped_lock l(g_smoothMutex);
+                    on = g_given;
+                    from = g_givenFrom;
+                    along = g_givenAlong;
+                }
+                if (on) {
+                    const float reach = g_holding ? HoldDistance() : s.workshopPointerBeamUnits;
+                    const auto end = math::Add(from, math::Scale(along, reach));
+                    const auto ray = rays::Cast(from, end, 6);   // as projectiles go: statics, the ground and bodies
+                    to = ray.hit ? ray.point : end;
+                    if (s.workshopLog) {
+                        static auto s_next = std::chrono::steady_clock::time_point{};
+                        if (const auto t = std::chrono::steady_clock::now(); t >= s_next) {
+                            s_next = t + std::chrono::seconds(1);
+                            REX::INFO("workshop: the pointer beam from ({:.0f} {:.0f} {:.0f}) along ({:.2f} {:.2f} {:.2f}), {:.0f} units to {}", from.x, from.y, from.z,
+                                along.x, along.y, along.z, math::Length(math::Sub(to, from)), ray.hit ? std::format("a hit on layer {}", ray.layer) : std::string(g_holding ? "the hold distance" : "its reach"));
+                        }
+                    }
+                }
+            }
+            std::scoped_lock l(g_beamMutex);
+            g_beamOn = on;
+            g_beamFrom = from;
+            g_beamTo = to;
         }
         UpdateNudge();
         // [Workshop] bNudgeStopsSnaps: grid and object snap off while nudging, as the drop is (HookedDropCast).

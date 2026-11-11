@@ -597,6 +597,7 @@ namespace ngvr
             handhud::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame);
             questmarkers::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame);
             nudgeaxes::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame);
+            nudgeaxes::DrawPointer(g_context, a_eye, a_eyeIndex, g_renderFrame);
             menu::DrawPalette(g_context, a_eye, a_eyeIndex, g_renderFrame);
         }
 

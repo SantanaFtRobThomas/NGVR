@@ -56,4 +56,7 @@ namespace ngvr::workshop
     // While nudging, with [Workshop] fNudgeAxisMetres: where what's held is drawn, and the frame's X, Y and Z (unit vectors), in the
     // game's world. False otherwise. Any thread.
     bool NudgeAxes(math::Vec3& a_origin, math::Vec3 a_axes[3]);
+    // With [Workshop] bPointerBeam in workshop mode: the hand's line as the game was handed it, from the hand to what it meets, in the
+    // game's world. False otherwise. Any thread.
+    bool PointerBeam(math::Vec3& a_from, math::Vec3& a_to);
 }

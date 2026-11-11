@@ -10,4 +10,6 @@ namespace ngvr::nudgeaxes
 {
     // Over an eye's picture, with the HUD and the sight, while something's held to nudge (Workshop.h NudgeAxes).
     void Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);
+    // [Workshop] bPointerBeam: a beam along the hand's line, from the hand to what it meets (Workshop.h PointerBeam), and a dot at its end.
+    void DrawPointer(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);
 }
