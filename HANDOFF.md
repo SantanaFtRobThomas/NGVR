@@ -1046,6 +1046,43 @@ laser's line into the world (`hands::WorldFromTrack`), a ray on the projectiles'
 
 In Sanctuary after `coc SanctuaryExt` the player faces heading 45, so "50 left" is along (-0.09 0.99): the logged lines match the aim.
 
+### A held thing moves with the player's own step (`[Grab] bLeadWithPlayer`, off)
+
+Play-test item 15, keep-up at a run: "It sort of jerkily keeps catching up." `Drive` gives the held body the velocity that takes it
+to where the hand is before the physics step, and the player moves in that step, so the body ends each step one step of the run
+behind. With `bKeepUpWithPlayer` the catching up is capped at the top speed beside the player, which `fLightKg` cuts for a heavy
+thing. A long frame is a long step, so the body falls further behind and closes over the next frame or two. The user plays at
+72 Hz and misses frames (14.6 ms median in `user-play-1.log`); the fake headset runs uncapped at about 160 fps, so a still's long
+frame stands in for a missed one. With the setting on, the player's own velocity, averaged over `fLeadSpeedSeconds` (0.1 s, so a
+long frame's jump doesn't spike it), is added to the drive's, and only the speed toward the hand is capped (`LeadWith`, tested).
+`[Grab] iLogEveryFrames` (30) sets how often `bLog`'s held-thing line comes, now with the player's speed, the speed given and the
+frame's length; `grablag.py` in the scratchpad summarises it.
+
+`ct.sh` on the user's INI, with `Grab.sPullFrom=pointer Grab.fPullRadiusUnits=0 Grab.iPullMode=1` so the fake hand's press pulls
+(the user's flick pull and palm line don't reach the tray), the run from 17 s:
+
+| Run | Setting | Held | Behind the hand at a run, median / 90th / most | Long frame | Most in the 7 frames from it | Source |
+|---|---|---|---|---|---|---|
+| ct27 | off | the 5 kg can (pulled by chance) | 2.23 / 2.53 / 4.45 | none | | measured |
+| ct28 | off | a 30 kg tray | 1.87 / 2.12 / 3.75 | none | | measured |
+| ct29 | off | a 30 kg tray, stills from 17.5 s | 1.89 / 2.15 / 12.85 | 42.9 ms | 12.85, then 1.59 | measured |
+| ct30 | on | the same | 0.05 / 0.59 / 5.81 | 41.6 ms | 4.51, then 2.18, 0.08 | measured |
+
+In ct29 the hand moved 9.8 units in the long frame and 12.7 in the next, the body 2.0 and 9.9. In ct30, at the frame after, the
+body moved 11.0 of the hand's 12.5. The rest is the long frame's step reaching the hand's place over two frames, 22.9 units, more
+than the run's 15 in that time. For about 0.1 s after, while the jump is in the average, the body runs up to 1.1 units ahead.
+
+The can on the tray (`bCarryContents`, the user's): the can lifted 400 units at 6.9 s so the press takes the tray, then set on it at
+13 s (`ngvr.ontop`); the run 17 to 19 s, a snap turn at 24 s.
+
+| Run | Setting | Tray behind at a run, median / most | The can at the end | Source |
+|---|---|---|---|---|
+| ct32 | on | 0.04 / 1.50 | on the tray: 116 units above the player's feet, 32 from them | measured |
+| ct33 | off | 2.00 / 2.96 | on the ground, 88 units from the player; it came off in the run | measured |
+
+One run each, and physics varies run to run: ct20 and ct24 kept the can with the setting off on the repo's INI. The user's INI has
+it on (0d672d0). Untested: the headset's real 72 Hz frames.
+
 ### Not fixed yet from the evening play test
 
 - **1c, the gun culled at the view's edge.** Neither 18:27 still shows a cull: the left eye's blade is cut by the lens about 400 px
