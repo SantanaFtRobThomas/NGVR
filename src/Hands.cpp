@@ -1632,16 +1632,20 @@ namespace ngvr::hands
         g_carried = s_carry.on;
 
         // A gun comes back from what it would go through: first the hand, on the line from the head, then the barrel from where the hand ends up.
-        // Worked out from where the controllers have it, not where it was last drawn, so it doesn't feed on itself.
+        // Worked out from where the controllers have it, not where it was last drawn, so it doesn't feed on itself. [Physics] bMeleeStopsAtWalls:
+        // something swung the same way, to the far end of its line (WeaponLine, on the same frame).
         static m::Vec3 s_push{};
         {
             m::Vec3 wanted{};
-            if (gun && s.gunStopsAtWalls && a_frame.hand[gunSide].tracked) {
+            WeaponLine swungLine;
+            if (!gun && held && s.meleeStopsAtWalls) { std::scoped_lock l(g_gripMutex); swungLine = g_weaponLine; }
+            if (((gun && s.gunStopsAtWalls) || swungLine.any) && a_frame.hand[gunSide].tracked) {
                 const m::Vec3 world{ player->data.location.x, player->data.location.y, player->data.location.z };   // first-person space to the world's
                 Xform free = Compose(ControllerNow(a_frame.hand[gunSide], a_frame.head, headAt, yaw, heading), GunOnController(gunSide, heldGrip));
                 if (a_frame.hand[offSide].tracked) free = CarriedGun(HeldByTwo(free, s_two, palm), offController, s_carry);
                 Xform chain;
-                for (RE::NiAVObject* n = muzzle; n && n != weaponNode; n = n->parent) chain = Compose(ToXform(n->local), chain);
+                if (gun) for (RE::NiAVObject* n = muzzle; n && n != weaponNode; n = n->parent) chain = Compose(ToXform(n->local), chain);
+                else chain.t = swungLine.b;
                 const auto comeBack = [&](const m::Vec3& a_from, const m::Vec3& a_to) {
                     const auto hit = rays::Cast(m::Add(a_from, world), m::Add(physics::Beyond(a_from, a_to, s.gunWallMargin), world), static_cast<std::uint32_t>(s.gunRayLayer));
                     const bool stops = hit.hit && std::ranges::find(s.gunStopLayers, static_cast<int>(hit.layer)) != s.gunStopLayers.end();
@@ -1654,7 +1658,7 @@ namespace ngvr::hands
             if (s.physicsLog) {
                 static float s_said = 0;
                 const float amount = m::Length(s_push);
-                if (std::fabs(amount - s_said) > 2) { s_said = amount; REX::INFO("hands: the gun's back {:.1f} units from what's in the way", amount); }
+                if (std::fabs(amount - s_said) > 2) { s_said = amount; REX::INFO("hands: the {} back {:.1f} units from what's in the way", gun ? "gun's" : "swung weapon's", amount); }
             }
         }
         // [Physics] bBipod: the barrel resting on something solid, the gun hand's lone stick click latches it there, and the hand aims it
@@ -1809,6 +1813,7 @@ namespace ngvr::hands
             Xform gunAt = Compose(controller, GunOnController(i, gunHand && held ? heldGrip : GunGripDefault()));
             const Xform alone = gunAt;   // the gun as this hand alone would hold it
             if (gunHand && !gun && s_twoMelee.weight > 0) gunAt = HeldByTwo(gunAt, s_twoMelee, palm);   // [Hands] bTwoHandMelee
+            if (gunHand && !gun && held && s.meleeStopsAtWalls) gunAt.t = m::Add(gunAt.t, pushOut);   // [Physics] bMeleeStopsAtWalls
             if (gunHand && gun) { gunAt = Compose(CarriedGun(HeldByTwo(gunAt, s_two, palm), offController, s_carry), s_bipodDelta); gunAt.t = m::Add(gunAt.t, pushOut); }
             if (gunHand && gun && s_kick > 1e-3f) gunAt = Compose(gunAt, KickOf(s_kick * kickScale * restKick, s.recoilPitchDegrees, s.recoilBack));
             if (gunHand && gun) { rightGun = gunAt; haveRightGun = true; }
@@ -2439,8 +2444,10 @@ namespace ngvr::hands
             }
             a_out = Compose(a_out, bipod);
             a_out.t = m::Add(a_out.t, push);
-        } else if (twoMelee.weight > 0 && frame.hand[off].tracked) {   // [Hands] bTwoHandMelee
-            a_out = HeldByTwo(a_out, twoMelee, PalmOn(ControllerNow(frame.hand[off], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading()), off));
+        } else {
+            if (twoMelee.weight > 0 && frame.hand[off].tracked)   // [Hands] bTwoHandMelee
+                a_out = HeldByTwo(a_out, twoMelee, PalmOn(ControllerNow(frame.hand[off], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading()), off));
+            if (GetSettings().meleeStopsAtWalls) a_out.t = m::Add(a_out.t, push);   // [Physics] bMeleeStopsAtWalls
         }
         a_out.t = m::Add(m::Add(a_out.t, m::Vec3{ root->world.translate.x, root->world.translate.y, root->world.translate.z }), ViewShift());
         return true;

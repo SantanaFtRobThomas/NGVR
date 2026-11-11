@@ -289,6 +289,7 @@ namespace ngvr
             s.physicsWeaponShapeLeast = std::clamp(r.getFloat("Physics", "fWeaponShapeLeastUnits", s.physicsWeaponShapeLeast), 0.0f, 100.0f);
             s.physicsWeaponShapeRadius = std::clamp(r.getFloat("Physics", "fWeaponShapeRadiusUnits", s.physicsWeaponShapeRadius), 0.0f, 5.0f);
             s.gunStopsAtWalls = r.getBool("Physics", "bGunStopsAtWalls", s.gunStopsAtWalls);
+            s.meleeStopsAtWalls = r.getBool("Physics", "bMeleeStopsAtWalls", s.meleeStopsAtWalls);
             s.gunRayLayer = std::clamp(r.getInt("Physics", "iGunRayLayer", s.gunRayLayer), 0, 63);
             layers("sGunStopsAt", s.gunStopLayers);
             s.gunWallMargin = r.getFloat("Physics", "fGunWallMarginUnits", s.gunWallMargin);

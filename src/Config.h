@@ -193,6 +193,7 @@ namespace ngvr
         float       physicsMostSpeed = 1400;      // units a second, at most: 20 metres a second
         float       physicsSnap = 300;            // a hand further than this from its body is there at once, in units
         bool        gunStopsAtWalls = true;       // [Physics] a gun comes back from what it'd go through
+        bool        meleeStopsAtWalls = false;    // [Physics] bMeleeStopsAtWalls: and so does something swung, to its line's far end
         int         gunRayLayer = 42;             // what its rays go as: 42 is the one pathing uses
         std::vector<int> gunStopLayers{ 1, 2, 9, 10, 13, 17 };   // what stops it
         float       gunWallMargin = 2;            // units kept clear of the wall
