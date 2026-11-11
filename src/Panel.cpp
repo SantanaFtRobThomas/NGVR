@@ -770,5 +770,6 @@ namespace ngvr::panel
     int ClickHand() { return g_clickHand; }
     bool MouseMode() { return g_mouseMode; }
     bool Up() { return g_up; }
+    bool LaserShows() { return g_laserShows; }
     bool HoldsPlayer() { return g_up && g_backdrop; }
 }

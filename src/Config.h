@@ -655,6 +655,8 @@ namespace ngvr
         int         laserTapMs = 60;       // how long the left stick holds an arrow key down
         float       laserMissLength = 3.0f;  // how long the beam is when it misses the panel, in metres
         float       laserColor[4]{ 0.2f, 1.0f, 0.4f, 0.8f };
+        // [Laser] bHideWeaponInMenus, bHideWeaponInQuick, bHideWeaponInSettings: the weapon out of the hand while that laser shows
+        bool        laserHideWeaponMenus = false, laserHideWeaponQuick = false, laserHideWeaponSettings = false;
         // Keys the other controls send while the laser works a panel, in the order of Laser's kKeyControls.
         std::string laserKeys[6]{ "E", "Tab", "R", "T", "None", "Esc" };   // right A, right B, left A, left B, right menu, left menu
         bool        laserGripReplaces = true;   // the left grip puts the panel where you're looking

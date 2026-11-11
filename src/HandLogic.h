@@ -429,6 +429,17 @@ namespace ngvr::hands
         a_two.weight = std::clamp(a_two.weight + (a_two.on ? step : -step), 0.0f, 1.0f);
     }
 
+    // [Laser] bHideWeaponInMenus and the rest: the weapon hidden the first frame a laser shows, and shown again only once none has for
+    // a_frames frames running. The panel's laser is worked out on the render thread, so a frame can read it between its reset and its
+    // setting; one frame without it doesn't flash the weapon back.
+    struct LaserHide { bool hidden = false; int without = 0; };
+    inline bool StepLaserHide(LaserHide& a_h, bool a_laser, int a_frames)
+    {
+        if (a_laser) a_h = { true, 0 };
+        else if (a_h.hidden && ++a_h.without >= a_frames) a_h = {};
+        return a_h.hidden;
+    }
+
     // Part of the way from a to b: the place along the line, the turn by the shorter arc. a_t 0 is a, 1 is b.
     inline Xform Blend(const Xform& a, const Xform& b, float a_t)
     {

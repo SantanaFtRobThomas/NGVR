@@ -2606,6 +2606,32 @@ Not run: the Western and the .44, which take the same path.
 
 **Not done.** On a revolver the whole load still falls, as the game's does. Shut with one round left and put away, the gun comes back empty: the count dropping from 1 can't be told from a shot. The hammer's learned fall isn't saved; each session's first shot of a gun uses `sHammerTurn`. No cock sound of the game's own was found in `Fallout4.esm`'s names, so it's the gun's bolt home sound.
 
+### The weapon out of the hand while a laser shows (`[Laser] bHideWeaponInMenus`, `bHideWeaponInQuick`, `bHideWeaponInSettings`, off)
+
+The user, 2026-11-11, through the menu and HUD list: "Hide the gun in the hand while a laser shows (menus and PALM)". The laser comes from `[Laser] iHand`, the gun hand by default, so the beam came out of a gun. Each key covers one laser: the game's menus on the panel, the Pip-Boy's included (`panel::LaserShows`, the panel's own flag for a beam drawn this frame), the quick menu (`menu::QuickOpen`) and NGVR's settings (`menu::IsOpen` but not the quick menu). While one shows, `Hands.cpp` culls the first-person weapon node, the bone the model hangs under, and shows it again when none has for 3 frames running (`StepLaserHide`, `HandLogic.h`, tested): the panel's flag is set on the render thread, so a read between its reset and its setting mustn't flash the weapon back. The node is culled only if it isn't already, and shown again only by what culled it: the game culls it itself while the Pip-Boy is open (hgw1's dump at 24 s), so there NGVR leaves the node alone, but the sight, scope and body still go, as they follow the wish, not the node. A new weapon or skeleton shows the old node and hides the new one. The line and hulls are read from the model under the node (`partsOf` starts at the model), so an equip made in the Pip-Boy is measured as usual.
+
+The settings and quick menus don't pause the game, so a hidden weapon that stayed in the physics world would still push things and land swings. So while it's hidden `WorldWeapon` says there's none: its body and parts go, and are made again when it comes back (a rifle's eight hulls took 3 ms, wsh1). The line stays, so bare fists don't take over. Its laser sight and its scope's picture go too.
+
+`shots/work/lh.sh`: Sanctuary, the 10mm drawn by the trigger at 17 s; the pause menu opened by the left menu button (Start) at 21 s and closed at 25 s; the quick menu opened by a right stick click at 29 s and closed at 33 s; NGVR's settings opened by both stick clicks from 37 s and closed by right B at 41 s. The left eye every 4 s from 20 s.
+
+| Still | Menu | hgw3, on: the weapon node | hgw0, off | Source |
+|---|---|---|---|---|
+| 20 s | none | shown | shown | flipbook dump |
+| 24 s | pause menu | culled; the laser from an empty hand | shown | flipbook dump, still |
+| 28 s | none | shown | shown | flipbook dump |
+| 32 s | quick menu | culled; an empty hand | shown; the 10mm in the hand, the laser through it | flipbook dump, still |
+| 36 s | none | shown | shown | flipbook dump |
+| 40 s | settings | culled | shown | flipbook dump |
+| 44 s on | none | shown | shown | flipbook dump |
+
+| What | hgw3, on | hgw0, off | Source |
+|---|---|---|---|
+| "the weapon out of the hand" | 3, one for each menu, each followed by "back in the hand" as it closed | none | logged |
+| the weapon's bodies made | 4: at the draw, and within 11 ms of each return | 1, at the draw | logged |
+| the sight's readings in a menu | all off | all on | logged |
+
+hgw1, the first run, opened the Pip-Boy instead of the pause menu and found the game had culled the node itself, while the sight still drew; that's what moved the sight, scope and body to follow the wish. hgw2 never drew the 10mm (a 0.2 s trigger; 0.5 s since) and proves nothing. Not run: a scoped gun, a container or barter menu, a conversation, left-handed, a headset.
+
 ### Laser sight (phase 6, `Sight.cpp`, `[Sight]`)
 
 On by default, for the user to judge. From the muzzle node along its +y, a ray as the game's line of sight goes (layer 41) out to 3500 units, and a beam to where it stops with a dot there. Hands works it out on the render thread once the gun's placed, so recoil, the two-handed grip and a gun pushed back from a wall all move it, and turns it from first-person space into tracking space with `GameToTrack`, the inverse of `TrackToGame` (tested both ways). It was drawn over the eye's picture with the HUD, the way the menu laser is, so nothing hid it, a hand between the eye and the beam included; since 2026-11-07 the gun, the hands and the world hide it (`bDepthTest`, below). The dot stays the same size to the eye at any distance (`FacingEye`, tested).

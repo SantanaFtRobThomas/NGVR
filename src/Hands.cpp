@@ -16,6 +16,7 @@
 #include "SideLogic.h"
 #include "HeldPoseLogic.h"
 #include "Menu.h"
+#include "Panel.h"
 #include "MenuLogic.h"
 
 #include "GameState.h"
@@ -134,6 +135,7 @@ namespace ngvr::hands
         std::atomic<bool> g_learnGunHidden{ false };     // and the gun hidden, so the gun's hand can take the magazine and place it
         TwoHand g_twoHand;                         // both hands on it, under g_gripMutex
         TwoHand g_twoMelee;                        // [Hands] bTwoHandMelee: both hands on something swung, under g_gripMutex
+        std::atomic<bool> g_laserHidden{ false };  // [Laser] bHideWeaponInMenus and the rest: the weapon's node culled while a laser shows
         Carry g_carry;                             // [Hands] bOffHandCarries: the other hand carrying it, under g_gripMutex
         std::atomic<bool> g_carried{ false };      // Carried
         std::atomic<bool> g_inRetake{ false };     // InRetakeZone
@@ -1945,8 +1947,33 @@ namespace ngvr::hands
                     a_frame.serial, drawnHand.t.x, drawnHand.t.y, drawnHand.t.z, drawnHand.r.m[0][0], drawnHand.r.m[1][0], drawnHand.r.m[2][0], p.pos[0], p.pos[1], p.pos[2]);
             }
         }
+        // [Laser] bHideWeaponInMenus, bHideWeaponInQuick, bHideWeaponInSettings: the weapon's node culled while that laser shows, so the
+        // laser's hand is only a hand. The model hangs under the node, so its line and hulls can still be read from it (partsOf starts
+        // at the model). Its sight, its scope's picture, its physics body and its melee hits go too (WorldWeapon).
+        {
+            static LaserHide s_laserHide;
+            static RE::NiPointer<RE::NiAVObject> s_hidNode;
+            const bool quick = menu::QuickOpen();
+            const bool panelLaser = s.laserHideWeaponMenus && panel::LaserShows();
+            const bool quickLaser = s.laserHideWeaponQuick && quick;
+            const bool settingsLaser = s.laserHideWeaponSettings && menu::IsOpen() && !quick;
+            const bool hide = StepLaserHide(s_laserHide, panelLaser || quickLaser || settingsLaser, 3) && held && weaponNode;
+            if (s_hidNode && (!hide || s_hidNode.get() != weaponNode)) {
+                s_hidNode->SetAppCulled(false);
+                s_hidNode.reset();
+                REX::INFO("hands: the weapon back in the hand");
+            }
+            if (hide && !s_hidNode && !weaponNode->GetAppCulled()) {   // one the game has culled already is left to the game
+                weaponNode->SetAppCulled(true);
+                s_hidNode.reset(weaponNode);
+                REX::INFO("hands: the weapon out of the hand while a laser shows (the {})", panelLaser ? "game's menu" : quickLaser ? "quick menu" : settingsLaser ? "settings menu" : "last one, going");
+            } else if (hide && s_hidNode && !s_hidNode->GetAppCulled()) {
+                s_hidNode->SetAppCulled(true);   // something showed it again
+            }
+            g_laserHidden = hide;   // whoever culled the node: the game hides it itself in the Pip-Boy, and its sight mustn't come from nothing
+        }
         reload::PoseParts(gun ? held : nullptr, weaponNode, g_targets.hand[offSide], g_targets.hand[gunSide]);   // the magazine's hand, the gun's
-        scope::Update(gun ? held : nullptr, weaponNode);
+        scope::Update(gun && !g_laserHidden ? held : nullptr, weaponNode);
         if (gun && weaponNode && !s.cullNodes.empty()) CullNamed(weaponNode, s.cullNodes, 0);
         // [Hands] bPlaceFlames: the muzzle as the game's animation holds it and as it's drawn, for the flames' update on the game's thread.
         // Kept only when the game has posed the weapon since the last frame drawn, not from what this function wrote last time.
@@ -1986,7 +2013,7 @@ namespace ngvr::hands
 
             bool any = false, hit = false;
             m::Vec3 from{}, to{};
-            if (gun && s.sightEnabled && a_frame.hand[gunSide].tracked && !g_learnGunHidden) {   // no gun drawn while its magazine is placed by hand
+            if (gun && s.sightEnabled && a_frame.hand[gunSide].tracked && !g_learnGunHidden && !g_laserHidden) {   // no gun drawn while its magazine is placed by hand, or while a laser shows
                 const Xform at = ToXform(muzzle->world);   // first-person space
                 const m::Vec3 along = m::Normalized(m::Column(at.r, 1));
                 const m::Vec3 end = m::Add(at.t, m::Scale(along, s.sightRange));
@@ -2311,7 +2338,7 @@ namespace ngvr::hands
         m::Vec3 push;
         Xform bipod;
         { std::scoped_lock l(g_gripMutex); a_line = g_weaponLine; grip = g_heldGrip; two = g_twoHand; twoMelee = g_twoMelee; carry = g_carry; push = g_gunPush; bipod = g_bipodDelta; }
-        if (!a_line.any) return false;
+        if (!a_line.any || g_laserHidden) return false;   // hidden while a laser shows: no body, no hits (the line's still there, so no fists either)
         a_out = Compose(ControllerNow(frame.hand[gun], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading()), GunOnController(gun, grip));
         if (g_gunDrawn) {
             if (frame.hand[off].tracked) {

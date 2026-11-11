@@ -296,6 +296,18 @@ int main()
         CHECK(!two.on);
     }
     {
+        // The weapon hidden while a laser shows: at once, and back only after 3 frames running without one.
+        using namespace ngvr::hands;
+        LaserHide h;
+        CHECK(!StepLaserHide(h, false, 3));
+        CHECK(StepLaserHide(h, true, 3));
+        CHECK(StepLaserHide(h, false, 3) && StepLaserHide(h, false, 3));
+        CHECK(StepLaserHide(h, true, 3));   // a frame read mid-update, then the laser again: still hidden, the count starts over
+        CHECK(StepLaserHide(h, false, 3) && StepLaserHide(h, false, 3));
+        CHECK(!StepLaserHide(h, false, 3));
+        CHECK(!StepLaserHide(h, false, 3));
+    }
+    {
         // Two hands: a gun along +y, 40 long, at the origin.
         using namespace ngvr::hands;
         Xform gun;

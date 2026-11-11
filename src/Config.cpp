@@ -865,6 +865,9 @@ namespace ngvr
             s.laserDotSize = r.getFloat("Laser", "fDotSize", s.laserDotSize);
             s.laserMissLength = r.getFloat("Laser", "fMissLength", s.laserMissLength);
             s.laserTapMs = r.getInt("Laser", "iStickTapMs", s.laserTapMs);
+            s.laserHideWeaponMenus = r.getBool("Laser", "bHideWeaponInMenus", s.laserHideWeaponMenus);
+            s.laserHideWeaponQuick = r.getBool("Laser", "bHideWeaponInQuick", s.laserHideWeaponQuick);
+            s.laserHideWeaponSettings = r.getBool("Laser", "bHideWeaponInSettings", s.laserHideWeaponSettings);
             s.laserKeys[0] = r.getString("Laser", "sRightA", s.laserKeys[0]);
             s.laserKeys[1] = r.getString("Laser", "sRightB", s.laserKeys[1]);
             s.laserKeys[2] = r.getString("Laser", "sLeftA", s.laserKeys[2]);
