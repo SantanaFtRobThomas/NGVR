@@ -916,6 +916,35 @@ The first call also logged that FindReferenceFor3D takes the player's first-pers
 
 Measured: the plate's events, by the scripts' own sinks. Not measured: a trap firing at the end of it (the plate here is linked to nothing), a tripwire, a bear trap, and a real hand's feel for `fTrapReachUnits`. The test is against each trap's model bounds from its OBND, not its trigger shape: the plate's are 54 by 40 by 16 units, the handmade tripwire's 178 by 24 by 20, so a hand counts up to about 12 units beside that wire. Not handled: `[Physics] bEnabled` turned off while a hand is in leaves it listed until a load.
 
+### The weapon's own shape (`[Physics] bWeaponShape`, `iWeaponShapeMostParts`, `fWeaponShapeLeastUnits`, `fWeaponShapeRadiusUnits`, off; row 16 of `docs/HIGGS.md`)
+
+HIGGS copies the weapon's own collision shape. In FO4 the held weapon has none: the first-person tree dump, which now marks collision objects, found one only on the Pip-Boy's `c_screen` with the hunting rifle drawn (wcol2). So NGVR makes the shape, as ROCK does on FO4VR (its generated weapon collision; the idea, none of its code). When the weapon's line is measured (`Hands.cpp`, ten frames after it appears), every mesh under it that isn't culled or skinned gives its points, from the vertices the game keeps on the CPU (`ShapeLogic.h`), on the frame the line uses: the weapon node's on a gun, the hand's on anything else. `Physics.cpp` keeps the parts whose box's longest side is at least `fWeaponShapeLeastUnits`, the longest first, at most `iWeaponShapeMostParts` (`BiggestParts`, tested). Each gets a convex hull from the game's own Havok builder and a keyframed body on the weapon's layer, all driven to the same frame. Their linear velocity is taken at the centre of mass, since a hull's centre is well off the frame's origin. With no part made, it's the capsule as before.
+
+| Address | What | Source |
+|---|---|---|
+| 2257121 (0x141335e90) | fills a hull build config: a tolerance of 0.01 at +0x00, shrinking on at +0x04, at most 0xFC vertices at +0x2C | text.asm; the same bytes ROCK checks on FO4VR's (0x1416d4ab0) |
+| 2257122 (0x141335f20) | builds an `hknpShape` from a strided array of points (data, count, stride), the rounding (xmm1) and that config (r8) | text.asm; ROCK's FO4VR builder (0x1416d4b30) takes the same |
+| 657806 (0x142483420) | `hknpConvexPolytopeShape`'s vtable: its RTTI names it; the first hull's vtable is checked against it, and a mismatch turns the setting off | RTTI, CommonLibF4's vtable IDs |
+
+The bytes of both functions are checked at GameDataReady. The first hull built logged "hknpConvexPolytopeShape's" and a reference count of 1.
+
+| Run | Weapon | Parts | Source |
+|---|---|---|---|
+| wsh1 | hunting rifle (4F46A) | 8 bodies of its 15 meshes; the rounds and casings are under 3 units; the stock reaches 6.2 under the bore against the capsule's 2.5 | logged |
+| wsh2 | sledgehammer (E7AB9) | 2: the handle, (-1.8 -3.9 -31.4) to (1.6 0.3 31.0), and the head, (-2.4 -9.1 30.9) to (3.6 7.2 35.8), so the head is 16 across; the capsule is 2.5 round the handle's line and runs 6 past the head | logged |
+
+`shots/work/wshp.sh`: a tin can (TinCan01, 1F90A: 8 across and 11 tall by its OBND) placed at the player, who is moved 39 units back. The sledgehammer is drawn, turned down in 20 degree steps 20 units above the can, then lowered past it in 8 steps from 16 to 18.8 s. The can sits 9.5 units across the head's frame from the handle: inside the head by 2.2, clear of the capsule by 4.1. Its place every 2 s (`iLogForm`); where it is on the hammer's frame from the logged frame (`hammer.py` in the session's scratchpad).
+
+| Run | Setting | The can | Source |
+|---|---|---|---|
+| wsh5 | on | still through the turn; pushed 3.0 units outward as the head came down past it | logged |
+| wsh6 | off | never moved | logged |
+| wsh4 | on, the can 8.1 across, the start 12 lower | pushed 32.8 units as the head came down | logged |
+| wsh0 | off, as wsh4 | tipped onto its side in place (2.5 units) at the end of the turn, when the capsule's tip came within about 3 units of it; nothing as the hammer came down | logged |
+| wsh3 | on, the turn in one frame | knocked 285 units at the turn, before the lowering | logged |
+
+wsh3 is what a fast swing does: a keyframed body sent 120 degrees in one frame hits hard. That's true of the capsule too. Not run: a gun's stock against something, a held thing, a headset. Every equip builds the hulls again: the rifle's eight took 3 ms (wsh1).
+
 ### Havok's step at the headset's rate (row 14 of `docs/HIGGS.md`): measured in the log, nothing changed
 
 HIGGS steps physics once a frame by the frame's length, split in 2 or 3 when the frame is longer than 1/70 s. `[Game] bPhysicsStepPerFrame` (on, `GameSpeed.cpp`) already steps once a frame by the frame's length and never splits, so the two agree up to 14.3 ms frames. The `timing:` line, every 600 frames, now ends with what Havok did over those frames: "substeps 0/1/2/3+: a/b/c/d, step A to B ms, mean C" (`SampleHavokStep` each presented frame, the engine's globals 2704764 and 2704758; 0x143d87e8c is the step after NGVR's patch, times the game's time scale, as text.asm shows at 2277709 +0x161). plate3, the fake headset:

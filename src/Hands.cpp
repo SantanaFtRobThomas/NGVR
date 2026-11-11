@@ -22,6 +22,7 @@
 #include "Input.h"
 #include "PhysicsLogic.h"
 #include "Rays.h"
+#include "ShapeLogic.h"
 #include "Reload.h"
 #include "Scope.h"
 #include "Grab.h"
@@ -2002,6 +2003,28 @@ namespace ngvr::hands
             unpublished.done = true;
         }
 
+        // [Physics] bWeaponShape: every point of each mesh under a_root, on the frame a_onFrame carries a_weaponNode's into, as the line's
+        // are. From the vertices the game keeps on the CPU (ShapeLogic.h), as Reload measures a magazine; a skinned or culled mesh has none.
+        const auto partsOf = [](auto&& a_self, RE::NiAVObject* a_root, RE::NiAVObject* a_weaponNode, const Xform& a_onFrame, std::vector<std::vector<m::Vec3>>& a_out,
+                                 int a_depth) -> void {
+            if (!a_root || a_depth > 16 || a_root->GetAppCulled()) return;
+            if (auto* const node = a_root->IsNode()) {
+                for (auto& child : node->children) a_self(a_self, child.get(), a_weaponNode, a_onFrame, a_out, a_depth + 1);
+                return;
+            }
+            auto* const shape = a_root->IsTriShape();
+            auto* const rd = shape && !shape->skinInstance ? static_cast<RE::BSGraphics::TriShape*>(shape->rendererData) : nullptr;
+            auto* const vb = rd ? rd->vertexBuffer : nullptr;
+            if (!vb || !vb->data || vb->invalidCpuData) return;
+            Xform chain;
+            for (RE::NiAVObject* n = shape; n && n != a_weaponNode; n = n->parent) chain = Compose(ToXform(n->local), chain);
+            const Xform to = Compose(a_onFrame, chain);
+            std::vector<m::Vec3> points;
+            shape::EachPosition(static_cast<const std::uint8_t*>(vb->data), vb->dataSize, shape->numVertices, shape::LayoutOf(shape->vertexDesc.desc),
+                [&](const m::Vec3& a_p) { points.push_back(Apply(to, a_p)); });
+            a_out.push_back(std::move(points));
+        };
+
         // What's in the hand, as a line for its body in the physics world. A few frames after it appears, by when its bound has been worked out.
         static RE::NiAVObject* s_lineOf = nullptr;
         static int s_lineIn = 0;
@@ -2015,11 +2038,13 @@ namespace ngvr::hands
         if (held && weaponNode && s_lineIn > 0 && --s_lineIn == 0) {
             WeaponLine line;
             line.any = true;
+            auto parts = std::make_shared<std::vector<std::vector<m::Vec3>>>();
             if (muzzle) {
                 Xform chain;
                 for (RE::NiAVObject* n = muzzle; n && n != weaponNode; n = n->parent) chain = Compose(ToXform(n->local), chain);
                 line.a = { 0, -s.physicsGunBehind, 0 };
                 line.b = chain.t;
+                if (s.physicsWeaponShape) partsOf(partsOf, held, weaponNode, Xform{}, *parts, 0);
             } else {
                 // Something swung stays in the hand, so its frame is the hand's and the node hangs off that.
                 const auto& bound = held->worldBound;
@@ -2029,12 +2054,15 @@ namespace ngvr::hands
                 line.a = nodeOnFrame.t;
                 line.b = Apply(nodeOnFrame, physics::TipOfBound(centre, bound.fRadius));
                 if (bound.fRadius < 1) { s_lineIn = 5; line.any = false; }
+                if (s.physicsWeaponShape && line.any) partsOf(partsOf, held, weaponNode, nodeOnFrame, *parts, 0);
             }
             if (line.any) {
+                if (!parts->empty()) line.parts = parts;
                 std::scoped_lock l(g_gripMutex);
                 line.serial = g_weaponLine.serial + 1;
                 g_weaponLine = line;
-                REX::INFO("hands: what's in the hand is a line from ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f}), {:.1f} long", line.a.x, line.a.y, line.a.z, line.b.x, line.b.y, line.b.z, m::Length(m::Sub(line.b, line.a)));
+                REX::INFO("hands: what's in the hand is a line from ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f}), {:.1f} long; {} meshes read for its shape", line.a.x, line.a.y,
+                    line.a.z, line.b.x, line.b.y, line.b.z, m::Length(m::Sub(line.b, line.a)), parts->size());
             }
         }
 

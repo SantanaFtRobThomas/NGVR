@@ -3,6 +3,9 @@
 #include "Headset.h"
 #include "HandLogic.h"
 
+#include <memory>
+#include <vector>
+
 namespace RE { class Setting; }
 
 namespace ngvr::hands
@@ -44,6 +47,8 @@ namespace ngvr::hands
         math::Vec3    a, b;
         std::uint32_t serial = 0;
         bool          any = false;
+        // [Physics] bWeaponShape: every point of each of its meshes, on the same frame; none without the setting.
+        std::shared_ptr<const std::vector<std::vector<math::Vec3>>> parts;
     };
 
     // Where what's in the right hand is in the world, from the controllers as they are now. Any thread. False if nothing's out.

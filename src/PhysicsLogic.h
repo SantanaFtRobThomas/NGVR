@@ -84,4 +84,34 @@ namespace ngvr::physics
             else a_rows[other] &= ~bit;
         }
     }
+
+    // The longest side of the box round some points; 0 for none.
+    inline float LongestSide(const std::vector<math::Vec3>& a_points)
+    {
+        if (a_points.empty()) return 0;
+        math::Vec3 lo = a_points[0], hi = a_points[0];
+        for (const auto& p : a_points) {
+            lo = { std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z) };
+            hi = { std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z) };
+        }
+        return std::max({ hi.x - lo.x, hi.y - lo.y, hi.z - lo.z });
+    }
+
+    // [Physics] bWeaponShape: which of a weapon's parts get a body of their own. Those with at least 4 points whose box's longest side is
+    // a_least or more (a round inside a magazine isn't), the longest first, at most a_most of them.
+    inline std::vector<std::size_t> BiggestParts(const std::vector<std::vector<math::Vec3>>& a_parts, float a_least, int a_most)
+    {
+        std::vector<std::pair<float, std::size_t>> sized;
+        for (std::size_t i = 0; i < a_parts.size(); ++i) {
+            const float side = LongestSide(a_parts[i]);
+            if (a_parts[i].size() >= 4 && side >= a_least) sized.push_back({ side, i });
+        }
+        std::stable_sort(sized.begin(), sized.end(), [](const auto& a_a, const auto& a_b) { return a_a.first > a_b.first; });
+        std::vector<std::size_t> out;
+        for (const auto& [side, i] : sized) {
+            if (static_cast<int>(out.size()) >= a_most) break;
+            out.push_back(i);
+        }
+        return out;
+    }
 }

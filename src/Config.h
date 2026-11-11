@@ -182,6 +182,10 @@ namespace ngvr
         std::vector<int> physicsWeaponCollidesWith{ 1, 2, 4, 5, 9, 10, 13, 17, 19, 20, 29 };
         float       physicsWeaponRadius = 2.5f;   // units
         float       physicsGunBehind = 8;         // how far a gun's capsule reaches back behind the grip, in units
+        bool        physicsWeaponShape = false;   // the weapon's own shape: a hull round each of its parts, not one capsule
+        int         physicsWeaponShapeMost = 12;  // parts at most, the longest first
+        float       physicsWeaponShapeLeast = 3;  // units: a part shorter than this every way has none
+        float       physicsWeaponShapeRadius = 0.5f;   // units: the hulls' rounding, which is part of their size
         float       physicsHandLength = 12;       // the capsule along the hand, in units
         float       physicsHandRadius = 3.5f;     // and its radius
         float       physicsMostSpeed = 1400;      // units a second, at most: 20 metres a second

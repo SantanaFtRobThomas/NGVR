@@ -101,12 +101,10 @@ namespace ngvr::physics
             set(a_world, a_id, &to, 1);
         }
 
-        // A capsule along the hand from the wrist, keyframed.
-        Body CreateCapsule(RE::hknpBSWorld* a_world, const hands::Xform& a_at, const m::Vec3& a_from, const m::Vec3& a_to, float a_radius, std::uint32_t a_filter)
+        // A keyframed body of a shape we hold a reference to, which the body keeps.
+        Body CreateKeyframed(RE::hknpBSWorld* a_world, const hands::Xform& a_at, RE::hknpShape* a_shape, std::uint32_t a_filter)
         {
-            auto* const shape = RE::hknpCapsuleShape::CreateCapsuleShape(ToHk(m::Scale(a_from, kHavokPerUnit)), ToHk(m::Scale(a_to, kHavokPerUnit)), a_radius * kHavokPerUnit);
-            if (!shape) { REX::WARN("physics: no capsule shape"); return {}; }
-
+            auto* const shape = a_shape;
             const hands::Xform at = InHavok(a_at);
             const m::Quat q = m::QuatOf(at.r);
 
@@ -136,6 +134,54 @@ namespace ngvr::physics
             out.filter = a_filter;
             return out;
         }
+
+        // A capsule along the hand from the wrist, keyframed.
+        Body CreateCapsule(RE::hknpBSWorld* a_world, const hands::Xform& a_at, const m::Vec3& a_from, const m::Vec3& a_to, float a_radius, std::uint32_t a_filter)
+        {
+            auto* const shape = RE::hknpCapsuleShape::CreateCapsuleShape(ToHk(m::Scale(a_from, kHavokPerUnit)), ToHk(m::Scale(a_to, kHavokPerUnit)), a_radius * kHavokPerUnit);
+            if (!shape) { REX::WARN("physics: no capsule shape"); return {}; }
+            return CreateKeyframed(a_world, a_at, shape, a_filter);
+        }
+
+        // [Physics] bWeaponShape: a convex hull round some points (units, on the body's frame), by the game's own Havok builder: 2257122
+        // (0x141335f20) takes a strided array of points, the hull's rounding and a build config, which 2257121 (0x141335e90) fills. ROCK found
+        // the pair on FO4VR (its HavokConvexShapeBuilder); here they're found by the config's bytes, the same on both (a tolerance of 0.01,
+        // shrinking on, at most 0xFC vertices), and InstallHooks checks them. The hull's vtable is checked on the first: hknpConvexPolytopeShape
+        // (657806, whose RTTI is that name).
+        bool g_hullCode = false;
+        RE::hknpShape* BuildHull(const std::vector<m::Vec3>& a_points, float a_radius)
+        {
+            struct alignas(16) Point { float x, y, z, w; };
+            struct Strided { const void* data; std::int32_t count, stride; };
+            using Init_t = void*(void*);
+            using Build_t = RE::hknpShape*(const Strided*, float, void*);
+            static REL::Relocation<Init_t*> s_init{ REL::ID{ 2257121 } };
+            static REL::Relocation<Build_t*> s_build{ REL::ID{ 2257122 } };
+            static REL::Relocation<std::uintptr_t> s_polytope{ REL::ID{ 657806 } };
+            static int s_checked = 0;   // 1 the vtable's as expected, -1 not
+            if (!g_hullCode || s_checked < 0 || a_points.size() < 4) return nullptr;
+            std::vector<Point> points;
+            const std::size_t step = a_points.size() / 20000 + 1;   // a mesh of more than 20000 points is read every so many
+            for (std::size_t i = 0; i < a_points.size(); i += step)
+                points.push_back({ a_points[i].x * kHavokPerUnit, a_points[i].y * kHavokPerUnit, a_points[i].z * kHavokPerUnit, 0 });
+            alignas(16) std::byte config[0x80]{};
+            s_init(config);
+            const Strided array{ points.data(), static_cast<std::int32_t>(points.size()), static_cast<std::int32_t>(sizeof(Point)) };
+            auto* const shape = s_build(&array, a_radius * kHavokPerUnit, config);
+            if (!shape) return nullptr;
+            if (s_checked == 0) {
+                const auto vtable = *reinterpret_cast<const std::uintptr_t*>(shape);
+                const std::uint32_t count = *reinterpret_cast<const std::uint32_t*>(reinterpret_cast<const std::byte*>(shape) + 0x8);
+                s_checked = vtable == s_polytope.address() ? 1 : -1;
+                REX::INFO("physics: the first hull's vtable is {:#x}, {} ({:#x}); its size and count {:#x}", vtable, s_checked > 0 ? "hknpConvexPolytopeShape's" : "not the polytope's",
+                    s_polytope.address(), count);
+                if (s_checked < 0) {
+                    REX::WARN("physics: the hull builder made something else, so bWeaponShape does nothing");
+                    return nullptr;   // left, not freed: what it is isn't known
+                }
+            }
+            return shape;
+        }
     }
 
     namespace
@@ -148,6 +194,7 @@ namespace ngvr::physics
         enum { kLeftHand, kRightHand, kWeapon, kBodies };
         Body                          g_body[kBodies];
         std::uint32_t                 g_weaponSerial = 0;   // the measuring of what's in the hand that its body was made from
+        std::vector<Body>             g_weaponParts;        // [Physics] bWeaponShape: a hull's body for each of its parts, instead of g_body[kWeapon]
 
         void ForgetBody(RE::hknpWorld* a_world, Body& a_body)
         {
@@ -161,11 +208,14 @@ namespace ngvr::physics
         void DropBodies()
         {
             for (auto& body : g_body) ForgetBody(g_world.get(), body);
+            for (auto& body : g_weaponParts) ForgetBody(g_world.get(), body);
+            g_weaponParts.clear();
             g_world = nullptr;
         }
 
-        // A body goes where it's wanted by velocity, or at once if that's too far to go.
-        void Drive(RE::hknpBSWorld* a_world, const Body& a_body, const hands::Xform& a_wanted, float a_dt)
+        // A body goes where it's wanted by velocity, or at once if that's too far to go. a_aboutCentre: Havok's velocity is its centre of mass's,
+        // so for a body whose centre is well off its origin (a hull round a rifle's stock) the linear one is the origin's plus the turn's at the centre.
+        void Drive(RE::hknpBSWorld* a_world, const Body& a_body, const hands::Xform& a_wanted, float a_dt, bool a_aboutCentre = false)
         {
             const auto& s = GetSettings();
             const auto* const body = BodyOf(a_world, a_body.id);
@@ -181,7 +231,13 @@ namespace ngvr::physics
                 TeleportBody(a_world, a_body.id, target);
                 return;
             }
-            const Velocities v = DriveTo(at, rot, target.t, target.r, std::max(a_dt, 1e-3f), s.physicsMostSpeed * kHavokPerUnit);
+            Velocities v = DriveTo(at, rot, target.t, target.r, std::max(a_dt, 1e-3f), s.physicsMostSpeed * kHavokPerUnit);
+            if (a_aboutCentre) {
+                if (const auto* const motion = reinterpret_cast<const float*>(a_world->AccessMotion(body->m_motionId))) {   // its centre at +0x00
+                    const m::Vec3 centre{ motion[0], motion[1], motion[2] };
+                    v.linear = m::Add(v.linear, m::Cross(v.angular, m::Sub(centre, at)));
+                }
+            }
             a_world->ActivateBody(IdOf(a_body.id));
             a_world->SetBodyVelocity(IdOf(a_body.id), ToHk(v.linear), ToHk(v.angular));
             if (s.physicsLog) {
@@ -434,13 +490,59 @@ namespace ngvr::physics
         hands::WeaponLine line;
         const bool out = s.physicsWeapon && hands::WorldWeapon(frame, line);
         gone(weapon, "the weapon");
-        if (weapon.Valid() && (!out || line.serial != g_weaponSerial)) ForgetBody(world, weapon);
+        const auto forgetParts = [&] {
+            for (auto& part : g_weaponParts) ForgetBody(world, part);
+            g_weaponParts.clear();
+        };
+        if (std::any_of(g_weaponParts.begin(), g_weaponParts.end(), [&](const Body& a_part) { return !StillOurs(world, a_part); })) {
+            REX::WARN("physics: a weapon part's body isn't ours any more; making them all again");
+            forgetParts();
+        }
+        if ((weapon.Valid() || !g_weaponParts.empty()) && (!out || line.serial != g_weaponSerial)) {
+            ForgetBody(world, weapon);
+            forgetParts();
+        }
         if (out) {
             if (weapon.Valid()) Drive(world, weapon, frame, dt);
-            else {
-                weapon = CreateCapsule(world, frame, line.a, line.b, s.physicsWeaponRadius, group | static_cast<std::uint32_t>(s.physicsWeaponLayer));
+            else if (!g_weaponParts.empty()) {
+                for (const auto& part : g_weaponParts) Drive(world, part, frame, dt, true);
+                if (s.physicsLog) {   // where the parts are wanted: their frame, every 90th
+                    static int s_said = 0;
+                    if (++s_said % 90 == 0) {
+                        const m::Vec3 x = m::Column(frame.r, 0), y = m::Column(frame.r, 1), z = m::Column(frame.r, 2);
+                        REX::INFO("physics: weapon parts' frame at ({:.1f} {:.1f} {:.1f}), x ({:.2f} {:.2f} {:.2f}) y ({:.2f} {:.2f} {:.2f}) z ({:.2f} {:.2f} {:.2f}); the player at ({:.1f} {:.1f} {:.1f})",
+                            frame.t.x, frame.t.y, frame.t.z, x.x, x.y, x.z, y.x, y.y, y.z, z.x, z.y, z.z, me->data.location.x, me->data.location.y, me->data.location.z);
+                    }
+                }
+            } else {
+                const std::uint32_t filter = group | static_cast<std::uint32_t>(s.physicsWeaponLayer);
+                if (s.physicsWeaponShape && line.parts) {
+                    const auto& parts = *line.parts;
+                    for (const std::size_t i : BiggestParts(parts, s.physicsWeaponShapeLeast, s.physicsWeaponShapeMost)) {
+                        auto* const hull = BuildHull(parts[i], s.physicsWeaponShapeRadius);
+                        if (!hull) continue;
+                        const Body made = CreateKeyframed(world, frame, hull, filter);
+                        if (!made.Valid()) { hull->RemoveReference(); continue; }
+                        g_weaponParts.push_back(made);
+                        m::Vec3 lo = parts[i][0], hi = parts[i][0];
+                        for (const auto& p : parts[i]) {
+                            lo = { std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z) };
+                            hi = { std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z) };
+                        }
+                        REX::INFO("physics: weapon part {}: body {}, a hull round {} points, ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f}) on its frame", i, made.id, parts[i].size(), lo.x, lo.y,
+                            lo.z, hi.x, hi.y, hi.z);
+                    }
+                    if (!g_weaponParts.empty()) {
+                        const m::Vec3 x = m::Column(frame.r, 0), y = m::Column(frame.r, 1), z = m::Column(frame.r, 2);
+                        REX::INFO("physics: weapon: {} part bodies of its {} meshes at ({:.1f} {:.1f} {:.1f}), its axes x ({:.2f} {:.2f} {:.2f}) y ({:.2f} {:.2f} {:.2f}) z ({:.2f} {:.2f} {:.2f}), filter {:#x}",
+                            g_weaponParts.size(), parts.size(), frame.t.x, frame.t.y, frame.t.z, x.x, x.y, x.z, y.x, y.y, y.z, z.x, z.y, z.z, filter);
+                    }
+                }
+                if (g_weaponParts.empty()) {
+                    weapon = CreateCapsule(world, frame, line.a, line.b, s.physicsWeaponRadius, filter);
+                    REX::INFO("physics: weapon: body {} at ({:.1f} {:.1f} {:.1f}), filter {:#x}", weapon.id, frame.t.x, frame.t.y, frame.t.z, weapon.filter);
+                }
                 g_weaponSerial = line.serial;
-                REX::INFO("physics: weapon: body {} at ({:.1f} {:.1f} {:.1f}), filter {:#x}", weapon.id, frame.t.x, frame.t.y, frame.t.z, weapon.filter);
             }
         }
 
@@ -710,6 +812,11 @@ namespace ngvr::physics
                       bytes(kTriggerLeave, 0x194, { 0x8B, 0x48, 0x44, 0x83, 0xE1, 0x7F, 0x80, 0xF9, 0x1E }) &&
                       bytes(kTriggerLeave, 0x156, { 0x48, 0x83, 0xC2, 0x60 });
         if (!g_trapsCode) REX::WARN("physics: the trigger paths aren't as expected, so bHandsSetOffTraps does nothing");
+        // [Physics] bWeaponShape: the hull builder's config, as BuildHull reads it.
+        g_hullCode = bytes(2257121, 0x2E, { 0xC7, 0x01, 0x0A, 0xD7, 0x23, 0x3C, 0xC6, 0x41, 0x04, 0x01 }) &&   // a tolerance of 0.01, shrinking on
+                     bytes(2257121, 0x6F, { 0xC7, 0x41, 0x2C, 0xFC, 0x00, 0x00, 0x00 }) &&                     // at most 0xFC vertices
+                     bytes(2257122, 0x00, { 0x4C, 0x8B, 0xDC, 0x49, 0x89, 0x5B, 0x10, 0x55 });
+        if (!g_hullCode) REX::WARN("physics: the hull builder isn't as expected, so bWeaponShape does nothing");
         if (!s.physicsLog) return;
         if (!calls(2208739, 0x18, 2208693)) {
             REX::WARN("physics: the trigger event's code isn't as expected, so its log is off");

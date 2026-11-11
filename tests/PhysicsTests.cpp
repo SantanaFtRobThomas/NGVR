@@ -74,5 +74,19 @@ int main()
         CHECK(Near(TipOfBound({ 0, 20, 0 }, 22), m::Vec3{ 0, 42, 0 }));
         CHECK(Near(TipOfBound({ 0, 0, 0 }, 5), m::Vec3{ 0, 5, 0 }));
     }
+    {
+        // A rifle's parts: a barrel 30 long, a stock 20, a round 2, a triangle (too few points) and a receiver 12.
+        const auto box = [](float a_x, float a_y, float a_z) {
+            return std::vector<m::Vec3>{ { 0, 0, 0 }, { a_x, 0, 0 }, { 0, a_y, 0 }, { 0, 0, a_z }, { a_x, a_y, a_z } };
+        };
+        const std::vector<std::vector<m::Vec3>> parts{ box(1, 30, 1), box(3, 20, 6), box(0.5f, 2, 0.5f), { { 0, 0, 0 }, { 40, 0, 0 }, { 0, 40, 0 } }, box(3, 12, 4) };
+        CHECK(Near(LongestSide(parts[1]), 20));
+        CHECK(LongestSide({}) == 0);
+        const auto all = BiggestParts(parts, 3, 8);
+        CHECK(all.size() == 3 && all[0] == 0 && all[1] == 1 && all[2] == 4);
+        const auto two = BiggestParts(parts, 3, 2);
+        CHECK(two.size() == 2 && two[0] == 0 && two[1] == 1);
+        CHECK(BiggestParts(parts, 50, 8).empty());
+    }
     return 0;
 }
