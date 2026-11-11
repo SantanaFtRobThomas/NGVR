@@ -92,6 +92,28 @@ namespace
         REX::INFO("crosshair: off ([UI] bHideCrosshair)");
     }
 
+    // [UI] bSkipFeaturedItems: the screen a legendary item opens when it's first picked up (the inspect screen, the item turning beside
+    // Vault Boy, the game paused) comes from the default object FeaturedItem_DO, a keyword "to indicate a reference is a featured item,
+    // triggering the inspect menu the first time the player activates it" (its description in Fallout4.exe). Its BGSDefaultObject is
+    // made at 0x140085f30 by the constructor CommonLibF4 names (BGSDefaultObject::ctor, 2197003, 0x14041d860), and the game's seven
+    // readers (re/text.asm, e.g. the pick-up at 0x140d63298) all take its form (+0x20, 0x1431ee278) and ask a reference whether it has
+    // that keyword. Pointed at a new keyword that nothing carries, nothing is ever featured; the item is picked up as any other.
+    void ApplyFeaturedItems()
+    {
+        if (!ngvr::GetSettings().skipFeaturedItems) { REX::INFO("featured items: [UI] bSkipFeaturedItems=0, a legendary item's first pick-up shows its screen"); return; }
+        auto* list = RE::BGSDefaultObject::GetSingleton();
+        RE::BGSDefaultObject* featured = nullptr;
+        if (list) for (auto* d : *list) if (d && d->formEditorID == "FeaturedItem_DO") { featured = d; break; }
+        if (!featured) { REX::WARN("featured items: no default object FeaturedItem_DO; [UI] bSkipFeaturedItems is ignored"); return; }
+        auto* factory = RE::IFormFactory::GetFormFactories()[std::to_underlying(RE::ENUM_FORM_ID::kKYWD)];
+        auto* none = factory ? factory->DoCreate() : nullptr;
+        if (!none || none->GetFormType() != RE::ENUM_FORM_ID::kKYWD) { REX::WARN("featured items: couldn't make a keyword; [UI] bSkipFeaturedItems is ignored"); return; }
+        const auto* was = featured->form;
+        featured->form = none;
+        REX::INFO("featured items: FeaturedItem_DO at {:p} was {:08X}, now a keyword nothing carries ([UI] bSkipFeaturedItems)",
+            static_cast<const void*>(featured), was ? was->GetFormID() : 0u);
+    }
+
     void OnMessage(F4SE::MessagingInterface::Message* a_msg)
     {
         switch (a_msg->type) {
@@ -110,6 +132,7 @@ namespace
             ApplyGameSettings();
             ApplyPipboyEffects();
             ApplyCrosshair();
+            ApplyFeaturedItems();
             ngvr::hands::OnGameData();
             ngvr::melee::InstallHooks();
             ngvr::softbody::InstallHooks();

@@ -285,6 +285,41 @@ namespace ngvr::ui
         return out;
     }
 
+    // The laser as a mouse that only moves when the hand does ([Laser] fHoverSlopPixels). A flat game's highlight follows the mouse
+    // only while it moves, so a pad's or the keyboard's choice stays put under a still mouse. A hand is never still, so the laser counts
+    // as still while it stays within a_slopPixels of where it settled. Once it goes further it's moving, and the menu hears it every
+    // frame till it has stayed within half a_slopPixels for a_settleSeconds, when it settles there. Park() settles it where it is, as
+    // a stick's step does. Returns whether the menu hears the laser this frame. A_slopPixels of 0 or less: every frame, as before.
+    struct HoverGate { bool have = false, moving = false; Cursor settled, from; float still = 0; };
+    inline void Park(HoverGate& a_g, const Cursor& a_at)
+    {
+        a_g.have = true;
+        a_g.moving = false;
+        a_g.settled = a_g.from = a_at;
+        a_g.still = 0;
+    }
+    inline bool PassHover(HoverGate& a_g, const Cursor& a_at, float a_slopPixels, float a_seconds, float a_settleSeconds)
+    {
+        if (!(a_slopPixels > 0)) return true;
+        const auto far = [](const Cursor& a, const Cursor& b, float d) { const float dx = a.x - b.x, dy = a.y - b.y; return dx * dx + dy * dy > d * d; };
+        if (!a_g.have) { Park(a_g, a_at); return false; }   // a menu that comes up keeps its own choice till the laser moves
+        if (!a_g.moving) {
+            if (!far(a_at, a_g.settled, a_slopPixels)) return false;
+            a_g.moving = true;
+            a_g.from = a_at;
+            a_g.still = 0;
+            return true;
+        }
+        if (far(a_at, a_g.from, a_slopPixels * 0.5f)) {
+            a_g.from = a_at;
+            a_g.still = 0;
+        } else if (a_seconds > 0) {
+            a_g.still += a_seconds;
+            if (a_g.still >= a_settleSeconds) { Park(a_g, a_at); return true; }   // this frame still goes, at where it settles
+        }
+        return true;
+    }
+
     // A stick to steps: one on the push, then repeats while it's held. +1 for positive, -1 for negative, 0 for nothing yet.
     struct StickStep { int direction = 0; float untilRepeat = 0; };
     inline int StepFromStick(StickStep& a_s, float a_value, float a_seconds, float a_threshold = 0.6f, float a_firstDelay = 0.35f, float a_repeatEvery = 0.12f)

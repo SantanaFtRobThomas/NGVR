@@ -28,7 +28,7 @@ namespace ngvr
             "Hands.bEnabled", "Hands.bPlaceFlames", "Hands.bViewRecoil", "Input.bEnabled", "Input.bSendActions", "Laser.bEnabled", "Menu.fFontSize", "Menu.iPixelsHigh", "Menu.iPixelsWide", "Menu.sFonts", "Pipboy.bScreenEffects", "Pipboy.fScreenScale",
             "Quick.sFont", "Reload.bEnabled", "Stereo.bAmbientOcclusion", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
             "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bScreenSpaceReflections", "Stereo.bZPrePass",
-            "Stereo.fRenderScale", "Stereo.iEyeHeight", "Stereo.iEyeWidth", "UI.bHideCrosshair", "UI.bNoMenuBlur", "UI.bUiOwnDepth", "UI.fUiMipBias", "UI.iUiWidth",
+            "Stereo.fRenderScale", "Stereo.iEyeHeight", "Stereo.iEyeWidth", "UI.bHideCrosshair", "UI.bNoMenuBlur", "UI.bSkipFeaturedItems", "UI.bUiOwnDepth", "UI.fUiMipBias", "UI.iUiWidth",
             "VR.bEnabled", "VR.bRequireHeadset", "VR.sBackend", "Workshop.bLog", "Workshop.bNoObjectLimit",
         };
 
@@ -753,6 +753,7 @@ namespace ngvr
             s.freshLayers = r.getBool("UI", "bFreshLayers", s.freshLayers);
             s.noMenuBlur = r.getBool("UI", "bNoMenuBlur", s.noMenuBlur);
             s.hideCrosshair = r.getBool("UI", "bHideCrosshair", s.hideCrosshair);
+            s.skipFeaturedItems = r.getBool("UI", "bSkipFeaturedItems", s.skipFeaturedItems);
             s.workshopNoObjectLimit = r.getBool("Workshop", "bNoObjectLimit", s.workshopNoObjectLimit);
             s.workshopLog = r.getBool("Workshop", "bLog", s.workshopLog);
             s.workshopGridSnap = r.getBool("Workshop", "bGridSnap", s.workshopGridSnap);
@@ -793,6 +794,7 @@ namespace ngvr
                     REX::WARN("config: [Workshop] sPlaceInRedReasons: {} isn't a placement status place in red can let through; left out", name);
             }
             s.noBackdropMenus = r.getString("UI", "sNoBackdropMenus", s.noBackdropMenus);
+            s.wholePictureMenus = r.getString("UI", "sWholePictureMenus", s.wholePictureMenus);
             s.gameSettings = r.getString("Game", "sGameSettings", s.gameSettings);
             s.positionalTracking = r.getBool("Camera", "bPositionalTracking", s.positionalTracking);
             s.headingFollowsHead = r.getBool("Camera", "bHeadingFollowsHead", s.headingFollowsHead);
@@ -853,6 +855,12 @@ namespace ngvr
             s.laserSmoothing = r.getFloat("Laser", "fSmoothing", s.laserSmoothing);
             s.laserSnapPixels = r.getFloat("Laser", "fSnapPixels", s.laserSnapPixels);
             s.laserClickSlop = r.getFloat("Laser", "fClickSlopPixels", s.laserClickSlop);
+            s.laserPadMenus = r.getBool("Laser", "bPadAndLaser", s.laserPadMenus);
+            s.laserHoverSlop = r.getFloat("Laser", "fHoverSlopPixels", s.laserHoverSlop);
+            s.laserHoverSettle = r.getFloat("Laser", "fHoverSettleSeconds", s.laserHoverSettle);
+            s.laserFocusToList = r.getBool("Laser", "bFocusToList", s.laserFocusToList);
+            s.laserMouseMenus = r.getString("Laser", "sMouseMenus", s.laserMouseMenus);
+            s.laserLog = r.getBool("Laser", "bLog", s.laserLog);
             s.laserBeamWidth = r.getFloat("Laser", "fBeamWidth", s.laserBeamWidth);
             s.laserDotSize = r.getFloat("Laser", "fDotSize", s.laserDotSize);
             s.laserMissLength = r.getFloat("Laser", "fMissLength", s.laserMissLength);

@@ -30,6 +30,31 @@ namespace ngvr
                     REX::INFO("debug: showing the menu '{}'{}", name, queued ? "" : ": no message queue");
                     continue;
                 }
+                // "ngvr.pickup FormID": the player activates the nearest reference of that base form within 20 m, as a press of
+                // activate on it would, for tests of what a pick-up brings up. The console's placeatme doesn't say which reference
+                // it made.
+                if (constexpr std::string_view pick = "ngvr.pickup "; cmd.starts_with(pick)) {
+                    const std::string hex(config::trim(cmd.substr(pick.size())));
+                    std::uint32_t id = 0;
+                    std::from_chars(hex.data(), hex.data() + hex.size(), id, 16);
+                    auto* const me = RE::PlayerCharacter::GetSingleton();
+                    auto* const tes = RE::TES::GetSingleton();
+                    RE::TESObjectREFR* best = nullptr;
+                    float bestDistance = 0;
+                    if (me && tes && id) {
+                        tes->ForEachReferenceInRange(me->data.location, 1400.0f, [&](RE::TESObjectREFR* a_ref) {
+                            auto* const base = a_ref ? a_ref->GetObjectReference() : nullptr;
+                            if (base && base->GetFormID() == id && !a_ref->IsDeleted() && !a_ref->IsDisabled()) {
+                                const float d = a_ref->data.location.GetDistance(me->data.location);
+                                if (!best || d < bestDistance) { best = a_ref; bestDistance = d; }
+                            }
+                            return RE::BSContainer::ForEachResult::kContinue;
+                        });
+                    }
+                    const bool took = best && best->ActivateRef(me, nullptr, 1, false, false, false);
+                    REX::INFO("debug: pick up {:08X}: {}", id, best ? std::format("{:08X}, {:.0f} units away, {}", best->GetFormID(), bestDistance, took ? "activated" : "not activated") : std::string("none within 20 m"));
+                    continue;
+                }
                 REX::INFO("debug: console '{}'", cmd);
                 RE::Console::ExecuteCommand(std::string(cmd).c_str());
             }

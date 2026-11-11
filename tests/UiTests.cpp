@@ -139,6 +139,26 @@ int main()
         CHECK(Near(ui::HoldForClick(off, { 103, 100 }, true, 0).x, 103));  // slop 0: no hold at all
     }
 
+    {   // The hover gate: a menu that comes up keeps its choice; tremor inside the slop says nothing; a real move is heard every frame,
+        // then it settles after staying within half the slop; a stick's step settles it at once; slop 0 passes everything.
+        ui::HoverGate g;
+        CHECK(!ui::PassHover(g, { 100, 100 }, 8, 0.011f, 0.25f));   // first sight
+        CHECK(!ui::PassHover(g, { 104, 103 }, 8, 0.011f, 0.25f));   // 5 px of tremor
+        CHECK(!ui::PassHover(g, { 97, 99 }, 8, 0.011f, 0.25f));
+        CHECK(ui::PassHover(g, { 110, 100 }, 8, 0.011f, 0.25f));    // 10 px: moving
+        CHECK(ui::PassHover(g, { 111, 101 }, 8, 0.011f, 0.25f));    // heard while it settles
+        for (int i = 0; i < 21; ++i) ui::PassHover(g, { 112, 100 }, 8, 0.011f, 0.25f);
+        CHECK(ui::PassHover(g, { 112, 101 }, 8, 0.011f, 0.25f));    // 0.25 s within 4 px: settles, this frame still heard
+        CHECK(!ui::PassHover(g, { 115, 104 }, 8, 0.011f, 0.25f));   // still now, at 112
+        CHECK(ui::PassHover(g, { 121, 100 }, 8, 0.011f, 0.25f));    // 9 px from where it settled
+        ui::Park(g, { 121, 100 });                                  // the stick stepped
+        CHECK(!ui::PassHover(g, { 126, 100 }, 8, 0.011f, 0.25f));
+        CHECK(ui::PassHover(g, { 130, 100 }, 8, 0.011f, 0.25f));
+        ui::HoverGate off;
+        CHECK(ui::PassHover(off, { 100, 100 }, 0, 0.011f, 0.25f));
+        CHECK(ui::PassHover(off, { 100, 100 }, 0, 0.011f, 0.25f));
+    }
+
     {   // A stick to steps: on the push, then after the delay, then at the repeat rate; a release starts over; the other way at once.
         ui::StickStep st;
         CHECK(ui::StepFromStick(st, 0.2f, 0.01f) == 0);

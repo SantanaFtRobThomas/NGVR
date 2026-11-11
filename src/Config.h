@@ -551,8 +551,10 @@ namespace ngvr
         bool        consoleFromScreen = false;   // [UI] bConsoleFromScreen: the console's part of the flat screen goes over the menus' layer
         float       consoleRegion[4]{ 0.0f, 0.58f, 1.0f, 0.42f };   // [UI] sConsoleRegion: x y w h fractions of both   // [UI] x y w h fractions of both: the part of modelLayer that goes over
         std::string noBackdropMenus = "DialogueMenu";   // menus that keep the world behind them clear of the panel's backdrop
+        std::string wholePictureMenus = "LevelUpMenu";  // [UI] sWholePictureMenus: drawn into the game's picture, not iMenuLayer
         bool        noMenuBlur = true;     // the world stays sharp behind menus
         bool        hideCrosshair = true;  // the game's crosshair off (its own bCrosshairEnabled): the gun and the laser are the aim
+        bool        skipFeaturedItems = true;   // [UI] bSkipFeaturedItems: no paused inspect screen when a legendary item is first picked up
         bool        workshopNoObjectLimit = true;   // settlements have no object limit: the budget always reads empty
         bool        workshopLog = false;   // log workshop mode, what's placed and the budget meter, for tests
         bool        workshopGridSnap = false;   // the game's bWorkshopEnableGridBasedSnapping:Workshop
@@ -642,6 +644,12 @@ namespace ngvr
         float       laserSmoothing = 0.4f; // 0..0.95: how much of the old cursor position stays each frame
         float       laserSnapPixels = 40;  // a jump bigger than this isn't smoothed
         float       laserClickSlop = 12;   // the cursor holds still through a click unless the laser moves further than this, in pixels
+        bool        laserPadMenus = true;      // [Laser] bPadAndLaser: menus keep the pad, and the laser points into each menu's movie itself
+        float       laserHoverSlop = 8;        // [Laser] fHoverSlopPixels: the menu hears the laser only once it moves further than this; 0 = always
+        float       laserHoverSettle = 0.25f;  // [Laser] fHoverSettleSeconds: how long within half that before it counts as still again
+        bool        laserFocusToList = true;   // [Laser] bFocusToList: a click that strands the keyboard's focus gives it to the list on show
+        std::string laserMouseMenus = "LevelUpMenu";   // [Laser] sMouseMenus: menus that get the mouse mode under bPadAndLaser
+        bool        laserLog = false;          // [Laser] bLog: what the laser tells which menu, and when the gate holds it
         float       laserBeamWidth = 0.004f;  // metres
         float       laserDotSize = 0.02f;  // metres
         int         laserTapMs = 60;       // how long the left stick holds an arrow key down

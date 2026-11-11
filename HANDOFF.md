@@ -268,6 +268,72 @@ menu on top of it, so the screen stands aside (`ui::OnTopOfStack`, `sPassiveMenu
 `tools/testrun.sh` overrides now take `Section.key=value`, and refuse a bare key that's in several sections: `sRightB=Tab` had changed the
 pad map too, and the Pip-Boy never opened in that test.
 
+### The pad and the laser together (`[Laser] bPadAndLaser`, `fHoverSlopPixels`, `bFocusToList`, `sMouseMenus`, on; 2026-11-11)
+
+The user (2026-11-11): "The Pip-Boy is awkward, as it seems the laser pointer fights with the joysticks. It should work like the PC with a
+controller plugged in, where the controller is the joysticks and the laser pointer is the mouse." The flat game has no such mode: it has
+one input at a time. `BSInputDeviceManager::QUsingGamepad` (CommonLibF4 2268386, 0x141672660) is only whether the pad is connected (the
+gamepad device's vfunc 3, the same as `IsGamepadConnected`, 2268387). A menu with kUpdateUsesCursor drops kUsesCursor and hides the
+cursor while it is (0x141b19500, which also tells the movie `SetPlatform`), and `MenuCursor` ignores the mouse then (0x141b1da90). So with
+a pad the game's menus never hear a mouse, and `bMouseMode` reports the pad unplugged instead, turning the sticks into arrow keys.
+
+`bPadAndLaser` (now on, overriding `bMouseMode`) keeps the pad connected and gives the laser to each menu's movie through
+`NotifyMouseState`, as the Pip-Boy's always had: the menu in use and the decorations above it (`PointedMenus`, `ButtonBarMenu`'s
+clickable hints), in the window's u and v less the viewport's corner (`TellMovie`), the press and release to the same menus (`g_padDown`),
+and a mouse "leaving" (-1, -1) when the laser goes off them. The laser's trigger is its click wherever it points, never the pad's.
+Three things it needed:
+
+- **The hover gate (`fHoverSlopPixels` 8, `fHoverSettleSeconds` 0.25; `ui::PassHover`, tested).** A menu's highlight follows the mouse, so
+  a hand that isn't quite still undid every stick step. The menus hear the laser only once it moves more than 8 window pixels from where
+  it settled; a stick pushed past half, or a new menu on top, settles it where it is. `fight.py` (scratch: SPECIAL list, the laser on
+  Endurance with a 0.3 degree tremor): with the gate the stick's choice held (`lz7`); without it the tremor took it back (`lz2`).
+- **A press after a stick step lands on the laser's row.** The movie's mouse is still where it was last heard, over the row the stick
+  has since left, and Scaleform raises a rollover only when the mouse moves onto something, so the list pressed the stick's row
+  (`lz7`: a click on Endurance with Charisma lit left Charisma). With the gate holding, a press is held back two frames while the movies
+  hear the mouse leave (-10000) and come back (`g_rehover`). `lz10`: the stick to Intelligence, the laser still on Charisma, a click took
+  Charisma.
+- **The focus a click strands (`bFocusToList`, `FocusToList`).** A laser click on a Pip-Boy sub-tab gave the keyboard's focus to the tab's
+  label (`Header_mc.TabHeader_mc.AlphaHolder.RightOne.textField_tf`, `lz9`'s `bLog` line), the page it brought up didn't take it back
+  as the stick's change of page does, and the stick's up and down went nowhere. A click on a row, or on the sub-tab of the page already
+  shown, kept the list's focus (`lz8`). Now 0.25 s and 0.6 s after a release, if the menu's `stage.focus` is nothing, off the stage,
+  hidden, or a TextField that isn't for typing, it goes to the shown `BSScrollingList` (`entryList` and `selectedIndex`) under the movie's
+  mouse, else the first shown. `lz10`: STATUS to SPECIAL by a click, then the stick down twice stepped Strength to Endurance; a click
+  on PERKS moved the focus to `PerksTab_mc.List_mc` by itself (the game's, when the list had it), and back on SPECIAL the stick worked.
+
+The container (`player.openactorcontainer 1`, `lz11`, `lz12` full size): the hints are the pad's glyphs, A STORE, X TAKE ALL, R3 INSPECT,
+B EXIT, L3 SORT, which `[Prompts]` leaves (the Quest's letters are the game's), where the mouse mode showed keys nothing sends. The hint
+under the laser fills in as the flat game's does under a mouse, the list's row follows it, and the stick switched the category and
+stepped the list. The re-walk 5 s after opening found no hints once ("none"), with the bar still drawn: not chased, `[Prompts]` maps
+nothing in pad mode anyway.
+
+**The perk chart (`[UI] sWholePictureMenus`, `[Laser] sMouseMenus`, both `LevelUpMenu`).** It never reached the headset: opened from the
+Pip-Boy (Y) or by `ngvr.showmenu LevelUpMenu`, the panel showed only the HUD. A dump of every render target with it open (`lz15`,
+`bDumpTargets`) had none of it; the presented frame had all of it (`lz16 present.png`). Its flags are a plain flat menu's (0x40d04c3,
+renderer FlatScreenModel), but for kLargeScaleformRenderCacheMode, which no other menu logged had (`[Laser] bLog` now logs each menu's
+flags, renderer and movie visibility as the stack changes). So while a menu in `sWholePictureMenus` is up, the panel shows the whole flat
+picture instead of `iMenuLayer`; the chart covers it (`lz17`). Its input: in pad mode the stick steps it, A asks "Confirm selection?",
+B cancels (`lz17`, `lz18`), but the laser's hover and click do nothing (`lz19`): its script picks input by `uiPlatform` (`onVBMouseOver`,
+`onLeftStickInput` among its names; `Menu_mc.uiPlatform` read 1, the PC with a pad, and can't be set; `GridView_mc.SetPlatform(0)` left
+no selection at all, `lz24`). In the mouse mode the laser chose a perk (`lz20`) but the arrow keys don't move it: its control context
+(23) has only Ctrl and Alt, for the ranks. So a menu in `sMouseMenus` gets the mouse mode while it's the one in use (`lz21`: on as
+the chart opened, the laser's hover and click chose Endurance Training, right B closed it, off again with the Pip-Boy's pad glyphs
+back and its stick working). Empty `sMouseMenus` gives the chart the stick and A instead.
+
+**The legendary item's screen (`[UI] bSkipFeaturedItems`, on; `main.cpp` `ApplyFeaturedItems`).** The user: "the screen when the player
+finds a legendary item which pauses the game and shows the model". It's the inspect menu in its featured mode, and it comes from the
+default object `FeaturedItem_DO`, keyword 001B3FAC (Fallout4.esm's DFOB 001B3FAD). The legendary mods add that keyword to an item's
+instance (52 `mod_Legendary_*` OMODs carry it in their DATA), and a few base forms carry it (a locket, the birthday sweet roll, notes).
+All seven readers of the default object's form (0x1431ee278: 0x140d62e60 the pick-up, 0x140502c70 the add to the player, 0x140348090,
+0x140465620, 0x140a44a70 a sort, 0x140a40370, 0x140c516a0) only ask whether something has it. So at game data ready it points at a fresh
+keyword nothing carries (logged `was 001B3FAC, now a keyword nothing carries`, `lz30`). Not seen working: the harness never brought the
+screen up with it off (`lz26` a placed sweet roll picked up with `ngvr.pickup`, a new test command; `lz27` a 10mm given
+`player.amod` with a legendary mod, dropped and picked up). It needs a legendary drop in play. After its keyword check the pick-up (0x140d62e60)
+also compares the item's owner with something and may set it through extra data; read, not run. With this on that's skipped too.
+
+Untested: all of it in the headset, the barter, workshop and other menus in pad mode, and `bMouseMode=1` users with `bPadAndLaser=0`
+(the gate and `bFocusToList` apply there too). The flipbook (`shots/work/lz.sh`, `FULL=1` for the panel at full size) and the
+scratchpad's input generators (`aim.py`: `ra(u, v)` and `pip(su, sv)` to `RA` angles) made these runs.
+
 ### The UI layers are never cleared
 
 A closed pause menu stayed in the eyes for good, over the world. Layers 17 and 18 hold the picture the panel needs, but the game never

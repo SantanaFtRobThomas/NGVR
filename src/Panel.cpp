@@ -154,6 +154,18 @@ namespace ngvr::panel
         std::chrono::steady_clock::time_point g_lastUpdate{};
         std::string    g_lastMenus;
         bool           g_backdrop = true;
+        // [Laser] fHoverSlopPixels: whether the menus hear the laser this frame (UiLogic.h PassHover).
+        ui::HoverGate  g_hover;
+        std::string    g_hoverTop;                 // the menu in use when the gate last looked: a new one keeps its own choice
+        // [Laser] bPadAndLaser: the menus a click's press went to, which hear its release.
+        std::vector<std::string> g_padDown;
+        std::string    g_padSaid;                  // what bLog last said about the menus the laser tells
+        // A press the menus hold back for a frame or two while the movie's mouse leaves and comes back (see the laser's down below).
+        int            g_rehover = 0;
+        // [Laser] bFocusToList: the menu a click was released in, and when to look at its focus.
+        std::string    g_focusMenu;
+        int            g_focusLooks = 0;
+        std::chrono::steady_clock::time_point g_focusAt{};
 
         void ReleaseKeys()
         {
@@ -168,8 +180,10 @@ namespace ngvr::panel
             g_stepX = {}; g_stepY = {}; g_stepWheel = {};
         }
 
-        void KeysFromControllers(const Frame& a_frame, float a_seconds)
+        // Returns whether a stick stepped or scrolled: the laser's hover then stands aside till it moves.
+        bool KeysFromControllers(const Frame& a_frame, float a_seconds)
         {
+            bool stepped = false;
             const auto& s = GetSettings();
             for (int i = 0; i < 6; ++i) {
                 const auto& k = kKeyControls[i];
@@ -189,12 +203,170 @@ namespace ngvr::panel
             std::erase_if(g_taps, [&](const Tap& a_tap) { if (now < a_tap.until) return false; PostKey(a_tap.vk, false); return true; });
             auto tap = [&](int a_vk) { PostKey(a_vk, true); g_taps.push_back({ a_vk, now + std::chrono::milliseconds(s.laserTapMs) }); };
             const auto l = input::StickWith(a_frame, input::StickRole::Move);   // the moving stick steps, the turning one scrolls
-            if (const int x = ui::StepFromStick(g_stepX, l.x, a_seconds); x != 0) tap(x > 0 ? VK_RIGHT : VK_LEFT);
-            if (const int y = ui::StepFromStick(g_stepY, l.y, a_seconds); y != 0) tap(y > 0 ? VK_UP : VK_DOWN);
-            if (const int w = ui::StepFromStick(g_stepWheel, input::StickWith(a_frame, input::StickRole::Turn).y, a_seconds); w != 0)
+            if (const int x = ui::StepFromStick(g_stepX, l.x, a_seconds); x != 0) { tap(x > 0 ? VK_RIGHT : VK_LEFT); stepped = true; }
+            if (const int y = ui::StepFromStick(g_stepY, l.y, a_seconds); y != 0) { tap(y > 0 ? VK_UP : VK_DOWN); stepped = true; }
+            if (const int w = ui::StepFromStick(g_stepWheel, input::StickWith(a_frame, input::StickRole::Turn).y, a_seconds); w != 0) {
                 PostMouseFlags(RI_MOUSE_WHEEL, static_cast<USHORT>(static_cast<SHORT>(w > 0 ? WHEEL_DELTA : -WHEEL_DELTA)));
+                stepped = true;
+            }
             for (int h = 0; h < 2; ++h) g_lastButtons[h] = a_frame.hand[h].buttons;
             g_haveButtons = true;
+            return stepped;
+        }
+
+        // [Laser] bPadAndLaser: the menus the laser points into, top first: the one in use (the top one that isn't only decoration,
+        // [Pipboy] sPassiveMenus) and the decorations above it, such as ButtonBarMenu's clickable hints. Not the HUD.
+        std::vector<std::string> PointedMenus(const std::vector<std::string>& a_stack, std::string_view a_passive)
+        {
+            std::vector<std::string> out;
+            for (auto it = a_stack.rbegin(); it != a_stack.rend(); ++it) {
+                if (*it == "HUDMenu" || *it == "CursorMenu") continue;
+                out.push_back(*it);
+                if (!ui::NameInList(a_passive, *it)) break;
+            }
+            return out;
+        }
+
+        // [Laser] bLog: what has the keyboard's focus in the menu in use (its stage.focus, as names up the display list), logged as it
+        // changes. Read on the UI thread, one look in flight at a time.
+        void WatchFocus(const std::string& a_menu)
+        {
+            static std::atomic<bool> s_asked{ false };
+            if (a_menu.empty() || s_asked.exchange(true)) return;
+            auto* task = F4SE::GetTaskInterface();
+            if (!task) { s_asked = false; return; }
+            task->AddUITask([a_menu] {
+                static std::string s_said;
+                using GV = Scaleform::GFx::Value;
+                std::string path = "none";
+                auto* ui = RE::UI::GetSingleton();
+                auto menu = ui ? ui->GetMenu(RE::BSFixedString(a_menu)) : nullptr;
+                GV root, stage, focus;
+                if (auto* movie = menu ? menu->uiMovie.get() : nullptr; movie && movie->GetVariable(&root, "root") && root.IsObject() &&
+                    root.GetMember("stage", &stage) && stage.IsObject() && stage.GetMember("focus", &focus) && focus.IsObject()) {
+                    path.clear();
+                    GV at = focus;
+                    for (int i = 0; i < 8 && at.IsObject(); ++i) {
+                        GV name, parent;
+                        at.GetMember("name", &name);
+                        path = (name.IsString() ? std::string(name.GetString()) : std::string("?")) + (path.empty() ? "" : "." + path);
+                        if (!at.GetMember("parent", &parent)) break;
+                        at = parent;
+                    }
+                }
+                const std::string said = a_menu + ": " + path;
+                if (said != s_said) { REX::INFO("panel: the keyboard's focus in {}", said); s_said = said; }
+                s_asked = false;
+            });
+        }
+
+        // [Laser] bFocusToList: after a click, whether the menu's keyboard focus is somewhere the stick can use, and if not, a list on
+        // show gets it. Scaleform gives a click's focus to what's under it if that can take focus, and a sub-tab's label on the Pip-Boy
+        // can. The page the click brings up doesn't take it back, as the stick's change of page does: STATUS to SPECIAL by a click left
+        // it on Header_mc.TabHeader_mc.AlphaHolder.RightOne.textField_tf, and the stick's up and down did nothing (lz9).
+        // Stranded is no focus, or focus on something off the stage, hidden, or a label (a TextField that isn't for typing). The list
+        // that gets it is the shown one under the movie's mouse, else the first shown in the display list's order; a list is what has
+        // entryList and selectedIndex, as BSScrollingList does. Run on the UI thread.
+        void FocusToList(const std::string& a_menu, bool a_log)
+        {
+            auto* task = F4SE::GetTaskInterface();
+            if (!task || a_menu.empty()) return;
+            task->AddUITask([a_menu, a_log] {
+                using GV = Scaleform::GFx::Value;
+                auto* ui = RE::UI::GetSingleton();
+                auto menu = ui ? ui->GetMenu(RE::BSFixedString(a_menu)) : nullptr;
+                auto* movie = menu ? menu->uiMovie.get() : nullptr;
+                GV root, stage, focus;
+                if (!movie || !movie->GetVariable(&root, "root") || !root.IsObject() || !root.GetMember("stage", &stage) || !stage.IsObject())
+                    return;
+                stage.GetMember("focus", &focus);
+                const auto num = [](const GV& a) { return a.IsNumber() ? a.GetNumber() : a.IsInt() ? a.GetInt() : a.IsUInt() ? static_cast<double>(a.GetUInt()) : 0.0; };
+                const auto hidden = [](const GV& a) { GV v; return a.GetMember("visible", &v) && v.IsBoolean() && !v.GetBoolean(); };
+                const auto isList = [](const GV& a) { GV e, i; return a.GetMember("entryList", &e) && e.IsArray() && a.GetMember("selectedIndex", &i) && !i.IsUndefined(); };
+                const auto pathOf = [](const GV& a) {
+                    std::string path;
+                    GV at = a;
+                    for (int i = 0; i < 8 && at.IsObject(); ++i) {
+                        GV name, parent;
+                        at.GetMember("name", &name);
+                        path = (name.IsString() ? std::string(name.GetString()) : std::string("?")) + (path.empty() ? "" : "." + path);
+                        if (!at.GetMember("parent", &parent)) break;
+                        at = parent;
+                    }
+                    return path;
+                };
+                const char* why = nullptr;
+                if (!focus.IsObject()) {
+                    why = "nothing";
+                } else if (GV on; !focus.GetMember("stage", &on) || !on.IsObject()) {
+                    why = "off the stage";
+                } else {
+                    GV at = focus;
+                    for (int i = 0; i < 32 && at.IsObject() && !why; ++i) {
+                        if (hidden(at)) why = "hidden";
+                        GV parent;
+                        if (!at.GetMember("parent", &parent)) break;
+                        at = parent;
+                    }
+                    GV type, html;
+                    if (!why && focus.GetMember("type", &type) && type.IsString() && std::string_view(type.GetString()) != "input" &&
+                        focus.GetMember("htmlText", &html) && html.IsString())
+                        why = "a label";
+                }
+                const std::string was = focus.IsObject() ? pathOf(focus) : "none";
+                if (!why) {
+                    if (a_log) REX::INFO("panel: after the click the keyboard's focus in {} is {}, left there", a_menu, was);
+                    return;
+                }
+                std::vector<GV> lists;
+                int looked = 0;
+                std::function<void(GV&, int)> look = [&](GV& a_obj, int a_depth) {
+                    GV count;
+                    const int n = a_obj.GetMember("numChildren", &count) ? static_cast<int>(num(count)) : 0;
+                    for (int i = 0; i < n && looked < 4000 && lists.size() < 8; ++i) {
+                        GV index(i), child;
+                        if (!a_obj.Invoke("getChildAt", &child, &index, 1) || !child.IsObject()) continue;
+                        ++looked;
+                        if (hidden(child)) continue;
+                        if (isList(child)) { lists.push_back(child); continue; }
+                        if (a_depth < 16) look(child, a_depth + 1);
+                    }
+                };
+                look(root, 0);
+                GV mx, my;
+                stage.GetMember("mouseX", &mx);
+                stage.GetMember("mouseY", &my);
+                const GV* pick = lists.empty() ? nullptr : &lists.front();
+                for (auto& l : lists) {
+                    GV args[3] = { GV(num(mx)), GV(num(my)), GV(true) }, hit;
+                    if (l.Invoke("hitTestPoint", &hit, args, 3) && hit.IsBoolean() && hit.GetBoolean()) { pick = &l; break; }
+                }
+                if (pick) stage.SetMember("focus", *pick);
+                if (a_log) {
+                    std::string all;
+                    for (const auto& l : lists) all += (all.empty() ? "" : ", ") + pathOf(l);
+                    REX::INFO("panel: after the click the keyboard's focus in {} was {} ({}); {}; lists on show: {}", a_menu, was, why,
+                        pick ? "given to " + pathOf(*pick) : std::string("none to give it to"), all.empty() ? "none" : all);
+                }
+            });
+        }
+
+        // Tells a menu's movie where the laser is, u and v across the part of the window (or the Pip-Boy's screen) its buffer covers, in
+        // the viewport's own coordinates (see the Pip-Boy's below), and whether the trigger is down. Scaleform raises the movie's own
+        // mouse events from that. False if the menu isn't open.
+        bool TellMovie(const std::string& a_menu, float a_u, float a_v, bool a_down)
+        {
+            auto* uiSingleton = RE::UI::GetSingleton();
+            const RE::BSFixedString name(a_menu);
+            auto menu = uiSingleton ? uiSingleton->GetMenu(name) : nullptr;
+            auto* movie = menu ? menu->uiMovie.get() : nullptr;
+            if (!movie) return false;
+            Scaleform::GFx::Viewport vp;
+            movie->GetViewport(&vp);
+            const float x = a_u * static_cast<float>(vp.bufferWidth) - static_cast<float>(vp.left);
+            const float y = a_v * static_cast<float>(vp.bufferHeight) - static_cast<float>(vp.top);
+            movie->NotifyMouseState(x, y, a_down ? 1u : 0u, 0);
+            return true;
         }
 
         math::Mat3 MatOf(const Pose& a_p)
@@ -272,14 +444,27 @@ namespace ngvr::panel
         if (g_updates % 30 == 0) {   // a record of what's on the menu stack, for the logs of unattended tests
             std::string menus;
             if (auto* ui = RE::UI::GetSingleton()) { for (const auto& m : ui->menuStack) { if (m) { menus += m->menuName.c_str(); menus += ' '; } } }
-            if (menus != g_lastMenus) { g_lastMenus = menus; REX::INFO("panel: menus now: {}", menus); }
+            if (menus != g_lastMenus) {
+                g_lastMenus = menus;
+                REX::INFO("panel: menus now: {}", menus);
+                // [Laser] bLog: how each draws: its flags, its custom renderer (Interface3D's, if it has one) and its movie's visibility.
+                if (auto* ui = RE::UI::GetSingleton(); ui && s.laserLog) {
+                    for (const auto& m : ui->menuStack) {
+                        if (!m) continue;
+                        auto* movie = m->uiMovie.get();
+                        REX::INFO("panel:   {} flags {:#x} renderer '{}' depth {} can be visible {} quads {} movie visible {}", m->menuName.c_str(),
+                            m->menuFlags.underlying(), m->customRendererName.c_str(), static_cast<int>(m->depthPriority), m->menuCanBeVisible,
+                            m->hasQuadsForCumstomRenderer, movie ? movie->GetVisible() : false);
+                    }
+                }
+            }
         }
 
         // The Pip-Boy: its screen on the panel, or on the wrist with the laser reading from it. Only while it's the menu in use:
         // with the pause menu over it, say, that menu has the panel and the laser.
         g_screen = a_screen ? *a_screen : Screen{};
+        std::vector<std::string> stack;
         if (a_up) {
-            std::vector<std::string> stack;
             if (auto* ui = RE::UI::GetSingleton()) { for (const auto& m : ui->menuStack) { if (m) stack.emplace_back(m->menuName.c_str()); } }
             if (g_screen.tex && !ui::OnTopOfStack(stack, "PipboyMenu", s.pipboyPassive)) g_screen = {};
             // A backdrop if anything's up that doesn't have to keep the world in view.
@@ -339,21 +524,48 @@ namespace ngvr::panel
         const int hand = s.laserHandAt;
         const auto& c = a_frame.hand[hand];
         if (!s.laserEnabled || !a_up || !g_placed || !c.tracked || !c.pose.valid) {
+            if (wasDown && !g_padDown.empty()) {
+                for (const auto& m : g_padDown) TellMovie(m, -1, -1, false);
+                g_padDown.clear();
+                g_clickDown = false;
+            }
             if (wasDown) { PostMouseFlags(RI_MOUSE_LEFT_BUTTON_UP); g_clickDown = false; }
             g_clickHand = -1;
             g_haveCursor = false;
             g_movieDown = false;
             if (g_mouseMode) { REX::INFO("panel: mouse mode off"); ReleaseKeys(); }
             g_mouseMode = false;
+            g_rehover = 0;
+            if (!a_up) { g_hover = {}; g_hoverTop.clear(); g_focusLooks = 0; g_focusMenu.clear(); }
             return;
         }
-        if (s.laserMouseMode && !g_mouseMode) REX::INFO("panel: mouse mode on");
-        g_mouseMode = s.laserMouseMode;
-        if (g_mouseMode) KeysFromControllers(a_frame, seconds);
+        // [Laser] bPadAndLaser: the pad stays connected, as the flat game's is with a controller plugged in, and the laser goes to the
+        // menus' movies itself. The flat game has one input at a time: "using the gamepad" is only whether it's connected
+        // (BSInputDeviceManager::QUsingGamepad, CommonLibF4 2268386, 0x141672660: the gamepad device's vfunc 3), and a menu that
+        // switches its cursor with it drops kUsesCursor and hides the cursor while it is (0x141b19500, which also tells the movie
+        // SetPlatform). MenuCursor ignores the mouse then, unless the menu allows an override (0x141b1da90). So with a pad the
+        // game's menus never hear a mouse; NotifyMouseState reaches the movie underneath all that, as the Pip-Boy's always has.
+        // [Laser] sMouseMenus: a menu that takes the mouse only on a PC's platform gets the mouse mode instead, while it's the one in
+        // use. The perk chart's script picks its input by uiPlatform (onVBMouseOver, onLeftStickInput): with the pad connected
+        // the laser's hover and click did nothing there (lz19), in the mouse mode they chose a perk (lz20).
+        const auto pointed = PointedMenus(stack, s.pipboyPassive);
+        const std::string top = pointed.empty() ? std::string{} : pointed.back();
+        const bool mouseMenu = s.laserPadMenus && !top.empty() && ui::NameInList(s.laserMouseMenus, top);
+        const bool padMenus = s.laserPadMenus && !mouseMenu;
+        const bool mouse = s.laserPadMenus ? mouseMenu : s.laserMouseMode;
+        if (mouse && !g_mouseMode) REX::INFO("panel: mouse mode on{}", mouseMenu ? " for " + top + " ([Laser] sMouseMenus)" : std::string{});
+        if (!mouse && g_mouseMode) { REX::INFO("panel: mouse mode off, {} in use", top); ReleaseKeys(); }
+        g_mouseMode = mouse;
+        bool stepped = false;
+        if (g_mouseMode) stepped = KeysFromControllers(a_frame, seconds);
+        if (padMenus) {   // a stick pushed is the pad working the menu: the laser stands aside till it moves
+            for (int h = 0; h < 2; ++h)
+                if (std::abs(a_frame.hand[h].stickX) > 0.5f || std::abs(a_frame.hand[h].stickY) > 0.5f) stepped = true;
+        }
         // Without the mouse mode the pad stays connected, and the game ignores the mouse in menus unless the cursor allows an override,
         // and then only moves over a threshold (re/text.asm 0x141b1da90; iGamepadCursorMouseOverride:Interface, 1 by default).
         // The cursor moves then, but most menus don't respond to it.
-        if (!s.laserMouseMode) {
+        if (!mouse && !padMenus) {
             if (auto* mc = RE::MenuCursor::GetSingleton()) mc->allowGamepadCursorOverride = true;
             if (static bool once = false; !once) {
                 once = true;
@@ -383,49 +595,116 @@ namespace ngvr::panel
                 cursorV = g_screen.v0 + sv * (g_screen.v1 - g_screen.v0);
             }
         }
+        const bool pulled = (c.buttons & kTrigger) != 0;
+        bool down = pulled && (g_hit.hit || wasDown);
+        // [Laser] fHoverSlopPixels with bPadAndLaser: a press while the gate holds the laser back. The movie's mouse is still where it
+        // last heard it, over a row the stick may since have moved the highlight from, and Scaleform raises a rollover only when the
+        // mouse moves onto something: pressed there, a list presses its highlighted row, not the one under the laser (lz7: a click on
+        // Endurance with Charisma highlighted left Charisma). So the movies hear the mouse leave, then come back, a frame each, and
+        // the press on the third: the row under the laser takes the highlight first, as a PC's mouse moving onto it would.
+        if (!down) g_rehover = 0;   // let go, or off the panel, before the press got there
+        if (down && !wasDown) {
+            if (g_rehover == 0 && padMenus && s.laserHoverSlop > 0 && g_hover.have && !g_hover.moving) {
+                g_rehover = 3;
+                if (s.laserLog) REX::INFO("panel: a press with the laser held back: the menus hear it leave and come back first");
+            }
+            if (g_rehover > 0 && --g_rehover > 0) down = false;
+        }
+        const bool rehoverOut = g_rehover == 2 && !down;
+        // [Laser] fHoverSlopPixels: whether the menus hear the laser this frame. A menu that comes up, or a stick's step, settles it
+        // where it is; a click is always heard, press to release.
+        const float pixelScale = uisize::PixelsPerWindowPixel();   // the settings are in the window's pixels
+        if (s.laserLog) WatchFocus(top);
+        bool heard = true;
+        ui::Cursor at{};
+        if (g_hit.hit || wasDown) {
+            const ui::Cursor target{ std::clamp(cursorU, 0.0f, 1.0f) * a_windowW, std::clamp(cursorV, 0.0f, 1.0f) * a_windowH };
+            const auto smooth = ui::SmoothCursor(g_cursor, target, s.laserSmoothing, s.laserSnapPixels * pixelScale, g_haveCursor);
+            g_cursor = smooth;
+            g_haveCursor = true;
+            at = ui::HoldForClick(g_hold, smooth, down, s.laserClickSlop * pixelScale);
+            if (top != g_hoverTop || stepped) ui::Park(g_hover, at);
+            g_hoverTop = top;
+            const bool wasMoving = g_hover.moving;
+            heard = ui::PassHover(g_hover, at, s.laserHoverSlop * pixelScale, seconds, s.laserHoverSettle) || down || wasDown || g_rehover > 0;
+            if (s.laserLog && s.laserHoverSlop > 0 && wasMoving != g_hover.moving)
+                REX::INFO("panel: the laser {} at ({:.0f} {:.0f}){}", g_hover.moving ? "moves the highlight again" : "settles", at.x, at.y, stepped ? ", a stick stepped" : "");
+            if (!padMenus && heard) PostCursor(static_cast<int>(at.x), static_cast<int>(at.y));
+        } else {
+            g_haveCursor = false;
+        }
         // The Pip-Boy's movie doesn't take the window's cursor when the camera isn't where the game's 3D screen expects it: it hears from
         // the laser directly. Scaleform takes these as the mouse's state and raises the movie's own mouse events from them. The movie
         // takes them in its viewport's coordinates, and the viewport is a part of the texture we're showing whole: a sweep along a
         // row of the SPECIAL list put the row's edges where the texture has them only with the viewport's corner taken off.
         if (onScreen || g_movieDown) {
-            auto* uiSingleton = RE::UI::GetSingleton();
-            static const RE::BSFixedString pipName("PipboyMenu");
-            auto menu = uiSingleton ? uiSingleton->GetMenu(pipName) : nullptr;
-            if (auto* movie = menu ? menu->uiMovie.get() : nullptr) {
-                Scaleform::GFx::Viewport vp;
-                movie->GetViewport(&vp);
-                const float x = su * static_cast<float>(vp.bufferWidth) - static_cast<float>(vp.left);
-                const float y = sv * static_cast<float>(vp.bufferHeight) - static_cast<float>(vp.top);
-                const bool buttonDown = onScreen && (c.buttons & kTrigger) != 0;
-                movie->NotifyMouseState(x, y, buttonDown ? 1u : 0u, 0);
-                g_movieDown = buttonDown;
-                if (static int s_logged = 0; s_logged < 3 || g_updates % 600 == 0) {
-                    ++s_logged;
-                    REX::INFO("panel: Pip-Boy movie viewport buffer {}x{} at ({} {}) size {}x{}; mouse ({:.0f} {:.0f}) from screen u {:.3f} v {:.3f}", vp.bufferWidth, vp.bufferHeight, vp.left, vp.top, vp.width, vp.height, x, y, su, sv);
+            const bool buttonDown = onScreen && down;
+            if (heard || buttonDown != g_movieDown) {
+                auto* uiSingleton = RE::UI::GetSingleton();
+                static const RE::BSFixedString pipName("PipboyMenu");
+                auto menu = uiSingleton ? uiSingleton->GetMenu(pipName) : nullptr;
+                if (auto* movie = menu ? menu->uiMovie.get() : nullptr) {
+                    Scaleform::GFx::Viewport vp;
+                    movie->GetViewport(&vp);
+                    const float x = rehoverOut ? -10000.0f : su * static_cast<float>(vp.bufferWidth) - static_cast<float>(vp.left);
+                    const float y = rehoverOut ? -10000.0f : sv * static_cast<float>(vp.bufferHeight) - static_cast<float>(vp.top);
+                    movie->NotifyMouseState(x, y, buttonDown ? 1u : 0u, 0);
+                    g_movieDown = buttonDown;
+                    if (static int s_logged = 0; s_logged < 3 || g_updates % 600 == 0) {
+                        ++s_logged;
+                        REX::INFO("panel: Pip-Boy movie viewport buffer {}x{} at ({} {}) size {}x{}; mouse ({:.0f} {:.0f}) from screen u {:.3f} v {:.3f}", vp.bufferWidth, vp.bufferHeight, vp.left, vp.top, vp.width, vp.height, x, y, su, sv);
+                    }
+                } else {
+                    g_movieDown = false;
                 }
-            } else {
-                g_movieDown = false;
             }
         }
-        const bool pulled = (c.buttons & kTrigger) != 0;
-        const bool down = pulled && (g_hit.hit || wasDown);
-        if (g_hit.hit || wasDown) {
-            const ui::Cursor target{ std::clamp(cursorU, 0.0f, 1.0f) * a_windowW, std::clamp(cursorV, 0.0f, 1.0f) * a_windowH };
-            const float pixelScale = uisize::PixelsPerWindowPixel();   // the settings are in the window's pixels
-            const auto smooth = ui::SmoothCursor(g_cursor, target, s.laserSmoothing, s.laserSnapPixels * pixelScale, g_haveCursor);
-            g_cursor = smooth;
-            g_haveCursor = true;
-            const auto at = ui::HoldForClick(g_hold, smooth, down, s.laserClickSlop * pixelScale);
-            PostCursor(static_cast<int>(at.x), static_cast<int>(at.y));
-        } else {
-            g_haveCursor = false;
+        // [Laser] bPadAndLaser: the other menus under the laser hear it in their movies, in the window's u and v, which the panel
+        // shows whole: the menu in use (unless it's the Pip-Boy, done above) and the clickable decorations above it.
+        // Not while it's on the Pip-Boy's screen, which covers what's behind it, nor on the wrist, where nothing else is shown.
+        static bool s_othersHeard = false;
+        const bool others = padMenus && (g_hit.hit || wasDown) && !onScreen && !g_wrist;
+        if (s_othersHeard && !others && !wasDown) {   // the laser left them: their hover goes, as a mouse leaving the window's would
+            for (const auto& m : pointed) if (m != "PipboyMenu") TellMovie(m, -1, -1, false);
+        }
+        s_othersHeard = others;
+        if (padMenus && (others || (wasDown && !down))) {
+            const bool onPip = g_screen.tex != nullptr;
+            const float u = at.x / static_cast<float>(std::max(a_windowW, 1));
+            const float v = at.y / static_cast<float>(std::max(a_windowH, 1));
+            std::string said;
+            if (down && !wasDown) g_padDown.clear();
+            for (const auto& m : others ? pointed : std::vector<std::string>{}) {
+                if (onPip && m == "PipboyMenu") continue;
+                const bool pressed = down && (wasDown ? std::find(g_padDown.begin(), g_padDown.end(), m) != g_padDown.end() : true);
+                if (!(heard || down != wasDown)) continue;
+                if (TellMovie(m, rehoverOut ? -1 : u, rehoverOut ? -1 : v, pressed) && down && !wasDown) g_padDown.push_back(m);
+                said += m + ' ';
+            }
+            if (wasDown && !down) {   // a release goes to whatever had the press, even if it's no longer under the laser
+                for (const auto& m : g_padDown) if (said.find(m) == std::string::npos) TellMovie(m, u, v, false);
+                g_padDown.clear();
+            }
+            if (s.laserLog && !said.empty() && said != g_padSaid) {
+                REX::INFO("panel: the laser points into {}at u {:.3f} v {:.3f}", said, u, v);
+                g_padSaid = said;
+            }
         }
         if (down != wasDown) {
-            PostMouseFlags(down ? RI_MOUSE_LEFT_BUTTON_DOWN : RI_MOUSE_LEFT_BUTTON_UP);
+            if (!padMenus) PostMouseFlags(down ? RI_MOUSE_LEFT_BUTTON_DOWN : RI_MOUSE_LEFT_BUTTON_UP);
             g_clickDown = down;
-            REX::INFO("panel: click {} at ({:.0f} {:.0f}), panel u {:.3f} v {:.3f}", down ? "down" : "up", g_cursor.x, g_cursor.y, g_hit.u, g_hit.v);
+            REX::INFO("panel: click {} at ({:.0f} {:.0f}), panel u {:.3f} v {:.3f}{}", down ? "down" : "up", g_cursor.x, g_cursor.y, g_hit.u, g_hit.v, padMenus ? ", into the menus' movies" : "");
+            // [Laser] bFocusToList: the menu the press went into, looked at twice after the release, once it has had time to act on
+            // the click (a page it brings up, say) and again in case that took a little longer.
+            if (down) g_focusMenu = onScreen ? std::string("PipboyMenu") : top;
+            else if (s.laserFocusToList && !g_focusMenu.empty()) { g_focusLooks = 2; g_focusAt = std::chrono::steady_clock::now() + std::chrono::milliseconds(250); }
         }
-        g_clickHand = (g_hit.hit || g_clickDown) ? hand : -1;
+        if (g_focusLooks > 0 && std::chrono::steady_clock::now() >= g_focusAt) {
+            FocusToList(g_focusMenu, s.laserLog);
+            if (--g_focusLooks > 0) g_focusAt = std::chrono::steady_clock::now() + std::chrono::milliseconds(350);
+        }
+        // [Laser] bPadAndLaser: the laser's trigger is its click wherever it points, never the pad's trigger while a panel is up.
+        g_clickHand = (g_hit.hit || g_clickDown || padMenus) ? hand : -1;
         if (g_updates % 600 == 0) {
             auto* mc = RE::MenuCursor::GetSingleton();
             REX::INFO("panel: laser hit {} u {:.3f} v {:.3f}; sent ({:.0f} {:.0f}); the game's cursor ({} {})", g_hit.hit, g_hit.u, g_hit.v, g_cursor.x, g_cursor.y, mc ? mc->cursorPosX : -1, mc ? mc->cursorPosY : -1);

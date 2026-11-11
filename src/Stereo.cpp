@@ -1865,6 +1865,19 @@ namespace ngvr
             return ui::NeedsPanel(names, GetSettings().worldMenus);
         }
 
+        // [UI] sWholePictureMenus: a menu is up that the game draws straight into its picture, not into the UI's layer
+        // (iMenuLayer). The perk chart is: lz15's dump of every render target had none of it, the UI's layer only the HUD's
+        // HP and AP, while the presented frame had the whole chart (lz16 present.bmp). Its flags (0x40d04c3) are a plain flat
+        // menu's, renderer FlatScreenModel, but for kLargeScaleformRenderCacheMode, which no other menu measured had.
+        bool WholePictureMenuUp()
+        {
+            auto* uiSingleton = RE::UI::GetSingleton();
+            const auto& list = GetSettings().wholePictureMenus;
+            if (!uiSingleton || list.empty()) return false;
+            for (const auto& m : uiSingleton->menuStack) { if (m && ui::NameInList(list, m->menuName.c_str())) return true; }
+            return false;
+        }
+
         // DrawWorld::Imagespace calls two function pointers that draw the interface's 3D pieces (re/text.asm 0x1421fa293 and 0x1421fa2d0). The game stores
         // them every frame, through 0x1421fa6f0 and 0x1421fa700, as the same function with a flag (0x140a3b640, 0x140a3b650). The second is where the HUD's
         // widgets reach the UI's layers, with the main depth target bound: a bind trace shows it inside the world's window. So those calls get the UI's depth.
@@ -2102,7 +2115,8 @@ namespace ngvr
                             // The panel goes over the world the eyes already have: the menus alone, from the UI's layer with its
                             // alpha, or the whole flat picture.
                             auto* rd = RE::BSGraphics::GetRendererData();
-                            auto* layer = (s.menuOnly && rd && s.menuLayer >= 0 && s.menuLayer < 101) ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[s.menuLayer].texture) : nullptr;
+                            const bool whole = WholePictureMenuUp();
+                            auto* layer = (s.menuOnly && !whole && rd && s.menuLayer >= 0 && s.menuLayer < 101) ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[s.menuLayer].texture) : nullptr;
                             ID3D11Texture2D* eyes[2]{ g_eyeTex[0], g_eyeTex[1] };
                             ConsoleOver(bb, layer);
                             if (layer) DrawPanel(layer, eyes, false, true);
@@ -2117,7 +2131,7 @@ namespace ngvr
                             DrawMenu(g_eyeTex[0], g_eyeTex[1], menuFrame);
                             if (!hs->Submit(g_eyeTex[0], g_eyeTex[1], false)) ++g_submitFails;
                         } else {
-                            if (s.eyesBeforeUI && g_postValid) g_context->CopyResource(g_eye, g_post);
+                            if (s.eyesBeforeUI && g_postValid && !WholePictureMenuUp()) g_context->CopyResource(g_eye, g_post);
                             else g_context->CopyResource(g_eye, bb);
                             if (s.flatOnPanel && EnsurePanelEyes() && DrawPanel(g_eye, g_panelEye, true, false)) {
                                 DrawMenu(g_panelEye[0], g_panelEye[1], menuFrame);
