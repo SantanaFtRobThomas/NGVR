@@ -138,8 +138,10 @@ namespace ngvr
             const auto& s = GetSettings();
             if (!s.headTracking) return;
             const Frame frame = GetLatestFrame();
-            // In adjust mode the sticks move the grip (Hands.cpp), not the player.
+            // In adjust mode the sticks move the grip (Hands.cpp), not the player; nor with [Laser] bHandStickSteps while the laser works a
+            // menu, when the laser hand's stick steps the menu, even one that doesn't pause the game. The stick has to come back before a snap.
             if (hands::Adjusting()) g_turnLast = {};
+            else if (panel::StickHand() >= 0) { g_turnLast = {}; g_snapArmed = false; }
             else if (s.smoothTurn) SmoothTurn(frame);
             else SnapTurn(frame);
             RecentreChord(frame);
