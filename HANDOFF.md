@@ -1084,6 +1084,40 @@ The can on the tray (`bCarryContents`, the user's): the can lifted 400 units at 
 One run each, and physics varies run to run: ct20 and ct24 kept the can with the setting off on the repo's INI. The user's INI has
 it on (0d672d0). Untested: the headset's real 72 Hz frames.
 
+### A swung weapon comes back from a wall (`[Physics] bMeleeStopsAtWalls`, off; play-test item 10b)
+
+Play-test item 10b, collisions: weapons pass through walls and push props. Guns already come back from walls (`bGunStopsAtWalls`).
+With this setting a melee weapon in the hand does the same: the line from the hand to the weapon's far end is cast as a gun's is,
+the hand and weapon put back by the push out, two hands as `bTwoHandMelee` holds them, and the weapon's body in the physics world
+moved with it. With `bLog`, "hands: the swung weapon's back N units from what's in the way".
+
+`tools/t/wl.sh` with `GUN=E7AB9 HAND=RA0,-40,.25,-.3,-.35`, walking into a wall in Diamond City:
+
+| Run | Setting | Lines in the log | Most back | Source |
+|---|---|---|---|---|
+| wlm1 | on | 16, from 3.1 units, over 0.11 s | 40.6 units | measured |
+| wlm2 | off | none | | measured |
+
+On in the user's INI (e7e8fe0).
+
+Guns pushing props wasn't reproduced. `shots/work/wgun.sh` sweeps the drawn hunting rifle across a can on the street, 7 units a
+step every 0.25 s, on the user's INI with `Camera.fHeightOffset=0` (the user's 0.85 put the gun 51 units above the can):
+
+| Run | Weapon shape | The can moved | Source |
+|---|---|---|---|
+| wgn5 | the parts' hulls (`bWeaponShape`, the user's) | 52.7 units | measured |
+| wgn6 | the capsule | 66.3 units | measured |
+
+To check the body is where the gun is drawn, `bLog`'s weapon frame line now has where the weapon's node is drawn (fc6e494):
+
+| Run | Height offset | The body's frame against the drawn node | Source |
+|---|---|---|---|
+| wgn8 | 0 | 0.0 units apart | measured |
+| wgn9 | 0.85, the user's | 0.0 units apart | measured |
+
+So a gun pushes a light loose thing here. What the user pushed when it didn't move, and with which gun, would show what's
+different: a heavy thing, a thing the game keeps still until hit, or a gun the parts' shape misses.
+
 ### Not fixed yet from the evening play test
 
 - **1c, the gun culled at the view's edge.** Neither 18:27 still shows a cull: the left eye's blade is cut by the lens about 400 px
@@ -1098,8 +1132,8 @@ it on (0d672d0). Untested: the headset's real 72 Hz frames.
   away, as the rifle is. The right eye's frustum in the left eye would make it 15 or 85. Not reproduced on the fake headset (the
   Quest 2's frustum); a still from the headset at the moment it happens would show which edge and which eye.
 - **S, shadows changing with the right hand's line.** Parked by the user, who'll mark the stills.
-- **9/10, the hands and weapons drawn in front of the world and physics objects; 10b, collisions; 1a, stabbing.** Not
-  started in this pass.
+- **9/10, the hands and weapons drawn in front of the world and physics objects; 1a, stabbing.** Not started in this pass.
+- **10b, guns pushing props:** not reproduced (above); the melee half is `bMeleeStopsAtWalls`.
 - **1b** wanted an answer only: the existing `[Hands] fMeleeGrip*` settings (not in the user's INI) and the adjust mode.
 - **8:** no action.
 
