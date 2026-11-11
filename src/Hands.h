@@ -71,6 +71,8 @@ namespace ngvr::hands
 
     // A point in the game's world in tracking space, metres, as the last frame's eyes had it; false before the first frame.
     bool TrackFromWorld(const math::Vec3& a_world, math::Vec3& a_track);
+    // The other way: a line in tracking space, a point in metres and a direction, in the game's world, in units.
+    bool WorldFromTrack(const math::Vec3& a_track, const math::Vec3& a_trackDir, math::Vec3& a_world, math::Vec3& a_worldDir);
 
     // Something swung is out, such as a bat or a knife.
     bool SwungOut();

@@ -689,6 +689,8 @@ namespace ngvr
         bool        laserFocusToList = true;   // [Laser] bFocusToList: a click that strands the keyboard's focus gives it to the list on show
         std::string laserMouseMenus = "LevelUpMenu";   // [Laser] sMouseMenus: menus that get the mouse mode under bPadAndLaser
         bool        laserStickSteps = false;   // [Laser] bHandStickSteps: in a menu the laser works, its hand's stick steps it, the other's is the right stick
+        bool        laserConsolePick = false;  // [Laser] bConsolePick: with the console up, a pull off its panel picks what the laser points at
+        float       laserConsolePickUnits = 7000;   // [Laser] fConsolePickUnits: how far that pick reaches
         bool        laserLog = false;          // [Laser] bLog: what the laser tells which menu, and when the gate holds it
         float       laserBeamWidth = 0.004f;  // metres
         float       laserDotSize = 0.02f;  // metres

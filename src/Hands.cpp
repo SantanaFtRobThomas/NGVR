@@ -2289,6 +2289,15 @@ namespace ngvr::hands
         a_track = m::Add(t.head, m::Scale(GameToTrack(m::Sub(m::Sub(a_world, t.player), t.headAt), t.yaw, t.heading), 1.0f / t.units));
         return true;
     }
+    bool WorldFromTrack(const math::Vec3& a_track, const math::Vec3& a_trackDir, math::Vec3& a_world, math::Vec3& a_worldDir)
+    {
+        std::scoped_lock l(g_pickMutex);
+        const auto& t = g_toTrack;
+        if (!t.ok || !(t.units > 0)) return false;
+        a_world = m::Add(m::Add(t.player, t.headAt), m::Scale(TrackToGame(m::Sub(a_track, t.head), t.yaw, t.heading), t.units));
+        a_worldDir = TrackToGame(a_trackDir, t.yaw, t.heading);
+        return true;
+    }
     bool SwungOut() { return g_swungDrawn; }
     bool FistsOut() { return g_fistsDrawn; }
 

@@ -1,5 +1,6 @@
 #include "Panel.h"
 #include "Hands.h"
+#include "Rays.h"
 #include "Input.h"
 #include "SideLogic.h"
 #include "Blit.h"
@@ -451,6 +452,24 @@ namespace ngvr::panel
         }
         math::Vec3 PosOf(const Pose& a_p) { return { a_p.pos[0], a_p.pos[1], a_p.pos[2] }; }
 
+        // [Laser] bConsolePick: the laser's line, a_from and a_along in tracking space, into the world, and the first thing on it within
+        // fConsolePickUnits as the console's selected reference. The ray goes as projectiles do (layer 6), which hit bodies; the player
+        // is passed over (Rays.h). The console runs prid from the game's task queue.
+        void ConsolePick(const math::Vec3& a_from, const math::Vec3& a_along)
+        {
+            const auto& s = GetSettings();
+            math::Vec3 from, along;
+            if (!hands::WorldFromTrack(a_from, a_along, from, along)) { REX::INFO("panel: console pick: the laser isn't in the world yet"); return; }
+            const auto hit = rays::Cast(from, math::Add(from, math::Scale(along, s.laserConsolePickUnits)), 6);
+            auto* const ref = hit.hit && hit.object ? RE::TESObjectREFR::FindReferenceFor3D(hit.object) : nullptr;
+            REX::INFO("panel: console pick from ({:.0f} {:.0f} {:.0f}) along ({:.2f} {:.2f} {:.2f}): {}", from.x, from.y, from.z, along.x, along.y, along.z,
+                !hit.hit ? std::string("nothing") : std::format("'{}' on layer {} at ({:.0f} {:.0f} {:.0f}), {}", hit.object ? hit.object->name.c_str() : "", hit.layer,
+                    hit.point.x, hit.point.y, hit.point.z, ref ? std::format("reference {:08X}", ref->GetFormID()) : std::string("no reference")));
+            if (!ref) return;
+            const auto id = ref->GetFormID();
+            if (auto* const task = F4SE::GetTaskInterface()) task->AddTask([id] { RE::Console::ExecuteCommand(std::format("prid {:08X}", id).c_str()); });
+        }
+
     }
 
     void EyeClip(const math::Vec3 a_points[4], const math::Vec3& a_headPos, const math::Mat3& a_headRot, const EyeInfo& a_e, float a_out[4][4])
@@ -685,6 +704,12 @@ namespace ngvr::panel
             }
         }
         const bool pulled = (c.buttons & kTrigger) != 0;
+        // [Laser] bConsolePick: a pull off the console's panel picks what the laser points at, as a PC's click in the world does.
+        static bool s_pickPulled = false;
+        if (pulled && !s_pickPulled && !g_hit.hit && !wasDown && s.laserConsolePick &&
+            std::ranges::any_of(MenusUp(), [](const ui::MenuUp& a_m) { return a_m.name == "Console"; }))
+            ConsolePick(g_laserFrom, dir);
+        s_pickPulled = pulled;
         bool down = pulled && (g_hit.hit || wasDown);
         // [Laser] fHoverSlopPixels with bPadAndLaser: a press while the gate holds the laser back. The movie's mouse is still where it
         // last heard it, over a row the stick may since have moved the highlight from, and Scaleform raises a rollover only when the
