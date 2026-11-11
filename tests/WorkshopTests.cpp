@@ -178,6 +178,22 @@ int main()
         CHECK(PaletteButtons("bPlaceInRed,bGridSnap,bObjectSnap,bGroundSnap,bOutlines,bRotateFine,bNudge", &ignored).size() == 7 && ignored.empty());
         for (const auto& s : kSwitchNames) CHECK(SwitchNamed(s.key) == &s && !s.label.empty());
     }
+    {   // bPushAlongGround: gmr3's case, the line 20 degrees down from 87 above the Wall, the hold point 369 along it 39 under.
+        const float down = std::asin(0.34f), lift = LiftToHold(87, 369, down, 10);
+        CHECK(lift > 0 && std::fabs(87 - 369 * std::sin(down - lift) - 10) < 0.01f);
+        CHECK(LiftToHold(87, 369, std::asin(77.0f / 369) - 0.01f, 10) == 0);   // above the margin already
+        CHECK(LiftToHold(87, 0, down, 10) == 0);
+        CHECK(LiftToHold(-20, 100, -0.1f, 10) > 0);                          // held higher than the line starts: the line goes up to it
+        // The line 20 degrees down toward +x+y, lifted by that: its point 369 along is 10 over the Wall.
+        const float level = std::sqrt(1 - 0.34f * 0.34f);
+        const ngvr::math::Vec3 along{ level * 0.70710678f, level * 0.70710678f, -0.34f };
+        const auto lifted = LiftedLine(along, lift, 1.4f);
+        CHECK(std::fabs(87 + 369 * lifted.z - 10) < 0.05f);
+        CHECK(std::fabs(lifted.x - lifted.y) < 1e-6f && std::fabs(std::hypot(std::hypot(lifted.x, lifted.y), lifted.z) - 1.0f) < 1e-5f);
+        const auto capped = LiftedLine(along, 3.0f, 1.4f);
+        CHECK(std::fabs(std::atan2(capped.z, std::hypot(capped.x, capped.y)) - 1.4f) < 1e-5f);
+        CHECK(LiftedLine(along, 0, 1.4f).z == along.z && LiftedLine({ 0, 0, -1 }, 0.3f, 1.4f).z == -1);
+    }
     std::printf("WorkshopTests passed\n");
     return 0;
 }

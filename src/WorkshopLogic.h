@@ -346,4 +346,25 @@ namespace ngvr::workshop
         }
         return out.empty() && a_list != kPaletteButtonsDefault ? PaletteButtons(kPaletteButtonsDefault) : out;
     }
+
+    // [Workshop] bPushAlongGround: a_along lifted by a_lift radians (negative lowers it) in its own upright plane, its pitch kept within
+    // a_limit of level. Straight up or down has no plane to turn in, so it's left as it is. z is up.
+    inline math::Vec3 LiftedLine(const math::Vec3& a_along, float a_lift, float a_limit)
+    {
+        const float level = std::hypot(a_along.x, a_along.y);
+        const float length = std::hypot(level, a_along.z);
+        if (a_lift == 0 || level < 1e-4f || length < 1e-4f) return a_along;
+        const float pitch = std::clamp(std::atan2(a_along.z, level) + a_lift, -a_limit, a_limit);
+        const float across = std::cos(pitch) * length / level;
+        return { a_along.x * across, a_along.y * across, std::sin(pitch) * length };
+    }
+
+    // The lift that raises the point a_hold along a line a_pitchDown radians below level, starting a_height above what's held, to a_margin
+    // above it: 0 if it's that high already.
+    inline float LiftToHold(float a_height, float a_hold, float a_pitchDown, float a_margin)
+    {
+        if (a_hold <= 0) return 0;
+        const float want = std::asin(std::clamp((a_height - a_margin) / a_hold, -1.0f, 1.0f));
+        return a_pitchDown > want ? a_pitchDown - want : 0;
+    }
 }

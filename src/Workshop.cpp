@@ -161,6 +161,12 @@ namespace ngvr::workshop
         // [Workshop] fSmoothSeconds: the hand's line, averaged (WorkshopLogic.h), for every caller alike.
         std::mutex   g_smoothMutex;
         LineSmoother g_smoother;
+        // [Workshop] bPushAlongGround: how far the line handed to the game is lifted, in radians, while one thing's held (LiftToHoldPoint);
+        // and the line as last handed over, lift and all (under g_smoothMutex).
+        std::atomic<float>    g_groundLift{ 0 };
+        constexpr float       kGroundLiftLimit = 1.4f;   // about 80 degrees from level, either way
+        math::Vec3            g_givenFrom{}, g_givenAlong{};
+        bool                  g_given = false;
 
         double NowSeconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
@@ -237,6 +243,13 @@ namespace ngvr::workshop
                 g_smoother.Step(GetLatestFrame().serial, from, along, HoldDistance(), NowSeconds(), s.workshopSmoothSeconds, s.workshopSmoothResetUnits);
                 from = g_smoother.outFrom;
                 along = g_smoother.outAlong;
+            }
+            if (const float lift = g_groundLift.load(); lift != 0) along = LiftedLine(along, lift, kGroundLiftLimit);
+            {
+                std::scoped_lock l(g_smoothMutex);
+                g_givenFrom = from;
+                g_givenAlong = along;
+                g_given = true;
             }
             a_context.lookPos = { from.x, from.y, from.z };
             a_context.lookDir = { along.x, along.y, along.z };
@@ -543,11 +556,36 @@ namespace ngvr::workshop
             if (const auto side = StepFor(x, s.workshopMoveSpeed, a_dt, *g_pushUnits, 0); side.amount > 0) g_sideways(context, !side.positive, side.amount);
         }
 
+        // [Workshop] bPushAlongGround: the game's push and pull move only the hold distance and put it back if the spot doesn't hold. With
+        // the line pointed down, the point that far along is under the ground what's held stands on, wherever the stick takes it, so
+        // every step's put back (gmr3: 369 to 369 both ways, the line 20 degrees down from 87 over a Wall on the ground; pointed up in
+        // gmr1, it went 369 to 669). The line's lifted till that point is 10 units over what's held, and the game's next steps hold.
+        // False if it's that high already: the step was refused for something else.
+        bool LiftToHoldPoint(float* a_lift = nullptr)
+        {
+            const auto* handle = RE::Workshop::GetPlacementItem();
+            const auto item = handle ? handle->get() : RE::NiPointer<RE::TESObjectREFR>{};
+            if (!item) return false;
+            math::Vec3 from, along;
+            {
+                std::scoped_lock l(g_smoothMutex);
+                if (!g_given) return false;
+                from = g_givenFrom;
+                along = g_givenAlong;
+            }
+            const float down = -std::atan2(along.z, std::hypot(along.x, along.y));
+            const float lift = LiftToHold(from.z - item->data.location.z, HoldDistance(), down, 10);
+            if (lift <= 0) return false;
+            g_groundLift = std::clamp(g_groundLift.load() + lift, -kGroundLiftLimit, kGroundLiftLimit);
+            if (a_lift) *a_lift = lift;
+            return true;
+        }
+
         void StepStick(float a_dt)
         {
             const auto& s = GetSettings();
             const float turn = g_stickTurn.load(), push = g_stickPush.load();
-            static float s_turned = 0, s_pushedFrom = -1;
+            static float s_turned = 0, s_pushedFrom = -1, s_lifted = 0;
             static double s_since = 0;
             static bool s_turning = false, s_pushing = false;
             const bool asked = g_inMode && g_holding && (turn != 0 || push != 0) && StepsChecked();   // the check may drop either
@@ -566,15 +604,26 @@ namespace ngvr::workshop
             }
             s_turning = turning;
             if (pushing) {
-                if (!s_pushing) { s_pushedFrom = HoldDistance(); s_since = NowSeconds(); if (s.workshopLog) REX::INFO("workshop: the stick {} what's held, from {:.0f}", push > 0 ? "pushes" : "pulls", s_pushedFrom); }
+                if (!s_pushing) {
+                    s_pushedFrom = HoldDistance();
+                    s_since = NowSeconds();
+                    s_lifted = 0;
+                    if (s.workshopLog) REX::INFO("workshop: the stick {} what's held, from {:.0f}", push > 0 ? "pushes" : "pulls", s_pushedFrom);
+                }
                 if (const auto step = StepFor(push, s.workshopPushPullSpeed, a_dt, *g_pushUnits, 0); step.amount > 0) {
                     alignas(16) std::byte raw[sizeof(RE::Workshop::ContextData)]{};
                     auto* context = reinterpret_cast<RE::Workshop::ContextData*>(raw);
                     HookedContext(context, RE::PlayerCharacter::GetSingleton());   // the game's own, then the hand's line, as every caller gets
+                    const float before = HoldDistance();
                     g_pushPull(context, step.positive, step.amount);
+                    if (float lift = 0; s.workshopPushAlongGround && HoldDistance() == before && LiftToHoldPoint(&lift)) {
+                        if (s_lifted == 0 && s.workshopLog) REX::INFO("workshop: the game kept the hold distance at {:.0f}, its point under what's held: the line lifted {:.1f} degrees (bPushAlongGround)", before, math::Deg(lift));
+                        s_lifted += lift;
+                    }
                 }
             } else if (s_pushing && s.workshopLog) {
                 REX::INFO("workshop: the hold distance went {:.0f} to {:.0f} in {:.2f} s", s_pushedFrom, HoldDistance(), NowSeconds() - s_since);
+                if (s_lifted != 0) REX::INFO("workshop: the line lifted {:.1f} degrees for it, {:.1f} in all while this is held", math::Deg(s_lifted), math::Deg(g_groundLift.load()));
             }
             s_pushing = pushing;
         }
@@ -984,7 +1033,15 @@ namespace ngvr::workshop
         // What's held to place, for [Workshop] bStickRotates (StickRotates, read by the input and the camera).
         {
             const auto* handle = RE::Workshop::GetPlacementItem();
-            g_holding = g_inMode && handle && handle->get();
+            const auto held = handle ? handle->get() : RE::NiPointer<RE::TESObjectREFR>{};
+            g_holding = g_inMode && held;
+            // bPushAlongGround's lift lasts while the one thing's held: put down, let go or another taken, the hand's line is the hand's.
+            static const RE::TESObjectREFR* s_liftFor = nullptr;
+            if (const auto* now = g_holding ? held.get() : nullptr; now != s_liftFor) {
+                if (g_groundLift.load() != 0 && GetSettings().workshopLog) REX::INFO("workshop: the line's lift of {:.1f} degrees is let go", math::Deg(g_groundLift.load()));
+                g_groundLift = 0;
+                s_liftFor = now;
+            }
         }
         UpdateNudge();
         // [Workshop] bNudgeStopsSnaps: grid and object snap off while nudging, as the drop is (HookedDropCast).

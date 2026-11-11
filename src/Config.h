@@ -587,6 +587,7 @@ namespace ngvr
         bool        workshopRotateFine = false;   // [Workshop] bRotateFine: the fine speed; the quick menu's Workshop section switches it
         bool        workshopStickPushPull = false;   // [Workshop] bStickPushPull: the stick's y sends what's held away and brings it back
         float       workshopPushPullSpeed = 200;   // [Workshop] fPushPullSpeed: units a second at full stick
+        bool        workshopPushAlongGround = false;   // [Workshop] bPushAlongGround: a refused push moves what's held along the ground
         bool        workshopGripMoveStick = false;   // [Workshop] bGripMoveStick: the pointing grip gives the moving stick to what's held
         float       workshopSnapRadiusScale = 1;   // [Workshop] fSnapRadiusScale: the game's snap search radius times this, FO4VR's 2.5
         float       workshopPickReach = 0;   // [Workshop] fPickReach: how far, in units, workshop mode picks a thing to move; 0 = the game's 600

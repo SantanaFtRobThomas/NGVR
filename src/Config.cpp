@@ -792,6 +792,7 @@ namespace ngvr
             s.workshopRotateFine = r.getBool("Workshop", "bRotateFine", s.workshopRotateFine);
             s.workshopStickPushPull = r.getBool("Workshop", "bStickPushPull", s.workshopStickPushPull);
             s.workshopPushPullSpeed = std::clamp(r.getFloat("Workshop", "fPushPullSpeed", s.workshopPushPullSpeed), 0.0f, 10000.0f);
+            s.workshopPushAlongGround = r.getBool("Workshop", "bPushAlongGround", s.workshopPushAlongGround);
             s.workshopGripMoveStick = r.getBool("Workshop", "bGripMoveStick", s.workshopGripMoveStick);
             s.workshopSnapRadiusScale = std::clamp(r.getFloat("Workshop", "fSnapRadiusScale", s.workshopSnapRadiusScale), 0.1f, 10.0f);
             s.workshopPickReach = std::clamp(r.getFloat("Workshop", "fPickReach", s.workshopPickReach), 0.0f, 5000.0f);
