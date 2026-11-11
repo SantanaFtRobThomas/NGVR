@@ -635,6 +635,7 @@ namespace ngvr
         float       questMarkerMaxMetres = 25.0f;    // [QuestMarkers] hung no further than this, however far the target
         float       questMarkerRaise = 0.0f;         // [QuestMarkers] units above the game's point
         float       questMarkerAlpha = 1.0f;         // [QuestMarkers] how solid
+        bool        questMarkerPlayer = false;       // [QuestMarkers] bPlayerMarker: the marker you set on the map, from the player, drawn as type 3
         bool        flatOnPanel = true;    // flat frames and menus go on a panel, not stretched over each eye
         float       panelWidth = 2.4f;     // its width, in metres
         float       panelDepth = 1.5f;     // how far ahead it is, in metres

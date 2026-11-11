@@ -877,6 +877,7 @@ namespace ngvr
             s.questMarkerMaxMetres = std::clamp(r.getFloat("QuestMarkers", "fMaxMetres", s.questMarkerMaxMetres), 1.0f, 500.0f);
             s.questMarkerRaise = std::clamp(r.getFloat("QuestMarkers", "fRaiseUnits", s.questMarkerRaise), -500.0f, 500.0f);
             s.questMarkerAlpha = std::clamp(r.getFloat("QuestMarkers", "fAlpha", s.questMarkerAlpha), 0.0f, 1.0f);
+            s.questMarkerPlayer = r.getBool("QuestMarkers", "bPlayerMarker", s.questMarkerPlayer);
             s.flatOnPanel = r.getBool("UI", "bFlatOnPanel", s.flatOnPanel);
             s.panelWidth = r.getFloat("UI", "fPanelWidth", s.panelWidth);
             s.panelDepth = r.getFloat("UI", "fPanelDepth", s.panelDepth);

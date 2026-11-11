@@ -145,6 +145,48 @@ namespace ngvr::questmarkers
             s.questMarkersHideGame ? "left out" : "kept", hook.Enable() ? "installed" : "FAILED");
     }
 
+    // The HUD's update hands over type 1 and 2 only: the marker you set on the map never comes (run mkr1), as it floats only on the
+    // compass. Its reference is the player's (CommonLibF4's PlayerCharacter::playerMapMarker, +0xBC4), the handle the Pip-Boy's map
+    // reads for HasSetPlayerMarker (0x140ad8674 compares [player+0xBC4] with the invalid handle) and the compass's update 2225553
+    // resolves. Kept as the HUD's own type 3 would be, keyed by its handle, while its cell's worldspace is the player's; from an interior
+    // the way out to it (the TeleportPath at +0xBC8) isn't followed yet. Its height is the map's, 0 (mkr2: 7784 under the player in
+    // Sanctuary, so it floated 18 degrees down), so it's drawn level at the camera's height, a bearing as the compass has it.
+    void Update()
+    {
+        const auto& s = GetSettings();
+        if (!s.questMarkersEnabled || !s.questMarkerPlayer || !g_hook || !Drawn(3, g_types)) return;
+        auto* const player = RE::PlayerCharacter::GetSingleton();
+        if (!player) return;
+        const std::uint32_t handle = *reinterpret_cast<const std::uint32_t*>(&player->playerMapMarker);
+        static std::uint32_t s_handleWas = 0;
+        static int s_said = 0;
+        const bool changed = handle != s_handleWas;
+        s_handleWas = handle;
+        if (!handle) { if (changed && s_said++ < 40) REX::INFO("quest markers: your map marker is cleared"); return; }
+        const auto ref = player->playerMapMarker.get();
+        if (!ref) { if (changed && s_said++ < 40) REX::INFO("quest markers: your map marker's handle {:08X} has no reference", handle); return; }
+        const auto* const at = ref->GetParentCell();
+        const auto* const here = player->GetParentCell();
+        const bool sameWorld = at && here && at->IsExterior() && here->IsExterior() && at->worldSpace == here->worldSpace;
+        const RE::NiPoint3 p = ref->data.location;
+        if (changed && s_said++ < 40)
+            REX::INFO("quest markers: your map marker {:08X} at ({:.0f} {:.0f} {:.0f}), the player at ({:.0f} {:.0f} {:.0f}), {:.1f} m off{}", ref->GetFormID(), p.x, p.y, p.z,
+                player->data.location.x, player->data.location.y, player->data.location.z, p.GetDistance(player->data.location) / math::kUnitsPerMetre,
+                sameWorld ? "" : ": not in the player's worldspace, so not drawn");
+        if (!sameWorld) return;
+        float level = player->data.location.z;
+        if (auto* const camera = RE::PlayerCamera::GetSingleton(); camera && camera->cameraRoot) level = camera->cameraRoot->world.translate.z;
+        if (changed && s_said < 40) REX::INFO("quest markers: your map marker drawn level, at the camera's height {:.0f}", level);
+        std::scoped_lock l(g_mutex);
+        const std::uint64_t key = static_cast<std::uint64_t>(handle) << 8 | 3;
+        auto it = std::ranges::find(g_markers, key, &Marker::key);
+        if (it == g_markers.end()) { g_markers.push_back({ key, {}, 3, 0, {} }); it = std::prev(g_markers.end()); }
+        it->at = { p.x, p.y, level };
+        it->type = 3;
+        it->distanceSq = p.GetSquaredDistance(player->data.location);
+        it->seen = std::chrono::steady_clock::now();
+    }
+
     void Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame)
     {
         const auto& s = GetSettings();
