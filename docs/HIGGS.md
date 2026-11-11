@@ -26,7 +26,7 @@ The user's decision on row 1 (2026-11-10): follow HIGGS, a constraint for actors
 | 4, and they break: themselves, and what they land on if no lighter | `[Grab] bThrownBreaks`, `fBreakLeastSpeed`, `fBreakDamage`, `fBreakSelfDamage` | efa9e87 | brk2, brk3, brk0 |
 | 16, the weapon's own shape: a convex hull round each of its meshes by the game's Havok builder, ROCK's way, since the held weapon has no collision shape to copy | `[Physics] bWeaponShape`, `iWeaponShapeMostParts`, `fWeaponShapeLeastUnits`, `fWeaponShapeRadiusUnits` | bdabaec | wsh5, wsh6, wsh4, wsh0 |
 | 7, two hands on something swung: the left grip on its line turns it about the right hand, as a gun's two-handed hold does; the drawn weapon and its physics body both turn | `[Hands] bTwoHandMelee`, `fTwoHandMeleeLeastUnits` | 171962c | wtm1, wtm2, wtm3 |
-| 10, things on or in a held thing go with it: each is given the held thing's own change of speed; the held thing keeps up at a run; the hands placed from the view | `[Grab] bCarryContents`, `fCarryAboveUnits`, `fCarryMostChange`, `bKeepUpWithPlayer`, `fPlayerSpeedSeconds`, `[Physics] bHandsAtView` | | ct20, ct24, ct21, ct23, ct22 |
+| 10, things on or in a held thing go with it: each is given the held thing's own change of speed; the held thing keeps up at a run; the hands placed from the view | `[Grab] bCarryContents`, `fCarryAboveUnits`, `fCarryMostChange`, `bKeepUpWithPlayer`, `fPlayerSpeedSeconds`, `[Physics] bHandsAtView` | a56e901 | ct20, ct24, ct21, ct23, ct22 |
 
 ## What decides most of it
 
