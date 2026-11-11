@@ -988,9 +988,12 @@ In Sanctuary after `coc SanctuaryExt` the player faces heading 45, so "50 left" 
   `bUseEyeFrustum`). `edge.sh` (edg1) never drew the rifle (A on the repo's controls doesn't); `edge2.sh` draws it with the trigger.
   edg2 moved the drawn hunting rifle right of the head 0.15 to 0.65 m, a step each second, with both eyes' stills: in both the
   rifle slides off the right edge with the image, cut by the edge and never gone early, and the log has WEAPON "culled false" at
-  every step, from (24.7 9.9 101.5) to (49.5 -14.9 101.5), each eye with its own frustum (left l -1.150 r 1.000, right l -1.000
-  r 1.150, against the world camera's ±1.323). Not reproduced on the fake headset (the Quest 2's frustum); a still from the
-  headset at the moment it happens would show which edge and which eye.
+  every step, from (24.7 9.9 101.5) to (49.5 -14.9 101.5). `edge3.sh` (edg3) is the same sweep to the left: the rifle slides off
+  the left edge in both eyes, never culled. The log has the first-person frustum only once a frame, l -1.000 r 1.150, the right
+  eye's, the last copied. That the left eye's gun gets the left eye's (l -1.150 r 1.000) is measured by disparity in edg3's
+  frame 2 (500 px stills): the far tree's is 35 px, the eyes' frustum offset alone; the muzzle's 50 px, 15 more, about 1.0 m
+  away, as the rifle is. The right eye's frustum in the left eye would make it 15 or 85. Not reproduced on the fake headset (the
+  Quest 2's frustum); a still from the headset at the moment it happens would show which edge and which eye.
 - **S, shadows changing with the right hand's line.** Parked by the user, who'll mark the stills.
 - **41, the workshop's controls and its placing laser.** Designed, not coded.
 - **9/10, the hands and weapons drawn in front of the world and physics objects; 10b, collisions; 1a, stabbing; 27, 15.** Not
