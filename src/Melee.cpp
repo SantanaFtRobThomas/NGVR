@@ -253,7 +253,8 @@ namespace ngvr::melee
         auto* const camera = RE::PlayerCamera::GetSingleton();
         auto* const root = camera ? camera->cameraRoot.get() : nullptr;
         if (!root) { reset(); return; }
-        const m::Vec3 pivot{ root->world.translate.x, root->world.translate.y, root->world.translate.z };
+        // With [Physics] bHandsAtView the segments are on the headset's root, which a turn takes them round, not the game's (hands::ViewShift).
+        const m::Vec3 pivot = m::Add({ root->world.translate.x, root->world.translate.y, root->world.translate.z }, hands::ViewShift());
 
         // What's striking: what's in the right hand, a gun if bashing is allowed, or both fists if nothing is.
         Segment now_[2];
