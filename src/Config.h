@@ -712,6 +712,7 @@ namespace ngvr
         // [Quick] the quick menu: a wheel ahead of the hand for what you carry (Quick.cpp)
         bool        quickEnabled = false;
         int         quickOpenHand = 1;     // sOpen: whose lone stick click opens and closes it, 1 right, 0 left, -1 none
+        float       quickOpenHold = 0.0f;  // fOpenHoldSeconds: how long that click is held before it does
         std::string quickSections = "Weapons,Grenades,Aid,Food,Armor,Ammo,Workshop";
         std::string quickWorkshopSections = "Workshop,Nudge";   // the sections when it opens in workshop mode
         std::string quickAmmoSwitchers = "";   // ammo switchers tried in turn for the gun in hand

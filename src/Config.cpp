@@ -942,6 +942,7 @@ namespace ngvr
             s.menuFonts = r.getString("Menu", "sFonts", s.menuFonts);
             s.menuScrollSpeed = r.getFloat("Menu", "fScrollSpeed", s.menuScrollSpeed);
             s.quickEnabled = r.getBool("Quick", "bEnabled", s.quickEnabled);
+            s.quickOpenHold = std::clamp(r.getFloat("Quick", "fOpenHoldSeconds", s.quickOpenHold), 0.0f, 3.0f);
             {
                 const auto open = config::lower(r.getString("Quick", "sOpen", "RightStickClick"));
                 s.quickOpenHand = open == "rightstickclick" ? 1 : open == "leftstickclick" ? 0 : -1;

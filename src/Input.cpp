@@ -100,11 +100,14 @@ namespace ngvr
                 if (!pass) s_bipodPress = false;
                 s_bipodPassWas = pass;
             }
-            // [Quick] sOpen: that stick's lone click opens and closes the quick menu, and doesn't reach the game.
+            // [Quick] sOpen: that stick's lone click opens and closes the quick menu, and doesn't reach the game. fOpenHoldSeconds: once
+            // held that long, so the turning stick pushed hard enough to click doesn't open it (the user's play test, 2026-11-11).
             const int quickHand = s.quickEnabled ? s.quickOpenHand : -1;
-            static bool s_quickWas = false;
+            static bool  s_quickWas = false;
+            static float s_quickHeld = 0;
             {
-                const bool click = quickHand >= 0 && sticks.pass[quickHand] && !(s_bipodPress && quickHand == s.gunHand);
+                const bool down = quickHand >= 0 && sticks.pass[quickHand] && !(s_bipodPress && quickHand == s.gunHand);
+                const bool click = input::HeldFor(s_quickHeld, down, pollDt, s.quickOpenHold);
                 if (click && !s_quickWas) menu::ToggleQuick(quickHand);
                 s_quickWas = click;
             }

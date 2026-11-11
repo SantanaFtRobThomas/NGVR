@@ -97,6 +97,13 @@ namespace ngvr::input
         return out;
     }
 
+    // A press that counts once it's been held a_hold seconds; a_held carries how long so far. 0 counts it at once.
+    inline bool HeldFor(float& a_held, bool a_down, float a_dt, float a_hold)
+    {
+        a_held = a_down ? a_held + a_dt : 0;
+        return a_down && a_held >= a_hold - 1e-5f;
+    }
+
     // A pad button by its name in the INI (lower case): its XInput bit, or for the triggers NGVR's own tags 0x10000 (LT) and 0x20000 (RT),
     // which aren't XInput bits; 0 for anything else, None included.
     inline std::uint32_t PadBitOf(std::string_view a_name)

@@ -22,6 +22,19 @@ namespace
 
 int main()
 {
+    {   // a hold of 0.4 s: a click held 0.3 s never counts; held 0.5 s it counts from 0.4 s on, once let go it stops; 0 counts at once
+        float held = 0;
+        int counted = 0;
+        for (int f = 0; f < 30; ++f) counted += HeldFor(held, true, kDt, 0.4f) ? 1 : 0;
+        CHECK(counted == 0);
+        CHECK(!HeldFor(held, false, kDt, 0.4f) && held == 0);
+        int first = -1;
+        for (int f = 0; f < 50; ++f)
+            if (HeldFor(held, true, kDt, 0.4f) && first < 0) first = f;
+        CHECK(first >= 38 && first <= 40);
+        held = 0;
+        CHECK(HeldFor(held, true, kDt, 0.0f));
+    }
     {   // the left 0.1 s before the right, held 2 s, the right let go 0.3 s before the left: nothing reaches the game
         Sticks s;
         int passed[2]{};
