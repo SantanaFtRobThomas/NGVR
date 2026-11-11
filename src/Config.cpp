@@ -968,6 +968,10 @@ namespace ngvr
             s.laserKeys[5] = r.getString("Laser", "sLeftMenu", s.laserKeys[5]);
             s.laserGripReplaces = r.getBool("Laser", "bLeftGripReplacesPanel", s.laserGripReplaces);
             s.menuBackdrop = r.getFloat("UI", "fMenuBackdrop", s.menuBackdrop);
+            s.menuFrame = r.getBool("UI", "bMenuFrame", s.menuFrame);
+            s.menuFrameCorner = std::clamp(r.getFloat("UI", "fMenuFrameCorner", s.menuFrameCorner), 0.0f, 1.0f);
+            s.menuFrameBorder = std::clamp(r.getFloat("UI", "fMenuFrameBorder", s.menuFrameBorder), 0.0f, 0.2f);
+            s.menuFrameGap = std::clamp(r.getFloat("UI", "fMenuFrameGap", s.menuFrameGap), 0.0f, 0.2f);
             s.promptsEnabled = r.getBool("Prompts", "bEnabled", s.promptsEnabled);
             s.logPrompts = r.getBool("Prompts", "bLog", s.logPrompts);
             s.laserColor[0] = r.getFloat("Laser", "fRed", s.laserColor[0]);

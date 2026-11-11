@@ -128,19 +128,40 @@ float4 PSSharpen(VSOut i) : SV_Target
 // The Pip-Boy's screen in FO4VR's frame. frame: the screen's aspect, the quad's margin, the sides' bow, the corners' radius; frame2.x: the
 // outline's width, frame2.y: how dark the screen's black is over the world. All in the screen's half-height, as ui::Frame (UiLogic.h) has
 // them, which works the laser out the same way. Premultiplied out: the screen's picture adds to the world it darkens.
+// How far p is past the frame's outer edge, under 0 inside it, and the frame's half-sizes at p (h). Rounded corners of a_radius; each
+// side bowed out by a_bulge at its middle, none at the corners.
+float FrameDistance(float2 p, float aspect, float bulge, float radius, out float2 h)
+{
+    float2 t = clamp(float2(p.x / aspect, p.y), -1, 1);
+    h = float2(aspect + bulge * (1 - t.y * t.y), 1 + bulge * (1 - t.x * t.x));
+    float2 q = abs(p) - h + radius;
+    return length(max(q, 0)) + min(max(q.x, q.y), 0) - radius;
+}
+
 float4 PSFramed(VSOut i) : SV_Target
 {
     float aspect = frame.x, margin = frame.y, bulge = frame.z, radius = frame.w, border = frame2.x;
     float2 p = (i.uv - 0.5) * 2 * float2(aspect + margin, 1 + margin);
-    float2 t = clamp(float2(p.x / aspect, p.y), -1, 1);
-    float2 h = float2(aspect + bulge * (1 - t.y * t.y), 1 + bulge * (1 - t.x * t.x));   // each side bowed out at its middle
-    float2 q = abs(p) - h + radius;
-    float d = length(max(q, 0)) + min(max(q.x, q.y), 0) - radius;                       // past the outer edge, inside it under 0
+    float2 h;
+    float d = FrameDistance(p, aspect, bulge, radius, h);
     float aa = max(fwidth(d), 1e-4);
     float outer = saturate(0.5 - d / aa), inner = saturate(0.5 - (d + border) / aa);
     float3 c = tex.Sample(smp, 0.5 + 0.5 * p / (h - border)).rgb;
     if (colour.a > 0) c = dot(c, float3(0.2126, 0.7152, 0.0722)) * colour.rgb;
     return float4(lerp(frameColour.rgb, c, inner) * outer, lerp(1, frame2.y, inner) * outer);
+}
+
+// [UI] bMenuFrame: the same frame with no picture, for a menu drawn over it: its outline in frameColour and, inside, black frame2.y dark
+// over the world. Premultiplied out.
+float4 PSFrameLine(VSOut i) : SV_Target
+{
+    float aspect = frame.x, margin = frame.y;
+    float2 p = (i.uv - 0.5) * 2 * float2(aspect + margin, 1 + margin);
+    float2 h;
+    float d = FrameDistance(p, aspect, frame.z, frame.w, h);
+    float aa = max(fwidth(d), 1e-4);
+    float outer = saturate(0.5 - d / aa), inner = saturate(0.5 - (d + frame2.x) / aa);
+    return float4(frameColour.rgb * (1 - inner) * outer, lerp(1, frame2.y, inner) * outer);
 }
 
 // [Scope] bDraw: the scope's picture on its eyepiece as an eye sees it through a real scope: ScopeLogic.h's SampleDisc, line for line, so
@@ -192,6 +213,7 @@ float4 PSMain(VSOut i) : SV_Target
         ID3D11VertexShader* g_vsGlow = nullptr;
         ID3D11PixelShader*  g_psGlow = nullptr;
         ID3D11PixelShader*  g_psScope = nullptr;
+        ID3D11PixelShader*  g_psFrameLine = nullptr;
         ID3D11SamplerState* g_sampler = nullptr;
         ID3D11Buffer*       g_cb = nullptr;
         ID3D11RasterizerState*   g_raster = nullptr;
@@ -270,7 +292,8 @@ float4 PSMain(VSOut i) : SV_Target
         auto* vg = Compile(compile, "VSGlow", "vs_5_0");
         auto* pg = Compile(compile, "PSGlow", "ps_5_0");
         auto* po = Compile(compile, "PSScope", "ps_5_0");
-        if (!vs || !ps || !vq || !pc || !pz || !pf || !vg || !pg || !po) { for (auto* b : { vs, ps, vq, pc, pz, pf, vg, pg, po }) if (b) b->Release(); return false; }
+        auto* pl = Compile(compile, "PSFrameLine", "ps_5_0");
+        if (!vs || !ps || !vq || !pc || !pz || !pf || !vg || !pg || !po || !pl) { for (auto* b : { vs, ps, vq, pc, pz, pf, vg, pg, po, pl }) if (b) b->Release(); return false; }
         bool ok = SUCCEEDED(a_device->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, &g_vs)) &&
                   SUCCEEDED(a_device->CreatePixelShader(ps->GetBufferPointer(), ps->GetBufferSize(), nullptr, &g_ps)) &&
                   SUCCEEDED(a_device->CreateVertexShader(vq->GetBufferPointer(), vq->GetBufferSize(), nullptr, &g_vsQuad)) &&
@@ -279,8 +302,9 @@ float4 PSMain(VSOut i) : SV_Target
                   SUCCEEDED(a_device->CreatePixelShader(pf->GetBufferPointer(), pf->GetBufferSize(), nullptr, &g_psFramed)) &&
                   SUCCEEDED(a_device->CreateVertexShader(vg->GetBufferPointer(), vg->GetBufferSize(), nullptr, &g_vsGlow)) &&
                   SUCCEEDED(a_device->CreatePixelShader(pg->GetBufferPointer(), pg->GetBufferSize(), nullptr, &g_psGlow)) &&
-                  SUCCEEDED(a_device->CreatePixelShader(po->GetBufferPointer(), po->GetBufferSize(), nullptr, &g_psScope));
-        for (auto* b : { vs, ps, vq, pc, pz, pf, vg, pg, po }) b->Release();
+                  SUCCEEDED(a_device->CreatePixelShader(po->GetBufferPointer(), po->GetBufferSize(), nullptr, &g_psScope)) &&
+                  SUCCEEDED(a_device->CreatePixelShader(pl->GetBufferPointer(), pl->GetBufferSize(), nullptr, &g_psFrameLine));
+        for (auto* b : { vs, ps, vq, pc, pz, pf, vg, pg, po, pl }) b->Release();
         D3D11_SAMPLER_DESC sd{};
         sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;   // no different on a texture with no mipmaps
         sd.MipLODBias = GetSettings().uiMipBias;
@@ -350,6 +374,12 @@ float4 PSMain(VSOut i) : SV_Target
         return Run(a_ctx, j);
     }
 
+    bool DrawFrameLine(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_dst, const float a_corners[4][4], const FrameLook& a_look)
+    {
+        Job j; j.dst = a_dst; j.corners = a_corners; j.frame = &a_look; j.blend = true;
+        return Run(a_ctx, j);
+    }
+
     bool DrawGlow(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_dst, const float a_corners[4][4], const float* a_halfWidth, const GlowLook& a_look)
     {
         Job j; j.dst = a_dst; j.corners = a_corners; j.glow = &a_look; j.halfWidth = a_halfWidth; j.blend = true;
@@ -396,7 +426,7 @@ float4 PSMain(VSOut i) : SV_Target
         const float* a_rect = a_job.rect;
         const float* a_srcRect = a_job.srcRect;
         const bool a_srgbEncode = a_job.srgb, a_clear = a_job.clear, a_blend = a_job.blend;
-        if (!g_ready || !a_dst || (!a_src && !a_job.colour && !a_job.glow) || (a_job.glow && !a_job.corners)) return false;
+        if (!g_ready || !a_dst || (!a_src && !a_job.colour && !a_job.glow && !a_job.frame) || ((a_job.glow || (a_job.frame && !a_src)) && !a_job.corners)) return false;
         ID3D11ShaderResourceView* srv = nullptr;
         ID3D11RenderTargetView* rtv = nullptr;
         if ((a_src && FAILED(g_device->CreateShaderResourceView(a_src, nullptr, &srv))) || FAILED(g_device->CreateRenderTargetView(a_dst, nullptr, &rtv))) {
@@ -474,7 +504,7 @@ float4 PSMain(VSOut i) : SV_Target
         a_ctx->GSSetShader(nullptr, nullptr, 0);
         a_ctx->HSSetShader(nullptr, nullptr, 0);
         a_ctx->DSSetShader(nullptr, nullptr, 0);
-        a_ctx->PSSetShader(a_job.glow ? g_psGlow : !a_src ? g_psSolid : a_job.scope ? g_psScope : a_job.frame ? g_psFramed : a_job.sharpen > 0.0f ? g_psSharpen : g_ps, nullptr, 0);
+        a_ctx->PSSetShader(a_job.glow ? g_psGlow : !a_src ? (a_job.frame ? g_psFrameLine : g_psSolid) : a_job.scope ? g_psScope : a_job.frame ? g_psFramed : a_job.sharpen > 0.0f ? g_psSharpen : g_ps, nullptr, 0);
         a_ctx->PSSetShaderResources(0, 1, &srv);
         ID3D11ShaderResourceView* depthSrv = a_job.glow ? a_job.glow->depth : nullptr;
         if (depthSrv) a_ctx->PSSetShaderResources(1, 1, &depthSrv);

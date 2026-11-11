@@ -31,6 +31,8 @@ namespace ngvr::panel
     bool Up();   // a panel is showing
     bool LaserShows();   // the laser is drawn this frame (any thread: read as Up is)
     bool HoldsPlayer();   // a panel is showing a menu you stop for, not one that keeps the world in view such as a conversation
+    // The HUD's colour as the game's Display settings have it (iHUDColorR, G and B), 0 to 1, alpha 1.
+    const float* HudColour();
     // The game's menu stack, each menu's name and flags, for ui::NeedsPanel. The names live as long as their menus.
     std::vector<ui::MenuUp> MenusUp();
 }

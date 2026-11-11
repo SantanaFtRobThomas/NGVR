@@ -732,6 +732,8 @@ namespace ngvr
         std::string laserKeys[6]{ "E", "Tab", "R", "T", "None", "Esc" };   // right A, right B, left A, left B, right menu, left menu
         bool        laserGripReplaces = true;   // the left grip puts the panel where you're looking
         float       menuBackdrop = 0.35f;  // how dark the panel is behind a menu over the world, 0..1
+        bool        menuFrame = false;     // [UI] bMenuFrame: that backdrop rounded and outlined in the HUD's colour
+        float       menuFrameCorner = 0.1f, menuFrameBorder = 0.01f, menuFrameGap = 0.01f;   // in the panel's half-height
 
         // [Prompts] the button hints in the game's menus and HUD
         bool        promptsEnabled = true;  // each hint shows the glyph of the VR control that presses it

@@ -110,15 +110,6 @@ namespace ngvr::questmarkers
             return g_picture;
         }
 
-        // The HUD's colour as the game's Display settings have it, 0 to 1.
-        const float* HudColour()
-        {
-            static float colour[4]{ 18 / 255.0f, 1.0f, 21 / 255.0f, 1.0f };   // the game's defaults, if a setting isn't found
-            static RE::Setting* const rgb[3]{ RE::GetINISetting("iHUDColorR:Interface"), RE::GetINISetting("iHUDColorG:Interface"), RE::GetINISetting("iHUDColorB:Interface") };
-            for (int i = 0; i < 3; ++i)
-                if (rgb[i] && rgb[i]->GetType() == RE::Setting::SETTING_TYPE::kInt) colour[i] = std::clamp(static_cast<float>(rgb[i]->GetInt()) / 255.0f, 0.0f, 1.0f);
-            return colour;
-        }
     }
 
     void Install()
@@ -206,7 +197,7 @@ namespace ngvr::questmarkers
         const math::Vec3 headPos{ a_frame.head.pos[0], a_frame.head.pos[1], a_frame.head.pos[2] };
         math::Mat3 headRot;
         for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) headRot.m[r][c] = a_frame.head.rot[r][c];
-        const float* tint = HudColour();
+        const float* tint = panel::HudColour();
         static std::size_t s_drawnWas = 99;
         std::size_t drawn = 0;
         for (const auto& marker : markers) {

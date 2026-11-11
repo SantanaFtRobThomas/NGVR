@@ -845,8 +845,29 @@ namespace ngvr::panel
             EyeClip(corners, headPos, headRot, e, clip);
             // Behind the Pip-Boy, only the screen's own black unless bFullBackdrop: the world shows round it, as in FO4VR.
             if (a_blend && s.menuBackdrop > 0 && g_backdrop && (!g_screen.tex || s.pipboyFullBackdrop)) {
-                const float backdrop[4]{ 0, 0, 0, s.menuBackdrop };
-                blit::DrawSolid(a_ctx, a_eye, clip, backdrop);
+                if (s.menuFrame && !g_screen.tex) {
+                    // [UI] bMenuFrame: the backdrop rounded and outlined in the HUD's colour, as the Pip-Boy's screen is, just outside the
+                    // panel so nothing of the menu is covered and the laser's panel is the same. Sizes in the panel's half-height.
+                    const float outside = s.menuFrameGap + s.menuFrameBorder, scale = 1.0f + outside;
+                    const float panelAspect = g_pose.height > 0 ? g_pose.width / g_pose.height : 1.0f;
+                    const ui::PanelRect line = ui::FrameRect({ 0, 0, 1, 1 }, outside, panelAspect);
+                    blit::FrameLook look;
+                    look.aspect = panelAspect * (line.u1 - line.u0) / (line.v1 - line.v0);
+                    look.margin = 0.03f;   // room for the smoothed edge
+                    look.bulge = 0;
+                    look.corner = s.menuFrameCorner / scale;
+                    look.border = s.menuFrameBorder / scale;
+                    look.backdrop = s.menuBackdrop;
+                    std::copy_n(HudColour(), 4, look.colour);
+                    math::Vec3 framed[4];
+                    ui::PanelCorners(ui::SubPanel(g_pose, ui::FrameRect(line, look.margin, panelAspect)), framed);
+                    float frameClip[4][4];
+                    EyeClip(framed, headPos, headRot, e, frameClip);
+                    blit::DrawFrameLine(a_ctx, a_eye, frameClip, look);
+                } else {
+                    const float backdrop[4]{ 0, 0, 0, s.menuBackdrop };
+                    blit::DrawSolid(a_ctx, a_eye, clip, backdrop);
+                }
             }
             if (g_screen.tex) {
                 ui::PanelCorners(ui::SubPanel(g_pose, g_framed ? g_frameRect : g_shown), corners);
@@ -879,6 +900,15 @@ namespace ngvr::panel
             blit::DrawSolid(a_ctx, a_eye, clip, s.laserColor);
         }
         return true;
+    }
+
+    const float* HudColour()
+    {
+        static float colour[4]{ 18 / 255.0f, 1.0f, 21 / 255.0f, 1.0f };   // the game's defaults, if a setting isn't found
+        static RE::Setting* const rgb[3]{ RE::GetINISetting("iHUDColorR:Interface"), RE::GetINISetting("iHUDColorG:Interface"), RE::GetINISetting("iHUDColorB:Interface") };
+        for (int i = 0; i < 3; ++i)
+            if (rgb[i] && rgb[i]->GetType() == RE::Setting::SETTING_TYPE::kInt) colour[i] = std::clamp(static_cast<float>(rgb[i]->GetInt()) / 255.0f, 0.0f, 1.0f);
+        return colour;
     }
 
     int ClickHand() { return g_clickHand; }
