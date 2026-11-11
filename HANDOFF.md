@@ -2632,6 +2632,21 @@ The settings and quick menus don't pause the game, so a hidden weapon that staye
 
 hgw1, the first run, opened the Pip-Boy instead of the pause menu and found the game had culled the node itself, while the sight still drew; that's what moved the sight, scope and body to follow the wish. hgw2 never drew the 10mm (a 0.2 s trigger; 0.5 s since) and proves nothing. Not run: a scoped gun, a container or barter menu, a conversation, left-handed, a headset.
 
+### The HUD's notifications as a piece (`[HandHud.Notifications]`), and the marker types (items 5 and 7 of 2026-11-11)
+
+The user, through the menu and HUD list: "If the HUD's notification/quest area can't be positioned already, add position settings", and "Configurable extra floating HUD items (e.g. the placed map marker)". No code changed for either.
+
+**Notifications.** Any part of the HUD movie can already be cut out and hung on a hand or before the eyes (`[HandHud]`, above), so this is a ready piece, `[HandHud.Notifications]`, in `NGVR.ini` after the workshop's. The movie's dump (hnm2, `bDumpHudMovie` at a flipbook frame, 25 caps and 50 XP given at 10 s) shows one group in the top left, `HUDNotificationsGroup_mc` at (61 36 347 337) in stage units, whose parts lie over one another: `QuestVaultBoy_mc` (64 77 222 157), `QuestUpdates_mc` (61 244 180 65, "Started", "OUT OF TIME"), `ObjectiveUpdates_mc` (64 308 344 28), `XPMeter_mc` (62 308 266 65), `Messages_mc` and `TutorialText_mc`. So it's one piece of the whole group. Its default is `sOn=head` 2 m ahead, at the place and size the overlay gives it with `[UI]`'s defaults: in the left eye's still the overlay's corner sat at tangents -0.46 across and 0.18 up, and 347 units filled about 0.35 of tangent. Named in `sPieces` it looks the same, and `sMount` and `fMetresPerUnit` move it.
+
+| Run | `sPieces` | `sMount` | The notification in the left eye, 900 px | Source |
+|---|---|---|---|---|
+| hnm2 | without | | on the overlay, left of centre, about (240-340, 320-410) | still |
+| hnm3 | with | -0.4,0.17,-0.9, `fMetresPerUnit` 0.001 | one copy, (230-335, 305-415): cut from the overlay, drawn as the piece | still |
+| hnm4 | with | 0.3,0.17,-0.9 | right of centre, (555-660, 300-415), nothing left at the old place | still |
+| hnm5 | with | the default, -0.9,0.36,-2, 0.002 | where hnm2 has it, the same size | still, cropped side by side |
+
+**Marker types.** `[QuestMarkers] sTypes` already takes any of the game's ten marker types (`MarkerIconTypes`: 1 quest, 2 quest door, 3 the one you set on the map, 4 enemy, 5 location, 6 targeted enemy, 7 your power armor, 8 Dogmeat, 9 companion, 10 recon), and the user's has 1, 2 and 3, so the placed map marker is drawn in the world when the HUD floats it. The doc now names all ten. The hook sees only what the HUD's update floats: hnm1, with all ten listed and Codsworth made a companion and moved to the player, logged one marker, the quest target. The map marker isn't proven: the harness can't place one without clicking on the Pip-Boy's map. Markers the game never floats, such as a companion's or the power armor's place, would need NGVR to find those references and draw them itself; not built, as the item's scope beyond the map marker isn't clear.
+
 ### Laser sight (phase 6, `Sight.cpp`, `[Sight]`)
 
 On by default, for the user to judge. From the muzzle node along its +y, a ray as the game's line of sight goes (layer 41) out to 3500 units, and a beam to where it stops with a dot there. Hands works it out on the render thread once the gun's placed, so recoil, the two-handed grip and a gun pushed back from a wall all move it, and turns it from first-person space into tracking space with `GameToTrack`, the inverse of `TrackToGame` (tested both ways). It was drawn over the eye's picture with the HUD, the way the menu laser is, so nothing hid it, a hand between the eye and the beam included; since 2026-11-07 the gun, the hands and the world hide it (`bDepthTest`, below). The dot stays the same size to the eye at any distance (`FacingEye`, tested).
