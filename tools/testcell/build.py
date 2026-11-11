@@ -1,0 +1,417 @@
+#!/usr/bin/python3
+"""build.py [--data DIR] [--out FILE] [--no-dlc] [--install PLUGINS_TXT] - NGVR's test cell: NGVRTestCell.esp, a light plugin with one flat
+interior cell, `coc NGVRTestCell`, that has one of everything NGVR gets tested against.
+
+Nothing from the game is in this script or the repo: it reads the game's own masters at build time for the base forms it places (by
+their editor ids) and for DebugRange's layout, and writes the plugin into the game's Data folder (or --out). With --install it also adds
+"*NGVRTestCell.esp" to the end of the load order (Plugins.txt), after a copy of that file is kept beside it as Plugins.txt.ngvr-before.
+
+The cell:
+
+  The range       DebugRange as the game ships it (coc DebugRange): its floor, 27 T-posed target dummies on a diagonal 256 units apart in
+                  each axis (the game's DebugShootingRangeNPC, with its hit tracker script), their walls and barricades, the weapons and
+                  armour benches and the four DEBUG_HandmadeGuns lockers by the firing point. The player arrives at the same COC marker,
+                  facing north up the range. The sky shows and the weather is the game's pick per load, as in DebugRange: pass `fw 2B52A`
+                  for repeatable pictures.
+  The yard        South of the firing point, behind the barricades, two more rows of floor. Three rows, east from x 0, each thing facing
+                  south (rot 0, approached from the south):
+                    y -700   the workbenches: weapons A, armour, chemistry, cooking stove, power armour station, the robot workbench
+                             (Automatron), the workshop bench, and a T-60 suit with a fusion core.
+                    y -1050  the containers: footlocker, locker, desk, safe (locked, novice), filing cabinet, toolbox, ammo box, cooler,
+                             bin, mailbox, till, first aid box, suitcase.
+                    y -1400  a wall with a wall terminal, a desk with a desk terminal, a table of loose things, more loose things on the
+                             floor, the talker, three T-posed dummies at arm's length for melee, and a dead raider.
+  The workshop    The cell is a workshop as Home Plate is: an interior workshop bench (WorkshopWorkbenchInterior) owned by the player, the
+                  cell's location listing it as its workshop. Building works anywhere in the cell.
+  Terminals       Two of NGVR's own, the wall one and the desk one, each with a short entry, a long one that has to scroll, and a submenu.
+  The talker      A dummy who talks: activate them and they greet you and offer four lines, two short and two long, each with a reply,
+                  one of them short and one long. Unvoiced: the lines play with no sound.
+  Ownership       The cell is the player's, so taking things isn't stealing.
+
+There's no navmesh: the dummies stand where they are put, and a companion brought here won't walk.
+
+The plugin is light (ESL-flagged), its own form ids 0x800 up. Masters: Fallout4.esm, and DLCRobot.esm for the robot workbench (left out
+with --no-dlc or when it's missing).
+"""
+import argparse
+import math
+import os
+import shutil
+import struct
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import esp  # noqa: E402
+
+GAME_DATA = '/run/media/callum/gam/steamapps/common/Fallout 4/Data'
+NAME = 'NGVRTestCell.esp'
+DEBUG_RANGE = 0x9BD2A           # Fallout4.esm's DebugRange cell
+SOUTH = 0.0                     # rot z for a thing whose front faces south (-y)
+NORTH_FACING_SOUTH = math.pi    # an actor's heading to face south
+TILE = 512
+
+TERMINAL_LONG = (
+    "This entry is long on purpose, so the terminal has to scroll.\n\n" +
+    "\n\n".join(f"Paragraph {i}. The quick brown fox jumps over the lazy dog, and the five boxing wizards jump quickly. "
+                "Pack my box with five dozen liquor jugs. How vexingly quick daft zebras jump." for i in range(1, 9)) +
+    "\n\nThe end of the long entry.")
+
+# The talker's four lines: (the prompt the menu shows, what the player says, the reply).
+LINES = {
+    'PTOP': ("Hi.", "Hi.", "Hello."),
+    'NTOP': ("Bye.", "Bye.", "Goodbye, then. Come back whenever there's something to test."),
+    'NETO': ("Tell me about this place, all of it, from the range at the north end to the yard at the south.",
+             "Tell me about this place, all of it, from the range at the north end to the yard at the south.",
+             "It's a test cell. The range runs north from the barricades. Behind you there are the workbenches, the containers, the "
+             "terminals, the loose things and the dummies. Every one of them is something the VR mod has to get right, so look at it "
+             "with both eyes and see whether it's where it should be."),
+    'QTOP': ("Why are you here, and why is this option so long that it has to wrap over more than one line in the menu?",
+             "Why are you here, and why is this option so long that it has to wrap over more than one line in the menu?",
+             "To talk."),
+}
+
+
+def u32(v):
+    return struct.pack('<I', v)
+
+
+def f32(v):
+    return struct.pack('<f', v)
+
+
+class Masters:
+    """The base forms the cell uses, by editor id, from the masters, with form ids as this plugin sees them."""
+
+    def __init__(self, data, dlc):
+        types = {'FURN', 'CONT', 'STAT', 'MSTT', 'MISC', 'TERM', 'NPC_', 'FACT', 'KYWD', 'LCRT', 'CELL', 'REFR', 'ACHR'}
+        self.names = ['Fallout4.esm']
+        self.plugins = {'Fallout4.esm': esp.Plugin(os.path.join(data, 'Fallout4.esm'), types, {DEBUG_RANGE})}
+        if dlc and os.path.exists(os.path.join(data, 'DLCRobot.esm')):
+            self.names.append('DLCRobot.esm')
+            self.plugins['DLCRobot.esm'] = esp.Plugin(os.path.join(data, 'DLCRobot.esm'), {'FURN'})
+        self.by_edid = {}
+        for name in self.names:
+            for r in self.plugins[name].records:
+                e = r.edid()
+                if e and e not in self.by_edid:
+                    self.by_edid[e] = (name, r)
+
+    def here(self, name, fid):
+        """A master's form id (its top byte indexes its own masters) as this plugin numbers it."""
+        p = self.plugins[name]
+        idx = fid >> 24
+        owner = p.masters[idx] if idx < len(p.masters) else name
+        return (self.names.index(owner) << 24) | (fid & 0xFFFFFF)
+
+    def has(self, edid):
+        return edid in self.by_edid
+
+    def rec(self, edid):
+        if edid not in self.by_edid:
+            raise SystemExit(f"{edid} isn't in {', '.join(self.names)}")
+        return self.by_edid[edid][1]
+
+    def fid(self, edid):
+        name, r = self.by_edid[edid] if edid in self.by_edid else (None, self.rec(edid))
+        return self.here(name, r.form_id)
+
+    def bounds(self, edid):
+        """The base form's object bounds: (x1, y1, z1), (x2, y2, z2)."""
+        b = struct.unpack('<6h', self.rec(edid).first('OBND'))
+        return b[:3], b[3:]
+
+
+class Builder:
+    def __init__(self, m):
+        self.m = m
+        self.top = len(m.names) << 24
+        self.next = 0x800
+        self.persistent = []
+        self.temporary = []
+
+    def new(self):
+        fid = self.top | self.next
+        self.next += 1
+        if self.next > 0x1000:
+            raise SystemExit("more than 2048 forms: too many for a light plugin")
+        return fid
+
+    def place(self, base, pos, rot=(0.0, 0.0, 0.0), persistent=False, extra=(), vmad=None, rtype='REFR', flags=0, fid=None):
+        """A reference to base (an editor id, or a form id as this plugin numbers it) at pos, turned by rot (radians)."""
+        fid = fid or self.new()
+        subs = [('VMAD', vmad)] if vmad else []
+        subs.append(('NAME', u32(self.m.fid(base) if isinstance(base, str) else base)))
+        subs += list(extra)
+        subs.append(('DATA', struct.pack('<6f', *pos, *rot)))
+        (self.persistent if persistent else self.temporary).append(esp.Rec(rtype, fid, subs, flags | (0x400 if persistent else 0)))
+        return fid
+
+
+def copy_range(b, m):
+    """DebugRange's references, as they are, with ids of this plugin's own; links between them kept."""
+    src = [r for r in m.plugins['Fallout4.esm'].records if r.type in ('REFR', 'ACHR') and r.parent == DEBUG_RANGE]
+    new = {r.form_id: b.new() for r in src}
+    for r in src:
+        subs = []
+        for st, d in r.subs:
+            if st == 'NAME':
+                d = u32(m.here('Fallout4.esm', struct.unpack('<I', d)[0]))
+            elif st == 'XLKR':
+                kw, ref = struct.unpack('<II', d)
+                d = struct.pack('<II', m.here('Fallout4.esm', kw) if kw else 0, new.get(ref, ref))
+            elif st in ('EDID',):
+                continue
+            subs.append((st, d))
+        rec = esp.Rec(r.type, new[r.form_id], subs, r.flags & 0x400)
+        (b.persistent if r.flags & 0x400 else b.temporary).append(rec)
+    xs = sorted({struct.unpack('<6f', r.first('DATA'))[0] for r in src if r.first('NAME') == u32(0x24744)})
+    return xs, len(src)
+
+
+def terminal(m, fid, edid, like, title, items):
+    """A terminal record: the model and markers of the game's `like`, NGVR's own name and menu. items: (label, text) for a page of
+    text, (label, form id) for a submenu."""
+    keep = {'OBND', 'MODL', 'MODT', 'KSIZ', 'KWDA', 'PNAM', 'FNAM', 'COCT', 'MNAM', 'WBDT', 'XMRK', 'SNAM'}
+    subs = [('EDID', esp.zstr(edid))]
+    for st, d in m.rec(like).subs:
+        if st == 'OBND':
+            subs.append((st, d))
+            subs.append(('FULL', esp.zstr(title)))
+        elif st in keep:
+            subs.append((st, d))
+    subs.append(('BSIZ', u32(1)))
+    subs.append(('BTXT', esp.zstr(f"NGVR TEST TERMINAL\n{title}")))
+    subs.append(('ISIZ', u32(len(items))))
+    for i, (label, what) in enumerate(items, 1):
+        subs.append(('ITXT', esp.zstr(label)))
+        if isinstance(what, int):
+            subs += [('ANAM', bytes([4])), ('ITID', struct.pack('<H', i)), ('TNAM', u32(what))]
+        else:
+            subs += [('ANAM', bytes([8])), ('ITID', struct.pack('<H', i)), ('UNAM', esp.zstr(what))]
+    return esp.Rec('TERM', fid, subs)
+
+
+def talk(b, m, talker_base, talker_ref):
+    """The talker's quest: an alias for the talker, a greeting that starts a scene, and the scene's four lines with a reply each."""
+    quest, scene, greet = b.new(), b.new(), b.new()
+    items = []
+
+    def topic(edid, data, subtype, infos):
+        fid = b.new()
+        items.append(esp.Rec('DIAL', fid, [('EDID', esp.zstr(edid)), ('PNAM', f32(50.0)), ('QNAM', u32(quest)), ('DATA', data),
+                                          ('SNAM', subtype), ('TIFC', u32(len(infos)))]))
+        items.append(esp.Group(fid, 7, infos))
+        return fid
+
+    def info(text, prompt=None, start=None, conditions=(), goodbye=False):
+        subs = [('ENAM', struct.pack('<HH', 1 if goodbye else 0, 0)),
+                ('TRDA', struct.pack('<IB3xBBH', 0xFFFFFFFF, 1, 0, 1, 0) + struct.pack('<ii', -1, -1)),
+                ('NAM1', esp.zstr(text)), ('NAM2', b'\0'), ('NAM3', b'\0'), ('NAM4', b'\0')]
+        subs += [('CTDA', c) for c in conditions]
+        if prompt is not None:
+            subs.append(('RNAM', esp.zstr(prompt)))
+        if start is not None:
+            subs.append(('TSCE', u32(start)))
+        subs += [('NAM0', b'\0'), ('INAM', u32(1))]
+        return esp.Rec('INFO', b.new(), subs)
+
+    # GetIsID (72) == the talker, run on the speaker.
+    is_talker = struct.pack('<B3xfHHIIIIi', 0x00, 1.0, 72, 0, talker_base, 0, 0, 0, -1)
+    topic('NGVRTestTalkGreeting', bytes([0, 7, 0x74, 0]), b'GREE',
+          [info("Hello. Pick a line, any line.", start=scene, conditions=[is_talker])])
+    player, reply = {}, {}
+    for key, (prompt, said, answer) in LINES.items():
+        player[key] = topic(f'NGVRTestTalk{key}', bytes([0, 2, 0x0E, 0]), b'SCEN', [info(said, prompt=prompt)])
+        reply[key] = topic(f'NGVRTestTalk{key}Reply', bytes([0, 2, 0x0E, 0]), b'SCEN', [info(answer, goodbye=(key == 'NTOP'))])
+    npc = {'PTOP': 'NPOT', 'NTOP': 'NNGT', 'NETO': 'NNUT', 'QTOP': 'NQUT'}
+    ssubs = [('EDID', esp.zstr('NGVRTestTalkScene')), ('FNAM', u32(0x24)), ('HNAM', b''), ('NAM0', b'\0'), ('NEXT', b''), ('NEXT', b''),
+             ('WNAM', u32(350)), ('HNAM', b''),
+             ('ALID', u32(0)), ('LNAM', u32(0)), ('DNAM', u32(0x0A)),
+             ('ANAM', struct.pack('<H', 3)), ('NAM0', b'\0'), ('ALID', u32(0)), ('INAM', u32(1)), ('FNAM', u32(0x00028000)),
+             ('SNAM', u32(0)), ('ENAM', u32(0))]
+    ssubs += [(k, u32(player[k])) for k in LINES]
+    ssubs += [(npc[k], u32(reply[k])) for k in LINES]
+    ssubs += [('DTGT', u32(0)), ('ANAM', b''), ('PNAM', u32(quest)), ('INAM', u32(1)), ('VNAM', u32(3) * 4), ('XNAM', u32(0))]
+    items.append(esp.Rec('SCEN', scene, ssubs))
+    qsubs = [('EDID', esp.zstr('NGVRTestTalk')),
+             ('DNAM', struct.pack('<HBBII', 0x0011, 70, 0, 0, 0)),   # start game enabled, as the game's DN054 is
+             ('NEXT', b''), ('ANAM', u32(1)),
+             ('ALST', u32(0)), ('ALID', esp.zstr('Talker')), ('FNAM', u32(0)), ('ALFR', u32(talker_ref)), ('VTCK', u32(0)), ('ALED', b'')]
+    return esp.Group(b'QUST', 0, [esp.Rec('QUST', quest, qsubs), esp.Group(quest, 10, items)])
+
+
+def build(m):
+    b = Builder(m)
+    cell, location = b.new(), b.new()
+    xs, copied = copy_range(b, m)
+
+    # Two more rows of floor south of DebugRange's, for the yard.
+    for y in (-1024, -1536):
+        for x in xs:
+            b.place('IndBldShellInMidFlrOnlyBg01', (x, y, 0.0))
+
+    # Row W: the workbenches and the suit.
+    benches = ['workbenchWeaponsA', 'WorkbenchArmorA', 'WorkbenchChemistryA', 'WorkbenchCookingStove', 'WorkbenchPowerArmor']
+    if m.has('WorkbenchRobot'):
+        benches.append('WorkbenchRobot')
+    x = 0.0
+    for e in benches:
+        b.place(e, (x, -700.0, 0.0), (0.0, 0.0, SOUTH))
+        x += 350.0
+    workshop = b.place('WorkshopWorkbenchInterior', (x, -700.0, 0.0), (0.0, 0.0, SOUTH), persistent=True,
+                       vmad=esp.vmad([('workshopscript', {'OwnedByPlayer': True, 'MaxTriangles': 1000000, 'MaxDraws': 1000})]))
+    b.place('PowerArmorFurnitureT60', (x + 400.0, -700.0, 0.0), (0.0, 0.0, SOUTH))
+
+    # Row C: the containers. The safe is locked, at the lowest level (XLOC level 0, as most of the game's safes that aren't harder).
+    containers = ['FootLocker01', 'Prewar_Locker_01', 'OfficeDesk01', 'Loot_Prewar_Safe', 'OfficeFileCabinet02', 'Loot_Toolbox',
+                  'Loot_AmmoBox', 'Loot_Prewar_Cooler', 'Prewar_TrashCan', 'Prewar_Mailbox', 'CashRegisterContainer',
+                  'Loot_Prewar_Medkit_Chems', 'Loot_Prewar_Suitcase_Clothes']
+    x = 0.0
+    for e in containers:
+        lo, hi = m.bounds(e)
+        x += -lo[0] + 40.0
+        extra = [('XLOC', bytes(16))] if e == 'Loot_Prewar_Safe' else []
+        b.place(e, (x, -1050.0, 0.0), (0.0, 0.0, SOUTH), extra=extra)
+        x += hi[0]
+
+    # Row T. The wall terminal on a wall's south face; the desk terminal on a desk.
+    sub_wall, wall_term, desk_term, sub_desk = b.new(), b.new(), b.new(), b.new()
+    lo, hi = m.bounds('BldConcSmWall01')
+    b.place('BldConcSmWall01', (0.0, -1400.0, 0.0), (0.0, 0.0, 0.0))
+    tlo, thi = m.bounds('DefaultTerminalWall')
+    b.place(wall_term, (0.0, -1400.0 + lo[1] - thi[1], 0.0), (0.0, 0.0, SOUTH))
+    dlo, dhi = m.bounds('OfficeDesk01')
+    desk_x = 400.0
+    b.place('OfficeDesk01', (desk_x, -1400.0, 0.0), (0.0, 0.0, SOUTH))
+    b.place(desk_term, (desk_x, -1400.0, float(dhi[2])), (0.0, 0.0, SOUTH))
+
+    # A table of loose things, and more on the floor.
+    table_x = 800.0
+    lo, hi = m.bounds('MetalTable01')
+    b.place('MetalTable01', (table_x, -1400.0, 0.0))
+    on_table = ['TinCan01', 'BottleEmpty01', 'Baseball_PreWar', 'TeddyBear', 'Toaster_01_Prewar', 'ToyCar', 'Plate_02_Dinner',
+                'Lightbulb', 'ToyWoodenBlock01', 'ToyWoodenBlock02', 'CookingPan01', 'LunchBoxKids01']
+    span = (hi[0] - lo[0]) - 20.0
+    for i, e in enumerate(on_table):
+        px = table_x + lo[0] + 10.0 + span * (i % 6 + 0.5) / 6.0
+        py = -1400.0 + (lo[1] + hi[1]) / 2.0 + (12.0 if i < 6 else -12.0)
+        b.place(e, (px, py, float(hi[2]) + 8.0))
+    floor = ['Tire01', 'TrafficCone', 'BowlingBall01', 'BasketBall01', 'Globe_02_clean', 'Typewriter', 'Shovel01', 'TinCan01']
+    for i, e in enumerate(floor):
+        b.place(e, (1150.0 + 70.0 * i, -1400.0 + (40.0 if i % 2 else -40.0), 10.0))
+
+    # The talker, three dummies for melee, a dead raider.
+    talker_base = b.new()
+    talker = b.place(talker_base, (1900.0, -1400.0, 0.0), (0.0, 0.0, NORTH_FACING_SOUTH), persistent=True, rtype='ACHR')
+    for i in range(3):
+        pose = b.place('Tpose', (2300.0 + 150.0 * i, -1400.0, 0.0), (0.0, 0.0, NORTH_FACING_SOUTH), persistent=True)
+        b.place('DebugShootingRangeNPC', (2300.0 + 150.0 * i, -1400.0, 0.0), (0.0, 0.0, NORTH_FACING_SOUTH), rtype='ACHR',
+                extra=[('XLCM', u32(0)), ('XLKR', struct.pack('<II', 0, pose))])
+    b.place('LvlRaider', (2900.0, -1400.0, 0.0), (0.0, 0.0, NORTH_FACING_SOUTH), rtype='ACHR', flags=0x200)  # starts dead
+
+    # The location: what makes the cell a workshop, as Home Plate's location lists its bench, and a centre marker.
+    centre = b.place('XMarker', (1000.0, -1000.0, 0.0), persistent=True,
+                     extra=[('XLRT', u32(m.fid('LocationCenterMarker')))]) if m.has('XMarker') else None
+
+    # The talker's record: the game's range dummy without its hit tracker or T-pose package, named, essential, and with its own
+    # base data rather than its template's (so the name is this one).
+    nsubs = []
+    for st, d in m.rec('DebugShootingRangeNPC').subs:
+        if st in ('VMAD', 'PKID'):
+            continue
+        if st == 'EDID':
+            d = esp.zstr('NGVRTestTalker')
+        if st == 'ACBS':
+            flags, = struct.unpack_from('<I', d, 0)
+            tflags, = struct.unpack_from('<H', d, 14)
+            d = struct.pack('<I', flags | 0x02) + d[4:14] + struct.pack('<H', tflags & ~0x80) + d[16:]
+        nsubs.append((st, d))
+        if st == 'OBND':
+            nsubs.append(('FULL', esp.zstr('Test Talker')))
+    npc = esp.Rec('NPC_', talker_base, nsubs)
+
+    terms = [
+        terminal(m, wall_term, 'NGVRTestTerminalWall', 'DefaultTerminalWall', 'The wall terminal',
+                 [('Short entry', 'A short entry.'), ('Long entry', TERMINAL_LONG), ('Submenu', sub_wall)]),
+        terminal(m, sub_wall, 'NGVRTestTerminalWallSub', 'DefaultTerminalWall', 'The wall terminal: submenu',
+                 [('Sub one', 'The first page of the submenu.'), ('Sub two', 'The second page of the submenu.')]),
+        terminal(m, desk_term, 'NGVRTestTerminalDesk', 'DefaultTerminalDesk', 'The desk terminal',
+                 [('Short entry', 'A short entry.'), ('Long entry', TERMINAL_LONG), ('Submenu', sub_desk)]),
+        terminal(m, sub_desk, 'NGVRTestTerminalDeskSub', 'DefaultTerminalDesk', 'The desk terminal: submenu',
+                 [('Sub one', 'The first page of the submenu.'), ('Sub two', 'The second page of the submenu.')]),
+    ]
+
+    lcsr = struct.pack('<IIIhh', m.fid('WorkshopRefType'), workshop, cell, 0x7FFF, 0x7FFF)
+    if centre:
+        lcsr += struct.pack('<IIIhh', m.fid('LocationCenterMarker'), centre, cell, 0x7FFF, 0x7FFF)
+    lctn = esp.Rec('LCTN', location, [('EDID', esp.zstr('NGVRTestCellLocation')), ('LCSR', lcsr), ('FULL', esp.zstr('NGVR Test Cell')),
+                                      ('KSIZ', u32(1)), ('KWDA', u32(m.fid('LocTypeInteriorCell'))), ('ANAM', f32(1.0))])
+
+    rng = m.plugins['Fallout4.esm'].by_id[DEBUG_RANGE]
+    csubs = [('EDID', esp.zstr('NGVRTestCell')), ('FULL', esp.zstr('NGVR Test Cell')), ('DATA', rng.first('DATA'))]
+    for st in ('XCLL', 'LTMP', 'XCLW', 'XCIM'):
+        if rng.first(st) is not None:
+            csubs.append((st, rng.first(st)))
+    csubs.append(('XLCN', u32(location)))
+    csubs.append(('XOWN', struct.pack('<III', m.fid('PlayerFaction'), 0, 0)))
+    cell_rec = esp.Rec('CELL', cell, csubs)
+    obj = cell & 0xFFFFFF
+    cells = esp.Group(b'CELL', 0, [esp.Group(obj % 10, 2, [esp.Group((obj // 10) % 10, 3, [
+        cell_rec, esp.Group(cell, 6, [esp.Group(cell, 8, b.persistent), esp.Group(cell, 9, b.temporary)])])])])
+
+    groups = [esp.Group(b'NPC_', 0, [npc]), esp.Group(b'TERM', 0, terms), cells, talk(b, m, talker_base, talker),
+              esp.Group(b'LCTN', 0, [lctn])]
+    print(f"{copied} references copied from DebugRange, {len(b.persistent) + len(b.temporary)} in the cell, forms 0x800 to {b.next - 1:#x}")
+    return groups, b.next
+
+
+def count(items):
+    n = 0
+    for i in items:
+        n += 1
+        if isinstance(i, esp.Group):
+            n += count(i.items)
+    return n
+
+
+def write(path, m, groups, next_id):
+    body = b''.join(g.bytes() for g in groups)
+    hsubs = [('HEDR', struct.pack('<fII', 1.0, count(groups), next_id)), ('CNAM', esp.zstr('NGVR')),
+             ('SNAM', esp.zstr('NGVR test cell: coc NGVRTestCell. Built by tools/testcell/build.py.'))]
+    for name in m.names:
+        hsubs += [('MAST', esp.zstr(name)), ('DATA', bytes(8))]
+    hsubs.append(('INTV', u32(0)))
+    head = esp.Rec('TES4', 0, hsubs, flags=0x200).bytes()
+    with open(path, 'wb') as f:
+        f.write(head + body)
+
+
+def install(plugins_txt):
+    lines = open(plugins_txt, encoding='utf-8-sig').read().splitlines()
+    if any(l.lstrip('*').lower() == NAME.lower() for l in lines):
+        print(f"{NAME} is already in {plugins_txt}")
+        return
+    shutil.copyfile(plugins_txt, plugins_txt + '.ngvr-before')
+    with open(plugins_txt, 'a', encoding='utf-8') as f:
+        f.write(('' if not lines or open(plugins_txt, 'rb').read().endswith(b'\n') else '\n') + '*' + NAME + '\n')
+    print(f"added *{NAME} to {plugins_txt}")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    ap.add_argument('--data', default=GAME_DATA)
+    ap.add_argument('--out')
+    ap.add_argument('--no-dlc', action='store_true')
+    ap.add_argument('--install', metavar='PLUGINS_TXT')
+    a = ap.parse_args()
+    m = Masters(a.data, not a.no_dlc)
+    groups, next_id = build(m)
+    out = a.out or os.path.join(a.data, NAME)
+    write(out, m, groups, next_id)
+    print(f"wrote {out} ({os.path.getsize(out)} bytes), masters {', '.join(m.names)}")
+    if a.install:
+        install(a.install)
+
+
+if __name__ == '__main__':
+    main()
