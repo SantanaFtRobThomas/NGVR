@@ -1141,6 +1141,11 @@ so nothing pushes it back:
 |---|---|---|---|
 | fiw1 | on | the barrel and receiver hidden in the wall, cut at its face | measured |
 | fiw0 | off | the whole rifle and its scope drawn over the wall | measured |
+| fim1 | on, the melee weapon E7AB9, `HAND=RA0,-40,.25,-.3,-.35` | its head hidden in the wall, the handle by the hand shown | measured |
+| fim0 | off, the same | its head drawn over the wall | measured |
+
+fim0's last still, 20 s, after the walk, looks at the player's own head and collar from inside the body, in both eyes; fim1's
+shows the wall. Seen once, with the setting off, not looked into.
 
 fiw1 had no scope: fiw4 and fiw5, on, log `CombatRifleSightsIron` on `P-Scope`, `additem`'s random mods. `shots/work/fpw.sh` lowers the
 hand into the street with the head looking down; the hand never came into view (the RA place is in the head's axes), but its stills show the
@@ -1160,15 +1165,21 @@ and weapon were borrowed from the left eye like the world. On the user's INI (bo
 So now, with the setting on, whatever the left eye sees nearer than `fBorrowNearMetres` counts as the first person, the hands, the weapon
 and a wall close by alike. `armcut.py` counts for exf3 against exf2 (4, 131 and 80 at frames 2 to 4, against exf1's 292, 220 and 134) mostly
 measure the explosion: exf3's was brighter in both eyes. The right eye's world took 1.9 to 2.4 ms in fib0, fib2 and fib3; the fake headset is
-held up elsewhere, so what drawing more per eye costs isn't measured.
+held up elsewhere, so what drawing more per eye costs isn't measured. At the wall nothing was borrowed, so indoors, with walls within
+1.5 m across most rows, the right eye draws nearly everything and borrowing saves little (inferred from fib3's 0%). A smaller
+`fBorrowNearMetres`, about 1.1, still takes in a hand at 0.45 m with a 70-unit barrel. To borrow near walls again, the first person would
+have to be told apart some other way: a stencil bit in its pass, or the depth kept between the world's pass and the first person's and
+compared after.
 
 Where the two models meet, the first-person forearm and Pip-Boy against the body looking down (fpw2 on, fpw3 off, full-size crops), the
 two look the same, no mesh showing through the other. NGVR's scope picture (`[Scope] bRender`) is the same with it on and off (fib2,
 fib0). On in the user's INI since 2026-11-12, `fBorrowNearMetres` at its default.
 
-Not tested: the headset; melee weapons (the same pass, so inferred to behave the same); DLSS's look of the hands, which now get real
+Not tested: the headset; DLSS's look of the hands, which now get real
 depth; the laser sight's depth test, which with the setting on reads every depth with the world's terms (`EyeDepth::firstInWorld`), a code
-change only. What's nearer the eye than `[Camera] fNearUnits` (3 units, 4 cm) is cut.
+change only. What's nearer the eye than `[Camera] fNearUnits` (3 units, 4 cm) is cut, where the first person's own near plane was 1
+unit: an eye pressed closer to a scope's eyepiece than that would now cut its rim (the eye relief is about 6 units), to look for in the
+headset.
 
 ### Not fixed yet from the evening play test
 
