@@ -123,7 +123,16 @@ namespace ngvr
             // Your arm swings a melee weapon, so the attack button mustn't start the game's swing as well; nor a punch with bare fists out
             // while they strike by themselves ([Melee] bFists). A lever gun's lever still to be worked after a shot ([Reload] bWorkLever)
             // keeps the trigger from the game too. The gun hand off a gun the other hand carries ([Hands] bOffHandCarries) doesn't fire it either.
-            const bool swungNoTrigger = (s.meleeEnabled && !s.meleeTrigger && (hands::SwungOut() || (s.meleeFists && hands::FistsOut()))) || reload::WithholdsTrigger() || hands::Carried();
+            const bool meleeOut = s.meleeEnabled && (hands::SwungOut() || (s.meleeFists && hands::FistsOut()));
+            const bool swungNoTrigger = (meleeOut && !s.meleeTrigger) || reload::WithholdsTrigger() || hands::Carried();
+            // [Melee] bBashSwings=0: nor the game's bash (its Melee action, the grip by default), which with bare fists out is its punch (run
+            // fist4) and with a melee weapon its shove. Under bNoNativeHit either lands nothing, and still uses action points.
+            const bool noBash = meleeOut && !s.meleeBash;
+            static bool s_noBashSaid = false;
+            if (noBash != s_noBashSaid) {
+                REX::INFO("input: the bash {} the game", noBash ? "is kept from" : "goes to");
+                s_noBashSaid = noBash;
+            }
             const auto press = [&](std::uint32_t a_bit) {
                 if (a_bit == 0x10000) pad.bLeftTrigger = 255;
                 else if (a_bit == 0x20000) { if (!swungNoTrigger) pad.bRightTrigger = 255; }
@@ -165,6 +174,7 @@ namespace ngvr
                 const bool accepts = c.bit == kTrigger && hand == acceptHand;
                 const auto bit = accepts ? std::uint32_t{ kBtnA } : PadFor(s.map[i], i);
                 if (bit == 0x20000 && swungNoTrigger) held = false;
+                if (noBash && !accepts && actions::IsMelee(i)) held = false;
                 if (accepts) {
                     // bGripMoveStick: a pull that began with the grip working the stick taps A as it starts, and holds nothing.
                     if (held && !s_triggerWas) {

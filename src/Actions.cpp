@@ -53,6 +53,7 @@ namespace ngvr::actions
         std::array<std::atomic<bool>, kSlots>          g_down{};
         std::array<std::atomic<bool>, kSlots>          g_takes{};
         std::array<std::atomic<std::uint32_t>, kSlots> g_fallback{};
+        std::array<std::atomic<bool>, kSlots>          g_melee{};
 
         // The main thread's side.
         struct Slot
@@ -122,6 +123,7 @@ namespace ngvr::actions
             a_slot.userEvent = RE::BSFixedString{};
             a_slot.code = 0;
             g_fallback[a_index] = 0;
+            g_melee[a_index] = false;
             auto* const map = RE::ControlMap::GetSingleton();
             const auto* const context = map ? map->controlMaps[std::to_underlying(RE::UserEvents::INPUT_CONTEXT_ID::kMainGameplay)] : nullptr;
             if (!context) return;   // tried again next frame
@@ -136,6 +138,7 @@ namespace ngvr::actions
                     a_slot.userEvent = m.eventID;
                     a_slot.device = RE::INPUT_DEVICE::kGamepad;
                     a_slot.code = code;
+                    g_melee[a_index] = m.eventID == RE::BSFixedString{ "Melee" };
                     REX::INFO("actions: {} is the pad's {}, '{}' in play", a_index, a_text, m.eventID.c_str());
                     return;
                 }
@@ -150,6 +153,7 @@ namespace ngvr::actions
                     a_slot.userEvent = m.eventID;
                     a_slot.device = device;
                     a_slot.code = static_cast<std::uint32_t>(m.inputKey);
+                    g_melee[a_index] = m.eventID == RE::BSFixedString{ "Melee" };
                     if (device == RE::INPUT_DEVICE::kGamepad) g_fallback[a_index] = input::PadBitOfGameCode(a_slot.code);
                     REX::INFO("actions: {} is '{}', sent as the {}'s {:#x}", a_index, m.eventID.c_str(),
                         device == RE::INPUT_DEVICE::kGamepad ? "pad" : device == RE::INPUT_DEVICE::kKeyboard ? "keyboard" : "mouse", a_slot.code);
@@ -360,6 +364,7 @@ namespace ngvr::actions
     bool Takes(int a_slot) { return a_slot >= 0 && a_slot < kSlots && g_takes[a_slot].load(); }
 
     std::uint32_t PadFallback(int a_slot) { return a_slot >= 0 && a_slot < kSlots ? g_fallback[a_slot].load() : 0; }
+    bool          IsMelee(int a_slot) { return a_slot >= 0 && a_slot < kSlots && g_melee[a_slot].load(); }
 
     void Install()
     {

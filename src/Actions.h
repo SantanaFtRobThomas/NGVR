@@ -20,6 +20,10 @@ namespace ngvr::actions
     // LT and RT), pressed when the action isn't sent; 0 if it has none, or the map isn't read yet.
     std::uint32_t PadFallback(int a_slot);
 
+    // The slot's setting is the game's bash, its Melee action, named so or as the pad button the gameplay map puts it on (RB); false
+    // until the map is read.
+    bool IsMelee(int a_slot);
+
     // Hooks the two receivers of the game's input events, PlayerControls and MenuControls, when [Input] bEnabled or [Debug]
     // bLogInputEvents is on: each frame there, every control's setting is read against the game's gameplay map, and with [Input]
     // bSendActions the actions are sent. Called once at plugin load.
