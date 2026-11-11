@@ -3,8 +3,10 @@
 
 #include "MathLogic.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <map>
+#include <vector>
 
 namespace ngvr::melee
 {
@@ -59,4 +61,20 @@ namespace ngvr::melee
     private:
         std::map<std::uint32_t, float> m_until;
     };
+
+    // [Melee] bSoftBodyFitJoints: a ragdoll's joints are a grown-up's, so on a skeleton of size a_size each joint's two pivots, each held
+    // from its body's origin (the bone), want multiplying by the size. That's done only where the joints show it: the middle joint's gap,
+    // as a share of its longer pivot, at least half what an unsized ragdoll's would be, |1 - a_size|. Not the widest joint's, since a
+    // shoulder's gap goes with the clavicle's pose (13 to 29 % on a raider of size 1, sbj9); and not where the joints are sized already,
+    // by NGVR or by a ragdoll made for that size. a_gaps: each joint's, as drs::JointGap gives it.
+    inline constexpr float kJointSizeLeast = 0.01f;   // a size within this of 1 is 1, as the soft body's pose scaling takes it
+
+    inline bool JointsWantSizing(std::vector<float> a_gaps, float a_size)
+    {
+        const float off = std::fabs(1.0f - a_size);
+        if (off <= kJointSizeLeast || a_gaps.empty()) return false;
+        const auto middle = a_gaps.begin() + static_cast<std::ptrdiff_t>(a_gaps.size() / 2);
+        std::nth_element(a_gaps.begin(), middle, a_gaps.end());
+        return *middle >= off * 0.5f;
+    }
 }

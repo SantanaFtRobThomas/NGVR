@@ -13,12 +13,14 @@
 // keeps coming from the animation. The graph's "is the ragdoll active?" (its vtable slot 19, 2256904) answers no to the graph's own
 // update (2256850+0x6F) and to the movement update (2229934+0x4F3), so the NPC walks on.
 // At the end: keyframed, layer 8 (Biped), and the remove visitor (2230587). Without that the NPC never moves again.
+// bSoftBodyFitJoints: once enrolled, a skeleton sized away from 1 has its ragdoll's joints sized to it (SizeJoints below).
 #include "SoftBody.h"
 
 #include "Config.h"
 #include "DrsLogic.h"
 #include "GameState.h"
 #include "GrabLogic.h"
+#include "MeleeLogic.h"
 
 #include <bitset>
 #include <chrono>
@@ -254,6 +256,9 @@ namespace ngvr::softbody
             bool                   pushed = false, refused = false;
             Pending                blow;
             std::uint32_t          calls = 0, injected = 0, answered = 0;
+            struct Span { std::uint32_t first, second; float bodies, bones; };
+            std::vector<Span>      spans;   // bLog: each joint's two bodies apart at the blow, and their bones
+            bool                   spansLogged = false;
         };
         std::mutex            g_mutex;   // g_reactions: driveToPose and slot 19 are called on the animation's threads
         std::vector<Reaction> g_reactions;
@@ -404,6 +409,267 @@ namespace ngvr::softbody
             return (*g_activeHook)(a_graph);
         }
 
+        // bSoftBodyFitJoints, and its measure under bLog. The measure is DRS's FitJointsToSkeleton (drs::JointGap), written for NGVR from
+        // DRS's notes with each part read again in the decompile. The ragdoll (the interface's +0x18) holds its joints' constraint ids at
+        // +0x30. The world's constraints are 0x38-byte entries (CommonLib's m_constraintManager): +0 and +4 the two bodies, +8 the joint's
+        // data, +0x10 its id. Both kinds of joint a ragdoll has, hkpRagdollConstraintData (0x1A0 bytes) and hkpLimitedHingeConstraintData
+        // (0x130), hold the two pivots, each in its own body's space, at +0x60 and +0xA0 (their isValid, 0x141506FF0 and 0x141502660).
+        // The fit isn't DRS's. DRS moves one pivot onto the other where the bodies are at the blow, but a ragdoll has no clavicle, so a
+        // shoulder's pivots are apart with the pose, 13 to 29 % on a raider of size 1 (sbj9); DRS's fit kept that pose's shoulder for the
+        // NPC's life, and in a later pose it was 57 % apart. Here, where melee::JointsWantSizing says so, both pivots of every joint are
+        // multiplied by the skeleton's size, which holds in any pose: each pivot is held from its body's origin, the bone, and the bones are
+        // that much nearer each other.
+        // A sized joint gets a copy of its data from Havok's heap: its size in the high 16 bits of +8 and one reference, so the deleter frees
+        // it as the size says (0x1415071D0, 0x141502880). The copy's destructor releases the motors it points to (+0x100, +0x108 and +0x110
+        // of a ragdoll joint, 0x141506760; +0xD0 of a hinge, 0x141502100), so each motor gets a reference (hkReferencedObject::addReference,
+        // 2259213), which DRS doesn't take. Every pointer of the entry into the data, the atoms' at +0x18 among them, is moved to the copy.
+        // The original keeps the reference the entry held, as DRS leaves it: other NPCs share it. Each copy is remembered with its original
+        // and the pivots written, so a copy is never sized twice; if the skeleton's size changes, the original is sized afresh and the old
+        // copy let go (hkReferencedObject::removeReference, 2195747).
+        constexpr std::int32_t kRagdollJointSize = 0x1A0, kHingeJointSize = 0x130;
+        constexpr float        kSpansAt = 0.3f;   // bLog: the joints' spans are measured again this long after the blow
+
+        using Pivots = std::array<float, 8>;   // +0x60 and +0xA0, four floats each
+
+        struct Copy
+        {
+            std::uintptr_t copy = 0, original = 0;
+            float          size = 1;
+            Pivots         pivots{};
+        };
+        std::vector<Copy> g_copies;   // the game thread's
+
+        bool PivotsOf(std::uintptr_t a_data, Pivots& a_out)
+        {
+            std::array<float, 4> a{}, b{};
+            if (!Read(a_data + 0x60, a) || !Read(a_data + 0xA0, b)) return false;
+            std::copy(a.begin(), a.end(), a_out.begin());
+            std::copy(b.begin(), b.end(), a_out.begin() + 4);
+            return true;
+        }
+
+        // The copy NGVR made that's at a_data now, if it's one: at that address, with the pivots NGVR wrote.
+        const Copy* CopyAt(std::uintptr_t a_data)
+        {
+            Pivots now{};
+            for (const auto& c : g_copies)
+                if (c.copy == a_data) return PivotsOf(a_data, now) && now == c.pivots ? &c : nullptr;
+            return nullptr;
+        }
+
+        struct Joint
+        {
+            std::byte*     entry = nullptr;
+            std::uintptr_t data = 0;
+            std::int32_t   bytes = 0;
+            float          gap = 0;
+            std::uint32_t  first = 0, second = 0;
+        };
+
+        struct Joints
+        {
+            int                joints = 0, unread = 0;
+            int                unknown = 0;   // of a kind that can't be copied
+            float              worst = 0;     // the widest gap, of the longer pivot
+            std::vector<Joint> known;         // the two kinds that can be
+            std::vector<float> gaps;          // every read joint's
+            std::vector<std::pair<std::uint32_t, std::uint32_t>> bodies;   // each read joint's two
+        };
+
+        drs::Frame FrameOf(const RE::hknpBody& a_body)
+        {
+            drs::Frame f;
+            const auto& r = a_body.m_transform.m_rotation;
+            for (std::size_t i = 0; i < 3; ++i) f.axis[i] = { r.m_col[i][0], r.m_col[i][1], r.m_col[i][2] };
+            const auto& t = a_body.m_transform.m_translation;
+            f.at = { t[0], t[1], t[2] };
+            return f;
+        }
+
+        // Its joints' gaps, under the world's lock. False: its joints couldn't be found.
+        bool MeasureJoints(std::uintptr_t a_driver, RE::hknpBSWorld* a_world, Joints& a_out)
+        {
+            std::uintptr_t face = 0, ragdoll = 0;
+            std::vector<std::uint32_t> bodies, ids;
+            const auto& manager = a_world->m_constraintManager;
+            auto* const table = reinterpret_cast<std::byte*>(manager.constraintBuffer);
+            if (!Read(a_driver + 0x70, face) || !Read(face + 0x18, ragdoll) || !ReadArray(ragdoll + 0x20, bodies) || !ReadArray(ragdoll + 0x30, ids) || !table ||
+                manager.capacity == 0 || manager.capacity > 0x100000) {
+                return false;
+            }
+            static const auto ragdollType = RE::VTABLE::hkpRagdollConstraintData[0].address();
+            static const auto hingeType = RE::VTABLE::hkpLimitedHingeConstraintData[0].address();
+            const auto ours = [&](std::uint32_t a_id) { return std::find(bodies.begin(), bodies.end(), a_id) != bodies.end(); };
+            for (const auto id : ids) {
+                ++a_out.joints;
+                std::byte* const entry = id < manager.capacity ? table + static_cast<std::size_t>(id) * 0x38 : nullptr;
+                const auto at = reinterpret_cast<std::uintptr_t>(entry);
+                std::uint32_t  first = 0, second = 0, entryId = 0;
+                std::uintptr_t data = 0, type = 0;
+                drs::Vec       a{}, b{};
+                // Another kind of joint is measured as DRS does, at the same places.
+                if (!entry || !Read(at, first) || !Read(at + 4, second) || !Read(at + 8, data) || !Read(at + 0x10, entryId) || entryId != id || !ours(first) ||
+                    !ours(second) || !Read(data, type) || !Read(data + 0x60, a) || !Read(data + 0xA0, b)) {
+                    ++a_out.unread;
+                    continue;
+                }
+                const auto* const one = BodyOf(a_world, first);
+                const auto* const two = BodyOf(a_world, second);
+                if (!one || !two) { ++a_out.unread; continue; }
+                a_out.bodies.emplace_back(first, second);
+                const auto gap = drs::JointGap(FrameOf(*one), FrameOf(*two), a, b).gap;
+                a_out.gaps.push_back(gap);
+                a_out.worst = std::max(a_out.worst, gap);
+                if (type == ragdollType || type == hingeType) a_out.known.push_back({ entry, data, type == ragdollType ? kRagdollJointSize : kHingeJointSize, gap, first, second });
+                else ++a_out.unknown;
+            }
+            return true;
+        }
+
+        // What SizeJoints did.
+        struct Sized
+        {
+            int  sized = 0, kept = 0;               // copies made now; joints sized to this size already
+            int  motors = 0, counted = 0, up = 0;   // motors referenced; those with a count (a size); those whose count went up one
+            int  heldOnce = 0;                      // of those kept, the ones whose count is 1, the entry's
+            bool failed = false;                    // the heap gave no copies: none made
+        };
+
+        // Under the world's lock: every joint of a known kind gets its pivots times a_size, from its original, where a_want says the joints
+        // show the ragdoll's own size, or where a copy of NGVR's is at another size. All or none.
+        Sized SizeJoints(const Joints& a_joints, float a_size, bool a_want)
+        {
+            static REL::Relocation<void (*)(std::uintptr_t)> addReference{ REL::ID{ 2259213 } };
+            static REL::Relocation<void (*)(std::uintptr_t)> removeReference{ REL::ID{ 2195747 } };
+            Sized out;
+            struct Plan { const Joint* joint; std::uintptr_t from; bool replaces; std::byte* copy; };
+            std::vector<Plan> plans;
+            for (const auto& j : a_joints.known) {
+                if (const Copy* const was = CopyAt(j.data)) {
+                    if (std::fabs(was->size - a_size) < 1.0e-4f) {
+                        ++out.kept;
+                        std::uint32_t count = 0;
+                        if (Read(j.data + 8, count) && (count & 0xFFFF) == 1) ++out.heldOnce;
+                        continue;
+                    }
+                    plans.push_back({ &j, was->original, true, nullptr });
+                } else if (a_want) {
+                    plans.push_back({ &j, j.data, false, nullptr });
+                }
+            }
+            if (plans.empty()) return out;
+            auto* const router = RE::hkMemoryRouter::GetInstancePtr();
+            auto* const heap = router ? router->heap : nullptr;
+            for (auto& plan : plans) {
+                plan.copy = heap ? static_cast<std::byte*>(heap->BlockAlloc(plan.joint->bytes)) : nullptr;
+                if (plan.copy) continue;
+                for (const auto& made : plans)
+                    if (made.copy) heap->BlockFree(made.copy, made.joint->bytes);
+                out.failed = true;
+                return out;
+            }
+            for (const auto& plan : plans) {
+                const auto& j = *plan.joint;
+                std::memcpy(plan.copy, reinterpret_cast<const void*>(plan.from), static_cast<std::size_t>(j.bytes));
+                const std::uint32_t sizeAndCount = (static_cast<std::uint32_t>(j.bytes) << 16) | 1;
+                std::memcpy(plan.copy + 8, &sizeAndCount, sizeof(sizeAndCount));
+                const std::vector<std::size_t> motors = j.bytes == kRagdollJointSize ? std::vector<std::size_t>{ 0x100, 0x108, 0x110 } : std::vector<std::size_t>{ 0xD0 };
+                for (const auto motor : motors) {
+                    std::uintptr_t at = 0;
+                    std::uint32_t  before = 0, after = 0;
+                    std::memcpy(&at, plan.copy + motor, sizeof(at));
+                    if (!at || !Read(at + 8, before)) continue;
+                    addReference(at);
+                    ++out.motors;
+                    if ((before >> 16) != 0) ++out.counted;
+                    if (Read(at + 8, after) && (after & 0xFFFF) == ((before & 0xFFFF) + 1)) ++out.up;
+                }
+                Copy record{ reinterpret_cast<std::uintptr_t>(plan.copy), plan.from, a_size, {} };
+                for (const std::size_t pivot : { std::size_t{ 0x60 }, std::size_t{ 0xA0 } }) {
+                    auto* const xyz = reinterpret_cast<float*>(plan.copy + pivot);
+                    for (int i = 0; i < 3; ++i) xyz[i] *= a_size;
+                }
+                PivotsOf(record.copy, record.pivots);
+                for (std::size_t off = 8; off + 8 <= 0x38; off += 8) {
+                    std::uintptr_t p = 0;
+                    std::memcpy(&p, j.entry + off, sizeof(p));
+                    if (p < j.data || p >= j.data + static_cast<std::uintptr_t>(j.bytes)) continue;
+                    p = p - j.data + record.copy;
+                    std::memcpy(j.entry + off, &p, sizeof(p));
+                }
+                if (plan.replaces) {   // the entry's reference to NGVR's old copy, let go
+                    std::erase_if(g_copies, [&](const Copy& a_c) { return a_c.copy == j.data; });
+                    removeReference(j.data);
+                }
+                g_copies.push_back(record);
+                ++out.sized;
+            }
+            return out;
+        }
+
+        // bLog: how far apart each joint's two bodies are, and the bones they're drawn as, in units.
+        std::vector<Reaction::Span> SpansOf(RE::hknpBSWorld* a_world, const std::vector<std::pair<std::uint32_t, std::uint32_t>>& a_bodies)
+        {
+            std::vector<Reaction::Span> out;
+            for (const auto& [first, second] : a_bodies) {
+                const auto* const one = BodyOf(a_world, first);
+                const auto* const two = BodyOf(a_world, second);
+                RE::hknpBodyId oneId, twoId;
+                oneId.m_value = first;
+                twoId.m_value = second;
+                auto* const oneBone = RE::bhkUtilFunctions::GetAVObjectFromBodyID(a_world, oneId);
+                auto* const twoBone = RE::bhkUtilFunctions::GetAVObjectFromBodyID(a_world, twoId);
+                if (!one || !two || !oneBone || !twoBone) continue;
+                const auto& p = oneBone->world.translate;
+                const auto& q = twoBone->world.translate;
+                out.push_back({ first, second, m::Length(m::Sub(PlaceOf(*one), PlaceOf(*two))) / kHavokPerUnit, m::Length(m::Vec3{ p.x - q.x, p.y - q.y, p.z - q.z }) });
+            }
+            return out;
+        }
+
+        // bLog, kSpansAt into a reaction: each joint's span against the blow's, and its gap now. False: the world's lock was busy.
+        bool LogSpans(RE::Actor* a_actor, const Reaction& a_r, float a_now)
+        {
+            auto* const world = WorldOf(a_actor);
+            if (!world) return true;
+            WriteLock lock(world);
+            if (!lock.held) return false;
+            Joints joints;
+            const bool measured = MeasureJoints(a_r.driver, world, joints);
+            std::vector<std::pair<std::uint32_t, std::uint32_t>> pairs;
+            for (const auto& s : a_r.spans) pairs.emplace_back(s.first, s.second);
+            const auto now = SpansOf(world, pairs);
+            float bodiesSum = 0, bodiesMost = 0, bonesSum = 0, bonesMost = 0;
+            std::pair<std::uint32_t, std::uint32_t> most{ kNoBody, kNoBody }, widest{ kNoBody, kNoBody };
+            float widestGap = -1;
+            for (const auto& j : joints.known)
+                if (j.gap > widestGap) { widestGap = j.gap; widest = { j.first, j.second }; }
+            int n = 0;
+            for (const auto& s : now) {
+                const auto was = std::find_if(a_r.spans.begin(), a_r.spans.end(), [&](const Reaction::Span& a_s) { return a_s.first == s.first && a_s.second == s.second; });
+                if (was == a_r.spans.end() || was->bodies < 1 || was->bones < 1) continue;
+                const float bodies = s.bodies / was->bodies, bones = s.bones / was->bones;
+                bodiesSum += bodies;
+                bonesSum += bones;
+                if (bodies > bodiesMost) { bodiesMost = bodies; most = { s.first, s.second }; }
+                bonesMost = std::max(bonesMost, bones);
+                ++n;
+            }
+            const auto name = [&](std::uint32_t a_body) {
+                RE::hknpBodyId id;
+                id.m_value = a_body;
+                auto* const bone = a_body != kNoBody ? RE::bhkUtilFunctions::GetAVObjectFromBodyID(world, id) : nullptr;
+                return std::string(bone ? bone->name.c_str() : "?");
+            };
+            if (n) {
+                REX::INFO("soft body: {:X} at {:.2f} s: its {} joints' bodies {:.2f} times as far apart as at the blow on average, {:.2f} at most ('{}' and '{}'); "
+                    "their bones {:.2f}, {:.2f} at most; the widest joint's gap {:.0f} % of its pivot ('{}' and '{}'){}", a_r.form, a_now - a_r.start, n, bodiesSum / n,
+                    bodiesMost, name(most.first), name(most.second), bonesSum / n, bonesMost, joints.worst * 100, name(widest.first), name(widest.second),
+                    measured ? "" : " (not read)");
+            }
+            return true;
+        }
+
         void LogOnce(std::uint32_t a_form, const char* a_why)
         {
             static std::vector<std::pair<std::uint32_t, const char*>> said;
@@ -436,10 +702,24 @@ namespace ngvr::softbody
                 }
             }
             auto* const root = actor->Get3D();
+            Joints joints;
+            bool   measured = false;
+            Sized  sized;
+            std::vector<Reaction::Span> spans;
             {
                 WriteLock lock(world);
                 if (!lock.held) return false;
                 Enrol(actor, bhk);
+                // The joints, as DRS does it: once enrolled, while the bodies still follow the animation. A joint of a kind with no copy
+                // leaves them all as they are, and the NPC reacts with them.
+                if (s.softBodyFitJoints || s.meleeLog) measured = MeasureJoints(driver, world, joints);
+                if (s.softBodyFitJoints && measured) {
+                    const bool want = melee::JointsWantSizing(joints.gaps, root->world.scale);
+                    if (want && joints.unknown > 0) LogOnce(a_blow.form, "its ragdoll has a joint of a kind NGVR can't size, so its joints are left (bSoftBodyFitJoints)");
+                    else sized = SizeJoints(joints, root->world.scale, want);
+                    if (sized.failed) LogOnce(a_blow.form, "Havok's heap gave no copies of its joints, so they're left (bSoftBodyFitJoints)");
+                }
+                if (s.meleeLog) spans = SpansOf(world, joints.bodies);
                 SetLayer(root, kBipedNoCC);
                 SetMotion(root, RE::hknpMotionPropertiesId::Preset::kDynamic);
             }
@@ -455,6 +735,7 @@ namespace ngvr::softbody
             r.catchUp = s.softBodyCatchUp;
             r.blow = a_blow;
             r.scale = root->world.scale;
+            r.spans = std::move(spans);
             float lowest = 1e9f;
             for (const auto id : ragdoll.body)
                 if (const auto* const body = id != kNoBody ? BodyOf(world, id) : nullptr) lowest = std::min(lowest, PlaceOf(*body).z);
@@ -465,7 +746,38 @@ namespace ngvr::softbody
                 g_reactions.push_back(r);
                 g_count = static_cast<int>(g_reactions.size());
             }
-            if (s.meleeLog) REX::INFO("soft body: {:X} reacts, its ragdoll's {} bones on layer {}, dynamic; {} feet", a_blow.form, ragdoll.body.size(), kBipedNoCC, r.feet.count());
+            if (s.meleeLog) {
+                REX::INFO("soft body: {:X} reacts, its ragdoll's {} bones on layer {}, dynamic; {} feet", a_blow.form, ragdoll.body.size(), kBipedNoCC, r.feet.count());
+                if (measured) {
+                    auto middle = joints.gaps;
+                    float mid = 0;
+                    if (!middle.empty()) {
+                        const auto at = middle.begin() + static_cast<std::ptrdiff_t>(middle.size() / 2);
+                        std::nth_element(middle.begin(), at, middle.end());
+                        mid = *at;
+                    }
+                    const auto apart = std::count_if(joints.gaps.begin(), joints.gaps.end(), [](float a_g) { return a_g >= drs::kJointGapFit; });
+                    REX::INFO("soft body: {:X}'s skeleton at size {:.2f}: {} joints, {} not read, {} of a kind NGVR can't size; {} apart by {:.0f} % of the pivot or more, "
+                        "the middle joint {:.0f} %, the widest {:.0f} %{}; {} sized now, {} sized already ({} of those held once){}", a_blow.form, r.scale, joints.joints,
+                        joints.unread, joints.unknown, apart, drs::kJointGapFit * 100, mid * 100, joints.worst * 100,
+                        joints.worst > drs::kJointGapWrong ? ", more than half: its ragdoll may not match it" : "", sized.sized, sized.kept, sized.heldOnce,
+                        s.softBodyFitJoints ? "" : " (bSoftBodyFitJoints is off)");
+                    if (sized.sized)
+                        REX::INFO("soft body: {:X}'s copies: {} motors given a reference, {} of them counted, {} counted one more", a_blow.form, sized.motors, sized.counted, sized.up);
+                    for (const auto& j : joints.known) {
+                        if (j.gap < drs::kJointGapFit) continue;
+                        RE::hknpBodyId one, two;
+                        one.m_value = j.first;
+                        two.m_value = j.second;
+                        auto* const oneBone = RE::bhkUtilFunctions::GetAVObjectFromBodyID(world, one);
+                        auto* const twoBone = RE::bhkUtilFunctions::GetAVObjectFromBodyID(world, two);
+                        REX::INFO("soft body: {:X}'s joint of '{}' and '{}' apart by {:.0f} % of its pivot, a {} joint", a_blow.form, oneBone ? oneBone->name.c_str() : "?",
+                            twoBone ? twoBone->name.c_str() : "?", j.gap * 100, j.bytes == kRagdollJointSize ? "ragdoll" : "hinge");
+                    }
+                } else {
+                    REX::INFO("soft body: {:X}'s joints couldn't be read", a_blow.form);
+                }
+            }
             return true;
         }
 
@@ -671,6 +983,11 @@ namespace ngvr::softbody
                 std::scoped_lock lock(g_mutex);
                 for (auto& live : g_reactions)
                     if (live.form == r.form) live.pushed = true;
+            }
+            if (!r.spansLogged && !r.spans.empty() && now - r.start >= kSpansAt && LogSpans(actor, r, now)) {
+                std::scoped_lock lock(g_mutex);
+                for (auto& live : g_reactions)
+                    if (live.form == r.form) live.spansLogged = true;
             }
         }
     }

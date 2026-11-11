@@ -15,8 +15,11 @@
 //   KeepOffFloor: ApplyHitPush, no downward push on a body near the floor, and kFloorBodyHeight.
 //   Control, Soften: RigidBodyControl's defaults (src/Common.h) and InjectRigidBodyControls's makeControl.
 //   kFootHeight, kFloorHeight: kFootBodyHeight and kFloorBodyHeight (src/Common.h).
+//   JointGap, kJointGapFit, kJointGapWrong: FitJointsToSkeleton (src/Physics.cpp), how far apart a joint's two pivots are, the body
+//   order tried both ways, and its 8 % and 50 % lines. Its fit, one pivot moved onto the other, isn't taken (SoftBody.cpp says why).
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <utility>
@@ -124,5 +127,53 @@ namespace ngvr::drs
     inline float KeepOffFloor(float a_pushZ, float a_aboveLowest, float a_floorHeight)
     {
         return a_aboveLowest < a_floorHeight ? std::max(a_pushZ, 0.0f) : a_pushZ;
+    }
+
+    // A joint whose pivots are further apart than this share of the longer pivot is fitted: an adult's meet within the keyframes' lag,
+    // a child-sized skeleton's were about 12 %. Further than kJointGapWrong it isn't a resized skeleton but a ragdoll that doesn't match.
+    inline constexpr float kJointGapFit = 0.08f;
+    inline constexpr float kJointGapWrong = 0.5f;
+
+    using Vec = std::array<float, 3>;
+    // A body's place: its axes as columns, and where it is.
+    struct Frame
+    {
+        std::array<Vec, 3> axis{ Vec{ 1, 0, 0 }, Vec{ 0, 1, 0 }, Vec{ 0, 0, 1 } };
+        Vec                at{};
+    };
+
+    inline Vec ToWorld(const Frame& a_body, const Vec& a_local)
+    {
+        Vec out = a_body.at;
+        for (int i = 0; i < 3; ++i)
+            for (int j = 0; j < 3; ++j) out[j] += a_body.axis[i][j] * a_local[i];
+        return out;
+    }
+
+    inline float Length(const Vec& a_v) { return std::sqrt(a_v[0] * a_v[0] + a_v[1] * a_v[1] + a_v[2] * a_v[2]); }
+
+    // A joint between two bodies: pivot a_a on a_first, a_b on a_second, each in its body's own axes. How far apart they are as a share of
+    // the longer pivot (gap), whether they meet the other way round, a_a on the second (swapped), and whether that's past a_least (apart).
+    struct JointGapOf
+    {
+        float gap = 0;
+        bool  swapped = false;
+        bool  apart = false;
+    };
+
+    inline JointGapOf JointGap(const Frame& a_first, const Frame& a_second, const Vec& a_a, const Vec& a_b, float a_least = kJointGapFit)
+    {
+        JointGapOf out;
+        const float span = std::max(Length(a_a), Length(a_b));
+        const auto apart = [](const Vec& a_x, const Vec& a_y) { return Length(Vec{ a_x[0] - a_y[0], a_x[1] - a_y[1], a_x[2] - a_y[2] }); };
+        float gap = apart(ToWorld(a_first, a_a), ToWorld(a_second, a_b));
+        if (const float other = apart(ToWorld(a_second, a_a), ToWorld(a_first, a_b)); other < gap) {
+            out.swapped = true;
+            gap = other;
+        }
+        if (span < 1.0e-3f) return out;
+        out.gap = gap / span;
+        out.apart = out.gap >= a_least;
+        return out;
     }
 }

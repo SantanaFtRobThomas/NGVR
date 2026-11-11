@@ -327,6 +327,7 @@ namespace ngvr
             s.softBodyMostScale = r.getFloat("Melee", "fSoftBodyMostScale", s.softBodyMostScale);
             s.softBodyCatchUp = r.getFloat("Melee", "fSoftBodyCatchUp", s.softBodyCatchUp);
             s.softBodySizeWithin = r.getFloat("Melee", "fSoftBodySizeWithin", s.softBodySizeWithin);
+            s.softBodyFitJoints = r.getBool("Melee", "bSoftBodyFitJoints", s.softBodyFitJoints);
             s.meleeLog = r.getBool("Melee", "bLog", s.meleeLog);
             s.physicsHandLength = r.getFloat("Physics", "fHandLengthUnits", s.physicsHandLength);
             s.physicsHandRadius = r.getFloat("Physics", "fHandRadiusUnits", s.physicsHandRadius);

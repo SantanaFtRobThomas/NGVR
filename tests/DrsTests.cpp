@@ -81,6 +81,36 @@ int main()
         CHECK(Near(soft.positionMaxAngularVelocity, 1.8f));
         CHECK(Soften(0.1f, 1.0f / 90, 7).velocityGain < soft.velocityGain);
     }
+    {   // A joint that meets: not apart. One whose child is 10 % shorter than the ragdoll: 10 % apart. The bodies the other way round:
+        // found swapped, the same gap.
+        Frame upper, lower;
+        lower.at = { 0, 0, -0.30f };                                   // the elbow, 0.30 below the shoulder
+        const Vec a{ 0, 0, -0.30f }, b{ 0, 0, 0 };                     // pivot a on the upper arm reaches the elbow; b is the forearm's origin
+        const JointGapOf meets = JointGap(upper, lower, a, b);
+        CHECK(!meets.apart && Near(meets.gap, 0) && !meets.swapped);
+        lower.at = { 0, 0, -0.27f };                                   // a skeleton sized 0.9
+        const JointGapOf sized = JointGap(upper, lower, a, b);
+        CHECK(sized.apart && Near(sized.gap, 0.1f) && !sized.swapped);
+        const JointGapOf back = JointGap(lower, upper, a, b);
+        CHECK(back.swapped && back.apart && Near(back.gap, 0.1f));
+        // Under the 8 % line: not apart. Far past the 50 % line: reported as it is.
+        lower.at = { 0, 0, -0.29f };
+        CHECK(!JointGap(upper, lower, a, b).apart);
+        lower.at = { 0, 0, 0.0f };
+        CHECK(JointGap(upper, lower, a, b).gap > kJointGapWrong);
+    }
+    {   // A turned body: its pivot is read on its own axes. The lower body turned 90 degrees about x (its y points down): its pivot
+        // (0, -0.12, 0) lands at -0.33, against a's -0.30, so 0.03 of the longer 0.12.
+        Frame upper, lower;
+        upper.at = { 0, 0, -0.2f };
+        lower.axis = { Vec{ 1, 0, 0 }, Vec{ 0, 0, -1 }, Vec{ 0, 1, 0 } };
+        lower.at = { 0, 0, -0.45f };
+        const JointGapOf turned = JointGap(upper, lower, Vec{ 0, 0, -0.1f }, Vec{ 0, -0.12f, 0 });
+        CHECK(turned.apart && !turned.swapped && Near(turned.gap, 0.03f / 0.12f));
+    }
+    {   // Too short to say: nothing.
+        CHECK(!JointGap(Frame{}, Frame{}, Vec{}, Vec{}).apart);
+    }
     std::printf("DrsTests passed\n");
     return 0;
 }

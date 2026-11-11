@@ -231,6 +231,7 @@ namespace ngvr
         float       softBodyMostScale = 2.0f;
         float       softBodyCatchUp = 7.0f;          // how fast the bodies may catch up with the animation, Havok units a second
         float       softBodySizeWithin = 0.1f;       // only skeletons sized within this of 1 react: a ragdoll's joints are a grown-up's
+        bool        softBodyFitJoints = false;       // bSoftBodyFitJoints: a sized skeleton's ragdoll joints are sized to it
         bool        meleeLog = false;
         bool        physicsLog = false;
         std::uint32_t physicsLogForm = 0;         // log where things of this base form are, for a test

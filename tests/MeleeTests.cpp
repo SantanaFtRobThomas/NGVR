@@ -59,6 +59,22 @@ int main()
         CHECK(c.Take(8, 10.2f, 0.5f));     // someone else in the way
         CHECK(c.Take(7, 10.6f, 0.5f));     // the next swing
     }
+    {   // Joints sized to the skeleton: only off 1, and only where the middle joint shows the ragdoll's grown-up size.
+        std::vector<float> unsized(15, 0.2f);
+        unsized.push_back(0.23f);
+        unsized.push_back(0.26f);                                  // sbj8's Sturges at 0.8: 17 joints 20 to 26 % apart
+        CHECK(JointsWantSizing(unsized, 0.8f));
+        CHECK(JointsWantSizing(unsized, 1.2f));
+        CHECK(!JointsWantSizing(unsized, 1.0f));
+        CHECK(!JointsWantSizing(unsized, 0.995f));                 // within kJointSizeLeast
+        std::vector<float> sized(15, 0.01f);
+        sized.push_back(0.11f);
+        sized.push_back(0.29f);                                    // sized already: only the shoulders, with the pose
+        CHECK(!JointsWantSizing(sized, 0.8f));
+        CHECK(!JointsWantSizing({}, 0.8f));
+        CHECK(JointsWantSizing({ 0.02f, 0.02f, 0.14f }, 0.98f));   // a raider of 0.98, its joints 2 % apart: sized, which is right
+        CHECK(!JointsWantSizing({ 0.0f, 0.0f, 0.14f }, 0.98f));
+    }
     std::printf("melee tests passed\n");
     return 0;
 }
