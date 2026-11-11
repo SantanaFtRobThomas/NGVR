@@ -480,6 +480,8 @@ namespace ngvr
         float       grabHapticBase = 0.25f, grabHapticPerKg = 0.06f, grabHapticExponent = 0.6f;
         bool        grabLog = false;
         bool        twoHand = true;               // the left grip near the barrel holds a gun with both hands
+        bool        twoHandMelee = false;         // and something swung, by its handle
+        float       twoHandMeleeLeast = 5;        // [Hands] fTwoHandMeleeLeastUnits: the off hand takes hold no nearer the main hand than this
         hands::TwoHandSettings twoHandSettings;   // the distances in units, from the INI's metres
         float       twoHandPalm = 6;              // the palm, ahead of the hand bone, in units
         bool        twoHandAnimationGrip = false; // two hands on a gun: the left hand sits where the game's animation holds the gun, with its fingers

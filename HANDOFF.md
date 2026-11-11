@@ -945,6 +945,23 @@ The bytes of both functions are checked at GameDataReady. The first hull built l
 
 wsh3 is what a fast swing does: a keyframed body sent 120 degrees in one frame hits hard. That's true of the capsule too. Not run: a gun's stock against something, a held thing, a headset. Every equip builds the hulls again: the rifle's eight took 3 ms (wsh1).
 
+### Two hands on something swung (`[Hands] bTwoHandMelee`, `fTwoHandMeleeLeastUnits`, off; row 7 of `docs/HIGGS.md`)
+
+HIGGS moves a two-handed weapon from both hands. NGVR already does this for a gun (`[Hands] bTwoHand`): the left grip near the barrel takes hold of a place on the gun, and the gun turns about the right hand to keep that place in the left palm (`HeldByTwo`). With `bTwoHandMelee` on, the same goes for something swung. Its line is the one its physics body is made round (`WeaponLine`, measured from its meshes when it's drawn: a sledgehammer's runs from below the hand to past its head). The left grip within `fTwoHandReachMetres` of that line takes hold of the nearest place on it, but no nearer the right hand than `fTwoHandMeleeLeastUnits`. Then the weapon's frame turns as a gun's does: the drawn weapon, the hand that holds it, the physics body (`WorldWeapon`) and so the swing's hits go with it. `bTwoHandToggle`, `fTwoHandLetGoMetres` and `fTwoHandSeconds` work as for a gun. While the left palm is within reach of the line, its grip is the hold's, not the game's, as it is near a gun's barrel. The place taken is on the line, not where the palm is, so the weapon turns to put its handle in the palm as the hold comes in over `fTwoHandSeconds`. HIGGS's idea, none of its code. The pure part is `StepTwoHandOnLine` and `OnLine` in `HandLogic.h`, tested in `tests/HandTests.cpp`.
+
+`shots/work/wshp.sh` with the sledgehammer (E7AB9) drawn, the right controller at (0.2, -0.3, -0.35) and pitched 40 degrees. wtm1 stepped the left controller through eight places to find one on the handle: at (0.2, -0.36, -0.28) the palm was 4.3 units from the line, 7.4 along it below the right hand. wtm2 and wtm3 put the left hand there at 12 s, pressed its grip at 13 s, moved it 10 cm right at 15 s and 10 cm left of the start at 17 s, and let go at 19 s. `Physics.bWeaponShape=1` and `Physics.bLog=1` log the weapon's frame every 90 frames; the table gives the frame's z axis, the handle's direction.
+
+| Time | Left hand | wtm2, on: the handle's direction | wtm3, off | Source |
+|---|---|---|---|---|
+| 12 s | on the handle, grip up | (0.54 0.54 0.64) | (0.54 0.54 0.64) | logged |
+| 13 s | grip pressed | "two hands on", 7.6 units from the right hand; (0.82 0.51 0.27), turned 27 degrees to put the handle in the palm | unchanged | logged |
+| 13 s | the same | about 30 degrees, from the palm 4.3 off the line at 7.4 along it | | inferred |
+| 15 s | 10 cm right | (0.24 0.94 0.26), turned 42 degrees | unchanged | logged |
+| 17 s | 10 cm left of the start | (0.97 -0.04 0.25), 75 degrees from the last | unchanged | logged |
+| 19 s | grip let go | "two hands off"; the weight 0.69, then 0 by the next log line; back to (0.54 0.54 0.64) | unchanged | logged |
+
+The frame logged is the physics body's. The drawn weapon turns too: in the left eye's stills at 16 s, off, the handle stands upright in the right hand with the head across to the right; on, the handle leans across the view to the left, its head turned. 10 cm is 7 units, so a palm 7.4 along the handle turns it about 43 degrees: inferred, and it agrees with the 42. Not run: a swing with both hands against something, a headset, left-handed, a short weapon such as a knife. The hold is on the line from the meshes, so `bWeaponShape` needn't be on; with it on, the hulls turn too. The least distance was a constant of 5 in these runs and is the key's default now.
+
 ### Havok's step at the headset's rate (row 14 of `docs/HIGGS.md`): measured in the log, nothing changed
 
 HIGGS steps physics once a frame by the frame's length, split in 2 or 3 when the frame is longer than 1/70 s. `[Game] bPhysicsStepPerFrame` (on, `GameSpeed.cpp`) already steps once a frame by the frame's length and never splits, so the two agree up to 14.3 ms frames. The `timing:` line, every 600 frames, now ends with what Havok did over those frames: "substeps 0/1/2/3+: a/b/c/d, step A to B ms, mean C" (`SampleHavokStep` each presented frame, the engine's globals 2704764 and 2704758; 0x143d87e8c is the step after NGVR's patch, times the game's time scale, as text.asm shows at 2277709 +0x161). plate3, the fake headset:

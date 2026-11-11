@@ -397,6 +397,38 @@ namespace ngvr::hands
         a_two.weight = std::clamp(a_two.weight + (a_two.on ? step : -step), 0.0f, 1.0f);
     }
 
+    // [Hands] bTwoHandMelee: two hands on something swung (HIGGS row 7). Its line, a_a to a_b on its frame (a handle, a sledgehammer's from
+    // below the hand to past its head), is what the off hand takes hold of, anywhere along it at least a_least from the frame's origin, the
+    // main hand, so the turn is well defined. The weapon then turns about the main hand as a gun does (HeldByTwo).
+    struct LinePoint { float away; Vec3 on; };   // how far from the line, and the nearest place on it, on the frame
+    inline LinePoint OnLine(const Xform& a_frame, const Vec3& a_a, const Vec3& a_b, const Vec3& a_point)
+    {
+        const Vec3 local = Mul(Transpose(a_frame.r), Sub(a_point, a_frame.t));
+        const Vec3 ab = Sub(a_b, a_a);
+        const float length2 = Dot(ab, ab);
+        const float t = length2 > 1e-6f ? std::clamp(Dot(Sub(local, a_a), ab) / length2, 0.0f, 1.0f) : 0.0f;
+        const Vec3 on = Add(a_a, Scale(ab, t));
+        return { Length(Sub(local, on)), on };
+    }
+    inline void StepTwoHandOnLine(TwoHand& a_two, bool a_grip, const Xform& a_frame, const Vec3& a_a, const Vec3& a_b, const Vec3& a_palm, float a_least, float a_dt,
+        const TwoHandSettings& a_s)
+    {
+        const bool pressed = a_grip && !a_two.gripWas;
+        a_two.gripWas = a_grip;
+        if (a_two.on) {
+            if (a_s.toggle ? pressed : !a_grip) a_two.on = false;
+            else if (Length(Sub(a_palm, a_frame.t)) > a_s.letGo) a_two.on = false;
+        } else if (pressed) {
+            const LinePoint point = OnLine(a_frame, a_a, a_b, a_palm);
+            if (point.away <= a_s.reach && Length(point.on) >= a_least) {
+                a_two.on = true;
+                a_two.held = point.on;
+            }
+        }
+        const float step = a_s.seconds > 1e-4f ? a_dt / a_s.seconds : 1.0f;
+        a_two.weight = std::clamp(a_two.weight + (a_two.on ? step : -step), 0.0f, 1.0f);
+    }
+
     // Part of the way from a to b: the place along the line, the turn by the shorter arc. a_t 0 is a, 1 is b.
     inline Xform Blend(const Xform& a, const Xform& b, float a_t)
     {

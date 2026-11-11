@@ -133,6 +133,7 @@ namespace ngvr::hands
         std::atomic<bool> g_learningByHand{ false };     // [Reload] bLearnByHand: that, the magazine's, placed by hand
         std::atomic<bool> g_learnGunHidden{ false };     // and the gun hidden, so the gun's hand can take the magazine and place it
         TwoHand g_twoHand;                         // both hands on it, under g_gripMutex
+        TwoHand g_twoMelee;                        // [Hands] bTwoHandMelee: both hands on something swung, under g_gripMutex
         Carry g_carry;                             // [Hands] bOffHandCarries: the other hand carrying it, under g_gripMutex
         std::atomic<bool> g_carried{ false };      // Carried
         std::atomic<bool> g_inRetake{ false };     // InRetakeZone
@@ -1571,6 +1572,29 @@ namespace ngvr::hands
             s_carry = {};
             g_inRetake = false;
         }
+        // [Hands] bTwoHandMelee: both hands on something swung, by its line as its physics body has it (WeaponLine, on the same frame).
+        static TwoHand s_twoMelee;
+        static RE::NiAVObject* s_twoMeleeFor = nullptr;
+        if (held != s_twoMeleeFor) { s_twoMelee = {}; s_twoMeleeFor = held; }
+        WeaponLine meleeLine;
+        if (!gun && held && s.twoHandMelee) { std::scoped_lock l(g_gripMutex); meleeLine = g_weaponLine; }
+        if (meleeLine.any && a_frame.hand[offSide].tracked && a_frame.hand[gunSide].tracked) {
+            offController = ControllerNow(a_frame.hand[offSide], a_frame.head, headAt, yaw, heading);
+            palm = PalmOn(offController, offSide);
+            const Xform frameNow = Compose(ControllerNow(a_frame.hand[gunSide], a_frame.head, headAt, yaw, heading), GunOnController(gunSide, heldGrip));
+            StepTwoHandOnLine(s_twoMelee, (a_frame.hand[offSide].buttons & kGrip) != 0, frameNow, meleeLine.a, meleeLine.b, palm, s.twoHandMeleeLeast, kickDt, s.twoHandSettings);
+            const LinePoint point = OnLine(frameNow, meleeLine.a, meleeLine.b, palm);
+            leftOnGun = s_twoMelee.on || point.away <= s.twoHandSettings.reach;   // its grip is the hold's, not the game's
+            static int s_every = 0;
+            if (s.logShots && ++s_every % 60 == 0)
+                REX::INFO("hands: the off palm {:.1f} from what's swung's line, at ({:.1f} {:.1f} {:.1f}) on its frame; two hands {:.2f}", point.away, point.on.x, point.on.y, point.on.z, s_twoMelee.weight);
+            static bool s_said = false;
+            if (s_twoMelee.on != s_said) {
+                s_said = s_twoMelee.on;
+                REX::INFO("hands: two hands {} what's swung: the palm {:.1f} from its line, at ({:.1f} {:.1f} {:.1f}) on its frame, {:.1f} from the main hand", s_twoMelee.on ? "on" : "off",
+                    point.away, point.on.x, point.on.y, point.on.z, m::Length(point.on));
+            }
+        } else s_twoMelee = {};
         g_leftGripOnGun = leftOnGun;
         g_twoHandsOn = s_two.on;
         g_carried = s_carry.on;
@@ -1724,7 +1748,7 @@ namespace ngvr::hands
         const m::Vec3 pushOut = s_rest.latched || s_bipodBack >= 0 ? m::Vec3{} : s_push;
         const float restKick = s_rest.latched ? s.bipodRecoil : 1.0f;
         if (added > 0 && s_rest.latched) REX::INFO("hands: a kick while the bipod rests: {:.2f} of it, the gun turned up {:.2f} degrees", restKick, s.recoilPitchDegrees * s_kick * kickScale * restKick);
-        { std::scoped_lock l(g_gripMutex); g_twoHand = s_two; g_carry = s_carry; g_gunPush = pushOut; g_bipodDelta = s_bipodDelta; }
+        { std::scoped_lock l(g_gripMutex); g_twoHand = s_two; g_twoMelee = s_twoMelee; g_carry = s_carry; g_gunPush = pushOut; g_bipodDelta = s_bipodDelta; }
 
         // The gun's hand first: with the game's hold, the other goes on the gun where the first has put it. Each i is a hand as it is, 0 left.
         // Left-handed ([Hands] bLeftHanded) the gun is in the left hand, but its node hangs off the right hand bone, so once both are
@@ -1752,6 +1776,7 @@ namespace ngvr::hands
             const Xform controller = ControllerNow(hand, a_frame.head, headAt, yaw, heading);
             Xform gunAt = Compose(controller, GunOnController(i, gunHand && held ? heldGrip : GunGripDefault()));
             const Xform alone = gunAt;   // the gun as this hand alone would hold it
+            if (gunHand && !gun && s_twoMelee.weight > 0) gunAt = HeldByTwo(gunAt, s_twoMelee, palm);   // [Hands] bTwoHandMelee
             if (gunHand && gun) { gunAt = Compose(CarriedGun(HeldByTwo(gunAt, s_two, palm), offController, s_carry), s_bipodDelta); gunAt.t = m::Add(gunAt.t, pushOut); }
             if (gunHand && gun && s_kick > 1e-3f) gunAt = Compose(gunAt, KickOf(s_kick * kickScale * restKick, s.recoilPitchDegrees, s.recoilBack));
             if (gunHand && gun) { rightGun = gunAt; haveRightGun = true; }
@@ -2281,11 +2306,11 @@ namespace ngvr::hands
         const int gun = GetSettings().gunHand, off = 1 - gun;
         if (!g_active || !root || !frame.head.valid || !frame.hand[gun].tracked) return false;
         Grip grip;
-        TwoHand two;
+        TwoHand two, twoMelee;
         Carry carry;
         m::Vec3 push;
         Xform bipod;
-        { std::scoped_lock l(g_gripMutex); a_line = g_weaponLine; grip = g_heldGrip; two = g_twoHand; carry = g_carry; push = g_gunPush; bipod = g_bipodDelta; }
+        { std::scoped_lock l(g_gripMutex); a_line = g_weaponLine; grip = g_heldGrip; two = g_twoHand; twoMelee = g_twoMelee; carry = g_carry; push = g_gunPush; bipod = g_bipodDelta; }
         if (!a_line.any) return false;
         a_out = Compose(ControllerNow(frame.hand[gun], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading()), GunOnController(gun, grip));
         if (g_gunDrawn) {
@@ -2295,6 +2320,8 @@ namespace ngvr::hands
             }
             a_out = Compose(a_out, bipod);
             a_out.t = m::Add(a_out.t, push);
+        } else if (twoMelee.weight > 0 && frame.hand[off].tracked) {   // [Hands] bTwoHandMelee
+            a_out = HeldByTwo(a_out, twoMelee, PalmOn(ControllerNow(frame.hand[off], frame.head, { 0, 0, 0 }, PlayYaw(), PlayHeading()), off));
         }
         a_out.t = m::Add(a_out.t, m::Vec3{ root->world.translate.x, root->world.translate.y, root->world.translate.z });
         return true;

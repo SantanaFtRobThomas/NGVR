@@ -612,6 +612,8 @@ namespace ngvr
             s.grabLog = r.getBool("Grab", "bLog", s.grabLog);
             s.physicsLogForm = static_cast<std::uint32_t>(r.getInt("Physics", "iLogForm", static_cast<int>(s.physicsLogForm)));
             s.twoHand = r.getBool("Hands", "bTwoHand", s.twoHand);
+            s.twoHandMelee = r.getBool("Hands", "bTwoHandMelee", s.twoHandMelee);
+            s.twoHandMeleeLeast = std::clamp(r.getFloat("Hands", "fTwoHandMeleeLeastUnits", s.twoHandMeleeLeast), 0.0f, 60.0f);
             s.twoHandSettings.toggle = r.getBool("Hands", "bTwoHandToggle", s.twoHandSettings.toggle);
             s.twoHandSettings.reach = r.getFloat("Hands", "fTwoHandReachMetres", s.twoHandSettings.reach / 70.0f) * 70.0f;
             s.twoHandSettings.letGo = r.getFloat("Hands", "fTwoHandLetGoMetres", s.twoHandSettings.letGo / 70.0f) * 70.0f;

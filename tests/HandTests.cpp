@@ -267,6 +267,35 @@ int main()
         }
     }
     {
+        // Two hands on a sledgehammer: its line on its frame from 20 below the main hand to 40 above, along z.
+        using namespace ngvr::hands;
+        Xform frame;
+        frame.t = { 100, 0, 0 };
+        TwoHandSettings s;
+        s.seconds = 0;
+        TwoHand two;
+        const m::Vec3 a{ 0, 0, -20 }, b{ 0, 0, 40 };
+        CHECK(Near(OnLine(frame, a, b, { 103, 0, 10 }).away, 3.0f));
+        CHECK(Near(OnLine(frame, a, b, { 103, 0, 10 }).on, m::Vec3{ 0, 0, 10 }));
+        CHECK(Near(OnLine(frame, a, b, { 100, 0, 60 }).on, m::Vec3{ 0, 0, 40 }));   // past the end: the end
+        // Too near the main hand to take hold, then below it on the handle.
+        StepTwoHandOnLine(two, true, frame, a, b, { 101, 0, -2 }, 5, 0.01f, s);
+        CHECK(!two.on);
+        StepTwoHandOnLine(two, false, frame, a, b, { 101, 0, -15 }, 5, 0.01f, s);
+        StepTwoHandOnLine(two, true, frame, a, b, { 101, 0, -15 }, 5, 0.01f, s);
+        CHECK(two.on);
+        CHECK(Near(two.held, m::Vec3{ 0, 0, -15 }));
+        // The off hand moved out in front: the handle's held place points at it, the hammer turning about the main hand.
+        const m::Vec3 palm{ 100, -15, 0 };
+        const Xform held = HeldByTwo(frame, two, palm);
+        CHECK(Near(held.t, frame.t));
+        CHECK(Near(m::Normalized(m::Mul(held.r, two.held)), m::Vec3{ 0, -1, 0 }));
+        // Out of reach of the line, no hold.
+        two = {};
+        StepTwoHandOnLine(two, true, frame, a, b, { 120, 0, 10 }, 5, 0.01f, s);
+        CHECK(!two.on);
+    }
+    {
         // Two hands: a gun along +y, 40 long, at the origin.
         using namespace ngvr::hands;
         Xform gun;
