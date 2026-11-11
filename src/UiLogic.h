@@ -108,7 +108,7 @@ namespace ngvr::ui
     inline constexpr std::uint32_t kInputMenuFlags = 0x1 | 0x4 | 0x8 | 0x10 | 0x400;
 
     // A menu takes input if it has one of those flags or brings an input context of its own (the main menu's is 0x18, the loading
-    // screen's 0x3; ExamineMenu brings none, mfr7).
+    // screen's 0x3; ExamineMenu brings none, mfr7). The context alone hasn't been needed yet: each menu logged with one had a flag too.
     inline bool TakesInput(const MenuUp& a_menu) { return (a_menu.flags & kInputMenuFlags) != 0 || a_menu.context != kNoInputContext; }
 
     // A menu that isn't one of a_worldMenus needs the panel, unless a_onlyInput and it takes no input: a notice, a fader, a mod's HUD
