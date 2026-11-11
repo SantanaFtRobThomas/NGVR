@@ -475,7 +475,18 @@ The proof is the file. With the prefs set to `bDialogueCameraEnable=1` and `bSho
 
 So while NGVR changes them, these belong to `NGVR.ini`. Changing one in the game's own settings menu doesn't last, as the write puts back what the file had. `tools/testrun.sh` doesn't guard this file: a test run that reaches the main menu can write it, and `uPersistentUuidData*` changes. Back it up and restore it by hand around such a run until `testrun.sh` does it itself.
 
-**The haze (`bGodRays`).** What the user called a chequerboard: translucent sheets across the sky, with hard straight edges and corners, fixed to the world and at the same place in both eyes. It's the game's god rays (`bVolumetricLightingEnable:Display`, `GFSDK_GodraysLib`). Same pose (`Hy45,30`), the biggest brightness step between rows of the sky, out of about 168: 8.84 with them on, 0.84 off. At the same pose with the game's own frustum (`bUseEyeFrustum=0`) the edge isn't there, so the wider view is what shows it. I don't know why: I'd look first at where the volume is cut off, its shadow cascades or the far edge of its light volume, against the eyes' projection. They're off by default in stereo. A per-eye fix is `WISHLIST.md` item 4. They look fine in the flat game, and their GPU cost on the real headset hasn't been read.
+**The haze (`bGodRays`).** What the user called a chequerboard: translucent sheets across the sky, with hard straight edges and corners, fixed to the world and at the same place in both eyes. It's the game's god rays (`bVolumetricLightingEnable:Display`, `GFSDK_GodraysLib`). Same pose (`Hy45,30`), the biggest brightness step between rows of the sky, out of about 168: 8.84 with them on, 0.84 off. At the same pose with the game's own frustum (`bUseEyeFrustum=0`) the edge isn't there, so the wider view is what shows it. I don't know why: I'd look first at where the volume is cut off, its shadow cascades or the far edge of its light volume, against the eyes' projection. They're off by default in stereo. A per-eye fix is `WISHLIST.md` item 4. They look fine in the flat game, and their GPU cost on the real headset hasn't been read. The console's own knobs, 2026-11-11 (`shots/work/gr.sh`: the same pose, the biggest step between rows of the left eye's sky above the house, 0 to 255; one run each):
+
+| Run | God rays | Command at 6 s | Step | Source |
+|---|---|---|---|---|
+| grw1 | on | none | 7.06, at row 408 of 800 | measured |
+| grw0 | off | none | 1.55 | measured |
+| grw4 | on | `gr off` | 1.55: the commands work | measured |
+| grw2, grw3 | on | `gr maxcascade 3`, `1` | 7.06, 7.05 | measured |
+| grw6, grw7 | on | `gr grid 512`, `64` | 7.04, 7.10 | measured |
+| grw5 | on | `gr quality 3` | 6.01 | measured |
+
+So neither the shadow cascades nor the grid places the edge, and quality only softens it. What's left is what NGVR hands the library: the eyes' asymmetric, wider projection where it expects the game's. The next step would be to read the view and projection the game passes into `GFSDK_GodraysLib` per eye.
 
 **`bDisableTAA=0` is broken at eye-sized targets.** The left eye comes out solid blue, (0, 0, 245). Noted here because DLSS will depend on the same motion vector and jitter path. Not investigated.
 
