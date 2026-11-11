@@ -1090,13 +1090,15 @@ Unlike HIGGS, a quick move of the hand also carries what's on the tray, since th
 | ct12 | 0 | 1 | 1 | the player's change | off 0.19 s in: the root 8 to 11 units behind | measured |
 | ct5 to ct8 | 0 | 1 | 1 | the player's change | off 0.14 to 0.37 s in | measured |
 
-The can's speed beside the tray once the kick is in, over the 400 logged frames (units a second):
+The can's speed beside the tray once each frame's kick is in, in units a second, over the same part of the run: its first 0.83 s, as long as `ct19` kept the can. The kerb is at 0.61 s.
 
-| Run | Median | 90th percentile | Most | Measured or inferred |
-|---|---|---|---|---|
-| ct19, the player's change | 29 | 90 | 114 | measured, 123 frames |
-| ct20, the tray's change | 4 | 7 | 39 | measured |
-| ct24, the tray's change | 5 | 9 | 25 | measured |
+| Run | Frames | Median | 90th percentile | Most | Measured or inferred |
+|---|---|---|---|---|---|
+| ct19, the player's change | 123 | 29 | 91 | 115 | measured |
+| ct20, the tray's change | 122 | 4 | 7 | 23 | measured |
+| ct24, the tray's change | 124 | 5 | 11 | 17 | measured |
+| ct20, the whole run, 2.48 s | 343 | 4 | 6 | 39 | measured |
+| ct24, the whole run, 2.49 s | 348 | 5 | 9 | 17 | measured |
 
 What it took:
 - `ct5`, `ct6`: the player's speed averaged over 0.05 s came late. The tray's dividers pushed the can on first, and the late kick then threw it forward.
