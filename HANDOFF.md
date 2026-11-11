@@ -1070,7 +1070,8 @@ frame's length; `grablag.py` in the scratchpad summarises it.
 
 In ct29 the hand moved 9.8 units in the long frame and 12.7 in the next, the body 2.0 and 9.9. In ct30, at the frame after, the
 body moved 11.0 of the hand's 12.5. The rest is the long frame's step reaching the hand's place over two frames, 22.9 units, more
-than the run's 15 in that time. For about 0.1 s after, while the jump is in the average, the body runs up to 1.1 units ahead.
+than the run's 15 in that time. For about 0.1 s after, while the jump is in the average, the body is up to 1.1 units off, the
+first frames moving further than the hand (ahead, inferred).
 
 The can on the tray (`bCarryContents`, the user's): the can lifted 400 units at 6.9 s so the press takes the tray, then set on it at
 13 s (`ngvr.ontop`); the run 17 to 19 s, a snap turn at 24 s.
