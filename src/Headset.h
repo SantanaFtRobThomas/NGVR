@@ -1,7 +1,7 @@
 #pragma once
 // Headset.h - the headset runtime behind one interface: poses in, eye textures out. OpenVR is the first backend
-// (SteamVR, proven through Proton on this host); OpenXR is planned. Everything here is in metres, y up, OpenVR's
-// tracking space: the game-side conversion lives in Camera.cpp.
+// (SteamVR, proven through Proton on this host); OpenXR the second ([VR] sBackend=openxr, HeadsetOpenXR.cpp), built and not yet run
+// on a headset. Everything here is in metres, y up, OpenVR's tracking space: the game-side conversion lives in Camera.cpp.
 #include <array>
 #include <cstdint>
 #include <string>
@@ -80,6 +80,8 @@ namespace ngvr
 
     // The chosen backend, from [VR] sBackend. Null until Init succeeds.
     Headset* GetHeadset();
+    // The OpenXR backend ([VR] sBackend=openxr, HeadsetOpenXR.cpp); InitHeadset picks it. Nothing of it runs until its Init.
+    Headset* OpenXRHeadset();
     bool     InitHeadset();   // reads settings, opens the runtime; logs and returns false on failure
     void     ShutdownHeadset();
 }

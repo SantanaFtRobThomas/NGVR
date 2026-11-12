@@ -62,7 +62,7 @@ target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS IMGUI_D
 # ---- NGVR.dll ----
 file(GLOB NGVR_SOURCES CONFIGURE_DEPENDS src/*.cpp)
 add_library(NGVR SHARED ${NGVR_SOURCES})
-target_include_directories(NGVR PRIVATE src extern/openvr/headers extern/streamline/include)
+target_include_directories(NGVR PRIVATE src extern/openvr/headers extern/openxr/include extern/streamline/include)
 target_link_libraries(NGVR PRIVATE commonlibf4 imgui ${PROJECT_SOURCE_DIR}/extern/openvr/lib/win64/openvr_api.lib d3d11.lib dxgi.lib delayimp.lib)
 # d3dcompiler_47 is loaded at run time: blit loads it by hand, and ImGui's renderer, which calls D3DCompile, delay-loads it, so a
 # missing compiler is a log line, not a plugin that won't load. Menu.cpp starts ImGui only once blit::Init has found it.

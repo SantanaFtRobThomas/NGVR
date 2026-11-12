@@ -32,7 +32,7 @@ namespace ngvr
             "Quick.sFont", "Reload.bEnabled", "Scope.bSightedForScripts", "Stereo.bAmbientOcclusion", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
             "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bScreenSpaceReflections", "Stereo.bZPrePass",
             "Stereo.fRenderScale", "Stereo.iEyeHeight", "Stereo.iEyeWidth", "UI.bHideCrosshair", "UI.bNoMenuBlur", "UI.bSkipFeaturedItems", "UI.bUiOwnDepth", "UI.fUiMipBias", "UI.iUiWidth",
-            "VR.bEnabled", "VR.bRequireHeadset", "VR.sBackend", "Workshop.bLog", "Workshop.bNoObjectLimit",
+            "VR.bEnabled", "VR.bRequireHeadset", "VR.sBackend", "VR.sOpenXRHandOffset", "VR.sOpenXRHandPose", "VR.sOpenXRSpace", "Workshop.bLog", "Workshop.bNoObjectLimit",
         };
 
         bool Named(const config::Record& a_rec, std::string_view a_section, std::string_view a_key)
@@ -101,6 +101,9 @@ namespace ngvr
             s.logLevel = r.getInt("General", "iLogLevel", s.logLevel);
             s.vrEnabled = r.getBool("VR", "bEnabled", s.vrEnabled);
             s.backend = r.getString("VR", "sBackend", s.backend);
+            s.openxrHandPose = config::lower(r.getString("VR", "sOpenXRHandPose", s.openxrHandPose));
+            s.openxrHandOffset = r.getString("VR", "sOpenXRHandOffset", s.openxrHandOffset);
+            s.openxrSpace = config::lower(r.getString("VR", "sOpenXRSpace", s.openxrSpace));
             s.requireHeadset = r.getBool("VR", "bRequireHeadset", s.requireHeadset);
             s.holdHeadWhenOff = r.getBool("VR", "bHoldHeadWhenOff", s.holdHeadWhenOff);
             s.headTracking = r.getBool("Camera", "bHeadTracking", s.headTracking);

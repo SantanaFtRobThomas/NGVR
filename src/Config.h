@@ -20,7 +20,10 @@ namespace ngvr
         int         logLevel = 1;          // 0 trace, 1 debug, 2 info, 3 warn, 4 error
         // [VR]
         bool        vrEnabled = true;      // open a headset session at all (0 = plain flat game with the plugin loaded)
-        std::string backend = "openvr";    // openvr | none
+        std::string backend = "openvr";    // openvr | openxr | none
+        std::string openxrHandPose = "grip";             // [VR] sOpenXRHandPose: grip or aim, the OpenXR pose that stands for OpenVR's controller
+        std::string openxrHandOffset = "0,0,0,0,0,0";    // [VR] sOpenXRHandOffset: metres right, up, back, then degrees up, left, rolled right
+        std::string openxrSpace = "stage";               // [VR] sOpenXRSpace: stage (the floor at 0) or local
         bool        requireHeadset = false; // 1 = refuse to run without a headset; 0 = carry on flat if the runtime fails
         bool        holdHeadWhenOff = false;   // [VR] bHoldHeadWhenOff: while the headset's activity level says it's not worn, the head stays where it last was worn
         // [Camera]

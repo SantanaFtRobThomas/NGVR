@@ -457,8 +457,9 @@ namespace ngvr
         Headset* chosen = nullptr;
         if (s.fakeHeadset) chosen = &fake;
         else if (s.backend == "openvr") chosen = &openvr;
+        else if (s.backend == "openxr") chosen = OpenXRHeadset();
         else if (s.backend == "none") { REX::INFO("headset: [VR] sBackend=none, staying flat"); return false; }
-        else { REX::ERROR("headset: unknown [VR] sBackend '{}' (openvr or none)", s.backend); return false; }
+        else { REX::ERROR("headset: unknown [VR] sBackend '{}' (openvr, openxr or none)", s.backend); return false; }
         std::string error;
         if (!chosen->Init(error)) {
             REX::ERROR("headset: {} failed: {}{}", chosen->Name(), error, s.requireHeadset ? " (bRequireHeadset=1)" : ", carrying on flat");
