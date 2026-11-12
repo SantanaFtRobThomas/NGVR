@@ -23,7 +23,7 @@ namespace ngvr
             "Activate.sHand", "Camera.bRecentreOnLoad", "Camera.fNearUnits", "DLSS.bEnable", "DLSS.bMipBias", "DLSS.fMipBias", "DLSS.fRenderFraction",
             "DLSS.iLogLevel", "DLSS.sFolder", "DLSS.sMode", "Debug.bBorrowAlternate", "Debug.bFakeHeadset", "Debug.bLogConsole", "Debug.bLogInputEvents", "Debug.bMaskDepthBounds",
             "Debug.bTraceCull", "Debug.bTraceD3dCalls", "Debug.bTraceDepth", "Debug.bTraceGpu", "Debug.bTracePasses", "Debug.bTraceStages",
-            "Debug.bTraceTaa", "Debug.bTraceUiBinds", "Debug.bTraceWaits", "Debug.fMaskRightEye", "Debug.iDumpFrame", "Debug.sPixelTrace",
+            "Debug.bTraceTaa", "Debug.bTraceUiBinds", "Debug.bTraceWaits", "Debug.fMaskRightEye", "Debug.iDumpFrame", "Debug.iLogHistory", "Debug.sPixelTrace",
             "Debug.sSkipStage", "Game.bPhysicsStepPerFrame", "Game.bUntieSpeedFromFPS", "Game.sGameSettings", "General.bEnabled", "General.iLogLevel",
             "Hands.bEnabled", "Hands.bPlaceFlames", "Hands.bViewRecoil", "Input.bEnabled", "Input.bSendActions", "Laser.bEnabled", "Menu.fFontSize", "Menu.iPixelsHigh", "Menu.iPixelsWide", "Menu.sFonts", "Pipboy.bScreenEffects", "Pipboy.fScreenScale",
             "Quick.sFont", "Reload.bEnabled", "Stereo.bAmbientOcclusion", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
@@ -1071,6 +1071,7 @@ namespace ngvr
             s.fakeRightStickX = r.getFloat("Debug", "fFakeRightStickX", s.fakeRightStickX);
             s.fakeRightStickY = r.getFloat("Debug", "fFakeRightStickY", s.fakeRightStickY);
             s.fakeLeftButtons = r.getInt("Debug", "iFakeLeftButtons", s.fakeLeftButtons);
+            s.logHistory = std::clamp(r.getInt("Debug", "iLogHistory", s.logHistory), 0, 20);
             s.fakeRightButtons = r.getInt("Debug", "iFakeRightButtons", s.fakeRightButtons);
             s.fakeInput = r.getString("Debug", "sFakeInput", s.fakeInput);
             s.fakeInputFromStart = r.getBool("Debug", "bFakeInputFromStart", s.fakeInputFromStart);
@@ -1154,6 +1155,17 @@ namespace ngvr
     std::filesystem::path PluginFile(const wchar_t* a_name)
     {
         return IniPath().replace_filename(a_name);
+    }
+
+    int PeekLogHistory()
+    {
+        config::Values values;
+        if (std::ifstream in(IniPath(), std::ios::binary); in) {
+            std::string text((std::istreambuf_iterator<char>(in)), {});
+            values.parse(text);
+        }
+        config::Reader reader(values);
+        return std::clamp(reader.getInt("Debug", "iLogHistory", Settings{}.logHistory), 0, 20);
     }
 
     Settings LoadSettings()

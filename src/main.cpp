@@ -194,7 +194,10 @@ namespace
 
 F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
 {
-    F4SE::Init(a_f4se, { .logName = "NGVR", .trampoline = true, .trampolineSize = 8192 });  // call-site hooks need trampoline space; 14 bytes each, ~80 of them
+    // [Debug] iLogHistory: the earlier logs kept as NGVR.1.log and on, rotated as the log opens, so read before it is.
+    const int logHistory = ngvr::PeekLogHistory();
+    F4SE::Init(a_f4se, { .logName = "NGVR", .logRotate = static_cast<std::size_t>(logHistory), .trampoline = true, .trampolineSize = 8192 });  // call-site hooks need trampoline space; 14 bytes each, ~80 of them
+    if (logHistory > 0) REX::INFO("log: the last {} logs kept, NGVR.1.log the newest ([Debug] iLogHistory)", logHistory);
     REX::INFO("NGVR {} loading; game {} runtime index {}", NGVR_VERSION_STRING,
         REX::FModule::GetExecutingModule().GetFileVersion(), static_cast<int>(REX::FModule::GetRuntimeIndex()));
 

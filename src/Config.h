@@ -820,6 +820,7 @@ namespace ngvr
         float       dumpAfterSeconds = 0;   // the same dump, this many seconds after a game loaded
         bool        dumpTargets = false;   // also dump every large render target after Imagespace at that frame
         bool        dumpDepth = false;     // also each eye's colour before the HUD, its depth and its camera, for tools/warpeye.py
+        int         logHistory = 0;        // [Debug] iLogHistory: earlier logs kept, NGVR.1.log the last (read at the start only)
         bool        markBackBuffer = false; // clear the back buffer to magenta after each Present (for the dumps)
         bool        fakeHeadset = false;   // no runtime: a fixed pose, for unattended runs
         float       fakeYawDegrees = 20;   // the fake headset's pose: yaw left positive, pitch up positive
@@ -871,6 +872,8 @@ namespace ngvr
     const Settings& GetSettings();
     // Every setting the code reads, with its default, what it's set to and whether it takes effect only at a start. A copy: it changes as
     // the settings do.
+    // [Debug] iLogHistory, read straight from NGVR.ini before the log is open (main.cpp), 0 to 20. Logs nothing.
+    int PeekLogHistory();
     std::vector<config::Record> GetSettingRecords();
     // Changes one setting while the game runs, given as it would be written in NGVR.ini. Every setting is read again with this one
     // changed, and the new set replaces the old at once, so nothing reads half of it. False, and nothing changed, if there's no such
