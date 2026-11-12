@@ -1745,7 +1745,17 @@ the repo; the user's INI has the ones marked on.
   monitor is as far as you stood, and in the test cell the desk one is turned 60 degrees from where you stand, so its text lines
   are about 6 pixels apart in the still against 8 on its spot. In the game you'd mostly face a terminal. tmd4: with the head
   turned in the menu, the game holds the player's heading (60 in every update) while the view turns, so nothing fights. d1893b5;
-  on in the user's INI.
+  on in the user's INI. 7d8f4e4 releases the view only once the heading's back too, and logs the view's yaw about the put-back:
+  tmk3, the head turned 15 from 12 s through B and after, has it 15.0 in every logged update, the player's heading 15 from the
+  release on, and the turned stills in the terminal and after it 0.8 to 2.4 apart (34.2 for the straight ones). tmk1's scenery
+  figure climbing after the way out is the sky moving once the game's unpaused (the sky band 1.9 to 5.4, the ground 0.6 to 1.3);
+  the place and heading hold from the put-back to the quit.
+- **A terminal in power armor (the user's "white", F10 170720).** tpa2: the cell's T-60 activated by the console (getting in is
+  furniture too, form type 42, which the hold leaves alone), then the wall terminal. The glass found, the bar to 0.404 and 0.347
+  under the laser, the press opened the page, B back and B out, and the player put back at 0 -1560 in the armor. The monitor is
+  black with its text in both eyes, so the white isn't seen with 42ac5b1 and the laser on; the user's F10 came before both.
+  tpa1 has the wall terminal with the view kept, the glass 1.81 m off: about 150 pixels across in the eye's still, the beam's end on
+  the highlighted row in both eyes. Not run: hacking, a password.
 - **Six commits rebuilt so each compiles.** The staging of 739607b (`stage_file.py` edits on HEAD's text) put `PeekLogHistory` inside
   `LoadSettings` in Config.cpp, a local function definition (C2601), and the five commits after it carried it on; the builds and runs
   were from the working tree, where it was right, so the runs stand. `rewrite.py` made each again with only that function moved,
