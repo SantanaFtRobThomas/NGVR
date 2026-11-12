@@ -1440,7 +1440,9 @@ written unconditionally).
     and no green pixel in any still; pmch0, hiding off, the arrow at the same (162 151) of 700 as pmc0; pmkh1 dragged the local map as
     pmk0 did. Both are on in the user's INI. After review, the hiding is undone when the laser or the mouse mode goes, retried every
     quarter second till it takes: pmr2 closed the Pip-Boy at 15.2 s (the log: "not up, nothing to show", CursorMenu closes with it)
-    and opened the perk chart at 17 s, and its arrow shows by the laser's end at 21 s (measured, still). And `bPipboyHeld` takes the
+    and opened the perk chart at 17 s, and its arrow shows by the laser's end at 21 s (measured, still). That chart's CursorMenu
+    is a new one, so the branch that shows a hidden arrow again hasn't run yet: it needs CursorMenu kept up while the mouse mode
+    goes (perhaps the "Move marker?" box of a second marker click). And `bPipboyHeld` takes the
     window cursor's point only on the screen: a press dragged off it goes on with the laser's own point, and off the panel the movie
     keeps the last one (it was handed the screen's corner with the button down). pmd1 and pmd0 (`shots/work/pmd.sh`) dragged the world
     map past the screen's right edge: the map moved alike in both, 150 of 700 pixels by 16.5 s and then still, with no jump at the
