@@ -151,13 +151,14 @@ namespace ngvr::body
                     Show(biped->object[index].partClone.get(), a_show);
                 }
             }
-            // Power armor's helmets are skinned straight onto the model, so no slot has them. A look once a second finds what's put on later.
+            // Power armor's helmets are skinned straight onto the model, so no slot has them. A look ten times a second finds what's put on
+            // later: once a second left the armor's helmet round the view for most of a second after getting in (pau25, pau26).
             static bool s_was = true;
             static auto s_next = std::chrono::steady_clock::time_point{};
             const auto now = std::chrono::steady_clock::now();
             if (a_show == s_was && now < s_next) return;
             s_was = a_show;
-            s_next = now + std::chrono::seconds(1);
+            s_next = now + std::chrono::milliseconds(100);
             const auto check = [&](RE::NiAVObject* a_shape) { if (a_shape && NameHasAny(a_shape->name.c_str(), s.bodyHideShapes)) Show(a_shape, a_show); };
             auto* root = a_third->IsNode();
             if (!root) return;
@@ -173,12 +174,10 @@ namespace ngvr::body
         void UpdateBody();
 
         // Objects under a_root, down to a_most levels, whose names have one of a_words: hidden while a_hide, and shown again after, only
-        // those this hid. Looked at once a second, since an armor's pieces come a moment after its skeleton (pad3: none at the first
-        // look, the chest hidden by the next); a change in what's found is logged.
+        // those this hid. Looked at ten times a second, since an armor's pieces come a moment after its skeleton (pad3: none at the first
+        // look, the chest hidden by the next, a second later then); a change in what's found is logged.
         // What this hid is kept by address, never read through (a load frees the model, as ShowHeadParts says), and shown again only if
-        // it's found again then: one the game had hidden itself stays hidden, and so does one on a model of before. The first look waits
-        // a second after getting in: the flag comes before the armor's skeleton (0.1 s in pau20), and a look then hid a ScreenGlowEffect01
-        // on the body you walked in with (pau19), likely its Pip-Boy's, a body the game brings back when you get out.
+        // it's found again then: one the game had hidden itself stays hidden, and so does one on a model of before.
         struct HiddenByName
         {
             bool                                  hidden = false;
@@ -201,10 +200,8 @@ namespace ngvr::body
             if (a_words.empty() || (!a_hide && !a_state.hidden) || !a_root) return;   // nothing of ours to put back
             const auto now = std::chrono::steady_clock::now();
             if (a_hide == a_state.hidden && now < a_state.next) return;
-            const bool changed = a_hide != a_state.hidden;
             a_state.hidden = a_hide;
-            a_state.next = now + std::chrono::seconds(1);
-            if (changed && a_hide) return;   // the first look in a second, on the armor's skeleton
+            a_state.next = now + std::chrono::milliseconds(100);
             std::vector<RE::NiAVObject*> found;
             FindNamed(a_root, a_words, 1, a_most, found);
             std::string named;
@@ -261,6 +258,17 @@ namespace ngvr::body
         auto* third = me ? me->Get3D(false) : nullptr;
         auto* tree = third ? RE::BSUtilities::GetFlattenedBoneTree(third) : nullptr;
         if (!tree) return;
+        // When the armor's flag came on, whatever the camera, and the skeleton then: its pieces are looked for once that's gone
+        // (ShowArmorParts below).
+        static bool s_wasIn = false;
+        static auto s_inSince = std::chrono::steady_clock::time_point{};
+        static const void* s_treeIn = nullptr;
+        const bool inArmor = RE::PowerArmor::ActorInPowerArmor(*me);
+        if (inArmor && !s_wasIn) {
+            s_inSince = std::chrono::steady_clock::now();
+            s_treeIn = tree;
+        }
+        s_wasIn = inArmor;
         auto* cam = RE::PlayerCamera::GetSingleton();
         const auto state = cam && cam->currentState ? cam->currentState->id.get() : RE::CameraState::kTotal;
         const bool first = state == RE::CameraState::kFirstPerson;
@@ -288,7 +296,12 @@ namespace ngvr::body
         auto& bones = BonesOf(third, tree);
         Show(third, true);
         ShowHeadParts(me, third, !s.bodyHideHead || s.bodySelfieMetres > 0);   // a selfie looks at it from outside
-        ShowArmorParts(third, RE::PowerArmor::ActorInPowerArmor(*me) && s.bodySelfieMetres <= 0);   // a selfie looks at it from outside
+        // Once the armor's skeleton has come, or a second after getting in if it was there first: the flag comes before it (0.1 s in
+        // pau20 and pau24), and a look then hid a ScreenGlowEffect01 on the body walked in with (pau19), likely its Pip-Boy's, a body
+        // the game brings back on the way out. Back in first person from another camera later, at once (pau23 showed the chest plate
+        // for a second when it waited then).
+        const bool settled = inArmor && (tree != s_treeIn || std::chrono::steady_clock::now() - s_inSince >= std::chrono::seconds(1));
+        ShowArmorParts(third, settled && s.bodySelfieMetres <= 0);   // a selfie looks at it from outside
         Show(WeaponOf(bones), !s.bodyHideWeapon);
 
         const auto& at = hands::LastTargets();
