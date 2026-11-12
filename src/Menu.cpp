@@ -5,6 +5,7 @@
 #include "Config.h"
 #include "Hands.h"
 #include "Input.h"
+#include "Mcm.h"
 #include "InputLogic.h"
 #include "MenuLogic.h"
 #include "Palette.h"
@@ -704,6 +705,279 @@ namespace ngvr::menu
             ImGui::EndChild();
         }
 
+        // ---- The MCM tab ([Menu] bMcm): the mods' own MCM menus, read from their files (Mcm.h) ----------------------------------------
+
+        std::atomic<bool> g_mcmStale{ true };   // read the mods' files again as the tab next shows: set as the menu opens
+        std::string       g_mcmMod;             // the mod chosen, by its modName, and its page
+        std::size_t       g_mcmPage = 0;
+        std::string       g_mcmNote;            // a change that wasn't written, and why to look in the log
+        std::map<std::string, bool> g_mcmFolds;  // switches with no setting (FallUI's "Unfold settings"): they only show what's under them
+
+        // A switch with no setting of its own only folds the controls its group shows, as in MCM's menu: kept here, never written.
+        bool McmIsFold(const mcm::Item& a_item) { return a_item.control == mcm::Control::Switcher && a_item.id.empty(); }
+        std::string McmFoldKey(const mcm::Mod& a_mod, std::size_t a_page, std::size_t a_item) { return std::format("{}/{}/{}", a_mod.config.modName, a_page, a_item); }
+
+        // A control's value, written at once into the mod's Settings file.
+        void McmSet(std::size_t a_mod, const mcm::Item& a_item, const std::string& a_value)
+        {
+            const auto& mod = mcm::Mods()[a_mod];
+            REX::INFO("menu: set MCM {} {} to '{}'", mod.config.modName, a_item.id, a_value);
+            g_mcmNote = mcm::Set(a_mod, a_item, a_value) ? std::string{} : std::format("{} wasn't written to {}: NGVR.log says why", a_item.id, mod.settingsFile.empty() ? "its file" : mod.settingsFile);
+        }
+
+        // Why a control is shown and not changed from here, or nothing if it can be.
+        std::string McmFixedBecause(const mcm::Mod& a_mod, const mcm::Item& a_item)
+        {
+            using C = mcm::Control;
+            if (McmIsFold(a_item)) return {};
+            switch (a_item.control) {
+            case C::Hotkey: return "a key: set it in MCM's own menu";
+            case C::Button: return "a button runs the mod's script: use MCM's own menu";
+            case C::Positioner: return "moved on the screen in MCM's own menu";
+            case C::TextInput: return "text: change it in the mod's MCM\\Settings file";
+            case C::Other: return std::format("a '{}' control, not handled here", a_item.type);
+            default: break;
+            }
+            if (a_item.source == mcm::Source::Other || (a_item.source == mcm::Source::None && a_item.control != C::Text))
+                return std::format("kept in the game ({}): set it in MCM's own menu", a_item.sourceType.empty() ? "no setting named" : a_item.sourceType);
+            if (!a_mod.writeProblem.empty()) return "shown, not changed: " + a_mod.writeProblem;
+            return {};
+        }
+
+        // An option's or a stepper's choices, translated.
+        std::vector<std::string> McmOptions(const mcm::Mod& a_mod, const mcm::Item& a_item)
+        {
+            std::vector<std::string> out;
+            for (const auto& o : a_item.options) out.push_back(mcm::Words(a_mod, o));
+            return out;
+        }
+
+        // One control's value cell: a box for a switch, a slider for a range, a drop-down for a list or a stepper, a drag for a number.
+        void McmValue(std::size_t a_modIndex, const mcm::Item& a_item, const std::string& a_name, const std::string& a_help, const std::string& a_fixed,
+            const std::string& a_foldKey)
+        {
+            using C = mcm::Control;
+            const auto& mod = mcm::Mods()[a_modIndex];
+            const auto value = mcm::ValueOf(mod, a_item);
+            const auto def = mcm::DefaultOf(mod, a_item);
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            if (!a_fixed.empty()) ImGui::BeginDisabled();
+            if (McmIsFold(a_item)) {
+                bool& open = g_mcmFolds[a_foldKey];
+                if (ImGui::Checkbox("##v", &open)) REX::INFO("menu: MCM: {} {}", open ? "unfolded" : "folded", a_name);
+            } else if (a_item.control == C::Switcher) {
+                bool on = mcm::On(value);
+                if (ImGui::Checkbox("##v", &on) && a_fixed.empty()) McmSet(a_modIndex, a_item, on ? "1" : "0");
+            } else if (a_item.control == C::Stepper || a_item.control == C::Dropdown) {
+                const auto options = McmOptions(mod, a_item);
+                const bool byText = a_item.source == mcm::Source::ModString;   // the choice's own text kept, not its place in the list
+                float f = 0;
+                int now = -1;
+                if (byText) {
+                    for (std::size_t i = 0; i < a_item.options.size(); ++i)
+                        if (config::lower(a_item.options[i]) == config::lower(value)) now = static_cast<int>(i);
+                } else if (config::parseFloat(value, f)) {
+                    now = static_cast<int>(std::lround(f));
+                }
+                const std::string shown = now >= 0 && now < static_cast<int>(options.size()) ? options[static_cast<std::size_t>(now)] : value;
+                if (ImGui::BeginCombo("##v", shown.c_str())) {
+                    for (int i = 0; i < static_cast<int>(options.size()); ++i) {
+                        const auto& o = options[static_cast<std::size_t>(i)];
+                        if (ImGui::Selectable(o.c_str(), i == now) && i != now && a_fixed.empty())
+                            McmSet(a_modIndex, a_item, byText ? a_item.options[static_cast<std::size_t>(i)] : std::to_string(i));
+                        if (i == now) ImGui::SetItemDefaultFocus();
+                        Hovered(a_name + "=" + o, a_help);
+                    }
+                    ImGui::EndCombo();
+                }
+            } else if (a_item.control == C::DropdownFiles) {
+                if (ImGui::BeginCombo("##v", value.empty() ? "none" : value.c_str(), ImGuiComboFlags_HeightLarge)) {
+                    const auto files = mcm::FilesFor(a_item);   // listed only while the list is open
+                    if (files.empty()) ImGui::TextDisabled("no files in %s", a_item.path.c_str());
+                    for (const auto& f : files) {
+                        const bool chosen = config::lower(f) == config::lower(value);
+                        if (ImGui::Selectable(f.c_str(), chosen) && !chosen && a_fixed.empty()) McmSet(a_modIndex, a_item, f);
+                        if (chosen) ImGui::SetItemDefaultFocus();
+                        Hovered(a_name + "=" + f, a_help);
+                    }
+                    ImGui::EndCombo();
+                }
+            } else if (a_item.control == C::Slider || a_item.control == C::TextInputInt || a_item.control == C::TextInputFloat) {
+                const bool isInt = a_item.source == mcm::Source::ModInt || a_item.control == C::TextInputInt;
+                float now = 0;
+                config::parseFloat(value.empty() ? def : value, now);
+                double v = g_editing == a_name ? g_editValue : now;
+                int decimals = isInt ? 0 : std::max(mcm::DecimalsIn(def), a_item.step ? mcm::DecimalsOfStep(*a_item.step) : 0);
+                if (!isInt && decimals == 0 && !a_item.step) decimals = 2;   // a float with nothing saying how fine: two places
+                const auto format = std::format("%.{}f", decimals);
+                const bool ranged = a_item.control == C::Slider && a_item.min && a_item.max && *a_item.max > *a_item.min;
+                bool moved = false;
+                if (ranged) {
+                    float f = static_cast<float>(v);
+                    moved = ImGui::SliderFloat("##v", &f, static_cast<float>(*a_item.min), static_cast<float>(*a_item.max), format.c_str(),
+                        ImGuiSliderFlags_NoInput | ImGuiSliderFlags_AlwaysClamp);
+                    v = f;
+                } else {
+                    float f = static_cast<float>(v), d = 0;
+                    config::parseFloat(def, d);
+                    moved = ImGui::DragFloat("##v", &f, DragSpeed(d, decimals), 0, 0, format.c_str(), ImGuiSliderFlags_NoInput);
+                    v = f;
+                }
+                if (moved) { g_editing = a_name; g_editValue = v; }
+                if (ImGui::IsItemDeactivatedAfterEdit()) {
+                    const auto snapped = mcm::Snapped(v, a_item.min, a_item.max, a_item.step);
+                    const auto text = mcm::NumberText(snapped, isInt ? mcm::Source::ModInt : mcm::Source::ModFloat, a_item.step, def);
+                    if (a_fixed.empty() && text != value) McmSet(a_modIndex, a_item, text);
+                    g_editing.clear();
+                } else if (g_editing == a_name && !ImGui::IsItemActive()) {
+                    g_editing.clear();
+                }
+            } else if (value.empty()) {
+                ImGui::TextDisabled("empty");
+            } else {
+                ImGui::TextUnformatted(value.c_str());
+            }
+            if (!a_fixed.empty()) ImGui::EndDisabled();
+            Hovered(a_name, a_help);
+        }
+
+        // The mods down the left, each chosen one's pages under it; the page's controls on the right, hidden as its groups say.
+        void McmPage(float a_height)
+        {
+            if (g_mcmStale.exchange(false)) { mcm::Load(); g_mcmNote.clear(); }
+            const auto& mods = mcm::Mods();
+            std::vector<std::size_t> shown;   // as MCM, a menu whose plugins aren't loaded isn't listed
+            for (std::size_t i = 0; i < mods.size(); ++i)
+                if (mods[i].missingPlugins.empty()) shown.push_back(i);
+            if (shown.empty()) {
+                ImGui::BeginChild("mcm", ImVec2(0, a_height));
+                ImGui::TextWrapped("No MCM menus in %s\\Config.", GetSettings().mcmFolder.c_str());
+                ImGui::EndChild();
+                return;
+            }
+            std::size_t modIndex = shown.front();
+            for (const auto i : shown)
+                if (mods[i].config.modName == g_mcmMod) modIndex = i;
+            if (mods[modIndex].config.modName != g_mcmMod) { g_mcmMod = mods[modIndex].config.modName; g_mcmPage = 0; }
+
+            const float listWidth = ImGui::GetContentRegionAvail().x * 0.32f;
+            ImGui::BeginChild("mcm mods", ImVec2(listWidth, a_height), ImGuiChildFlags_Borders);
+            for (const auto i : shown) {
+                const auto& m = mods[i];
+                const auto name = m.problem.empty() ? mcm::Words(m, m.config.displayName) : m.folder;
+                ImGui::PushID(m.config.modName.c_str());
+                if (ImGui::Selectable(name.c_str(), i == modIndex) && i != modIndex) {
+                    g_mcmMod = m.config.modName;
+                    g_mcmPage = 0;
+                    g_editing.clear();
+                    REX::INFO("menu: MCM: {}", m.config.modName);
+                }
+                Hovered("MCM mod=" + m.config.modName, m.problem.empty() ? std::string{} : "MCM " + m.folder + ": " + m.problem);
+                if (i == modIndex && m.problem.empty() && m.config.pages.size() > 1) {
+                    ImGui::Indent();
+                    for (std::size_t p = 0; p < m.config.pages.size(); ++p) {
+                        const auto pageName = mcm::Words(m, m.config.pages[p].name);
+                        ImGui::PushID(static_cast<int>(p));
+                        if (ImGui::Selectable(pageName.empty() ? "(page)" : pageName.c_str(), p == g_mcmPage) && p != g_mcmPage) {
+                            g_mcmPage = p;
+                            g_editing.clear();
+                            REX::INFO("menu: MCM: {} page {}", m.config.modName, m.config.pages[p].name);
+                        }
+                        Hovered("MCM page=" + m.config.pages[p].name);
+                        ImGui::PopID();
+                    }
+                    ImGui::Unindent();
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndChild();
+            ImGui::SameLine();
+
+            const auto& mod = mods[modIndex];
+            ImGui::BeginChild("mcm page", ImVec2(0, a_height));
+            if (!mod.problem.empty()) {
+                ImGui::TextWrapped("%s's MCM menu couldn't be read: %s", mod.folder.c_str(), mod.problem.c_str());
+                ImGui::EndChild();
+                return;
+            }
+            if (g_mcmPage >= mod.config.pages.size()) g_mcmPage = 0;
+            const auto& page = mod.config.pages[g_mcmPage];
+            if (!g_mcmNote.empty()) ImGui::TextColored(kChanged, "%s", g_mcmNote.c_str());
+            if (!mod.writeProblem.empty()) ImGui::TextColored(kChanged, "Shown, not changed: %s", mod.writeProblem.c_str());
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextDisabled("Written at once into %s. The mod reads it when it does: FallUI as its menus open, others at the next start.",
+                mod.settingsFile.c_str());
+            ImGui::PopTextWrapPos();
+
+            const auto groups = mcm::Groups(page, [&](const mcm::Item& a_it) {
+                if (!McmIsFold(a_it)) return mcm::ValueOf(mod, a_it);
+                const auto f = g_mcmFolds.find(McmFoldKey(mod, g_mcmPage, static_cast<std::size_t>(&a_it - page.items.data())));
+                return std::string(f != g_mcmFolds.end() && f->second ? "1" : "0");
+            });
+            int table = 0;
+            bool inTable = false;
+            const auto endTable = [&] { if (inTable) { ImGui::EndTable(); inTable = false; } };
+            const auto beginTable = [&] {
+                if (inTable) return true;
+                inTable = ImGui::BeginTable(std::format("c{}", table++).c_str(), 3, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg);
+                if (inTable) {
+                    ImGui::TableSetupColumn("name", ImGuiTableColumnFlags_WidthStretch, 0.52f);
+                    ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthStretch, 0.30f);
+                    ImGui::TableSetupColumn("default", ImGuiTableColumnFlags_WidthStretch, 0.18f);
+                }
+                return inTable;
+            };
+            using C = mcm::Control;
+            for (std::size_t n = 0; n < page.items.size(); ++n) {
+                const auto& it = page.items[n];
+                if (!mcm::Shown(it.condition, groups)) continue;
+                if (it.control == C::Image || it.control == C::HiddenSwitcher || it.control == C::Empty) continue;
+                // A table holds each run of controls; a heading, a gap or a text ends it. Begun and ended outside the control's ID, as a
+                // table keeps its own on ImGui's ID stack.
+                const bool row = it.control != C::Section && it.control != C::Spacer && it.control != C::Text;
+                if (!row) endTable();
+                else if (!beginTable()) continue;
+                ImGui::PushID(static_cast<int>(n));
+                const auto label = mcm::Words(mod, it.text, it.html);
+                if (it.control == C::Section) {
+                    ImGui::SeparatorText(label.c_str());
+                } else if (it.control == C::Spacer) {
+                    ImGui::Dummy(ImVec2(0, ImGui::GetTextLineHeight() * static_cast<float>(std::max(it.lines, 1)) * 0.5f));
+                } else if (it.control == C::Text) {
+                    ImGui::PushTextWrapPos(0.0f);
+                    ImGui::TextUnformatted(label.c_str());
+                    ImGui::PopTextWrapPos();
+                } else {
+                    const std::string name = "MCM." + mod.config.modName + "." + (it.id.empty() ? std::format("#{}", n) : it.id);
+                    const auto fixed = McmFixedBecause(mod, it);
+                    const auto def = mcm::DefaultOf(mod, it);
+                    std::string facts = def.empty() ? std::string{} : ", default " + def;
+                    if (!it.key.empty()) facts += std::format(", [{}] {} in {}", it.section, it.key, mod.settingsFile);
+                    if (McmIsFold(it)) facts += ", shows or hides the settings it governs, not saved";
+                    if (!fixed.empty()) facts += ", " + fixed;
+                    const auto helpText = mcm::Words(mod, it.help, true);
+                    const auto help = std::format("{}{}{}", label.empty() ? it.id : label, facts, helpText.empty() ? std::string{} : ": " + helpText);
+                    ImGui::TableNextRow();
+                    ImGui::TableSetColumnIndex(0);
+                    ImGui::PushTextWrapPos(0.0f);
+                    ImGui::TextUnformatted(label.empty() ? it.id.c_str() : label.c_str());
+                    ImGui::PopTextWrapPos();
+                    if (ImGui::IsItemHovered()) g_help = help;
+                    ImGui::TableSetColumnIndex(1);
+                    McmValue(modIndex, it, name, help, fixed, McmFoldKey(mod, g_mcmPage, n));
+                    ImGui::TableSetColumnIndex(2);
+                    const auto value = mcm::ValueOf(mod, it);
+                    if (fixed.empty() && !def.empty() && !SameValue(it.source == mcm::Source::ModString ? "string" : "float", value, def)) {
+                        if (ImGui::SmallButton("Default")) McmSet(modIndex, it, def);
+                        Hovered(name + " default", help);
+                    }
+                }
+                ImGui::PopID();
+            }
+            endTable();
+            ImGui::EndChild();
+        }
+
         // The menu: its pages, then what the setting under the laser does, and saving.
         void Build()
         {
@@ -731,6 +1005,11 @@ namespace ngvr::menu
                 const bool all = ImGui::BeginTabItem("All settings");
                 Hovered("All settings");
                 if (all) { AllPage(ImGui::GetContentRegionAvail().y - footer); ImGui::EndTabItem(); }
+                if (GetSettings().mcmEnabled) {
+                    const bool mcmTab = ImGui::BeginTabItem("MCM");
+                    Hovered("MCM");
+                    if (mcmTab) { McmPage(ImGui::GetContentRegionAvail().y - footer); ImGui::EndTabItem(); }
+                }
                 ImGui::EndTabBar();
             }
             ImGui::Separator();
@@ -792,6 +1071,7 @@ namespace ngvr::menu
         if (g_open) { Close("the hold"); return; }
         if (panel::Up()) { Tell("Close the game's menu first"); return; }
         g_quick = false;
+        g_mcmStale = true;   // the mods' MCM files read again as its tab shows: they may have changed since
         g_opening = true;
         g_open = true;
         REX::INFO("menu: opening");

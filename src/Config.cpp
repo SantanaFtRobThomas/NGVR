@@ -1036,6 +1036,9 @@ namespace ngvr
             s.menuFontSize = std::clamp(r.getFloat("Menu", "fFontSize", s.menuFontSize), 8.0f, 128.0f);
             s.menuFonts = r.getString("Menu", "sFonts", s.menuFonts);
             s.menuScrollSpeed = r.getFloat("Menu", "fScrollSpeed", s.menuScrollSpeed);
+            s.mcmEnabled = r.getBool("Menu", "bMcm", s.mcmEnabled);
+            s.mcmFolder = r.getString("Menu", "sMcmFolder", s.mcmFolder);
+            s.mcmLanguage = r.getString("Menu", "sMcmLanguage", s.mcmLanguage);
             s.quickEnabled = r.getBool("Quick", "bEnabled", s.quickEnabled);
             s.quickOpenHold = std::clamp(r.getFloat("Quick", "fOpenHoldSeconds", s.quickOpenHold), 0.0f, 3.0f);
             {

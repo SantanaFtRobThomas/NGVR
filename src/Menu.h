@@ -2,8 +2,9 @@
 // Menu.h - NGVR's own menu in the headset ([Menu]), for its settings while the game runs. Dear ImGui draws it into a picture of its own,
 // which hangs in the room where it opened and is worked by the laser. Three pages: Quick, the switches that change most how the game
 // plays, recentring and adjusting the drawn weapon's grip; Calibrate, which measures your height and seated lift and steps the arms'
-// length and the world's size; and every setting the code reads, by section. Under them, what the setting under the laser does, and
-// saving the changes into NGVR.ini.
+// length and the world's size; and every setting the code reads, by section. With [Menu] bMcm, one more: the mods' own MCM menus, read
+// from their files (Mcm.h), each change written at once into the mod's MCM Settings file. Under them, what the setting under the laser
+// does, and saving the changes into NGVR.ini.
 #include "Headset.h"
 #include "MathLogic.h"
 
