@@ -1406,7 +1406,11 @@ written unconditionally).
   3D (12:44:12, (809 516) to (941 723)) and two clicks on the list 1 and 2.5 s before it, in `Inventory3DManager::ClearModel`, which
   runs when the item shown changes: with one gun carried that never happens. wbc3 (`shots/work/wbc2.sh`) carried two guns (1633CC and
   4822B) and stepped the list down and up between them from 14 to 30 s: no crash but the quit's. Not reproduced; the laser drag on the
-  bench's 3D is the part not yet tried.
+  bench's 3D is the part not yet tried. Correction: 4822B is no gun on the bench's list. wbc4 (`shots/work/wbc4.sh`, the laser:
+  a drag across the gun's 3D, then two clicks on the list, every 4 s from 14 to 38) shows one gun listed in every still, and
+  wbc3's still the same, so neither switched the shown item. wbc4 ended with the quit's `GetMusicType` log only. Its clicks
+  landed lower than aimed (v 0.87 and 0.835 for 0.707 and 0.67, with the head 10 degrees down). `shots/work/wbc5.sh` is aimed from
+  those and carries 4822 (the 10mm, as the user's own loaded commands add); not run yet.
 - **The map (items 24 and 26).** Two faults, neither the mapping first suspected. From the user's 12:50 log: at 12:51:30, in the
   armor, NGVR sent the cursor to (1731 431) and the game's stayed at (715 540), the bottom right corner of the Pip-Boy's screen in the
   window (u 0.333, v 0.447 of 2144 by 1208), so the game keeps its cursor on the screen's rect; at 12:55:56, out of it, the cursor
@@ -1440,7 +1444,20 @@ written unconditionally).
     window cursor's point only on the screen: a press dragged off it goes on with the laser's own point, and off the panel the movie
     keeps the last one (it was handed the screen's corner with the button down). pmd1 and pmd0 (`shots/work/pmd.sh`) dragged the world
     map past the screen's right edge: the map moved alike in both, 150 of 700 pixels by 16.5 s and then still, with no jump at the
-    release; it had reached its own limit before the laser left the screen, so the edge itself wasn't tested there.
+    release; it had reached its own limit before the laser left the screen, so the edge itself wasn't tested there. pml1 and pml0
+    (`shots/work/pml.sh`) dragged the other way, off the screen's left edge, where the map had room: alike again, the map panning
+    till the game's cursor stopped at the screen's edge (75), then still, and still after the release (measured, stills every 0.5 s).
+  - *In the armor it still drags (not fixed).* `shots/work/pam.sh` gets in a frame first; the armor's Pip-Boy is another screen
+    (the window's u 0.123..0.548 v 0.217..0.734, the movie's viewport at (0 210) 1752x980). Aims, head level: RA25.3,27.2 at the
+    screen's u 0.230 v 0.217 (pma1), RA8.4,28.1 at 0.510 0.253 (pma2, which opened PERKS). pma3 (RA3.6,31.1) opened MAP in the mouse
+    mode with the cursor hidden; then a click with a 0.2 degree wobble at the game's cursor (412 346) panned the map 337 texture
+    pixels left and placed nothing (measured, stills at 30 and 32 s, `bPipboyHeld=1`). Out of the armor the same click places a
+    marker (pmcj1). Not a tremor: 337 pixels is a jump. Inferred, not measured: in the armor the game's own cursor reaches the
+    Pip-Boy's movie as well as NGVR's `NotifyMouseState`, and the two disagree. NGVR's point there is (799 475) in the movie; the
+    game's, if it takes the window's cursor as texture pixels as CursorMenu does out of the armor, (412 136): 387 apart across
+    against the 337 measured. Out of the armor the game's mapping goes through its 3D screen, which the moved camera spoils, so only
+    NGVR's reaches the movie. Next, with the game: a switch that leaves the armor's Pip-Boy to the game's own cursor (no
+    `NotifyMouseState`), run with the arrow shown, to see whether the game's point is under the laser and a click places a marker.
   - *The drag springing back* wasn't reproduced: pmk1 and pmk0 dragged the local map the same way and it stayed. The window's cursor
     and click going too don't spoil a still click (pmc0), and keeping them off the screen (`bPipboyMovieMouse`, pmcm1) showed the
     marker's label but no pin, so that switch had no case and was taken out before it was committed.
@@ -1465,6 +1482,11 @@ written unconditionally).
 
     The stills at 14 and 15 s can't tell them apart: by then the hand is back where the blade is held. The held tip in the log is
     the drawn weapon's (`s_stabDelta` from `h.weapon`). 8 units (11 cm) is in the user's INI; a guess at how firm a pull should be.
+  - In pictures (`shots/work/s1112/batch-14.sh`, `batch-20.sh`): the hand kept eased back from 13.5 s through the still at 14 s
+    (`ADDIN` also at 14.01, after `stab-input.py`'s 14 s step forward). stu14, 8: only the handle shows at 14 s, the blade in the
+    dummy's side, out at 15.4 s in the pull ("the hand 9.5 units off it"). stu17, 0: out at 13.56 s, and at 14 s the whole knife is in
+    the hand in front of the dummy, the tip showing (measured, stills `stu14-14.png`, `stu17-14.png` in `shots/work/s1112/`).
+    stu15 and stu16 were lost to the talker's dialogue: see the `tc2.sh` note below.
 - **The switchblade's grip (item 1).** The user: "needs to move down (too close to the blade)". Their adjust-mode grip in
   `NGVR-Weapons.ini` (`fallout4.esm|0fdc81`, pitch -93.44, yaw 3.01, no offset) points the blade along the controller's forward
   (0, -0.06, -1.0); the knife now sits 2.5 cm further along it, `0.0000,-0.0015,-0.0250` (right, up, back), so the hand is that
@@ -1494,6 +1516,15 @@ written unconditionally).
   their stills. Also learnt: RA's pitch isn't the beam's; RA pitch 40 puts the beam about 25 degrees down. Next: place a Wall with
   `gms.sh`'s menu steps, drop the copy the game then holds (the pad's B or the keyboard's Tab; right B is the user's Pipboy action,
   which the workshop doesn't take), and point back at the placed one, with `sPointer=head` as the control.
+  - whp1 (`shots/work/whp.sh`) did it the user's way at 12:57 to 12:58, by the quick menu: a Wall placed at 19 s, Leave workshop,
+    Enter workshop, the menu closed. The outline works on what's held: green on the new Wall at 18 s, red while the copy overlaps
+    the placed one (22 s) and from 26 to 31 s (measured, stills). But the game was holding the placed Wall straight after Enter
+    workshop (the log's "the item at" its spot, then lifted with the beam at 30 s), and two walls show at 31 s, so the trigger pulls
+    on Leave and Enter look to have reached the game as A: the first placing the held copy, the second taking the placed one up
+    (inferred from the stills and log, no "placed" line for a second wall). NGVR's pad is blocked while its menu is open
+    (`Hands.cpp`'s `g_blockPad`, `Input.cpp`'s `blocked`), so how isn't known. Also: `Input.cpp`'s "workshop mode: the trigger
+    presses A" line is written before that block is applied, so in the user's log it doesn't prove A reached the game; the user's
+    Cancel at 12:58:05.7 logged it with the beam on the Floor. Pointing at a placed piece with nothing held is still untried.
 - **The console on a strip of its own (item 25, `[UI] bConsoleSmallPanel`, off in the repo, on in the user's INI).** The user agreed
   to a smaller console panel with the world live round it. With `bConsoleFromScreen` on and the console the only menu up that needs
   the panel (`ui::OnlyConsoleNeedsPanel`), the panel is `sConsoleRegion`'s part alone, where it is on the whole panel: its backdrop,
@@ -1507,7 +1538,10 @@ written unconditionally).
   the body's hidden, and the stills at 33 and 34 s are first person, but from inside the armor's shell, which fills the view for those
   3 s. Not put in the user's INI: their call.
 - **`shots/work/tc.sh` puts its head turns before `INPUT`,** and fake input applies in string order, so blk1 to blk3 pressed the
-  draw and the trigger in one frame at 12 s and never drew the knife. `shots/work/tc2.sh` sorts the whole string.
+  draw and the trigger in one frame at 12 s and never drew the knife. `shots/work/tc2.sh` sorts the whole string. Timed
+  commands run in string order too (`Debug.cpp` walks `sTimedCommands`), and `tc2.sh` put its own 4 to 5 s commands ahead of
+  `TIMED`, so `stu2.sh`'s 0.2 s talker disable ran at 5 s; in stu15 and stu16 the talker had already spoken at 4.3 s and no stab
+  happened. `tc2.sh` sorts the timed commands by time now; stu17 logged the disable at 0.3 s.
 - **Parked by the user:** 8 (1c, "good enough now"), 12, 16 (pull from the palm), the power armor exit controls. Unanswered: 22, 28,
   30.
 
