@@ -820,6 +820,7 @@ namespace ngvr
         float       dumpAfterSeconds = 0;   // the same dump, this many seconds after a game loaded
         bool        dumpTargets = false;   // also dump every large render target after Imagespace at that frame
         bool        dumpDepth = false;     // also each eye's colour before the HUD, its depth and its camera, for tools/warpeye.py
+        bool        powerArmorExitOffHand = false;   // [Input] bPowerArmorExitOffHand: in power armor the off hand's lower button is Activate
         int         logHistory = 0;        // [Debug] iLogHistory: earlier logs kept, NGVR.1.log the last (read at the start only)
         bool        markBackBuffer = false; // clear the back buffer to magenta after each Present (for the dumps)
         bool        fakeHeadset = false;   // no runtime: a fixed pose, for unattended runs

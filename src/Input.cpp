@@ -159,6 +159,30 @@ namespace ngvr
             }
             // [Workshop] bOffHandBack: in workshop mode the off hand's upper face button is the workshop's (below), not its control's.
             const bool offBack = s.workshopOffHandBack && workshop::InMode();
+            // [Input] bPowerArmorExitOffHand: in power armor, in play, the off hand's lower face button is Activate, whose hold gets you out,
+            // held through the control mapped to Activate (or the pad's A, if none is), and not its own control. In a menu it stays its own:
+            // in the armor's Pip-Boy it's the map's world/local switch.
+            // A press keeps the part it went down with until it's let go: the armor's flag clears as the way out begins, with the hold
+            // still on, and letting go of Activate there and pressing the button's own control instead got the player back in (pex1).
+            const bool armorExit = s.powerArmorExitOffHand && actions::InPlay() && RE::PowerArmor::PlayerInPowerArmor();
+            static bool s_offADown = false, s_offAsActivate = false;
+            const bool offADown = (a_f.hand[off].buttons & kA) != 0;
+            if (offADown && !s_offADown) s_offAsActivate = armorExit;
+            if (!offADown) s_offAsActivate = false;
+            s_offADown = offADown;
+            const bool offActivates = s_offAsActivate;
+            int activateSlot = -1;
+            if (offActivates)
+                for (int j = 0; j < 12 && activateSlot < 0; ++j)
+                    if (_stricmp(s.map[j].c_str(), "Activate") == 0) activateSlot = j;
+            if (static bool s_said = false; armorExit != s_said) {
+                s_said = armorExit;
+                REX::INFO("input: {}", armorExit ? "in power armor, in play: the off hand's lower button is Activate, until it's let go ([Input] bPowerArmorExitOffHand)" : "out of power armor or play: the off hand's lower button as mapped, from its next press");
+            }
+            if (static bool s_said = false; offActivates != s_said) {
+                s_said = offActivates;
+                REX::INFO("input: the off hand's lower button {}", offActivates ? std::format("down in power armor: Activate, through {}", activateSlot >= 0 ? std::format("control {}", activateSlot) : std::string("the pad's A")) : "let go");
+            }
             static bool s_triggerWas = false, s_triggerTaps = false;
             static auto s_tapUntil = std::chrono::steady_clock::time_point{};
             if (acceptHand < 0) s_triggerWas = s_triggerTaps = false;   // a pull let go outside workshop mode isn't still under way in it
@@ -177,6 +201,8 @@ namespace ngvr
                 if (hand == s.gunHand && c.bit == kGrip && s_thumbGrip) held = false;   // [Reload] bHammerFlick: the hammer's
                 if (gripWorks && c.bit == kGrip && hand == pointing) held = false;   // [Workshop] bGripMoveStick's
                 if (offBack && c.bit == kB && hand == off) held = false;   // [Workshop] bOffHandBack's
+                if (offActivates && c.bit == kA && hand == off) held = false;   // [Input] bPowerArmorExitOffHand's: Activate's, below
+                if (i == activateSlot && offActivates) held = true;
                 const bool accepts = c.bit == kTrigger && hand == acceptHand;
                 const auto bit = accepts ? std::uint32_t{ kBtnA } : PadFor(s.map[i], i);
                 if (bit == 0x20000 && swungNoTrigger) held = false;
@@ -199,6 +225,7 @@ namespace ngvr
                 actions::Hold(i, take && held && !blocked);
                 if (held && !take) press(bit);
             }
+            if (offActivates && activateSlot < 0) press(kBtnA);   // bPowerArmorExitOffHand with nothing mapped to Activate: the pad's
             // [Workshop] bOffGripRaises: in the game's move mode the other hand's grip is the pad's LB, which makes the left stick raise and
             // lower what's held (WorkshopMenu's stick handler, re/text.asm 0x140b2deee: +0x41B, set while LShoulder is held).
             bool raising = false;

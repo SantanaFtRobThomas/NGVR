@@ -1071,6 +1071,7 @@ namespace ngvr
             s.fakeRightStickX = r.getFloat("Debug", "fFakeRightStickX", s.fakeRightStickX);
             s.fakeRightStickY = r.getFloat("Debug", "fFakeRightStickY", s.fakeRightStickY);
             s.fakeLeftButtons = r.getInt("Debug", "iFakeLeftButtons", s.fakeLeftButtons);
+            s.powerArmorExitOffHand = r.getBool("Input", "bPowerArmorExitOffHand", s.powerArmorExitOffHand);
             s.logHistory = std::clamp(r.getInt("Debug", "iLogHistory", s.logHistory), 0, 20);
             s.fakeRightButtons = r.getInt("Debug", "iFakeRightButtons", s.fakeRightButtons);
             s.fakeInput = r.getString("Debug", "sFakeInput", s.fakeInput);

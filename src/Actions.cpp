@@ -52,6 +52,7 @@ namespace ngvr::actions
         // an action, when it doesn't.
         std::array<std::atomic<bool>, kSlots>          g_down{};
         std::array<std::atomic<bool>, kSlots>          g_takes{};
+        std::atomic<bool>                              g_inPlay{ false };   // the game's gameplay context on top, as of the last Build
         std::array<std::atomic<std::uint32_t>, kSlots> g_fallback{};
         std::array<std::atomic<bool>, kSlots>          g_melee{};
 
@@ -202,7 +203,9 @@ namespace ngvr::actions
             g_batchCount = 0;
             const auto& s = GetSettings();
             if (s.logInputEvents) LogMap();
-            const bool sending = s.sendActions && InGameplay();
+            const bool play = InGameplay();
+            g_inPlay = play;
+            const bool sending = s.sendActions && play;
             const double now = Now();
             // For tests: the player's weapon out or away, which a held ReadyWeapon changes.
             if (s.logInputEvents) {
@@ -362,6 +365,7 @@ namespace ngvr::actions
     }
 
     bool Takes(int a_slot) { return a_slot >= 0 && a_slot < kSlots && g_takes[a_slot].load(); }
+    bool InPlay() { return g_inPlay.load(); }
 
     std::uint32_t PadFallback(int a_slot) { return a_slot >= 0 && a_slot < kSlots ? g_fallback[a_slot].load() : 0; }
     bool          IsMelee(int a_slot) { return a_slot >= 0 && a_slot < kSlots && g_melee[a_slot].load(); }
