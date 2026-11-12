@@ -412,6 +412,7 @@ namespace ngvr
         float       vatsGunPickRadius = 64.0f;    // [VATS] fGunPickRadius: a target's bound at most this round its middle, in units
         float       vatsGunPickEvery = 0.1f;      // [VATS] fGunPickEverySeconds: how often it looks (FO4VR's fVATSTargetUpdateSec 0.1)
         float       vatsGunPickDelay = 0.25f;     // [VATS] fGunPickChangeSeconds: on another this long to change (FO4VR's fVATSTargetChangeDelay 0.25)
+        bool        vatsLeaveView = false;        // [VATS] bLeaveView: VATS's own camera doesn't turn or zoom the view toward the target
         bool        vatsLog = false;              // [VATS] bLog: what NGVR changes in VATS, as it changes it
         bool        throwEnabled = false;         // [Throw] bEnabled: the equipped throwable by hand: behind the back, the pin, the swing
         float       throwStrength = 1.0f;         // [Throw] fStrength: the hand's speed times this

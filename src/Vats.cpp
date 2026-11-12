@@ -198,12 +198,14 @@ namespace ngvr::vats
     namespace
     {
         void InstallGunPick();
+        void InstallLeaveView();
     }
 
     void Install()
     {
         const auto& s = GetSettings();
         InstallGunPick();
+        InstallLeaveView();
         if (s.vatsShotAPMult <= 0 && !s.vatsLog) return;
         if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) {
             REX::WARN("vats: VATSMenu's weapon-fired sink is only known for 1.11.240; [VATS] fShotAPMult does nothing");
@@ -337,6 +339,28 @@ namespace ngvr::vats
         {
             const auto at = REL::ID{ a_id }.address() + a_at;
             return BytesAre(at, { a_op }) && RipTarget(at, 1, 5) == REL::ID{ a_to }.address();
+        }
+
+        // [VATS] bLeaveView. VATS's per-frame update (ID 2224723, in VATSMenu's vtable at 0x1425418e0, on the UI's job thread) calls its
+        // camera's update (ID 2214907) with the menu object's +0x120 unless the free camera is on. That function, once its camera node
+        // (+0x90) is set and +0xa0 isn't 0, writes the node's turn and place, updates it, writes PlayerCamera +0x168, makes the world
+        // camera's frustum from that field of view (ID 2317601 at +0x303, through NiCamera::SetViewFrustum), and calls 0x142183870 with
+        // it. vez3 and vez4 caught those frustum writes on job threads 528 to 548, about once a frame, the left eye's render racing them.
+        // The guard's branch (+0x277, je to +0x320, the step's end) becomes a jmp: the function goes on as if the flag were 0.
+        void InstallLeaveView()
+        {
+            if (!GetSettings().vatsLeaveView) return;
+            if (!Known()) return;
+            const auto step = REL::ID{ 2214907 }.address();
+            const bool ok = BytesAre(step + 0x270, { 0x40, 0x38, 0xBB, 0xA0, 0x00, 0x00, 0x00, 0x0F, 0x84, 0xA3, 0x00, 0x00, 0x00 }) &&
+                            CallsTo(2214907, 0x303, 2317601);
+            if (!ok) {
+                REX::WARN("vats: VATS's camera step (ID 2214907) isn't as expected; [VATS] bLeaveView does nothing");
+                return;
+            }
+            const std::uint8_t jump[]{ 0xE9, 0xA4, 0x00, 0x00, 0x00, 0x90 };   // jmp +0x320, nop
+            const bool written = REL::WriteSafe(step + 0x277, jump, sizeof jump);
+            REX::INFO("vats: VATS's camera leaves the view alone (bLeaveView): {}", written ? "the step that moves it is skipped" : "FAILED to write");
         }
 
         void InstallGunPick()

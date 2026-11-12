@@ -1809,6 +1809,45 @@ namespace ngvr
         // first-person camera is turned as the world camera is (DrawWorld::Move1stPersonToOrigin), and its frustum is the same.
         scope::EyeCamera g_eyeCamera[2];
         bool             g_eyeCameraKept[2]{};
+        // [VATS] bLog: whether anything rewrote the world camera's frustum while an eye was being drawn. In VATS the flat game's own
+        // camera did, from the menu's job thread, so the left eye alone came out zoomed toward the target (vez0 to vez4, until [VATS]
+        // bLeaveView). Counted each frame in VATS, logged once a second.
+        struct EyeCameraCheck
+        {
+            bool          on = false;
+            RE::NiFrustum placed[2]{};
+            int           frames = 0, changed[2]{};
+            std::chrono::steady_clock::time_point since{};
+        } g_eyeCameraCheck;
+        void EyeCameraPlaced(int a_eye)
+        {
+            auto& c = g_eyeCameraCheck;
+            if (a_eye == 0) {
+                static const RE::BSFixedString kVats{ "VATSMenu" };
+                auto* const ui = RE::UI::GetSingleton();
+                c.on = GetSettings().vatsLog && ui && ui->GetMenuOpen(kVats);
+            }
+            if (!c.on) return;
+            if (auto* const nicam = RE::Main::WorldRootCamera()) c.placed[a_eye] = nicam->viewFrustum;
+        }
+        void EyeCameraDrawn(int a_eye)
+        {
+            auto& c = g_eyeCameraCheck;
+            auto* const nicam = c.on ? RE::Main::WorldRootCamera() : nullptr;
+            if (!nicam) return;
+            const auto& p = c.placed[a_eye];
+            const auto& f = nicam->viewFrustum;
+            if (f.left != p.left || f.right != p.right || f.top != p.top || f.bottom != p.bottom) ++c.changed[a_eye];
+            if (a_eye != 1) return;
+            ++c.frames;
+            const auto now = std::chrono::steady_clock::now();
+            if (c.since == std::chrono::steady_clock::time_point{}) c.since = now;
+            if (now - c.since < std::chrono::seconds(1)) return;
+            REX::INFO("vats: the world camera's frustum changed during the left eye's render in {} of {} frames, the right eye's in {}", c.changed[0], c.frames, c.changed[1]);
+            c.frames = c.changed[0] = c.changed[1] = 0;
+            c.since = now;
+        }
+
         void KeepEyeCamera(int a_eye)
         {
             auto* const nicam = RE::Main::WorldRootCamera();
@@ -2000,6 +2039,7 @@ namespace ngvr
             vats::BeforeEyes();
             ApplyEye(0);
             KeepEyeCamera(0);
+            EyeCameraPlaced(0);
             if (useDlss) SetEyeJitter(0, eyeW, eyeH);
             g_shareSunShadows = s.sunShadowsOnce;
             std::ranges::fill(g_sunMap.saved, false);
@@ -2035,6 +2075,7 @@ namespace ngvr
             (*g_renderHook)();
             if (dynRtm && s.dynamicResTestMode == 1) dynRtm->SetDynamicResolutionState(dynW, dynH, dynOn);
             TraceLightFlag("after", "the left eye's render");
+            EyeCameraDrawn(0);
             if (pt.left > 0)
                 if (auto* const hand = GunHandNode()) pt.afterLeft = hand->world.translate;
             gputimer::Stamp(gputimer::kWorldL);
@@ -2080,6 +2121,7 @@ namespace ngvr
             g_stageEyeDraws = g_drawCalls;
             ApplyEye(1);
             KeepEyeCamera(1);
+            EyeCameraPlaced(1);
             const auto tBegin = std::chrono::steady_clock::now();
             if (s.beginSecondEye) RE::DrawWorld::Begin();   // the game's per-frame setup, which its caller ran once before the first eye
             g_secondBeginMs = Ms(tBegin, std::chrono::steady_clock::now());
@@ -2101,6 +2143,7 @@ namespace ngvr
             TraceLightFlag("before", "the right eye's render");
             (*g_renderHook)();
             TraceLightFlag("after", "the right eye's render");
+            EyeCameraDrawn(1);
             if (pt.left > 0) {
                 --pt.left;
                 const auto apart = [](const RE::NiPoint3& a, const RE::NiPoint3& b) { return std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z)); };
