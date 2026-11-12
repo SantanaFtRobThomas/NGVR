@@ -1959,8 +1959,10 @@ The user, 2026-11-13, of the Automatron workbench (`dlr2` to `dlr7`): "the instr
 | `mtr2`, `mtr9` | on, the hand HUD on | the same | whole | measured |
 | `mtv0`, `mtv2` | off, on | the HUD alone, no menu | the same within 1 of 255 in colour and alpha | measured |
 | `mtc2` | on | a container (Sturges's inventory) | both lists, the pistol and the bar shown | measured |
+| `mtp1` | on | the Pip-Boy (R2 held) | STAT page whole, its tabs, Vault Boy and bars; 2 turns kept a frame | measured |
+| `mtp2` | on | the pause menu (L3 and R2) | the list whole in its frame | measured |
 
-Cost: one full-layer draw and one clear a turn after the first, and one copy at Present. Not measured on the headset. Not checked: the Pip-Boy, the pause menu, barter, dialogue with it on.
+Cost: one full-layer draw and one clear a turn after the first, and one copy at Present. Not measured on the headset. Not checked: barter or dialogue with it on.
 
 In the user's INI since 2026-11-13: `bMenuTurns=1`.
 
@@ -1985,8 +1987,13 @@ The user, 2026-11-13: "VATS should work like F4VR". In FO4VR the trigger fires t
 | `vaf0` | off | VATS opened by the left grip, a raider ahead, the trigger | an attack queued (commands 0 to 1), no shot | measured |
 | `vaf1`, `vaf2` | on | the same, the menu object's offset read off the menu itself | no layer found: the fix is the +0xe8 step | measured |
 | `vaf3` | on | the same | the layer 0x80a to 0x84a, "aim: shot 1" as the trigger was pulled, ammo 203 to 202, no command queued, slow time unchanged | measured |
+| `vsh0`, `vsh1` | `bShowHands` off, on | the same, the hands at the controllers' rest | the first person's root culled at Present in both; on, never culled when it was checked after the camera's update | measured |
+| `vsh2` | `bShowHands` on, drawn again before the eyes too | the hands in view | the root drawn in every still from the opening; the hands and the rifle in VATS; the shot fired, ammo 204 to 203; AP 70 throughout | measured |
+| `vsh3` | `bShowHands` off | the same | culled, no hands or gun | measured |
 
-Still to do for "like F4VR": the hands and gun drawn in VATS (`bShowHands`, built, unproven), AP per shot, VATS closing at 0 AP, the target picked by the gun, no movement, the zoom.
+**The hands in VATS** (`[VATS] bShowHands`, off in the repo, f63e9ec). The flat game culls the first person's root while VATSMenu is up, later in the frame than NGVR's update after the camera, so the root is drawn again there and once more just before the first eye is drawn.
+
+Still to do for "like F4VR": AP per shot, VATS closing at 0 AP, the target picked by the gun, no movement, the zoom. What FO4VR has, read from Fallout4VR.exe 1.2.72 (`../fo4-vr-plus/re`): `VatsMenuObj`'s `BSTEventSink<WeaponFiredEvent>` (0x140beeef0) takes the shot's AP cost (the weapon's `attackActionPointCost` through the game's action cost, 0x1406874c0), divides it by the shots of a VATS attack for an automatic (`uVATSNumAutoShots` 3, `uVATSNumLongBurstShots` 10 with `VATSLongBurstKeyword`, `uVATSNumAutoMeleeHits` 7 for melee: 0x141068470), applies the perk entry point `kModVATSAttackAP` (0x4f), and damages the player's AP by that times `fVATSFireWeaponActionPointsMultiplier:VATS` (0.75). The flat game's own sink (ID 2224754, 0x140b1ac80) only takes `fVATSAPCostWeaponThrown` for a grenade or mine. Its action-cost function is ID 2209661 (0x1406f7900), the same code as FO4VR's. FO4VR's other VR VATS settings: `fVATSShapeLength:VATS` 5000, `fVATSShapeRadius:VATS` 0.1 (the pick along the gun, inferred from the names), `fVATSWaitWeaponSightedRelease:VATS` 0.5, `bEnableVatsWithScopes:VRInput` 0.
 
 ### MCM tab in NGVR's settings menu (`Mcm.cpp`, `McmLogic.h`, `Menu.cpp`, `[Menu] bMcm`)
 
@@ -4152,6 +4159,42 @@ Two things the first runs found. A living body's capsule is on its root, `skelet
 | stb7 | repo, `bHandsAtView=1`, `fStabReturnSeconds=0` | pulled out at 3 m/s | three blows stopped in the 22 ms after it came out ("no blow on ...: the blade's coming out of them"), then clear; health 14.5, one blow | measured |
 
 Not proven: how it looks in the headset (the stills at 14 s show the hand on the hilt at the body, the blade hidden in it); the pulses; a sword's longer blade; a match by keyword (the Knife matched by its id); a death or a ragdoll with the blade in; creatures; two hands on the hilt (`bTwoHandMelee`).
+
+### Throwing by hand (`Throw.cpp`, `ThrowLogic.h`, `[Throw]`, off in the repo)
+
+The user, 2026-11-13: "throwables. The equipped throwable should be summoned into the hand by reaching the on-hand behind the back and holding grab. The offhand should then pull the pin which starts the cooking. If the grab is released before the pin is pulled, then it is returned to inventory".
+
+**The steps** (`ThrowLogic.h`, tested in `tests/ThrowTests.cpp`). Idle: a press of the gun hand's grip while that hand is behind the back (`sBack`: no further forward than 8 cm behind the eyes, 15 to 100 cm below them, within 50 cm to either side, in the headset's own axes) with a grenade or mine equipped and one in the inventory brings it into the hand (Held). The gun is put out of sight (`bHideWeapon`) and the hand's fingers close round the grenade (`bFingersClose`, as `[Grab] bFingersClose` does, on the sphere of the model's bounds). The other hand's grip pressed within `fPinReachCm` of it, measured from that hand's palm (`[Grab] fPalmUnits`), takes the pin (Pinning); pulled `fPinPullCm` further off, the pin's out and the fuse burns (Armed). Let go of the gun hand's grip while Held or Pinning: it goes back, nothing taken. Armed and let go: thrown, at the fastest of the last 8 frames' hand speed (`fStrength`, eased from a tenth at rest to whole at `fFullSpeed`; a frame past `fMaxSpeed` is skipped as a glitch; slower than `fMinSpeed` is dropped at the hand). Held past its fuse, it goes off in the hand. A tap in each hand at each step and a tick as it burns, faster in its last second (`bHaptics`). The throw's speed, cooking budget, fuse and ticks come from the user's FNV mod (nvvr-hands `ThrowLogic.h`, its post-fork code).
+
+**The grips.** Each grip is ours from its press to its let-go, or not at all, so the game never sees half a press: the gun hand's while behind the back with one to take (claimed ahead of the press, as Input reads the grips first) or holding one; the other hand's within reach of the pin or holding it. RB's bash and the game's own grenade throw never see those presses. Melee and stabbing are off while one's in the hand, and so are the reload and the two-handed hold.
+
+**The throw is the game's.** `TESObjectWEAP::Fire` (ID 2198960) with the equipped throwable's instance, the player and its equip index, as its throw animation would. Hands.cpp's launch-preparation hook hands the launch to `throwing::TakeLaunch`: the origin is the throwable in the hand and the angles the swing's. A hook on the call that makes the projectile (+0x6e6, to ID 2236958, the call and its target checked before hooking) checks the projectile is the throwable's, from the player, and sets its velocity and speed multiplier and, cooked, its fuse. The game takes one from the inventory itself, or one is taken here if it didn't. A fault inside the fire turns throwing by hand off till the game restarts and logs the code and address.
+
+**What the game does with a throw** (`[Debug] sTestThrow`: the equipped throwable thrown from the gun hand along the head's heading, no buttons; the flight logged from 0.1 to 5 s out). The frag grenade is 0EEBED; 0E56C2 is the Fragmentation Mine.
+
+| Run | What | Result | Measured or inferred |
+|---|---|---|---|
+| `thr1` | the mine, 10 m/s 30 degrees up, god mode | launched (form type 68), from the hand, along the swing's heading; its velocity reset by the game to 400 u/s along the same way (its projectile's speed, inferred: not logged then); god mode kept the count, so one was taken here (5 to 4) | measured |
+| `thr2` | the grenade, 15 m/s 20 degrees up | the game's fire took one itself (5 to 4); no fuse at the launch, 2.41 s left 0.11 s out of its 2.5, gone at 2.5 s; its projectile's speed 1400 u/s, gravity 0.5 | measured |
+| `thr3` | the same, cooked 2 s | the fuse set at the launch was overwritten: it still burnt 2.5 s. Now the cooking comes off on the first frame the game has set the fuse | measured |
+| `thr4` | the game's own speed (`bSetVelocity=0`) | 8.7 m out; the flight about 0.6 across and 0.75 up of the projectile's velocity: a grenade flies as its Havok body | measured |
+| `thr8` | the body's velocity set on its first frame | going the 1050 u/s asked at 0.01 s, then down to 870 at 0.1 s and 379 at 0.5 s: heavy air drag; landed 6.5 m out | measured |
+| `thr9` | `bKeepSpeed=1`: the drag taken back each frame till it hits something | 14.1 m/s across held; up 297, 25 and -315 u/s at 0.1, 0.5 and 1 s against 290, 16 and -328 for a drag-free arc; "it hit something" at 1.22 s, 17 m out; rolled to 20.2 m | measured |
+| `thr7` | cooked 2 of its 2.5 s | "its fuse set 0.01 s out: 2.50 s ... 0.50 s left"; gone at 0.52 s, in the air 6.8 m out | measured |
+
+
+By hand, with fake controllers (the right hand behind the back and its grip, then in front with the left beside it):
+
+| Run | What | Result | Measured or inferred |
+|---|---|---|---|
+| `thr5` | summon, the pin, a swing | "taken from behind the back (5 left)", the gun out of sight; the pin not taken: "the off-hand's grab 172326.0 cm from it". The grenade's own world place was used, and the first person's tree is drawn in a space of its own near its origin. Now the hand's game-world place with the grenade's place on the bone | measured |
+| `thr6` | summon, let go | "let go with the pin in: put back" | measured |
+| `thr10` | thr5 again after the fix, the hands in view, `fPinReachCm` 12 | the grenade drawn in the right hand with the fingers closed round it (radius 5 units, its middle 5.9 units out on the bone); "the off-hand has the pin (5.4 cm)"; "the pin's out: cooking"; thrown, the fuse 1.61 s left after 0.89 cooked, gone at 1.64 s. Thrown at 0.3 m/s: the test let go 80 ms after its swing stopped, past the 8 frames the speed is taken from | measured |
+| `thr11` | thr10 with the grip let go at the swing's end | thrown at 4.8 m/s (the swing about 5 m/s), 338 u/s set on its body; cooked 0.81 s, 1.69 s left; hit the ground 0.82 s out, rolled to 3.5 m, gone at 1.71 s | measured |
+
+**Where the grenade is.** The copy hangs on the hand bone, but the first person's tree is drawn in a space of its own near its origin (the flipbook's `skeleton.nif` at (0 0 27)), so its own world place isn't the game world's (`thr5`: 1723 m off). The pin's reach and the throw's origin use the hand's game-world place (`hands::WorldHand`) with the grenade's place on the bone.
+
+Not checked: a mine (thrown as a grenade is, inferred, `thr1` launched one from the hand); a left-handed player; the throw with the headset on, where a real swing is faster than the harness's.
 
 ### What you activate
 
