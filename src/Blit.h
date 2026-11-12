@@ -90,4 +90,7 @@ namespace ngvr::blit
     // brightness, and black at 1 - a_shade where it doesn't: the flat screen against the world before its UI leaves the UI and the
     // shade a backdrop put over the world (the console's halves it). a_rect and a_srcRect as for Draw.
     bool DrawToldApart(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_ref, float a_shade, ID3D11Texture2D* a_dst, const float* a_rect = nullptr, const float* a_srcRect = nullptr);
+    // a_src, whose colour already carries its alpha, over a_dst the same way, the whole of each ([UI] bMenuTurns: the menus' layer, where
+    // the HUD's glow is colour with no alpha).
+    bool DrawPremultipliedOver(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst);
 }

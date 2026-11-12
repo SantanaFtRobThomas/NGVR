@@ -824,6 +824,7 @@ namespace ngvr
             s.consoleSmallPanel = r.getBool("UI", "bConsoleSmallPanel", s.consoleSmallPanel);
             floatsInto(r.getString("Scope", "sNightVisionLook", "0,2.5,1.1,0.8,0.3,1,0.3"), s.scopeNightVisionLook, 7);
             s.freshLayers = r.getBool("UI", "bFreshLayers", s.freshLayers);
+            s.menuTurns = r.getBool("UI", "bMenuTurns", s.menuTurns);
             s.noMenuBlur = r.getBool("UI", "bNoMenuBlur", s.noMenuBlur);
             s.hideCrosshair = r.getBool("UI", "bHideCrosshair", s.hideCrosshair);
             s.skipFeaturedItems = r.getBool("UI", "bSkipFeaturedItems", s.skipFeaturedItems);

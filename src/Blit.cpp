@@ -436,6 +436,12 @@ float4 PSMain(VSOut i) : SV_Target
         return Run(a_ctx, j);
     }
 
+    bool DrawPremultipliedOver(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst)
+    {
+        Job j; j.src = a_src; j.dst = a_dst; j.blend = true; j.premultiplied = true;
+        return Run(a_ctx, j);
+    }
+
     bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, bool a_srgbEncode, const float* a_rect, bool a_clear, bool a_blend, const float* a_srcRect)
     {
         Job j; j.src = a_src; j.dst = a_dst; j.srgb = a_srgbEncode; j.rect = a_rect; j.clear = a_clear; j.blend = a_blend; j.srcRect = a_srcRect;

@@ -76,6 +76,13 @@ namespace ngvr
         int  g_uiBindSlot = -2;          // [Debug] bTraceUiBinds: the render target slot the first bound view is (-1: not a game target)
         void TraceUiDraw(ID3D11DeviceContext* a_ctx, UINT a_count);
         bool g_layersDumpNow = false;    // this Present dumped the eyes: CarryUiLayers dumps the UI layers too, before it clears them
+        // [UI] bMenuTurns: the menus' turns laid over each other since the last Present, in the layer's own format; a turn whose glow went
+        // back into the layer, so its picture there is whole; this frame's turns kept so far.
+        ID3D11Texture2D* g_turnsTex = nullptr;
+        bool g_turnEnded = false;
+        int  g_turnsKept = 0;
+        void InstallOmSetHook();
+        void ClearTurns(ID3D11DeviceContext* a_ctx);
         void UiBindTrace(bool a_on);
         ID3D11Texture2D* g_world = nullptr;   // the back buffer right after DrawWorld::Render_PreUI, before the UI
         bool             g_worldValid = false;
@@ -721,6 +728,75 @@ namespace ngvr
                 REX::INFO("stereo: the console from the flat screen ({}x{}) over the menus' layer ({}x{}){}, [UI] bConsoleFromScreen{}", fd.Width, fd.Height, ld.Width, ld.Height,
                     drawn ? "" : ": not drawn", toldApart ? "; only what differs from the world before the UI, [UI] bConsoleNoWorld" : "");
             }
+        }
+
+        // [UI] bMenuTurns: the menus' layer, a_tex, as a menu's turn left it, laid over the turns before it, then blanked for the next.
+        // Each turn starts by blanking its own rectangles there; nothing else of the game reads the layer once that turn has gone to the
+        // flat screen.
+        void KeepTurn(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_tex, ID3D11RenderTargetView* a_rtv)
+        {
+            D3D11_TEXTURE2D_DESC td{}, kd{};
+            a_tex->GetDesc(&td);
+            if (g_turnsTex) { g_turnsTex->GetDesc(&kd); if (kd.Width != td.Width || kd.Height != td.Height || kd.Format != td.Format) { g_turnsTex->Release(); g_turnsTex = nullptr; } }
+            if (!g_turnsTex) {
+                g_turnsTex = CloneLike(a_tex, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET, D3D11_USAGE_DEFAULT, 0);
+                ClearTurns(a_ctx);
+            }
+            // The layer's colour already carries its alpha: Scaleform blends onto a cleared rectangle, and the HUD's glow is colour with
+            // none (mtv1: kept as straight alpha, the compass lost its glow).
+            if (!g_turnsTex || !blit::DrawPremultipliedOver(a_ctx, a_tex, g_turnsTex)) return;
+            const float none[4]{};
+            a_ctx->ClearRenderTargetView(a_rtv, none);
+            ++g_turnsKept;
+        }
+        // At each OMSetRenderTargets, before the game's: the menus' layer bound without a depth target is a turn's glow going back in, after
+        // which its picture is whole; bound with one, the next turn starts.
+        void MenuTurnBind(ID3D11DeviceContext* a_ctx, UINT a_count, ID3D11RenderTargetView* const* a_rtvs, ID3D11DepthStencilView* a_dsv)
+        {
+            static bool s_inside = false;   // the blit binds its own targets
+            if (s_inside || !a_count || !a_rtvs || !a_rtvs[0]) return;
+            const auto& s = GetSettings();
+            auto* rd = RE::BSGraphics::GetRendererData();
+            if (!rd || s.menuLayer < 0 || s.menuLayer >= 101) return;
+            auto* rtv = reinterpret_cast<ID3D11RenderTargetView*>(rd->renderTargets[s.menuLayer].rtView);
+            auto* tex = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[s.menuLayer].texture);
+            if (!rtv || !tex || a_rtvs[0] != rtv) return;
+            if (!a_dsv) { g_turnEnded = true; return; }
+            if (!g_turnEnded) return;
+            g_turnEnded = false;
+            s_inside = true;
+            KeepTurn(a_ctx, tex, rtv);
+            s_inside = false;
+        }
+
+        void ClearTurns(ID3D11DeviceContext* a_ctx)
+        {
+            ID3D11RenderTargetView* rtv = nullptr;
+            if (!g_turnsTex || !g_device || FAILED(g_device->CreateRenderTargetView(g_turnsTex, nullptr, &rtv))) return;
+            const float none[4]{};
+            a_ctx->ClearRenderTargetView(rtv, none);
+            rtv->Release();
+        }
+        // [UI] bMenuTurns, first thing at Present, before anything reads the menus' layer: with menus kept from this frame's earlier turns,
+        // the last turn over them, and all of them copied back into the layer as they are. The next frame's turns start from nothing.
+        void FinishTurns()
+        {
+            const auto& s = GetSettings();
+            auto* rd = RE::BSGraphics::GetRendererData();
+            const int kept = g_turnsKept;
+            g_turnsKept = 0;
+            g_turnEnded = false;
+            if (!s.menuTurns || !s.freshLayers || kept <= 0 || !g_turnsTex || !rd || !g_context || !g_device || s.menuLayer < 0 || s.menuLayer >= 101) return;
+            auto* rtv = reinterpret_cast<ID3D11RenderTargetView*>(rd->renderTargets[s.menuLayer].rtView);
+            auto* tex = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[s.menuLayer].texture);
+            if (!rtv || !tex) return;
+            KeepTurn(g_context, tex, rtv);
+            const bool done = g_turnsKept > 0;   // the last turn kept too
+            if (done) g_context->CopyResource(tex, g_turnsTex);
+            ClearTurns(g_context);
+            g_turnsKept = 0;
+            static int s_said = 0;
+            if (s_said < 5) { ++s_said; REX::INFO("stereo: [UI] bMenuTurns: {} menu turns kept this frame, laid over each other in the menus' layer{}", kept + 1, done ? "" : ": FAILED"); }
         }
 
         void CarryUiLayers()
@@ -2380,6 +2456,7 @@ namespace ngvr
         {
             ++g_frames;
             DebugFrame();
+            FinishTurns();
             if (static std::uint64_t s_worldAtPresent = 0; g_worldFrames != s_worldAtPresent) { s_worldAtPresent = g_worldFrames; g_presentsWithoutWorld = 0; }
             else ++g_presentsWithoutWorld;
             g_shown[0] = g_shown[1] = nullptr;   // set again by this present's submit
@@ -3036,6 +3113,7 @@ namespace ngvr
                         ++s_dumps;
                     }
             }
+            if (const auto& s = GetSettings(); s.menuTurns && s.freshLayers) MenuTurnBind(a_ctx, a_count, a_rtvs, a_dsv);
             g_omSetOld(a_ctx, a_count, a_rtvs, a_dsv);
         }
         // [Debug] bTraceUiBinds: each draw into the UI's layers (17, 18), or a target that isn't the game's (-1: the back buffer, or
@@ -3347,6 +3425,11 @@ namespace ngvr
         void InstallUiBindTrace()
         {
             InstallDrawHooks();
+            InstallOmSetHook();
+        }
+        void InstallOmSetHook()
+        {
+            if (g_omSetOld) return;
             auto** vtable = *reinterpret_cast<void***>(g_context);
             std::uint32_t oldProtect = 0;
             if (!REX::W32::VirtualProtect(&vtable[33], sizeof(void*), 0x04 /*PAGE_READWRITE*/, &oldProtect)) return;
@@ -3527,6 +3610,7 @@ namespace ngvr
         if (GetSettings().traceTaa) InstallTaaTrace();
         if (GetSettings().traceStages) InstallStageTrace();
         if (GetSettings().traceUiBinds) InstallUiBindTrace();
+        if (GetSettings().menuTurns && GetSettings().freshLayers) InstallOmSetHook();
         if (GetSettings().traceGpu) gputimer::Init(g_device, g_context);
         if (GetSettings().borrowRightEye) InstallBorrow();
         else if (GetSettings().maskRightEye > 0.0f && GetSettings().traceGpu) InstallClearDsvHook();

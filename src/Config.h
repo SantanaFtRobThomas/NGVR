@@ -683,6 +683,7 @@ namespace ngvr
         float       workshopPaletteTipDot = 0.006f;     // [Workshop] fPaletteTipDotMetres: the fingertip's dot near the palette; 0, none
         float       workshopPaletteHapticSeconds = 0.02f, workshopPaletteHapticStrength = 0.5f;   // [Workshop] fPaletteHapticSeconds and fPaletteHapticStrength
         bool        freshLayers = true;    // clear those layers every frame, so what closed doesn't stay in them
+        bool        menuTurns = false;     // [UI] bMenuTurns: the menus' layer kept as each menu's turn ends, laid over each other
         float       hudScale = 0.6f;       // the overlay's width as a fraction of the eye's width
         float       hudOffsetX = 0, hudOffsetY = 0;   // shift, as fractions of the eye
         float       hudDepth = 2.0f;       // metres ahead where the eyes' lines of sight to the overlay meet; 0 = infinitely far
