@@ -746,6 +746,8 @@ namespace ngvr
         float       laserMissLength = 3.0f;  // how long the beam is when it misses the panel, in metres
         float       laserColor[4]{ 0.2f, 1.0f, 0.4f, 0.8f };
         bool        terminalLaserOnMonitor = false;   // [Terminal] bLaserOnMonitor: a terminal used on its own monitor, the laser on its glass, no panel
+        bool        terminalKeepPlace = false;        // [Terminal] bKeepPlace: the view stays where you stood while a terminal is used, the player put back after
+        float       terminalKeepPlaceMostUnits = 300; // [Terminal] fKeepPlaceMostUnits: not put back from further than this
         // [Laser] bHideWeaponInMenus, bHideWeaponInQuick, bHideWeaponInSettings: the weapon out of the hand while that laser shows
         bool        laserHideWeaponMenus = false, laserHideWeaponQuick = false, laserHideWeaponSettings = false;
         // Keys the other controls send while the laser works a panel, in the order of Laser's kKeyControls.

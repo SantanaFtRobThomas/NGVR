@@ -144,6 +144,94 @@ namespace ngvr
         RE::NiPoint3 g_followHead;
         bool         g_followHeadSeen = false;
 
+        // [Terminal] bKeepPlace. Activating a terminal puts the player in it as furniture: in the one frame the sit state leaves 0 the game
+        // has moved the player onto the terminal's spot and turned them to it (run tmd5: 400 -1560 heading 0 to 343 -1433 heading 60, the
+        // sit state 1 then 2, 3 as TerminalMenu comes up 0.7 s later), and it stays 1 to 4 until the way out ends at 0, the player left
+        // there. So the place is the one from the update before. All on the camera update's thread.
+        struct TerminalHold
+        {
+            HeldPlace          view;            // where the view's kept and the heading it keeps
+            float              angle = 0;       // the player's own heading then, to put back
+            RE::TESObjectCELL* cell = nullptr;  // the cell then
+        };
+        TerminalHold      g_free;              // the last update out of a terminal
+        bool              g_freeSeen = false;
+        TerminalHold      g_term;              // the one kept
+        std::atomic<bool> g_termOn{ false };
+        bool              g_termRestoring = false;
+        std::chrono::steady_clock::time_point g_termRestoreAt{};
+
+        // The player is in a terminal as furniture, from the way in to the end of the way out.
+        bool AtTerminal(RE::PlayerCharacter* a_player)
+        {
+            if (a_player->DoGetSitSleepState() == RE::SIT_SLEEP_STATE::kNormal) return false;
+            auto* const middle = a_player->currentProcess ? a_player->currentProcess->middleHigh : nullptr;
+            const auto furniture = middle ? middle->occupiedFurniture.get() : RE::NiPointer<RE::TESObjectREFR>{};
+            auto* const base = furniture ? furniture->GetObjectReference() : nullptr;
+            return base && base->GetFormType() == RE::ENUM_FORM_ID::kTERM;
+        }
+
+        // [Terminal] bKeepPlace, once an update before the view's placed.
+        void KeepPlaceAtTerminal(RE::PlayerCharacter* a_player)
+        {
+            const auto& s = GetSettings();
+            const auto& at = a_player->data.location;
+            const bool in = AtTerminal(a_player);
+            if (!in && !g_termOn) {
+                g_free = { { at.x, at.y, at.z, g_updateHeading }, a_player->data.angle.z, a_player->parentCell };
+                g_freeSeen = true;
+                return;
+            }
+            if (in && !g_termOn) {
+                if (!s.terminalKeepPlace || !g_freeSeen || a_player->parentCell != g_free.cell) return;
+                g_term = g_free;
+                g_termOn = true;
+                g_termRestoring = false;
+                REX::INFO("camera: [Terminal] bKeepPlace: the view kept at ({:.1f} {:.1f} {:.1f}) heading {:.1f} as the terminal's way in moved the player to ({:.1f} {:.1f} {:.1f}) heading {:.1f}",
+                    g_term.view.x, g_term.view.y, g_term.view.z, math::Deg(g_term.view.heading), at.x, at.y, at.z, math::Deg(a_player->data.angle.z));
+                return;
+            }
+            const float dx = at.x - g_term.view.x, dy = at.y - g_term.view.y, dz = at.z - g_term.view.z;
+            const float off = std::sqrt(dx * dx + dy * dy + dz * dz);
+            if (!in && !g_termRestoring) {
+                // Out of it: put the player back where the view is, facing as they faced, by the console's setpos and setangle (as the
+                // harness places the player in every run), on the game's thread after this update. Not from another cell or from further
+                // than fKeepPlaceMostUnits: then the view's the game's again where the player is.
+                if (a_player->parentCell != g_term.cell || off > s.terminalKeepPlaceMostUnits) {
+                    g_termOn = false;
+                    REX::INFO("camera: [Terminal] bKeepPlace: out of the terminal {:.0f} units from the kept place{}, so not put back", off,
+                        a_player->parentCell != g_term.cell ? " in another cell" : "");
+                    return;
+                }
+                const auto t = g_term;
+                if (auto* task = F4SE::GetTaskInterface()) {
+                    task->AddTask([t] {
+                        float deg = std::fmod(math::Deg(t.angle), 360.0f);
+                        if (deg < 0) deg += 360.0f;
+                        RE::Console::ExecuteCommand(std::format("player.setpos x {:.2f}", t.view.x).c_str());
+                        RE::Console::ExecuteCommand(std::format("player.setpos y {:.2f}", t.view.y).c_str());
+                        RE::Console::ExecuteCommand(std::format("player.setpos z {:.2f}", t.view.z).c_str());
+                        RE::Console::ExecuteCommand(std::format("player.setangle z {:.2f}", deg).c_str());
+                    });
+                }
+                g_termRestoring = true;
+                g_termRestoreAt = std::chrono::steady_clock::now();
+                REX::INFO("camera: [Terminal] bKeepPlace: out of the terminal at ({:.1f} {:.1f} {:.1f}) heading {:.1f}, {:.0f} units from the kept place: putting the player back, heading {:.1f}",
+                    at.x, at.y, at.z, math::Deg(a_player->data.angle.z), off, math::Deg(g_term.angle));
+                return;
+            }
+            if (g_termRestoring) {
+                // The view stays until the player's back, or a second on.
+                const bool back = off < 2.0f;
+                if (back || std::chrono::steady_clock::now() - g_termRestoreAt > std::chrono::seconds(1)) {
+                    g_termOn = false;
+                    g_termRestoring = false;
+                    REX::INFO("camera: [Terminal] bKeepPlace: {}: the player at ({:.1f} {:.1f} {:.1f}) heading {:.1f}", back ? "put back" : "not back after a second",
+                        at.x, at.y, at.z, math::Deg(a_player->data.angle.z));
+                }
+            }
+        }
+
         // [Camera] sFollowStates: the game's camera is in a state listed there, other than first person.
         bool FollowsBody(const RE::PlayerCamera* a_cam)
         {
@@ -187,6 +275,7 @@ namespace ngvr
             }
             const auto& s = GetSettings();
             if (!s.headTracking) return;
+            if (auto* const player = RE::PlayerCharacter::GetSingleton()) KeepPlaceAtTerminal(player);
             {   // [Camera] sFirstPersonStates: in those states the view's held over the player (PlaceCamera), so the player's own body isn't
                 // drawn, as in first person: the game shows it outside first person, a body seen from 230 units at a death (run dth2).
                 static bool s_hidden = false;
@@ -260,7 +349,7 @@ namespace ngvr
             const math::CameraAxes axes{ s.cameraForwardAxis, s.cameraUpAxis, s.cameraRightAxis };
             // The game's own look direction this frame gives the heading the headset's forward is laid onto.
             const math::Mat3 gameRot = ToMat(root->world.rotate);
-            PlaceCamera(a_cam, frame, g_heldOn ? g_held.heading : math::HeadingOf(math::Mul(gameRot, math::AxisVec(axes.forward))), true);
+            PlaceCamera(a_cam, frame, g_termOn ? g_term.view.heading : g_heldOn ? g_held.heading : math::HeadingOf(math::Mul(gameRot, math::AxisVec(axes.forward))), true);
         }
 
         // Puts the head on the camera. From the game's update, a turn of the head also turns the player and the anchor, and that's kept. From the
@@ -282,7 +371,9 @@ namespace ngvr
             // where you look. Only walking around in first person: a menu or a scene has the heading to itself.
             auto* player = RE::PlayerCharacter::GetSingleton();
             const bool firstPerson = a_cam->currentState && a_cam->currentState->id.get() == RE::CameraState::kFirstPerson;
-            if (s.headingFollowsHead && player && firstPerson && !panel::HoldsPlayer()) {
+            // [Terminal] bKeepPlace: the kept heading stays, turned only by your own head, as in a menu.
+            const bool kept = g_termOn;
+            if (s.headingFollowsHead && player && firstPerson && !panel::HoldsPlayer() && !kept) {
                 const float headYaw = math::TrackingYaw(hmd);
                 const float delta = math::WrapPi(headYaw - anchor.yaw);
                 anchor.yaw = headYaw;
@@ -326,7 +417,7 @@ namespace ngvr
                     s_sneakWas = dropWant > 0;
                     REX::INFO("camera: {} sneaking: the view {:.0f} cm under the headset's height", s_sneakWas ? "started" : "stopped", s_sneakWas ? s.sneakDropCm : 0.0f);
                 }
-                const float feet = g_heldOn && HeldOverPlayer(a_cam) ? g_held.z : player->data.location.z;
+                const float feet = kept ? g_term.view.z : g_heldOn && HeldOverPlayer(a_cam) ? g_held.z : player->data.location.z;
                 root->local.translate.z = feet + (pose.pos[1] + s.heightOffset + armor - s_drop) * units;
                 // A lift changed while playing (the Calibrate page's steps): the eyes' new height over the feet, as written.
                 static float s_lift = s.heightOffset;
@@ -345,7 +436,8 @@ namespace ngvr
                 // Walking, the game has the root some way behind the player (23 units at a run in 1.11.240), and swaying with its animation:
                 // fine on a flat screen, but the view has to be over the body. In a scene or VATS, the game's place stands, unless
                 // [Camera] sFirstPersonStates holds that state over the player too.
-                if (player && firstPerson) { at.x = player->data.location.x; at.y = player->data.location.y; }
+                if (kept) { at.x = g_term.view.x; at.y = g_term.view.y; }   // [Terminal] bKeepPlace
+                else if (player && firstPerson) { at.x = player->data.location.x; at.y = player->data.location.y; }
                 else if (g_heldOn && HeldOverPlayer(a_cam)) { at.x = g_held.x; at.y = g_held.y; }
                 s_applied = math::OffsetInWorld(anchor, pose.pos[0], pose.pos[2], heading, units);
                 at.x += s_applied.x; at.y += s_applied.y;
@@ -382,6 +474,27 @@ namespace ngvr
                 if (auto* p = RE::PlayerCharacter::GetSingleton()) {
                     REX::INFO("camera: the game has the root ({:.1f} {:.1f}) off the player at ({:.1f} {:.1f}), heading {:.1f}", root->local.translate.x - p->data.location.x,
                         root->local.translate.y - p->data.location.y, p->data.location.x, p->data.location.y, math::Deg(p->data.angle.z));
+                }
+            }
+            // [Debug] bLogCamera: the player's furniture as it changes (its sit state, the reference it occupies and that one's form type,
+            // its interacting state), with the place and heading: a terminal's way in moves the player onto its spot 0.65 s before
+            // TerminalMenu comes up (run trm4).
+            if (GetSettings().logCamera) {
+                if (auto* p = RE::PlayerCharacter::GetSingleton()) {
+                    auto* const middle = p->currentProcess ? p->currentProcess->middleHigh : nullptr;
+                    const auto furniture = middle ? middle->occupiedFurniture.get() : RE::NiPointer<RE::TESObjectREFR>{};
+                    auto* const base = furniture ? furniture->GetObjectReference() : nullptr;
+                    const int sit = static_cast<int>(p->DoGetSitSleepState());
+                    const int interacting = static_cast<int>(p->interactingState);
+                    const std::uint32_t id = furniture ? furniture->GetFormID() : 0;
+                    static int s_sit = -1, s_interacting = -1;
+                    static std::uint32_t s_id = 0xFFFFFFFF;
+                    if (sit != s_sit || interacting != s_interacting || id != s_id) {
+                        s_sit = sit; s_interacting = interacting; s_id = id;
+                        REX::INFO("camera: the player's sit state {}, furniture {:08X} (form type {}), interacting {}; at ({:.1f} {:.1f} {:.1f}) heading {:.1f}",
+                            sit, id, base ? static_cast<int>(base->GetFormType()) : -1, interacting, p->data.location.x, p->data.location.y,
+                            p->data.location.z, math::Deg(p->data.angle.z));
+                    }
                 }
             }
             const bool logFrame = GetSettings().logCamera && (g_frames == 1 || g_frames == 120 || g_frames % 1200 == 0);
