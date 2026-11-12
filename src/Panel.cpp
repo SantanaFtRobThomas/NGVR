@@ -723,6 +723,31 @@ namespace ngvr::panel
         if (mouse && !g_mouseMode) REX::INFO("panel: mouse mode on{}", mouseMenu ? " for " + top + " ([Laser] sMouseMenus)" : std::string{});
         if (!mouse && g_mouseMode) { REX::INFO("panel: mouse mode off, {} in use", top); ReleaseKeys(); }
         g_mouseMode = mouse;
+        // [Laser] bPipboyHideCursor: the game's cursor, CursorMenu, is drawn into the Pip-Boy's screen (its renderer is PipboyMenu's)
+        // at the window's cursor taken as the screen's pixels, and that cursor is kept to the flat game's screen rect, so the arrow
+        // sits in the screen's top left whatever the laser does: (451 445) put it at (453 446) of 1752x1400 (pmk0). Telling its movie
+        // the laser's point didn't move it (pmcc1: the game's own wins). Hidden while the Pip-Boy is up in the mouse mode, on the UI
+        // thread, again every quarter second as the menu comes and goes with the mouse mode; shown again after.
+        {
+            static bool s_hidden = false;
+            static auto s_next = std::chrono::steady_clock::time_point{};
+            const bool hide = s.laserPipboyHideCursor && g_mouseMode && g_screen.tex != nullptr;
+            const auto tick = std::chrono::steady_clock::now();
+            if (hide != s_hidden || (hide && tick >= s_next)) {
+                const bool said = hide != s_hidden;
+                s_hidden = hide;
+                s_next = tick + std::chrono::milliseconds(250);
+                if (auto* task = F4SE::GetTaskInterface()) task->AddUITask([hide, said] {
+                    auto* uiSingleton = RE::UI::GetSingleton();
+                    static const RE::BSFixedString cursorName("CursorMenu");
+                    auto menu = uiSingleton ? uiSingleton->GetMenu(cursorName) : nullptr;
+                    auto* movie = menu ? menu->uiMovie.get() : nullptr;
+                    Scaleform::GFx::Value root, shown(!hide);
+                    const bool done = movie && movie->GetVariable(&root, "root") && root.IsObject() && root.SetMember("visible", shown);
+                    if (said) REX::INFO("panel: the game's cursor {} ([Laser] bPipboyHideCursor){}", hide ? "hidden on the Pip-Boy's screen" : "shown again", done ? "" : ", not up yet");
+                });
+            }
+        }
         bool stepped = false;
         if (g_mouseMode) stepped = KeysFromControllers(a_frame, seconds);
         if (padMenus) {   // a stick pushed is the pad working the menu: the laser stands aside till it moves
@@ -815,6 +840,13 @@ namespace ngvr::panel
         // row of the SPECIAL list put the row's edges where the texture has them only with the viewport's corner taken off.
         if (onScreen || g_movieDown) {
             const bool buttonDown = onScreen && down;
+            // [Laser] bPipboyHeld: the screen's point under the window's cursor, smoothed and held through a click, not the laser's own.
+            // The map (Pipboy_MapPage, MapHolder.onUpdate) takes any move of its stage's mouse between a press and its release for a
+            // drag, and onMouseUpDetect places a marker only when there was none: a hand's tremor made every click a drag.
+            if (s.laserPipboyHeld && g_haveCursor && g_screen.u1 > g_screen.u0 && g_screen.v1 > g_screen.v0 && a_windowW > 0 && a_windowH > 0) {
+                su = (at.x / static_cast<float>(a_windowW) - g_screen.u0) / (g_screen.u1 - g_screen.u0);
+                sv = (at.y / static_cast<float>(a_windowH) - g_screen.v0) / (g_screen.v1 - g_screen.v0);
+            }
             if (heard || buttonDown != g_movieDown) {
                 auto* uiSingleton = RE::UI::GetSingleton();
                 static const RE::BSFixedString pipName("PipboyMenu");

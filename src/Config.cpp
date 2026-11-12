@@ -955,6 +955,8 @@ namespace ngvr
             s.laserMouseMenus = r.getString("Laser", "sMouseMenus", s.laserMouseMenus);
             s.laserStickSteps = r.getBool("Laser", "bHandStickSteps", s.laserStickSteps);
             s.laserConsolePick = r.getBool("Laser", "bConsolePick", s.laserConsolePick);
+            s.laserPipboyHeld = r.getBool("Laser", "bPipboyHeld", s.laserPipboyHeld);
+            s.laserPipboyHideCursor = r.getBool("Laser", "bPipboyHideCursor", s.laserPipboyHideCursor);
             s.laserConsolePickUnits = std::clamp(r.getFloat("Laser", "fConsolePickUnits", s.laserConsolePickUnits), 0.0f, 100000.0f);
             s.laserLog = r.getBool("Laser", "bLog", s.laserLog);
             s.laserBeamWidth = r.getFloat("Laser", "fBeamWidth", s.laserBeamWidth);
