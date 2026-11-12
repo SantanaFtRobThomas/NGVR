@@ -404,6 +404,23 @@ namespace ngvr
         bool        stealthLog = false;           // [Stealth] bLog: the game turning its refraction on and off
         bool        vatsFire = false;             // [VATS] bFire: the trigger fires in VATS, as in FO4VR, rather than queueing an attack
         bool        vatsLog = false;              // [VATS] bLog: what NGVR changes in VATS, as it changes it
+        bool        throwEnabled = false;         // [Throw] bEnabled: the equipped throwable by hand: behind the back, the pin, the swing
+        float       throwStrength = 1.0f;         // [Throw] fStrength: the hand's speed times this
+        float       throwMinSpeed = 0.5f, throwFullSpeed = 3.0f, throwMaxSpeed = 40.0f;   // [Throw] fMinSpeed, fFullSpeed, fMaxSpeed: metres a second
+        float       throwPinReachCm = 12.0f;      // [Throw] fPinReachCm: the off-hand's grab takes the pin this near the throwable
+        float       throwPinPullCm = 6.0f;        // [Throw] fPinPullCm: and pulls it out this much further off
+        bool        throwCook = true;             // [Throw] bCook: the fuse burns from the pin, not the throw
+        float       throwMinCookSeconds = 0.0f;   // [Throw] fMinCookSeconds: a shorter fuse burns this long in the hand
+        float       throwBack[4]{ -8, 15, 100, 50 };   // [Throw] sBack: behind the back: forward, below from, below to, side; cm from the headset
+        float       throwHold[6]{ 0, 0, 0, 0, 0, 0 };  // [Throw] sHold: the throwable on the hand bone: x y z units, pitch yaw roll degrees
+        bool        throwHideWeapon = true;       // [Throw] bHideWeapon: the gun hidden while the throwable's in the hand
+        bool        throwFingersClose = true;     // [Throw] bFingersClose: the hand's fingers closed on the throwable it holds
+        bool        throwSetVelocity = true;      // [Throw] bSetVelocity: it leaves at the swing's speed, not the game's throw
+        bool        throwKeepSpeed = true;        // [Throw] bKeepSpeed: no air drag on it till it first hits something
+        bool        throwHaptics = true;          // [Throw] bHaptics
+        float       throwHapticSeconds = 0.03f, throwHapticStrength = 0.6f;   // [Throw] fHapticSeconds, fHapticStrength
+        bool        throwLog = false;             // [Throw] bLog
+        float       testThrow[4]{ 0, 0, 0, 0 };   // [Debug] sTestThrow: seconds after load, metres a second, degrees up, seconds cooked
         float       scopeReticleWidth = 0.006f;   // [Scope] fReticleWidth: the crosshair's thin line, a share of the picture's width
         float       scopeReticleColor[4]{ 0.0f, 0.0f, 0.0f, 0.9f };   // [Scope] fReticleRed, Green, Blue, Alpha
         float       scopeRimShare = 0.12f;        // [Scope] fRimShare: the darkened ring, a share of the picture's radius

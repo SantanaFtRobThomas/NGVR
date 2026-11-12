@@ -4,6 +4,11 @@
 
 #include <string>
 
+namespace RE
+{
+    class TESObjectREFR;
+}
+
 namespace ngvr::hands { struct Grip; struct Xform; }
 
 namespace ngvr::grab
@@ -30,6 +35,11 @@ namespace ngvr::grab
 
     // This hand holds something now. On the game's update thread.
     bool Holding(int a_side);
+
+    // A reference's body in the player's physics world: its velocity, and setting it (woken), in units a second. On the game's update
+    // thread. False if it has no body there ([Throw]: a grenade's flight is its body's, not its projectile's velocity).
+    bool BodyVelocity(RE::TESObjectREFR* a_ref, math::Vec3& a_out);
+    bool SetBodyVelocity(RE::TESObjectREFR* a_ref, const math::Vec3& a_velocity);
 
     // [Grab] bSavedHolds, for the adjust mode, on any thread. The hand that holds a thing now, the off hand first, or -1.
     int HoldingSide();

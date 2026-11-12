@@ -16,6 +16,7 @@
 #include "ReloadLogic.h"
 #include "SoftBody.h"
 #include "StabLogic.h"
+#include "Throw.h"
 
 #include <cmath>
 #include <cstring>
@@ -268,7 +269,8 @@ namespace ngvr::melee
         const auto& s = GetSettings();
         auto* const me = RE::PlayerCharacter::GetSingleton();
         const auto reset = [] { g_strikers[0].have = g_strikers[1].have = false; };
-        if (!s.meleeEnabled || g_gameLoading || !me || !me->GetWeaponMagicDrawn()) { reset(); return; }
+        // A throwable in the hand ([Throw]): the swing is a throw, and the gun's out of sight, so neither hand strikes.
+        if (!s.meleeEnabled || g_gameLoading || !me || !me->GetWeaponMagicDrawn() || throwing::Active()) { reset(); return; }
 
         static auto s_last = std::chrono::steady_clock::now();
         static const auto s_start = s_last;

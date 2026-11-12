@@ -11,6 +11,7 @@
 #include "SoftBody.h"
 #include "Physics.h"
 #include "Config.h"
+#include "Throw.h"
 #include "MathLogic.h"
 #include "Panel.h"
 
@@ -474,6 +475,7 @@ namespace ngvr
         void AfterUpdate(RE::PlayerCamera* a_cam)
         {
             physics::Update();
+            throwing::Update();   // before Grab's: a grip behind the back, or on a throwable, isn't a grab
             grab::Update();     // reads last frame's reload::OwnsOffHand, which is fine: the reload wants the grip from where the hand is, before any press
             reload::Update();
             melee::Update();

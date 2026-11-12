@@ -8,6 +8,7 @@
 
 #include "Camera.h"
 #include "Config.h"
+#include "Throw.h"
 #include "GrabLogic.h"
 #include "Hands.h"
 #include "HeldPoseLogic.h"
@@ -1698,6 +1699,25 @@ namespace ngvr::grab
 
     bool Holding(int a_side) { return g_held[a_side].Any(); }
 
+    bool BodyVelocity(RE::TESObjectREFR* a_ref, m::Vec3& a_out)
+    {
+        auto* const world = a_ref ? WorldOfPlayer() : nullptr;
+        const std::uint32_t id = world ? BodyIdOf(world, a_ref) : kNoBody;
+        if (id == kNoBody) return false;
+        a_out = m::Scale(VelocityOf(MotionOf(world, *BodyOf(world, id))), 1.0f / kHavokPerUnit);
+        return true;
+    }
+
+    bool SetBodyVelocity(RE::TESObjectREFR* a_ref, const m::Vec3& a_velocity)
+    {
+        auto* const world = a_ref ? WorldOfPlayer() : nullptr;
+        const std::uint32_t id = world ? BodyIdOf(world, a_ref) : kNoBody;
+        if (id == kNoBody) return false;
+        world->ActivateBody(IdOf(id));
+        world->SetBodyLinearVelocity(IdOf(id), ToHk(m::Scale(a_velocity, kHavokPerUnit)));
+        return true;
+    }
+
     int HoldingSide() { return g_holdingSide; }
 
     bool FingerBox(int a_side, hands::Xform& a_box, math::Vec3& a_min, math::Vec3& a_max)
@@ -1859,7 +1879,7 @@ namespace ngvr::grab
         const Frame frame = GetLatestFrame();
         for (int side = 0; side < 2; ++side) {
             auto& held = g_held[side];
-            const bool pressedDown = (frame.hand[side].buttons & kGrip) != 0;
+            const bool pressedDown = (frame.hand[side].buttons & kGrip) != 0 && !throwing::OwnsGrip(side);   // [Throw]'s grip isn't a grab
             const bool was = g_wasDown[side];
             g_wasDown[side] = pressedDown;
             // bSavedHolds' adjust mode: the thing whose hold is adjusted stays in the hand with the grip let go, and after, till the grip's

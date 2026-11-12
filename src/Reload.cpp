@@ -10,6 +10,7 @@
 #include "BoneTree.h"
 #include "Camera.h"
 #include "Config.h"
+#include "Throw.h"
 #include "Grab.h"
 #include "Hands.h"
 #include "Headset.h"
@@ -1139,6 +1140,12 @@ namespace ngvr::reload
         static const RE::BSFixedString s_loadingMenu{ "LoadingMenu" };
         if (!s.reloadEnabled || !player || !ui || g_loading || ui->GetMenuOpen(s_loadingMenu) || !hands::GunOut()) {
             if (g_serial) Forget();
+            return;
+        }
+        // [Throw]: a throwable in the gun hand, the gun out of sight. The reload waits as it is, and leaves the off-hand's grip to the pin.
+        if (throwing::Active()) {
+            g_owns = false;
+            g_ownsTrigger = false;
             return;
         }
         Parts parts;

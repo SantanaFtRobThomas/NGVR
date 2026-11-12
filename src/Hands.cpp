@@ -36,6 +36,7 @@
 #include "BoneTree.h"
 #include "Camera.h"
 #include "Config.h"
+#include "Throw.h"
 #include "HandLogic.h"
 #include "HandPoseData.h"
 #include "GrabLogic.h"
@@ -444,7 +445,7 @@ namespace ngvr::hands
             // [Grab] bFingersClose: or each finger, the thumb too, closed till it meets the bounds of the loose thing the hand holds, grip or no.
             Xform box;
             m::Vec3 boxLo, boxHi;
-            const bool closing = !holdingHere && grab::FingerBox(a_side, box, boxLo, boxHi);
+            const bool closing = !holdingHere && (grab::FingerBox(a_side, box, boxLo, boxHi) || throwing::FingerBox(a_side, box, boxLo, boxHi));
             float touch[5]{ 1, 1, 1, 1, 1 };
             grab::HeldShape shape;
             const Xform boxInHand = box;   // in units, in the hand's frame, for the log
@@ -944,6 +945,7 @@ namespace ngvr::hands
             const auto& s = GetSettings();
             auto* player = RE::PlayerCharacter::GetSingleton();
             const bool ok = (*g_prepareHook)(a_data);
+            if (ok && a_data && player && a_data->shooter == player && throwing::TakeLaunch(a_data)) return ok;   // [Throw]: a throw by hand, from the hand
             // The spread is added after this, at the launch (alog4: the misses are off the angles set below).
             if (ok && a_data && player && a_data->shooter == player && (s.spreadScale != 1.0f || s.spreadAtSights || !g_cones.empty())) ScaleSpread(player, a_data);
             static int s_calls = 0;
@@ -1649,7 +1651,7 @@ namespace ngvr::hands
             const Xform heldNow = Compose(ControllerNow(a_frame.hand[gunSide], a_frame.head, headAt, yaw, heading), GunOnController(gunSide, heldGrip));
             // Carried by the other hand, the gun's where that hand has it, so the two-hand hold is judged from there.
             const Xform gunNow = s_carry.on ? CarriedGun(heldNow, offController, s_carry) : heldNow;
-            StepTwoHand(s_two, (a_frame.hand[offSide].buttons & kGrip) != 0 && !reload::OwnsOffHand(), gunNow, barrel, palm, kickDt, s.twoHandSettings);
+            StepTwoHand(s_two, (a_frame.hand[offSide].buttons & kGrip) != 0 && !reload::OwnsOffHand() && !throwing::Active(), gunNow, barrel, palm, kickDt, s.twoHandSettings);
             leftOnGun = s_two.on || OnBarrel(gunNow, barrel, palm).away <= s.twoHandSettings.reach;
             // [Hands] bOffHandCarries: the gun hand's grip lets go with it, and the other hand carries the gun as the two held it. Its palm
             // as it would be holding the gun by its grip, against the gun's grip, says when a press takes it back.

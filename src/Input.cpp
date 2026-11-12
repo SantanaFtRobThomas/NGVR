@@ -3,6 +3,7 @@
 #include "ActionsLogic.h"
 #include "Camera.h"
 #include "Config.h"
+#include "Throw.h"
 #include "Headset.h"
 #include "MathLogic.h"
 #include "Panel.h"
@@ -214,6 +215,8 @@ namespace ngvr
                 if (hand == off && c.bit == kGrip && hands::LeftGripOnGun()) held = false;   // holding the gun's barrel
                 if (c.bit == kGrip && grab::OwnsGrip(hand)) held = false;
                 if (c.bit == kTrigger && grab::OwnsTrigger(hand)) held = false;   // [Grab] bTriggerEquips
+                if (c.bit == kGrip && throwing::OwnsGrip(hand)) held = false;     // [Throw]: behind the back, a throwable or its pin
+                if (c.bit == kTrigger && throwing::OwnsTrigger(hand)) held = false;   // [Throw]: the gun's out of sight
                 if (hand == off && c.bit == kGrip && reload::OwnsOffHand()) held = false;
                 if (hand == off && c.bit == kTrigger && reload::OwnsOffTrigger()) held = false;
                 if (hand == s.gunHand && c.bit == kGrip && hands::GunGripTaken()) held = false;   // [Hands] bOffHandCarries: the carry's
@@ -259,9 +262,9 @@ namespace ngvr
             }
             // analogue triggers, if the mapping says trigger -> trigger and it isn't sent as an action
             if (PadFor(s.map[0], 0) == 0x20000 && !(s.sendActions && actions::Takes(0)) && s.controlHand[0] != acceptHand && !two)
-                pad.bRightTrigger = swungNoTrigger || grab::OwnsTrigger(s.controlHand[0]) ? 0 : static_cast<std::uint8_t>(std::clamp(a_f.hand[s.controlHand[0]].trigger, 0.0f, 1.0f) * 255.0f);
+                pad.bRightTrigger = swungNoTrigger || grab::OwnsTrigger(s.controlHand[0]) || throwing::OwnsTrigger(s.controlHand[0]) ? 0 : static_cast<std::uint8_t>(std::clamp(a_f.hand[s.controlHand[0]].trigger, 0.0f, 1.0f) * 255.0f);
             if (PadFor(s.map[1], 1) == 0x10000 && !(s.sendActions && actions::Takes(1)) && s.controlHand[1] != acceptHand && !two)
-                pad.bLeftTrigger = grab::OwnsTrigger(s.controlHand[1]) ? 0 : static_cast<std::uint8_t>(std::clamp(a_f.hand[s.controlHand[1]].trigger, 0.0f, 1.0f) * 255.0f);
+                pad.bLeftTrigger = grab::OwnsTrigger(s.controlHand[1]) || throwing::OwnsTrigger(s.controlHand[1]) ? 0 : static_cast<std::uint8_t>(std::clamp(a_f.hand[s.controlHand[1]].trigger, 0.0f, 1.0f) * 255.0f);
             // On the panel, or on a terminal's monitor ([Terminal] bLaserOnMonitor), the laser's trigger is a click, not the pad's.
             if (const int laser = panel::ClickHand() >= 0 ? panel::ClickHand() : terminal::ClickHand(); laser >= 0) {
                 if (laser == s.controlHand[0] && PadFor(s.map[0], 0) == 0x20000) pad.bRightTrigger = 0;
