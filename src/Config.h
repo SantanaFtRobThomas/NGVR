@@ -163,6 +163,7 @@ namespace ngvr
         float       bodyFootMost = 40;            // ground further off than this is a ledge or a gap, and the foot ignores it
         float       bodyHipDropMost = 25;         // the hips drop this far at most for a foot below the body
         std::vector<int> bodyHideSlots{ 30, 31, 32, 46, 47, 48, 49, 52 };   // armor slots worn on the head
+        std::vector<std::string> bodyArmorHideShapes;   // [Body] sPowerArmorHideShapes: in power armor, in first person, its pieces named these too
         std::vector<std::string> bodyHideShapes{ "Helm", "Head", "Hair", "Hood", "Mask", "Cowl", "Visor", "Goggles", "Glasses", "Eyes", "Beard", "Mouth", "Wig", "Bandage", "Crown", "Cap", "Fedora", "Shades", "NeckGore", "Raider_Body" };   // and shapes named these
         float       bodyEyeAhead = 13;            // your eyes this far ahead of the neck and
         float       bodyEyeAbove = 8;             // this far above it, in the model's units

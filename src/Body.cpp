@@ -171,6 +171,53 @@ namespace ngvr::body
     namespace
     {
         void UpdateBody();
+
+        // Objects under a_root, down to a_most levels, whose names have one of a_words: hidden while a_hide, and shown again after, only
+        // those this hid. Looked at once a second, since an armor's pieces come a moment after its skeleton (pad3: none at the first
+        // look, the chest hidden by the next); a change in what's found is logged.
+        struct HiddenByName
+        {
+            bool                                  hidden = false;
+            std::chrono::steady_clock::time_point next{};
+            std::string                           named;
+        };
+        void FindNamed(RE::NiAVObject* a_node, const std::vector<std::string>& a_words, int a_depth, int a_most, std::vector<RE::NiAVObject*>& a_out)
+        {
+            auto* node = a_node ? a_node->IsNode() : nullptr;
+            if (!node) return;
+            for (auto& child : node->children) {
+                if (!child) continue;
+                if (NameHasAny(child->name.c_str(), a_words)) { a_out.push_back(child.get()); continue; }
+                if (a_depth < a_most) FindNamed(child.get(), a_words, a_depth + 1, a_most, a_out);
+            }
+        }
+        void HideNamed(HiddenByName& a_state, RE::NiAVObject* a_root, const std::vector<std::string>& a_words, int a_most, bool a_hide, std::string_view a_key)
+        {
+            if (a_words.empty() || (!a_hide && !a_state.hidden) || !a_root) return;   // nothing of ours to put back
+            const auto now = std::chrono::steady_clock::now();
+            if (a_hide == a_state.hidden && now < a_state.next) return;
+            const bool changed = a_hide != a_state.hidden;
+            a_state.hidden = a_hide;
+            a_state.next = now + std::chrono::seconds(1);
+            std::vector<RE::NiAVObject*> found;
+            FindNamed(a_root, a_words, 1, a_most, found);
+            std::string named;
+            for (auto* object : found) {
+                Show(object, !a_hide);
+                named += std::format(" '{}'", object->name.c_str());
+            }
+            if (changed || named != a_state.named)
+                REX::INFO("body: {} ([Body] {}):{}", a_hide ? "in power armor, its pieces hidden" : "the armor's pieces shown again", a_key, named.empty() ? std::string(" none named so") : named);
+            a_state.named = named;
+        }
+
+        // [Body] sPowerArmorHideShapes: the armor's own pieces on the third-person model (depth 1 under its root, as its helmet hangs),
+        // hidden while in it in first person; its chest piece is in the way looking down (the user's play test, 2026-11-12).
+        void ShowArmorParts(RE::NiAVObject* a_third, bool a_hide)
+        {
+            static HiddenByName s_state;
+            HideNamed(s_state, a_third, GetSettings().bodyArmorHideShapes, 1, a_hide, "sPowerArmorHideShapes");
+        }
     }
 
     float Scale() { return g_scale; }
@@ -208,6 +255,7 @@ namespace ngvr::body
                 s_shown = false;
                 if (g_bones.tree == tree) {   // a new skeleton has nothing hidden on it
                     ShowHeadParts(me, third, true);
+                    ShowArmorParts(third, false);
                     Show(WeaponOf(g_bones), true);
                 }
                 // The game shows it when the camera goes outside, and hasn't hidden it again for a state that stays inside.
@@ -225,6 +273,7 @@ namespace ngvr::body
         auto& bones = BonesOf(third, tree);
         Show(third, true);
         ShowHeadParts(me, third, !s.bodyHideHead || s.bodySelfieMetres > 0);   // a selfie looks at it from outside
+        ShowArmorParts(third, RE::PowerArmor::ActorInPowerArmor(*me) && s.bodySelfieMetres <= 0);   // a selfie looks at it from outside
         Show(WeaponOf(bones), !s.bodyHideWeapon);
 
         const auto& at = hands::LastTargets();

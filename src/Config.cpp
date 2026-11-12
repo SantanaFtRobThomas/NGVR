@@ -240,12 +240,13 @@ namespace ngvr
                     rest.remove_prefix(comma == std::string_view::npos ? rest.size() : comma + 1);
                 }
             }
-            if (const std::string shapes = r.getString("Body", "sHideShapes", "?"); shapes != "?") {   // left empty, nothing's hidden by name
-                s.bodyHideShapes.clear();
+            for (auto [key, list] : { std::pair{ "sHideShapes", &s.bodyHideShapes }, std::pair{ "sPowerArmorHideShapes", &s.bodyArmorHideShapes } })
+            if (const std::string shapes = r.getString("Body", key, "?"); shapes != "?") {   // left empty, nothing's hidden by name
+                list->clear();
                 std::string_view rest = shapes;
                 while (!rest.empty()) {
                     const auto comma = rest.find(',');
-                    if (const auto name = config::trim(rest.substr(0, comma)); !name.empty()) s.bodyHideShapes.emplace_back(name);
+                    if (const auto name = config::trim(rest.substr(0, comma)); !name.empty()) list->emplace_back(name);
                     if (comma == std::string_view::npos) break;
                     rest.remove_prefix(comma + 1);
                 }
