@@ -1210,6 +1210,22 @@ namespace ngvr
             if (auto* node = a_node->IsNode()) for (auto& child : node->children) LogTree(child.get(), a_depth + 1, a_most, a_budget);
         }
 
+        // Every shape under a model at any depth, with where its bound is: a piece hung deep, on a bone, that the three-level tree
+        // above doesn't reach (the armor's floating piece).
+        void LogShapes(RE::NiAVObject* a_node, const char* a_parent, int a_depth, bool a_hiddenAbove, int& a_budget)
+        {
+            if (!a_node || a_budget <= 0) return;
+            const bool hidden = a_hiddenAbove || a_node->GetAppCulled();
+            if (a_node->IsGeometry()) {
+                --a_budget;
+                const auto& b = a_node->worldBound;
+                REX::INFO("body: shape '{}' under '{}' depth {}{} bound ({:.0f} {:.0f} {:.0f}) r {:.0f}", a_node->name.c_str(), a_parent, a_depth,
+                    a_node->GetAppCulled() ? " hidden" : hidden ? " hidden above" : "", b.center.x, b.center.y, b.center.z, b.fRadius);
+            }
+            if (auto* node = a_node->IsNode())
+                for (auto& child : node->children) LogShapes(child.get(), a_node->name.c_str(), a_depth + 1, hidden, a_budget);
+        }
+
         void DumpBody()
         {
             auto* me = RE::PlayerCharacter::GetSingleton();
@@ -1219,6 +1235,8 @@ namespace ngvr
                 REX::INFO("body: {} person root {:#x}", first ? "first" : "third", reinterpret_cast<std::uintptr_t>(root));
                 int budget = 60;
                 LogTree(root, 0, 3, budget);
+                int shapes = 250;
+                LogShapes(root, "", 0, false, shapes);
             }
         }
 
