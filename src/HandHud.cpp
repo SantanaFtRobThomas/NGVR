@@ -285,8 +285,17 @@ namespace ngvr::handhud
             if (s.handHudPowerArmorNormal) {
                 const bool armor = InPowerArmor();
                 static int s_was = -1;
+                // bPowerArmorShowInPipboy off: not while the Pip-Boy is up, where the compass would wipe the middle of its hints' row.
+                static const RE::BSFixedString s_pipboy{ "PipboyMenu" };
+                auto* ui = RE::UI::GetSingleton();
+                const bool pipboyUp = ui && ui->GetMenuOpen(s_pipboy);
+                const bool keepShowing = !pipboyUp || s.handHudPowerArmorShowInPipboy;
+                if (static int s_kept = -1; armor && (keepShowing ? 1 : 0) != s_kept) {
+                    s_kept = keepShowing ? 1 : 0;
+                    if (s_kept == 0 || pipboyUp) REX::INFO("hand HUD: in power armor with the Pip-Boy up: sPowerArmorShow's elements {}", keepShowing ? "kept showing" : "left to the game ([HandHud] bPowerArmorShowInPipboy)");
+                }
                 if (armor) {
-                    if (hud)
+                    if (hud && keepShowing)
                         for (const auto& element : s.handHudPowerArmorShow) {
                             GV v, on(true), solid(1.0);
                             if (!Find(hud, element, v)) continue;

@@ -553,6 +553,7 @@ namespace ngvr
         bool        handHudFillHealth = true;   // HP's bar filled from the player's health until the game first does it
         bool        handHudPowerArmorNormal = false;   // [HandHud] bPowerArmorAsNormal: in power armor the HUD as outside it
         std::vector<std::string> handHudPowerArmorShow;  // [HandHud] sPowerArmorShow: the HUD's elements kept showing in power armor
+        bool        handHudPowerArmorShowInPipboy = true;   // [HandHud] bPowerArmorShowInPipboy: and while the Pip-Boy is up (0 = left to the game then)
         bool        handHudFusionCore = false;       // [HandHud] bFusionCoreMeter: with bPowerArmorAsNormal, a fusion core meter and count in power armor
         std::string handHudFusionCoreLabel = "FC";   // [HandHud] sFusionCoreLabel: its label, before the count
         float       handHudFusionCoreOffset[2]{ -90, -46 };   // [HandHud] sFusionCoreOffset: its place from the AP meter's, stage units
