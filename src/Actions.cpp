@@ -72,10 +72,18 @@ namespace ngvr::actions
             Repress            repress;         // [Input] bJetpackOnHold
             RE::ButtonEvent*   event = nullptr;
             RE::ButtonEvent*   eventJet = nullptr;   // the same, for the jetpack's receiver
+            // [Input] bStepEachReceiver: this frame's state as sent, and each receiver's own view of it, its own event and the serial that
+            // event was last given at (ActionsLogic.h StepSeen).
+            bool                            down = false;
+            std::array<Seen, 3>             seen{};
+            std::array<RE::ButtonEvent*, 3> own{};
+            std::array<std::uint64_t, 3>    ownSerial{ ~0ull, ~0ull, ~0ull };
+            std::array<std::uint64_t, 3>    pressSerial{ ~0ull, ~0ull, ~0ull };   // the serial each receiver's last press began at
         };
         std::array<Slot, kSlots> g_slots{};
         alignas(RE::ButtonEvent) std::byte g_raw[kSlots][sizeof(RE::ButtonEvent)];
         alignas(RE::ButtonEvent) std::byte g_rawJet[kSlots][sizeof(RE::ButtonEvent)];
+        alignas(RE::ButtonEvent) std::byte g_rawOwn[3][kSlots][sizeof(RE::ButtonEvent)];
         std::array<RE::ButtonEvent*, kSlots> g_batch{};
         std::array<RE::ButtonEvent*, kSlots> g_batchJet{};   // copies of g_batch's, for JetpackEffect's receiver
         int           g_batchCount = 0;
@@ -89,10 +97,11 @@ namespace ngvr::actions
             return a_slot < 12 ? a_s.map[a_slot] : a_slot == kFlickUp ? a_s.turnStickUp : a_s.turnStickDown;
         }
 
-        // A ButtonEvent of NGVR's own, the game's vtable on it, its fields as the queue's constructor leaves its pooled ones.
-        RE::ButtonEvent* MakeEvent(int a_slot, bool a_jet = false)
+        // A ButtonEvent of NGVR's own, the game's vtable on it, its fields as the queue's constructor leaves its pooled ones. a_receiver: one
+        // receiver's own ([Input] bStepEachReceiver), else the shared one or the jetpack's copy.
+        RE::ButtonEvent* MakeEvent(int a_slot, bool a_jet = false, int a_receiver = -1)
         {
-            auto* e = new (a_jet ? g_rawJet[a_slot] : g_raw[a_slot]) RE::ButtonEvent();
+            auto* e = new (a_receiver >= 0 ? g_rawOwn[a_receiver][a_slot] : a_jet ? g_rawJet[a_slot] : g_raw[a_slot]) RE::ButtonEvent();
             *reinterpret_cast<std::uintptr_t*>(e) = RE::VTABLE::ButtonEvent[0].address();
             e->device = RE::INPUT_DEVICE::kGamepad;
             e->deviceID = 0;
@@ -288,6 +297,8 @@ namespace ngvr::actions
                 const bool has = !slot.userEvent.empty();
                 g_takes[i] = sending && has;
                 bool down = sending && has && g_down[i].load();
+                slot.down = down;
+                if (s.stepEachReceiver) continue;   // each receiver steps it at its own turn (WithOwn)
                 // [Input] bJetpackOnHold: a held Jump let go for one frame once off the ground, then pressed again (ActionsLogic.h).
                 static const RE::BSFixedString kJump{ "Jump" };
                 if (s.jetpackOnHold && has && slot.userEvent == kJump) {
@@ -332,6 +343,75 @@ namespace ngvr::actions
             }
         }
 
+        constexpr const char* kReceiver[3]{ "PlayerControls", "MenuControls", "JetpackEffect's receiver" };
+
+        // [Input] bStepEachReceiver: each control stepped at this receiver's turn, from its own view (StepSeen), into events of its own.
+        // PlayerControls and MenuControls still share what a handler leaves: an event of one takes the handled the other left on the same
+        // step this headset frame, as the pad's one object would carry it from PlayerControls on to MenuControls.
+        const RE::InputEvent* WithOwn(int a_receiver, RE::BSInputEventReceiver* a_this, const RE::InputEvent* a_head)
+        {
+            const auto& s = GetSettings();
+            const double now = Now();
+            const bool airborne = g_airborne.load();
+            static const RE::BSFixedString kJump{ "Jump" };
+            RE::ButtonEvent* first = nullptr;
+            RE::ButtonEvent* last = nullptr;
+            for (int i = 0; i < kSlots; ++i) {
+                auto& slot = g_slots[i];
+                const bool jet = s.jetpackOnHold && !slot.userEvent.empty() && slot.userEvent == kJump;
+                bool upForJet = false;
+                const Step step = StepSeen(slot.seen[a_receiver], slot.down, jet, airborne, now, &upForJet);
+                if (upForJet && a_receiver == 0 && g_logged < kMaxLogged) {
+                    ++g_logged;
+                    REX::INFO("actions: 'Jump' held into the air: let go for a frame and pressed again, the jetpack's start");
+                }
+                if (!step.emit) continue;
+                auto*& e = slot.own[a_receiver];
+                if (!e) e = MakeEvent(i, false, a_receiver);
+                e->strUserEvent = slot.userEvent;
+                e->device = slot.device;
+                e->idCode = static_cast<std::int32_t>(slot.code);
+                e->disabled = false;
+                e->value = step.value;
+                e->heldDownSecs = step.held;
+                e->handled = RE::InputEvent::HANDLED_RESULT::kUnhandled;
+                if (a_receiver < 2) {
+                    const int other = 1 - a_receiver;
+                    const auto* o = slot.own[other];
+                    if (o && slot.ownSerial[other] == g_batchSerial && o->value == e->value && (o->heldDownSecs == 0.0f) == (e->heldDownSecs == 0.0f))
+                        e->handled = o->handled;
+                }
+                slot.ownSerial[a_receiver] = g_batchSerial;
+                e->timeCode = a_this->currInputTimeCount;
+                e->next = nullptr;
+                if (last) last->next = e;
+                else first = e;
+                last = e;
+                const bool pressed = step.value != 0.0f && step.held == 0.0f;
+                if (pressed) slot.pressSerial[a_receiver] = g_batchSerial;
+                if ((step.value == 0.0f || pressed) && a_receiver == 0 && g_logged < kMaxLogged) {
+                    ++g_logged;
+                    REX::INFO("actions: '{}' {}{}", slot.userEvent.c_str(), pressed ? "pressed" : "let go after ",
+                        pressed ? std::string{} : std::format("{:.2f} s", step.held));
+                }
+                // The case this is for: the other of PlayerControls and MenuControls had this press in a headset frame this one missed.
+                if (pressed && a_receiver < 2 && slot.seen[1 - a_receiver].track.was && slot.pressSerial[1 - a_receiver] != g_batchSerial && g_logged < kMaxLogged) {
+                    ++g_logged;
+                    REX::INFO("actions: {} first sees '{}' a frame after {}: given it pressed, 0 held", kReceiver[a_receiver], slot.userEvent.c_str(),
+                        kReceiver[1 - a_receiver]);
+                }
+                if (s.logInputEvents && a_receiver == 0) {
+                    static int s_frames = 0;
+                    if (s_frames++ < 300)
+                        REX::INFO("actions: to PlayerControls '{}' value {:.0f} held {:.3f} time {} (serial {})", e->QRawUserEvent().c_str(), e->value,
+                            e->heldDownSecs, e->timeCode, g_batchSerial);
+                }
+            }
+            if (!first) return a_head;
+            last->next = const_cast<RE::InputEvent*>(a_head);
+            return first;
+        }
+
         // NGVR's events for this frame before the receiver's first new one, once for each receiver.
         // Each event takes the receiver's count, which the queue has just set to its own (0x141673ae0), as its time: the pad's have
         // theirs from the same count.
@@ -340,6 +420,7 @@ namespace ngvr::actions
             Build();
             if (g_delivered[a_receiver] == g_batchSerial) return a_head;
             g_delivered[a_receiver] = g_batchSerial;
+            if (GetSettings().stepEachReceiver) return GetSettings().skipActionEvents ? a_head : WithOwn(a_receiver, a_this, a_head);
             if (g_batchCount == 0 || GetSettings().skipActionEvents) return a_head;
             auto& batch = a_receiver == 2 ? g_batchJet : g_batch;
             for (int i = 0; i < g_batchCount; ++i) {
@@ -412,12 +493,11 @@ namespace ngvr::actions
             {
                 static std::atomic<int> s_threadLogs{ 0 };
                 static std::atomic<DWORD> s_thread[3]{};
-                static const char* const kWho[3]{ "PlayerControls", "MenuControls", "JetpackEffect's receiver" };
                 const DWORD id = GetCurrentThreadId();
                 if (s_thread[a_who].exchange(id) != id && s_threadLogs.fetch_add(1) < 12)
-                    REX::INFO("actions: {} runs on thread {}", kWho[a_who], id);
+                    REX::INFO("actions: {} runs on thread {}", kReceiver[a_who], id);
                 if (g_inside.fetch_add(1) > 0 && g_overlaps.fetch_add(1) < 8)
-                    REX::WARN("actions: {} began on thread {} while another receiver was still running", kWho[a_who], id);
+                    REX::WARN("actions: {} began on thread {} while another receiver was still running", kReceiver[a_who], id);
             }
             ~Inside() { g_inside.fetch_sub(1); }
         };

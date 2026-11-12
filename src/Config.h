@@ -819,6 +819,7 @@ namespace ngvr
         bool        sendActions = false;   // [Input] in play, send the game its actions as input events instead of pad buttons
         bool        powerArmorExitOffHand = false;   // [Input] bPowerArmorExitOffHand: in power armor the off hand's lower button is Activate
         bool        jetpackOnHold = false;   // [Input] bJetpackOnHold: a held Jump is let go and pressed again once off the ground, the jetpack's start
+        bool        stepEachReceiver = false;   // [Input] bStepEachReceiver: each receiver of the actions steps each control at its own turn
         float       pickSmoothSeconds = 0;   // [Activate] fSmoothSeconds: the pick's line eased toward the hand's over this, so a hand's shake at an edge doesn't flip it
         bool        pickHandSwaps = true, pipboyHandSwaps = true, laserHandSwaps = true, reloadEjectSwaps = true, reloadLearnGunSwaps = true, handHudSwaps = true;
         // Worked out from those as the settings are read: where each thing is now, 0 left and 1 right.

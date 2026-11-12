@@ -68,6 +68,45 @@ int main()
         const Step again = StepTrack(t, StepRepress(q, true, true), 1.211);
         CHECK(again.emit && again.value == 1.0f && again.held == 0.0f);
     }
+    {   // bStepEachReceiver: two receivers' own views of one control. P misses the headset frame the press began in (M ran then): P's
+        // first step is still a press at 0 held. P misses the let-go's frame too: its next turn is the let-go, the whole hold long.
+        Seen p, m;
+        CHECK(StepSeen(m, true, false, false, 1.000).held == 0.0f);   // M at the press's frame
+        const Step pFirst = StepSeen(p, true, false, false, 1.007);    // P a frame later
+        CHECK(pFirst.emit && pFirst.value == 1.0f && pFirst.held == 0.0f);
+        CHECK(Near(StepSeen(m, true, false, false, 1.007).held, 0.007f));
+        CHECK(Near(StepSeen(p, true, false, false, 1.014).held, 0.007f));
+        const Step mUp = StepSeen(m, false, false, false, 1.500);
+        CHECK(mUp.emit && mUp.value == 0.0f && Near(mUp.held, 0.5f));
+        const Step pUp = StepSeen(p, false, false, false, 1.507);       // P's let-go a frame late, not lost
+        CHECK(pUp.emit && pUp.value == 0.0f && Near(pUp.held, 0.5f));
+        CHECK(!StepSeen(p, false, false, false, 1.514).emit);
+        // A receiver not called for many frames: a press held all the while comes as a press at 0 held at its next turn; one let go
+        // meanwhile comes as a let-go.
+        Seen idle;
+        CHECK(StepSeen(idle, true, false, false, 5.0).held == 0.0f);
+        const Step late = StepSeen(idle, false, false, false, 9.0);
+        CHECK(late.emit && late.value == 0.0f && Near(late.held, 4.0f));
+        // The jetpack's frame up and its press again, each receiver its own: P was away for the airborne frame M had its up in, and
+        // still gets its own up, then the press at 0 held.
+        Seen pj, mj;
+        bool up = false;
+        CHECK(StepSeen(mj, true, true, false, 2.000, &up).held == 0.0f && !up);
+        CHECK(StepSeen(pj, true, true, false, 2.000, &up).held == 0.0f && !up);
+        const Step mjUp = StepSeen(mj, true, true, true, 2.300, &up);
+        CHECK(up && mjUp.emit && mjUp.value == 0.0f);
+        const Step mjAgain = StepSeen(mj, true, true, true, 2.307, &up);
+        CHECK(!up && mjAgain.value == 1.0f && mjAgain.held == 0.0f);
+        const Step pjUp = StepSeen(pj, true, true, true, 2.307, &up);   // P's first airborne turn
+        CHECK(up && pjUp.emit && pjUp.value == 0.0f && Near(pjUp.held, 0.307f));
+        const Step pjAgain = StepSeen(pj, true, true, true, 2.314, &up);
+        CHECK(!up && pjAgain.value == 1.0f && pjAgain.held == 0.0f);
+        CHECK(StepSeen(pj, true, true, true, 2.321, &up).value == 1.0f && !up);   // once a hold
+        // With the jetpack off its state resets, so turning it on later starts clean.
+        Seen off;
+        CHECK(StepSeen(off, true, false, true, 3.0, &up).held == 0.0f && !up);
+        CHECK(StepSeen(off, true, false, true, 3.1, &up).value == 1.0f && !up);
+    }
     std::printf("Actions tests passed\n");
     return 0;
 }

@@ -67,4 +67,25 @@ namespace ngvr::actions
         }
         return true;
     }
+
+    // [Input] bStepEachReceiver: one receiver's own view of a control (PlayerControls, MenuControls, the jetpack's), stepped when that
+    // receiver takes its turn, not once a headset frame for all. A frame stepped once and shared reaches only the receivers that run before
+    // the next headset frame begins; across a hitch the headset's frame can turn over between PlayerControls and MenuControls, and the one
+    // left out then first sees a press already held (jp20: MenuControls 0 held, PlayerControls 0.006, and the game didn't jump), or never
+    // sees a let-go. Stepped at each receiver's own turn, each gets every press first at 0 held and every let-go, and its own frame up
+    // for bJetpackOnHold (a_jetpack: this control is Jump with it on). a_upForJet: set when this step is that frame up. A tap begun and
+    // ended between two of a receiver's turns is still not seen by it.
+    struct Seen
+    {
+        Track   track;
+        Repress repress;
+    };
+    inline Step StepSeen(Seen& a_s, bool a_down, bool a_jetpack, bool a_airborne, double a_now, bool* a_upForJet = nullptr)
+    {
+        bool down = a_down;
+        if (a_jetpack) down = StepRepress(a_s.repress, a_down, a_airborne);
+        else a_s.repress = {};
+        if (a_upForJet) *a_upForJet = a_down && !down;
+        return StepTrack(a_s.track, down, a_now);
+    }
 }
