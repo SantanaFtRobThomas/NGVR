@@ -321,7 +321,7 @@ namespace ngvr
                 if (down && !s_down) { s_since = now; s_left = false; }
                 if (down && !s_left && now - s_since >= std::chrono::duration<float>(s.workshopLeaveHoldSeconds)) {
                     s_left = true;
-                    REX::INFO("input: workshop mode: the off hand's upper button held {:.1f} s: leaving workshop mode ([Workshop] bOffHandBack)", s.workshopLeaveHoldSeconds);
+                    REX::INFO("input: workshop mode: the off hand's upper button held {:.1f} s: leaving workshop mode ([Workshop] {})", s.workshopLeaveHoldSeconds, two ? "bTwoModes" : "bOffHandBack");
                     if (auto* task = F4SE::GetTaskInterface()) task->AddTask([] { RE::Workshop::RequestExitWorkshop(false); });
                 }
                 if (!down && s_down && !s_left && two) {

@@ -750,6 +750,11 @@ namespace ngvr::workshop
                 if (!s_warned) REX::WARN("workshop: the placement status is only known for 1.11.240; [Workshop] bNudge does nothing");
                 s_warned = true;
             }
+            if (!known && s.workshopTwoModes) {
+                static bool s_warned = false;
+                if (!s_warned) REX::WARN("workshop: what's held and what's pointed at are only known for 1.11.240; [Workshop] bTwoModes stays in General and Spawn, its trigger and A do nothing in General");
+                s_warned = true;
+            }
             // Held, not just pointed at. The item's handle is set while a placed thing is only pointed at, with the status NoEditItem; but
             // after a put-down the status stays as it was (Valid, nudge1) while the handle follows what's pointed at, Codsworth included.
             // So also: the solver's own item data (CurrentPlacementItemData, set by its Set as a thing is taken) is set, and for this one.
