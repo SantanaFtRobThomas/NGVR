@@ -1410,7 +1410,11 @@ written unconditionally).
   a drag across the gun's 3D, then two clicks on the list, every 4 s from 14 to 38) shows one gun listed in every still, and
   wbc3's still the same, so neither switched the shown item. wbc4 ended with the quit's `GetMusicType` log only. Its clicks
   landed lower than aimed (v 0.87 and 0.835 for 0.707 and 0.67, with the head 10 degrees down). `shots/work/wbc5.sh` is aimed from
-  those and carries 4822 (the 10mm, as the user's own loaded commands add); not run yet.
+  those and carries 4822 (the 10mm, as the user's own loaded commands add). wbc5 (16:05) listed two guns, the 10mm Pistol and
+  the Institute Pistol; the laser's drag across the 3D and its clicks on the list (v 0.693 and 0.650, where aimed) switched the
+  shown gun to the Institute Pistol by 17 s, its 3D and mods with it, and back by 19 s (measured, stills). So `ClearModel` ran
+  with the laser on the bench, and the only crash log was the quit's `GetMusicType`. The user's bench crash is still not
+  reproduced.
 - **The map (items 24 and 26).** Two faults, neither the mapping first suspected. From the user's 12:50 log: at 12:51:30, in the
   armor, NGVR sent the cursor to (1731 431) and the game's stayed at (715 540), the bottom right corner of the Pip-Boy's screen in the
   window (u 0.333, v 0.447 of 2144 by 1208), so the game keeps its cursor on the screen's rect; at 12:55:56, out of it, the cursor
@@ -1442,7 +1446,8 @@ written unconditionally).
     quarter second till it takes: pmr2 closed the Pip-Boy at 15.2 s (the log: "not up, nothing to show", CursorMenu closes with it)
     and opened the perk chart at 17 s, and its arrow shows by the laser's end at 21 s (measured, still). That chart's CursorMenu
     is a new one, so the branch that shows a hidden arrow again hasn't run yet: it needs CursorMenu kept up while the mouse mode
-    goes (perhaps the "Move marker?" box of a second marker click). And `bPipboyHeld` takes the
+    goes. A second marker click doesn't do it: pmr3's raised "Move your current marker or remove it?" at 16.6 s (measured, stills),
+    but that box is the map movie's own, the mouse mode stayed, and no "shown again" line was logged. And `bPipboyHeld` takes the
     window cursor's point only on the screen: a press dragged off it goes on with the laser's own point, and off the panel the movie
     keeps the last one (it was handed the screen's corner with the button down). pmd1 and pmd0 (`shots/work/pmd.sh`) dragged the world
     map past the screen's right edge: the map moved alike in both, 150 of 700 pixels by 16.5 s and then still, with no jump at the
@@ -1526,8 +1531,11 @@ written unconditionally).
     while the placed one stayed (two walls in the 31 s still). Measured, log and stills. So nothing shows A reaching the game
     from the menu's trigger; NGVR blocks the pad while its menu is open (`Hands.cpp`'s `g_blockPad`). `Input.cpp`'s "workshop
     mode: the trigger presses A" line is written before that block applies, so it shows in the log without reaching the game.
-    Pointing at a placed piece with nothing held is still untried: next, step the workshop menu back out of the row so the copy
-    goes, then point at the placed Wall.
+    Pointing at a placed piece with nothing held: whp2 (`shots/work/whp2.sh`, 16:02) placed Wall FF00106A, went through Leave and
+    Enter workshop (the fresh copy FF00108A held again on row 3), then pressed the d-pad down by the stick at 27 and 28.5 s. The
+    first press dropped the copy: "pointing at Wall (FF00106A), 371 from the player", status 0, nothing held, menu row 2 then 1
+    (measured, log). The stills show the copy red at 27 s and the placed Wall green from 28 s (measured). No control: the aims at 30, 32.5 and 35 s all stayed
+    on that Wall (no new "pointing at" line till the exit at 42 s), so a still with the beam off it is still to get.
 - **The console on a strip of its own (item 25, `[UI] bConsoleSmallPanel`, off in the repo, on in the user's INI).** The user agreed
   to a smaller console panel with the world live round it. With `bConsoleFromScreen` on and the console the only menu up that needs
   the panel (`ui::OnlyConsoleNeedsPanel`), the panel is `sConsoleRegion`'s part alone, where it is on the whole panel: its backdrop,
