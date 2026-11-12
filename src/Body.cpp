@@ -151,14 +151,15 @@ namespace ngvr::body
                     Show(biped->object[index].partClone.get(), a_show);
                 }
             }
-            // Power armor's helmets are skinned straight onto the model, so no slot has them. A look ten times a second finds what's put on
-            // later: once a second left the armor's helmet round the view for most of a second after getting in (pau25, pau26).
+            // Power armor's helmets are skinned straight onto the model, so no slot has them. A look once a second finds what's put on
+            // later, ten times a second in the armor: once a second left its helmet round the view for most of a second after getting
+            // in (pau25, pau26).
             static bool s_was = true;
             static auto s_next = std::chrono::steady_clock::time_point{};
             const auto now = std::chrono::steady_clock::now();
             if (a_show == s_was && now < s_next) return;
             s_was = a_show;
-            s_next = now + std::chrono::milliseconds(100);
+            s_next = now + (RE::PowerArmor::ActorInPowerArmor(*a_me) ? std::chrono::milliseconds(100) : std::chrono::milliseconds(1000));
             const auto check = [&](RE::NiAVObject* a_shape) { if (a_shape && NameHasAny(a_shape->name.c_str(), s.bodyHideShapes)) Show(a_shape, a_show); };
             auto* root = a_third->IsNode();
             if (!root) return;
@@ -258,16 +259,14 @@ namespace ngvr::body
         auto* third = me ? me->Get3D(false) : nullptr;
         auto* tree = third ? RE::BSUtilities::GetFlattenedBoneTree(third) : nullptr;
         if (!tree) return;
-        // When the armor's flag came on, whatever the camera, and the skeleton then: its pieces are looked for once that's gone
-        // (ShowArmorParts below).
+        // When the armor's flag came on, whatever the camera, and the last skeleton out of it: its pieces are looked for once that's
+        // gone (ShowArmorParts below), whichever of the flag and the armor's skeleton comes first.
         static bool s_wasIn = false;
         static auto s_inSince = std::chrono::steady_clock::time_point{};
-        static const void* s_treeIn = nullptr;
+        static const void* s_treeOut = nullptr;
         const bool inArmor = RE::PowerArmor::ActorInPowerArmor(*me);
-        if (inArmor && !s_wasIn) {
-            s_inSince = std::chrono::steady_clock::now();
-            s_treeIn = tree;
-        }
+        if (inArmor && !s_wasIn) s_inSince = std::chrono::steady_clock::now();
+        if (!inArmor) s_treeOut = tree;
         s_wasIn = inArmor;
         auto* cam = RE::PlayerCamera::GetSingleton();
         const auto state = cam && cam->currentState ? cam->currentState->id.get() : RE::CameraState::kTotal;
@@ -296,11 +295,11 @@ namespace ngvr::body
         auto& bones = BonesOf(third, tree);
         Show(third, true);
         ShowHeadParts(me, third, !s.bodyHideHead || s.bodySelfieMetres > 0);   // a selfie looks at it from outside
-        // Once the armor's skeleton has come, or a second after getting in if it was there first: the flag comes before it (0.1 s in
-        // pau20 and pau24), and a look then hid a ScreenGlowEffect01 on the body walked in with (pau19), likely its Pip-Boy's, a body
-        // the game brings back on the way out. Back in first person from another camera later, at once (pau23 showed the chest plate
-        // for a second when it waited then).
-        const bool settled = inArmor && (tree != s_treeIn || std::chrono::steady_clock::now() - s_inSince >= std::chrono::seconds(1));
+        // Once the skeleton isn't the one walked in with, or a second after getting in (a load in the armor): the flag comes before
+        // the armor's skeleton (0.1 s in pau20 and pau24), and a look then hid a ScreenGlowEffect01 on the body walked in with (pau19),
+        // likely its Pip-Boy's, a body the game brings back on the way out. Back in first person from another camera later, at once
+        // (pau23 showed the chest plate for a second when it waited then).
+        const bool settled = inArmor && (tree != s_treeOut || std::chrono::steady_clock::now() - s_inSince >= std::chrono::seconds(1));
         ShowArmorParts(third, settled && s.bodySelfieMetres <= 0);   // a selfie looks at it from outside
         Show(WeaponOf(bones), !s.bodyHideWeapon);
 
