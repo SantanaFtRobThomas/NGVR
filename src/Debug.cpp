@@ -17,16 +17,20 @@ namespace ngvr
         std::atomic<bool>     g_loadedPending{ false };
         std::chrono::steady_clock::time_point g_loadedTime;
 
-        // The player's nearest reference of a base form within 20 m, neither deleted nor disabled, and how far; null for none.
+        // The player's nearest reference of a base form within 20 m, neither deleted nor disabled, and how far; null for none. With a_base
+        // 0, the nearest living actor other than the player, whatever its base (a leveled actor's is a form made at its spawn, so no ID a
+        // script can name).
         RE::TESObjectREFR* NearestOf(std::uint32_t a_base, float& a_distance)
         {
             auto* const me = RE::PlayerCharacter::GetSingleton();
             auto* const tes = RE::TES::GetSingleton();
             RE::TESObjectREFR* best = nullptr;
-            if (!me || !tes || !a_base) return nullptr;
+            if (!me || !tes) return nullptr;
             tes->ForEachReferenceInRange(me->data.location, 1400.0f, [&](RE::TESObjectREFR* a_ref) {
                 auto* const base = a_ref ? a_ref->GetObjectReference() : nullptr;
-                if (base && base->GetFormID() == a_base && !a_ref->IsDeleted() && !a_ref->IsDisabled()) {
+                const bool match = a_base ? base && base->GetFormID() == a_base
+                                          : base && a_ref != me && a_ref->GetFormType() == RE::ENUM_FORM_ID::kACHR && !a_ref->IsDead(false);
+                if (match && !a_ref->IsDeleted() && !a_ref->IsDisabled()) {
                     const float d = a_ref->data.location.GetDistance(me->data.location);
                     if (!best || d < a_distance) { best = a_ref; a_distance = d; }
                 }
@@ -132,14 +136,17 @@ namespace ngvr
                     continue;
                 }
                 // "ngvr.prid FormID": the console's prid on the nearest reference of that base form within 20 m, so the console lines
-                // after it (setpos, setangle, getangle) act on something the test built, whose ID the script can't know.
+                // after it (setpos, setangle, getangle) act on something the test built, whose ID the script can't know. "ngvr.prid
+                // actor": the nearest living actor other than the player, such as a leveled raider placed by placeatme.
                 if (constexpr std::string_view prid = "ngvr.prid "; cmd.starts_with(prid)) {
                     const std::string hex(config::trim(cmd.substr(prid.size())));
                     std::uint32_t id = 0;
-                    std::from_chars(hex.data(), hex.data() + hex.size(), id, 16);
+                    if (hex != "actor") std::from_chars(hex.data(), hex.data() + hex.size(), id, 16);
                     float distance = 0;
-                    auto* const ref = NearestOf(id, distance);
-                    REX::INFO("debug: prid {:08X}: {}", id, ref ? std::format("{:08X}, {:.0f} units away", ref->GetFormID(), distance) : std::string("none within 20 m"));
+                    auto* const ref = hex == "actor" || id ? NearestOf(id, distance) : nullptr;
+                    auto* const base = ref ? ref->GetObjectReference() : nullptr;
+                    REX::INFO("debug: prid {}: {}", hex == "actor" ? std::string("actor") : std::format("{:08X}", id),
+                        ref ? std::format("{:08X} (base {:08X}), {:.0f} units away", ref->GetFormID(), base ? base->GetFormID() : 0, distance) : std::string("none within 20 m"));
                     if (ref) RE::Console::ExecuteCommand(std::format("prid {:08X}", ref->GetFormID()).c_str());
                     continue;
                 }
@@ -151,7 +158,7 @@ namespace ngvr
                     std::uint32_t id = 0;
                     std::from_chars(hex.data(), hex.data() + hex.size(), id, 16);
                     float distance = 0;
-                    auto* const ref = NearestOf(id, distance);
+                    auto* const ref = id ? NearestOf(id, distance) : nullptr;
                     auto* const links = ref && ref->extraList ? ref->extraList->GetByType<RE::ExtraPowerLinks>() : nullptr;
                     int rebuilt = 0;
                     if (links) {
