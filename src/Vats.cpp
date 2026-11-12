@@ -25,6 +25,7 @@ namespace ngvr::vats
 
         std::atomic<bool> g_fires{ false };
         const void*       g_letThrough = nullptr;   // the menu whose layer has fighting let through
+        std::atomic<const void*> g_ended{ nullptr }; // the menu [VATS] bEndAtNoAP ended, cleared as VATSMenu goes
         bool              g_known = false;          // the build checked once: 1.11.240
         bool              g_ok = false;
 
@@ -176,14 +177,13 @@ namespace ngvr::vats
         // (ven3: no camera line for the 7.8 s VATS was up, and this check ran once, at 70 AP).
         void EndAtNoAP(const Settings& a_s, const void* a_menu)
         {
-            static const void* s_ended = nullptr;
-            if (!a_s.vatsEndAtNoAP || a_menu == s_ended) return;
+            if (!a_s.vatsEndAtNoAP || a_menu == g_ended.load()) return;
             auto* const player = RE::PlayerCharacter::GetSingleton();
             auto* const avs = RE::ActorValue::GetSingleton();
             if (!player || !avs || !avs->actionPoints) return;
             const float ap = player->GetActorValue(*avs->actionPoints);
             if (ap > 0) return;
-            s_ended = a_menu;
+            g_ended = a_menu;
             const bool sent = QueueMenuMessage("VATSMenu", static_cast<int>(RE::UI_MESSAGE_TYPE::kHide));
             if (a_s.vatsLog) REX::INFO("vats: AP {:.1f}: VATS ended, as FO4VR ends it ({})", ap, sent ? "VATSMenu hidden" : "no message queue");
         }
@@ -242,6 +242,7 @@ namespace ngvr::vats
             if (s_wasOpen && s.vatsLog) REX::INFO("vats: VATSMenu gone");
             s_wasOpen = false;
             g_letThrough = nullptr;
+            g_ended = nullptr;
             g_fires = false;
             return;
         }
