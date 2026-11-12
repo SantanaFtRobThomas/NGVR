@@ -9,6 +9,8 @@
 // In VR the gun is where the controller is, so raising it is wrong, and the narrower view also narrows the cull for a moment.
 // FO4VR has no aim button: its sights come from looking down the gun (bDoVrIronSightsCheck:VRInput and the
 // fHmdToWeaponAngleEnter...ConeDegrees settings in Fallout4VR.exe). So the event is kept from the handler while a gun is drawn.
+// [Melee] bBlocks=0 keeps it with fists or a melee weapon out too: the block raises the weapon, plays a sound and moves the view
+// (the user's play test, 2026-11-12).
 //
 // AttackBlockHandler's vtable in 1.11.240: 0x142571c50, from the address library (ID 1001789) and, independently, from its own RTTI
 // (the complete object locator before it names .?AUAttackBlockHandler@@, type descriptor 0x14300c640, RTTI ID 4849136). Its slots
@@ -45,15 +47,20 @@ namespace ngvr::aimblock
                 const bool down = a_event->value != 0.0f;
                 const bool fresh = down && a_event->heldDownSecs == 0.0f;
                 const bool gun = GunDrawn(player);
-                const bool swallow = Swallow(g_gate, down, fresh, gun, GetSettings().blockAim);
+                // [Melee] bBlocks=0: with fists or a melee weapon out the event is the block, kept from the game as a gun's aim is.
+                const auto& set = GetSettings();
+                const bool drawn = player && player->GetWeaponMagicDrawn();
+                const bool swallow = Swallow(g_gate, down, fresh, gun ? set.blockAim : drawn && !set.meleeBlocks, true);
                 // What the game makes of the hold half a second in: its gun state (6 sighted, 8 firing sighted) is the proof either way.
                 static bool s_loggedThisHold = false;
                 if (!down || fresh) s_loggedThisHold = false;
                 if (down && a_event->heldDownSecs >= 0.5f && !s_loggedThisHold && g_logged < 8 && player) {
                     s_loggedThisHold = true;
                     ++g_logged;
-                    REX::INFO("aim: SecondaryAttack held {:.2f} s, a gun {}, {}; the player's gun state {}", a_event->heldDownSecs, gun ? "drawn" : "not drawn",
-                        swallow ? "kept from the game" : "passed to the game", static_cast<int>(player->gunState));
+                    // With fists or a melee weapon the game's wantBlocking (ActorState 0C:04, what the console's isblocking reports) is the proof.
+                    REX::INFO("aim: SecondaryAttack held {:.2f} s, a gun {}, {}; the player's gun state {}, wants to block {}", a_event->heldDownSecs,
+                        gun ? "drawn" : drawn ? "not drawn, fists or a melee weapon out" : "not drawn", swallow ? "kept from the game" : "passed to the game",
+                        static_cast<int>(player->gunState), player->wantBlocking ? 1 : 0);
                 }
                 if (swallow) return;
             }
@@ -68,6 +75,7 @@ namespace ngvr::aimblock
         g_hook = &hook;
         hook.Init();
         const bool ok = hook.Enable();
-        REX::INFO("aim: AttackBlockHandler::OnButtonEvent vtable hook {} (bBlockAim={})", ok ? "installed" : "FAILED", GetSettings().blockAim ? 1 : 0);
+        REX::INFO("aim: AttackBlockHandler::OnButtonEvent vtable hook {} (bBlockAim={}, [Melee] bBlocks={})", ok ? "installed" : "FAILED", GetSettings().blockAim ? 1 : 0,
+            GetSettings().meleeBlocks ? 1 : 0);
     }
 }

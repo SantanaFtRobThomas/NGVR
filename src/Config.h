@@ -209,6 +209,7 @@ namespace ngvr
         bool        meleeNoNativeHit = true;      // the game's own hit frame does nothing for the player
         bool        meleeTrigger = false;         // the attack button still swings a melee weapon in the game
         bool        meleeBash = true;             // [Melee] bBashSwings: the bash button still bashes, and punches, in the game
+        bool        meleeBlocks = true;           // [Melee] bBlocks: the aim button still blocks in the game with fists or a melee weapon out
         bool        meleeFists = true;            // bare hands strike
         bool        meleeGunBash = true;          // and a gun, swung
         int         meleeRayLayer = 6;            // what the rays go as: projectiles hit bodies
