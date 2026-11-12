@@ -25,6 +25,7 @@
 #include "AimLog.h"
 #include "Markers.h"
 #include "QuestMarkers.h"
+#include "Scope.h"
 #include "Stealth.h"
 
 F4SE_PLUGIN_VERSION = []() noexcept {
@@ -236,6 +237,10 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     ngvr::workshop::InstallPatches();
     ngvr::InstallConsoleLog();
     ngvr::InstallListenerLog();
+    if (s.scopeSightedForScripts) {
+        const auto* papyrus = F4SE::GetPapyrusInterface();
+        if (!papyrus || !papyrus->Register(ngvr::scope::RegisterPapyrus)) REX::ERROR("scope: no Papyrus interface; [Scope] bSightedForScripts does nothing");
+    }
     REX::INFO("NGVR loaded");
     return true;
 }

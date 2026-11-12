@@ -1766,6 +1766,7 @@ namespace ngvr
                     (0.5f - 0.5f * ay) * static_cast<float>(d.Height), d.Width, d.Height, ahead ? "" : ", behind the eye", eye.left, eye.right_, eye.top, eye.bottom);
             }
             if (!placed) return;
+            scope::NoteLookedThrough();
             blit::ScopeLook look;
             look.reticleWidth = s.scopeReticleWidth;
             std::copy_n(s.scopeReticleColor, 4, look.reticle);

@@ -29,7 +29,7 @@ namespace ngvr
             "Debug.bTraceTaa", "Debug.bTraceUiBinds", "Debug.bTraceWaits", "Debug.fMaskRightEye", "Debug.iDumpFrame", "Debug.iLogHistory", "Debug.sPixelTrace",
             "Debug.sSkipStage", "Game.bPhysicsStepPerFrame", "Game.bUntieSpeedFromFPS", "Game.sGameSettings", "General.bEnabled", "General.iLogLevel",
             "Hands.bEnabled", "Hands.bPlaceFlames", "Hands.bViewRecoil", "Input.bEnabled", "Input.bSendActions", "Laser.bEnabled", "Menu.fFontSize", "Menu.iPixelsHigh", "Menu.iPixelsWide", "Menu.sFonts", "Pipboy.bScreenEffects", "Pipboy.fScreenScale",
-            "Quick.sFont", "Reload.bEnabled", "Stereo.bAmbientOcclusion", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
+            "Quick.sFont", "Reload.bEnabled", "Scope.bSightedForScripts", "Stereo.bAmbientOcclusion", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
             "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bScreenSpaceReflections", "Stereo.bZPrePass",
             "Stereo.fRenderScale", "Stereo.iEyeHeight", "Stereo.iEyeWidth", "UI.bHideCrosshair", "UI.bNoMenuBlur", "UI.bSkipFeaturedItems", "UI.bUiOwnDepth", "UI.fUiMipBias", "UI.iUiWidth",
             "VR.bEnabled", "VR.bRequireHeadset", "VR.sBackend", "Workshop.bLog", "Workshop.bNoObjectLimit",
@@ -513,6 +513,7 @@ namespace ngvr
             s.scopeFieldDegrees = std::clamp(r.getFloat("Scope", "fFieldDegrees", s.scopeFieldDegrees), 1.0f, 90.0f);
             s.scopeMinMagnification = std::clamp(r.getFloat("Scope", "fMinMagnification", s.scopeMinMagnification), 1.0f, 100.0f);
             s.scopeDraw = r.getBool("Scope", "bDraw", s.scopeDraw);
+            s.scopeSightedForScripts = r.getBool("Scope", "bSightedForScripts", s.scopeSightedForScripts);
             s.stealthSolidWeapon = r.getBool("Stealth", "bSolidWeapon", s.stealthSolidWeapon);
             s.stealthSolidArms = r.getBool("Stealth", "bSolidArms", s.stealthSolidArms);
             s.stealthLog = r.getBool("Stealth", "bLog", s.stealthLog);

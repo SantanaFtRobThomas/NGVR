@@ -395,6 +395,7 @@ namespace ngvr
         float       scopeFieldDegrees = 20.0f;    // [Scope] fFieldDegrees: the angle the eyepiece is taken to fill at the eye
         float       scopeMinMagnification = 2.0f; // [Scope] fMinMagnification: less than this, no picture (reflex and iron sights)
         bool        scopeDraw = false;            // [Scope] bDraw: the picture on the eyepiece in each eye
+        bool        scopeSightedForScripts = false;   // [Scope] bSightedForScripts: Papyrus IsInIronSights true for the player while an eye looks through
         bool        stealthSolidWeapon = false;   // [Stealth] bSolidWeapon: the held weapon drawn without the game's stealth refraction
         bool        stealthSolidArms = false;     // [Stealth] bSolidArms: everything in first person drawn without it
         bool        stealthLog = false;           // [Stealth] bLog: the game turning its refraction on and off

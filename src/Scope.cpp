@@ -4,6 +4,8 @@
 #include "HandLogic.h"
 #include "ScopeLogic.h"
 #include "ShapeLogic.h"
+#include <atomic>
+#include <chrono>
 #include <mutex>
 #include <string_view>
 #include <vector>
@@ -296,6 +298,39 @@ namespace ngvr::scope
         std::scoped_lock l(g_eyeMutex);
         if (!g_eyeKnown) return false;
         a_out = g_eyeOnGun;
+        return true;
+    }
+
+    namespace
+    {
+        std::atomic<std::int64_t> g_lookedMs{ -1000000 };
+        std::int64_t NowMs()
+        {
+            return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        }
+
+        // Actor.IsInIronSights as the game's native has it (0x141107a80 in 1.11.240: the gun state, bits 14 to 17 of the word at +0x134,
+        // is 6, sighted, or 8, firing sighted), and also true for the player while an eye looks through NGVR's scope.
+        bool IsInIronSights(RE::Actor& a_self)
+        {
+            const auto state = a_self.gunState;
+            if (state == RE::GUN_STATE::kSighted || state == RE::GUN_STATE::kFireSighted) return true;
+            if (&a_self != RE::PlayerCharacter::GetSingleton() || !LookedThrough()) return false;
+            static std::atomic<bool> s_said{ false };
+            if (!s_said.exchange(true)) REX::INFO("scope: a script asked if the player is in iron sights while an eye looks through the scope: yes ([Scope] bSightedForScripts)");
+            return true;
+        }
+    }
+
+    void NoteLookedThrough() { g_lookedMs.store(NowMs(), std::memory_order_relaxed); }
+
+    bool LookedThrough() { return NowMs() - g_lookedMs.load(std::memory_order_relaxed) < 250; }
+
+    bool RegisterPapyrus(RE::BSScript::IVirtualMachine* a_vm)
+    {
+        if (!a_vm) return false;
+        a_vm->BindNativeMethod("Actor"sv, "IsInIronSights"sv, IsInIronSights, true);
+        REX::INFO("scope: Actor.IsInIronSights bound to NGVR's, true for the player while an eye looks through the scope ([Scope] bSightedForScripts)");
         return true;
     }
 }

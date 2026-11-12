@@ -21,6 +21,15 @@ namespace ngvr::scope
     };
     bool ViewThisFrame(View& a_out);
 
+    // Render thread: the scope's picture was drawn on an eye this frame, the eye being behind the eyepiece (Stereo.cpp DrawScopeOnEye).
+    void NoteLookedThrough();
+    // Any thread: an eye looked through the scope within the last quarter of a second.
+    bool LookedThrough();
+
+    // [Scope] bSightedForScripts: Papyrus's Actor.IsInIronSights also true for the player while LookedThrough, so the scripts that wait for
+    // the flat game's sighted view (the recon scope's AliasTargetingScopeScript) work with NGVR's. F4SE's Papyrus registration callback.
+    bool RegisterPapyrus(RE::BSScript::IVirtualMachine* a_vm);
+
     // [Debug] bLogAim: the drawn gun's eyepiece middle on the gun's frame (the weapon node's), as Update last found it, with bRender or
     // bLogAim on. False with no scoped gun drawn. Any thread.
     bool EyepieceOnGun(math::Vec3& a_out);
