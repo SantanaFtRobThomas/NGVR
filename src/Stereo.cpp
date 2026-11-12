@@ -1195,6 +1195,17 @@ namespace ngvr
             if (!a_node || a_budget-- <= 0) return;
             const auto& t = a_node->world.translate;
             REX::INFO("body: {:{}}'{}' flags {:#x} at ({:.1f} {:.1f} {:.1f}){}", "", a_depth * 2, a_node->name.c_str(), a_node->flags.flags, t.x, t.y, t.z, a_node->IsNode() ? "" : " (leaf)");
+            // A skinned shape: the bones it's drawn on and where they are, for a piece that shows where it shouldn't (the armor's floating
+            // piece, the user's F10 of 16:56:28).
+            if (auto* geo = a_node->IsGeometry(); geo && geo->skinInstance) {
+                std::string bones;
+                for (auto* bone : geo->skinInstance->bones) {
+                    if (!bone) { bones += " (empty)"; continue; }
+                    const auto& b = bone->world.translate;
+                    bones += std::format(" {}({:.0f} {:.0f} {:.0f})", bone->name.c_str(), b.x, b.y, b.z);
+                }
+                REX::INFO("body: {:{}}  skinned on {} bones:{}", "", a_depth * 2, geo->skinInstance->bones.size(), bones);
+            }
             if (a_depth >= a_most) return;
             if (auto* node = a_node->IsNode()) for (auto& child : node->children) LogTree(child.get(), a_depth + 1, a_most, a_budget);
         }
