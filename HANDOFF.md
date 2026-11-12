@@ -1677,7 +1677,10 @@ the repo; the user's INI has the ones marked on.
   (pau23). It now starts with the armor's flag and ends when the skeleton there then has gone (pau24: hidden 1 ms after tfc's way
   back). Getting in, the pieces, and the armor's helmet by `sHideShapes`, showed for a second after the skeleton came (pau25: the
   helmet's inside round the view for four stills) since both looked once a second; both now look ten times a second (pau27: clear
-  0.1 s after first person). 7e7c6c6.
+  0.1 s after first person). 7e7c6c6. Then 7b85b8e: the wait ends on any skeleton but the last one seen out of the armor, so the
+  order of flag and skeleton doesn't matter (the user's 16:54 log can't tell it: its panel line lags the flag), and the helmet's
+  quick look is only in the armor. pau28 ran the user's INI untouched at night with the lamp on and tfc: clear in every still;
+  pau29, pau16's run, 0.138 to 0.142 ms a frame for the body against 0.136 to 0.139.
 - **XDI's list head-locked, cut off, no laser (`[UI] sInputMenus`).** The user's log: "panel: 'DialogueMenu' (flags 0x18840, input
   context 0x22) takes no input, so it stays on the overlay with the HUD". Their `bPanelOnlyForInput=1` counts menus by their flags,
   and the conversation has none (0x18840 is kOnStack, kAllowSaving, kCustomRendering, kAssignCursorToRenderer), so since 6c31d49 it
