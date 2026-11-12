@@ -2226,6 +2226,7 @@ namespace ngvr
                 dumpedAtSeconds = true;
                 return true;
             }();
+            bool eyesBlack = false;   // iBlackAfterPresents' black eyes this present: the back buffer is cleared after it (below)
             if (hs) {
                 ID3D11Texture2D* bb = nullptr;
                 if (SUCCEEDED(a_sc->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&bb))) && bb) {
@@ -2242,6 +2243,7 @@ namespace ngvr
                             if (staleEyes) REX::INFO("stereo: {} presents with no world render: the eyes black with the panel ([Stereo] iBlackAfterPresents)", g_presentsWithoutWorld);
                             else REX::INFO("stereo: the eyes have the world again");
                         }
+                        eyesBlack = staleEyes;
                         const bool worldEyes = g_stereoFrame && g_eyeValid[0] && g_eyeValid[1] && !staleEyes;
                         if (worldEyes && s.flatOnPanel && MenuNeedsPanel()) {
                             // The panel goes over the world the eyes already have: the menus alone, from the UI's layer with its
@@ -2435,6 +2437,21 @@ namespace ngvr
             const HRESULT hr = g_presentOld(a_sc, a_sync, a_flags);
             const auto tp1 = std::chrono::steady_clock::now();
             g_tPresent.add(Ms(tp0, tp1));
+            // iBlackAfterPresents: a loading screen draws over the back buffer without clearing it, so what was last in it stayed under the
+            // next present's panel: the eye mirrored into it, panel and all, shown again smaller each present (the user's F10 of 17:01:00,
+            // run lsc0), or with no mirror the last world the game drew, frozen (lsm1). Black after each such present, the next has its own.
+            if (eyesBlack && g_device) {
+                ID3D11Texture2D* bb = nullptr;
+                if (SUCCEEDED(a_sc->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&bb))) && bb) {
+                    ID3D11RenderTargetView* rtv = nullptr;
+                    if (SUCCEEDED(g_device->CreateRenderTargetView(bb, nullptr, &rtv)) && rtv) {
+                        const float black[4]{ 0, 0, 0, 1 };
+                        g_context->ClearRenderTargetView(rtv, black);
+                        rtv->Release();
+                    }
+                    bb->Release();
+                }
+            }
             if (GetSettings().markBackBuffer && g_device) {
                 // Paint the back buffer magenta so a dump shows whether the frame has painted it yet.
                 ID3D11Texture2D* bb = nullptr;
