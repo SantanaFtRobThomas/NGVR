@@ -2508,8 +2508,9 @@ namespace ngvr
                             auto*       avs = RE::ActorValue::GetSingleton();
                             auto*       pcam = RE::PlayerCamera::GetSingleton();
                             const float ap = avs && avs->actionPoints ? p->GetActorValue(*avs->actionPoints) : -1.0f;
-                            REX::INFO("flipbook {}: time x{:.3f} (target {:.3f}); VATS mode {} slowdown {:.3f} player {:.3f}, player update x{:.3f}; camera state {}; action points {:.2f}",
+                            REX::INFO("flipbook {}: time x{:.3f} (target {:.3f}); VATS mode {} commands {} slowdown {:.3f} player {:.3f}, player update x{:.3f}; camera state {}; action points {:.2f}",
                                 s_flip, RE::BSTimer::QGlobalTimeMultiplier(), RE::BSTimer::QGlobalTimeMultiplierTarget(), vats ? static_cast<int>(vats->mode.underlying()) : -1,
+                                vats ? static_cast<int>(vats->commands.size()) : -1,
                                 vats ? vats->magicTimeSlowdown : -1.0f, vats ? vats->playerMagicTimeSlowdown : -1.0f, vats ? vats->GetPlayerUpdateMult() : -1.0f,
                                 pcam && pcam->currentState ? static_cast<int>(pcam->currentState->id.get()) : -1, ap);
                         }

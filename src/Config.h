@@ -402,6 +402,8 @@ namespace ngvr
         bool        stealthSolidWeapon = false;   // [Stealth] bSolidWeapon: the held weapon drawn without the game's stealth refraction
         bool        stealthSolidArms = false;     // [Stealth] bSolidArms: everything in first person drawn without it
         bool        stealthLog = false;           // [Stealth] bLog: the game turning its refraction on and off
+        bool        vatsFire = false;             // [VATS] bFire: the trigger fires in VATS, as in FO4VR, rather than queueing an attack
+        bool        vatsLog = false;              // [VATS] bLog: what NGVR changes in VATS, as it changes it
         float       scopeReticleWidth = 0.006f;   // [Scope] fReticleWidth: the crosshair's thin line, a share of the picture's width
         float       scopeReticleColor[4]{ 0.0f, 0.0f, 0.0f, 0.9f };   // [Scope] fReticleRed, Green, Blue, Alpha
         float       scopeRimShare = 0.12f;        // [Scope] fRimShare: the darkened ring, a share of the picture's radius

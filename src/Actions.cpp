@@ -3,6 +3,7 @@
 #include "Camera.h"
 #include "Config.h"
 #include "InputLogic.h"
+#include "Vats.h"
 
 #include <array>
 #include <atomic>
@@ -282,6 +283,10 @@ namespace ngvr::actions
             const bool play = InGameplay();
             g_inPlay = play;
             const bool sending = s.sendActions && play;
+            // [VATS] bFire: in VATS the trigger's action goes to the play controls as in play, not to the pad, where VATS's map has the
+            // trigger as Pick (queue an attack). vats::TriggerFires: VATSMenu up with fighting let through its layer.
+            const bool vatsFire = s.sendActions && !play && vats::TriggerFires();
+            static const RE::BSFixedString kPrimaryAttack{ "PrimaryAttack" };
             const double now = Now();
             // For tests: the player's weapon out or away, which a held ReadyWeapon changes.
             if (s.logInputEvents) {
@@ -295,8 +300,9 @@ namespace ngvr::actions
                 const auto& text = SlotText(s, i);
                 if (!slot.resolved || text != slot.text) Resolve(i, slot, text);
                 const bool has = !slot.userEvent.empty();
-                g_takes[i] = sending && has;
-                bool down = sending && has && g_down[i].load();
+                const bool slotSends = sending || (vatsFire && slot.userEvent == kPrimaryAttack);
+                g_takes[i] = slotSends && has;
+                bool down = slotSends && has && g_down[i].load();
                 slot.down = down;
                 if (s.stepEachReceiver) continue;   // each receiver steps it at its own turn (WithOwn)
                 // [Input] bJetpackOnHold: a held Jump let go for one frame once off the ground, then pressed again (ActionsLogic.h).

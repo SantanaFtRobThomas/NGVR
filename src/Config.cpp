@@ -520,6 +520,8 @@ namespace ngvr
             s.stealthSolidWeapon = r.getBool("Stealth", "bSolidWeapon", s.stealthSolidWeapon);
             s.stealthSolidArms = r.getBool("Stealth", "bSolidArms", s.stealthSolidArms);
             s.stealthLog = r.getBool("Stealth", "bLog", s.stealthLog);
+            s.vatsFire = r.getBool("VATS", "bFire", s.vatsFire);
+            s.vatsLog = r.getBool("VATS", "bLog", s.vatsLog);
             s.scopeReticleWidth = std::clamp(r.getFloat("Scope", "fReticleWidth", s.scopeReticleWidth), 0.0f, 0.1f);
             {
                 static const char* const kRgba[]{ "Red", "Green", "Blue", "Alpha" };
