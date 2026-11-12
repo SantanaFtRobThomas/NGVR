@@ -1786,6 +1786,62 @@ the repo; the user's INI has the ones marked on.
   in it at 16:54. NGVR's hand HUD holds that menu's movie only for a reading (`HandHud.cpp` `MenuMovie`), so it isn't traced to
   NGVR; not reproduced (the harness quits by `qqq`, which crashes elsewhere, `GetMusicType`).
 
+### Two workshop modes (`[Workshop] bTwoModes`, `sGeneralTapA`, `sGeneralHoldA`, `fGeneralHoldSeconds`, `[HandHud.*] bInGeneralMode`; off)
+
+The user's design from the evening play test, built as one setting: 04165eb, 7b4e96f. `WorkshopLogic.h` has the mode, what each
+control does in it (`TwoModeRouteOf`), the tap (`TapTwoModes`), `TapOrHold` and `StickHandOver`; `WorkshopTests` checks them.
+`Input.cpp` routes the controls, `Workshop.cpp` keeps whether the menu is wanted, and `HandHud.cpp` skips the Spawn-only pieces.
+
+How the game's workshop takes a pad, measured first in runs wbh1 and wtr2 to wtr4 in Sanctuary, with the user's INI:
+- At the menu's item row the game holds a ghost at once. A places it and a copy is held. B, or d-pad down, steps back a row and the
+  ghost goes.
+- A tapped for 0.12 s on a placed piece takes it up to move (Select) without the game's move mode, and B puts it back.
+- Store is the pad's B and Scrap its X. Both ask first: a MessageBoxMenu "Store X in the Workshop?" for Store, ExamineConfirmMenu
+  for Scrap. A answers Yes; B and X do nothing in Store's question.
+- `Holding()`, the placement handle, is also true while a placed piece is only pointed at, with status 0. Two modes use `Taken()`,
+  the solver's data as bNudge reads it.
+- Not fixed, not run: with bTwoModes off, that means bOffHandBack's tap sends B at a merely pointed piece, which is Store's question,
+  and bStickRotates takes the turning stick there.
+
+The modes:
+- **General:** you walk and turn as in play. With something pointed at, the pointing hand's trigger takes it up, its A tapped
+  scraps and its A held 0.5 s stores. With nothing pointed at, neither does anything, since A would build the menu's item.
+- **Spawn:** the build menu on the hands. The off hand's stick is the d-pad and doesn't walk. The pointing hand's stick turns and
+  pushes what's held. The off hand's trigger taps A, to place or to go into a category. A grip on either hand gives the sticks back.
+- **Carry:** a piece taken up in General, with Spawn's controls and no menu, until it's put down.
+- **Switching:** the off hand's upper button tapped switches mode, putting back what's held with B first. Held, it leaves.
+- **Game questions:** under one (`panel::Up`) every control is as `[Input]` maps it. Buttons held as the modes take over or step
+  aside stay up until they're let go, so the A held to store doesn't answer its own question.
+
+Measured:
+
+| Check | Result | Run |
+|---|---|---|
+| bTwoModes off | the same 28 workshop events as wbh1 | wto0 |
+| General walk | 335 units | wtw1 |
+| Spawn: the off stick steps the menu | the player doesn't move; the menu goes to the item row and holds a Wall | wtw1 |
+| Spawn: the pointing stick | pushes 369 to 750; turns 45 degrees | wtw1 |
+| Spawn: grip held | walks; no d-pad presses | wtw1 |
+| Place, then tap to General | the copy let go | wtw1 |
+| Pointing trigger | takes the wall up into Carry; turned there; the off trigger places it and General follows | wtw1 |
+| A tapped, then A in the question | scrapped | wtw1 |
+| The build row's green pixels | about 2100 in Spawn; 1190, the stats alone, in General and Carry; both eyes | wtw1 |
+| A held | stores only after a fresh A; the guard fired | wtw2 |
+| Nothing pointed at | trigger and A do nothing | wtw2 |
+| Carry, turn, push, then tap | back at -79606.42 90323.88, angle -0.85, as before | wtw2 |
+| Button held in Spawn | leaves workshop mode | wtw2 |
+
+Not run, or inferred:
+- The WorkshopItem piece hidden in General: the right hand was out of frame in every still. Same code as the row.
+- Holding to leave from Carry.
+- bNudge while in Carry.
+- Pointing at a settler.
+- Left-handed: the hands follow sPointer and `[Hands]`.
+
+Still to know:
+- The hand's hints still read the game's pad: A Select, B Store, X Scrap. In General NGVR's trigger selects and A scraps or stores.
+- Off 1.11.240, `Taken` and `Pointing` stay false, so General's trigger and A do nothing; a warning says so once.
+
 ### HIGGS's pull time (`[Grab] bPullTimeByDistance`, off)
 
 The first of `docs/HIGGS.md`'s rows. A pull takes HIGGS's time for its distance, `fPullTimeA + fPullTimeB * e^(-fPullTimeC * metres)` (Hand::SetPulledDuration, constants 0.715619, -0.415619, 0.656256), instead of flying at `fPullMostUnitsPerSecond`: the top speed is the distance over that time, and an arc (`iPullMode=2`) is flown in it. Havok's metres are the distance, and the formula is in `src/HiggsLogic.h` (GPL-3.0-only, tested). With `bLog`, "grab: hand N pulls body B from D units, to take T s at up to S a second".
