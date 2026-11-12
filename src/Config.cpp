@@ -892,6 +892,7 @@ namespace ngvr
             s.closeMenus = r.getString("UI", "sCloseMenus", s.closeMenus);
             s.panelOnlyForInput = r.getBool("UI", "bPanelOnlyForInput", s.panelOnlyForInput);
             s.inputMenus = r.getString("UI", "sInputMenus", s.inputMenus);
+            s.followStates = r.getString("Camera", "sFollowStates", s.followStates);
             s.hiddenHints = r.getString("Prompts", "sHiddenHints", s.hiddenHints);
             s.wholePictureMenus = r.getString("UI", "sWholePictureMenus", s.wholePictureMenus);
             s.gameSettings = r.getString("Game", "sGameSettings", s.gameSettings);

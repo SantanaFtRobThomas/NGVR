@@ -139,11 +139,36 @@ namespace ngvr
         struct HeldPlace { float x = 0, y = 0, z = 0, heading = 0; };
         HeldPlace         g_held;
         std::atomic<bool> g_heldOn{ false };
+        // [Camera] sFollowStates: the place and the body's head as the state began; the view goes as far as the head has since.
+        HeldPlace    g_followFrom;
+        RE::NiPoint3 g_followHead;
+        bool         g_followHeadSeen = false;
 
-        // [Camera] sFirstPersonStates: the game's camera is in a state listed there, other than first person.
+        // [Camera] sFollowStates: the game's camera is in a state listed there, other than first person.
+        bool FollowsBody(const RE::PlayerCamera* a_cam)
+        {
+            const auto& s = GetSettings();
+            if (s.followStates.empty() || !a_cam->currentState) return false;
+            const auto state = a_cam->currentState->id.get();
+            return state != RE::CameraState::kFirstPerson && math::CameraStateListed(s.followStates, static_cast<int>(state));
+        }
+
+        // The third-person model's head bone, where the animation has it.
+        bool BodyHeadAt(RE::PlayerCharacter* a_player, RE::NiPoint3& a_out)
+        {
+            static const RE::BSFixedString s_head{ "Head" };
+            auto* third = a_player ? a_player->Get3D(false) : nullptr;
+            auto* head = third ? third->GetObjectByName(s_head) : nullptr;
+            if (!head) return false;
+            a_out = head->world.translate;
+            return true;
+        }
+
+        // [Camera] sFirstPersonStates: the game's camera is in a state listed there, other than first person; or in sFollowStates.
         bool HeldOverPlayer(const RE::PlayerCamera* a_cam)
         {
             const auto& s = GetSettings();
+            if (FollowsBody(a_cam)) return true;
             if (s.firstPersonStates.empty() || !a_cam->currentState) return false;
             const auto state = a_cam->currentState->id.get();
             return state != RE::CameraState::kFirstPerson && math::CameraStateListed(s.firstPersonStates, static_cast<int>(state));
@@ -168,16 +193,40 @@ namespace ngvr
                 auto* const player = RE::PlayerCharacter::GetSingleton();
                 auto* const third = player ? player->Get3D(false) : nullptr;
                 const bool held = HeldOverPlayer(a_cam);
+                const bool follows = held && FollowsBody(a_cam);
                 if (held && !g_heldOn && player) {
                     g_held = { player->data.location.x, player->data.location.y, player->data.location.z, g_updateHeading };
+                    g_followFrom = g_held;
+                    g_followHeadSeen = follows && BodyHeadAt(player, g_followHead);
                     g_heldOn = true;
                 } else if (!held && g_heldOn) {
                     g_heldOn = false;
                 }
+                // [Camera] sFollowStates: the view goes as far as the body's head has since the state began, in all three; the heading
+                // stays, turned only by your own head. The player's place doesn't move through the way into power armor: the game
+                // snaps it about (the user's log of 16:54:03: 300 units off, then where the armor is at the end) while the body's
+                // animation carries the head.
+                if (follows && g_heldOn && player) {
+                    RE::NiPoint3 head;
+                    if (BodyHeadAt(player, head)) {
+                        if (!g_followHeadSeen) { g_followHead = head; g_followHeadSeen = true; }
+                        g_held.x = g_followFrom.x + (head.x - g_followHead.x);
+                        g_held.y = g_followFrom.y + (head.y - g_followHead.y);
+                        g_held.z = g_followFrom.z + (head.z - g_followHead.z);
+                    }
+                    static auto s_logAt = std::chrono::steady_clock::time_point{};
+                    if (const auto now = std::chrono::steady_clock::now(); now >= s_logAt) {
+                        s_logAt = now + std::chrono::milliseconds(250);
+                        REX::INFO("camera: following the body's head (sFollowStates): the view ({:.0f} {:.0f} {:.0f}) from ({:.0f} {:.0f} {:.0f}); the head at ({:.0f} {:.0f} {:.0f}), the player at ({:.0f} {:.0f} {:.0f}) heading {:.0f}",
+                            g_held.x, g_held.y, g_held.z, g_followFrom.x, g_followFrom.y, g_followFrom.z, head.x, head.y, head.z,
+                            player->data.location.x, player->data.location.y, player->data.location.z, math::Deg(player->data.angle.z));
+                    }
+                }
                 if (held && third) {
                     if (!third->GetAppCulled()) third->SetAppCulled(true);
-                    if (!s_hidden) REX::INFO("camera: the view's held at ({:.0f} {:.0f} {:.0f}), heading {:.0f}, in camera state {} (sFirstPersonStates), the body hidden",
-                        g_held.x, g_held.y, g_held.z, math::Deg(g_held.heading), static_cast<int>(a_cam->currentState->id.get()));
+                    if (!s_hidden) REX::INFO("camera: the view's held at ({:.0f} {:.0f} {:.0f}), heading {:.0f}, in camera state {} ({}), the body hidden",
+                        g_held.x, g_held.y, g_held.z, math::Deg(g_held.heading), static_cast<int>(a_cam->currentState->id.get()),
+                        FollowsBody(a_cam) ? "sFollowStates" : "sFirstPersonStates");
                     s_hidden = true;
                 } else if (s_hidden && !held) {
                     s_hidden = false;

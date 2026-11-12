@@ -594,6 +594,7 @@ namespace ngvr
         bool        consoleSmallPanel = false;   // [UI] bConsoleSmallPanel: with only the console up, the panel is its part alone, the world round it
         bool        panelOnlyForInput = false;      // [UI] bPanelOnlyForInput: an unlisted menu that takes no input stays on the overlay
         std::string inputMenus;                    // [UI] sInputMenus: menus counted as taking input whatever their flags
+        std::string followStates;                // [Camera] sFollowStates: camera states where the view goes as the body's head does, the body hidden
         std::string hiddenHints;                      // [Prompts] sHiddenHints: button hints hidden, by menu and path
         std::string noBackdropMenus = "DialogueMenu";   // menus that keep the world behind them clear of the panel's backdrop
         std::string closeMenus;   // [UI] sCloseMenus: game menus closed as they open
