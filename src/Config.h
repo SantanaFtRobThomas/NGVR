@@ -726,6 +726,7 @@ namespace ngvr
         bool        laserConsolePick = false;  // [Laser] bConsolePick: with the console up, a pull off its panel picks what the laser points at
         bool        laserPipboyHeld = false;   // [Laser] bPipboyHeld: the Pip-Boy's screen hears the laser as the window's cursor has it, smoothed and held for a click
         bool        laserPipboyHideCursor = false;   // [Laser] bPipboyHideCursor: the game's cursor (CursorMenu) hidden while the Pip-Boy is up in the mouse mode
+        bool        laserPipboyArmorLaserOnly = false;   // [Laser] bPipboyArmorLaserOnly: in power armor the Pip-Boy's screen hears only the laser, not the game's cursor and click
         float       laserConsolePickUnits = 7000;   // [Laser] fConsolePickUnits: how far that pick reaches
         bool        laserLog = false;          // [Laser] bLog: what the laser tells which menu, and when the gate holds it
         float       laserBeamWidth = 0.004f;  // metres

@@ -119,6 +119,8 @@ namespace ngvr::panel
         std::atomic<int> g_stickHand{ -1 };   // [Laser] bHandStickSteps
         std::atomic<bool> g_mouseMode{ false };
         std::atomic<bool> g_inArmor{ false };   // [UI] bPowerArmorColour: InPowerArmorNow, as the UI thread last read it
+        std::atomic<bool> g_armorLaserOnly{ false };   // [Laser] bPipboyArmorLaserOnly: on, and InPowerArmorNow, as the UI thread last read it
+        bool              g_clickWithheld = false;   // bPipboyArmorLaserOnly kept the press now down from the game, so its release goes too
         std::uint64_t  g_updates = 0;
         // The Pip-Boy's screen with mipmaps, made once a frame for both eyes: at [Pipboy] fScreenScale=2 it's drawn at about half its size.
         blit::MipCopy  g_screenMips;
@@ -140,6 +142,7 @@ namespace ngvr::panel
         {
             const auto& s = GetSettings();
             g_inArmor = s.powerArmorColour && InPowerArmorNow();
+            g_armorLaserOnly = s.laserPipboyArmorLaserOnly && InPowerArmorNow();
             // [UI] sCloseMenus: a listed menu hidden through the UI message queue as it opens, once each time it's on the stack.
             static std::set<std::string> s_closing;
             auto* game = RE::UI::GetSingleton();
@@ -576,7 +579,7 @@ namespace ngvr::panel
     {
         const auto& s = GetSettings();
         // A look on the UI thread once a frame, one in flight at a time: [UI] bPowerArmorColour's power armor, [UI] sCloseMenus' menus.
-        if (s.powerArmorColour || !s.closeMenus.empty()) {
+        if (s.powerArmorColour || !s.closeMenus.empty() || s.laserPipboyArmorLaserOnly) {
             static std::atomic<bool> s_asked{ false };
             if (!s_asked.exchange(true)) {
                 if (auto* task = F4SE::GetTaskInterface()) task->AddUITask([] { LookOnUiThread(); s_asked = false; });
@@ -721,7 +724,10 @@ namespace ngvr::panel
                 g_padDown.clear();
                 g_clickDown = false;
             }
-            if (wasDown) { PostMouseFlags(RI_MOUSE_LEFT_BUTTON_UP); g_clickDown = false; }
+            if (wasDown) {
+                if (!g_clickWithheld) PostMouseFlags(RI_MOUSE_LEFT_BUTTON_UP);
+                g_clickDown = g_clickWithheld = false;
+            }
             g_clickHand = -1;
             g_stickHand = -1;
             g_haveCursor = false;
@@ -837,7 +843,9 @@ namespace ngvr::panel
             heard = ui::PassHover(g_hover, at, s.laserHoverSlop * pixelScale, seconds, s.laserHoverSettle) || down || wasDown || g_rehover > 0;
             if (s.laserLog && s.laserHoverSlop > 0 && wasMoving != g_hover.moving)
                 REX::INFO("panel: the laser {} at ({:.0f} {:.0f}){}", g_hover.moving ? "moves the highlight again" : "settles", at.x, at.y, stepped ? ", a stick stepped" : "");
-            if (!padMenus && heard) PostCursor(static_cast<int>(at.x), static_cast<int>(at.y));
+            // [Laser] bPipboyArmorLaserOnly: not over the armor's Pip-Boy screen, nor through a press that began there.
+            const bool laserOnly = g_armorLaserOnly && (onScreen || g_clickWithheld);
+            if (!padMenus && heard && !laserOnly) PostCursor(static_cast<int>(at.x), static_cast<int>(at.y));
         } else {
             g_haveCursor = false;
         }
@@ -873,10 +881,15 @@ namespace ngvr::panel
                     const float x = rehoverOut ? -10000.0f : su * static_cast<float>(vp.bufferWidth) - static_cast<float>(vp.left);
                     const float y = rehoverOut ? -10000.0f : sv * static_cast<float>(vp.bufferHeight) - static_cast<float>(vp.top);
                     movie->NotifyMouseState(x, y, buttonDown ? 1u : 0u, 0);
+                    const bool pressing = buttonDown || g_movieDown;   // a press, held, or its release this frame
                     g_movieDown = buttonDown;
-                    if (static int s_logged = 0; s_logged < 3 || g_updates % 600 == 0) {
+                    // With [Laser] bLog, every one from a press to its release too, so a click that the map takes for a drag shows
+                    // whether NGVR's own point moved (the map in power armor panned 335 pixels on a still click, pma3).
+                    if (static int s_logged = 0; s_logged < 3 || g_updates % 600 == 0 || (s.laserLog && pressing)) {
                         ++s_logged;
-                        REX::INFO("panel: Pip-Boy movie viewport buffer {}x{} at ({} {}) size {}x{}; mouse ({:.0f} {:.0f}) from screen u {:.3f} v {:.3f}", vp.bufferWidth, vp.bufferHeight, vp.left, vp.top, vp.width, vp.height, x, y, su, sv);
+                        auto* mc = RE::MenuCursor::GetSingleton();
+                        REX::INFO("panel: Pip-Boy movie viewport buffer {}x{} at ({} {}) size {}x{}; mouse ({:.0f} {:.0f}) from screen u {:.3f} v {:.3f}, button {}; the window's ({:.0f} {:.0f}), the game's cursor ({} {})",
+                            vp.bufferWidth, vp.bufferHeight, vp.left, vp.top, vp.width, vp.height, x, y, su, sv, buttonDown ? 1 : 0, at.x, at.y, mc ? mc->cursorPosX : -1, mc ? mc->cursorPosY : -1);
                     }
                 } else {
                     g_movieDown = false;
@@ -915,7 +928,12 @@ namespace ngvr::panel
             }
         }
         if (down != wasDown) {
-            if (!padMenus) PostMouseFlags(down ? RI_MOUSE_LEFT_BUTTON_DOWN : RI_MOUSE_LEFT_BUTTON_UP);
+            // [Laser] bPipboyArmorLaserOnly: a press on the armor's Pip-Boy screen goes to its movie alone (NotifyMouseState above),
+            // and its release with it, wherever that is.
+            const bool withhold = !padMenus && (down ? g_armorLaserOnly && onScreen : g_clickWithheld);
+            if (!padMenus && !withhold) PostMouseFlags(down ? RI_MOUSE_LEFT_BUTTON_DOWN : RI_MOUSE_LEFT_BUTTON_UP);
+            if (s.laserLog && withhold) REX::INFO("panel: the {} kept from the game: the Pip-Boy's screen hears the laser alone ([Laser] bPipboyArmorLaserOnly)", down ? "press" : "release");
+            g_clickWithheld = down && withhold;
             g_clickDown = down;
             REX::INFO("panel: click {} at ({:.0f} {:.0f}), panel u {:.3f} v {:.3f}{}", down ? "down" : "up", g_cursor.x, g_cursor.y, g_hit.u, g_hit.v, padMenus ? ", into the menus' movies" : "");
             // [Laser] bFocusToList: the menu the press went into, looked at twice after the release, once it has had time to act on
