@@ -2011,6 +2011,56 @@ namespace ngvr
         // widgets reach the UI's layers, with the main depth target bound: a bind trace shows it inside the world's window. So those calls get the UI's depth.
         using InterfaceFn = std::uint64_t (*)(std::uint64_t, std::uint64_t, std::uint64_t, std::uint64_t);
         InterfaceFn g_interfaceFn[2]{};
+        // [Stereo] sKeepScreenMenus: the game draws a menu's screen in the world (a terminal's monitor) from one render target, [Pipboy]
+        // iScreenTarget, which the first interface call rewrites in each picture's image-space pass: in the left eye's, NGVR's extra one,
+        // it binds slot 53, draws nothing there and copies it into 52; in the right eye's it draws the menu into 53 (6 draws) and copies
+        // that (trm1's bind trace). So the right eye's world showed an empty screen and the left eye's the last frame's (tc18, trm0).
+        // While a listed menu is up, the target is copied aside before the left eye's call and back after it.
+        ID3D11Texture2D* g_keptScreen = nullptr;
+        ID3D11Texture2D* ScreenToKeep()
+        {
+            const auto& s = GetSettings();
+            if (s.keepScreenMenus.empty() || !g_stereoFrame || g_eyeIndex != 0 || !g_device || !g_context) return nullptr;
+            const char* up = nullptr;
+            if (auto* uiSingleton = RE::UI::GetSingleton())
+                for (const auto& m : uiSingleton->menuStack)
+                    if (m && ui::NameInList(s.keepScreenMenus, m->menuName.c_str())) { up = m->menuName.c_str(); break; }
+            static bool s_kept = false;
+            auto* const target = up ? GameTarget(RE::BSGraphics::GetRendererData(), s.pipboyTarget) : nullptr;
+            if ((target != nullptr) != s_kept) {
+                s_kept = target != nullptr;
+                if (s_kept) REX::INFO("stereo: '{}' is up: render target {} kept through the left eye's interface call ([Stereo] sKeepScreenMenus)", up, s.pipboyTarget);
+                else REX::INFO("stereo: render target {} left to the interface calls again", s.pipboyTarget);
+            }
+            if (!target) return nullptr;
+            D3D11_TEXTURE2D_DESC want{};
+            target->GetDesc(&want);
+            if (g_keptScreen) {
+                D3D11_TEXTURE2D_DESC have{};
+                g_keptScreen->GetDesc(&have);
+                if (have.Width != want.Width || have.Height != want.Height || have.Format != want.Format || have.MipLevels != want.MipLevels ||
+                    have.ArraySize != want.ArraySize || have.SampleDesc.Count != want.SampleDesc.Count) {
+                    g_keptScreen->Release();
+                    g_keptScreen = nullptr;
+                }
+            }
+            if (!g_keptScreen) {
+                D3D11_TEXTURE2D_DESC d = want;
+                d.Usage = D3D11_USAGE_DEFAULT;
+                d.BindFlags = 0;
+                d.CPUAccessFlags = 0;
+                d.MiscFlags = 0;
+                if (FAILED(g_device->CreateTexture2D(&d, nullptr, &g_keptScreen))) {
+                    static bool s_warned = false;
+                    if (!s_warned) REX::WARN("stereo: no copy of render target {} ({}x{}, format {}) made: the screen not kept", s.pipboyTarget, want.Width, want.Height, static_cast<int>(want.Format));
+                    s_warned = true;
+                    g_keptScreen = nullptr;
+                    return nullptr;
+                }
+                REX::INFO("stereo: a copy of render target {} made, {}x{}, format {}", s.pipboyTarget, want.Width, want.Height, static_cast<int>(want.Format));
+            }
+            return target;
+        }
         template <int N>
         std::uint64_t WrappedInterface3D(std::uint64_t a_1, std::uint64_t a_2, std::uint64_t a_3, std::uint64_t a_4)
         {
@@ -2018,7 +2068,11 @@ namespace ngvr
             const bool depth = HaveUiDepth();   // [Debug] bLogImagespace wraps them without it, only to count their draws
             if (depth) UseWorldDepth(false);
             const auto draws = g_drawCalls;
+            ID3D11Texture2D* kept = nullptr;
+            if constexpr (N == 0) kept = ScreenToKeep();   // [Stereo] sKeepScreenMenus
+            if (kept) g_context->CopyResource(g_keptScreen, kept);
             const auto result = g_interfaceFn[N](a_1, a_2, a_3, a_4);
+            if (kept) g_context->CopyResource(kept, g_keptScreen);
             if (g_eyeIndex >= 0 && g_eyeIndex <= 2) g_isDraws[g_eyeIndex][1 + N] += g_drawCalls - draws;
             if (depth) UseWorldDepth(true);
             if (g_uiBindTrace) REX::INFO("uibind: interface render {} ends", N);
@@ -2034,7 +2088,7 @@ namespace ngvr
         }
         void WrapInterface3D()
         {
-            if (!HaveUiDepth() && !GetSettings().logImagespace) return;
+            if (!HaveUiDepth() && !GetSettings().logImagespace && GetSettings().keepScreenMenus.empty()) return;   // [Stereo] sKeepScreenMenus needs the first call wrapped
             WrapInterfacePointer<0>(2712900);
             WrapInterfacePointer<1>(2712901);
         }
