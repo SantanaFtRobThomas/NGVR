@@ -9,6 +9,7 @@
 #include "Scaleform/G/GFx_Viewport.h"
 
 #include <d3d11_1.h>
+#include <atomic>
 #include <set>
 #include <string>
 #undef ERROR
@@ -603,6 +604,48 @@ namespace ngvr::handhud
             const float src[4]{ state.pixels.x, state.pixels.y, state.pixels.w, state.pixels.h };
             blit::DrawQuad(a_ctx, g_piecesShown, a_eye, clip, true, false, src, state.fade * piece.alpha, true);
         }
+    }
+
+    void SetMovieValues()
+    {
+        const auto& s = GetSettings();
+        static std::atomic<bool> s_pending{ false };
+        if (s.movieSet.empty() || s_pending.exchange(true)) return;
+        auto* task = F4SE::GetTaskInterface();
+        if (!task) { s_pending = false; return; }
+        task->AddUITask([] {
+            static int s_said = 0;
+            auto* ui = RE::UI::GetSingleton();
+            for (const auto& entry : GetSettings().movieSet) {
+                // "Menu|path.member=value": the path below the menu's root, its member, and true, false, a number or else a string.
+                const auto bar = entry.find('|'), eq = entry.find('=');
+                const auto dot = eq == std::string::npos ? std::string::npos : entry.rfind('.', eq);
+                if (bar == std::string::npos || dot == std::string::npos || dot < bar) {
+                    if (s_said < 20) { ++s_said; REX::WARN("debug: [Debug] sMovieSet '{}' isn't Menu|path.member=value", entry); }
+                    continue;
+                }
+                const RE::BSFixedString name(entry.substr(0, bar));
+                auto menu = ui && ui->GetMenuOpen(name) ? ui->GetMenu(name) : nullptr;
+                auto* movie = menu ? menu->uiMovie.get() : nullptr;
+                if (!movie) continue;
+                const std::string path = entry.substr(bar + 1, dot - bar - 1), member = entry.substr(dot + 1, eq - dot - 1), text = entry.substr(eq + 1);
+                GV at;
+                if (!Find(movie, path, at)) continue;
+                GV value;
+                float number = 0;
+                if (text == "true" || text == "false") value = GV(text == "true");
+                else if (config::parseFloat(text, number)) value = GV(static_cast<double>(number));
+                else value = GV(text.c_str());
+                GV before;
+                at.GetMember(member.c_str(), &before);
+                const bool done = at.SetMember(member.c_str(), value);
+                if (s_said < 20) {
+                    ++s_said;
+                    REX::INFO("debug: [Debug] sMovieSet {}: {} (it was type {} value {})", entry, done ? "set" : "refused", static_cast<int>(before.GetType()), Num(before));
+                }
+            }
+            s_pending = false;
+        });
     }
 
     void DumpMovie(const std::string& a_menu, int a_maxDepth)

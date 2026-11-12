@@ -1197,6 +1197,16 @@ namespace ngvr
             s.logHandDamping = r.getBool("Debug", "bLogHandDamping", s.logHandDamping);
             s.dumpHudMovie = r.getBool("Debug", "bDumpHudMovie", s.dumpHudMovie);
             s.dumpMenus = stringList(r.getString("Debug", "sDumpMenus", ""));
+            s.movieSet.clear();
+            {
+                const std::string text = r.getString("Debug", "sMovieSet", "");
+                std::size_t at = 0;
+                while (at <= text.size()) {
+                    const auto end = std::min(text.find(';', at), text.size());
+                    if (auto e = std::string(config::trim(std::string_view(text).substr(at, end - at))); !e.empty()) s.movieSet.push_back(std::move(e));
+                    at = end + 1;
+                }
+            }
             s.dumpButtonHints = r.getBool("Debug", "bDumpButtonHints", s.dumpButtonHints);
             s.glyphTest = r.getString("Debug", "sGlyphTest", s.glyphTest);
             s.watchActor = r.getString("Debug", "sWatchActor", s.watchActor);

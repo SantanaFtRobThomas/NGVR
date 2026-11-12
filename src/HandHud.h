@@ -13,6 +13,8 @@ namespace ngvr::handhud
 {
     // [Debug] bDumpHudMovie and sDumpMenus: a menu's display tree, a_maxDepth below its root, into the log, on the UI thread, if it's open.
     void DumpMovie(const std::string& a_menu, int a_maxDepth);
+    // [Debug] sMovieSet: once a frame, the members it names set in their open menus' movies, on the UI thread.
+    void SetMovieValues();
     // On the UI thread: an element of an open menu's movie (a path below its root) visible and not faded right out.
     bool ElementShowing(const std::string& a_menu, const std::string& a_element);
     void Update();      // once a frame, on the render thread: asks the UI thread for the pieces' bounds now and then

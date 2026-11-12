@@ -73,6 +73,9 @@ namespace ngvr
         void StageFrameDone();
         void WrapInterface3D();
         bool g_uiBindTrace = false;
+        int  g_uiBindSlot = -2;          // [Debug] bTraceUiBinds: the render target slot the first bound view is (-1: not a game target)
+        void TraceUiDraw(ID3D11DeviceContext* a_ctx, UINT a_count);
+        bool g_layersDumpNow = false;    // this Present dumped the eyes: CarryUiLayers dumps the UI layers too, before it clears them
         void UiBindTrace(bool a_on);
         ID3D11Texture2D* g_world = nullptr;   // the back buffer right after DrawWorld::Render_PreUI, before the UI
         bool             g_worldValid = false;
@@ -730,6 +733,10 @@ namespace ngvr
                 auto* tex = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[a_idx].texture);
                 auto* rtv = reinterpret_cast<ID3D11RenderTargetView*>(rd->renderTargets[a_idx].rtView);
                 if (!tex || !rtv) return;
+                if (g_layersDumpNow && s.dumpTargets) {
+                    DumpBmp(tex, DumpDir() / std::format("present-rt{:02}.bmp", a_idx));
+                    DumpBmp(tex, DumpDir() / std::format("present-rt{:02}a.bmp", a_idx), true);
+                }
                 if (a_keepCopy) {
                     auto*& copy = g_uiCopy[a_idx];
                     D3D11_TEXTURE2D_DESC td{}, cd{};
@@ -759,6 +766,7 @@ namespace ngvr
             };
             for (int idx : s.hudLayers) carry(idx, true);
             if (std::find(s.hudLayers.begin(), s.hudLayers.end(), s.menuLayer) == s.hudLayers.end()) carry(s.menuLayer, false);
+            g_layersDumpNow = false;
         }
 
         void CopyBackBufferTo(ID3D11Texture2D*& a_dst, bool& a_valid)
@@ -1839,6 +1847,7 @@ namespace ngvr
             }
             body::Update();
             if (g_stereoFrame) handhud::Update();
+            handhud::SetMovieValues();
             WatchActor();
             WatchInventory();
             ApplyPrecullMode(g_stereoFrame);
@@ -2452,6 +2461,7 @@ namespace ngvr
                         }
                         if (g_dumpPending) {
                             g_dumpPending = false;
+                            g_layersDumpNow = true;
                             const auto dir = DumpDir();
                             std::error_code ec;
                             std::filesystem::create_directories(dir, ec);
@@ -2737,6 +2747,7 @@ namespace ngvr
             ++g_drawCalls;
             if (g_passTrace) NotePass(a_ctx, false);
             if (g_inTaa) TraceTaaDraw(a_ctx, "before");
+            if (g_uiBindTrace) TraceUiDraw(a_ctx, a_count);
             g_drawIndexedOld(a_ctx, a_count, a_start, a_base);
             if (g_inTaa) TraceTaaDraw(a_ctx, "after");
         }
@@ -2745,6 +2756,7 @@ namespace ngvr
             ++g_drawCalls;
             if (g_passTrace) NotePass(a_ctx, false);
             if (g_inTaa) TraceTaaDraw(a_ctx, "before");
+            if (g_uiBindTrace) TraceUiDraw(a_ctx, a_count);
             g_drawOld(a_ctx, a_count, a_start);
             if (g_inTaa) TraceTaaDraw(a_ctx, "after");
         }
@@ -2756,12 +2768,14 @@ namespace ngvr
         {
             ++g_drawCalls;
             if (g_passTrace) NotePass(a_ctx, false);
+            if (g_uiBindTrace) TraceUiDraw(a_ctx, a_count);
             g_drawIndexedInstancedOld(a_ctx, a_count, a_instances, a_start, a_base, a_startInstance);
         }
         void STDMETHODCALLTYPE HookedDrawInstanced(ID3D11DeviceContext* a_ctx, UINT a_count, UINT a_instances, UINT a_start, UINT a_startInstance)
         {
             ++g_drawCalls;
             if (g_passTrace) NotePass(a_ctx, false);
+            if (g_uiBindTrace) TraceUiDraw(a_ctx, a_count);
             g_drawInstancedOld(a_ctx, a_count, a_instances, a_start, a_startInstance);
         }
         REL::THookVFT<void(RE::ImageSpaceEffectTemporalAA*, void*, void*)>* g_taaRenderHook = nullptr;
@@ -2988,6 +3002,7 @@ namespace ngvr
             if (g_uiBindTrace) {
                 auto* rd = RE::BSGraphics::GetRendererData();
                 std::string line;
+                g_uiBindSlot = -2;
                 for (UINT i = 0; i < a_count; ++i) {
                     if (!a_rtvs || !a_rtvs[i]) { line += " -"; continue; }
                     ID3D11Resource* res = nullptr;
@@ -2997,6 +3012,7 @@ namespace ngvr
                     D3D11_TEXTURE2D_DESC d{};
                     if (auto* tex = static_cast<ID3D11Texture2D*>(res)) tex->GetDesc(&d);
                     line += std::format(" slot {} {}x{}", slot, d.Width, d.Height);
+                    if (i == 0) g_uiBindSlot = slot;
                     if (res) res->Release();
                 }
                 std::string depth = " no depth";
@@ -3010,15 +3026,60 @@ namespace ngvr
                 }
                 REX::INFO("uibind: {} draws, then{};{}", g_drawCalls - g_uiBindDraws, line, depth);
                 g_uiBindDraws = g_drawCalls;
+                // A menu's turn starts with the menus' layer (18) bound with a depth target: the layer as the menus before it left it.
+                static int s_dumps = 0;
+                if (g_uiBindSlot == 18 && a_dsv && rd && s_dumps < 12 && GetSettings().dumpTargets)
+                    if (auto* tex = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[18].texture)) {
+                        REX::INFO("uibind: the menus' layer as this turn starts: uibind-{:02}.bmp", s_dumps);
+                        DumpBmp(tex, DumpDir() / std::format("uibind-{:02}.bmp", s_dumps));
+                        DumpBmp(tex, DumpDir() / std::format("uibind-{:02}a.bmp", s_dumps), true);
+                        ++s_dumps;
+                    }
             }
             g_omSetOld(a_ctx, a_count, a_rtvs, a_dsv);
+        }
+        // [Debug] bTraceUiBinds: each draw into the UI's layers (17, 18), or a target that isn't the game's (-1: the back buffer, or
+        // Scaleform's own), with the viewport, the scissor and whether the rasterizer clips to it.
+        void TraceUiDraw(ID3D11DeviceContext* a_ctx, UINT a_count)
+        {
+            if (g_uiBindSlot != 17 && g_uiBindSlot != 18 && g_uiBindSlot != -1) return;
+            static int s_lines = 0;
+            if (++s_lines > 4000) return;
+            UINT n = 1;
+            D3D11_VIEWPORT vp{};
+            a_ctx->RSGetViewports(&n, &vp);
+            UINT m = 1;
+            D3D11_RECT sc{};
+            a_ctx->RSGetScissorRects(&m, &sc);
+            ID3D11RasterizerState* rs = nullptr;
+            a_ctx->RSGetState(&rs);
+            D3D11_RASTERIZER_DESC rd{};
+            if (rs) { rs->GetDesc(&rd); rs->Release(); }
+            ID3D11PixelShader* ps = nullptr;
+            a_ctx->PSGetShader(&ps, nullptr, nullptr);
+            ID3D11BlendState* bs = nullptr;
+            FLOAT factor[4]{};
+            UINT mask = 0;
+            a_ctx->OMGetBlendState(&bs, factor, &mask);
+            D3D11_BLEND_DESC bd{};
+            if (bs) { bs->GetDesc(&bd); bs->Release(); }
+            const auto& b = bd.RenderTarget[0];
+            const std::string blend = !bs ? std::string{ "default" } : !b.BlendEnable ? std::format("off, mask {:x}", b.RenderTargetWriteMask)
+                : std::format("colour {}*src {} {}*dst, alpha {}*src {} {}*dst, mask {:x}", static_cast<int>(b.SrcBlend), static_cast<int>(b.BlendOp), static_cast<int>(b.DestBlend),
+                    static_cast<int>(b.SrcBlendAlpha), static_cast<int>(b.BlendOpAlpha), static_cast<int>(b.DestBlendAlpha), b.RenderTargetWriteMask);
+            REX::INFO("uibind: draw {} into slot {}: {} vertices, viewport ({:.0f} {:.0f}) {:.0f}x{:.0f}, scissor {} ({} {}) to ({} {}), ps {:x}, blend {}", g_drawCalls - g_uiBindDraws,
+                g_uiBindSlot, a_count, vp.TopLeftX, vp.TopLeftY, vp.Width, vp.Height, rs ? (rd.ScissorEnable ? "on" : "off") : "default off", sc.left, sc.top, sc.right, sc.bottom,
+                reinterpret_cast<std::uintptr_t>(ps) & 0xffffff, blend);
+            if (ps) ps->Release();
         }
         void UiBindTrace(bool a_on)
         {
             if (!GetSettings().traceUiBinds) return;
             static bool s_done = false;
             if (a_on == g_uiBindTrace) return;
-            if (a_on && (s_done || GetSettings().dumpFrame <= 0 || g_worldFrames < static_cast<std::uint64_t>(GetSettings().dumpFrame))) return;
+            // At iDumpFrame, or with fDumpAfterSeconds, the frame its stills are taken at.
+            const bool atFrame = GetSettings().dumpFrame > 0 && g_worldFrames >= static_cast<std::uint64_t>(GetSettings().dumpFrame);
+            if (a_on && (s_done || !(atFrame || g_dumpPending))) return;
             g_uiBindTrace = a_on;
             g_uiBindDraws = g_drawCalls;
             REX::INFO("uibind: {}", a_on ? "from here to the end of the next frame's last image-space pass" : "end");

@@ -883,6 +883,7 @@ namespace ngvr
         bool        logHandDamping = false; // [Hands] bHandDamping: the right controller as read and steadied, and the hand drawn, after it jumps
         bool        dumpHudMovie = false;  // the HUD movie's display tree into the log at each flipbook frame
         std::vector<std::string> dumpMenus;   // these menus' display trees into the log at each flipbook frame, while open
+        std::vector<std::string> movieSet;    // [Debug] sMovieSet: "Menu|path.member=value" entries set on each frame, while that menu's open
         bool        dumpButtonHints = false;  // every open menu's button hints and their members into the log at each flipbook frame
         std::string glyphTest;              // with dumpButtonHints, each hint's icon shows a row of the alphabet in this font
         std::string watchActor;            // hex reference id, or nearest, logged once a second: where it is and its health
