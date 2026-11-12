@@ -395,6 +395,9 @@ namespace ngvr
         float       scopeFieldDegrees = 20.0f;    // [Scope] fFieldDegrees: the angle the eyepiece is taken to fill at the eye
         float       scopeMinMagnification = 2.0f; // [Scope] fMinMagnification: less than this, no picture (reflex and iron sights)
         bool        scopeDraw = false;            // [Scope] bDraw: the picture on the eyepiece in each eye
+        bool        stealthSolidWeapon = false;   // [Stealth] bSolidWeapon: the held weapon drawn without the game's stealth refraction
+        bool        stealthSolidArms = false;     // [Stealth] bSolidArms: everything in first person drawn without it
+        bool        stealthLog = false;           // [Stealth] bLog: the game turning its refraction on and off
         float       scopeReticleWidth = 0.006f;   // [Scope] fReticleWidth: the crosshair's thin line, a share of the picture's width
         float       scopeReticleColor[4]{ 0.0f, 0.0f, 0.0f, 0.9f };   // [Scope] fReticleRed, Green, Blue, Alpha
         float       scopeRimShare = 0.12f;        // [Scope] fRimShare: the darkened ring, a share of the picture's radius

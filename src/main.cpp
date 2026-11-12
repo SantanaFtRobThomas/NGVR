@@ -25,6 +25,7 @@
 #include "AimLog.h"
 #include "Markers.h"
 #include "QuestMarkers.h"
+#include "Stealth.h"
 
 F4SE_PLUGIN_VERSION = []() noexcept {
     F4SE::PluginVersionData v{};
@@ -223,6 +224,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     ngvr::InstallRenderTargetHooks();
     ngvr::InstallInputHooks();
     ngvr::aimblock::Install();
+    ngvr::stealth::Install();
     ngvr::actions::Install();
     ngvr::panel::InstallHooks();
     ngvr::hands::InstallHooks();

@@ -3,6 +3,7 @@
 #include "Hands.h"
 #include "Workshop.h"
 #include "QuestMarkers.h"
+#include "Stealth.h"
 #include "Grab.h"
 #include "Reload.h"
 #include "Melee.h"
@@ -478,6 +479,7 @@ namespace ngvr
             softbody::Update();
             workshop::Update();
             questmarkers::Update();
+            stealth::Update();
             ++g_frames;
             if (g_frames == 1 || g_frames % 1200 == 0)
                 REX::INFO("camera: update {} (via vtable {}, call site A {}, call site B {})", g_frames, g_viaVft, g_viaA, g_viaB);
