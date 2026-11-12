@@ -1789,6 +1789,181 @@ the repo; the user's INI has the ones marked on.
   in it at 16:54. NGVR's hand HUD holds that menu's movie only for a reading (`HandHud.cpp` `MenuMovie`), so it isn't traced to
   NGVR; not reproduced (the harness quits by `qqq`, which crashes elsewhere, `GetMusicType`).
 
+### FallUI (not NGVR's; in the user's game since 2026-11-12)
+
+The user, 2026-11-12: "find the three FallUI mods ..., install them, and see if that causes any issues. Ideally, as with XDI, it should work generically rather than needing specific modifications for the mod, but if that's not possible, that's OK, as long as it works with and without." FallUI - HUD 1.7.1 (Nexus 51813), FallUI - Inventory 2.2.1 (48758) and FIS 2.1 (60580), all SWFs, Papyrus and MCM files, no DLL and no plugin (FIS's Light sorting needs none). `shots/work/fallui/install.sh` puts them in as their FOMODs' defaults would (HUD: main, the Workshop and PromptMenu addons; Inventory: main, Pip-Boy FX on) and lists the 63 files in `manifest.txt`. It also adds `[Archive] bInvalidateOlderFiles=1` and `sResourceDataDirsFinal=` to `Fallout4Custom.ini`, as FallUI's readme asks, after copying the INI to `Fallout4Custom.ini.before-fallui`. `uninstall.sh` takes out exactly the manifest's files and those two lines. Nothing of FallUI is in the repo.
+
+**One thing broke, generically fixed: the compass took the whole HUD to the wrist.** FallUI's `HUDMenu.swf` keeps the game's names, so every hand piece is found. But it adds `FallUiHUD_coverAllFix` inside `BottomCenterGroup_mc.CompassWidget_mc.CompassBar_mc`: a transparent Shape over the whole stage. `getBounds` on the compass then gives 0 0 1280 720, and the `Compass` piece cut the whole layer to the left wrist (`fu1l`: "Compass is at (0 0 1304 736) in the layer"). Now `[HandHud] bSkipStageCovers` (on): when an element's bounds cover 90 % or more of the stage each way, it's measured as the union of its children's, to a depth of 8, and a Shape with no children counts as nothing (`ElementBounds`, `CoversStage` in `HandHudLogic.h`, tested). It logs once per element: "Compass.BottomCenterGroup_mc.CompassWidget_mc covers the whole stage (-0 0 1280 720); measured without its covering parts: (459 572 361 119)".
+
+| Run | FallUI | Setting | Compass piece in the layer | Measured or inferred |
+|---|---|---|---|---|
+| `fu1l` | in | before the setting | 0 0 1304 736, the whole HUD on the wrist | measured |
+| `fu1h` | in | on | 461 579 380 133, the compass alone | measured |
+| `fu0h` | out | on | 463 579 379 133; no "covers" line | measured |
+
+**The rest works with it in and out**, on the fake headset with the user's INI:
+
+| What | With FallUI | Without | Runs | Measured or inferred |
+|---|---|---|---|---|
+| Pip-Boy STAT page and map marker | the same tabs, plus FallUI's date box | the game's | `fu1p`, `fu0p` | measured |
+| A container's menu (Sturges's inventory by `openactorcontainer 1`) | FallUI's two lists and stats on the panel, the laser on it; B closed it | the game's | `fu1c4`, `fu0c4` | measured |
+| Workshop mode | starts; the row on the left hand in FallUI's larger style; `WorkshopStats` 20 0 1255 64 against 20 26 1255 38, `WorkshopItem` 604 high against 401 | the game's | `fu1w2`, `fu0w2` | measured |
+| The INV page | the laser's click on INV (aimed at panel u 0.414) opens it and gives the keyboard's focus to its list; FallUI's columns (DMG, DPS, WT, VAL, V/W), its stats box and button row, an icon before the item's name; the laser moves over it | the game's, as in every play test before FallUI | `fu1i4` | measured with FallUI; without, from earlier play tests |
+
+FIS's sorting is not checked: the test inventory has one gun, so there is nothing to sort, and whether the icon is FIS's tag is inferred. The first INV tries (`fu1i2`, `fu1i3`) hit STAT: the Pip-Boy's movie sits left of the panel's middle, so INV at the screen's u 0.36 is the panel's u 0.41.
+
+Not run: BarterMenu, PromptMenu ("Hold to open Workshop"), FallUI's MCM pages through MCM itself (MCM isn't installed; NGVR's MCM tab sets them, see its section), the headset.
+
+Harness notes: `ngvr.pickup` on a container takes its things rather than opening it, so a container's menu comes from `openactorcontainer 1` on a selected actor. `player.placeatme 19FDA 1 300 0` (with a distance) placed nobody in `fu1c3`; the plain `player.placeatme 19FDA 1` works.
+
+### Recon scopes (`Scope.cpp`, `[Scope] bSightedForScripts`)
+
+The user, 2026-11-12: "ensure that recon scopes work."
+
+**How the game marks a target** (1.11.240). The recon scope mod (148415 on the Hunting Rifle) gives the player `ReconScopeEquippedEffect` (185923). Its script asks Papyrus `Actor.IsInIronSights` on the player and, while that's true, casts the recon spell at "the target" with none named. By the decompile, that cast takes its target from the game's pick: `RemoteCast` (0x140b87430) asks 0x1409942b0 (ID 2219544) of the pick singleton (ID 4797738) for its handle. Measured, the pick held nothing at the script's yes and the raider was still marked, so how the target is found isn't traced. The marked actor gets `ReconScopeEffect` (A07F5) only while hostile to the player.
+
+**What NGVR changes.** In NGVR the eye looks through the scope with the gun held up to it, and the game's gun state never becomes "sighted", so `IsInIronSights` was always false and the script never cast. `[Scope] bSightedForScripts` (off in the repo, on in the user's INI) binds `Actor.IsInIronSights` to NGVR's own: the game's answer (gun state 6 or 8, as the native at 0x141107a80 reads it), or for the player, true while an eye has looked through the scope in the last 250 ms. The pick follows the barrel (`[Activate] sHand`, `Hands.cpp`).
+
+| Run | Setting | What | Result | Measured or inferred |
+|---|---|---|---|---|
+| `rc2`, `rc4`, `rc6`, `rc8`, `rc10`, `rc11` | on | the long recon scope, the eyepiece before the right eye from 14 s | "a script asked if the player is in iron sights ...: yes" each time; the player has 185923 | measured |
+| `rc3`, `rc5`, `rc7`, `rc9`, `rc12` | off | the same | no script's yes | measured |
+| `rc8` to `rc12` | either | a hostile raider (1B498C, IsHostileToActor 1) placed near | A07F5 never on him: he was never where the barrel pointed (rc13: MoveTo left him 86 units to the right) | measured |
+| `rc15` | on | the raider put ahead of the barrel by setpos, hostile | A07F5 on him at 19, 22 and 26 s | measured |
+| `rc16` | off | the same | the player has 185923; A07F5 never on him | measured |
+
+### The power armor's targeting HUD (nothing changed in NGVR)
+
+The user, 2026-11-12: "ensure the targeting HUD for the power armour works."
+
+The helmet mod `PA_T60_Helmet_Misc_DetectLife` (OMOD 1CFEB5) puts the enchantment `EnchPA_TargetingHUD` (84286) on the helmet. That gives the player a cloak, `PA_TargetingHUD_Cloak` (MGEF 84285, magnitude 1000), which casts `DetectLifeCloakSpell` (22517A, the target alive) on those around, whose `DetectLifeCloakEffect` (22517B, not the player) plays the red outline shader 247A3F on them.
+
+| Run | What | Result | Measured or inferred |
+|---|---|---|---|
+| `tgh2` | the mod attached to the frame's helmet (`AttachModToInventoryItem 140C4A 1CFEB5` on the frame), Sturges 300 units off, AI off | the cloak on the player (84285 = 1); Sturges never gets 22517B | measured |
+| `tgh4` | the same with AI on | the same: Sturges never gets it | measured |
+| `tgh5` | the hostile raider (1B498C) instead, AI on | 22517B on him from 4 s after he's moved in (0 at 30 s, 1 at 34 and 38 s) | measured |
+| `tgh3` | no mod; `pms 247A3F` played on Sturges | his red outline drawn in both eyes | measured |
+| `tgh5` stills | the same, the stills at 30 to 42 s | no raider in view: placeatme put him 84 units right of the head's line and MoveTo didn't move him (rc13) | measured |
+| `tgh6` | the raider with AI off | 22517B never on him (0 at 30, 34, 38 s): the cloak needs the target's AI on | measured |
+| `tgh7` | AI on; `ngvr.prid actor` found Codsworth (base 179FF, not hostile), not the raider; he was put ahead by setpos | 22517B on Codsworth at 19, 24, 28 and 32 s; his red outline drawn in the eye, where `jp23` (no helmet mod) shows him plain (`shots/work/s1112/tgh-codsworth-off-on.png`) | measured |
+
+So the targeting HUD works in NGVR: the effect reaches the hostile raider and the friendly Codsworth, and its outline is drawn in the eye. Sturges never got it, with AI on or off; why is not traced. Which actors the spell's conditions take is not read.
+
+### The weapon solid under a Stealth Boy (`Stealth.cpp`, `[Stealth]`, off in the repo)
+
+The user, 2026-11-12: "look at Stealth Boy and the Stealth HUD for power armour: Ensure that the gun or active weapon is not made invisible: it makes it impossible to aim without a crosshair." On the fake headset a Stealth Boy leaves nothing of the rifle, the arms or the Pip-Boy in either eye; only the laser sight and the HUD stay (`sbw0`, `sbs1`).
+
+The game's stealth look is `PlayerCharacter::SetRefraction`, vtable slot 0xE8: 0x140d5c8f0 in 1.11.240, the address library's ID 2232942, and independently the slot read from PlayerCharacter's vtable 0x14256c938 (ID 1400465, whose complete object locator names `.?AVPlayerCharacter@@`). It walks the first-person 3D, then the third-person 3D, with 0x142179c90 (ID 2316429). On each shape's shader property that sets flag 2, `kTempRefraction`, through `BSShaderProperty::SetFlag` (0x142169460, ID 2316281, CommonLibF4's `ID::BSShaderProperty::SetFlag`), and on a lighting shader also flag 13, `kRefractionClamp`, and the material's refraction power. Turning it off clears the same two flags. The Stealth Boy's `ChameleonEffectStealthBoy` and the power armor's `ChameleonEffectArmorMod` (in `SpellPA_Stealth`, which `PA_StealthScript` adds) are both the chameleon archetype, which ends in that call.
+
+`bSolidWeapon` hooks that slot. After the game's call turns refraction on, the two flags come off every shape under the first-person `WEAPON` node. While it stays on, the camera's update does the same each frame, for a weapon drawn or swapped under it; a shape without the flag costs a read. `bSolidArms` does it for the whole first-person tree: arms, hands, the Pip-Boy and the weapon. The third-person body keeps the game's look, as others see you. `bLog` logs the game turning it on and off, and each clear (12 at most).
+
+| Run | Setting | What | Result | Measured or inferred |
+|---|---|---|---|---|
+| `sbw0` | off | the Hunting Rifle drawn, a Stealth Boy used at 14 s | at 18 s no rifle, arms or Pip-Boy in the eye; the laser sight and the HUD stay | measured |
+| `sbw1` | `bSolidWeapon` | the same | "the game turned on its refraction on you (power 0.41)", 14 of the rifle's shapes cleared; at 18 s the rifle drawn solid, the arms gone | measured |
+| `sbr1` | `bSolidArms` | the same | 58 shapes cleared; at 18 s the rifle, both arms and the Pip-Boy drawn solid | measured |
+| `pst0`, `pst1` | off, `bSolidWeapon` | in the T-60 frame, `player.addspell 976E5`, standing | no refraction: the armor's stealth (`SpellPA_Stealth` 976E5) needs sneaking and standing still | measured |
+| `pst2` | off | the same, made to sneak at 28 s (`player.cf "Actor.StartSneaking"`) | `ChameleonEffectArmorMod` on (976E0 = 1); the rifle gone from the eyes | measured |
+| `pst3` | `bSolidWeapon` | the same | "the game turned on its refraction on you (power 0.67)", 14 shapes cleared; the rifle drawn solid in the armor | measured |
+
+In the user's INI since 2026-11-13: `bSolidWeapon=1`, `bSolidArms=0`.
+
+Not seen: the headset; a Stealth Boy running out with the weapon swapped meanwhile; how the game's shimmer would look on a real eye (the flat game shows a faint outline).
+
+### The power armor's jetpack (`Actions.cpp`, `[Input] bJetpackOnHold` and `bSendActions`)
+
+The user, 2026-11-12: "look at the stealth boy jetpack. It should work as in F4VR: holding jump (i.e. onhand stick flick up) should use the jetpack."
+
+**How the game starts it** (1.11.240, decompiled). The jetpack is a magic effect, `JetpackEffect` (archetype 48, `abPowerArmorJetpack` 125C83 on the action points). Holding Jump in `PlayerControls` does nothing for it: `JumpHandler` (0x140ddf9f0) jumps on a fresh press and, once held 0.4 s, sends action 0x8C, `ActionInteractionExitAlternate`. The effect reads Jump itself. It is a `BSInputEventReceiver` at +0xA8 (vtable 0x1425499f0, ID 220155), and its update (0x140b80a10) has the input queue hand it the frame's new events (0x141673ae0). Its handler at +0xB8 (vtable ID 878136; `CanProcess` 0x140b80440 takes 'Jump' for the player) starts the thrust in `OnButtonEvent` (0x140b80500, ID 2226248) only on a press with 0 held, while the player is jumping or in the air (0x140c5bdb0, ID 2229640: the character controller's state 1 or 2), not underwater, with action points over 3 % of their most. A let-go stops it (0x140b80890). The game's own tutorial line says the same: "To jetpack press and hold while in the air."
+
+**Two things kept it from NGVR's controls.**
+
+1. With `bSendActions`, NGVR's events went only to `PlayerControls` and `MenuControls`, so the jetpack's receiver never saw a Jump. Its slot 0 (0x1409a37c0, ID 2219708, checked before the hook) now gets NGVR's events too, as copies of their own: the effect updates apart from `PlayerControls`, and relinking shared events there could cut its walk short.
+2. A press held from the ground only jumps. `bJetpackOnHold` lets a held Jump go for one frame once the player is off the ground (the game's own check, 2229640, whose call from the handler at +0x32 is checked first), then presses it again, once a hold (`StepRepress`, `ActionsLogic.h`, tested). It works on whatever control is Jump, by its action with `bSendActions` or by the pad's button the game maps Jump to.
+
+| Run | Settings | What | Result | Measured or inferred |
+|---|---|---|---|---|
+| `jp7` | pad's Y (`bSendActions=0`) | in the jetpack frame (12B408, the jetpack's ability on, 70 action points), Jump held 3 s | a plain jump, action points 70 | measured |
+| `jp8` | `bSendActions` | the same | a plain jump | measured |
+| `jp9` | `bSendActions` | let go at 0.15 s and pressed again at 0.3 s, in the air | a plain jump: the press went only to `PlayerControls` | measured |
+| `jp20` | `bSendActions`, `bJetpackOnHold` | Jump held 3 s, twice | the first press lost (see the next section); the second: "held into the air", up 463 units (7819 to 8282), action points 70 to 0.16 | measured |
+| `jp23` | `bSendActions`, off | the same, same build | a plain jump, up 86 units, action points 70 throughout | measured |
+| `jp21` | pad's Y, `bJetpackOnHold` | the same | both holds: "held into the air", up 480 units the first time, action points 33 and then 0 after | measured |
+| `jp22` | `bSendActions`, `bJetpackOnHold`, out of armor | Jump held 3 s | the let-go and press in the air happen; a plain jump, up 87 units | measured |
+| `jp24` | `bSendActions`, `bJetpackOnHold`, `bStepEachReceiver` | the second hold let go after 0.66 s | the thrust stops: up 265 units, action points 10.07 at the lowest and climbing (a full hold: 464 units, 0.00) | measured |
+
+In the user's INI since 2026-11-13: `bJetpackOnHold=1`.
+
+[Debug] `bLogInputEvents` also logs the jetpack's handler: each 'Jump' it's offered and whether it takes it, and each button it gets with the in-the-air check's answer (the first 80).
+
+### A press on a hitch reached PlayerControls already held (`Actions.cpp`, `ActionsLogic.h` `StepSeen`, `[Input] bStepEachReceiver`)
+
+Seen in the jetpack runs: the first Jump after getting in the armor sometimes didn't happen at all (`jp4`, `jp6`, `jp9`, `jp20`, `jp23`: a press held 1.9 s, no rise), with either jetpack setting.
+
+**Why.** With `bSendActions`, NGVR stepped each action's control once a headset frame (the frame's serial) and gave the same event to every receiver that ran before the next one. The game runs `MenuControls` and `PlayerControls` at separate turns of its frame. A hitch, here the still being written on the dump second, can turn the headset's frame over between the two. `PlayerControls` then first saw Jump already held 0.007 s. The game's `JumpHandler` jumps only on a fresh press, so the player didn't jump. A let-go could be lost the same way.
+
+**The fix.** With `bStepEachReceiver` each receiver (play controls, menu controls, the jetpack's) keeps its own state of each control, stepped at its own turn: each sees every press at held 0 and every let-go. Handled is copied from the other receiver's event of the same step, so `PlayerControls` still leaves Jump handled for `MenuControls` as before. A tap begun and ended between two of a receiver's turns is still missed either way. `ActionsTests` covers a missed press frame, a missed let-go, a receiver idle for many frames and the jetpack's let-go and press per receiver.
+
+| Run | Setting | What | Result | Measured or inferred |
+|---|---|---|---|---|
+| `rx0`, `rx2` | off | Jump pressed on the dump second in the jetpack frame | `PlayerControls`' first Jump at held 0.007; z stays 7784.30 through the 2 s hold | measured |
+| `rx1`, `rx3`, `jp24` | on | the same | "PlayerControls first sees 'Jump' a frame after MenuControls: given it pressed, 0 held"; z 7784 to 8252 | measured |
+
+In the user's INI since 2026-11-13: `bStepEachReceiver=1`.
+
+### The DLC places the user named (2026-11-13; nothing changed in NGVR)
+
+The user, 2026-11-12: "Ensure that the DLCs work OK: from my memory there were two major problem areas: the Pack's base in Nuka-World. In F4VR, the map didn't render properly and it was mostly transparent. The other problem area was the vault full of robots in Far Harbour, the framerate absolutely tanks in there in F4VR. Also, the Automaton workshops required separate F4VR mods, but I don't expect that to be issue, but double check that." And: "Vault 118 is the Far Harbour vault".
+
+All on the fake headset (1307 x 1307 an eye) with the user's INI. The timing lines are NGVR's own (`timing: frame`, 600 frames each), with nothing else running on the machine; the first try at Vault 118's rooms (`dlv2`, `dlv3`) overlapped a Ghidra decompile and was thrown away.
+
+| Place | Run | What | Result | Measured or inferred |
+|---|---|---|---|---|
+| Vault 81 (the control) | `dlv81b` | `coc Vault81`, the head turned 0, 90, 180, 270 | 4.9 to 5.3 ms a frame | measured |
+| Vault 118, the reception | `dlv1b` | `coc DLC03Vault118`, the same turns | 4.0 to 5.2 ms | measured |
+| Vault 118, among the robobrains | `dlv2b` | moved to Keith McKinney (03020644; the cell has 7878 references and 18 actors) | 6.2 to 8.5 ms, the world 2.9 to 4.2 ms an eye against Vault 81's 1.1 to 1.4 | measured |
+| Vault 118, further in | `dlv3b` | moved to Julianna Riggs (03020641) | 4.5 to 7.4 ms | measured |
+| The Pack's lair (`DLC04HubPackLair`, in `DLC04BradbertonAmphitheaterLocation`) | `dlp1` | `coc`, the head turned round | drawn solid every way | measured |
+| Its local map | `dlpm1` | the Pip-Boy, MAP, X for the local map | the map drawn, "Nuka-Town Backstage" | measured |
+| The amphitheater outside | `dlp2` | moved through the lair's door (060531D4), turned round | solid facing out, 4.6 to 5.8 ms; facing back at the door from 25 units both eyes black | measured |
+| | `dlp3` | walked 2.5 s from the door, then turned back | the walk fell inside the move's loading screen, so the player stayed at the door; the black still brightened shows shaded, lit surfaces close up: the door's wall, dark, not missing | measured |
+| Automatron's robot workbench | `dlr1`, `dlr2` | `player.placeatme 01001F16`, taken by `ngvr.pickup`, A on it | `RobotModMenu` opens on the panel with the robot; A on "New Automatron" asks for its parts ("You lack the requirements") | measured |
+
+Vault 118's deepest rooms cost about 1.6 times Vault 81 on this machine, all of it the world's draw; no frame went past 8.5 ms (117 fps). A real headset draws more pixels, so the margin there is smaller; not measured on the headset. No Automatron-specific NGVR code was needed: the workbench is a menu like the others. In the lair and outside, nothing was seen see-through; the user's F4VR memory of a mostly transparent map isn't reproduced here. Not checked: the lair's other rooms, Nuka-World's other parks, the headset.
+
+### MCM tab in NGVR's settings menu (`Mcm.cpp`, `McmLogic.h`, `Menu.cpp`, `[Menu] bMcm`)
+
+The user, 2026-11-13: "Add an mcm-compatible reader to the config menu (hold both sticks menu) which reads mcm config and allows the user to config from that same menu in a new tab".
+
+**What MCM's files are.** A mod with an MCM menu ships `Data\MCM\Config\<mod>\config.json` (its pages and controls) and `settings.ini` (each setting's default). What the player changes goes into `Data\MCM\Settings\<modName>.ini`. A control's id is `key:section`. The control types and the group rules are from MCM's wiki: [Control Types](https://github.com/Neanka/MCM_0.1_AS3/wiki/Control-Types), [Display Conditions](https://github.com/Neanka/MCM_0.1_AS3/wiki/Display-Conditions), [Setting Types](https://github.com/Neanka/MCM_0.1_AS3/wiki/Setting-Types,-Storage-and-Persistence), [Menu Layout](https://github.com/Neanka/MCM_0.1_AS3/wiki/Menu-Layout). No MCM code was read. The test fixtures are written by hand.
+
+**What the tab does.** The mods down the left, the chosen one's pages under it. The page's controls on the right, hidden as their groups say. Switches, sliders, steppers, drop-downs, file lists and number fields are worked by the laser. A change is written at once into the mod's Settings file. Every other byte is kept, in the file's own encoding (FallUI - HUD's is UTF-16). Before a file's first change it is copied, once ever, into `NGVR-MCM-backup` beside NGVR.ini. Text fields, keys, buttons and settings kept in the game (MCM's own scripts) are shown, not changed. A menu whose `pluginRequirements` aren't loaded isn't listed, as in MCM. A `modName` that isn't a plain file name is refused, as it names the file written. FallUI's switches with no setting ("Unfold settings") only fold what's under them, in memory.
+
+**Limits.** A mod reads its file when it does. FallUI's menus read theirs as they open (measured below). XDI and others may read only at the start (not measured). Mods that ask MCM's own DLL for their settings, or wait for its change event, see nothing from here until the game starts again; none of the installed four does. When a drop-down or stepper governs a group is not in MCM's documentation: here any choice but the first is on (inferred from FallUI's and FIS's configs).
+
+| Run | Setting | What | Result | Measured or inferred |
+|---|---|---|---|---|
+| `mcm1` | on | the four menus read | FIS 62 words, FallUI 255, FallUI - HUD 43, XDI 0; each Settings file "reads and writes back unchanged", FallUI - HUD's as UTF-16 with 54 settings | measured |
+| `mcm1` | on | Date format's list | ImGui's ID-stack error drawn over the page: the tables were begun inside a control's ID. Fixed | measured |
+| `mcm3`, `mcm4`, `mcm5` | on | the date control, the HUD switch and the fold | not clicked: below the page's fold once its note wrapped; the runs scrolled nowhere | measured |
+| `mcm6` | on | the Pip-Boy opened and shut, then Date format set to YYYY.MM.DD from the tab, then the Pip-Boy again | "set FallUI iDateFormat:Settings from '1' to '2'"; the Pip-Boy's date 23.10.2287 before, 2287.10.23 after (`shots/work/s1112/mcm-date.png`) | measured |
+| `mcm6` | on | FallUI.ini | one line added, `iDateFormat=2` with CRLF, under `[Settings]`; nothing else changed; `NGVR-MCM-backup\FallUI.ini` the same bytes as the file before | measured |
+| `mcm7` | on | the same, the list opened and nothing chosen | no set; the date 23.10.2287 before and after | measured |
+| `mcm8` | on | FallUI - HUD's Message animation switch | "from '1' to '0'"; FallUIHUD.ini still UTF-16 with its mark, one line added (42 bytes), nothing else changed | measured |
+| `mcm8` | on | FallUI's first "Unfold settings" (no setting) | "unfolded"; the sliders it governs (`i_base_x:DEF_INV`) then on show | measured |
+| `mcm9` | on | FallUI - HUD's Max visible messages slider clicked right of its middle, then its Default button | "from '10' to '17'" in the existing `iMessagesMaxCount = 10` line, then "from '17' to '10'"; FallUIHUD.ini then the same bytes as before | measured |
+
+In the user's INI since 2026-11-13: `bMcm=1`. The harness wrapper `shots/work/s1112/mcm.sh` copies `Data\MCM\Settings` before a run and puts it back after, with any `NGVR-MCM-backup` the run made; the user's files as of 2026-11-13 are in `shots/work/s1112/mcm-settings-user-2026-11-13`.
+
+### OpenXR beside OpenVR (`HeadsetOpenXR.cpp`, `[VR] sBackend=openxr`): built, not run
+
+The user, 2026-11-12: OpenXR after the open items, both backends kept, chosen in the INI. `HeadsetOpenXR.cpp` implements the same `Headset` interface as `HeadsetOpenVR.cpp`. It links no loader. It finds the active runtime as the Khronos loader does on Windows: `XR_RUNTIME_JSON`, then `HKLM\SOFTWARE\Khronos\OpenXR\1` `ActiveRuntime`. It loads the manifest's library and negotiates with it directly. Under Proton the manifest is `C:\openxr\wineopenxr64.json` and the library Proton's `wineopenxr.dll`, which passes the calls to the host's runtime (both seen in this prefix). The session is made from the eye textures' device at the first submit. Each eye is copied into its swapchain image. Controller poses, buttons, sticks and haptics come through one action set, with bindings for the Touch, Index and simple profiles.
+
+Settings, read at the start: `sOpenXRHandPose` (grip or aim), `sOpenXRHandOffset` (the pose moved and turned in the controller's axes to stand for OpenVR's, which every hand mount was tuned on), `sOpenXRSpace` (stage or local). The Khronos SDK's four public headers, 1.1.43, are in `extern/openxr` (Apache-2.0 OR MIT).
+
+Not run: the harness uses the fake headset only, and an OpenXR session would reach the real runtime. Untested: the hand offset (0 until measured against OpenVR's pose), the menus' and the laser's feel, the play space's height, the swapchain formats a runtime offers. To try it: `[VR] sBackend=openxr`, SteamVR running as for OpenVR.
+
 ### Two workshop modes (`[Workshop] bTwoModes`, `sGeneralTapA`, `sGeneralHoldA`, `fGeneralHoldSeconds`, `[HandHud.*] bInGeneralMode`; off)
 
 The user's design from the evening play test, built as one setting: 04165eb, 7b4e96f. `WorkshopLogic.h` has the mode, what each
