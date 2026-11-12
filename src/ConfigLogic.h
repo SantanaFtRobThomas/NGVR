@@ -226,6 +226,7 @@ namespace ngvr::config
     struct Record
     {
         std::string section, key, type, defaultText, valueText;
+        std::string badText;   // with parseError, what the file had, which valueText (the default then) isn't
         bool        fromFile = false, parseError = false;
         bool        atLoad = false;   // read only as the game starts, so a change takes a restart
     };
@@ -272,7 +273,7 @@ namespace ngvr::config
             if (const auto* raw = m_values.find(section, key)) {
                 r.fromFile = true;
                 r.valueText = *raw;
-                if (!parse(*raw)) { r.parseError = true; r.valueText = def; }
+                if (!parse(*raw)) { r.parseError = true; r.badText = *raw; r.valueText = def; }
             }
             m_records.push_back(std::move(r));
         }

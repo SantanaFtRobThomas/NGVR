@@ -38,7 +38,7 @@ int main()
     const auto& recs = r.records();
     CHECK(recs.size() == 6);
     CHECK(recs[0].fromFile && !recs[0].parseError && recs[0].valueText == "0");
-    CHECK(recs[4].fromFile && recs[4].parseError && recs[4].valueText == "1");
+    CHECK(recs[4].fromFile && recs[4].parseError && recs[4].valueText == "1" && recs[4].badText == "maybe");
     CHECK(!recs[5].fromFile && recs[5].defaultText == "2.5");
 
     {   // a value changed in the file's text: only that value, the spacing, comments and line endings as they were

@@ -1201,7 +1201,7 @@ namespace ngvr
         auto records = reader.records();
         for (const auto& rec : records) {
             if (rec.parseError)
-                REX::WARN("config: [{}] {} = '{}' is not a {}; using {}", rec.section, rec.key, rec.valueText, rec.type, rec.defaultText);
+                REX::WARN("config: [{}] {} = '{}' is not a {}; using {}", rec.section, rec.key, rec.badText, rec.type, rec.defaultText);
             else
                 REX::INFO("config: [{}] {} = {}{}", rec.section, rec.key, rec.valueText, rec.fromFile ? "" : " (default)");
         }
