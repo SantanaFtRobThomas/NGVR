@@ -802,7 +802,20 @@ namespace ngvr
             s.modelLayerMenus = stringList(r.getString("UI", "sModelLayerMenus", ""));
             s.modelLayer = r.getInt("UI", "iModelLayer", s.modelLayer);
             floatsInto(r.getString("UI", "sModelLayerRegion", "0.167,0.765,0.665,0.101"), s.modelLayerRegion, 4);
-            s.inspectLayerMenus = stringList(r.getString("UI", "sInspectLayerMenus", ""));
+            // "Menu:target" gives that menu a render target of its own; a bare name uses iInspectLayer.
+            s.inspectLayerMenus.clear();
+            s.inspectLayerOf.clear();
+            for (auto& entry : stringList(r.getString("UI", "sInspectLayerMenus", ""))) {
+                const auto colon = entry.find(':');
+                int target = -1;
+                if (colon != std::string::npos) {
+                    if (!config::parseInt(config::trim(std::string_view(entry).substr(colon + 1)), target) || target < 0 || target > 100) target = -1;
+                    entry = std::string(config::trim(std::string_view(entry).substr(0, colon)));
+                }
+                if (entry.empty()) continue;
+                s.inspectLayerMenus.push_back(entry);
+                s.inspectLayerOf.push_back(target);
+            }
             s.inspectLayer = r.getInt("UI", "iInspectLayer", s.inspectLayer);
             s.consoleFromScreen = r.getBool("UI", "bConsoleFromScreen", s.consoleFromScreen);
             floatsInto(r.getString("UI", "sConsoleRegion", "0,0.58,1,0.42"), s.consoleRegion, 4);
