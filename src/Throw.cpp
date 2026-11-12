@@ -222,6 +222,7 @@ namespace ngvr::throwing
             bool                keepSpeed = false;
             m::Vec3             lastSet;    // the velocity set last frame
             std::chrono::steady_clock::time_point lastAt{};
+            float               worldSeconds = 0;   // its flight in the game's time, which VATS slows to x0.04
         };
         constexpr float kGravity = 9.81f * m::kUnitsPerMetre;   // Havok's, units a second squared (thr4's flight fits 9.3 to 10)
         Flight g_flight;
@@ -254,10 +255,14 @@ namespace ngvr::throwing
             } else if (g_flight.keepSpeed && hasBody) {
                 // Free flight since last frame: what was set, less the drag, plus gravity. Anything else is a hit, and from there it's
                 // the game's.
+                // Gravity by the game's clock, not the real one: thrown in VATS, the world's at x0.04 (vke3: added by the real second, the
+                // body was falling at 887 u/s 1.5 s into VATS, not having moved).
                 const float dt = std::chrono::duration<float>(now - g_flight.lastAt).count();
-                const m::Vec3 ballistic = m::Add(g_flight.lastSet, { 0, 0, -kGravity * dt });
+                const float worldDt = dt * RE::BSTimer::QGlobalTimeMultiplier();
+                g_flight.worldSeconds += worldDt;
+                const m::Vec3 ballistic = m::Add(g_flight.lastSet, { 0, 0, -kGravity * worldDt });
                 const float off = m::Length(m::Sub(body, ballistic));
-                if (dt <= 0 || dt > 0.25f || seconds > 5 || off > 0.25f * m::Length(g_flight.lastSet) + 50) {
+                if (dt <= 0 || dt > 0.25f || g_flight.worldSeconds > 5 || off > 0.25f * m::Length(g_flight.lastSet) + 50) {
                     g_flight.keepSpeed = false;
                     if (GetSettings().throwLog)
                         REX::INFO("throw: {:.2f} s out the body's ({:.0f} {:.0f} {:.0f}) is {:.0f} u/s off its flight: it hit something, the game's from here", seconds, body.x, body.y,
