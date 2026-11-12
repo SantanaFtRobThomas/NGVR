@@ -523,6 +523,7 @@ namespace ngvr
             s.vatsFire = r.getBool("VATS", "bFire", s.vatsFire);
             s.vatsShowHands = r.getBool("VATS", "bShowHands", s.vatsShowHands);
             s.vatsEndAtNoAP = r.getBool("VATS", "bEndAtNoAP", s.vatsEndAtNoAP);
+            s.vatsKeepUpdating = r.getBool("VATS", "bKeepUpdating", s.vatsKeepUpdating);
             s.vatsShotAPMult = std::clamp(r.getFloat("VATS", "fShotAPMult", s.vatsShotAPMult), 0.0f, 10.0f);
             s.vatsLog = r.getBool("VATS", "bLog", s.vatsLog);
             s.scopeReticleWidth = std::clamp(r.getFloat("Scope", "fReticleWidth", s.scopeReticleWidth), 0.0f, 0.1f);

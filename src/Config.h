@@ -405,6 +405,7 @@ namespace ngvr
         bool        vatsFire = false;             // [VATS] bFire: the trigger fires in VATS, as in FO4VR, rather than queueing an attack
         bool        vatsShowHands = false;        // [VATS] bShowHands: the hands and the gun stay drawn in VATS, as in FO4VR
         bool        vatsEndAtNoAP = false;        // [VATS] bEndAtNoAP: with bFire, VATS ends when AP is 0 or below, as in FO4VR
+        bool        vatsKeepUpdating = false;     // [VATS] bKeepUpdating: grab, throw, reload by hand go on in VATS, where the camera's update stops
         float       vatsShotAPMult = 0.0f;        // [VATS] fShotAPMult: AP each shot in VATS takes, times its cost; 0 = none (FO4VR's 0.75)
         bool        vatsLog = false;              // [VATS] bLog: what NGVR changes in VATS, as it changes it
         bool        throwEnabled = false;         // [Throw] bEnabled: the equipped throwable by hand: behind the back, the pin, the swing

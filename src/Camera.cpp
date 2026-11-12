@@ -534,6 +534,67 @@ namespace ngvr
         void HookedCallA(RE::PlayerCamera* a_cam) { (*g_callHookA)(a_cam); ++g_viaA; AfterUpdate(a_cam); }
         void HookedCallB(RE::PlayerCamera* a_cam) { (*g_callHookB)(a_cam); ++g_viaB; AfterUpdate(a_cam); }
 
+        // [VATS] bKeepUpdating. In VATS the game disables the player's camera (TESCamera::enabled, +0x30), so its per-frame update
+        // (ID 2248327, 0x141025e20, which holds call site A) returns at once, and AfterUpdate with it. The player's camera step (ID 2232922,
+        // 0x140d5a670) still calls it each frame, at +0xc9, on the thread AfterUpdate runs on in play (ven7: 120 to 143 calls a second in
+        // VATS, each one returning early, the camera's disabled). That call is hooked: when the update it makes doesn't reach
+        // AfterUpdate, the hands' work runs there instead.
+        REL::THook<void(RE::PlayerCamera*)>* g_stepUpdateHook = nullptr;
+        std::atomic<std::uint32_t> g_stepUpdateCalls{ 0 }, g_skippedSteps{ 0 };
+
+        void SkippedStep(const RE::PlayerCamera* a_cam)
+        {
+            const auto skipped = ++g_skippedSteps;
+            const auto& s = GetSettings();
+            // Only while the trigger fires in VATS ([VATS] bFire): the flat VATS's playback is another case, not looked at.
+            const bool run = s.vatsKeepUpdating && vats::TriggerFires();
+            if (s.vatsLog && (skipped == 1 || skipped % 600 == 0))
+                REX::INFO("camera: the camera's update returned early ({}): {} so far, {} updates; the hands' work {}",
+                    a_cam && !a_cam->enabled ? "the camera's disabled" : "its target didn't resolve", skipped, g_frames, run ? "run here" : "not run");
+            if (!run) return;
+            // AfterUpdate's, in its order, but for melee (a hit by hand in VATS takes no AP, so it would be a free hit in slow time) and the
+            // workshop (not in VATS). The camera itself is placed from the headset at the render, as it is whenever this update is late.
+            physics::Update();
+            throwing::Update();
+            grab::Update();
+            reload::Update();
+            softbody::Update();
+            questmarkers::Update();
+            stealth::Update();
+            vats::Update();
+        }
+
+        void HookedStepUpdate(RE::PlayerCamera* a_cam)
+        {
+            ++g_stepUpdateCalls;
+            const auto before = g_frames;
+            (*g_stepUpdateHook)(a_cam);
+            if (g_frames == before) SkippedStep(a_cam);
+        }
+
+        bool CallsTo(std::uint32_t a_id, std::ptrdiff_t a_at, std::uint32_t a_to)
+        {
+            const auto at = REL::ID{ a_id }.address() + a_at;
+            const auto* const call = reinterpret_cast<const std::uint8_t*>(at);
+            std::int32_t rel = 0;
+            std::memcpy(&rel, call + 1, sizeof(rel));
+            return call[0] == 0xE8 && at + 5 + rel == REL::ID{ a_to }.address();
+        }
+
+        void InstallVatsSteps()
+        {
+            const auto& s = GetSettings();
+            if (!s.vatsKeepUpdating && !s.vatsLog) return;
+            if (!CallsTo(2232922, 0xc9, 2248327)) {
+                REX::WARN("camera: the camera step's call of the camera's update isn't as expected; [VATS] bKeepUpdating is off");
+                return;
+            }
+            static REL::THook<void(RE::PlayerCamera*)> update{ "camera step, the camera's update", REL::ID{ 2232922 }, 0xc9, &HookedStepUpdate };
+            g_stepUpdateHook = &update;
+            update.Init();
+            REX::INFO("camera: the camera step's call of the camera's update hooked: {}", update.Enable() ? "installed" : "FAILED");
+        }
+
         // The game's vanity camera orbits the player in third person, after two minutes with no input (a moving headset isn't
         // input) or whenever bForceAutoVanityMode is set. It's off for good, not a setting: the user's decision.
         void RefuseVanityCamera(RE::PlayerCamera*)
@@ -541,6 +602,12 @@ namespace ngvr
             static std::atomic_flag logged;
             if (!logged.test_and_set()) REX::INFO("camera: refused the vanity camera");
         }
+    }
+
+    void LogSteps(const char* a_where)
+    {
+        REX::INFO("camera: {}: the camera step called the camera's update {} times, {} returned early; {} updates", a_where,
+            g_stepUpdateCalls.load(), g_skippedSteps.load(), g_frames);
     }
 
     void RequestRecentre() { g_recentre = true; }
@@ -597,6 +664,7 @@ namespace ngvr
             const bool c = vanityIdle.Enable(), d = vanityForced.Enable();
             REX::INFO("camera: vanity camera hooks {} {}", c ? "installed" : "FAILED", d ? "installed" : "FAILED");
             ok = ok && c && d;
+            InstallVatsSteps();
         } else {
             REX::WARN("camera: direct call sites of PlayerCamera::Update are only known for 1.11.240; head tracking may not apply");
         }

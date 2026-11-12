@@ -12,6 +12,7 @@
 #include "Vats.h"
 #include "Config.h"
 #include "Debug.h"
+#include "Camera.h"
 
 #include <atomic>
 
@@ -303,10 +304,21 @@ namespace ngvr::vats
     void BeforeEyes()
     {
         const auto& s = GetSettings();
-        if (!s.vatsShowHands && !s.vatsEndAtNoAP) return;
+        if (!s.vatsShowHands && !s.vatsEndAtNoAP && !s.vatsLog) return;
         static const RE::BSFixedString kVats{ "VATSMenu" };
         auto* const ui = RE::UI::GetSingleton();
-        if (!ui || !ui->GetMenuOpen(kVats)) return;
+        static bool s_wasOpen = false;
+        static auto s_logged = std::chrono::steady_clock::time_point{};
+        if (!ui || !ui->GetMenuOpen(kVats)) {
+            if (s_wasOpen && s.vatsLog) ngvr::LogSteps("VATS gone");
+            s_wasOpen = false;
+            return;
+        }
+        if (s.vatsLog && (!s_wasOpen || std::chrono::steady_clock::now() - s_logged > std::chrono::seconds(1))) {
+            ngvr::LogSteps(s_wasOpen ? "in VATS" : "VATS up");
+            s_logged = std::chrono::steady_clock::now();
+        }
+        s_wasOpen = true;
         if (s.vatsShowHands) ShowHands(s, "before the eyes");
         // The trigger let through by Update on VATS's first frame; it's set false again as the camera's update returns after VATS.
         if (g_fires.load())

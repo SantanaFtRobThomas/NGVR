@@ -17,6 +17,10 @@ namespace ngvr
     inline void SetLatestPose(const Pose& a_pose) { Frame f; f.head = a_pose; SetLatestFrame(f); }
     inline Pose GetLatestPose() { return GetLatestFrame().head; }
     // Makes where the head is and the way it faces the player's, at the next camera update.
+    // How often the player's camera step called the camera's update, how many of those returned early (the camera disabled, as in
+    // VATS), and the updates that ran, logged with where from: [VATS] bLog, while VATS is up.
+    void LogSteps(const char* a_where);
+
     void RequestRecentre();
     // The way the player faces in tracking space (clockwise from -z, radians), for turning the stick.
     // How many times the view has been recentred: a load, the chord. You're standing as you mean to play, for anything measured from that.
