@@ -896,13 +896,13 @@ namespace ngvr
             s.closeMenus = r.getString("UI", "sCloseMenus", s.closeMenus);
             s.panelOnlyForInput = r.getBool("UI", "bPanelOnlyForInput", s.panelOnlyForInput);
             s.inputMenus = r.getString("UI", "sInputMenus", s.inputMenus);
-            s.followStates = r.getString("Camera", "sFollowStates", s.followStates);
             s.hiddenHints = r.getString("Prompts", "sHiddenHints", s.hiddenHints);
             s.wholePictureMenus = r.getString("UI", "sWholePictureMenus", s.wholePictureMenus);
             s.gameSettings = r.getString("Game", "sGameSettings", s.gameSettings);
             s.positionalTracking = r.getBool("Camera", "bPositionalTracking", s.positionalTracking);
             s.headingFollowsHead = r.getBool("Camera", "bHeadingFollowsHead", s.headingFollowsHead);
             s.firstPersonStates = r.getString("Camera", "sFirstPersonStates", s.firstPersonStates);
+            s.followStates = r.getString("Camera", "sFollowStates", s.followStates);
             s.recentreOnLoad = r.getBool("Camera", "bRecentreOnLoad", s.recentreOnLoad);
             s.blockAim = r.getBool("Input", "bBlockAim", s.blockAim);
             s.recentreHoldSeconds = r.getFloat("Input", "fRecentreHoldSeconds", s.recentreHoldSeconds);
@@ -1059,6 +1059,7 @@ namespace ngvr
             s.flickScrollsLoot = r.getBool("Input", "bFlickScrollsLoot", s.flickScrollsLoot);
             s.flickThreshold = std::clamp(r.getFloat("Input", "fFlickThreshold", s.flickThreshold), 0.2f, 1.0f);
             s.sendActions = r.getBool("Input", "bSendActions", s.sendActions);
+            s.powerArmorExitOffHand = r.getBool("Input", "bPowerArmorExitOffHand", s.powerArmorExitOffHand);
             s.pickHandSwaps = r.getBool("Activate", "bHandSwaps", s.pickHandSwaps);
             s.pickSmoothSeconds = std::clamp(r.getFloat("Activate", "fSmoothSeconds", s.pickSmoothSeconds), 0.0f, 1.0f);
             s.pipboyHandSwaps = r.getBool("Pipboy", "bHandSwaps", s.pipboyHandSwaps);
@@ -1071,6 +1072,7 @@ namespace ngvr
             s.physicsStepPerFrame = r.getBool("Game", "bPhysicsStepPerFrame", s.physicsStepPerFrame);
             s.physicsStepFractional = r.getBool("Game", "bPhysicsStepFractional", s.physicsStepFractional);
             s.physicsStepFractionalWithin = std::clamp(r.getFloat("Game", "fPhysicsStepFractionalWithinMs", s.physicsStepFractionalWithin * 1000.0f), 0.0f, 50.0f) / 1000.0f;
+            s.logHistory = std::clamp(r.getInt("Debug", "iLogHistory", s.logHistory), 0, 20);
             s.dumpFrame = r.getInt("Debug", "iDumpFrame", s.dumpFrame);
             s.dumpPresented = r.getInt("Debug", "iDumpPresented", s.dumpPresented);
             s.dumpAfterSeconds = r.getFloat("Debug", "fDumpAfterSeconds", s.dumpAfterSeconds);
@@ -1086,8 +1088,6 @@ namespace ngvr
             s.fakeRightStickX = r.getFloat("Debug", "fFakeRightStickX", s.fakeRightStickX);
             s.fakeRightStickY = r.getFloat("Debug", "fFakeRightStickY", s.fakeRightStickY);
             s.fakeLeftButtons = r.getInt("Debug", "iFakeLeftButtons", s.fakeLeftButtons);
-            s.powerArmorExitOffHand = r.getBool("Input", "bPowerArmorExitOffHand", s.powerArmorExitOffHand);
-            s.logHistory = std::clamp(r.getInt("Debug", "iLogHistory", s.logHistory), 0, 20);
             s.fakeRightButtons = r.getInt("Debug", "iFakeRightButtons", s.fakeRightButtons);
             s.fakeInput = r.getString("Debug", "sFakeInput", s.fakeInput);
             s.fakeInputFromStart = r.getBool("Debug", "bFakeInputFromStart", s.fakeInputFromStart);

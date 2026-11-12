@@ -596,8 +596,6 @@ namespace ngvr
         bool        consoleSmallPanel = false;   // [UI] bConsoleSmallPanel: with only the console up, the panel is its part alone, the world round it
         bool        panelOnlyForInput = false;      // [UI] bPanelOnlyForInput: an unlisted menu that takes no input stays on the overlay
         std::string inputMenus;                    // [UI] sInputMenus: menus counted as taking input whatever their flags
-        std::string followStates;                // [Camera] sFollowStates: camera states where the view goes as the body's head does, the body hidden
-        float       pipboyArmorCrop[4]{ 0, 0, 1, 1 };   // [Pipboy] sPowerArmorCrop: the part of the screen's texture shown in power armor, u0 v0 u1 v1
         std::string hiddenHints;                      // [Prompts] sHiddenHints: button hints hidden, by menu and path
         std::string noBackdropMenus = "DialogueMenu";   // menus that keep the world behind them clear of the panel's backdrop
         std::string closeMenus;   // [UI] sCloseMenus: game menus closed as they open
@@ -696,6 +694,7 @@ namespace ngvr
         bool        positionalTracking = true;   // moving the head sideways moves the view
         bool        headingFollowsHead = true;   // the player's heading turns with the head
         std::string firstPersonStates;           // [Camera] sFirstPersonStates: camera states held over the player, the body hidden
+        std::string followStates;                // [Camera] sFollowStates: camera states where the view goes as the body's head does, the body hidden
         bool        recentreOnLoad = true;       // a game load recentres
         float       recentreHoldSeconds = 0.6f;  // both stick clicks held this long recentres. 0 = never.
         float       stickClickWaitSeconds = 0.15f;   // a stick click alone waits this long before the game sees it, for the other to join
@@ -716,6 +715,7 @@ namespace ngvr
         float       pipboyFrameCorner = 0.12f;   // the corners' radius, the same
         float       pipboyFrameBorder = 0.012f;  // the outline's width, the same
         float       pipboyScreenBackdrop = 0.8f; // how dark the screen's black is over the world: 1 = opaque
+        float       pipboyArmorCrop[4]{ 0, 0, 1, 1 };   // [Pipboy] sPowerArmorCrop: the part of the screen's texture shown in power armor, u0 v0 u1 v1
         float       pipboyWidth = 0.2f;    // on the wrist, in metres
         float       pipboyOffset[3]{ 0, 0.03f, 0.12f };  // from the controller along its x, y, z, in metres
         float       pipboyTurn[3]{ -30, 0, 0 };   // degrees about the controller's x, y, z
@@ -803,6 +803,7 @@ namespace ngvr
         std::string turnStickUp = "y", turnStickDown = "rs";   // [Input] the buttons a flick of the turning stick presses in play
         float       flickThreshold = 0.7f; // [Input] how far up or down a flick is
         bool        sendActions = false;   // [Input] in play, send the game its actions as input events instead of pad buttons
+        bool        powerArmorExitOffHand = false;   // [Input] bPowerArmorExitOffHand: in power armor the off hand's lower button is Activate
         float       pickSmoothSeconds = 0;   // [Activate] fSmoothSeconds: the pick's line eased toward the hand's over this, so a hand's shake at an edge doesn't flip it
         bool        pickHandSwaps = true, pipboyHandSwaps = true, laserHandSwaps = true, reloadEjectSwaps = true, reloadLearnGunSwaps = true, handHudSwaps = true;
         // Worked out from those as the settings are read: where each thing is now, 0 left and 1 right.
@@ -820,13 +821,12 @@ namespace ngvr
         bool        physicsStepFractional = false;     // Havok's step from the frame's real length, not the game's whole milliseconds
         float       physicsStepFractionalWithin = 0.002f;   // s: the real length is used while it's this near the game's
         // [Debug]
+        int         logHistory = 0;        // [Debug] iLogHistory: earlier logs kept, NGVR.1.log the last (read at the start only)
         int         dumpFrame = 0;         // write NGVR-dumps/*.bmp at this world render (counted in play, not at menus; 0 = never)
         int         dumpPresented = 0;     // or at this presented frame (menus and loading screens included; 0 = never)
         float       dumpAfterSeconds = 0;   // the same dump, this many seconds after a game loaded
         bool        dumpTargets = false;   // also dump every large render target after Imagespace at that frame
         bool        dumpDepth = false;     // also each eye's colour before the HUD, its depth and its camera, for tools/warpeye.py
-        bool        powerArmorExitOffHand = false;   // [Input] bPowerArmorExitOffHand: in power armor the off hand's lower button is Activate
-        int         logHistory = 0;        // [Debug] iLogHistory: earlier logs kept, NGVR.1.log the last (read at the start only)
         bool        markBackBuffer = false; // clear the back buffer to magenta after each Present (for the dumps)
         bool        fakeHeadset = false;   // no runtime: a fixed pose, for unattended runs
         float       fakeYawDegrees = 20;   // the fake headset's pose: yaw left positive, pitch up positive
@@ -873,13 +873,13 @@ namespace ngvr
     // Loads Data/F4SE/Plugins/NGVR.ini (next to the DLL). Missing file or keys keep the defaults.
     // Logs every value, where it came from, and any line it couldn't read.
     Settings LoadSettings();
+    // [Debug] iLogHistory, read straight from NGVR.ini before the log is open (main.cpp), 0 to 20. Logs nothing.
+    int PeekLogHistory();
     // The settings now. A change makes a new set and the old one stays, so a reference is good for as long as it's held, but holding one
     // through a change keeps the old values: take it again each frame.
     const Settings& GetSettings();
     // Every setting the code reads, with its default, what it's set to and whether it takes effect only at a start. A copy: it changes as
     // the settings do.
-    // [Debug] iLogHistory, read straight from NGVR.ini before the log is open (main.cpp), 0 to 20. Logs nothing.
-    int PeekLogHistory();
     std::vector<config::Record> GetSettingRecords();
     // Changes one setting while the game runs, given as it would be written in NGVR.ini. Every setting is read again with this one
     // changed, and the new set replaces the old at once, so nothing reads half of it. False, and nothing changed, if there's no such
