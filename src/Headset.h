@@ -69,6 +69,15 @@ namespace ngvr
         virtual void            Haptic(int /*a_hand*/, float /*a_seconds*/, float /*a_strength*/) {}
     };
 
+    // What every backend does to a frame it has read (HeadsetOpenVR.cpp).
+    namespace headset
+    {
+        // [Debug] sFakeInput: every entry whose time has passed applied in order, so the latest state wins.
+        void ApplyFakeInput(Frame& a_f);
+        // [VR] bHoldHeadWhenOff: while the headset is off, the head's pose is the last one read while it was worn. After the fake input.
+        void HoldHeadWhenOff(Frame& a_f);
+    }
+
     // The chosen backend, from [VR] sBackend. Null until Init succeeds.
     Headset* GetHeadset();
     bool     InitHeadset();   // reads settings, opens the runtime; logs and returns false on failure

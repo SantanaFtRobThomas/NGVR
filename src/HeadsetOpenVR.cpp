@@ -13,7 +13,7 @@
 
 namespace ngvr
 {
-    namespace
+    namespace headset
     {
         // [Debug] sFakeInput: every entry whose time has passed is applied in order, so the latest state wins.
         void ApplyFakeInput(Frame& a_f)
@@ -190,6 +190,13 @@ namespace ngvr
                 a_f.head = s_worn;
             }
         }
+
+    }
+
+    namespace
+    {
+        using headset::ApplyFakeInput;
+        using headset::HoldHeadWhenOff;
 
         class OpenVRHeadset final : public Headset
         {
