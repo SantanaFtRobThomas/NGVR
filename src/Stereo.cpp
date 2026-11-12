@@ -690,17 +690,56 @@ namespace ngvr
             return false;
         }
 
+        // [UI] bInspectLayerWhenDrawn: the Present count at each game render target's last bind as a target, for the item targets. A menu
+        // with no item to show leaves its target alone, holding the last item drawn there (cmda: a container's pistol over an empty barter).
+        std::uint64_t g_targetBoundAt[101]{};
+        void NoteTargetBind(UINT a_count, ID3D11RenderTargetView* const* a_rtvs)
+        {
+            const auto& s = GetSettings();
+            auto* rd = RE::BSGraphics::GetRendererData();
+            if (!rd || !a_rtvs) return;
+            const auto note = [&](int a_slot) {
+                if (a_slot < 0 || a_slot >= 101) return;
+                auto* rtv = reinterpret_cast<ID3D11RenderTargetView*>(rd->renderTargets[a_slot].rtView);
+                for (UINT i = 0; rtv && i < a_count; ++i)
+                    if (a_rtvs[i] == rtv) {
+                        static std::set<int> s_said;
+                        if (s_said.insert(a_slot).second) REX::INFO("stereo: [UI] bInspectLayerWhenDrawn: the game drew into render target {}, frame {}", a_slot, g_frames);
+                        g_targetBoundAt[a_slot] = g_frames;
+                        return;
+                    }
+            };
+            note(s.inspectLayer);
+            for (const int own : s.inspectLayerOf) if (own != s.inspectLayer) note(own);
+        }
+        bool TargetDrawn(const char* a_menu, int a_slot)
+        {
+            if (a_slot < 0 || a_slot >= 101) return true;
+            // Its binds this frame come before this frame's Present counts it: one behind is this frame's.
+            const bool drawn = g_targetBoundAt[a_slot] && g_frames - g_targetBoundAt[a_slot] <= 2;
+            static std::string s_was;
+            const std::string now = std::format("{}'s render target {}: {}", a_menu, a_slot, drawn ? "drawn, goes over" : "not drawn, left out");
+            if (now != s_was) {
+                s_was = now;
+                REX::INFO("stereo: [UI] bInspectLayerWhenDrawn: {} (frame {}, last drawn at {})", now, g_frames, g_targetBoundAt[a_slot]);
+            }
+            return drawn;
+        }
+
         // [UI] sInspectLayerMenus: the render target of the first of them that's open, its own ("Menu:target") or iInspectLayer; -1 if
-        // none is open.
+        // none is open, or with bInspectLayerWhenDrawn, if the game didn't draw into that target this frame.
         int InspectLayerOpen()
         {
             const auto& s = GetSettings();
             auto* ui = s.inspectLayerMenus.empty() ? nullptr : RE::UI::GetSingleton();
             if (!ui) return -1;
             for (std::size_t i = 0; i < s.inspectLayerMenus.size(); ++i) {
-                if (!ui->GetMenuOpen(RE::BSFixedString(s.inspectLayerMenus[i]))) continue;
+                const RE::BSFixedString name(s.inspectLayerMenus[i]);
+                if (!ui->GetMenuOpen(name)) continue;
                 const int own = i < s.inspectLayerOf.size() ? s.inspectLayerOf[i] : -1;
-                return own >= 0 ? own : s.inspectLayer;
+                const int target = own >= 0 ? own : s.inspectLayer;
+                if (s.inspectLayerWhenDrawn && !TargetDrawn(s.inspectLayerMenus[i].c_str(), target)) return -1;
+                return target;
             }
             return -1;
         }
@@ -3114,6 +3153,7 @@ namespace ngvr
                     }
             }
             if (const auto& s = GetSettings(); s.menuTurns && s.freshLayers) MenuTurnBind(a_ctx, a_count, a_rtvs, a_dsv);
+            if (GetSettings().inspectLayerWhenDrawn) NoteTargetBind(a_count, a_rtvs);
             g_omSetOld(a_ctx, a_count, a_rtvs, a_dsv);
         }
         // [Debug] bTraceUiBinds: each draw into the UI's layers (17, 18), or a target that isn't the game's (-1: the back buffer, or
@@ -3610,7 +3650,7 @@ namespace ngvr
         if (GetSettings().traceTaa) InstallTaaTrace();
         if (GetSettings().traceStages) InstallStageTrace();
         if (GetSettings().traceUiBinds) InstallUiBindTrace();
-        if (GetSettings().menuTurns && GetSettings().freshLayers) InstallOmSetHook();
+        if ((GetSettings().menuTurns && GetSettings().freshLayers) || GetSettings().inspectLayerWhenDrawn) InstallOmSetHook();
         if (GetSettings().traceGpu) gputimer::Init(g_device, g_context);
         if (GetSettings().borrowRightEye) InstallBorrow();
         else if (GetSettings().maskRightEye > 0.0f && GetSettings().traceGpu) InstallClearDsvHook();

@@ -817,6 +817,7 @@ namespace ngvr
                 s.inspectLayerOf.push_back(target);
             }
             s.inspectLayer = r.getInt("UI", "iInspectLayer", s.inspectLayer);
+            s.inspectLayerWhenDrawn = r.getBool("UI", "bInspectLayerWhenDrawn", s.inspectLayerWhenDrawn);
             s.consoleFromScreen = r.getBool("UI", "bConsoleFromScreen", s.consoleFromScreen);
             floatsInto(r.getString("UI", "sConsoleRegion", "0,0.58,1,0.42"), s.consoleRegion, 4);
             s.consoleNoWorld = r.getBool("UI", "bConsoleNoWorld", s.consoleNoWorld);

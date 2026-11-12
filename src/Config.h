@@ -601,6 +601,7 @@ namespace ngvr
         std::vector<std::string> inspectLayerMenus;   // [UI] sInspectLayerMenus: while one is open, inspectLayer goes over the menus' layer the panel shows, where it isn't black
         std::vector<int> inspectLayerOf;   // [UI] sInspectLayerMenus' "Menu:target": that menu's own target, -1 for inspectLayer; one per name above
         int         inspectLayer = 25;     // [UI] iInspectLayer: the render target the game draws an inspected item into, for the flat screen only
+        bool        inspectLayerWhenDrawn = false;   // [UI] bInspectLayerWhenDrawn: only on frames the game drew into that target
         bool        consoleFromScreen = false;   // [UI] bConsoleFromScreen: the console's part of the flat screen goes over the menus' layer
         float       consoleRegion[4]{ 0.0f, 0.58f, 1.0f, 0.42f };   // [UI] sConsoleRegion: x y w h fractions of both   // [UI] x y w h fractions of both: the part of modelLayer that goes over
         bool        consoleNoWorld = false;      // [UI] bConsoleNoWorld: of that part, only what differs from the world before the UI (the lines, the HUD) goes over
