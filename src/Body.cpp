@@ -211,12 +211,14 @@ namespace ngvr::body
             a_state.named = named;
         }
 
-        // [Body] sPowerArmorHideShapes: the armor's own pieces on the third-person model (depth 1 under its root, as its helmet hangs),
-        // hidden while in it in first person; its chest piece is in the way looking down (the user's play test, 2026-11-12).
+        // [Body] sPowerArmorHideShapes: the armor's own pieces on the third-person model, at any depth (its plates at the first, as its
+        // helmet hangs; the frame, PAFrame01, at the second; the T-60's headlamp, PA_T60_HeadLamp, at the ninth, on the head bone's
+        // p-Headlamp, the piece floating above the view in pau14), hidden while in it in first person; its chest piece is in the way
+        // looking down (the user's play test, 2026-11-12).
         void ShowArmorParts(RE::NiAVObject* a_third, bool a_hide)
         {
             static HiddenByName s_state;
-            HideNamed(s_state, a_third, GetSettings().bodyArmorHideShapes, 1, a_hide, "sPowerArmorHideShapes");
+            HideNamed(s_state, a_third, GetSettings().bodyArmorHideShapes, 64, a_hide, "sPowerArmorHideShapes");   // 64: any depth
         }
     }
 
