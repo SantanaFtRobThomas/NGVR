@@ -1078,6 +1078,14 @@ The user's INI has `sInspectLayerMenus=ExamineMenu` (2026-11-11, c3564de).
 | wbw2 | keyed onto the HUD layer's copy | no: the panel doesn't take that copy |
 | wbw3 | keyed onto the menus' layer at Present | yes; "the inspected item from render target 25 over the menus' layer 18 for the panel" |
 
+**A menu's own target** (`Menu:target`, 9318341). The user, 2026-11-13: in the base game's container menu the item's model is cut off. The container and barter draw their item into render target 45 (the eye's size under NGVR) and copy it into the menus' layer shaped for the window, so the panel showed it squashed and cut on the left. `sInspectLayerMenus` takes `Menu:target` now: a menu with its own target has that target over the menus' layer; a bare name uses `iInspectLayer`. In the user's INI since 2026-11-13: `ExamineMenu,ContainerMenu:45,BarterMenu:45`.
+
+| Run | What | Result | Measured or inferred |
+|---|---|---|---|
+| `cmd6` | the user's INI, FallUI out, Sturges's container | the .38 box cut on the left and flat | measured |
+| `cmd4` | `ContainerMenu:45` | the whole box, turning; after a head turn it stays on the panel, no copy fixed to the view | measured |
+| `cmd0`, `cmd3` | `[Camera] fWorldScale` 0.86 and 1 | cut the same in both: world scale isn't the cause | measured |
+
 ### The marker you set on the map (`[QuestMarkers] bPlayerMarker`, off)
 
 Play-test item 35. The HUD never floats the custom marker, so the hooked update never sees a type 3. Each frame `Update` (from
@@ -1966,6 +1974,19 @@ With `sInspectLayerMenus=...,ContainerMenu:45,BarterMenu:45` (9318341) the conta
 | `mtd1` | the container shut, then `cf "Actor.ShowBarterMenu"` on Sturges with nothing to sell | "BarterMenu's render target 45: not drawn, left out"; no pistol | measured |
 
 Not checked: a vendor's barter with items, the weapons bench (ExamineMenu, target 25) with it on. In the user's INI since 2026-11-13: `bInspectLayerWhenDrawn=1`.
+
+### The trigger fires in VATS (`Vats.cpp`, `[VATS] bFire`, off in the repo, e9147b1)
+
+The user, 2026-11-13: "VATS should work like F4VR". In FO4VR the trigger fires the gun while VATS's slow time runs; in the flat game it queues an attack for VATS's playback. FO4VR's VATSMenu input layer lets fighting through (0x84a against the flat game's 0x80a). With `bFire=1` NGVR does the same to the flat menu's layer, read through `VATSMenuPrivate::VatsMenuObj` (the menu's +0xe8, then +0x1508) and checked against the input manager's own record ('VATS Menu Input Layer') before it's touched, and sends the trigger's PrimaryAttack to the play controls rather than to the pad, where VATS has it as Pick. 1.11.240 only. Needs `[Input] bSendActions=1` and VATSMenu in `[UI] sWorldMenus`.
+
+| Run | Setting | What | Result | Measured or inferred |
+|---|---|---|---|---|
+| `vat0` | off | flat VATS under NGVR, the flipbook's new line | the world at x0.040, the player's update x25, the camera state 0 | measured |
+| `vaf0` | off | VATS opened by the left grip, a raider ahead, the trigger | an attack queued (commands 0 to 1), no shot | measured |
+| `vaf1`, `vaf2` | on | the same, the menu object's offset read off the menu itself | no layer found: the fix is the +0xe8 step | measured |
+| `vaf3` | on | the same | the layer 0x80a to 0x84a, "aim: shot 1" as the trigger was pulled, ammo 203 to 202, no command queued, slow time unchanged | measured |
+
+Still to do for "like F4VR": the hands and gun drawn in VATS (`bShowHands`, built, unproven), AP per shot, VATS closing at 0 AP, the target picked by the gun, no movement, the zoom.
 
 ### MCM tab in NGVR's settings menu (`Mcm.cpp`, `McmLogic.h`, `Menu.cpp`, `[Menu] bMcm`)
 
