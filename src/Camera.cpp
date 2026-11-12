@@ -160,6 +160,7 @@ namespace ngvr
         std::atomic<bool> g_termOn{ false };
         bool              g_termRestoring = false;
         std::chrono::steady_clock::time_point g_termRestoreAt{};
+        int               g_termLogUpdates = 0;   // [Debug] bLogCamera: updates after the release still to log the view's yaw for
 
         // The player is in a terminal as furniture, from the way in to the end of the way out.
         bool AtTerminal(RE::PlayerCharacter* a_player)
@@ -221,11 +222,12 @@ namespace ngvr
                 return;
             }
             if (g_termRestoring) {
-                // The view stays until the player's back, or a second on.
-                const bool back = off < 2.0f;
+                // The view stays until the player's back and facing as before, or a second on.
+                const bool back = off < 2.0f && std::fabs(math::WrapPi(a_player->data.angle.z - g_term.angle)) < math::Rad(1.0f);
                 if (back || std::chrono::steady_clock::now() - g_termRestoreAt > std::chrono::seconds(1)) {
                     g_termOn = false;
                     g_termRestoring = false;
+                    g_termLogUpdates = 10;
                     REX::INFO("camera: [Terminal] bKeepPlace: {}: the player at ({:.1f} {:.1f} {:.1f}) heading {:.1f}", back ? "put back" : "not back after a second",
                         at.x, at.y, at.z, math::Deg(a_player->data.angle.z));
                 }
@@ -350,6 +352,15 @@ namespace ngvr
             // The game's own look direction this frame gives the heading the headset's forward is laid onto.
             const math::Mat3 gameRot = ToMat(root->world.rotate);
             PlaceCamera(a_cam, frame, g_termOn ? g_term.view.heading : g_heldOn ? g_held.heading : math::HeadingOf(math::Mul(gameRot, math::AxisVec(axes.forward))), true);
+            // [Debug] bLogCamera, [Terminal] bKeepPlace: the view's yaw in the world (the heading with the head's turn off the anchor)
+            // and the player's heading, while the player's being put back and for ten updates after: the hand back from the kept heading.
+            if (s.logCamera && (g_termRestoring || g_termLogUpdates > 0)) {
+                if (g_termLogUpdates > 0) --g_termLogUpdates;
+                auto* const player = RE::PlayerCharacter::GetSingleton();
+                const float viewYaw = math::WrapPi(g_updateHeading + math::WrapPi(math::TrackingYaw(hmd) - g_anchor.yaw));
+                REX::INFO("camera: [Terminal] bKeepPlace: {}: the view's yaw {:.1f}, the player's heading {:.1f}", g_termRestoring ? "putting back" : "after",
+                    math::Deg(viewYaw), player ? math::Deg(player->data.angle.z) : 0.0f);
+            }
         }
 
         // Puts the head on the camera. From the game's update, a turn of the head also turns the player and the anchor, and that's kept. From the
