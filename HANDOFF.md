@@ -1654,7 +1654,8 @@ the repo; the user's INI has the ones marked on.
   ground where pad2's show the chest plate. The pieces come a moment after the armor's skeleton, so the first look found none; the
   log now says each change in what's found. pad4 logs "none named so" at the first look
   and both pieces a second later. 243492f; on in the user's INI.
-- **The floating "helmet" (F10 165628): the T-60's headlamp.** pau3 reproduced a dark piece above the view looking up. Hiding
+- **The floating "helmet" (F10 165628): a headlamp.** The user's F10 shows a lamp's housing with its reflector, front on; the
+  logs don't name their armor, so that it's the T-60's (its rim bands match pau16's) is inferred. pau3 reproduced a dark piece above the view looking up. Hiding
   the first-person arms by name (pau4 to pau6, a setting since dropped: `shots/work/s1112/hidefirst-dropped.diff`) or the
   third-person arms (pau7) left it; pau8 (`[Body] bPowerArmor=0`, no third-person body) lost it, so it was on that model. The frame,
   legs, fusion core, suit and hands two levels down (pau11 to pau13) weren't it. `bDumpBody` now lists every shape at any depth with
@@ -1672,6 +1673,11 @@ the repo; the user's INI has the ones marked on.
   own hidden ones too, and pau19's first look, 0.1 s before the armor's skeleton came, hid a `ScreenGlowEffect01` on the body
   walked in with. Now it keeps what it hid by address and shows only those again, and the first look waits a second (pau21, pau22).
   88a4d6e; on in the user's INI.
+- **That wait came on every way back to first person**, so back from tfc in the armor the chest plate filled the view for a second
+  (pau23). It now starts with the armor's flag and ends when the skeleton there then has gone (pau24: hidden 1 ms after tfc's way
+  back). Getting in, the pieces, and the armor's helmet by `sHideShapes`, showed for a second after the skeleton came (pau25: the
+  helmet's inside round the view for four stills) since both looked once a second; both now look ten times a second (pau27: clear
+  0.1 s after first person). 7e7c6c6.
 - **XDI's list head-locked, cut off, no laser (`[UI] sInputMenus`).** The user's log: "panel: 'DialogueMenu' (flags 0x18840, input
   context 0x22) takes no input, so it stays on the overlay with the HUD". Their `bPanelOnlyForInput=1` counts menus by their flags,
   and the conversation has none (0x18840 is kOnStack, kAllowSaving, kCustomRendering, kAssignCursorToRenderer), so since 6c31d49 it
