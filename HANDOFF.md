@@ -1731,9 +1731,21 @@ the repo; the user's INI has the ones marked on.
   [Long entry], the trigger opened its page, and in both eyes the beam's end lies on the row the game drew highlighted. tml2 (off):
   the panel as before. The movie only hears a move: a laser held still from before the list typed in highlights nothing until it
   moves (tml1). `sFakeInput`'s RG aims at a point of the picture; `ngvr.terminal` logs nearby terminals' screen shapes. a328c5a;
-  on in the user's INI. Not run: power armor, hacking, a password. The way in still snaps the view: activation moves the player 69
-  units onto the wall terminal's spot in one frame (138 and a 60 degree turn at the desk one), 0.65 s before the menu comes up,
-  and the player stays there after.
+  on in the user's INI. Not run: power armor, hacking, a password.
+- **The view kept while a terminal's used (`[Terminal] bKeepPlace`).** Activation moves the player 69 units onto the wall
+  terminal's spot in one frame (138 and a 60 degree turn at the desk one), 0.65 s before the menu comes up, and leaves them there.
+  `[Debug] bLogCamera` now logs the player's furniture: tmd5 has the sit state go 1 (the terminal as furniture, form type 55) on the
+  very frame of the move, 2, then 3 as the menu comes up; B gives 4, then 0 70 ms later, the player still on the spot. The camera
+  stays in first person throughout. So the view keeps the place and heading of the update before the sit state leaves 0, turned only
+  by the head (the heading's follow is off while kept); when it's back to 0 the player is put back there by the console's `setpos`
+  and `setangle` in an F4SE task (`Actor::SetPosition`, vfunc 0xCA, has only CommonLibF4 as a source; the console's setpos is in
+  every harness run), unless in another cell or more than `fKeepPlaceMostUnits` off. tmk1 (on): each still's scenery 1.3 to 3.5
+  off the one before activation, before, in the menu and after, the laser reaching the monitor from there, the player back 8 ms
+  after the way out; tmk0 (off): 22.7, the view on the terminal's spot. tmk2: the body under the view throughout. The cost: the
+  monitor is as far as you stood, and in the test cell the desk one is turned 60 degrees from where you stand, so its text lines
+  are about 6 pixels apart in the still against 8 on its spot. In the game you'd mostly face a terminal. tmd4: with the head
+  turned in the menu, the game holds the player's heading (60 in every update) while the view turns, so nothing fights. d1893b5;
+  on in the user's INI.
 - **Six commits rebuilt so each compiles.** The staging of 739607b (`stage_file.py` edits on HEAD's text) put `PeekLogHistory` inside
   `LoadSettings` in Config.cpp, a local function definition (C2601), and the five commits after it carried it on; the builds and runs
   were from the working tree, where it was right, so the runs stand. `rewrite.py` made each again with only that function moved,
