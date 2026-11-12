@@ -27,6 +27,8 @@ The cell:
   The talker      Test Talker, a settler who talks: activate them (from within the game's reach, about 2 m) and the dialogue menu offers
                   four lines, two short, one long and one long enough to wrap. Picking one ends the talk; activate them again for
                   more. The lines are unvoiced, so the greeting and the replies (short and long) flash by without staying up.
+                  Essential, unarmed and cowardly, with SpeedMult 0: a hit makes them cower where they stand, never come after
+                  the player.
   Ownership       The cell is the player's, so taking things isn't stealing.
 
 There's no navmesh: the dummies stand where they are put, and a companion brought here won't walk.
@@ -84,7 +86,7 @@ class Masters:
     """The base forms the cell uses, by editor id, from the masters, with form ids as this plugin sees them."""
 
     def __init__(self, data, dlc):
-        types = {'FURN', 'CONT', 'STAT', 'MSTT', 'MISC', 'TERM', 'NPC_', 'FACT', 'KYWD', 'LCRT', 'CELL', 'REFR', 'ACHR'}
+        types = {'FURN', 'CONT', 'STAT', 'MSTT', 'MISC', 'TERM', 'NPC_', 'FACT', 'KYWD', 'LCRT', 'CELL', 'REFR', 'ACHR', 'OTFT', 'AVIF'}
         self.names = ['Fallout4.esm']
         self.plugins = {'Fallout4.esm': esp.Plugin(os.path.join(data, 'Fallout4.esm'), types, {DEBUG_RANGE})}
         if dlc and os.path.exists(os.path.join(data, 'DLCRobot.esm')):
@@ -322,10 +324,13 @@ def build(m):
     centre = b.place('XMarker', (1000.0, -1000.0, 0.0), persistent=True,
                      extra=[('XLRT', u32(m.fid('LocationCenterMarker')))]) if m.has('XMarker') else None
 
-    # The talker's record: the game's range dummy without its hit tracker or T-pose package, named and essential. Its looks and
-    # clothes come from one fixed settler (EncWorkshopNPCMaleFarmer01b, template flags traits and inventory): the dummy's own template
-    # is a levelled raider list, a different man or woman each load. A copy of the settler's own record wouldn't do, as the game finds
-    # a face's prebuilt mesh by the form id of the NPC whose traits it uses.
+    # The talker's record: the game's range dummy without its hit tracker or T-pose package, named and essential. Its looks come
+    # from one fixed settler (EncWorkshopNPCMaleFarmer01b, template flag traits alone): the dummy's own template is a levelled raider
+    # list, a different man or woman each load. A copy of the settler's own record wouldn't do, as the game finds a face's prebuilt
+    # mesh by the form id of the NPC whose traits it uses. The settler's inventory isn't taken, as it carries a pipe gun
+    # (LL_PipeGun): the talker wears the settler's outfit (WastelanderOutfit, levelled, so it changes) and carries nothing. Cowardly
+    # rather than the dummy's foolhardy, and with SpeedMult 0, it doesn't fight when hit: it cowers where it stands, and never comes
+    # after the player (the user, 2026-11-12; runs tkb0 to tkb3). Once a fight ends it still steps back from the player, about 90 units.
     nsubs = []
     for st, d in m.rec('DebugShootingRangeNPC').subs:
         if st in ('VMAD', 'PKID', 'TPTA'):
@@ -336,10 +341,22 @@ def build(m):
             d = u32(m.fid('EncWorkshopNPCMaleFarmer01b'))
         if st == 'ACBS':
             flags, = struct.unpack_from('<I', d, 0)
-            d = struct.pack('<I', flags | 0x02) + d[4:14] + struct.pack('<H', 0x0101) + d[16:]
+            d = struct.pack('<I', flags | 0x02) + d[4:14] + struct.pack('<H', 0x0001) + d[16:]
+        if st == 'PRPS':
+            speed = m.fid('SpeedMult')
+            props = [struct.unpack_from('<If', d, i) for i in range(0, len(d), 8)]
+            if not any(av == speed for av, _ in props):
+                raise SystemExit("the range dummy's PRPS has no SpeedMult to set")
+            d = b''.join(struct.pack('<If', av, 0.0 if av == speed else v) for av, v in props)
+        if st == 'AIDT':
+            d = d[:1] + bytes([0]) + d[2:]   # confidence: cowardly
+        if st == 'DPLT':
+            nsubs.append(('DOFT', u32(m.fid('WastelanderOutfit'))))
         nsubs.append((st, d))
         if st == 'OBND':
             nsubs.append(('FULL', esp.zstr('Test Talker')))
+    if not any(st == 'DOFT' for st, _ in nsubs):
+        raise SystemExit("the talker's outfit wasn't placed: the range dummy has no DPLT")
     npc = esp.Rec('NPC_', talker_base, nsubs)
 
     terms = [

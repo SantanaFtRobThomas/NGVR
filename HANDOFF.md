@@ -63,7 +63,25 @@ terminals, loose things, the talker, three melee dummies and a dead raider.
   containers, the T-60, the benches' own menus, the desk terminal's menu, the loose things in the hand, the locked safe.
 - The talker's lines are unvoiced, so they flash by. A silent voice file per line would hold them up; not done. A scene started
   again from the replies left the dialogue menu stuck and hidden (tc16), so picking a line ends the talk.
-- No navmesh: nothing walks here.
+- No navmesh, so nothing walks here on its own, but a fight moves an actor without one: the old talker went 380 units in 21 s (tkb0).
+- The talker, 2026-11-12. The user: "Remove the gun from the "test talker" NPC. He's out for blood now and is essential. Can you also
+  restrain him so he can't chase me?" The record took the settler's inventory with its looks, and that has `LL_PipeGun`; its AI data
+  was the range dummy's, unaggressive but foolhardy, so a hit made it fight to the end. Now it takes the settler's looks alone, wears
+  `WastelanderOutfit` (levelled, so the clothes change between loads), carries nothing, is cowardly, and has SpeedMult 0 (read back as
+  0.00 in the game). The form ids didn't move (the build's id line is the same). `shots/work/tc.sh` from 60 units south (`AT="1900 -1460"
+  FACE=0`), `tgm`, the talker selected by `prid FE0099E6` and `startcombat player` at 9.2 s; its y by `getpos y` (`Debug.bLogConsole=1`):
+
+  | Run | Plugin | In the fight | After it | Talk | Source |
+  |---|---|---|---|---|---|
+  | tkb0 | old | the pipe gun out and fired; y -1400 to -1362, -1320, -1311 at 10, 15, 20 s; 380 units off at 30 s | | no dialogue at 25 s, still fighting | measured |
+  | tkb1 | new | no gun; cowers at the player's feet; y -1400.00 at 10, 15, 20 and 30 s | | no dialogue at 25 s, still cowering | measured |
+  | tkb2, tkb3 | new | as tkb1 | `stopcombat` at 18 s: y -1400 to -1339 in 1 s and -1307.4 by 21 s, then still | the dialogue at 21 s after `stopcombat` | measured |
+
+  So it doesn't chase. Not proven which of cowardly and SpeedMult 0 keeps it on its spot in a fight; SpeedMult 0 doesn't stop the step
+  back from the player once the fight ends. The console takes `setrestrained 1`, `resetinventory`, `scaonactor` and `stopcombat`; it
+  answers `Script command "stopcombatalarm" not found.` (a made-up command gets the same), so the alarm's console name is `scaonactor`
+  (`StopCombatAlarmOnActor`). `setrestrained 1` was taken but its hold not measured. A talker already in a save keeps its pipe gun
+  until `resetinventory` with the new plugin loaded (not run on a save).
 - Rebuilding keeps the form ids as long as the script makes things in the same order.
 - `[Debug] bLogAim`: the shot log for the range, below under "The aim log".
 
