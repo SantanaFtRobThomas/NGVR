@@ -1562,6 +1562,36 @@ written unconditionally).
   (`ui::FromPart`), so the window's cursor is where it was. csp1 (on) shows the strip with the world above it clear; csp0 (off) the
   whole panel; the laser met both at u 0.583 v 0.795. The strip still shows the flat picture behind the console's lines, as before,
   since the game draws its text straight onto that picture with no box.
+- **"Power armour Pip-Boy has some text conflicts" (the user's F10s).** Neither F10 of that minute shows the Pip-Boy: the log has
+  `PipboyMenu` from 12:55:54 only. Two faults show instead, both fixed behind settings (09b9856, off in the repo, on in the
+  user's INI: `iBlackAfterPresents=2`, `bConsoleNoWorld=1`):
+  - *12:55:42, a loading screen (`[Stereo] iBlackAfterPresents`).* A console load at 12:55:40 put `LoadingMenu` up; presents went
+    on (frame 10800 to 11400) while world renders stayed at 10340. `g_stereoFrame` and `g_eyeValid` are only set by a world render,
+    so every present drew the panel again over the eyes' last world, and its green frame left a trail as the head moved (the F10:
+    a black panel in a stack of frames). Now NGVR counts presents with no world render since the one before; after N in a row,
+    while a menu needs the panel, it takes the path a frame with no world takes (black eyes, the panel drawn once, the flat
+    picture from the back buffer, not the stale pre-UI copy). The window's mirror and the flipbook stills now show what the headset
+    was given (`g_shown`). `shots/work/lsb.sh`: Sanctuary, `coc QASmoke` at 12 s, the head turning 45 degrees each way. lsb0 (0):
+    the stills during the load have the panel and laser drawn three times over Sanctuary; lsb1 (2): black, the loading icon and
+    one laser line. lsb1 went black only during the two loads (16:31:03 to :10, the start; 16:31:22.2 to :23.7, the `coc`), never in
+    play or menus. Measured, stills and log.
+  - *12:54:57, the console in the armor (`[UI] bConsoleNoWorld`, `fConsoleShade`).* The strip is the console's part of the flat
+    screen copied whole, so it carried the world the flat camera saw: in the armor, the armor's own arm, drawn flat at the panel's
+    depth beside the eyes' real one; it shows the flat armor's helmet gauges too. The fix tells the flat screen apart from a copy of it taken after the last image-space pass,
+    before the UI (`g_preUi`, only while the console is up): where they differ is UI, kept; where they don't, black at the shade the
+    console's backdrop gives. Measured on cnw1's dumps (1304x736): above the console the copy is the presented frame exactly (all
+    pixels identical, the HUD already in it); in the console's box the game halves the world (present = 0.51 x the copy + 2.4, per
+    channel the same), so the first build, keying against the copy at full brightness, kept the whole box (cnw1 looked as cnw0).
+    Keyed against the copy at that shade (cnw2), the box showed the eyes' own ground under clear lines, but a band along the strip's
+    top, above the console's box, still had the flat world: there nothing shades it, so it equals the copy. Now what equals the copy
+    is left clear too, and cnw3's strip is the eyes' world all through, lined up with the world round it. In the armor, cpa0 (off)
+    has the helmet's gauges and the flat world behind the lines; cpa1 (on) has the lines over the eyes' own armor. Measured, stills.
+- **The minigun's reload ("won't take, it seems like there's some collision issues").** The try was in the 12:22 session, whose
+  log is gone; the 12:50 log has no minigun. In the harness it seats (cse3, 2026-11-09: "seated 0.0 cm from the well: count 350"),
+  along the probe's straight line. The user's INI has `bCollide=1`, `bMeasureShapes=1`, `bSeatClearsParts=1`,
+  `fWellAlignDegrees=45`, `bCellEitherEnd=1`, and no magpose hold for the drum (no `fallout4.esm|01f669` section in
+  NGVR-Weapons.ini), so the drum sits in the hand by the default hold. Not reproduced; a log of a try with `[Reload] bLog=1` would
+  show whether the drum stops against a part's box or never lines up with the well.
 - **Power armor's way in and out in first person (`[Camera] sFirstPersonStates`).** Getting in and out is camera state 9 (furniture)
   for about 3.1 s each (pac2, pfp1). The user's list (`bleedout,thirdperson,transition,animated`) lacks it, hence the third person
   view from behind on the way out (pac2's still at 34 s). With `furniture` added (pfp1) the view's held where the player stood and
