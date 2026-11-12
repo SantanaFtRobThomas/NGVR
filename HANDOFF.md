@@ -1350,6 +1350,157 @@ headset.
 - **1b** wanted an answer only: the existing `[Hands] fMeleeGrip*` settings (not in the user's INI) and the adjust mode.
 - **8:** no action.
 
+### The 2026-11-12 play test (the user's 12:50 session; `shots/playtest-20261112-1250/NGVR.log`)
+
+The user went through the 30-item list and pasted answers. The session's log was saved before the next start overwrote it; the stab
+tests were in an earlier session whose log is gone (neither the 12:22 nor the 12:50 log has a "melee: a stab" or "blow" line, which is
+written unconditionally).
+
+- **Leaving power armor (item 21): the game keeps `PowerArmorHUDMenu` open after you get out.** In the 12:50 log it's on the stack
+  from 12:50:55, when the player got in, to the end of the session, through the exit at 12:52:34 (camera 9, then 0 at 12:52:37) and a
+  load. `HandHud.cpp` took that menu as "in power armor", so after leaving the armor the fusion core meter stayed on the wrist ("FC 0",
+  F10 125757), `sPowerArmorShow`'s elements (HP, AP, ammo, the compass) were forced visible at every reading, and `OtherHud` held. The
+  HP and AP pieces the user saw in workshop mode (item 29, F10 125657, 12:56:43 to 12:57:42) were that: the menu was still open
+  (inferred). Now `panel::InPowerArmorNow` is the menu open and `RE::PowerArmor::PlayerInPowerArmor()`; the hand HUD uses it. Runs pac1
+  and pac2 (`shots/work/pa.sh` on the user's INI): "hand HUD: out of power armor" at the exit while the menu was still on the stack, and
+  the still during the exit (pac2 34 s) has no "FC" by the AP bar where the in-armor still at 26 s has "FC 0". The old build's control
+  is the user's F10 125757.
+- **The harness can't stand outside the armor.** Holding A (`R1`, the user's Activate) 1 or 2.5 s starts the exit 0.45 s in, and the
+  game puts the player back in about 3 s later, whenever A was let go (pac1, pac2: one press and one release in the log). Probably the
+  power armor exit conflict the user parked; not traced. The exit's furniture camera shows the player from behind in third person
+  (pac2 still at 34 s), the "third-person camera to play the animation" the user reported.
+- **Colours in power armor (item 21, `[UI] bPowerArmorColour`, off in the repo).** In the armor the game's HUD is amber (HP, AP, the
+  compass; pac1 still at 24 s) but its pause menu stays green (pac1 26 s, pac3 34 s). So the frame round menus (`bMenuFrame`) keeps the
+  HUD's colour, `panel::HudColour`. With the setting on, the quest markers' tint (`panel::HudShows`) and the projected Pip-Boy's outline
+  and tint (`PipboyColour`) take `fPAEffectColor` while the player is in the armor, read on the UI thread once a frame. With the user's
+  `bScreenEffects=0` the game's Pip-Boy screen is grey and NGVR tints it, so the amber Pip-Boy of pac2 is NGVR's: pac3, setting off,
+  has it green. With the game's effect on (pac5, `Pipboy.bScreenEffects=1`, the setting off) the game's own Pip-Boy is amber in the
+  armor, in NGVR's green outline: so the setting makes NGVR's tint and outline match the game. Pixels of the left eye's stills, amber (red over 200, green 150 to 235, blue under 150) and green (green over 190,
+  red and blue under 140); the laser crosses the Pip-Boy, which is most of its green:
+
+  | Run | `bPowerArmorColour` | Pip-Boy at 26 s, amber and green | Pause menu at 34 s, amber and green | Source |
+  |---|---|---|---|---|
+  | pac3 | 0 | 559, 3,679 | 4, 2,843 | measured |
+  | pac4 | 1 | 2,611, 1,360 | 8, 2,844 | measured |
+  | pac1 | 1, the first build (`HudColour` switched too) | | the frame amber round the green menu | measured, by eye |
+- **The favourites grid (item 27, `[UI] sCloseMenus`, empty in the repo).** The user: the "quick select thing" that came up was the
+  game's favourites grid, `FavoritesMenu`, not NGVR's quick menu. A listed menu is hidden through the UI message queue (kHide, the
+  queue `ngvr.showmenu` uses) the first frame it's on the stack. pac1: `ngvr.showmenu FavoritesMenu` at 31 s, "'FavoritesMenu'
+  opened: closed" 7 ms later, off the stack 0.22 s after. The `fOpenHoldSeconds` of 2026-11-11 went back to 0 in the user's INI. No log
+  has `FavoritesMenu` open, so what opened it isn't measured. The likeliest: `[Input] bFlickScrollsLoot` presses the d-pad when a flick
+  comes while the loot list shows, and the input thread learns that from a UI task a frame or more late; the list came and went within
+  14 to 28 ms several times in the 12:50 log, and a d-pad press with no list up opens the grid in play.
+- **Blocking (item 5, `[Melee] bBlocks`, on in the repo).** With fists or a melee weapon out the left trigger is the game's block
+  (SecondaryAttack), which plays a sound and moves the view. `bBlocks=0` keeps it from the game in `AimBlock.cpp`, as `bBlockAim`
+  keeps a gun's aim. FO4VR's handling isn't known: its exe's settings name no block control, it isn't installed, and a web search
+  found nothing either way. The harness can't show a block: with the trigger passed to the game (blk7, the Knife) the game's own
+  `wantBlocking` (ActorState 0C:04, now in the aim line) stayed 0 half a second into a 3 s hold, and `player.isblocking` said "doesn't
+  want to block" in every run, on or off (blk4, blk5, blk7; the Switchblade, blk9, the same). So `bBlocks=0` is built and logged but
+  not proven against a block.
+- **The weapons bench crash at 12:44.** `Fallout4.exe+217F315` in `DoBuildGeomArray::Recurse`, RDI the NiNode "WeaponMagazine" of
+  the bench's own 3D ("Interface3D Root Offscreen", Inventory3DManager), after a laser click on "Automatic Institute Rifle". NGVR's
+  reload code works on the held weapon's 3D only (`Hands.cpp`'s `held`, the first-person `Weapon` node's child), not the bench's
+  clone. Evidence in `shots/crash-20261112-1244/`. Not reproduced: `shots/work/wbc.sh` (wbc1, the user's INI) carried only the
+  Institute rifle (1633CC), stepped through 18 of a slot's mods with the bench's model rebuilt each time, on the panel with
+  `sInspectLayerMenus`, and the only crash log was the quit's `GetMusicType`. The user's crash came after a laser drag on the bench's
+  3D (12:44:12, (809 516) to (941 723)) and two clicks on the list 1 and 2.5 s before it, in `Inventory3DManager::ClearModel`, which
+  runs when the item shown changes: with one gun carried that never happens. wbc3 (`shots/work/wbc2.sh`) carried two guns (1633CC and
+  4822B) and stepped the list down and up between them from 14 to 30 s: no crash but the quit's. Not reproduced; the laser drag on the
+  bench's 3D is the part not yet tried.
+- **The map (items 24 and 26).** Two faults, neither the mapping first suspected.
+  - *A marker never placed, "it only drags".* Read from `Pipboy_MapPage.swf` with `shots/work/s1112/abc.py` (a small AVM2 reader, gitignored):
+    `MapHolder.onUpdate` marks a drag on any move of the movie's mouse between a press and its release, and `onMouseUpDetect`
+    places a marker (`SetPlayerMarker`, no box when there's none yet) or fast travels only when there was no drag. The marker is
+    Mouse1 or pad A (`PlaceMarkerButton`); XButton, the mouse mode's R and so the user's left A, toggles the world and local maps.
+    NGVR handed the Pip-Boy's movie the laser's own point, while `fClickSlopPixels` held only the window's cursor still through a
+    click, so a hand's tremor made every click a drag. `[Laser] bPipboyHeld` hands the movie the window cursor's point, smoothed
+    and held. `shots/work/pmc.sh` clicks an empty part of the world map, `JIT=1` with a 0.2 degree wobble while pressed (about 2
+    window pixels, inside the slop):
+
+    | Run | Click | `bPipboyHeld` | Marker | Source |
+    |---|---|---|---|---|
+    | pmc0 | still | 0 | placed, under the laser | measured, stills |
+    | pmcj0 | wobble | 0 | none | measured, stills |
+    | pmcj1 | wobble | 1 | placed | measured, stills |
+  - *The cursor "locked top left".* The green arrow is the game's `CursorMenu`, drawn with PipboyMenu's renderer into the Pip-Boy's
+    texture at the game's window cursor taken as texture pixels, and that cursor is kept to the flat game's screen rect
+    (`MenuCursor`'s constraints, 75..800 by 95..605 of 1304x736 here) in a 1752x1400 texture. pmk0: the cursor at (451 445) put the
+    arrow's corner at (453 446); the tab click's (800 188) at (801 188). So it can only reach the top left 46% by 44%. Its movie puts the
+    arrow at its own mouse (`CursorMenu.onMouseMovement`), but telling that movie the laser's point didn't move it (pmcc1: the arrow at
+    the same pixel as pmc0's; the game's own call wins). `[Laser] bPipboyHideCursor` hides the arrow (the movie's root, on the UI
+    thread) while the Pip-Boy is up in the mouse mode, and the laser shows where you point. With both settings on (5db8ccb), pmch1 has a marker
+    and no green pixel in any still; pmch0, hiding off, the arrow at the same (162 151) of 700 as pmc0; pmkh1 dragged the local map as
+    pmk0 did. Both are on in the user's INI.
+  - *The drag springing back* wasn't reproduced: pmk1 and pmk0 dragged the local map the same way and it stayed. The window's cursor
+    and click going too don't spoil a still click (pmc0), and keeping them off the screen (`bPipboyMovieMouse`, pmcm1) showed the
+    marker's label but no pin, so that switch had no case and was taken out before it was committed.
+- **The Fat Man's nuke over the shoulder (item 15).** In the 12:22 log at 12:39:24 the Fat Man was drawn loaded, count 1 of 1; at
+  12:39:25.5 the hand was at the shoulder with the grip held and nothing was taken, as nothing can be when the gun is full. Its round's
+  copy was made (`:gun`, 1 shape, 12.6 by 24.7 by 12.6 units). Fire it first. Measured; nothing changed.
+- **The stab holding (item 1, "sinks but doesn't hold", `[Melee] fStabPullUnits`, 0 in the repo).** No log of the user's stabs
+  survives. Until now the blade slid out with the hand and came out the moment its tip was back where it went in, so any easing back
+  after a thrust pulled it out. With `fStabPullUnits` above 0 it only slides further in: eased back, it holds as deep as it has got
+  (`stab::Reach`) and the hand comes off it, and it comes out once the hand's tip is that many units back from the blade's. The out
+  line now gives both depths and the hand's distance. Tested in `tests/StabTests.cpp` (Slack).
+  - The harness's own fault first: in stu7 to stu9 (`shots/work/stu2.sh`, the user's INI, the talker disabled at 0.2 s, 1 cm of
+    tremor) the Knife held about a second, then came out in the frame `tc2.sh` pitched the head 20 degrees down for its stills at
+    13 s: the fake hand is placed from the head, and it was thrown 14.7 units off the blade (stu8's out line). `stu2.sh` now takes
+    `ADDIN`. Pitching the head from the start moved the hand too, and the thrust missed (stu10, stu11); `PITCH=0` keeps it level.
+  - With the head level, 1 cm of tremor and a 10 cm ease back at 13.5 s (`ADDIN="13.5:RA0,-50,0.12,-0.35,-0.45"`), 572d478:
+
+    | Run | `fStabPullUnits` | Out at | The out line | Source |
+    |---|---|---|---|---|
+    | stu12 | 8 | 15.3 s, in the pull out | the hand's tip -0.8 units in, the blade's 7.3, the hand 9.5 units off it | measured, log |
+    | stu13 | 0 | 13.45 s, the ease back | the hand's tip 0.0, the blade's 0.0 | measured, log |
+
+    The stills at 14 and 15 s can't tell them apart: by then the hand is back where the blade is held. The held tip in the log is
+    the drawn weapon's (`s_stabDelta` from `h.weapon`). 8 units (11 cm) is in the user's INI; a guess at how firm a pull should be.
+- **The switchblade's grip (item 1).** The user: "needs to move down (too close to the blade)". Their adjust-mode grip in
+  `NGVR-Weapons.ini` (`fallout4.esm|0fdc81`, pitch -93.44, yaw 3.01, no offset) points the blade along the controller's forward
+  (0, -0.06, -1.0); the knife now sits 2.5 cm further along it, `0.0000,-0.0015,-0.0250` (right, up, back), so the hand is that
+  much further down the handle. A guess at the distance; the adjust mode moves it from there.
+- **The workshop's placing beam trails the hand (item 29, `[Workshop] bPointerBeamAtHand`, off in the repo).** The beam was drawn
+  from the line handed to the game's pick, which the user's `fSmoothSeconds=0.11` eases, so a moving hand left it behind (F10s
+  125657, 125815). With the setting it starts at the hand's line as it is at the draw (`hands::WorldPointing`) and still ends where
+  the pick does. That alone wasn't enough: a turning hand barely moves the line's start, and the beam's end on the eased line still
+  swung behind (bpa1). Now it goes out along the hand's line as it is at the draw, as far as the pick reaches; what's held eases after
+  it. `shots/work/wbt.sh` swings the hand 25 degrees either side once a second under a held Wall, with stills at each zero crossing,
+  and `shots/work/beamangle.py` fits the beam's angle in each still:
+
+  | Run | Setting | The beam's angle, six stills (degrees) | Spread | Source |
+  |---|---|---|---|---|
+  | bpa0 | 0, first build | 6.2 2.6 6.2 2.0 6.2 1.3 | 4.9 | measured |
+  | bpa1 | 1, from the hand only | 6.4 3.4 6.7 4.1 6.6 4.0 | 3.3 | measured |
+  | bpa2 | 0, final build | 5.4 1.3 5.5 2.6 5.2 2.9 | 4.2 | measured |
+  | bpa3 | 1, along the hand | 6.3 4.8 6.2 4.7 6.4 4.9 | 1.7 | measured |
+
+  What's left is which frame a still lands on: about 2 degrees of hand a frame at that speed (inferred). In the harness the beam
+  runs from the hand down to the left in every run, on or off; in the user's F10 125815 it runs ahead from the hand as it should.
+- **Workshop mode's highlight on what's pointed at (item 29): not reproduced, the harness never had a target.** The user's F10
+  125815 (12:58:15, workshop mode in the armor) has the beam on a Floor they'd placed and no outline on it. In the harness the held
+  Wall is lit (bpa runs), but pointing was never tested on a placed piece: whl2 to whl6 aimed at the road and a dead shrub (the
+  beam's hit on layer 1 each time, so no collision there; the head's crosshair on the shrub lit nothing either, whl5), and whw1 and
+  whw0 (`shots/work/hl3.sh`) put a Wall in front with `player.placeatme 03054591 1 200 0` before `StartWorkshop`, but no Wall shows in
+  their stills. Also learnt: RA's pitch isn't the beam's; RA pitch 40 puts the beam about 25 degrees down. Next: place a Wall with
+  `gms.sh`'s menu steps, drop the copy the game then holds (the pad's B or the keyboard's Tab; right B is the user's Pipboy action,
+  which the workshop doesn't take), and point back at the placed one, with `sPointer=head` as the control.
+- **The console on a strip of its own (item 25, `[UI] bConsoleSmallPanel`, off in the repo, on in the user's INI).** The user agreed
+  to a smaller console panel with the world live round it. With `bConsoleFromScreen` on and the console the only menu up that needs
+  the panel (`ui::OnlyConsoleNeedsPanel`), the panel is `sConsoleRegion`'s part alone, where it is on the whole panel: its backdrop,
+  frame, picture and the laser's hit all take `ui::SubPanel(g_pose, g_part)`, and a hit's u and v go back to the whole panel's
+  (`ui::FromPart`), so the window's cursor is where it was. csp1 (on) shows the strip with the world above it clear; csp0 (off) the
+  whole panel; the laser met both at u 0.583 v 0.795. The strip still shows the flat picture behind the console's lines, as before,
+  since the game draws its text straight onto that picture with no box.
+- **Power armor's way in and out in first person (`[Camera] sFirstPersonStates`).** Getting in and out is camera state 9 (furniture)
+  for about 3.1 s each (pac2, pfp1). The user's list (`bleedout,thirdperson,transition,animated`) lacks it, hence the third person
+  view from behind on the way out (pac2's still at 34 s). With `furniture` added (pfp1) the view's held where the player stood and
+  the body's hidden, and the stills at 33 and 34 s are first person, but from inside the armor's shell, which fills the view for those
+  3 s. Not put in the user's INI: their call.
+- **`shots/work/tc.sh` puts its head turns before `INPUT`,** and fake input applies in string order, so blk1 to blk3 pressed the
+  draw and the trigger in one frame at 12 s and never drew the knife. `shots/work/tc2.sh` sorts the whole string.
+- **Parked by the user:** 8 (1c, "good enough now"), 12, 16 (pull from the palm), the power armor exit controls. Unanswered: 22, 28,
+  30.
+
 ### HIGGS's pull time (`[Grab] bPullTimeByDistance`, off)
 
 The first of `docs/HIGGS.md`'s rows. A pull takes HIGGS's time for its distance, `fPullTimeA + fPullTimeB * e^(-fPullTimeC * metres)` (Hand::SetPulledDuration, constants 0.715619, -0.415619, 0.656256), instead of flying at `fPullMostUnitsPerSecond`: the top speed is the distance over that time, and an arc (`iPullMode=2`) is flown in it. Havok's metres are the distance, and the formula is in `src/HiggsLogic.h` (GPL-3.0-only, tested). With `bLog`, "grab: hand N pulls body B from D units, to take T s at up to S a second".
