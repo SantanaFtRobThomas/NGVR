@@ -1820,7 +1820,7 @@ Harness notes: `ngvr.pickup` on a container takes its things rather than opening
 
 The user, 2026-11-12: "ensure that recon scopes work."
 
-**How the game marks a target** (1.11.240). The recon scope mod (148415 on the Hunting Rifle) gives the player `ReconScopeEquippedEffect` (185923). Its script asks Papyrus `Actor.IsInIronSights` on the player and, while that's true, casts the recon spell at "the target" with none named. By the decompile, that cast takes its target from the game's pick: `RemoteCast` (0x140b87430) asks 0x1409942b0 (ID 2219544) of the pick singleton (ID 4797738) for its handle. Measured, the pick held nothing at the script's yes and the raider was still marked, so how the target is found isn't traced. The marked actor gets `ReconScopeEffect` (A07F5) only while hostile to the player.
+**How the game marks a target** (1.11.240). The recon scope mod (148415 on the Hunting Rifle) gives the player `ReconScopeEquippedEffect` (185923). Its script asks Papyrus `Actor.IsInIronSights` on the player and, while that's true, casts the recon spell at "the target" with none named. By the decompile, that cast takes its target from the game's pick: `RemoteCast` (0x140b87430) asks 0x1409942b0 (ID 2219544) of the pick singleton (ID 4797738) for its handle. In `rc15` the pick held nothing at every yes (`[Scope] bLog`'s line) and the raider, 300 units off, was still marked, so how the cast finds its target isn't traced. The marked actor gets `ReconScopeEffect` (A07F5) only while hostile to the player.
 
 **What NGVR changes.** In NGVR the eye looks through the scope with the gun held up to it, and the game's gun state never becomes "sighted", so `IsInIronSights` was always false and the script never cast. `[Scope] bSightedForScripts` (off in the repo, on in the user's INI) binds `Actor.IsInIronSights` to NGVR's own: the game's answer (gun state 6 or 8, as the native at 0x141107a80 reads it), or for the player, true while an eye has looked through the scope in the last 250 ms. The pick follows the barrel (`[Activate] sHand`, `Hands.cpp`).
 
@@ -1909,6 +1909,9 @@ Seen in the jetpack runs: the first Jump after getting in the armor sometimes di
 |---|---|---|---|---|
 | `rx0`, `rx2` | off | Jump pressed on the dump second in the jetpack frame | `PlayerControls`' first Jump at held 0.007; z stays 7784.30 through the 2 s hold | measured |
 | `rx1`, `rx3`, `jp24` | on | the same | "PlayerControls first sees 'Jump' a frame after MenuControls: given it pressed, 0 held"; z 7784 to 8252 | measured |
+| `sr0`, `sr1` | off, on | Sanctuary, the rifle drawn by left A, the trigger on the dump second, left A held 2 s | the same in both: drawn (`IsWeaponOut` 2 at 8 and 11 s), shot 1 fired from the muzzle, holstered (0 at 21 s); in `sr1` the trigger was the press `PlayerControls` saw a frame late, and it still fired | measured |
+| `sr0`, `sr1` | off, on | right stick click (Sneak) for 0.2 s at 11.5 and 14.5 s | not sneaking at 13 or 16 s in either: the click is the pad's own button after `fStickClickWaitSeconds`, not a stepped action, so this asks nothing of the setting | measured |
+| `sr2`, `sr3` | off, on | in the T-45 frame, left A held 30 to 32 s (`bPowerArmorExitOffHand`) | Activate pressed and let go after 1.97 and 1.96 s in both; in `sr3` it was the press seen a frame late. The armor's HUD stayed in both, as the harness can't stay out of the armor (above) | measured |
 
 In the user's INI since 2026-11-13: `bStepEachReceiver=1`.
 
@@ -1940,7 +1943,7 @@ The user, 2026-11-13: "Add an mcm-compatible reader to the config menu (hold bot
 
 **What the tab does.** The mods down the left, the chosen one's pages under it. The page's controls on the right, hidden as their groups say. Switches, sliders, steppers, drop-downs, file lists and number fields are worked by the laser. A change is written at once into the mod's Settings file. Every other byte is kept, in the file's own encoding (FallUI - HUD's is UTF-16). Before a file's first change it is copied, once ever, into `NGVR-MCM-backup` beside NGVR.ini. Text fields, keys, buttons and settings kept in the game (MCM's own scripts) are shown, not changed. A menu whose `pluginRequirements` aren't loaded isn't listed, as in MCM. A `modName` that isn't a plain file name is refused, as it names the file written. FallUI's switches with no setting ("Unfold settings") only fold what's under them, in memory.
 
-**Limits.** A mod reads its file when it does. FallUI's menus read theirs as they open (measured below). XDI and others may read only at the start (not measured). Mods that ask MCM's own DLL for their settings, or wait for its change event, see nothing from here until the game starts again; none of the installed four does. When a drop-down or stepper governs a group is not in MCM's documentation: here any choice but the first is on (inferred from FallUI's and FIS's configs).
+**Limits.** A mod reads its file when it does. FallUI's menus read theirs as they open (measured below). FallUI - HUD's changes are proven in its file (`mcm8`, `mcm9`), not on the HUD, whose movie stays loaded: whether it reads them again before a restart isn't measured. XDI and others may read only at the start (not measured). Mods that ask MCM's own DLL for their settings, or wait for its change event, see nothing from here until the game starts again; whether any of the installed four does isn't checked. When a drop-down or stepper governs a group is not in MCM's documentation: here any choice but the first is on (inferred from FallUI's and FIS's configs).
 
 | Run | Setting | What | Result | Measured or inferred |
 |---|---|---|---|---|
@@ -1953,6 +1956,7 @@ The user, 2026-11-13: "Add an mcm-compatible reader to the config menu (hold bot
 | `mcm8` | on | FallUI - HUD's Message animation switch | "from '1' to '0'"; FallUIHUD.ini still UTF-16 with its mark, one line added (42 bytes), nothing else changed | measured |
 | `mcm8` | on | FallUI's first "Unfold settings" (no setting) | "unfolded"; the sliders it governs (`i_base_x:DEF_INV`) then on show | measured |
 | `mcm9` | on | FallUI - HUD's Max visible messages slider clicked right of its middle, then its Default button | "from '10' to '17'" in the existing `iMessagesMaxCount = 10` line, then "from '17' to '10'"; FallUIHUD.ini then the same bytes as before | measured |
+| `mcm10` | on | XDI's Wrap text switch, the first change to a mod with no Settings file | "from '1' to '0'"; `XDI.ini` made with `[DialogueMenu]` and `bWrapText=0`, CRLF; no backup, as there was nothing to keep; `mcm.sh` then took the file away | measured |
 
 In the user's INI since 2026-11-13: `bMcm=1`. The harness wrapper `shots/work/s1112/mcm.sh` copies `Data\MCM\Settings` before a run and puts it back after, with any `NGVR-MCM-backup` the run made; the user's files as of 2026-11-13 are in `shots/work/s1112/mcm-settings-user-2026-11-13`.
 
