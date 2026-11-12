@@ -1454,17 +1454,36 @@ written unconditionally).
     release; it had reached its own limit before the laser left the screen, so the edge itself wasn't tested there. pml1 and pml0
     (`shots/work/pml.sh`) dragged the other way, off the screen's left edge, where the map had room: alike again, the map panning
     till the game's cursor stopped at the screen's edge (75), then still, and still after the release (measured, stills every 0.5 s).
-  - *In the armor it still drags (not fixed).* `shots/work/pam.sh` gets in a frame first; the armor's Pip-Boy is another screen
+  - *In the armor: fixed by `[Laser] bPipboyArmorLaserOnly` (7117b61, off in the repo, on in the user's INI).* The armor's flat
+    Pip-Boy movie hears the game's own window cursor and click as well as NGVR's point, so a still click became a drag. With the
+    setting on, while the laser is on the armor's Pip-Boy screen in the mouse mode, the window's cursor isn't posted and the press
+    and its release are kept from the game. pma4 and pma5 (no wobble, the arrow shown, `bPipboyHeld` 1 and 0) panned 335 pixels
+    alike, so neither the hold nor the hidden arrow mattered. pma6 and pma7 logged every point NGVR sent the movie through the
+    press: (798 476) all through, in both. Aims fitted from pma1 to pma3 (the screen's u = 0.661 - 0.01659 yaw - 0.000429 pitch,
+    v = 0.917 - 0.00334 yaw - 0.02264 pitch); the empty point aimed at u 0.622 v 0.654 landed at 0.605 0.611. Measured, stills:
+
+    | Run | `bPipboyArmorLaserOnly` | Still click | Then | Source |
+    |---|---|---|---|---|
+    | pma6 | 0 | on Sanctuary: the map panned, no box | | measured |
+    | pma7 | 1 | on Sanctuary: "Fast travel to the selected location?" with Place Marker, no pan | | measured |
+    | pma8 | 0 | on an empty point: panned, no pin | each later click panned further, no box | measured |
+    | pma9 | 1 | on an empty point: a pin, "Custom Destination" | Sanctuary's box, and its Place Marker clicked by the laser moved the pin onto Sanctuary | measured |
+    | pmad1 | 1 | a drag of 7.4 degrees: the map moved about 187 of the laser's 215 pixels and stayed after the release | INV opened by a press kept from the game | measured |
+
+    The tabs sit above the screen's rect, so a tab click still goes to the game (MAP opened in every run). INV isn't in the user's
+    `sMouseMenus`, so it stays on the pad and the setting never touches it; its WEAPONS list was empty in pmad1, with the harness
+    character carrying 1 of 322 (not looked into). The PA workshop run whpa1 is a null run: `StartWorkshop` at 24 s in the armor
+    opened no WorkshopMenu and logged nothing, and the user's item 29 was out of the armor anyway.
+    The old notes: `shots/work/pam.sh` gets in a frame first; the armor's Pip-Boy is another screen
     (the window's u 0.123..0.548 v 0.217..0.734, the movie's viewport at (0 210) 1752x980). Aims, head level: RA25.3,27.2 at the
     screen's u 0.230 v 0.217 (pma1), RA8.4,28.1 at 0.510 0.253 (pma2, which opened PERKS). pma3 (RA3.6,31.1) opened MAP in the mouse
     mode with the cursor hidden; then a click with a 0.2 degree wobble at the game's cursor (412 346) panned the map 337 texture
     pixels left and placed nothing (measured, stills at 30 and 32 s, `bPipboyHeld=1`). Out of the armor the same click places a
     marker (pmcj1). Not a tremor: it's a jump, and only across: a search over 160 rows each way puts it at 335 pixels left and 0
-    down (measured). The cause isn't known. A first guess, the game's own cursor reaching the armor's movie as texture pixels
-    beside NGVR's `NotifyMouseState` ((412 136) against NGVR's (799 475)), is ruled out by that: it would move the map 339 pixels
-    down too. One run, no control. Next, with the game: pma3's aims with no wobble, with `bPipboyHeld=0`, and with
-    `bPipboyHideCursor=0` so the stills show where the game's arrow sits against the laser. The user's in-armor F10 at 12:51:23 shows
-    the Fat Man, not the Pip-Boy.
+    down (measured). A first guess, the game's own cursor reaching the armor's movie as texture pixels beside NGVR's
+    `NotifyMouseState` ((412 136) against NGVR's (799 475)), would have moved the map 339 pixels down too, so the game's point
+    reaches the movie some other way; how isn't traced, but keeping it out (pma7, pma9) is what made the click still. The user's
+    in-armor F10 at 12:51:23 shows the Fat Man, not the Pip-Boy.
   - *The drag springing back* wasn't reproduced: pmk1 and pmk0 dragged the local map the same way and it stayed. The window's cursor
     and click going too don't spoil a still click (pmc0), and keeping them off the screen (`bPipboyMovieMouse`, pmcm1) showed the
     marker's label but no pin, so that switch had no case and was taken out before it was committed.
