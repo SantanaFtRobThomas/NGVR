@@ -31,6 +31,7 @@
 #include "Blit.h"
 #include "Borrow.h"
 #include "Panel.h"
+#include "Terminal.h"
 #include "Headset.h"
 #include "MathLogic.h"
 #include "UiLogic.h"
@@ -2008,7 +2009,7 @@ namespace ngvr
         {
             auto* uiSingleton = RE::UI::GetSingleton();
             if (!uiSingleton) return false;
-            return ui::NeedsPanel(panel::MenusUp(), GetSettings().worldMenus, GetSettings().panelOnlyForInput);
+            return ui::NeedsPanel(panel::MenusUp(), terminal::WorldMenus(GetSettings().worldMenus), GetSettings().panelOnlyForInput);
         }
 
         // [UI] sWholePictureMenus: a menu is up that the game draws straight into its picture, not into the UI's layer
@@ -2320,6 +2321,7 @@ namespace ngvr
                         const auto& s = GetSettings();
                         const Frame menuFrame = GetLatestFrame();   // the pose the eyes were drawn from: nothing waits for a new one before Present
                         menu::Update(g_device, g_context, menuFrame);
+                        terminal::Update(menuFrame);   // [Terminal] bLaserOnMonitor, before the panel's decision: its menu may not want the panel
                         // [Stereo] bEyesBeforeUI: the headset gets the world without the 2D UI (the window keeps it)
                         // [Stereo] iBlackAfterPresents: no world for that long (a loading screen) while a menu needs the panel, so the panel
                         // goes on black, not once more over the last world the eyes had (the user's F10 of 12:55:42: a trail of its frame).
@@ -2360,6 +2362,7 @@ namespace ngvr
                             if (!hs->Submit(g_eyeTex[0], g_eyeTex[1], false)) ++g_submitFails;
                         } else if (worldEyes) {
                             panel::Update(GetLatestFrame(), false, 1.0f, 0, 0, nullptr);
+                            for (int i = 0; i < 2; ++i) terminal::Draw(g_context, g_eyeTex[i], i, menuFrame);
                             DrawMenu(g_eyeTex[0], g_eyeTex[1], menuFrame);
                             g_shown[0] = g_eyeTex[0]; g_shown[1] = g_eyeTex[1];
                             if (!hs->Submit(g_eyeTex[0], g_eyeTex[1], false)) ++g_submitFails;

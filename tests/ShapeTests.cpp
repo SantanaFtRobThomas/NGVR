@@ -65,6 +65,20 @@ int main()
     }
     CHECK(Box{}.Empty());
 
+    {   // A terminal's monitor (trm4, 'Screen:0'): flags 0x3b, stride 24, positions at 0, uv at 8; a vertex's uv read back.
+        const Layout glass = LayoutOf(0x3b00005430206ull);
+        CHECK(glass.valid && glass.hasUv && glass.stride == 24 && glass.position == 0 && glass.uv == 8 && !glass.full);
+        CHECK(!gun.hasUv || gun.uv + 4 <= gun.stride);
+        std::vector<std::uint8_t> data(2 * 24, 0);
+        PutHalf(&data[24 + 8], 0x3800);    // 0.5
+        PutHalf(&data[24 + 10], 0x3C00);   // 1
+        float u = -1, v = -1;
+        UvAt(data.data(), glass, 1, u, v);
+        CHECK(u == 0.5f && v == 1.0f);
+        // No VF_UV: none to read.
+        CHECK(!LayoutOf(0x1ull << 44 | 0x0000000000000306ull).hasUv);
+    }
+
     std::printf("Shape tests passed\n");
     return 0;
 }

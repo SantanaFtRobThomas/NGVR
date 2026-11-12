@@ -27,24 +27,38 @@ namespace ngvr::shape
         return (a_half & 0x8000) ? -value : value;
     }
 
-    constexpr std::uint32_t kVertexFlag = 0x1, kSkinnedFlag = 0x40, kFullPrecisionFlag = 0x400;
+    constexpr std::uint32_t kVertexFlag = 0x1, kUvFlag = 0x2, kSkinnedFlag = 0x40, kFullPrecisionFlag = 0x400;
 
     struct Layout
     {
-        std::uint32_t stride = 0, position = 0, flags = 0;
+        std::uint32_t stride = 0, position = 0, uv = 0, flags = 0;
         bool          full = false;   // float positions, not half
         bool          valid = false;  // has positions, and they fit in the stride
+        bool          hasUv = false;  // has texture coordinates, two half floats at uv, and they fit in the stride
     };
 
+    // The texture coordinates are attribute 1 (VF_UV 0x2): (desc >> 6) & 0x3C. A terminal's monitor, flags 0x3b, stride 24, has them at
+    // 8 (run trm4: 'Screen:0', desc 0x3b00005430206).
     inline Layout LayoutOf(std::uint64_t a_desc)
     {
         Layout l;
         l.stride = static_cast<std::uint32_t>(a_desc & 0xF) * 4;
         l.position = static_cast<std::uint32_t>((a_desc >> 2) & 0x3C);
+        l.uv = static_cast<std::uint32_t>((a_desc >> 6) & 0x3C);
         l.flags = static_cast<std::uint32_t>((a_desc >> 44) & 0xFFFF);
         l.full = (l.flags & kFullPrecisionFlag) != 0;
         l.valid = (l.flags & kVertexFlag) && l.stride > 0 && l.position + (l.full ? 12u : 6u) <= l.stride;
+        l.hasUv = l.valid && (l.flags & kUvFlag) && l.uv + 4u <= l.stride;
         return l;
+    }
+
+    // Vertex a_index's texture coordinates. The caller has checked hasUv and that it's in the buffer.
+    inline void UvAt(const std::uint8_t* a_data, const Layout& a_layout, std::uint32_t a_index, float& a_u, float& a_v)
+    {
+        std::uint16_t h[2];
+        std::memcpy(h, a_data + static_cast<std::size_t>(a_index) * a_layout.stride + a_layout.uv, sizeof h);
+        a_u = HalfToFloat(h[0]);
+        a_v = HalfToFloat(h[1]);
     }
 
     // Vertex a_index's position, from a_data laid out as a_layout. The caller has checked it's in the buffer.

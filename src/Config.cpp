@@ -1008,6 +1008,7 @@ namespace ngvr
             s.laserColor[1] = r.getFloat("Laser", "fGreen", s.laserColor[1]);
             s.laserColor[2] = r.getFloat("Laser", "fBlue", s.laserColor[2]);
             s.laserColor[3] = r.getFloat("Laser", "fAlpha", s.laserColor[3]);
+            s.terminalLaserOnMonitor = r.getBool("Terminal", "bLaserOnMonitor", s.terminalLaserOnMonitor);
             s.menuEnabled = r.getBool("Menu", "bEnabled", s.menuEnabled);
             s.menuWidth = std::max(r.getFloat("Menu", "fWidth", s.menuWidth), 0.1f);
             s.menuDepth = std::max(r.getFloat("Menu", "fDepth", s.menuDepth), 0.2f);

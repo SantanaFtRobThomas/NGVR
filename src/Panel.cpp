@@ -1,6 +1,7 @@
 #include "Panel.h"
 #include "Hands.h"
 #include "Rays.h"
+#include "Terminal.h"
 #include "Input.h"
 #include "SideLogic.h"
 #include "Blit.h"
@@ -646,7 +647,7 @@ namespace ngvr::panel
             if (auto* ui = RE::UI::GetSingleton()) { for (const auto& m : ui->menuStack) { if (m) stack.emplace_back(m->menuName.c_str()); } }
             if (g_screen.tex && !ui::OnTopOfStack(stack, "PipboyMenu", s.pipboyPassive)) g_screen = {};
             // A backdrop if anything's up that doesn't have to keep the world in view.
-            g_backdrop = ui::NeedsPanel(MenusUp(), s.worldMenus + "," + s.noBackdropMenus, s.panelOnlyForInput);
+            g_backdrop = ui::NeedsPanel(MenusUp(), terminal::WorldMenus(s.worldMenus) + "," + s.noBackdropMenus, s.panelOnlyForInput);
         }
         // [UI] bConsoleSmallPanel: with only the console needing the panel, the panel is the console's part alone (sConsoleRegion,
         // which bConsoleFromScreen brings over the menus' layer), where it is on the whole panel; the world shows round it.
@@ -787,7 +788,7 @@ namespace ngvr::panel
         g_laserTo = math::Add(g_laserFrom, math::Scale(dir, g_hit.hit ? g_hit.distance : s.laserMissLength));
         g_laserShows = true;
         // [Laser] bHandStickSteps: a menu that takes input is up (its flags), not one the panel shows only because it isn't a world menu.
-        g_stickHand = s.laserStickSteps && ui::NeedsPanel(MenusUp(), s.worldMenus, true) ? hand : -1;
+        g_stickHand = s.laserStickSteps && ui::NeedsPanel(MenusUp(), terminal::WorldMenus(s.worldMenus), true) ? hand : -1;
         // Where the window's cursor goes: under the laser, except that on the Pip-Boy's screen it goes where the game has that screen.
         float cursorU = g_hit.u, cursorV = g_hit.v;
         float su = 0, sv = 0;

@@ -2,7 +2,10 @@
 
 #include <charconv>
 #include "Config.h"
+#include "ShapeLogic.h"
 #include "Workshop.h"
+
+#include "Scaleform/G/GFx_Viewport.h"
 
 namespace ngvr
 {
@@ -30,6 +33,85 @@ namespace ngvr
                 return RE::BSContainer::ForEachResult::kContinue;
             });
             return best;
+        }
+
+        void DumpTerminalShapes(RE::NiAVObject* a_node, int a_depth)
+        {
+            if (!a_node || a_depth > 20) return;
+            if (auto* const node = a_node->IsNode()) {
+                for (auto& child : node->children) DumpTerminalShapes(child.get(), a_depth + 1);
+                return;
+            }
+            auto* const shape = a_node->IsTriShape();
+            const auto& w = a_node->world;
+            REX::INFO("debug: terminal:  {} '{}' culled {} at ({:.1f} {:.1f} {:.1f}) scale {:.3f} rows ({:.3f} {:.3f} {:.3f}) ({:.3f} {:.3f} {:.3f}) ({:.3f} {:.3f} {:.3f})",
+                shape ? "shape" : "geometry", a_node->name.c_str(), a_node->GetAppCulled(), w.translate.x, w.translate.y, w.translate.z, w.scale,
+                w.rotate.entry[0].x, w.rotate.entry[0].y, w.rotate.entry[0].z, w.rotate.entry[1].x, w.rotate.entry[1].y, w.rotate.entry[1].z,
+                w.rotate.entry[2].x, w.rotate.entry[2].y, w.rotate.entry[2].z);
+            if (!shape) return;
+            auto* const rd = static_cast<RE::BSGraphics::TriShape*>(shape->rendererData);
+            auto* const vb = rd ? rd->vertexBuffer : nullptr;
+            auto* const ib = rd ? rd->indexBuffer : nullptr;
+            const std::uint64_t desc = shape->vertexDesc.desc;
+            REX::INFO("debug: terminal:    {} points {} triangles, desc {:#x} (renderer's {:#x}); points data {} size {} invalid {}; indices data {} size {} invalid {}",
+                shape->numVertices, shape->numTriangles, desc, rd ? rd->vertexDesc.desc : 0, vb ? vb->data : nullptr, vb ? vb->dataSize : 0, vb ? vb->invalidCpuData : false,
+                ib ? ib->data : nullptr, ib ? ib->dataSize : 0, ib ? ib->invalidCpuData : false);
+            const std::string_view name = a_node->name.c_str() ? a_node->name.c_str() : "";
+            if (name.find("Screen") == std::string_view::npos || name.find("ScreenType") != std::string_view::npos) return;
+            if (!vb || !vb->data || vb->invalidCpuData) return;
+            const std::uint32_t stride = static_cast<std::uint32_t>(desc & 0xF) * 4;
+            const std::uint32_t posAt = static_cast<std::uint32_t>((desc >> 2) & 0x3C), uvAt = static_cast<std::uint32_t>((desc >> 6) & 0x3C);
+            const bool full = ((desc >> 44) & 0x400) != 0;
+            if (!stride || static_cast<std::size_t>(shape->numVertices) * stride > vb->dataSize) return;
+            const auto* const data = static_cast<const std::uint8_t*>(vb->data);
+            for (std::uint32_t i = 0; i < shape->numVertices; ++i) {
+                const std::uint8_t* const v = data + static_cast<std::size_t>(i) * stride;
+                float p[3];
+                if (full) std::memcpy(p, v + posAt, sizeof p);
+                else {
+                    std::uint16_t h[3];
+                    std::memcpy(h, v + posAt, sizeof h);
+                    for (int k = 0; k < 3; ++k) p[k] = shape::HalfToFloat(h[k]);
+                }
+                std::uint16_t uv[2];
+                std::memcpy(uv, v + uvAt, sizeof uv);
+                REX::INFO("debug: terminal:     point {} ({:.3f} {:.3f} {:.3f}) uv ({:.4f} {:.4f})", i, p[0], p[1], p[2], shape::HalfToFloat(uv[0]), shape::HalfToFloat(uv[1]));
+            }
+            if (ib && ib->data && !ib->invalidCpuData && ib->dataSize >= shape->numTriangles * 6u) {
+                const auto* const idx = static_cast<const std::uint16_t*>(ib->data);
+                std::string some;
+                for (std::uint32_t t = 0; t < std::min<std::uint32_t>(shape->numTriangles, 600); ++t)
+                    some += std::format(" {} {} {},", idx[t * 3], idx[t * 3 + 1], idx[t * 3 + 2]);
+                REX::INFO("debug: terminal:     triangles{}", some);
+            }
+        }
+
+        // ngvr.terminal: see RunCommands.
+        void DumpTerminals()
+        {
+            auto* const me = RE::PlayerCharacter::GetSingleton();
+            auto* const tes = RE::TES::GetSingleton();
+            if (!me || !tes) return;
+            auto* const ui = RE::UI::GetSingleton();
+            if (auto menu = ui ? ui->GetMenu(RE::BSFixedString("TerminalMenu")) : nullptr; menu && menu->uiMovie) {
+                Scaleform::GFx::Viewport vp;
+                menu->uiMovie->GetViewport(&vp);
+                REX::INFO("debug: terminal: TerminalMenu up, flags {:#x}, movie viewport buffer {}x{} at ({} {}) size {}x{}", static_cast<std::uint32_t>(menu->menuFlags.underlying()),
+                    vp.bufferWidth, vp.bufferHeight, vp.left, vp.top, vp.width, vp.height);
+                for (const auto& o : static_cast<RE::TerminalMenu*>(menu.get())->culledObjects)
+                    REX::INFO("debug: terminal: TerminalMenu culled '{}'", o ? o->name.c_str() : "");
+            }
+            if (auto* mc = RE::MenuCursor::GetSingleton())
+                REX::INFO("debug: terminal: cursor ({} {}) constraints l {:.3f} r {:.3f} t {:.3f} b {:.3f}", mc->cursorPosX, mc->cursorPosY, mc->leftConstraintPct, mc->rightConstraintPct, mc->topConstraintPct, mc->bottomConstraintPct);
+            tes->ForEachReferenceInRange(me->data.location, 400.0f, [&](RE::TESObjectREFR* a_ref) {
+                auto* const base = a_ref ? a_ref->GetObjectReference() : nullptr;
+                if (!base || base->GetFormType() != RE::ENUM_FORM_ID::kTERM) return RE::BSContainer::ForEachResult::kContinue;
+                auto* const root = a_ref->Get3D();
+                REX::INFO("debug: terminal: {:08X} (base {:08X}) {:.0f} units away, 3D '{}'", a_ref->GetFormID(), base->GetFormID(), a_ref->data.location.GetDistance(me->data.location),
+                    root ? root->name.c_str() : "none");
+                DumpTerminalShapes(root, 0);
+                return RE::BSContainer::ForEachResult::kContinue;
+            });
         }
 
         void RunCommands(const std::string& a_list)
@@ -149,6 +231,12 @@ namespace ngvr
                     REX::INFO("debug: on top: {:08X} set {:.1f} units above {:08X} at ({:.1f} {:.1f} {:.1f})", best[0]->GetFormID(), units, best[1]->GetFormID(), to.x, to.y, to.z);
                     for (const auto& [axis, value] : { std::pair{ 'x', to.x }, std::pair{ 'y', to.y }, std::pair{ 'z', to.z + units } })
                         RE::Console::ExecuteCommand(std::format("{:08X}.setpos {} {:.2f}", best[0]->GetFormID(), axis, value).c_str());
+                    continue;
+                }
+                // "ngvr.terminal": each terminal within 4 m, its shapes, and the points of those with "Screen" in their names as the game
+                // keeps them on the CPU, position and uv, for working out where the laser meets a terminal's monitor.
+                if (cmd == "ngvr.terminal") {
+                    DumpTerminals();
                     continue;
                 }
                 REX::INFO("debug: console '{}'", cmd);

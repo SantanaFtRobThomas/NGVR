@@ -7,6 +7,7 @@
 #include "Debug.h"
 #include "Menu.h"
 #include "Palette.h"
+#include "Terminal.h"
 
 #include <openvr.h>
 
@@ -79,6 +80,30 @@ namespace ngvr
                         const auto handAt = math::Add(math::Vec3{ a_f.head.pos[0], a_f.head.pos[1], a_f.head.pos[2] }, math::Mul(head, math::Vec3{ i == 0 ? -0.2f : 0.2f, -0.3f, -0.25f }));
                         // The way to it in the head's axes, as a turn left and up, then the controller's axes as RA makes them: -z along it.
                         const auto d = math::Mul(math::Transpose(head), math::Normalized(math::Sub(*target, handAt)));
+                        const float yaw = std::atan2(-d.x, -d.z), pitch = std::asin(std::clamp(d.y, -1.0f, 1.0f));
+                        const float cosY = std::cos(yaw), sinY = std::sin(yaw), cosP = std::cos(pitch), sinP = std::sin(pitch);
+                        const auto aim = math::Mul(head, math::FromColumns({ cosY, 0, -sinY }, { sinY * sinP, cosP, cosY * sinP }, { sinY * cosP, -sinP, cosY * cosP }));
+                        h.tracked = true;
+                        h.pose.valid = true;
+                        h.pose.pos[0] = handAt.x; h.pose.pos[1] = handAt.y; h.pose.pos[2] = handAt.z;
+                        for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) h.pose.rot[r][c] = aim.m[r][c];
+                    }
+                } else if (what.size() > 2 && (what[0] == 'L' || what[0] == 'R') && what[1] == 'G') {
+                    // RG<u>,<v>: the controller is tracked, beside and below the head as RM's, and aims at the point of a terminal's monitor
+                    // whose picture is at u, v (0 to 1 from its top left), while [Terminal] bLaserOnMonitor has the terminal on its monitor.
+                    // Each frame; nothing otherwise.
+                    const auto spec = what.substr(2);
+                    const auto comma = spec.find(',');
+                    float pu = 0, pv = 0;
+                    math::Vec3 target;
+                    if (comma != std::string_view::npos && config::parseFloat(spec.substr(0, comma), pu) && config::parseFloat(spec.substr(comma + 1), pv) &&
+                        terminal::PicturePoint(pu, pv, target)) {
+                        const int i = what[0] == 'L' ? 0 : 1;
+                        auto& h = a_f.hand[i];
+                        const auto head = math::FromColumns({ a_f.head.rot[0][0], a_f.head.rot[1][0], a_f.head.rot[2][0] },
+                            { a_f.head.rot[0][1], a_f.head.rot[1][1], a_f.head.rot[2][1] }, { a_f.head.rot[0][2], a_f.head.rot[1][2], a_f.head.rot[2][2] });
+                        const auto handAt = math::Add(math::Vec3{ a_f.head.pos[0], a_f.head.pos[1], a_f.head.pos[2] }, math::Mul(head, math::Vec3{ i == 0 ? -0.2f : 0.2f, -0.3f, -0.25f }));
+                        const auto d = math::Mul(math::Transpose(head), math::Normalized(math::Sub(target, handAt)));
                         const float yaw = std::atan2(-d.x, -d.z), pitch = std::asin(std::clamp(d.y, -1.0f, 1.0f));
                         const float cosY = std::cos(yaw), sinY = std::sin(yaw), cosP = std::cos(pitch), sinP = std::sin(pitch);
                         const auto aim = math::Mul(head, math::FromColumns({ cosY, 0, -sinY }, { sinY * sinP, cosP, cosY * sinP }, { sinY * cosP, -sinP, cosY * cosP }));

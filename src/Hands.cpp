@@ -19,6 +19,7 @@
 #include "HeldPoseLogic.h"
 #include "Menu.h"
 #include "Panel.h"
+#include "Terminal.h"
 #include "MenuLogic.h"
 
 #include "GameState.h"
@@ -2186,7 +2187,7 @@ namespace ngvr::hands
             static LaserHide s_laserHide;
             static RE::NiPointer<RE::NiAVObject> s_hidNode;
             const bool quick = menu::QuickOpen();
-            const bool panelLaser = s.laserHideWeaponMenus && panel::LaserShows();
+            const bool panelLaser = s.laserHideWeaponMenus && (panel::LaserShows() || terminal::LaserShows());
             const bool quickLaser = s.laserHideWeaponQuick && quick;
             const bool settingsLaser = s.laserHideWeaponSettings && menu::IsOpen() && !quick;
             const bool hide = StepLaserHide(s_laserHide, panelLaser || quickLaser || settingsLaser, 3) && held && weaponNode;

@@ -5,6 +5,7 @@
 #include "Headset.h"
 #include "MathLogic.h"
 #include "Panel.h"
+#include "Terminal.h"
 #include "Grab.h"
 #include "HandHud.h"
 #include "Reload.h"
@@ -241,8 +242,8 @@ namespace ngvr
                 pad.bRightTrigger = swungNoTrigger || grab::OwnsTrigger(s.controlHand[0]) ? 0 : static_cast<std::uint8_t>(std::clamp(a_f.hand[s.controlHand[0]].trigger, 0.0f, 1.0f) * 255.0f);
             if (PadFor(s.map[1], 1) == 0x10000 && !(s.sendActions && actions::Takes(1)) && s.controlHand[1] != acceptHand)
                 pad.bLeftTrigger = grab::OwnsTrigger(s.controlHand[1]) ? 0 : static_cast<std::uint8_t>(std::clamp(a_f.hand[s.controlHand[1]].trigger, 0.0f, 1.0f) * 255.0f);
-            // On the panel, the laser's trigger is a click, not the pad's.
-            if (const int laser = panel::ClickHand(); laser >= 0) {
+            // On the panel, or on a terminal's monitor ([Terminal] bLaserOnMonitor), the laser's trigger is a click, not the pad's.
+            if (const int laser = panel::ClickHand() >= 0 ? panel::ClickHand() : terminal::ClickHand(); laser >= 0) {
                 if (laser == s.controlHand[0] && PadFor(s.map[0], 0) == 0x20000) pad.bRightTrigger = 0;
                 if (laser == s.controlHand[1] && PadFor(s.map[1], 1) == 0x10000) pad.bLeftTrigger = 0;
             }
