@@ -593,6 +593,7 @@ namespace ngvr
         float       consoleShade = 0.5f;         // [UI] fConsoleShade: with it, the share of the world the console's backdrop leaves (measured 0.5 on 1.11.240)
         bool        consoleSmallPanel = false;   // [UI] bConsoleSmallPanel: with only the console up, the panel is its part alone, the world round it
         bool        panelOnlyForInput = false;      // [UI] bPanelOnlyForInput: an unlisted menu that takes no input stays on the overlay
+        std::string inputMenus;                    // [UI] sInputMenus: menus counted as taking input whatever their flags
         std::string hiddenHints;                      // [Prompts] sHiddenHints: button hints hidden, by menu and path
         std::string noBackdropMenus = "DialogueMenu";   // menus that keep the world behind them clear of the panel's backdrop
         std::string closeMenus;   // [UI] sCloseMenus: game menus closed as they open

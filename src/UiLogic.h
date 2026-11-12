@@ -95,11 +95,13 @@ namespace ngvr::ui
     inline constexpr std::int32_t kNoInputContext = 0x22;
 
     // A menu on the game's stack: its name, its flags (UI_MENU_FLAGS) and the input context it brings (IMenu::inputContext).
+    // listed: named in [UI] sInputMenus, so counted as taking input whatever its flags.
     struct MenuUp
     {
         std::string_view name;
         std::uint32_t    flags = 0;
         std::int32_t     context = kNoInputContext;
+        bool             listed = false;
     };
 
     // The flags of a menu that takes input: kPausesGame, kUsesCursor, kUsesMenuContext, kModal and kUpdateUsesCursor. The last is
@@ -109,7 +111,12 @@ namespace ngvr::ui
 
     // A menu takes input if it has one of those flags or brings an input context of its own (the main menu's is 0x18, the loading
     // screen's 0x3; ExamineMenu brings none, mfr7). The context alone hasn't been needed yet: each menu logged with one had a flag too.
-    inline bool TakesInput(const MenuUp& a_menu) { return (a_menu.flags & kInputMenuFlags) != 0 || a_menu.context != kNoInputContext; }
+    // A conversation's DialogueMenu has neither (0x18840, the user's play test of 2026-11-12), though its choices are picked: [UI]
+    // sInputMenus lists such menus.
+    inline bool TakesInput(const MenuUp& a_menu)
+    {
+        return a_menu.listed || (a_menu.flags & kInputMenuFlags) != 0 || a_menu.context != kNoInputContext;
+    }
 
     // A menu that isn't one of a_worldMenus needs the panel, unless a_onlyInput and it takes no input: a notice, a fader, a mod's HUD
     // piece, which then stay on the overlay with the HUD.

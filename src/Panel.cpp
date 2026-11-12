@@ -1078,7 +1078,11 @@ namespace ngvr::panel
         std::vector<ui::MenuUp> out;
         if (auto* ui = RE::UI::GetSingleton())
             for (const auto& m : ui->menuStack)
-                if (m) out.push_back({ m->menuName.c_str(), static_cast<std::uint32_t>(m->menuFlags.underlying()), static_cast<std::int32_t>(m->inputContext.underlying()) });
+                if (m) {
+                    const std::string_view name{ m->menuName.c_str() };
+                    out.push_back({ name, static_cast<std::uint32_t>(m->menuFlags.underlying()), static_cast<std::int32_t>(m->inputContext.underlying()),
+                        !GetSettings().inputMenus.empty() && ui::NameInList(GetSettings().inputMenus, name) });
+                }
         return out;
     }
 

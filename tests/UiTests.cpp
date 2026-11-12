@@ -80,6 +80,11 @@ int main()
         CHECK(!ui::TakesInput(prompt) && !ui::NeedsPanel(M{ hud, prompt }, world, true));
         CHECK(ui::TakesInput({ "SomeMenu", 0x840, 0x18 }) && !ui::TakesInput({ "SomeMenu", 0x840 }));
         CHECK(!ui::TakesInput(hud) && !ui::TakesInput({ "FaderMenu", 0x842 }) && !ui::TakesInput({ "VignetteMenu", 0x840 }));
+        // [UI] sInputMenus: the conversation's flags as logged in the user's play (2026-11-12) take no input, unless it's listed.
+        const ui::MenuUp talk{ "DialogueMenu", 0x18840, ui::kNoInputContext }, talkListed{ "DialogueMenu", 0x18840, ui::kNoInputContext, true };
+        CHECK(!ui::TakesInput(talk) && !ui::NeedsPanel(M{ hud, talk }, world, true));
+        CHECK(ui::TakesInput(talkListed) && ui::NeedsPanel(M{ hud, talkListed }, world, true));
+        CHECK(!ui::NeedsPanel(M{ hud, talkListed }, std::string(world) + ",DialogueMenu", true));   // a world menu still wins
         // [UI] bConsoleSmallPanel: the console's flags 0x8c7 (con3); alone, or with only menus that don't need the panel.
         const ui::MenuUp console{ "Console", 0x8c7 };
         CHECK(ui::OnlyConsoleNeedsPanel(M{ hud, console }, world, true) && ui::OnlyConsoleNeedsPanel(M{ hud, notice, console }, world, true));
