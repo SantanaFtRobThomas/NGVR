@@ -29,7 +29,8 @@ Texture2D    refTex : register(t2);   // opts.y 4: the picture a_src is told apa
 SamplerState smp : register(s0);
 cbuffer Params : register(b0) { float4 opts; float4 uvRect; float4 corners[4]; float4 colour; float4 frame; float4 frame2; float4 frameColour;
                                 float4 glow; float4 glowQ; float4 glowCore; float4 glowDepth; float4 glowDepth2; }
-// opts.x: 1 = encode sRGB; opts.y: keep alpha; opts.z: alpha times this; uvRect: source rect in uv. frame, frame2, frameColour: PSFramed's, or PSScope's with glow.xy.
+// opts.x: 1 = encode sRGB; opts.y: keep alpha; opts.z: alpha times this; uvRect: source rect in uv. frame, frame2, frameColour: PSFramed's, with
+// glow its texture's part (FrameLook::texRect), or PSScope's with glow.xy.
 // glow, glowQ, glowCore, glowDepth, glowDepth2, colour: PSGlow's.
 
 struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
@@ -147,7 +148,7 @@ float4 PSFramed(VSOut i) : SV_Target
     float d = FrameDistance(p, aspect, bulge, radius, h);
     float aa = max(fwidth(d), 1e-4);
     float outer = saturate(0.5 - d / aa), inner = saturate(0.5 - (d + border) / aa);
-    float3 c = tex.Sample(smp, 0.5 + 0.5 * p / (h - border)).rgb;
+    float3 c = tex.Sample(smp, glow.xy + glow.zw * (0.5 + 0.5 * p / (h - border))).rgb;   // glow: FrameLook's texRect
     if (colour.a > 0) c = dot(c, float3(0.2126, 0.7152, 0.0722)) * colour.rgb;
     return float4(lerp(frameColour.rgb, c, inner) * outer, lerp(1, frame2.y, inner) * outer);
 }
@@ -501,6 +502,7 @@ float4 PSMain(VSOut i) : SV_Target
             if (const auto* f = a_job.frame) {
                 const float look[12]{ f->aspect, f->margin, f->bulge, f->corner, f->border, f->backdrop, 0, 0, f->colour[0], f->colour[1], f->colour[2], f->colour[3] };
                 std::memcpy(params + 28, look, sizeof look);
+                std::memcpy(params + 40, f->texRect, 4 * sizeof(float));   // PSFramed's glow
             }
             if (const auto* g = a_job.glow) {
                 std::memcpy(params + 24, g->halo, 4 * sizeof(float));

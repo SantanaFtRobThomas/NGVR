@@ -3,6 +3,8 @@
 #include "SideLogic.h"
 #include "WorkshopLogic.h"
 
+#include <cstdio>
+
 namespace ngvr
 {
     namespace
@@ -943,6 +945,15 @@ namespace ngvr
             s.pipboyFrameCorner = std::clamp(r.getFloat("Pipboy", "fFrameCorner", s.pipboyFrameCorner), 0.0f, 0.5f);
             s.pipboyFrameBorder = std::clamp(r.getFloat("Pipboy", "fFrameBorder", s.pipboyFrameBorder), 0.0f, 0.1f);
             s.pipboyScreenBackdrop = std::clamp(r.getFloat("Pipboy", "fScreenBackdrop", s.pipboyScreenBackdrop), 0.0f, 1.0f);
+            {   // [Pipboy] sPowerArmorCrop: four fractions, u0 v0 u1 v1, each pair in order; anything else, the whole texture
+                float c[4]{ 0, 0, 1, 1 };
+                const std::string text = r.getString("Pipboy", "sPowerArmorCrop", "");
+                const bool read = !text.empty() && std::sscanf(text.c_str(), " %f , %f , %f , %f", &c[0], &c[1], &c[2], &c[3]) == 4;
+                const bool sane = read && c[0] >= 0 && c[1] >= 0 && c[2] <= 1 && c[3] <= 1 && c[2] - c[0] > 0.05f && c[3] - c[1] > 0.05f;
+                if (!text.empty() && !sane) REX::WARN("config: [Pipboy] sPowerArmorCrop '{}' isn't four fractions u0,v0,u1,v1: the whole screen", text);
+                if (!sane) { c[0] = 0; c[1] = 0; c[2] = 1; c[3] = 1; }
+                std::copy_n(c, 4, s.pipboyArmorCrop);
+            }
             s.pipboyWidth = r.getFloat("Pipboy", "fWristWidth", s.pipboyWidth);
             s.pipboyOffset[0] = r.getFloat("Pipboy", "fWristX", s.pipboyOffset[0]);
             s.pipboyOffset[1] = r.getFloat("Pipboy", "fWristY", s.pipboyOffset[1]);

@@ -680,8 +680,11 @@ namespace ngvr::panel
                 s_loggedW = td.Width;
                 REX::INFO("panel: the Pip-Boy's screen is {}x{}, format {}", td.Width, td.Height, static_cast<int>(td.Format));
             }
-            const float screenAspect = td.Height ? static_cast<float>(td.Width) / static_cast<float>(td.Height) : 1.25f;
-            g_shown = s.pipboyLayout == "game" ? ui::PanelRect{ g_screen.u0, g_screen.v0, g_screen.u1, g_screen.v1 }
+            // [Pipboy] sPowerArmorCrop: the part of the texture shown, with its own shape; where the game has the screen, that part of it.
+            const float* crop = g_screen.crop;
+            const float screenAspect = td.Height ? static_cast<float>(td.Width) * (crop[2] - crop[0]) / (static_cast<float>(td.Height) * (crop[3] - crop[1])) : 1.25f;
+            const float su0 = g_screen.u1 - g_screen.u0, sv0 = g_screen.v1 - g_screen.v0;
+            g_shown = s.pipboyLayout == "game" ? ui::PanelRect{ g_screen.u0 + crop[0] * su0, g_screen.v0 + crop[1] * sv0, g_screen.u0 + crop[2] * su0, g_screen.v0 + crop[3] * sv0 }
                                                : ui::CentredRect(s.pipboyTop, s.pipboyHeight, screenAspect, a_aspect);
             const auto& wristHand = a_frame.hand[s.pipboyHandAt];
             if (s.pipboyMode == "wrist" && wristHand.tracked && wristHand.pose.valid) {
@@ -798,6 +801,9 @@ namespace ngvr::panel
                 sv = g_wrist ? g_hit.v : (g_hit.v - g_shown.v0) / (g_shown.v1 - g_shown.v0);
             }
             onScreen = su >= 0 && su <= 1 && sv >= 0 && sv <= 1;
+            // [Pipboy] sPowerArmorCrop: from the part shown to the whole texture, which is what the game's screen and its movie take.
+            su = g_screen.crop[0] + su * (g_screen.crop[2] - g_screen.crop[0]);
+            sv = g_screen.crop[1] + sv * (g_screen.crop[3] - g_screen.crop[1]);
             if (onScreen) {
                 cursorU = g_screen.u0 + su * (g_screen.u1 - g_screen.u0);
                 cursorV = g_screen.v0 + sv * (g_screen.v1 - g_screen.v0);
@@ -1006,10 +1012,17 @@ namespace ngvr::panel
                     blit::FrameLook look;
                     look.aspect = g_frame.aspect; look.margin = g_frame.margin; look.bulge = g_frame.bulge; look.corner = g_frame.corner;
                     look.border = g_frame.border; look.backdrop = s.pipboyScreenBackdrop;
+                    look.texRect[0] = g_screen.crop[0]; look.texRect[1] = g_screen.crop[1];
+                    look.texRect[2] = g_screen.crop[2] - g_screen.crop[0]; look.texRect[3] = g_screen.crop[3] - g_screen.crop[1];
                     std::copy_n(PipboyColour(), 4, look.colour);
                     blit::DrawFramed(a_ctx, ScreenShown(a_ctx), a_eye, inner, look, ScreenTint());
                 } else {
-                    blit::DrawQuad(a_ctx, ScreenShown(a_ctx), a_eye, inner, false, false, nullptr, 1.0f, false, ScreenTint());
+                    D3D11_TEXTURE2D_DESC sd{};
+                    g_screen.tex->GetDesc(&sd);
+                    const float* c = g_screen.crop;
+                    const float part[4]{ c[0] * static_cast<float>(sd.Width), c[1] * static_cast<float>(sd.Height), (c[2] - c[0]) * static_cast<float>(sd.Width), (c[3] - c[1]) * static_cast<float>(sd.Height) };
+                    const bool whole = c[0] == 0 && c[1] == 0 && c[2] == 1 && c[3] == 1;
+                    blit::DrawQuad(a_ctx, ScreenShown(a_ctx), a_eye, inner, false, false, whole ? nullptr : part, 1.0f, false, ScreenTint());
                 }
             }
             float part[4]{};

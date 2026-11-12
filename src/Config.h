@@ -595,6 +595,7 @@ namespace ngvr
         bool        panelOnlyForInput = false;      // [UI] bPanelOnlyForInput: an unlisted menu that takes no input stays on the overlay
         std::string inputMenus;                    // [UI] sInputMenus: menus counted as taking input whatever their flags
         std::string followStates;                // [Camera] sFollowStates: camera states where the view goes as the body's head does, the body hidden
+        float       pipboyArmorCrop[4]{ 0, 0, 1, 1 };   // [Pipboy] sPowerArmorCrop: the part of the screen's texture shown in power armor, u0 v0 u1 v1
         std::string hiddenHints;                      // [Prompts] sHiddenHints: button hints hidden, by menu and path
         std::string noBackdropMenus = "DialogueMenu";   // menus that keep the world behind them clear of the panel's backdrop
         std::string closeMenus;   // [UI] sCloseMenus: game menus closed as they open

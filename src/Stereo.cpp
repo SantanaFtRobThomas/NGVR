@@ -2137,6 +2137,9 @@ namespace ngvr
             a_out.tex = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[s.pipboyTarget].texture);
             a_out.u0 = mc->leftConstraintPct; a_out.u1 = 1.0f - mc->rightConstraintPct;
             a_out.v0 = mc->topConstraintPct; a_out.v1 = 1.0f - mc->bottomConstraintPct;
+            // [Pipboy] sPowerArmorCrop: in power armor the game draws the screen in the middle of its texture, black round it (pmad1: u 0.18
+            // to 0.82, v 0.18 to 0.82), and the whole texture on the panel showed it small in its frame (the user's F10 of 16:54:28).
+            if (RE::PowerArmor::PlayerInPowerArmor()) std::copy_n(s.pipboyArmorCrop, 4, a_out.crop);
             if (static float s_logged = -1; s_logged != a_out.u0) {
                 s_logged = a_out.u0;
                 REX::INFO("stereo: Pip-Boy's screen in the window: u {:.3f}..{:.3f} v {:.3f}..{:.3f}; cursor range x {}..{} y {}..{}", a_out.u0, a_out.u1, a_out.v0, a_out.v1, mc->minCursorX, mc->maxCursorX, mc->minCursorY, mc->maxCursorY);
