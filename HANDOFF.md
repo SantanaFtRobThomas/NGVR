@@ -1470,7 +1470,8 @@ written unconditionally).
     | pma9 | 1 | on an empty point: a pin, "Custom Destination" | Sanctuary's box, and its Place Marker clicked by the laser moved the pin onto Sanctuary | measured |
     | pmad1 | 1 | a drag of 7.4 degrees: the map moved about 187 of the laser's 215 pixels and stayed after the release | INV opened by a press kept from the game | measured |
 
-    The tabs sit above the screen's rect, so a tab click still goes to the game (MAP opened in every run). INV isn't in the user's
+    Tabs: the MAP tab clicked from STAT went the pad's way (STAT isn't a mouse page: "into the menus' movies"), and from the map
+    the INV tab's press was kept from the game and INV still opened (pmad1), so the movie's own mouse is enough for the tabs. INV isn't in the user's
     `sMouseMenus`, so it stays on the pad and the setting never touches it; its WEAPONS list was empty in pmad1, with the harness
     character carrying 1 of 322 (not looked into). The PA workshop run whpa1 is a null run: `StartWorkshop` at 24 s in the armor
     opened no WorkshopMenu and logged nothing, and the user's item 29 was out of the armor anyway.
@@ -1573,8 +1574,18 @@ written unconditionally).
     picture from the back buffer, not the stale pre-UI copy). The window's mirror and the flipbook stills now show what the headset
     was given (`g_shown`). `shots/work/lsb.sh`: Sanctuary, `coc QASmoke` at 12 s, the head turning 45 degrees each way. lsb0 (0):
     the stills during the load have the panel and laser drawn three times over Sanctuary; lsb1 (2): black, the loading icon and
-    one laser line. lsb1 went black only during the two loads (16:31:03 to :10, the start; 16:31:22.2 to :23.7, the `coc`), never in
-    play or menus. Measured, stills and log.
+    one laser line. lsb1 went black only during the two loads (16:31:03 to :10, the start; 16:31:22.2 to :23.7, the `coc`). With
+    menus up, the logs' counters (presents and world renders every 600 frames) show no present without a world render: pma9 and
+    pmad1 (the armor's Pip-Boy), pmr2 (Pip-Boy, perk chart), wbc5 (the bench), cnw3 and cpa1 (console), all gap 0; in the user's
+    12:50 log every window with a gap had LoadingMenu in it, and the 29 others (pause menu, console, Pip-Boy, workshop) had none.
+    So the setting can only act on loads. Measured, stills and logs.
+- **The armor's Pip-Boy hint row (likelier the user's "text conflicts"): built, not yet proven or on.** pmad1's left still at 35 s:
+  under the armor's Pip-Boy the button hints share a row with the HUD's compass and bars, cut to "INSPE" and "RK CHART" where the
+  compass's box starts (each widget clears its own rectangle in the layer). Out of the armor (pmr2) the game hides the compass
+  with the Pip-Boy up and the row is whole. `[HandHud] bPowerArmorAsNormal` (on in the user's INI) forces `sPowerArmorShow`'s
+  elements, the compass among them, visible at every reading. `[HandHud] bPowerArmorShowInPipboy` (1 in the repo, the old way):
+  0 leaves them to the game while the Pip-Boy is up. Built and installed (HandHud.cpp, uncommitted); next, an on/off pair in the
+  armor with the Pip-Boy open, stills of the hint row, and whether the game hides the compass by itself once it's not forced.
   - *12:54:57, the console in the armor (`[UI] bConsoleNoWorld`, `fConsoleShade`).* The strip is the console's part of the flat
     screen copied whole, so it carried the world the flat camera saw: in the armor, the armor's own arm, drawn flat at the panel's
     depth beside the eyes' real one; it shows the flat armor's helmet gauges too. The fix tells the flat screen apart from a copy of it taken after the last image-space pass,
