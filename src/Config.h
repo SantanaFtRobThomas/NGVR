@@ -407,6 +407,11 @@ namespace ngvr
         bool        vatsEndAtNoAP = false;        // [VATS] bEndAtNoAP: with bFire, VATS ends when AP is 0 or below, as in FO4VR
         bool        vatsKeepUpdating = false;     // [VATS] bKeepUpdating: grab, throw, reload by hand go on in VATS, where the camera's update stops
         float       vatsShotAPMult = 0.0f;        // [VATS] fShotAPMult: AP each shot in VATS takes, times its cost; 0 = none (FO4VR's 0.75)
+        bool        vatsGunPick = false;          // [VATS] bGunPick: VATS's target is the one the gun points at, as in FO4VR
+        float       vatsGunPickDegrees = 5.0f;    // [VATS] fGunPickDegrees: how far outside a target's bound the gun may point and still pick it
+        float       vatsGunPickRadius = 64.0f;    // [VATS] fGunPickRadius: a target's bound at most this round its middle, in units
+        float       vatsGunPickEvery = 0.1f;      // [VATS] fGunPickEverySeconds: how often it looks (FO4VR's fVATSTargetUpdateSec 0.1)
+        float       vatsGunPickDelay = 0.25f;     // [VATS] fGunPickChangeSeconds: on another this long to change (FO4VR's fVATSTargetChangeDelay 0.25)
         bool        vatsLog = false;              // [VATS] bLog: what NGVR changes in VATS, as it changes it
         bool        throwEnabled = false;         // [Throw] bEnabled: the equipped throwable by hand: behind the back, the pin, the swing
         float       throwStrength = 1.0f;         // [Throw] fStrength: the hand's speed times this

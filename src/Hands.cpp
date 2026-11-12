@@ -127,6 +127,9 @@ namespace ngvr::hands
 
         // ---- A grip for each weapon, saved by plugin and id in NGVR-Weapons.ini --------------------------------------
         std::mutex g_gripMutex;
+        // The muzzle on the weapon node, by the gun's own nodes, for WorldMuzzle; kept each frame a gun's drawn. Under g_gripMutex.
+        Xform g_muzzleChain;
+        bool  g_muzzleChainOk = false;
         Grip g_heldGrip;                           // the weapon in hand now
         // [Reload] bLearnedHolds: how its magazine and a round for it sit in the hand that isn't the gun's, from where the reload puts them.
         // A set (HeldPoseLogic.h): sMagazine with magpose's sMagazineRight, its fingers, and a fitted magazine mod's own set; the same for sRound.
@@ -2228,6 +2231,16 @@ namespace ngvr::hands
             s_drawnWeapon = ToXform(weaponNode->world);
         }
 
+        {   // WorldMuzzle's muzzle on the gun
+            Xform chain;
+            const bool have = gun && muzzle && weaponNode;
+            if (have)
+                for (RE::NiAVObject* n = muzzle; n && n != weaponNode; n = n->parent) chain = Compose(ToXform(n->local), chain);
+            std::scoped_lock l(g_gripMutex);
+            g_muzzleChain = chain;
+            g_muzzleChainOk = have;
+        }
+
         // The laser sight: from the muzzle along the barrel to what it meets, into tracking space for the eyes. And the grab markers, from the game's world the same way.
         {
             const m::Vec3 world{ player->data.location.x, player->data.location.y, player->data.location.z };
@@ -2622,6 +2635,23 @@ namespace ngvr::hands
         if (onGun) at = Compose(at, bipod);
         a_out = Compose(at, HandOnGun(a_side));
         a_out.t = m::Add(m::Add(m::Add(a_out.t, push), m::Vec3{ root->world.translate.x, root->world.translate.y, root->world.translate.z }), ViewShift());
+        return true;
+    }
+
+    bool WorldMuzzle(m::Vec3& a_from, m::Vec3& a_along)
+    {
+        Xform gun;
+        WeaponLine line;
+        if (!WorldWeapon(gun, line)) return false;
+        Xform chain;
+        {
+            std::scoped_lock l(g_gripMutex);
+            if (!g_muzzleChainOk) return false;
+            chain = g_muzzleChain;
+        }
+        const Xform at = Compose(gun, chain);
+        a_from = at.t;
+        a_along = m::Normalized(m::Column(at.r, 1));
         return true;
     }
 

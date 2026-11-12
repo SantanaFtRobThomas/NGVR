@@ -13,8 +13,13 @@
 #include "Config.h"
 #include "Debug.h"
 #include "Camera.h"
+#include "Hands.h"
+#include "VatsLogic.h"
 
 #include <atomic>
+#include <chrono>
+#include <cstring>
+#include <vector>
 
 namespace ngvr::vats
 {
@@ -190,9 +195,15 @@ namespace ngvr::vats
         }
     }
 
+    namespace
+    {
+        void InstallGunPick();
+    }
+
     void Install()
     {
         const auto& s = GetSettings();
+        InstallGunPick();
         if (s.vatsShotAPMult <= 0 && !s.vatsLog) return;
         if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) {
             REX::WARN("vats: VATSMenu's weapon-fired sink is only known for 1.11.240; [VATS] fShotAPMult does nothing");
@@ -230,6 +241,131 @@ namespace ngvr::vats
         REX::INFO("vats: VATSMenu's weapon-fired sink hooked: {}; the shots of an attack {} (auto {}, long burst {}, melee {})", hook.Enable() ? "installed" : "FAILED",
             shotsOk ? "known" : "not known: 1 a shot", g_autoShots ? g_autoShots->GetUInt() : 0, g_longBurstShots ? g_longBurstShots->GetUInt() : 0,
             g_autoMeleeHits ? g_autoMeleeHits->GetUInt() : 0);
+    }
+
+    // ---- [VATS] bGunPick: the target the gun points at, as FO4VR picks it ----
+    // The flat VatsMenuObj keeps VATS's targets as references at +0x220 (a BSTArray, its count at +0x230), in the order it shows them
+    // at +0x238 (8 bytes each, the first 4 the reference's index at +0x220; their count at +0x248), and the one selected as an index
+    // into that order at +0x1230. Its SelectTarget (ID 2224767, 0x140b1c620) takes the object and an index: it checks it against +0x248
+    // and +0x1230, writes +0x1230, clears the part (+0x1234 to -1) and tells the menu's movie (SetSelectedPart, PartInfos). The pad's next
+    // and previous target (ID 2224750, 0x140b1a9c0) adds 1 or -1 to +0x1230, wraps it by +0x230 and jumps to it. The object's update (ID
+    // 2224763, 0x140b1b910; the object, then the frame's seconds) finds the selected reference again at its new place after sorting
+    // (+0x1230, +0x248, +0x238, +0x220). That update is hooked where the menu's state function (ID 2224771) calls it, at +0x60c and
+    // +0x8b8, so the pick runs on the menu's own thread after the game's work, and selects as the game's own calls do.
+    namespace
+    {
+        using MenuUpdate_t = void(void*, float);
+        using SelectTarget_t = void(void*, std::uint32_t);
+        REL::THook<MenuUpdate_t>* g_menuUpdate[2]{};
+        SelectTarget_t* g_selectTarget = nullptr;
+
+        void GunPick(void* a_obj)
+        {
+            const auto& s = GetSettings();
+            if (!s.vatsGunPick || !a_obj || !g_selectTarget) return;
+            using clock = std::chrono::steady_clock;
+            static clock::time_point s_last{}, s_said{};
+            static Hold s_hold;
+            const auto now = clock::now();
+            float dt = s_last == clock::time_point{} ? 0 : std::chrono::duration<float>(now - s_last).count();
+            if (dt > 0 && dt < s.vatsGunPickEvery) return;
+            s_last = now;
+            if (dt > 1) {   // a VATS opened again: start the delay from nothing
+                s_hold = {};
+                dt = 0;
+            }
+            const auto* const obj = static_cast<const std::uint8_t*>(a_obj);
+            const auto read32 = [obj](std::size_t a_at) { std::uint32_t v; std::memcpy(&v, obj + a_at, 4); return v; };
+            const auto readPtr = [obj](std::size_t a_at) { std::uintptr_t v; std::memcpy(&v, obj + a_at, 8); return v; };
+            const auto refs = reinterpret_cast<RE::TESObjectREFR* const*>(readPtr(0x220));
+            const auto order = reinterpret_cast<const std::uint32_t*>(readPtr(0x238));
+            const std::uint32_t refCount = read32(0x230), count = read32(0x248), selected = read32(0x1230);
+            if (!refs || !order || count == 0 || count > 512) return;
+            math::Vec3 muzzle, along;
+            if (!hands::WorldMuzzle(muzzle, along)) return;
+            std::vector<Candidate> candidates(count);
+            std::vector<RE::TESObjectREFR*> who(count, nullptr);
+            for (std::uint32_t i = 0; i < count; ++i) {
+                const std::uint32_t at = order[i * 2];
+                auto* const ref = at < refCount ? refs[at] : nullptr;
+                if (!ref) {
+                    candidates[i] = { math::Sub(muzzle, along), 0 };   // behind the gun: never picked
+                    continue;
+                }
+                who[i] = ref;
+                // Round its skeleton's COM, and no bigger than fGunPickRadius: an actor's 3D bound can reach far past it (vgp5: a raider's
+                // 168 to 231 units round a middle that wandered 150 units, so the gun on the other raider picked it too).
+                static const RE::BSFixedString kCom{ "COM" };
+                if (auto* const node = ref->Get3D()) {
+                    const auto* const com = node->GetObjectByName(kCom);
+                    const auto& c = com ? com->world.translate : node->worldBound.center;
+                    candidates[i] = { { c.x, c.y, c.z }, std::min(node->worldBound.fRadius, s.vatsGunPickRadius) };
+                } else
+                    candidates[i] = { { ref->data.location.x, ref->data.location.y, ref->data.location.z }, 0 };
+            }
+            const int best = Pick(muzzle, along, candidates, s.vatsGunPickDegrees);
+            const int current = selected < count ? static_cast<int>(selected) : -1;
+            const int pick = Settle(s_hold, best, current, dt, s.vatsGunPickDelay);
+            const auto id = [&](int a_i) { return a_i >= 0 && who[a_i] ? who[a_i]->GetFormID() : 0u; };
+            if (pick >= 0) {
+                g_selectTarget(a_obj, static_cast<std::uint32_t>(pick));
+                if (s.vatsLog)
+                    REX::INFO("vats: the gun picks target {} of {} ({:08X}), {:.1f} degrees off its bound: selected, the game's {} ({:08X}) before; now {}", pick, count,
+                        id(pick), DegreesOff(muzzle, along, candidates[pick]), current, id(current), static_cast<int>(read32(0x1230)));
+            } else if (s.vatsLog && now - s_said > std::chrono::seconds(1)) {
+                s_said = now;
+                std::string each;
+                for (std::uint32_t i = 0; i < count && i < 6; ++i)
+                    each += std::format("; {} {:08X} at ({:.0f} {:.0f} {:.0f}) r {:.0f}, {:.1f} degrees off", i, id(static_cast<int>(i)), candidates[i].center.x,
+                        candidates[i].center.y, candidates[i].center.z, candidates[i].radius, std::min(DegreesOff(muzzle, along, candidates[i]), 999.0f));
+                REX::INFO("vats: gun pick: {} targets; the gun on {}, held {:.2f} s; selected {} ({:08X}); the muzzle at ({:.0f} {:.0f} {:.0f}) along ({:.2f} {:.2f} {:.2f}){}",
+                    count, best, s_hold.held, current, id(current), muzzle.x, muzzle.y, muzzle.z, along.x, along.y, along.z, each);
+            }
+        }
+        void HookedMenuUpdate0(void* a_obj, float a_seconds)
+        {
+            (*g_menuUpdate[0])(a_obj, a_seconds);
+            GunPick(a_obj);
+        }
+        void HookedMenuUpdate1(void* a_obj, float a_seconds)
+        {
+            (*g_menuUpdate[1])(a_obj, a_seconds);
+            GunPick(a_obj);
+        }
+
+        bool CallsTo(std::uint64_t a_id, std::ptrdiff_t a_at, std::uint64_t a_to, std::uint8_t a_op = 0xE8)
+        {
+            const auto at = REL::ID{ a_id }.address() + a_at;
+            return BytesAre(at, { a_op }) && RipTarget(at, 1, 5) == REL::ID{ a_to }.address();
+        }
+
+        void InstallGunPick()
+        {
+            const auto& s = GetSettings();
+            if (!s.vatsGunPick) return;
+            if (!Known()) return;
+            const auto select = REL::ID{ 2224767 }.address(), update = REL::ID{ 2224763 }.address(), cycle = REL::ID{ 2224750 }.address();
+            const bool selectOk = BytesAre(select + 0x1b, { 0x3B, 0x91, 0x48, 0x02, 0x00, 0x00 }) && BytesAre(select + 0x27, { 0x3B, 0x91, 0x30, 0x12, 0x00, 0x00 }) &&
+                                  BytesAre(select + 0x4b, { 0x89, 0x91, 0x30, 0x12, 0x00, 0x00 }) && CallsTo(2224750, 0x64, 2224767, 0xE9) &&
+                                  BytesAre(cycle + 0x0a, { 0x44, 0x8B, 0x81, 0x30, 0x02, 0x00, 0x00 }) && BytesAre(cycle + 0x1e, { 0x03, 0x99, 0x30, 0x12, 0x00, 0x00 });
+            const bool updateOk = BytesAre(update + 0x0a, { 0xF3, 0x0F, 0x58, 0x89, 0xB8, 0x15, 0x00, 0x00 }) && BytesAre(update + 0x62, { 0x8B, 0x87, 0x30, 0x12, 0x00, 0x00 }) &&
+                                  BytesAre(update + 0x70, { 0x3B, 0x87, 0x48, 0x02, 0x00, 0x00 }) && BytesAre(update + 0x7a, { 0x48, 0x8B, 0x87, 0x38, 0x02, 0x00, 0x00 }) &&
+                                  BytesAre(update + 0x84, { 0x48, 0x8B, 0x87, 0x20, 0x02, 0x00, 0x00 });
+            const bool sitesOk = CallsTo(2224771, 0x60c, 2224763) && CallsTo(2224771, 0x8b8, 2224763);
+            if (!selectOk || !updateOk || !sitesOk) {
+                REX::WARN("vats: VATS's target selection (select {}, update {}, its calls {}) isn't as expected; [VATS] bGunPick does nothing", selectOk, updateOk, sitesOk);
+                return;
+            }
+            g_selectTarget = reinterpret_cast<SelectTarget_t*>(select);
+            static REL::THook<MenuUpdate_t> first{ "VATS menu, its object's update (1)", REL::ID{ 2224771 }, 0x60c, &HookedMenuUpdate0 };
+            static REL::THook<MenuUpdate_t> second{ "VATS menu, its object's update (2)", REL::ID{ 2224771 }, 0x8b8, &HookedMenuUpdate1 };
+            g_menuUpdate[0] = &first;
+            g_menuUpdate[1] = &second;
+            first.Init();
+            second.Init();
+            const bool a = first.Enable(), b = second.Enable();
+            REX::INFO("vats: VATS's target update hooked for bGunPick: {}, {}", a ? "installed" : "FAILED", b ? "installed" : "FAILED");
+        }
     }
 
     void Update()

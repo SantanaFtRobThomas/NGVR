@@ -1,0 +1,67 @@
+// VatsTests.cpp - [VATS] bGunPick: the target the gun's line picks, and the change delay.
+#include "VatsLogic.h"
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+
+#define CHECK(x) do { if (!(x)) { std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); std::exit(1); } } while (0)
+static bool Near(float a, float b, float eps = 1e-2f) { return std::fabs(a - b) < eps; }
+
+int main()
+{
+    using namespace ngvr::vats;
+    const ngvr::math::Vec3 from{ 0, 0, 0 }, ahead{ 0, 1, 0 };
+    {
+        // Straight at it: 0. 300 units off to the side at 300 ahead is 45 degrees to its middle, less its 30-unit radius's 4.05.
+        CHECK(Near(DegreesOff(from, ahead, { { 0, 300, 0 }, 30 }), 0));
+        CHECK(Near(DegreesOff(from, ahead, { { 300, 300, 0 }, 30 }), 45 - 4.05f, 0.05f));
+        // Behind, or on top of the gun: never.
+        CHECK(DegreesOff(from, ahead, { { 0, -300, 0 }, 30 }) > 1000);
+        CHECK(DegreesOff(from, ahead, { { 0, 0.5f, 0 }, 30 }) > 1000);
+        // Inside its bound: 0.
+        CHECK(Near(DegreesOff(from, ahead, { { 0, 20, 0 }, 30 }), 0));
+    }
+    {
+        // Two raiders 4.3 m out, 30 degrees apart (the vgp test): the gun on either picks it.
+        const float r = 300;
+        const std::vector<Candidate> two{ { { 0, r, 0 }, 40 }, { { r * 0.5f, r * 0.866f, 0 }, 40 } };
+        CHECK(Pick(from, ahead, two, 5) == 0);
+        CHECK(Pick(from, { 0.5f, 0.866f, 0 }, two, 5) == 1);
+        // Halfway between, 15 degrees from each, 7.3 outside each bound: neither within 5.
+        CHECK(Pick(from, { std::sin(0.2618f), std::cos(0.2618f), 0 }, two, 5) == -1);
+        // Nothing to pick from.
+        CHECK(Pick(from, ahead, {}, 5) == -1);
+        // One in front of a bigger one behind it, both on the line: the nearer one, which a shot would meet first.
+        const std::vector<Candidate> stacked{ { { 0, 1000, 0 }, 200 }, { { 10, 300, 0 }, 40 } };
+        CHECK(Pick(from, ahead, stacked, 5) == 1);
+    }
+    {
+        // The change delay, 0.25 s in steps of 0.1 s.
+        Hold h;
+        CHECK(Settle(h, 0, 0, 0.1f, 0.25f) == -1);   // already selected
+        CHECK(Settle(h, 1, 0, 0.1f, 0.25f) == -1);   // first seen on the other: 0 s
+        CHECK(Settle(h, 1, 0, 0.1f, 0.25f) == -1);   // 0.1 s
+        CHECK(Settle(h, 1, 0, 0.1f, 0.25f) == -1);   // 0.2 s
+        CHECK(Settle(h, 1, 0, 0.1f, 0.25f) == 1);    // 0.3 s: change
+        CHECK(Settle(h, 1, 1, 0.1f, 0.25f) == -1);
+        // A glance across: back before the delay, no change, and the next glance starts again from nothing.
+        CHECK(Settle(h, 0, 1, 0.1f, 0.25f) == -1);
+        CHECK(Settle(h, 0, 1, 0.1f, 0.25f) == -1);
+        CHECK(Settle(h, 1, 1, 0.1f, 0.25f) == -1);
+        CHECK(Settle(h, 0, 1, 0.1f, 0.25f) == -1);
+        CHECK(Settle(h, 0, 1, 0.1f, 0.25f) == -1);
+        CHECK(Settle(h, 0, 1, 0.1f, 0.25f) == -1);
+        CHECK(Settle(h, 0, 1, 0.1f, 0.25f) == 0);
+        // Nothing picked: leave it, and forget any count.
+        CHECK(Settle(h, 2, 0, 0.2f, 0.25f) == -1);
+        CHECK(Settle(h, 2, 0, 0.2f, 0.25f) == -1);
+        CHECK(Settle(h, -1, 0, 0.1f, 0.25f) == -1);
+        CHECK(Settle(h, 2, 0, 0.2f, 0.25f) == -1);
+        CHECK(Settle(h, 2, 0, 0.2f, 0.25f) == -1);
+        CHECK(Settle(h, 2, 0, 0.1f, 0.25f) == 2);
+        // A delay of 0 changes at once, on the look that first sees it.
+        CHECK(Settle(h, 1, 2, 0.1f, 0) == 1);
+    }
+    std::printf("VatsTests ok\n");
+    return 0;
+}

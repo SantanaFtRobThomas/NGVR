@@ -1,0 +1,76 @@
+#pragma once
+// VatsLogic.h - [VATS] bGunPick: VATS's target is the one the gun points at, as in FO4VR, whose VatsMenuObj picks it along the gun
+// every fVATSTargetUpdateSec:VATS (0.1 s there, 1 s in the flat game) and changes it only once the gun has stayed on another for
+// fVATSTargetChangeDelay:VATS (0.25 s, FO4VR's alone). Its code isn't used, only those two numbers. No game types, so it's tested.
+#include "MathLogic.h"
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+namespace ngvr::vats
+{
+    // A target as the line sees it: the middle of its bound and its radius, in units.
+    struct Candidate
+    {
+        math::Vec3 center;
+        float      radius = 0;
+    };
+
+    // How far, in degrees, the line from a_from along the unit a_along passes outside a_c's bound, as seen from a_from: 0 through it,
+    // and a large number for one behind or on top of a_from.
+    inline float DegreesOff(const math::Vec3& a_from, const math::Vec3& a_along, const Candidate& a_c)
+    {
+        constexpr float kDeg = 57.29578f;
+        const math::Vec3 to = math::Sub(a_c.center, a_from);
+        const float dist = math::Length(to);
+        if (!(dist > 1)) return 1e9f;
+        const float cosA = std::clamp(math::Dot(to, a_along) / dist, -1.0f, 1.0f);
+        if (cosA <= 0) return 1e9f;
+        const float angle = std::acos(cosA) * kDeg;
+        const float half = a_c.radius >= dist ? 90.0f : std::asin(std::max(a_c.radius, 0.0f) / dist) * kDeg;
+        return std::max(angle - half, 0.0f);
+    }
+
+    // The candidate the line passes nearest, within a_maxDegrees of its bound; -1 if none. Of those it passes through, the nearest
+    // one wins, as the shot would meet it first: a target in front of a bigger one behind it is still pickable.
+    inline int Pick(const math::Vec3& a_from, const math::Vec3& a_along, const std::vector<Candidate>& a_candidates, float a_maxDegrees)
+    {
+        int best = -1;
+        float bestOff = 0, bestDist = 0;
+        for (int i = 0; i < static_cast<int>(a_candidates.size()); ++i) {
+            const float off = DegreesOff(a_from, a_along, a_candidates[i]);
+            if (off > a_maxDegrees) continue;
+            const float dist = math::Length(math::Sub(a_candidates[i].center, a_from));
+            if (best < 0 || off < bestOff || (off == bestOff && dist < bestDist)) {
+                best = i;
+                bestOff = off;
+                bestDist = dist;
+            }
+        }
+        return best;
+    }
+
+    // The change delay. Each look: a_best the target the gun picks now (-1 none), a_current the one selected. Returns the one to
+    // select now, or -1 to leave it: a new one only after the gun has picked it for a_delay seconds running. Nothing picked leaves
+    // the selection as it is.
+    struct Hold
+    {
+        int   candidate = -1;
+        float held = 0;
+    };
+    inline int Settle(Hold& a_hold, int a_best, int a_current, float a_dt, float a_delay)
+    {
+        if (a_best < 0 || a_best == a_current) {
+            a_hold = {};
+            return -1;
+        }
+        if (a_best != a_hold.candidate)
+            a_hold = { a_best, 0 };   // first seen now: its time starts here, not at the last look
+        else
+            a_hold.held += std::max(a_dt, 0.0f);
+        if (a_hold.held + 1e-4f < a_delay) return -1;
+        a_hold = {};
+        return a_best;
+    }
+}
