@@ -1719,7 +1719,7 @@ the repo; the user's INI has the ones marked on.
   eye's call and back after it while a listed menu is up. trm2 (on, `TerminalMenu`) has the text in both eyes, and the right eye's
   screen changes between stills (2 to 42 pixels as the cursor blinks); trm3 (off) has it blank in the right eye, no change. The
   draw counts are the same in both. 42ac5b1; on in the user's INI. Still to do from that report: the screen white in the armor,
-  the camera moving on the way in, and using the monitor with the laser.
+  the camera moving on the way in, and using the monitor with the laser (all three taken up in the entries below).
 - **A terminal used on its own monitor (`[Terminal] bLaserOnMonitor`).** As the menu comes up, the terminal is the reference holding
   what TerminalMenu culled (`FindReferenceFor3D`; else the nearest terminal within 4 m), and its glass the shape with the Pip-Boy
   screen's texture that spans the texture most (unique in all 35 terminal meshes; matching ScreenType's counts fails on the
@@ -1731,7 +1731,7 @@ the repo; the user's INI has the ones marked on.
   [Long entry], the trigger opened its page, and in both eyes the beam's end lies on the row the game drew highlighted. tml2 (off):
   the panel as before. The movie only hears a move: a laser held still from before the list typed in highlights nothing until it
   moves (tml1). `sFakeInput`'s RG aims at a point of the picture; `ngvr.terminal` logs nearby terminals' screen shapes. a328c5a;
-  on in the user's INI. Not run: power armor, hacking, a password.
+  on in the user's INI. Power armor and hacking: below. Not run: a password.
 - **The view kept while a terminal's used (`[Terminal] bKeepPlace`).** Activation moves the player 69 units onto the wall
   terminal's spot in one frame (138 and a 60 degree turn at the desk one), 0.65 s before the menu comes up, and leaves them there.
   `[Debug] bLogCamera` now logs the player's furniture: tmd5 has the sit state go 1 (the terminal as furniture, form type 55) on the
@@ -1761,6 +1761,18 @@ the repo; the user's INI has the ones marked on.
   movie's buffer as the pip still has it), and a press once the screen has typed in is taken: tmh3's at 23 s on a junk character
   logs ">." and ">Error" in the right column. A press while it still types in is lost (tmh1 at 15.5 s, tmh2 at 19 s; the typing
   took 7 to 11 s from the activation). Not run: a word guessed (the words' places are random each time), a password typed.
+- **Sticks at a terminal on its monitor.** The menu is a world menu there, so the laser hand's stick no longer steps it as on the
+  panel; the sticks go to the game as the pad's. tst2, the laser aimed off the glass: the left stick down stepped the list a row
+  (the bar 0.290 to 0.347), the right stick didn't. The test cell's [Long entry] fits on one screen (three paragraphs and the
+  prompt), so scrolling isn't tested. tst1, `bKeepPlace` on: the right stick held right for a second didn't turn the view (the
+  scenery 0.4 to 0.8 off throughout).
+- **The off path in and out of the armor.** tpa3 (the armor) and tml2 (not) with `bLaserOnMonitor=0`: the panel comes up with the
+  HUD's hints on a dimmed world and none of the terminal's text, which the game draws only on the monitor; not white in either. So
+  the user's white isn't reproduced, and the monitor path sidesteps the empty panel; a terminal whose glass isn't found still gets it.
+- **The kept place's cost, measured.** The wall monitor's screen is 387 pixels across in the eye's still from the game's spot
+  (tml3) and 111 from where the player stood (tpa1), 3.5 times smaller. The harness activates from 160 units, near the farthest the
+  game allows; nearer, less. `[Terminal] bKeepPlace=0` puts the game's move back. The cell check compares cell pointers, so outdoors
+  a way in across a cell border isn't kept, and a put-back across one doesn't happen (the game's place then).
 - **Six commits rebuilt so each compiles.** The staging of 739607b (`stage_file.py` edits on HEAD's text) put `PeekLogHistory` inside
   `LoadSettings` in Config.cpp, a local function definition (C2601), and the five commits after it carried it on; the builds and runs
   were from the working tree, where it was right, so the runs stand. `rewrite.py` made each again with only that function moved,
