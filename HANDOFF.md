@@ -1649,19 +1649,29 @@ the repo; the user's INI has the ones marked on.
   and moves it by the body's Head bone as it moves, the heading held, for the walk in. In the harness the player stands still for
   3 s and is then inside, so the head moved 5 units and the follow equals the hold (pfo1's log every 250 ms; pfo0, off, is the game's
   third person). Built, not proven on a real walk in.
-- **The chest piece in the way (`[Body] sPowerArmorHideShapes`).** Pieces named there, at depth 1 under the third-person model,
+- **The chest piece in the way (`[Body] sPowerArmorHideShapes`).** Pieces named there, on the third-person model (depth 1 then; any depth since 3b90356),
   hidden in the armor in first person. `_Body` takes PA_T60_Body and its decal: pad3's stills looking down show the frame and the
   ground where pad2's show the chest plate. The pieces come a moment after the armor's skeleton, so the first look found none; the
   log now says each change in what's found. pad4 logs "none named so" at the first look
   and both pieces a second later. 243492f; on in the user's INI.
-- **The floating "helmet" (F10 165628): not found yet.** In the user's F10 it's a rusty armor forearm seen end on, at the top of the
-  view; their next F10 (165630) has the left hand as the bare frame and the right forearm armored. pau3 reproduces a dark piece
-  above the view looking up. `bDumpBody` now lists each skinned shape's bones (551103c): in the first-person tree every right-arm
-  slot is empty and the left arm's bones are near the first-person camera's origin. `[Body] sPowerArmorHideFirstPerson` hides
-  first-person pieces by name, down to three levels (uncommitted): with PA_T60_RArm_1st (pau4), PA_T60_LArm_1st (pau5) or all of
-  them and the frame (pau6) the piece stays, and so it does with the third-person arms hidden (pau7). No run has yet shown a
-  first-person piece hidden, so those don't clear them either. pau8 to pau10 (batch-38: no third-person body;
-  a still with the first-person arms in view, hidden and not) pending.
+- **The floating "helmet" (F10 165628): the T-60's headlamp.** pau3 reproduced a dark piece above the view looking up. Hiding
+  the first-person arms by name (pau4 to pau6, a setting since dropped: `shots/work/s1112/hidefirst-dropped.diff`) or the
+  third-person arms (pau7) left it; pau8 (`[Body] bPowerArmor=0`, no third-person body) lost it, so it was on that model. The frame,
+  legs, fusion core, suit and hands two levels down (pau11 to pau13) weren't it. `bDumpBody` now lists every shape at any depth with
+  its world bound (316461d): in pau14 the one shape above the camera not hidden is `PA_T60_HeadLamp:0`, nine levels down under the
+  head bone's `p-Headlamp`, 11 units above it. `sPowerArmorHideShapes` now searches the whole model (3b90356): pau15
+  (`_Body,_HeadLamp`) logs the lamp hidden and looks up at clear sky; pau16 (`_Body`) has the lamp's housing at the top of the view.
+  `_Body` at any depth still takes only the two chest pieces. On in the user's INI.
+- **The lamp on: its glow above the view.** B held 1.6 s in the armor turns the lamp on (pau17, at night by `set gamehour to 23`
+  in `sLoadedCommands`). Looking up then shows a white disc at the lamp and a cone ahead, `ScreenGlowEffect01:1` and `:0`, which
+  flat first person doesn't draw. Every armor's lamp FX has `ScreenGlowEffect*` shapes (the X-01's 002 to 007, the rest 01; read
+  from `Fallout4 - Meshes.ba2` with `tools/magpose/ba2.py`), and the other lamps are `PA_T45_Headlamp`, `PA_T51_HeadLamp`,
+  `PA_X1_HeadLamp`, all taken by `_HeadLamp` by their names (no run with them), and the raider's `Raider_HelmetLamp`, which isn't. `ScreenGlow` in the list (pau19)
+  leaves nothing above the view, and the light still lights the road: its red 0.160 and 0.173 in pau19's stills, 0.159 and 0.179
+  with the glow shown (pau17), 0.130 and 0.129 with the lamp off (pau18). The way out showed again all it found by name, the game's
+  own hidden ones too, and pau19's first look, 0.1 s before the armor's skeleton came, hid a `ScreenGlowEffect01` on the body
+  walked in with. Now it keeps what it hid by address and shows only those again, and the first look waits a second (pau21, pau22).
+  88a4d6e; on in the user's INI.
 - **XDI's list head-locked, cut off, no laser (`[UI] sInputMenus`).** The user's log: "panel: 'DialogueMenu' (flags 0x18840, input
   context 0x22) takes no input, so it stays on the overlay with the HUD". Their `bPanelOnlyForInput=1` counts menus by their flags,
   and the conversation has none (0x18840 is kOnStack, kAllowSaving, kCustomRendering, kAssignCursorToRenderer), so since 6c31d49 it
@@ -1694,7 +1704,10 @@ the repo; the user's INI has the ones marked on.
   53 into 52 with one draw. In the left eye's pass, NGVR's extra one and the first in the frame, nothing is drawn into 53; in the
   right eye's the terminal's six draws are. So the left pass puts an empty screen in 52, the right eye's world shows that, and the
   next frame's left eye shows the right pass's copy with the text. `[Stereo] sKeepScreenMenus` copies 52 aside before the left
-  eye's call and back after it while a listed menu is up. trm2 (on) and trm3 (off) pending.
+  eye's call and back after it while a listed menu is up. trm2 (on, `TerminalMenu`) has the text in both eyes, and the right eye's
+  screen changes between stills (2 to 42 pixels as the cursor blinks); trm3 (off) has it blank in the right eye, no change. The
+  draw counts are the same in both. 42ac5b1; on in the user's INI. Still to do from that report: the screen white in the armor,
+  the camera moving on the way in, and using the monitor with the laser.
 - **Six commits rebuilt so each compiles.** The staging of 739607b (`stage_file.py` edits on HEAD's text) put `PeekLogHistory` inside
   `LoadSettings` in Config.cpp, a local function definition (C2601), and the five commits after it carried it on; the builds and runs
   were from the working tree, where it was right, so the runs stand. `rewrite.py` made each again with only that function moved,
