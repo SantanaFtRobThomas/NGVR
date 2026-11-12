@@ -16,4 +16,7 @@ namespace ngvr::vats
     // [VATS] bShowHands: from the render, before the first eye is drawn. The game culls the first person's root later in the frame than
     // Update runs (vsh1: never culled there, culled at Present), so it's drawn again here, where the eyes will draw it. Main thread.
     void BeforeEyes();
+
+    // Once, at the start: with [VATS] fShotAPMult, the hook on VATSMenu's weapon-fired sink that takes each shot's AP.
+    void Install();
 }

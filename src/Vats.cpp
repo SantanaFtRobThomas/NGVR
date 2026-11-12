@@ -54,6 +54,160 @@ namespace ngvr::vats
         }
     }
 
+    // ---- [VATS] fShotAPMult: AP per shot, as FO4VR takes it ----
+    // FO4VR 1.2.72's VatsMenuObj takes each shot's AP in its BSTEventSink<WeaponFiredEvent> (0x140beeef0): the weapon's
+    // attackActionPointCost through the game's action cost (0x1406874c0), over the shots of a VATS attack for an automatic
+    // (0x141068470), with the perk entry point kModVATSAttackAP, times fVATSFireWeaponActionPointsMultiplier:VATS (0.75), as damage
+    // to the player's AP. The flat game's sink (ID 2224754, the second of the vtable VTABLE::VATSMenuPrivate__VatsMenuObj[3], ID
+    // 252569) only takes fVATSAPCostWeaponThrown for a grenade or mine. Hooked here: the flat one first, then the rest of FO4VR's for
+    // anything else, while the trigger fires in VATS. The flat twins: the action cost (ID 2209661, 0x1406f7900, the same code as
+    // FO4VR's, calling ID 2209662 at +0x8d), the shots of an attack (ID 2224734, 0x140b16900, whose reads of uVATSNumAutoMeleeHits,
+    // VATSLongBurstKeyword, uVATSNumAutoShots and uVATSNumLongBurstShots are checked against IDs 1263059, 4799685, 1529146 and 604937),
+    // and the queued attack's own call of the perk entry point (0x140b1a32a): the weapon's instance, a BGSObjectInstance of the
+    // target with no instance data, then the cost.
+    namespace
+    {
+        struct FiredEvent
+        {
+            const RE::BGSObjectInstance* weapon;   // 00
+            RE::Actor*                   actor;    // 08
+        };
+        using Fired_t = std::int32_t(void*, const FiredEvent*, void*);
+        using ActionCost_t = float(std::int32_t, float, bool, bool);
+
+        REL::THookVFT<Fired_t>* g_firedHook = nullptr;
+        ActionCost_t*           g_actionCost = nullptr;
+        RE::Setting*            g_autoMeleeHits = nullptr;
+        RE::Setting*            g_autoShots = nullptr;
+        RE::Setting*            g_longBurstShots = nullptr;
+        RE::BGSKeyword**        g_longBurstKeyword = nullptr;
+
+        // The action a weapon's type counts as (ActionPoints::Action), as the action cost's own wrapper maps it.
+        std::int32_t ActionOf(int a_type)
+        {
+            if (a_type < 0 || a_type > 11) return 12;
+            if (a_type == 0) return 0;
+            if (a_type <= 4) return 1;
+            if (a_type <= 6) return 2;
+            return a_type == 7 || a_type == 9 ? 4 : 1;
+        }
+
+        // A rip-relative operand's target: the instruction at a_at, a_len long, its 32-bit displacement at a_disp.
+        std::uintptr_t RipTarget(std::uintptr_t a_at, std::size_t a_disp, std::size_t a_len)
+        {
+            return a_at + a_len + *reinterpret_cast<const std::int32_t*>(a_at + a_disp);
+        }
+        bool BytesAre(std::uintptr_t a_at, std::initializer_list<std::uint8_t> a_bytes)
+        {
+            auto* p = reinterpret_cast<const std::uint8_t*>(a_at);
+            for (const auto b : a_bytes)
+                if (*p++ != b) return false;
+            return true;
+        }
+
+        void ChargeShot(const FiredEvent* a_event)
+        {
+            const auto& s = GetSettings();
+            if (s.vatsShotAPMult <= 0 || !g_fires.load() || !g_actionCost || !a_event || !a_event->weapon) return;
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            if (!player || a_event->actor != player) return;
+            auto* const form = a_event->weapon->object;
+            auto* const weapon = form ? form->As<RE::TESObjectWEAP>() : nullptr;
+            if (!weapon) return;
+            const int type = static_cast<std::int8_t>(weapon->weaponData.type.underlying());
+            if (type == 10 || type == 11) return;   // the flat sink has taken the thrown cost already
+            const auto* inst = static_cast<const RE::TESObjectWEAP::InstanceData*>(a_event->weapon->instanceData.get());
+            const float base = inst ? inst->attackActionPointCost : weapon->weaponData.attackActionPointCost;
+            const float actionCost = g_actionCost(ActionOf(type), base, true, false);
+            // The shots of a VATS attack, from the instance's flags or the form's, as 0x140b16900 counts them.
+            const std::uint32_t flags = inst ? inst->flags.underlying() : weapon->weaponData.flags.underlying();
+            std::uint32_t shots = 1;
+            if (flags & static_cast<std::uint32_t>(RE::WEAPON_FLAGS::kAutomatic)) {
+                if (type + 1 <= 7) shots = g_autoMeleeHits ? g_autoMeleeHits->GetUInt() : 1;
+                else {
+                    auto* const keyword = g_longBurstKeyword ? *g_longBurstKeyword : nullptr;
+                    const bool longBurst = keyword && weapon->HasKeyword(keyword);
+                    shots = longBurst ? (g_longBurstShots ? g_longBurstShots->GetUInt() : 1) : (g_autoShots ? g_autoShots->GetUInt() : 1);
+                }
+            }
+            float cost = shots > 0 ? actionCost / static_cast<float>(shots) : actionCost;
+            const float beforePerks = cost;
+            auto* const vatsNow = RE::VATS::GetSingleton();
+            RE::BGSObjectInstance target{ vatsNow ? vatsNow->VATSTarget.get() : nullptr, nullptr };
+            RE::BGSEntryPoint::HandleEntryPoint(RE::BGSEntryPoint::ENTRY_POINT::kModVATSAttackAP, player, const_cast<RE::BGSObjectInstance*>(a_event->weapon),
+                std::addressof(target), std::addressof(cost));
+            const float take = cost * s.vatsShotAPMult;
+            auto* const avs = RE::ActorValue::GetSingleton();
+            if (!avs || !avs->actionPoints || !(take > 0)) return;
+            const float before = player->GetActorValue(*avs->actionPoints);
+            player->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kDamage, *avs->actionPoints, -take);
+            const float after = player->GetActorValue(*avs->actionPoints);
+            if (s.vatsLog)
+                REX::INFO("vats: a shot in VATS from '{}': {:.1f} AP (its cost {:.1f}, through the action's {:.1f}, over {} shots an attack {:.1f}, the perks' {:.1f}) x {:.2f}; AP {:.1f} to {:.1f}",
+                    weapon->GetFullName(), take, base, actionCost, shots, beforePerks, cost, s.vatsShotAPMult, before, after);
+        }
+
+        std::int32_t HookedFired(void* a_sink, const FiredEvent* a_event, void* a_source)
+        {
+            const auto result = (*g_firedHook)(a_sink, a_event, a_source);
+            const auto& s = GetSettings();
+            if (s.vatsLog && a_event) {
+                static int s_said = 0;
+                if (s_said < 40) {
+                    ++s_said;
+                    auto* const form = a_event->weapon ? a_event->weapon->object : nullptr;
+                    const char* name = form ? RE::TESFullName::GetFullName(*form).data() : nullptr;
+                    REX::INFO("vats: VATSMenu's weapon-fired sink: '{}' from {} (the player {}), the trigger firing {}", name ? name : "?",
+                        static_cast<const void*>(a_event->actor), static_cast<const void*>(RE::PlayerCharacter::GetSingleton()), g_fires.load());
+                }
+            }
+            ChargeShot(a_event);
+            return result;
+        }
+    }
+
+    void Install()
+    {
+        const auto& s = GetSettings();
+        if (s.vatsShotAPMult <= 0 && !s.vatsLog) return;
+        if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) {
+            REX::WARN("vats: VATSMenu's weapon-fired sink is only known for 1.11.240; [VATS] fShotAPMult does nothing");
+            return;
+        }
+        const auto vtable = RE::VTABLE::VATSMenuPrivate__VatsMenuObj[3].address();
+        const auto slot = *reinterpret_cast<const std::uintptr_t*>(vtable + 8);
+        const auto cost = REL::ID{ 2209661 }.address();
+        const auto shotsFn = REL::ID{ 2224734 }.address();
+        const bool sinkOk = slot == REL::ID{ 2224754 }.address();
+        const bool costOk = BytesAre(cost + 0x1f, { 0xF3, 0x41, 0x0F, 0x10, 0x89, 0xF4, 0x00, 0x00, 0x00 }) && BytesAre(cost + 0x8d, { 0xE8 }) &&
+                            RipTarget(cost + 0x8d, 1, 5) == REL::ID{ 2209662 }.address();
+        const bool shotsOk = BytesAre(shotsFn + 0x44, { 0x8B, 0x1D }) && BytesAre(shotsFn + 0x4c, { 0x48, 0x8B, 0x15 }) && BytesAre(shotsFn + 0x60, { 0x8B, 0x1D }) &&
+                             BytesAre(shotsFn + 0x68, { 0x0F, 0x45, 0x1D }) &&
+                             RipTarget(shotsFn + 0x44, 2, 6) == REL::ID{ 1263059 }.address() + 8 && RipTarget(shotsFn + 0x4c, 3, 7) == REL::ID{ 4799685 }.address() &&
+                             RipTarget(shotsFn + 0x60, 2, 6) == REL::ID{ 1529146 }.address() + 8 && RipTarget(shotsFn + 0x68, 3, 7) == REL::ID{ 604937 }.address() + 8;
+        const auto settingIs = [](std::uint64_t a_id, std::string_view a_name) -> RE::Setting* {
+            auto* const setting = reinterpret_cast<RE::Setting*>(REL::ID{ a_id }.address());
+            return setting->GetKey() == a_name ? setting : nullptr;
+        };
+        if (shotsOk) {
+            g_autoMeleeHits = settingIs(1263059, "uVATSNumAutoMeleeHits:VATS");
+            g_autoShots = settingIs(1529146, "uVATSNumAutoShots:VATS");
+            g_longBurstShots = settingIs(604937, "uVATSNumLongBurstShots:VATS");
+            g_longBurstKeyword = reinterpret_cast<RE::BGSKeyword**>(REL::ID{ 4799685 }.address());
+        }
+        if (!sinkOk || !costOk) {
+            REX::WARN("vats: VATSMenu's weapon-fired sink ({}) or the action cost ({}) isn't as expected; [VATS] fShotAPMult does nothing", sinkOk, costOk);
+            return;
+        }
+        g_actionCost = reinterpret_cast<ActionCost_t*>(REL::ID{ 2209662 }.address());
+        static REL::THookVFT<Fired_t> hook{ "VatsMenuObj weapon fired", RE::VTABLE::VATSMenuPrivate__VatsMenuObj[3], 1, &HookedFired };
+        g_firedHook = &hook;
+        hook.Init();
+        REX::INFO("vats: VATSMenu's weapon-fired sink hooked: {}; the shots of an attack {} (auto {}, long burst {}, melee {})", hook.Enable() ? "installed" : "FAILED",
+            shotsOk ? "known" : "not known: 1 a shot", g_autoShots ? g_autoShots->GetUInt() : 0, g_longBurstShots ? g_longBurstShots->GetUInt() : 0,
+            g_autoMeleeHits ? g_autoMeleeHits->GetUInt() : 0);
+    }
+
     void Update()
     {
         const auto& s = GetSettings();

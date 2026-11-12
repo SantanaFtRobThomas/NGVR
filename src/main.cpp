@@ -2,6 +2,7 @@
 #include "Camera.h"
 #include "Config.h"
 #include "Throw.h"
+#include "Vats.h"
 #include "ShaderPatch.h"
 #include "Dlss.h"
 #include "ConfigLogic.h"
@@ -231,6 +232,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     ngvr::panel::InstallHooks();
     ngvr::hands::InstallHooks();
     ngvr::throwing::Install();
+    ngvr::vats::Install();
     ngvr::reload::InstallHooks();
     ngvr::panel::InstallMenuBlurPatch();
     ngvr::InstallGameSpeedPatches();

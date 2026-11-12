@@ -404,6 +404,7 @@ namespace ngvr
         bool        stealthLog = false;           // [Stealth] bLog: the game turning its refraction on and off
         bool        vatsFire = false;             // [VATS] bFire: the trigger fires in VATS, as in FO4VR, rather than queueing an attack
         bool        vatsShowHands = false;        // [VATS] bShowHands: the hands and the gun stay drawn in VATS, as in FO4VR
+        float       vatsShotAPMult = 0.0f;        // [VATS] fShotAPMult: AP each shot in VATS takes, times its cost; 0 = none (FO4VR's 0.75)
         bool        vatsLog = false;              // [VATS] bLog: what NGVR changes in VATS, as it changes it
         bool        throwEnabled = false;         // [Throw] bEnabled: the equipped throwable by hand: behind the back, the pin, the swing
         float       throwStrength = 1.0f;         // [Throw] fStrength: the hand's speed times this
