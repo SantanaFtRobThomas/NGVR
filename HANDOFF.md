@@ -1693,12 +1693,15 @@ the repo; the user's INI has the ones marked on.
   does. The setting was dropped; its code is in `shots/work/s1112/consolepick-asclick-panel.diff`.
 - **The console's sliver of flat world** at the top of its box (F10s 170022, 170042, 170359): not reproduced. cnx1 (prid 1CA7D, as
   the user had) and cnx0 show the box with the eyes' world through it and no band.
-- **The workshop's placing beam over everything (`[Workshop] bPointerBeamDepth`): not hidden by the hand.** Drawn with the laser
-  sight's depth test (`sight::DepthInto`, `blit::DrawGlow`) instead of `DrawSolid`. wbd2 and wbd3 had the off hand out of view (a
-  fake hand's place is in the head's axes and the third number is back, so it was 42 degrees below the view, aiming ahead). wbd4
-  (on) and wbd5 (off), the off hand aiming 60 up in front of the beam's near end with `bFirstPersonInWorld=1`: the beam crosses
-  the hand in both eyes in both runs, only its colour different. Hiding by the world, what the user saw, isn't tried; nor why the
-  eyes differed. Uncommitted; `shots/work/s1112/beamdepth-uncommitted.diff` has its NudgeAxes and Sight parts.
+- **The workshop's placing beam over everything: dropped, the depth it needs isn't there.** Drawn with the laser sight's depth
+  test (`sight::DepthInto`, `blit::DrawGlow`) instead of `DrawSolid`, as `[Workshop] bPointerBeamDepth`, the beam still crossed the
+  off hand's fingers in both eyes on and off (wbd4, wbd5; wbd8, wbd9 with nothing held, the first message box dismissed by A at 9 s).
+  wbd10's `bDumpDepth` says why: in workshop mode the main depth target is 1.0 everywhere in both eyes where the beam and the sight
+  are drawn (`CopyWorldTargetTo`, just before `CompositeUI`), while out of it, in the same place with the same INI, it holds the
+  world (dpt1: 16% at 1.0, median 0.988; dpt2, the repo's INI, the hands below 0.01 as well). Something in workshop mode clears it
+  or draws the world to another depth target first; a fix would copy the eye's depth before that. With nothing held the beam ends
+  at the pick's first hit, so the world seldom covers it from the hand; the eye sees it pass behind things only by parallax. The
+  code is in `shots/work/s1112/beamdepth-uncommitted-2.diff` and `-config.diff`.
 - **The minigun's drum (17:24 to 17:25).** Now logged: the drum is in the default hold (no `fallout4.esm|01f669` magpose entry),
   and every try met the well 5 to 50 units off its line and turned 28 to 84 degrees, so it never seated; one at 8 degrees went in and
   came back out. The hold that's wrong is the off hand's, the user says. Both want a magpose entry; nothing changed in code.
