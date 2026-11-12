@@ -856,6 +856,7 @@ namespace ngvr
             s.workshopNudgeAxisMetres = std::clamp(r.getFloat("Workshop", "fNudgeAxisMetres", s.workshopNudgeAxisMetres), 0.0f, 5.0f);
             s.workshopNudgeAxisWidthDegrees = std::clamp(r.getFloat("Workshop", "fNudgeAxisWidthDegrees", s.workshopNudgeAxisWidthDegrees), 0.05f, 3.0f);
             s.workshopPointerBeam = r.getBool("Workshop", "bPointerBeam", s.workshopPointerBeam);
+            s.workshopPointerBeamAtHand = r.getBool("Workshop", "bPointerBeamAtHand", s.workshopPointerBeamAtHand);
             s.workshopPointerBeamUnits = std::clamp(r.getFloat("Workshop", "fPointerBeamUnits", s.workshopPointerBeamUnits), 10.0f, 20000.0f);
             s.workshopPointerBeamWidth = std::clamp(r.getFloat("Workshop", "fPointerBeamWidth", s.workshopPointerBeamWidth), 0.0005f, 0.05f);
             s.workshopPointerBeamDotDegrees = std::clamp(r.getFloat("Workshop", "fPointerBeamDotDegrees", s.workshopPointerBeamDotDegrees), 0.0f, 5.0f);

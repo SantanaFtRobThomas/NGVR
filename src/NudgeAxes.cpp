@@ -56,7 +56,16 @@ namespace ngvr::nudgeaxes
         auto* const headset = GetHeadset();
         if (!headset || !a_ctx || !a_eye || !a_frame.head.valid || !s.workshopPointerBeam) return;
         math::Vec3 fromWorld, toWorld, from, to;
-        if (!workshop::PointerBeam(fromWorld, toWorld) || !hands::TrackFromWorld(fromWorld, from) || !hands::TrackFromWorld(toWorld, to)) return;
+        if (!workshop::PointerBeam(fromWorld, toWorld)) return;
+        // [Workshop] bPointerBeamAtHand: along the hand's line as it is now, not the line the game was handed, which fSmoothSeconds eases
+        // and so trails a moving hand (the user's play test, 2026-11-12, F10 125815), as far out as the game's pick ends. Its start alone
+        // wasn't enough: a turning hand barely moves the line's start, and the beam's end, on the eased line, still swung behind (bpa1).
+        if (math::Vec3 at, along; s.workshopPointerBeamAtHand && s.workshopPointerHand >= 0 && hands::WorldPointing(s.workshopPointerHand, at, along)) {
+            const float reach = math::Length(math::Sub(toWorld, fromWorld));
+            fromWorld = at;
+            toWorld = math::Add(at, math::Scale(along, reach));
+        }
+        if (!hands::TrackFromWorld(fromWorld, from) || !hands::TrackFromWorld(toWorld, to)) return;
         const auto& e = headset->Eye(a_eyeIndex);
         const math::Vec3 headPos{ a_frame.head.pos[0], a_frame.head.pos[1], a_frame.head.pos[2] };
         math::Mat3 headRot;
