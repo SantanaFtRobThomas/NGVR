@@ -31,8 +31,19 @@ namespace ngvr::panel
     bool Up();   // a panel is showing
     bool LaserShows();   // the laser is drawn this frame (any thread: read as Up is)
     bool HoldsPlayer();   // a panel is showing a menu you stop for, not one that keeps the world in view such as a conversation
-    // The HUD's colour as the game's Display settings have it (iHUDColorR, G and B), 0 to 1, alpha 1.
+    // The HUD's colour as the game's Display settings have it (iHUDColorR, G and B), 0 to 1, alpha 1. The game's menus keep it in power
+    // armor: the pause menu was green there (run pac1).
     const float* HudColour();
+    // The colour the HUD's own elements show in now: in power armor with [UI] bPowerArmorColour, the power armor's (its HUD and its
+    // Pip-Boy were amber, runs pac1 and pac2); otherwise HudColour.
+    const float* HudShows();
+    // The power armor's colour, the Pip-Boy settings fPAEffectColorR, G and B, which the game's HUD takes in power armor; 0 to 1, alpha 1.
+    const float* PowerArmorColour();
+    // On the UI thread: the player is in power armor. Its HUD menu alone doesn't say: the game leaves PowerArmorHUDMenu open after
+    // they get out (the user's 12:50 play test, 2026-11-12).
+    bool InPowerArmorNow();
+    // Any thread: InPowerArmorNow as the UI thread last read it, while [UI] bPowerArmorColour is on; false otherwise.
+    bool InPowerArmor();
     // The game's menu stack, each menu's name, flags and input context, for ui::NeedsPanel. The names live as long as their menus.
     std::vector<ui::MenuUp> MenusUp();
 }

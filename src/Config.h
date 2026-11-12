@@ -588,6 +588,7 @@ namespace ngvr
         bool        panelOnlyForInput = false;      // [UI] bPanelOnlyForInput: an unlisted menu that takes no input stays on the overlay
         std::string hiddenHints;                      // [Prompts] sHiddenHints: button hints hidden, by menu and path
         std::string noBackdropMenus = "DialogueMenu";   // menus that keep the world behind them clear of the panel's backdrop
+        std::string closeMenus;   // [UI] sCloseMenus: game menus closed as they open
         std::string wholePictureMenus = "LevelUpMenu";  // [UI] sWholePictureMenus: drawn into the game's picture, not iMenuLayer
         bool        noMenuBlur = true;     // the world stays sharp behind menus
         bool        hideCrosshair = true;  // the game's crosshair off (its own bCrosshairEnabled): the gun and the laser are the aim
@@ -734,6 +735,7 @@ namespace ngvr
         float       menuBackdrop = 0.35f;  // how dark the panel is behind a menu over the world, 0..1
         bool        menuFrame = false;     // [UI] bMenuFrame: that backdrop rounded and outlined in the HUD's colour
         float       menuFrameCorner = 0.1f, menuFrameBorder = 0.01f, menuFrameGap = 0.01f;   // in the panel's half-height
+        bool        powerArmorColour = false;   // [UI] bPowerArmorColour: in power armor, the frames and quest markers in its colour
 
         // [Prompts] the button hints in the game's menus and HUD
         bool        promptsEnabled = true;  // each hint shows the glyph of the VR control that presses it

@@ -143,12 +143,9 @@ namespace ngvr::handhud
         }
 
         // In power armor the HUD is another movie laid out its own way: all of it stays on the overlay. With [HandHud] bPowerArmorAsNormal
-        // the HUD's pieces cut as they do outside it (ReadBounds keeps them showing).
-        bool InPowerArmor()
-        {
-            static const std::string armorHud("PowerArmorHUDMenu");
-            return MenuOpen(armorHud);
-        }
+        // the HUD's pieces cut as they do outside it (ReadBounds keeps them showing). Its menu open isn't enough: the game leaves it open
+        // after you get out, which kept the fusion core meter on the wrist (the user's 12:50 play test, 2026-11-12).
+        bool InPowerArmor() { return panel::InPowerArmorNow(); }
         bool OtherHud() { return !GetSettings().handHudPowerArmorNormal && InPowerArmor(); }
 
         // On the UI thread: whether a piece cuts at all now. Its menu is open, and its sWithMenu, and its sShownBy is met. The HUD's own pieces

@@ -5,6 +5,7 @@
 #include "SideLogic.h"
 #include "Blit.h"
 #include "Config.h"
+#include "Debug.h"
 #include "MathLogic.h"
 #include "UiLogic.h"
 #include "UiSize.h"
@@ -116,6 +117,7 @@ namespace ngvr::panel
         std::atomic<int> g_clickHand{ -1 };
         std::atomic<int> g_stickHand{ -1 };   // [Laser] bHandStickSteps
         std::atomic<bool> g_mouseMode{ false };
+        std::atomic<bool> g_inArmor{ false };   // [UI] bPowerArmorColour: InPowerArmorNow, as the UI thread last read it
         std::uint64_t  g_updates = 0;
         // The Pip-Boy's screen with mipmaps, made once a frame for both eyes: at [Pipboy] fScreenScale=2 it's drawn at about half its size.
         blit::MipCopy  g_screenMips;
@@ -125,11 +127,34 @@ namespace ngvr::panel
         // colours it. So the panel gives it the Pip-Boy colour from the game's Display settings itself. Null: as it is.
         const float* PipboyColour()
         {
+            if (GetSettings().powerArmorColour && InPowerArmor()) return PowerArmorColour();
             static float colour[4]{ 0.08f, 1.0f, 0.09f, 1.0f };   // the game's defaults, if a setting isn't found
             static RE::Setting* const rgb[3]{ RE::GetINISetting("fPipboyEffectColorR:Pipboy"), RE::GetINISetting("fPipboyEffectColorG:Pipboy"),
                 RE::GetINISetting("fPipboyEffectColorB:Pipboy") };
             for (int i = 0; i < 3; ++i) if (rgb[i]) colour[i] = std::clamp(rgb[i]->GetFloat(), 0.0f, 1.0f);
             return colour;
+        }
+        // On the UI thread, once a frame while either setting is on.
+        void LookOnUiThread()
+        {
+            const auto& s = GetSettings();
+            g_inArmor = s.powerArmorColour && InPowerArmorNow();
+            // [UI] sCloseMenus: a listed menu hidden through the UI message queue as it opens, once each time it's on the stack.
+            static std::set<std::string> s_closing;
+            auto* game = RE::UI::GetSingleton();
+            if (!game) return;
+            std::set<std::string> up;
+            for (const auto& m : game->menuStack) {
+                if (!m) continue;
+                const std::string name(m->menuName.c_str());
+                if (!ui::NameInList(s.closeMenus, name)) continue;
+                up.insert(name);
+                if (s_closing.insert(name).second) {
+                    const bool queued = QueueMenuMessage(name.c_str(), static_cast<int>(RE::UI_MESSAGE_TYPE::kHide));
+                    REX::INFO("panel: '{}' opened: closed ([UI] sCloseMenus){}", name, queued ? "" : ", but there's no message queue");
+                }
+            }
+            std::erase_if(s_closing, [&](const std::string& a_name) { return !up.contains(a_name); });
         }
         const float* ScreenTint()
         {
@@ -519,6 +544,24 @@ namespace ngvr::panel
     void Update(const Frame& a_frame, bool a_up, float a_aspect, int a_windowW, int a_windowH, const Screen* a_screen)
     {
         const auto& s = GetSettings();
+        // A look on the UI thread once a frame, one in flight at a time: [UI] bPowerArmorColour's power armor, [UI] sCloseMenus' menus.
+        if (s.powerArmorColour || !s.closeMenus.empty()) {
+            static std::atomic<bool> s_asked{ false };
+            if (!s_asked.exchange(true)) {
+                if (auto* task = F4SE::GetTaskInterface()) task->AddUITask([] { LookOnUiThread(); s_asked = false; });
+                else s_asked = false;
+            }
+        }
+        if (s.powerArmorColour) {
+            static bool s_said = false;
+            if (g_inArmor != s_said) {
+                s_said = g_inArmor;
+                const float* c = PowerArmorColour();
+                REX::INFO("panel: {}", s_said ? std::format("in power armor: its colour {:.2f} {:.2f} {:.2f} for the Pip-Boy's frame and the quest markers", c[0], c[1], c[2]) : std::string("out of power armor: the HUD's and the Pip-Boy's colours again"));
+            }
+        } else {
+            g_inArmor = false;
+        }
         const bool wasUp = g_up;
         g_up = a_up;
         ++g_updates;
@@ -901,6 +944,26 @@ namespace ngvr::panel
         }
         return true;
     }
+
+    const float* PowerArmorColour()
+    {
+        static float colour[4]{ 1.0f, 0.82f, 0.41f, 1.0f };   // the game's defaults, if a setting isn't found
+        static RE::Setting* const rgb[3]{ RE::GetINISetting("fPAEffectColorR:Pipboy"), RE::GetINISetting("fPAEffectColorG:Pipboy"), RE::GetINISetting("fPAEffectColorB:Pipboy") };
+        for (int i = 0; i < 3; ++i)
+            if (rgb[i] && rgb[i]->GetType() == RE::Setting::SETTING_TYPE::kFloat) colour[i] = std::clamp(rgb[i]->GetFloat(), 0.0f, 1.0f);
+        return colour;
+    }
+
+    bool InPowerArmorNow()
+    {
+        static const RE::BSFixedString armorHud("PowerArmorHUDMenu");
+        auto* ui = RE::UI::GetSingleton();
+        return ui && ui->GetMenuOpen(armorHud) && RE::PowerArmor::PlayerInPowerArmor();
+    }
+
+    bool InPowerArmor() { return g_inArmor; }
+
+    const float* HudShows() { return GetSettings().powerArmorColour && InPowerArmor() ? PowerArmorColour() : HudColour(); }
 
     const float* HudColour()
     {

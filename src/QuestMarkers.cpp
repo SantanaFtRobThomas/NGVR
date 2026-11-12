@@ -197,7 +197,7 @@ namespace ngvr::questmarkers
         const math::Vec3 headPos{ a_frame.head.pos[0], a_frame.head.pos[1], a_frame.head.pos[2] };
         math::Mat3 headRot;
         for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) headRot.m[r][c] = a_frame.head.rot[r][c];
-        const float* tint = panel::HudColour();
+        const float* tint = panel::HudShows();
         static std::size_t s_drawnWas = 99;
         std::size_t drawn = 0;
         for (const auto& marker : markers) {

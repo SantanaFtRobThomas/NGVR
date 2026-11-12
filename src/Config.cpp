@@ -879,6 +879,7 @@ namespace ngvr
             s.workshopPaletteHapticSeconds = std::clamp(r.getFloat("Workshop", "fPaletteHapticSeconds", s.workshopPaletteHapticSeconds), 0.0f, 0.5f);
             s.workshopPaletteHapticStrength = std::clamp(r.getFloat("Workshop", "fPaletteHapticStrength", s.workshopPaletteHapticStrength), 0.0f, 1.0f);
             s.noBackdropMenus = r.getString("UI", "sNoBackdropMenus", s.noBackdropMenus);
+            s.closeMenus = r.getString("UI", "sCloseMenus", s.closeMenus);
             s.panelOnlyForInput = r.getBool("UI", "bPanelOnlyForInput", s.panelOnlyForInput);
             s.hiddenHints = r.getString("Prompts", "sHiddenHints", s.hiddenHints);
             s.wholePictureMenus = r.getString("UI", "sWholePictureMenus", s.wholePictureMenus);
@@ -972,6 +973,7 @@ namespace ngvr
             s.menuFrameCorner = std::clamp(r.getFloat("UI", "fMenuFrameCorner", s.menuFrameCorner), 0.0f, 1.0f);
             s.menuFrameBorder = std::clamp(r.getFloat("UI", "fMenuFrameBorder", s.menuFrameBorder), 0.0f, 0.2f);
             s.menuFrameGap = std::clamp(r.getFloat("UI", "fMenuFrameGap", s.menuFrameGap), 0.0f, 0.2f);
+            s.powerArmorColour = r.getBool("UI", "bPowerArmorColour", s.powerArmorColour);
             s.promptsEnabled = r.getBool("Prompts", "bEnabled", s.promptsEnabled);
             s.logPrompts = r.getBool("Prompts", "bLog", s.logPrompts);
             s.laserColor[0] = r.getFloat("Laser", "fRed", s.laserColor[0]);
