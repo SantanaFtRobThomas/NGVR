@@ -11,6 +11,7 @@
 // wrapper at the layer's ID) is checked before the layer is touched.
 #include "Vats.h"
 #include "Config.h"
+#include "Debug.h"
 
 #include <atomic>
 
@@ -166,6 +167,28 @@ namespace ngvr::vats
         }
     }
 
+    namespace
+    {
+        // [VATS] bEndAtNoAP: FO4VR's VatsMenuObj update (0x140bf1060) reads the player's AP each frame and, at 0 or below, calls
+        // 0x140beee50, which sends VATSMenu kHide through the UI message queue (0x1420d69e0, type 3), unless a perk's wait for a shot
+        // in flight holds it (0x141064dc0: VATS's +0xa8 and a perk on the player, not mirrored here). Once a menu, while the trigger fires.
+        // Run before the eyes, each frame drawn: the camera's update, where Update runs, isn't called again after VATS's first frame
+        // (ven3: no camera line for the 7.8 s VATS was up, and this check ran once, at 70 AP).
+        void EndAtNoAP(const Settings& a_s, const void* a_menu)
+        {
+            static const void* s_ended = nullptr;
+            if (!a_s.vatsEndAtNoAP || a_menu == s_ended) return;
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            auto* const avs = RE::ActorValue::GetSingleton();
+            if (!player || !avs || !avs->actionPoints) return;
+            const float ap = player->GetActorValue(*avs->actionPoints);
+            if (ap > 0) return;
+            s_ended = a_menu;
+            const bool sent = QueueMenuMessage("VATSMenu", static_cast<int>(RE::UI_MESSAGE_TYPE::kHide));
+            if (a_s.vatsLog) REX::INFO("vats: AP {:.1f}: VATS ended, as FO4VR ends it ({})", ap, sent ? "VATSMenu hidden" : "no message queue");
+        }
+    }
+
     void Install()
     {
         const auto& s = GetSettings();
@@ -279,10 +302,14 @@ namespace ngvr::vats
     void BeforeEyes()
     {
         const auto& s = GetSettings();
-        if (!s.vatsShowHands) return;
+        if (!s.vatsShowHands && !s.vatsEndAtNoAP) return;
         static const RE::BSFixedString kVats{ "VATSMenu" };
         auto* const ui = RE::UI::GetSingleton();
-        if (ui && ui->GetMenuOpen(kVats)) ShowHands(s, "before the eyes");
+        if (!ui || !ui->GetMenuOpen(kVats)) return;
+        if (s.vatsShowHands) ShowHands(s, "before the eyes");
+        // The trigger let through by Update on VATS's first frame; it's set false again as the camera's update returns after VATS.
+        if (g_fires.load())
+            if (const auto menu = ui->GetMenu(kVats)) EndAtNoAP(s, menu.get());
     }
 
     bool TriggerFires() { return g_fires.load(); }
