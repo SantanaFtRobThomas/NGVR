@@ -47,6 +47,15 @@ namespace ngvr::handhud
         return { a_m.left + (a_stage.x - a_m.x1) * sx, a_m.top + (a_stage.y - a_m.y1) * sy, a_stage.w * sx, a_stage.h * sy };
     }
 
+    // [HandHud] bSkipStageCovers: bounds that cover the whole visible stage, 90% of it or more each way. A UI mod can put such a shape
+    // inside a widget (FallUI - HUD 1.7.1's FallUiHUD_coverAllFix, a transparent Shape in the compass's CompassBar_mc), and getBounds
+    // counts it, so the piece would cut the whole HUD.
+    inline bool CoversStage(const Rect& a_r, const StageMap& a_m)
+    {
+        const float fw = a_m.x2 - a_m.x1, fh = a_m.y2 - a_m.y1;
+        return fw > 0 && fh > 0 && a_r.w >= 0.9f * fw && a_r.h >= 0.9f * fh;
+    }
+
     // A fraction of the screen, for a piece with no element to go by.
     inline Rect FromFractions(const float a_region[4], const StageMap& a_m)
     {

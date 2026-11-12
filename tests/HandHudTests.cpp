@@ -38,6 +38,13 @@ int main()
     const float region[4]{ 0.5f, 0.25f, 0.25f, 0.5f };
     const Rect f = FromFractions(region, same);
     CHECK(Near(f.x, 640) && Near(f.y, 180) && Near(f.w, 320) && Near(f.h, 360));
+    // A part covering the whole stage, as FallUI - HUD's FallUiHUD_coverAllFix (0 0 1280 720), and the compass without it.
+    CHECK(CoversStage({ 0, 0, 1280, 720 }, same));
+    CHECK(CoversStage({ -10, -5, 1300, 730 }, same));
+    CHECK(!CoversStage({ 460, 572, 360, 119 }, same));
+    CHECK(!CoversStage({ 0, 0, 1280, 300 }, same));   // a full-width strip isn't the stage
+    CHECK(CoversStage({ -160, 0, 1600, 720 }, wide));
+    CHECK(!CoversStage({ 0, 0, 1280, 720 }, StageMap{ 0, 0, 0, 0, 0, 0, 100, 100 }));
 
     // Hung on a frame with no turn: the offset is taken as given, the piece upright and facing you.
     const auto flat = PieceOn({ 1, 2, 3 }, math::Mat3{}, Mount{ 0.1f, 0.2f, 0.3f }, 0.2f, 0.1f);

@@ -9,6 +9,8 @@
 #include "Scaleform/G/GFx_Viewport.h"
 
 #include <d3d11_1.h>
+#include <set>
+#include <string>
 #undef ERROR
 
 namespace ngvr::handhud
@@ -56,6 +58,33 @@ namespace ngvr::handhud
             }
             a_out = at;
             return true;
+        }
+
+        // An element's bounds in the root's stage units. With [HandHud] bSkipStageCovers, a part that covers the whole stage
+        // (CoversStage) is left out: an element that covers it is measured as its children's union instead, and a covering part with
+        // no children, a shape, counts for nothing. Logged once for each element it changes.
+        Rect ElementBounds(GV& a_v, GV& a_root, const StageMap& a_map, bool a_skipCovers, const std::string& a_what, int a_depth)
+        {
+            GV rect, x, y, w, h;
+            if (!a_v.Invoke("getBounds", &rect, &a_root, 1) || !rect.IsObject()) return {};
+            rect.GetMember("x", &x); rect.GetMember("y", &y); rect.GetMember("width", &w); rect.GetMember("height", &h);
+            const Rect whole{ static_cast<float>(Num(x)), static_cast<float>(Num(y)), static_cast<float>(Num(w)), static_cast<float>(Num(h)) };
+            if (!a_skipCovers || !CoversStage(whole, a_map) || a_depth > 8) return whole;
+            GV count;
+            const std::int32_t children = a_v.GetMember("numChildren", &count) ? static_cast<std::int32_t>(Num(count)) : 0;
+            Rect u;
+            for (std::int32_t i = 0; i < children; ++i) {
+                GV child, index(i);
+                if (!a_v.Invoke("getChildAt", &child, &index, 1) || !child.IsObject()) continue;
+                u = Union(u, ElementBounds(child, a_root, a_map, true, a_what, a_depth + 1));
+            }
+            if (a_depth == 0) {
+                static std::set<std::string> s_said;
+                if (s_said.insert(a_what).second)
+                    REX::INFO("hand HUD: {} covers the whole stage ({:.0f} {:.0f} {:.0f} {:.0f}); measured without its covering parts: ({:.0f} {:.0f} {:.0f} {:.0f}) ([HandHud] bSkipStageCovers)",
+                        a_what, whole.x, whole.y, whole.w, whole.h, u.x, u.y, u.w, u.h);
+            }
+            return u;
         }
 
         // On the UI thread, for one reading: each piece's menu's movie, looked up once, with its root and how its stage maps to the layer.
@@ -354,11 +383,9 @@ namespace ngvr::handhud
                 }
                 Rect u;
                 for (const auto& element : piece.elements) {
-                    GV v, rect, x, y, w, h;
+                    GV v;
                     if (!Find(movie, element, v)) continue;
-                    if (!v.Invoke("getBounds", &rect, &root, 1) || !rect.IsObject()) continue;
-                    rect.GetMember("x", &x); rect.GetMember("y", &y); rect.GetMember("width", &w); rect.GetMember("height", &h);
-                    u = Union(u, Rect{ static_cast<float>(Num(x)), static_cast<float>(Num(y)), static_cast<float>(Num(w)), static_cast<float>(Num(h)) });
+                    u = Union(u, ElementBounds(v, root, map, s.handHudSkipStageCovers, piece.name + "." + element, 0));
                 }
                 if (Empty(u) && piece.region[2] > 0 && piece.region[3] > 0) u = FromFractions(piece.region, map);
                 const float pad = piece.pad >= 0 ? piece.pad : s.handHudPad;
