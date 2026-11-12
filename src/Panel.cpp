@@ -101,6 +101,7 @@ namespace ngvr::panel
         ui::PanelPose  g_wristPose;
         Screen         g_screen;                   // where the game has the Pip-Boy's screen in its window
         ui::PanelRect  g_shown;                    // where it's drawn on the panel
+        ui::PanelRect  g_part;                     // the part of the panel on show: all of it but for [UI] bConsoleSmallPanel's console
         bool           g_framed = false;           // projected in FO4VR's frame ([Pipboy] bFrame)
         ui::Frame      g_frame;
         ui::PanelRect  g_frameRect;                // the frame's quad on the panel: g_shown with the frame's margin round it
@@ -614,6 +615,23 @@ namespace ngvr::panel
             // A backdrop if anything's up that doesn't have to keep the world in view.
             g_backdrop = ui::NeedsPanel(MenusUp(), s.worldMenus + "," + s.noBackdropMenus, s.panelOnlyForInput);
         }
+        // [UI] bConsoleSmallPanel: with only the console needing the panel, the panel is the console's part alone (sConsoleRegion,
+        // which bConsoleFromScreen brings over the menus' layer), where it is on the whole panel; the world shows round it.
+        {
+            ui::PanelRect part{};
+            const float* f = s.consoleRegion;
+            if (a_up && s.consoleSmallPanel && s.consoleFromScreen && !g_screen.tex && f[2] > 0 && f[3] > 0 &&
+                ui::OnlyConsoleNeedsPanel(MenusUp(), s.worldMenus, s.panelOnlyForInput))
+                part = { f[0], f[1], std::min(1.0f, f[0] + f[2]), std::min(1.0f, f[1] + f[3]) };
+            const bool cropped = part.u0 != 0 || part.v0 != 0 || part.u1 != 1 || part.v1 != 1;
+            static bool s_cropped = false;
+            if (cropped != s_cropped) {
+                s_cropped = cropped;
+                REX::INFO("panel: {}", cropped ? std::format("the console's part alone, u {:.2f}..{:.2f} v {:.2f}..{:.2f} ([UI] bConsoleSmallPanel)", part.u0, part.u1, part.v0, part.v1)
+                                             : std::string("the whole panel again"));
+            }
+            g_part = part;
+        }
         // The Pip-Boy blurs the world by an image-space modifier of its own, not the menu blur: triggered by name as it opens and when its
         // shader comes back (re/text.asm 0x140b519b0 and 0x140b5209d, with the string the static initialiser at 0x140131210 gives
         // the global at 0x1432901b8). Stopped as long as it's open.
@@ -723,7 +741,8 @@ namespace ngvr::panel
         }
         g_laserFrom = PosOf(c.pose);
         const auto dir = ui::LaserDirection(MatOf(c.pose), s.laserPitch);
-        g_hit = ui::HitPanel(g_laserFrom, dir, g_wrist ? g_wristPose : g_pose);
+        g_hit = ui::HitPanel(g_laserFrom, dir, g_wrist ? g_wristPose : ui::SubPanel(g_pose, g_part));
+        if (!g_wrist) ui::FromPart(g_part, g_hit.u, g_hit.v);   // the whole panel's u and v from here on, as the window's
         g_laserTo = math::Add(g_laserFrom, math::Scale(dir, g_hit.hit ? g_hit.distance : s.laserMissLength));
         g_laserShows = true;
         // [Laser] bHandStickSteps: a menu that takes input is up (its flags), not one the panel shows only because it isn't a world menu.
@@ -884,7 +903,8 @@ namespace ngvr::panel
             EyeClip(corners, headPos, headRot, e, clip);
             if (g_screen.tex && !blit::DrawQuad(a_ctx, ScreenShown(a_ctx), a_eye, clip, false, a_clear, nullptr, 1.0f, false, ScreenTint())) return false;
         } else {
-            ui::PanelCorners(g_pose, corners);
+            const ui::PanelPose pose = ui::SubPanel(g_pose, g_part);   // [UI] bConsoleSmallPanel's part, or the whole of it
+            ui::PanelCorners(pose, corners);
             EyeClip(corners, headPos, headRot, e, clip);
             // Behind the Pip-Boy, only the screen's own black unless bFullBackdrop: the world shows round it, as in FO4VR.
             if (a_blend && s.menuBackdrop > 0 && g_backdrop && (!g_screen.tex || s.pipboyFullBackdrop)) {
@@ -892,7 +912,7 @@ namespace ngvr::panel
                     // [UI] bMenuFrame: the backdrop rounded and outlined in the HUD's colour, as the Pip-Boy's screen is, just outside the
                     // panel so nothing of the menu is covered and the laser's panel is the same. Sizes in the panel's half-height.
                     const float outside = s.menuFrameGap + s.menuFrameBorder, scale = 1.0f + outside;
-                    const float panelAspect = g_pose.height > 0 ? g_pose.width / g_pose.height : 1.0f;
+                    const float panelAspect = pose.height > 0 ? pose.width / pose.height : 1.0f;
                     const ui::PanelRect line = ui::FrameRect({ 0, 0, 1, 1 }, outside, panelAspect);
                     blit::FrameLook look;
                     look.aspect = panelAspect * (line.u1 - line.u0) / (line.v1 - line.v0);
@@ -903,7 +923,7 @@ namespace ngvr::panel
                     look.backdrop = s.menuBackdrop;
                     std::copy_n(HudColour(), 4, look.colour);
                     math::Vec3 framed[4];
-                    ui::PanelCorners(ui::SubPanel(g_pose, ui::FrameRect(line, look.margin, panelAspect)), framed);
+                    ui::PanelCorners(ui::SubPanel(pose, ui::FrameRect(line, look.margin, panelAspect)), framed);
                     float frameClip[4][4];
                     EyeClip(framed, headPos, headRot, e, frameClip);
                     blit::DrawFrameLine(a_ctx, a_eye, frameClip, look);
@@ -926,7 +946,15 @@ namespace ngvr::panel
                     blit::DrawQuad(a_ctx, ScreenShown(a_ctx), a_eye, inner, false, false, nullptr, 1.0f, false, ScreenTint());
                 }
             }
-            if (!blit::DrawQuad(a_ctx, a_flat, a_eye, clip, a_blend, a_clear)) return false;
+            float part[4]{};
+            const bool whole = g_part.u0 == 0 && g_part.v0 == 0 && g_part.u1 == 1 && g_part.v1 == 1;
+            if (!whole) {
+                D3D11_TEXTURE2D_DESC fd{};
+                a_flat->GetDesc(&fd);
+                const float w = static_cast<float>(fd.Width), h = static_cast<float>(fd.Height);
+                part[0] = g_part.u0 * w; part[1] = g_part.v0 * h; part[2] = (g_part.u1 - g_part.u0) * w; part[3] = (g_part.v1 - g_part.v0) * h;
+            }
+            if (!blit::DrawQuad(a_ctx, a_flat, a_eye, clip, a_blend, a_clear, whole ? nullptr : part)) return false;
         }
         if (!g_laserShows) return true;
         const auto eyePos = math::Add(headPos, math::Mul(headRot, math::Vec3{ e.toHead[0][3], e.toHead[1][3], e.toHead[2][3] }));

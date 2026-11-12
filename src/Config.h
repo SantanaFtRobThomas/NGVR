@@ -586,6 +586,7 @@ namespace ngvr
         int         inspectLayer = 25;     // [UI] iInspectLayer: the render target the game draws an inspected item into, for the flat screen only
         bool        consoleFromScreen = false;   // [UI] bConsoleFromScreen: the console's part of the flat screen goes over the menus' layer
         float       consoleRegion[4]{ 0.0f, 0.58f, 1.0f, 0.42f };   // [UI] sConsoleRegion: x y w h fractions of both   // [UI] x y w h fractions of both: the part of modelLayer that goes over
+        bool        consoleSmallPanel = false;   // [UI] bConsoleSmallPanel: with only the console up, the panel is its part alone, the world round it
         bool        panelOnlyForInput = false;      // [UI] bPanelOnlyForInput: an unlisted menu that takes no input stays on the overlay
         std::string hiddenHints;                      // [Prompts] sHiddenHints: button hints hidden, by menu and path
         std::string noBackdropMenus = "DialogueMenu";   // menus that keep the world behind them clear of the panel's backdrop

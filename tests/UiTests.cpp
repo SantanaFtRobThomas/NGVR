@@ -80,6 +80,11 @@ int main()
         CHECK(!ui::TakesInput(prompt) && !ui::NeedsPanel(M{ hud, prompt }, world, true));
         CHECK(ui::TakesInput({ "SomeMenu", 0x840, 0x18 }) && !ui::TakesInput({ "SomeMenu", 0x840 }));
         CHECK(!ui::TakesInput(hud) && !ui::TakesInput({ "FaderMenu", 0x842 }) && !ui::TakesInput({ "VignetteMenu", 0x840 }));
+        // [UI] bConsoleSmallPanel: the console's flags 0x8c7 (con3); alone, or with only menus that don't need the panel.
+        const ui::MenuUp console{ "Console", 0x8c7 };
+        CHECK(ui::OnlyConsoleNeedsPanel(M{ hud, console }, world, true) && ui::OnlyConsoleNeedsPanel(M{ hud, notice, console }, world, true));
+        CHECK(!ui::OnlyConsoleNeedsPanel(M{ hud, pause, console }, world, true) && !ui::OnlyConsoleNeedsPanel(M{ hud }, world, true));
+        CHECK(!ui::OnlyConsoleNeedsPanel(M{ hud, notice, console }, world, false));   // the old way: the notice needs it too
     }
     std::puts("UiTests: ok");
     {   // The panel in the room: upright, ahead, at the head's height, whatever the head's pitch.
@@ -91,6 +96,11 @@ int main()
         CHECK(Near(q.centre.z, -1.8f)); CHECK(Near(q.centre.y, 2.0f));
         auto side = ui::PlacePanel({}, { 1, 0, 0 }, 2, 0, 2, 1);                                 // facing +x: right is +z
         CHECK(Near(side.centre.x, 2)); CHECK(Near(side.right.z, 1));
+        float pu = 0.5f, pv = 0.25f;   // the middle of the console's part (sConsoleRegion 0,0.58,1,0.42), a quarter down it
+        ui::FromPart({ 0, 0.58f, 1, 1 }, pu, pv);
+        CHECK(Near(pu, 0.5f)); CHECK(Near(pv, 0.685f));
+        const auto strip = ui::SubPanel(p, { 0, 0.58f, 1, 1 });   // the strip under the middle, the panel's width
+        CHECK(Near(strip.width, 2.4f)); CHECK(Near(strip.height, 1.2f * 0.42f)); CHECK(Near(strip.centre.y, 1.5f - 1.2f * 0.29f));
 
         math::Vec3 c[4];
         ui::PanelCorners(p, c);

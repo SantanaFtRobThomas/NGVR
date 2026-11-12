@@ -126,6 +126,17 @@ namespace ngvr::ui
         return false;
     }
 
+    // [UI] bConsoleSmallPanel: the console is up and nothing else on the stack needs the panel, so the panel can be the console's part alone.
+    inline bool OnlyConsoleNeedsPanel(const std::vector<MenuUp>& a_menus, std::string_view a_worldMenus, bool a_onlyInput)
+    {
+        bool console = false;
+        for (const auto& m : a_menus) {
+            if (m.name == "Console") { console = true; continue; }
+            if (MenuNeedsPanel(m, a_worldMenus, a_onlyInput)) return false;
+        }
+        return console;
+    }
+
     // ---- The panel in the room ---------------------------------------------------------------------------------------
     // Tracking space: x right, y up, -z forward, metres. Seen from its front, right and up are the panel's own axes.
     struct PanelPose
@@ -178,6 +189,13 @@ namespace ngvr::ui
         q.width = a_p.width * (a_r.u1 - a_r.u0);
         q.height = a_p.height * (a_r.v1 - a_r.v0);
         return q;
+    }
+
+    // A point in a_part's own u and v (a hit on SubPanel(p, a_part)) as the whole panel's u and v.
+    inline void FromPart(const PanelRect& a_part, float& a_u, float& a_v)
+    {
+        a_u = a_part.u0 + a_u * (a_part.u1 - a_part.u0);
+        a_v = a_part.v0 + a_v * (a_part.v1 - a_part.v0);
     }
 
     // Where a screen of a_screenAspect sits on a panel of a_panelAspect: centred across, its top and height fractions of the panel's
