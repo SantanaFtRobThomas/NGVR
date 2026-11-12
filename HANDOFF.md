@@ -1720,6 +1720,20 @@ the repo; the user's INI has the ones marked on.
   screen changes between stills (2 to 42 pixels as the cursor blinks); trm3 (off) has it blank in the right eye, no change. The
   draw counts are the same in both. 42ac5b1; on in the user's INI. Still to do from that report: the screen white in the armor,
   the camera moving on the way in, and using the monitor with the laser.
+- **A terminal used on its own monitor (`[Terminal] bLaserOnMonitor`).** As the menu comes up, the terminal is the reference holding
+  what TerminalMenu culled (`FindReferenceFor3D`; else the nearest terminal within 4 m), and its glass the shape with the Pip-Boy
+  screen's texture that spans the texture most (unique in all 35 terminal meshes; matching ScreenType's counts fails on the
+  improvised one, a point off). Its points, texture coordinates (attribute 1, `ShapeLogic.h`) and triangles are copied from the
+  game's CPU buffers once. The movie fills its whole 1752x1400 buffer, and the glass's coordinates are near a flat projection of
+  it, so the laser's hit (`TerminalLogic.h`) is the movie's mouse at u, v times the buffer: Scaleform's own list rollover and press
+  take it, whatever the platform. The menu is then a world menu (no panel); the trigger is withheld from the pad. tml3 (wall) and
+  tmd3 (the desk one turned 60, the head pitched down to see it): the highlight bar went to v 0.404 at [Submenu] and 0.347 at
+  [Long entry], the trigger opened its page, and in both eyes the beam's end lies on the row the game drew highlighted. tml2 (off):
+  the panel as before. The movie only hears a move: a laser held still from before the list typed in highlights nothing until it
+  moves (tml1). `sFakeInput`'s RG aims at a point of the picture; `ngvr.terminal` logs nearby terminals' screen shapes. a328c5a;
+  on in the user's INI. Not run: power armor, hacking, a password. The way in still snaps the view: activation moves the player 69
+  units onto the wall terminal's spot in one frame (138 and a 60 degree turn at the desk one), 0.65 s before the menu comes up,
+  and the player stays there after.
 - **Six commits rebuilt so each compiles.** The staging of 739607b (`stage_file.py` edits on HEAD's text) put `PeekLogHistory` inside
   `LoadSettings` in Config.cpp, a local function definition (C2601), and the five commits after it carried it on; the builds and runs
   were from the working tree, where it was right, so the runs stand. `rewrite.py` made each again with only that function moved,
