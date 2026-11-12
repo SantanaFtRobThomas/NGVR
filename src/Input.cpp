@@ -157,6 +157,8 @@ namespace ngvr
                 REX::INFO("input: workshop mode: the grip {} the moving stick", gripWorks ? "gives what's held" : "gives you back");
                 s_gripSaid = gripWorks;
             }
+            // [Workshop] bOffHandBack: in workshop mode the off hand's upper face button is the workshop's (below), not its control's.
+            const bool offBack = s.workshopOffHandBack && workshop::InMode();
             static bool s_triggerWas = false, s_triggerTaps = false;
             static auto s_tapUntil = std::chrono::steady_clock::time_point{};
             if (acceptHand < 0) s_triggerWas = s_triggerTaps = false;   // a pull let go outside workshop mode isn't still under way in it
@@ -174,6 +176,7 @@ namespace ngvr
                 if (hand == s.gunHand && c.bit == kGrip && hands::GunGripTaken()) held = false;   // [Hands] bOffHandCarries: the carry's
                 if (hand == s.gunHand && c.bit == kGrip && s_thumbGrip) held = false;   // [Reload] bHammerFlick: the hammer's
                 if (gripWorks && c.bit == kGrip && hand == pointing) held = false;   // [Workshop] bGripMoveStick's
+                if (offBack && c.bit == kB && hand == off) held = false;   // [Workshop] bOffHandBack's
                 const bool accepts = c.bit == kTrigger && hand == acceptHand;
                 const auto bit = accepts ? std::uint32_t{ kBtnA } : PadFor(s.map[i], i);
                 if (bit == 0x20000 && swungNoTrigger) held = false;
@@ -223,6 +226,28 @@ namespace ngvr
                 const auto now = std::chrono::steady_clock::now();
                 if (!blocked && workshop::TakePlace()) s_placeUntil = now + std::chrono::milliseconds(120);
                 if (!blocked && (now < s_placeUntil || now < s_tapUntil)) press(kBtnA);   // and bGripMoveStick's trigger
+            }
+            // [Workshop] bOffHandBack: a tap of the off hand's upper button, let go before fLeaveHoldSeconds, is a tap of the pad's B while
+            // something's held to place, the game's own way to put it back; nothing with nothing held. Held that long, it leaves workshop
+            // mode as the quick menu's Leave workshop does (Quick.cpp), once a press.
+            {
+                static bool s_down = false, s_left = false;
+                static auto s_since = std::chrono::steady_clock::time_point{}, s_backUntil = std::chrono::steady_clock::time_point{};
+                const auto now = std::chrono::steady_clock::now();
+                const bool down = offBack && (a_f.hand[off].buttons & kB) != 0;
+                if (down && !s_down) { s_since = now; s_left = false; }
+                if (down && !s_left && now - s_since >= std::chrono::duration<float>(s.workshopLeaveHoldSeconds)) {
+                    s_left = true;
+                    REX::INFO("input: workshop mode: the off hand's upper button held {:.1f} s: leaving workshop mode ([Workshop] bOffHandBack)", s.workshopLeaveHoldSeconds);
+                    if (auto* task = F4SE::GetTaskInterface()) task->AddTask([] { RE::Workshop::RequestExitWorkshop(false); });
+                }
+                if (!down && s_down && !s_left) {
+                    const bool holding = workshop::Holding();
+                    REX::INFO("input: workshop mode: the off hand's upper button tapped: {}", holding ? "the pad's B, to put back what's held" : "nothing held, so nothing");
+                    if (holding) s_backUntil = now + std::chrono::milliseconds(120);
+                }
+                s_down = down;
+                if (!blocked && now < s_backUntil) press(kBtnB);
             }
             if (blocked) {
                 workshop::SetStick(0, 0);

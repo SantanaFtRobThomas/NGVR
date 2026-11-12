@@ -626,6 +626,8 @@ namespace ngvr
         float       workshopHapticSeconds = 0.01f;   // [Workshop] fHapticSeconds
         float       workshopHapticStrength = 0.3f;   // [Workshop] fHapticStrength
         bool        workshopOffGripRaises = false;
+        bool        workshopOffHandBack = false;   // [Workshop] bOffHandBack: the off hand's upper face button puts back what's held (a tap) or leaves (a hold)
+        float       workshopLeaveHoldSeconds = 0.5f;   // [Workshop] fLeaveHoldSeconds: how long bOffHandBack's button is held to leave
         float       workshopMoveSpeed = 0;
         float       workshopBuildTimescale = 0;   // [Workshop] fBuildTimescale: the game's clock while in workshop mode; 0 = as it is   // [Workshop] fMoveSpeed: the move mode's left stick, units a second at full; 0 = the game's own   // [Workshop] bOffGripRaises: in the game's move mode the other hand's grip is the pad's LB
         float       workshopLogItemSeconds = 0.5f;   // [Workshop] fLogItemSeconds: how often bLog's line on the held item; 0 = every frame

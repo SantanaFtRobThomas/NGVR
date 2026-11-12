@@ -943,6 +943,7 @@ namespace ngvr::workshop
     void SetBrowseGripHeld(bool a_held) { g_browseGrip = a_held; }
     bool StickRotates() { return g_inMode && g_holding && GetSettings().workshopStickRotates && (!GetSettings().workshopStickBrowses || g_browseGrip); }
     bool GripMoveStick() { return g_inMode && g_holding && GetSettings().workshopGripMoveStick && !g_nudging && !Adjusting(); }
+    bool Holding() { return g_inMode && g_holding; }
 
     void SetMoveStick(float a_x, float a_y, bool a_up)
     {
@@ -1049,6 +1050,11 @@ namespace ngvr::workshop
             const auto* handle = RE::Workshop::GetPlacementItem();
             const auto held = handle ? handle->get() : RE::NiPointer<RE::TESObjectREFR>{};
             g_holding = g_inMode && held;
+            if (static bool s_said = false; GetSettings().workshopLog && g_holding.load() != s_said) {
+                s_said = g_holding;
+                if (s_said) REX::INFO("workshop: holding {} ({:08X}) to place", NameOf(held.get()), held->GetFormID());
+                else REX::INFO("workshop: nothing held to place");
+            }
             // bPushAlongGround's lift lasts while the one thing's held: put down, let go or another taken, the hand's line is the hand's.
             static const RE::TESObjectREFR* s_liftFor = nullptr;
             if (const auto* now = g_holding ? held.get() : nullptr; now != s_liftFor) {
