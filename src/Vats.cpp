@@ -36,6 +36,22 @@ namespace ngvr::vats
             }
             return g_ok;
         }
+
+        // [VATS] bShowHands: the game culls the first person's root while VATS is up (vat1: 'skeleton.nif' culled, WEAPON not); FO4VR
+        // keeps it drawn. Put back each frame after the game's update, before the eyes are drawn. The game shows it again as VATS goes.
+        void ShowHands(const Settings& a_s, const char* a_where)
+        {
+            if (!a_s.vatsShowHands) return;
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            auto* const root = player ? player->firstPerson3D.get() : nullptr;
+            if (!root || !root->GetAppCulled()) return;
+            root->SetAppCulled(false);
+            static int s_said = 0;
+            if (a_s.vatsLog && s_said < 20) {
+                ++s_said;
+                REX::INFO("vats: the first person's root was culled in VATS {}; drawn again", a_where);
+            }
+        }
     }
 
     void Update()
@@ -53,6 +69,7 @@ namespace ngvr::vats
             return;
         }
         s_wasOpen = true;
+        ShowHands(s, "after the camera's update");
         if (!s.vatsFire || !Known()) {
             g_fires = false;
             return;
@@ -103,6 +120,15 @@ namespace ngvr::vats
             g_letThrough = menu.get();
         }
         g_fires = true;
+    }
+
+    void BeforeEyes()
+    {
+        const auto& s = GetSettings();
+        if (!s.vatsShowHands) return;
+        static const RE::BSFixedString kVats{ "VATSMenu" };
+        auto* const ui = RE::UI::GetSingleton();
+        if (ui && ui->GetMenuOpen(kVats)) ShowHands(s, "before the eyes");
     }
 
     bool TriggerFires() { return g_fires.load(); }

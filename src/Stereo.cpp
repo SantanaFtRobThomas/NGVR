@@ -26,6 +26,7 @@
 #include "Menu.h"
 #include "Input.h"
 #include "Config.h"
+#include "Vats.h"
 #include "GameSpeed.h"
 #include "Debug.h"
 #include "Blit.h"
@@ -1996,6 +1997,7 @@ namespace ngvr
             g_stageEyeDraws = g_drawCalls;
             g_eyeIndex = 0;
             PixelTraceBegin(0);
+            vats::BeforeEyes();
             ApplyEye(0);
             KeepEyeCamera(0);
             if (useDlss) SetEyeJitter(0, eyeW, eyeH);

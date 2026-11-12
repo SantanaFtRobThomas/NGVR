@@ -12,4 +12,8 @@ namespace ngvr::vats
     // True while VATSMenu is up with fighting let through: the trigger's action then goes to the play controls as in play, not to the
     // pad, where VATS's map has it as Pick. Any thread.
     bool TriggerFires();
+
+    // [VATS] bShowHands: from the render, before the first eye is drawn. The game culls the first person's root later in the frame than
+    // Update runs (vsh1: never culled there, culled at Present), so it's drawn again here, where the eyes will draw it. Main thread.
+    void BeforeEyes();
 }
