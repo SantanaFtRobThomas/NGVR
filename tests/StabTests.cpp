@@ -58,6 +58,28 @@ namespace
         CHECK(Near(still.depth, 5) && Near(still.weapon.t, { 0, 0, 0 }) && Near(still.off, 0));
     }
 
+    void Slack()
+    {
+        // fStabPullUnits 8: pushed 5 further in, the blade holds at 10 when the hand comes back to where it went in (5 back off it),
+        // and only comes out with the hand 8 back from it.
+        Pin p = Stuck();
+        const Held in = HeldAt(p, At(0, 25, 0), At(0, 5, 0), 8);
+        CHECK(Near(in.depth, 10) && Near(in.blade, 10) && !Out(in, 25, 8));
+        Reach(p, in);
+        CHECK(Near(p.reached, 10));
+        const Held back = HeldAt(p, At(0, 25, 0), At(0, 0, 0), 8);
+        CHECK(Near(back.depth, 5) && Near(back.blade, 10) && Near(back.weapon.t, { 0, 5, 0 }) && Near(back.off, 5) && !Out(back, 25, 8));
+        Reach(p, back);
+        CHECK(Near(p.reached, 10));
+        const Held out = HeldAt(p, At(0, 25, 0), At(0, -3.5f, 0), 8);
+        CHECK(Near(out.depth, 1.5f) && PulledOut(out, 8) && Out(out, 25, 8));
+        // Without the slack the blade goes back with the hand, and out only past where it went in.
+        const Held none = HeldAt(p, At(0, 25, 0), At(0, -3.5f, 0));
+        CHECK(Near(none.blade, 1.5f) && Near(none.weapon.t, { 0, -3.5f, 0 }) && !Out(none, 25));
+        // A sideways pull still breaks it at a_break.
+        CHECK(Out(HeldAt(p, At(0, 25, 0), At(30, 5, 0), 8), 25, 8));
+    }
+
     void Turns()
     {
         // The node turned a quarter round z (its +y now the world's -x): the blade turns with it about the node.
@@ -77,6 +99,7 @@ int main()
     Thrusts();
     Pins();
     Holds();
+    Slack();
     Turns();
     std::printf("StabTests passed\n");
     return 0;

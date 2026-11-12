@@ -228,6 +228,7 @@ namespace ngvr
         float       stabConeDegrees = 35;         // fStabConeDegrees: a thrust is the tip moving within this of the blade's way
         float       stabDepth = 0.5f;             // fStabDepth: how deep it goes at most, a share of the blade's length
         float       stabBreakUnits = 20;          // fStabBreakUnits: the hand this far from the stuck hilt pulls the blade out
+        float       stabPullUnits = 0;            // fStabPullUnits: the blade holds as deep as it got until the hand's tip is this far back; 0 slides out
         bool        stabPush = false;             // bStabPush: a stab gives bSoftBody's push as a blow does
         float       stabReturnSeconds = 0.1f;     // fStabReturnSeconds: the blade back in the hand, once out, over this
         float       stabOutHapticStrength = 0.4f; // fStabOutHapticStrength: the pulse as it comes out (fHapticSeconds long); 0 none

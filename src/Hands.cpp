@@ -1909,17 +1909,21 @@ namespace ngvr::hands
                     if (s.meleeStopsAtWalls) free.t = m::Add(free.t, pushOut);
                     Xform freeWorld = free;
                     freeWorld.t = m::Add(m::Add(free.t, m::Vec3{ player->data.location.x, player->data.location.y, player->data.location.z }), ViewShift());
-                    const stab::Held h = stab::HeldAt(s_pin, ToXform(s_into->world), freeWorld);
-                    if (stab::Out(h, s.stabBreakUnits)) {
-                        why = h.depth < 0 ? "pulled back out" : std::format("the hand {:.1f} units from where it holds it", h.off);
+                    // [Melee] fStabPullUnits: with a slack, it holds as deep as it has got till the hand's pulled that far back.
+                    const stab::Held h = stab::HeldAt(s_pin, ToXform(s_into->world), freeWorld, s.stabPullUnits);
+                    if (stab::Out(h, s.stabBreakUnits, s.stabPullUnits)) {
+                        why = stab::PulledOut(h, s.stabPullUnits) ?
+                            std::format("pulled back out: the hand's tip {:.1f} units in, the blade's {:.1f}, the hand {:.1f} units off it", h.depth, h.blade, h.off) :
+                            std::format("the hand {:.1f} units from where it holds it (the hand's tip {:.1f} units in, the blade's {:.1f})", h.off, h.depth, h.blade);
                     } else {
+                        stab::Reach(s_pin, h);
                         s_stabDelta = bipod::DeltaOf(freeWorld, h.weapon);
                         holding = true;
                         static int s_said = 0;
                         if (s.meleeLog && ++s_said % 15 == 0) {
                             const m::Vec3 tip = Apply(h.weapon, s_pin.tip);
-                            REX::INFO("hands: the blade's {:.1f} units in '{}', its tip at ({:.1f} {:.1f} {:.1f}); the hand {:.1f} units from where it holds it", h.depth,
-                                s_into->name.c_str(), tip.x, tip.y, tip.z, h.off);
+                            REX::INFO("hands: the blade's {:.1f} units in '{}' (the hand's tip {:.1f}), its tip at ({:.1f} {:.1f} {:.1f}); the hand {:.1f} units from where it holds it",
+                                h.blade, s_into->name.c_str(), h.depth, tip.x, tip.y, tip.z, h.off);
                         }
                     }
                 }

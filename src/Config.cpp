@@ -324,6 +324,7 @@ namespace ngvr
             s.stabConeDegrees = std::clamp(r.getFloat("Melee", "fStabConeDegrees", s.stabConeDegrees), 0.0f, 90.0f);
             s.stabDepth = std::clamp(r.getFloat("Melee", "fStabDepth", s.stabDepth), 0.0f, 1.0f);
             s.stabBreakUnits = std::max(0.0f, r.getFloat("Melee", "fStabBreakUnits", s.stabBreakUnits));
+            s.stabPullUnits = std::max(0.0f, r.getFloat("Melee", "fStabPullUnits", s.stabPullUnits));
             s.stabPush = r.getBool("Melee", "bStabPush", s.stabPush);
             s.stabReturnSeconds = std::max(0.0f, r.getFloat("Melee", "fStabReturnSeconds", s.stabReturnSeconds));
             s.stabOutHapticStrength = std::clamp(r.getFloat("Melee", "fStabOutHapticStrength", s.stabOutHapticStrength), 0.0f, 1.0f);
