@@ -19,6 +19,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstring>
+#include <mutex>
 #include <vector>
 
 namespace ngvr::vats
@@ -261,6 +262,15 @@ namespace ngvr::vats
         REL::THook<MenuUpdate_t>* g_menuUpdate[2]{};
         SelectTarget_t* g_selectTarget = nullptr;
 
+        // The menu's thread is one of the UI's job threads, alongside the main thread's use of the actors' scene graphs; it doesn't
+        // walk them. It publishes the targets' form IDs in its order; the main thread, before the eyes, finds each one's place and
+        // the gun's muzzle and publishes those; the menu's thread picks from the copies (FromPlaced, VatsLogic.h).
+        std::mutex                 g_pickMutex;
+        std::vector<std::uint32_t> g_pickWanted;
+        std::vector<Placed>        g_pickPlaced;
+        math::Vec3                 g_pickMuzzle, g_pickAlong;
+        bool                       g_pickMuzzleOk = false;
+
         void GunPick(void* a_obj)
         {
             const auto& s = GetSettings();
@@ -276,6 +286,7 @@ namespace ngvr::vats
                 s_hold = {};
                 dt = 0;
             }
+            const bool first = dt == 0;
             const auto* const obj = static_cast<const std::uint8_t*>(a_obj);
             const auto read32 = [obj](std::size_t a_at) { std::uint32_t v; std::memcpy(&v, obj + a_at, 4); return v; };
             const auto readPtr = [obj](std::size_t a_at) { std::uintptr_t v; std::memcpy(&v, obj + a_at, 8); return v; };
@@ -283,32 +294,32 @@ namespace ngvr::vats
             const auto order = reinterpret_cast<const std::uint32_t*>(readPtr(0x238));
             const std::uint32_t refCount = read32(0x230), count = read32(0x248), selected = read32(0x1230);
             if (!refs || !order || count == 0 || count > 512) return;
-            math::Vec3 muzzle, along;
-            if (!hands::WorldMuzzle(muzzle, along)) return;
-            std::vector<Candidate> candidates(count);
-            std::vector<RE::TESObjectREFR*> who(count, nullptr);
+            std::vector<std::uint32_t> ids(count, 0);
             for (std::uint32_t i = 0; i < count; ++i) {
                 const std::uint32_t at = order[i * 2];
                 auto* const ref = at < refCount ? refs[at] : nullptr;
-                if (!ref) {
-                    candidates[i] = { math::Sub(muzzle, along), 0 };   // behind the gun: never picked
-                    continue;
-                }
-                who[i] = ref;
-                // Round its skeleton's COM, and no bigger than fGunPickRadius: an actor's 3D bound can reach far past it (vgp5: a raider's
-                // 168 to 231 units round a middle that wandered 150 units, so the gun on the other raider picked it too).
-                static const RE::BSFixedString kCom{ "COM" };
-                if (auto* const node = ref->Get3D()) {
-                    const auto* const com = node->GetObjectByName(kCom);
-                    const auto& c = com ? com->world.translate : node->worldBound.center;
-                    candidates[i] = { { c.x, c.y, c.z }, std::min(node->worldBound.fRadius, s.vatsGunPickRadius) };
-                } else
-                    candidates[i] = { { ref->data.location.x, ref->data.location.y, ref->data.location.z }, 0 };
+                ids[i] = ref ? ref->GetFormID() : 0;
+            }
+            math::Vec3 muzzle, along;
+            std::vector<Candidate> candidates;
+            {
+                std::scoped_lock l(g_pickMutex);
+                g_pickWanted = ids;
+                if (!g_pickMuzzleOk) return;
+                muzzle = g_pickMuzzle;
+                along = g_pickAlong;
+                candidates = FromPlaced(ids, g_pickPlaced, muzzle, along);
+            }
+            static bool s_told = false;
+            if (first) s_told = false;
+            if (!s_told && s.vatsLog) {
+                s_told = true;
+                REX::INFO("vats: gun pick: picking on thread {} from the places the main thread finds", REX::W32::GetCurrentThreadId());
             }
             const int best = Pick(muzzle, along, candidates, s.vatsGunPickDegrees);
             const int current = selected < count ? static_cast<int>(selected) : -1;
             const int pick = Settle(s_hold, best, current, dt, s.vatsGunPickDelay);
-            const auto id = [&](int a_i) { return a_i >= 0 && who[a_i] ? who[a_i]->GetFormID() : 0u; };
+            const auto id = [&](int a_i) { return a_i >= 0 ? ids[a_i] : 0u; };
             if (pick >= 0) {
                 g_selectTarget(a_obj, static_cast<std::uint32_t>(pick));
                 if (s.vatsLog)
@@ -333,6 +344,55 @@ namespace ngvr::vats
         {
             (*g_menuUpdate[1])(a_obj, a_seconds);
             GunPick(a_obj);
+        }
+
+        // The main thread's half, before the eyes each frame while VATS is up: each target the menu's thread last named, by its
+        // skeleton's COM, and no bigger than fGunPickRadius: an actor's 3D bound can reach far past it (vgp5: a raider's 168 to 231
+        // units round a middle that wandered 150 units, so the gun on the other raider picked it too). A reference with no 3D is at
+        // its place with no radius; one that's gone is left out (FromPlaced puts it behind the gun).
+        void PlaceTargets(const Settings& a_s, bool a_open)
+        {
+            if (!a_open) {
+                std::scoped_lock l(g_pickMutex);
+                g_pickWanted.clear();
+                g_pickPlaced.clear();
+                g_pickMuzzleOk = false;
+                return;
+            }
+            std::vector<std::uint32_t> wanted;
+            {
+                std::scoped_lock l(g_pickMutex);
+                wanted = g_pickWanted;
+            }
+            static const RE::BSFixedString kCom{ "COM" };
+            std::vector<Placed> placed;
+            placed.reserve(wanted.size());
+            for (const auto id : wanted) {
+                auto* const ref = id ? RE::TESForm::GetFormByID<RE::TESObjectREFR>(id) : nullptr;
+                if (!ref) continue;
+                if (auto* const node = ref->Get3D()) {
+                    const auto* const com = node->GetObjectByName(kCom);
+                    const auto& c = com ? com->world.translate : node->worldBound.center;
+                    placed.push_back({ id, { { c.x, c.y, c.z }, std::min(node->worldBound.fRadius, a_s.vatsGunPickRadius) } });
+                } else
+                    placed.push_back({ id, { { ref->data.location.x, ref->data.location.y, ref->data.location.z }, 0 } });
+            }
+            math::Vec3 muzzle, along;
+            const bool muzzleOk = hands::WorldMuzzle(muzzle, along);
+            static std::uint32_t s_said = 0;
+            const auto thread = static_cast<std::uint32_t>(REX::W32::GetCurrentThreadId());
+            if (a_s.vatsLog && !wanted.empty() && s_said != thread) {
+                s_said = thread;
+                REX::INFO("vats: gun pick: the targets' places found on thread {}: {} of {} named, the muzzle {}", thread, placed.size(), wanted.size(),
+                    muzzleOk ? "known" : "not known");
+            }
+            std::scoped_lock l(g_pickMutex);
+            g_pickPlaced = std::move(placed);
+            g_pickMuzzleOk = muzzleOk;
+            if (muzzleOk) {
+                g_pickMuzzle = muzzle;
+                g_pickAlong = along;
+            }
         }
 
         bool CallsTo(std::uint64_t a_id, std::ptrdiff_t a_at, std::uint64_t a_to, std::uint8_t a_op = 0xE8)
@@ -464,16 +524,18 @@ namespace ngvr::vats
     void BeforeEyes()
     {
         const auto& s = GetSettings();
-        if (!s.vatsShowHands && !s.vatsEndAtNoAP && !s.vatsLog) return;
+        if (!s.vatsShowHands && !s.vatsEndAtNoAP && !s.vatsLog && !s.vatsGunPick) return;
         static const RE::BSFixedString kVats{ "VATSMenu" };
         auto* const ui = RE::UI::GetSingleton();
         static bool s_wasOpen = false;
         static auto s_logged = std::chrono::steady_clock::time_point{};
         if (!ui || !ui->GetMenuOpen(kVats)) {
             if (s_wasOpen && s.vatsLog) ngvr::LogSteps("VATS gone");
+            if (s_wasOpen && s.vatsGunPick) PlaceTargets(s, false);
             s_wasOpen = false;
             return;
         }
+        if (s.vatsGunPick && g_selectTarget) PlaceTargets(s, true);
         if (s.vatsLog && (!s_wasOpen || std::chrono::steady_clock::now() - s_logged > std::chrono::seconds(1))) {
             ngvr::LogSteps(s_wasOpen ? "in VATS" : "VATS up");
             s_logged = std::chrono::steady_clock::now();

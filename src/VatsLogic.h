@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <vector>
 
 namespace ngvr::vats
@@ -49,6 +50,27 @@ namespace ngvr::vats
             }
         }
         return best;
+    }
+
+    // Across threads. The main thread finds each target's place (its skeleton's COM: a walk of its scene graph) and publishes it by
+    // form ID; the menu's thread, which has the targets in its own order, only looks the IDs up. The candidates for a_ids in their
+    // order: each one's published place, or, for an ID with none (0, or not published yet), a point behind the gun, never picked.
+    struct Placed
+    {
+        std::uint32_t id = 0;
+        Candidate     where;
+    };
+    inline std::vector<Candidate> FromPlaced(const std::vector<std::uint32_t>& a_ids, const std::vector<Placed>& a_placed, const math::Vec3& a_from,
+        const math::Vec3& a_along)
+    {
+        std::vector<Candidate> out;
+        out.reserve(a_ids.size());
+        const Candidate behind{ math::Sub(a_from, a_along), 0 };
+        for (const auto id : a_ids) {
+            const auto it = id ? std::ranges::find(a_placed, id, &Placed::id) : a_placed.end();
+            out.push_back(it != a_placed.end() ? it->where : behind);
+        }
+        return out;
     }
 
     // The change delay. Each look: a_best the target the gun picks now (-1 none), a_current the one selected. Returns the one to

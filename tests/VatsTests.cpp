@@ -36,6 +36,23 @@ int main()
         CHECK(Pick(from, ahead, stacked, 5) == 1);
     }
     {
+        // The menu's targets by ID against the places the main thread published: in the menu's order, and one with no place yet
+        // (published later, or ID 0) is behind the gun, never picked.
+        const float r = 300;
+        const std::vector<Placed> placed{ { 0xFF001031, { { r * 0.5f, r * 0.866f, 0 }, 40 } }, { 0xFF001030, { { 0, r, 0 }, 40 } } };
+        const auto c = FromPlaced({ 0xFF001030, 0xFF001031, 0xFF001032, 0 }, placed, from, ahead);
+        CHECK(c.size() == 4);
+        CHECK(Near(c[0].center.y, r) && Near(c[0].center.x, 0) && Near(c[0].radius, 40));
+        CHECK(Near(c[1].center.x, r * 0.5f));
+        CHECK(DegreesOff(from, ahead, c[2]) > 1000 && DegreesOff(from, ahead, c[3]) > 1000);
+        CHECK(Pick(from, ahead, c, 5) == 0);
+        CHECK(Pick(from, { 0.5f, 0.866f, 0 }, c, 5) == 1);
+        // Nothing published yet: nothing picked, whatever the gun is on.
+        const auto none = FromPlaced({ 0xFF001030, 0xFF001031 }, {}, from, ahead);
+        CHECK(Pick(from, ahead, none, 5) == -1 && Pick(from, { 0.5f, 0.866f, 0 }, none, 5) == -1);
+        CHECK(FromPlaced({}, placed, from, ahead).empty());
+    }
+    {
         // The change delay, 0.25 s in steps of 0.1 s.
         Hold h;
         CHECK(Settle(h, 0, 0, 0.1f, 0.25f) == -1);   // already selected
