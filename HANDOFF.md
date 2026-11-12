@@ -1616,6 +1616,98 @@ written unconditionally).
 - **Parked by the user:** 8 (1c, "good enough now"), 12, 16 (pull from the palm), the power armor exit controls. Unanswered: 22, 28,
   30.
 
+### The 2026-11-12 evening play test (the user's 16:53 and 17:21 sessions; `shots/work/s1112/user-171931/`, `user-172608/`)
+
+The user played 16:53 to 17:11 (closed the window) and 17:21 to 17:25, and pasted answers with F10s (`shots/f10/shot-20261112-16*`
+and `-17*`). Both sessions' logs and the 17:11:50 crash log were copied before the next start. Each item here is a setting, off in
+the repo; the user's INI has the ones marked on.
+
+- **Loading screens (item 8): copies of the panel inside itself.** `[Stereo] iBlackAfterPresents` now also clears the window's
+  picture after each black-eyes present, so the panel no longer carries the last one (9076086; lsx2 shows only the tip and laser
+  where lsc0 had nested copies).
+- **The last logs kept (`[Debug] iLogHistory`).** The user asked for a history as Addictol keeps. At each start NGVR.log becomes
+  NGVR.1.log and so on (1cad350; doc moved to the top of `[Debug]` in 89f6172). `tools/testrun.sh` deletes NGVR.log before a run,
+  so `shots/work/s1112/testrun-keeplog.sh` keeps it and waits for its inode to change: lsk1's NGVR.1.log has the md5 of the run
+  before. `withini.sh` copies the user's own logs into `shots/work/userlogs/` before a run, as before.
+- **Leaving power armor with the off hand (`[Input] bPowerArmorExitOffHand`).** The on hand's A left the armor and, with
+  `[Reload] sEject` on it, dropped the magazine. With the setting on, in the armor and in play (`actions::InPlay`, the gameplay
+  context on top at the last `Build`), the off hand's lower button is Activate, sent through the control mapped to it. A press keeps
+  the part it went down with until it's let go (pex1 lost it as the armor's flag cleared mid-hold; pex2 held Activate 0.99 s). In a
+  menu it's its own control: in the armor's Pip-Boy it switches the world map to the local map with the setting on (pmx3) as off
+  (pmx2). Note for the user: their INI has ReadyWeapon on that button, not nothing. a14d030.
+- **The harness can't stay out of the armor**, the game's own exit included: pex4 (the on hand's A held 1.5 s, the setting off) was
+  back in 1.7 s after letting go, the skeleton 126 bones then 144 within 75 ms, the player not moved. The user's real exit moved
+  them about 200 units. So an exit that sticks is the user's to see.
+- **The armor's Pip-Boy too small in its window (`[Pipboy] sPowerArmorCrop`).** The texture is 1752x1400 and the movie's viewport
+  (0 210) 1752x980, but the content fills only u 0.18 to 0.817 and v 0.175 to 0.823 of it (pmad1 flip04-pip). The crop shows only
+  that part on the panel and on the screen's frame, and maps the laser back through it. pcr1: the tabs and the HP/AP row now fill
+  the frame (about 1.54 times bigger). The MAP tab is then at the panel's top edge, and pcr1's aim (from a linear fit) went over it;
+  pcr2 aimed from a tangent fit of pcr0's two hits (v = 0.722 - 0.925 tan pitch): at v 0.056 the press opened the map and the still
+  click put the pin's foot under the laser's dot, as pcr0 (no crop) does; pcr3 at v 0.070 opened it and placed one too. 7d8fbcc.
+- **First person into and out of the armor (`[Camera] sFollowStates`).** Both ways are camera state 9: 8.4 s in and 3.4 s out in
+  the user's 16:54 log. `sFirstPersonStates` with furniture holds the view where the player stood (pfh1). `sFollowStates` holds it
+  and moves it by the body's Head bone as it moves, the heading held, for the walk in. In the harness the player stands still for
+  3 s and is then inside, so the head moved 5 units and the follow equals the hold (pfo1's log every 250 ms; pfo0, off, is the game's
+  third person). Built, not proven on a real walk in.
+- **The chest piece in the way (`[Body] sPowerArmorHideShapes`).** Pieces named there, at depth 1 under the third-person model,
+  hidden in the armor in first person. `_Body` takes PA_T60_Body and its decal: pad3's stills looking down show the frame and the
+  ground where pad2's show the chest plate. The pieces come a moment after the armor's skeleton, so the first look found none; the
+  log now says each change in what's found. pad4 logs "none named so" at the first look
+  and both pieces a second later. 243492f; on in the user's INI.
+- **The floating "helmet" (F10 165628): not found yet.** In the user's F10 it's a rusty armor forearm seen end on, at the top of the
+  view; their next F10 (165630) has the left hand as the bare frame and the right forearm armored. pau3 reproduces a dark piece
+  above the view looking up. `bDumpBody` now lists each skinned shape's bones (551103c): in the first-person tree every right-arm
+  slot is empty and the left arm's bones are near the first-person camera's origin. `[Body] sPowerArmorHideFirstPerson` hides
+  first-person pieces by name, down to three levels (uncommitted): with PA_T60_RArm_1st (pau4), PA_T60_LArm_1st (pau5) or all of
+  them and the frame (pau6) the piece stays, and so it does with the third-person arms hidden (pau7). No run has yet shown a
+  first-person piece hidden, so those don't clear them either. pau8 to pau10 (batch-38: no third-person body;
+  a still with the first-person arms in view, hidden and not) pending.
+- **XDI's list head-locked, cut off, no laser (`[UI] sInputMenus`).** The user's log: "panel: 'DialogueMenu' (flags 0x18840, input
+  context 0x22) takes no input, so it stays on the overlay with the HUD". Their `bPanelOnlyForInput=1` counts menus by their flags,
+  and the conversation has none (0x18840 is kOnStack, kAllowSaving, kCustomRendering, kAssignCursorToRenderer), so since 6c31d49 it
+  went on the HUD overlay. The earlier xdi1 and xdi2 had it on the panel with the laser. `sInputMenus` names menus counted as taking
+  input whatever their flags; `UiTests` has the logged flags. xdc0 (off) has the list on the overlay as the user
+  saw it; xdc1 (`sInputMenus=DialogueMenu`) has it on the panel, and the laser picks a line. e062d41.
+- **The console's pick: already working.** The user's log has the laser on Codsworth nine times (17:03:47 to 49, 'skeleton.nif',
+  0001CA7D) and their F10 170359 has the console's label "'' (0001ca7d)[EP]": `[Laser] bConsolePick`'s prid had picked him. A
+  setting tried the game's own pick instead, `Console::SetCurrentPickREFR` (CommonLibF4 ID 2248551, 0x141038820; its disassembly
+  stores the handle at 0x143312820, `Console::GetPickRef`, 2701395, and sets the movie's "currentSelection" from "'%s' (%08x)%s%s%s%s",
+  0x1425ac3e8 and 0x1425ac400). cpk7 (it) and cpk8 (prid) came out the same: the same label with no name, `setscale 3` then
+  `getscale` 3.00 on him in both, nothing lit in either still. So the label is the game's own and prid already did what a click
+  does. The setting was dropped; its code is in `shots/work/s1112/consolepick-asclick-panel.diff`.
+- **The console's sliver of flat world** at the top of its box (F10s 170022, 170042, 170359): not reproduced. cnx1 (prid 1CA7D, as
+  the user had) and cnx0 show the box with the eyes' world through it and no band.
+- **The workshop's placing beam over everything (`[Workshop] bPointerBeamDepth`): not hidden by the hand.** Drawn with the laser
+  sight's depth test (`sight::DepthInto`, `blit::DrawGlow`) instead of `DrawSolid`. wbd2 and wbd3 had the off hand out of view (a
+  fake hand's place is in the head's axes and the third number is back, so it was 42 degrees below the view, aiming ahead). wbd4
+  (on) and wbd5 (off), the off hand aiming 60 up in front of the beam's near end with `bFirstPersonInWorld=1`: the beam crosses
+  the hand in both eyes in both runs, only its colour different. Hiding by the world, what the user saw, isn't tried; nor why the
+  eyes differed. Uncommitted; `shots/work/s1112/beamdepth-uncommitted.diff` has its NudgeAxes and Sight parts.
+- **The minigun's drum (17:24 to 17:25).** Now logged: the drum is in the default hold (no `fallout4.esm|01f669` magpose entry),
+  and every try met the well 5 to 50 units off its line and turned 28 to 84 degrees, so it never seated; one at 8 degrees went in and
+  came back out. The hold that's wrong is the off hand's, the user says. Both want a magpose entry; nothing changed in code.
+- **Terminals: the text in the left eye only (F10 170654).** tc18 (2026-11-12, the test cell's wall terminal) has it too: the
+  monitor's text in the left eye's still, a blank screen in the right's. trm0 counts the draws in each eye's image-space pass
+  over 300 frames (`[Debug] bLogImagespace` with `bTraceStages`, which hooks the draws): with the terminal up the first interface
+  call makes 1 a frame in the left eye and about 8 in the right. trm1's bind trace (`bTraceUiBinds`, frame 3600) shows why: in
+  each eye's call the game binds slot 53 (1752x1400), then 52, the Pip-Boy's screen target (`[Pipboy] iScreenTarget`), and copies
+  53 into 52 with one draw. In the left eye's pass, NGVR's extra one and the first in the frame, nothing is drawn into 53; in the
+  right eye's the terminal's six draws are. So the left pass puts an empty screen in 52, the right eye's world shows that, and the
+  next frame's left eye shows the right pass's copy with the text. `[Stereo] sKeepScreenMenus` copies 52 aside before the left
+  eye's call and back after it while a listed menu is up. trm2 (on) and trm3 (off) pending.
+- **Six commits rebuilt so each compiles.** The staging of 739607b (`stage_file.py` edits on HEAD's text) put `PeekLogHistory` inside
+  `LoadSettings` in Config.cpp, a local function definition (C2601), and the five commits after it carried it on; the builds and runs
+  were from the working tree, where it was right, so the runs stand. `rewrite.py` made each again with only that function moved,
+  the rest of each tree, message, author and date the same: 739607b is 1cad350, bbc6239 89f6172, 11c5958 a14d030, c0d4b18 e062d41,
+  04795b9 d40acce, 012a805 7d8fbcc. The old head is `refs/backup/pre-peeklog-fix`. Each new commit's changed files were compiled
+  as committed (`/Zs`, the build's own flags, `chk.sh` in the job's tmp); from here each hand-staged commit is compiled so first.
+- **A value that won't read logged the default as the file's.** `config::Record` now keeps the file's text in `badText` for the
+  warning: an empty `iDumpFrame` had logged "iDumpFrame = '0' is not a int; using 0" (batch-34's lsk1). `ConfigTests` checks it.
+- **The 17:11:50 crash** is at shutdown, in `UI::PreShutdown_ForceCloseAllMenus`: PowerArmorHUDMenu's destructor releasing a
+  Scaleform value into freed memory. The game keeps that menu open after the armor (see the 12:50 section), and the user had been
+  in it at 16:54. NGVR's hand HUD holds that menu's movie only for a reading (`HandHud.cpp` `MenuMovie`), so it isn't traced to
+  NGVR; not reproduced (the harness quits by `qqq`, which crashes elsewhere, `GetMusicType`).
+
 ### HIGGS's pull time (`[Grab] bPullTimeByDistance`, off)
 
 The first of `docs/HIGGS.md`'s rows. A pull takes HIGGS's time for its distance, `fPullTimeA + fPullTimeB * e^(-fPullTimeC * metres)` (Hand::SetPulledDuration, constants 0.715619, -0.415619, 0.656256), instead of flying at `fPullMostUnitsPerSecond`: the top speed is the distance over that time, and an arc (`iPullMode=2`) is flown in it. Havok's metres are the distance, and the formula is in `src/HiggsLogic.h` (GPL-3.0-only, tested). With `bLog`, "grab: hand N pulls body B from D units, to take T s at up to S a second".
