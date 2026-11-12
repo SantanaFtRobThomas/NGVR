@@ -2501,6 +2501,18 @@ namespace ngvr
                         auto* fp = p->firstPerson3D.get();
                         auto* tp = p->Get3D(false);
                         if (auto* wc = RE::Main::WorldRootCamera()) REX::INFO("flipbook {}: world camera minus the player ({:.2f} {:.2f} {:.2f})", s_flip, wc->world.translate.x - p->data.location.x, wc->world.translate.y - p->data.location.y, wc->world.translate.z - p->data.location.z);
+                        {
+                            // The game's clock and VATS: the global time multiplier and its target, VATS's mode and slowdowns, the camera's
+                            // state and the player's action points.
+                            auto*       vats = RE::VATS::GetSingleton();
+                            auto*       avs = RE::ActorValue::GetSingleton();
+                            auto*       pcam = RE::PlayerCamera::GetSingleton();
+                            const float ap = avs && avs->actionPoints ? p->GetActorValue(*avs->actionPoints) : -1.0f;
+                            REX::INFO("flipbook {}: time x{:.3f} (target {:.3f}); VATS mode {} slowdown {:.3f} player {:.3f}, player update x{:.3f}; camera state {}; action points {:.2f}",
+                                s_flip, RE::BSTimer::QGlobalTimeMultiplier(), RE::BSTimer::QGlobalTimeMultiplierTarget(), vats ? static_cast<int>(vats->mode.underlying()) : -1,
+                                vats ? vats->magicTimeSlowdown : -1.0f, vats ? vats->playerMagicTimeSlowdown : -1.0f, vats ? vats->GetPlayerUpdateMult() : -1.0f,
+                                pcam && pcam->currentState ? static_cast<int>(pcam->currentState->id.get()) : -1, ap);
+                        }
                         if (fp && ds.dumpFirstPersonTree && s_flip == 0) {
                             LogTree(fp, 0);
                             if (auto* tree = RE::BSUtilities::GetFlattenedBoneTree(fp)) {
