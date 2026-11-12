@@ -87,6 +87,9 @@ namespace ngvr::workshop
 
         std::atomic<bool> g_inMode{ false };
         std::atomic<bool> g_holding{ false };   // something's held to place, as of the last Update
+        std::atomic<bool> g_taken{ false };     // really held, not only pointed at, as of the last Update (UpdateNudge)
+        std::atomic<bool> g_pointing{ false };  // the game's pick has something, as of the last Update
+        std::atomic<bool> g_menuWanted{ false };   // [Workshop] bTwoModes: Spawn's menu wanted; General as the mode starts
 
         // ---- The game's clock while building ([Workshop] fBuildTimescale) ----
         //
@@ -127,6 +130,7 @@ namespace ngvr::workshop
             {
                 auto* w = a_event.workshop.get();
                 g_inMode = a_event.start;
+                g_menuWanted = false;
                 REX::INFO("workshop: mode {} on {:08X}", a_event.start ? "started" : "ended", w ? w->GetFormID() : 0);
                 SetBuildTime(a_event.start, a_event.start ? "workshop mode" : "workshop mode ended");
                 std::scoped_lock l(g_workshopMutex);
@@ -710,11 +714,12 @@ namespace ngvr::workshop
         // path with no snap (0x140380bea).
         void WatchPointedAndSnap()
         {
-            if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 } || !g_inMode) return;
+            if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 } || !g_inMode) { g_pointing = false; return; }
             static std::uint32_t s_pointed = 0;
             static bool s_snapped = false;
             const auto* pointed = REL::Relocation<RE::ObjectRefHandle*>{ REL::ID{ 4797235 } }.get();
             const std::uint32_t now = *reinterpret_cast<const std::uint32_t*>(pointed);
+            g_pointing = now != 0;
             if (now != s_pointed) {
                 s_pointed = now;
                 if (now) {
@@ -751,6 +756,7 @@ namespace ngvr::workshop
             auto* data = RE::Workshop::GetCurrentPlacementItemData();
             const auto* handle = RE::Workshop::GetPlacementItem();
             const bool taken = g_inMode && g_placeStatus && *g_placeStatus != kNoEditItem && data && data->isSet && handle && data->placementItem == *handle;
+            g_taken = taken;
             const auto item = taken ? handle->get() : RE::NiPointer<RE::TESObjectREFR>{};
             // Placed already, so a thing selected from the world and not the build menu's new one: linked to its workshop by
             // WorkshopItemKeyword (Fallout4.esm 00054BA6), as the game links what it places. [Workshop] bNudgeNew takes new ones too.
@@ -935,15 +941,27 @@ namespace ngvr::workshop
     void OnLoadStarting()
     {
         g_inMode = false;   // a load lands outside workshop mode, whether or not the game says the mode ended
+        g_menuWanted = false;
         SetBuildTime(false, "a load");
     }
 
     static std::atomic<bool> g_browseGrip{ false };
-    bool StickBrowses() { return g_inMode && GetSettings().workshopStickBrowses; }
+    bool StickBrowses() { return g_inMode && GetSettings().workshopStickBrowses && !GetSettings().workshopTwoModes; }
     void SetBrowseGripHeld(bool a_held) { g_browseGrip = a_held; }
-    bool StickRotates() { return g_inMode && g_holding && GetSettings().workshopStickRotates && (!GetSettings().workshopStickBrowses || g_browseGrip); }
-    bool GripMoveStick() { return g_inMode && g_holding && GetSettings().workshopGripMoveStick && !g_nudging && !Adjusting(); }
+    bool StickRotates() { return g_inMode && g_holding && GetSettings().workshopStickRotates && !GetSettings().workshopTwoModes && (!GetSettings().workshopStickBrowses || g_browseGrip); }
+    bool GripMoveStick() { return g_inMode && g_holding && GetSettings().workshopGripMoveStick && !GetSettings().workshopTwoModes && !g_nudging && !Adjusting(); }
     bool Holding() { return g_inMode && g_holding; }
+    bool Taken() { return g_inMode && g_taken; }
+    bool Pointing() { return g_inMode && g_pointing; }
+    bool TwoModes() { return g_inMode && GetSettings().workshopTwoModes; }
+    TwoMode CurrentTwoMode() { return TwoModeOf(g_menuWanted, Taken()); }
+    ModeTap TapTwoMode()
+    {
+        const auto tap = TapTwoModes(g_menuWanted, Taken());
+        g_menuWanted = tap.menuWanted;
+        return tap;
+    }
+    bool HidesSpawnPieces() { return TwoModes() && CurrentTwoMode() != TwoMode::Spawn; }
 
     void SetMoveStick(float a_x, float a_y, bool a_up)
     {

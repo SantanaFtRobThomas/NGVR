@@ -1,5 +1,6 @@
 #pragma once
 #include "MathLogic.h"
+#include "WorkshopLogic.h"
 
 #include <string>
 #include <string_view>
@@ -33,6 +34,20 @@ namespace ngvr::workshop
     bool GripMoveStick();
     // Workshop mode is on and something's held to place (a new piece or one taken to move), as of the last Update; any thread.
     bool Holding();
+    // Something's really held to place, not only pointed at: the game's placement item is also set while a placed thing is pointed at
+    // (status NoEditItem, run wtr2), which Holding counts. As bNudge tells it (UpdateNudge), as of the last Update; any thread.
+    bool Taken();
+    // The game's pick has something (what its A would take up, its X scrap, its B store), as of the last Update; any thread.
+    bool Pointing();
+    // [Workshop] bTwoModes is on and workshop mode is; any thread.
+    bool TwoModes();
+    // With bTwoModes: the mode now, from whether the menu's wanted (reset to General as workshop mode starts or ends, and on a load) and
+    // whether something's taken (WorkshopLogic.h TwoModeOf). Any thread.
+    TwoMode CurrentTwoMode();
+    // The off hand's upper button tapped in bTwoModes (Input.cpp): the next mode is set, and whether the pad's B goes too is returned.
+    ModeTap TapTwoMode();
+    // A piece of the hand HUD with bInGeneralMode=0 isn't drawn now: bTwoModes is on and the mode isn't Spawn. Any thread.
+    bool HidesSpawnPieces();
     // What the stick asks of what's held this poll (Input.cpp): a_turn, -1 to 1, stick right as the right trigger turns it; a_push, up
     // is further off. Update turns it with the game's rotate when TurnsByStep, and pushes or pulls it with bStickPushPull.
     void SetStick(float a_turn, float a_push);

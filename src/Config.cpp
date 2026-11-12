@@ -4,6 +4,7 @@
 #include "WorkshopLogic.h"
 
 #include <cstdio>
+#include <tuple>
 
 namespace ngvr
 {
@@ -783,6 +784,7 @@ namespace ngvr
                 for (const auto& name2 : stringList(r.getString(section, "sAlwaysOn", def && (name == "Health" || name == "ActionPoints") ? (name == "Health" ? "LeftMeters_mc.HPMeter_mc" : "RightMeters_mc.ActionPointMeter_mc") : ""))) piece.alwaysOn.push_back(name2);
                 piece.pad = r.getFloat(section, "fPadUnits", -1.0f);
                 floatsInto(r.getString(section, "sRegion", "0,0,0,0"), piece.region, 4);
+                piece.inGeneralMode = r.getBool(section, "bInGeneralMode", !(name == "WorkshopRow" || name == "WorkshopItem"));
                 s.hudPieces.push_back(std::move(piece));
             }
             s.hudInEyes = r.getBool("UI", "bHudInEyes", s.hudInEyes);
@@ -834,6 +836,14 @@ namespace ngvr
             s.workshopOffGripRaises = r.getBool("Workshop", "bOffGripRaises", s.workshopOffGripRaises);
             s.workshopOffHandBack = r.getBool("Workshop", "bOffHandBack", s.workshopOffHandBack);
             s.workshopLeaveHoldSeconds = std::clamp(r.getFloat("Workshop", "fLeaveHoldSeconds", s.workshopLeaveHoldSeconds), 0.1f, 5.0f);
+            s.workshopTwoModes = r.getBool("Workshop", "bTwoModes", s.workshopTwoModes);
+            for (auto [key, out, fallback] : { std::tuple{ "sGeneralTapA", &s.workshopGeneralTapA, "scrap" }, std::tuple{ "sGeneralHoldA", &s.workshopGeneralHoldA, "store" } }) {
+                const auto name = r.getString("Workshop", key, fallback);
+                const auto action = workshop::PointedActionOf(name);
+                if (!action) REX::WARN("config: [Workshop] {}={} isn't scrap, store or none: {}", key, name, fallback);
+                *out = static_cast<int>(action.value_or(*workshop::PointedActionOf(fallback)));
+            }
+            s.workshopGeneralHoldSeconds = std::clamp(r.getFloat("Workshop", "fGeneralHoldSeconds", s.workshopGeneralHoldSeconds), 0.1f, 5.0f);
             s.workshopBuildTimescale = std::clamp(r.getFloat("Workshop", "fBuildTimescale", s.workshopBuildTimescale), 0.0f, 1000.0f);
             s.workshopMoveSpeed = std::clamp(r.getFloat("Workshop", "fMoveSpeed", s.workshopMoveSpeed), 0.0f, 10000.0f);
             s.workshopLogItemSeconds = std::max(r.getFloat("Workshop", "fLogItemSeconds", s.workshopLogItemSeconds), 0.0f);

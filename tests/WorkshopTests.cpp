@@ -194,6 +194,59 @@ int main()
         CHECK(std::fabs(std::atan2(capped.z, std::hypot(capped.x, capped.y)) - 1.4f) < 1e-5f);
         CHECK(LiftedLine(along, 0, 1.4f).z == along.z && LiftedLine({ 0, 0, -1 }, 0.3f, 1.4f).z == -1);
     }
+    {   // bTwoModes: the menu wanted is Spawn; something held without it is Carry; else General.
+        CHECK(TwoModeOf(true, false) == TwoMode::Spawn && TwoModeOf(true, true) == TwoMode::Spawn);
+        CHECK(TwoModeOf(false, true) == TwoMode::Carry && TwoModeOf(false, false) == TwoMode::General);
+        CHECK(TwoModeName(TwoMode::Carry) == "Carry");
+    }
+    {   // General: the pointing hand's trigger and A only with something pointed at; the sticks walk and turn; no menu.
+        auto r = TwoModeRouteOf(TwoMode::General, false, false, true);
+        CHECK(r.trigger == TriggerHand::Pointing && r.buttonA && !r.browse && !r.work && !r.menu);
+        r = TwoModeRouteOf(TwoMode::General, false, false, false);
+        CHECK(r.trigger == TriggerHand::None && !r.buttonA);
+        // Spawn: the off hand's stick browses, the pointing hand's works what's held, the off trigger places, the menu shows.
+        r = TwoModeRouteOf(TwoMode::Spawn, true, false, true);
+        CHECK(r.browse && r.work && r.trigger == TriggerHand::Off && !r.buttonA && r.menu);
+        r = TwoModeRouteOf(TwoMode::Spawn, false, false, false);
+        CHECK(r.browse && !r.work && r.trigger == TriggerHand::Off);   // nothing held: the pointing stick turns you
+        // A grip gives both sticks back; the trigger still places.
+        r = TwoModeRouteOf(TwoMode::Spawn, true, true, false);
+        CHECK(!r.browse && !r.work && r.trigger == TriggerHand::Off && r.menu);
+        // Carry: Spawn's controls, no menu and no browsing.
+        r = TwoModeRouteOf(TwoMode::Carry, true, false, true);
+        CHECK(!r.browse && r.work && r.trigger == TriggerHand::Off && !r.menu && !r.buttonA);
+    }
+    {   // The tap: General to Spawn; Spawn to General, letting go of what's held; Carry to General, putting it back.
+        auto t = TapTwoModes(false, false);
+        CHECK(t.menuWanted && !t.pressB);
+        t = TapTwoModes(true, true);
+        CHECK(!t.menuWanted && t.pressB);
+        t = TapTwoModes(true, false);
+        CHECK(!t.menuWanted && !t.pressB);
+        t = TapTwoModes(false, true);
+        CHECK(!t.menuWanted && t.pressB);
+    }
+    {   // A tap as it's let go before the hold; a hold once as it passes; with no hold, a tap as it goes down.
+        TapOrHold b;
+        CHECK(b.Step(true, 0.0, 0.5f) == 0 && b.Step(true, 0.3, 0.5f) == 0 && b.Step(false, 0.4, 0.5f) == 1);
+        CHECK(b.Step(true, 1.0, 0.5f) == 0 && b.Step(true, 1.5, 0.5f) == 2 && b.Step(true, 1.9, 0.5f) == 0 && b.Step(false, 2.0, 0.5f) == 0);
+        CHECK(b.Step(false, 2.1, 0.5f) == 0);
+        CHECK(b.Step(true, 3.0, 0) == 1 && b.Step(true, 3.5, 0) == 0 && b.Step(false, 3.6, 0) == 0);
+    }
+    {   // The pointed actions by name.
+        CHECK(PointedActionOf("Scrap") == PointedAction::Scrap && PointedActionOf(" store ") == PointedAction::Store);
+        CHECK(PointedActionOf("") == PointedAction::None && PointedActionOf("none") == PointedAction::None);
+        CHECK(!PointedActionOf("drop").has_value());
+        CHECK(PointedActionName(PointedAction::Store) == "store");
+    }
+    {   // A stick changes hands only near the middle; kept from both till then.
+        bool ours = false;
+        CHECK(!StickHandOver(ours, false, 0.9f, 0, 0.25f) && !ours);   // walking
+        CHECK(StickHandOver(ours, true, 0.9f, 0, 0.25f) && !ours);     // the menu wants it, the push still on: kept
+        CHECK(!StickHandOver(ours, true, 0.1f, 0.2f, 0.25f) && ours);  // back in the middle: the workshop's
+        CHECK(StickHandOver(ours, false, 0, -0.8f, 0.25f) && ours);    // a grip held mid-step: kept from walking
+        CHECK(!StickHandOver(ours, false, 0, 0, 0.25f) && !ours);
+    }
     std::printf("WorkshopTests passed\n");
     return 0;
 }

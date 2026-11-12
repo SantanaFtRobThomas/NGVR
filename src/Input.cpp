@@ -38,6 +38,7 @@ namespace ngvr
         GetCapsFn  g_getCapsOld = nullptr;
         std::uint32_t g_packet = 1;
         XINPUT_GAMEPAD g_lastPad{};
+        std::atomic<bool> g_stickTaken[2]{};   // [Workshop] bTwoModes: the workshop has this hand's stick, so StickWith leaves it out
         std::atomic<std::uint64_t> g_polls{ 0 };
         std::atomic<bool> g_hammerGunGrip{ false };   // input::HammerHasGunGrip
 
@@ -146,12 +147,28 @@ namespace ngvr
             // Adjusting a hold, or with NGVR's menu open, the game gets nothing: no pad, and no action either (a B press in the magazine's
             // learn mode is the gun's switch, and mustn't open the Pip-Boy).
             const bool blocked = hands::Adjusting();
-            // [Workshop] bTriggerAccepts: in workshop mode the pointing hand's trigger is the pad's A, the workshop's Accept.
-            const int acceptHand = s.workshopTriggerAccepts && workshop::InMode() ? (s.workshopPointerHand >= 0 ? s.workshopPointerHand : s.controlHand[0]) : -1;
+            const int pointing = s.workshopPointerHand >= 0 ? s.workshopPointerHand : s.controlHand[0];
+            // [Workshop] bTwoModes (WorkshopLogic.h): General and Spawn, and what each control does in the one it's in. Not with a game menu
+            // over the workshop (its first message box, Store's question): every control is as [Input] maps it there.
+            const bool two = workshop::TwoModes() && !panel::Up();
+            const int twoOff = 1 - pointing;
+            const bool gripBack = two && ((a_f.hand[0].buttons & kGrip) != 0 || (a_f.hand[1].buttons & kGrip) != 0);
+            const auto twoMode = two ? workshop::CurrentTwoMode() : workshop::TwoMode::General;
+            const auto route = two ? workshop::TwoModeRouteOf(twoMode, workshop::Taken(), gripBack, workshop::Pointing()) : workshop::TwoModeRoute{};
+            if (static bool s_said = false; gripBack != s_said) {
+                s_said = gripBack;
+                REX::INFO("input: workshop {}: a grip {}", workshop::TwoModeName(twoMode), gripBack ? "held: the sticks walk and turn" : "let go: the sticks are the mode's again, each once it's back near the middle");
+            }
+            if (static int s_said = -1; (two ? static_cast<int>(twoMode) : -1) != s_said) {
+                s_said = two ? static_cast<int>(twoMode) : -1;
+                if (two) REX::INFO("input: workshop mode in {} ([Workshop] bTwoModes)", workshop::TwoModeName(twoMode));
+            }
+            // [Workshop] bTriggerAccepts: in workshop mode the pointing hand's trigger is the pad's A, the workshop's Accept. Not with
+            // bTwoModes, whose triggers tap it (below).
+            const int acceptHand = s.workshopTriggerAccepts && workshop::InMode() && !two ? pointing : -1;
             // [Workshop] bGripMoveStick: with something held to place, the pointing hand's grip held gives the moving stick to what's held, as
             // FO4VR's grip and stick do (below), and the grip isn't the pad's then. A trigger pull begun while it does is a tap of A, so it
             // places at once and never starts the game's move mode.
-            const int pointing = s.workshopPointerHand >= 0 ? s.workshopPointerHand : s.controlHand[0];
             const bool gripWorks = workshop::GripMoveStick() && (a_f.hand[pointing].buttons & kGrip) != 0;
             static bool s_gripSaid = false;
             if (gripWorks != s_gripSaid) {
@@ -159,7 +176,7 @@ namespace ngvr
                 s_gripSaid = gripWorks;
             }
             // [Workshop] bOffHandBack: in workshop mode the off hand's upper face button is the workshop's (below), not its control's.
-            const bool offBack = s.workshopOffHandBack && workshop::InMode();
+            const bool offBack = (s.workshopOffHandBack || two) && workshop::InMode();
             // [Input] bPowerArmorExitOffHand: in power armor, in play, the off hand's lower face button is Activate, whose hold gets you out,
             // held through the control mapped to Activate (or the pad's A, if none is), and not its own control. In a menu it stays its own:
             // in the armor's Pip-Boy it's the map's world/local switch.
@@ -202,6 +219,8 @@ namespace ngvr
                 if (hand == s.gunHand && c.bit == kGrip && s_thumbGrip) held = false;   // [Reload] bHammerFlick: the hammer's
                 if (gripWorks && c.bit == kGrip && hand == pointing) held = false;   // [Workshop] bGripMoveStick's
                 if (offBack && c.bit == kB && hand == off) held = false;   // [Workshop] bOffHandBack's
+                if (two && (c.bit == kGrip || c.bit == kTrigger)) held = false;   // [Workshop] bTwoModes': the grips give the sticks back, the triggers tap A
+                if (two && c.bit == kA && hand == pointing) held = false;   // bTwoModes': General's scrap and store, below
                 if (offActivates && c.bit == kA && hand == off) held = false;   // [Input] bPowerArmorExitOffHand's: Activate's, below
                 if (i == activateSlot && offActivates) held = true;
                 const bool accepts = c.bit == kTrigger && hand == acceptHand;
@@ -238,9 +257,9 @@ namespace ngvr
                 raising = grip;
             }
             // analogue triggers, if the mapping says trigger -> trigger and it isn't sent as an action
-            if (PadFor(s.map[0], 0) == 0x20000 && !(s.sendActions && actions::Takes(0)) && s.controlHand[0] != acceptHand)
+            if (PadFor(s.map[0], 0) == 0x20000 && !(s.sendActions && actions::Takes(0)) && s.controlHand[0] != acceptHand && !two)
                 pad.bRightTrigger = swungNoTrigger || grab::OwnsTrigger(s.controlHand[0]) ? 0 : static_cast<std::uint8_t>(std::clamp(a_f.hand[s.controlHand[0]].trigger, 0.0f, 1.0f) * 255.0f);
-            if (PadFor(s.map[1], 1) == 0x10000 && !(s.sendActions && actions::Takes(1)) && s.controlHand[1] != acceptHand)
+            if (PadFor(s.map[1], 1) == 0x10000 && !(s.sendActions && actions::Takes(1)) && s.controlHand[1] != acceptHand && !two)
                 pad.bLeftTrigger = grab::OwnsTrigger(s.controlHand[1]) ? 0 : static_cast<std::uint8_t>(std::clamp(a_f.hand[s.controlHand[1]].trigger, 0.0f, 1.0f) * 255.0f);
             // On the panel, or on a terminal's monitor ([Terminal] bLaserOnMonitor), the laser's trigger is a click, not the pad's.
             if (const int laser = panel::ClickHand() >= 0 ? panel::ClickHand() : terminal::ClickHand(); laser >= 0) {
@@ -254,6 +273,42 @@ namespace ngvr
                 const auto now = std::chrono::steady_clock::now();
                 if (!blocked && workshop::TakePlace()) s_placeUntil = now + std::chrono::milliseconds(120);
                 if (!blocked && (now < s_placeUntil || now < s_tapUntil)) press(kBtnA);   // and bGripMoveStick's trigger
+            }
+            // [Workshop] bTwoModes: the trigger the mode gives the pad's A taps it for 0.12 s as it's pulled (Spawn's place, the off hand's;
+            // General's take up, the pointing hand's, only with something pointed at), so a slow pull never starts the game's move mode. In
+            // General the pointing hand's A is a tap or a hold, each as sGeneralTapA and sGeneralHoldA have it, only with something pointed
+            // at: scrap is the pad's X, store its B (the game asks before it stores, a box of its own: run wtr2).
+            {
+                static bool s_pulled[2]{};
+                static auto s_aUntil = std::chrono::steady_clock::time_point{}, s_bitUntil = std::chrono::steady_clock::time_point{};
+                static std::uint32_t s_bit = 0;
+                static workshop::TapOrHold s_a;
+                const auto now = std::chrono::steady_clock::now();
+                const int want = route.trigger == workshop::TriggerHand::Off ? twoOff : route.trigger == workshop::TriggerHand::Pointing ? pointing : -1;
+                for (int h = 0; h < 2; ++h) {
+                    const bool pulled = two && (a_f.hand[h].buttons & kTrigger) != 0;
+                    if (pulled && !s_pulled[h]) {
+                        if (h == want) s_aUntil = now + std::chrono::milliseconds(120);
+                        REX::INFO("input: workshop {}: the {} trigger {}", workshop::TwoModeName(twoMode), h == pointing ? "pointing hand's" : "off hand's",
+                            h == want ? "taps A" : twoMode == workshop::TwoMode::General && h == pointing ? "does nothing, nothing pointed at" : "does nothing in this mode");
+                    }
+                    s_pulled[h] = pulled;
+                }
+                const auto tapAction = static_cast<workshop::PointedAction>(s.workshopGeneralTapA), holdAction = static_cast<workshop::PointedAction>(s.workshopGeneralHoldA);
+                const float hold = holdAction == workshop::PointedAction::None ? 0.0f : s.workshopGeneralHoldSeconds;
+                const bool aDown = two && twoMode == workshop::TwoMode::General && (a_f.hand[pointing].buttons & kA) != 0;
+                if (const int got = s_a.Step(aDown, std::chrono::duration<double>(now.time_since_epoch()).count(), hold); got != 0) {
+                    const auto action = got == 1 ? tapAction : holdAction;
+                    const bool pointed = workshop::Pointing();
+                    REX::INFO("input: workshop General: the pointing hand's A {}: {}", got == 1 ? "tapped" : "held", !pointed ? std::string("nothing pointed at, so nothing")
+                        : action == workshop::PointedAction::None ? std::string("none, so nothing") : std::format("{}, the pad's {}", workshop::PointedActionName(action), action == workshop::PointedAction::Scrap ? "X" : "B"));
+                    if (pointed && action != workshop::PointedAction::None) {
+                        s_bit = action == workshop::PointedAction::Scrap ? kBtnX : kBtnB;
+                        s_bitUntil = now + std::chrono::milliseconds(120);
+                    }
+                }
+                if (!blocked && now < s_aUntil) press(kBtnA);
+                if (!blocked && now < s_bitUntil) press(s_bit);
             }
             // [Workshop] bOffHandBack: a tap of the off hand's upper button, let go before fLeaveHoldSeconds, is a tap of the pad's B while
             // something's held to place, the game's own way to put it back; nothing with nothing held. Held that long, it leaves workshop
@@ -269,7 +324,14 @@ namespace ngvr
                     REX::INFO("input: workshop mode: the off hand's upper button held {:.1f} s: leaving workshop mode ([Workshop] bOffHandBack)", s.workshopLeaveHoldSeconds);
                     if (auto* task = F4SE::GetTaskInterface()) task->AddTask([] { RE::Workshop::RequestExitWorkshop(false); });
                 }
-                if (!down && s_down && !s_left) {
+                if (!down && s_down && !s_left && two) {
+                    // [Workshop] bTwoModes: the tap goes between General and Spawn (WorkshopLogic.h TapTwoModes).
+                    const auto was = workshop::CurrentTwoMode();
+                    const auto tap = workshop::TapTwoMode();
+                    REX::INFO("input: workshop mode: the off hand's upper button tapped: {} to {}{}", workshop::TwoModeName(was), tap.menuWanted ? "Spawn" : "General",
+                        tap.pressB ? ", the pad's B putting back what's held" : "");
+                    if (tap.pressB) s_backUntil = now + std::chrono::milliseconds(120);
+                } else if (!down && s_down && !s_left) {
                     const bool holding = workshop::Holding();
                     REX::INFO("input: workshop mode: the off hand's upper button tapped: {}", holding ? "the pad's B, to put back what's held" : "nothing held, so nothing");
                     if (holding) s_backUntil = now + std::chrono::milliseconds(120);
@@ -300,6 +362,17 @@ namespace ngvr
             if (laserSticks != s_laserSticksSaid) {
                 REX::INFO("input: {}", laserSticks ? "the laser's hand has the stick that steps the menu (bHandStickSteps)" : "the sticks are back to sLeftStick and sRightStick");
                 s_laserSticksSaid = laserSticks;
+            }
+            // [Workshop] bTwoModes: a hand's stick the mode gives the workshop (Spawn's browse, the off hand's; the turn and push of what's
+            // taken, the pointing hand's) isn't the game's: StickWith leaves it out, so it neither walks nor turns, Camera.cpp's turns
+            // included. It goes over only once it's back near the middle (WorkshopLogic.h StickHandOver).
+            static bool s_twoOurs[2]{};
+            bool twoHas[2]{};
+            for (int h = 0; h < 2; ++h) {
+                const bool want = two && (h == twoOff ? route.browse : route.work);
+                const bool kept = workshop::StickHandOver(s_twoOurs[h], want, a_f.hand[h].stickX, a_f.hand[h].stickY, s.flickThreshold * 0.5f);
+                twoHas[h] = two && s_twoOurs[h] && !kept;
+                g_stickTaken[h] = two && (s_twoOurs[h] || kept);
             }
             const auto move = input::MenuStickWith(a_f, input::StickRole::Move);
             float moveX = AfterDeadzone(move.x), moveY = AfterDeadzone(move.y);
@@ -377,6 +450,28 @@ namespace ngvr
             } else {
                 workshop::SetBrowseGripHeld(false);
             }
+            // bTwoModes' Spawn: the off hand's stick is the menu's d-pad, as bStickBrowses has the turning stick: up into what's picked,
+            // down back out, across along the row; held while it is, so the game's repeat steps a long row.
+            {
+                static input::Flick s_up, s_side;
+                if (twoHas[twoOff] && route.browse && !paused) {
+                    input::StepFlick(s_up, a_f.hand[twoOff].stickX, a_f.hand[twoOff].stickY, s.flickThreshold);
+                    input::StepFlick(s_side, a_f.hand[twoOff].stickY, a_f.hand[twoOff].stickX, s.flickThreshold);
+                } else {
+                    s_up = {};
+                    s_side = {};
+                }
+                static int s_said = 0;
+                const int now = s_up.up ? 1 : s_up.down ? 2 : s_side.up ? 3 : s_side.down ? 4 : 0;
+                if (now != s_said) {
+                    if (now) REX::INFO("input: workshop Spawn: the off hand's stick presses the d-pad {}", now == 1 ? "up" : now == 2 ? "down" : now == 3 ? "right" : "left");
+                    s_said = now;
+                }
+                if (s_up.up) press(kDpadUp);
+                if (s_up.down) press(kDpadDown);
+                if (s_side.up) press(kDpadRight);
+                if (s_side.down) press(kDpadLeft);
+            }
             // [Input] bFlickScrollsLoot: while the HUD's quick container (the loot list of what's looked at) shows, a flick up or down is the
             // pad's d-pad up or down, which steps its list, instead of sTurnStickUp or sTurnStickDown. The UI thread looks, once a frame.
             static std::atomic<bool> s_loot{ false }, s_lootAsked{ false };
@@ -422,9 +517,12 @@ namespace ngvr
             // degrees a second, and the triggers are left alone. With bStickPushPull its y goes there too, to the game's push and pull, and
             // the longer axis wins.
             float workTurn = 0, workPush = 0;
-            if (workshop::StickRotates()) {
-                const float x = AfterDeadzone(turn.x) * (s.workshopStickRotatesReversed ? -1.0f : 1.0f);
-                const auto split = workshop::SplitStick(x, AfterDeadzone(turn.y), s.workshopStickPushPull);
+            // bTwoModes: the pointing hand's stick works what's taken as bStickRotates with bStickPushPull has the turning stick do.
+            const bool twoWorks = twoHas[pointing] && route.work;
+            if (workshop::StickRotates() || twoWorks) {
+                const auto stick = twoWorks ? input::Axes{ a_f.hand[pointing].stickX, a_f.hand[pointing].stickY } : input::Axes{ turn.x, turn.y };
+                const float x = AfterDeadzone(stick.x) * (s.workshopStickRotatesReversed ? -1.0f : 1.0f);
+                const auto split = workshop::SplitStick(x, AfterDeadzone(stick.y), s.workshopStickPushPull || twoWorks);
                 workPush = split.push;
                 if (workshop::TurnsByStep()) {
                     workTurn = split.turn;
@@ -468,6 +566,24 @@ namespace ngvr
                 if (s_held[h] & kTrigger) f.hand[h].trigger = 0;
             }
             s_wasMouse = mouse;
+            // [Workshop] bTwoModes: the buttons whose part it changes (the grips, the triggers, the pointing hand's A) held as it starts or
+            // stops (a game menu over the workshop, Store's question) stay up until they're let go: the A held to store mustn't answer Yes
+            // to the question it opens, nor the A that answers it scrap as the question goes.
+            {
+                static bool s_twoWas = false;
+                static std::uint32_t s_twoBack[2]{};
+                const bool two = workshop::TwoModes() && !panel::Up();
+                const int pointing = s.workshopPointerHand >= 0 ? s.workshopPointerHand : s.controlHand[0];
+                for (int h = 0; h < 2; ++h) {
+                    if (two != s_twoWas) s_twoBack[h] = f.hand[h].buttons & (kGrip | kTrigger | (h == pointing ? kA : 0u));
+                    s_twoBack[h] &= f.hand[h].buttons;
+                    f.hand[h].buttons &= ~s_twoBack[h];
+                    if (s_twoBack[h] & kTrigger) f.hand[h].trigger = 0;
+                }
+                if (two != s_twoWas && (s_twoBack[0] | s_twoBack[1]) != 0)
+                    REX::INFO("input: workshop mode's two modes {}: buttons held now kept up till let go (left {:#x}, right {:#x})", two ? "take over" : "step aside", s_twoBack[0], s_twoBack[1]);
+                s_twoWas = two;
+            }
             if (mouse) {   // the game's menus take the mouse only with no pad connected
                 for (int i = 0; i < actions::kSlots; ++i) actions::Hold(i, false);
                 return ERROR_DEVICE_NOT_CONNECTED_;
@@ -556,7 +672,7 @@ namespace ngvr
         const auto& s = GetSettings();
         Axes out;
         for (int h = 0; h < 2; ++h) {
-            if (s.stickRoleAt[h] != static_cast<int>(a_role)) continue;
+            if (s.stickRoleAt[h] != static_cast<int>(a_role) || g_stickTaken[h]) continue;   // [Workshop] bTwoModes' (the pad builder)
             out.x += a_f.hand[h].stickX;
             out.y += a_f.hand[h].stickY;
         }

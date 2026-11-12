@@ -1,4 +1,5 @@
 #include "HandHud.h"
+#include "Workshop.h"
 #include "Blit.h"
 #include "Config.h"
 #include "HandHudLogic.h"
@@ -513,6 +514,8 @@ namespace ngvr::handhud
             const auto& piece = s.hudPieces[i];
             auto& state = g_pieces[i];
             if (Empty(state.pixels) || piece.on == "hide" || piece.on == "overlay") { state.anchored = false; continue; }
+            // [Workshop] bTwoModes: a Spawn-only piece (bInGeneralMode=0) is still cut from the overlay in General, so it's gone from both.
+            if (!piece.inGeneralMode && workshop::HidesSpawnPieces()) continue;
             math::Vec3 framePos = headPos;
             math::Mat3 frameRot = headRot;
             bool there = true;

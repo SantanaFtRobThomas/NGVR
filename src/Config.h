@@ -576,6 +576,7 @@ namespace ngvr
             float alpha = 1;
             float pad = -1;                      // stage units; below 0: [HandHud] fPadUnits
             float region[4]{};                   // fractions of the screen, when no element is found
+            bool  inGeneralMode = true;          // [Workshop] bTwoModes: drawn in General (and Carry) too; 0: in Spawn only
         };
         std::vector<HudPiece> hudPieces;
         float       handHudTargetMove = 0.75f;   // [HandHud] metres the pick moves from a target piece's place before the piece follows it
@@ -631,6 +632,10 @@ namespace ngvr
         bool        workshopOffGripRaises = false;
         bool        workshopOffHandBack = false;   // [Workshop] bOffHandBack: the off hand's upper face button puts back what's held (a tap) or leaves (a hold)
         float       workshopLeaveHoldSeconds = 0.5f;   // [Workshop] fLeaveHoldSeconds: how long bOffHandBack's button is held to leave
+        bool        workshopTwoModes = false;   // [Workshop] bTwoModes: General and Spawn, the off hand's upper button between them (WorkshopLogic.h)
+        int         workshopGeneralTapA = 1;    // [Workshop] sGeneralTapA: a tap of the pointing hand's A in General, a PointedAction (1 scrap)
+        int         workshopGeneralHoldA = 2;   // [Workshop] sGeneralHoldA: the same held fGeneralHoldSeconds (2 store)
+        float       workshopGeneralHoldSeconds = 0.5f;   // [Workshop] fGeneralHoldSeconds
         float       workshopMoveSpeed = 0;
         float       workshopBuildTimescale = 0;   // [Workshop] fBuildTimescale: the game's clock while in workshop mode; 0 = as it is   // [Workshop] fMoveSpeed: the move mode's left stick, units a second at full; 0 = the game's own   // [Workshop] bOffGripRaises: in the game's move mode the other hand's grip is the pad's LB
         float       workshopLogItemSeconds = 0.5f;   // [Workshop] fLogItemSeconds: how often bLog's line on the held item; 0 = every frame

@@ -367,4 +367,111 @@ namespace ngvr::workshop
         const float want = std::asin(std::clamp((a_height - a_margin) / a_hold, -1.0f, 1.0f));
         return a_pitchDown > want ? a_pitchDown - want : 0;
     }
+
+    // ---- [Workshop] bTwoModes ----
+    //
+    // Two ways to be in workshop mode (the user's design, 2026-11-12). General: you walk and turn as in play, the laser shows what the
+    // pointing hand meets, that hand's trigger takes it up to move (the game's Select, the pad's A) and its A scraps or stores it. Spawn:
+    // the build menu on the hands, the off hand's stick steps it (the pad's d-pad), what's held follows the pointing hand, whose stick turns
+    // it (across) and pushes it off or brings it near (up and down), and the off hand's trigger places it (the pad's A). A grip held on
+    // either hand gives the sticks back to walking and turning while it is. NGVR keeps only whether the menu's wanted; something held with
+    // the menu not wanted (taken up in General) has Spawn's controls without the menu: Carry. It ends as what's held is put down.
+    enum class TwoMode { General, Spawn, Carry };
+    inline TwoMode TwoModeOf(bool a_menuWanted, bool a_holding)
+    {
+        return a_menuWanted ? TwoMode::Spawn : a_holding ? TwoMode::Carry : TwoMode::General;
+    }
+    inline std::string_view TwoModeName(TwoMode a_mode)
+    {
+        return a_mode == TwoMode::Spawn ? "Spawn" : a_mode == TwoMode::Carry ? "Carry" : "General";
+    }
+
+    // Whose trigger is the pad's A, tapped as it's pulled.
+    enum class TriggerHand { None, Off, Pointing };
+
+    // What each control does in a mode. a_holding: the game holds something to place. a_gripBack: a grip's held. a_pointing: the game's
+    // pick has something (what A would take up, and what scrap or store would act on); with nothing there the pad's A would build the
+    // menu's item instead, so General's trigger and A do nothing then.
+    struct TwoModeRoute
+    {
+        bool        browse = false;     // the off hand's stick steps the menu
+        bool        work = false;       // the pointing hand's stick turns and pushes what's held
+        TriggerHand trigger = TriggerHand::None;
+        bool        buttonA = false;    // the pointing hand's A scraps or stores what's pointed at
+        bool        menu = false;       // the build menu's pieces on the hands
+    };
+    inline TwoModeRoute TwoModeRouteOf(TwoMode a_mode, bool a_holding, bool a_gripBack, bool a_pointing)
+    {
+        TwoModeRoute r;
+        if (a_mode == TwoMode::General) {
+            r.trigger = a_pointing ? TriggerHand::Pointing : TriggerHand::None;
+            r.buttonA = a_pointing;
+            return r;
+        }
+        r.menu = a_mode == TwoMode::Spawn;
+        r.trigger = TriggerHand::Off;
+        r.browse = r.menu && !a_gripBack;
+        r.work = a_holding && !a_gripBack;
+        return r;
+    }
+
+    // The off hand's upper button tapped: Spawn goes to General, letting go of a new piece held (the game's B); Carry goes to General, what
+    // was taken up going back where it was (the game's B again); General goes to Spawn.
+    struct ModeTap
+    {
+        bool menuWanted = false;
+        bool pressB = false;
+    };
+    inline ModeTap TapTwoModes(bool a_menuWanted, bool a_holding)
+    {
+        if (a_menuWanted || a_holding) return { false, a_holding };
+        return { true, false };
+    }
+
+    // A button's press told apart: let go before a_hold seconds it's a tap (1, as it's let go), held that long a hold (2, once, as it
+    // passes). a_hold 0 or less: every press is a tap, as it goes down.
+    struct TapOrHold
+    {
+        bool   down = false, done = false;
+        double since = 0;
+        int Step(bool a_down, double a_t, float a_hold)
+        {
+            int out = 0;
+            if (a_down && !down) {
+                since = a_t;
+                done = false;
+                if (a_hold <= 0) { done = true; out = 1; }
+            }
+            if (a_down && !done && a_t - since >= a_hold) { done = true; out = 2; }
+            if (!a_down && down && !done) out = 1;
+            down = a_down;
+            return out;
+        }
+    };
+
+    // [Workshop] sGeneralTapA and sGeneralHoldA: what the pointing hand's A does to what's pointed at in General, by name, any case.
+    enum class PointedAction { None, Scrap, Store };
+    inline std::optional<PointedAction> PointedActionOf(std::string_view a_name)
+    {
+        std::string n;
+        for (const char c : a_name)
+            if (c != ' ' && c != '\t') n += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (n.empty() || n == "none") return PointedAction::None;
+        if (n == "scrap") return PointedAction::Scrap;
+        if (n == "store") return PointedAction::Store;
+        return std::nullopt;
+    }
+    inline std::string_view PointedActionName(PointedAction a_action)
+    {
+        return a_action == PointedAction::Scrap ? "scrap" : a_action == PointedAction::Store ? "store" : "none";
+    }
+
+    // A stick goes over to what the mode wants of it only once it's near the middle, so a push begun for one thing (walking) never does the
+    // next (stepping the menu) as a grip's let go or the mode changes. a_ours: the workshop has it. Returns true while it's kept from both,
+    // till it's back.
+    inline bool StickHandOver(bool& a_ours, bool a_want, float a_x, float a_y, float a_release)
+    {
+        if (a_ours != a_want && std::fabs(a_x) <= a_release && std::fabs(a_y) <= a_release) a_ours = a_want;
+        return a_ours != a_want;
+    }
 }
