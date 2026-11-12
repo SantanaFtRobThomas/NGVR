@@ -1935,6 +1935,38 @@ All on the fake headset (1307 x 1307 an eye) with the user's INI. The timing lin
 
 Vault 118's deepest rooms cost about 1.6 times Vault 81 on this machine, all of it the world's draw; no frame went past 8.5 ms (117 fps). A real headset draws more pixels, so the margin there is smaller; not measured on the headset. No Automatron-specific NGVR code was needed: the workbench is a menu like the others. In the lair and outside, nothing was seen see-through; the user's F4VR memory of a mostly transparent map isn't reproduced here. Not checked: the lair's other rooms, Nuka-World's other parks, the headset.
 
+### Menus drawn in turns (`[UI] bMenuTurns`, off in the repo, f604f3a)
+
+The user, 2026-11-13, of the Automatron workbench (`dlr2` to `dlr7`): "the instruction text is cut off". The tutorial box at the top left showed its first words and then the sky.
+
+**Why.** The game draws each menu in a turn of its own through the menus' layer (render target 18, 1304 x 736), read from `[Debug] bTraceUiBinds` and the layer dumped at each bind (`dlt2`). A turn binds 18 with its depth, clears the menu's rectangles with an overwrite pass (blend off, 6 vertices a rectangle), lets Scaleform draw, copies 18 into 17, blurs it (326 x 326), binds 18 again without depth for the glow, and draws the result to the back buffer. The next menu's turn clears its own rectangles the same way, and where they overlap an earlier menu's box that box is gone from 18. The flat game never notices, as each turn has gone to the back buffer already. The panel reads 18 once, at Present, so it gets only what the last turn left. The workbench's menu and its tutorial box are two turns, and the robot's rectangle covers part of the box. Whether it cuts is decided once a run: the stills within a run all agree. The left eye's turns draw nothing (alpha 0 in each), so only the right eye's carry the menus.
+
+**The fix.** With `bMenuTurns=1` (needs `bFreshLayers=1`), the `OMSetRenderTargets` hook watches binds of 18. A bind without depth marks a turn's end; the next bind with depth starts a new turn, so 18 is first laid over a kept copy (`blit::DrawPremultipliedOver`: the layer's colour already carries its alpha, and the HUD's glow is colour with alpha 0, which a straight-alpha merge lost in `mtv1`) and cleared. At Present, before the panel or `CarryUiLayers` reads 18, the last turn goes over the copy and the copy goes back into 18. "stereo: [UI] bMenuTurns: 2 menu turns kept this frame" in the log.
+
+| Run | Setting | What | Box | Measured or inferred |
+|---|---|---|---|---|
+| `dlr4`, `dlr5`, `dlt0`, `dlt2`, `dlc0`, `dlc1`, `mtr6`, `mtr7` | off | the workbench by `ngvr.pickup`, A on it | cut after "In order" | measured |
+| `dlr6`, `mtr0`, `mtr8` | off | the same | whole | measured |
+| `mtr1`, `mtr3`, `mtr4`, `mtr5` | on | the same | whole | measured |
+| `mtr2`, `mtr9` | on, the hand HUD on | the same | whole | measured |
+| `mtv0`, `mtv2` | off, on | the HUD alone, no menu | the same within 1 of 255 in colour and alpha | measured |
+| `mtc2` | on | a container (Sturges's inventory) | both lists, the pistol and the bar shown | measured |
+
+Cost: one full-layer draw and one clear a turn after the first, and one copy at Present. Not measured on the headset. Not checked: the Pip-Boy, the pause menu, barter, dialogue with it on.
+
+In the user's INI since 2026-11-13: `bMenuTurns=1`.
+
+### An item target left from an earlier menu (`[UI] bInspectLayerWhenDrawn`, off in the repo, e691ace)
+
+With `sInspectLayerMenus=...,ContainerMenu:45,BarterMenu:45` (9318341) the container's and barter's item comes whole from render target 45. The game draws into it only while a menu shows an item, and what it drew last stays there: an empty barter opened after a container showed the container's pistol (`cmda`). The menu's renderer state didn't tell the two apart: the empty barter logged its renderer enabled with no item (`cmdd`). With `bInspectLayerWhenDrawn=1` the `OMSetRenderTargets` hook notes the Present at which each item target was last bound as a target, and a target goes over only if that was this frame or the one before.
+
+| Run | What | Result | Measured or inferred |
+|---|---|---|---|
+| `mtd2` | Sturges's container, the pistol selected | "ContainerMenu's render target 45: drawn, goes over" from the first frame drawn, and stays; the pistol on the panel | measured |
+| `mtd1` | the container shut, then `cf "Actor.ShowBarterMenu"` on Sturges with nothing to sell | "BarterMenu's render target 45: not drawn, left out"; no pistol | measured |
+
+Not checked: a vendor's barter with items, the weapons bench (ExamineMenu, target 25) with it on. In the user's INI since 2026-11-13: `bInspectLayerWhenDrawn=1`.
+
 ### MCM tab in NGVR's settings menu (`Mcm.cpp`, `McmLogic.h`, `Menu.cpp`, `[Menu] bMcm`)
 
 The user, 2026-11-13: "Add an mcm-compatible reader to the config menu (hold both sticks menu) which reads mcm config and allows the user to config from that same menu in a new tab".
