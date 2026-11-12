@@ -222,7 +222,8 @@ namespace ngvr::throwing
             bool                keepSpeed = false;
             m::Vec3             lastSet;    // the velocity set last frame
             std::chrono::steady_clock::time_point lastAt{};
-            float               worldSeconds = 0;   // its flight in the game's time, which VATS slows to x0.04
+            m::Vec3             lastAt3D;   // where it was last frame, world units
+            float               flown = 0;  // its flight's seconds, by how far it went (VATS holds it still: vke5)
         };
         constexpr float kGravity = 9.81f * m::kUnitsPerMetre;   // Havok's, units a second squared (thr4's flight fits 9.3 to 10)
         Flight g_flight;
@@ -241,6 +242,8 @@ namespace ngvr::throwing
                 return;
             }
             auto* const p = static_cast<RE::Projectile*>(object);
+            m::Vec3 at{ p->data.location.x, p->data.location.y, p->data.location.z };
+            if (auto* const node = p->Get3D()) at = { node->world.translate.x, node->world.translate.y, node->world.translate.z };
             m::Vec3 body;
             const bool hasBody = grab::BodyVelocity(p, body);
             const auto now = std::chrono::steady_clock::now();
@@ -252,17 +255,20 @@ namespace ngvr::throwing
                 g_flight.keepSpeed = set && GetSettings().throwKeepSpeed;
                 g_flight.lastSet = g_flight.velocity;
                 g_flight.lastAt = now;
+                g_flight.lastAt3D = at;
             } else if (g_flight.keepSpeed && hasBody) {
                 // Free flight since last frame: what was set, less the drag, plus gravity. Anything else is a hit, and from there it's
                 // the game's.
-                // Gravity by the game's clock, not the real one: thrown in VATS, the world's at x0.04 (vke3: added by the real second, the
-                // body was falling at 887 u/s 1.5 s into VATS, not having moved).
+                // Gravity for the time it flew, by how far it went along what was set, not by a clock. While VATSMenu is up the body is
+                // held still though the game's clock runs at x0.04 (vke5: 0.00 m in 10 s of VATS). By the real second it was falling at
+                // 887 u/s 1.5 s into VATS (vke3); by the game's clock at 144 u/s after 10 s, and it landed 2.1 m out where thr14's went 3.9.
                 const float dt = std::chrono::duration<float>(now - g_flight.lastAt).count();
-                const float worldDt = dt * RE::BSTimer::QGlobalTimeMultiplier();
-                g_flight.worldSeconds += worldDt;
-                const m::Vec3 ballistic = m::Add(g_flight.lastSet, { 0, 0, -kGravity * worldDt });
+                const float speed2 = m::Dot(g_flight.lastSet, g_flight.lastSet);
+                const float flew = speed2 > 1 ? std::clamp(m::Dot(m::Sub(at, g_flight.lastAt3D), g_flight.lastSet) / speed2, 0.0f, 2 * dt) : dt;
+                g_flight.flown += flew;
+                const m::Vec3 ballistic = m::Add(g_flight.lastSet, { 0, 0, -kGravity * flew });
                 const float off = m::Length(m::Sub(body, ballistic));
-                if (dt <= 0 || dt > 0.25f || g_flight.worldSeconds > 5 || off > 0.25f * m::Length(g_flight.lastSet) + 50) {
+                if (dt <= 0 || dt > 0.25f || g_flight.flown > 5 || off > 0.25f * m::Length(g_flight.lastSet) + 50) {
                     g_flight.keepSpeed = false;
                     if (GetSettings().throwLog)
                         REX::INFO("throw: {:.2f} s out the body's ({:.0f} {:.0f} {:.0f}) is {:.0f} u/s off its flight: it hit something, the game's from here", seconds, body.x, body.y,
@@ -271,6 +277,7 @@ namespace ngvr::throwing
                     grab::SetBodyVelocity(p, ballistic);
                     g_flight.lastSet = ballistic;
                     g_flight.lastAt = now;
+                    g_flight.lastAt3D = at;
                 }
             }
             if (g_flight.cookPending && std::isfinite(p->explosionTimer) && p->explosionTimer > 0 && p->explosionTimer < 1000) {
@@ -281,8 +288,6 @@ namespace ngvr::throwing
             }
             if (g_flight.next >= kFlightSamples || seconds < kAt[g_flight.next]) return;
             ++g_flight.next;
-            m::Vec3 at{ p->data.location.x, p->data.location.y, p->data.location.z };
-            if (auto* const node = p->Get3D()) at = { node->world.translate.x, node->world.translate.y, node->world.translate.z };
             const m::Vec3 moved = m::Sub(at, g_flight.from);
             REX::INFO("throw: flight {:.2f} s out: {:.2f} m along the ground, {:+.2f} m up; body {}; velocity ({:.0f} {:.0f} {:.0f}) {:.0f} u/s against {:.0f} asked, speed x{:.2f}, fuse {:.2f} s",
                 seconds, std::sqrt(moved.x * moved.x + moved.y * moved.y) / m::kUnitsPerMetre, moved.z / m::kUnitsPerMetre,
