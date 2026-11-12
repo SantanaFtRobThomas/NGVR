@@ -175,11 +175,16 @@ namespace ngvr::body
         // Objects under a_root, down to a_most levels, whose names have one of a_words: hidden while a_hide, and shown again after, only
         // those this hid. Looked at once a second, since an armor's pieces come a moment after its skeleton (pad3: none at the first
         // look, the chest hidden by the next); a change in what's found is logged.
+        // What this hid is kept by address, never read through (a load frees the model, as ShowHeadParts says), and shown again only if
+        // it's found again then: one the game had hidden itself stays hidden, and so does one on a model of before. The first look waits
+        // a second after getting in: the flag comes before the armor's skeleton (0.1 s in pau20), and a look then hid a ScreenGlowEffect01
+        // on the body you walked in with (pau19), likely its Pip-Boy's, a body the game brings back when you get out.
         struct HiddenByName
         {
             bool                                  hidden = false;
             std::chrono::steady_clock::time_point next{};
             std::string                           named;
+            std::vector<const void*>              ours;
         };
         void FindNamed(RE::NiAVObject* a_node, const std::vector<std::string>& a_words, int a_depth, int a_most, std::vector<RE::NiAVObject*>& a_out)
         {
@@ -199,15 +204,23 @@ namespace ngvr::body
             const bool changed = a_hide != a_state.hidden;
             a_state.hidden = a_hide;
             a_state.next = now + std::chrono::seconds(1);
+            if (changed && a_hide) return;   // the first look in a second, on the armor's skeleton
             std::vector<RE::NiAVObject*> found;
             FindNamed(a_root, a_words, 1, a_most, found);
             std::string named;
             for (auto* object : found) {
+                const bool ours = std::ranges::find(a_state.ours, static_cast<const void*>(object)) != a_state.ours.end();
+                if (a_hide) {
+                    if (!ours && object->GetAppCulled()) continue;   // the game's
+                    if (!ours) a_state.ours.push_back(object);
+                } else if (!ours) continue;
                 Show(object, !a_hide);
                 named += std::format(" '{}'", object->name.c_str());
             }
-            if (changed || named != a_state.named)
-                REX::INFO("body: {} ([Body] {}):{}", a_hide ? "in power armor, its pieces hidden" : "the armor's pieces shown again", a_key, named.empty() ? std::string(" none named so") : named);
+            if (!a_hide) a_state.ours.clear();
+            named.insert(0, a_hide ? "h" : "s");   // logged again when the list or the way changes (pau21's back-in hid the same five, unlogged)
+            if (named != a_state.named)
+                REX::INFO("body: {} ([Body] {}):{}", a_hide ? "in power armor, its pieces hidden" : "the armor's pieces shown again", a_key, named.size() == 1 ? std::string(" none named so") : named.substr(1));
             a_state.named = named;
         }
 
