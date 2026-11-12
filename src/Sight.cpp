@@ -49,15 +49,7 @@ namespace ngvr::sight
             const math::Vec3& a_eyePos, const math::Vec3& a_headPos, const math::Mat3& a_headRot, const EyeInfo& a_info, const EyeDepth& a_depth)
         {
             const auto& s = GetSettings();
-            const auto withDepth = [&](blit::GlowLook& a_look) {
-                if (!s.sightDepthTest || !a_depth.srv) return;
-                a_look.depth = a_depth.srv;
-                a_look.p22 = a_depth.p22;
-                a_look.p32 = a_depth.p32;
-                a_look.firstTop = a_depth.firstInWorld ? 0.0f : kFirstPersonTop;
-                a_look.firstNear = kFirstPersonNear;
-                a_look.unitsPerMetre = math::kUnitsPerMetre * s.worldScale;
-            };
+            const auto withDepth = [&](blit::GlowLook& a_look) { if (s.sightDepthTest) DepthInto(a_look, a_depth); };
             float clip[4][4];
             if (a_beam) {
                 sight::Strip strip;
@@ -114,6 +106,17 @@ namespace ngvr::sight
             g_marked[i] = a_any[i];
             g_markAt[i] = a_at[i];
         }
+    }
+
+    void DepthInto(blit::GlowLook& a_look, const EyeDepth& a_depth)
+    {
+        if (!a_depth.srv) return;
+        a_look.depth = a_depth.srv;
+        a_look.p22 = a_depth.p22;
+        a_look.p32 = a_depth.p32;
+        a_look.firstTop = a_depth.firstInWorld ? 0.0f : kFirstPersonTop;
+        a_look.firstNear = kFirstPersonNear;
+        a_look.unitsPerMetre = math::kUnitsPerMetre * GetSettings().worldScale;
     }
 
     void Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame, const EyeDepth& a_depth)

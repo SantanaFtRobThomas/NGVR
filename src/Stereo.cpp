@@ -36,6 +36,7 @@
 #include "MathLogic.h"
 #include "UiLogic.h"
 #include "RenderTargets.h"
+#include "Workshop.h"
 
 #include <d3d11.h>
 #include <dxgi.h>
@@ -561,6 +562,58 @@ namespace ngvr
             return out;
         }
 
+        // [Workshop] bPointerBeamDepth: each eye's depth as its world left it. In workshop mode the game clears the main depth after the
+        // world and before image space (wpt2: kMain held the ground's depth to the world's end, then the next draw found 1.0 and stencil
+        // 0, and DLSS and the depth dump read 1.0 everywhere), so the placing beam reads this copy instead.
+        ID3D11Texture2D* g_keptDepth[2]{};
+        ID3D11ShaderResourceView* g_keptDepthSrv[2]{};
+        bool g_keptDepthNow[2]{};
+        bool g_keptDepthFailed = false;
+        ID3D11Texture2D* MainDepthTexture();
+        void KeepEyeDepth(int a_eye)
+        {
+            g_keptDepthNow[a_eye] = false;
+            auto* const main = MainDepthTexture();
+            if (!main || g_keptDepthFailed) return;
+            D3D11_TEXTURE2D_DESC d{};
+            main->GetDesc(&d);
+            if (d.Format != DXGI_FORMAT_R24G8_TYPELESS || d.SampleDesc.Count != 1 || d.ArraySize != 1 || d.MipLevels != 1) return;
+            if (g_keptDepth[a_eye]) {
+                D3D11_TEXTURE2D_DESC c{};
+                g_keptDepth[a_eye]->GetDesc(&c);
+                if (c.Width != d.Width || c.Height != d.Height) {
+                    g_keptDepthSrv[a_eye]->Release(); g_keptDepthSrv[a_eye] = nullptr;
+                    g_keptDepth[a_eye]->Release(); g_keptDepth[a_eye] = nullptr;
+                }
+            }
+            if (!g_keptDepth[a_eye]) {
+                g_keptDepth[a_eye] = CloneLike(main, D3D11_BIND_SHADER_RESOURCE, D3D11_USAGE_DEFAULT, 0);
+                D3D11_SHADER_RESOURCE_VIEW_DESC sd{};
+                sd.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS; sd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D; sd.Texture2D.MipLevels = 1;
+                if (!g_keptDepth[a_eye] || FAILED(g_device->CreateShaderResourceView(g_keptDepth[a_eye], &sd, &g_keptDepthSrv[a_eye]))) {
+                    REX::ERROR("stereo: no copy of eye {}'s depth ({}x{}) for [Workshop] bPointerBeamDepth; the beam reads the main depth", a_eye, d.Width, d.Height);
+                    if (g_keptDepth[a_eye]) { g_keptDepth[a_eye]->Release(); g_keptDepth[a_eye] = nullptr; }
+                    g_keptDepthFailed = true;
+                    return;
+                }
+                REX::INFO("stereo: eye {}'s depth kept at the world's end ({}x{}) for [Workshop] bPointerBeamDepth", a_eye, d.Width, d.Height);
+            }
+            g_context->CopyResource(g_keptDepth[a_eye], main);
+            g_keptDepthNow[a_eye] = true;
+        }
+        bool KeepsEyeDepth()
+        {
+            const auto& s = GetSettings();
+            return s.workshopPointerBeam && s.workshopPointerBeamDepth && workshop::InMode();
+        }
+        // The eye's depth for the placing beam: the copy from the world's end when one was kept this frame, else as EyeDepthNow.
+        sight::EyeDepth EyeDepthKept(int a_eyeIndex)
+        {
+            auto out = EyeDepthNow();
+            if (a_eyeIndex >= 0 && a_eyeIndex < 2 && g_keptDepthNow[a_eyeIndex] && g_keptDepthSrv[a_eyeIndex]) out.srv = g_keptDepthSrv[a_eyeIndex];
+            return out;
+        }
+
         // The Scaleform layers ([UI] iHudLayers, 17 and 18 in 1.11.240: HUD on black with alpha, laid out for the
         // window) alpha-blended into a rectangle on the eye: fHudScale of the eye's width, centred on where a point
         // fHudDepth metres straight ahead lands in that eye, plus offsets. Centring it on the image instead made the eyes
@@ -606,7 +659,7 @@ namespace ngvr
             handhud::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame);
             questmarkers::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame);
             nudgeaxes::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame);
-            nudgeaxes::DrawPointer(g_context, a_eye, a_eyeIndex, g_renderFrame);
+            nudgeaxes::DrawPointer(g_context, a_eye, a_eyeIndex, g_renderFrame, EyeDepthKept(a_eyeIndex));
             menu::DrawPalette(g_context, a_eye, a_eyeIndex, g_renderFrame);
         }
 
@@ -718,7 +771,6 @@ namespace ngvr
         bool g_maskHooked = false;    // [Debug] fMaskRightEye: ClearDepthStencilView is hooked
         bool g_borrowReady = false;   // [Stereo] bBorrowRightEye: the shaders are made and ClearDepthStencilView is hooked
         bool g_borrowThisEye = false; // the right eye's world render, borrowing from the left eye
-        ID3D11Texture2D* MainDepthTexture();
         // [Debug] sPixelTrace: the eye's size is the main depth's, so only targets that size are watched.
         void PixelTraceBegin(int a_eye)
         {
@@ -1856,6 +1908,8 @@ namespace ngvr
                 auto* const rd = RE::BSGraphics::GetRendererData();
                 borrow::KeepLeft(g_context, MainDepthTexture(), GameTarget(rd, s.borrowColourTarget), GameTarget(rd, s.dlssMotionTarget), EyeCamera(), HighlightMask(rd));
             }
+            g_keptDepthNow[1] = false;
+            if (KeepsEyeDepth()) KeepEyeDepth(0); else g_keptDepthNow[0] = false;
             pixeltrace::EyeEnd(0);
             if (s.traceStages) StageEyeEnd(0);
             if (s.logHeadLag) LogHeadLag();
@@ -1936,6 +1990,7 @@ namespace ngvr
             g_borrowThisEye = false;
             g_skipSunShadows = g_shareSunShadows = false;
             gputimer::Stamp(gputimer::kWorldR);
+            if (KeepsEyeDepth()) KeepEyeDepth(1); else g_keptDepthNow[1] = false;
             pixeltrace::EyeEnd(1);
             if (s.traceStages) StageEyeEnd(1);
             gameFov = gameFovWas;

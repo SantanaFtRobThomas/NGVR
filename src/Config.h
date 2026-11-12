@@ -658,6 +658,7 @@ namespace ngvr
         bool        workshopPointerBeamAtHand = false;     // [Workshop] bPointerBeamAtHand: that beam from the hand as it is now
         float       workshopPointerBeamUnits = 2000.0f;    // [Workshop] fPointerBeamUnits: how far it reaches with nothing held
         float       workshopPointerBeamWidth = 0.004f;     // [Workshop] fPointerBeamWidth: in metres
+        bool        workshopPointerBeamDepth = false;      // [Workshop] bPointerBeamDepth: hidden behind what's nearer, as the laser sight
         float       workshopPointerBeamDotDegrees = 0.6f;  // [Workshop] fPointerBeamDotDegrees: the dot at its end, as an angle from the eye
         float       workshopPointerBeamColour[4]{ 1.0f, 0.75f, 0.2f, 0.85f };   // [Workshop] sPointerBeamColour: r, g, b, a
         bool        workshopPalette = false;   // [Workshop] bPalette: a column of the switches on the off hand in workshop mode, poked with the other hand

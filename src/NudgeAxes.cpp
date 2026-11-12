@@ -6,6 +6,7 @@
 #include "UiLogic.h"
 #include "Workshop.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstring>
 
@@ -50,7 +51,7 @@ namespace ngvr::nudgeaxes
         }
     }
 
-    void DrawPointer(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame)
+    void DrawPointer(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame, const sight::EyeDepth& a_depth)
     {
         const auto& s = GetSettings();
         auto* const headset = GetHeadset();
@@ -77,7 +78,20 @@ namespace ngvr::nudgeaxes
         panel::EyeClip(corners, headPos, headRot, e, clip);
         const float* c = s.workshopPointerBeamColour;
         const float colour[4]{ c[0], c[1], c[2], c[3] };
-        blit::DrawSolid(a_ctx, a_eye, clip, colour);
+        // [Workshop] bPointerBeamDepth: hidden where the eye's depth has something in front of it, the hand that holds it or what it
+        // passes behind, as the laser sight is: drawn over all, it crossed the fingers (the user's F10 of 17:10:53). Solid all through, as
+        // DrawSolid draws it.
+        blit::GlowLook look;
+        look.coreShare = 1.0f;
+        look.farShare = 1.0f;
+        std::copy_n(colour, 4, look.core);
+        std::copy_n(colour, 4, look.halo);
+        if (s.workshopPointerBeamDepth) sight::DepthInto(look, a_depth);
+        const auto draw = [&](const float a_clip[4][4]) {
+            if (s.workshopPointerBeamDepth && look.depth) blit::DrawGlow(a_ctx, a_eye, a_clip, nullptr, look);
+            else blit::DrawSolid(a_ctx, a_eye, a_clip, colour);
+        };
+        draw(clip);
         // And a dot where it ends, as wide as fPointerBeamDotDegrees from the eye, so the end shows however far off it is.
         const float half = math::Length(math::Sub(to, eyePos)) * std::tan(math::Rad(s.workshopPointerBeamDotDegrees) * 0.5f);
         if (half > 0) {
@@ -87,7 +101,7 @@ namespace ngvr::nudgeaxes
                 const auto back = math::Sub(to, math::Scale(along, half / length));
                 ui::BeamCorners(back, to, eyePos, half, corners);
                 panel::EyeClip(corners, headPos, headRot, e, clip);
-                blit::DrawSolid(a_ctx, a_eye, clip, colour);
+                draw(clip);
             }
         }
     }

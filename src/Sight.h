@@ -7,6 +7,8 @@ struct ID3D11DeviceContext;
 struct ID3D11Texture2D;
 struct ID3D11ShaderResourceView;
 
+namespace ngvr::blit { struct GlowLook; }
+
 namespace ngvr::sight
 {
     // Render thread, from Hands once the gun's placed: the beam in tracking space, metres. a_any false for none this frame.
@@ -23,6 +25,10 @@ namespace ngvr::sight
         float p22 = 1.0f, p32 = -3.0f;
         bool  firstInWorld = false;   // the first-person pass drew with the world's depth too ([Stereo] bFirstPersonInWorld), not under 0.01
     };
+
+    // a_look hidden where a_depth has something nearer than it: the world's and the first-person pass's ranges as the game wrote them.
+    // Nothing if a_depth has no view. Also the workshop's placing beam's ([Workshop] bPointerBeamDepth).
+    void DepthInto(blit::GlowLook& a_look, const EyeDepth& a_depth);
 
     // Over an eye's picture, with the HUD, while that eye's depth is still the game's.
     void Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame, const EyeDepth& a_depth = {});
