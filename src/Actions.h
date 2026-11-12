@@ -28,6 +28,11 @@ namespace ngvr::actions
     // until the map is read.
     bool IsMelee(int a_slot);
 
+    // [Input] bJetpackOnHold: the pad button the game's gameplay map puts Jump on (an XInput bit; 0 if none, or the map isn't read yet),
+    // and whether the player was jumping or in the air as of PlayerControls' last turn (false with the setting off).
+    std::uint32_t JumpPadBit();
+    bool          Airborne();
+
     // Hooks the two receivers of the game's input events, PlayerControls and MenuControls, when [Input] bEnabled or [Debug]
     // bLogInputEvents is on: each frame there, every control's setting is read against the game's gameplay map, and with [Input]
     // bSendActions the actions are sent. Called once at plugin load.

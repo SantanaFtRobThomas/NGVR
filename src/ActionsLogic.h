@@ -46,4 +46,25 @@ namespace ngvr::actions
         a_t.was = a_down;
         return out;
     }
+
+    // [Input] bJetpackOnHold: the game's jetpack starts only on a fresh press of Jump, 0 held, while the player is already jumping or in
+    // the air (JetpackEffect's handler 0x140b80500, ID 2226248, decompiled); a press held from the ground only jumps. So a held Jump
+    // shows let go for one frame once the player is off the ground, then down again, a fresh press; once a hold. Its real let-go still
+    // reaches the game, which is what stops the thrust. Whether Jump shows down this frame:
+    struct Repress
+    {
+        bool done = false;   // this hold has had its fresh press
+    };
+    inline bool StepRepress(Repress& a_r, bool a_down, bool a_airborne)
+    {
+        if (!a_down) {
+            a_r.done = false;
+            return false;
+        }
+        if (!a_r.done && a_airborne) {
+            a_r.done = true;
+            return false;
+        }
+        return true;
+    }
 }

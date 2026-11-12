@@ -1,5 +1,6 @@
 #include "Input.h"
 #include "Actions.h"
+#include "ActionsLogic.h"
 #include "Camera.h"
 #include "Config.h"
 #include "Headset.h"
@@ -597,6 +598,22 @@ namespace ngvr
                 pad.bRightTrigger = std::max(pad.bRightTrigger, real.Gamepad.bRightTrigger);
                 if (pad.sThumbLX == 0 && pad.sThumbLY == 0) { pad.sThumbLX = real.Gamepad.sThumbLX; pad.sThumbLY = real.Gamepad.sThumbLY; }
                 if (pad.sThumbRX == 0 && pad.sThumbRY == 0) { pad.sThumbRX = real.Gamepad.sThumbRX; pad.sThumbRY = real.Gamepad.sThumbRY; }
+            }
+            // [Input] bJetpackOnHold, the pad's way (bSendActions off, or a control left the pad's): the button the game puts Jump on,
+            // held into the air, let go for one frame and pressed again (ActionsLogic.h StepRepress). Once a headset frame, in plain play.
+            if (GetSettings().jetpackOnHold) {
+                static actions::Repress s_repress;
+                static std::uint64_t    s_serial = ~0ull;
+                static bool             s_up = false;
+                const std::uint32_t     jump = actions::JumpPadBit();
+                if (f.serial != s_serial) {
+                    s_serial = f.serial;
+                    const bool held = jump != 0 && actions::InPlay() && (pad.wButtons & jump) != 0;
+                    const bool shown = actions::StepRepress(s_repress, held, actions::Airborne());
+                    s_up = held && !shown;
+                    if (s_up) REX::INFO("input: the pad's Jump held into the air: let go for a frame and pressed again, the jetpack's start");
+                }
+                if (s_up) pad.wButtons &= static_cast<std::uint16_t>(~jump);
             }
             if (GetSettings().logShots && (pad.bRightTrigger != g_lastPad.bRightTrigger || pad.bLeftTrigger != g_lastPad.bLeftTrigger)) REX::INFO("input: triggers now {}/{} (poll {})", pad.bLeftTrigger, pad.bRightTrigger, g_polls.load());
             if (GetSettings().logShots && pad.wButtons != g_lastPad.wButtons) REX::INFO("input: buttons now {:#06x}", pad.wButtons);

@@ -1079,6 +1079,7 @@ namespace ngvr
             s.flickThreshold = std::clamp(r.getFloat("Input", "fFlickThreshold", s.flickThreshold), 0.2f, 1.0f);
             s.sendActions = r.getBool("Input", "bSendActions", s.sendActions);
             s.powerArmorExitOffHand = r.getBool("Input", "bPowerArmorExitOffHand", s.powerArmorExitOffHand);
+            s.jetpackOnHold = r.getBool("Input", "bJetpackOnHold", s.jetpackOnHold);
             s.pickHandSwaps = r.getBool("Activate", "bHandSwaps", s.pickHandSwaps);
             s.pickSmoothSeconds = std::clamp(r.getFloat("Activate", "fSmoothSeconds", s.pickSmoothSeconds), 0.0f, 1.0f);
             s.pipboyHandSwaps = r.getBool("Pipboy", "bHandSwaps", s.pipboyHandSwaps);

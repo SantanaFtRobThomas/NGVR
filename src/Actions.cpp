@@ -7,6 +7,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cstring>
 #include <format>
 #include <intrin.h>
 #include <mutex>
@@ -26,7 +27,8 @@
 // The pad's own events, measured (bLogInputEvents, evl1): one per frame while a button is down, device 2, the XInput bit as the code
 // (Y 0x8000 'Jump', A 0x1000 'Activate'), value 1, held rising from 0; one as it's let go, value 0 and the whole time held. PlayerControls
 // gets each first and leaves it handled 1 (continue) for MenuControls. NGVR's events are made the same and put before the game's first
-// new event, once a frame for each receiver, the same objects for both so a handled one stays handled.
+// new event, once a frame for each receiver, the same objects for both so a handled one stays handled. A third receiver, the power armor
+// jetpack's own (JetpackEffect, which takes Jump straight from the queue), gets copies of them (HookedJet below).
 //
 // Scenes and menus turn groups of actions off through BSInputEnableManager, and the handlers ask it themselves before they act: the
 // POV handler at 0x140dda436 calls 0x141668c20 (ID 2268248) with its group 0x20 and acts only on true; the look handler at 0x140ddf39d
@@ -55,6 +57,8 @@ namespace ngvr::actions
         std::atomic<bool>                              g_inPlay{ false };   // the game's gameplay context on top, as of the last Build
         std::array<std::atomic<std::uint32_t>, kSlots> g_fallback{};
         std::array<std::atomic<bool>, kSlots>          g_melee{};
+        std::atomic<std::uint32_t>                     g_jumpPad{ 0 };      // [Input] bJetpackOnHold: the pad's button for Jump
+        std::atomic<bool>                              g_airborne{ false };   // as of PlayerControls' last turn
 
         // The main thread's side.
         struct Slot
@@ -65,14 +69,18 @@ namespace ngvr::actions
             RE::INPUT_DEVICE   device = RE::INPUT_DEVICE::kGamepad;
             std::uint32_t      code = 0;        // as the game's map has it for that device
             Track              track;
+            Repress            repress;         // [Input] bJetpackOnHold
             RE::ButtonEvent*   event = nullptr;
+            RE::ButtonEvent*   eventJet = nullptr;   // the same, for the jetpack's receiver
         };
         std::array<Slot, kSlots> g_slots{};
         alignas(RE::ButtonEvent) std::byte g_raw[kSlots][sizeof(RE::ButtonEvent)];
+        alignas(RE::ButtonEvent) std::byte g_rawJet[kSlots][sizeof(RE::ButtonEvent)];
         std::array<RE::ButtonEvent*, kSlots> g_batch{};
+        std::array<RE::ButtonEvent*, kSlots> g_batchJet{};   // copies of g_batch's, for JetpackEffect's receiver
         int           g_batchCount = 0;
         std::uint64_t g_batchSerial = ~0ull;
-        std::uint64_t g_delivered[2]{ ~0ull, ~0ull };
+        std::uint64_t g_delivered[3]{ ~0ull, ~0ull, ~0ull };
 
         double Now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
@@ -82,9 +90,9 @@ namespace ngvr::actions
         }
 
         // A ButtonEvent of NGVR's own, the game's vtable on it, its fields as the queue's constructor leaves its pooled ones.
-        RE::ButtonEvent* MakeEvent(int a_slot)
+        RE::ButtonEvent* MakeEvent(int a_slot, bool a_jet = false)
         {
-            auto* e = new (g_raw[a_slot]) RE::ButtonEvent();
+            auto* e = new (a_jet ? g_rawJet[a_slot] : g_raw[a_slot]) RE::ButtonEvent();
             *reinterpret_cast<std::uintptr_t*>(e) = RE::VTABLE::ButtonEvent[0].address();
             e->device = RE::INPUT_DEVICE::kGamepad;
             e->deviceID = 0;
@@ -102,6 +110,9 @@ namespace ngvr::actions
             static bool s_done = false;
             if (s_done) return;
             s_done = true;
+            const RE::BSFixedString jump{ "Jump" };
+            for (const auto& m : a_context.deviceMappings[std::to_underlying(RE::INPUT_DEVICE::kGamepad)])
+                if (m.eventID == jump && static_cast<std::uint32_t>(m.inputKey) != 0xff) g_jumpPad = input::PadBitOfGameCode(static_cast<std::uint32_t>(m.inputKey));
             std::string missing;
             for (const auto name : kGameplayActions) {
                 const RE::BSFixedString wanted{ std::string(name) };
@@ -164,6 +175,62 @@ namespace ngvr::actions
             REX::WARN("actions: {} is '{}', which isn't an action in the game's gameplay map: it does nothing", a_index, a_text);
         }
 
+        // [Input] bJetpackOnHold: the player jumping or in the air, asked as the game's jetpack asks it, by 0x140c5bdb0 (ID 2229640): true
+        // with the character controller's state jumping (1) or in the air (2) (decompiled). The jetpack's handler, 0x140b80500 (ID 2226248),
+        // calls it at +0x32 (re/text.asm 0x140b80532); that call is checked before it's trusted, so a game whose code has moved leaves the
+        // setting doing nothing, said once.
+        bool PlayerAirborne()
+        {
+            static const bool s_ok = [] {
+                const auto at = REL::ID{ 2226248 }.address() + 0x32;
+                const auto* const code = reinterpret_cast<const std::uint8_t*>(at);
+                std::int32_t rel = 0;
+                std::memcpy(&rel, code + 1, sizeof rel);
+                const auto to = REL::ID{ 2229640 }.address();
+                const bool ok = code[0] == 0xE8 && at + 5 + rel == to;
+                if (ok) REX::INFO("actions: the jetpack's handler calls the in-the-air check at {:#x}: bJetpackOnHold can use it", to);
+                else REX::WARN("actions: the jetpack's handler doesn't call {:#x} where it should: bJetpackOnHold does nothing", to);
+                return ok;
+            }();
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            if (!s_ok || !player) return false;
+            static REL::Relocation<bool (*)(RE::Actor*)> jumpingOrInAir{ REL::ID{ 2229640 } };
+            return jumpingOrInAir(player);
+        }
+
+        // [Debug] bLogInputEvents: the jetpack's own input handler, JetpackEffect's BSInputEventUser at +0xB8 in the effect. Its vtable is
+        // 0x142549a00, the address library's ID 878136 (CommonLibF4's VTABLE::JetpackEffect[2]), whose complete object locator names
+        // .?AVJetpackEffect@@ at offset 0xB8; slot 1 is its CanProcess (0x140b80440: the effect's target the player and the event 'Jump',
+        // disassembled) and slot 8 its OnButtonEvent (0x140b80500, ID 2226248, checked before the hook goes in). Logged: each 'Jump' it's
+        // offered and its answer, and each button event it gets, with the in-the-air check's answer then (the first 80).
+        using JetCanProcess = bool(void*, const RE::InputEvent*);
+        using JetOnButton = void(void*, const RE::ButtonEvent*);
+        REL::THookVFT<JetCanProcess>* g_jetCan = nullptr;
+        REL::THookVFT<JetOnButton>*   g_jetButton = nullptr;
+        std::atomic<int>              g_jetLogged{ 0 };
+
+        bool JetCan(void* a_this, const RE::InputEvent* a_e)
+        {
+            const bool takes = (*g_jetCan)(a_this, a_e);
+            if (a_e && a_e->eventType.get() == RE::INPUT_EVENT_TYPE::kButton && g_jetLogged < 80) {
+                const auto* const b = static_cast<const RE::ButtonEvent*>(a_e);
+                if (b->QRawUserEvent() == RE::BSFixedString{ "Jump" }) {
+                    ++g_jetLogged;
+                    REX::INFO("actions: the jetpack's handler offered 'Jump' value {:.0f} held {:.3f}: {}", b->value, b->heldDownSecs, takes ? "takes it" : "doesn't");
+                }
+            }
+            return takes;
+        }
+
+        void JetButton(void* a_this, const RE::ButtonEvent* a_e)
+        {
+            if (a_e && g_jetLogged < 80) {
+                ++g_jetLogged;
+                REX::INFO("actions: the jetpack's handler gets value {:.0f} held {:.3f}; the player in the air {}", a_e->value, a_e->heldDownSecs, PlayerAirborne());
+            }
+            (*g_jetButton)(a_this, a_e);
+        }
+
         bool InGameplay()
         {
             auto* const map = RE::ControlMap::GetSingleton();
@@ -220,7 +287,17 @@ namespace ngvr::actions
                 if (!slot.resolved || text != slot.text) Resolve(i, slot, text);
                 const bool has = !slot.userEvent.empty();
                 g_takes[i] = sending && has;
-                const bool down = sending && has && g_down[i].load();
+                bool down = sending && has && g_down[i].load();
+                // [Input] bJetpackOnHold: a held Jump let go for one frame once off the ground, then pressed again (ActionsLogic.h).
+                static const RE::BSFixedString kJump{ "Jump" };
+                if (s.jetpackOnHold && has && slot.userEvent == kJump) {
+                    const bool held = down;
+                    down = StepRepress(slot.repress, held, g_airborne.load());
+                    if (held && !down && g_logged < kMaxLogged) {
+                        ++g_logged;
+                        REX::INFO("actions: 'Jump' held into the air: let go for a frame and pressed again, the jetpack's start");
+                    }
+                }
                 const Step step = StepTrack(slot.track, down, now);
                 if (!step.emit) continue;
                 if (!slot.event) slot.event = MakeEvent(i);
@@ -233,6 +310,19 @@ namespace ngvr::actions
                 e->heldDownSecs = step.held;
                 e->handled = RE::InputEvent::HANDLED_RESULT::kUnhandled;
                 e->next = nullptr;
+                // The jetpack's receiver gets its own copies: it runs in the effect's update, maybe on another thread than PlayerControls,
+                // and relinking shared events there could cut PlayerControls' walk short.
+                if (!slot.eventJet) slot.eventJet = MakeEvent(i, true);
+                auto* j = slot.eventJet;
+                j->strUserEvent = e->strUserEvent;
+                j->device = e->device;
+                j->idCode = e->idCode;
+                j->disabled = false;
+                j->value = e->value;
+                j->heldDownSecs = e->heldDownSecs;
+                j->handled = RE::InputEvent::HANDLED_RESULT::kUnhandled;
+                j->next = nullptr;
+                g_batchJet[g_batchCount] = j;
                 g_batch[g_batchCount++] = e;
                 if ((step.value == 0.0f || step.held == 0.0f) && g_logged < kMaxLogged) {
                     ++g_logged;
@@ -251,9 +341,10 @@ namespace ngvr::actions
             if (g_delivered[a_receiver] == g_batchSerial) return a_head;
             g_delivered[a_receiver] = g_batchSerial;
             if (g_batchCount == 0 || GetSettings().skipActionEvents) return a_head;
+            auto& batch = a_receiver == 2 ? g_batchJet : g_batch;
             for (int i = 0; i < g_batchCount; ++i) {
-                g_batch[i]->next = i + 1 < g_batchCount ? g_batch[i + 1] : const_cast<RE::InputEvent*>(a_head);
-                g_batch[i]->timeCode = a_this->currInputTimeCount;
+                batch[i]->next = i + 1 < g_batchCount ? batch[i + 1] : const_cast<RE::InputEvent*>(a_head);
+                batch[i]->timeCode = a_this->currInputTimeCount;
             }
             if (GetSettings().logInputEvents && a_receiver == 0) {
                 static int s_frames = 0;
@@ -261,7 +352,7 @@ namespace ngvr::actions
                     REX::INFO("actions: to PlayerControls '{}' value {:.0f} held {:.3f} time {} (serial {})", g_batch[i]->QRawUserEvent().c_str(),
                         g_batch[i]->value, g_batch[i]->heldDownSecs, g_batch[i]->timeCode, g_batchSerial);
             }
-            return g_batch[0];
+            return batch[0];
         }
 
         // [Debug] bLogInputEvents: who calls each receiver, and each button event while one is down and as it's let go.
@@ -320,12 +411,13 @@ namespace ngvr::actions
             explicit Inside(int a_who)
             {
                 static std::atomic<int> s_threadLogs{ 0 };
-                static std::atomic<DWORD> s_thread[2]{};
+                static std::atomic<DWORD> s_thread[3]{};
+                static const char* const kWho[3]{ "PlayerControls", "MenuControls", "JetpackEffect's receiver" };
                 const DWORD id = GetCurrentThreadId();
                 if (s_thread[a_who].exchange(id) != id && s_threadLogs.fetch_add(1) < 12)
-                    REX::INFO("actions: {} runs on thread {}", a_who == 0 ? "PlayerControls" : "MenuControls", id);
+                    REX::INFO("actions: {} runs on thread {}", kWho[a_who], id);
                 if (g_inside.fetch_add(1) > 0 && g_overlaps.fetch_add(1) < 8)
-                    REX::WARN("actions: {} began on thread {} while the other receiver was still running", a_who == 0 ? "PlayerControls" : "MenuControls", id);
+                    REX::WARN("actions: {} began on thread {} while another receiver was still running", kWho[a_who], id);
             }
             ~Inside() { g_inside.fetch_sub(1); }
         };
@@ -334,6 +426,7 @@ namespace ngvr::actions
         {
             const Inside inside{ 0 };
             const RE::InputEvent* head = a_head;
+            g_airborne = GetSettings().jetpackOnHold && PlayerAirborne();
             {
                 const std::scoped_lock lock{ g_lock };
                 Build();   // each control's action read from the map, for PadFallback even when none is sent
@@ -357,6 +450,24 @@ namespace ngvr::actions
             (*g_menu)(a_this, head);
             if (GetSettings().logInputEvents) LogTaken("MenuControls", head, a_head);
         }
+
+        // The power armor's jetpack takes Jump through a receiver of its own, not through PlayerControls: JetpackEffect (vtable ID 452969)
+        // is a BSInputEventReceiver at +0xA8 (vtable 0x1425499f0, ID 220155, CommonLibF4's VTABLE::JetpackEffect[1], its complete object
+        // locator naming .?AVJetpackEffect@@ at offset 0xA8), whose update (slot 5, 0x140b80a10) has the input queue hand it the frame's
+        // new events (0x141673ae0, with this + 0xA8); its one slot, 0x1409a37c0 (ID 2219708), offers each to the handler at +0xB8, which
+        // starts and stops the thrust (decompiled). So with bSendActions NGVR's Jump reaches it here too, from copies of its own.
+        REL::THookVFT<Receive>* g_jet = nullptr;
+        void HookedJet(RE::BSInputEventReceiver* a_this, const RE::InputEvent* a_head)
+        {
+            const Inside inside{ 2 };
+            const RE::InputEvent* head = a_head;
+            {
+                const std::scoped_lock lock{ g_lock };
+                Build();
+                if (GetSettings().sendActions) head = WithOurs(2, a_this, a_head);
+            }
+            (*g_jet)(a_this, head);
+        }
     }
 
     void Hold(int a_slot, bool a_down)
@@ -369,6 +480,8 @@ namespace ngvr::actions
 
     std::uint32_t PadFallback(int a_slot) { return a_slot >= 0 && a_slot < kSlots ? g_fallback[a_slot].load() : 0; }
     bool          IsMelee(int a_slot) { return a_slot >= 0 && a_slot < kSlots && g_melee[a_slot].load(); }
+    std::uint32_t JumpPadBit() { return g_jumpPad.load(); }
+    bool          Airborne() { return g_airborne.load(); }
 
     void Install()
     {
@@ -383,5 +496,33 @@ namespace ngvr::actions
         const bool a = player.Enable(), b = menu.Enable();
         REX::INFO("actions: PlayerControls and MenuControls input hooks {} {}; bSendActions={}", a ? "installed" : "FAILED", b ? "installed" : "FAILED",
             s.sendActions ? 1 : 0);
+        {
+            const auto receiver = RE::VTABLE::JetpackEffect[1].address();
+            const auto slot0 = *reinterpret_cast<const std::uintptr_t*>(receiver);
+            if (slot0 != REL::ID{ 2219708 }.address()) {
+                REX::WARN("actions: JetpackEffect's receiver vtable slot 0 is {:#x}, not the receiver's walk: NGVR's actions won't reach the jetpack", slot0);
+            } else {
+                static REL::THookVFT<Receive> jet{ "JetpackEffect's PerformInputProcessing", REL::Offset{ RE::VTABLE::JetpackEffect[1].offset() }, 0, &HookedJet };
+                g_jet = &jet;
+                jet.Init();
+                REX::INFO("actions: JetpackEffect's input receiver hook {}", jet.Enable() ? "installed" : "FAILED");
+            }
+        }
+        if (s.logInputEvents) {
+            const auto vtable = RE::VTABLE::JetpackEffect[2].address();
+            const auto slot8 = *reinterpret_cast<const std::uintptr_t*>(vtable + 8 * sizeof(void*));
+            if (slot8 != REL::ID{ 2226248 }.address()) {
+                REX::WARN("actions: JetpackEffect's input vtable slot 8 is {:#x}, not its OnButtonEvent: its handler isn't logged", slot8);
+                return;
+            }
+            static REL::THookVFT<JetCanProcess> can{ "JetpackEffect's CanProcess", REL::Offset{ RE::VTABLE::JetpackEffect[2].offset() }, 1, &JetCan };
+            static REL::THookVFT<JetOnButton>   button{ "JetpackEffect's OnButtonEvent", REL::Offset{ RE::VTABLE::JetpackEffect[2].offset() }, 8, &JetButton };
+            g_jetCan = &can;
+            g_jetButton = &button;
+            can.Init();
+            button.Init();
+            const bool c = can.Enable(), d = button.Enable();
+            REX::INFO("actions: the jetpack's input handler logged ([Debug] bLogInputEvents): {} {}", c ? "installed" : "FAILED", d ? "installed" : "FAILED");
+        }
     }
 }

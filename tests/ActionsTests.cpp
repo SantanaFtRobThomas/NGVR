@@ -42,6 +42,32 @@ int main()
             for (std::size_t j = i + 1; j < n; ++j) CHECK(Lower(kGameplayActions[i]) != Lower(kGameplayActions[j]));
         }
     }
+    {   // bJetpackOnHold: a held Jump on the ground shows down; once off the ground, one frame up, then down for good; let go, up; the
+        // next hold gets its own. A hold begun in the air shows up for its first frame, then down: a fresh press either way.
+        Repress r;
+        CHECK(!StepRepress(r, false, false));
+        CHECK(StepRepress(r, true, false));
+        CHECK(StepRepress(r, true, false));
+        CHECK(!StepRepress(r, true, true));
+        CHECK(StepRepress(r, true, true));
+        CHECK(StepRepress(r, true, true));
+        CHECK(StepRepress(r, true, false));   // landed, still held: no second one
+        CHECK(!StepRepress(r, false, false));
+        CHECK(StepRepress(r, true, false));
+        CHECK(!StepRepress(r, true, true));
+        CHECK(StepRepress(r, true, true));
+        CHECK(!StepRepress(r, false, true));
+        CHECK(!StepRepress(r, true, true));   // pressed in the air
+        CHECK(StepRepress(r, true, true));
+        // Through StepTrack: the frame up is a let-go event, the next a press at 0 held.
+        Track t;
+        Repress q;
+        CHECK(StepTrack(t, StepRepress(q, true, false), 1.0).held == 0.0f);
+        const Step up = StepTrack(t, StepRepress(q, true, true), 1.2);
+        CHECK(up.emit && up.value == 0.0f && Near(up.held, 0.2f));
+        const Step again = StepTrack(t, StepRepress(q, true, true), 1.211);
+        CHECK(again.emit && again.value == 1.0f && again.held == 0.0f);
+    }
     std::printf("Actions tests passed\n");
     return 0;
 }
