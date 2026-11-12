@@ -1452,12 +1452,12 @@ written unconditionally).
     screen's u 0.230 v 0.217 (pma1), RA8.4,28.1 at 0.510 0.253 (pma2, which opened PERKS). pma3 (RA3.6,31.1) opened MAP in the mouse
     mode with the cursor hidden; then a click with a 0.2 degree wobble at the game's cursor (412 346) panned the map 337 texture
     pixels left and placed nothing (measured, stills at 30 and 32 s, `bPipboyHeld=1`). Out of the armor the same click places a
-    marker (pmcj1). Not a tremor: 337 pixels is a jump. Inferred, not measured: in the armor the game's own cursor reaches the
-    Pip-Boy's movie as well as NGVR's `NotifyMouseState`, and the two disagree. NGVR's point there is (799 475) in the movie; the
-    game's, if it takes the window's cursor as texture pixels as CursorMenu does out of the armor, (412 136): 387 apart across
-    against the 337 measured. Out of the armor the game's mapping goes through its 3D screen, which the moved camera spoils, so only
-    NGVR's reaches the movie. Next, with the game: a switch that leaves the armor's Pip-Boy to the game's own cursor (no
-    `NotifyMouseState`), run with the arrow shown, to see whether the game's point is under the laser and a click places a marker.
+    marker (pmcj1). Not a tremor: it's a jump, and only across: a search over 160 rows each way puts it at 335 pixels left and 0
+    down (measured). The cause isn't known. A first guess, the game's own cursor reaching the armor's movie as texture pixels
+    beside NGVR's `NotifyMouseState` ((412 136) against NGVR's (799 475)), is ruled out by that: it would move the map 339 pixels
+    down too. One run, no control. Next, with the game: pma3's aims with no wobble, with `bPipboyHeld=0`, and with
+    `bPipboyHideCursor=0` so the stills show where the game's arrow sits against the laser. The user's in-armor F10 at 12:51:23 shows
+    the Fat Man, not the Pip-Boy.
   - *The drag springing back* wasn't reproduced: pmk1 and pmk0 dragged the local map the same way and it stayed. The window's cursor
     and click going too don't spoil a still click (pmc0), and keeping them off the screen (`bPipboyMovieMouse`, pmcm1) showed the
     marker's label but no pin, so that switch had no case and was taken out before it was committed.
@@ -1518,13 +1518,14 @@ written unconditionally).
   which the workshop doesn't take), and point back at the placed one, with `sPointer=head` as the control.
   - whp1 (`shots/work/whp.sh`) did it the user's way at 12:57 to 12:58, by the quick menu: a Wall placed at 19 s, Leave workshop,
     Enter workshop, the menu closed. The outline works on what's held: green on the new Wall at 18 s, red while the copy overlaps
-    the placed one (22 s) and from 26 to 31 s (measured, stills). But the game was holding the placed Wall straight after Enter
-    workshop (the log's "the item at" its spot, then lifted with the beam at 30 s), and two walls show at 31 s, so the trigger pulls
-    on Leave and Enter look to have reached the game as A: the first placing the held copy, the second taking the placed one up
-    (inferred from the stills and log, no "placed" line for a second wall). NGVR's pad is blocked while its menu is open
-    (`Hands.cpp`'s `g_blockPad`, `Input.cpp`'s `blocked`), so how isn't known. Also: `Input.cpp`'s "workshop mode: the trigger
-    presses A" line is written before that block is applied, so in the user's log it doesn't prove A reached the game; the user's
-    Cancel at 12:58:05.7 logged it with the beam on the Floor. Pointing at a placed piece with nothing held is still untried.
+    the placed one (22 s) and from 26 to 31 s (measured, stills). After Enter workshop the game held a new Wall, FF00106D, "not
+    linked to a workshop", on the build menu's row 3 again (the placed one is FF001046, the copy after it FF001047): workshop mode
+    came back with a fresh copy of the last piece, overlapping the placed Wall, and that copy rose with the beam at 30 to 31 s
+    while the placed one stayed (two walls in the 31 s still). Measured, log and stills. So nothing shows A reaching the game
+    from the menu's trigger; NGVR blocks the pad while its menu is open (`Hands.cpp`'s `g_blockPad`). `Input.cpp`'s "workshop
+    mode: the trigger presses A" line is written before that block applies, so it shows in the log without reaching the game.
+    Pointing at a placed piece with nothing held is still untried: next, step the workshop menu back out of the row so the copy
+    goes, then point at the placed Wall.
 - **The console on a strip of its own (item 25, `[UI] bConsoleSmallPanel`, off in the repo, on in the user's INI).** The user agreed
   to a smaller console panel with the world live round it. With `bConsoleFromScreen` on and the console the only menu up that needs
   the panel (`ui::OnlyConsoleNeedsPanel`), the panel is `sConsoleRegion`'s part alone, where it is on the whole panel: its backdrop,
