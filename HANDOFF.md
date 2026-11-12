@@ -1755,7 +1755,12 @@ the repo; the user's INI has the ones marked on.
   under the laser, the press opened the page, B back and B out, and the player put back at 0 -1560 in the armor. The monitor is
   black with its text in both eyes, so the white isn't seen with 42ac5b1 and the laser on; the user's F10 came before both.
   tpa1 has the wall terminal with the view kept, the glass 1.81 m off: about 150 pixels across in the eye's still, the beam's end on
-  the highlighted row in both eyes. Not run: hacking, a password.
+  the highlighted row in both eyes.
+- **Hacking under the laser.** `lock 0` on the wall terminal and `activate player` give the hacking screen. tmh1 to tmh3: the
+  character under the laser's point takes the hover's highlight (u 0.3 v 0.55 in tmh1, u 0.33 v 0.25 in tmh2 and tmh3, in the
+  movie's buffer as the pip still has it), and a press once the screen has typed in is taken: tmh3's at 23 s on a junk character
+  logs ">." and ">Error" in the right column. A press while it still types in is lost (tmh1 at 15.5 s, tmh2 at 19 s; the typing
+  took 7 to 11 s from the activation). Not run: a word guessed (the words' places are random each time), a password typed.
 - **Six commits rebuilt so each compiles.** The staging of 739607b (`stage_file.py` edits on HEAD's text) put `PeekLogHistory` inside
   `LoadSettings` in Config.cpp, a local function definition (C2601), and the five commits after it carried it on; the builds and runs
   were from the working tree, where it was right, so the runs stand. `rewrite.py` made each again with only that function moved,
