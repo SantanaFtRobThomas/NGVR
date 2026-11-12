@@ -207,8 +207,12 @@ namespace ngvr
         REL::THook<void()>* g_renderHook = nullptr;
         REL::THook<void()>* g_imagespaceHook = nullptr;
         std::uint64_t g_worldFrames = 0;
+        int           g_presentsWithoutWorld = 0;   // presents in a row with no world render since the one before ([Stereo] iBlackAfterPresents)
         ID3D11Texture2D* g_post = nullptr;    // the back buffer right after DrawWorld::Imagespace (tonemapped), before the UI
         bool             g_postValid = false;
+        ID3D11Texture2D* g_preUi = nullptr;   // [UI] bConsoleNoWorld: the back buffer after the last image-space pass of a world render, before the UI
+        bool             g_preUiValid = false;
+        std::uint64_t    g_preUiAt = 0;        // the world render it's from
 
         bool MenuNeedsPanel();
         Frame g_renderFrame;   // the frame this frame's world was drawn from: what's hung on the hands has to match it
@@ -636,9 +640,15 @@ namespace ngvr
             if (!(f[2] > 0 && f[3] > 0)) return;
             const float src[4]{ f[0] * fd.Width, f[1] * fd.Height, f[2] * fd.Width, f[3] * fd.Height };
             const float dst[4]{ f[0] * ld.Width, f[1] * ld.Height, f[2] * ld.Width, f[3] * ld.Height };
-            const bool drawn = blit::Draw(g_context, a_flat, a_layer, false, dst, false, false, src);
-            static bool s_said = false;
-            if (!s_said) { s_said = true; REX::INFO("stereo: the console from the flat screen ({}x{}) over the menus' layer ({}x{}){}, [UI] bConsoleFromScreen", fd.Width, fd.Height, ld.Width, ld.Height, drawn ? "" : ": not drawn"); }
+            // [UI] bConsoleNoWorld: only where the flat screen differs from itself before the UI, this world render's
+            const bool toldApart = s.consoleNoWorld && g_preUiValid && g_preUiAt == g_worldFrames;
+            const bool drawn = toldApart ? blit::DrawToldApart(g_context, a_flat, g_preUi, s.consoleShade, a_layer, dst, src) : blit::Draw(g_context, a_flat, a_layer, false, dst, false, false, src);
+            static int s_said = -1;
+            if (s_said != (toldApart ? 1 : 0)) {
+                s_said = toldApart ? 1 : 0;
+                REX::INFO("stereo: the console from the flat screen ({}x{}) over the menus' layer ({}x{}){}, [UI] bConsoleFromScreen{}", fd.Width, fd.Height, ld.Width, ld.Height,
+                    drawn ? "" : ": not drawn", toldApart ? "; only what differs from the world before the UI, [UI] bConsoleNoWorld" : "");
+            }
         }
 
         void CarryUiLayers()
@@ -1961,6 +1971,8 @@ namespace ngvr
 
         // ---- the flat panel: what the game draws flat, floating ahead of the eyes ----------------------------------
         ID3D11Texture2D* g_panelEye[2]{};   // the eyes on frames with no world of their own: black, with the panel
+        ID3D11Texture2D* g_shown[2]{};      // what the headset was last given for each eye, for the window and the flipbook
+        ID3D11Texture2D* Shown(int a_eye) { return g_shown[a_eye] ? g_shown[a_eye] : g_eyeTex[a_eye]; }
 
         // The game's menu stack holds a menu that doesn't leave the world on show ([UI] sWorldMenus, bPanelOnlyForInput).
         bool MenuNeedsPanel()
@@ -2056,6 +2068,10 @@ namespace ngvr
             }
             const auto rightDraws = g_drawCalls;
             (*g_imagespaceHook)();
+            if (const auto& cs = GetSettings(); cs.consoleNoWorld && cs.consoleFromScreen) {
+                static const std::vector<std::string> console{ "Console" };
+                if (ModelMenuOpen(console)) { CopyBackBufferTo(g_preUi, g_preUiValid); g_preUiAt = g_worldFrames; }
+            }
             if (g_stereoFrame) pixeltrace::ImagespaceEnd(1);
             if (g_stereoFrame) {
                 g_isDraws[1][0] += g_drawCalls - rightDraws;
@@ -2197,6 +2213,9 @@ namespace ngvr
         {
             ++g_frames;
             DebugFrame();
+            if (static std::uint64_t s_worldAtPresent = 0; g_worldFrames != s_worldAtPresent) { s_worldAtPresent = g_worldFrames; g_presentsWithoutWorld = 0; }
+            else ++g_presentsWithoutWorld;
+            g_shown[0] = g_shown[1] = nullptr;   // set again by this present's submit
             if (const auto& ds = GetSettings(); ds.dumpPresented > 0 && g_frames == static_cast<std::uint64_t>(ds.dumpPresented)) g_dumpPending = true;
             auto* hs = GetHeadset();
             if (hs) prompts::Update();
@@ -2215,7 +2234,15 @@ namespace ngvr
                         const Frame menuFrame = GetLatestFrame();   // the pose the eyes were drawn from: nothing waits for a new one before Present
                         menu::Update(g_device, g_context, menuFrame);
                         // [Stereo] bEyesBeforeUI: the headset gets the world without the 2D UI (the window keeps it)
-                        const bool worldEyes = g_stereoFrame && g_eyeValid[0] && g_eyeValid[1];
+                        // [Stereo] iBlackAfterPresents: no world for that long (a loading screen) while a menu needs the panel, so the panel
+                        // goes on black, not once more over the last world the eyes had (the user's F10 of 12:55:42: a trail of its frame).
+                        const bool staleEyes = s.blackAfterPresents > 0 && g_presentsWithoutWorld >= s.blackAfterPresents && s.flatOnPanel && MenuNeedsPanel();
+                        if (static bool s_wasStale = false; staleEyes != s_wasStale) {
+                            s_wasStale = staleEyes;
+                            if (staleEyes) REX::INFO("stereo: {} presents with no world render: the eyes black with the panel ([Stereo] iBlackAfterPresents)", g_presentsWithoutWorld);
+                            else REX::INFO("stereo: the eyes have the world again");
+                        }
+                        const bool worldEyes = g_stereoFrame && g_eyeValid[0] && g_eyeValid[1] && !staleEyes;
                         if (worldEyes && s.flatOnPanel && MenuNeedsPanel()) {
                             // The panel goes over the world the eyes already have: the menus alone, from the UI's layer with its
                             // alpha, or the whole flat picture.
@@ -2241,18 +2268,24 @@ namespace ngvr
                                 DrawPanel(g_eye, eyes, false, false);
                             }
                             DrawMenu(g_eyeTex[0], g_eyeTex[1], menuFrame);
+                            g_shown[0] = g_eyeTex[0]; g_shown[1] = g_eyeTex[1];
                             if (!hs->Submit(g_eyeTex[0], g_eyeTex[1], false)) ++g_submitFails;
                         } else if (worldEyes) {
                             panel::Update(GetLatestFrame(), false, 1.0f, 0, 0, nullptr);
                             DrawMenu(g_eyeTex[0], g_eyeTex[1], menuFrame);
+                            g_shown[0] = g_eyeTex[0]; g_shown[1] = g_eyeTex[1];
                             if (!hs->Submit(g_eyeTex[0], g_eyeTex[1], false)) ++g_submitFails;
                         } else {
-                            if (s.eyesBeforeUI && g_postValid && !WholePictureMenuUp()) g_context->CopyResource(g_eye, g_post);
+                            if (!staleEyes && s.eyesBeforeUI && g_postValid && !WholePictureMenuUp()) g_context->CopyResource(g_eye, g_post);
                             else g_context->CopyResource(g_eye, bb);
                             if (s.flatOnPanel && EnsurePanelEyes() && DrawPanel(g_eye, g_panelEye, true, false)) {
                                 DrawMenu(g_panelEye[0], g_panelEye[1], menuFrame);
+                                g_shown[0] = g_panelEye[0]; g_shown[1] = g_panelEye[1];
                                 if (!hs->Submit(g_panelEye[0], g_panelEye[1], false)) ++g_submitFails;
-                            } else if (!hs->Submit(g_eye, g_eye, false)) ++g_submitFails;
+                            } else {
+                                g_shown[0] = g_shown[1] = g_eye;
+                                if (!hs->Submit(g_eye, g_eye, false)) ++g_submitFails;
+                            }
                         }
                         if (g_dumpPending) {
                             g_dumpPending = false;
@@ -2263,6 +2296,7 @@ namespace ngvr
                             DumpBmp(bb, dir / "present-alpha.bmp", true);
                             if (g_worldValid) DumpBmp(g_world, dir / "world.bmp");
                             if (g_postValid) DumpBmp(g_post, dir / "post.bmp");
+                            if (g_preUiValid) DumpBmp(g_preUi, dir / "preui.bmp");
                             if (g_eyeValid[0]) DumpBmp(g_eyeTex[0], dir / "left.bmp");
                             if (g_eyeValid[1]) DumpBmp(g_eyeTex[1], dir / "right.bmp");
                             if (g_panelEye[0]) DumpBmp(g_panelEye[0], dir / "panel-left.bmp");
@@ -2371,8 +2405,8 @@ namespace ngvr
                     if (auto* rd = RE::BSGraphics::GetRendererData()) {
                         if (auto* pip = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[ds.pipboyTarget].texture)) DumpBmp(pip, dir / std::format("flip{:02}-pip.bmp", s_flip));
                     }
-                    if (g_eyeValid[0]) DumpBmp(g_eyeTex[0], dir / std::format("flip{:02}-left.bmp", s_flip));
-                    if (g_eyeValid[1]) DumpBmp(g_eyeTex[1], dir / std::format("flip{:02}-right.bmp", s_flip));
+                    if (g_eyeValid[0]) DumpBmp(Shown(0), dir / std::format("flip{:02}-left.bmp", s_flip));
+                    if (g_eyeValid[1]) DumpBmp(Shown(1), dir / std::format("flip{:02}-right.bmp", s_flip));
                     if (g_scopeValid) DumpBmp(g_scopeTex, dir / std::format("flip{:02}-scope.bmp", s_flip));
                     ++s_flip;
                 }
@@ -2384,7 +2418,7 @@ namespace ngvr
                 ID3D11Texture2D* bb = nullptr;
                 if (eye >= 0 && g_eyeValid[eye] && SUCCEEDED(a_sc->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&bb))) && bb) {
                     D3D11_TEXTURE2D_DESC wd{}, ed{};
-                    bb->GetDesc(&wd); g_eyeTex[eye]->GetDesc(&ed);
+                    bb->GetDesc(&wd); Shown(eye)->GetDesc(&ed);
                     // Fit the eye's aspect into the window, centred. The headset's projection is asymmetric, so the
                     // picture's centre isn't the gaze, but it is the right shape.
                     const float ww = static_cast<float>(wd.Width), wh = static_cast<float>(wd.Height);
@@ -2392,7 +2426,7 @@ namespace ngvr
                     float w = ww, h = ww / ea;
                     if (h > wh) { h = wh; w = wh * ea; }
                     const float rect[4]{ (ww - w) * 0.5f, (wh - h) * 0.5f, w, h };
-                    blit::Draw(g_context, g_eyeTex[eye], bb, false, rect, true);
+                    blit::Draw(g_context, Shown(eye), bb, false, rect, true);
                     bb->Release();
                 }
             }

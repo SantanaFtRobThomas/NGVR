@@ -85,4 +85,8 @@ namespace ngvr::blit
     // a_src over a_dst, solid wherever a_src isn't black and clear where it is, its alpha unread: for a target the game clears to black
     // and draws a model into with its alpha left at 0 (ExamineMenu's in render target 25). a_rect and a_srcRect as for Draw.
     bool DrawKeyed(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, const float* a_rect = nullptr, const float* a_srcRect = nullptr);
+    // a_src written over a_dst (colour and alpha, no blending), solid where it differs from a_ref, a picture of its size, at a_shade of its
+    // brightness, and black at 1 - a_shade where it doesn't: the flat screen against the world before its UI leaves the UI and the
+    // shade a backdrop put over the world (the console's halves it). a_rect and a_srcRect as for Draw.
+    bool DrawToldApart(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_ref, float a_shade, ID3D11Texture2D* a_dst, const float* a_rect = nullptr, const float* a_srcRect = nullptr);
 }

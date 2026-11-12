@@ -35,6 +35,7 @@ namespace ngvr
         int         cameraRightAxis = 1;   //  reflection, which culls the front faces of single-sided meshes such as roads)
         // [Stereo]
         bool        eyesBeforeUI = true;   // the headset gets the world before the 2D UI is drawn on it
+        int         blackAfterPresents = 0; // [Stereo] iBlackAfterPresents: after this many presents in a row with no world render, while a menu needs the panel, the eyes are black with the panel (0 = never)
         bool        stereo = true;         // render the world once per eye (0 = the same flat picture in both eyes)
         bool        stereoLockImagespace = true;  // take the renderer lock around our extra image-space pass, as the game does
         int         worldTarget = 3;      // the render target holding the tonemapped world after Imagespace (1.11.240: 3)
@@ -587,6 +588,8 @@ namespace ngvr
         int         inspectLayer = 25;     // [UI] iInspectLayer: the render target the game draws an inspected item into, for the flat screen only
         bool        consoleFromScreen = false;   // [UI] bConsoleFromScreen: the console's part of the flat screen goes over the menus' layer
         float       consoleRegion[4]{ 0.0f, 0.58f, 1.0f, 0.42f };   // [UI] sConsoleRegion: x y w h fractions of both   // [UI] x y w h fractions of both: the part of modelLayer that goes over
+        bool        consoleNoWorld = false;      // [UI] bConsoleNoWorld: of that part, only what differs from the world before the UI (the lines, the HUD) goes over
+        float       consoleShade = 0.5f;         // [UI] fConsoleShade: with it, the share of the world the console's backdrop leaves (measured 0.5 on 1.11.240)
         bool        consoleSmallPanel = false;   // [UI] bConsoleSmallPanel: with only the console up, the panel is its part alone, the world round it
         bool        panelOnlyForInput = false;      // [UI] bPanelOnlyForInput: an unlisted menu that takes no input stays on the overlay
         std::string hiddenHints;                      // [Prompts] sHiddenHints: button hints hidden, by menu and path

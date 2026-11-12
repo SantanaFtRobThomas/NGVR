@@ -110,6 +110,7 @@ namespace ngvr
             s.cameraUpAxis = r.getInt("Camera", "iUpAxis", s.cameraUpAxis);
             s.cameraRightAxis = r.getInt("Camera", "iRightAxis", s.cameraRightAxis);
             s.eyesBeforeUI = r.getBool("Stereo", "bEyesBeforeUI", s.eyesBeforeUI);
+            s.blackAfterPresents = std::max(0, static_cast<int>(r.getInt("Stereo", "iBlackAfterPresents", s.blackAfterPresents)));
             s.stereo = r.getBool("Stereo", "bStereo", s.stereo);
             s.stereoLockImagespace = r.getBool("Stereo", "bLockImagespace", s.stereoLockImagespace);
             s.worldTarget = r.getInt("Stereo", "iWorldTarget", s.worldTarget);
@@ -788,6 +789,8 @@ namespace ngvr
             s.inspectLayer = r.getInt("UI", "iInspectLayer", s.inspectLayer);
             s.consoleFromScreen = r.getBool("UI", "bConsoleFromScreen", s.consoleFromScreen);
             floatsInto(r.getString("UI", "sConsoleRegion", "0,0.58,1,0.42"), s.consoleRegion, 4);
+            s.consoleNoWorld = r.getBool("UI", "bConsoleNoWorld", s.consoleNoWorld);
+            s.consoleShade = std::clamp(static_cast<float>(r.getFloat("UI", "fConsoleShade", s.consoleShade)), 0.0f, 1.0f);
             s.consoleSmallPanel = r.getBool("UI", "bConsoleSmallPanel", s.consoleSmallPanel);
             floatsInto(r.getString("Scope", "sNightVisionLook", "0,2.5,1.1,0.8,0.3,1,0.3"), s.scopeNightVisionLook, 7);
             s.freshLayers = r.getBool("UI", "bFreshLayers", s.freshLayers);

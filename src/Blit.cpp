@@ -25,6 +25,7 @@ namespace ngvr::blit
     {
         const char* kHlsl = R"(
 Texture2D    tex : register(t0);
+Texture2D    refTex : register(t2);   // opts.y 4: the picture a_src is told apart from
 SamplerState smp : register(s0);
 cbuffer Params : register(b0) { float4 opts; float4 uvRect; float4 corners[4]; float4 colour; float4 frame; float4 frame2; float4 frameColour;
                                 float4 glow; float4 glowQ; float4 glowCore; float4 glowDepth; float4 glowDepth2; }
@@ -198,9 +199,21 @@ float4 PSMain(VSOut i) : SV_Target
     if (opts.x > 0.5) c = EncodeSrgb(c);
     // opts.y: 0 opaque, 1 straight alpha, 2 premultiplied (the colour already carries its alpha, as ImGui's picture over a clear target
     // does), so the alpha multiplier scales the colour too; 3 keyed: straight alpha that's solid wherever the source isn't black, for a
-    // target cleared to black whose alpha the game leaves at 0 (ExamineMenu's model in render target 25).
+    // target cleared to black whose alpha the game leaves at 0 (ExamineMenu's model in render target 25); 4 told apart: solid where the
+    // source differs by 6 of 255 or more both from refTex and from refTex at frame.x of its brightness; where it matches the shaded one,
+    // black at 1 - frame.x, and where it matches refTex, clear (the flat screen against the world before its UI, which the console's
+    // backdrop halves inside its box).
     if (opts.y > 1.5 && opts.y < 2.5) c *= opts.z;
-    const float a = opts.y > 2.5 ? saturate(max(t.r, max(t.g, t.b)) * 255) : opts.y > 0.5 ? t.a : 1;
+    float a = opts.y > 2.5 ? saturate(max(t.r, max(t.g, t.b)) * 255) : opts.y > 0.5 ? t.a : 1;
+    [branch] if (opts.y > 3.5) {
+        const float3 r = refTex.Sample(smp, i.uv).rgb;
+        const float3 dw = abs(t.rgb - r), ds = abs(t.rgb - r * frame.x);
+        const float notWorld = saturate(max(dw.r, max(dw.g, dw.b)) * 42.5), notShaded = saturate(max(ds.r, max(ds.g, ds.b)) * 42.5);
+        const float ui = min(notWorld, notShaded);   // neither the world as it was nor the world under the shade
+        const float shade = (1 - frame.x) * notWorld;   // outside the backdrop the world is as it was: nothing over it
+        a = ui + (1 - ui) * shade;
+        c *= ui / max(a, 1e-4);
+    }
     return float4(c, a * opts.z);
 }
 )";
@@ -347,6 +360,8 @@ float4 PSMain(VSOut i) : SV_Target
             bool srgb = false, clear = false, blend = false;
             bool premultiplied = false;       // with blend: the source's colour already carries its alpha
             bool keyed = false;               // with blend: solid wherever the source isn't black, its own alpha unread
+            ID3D11Texture2D* ref = nullptr;   // with a source of its size: written solid where the source differs from it, clear where not
+            float refShade = 1.0f;            // with ref: the share of it the source has where nothing's drawn over it
             const float* rect = nullptr;
             const float* srcRect = nullptr;
             const float (*corners)[4] = nullptr;   // a quad in clip space, rather than the fullscreen triangle
@@ -410,6 +425,16 @@ float4 PSMain(VSOut i) : SV_Target
         return Run(a_ctx, j);
     }
 
+    bool DrawToldApart(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_ref, float a_shade, ID3D11Texture2D* a_dst, const float* a_rect, const float* a_srcRect)
+    {
+        if (!a_ref) return false;
+        D3D11_TEXTURE2D_DESC sd{}, rd{};
+        a_src->GetDesc(&sd); a_ref->GetDesc(&rd);
+        if (sd.Width != rd.Width || sd.Height != rd.Height) return false;
+        Job j; j.src = a_src; j.ref = a_ref; j.refShade = std::clamp(a_shade, 0.0f, 1.0f); j.dst = a_dst; j.rect = a_rect; j.srcRect = a_srcRect;
+        return Run(a_ctx, j);
+    }
+
     bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, bool a_srgbEncode, const float* a_rect, bool a_clear, bool a_blend, const float* a_srcRect)
     {
         Job j; j.src = a_src; j.dst = a_dst; j.srgb = a_srgbEncode; j.rect = a_rect; j.clear = a_clear; j.blend = a_blend; j.srcRect = a_srcRect;
@@ -429,8 +454,10 @@ float4 PSMain(VSOut i) : SV_Target
         if (!g_ready || !a_dst || (!a_src && !a_job.colour && !a_job.glow && !a_job.frame) || ((a_job.glow || (a_job.frame && !a_src)) && !a_job.corners)) return false;
         ID3D11ShaderResourceView* srv = nullptr;
         ID3D11RenderTargetView* rtv = nullptr;
-        if ((a_src && FAILED(g_device->CreateShaderResourceView(a_src, nullptr, &srv))) || FAILED(g_device->CreateRenderTargetView(a_dst, nullptr, &rtv))) {
-            if (srv) srv->Release(); if (rtv) rtv->Release();
+        ID3D11ShaderResourceView* refSrv = nullptr;
+        if ((a_src && FAILED(g_device->CreateShaderResourceView(a_src, nullptr, &srv))) || FAILED(g_device->CreateRenderTargetView(a_dst, nullptr, &rtv))
+            || (a_job.ref && FAILED(g_device->CreateShaderResourceView(a_job.ref, nullptr, &refSrv)))) {
+            if (srv) srv->Release(); if (rtv) rtv->Release(); if (refSrv) refSrv->Release();
             return false;
         }
         D3D11_TEXTURE2D_DESC dd{}, sd{};
@@ -449,6 +476,7 @@ float4 PSMain(VSOut i) : SV_Target
         D3D11_PRIMITIVE_TOPOLOGY oldTopo{}; a_ctx->IAGetPrimitiveTopology(&oldTopo);
         ID3D11ShaderResourceView* oldSrv = nullptr; a_ctx->PSGetShaderResources(0, 1, &oldSrv);
         ID3D11ShaderResourceView* oldSrv1 = nullptr; a_ctx->PSGetShaderResources(1, 1, &oldSrv1);
+        ID3D11ShaderResourceView* oldSrv2 = nullptr; if (refSrv) a_ctx->PSGetShaderResources(2, 1, &oldSrv2);
         ID3D11SamplerState* oldSampler = nullptr; a_ctx->PSGetSamplers(0, 1, &oldSampler);
         ID3D11Buffer* oldCb = nullptr; a_ctx->PSGetConstantBuffers(0, 1, &oldCb);
         ID3D11Buffer* oldVsCb = nullptr; a_ctx->VSGetConstantBuffers(0, 1, &oldVsCb);
@@ -459,7 +487,7 @@ float4 PSMain(VSOut i) : SV_Target
         // Draw.
         D3D11_MAPPED_SUBRESOURCE m{};
         if (SUCCEEDED(a_ctx->Map(g_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
-            float params[60]{ a_srgbEncode ? 1.0f : 0.0f, a_blend ? (a_job.keyed ? 3.0f : a_job.premultiplied ? 2.0f : 1.0f) : 0.0f, a_job.alpha, a_job.sharpen, 0, 0, 1, 1 };
+            float params[60]{ a_srgbEncode ? 1.0f : 0.0f, a_job.ref ? 4.0f : a_blend ? (a_job.keyed ? 3.0f : a_job.premultiplied ? 2.0f : 1.0f) : 0.0f, a_job.alpha, a_job.sharpen, 0, 0, 1, 1 };
             if (a_job.corners) std::memcpy(params + 8, a_job.corners, 16 * sizeof(float));
             if (a_job.colour) std::memcpy(params + 24, a_job.colour, 4 * sizeof(float));
             else if (a_job.tint) std::memcpy(params + 24, a_job.tint, 4 * sizeof(float));
@@ -484,6 +512,7 @@ float4 PSMain(VSOut i) : SV_Target
                     std::memcpy(params + 52, depth, sizeof depth);
                 }
             }
+            if (a_job.ref) params[28] = a_job.refShade;
             if (a_srcRect) {
                 params[4] = a_srcRect[0] / static_cast<float>(sd.Width); params[5] = a_srcRect[1] / static_cast<float>(sd.Height);
                 params[6] = a_srcRect[2] / static_cast<float>(sd.Width); params[7] = a_srcRect[3] / static_cast<float>(sd.Height);
@@ -508,6 +537,7 @@ float4 PSMain(VSOut i) : SV_Target
         a_ctx->PSSetShaderResources(0, 1, &srv);
         ID3D11ShaderResourceView* depthSrv = a_job.glow ? a_job.glow->depth : nullptr;
         if (depthSrv) a_ctx->PSSetShaderResources(1, 1, &depthSrv);
+        if (refSrv) a_ctx->PSSetShaderResources(2, 1, &refSrv);
         a_ctx->PSSetSamplers(0, 1, &g_sampler);
         a_ctx->PSSetConstantBuffers(0, 1, &g_cb);
         a_ctx->VSSetConstantBuffers(0, 1, &g_cb);   // the vertex shader reads the source rectangle
@@ -533,6 +563,7 @@ float4 PSMain(VSOut i) : SV_Target
         a_ctx->IASetPrimitiveTopology(oldTopo);
         a_ctx->PSSetShaderResources(0, 1, &oldSrv); if (oldSrv) oldSrv->Release();
         a_ctx->PSSetShaderResources(1, 1, &oldSrv1); if (oldSrv1) oldSrv1->Release();
+        if (refSrv) { a_ctx->PSSetShaderResources(2, 1, &oldSrv2); if (oldSrv2) oldSrv2->Release(); refSrv->Release(); }
         a_ctx->PSSetSamplers(0, 1, &oldSampler); if (oldSampler) oldSampler->Release();
         a_ctx->PSSetConstantBuffers(0, 1, &oldCb); if (oldCb) oldCb->Release();
         a_ctx->VSSetConstantBuffers(0, 1, &oldVsCb); if (oldVsCb) oldVsCb->Release();
