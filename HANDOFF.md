@@ -1407,7 +1407,11 @@ written unconditionally).
   runs when the item shown changes: with one gun carried that never happens. wbc3 (`shots/work/wbc2.sh`) carried two guns (1633CC and
   4822B) and stepped the list down and up between them from 14 to 30 s: no crash but the quit's. Not reproduced; the laser drag on the
   bench's 3D is the part not yet tried.
-- **The map (items 24 and 26).** Two faults, neither the mapping first suspected.
+- **The map (items 24 and 26).** Two faults, neither the mapping first suspected. From the user's 12:50 log: at 12:51:30, in the
+  armor, NGVR sent the cursor to (1731 431) and the game's stayed at (715 540), the bottom right corner of the Pip-Boy's screen in the
+  window (u 0.333, v 0.447 of 2144 by 1208), so the game keeps its cursor on the screen's rect; at 12:55:56, out of it, the cursor
+  followed (533 519 against 534 518). The drags at 12:51:50 to 12:51:54, in the armor, all start near (400 340). The proof runs below
+  are out of the armor unless marked.
   - *A marker never placed, "it only drags".* Read from `Pipboy_MapPage.swf` with `shots/work/s1112/abc.py` (a small AVM2 reader, gitignored):
     `MapHolder.onUpdate` marks a drag on any move of the movie's mouse between a press and its release, and `onMouseUpDetect`
     places a marker (`SetPlayerMarker`, no box when there's none yet) or fast travels only when there was no drag. The marker is
@@ -1430,7 +1434,13 @@ written unconditionally).
     the same pixel as pmc0's; the game's own call wins). `[Laser] bPipboyHideCursor` hides the arrow (the movie's root, on the UI
     thread) while the Pip-Boy is up in the mouse mode, and the laser shows where you point. With both settings on (5db8ccb), pmch1 has a marker
     and no green pixel in any still; pmch0, hiding off, the arrow at the same (162 151) of 700 as pmc0; pmkh1 dragged the local map as
-    pmk0 did. Both are on in the user's INI.
+    pmk0 did. Both are on in the user's INI. After review, the hiding is undone when the laser or the mouse mode goes, retried every
+    quarter second till it takes: pmr2 closed the Pip-Boy at 15.2 s (the log: "not up, nothing to show", CursorMenu closes with it)
+    and opened the perk chart at 17 s, and its arrow shows by the laser's end at 21 s (measured, still). And `bPipboyHeld` takes the
+    window cursor's point only on the screen: a press dragged off it goes on with the laser's own point, and off the panel the movie
+    keeps the last one (it was handed the screen's corner with the button down). pmd1 and pmd0 (`shots/work/pmd.sh`) dragged the world
+    map past the screen's right edge: the map moved alike in both, 150 of 700 pixels by 16.5 s and then still, with no jump at the
+    release; it had reached its own limit before the laser left the screen, so the edge itself wasn't tested there.
   - *The drag springing back* wasn't reproduced: pmk1 and pmk0 dragged the local map the same way and it stayed. The window's cursor
     and click going too don't spoil a still click (pmc0), and keeping them off the screen (`bPipboyMovieMouse`, pmcm1) showed the
     marker's label but no pin, so that switch had no case and was taken out before it was committed.
