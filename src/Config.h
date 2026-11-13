@@ -420,6 +420,10 @@ namespace ngvr
         float       throwMinSpeed = 0.5f, throwFullSpeed = 3.0f, throwMaxSpeed = 40.0f;   // [Throw] fMinSpeed, fFullSpeed, fMaxSpeed: metres a second
         float       throwPinReachCm = 12.0f;      // [Throw] fPinReachCm: the off-hand's grab takes the pin this near the throwable
         float       throwPinPullCm = 6.0f;        // [Throw] fPinPullCm: and pulls it out this much further off
+        std::string throwPinModel;                // [Throw] sPinModel: a model in the off hand once the pin's out (under meshes\); empty, none
+        float       throwPinHold[6]{ 3, 0, 0, 0, 0, 0 };   // [Throw] sPinHold: its place from the off hand's palm, as sHold
+        std::string throwPinSound;                // [Throw] sPinSound: plugin|id of a sound as the pin comes out; empty, none
+        float       throwPinScale = 1.0f;         // [Throw] fPinScale: sPinModel's size, times its own
         bool        throwCook = true;             // [Throw] bCook: the fuse burns from the pin, not the throw
         float       throwMinCookSeconds = 0.0f;   // [Throw] fMinCookSeconds: a shorter fuse burns this long in the hand
         float       throwBack[4]{ -8, 15, 100, 50 };   // [Throw] sBack: behind the back: forward, below from, below to, side; cm from the headset

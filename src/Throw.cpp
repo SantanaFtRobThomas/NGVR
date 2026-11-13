@@ -107,8 +107,87 @@ namespace ngvr::throwing
             auto* const bone = root ? root->GetObjectByName(RE::BSFixedString{ a_side == 0 ? "LArm_Hand" : "RArm_Hand" }) : nullptr;
             return bone ? bone->IsNode() : nullptr;
         }
+        // [Throw] sPinModel: the pin's stand-in in the off hand.
+        RE::NiPointer<RE::NiAVObject> g_pin;
+        void UnshowPin()
+        {
+            if (g_pin) {
+                if (auto* const parent = g_pin->parent) parent->DetachChild(g_pin.get());
+                g_pin.reset();
+            }
+        }
+        void ShowPin(int a_side)
+        {
+            const auto& s = GetSettings();
+            UnshowPin();
+            if (s.throwPinModel.empty()) return;
+            auto* const bone = HandBone(a_side);
+            if (!bone) return;
+            RE::NiPointer<RE::NiNode> loaded;
+            RE::BSModelDB::DBTraits::ArgsType args{};
+            args.prepareAfterLoad = 1;
+            args.performProcess = 1;
+            args.loadTextures = 1;
+            const auto error = RE::BSModelDB::Demand(s.throwPinModel.c_str(), std::addressof(loaded), args);
+            auto* const copy = loaded ? static_cast<RE::NiAVObject*>(loaded->Clone()) : nullptr;
+            if (!copy) {
+                REX::WARN("throw: [Throw] sPinModel 'meshes\\{}' didn't load (error {})", s.throwPinModel, static_cast<int>(error));
+                return;
+            }
+            const auto strip = [](auto&& a_self, RE::NiAVObject* a_object) -> void {
+                if (!a_object) return;
+                if (a_object->collisionObject) a_object->collisionObject.reset();
+                if (auto* const node = a_object->IsNode())
+                    for (auto& child : node->children) a_self(a_self, child.get());
+            };
+            strip(strip, copy);
+            // A worn model (Clothes\Ring\WornRing.nif) is skinned to the body's bones and draws nothing loose (tpn1 to tpn4).
+            bool skinned = false;
+            const auto findSkin = [&](auto&& a_self, RE::NiAVObject* a_object) -> void {
+                if (!a_object || skinned) return;
+                if (auto* const geometry = a_object->IsGeometry(); geometry && geometry->skinInstance) skinned = true;
+                if (auto* const node = a_object->IsNode())
+                    for (auto& child : node->children) a_self(a_self, child.get());
+            };
+            findSkin(findSkin, copy);
+            if (skinned) REX::WARN("throw: [Throw] sPinModel 'meshes\\{}' is skinned to a body, as worn models are, and won't show in the hand", s.throwPinModel);
+            copy->local = {};
+            copy->local.rotate.MakeIdentity();
+            const float* h = s.throwPinHold;
+            hands::Xform x;
+            x.r = hands::FromEulerDegrees(h[3], h[4], h[5]);
+            x.t = m::Add(m::Add(m::Vec3{ s.grabPalm, 0, 0 }, m::Scale(grab::PalmNormal(a_side), s.grabSeatUnits)), m::Vec3{ h[0], h[1], h[2] });
+            hands::FromXform(x, copy->local);
+            copy->local.scale = s.throwPinScale;
+            bone->AttachChild(copy, true);
+            g_pin.reset(copy);
+            if (s.throwLog) REX::INFO("throw: the pin's stand-in 'meshes\\{}' in the {} hand", s.throwPinModel, a_side == 0 ? "left" : "right");
+        }
+        // [Throw] sPinSound, as plugin|id.
+        void PlayPinSound()
+        {
+            const auto& s = GetSettings();
+            const auto bar = s.throwPinSound.find('|');
+            if (bar == std::string::npos) return;
+            const std::string plugin = s.throwPinSound.substr(0, bar);
+            const auto id = static_cast<std::uint32_t>(std::strtoul(s.throwPinSound.c_str() + bar + 1, nullptr, 16));
+            auto* const handler = RE::TESDataHandler::GetSingleton();
+            auto* const sound = handler ? handler->LookupForm<RE::BGSSoundDescriptorForm>(id & 0xFFFFFF, plugin) : nullptr;
+            auto* const audio = RE::BSAudioManager::GetSingleton();
+            if (!sound || !audio) {
+                static bool s_said = false;
+                if (!s_said) REX::WARN("throw: no sound [Throw] sPinSound={} in the game", s.throwPinSound);
+                s_said = true;
+                return;
+            }
+            RE::BSSoundHandle handle;
+            const bool played = audio->GetSoundHandle(handle, sound, 0.0f, 0x10, nullptr) && handle.Play();
+            if (s.throwLog) REX::INFO("throw: the pin's sound {}: {}", s.throwPinSound, played ? "playing" : "failed");
+        }
+
         void Unshow()
         {
+            UnshowPin();
             if (g_held) {
                 if (auto* const parent = g_held->parent) parent->DetachChild(g_held.get());
                 g_held.reset();
@@ -584,6 +663,8 @@ namespace ngvr::throwing
         if (step.pin) {
             pulse(off, 1);
             pulse(on, 0.5f);
+            ShowPin(off);
+            PlayPinSound();
             REX::INFO("throw: the pin's out: cooking, {:.2f} s in the hand", step.budget);
         }
         if (step.tick) pulse(on, 0.4f);

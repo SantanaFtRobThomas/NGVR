@@ -847,6 +847,10 @@ namespace ngvr
             s.throwMaxSpeed = std::clamp(r.getFloat("Throw", "fMaxSpeed", s.throwMaxSpeed), 1.0f, 200.0f);
             s.throwPinReachCm = std::clamp(r.getFloat("Throw", "fPinReachCm", s.throwPinReachCm), 1.0f, 60.0f);
             s.throwPinPullCm = std::clamp(r.getFloat("Throw", "fPinPullCm", s.throwPinPullCm), 0.0f, 60.0f);
+            s.throwPinModel = r.getString("Throw", "sPinModel", s.throwPinModel);
+            floatsInto(r.getString("Throw", "sPinHold", "3,0,0,0,0,0"), s.throwPinHold, 6);
+            s.throwPinSound = r.getString("Throw", "sPinSound", s.throwPinSound);
+            s.throwPinScale = std::clamp(r.getFloat("Throw", "fPinScale", s.throwPinScale), 0.1f, 10.0f);
             s.throwCook = r.getBool("Throw", "bCook", s.throwCook);
             s.throwMinCookSeconds = std::clamp(r.getFloat("Throw", "fMinCookSeconds", s.throwMinCookSeconds), 0.0f, 30.0f);
             floatsInto(r.getString("Throw", "sBack", "-8,15,100,50"), s.throwBack, 4);
