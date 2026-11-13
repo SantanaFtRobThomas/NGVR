@@ -432,7 +432,8 @@ namespace ngvr::vats
         // UpdatePartPositions. The camera holds the game's whole view, which the overlay shows at fHudScale of the eye. That call gets
         // a copy with the overlay's frustum (markers::OverlayCamera), as the quest markers do. The same projection of the target
         // itself (+0xab6) is left as the game has it: given the overlay's camera too, the menu showed the other raider as the
-        // target while the selection stayed on the one the gun picked, 30 degrees right, outside the overlay (pof1).
+        // target while the selection stayed on the one the gun picked, 30 degrees right, inside the overlay near its edge (pof1).
+        // Why isn't known.
         using Project_t = bool(RE::NiCamera*, const RE::NiPoint3*, float*, float*, float*, float);
         REL::THook<Project_t>* g_partProject[1]{};
         std::atomic<std::uint32_t> g_partsMoved{ 0 }, g_partsLeft{ 0 };
