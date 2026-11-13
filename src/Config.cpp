@@ -1081,6 +1081,8 @@ namespace ngvr
             s.terminalLaserOnMonitor = r.getBool("Terminal", "bLaserOnMonitor", s.terminalLaserOnMonitor);
             s.terminalKeepPlace = r.getBool("Terminal", "bKeepPlace", s.terminalKeepPlace);
             s.terminalKeepPlaceMostUnits = std::max(r.getFloat("Terminal", "fKeepPlaceMostUnits", s.terminalKeepPlaceMostUnits), 0.0f);
+            s.terminalTintScreen = r.getBool("Terminal", "bTintScreen", s.terminalTintScreen);
+            s.terminalScreenBrightness = std::clamp(r.getFloat("Terminal", "fScreenBrightness", s.terminalScreenBrightness), 0.05f, 1.0f);
             s.menuEnabled = r.getBool("Menu", "bEnabled", s.menuEnabled);
             s.menuWidth = std::max(r.getFloat("Menu", "fWidth", s.menuWidth), 0.1f);
             s.menuDepth = std::max(r.getFloat("Menu", "fDepth", s.menuDepth), 0.2f);

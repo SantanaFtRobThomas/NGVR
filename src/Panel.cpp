@@ -1086,6 +1086,7 @@ namespace ngvr::panel
     int StickHand() { return g_stickHand; }
     bool MouseMode() { return g_mouseMode; }
     bool Up() { return g_up; }
+    const float* PipboyScreenColour() { return PipboyColour(); }
     bool LaserShows() { return g_laserShows; }
     std::vector<ui::MenuUp> MenusUp()
     {

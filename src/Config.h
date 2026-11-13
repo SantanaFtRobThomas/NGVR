@@ -798,6 +798,8 @@ namespace ngvr
         bool        terminalLaserOnMonitor = false;   // [Terminal] bLaserOnMonitor: a terminal used on its own monitor, the laser on its glass, no panel
         bool        terminalKeepPlace = false;        // [Terminal] bKeepPlace: the view stays where you stood while a terminal is used, the player put back after
         float       terminalKeepPlaceMostUnits = 300; // [Terminal] fKeepPlaceMostUnits: not put back from further than this
+        bool        terminalTintScreen = false;       // [Terminal] bTintScreen: the monitor's screen in the Pip-Boy colour while it's used there
+        float       terminalScreenBrightness = 1;     // [Terminal] fScreenBrightness: that screen's brightness
         // [Laser] bHideWeaponInMenus, bHideWeaponInQuick, bHideWeaponInSettings: the weapon out of the hand while that laser shows
         bool        laserHideWeaponMenus = false, laserHideWeaponQuick = false, laserHideWeaponSettings = false;
         // Keys the other controls send while the laser works a panel, in the order of Laser's kKeyControls.

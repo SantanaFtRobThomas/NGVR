@@ -2320,6 +2320,52 @@ namespace ngvr
             }
             return target;
         }
+        // [Terminal] bTintScreen: with the game's screen effect off ([Pipboy] bScreenEffects=0) the screen target is grey, so a terminal used
+        // on its monitor showed white text that bloomed (the user's F10 134956). After the right eye's interface call, the game's last write
+        // to it this frame, it's drawn over in the Pip-Boy colour, each pixel's brightness in that colour: the next left eye's world and
+        // this right eye's (by the left call's keep, sKeepScreenMenus) both show that.
+        ID3D11Texture2D* g_tintSource = nullptr;
+        void TintScreen()
+        {
+            const auto& s = GetSettings();
+            static bool s_was = false;
+            const bool on = s.terminalTintScreen && !s.pipboyScreenEffects && terminal::OnMonitor() && g_device && g_context;
+            auto* const target = on ? GameTarget(RE::BSGraphics::GetRendererData(), s.pipboyTarget) : nullptr;
+            if ((target != nullptr) != s_was) {
+                s_was = target != nullptr;
+                REX::INFO("stereo: {}", s_was ? std::format("the terminal's screen, render target {}, tinted ([Terminal] bTintScreen, brightness {:.2f})", s.pipboyTarget, s.terminalScreenBrightness)
+                                               : std::string("the terminal's screen left as the game draws it"));
+            }
+            if (!target) return;
+            D3D11_TEXTURE2D_DESC want{};
+            target->GetDesc(&want);
+            if (g_tintSource) {
+                D3D11_TEXTURE2D_DESC have{};
+                g_tintSource->GetDesc(&have);
+                if (have.Width != want.Width || have.Height != want.Height || have.Format != want.Format) { g_tintSource->Release(); g_tintSource = nullptr; }
+            }
+            if (!g_tintSource) {
+                D3D11_TEXTURE2D_DESC d{};
+                d.Width = want.Width; d.Height = want.Height; d.MipLevels = 1; d.ArraySize = 1; d.Format = want.Format;
+                d.SampleDesc.Count = 1; d.Usage = D3D11_USAGE_DEFAULT; d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+                if (want.SampleDesc.Count != 1 || want.ArraySize != 1 || FAILED(g_device->CreateTexture2D(&d, nullptr, &g_tintSource))) {
+                    static bool s_warned = false;
+                    if (!s_warned) REX::WARN("stereo: no copy of render target {} ({}x{}, format {}) for its tint", s.pipboyTarget, want.Width, want.Height, static_cast<int>(want.Format));
+                    s_warned = true;
+                    g_tintSource = nullptr;
+                    return;
+                }
+            }
+            if (want.MipLevels == 1) g_context->CopyResource(g_tintSource, target);
+            else g_context->CopySubresourceRegion(g_tintSource, 0, 0, 0, 0, target, 0, nullptr);
+            const float* colour = panel::PipboyScreenColour();
+            const float tint[4]{ colour[0] * s.terminalScreenBrightness, colour[1] * s.terminalScreenBrightness, colour[2] * s.terminalScreenBrightness, 1.0f };
+            if (!blit::DrawQuad(g_context, g_tintSource, target, nullptr, false, false, nullptr, 1.0f, false, tint)) {
+                static bool s_failed = false;
+                if (!s_failed) REX::WARN("stereo: the tint of render target {} (format {}) wasn't drawn", s.pipboyTarget, static_cast<int>(want.Format));
+                s_failed = true;
+            }
+        }
         template <int N>
         std::uint64_t WrappedInterface3D(std::uint64_t a_1, std::uint64_t a_2, std::uint64_t a_3, std::uint64_t a_4)
         {
@@ -2332,6 +2378,7 @@ namespace ngvr
             if (kept) g_context->CopyResource(g_keptScreen, kept);
             const auto result = g_interfaceFn[N](a_1, a_2, a_3, a_4);
             if (kept) g_context->CopyResource(kept, g_keptScreen);
+            if constexpr (N == 0) if (g_stereoFrame && g_eyeIndex == 1) TintScreen();   // [Terminal] bTintScreen
             if (g_eyeIndex >= 0 && g_eyeIndex <= 2) g_isDraws[g_eyeIndex][1 + N] += g_drawCalls - draws;
             if (depth) UseWorldDepth(true);
             if (g_uiBindTrace) REX::INFO("uibind: interface render {} ends", N);
@@ -2347,7 +2394,7 @@ namespace ngvr
         }
         void WrapInterface3D()
         {
-            if (!HaveUiDepth() && !GetSettings().logImagespace && GetSettings().keepScreenMenus.empty()) return;   // [Stereo] sKeepScreenMenus needs the first call wrapped
+            if (!HaveUiDepth() && !GetSettings().logImagespace && GetSettings().keepScreenMenus.empty() && !GetSettings().terminalTintScreen) return;   // [Stereo] sKeepScreenMenus needs the first call wrapped
             WrapInterfacePointer<0>(2712900);
             WrapInterfacePointer<1>(2712901);
         }

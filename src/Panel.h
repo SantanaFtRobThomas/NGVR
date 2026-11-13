@@ -30,6 +30,8 @@ namespace ngvr::panel
     // The panel is up and the laser is working it: the game should be in its mouse mode, with no gamepad connected.
     bool MouseMode();
     bool Up();   // a panel is showing
+    // The Pip-Boy screen's colour the panel gives it with [Pipboy] bScreenEffects=0 (rgba): the game's Display setting, or power armor's.
+    const float* PipboyScreenColour();
     bool LaserShows();   // the laser is drawn this frame (any thread: read as Up is)
     bool HoldsPlayer();   // a panel is showing a menu you stop for, not one that keeps the world in view such as a conversation
     // The HUD's colour as the game's Display settings have it (iHUDColorR, G and B), 0 to 1, alpha 1. The game's menus keep it in power
