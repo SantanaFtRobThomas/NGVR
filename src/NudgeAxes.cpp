@@ -3,6 +3,7 @@
 #include "Config.h"
 #include "Hands.h"
 #include "Panel.h"
+#include "Rays.h"
 #include "UiLogic.h"
 #include "Workshop.h"
 
@@ -61,10 +62,27 @@ namespace ngvr::nudgeaxes
         // [Workshop] bPointerBeamAtHand: along the hand's line as it is now, not the line the game was handed, which fSmoothSeconds eases
         // and so trails a moving hand (the user's play test, 2026-11-12, F10 125815), as far out as the game's pick ends. Its start alone
         // wasn't enough: a turning hand barely moves the line's start, and the beam's end, on the eased line, still swung behind (bpa1).
-        if (math::Vec3 at, along; s.workshopPointerBeamAtHand && s.workshopPointerHand >= 0 && hands::WorldPointing(s.workshopPointerHand, at, along)) {
-            const float reach = math::Length(math::Sub(toWorld, fromWorld));
-            fromWorld = at;
-            toWorld = math::Add(at, math::Scale(along, reach));
+        // Its own ray along that line, as the laser sight casts one from the muzzle: the eased line's length, put on the hand's line,
+        // ran through walls and the ground the hand's line met sooner, and stopped short in the air where it met later (the user's play
+        // test, 2026-11-13: "doesn't interact with the world"). Cast once a frame, for the left eye, and the right eye takes the same.
+        if (s.workshopPointerBeamAtHand && s.workshopPointerHand >= 0) {
+            static math::Vec3 s_from{}, s_to{};
+            static bool s_have = false;
+            if (a_eyeIndex == 0) {
+                s_have = false;
+                if (math::Vec3 at, along; hands::WorldPointing(s.workshopPointerHand, at, along)) {
+                    const float reach = workshop::PointerReach();
+                    const auto end = math::Add(at, math::Scale(along, reach > 0 ? reach : math::Length(math::Sub(toWorld, fromWorld))));
+                    const auto ray = rays::Cast(at, end, 6);   // as Workshop.cpp's: statics, the ground and bodies
+                    s_from = at;
+                    s_to = ray.hit ? ray.point : end;
+                    s_have = true;
+                }
+            }
+            if (s_have) {
+                fromWorld = s_from;
+                toWorld = s_to;
+            }
         }
         if (!hands::TrackFromWorld(fromWorld, from) || !hands::TrackFromWorld(toWorld, to)) return;
         const auto& e = headset->Eye(a_eyeIndex);

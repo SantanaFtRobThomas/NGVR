@@ -176,6 +176,7 @@ namespace ngvr::workshop
         std::mutex            g_beamMutex;
         bool                  g_beamOn = false;
         math::Vec3            g_beamFrom{}, g_beamTo{};
+        float                 g_beamReach = 0;
 
         double NowSeconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
@@ -1014,6 +1015,12 @@ namespace ngvr::workshop
         return true;
     }
 
+    float PointerReach()
+    {
+        std::scoped_lock l(g_beamMutex);
+        return g_beamReach;
+    }
+
     bool NudgeAxes(math::Vec3& a_origin, math::Vec3 a_axes[3])
     {
         std::scoped_lock l(g_axesMutex);
@@ -1092,6 +1099,7 @@ namespace ngvr::workshop
             const auto& s = GetSettings();
             bool on = false;
             math::Vec3 from{}, along{}, to{};
+            float reach = 0;
             if (s.workshopPointerBeam && g_inMode && s.workshopPointerHand >= 0) {
                 {
                     std::scoped_lock l(g_smoothMutex);
@@ -1100,7 +1108,7 @@ namespace ngvr::workshop
                     along = g_givenAlong;
                 }
                 if (on) {
-                    const float reach = g_holding ? HoldDistance() : s.workshopPointerBeamUnits;
+                    reach = g_holding ? HoldDistance() : s.workshopPointerBeamUnits;
                     const auto end = math::Add(from, math::Scale(along, reach));
                     const auto ray = rays::Cast(from, end, 6);   // as projectiles go: statics, the ground and bodies
                     to = ray.hit ? ray.point : end;
@@ -1118,6 +1126,7 @@ namespace ngvr::workshop
             g_beamOn = on;
             g_beamFrom = from;
             g_beamTo = to;
+            g_beamReach = reach;
         }
         UpdateNudge();
         // [Workshop] bNudgeStopsSnaps: grid and object snap off while nudging, as the drop is (HookedDropCast).

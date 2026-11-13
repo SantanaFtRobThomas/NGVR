@@ -76,4 +76,6 @@ namespace ngvr::workshop
     // With [Workshop] bPointerBeam in workshop mode: the hand's line as the game was handed it, from the hand to what it meets, in the
     // game's world. False otherwise. Any thread.
     bool PointerBeam(math::Vec3& a_from, math::Vec3& a_to);
+    // How far that line may go, in game units: the hold distance while something's held, else fPointerBeamUnits. Any thread.
+    float PointerReach();
 }
