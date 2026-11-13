@@ -7,4 +7,6 @@ namespace ngvr::armorspeed
     // The player is on the way into or out of power armor and it's being played faster: the camera holds the view where the player
     // stood rather than following the body (Camera.cpp), as a sped-up follow would lurch.
     bool Active();
+    // [Camera] fPowerArmorFadeSeconds: how black the eyes are now, 0 to 1, for the way into or out of power armor. Any thread.
+    float FadeAlpha();
 }

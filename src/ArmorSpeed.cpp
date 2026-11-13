@@ -55,10 +55,41 @@ namespace ngvr::armorspeed
 
     bool Active() { return g_active.load(std::memory_order_relaxed); }
 
+    namespace
+    {
+        // [Camera] fPowerArmorFadeSeconds: when the way in or out was last seen (camera state 9 in a power armor frame), and since when.
+        std::atomic<bool> g_way{ false };
+        std::atomic<std::int64_t> g_wayStart{ 0 }, g_wayEnd{ 0 };
+        std::int64_t Now() { return Clock::now().time_since_epoch().count(); }
+        double Seconds(std::int64_t a_ticks) { return std::chrono::duration<double>(Clock::duration(a_ticks)).count(); }
+    }
+
+    float FadeAlpha()
+    {
+        const float fade = GetSettings().powerArmorFadeSeconds;
+        if (fade <= 0) return 0;
+        const auto now = Now();
+        if (g_way) return static_cast<float>(std::clamp(Seconds(now - g_wayStart) / fade, 0.0, 1.0));   // out to black as it starts
+        const auto end = g_wayEnd.load();
+        if (end == 0) return 0;
+        // Black a moment more as the view lets go and settles where the body now is, then back in.
+        const double after = Seconds(now - end) - fade * 0.5;
+        return after < 0 ? 1.0f : static_cast<float>(std::clamp(1.0 - after / fade, 0.0, 1.0));
+    }
+
     void Update(const RE::PlayerCamera* a_cam)
     {
         const float speed = GetSettings().powerArmorTransitionSpeed;
         const bool furniture = a_cam && a_cam->currentState && a_cam->currentState->id.get() == RE::CameraState::kFurniture;
+        // [Camera] fPowerArmorFadeSeconds: the way in or out, whatever its speed.
+        if (GetSettings().powerArmorFadeSeconds > 0) {
+            const bool way = furniture && InArmorFurniture(RE::PlayerCharacter::GetSingleton());
+            if (way != g_way) {
+                (way ? g_wayStart : g_wayEnd) = Now();
+                g_way = way;
+                REX::INFO("armor speed: the way {} ([Camera] fPowerArmorFadeSeconds)", way ? "into or out of power armor starts: fading to black" : "is over: fading back in");
+            }
+        }
         if (g_active) {
             if (std::abs(RE::BSTimer::QGlobalTimeMultiplier() - g_set) > 0.001f || std::abs(RE::BSTimer::QGlobalTimeMultiplierTarget() - g_set) > 0.001f)
                 Release("the multiplier changed by something else", false);

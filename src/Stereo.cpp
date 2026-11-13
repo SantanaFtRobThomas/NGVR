@@ -549,6 +549,12 @@ namespace ngvr
             else a_valid = false;
             if (a_valid && g_stereoFrame) DrawScopeOnEye(a_dst, a_eyeIndex);
             if (a_valid) CompositeUI(a_dst, a_eyeIndex);
+            // [Camera] fPowerArmorFadeSeconds: black over the eye through the way into or out of power armor.
+            if (const float fade = armorspeed::FadeAlpha(); a_valid && g_stereoFrame && fade > 0.0f) {
+                const float whole[4][4]{ { -1, -1, 0, 1 }, { 1, -1, 0, 1 }, { -1, 1, 0, 1 }, { 1, 1, 0, 1 } };
+                const float black[4]{ 0, 0, 0, fade };
+                blit::DrawSolid(g_context, a_dst, whole, black);
+            }
             if (g_stereoFrame) gputimer::Stamp(a_eyeIndex == 0 ? gputimer::kCopyL : gputimer::kCopyR);
         }
 
