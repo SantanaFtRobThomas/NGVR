@@ -2,6 +2,7 @@
 #include "Workshop.h"
 #include "Blit.h"
 #include "Config.h"
+#include "BodyLogic.h"
 #include "HandHudLogic.h"
 #include "Hands.h"
 #include "Panel.h"
@@ -129,6 +130,9 @@ namespace ngvr::handhud
             // sOn=target: where in the game's world it hangs from, kept while it shows so it stays put as you move.
             math::Vec3 anchor{};
             bool  anchored = false;
+            // sOn=body: the heading its frame faces in the room, following the head's past [Body] fYawDeadzoneDegrees.
+            float bodyYaw = 0;
+            bool  bodyYawSet = false;
         };
         std::mutex              g_mutex;
         std::vector<PieceState> g_pieces;
@@ -601,6 +605,23 @@ namespace ngvr::handhud
                 }
                 there = state.anchored && hands::TrackFromWorld(state.anchor, framePos);
                 if (there) frameRot = FacingFrom(framePos, headPos, s.handHudTargetTilt);
+            } else if (piece.on == "body") {
+                // Ahead of the body, not the head: at the eyes, upright, turned as the body turns, which follows the head only past
+                // [Body] fYawDeadzoneDegrees, no faster than fYawDegreesPerSecond. So a look to it doesn't carry it off, as on the panel
+                // (the user's play test: FallUI's feed and the tutorial line were locked to the headset, and couldn't be read).
+                const auto f = math::Mul(headRot, math::Vec3{ 0, 0, -1 });
+                if (std::abs(f.x) + std::abs(f.z) > 1e-4f) {
+                    const float headYaw = std::atan2(f.x, -f.z);   // forward is (sin a, 0, -cos a)
+                    if (a_eyeIndex == 0 || !state.bodyYawSet) {
+                        state.bodyYaw = state.bodyYawSet ? body::StepHeading(state.bodyYaw, headYaw, math::Rad(s.bodyYawDeadzoneDegrees), math::Rad(s.bodyYawDegreesPerSecond), dt) : headYaw;
+                        state.bodyYawSet = true;
+                    }
+                }
+                const float c = std::cos(state.bodyYaw), sn = std::sin(state.bodyYaw);
+                frameRot = math::Mat3{};
+                frameRot.m[0][0] = c;  frameRot.m[2][0] = sn;   // right
+                frameRot.m[1][1] = 1;                           // up
+                frameRot.m[0][2] = -sn; frameRot.m[2][2] = c;   // back
             } else if (onHand) {
                 const int side = piece.on == "right" ? 1 : 0;
                 const auto& hand = a_frame.hand[s.handHudMirrored ? 1 - side : side];   // left-handed with [HandHud] bHandsSwap: the other hand
