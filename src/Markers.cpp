@@ -13,6 +13,7 @@
 #include "Headset.h"
 
 #include <atomic>
+#include <cstring>
 
 namespace ngvr::markers
 {
@@ -21,17 +22,26 @@ namespace ngvr::markers
         REL::THook<std::uint64_t(RE::NiCamera*)>* g_hook = nullptr;
         std::atomic<float> g_eyeW{ 0 }, g_eyeH{ 0 }, g_stageW{ 0 }, g_stageH{ 0 };
 
-        std::uint64_t HookedCopyCamera(RE::NiCamera* a_cam)
+        // The overlay's frustum, both eyes' average, for the overlay as Stereo.cpp last drew it; false while that isn't known.
+        bool OverlayFrustumNow(Frustum& a_to)
         {
             const auto& s = GetSettings();
             auto* hs = GetHeadset();
             const float ew = g_eyeW, eh = g_eyeH, sw = g_stageW, sh = g_stageH;
-            if (!s.markersOnOverlay || !s.hudInEyes || !a_cam || !hs || ew <= 0 || eh <= 0 || sw <= 0 || sh <= 0 || a_cam->viewFrustum.ortho)
-                return (*g_hook)(a_cam);
+            if (!s.hudInEyes || !hs || ew <= 0 || eh <= 0 || sw <= 0 || sh <= 0) return false;
             const auto& l = hs->Eye(0);
             const auto& r = hs->Eye(1);
-            const Frustum to = Average(OverlayFrustum(math::EyeTangentsFromRaw(l.left, l.right, l.top, l.bottom), ew, eh, s.hudScale, s.hudOffsetX, s.hudOffsetY, sw, sh),
-                                       OverlayFrustum(math::EyeTangentsFromRaw(r.left, r.right, r.top, r.bottom), ew, eh, s.hudScale, s.hudOffsetX, s.hudOffsetY, sw, sh));
+            a_to = Average(OverlayFrustum(math::EyeTangentsFromRaw(l.left, l.right, l.top, l.bottom), ew, eh, s.hudScale, s.hudOffsetX, s.hudOffsetY, sw, sh),
+                           OverlayFrustum(math::EyeTangentsFromRaw(r.left, r.right, r.top, r.bottom), ew, eh, s.hudScale, s.hudOffsetX, s.hudOffsetY, sw, sh));
+            return true;
+        }
+
+        std::uint64_t HookedCopyCamera(RE::NiCamera* a_cam)
+        {
+            const auto& s = GetSettings();
+            Frustum to;
+            if (!s.markersOnOverlay || !a_cam || a_cam->viewFrustum.ortho || !OverlayFrustumNow(to)) return (*g_hook)(a_cam);
+            const float ew = g_eyeW, eh = g_eyeH, sw = g_stageW, sh = g_stageH;
             const auto& f = a_cam->viewFrustum;
             const Frustum from{ f.left, f.right, f.top, f.bottom };
             // The remix needs the matrix to have been built from the frustum the camera holds: its right, up and forward rows square.
@@ -72,6 +82,25 @@ namespace ngvr::markers
         g_hook = &hook;
         hook.Init();
         REX::INFO("markers: HUD camera copy hook {}", hook.Enable() ? "installed" : "FAILED");
+    }
+
+    bool OverlayCamera(const RE::NiCamera* a_cam, RE::NiCamera* a_out)
+    {
+        Frustum to;
+        if (!a_cam || !a_out || !OverlayFrustumNow(to)) return false;
+        // A copy first: the camera may be placed for an eye on the render's thread while this runs on another. The check that its
+        // matrix fits its frustum catches a copy taken half way through.
+        const auto f = a_cam->viewFrustum;
+        if (f.ortho) return false;
+        float m[4][4];
+        std::memcpy(m, a_cam->worldToCam, sizeof m);
+        const Frustum from{ f.left, f.right, f.top, f.bottom };
+        float axes[6];
+        Axes(m, from, axes);
+        if (!AxesSquare(axes, 0.01f)) return false;
+        Refrustum(m, from, to, a_out->worldToCam);
+        a_out->port = a_cam->port;
+        return true;
     }
 
     void SetOverlaySizes(float a_eyeW, float a_eyeH, float a_stageW, float a_stageH)

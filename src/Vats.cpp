@@ -14,6 +14,7 @@
 #include "Debug.h"
 #include "Camera.h"
 #include "Hands.h"
+#include "Markers.h"
 #include "VatsLogic.h"
 
 #include <atomic>
@@ -199,6 +200,7 @@ namespace ngvr::vats
     namespace
     {
         void InstallGunPick();
+        void InstallPartsOnOverlay();
         void InstallLeaveView();
     }
 
@@ -206,6 +208,7 @@ namespace ngvr::vats
     {
         const auto& s = GetSettings();
         InstallGunPick();
+        InstallPartsOnOverlay();
         InstallLeaveView();
         if (s.vatsShotAPMult <= 0 && !s.vatsLog) return;
         if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) {
@@ -423,6 +426,45 @@ namespace ngvr::vats
             REX::INFO("vats: VATS's camera leaves the view alone (bLeaveView): {}", written ? "the step that moves it is skipped" : "FAILED to write");
         }
 
+        // [VATS] bPartsOnOverlay. The menu's state function (ID 2224771) places the boxes over the target's parts by projecting
+        // each part's node through the world camera (WorldRootCamera, ID 2228956, at +0x1131) with NiCamera's world-to-screen (ID
+        // 2270343, 0x1416d2270: it reads only the camera's worldToCam and port), at +0x1215, in the loop over the parts that ends in
+        // UpdatePartPositions. The camera holds the game's whole view, which the overlay shows at fHudScale of the eye. That call gets
+        // a copy with the overlay's frustum (markers::OverlayCamera), as the quest markers do. The same projection of the target
+        // itself (+0xab6) is left as the game has it: given the overlay's camera too, the menu showed the other raider as the
+        // target while the selection stayed on the one the gun picked, 30 degrees right, outside the overlay (pof1).
+        using Project_t = bool(RE::NiCamera*, const RE::NiPoint3*, float*, float*, float*, float);
+        REL::THook<Project_t>* g_partProject[1]{};
+        std::atomic<std::uint32_t> g_partsMoved{ 0 }, g_partsLeft{ 0 };
+
+        template <int I>
+        bool HookedPartProject(RE::NiCamera* a_cam, const RE::NiPoint3* a_world, float* a_x, float* a_y, float* a_z, float a_tolerance)
+        {
+            alignas(16) std::byte buffer[sizeof(RE::NiCamera)]{};
+            auto* const copy = reinterpret_cast<RE::NiCamera*>(buffer);
+            if (a_cam && markers::OverlayCamera(a_cam, copy)) {
+                ++g_partsMoved;
+                return (*g_partProject[I])(copy, a_world, a_x, a_y, a_z, a_tolerance);
+            }
+            ++g_partsLeft;
+            return (*g_partProject[I])(a_cam, a_world, a_x, a_y, a_z, a_tolerance);
+        }
+
+        void InstallPartsOnOverlay()
+        {
+            if (!GetSettings().vatsPartsOnOverlay) return;
+            if (!Known()) return;
+            const bool ok = CallsTo(2224771, 0x1131, 2228956) && CallsTo(2224771, 0x1215, 2270343);
+            if (!ok) {
+                REX::WARN("vats: VATS's part placing (ID 2224771) isn't as expected; [VATS] bPartsOnOverlay does nothing");
+                return;
+            }
+            static REL::THook<Project_t> parts{ "VATS menu, its parts' places on screen", REL::ID{ 2224771 }, 0x1215, &HookedPartProject<0> };
+            g_partProject[0] = &parts;
+            parts.Init();
+            REX::INFO("vats: VATS's part boxes placed for the overlay (bPartsOnOverlay): {}", parts.Enable() ? "installed" : "FAILED");
+        }
+
         void InstallGunPick()
         {
             const auto& s = GetSettings();
@@ -532,6 +574,8 @@ namespace ngvr::vats
         if (!ui || !ui->GetMenuOpen(kVats)) {
             if (s_wasOpen && s.vatsLog) ngvr::LogSteps("VATS gone");
             if (s_wasOpen && s.vatsGunPick) PlaceTargets(s, false);
+            if (s_wasOpen && s.vatsLog && s.vatsPartsOnOverlay)
+                REX::INFO("vats: VATS's boxes placed for the overlay {} times, as the game had them {} times", g_partsMoved.exchange(0), g_partsLeft.exchange(0));
             s_wasOpen = false;
             return;
         }
