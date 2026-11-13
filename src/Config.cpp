@@ -749,6 +749,7 @@ namespace ngvr
             s.handHudPowerArmorShow = stringList(r.getString("HandHud", "sPowerArmorShow",
                 "LeftMeters_mc.HPMeter_mc,RightMeters_mc.ActionPointMeter_mc,RightMeters_mc.AmmoCount_mc,BottomCenterGroup_mc.CompassWidget_mc"));
             s.handHudFusionCore = r.getBool("HandHud", "bFusionCoreMeter", s.handHudFusionCore);
+            s.handHudFusionCoreInPipboy = r.getBool("HandHud", "bFusionCoreInPipboy", s.handHudFusionCoreInPipboy);
             s.handHudFusionCoreLabel = r.getString("HandHud", "sFusionCoreLabel", s.handHudFusionCoreLabel);
             floatsInto(r.getString("HandHud", "sFusionCoreOffset", "-90,-46"), s.handHudFusionCoreOffset, 2);
             s.handHudGlance = r.getBool("HandHud", "bGlance", s.handHudGlance);

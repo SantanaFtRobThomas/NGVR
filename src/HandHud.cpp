@@ -333,7 +333,8 @@ namespace ngvr::handhud
                             v.SetMember("visible", on);
                             v.SetMember("alpha", solid);
                         }
-                    if (hud && s.handHudFusionCore) FusionCoreMeter(hud, true);
+                    // bFusionCoreInPipboy off: not while the Pip-Boy is up, where it sat on the panel's lower right corner (F10 140213, pcr5).
+                    if (hud && s.handHudFusionCore) FusionCoreMeter(hud, !pipboyUp || s.handHudFusionCoreInPipboy);
                     if (auto* armorMovie = movies.Of("PowerArmorHUDMenu").movie) {
                         GV root, off(false);
                         if (armorMovie->GetVariable(&root, "root") && root.IsObject()) root.SetMember("visible", off);

@@ -595,6 +595,7 @@ namespace ngvr
         std::vector<std::string> handHudPowerArmorShow;  // [HandHud] sPowerArmorShow: the HUD's elements kept showing in power armor
         bool        handHudPowerArmorShowInPipboy = true;   // [HandHud] bPowerArmorShowInPipboy: and while the Pip-Boy is up (0 = left to the game then)
         bool        handHudFusionCore = false;       // [HandHud] bFusionCoreMeter: with bPowerArmorAsNormal, a fusion core meter and count in power armor
+        bool        handHudFusionCoreInPipboy = true;   // [HandHud] bFusionCoreInPipboy: that meter kept while the Pip-Boy is up
         std::string handHudFusionCoreLabel = "FC";   // [HandHud] sFusionCoreLabel: its label, before the count
         float       handHudFusionCoreOffset[2]{ -90, -46 };   // [HandHud] sFusionCoreOffset: its place from the AP meter's, stage units
         bool        handHudGlance = false;      // pieces on a hand show only while it's turned towards the eyes
