@@ -134,6 +134,19 @@ namespace ngvr::input
         return {};
     }
 
+    // [Input] fVatsNearHeadMetres: a control mapped to VATS reaches the game only for a press that began with its hand within a_near of
+    // the head (between the eyes); a press begun further off reaches nothing until it's let go, so the trigger can work a bolt or hang
+    // free the rest of the time. The decision is made as the press goes down and kept until it's let go, so moving the hand while it's
+    // held changes nothing. a_near 0: every press, wherever the hand is. An unknown distance (no pose) is far.
+    struct NearGate { bool down = false, passes = false; };
+    inline bool StepNearGate(NearGate& a_g, bool a_held, float a_distance, float a_near)
+    {
+        if (a_held && !a_g.down) a_g.passes = a_near <= 0.0f || (a_distance >= 0.0f && a_distance <= a_near);
+        a_g.down = a_held;
+        if (!a_held) a_g.passes = false;
+        return a_held && a_g.passes;
+    }
+
     // The code the game's control map has for a pad button: the XInput bit, but 0x9 and 0xa for the triggers (measured, its gameplay
     // map: SecondaryAttack 0x9, PrimaryAttack 0xa). And back.
     inline std::uint32_t GameCodeOf(std::uint32_t a_bit) { return a_bit == 0x10000 ? 0x9 : a_bit == 0x20000 ? 0xa : a_bit; }

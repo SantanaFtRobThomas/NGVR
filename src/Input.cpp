@@ -226,6 +226,18 @@ namespace ngvr
                 if (two && (c.bit == kGrip || c.bit == kTrigger)) held = false;   // [Workshop] bTwoModes': the grips give the sticks back, the triggers tap A
                 if (two && c.bit == kA && hand == pointing) held = false;   // bTwoModes': General's scrap and store, below
                 if (offActivates && c.bit == kA && hand == off) held = false;   // [Input] bPowerArmorExitOffHand's: Activate's, below
+                if (s.vatsNearHead > 0 && _stricmp(s.map[i].c_str(), "VATS") == 0) {
+                    // [Input] fVatsNearHeadMetres: VATS only for a press begun with the hand by the head (InputLogic.h StepNearGate).
+                    static input::NearGate s_near[12];
+                    const auto& hp = a_f.hand[hand].pose;
+                    const float d = hp.valid && a_f.head.valid ? std::sqrt((hp.pos[0] - a_f.head.pos[0]) * (hp.pos[0] - a_f.head.pos[0]) +
+                        (hp.pos[1] - a_f.head.pos[1]) * (hp.pos[1] - a_f.head.pos[1]) + (hp.pos[2] - a_f.head.pos[2]) * (hp.pos[2] - a_f.head.pos[2])) : -1.0f;
+                    const bool wasDown = s_near[i].down;
+                    held = input::StepNearGate(s_near[i], held, d, s.vatsNearHead);
+                    if (s_near[i].down && !wasDown)
+                        REX::INFO("input: control {} ({}) pressed {:.2f} m from the head: {} ([Input] fVatsNearHeadMetres {:.2f})", i, s.map[i], d,
+                            held ? "VATS" : "nothing, too far", s.vatsNearHead);
+                }
                 if (i == activateSlot && offActivates) held = true;
                 const bool accepts = c.bit == kTrigger && hand == acceptHand;
                 const auto bit = accepts ? std::uint32_t{ kBtnA } : PadFor(s.map[i], i);

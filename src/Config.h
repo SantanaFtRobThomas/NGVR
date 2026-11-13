@@ -856,6 +856,7 @@ namespace ngvr
         std::string turnStickUp = "y", turnStickDown = "rs";   // [Input] the buttons a flick of the turning stick presses in play
         float       flickThreshold = 0.7f; // [Input] how far up or down a flick is
         bool        sendActions = false;   // [Input] in play, send the game its actions as input events instead of pad buttons
+        float       vatsNearHead = 0;   // [Input] fVatsNearHeadMetres: a control mapped to VATS works only for a press begun with its hand this near the head; 0 anywhere
         bool        powerArmorExitOffHand = false;   // [Input] bPowerArmorExitOffHand: in power armor the off hand's lower button is Activate
         bool        jetpackOnHold = false;   // [Input] bJetpackOnHold: a held Jump is let go and pressed again once off the ground, the jetpack's start
         bool        stepEachReceiver = false;   // [Input] bStepEachReceiver: each receiver of the actions steps each control at its own turn

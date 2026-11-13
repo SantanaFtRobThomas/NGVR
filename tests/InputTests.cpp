@@ -129,6 +129,21 @@ int main()
         CHECK(PadNameOf(0).empty() && PadNameOf(0x0400).empty() && PadNameOf(0x9).empty());
         CHECK(PadBitOfGameCode(0xb) == 0 && PadBitOfGameCode(0xc) == 0 && PadBitOfGameCode(0xff) == 0 && PadBitOfGameCode(0) == 0);
     }
+    {   // fVatsNearHeadMetres: a press begun near the head passes until let go, wherever the hand goes; one begun far never does
+        NearGate g;
+        CHECK(StepNearGate(g, true, 0.2f, 0.3f));    // pressed by the head
+        CHECK(StepNearGate(g, true, 0.9f, 0.3f));    // still held, the hand moved off: still VATS's
+        CHECK(!StepNearGate(g, false, 0.9f, 0.3f));  // let go
+        CHECK(!StepNearGate(g, true, 0.5f, 0.3f));   // pressed far off
+        CHECK(!StepNearGate(g, true, 0.1f, 0.3f));   // moved to the head while held: still nothing
+        CHECK(!StepNearGate(g, false, 0.1f, 0.3f));
+        CHECK(StepNearGate(g, true, 0.3f, 0.3f));    // at the edge counts as near
+        CHECK(!StepNearGate(g, false, 0.3f, 0.3f));
+        CHECK(!StepNearGate(g, true, -1.0f, 0.3f));  // no pose: far
+        CHECK(!StepNearGate(g, false, -1.0f, 0.3f));
+        CHECK(StepNearGate(g, true, 5.0f, 0.0f));    // 0: every press, as before
+        CHECK(StepNearGate(g, true, -1.0f, 0.0f));
+    }
     std::printf("InputTests: all passed\n");
     return 0;
 }
