@@ -788,7 +788,15 @@ namespace ngvr::panel
         g_laserTo = math::Add(g_laserFrom, math::Scale(dir, g_hit.hit ? g_hit.distance : s.laserMissLength));
         g_laserShows = true;
         // [Laser] bHandStickSteps: a menu that takes input is up (its flags), not one the panel shows only because it isn't a world menu.
-        g_stickHand = s.laserStickSteps && ui::NeedsPanel(MenusUp(), terminal::WorldMenus(s.worldMenus), true) ? hand : -1;
+        // [Laser] sStickPlayMenus: not while one of those is up, where the sticks keep their play roles (a conversation, which you walk in).
+        bool playSticks = false;
+        if (s.laserStickSteps && !s.laserStickPlayMenus.empty())
+            if (auto* game = RE::UI::GetSingleton())
+                for (const auto& m : game->menuStack)
+                    if (m && ui::NameInList(s.laserStickPlayMenus, m->menuName.c_str())) { playSticks = true; break; }
+        static bool s_playSaid = false;
+        if (playSticks != s_playSaid) { s_playSaid = playSticks; REX::INFO("panel: {}", playSticks ? "a menu of [Laser] sStickPlayMenus is up: the sticks keep their play roles" : "no menu of sStickPlayMenus up"); }
+        g_stickHand = s.laserStickSteps && !playSticks && ui::NeedsPanel(MenusUp(), terminal::WorldMenus(s.worldMenus), true) ? hand : -1;
         // Where the window's cursor goes: under the laser, except that on the Pip-Boy's screen it goes where the game has that screen.
         float cursorU = g_hit.u, cursorV = g_hit.v;
         float su = 0, sv = 0;

@@ -1046,6 +1046,7 @@ namespace ngvr
             s.laserFocusToList = r.getBool("Laser", "bFocusToList", s.laserFocusToList);
             s.laserMouseMenus = r.getString("Laser", "sMouseMenus", s.laserMouseMenus);
             s.laserStickSteps = r.getBool("Laser", "bHandStickSteps", s.laserStickSteps);
+            s.laserStickPlayMenus = r.getString("Laser", "sStickPlayMenus", s.laserStickPlayMenus);
             s.laserConsolePick = r.getBool("Laser", "bConsolePick", s.laserConsolePick);
             s.laserPipboyHeld = r.getBool("Laser", "bPipboyHeld", s.laserPipboyHeld);
             s.laserPipboyHideCursor = r.getBool("Laser", "bPipboyHideCursor", s.laserPipboyHideCursor);

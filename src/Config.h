@@ -783,6 +783,7 @@ namespace ngvr
         float       laserHoverSettle = 0.25f;  // [Laser] fHoverSettleSeconds: how long within half that before it counts as still again
         bool        laserFocusToList = true;   // [Laser] bFocusToList: a click that strands the keyboard's focus gives it to the list on show
         std::string laserMouseMenus = "LevelUpMenu";   // [Laser] sMouseMenus: menus that get the mouse mode under bPadAndLaser
+        std::string laserStickPlayMenus;       // [Laser] sStickPlayMenus: menus where bHandStickSteps doesn't apply, the sticks keep their play roles
         bool        laserStickSteps = false;   // [Laser] bHandStickSteps: in a menu the laser works, its hand's stick steps it, the other's is the right stick
         bool        laserConsolePick = false;  // [Laser] bConsolePick: with the console up, a pull off its panel picks what the laser points at
         bool        laserPipboyHeld = false;   // [Laser] bPipboyHeld: the Pip-Boy's screen hears the laser as the window's cursor has it, smoothed and held for a click
