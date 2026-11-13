@@ -2060,6 +2060,7 @@ Two threads share the work. VATS's menu updates on the UI's job threads (528 to 
 |---|---|---|---|---|
 | `pof2` | parts only, on; `bGunPick=1` (the user's INI) | vgp9's setup | 10906 projections remade, 2 left; the selection followed the gun at both swings; in both eyes' stills the boxes and hit chances on each selected raider's head, chest and arms: the left one before and after, the right one between | measured |
 | `pof3` | off, the same build | the same | the same two changes; the right raider's boxes beside him, towards the middle of the view, the left raider's above and right of his parts | measured |
+| `fin0` | the user's INI as it is (`bGunPick`, `bPartsOnOverlay`, `bLeaveView` all 1 from it), with only `Input.sRightMenu=VATS` and `VATS.bLog=1`; HEAD's DLL (33a785f) | the same | the three read from the INI; 10768 remade, 8 left; the selection followed the gun at both swings; the boxes on the selected raider in both eyes; 0 frames a second with the frustum changed in either eye | measured |
 | `pof1` | both calls given the overlay's camera (an earlier build) | the same | 9031 remade, 1 left; the gun pick selected the right raider at the first swing and the index stayed there for 6 s, but the stills between the swings show the left raider highlighted with his boxes and nothing on the right one | measured |
 | `pof0` | off, the pof1 build | the same | between the swings the right raider highlighted, his boxes a little to his left, towards the middle of the view | measured |
 
