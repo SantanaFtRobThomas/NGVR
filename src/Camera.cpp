@@ -1,4 +1,5 @@
 #include "Camera.h"
+#include "ArmorSpeed.h"
 #include "Input.h"
 #include "Hands.h"
 #include "Workshop.h"
@@ -241,6 +242,7 @@ namespace ngvr
         bool FollowsBody(const RE::PlayerCamera* a_cam)
         {
             const auto& s = GetSettings();
+            if (armorspeed::Active()) return false;   // [Camera] fPowerArmorTransitionSpeed: held, as a sped-up follow lurches
             if (s.followStates.empty() || !a_cam->currentState) return false;
             const auto state = a_cam->currentState->id.get();
             return state != RE::CameraState::kFirstPerson && math::CameraStateListed(s.followStates, static_cast<int>(state));
@@ -261,7 +263,7 @@ namespace ngvr
         bool HeldOverPlayer(const RE::PlayerCamera* a_cam)
         {
             const auto& s = GetSettings();
-            if (FollowsBody(a_cam)) return true;
+            if (FollowsBody(a_cam) || armorspeed::Active()) return true;
             if (s.firstPersonStates.empty() || !a_cam->currentState) return false;
             const auto state = a_cam->currentState->id.get();
             return state != RE::CameraState::kFirstPerson && math::CameraStateListed(s.firstPersonStates, static_cast<int>(state));
@@ -270,6 +272,7 @@ namespace ngvr
         void ApplyHeadset(RE::PlayerCamera* a_cam)
         {
             ++g_cameraUpdates;
+            armorspeed::Update(a_cam);   // [Camera] fPowerArmorTransitionSpeed, before the hold below reads Active()
             {   // each change of the game's camera state, for the logs
                 static int s_state = -2;
                 const int state = a_cam->currentState ? static_cast<int>(a_cam->currentState->id.get()) : -1;

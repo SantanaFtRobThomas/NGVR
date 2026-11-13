@@ -743,6 +743,7 @@ namespace ngvr
         bool        headingFollowsHead = true;   // the player's heading turns with the head
         std::string firstPersonStates;           // [Camera] sFirstPersonStates: camera states held over the player, the body hidden
         std::string followStates;                // [Camera] sFollowStates: camera states where the view goes as the body's head does, the body hidden
+        float       powerArmorTransitionSpeed = 1;   // [Camera] fPowerArmorTransitionSpeed: the way into and out of power armor this many times as fast
         bool        recentreOnLoad = true;       // a game load recentres
         float       recentreHoldSeconds = 0.6f;  // both stick clicks held this long recentres. 0 = never.
         float       stickClickWaitSeconds = 0.15f;   // a stick click alone waits this long before the game sees it, for the other to join

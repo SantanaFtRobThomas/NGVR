@@ -1,0 +1,10 @@
+#pragma once
+// ArmorSpeed.h - [Camera] fPowerArmorTransitionSpeed: the way into and out of power armor played faster.
+namespace ngvr::armorspeed
+{
+    // Each camera update (Camera.cpp): starts and ends the faster clock with camera state 9 in a power armor frame.
+    void Update(const RE::PlayerCamera* a_cam);
+    // The player is on the way into or out of power armor and it's being played faster: the camera holds the view where the player
+    // stood rather than following the body (Camera.cpp), as a sped-up follow would lurch.
+    bool Active();
+}

@@ -971,6 +971,7 @@ namespace ngvr
             s.headingFollowsHead = r.getBool("Camera", "bHeadingFollowsHead", s.headingFollowsHead);
             s.firstPersonStates = r.getString("Camera", "sFirstPersonStates", s.firstPersonStates);
             s.followStates = r.getString("Camera", "sFollowStates", s.followStates);
+            s.powerArmorTransitionSpeed = std::clamp(r.getFloat("Camera", "fPowerArmorTransitionSpeed", s.powerArmorTransitionSpeed), 1.0f, 20.0f);
             s.recentreOnLoad = r.getBool("Camera", "bRecentreOnLoad", s.recentreOnLoad);
             s.blockAim = r.getBool("Input", "bBlockAim", s.blockAim);
             s.recentreHoldSeconds = r.getFloat("Input", "fRecentreHoldSeconds", s.recentreHoldSeconds);
