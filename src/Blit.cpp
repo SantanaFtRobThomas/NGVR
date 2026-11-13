@@ -208,10 +208,13 @@ float4 PSMain(VSOut i) : SV_Target
     float a = opts.y > 2.5 ? saturate(max(t.r, max(t.g, t.b)) * 255) : opts.y > 0.5 ? t.a : 1;
     [branch] if (opts.y > 3.5) {
         const float3 r = refTex.Sample(smp, i.uv).rgb;
-        const float3 dw = abs(t.rgb - r), ds = abs(t.rgb - r * frame.x);
+        // frame.y 1: any even darkening from frame.x to none is the backdrop, its share fitted here: the soft band at the top of the
+        // console's box takes the world from 0.96 to 0.5 over 14 rows (cst1), which matched neither and showed as the flat world.
+        const float k = frame.y > 0.5 ? clamp(dot(t.rgb, r) / max(dot(r, r), 1e-6), frame.x, 1) : frame.x;
+        const float3 dw = abs(t.rgb - r), ds = abs(t.rgb - r * k);
         const float notWorld = saturate(max(dw.r, max(dw.g, dw.b)) * 42.5), notShaded = saturate(max(ds.r, max(ds.g, ds.b)) * 42.5);
         const float ui = min(notWorld, notShaded);   // neither the world as it was nor the world under the shade
-        const float shade = (1 - frame.x) * notWorld;   // outside the backdrop the world is as it was: nothing over it
+        const float shade = (1 - k) * notWorld;   // outside the backdrop the world is as it was: nothing over it
         a = ui + (1 - ui) * shade;
         c *= ui / max(a, 1e-4);
     }
@@ -363,6 +366,7 @@ float4 PSMain(VSOut i) : SV_Target
             bool keyed = false;               // with blend: solid wherever the source isn't black, its own alpha unread
             ID3D11Texture2D* ref = nullptr;   // with a source of its size: written solid where the source differs from it, clear where not
             float refShade = 1.0f;            // with ref: the share of it the source has where nothing's drawn over it
+            bool refAnyShade = false;         // with ref: any share from refShade to 1 counts as the backdrop's
             const float* rect = nullptr;
             const float* srcRect = nullptr;
             const float (*corners)[4] = nullptr;   // a quad in clip space, rather than the fullscreen triangle
@@ -426,13 +430,13 @@ float4 PSMain(VSOut i) : SV_Target
         return Run(a_ctx, j);
     }
 
-    bool DrawToldApart(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_ref, float a_shade, ID3D11Texture2D* a_dst, const float* a_rect, const float* a_srcRect)
+    bool DrawToldApart(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_ref, float a_shade, ID3D11Texture2D* a_dst, const float* a_rect, const float* a_srcRect, bool a_anyShade)
     {
         if (!a_ref) return false;
         D3D11_TEXTURE2D_DESC sd{}, rd{};
         a_src->GetDesc(&sd); a_ref->GetDesc(&rd);
         if (sd.Width != rd.Width || sd.Height != rd.Height) return false;
-        Job j; j.src = a_src; j.ref = a_ref; j.refShade = std::clamp(a_shade, 0.0f, 1.0f); j.dst = a_dst; j.rect = a_rect; j.srcRect = a_srcRect;
+        Job j; j.src = a_src; j.ref = a_ref; j.refShade = std::clamp(a_shade, 0.0f, 1.0f); j.refAnyShade = a_anyShade; j.dst = a_dst; j.rect = a_rect; j.srcRect = a_srcRect;
         return Run(a_ctx, j);
     }
 
@@ -520,7 +524,7 @@ float4 PSMain(VSOut i) : SV_Target
                     std::memcpy(params + 52, depth, sizeof depth);
                 }
             }
-            if (a_job.ref) params[28] = a_job.refShade;
+            if (a_job.ref) { params[28] = a_job.refShade; params[29] = a_job.refAnyShade ? 1.0f : 0.0f; }
             if (a_srcRect) {
                 params[4] = a_srcRect[0] / static_cast<float>(sd.Width); params[5] = a_srcRect[1] / static_cast<float>(sd.Height);
                 params[6] = a_srcRect[2] / static_cast<float>(sd.Width); params[7] = a_srcRect[3] / static_cast<float>(sd.Height);

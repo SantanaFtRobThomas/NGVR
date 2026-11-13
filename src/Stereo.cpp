@@ -769,7 +769,7 @@ namespace ngvr
             const float dst[4]{ f[0] * ld.Width, f[1] * ld.Height, f[2] * ld.Width, f[3] * ld.Height };
             // [UI] bConsoleNoWorld: only where the flat screen differs from itself before the UI, this world render's
             const bool toldApart = s.consoleNoWorld && g_preUiValid && g_preUiAt == g_worldFrames;
-            const bool drawn = toldApart ? blit::DrawToldApart(g_context, a_flat, g_preUi, s.consoleShade, a_layer, dst, src) : blit::Draw(g_context, a_flat, a_layer, false, dst, false, false, src);
+            const bool drawn = toldApart ? blit::DrawToldApart(g_context, a_flat, g_preUi, s.consoleShade, a_layer, dst, src, s.consoleAnyShade) : blit::Draw(g_context, a_flat, a_layer, false, dst, false, false, src);
             static int s_said = -1;
             if (s_said != (toldApart ? 1 : 0)) {
                 s_said = toldApart ? 1 : 0;
