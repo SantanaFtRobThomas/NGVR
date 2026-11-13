@@ -161,6 +161,16 @@ namespace ngvr::handhud
             return Showing(a_movie, reverse ? a_shownBy.substr(1) : a_shownBy) != reverse;
         }
 
+        // On the UI thread: a menu of [HandHud] sHideWithMenus open.
+        bool HideWithMenu()
+        {
+            for (const auto& name : GetSettings().handHudHideWithMenus)
+                if (MenuOpen(name)) return true;
+            return false;
+        }
+        int g_hideWas = -1;                       // UI thread: HideWithMenu at the last reading (-1 none yet)
+        std::vector<std::string> g_faded;         // UI thread: the HUD's elements sHideWithMenus faded out, to give back
+
         // On the UI thread: a menu of [HandHud] sCoveringMenus open, drawn over the places the HUD's pieces are cut from.
         bool Covered()
         {
@@ -197,6 +207,7 @@ namespace ngvr::handhud
             const auto& s = GetSettings();
             const bool covered = Covered();
             if ((covered ? 1 : 0) != g_coveredWas) return true;
+            if ((HideWithMenu() ? 1 : 0) != g_hideWas) return true;
             if (g_shownWas.size() != s.hudPieces.size()) return true;
             Movies movies;
             const bool otherHud = OtherHud();
@@ -367,8 +378,32 @@ namespace ngvr::handhud
                 if (g_coveredWas >= 0) REX::INFO("hand HUD: {}", covered ? "a covering menu is open: the HUD's pieces cut nothing" : "no covering menu open: the HUD's pieces cut again");
                 g_coveredWas = covered ? 1 : 0;
             }
+            // sHideWithMenus: while one's open the HUD's own pieces' elements are faded out; once none is, the ones faded are given back.
+            const bool hide = HideWithMenu();
+            if ((hide ? 1 : 0) != g_hideWas) {
+                if (g_hideWas >= 0 || hide) REX::INFO("hand HUD: {}", hide ? "a menu of [HandHud] sHideWithMenus is open: the HUD's pieces faded out" : "no menu of sHideWithMenus open: the HUD's pieces given back");
+                g_hideWas = hide ? 1 : 0;
+            }
+            if (!hide && !g_faded.empty()) {
+                if (auto* hudMovie = movies.Of("HUDMenu").movie)
+                    for (const auto& element : g_faded) {
+                        GV v, solid(1.0);
+                        if (Find(hudMovie, element, v)) v.SetMember("alpha", solid);
+                    }
+                g_faded.clear();
+            }
             for (std::size_t i = 0; i < s.hudPieces.size(); ++i) {
                 const auto& piece = s.hudPieces[i];
+                if (hide && IsHud(piece.menu)) {
+                    if (auto* hudMovie = movies.Of(piece.menu).movie)
+                        for (const auto& element : piece.elements) {
+                            GV v, none(0.0);
+                            if (!Find(hudMovie, element, v)) continue;
+                            v.SetMember("alpha", none);
+                            if (std::ranges::find(g_faded, element) == g_faded.end()) g_faded.push_back(element);
+                        }
+                    continue;
+                }
                 // sShownBy: only while that element shows (or, with !, while it doesn't), and only while the piece's menus are open. Otherwise
                 // nothing is cut, so the pieces round it keep theirs.
                 if (!Cuts(piece, movies, covered, otherHud)) continue;
@@ -468,7 +503,7 @@ namespace ngvr::handhud
         }
         // Between readings, only what can start or stop a piece cutting is looked at: sShownBy, a piece's menus, a covering menu.
         const bool anyChange = std::ranges::any_of(s.hudPieces, [](const auto& a_piece) { return !a_piece.shownBy.empty() || !a_piece.withMenu.empty() || !IsHud(a_piece.menu); });
-        if (!anyChange && s.handHudCovering.empty()) { g_asked = false; return; }
+        if (!anyChange && s.handHudCovering.empty() && s.handHudHideWithMenus.empty()) { g_asked = false; return; }
         task->AddUITask([] {
             if (ShownByChanged()) {
                 static int s_said = 0;

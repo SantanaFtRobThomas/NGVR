@@ -620,6 +620,7 @@ namespace ngvr
         std::vector<HudPiece> hudPieces;
         float       handHudTargetMove = 0.75f;   // [HandHud] metres the pick moves from a target piece's place before the piece follows it
         bool        handHudTargetTilt = true;    // [HandHud] a target piece leans to face the eyes, not only turns
+        std::vector<std::string> handHudHideWithMenus;   // [HandHud] sHideWithMenus: while one of these is open, the HUD's pieces' elements are faded out
         std::vector<std::string> handHudCovering{ "WorkshopMenu" };   // [HandHud] menus drawn over the HUD's places: while one's open, the HUD's pieces cut nothing
         float       handHudTargetNearest = 0.5f; // [HandHud] metres from the eyes a target piece comes no nearer than
         bool        hudInEyes = true;      // the game's HUD layers composited onto each eye as a fixed overlay
