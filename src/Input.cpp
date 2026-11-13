@@ -238,7 +238,7 @@ namespace ngvr
                         REX::INFO("input: control {} ({}) pressed {:.2f} m from the head: {} ([Input] fVatsNearHeadMetres {:.2f})", i, s.map[i], d,
                             held ? "VATS" : "nothing, too far", s.vatsNearHead);
                 }
-                if (s.powerArmorOnHandTap > 0 && hand != off && (_stricmp(s.map[i].c_str(), "Activate") == 0 || input::PadBitOf(s.map[i]) == kBtnA)) {
+                if (s.powerArmorOnHandTap > 0 && s.powerArmorExitOffHand && hand != off && (_stricmp(s.map[i].c_str(), "Activate") == 0 || input::PadBitOf(s.map[i]) == kBtnA)) {
                     // [Input] fPowerArmorOnHandTapSeconds: in the armor the on hand's Activate, or the pad's A that is the game's Activate,
                     // is a tap only (InputLogic.h StepTapCap); the off hand's own press, below, still holds it (bPowerArmorExitOffHand).
                     static input::TapCap s_tap[12];
