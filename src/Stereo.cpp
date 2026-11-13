@@ -33,6 +33,8 @@
 #include "Borrow.h"
 #include "Panel.h"
 #include "Terminal.h"
+#include "Lamp.h"
+#include "ArmorSpeed.h"
 #include "Headset.h"
 #include "MathLogic.h"
 #include "UiLogic.h"
@@ -1002,6 +1004,23 @@ namespace ngvr
             if (auto* n = a_obj->IsNode()) {
                 for (auto& c : n->children) LogTree(c.get(), a_depth + 1);
             }
+        }
+
+        // [Debug] bDumpLights: each light node under a_obj, with the names of its parents, where it is and which way its axes point.
+        void LogLights(RE::NiAVObject* a_obj, const char* a_tree, int a_depth = 0)
+        {
+            if (!a_obj || a_depth > 80) return;
+            const char* rtti = a_obj->GetRTTI() ? a_obj->GetRTTI()->GetName() : "";
+            if (std::string_view(rtti).find("Light") != std::string_view::npos) {
+                std::string path;
+                for (auto* up = a_obj->parent; up && path.size() < 400; up = up->parent) path = std::string(up->name.c_str()) + (path.empty() ? "" : " > ") + path;
+                const auto& wt = a_obj->world.translate;
+                const auto& r = a_obj->world.rotate;
+                REX::INFO("lights: {} {} '{}' culled {} under {} world ({:.1f} {:.1f} {:.1f}) x({:.2f} {:.2f} {:.2f}) y({:.2f} {:.2f} {:.2f}) z({:.2f} {:.2f} {:.2f})", a_tree, rtti,
+                    a_obj->name.c_str(), a_obj->GetAppCulled(), path, wt.x, wt.y, wt.z, r.entry[0].x, r.entry[0].y, r.entry[0].z, r.entry[1].x, r.entry[1].y, r.entry[1].z, r.entry[2].x, r.entry[2].y, r.entry[2].z);
+            }
+            if (auto* n = a_obj->IsNode())
+                for (auto& c : n->children) LogLights(c.get(), a_tree, a_depth + 1);
         }
 
         math::Mat3 RowsToMat(const RE::NiMatrix3& m)   // NiMatrix3 rows are the local axes: transpose into column form
@@ -2001,6 +2020,7 @@ namespace ngvr
                 hands::Update(g_renderFrame);
             }
             body::Update();
+            if (g_stereoFrame) lamp::Update();   // [Pipboy] bLightFollowsHead
             if (g_stereoFrame) handhud::Update();
             handhud::SetMovieValues();
             WatchActor();
@@ -2747,6 +2767,20 @@ namespace ngvr
                                 vats ? static_cast<int>(vats->commands.size()) : -1,
                                 vats ? vats->magicTimeSlowdown : -1.0f, vats ? vats->playerMagicTimeSlowdown : -1.0f, vats ? vats->GetPlayerUpdateMult() : -1.0f,
                                 pcam && pcam->currentState ? static_cast<int>(pcam->currentState->id.get()) : -1, ap);
+                        }
+                        if (ds.dumpLights) {
+                            auto* const pl = RE::PlayerCharacter::GetSingleton();
+                            auto* const cam = RE::PlayerCamera::GetSingleton();
+                            REX::INFO("lights: flipbook {}", s_flip);
+                            if (pl) LogLights(pl->Get3D(false), "third");
+                            LogLights(fp, "first");
+                            if (cam) LogLights(cam->cameraRoot.get(), "camera");
+                            if (pl) {
+                                REX::INFO("lights: the Pip-Boy light {} ({} player lights)", pl->niPipboyLight ? "is there" : "is none", pl->playerLights.size());
+                                if (pl->niPipboyLight) LogLights(pl->niPipboyLight.get(), "pipboy");
+                                for (auto& entry : pl->playerLights)
+                                    if (auto* light = entry.first.get()) LogLights(light, entry.second ? "player (flag)" : "player");
+                            }
                         }
                         if (fp && ds.dumpFirstPersonTree && s_flip == 0) {
                             LogTree(fp, 0);

@@ -1010,6 +1010,7 @@ namespace ngvr
             s.pipboyHand = r.getInt("Pipboy", "iHand", s.pipboyHand);
             s.pipboyScreenScale = std::clamp(r.getFloat("Pipboy", "fScreenScale", s.pipboyScreenScale), 0.5f, 4.0f);
             s.pipboyScreenEffects = r.getBool("Pipboy", "bScreenEffects", s.pipboyScreenEffects);
+            s.pipboyLightFollowsHead = r.getBool("Pipboy", "bLightFollowsHead", s.pipboyLightFollowsHead);
             s.pipboyTintScreen = r.getBool("Pipboy", "bTintScreen", s.pipboyTintScreen);
             s.pipboyFullBackdrop = r.getBool("Pipboy", "bFullBackdrop", s.pipboyFullBackdrop);
             s.pipboyFrame = r.getBool("Pipboy", "bFrame", s.pipboyFrame);
@@ -1230,6 +1231,7 @@ namespace ngvr
             s.loadedCommands = r.getString("Debug", "sLoadedCommands", s.loadedCommands);
             s.loadedDelaySeconds = r.getFloat("Debug", "fLoadedDelaySeconds", s.loadedDelaySeconds);
             s.dumpFirstPersonTree = r.getBool("Debug", "bDumpFirstPersonTree", s.dumpFirstPersonTree);
+            s.dumpLights = r.getBool("Debug", "bDumpLights", s.dumpLights);
             s.logNodes = r.getString("Debug", "sLogNodes", s.logNodes);
             s.logActivate = r.getBool("Debug", "bLogActivate", s.logActivate);
             s.logImagespace = r.getBool("Debug", "bLogImagespace", s.logImagespace);

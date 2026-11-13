@@ -757,6 +757,7 @@ namespace ngvr
         int         pipboyTarget = 52;     // the render target holding its screen
         int         pipboyHand = 0;        // the arm it's on: 0 left, 1 right
         float       pipboyScreenScale = 2.0f;   // the game draws its screen this many times its prefs' size, 876x700
+        bool        pipboyLightFollowsHead = false;   // [Pipboy] bLightFollowsHead: the Pip-Boy light and the armor's headlamp turned to the head's gaze
         bool        pipboyScreenEffects = false; // the game's screen effect: scanlines, flicker and the rest. 0 = bPipboyDisableFX
         bool        pipboyTintScreen = true;     // with the effect off, the panel colours the grey screen with the game's Pip-Boy colour
         bool        pipboyFullBackdrop = false;  // the panel's dark backdrop behind all of it, as for other menus; off = the screen's own black only
@@ -912,6 +913,7 @@ namespace ngvr
         float       quitAfterSeconds = 0;  // quit this long after the startup commands ran (0 = never)
         std::string loadedCommands;        // console commands run this long after a game has loaded (new or saved)
         float       loadedDelaySeconds = 3;
+        bool        dumpLights = false;           // [Debug] bDumpLights: the light nodes in the player's models and the camera's at flipbook frames
         bool        dumpFirstPersonTree = false;  // log the first-person skeleton at the first flipbook frame
         std::string logNodes;                     // first-person nodes whose local transforms are logged each frame one moves
         bool        logImagespace = false;   // [Debug] bLogImagespace: the image-space state at each eye's pass, every 600 world renders and as it changes

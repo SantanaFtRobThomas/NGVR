@@ -1,6 +1,7 @@
 // main.cpp - NGVR plugin entry: version data for F4SE, initialisation, and the F4SE message listener.
 #include "Camera.h"
 #include "Config.h"
+#include "Lamp.h"
 #include "Throw.h"
 #include "Vats.h"
 #include "ShaderPatch.h"
@@ -233,6 +234,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     ngvr::hands::InstallHooks();
     ngvr::throwing::Install();
     ngvr::vats::Install();
+    ngvr::lamp::Install();
     ngvr::reload::InstallHooks();
     ngvr::panel::InstallMenuBlurPatch();
     ngvr::InstallGameSpeedPatches();
