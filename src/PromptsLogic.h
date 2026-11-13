@@ -141,6 +141,48 @@ namespace ngvr::prompts
         return out;
     }
 
+    // A text field of words with glyphs among them, as the HUD's tutorial ("Hold (A) to exit Power Armor."): each run in the controller
+    // font holding one character is given a_swap's glyph for it (a_swap returns 0, or the same, to keep it). The rest of the html, the
+    // font tags' size and colour included, is kept as it is. a_changed, if given, counts the runs changed.
+    template <class F>
+    std::string SwapGlyphRuns(std::string_view a_html, F&& a_swap, int* a_changed = nullptr)
+    {
+        const auto lower = Lower(a_html);
+        std::string out;
+        out.reserve(a_html.size());
+        std::size_t at = 0;
+        int changed = 0;
+        for (;;) {
+            const auto tag = lower.find("<font", at);
+            const auto tagEnd = tag == std::string::npos ? std::string::npos : lower.find('>', tag);
+            if (tagEnd == std::string::npos) break;
+            const auto close = lower.find("</font>", tagEnd);
+            const bool glyph = lower.substr(tag, tagEnd - tag).find("controller_buttons") != std::string::npos;
+            if (glyph && close == tagEnd + 2) {
+                const char was = a_html[tagEnd + 1];
+                const char now = a_swap(was);
+                out.append(a_html.substr(at, tagEnd + 1 - at));
+                out += now != 0 ? now : was;
+                if (now != 0 && now != was) ++changed;
+                at = tagEnd + 2;
+            } else {
+                out.append(a_html.substr(at, tagEnd + 1 - at));
+                at = tagEnd + 1;
+            }
+        }
+        out.append(a_html.substr(at));
+        if (a_changed) *a_changed = changed;
+        return out;
+    }
+
+    // In power armor with [Input] bPowerArmorExitOffHand, the off hand's lower button is the game's Activate, pad A: a glyph of pad A is
+    // that button's (a_offHand 0 the left, X; 1 the right, A). 0 for any other glyph.
+    inline char ArmorActivateGlyph(char a_glyph, int a_offHand)
+    {
+        if (PadOfGlyph(a_glyph) != "a") return 0;
+        return GlyphOfControl(a_offHand == 0 ? Control::LeftA : Control::RightA);
+    }
+
     // The glyph a hint should show instead of what it shows, or 0 to leave it. A pad glyph goes through [Input] to the VR control that
     // presses that button; a key goes through [Laser] to the VR control that sends it. Nothing pressing it, or the grips: left alone.
     // The same control on the other hand: what a control that swaps hands left-handed ([Input] bRightTriggerSwaps and the rest) is pressed

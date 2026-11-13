@@ -66,6 +66,21 @@ int main()
         buttons[4] = true;   // right A swapped: E) is the left A's, X
         CHECK(Wanted(Shown{ true, false, "E)" }, map, keys, 1, buttons) == 'C');
     }
+    {   // Words and a glyph in one field, as the HUD's tutorial: only the controller font's one-character runs change, the rest kept.
+        const std::string html = R"(<P ALIGN="LEFT"><FONT FACE="$MAIN_Font" SIZE="18">Hold </FONT><FONT FACE="$Controller_Buttons" SIZE="18">A</FONT><FONT FACE="$MAIN_Font" SIZE="18"> to exit Power Armor.</FONT></P>)";
+        int changed = -1;
+        const auto out = SwapGlyphRuns(html, [](char c) { return ArmorActivateGlyph(c, 0); }, &changed);
+        CHECK(changed == 1);
+        CHECK(out == R"(<P ALIGN="LEFT"><FONT FACE="$MAIN_Font" SIZE="18">Hold </FONT><FONT FACE="$Controller_Buttons" SIZE="18">C</FONT><FONT FACE="$MAIN_Font" SIZE="18"> to exit Power Armor.</FONT></P>)");
+        CHECK(SwapGlyphRuns(out, [](char c) { return ArmorActivateGlyph(c, 0); }, &changed) == out && changed == 0);   // done already
+        CHECK(SwapGlyphRuns(html, [](char c) { return ArmorActivateGlyph(c, 1); }, &changed) == html && changed == 0);  // left-handed: A is the off hand's
+        // The main font's "A" and a two-character controller run are words, not glyphs.
+        const std::string words = R"(<FONT FACE="$MAIN_Font">A</FONT><FONT FACE="$Controller_Buttons_inverted">AB</FONT><font face="$controller_buttons">B</font>)";
+        CHECK(SwapGlyphRuns(words, [](char c) { return ArmorActivateGlyph(c, 0); }, &changed) == words && changed == 0);
+        CHECK(ArmorActivateGlyph('B', 0) == 0 && ArmorActivateGlyph('a', 0) == 0 && ArmorActivateGlyph('A', 0) == 'C');
+        CHECK(SwapGlyphRuns("no tags", [](char) { return 'Z'; }) == "no tags");
+        CHECK(SwapGlyphRuns("<FONT FACE=\"$Controller_Buttons\">A", [](char) { return 'Z'; }) == "<FONT FACE=\"$Controller_Buttons\">A");   // unclosed
+    }
     std::printf("PromptsTests passed\n");
     return 0;
 }

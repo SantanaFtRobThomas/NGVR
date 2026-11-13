@@ -235,6 +235,52 @@ namespace ngvr::prompts
             if (a_s.logPrompts) REX::INFO("prompts: {} \"{}\" to glyph {}, its label moved {:.1f}", a_key, shown.text, glyph, shift);
         }
 
+        // [Input] bPowerArmorExitOffHand: in power armor the off hand's lower button is the game's Activate, whose hold gets you out, so
+        // the HUD's tutorials there ("Hold (A) to exit Power Armor.") show that button for the pad's A. Each text field under
+        // HUDNotificationsGroup_mc.TutorialText_mc, to three levels down (FallUI's shadow copy of it too), each time the game writes it.
+        std::map<std::string, std::string> g_tutorialWritten;
+        int g_tutorialLogs = 0;
+
+        void FixTutorialFields(GV& a_obj, const std::string& a_path, int a_depth, const Settings& a_s, int a_off)
+        {
+            GV html;
+            if (a_obj.GetMember("htmlText", &html) && html.IsString()) {
+                const std::string before = html.GetString();
+                auto& mine = g_tutorialWritten[a_path];
+                if (before != mine) {
+                    int changed = 0;
+                    const auto after = SwapGlyphRuns(before, [a_off](char a_c) { return ArmorActivateGlyph(a_c, a_off); }, &changed);
+                    if (a_s.logPrompts && g_tutorialLogs < 40) {
+                        ++g_tutorialLogs;
+                        REX::INFO("prompts: tutorial {} {}: {}", a_path, changed ? std::format("{} glyph(s) to the off hand's lower button", changed) : std::string("left"), before);
+                    }
+                    if (changed) {
+                        a_obj.SetMember("htmlText", GV(after.c_str()));
+                        GV back;
+                        mine = a_obj.GetMember("htmlText", &back) && back.IsString() ? std::string(back.GetString()) : after;
+                    } else {
+                        mine = before;
+                    }
+                }
+            }
+            if (a_depth >= 3) return;
+            const int n = ChildCount(a_obj);
+            for (int i = 0; i < n; ++i) {
+                GV child;
+                if (!ChildAt(a_obj, i, child)) continue;
+                FixTutorialFields(child, a_path + '.' + (NameOf(child).empty() ? std::to_string(i) : NameOf(child)), a_depth + 1, a_s, a_off);
+            }
+        }
+
+        void FixTutorial(GV& a_root, const Settings& a_s)
+        {
+            if (!a_s.powerArmorExitOffHand || !RE::PowerArmor::PlayerInPowerArmor()) return;
+            GV group, tutorial;
+            if (!a_root.GetMember("HUDNotificationsGroup_mc", &group) || !group.IsDisplayObject()) return;
+            if (!group.GetMember("TutorialText_mc", &tutorial) || !tutorial.IsDisplayObject()) return;
+            FixTutorialFields(tutorial, "TutorialText_mc", 0, a_s, 1 - a_s.gunHand);
+        }
+
         // [Prompts] sHiddenHints: a hint named there by its menu and path is hidden, each frame the game shows it again.
         bool HideHint(GV& a_hint, const std::string& a_path, const Settings& a_s)
         {
@@ -304,6 +350,7 @@ namespace ngvr::prompts
                     hints.nextWalk = start + kWalkEvery;
                 }
                 FixMenu(root, hints, s, name);
+                if (name == "HUDMenu") FixTutorial(root, s);
                 kept[name] = std::move(hints);
             }
             g_menus = std::move(kept);
