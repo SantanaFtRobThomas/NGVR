@@ -1810,6 +1810,32 @@ the repo; the user's INI has the ones marked on.
   in it at 16:54. NGVR's hand HUD holds that menu's movie only for a reading (`HandHud.cpp` `MenuMovie`), so it isn't traced to
   NGVR; not reproduced (the harness quits by `qqq`, which crashes elsewhere, `GetMusicType`).
 
+### The 2026-11-13 play test (the user's 13:41 session; open)
+
+The user answered checklist questions 19 to 32, 13:45 to 14:12. Their log is kept as `shots/work/userlogs/NGVR-user-20261113-1341.log`, and
+their F10 shots are `shots/f10/shot-20261113-134909` to `141230`. Questions 1 to 18 and 33 to 43 are for a later session.
+
+| # | What the user asked for | F10 | State |
+|---|---|---|---|
+| 1 | "Left trigger as VATS exclusively is a no": the off hand's trigger opens VATS only next to the head, and works bolts and the like the rest of the time | | open |
+| 2 | In power armor, only the off hand exits; the on hand's A still did. The tutorial text should name the right button | | open |
+| 3 | Power armor's first person entry and exit: optional, and instant, as a comfort feature | | open |
+| 4 | Power armor Pip-Boy: content 5% smaller in its frame | | open |
+| 5 | FallUI's item and notification feed is locked to the headset: put it where the game's own feed goes | | open |
+| 6 | The fusion core meter draws over the Pip-Boy | 140201, 140213 | open |
+| 7 | XDI: the HP and AP bars go onto the body panel too; the hand UI's text is cut off | 140053 | open |
+| 8 | Controls are locked while a workbench's enter and exit animations would play: don't lock them | | open |
+| 9 | Terminal text white with bloom, hard to read | 134956, 135012 | open |
+| 10 | The container menu's item model covers the menu; the Automatron bench's robot sticks out through it in 3D | 135908, 135740, 135746 | open |
+| 11 | Flying the jetpack over the Automatron bench showed the body HUD | 140925 | open |
+| 12 | MCM tab: FallUI - HUD's own tab and its Layout tab are empty | | open |
+| 13 | The chemistry station's glass looks wrong | 140648, 140650 | open |
+| - | The Automatron bench's controls (LT/RT to rotate) don't work | | parked by the user |
+| - | The power armor headlamp in the dark (question 29): the test cell isn't dark enough; `set gamehour 23` first | | the user, later |
+
+Answered yes: 21 (Pip-Boy and pause menu whole), 24 (back where you stood after a terminal), 25 (no loading trail), 32 (targeting
+HUD). The rest above came with their answers.
+
 ### FallUI (not NGVR's; in the user's game since 2026-11-12)
 
 The user, 2026-11-12: "find the three FallUI mods ..., install them, and see if that causes any issues. Ideally, as with XDI, it should work generically rather than needing specific modifications for the mod, but if that's not possible, that's OK, as long as it works with and without." FallUI - HUD 1.7.1 (Nexus 51813), FallUI - Inventory 2.2.1 (48758) and FIS 2.1 (60580), all SWFs, Papyrus and MCM files, no DLL and no plugin (FIS's Light sorting needs none). `shots/work/fallui/install.sh` puts them in as their FOMODs' defaults would (HUD: main, the Workshop and PromptMenu addons; Inventory: main, Pip-Boy FX on) and lists the 63 files in `manifest.txt`. It also adds `[Archive] bInvalidateOlderFiles=1` and `sResourceDataDirsFinal=` to `Fallout4Custom.ini`, as FallUI's readme asks, after copying the INI to `Fallout4Custom.ini.before-fallui`. `uninstall.sh` takes out exactly the manifest's files and those two lines. Nothing of FallUI is in the repo.
