@@ -858,6 +858,7 @@ namespace ngvr
         bool        sendActions = false;   // [Input] in play, send the game its actions as input events instead of pad buttons
         float       vatsNearHead = 0;   // [Input] fVatsNearHeadMetres: a control mapped to VATS works only for a press begun with its hand this near the head; 0 anywhere
         bool        powerArmorExitOffHand = false;   // [Input] bPowerArmorExitOffHand: in power armor the off hand's lower button is Activate
+        float       powerArmorOnHandTap = 0;   // [Input] fPowerArmorOnHandTapSeconds: in power armor the on hand's Activate is cut off after this, so only the off hand's hold exits
         bool        jetpackOnHold = false;   // [Input] bJetpackOnHold: a held Jump is let go and pressed again once off the ground, the jetpack's start
         bool        stepEachReceiver = false;   // [Input] bStepEachReceiver: each receiver of the actions steps each control at its own turn
         float       pickSmoothSeconds = 0;   // [Activate] fSmoothSeconds: the pick's line eased toward the hand's over this, so a hand's shake at an edge doesn't flip it

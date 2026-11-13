@@ -147,6 +147,21 @@ namespace ngvr::input
         return a_held && a_g.passes;
     }
 
+    // [Input] fPowerArmorOnHandTapSeconds: in power armor the on hand's Activate reaches the game for at most a_cap seconds of each press,
+    // so a tap still activates what you look at but a hold can't reach the game's hold to leave the armor; that's the off hand's
+    // ([Input] bPowerArmorExitOffHand). Whether a press is capped is decided as it goes down (a_applies then) and kept until it's let go.
+    // a_cap 0: never capped.
+    struct TapCap { bool down = false, capped = false; float held = 0; };
+    inline bool StepTapCap(TapCap& a_t, bool a_pressed, bool a_applies, float a_dt, float a_cap)
+    {
+        if (a_pressed && !a_t.down) { a_t.capped = a_applies && a_cap > 0.0f; a_t.held = 0; }
+        a_t.down = a_pressed;
+        if (!a_pressed) { a_t.capped = false; a_t.held = 0; return false; }
+        const bool pass = !a_t.capped || a_t.held < a_cap;
+        a_t.held += a_dt;
+        return pass;
+    }
+
     // The code the game's control map has for a pad button: the XInput bit, but 0x9 and 0xa for the triggers (measured, its gameplay
     // map: SecondaryAttack 0x9, PrimaryAttack 0xa). And back.
     inline std::uint32_t GameCodeOf(std::uint32_t a_bit) { return a_bit == 0x10000 ? 0x9 : a_bit == 0x20000 ? 0xa : a_bit; }

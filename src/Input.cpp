@@ -238,6 +238,23 @@ namespace ngvr
                         REX::INFO("input: control {} ({}) pressed {:.2f} m from the head: {} ([Input] fVatsNearHeadMetres {:.2f})", i, s.map[i], d,
                             held ? "VATS" : "nothing, too far", s.vatsNearHead);
                 }
+                if (s.powerArmorOnHandTap > 0 && hand != off && (_stricmp(s.map[i].c_str(), "Activate") == 0 || input::PadBitOf(s.map[i]) == kBtnA)) {
+                    // [Input] fPowerArmorOnHandTapSeconds: in the armor the on hand's Activate, or the pad's A that is the game's Activate,
+                    // is a tap only (InputLogic.h StepTapCap); the off hand's own press, below, still holds it (bPowerArmorExitOffHand).
+                    static input::TapCap s_tap[12];
+                    const bool was = s_tap[i].down, inArmor = actions::InPlay() && RE::PowerArmor::PlayerInPowerArmor();
+                    const bool raw = held;
+                    held = input::StepTapCap(s_tap[i], raw, inArmor, pollDt, s.powerArmorOnHandTap);
+                    static bool s_cutSaid[12]{};
+                    if (raw && !was) {
+                        s_cutSaid[i] = false;
+                        if (s_tap[i].capped) REX::INFO("input: control {} ({}) pressed in power armor: a tap of at most {:.2f} s ([Input] fPowerArmorOnHandTapSeconds)", i, s.map[i], s.powerArmorOnHandTap);
+                    }
+                    if (raw && !held && s_tap[i].capped && !s_cutSaid[i]) {
+                        s_cutSaid[i] = true;
+                        REX::INFO("input: control {} ({}) held past {:.2f} s in power armor: let go to the game", i, s.map[i], s.powerArmorOnHandTap);
+                    }
+                }
                 if (i == activateSlot && offActivates) held = true;
                 const bool accepts = c.bit == kTrigger && hand == acceptHand;
                 const auto bit = accepts ? std::uint32_t{ kBtnA } : PadFor(s.map[i], i);

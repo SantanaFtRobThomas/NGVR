@@ -1134,6 +1134,7 @@ namespace ngvr
             s.sendActions = r.getBool("Input", "bSendActions", s.sendActions);
             s.vatsNearHead = std::clamp(r.getFloat("Input", "fVatsNearHeadMetres", s.vatsNearHead), 0.0f, 2.0f);
             s.powerArmorExitOffHand = r.getBool("Input", "bPowerArmorExitOffHand", s.powerArmorExitOffHand);
+            s.powerArmorOnHandTap = std::clamp(r.getFloat("Input", "fPowerArmorOnHandTapSeconds", s.powerArmorOnHandTap), 0.0f, 5.0f);
             s.jetpackOnHold = r.getBool("Input", "bJetpackOnHold", s.jetpackOnHold);
             s.stepEachReceiver = r.getBool("Input", "bStepEachReceiver", s.stepEachReceiver);
             s.pickHandSwaps = r.getBool("Activate", "bHandSwaps", s.pickHandSwaps);

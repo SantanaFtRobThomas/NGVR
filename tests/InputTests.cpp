@@ -144,6 +144,24 @@ int main()
         CHECK(StepNearGate(g, true, 5.0f, 0.0f));    // 0: every press, as before
         CHECK(StepNearGate(g, true, -1.0f, 0.0f));
     }
+    {   // fPowerArmorOnHandTapSeconds: a capped press passes for the cap and then not, until let go; an uncapped one all the way
+        TapCap t;
+        int passed = 0;
+        for (int f = 0; f < 100; ++f) passed += StepTapCap(t, true, true, kDt, 0.2f) ? 1 : 0;   // held 1 s in armor
+        CHECK(passed == 20);
+        CHECK(!StepTapCap(t, false, true, kDt, 0.2f));
+        passed = 0;
+        for (int f = 0; f < 10; ++f) passed += StepTapCap(t, true, true, kDt, 0.2f) ? 1 : 0;    // a 0.1 s tap: all of it
+        CHECK(passed == 10);
+        CHECK(!StepTapCap(t, false, false, kDt, 0.2f));
+        passed = 0;
+        for (int f = 0; f < 100; ++f) passed += StepTapCap(t, true, f > 0, kDt, 0.2f) ? 1 : 0;  // begun out of armor: never capped
+        CHECK(passed == 100);
+        CHECK(!StepTapCap(t, false, true, kDt, 0.2f));
+        passed = 0;
+        for (int f = 0; f < 100; ++f) passed += StepTapCap(t, true, true, kDt, 0.0f) ? 1 : 0;   // 0: off
+        CHECK(passed == 100);
+    }
     std::printf("InputTests: all passed\n");
     return 0;
 }
