@@ -637,6 +637,7 @@ namespace ngvr
         bool        consoleNoWorld = false;      // [UI] bConsoleNoWorld: of that part, only what differs from the world before the UI (the lines, the HUD) goes over
         float       consoleShade = 0.5f;         // [UI] fConsoleShade: with it, the share of the world the console's backdrop leaves (measured 0.5 on 1.11.240)
         bool        consoleSmallPanel = false;   // [UI] bConsoleSmallPanel: with only the console up, the panel is its part alone, the world round it
+        std::string smallPanelMenus;             // [UI] sSmallPanelMenus: "Menu:x,y,w,h;...", a menu alone on the panel shows that part alone
         bool        panelOnlyForInput = false;      // [UI] bPanelOnlyForInput: an unlisted menu that takes no input stays on the overlay
         std::string inputMenus;                    // [UI] sInputMenus: menus counted as taking input whatever their flags
         std::string hiddenHints;                      // [Prompts] sHiddenHints: button hints hidden, by menu and path

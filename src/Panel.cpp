@@ -654,14 +654,23 @@ namespace ngvr::panel
         {
             ui::PanelRect part{};
             const float* f = s.consoleRegion;
+            std::string which;
             if (a_up && s.consoleSmallPanel && s.consoleFromScreen && !g_screen.tex && f[2] > 0 && f[3] > 0 &&
-                ui::OnlyConsoleNeedsPanel(MenusUp(), s.worldMenus, s.panelOnlyForInput))
+                ui::OnlyConsoleNeedsPanel(MenusUp(), s.worldMenus, s.panelOnlyForInput)) {
                 part = { f[0], f[1], std::min(1.0f, f[0] + f[2]), std::min(1.0f, f[1] + f[3]) };
+                which = "the console's part alone ([UI] bConsoleSmallPanel)";
+            }
+            // [UI] sSmallPanelMenus: the same for other menus, each with its part of the screen.
+            if (float p[4]; which.empty() && a_up && !g_screen.tex && !s.smallPanelMenus.empty() &&
+                ui::SmallPanelPart(s.smallPanelMenus, MenusUp(), s.worldMenus, s.panelOnlyForInput, p, which)) {
+                part = { p[0], p[1], p[2], p[3] };
+                which = std::format("{}'s part alone ([UI] sSmallPanelMenus)", which);
+            }
             const bool cropped = part.u0 != 0 || part.v0 != 0 || part.u1 != 1 || part.v1 != 1;
-            static bool s_cropped = false;
-            if (cropped != s_cropped) {
-                s_cropped = cropped;
-                REX::INFO("panel: {}", cropped ? std::format("the console's part alone, u {:.2f}..{:.2f} v {:.2f}..{:.2f} ([UI] bConsoleSmallPanel)", part.u0, part.u1, part.v0, part.v1)
+            static std::string s_said;
+            if (const std::string said = cropped ? which : std::string(); said != s_said) {
+                s_said = said;
+                REX::INFO("panel: {}", cropped ? std::format("{}, u {:.2f}..{:.2f} v {:.2f}..{:.2f}", which, part.u0, part.u1, part.v0, part.v1)
                                              : std::string("the whole panel again"));
             }
             g_part = part;

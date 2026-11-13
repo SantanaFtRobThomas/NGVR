@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -133,15 +134,55 @@ namespace ngvr::ui
         return false;
     }
 
+    // a_name is up and nothing else on the stack needs the panel, so the panel can be that menu's part alone.
+    inline bool OnlyMenuNeedsPanel(const std::vector<MenuUp>& a_menus, std::string_view a_name, std::string_view a_worldMenus, bool a_onlyInput)
+    {
+        bool up = false;
+        for (const auto& m : a_menus) {
+            if (m.name == a_name) { up = true; continue; }
+            if (MenuNeedsPanel(m, a_worldMenus, a_onlyInput)) return false;
+        }
+        return up;
+    }
+
     // [UI] bConsoleSmallPanel: the console is up and nothing else on the stack needs the panel, so the panel can be the console's part alone.
     inline bool OnlyConsoleNeedsPanel(const std::vector<MenuUp>& a_menus, std::string_view a_worldMenus, bool a_onlyInput)
     {
-        bool console = false;
-        for (const auto& m : a_menus) {
-            if (m.name == "Console") { console = true; continue; }
-            if (MenuNeedsPanel(m, a_worldMenus, a_onlyInput)) return false;
+        return OnlyMenuNeedsPanel(a_menus, "Console", a_worldMenus, a_onlyInput);
+    }
+
+    // [UI] sSmallPanelMenus: "Menu:x,y,w,h" entries, separated by ';', each a part of the screen as fractions. The first whose menu is the
+    // only one up that needs the panel gives a_part (u0 v0 u1 v1, clamped to the screen) and its name; false if none does.
+    inline bool SmallPanelPart(std::string_view a_list, const std::vector<MenuUp>& a_menus, std::string_view a_worldMenus, bool a_onlyInput, float a_part[4], std::string& a_menu)
+    {
+        while (!a_list.empty()) {
+            const auto end = a_list.find(';');
+            auto entry = a_list.substr(0, end);
+            a_list.remove_prefix(end == std::string_view::npos ? a_list.size() : end + 1);
+            while (!entry.empty() && entry.front() == ' ') entry.remove_prefix(1);
+            const auto colon = entry.find(':');
+            if (colon == std::string_view::npos || colon == 0) continue;
+            const auto name = entry.substr(0, colon);
+            float f[4]{};
+            int n = 0;
+            for (auto rest = entry.substr(colon + 1); n < 4 && !rest.empty(); ++n) {
+                const auto comma = rest.find(',');
+                const std::string number(rest.substr(0, comma));
+                char* stop = nullptr;
+                f[n] = std::strtof(number.c_str(), &stop);
+                if (stop == number.c_str()) break;
+                rest.remove_prefix(comma == std::string_view::npos ? rest.size() : comma + 1);
+            }
+            if (n < 4 || !(f[2] > 0) || !(f[3] > 0)) continue;
+            if (!OnlyMenuNeedsPanel(a_menus, name, a_worldMenus, a_onlyInput)) continue;
+            a_part[0] = std::clamp(f[0], 0.0f, 1.0f);
+            a_part[1] = std::clamp(f[1], 0.0f, 1.0f);
+            a_part[2] = std::clamp(f[0] + f[2], 0.0f, 1.0f);
+            a_part[3] = std::clamp(f[1] + f[3], 0.0f, 1.0f);
+            a_menu = std::string(name);
+            return a_part[2] > a_part[0] && a_part[3] > a_part[1];
         }
-        return console;
+        return false;
     }
 
     // ---- The panel in the room ---------------------------------------------------------------------------------------

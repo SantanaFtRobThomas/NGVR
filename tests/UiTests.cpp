@@ -90,6 +90,17 @@ int main()
         CHECK(ui::OnlyConsoleNeedsPanel(M{ hud, console }, world, true) && ui::OnlyConsoleNeedsPanel(M{ hud, notice, console }, world, true));
         CHECK(!ui::OnlyConsoleNeedsPanel(M{ hud, pause, console }, world, true) && !ui::OnlyConsoleNeedsPanel(M{ hud }, world, true));
         CHECK(!ui::OnlyConsoleNeedsPanel(M{ hud, notice, console }, world, false));   // the old way: the notice needs it too
+        // [UI] sSmallPanelMenus: the workshop's "Scrap ...?" (ExamineConfirmMenu) alone over workshop mode, the user's 163321.
+        const ui::MenuUp confirm{ "ExamineConfirmMenu", 0x8459 };   // its flags as logged
+        float part[4]{};
+        std::string which;
+        const std::string_view list = "Console:0,0.58,1,0.42; ExamineConfirmMenu:0.3,0.32,0.4,0.36";
+        CHECK(ui::SmallPanelPart(list, M{ hud, confirm }, world, true, part, which) && which == "ExamineConfirmMenu");
+        CHECK(std::abs(part[0] - 0.3f) < 1e-5f && std::abs(part[3] - 0.68f) < 1e-5f);
+        CHECK(!ui::SmallPanelPart(list, M{ hud, pause, confirm }, world, true, part, which));   // the pause menu needs the panel too
+        CHECK(ui::SmallPanelPart(list, M{ hud, console }, world, true, part, which) && which == "Console");
+        CHECK(!ui::SmallPanelPart("ExamineConfirmMenu:0.3,0.3", M{ hud, confirm }, world, true, part, which));   // too few numbers
+        CHECK(!ui::SmallPanelPart("", M{ hud, confirm }, world, true, part, which));
     }
     std::puts("UiTests: ok");
     {   // The panel in the room: upright, ahead, at the head's height, whatever the head's pitch.
