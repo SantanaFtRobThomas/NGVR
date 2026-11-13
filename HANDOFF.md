@@ -36,6 +36,19 @@ Start Steam first, `steam -silent`. Without a client, Proton's `steam.exe` start
 ## When the game dies in a test
 `tools/testrun.sh` notices (`THE GAME DIED`) and stops waiting. For where, run with `PROTON_LOG=1 PROTON_LOG_DIR=$PWD/logs` in the environment: `logs/steam-377160.log` then has the fault and a backtrace, as `grep -E "c0000005 \(|virtual_unwind backtrace" logs/steam-377160.log`. `objdump -d -M intel --start-address=0x1800XXXXX build/Release/NGVR.dll` reads the plugin's side. A null global at 0x1404cb273 on `qqq`, after the quit line, is the game shutting down and isn't a crash that matters.
 
+## SteamVR and the harness
+A run's game has the Steam overlay in it. The overlay connects to SteamVR as a background app whenever SteamVR is up, even with the fake headset, when NGVR never calls `VR_Init`. With no compositor running, it asks SteamVR to start one.
+
+| When | What | Measured or inferred |
+|---|---|---|
+| 2026-11-13 11:59:20 | a display change on DP-3; SteamVR's compositor crashed on a RANDR error (BadRROutput) and dumped core | measured (journal, `vrcompositor-linux.txt`) |
+| 12:02:59, 12:04:00 | runs `fic1` and `fic0` asked SteamVR for a compositor; both starts failed with `VRInitError_Compositor_CreateDriverDirectModeResolveTextures` | measured (`vrserver.txt`, `vrcompositor.txt`) |
+| 12:03:01, 12:04:03 | ALVR: "VRCIPCResourceManager: Failed to create shared texture"; the user had to force-kill Steam and SteamVR | measured, the user's report |
+| 2026-11-10 18:15 to 18:24 | the same after the compositor exited at 18:12: runs `gh5` to `gh8` asked for one, four failed starts | measured (`vrserver.previous.txt`) |
+| why the starts couldn't make ALVR's textures | not known | |
+
+`tools/testrun.sh` refuses to run while `vrserver` is up without `vrcompositor` (61240ea). With SteamVR down, runs leave it down: 19 runs on 2026-11-12 between 15:40 and 16:51 didn't start it. To stop a batch, stop its `wr.sh`, `withini.sh` and `testrun.sh` too, then check `ps`: killing `batch-163.sh` alone let `fic0` start after the user's report. SteamVR's logs are in Steam's `logs` folder: `vrserver.txt`, `vrcompositor.txt` and `vrcompositor-linux.txt` (its stderr).
+
 ## Test cells
 `coc` names that exist (CELL EDIDs, read from Fallout4.esm with the records decompressed; most exterior cells are
 `<Place>Ext`): `SanctuaryExt` (light), `ConcordExt`, `LexingtonExt`, `CorvegaAssemblyPlantExt`, `CambridgePDExt`,
@@ -1823,6 +1836,14 @@ FIS's sorting is not checked: the test inventory has one gun, so there is nothin
 Not run: BarterMenu, PromptMenu ("Hold to open Workshop"), FallUI's MCM pages through MCM itself (MCM isn't installed; NGVR's MCM tab sets them, see its section), the headset.
 
 Harness notes: `ngvr.pickup` on a container takes its things rather than opening it, so a container's menu comes from `openactorcontainer 1` on a selected actor. `player.placeatme 19FDA 1 300 0` (with a distance) placed nobody in `fu1c3`; the plain `player.placeatme 19FDA 1` works.
+
+**FallUI - Icon Library, installed 2026-11-13** from the user's download (`shots/work/fallui/install-icons.sh`, 9 files; `uninstall-icons.sh` takes them out). Without it FallUI draws an [X] box for each category tab and item icon.
+
+| Run | Icon Library | Sturges's container menu | Measured or inferred |
+|---|---|---|---|
+| `fu1c4` | out | an [X] box for every tab and the item's icon | measured |
+| `fic1` | in | the category icons and an icon before each item | measured |
+| `fic0` | in: put back before its game started, so not an off run | the same as `fic1` | measured |
 
 ### Recon scopes (`Scope.cpp`, `[Scope] bSightedForScripts`)
 
