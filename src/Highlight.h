@@ -1,6 +1,8 @@
 // Highlight.h - [Grab] bHighlight: what a press of the grip would take is lit with the game's own VATS highlight. See HANDOFF, "Grabbing".
 #pragma once
 
+#include <string>
+
 namespace RE { class TESObjectREFR; }
 
 namespace ngvr::highlight
@@ -14,4 +16,9 @@ namespace ngvr::highlight
 
     // How many things the game's VATS highlight list holds now, which the workshop's outline uses too; -1 if it wasn't found.
     int GameListed();
+
+    // The game's highlight state beside that list, for the workshop log: its on byte, its image-space byte and its rollover byte (each
+    // set by its enable), whether ImageSpaceManager's VATS target effect, which draws the outline, is active, and the colour override
+    // (the workshop's own colours go through it).
+    std::string GameFlags();
 }

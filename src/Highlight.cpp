@@ -29,7 +29,10 @@
 #include "HighlightLogic.h"
 #include "Workshop.h"
 
+#include "RE/I/ImageSpaceManager.h"
+
 #include <cstring>
+#include <format>
 #include <mutex>
 
 namespace ngvr::highlight
@@ -262,6 +265,18 @@ namespace ngvr::highlight
     }
 
     int GameListed() { return Ready() && g_game.count ? static_cast<int>(*g_game.count) : -1; }
+
+    std::string GameFlags()
+    {
+        if (!Ready() || !g_game.list) return "unknown";
+        // 1.11.240: the enable (0x140378d60) writes 0x1430f6dc1, dc2 and dc4, just before the list at dc8, and sets the effect's active
+        // byte only when the list isn't empty then.
+        const auto* b = reinterpret_cast<const std::uint8_t*>(g_game.list) - 7;
+        auto* manager = RE::ImageSpaceManager::GetSingleton();
+        const auto* effect = manager ? manager->GetEffect(RE::ImageSpaceManager::ImageSpaceEffectEnum::EFFECT_VATS_TARGET) : nullptr;
+        return std::format("on {}, image-space {}, rollover {}, the effect {}, the colour override {} ({:.3f} {:.3f} {:.3f})", b[0], b[1], b[3],
+            effect ? (effect->isActive ? "active" : "inactive") : "missing", *g_game.on, g_game.rgb[0], g_game.rgb[1], g_game.rgb[2]);
+    }
 
     void DropAll()
     {
