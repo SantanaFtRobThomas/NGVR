@@ -597,7 +597,7 @@ namespace ngvr
         bool        handHudFusionCore = false;       // [HandHud] bFusionCoreMeter: with bPowerArmorAsNormal, a fusion core meter and count in power armor
         bool        handHudFusionCoreInPipboy = true;   // [HandHud] bFusionCoreInPipboy: that meter kept while the Pip-Boy is up
         std::string handHudFusionCoreLabel = "FC";   // [HandHud] sFusionCoreLabel: its label, before the count
-        float       handHudFusionCoreOffset[2]{ -90, -46 };   // [HandHud] sFusionCoreOffset: its place from the AP meter's, stage units
+        float       handHudFusionCoreOffset[2]{ -150, -46 };   // [HandHud] sFusionCoreOffset: its place from the AP meter's, stage units
         bool        handHudGlance = false;      // pieces on a hand show only while it's turned towards the eyes
         float       handHudGlanceEnter = 35, handHudGlanceLeave = 50, handHudLook = 35, handHudFade = 0.15f;
         struct HudPiece

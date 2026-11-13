@@ -751,7 +751,7 @@ namespace ngvr
             s.handHudFusionCore = r.getBool("HandHud", "bFusionCoreMeter", s.handHudFusionCore);
             s.handHudFusionCoreInPipboy = r.getBool("HandHud", "bFusionCoreInPipboy", s.handHudFusionCoreInPipboy);
             s.handHudFusionCoreLabel = r.getString("HandHud", "sFusionCoreLabel", s.handHudFusionCoreLabel);
-            floatsInto(r.getString("HandHud", "sFusionCoreOffset", "-90,-46"), s.handHudFusionCoreOffset, 2);
+            floatsInto(r.getString("HandHud", "sFusionCoreOffset", "-150,-46"), s.handHudFusionCoreOffset, 2);
             s.handHudGlance = r.getBool("HandHud", "bGlance", s.handHudGlance);
             s.handHudGlanceEnter = r.getFloat("HandHud", "fGlanceEnterDegrees", s.handHudGlanceEnter);
             s.handHudGlanceLeave = r.getFloat("HandHud", "fGlanceLeaveDegrees", s.handHudGlanceLeave);
