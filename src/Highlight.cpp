@@ -261,6 +261,8 @@ namespace ngvr::highlight
         }
     }
 
+    int GameListed() { return Ready() && g_game.count ? static_cast<int>(*g_game.count) : -1; }
+
     void DropAll()
     {
         std::scoped_lock l(g_mutex);

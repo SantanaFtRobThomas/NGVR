@@ -1,4 +1,6 @@
 #include "Workshop.h"
+
+#include "Highlight.h"
 #include "Config.h"
 #include "Camera.h"
 #include "Hands.h"
@@ -1230,9 +1232,9 @@ namespace ngvr::workshop
                 const auto& me = player ? player->data.location : RE::NiPoint3{};
                 // 0x1430f6ed0: snapped, set with the snap sound (re/text.asm after 0x140380e58) and cleared on the path with no snap (0x140380bea).
                 const bool snapped = *reinterpret_cast<const std::uint8_t*>(REL::Offset{ 0x30f6ed0 }.address()) != 0;
-                REX::INFO("workshop: the item at ({:.0f} {:.0f} {:.0f}), {:.0f} from the player at bearing {:.0f}, {:.0f} above the player's feet, facing {:.1f}; {} along ({:.2f} {:.2f} {:.2f}) at bearing {:.0f}; {} contexts pointed; snapped {}; {} drops skipped",
+                REX::INFO("workshop: the item at ({:.0f} {:.0f} {:.0f}), {:.0f} from the player at bearing {:.0f}, {:.0f} above the player's feet, facing {:.1f}; {} along ({:.2f} {:.2f} {:.2f}) at bearing {:.0f}; {} contexts pointed; snapped {}; {} drops skipped; {} in the highlight list",
                     p.x, p.y, p.z, std::hypot(p.x - me.x, p.y - me.y), math::Deg(std::atan2(p.x - me.x, p.y - me.y)), p.z - me.z, math::Deg(itemRef->data.angle.z),
-                    pointing ? "the hand" : "the head", along.x, along.y, along.z, math::Deg(std::atan2(along.x, along.y)), g_pointed.load(), snapped, g_dropsSkipped.load());
+                    pointing ? "the hand" : "the head", along.x, along.y, along.z, math::Deg(std::atan2(along.x, along.y)), g_pointed.load(), snapped, g_dropsSkipped.load(), highlight::GameListed());
             }
         }
         // The workshop's own count of what's built, which placing adds to whatever the meter says.

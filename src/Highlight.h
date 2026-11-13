@@ -11,4 +11,7 @@ namespace ngvr::highlight
 
     // Stop lighting everything and give the colour back. On the update thread, or at a load.
     void DropAll();
+
+    // How many things the game's VATS highlight list holds now, which the workshop's outline uses too; -1 if it wasn't found.
+    int GameListed();
 }
