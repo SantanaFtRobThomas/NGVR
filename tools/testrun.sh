@@ -18,6 +18,12 @@ OUT="shots/dumps/$NAME"; mkdir -p "$OUT" logs
 pgrep -f '^Z:.*Fallout4\.exe' >/dev/null && { echo "the game is already running" >&2; exit 1; }
 # With no Steam client, Proton's steam.exe starts one inside the nested session and the game never comes up. After a reboot, start Steam first.
 pgrep -x steam >/dev/null || { echo "Steam isn't running: start it on the desktop first, as 'steam -silent'" >&2; exit 1; }
+# The game's Steam overlay connects to SteamVR when it's up, and asks it to start its compositor when none is running. On 2026-11-13
+# the compositor had crashed on a display change; the start two runs asked for failed to make ALVR's textures, and ALVR's error came up
+# (fic1, fic0). SteamVR with no compositor is the user's to sort out. With SteamVR down, runs leave it down (19 runs on 2026-11-12).
+if pgrep -x vrserver >/dev/null && ! pgrep -x vrcompositor >/dev/null; then
+    echo "SteamVR is up without its compositor: a run would ask it to start one. Leave it to the user." >&2; exit 1
+fi
 cp "${BASEINI:-NGVR.ini}" "$INI" || exit 1
 # The INI as the game left it is kept with the run, since NGVR can save settings into it (NGVR.ini.after, beside NGVR.ini.before).
 restore_ini() { [ -f "$OUT/NGVR.ini.before" ] && cp "$INI" "$OUT/NGVR.ini.after"; cp NGVR.ini "$INI"; }
