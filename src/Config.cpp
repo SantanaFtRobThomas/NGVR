@@ -31,7 +31,7 @@ namespace ngvr
             "Hands.bEnabled", "Hands.bPlaceFlames", "Hands.bViewRecoil", "Input.bEnabled", "Input.bSendActions", "Laser.bEnabled", "Menu.fFontSize", "Menu.iPixelsHigh", "Menu.iPixelsWide", "Menu.sFonts", "Pipboy.bScreenEffects", "Pipboy.fScreenScale",
             "Quick.sFont", "Reload.bEnabled", "Scope.bSightedForScripts", "Stereo.bAmbientOcclusion", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
             "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bScreenSpaceReflections", "Stereo.bZPrePass",
-            "Stereo.fRenderScale", "Stereo.iEyeHeight", "Stereo.iEyeWidth", "UI.bHideCrosshair", "UI.bNoMenuBlur", "UI.bSkipFeaturedItems", "UI.bUiOwnDepth", "UI.fUiMipBias", "UI.iUiWidth",
+            "Stereo.fRenderScale", "Stereo.iEyeHeight", "Stereo.iEyeWidth", "Stereo.iWorldTargetOther", "UI.bHideCrosshair", "UI.bNoMenuBlur", "UI.bSkipFeaturedItems", "UI.bUiOwnDepth", "UI.fUiMipBias", "UI.iUiWidth",
             "VR.bEnabled", "VR.bRequireHeadset", "VR.sBackend", "VR.sOpenXRHandOffset", "VR.sOpenXRHandPose", "VR.sOpenXRSpace", "Workshop.bLog", "Workshop.bNoObjectLimit",
         };
 
@@ -120,6 +120,7 @@ namespace ngvr
             s.stereo = r.getBool("Stereo", "bStereo", s.stereo);
             s.stereoLockImagespace = r.getBool("Stereo", "bLockImagespace", s.stereoLockImagespace);
             s.worldTarget = r.getInt("Stereo", "iWorldTarget", s.worldTarget);
+            s.worldTargetOther = std::clamp(static_cast<int>(r.getInt("Stereo", "iWorldTargetOther", s.worldTargetOther)), -1, 100);
             s.lateHeadPose = r.getBool("Stereo", "bLateHeadPose", s.lateHeadPose);
             s.logHeadLag = r.getBool("Debug", "bLogHeadLag", s.logHeadLag);
             s.traceAfterPause = std::clamp(r.getInt("Debug", "iTraceAfterPause", s.traceAfterPause), 0, 600);

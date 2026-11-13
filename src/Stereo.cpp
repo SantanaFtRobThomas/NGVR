@@ -85,6 +85,30 @@ namespace ngvr
         bool g_turnEnded = false;
         int  g_turnsKept = 0;
         void InstallOmSetHook();
+        // [Stereo] iWorldTargetOther: while an image-space pass runs, which of iWorldTarget and iWorldTargetOther it last bound to draw
+        // into (-1: neither yet). Its last draw goes to the other when a pass runs after the tonemap (the refraction pass, the highlight's
+        // outline), and the game shows that one (pixel traces wpt3 to wpt5).
+        bool g_worldWatch = false;
+        int  g_worldLast = -1;
+        void WatchWorldTarget(bool a_on)
+        {
+            const int other = GetSettings().worldTargetOther;
+            g_worldWatch = a_on && other >= 0 && other != GetSettings().worldTarget;
+            if (a_on) g_worldLast = -1;
+        }
+        void NoteWorldTargetBind(ID3D11RenderTargetView* a_rtv)
+        {
+            auto* const rd = RE::BSGraphics::GetRendererData();
+            if (!rd || !a_rtv) return;
+            ID3D11Resource* res = nullptr;
+            a_rtv->GetResource(&res);
+            if (!res) return;
+            for (const int slot : { GetSettings().worldTarget, GetSettings().worldTargetOther })
+                if (slot >= 0 && slot < 101 && reinterpret_cast<ID3D11Resource*>(rd->renderTargets[slot].texture) == res) g_worldLast = slot;
+            res->Release();
+        }
+        // The target the last image-space pass finished in: iWorldTarget unless iWorldTargetOther was drawn into after it.
+        int WorldTargetSlot() { return g_worldLast >= 0 ? g_worldLast : GetSettings().worldTarget; }
         void ClearTurns(ID3D11DeviceContext* a_ctx);
         void UiBindTrace(bool a_on);
         ID3D11Texture2D* g_world = nullptr;   // the back buffer right after DrawWorld::Render_PreUI, before the UI
@@ -520,7 +544,11 @@ namespace ngvr
         void CopyWorldTargetTo(ID3D11Texture2D*& a_dst, bool& a_valid, int a_eyeIndex)
         {
             auto* rd = RE::BSGraphics::GetRendererData();
-            const int idx = GetSettings().worldTarget;
+            const int idx = WorldTargetSlot();
+            if (static int s_said[2]{ -2, -2 }; GetSettings().worldTargetOther >= 0 && a_eyeIndex >= 0 && a_eyeIndex < 2 && idx != s_said[a_eyeIndex]) {
+                s_said[a_eyeIndex] = idx;
+                REX::INFO("stereo: the {} eye's image-space pass ended in render target {} ([Stereo] iWorldTargetOther)", a_eyeIndex == 0 ? "left" : "right", idx);
+            }
             auto* src = (rd && idx >= 0 && idx < 101) ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[idx].texture) : nullptr;
             if (!src || !g_device) { a_valid = false; return; }
             if (g_passTrace && a_eyeIndex == 1) { g_passTrace = false; LogPasses(); }
@@ -1791,13 +1819,17 @@ namespace ngvr
                         nvTint.amount, nvTint.color.red, nvTint.color.green, nvTint.color.blue);
                 }
             }
+            WatchWorldTarget(true);
             RE::DrawWorld::Imagespace();
+            WatchWorldTarget(false);
+            // [Stereo] iWorldTargetOther: the scope's picture from the target its own image-space pass ended in.
+            auto* const finished = GameTarget(RE::BSGraphics::GetRendererData(), WorldTargetSlot());
             if (nvIsm) {
                 nvIsm->currentEOFData.baseData.cinematicData = nvCinematic;
                 nvIsm->currentEOFData.baseData.tintData = nvTint;
             }
             if (ism) ism->currentEOFData.baseData.hdrData.eyeAdaptSpeed = adaptSpeed;
-            if (dump) DumpBmp(target, DumpDir() / "scope-image.bmp");
+            if (dump && finished) DumpBmp(finished, DumpDir() / "scope-image.bmp");
             if (g_scopeTex) {
                 D3D11_TEXTURE2D_DESC have{};
                 g_scopeTex->GetDesc(&have);
@@ -1810,7 +1842,7 @@ namespace ngvr
                 if (SUCCEEDED(g_device->CreateTexture2D(&d, nullptr, &g_scopeTex))) REX::INFO("scope: picture texture {}x{}", w, h);
             }
             const float corner[4]{ 0, 0, static_cast<float>(w), static_cast<float>(h) };
-            g_scopeValid = g_scopeTex && blit::Draw(g_context, target, g_scopeTex, true, nullptr, false, false, corner);
+            g_scopeValid = g_scopeTex && finished && blit::Draw(g_context, finished, g_scopeTex, true, nullptr, false, false, corner);
             g_scopeView = v;
             {   // the picture spans the frustum's tangents, which are the eye's over the magnification: tanHalf is the field's over it
                 const float field = std::tan(0.5f * s.scopeFieldDegrees * 3.14159265f / 180.0f);
@@ -2129,7 +2161,9 @@ namespace ngvr
             if (g_dumpPending && s.logNonFinite)
                 if (auto* rd = RE::BSGraphics::GetRendererData()) LogNonFinite(GameTarget(rd, s.borrowColourTarget), "the left eye's image-space input");
             const auto leftDraws = g_drawCalls;
+            WatchWorldTarget(true);
             RE::DrawWorld::Imagespace();
+            WatchWorldTarget(false);
             g_isDraws[0][0] += g_drawCalls - leftDraws;
             pixeltrace::ImagespaceEnd(0);
             if (s.stereoLockImagespace && renderer) renderer->Unlock();
@@ -2464,7 +2498,9 @@ namespace ngvr
                         if (auto* tex = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[slot].texture)) DumpBmp(tex, DumpDir() / std::format("rightworld-rt{}.bmp", slot));
             }
             const auto rightDraws = g_drawCalls;
+            WatchWorldTarget(g_stereoFrame);
             (*g_imagespaceHook)();
+            WatchWorldTarget(false);
             if (const auto& cs = GetSettings(); cs.consoleNoWorld && cs.consoleFromScreen) {
                 static const std::vector<std::string> console{ "Console" };
                 if (ModelMenuOpen(console)) { CopyBackBufferTo(g_preUi, g_preUiValid); g_preUiAt = g_worldFrames; }
@@ -3286,6 +3322,7 @@ namespace ngvr
             }
             if (const auto& s = GetSettings(); s.menuTurns && s.freshLayers) MenuTurnBind(a_ctx, a_count, a_rtvs, a_dsv);
             if (GetSettings().inspectLayerWhenDrawn) NoteTargetBind(a_count, a_rtvs);
+            if (g_worldWatch && a_count && a_rtvs) NoteWorldTargetBind(a_rtvs[0]);
             g_omSetOld(a_ctx, a_count, a_rtvs, a_dsv);
         }
         // [Debug] bTraceUiBinds: each draw into the UI's layers (17, 18), or a target that isn't the game's (-1: the back buffer, or
@@ -3782,7 +3819,7 @@ namespace ngvr
         if (GetSettings().traceTaa) InstallTaaTrace();
         if (GetSettings().traceStages) InstallStageTrace();
         if (GetSettings().traceUiBinds) InstallUiBindTrace();
-        if ((GetSettings().menuTurns && GetSettings().freshLayers) || GetSettings().inspectLayerWhenDrawn) InstallOmSetHook();
+        if ((GetSettings().menuTurns && GetSettings().freshLayers) || GetSettings().inspectLayerWhenDrawn || GetSettings().worldTargetOther >= 0) InstallOmSetHook();
         if (GetSettings().traceGpu) gputimer::Init(g_device, g_context);
         if (GetSettings().borrowRightEye) InstallBorrow();
         else if (GetSettings().maskRightEye > 0.0f && GetSettings().traceGpu) InstallClearDsvHook();
