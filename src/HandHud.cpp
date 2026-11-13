@@ -432,6 +432,10 @@ namespace ngvr::handhud
                 const float pad = piece.pad >= 0 ? piece.pad : s.handHudPad;
                 fresh[i].stage = Padded(u, pad);
                 fresh[i].pixels = Clipped(ToPixels(fresh[i].stage, map), map.left + map.width, map.top + map.height);
+                // What's left after the cut at the layer's edge, so the piece keeps the shape of what it shows: the workshop's stats bar
+                // sits at the top of its stage, its padding was cut to the layer's row 0, and the piece, sized by the uncut box, came out
+                // stretched up and down (the user's play test, 2026-11-13, F10 163135; whg0: (20 0 1255 64) in the layer).
+                if (!Empty(fresh[i].pixels)) fresh[i].stage = FromPixels(fresh[i].pixels, map);
             }
             // Each piece's place, the first time it's found.
             static std::vector<char> s_logged;

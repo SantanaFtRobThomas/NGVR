@@ -35,6 +35,12 @@ int main()
     const StageMap wide{ -160, 0, 1440, 720, 0, 0, 1600, 720 };
     CHECK(Near(ToPixels({ 0, 0, 100, 100 }, wide).x, 160));
     CHECK(Empty(ToPixels({ 0, 0, 100, 100 }, StageMap{ 0, 0, 0, 0, 0, 0, 100, 100 })));
+    // Back from pixels, and a box cut at the layer's top keeps the shape of what's left (the workshop's stats bar, whg0).
+    const Rect back = FromPixels(b, twice);
+    CHECK(Near(back.x, 61) && Near(back.y, 644) && Near(back.w, 237) && Near(back.h, 37));
+    const Rect cut = FromPixels(Clipped(ToPixels({ 14, -6, 1267, 70 }, same), 1280, 720), same);
+    CHECK(Near(cut.y, 0) && Near(cut.h, 64) && Near(cut.w, 1266));
+    CHECK(Empty(FromPixels({ 0, 0, 10, 10 }, StageMap{ 0, 0, 0, 0, 0, 0, 100, 100 })));
     const float region[4]{ 0.5f, 0.25f, 0.25f, 0.5f };
     const Rect f = FromFractions(region, same);
     CHECK(Near(f.x, 640) && Near(f.y, 180) && Near(f.w, 320) && Near(f.h, 360));
