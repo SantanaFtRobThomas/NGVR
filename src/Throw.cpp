@@ -217,6 +217,7 @@ namespace ngvr::throwing
         std::vector<std::unique_ptr<OwnGeometry>> g_own;
         void PutBackGeometry()
         {
+            if (!g_own.empty() && GetSettings().throwLog) REX::INFO("throw: sPinParts: the original's geometry put back on {} shapes", g_own.size());
             for (auto& own : g_own) {
                 if (own->shape) own->shape->rendererData = own->original;
                 if (own->buffer) own->buffer->Release();
