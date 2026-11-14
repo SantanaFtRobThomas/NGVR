@@ -841,6 +841,7 @@ namespace ngvr
             s.hudInEyes = r.getBool("UI", "bHudInEyes", s.hudInEyes);
             s.hudLayers = intList(r.getString("UI", "sHudLayers", "18"));
             s.modelLayerMenus = stringList(r.getString("UI", "sModelLayerMenus", ""));
+            s.worldTargetOnlyMenus = stringList(r.getString("Stereo", "sWorldTargetOnlyMenus", ""));
             s.modelLayer = r.getInt("UI", "iModelLayer", s.modelLayer);
             floatsInto(r.getString("UI", "sModelLayerRegion", "0.167,0.765,0.665,0.101"), s.modelLayerRegion, 4);
             // "Menu:target" gives that menu a render target of its own; a bare name uses iInspectLayer.

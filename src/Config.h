@@ -43,6 +43,7 @@ namespace ngvr
         bool        stereo = true;         // render the world once per eye (0 = the same flat picture in both eyes)
         bool        stereoLockImagespace = true;  // take the renderer lock around our extra image-space pass, as the game does
         int         worldTarget = 3;      // the render target holding the tonemapped world after Imagespace (1.11.240: 3)
+        std::vector<std::string> worldTargetOnlyMenus;   // [Stereo] sWorldTargetOnlyMenus: while one is open, the eyes take worldTarget, never worldTargetOther
         int         worldTargetOther = -1; // [Stereo] iWorldTargetOther: the other target the image-space pass may end in (1.11.240: 4); -1 = always worldTarget
         bool        lateHeadPose = true;   // the camera takes the newest head pose just before the eyes are drawn
         bool        logHeadLag = false;    // [Debug] log the head against the camera in the renderer's matrices

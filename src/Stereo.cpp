@@ -112,7 +112,15 @@ namespace ngvr
             res->Release();
         }
         // The target the last image-space pass finished in: iWorldTarget unless iWorldTargetOther was drawn into after it.
-        int WorldTargetSlot() { return g_worldLast >= 0 ? g_worldLast : GetSettings().worldTarget; }
+        bool ModelMenuOpen(const std::vector<std::string>& a_menus);
+        int WorldTargetSlot()
+        {
+            const auto& s = GetSettings();
+            if (g_worldLast < 0) return s.worldTarget;
+            // [Stereo] sWorldTargetOnlyMenus: the game draws an inspected item into the other at its flat-screen place.
+            if (g_worldLast == s.worldTargetOther && ModelMenuOpen(s.worldTargetOnlyMenus)) return s.worldTarget;
+            return g_worldLast;
+        }
         void ClearTurns(ID3D11DeviceContext* a_ctx);
         void UiBindTrace(bool a_on);
         ID3D11Texture2D* g_world = nullptr;   // the back buffer right after DrawWorld::Render_PreUI, before the UI
