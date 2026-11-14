@@ -34,6 +34,8 @@
 #include "Borrow.h"
 #include "Panel.h"
 #include "RE/I/Interface3D.h"
+#include "RE/H/HUDMenu.h"
+#include <atomic>
 #include "Terminal.h"
 #include "Lamp.h"
 #include "ArmorSpeed.h"
@@ -2047,7 +2049,7 @@ namespace ngvr
             if (g_uiBindTrace) REX::INFO("uibind: world render starts");
             WrapInterface3D();
             ++g_worldFrames;
-            g_worldThread = REX::W32::GetCurrentThreadId();
+            g_worldThread = ::GetCurrentThreadId();
             if (g_worldFrames == 1) DebugGameLoaded();   // a new game from the console sends no load message
             culltrace::RenderStarts();
             if (const auto& s = GetSettings(); s.dumpFrame > 0 && g_worldFrames == static_cast<std::uint64_t>(s.dumpFrame)) {
@@ -2980,7 +2982,7 @@ namespace ngvr
                     REX::INFO("player: at ({:.0f} {:.0f} {:.0f}) heading {:.1f} deg; menus: {}", pos.x, pos.y, pos.z, math::Deg(player->data.angle.z), menus);
                 }
                 REX::INFO("stereo: frame {} present {:#x} on thread {}; world renders {} on thread {}; copy fails {} submit fails {}; pose {} ({:.2f} {:.2f} {:.2f})",
-                    g_frames, static_cast<unsigned>(hr), REX::W32::GetCurrentThreadId(), g_worldFrames, g_worldThread.load(), g_copyFails, g_submitFails,
+                    g_frames, static_cast<unsigned>(hr), ::GetCurrentThreadId(), g_worldFrames, g_worldThread.load(), g_copyFails, g_submitFails,
                     p.valid ? "valid" : "invalid", p.pos[0], p.pos[1], p.pos[2]);
                 REX::INFO("timing: frame {:.2f} ms ({:.1f} fps) over {} frames; world L {:.2f} + image L {:.2f} + world R {:.2f} + image R {:.2f}; present {:.2f}, pose wait {:.2f}; game clock {:.1f} s/s; havok {}",
                     g_tFrame.avg(), g_tFrame.avg() > 0 ? 1000.0 / g_tFrame.avg() : 0.0, g_tFrame.n, g_tWorld0.avg(), g_tImage0.avg(), g_tWorld1.avg(), g_tImage1.avg(), g_tPresent.avg(), g_tWait.avg(), GameClockRate(), HavokStepInfo());
@@ -3737,6 +3739,82 @@ namespace ngvr
             g_dispatchIndirectOld(a_ctx, a_args, a_offset);
         }
         void InstallDrawHooks();
+        // [Debug] bTraceMenuDisplay: HUDMenu's PreDisplay (5), AdvanceMovie (4) and PostDisplay (6), each logged with its thread, the render
+        // target bound (its index in the game's list, -1 for another, -2 for none) and the draws counted since PreDisplay.
+        using MenuDisplayFn = void (*)(void*);
+        using MenuAdvanceFn = void (*)(void*, float, std::uint64_t);
+        MenuDisplayFn g_menuPreOld = nullptr;
+        MenuDisplayFn g_menuPostOld = nullptr;
+        MenuAdvanceFn g_menuAdvanceOld = nullptr;
+        std::uint64_t g_menuPreDraws = 0;
+        std::atomic<int> g_menuSaid{ 0 };
+        int BoundTargetIndex()
+        {
+            if (!g_context) return -2;
+            ID3D11RenderTargetView* rtv = nullptr;
+            g_context->OMGetRenderTargets(1, &rtv, nullptr);
+            if (!rtv) return -2;
+            ID3D11Resource* res = nullptr;
+            rtv->GetResource(&res);
+            rtv->Release();
+            int index = -1;
+            if (auto* rd = RE::BSGraphics::GetRendererData(); rd && res) {
+                for (int i = 0; i < 101; ++i) {
+                    if (reinterpret_cast<ID3D11Resource*>(rd->renderTargets[i].texture) == res) { index = i; break; }
+                }
+            }
+            if (index == -1 && res) {   // not the game's: its size and format, once each
+                static std::vector<ID3D11Resource*> s_told;
+                if (std::ranges::find(s_told, res) == s_told.end() && s_told.size() < 8) {
+                    s_told.push_back(res);
+                    D3D11_TEXTURE2D_DESC d{};
+                    static_cast<ID3D11Texture2D*>(res)->GetDesc(&d);
+                    REX::INFO("menu display: that target is {:p}, {}x{} format {} bind {:#x}", static_cast<void*>(res), d.Width, d.Height, static_cast<int>(d.Format), d.BindFlags);
+                }
+            }
+            if (res) res->Release();
+            return index;
+        }
+        void MenuSay(const char* a_what)
+        {
+            if (g_menuSaid.fetch_add(1) >= 40) return;
+            REX::INFO("menu display: HUDMenu {} on thread {}, target {}, {} draws since PreDisplay", a_what, ::GetCurrentThreadId(), BoundTargetIndex(),
+                g_drawCalls - g_menuPreDraws);
+        }
+        void HookedMenuPre(void* a_self)
+        {
+            g_menuPreDraws = g_drawCalls;
+            MenuSay("PreDisplay");
+            g_menuPreOld(a_self);
+        }
+        void HookedMenuPost(void* a_self)
+        {
+            MenuSay("PostDisplay");
+            g_menuPostOld(a_self);
+        }
+        void HookedMenuAdvance(void* a_self, float a_delta, std::uint64_t a_time)
+        {
+            if (static std::atomic<int> s_advances{ 0 }; s_advances.fetch_add(1) < 3) REX::INFO("menu display: HUDMenu AdvanceMovie on thread {}", ::GetCurrentThreadId());
+            g_menuAdvanceOld(a_self, a_delta, a_time);
+        }
+        void InstallMenuDisplayTrace()
+        {
+            if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) { REX::WARN("menu display: only for 1.11.240"); return; }
+            InstallDrawHooks();
+            auto** vtable = reinterpret_cast<void**>(REL::Relocation<std::uintptr_t>{ RE::HUDMenu::VTABLE[0] }.address());
+            std::uint32_t oldProtect = 0;
+            if (!REX::W32::VirtualProtect(&vtable[4], sizeof(void*) * 3, 0x04 /*PAGE_READWRITE*/, &oldProtect)) { REX::ERROR("menu display: can't hook HUDMenu"); return; }
+            g_menuAdvanceOld = reinterpret_cast<MenuAdvanceFn>(vtable[4]);
+            g_menuPreOld = reinterpret_cast<MenuDisplayFn>(vtable[5]);
+            g_menuPostOld = reinterpret_cast<MenuDisplayFn>(vtable[6]);
+            vtable[4] = reinterpret_cast<void*>(&HookedMenuAdvance);
+            vtable[5] = reinterpret_cast<void*>(&HookedMenuPre);
+            vtable[6] = reinterpret_cast<void*>(&HookedMenuPost);
+            REX::W32::VirtualProtect(&vtable[4], sizeof(void*) * 3, oldProtect, &oldProtect);
+            REX::INFO("menu display: HUDMenu's AdvanceMovie, PreDisplay and PostDisplay hooked ({:p} {:p} {:p}); this thread {}", reinterpret_cast<void*>(g_menuAdvanceOld),
+                reinterpret_cast<void*>(g_menuPreOld), reinterpret_cast<void*>(g_menuPostOld), ::GetCurrentThreadId());
+        }
+
         void InstallPassTrace()
         {
             InstallDrawHooks();
@@ -3945,6 +4023,7 @@ namespace ngvr
         if (GetSettings().borrowRightEye) InstallBorrow();
         else if (GetSettings().maskRightEye > 0.0f && GetSettings().traceGpu) InstallClearDsvHook();
         if (GetSettings().tracePasses) InstallPassTrace();
+        if (GetSettings().traceMenuDisplay) InstallMenuDisplayTrace();
         threadtrace::Install(g_context);
         pixeltrace::Install(g_device, g_context);
         if (!GetSettings().zPrePass) InstallNoZPrepass();   // after the trace, so bTraceDepth sees the state that's really set

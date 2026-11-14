@@ -1248,6 +1248,7 @@ namespace ngvr
             s.maskRightEye = r.getFloat("Debug", "fMaskRightEye", s.maskRightEye);
             s.tracePasses = r.getBool("Debug", "bTracePasses", s.tracePasses);
             s.logRenderers = r.getBool("Debug", "bLogRenderers", s.logRenderers);
+            s.traceMenuDisplay = r.getBool("Debug", "bTraceMenuDisplay", s.traceMenuDisplay);
             s.maskDepthBounds = r.getBool("Debug", "bMaskDepthBounds", s.maskDepthBounds);
             s.borrowShowMask = r.getBool("Debug", "bBorrowShowMask", s.borrowShowMask);
             s.borrowAlternate = r.getBool("Debug", "bBorrowAlternate", s.borrowAlternate);
