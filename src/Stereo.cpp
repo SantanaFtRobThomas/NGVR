@@ -3551,9 +3551,24 @@ namespace ngvr
             const bool bounds = g_boundsOn;
             if (fill) DepthBounds(false);
             const bool filled = fill && borrow::AoDepth(g_context, MainDepthTexture(), true);
+            // [Debug] bDumpDepth: the depth as the AO reads it, borrowed pixels filled (eye1-aodepth.raw, eyeN-depth.raw's "NGZ1" layout).
+            if (filled && g_dumpPending && GetSettings().dumpDepth) {
+                std::vector<float> depth;
+                D3D11_TEXTURE2D_DESC d{};
+                if (ReadDepth(MainDepthTexture(), depth, d)) {
+                    const auto dir = DumpDir();
+                    std::error_code ec;
+                    std::filesystem::create_directories(dir, ec);
+                    std::ofstream f(dir / "eye1-aodepth.raw", std::ios::binary);
+                    const std::uint32_t head[4]{ 0x315a474e, d.Width, d.Height, static_cast<std::uint32_t>(d.Format) };
+                    f.write(reinterpret_cast<const char*>(head), sizeof head);
+                    f.write(reinterpret_cast<const char*>(depth.data()), static_cast<std::streamsize>(depth.size() * sizeof(float)));
+                    REX::INFO("borrow: the AO's depth dumped ({}x{})", d.Width, d.Height);
+                }
+            }
             g_saoRenderOld(a_self, a_2, a_3);
             if (filled) {
-                borrow::AoDepth(g_context, MainDepthTexture(), false);
+                if (!GetSettings().borrowAoKeepFill) borrow::AoDepth(g_context, MainDepthTexture(), false);
                 static bool s_logged = false;
                 if (!s_logged) { s_logged = true; REX::INFO("borrow: the right eye's AO reads the borrowed depth ([Stereo] bBorrowAoDepth)"); }
             }

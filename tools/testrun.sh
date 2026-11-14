@@ -50,7 +50,7 @@ set_key iDumpFrame 600
 for kv in "$@"; do set_key "${kv%%=*}" "${kv#*=}"; done
 rm -f "$OUT/NGVR.ini.before" "$OUT/NGVR.ini.after"; cp "$INI" "$OUT/NGVR.ini.before"
 grep -E '^(bFakeHeadset|bStereo|bUseEyeFrustum|iDumpFrame|sStartupCommands|sBackend)=' "$INI" | tr '\n' ' '; echo
-rm -f "$L"; rm -f "$D"/*.bmp "$D"/eye*-depth.raw "$D"/eye*-motion.raw "$D"/eye*-camera.txt 2>/dev/null
+rm -f "$L"; rm -f "$D"/*.bmp "$D"/eye*-depth.raw "$D"/eye*-aodepth.raw "$D"/eye*-motion.raw "$D"/eye*-camera.txt 2>/dev/null
 NESTED_ENV="$PWD/logs/.nested-$NAME.env"; rm -f "$NESTED_ENV"
 if [ "${NGVR_NESTED:-1}" = 1 ]; then
     NGVR_NESTED_ENV="$NESTED_ENV" setsid ./tools/nested-run.sh "$PWD/tools/launch_fo4.sh" > "logs/launch-$NAME.out" 2>&1 < /dev/null &
@@ -70,7 +70,7 @@ pkill -f '^Z:.*Fallout4\.exe' 2>/dev/null && echo "killed a leftover game"
 for n in left right present; do [ -f "$D/$n.bmp" ] && magick "$D/$n.bmp" -resize 800x "$OUT/$n.png"; done
 for f in "$D"/*.pgm; do [ -f "$f" ] && magick "$f" "$OUT/$(basename "$f" .pgm).png" && rm -f "$f"; done   # full size: tools/borrowdiff.py scores by it
 for f in "$D"/leftworld-rt*.bmp; do [ -f "$f" ] && magick "$f" -resize 640x "$OUT/$(basename "$f" .bmp).png"; done
-for f in "$D"/eye*-colour.bmp "$D"/eye*-depth.raw "$D"/eye*-motion.raw "$D"/eye*-camera.txt; do [ -f "$f" ] && mv "$f" "$OUT/"; done   # [Debug] bDumpDepth, for tools/warpeye.py
+for f in "$D"/eye*-colour.bmp "$D"/eye*-depth.raw "$D"/eye*-aodepth.raw "$D"/eye*-motion.raw "$D"/eye*-camera.txt; do [ -f "$f" ] && mv "$f" "$OUT/"; done   # [Debug] bDumpDepth, for tools/warpeye.py
 for f in "$D"/rt*.bmp "$D"/after*.bmp; do [ -f "$f" ] && magick "$f" -resize 640x "$OUT/$(basename "$f" .bmp).png"; done
 [ -f "shots/$NAME-window-small.png" ] && mv "shots/$NAME-window-small.png" "$OUT/window.png" && rm -f "shots/$NAME-window.png"
 cp "$L" "$OUT/NGVR.log" 2>/dev/null
