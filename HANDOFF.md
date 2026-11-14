@@ -3095,6 +3095,20 @@ the flat HUD's widget classes by path. Each mesh is hung from a node the player'
 What shows a piece and when it fades (`fMeleeDisabledAlpha`, `fMeleeLerpInOutTime`) isn't traced. NGVR cuts the flat HUD's own elements instead,
 so UI mods such as FallUI keep working, and `sOn` puts each anywhere.
 
+**Route 2, separate HUD pictures as FO4VR has them, on the user's own HUDMenu.swf** (the user chose it 2026-11-14; reads so far, nothing built):
+- The flat HUDMenu constructor (0x14104e380) loads the movie with root `root1`, then news each component with its clip path, as FO4VR's pieces
+  do: the health meter `HUDPlayerHealthMeter` (0x1409fc920) on `LeftMeters_mc.HPMeter_mc`, the
+  compass (0x1409b9710), AP (0x1409aae40), ammo (0x1409b1aa0) and the rest. Each goes into `hudObjects` (+0xF0) and the +0x80 list.
+  `AdvanceMovie` (vtable 4, 0x14104fe60) calls each component's slot 4; `ProcessMessage` (3) calls slot 2.
+- The health meter takes its values from global value events (health, rads, wide subtitles) and holds nothing of the menu, so a second
+  one should be fed too (read, not run). The vanilla movie asks its menu only for one button name (`BGSCodeObj.GetButtonFromUserEvent`).
+- `HUDScreenModel` (0x1409aa890) makes an `Interface3D` renderer of that name, screen attached on HUDGlassFlat, post effect kHUDGlass.
+  `bLogRenderers` (rnd1): it and FlatScreenModel are size class 1 with `customRenderTarget` -1 and take turns being enabled.
+  `RenderPrepassesAndMenus` (0x140a3ce30) uses `customRenderTarget` when set, else 60, 63 or 64 by size class.
+- `bTraceMenuDisplay` (rmd1, rmd2): HUDMenu's PreDisplay and PostDisplay run on the render thread and its movie's 22 to 67 draws come
+  between them, into a 1304x736 RGBA8 texture that isn't one of the game's 101 targets. So the HUD alone can be copied at PostDisplay,
+  before other menus draw into layer 18: a cheaper fix for other menus' pixels in a piece than a movie per piece. Not built.
+
 Everything is in one layer, target 18, so pieces are rectangles cut from it. **Where they are comes from the movie**: `movie->GetVariable("root.X")`,
 then `getBounds(root)`, on the UI thread four times a second (`F4SE AddUITask`). `[Debug] bDumpHudMovie=1` writes the movie's whole tree with bounds. The stage
 is 1280 by 720 units on a 1280 by 720 window, mapped through `GetVisibleFrameRect` and `GetViewport` for others.
