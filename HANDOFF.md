@@ -1929,7 +1929,11 @@ How the cross is seen: `Pipboy_InvPage.ShowHotkeys` gives the stage's focus to `
 
 The fake input's `RQ<u>,<v>` aims at a point of the panel. The panel's u and v aren't the Pip-Boy movie's: on the user's projected Pip-Boy, the movie's screen u is about 1.67 u - 0.34 and v about 1.16 v - 0.01 (pqc1's two hits); INV is at RQ 0.41,0.089.
 
-Open: RB from a controller didn't reach the Pip-Boy in the harness (qfw1 the right grip, as Melee; qfw2 the left grip set to RB), so how the user's own favouriting press gets there in the headset is untested.
+The way in: RB from a controller never opened the cross in the harness (qfw1 the right grip, as Melee; qfw2 the left grip as RB; qfr1 and qfr3 left B as RB), while pad X did reach the same page (qfr2 dropped the rifle) and the game's pad map has RShoulder on 0x200 beside XButton's 0x4000 (qfr4, `bLogInputEvents` now logs every context's pad map). Not found why. So with `bFavouriteWheel` the quick menu's own click (`sOpen`), which does nothing in a game menu and never reaches the game, sends the inventory page RShoulder itself (`quick::OpenFavouritesCross`, also what `ngvr.favcross` calls): qfo1 opened the cross and the wheel with it, Right 1 went to the rifle and the key then drew it; qfo0, off, the click did nothing. It looks for the inventory page by its own clips (`List_mc`, `ItemCard_mc`, `ComponentList_mc`), on show, with an item picked.
+
+The way out: the wheel's Cancel (qfc1) and right B (qfc2) send the page Cancel: the cross goes, the Pip-Boy stays on INV, and a second favouriting in the same visit works.
+
+`fPanelCurve` beyond the Pip-Boy: the container menu works curved (ccv1 against ccv0: the laser's u 0.734 against 0.744 at the same aim; at 1 it spans about 92 degrees against 77 flat, so it reads bigger). The workshop row isn't on the panel (wcv3 against wcv2: the same), so the curve doesn't touch it.
 
 ### FallUI (not NGVR's; in the user's game since 2026-11-12)
 
