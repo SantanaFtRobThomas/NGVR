@@ -479,7 +479,10 @@ namespace ngvr::throwing
             const auto& bound = loaded->worldBound;
             const bool boundOk = bound.fRadius > 0.5f && bound.fRadius < 30;
             const float radius = boundOk ? bound.fRadius : kHalfUnits;
-            const m::Vec3 middle = boundOk ? hands::Apply(x, m::Vec3{ bound.center.x, bound.center.y, bound.center.z }) : x.t;
+            // The bound is the loaded model's, its root's own transform in it; the copy's root is set to the hold above, the model's
+            // own turn dropped (the molotov's root turns it 90 degrees: its middle came 14 units off the drawn bottle, tsm3).
+            const m::Vec3 inModel = hands::Apply(hands::Inverse(hands::ToXform(loaded->world)), m::Vec3{ bound.center.x, bound.center.y, bound.center.z });
+            const m::Vec3 middle = boundOk ? hands::Apply(x, inModel) : x.t;
             {
                 std::scoped_lock lock(g_heldBoxMutex);
                 g_heldBox = { a_side, middle, radius };
