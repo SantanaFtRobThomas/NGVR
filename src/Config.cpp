@@ -111,6 +111,7 @@ namespace ngvr
             s.heightOffset = r.getFloat("Camera", "fHeightOffset", s.heightOffset);
             s.sneakDropCm = std::clamp(r.getFloat("Camera", "fSneakDropCm", s.sneakDropCm), 0.0f, 100.0f);
             s.powerArmorHeightOffset = r.getFloat("Camera", "fPowerArmorHeightOffset", s.powerArmorHeightOffset);
+            s.powerArmorHeightHeld = r.getBool("Camera", "bPowerArmorHeightHeld", s.powerArmorHeightHeld);
             s.worldScale = r.getFloat("Camera", "fWorldScale", s.worldScale);
             s.cameraForwardAxis = r.getInt("Camera", "iForwardAxis", s.cameraForwardAxis);
             s.cameraUpAxis = r.getInt("Camera", "iUpAxis", s.cameraUpAxis);

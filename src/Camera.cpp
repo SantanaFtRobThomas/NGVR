@@ -419,7 +419,27 @@ namespace ngvr
             // eye height otherwise). The root's parent has no offset here (its world equals its local).
             const float units = math::kUnitsPerMetre * s.worldScale;
             if (s.heightFromHeadset && player) {
-                const float armor = s.powerArmorHeightOffset != 0 && RE::PowerArmor::ActorInPowerArmor(*player) ? s.powerArmorHeightOffset : 0.0f;
+                const float armorNow = s.powerArmorHeightOffset != 0 && RE::PowerArmor::ActorInPowerArmor(*player) ? s.powerArmorHeightOffset : 0.0f;
+                // [Camera] bPowerArmorHeightHeld: a held view keeps the armor's height from as its hold began. The way out of the armor
+                // has the player out of it on the frame the camera goes to state 9, or one before, so the height seen in the last 0.3 s
+                // is the one taken.
+                float armor = armorNow;
+                {
+                    static float s_armorSeen = 0, s_armorHeld = 0;
+                    static bool s_wasHeld = false;
+                    static auto s_armorSeenAt = std::chrono::steady_clock::time_point{};
+                    const auto armorAt = std::chrono::steady_clock::now();
+                    const bool heldNow = s.powerArmorHeightHeld && g_heldOn && HeldOverPlayer(a_cam);
+                    if (heldNow && !s_wasHeld) {
+                        s_armorHeld = armorNow == 0 && armorAt - s_armorSeenAt < std::chrono::milliseconds(300) ? s_armorSeen : armorNow;
+                        REX::INFO("camera: the held view keeps {:.2f} m of power armor height ([Camera] bPowerArmorHeightHeld; {:.2f} m now)", s_armorHeld, armorNow);
+                    } else if (!heldNow && s_wasHeld) {
+                        REX::INFO("camera: the hold's over: {:.2f} m of power armor height ([Camera] bPowerArmorHeightHeld)", armorNow);
+                    }
+                    if (heldNow) armor = s_armorHeld;
+                    s_wasHeld = heldNow;
+                    if (armorNow != 0) { s_armorSeen = armorNow; s_armorSeenAt = armorAt; }
+                }
                 // [Camera] fSneakDropCm: lowered while sneaking, eased in and out over about a fifth of a second. Actor::IsSneaking
                 // (2207655, 0x140666050) reads the actor state's stance, [actor+0x134] & 0x3800 == 0x800, as CommonLibF4's ActorState
                 // has it (stance at +0x0C bit 11, the state at +0x128).
