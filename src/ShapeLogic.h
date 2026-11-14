@@ -12,6 +12,8 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <numeric>
+#include <vector>
 
 namespace ngvr::shape
 {
@@ -116,5 +118,39 @@ namespace ngvr::shape
         Box box;
         EachPosition(a_data, a_size, a_count, a_layout, [&](const math::Vec3& a_p) { box.Add(a_p); }, a_far);
         return box;
+    }
+
+    // [Throw] sPinParts: a mesh's parts, each the triangles joined by a shared corner or by corners at the same place (a texture's seam
+    // splits a corner in two), and of those the parts whose every corner is inside the box lo to hi. One flag a triangle, 1 for those.
+    inline std::vector<char> PartsInBox(const std::vector<math::Vec3>& a_points, const std::vector<std::uint16_t>& a_indices, const math::Vec3& a_lo, const math::Vec3& a_hi,
+        float a_weld = 1e-3f)
+    {
+        const std::size_t n = a_points.size(), tris = a_indices.size() / 3;
+        std::vector<std::uint32_t> up(n);
+        std::iota(up.begin(), up.end(), 0u);
+        const auto root = [&](std::uint32_t a_v) { while (up[a_v] != a_v) a_v = up[a_v] = up[up[a_v]]; return a_v; };
+        const auto join = [&](std::uint32_t a_a, std::uint32_t a_b) { const auto ra = root(a_a), rb = root(a_b); if (ra != rb) up[ra] = rb; };
+        for (std::size_t t = 0; t < tris; ++t) {
+            const std::uint16_t* c = &a_indices[t * 3];
+            if (c[0] >= n || c[1] >= n || c[2] >= n) continue;
+            join(c[0], c[1]);
+            join(c[1], c[2]);
+        }
+        for (std::size_t i = 0; i < n; ++i)
+            for (std::size_t j = i + 1; j < n; ++j)
+                if (std::fabs(a_points[i].x - a_points[j].x) <= a_weld && std::fabs(a_points[i].y - a_points[j].y) <= a_weld && std::fabs(a_points[i].z - a_points[j].z) <= a_weld)
+                    join(static_cast<std::uint32_t>(i), static_cast<std::uint32_t>(j));
+        std::vector<char> out(tris, 0);
+        if (n == 0) return out;
+        std::vector<char> outside(n, 0);
+        for (std::size_t i = 0; i < n; ++i) {
+            const auto& p = a_points[i];
+            if (p.x < a_lo.x || p.y < a_lo.y || p.z < a_lo.z || p.x > a_hi.x || p.y > a_hi.y || p.z > a_hi.z) outside[root(static_cast<std::uint32_t>(i))] = 1;
+        }
+        for (std::size_t t = 0; t < tris; ++t) {
+            const std::uint16_t c = a_indices[t * 3];
+            out[t] = c < n && !outside[root(c)] ? 1 : 0;
+        }
+        return out;
     }
 }

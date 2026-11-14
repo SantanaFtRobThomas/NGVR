@@ -79,6 +79,22 @@ int main()
         CHECK(!LayoutOf(0x1ull << 44 | 0x0000000000000306ull).hasUv);
     }
 
+    {   // PartsInBox: a ring (two triangles sharing an edge) inside the box, a body (two triangles joined only by a seam's twin corner)
+        // with one corner outside it. Only the ring's triangles are taken.
+        using ngvr::math::Vec3;
+        const std::vector<Vec3> points{ { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { 1, 1, 0 },        // the ring, 0-3
+                                        { 5, 0, 0 }, { 6, 0, 0 }, { 5, 1, 0 }, { 6, 0, 0 }, { 9, 9, 9 }, { 6, 1, 0 } };   // the body, 4-9, 5 and 7 twins
+        const std::vector<std::uint16_t> idx{ 0, 1, 2, 1, 3, 2, 4, 5, 6, 7, 9, 8 };
+        const auto in = PartsInBox(points, idx, { -1, -1, -1 }, { 7, 2, 1 });
+        CHECK(in.size() == 4 && in[0] == 1 && in[1] == 1 && in[2] == 0 && in[3] == 0);
+        // The seam's twin joins the body's halves: without the far corner, all of it is taken.
+        const auto all = PartsInBox(points, idx, { -1, -1, -1 }, { 10, 10, 10 });
+        CHECK(all[0] && all[1] && all[2] && all[3]);
+        // A box round the body's first half alone takes nothing of it, as the twin ties it to the far corner.
+        const auto half = PartsInBox(points, idx, { 4, -1, -1 }, { 7, 2, 1 });
+        CHECK(!half[2] && !half[3]);
+    }
+
     std::printf("Shape tests passed\n");
     return 0;
 }

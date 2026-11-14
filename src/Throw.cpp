@@ -20,12 +20,18 @@
 #include "HandLogic.h"
 #include "Hands.h"
 #include "Headset.h"
+#include "ShapeLogic.h"
 #include "ThrowLogic.h"
 
 #include <atomic>
+#include <memory>
+#include <d3d11.h>
 #include <mutex>
 #include <chrono>
 #include <cstring>
+#include <cstdio>
+#include <string>
+#include <vector>
 #include <windows.h>
 #undef ERROR  // wingdi.h defines ERROR, which REX::ERROR is not
 
@@ -109,17 +115,222 @@ namespace ngvr::throwing
         }
         // [Throw] sPinModel: the pin's stand-in in the off hand.
         RE::NiPointer<RE::NiAVObject> g_pin;
+        RE::NiPointer<RE::NiAVObject> g_pinShape;   // [Throw] sPinParts: the pin's own shape, on the off hand's bone
         void UnshowPin()
         {
+            if (g_pinShape) {
+                if (auto* const parent = g_pinShape->parent) parent->DetachChild(g_pinShape.get());
+                g_pinShape.reset();
+            }
             if (g_pin) {
                 if (auto* const parent = g_pin->parent) parent->DetachChild(g_pin.get());
                 g_pin.reset();
             }
         }
+        // ---- [Throw] sPinParts: the throwable's own pin and ring, taken off its model at the pull and held in the off hand ----
+        // The game's grenades are one shape, pin and all (GrenadeFrag.nif: one BSTriShape of 862 vertices), but the pin's pieces are
+        // parts of it that touch nothing else: a ring of 123 vertices and a pin of 64 (read from the model). The parts inside the box
+        // sPinParts gives for the throwable's model become a shape of their own, the rest another that takes the original's place in
+        // the hand. Each is a copy of the original shape (its shader and material as the game set them up) drawing only its triangles
+        // (ShapeOf). The pin's shape goes onto the off hand's bone where it was on the throwable, so it's pulled away.
+        std::string ToLower(std::string a_s)
+        {
+            for (auto& c : a_s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            return a_s;
+        }
+        std::string Trim(const std::string& a_s)
+        {
+            const auto b = a_s.find_first_not_of(" \t"), e = a_s.find_last_not_of(" \t");
+            return b == std::string::npos ? std::string{} : a_s.substr(b, e - b + 1);
+        }
+        std::vector<std::string> Split(const std::string& a_s, char a_by)
+        {
+            std::vector<std::string> out;
+            std::size_t at = 0;
+            while (at <= a_s.size()) {
+                const auto next = a_s.find(a_by, at);
+                out.push_back(a_s.substr(at, next == std::string::npos ? std::string::npos : next - at));
+                if (next == std::string::npos) break;
+                at = next + 1;
+            }
+            return out;
+        }
+        struct PinBox { std::string model; m::Vec3 lo, hi; };
+        bool PinBoxFor(const char* a_model, PinBox& a_out)
+        {
+            if (!a_model) return false;
+            const std::string want = ToLower(a_model);
+            for (const auto& entry : Split(GetSettings().throwPinParts, ';')) {
+                const auto bar = entry.find('|');
+                if (bar == std::string::npos) continue;
+                float f[6]{};
+                if (std::sscanf(entry.c_str() + bar + 1, "%f,%f,%f,%f,%f,%f", &f[0], &f[1], &f[2], &f[3], &f[4], &f[5]) != 6) continue;
+                if (Trim(ToLower(entry.substr(0, bar))) != want) continue;
+                a_out = { want, { f[0], f[1], f[2] }, { f[3], f[4], f[5] } };
+                return true;
+            }
+            return false;
+        }
+        RE::BSTriShape* FirstShape(RE::NiAVObject* a_object, int a_depth = 0)
+        {
+            if (!a_object || a_depth > 8) return nullptr;
+            if (auto* const shape = a_object->IsTriShape(); shape && !shape->skinInstance) return shape;
+            if (auto* const node = a_object->IsNode())
+                for (auto& child : node->children)
+                    if (auto* const found = FirstShape(child.get(), a_depth + 1)) return found;
+            return nullptr;
+        }
+        struct Mesh
+        {
+            std::vector<m::Vec3>        points;
+            std::vector<std::uint16_t>  indices;
+        };
+        bool ReadMesh(RE::BSTriShape* a_shape, Mesh& a_out)
+        {
+            auto* const rd = static_cast<RE::BSGraphics::TriShape*>(a_shape->rendererData);
+            auto* const vb = rd ? rd->vertexBuffer : nullptr;
+            auto* const ib = rd ? rd->indexBuffer : nullptr;
+            const std::uint64_t desc = a_shape->vertexDesc.desc;
+            const auto layout = shape::LayoutOf(desc);
+            const std::uint32_t nv = a_shape->numVertices, ni = a_shape->numTriangles * 3;
+            if (!vb || !vb->data || vb->invalidCpuData || !ib || !ib->data || !layout.valid || static_cast<std::size_t>(nv) * layout.stride > vb->dataSize ||
+                static_cast<std::size_t>(ni) * 2 > ib->dataSize)
+                return false;
+            const auto* data = static_cast<const std::uint8_t*>(vb->data);
+            for (std::uint32_t i = 0; i < nv; ++i) a_out.points.push_back(shape::PositionAt(data, layout, i));
+            a_out.indices.assign(static_cast<const std::uint16_t*>(ib->data), static_cast<const std::uint16_t*>(ib->data) + ni);
+            return true;
+        }
+        // A copy of a_like drawing only a_mesh's triangles flagged a_want: the original's vertex buffer, and an index buffer of its own
+        // (the renderer's CreateTriShape never returned, from the camera's update or an F4SE task: tpp2, tpp3). The copy's renderer
+        // data is NGVR's while it shows; the original's is put back before the copy goes (PutBackGeometry), so the game frees only
+        // what it made.
+        struct OwnGeometry
+        {
+            RE::BSGraphics::TriShape         tri{};
+            RE::BSGraphics::IndexBuffer      ib{};
+            std::vector<std::uint16_t>       indices;
+            ID3D11Buffer*                    buffer = nullptr;
+            void*                            original = nullptr;
+            RE::NiPointer<RE::BSTriShape>    shape;
+        };
+        std::vector<std::unique_ptr<OwnGeometry>> g_own;
+        void PutBackGeometry()
+        {
+            for (auto& own : g_own) {
+                if (own->shape) own->shape->rendererData = own->original;
+                if (own->buffer) own->buffer->Release();
+            }
+            g_own.clear();
+        }
+        RE::BSTriShape* ShapeOf(RE::BSTriShape* a_like, const Mesh& a_mesh, const std::vector<char>& a_tris, char a_want)
+        {
+            auto* const rd = RE::BSGraphics::GetRendererData();
+            auto* const device = rd ? reinterpret_cast<ID3D11Device*>(rd->device) : nullptr;
+            auto* const likeData = static_cast<RE::BSGraphics::TriShape*>(a_like->rendererData);
+            if (!device || !likeData) return nullptr;
+            auto own = std::make_unique<OwnGeometry>();
+            shape::Box box;
+            for (std::size_t t = 0; t < a_tris.size(); ++t) {
+                if (a_tris[t] != a_want) continue;
+                for (int k = 0; k < 3; ++k) {
+                    const std::uint16_t v = a_mesh.indices[t * 3 + k];
+                    own->indices.push_back(v);
+                    box.Add(a_mesh.points[v]);
+                }
+            }
+            if (own->indices.empty()) return nullptr;
+            D3D11_BUFFER_DESC desc{};
+            desc.ByteWidth = static_cast<UINT>(own->indices.size() * sizeof(std::uint16_t));
+            desc.Usage = D3D11_USAGE_IMMUTABLE;
+            desc.BindFlags = D3D11_BIND_INDEX_BUFFER;
+            D3D11_SUBRESOURCE_DATA init{ own->indices.data(), 0, 0 };
+            if (FAILED(device->CreateBuffer(&desc, &init, &own->buffer)) || !own->buffer) return nullptr;
+            own->ib.buffer = reinterpret_cast<REX::W32::ID3D11Buffer*>(own->buffer);
+            own->ib.data = own->indices.data();
+            own->ib.dataSize = own->ib.maxDataSize = desc.ByteWidth;
+            own->ib.refCount = 1;
+            own->tri.vertexDesc = likeData->vertexDesc;
+            own->tri.vertexBuffer = likeData->vertexBuffer;
+            own->tri.indexBuffer = &own->ib;
+            own->tri.uiRefCount = 1;
+            auto* const copy = static_cast<RE::BSTriShape*>(a_like->Clone());
+            if (!copy) { own->buffer->Release(); return nullptr; }
+            own->original = copy->rendererData;
+            own->shape.reset(copy);
+            copy->rendererData = &own->tri;
+            copy->numTriangles = static_cast<std::uint32_t>(own->indices.size() / 3);
+            const auto c = box.Centre();
+            copy->modelBound.center = { c.x, c.y, c.z };
+            copy->modelBound.fRadius = m::Length(box.Half());
+            if (GetSettings().throwLog) REX::INFO("throw: sPinParts: a shape of {} triangles, its own index buffer", copy->numTriangles);
+            g_own.push_back(std::move(own));
+            return copy;
+        }
+        // At the pull: the pin's parts off the throwable in the hand onto the off hand. False if sPinParts has nothing for it.
+        bool ShowOwnPin(int a_side)
+        {
+            const auto& s = GetSettings();
+            auto* const bone = HandBone(a_side);
+            const char* const path = g_heldForm ? static_cast<RE::TESModel*>(g_heldForm)->GetModel() : nullptr;
+            PinBox box;
+            if (!bone || !g_held || !PinBoxFor(path, box)) return false;
+            if (s.throwLog) REX::INFO("throw: sPinParts: taking the pin off 'meshes\\{}'", path);
+            auto* const original = FirstShape(g_held.get());
+            Mesh mesh;
+            if (!original || !ReadMesh(original, mesh)) {
+                REX::WARN("throw: [Throw] sPinParts: no shape to read in 'meshes\\{}'", path);
+                return false;
+            }
+            if (s.throwLog) REX::INFO("throw: sPinParts: read {} vertices, {} triangles", mesh.points.size(), mesh.indices.size() / 3);
+            const auto tris = shape::PartsInBox(mesh.points, mesh.indices, box.lo, box.hi);
+            const auto taken = std::ranges::count(tris, 1);
+            if (taken == 0 || taken == static_cast<std::ptrdiff_t>(tris.size())) {
+                REX::WARN("throw: [Throw] sPinParts: {} of {} triangles of 'meshes\\{}' in its box, none to take apart", taken, tris.size(), path);
+                return false;
+            }
+            if (s.throwLog) REX::INFO("throw: sPinParts: {} triangles in the box; making the pin's shape", taken);
+            auto* const pin = ShapeOf(original, mesh, tris, 1);
+            if (s.throwLog) REX::INFO("throw: sPinParts: the pin's shape {}; making the rest", pin != nullptr);
+            auto* const body = ShapeOf(original, mesh, tris, 0);
+            if (s.throwLog) REX::INFO("throw: sPinParts: the rest {}", body != nullptr);
+            if (!pin || !body) {
+                REX::WARN("throw: [Throw] sPinParts: no shape made for the pin ({}) or the rest ({})", pin != nullptr, body != nullptr);
+                PutBackGeometry();
+                return false;
+            }
+            // The rest where the original was; the original hidden.
+            auto* const parent = original->parent;
+            // Where the original is, from the throwing hand and the locals below its bone, both hands as hands::WorldHand gives them,
+            // in one space: the copy's own world place isn't kept (HeldAt), and from it the pin went 40 units off the off hand (tpp4).
+            auto* const onBone = HandBone(g_onSide);
+            hands::Xform chain, onHandAt, offHandAt;
+            for (RE::NiAVObject* n = original; n && n != onBone; n = n->parent) chain = hands::Compose(hands::ToXform(n->local), chain);
+            if (!onBone || !hands::WorldHand(g_onSide, onHandAt) || !hands::WorldHand(a_side, offHandAt)) {
+                REX::WARN("throw: sPinParts: no place for the hands");
+                PutBackGeometry();
+                return false;
+            }
+            const hands::Xform originalWorld = hands::Compose(onHandAt, chain);
+            if (parent) parent->AttachChild(body, true);
+            original->SetAppCulled(true);
+            // The pin on the off hand's bone, where it is on the throwable now.
+            const hands::Xform onHand = hands::Compose(hands::Inverse(offHandAt), originalWorld);
+            hands::FromXform(onHand, pin->local);
+            pin->local.scale = 1.0f;
+            bone->AttachChild(pin, true);
+            g_pinShape.reset(pin);
+            if (s.throwLog)
+                REX::INFO("throw: the pin's own parts ([Throw] sPinParts): {} of {} triangles of 'meshes\\{}' onto the {} hand, at ({:.1f} {:.1f} {:.1f}) on its bone", taken, tris.size(), path,
+                    a_side == 0 ? "left" : "right", onHand.t.x, onHand.t.y, onHand.t.z);
+            return true;
+        }
+
         void ShowPin(int a_side)
         {
             const auto& s = GetSettings();
             UnshowPin();
+            if (ShowOwnPin(a_side)) return;
             if (s.throwPinModel.empty()) return;
             auto* const bone = HandBone(a_side);
             if (!bone) return;
@@ -188,6 +399,7 @@ namespace ngvr::throwing
         void Unshow()
         {
             UnshowPin();
+            PutBackGeometry();
             if (g_held) {
                 if (auto* const parent = g_held->parent) parent->DetachChild(g_held.get());
                 g_held.reset();
