@@ -2151,9 +2151,9 @@ NGVR does it with the hand HUD's pieces: `[HandHud.VatsChance]` cuts the selecte
 | `vfs3` | on, the boxes as the game places them; the recon scope forced | vfl9's | the cut lit at (661 329) the first second, then 0 of 7310 at (612 390); the readings alternated, the selected box hidden in every second one | measured |
 | `vfn2` | the same, the 10mm | the same | the box steady at (670 330), 1731 to 2061 lit; the panel drawn | measured |
 | `vfs4` | on, every part at one point (d6a788f); the scoped rifle | vfs3's | the box at (609 309) throughout, 1593 to 2174 lit; the panel above the raider in every still | measured |
-| `vfn3` | the same, the 10mm | the same | the same | measured |
-| `vft2` | the same, two raiders; the gun swung 30 degrees right at 14 s and back at 20 | vft1's | the gun picked the second raider and back; the panel above each in turn in the stills | measured |
-| `vfl12` | the same, the scoped rifle; the head turned 30 degrees right at 16.5 s | vfl9's | the panel stayed above the raider; the whole box (brackets, name, bar, chance) in it; nothing left in the middle of the view | measured |
+| `vfn3` | the same (d6a788f), the 10mm | the same | the same | measured |
+| `vft2` | the same (d6a788f), two raiders; the gun swung 30 degrees right at 14 s and back at 20 | vft1's | the gun picked the second raider and back; the panel above each in turn in the stills | measured |
+| `vfl12` | the same (d6a788f), the scoped rifle; the head turned 30 degrees right at 16.5 s | vfl9's | the panel stayed above the raider; the whole box (brackets, name, bar, chance) in it; nothing left in the middle of the view | measured |
 | `vfp1` | every part at one point (d6a788f); the 10mm; the left stick right at 15 s, the right stick right at 17, the left up at 19, the right up at 21 | vfl9's | TORSO throughout: the stick changed nothing | measured |
 | `vfp0` | off, the same | the same | the right arm at 16 s, then other parts, the head at 20 | measured |
 | `vfp2` | on, the parts laid out (this build); the same flicks | the same | element 0 (TORSO) to 3 at the left stick right, to 1 at the left stick up; the panel RIGHT ARM 92, then HEAD 44; the cut lit throughout, the box at (609 309), (686 252), (609 166); the right stick did nothing, on or off | measured |
@@ -2161,6 +2161,14 @@ NGVR does it with the hand HUD's pieces: `[HandHud.VatsChance]` cuts the selecte
 | `vfh1` | the same, the 10mm, `bFloatHideOtherParts=0` | the same | the other boxes on the overlay round its middle; the nearest overlap the selected one's cut, so the panel shows their edges too | measured |
 | `vfp5` | off; the scoped rifle; the left stick up at 15 only | the same | the head selected; no streaks in 5 stills | measured |
 | `vfp6` | on, the same | the same | the head selected, the panel above it; no streaks in 5 stills | measured |
+| `vfp4` | off; the scoped rifle; vfp1's flicks | the same | the right arm at the left stick right, then a leg at the left stick up | measured |
+| `vfs7` | on (f52a9b9); the 10mm; the left stick up at 14 s, the trigger at 16, VATS closed at 20 | the same | the head selected, the panel HEAD above it; the trigger pressed but no shot launched, AP 70 at 15 and 19 s | measured |
+| `vfs8` | off, the same | the same | four shots at the trigger, AP 70 to 42, the head shot off | measured |
+| `vfs9`, `vfs10` | on, the same | the same | a shot each at the trigger: AP 70 to 52.15 and to 56.35 | measured |
+| `vfs11` | off, the same | the same | no shot, AP 70 at 15 and 19 s: the missed shot comes with the setting on or off (2 of 5 runs), so it isn't this; why isn't known | measured |
+| `vft3` | on (f52a9b9); vft1's two raiders, the left stick right at 16 s after the swing, up at 22 after the swing back | the same | the panel above the second raider, on its arm after the flick, then above the first, on its head after the flick | measured |
+| `vfo1` | on; the head turned 60 degrees right at 16.5 s | vfl9's | the raider out of the eye's view as well, so nothing shown either way; it doesn't test a target outside the game's view alone | measured |
+| `vfr1` | on; VATS closed at 16 s and opened again at 20 | the same | VATS up again at 20.2 s; the panel back above the raider, TORSO, in both eyes | measured |
 
 ### MCM tab in NGVR's settings menu (`Mcm.cpp`, `McmLogic.h`, `Menu.cpp`, `[Menu] bMcm`)
 
