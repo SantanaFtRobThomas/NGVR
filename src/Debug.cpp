@@ -2,6 +2,7 @@
 
 #include <charconv>
 #include "Config.h"
+#include "Quick.h"
 #include "ShapeLogic.h"
 #include "Where.h"
 #include "Workshop.h"
@@ -160,55 +161,9 @@ namespace ngvr
                     REX::INFO("debug: fav {:08X} as quick key {}: {}", id, index, set ? "set" : "not carried with extra data, or no such key");
                     continue;
                 }
-                // "ngvr.favcross": the Pip-Boy's inventory page shows its favourites cross for the item picked in its list, as its $FAV
-                // button does: RShoulder released, to the page's ProcessUserEvent, which calls onFavButtonPress. The page is the first
-                // object under the menu's root with List_mc.
-                // For tests of [Quick] bFavouriteWheel.
-                if (cmd == "ngvr.favcross") {
-                    if (auto* task = F4SE::GetTaskInterface()) task->AddUITask([] {
-                        using GV = Scaleform::GFx::Value;
-                        auto* ui = RE::UI::GetSingleton();
-                        auto menu = ui ? ui->GetMenu(RE::BSFixedString("PipboyMenu")) : nullptr;
-                        GV root;
-                        bool called = false;
-                        const auto num = [](const GV& a) { return a.IsNumber() ? a.GetNumber() : a.IsInt() ? a.GetInt() : a.IsUInt() ? static_cast<double>(a.GetUInt()) : -99.0; };
-                        std::function<void(GV&, int)> look = [&](GV& a_at, int a_depth) {
-                            GV list, count;
-                            if (called) return;
-                            if (a_at.GetMember("List_mc", &list) && list.IsObject()) {
-                                GV name, fav, sel;
-                                a_at.GetMember("name", &name);
-                                list.GetMember("selectedIndex", &sel);
-                                const bool hasFav = a_at.GetMember("FavButton", &fav) && fav.IsObject();
-                                REX::INFO("debug: favcross: a page with List_mc at depth {}: '{}', its selectedIndex {}, FavButton {}", a_depth,
-                                    name.IsString() ? name.GetString() : "", num(sel), hasFav ? "found" : "not found");
-                                {   // its RB released, as the game sends it: onFavButtonPress (the private functions can't be called from here)
-                                    GV args[2]{ GV("RShoulder"), GV(false) }, handled;
-                                    if (a_at.Invoke("ProcessUserEvent", &handled, args, 2)) {
-                                        REX::INFO("debug: favcross: ProcessUserEvent RShoulder sent (handled {})", handled.IsBoolean() && handled.GetBoolean());
-                                        called = true;
-                                        return;
-                                    }
-                                }
-                                for (const char* fn : { "onFavButtonPress", "ShowHotkeys" })
-                                    if (a_at.Invoke(fn, nullptr, nullptr, 0)) { REX::INFO("debug: favcross: {} called", fn); called = true; return; }
-                                    else REX::INFO("debug: favcross: {} not callable", fn);
-                                if (hasFav) {   // the hint's own press, as its button's click is
-                                    for (const char* fn : { "onTextClick_Impl", "onTextClick" })
-                                        if (fav.Invoke(fn, nullptr, nullptr, 0)) { REX::INFO("debug: favcross: FavButton.{} called", fn); called = true; return; }
-                                }
-                            }
-                            if (a_depth > 8 || !a_at.GetMember("numChildren", &count) || num(count) < 0) return;
-                            for (int i = 0; i < static_cast<int>(num(count)) && !called; ++i) {
-                                GV child, index(static_cast<double>(i));
-                                if (a_at.Invoke("getChildAt", &child, &index, 1) && child.IsObject()) look(child, a_depth + 1);
-                            }
-                        };
-                        if (auto* movie = menu ? menu->uiMovie.get() : nullptr; movie && movie->GetVariable(&root, "root") && root.IsObject()) look(root, 0);
-                        if (!called) REX::INFO("debug: favcross: no inventory page with a callable onFavButtonPress or ShowHotkeys");
-                    });
-                    continue;
-                }
+                // "ngvr.favcross": the Pip-Boy's inventory shows its favourites cross for the item picked in its list, as its $FAV button
+                // does (quick::OpenFavouritesCross), whatever [Quick] says. For tests of [Quick] bFavouriteWheel.
+                if (cmd == "ngvr.favcross") { quick::OpenFavouritesCross("the console"); continue; }
                 if (constexpr std::string_view show = "ngvr.showmenu "; cmd.starts_with(show)) {
                     const std::string name(config::trim(cmd.substr(show.size())));
                     const bool queued = QueueMenuMessage(name.c_str(), 1);

@@ -1085,7 +1085,13 @@ namespace ngvr::menu
             if (g_quick) Close("the stick click");
             return;   // not over the settings
         }
-        if (!GetSettings().quickEnabled || panel::Up()) return;
+        if (!GetSettings().quickEnabled) return;
+        if (panel::Up()) {
+            // [Quick] bFavouriteWheel: in the Pip-Boy, the click favourites the item picked in the inventory, as RB would; the cross that
+            // shows opens the wheel (quick::WatchFavouriting). The click never reaches the game, so it can't press RB twice.
+            if (GetSettings().quickFavouriteWheel) quick::OpenFavouritesCross("the quick menu's click");   // it checks for the Pip-Boy, on the UI thread
+            return;
+        }
         g_quick = true;
         g_quickHand = a_hand;
         g_opening = true;

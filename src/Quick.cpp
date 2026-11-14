@@ -338,12 +338,13 @@ namespace ngvr::quick
         std::atomic<bool>   g_looking{ false };
         std::chrono::steady_clock::time_point g_lookAt{};
 
-        // On the UI thread: is the cross up, and what's queued for it. The cross is hidden (its alpha) while up, as the wheel takes its
-        // place, and given back as it goes.
+        std::atomic<bool>   g_everHid{ false };      // a cross was hidden: keep looking, to give the next one back if the setting goes off
+
+        // On the UI thread: is the cross up, and what's queued for it. While it's up, each look hides it (its menu's alpha 0) as the
+        // wheel takes its place, or shows it with the setting off; nothing of the movie is kept between looks, as it may go meanwhile.
         void LookAtCross(bool a_hide)
         {
             using GV = Scaleform::GFx::Value;
-            static GV s_hidden;   // the favourites menu whose alpha is 0
             auto* ui = RE::UI::GetSingleton();
             auto menu = ui ? ui->GetMenu(RE::BSFixedString("PipboyMenu")) : nullptr;
             auto* movie = menu ? menu->uiMovie.get() : nullptr;
@@ -363,13 +364,9 @@ namespace ngvr::quick
                 }
             }
             const bool shown = page.IsObject();
-            if (shown && a_hide && holder.IsObject() && !s_hidden.IsObject()) {
-                holder.SetMember("alpha", GV(0.0));
-                s_hidden = holder;
-            }
-            if (s_hidden.IsObject() && (!shown || !a_hide)) {
-                s_hidden.SetMember("alpha", GV(1.0));
-                s_hidden = GV();
+            if (shown && holder.IsObject()) {
+                holder.SetMember("alpha", GV(a_hide ? 0.0 : 1.0));
+                if (a_hide) g_everHid = true;
             }
             if (const int key = g_assignKey.exchange(-1); key >= 0 && shown) {
                 const std::string event = "Quickkey" + std::to_string(key + 1);
@@ -869,8 +866,8 @@ namespace ngvr::quick
         const auto& s = GetSettings();
         const bool on = s.quickFavouriteWheel && s.quickEnabled;
         const auto now = std::chrono::steady_clock::now();
-        // Ten looks a second, while it's on or the cross may still be hidden.
-        if ((on || g_crossShown) && now >= g_lookAt && !g_looking.exchange(true)) {
+        // Ten looks a second, while it's on or since it last hid a cross (one may need showing again).
+        if ((on || g_everHid) && now >= g_lookAt && !g_looking.exchange(true)) {
             g_lookAt = now + std::chrono::milliseconds(100);
             if (auto* task = F4SE::GetTaskInterface()) task->AddUITask([on] { LookAtCross(on); g_looking = false; });
             else g_looking = false;
@@ -901,6 +898,47 @@ namespace ngvr::quick
     }
 
     bool Assigning() { return g_assign == Assign::kOpen; }
+
+    void OpenFavouritesCross(std::string_view a_why)
+    {
+        auto* task = F4SE::GetTaskInterface();
+        if (!task) return;
+        task->AddUITask([why = std::string(a_why)] {
+            using GV = Scaleform::GFx::Value;
+            const auto num = [](const GV& a) { return a.IsNumber() ? a.GetNumber() : a.IsInt() ? a.GetInt() : a.IsUInt() ? static_cast<double>(a.GetUInt()) : -1.0; };
+            const auto shows = [](GV& a) { GV v; return !a.GetMember("visible", &v) || !v.IsBoolean() || v.GetBoolean(); };
+            auto* ui = RE::UI::GetSingleton();
+            auto menu = ui ? ui->GetMenu(RE::BSFixedString("PipboyMenu")) : nullptr;
+            GV root;
+            std::string said = "no inventory page on show";
+            bool sent = false;
+            // The inventory page: the one with the list, the item card and the components' list (Pipboy_InvPage's own clips), on show.
+            std::function<void(GV&, int)> look = [&](GV& a_at, int a_depth) {
+                if (sent || !shows(a_at)) return;
+                GV list, card, components, count;
+                if (a_at.GetMember("List_mc", &list) && list.IsObject() && a_at.GetMember("ItemCard_mc", &card) && card.IsObject() &&
+                    a_at.GetMember("ComponentList_mc", &components) && components.IsObject()) {
+                    GV picked, focus, stage, name;
+                    list.GetMember("selectedIndex", &picked);
+                    if (num(picked) < 0) { said = "nothing picked in the inventory's list"; return; }
+                    if (a_at.GetMember("stage", &stage) && stage.IsObject() && stage.GetMember("focus", &focus) && focus.IsObject() &&
+                        focus.GetMember("name", &name) && name.IsString() && std::string_view(name.GetString()) == "Cross_mc") { said = "the cross is up already"; sent = true; return; }
+                    GV args[2]{ GV("RShoulder"), GV(false) }, handled;
+                    sent = a_at.Invoke("ProcessUserEvent", &handled, args, 2);
+                    said = sent ? std::format("sent the inventory RShoulder for item {} (handled {})", num(picked), handled.IsBoolean() && handled.GetBoolean()) : "the inventory's ProcessUserEvent failed";
+                    return;
+                }
+                if (a_depth > 8 || !a_at.GetMember("numChildren", &count)) return;
+                for (int i = 0; i < static_cast<int>(num(count)) && !sent; ++i) {
+                    GV child, index(static_cast<double>(i));
+                    if (a_at.Invoke("getChildAt", &child, &index, 1) && child.IsObject()) look(child, a_depth + 1);
+                }
+            };
+            if (auto* movie = menu ? menu->uiMovie.get() : nullptr; movie && movie->GetVariable(&root, "root") && root.IsObject()) look(root, 0);
+            else said = "the Pip-Boy isn't open";
+            REX::INFO("quick: the favourites cross ({}): {}", why, said);
+        });
+    }
 
     void Prefer(std::string_view a_section)
     {

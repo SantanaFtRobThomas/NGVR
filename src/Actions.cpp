@@ -269,6 +269,14 @@ namespace ngvr::actions
                     line += std::format(" {}={:#x}/{:#x}", m.eventID.c_str(), static_cast<std::uint32_t>(m.inputKey), static_cast<std::uint32_t>(m.userEventGroupFlag.underlying()));
                 REX::INFO("actions: gameplay map, {} ({}):{}", kDevice[d], context->deviceMappings[d].size(), line);
             }
+            // The menus' maps too, the pad's: which button a menu's user event is on (the Pip-Boy's RShoulder, run qfr4).
+            for (int c = 1; c < std::to_underlying(RE::UserEvents::INPUT_CONTEXT_ID::kTotal); ++c) {
+                const auto* const menuMap = map->controlMaps[c];
+                if (!menuMap) continue;
+                std::string line;
+                for (const auto& m : menuMap->deviceMappings[2]) line += std::format(" {}={:#x}", m.eventID.c_str(), static_cast<std::uint32_t>(m.inputKey));
+                if (!line.empty()) REX::INFO("actions: context {} map, pad ({}):{}", c, menuMap->deviceMappings[2].size(), line);
+            }
         }
 
         // Once a frame, at whichever receiver comes first: each slot's event for this frame, if it has one.

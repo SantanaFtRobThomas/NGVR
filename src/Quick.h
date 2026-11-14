@@ -68,6 +68,10 @@ namespace ngvr::quick
     // back, or closes the wheel, as either goes.
     void WatchFavouriting();
     bool Assigning();   // the wheel is open to favourite the Pip-Boy's item; any thread
+    // The Pip-Boy's inventory, on show with an item picked in its list, shows its favourites cross for that item, as its $FAV button
+    // does: RShoulder let go, to the page's ProcessUserEvent (its own onFavButtonPress is private to the SWF). On the UI thread, later;
+    // a_why is for the log. Any thread.
+    void OpenFavouritesCross(std::string_view a_why);
 
     // From Menu.cpp, on the render thread.
     void Opened();   // the wheel has opened: the sections from [Quick] sSections, and a fresh reading of them
