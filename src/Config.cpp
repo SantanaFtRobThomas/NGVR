@@ -539,6 +539,7 @@ namespace ngvr
             s.vatsFloatScale = std::clamp(r.getFloat("VATS", "fFloatScale", s.vatsFloatScale), 0.01f, 20.0f);
             s.vatsFloatScaleFrom = std::clamp(r.getFloat("VATS", "fFloatScaleFromUnits", s.vatsFloatScaleFrom), 0.0f, 100000.0f);
             s.vatsFloatScalePerUnit = std::clamp(r.getFloat("VATS", "fFloatScalePerUnit", s.vatsFloatScalePerUnit), 0.0f, 1.0f);
+            s.vatsFloatPartsSpread = std::clamp(r.getFloat("VATS", "fFloatPartsSpread", s.vatsFloatPartsSpread), 0.0005f, 0.02f);
             s.vatsLog = r.getBool("VATS", "bLog", s.vatsLog);
             s.scopeReticleWidth = std::clamp(r.getFloat("Scope", "fReticleWidth", s.scopeReticleWidth), 0.0f, 0.1f);
             {

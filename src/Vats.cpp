@@ -379,6 +379,7 @@ namespace ngvr::vats
         // fGunPickRadius), else its place.
         std::mutex      g_floatMutex;
         math::Vec3      g_floatHead;
+        math::Vec3      g_floatFrom;   // the player's place, for the parts' still layout (HookedPartProject)
         bool            g_floatOk = false;
         std::atomic<bool> g_menuUp{ false };
 
@@ -417,6 +418,7 @@ namespace ngvr::vats
             std::scoped_lock l(g_floatMutex);
             g_floatOk = ref != nullptr;
             g_floatHead = head;
+            if (auto* const player = RE::PlayerCharacter::GetSingleton()) g_floatFrom = { player->data.location.x, player->data.location.y, player->data.location.z };
         }
 
         // The main thread's half, before the eyes each frame while VATS is up: each target the menu's thread last named, by its
@@ -508,18 +510,53 @@ namespace ngvr::vats
         REL::THook<Project_t>* g_partProject[1]{};
         std::atomic<std::uint32_t> g_partsMoved{ 0 }, g_partsLeft{ 0 };
 
-        // [VATS] bFloatChance: every part at the middle of the stage, as FO4VR never places them (it doesn't call UpdatePartPositions).
-        // The selected part's box is cut from there and hung above the target. Left to the game, with a scope the box jumped between
-        // two places from one update to the next, and was hidden at one, so the cut often met an empty square (vfs1, vfs3).
+        // [VATS] bFloatChance: the parts laid out round the middle of the stage as they stand round the target, seen square from the
+        // player (its right and the world's up, fFloatPartsSpread a unit), whatever the camera does. Left to the game, with a scope the
+        // box jumped between two places from one update to the next, and was hidden at one, so the cut often met an empty square
+        // (vfs1, vfs3). All of them at one point (vfs4) kept the box still, but the stick no longer changed the part (vfp1): the game
+        // picks the next part by its direction on screen. Which way is right and up on the stage is taken from the game's own
+        // projection of the target's head and points beside it, so only the camera's turn, never its place or zoom, counts.
         std::atomic<std::uint32_t> g_partsPinned{ 0 };
+        std::atomic<int> g_stageRight{ 0 }, g_stageUp{ 0 };
 
         template <int I>
         bool HookedPartProject(RE::NiCamera* a_cam, const RE::NiPoint3* a_world, float* a_x, float* a_y, float* a_z, float a_tolerance)
         {
-            if (GetSettings().vatsFloatChance) {
+            const auto& s = GetSettings();
+            if (s.vatsFloatChance) {
                 const bool ahead = (*g_partProject[I])(a_cam, a_world, a_x, a_y, a_z, a_tolerance);
-                if (a_x) *a_x = 0.5f;
-                if (a_y) *a_y = 0.5f;
+                math::Vec3 head, from;
+                bool ok;
+                {
+                    std::scoped_lock l(g_floatMutex);
+                    ok = g_floatOk;
+                    head = g_floatHead;
+                    from = g_floatFrom;
+                }
+                math::Vec3 fwd{ head.x - from.x, head.y - from.y, 0.0f };
+                const float flat = std::sqrt(fwd.x * fwd.x + fwd.y * fwd.y);
+                fwd = flat > 1.0f ? math::Vec3{ fwd.x / flat, fwd.y / flat, 0.0f } : math::Vec3{ 0.0f, 1.0f, 0.0f };
+                const math::Vec3 right{ fwd.y, -fwd.x, 0.0f };
+                if (ok && a_cam) {
+                    // The stage's sense of right and up, from the game's camera; kept from the last time the head was ahead of it.
+                    float hx = 0, hy = 0, hz = 0, rx = 0, ry = 0, rz = 0, ux = 0, uy = 0, uz = 0;
+                    const RE::NiPoint3 h{ head.x, head.y, head.z }, r{ head.x + right.x * 64.0f, head.y + right.y * 64.0f, head.z }, u{ head.x, head.y, head.z + 64.0f };
+                    if ((*g_partProject[I])(a_cam, &h, &hx, &hy, &hz, a_tolerance) && (*g_partProject[I])(a_cam, &r, &rx, &ry, &rz, a_tolerance) &&
+                        (*g_partProject[I])(a_cam, &u, &ux, &uy, &uz, a_tolerance)) {
+                        if (std::abs(rx - hx) > 1e-5f) g_stageRight = rx > hx ? 1 : -1;
+                        if (std::abs(uy - hy) > 1e-5f) g_stageUp = uy > hy ? 1 : -1;
+                    }
+                }
+                const int sr = g_stageRight.load(), su = g_stageUp.load();
+                if (ok && a_world && sr && su) {
+                    // About the chest, a little below the head, at the middle.
+                    const math::Vec3 d{ a_world->x - head.x, a_world->y - head.y, a_world->z - (head.z - 50.0f) };
+                    if (a_x) *a_x = std::clamp(0.5f + sr * (d.x * right.x + d.y * right.y) * s.vatsFloatPartsSpread, 0.05f, 0.95f);
+                    if (a_y) *a_y = std::clamp(0.5f + su * d.z * s.vatsFloatPartsSpread, 0.05f, 0.95f);
+                } else {
+                    if (a_x) *a_x = 0.5f;
+                    if (a_y) *a_y = 0.5f;
+                }
                 if (a_z && (!ahead || !(*a_z >= 0.0f && *a_z <= 1.0f))) *a_z = 0.5f;
                 ++g_partsPinned;
                 return true;
@@ -547,7 +584,7 @@ namespace ngvr::vats
             static REL::THook<Project_t> parts{ "VATS menu, its parts' places on screen", REL::ID{ 2224771 }, 0x1215, &HookedPartProject<0> };
             g_partProject[0] = &parts;
             parts.Init();
-            REX::INFO("vats: VATS's part boxes placed {}: {}", s.vatsFloatChance ? "at the middle of the stage (bFloatChance)" : "for the overlay (bPartsOnOverlay)", parts.Enable() ? "installed" : "FAILED");
+            REX::INFO("vats: VATS's part boxes placed {}: {}", s.vatsFloatChance ? "still round the middle of the stage (bFloatChance)" : "for the overlay (bPartsOnOverlay)", parts.Enable() ? "installed" : "FAILED");
         }
 
         void InstallGunPick()
@@ -664,7 +701,7 @@ namespace ngvr::vats
             g_menuUp = false;
             if (s_wasOpen && s.vatsLog && s.vatsPartsOnOverlay)
                 REX::INFO("vats: VATS's boxes placed for the overlay {} times, as the game had them {} times", g_partsMoved.exchange(0), g_partsLeft.exchange(0));
-            if (s_wasOpen && s.vatsLog && s.vatsFloatChance) REX::INFO("vats: VATS's part boxes held at the middle of the stage {} times", g_partsPinned.exchange(0));
+            if (s_wasOpen && s.vatsLog && s.vatsFloatChance) REX::INFO("vats: VATS's part boxes laid out still round the middle of the stage {} times (the stage's right {}, up {})", g_partsPinned.exchange(0), g_stageRight.load(), g_stageUp.load());
             s_wasOpen = false;
             return;
         }

@@ -421,6 +421,7 @@ namespace ngvr
         float       vatsFloatScale = 0.6f;        // [VATS] fFloatScale: its size, times the piece's own (FO4VR's fVATSScale:VRUI)
         float       vatsFloatScaleFrom = 40.0f;   // [VATS] fFloatScaleFromUnits: it grows from this far (FO4VR's fDynamicScaleMinDist:VRUI)
         float       vatsFloatScalePerUnit = 0.003f;   // [VATS] fFloatScalePerUnit: by this a unit further (FO4VR's fDynamicScaleFactor:VRUI); 0 = no growth
+        float       vatsFloatPartsSpread = 0.003f;    // [VATS] fFloatPartsSpread: the parts' still layout on the stage, its fraction a unit off the target's chest
         bool        vatsLog = false;              // [VATS] bLog: what NGVR changes in VATS, as it changes it
         bool        throwEnabled = false;         // [Throw] bEnabled: the equipped throwable by hand: behind the back, the pin, the swing
         float       throwStrength = 1.0f;         // [Throw] fStrength: the hand's speed times this
