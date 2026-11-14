@@ -243,6 +243,32 @@ namespace ngvr::ui
         return math::Add(math::Add(math::Add(a_p.centre, math::Scale(a_p.right, r * std::sin(a))), math::Scale(n, r * (1 - std::cos(a)))), up);
     }
 
+    // [Pipboy] fWristGrow: how far a_p is brought into view, 0 to 1. The head looking at its middle and its face turned to the head, each
+    // within a_nearDegrees, is 1; either past a_farDegrees is 0; smoothly between, the two multiplied.
+    inline float InViewShare(const PanelPose& a_p, const math::Vec3& a_headPos, const math::Vec3& a_headForward, float a_nearDegrees, float a_farDegrees)
+    {
+        const auto to = math::Sub(a_p.centre, a_headPos);
+        const float d = math::Length(to), f = math::Length(a_headForward);
+        if (d < 1e-4f || f < 1e-6f) return 1;
+        auto ramp = [&](float a_cos) {
+            const float deg = math::Deg(std::acos(std::clamp(a_cos, -1.0f, 1.0f)));
+            const float t = std::clamp((a_farDegrees - deg) / std::max(a_farDegrees - a_nearDegrees, 1e-3f), 0.0f, 1.0f);
+            return t * t * (3 - 2 * t);
+        };
+        const float look = math::Dot(to, a_headForward) / (d * f);
+        const float face = -math::Dot(math::Cross(a_p.right, a_p.up), to) / d;   // the face's way against the way from the head
+        return ramp(look) * ramp(face);
+    }
+    // a_p a_scale times the size, and a_toEye of the way from where it is to a_eye.
+    inline PanelPose Grown(const PanelPose& a_p, const math::Vec3& a_eye, float a_scale, float a_toEye)
+    {
+        PanelPose q = a_p;
+        q.width *= a_scale;
+        q.height *= a_scale;
+        q.centre = math::Add(a_p.centre, math::Scale(math::Sub(a_eye, a_p.centre), a_toEye));
+        return q;
+    }
+
     // A rectangle of a panel, in the panel's u and v, as a panel of its own: in the same plane, or on the same curve, its centre and
     // right the curve's there.
     struct PanelRect { float u0 = 0, v0 = 0, u1 = 1, v1 = 1; };

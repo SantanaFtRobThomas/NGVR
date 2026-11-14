@@ -216,6 +216,24 @@ int main()
         const auto whole = ui::Strip(flat, 0, 1, u0, u1);
         CHECK(Near(whole.width, 2)); CHECK(Near(math::Length(math::Sub(whole.centre, flat.centre)), 0));
     }
+    {   // [Pipboy] fWristGrow: brought into view, looked at and facing the head.
+        ui::PanelPose w;
+        w.centre = { 0, 1.2f, -0.4f }; w.right = { 1, 0, 0 }; w.width = 0.2f; w.height = 0.15f;
+        const math::Vec3 head{ 0, 1.6f, 0 };
+        const auto toW = math::Normalized(math::Sub(w.centre, head));
+        w.up = math::Normalized(math::Cross(w.right, toW));   // its face, right x up, back along toW to the head
+        CHECK(Near(ui::InViewShare(w, head, toW, 12, 35), 1));
+        CHECK(Near(ui::InViewShare(w, head, { 0, 0, -1 }, 12, 35), 0));            // 45 degrees above it: not looked at
+        const float a = math::Rad(20), c = std::cos(a), sn = std::sin(a);           // 20 degrees off: part grown
+        const auto off = math::Normalized(math::Add(math::Scale(toW, c), math::Scale(w.right, sn)));
+        const float part = ui::InViewShare(w, head, off, 12, 35);
+        CHECK(part > 0.3f && part < 0.9f);
+        auto back = w; back.up = math::Scale(w.up, -1);                             // its face turned away
+        CHECK(Near(ui::InViewShare(back, head, toW, 12, 35), 0));
+        const auto g = ui::Grown(w, head, 2, 0.25f);
+        CHECK(Near(g.width, 0.4f)); CHECK(Near(g.height, 0.3f));
+        CHECK(Near(math::Length(math::Sub(g.centre, head)), 0.75f * math::Length(math::Sub(w.centre, head)), 1e-4f));
+    }
     {   // Smoothing: a small move is damped, a big one and the first one apply at once.
         const ui::Cursor a{ 100, 100 }, b{ 110, 100 }, far{ 400, 100 };
         CHECK(Near(ui::SmoothCursor(a, b, 0.5f, 40, true).x, 105));

@@ -1085,6 +1085,11 @@ namespace ngvr
             s.pipboyTurn[0] = r.getFloat("Pipboy", "fWristPitch", s.pipboyTurn[0]);
             s.pipboyTurn[1] = r.getFloat("Pipboy", "fWristYaw", s.pipboyTurn[1]);
             s.pipboyTurn[2] = r.getFloat("Pipboy", "fWristRoll", s.pipboyTurn[2]);
+            s.pipboyWristGrow = std::max(0.1f, r.getFloat("Pipboy", "fWristGrow", s.pipboyWristGrow));
+            s.pipboyWristGrowNear = r.getFloat("Pipboy", "fWristGrowNearDegrees", s.pipboyWristGrowNear);
+            s.pipboyWristGrowFar = std::max(s.pipboyWristGrowNear + 0.1f, r.getFloat("Pipboy", "fWristGrowFarDegrees", s.pipboyWristGrowFar));
+            s.pipboyWristGrowToEye = std::clamp(r.getFloat("Pipboy", "fWristGrowToEye", s.pipboyWristGrowToEye), 0.0f, 0.9f);
+            s.pipboyWristGrowSeconds = std::max(0.0f, r.getFloat("Pipboy", "fWristGrowSeconds", s.pipboyWristGrowSeconds));
             s.laserEnabled = r.getBool("Laser", "bEnabled", s.laserEnabled);
             s.laserHand = r.getInt("Laser", "iHand", s.laserHand);
             s.laserMouseMode = r.getBool("Laser", "bMouseMode", s.laserMouseMode);

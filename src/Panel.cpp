@@ -107,6 +107,7 @@ namespace ngvr::panel
         ui::Frame      g_frame;
         ui::PanelRect  g_frameRect;                // the frame's quad on the panel: g_shown with the frame's margin round it
         bool           g_wrist = false;
+        float          g_wristGrow = 0;   // [Pipboy] fWristGrow: how grown the wrist's screen is, 0 to 1
         bool           g_movieDown = false;
         bool           g_up = false, g_placed = false;
         ui::PanelHit   g_hit;
@@ -731,6 +732,24 @@ namespace ngvr::panel
                 if (s.pipboyMirrored) on = hands::MirrorMount(on);
                 g_wristPose = ui::WristPanel(PosOf(wristHand.pose), MatOf(wristHand.pose), on.offset, on.pitch, on.yaw, on.roll, s.pipboyWidth, screenAspect);
                 g_wrist = true;
+                // [Pipboy] fWristGrow: bigger as it's brought into view, eased over fWristGrowSeconds.
+                if (s.pipboyWristGrow != 1.0f && headValid) {
+                    const auto headRot = MatOf(a_frame.head);
+                    const float target = ui::InViewShare(g_wristPose, PosOf(a_frame.head), math::Mul(headRot, math::Vec3{ 0, 0, -1 }), s.pipboyWristGrowNear, s.pipboyWristGrowFar);
+                    const auto at = std::chrono::steady_clock::now();
+                    static auto s_last = at;
+                    const float dt = std::clamp(std::chrono::duration<float>(at - s_last).count(), 0.0f, 0.1f);
+                    s_last = at;
+                    const float step = s.pipboyWristGrowSeconds > 0 ? dt / s.pipboyWristGrowSeconds : 1.0f;
+                    g_wristGrow += std::clamp(target - g_wristGrow, -step, step);
+                    g_wristPose = ui::Grown(g_wristPose, PosOf(a_frame.head), 1.0f + (s.pipboyWristGrow - 1.0f) * g_wristGrow, s.pipboyWristGrowToEye * g_wristGrow);
+                    static int s_said = -1;
+                    const int state = g_wristGrow > 0.99f ? 2 : g_wristGrow > 0.01f ? 1 : 0;
+                    if (state != s_said) {
+                        s_said = state;
+                        REX::INFO("panel: the wrist's screen {} ([Pipboy] fWristGrow {:.2f}), {:.3f} m wide", state == 2 ? "grown" : state == 1 ? "growing or shrinking" : "at its own size", s.pipboyWristGrow, g_wristPose.width);
+                    }
+                }
             }
         }
         g_framed = g_screen.tex && !g_wrist && s.pipboyFrame && g_shown.v1 > g_shown.v0;

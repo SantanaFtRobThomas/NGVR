@@ -815,6 +815,11 @@ namespace ngvr
         float       pipboyWidth = 0.2f;    // on the wrist, in metres
         float       pipboyOffset[3]{ 0, 0.03f, 0.12f };  // from the controller along its x, y, z, in metres
         float       pipboyTurn[3]{ -30, 0, 0 };   // degrees about the controller's x, y, z
+        float       pipboyWristGrow = 1.0f;           // [Pipboy] fWristGrow: the wrist's screen this much bigger brought into view; 1 none
+        float       pipboyWristGrowNear = 12.0f;      // [Pipboy] fWristGrowNearDegrees: all grown within this of the view and facing it
+        float       pipboyWristGrowFar = 35.0f;       // [Pipboy] fWristGrowFarDegrees: not grown past this
+        float       pipboyWristGrowToEye = 0.0f;      // [Pipboy] fWristGrowToEye: the share of the way to the eyes it comes, all grown
+        float       pipboyWristGrowSeconds = 0.2f;    // [Pipboy] fWristGrowSeconds: how long it takes to grow or shrink
 
         // [Laser] pointing at the panel
         bool        laserEnabled = true;
