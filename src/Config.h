@@ -442,6 +442,7 @@ namespace ngvr
         float       throwMinCookSeconds = 0.0f;   // [Throw] fMinCookSeconds: a shorter fuse burns this long in the hand
         float       throwBack[4]{ -8, 15, 100, 50 };   // [Throw] sBack: behind the back: forward, below from, below to, side; cm from the headset
         float       throwHold[6]{ 0, 0, 0, 0, 0, 0 };  // [Throw] sHold: the throwable on the hand bone: x y z units, pitch yaw roll degrees
+        std::string throwHoldModels;              // [Throw] sHoldModels: model|sHold;...: a throwable's own hold in place of sHold; empty, none
         bool        throwHideWeapon = true;       // [Throw] bHideWeapon: the gun hidden while the throwable's in the hand
         bool        throwFingersClose = true;     // [Throw] bFingersClose: the hand's fingers closed on the throwable it holds
         bool        throwSetVelocity = true;      // [Throw] bSetVelocity: it leaves at the swing's speed, not the game's throw

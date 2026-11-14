@@ -171,6 +171,22 @@ namespace ngvr::throwing
             }
             return false;
         }
+        // [Throw] sHoldModels: the throwable's own hold, model|x,y,z,pitch,yaw,roll, the model as its form names it. False if none.
+        bool HoldFor(const char* a_model, float (&a_out)[6])
+        {
+            if (!a_model) return false;
+            const std::string want = ToLower(a_model);
+            for (const auto& entry : Split(GetSettings().throwHoldModels, ';')) {
+                const auto bar = entry.find('|');
+                if (bar == std::string::npos) continue;
+                float f[6]{};
+                if (std::sscanf(entry.c_str() + bar + 1, "%f,%f,%f,%f,%f,%f", &f[0], &f[1], &f[2], &f[3], &f[4], &f[5]) != 6) continue;
+                if (Trim(ToLower(entry.substr(0, bar))) != want) continue;
+                std::copy(std::begin(f), std::end(f), a_out);
+                return true;
+            }
+            return false;
+        }
         RE::BSTriShape* FirstShape(RE::NiAVObject* a_object, int a_depth = 0)
         {
             if (!a_object || a_depth > 8) return nullptr;
@@ -448,8 +464,11 @@ namespace ngvr::throwing
             copy->local = {};
             copy->local.rotate.MakeIdentity();
             // In the palm: Grab's palm point ([Grab] fPalmUnits along the hand bone), moved the way the palm faces by Grab's seat and a
-            // little more for the throwable's own half, then sHold.
-            const float* h = s.throwHold;
+            // little more for the throwable's own half, then sHold, or the model's own from sHoldModels.
+            float own[6]{};
+            const bool ownHold = HoldFor(path, own);
+            const float* h = ownHold ? own : s.throwHold;
+            if (ownHold && s.throwLog) REX::INFO("throw: 'meshes\\{}' held by its own [Throw] sHoldModels: {},{},{},{},{},{}", path, h[0], h[1], h[2], h[3], h[4], h[5]);
             hands::Xform x;
             x.r = hands::FromEulerDegrees(h[3], h[4], h[5]);
             x.t = m::Add(m::Add(m::Vec3{ s.grabPalm, 0, 0 }, m::Scale(grab::PalmNormal(a_side), s.grabSeatUnits + kHalfUnits)), m::Vec3{ h[0], h[1], h[2] });
