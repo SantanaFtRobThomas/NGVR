@@ -4,6 +4,7 @@
 #pragma once
 #include "MathLogic.h"
 
+#include <cmath>
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
@@ -191,6 +192,9 @@ namespace ngvr::ui
     {
         math::Vec3 centre, right{ 1, 0, 0 }, up{ 0, 1, 0 };
         float      width = 0, height = 0;
+        // [UI] fPanelCurve: bent round an upright axis on the viewer's side, this many radians of arc across the width; 0 flat. The width
+        // is the length along the arc, and the centre stays where the flat panel's was, so the edges come towards the viewer.
+        float      curve = 0;
     };
 
     // Upright, facing the head, a_depth metres ahead along the way the head faces, a_lift metres above eye level. Only the
@@ -227,15 +231,54 @@ namespace ngvr::ui
         return p;
     }
 
-    // A rectangle of a panel, in the panel's u and v, as a panel of its own in the same plane.
+    inline bool Curved(const PanelPose& a_p) { return std::abs(a_p.curve) > 1e-4f && a_p.width > 0; }
+
+    // The point at a_u from the left and a_v from the top, 0..1 over the panel, on its curve if it has one.
+    inline math::Vec3 PanelPoint(const PanelPose& a_p, float a_u, float a_v)
+    {
+        const auto up = math::Scale(a_p.up, (0.5f - a_v) * a_p.height);
+        if (!Curved(a_p)) return math::Add(math::Add(a_p.centre, math::Scale(a_p.right, (a_u - 0.5f) * a_p.width)), up);
+        const float r = a_p.width / a_p.curve, a = (a_u - 0.5f) * a_p.curve;
+        const auto n = math::Cross(a_p.right, a_p.up);   // towards the viewer
+        return math::Add(math::Add(math::Add(a_p.centre, math::Scale(a_p.right, r * std::sin(a))), math::Scale(n, r * (1 - std::cos(a)))), up);
+    }
+
+    // A rectangle of a panel, in the panel's u and v, as a panel of its own: in the same plane, or on the same curve, its centre and
+    // right the curve's there.
     struct PanelRect { float u0 = 0, v0 = 0, u1 = 1, v1 = 1; };
     inline PanelPose SubPanel(const PanelPose& a_p, const PanelRect& a_r)
     {
         PanelPose q = a_p;
-        const float cu = (a_r.u0 + a_r.u1) * 0.5f - 0.5f, cv = 0.5f - (a_r.v0 + a_r.v1) * 0.5f;
-        q.centre = math::Add(math::Add(a_p.centre, math::Scale(a_p.right, cu * a_p.width)), math::Scale(a_p.up, cv * a_p.height));
+        const float cu = (a_r.u0 + a_r.u1) * 0.5f, cv = (a_r.v0 + a_r.v1) * 0.5f;
+        q.centre = PanelPoint(a_p, cu, cv);
+        if (Curved(a_p)) {
+            const float a = (cu - 0.5f) * a_p.curve;
+            q.right = math::Add(math::Scale(a_p.right, std::cos(a)), math::Scale(math::Cross(a_p.right, a_p.up), std::sin(a)));
+            q.curve = a_p.curve * (a_r.u1 - a_r.u0);
+        }
         q.width = a_p.width * (a_r.u1 - a_r.u0);
         q.height = a_p.height * (a_r.v1 - a_r.v0);
+        return q;
+    }
+
+    // How many flat strips draw a panel: one flat, else one for every a_degreesEach of its curve (at least 2).
+    inline int StripCount(const PanelPose& a_p, float a_degreesEach = 3.0f)
+    {
+        if (!Curved(a_p)) return 1;
+        return std::clamp(static_cast<int>(std::ceil(std::abs(math::Deg(a_p.curve)) / std::max(a_degreesEach, 0.25f))), 2, 128);
+    }
+    // Strip a_i of a_n across a panel, as a flat panel through the curve's points at its edges, and its share of the panel's u.
+    inline PanelPose Strip(const PanelPose& a_p, int a_i, int a_n, float& a_u0, float& a_u1)
+    {
+        a_u0 = static_cast<float>(a_i) / static_cast<float>(a_n);
+        a_u1 = static_cast<float>(a_i + 1) / static_cast<float>(a_n);
+        if (!Curved(a_p)) { PanelPose q = SubPanel(a_p, { a_u0, 0, a_u1, 1 }); q.curve = 0; return q; }
+        const auto l = PanelPoint(a_p, a_u0, 0.5f), r = PanelPoint(a_p, a_u1, 0.5f);
+        PanelPose q = a_p;
+        q.centre = math::Scale(math::Add(l, r), 0.5f);
+        q.width = math::Length(math::Sub(r, l));
+        q.right = q.width > 0 ? math::Scale(math::Sub(r, l), 1.0f / q.width) : a_p.right;
+        q.curve = 0;
         return q;
     }
 
@@ -354,6 +397,30 @@ namespace ngvr::ui
     {
         PanelHit h;
         if (a_p.width <= 0 || a_p.height <= 0) return h;
+        if (Curved(a_p)) {
+            // The cylinder's inside, its axis up through the panel's centre plus r towards the viewer. In the panel's axes from there, the
+            // curve is x = r sin a, z = -r cos a, a from the middle; the nearest hit ahead from the inside.
+            const float r = a_p.width / a_p.curve;
+            const auto n = math::Cross(a_p.right, a_p.up);
+            const auto o = math::Sub(a_origin, math::Add(a_p.centre, math::Scale(n, r)));
+            const float ox = math::Dot(o, a_p.right), oz = math::Dot(o, n), dx = math::Dot(a_dir, a_p.right), dz = math::Dot(a_dir, n);
+            const float qa = dx * dx + dz * dz, qb = 2 * (ox * dx + oz * dz), qc = ox * ox + oz * oz - r * r;
+            const float disc = qb * qb - 4 * qa * qc;
+            if (!(qa > 1e-8f) || disc < 0) return h;
+            const float root = std::sqrt(disc);
+            for (const float t : { (-qb - root) / (2 * qa), (-qb + root) / (2 * qa) }) {
+                if (!(t > 0)) continue;
+                const float x = ox + t * dx, z = oz + t * dz;
+                if (x * dx + z * dz <= 0) continue;   // the outside, from behind
+                const auto at = math::Add(a_origin, math::Scale(a_dir, t));
+                h.u = std::atan2(x, -z) / a_p.curve + 0.5f;
+                h.v = 0.5f - math::Dot(math::Sub(at, a_p.centre), a_p.up) / a_p.height;
+                h.distance = t;
+                h.hit = h.u >= 0 && h.u <= 1 && h.v >= 0 && h.v <= 1;
+                return h;
+            }
+            return h;
+        }
         const auto n = math::Cross(a_p.right, a_p.up);
         const float dn = math::Dot(a_dir, n);
         if (!(dn < -1e-4f)) return h;

@@ -774,6 +774,7 @@ namespace ngvr
         float       panelWidth = 2.4f;     // its width, in metres
         float       panelDepth = 1.5f;     // how far ahead it is, in metres
         float       panelLift = 0.0f;      // how far above eye level, in metres
+        float       panelCurve = 0.0f;     // [UI] fPanelCurve: bent round an upright line, 1 round the head, 0 flat
         std::string panelAnchor = "room";  // room: stays where it was put when it opened. head: follows the head.
         bool        menuOnly = true;       // over the world, the panel shows the menu alone rather than a second picture of the world
         int         menuLayer = 18;        // the render target holding the finished UI with its alpha

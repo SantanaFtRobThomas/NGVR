@@ -544,6 +544,33 @@ namespace ngvr::panel
         }
     }
 
+    namespace
+    {
+        // [UI] fPanelCurve as the panel's arc: its width over the radius, fPanelDepth over the share.
+        float CurveOf(const Settings& a_s)
+        {
+            if (a_s.panelCurve <= 0) return 0;
+            return std::min(a_s.panelWidth * a_s.panelCurve / std::max(a_s.panelDepth, 0.1f), math::Rad(300.0f));
+        }
+
+        // Each strip of a_pose, one if it's flat, as clip corners for this eye with its share of the panel's u.
+        template <class F>
+        bool EachStrip(const ui::PanelPose& a_pose, const math::Vec3& a_headPos, const math::Mat3& a_headRot, const EyeInfo& a_e, F&& a_draw)
+        {
+            const int n = ui::StripCount(a_pose);
+            for (int i = 0; i < n; ++i) {
+                float u0 = 0, u1 = 1;
+                const auto strip = ui::Strip(a_pose, i, n, u0, u1);
+                math::Vec3 c[4];
+                ui::PanelCorners(strip, c);
+                float clip[4][4];
+                EyeClip(c, a_headPos, a_headRot, a_e, clip);
+                if (!a_draw(clip, u0, u1)) return false;
+            }
+            return true;
+        }
+    }
+
     bool InstallHooks()
     {
         const auto& s = GetSettings();
@@ -604,6 +631,7 @@ namespace ngvr::panel
         if (a_up && headValid && (!wasUp || !g_placed || s.panelAnchor == "head")) {
             const auto forward = math::Mul(MatOf(a_frame.head), math::Vec3{ 0, 0, -1 });
             g_pose = ui::PlacePanel(PosOf(a_frame.head), forward, s.panelDepth, s.panelLift, s.panelWidth, a_aspect);
+            g_pose.curve = CurveOf(s);
             if (!g_placed || !wasUp) REX::INFO("panel: placed {:.2f} m wide at ({:.2f} {:.2f} {:.2f})", s.panelWidth, g_pose.centre.x, g_pose.centre.y, g_pose.centre.z);
             g_placed = true;
         }
@@ -722,6 +750,7 @@ namespace ngvr::panel
             if (grip && !s_gripWas) {
                 const auto forward = math::Mul(MatOf(a_frame.head), math::Vec3{ 0, 0, -1 });
                 g_pose = ui::PlacePanel(PosOf(a_frame.head), forward, s.panelDepth, s.panelLift, s.panelWidth, a_aspect);
+                g_pose.curve = CurveOf(s);
             }
             s_gripWas = grip;
         }
@@ -994,8 +1023,7 @@ namespace ngvr::panel
             if (g_screen.tex && !blit::DrawQuad(a_ctx, ScreenShown(a_ctx), a_eye, clip, false, a_clear, nullptr, 1.0f, false, ScreenTint())) return false;
         } else {
             const ui::PanelPose pose = ui::SubPanel(g_pose, g_part);   // [UI] bConsoleSmallPanel's part, or the whole of it
-            ui::PanelCorners(pose, corners);
-            EyeClip(corners, headPos, headRot, e, clip);
+            // [UI] fPanelCurve: every draw below in strips along the curve, each with its share of what it draws; one strip when flat.
             // Behind the Pip-Boy, only the screen's own black unless bFullBackdrop: the world shows round it, as in FO4VR.
             if (a_blend && s.menuBackdrop > 0 && g_backdrop && (!g_screen.tex || s.pipboyFullBackdrop)) {
                 if (s.menuFrame && !g_screen.tex) {
@@ -1012,20 +1040,17 @@ namespace ngvr::panel
                     look.border = s.menuFrameBorder / scale;
                     look.backdrop = s.menuBackdrop;
                     std::copy_n(HudColour(), 4, look.colour);
-                    math::Vec3 framed[4];
-                    ui::PanelCorners(ui::SubPanel(pose, ui::FrameRect(line, look.margin, panelAspect)), framed);
-                    float frameClip[4][4];
-                    EyeClip(framed, headPos, headRot, e, frameClip);
-                    blit::DrawFrameLine(a_ctx, a_eye, frameClip, look);
+                    EachStrip(ui::SubPanel(pose, ui::FrameRect(line, look.margin, panelAspect)), headPos, headRot, e, [&](const float (*c)[4], float u0, float u1) {
+                        const float shape[4]{ u0, 0, u1 - u0, 1 };
+                        return blit::DrawFrameLine(a_ctx, a_eye, c, look, shape);
+                    });
                 } else {
                     const float backdrop[4]{ 0, 0, 0, s.menuBackdrop };
-                    blit::DrawSolid(a_ctx, a_eye, clip, backdrop);
+                    EachStrip(pose, headPos, headRot, e, [&](const float (*c)[4], float, float) { return blit::DrawSolid(a_ctx, a_eye, c, backdrop); });
                 }
             }
             if (g_screen.tex) {
-                ui::PanelCorners(ui::SubPanel(g_pose, g_framed ? g_frameRect : g_shown), corners);
-                float inner[4][4];
-                EyeClip(corners, headPos, headRot, e, inner);
+                const ui::PanelPose screen = ui::SubPanel(g_pose, g_framed ? g_frameRect : g_shown);
                 if (g_framed) {
                     blit::FrameLook look;
                     look.aspect = g_frame.aspect; look.margin = g_frame.margin; look.bulge = g_frame.bulge; look.corner = g_frame.corner;
@@ -1033,25 +1058,34 @@ namespace ngvr::panel
                     look.texRect[0] = g_screen.crop[0]; look.texRect[1] = g_screen.crop[1];
                     look.texRect[2] = g_screen.crop[2] - g_screen.crop[0]; look.texRect[3] = g_screen.crop[3] - g_screen.crop[1];
                     std::copy_n(PipboyColour(), 4, look.colour);
-                    blit::DrawFramed(a_ctx, ScreenShown(a_ctx), a_eye, inner, look, ScreenTint());
+                    auto* const shown = ScreenShown(a_ctx);
+                    EachStrip(screen, headPos, headRot, e, [&](const float (*c)[4], float u0, float u1) {
+                        const float shape[4]{ u0, 0, u1 - u0, 1 };
+                        return blit::DrawFramed(a_ctx, shown, a_eye, c, look, ScreenTint(), shape);
+                    });
                 } else {
                     D3D11_TEXTURE2D_DESC sd{};
                     g_screen.tex->GetDesc(&sd);
                     const float* c = g_screen.crop;
                     const float part[4]{ c[0] * static_cast<float>(sd.Width), c[1] * static_cast<float>(sd.Height), (c[2] - c[0]) * static_cast<float>(sd.Width), (c[3] - c[1]) * static_cast<float>(sd.Height) };
-                    const bool whole = c[0] == 0 && c[1] == 0 && c[2] == 1 && c[3] == 1;
-                    blit::DrawQuad(a_ctx, ScreenShown(a_ctx), a_eye, inner, false, false, whole ? nullptr : part, 1.0f, false, ScreenTint());
+                    auto* const shown = ScreenShown(a_ctx);
+                    EachStrip(screen, headPos, headRot, e, [&](const float (*q)[4], float u0, float u1) {
+                        const float strip[4]{ part[0] + u0 * part[2], part[1], (u1 - u0) * part[2], part[3] };
+                        return blit::DrawQuad(a_ctx, shown, a_eye, q, false, false, strip, 1.0f, false, ScreenTint());
+                    });
                 }
             }
-            float part[4]{};
-            const bool whole = g_part.u0 == 0 && g_part.v0 == 0 && g_part.u1 == 1 && g_part.v1 == 1;
-            if (!whole) {
-                D3D11_TEXTURE2D_DESC fd{};
-                a_flat->GetDesc(&fd);
-                const float w = static_cast<float>(fd.Width), h = static_cast<float>(fd.Height);
-                part[0] = g_part.u0 * w; part[1] = g_part.v0 * h; part[2] = (g_part.u1 - g_part.u0) * w; part[3] = (g_part.v1 - g_part.v0) * h;
-            }
-            if (!blit::DrawQuad(a_ctx, a_flat, a_eye, clip, a_blend, a_clear, whole ? nullptr : part)) return false;
+            D3D11_TEXTURE2D_DESC fd{};
+            a_flat->GetDesc(&fd);
+            const float w = static_cast<float>(fd.Width), h = static_cast<float>(fd.Height);
+            const float part[4]{ g_part.u0 * w, g_part.v0 * h, (g_part.u1 - g_part.u0) * w, (g_part.v1 - g_part.v0) * h };
+            bool first = true;
+            if (!EachStrip(pose, headPos, headRot, e, [&](const float (*q)[4], float u0, float u1) {
+                    const float strip[4]{ part[0] + u0 * part[2], part[1], (u1 - u0) * part[2], part[3] };
+                    const bool ok = blit::DrawQuad(a_ctx, a_flat, a_eye, q, a_blend, a_clear && first, strip);
+                    first = false;
+                    return ok;
+                })) return false;
         }
         if (!g_laserShows) return true;
         const auto eyePos = math::Add(headPos, math::Mul(headRot, math::Vec3{ e.toHead[0][3], e.toHead[1][3], e.toHead[2][3] }));
@@ -1061,6 +1095,7 @@ namespace ngvr::panel
         if (g_hit.hit) {
             ui::PanelPose dot = g_wrist ? g_wristPose : g_pose;
             dot.centre = g_laserTo;
+            dot.curve = 0;
             // The same size to the eye, near or far: a dot the size it is at the panel would cover half the wrist's screen.
             dot.width = dot.height = s.laserDotSize * std::clamp(g_hit.distance / std::max(s.panelDepth, 0.1f), 0.05f, 2.0f);
             ui::PanelCorners(dot, corners);

@@ -170,6 +170,52 @@ int main()
         auto past = ui::HitPanel({ 0, 1.6f, 0 }, math::Normalized({ 2, 0, -2 }), p);
         CHECK(!past.hit); CHECK(past.u > 1);
     }
+    {   // [UI] fPanelCurve: a panel bent round an upright axis towards the viewer.
+        auto p = ui::PlacePanel({ 0, 1.6f, 0 }, { 0, 0, -1 }, 2, 0, 2.0f, 2.0f);   // 2 m wide, 1 m high, 2 m ahead
+        p.curve = 1.0f;   // radius 2: the axis is the head's own upright line
+        CHECK(Near(math::Length(math::Sub(ui::PanelPoint(p, 0.5f, 0.5f), p.centre)), 0));
+        for (const float u : { 0.0f, 0.25f, 1.0f }) {   // every point 2 m from the head across
+            const auto q = ui::PanelPoint(p, u, 0.5f);
+            CHECK(Near(std::hypot(q.x, q.z), 2.0f, 1e-4f));
+        }
+        CHECK(ui::PanelPoint(p, 0, 0.5f).x < 0 && ui::PanelPoint(p, 0, 0.5f).z > -2);   // the left edge comes towards the viewer
+        CHECK(Near(ui::PanelPoint(p, 0.5f, 0).y, 2.1f));
+        // straight ahead and at the left edge's point: the u and v it was made from
+        auto c = ui::HitPanel({ 0, 1.6f, 0 }, { 0, 0, -1 }, p);
+        CHECK(c.hit); CHECK(Near(c.u, 0.5f)); CHECK(Near(c.v, 0.5f)); CHECK(Near(c.distance, 2));
+        const math::Vec3 hand{ 0.2f, 1.3f, -0.25f };
+        for (const auto [u, v] : { std::pair{ 0.1f, 0.2f }, std::pair{ 0.8f, 0.9f }, std::pair{ 0.5f, 0.05f } }) {
+            const auto h = ui::HitPanel(hand, math::Normalized(math::Sub(ui::PanelPoint(p, u, v), hand)), p);
+            CHECK(h.hit); CHECK(Near(h.u, u, 1e-4f)); CHECK(Near(h.v, v, 1e-4f));
+        }
+        CHECK(!ui::HitPanel({ 0, 1.6f, 0 }, { 0, 0, 1 }, p).hit);     // behind the head: the cylinder's other side is off the arc
+        CHECK(!ui::HitPanel({ 0, 1.6f, -3 }, { 0, 0, 1 }, p).hit);    // from behind the panel
+        // a part of it: on the same curve, its centre and right the curve's there, and hits on it the whole panel's
+        const ui::PanelRect part{ 0.6f, 0.1f, 1.0f, 0.5f };
+        const auto sub = ui::SubPanel(p, part);
+        CHECK(Near(sub.curve, 0.4f));
+        CHECK(Near(math::Length(math::Sub(sub.centre, ui::PanelPoint(p, 0.8f, 0.3f))), 0, 1e-4f));
+        CHECK(Near(math::Length(math::Sub(ui::PanelPoint(sub, 0, 0), ui::PanelPoint(p, 0.6f, 0.1f))), 0, 1e-4f));
+        CHECK(Near(math::Length(math::Sub(ui::PanelPoint(sub, 1, 1), ui::PanelPoint(p, 1.0f, 0.5f))), 0, 1e-4f));
+        auto hs = ui::HitPanel(hand, math::Normalized(math::Sub(ui::PanelPoint(p, 0.7f, 0.4f), hand)), sub);
+        CHECK(hs.hit);
+        ui::FromPart(part, hs.u, hs.v);
+        CHECK(Near(hs.u, 0.7f, 1e-4f)); CHECK(Near(hs.v, 0.4f, 1e-4f));
+        // the strips: ends on the curve, one a flat panel at a time
+        CHECK(ui::StripCount(p, 3.0f) == 20);
+        float u0 = 0, u1 = 0;
+        const auto st = ui::Strip(p, 4, 20, u0, u1);
+        CHECK(Near(u0, 0.2f)); CHECK(Near(u1, 0.25f)); CHECK(st.curve == 0);
+        math::Vec3 sc[4];
+        ui::PanelCorners(st, sc);
+        CHECK(Near(math::Length(math::Sub(sc[0], ui::PanelPoint(p, 0.2f, 0))), 0, 1e-4f));
+        CHECK(Near(math::Length(math::Sub(sc[3], ui::PanelPoint(p, 0.25f, 1))), 0, 1e-4f));
+        // flat: one strip, the panel itself
+        auto flat = p; flat.curve = 0;
+        CHECK(ui::StripCount(flat) == 1);
+        const auto whole = ui::Strip(flat, 0, 1, u0, u1);
+        CHECK(Near(whole.width, 2)); CHECK(Near(math::Length(math::Sub(whole.centre, flat.centre)), 0));
+    }
     {   // Smoothing: a small move is damped, a big one and the first one apply at once.
         const ui::Cursor a{ 100, 100 }, b{ 110, 100 }, far{ 400, 100 };
         CHECK(Near(ui::SmoothCursor(a, b, 0.5f, 40, true).x, 105));

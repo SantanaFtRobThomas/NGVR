@@ -369,6 +369,7 @@ float4 PSMain(VSOut i) : SV_Target
             bool refAnyShade = false;         // with ref: any share from refShade to 1 counts as the backdrop's
             const float* rect = nullptr;
             const float* srcRect = nullptr;
+            const float* shapeUv = nullptr;   // with frame: the part of the frame's quad these corners are, {u, v, width, height}
             const float (*corners)[4] = nullptr;   // a quad in clip space, rather than the fullscreen triangle
             const float* colour = nullptr;
             const float* tint = nullptr;      // with a source: its brightness in this colour (rgb, a > 0)
@@ -388,15 +389,15 @@ float4 PSMain(VSOut i) : SV_Target
         return Run(a_ctx, j);
     }
 
-    bool DrawFramed(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, const float a_corners[4][4], const FrameLook& a_look, const float* a_tint)
+    bool DrawFramed(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, const float a_corners[4][4], const FrameLook& a_look, const float* a_tint, const float* a_shapeUv)
     {
-        Job j; j.src = a_src; j.dst = a_dst; j.corners = a_corners; j.frame = &a_look; j.tint = a_tint; j.blend = true;
+        Job j; j.src = a_src; j.dst = a_dst; j.corners = a_corners; j.frame = &a_look; j.tint = a_tint; j.blend = true; j.shapeUv = a_shapeUv;
         return Run(a_ctx, j);
     }
 
-    bool DrawFrameLine(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_dst, const float a_corners[4][4], const FrameLook& a_look)
+    bool DrawFrameLine(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_dst, const float a_corners[4][4], const FrameLook& a_look, const float* a_shapeUv)
     {
-        Job j; j.dst = a_dst; j.corners = a_corners; j.frame = &a_look; j.blend = true;
+        Job j; j.dst = a_dst; j.corners = a_corners; j.frame = &a_look; j.blend = true; j.shapeUv = a_shapeUv;
         return Run(a_ctx, j);
     }
 
@@ -525,6 +526,7 @@ float4 PSMain(VSOut i) : SV_Target
                 }
             }
             if (a_job.ref) { params[28] = a_job.refShade; params[29] = a_job.refAnyShade ? 1.0f : 0.0f; }
+            if (a_job.frame && a_job.shapeUv) std::memcpy(params + 4, a_job.shapeUv, 4 * sizeof(float));
             if (a_srcRect) {
                 params[4] = a_srcRect[0] / static_cast<float>(sd.Width); params[5] = a_srcRect[1] / static_cast<float>(sd.Height);
                 params[6] = a_srcRect[2] / static_cast<float>(sd.Width); params[7] = a_srcRect[3] / static_cast<float>(sd.Height);

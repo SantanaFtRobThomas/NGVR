@@ -42,10 +42,12 @@ namespace ngvr::blit
         float colour[4]{ 0.08f, 1.0f, 0.09f, 1.0f };
         float texRect[4]{ 0, 0, 1, 1 };   // the part of a_src shown in the screen: its u and v at the top left, then its width and height
     };
-    bool DrawFramed(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, const float a_corners[4][4], const FrameLook& a_look, const float* a_tint);
+    // a_shapeUv: a_corners are this part of the frame's quad, {u, v, width, height} (a strip of a curved panel); the whole when null.
+    bool DrawFramed(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, const float a_corners[4][4], const FrameLook& a_look, const float* a_tint,
+        const float* a_shapeUv = nullptr);
     // [UI] bMenuFrame: the same frame with no picture, for a menu drawn over it after: the outline in a_look.colour, and inside it black
     // a_look.backdrop dark over what's there.
-    bool DrawFrameLine(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_dst, const float a_corners[4][4], const FrameLook& a_look);
+    bool DrawFrameLine(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_dst, const float a_corners[4][4], const FrameLook& a_look, const float* a_shapeUv = nullptr);
     // A laser's light ([Sight] bGlow), after NVVR's: added to what's behind it, but for the middle, which covers it. A beam runs
     // along the quad (corners as ui::BeamCorners or sight::BeamStrip give them, the far end first): soft across, its halo fading to
     // a_look.farShare at the far end. a_look.round: a spot, soft from a bright middle out. halo, core: colours with their strength in alpha.
