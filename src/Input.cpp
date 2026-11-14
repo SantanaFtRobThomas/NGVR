@@ -134,7 +134,9 @@ namespace ngvr
             const bool swungNoTrigger = (meleeOut && !s.meleeTrigger) || reload::WithholdsTrigger() || hands::Carried();
             // [Melee] bBashSwings=0: nor the game's bash (its Melee action, the grip by default), which with bare fists out is its punch (run
             // fist4) and with a melee weapon its shove. Under bNoNativeHit either lands nothing, and still uses action points.
-            const bool noBash = meleeOut && !s.meleeBash;
+            // [Melee] bGunGripBash=0: with a gun out its bash is the swing's alone ([Melee] bGunBash), not the grip's (the play test, 2026-11-14).
+            const bool gunNoBash = !s.meleeGunGripBash && hands::GunOut() && !hands::SwungOut();
+            const bool noBash = (meleeOut && !s.meleeBash) || gunNoBash;
             static bool s_noBashSaid = false;
             if (noBash != s_noBashSaid) {
                 REX::INFO("input: the bash {} the game", noBash ? "is kept from" : "goes to");
