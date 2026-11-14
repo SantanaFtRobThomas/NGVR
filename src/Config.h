@@ -270,6 +270,7 @@ namespace ngvr
         float       sightDotDegrees = 0.5f;       // the dot, across, as the eye sees it; with bGlow, the most it's drawn
         bool        sightGlow = true;             // the beam and the dot as light, as NVVR draws them
         bool        sightDepthTest = true;        // with bGlow: hidden behind the gun, the hands and the world, as a real one is
+        bool        sightWorldEndDepth = false;   // [Sight] bWorldEndDepth: that test against the eye's depth as its world left it
         float       sightBeamDegrees = 0.1f;      // with bGlow: the beam's bright core, across, as the eye sees it
         float       sightHaloWidth = 6.0f;        // with bGlow: the soft halo round it, as many times as wide
         float       sightDotCentimetres = 1.5f;   // with bGlow: the dot's size where it lands, so it shrinks with distance

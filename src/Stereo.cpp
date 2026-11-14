@@ -638,12 +638,12 @@ namespace ngvr
                 D3D11_SHADER_RESOURCE_VIEW_DESC sd{};
                 sd.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS; sd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D; sd.Texture2D.MipLevels = 1;
                 if (!g_keptDepth[a_eye] || FAILED(g_device->CreateShaderResourceView(g_keptDepth[a_eye], &sd, &g_keptDepthSrv[a_eye]))) {
-                    REX::ERROR("stereo: no copy of eye {}'s depth ({}x{}) for [Workshop] bPointerBeamDepth; the beam reads the main depth", a_eye, d.Width, d.Height);
+                    REX::ERROR("stereo: no copy of eye {}'s depth ({}x{}) for [Workshop] bPointerBeamDepth or [Sight] bWorldEndDepth; the beams read the main depth", a_eye, d.Width, d.Height);
                     if (g_keptDepth[a_eye]) { g_keptDepth[a_eye]->Release(); g_keptDepth[a_eye] = nullptr; }
                     g_keptDepthFailed = true;
                     return;
                 }
-                REX::INFO("stereo: eye {}'s depth kept at the world's end ({}x{}) for [Workshop] bPointerBeamDepth", a_eye, d.Width, d.Height);
+                REX::INFO("stereo: eye {}'s depth kept at the world's end ({}x{}) for [Workshop] bPointerBeamDepth or [Sight] bWorldEndDepth", a_eye, d.Width, d.Height);
             }
             g_context->CopyResource(g_keptDepth[a_eye], main);
             g_keptDepthNow[a_eye] = true;
@@ -651,7 +651,7 @@ namespace ngvr
         bool KeepsEyeDepth()
         {
             const auto& s = GetSettings();
-            return s.workshopPointerBeam && s.workshopPointerBeamDepth && workshop::InMode();
+            return (s.workshopPointerBeam && s.workshopPointerBeamDepth && workshop::InMode()) || (s.sightEnabled && s.sightDepthTest && s.sightWorldEndDepth);
         }
         // The eye's depth for the placing beam: the copy from the world's end when one was kept this frame, else as EyeDepthNow.
         sight::EyeDepth EyeDepthKept(int a_eyeIndex)
@@ -702,7 +702,7 @@ namespace ngvr
                 const float rect[4]{ centre.u * ew - w * 0.5f + s.hudOffsetX * ew, centre.v * eh - h * 0.5f + s.hudOffsetY * eh, w, h };
                 blit::Draw(g_context, layer, a_eye, true, rect, false, true, srcRect);
             }
-            sight::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame, EyeDepthNow());
+            sight::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame, GetSettings().sightWorldEndDepth ? EyeDepthKept(a_eyeIndex) : EyeDepthNow());   // [Sight] bWorldEndDepth
             handhud::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame);
             questmarkers::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame);
             nudgeaxes::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame);
@@ -3354,9 +3354,30 @@ namespace ngvr
             const std::string blend = !bs ? std::string{ "default" } : !b.BlendEnable ? std::format("off, mask {:x}", b.RenderTargetWriteMask)
                 : std::format("colour {}*src {} {}*dst, alpha {}*src {} {}*dst, mask {:x}", static_cast<int>(b.SrcBlend), static_cast<int>(b.BlendOp), static_cast<int>(b.DestBlend),
                     static_cast<int>(b.SrcBlendAlpha), static_cast<int>(b.BlendOpAlpha), static_cast<int>(b.DestBlendAlpha), b.RenderTargetWriteMask);
-            REX::INFO("uibind: draw {} into slot {}: {} vertices, viewport ({:.0f} {:.0f}) {:.0f}x{:.0f}, scissor {} ({} {}) to ({} {}), ps {:x}, blend {}", g_drawCalls - g_uiBindDraws,
+            // What it reads: each of the pixel shader's first four textures, as a game target or its size.
+            std::string reads;
+            {
+                ID3D11ShaderResourceView* srv[4]{};
+                a_ctx->PSGetShaderResources(0, 4, srv);
+                auto* grd = RE::BSGraphics::GetRendererData();
+                for (int i = 0; i < 4; ++i) {
+                    if (!srv[i]) continue;
+                    ID3D11Resource* res = nullptr;
+                    srv[i]->GetResource(&res);
+                    int slot = -1;
+                    for (int k = 0; grd && k < 101; ++k) if (reinterpret_cast<ID3D11Resource*>(grd->renderTargets[k].texture) == res) { slot = k; break; }
+                    D3D11_TEXTURE2D_DESC d{};
+                    D3D11_RESOURCE_DIMENSION dim{};
+                    if (res) res->GetType(&dim);
+                    if (res && dim == D3D11_RESOURCE_DIMENSION_TEXTURE2D) static_cast<ID3D11Texture2D*>(res)->GetDesc(&d);
+                    reads += slot >= 0 ? std::format(" t{}=target {}", i, slot) : std::format(" t{}={}x{}", i, d.Width, d.Height);
+                    if (res) res->Release();
+                    srv[i]->Release();
+                }
+            }
+            REX::INFO("uibind: draw {} into slot {}: {} vertices, viewport ({:.0f} {:.0f}) {:.0f}x{:.0f}, scissor {} ({} {}) to ({} {}), ps {:x}, blend {}; reads{}", g_drawCalls - g_uiBindDraws,
                 g_uiBindSlot, a_count, vp.TopLeftX, vp.TopLeftY, vp.Width, vp.Height, rs ? (rd.ScissorEnable ? "on" : "off") : "default off", sc.left, sc.top, sc.right, sc.bottom,
-                reinterpret_cast<std::uintptr_t>(ps) & 0xffffff, blend);
+                reinterpret_cast<std::uintptr_t>(ps) & 0xffffff, blend, reads.empty() ? " nothing" : reads);
             if (ps) ps->Release();
         }
         void UiBindTrace(bool a_on)
