@@ -338,15 +338,85 @@ namespace ngvr::vats
                     count, best, s_hold.held, current, id(current), muzzle.x, muzzle.y, muzzle.z, along.x, along.y, along.z, each);
             }
         }
+        // [VATS] bFloatChance: the target selected now, as the menu's thread finds it after the game's update (+0x1230 into the
+        // order at +0x238, into the references at +0x220): its form ID, 0 for none. The main thread finds its head (PlaceFloat).
+        std::atomic<std::uint32_t> g_selectedId{ 0 };
+        void NoteSelected(const void* a_obj)
+        {
+            if (!a_obj) return;
+            const auto* const obj = static_cast<const std::uint8_t*>(a_obj);
+            const auto read32 = [obj](std::size_t a_at) { std::uint32_t v; std::memcpy(&v, obj + a_at, 4); return v; };
+            const auto readPtr = [obj](std::size_t a_at) { std::uintptr_t v; std::memcpy(&v, obj + a_at, 8); return v; };
+            const auto refs = reinterpret_cast<RE::TESObjectREFR* const*>(readPtr(0x220));
+            const auto order = reinterpret_cast<const std::uint32_t*>(readPtr(0x238));
+            const std::uint32_t refCount = read32(0x230), count = read32(0x248), selected = read32(0x1230);
+            std::uint32_t id = 0;
+            if (refs && order && selected < count && count <= 512) {
+                const std::uint32_t at = order[selected * 2];
+                auto* const ref = at < refCount ? refs[at] : nullptr;
+                id = ref ? ref->GetFormID() : 0;
+            }
+            g_selectedId = id;
+        }
         void HookedMenuUpdate0(void* a_obj, float a_seconds)
         {
             (*g_menuUpdate[0])(a_obj, a_seconds);
             GunPick(a_obj);
+            NoteSelected(a_obj);
         }
         void HookedMenuUpdate1(void* a_obj, float a_seconds)
         {
             (*g_menuUpdate[1])(a_obj, a_seconds);
             GunPick(a_obj);
+            NoteSelected(a_obj);
+        }
+
+        // [VATS] bFloatChance, on the main thread before the eyes: FO4VR's WSVATSModel (Fallout4VR.exe 1.2.72, 0x140c916f0) places its
+        // panel each frame at VATS's target: the node of body part 1 (Head1) of the target's part data (0x140dc0740 with 1), else its
+        // place raised by its height (0x140dd7130), then fVATSZ:VRUI (45) up, facing the headset, with the world's up as its own, and
+        // sized fVATSScale:VRUI (0.6) plus fDynamicScaleFactor:VRUI (0.003) a unit past fDynamicScaleMinDist:VRUI (40) from the headset.
+        // Here the head is found the same way, else the top of the target's 3D's bound (its centre raised by its radius, no more than
+        // fGunPickRadius), else its place.
+        std::mutex      g_floatMutex;
+        math::Vec3      g_floatHead;
+        bool            g_floatOk = false;
+        std::atomic<bool> g_menuUp{ false };
+
+        void PlaceFloat(const Settings& a_s, bool a_open)
+        {
+            if (!a_open) g_selectedId = 0;   // not to hang one over the last target as VATS opens again
+            const std::uint32_t id = a_open ? g_selectedId.load() : 0;
+            auto* const ref = id ? RE::TESForm::GetFormByID<RE::TESObjectREFR>(id) : nullptr;
+            math::Vec3 head;
+            const char* how = nullptr;
+            if (ref) {
+                auto* const root = ref->Get3D();
+                auto* const actor = ref->As<RE::Actor>();
+                auto* const parts = actor ? actor->GetBodyPartData() : nullptr;
+                auto* const part = parts ? parts->partArray[RE::BGSBodyPartData::Head1] : nullptr;
+                const RE::NiAVObject* node = root && part && !part->nodeName.empty() ? root->GetObjectByName(part->nodeName) : nullptr;
+                if (node) {
+                    head = { node->world.translate.x, node->world.translate.y, node->world.translate.z };
+                    how = "its head node";
+                } else if (root) {
+                    const auto& c = root->worldBound.center;
+                    head = { c.x, c.y, c.z + std::min(root->worldBound.fRadius, a_s.vatsGunPickRadius) };
+                    how = "the top of its bound";
+                } else {
+                    head = { ref->data.location.x, ref->data.location.y, ref->data.location.z };
+                    how = "its place";
+                }
+            }
+            static std::uint32_t s_saidId = 0;
+            static const char* s_saidHow = nullptr;
+            if (a_s.vatsLog && ref && (id != s_saidId || how != s_saidHow))
+                REX::INFO("vats: the hit chance hangs above {:08X}, from {} at ({:.0f} {:.0f} {:.0f}), {:.0f} units up ([VATS] bFloatChance)", id, how, head.x, head.y, head.z,
+                    a_s.vatsFloatUp);
+            s_saidId = ref ? id : 0;
+            s_saidHow = ref ? how : nullptr;
+            std::scoped_lock l(g_floatMutex);
+            g_floatOk = ref != nullptr;
+            g_floatHead = head;
         }
 
         // The main thread's half, before the eyes each frame while VATS is up: each target the menu's thread last named, by its
@@ -438,9 +508,22 @@ namespace ngvr::vats
         REL::THook<Project_t>* g_partProject[1]{};
         std::atomic<std::uint32_t> g_partsMoved{ 0 }, g_partsLeft{ 0 };
 
+        // [VATS] bFloatChance: every part at the middle of the stage, as FO4VR never places them (it doesn't call UpdatePartPositions).
+        // The selected part's box is cut from there and hung above the target. Left to the game, with a scope the box jumped between
+        // two places from one update to the next, and was hidden at one, so the cut often met an empty square (vfs1, vfs3).
+        std::atomic<std::uint32_t> g_partsPinned{ 0 };
+
         template <int I>
         bool HookedPartProject(RE::NiCamera* a_cam, const RE::NiPoint3* a_world, float* a_x, float* a_y, float* a_z, float a_tolerance)
         {
+            if (GetSettings().vatsFloatChance) {
+                const bool ahead = (*g_partProject[I])(a_cam, a_world, a_x, a_y, a_z, a_tolerance);
+                if (a_x) *a_x = 0.5f;
+                if (a_y) *a_y = 0.5f;
+                if (a_z && (!ahead || !(*a_z >= 0.0f && *a_z <= 1.0f))) *a_z = 0.5f;
+                ++g_partsPinned;
+                return true;
+            }
             alignas(16) std::byte buffer[sizeof(RE::NiCamera)]{};
             auto* const copy = reinterpret_cast<RE::NiCamera*>(buffer);
             if (a_cam && markers::OverlayCamera(a_cam, copy)) {
@@ -453,23 +536,24 @@ namespace ngvr::vats
 
         void InstallPartsOnOverlay()
         {
-            if (!GetSettings().vatsPartsOnOverlay) return;
+            const auto& s = GetSettings();
+            if (!s.vatsPartsOnOverlay && !s.vatsFloatChance) return;
             if (!Known()) return;
             const bool ok = CallsTo(2224771, 0x1131, 2228956) && CallsTo(2224771, 0x1215, 2270343);
             if (!ok) {
-                REX::WARN("vats: VATS's part placing (ID 2224771) isn't as expected; [VATS] bPartsOnOverlay does nothing");
+                REX::WARN("vats: VATS's part placing (ID 2224771) isn't as expected; [VATS] bPartsOnOverlay and bFloatChance's still boxes do nothing");
                 return;
             }
             static REL::THook<Project_t> parts{ "VATS menu, its parts' places on screen", REL::ID{ 2224771 }, 0x1215, &HookedPartProject<0> };
             g_partProject[0] = &parts;
             parts.Init();
-            REX::INFO("vats: VATS's part boxes placed for the overlay (bPartsOnOverlay): {}", parts.Enable() ? "installed" : "FAILED");
+            REX::INFO("vats: VATS's part boxes placed {}: {}", s.vatsFloatChance ? "at the middle of the stage (bFloatChance)" : "for the overlay (bPartsOnOverlay)", parts.Enable() ? "installed" : "FAILED");
         }
 
         void InstallGunPick()
         {
             const auto& s = GetSettings();
-            if (!s.vatsGunPick) return;
+            if (!s.vatsGunPick && !s.vatsFloatChance) return;
             if (!Known()) return;
             const auto select = REL::ID{ 2224767 }.address(), update = REL::ID{ 2224763 }.address(), cycle = REL::ID{ 2224750 }.address();
             const bool selectOk = BytesAre(select + 0x1b, { 0x3B, 0x91, 0x48, 0x02, 0x00, 0x00 }) && BytesAre(select + 0x27, { 0x3B, 0x91, 0x30, 0x12, 0x00, 0x00 }) &&
@@ -480,7 +564,7 @@ namespace ngvr::vats
                                   BytesAre(update + 0x84, { 0x48, 0x8B, 0x87, 0x20, 0x02, 0x00, 0x00 });
             const bool sitesOk = CallsTo(2224771, 0x60c, 2224763) && CallsTo(2224771, 0x8b8, 2224763);
             if (!selectOk || !updateOk || !sitesOk) {
-                REX::WARN("vats: VATS's target selection (select {}, update {}, its calls {}) isn't as expected; [VATS] bGunPick does nothing", selectOk, updateOk, sitesOk);
+                REX::WARN("vats: VATS's target selection (select {}, update {}, its calls {}) isn't as expected; [VATS] bGunPick and bFloatChance do nothing", selectOk, updateOk, sitesOk);
                 return;
             }
             g_selectTarget = reinterpret_cast<SelectTarget_t*>(select);
@@ -491,7 +575,8 @@ namespace ngvr::vats
             first.Init();
             second.Init();
             const bool a = first.Enable(), b = second.Enable();
-            REX::INFO("vats: VATS's target update hooked for bGunPick: {}, {}", a ? "installed" : "FAILED", b ? "installed" : "FAILED");
+            REX::INFO("vats: VATS's target update hooked for{}{}: {}, {}", s.vatsGunPick ? " bGunPick" : "", s.vatsFloatChance ? " bFloatChance" : "",
+                a ? "installed" : "FAILED", b ? "installed" : "FAILED");
         }
     }
 
@@ -567,7 +652,7 @@ namespace ngvr::vats
     void BeforeEyes()
     {
         const auto& s = GetSettings();
-        if (!s.vatsShowHands && !s.vatsEndAtNoAP && !s.vatsLog && !s.vatsGunPick) return;
+        if (!s.vatsShowHands && !s.vatsEndAtNoAP && !s.vatsLog && !s.vatsGunPick && !s.vatsFloatChance) return;
         static const RE::BSFixedString kVats{ "VATSMenu" };
         auto* const ui = RE::UI::GetSingleton();
         static bool s_wasOpen = false;
@@ -575,12 +660,17 @@ namespace ngvr::vats
         if (!ui || !ui->GetMenuOpen(kVats)) {
             if (s_wasOpen && s.vatsLog) ngvr::LogSteps("VATS gone");
             if (s_wasOpen && s.vatsGunPick) PlaceTargets(s, false);
+            if (s_wasOpen && s.vatsFloatChance) PlaceFloat(s, false);
+            g_menuUp = false;
             if (s_wasOpen && s.vatsLog && s.vatsPartsOnOverlay)
                 REX::INFO("vats: VATS's boxes placed for the overlay {} times, as the game had them {} times", g_partsMoved.exchange(0), g_partsLeft.exchange(0));
+            if (s_wasOpen && s.vatsLog && s.vatsFloatChance) REX::INFO("vats: VATS's part boxes held at the middle of the stage {} times", g_partsPinned.exchange(0));
             s_wasOpen = false;
             return;
         }
+        g_menuUp = true;
         if (s.vatsGunPick && g_selectTarget) PlaceTargets(s, true);
+        if (s.vatsFloatChance && g_selectTarget) PlaceFloat(s, true);
         if (s.vatsLog && (!s_wasOpen || std::chrono::steady_clock::now() - s_logged > std::chrono::seconds(1))) {
             ngvr::LogSteps(s_wasOpen ? "in VATS" : "VATS up");
             s_logged = std::chrono::steady_clock::now();
@@ -593,4 +683,17 @@ namespace ngvr::vats
     }
 
     bool TriggerFires() { return g_fires.load(); }
+
+    bool MenuUp() { return g_menuUp.load(); }
+
+    bool FloatAnchor(math::Vec3& a_at, math::Vec3& a_head)
+    {
+        const auto& s = GetSettings();
+        if (!s.vatsFloatChance || !g_menuUp.load()) return false;
+        std::scoped_lock l(g_floatMutex);
+        if (!g_floatOk) return false;
+        a_head = g_floatHead;
+        a_at = { g_floatHead.x, g_floatHead.y, g_floatHead.z + s.vatsFloatUp };
+        return true;
+    }
 }

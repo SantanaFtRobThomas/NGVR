@@ -1,5 +1,7 @@
 #pragma once
 
+#include "MathLogic.h"
+
 // [VATS]: the game's own VATS, changed where FO4VR changed it. FO4VR keeps the flat game's VATSMenu and its slow time (the world at
 // x0.04 while you pick, the player at full speed), and lets the trigger fire the gun there: its menu's input layer lets fighting through
 // (0x84a against the flat game's 0x80a), so a shot is a shot, aimed by hand, not an attack queued for VATS's playback.
@@ -21,4 +23,12 @@ namespace ngvr::vats
 
     // Once, at the start: with [VATS] fShotAPMult, the hook on VATSMenu's weapon-fired sink that takes each shot's AP.
     void Install();
+
+    // [VATS] bFloatChance: where FO4VR hangs its VATS panel, in the game's world: the selected target's head (body part Head1 of its
+    // race's part data), else the top of its 3D's bound, else its place; fFloatUpUnits above it. a_head is the head itself, which the
+    // panel's size goes by. False while VATS isn't up or nothing is selected. From the render thread, after BeforeEyes.
+    bool FloatAnchor(math::Vec3& a_at, math::Vec3& a_head);
+
+    // VATSMenu open, as BeforeEyes last saw it. Any thread.
+    bool MenuUp();
 }

@@ -32,7 +32,7 @@ namespace ngvr
             "Quick.sFont", "Reload.bEnabled", "Scope.bSightedForScripts", "Stereo.bAmbientOcclusion", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
             "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bScreenSpaceReflections", "Stereo.bZPrePass",
             "Stereo.fRenderScale", "Stereo.iEyeHeight", "Stereo.iEyeWidth", "Stereo.iWorldTargetOther", "UI.bHideCrosshair", "UI.bNoMenuBlur", "UI.bSkipFeaturedItems", "UI.bUiOwnDepth", "UI.fUiMipBias", "UI.iUiWidth",
-            "VR.bEnabled", "VR.bRequireHeadset", "VR.sBackend", "VR.sOpenXRHandOffset", "VR.sOpenXRHandPose", "VR.sOpenXRSpace", "Workshop.bLog", "Workshop.bNoObjectLimit",
+            "VATS.bFloatChance", "VR.bEnabled", "VR.bRequireHeadset", "VR.sBackend", "VR.sOpenXRHandOffset", "VR.sOpenXRHandPose", "VR.sOpenXRSpace", "Workshop.bLog", "Workshop.bNoObjectLimit",
         };
 
         bool Named(const config::Record& a_rec, std::string_view a_section, std::string_view a_key)
@@ -533,6 +533,12 @@ namespace ngvr
             s.vatsGunPickDelay = std::clamp(r.getFloat("VATS", "fGunPickChangeSeconds", s.vatsGunPickDelay), 0.0f, 5.0f);
             s.vatsLeaveView = r.getBool("VATS", "bLeaveView", s.vatsLeaveView);
             s.vatsPartsOnOverlay = r.getBool("VATS", "bPartsOnOverlay", s.vatsPartsOnOverlay);
+            s.vatsFloatChance = r.getBool("VATS", "bFloatChance", s.vatsFloatChance);
+            s.vatsFloatHideOthers = r.getBool("VATS", "bFloatHideOtherParts", s.vatsFloatHideOthers);
+            s.vatsFloatUp = std::clamp(r.getFloat("VATS", "fFloatUpUnits", s.vatsFloatUp), -500.0f, 500.0f);
+            s.vatsFloatScale = std::clamp(r.getFloat("VATS", "fFloatScale", s.vatsFloatScale), 0.01f, 20.0f);
+            s.vatsFloatScaleFrom = std::clamp(r.getFloat("VATS", "fFloatScaleFromUnits", s.vatsFloatScaleFrom), 0.0f, 100000.0f);
+            s.vatsFloatScalePerUnit = std::clamp(r.getFloat("VATS", "fFloatScalePerUnit", s.vatsFloatScalePerUnit), 0.0f, 1.0f);
             s.vatsLog = r.getBool("VATS", "bLog", s.vatsLog);
             s.scopeReticleWidth = std::clamp(r.getFloat("Scope", "fReticleWidth", s.scopeReticleWidth), 0.0f, 0.1f);
             {
@@ -788,9 +794,13 @@ namespace ngvr
                 { "WorkshopItem", "WorkshopBase_mc.ItemNameBase_mc,WorkshopBase_mc.RequirementsBase_mc,WorkshopBase_mc.IconCardBase_mc,WorkshopBase_mc.PerkPanel0_mc",
                     "right", "0,0.08,0.07,-70,0,0", 0.00025f, "", 0, "WorkshopMenu" },
                 { "WorkshopHints", "ButtonBarHolder_mc", "right", "0,0.059,0.129,-70,0,0", 0.00025f, "", 0, "ButtonBarMenu", "WorkshopMenu" },
+                // [VATS] bFloatChance's: the part box VATS has selected, hung above the target. Added to sPieces by that setting.
+                { "VatsChance", "MenuInstance.PartInfos[GraphicInstance.TintedContainer.AnimationInstance.Name]", "vats", "0,0,0,0,0,0", 0.004f, "", 0, "VATSMenu" },
             };
             s.hudPieces.clear();
-            for (const auto& name : stringList(r.getString("HandHud", "sPieces", "Health,Compass,ActionPoints,Ammo,Loot,Info,Crosshair,FusionCore"))) {
+            auto pieceNames = stringList(r.getString("HandHud", "sPieces", "Health,Compass,ActionPoints,Ammo,Loot,Info,Crosshair,FusionCore"));
+            if (s.vatsFloatChance && std::ranges::find(pieceNames, std::string("VatsChance")) == pieceNames.end()) pieceNames.emplace_back("VatsChance");
+            for (const auto& name : pieceNames) {
                 const PieceDefault* def = nullptr;
                 for (const auto& d : kPieces) { if (name == d.name) def = &d; }
                 const std::string section = "HandHud." + name;

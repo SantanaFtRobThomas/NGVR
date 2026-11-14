@@ -6,6 +6,7 @@
 #include "HandHudLogic.h"
 #include "Hands.h"
 #include "Panel.h"
+#include "Vats.h"
 
 #include "Scaleform/G/GFx_Viewport.h"
 
@@ -38,20 +39,88 @@ namespace ngvr::handhud
 
         bool IsHud(const std::string& a_menu) { return _stricmp(a_menu.c_str(), "HUDMenu") == 0; }
 
-        // An element under the movie's root by its dotted path. A display object added at run time, as bFusionCoreMeter's meter, isn't a
-        // member of its parent, so each step that isn't one is looked for among the parent's children by name.
-        bool Find(Scaleform::GFx::Movie* a_movie, const std::string& a_element, GV& a_out)
+        // A step "name[path]": of the array member name, the first element that's visible and whose child at the dotted path is visible.
+        // VATSMenu's PartInfos show their part's name only on the part VATS has selected (PartInfo.UpdateElementVisibility sets
+        // NameTextField's visible from bSelected, which is private to the movie's code and reads as undefined here, vfl4). With
+        // a_hideOthers, every other element is faded right out and the one found made solid ([VATS] bFloatHideOtherParts); the movie
+        // moves and shows them by visible, never by alpha.
+        bool Selected(GV& a_parent, const std::string& a_name, const std::string& a_shown, GV& a_out, bool a_hideOthers)
         {
+            GV list;
+            const bool got = a_parent.GetMember(a_name.c_str(), &list);
+            static int s_said = 0;
+            if (!got || !list.IsArray()) {
+                if (GetSettings().vatsLog && s_said < 5) { ++s_said; REX::INFO("hand HUD: {}[{}]: {} (type {})", a_name, a_shown, got ? "not an array" : "no such member", static_cast<int>(list.GetType())); }
+                return false;
+            }
+            // The movie is updated on the UI's job threads, and a reading can come in the middle of its update: every other reading in
+            // vfl5 had the boxes, the selected one too, hidden. So the element last found stays the one while a reading finds none.
+            static std::uint32_t s_last = UINT32_MAX;
+            const std::uint32_t n = list.GetArraySize();
+            std::vector<GV> each(n);
+            std::uint32_t marked = UINT32_MAX;
+            std::string seen;
+            for (std::uint32_t i = 0; i < n; ++i) {
+                GV visible;
+                if (!list.GetElement(i, &each[i]) || !each[i].IsObject()) continue;
+                each[i].GetMember("visible", &visible);
+                // Its child at a_shown, step by step, and whether that's visible.
+                GV at = each[i];
+                bool reached = true;
+                std::size_t from = 0;
+                while (reached && from <= a_shown.size()) {
+                    const std::size_t dot = std::min(a_shown.find('.', from), a_shown.size());
+                    GV next;
+                    reached = at.GetMember(a_shown.substr(from, dot - from).c_str(), &next) && next.IsObject();
+                    if (reached) at = next;
+                    from = dot + 1;
+                }
+                GV shown;
+                if (reached) at.GetMember("visible", &shown);
+                const bool isMarked = reached && shown.IsBoolean() && shown.GetBoolean();
+                seen += std::format(" {}:{}/{}", i, reached ? (isMarked ? "shown" : "-") : "none", visible.IsBoolean() ? (visible.GetBoolean() ? "vis" : "hid") : "?");
+                if (marked == UINT32_MAX && isMarked && (!visible.IsBoolean() || visible.GetBoolean())) marked = i;
+            }
+            const std::uint32_t chosen = marked != UINT32_MAX ? marked : (s_last < n && each[s_last].IsObject() ? s_last : UINT32_MAX);
+            s_last = chosen;
+            if (a_hideOthers)
+                for (std::uint32_t i = 0; i < n; ++i) {
+                    if (!each[i].IsObject()) continue;
+                    GV alpha(i == chosen ? 1.0 : 0.0);
+                    each[i].SetMember("alpha", alpha);
+                }
+            if (chosen != UINT32_MAX) a_out = each[chosen];
+            static std::string s_seenWas;
+            if (GetSettings().vatsLog && seen != s_seenWas && s_said < 40) {
+                ++s_said;
+                s_seenWas = seen;
+                REX::INFO("hand HUD: {}[{}]: {} of {}:{}", a_name, a_shown, marked != UINT32_MAX ? "found" : chosen != UINT32_MAX ? "none shown, the last kept" : "none shown", n, seen);
+            }
+            return chosen != UINT32_MAX;
+        }
+
+        // An element under the movie's root by its dotted path. A display object added at run time, as bFusionCoreMeter's meter, isn't a
+        // member of its parent, so each step that isn't one is looked for among the parent's children by name. A step may be
+        // "name[path]" (Selected).
+        bool Find(Scaleform::GFx::Movie* a_movie, const std::string& a_element, GV& a_out, bool a_hideOthers = false)
+        {
+            const bool picks = a_element.find('[') != std::string::npos;
             const std::string path = "root." + a_element;
-            if (a_movie->GetVariable(&a_out, path.c_str()) && a_out.IsObject()) return true;
+            if (!picks && a_movie->GetVariable(&a_out, path.c_str()) && a_out.IsObject()) return true;
             GV at;
             if (!a_movie->GetVariable(&at, "root") || !at.IsObject()) return false;
             std::size_t from = 0;
             while (from <= a_element.size()) {
-                const std::size_t dot = std::min(a_element.find('.', from), a_element.size());
+                // A step's [path] can hold dots of its own: the step runs to the dot after its ].
+                const std::size_t open = a_element.find('[', from), close = open == std::string::npos ? std::string::npos : a_element.find(']', open);
+                std::size_t dot = std::min(a_element.find('.', from), a_element.size());
+                if (open != std::string::npos && open < dot && close != std::string::npos) dot = std::min(a_element.find('.', close), a_element.size());
                 const std::string step = a_element.substr(from, dot - from);
                 GV next;
-                if (!at.GetMember(step.c_str(), &next) || !next.IsObject()) {
+                const auto bracket = step.find('[');
+                if (bracket != std::string::npos && bracket > 0 && step.back() == ']') {
+                    if (!Selected(at, step.substr(0, bracket), step.substr(bracket + 1, step.size() - bracket - 2), next, a_hideOthers)) return false;
+                } else if (!at.GetMember(step.c_str(), &next) || !next.IsObject()) {
                     GV name(step.c_str());
                     if (!at.Invoke("getChildByName", &next, &name, 1) || !next.IsObject()) return false;
                 }
@@ -423,9 +492,10 @@ namespace ngvr::handhud
                     v.SetMember("alpha", solid);
                 }
                 Rect u;
+                const bool hideOthers = piece.on == "vats" && s.vatsFloatHideOthers;
                 for (const auto& element : piece.elements) {
                     GV v;
-                    if (!Find(movie, element, v)) continue;
+                    if (!Find(movie, element, v, hideOthers)) continue;
                     u = Union(u, ElementBounds(v, root, map, s.handHudSkipStageCovers, piece.name + "." + element, 0));
                 }
                 if (Empty(u) && piece.region[2] > 0 && piece.region[3] > 0) u = FromFractions(piece.region, map);
@@ -504,7 +574,9 @@ namespace ngvr::handhud
         if (g_asked.exchange(true)) return;
         auto* task = F4SE::GetTaskInterface();
         if (!task) { g_asked = false; return; }
-        if (now >= g_nextAsk) {
+        // [VATS] bFloatChance: the part boxes move with the view each frame, so while VATS is up the pieces are read each frame.
+        const bool everyFrame = s.vatsFloatChance && vats::MenuUp();
+        if (now >= g_nextAsk || everyFrame) {
             g_nextAsk = now + std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<float>(std::max(s.handHudRefresh, 0.02f)));
             task->AddUITask([] { ReadBounds(); g_asked = false; });
             return;
@@ -520,6 +592,37 @@ namespace ngvr::handhud
             }
             g_asked = false;
         });
+    }
+
+    // [VATS] bLog: how many pixels of a_box in a_tex have alpha over 16 of 255; -1 when the format isn't 8 bits a channel.
+    static long Lit(ID3D11DeviceContext* a_ctx, ID3D11Device* a_device, ID3D11Texture2D* a_tex, const D3D11_BOX& a_box)
+    {
+        D3D11_TEXTURE2D_DESC td{};
+        a_tex->GetDesc(&td);
+        const bool eight = td.Format == DXGI_FORMAT_R8G8B8A8_UNORM || td.Format == DXGI_FORMAT_B8G8R8A8_UNORM || td.Format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB ||
+                           td.Format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB || td.Format == DXGI_FORMAT_R8G8B8A8_TYPELESS || td.Format == DXGI_FORMAT_B8G8R8A8_TYPELESS;
+        if (!eight) {
+            static bool s_said = false;
+            if (!s_said) { s_said = true; REX::INFO("hand HUD: format {} isn't read back here", static_cast<int>(td.Format)); }
+            return -1;
+        }
+        D3D11_TEXTURE2D_DESC sd{};
+        sd.Width = a_box.right - a_box.left; sd.Height = a_box.bottom - a_box.top; sd.MipLevels = 1; sd.ArraySize = 1; sd.Format = td.Format;
+        sd.SampleDesc.Count = 1; sd.Usage = D3D11_USAGE_STAGING; sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        ID3D11Texture2D* staging = nullptr;
+        if (td.SampleDesc.Count != 1 || FAILED(a_device->CreateTexture2D(&sd, nullptr, &staging))) return -1;
+        a_ctx->CopySubresourceRegion(staging, 0, 0, 0, 0, a_tex, 0, &a_box);
+        long lit = 0;
+        D3D11_MAPPED_SUBRESOURCE m{};
+        if (SUCCEEDED(a_ctx->Map(staging, 0, D3D11_MAP_READ, 0, &m))) {
+            for (UINT y = 0; y < sd.Height; ++y) {
+                const auto* row = static_cast<const std::uint8_t*>(m.pData) + static_cast<std::size_t>(y) * m.RowPitch;
+                for (UINT x = 0; x < sd.Width; ++x) lit += row[x * 4 + 3] > 16 ? 1 : 0;
+            }
+            a_ctx->Unmap(staging, 0);
+        }
+        staging->Release();
+        return lit;
     }
 
     void TakePieces(ID3D11DeviceContext* a_ctx, ID3D11Device* a_device, ID3D11Texture2D* a_layer)
@@ -559,6 +662,14 @@ namespace ngvr::handhud
             if (s.hudPieces[i].on != "hide") {
                 const D3D11_BOX box{ static_cast<UINT>(x0), static_cast<UINT>(y0), 0, static_cast<UINT>(x1), static_cast<UINT>(y1), 1 };
                 a_ctx->CopySubresourceRegion(g_piecesTex, 0, static_cast<UINT>(x0), static_cast<UINT>(y0), 0, a_layer, 0, &box);
+                // [VATS] bLog: once a second, how much of the VATS piece's cut has anything in it (alpha over 16 of 255, 8-bit layers).
+                static std::chrono::steady_clock::time_point s_checked{};
+                const auto now = std::chrono::steady_clock::now();
+                if (s.vatsLog && s.hudPieces[i].on == "vats" && now - s_checked > std::chrono::seconds(1)) {
+                    s_checked = now;
+                    const auto lit = Lit(a_ctx, a_device, a_layer, box);
+                    if (lit >= 0) REX::INFO("hand HUD: {}'s cut ({} {} {} {}): {} of {} pixels with something in them", s.hudPieces[i].name, x0, y0, x1 - x0, y1 - y0, lit, (x1 - x0) * (y1 - y0));
+                }
             }
             holes.push_back({ x0, y0, x1, y1 });
         }
@@ -592,7 +703,24 @@ namespace ngvr::handhud
             math::Mat3 frameRot = headRot;
             bool there = true;
             const bool onHand = piece.on == "left" || piece.on == "right";
-            if (piece.on == "target") {
+            float grow = 1.0f;
+            if (piece.on == "vats") {
+                // [VATS] bFloatChance: above the target's head, facing you, and larger the further it is, as FO4VR's VATS panel.
+                math::Vec3 at, head, headTrack;
+                there = vats::FloatAnchor(at, head) && hands::TrackFromWorld(at, framePos) && hands::TrackFromWorld(head, headTrack);
+                if (there) {
+                    frameRot = FacingFrom(framePos, headPos, true);
+                    const float units = math::Length(math::Sub(headTrack, headPos)) * math::kUnitsPerMetre * s.worldScale;
+                    grow = s.vatsFloatScale + std::max(0.0f, units - s.vatsFloatScaleFrom) * s.vatsFloatScalePerUnit;
+                    static std::chrono::steady_clock::time_point s_said{};
+                    if (s.vatsLog && a_eyeIndex == 0 && now - s_said > std::chrono::seconds(1)) {
+                        s_said = now;
+                        REX::INFO("hand HUD: {} hangs {:.2f} m from the eyes, the head {:.0f} units away: size x{:.2f}, {:.3f} m across ({:.0f} stage units)", piece.name,
+                            math::Length(math::Sub(framePos, headPos)), units, grow, (piece.width > 0 ? piece.width : state.stage.w * (piece.metresPerUnit > 0 ? piece.metresPerUnit : s.handHudUnit)) * grow,
+                            state.stage.w);
+                    }
+                }
+            } else if (piece.on == "target") {
                 // Beside what the pick met when it came up, facing you. It moves only when the pick goes further than fTargetMoveMetres from
                 // there, as to another container, so running the pointer over one doesn't drag it about.
                 if (a_eyeIndex == 0) {
@@ -635,7 +763,7 @@ namespace ngvr::handhud
             }
             if (!there) { state.shown = false; state.fade = 0; continue; }
             const float unit = piece.metresPerUnit > 0 ? piece.metresPerUnit : s.handHudUnit;
-            const float width = piece.width > 0 ? piece.width : state.stage.w * unit;
+            const float width = (piece.width > 0 ? piece.width : state.stage.w * unit) * grow;
             const float height = state.stage.w > 0 ? width * state.stage.h / state.stage.w : 0;
             Mount mount{ piece.mount[0], piece.mount[1], piece.mount[2], piece.mount[3], piece.mount[4], piece.mount[5] };
             if (onHand && s.handHudMirrored) { mount.x = -mount.x; mount.yaw = -mount.yaw; mount.roll = -mount.roll; }   // as SideLogic.h's MirrorMount
@@ -663,6 +791,14 @@ namespace ngvr::handhud
             ui::PanelCorners(pose, corners);
             panel::EyeClip(corners, headPos, headRot, e, clip);
             const float src[4]{ state.pixels.x, state.pixels.y, state.pixels.w, state.pixels.h };
+            if (piece.on == "vats" && s.vatsLog && a_eyeIndex == 0) {
+                static std::chrono::steady_clock::time_point s_said{};
+                if (now - s_said > std::chrono::seconds(1)) {
+                    s_said = now;
+                    REX::INFO("hand HUD: {} in the left eye: clip ({:.2f} {:.2f} w {:.2f}) ({:.2f} {:.2f} w {:.2f}), fade {:.2f}, alpha {:.2f}, source ({:.0f} {:.0f} {:.0f} {:.0f})", piece.name,
+                        clip[0][0], clip[0][1], clip[0][3], clip[2][0], clip[2][1], clip[2][3], state.fade, piece.alpha, src[0] , src[1], src[2], src[3]);
+                }
+            }
             blit::DrawQuad(a_ctx, g_piecesShown, a_eye, clip, true, false, src, state.fade * piece.alpha, true);
         }
     }
