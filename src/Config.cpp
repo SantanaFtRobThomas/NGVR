@@ -1029,6 +1029,14 @@ namespace ngvr
             s.questMarkerRaise = std::clamp(r.getFloat("QuestMarkers", "fRaiseUnits", s.questMarkerRaise), -500.0f, 500.0f);
             s.questMarkerAlpha = std::clamp(r.getFloat("QuestMarkers", "fAlpha", s.questMarkerAlpha), 0.0f, 1.0f);
             s.questMarkerPlayer = r.getBool("QuestMarkers", "bPlayerMarker", s.questMarkerPlayer);
+            s.questMarkerEnemyDiamond = r.getBool("QuestMarkers", "bEnemyDiamond", s.questMarkerEnemyDiamond);
+            {
+                const std::string colour{ config::trim(r.getString("QuestMarkers", "sEnemyColour", "")) };
+                float c[3]{ -1, -1, -1 };
+                floatsInto(colour, c, 3);
+                s.questMarkerEnemyColourSet = c[0] >= 0 && c[1] >= 0 && c[2] >= 0;
+                for (int i = 0; i < 3; ++i) s.questMarkerEnemyColour[i] = s.questMarkerEnemyColourSet ? std::clamp(c[i], 0.0f, 1.0f) : 0.0f;
+            }
             s.flatOnPanel = r.getBool("UI", "bFlatOnPanel", s.flatOnPanel);
             s.panelWidth = r.getFloat("UI", "fPanelWidth", s.panelWidth);
             s.panelDepth = r.getFloat("UI", "fPanelDepth", s.panelDepth);

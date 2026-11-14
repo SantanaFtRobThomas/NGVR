@@ -757,6 +757,9 @@ namespace ngvr
         float       questMarkerMaxMetres = 25.0f;    // [QuestMarkers] hung no further than this, however far the target
         float       questMarkerRaise = 0.0f;         // [QuestMarkers] units above the game's point
         float       questMarkerAlpha = 1.0f;         // [QuestMarkers] how solid
+        bool        questMarkerEnemyDiamond = false; // [QuestMarkers] bEnemyDiamond: types 4, 6 and 10 drawn as a diamond, not the chevron
+        float       questMarkerEnemyColour[3]{};     // [QuestMarkers] sEnemyColour: their tint, 0 to 1
+        bool        questMarkerEnemyColourSet = false;   // [QuestMarkers] sEnemyColour given; otherwise the HUD's colour, as the rest
         bool        questMarkerPlayer = false;       // [QuestMarkers] bPlayerMarker: the marker you set on the map, from the player, drawn as type 3
         bool        flatOnPanel = true;    // flat frames and menus go on a panel, not stretched over each eye
         float       panelWidth = 2.4f;     // its width, in metres

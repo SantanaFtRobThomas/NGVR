@@ -38,8 +38,9 @@ namespace ngvr::questmarkers
         std::mutex          g_mutex;
         std::vector<Marker> g_markers;
         std::vector<int>    g_types;
-        ID3D11Texture2D*    g_picture = nullptr;
-        bool                g_pictureFailed = false;
+        // The chevron, and bEnemyDiamond's diamond.
+        ID3D11Texture2D*    g_picture[2]{};
+        bool                g_pictureFailed[2]{};
 
         using ProjectFn = bool(RE::HUDMarkerData*, void*);
         REL::THook<ProjectFn>* g_hook = nullptr;
@@ -76,14 +77,16 @@ namespace ngvr::questmarkers
             return s.questMarkersHideGame ? false : onShow;
         }
 
-        // The marker's picture with its mips, each level drawn from Chevron at its own size, so it stays clean small. White: the HUD's colour
-        // comes as a tint.
-        ID3D11Texture2D* Picture(ID3D11DeviceContext* a_ctx)
+        // The marker's picture with its mips, each level drawn from Chevron (a_diamond: Diamond) at its own size, so it stays clean small.
+        // White: the colour comes as a tint.
+        ID3D11Texture2D* Picture(ID3D11DeviceContext* a_ctx, bool a_diamond)
         {
-            if (g_picture || g_pictureFailed) return g_picture;
+            auto*& picture = g_picture[a_diamond ? 1 : 0];
+            bool& failed = g_pictureFailed[a_diamond ? 1 : 0];
+            if (picture || failed) return picture;
             ID3D11Device* device = nullptr;
             a_ctx->GetDevice(&device);
-            if (!device) { g_pictureFailed = true; return nullptr; }
+            if (!device) { failed = true; return nullptr; }
             std::vector<std::vector<std::uint32_t>> levels;
             std::vector<D3D11_SUBRESOURCE_DATA> data;
             for (std::uint32_t size = kPictureSize; size >= 1; size /= 2) {
@@ -91,7 +94,8 @@ namespace ngvr::questmarkers
                 const float soft = 1.5f / static_cast<float>(size);
                 for (std::uint32_t y = 0; y < size; ++y)
                     for (std::uint32_t x = 0; x < size; ++x) {
-                        const float a = Chevron((static_cast<float>(x) + 0.5f) / static_cast<float>(size), (static_cast<float>(y) + 0.5f) / static_cast<float>(size), 0.14f, soft);
+                        const float u = (static_cast<float>(x) + 0.5f) / static_cast<float>(size), v = (static_cast<float>(y) + 0.5f) / static_cast<float>(size);
+                        const float a = a_diamond ? Diamond(u, v, 0.14f, soft) : Chevron(u, v, 0.14f, soft);
                         px[static_cast<std::size_t>(y) * size + x] = 0x00FFFFFFu | (static_cast<std::uint32_t>(std::lround(std::clamp(a, 0.0f, 1.0f) * 255.0f)) << 24);
                     }
                 if (size == 1) break;
@@ -105,9 +109,9 @@ namespace ngvr::questmarkers
             d.SampleDesc.Count = 1;
             d.Usage = D3D11_USAGE_IMMUTABLE;
             d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-            if (FAILED(device->CreateTexture2D(&d, data.data(), &g_picture))) { g_picture = nullptr; g_pictureFailed = true; REX::WARN("quest markers: can't make the marker's picture"); }
+            if (FAILED(device->CreateTexture2D(&d, data.data(), &picture))) { picture = nullptr; failed = true; REX::WARN("quest markers: can't make the marker's picture"); }
             device->Release();
-            return g_picture;
+            return picture;
         }
 
     }
@@ -191,13 +195,12 @@ namespace ngvr::questmarkers
             markers = g_markers;
         }
         if (markers.empty()) return;
-        auto* picture = Picture(a_ctx);
-        if (!picture) return;
         const auto& e = hs->Eye(a_eyeIndex);
         const math::Vec3 headPos{ a_frame.head.pos[0], a_frame.head.pos[1], a_frame.head.pos[2] };
         math::Mat3 headRot;
         for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) headRot.m[r][c] = a_frame.head.rot[r][c];
-        const float* tint = panel::HudShows();
+        const float* hudTint = panel::HudShows();
+        const float enemyTint[4]{ s.questMarkerEnemyColour[0], s.questMarkerEnemyColour[1], s.questMarkerEnemyColour[2], 1.0f };
         static std::size_t s_drawnWas = 99;
         std::size_t drawn = 0;
         for (const auto& marker : markers) {
@@ -209,6 +212,10 @@ namespace ngvr::questmarkers
             float clip[4][4];
             ui::PanelCorners(pose, corners);
             panel::EyeClip(corners, headPos, headRot, e, clip);
+            const bool enemy = EnemyType(marker.type);
+            auto* picture = Picture(a_ctx, enemy && s.questMarkerEnemyDiamond);
+            if (!picture) continue;
+            const float* tint = enemy && s.questMarkerEnemyColourSet ? enemyTint : hudTint;
             if (blit::DrawQuad(a_ctx, picture, a_eye, clip, true, false, nullptr, s.questMarkerAlpha, false, tint)) ++drawn;
         }
         if (a_eyeIndex == 0 && drawn != s_drawnWas) {

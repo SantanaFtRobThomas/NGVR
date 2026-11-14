@@ -71,6 +71,22 @@ namespace ngvr::questmarkers
         return std::min(outer, inner);
     }
 
+    // [QuestMarkers] bEnemyDiamond's picture, as Chevron: a hollow diamond, its bottom point where Chevron's is (0.5, 0.86) and its top at
+    // Chevron's top edge (v 0.18), as wide as it is tall. FO4VR hangs its own model (world_enemyMarker.nif) for these types.
+    inline float Diamond(float a_u, float a_v, float a_stroke = 0.14f, float a_soft = 0.02f)
+    {
+        constexpr float top = 0.18f, tip = 0.86f, half = (tip - top) * 0.5f, middle = (tip + top) * 0.5f;
+        const float inside = (half - std::abs(a_u - 0.5f) - std::abs(a_v - middle)) * 0.70710678f;   // > 0 inside, distance to the edge
+        if (a_soft <= 0) return inside >= 0 && inside <= a_stroke ? 1.0f : 0.0f;
+        const float outer = std::clamp(inside / a_soft + 0.5f, 0.0f, 1.0f);
+        const float inner = std::clamp((a_stroke - inside) / a_soft + 0.5f, 0.0f, 1.0f);
+        return std::min(outer, inner);
+    }
+
+    // The game's enemy marker types: 4 enemy, 6 targeted enemy, 10 recon-marked. FO4VR shows its enemy model for these three, its quest
+    // marker for the rest but the door (its marker pool's update, 0x140efd2c0 in 1.2.72: (type - 4) & ~6 is 0 and type isn't 8).
+    inline bool EnemyType(int a_type) { return a_type == 4 || a_type == 6 || a_type == 10; }
+
     // The marker types drawn, from a list such as "1,2,3" (the game's MarkerIconTypes: 1 quest, 2 quest door, 3 the player's own).
     inline std::vector<int> TypesOf(std::string_view a_list)
     {

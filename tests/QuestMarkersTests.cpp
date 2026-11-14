@@ -67,6 +67,16 @@ int main()
     CHECK(Chevron(0.05f, 0.5f) < 0.01f && Chevron(0.95f, 0.5f) < 0.01f);   // beside it
     CHECK(Near(Chevron(0.3f, 0.6f), Chevron(0.7f, 0.6f)));   // mirrored
 
+    // The enemy picture: the stroke at its four points' edges, hollow in the middle, its point where the chevron's is.
+    CHECK(Diamond(0.5f, 0.86f - 0.08f) > 0.99f);          // just above the bottom point
+    CHECK(Diamond(0.5f, 0.18f + 0.08f) > 0.99f);          // just below the top point
+    CHECK(Diamond(0.5f, 0.52f) < 0.01f);                  // the hollow
+    CHECK(Diamond(0.5f, 0.95f) < 0.01f && Diamond(0.5f, 0.10f) < 0.01f);   // past the points
+    CHECK(Diamond(0.5f - 0.34f + 0.08f, 0.52f) > 0.99f);  // the left point
+    CHECK(Diamond(0.10f, 0.25f) < 0.01f);                 // a corner of the picture
+    CHECK(Near(Diamond(0.3f, 0.6f), Diamond(0.7f, 0.6f)));   // mirrored
+    CHECK(EnemyType(4) && EnemyType(6) && EnemyType(10) && !EnemyType(1) && !EnemyType(8));
+
     // The type list.
     const auto types = TypesOf("1, 2,3");
     CHECK(types.size() == 3 && types[0] == 1 && types[1] == 2 && types[2] == 3);
