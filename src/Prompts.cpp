@@ -294,6 +294,52 @@ namespace ngvr::prompts
             return true;
         }
 
+        // [Prompts] sHiddenHints' Menu.path@Open entries: that element of Menu's movie hidden while the menu Open is open, and shown
+        // again once it closes (if it was hidden here). For VATS: ButtonBarMenu.ButtonBarHolder_mc@VATSMenu, the shared button bar's
+        // SELECT and CYCLE TARGET, which with the gun's pick and trigger say what VR's controls don't do (the play test, F10 1356).
+        std::set<std::string> g_whileHidden;
+        void HideWhileOpen(RE::UI* a_ui, const Settings& a_s)
+        {
+            if (a_s.hiddenHints.find('@') == std::string::npos && g_whileHidden.empty()) return;
+            std::string_view list = a_s.hiddenHints;
+            std::set<std::string> wanted;
+            while (!list.empty()) {
+                const auto end = list.find_first_of(", ");
+                const std::string item(list.substr(0, end));
+                list.remove_prefix(end == std::string_view::npos ? list.size() : end + 1);
+                const auto at = item.find('@'), dot = item.find('.');
+                if (at == std::string::npos || dot == std::string::npos || dot > at) continue;
+                const std::string open = item.substr(at + 1);
+                bool isOpen = false;
+                for (const auto& menu : a_ui->menuStack)
+                    if (menu && open == menu->menuName.c_str()) isOpen = true;
+                if (isOpen) wanted.insert(item);
+            }
+            for (const auto& menu : a_ui->menuStack) {
+                auto* movie = menu ? menu->uiMovie.get() : nullptr;
+                if (!movie) continue;
+                const std::string name = menu->menuName.c_str();
+                for (const auto& item : wanted)
+                    if (item.compare(0, name.size() + 1, name + '.') == 0) {
+                        GV element, visible;
+                        const std::string path = "root." + item.substr(name.size() + 1, item.find('@') - name.size() - 1);
+                        if (!movie->GetVariable(&element, path.c_str()) || !element.IsDisplayObject()) continue;
+                        if (element.GetMember("visible", &visible) && visible.IsBoolean() && visible.GetBoolean()) {
+                            element.SetMember("visible", GV(false));
+                            if (g_whileHidden.insert(item).second) REX::INFO("prompts: {} hidden while {} is open (sHiddenHints)", item.substr(0, item.find('@')), item.substr(item.find('@') + 1));
+                        }
+                    }
+                for (auto it = g_whileHidden.begin(); it != g_whileHidden.end();) {
+                    if (wanted.contains(*it) || it->compare(0, name.size() + 1, name + '.') != 0) { ++it; continue; }
+                    GV element;
+                    const std::string path = "root." + it->substr(name.size() + 1, it->find('@') - name.size() - 1);
+                    if (movie->GetVariable(&element, path.c_str()) && element.IsDisplayObject()) element.SetMember("visible", GV(true));
+                    REX::INFO("prompts: {} shown again (sHiddenHints)", it->substr(0, it->find('@')));
+                    it = g_whileHidden.erase(it);
+                }
+            }
+        }
+
         void FixMenu(GV& a_root, MenuHints& a_menu, const Settings& a_s, const std::string& a_menuName)
         {
             for (const auto& chain : a_menu.places) {
@@ -354,6 +400,7 @@ namespace ngvr::prompts
                 kept[name] = std::move(hints);
             }
             g_menus = std::move(kept);
+            HideWhileOpen(ui, s);
             const double ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
             if (!found.empty() && g_findLogs < 40) {
                 ++g_findLogs;
