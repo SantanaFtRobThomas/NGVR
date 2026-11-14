@@ -1933,6 +1933,8 @@ The way in: RB from a controller never opened the cross in the harness (qfw1 the
 
 The way out: the wheel's Cancel (qfc1) and right B (qfc2) send the page Cancel: the cross goes, the Pip-Boy stays on INV, and a second favouriting in the same visit works.
 
+The night play test's leftovers, 2026-11-15: barter opens with `showbartermenu` on a selected NPC (bar2, Sturges) and draws curved with the laser on it, but both lists looked empty with a non-vendor, so it's not judged. The gore stretch didn't show in gor3 either (out of VATS, `ngvr.prid actor` picked Codsworth, who was moved into the line of fire: a robot, no gore); it needs the user's F10 with `bWhereOnF10`'s lines. The container's item: still only `bShowInventory3D=0` to hide it.
+
 `fPanelCurve` beyond the Pip-Boy: the container menu works curved (ccv1 against ccv0: the laser's u 0.734 against 0.744 at the same aim; at 1 it spans about 92 degrees against 77 flat, so it reads bigger). The workshop row isn't on the panel (wcv3 against wcv2: the same), so the curve doesn't touch it.
 
 ### FallUI (not NGVR's; in the user's game since 2026-11-12)
