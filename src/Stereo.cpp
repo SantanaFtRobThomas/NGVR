@@ -3,6 +3,7 @@
 #include <map>
 #include <set>
 #include <unordered_map>
+#include "RE/I/ImageSpaceEffectScalableAmbientObscuranceCS.h"
 #include "RE/I/ImageSpaceManager.h"
 #include "Stereo.h"
 #include "Dlss.h"
@@ -3504,12 +3505,45 @@ namespace ngvr
             }
             return g_dxvkExt != nullptr;
         }
+        // [Stereo] bBorrowAoDepth. The game's AO (ImageSpaceEffectScalableAmbientObscuranceCS) is compute passes from the main depth, which
+        // the depth bounds test can't mask: in the right eye they read the near plane at every borrowed pixel, and the pixels it drew
+        // itself beside them came out darkened, with a line along the first person's zone's straight top and bottom (batch-298: abr1's right
+        // eye, one-row steps of 0.075 and 0.12 in the AO's share; none past 0.01 without borrowing). Its Render, vtable slot 1 (0x14220d540
+        // in 1.11.240), gets the borrowed depth in place of the near plane while it runs.
+        using SaoRenderFn = void (*)(void*, void*, void*);
+        SaoRenderFn g_saoRenderOld = nullptr;
+        void HookedSaoRender(void* a_self, void* a_2, void* a_3)
+        {
+            const bool fill = GetSettings().borrowAoDepth && g_stereoFrame && g_eyeIndex == 1;
+            const bool bounds = g_boundsOn;
+            if (fill) DepthBounds(false);
+            const bool filled = fill && borrow::AoDepth(g_context, MainDepthTexture(), true);
+            g_saoRenderOld(a_self, a_2, a_3);
+            if (filled) {
+                borrow::AoDepth(g_context, MainDepthTexture(), false);
+                static bool s_logged = false;
+                if (!s_logged) { s_logged = true; REX::INFO("borrow: the right eye's AO reads the borrowed depth ([Stereo] bBorrowAoDepth)"); }
+            }
+            if (fill) DepthBounds(bounds);
+        }
+        void InstallBorrowAoDepth()
+        {
+            if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) { REX::WARN("borrow: bBorrowAoDepth is only for 1.11.240"); return; }
+            auto** slot = reinterpret_cast<void**>(REL::Relocation<std::uintptr_t>{ RE::ImageSpaceEffectScalableAmbientObscuranceCS::VTABLE[0] }.address()) + 1;
+            std::uint32_t oldProtect = 0;
+            if (!REX::W32::VirtualProtect(slot, sizeof(void*), 0x04 /*PAGE_READWRITE*/, &oldProtect)) { REX::ERROR("borrow: can't hook the AO's Render"); return; }
+            g_saoRenderOld = reinterpret_cast<SaoRenderFn>(*slot);
+            *slot = reinterpret_cast<void*>(&HookedSaoRender);
+            REX::W32::VirtualProtect(slot, sizeof(void*), oldProtect, &oldProtect);
+            REX::INFO("borrow: the AO's Render hooked at {:p} (it was {:p}), for bBorrowAoDepth", static_cast<void*>(slot), reinterpret_cast<void*>(g_saoRenderOld));
+        }
         // [Stereo] bBorrowRightEye.
         void InstallBorrow()
         {
             if (!borrow::Init(g_device) || !HookClearDsv()) return;
             const bool bounds = FindDepthBounds();
             g_borrowReady = true;
+            InstallBorrowAoDepth();   // read per frame, so the hook is in whenever borrowing is
             REX::INFO("borrow: on{}; DXVK's extension context {}", GetSettings().borrowAlternate ? ", in odd GPU timer windows" : "",
                 bounds ? "found: the full-screen passes skip borrowed pixels" : "NOT found: without the depth bounds test the lights and the other full-screen passes still run on borrowed pixels");
         }

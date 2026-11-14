@@ -178,6 +178,20 @@ float4 PSComposeHighlight(float4 pos : SV_Position) : SV_Target
     return leftHighlight.SampleLevel(nearest, Uv(l), 0);
 }
 
+// [Stereo] bBorrowAoDepth: the depth borrowed at each borrowed pixel into the right eye's depth, for the game's AO pass, and the near plane back
+// after it, as PSMask left it.
+float PSAoFill(float4 pos : SV_Position) : SV_Depth
+{
+    float d = borrowedIn.Load(int3(pos.xy, 0));
+    if (d > 1.5) discard;
+    return d;
+}
+float PSAoUnfill(float4 pos : SV_Position) : SV_Depth
+{
+    if (borrowedIn.Load(int3(pos.xy, 0)) > 1.5) discard;
+    return 0;
+}
+
 float4 PSTint(float4 pos : SV_Position) : SV_Target
 {
     if (borrowedIn.Load(int3(pos.xy, 0)) > 1.5) discard;
@@ -208,6 +222,8 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         ID3D11PixelShader*       g_psMask = nullptr;
         ID3D11PixelShader*       g_psTint = nullptr;
         ID3D11PixelShader*       g_psCompose = nullptr;
+        ID3D11PixelShader*       g_psAoFill = nullptr;     // [Stereo] bBorrowAoDepth
+        ID3D11PixelShader*       g_psAoUnfill = nullptr;
         ID3D11PixelShader*       g_psHighlight = nullptr;
         ID3D11SamplerState*      g_samplers[2]{};   // linear and point, clamped
         ID3D11Buffer*            g_cb = nullptr;
@@ -497,15 +513,19 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         auto* tint = Compile(compile, "PSTint", "ps_5_0");
         auto* compose = Compile(compile, "PSCompose", "ps_5_0");
         auto* highlight = Compile(compile, "PSComposeHighlight", "ps_5_0");
-        bool ok = splat && zone && vs && mask && tint && compose && highlight;
+        auto* aoFill = Compile(compile, "PSAoFill", "ps_5_0");
+        auto* aoUnfill = Compile(compile, "PSAoUnfill", "ps_5_0");
+        bool ok = splat && zone && vs && mask && tint && compose && highlight && aoFill && aoUnfill;
         ok = ok && SUCCEEDED(a_device->CreateComputeShader(splat->GetBufferPointer(), splat->GetBufferSize(), nullptr, &g_csSplat)) &&
              SUCCEEDED(a_device->CreateComputeShader(zone->GetBufferPointer(), zone->GetBufferSize(), nullptr, &g_csZone)) &&
              SUCCEEDED(a_device->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, &g_vs)) &&
              SUCCEEDED(a_device->CreatePixelShader(mask->GetBufferPointer(), mask->GetBufferSize(), nullptr, &g_psMask)) &&
              SUCCEEDED(a_device->CreatePixelShader(tint->GetBufferPointer(), tint->GetBufferSize(), nullptr, &g_psTint)) &&
              SUCCEEDED(a_device->CreatePixelShader(compose->GetBufferPointer(), compose->GetBufferSize(), nullptr, &g_psCompose)) &&
-             SUCCEEDED(a_device->CreatePixelShader(highlight->GetBufferPointer(), highlight->GetBufferSize(), nullptr, &g_psHighlight));
-        for (auto* b : { splat, zone, vs, mask, tint, compose, highlight }) if (b) b->Release();
+             SUCCEEDED(a_device->CreatePixelShader(highlight->GetBufferPointer(), highlight->GetBufferSize(), nullptr, &g_psHighlight)) &&
+             SUCCEEDED(a_device->CreatePixelShader(aoFill->GetBufferPointer(), aoFill->GetBufferSize(), nullptr, &g_psAoFill)) &&
+             SUCCEEDED(a_device->CreatePixelShader(aoUnfill->GetBufferPointer(), aoUnfill->GetBufferSize(), nullptr, &g_psAoUnfill));
+        for (auto* b : { splat, zone, vs, mask, tint, compose, highlight, aoFill, aoUnfill }) if (b) b->Release();
         D3D11_SAMPLER_DESC sd{};
         sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
         sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
@@ -749,6 +769,32 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
             a_ctx->OMSetBlendState(g_blendTint, factor, 0xffffffff);
             a_ctx->Draw(3, 0);
         }
+    }
+
+    bool AoDepth(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_depth, bool a_fill)
+    {
+        if (!g_maskedThisEye || !a_ctx || !a_depth || !g_psAoFill || !g_psAoUnfill) return false;
+        D3D11_TEXTURE2D_DESC d{};
+        a_depth->GetDesc(&d);
+        if (d.Width != g_w || d.Height != g_h || !ViewOf(a_depth, g_depthView, true)) return false;
+        // Binding the depth to write nulls any compute view of it the game has bound, and the game caches its binds: they go back after.
+        ID3D11ShaderResourceView* csViews[D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT]{};
+        a_ctx->CSGetShaderResources(0, D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT, csViews);
+        {
+            SavedDraw saved(a_ctx);
+            FullScreen(a_ctx);
+            a_ctx->OMSetRenderTargets(0, nullptr, g_depthView.dsv);
+            ID3D11ShaderResourceView* views[4]{ nullptr, nullptr, nullptr, g_borrowedSrv };
+            a_ctx->PSSetShaderResources(0, 4, views);
+            a_ctx->PSSetShader(a_fill ? g_psAoFill : g_psAoUnfill, nullptr, 0);
+            a_ctx->OMSetDepthStencilState(g_depthWrite, 0);
+            const float factor[4]{};
+            a_ctx->OMSetBlendState(g_blendOff, factor, 0xffffffff);
+            a_ctx->Draw(3, 0);
+        }
+        a_ctx->CSSetShaderResources(0, D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT, csViews);
+        for (auto* v : csViews) if (v) v->Release();
+        return true;
     }
 
     ID3D11Texture2D* BorrowedDepth() { return g_borrowed; }

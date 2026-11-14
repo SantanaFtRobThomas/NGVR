@@ -142,6 +142,7 @@ namespace ngvr
             s.sunShadowsOnce = r.getBool("Stereo", "bSunShadowsOnce", s.sunShadowsOnce);
             s.rightEyeLights = r.getBool("Stereo", "bRightEyeLights", s.rightEyeLights);
             s.borrowRightEye = r.getBool("Stereo", "bBorrowRightEye", s.borrowRightEye);
+            s.borrowAoDepth = r.getBool("Stereo", "bBorrowAoDepth", s.borrowAoDepth);
             s.borrowColourTarget = r.getInt("Stereo", "iBorrowColourTarget", s.borrowColourTarget);
             s.borrowFirstPersonDepth = std::clamp(r.getFloat("Stereo", "fBorrowFirstPersonDepth", s.borrowFirstPersonDepth), 0.0f, 0.5f);
             s.borrowFirstPersonNear = std::clamp(r.getFloat("Stereo", "fBorrowFirstPersonNear", s.borrowFirstPersonNear), 0.02f, 10.0f);

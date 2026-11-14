@@ -78,6 +78,7 @@ namespace ngvr
         bool        perEyeTemporal = true; // [Stereo] each eye's motion vectors compare with its own last frame, not the other eye's
         bool        firstPersonHistory = false; // [Stereo] the first person's previousWorld is where each eye last drew it, not where NGVR's updates left it
         bool        borrowRightEye = false; // [Stereo] the right eye takes from the left eye the pixels the left eye saw, and draws only the rest
+        bool        borrowAoDepth = false;  // [Stereo] with borrowing, the right eye's AO reads the borrowed depth, not the near plane
         int         borrowColourTarget = 4; // [Stereo] the render target slot holding the lit world before image-space (1.11.240: 4)
         float       borrowFirstPersonDepth = 0.01f;   // [Stereo] depth under this is the first person, which the right eye always draws for itself
         float       borrowFirstPersonNear = 0.1f;     // [Stereo] metres: the nearest the first person comes to the eyes
