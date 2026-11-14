@@ -206,7 +206,7 @@ namespace ngvr::palette
             const ImU32 fill = i == flash || i == over ? look.fillHover : on ? look.fillOn : look.fill;
             dl->AddRectFilled(lo, hi, fill, round);
             dl->AddRect(lo, hi, on ? look.edgeOn : look.edge, round, 0, on ? 3.0f : 1.5f);
-            const ImU32 text = idle ? look.textDim & 0x80FFFFFFu : on ? look.text : look.textDim;
+            const ImU32 text = idle ? look.textDim & 0x80FFFFFFu : (i == flash || i == over) && s.quickHudStyle ? look.textHover : on ? look.text : look.textDim;
             quick::DrawLabel(dl, (lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f, (hi.x - lo.x) * 0.9f, size, name ? name->label : key, text);
         }
         return { a_x, a_y, w, h };

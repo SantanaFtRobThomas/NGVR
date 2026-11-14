@@ -7,6 +7,7 @@
 #include "Quick.h"
 #include "Config.h"
 #include "Menu.h"
+#include "Panel.h"
 #include "QuickLogic.h"
 #include "Workshop.h"
 
@@ -760,6 +761,8 @@ namespace ngvr::quick
             out.close = true;
         };
 
+        const Colours look = Look();
+        const bool hud = GetSettings().quickHudStyle;   // its pick has black words; NGVR's green keeps its own
         Hit hit;
         if (a_at) hit = HitWheel(a_at->first - 0.5f, a_at->second - 0.5f, sections, slots);
 
@@ -768,9 +771,9 @@ namespace ngvr::quick
         const float size = ImGui::GetFontSize();
 
         // Cancel in the middle.
-        dl->AddCircleFilled(c, kCancel * a_side, hit.cancel ? kCancelHover : kCancelFill, 48);
-        dl->AddCircle(c, kCancel * a_side, kEdge, 48, 2);
-        Label(dl, c, kCancel * a_side * 1.6f, size, "Cancel", kText);
+        dl->AddCircleFilled(c, kCancel * a_side, hit.cancel ? look.cancelHover : look.cancelFill, 48);
+        dl->AddCircle(c, kCancel * a_side, look.edge, 48, 2);
+        Label(dl, c, kCancel * a_side * 1.6f, size, "Cancel", hit.cancel && hud ? look.textHover : look.text);
         out.places.push_back({ "Cancel", PlaceAt({}) });
         if (hit.cancel) out.hovered = "Cancel";
 
@@ -778,12 +781,12 @@ namespace ngvr::quick
         const float sectionMiddle = (kSectionsInner + kSectionsOuter) / 2;
         for (int i = 0; i < sections; ++i) {
             const bool on = i == active, over = hit.section == i;
-            Sector(dl, c, a_side, kSectionsInner, kSectionsOuter, i, sections, over ? kFillHover : on ? kFillOn : kFill, on ? kEdgeOn : kEdge, on ? 3.0f : 1.5f);
+            Sector(dl, c, a_side, kSectionsInner, kSectionsOuter, i, sections, over ? look.fillHover : on ? look.fillOn : look.fill, on ? look.edgeOn : look.edge, on ? 3.0f : 1.5f);
             std::string name = order[i];
             for (const auto& s : shown) if (s.id == order[i]) name = s.name;
             const auto m = SectorMiddle(i, sections, sectionMiddle);
             const float arc = 2 * math::kPi * sectionMiddle * a_side / static_cast<float>(sections);
-            Label(dl, ImVec2(c.x + m.x * a_side, c.y + m.y * a_side), std::min(arc * 0.85f, (kSectionsOuter - kSectionsInner) * a_side * 1.9f), size * 0.8f, name, on ? kText : kTextDim);
+            Label(dl, ImVec2(c.x + m.x * a_side, c.y + m.y * a_side), std::min(arc * 0.85f, (kSectionsOuter - kSectionsInner) * a_side * 1.9f), size * 0.8f, name, over && hud ? look.textHover : on ? look.text : look.textDim);
             out.places.push_back({ name, PlaceAt(m) });
             if (over) out.hovered = name;
         }
@@ -796,10 +799,10 @@ namespace ngvr::quick
             const bool more = page.more && k == slots - 1;
             const bool empty = fixed && k < page.count && !current->items[k].form;   // a fixed slot with nothing in it
             if (empty) {
-                Sector(dl, c, a_side, kItemsInner, kItemsOuter, k, slots, kFill, kEdge, 1.0f);
+                Sector(dl, c, a_side, kItemsInner, kItemsOuter, k, slots, hit.slot == k && hud ? look.fillHover : look.fill, look.edge, 1.0f);
                 const auto m = SectorMiddle(k, slots, itemMiddle);
                 Label(dl, ImVec2(c.x + m.x * a_side, c.y + m.y * a_side), std::min(itemArc * 0.82f, (kItemsOuter - kItemsInner) * a_side * 2.2f), size * 0.6f,
-                      FavouriteName(std::atoi(current->items[k].key.c_str())), kTextDim);
+                      FavouriteName(std::atoi(current->items[k].key.c_str())), hit.slot == k && hud ? look.textHover : look.textDim);
                 out.places.push_back({ FavouriteName(std::atoi(current->items[k].key.c_str())), PlaceAt(m) });
                 out.places.push_back({ "slot " + std::to_string(k + 1), PlaceAt(m) });   // for tests
                 if (hit.slot == k && a_click) {
@@ -811,26 +814,26 @@ namespace ngvr::quick
             const bool real = more || k < page.count;
             const Item* item = real && !more ? &current->items[page.first + k] : nullptr;
             const bool over = hit.slot == k && real;
-            Sector(dl, c, a_side, kItemsInner, kItemsOuter, k, slots, over ? kFillHover : item && item->active ? kFillOn : kFill, item && item->active ? kEdgeOn : kEdge, item && item->active ? 3.0f : 1.5f);
+            Sector(dl, c, a_side, kItemsInner, kItemsOuter, k, slots, over ? look.fillHover : item && item->active ? look.fillOn : look.fill, item && item->active ? look.edgeOn : look.edge, item && item->active ? 3.0f : 1.5f);
             const auto m = SectorMiddle(k, slots, itemMiddle);
             const ImVec2 at{ c.x + m.x * a_side, c.y + m.y * a_side };
             const float width = std::min(itemArc * 0.82f, (kItemsOuter - kItemsInner) * a_side * 2.2f);
             if (!real) {
-                if (k == 0) Label(dl, at, width, size * 0.8f, !current ? "Reading..." : "Nothing", kTextDim);
+                if (k == 0) Label(dl, at, width, size * 0.8f, !current ? "Reading..." : "Nothing", look.textDim);
                 continue;
             }
             std::string label;
             if (more) {
                 label = "More";
-                Label(dl, at, width, size, "More", kText);
-                Label(dl, ImVec2(at.x, at.y + size * 0.9f), width, size * 0.6f, std::to_string((((g_page % PageCount(total)) + PageCount(total)) % PageCount(total)) + 1) + " of " + std::to_string(PageCount(total)), kTextDim);
+                Label(dl, at, width, size, "More", over && hud ? look.textHover : look.text);
+                Label(dl, ImVec2(at.x, at.y + size * 0.9f), width, size * 0.6f, std::to_string((((g_page % PageCount(total)) + PageCount(total)) % PageCount(total)) + 1) + " of " + std::to_string(PageCount(total)), over && hud ? look.textHover : look.textDim);
             } else {
                 label = item->name;
                 if (const int n = ++seen[label]; n > 1) label += " #" + std::to_string(n);   // two alike: the second's label has its number
-                Label(dl, ImVec2(at.x, at.y - (item->count > 1 || !item->detail.empty() ? size * 0.3f : 0)), width, size * 0.85f, item->name, item->tint ? item->tint : item->active ? kText : kTextDim);
+                Label(dl, ImVec2(at.x, at.y - (item->count > 1 || !item->detail.empty() ? size * 0.3f : 0)), width, size * 0.85f, item->name, over && hud ? look.textHover : item->tint ? item->tint : item->active ? look.text : look.textDim);
                 std::string under = item->detail;
                 if (item->count > 1) under = (under.empty() ? "" : under + "  ") + "x " + std::to_string(item->count);
-                if (!under.empty()) Label(dl, ImVec2(at.x, at.y + size * 0.6f), width, size * 0.6f, under, kTextDim);
+                if (!under.empty()) Label(dl, ImVec2(at.x, at.y + size * 0.6f), width, size * 0.6f, under, over && hud ? look.textHover : look.textDim);
             }
             out.places.push_back({ label, PlaceAt(m) });
             out.places.push_back({ "slot " + std::to_string(k + 1), PlaceAt(m) });   // for tests, whatever's in it: names change with a weapon's mods
@@ -917,7 +920,23 @@ namespace ngvr::quick
         Label(a_dl, ImVec2(a_x, a_y), a_width, a_size, a_text, a_colour);
     }
 
-    Colours Look() { return { kFill, kFillHover, kFillOn, kEdge, kEdgeOn, kText, kTextDim }; }
+    Colours Look()
+    {
+        const auto& s = GetSettings();
+        if (!s.quickHudStyle) return { kFill, kFillHover, kFillOn, kEdge, kEdgeOn, kText, kTextDim, kText, kCancelFill, kCancelHover };
+        // As the game's menus: a list's lines and words in the HUD's colour on dark glass, its pick a bar of that colour, black words on it.
+        const float* hud = panel::HudShows();
+        const auto in = [&](float a_alpha) {
+            const auto byte = [](float v) { return static_cast<int>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
+            return IM_COL32(byte(hud[0]), byte(hud[1]), byte(hud[2]), byte(a_alpha));
+        };
+        const int glass = static_cast<int>(s.quickHudBackground * 255.0f + 0.5f);
+        const ImU32 black = IM_COL32(0, 0, 0, glass);
+        // What's on (the section shown, the thing in use): the glass tinted with a quarter of the colour, as dark, so its words read.
+        const auto quarter = [&](int i) { return static_cast<int>(std::clamp(hud[i], 0.0f, 1.0f) * 0.25f * 255.0f + 0.5f); };
+        const ImU32 tint = IM_COL32(quarter(0), quarter(1), quarter(2), glass);
+        return { black, in(0.9f), tint, in(0.7f), in(1.0f), in(1.0f), in(0.65f), IM_COL32(0, 0, 0, 255), black, in(0.9f) };
+    }
 
     bool SwitchOn(std::string_view a_key)
     {

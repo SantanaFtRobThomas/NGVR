@@ -893,6 +893,8 @@ namespace ngvr
         float       quickWidth = 0.5f;     // metres
         bool        quickCloseOnSelect = false;
         bool        quickFavouriteWheel = false;   // [Quick] bFavouriteWheel: the Pip-Boy's favouriting on the wheel, not its cross
+        bool        quickHudStyle = false;         // [Quick] bHudStyle: the game's look, in the HUD's colour on black
+        float       quickHudBackground = 0.65f;    // [Quick] fHudStyleBackground: that black's opacity
         std::string quickFont;            // [Quick] sFont: one of the game's UI fonts for the wheel; empty: the menu's. Read at the start
         bool        quickLog = false;
         // [Input]

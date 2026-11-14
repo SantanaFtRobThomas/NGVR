@@ -1169,6 +1169,8 @@ namespace ngvr
             s.quickWidth = std::clamp(r.getFloat("Quick", "fWidth", s.quickWidth), 0.1f, 2.0f);
             s.quickCloseOnSelect = r.getBool("Quick", "bCloseOnSelect", s.quickCloseOnSelect);
             s.quickFavouriteWheel = r.getBool("Quick", "bFavouriteWheel", s.quickFavouriteWheel);
+            s.quickHudStyle = r.getBool("Quick", "bHudStyle", s.quickHudStyle);
+            s.quickHudBackground = std::clamp(r.getFloat("Quick", "fHudStyleBackground", s.quickHudBackground), 0.0f, 1.0f);
             s.quickLog = r.getBool("Quick", "bLog", s.quickLog);
             s.quickFont = r.getString("Quick", "sFont", s.quickFont);
             s.worldMenus = r.getString("UI", "sWorldMenus", s.worldMenus);
