@@ -797,6 +797,16 @@ namespace ngvr::vats
 
     bool MenuUp() { return g_menuUp.load(); }
 
+    bool TargetHead(math::Vec3& a_head)
+    {
+        const auto& s = GetSettings();
+        if (!s.vatsFloatChance || !g_menuUp.load()) return false;
+        std::scoped_lock l(g_floatMutex);
+        if (!g_floatOk) return false;
+        a_head = g_floatHead;
+        return true;
+    }
+
     bool FloatAnchor(math::Vec3& a_at, math::Vec3& a_head)
     {
         const auto& s = GetSettings();

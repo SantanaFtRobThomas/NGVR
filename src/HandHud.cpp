@@ -251,6 +251,160 @@ namespace ngvr::handhud
                 if (MenuOpen(name)) return true;
             return false;
         }
+        // ---- sOn=enemy: the HUD's enemy bar hung above that enemy, as FO4VR's world_enemyBar ----
+        // FO4VR's WSEnemyHealthModel (0x140c814e0 in its exe) places it each frame at the actor its HUDEnemyHealthDisplayEvent names, or
+        // VATS's target while VATS is up: that actor's Head1 node, else its place raised by its height, then 45 units up, facing the
+        // headset, sized 0.6 plus 0.003 a unit past 40. The flat game's event carries a name and no actor, so the actor is the one of
+        // that name: of the actors near (the high process list) with that name, the one nearest where you look, kept
+        // while it stays within 5 degrees of the best. In VATS, VATS's target ([VATS] bFloatChance's place), raised over its box.
+        std::mutex    g_enemyMutex;
+        std::string   g_enemyName;                // UI thread writes: the bar's name text, empty when there's none
+        math::Vec3    g_enemyHead;                // main thread writes: the enemy's head in the world
+        bool          g_enemyOk = false;
+        bool          g_enemyInVats = false;
+        std::uint32_t g_enemyId = 0;
+
+        // The game's own HUDEnemyHealthDisplayEvent, read here as FallUI's HUDMenu.swf leaves the bar's text a space (ebr5). Its value, as
+        // the flat game's sender (ID 2221048) builds it: the name (as written: Raider), two floats and three flags; the optional's flag at
+        // 0x18. The source is the singleton at ID 4802021, its BSTEventSource at +0x10 (its notify, ID 2220923, calls that), made by the
+        // HUD's enemy meter as it starts.
+        struct EnemyHealthValue
+        {
+            RE::BSFixedString name;      // 00
+            float             first;     // 08
+            float             second;    // 0C
+            std::uint8_t      flags[3];  // 10
+        };
+        struct EnemyHealthEvent
+        {
+            EnemyHealthValue value;     // 00
+            bool             has;       // 18
+        };
+        static_assert(offsetof(EnemyHealthEvent, has) == 0x18);
+        std::string g_eventName;        // the game's thread writes: the event's name while it has one
+
+        class EnemyHealthSink final : public RE::BSTEventSink<EnemyHealthEvent>
+        {
+        public:
+            RE::BSEventNotifyControl ProcessEvent(const EnemyHealthEvent& a_event, RE::BSTEventSource<EnemyHealthEvent>*) override
+            {
+                std::string name = a_event.has && a_event.value.name.c_str() ? a_event.value.name.c_str() : "";
+                {
+                    std::scoped_lock l(g_enemyMutex);
+                    if (g_eventName == name) return RE::BSEventNotifyControl::kContinue;
+                    g_eventName = name;
+                }
+                if (GetSettings().handHudLog) REX::INFO("hand HUD: the game's enemy bar event: '{}' ({:.2f} {:.2f})", name, a_event.has ? a_event.value.first : 0.0f, a_event.has ? a_event.value.second : 0.0f);
+                return RE::BSEventNotifyControl::kContinue;
+            }
+        };
+
+        // Main thread: once the game has made the event's source.
+        void ListenForEnemy()
+        {
+            static bool s_done = false;
+            if (s_done) return;
+            const auto source = *reinterpret_cast<std::uintptr_t*>(REL::ID{ 4802021 }.address());
+            if (!source) return;
+            static EnemyHealthSink s_sink;
+            reinterpret_cast<RE::BSTEventSource<EnemyHealthEvent>*>(source + 0x10)->RegisterSink(&s_sink);
+            s_done = true;
+            REX::INFO("hand HUD: listening to the game's enemy bar event (its source at {:#x})", source);
+        }
+
+        bool AnyEnemyPiece()
+        {
+            return std::ranges::any_of(GetSettings().hudPieces, [](const auto& a_piece) { return a_piece.on == "enemy"; });
+        }
+
+        // An actor's head: its Head1 body part's node, else the top of its 3D's bound (no more than 64 units over its middle), else its place.
+        math::Vec3 HeadOf(RE::Actor* a_actor)
+        {
+            auto* const root = a_actor->Get3D();
+            auto* const parts = a_actor->GetBodyPartData();
+            auto* const part = parts ? parts->partArray[RE::BGSBodyPartData::Head1] : nullptr;
+            const RE::NiAVObject* node = root && part && !part->nodeName.empty() ? root->GetObjectByName(part->nodeName) : nullptr;
+            if (node) return { node->world.translate.x, node->world.translate.y, node->world.translate.z };
+            if (root) return { root->worldBound.center.x, root->worldBound.center.y, root->worldBound.center.z + std::min(root->worldBound.fRadius, 64.0f) };
+            return { a_actor->data.location.x, a_actor->data.location.y, a_actor->data.location.z };
+        }
+
+        // Main thread, each frame while an enemy piece is in sPieces.
+        void FindEnemy()
+        {
+            const auto& s = GetSettings();
+            math::Vec3 head;
+            ListenForEnemy();
+            if (vats::MenuUp() && vats::TargetHead(head)) {
+                std::scoped_lock l(g_enemyMutex);
+                g_enemyHead = head;
+                g_enemyOk = true;
+                g_enemyInVats = true;
+                return;
+            }
+            std::string name;
+            {
+                std::scoped_lock l(g_enemyMutex);
+                // The event's name first; the bar's text where there's none (a HUD that writes it, as the game's own).
+                name = !g_eventName.empty() ? g_eventName : g_enemyName;
+                if (name.find_first_not_of(' ') == std::string::npos) name.clear();
+                g_enemyInVats = false;
+            }
+            hands::Xform eyes;
+            auto* const lists = RE::ProcessLists::GetSingleton();
+            auto* const me = RE::PlayerCharacter::GetSingleton();
+            std::uint32_t bestId = 0, keptId = 0;
+            math::Vec3 bestHead, keptHead;
+            float best = 1e9f, kept = 1e9f;
+            if (!name.empty() && lists && me && hands::WorldHead(eyes)) {
+                const math::Vec3 ahead = math::Scale(math::Column(eyes.r, 2), -1);
+                std::uint32_t lastId;
+                {
+                    std::scoped_lock l(g_enemyMutex);
+                    lastId = g_enemyId;
+                }
+                for (const auto& h : lists->highActorHandles) {
+                    auto a = h.get();
+                    if (!a || a.get() == me) continue;
+                    // The HUD shows the name in capitals (RAIDER), the actor has it as written (Raider).
+                    const char* full = a->GetDisplayFullName();
+                    if (!full || !std::ranges::equal(name, std::string_view(full), [](char x, char y) { return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y)); })) continue;
+                    const math::Vec3 at = HeadOf(a.get());
+                    const math::Vec3 to = math::Sub(at, eyes.t);
+                    const float len = math::Length(to);
+                    if (!(len > 1)) continue;
+                    const float deg = std::acos(std::clamp(math::Dot(to, ahead) / len, -1.0f, 1.0f)) * 57.29578f;
+                    if (deg < best) { best = deg; bestId = a->GetFormID(); bestHead = at; }
+                    if (a->GetFormID() == lastId) { kept = deg; keptId = lastId; keptHead = at; }
+                }
+            }
+            if (keptId && kept <= best + 5.0f) { bestId = keptId; bestHead = keptHead; }
+            static std::uint32_t s_saidId = 0xFFFFFFFF;
+            static std::string s_saidName;
+            if (bestId != s_saidId || name != s_saidName) {
+                s_saidId = bestId;
+                s_saidName = name;
+                if (bestId) REX::INFO("hand HUD: the enemy bar's '{}' is {:08X}, its head at ({:.0f} {:.0f} {:.0f}), {:.1f} degrees from where you look", name, bestId, bestHead.x, bestHead.y, bestHead.z, best);
+                else if (!name.empty()) REX::INFO("hand HUD: no actor near is named '{}', the enemy bar's", name);
+            }
+            std::scoped_lock l(g_enemyMutex);
+            g_enemyId = bestId;
+            g_enemyOk = bestId != 0;
+            g_enemyHead = bestHead;
+            (void)s;
+        }
+
+        bool EnemyAnchor(math::Vec3& a_at, math::Vec3& a_head, bool& a_inVats)
+        {
+            const auto& s = GetSettings();
+            std::scoped_lock l(g_enemyMutex);
+            if (!g_enemyOk) return false;
+            a_head = g_enemyHead;
+            a_at = { g_enemyHead.x, g_enemyHead.y, g_enemyHead.z + s.handHudEnemyUp };
+            a_inVats = g_enemyInVats;
+            return true;
+        }
+
         std::vector<char> g_pieceHideWas;         // UI thread: PieceHideWith of each piece at the last reading
         std::vector<char> PieceHides()
         {
@@ -397,6 +551,14 @@ namespace ngvr::handhud
             const auto& s = GetSettings();
             Movies movies;
             auto* hud = movies.Of("HUDMenu").movie;
+            if (AnyEnemyPiece()) {
+                GV field, text;
+                std::string now;
+                if (hud && hud->GetVariable(&field, ("root." + s.handHudEnemyName).c_str()) && field.IsObject() && field.GetMember("text", &text) && text.IsString())
+                    now = text.GetString();
+                std::scoped_lock l(g_enemyMutex);
+                g_enemyName = now;
+            }
             // The game fills HP's bar at the first change in health, as it fades in, so it's empty on a hand until then.
             if (hud && s.handHudFillHealth) {
                 GV bar, percent;
@@ -602,6 +764,7 @@ namespace ngvr::handhud
         const auto& s = GetSettings();
         if (!s.handHudEnabled || s.hudPieces.empty()) return;
         const auto now = std::chrono::steady_clock::now();
+        if (AnyEnemyPiece()) FindEnemy();
         if (g_asked.exchange(true)) return;
         auto* task = F4SE::GetTaskInterface();
         if (!task) { g_asked = false; return; }
@@ -750,6 +913,24 @@ namespace ngvr::handhud
                         REX::INFO("hand HUD: {} hangs {:.2f} m from the eyes, the head {:.0f} units away: size x{:.2f}, {:.3f} m across ({:.0f} stage units)", piece.name,
                             math::Length(math::Sub(framePos, headPos)), units, grow, (piece.width > 0 ? piece.width : state.stage.w * (piece.metresPerUnit > 0 ? piece.metresPerUnit : s.handHudUnit)) * grow,
                             state.stage.w);
+                    }
+                }
+            } else if (piece.on == "enemy") {
+                // Above the enemy the HUD's bar is for, facing you, larger the further it is, as FO4VR's world_enemyBar. In VATS, over VATS's box.
+                math::Vec3 at, head, headTrack;
+                bool inVats = false;
+                there = EnemyAnchor(at, head, inVats) && hands::TrackFromWorld(at, framePos) && hands::TrackFromWorld(head, headTrack);
+                if (there) {
+                    frameRot = FacingFrom(framePos, headPos, true);
+                    const float units = math::Length(math::Sub(headTrack, headPos)) * math::kUnitsPerMetre * s.worldScale;
+                    grow = s.handHudEnemyScale + std::max(0.0f, units - s.handHudEnemyScaleFrom) * s.handHudEnemyScalePerUnit;
+                    if (inVats) framePos = math::Add(framePos, math::Scale(math::Column(frameRot, 1), s.handHudEnemyAboveVats * grow));
+                    static std::chrono::steady_clock::time_point s_said{};
+                    if (s.handHudLog && a_eyeIndex == 0 && now - s_said > std::chrono::seconds(1)) {
+                        s_said = now;
+                        REX::INFO("hand HUD: {} hangs {:.2f} m from the eyes, the head {:.0f} units away{}: size x{:.2f}, {:.3f} m across", piece.name,
+                            math::Length(math::Sub(framePos, headPos)), units, inVats ? " (VATS's target, over its box)" : "", grow,
+                            (piece.width > 0 ? piece.width : state.stage.w * (piece.metresPerUnit > 0 ? piece.metresPerUnit : s.handHudUnit)) * grow);
                     }
                 }
             } else if (piece.on == "target") {

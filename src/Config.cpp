@@ -799,7 +799,16 @@ namespace ngvr
                 { "WorkshopHints", "ButtonBarHolder_mc", "right", "0,0.059,0.129,-70,0,0", 0.00025f, "", 0, "ButtonBarMenu", "WorkshopMenu" },
                 // [VATS] bFloatChance's: the part box VATS has selected, hung above the target. Added to sPieces by that setting.
                 { "VatsChance", "MenuInstance.PartInfos[GraphicInstance.TintedContainer.AnimationInstance.Name]", "vats", "0,0,0,0,0,0", 0.004f, "", 0, "VATSMenu" },
+                // The enemy's name and health bar, hung above that enemy (sOn=enemy), as FO4VR's world_enemyBar. Not in sPieces by default.
+                { "EnemyBar", "TopCenterGroup_mc.EnemyHealthMeter_mc", "enemy", "0,0,0,0,0,0", 0.004f, "TopCenterGroup_mc.EnemyHealthMeter_mc", 0 },
             };
+            s.handHudEnemyName = r.getString("HandHud", "sEnemyNameElement", s.handHudEnemyName.c_str());
+            s.handHudEnemyUp = r.getFloat("HandHud", "fEnemyUpUnits", s.handHudEnemyUp);
+            s.handHudEnemyScale = std::clamp(r.getFloat("HandHud", "fEnemyScale", s.handHudEnemyScale), 0.05f, 20.0f);
+            s.handHudEnemyScaleFrom = r.getFloat("HandHud", "fEnemyScaleFromUnits", s.handHudEnemyScaleFrom);
+            s.handHudEnemyScalePerUnit = std::clamp(r.getFloat("HandHud", "fEnemyScalePerUnit", s.handHudEnemyScalePerUnit), 0.0f, 0.1f);
+            s.handHudEnemyAboveVats = r.getFloat("HandHud", "fEnemyAboveVatsMetres", s.handHudEnemyAboveVats);
+            s.handHudLog = r.getBool("HandHud", "bLog", s.handHudLog);
             s.hudPieces.clear();
             auto pieceNames = stringList(r.getString("HandHud", "sPieces", "Health,Compass,ActionPoints,Ammo,Loot,Info,Crosshair,FusionCore"));
             if (s.vatsFloatChance && std::ranges::find(pieceNames, std::string("VatsChance")) == pieceNames.end()) pieceNames.emplace_back("VatsChance");

@@ -28,6 +28,8 @@ namespace ngvr::vats
     // race's part data), else the top of its 3D's bound, else its place; fFloatUpUnits above it. a_head is the head itself, which the
     // panel's size goes by. False while VATS isn't up or nothing is selected. From the render thread, after BeforeEyes.
     bool FloatAnchor(math::Vec3& a_at, math::Vec3& a_head);
+    // [HandHud] sOn=enemy: in VATS, its selected target's head as bFloatChance finds it (bFloatChance on only). Any thread.
+    bool TargetHead(math::Vec3& a_head);
 
     // VATSMenu open, as BeforeEyes last saw it. Any thread.
     bool MenuUp();

@@ -633,6 +633,13 @@ namespace ngvr
             std::vector<std::string> hideWith;   // sHideWith: while one of these menus is open, the piece's elements are faded out (the HUD's pieces)
         };
         std::vector<HudPiece> hudPieces;
+        std::string handHudEnemyName{ "TopCenterGroup_mc.EnemyHealthMeter_mc.DisplayText_tf" };   // [HandHud] sEnemyNameElement: the text field with the enemy's name
+        float       handHudEnemyUp = 45.0f;            // [HandHud] fEnemyUpUnits: sOn=enemy pieces this far above its head (FO4VR's fEnemyHealthZ:VRUI)
+        float       handHudEnemyScale = 0.6f;          // [HandHud] fEnemyScale: their size, times the piece's own (FO4VR's fEnemyHealthScale:VRUI)
+        float       handHudEnemyScaleFrom = 40.0f;     // [HandHud] fEnemyScaleFromUnits (FO4VR's fDynamicScaleMinDist:VRUI)
+        float       handHudEnemyScalePerUnit = 0.003f; // [HandHud] fEnemyScalePerUnit (FO4VR's fDynamicScaleFactor:VRUI); 0 = no growth
+        bool        handHudLog = false;            // [HandHud] bLog: the enemy bar's place once a second
+        float       handHudEnemyAboveVats = 0.3f;      // [HandHud] fEnemyAboveVatsMetres: in VATS, raised this much more (times its size), over VATS's box
         float       handHudTargetMove = 0.75f;   // [HandHud] metres the pick moves from a target piece's place before the piece follows it
         bool        handHudTargetTilt = true;    // [HandHud] a target piece leans to face the eyes, not only turns
         std::vector<std::string> handHudHideWithMenus;   // [HandHud] sHideWithMenus: while one of these is open, the HUD's pieces' elements are faded out
