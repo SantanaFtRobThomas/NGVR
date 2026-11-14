@@ -45,6 +45,7 @@ namespace ngvr
         int         worldTarget = 3;      // the render target holding the tonemapped world after Imagespace (1.11.240: 3)
         std::vector<std::string> worldTargetOnlyMenus;   // [Stereo] sWorldTargetOnlyMenus: while one is open, the eyes take worldTarget, never worldTargetOther
         int         worldTargetOther = -1; // [Stereo] iWorldTargetOther: the other target the image-space pass may end in (1.11.240: 4); -1 = always worldTarget
+        bool        uprightParticles = false;   // [Stereo] bUprightParticles: particle sprites turned by the view without the head's roll
         bool        lateHeadPose = true;   // the camera takes the newest head pose just before the eyes are drawn
         bool        logHeadLag = false;    // [Debug] log the head against the camera in the renderer's matrices
         int         traceAfterPause = 0;   // [Debug] a line for each of this many world renders after the game unpauses (0 = none)
@@ -99,6 +100,7 @@ namespace ngvr
         bool        traceUiBinds = false;  // [Debug] what the UI binds after the world, once, at iDumpFrame
         bool        traceGpu = false;      // [Debug] GPU milliseconds for each stretch of a stereo frame, in the log
         bool        traceMenuDisplay = false;   // [Debug] bTraceMenuDisplay: around HUDMenu's PreDisplay and PostDisplay, the thread, target and draws
+        bool        logParticleAxes = false;   // [Debug] bLogParticleAxes: the particle builder's view axes, every 600th call
         bool        logRenderers = false;   // [Debug] bLogRenderers: each named Interface3D renderer's target and modes, as they change
         bool        tracePasses = false;   // [Debug] once, what the right eye's draws have bound, by stage, and its dispatches
         bool        maskDepthBounds = false; // [Debug] test only: with fMaskRightEye, a third window state adds the depth bounds test

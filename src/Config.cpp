@@ -122,6 +122,7 @@ namespace ngvr
             s.stereoLockImagespace = r.getBool("Stereo", "bLockImagespace", s.stereoLockImagespace);
             s.worldTarget = r.getInt("Stereo", "iWorldTarget", s.worldTarget);
             s.worldTargetOther = std::clamp(static_cast<int>(r.getInt("Stereo", "iWorldTargetOther", s.worldTargetOther)), -1, 100);
+            s.uprightParticles = r.getBool("Stereo", "bUprightParticles", s.uprightParticles);
             s.lateHeadPose = r.getBool("Stereo", "bLateHeadPose", s.lateHeadPose);
             s.logHeadLag = r.getBool("Debug", "bLogHeadLag", s.logHeadLag);
             s.traceAfterPause = std::clamp(r.getInt("Debug", "iTraceAfterPause", s.traceAfterPause), 0, 600);
@@ -1248,6 +1249,7 @@ namespace ngvr
             s.traceGpu = r.getBool("Debug", "bTraceGpu", s.traceGpu);
             s.maskRightEye = r.getFloat("Debug", "fMaskRightEye", s.maskRightEye);
             s.tracePasses = r.getBool("Debug", "bTracePasses", s.tracePasses);
+            s.logParticleAxes = r.getBool("Debug", "bLogParticleAxes", s.logParticleAxes);
             s.logRenderers = r.getBool("Debug", "bLogRenderers", s.logRenderers);
             s.traceMenuDisplay = r.getBool("Debug", "bTraceMenuDisplay", s.traceMenuDisplay);
             s.maskDepthBounds = r.getBool("Debug", "bMaskDepthBounds", s.maskDepthBounds);
