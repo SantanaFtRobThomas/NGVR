@@ -40,8 +40,9 @@ namespace ngvr::borrow
     bool Init(ID3D11Device* a_device);   // compiles the shaders; false (and logs) if it can't
     // Right after the left eye's world render: keeps its depth (R24G8), lit colour and motion vectors, all the same size, and its camera.
     // a_highlight, the game's highlight mask ([Stereo] bBorrowHighlight; null for none), is kept too when it's that size.
+    // a_normals, the G-buffer's normals ([Stereo] bBorrowAoNormals; null for none), too, for AoInputs.
     void KeepLeft(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_depth, ID3D11Texture2D* a_colour, ID3D11Texture2D* a_motion, const Camera& a_left,
-                  ID3D11Texture2D* a_highlight = nullptr);
+                  ID3D11Texture2D* a_highlight = nullptr, ID3D11Texture2D* a_normals = nullptr);
     // When the right eye has cleared its depth, through a_dsv on that same texture: the mask. True if it was drawn, and the depth bounds
     // test is then the caller's to turn on. Uses up what KeepLeft kept.
     bool MaskRight(ID3D11DeviceContext* a_ctx, ID3D11DepthStencilView* a_dsv, const Camera& a_right);
@@ -54,6 +55,10 @@ namespace ngvr::borrow
     // texture the mask went into), for the game's AO, a compute pass the depth bounds test can't mask, which read the near plane there;
     // !a_fill puts the near plane back. Depth only, stencil untouched. The depth bounds test must be off. False if no mask was drawn this eye.
     bool AoDepth(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_depth, bool a_fill);
+    // [Stereo] bBorrowAoNormals. With AoDepth's fill, before the AO: the left eye's normals (kept by KeepLeft) and motion vectors into
+    // a_normals and a_motion at every borrowed pixel, from where the left eye saw it. Left in: FinishRight writes the same motion there later,
+    // and nothing after the AO draws the borrowed pixels. False if there was no mask or no normals kept.
+    bool AoInputs(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_normals, ID3D11Texture2D* a_motion);
     // The depth the right eye borrowed at each pixel, R32 float, 2 where it drew for itself; null before the first mask. For the log.
     ID3D11Texture2D* BorrowedDepth();
     // The first person's zone in the last mask: what was added to the left eye's first person's leftmost and rightmost columns, and how

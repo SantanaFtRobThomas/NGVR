@@ -988,6 +988,7 @@ namespace ngvr
             pixeltrace::EyeBegin(a_eye, g_dumpPending, desc.Width, desc.Height);
         }
         void LogBorrowed();
+        constexpr int kAoNormalsSlot = 20;   // 1.11.240: the G-buffer's normals (R16G16_UNORM), which the AO reads (lk31)
         ID3D11Texture2D* GameTarget(RE::BSGraphics::RendererData* a_rd, int a_slot)
         {
             return a_rd && a_slot >= 0 && a_slot < static_cast<int>(std::size(a_rd->renderTargets)) ? reinterpret_cast<ID3D11Texture2D*>(a_rd->renderTargets[a_slot].texture) : nullptr;
@@ -2174,14 +2175,15 @@ namespace ngvr
             // [Debug] bDumpDepth: the colour targets as the left eye's world render leaves them, to see which holds the lit scene.
             if (g_dumpPending && s.dumpDepth) {
                 if (auto* rd = RE::BSGraphics::GetRendererData())
-                    for (const int slot : { 1, 2, 3, 4 })
+                    for (const int slot : { 1, 2, 3, 4, kAoNormalsSlot })
                         if (auto* t = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[slot].texture)) DumpBmp(t, DumpDir() / std::format("leftworld-rt{}.bmp", slot));
             }
             if (g_dumpPending && s.logNonFinite)
                 if (auto* rd = RE::BSGraphics::GetRendererData()) LogNonFinite(GameTarget(rd, s.borrowColourTarget), "the left eye's world");
             if (g_borrowReady) {
                 auto* const rd = RE::BSGraphics::GetRendererData();
-                borrow::KeepLeft(g_context, MainDepthTexture(), GameTarget(rd, s.borrowColourTarget), GameTarget(rd, s.dlssMotionTarget), EyeCamera(), HighlightMask(rd));
+                borrow::KeepLeft(g_context, MainDepthTexture(), GameTarget(rd, s.borrowColourTarget), GameTarget(rd, s.dlssMotionTarget), EyeCamera(), HighlightMask(rd),
+                                 s.borrowAoDepth && s.borrowAoNormals ? GameTarget(rd, kAoNormalsSlot) : nullptr);
             }
             g_keptDepthNow[1] = false;
             if (KeepsEyeDepth()) KeepEyeDepth(0); else g_keptDepthNow[0] = false;
@@ -2528,7 +2530,7 @@ namespace ngvr
             // [Debug] bDumpDepth: the right eye's world as its render leaves them, beside the left's leftworld-rt*.
             if (g_stereoFrame && g_dumpPending && GetSettings().dumpDepth) {
                 if (auto* rd = RE::BSGraphics::GetRendererData())
-                    for (const int slot : { 1, 2, 3, 4 })
+                    for (const int slot : { 1, 2, 3, 4, kAoNormalsSlot })
                         if (auto* tex = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[slot].texture)) DumpBmp(tex, DumpDir() / std::format("rightworld-rt{}.bmp", slot));
             }
             const auto rightDraws = g_drawCalls;
@@ -3551,6 +3553,17 @@ namespace ngvr
             const bool bounds = g_boundsOn;
             if (fill) DepthBounds(false);
             const bool filled = fill && borrow::AoDepth(g_context, MainDepthTexture(), true);
+            // [Stereo] bBorrowAoNormals: the rest of what the AO reads at a borrowed pixel (its compute pass binds the normals, slot 20, and the
+            // motion vectors, slot 29, beside the depth and its last result: lk31's trace).
+            if (filled && GetSettings().borrowAoNormals) {
+                auto* const rd = RE::BSGraphics::GetRendererData();
+                const bool inputs = rd && borrow::AoInputs(g_context, GameTarget(rd, kAoNormalsSlot), GameTarget(rd, GetSettings().dlssMotionTarget));
+                static int s_said = -1;
+                if (s_said != static_cast<int>(inputs)) {
+                    s_said = inputs;
+                    REX::INFO("borrow: the right eye's AO {} the left eye's normals and motion at borrowed pixels ([Stereo] bBorrowAoNormals)", inputs ? "gets" : "doesn't get");
+                }
+            }
             // [Debug] bDumpDepth: the depth as the AO reads it, borrowed pixels filled (eye1-aodepth.raw, eyeN-depth.raw's "NGZ1" layout).
             if (filled && g_dumpPending && GetSettings().dumpDepth) {
                 std::vector<float> depth;
@@ -3567,6 +3580,19 @@ namespace ngvr
                 }
             }
             g_saoRenderOld(a_self, a_2, a_3);
+            // [Debug] bDumpDepth: each eye's AO as its passes leave it: every half-size target (the AO's passes run at half the eye's size).
+            if (g_stereoFrame && g_dumpPending && GetSettings().dumpDepth) {
+                if (auto* rd = RE::BSGraphics::GetRendererData()) {
+                    D3D11_TEXTURE2D_DESC md{};
+                    if (auto* main = MainDepthTexture()) main->GetDesc(&md);
+                    for (int slot = 0; slot < 101; ++slot) {
+                        auto* tex = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[slot].texture);
+                        D3D11_TEXTURE2D_DESC d{};
+                        if (tex) tex->GetDesc(&d);
+                        if (tex && d.Width == md.Width / 2 && d.Height == md.Height / 2) DumpBmp(tex, DumpDir() / std::format("ao-eye{}-rt{}.bmp", g_eyeIndex, slot));
+                    }
+                }
+            }
             if (filled) {
                 if (!GetSettings().borrowAoKeepFill) borrow::AoDepth(g_context, MainDepthTexture(), false);
                 static bool s_logged = false;
@@ -3670,7 +3696,19 @@ namespace ngvr
                 ID3D11Resource* sr = nullptr;
                 if (uav) uav->GetResource(&ur);
                 if (srv) srv->GetResource(&sr);
-                if (p.targets.size() < 16) p.targets.insert(std::format("cs#{} {}x{}x{} uav0 {} srv0 {}", p.dispatches, g_lastDispatch[0], g_lastDispatch[1], g_lastDispatch[2], describe(ur), describe(sr)));
+                // and every other SRV bound, which the AO's normals showed were there (lk30)
+                std::string more;
+                ID3D11ShaderResourceView* srvs[8]{};
+                a_ctx->CSGetShaderResources(1, 8, srvs);
+                for (int k = 0; k < 8; ++k) {
+                    if (!srvs[k]) continue;
+                    ID3D11Resource* r = nullptr;
+                    srvs[k]->GetResource(&r);
+                    more += std::format(" srv{} {}", k + 1, describe(r));
+                    if (r) r->Release();
+                    srvs[k]->Release();
+                }
+                if (p.targets.size() < 16) p.targets.insert(std::format("cs#{} {}x{}x{} uav0 {} srv0 {}{}", p.dispatches, g_lastDispatch[0], g_lastDispatch[1], g_lastDispatch[2], describe(ur), describe(sr), more));
                 if (ur) ur->Release();
                 if (sr) sr->Release();
                 if (uav) uav->Release();

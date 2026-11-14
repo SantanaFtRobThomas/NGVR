@@ -148,6 +148,17 @@ float2 Uv(float4 c) { return float2(c.x / c.w + 1, 1 - c.y / c.w) * 0.5; }
 // moving apart in the world shows: a near point when the head moves. So the camera's share of each is worked out for the point, and the
 // right's put in place of the left's; what the point itself did (a walking NPC) stays as the left eye saw it.
 struct ComposeOut { float4 colour : SV_Target0; float4 motion : SV_Target1; float depth : SV_Depth; };
+float4 MotionAt(float4 c, float2 uv)
+{
+    float4 m = leftMotion.SampleLevel(nearest, uv, 0);
+    if (motionFix.x > 0) {
+        float4 nowR = Mul(c, cr0, cr1, cr2, cr3), thenR = Mul(c, pr0, pr1, pr2, pr3);
+        float4 nowL = Mul(c, cl0, cl1, cl2, cl3), thenL = Mul(c, pl0, pl1, pl2, pl3);
+        if (min(min(nowR.w, thenR.w), min(nowL.w, thenL.w)) > 1e-6)
+            m.xy += (Uv(thenR) - Uv(nowR)) - (Uv(thenL) - Uv(nowL));
+    }
+    return m;
+}
 ComposeOut PSCompose(float4 pos : SV_Position)
 {
     float d = borrowedIn.Load(int3(pos.xy, 0));
@@ -157,14 +168,25 @@ ComposeOut PSCompose(float4 pos : SV_Position)
     float2 uv = float2(l.x / l.w + 1, 1 - l.y / l.w) * 0.5;
     ComposeOut o;
     o.colour = leftColour.SampleLevel(smooth, uv, 0);
-    o.motion = leftMotion.SampleLevel(nearest, uv, 0);
-    if (motionFix.x > 0) {
-        float4 nowR = Mul(c, cr0, cr1, cr2, cr3), thenR = Mul(c, pr0, pr1, pr2, pr3);
-        float4 nowL = Mul(c, cl0, cl1, cl2, cl3), thenL = Mul(c, pl0, pl1, pl2, pl3);
-        if (min(min(nowR.w, thenR.w), min(nowL.w, thenL.w)) > 1e-6)
-            o.motion.xy += (Uv(thenR) - Uv(nowR)) - (Uv(thenL) - Uv(nowL));
-    }
+    o.motion = MotionAt(c, uv);
     o.depth = d;
+    return o;
+}
+
+// [Stereo] bBorrowAoNormals: before the right eye's AO, the left eye's normals and motion at each borrowed pixel, the nearest texel's. The AO
+// reads both beside the depth, and found nothing drawn there: dark at every borrowed pixel, which its blur spread into the right eye's own
+// pixels beside them (lk30, lk31).
+Texture2D<float4> leftNormals : register(t7);
+struct AoInputsOut { float4 normal : SV_Target0; float4 motion : SV_Target1; };
+AoInputsOut PSAoInputs(float4 pos : SV_Position)
+{
+    float d = borrowedIn.Load(int3(pos.xy, 0));
+    if (d > 1.5) discard;
+    float4 c = float4(pos.x * size.z * 2 - 1, 1 - pos.y * size.w * 2, d, 1);
+    float2 uv = Uv(Mul(c, l0, l1, l2, l3));
+    AoInputsOut o;
+    o.normal = leftNormals.SampleLevel(nearest, uv, 0);
+    o.motion = MotionAt(c, uv);
     return o;
 }
 
@@ -224,6 +246,7 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         ID3D11PixelShader*       g_psCompose = nullptr;
         ID3D11PixelShader*       g_psAoFill = nullptr;     // [Stereo] bBorrowAoDepth
         ID3D11PixelShader*       g_psAoUnfill = nullptr;
+        ID3D11PixelShader*       g_psAoInputs = nullptr;   // [Stereo] bBorrowAoNormals
         ID3D11PixelShader*       g_psHighlight = nullptr;
         ID3D11SamplerState*      g_samplers[2]{};   // linear and point, clamped
         ID3D11Buffer*            g_cb = nullptr;
@@ -260,6 +283,10 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         ID3D11Texture2D*           g_leftHighlight = nullptr;
         ID3D11ShaderResourceView*  g_leftHighlightSrv = nullptr;
         bool                       g_haveHighlight = false;
+        // [Stereo] bBorrowAoNormals: the left eye's G-buffer normals, as its world render leaves them; g_haveNormals while they're this frame's.
+        ID3D11Texture2D*           g_leftNormals = nullptr;
+        ID3D11ShaderResourceView*  g_leftNormalsSrv = nullptr;
+        bool                       g_haveNormals = false;
 
         // Views of the game's textures, made once for each texture seen; the textures aren't held.
         struct GameView
@@ -268,7 +295,7 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
             ID3D11RenderTargetView* rtv = nullptr;
             ID3D11DepthStencilView* dsv = nullptr;
         };
-        GameView g_colourView, g_motionView, g_depthView, g_highlightView;
+        GameView g_colourView, g_motionView, g_depthView, g_highlightView, g_normalsView;
 
         float    g_leftViewProj[16]{}, g_leftProj[16]{}, g_leftPos[3]{};
         float    g_leftNow[16]{}, g_leftThen[16]{}, g_leftPosNow[3]{}, g_leftPosThen[3]{};
@@ -515,7 +542,8 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         auto* highlight = Compile(compile, "PSComposeHighlight", "ps_5_0");
         auto* aoFill = Compile(compile, "PSAoFill", "ps_5_0");
         auto* aoUnfill = Compile(compile, "PSAoUnfill", "ps_5_0");
-        bool ok = splat && zone && vs && mask && tint && compose && highlight && aoFill && aoUnfill;
+        auto* aoInputs = Compile(compile, "PSAoInputs", "ps_5_0");
+        bool ok = splat && zone && vs && mask && tint && compose && highlight && aoFill && aoUnfill && aoInputs;
         ok = ok && SUCCEEDED(a_device->CreateComputeShader(splat->GetBufferPointer(), splat->GetBufferSize(), nullptr, &g_csSplat)) &&
              SUCCEEDED(a_device->CreateComputeShader(zone->GetBufferPointer(), zone->GetBufferSize(), nullptr, &g_csZone)) &&
              SUCCEEDED(a_device->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, &g_vs)) &&
@@ -524,8 +552,9 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
              SUCCEEDED(a_device->CreatePixelShader(compose->GetBufferPointer(), compose->GetBufferSize(), nullptr, &g_psCompose)) &&
              SUCCEEDED(a_device->CreatePixelShader(highlight->GetBufferPointer(), highlight->GetBufferSize(), nullptr, &g_psHighlight)) &&
              SUCCEEDED(a_device->CreatePixelShader(aoFill->GetBufferPointer(), aoFill->GetBufferSize(), nullptr, &g_psAoFill)) &&
-             SUCCEEDED(a_device->CreatePixelShader(aoUnfill->GetBufferPointer(), aoUnfill->GetBufferSize(), nullptr, &g_psAoUnfill));
-        for (auto* b : { splat, zone, vs, mask, tint, compose, highlight, aoFill, aoUnfill }) if (b) b->Release();
+             SUCCEEDED(a_device->CreatePixelShader(aoUnfill->GetBufferPointer(), aoUnfill->GetBufferSize(), nullptr, &g_psAoUnfill)) &&
+             SUCCEEDED(a_device->CreatePixelShader(aoInputs->GetBufferPointer(), aoInputs->GetBufferSize(), nullptr, &g_psAoInputs));
+        for (auto* b : { splat, zone, vs, mask, tint, compose, highlight, aoFill, aoUnfill, aoInputs }) if (b) b->Release();
         D3D11_SAMPLER_DESC sd{};
         sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
         sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
@@ -559,10 +588,11 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
     }
 
     void KeepLeft(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_depth, ID3D11Texture2D* a_colour, ID3D11Texture2D* a_motion, const Camera& a_left,
-                  ID3D11Texture2D* a_highlight)
+                  ID3D11Texture2D* a_highlight, ID3D11Texture2D* a_normals)
     {
         g_haveLeft = false;
         g_haveHighlight = false;
+        g_haveNormals = false;
         g_maskedThisEye = false;
         if (!g_ready || !a_ctx || !a_depth || !a_colour || !a_motion || !a_left.viewProj || !a_left.proj || !a_left.pos) return;
         D3D11_TEXTURE2D_DESC d{};
@@ -598,6 +628,16 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
             } else {
                 static bool s_warned = false;
                 if (!s_warned) { s_warned = true; REX::WARN("borrow: can't copy the left eye's highlight mask (format {})", static_cast<int>(h.Format)); }
+            }
+        }
+        if (a_normals) {
+            D3D11_TEXTURE2D_DESC n{};
+            a_normals->GetDesc(&n);
+            if (n.Width == d.Width && n.Height == d.Height && CopyOf(a_ctx, a_normals, g_leftNormals, g_leftNormalsSrv)) {
+                g_haveNormals = true;
+            } else {
+                static bool s_warned = false;
+                if (!s_warned) { s_warned = true; REX::WARN("borrow: can't keep the left eye's normals ({}x{}, format {}) for the right eye's AO", n.Width, n.Height, static_cast<int>(n.Format)); }
             }
         }
         std::memcpy(g_leftViewProj, a_left.viewProj, sizeof g_leftViewProj);
@@ -788,6 +828,36 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
             a_ctx->PSSetShaderResources(0, 4, views);
             a_ctx->PSSetShader(a_fill ? g_psAoFill : g_psAoUnfill, nullptr, 0);
             a_ctx->OMSetDepthStencilState(g_depthWrite, 0);
+            const float factor[4]{};
+            a_ctx->OMSetBlendState(g_blendOff, factor, 0xffffffff);
+            a_ctx->Draw(3, 0);
+        }
+        a_ctx->CSSetShaderResources(0, D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT, csViews);
+        for (auto* v : csViews) if (v) v->Release();
+        return true;
+    }
+
+    bool AoInputs(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_normals, ID3D11Texture2D* a_motion)
+    {
+        if (!g_maskedThisEye || !g_haveNormals || !a_ctx || !a_normals || !a_motion || !g_psAoInputs) return false;
+        D3D11_TEXTURE2D_DESC n{}, m{};
+        a_normals->GetDesc(&n);
+        a_motion->GetDesc(&m);
+        if (n.Width != g_w || n.Height != g_h || m.Width != g_w || m.Height != g_h) return false;
+        if (!ViewOf(a_normals, g_normalsView, false) || !ViewOf(a_motion, g_motionView, false)) return false;
+        // As AoDepth: binding them to draw nulls any compute view of them the game has bound, which it expects back.
+        ID3D11ShaderResourceView* csViews[D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT]{};
+        a_ctx->CSGetShaderResources(0, D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT, csViews);
+        {
+            SavedDraw saved(a_ctx);
+            FullScreen(a_ctx);
+            ID3D11RenderTargetView* targets[2]{ g_normalsView.rtv, g_motionView.rtv };
+            a_ctx->OMSetRenderTargets(2, targets, nullptr);
+            ID3D11ShaderResourceView* views[8]{ nullptr, nullptr, nullptr, g_borrowedSrv, nullptr, g_leftMotionSrv, nullptr, g_leftNormalsSrv };
+            a_ctx->PSSetShaderResources(0, 8, views);
+            a_ctx->PSSetSamplers(0, 2, g_samplers);
+            a_ctx->PSSetShader(g_psAoInputs, nullptr, 0);
+            a_ctx->OMSetDepthStencilState(g_depthOff, 0);
             const float factor[4]{};
             a_ctx->OMSetBlendState(g_blendOff, factor, 0xffffffff);
             a_ctx->Draw(3, 0);
