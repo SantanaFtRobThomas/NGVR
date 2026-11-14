@@ -43,6 +43,7 @@
 #include "MathLogic.h"
 #include "UiLogic.h"
 #include "RenderTargets.h"
+#include "Where.h"
 #include "Workshop.h"
 
 #include <d3d11.h>
@@ -2979,6 +2980,7 @@ namespace ngvr
             if (g_lastPresent.time_since_epoch().count()) g_tFrame.add(Ms(g_lastPresent, now));
             g_lastPresent = now;
             SampleHavokStep();
+            where::PollKey();
             if (g_frames == 1 || g_frames % 600 == 0) {
                 const auto p = GetLatestPose();
                 if (auto* player = RE::PlayerCharacter::GetSingleton(); player && player->parentCell) {

@@ -1251,6 +1251,7 @@ namespace ngvr
             s.maskRightEye = r.getFloat("Debug", "fMaskRightEye", s.maskRightEye);
             s.tracePasses = r.getBool("Debug", "bTracePasses", s.tracePasses);
             s.logParticleAxes = r.getBool("Debug", "bLogParticleAxes", s.logParticleAxes);
+            s.whereOnF10 = r.getBool("Debug", "bWhereOnF10", s.whereOnF10);
             s.logRenderers = r.getBool("Debug", "bLogRenderers", s.logRenderers);
             s.traceMenuDisplay = r.getBool("Debug", "bTraceMenuDisplay", s.traceMenuDisplay);
             s.maskDepthBounds = r.getBool("Debug", "bMaskDepthBounds", s.maskDepthBounds);

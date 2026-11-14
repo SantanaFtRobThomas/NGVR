@@ -3,6 +3,7 @@
 #include <charconv>
 #include "Config.h"
 #include "ShapeLogic.h"
+#include "Where.h"
 #include "Workshop.h"
 
 #include "Scaleform/G/GFx_Viewport.h"
@@ -129,6 +130,8 @@ namespace ngvr
                 // "ngvr.showmenu Name": the menu opened as the game opens it, through the UI message queue (AddMessage, Address Library
                 // 2284929, 0x141a89630; its queue the pointer at 4796377, 0x1430e8b20: the game's call at 0x1402d42c1 loads it into rcx,
                 // a menu name into rdx and 1, show, into r8d). For menus no console command opens, such as the console itself.
+                // "ngvr.where": [Debug] bWhereOnF10's lines, as F10 logs them (Where.cpp), whatever that setting.
+                if (cmd == "ngvr.where") { where::Log("console"); continue; }
                 if (constexpr std::string_view show = "ngvr.showmenu "; cmd.starts_with(show)) {
                     const std::string name(config::trim(cmd.substr(show.size())));
                     const bool queued = QueueMenuMessage(name.c_str(), 1);
