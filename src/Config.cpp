@@ -822,6 +822,7 @@ namespace ngvr
                 piece.pad = r.getFloat(section, "fPadUnits", -1.0f);
                 floatsInto(r.getString(section, "sRegion", "0,0,0,0"), piece.region, 4);
                 piece.inGeneralMode = r.getBool(section, "bInGeneralMode", !(name == "WorkshopRow" || name == "WorkshopItem"));
+                piece.hideWith = stringList(r.getString(section, "sHideWith", ""));
                 s.hudPieces.push_back(std::move(piece));
             }
             s.hudInEyes = r.getBool("UI", "bHudInEyes", s.hudInEyes);

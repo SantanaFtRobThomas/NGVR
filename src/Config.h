@@ -630,6 +630,7 @@ namespace ngvr
             float pad = -1;                      // stage units; below 0: [HandHud] fPadUnits
             float region[4]{};                   // fractions of the screen, when no element is found
             bool  inGeneralMode = true;          // [Workshop] bTwoModes: drawn in General (and Carry) too; 0: in Spawn only
+            std::vector<std::string> hideWith;   // sHideWith: while one of these menus is open, the piece's elements are faded out (the HUD's pieces)
         };
         std::vector<HudPiece> hudPieces;
         float       handHudTargetMove = 0.75f;   // [HandHud] metres the pick moves from a target piece's place before the piece follows it

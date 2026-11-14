@@ -242,7 +242,23 @@ namespace ngvr::handhud
             return false;
         }
         int g_hideWas = -1;                       // UI thread: HideWithMenu at the last reading (-1 none yet)
-        std::vector<std::string> g_faded;         // UI thread: the HUD's elements sHideWithMenus faded out, to give back
+        std::vector<std::string> g_faded;         // UI thread: the HUD's elements sHideWithMenus (or a piece's sHideWith) faded out, to give back
+        // On the UI thread: a menu of the piece's own sHideWith open. Only for the HUD's pieces.
+        bool PieceHideWith(const Settings::HudPiece& a_piece)
+        {
+            if (!IsHud(a_piece.menu)) return false;
+            for (const auto& name : a_piece.hideWith)
+                if (MenuOpen(name)) return true;
+            return false;
+        }
+        std::vector<char> g_pieceHideWas;         // UI thread: PieceHideWith of each piece at the last reading
+        std::vector<char> PieceHides()
+        {
+            const auto& s = GetSettings();
+            std::vector<char> out(s.hudPieces.size(), 0);
+            for (std::size_t i = 0; i < s.hudPieces.size(); ++i) out[i] = PieceHideWith(s.hudPieces[i]) ? 1 : 0;
+            return out;
+        }
 
         // On the UI thread: a menu of [HandHud] sCoveringMenus open, drawn over the places the HUD's pieces are cut from.
         bool Covered()
@@ -281,6 +297,7 @@ namespace ngvr::handhud
             const bool covered = Covered();
             if ((covered ? 1 : 0) != g_coveredWas) return true;
             if ((HideWithMenu() ? 1 : 0) != g_hideWas) return true;
+            if (PieceHides() != g_pieceHideWas) return true;
             if (g_shownWas.size() != s.hudPieces.size()) return true;
             Movies movies;
             const bool otherHud = OtherHud();
@@ -457,17 +474,31 @@ namespace ngvr::handhud
                 if (g_hideWas >= 0 || hide) REX::INFO("hand HUD: {}", hide ? "a menu of [HandHud] sHideWithMenus is open: the HUD's pieces faded out" : "no menu of sHideWithMenus open: the HUD's pieces given back");
                 g_hideWas = hide ? 1 : 0;
             }
-            if (!hide && !g_faded.empty()) {
-                if (auto* hudMovie = movies.Of("HUDMenu").movie)
-                    for (const auto& element : g_faded) {
-                        GV v, solid(1.0);
-                        if (Find(hudMovie, element, v)) v.SetMember("alpha", solid);
-                    }
-                g_faded.clear();
+            // A piece's own sHideWith: that piece alone faded out while one of its menus is open.
+            const auto pieceHides = PieceHides();
+            if (pieceHides != g_pieceHideWas) {
+                for (std::size_t i = 0; i < pieceHides.size(); ++i)
+                    if (pieceHides[i] != (i < g_pieceHideWas.size() ? g_pieceHideWas[i] : 0))
+                        REX::INFO("hand HUD: {} {}", s.hudPieces[i].name, pieceHides[i] ? "faded out: a menu of its sHideWith is open" : "given back: no menu of its sHideWith open");
+                g_pieceHideWas = pieceHides;
+            }
+            if (!g_faded.empty()) {
+                // Give back what's faded and no longer meant to be: all of it with no hiding at all, else what no hidden piece has.
+                std::vector<std::string> keep;
+                for (std::size_t i = 0; i < s.hudPieces.size(); ++i)
+                    if ((hide && IsHud(s.hudPieces[i].menu)) || pieceHides[i])
+                        for (const auto& element : s.hudPieces[i].elements) keep.push_back(element);
+                auto* hudMovie = movies.Of("HUDMenu").movie;
+                std::erase_if(g_faded, [&](const std::string& a_element) {
+                    if (std::ranges::find(keep, a_element) != keep.end()) return false;
+                    GV v, solid(1.0);
+                    if (hudMovie && Find(hudMovie, a_element, v)) v.SetMember("alpha", solid);
+                    return true;
+                });
             }
             for (std::size_t i = 0; i < s.hudPieces.size(); ++i) {
                 const auto& piece = s.hudPieces[i];
-                if (hide && IsHud(piece.menu)) {
+                if ((hide && IsHud(piece.menu)) || pieceHides[i]) {
                     if (auto* hudMovie = movies.Of(piece.menu).movie)
                         for (const auto& element : piece.elements) {
                             GV v, none(0.0);
@@ -583,7 +614,8 @@ namespace ngvr::handhud
         }
         // Between readings, only what can start or stop a piece cutting is looked at: sShownBy, a piece's menus, a covering menu.
         const bool anyChange = std::ranges::any_of(s.hudPieces, [](const auto& a_piece) { return !a_piece.shownBy.empty() || !a_piece.withMenu.empty() || !IsHud(a_piece.menu); });
-        if (!anyChange && s.handHudCovering.empty() && s.handHudHideWithMenus.empty()) { g_asked = false; return; }
+        const bool anyHideWith = std::ranges::any_of(s.hudPieces, [](const auto& a_piece) { return !a_piece.hideWith.empty(); });
+        if (!anyChange && !anyHideWith && s.handHudCovering.empty() && s.handHudHideWithMenus.empty()) { g_asked = false; return; }
         task->AddUITask([] {
             if (ShownByChanged()) {
                 static int s_said = 0;
