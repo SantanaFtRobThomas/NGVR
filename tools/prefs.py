@@ -14,7 +14,7 @@ PREFS = Path('/run/media/callum/gam/steamapps/compatdata/377160/pfx/drive_c/user
 BACKUP = PREFS.with_suffix('.ini.ngvr-backup')
 
 def load():
-    text = PREFS.read_text(encoding='utf-8', errors='replace')
+    with open(PREFS, encoding='utf-8', errors='replace', newline='') as f: text = f.read()   # newline='': keep the game's CRLF
     return text, '\r\n' if '\r\n' in text else '\n'
 
 def find(lines, section, key):
@@ -46,7 +46,8 @@ def main(a):
                 lines.insert(s + 1, f'{key}={value}'); print(f'{section}/{key}: (missing) -> {value}')
             else:
                 lines[i] = f'{key}={value}'; print(f'{section}/{key}: {old} -> {value}')
-        PREFS.write_text(nl.join(lines), encoding='utf-8'); return
+        with open(PREFS, 'w', encoding='utf-8', newline='') as f: f.write(nl.join(lines))
+        return
     raise SystemExit(__doc__)
 
 if __name__ == '__main__': main(sys.argv[1:])
