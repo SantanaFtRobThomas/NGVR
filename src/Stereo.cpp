@@ -33,6 +33,7 @@
 #include "Blit.h"
 #include "Borrow.h"
 #include "Panel.h"
+#include "RE/I/Interface3D.h"
 #include "Terminal.h"
 #include "Lamp.h"
 #include "ArmorSpeed.h"
@@ -543,8 +544,28 @@ namespace ngvr
             staging->Release();
         }
 
+        // [Debug] bLogRenderers: the named UI renderers' targets and modes, a line for each when any of it changes (at most 60).
+        void LogRenderers()
+        {
+            static int s_lines = 0;
+            if (!GetSettings().logRenderers || s_lines >= 60) return;
+            static const char* const kNames[]{ "HUDScreenModel", "FlatScreenModel", "PipboyMenu", "PowerArmorRenderer", "TerminalMenu" };
+            static std::string s_was[std::size(kNames)];
+            for (std::size_t i = 0; i < std::size(kNames); ++i) {
+                auto* r = RE::Interface3D::Renderer::GetByName(RE::BSFixedString{ kNames[i] });
+                const std::string now = r ? std::format("target {} swap {} size {} screen {} depth {} enabled {} offscreen 3D {} post {} blend {} always {}", r->customRenderTarget,
+                    r->customSwapTarget, static_cast<int>(r->omsize.underlying()), static_cast<int>(r->screenmode.underlying()), static_cast<int>(r->depth.underlying()), r->enabled,
+                    r->offscreen3DEnabled, static_cast<int>(r->postfx.underlying()), static_cast<int>(r->menuBlend.underlying()), r->alwaysRenderWhenEnabled) : std::string{ "none" };
+                if (now == s_was[i]) continue;
+                s_was[i] = now;
+                ++s_lines;
+                REX::INFO("renderers: {}: {}", kNames[i], now);
+            }
+        }
+
         void CopyWorldTargetTo(ID3D11Texture2D*& a_dst, bool& a_valid, int a_eyeIndex)
         {
+            if (a_eyeIndex == 0) LogRenderers();
             auto* rd = RE::BSGraphics::GetRendererData();
             const int idx = WorldTargetSlot();
             if (static int s_said[2]{ -2, -2 }; GetSettings().worldTargetOther >= 0 && a_eyeIndex >= 0 && a_eyeIndex < 2 && idx != s_said[a_eyeIndex]) {
