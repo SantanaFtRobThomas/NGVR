@@ -1911,6 +1911,26 @@ Found on the way, not changed: the AO's last result, which it reads as history, 
 
 `[Debug] bWhereOnF10` (b9c6c13; user INI 1): an F10 press with the game's window holding the keyboard logs where the player is (cell, place, heading, game hour, weather, weapon, power armor, menus, head and controllers), and a "where: again" line with the startup and loaded commands and the `sFakeInput` entries (`Hy`, `Hp`, `LA`, `RA`) that put the moment back. `WhereLogic.h` turns the poses back into those entries (`tests/WhereTests.cpp`); the console's `ngvr.where` logs the same. wa1 replayed one and matched it.
 
+### The overnight queue of 2026-11-14 (curve, wrist, favourites, the HUD's look)
+
+The user's order: the AO seam (above, `bBorrowAoNormals`), the curved UI, an F4VR-style wrist Pip-Boy, PALM's outer ring as the favourites with the Pip-Boy's favouriting on a wheel, then PALM in the game's look. All off in the repo.
+
+| Setting | What it does | Proof |
+|---|---|---|
+| `[UI] fPanelCurve` (cc84df9) | The panel bent round an upright line on your side, its edges towards you: 1 round the head, 0.5 round a line twice as far. Drawn in 3-degree strips; the laser meets the cylinder's inside (`UiLogic.h` `HitPanel`), and `SubPanel` keeps the console's part on the curve | cuv1 to cuv4: the laser 25 degrees right met u 0.826 flat, 0.804 at 1, 0.811 at 0.5; the console's panel curved in its frame |
+| `[Pipboy] fWristGrow` and its four (ac03520) | On the wrist, the screen grows as you bring it into view: looked at and facing you within `fWristGrowNearDegrees`, none past `fWristGrowFarDegrees`; `fWristGrowToEye` brings it nearer too | wgr1 to wgr3: about twice the size looked at, back to 0.200 m turned 60 degrees away |
+| `[Quick]` Favourites section (593f0fc) | The game's twelve quick keys as the wheel's ring, each where its arm of the cross puts it; choosing one is `FavoritesManager::UseQuickkeyItem` | qfw7: the rifle at Right 1, used, drawn (answered true) |
+| `[Quick] bFavouriteWheel` (593f0fc) | The Pip-Boy's favourites cross is replaced by the wheel on Favourites alone; the pick goes to the inventory page as `QuickkeyN` | qfw7 with it, qfw8 without (the game's cross in the still) |
+| `[Quick] bHudStyle`, `fHudStyleBackground` (9e339d6) | The wheel and the workshop palette in the HUD's colour on dark glass; the pointed-at slot a bar of that colour with black words | qhs2 against qhs0 (qhs1 had the lit slots at 20% of the colour, which let the world through and washed out their words; now a dark tint at the glass's opacity) |
+
+How the cross is seen: `Pipboy_InvPage.ShowHotkeys` gives the stage's focus to `_FavoritesMenu.Cross_mc`, so `Quick.cpp` `LookAtCross` reads `stage.focus` ten times a second on the UI thread, and walks up to the page (the parent with `List_mc`). The page's own functions are private to the SWF: `Invoke` of `onFavButtonPress` or `ShowHotkeys` fails (qfw5). Its public `ProcessUserEvent` passes everything to the cross while it shows (`QuickkeyN` picks and presses key N - 1, `Cancel` hides it) and, while it doesn't, `RShoulder` released calls `onFavButtonPress`, which is what `ngvr.favcross` sends. The cross's index is the quick key's: FS_LEFT_3 0 to FS_DOWN_3 11, as `FAVORITE_SLOT`.
+
+`UseQuickkeyItem` (0x141047ba0) finds the key's item through a list of the inventory interface's handles, not the stacks' `ExtraFavorite`: a console-made favourite (`ngvr.fav`) shows on the wheel but the game's use of it answered false (qfv3). Favourite through the Pip-Boy for a usable key.
+
+The fake input's `RQ<u>,<v>` aims at a point of the panel. The panel's u and v aren't the Pip-Boy movie's: on the user's projected Pip-Boy, the movie's screen u is about 1.67 u - 0.34 and v about 1.16 v - 0.01 (pqc1's two hits); INV is at RQ 0.41,0.089.
+
+Open: RB from a controller didn't reach the Pip-Boy in the harness (qfw1 the right grip, as Melee; qfw2 the left grip set to RB), so how the user's own favouriting press gets there in the headset is untested.
+
 ### FallUI (not NGVR's; in the user's game since 2026-11-12)
 
 The user, 2026-11-12: "find the three FallUI mods ..., install them, and see if that causes any issues. Ideally, as with XDI, it should work generically rather than needing specific modifications for the mod, but if that's not possible, that's OK, as long as it works with and without." FallUI - HUD 1.7.1 (Nexus 51813), FallUI - Inventory 2.2.1 (48758) and FIS 2.1 (60580), all SWFs, Papyrus and MCM files, no DLL and no plugin (FIS's Light sorting needs none). `shots/work/fallui/install.sh` puts them in as their FOMODs' defaults would (HUD: main, the Workshop and PromptMenu addons; Inventory: main, Pip-Boy FX on) and lists the 63 files in `manifest.txt`. It also adds `[Archive] bInvalidateOlderFiles=1` and `sResourceDataDirsFinal=` to `Fallout4Custom.ini`, as FallUI's readme asks, after copying the INI to `Fallout4Custom.ini.before-fallui`. `uninstall.sh` takes out exactly the manifest's files and those two lines. Nothing of FallUI is in the repo.
