@@ -52,6 +52,24 @@ namespace ngvr::vats
         return best;
     }
 
+    // [VATS] bGunPart: the part the gun points at, of a target's parts at a_parts (their nodes' places): the one the line from a_from
+    // along the unit a_along passes nearest in angle; -1 if none is ahead of a_from. A part with no place is skipped (a_have false).
+    inline int PickPart(const math::Vec3& a_from, const math::Vec3& a_along, const std::vector<math::Vec3>& a_parts, const std::vector<bool>& a_have)
+    {
+        int best = -1;
+        float bestOff = 0;
+        for (int i = 0; i < static_cast<int>(a_parts.size()); ++i) {
+            if (i < static_cast<int>(a_have.size()) && !a_have[i]) continue;
+            const float off = DegreesOff(a_from, a_along, Candidate{ a_parts[i], 0 });
+            if (off >= 1e8f) continue;
+            if (best < 0 || off < bestOff) {
+                best = i;
+                bestOff = off;
+            }
+        }
+        return best;
+    }
+
     // Across threads. The main thread finds each target's place (its skeleton's COM: a walk of its scene graph) and publishes it by
     // form ID; the menu's thread, which has the targets in its own order, only looks the IDs up. The candidates for a_ids in their
     // order: each one's published place, or, for an ID with none (0, or not published yet), a point behind the gun, never picked.

@@ -79,6 +79,16 @@ int main()
         // A delay of 0 changes at once, on the look that first sees it.
         CHECK(Settle(h, 1, 2, 0.1f, 0) == 1);
     }
+    {
+        // bGunPart: the part nearest the gun's line in angle; parts with no node and parts behind are skipped.
+        const std::vector<ngvr::math::Vec3> parts{ { 0, 300, 60 }, { 0, 300, 0 }, { 20, 300, -40 }, { 0, -300, 0 } };
+        CHECK(PickPart(from, ahead, parts, { true, true, true, true }) == 1);   // the torso, dead ahead
+        CHECK(PickPart(from, ahead, parts, { true, false, true, true }) == 2);  // no torso node: the nearer of the head and the leg
+        CHECK(PickPart(from, { 0, 0.98f, 0.2f }, parts, { true, true, true, true }) == 0);   // raised to the head
+        CHECK(PickPart(from, { 0, -1, 0 }, parts, { true, true, true, true }) == 3);   // only the one behind is ahead now
+        CHECK(PickPart(from, ahead, { { 0, -300, 0 } }, { true }) == -1);   // all behind
+        CHECK(PickPart(from, ahead, {}, {}) == -1);
+    }
     std::printf("VatsTests ok\n");
     return 0;
 }

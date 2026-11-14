@@ -264,6 +264,11 @@ namespace ngvr::vats
         using SelectTarget_t = void(void*, std::uint32_t);
         REL::THook<MenuUpdate_t>* g_menuUpdate[2]{};
         SelectTarget_t* g_selectTarget = nullptr;
+        // [VATS] bGunPart. The selected target's parts are at +0x318 (inline when the int at +0x310 is below 0, else a pointer there),
+        // 0x38 bytes each with the part's node at +0x8, their count at +0x698; the menu's state function (ID 2224771) projects each
+        // node's world place (+0xa0) on this same thread (+0x1191 to +0x1206). The selected part is at +0x1234. SelectPart (ID 2224746,
+        // 0x140b19b20; the object, then the index) checks it against +0x698, writes +0x1234 and tells the movie, as the pad's own does.
+        SelectTarget_t* g_selectPart = nullptr;
 
         // The menu's thread is one of the UI's job threads, alongside the main thread's use of the actors' scene graphs; it doesn't
         // walk them. It publishes the targets' form IDs in its order; the main thread, before the eyes, finds each one's place and
@@ -273,6 +278,65 @@ namespace ngvr::vats
         std::vector<Placed>        g_pickPlaced;
         math::Vec3                 g_pickMuzzle, g_pickAlong;
         bool                       g_pickMuzzleOk = false;
+
+        void GunPart(void* a_obj, float a_dt, bool a_first)
+        {
+            const auto& s = GetSettings();
+            if (!s.vatsGunPart || !g_selectPart) return;
+            static Hold s_hold;
+            static std::uint32_t s_lastTarget = 0xFFFFFFFF;
+            static std::chrono::steady_clock::time_point s_said{};
+            if (a_first) s_hold = {};
+            const auto* const obj = static_cast<const std::uint8_t*>(a_obj);
+            const auto read32 = [obj](std::size_t a_at) { std::uint32_t v; std::memcpy(&v, obj + a_at, 4); return v; };
+            const std::uint32_t count = read32(0x698), target = read32(0x1230);
+            if (count == 0 || count > 64) return;
+            if (target != s_lastTarget) {
+                s_lastTarget = target;
+                s_hold = {};
+            }
+            std::int32_t inlineFlag;
+            std::memcpy(&inlineFlag, obj + 0x310, 4);
+            const std::uint8_t* parts = obj + 0x318;
+            if (inlineFlag >= 0) {
+                std::uintptr_t p;
+                std::memcpy(&p, obj + 0x318, 8);
+                parts = reinterpret_cast<const std::uint8_t*>(p);
+            }
+            if (!parts) return;
+            std::vector<math::Vec3> at(count);
+            std::vector<bool> have(count, false);
+            for (std::uint32_t i = 0; i < count; ++i) {
+                std::uintptr_t node;
+                std::memcpy(&node, parts + i * 0x38 + 8, 8);
+                if (!node) continue;
+                float w[3];
+                std::memcpy(w, reinterpret_cast<const void*>(node + 0xa0), 12);
+                at[i] = { w[0], w[1], w[2] };
+                have[i] = true;
+            }
+            math::Vec3 muzzle, along;
+            {
+                std::scoped_lock l(g_pickMutex);
+                if (!g_pickMuzzleOk) return;
+                muzzle = g_pickMuzzle;
+                along = g_pickAlong;
+            }
+            const int best = PickPart(muzzle, along, at, have);
+            const int current = static_cast<int>(read32(0x1234));
+            const int pick = Settle(s_hold, best, current >= 0 && current < static_cast<int>(count) ? current : -1, a_dt, s.vatsGunPartDelay);
+            const auto now = std::chrono::steady_clock::now();
+            if (pick >= 0) {
+                g_selectPart(a_obj, static_cast<std::uint32_t>(pick));
+                if (s.vatsLog)
+                    REX::INFO("vats: the gun picks part {} of {}, {:.1f} degrees off; was {}, now {} ([VATS] bGunPart)", pick, count,
+                        DegreesOff(muzzle, along, Candidate{ at[pick], 0 }), current, static_cast<int>(read32(0x1234)));
+            } else if (s.vatsLog && now - s_said > std::chrono::seconds(1)) {
+                s_said = now;
+                REX::INFO("vats: gun part: {} parts, the gun nearest part {} ({:.1f} degrees off), part {} selected", count, best,
+                    best >= 0 ? DegreesOff(muzzle, along, Candidate{ at[best], 0 }) : -1.0f, current);
+            }
+        }
 
         void GunPick(void* a_obj)
         {
@@ -323,6 +387,7 @@ namespace ngvr::vats
             const int current = selected < count ? static_cast<int>(selected) : -1;
             const int pick = Settle(s_hold, best, current, dt, s.vatsGunPickDelay);
             const auto id = [&](int a_i) { return a_i >= 0 ? ids[a_i] : 0u; };
+            if (pick < 0) GunPart(a_obj, dt, first);   // the part, of a target that's staying
             if (pick >= 0) {
                 g_selectTarget(a_obj, static_cast<std::uint32_t>(pick));
                 if (s.vatsLog)
@@ -605,6 +670,15 @@ namespace ngvr::vats
                 return;
             }
             g_selectTarget = reinterpret_cast<SelectTarget_t*>(select);
+            if (s.vatsGunPart) {
+                const auto part = REL::ID{ 2224746 }.address(), state = REL::ID{ 2224771 }.address();
+                const bool partOk = BytesAre(part + 0x0c, { 0x8B, 0x81, 0x30, 0x12, 0x00, 0x00 }) && BytesAre(part + 0x8d, { 0x3B, 0xAF, 0x98, 0x06, 0x00, 0x00 }) &&
+                                    BytesAre(part + 0xe5, { 0x89, 0xAF, 0x34, 0x12, 0x00, 0x00 }) && BytesAre(state + 0x1136, { 0x41, 0x83, 0xBE, 0x98, 0x06, 0x00, 0x00, 0x00 }) &&
+                                    BytesAre(state + 0x1191, { 0x45, 0x8B, 0x86, 0x10, 0x03, 0x00, 0x00 }) && BytesAre(state + 0x11c9, { 0x49, 0x83, 0x7C, 0x09, 0x08, 0x00 }) &&
+                                    BytesAre(state + 0x1206, { 0x48, 0x81, 0xC2, 0xA0, 0x00, 0x00, 0x00 });
+                if (partOk) g_selectPart = reinterpret_cast<SelectTarget_t*>(part);
+                REX::INFO("vats: the part by the gun ([VATS] bGunPart): {}{}", partOk ? "on" : "VATS's parts aren't as expected: off", s.vatsGunPick ? "" : ", but it needs bGunPick");
+            }
             static REL::THook<MenuUpdate_t> first{ "VATS menu, its object's update (1)", REL::ID{ 2224771 }, 0x60c, &HookedMenuUpdate0 };
             static REL::THook<MenuUpdate_t> second{ "VATS menu, its object's update (2)", REL::ID{ 2224771 }, 0x8b8, &HookedMenuUpdate1 };
             g_menuUpdate[0] = &first;
