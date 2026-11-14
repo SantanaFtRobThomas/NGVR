@@ -204,7 +204,10 @@ namespace ngvr::hands
         struct ToTrack { bool ok = false; m::Vec3 player, headAt, head; float yaw = 0, heading = 0, units = 1; };
         std::mutex g_pickMutex;
         bool       g_pickMet = false;
-        std::atomic<std::int32_t> g_pickLayer{ -1 };   // the layer the game's own pick goes on, from its last call: the sight's (41) lets a toolbox through
+        // The game's own pick's last word for its filter. Not a layer: the call site (2233116 +0x12d) passes the player's collision group
+        // (or 6), which the pick puts in the filter's top 16 bits, leaving the layer 0. Taken as a layer it was 8 (biped) after a start, and
+        // nonsense after a load (1388, the user's 2026-11-14 log), when the target piece hung from under the floor. [HandHud] iTargetLayer.
+        std::atomic<std::int32_t> g_pickLayer{ -1 };
         m::Vec3    g_pickAt{};
         ToTrack    g_toTrack;
         std::atomic<bool> g_gunDrawn{ false };     // a gun is out, so the pick goes along its barrel; a bat's adjusted grip doesn't move the pick
@@ -880,7 +883,7 @@ namespace ngvr::hands
             const auto& s = GetSettings();
             RE::NiPoint3 origin;
             m::Vec3 along;
-            if (g_pickLayer.exchange(a_layer) != a_layer) REX::INFO("hands: the game's pick goes on layer {}", a_layer);
+            if (g_pickLayer.exchange(a_layer) != a_layer) REX::INFO("hands: the game's pick goes with group word {}", a_layer);
             if (!PickRay(GetLatestFrame(), origin, along)) { (*g_pickHook)(a_caster, a_what, a_origin, a_direction, a_layer); return; }
             // [Activate] fSmoothSeconds: the line eased toward the hand's, the game's pick threads sharing the one eased line.
             if (s.pickSmoothSeconds > 0) {
@@ -2290,8 +2293,9 @@ namespace ngvr::hands
                 if (PickRay(a_frame, origin, along, true)) {
                     const m::Vec3 start{ origin.x, origin.y, origin.z };
                     const m::Vec3 end = m::Add(start, m::Scale(along, kPickReachUnits));
-                    const std::int32_t layer = g_pickLayer.load();
-                    const auto ray = rays::Cast(start, end, static_cast<std::uint32_t>(layer >= 0 ? layer : s.sightLayer));
+                    const std::int32_t word = g_pickLayer.load();
+                    const std::int32_t layer = s.handHudTargetLayer >= 0 ? s.handHudTargetLayer : (word >= 0 ? word : s.sightLayer);
+                    const auto ray = rays::Cast(start, end, static_cast<std::uint32_t>(layer));
                     if (ray.hit) { met = true; at = m::Add(start, m::Scale(m::Sub(end, start), ray.fraction)); }
                     if (s.logShots) {
                         static int s_picks = 0;

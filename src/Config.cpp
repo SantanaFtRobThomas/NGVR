@@ -778,6 +778,7 @@ namespace ngvr
             s.handHudCovering = stringList(r.getString("HandHud", "sCoveringMenus", "WorkshopMenu"));
             s.handHudHideWithMenus = stringList(r.getString("HandHud", "sHideWithMenus", ""));
             s.handHudTargetNearest = r.getFloat("HandHud", "fTargetNearestMetres", s.handHudTargetNearest);
+            s.handHudTargetLayer = r.getInt("HandHud", "iTargetLayer", s.handHudTargetLayer);
             struct PieceDefault { const char* name; const char* elements; const char* on; const char* mount; float unit; const char* shownBy; float width; const char* menu = "HUDMenu"; const char* withMenu = ""; };
             // The workshop's parts, cut from its own movie, and its hints from the button bar's while the workshop is open. Not in sPieces by
             // default. Left: the settlement's figures and the item row with its path, as FO4VR's left wand. Right: the item and what it needs,
