@@ -400,7 +400,8 @@ namespace ngvr::workshop
         bool        buttonA = false;    // the pointing hand's A scraps or stores what's pointed at
         bool        menu = false;       // the build menu's pieces on the hands
     };
-    inline TwoModeRoute TwoModeRouteOf(TwoMode a_mode, bool a_holding, bool a_gripBack, bool a_pointing)
+    // a_placeWithPointing: [Workshop] bPlaceOnPointingTrigger, Spawn's and Carry's place on the pointing hand's trigger, not the off hand's.
+    inline TwoModeRoute TwoModeRouteOf(TwoMode a_mode, bool a_holding, bool a_gripBack, bool a_pointing, bool a_placeWithPointing = false)
     {
         TwoModeRoute r;
         if (a_mode == TwoMode::General) {
@@ -409,7 +410,7 @@ namespace ngvr::workshop
             return r;
         }
         r.menu = a_mode == TwoMode::Spawn;
-        r.trigger = TriggerHand::Off;
+        r.trigger = a_placeWithPointing ? TriggerHand::Pointing : TriggerHand::Off;
         r.browse = r.menu && !a_gripBack;
         r.work = a_holding && !a_gripBack;
         return r;

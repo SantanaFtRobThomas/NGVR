@@ -156,7 +156,7 @@ namespace ngvr
             const int twoOff = 1 - pointing;
             const bool gripBack = two && ((a_f.hand[0].buttons & kGrip) != 0 || (a_f.hand[1].buttons & kGrip) != 0);
             const auto twoMode = two ? workshop::CurrentTwoMode() : workshop::TwoMode::General;
-            const auto route = two ? workshop::TwoModeRouteOf(twoMode, workshop::Taken(), gripBack, workshop::Pointing()) : workshop::TwoModeRoute{};
+            const auto route = two ? workshop::TwoModeRouteOf(twoMode, workshop::Taken(), gripBack, workshop::Pointing(), s.workshopPlaceOnPointing) : workshop::TwoModeRoute{};
             if (static bool s_said = false; gripBack != s_said) {
                 s_said = gripBack;
                 REX::INFO("input: workshop {}: a grip {}", workshop::TwoModeName(twoMode), gripBack ? "held: the sticks walk and turn" : "let go: the sticks are the mode's again, each once it's back near the middle");

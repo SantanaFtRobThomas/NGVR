@@ -215,6 +215,13 @@ int main()
         // Carry: Spawn's controls, no menu and no browsing.
         r = TwoModeRouteOf(TwoMode::Carry, true, false, true);
         CHECK(!r.browse && r.work && r.trigger == TriggerHand::Off && !r.menu && !r.buttonA);
+        // bPlaceOnPointingTrigger: Spawn and Carry place with the pointing hand's trigger; General is as it was.
+        r = TwoModeRouteOf(TwoMode::Spawn, true, false, true, true);
+        CHECK(r.browse && r.work && r.trigger == TriggerHand::Pointing && r.menu);
+        r = TwoModeRouteOf(TwoMode::Carry, true, true, false, true);
+        CHECK(r.trigger == TriggerHand::Pointing && !r.work);
+        r = TwoModeRouteOf(TwoMode::General, false, false, false, true);
+        CHECK(r.trigger == TriggerHand::None);
     }
     {   // The tap: General to Spawn; Spawn to General, letting go of what's held; Carry to General, putting it back.
         auto t = TapTwoModes(false, false);
