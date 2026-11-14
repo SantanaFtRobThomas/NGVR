@@ -286,6 +286,7 @@ namespace ngvr
         const char* g_passStage = nullptr;   // the stage being drawn, for bTracePasses
         void NotePass(ID3D11DeviceContext* a_ctx, bool a_dispatch);
         void LogPasses();
+        UINT g_lastDispatch[3]{};     // the group counts of the dispatch being noted
         bool g_dumpPending = false;   // the dump frame ([Debug] iDumpFrame and the like), from the world render's start to the Present that writes it
 
         // [Stereo] bFirstPersonHistory. A node's update (NiAVObject::UpdateWorldData, 0x1416c8ac0 in 1.11.240: world at +0x70 copied to
@@ -3565,7 +3566,35 @@ namespace ngvr
             const std::string name = g_passStage ? g_passStage : "outside a stage";
             if (g_passStats.empty() || g_passStats.back().first != name) g_passStats.emplace_back(name, PassStats{});
             auto& p = g_passStats.back().second;
-            if (a_dispatch) { ++p.dispatches; return; }
+            if (a_dispatch) {
+                ++p.dispatches;
+                // the first UAV's and SRV's texture and size, to compare a compute pass's reach with the eye's (the AO's blur tiles)
+                auto* const rd = RE::BSGraphics::GetRendererData();
+                auto describe = [&](ID3D11Resource* a_r) {
+                    if (!a_r) return std::string{ "-" };
+                    int slot = -1;
+                    for (int k = 0; rd && k < 101; ++k) if (reinterpret_cast<ID3D11Resource*>(rd->renderTargets[k].texture) == a_r) { slot = k; break; }
+                    D3D11_RESOURCE_DIMENSION dim{};
+                    a_r->GetType(&dim);
+                    D3D11_TEXTURE2D_DESC td{};
+                    if (dim == D3D11_RESOURCE_DIMENSION_TEXTURE2D) static_cast<ID3D11Texture2D*>(a_r)->GetDesc(&td);
+                    return std::format("{} {}x{} f{}", slot, td.Width, td.Height, static_cast<int>(td.Format));
+                };
+                ID3D11UnorderedAccessView* uav = nullptr;
+                ID3D11ShaderResourceView* srv = nullptr;
+                a_ctx->CSGetUnorderedAccessViews(0, 1, &uav);
+                a_ctx->CSGetShaderResources(0, 1, &srv);
+                ID3D11Resource* ur = nullptr;
+                ID3D11Resource* sr = nullptr;
+                if (uav) uav->GetResource(&ur);
+                if (srv) srv->GetResource(&sr);
+                if (p.targets.size() < 16) p.targets.insert(std::format("cs#{} {}x{}x{} uav0 {} srv0 {}", p.dispatches, g_lastDispatch[0], g_lastDispatch[1], g_lastDispatch[2], describe(ur), describe(sr)));
+                if (ur) ur->Release();
+                if (sr) sr->Release();
+                if (uav) uav->Release();
+                if (srv) srv->Release();
+                return;
+            }
             ++p.draws;
             ID3D11RenderTargetView* rtvs[8]{};
             ID3D11DepthStencilView* dsv = nullptr;
@@ -3612,6 +3641,20 @@ namespace ngvr
         void LogPasses()
         {
             REX::INFO("passes: the right eye, one frame, {} stretches", g_passStats.size());
+            // The SAO effect's numbers (its UpdateParams, 0x14220cff0 in 1.11.240, fills +0xB0 to +0x10C from the frustum, the render
+            // target manager's size at +0x20 and +0x24 and its dynamic resolution at +0xFB8 and +0xFBC), and that size.
+            if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
+                const auto* rtm = reinterpret_cast<const std::uint8_t*>(REL::Offset{ 0x2f4d750 }.address());
+                REX::INFO("passes: render target manager size {}x{}, dynamic resolution {} {}", *reinterpret_cast<const std::uint32_t*>(rtm + 0x20),
+                    *reinterpret_cast<const std::uint32_t*>(rtm + 0x24), *reinterpret_cast<const float*>(rtm + 0xFB8), *reinterpret_cast<const float*>(rtm + 0xFBC));
+                if (auto* manager = RE::ImageSpaceManager::GetSingleton()) {
+                    if (const auto* sao = reinterpret_cast<const std::uint8_t*>(manager->GetEffect(RE::ImageSpaceManager::ImageSpaceEffectEnum::EFFECT_SAO_CS))) {
+                        std::string v;
+                        for (std::size_t o = 0xB0; o < 0x120; o += 4) v += std::format(" {:x}:{}", o, o == 0xC0 || o == 0x110 ? static_cast<double>(*reinterpret_cast<const std::uint32_t*>(sao + o)) : static_cast<double>(*reinterpret_cast<const float*>(sao + o)));
+                        REX::INFO("passes: the SAO effect's parameters{}", v);
+                    }
+                }
+            }
             for (const auto& [name, p] : g_passStats) {
                 std::string modes;
                 for (const auto& m : p.stencilModes) modes += "; " + m;
@@ -3628,11 +3671,13 @@ namespace ngvr
         DispatchIndirectFn g_dispatchIndirectOld = nullptr;
         void STDMETHODCALLTYPE HookedDispatch(ID3D11DeviceContext* a_ctx, UINT a_x, UINT a_y, UINT a_z)
         {
+            g_lastDispatch[0] = a_x; g_lastDispatch[1] = a_y; g_lastDispatch[2] = a_z;
             if (g_passTrace) NotePass(a_ctx, true);
             g_dispatchOld(a_ctx, a_x, a_y, a_z);
         }
         void STDMETHODCALLTYPE HookedDispatchIndirect(ID3D11DeviceContext* a_ctx, ID3D11Buffer* a_args, UINT a_offset)
         {
+            g_lastDispatch[0] = g_lastDispatch[1] = g_lastDispatch[2] = 0;   // indirect: the counts are in a_args
             if (g_passTrace) NotePass(a_ctx, true);
             g_dispatchIndirectOld(a_ctx, a_args, a_offset);
         }
