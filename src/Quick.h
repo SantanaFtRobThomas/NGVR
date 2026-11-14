@@ -38,6 +38,8 @@ namespace ngvr::quick
         std::function<void(std::vector<Item>&)>  read;
         std::function<std::string(const Item&)> choose;
         bool keepOpen = false;   // a choice doesn't close the wheel, whatever [Quick] bCloseOnSelect says
+        int  slots = 0;          // its things round the wheel at once; 0, eight, as PALM has
+        bool fixed = false;      // its read gives one item a slot, in order, an unnamed one for an empty slot; no pages
     };
     // Adds a section, or replaces the one with its id. [Quick] sSections says which are on the wheel and in what order.
     void Add(Section a_section);
@@ -58,8 +60,14 @@ namespace ngvr::quick
     // The wheel is open at this section. Any thread.
     bool Showing(std::string_view a_section);
 
-    // The built-in sections and switchers: Weapons, Grenades, Aid, Food, Armor, Ammo. Once, at the start.
+    // The built-in sections and switchers: Favourites, Weapons, Grenades, Aid, Food, Armor, Ammo. Once, at the start.
     void Start();
+
+    // [Quick] bFavouriteWheel. On the render thread, each frame: watches the Pip-Boy's inventory for its favourites cross and opens the
+    // wheel over it on Favourites, to pick the quick key for the item (menu::OpenQuickOver); hides the cross meanwhile, and puts it
+    // back, or closes the wheel, as either goes.
+    void WatchFavouriting();
+    bool Assigning();   // the wheel is open to favourite the Pip-Boy's item; any thread
 
     // From Menu.cpp, on the render thread.
     void Opened();   // the wheel has opened: the sections from [Quick] sSections, and a fresh reading of them

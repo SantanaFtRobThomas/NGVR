@@ -7,6 +7,7 @@
 #include "Debug.h"
 #include "Menu.h"
 #include "Palette.h"
+#include "Panel.h"
 #include "Terminal.h"
 
 #include <openvr.h>
@@ -88,16 +89,16 @@ namespace ngvr
                         h.pose.pos[0] = handAt.x; h.pose.pos[1] = handAt.y; h.pose.pos[2] = handAt.z;
                         for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) h.pose.rot[r][c] = aim.m[r][c];
                     }
-                } else if (what.size() > 2 && (what[0] == 'L' || what[0] == 'R') && what[1] == 'G') {
+                } else if (what.size() > 2 && (what[0] == 'L' || what[0] == 'R') && (what[1] == 'G' || what[1] == 'Q')) {
                     // RG<u>,<v>: the controller is tracked, beside and below the head as RM's, and aims at the point of a terminal's monitor
                     // whose picture is at u, v (0 to 1 from its top left), while [Terminal] bLaserOnMonitor has the terminal on its monitor.
-                    // Each frame; nothing otherwise.
+                    // Each frame; nothing otherwise. RQ<u>,<v>: the same at the point u, v of the panel (the Pip-Boy's, a menu's) while it's up.
                     const auto spec = what.substr(2);
                     const auto comma = spec.find(',');
                     float pu = 0, pv = 0;
                     math::Vec3 target;
                     if (comma != std::string_view::npos && config::parseFloat(spec.substr(0, comma), pu) && config::parseFloat(spec.substr(comma + 1), pv) &&
-                        terminal::PicturePoint(pu, pv, target)) {
+                        (what[1] == 'Q' ? panel::PicturePoint(pu, pv, target) : terminal::PicturePoint(pu, pv, target))) {
                         const int i = what[0] == 'L' ? 0 : 1;
                         auto& h = a_f.hand[i];
                         const auto head = math::FromColumns({ a_f.head.rot[0][0], a_f.head.rot[1][0], a_f.head.rot[2][0] },

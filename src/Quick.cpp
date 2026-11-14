@@ -31,6 +31,8 @@ namespace ngvr::quick
         {
             std::string       id, name;
             std::vector<Item> items;
+            int               slots = 0;      // the section's
+            bool              fixed = false;
         };
         std::mutex             g_shownMutex;
         std::vector<Shown>     g_shown;
@@ -66,7 +68,7 @@ namespace ngvr::quick
             for (const auto& id : order) {
                 const auto at = std::find_if(sections.begin(), sections.end(), [&](const Section& s) { return s.id == id; });
                 if (at == sections.end()) continue;
-                Shown shown{ at->id, at->name, {} };
+                Shown shown{ at->id, at->name, {}, at->slots, at->fixed };
                 try {
                     if (at->read) at->read(shown.items);
                 } catch (...) {
@@ -286,6 +288,111 @@ namespace ngvr::quick
             // count read again says.
             const bool answered = manager->EquipObject(player, instance, found->stack, 1, nullptr, false, false, true, false, false);
             REX::INFO("quick: use {:08X} stack {} '{}' (answered {})", a_item.form, found->stack, a_item.name, answered);
+            return {};
+        }
+
+        // ---- Favourites: the game's quick keys ----
+
+        // Each quick key's stack: the one whose favourite extra holds that key, in the wheel's order (kFavouriteAt). An empty key is an
+        // item with no name and its index, so it keeps its place.
+        void ReadFavourites(std::vector<Item>& a_out)
+        {
+            a_out.assign(kFavourites, Item{});
+            for (int s = 0; s < kFavourites; ++s) a_out[s].key = std::to_string(kFavouriteAt[s]);
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            if (!player || !player->inventoryList) return;
+            const RE::BSAutoReadLock lock{ player->inventoryList->rwLock };
+            for (auto& entry : player->inventoryList->data) {
+                std::uint32_t index = 0;
+                for (auto* stack = entry.stackData.get(); stack && index < kMaxStacks; stack = stack->nextStack.get(), ++index) {
+                    const auto* fav = stack->extra ? stack->extra->GetByType<RE::ExtraFavorite>() : nullptr;
+                    if (!fav || !stack->GetCount()) continue;
+                    const int sector = FavouriteSector(fav->quickkeyIndex);
+                    if (sector < 0 || a_out[sector].form) continue;
+                    auto& item = a_out[sector];
+                    item.name = NameOf(entry.object, stack);
+                    item.form = entry.object->GetFormID();
+                    item.stack = index;
+                    item.active = stack->IsEquipped();
+                    std::uint64_t count = 0;   // all of it, as the game's cross counts aid and grenades
+                    for (auto* each = entry.stackData.get(); each; each = each->nextStack.get()) count += each->GetCount();
+                    item.count = KindOf(entry.object) == Kind::Weapons || KindOf(entry.object) == Kind::Armor ? 0 : static_cast<std::uint32_t>(std::min<std::uint64_t>(count, UINT32_MAX));
+                    item.detail = FavouriteName(fav->quickkeyIndex);
+                }
+            }
+        }
+
+        // ---- [Quick] bFavouriteWheel: the Pip-Boy's favouriting on the wheel ----
+
+        // The inventory page shows its cross by giving it the stage's focus (Pipboy_InvPage.ShowHotkeys: stage.focus =
+        // _FavoritesMenu.Cross_mc), in the game's SWF and FallUI's alike; the cross's index is the quick key's (FS_LEFT_3 0 to
+        // FS_DOWN_3 11, as FAVORITE_SLOT). The page passes its events on to the cross while it shows: "QuickkeyN" picks key N - 1
+        // and presses it, which favourites the list's item there ("SetQuickkey") and hides the cross 0.45 s later; "Cancel" hides it.
+        enum class Assign { kIdle, kOpen, kDone };   // no cross; the wheel open over it; the wheel gone and the cross not yet
+        std::atomic<Assign> g_assign{ Assign::kIdle };   // the render thread's
+        std::atomic<bool>   g_crossShown{ false };       // the UI thread's last look
+        std::atomic<int>    g_assignKey{ -1 };           // a key picked on the wheel, for the UI thread to send
+        std::atomic<bool>   g_assignChose{ false };      // the wheel closed on a pick, not Cancel
+        std::atomic<bool>   g_assignCancel{ false };     // the UI thread to send Cancel
+        std::atomic<bool>   g_looking{ false };
+        std::chrono::steady_clock::time_point g_lookAt{};
+
+        // On the UI thread: is the cross up, and what's queued for it. The cross is hidden (its alpha) while up, as the wheel takes its
+        // place, and given back as it goes.
+        void LookAtCross(bool a_hide)
+        {
+            using GV = Scaleform::GFx::Value;
+            static GV s_hidden;   // the favourites menu whose alpha is 0
+            auto* ui = RE::UI::GetSingleton();
+            auto menu = ui ? ui->GetMenu(RE::BSFixedString("PipboyMenu")) : nullptr;
+            auto* movie = menu ? menu->uiMovie.get() : nullptr;
+            GV root, stage, focus, page, holder;
+            if (movie && movie->GetVariable(&root, "root") && root.IsObject() && root.GetMember("stage", &stage) && stage.IsObject() &&
+                stage.GetMember("focus", &focus) && focus.IsObject()) {
+                GV name;
+                if (focus.GetMember("name", &name) && name.IsString() && std::string_view(name.GetString()) == "Cross_mc") {
+                    focus.GetMember("parent", &holder);
+                    GV at = focus;
+                    for (int up = 0; up < 6; ++up) {   // the cross, its menu, the modal fade rectangle, the page
+                        GV parent, list;
+                        if (!at.GetMember("parent", &parent) || !parent.IsObject()) break;
+                        if (parent.GetMember("List_mc", &list) && list.IsObject()) { page = parent; break; }
+                        at = parent;
+                    }
+                }
+            }
+            const bool shown = page.IsObject();
+            if (shown && a_hide && holder.IsObject() && !s_hidden.IsObject()) {
+                holder.SetMember("alpha", GV(0.0));
+                s_hidden = holder;
+            }
+            if (s_hidden.IsObject() && (!shown || !a_hide)) {
+                s_hidden.SetMember("alpha", GV(1.0));
+                s_hidden = GV();
+            }
+            if (const int key = g_assignKey.exchange(-1); key >= 0 && shown) {
+                const std::string event = "Quickkey" + std::to_string(key + 1);
+                GV args[2]{ GV(event.c_str()), GV(false) };
+                page.Invoke("ProcessUserEvent", nullptr, args, 2);
+                REX::INFO("quick: the Pip-Boy's item favourited as {} ({})", FavouriteName(key), event);
+            }
+            if (g_assignCancel.exchange(false) && shown) {
+                GV args[2]{ GV("Cancel"), GV(false) };
+                page.Invoke("ProcessUserEvent", nullptr, args, 2);
+                if (GetSettings().quickLog) REX::INFO("quick: the Pip-Boy's favourites cross cancelled");
+            }
+            if (shown != g_crossShown.exchange(shown) && GetSettings().quickLog) REX::INFO("quick: the Pip-Boy's favourites cross {}", shown ? "up" : "gone");
+        }
+
+        // The game's own use of a quick key, as its cross does it: a weapon drawn, armour put on, aid used, a grenade readied.
+        std::string ChooseFavourite(const Item& a_item)
+        {
+            auto* manager = RE::FavoritesManager::GetSingleton();
+            const int index = a_item.key.empty() ? -1 : std::atoi(a_item.key.c_str());
+            if (!manager || index < 0 || index >= kFavourites) return "Favourites aren't available";
+            if (!a_item.form) return FavouriteName(index) + " has nothing in it: favourite something in the Pip-Boy";
+            const bool used = manager->UseQuickkeyItem(static_cast<std::uint32_t>(index));
+            REX::INFO("quick: favourite {} ({}) '{}' used (answered {})", index, FavouriteName(index), a_item.name, used);
             return {};
         }
 
@@ -574,6 +681,7 @@ namespace ngvr::quick
             if (g_started) return;
             g_started = true;
         }
+        Add({ "Favourites", "Favourites", ReadFavourites, ChooseFavourite, false, kFavourites, true });
         Add({ "Weapons", "Weapons", [](std::vector<Item>& a_out) { ReadKind(Kind::Weapons, a_out); }, Toggle });
         Add({ "Grenades", "Grenades", [](std::vector<Item>& a_out) { ReadKind(Kind::Grenades, a_out); }, Use });
         Add({ "Aid", "Aid", [](std::vector<Item>& a_out) { ReadKind(Kind::Aid, a_out); }, Use });
@@ -603,6 +711,7 @@ namespace ngvr::quick
                 if (std::find(order.begin(), order.end(), prefer) == order.end()) order.push_back(prefer);
                 if (g_section != prefer) { g_section = prefer; g_page = 0; }
             }
+            if (Assigning()) { order = { std::string("Favourites") }; g_section = order.front(); g_page = 0; }   // the key to give the Pip-Boy's item
             g_order = order;
         }
         if (std::find(order.begin(), order.end(), g_section) == order.end()) { g_section = order.empty() ? std::string{} : order.front(); g_page = 0; }
@@ -611,7 +720,8 @@ namespace ngvr::quick
             g_shown.clear();
         }
         g_readAt = {};
-        REX::INFO("quick: open{}, sections {}", workshop::InMode() ? " in workshop mode" : "", workshop::InMode() ? GetSettings().quickWorkshopSections : GetSettings().quickSections);
+        if (Assigning()) REX::INFO("quick: open over the Pip-Boy's favourites cross, on Favourites alone");
+        else REX::INFO("quick: open{}, sections {}", workshop::InMode() ? " in workshop mode" : "", workshop::InMode() ? GetSettings().quickWorkshopSections : GetSettings().quickSections);
     }
 
     Wheel Build(float a_side, std::optional<std::pair<float, float>> a_at, bool a_click)
@@ -638,8 +748,17 @@ namespace ngvr::quick
         const Shown* current = nullptr;
         for (const auto& s : shown) if (s.id == g_section) current = &s;
         const int total = current ? static_cast<int>(current->items.size()) : 0;
-        const Page page = PageOf(total, g_page);
-        const int slots = kSlots;   // always eight, as PALM has: a thing keeps its place
+        // Eight, as PALM has, so a thing keeps its place; a section of fixed slots (the favourites' twelve) has its own, all on show.
+        const bool fixed = current && current->fixed;
+        const int slots = current && current->slots > 0 ? current->slots : kSlots;
+        const Page page = fixed ? Page{ 0, std::min(total, slots), false } : PageOf(total, g_page, slots);
+        // [Quick] bFavouriteWheel: a pick gives that key to the Pip-Boy's item, empty or not, and the wheel goes.
+        const bool assigning = Assigning() && fixed;
+        const auto assign = [&](const Item& a_item) {
+            g_assignKey = std::atoi(a_item.key.c_str());
+            g_assignChose = true;
+            out.close = true;
+        };
 
         Hit hit;
         if (a_at) hit = HitWheel(a_at->first - 0.5f, a_at->second - 0.5f, sections, slots);
@@ -674,7 +793,21 @@ namespace ngvr::quick
         const float itemArc = 2 * math::kPi * itemMiddle * a_side / static_cast<float>(slots);
         std::map<std::string, int> seen;
         for (int k = 0; k < slots; ++k) {
-            const bool more = page.more && k == kSlots - 1;
+            const bool more = page.more && k == slots - 1;
+            const bool empty = fixed && k < page.count && !current->items[k].form;   // a fixed slot with nothing in it
+            if (empty) {
+                Sector(dl, c, a_side, kItemsInner, kItemsOuter, k, slots, kFill, kEdge, 1.0f);
+                const auto m = SectorMiddle(k, slots, itemMiddle);
+                Label(dl, ImVec2(c.x + m.x * a_side, c.y + m.y * a_side), std::min(itemArc * 0.82f, (kItemsOuter - kItemsInner) * a_side * 2.2f), size * 0.6f,
+                      FavouriteName(std::atoi(current->items[k].key.c_str())), kTextDim);
+                out.places.push_back({ FavouriteName(std::atoi(current->items[k].key.c_str())), PlaceAt(m) });
+                out.places.push_back({ "slot " + std::to_string(k + 1), PlaceAt(m) });   // for tests
+                if (hit.slot == k && a_click) {
+                    if (assigning) assign(current->items[k]);
+                    else Choose(g_section, current->items[k]);   // says it's empty
+                }
+                continue;
+            }
             const bool real = more || k < page.count;
             const Item* item = real && !more ? &current->items[page.first + k] : nullptr;
             const bool over = hit.slot == k && real;
@@ -706,6 +839,8 @@ namespace ngvr::quick
                 if (more) {
                     ++g_page;
                     if (GetSettings().quickLog) REX::INFO("quick: page {} of {}", (g_page % PageCount(total)) + 1, PageCount(total));
+                } else if (assigning) {
+                    assign(*item);
                 } else {
                     Choose(g_section, *item);
                     if (GetSettings().quickCloseOnSelect && !KeepsOpen(g_section)) out.close = true;
@@ -725,6 +860,44 @@ namespace ngvr::quick
         }
         return out;
     }
+
+    void WatchFavouriting()
+    {
+        const auto& s = GetSettings();
+        const bool on = s.quickFavouriteWheel && s.quickEnabled;
+        const auto now = std::chrono::steady_clock::now();
+        // Ten looks a second, while it's on or the cross may still be hidden.
+        if ((on || g_crossShown) && now >= g_lookAt && !g_looking.exchange(true)) {
+            g_lookAt = now + std::chrono::milliseconds(100);
+            if (auto* task = F4SE::GetTaskInterface()) task->AddUITask([on] { LookAtCross(on); g_looking = false; });
+            else g_looking = false;
+        }
+        const bool shown = on && g_crossShown;
+        switch (g_assign.load()) {
+        case Assign::kIdle:
+            if (!shown || menu::QuickOpen()) break;
+            g_assignChose = false;
+            g_assign = Assign::kOpen;   // before it opens: Opened shows only Favourites
+            Prefer("Favourites");
+            menu::OpenQuickOver(s.laserHandAt);
+            if (!menu::QuickOpen()) g_assign = Assign::kIdle;   // something else of NGVR's is open: try again
+            break;
+        case Assign::kOpen:
+            if (!shown) {
+                g_assign = Assign::kIdle;
+                menu::CloseQuick("the Pip-Boy's favourites cross went");
+            } else if (!menu::QuickOpen()) {
+                if (!g_assignChose) g_assignCancel = true;   // Cancel or B: the cross goes too
+                g_assign = Assign::kDone;
+            }
+            break;
+        case Assign::kDone:
+            if (!shown) g_assign = Assign::kIdle;
+            break;
+        }
+    }
+
+    bool Assigning() { return g_assign == Assign::kOpen; }
 
     void Prefer(std::string_view a_section)
     {

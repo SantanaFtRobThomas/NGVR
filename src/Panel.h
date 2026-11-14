@@ -33,6 +33,9 @@ namespace ngvr::panel
     // The Pip-Boy screen's colour the panel gives it with [Pipboy] bScreenEffects=0 (rgba): the game's Display setting, or power armor's.
     const float* PipboyScreenColour();
     bool LaserShows();   // the laser is drawn this frame (any thread: read as Up is)
+    // The point of the panel the laser meets at a_u, a_v (0 to 1 from its top left), in tracking space, while it's up: for the fake
+    // input's RQ. The render thread's pose, read unguarded as the terminal's is.
+    bool PicturePoint(float a_u, float a_v, math::Vec3& a_track);
     bool HoldsPlayer();   // a panel is showing a menu you stop for, not one that keeps the world in view such as a conversation
     // The HUD's colour as the game's Display settings have it (iHUDColorR, G and B), 0 to 1, alpha 1. The game's menus keep it in power
     // armor: the pause menu was green there (run pac1).

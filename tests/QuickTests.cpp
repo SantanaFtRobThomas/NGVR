@@ -42,6 +42,19 @@ int main()
         const Hit none = HitWheel(0, -0.30f, 6);   // between the rings
         CHECK(!none.cancel && none.section == -1 && none.slot == -1);
     }
+    {   // The favourites round the wheel: every quick key once, the cross's arms in their quarters.
+        bool seen[kFavourites]{};
+        for (const int i : kFavouriteAt) { CHECK(i >= 0 && i < kFavourites); CHECK(!seen[i]); seen[i] = true; }
+        for (int i = 0; i < kFavourites; ++i) CHECK(kFavouriteAt[FavouriteSector(i)] == i);
+        CHECK(FavouriteName(8) == "Up 1" && FavouriteName(6) == "Up 3" && FavouriteName(0) == "Left 3" && FavouriteName(3) == "Right 1" && FavouriteName(11) == "Down 3");
+        CHECK(FavouriteName(kFavouriteAt[0]) == "Up 2");     // twelve o'clock
+        CHECK(FavouriteName(kFavouriteAt[3]) == "Right 2");  // three o'clock
+        CHECK(FavouriteName(kFavouriteAt[6]) == "Down 2");   // six o'clock
+        CHECK(FavouriteName(kFavouriteAt[9]) == "Left 2");   // nine o'clock
+        CHECK(FavouriteName(12).empty() && FavouriteSector(12) == -1);
+        // a point at three o'clock on the items' ring is sector 3 of twelve
+        CHECK(HitSector(0.4f, 0, kItemsInner, kItemsOuter, kFavourites) == 3);
+    }
     {   // Pages: eight fit; nine take two pages of seven and "More".
         CHECK(PageCount(0) == 1 && PageCount(8) == 1 && PageCount(9) == 2 && PageCount(14) == 2 && PageCount(15) == 3);
         Page p = PageOf(5, 0);

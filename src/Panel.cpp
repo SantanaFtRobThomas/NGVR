@@ -3,6 +3,7 @@
 #include "Rays.h"
 #include "Terminal.h"
 #include "Input.h"
+#include "Menu.h"
 #include "SideLogic.h"
 #include "Blit.h"
 #include "Config.h"
@@ -779,7 +780,8 @@ namespace ngvr::panel
         g_laserShows = false;
         const int hand = s.laserHandAt;
         const auto& c = a_frame.hand[hand];
-        if (!s.laserEnabled || !a_up || !g_placed || !c.tracked || !c.pose.valid) {
+        // The quick menu's wheel over the panel ([Quick] bFavouriteWheel) has the laser: none here meanwhile.
+        if (!s.laserEnabled || !a_up || !g_placed || !c.tracked || !c.pose.valid || menu::QuickOpen()) {
             if (wasDown && !g_padDown.empty()) {
                 for (const auto& m : g_padDown) TellMovie(m, -1, -1, false);
                 g_padDown.clear();
@@ -1159,6 +1161,12 @@ namespace ngvr::panel
     bool Up() { return g_up; }
     const float* PipboyScreenColour() { return PipboyColour(); }
     bool LaserShows() { return g_laserShows; }
+    bool PicturePoint(float a_u, float a_v, math::Vec3& a_track)
+    {
+        if (!g_up) return false;
+        a_track = ui::PanelPoint(g_wrist ? g_wristPose : ui::SubPanel(g_pose, g_part), a_u, a_v);
+        return true;
+    }
     std::vector<ui::MenuUp> MenusUp()
     {
         std::vector<ui::MenuUp> out;

@@ -1100,6 +1100,16 @@ namespace ngvr::menu
         if (!g_open) ToggleQuick(a_hand);
     }
 
+    void OpenQuickOver(int a_hand)
+    {
+        if (g_open || !GetSettings().quickEnabled) return;
+        g_quick = true;
+        g_quickHand = a_hand;
+        g_opening = true;
+        g_open = true;
+        REX::INFO("menu: opening the quick menu over the game's menu, ahead of the {} hand", a_hand == 0 ? "left" : "right");
+    }
+
     void CloseQuick(std::string_view a_why)
     {
         if (g_open && g_quick) Close(a_why);
@@ -1123,6 +1133,7 @@ namespace ngvr::menu
 
     void Update(ID3D11Device* a_device, ID3D11DeviceContext* a_ctx, const Frame& a_frame)
     {
+        quick::WatchFavouriting();   // [Quick] bFavouriteWheel
         // [Workshop] bPalette first: it's up with or without a menu, but not while the settings menu has the whole picture.
         palette::Update(a_frame, g_open && !g_quick);
         const bool paletteUp = palette::Shown();
@@ -1135,7 +1146,7 @@ namespace ngvr::menu
         const bool quick = g_quick;
         if (!quick && !s.menuEnabled) { Close("[Menu] bEnabled is off"); return; }
         if (quick && !s.quickEnabled) { Close("[Quick] bEnabled is off"); return; }
-        if (panel::Up()) { Close("a game menu came up"); return; }
+        if (panel::Up() && !(quick && quick::Assigning())) { Close("a game menu came up"); return; }
         if (!Start(a_device, a_ctx)) { Close("it couldn't start"); return; }
         const auto now = std::chrono::steady_clock::now();
         const float dt = g_last.time_since_epoch().count() ? std::chrono::duration<float>(now - g_last).count() : 1.0f / 72.0f;
@@ -1221,7 +1232,7 @@ namespace ngvr::menu
                 }
             }
             g_hovered = wheel.hovered;
-            if (wheel.close) { Close("Cancel"); return; }
+            if (wheel.close) { Close(wheel.hovered == "Cancel" ? "Cancel" : "a choice"); return; }
             if (g_hovered != g_hoveredLogged) {
                 g_hoveredLogged = g_hovered;
                 REX::INFO("menu: laser on '{}', u {:.3f} v {:.3f}", g_hovered, g_hit.u, g_hit.v);

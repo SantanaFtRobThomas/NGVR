@@ -124,6 +124,27 @@ namespace ngvr::quick
         return out;
     }
 
+    // The Favourites section: the game's twelve quick keys round the wheel, a sector each, where the flat game's cross has them. The
+    // up arm at eleven, twelve and one o'clock, the right at two to four, the down at five to seven, the left at eight to ten, each arm's
+    // first nearest the one before it going clockwise. kFavouriteAt[sector] is the quick key's index (the game's FAVORITE_SLOT: left 3, 2,
+    // 1, right 1, 2, 3, up 3, 2, 1, down 1, 2, 3); sector 0 is centred at twelve o'clock, as HitSector has them.
+    constexpr int kFavourites = 12;
+    constexpr int kFavouriteAt[kFavourites]{ 7, 6, 3, 4, 5, 9, 10, 11, 2, 1, 0, 8 };
+    inline int FavouriteSector(int a_index)
+    {
+        for (int s = 0; s < kFavourites; ++s) if (kFavouriteAt[s] == a_index) return s;
+        return -1;
+    }
+    // A quick key's name, as the cross's arms read: "Up 1" for index 8.
+    inline std::string FavouriteName(int a_index)
+    {
+        if (a_index < 0 || a_index >= kFavourites) return {};
+        static constexpr const char* kArms[4]{ "Left", "Right", "Up", "Down" };
+        const int arm = a_index / 3, within = a_index % 3;
+        const int number = (arm == 0 || arm == 2) ? 3 - within : within + 1;   // left and up count in towards the middle
+        return std::string(kArms[arm]) + " " + std::to_string(number);
+    }
+
     // [Quick] sSections: the sections named, in the order given, each once, as a_known spells them; names it doesn't know are left out.
     inline std::vector<std::string> SectionsOf(std::string_view a_list, std::span<const std::string_view> a_known)
     {

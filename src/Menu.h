@@ -28,6 +28,8 @@ namespace ngvr::menu
     // The quick menu opened ahead of a_hand if nothing of NGVR's is open, as its stick click would; and closed if it's the quick menu
     // that's open. Any thread.
     void OpenQuick(int a_hand);
+    // The same over a game menu, which keeps it open while quick::Assigning() ([Quick] bFavouriteWheel).
+    void OpenQuickOver(int a_hand);
     void CloseQuick(std::string_view a_why);
     // The quick menu's font, [Quick] sFont, else the menu's own. On the render thread, while ImGui draws.
     ImFont* QuickFont();
