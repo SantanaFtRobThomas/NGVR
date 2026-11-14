@@ -3079,6 +3079,22 @@ Measured: the ratio is honoured, and it cuts the left eye's world from 4.0 to 1.
 
 ### The HUD on the hands (`HandHud.cpp`, `HandHudLogic.h`, `[HandHud]`)
 
+**How FO4VR does it** (1.2.72, read from the decompile 2026-11-14; behaviour reference only). Each piece is a world-space menu with its own movie
+from `Fallout4_VR - Shaders.ba2` (`world_primaryWand.swf`, `world_HMD_status.swf`, `world_HMD_info.swf`, `world_Compass.swf`, `world_Loot.swf`)
+drawn onto its own mesh from `Fallout4_VR - Main.ba2` (`world_primaryWand.nif` and the rest; `HUDGlassFlat16x10.nif` when none). The movie binds
+the flat HUD's widget classes by path. Each mesh is hung from a node the player's VR node builder (0x140ef2xxx to 0x140ef4xxx) makes, placed by
+`[VRUI]` X, Y, Z, pitch and scale (the models' update, 0x140c8d280 and its siblings), with a setting-change callback on each:
+- `world_primaryWand` (0x140c73a60), on `PrimaryUIAttachNode` (the gun hand): `tacticalHUD_mc.` HPMeter, RadsMeter, ActionPointMeter,
+  FatigueWarning, AmmoCount, ExplosiveAmmoCount, HUDActiveEffectsWidget and CritMeter. `fPrimaryWandHUD*`, with a WinMR X; X flips sign with
+  one flag, read as left-handed (inferred); `fLefthandedHUDAdditionalOffset`.
+- `world_HMD_status` (0x140c73710), on `UprightHmdNode` (the head, level): the compass only. A seated variant swaps in.
+- `world_HMD_info` (0x140c734d0), on `UprightHmdLagNode` (the head, lagging: `fHmdRotationLag*`): tutorial text, messages, quest and objective
+  updates, the Vault Boys, XP, subtitles, crit meter, power armor battery warning, location, rads, stealth meter, VaultBoyCondition.
+- `world_Compass` (0x140c71380): a second compass, `fPipboyCompass*` on the Pip-Boy; `bHideHMDCompassWhenPipboyVisible`. Its node isn't traced.
+- `world_Loot`, `WSLootModel` (0x140c85560): on `PrimaryUIAttachNode`, a second node in another branch. The enemy bar: see the enemy bar row above.
+What shows a piece and when it fades (`fMeleeDisabledAlpha`, `fMeleeLerpInOutTime`) isn't traced. NGVR cuts the flat HUD's own elements instead,
+so UI mods such as FallUI keep working, and `sOn` puts each anywhere.
+
 Everything is in one layer, target 18, so pieces are rectangles cut from it. **Where they are comes from the movie**: `movie->GetVariable("root.X")`,
 then `getBounds(root)`, on the UI thread four times a second (`F4SE AddUITask`). `[Debug] bDumpHudMovie=1` writes the movie's whole tree with bounds. The stage
 is 1280 by 720 units on a 1280 by 720 window, mapped through `GetVisibleFrameRect` and `GetViewport` for others.
