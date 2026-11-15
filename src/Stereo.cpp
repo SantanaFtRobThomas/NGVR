@@ -3706,7 +3706,7 @@ namespace ngvr
             std::int32_t     turn = 0;
             bool             valid = false;
         };
-        AoHistory g_aoHistory[2];
+        AoHistory g_aoHistory[3];   // the left eye, the right, and [Scope] bRender's render (eye 2), which had been sharing the left's
         bool AoHistoryReady(AoHistory& a_h, ID3D11Texture2D* const (&a_game)[2])
         {
             for (int i = 0; i < 2; ++i) {
@@ -3771,7 +3771,12 @@ namespace ngvr
                 }
             }
             const bool own = GetSettings().aoOwnHistory && g_stereoFrame && a_self;
-            AoHistory& history = g_aoHistory[g_eyeIndex & 1];
+            const int historyOf = g_eyeIndex == 2 ? 2 : (g_eyeIndex & 1);
+            AoHistory& history = g_aoHistory[historyOf];
+            if (own && historyOf == 2) {
+                static bool s_scopeSaid = false;
+                if (!s_scopeSaid) { s_scopeSaid = true; REX::INFO("stereo: the scope's render runs the AO; it keeps its own history, not the left eye's (bAoOwnHistory)"); }
+            }
             ID3D11Texture2D* game[2]{};
             bool kept = false;
             if (own) {
