@@ -291,11 +291,11 @@ namespace ngvr
                 if (grip) press(kLB);
                 raising = grip;
             }
-            // analogue triggers, if the mapping says trigger -> trigger and it isn't sent as an action
+            // analogue triggers, if the mapping says trigger -> trigger and it isn't sent as an action; the off hand's not while the reload has it, as above
             if (PadFor(s.map[0], 0) == 0x20000 && !(s.sendActions && actions::Takes(0)) && s.controlHand[0] != acceptHand && !two)
-                pad.bRightTrigger = swungNoTrigger || grab::OwnsTrigger(s.controlHand[0]) || throwing::OwnsTrigger(s.controlHand[0]) ? 0 : static_cast<std::uint8_t>(std::clamp(a_f.hand[s.controlHand[0]].trigger, 0.0f, 1.0f) * 255.0f);
+                pad.bRightTrigger = swungNoTrigger || grab::OwnsTrigger(s.controlHand[0]) || throwing::OwnsTrigger(s.controlHand[0]) || (s.controlHand[0] == 1 - s.gunHand && reload::OwnsOffTrigger()) ? 0 : static_cast<std::uint8_t>(std::clamp(a_f.hand[s.controlHand[0]].trigger, 0.0f, 1.0f) * 255.0f);
             if (PadFor(s.map[1], 1) == 0x10000 && !(s.sendActions && actions::Takes(1)) && s.controlHand[1] != acceptHand && !two)
-                pad.bLeftTrigger = grab::OwnsTrigger(s.controlHand[1]) || throwing::OwnsTrigger(s.controlHand[1]) ? 0 : static_cast<std::uint8_t>(std::clamp(a_f.hand[s.controlHand[1]].trigger, 0.0f, 1.0f) * 255.0f);
+                pad.bLeftTrigger = grab::OwnsTrigger(s.controlHand[1]) || throwing::OwnsTrigger(s.controlHand[1]) || (s.controlHand[1] == 1 - s.gunHand && reload::OwnsOffTrigger()) ? 0 : static_cast<std::uint8_t>(std::clamp(a_f.hand[s.controlHand[1]].trigger, 0.0f, 1.0f) * 255.0f);
             // On the panel, or on a terminal's monitor ([Terminal] bLaserOnMonitor), the laser's trigger is a click, not the pad's.
             if (const int laser = panel::ClickHand() >= 0 ? panel::ClickHand() : terminal::ClickHand(); laser >= 0) {
                 if (laser == s.controlHand[0] && PadFor(s.map[0], 0) == 0x20000) pad.bRightTrigger = 0;
