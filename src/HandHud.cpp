@@ -502,9 +502,8 @@ namespace ngvr::handhud
         }
 
         std::vector<char> g_pieceHideWas;         // UI thread: PieceHideWith of each piece at the last reading
-        std::vector<char> PieceHides()
+        std::vector<char> PieceHides(const Settings& s)   // the caller's settings, so its indexing of hudPieces matches
         {
-            const auto& s = GetSettings();
             std::vector<char> out(s.hudPieces.size(), 0);
             for (std::size_t i = 0; i < s.hudPieces.size(); ++i) out[i] = PieceHideWith(s.hudPieces[i]) ? 1 : 0;
             return out;
@@ -547,7 +546,7 @@ namespace ngvr::handhud
             const bool covered = Covered();
             if ((covered ? 1 : 0) != g_coveredWas) return true;
             if ((HideWithMenu() ? 1 : 0) != g_hideWas) return true;
-            if (PieceHides() != g_pieceHideWas) return true;
+            if (PieceHides(s) != g_pieceHideWas) return true;
             if (g_shownWas.size() != s.hudPieces.size()) return true;
             Movies movies;
             const bool otherHud = OtherHud();
@@ -733,7 +732,7 @@ namespace ngvr::handhud
                 g_hideWas = hide ? 1 : 0;
             }
             // A piece's own sHideWith: that piece alone faded out while one of its menus is open.
-            const auto pieceHides = PieceHides();
+            const auto pieceHides = PieceHides(s);
             if (pieceHides != g_pieceHideWas) {
                 for (std::size_t i = 0; i < pieceHides.size(); ++i)
                     if (pieceHides[i] != (i < g_pieceHideWas.size() ? g_pieceHideWas[i] : 0))
