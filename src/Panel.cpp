@@ -7,6 +7,7 @@
 #include "Menu.h"
 #include "SideLogic.h"
 #include "Blit.h"
+#include "PoseMath.h"
 #include "Config.h"
 #include "Debug.h"
 #include "MathLogic.h"
@@ -507,13 +508,6 @@ namespace ngvr::panel
             });
         }
 
-        math::Mat3 MatOf(const Pose& a_p)
-        {
-            math::Mat3 m;
-            for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) m.m[r][c] = a_p.rot[r][c];
-            return m;
-        }
-        math::Vec3 PosOf(const Pose& a_p) { return { a_p.pos[0], a_p.pos[1], a_p.pos[2] }; }
 
         // [Laser] bConsolePick: the laser's line, a_from and a_along in tracking space, into the world, and the first thing on it within
         // fConsolePickUnits as the console's selected reference. The ray goes as projectiles do (layer 6), which hit bodies; the player

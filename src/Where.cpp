@@ -4,6 +4,7 @@
 #include "Where.h"
 #include "MenuRef.h"
 #include "Camera.h"
+#include "PoseMath.h"
 #include "Config.h"
 #include "Panel.h"
 #include "WhereLogic.h"
@@ -17,8 +18,6 @@ namespace ngvr::where
 {
     namespace
     {
-        math::Mat3 MatOf(const Pose& a_pose) { math::Mat3 m; std::memcpy(m.m, a_pose.rot, sizeof m.m); return m; }
-        math::Vec3 PosOf(const Pose& a_pose) { return { a_pose.pos[0], a_pose.pos[1], a_pose.pos[2] }; }
 
         std::string Weapon(RE::PlayerCharacter* a_player)
         {

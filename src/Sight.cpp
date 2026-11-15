@@ -3,6 +3,7 @@
 #include "Sight.h"
 
 #include "Blit.h"
+#include "PoseMath.h"
 #include "Config.h"
 #include "HandLogic.h"
 #include "Panel.h"
@@ -139,10 +140,9 @@ namespace ngvr::sight
         }
         if (!any && !marked[0] && !marked[1]) return;
         const auto& e = headset->Eye(a_eyeIndex);
-        const math::Vec3 headPos{ a_frame.head.pos[0], a_frame.head.pos[1], a_frame.head.pos[2] };
-        math::Mat3 headRot;
-        std::memcpy(headRot.m, a_frame.head.rot, sizeof headRot.m);
-        const auto eyePos = math::Add(headPos, math::Mul(headRot, math::Vec3{ e.toHead[0][3], e.toHead[1][3], e.toHead[2][3] }));
+        const math::Vec3 headPos = PosOf(a_frame.head);
+        const math::Mat3 headRot = MatOf(a_frame.head);
+        const auto eyePos = EyeAt(a_frame.head, e);
         for (int i = 0; i < 2; ++i) if (marked[i]) DrawDot(a_ctx, a_eye, markAt[i], eyePos, headPos, headRot, e, s.grabMarkerDegrees, s.grabMarkerColor);
         if (!any) return;
         if (s.sightGlow) { DrawGlow(a_ctx, a_eye, s.sightBeam, hit, from, to, eyePos, headPos, headRot, e, a_depth); return; }

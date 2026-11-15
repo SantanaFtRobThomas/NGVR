@@ -1,5 +1,6 @@
 #include "NudgeAxes.h"
 #include "Blit.h"
+#include "PoseMath.h"
 #include "Config.h"
 #include "Hands.h"
 #include "Panel.h"
@@ -33,10 +34,9 @@ namespace ngvr::nudgeaxes
         }
         if (!tracked) return;
         const auto& e = headset->Eye(a_eyeIndex);
-        const math::Vec3 headPos{ a_frame.head.pos[0], a_frame.head.pos[1], a_frame.head.pos[2] };
-        math::Mat3 headRot;
-        std::memcpy(headRot.m, a_frame.head.rot, sizeof headRot.m);
-        const auto eyePos = math::Add(headPos, math::Mul(headRot, math::Vec3{ e.toHead[0][3], e.toHead[1][3], e.toHead[2][3] }));
+        const math::Vec3 headPos = PosOf(a_frame.head);
+        const math::Mat3 headRot = MatOf(a_frame.head);
+        const auto eyePos = EyeAt(a_frame.head, e);
         // X red, Y green, Z blue, as the wheel's buttons are tinted.
         constexpr float kColours[3][4]{ { 1.0f, 0.25f, 0.2f, 0.9f }, { 0.25f, 0.95f, 0.3f, 0.9f }, { 0.3f, 0.5f, 1.0f, 0.9f } };
         for (int i = 0; i < 3; ++i) {
@@ -86,10 +86,9 @@ namespace ngvr::nudgeaxes
         }
         if (!hands::TrackFromWorld(fromWorld, from) || !hands::TrackFromWorld(toWorld, to)) return;
         const auto& e = headset->Eye(a_eyeIndex);
-        const math::Vec3 headPos{ a_frame.head.pos[0], a_frame.head.pos[1], a_frame.head.pos[2] };
-        math::Mat3 headRot;
-        std::memcpy(headRot.m, a_frame.head.rot, sizeof headRot.m);
-        const auto eyePos = math::Add(headPos, math::Mul(headRot, math::Vec3{ e.toHead[0][3], e.toHead[1][3], e.toHead[2][3] }));
+        const math::Vec3 headPos = PosOf(a_frame.head);
+        const math::Mat3 headRot = MatOf(a_frame.head);
+        const auto eyePos = EyeAt(a_frame.head, e);
         math::Vec3 corners[4];
         float clip[4][4];
         ui::BeamCorners(from, to, eyePos, s.workshopPointerBeamWidth * 0.5f, corners);

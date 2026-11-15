@@ -2,6 +2,7 @@
 #include "MenuRef.h"
 #include "Blit.h"
 #include "BoneTree.h"
+#include "PoseMath.h"
 #include "Config.h"
 #include "HandLogic.h"
 #include "Hands.h"
@@ -44,13 +45,6 @@ namespace ngvr::terminal
         int            g_rehover = 0;
         auto           g_lastUpdate = std::chrono::steady_clock::now();
 
-        math::Mat3 MatOf(const Pose& a_p)
-        {
-            math::Mat3 m;
-            for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) m.m[r][c] = a_p.rot[r][c];
-            return m;
-        }
-        math::Vec3 PosOf(const Pose& a_p) { return { a_p.pos[0], a_p.pos[1], a_p.pos[2] }; }
 
         // The path of a shape's diffuse texture, or empty.
         std::string DiffuseOf(RE::BSTriShape* a_shape)
@@ -333,7 +327,7 @@ namespace ngvr::terminal
         const auto& e = hs->Eye(a_eyeIndex);
         const auto headPos = PosOf(a_frame.head);
         const auto headRot = MatOf(a_frame.head);
-        const auto eyePos = math::Add(headPos, math::Mul(headRot, math::Vec3{ e.toHead[0][3], e.toHead[1][3], e.toHead[2][3] }));
+        const auto eyePos = EyeAt(a_frame.head, e);
         math::Vec3 corners[4];
         float clip[4][4];
         ui::BeamCorners(g_beamFrom, g_beamTo, eyePos, s.laserBeamWidth * 0.5f, corners);

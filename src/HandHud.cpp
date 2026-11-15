@@ -2,6 +2,7 @@
 #include "MenuRef.h"
 #include "Workshop.h"
 #include "Blit.h"
+#include "PoseMath.h"
 #include "Config.h"
 #include "BodyLogic.h"
 #include "HandHudLogic.h"
@@ -810,13 +811,6 @@ namespace ngvr::handhud
             }
         }
 
-        math::Mat3 MatOf(const Pose& a_p)
-        {
-            math::Mat3 m;
-            for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) m.m[r][c] = a_p.rot[r][c];
-            return m;
-        }
-        math::Vec3 PosOf(const Pose& a_p) { return { a_p.pos[0], a_p.pos[1], a_p.pos[2] }; }
 
         void DumpTree(GV& a_obj, GV& a_root, int a_depth, int a_maxDepth, const std::string& a_path, const std::string& a_tag)
         {

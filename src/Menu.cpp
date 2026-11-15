@@ -2,6 +2,7 @@
 #include "Blit.h"
 #include "Body.h"
 #include "Camera.h"
+#include "PoseMath.h"
 #include "Config.h"
 #include "Hands.h"
 #include "Input.h"
@@ -56,13 +57,6 @@ namespace ngvr::menu
         float         g_headY = -1;                 // the head's height above the floor this frame, in metres; -1 untracked
         float         g_standingEyes = 0;           // measured standing by the calibration, this session; 0 before
 
-        math::Mat3 MatOf(const Pose& a_p)
-        {
-            math::Mat3 m;
-            for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) m.m[r][c] = a_p.rot[r][c];
-            return m;
-        }
-        math::Vec3 PosOf(const Pose& a_p) { return { a_p.pos[0], a_p.pos[1], a_p.pos[2] }; }
 
         void Tell(std::string a_text)
         {

@@ -9,6 +9,7 @@
 #include "QuestMarkers.h"
 #include "Blit.h"
 #include "CallSite.h"
+#include "PoseMath.h"
 #include "Config.h"
 #include "Hands.h"
 #include "Panel.h"
@@ -195,9 +196,8 @@ namespace ngvr::questmarkers
         }
         if (markers.empty()) return;
         const auto& e = hs->Eye(a_eyeIndex);
-        const math::Vec3 headPos{ a_frame.head.pos[0], a_frame.head.pos[1], a_frame.head.pos[2] };
-        math::Mat3 headRot;
-        for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) headRot.m[r][c] = a_frame.head.rot[r][c];
+        const math::Vec3 headPos = PosOf(a_frame.head);
+        const math::Mat3 headRot = MatOf(a_frame.head);
         const float* hudTint = panel::HudShows();
         const float enemyTint[4]{ s.questMarkerEnemyColour[0], s.questMarkerEnemyColour[1], s.questMarkerEnemyColour[2], 1.0f };
         static std::size_t s_drawnWas = 99;

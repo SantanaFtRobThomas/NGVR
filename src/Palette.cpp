@@ -1,4 +1,5 @@
 #include "Palette.h"
+#include "PoseMath.h"
 #include "Config.h"
 #include "HandHudLogic.h"
 #include "Hands.h"
@@ -37,13 +38,6 @@ namespace ngvr::palette
         int                           g_tipFrom = -1;               // 1 the drawn forefinger, 0 sPaletteTip's offset; for the log
         std::chrono::steady_clock::time_point g_fingerAt{};          // when the drawn forefinger last gave g_tip
 
-        math::Mat3 MatOf(const Pose& a_p)
-        {
-            math::Mat3 m;
-            for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) m.m[r][c] = a_p.rot[r][c];
-            return m;
-        }
-        math::Vec3 PosOf(const Pose& a_p) { return { a_p.pos[0], a_p.pos[1], a_p.pos[2] }; }
 
         // The laser's hand pokes; the palette's on the other.
         int PokingHand() { return std::clamp(GetSettings().laserHandAt, 0, 1); }
