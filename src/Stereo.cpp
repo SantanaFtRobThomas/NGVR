@@ -1892,10 +1892,11 @@ namespace ngvr
                 // who hid the first person for good after a weapons bench (the user's play test, F10 115213).
                 const bool fpChanged = fp3d && !fp3d->GetAppCulled();
                 const bool bodyChanged = body && !body->GetAppCulled();
-                static int s_changed = 0;
-                if ((fpChanged || bodyChanged) && s_changed++ < 10)
-                    REX::INFO("scope: during the picture's render something showed {} again (it was {} before); put back as it was", fpChanged ? "the first person" : "the body",
-                        (fpChanged ? fpCulled : bodyCulled) ? "hidden" : "shown");
+                static int s_fpChanged = 0, s_bodyChanged = 0;
+                if (fpChanged && s_fpChanged++ < 20)
+                    REX::INFO("scope: during the picture's render something showed the first person again (it was {} before); put back as it was", fpCulled ? "hidden" : "shown");
+                if (bodyChanged && s_bodyChanged++ < 5)
+                    REX::INFO("scope: during the picture's render something showed the body again (it was {} before); put back as it was", bodyCulled ? "hidden" : "shown");
                 if (fp3d) fp3d->SetAppCulled(fpCulled);
                 if (body) body->SetAppCulled(bodyCulled);
             }
