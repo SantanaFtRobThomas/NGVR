@@ -103,15 +103,22 @@ namespace ngvr::particles
         const auto& s = GetSettings();
         if (!s.uprightParticles && !s.logParticleAxes) return;
         // E8 call at 0x14221f155 in 1.11.240: the draw's case for particles.
+        // The call and its target both: another call at this spot would be hooked with the builder's signature.
         const auto site = REL::ID{ 2318696 }.address() + 0xD5;
-        if (*reinterpret_cast<const std::uint8_t*>(site) != 0xE8) {
+        const auto* const call = reinterpret_cast<const std::uint8_t*>(site);
+        std::int32_t rel = 0;
+        std::memcpy(&rel, call + 1, sizeof(rel));
+        if (call[0] != 0xE8 || site + 5 + rel != REL::ID{ 2277107 }.address()) {
             REX::WARN("particles: the particle builder's call isn't as expected, so bUprightParticles does nothing");
             return;
         }
         static REL::THook<Build_t> build{ "the particle corner builder", REL::ID{ 2318696 }, 0xD5, &HookedBuild };
-        g_build = &build;
+        g_build = &build;   // before Enable: the hook can run as soon as it's on
         build.Init();
-        build.Enable();
+        if (!build.Enable()) {
+            REX::WARN("particles: the particle builder's hook didn't go on, so bUprightParticles does nothing");
+            return;
+        }
         REX::INFO("particles: hook on (upright {}, log {})", s.uprightParticles, s.logParticleAxes);
     }
 }
