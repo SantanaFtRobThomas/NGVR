@@ -17,6 +17,7 @@
 #include "RE/W/Workshop.h"
 #include "RE/W/WorkshopMenu.h"
 
+#include <atomic>
 #include <cstring>
 #include <mutex>
 
@@ -1070,8 +1071,26 @@ namespace ngvr::workshop
             const float dt = std::min(std::chrono::duration<float>(now - s_last).count(), 0.1f);
             s_last = now;
             if (!g_inMode) { std::scoped_lock l(g_smoothMutex); g_smoother.Clear(); }
-            StepStick(dt);
-            StepMove(dt);
+            if (!GetSettings().workshopStepsAsTasks) {
+                StepStick(dt);
+                StepMove(dt);
+            } else if (auto* task = F4SE::GetTaskInterface()) {
+                // [Workshop] bStepsAsTasks: one task at a time; a frame whose task hasn't run yet adds its time to it.
+                static std::atomic<bool> s_queued{ false };
+                static std::atomic<float> s_owed{ 0 };
+                for (float was = s_owed.load(); !s_owed.compare_exchange_weak(was, was + dt);) {}
+                if (!s_queued.exchange(true)) {
+                    task->AddTask([] {
+                        static bool s_said = false;
+                        if (!s_said) { s_said = true; REX::INFO("workshop: the stick's steps and the nudge run as F4SE tasks, off the camera's update ([Workshop] bStepsAsTasks)"); }
+                        const float owed = std::min(s_owed.exchange(0), 0.1f);
+                        StepStick(owed);
+                        StepMove(owed);
+                        UpdateNudge();
+                        s_queued = false;
+                    });
+                }
+            }
         }
         // What's held to place, for [Workshop] bStickRotates (StickRotates, read by the input and the camera).
         {
@@ -1126,7 +1145,7 @@ namespace ngvr::workshop
             g_beamTo = to;
             g_beamReach = reach;
         }
-        UpdateNudge();
+        if (!GetSettings().workshopStepsAsTasks) UpdateNudge();
         // [Workshop] bNudgeStopsSnaps: grid and object snap off while nudging, as the drop is (HookedDropCast).
         const bool snapsStopped = g_nudging && GetSettings().workshopNudgeStopsSnaps;
         // [Workshop] bGridSnap and bOutlines onto the game's own settings as each changes, kept out of Fallout4Prefs.ini. In 1.11.240
