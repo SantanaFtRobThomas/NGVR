@@ -224,13 +224,7 @@ namespace ngvr::melee
         }
 
         // [Melee] bStab: the drawn weapon is on sStabWeapons, by itself or by a keyword it or its mods carry, as plugin|id.
-        std::string KeyOf(const RE::TESForm* a_form)
-        {
-            auto* const file = a_form ? a_form->GetFile(0) : nullptr;
-            if (!file) return {};
-            const std::uint32_t id = a_form->GetFormID();
-            return hands::WeaponKey(file->GetFilename(), file->IsLight() ? (id & 0xFFF) : (id & 0xFFFFFF));
-        }
+        std::string KeyOf(const RE::TESForm* a_form) { return hands::FormKey(a_form); }
         bool StabWeaponOut(RE::Actor* a_me)
         {
             const auto& list = GetSettings().stabWeapons;

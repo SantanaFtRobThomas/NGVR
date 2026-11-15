@@ -380,11 +380,9 @@ namespace ngvr::grab
         // A base form's key in NGVR-Holds.ini, plugin|id as a weapon's is in NGVR-Weapons.ini, and what it's called.
         std::string KeyOf(RE::TESForm* a_base, std::string& a_name)
         {
-            auto* const file = a_base ? a_base->GetFile(0) : nullptr;
-            if (!file) return {};
-            const std::uint32_t id = a_base->GetFormID();
-            a_name = std::string(RE::TESFullName::GetFullName(*a_base));
-            return hands::WeaponKey(file->GetFilename(), file->IsLight() ? (id & 0xFFF) : (id & 0xFFFFFF));
+            auto key = hands::FormKey(a_base);
+            if (!key.empty()) a_name = std::string(RE::TESFullName::GetFullName(*a_base));
+            return key;
         }
 
         // A hold kept as a grip in the hand's controller's axes, as the hand's hold of the body's origin in Havok's metres, and back.

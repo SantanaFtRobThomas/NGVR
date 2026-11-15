@@ -323,11 +323,11 @@ namespace ngvr::hands
             std::uint32_t id = 0;
             if (!a_child || !FormIdFromNodeName(a_child->name.c_str(), id)) return {};
             auto* form = RE::TESForm::GetFormByID(id);
-            auto* file = form ? form->GetFile(0) : nullptr;
-            if (!file) return {};
+            auto key = FormKey(form);
+            if (key.empty()) return {};
             a_form = form;
             a_name = std::string(RE::TESFullName::GetFullName(*form));
-            return WeaponKey(file->GetFilename(), file->IsLight() ? (id & 0xFFF) : (id & 0xFFFFFF));
+            return key;
         }
 
         // The mods on the player's equipped copy of a_form (its BGSObjectInstanceExtra), named as weapons are (plugin|id), for a fitted
@@ -1108,6 +1108,14 @@ namespace ngvr::hands
         g_writePrefsHook = &hook;
         hook.Init();
         REX::INFO("camera: prefs write hook {}", hook.Enable() ? "installed" : "FAILED");
+    }
+
+    std::string FormKey(const RE::TESForm* a_form)
+    {
+        auto* const file = a_form ? a_form->GetFile(0) : nullptr;
+        if (!file) return {};
+        const std::uint32_t id = a_form->GetFormID();
+        return WeaponKey(file->GetFilename(), file->IsLight() ? (id & 0xFFF) : (id & 0xFFFFFF));
     }
 
     void KeepOutOfPrefs(RE::Setting* a_setting)

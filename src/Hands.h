@@ -6,7 +6,7 @@
 #include <memory>
 #include <vector>
 
-namespace RE { class Setting; }
+namespace RE { class Setting; class TESForm; }
 namespace ngvr::stab { struct Pin; }
 
 namespace ngvr::hands
@@ -19,6 +19,10 @@ namespace ngvr::hands
 
     // Before NGVR changes one of the game's settings in memory: the value it has now is what Fallout4Prefs.ini gets when the game writes it. Any thread.
     void KeepOutOfPrefs(RE::Setting* a_setting);
+
+    // A form as the INIs name it, plugin|id (WeaponKey's): the id within a light plugin's 12 bits or a full plugin's 24. Empty for a
+    // form with no file (one made at run time).
+    std::string FormKey(const RE::TESForm* a_form);
     // The hook that does that, at plugin load: the game can write its prefs before GameDataReady.
     void InstallPrefsGuard();
 

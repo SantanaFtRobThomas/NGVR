@@ -697,13 +697,7 @@ namespace ngvr::reload
         }
 
         // The equipped gun as plugin|id, as NGVR-Weapons.ini and the [Reload] lists of guns name it; empty if there's none.
-        std::string KeyOf(const RE::TESObjectWEAP* a_form)
-        {
-            auto* const file = a_form ? a_form->GetFile(0) : nullptr;
-            if (!file) return {};
-            const std::uint32_t id = a_form->GetFormID();
-            return hands::WeaponKey(file->GetFilename(), file->IsLight() ? (id & 0xFFF) : (id & 0xFFFFFF));
-        }
+        std::string KeyOf(const RE::TESObjectWEAP* a_form) { return hands::FormKey(a_form); }
 
         // As the game plays a weapon's dry fire: 0x1408288e0.
         void Play(RE::BGSSoundDescriptorForm* a_sound)
