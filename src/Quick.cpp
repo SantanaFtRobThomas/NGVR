@@ -7,6 +7,7 @@
 #include "Quick.h"
 #include "MenuRef.h"
 #include "EquippedWeapon.h"
+#include "GfxValue.h"
 #include "Config.h"
 #include "Menu.h"
 #include "Panel.h"
@@ -892,7 +893,7 @@ namespace ngvr::quick
         if (!task) return;
         task->AddUITask([why = std::string(a_why)] {
             using GV = Scaleform::GFx::Value;
-            const auto num = [](const GV& a) { return a.IsNumber() ? a.GetNumber() : a.IsInt() ? a.GetInt() : a.IsUInt() ? static_cast<double>(a.GetUInt()) : -1.0; };
+            const auto num = [](const GV& a) { return gfx::Num(a, -1.0); };
             const auto shows = [](GV& a) { GV v; return !a.GetMember("visible", &v) || !v.IsBoolean() || v.GetBoolean(); };
             auto* ui = RE::UI::GetSingleton();
             auto menu = menus::Get(ui, RE::BSFixedString("PipboyMenu"));

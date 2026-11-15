@@ -8,6 +8,7 @@
 #include "SideLogic.h"
 #include "Blit.h"
 #include "PoseMath.h"
+#include "GfxValue.h"
 #include "Config.h"
 #include "Debug.h"
 #include "MathLogic.h"
@@ -272,7 +273,7 @@ namespace ngvr::panel
         {
             using GV = Scaleform::GFx::Value;
             if (a_path.empty()) return true;
-            const auto num = [](const GV& a_v) { return a_v.IsNumber() ? a_v.GetNumber() : a_v.IsInt() ? a_v.GetInt() : a_v.IsUInt() ? a_v.GetUInt() : 0.0; };
+            const auto num = [](const GV& a_v) { return gfx::Num(a_v); };
             const auto shows = [&](GV& a_v) {
                 GV visible, alpha;
                 a_v.GetMember("visible", &visible);
@@ -389,7 +390,7 @@ namespace ngvr::panel
                 if (!movie || !movie->GetVariable(&root, "root") || !root.IsObject() || !root.GetMember("stage", &stage) || !stage.IsObject())
                     return;
                 stage.GetMember("focus", &focus);
-                const auto num = [](const GV& a) { return a.IsNumber() ? a.GetNumber() : a.IsInt() ? a.GetInt() : a.IsUInt() ? static_cast<double>(a.GetUInt()) : 0.0; };
+                const auto num = [](const GV& a) { return gfx::Num(a); };
                 const auto hidden = [](const GV& a) { GV v; return a.GetMember("visible", &v) && v.IsBoolean() && !v.GetBoolean(); };
                 const auto isList = [](const GV& a) { GV e, i; return a.GetMember("entryList", &e) && e.IsArray() && a.GetMember("selectedIndex", &i) && !i.IsUndefined(); };
                 const auto pathOf = [](const GV& a) {

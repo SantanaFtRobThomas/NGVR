@@ -3,6 +3,7 @@
 #include "Workshop.h"
 #include "Blit.h"
 #include "PoseMath.h"
+#include "GfxValue.h"
 #include "Config.h"
 #include "BodyLogic.h"
 #include "HandHudLogic.h"
@@ -24,13 +25,7 @@ namespace ngvr::handhud
     {
         using GV = Scaleform::GFx::Value;
 
-        double Num(const GV& a_v)
-        {
-            if (a_v.IsNumber()) return a_v.GetNumber();
-            if (a_v.IsInt()) return a_v.GetInt();
-            if (a_v.IsUInt()) return a_v.GetUInt();
-            return 0;
-        }
+        using gfx::Num;
 
         bool MenuOpen(const std::string& a_menu)
         {

@@ -10,6 +10,7 @@
 #include "Actions.h"
 #include "InputLogic.h"
 #include "PromptsLogic.h"
+#include "GfxValue.h"
 #include "Config.h"
 #include "SideLogic.h"
 #include "UiLogic.h"
@@ -46,10 +47,7 @@ namespace ngvr::prompts
             }
         }
 
-        double Num(const GV& a_v)
-        {
-            return a_v.IsNumber() ? a_v.GetNumber() : a_v.IsInt() ? a_v.GetInt() : a_v.IsUInt() ? static_cast<double>(a_v.GetUInt()) : 0.0;
-        }
+        using gfx::Num;
 
         int ChildCount(const GV& a_obj)
         {
