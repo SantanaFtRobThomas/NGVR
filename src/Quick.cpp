@@ -6,6 +6,7 @@
 // settings; here a section shows everything it has, seven a page and More when there are more than eight.
 #include "Quick.h"
 #include "MenuRef.h"
+#include "EquippedWeapon.h"
 #include "Config.h"
 #include "Menu.h"
 #include "Panel.h"
@@ -400,24 +401,8 @@ namespace ngvr::quick
 
         // The gun in the hand and the ammo it fires now. The equip index the game's fire and reload paths pass: 0x1430f9f80, as
         // Reload.cpp has it.
-        RE::BGSEquipIndex GunIndex()
-        {
-            static REL::Relocation<std::uint32_t*> s_index{ REL::ID{ 4797725 } };
-            RE::BGSEquipIndex out;
-            out.index = *s_index;
-            return out;
-        }
-        RE::TESObjectWEAP* GunInHand(RE::PlayerCharacter* a_player)
-        {
-            auto* const process = a_player ? a_player->currentProcess : nullptr;
-            auto* const data = process ? process->middleHigh : nullptr;
-            if (!data) return nullptr;
-            const auto index = GunIndex().index;
-            RE::BSAutoLock lock{ data->equippedItemsLock };
-            for (auto& item : data->equippedItems)
-                if (item.equipIndex.index == index && item.item.object) return item.item.object->As<RE::TESObjectWEAP>();
-            return nullptr;
-        }
+        using equipped::GunIndex;
+        RE::TESObjectWEAP* GunInHand(RE::PlayerCharacter* a_player) { return equipped::InHand(a_player).form; }
 
         std::string g_ammoBy;   // which switcher has the section now; main thread only
 

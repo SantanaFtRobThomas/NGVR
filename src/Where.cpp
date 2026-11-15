@@ -5,6 +5,7 @@
 #include "MenuRef.h"
 #include "Camera.h"
 #include "PoseMath.h"
+#include "EquippedWeapon.h"
 #include "Config.h"
 #include "Panel.h"
 #include "WhereLogic.h"
@@ -21,15 +22,8 @@ namespace ngvr::where
 
         std::string Weapon(RE::PlayerCharacter* a_player)
         {
-            auto* const process = a_player->currentProcess;
-            auto* const data = process ? process->middleHigh : nullptr;
-            if (!data) return "-";
-            RE::BSAutoLock lock{ data->equippedItemsLock };
-            for (auto& item : data->equippedItems) {
-                if (auto* const weap = item.item.object ? item.item.object->As<RE::TESObjectWEAP>() : nullptr)
-                    return std::format("{:08X} {}", weap->GetFormID(), weap->GetFullName() ? weap->GetFullName() : "");
-            }
-            return "-";
+            const auto w = equipped::First(a_player);
+            return w ? std::format("{:08X} {}", w.form->GetFormID(), w.form->GetFullName() ? w.form->GetFullName() : "") : std::string("-");
         }
     }
 

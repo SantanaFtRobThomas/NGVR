@@ -8,6 +8,7 @@
 #include "Camera.h"
 #include "CallSite.h"
 #include "HavokUtil.h"
+#include "EquippedWeapon.h"
 #include "Config.h"
 #include "GameState.h"
 #include "Hands.h"
@@ -232,9 +233,6 @@ namespace ngvr::melee
         }
         bool StabWeaponOut(RE::Actor* a_me)
         {
-            auto* const process = a_me->currentProcess;
-            auto* const data = process ? process->middleHigh : nullptr;
-            if (!data) return false;
             const auto& list = GetSettings().stabWeapons;
             const auto listed = [&](const RE::BGSKeywordForm* a_keywords) {
                 bool found = false;
@@ -244,14 +242,8 @@ namespace ngvr::melee
                 });
                 return found;
             };
-            RE::BSAutoLock lock{ data->equippedItemsLock };
-            for (auto& item : data->equippedItems) {
-                auto* const weapon = item.item.object ? item.item.object->As<RE::TESObjectWEAP>() : nullptr;
-                if (!weapon) continue;
-                auto* const instance = static_cast<RE::TESObjectWEAP::InstanceData*>(item.item.instanceData.get());
-                return reload::OnKeys(list, KeyOf(weapon)) || listed(weapon) || (instance && listed(instance->keywords));
-            }
-            return false;
+            const auto w = equipped::First(a_me);
+            return w && (reload::OnKeys(list, KeyOf(w.form)) || listed(w.form) || (w.instance && listed(w.instance->keywords)));
         }
 
         // Whoever that ray ended on, if it's someone living who isn't you.

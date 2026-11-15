@@ -1,5 +1,6 @@
 #include "AimBlock.h"
 #include "AimBlockLogic.h"
+#include "EquippedWeapon.h"
 #include "Config.h"
 
 #include <string_view>
@@ -27,17 +28,7 @@ namespace ngvr::aimblock
         bool GunDrawn(RE::PlayerCharacter* a_player)
         {
             if (!a_player || !a_player->GetWeaponMagicDrawn()) return false;
-            auto* const process = a_player->currentProcess;
-            auto* const data = process ? process->middleHigh : nullptr;
-            if (!data) return false;
-            RE::BSAutoLock lock{ data->equippedItemsLock };
-            for (auto& item : data->equippedItems) {
-                auto* const form = item.item.object ? item.item.object->As<RE::TESObjectWEAP>() : nullptr;
-                if (!form) continue;
-                const auto* const instance = static_cast<const RE::TESObjectWEAP::InstanceData*>(item.item.instanceData.get());
-                if ((instance ? instance->type.get() : form->weaponData.type.get()) == RE::WEAPON_TYPE::kGun) return true;
-            }
-            return false;
+            return static_cast<bool>(equipped::Find(a_player, [](const equipped::Weapon& a_w) { return equipped::TypeOf(a_w) == RE::WEAPON_TYPE::kGun; }));
         }
 
         void HookedButton(RE::AttackBlockHandler* a_this, const RE::ButtonEvent* a_event)

@@ -10,6 +10,7 @@
 
 #include "BoneTree.h"
 #include "Camera.h"
+#include "EquippedWeapon.h"
 #include "Config.h"
 #include "Throw.h"
 #include "Grab.h"
@@ -681,14 +682,7 @@ namespace ngvr::reload
         float         g_gripAge = 1000, g_slideGrabAt = 0, g_settle = 0, g_guide = 0, g_logClock = 0;
         int           g_said = -1;
 
-        RE::BGSEquipIndex EquipIndex()
-        {
-            // What the game's own fire and reload paths pass: 0x1430f9f80.
-            static REL::Relocation<std::uint32_t*> s_index{ REL::ID{ 4797725 } };
-            RE::BGSEquipIndex out;
-            out.index = *s_index;
-            return out;
-        }
+        RE::BGSEquipIndex EquipIndex() { return equipped::GunIndex(); }   // what the game's own fire and reload paths pass
 
         // The gun in the hand, as the player's process has it.
         struct Equipped
@@ -698,19 +692,8 @@ namespace ngvr::reload
         };
         Equipped EquippedGun(RE::PlayerCharacter* a_player)
         {
-            Equipped out;
-            auto* const process = a_player->currentProcess;
-            auto* const data = process ? process->middleHigh : nullptr;
-            if (!data) return out;
-            const auto index = EquipIndex().index;
-            RE::BSAutoLock lock{ data->equippedItemsLock };
-            for (auto& item : data->equippedItems) {
-                if (item.equipIndex.index != index || !item.item.object) continue;
-                out.form = item.item.object->As<RE::TESObjectWEAP>();
-                if (out.form) out.instance = static_cast<RE::TESObjectWEAP::InstanceData*>(item.item.instanceData.get());
-                break;
-            }
-            return out;
+            const auto w = equipped::InHand(a_player);
+            return { w.form, w.instance };
         }
 
         // The equipped gun as plugin|id, as NGVR-Weapons.ini and the [Reload] lists of guns name it; empty if there's none.

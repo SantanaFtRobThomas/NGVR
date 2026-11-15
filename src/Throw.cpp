@@ -14,6 +14,7 @@
 #include "BoneTree.h"
 #include "Camera.h"
 #include "CallSite.h"
+#include "EquippedWeapon.h"
 #include "Config.h"
 #include "Debug.h"
 #include "Grab.h"
@@ -63,21 +64,15 @@ namespace ngvr::throwing
         };
         bool FindThrowable(RE::PlayerCharacter* a_player, Throwable& a_out)
         {
-            auto* const process = a_player ? a_player->currentProcess : nullptr;
-            auto* const data = process ? process->middleHigh : nullptr;
-            if (!data) return false;
-            RE::BSAutoLock lock{ data->equippedItemsLock };
-            for (auto& item : data->equippedItems) {
-                auto* const form = item.item.object ? item.item.object->As<RE::TESObjectWEAP>() : nullptr;
-                if (!form) continue;
-                const auto type = form->weaponData.type.get();
-                if (type != RE::WEAPON_TYPE::kGrenade && type != RE::WEAPON_TYPE::kMine) continue;
-                a_out.form = form;
-                a_out.instance = static_cast<RE::TESObjectWEAP::InstanceData*>(item.item.instanceData.get());
-                a_out.index = item.equipIndex;
-                return true;
-            }
-            return false;
+            const auto w = equipped::Find(a_player, [](const equipped::Weapon& a_w) {
+                const auto type = a_w.form->weaponData.type.get();
+                return type == RE::WEAPON_TYPE::kGrenade || type == RE::WEAPON_TYPE::kMine;
+            });
+            if (!w) return false;
+            a_out.form = w.form;
+            a_out.instance = w.instance;
+            a_out.index = w.index;
+            return true;
         }
         std::int32_t CountOf(RE::PlayerCharacter* a_player, RE::TESObjectWEAP* a_form)
         {

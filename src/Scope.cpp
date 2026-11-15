@@ -1,5 +1,6 @@
 #include "Scope.h"
 #include "BoneTree.h"
+#include "EquippedWeapon.h"
 #include "Config.h"
 #include "HandLogic.h"
 #include "ScopeLogic.h"
@@ -119,20 +120,8 @@ namespace ngvr::scope
 
         Equipped EquippedGun(RE::PlayerCharacter* a_player)
         {
-            Equipped out;
-            auto* const process = a_player->currentProcess;
-            auto* const data = process ? process->middleHigh : nullptr;
-            if (!data) return out;
-            RE::BSAutoLock lock{ data->equippedItemsLock };
-            for (auto& item : data->equippedItems) {
-                if (!item.item.object) continue;
-                if (auto* const form = item.item.object->As<RE::TESObjectWEAP>()) {
-                    out.form = form;
-                    out.instance = static_cast<RE::TESObjectWEAP::InstanceData*>(item.item.instanceData.get());
-                    break;
-                }
-            }
-            return out;
+            const auto w = equipped::First(a_player);
+            return { w.form, w.instance };
         }
 
         // The gun's magnification as the instance has it, and as each mod attached to the equipped stack sets it.
