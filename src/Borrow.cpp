@@ -5,6 +5,7 @@
 #include "SavedDraw.h"
 
 #include <d3d11.h>
+#include "ShaderCompile.h"
 #include <d3dcompiler.h>
 #undef ERROR
 
@@ -306,19 +307,11 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         bool     g_maskedThisEye = false;
         ZoneInfo g_zoneInfo;
 
-        using D3DCompileFn = HRESULT(WINAPI*)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO*, ID3DInclude*, LPCSTR, LPCSTR, UINT, UINT, ID3DBlob**, ID3DBlob**);
+        using shader::D3DCompileFn;
 
         ID3DBlob* Compile(D3DCompileFn a_compile, const char* a_entry, const char* a_target)
         {
-            ID3DBlob* code = nullptr; ID3DBlob* errors = nullptr;
-            const auto hr = a_compile(kHlsl, std::strlen(kHlsl), "ngvr_borrow", nullptr, nullptr, a_entry, a_target, 0, 0, &code, &errors);
-            if (FAILED(hr)) {
-                REX::ERROR("borrow: compiling {} failed {:#x}: {}", a_entry, static_cast<unsigned>(hr), errors ? static_cast<const char*>(errors->GetBufferPointer()) : "");
-                if (errors) errors->Release();
-                return nullptr;
-            }
-            if (errors) errors->Release();
-            return code;
+            return shader::Compile(a_compile, kHlsl, "ngvr_borrow", a_entry, a_target, "borrow");
         }
 
         void DropSized()
