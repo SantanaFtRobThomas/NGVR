@@ -2346,20 +2346,26 @@ Four reviewers read `src` for races, hook checks and bugs: three by area (render
 the files and ranges the three left. The `*Logic.h` headers were searched for divisions, inverse trigonometry and indexing, and the hits
 read; they weren't read through. Fixed: the menu references (above), `menu::Close` (24d90fa), Reload's load order (d3129b4), HandHud's
 settings snapshot (18607e4), DLSS after it gives up (0f8b00a), the back buffer's copy size (d9e3d3d), the analogue triggers against the
-reload (955cadd), eight restart labels (764e7ce), dead code (d32ce12), the scope's AO history (below), ArmorSpeed's time limit, which
-started again the next frame, Particles' hook site checked by its target as well, and Quick's favourites count bounded like its other
-stack walks. Found, checked against the code, and left for a decision or a test:
+reload (955cadd), eight restart labels (764e7ce), dead code (d32ce12), the scope's AO history (4c65b42, below), ArmorSpeed's time
+limit, which started again the next frame (b7b332f, below), Particles' hook site checked by its target as well (c40606e; `agc9` "hook
+on", its failure branches not run), and Quick's favourites count bounded like its other stack walks (9c46394, not run). Found, checked against the code, and left for a decision or a test:
 
 - Recoil by weapon (`Hands.cpp` GunFired): with `bViewRecoil=0`, a modded gun's aim model is made at runtime from a base NGVR has
   already zeroed, so `bRecoilByWeapon` gives every modded gun the reference strength. Fix: look the base weapon's aim model up.
 - The left eye's AO is grainy while the scope's picture renders, before the history fix and after it. The scope's AO history was the
-  left eye's (`g_eyeIndex & 1`), now its own slot. `agc1`, before: the left eye's rt48 the same bytes as the scope's, its new result
-  (rt49) 11681 texels off their 3x3 median by more than 20. `agc8`, after, the rifle's Long Scope attached in the workbench
-  (`batch-420.sh`; a console `additem` rolls the scope and gave none in `agc5` to `agc7`; the attach is a script call and lost the race
-  with the move to the player in `agc9`, a reflex sight): left and scope differ by 13.77 a texel, but the left eye's rt48, rt49 and raw
-  rt28 are still grainy (11610, 11492, 1326) against about 1100 and 240 with no scope picture (`agc5` to `agc7`) and the right eye's
-  753 and 200. Measured. Cause not found: the scope renders just before the left eye; its camera history passes through
-  `HookedShiftCameras` unchanged for eye 2.
+  left eye's (`g_eyeIndex & 1`), now its own slot (4c65b42). `agc1`, before: the left eye's rt48 the same bytes as the scope's. `agc8`,
+  after, a scoped rifle (`batch-420.sh`; a console `additem` rolls the scope and gave none in `agc5` to `agc7`; whether agc8's scope
+  came from the workbench attach or the roll isn't known from the log, and `agc9`, the same commands, got a reflex sight: inferred, the
+  attach finished after the move): left and scope differ by 13.77 a texel. Speckle, texels off their 3x3 median by more than 20, in the
+  left eye: raw rt28 1326 before and after, rt49 11681 and 11492, rt50 4408 and 4328, so the fix neither cleared nor worsened it;
+  `agc2` (old build, `iAoFirstPerson` 0) the same (1273, 11438, 4360), so not the first-person hide. With no scope picture (`agc5`)
+  239, 1177, 480; the right eye about 200, 620, 400 in all. Measured. The raw AO reads no history, so something the scope's render
+  leaves (its inputs or constants) is the likely cause: inferred. The left eye's final stills show no grain to the eye. Next: a debug
+  switch skipping the AO in the scope's render.
+- ArmorSpeed's time limit (b7b332f), `batch-421.sh` at `fPowerArmorTransitionSpeed=1.05` so state 9 outlasts the 2.5 s limit:
+  `pcap1` (fixed) going in and coming out each one "1 -> 1.05" and one "the time limit after 2.50 s", the multiplier then 1 for the
+  last 0.54 s and 0.47 s; `pcap2` (the code before) the limit, then "1 -> 1.05" again 7 ms and 6 ms later until the state ended.
+  Measured. Fixed, kept here as the run that shows it.
 - `workshop::Update` runs on the camera update's job thread and from there calls the game's rotate, push and pull, sideways and
   vertical steps, writes the turn value (ID 4797155) and calls `SetAngleOnReference` (`Workshop.cpp` StepStick, StepMove,
   UpdateNudge). The game's caller is WorkshopMenu's input handler. Not shown to tear anything; F4SE's task queue would put them on
