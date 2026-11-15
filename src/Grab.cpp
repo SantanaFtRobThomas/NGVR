@@ -8,6 +8,7 @@
 #include "MenuRef.h"
 
 #include "Camera.h"
+#include "HavokUtil.h"
 #include "Config.h"
 #include "Throw.h"
 #include "GrabLogic.h"
@@ -34,7 +35,7 @@ namespace ngvr::grab
     {
         namespace m = math;
 
-        constexpr float         kHavokPerUnit = 0.0142875f;   // 0x142468474, 2332645
+        constexpr float         kHavokPerUnit = havok::kPerUnit;
         constexpr std::uint32_t kNoBody = 0x7FFFFFFF;
 
         // hknpMotion
@@ -46,23 +47,13 @@ namespace ngvr::grab
 
         using Preset = RE::hknpMotionPropertiesId::Preset;
 
-        RE::hknpBSWorld* WorldOfPlayer()
-        {
-            auto* const me = RE::PlayerCharacter::GetSingleton();
-            auto* const cell = me ? me->GetParentCell() : nullptr;
-            auto* const world = cell ? cell->GetbhkWorld() : nullptr;
-            return world ? world->m_worldNP.get() : nullptr;
-        }
+        RE::hknpBSWorld* WorldOfPlayer() { return havok::PlayerWorld(); }
 
-        RE::hknpBody* BodyOf(RE::hknpWorld* a_world, std::uint32_t a_id)
-        {
-            auto* const bodies = *reinterpret_cast<RE::hknpBody**>(reinterpret_cast<std::byte*>(a_world) + 0x20);   // as bhkNPCollisionObject::Getbhk reads it
-            return bodies + a_id;
-        }
+        using havok::IdOf;
+        using havok::ToHk;
+        RE::hknpBody* BodyOf(RE::hknpWorld* a_world, std::uint32_t a_id) { return havok::BodyAt(a_world, a_id); }
 
-        RE::hknpBodyId IdOf(std::uint32_t a_id) { RE::hknpBodyId id; id.m_value = a_id; return id; }
 
-        RE::hkVector4f ToHk(const m::Vec3& a_v) { return RE::hkVector4f{ a_v.x, a_v.y, a_v.z, 0 }; }
 
         Xform InHavok(Xform a_x) { a_x.t = m::Scale(a_x.t, kHavokPerUnit); return a_x; }
         Xform InUnits(Xform a_x) { a_x.t = m::Scale(a_x.t, 1.0f / kHavokPerUnit); return a_x; }

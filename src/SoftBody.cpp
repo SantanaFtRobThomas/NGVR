@@ -17,6 +17,7 @@
 #include "SoftBody.h"
 
 #include "CallSite.h"
+#include "HavokUtil.h"
 #include "Config.h"
 #include "DrsLogic.h"
 #include "GameState.h"
@@ -37,7 +38,7 @@ namespace ngvr::softbody
         namespace m = math;
 
         constexpr std::uint32_t kNoBody = 0x7FFFFFFF;
-        constexpr float         kHavokPerUnit = 0.0142875f;   // 0x142468474, 2332645
+        constexpr float         kHavokPerUnit = havok::kPerUnit;
         constexpr std::uint32_t kBiped = 8;
         constexpr std::uint32_t kBipedNoCC = 33;
         constexpr int           kMaxBones = 128;
@@ -118,18 +119,12 @@ namespace ngvr::softbody
             return true;
         }
 
-        RE::hknpBSWorld* WorldOf(RE::Actor* a_actor, RE::bhkWorld** a_bhk = nullptr)
-        {
-            auto* const cell = a_actor->GetParentCell();
-            auto* const bhk = cell ? cell->GetbhkWorld() : nullptr;
-            if (a_bhk) *a_bhk = bhk;
-            return bhk ? bhk->m_worldNP.get() : nullptr;
-        }
+        using havok::WorldOf;
 
+        // The body at a_id, if it's the one at that index: a freed slot's id isn't its index.
         RE::hknpBody* BodyOf(RE::hknpWorld* a_world, std::uint32_t a_id)
         {
-            auto* const bodies = *reinterpret_cast<RE::hknpBody**>(reinterpret_cast<std::byte*>(a_world) + 0x20);   // as bhkNPCollisionObject::Getbhk reads it
-            auto* const body = bodies + a_id;
+            auto* const body = havok::BodyAt(a_world, a_id);
             return body->m_id.m_value == a_id ? body : nullptr;
         }
 

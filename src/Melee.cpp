@@ -7,6 +7,7 @@
 
 #include "Camera.h"
 #include "CallSite.h"
+#include "HavokUtil.h"
 #include "Config.h"
 #include "GameState.h"
 #include "Hands.h"
@@ -108,7 +109,7 @@ namespace ngvr::melee
         // NGVR's, the eye is put kEyeBack units back along the swing, looking along it through the contact, and the point is the contact.
         bool g_eyeAtContact = false;
         constexpr float kEyeBack = 24.0f;
-        constexpr float kHavokPerUnit = 0.0142875f;   // 0x142468474, 2332645: the finder scales its point by it
+        constexpr float kHavokPerUnit = havok::kPerUnit;   // the finder scales its point by it
         using EyeVector_t = void(const RE::Actor*, RE::NiPoint3&, RE::NiPoint3&, bool);
 
         void HookedEyeVector(const RE::Actor* a_actor, RE::NiPoint3& a_origin, RE::NiPoint3& a_direction, bool a_cameraOffset)

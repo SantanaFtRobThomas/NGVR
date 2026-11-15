@@ -7,6 +7,7 @@
 #include "Physics.h"
 
 #include "CallSite.h"
+#include "HavokUtil.h"
 #include "Config.h"
 #include "GrabLogic.h"
 #include "Hands.h"
@@ -23,7 +24,7 @@ namespace ngvr::physics
     {
         namespace m = math;
 
-        constexpr float kHavokPerUnit = 0.0142875f;   // 0x142468474, 2332645
+        constexpr float kHavokPerUnit = havok::kPerUnit;
 
         // bhkCollisionFilter: 0x1430f83c0 (4797438) points at it, set by its constructor at 0x141887c10. Its layer rows are 64 masks at +0x1A0:
         // the object's names follow at +0x3B0, and ROCK has the same offset on FO4VR.
@@ -34,19 +35,11 @@ namespace ngvr::physics
             return object ? reinterpret_cast<std::uint64_t*>(object + 0x1A0) : nullptr;
         }
 
-        RE::hknpBSWorld* WorldOfPlayer()
-        {
-            auto* const me = RE::PlayerCharacter::GetSingleton();
-            auto* const cell = me ? me->GetParentCell() : nullptr;
-            auto* const world = cell ? cell->GetbhkWorld() : nullptr;
-            return world ? world->m_worldNP.get() : nullptr;
-        }
+        RE::hknpBSWorld* WorldOfPlayer() { return havok::PlayerWorld(); }
 
-        RE::hknpBody* BodyOf(RE::hknpWorld* a_world, std::uint32_t a_id)
-        {
-            auto* const bodies = *reinterpret_cast<RE::hknpBody**>(reinterpret_cast<std::byte*>(a_world) + 0x20);   // as bhkNPCollisionObject::Getbhk reads it
-            return bodies + a_id;
-        }
+        using havok::IdOf;
+        using havok::ToHk;
+        RE::hknpBody* BodyOf(RE::hknpWorld* a_world, std::uint32_t a_id) { return havok::BodyAt(a_world, a_id); }
 
         hands::Xform InHavok(const hands::Xform& a_x)
         {
@@ -55,9 +48,7 @@ namespace ngvr::physics
             return out;
         }
 
-        RE::hkVector4f ToHk(const m::Vec3& a_v) { return RE::hkVector4f{ a_v.x, a_v.y, a_v.z, 0 }; }
 
-        RE::hknpBodyId IdOf(std::uint32_t a_id) { RE::hknpBodyId id; id.m_value = a_id; return id; }
 
         struct Body
         {
