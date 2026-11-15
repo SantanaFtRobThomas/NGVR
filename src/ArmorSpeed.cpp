@@ -13,8 +13,8 @@
 // time passes as ever, in less of yours: the world runs fast for that moment. It starts only when the camera's in state 9 in a power
 // armor frame (its base has the keyword FurnitureTypePowerArmor, Fallout4.esm 0x3430B, on 52 FURN records; chairs and benches don't),
 // being entered or occupied, and only with the multiplier and its target both at 1, so never in VATS or another slow time. It ends,
-// back to 1, when the state does, after fMaxSeconds of real time whatever happens, or if anything else changed the multiplier meanwhile
-// (then it's left as that set it).
+// back to 1, when the state does, after kMaxSeconds of real time whatever happens (not to start again until the state is over), or if
+// anything else changed the multiplier meanwhile (then it's left as that set it).
 namespace ngvr::armorspeed
 {
     namespace
@@ -23,6 +23,7 @@ namespace ngvr::armorspeed
         std::atomic<bool> g_active{ false };
         Clock::time_point g_since{};
         float g_set = 1.0f;
+        bool g_capped = false;   // the time limit ended it: not again until camera state 9 is over, else it starts again the next frame
         constexpr RE::TESFormID kFurnitureTypePowerArmor = 0x3430B;
         constexpr double kMaxSeconds = 2.5;
 
@@ -95,11 +96,14 @@ namespace ngvr::armorspeed
                 Release("the multiplier changed by something else", false);
             else if (!furniture)
                 Release("camera state 9 over", true);
-            else if (std::chrono::duration<double>(Clock::now() - g_since).count() > kMaxSeconds)
+            else if (std::chrono::duration<double>(Clock::now() - g_since).count() > kMaxSeconds) {
                 Release("the time limit", true);
+                g_capped = true;
+            }
             return;
         }
-        if (speed <= 1.0f || !furniture) return;
+        if (!furniture) g_capped = false;
+        if (speed <= 1.0f || !furniture || g_capped) return;
         if (std::abs(RE::BSTimer::QGlobalTimeMultiplier() - 1.0f) > 0.001f || std::abs(RE::BSTimer::QGlobalTimeMultiplierTarget() - 1.0f) > 0.001f) {
             static bool s_said = false;
             if (!s_said) REX::INFO("armor speed: camera state 9 with the game's time multiplier at {:.2f} (target {:.2f}), not 1: left alone",
