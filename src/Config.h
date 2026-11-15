@@ -83,6 +83,7 @@ namespace ngvr
         bool        borrowAoDepth = false;  // [Stereo] with borrowing, the right eye's AO reads the borrowed depth, not the near plane
         bool        aoLeftEyeOnly = false;  // [Debug] bAoLeftEyeOnly: the right eye's AO skipped, the left eye's as the flat game runs it
         bool        aoOwnHistory = false;  // [Stereo] bAoOwnHistory: each eye's AO steadied by its own last result, not the other eye's
+        int         aoFirstPerson = 0;     // [Stereo] iAoFirstPerson: 0 the game's AO sees the arms and weapon; 1 they read as the far plane to it
         bool        borrowAoNormals = false;  // [Stereo] bBorrowAoNormals: and the left eye's normals and motion at borrowed pixels
         int         borrowColourTarget = 4; // [Stereo] the render target slot holding the lit world before image-space (1.11.240: 4)
         float       borrowFirstPersonDepth = 0.01f;   // [Stereo] depth under this is the first person, which the right eye always draws for itself

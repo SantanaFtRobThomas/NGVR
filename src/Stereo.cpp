@@ -32,6 +32,7 @@
 #include "Debug.h"
 #include "Blit.h"
 #include "Borrow.h"
+#include "AoHands.h"
 #include "Panel.h"
 #include "RE/I/Interface3D.h"
 #include "RE/H/HUDMenu.h"
@@ -3216,6 +3217,20 @@ namespace ngvr
             SetInGBuffer(false);
             return result;
         }
+        // [Stereo] iAoFirstPerson 1. FUN_1421f38b0 draws the first person's group (accumulator 0x143e62330, from its own camera) before
+        // the world's; this is its last call for it. With no z-prepass the depth then holds the first person alone (AoHands.h).
+        constexpr std::uint32_t kFirstPersonGroupEndSite = 0x21f3bdc;
+        REL::THook<StageFn>* g_firstGroupHook = nullptr;
+        void AfterFirstPersonGroup()
+        {
+            if (GetSettings().aoFirstPerson == 1) aohands::KeepFirstPerson(g_context, MainDepthTexture());
+        }
+        std::uint64_t HookedFirstGroupEnd(std::uint64_t a_1, std::uint64_t a_2, std::uint64_t a_3, std::uint64_t a_4)
+        {
+            const auto result = (*g_firstGroupHook)(a_1, a_2, a_3, a_4);
+            AfterFirstPersonGroup();
+            return result;
+        }
         REL::THook<StageFn>* g_stageHooks[kStageCount]{};
         double g_stageMs[2][kStageCount]{};
         std::uint64_t g_stageDraws[2][kStageCount]{};
@@ -3300,6 +3315,7 @@ namespace ngvr
             if constexpr (gBuffer) SetInGBuffer(true);
             const auto result = (*g_stageHooks[N])(a_1, a_2, a_3, a_4);
             if constexpr (gBuffer) SetInGBuffer(false);
+            if constexpr (kStages[N].site == kFirstPersonGroupEndSite) AfterFirstPersonGroup();   // the site's taken while tracing
             threadtrace::EnterStage(outerStage);
             g_passStage = outerPass;
             TraceLightFlag("after", kStages[N].name);
@@ -3606,9 +3622,20 @@ namespace ngvr
             // taking turns as in the flat game: the reference the per-eye history is measured against. The right eye's picture is wrong.
             if (GetSettings().aoLeftEyeOnly && g_stereoFrame && g_eyeIndex == 1) return;
             const bool fill = GetSettings().borrowAoDepth && g_stereoFrame && g_eyeIndex == 1;
+            // [Stereo] iAoFirstPerson 1: the first person reads as the far plane while the AO runs, on top of the borrowed fill, and the
+            // depth goes back before the borrowed fill comes out. Its draw wants the depth bounds test off too.
+            const bool hideFirst = GetSettings().aoFirstPerson == 1;
             const bool bounds = g_boundsOn;
-            if (fill) DepthBounds(false);
+            if (fill || hideFirst) DepthBounds(false);
             const bool filled = fill && borrow::AoDepth(g_context, MainDepthTexture(), true);
+            const bool hidFirst = hideFirst && aohands::Hide(g_context, MainDepthTexture());
+            {
+                static int s_said = -1;
+                if (hideFirst && s_said != static_cast<int>(hidFirst)) {
+                    s_said = hidFirst;
+                    REX::INFO("ao hands: the AO {} the first person ([Stereo] iAoFirstPerson 1)", hidFirst ? "doesn't see" : "sees");
+                }
+            }
             // [Stereo] bBorrowAoNormals: the rest of what the AO reads at a borrowed pixel (its compute pass binds the normals, slot 20, and the
             // motion vectors, slot 29, beside the depth and its last result: lk31's trace).
             if (filled && GetSettings().borrowAoNormals) {
@@ -3673,12 +3700,13 @@ namespace ngvr
                     }
                 }
             }
+            if (hidFirst) aohands::Restore(g_context, MainDepthTexture());
             if (filled) {
                 if (!GetSettings().borrowAoKeepFill) borrow::AoDepth(g_context, MainDepthTexture(), false);
                 static bool s_logged = false;
                 if (!s_logged) { s_logged = true; REX::INFO("borrow: the right eye's AO reads the borrowed depth ([Stereo] bBorrowAoDepth)"); }
             }
-            if (fill) DepthBounds(bounds);
+            if (fill || hideFirst) DepthBounds(bounds);
         }
         void InstallBorrowAoDepth()
         {
@@ -3693,6 +3721,22 @@ namespace ngvr
             *slot = reinterpret_cast<void*>(&HookedSaoRender);
             REX::W32::VirtualProtect(slot, sizeof(void*), oldProtect, &oldProtect);
             REX::INFO("borrow: the AO's Render hooked at {:p} (it was {:p}), for bBorrowAoDepth", static_cast<void*>(slot), reinterpret_cast<void*>(g_saoRenderOld));
+        }
+        // [Stereo] iAoFirstPerson 1: the AO's Render hooked, and the depth kept after the first person's group.
+        void InstallAoFirstPerson()
+        {
+            if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) { REX::WARN("ao hands: iAoFirstPerson is only for 1.11.240"); return; }
+            if (GetSettings().zPrePass) { REX::WARN("ao hands: iAoFirstPerson needs bZPrePass=0, as the z-prepass draws the world's depth first; off"); return; }
+            if (!aohands::Init(g_device)) return;
+            InstallBorrowAoDepth();
+            if (GetSettings().traceStages) { REX::INFO("ao hands: the first person's depth kept from the stage trace's hook"); return; }
+            const auto* call = reinterpret_cast<const std::uint8_t*>(REL::Offset{ kFirstPersonGroupEndSite }.address());
+            const auto called = REL::Offset{ kFirstPersonGroupEndSite }.address() + 5 + *reinterpret_cast<const std::int32_t*>(call + 1);
+            if (call[0] != 0xE8 || called != REL::Offset{ 0x21d6010 }.address()) { REX::WARN("ao hands: the first person's group's last call isn't as expected; off"); return; }
+            static REL::THook<StageFn> hook{ "G-buffer first person's group", REL::Offset{ kFirstPersonGroupEndSite }, 0, &HookedFirstGroupEnd };
+            g_firstGroupHook = &hook;
+            hook.Init();
+            REX::INFO("ao hands: the hook after the first person's group {}", hook.Enable() ? "installed" : "FAILED");
         }
         // [Stereo] bBorrowRightEye.
         void InstallBorrow()
@@ -4169,6 +4213,7 @@ namespace ngvr
         if (GetSettings().borrowRightEye) InstallBorrow();
         else if (GetSettings().maskRightEye > 0.0f && GetSettings().traceGpu) InstallClearDsvHook();
         if (GetSettings().aoOwnHistory) InstallBorrowAoDepth();
+        if (GetSettings().aoFirstPerson == 1) InstallAoFirstPerson();
         if (GetSettings().tracePasses) InstallPassTrace();
         if (GetSettings().traceMenuDisplay) InstallMenuDisplayTrace();
         threadtrace::Install(g_context);
