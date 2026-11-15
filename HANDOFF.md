@@ -2348,46 +2348,54 @@ read; they weren't read through. Fixed: the menu references (above), `menu::Clos
 settings snapshot (18607e4), DLSS after it gives up (0f8b00a), the back buffer's copy size (d9e3d3d), the analogue triggers against the
 reload (955cadd), eight restart labels (764e7ce), dead code (d32ce12), the scope's AO history (4c65b42, below), ArmorSpeed's time
 limit, which started again the next frame (b7b332f, below), Particles' hook site checked by its target as well (c40606e; `agc9` "hook
-on", its failure branches not run), and Quick's favourites count bounded like its other stack walks (9c46394, not run). Found, checked against the code, and left for a decision or a test:
+on", its failure branches not run), and Quick's favourites count bounded like its other stack walks (9c46394, not run). Found, checked against the code, then fixed or tested on 2026-11-16 at the user's word ("What decision do you need from me here?"):
 
-- Recoil by weapon (`Hands.cpp` GunFired): with `bViewRecoil=0`, a modded gun's aim model is made at runtime from a base NGVR has
-  already zeroed, so `bRecoilByWeapon` gives every modded gun the reference strength. Fix: look the base weapon's aim model up.
+- Recoil by weapon: with `bViewRecoil=0` every modded gun kicked at `fRecoilReferenceDegrees`, as NGVR zeroed the aim model forms
+  before the game made the guns' runtime copies from them. `[Hands] bViewRecoilEquipped` (559f195, repo off, on in the user's INI)
+  leaves the forms alone and reads each equipped gun's own copy at its first shot, then zeroes that copy. `rke1` (old) 1.50 from the
+  reference, `rke2` 1.25 from the copy with the pitch flat at -2.200, `rke3` (the game's own view kick) pitch -2.2 to -11.45. The
+  user's INI also has `fRecoilRifleOneHand`, `fRecoilShotgunOneHand` and `fRecoilHeavyOneHand` at 3 (the user: a two-handed gun
+  kicks a lot more with the second hand off it). `rcq1` (`batch-428.sh`, the user's INI, the Hunting Rifle): the equipped copy's
+  kick 5.20 degrees, so the gun's own strength is 5.20 / 1.5 clamped to 3; one hand "3.00 times 3.00, up 36.00 degrees and back
+  9.00 units", two hands "3.00 times 1.00, up 12.00, back 3.00", against `rcp1`'s 6 and 4 when every gun was the reference. Measured
+  in the log; not felt.
+- Throw: `OnLoadStarting` at PreLoadGame puts a throwable in hand back and resets the state under a lock Update also takes
+  (a14599e). `mrg6` (`batch-426.sh`): a frag held, saved, loaded: "put back (a game's loading)", then taken again on the loaded game.
+- Workshop: `[Workshop] bStepsAsTasks` (49fdef8, off) runs the stick's steps and the nudge as F4SE tasks. `wsg0`/`wsg1` and `mrg4`:
+  the same turn (-45.1, -44.8) and push (369 to 470, 469) either way, on the task threads when on.
+- RenderTargets: `DropUiDepth` releases the UI's own depth copy when the main depth target is made again (f2c7670). Not run: nothing
+  has ever remade it.
+- Weapon-change caches in Hands (seven) and the scope's lens cache are NiPointers (8634007).
+- OpenXR's Haptic locks against DestroySession (e669d54). Built, not run.
+- Melee's five call hooks, Markers' and Hands' launch check their call's target before going in (bb17122, `callsite::CallsTo`).
+- Duplicates now shared: `CallSite.h` (bb17122), `ShaderCompile.h` (0982a80), `HavokUtil.h` (190a8bf), `PoseMath.h` (cac2259),
+  `EquippedWeapon.h` (136c716), `GfxValue.h` (dbceb81), `hands::FormKey` (270bad4).
+- A gun holstered mid-reload (the magazine shrunk to 0.001 while out): not reproduced. `rhm4` and `mrg3` (`batch-423.sh`: the 10mm's
+  magazine dropped, the gun put away and drawn again) measured "bound 15.9 across" on both draws, and the still shows the gun with
+  its magazine. No change made.
+
+The merged build against earlier runs (`batch-425.sh`, `batch-427.sh`), measured: `mrg1` the throw as `tps2` (taken, pin, thrown,
+count 5 to 4; 9.4 m/s against 8.5, the fake hand's sampling); `mrg2` the crate taken and held as `push1`; `mrg3` the magazine as `rhm4`;
+`mrg5` the no-scope roll as `agc4` to `agc7`; `mrg7` (attach at the load, move and equip by timed commands at 4 and 4.5 s) the Long
+Scope at 10x, its picture with its own AO history. Shaders ready in all; every hook installed; no warnings but Streamline's.
+
+Still open:
+
 - The left eye's AO is grainy while the scope's picture renders, before the history fix and after it. The scope's AO history was the
   left eye's (`g_eyeIndex & 1`), now its own slot (4c65b42). `agc1`, before: the left eye's rt48 the same bytes as the scope's. `agc8`,
-  after, a scoped rifle (`batch-420.sh`; a console `additem` rolls the scope and gave none in `agc5` to `agc7`; whether agc8's scope
-  came from the workbench attach or the roll isn't known from the log, and `agc9`, the same commands, got a reflex sight: inferred, the
-  attach finished after the move): left and scope differ by 13.77 a texel. Speckle, texels off their 3x3 median by more than 20, in the
-  left eye: raw rt28 1326 before and after, rt49 11681 and 11492, rt50 4408 and 4328, so the fix neither cleared nor worsened it;
-  `agc2` (old build, `iAoFirstPerson` 0) the same (1273, 11438, 4360), so not the first-person hide. With no scope picture (`agc5`)
-  239, 1177, 480; the right eye about 200, 620, 400 in all. Measured. The raw AO reads no history, so something the scope's render
-  leaves (its inputs or constants) is the likely cause: inferred. The left eye's final stills show no grain to the eye. Next: a debug
-  switch skipping the AO in the scope's render.
-- ArmorSpeed's time limit (b7b332f), `batch-421.sh` at `fPowerArmorTransitionSpeed=1.05` so state 9 outlasts the 2.5 s limit:
-  `pcap1` (fixed) going in and coming out each one "1 -> 1.05" and one "the time limit after 2.50 s", the multiplier then 1 for the
-  last 0.54 s and 0.47 s; `pcap2` (the code before) the limit, then "1 -> 1.05" again 7 ms and 6 ms later until the state ended.
-  Measured. Fixed, kept here as the run that shows it.
-- `workshop::Update` runs on the camera update's job thread and from there calls the game's rotate, push and pull, sideways and
-  vertical steps, writes the turn value (ID 4797155) and calls `SetAngleOnReference` (`Workshop.cpp` StepStick, StepMove,
-  UpdateNudge). The game's caller is WorkshopMenu's input handler. Not shown to tear anything; F4SE's task queue would put them on
-  the main thread.
-- RenderTargets' own UI depth (`bUiOwnDepth`, DLSS below 1): when the main depth target is made again, the UI's copy and its views
-  are dropped without a Release, and a remake by the unscaled path leaves `g_haveUiDepth` on with the old world depth. No run made
-  the main depth target again (none of 3093 logs has the line).
-- Scope's lens cache (`Scope.cpp` Find) is keyed by the held model's raw pointer: a new gun at a freed gun's address with no frame
-  between keeps the old lens and magnification.
-- Throw changes the first-person tree (attach, detach, cull, the copy's buffers) from the camera update's thread while the main thread
-  draws it, and has no load reset: a load with a grenade in hand keeps the old skeleton's nodes.
-- A gun holstered mid-reload keeps its magazine at 0.001 scale, and the next draw measures that as its rest (`Reload.cpp` ~2153, 2300).
-- Weapon changes are told by raw node pointers in Hands (~1301, 1405, 1648, 1710, 2336); Reload keeps a NiPointer for this.
+  after: left and scope differ by 13.77 a texel. Speckle, texels off their 3x3 median by more than 20, in the left eye: raw rt28 1326
+  before and after, rt49 11681 and 11492, rt50 4408 and 4328, so the fix neither cleared nor worsened it; `agc2` (old build,
+  `iAoFirstPerson` 0) the same (1273, 11438, 4360). With no scope picture (`agc5`) 239, 1177, 480; the right eye about 200, 620, 400
+  in all. Measured. Something the scope's render leaves (its inputs or constants) is the likely cause: inferred. The left eye's final
+  stills show no grain to the eye. Next: a debug switch skipping the AO in the scope's render.
+- ArmorSpeed's time limit (b7b332f), `batch-421.sh`: `pcap1` (fixed) one "1 -> 1.05" each way and one time limit, `pcap2` (before)
+  the multiplier set again 6 to 7 ms after the limit. Measured; fixed.
 - PlaceCamera's statics are written from the camera update and the render thread (`Camera.cpp` 374-491), the known race, wider.
-- OpenXR's Haptic has no lock against DestroySession (`HeadsetOpenXR.cpp` 380, 602); OpenVR's has.
-- Melee's five call hooks check no target; Markers' hook checks neither byte nor target. Both version-pinned by the Address Library.
 - Panel and Terminal call movies' NotifyMouseState and GetViewport from the render thread, off the UI's thread.
 - Smaller: Blit::Init retries each eye after a failure; `g_eyeHistory` keeps raw camera pointers; Hands' flame map and bone cache
   unlocked; GameSpeed patches part-way if a later site fails.
-- Duplicates that could share one copy: the shader Compile helper (Borrow, Blit, AoHands), the Havok helpers (Grab, Physics,
-  SoftBody, Melee), the weapon key builders (Melee, Reload, Grab), MatOf/PosOf (also Palette and Where), Num, the call-target
-  checks, the equipped-gun scan (AimBlock, Scope, Where, Quick), the head and eye from a frame (Sight, NudgeAxes twice).
+- The installed NGVR.ini was found to be the repo's on 2026-11-16 (from some run after `batch-412`); put back from the user's
+  reference copy, and `wr.sh` now refuses a run when they differ. Cause not found.
 
 ### MCM tab in NGVR's settings menu (`Mcm.cpp`, `McmLogic.h`, `Menu.cpp`, `[Menu] bMcm`)
 
@@ -4471,6 +4479,8 @@ shotgun (6.72 -2.17 -0.10), Fat Man (6.11 -2.38 -0.59). Muzzles run along y of t
 kick would throw it. An SMG burst holds heading 44.7, against 45.5 with `bViewRecoil=1`. The gun kicks instead: `GunFired`, on the launch hook, adds the gun's own kick over
 `fRecoilReferenceDegrees` (clamped 0.25 to 3) if `bRecoilByWeapon`, `Update` turns it about x and pushes it back (`fRecoilPitchDegrees`, `fRecoilBack`), and it decays over
 `fRecoilReturnSeconds`. A pulse goes to the controller: `Headset::Haptic`, `fHapticSeconds`, `fHapticStrength`. Haptics have never been felt, since the controllers were faked.
+
+**Each gun's own aim model (`[Hands] bViewRecoilEquipped`, 559f195, repo off, on in the user's INI).** With `bViewRecoil=0`, zeroing the forms at load meant a modded gun's runtime aim model, copied from the form at equip, was zero too, so `bRecoilByWeapon` gave every modded gun the reference. With this key the forms are left alone; at a gun's first shot `EquippedKick` reads its equipped copy (`EquippedWeaponData`+0x20), keeps the average of its max and min, and zeroes the copy, so the view stays still. `rke1` (off) 1.50 from the reference; `rke2` (on) 1.25 from the copy, the pitch flat at -2.200; `rke3` (`bViewRecoil=1`) the pitch -2.2 to -11.45. `rcq1`, the user's INI: the Hunting Rifle's copy 5.20 degrees, its strength clamped to 3.
 
 **Recoil for the kind of gun and the hold (`[Hands] bRecoilProfiles`, `fRecoil<Family>OneHand`, `fRecoil<Family>TwoHands`, `fRecoilLaser`, `fRecoilPowerArmor`; 2026-11-09; repo off).** The user asked for ROCK's recoil profiles. ROCK's idea (`weapon/recoil/RecoilProfiles.h`, GPL-3.0-only), none of its code. ROCK's percentages scale FO4VR's own recoil, which NGVR doesn't have, so its numbers don't carry over; NGVR's are multipliers of its own kick, 1 being the kick as it was. `GunFired` sorts the gun (`RecoilLogic.h`, tested) and stores a scale (`g_kickScale`). `Update` multiplies the kick by it where it's drawn (`KickOf(s_kick * kickScale)`), so the kick's ceiling of 3 and how it dies away are as they were, and a scale of 1 changes nothing (`rcp2`). The pulse doesn't change with it.
 
