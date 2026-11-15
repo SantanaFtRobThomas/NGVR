@@ -3796,6 +3796,7 @@ namespace ngvr
             std::uint32_t draws = 0, dsv = 0, mainDsv = 0, readOnlyDsv = 0, depthTest = 0, depthWrite = 0, stencil = 0, dispatches = 0;
             std::set<std::string> stencilModes;
             std::set<std::string> targets;   // the render targets drawn to: platform slot, size and format
+            std::set<int> psReads;           // the game's render targets the draws' pixel shaders have bound (platform slots)
         };
         std::vector<std::pair<std::string, PassStats>> g_passStats;   // in the order the stages came
         void NotePass(ID3D11DeviceContext* a_ctx, bool a_dispatch)
@@ -3845,6 +3846,20 @@ namespace ngvr
                 return;
             }
             ++p.draws;
+            // which of the game's targets the pixel shader can read: does anything after the AO read its own depth (iAoFirstPerson)?
+            {
+                ID3D11ShaderResourceView* views[16]{};
+                a_ctx->PSGetShaderResources(0, 16, views);
+                auto* const rdr = RE::BSGraphics::GetRendererData();
+                for (auto* v : views) {
+                    if (!v) continue;
+                    ID3D11Resource* r = nullptr;
+                    v->GetResource(&r);
+                    for (int k = 0; rdr && r && k < 101; ++k) if (reinterpret_cast<ID3D11Resource*>(rdr->renderTargets[k].texture) == r) { p.psReads.insert(k); break; }
+                    if (r) r->Release();
+                    v->Release();
+                }
+            }
             ID3D11RenderTargetView* rtvs[8]{};
             ID3D11DepthStencilView* dsv = nullptr;
             a_ctx->OMGetRenderTargets(8, rtvs, &dsv);
@@ -3909,6 +3924,8 @@ namespace ngvr
                 for (const auto& m : p.stencilModes) modes += "; " + m;
                 modes += "; targets:";
                 for (const auto& t : p.targets) modes += " [" + t + "]";
+                modes += "; pixel shaders read:";
+                for (const int k : p.psReads) modes += std::format(" {}", k);
                 REX::INFO("passes: {}: {} draws, {} with a depth-stencil view ({} the main depth, {} read-only), {} depth-tested, {} writing depth, {} with stencil on, {} dispatches{}",
                     name, p.draws, p.dsv, p.mainDsv, p.readOnlyDsv, p.depthTest, p.depthWrite, p.stencil, p.dispatches, modes);
             }
