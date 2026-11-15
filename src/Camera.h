@@ -14,7 +14,6 @@ namespace ngvr
     // On a real headset the game's update runs during the wait for the next pose, so it places the camera from the one before, and the compositor
     // warps as if the picture had the newest. Call on the render thread, ahead of the eyes, to draw from the newest.
     void PlaceCameraFromNewestPose();
-    inline void SetLatestPose(const Pose& a_pose) { Frame f; f.head = a_pose; SetLatestFrame(f); }
     inline Pose GetLatestPose() { return GetLatestFrame().head; }
     // Makes where the head is and the way it faces the player's, at the next camera update.
     // How often the player's camera step called the camera's update, how many of those returned early (the camera disabled, as in

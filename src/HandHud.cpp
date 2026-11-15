@@ -487,7 +487,6 @@ namespace ngvr::handhud
             g_enemyId = bestId;
             g_enemyOk = bestId != 0;
             g_enemyHead = bestHead;
-            (void)s;
         }
 
         bool EnemyAnchor(math::Vec3& a_at, math::Vec3& a_head, bool& a_inVats)

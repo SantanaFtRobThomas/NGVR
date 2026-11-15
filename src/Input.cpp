@@ -29,8 +29,7 @@ namespace ngvr
         constexpr std::uint32_t ERROR_SUCCESS_ = 0, ERROR_DEVICE_NOT_CONNECTED_ = 1167;
         enum : std::uint16_t {
             kDpadUp = 0x0001, kDpadDown = 0x0002, kDpadLeft = 0x0004, kDpadRight = 0x0008, kStart = 0x0010, kBack = 0x0020,
-            kLS = 0x0040, kRS = 0x0080, kLB = 0x0100, kRB = 0x0200, kBtnA = 0x1000, kBtnB = 0x2000, kBtnX = 0x4000, kBtnY = 0x8000,
-            kLT = 0x10000 >> 16, kRT = 0x20000 >> 16  // the triggers are separate fields; these two tags are ours
+            kLS = 0x0040, kRS = 0x0080, kLB = 0x0100, kRB = 0x0200, kBtnA = 0x1000, kBtnB = 0x2000, kBtnX = 0x4000, kBtnY = 0x8000
         };
         using GetStateFn = std::uint32_t(__stdcall*)(std::uint32_t, XINPUT_STATE*);
         using SetStateFn = std::uint32_t(__stdcall*)(std::uint32_t, XINPUT_VIBRATION*);

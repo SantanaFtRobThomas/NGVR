@@ -206,7 +206,7 @@ So the right trigger, and stick right, turn the item anticlockwise seen from abo
 
 - The HUD's budget meter and prompts are on the hands, so the workshop's widgets need looking at in that layout.
 - Outlines are the first thing to check on real objects with the z-prepass off, since the highlight relies on depth tests that have just changed.
-- Sim Settlements 2 is item 35 on `/home/callum/fo4-vr-plus/WISHLIST.md`. It builds through Papyrus and its own framework, so `bNoObjectLimit` should reach it, but nothing here's been tried with it.
+- Sim Settlements 2 is item 35 on the fo4-vr-plus `WISHLIST.md`. It builds through Papyrus and its own framework, so `bNoObjectLimit` should reach it, but nothing here's been tried with it.
 
 ## The off-hand palette and nudge mode (plan, 2026-11-11)
 

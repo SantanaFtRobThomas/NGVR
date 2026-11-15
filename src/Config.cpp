@@ -396,10 +396,10 @@ namespace ngvr
             s.sightDotCentimetres = std::clamp(r.getFloat("Sight", "fDotCentimetres", s.sightDotCentimetres), 0.1f, 20.0f);
             s.sightDotMinDegrees = std::clamp(r.getFloat("Sight", "fDotMinDegrees", s.sightDotMinDegrees), 0.01f, 2.0f);
             {
-                static const char* const kRgba[]{ "fRed", "fGreen", "fBlue", "fAlpha" };
+                static const char* const kRgba[]{ "Red", "Green", "Blue", "Alpha" };
                 for (int i = 0; i < 4; ++i) {
-                    s.sightBeamColor[i] = r.getFloat("Sight", std::string("fBeam").append(kRgba[i] + 1), s.sightBeamColor[i]);
-                    s.sightDotColor[i] = r.getFloat("Sight", std::string("fDot").append(kRgba[i] + 1), s.sightDotColor[i]);
+                    s.sightBeamColor[i] = r.getFloat("Sight", std::string("fBeam").append(kRgba[i]), s.sightBeamColor[i]);
+                    s.sightDotColor[i] = r.getFloat("Sight", std::string("fDot").append(kRgba[i]), s.sightDotColor[i]);
                 }
             }
             s.reloadEnabled = r.getBool("Reload", "bEnabled", s.reloadEnabled);
