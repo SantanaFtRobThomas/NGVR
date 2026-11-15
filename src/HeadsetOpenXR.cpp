@@ -379,7 +379,8 @@ namespace ngvr
 
             void Haptic(int a_hand, float a_seconds, float a_strength) override
             {
-                if (a_hand < 0 || a_hand > 1 || !m_running || m_haptic == XR_NULL_HANDLE) return;
+                std::scoped_lock l(m_hapticMutex);   // any thread: not while DestroySession takes the session away
+                if (a_hand < 0 || a_hand > 1 || !m_running || m_haptic == XR_NULL_HANDLE || m_session == XR_NULL_HANDLE) return;
                 XrHapticActionInfo info{ XR_TYPE_HAPTIC_ACTION_INFO };
                 info.action = m_haptic;
                 info.subactionPath = m_handPath[a_hand];
@@ -601,6 +602,7 @@ namespace ngvr
 
             void DestroySession()
             {
+                std::scoped_lock l(m_hapticMutex);
                 for (auto& sc : m_swapchain) {
                     if (sc.handle != XR_NULL_HANDLE) m_destroySwapchain(sc.handle);
                     sc = {};
@@ -833,6 +835,7 @@ namespace ngvr
             PFN_xrGetActionStateFloat m_getFloat = nullptr;
             PFN_xrGetActionStateVector2f m_getVector2 = nullptr;
             PFN_xrApplyHapticFeedback m_applyHaptic = nullptr;
+            std::mutex m_hapticMutex;   // Haptic against DestroySession
             PFN_xrGetDisplayRefreshRateFB m_getRefreshRate = nullptr;
 
             XrInstance m_instance = XR_NULL_HANDLE;
