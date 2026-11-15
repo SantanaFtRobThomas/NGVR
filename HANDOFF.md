@@ -2342,15 +2342,33 @@ small menus, and HandHud's reads, run as UI tasks before `ProcessMessages`, so n
 
 ### Code review 2026-11-16: what's left
 
-A read of the whole source for races, hook checks and bugs. Fixed: the menu references (above), `menu::Close` (24d90fa), Reload's
-load order (d3129b4), HandHud's settings snapshot (18607e4), DLSS after it gives up (0f8b00a), the back buffer's copy size (d9e3d3d),
-the analogue triggers against the reload (955cadd), eight restart labels (764e7ce), dead code (d32ce12). Found, checked against the code,
-and left for a decision or a test:
+Four reviewers read `src` for races, hook checks and bugs: three by area (rendering, input and hands, menus and the rest), a fourth
+the files and ranges the three left. The `*Logic.h` headers were searched for divisions, inverse trigonometry and indexing, and the hits
+read; they weren't read through. Fixed: the menu references (above), `menu::Close` (24d90fa), Reload's load order (d3129b4), HandHud's
+settings snapshot (18607e4), DLSS after it gives up (0f8b00a), the back buffer's copy size (d9e3d3d), the analogue triggers against the
+reload (955cadd), eight restart labels (764e7ce), dead code (d32ce12), the scope's AO history (below), ArmorSpeed's time limit, which
+started again the next frame, Particles' hook site checked by its target as well, and Quick's favourites count bounded like its other
+stack walks. Found, checked against the code, and left for a decision or a test:
 
 - Recoil by weapon (`Hands.cpp` GunFired): with `bViewRecoil=0`, a modded gun's aim model is made at runtime from a base NGVR has
   already zeroed, so `bRecoilByWeapon` gives every modded gun the reference strength. Fix: look the base weapon's aim model up.
-- The scope's AO (`Stereo.cpp` HookedSaoRender): `g_aoHistory[g_eyeIndex & 1]` sends the scope (eye 2) into the left eye's history
-  with `bAoOwnHistory` on (the user's INI). Not yet shown in a run that the scope's render runs the AO.
+- The left eye's AO is grainy while the scope's picture renders, before the history fix and after it. The scope's AO history was the
+  left eye's (`g_eyeIndex & 1`), now its own slot. `agc1`, before: the left eye's rt48 the same bytes as the scope's, its new result
+  (rt49) 11681 texels off their 3x3 median by more than 20. `agc8`, after, the rifle's Long Scope attached in the workbench
+  (`batch-420.sh`; a console `additem` rolls the scope and gave none in `agc5` to `agc7`; the attach is a script call and lost the race
+  with the move to the player in `agc9`, a reflex sight): left and scope differ by 13.77 a texel, but the left eye's rt48, rt49 and raw
+  rt28 are still grainy (11610, 11492, 1326) against about 1100 and 240 with no scope picture (`agc5` to `agc7`) and the right eye's
+  753 and 200. Measured. Cause not found: the scope renders just before the left eye; its camera history passes through
+  `HookedShiftCameras` unchanged for eye 2.
+- `workshop::Update` runs on the camera update's job thread and from there calls the game's rotate, push and pull, sideways and
+  vertical steps, writes the turn value (ID 4797155) and calls `SetAngleOnReference` (`Workshop.cpp` StepStick, StepMove,
+  UpdateNudge). The game's caller is WorkshopMenu's input handler. Not shown to tear anything; F4SE's task queue would put them on
+  the main thread.
+- RenderTargets' own UI depth (`bUiOwnDepth`, DLSS below 1): when the main depth target is made again, the UI's copy and its views
+  are dropped without a Release, and a remake by the unscaled path leaves `g_haveUiDepth` on with the old world depth. No run made
+  the main depth target again (none of 3093 logs has the line).
+- Scope's lens cache (`Scope.cpp` Find) is keyed by the held model's raw pointer: a new gun at a freed gun's address with no frame
+  between keeps the old lens and magnification.
 - Throw changes the first-person tree (attach, detach, cull, the copy's buffers) from the camera update's thread while the main thread
   draws it, and has no load reset: a load with a grenade in hand keeps the old skeleton's nodes.
 - A gun holstered mid-reload keeps its magazine at 0.001 scale, and the next draw measures that as its rest (`Reload.cpp` ~2153, 2300).
@@ -2362,7 +2380,8 @@ and left for a decision or a test:
 - Smaller: Blit::Init retries each eye after a failure; `g_eyeHistory` keeps raw camera pointers; Hands' flame map and bone cache
   unlocked; GameSpeed patches part-way if a later site fails.
 - Duplicates that could share one copy: the shader Compile helper (Borrow, Blit, AoHands), the Havok helpers (Grab, Physics,
-  SoftBody, Melee), the weapon key builders (Melee, Reload, Grab), MatOf/PosOf, Num, the call-target checks.
+  SoftBody, Melee), the weapon key builders (Melee, Reload, Grab), MatOf/PosOf (also Palette and Where), Num, the call-target
+  checks, the equipped-gun scan (AimBlock, Scope, Where, Quick), the head and eye from a frame (Sight, NudgeAxes twice).
 
 ### MCM tab in NGVR's settings menu (`Mcm.cpp`, `McmLogic.h`, `Menu.cpp`, `[Menu] bMcm`)
 
