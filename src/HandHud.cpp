@@ -371,6 +371,8 @@ namespace ngvr::handhud
         {
             GameChoice g;
             if (!ReadGameChoice(g)) return;
+            // A rank's handle reads empty about every other frame while it has one (ebg5): not a change.
+            for (int i = 0; i < 3; ++i) if (g.has[i] && !g.id[i]) return;
             static GameChoice s_said;
             static int s_lines = 0;
             if (g == s_said || s_lines >= 200) return;
@@ -388,9 +390,10 @@ namespace ngvr::handhud
 
         // [HandHud] bEnemyGameChoice: the actor the game ranked first for its bar (see GameChoice), when it's an actor with the bar's name.
         // The rank's handle can be empty for a frame while the bar stays, so the last one is kept while it has the bar's name. 0 = none.
+        RE::BSPointerHandle<RE::TESObjectREFR> g_chosenLast;   // main thread: the last actor GameChosenEnemy took, cleared when the bar goes
         std::uint32_t GameChosenEnemy(const std::string& a_name, math::Vec3& a_head)
         {
-            static RE::BSPointerHandle<RE::TESObjectREFR> s_last;
+            auto& s_last = g_chosenLast;
             GameChoice g;
             RE::BSPointerHandle<RE::TESObjectREFR> chosen;
             if (ReadGameChoice(g) && g.rank >= 0 && g.rank < 3 && g.has[g.rank]) chosen = g.handle[g.rank];
@@ -428,6 +431,7 @@ namespace ngvr::handhud
                 g_enemyInVats = false;
             }
             if (!name.empty()) LogGameChoice(name);
+            else g_chosenLast = {};
             if (s.handHudEnemyGameChoice && !name.empty()) {
                 math::Vec3 at;
                 if (const std::uint32_t id = GameChosenEnemy(name, at)) {
