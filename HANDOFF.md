@@ -1907,7 +1907,16 @@ Also from the play test:
 
 How the seam was narrowed down (batches 321 to 339): it showed only with AO on (lk20 against lk21: no difference with AO off), only in the right eye's own rows just under the borrowed ones, about 6 rows deep. The borrowed depth matched the eye's own (the median difference 0.06 units across the seam, no step in its second difference: `eye1-aodepth.raw`, new with `bDumpDepth`). Leaving the filled depth in after the AO (`[Debug] bBorrowAoKeepFill`, lk26) kept the dip, so it came from inside the AO. `bDumpDepth` now also writes each eye's half-size targets as the AO leaves them (`ao-eyeN-rtK.bmp`), which showed it dark before its blurs.
 
-Found on the way, not changed: the AO's last result, which it reads as history, is the other eye's. Each Render writes one of slots 48 and 49 and reads the other, the left eye one and the right eye the other, every frame. So each eye's AO is steadied by the other eye's, reprojected by its own motion vectors (inferred from lk30 and lk31; not seen as a fault).
+The AO's history, 2026-11-15 (`[Stereo] bAoOwnHistory`, a9fdb3d; repo 0, user INI 1, set by the user). The AO's Render steps a count at +0x110 of the effect, wrapping at 2 (0x14220d58b); the count picks passes 5 and 7 or 6 and 8, which swap slots 48 and 49, so one is written and the other read back as its history. Two Renders a frame gave each eye the same way round every frame, and so each eye's history was the other eye's result, reprojected by its own motion vectors (`bPerEyeTemporal`). The user saw it as a hand-shaped shadow in the left eye where the right eye saw the hand (F10 103949; AO off took it away). With it, each eye keeps its own copy of both slots and its own count, put back before its Render and taken after.
+
+| Run | Left eye's AO (rt28) against the reference, mean per texel | Sharpness over the lockers | Measured or inferred |
+|---|---|---|---|
+| gref1, `[Debug] bAoLeftEyeOnly` (the right eye's AO not run, so the left eye's runs once a frame as in the flat game) | 0 | 0.97 | measured |
+| gref2, the same again | 0.63 | 0.97 | measured |
+| gch1 and gch6, bAoOwnHistory | 0.56, 0.79 | 0.95, 0.97 | measured |
+| gch3, the shared history | 6.42 | 3.43 | measured |
+
+So the game's own AO is soft and steadied over frames; the shared history made it sharp and noisy, with the other eye's shapes in it (gch3's right eye: a hand's outline in the still against gch2). The user's report with it on, 2026-11-15 11:21 (F10 112134 to 112144): the softening differs between the eyes and changes over time, and a "hole" under the chain on the leftmost locker, where the left eye sees the chain, which moves with the hand. Not reproduced at that F10's where line: with it, borrowing changes the right eye's picture by 0.85 a pixel and the left's by 0.50 (gch1 against gch2, borrowing off). Not tried: a moving head, and a moving hand at the chain. `bStereo=0` draws no world in the window or the stills, so it can't be a reference.
 
 `[Debug] bWhereOnF10` (b9c6c13; user INI 1): an F10 press with the game's window holding the keyboard logs where the player is (cell, place, heading, game hour, weather, weapon, power armor, menus, head and controllers), and a "where: again" line with the startup and loaded commands and the `sFakeInput` entries (`Hy`, `Hp`, `LA`, `RA`) that put the moment back. `WhereLogic.h` turns the poses back into those entries (`tests/WhereTests.cpp`); the console's `ngvr.where` logs the same. wa1 replayed one and matched it.
 
