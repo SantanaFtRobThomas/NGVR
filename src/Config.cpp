@@ -818,6 +818,7 @@ namespace ngvr
             s.handHudEnemyScalePerUnit = std::clamp(r.getFloat("HandHud", "fEnemyScalePerUnit", s.handHudEnemyScalePerUnit), 0.0f, 0.1f);
             s.handHudEnemyAboveVats = r.getFloat("HandHud", "fEnemyAboveVatsMetres", s.handHudEnemyAboveVats);
             s.handHudLog = r.getBool("HandHud", "bLog", s.handHudLog);
+            s.handHudEnemyGameChoice = r.getBool("HandHud", "bEnemyGameChoice", s.handHudEnemyGameChoice);
             s.hudPieces.clear();
             auto pieceNames = stringList(r.getString("HandHud", "sPieces", "Health,Compass,ActionPoints,Ammo,Loot,Info,Crosshair,FusionCore"));
             if (s.vatsFloatChance && std::ranges::find(pieceNames, std::string("VatsChance")) == pieceNames.end()) pieceNames.emplace_back("VatsChance");

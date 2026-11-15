@@ -329,6 +329,83 @@ namespace ngvr::handhud
             return { a_actor->data.location.x, a_actor->data.location.y, a_actor->data.location.z };
         }
 
+        // The game's own choice for the enemy bar, which its event leaves out (it carries the name). HUDDataModel (the pointer at ID
+        // 4801904) holds the bar's controller at +0x5C0; its update (0x140a331f0) ranks three value sinks, each a BSTValueEventSink of a
+        // reference handle with the handle at +8 and whether it has one at +0xC: VATSCommandTargetEvent at +0x00 (rank 0),
+        // PlayerAutoAimActorEvent at +0x20 (rank 1, unless it's the same as the pick) and PlayerActivatePickRefEvent at +0x40 (rank 2);
+        // 3 is none. The rank kept is at +0xA0. FO4VR (1.2.72, 0x140af3970) ranks the same and puts the chosen actor in its event.
+        struct GameChoice
+        {
+            int           rank = -1;
+            std::uint32_t id[3]{};
+            bool          has[3]{};
+            std::string   name[3];
+            RE::BSPointerHandle<RE::TESObjectREFR> handle[3];
+            bool operator==(const GameChoice& o) const { return rank == o.rank && std::equal(id, id + 3, o.id) && std::equal(has, has + 3, o.has); }
+        };
+        bool ReadGameChoice(GameChoice& a_out)
+        {
+            static REL::Relocation<std::byte**> s_model{ REL::ID{ 4801904 } };
+            std::byte* const model = *s_model;
+            if (!model) return false;
+            const std::byte* const c = model + 0x5C0;
+            a_out.rank = *reinterpret_cast<const std::int32_t*>(c + 0xA0);
+            for (int i = 0; i < 3; ++i) {
+                const std::byte* const sink = c + 0x20 * i;
+                a_out.has[i] = *reinterpret_cast<const bool*>(sink + 0xC);
+                const auto& handle = *reinterpret_cast<const RE::BSPointerHandle<RE::TESObjectREFR>*>(sink + 0x8);
+                a_out.id[i] = 0;
+                a_out.name[i].clear();
+                a_out.handle[i] = {};
+                if (!a_out.has[i]) continue;
+                a_out.handle[i] = handle;
+                if (auto ref = handle.get()) {
+                    a_out.id[i] = ref->GetFormID();
+                    const char* full = ref->GetDisplayFullName();
+                    a_out.name[i] = full ? full : "";
+                }
+            }
+            return true;
+        }
+        void LogGameChoice(const std::string& a_name)
+        {
+            GameChoice g;
+            if (!ReadGameChoice(g)) return;
+            static GameChoice s_said;
+            static int s_lines = 0;
+            if (g == s_said || s_lines >= 200) return;
+            s_said = g;
+            ++s_lines;
+            REX::INFO("hand HUD: the game's choice for the bar '{}': rank {}; VATS {} {:08X} '{}', auto-aim {} {:08X} '{}', pick {} {:08X} '{}'", a_name, g.rank,
+                g.has[0], g.id[0], g.name[0], g.has[1], g.id[1], g.name[1], g.has[2], g.id[2], g.name[2]);
+        }
+
+        bool SameName(std::string_view a_bar, const char* a_full)
+        {
+            // The HUD shows the name in capitals (RAIDER), the actor has it as written (Raider).
+            return a_full && std::ranges::equal(a_bar, std::string_view(a_full), [](char x, char y) { return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y)); });
+        }
+
+        // [HandHud] bEnemyGameChoice: the actor the game ranked first for its bar (see GameChoice), when it's an actor with the bar's name.
+        // The rank's handle can be empty for a frame while the bar stays, so the last one is kept while it has the bar's name. 0 = none.
+        std::uint32_t GameChosenEnemy(const std::string& a_name, math::Vec3& a_head)
+        {
+            static RE::BSPointerHandle<RE::TESObjectREFR> s_last;
+            GameChoice g;
+            RE::BSPointerHandle<RE::TESObjectREFR> chosen;
+            if (ReadGameChoice(g) && g.rank >= 0 && g.rank < 3 && g.has[g.rank]) chosen = g.handle[g.rank];
+            for (const auto& h : { chosen, s_last }) {
+                auto ref = h.get();
+                auto* const actor = ref ? ref->As<RE::Actor>() : nullptr;
+                if (!actor || !SameName(a_name, actor->GetDisplayFullName())) continue;
+                s_last = h;
+                a_head = HeadOf(actor);
+                return actor->GetFormID();
+            }
+            s_last = {};
+            return 0;
+        }
+
         // Main thread, each frame while an enemy piece is in sPieces.
         void FindEnemy()
         {
@@ -350,6 +427,22 @@ namespace ngvr::handhud
                 if (name.find_first_not_of(' ') == std::string::npos) name.clear();
                 g_enemyInVats = false;
             }
+            if (!name.empty()) LogGameChoice(name);
+            if (s.handHudEnemyGameChoice && !name.empty()) {
+                math::Vec3 at;
+                if (const std::uint32_t id = GameChosenEnemy(name, at)) {
+                    static std::uint32_t s_saidId = 0;
+                    if (id != s_saidId) {
+                        s_saidId = id;
+                        REX::INFO("hand HUD: the enemy bar's '{}' is {:08X}, the game's own choice, its head at ({:.0f} {:.0f} {:.0f})", name, id, at.x, at.y, at.z);
+                    }
+                    std::scoped_lock l(g_enemyMutex);
+                    g_enemyId = id;
+                    g_enemyOk = true;
+                    g_enemyHead = at;
+                    return;
+                }
+            }
             hands::Xform eyes;
             auto* const lists = RE::ProcessLists::GetSingleton();
             auto* const me = RE::PlayerCharacter::GetSingleton();
@@ -366,9 +459,7 @@ namespace ngvr::handhud
                 for (const auto& h : lists->highActorHandles) {
                     auto a = h.get();
                     if (!a || a.get() == me) continue;
-                    // The HUD shows the name in capitals (RAIDER), the actor has it as written (Raider).
-                    const char* full = a->GetDisplayFullName();
-                    if (!full || !std::ranges::equal(name, std::string_view(full), [](char x, char y) { return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y)); })) continue;
+                    if (!SameName(name, a->GetDisplayFullName())) continue;
                     const math::Vec3 at = HeadOf(a.get());
                     const math::Vec3 to = math::Sub(at, eyes.t);
                     const float len = math::Length(to);
