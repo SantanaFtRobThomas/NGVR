@@ -3547,8 +3547,41 @@ namespace ngvr
         // in 1.11.240), gets the borrowed depth in place of the near plane while it runs.
         using SaoRenderFn = void (*)(void*, void*, void*);
         SaoRenderFn g_saoRenderOld = nullptr;
+        // [Stereo] bAoOwnHistory. The AO steadies itself with its last result: two half-size targets, slots 48 and 49, which it takes in
+        // turn by a count at +0x110 that each Render steps and wraps at 2 (0x14220d58b): one way round it writes 48 and reads 49, the other
+        // the reverse. Two Renders a frame give each eye the same way round every frame, so each eye's history was the other eye's
+        // result, reprojected by its own motion vectors: a ghost of the hand in the left eye where the right eye saw it (F10 103949,
+        // agh1's dumps: 49 held the left eye's view, 48 the right's, after both). With it, each eye keeps its own copy of both targets and
+        // its own count, put back before its Render and taken after, so each eye sees what the flat game would.
+        constexpr int kAoHistorySlots[2]{ 48, 49 };
+        constexpr std::ptrdiff_t kAoTurnOffset = 0x110;
+        struct AoHistory
+        {
+            ID3D11Texture2D* copy[2]{};
+            std::int32_t     turn = 0;
+            bool             valid = false;
+        };
+        AoHistory g_aoHistory[2];
+        bool AoHistoryReady(AoHistory& a_h, ID3D11Texture2D* const (&a_game)[2])
+        {
+            for (int i = 0; i < 2; ++i) {
+                D3D11_TEXTURE2D_DESC g{}, c{};
+                a_game[i]->GetDesc(&g);
+                if (a_h.copy[i]) a_h.copy[i]->GetDesc(&c);
+                if (!a_h.copy[i] || c.Width != g.Width || c.Height != g.Height || c.Format != g.Format || c.MipLevels != g.MipLevels || c.ArraySize != g.ArraySize) {
+                    if (a_h.copy[i]) { a_h.copy[i]->Release(); a_h.copy[i] = nullptr; }
+                    a_h.valid = false;
+                    g.BindFlags = D3D11_BIND_SHADER_RESOURCE; g.MiscFlags = 0; g.CPUAccessFlags = 0; g.Usage = D3D11_USAGE_DEFAULT;
+                    if (FAILED(g_device->CreateTexture2D(&g, nullptr, &a_h.copy[i]))) { a_h.copy[i] = nullptr; return false; }
+                }
+            }
+            return true;
+        }
         void HookedSaoRender(void* a_self, void* a_2, void* a_3)
         {
+            // [Debug] bAoLeftEyeOnly: the right eye's AO not run at all, so the left eye's runs once a frame, its count and both targets
+            // taking turns as in the flat game: the reference the per-eye history is measured against. The right eye's picture is wrong.
+            if (GetSettings().aoLeftEyeOnly && g_stereoFrame && g_eyeIndex == 1) return;
             const bool fill = GetSettings().borrowAoDepth && g_stereoFrame && g_eyeIndex == 1;
             const bool bounds = g_boundsOn;
             if (fill) DepthBounds(false);
@@ -3579,7 +3612,31 @@ namespace ngvr
                     REX::INFO("borrow: the AO's depth dumped ({}x{})", d.Width, d.Height);
                 }
             }
+            const bool own = GetSettings().aoOwnHistory && g_stereoFrame && a_self;
+            AoHistory& history = g_aoHistory[g_eyeIndex & 1];
+            ID3D11Texture2D* game[2]{};
+            bool kept = false;
+            if (own) {
+                auto* const rd = RE::BSGraphics::GetRendererData();
+                for (int i = 0; i < 2; ++i) game[i] = GameTarget(rd, kAoHistorySlots[i]);
+                kept = game[0] && game[1] && AoHistoryReady(history, game);
+                auto* const turn = reinterpret_cast<std::int32_t*>(static_cast<std::byte*>(a_self) + kAoTurnOffset);
+                if (kept && history.valid) {
+                    for (int i = 0; i < 2; ++i) g_context->CopyResource(game[i], history.copy[i]);
+                    *turn = history.turn;
+                }
+                static bool s_said = false;
+                if (!s_said) {
+                    s_said = true;
+                    REX::INFO("stereo: each eye's AO keeps its own history, slots {} and {} ([Stereo] bAoOwnHistory){}", kAoHistorySlots[0], kAoHistorySlots[1], kept ? "" : ": NOT, the targets weren't there");
+                }
+            }
             g_saoRenderOld(a_self, a_2, a_3);
+            if (kept) {
+                for (int i = 0; i < 2; ++i) g_context->CopyResource(history.copy[i], game[i]);
+                history.turn = *reinterpret_cast<const std::int32_t*>(static_cast<const std::byte*>(a_self) + kAoTurnOffset);
+                history.valid = true;
+            }
             // [Debug] bDumpDepth: each eye's AO as its passes leave it: every half-size target (the AO's passes run at half the eye's size).
             if (g_stereoFrame && g_dumpPending && GetSettings().dumpDepth) {
                 if (auto* rd = RE::BSGraphics::GetRendererData()) {
@@ -3602,6 +3659,9 @@ namespace ngvr
         }
         void InstallBorrowAoDepth()
         {
+            static bool s_done = false;
+            if (s_done) return;
+            s_done = true;
             if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) { REX::WARN("borrow: bBorrowAoDepth is only for 1.11.240"); return; }
             auto** slot = reinterpret_cast<void**>(REL::Relocation<std::uintptr_t>{ RE::ImageSpaceEffectScalableAmbientObscuranceCS::VTABLE[0] }.address()) + 1;
             std::uint32_t oldProtect = 0;
@@ -3617,7 +3677,7 @@ namespace ngvr
             if (!borrow::Init(g_device) || !HookClearDsv()) return;
             const bool bounds = FindDepthBounds();
             g_borrowReady = true;
-            InstallBorrowAoDepth();   // read per frame, so the hook is in whenever borrowing is
+            InstallBorrowAoDepth();   // read per frame, so the hook is in whenever borrowing is (or bAoOwnHistory)
             REX::INFO("borrow: on{}; DXVK's extension context {}", GetSettings().borrowAlternate ? ", in odd GPU timer windows" : "",
                 bounds ? "found: the full-screen passes skip borrowed pixels" : "NOT found: without the depth bounds test the lights and the other full-screen passes still run on borrowed pixels");
         }
@@ -4085,6 +4145,7 @@ namespace ngvr
         if (GetSettings().traceGpu) gputimer::Init(g_device, g_context);
         if (GetSettings().borrowRightEye) InstallBorrow();
         else if (GetSettings().maskRightEye > 0.0f && GetSettings().traceGpu) InstallClearDsvHook();
+        if (GetSettings().aoOwnHistory) InstallBorrowAoDepth();
         if (GetSettings().tracePasses) InstallPassTrace();
         if (GetSettings().traceMenuDisplay) InstallMenuDisplayTrace();
         threadtrace::Install(g_context);
