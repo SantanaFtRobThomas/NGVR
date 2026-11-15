@@ -16,6 +16,7 @@
 // The mouse crosses the same gap, so a real mouse's position is scaled up on its way in and the game's cursor placement scaled down
 // on its way out. NGVR's laser posts positions in the game's pixels, marked so they aren't scaled.
 #include "UiSize.h"
+#include "CallSite.h"
 #include "Config.h"
 #include "Hands.h"
 #include "RenderTargets.h"
@@ -206,10 +207,7 @@ namespace ngvr::uisize
         // The only call of the renderer's start. A byte's worth of proof that it still is, before anything's changed.
         const auto site = REL::ID{ 2228907 }.address() + 0xC6D;
         const auto start = REL::ID{ 2276814 }.address();
-        const auto* bytes = reinterpret_cast<const std::uint8_t*>(site);
-        std::int32_t rel = 0;
-        std::memcpy(&rel, bytes + 1, sizeof rel);
-        if (bytes[0] != 0xE8 || site + 5 + rel != start) { REX::ERROR("ui size: the renderer's start isn't where it was expected; [UI] iUiWidth and [Pipboy] fScreenScale are ignored"); return false; }
+        if (!callsite::Is(site, start)) { REX::ERROR("ui size: the renderer's start isn't where it was expected; [UI] iUiWidth and [Pipboy] fScreenScale are ignored"); return false; }
         if (uiSize) {
             bool ok = HookImport("CreateWindowExA", reinterpret_cast<void*>(&HookedCreateWindowExA), g_createWindow);
             ok = HookImport("GetClientRect", reinterpret_cast<void*>(&HookedGetClientRect), g_getClientRect) && ok;

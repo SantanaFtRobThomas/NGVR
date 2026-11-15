@@ -2,6 +2,7 @@
 #include "MenuRef.h"
 
 #include "Highlight.h"
+#include "CallSite.h"
 #include "Config.h"
 #include "Camera.h"
 #include "Hands.h"
@@ -291,10 +292,7 @@ namespace ngvr::workshop
             int hooked = 0;
             for (const auto rva : kContextCalls) {
                 const auto at = REL::Offset{ rva }.address();
-                const auto* op = reinterpret_cast<const std::uint8_t*>(at);
-                std::int32_t rel = 0;
-                std::memcpy(&rel, op + 1, sizeof rel);
-                if (op[0] != 0xE8 || at + 5 + rel != ctor) { REX::WARN("workshop: {:#x} isn't a call to ContextData's constructor; left alone", at); continue; }
+                if (!callsite::Is(at, ctor)) { REX::WARN("workshop: {:#x} isn't a call to ContextData's constructor; left alone", at); continue; }
                 auto* hook = new REL::THook<ContextCtor>("workshop pointer", REL::Offset{ rva }, 0, &HookedContext);   // kept for good
                 if (hook->Init() && hook->Enable()) ++hooked;
             }
@@ -369,10 +367,7 @@ namespace ngvr::workshop
         std::uintptr_t CallTarget(REL::ID a_function, std::ptrdiff_t a_offset, REL::ID a_target, const char* a_what)
         {
             const auto at = a_function.address() + a_offset;
-            const auto* op = reinterpret_cast<const std::uint8_t*>(at);
-            std::int32_t rel = 0;
-            std::memcpy(&rel, op + 1, sizeof rel);
-            if (op[0] != 0xE8 || at + 5 + rel != a_target.address()) { REX::WARN("workshop: {:#x} isn't the call to {}; left alone", at, a_what); return 0; }
+            if (!callsite::Is(at, a_target.address())) { REX::WARN("workshop: {:#x} isn't the call to {}; left alone", at, a_what); return 0; }
             return a_target.address();
         }
 
@@ -929,7 +924,7 @@ namespace ngvr::workshop
         if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
             static REL::THook<void*(const char*)> sound{ "workshop log: menu sounds", REL::ID{ 2249707 }, 0xD, &HookedSoundLookup };
             g_soundHook = &sound;
-            const bool ok = *reinterpret_cast<const std::uint8_t*>(REL::Relocation<std::uintptr_t>{ REL::ID{ 2249707 } }.address() + 0xD) == 0xE8 && sound.Init() && sound.Enable();
+            const bool ok = callsite::CallsTo(2249707, 0xD, 2214758) && sound.Init() && sound.Enable();
             REX::INFO("workshop: menu sound log {}", ok ? "on" : "FAILED");
         }
         if (auto* av = RE::ActorValue::GetSingleton()) {

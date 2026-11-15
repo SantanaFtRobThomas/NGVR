@@ -27,6 +27,7 @@
 #include "ScopeLogic.h"
 #include "Menu.h"
 #include "Input.h"
+#include "CallSite.h"
 #include "Config.h"
 #include "Vats.h"
 #include "GameSpeed.h"
@@ -1381,11 +1382,10 @@ namespace ngvr
             }
             const auto site = REL::ID{ 2228974 }.address() + 0x448;
             const auto setter = REL::ID{ 2318348 }.address();
-            const auto* call = reinterpret_cast<const std::uint8_t*>(site);
             const auto* body = reinterpret_cast<const std::uint8_t*>(setter);
-            const auto called = site + 5 + *reinterpret_cast<const std::int32_t*>(call + 1);
+            const auto called = callsite::Target(site);
             const auto wrote = setter + 6 + *reinterpret_cast<const std::int32_t*>(body + 2);   // mov [rip+rel32], cl; ret
-            if (call[0] != 0xE8 || called != setter || body[0] != 0x88 || body[1] != 0x0D || body[6] != 0xC3 || wrote != REL::ID{ 2712889 }.address()) {
+            if (!callsite::Is(site, setter) || body[0] != 0x88 || body[1] != 0x0D || body[6] != 0xC3 || wrote != REL::ID{ 2712889 }.address()) {
                 REX::WARN("stereo: the first person's depth switch isn't as expected ({:#x} calls {:#x}, which writes {:#x}); bFirstPersonInWorld does nothing", site, called, wrote);
                 return;
             }
@@ -3843,9 +3843,7 @@ namespace ngvr
             if (!aohands::Init(g_device)) return;
             InstallBorrowAoDepth();
             if (GetSettings().traceStages) { REX::INFO("ao hands: the first person's depth kept from the stage trace's hook"); return; }
-            const auto* call = reinterpret_cast<const std::uint8_t*>(REL::Offset{ kFirstPersonGroupEndSite }.address());
-            const auto called = REL::Offset{ kFirstPersonGroupEndSite }.address() + 5 + *reinterpret_cast<const std::int32_t*>(call + 1);
-            if (call[0] != 0xE8 || called != REL::Offset{ 0x21d6010 }.address()) { REX::WARN("ao hands: the first person's group's last call isn't as expected; off"); return; }
+            if (!callsite::Is(REL::Offset{ kFirstPersonGroupEndSite }.address(), REL::Offset{ 0x21d6010 }.address())) { REX::WARN("ao hands: the first person's group's last call isn't as expected; off"); return; }
             static REL::THook<StageFn> hook{ "G-buffer first person's group", REL::Offset{ kFirstPersonGroupEndSite }, 0, &HookedFirstGroupEnd };
             g_firstGroupHook = &hook;
             hook.Init();

@@ -4,6 +4,7 @@
 // +0x2260 up and +0x2270 right). Those carry the head's roll, so smoke and fire tilt with the head. Around that one call the pair is swapped
 // for one without the roll and put back after. The particles' places are untouched; only each sprite's picture turns.
 #include "Particles.h"
+#include "CallSite.h"
 #include "Config.h"
 #include "ParticlesLogic.h"
 #include <cmath>
@@ -105,10 +106,7 @@ namespace ngvr::particles
         // E8 call at 0x14221f155 in 1.11.240: the draw's case for particles.
         // The call and its target both: another call at this spot would be hooked with the builder's signature.
         const auto site = REL::ID{ 2318696 }.address() + 0xD5;
-        const auto* const call = reinterpret_cast<const std::uint8_t*>(site);
-        std::int32_t rel = 0;
-        std::memcpy(&rel, call + 1, sizeof(rel));
-        if (call[0] != 0xE8 || site + 5 + rel != REL::ID{ 2277107 }.address()) {
+        if (!callsite::Is(site, REL::ID{ 2277107 }.address())) {
             REX::WARN("particles: the particle builder's call isn't as expected, so bUprightParticles does nothing");
             return;
         }

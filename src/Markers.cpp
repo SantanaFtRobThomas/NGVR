@@ -9,6 +9,7 @@
 // camera with the overlay's frustum instead (MarkersLogic.h). The markers sit at the overlay's depth, fHudDepth, not at their targets'.
 #include "Markers.h"
 #include "MarkersLogic.h"
+#include "CallSite.h"
 #include "Config.h"
 #include "Headset.h"
 
@@ -78,7 +79,12 @@ namespace ngvr::markers
             REX::WARN("markers: the HUD camera's copy is only known for 1.11.240; floating markers stay as the game places them");
             return;
         }
-        static REL::THook<std::uint64_t(RE::NiCamera*)> hook{ "HUD markers' camera copy", REL::Offset{ 0xc33365 }, 0, &HookedCopyCamera };
+        // In 2228913 at +0x115 (0x140c33365), its call to 2222463 (0x140a37b20).
+        if (!callsite::CallsTo(2228913, 0x115, 2222463)) {
+            REX::WARN("markers: the HUD camera's copy isn't where expected; floating markers stay as the game places them");
+            return;
+        }
+        static REL::THook<std::uint64_t(RE::NiCamera*)> hook{ "HUD markers' camera copy", REL::ID{ 2228913 }, 0x115, &HookedCopyCamera };
         g_hook = &hook;
         hook.Init();
         REX::INFO("markers: HUD camera copy hook {}", hook.Enable() ? "installed" : "FAILED");

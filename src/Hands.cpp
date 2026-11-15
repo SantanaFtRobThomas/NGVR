@@ -36,6 +36,7 @@
 #include "Sight.h"
 #include "BoneTree.h"
 #include "Camera.h"
+#include "CallSite.h"
 #include "Config.h"
 #include "Throw.h"
 #include "HandLogic.h"
@@ -1205,10 +1206,8 @@ namespace ngvr::hands
         if (GetSettings().pickHand != "head") {
             const auto site = REL::Relocation<std::uintptr_t>{ REL::ID{ 2233116 } }.address() + 0x12d;
             const auto target = REL::Relocation<std::uintptr_t>{ REL::ID{ 2219554 } }.address();
-            const auto* bytes = reinterpret_cast<const std::uint8_t*>(site);
-            const auto called = site + 5 + *reinterpret_cast<const std::int32_t*>(bytes + 1);
-            if (bytes[0] != 0xE8 || called != target) {
-                REX::WARN("hands: the pick's call isn't where expected ({:#x} calls {:#x}, not {:#x}); the game keeps its own", site, called, target);
+            if (!callsite::Is(site, target)) {
+                REX::WARN("hands: the pick's call isn't where expected ({:#x} calls {:#x}, not {:#x}); the game keeps its own", site, callsite::Target(site), target);
             } else {
                 static REL::THook<PickFn> pick{ "the view caster's pick", REL::ID{ 2233116 }, 0x12d, &HookedPick };
                 g_pickHook = &pick;
@@ -1216,9 +1215,14 @@ namespace ngvr::hands
                 REX::INFO("hands: the pick follows the {} hand: {}", GetSettings().pickHand, pick.Enable() ? "installed" : "FAILED");
             }
         }
-        g_prepareHook = &hook;
-        hook.Init();
-        REX::INFO("hands: launch hook {}", hook.Enable() ? "installed" : "FAILED");
+        // The launch's preparation (2236960), checked as the pick is: the shots, the kick and [Throw] all go through it.
+        if (!callsite::CallsTo(2198960, 0x285, 2236960)) {
+            REX::WARN("hands: the fire's launch preparation isn't where expected; shots leave as the game has them, with no kick in the hand");
+        } else {
+            g_prepareHook = &hook;
+            hook.Init();
+            REX::INFO("hands: launch hook {}", hook.Enable() ? "installed" : "FAILED");
+        }
         if (GetSettings().placeBeams) {
             // BeamProjectile::UpdateImpl, vtable slot 0xCF (see g_beams).
             static REL::THookVFT<void(RE::BeamProjectile*, float)> beam{ "BeamProjectile::UpdateImpl", REL::Offset{ RE::VTABLE::BeamProjectile[0].offset() }, 0xCF, &HookedBeamUpdate };

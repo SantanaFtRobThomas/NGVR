@@ -6,6 +6,7 @@
 #include "Melee.h"
 
 #include "Camera.h"
+#include "CallSite.h"
 #include "Config.h"
 #include "GameState.h"
 #include "Hands.h"
@@ -432,29 +433,33 @@ namespace ngvr::melee
 
     void InstallHooks()
     {
-        // Hooks here are at a call. The hit frame (2231149) is called from one place, case 9 of the game's queue of deferred actor commands (2229323).
+        // Hooks here are at a call, each checked to go where text.asm has it (1.11.240) before it goes in: a call that's moved is left
+        // alone, with a warning, not hooked with the wrong signature.
+        int failed = 0;
+        const auto at = [&](REL::FHook& a_hook, std::uint64_t a_in, std::ptrdiff_t a_offset, std::uint64_t a_to, const char* a_what) {
+            if (!callsite::CallsTo(a_in, a_offset, a_to)) { REX::WARN("melee: {} isn't where expected ({} +{:#x} to {}); not hooked", a_what, a_in, a_offset, a_to); ++failed; return false; }
+            if (!a_hook.Init() || !a_hook.Enable()) { REX::WARN("melee: {}'s hook didn't go on", a_what); ++failed; return false; }
+            return true;
+        };
+        // The hit frame (2231149) is called from one place, case 9 of the game's queue of deferred actor commands (2229323).
         static REL::THook<NativeHit_t> native{ "the queue's melee hit frame", REL::ID{ 2229323 }, 0x7BA, &HookedNativeHit };
         g_nativeHook = &native;
-        native.Init();
-        native.Enable();
+        at(native, 2229323, 0x7BA, 2231149, "the queue's melee hit frame");
         // And HitData's melee setup (2236845) from the blow itself (2231181), for a blow of ours or of the game's.
         static REL::THook<InitMelee_t> init{ "the blow's HitData setup", REL::ID{ 2231181 }, 0x28B, &HookedInitMelee };
         g_initHook = &init;
-        init.Init();
-        init.Enable();
+        at(init, 2231181, 0x28B, 2236845, "the blow's HitData setup");
+        // The limb finder (2236863): its nearest node (2208700), and with bLog its pick (2237016) and node to limb (2230052).
         static REL::THook<FinderNearest_t> nearest{ "the limb finder's nearest node", REL::ID{ 2236863 }, 0x727, &HookedFinderNearest };
         g_finderNearest = &nearest;
-        nearest.Init();
-        nearest.Enable();
+        at(nearest, 2236863, 0x727, 2208700, "the limb finder's nearest node");
         if (GetSettings().meleeLog) {
             static REL::THook<FinderPick_t> pick{ "the limb finder's pick", REL::ID{ 2236863 }, 0x54D, &HookedFinderPick };
             static REL::THook<FinderLimb_t> limb{ "the limb finder's node to limb", REL::ID{ 2236863 }, 0x752, &HookedFinderLimb };
             g_finderPick = &pick;
             g_finderLimb = &limb;
-            for (REL::FHook* hook : { static_cast<REL::FHook*>(&pick), static_cast<REL::FHook*>(&limb) }) {
-                hook->Init();
-                hook->Enable();
-            }
+            at(pick, 2236863, 0x54D, 2237016, "the limb finder's pick");
+            at(limb, 2236863, 0x752, 2230052, "the limb finder's node to limb");
         }
         // And the eye the setup's limb finder looks along (above): FF 90 38 07 00 00, call [rax+0x738]. THook knows only FF 15 and FF 25 calls;
         // FF 15 through a trampoline slot is as long, so it goes in place. Read in text.asm and against CommonLib's vfunc 0xE7.
@@ -466,6 +471,6 @@ namespace ngvr::melee
         } else {
             REX::WARN("melee: the limb finder's eye call isn't as expected, so bLimbAtContact does nothing");
         }
-        REX::INFO("melee: hooks on");
+        REX::INFO("melee: hooks on{}", failed ? std::format(", {} of them not", failed) : std::string{});
     }
 }

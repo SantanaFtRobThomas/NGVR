@@ -11,6 +11,7 @@
 // wrapper at the layer's ID) is checked before the layer is touched.
 #include "Vats.h"
 #include "MenuRef.h"
+#include "CallSite.h"
 #include "Config.h"
 #include "Debug.h"
 #include "Camera.h"
@@ -536,11 +537,7 @@ namespace ngvr::vats
             }
         }
 
-        bool CallsTo(std::uint64_t a_id, std::ptrdiff_t a_at, std::uint64_t a_to, std::uint8_t a_op = 0xE8)
-        {
-            const auto at = REL::ID{ a_id }.address() + a_at;
-            return BytesAre(at, { a_op }) && RipTarget(at, 1, 5) == REL::ID{ a_to }.address();
-        }
+        using callsite::CallsTo;
 
         // [VATS] bLeaveView. VATS's per-frame update (ID 2224723, in VATSMenu's vtable at 0x1425418e0, on the UI's job thread) calls its
         // camera's update (ID 2214907) with the menu object's +0x120 unless the free camera is on. That function, once its camera node

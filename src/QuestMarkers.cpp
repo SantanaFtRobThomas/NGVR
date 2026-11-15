@@ -8,6 +8,7 @@
 // for a marker NGVR draws leaves the HUD's flat one out.
 #include "QuestMarkers.h"
 #include "Blit.h"
+#include "CallSite.h"
 #include "Config.h"
 #include "Hands.h"
 #include "Panel.h"
@@ -127,10 +128,8 @@ namespace ngvr::questmarkers
         g_types = TypesOf(s.questMarkerTypes);
         const auto site = REL::Relocation<std::uintptr_t>{ REL::ID{ 2220476 } }.address() + 0x51a;
         const auto target = REL::Relocation<std::uintptr_t>{ REL::ID{ 2220506 } }.address();
-        const auto* bytes = reinterpret_cast<const std::uint8_t*>(site);
-        const auto called = site + 5 + *reinterpret_cast<const std::int32_t*>(bytes + 1);
-        if (bytes[0] != 0xE8 || called != target) {
-            REX::WARN("quest markers: the markers' call isn't where expected ({:#x} calls {:#x}, not {:#x}); the HUD keeps its own", site, called, target);
+        if (!callsite::Is(site, target)) {
+            REX::WARN("quest markers: the markers' call isn't where expected ({:#x} calls {:#x}, not {:#x}); the HUD keeps its own", site, callsite::Target(site), target);
             return;
         }
         static REL::THook<ProjectFn> hook{ "HUD markers' placing", REL::ID{ 2220476 }, 0x51a, &HookedProject };

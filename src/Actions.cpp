@@ -1,6 +1,7 @@
 #include "Actions.h"
 #include "ActionsLogic.h"
 #include "Camera.h"
+#include "CallSite.h"
 #include "Config.h"
 #include "InputLogic.h"
 #include "Vats.h"
@@ -193,11 +194,8 @@ namespace ngvr::actions
         {
             static const bool s_ok = [] {
                 const auto at = REL::ID{ 2226248 }.address() + 0x32;
-                const auto* const code = reinterpret_cast<const std::uint8_t*>(at);
-                std::int32_t rel = 0;
-                std::memcpy(&rel, code + 1, sizeof rel);
                 const auto to = REL::ID{ 2229640 }.address();
-                const bool ok = code[0] == 0xE8 && at + 5 + rel == to;
+                const bool ok = callsite::Is(at, to);
                 if (ok) REX::INFO("actions: the jetpack's handler calls the in-the-air check at {:#x}: bJetpackOnHold can use it", to);
                 else REX::WARN("actions: the jetpack's handler doesn't call {:#x} where it should: bJetpackOnHold does nothing", to);
                 return ok;

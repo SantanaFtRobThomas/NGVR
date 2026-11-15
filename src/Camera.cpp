@@ -11,6 +11,7 @@
 #include "Melee.h"
 #include "SoftBody.h"
 #include "Physics.h"
+#include "CallSite.h"
 #include "Config.h"
 #include "Throw.h"
 #include "MathLogic.h"
@@ -595,20 +596,11 @@ namespace ngvr
             if (g_frames == before) SkippedStep(a_cam);
         }
 
-        bool CallsTo(std::uint32_t a_id, std::ptrdiff_t a_at, std::uint32_t a_to)
-        {
-            const auto at = REL::ID{ a_id }.address() + a_at;
-            const auto* const call = reinterpret_cast<const std::uint8_t*>(at);
-            std::int32_t rel = 0;
-            std::memcpy(&rel, call + 1, sizeof(rel));
-            return call[0] == 0xE8 && at + 5 + rel == REL::ID{ a_to }.address();
-        }
-
         void InstallVatsSteps()
         {
             const auto& s = GetSettings();
             if (!s.vatsKeepUpdating && !s.vatsLog) return;
-            if (!CallsTo(2232922, 0xc9, 2248327)) {
+            if (!callsite::CallsTo(2232922, 0xc9, 2248327)) {
                 REX::WARN("camera: the camera step's call of the camera's update isn't as expected; [VATS] bKeepUpdating is off");
                 return;
             }

@@ -1,4 +1,5 @@
 #include "GameSpeed.h"
+#include "CallSite.h"
 #include "Config.h"
 #include "GameSpeedLogic.h"
 
@@ -121,13 +122,7 @@ namespace ngvr
     {
         const auto& s = GetSettings();
         if (!s.physicsStepFractional) return false;
-        const auto calls = [](std::uint64_t a_id, std::ptrdiff_t a_at, std::uint64_t a_to) {
-            const auto at = REL::ID{ a_id }.address() + a_at;
-            const auto* const call = reinterpret_cast<const std::uint8_t*>(at);
-            std::int32_t rel = 0;
-            std::memcpy(&rel, call + 1, sizeof(rel));
-            return call[0] == 0xE8 && at + 5 + rel == REL::ID{ a_to }.address();
-        };
+        const auto calls = [](std::uint64_t a_id, std::ptrdiff_t a_at, std::uint64_t a_to) { return callsite::CallsTo(a_id, a_at, a_to); };
         if (!calls(2228917, 0xEB, 2277709) || !calls(2228926, 0x92, 2277709)) {
             REX::WARN("gamespeed: the calls to Havok's step aren't as expected; bPhysicsStepFractional is off");
             return false;

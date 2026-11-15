@@ -6,6 +6,7 @@
 // wrapper of game objects, until something shows that's needed.
 #include "Physics.h"
 
+#include "CallSite.h"
 #include "Config.h"
 #include "GrabLogic.h"
 #include "Hands.h"
@@ -824,13 +825,7 @@ namespace ngvr::physics
     {
         const auto& s = GetSettings();
         // Each call as text.asm has it: an E8 to the function named.
-        const auto calls = [](std::uint64_t a_id, std::size_t a_at, std::uint64_t a_to) {
-            const auto at = REL::ID{ a_id }.address() + a_at;
-            const auto* const call = reinterpret_cast<const std::uint8_t*>(at);
-            std::int32_t rel = 0;
-            std::memcpy(&rel, call + 1, sizeof(rel));
-            return call[0] == 0xE8 && at + 5 + rel == REL::ID{ a_to }.address();
-        };
+        const auto calls = [](std::uint64_t a_id, std::size_t a_at, std::uint64_t a_to) { return callsite::CallsTo(a_id, static_cast<std::ptrdiff_t>(a_at), a_to); };
         // [Physics] bHandsSetOffTraps: the trigger paths as the comment at Traps reads them. Checked whatever the setting, as it can change.
         const auto bytes = [](std::uint64_t a_id, std::size_t a_at, std::initializer_list<std::uint8_t> a_want) {
             const auto* const at = reinterpret_cast<const std::uint8_t*>(REL::ID{ a_id }.address() + a_at);

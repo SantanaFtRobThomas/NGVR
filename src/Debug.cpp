@@ -2,6 +2,7 @@
 #include "MenuRef.h"
 
 #include <charconv>
+#include "CallSite.h"
 #include "Config.h"
 #include "Quick.h"
 #include "ShapeLogic.h"
@@ -322,9 +323,7 @@ namespace ngvr
         if (!GetSettings().logConsole) return;
         if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) { REX::WARN("debug: the console log is only known for 1.11.240"); return; }
         const auto site = REL::Relocation<std::uintptr_t>{ REL::ID{ 2248591 } }.address() + 0xA0;
-        const auto* bytes = reinterpret_cast<const std::uint8_t*>(site);
-        const auto called = site + 5 + *reinterpret_cast<const std::int32_t*>(bytes + 1);
-        if (bytes[0] != 0xE8 || called != REL::Relocation<std::uintptr_t>{ REL::ID{ 2248593 } }.address()) { REX::WARN("debug: the console's print isn't where expected; no console log"); return; }
+        if (!callsite::Is(site, REL::ID{ 2248593 }.address())) { REX::WARN("debug: the console's print isn't where expected; no console log"); return; }
         static REL::THook<void(void*, const char*)> hook{ "console log", REL::ID{ 2248591 }, 0xA0, &HookedConsoleLine };
         g_consoleHook = &hook;
         REX::INFO("debug: console log {}", hook.Init() && hook.Enable() ? "on" : "FAILED");

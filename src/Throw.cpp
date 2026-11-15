@@ -13,6 +13,7 @@
 
 #include "BoneTree.h"
 #include "Camera.h"
+#include "CallSite.h"
 #include "Config.h"
 #include "Debug.h"
 #include "Grab.h"
@@ -944,10 +945,8 @@ namespace ngvr::throwing
         }
         const auto site = REL::Relocation<std::uintptr_t>{ REL::ID{ 2198960 } }.address() + kLaunchCall;
         const auto target = REL::Relocation<std::uintptr_t>{ REL::ID{ 2236958 } }.address();
-        const auto* bytes = reinterpret_cast<const std::uint8_t*>(site);
-        const auto called = site + 5 + *reinterpret_cast<const std::int32_t*>(bytes + 1);
-        if (bytes[0] != 0xE8 || called != target) {
-            REX::WARN("throw: the fire's launch call isn't where expected ({:#x} calls {:#x}, not {:#x}); no throwing by hand", site, called, target);
+        if (!callsite::Is(site, target)) {
+            REX::WARN("throw: the fire's launch call isn't where expected ({:#x} calls {:#x}, not {:#x}); no throwing by hand", site, callsite::Target(site), target);
             return;
         }
         static REL::THook<RE::ObjectRefHandle*(RE::ObjectRefHandle*, RE::ProjectileLaunchData*)> hook{ "TESObjectWEAP::Fire launch", REL::ID{ 2198960 }, kLaunchCall, &HookedLaunch };

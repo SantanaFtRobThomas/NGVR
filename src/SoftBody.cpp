@@ -16,6 +16,7 @@
 // bSoftBodyFitJoints: once enrolled, a skeleton sized away from 1 has its ragdoll's joints sized to it (SizeJoints below).
 #include "SoftBody.h"
 
+#include "CallSite.h"
 #include "Config.h"
 #include "DrsLogic.h"
 #include "GameState.h"
@@ -1003,12 +1004,9 @@ namespace ngvr::softbody
         const auto driveAt = REL::ID{ 2256836 }.address() + 0x144;
         const auto graphAt = REL::ID{ 2256850 }.address() + 0x69;
         const auto moveAt = REL::ID{ 2229934 }.address() + 0x4ED;
-        const auto* const drive = reinterpret_cast<const std::uint8_t*>(driveAt);
-        std::int32_t rel = 0;
-        std::memcpy(&rel, drive + 1, sizeof(rel));
         static constexpr std::uint8_t kSlot19[]{ 0xFF, 0x90, 0x98, 0x00, 0x00, 0x00 };
         const auto* const vtable = reinterpret_cast<const std::uintptr_t*>(RE::VTABLE::BShkbAnimationGraph[0].address());
-        if (drive[0] != 0xE8 || driveAt + 5 + rel != REL::ID{ 2258034 }.address() || std::memcmp(reinterpret_cast<const void*>(graphAt), kSlot19, sizeof(kSlot19)) != 0 ||
+        if (!callsite::Is(driveAt, REL::ID{ 2258034 }.address()) || std::memcmp(reinterpret_cast<const void*>(graphAt), kSlot19, sizeof(kSlot19)) != 0 ||
             std::memcmp(reinterpret_cast<const void*>(moveAt), kSlot19, sizeof(kSlot19)) != 0 || vtable[19] != REL::ID{ 2256904 }.address()) {
             REX::WARN("soft body: the game's code isn't as expected, so bSoftBody does nothing");
             return;
