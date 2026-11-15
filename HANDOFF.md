@@ -1920,6 +1920,8 @@ So the game's own AO is soft and steadied over frames; the shared history made i
 
 `[Debug] bWhereOnF10` (b9c6c13; user INI 1): an F10 press with the game's window holding the keyboard logs where the player is (cell, place, heading, game hour, weather, weapon, power armor, menus, head and controllers), and a "where: again" line with the startup and loaded commands and the `sFakeInput` entries (`Hy`, `Hp`, `LA`, `RA`) that put the moment back. `WhereLogic.h` turns the poses back into those entries (`tests/WhereTests.cpp`); the console's `ngvr.where` logs the same. wa1 replayed one and matched it.
 
+The weapons bench's gun fixed to the head (the user's play test, 2026-11-15 11:51, F10 115136 and 115137). The user's log has both eyes on render target 4 for the whole visit: the same cause as the container's item (above), the game drawing the bench's weapon into 4 at its flat-screen place. `shots/work/wbench.sh` (a bench placed at Sanctuary, activated, A for Modify at 14 s, the head turned 25 degrees left at 19 s, batch-380): wbz3 (the user's INI) has a second rifle that stays where the head looks while the panel and its copy move; wbz4, ExamineMenu added to `sWorldTargetOnlyMenus`, has only the panel's copy. With the head still (wbz1, wbz2, batch-379) the two overlap and can't be told apart. Doc 5892b17; the user's INI set with the `examine` edit.
+
 ### The overnight queue of 2026-11-14 (curve, wrist, favourites, the HUD's look)
 
 The user's order: the AO seam (above, `bBorrowAoNormals`), the curved UI, an F4VR-style wrist Pip-Boy, PALM's outer ring as the favourites with the Pip-Boy's favouriting on a wheel, then PALM in the game's look. All off in the repo.
