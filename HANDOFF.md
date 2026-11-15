@@ -2299,6 +2299,71 @@ NGVR does it with the hand HUD's pieces: `[HandHud.VatsChance]` cuts the selecte
 | `vfo1` | on; the head turned 60 degrees right at 16.5 s | vfl9's | the raider out of the eye's view as well, so nothing shown either way; it doesn't test a target outside the game's view alone | measured |
 | `vfr1` | on; VATS closed at 16 s and opened again at 20 | the same | VATS up again at 20.2 s; the panel back above the raider, TORSO, in both eyes | measured |
 
+### The VATS crash of 2026-11-15: menus freed while open (`MenuRef.h`, ba9a699)
+
+The user's play test: a raider's head and hair stretched into a green "wing" in VATS, another raider they hadn't hit did the same,
+then the game crashed. The crash log: VATSMenu's destructor, in its list of target parts (0x140b21fd0, each FXPartInfo's
+destructor), reached from a UI lookup by name (0x141a80320) that the actors' processing calls on the job threads.
+
+The cause: CommonLibF4's `Scaleform::RefCountImpl::AddRef` (`include/Scaleform/R/RefCountBase.h`) makes a `REX::TAtomicRef` of the
+count and then increments the plain field, so every copy of a `Scaleform::Ptr<IMenu>` was an unlocked add. `UI::GetMenu` returns
+one; `UI::GetMenuOpen` makes one and drops it; NGVR called them at 35 places, VATS's every frame. The game's own AddRef and Release
+(0x141b19130, 0x141b191b0) are `lock xadd`. A lost add left VATSMenu one short, and the game's lookup freed it while it was open.
+Upstream (77b0d34) still has it; nothing was filed. CommonLibF4's NiPointer and BSTSmartPointer counts are atomic.
+
+The fix: `menus::Get`, `GetOpen` and `IsOpen` look a menu up under the menu map's lock (ID 2707105) and take a locked increment
+(or no reference, for `IsOpen`); `menus::Stack` copies `UI::menuStack` under the game's stack lock (ID 2707104, 0x143dbd368:
+`ProcessMessages` takes it to write, the game's own walks to read, recursive for its writer) into held refs, walked without the
+lock. Every former `GetMenu`, `GetMenuOpen` and `menuStack` walk uses them. `[Debug] bAtomicMenuRef=0` takes the old unlocked add.
+
+| Batch | Runs | What | Result | Measured or inferred |
+|---|---|---|---|---|
+| 406 to 412 | gvs1 to gvs16 | the user's F10 place, VATS, shots or none; the physics step, `bUprightParticles`, `bFloatChance`, all VATS changes, the hand HUD, the hidden hints each off | crashes with each off: none of them stopped it; every quit with VATS open crashed | measured |
+| 413 | 6 and 6 | VATS held 31 s, no shots; `menus::Get` only, `bAtomicMenuRef` 0 against 1 | 5 of 6 and 4 of 6 crashed: two kinds, freed while open, and in the part list as VATS closed | measured |
+| 414 | gvu12 | `Get` with the wait below, `GetMenuOpen` still unlocked | freed while open in the menus' advance, 15 s in | measured |
+| 415 | 5, 5, 5 | `Get`, `IsOpen` and `Stack`; the wait off, on, and on with `bAtomicMenuRef=0` | 5 of 5 and 5 of 5 fine; 5 of 5 crashed within 17 s, freed from the game's lookup | measured |
+| 415 | | which of `IsOpen` and `Stack` stopped the crash at the close | both went in together | inferred |
+| 416 | gvx1 to gvx3 | gvs1 again on d32ce12: the user's place, VATS, six shots, the quit with VATS open | 3 of 3 reached the quit, no crash log; the shot arm still goes to blood mist | measured |
+
+With `bAtomicMenuRef=0` NGVR now takes more unlocked adds than before (one per menu per stack walk), so 415's third arm shows the
+mechanism; batch 413 is the before.
+
+`[Stereo] bWaitForUiJob` (33c96b0, off in the repo and the user's INI). The game runs `DrawWorld::Imagespace` only after it waits for
+the UI's frame job (ID 2227547: `ProcessMessages` at +0x5e, the menus' advance at +0x6a, the wait at 0x140c383a5); its interface
+renders read the menus and VATS's parts. Ours, the left eye's and the scope's, run inside the world render before that wait, and
+overlapped the job in about one frame in five (2275 to 3769 a run in 415's first arm; the game's own pass 0). With it on, a timed
+mutex keeps them apart: 0 overlaps, 1643 to 3686 waits a run, no time-outs; the time the waits cost wasn't measured. No crash has
+been traced to the overlap (415's first arm, 5 of 5 fine without it). The UI is also advanced from 0x140bd75c1 and 0x140c34751,
+which the hooks don't cover, and in gvw31 and gvw42 the left pass ran twice per hooked job: frames whose UI went another way.
+
+Open: the stretched head and hair, and the unhit raider's, aren't reproduced; the harness shows the shot arm going to blood mist,
+with the crash fixed as before it (gvx1), so that's separate, and may be the game's slowed blood. Whether they went with the crash is the next play test's question. Prompts' every-frame walk of
+small menus, and HandHud's reads, run as UI tasks before `ProcessMessages`, so not during the advance.
+
+### Code review 2026-11-16: what's left
+
+A read of the whole source for races, hook checks and bugs. Fixed: the menu references (above), `menu::Close` (24d90fa), Reload's
+load order (d3129b4), HandHud's settings snapshot (18607e4), DLSS after it gives up (0f8b00a), the back buffer's copy size (d9e3d3d),
+the analogue triggers against the reload (955cadd), eight restart labels (764e7ce), dead code (d32ce12). Found, checked against the code,
+and left for a decision or a test:
+
+- Recoil by weapon (`Hands.cpp` GunFired): with `bViewRecoil=0`, a modded gun's aim model is made at runtime from a base NGVR has
+  already zeroed, so `bRecoilByWeapon` gives every modded gun the reference strength. Fix: look the base weapon's aim model up.
+- The scope's AO (`Stereo.cpp` HookedSaoRender): `g_aoHistory[g_eyeIndex & 1]` sends the scope (eye 2) into the left eye's history
+  with `bAoOwnHistory` on (the user's INI). Not yet shown in a run that the scope's render runs the AO.
+- Throw changes the first-person tree (attach, detach, cull, the copy's buffers) from the camera update's thread while the main thread
+  draws it, and has no load reset: a load with a grenade in hand keeps the old skeleton's nodes.
+- A gun holstered mid-reload keeps its magazine at 0.001 scale, and the next draw measures that as its rest (`Reload.cpp` ~2153, 2300).
+- Weapon changes are told by raw node pointers in Hands (~1301, 1405, 1648, 1710, 2336); Reload keeps a NiPointer for this.
+- PlaceCamera's statics are written from the camera update and the render thread (`Camera.cpp` 374-491), the known race, wider.
+- OpenXR's Haptic has no lock against DestroySession (`HeadsetOpenXR.cpp` 380, 602); OpenVR's has.
+- Melee's five call hooks check no target; Markers' hook checks neither byte nor target. Both version-pinned by the Address Library.
+- Panel and Terminal call movies' NotifyMouseState and GetViewport from the render thread, off the UI's thread.
+- Smaller: Blit::Init retries each eye after a failure; `g_eyeHistory` keeps raw camera pointers; Hands' flame map and bone cache
+  unlocked; GameSpeed patches part-way if a later site fails.
+- Duplicates that could share one copy: the shader Compile helper (Borrow, Blit, AoHands), the Havok helpers (Grab, Physics,
+  SoftBody, Melee), the weapon key builders (Melee, Reload, Grab), MatOf/PosOf, Num, the call-target checks.
+
 ### MCM tab in NGVR's settings menu (`Mcm.cpp`, `McmLogic.h`, `Menu.cpp`, `[Menu] bMcm`)
 
 The user, 2026-11-13: "Add an mcm-compatible reader to the config menu (hold both sticks menu) which reads mcm config and allows the user to config from that same menu in a new tab".
