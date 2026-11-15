@@ -3630,10 +3630,12 @@ namespace ngvr
             const bool filled = fill && borrow::AoDepth(g_context, MainDepthTexture(), true);
             const bool hidFirst = hideFirst && aohands::Hide(g_context, MainDepthTexture());
             {
-                static int s_said = -1;
-                if (hideFirst && s_said != static_cast<int>(hidFirst)) {
+                // A line when it changes, the first 6: a world render with no first person kept (the scope's) would flip it every frame.
+                static int s_said = -1, s_lines = 0;
+                if (hideFirst && s_said != static_cast<int>(hidFirst) && s_lines < 6) {
                     s_said = hidFirst;
-                    REX::INFO("ao hands: the AO {} the first person ([Stereo] iAoFirstPerson 1)", hidFirst ? "doesn't see" : "sees");
+                    ++s_lines;
+                    REX::INFO("ao hands: the AO {} the first person ([Stereo] iAoFirstPerson 1){}", hidFirst ? "doesn't see" : "sees", s_lines == 6 ? "; no more of these lines" : "");
                 }
             }
             // [Stereo] bBorrowAoNormals: the rest of what the AO reads at a borrowed pixel (its compute pass binds the normals, slot 20, and the
