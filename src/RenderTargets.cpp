@@ -134,6 +134,25 @@ namespace ngvr
             REX::INFO("targets: the UI has its own depth target, {}x{}; the world's is smaller", w, h);
         }
 
+        // The main depth target's about to be made again: the world's put back in its slot for the game to replace, and the UI's own,
+        // NGVR's to free, released (its texture and every view made of it), on either path, so neither it nor the old world's is kept.
+        void DropUiDepth()
+        {
+            if (!g_haveUiDepth) return;
+            UseWorldDepth(true);
+            const auto release = [](auto*& a_p) { if (a_p) { reinterpret_cast<IUnknown*>(a_p)->Release(); a_p = nullptr; } };
+            auto& d = g_otherDepth;
+            for (auto* views : { &d.dsView, &d.dsViewReadOnlyDepth, &d.dsViewReadOnlyStencil, &d.dsViewReadOnlyDepthStencil })
+                for (auto*& v : *views) release(v);
+            release(d.srViewDepth);
+            release(d.srViewStencil);
+            release(d.texture);
+            d = {};
+            g_haveUiDepth = false;
+            g_uiDepthInSlot = false;
+            REX::WARN("targets: the main depth target is being made again: the UI's own depth target released, and made again with it if it's still wanted");
+        }
+
         bool KeepWindowSize(int a_id)
         {
             for (int k : GetSettings().windowSizeTargets) if (k == a_id) return true;
@@ -154,10 +173,10 @@ namespace ngvr
         void HookedCreateDS(RTM* a_self, RE::BSGraphics::DepthStencilTargetID a_id, const RE::BSGraphics::DepthStencilTargetCreationProperties* a_props, RE::BSGraphics::RenderTargetCreationMode a_mode)
         {
             const auto& keep = GetSettings().windowSizeDepthTargets;
+            if (a_id == RE::BSGraphics::DepthStencilTargetID::kMain) DropUiDepth();
             if (a_props && GetSettings().eyeSizedTargets && std::find(keep.begin(), keep.end(), static_cast<int>(a_id)) == keep.end()) {
                 auto p = *a_props;
                 if (Scaled(p.properties.width, p.properties.height, "depth target", static_cast<int>(a_id))) {
-                    if (a_id == RE::BSGraphics::DepthStencilTargetID::kMain && g_haveUiDepth) { REX::WARN("targets: the main depth target was made again, so the UI's is too"); UseWorldDepth(true); g_haveUiDepth = false; }
                     g_createDS(a_self, a_id, &p, a_mode);
                     if (a_id == RE::BSGraphics::DepthStencilTargetID::kMain) MakeUiDepth(a_self);
                     return;
