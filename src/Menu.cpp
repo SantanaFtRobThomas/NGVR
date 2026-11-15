@@ -51,7 +51,8 @@ namespace ngvr::menu
         bool          g_haveCursor = false;
         ui::ClickHold g_hold;
         std::chrono::steady_clock::time_point g_last{};
-        std::string   g_hovered, g_hoveredLogged;   // what the laser is on, for the logs of unattended runs
+        std::string   g_hovered, g_hoveredLogged;   // what the laser is on, for the logs of unattended runs; Update's thread only
+        std::atomic<bool> g_clearHovered{ false };  // Close, from any thread, has them cleared on Update's
         float         g_headY = -1;                 // the head's height above the floor this frame, in metres; -1 untracked
         float         g_standingEyes = 0;           // measured standing by the calibration, this session; 0 before
 
@@ -73,8 +74,7 @@ namespace ngvr::menu
         {
             if (!g_open.exchange(false)) return;
             g_laserShows = false;
-            g_hovered.clear();
-            g_hoveredLogged.clear();
+            g_clearHovered = true;   // Toggle and CloseQuick come from the input poll, the camera update and tasks, while Update uses them
             REX::INFO("menu: closed ({})", a_why);
         }
 
@@ -1139,6 +1139,7 @@ namespace ngvr::menu
 
     void Update(ID3D11Device* a_device, ID3D11DeviceContext* a_ctx, const Frame& a_frame)
     {
+        if (g_clearHovered.exchange(false)) { g_hovered.clear(); g_hoveredLogged.clear(); }
         quick::WatchFavouriting();   // [Quick] bFavouriteWheel
         // [Workshop] bPalette first: it's up with or without a menu, but not while the settings menu has the whole picture.
         palette::Update(a_frame, g_open && !g_quick);
