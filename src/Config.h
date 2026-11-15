@@ -197,6 +197,7 @@ namespace ngvr
         float       bodySelfieMetres = 0;         // above 0: the body stands this far ahead, facing you
         std::string pickHand = "right";          // what you activate is what this hand points at: right, left, or head for the game's own
         bool        viewRecoil = false;          // the game's kick to the view; off, the kick is the gun's alone
+        bool        viewRecoilEquipped = false;  // with viewRecoil off: zeroed in the equipped gun's own copy, mods and all, not in every form at load
         bool        physicsEnabled = true;        // [Physics] anything of ours in the physics world
         bool        physicsHands = true;          // a capsule on each hand
         bool        handsAtView = false;          // [Physics] bHandsAtView: the hands' places from the headset's camera root, not the game's

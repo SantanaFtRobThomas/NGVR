@@ -773,6 +773,27 @@ namespace ngvr::hands
         // aim model of its own, made from one of these.
         std::unordered_map<const RE::BGSAimModel*, float> g_viewKick;
 
+        // [Hands] bViewRecoilEquipped: the kick read from the equipped gun's own copy of its aim model (the one the spread is scaled in,
+        // made as the gun's equipped, mods and all), then zeroed there. A copy with a kick in it is new, at whatever address; one at 0
+        // is one this zeroed, or a gun with no kick. The game's thread only.
+        std::unordered_map<const RE::AimModel*, float> g_equippedKick;
+        bool EquippedKick(RE::AimModel* a_aim, float& a_degrees)
+        {
+            if (!a_aim) return false;
+            auto& d = a_aim->aimModelData;
+            const float own = (d.aimModelRecoilMaxDegPerShot + d.aimModelRecoilMinDegPerShot) * 0.5f;
+            if (d.aimModelRecoilMaxDegPerShot != 0 || d.aimModelRecoilMinDegPerShot != 0) {
+                g_equippedKick.insert_or_assign(a_aim, own);
+                if (GetSettings().logShots) REX::INFO("hands: the equipped gun's aim model copy kicks {:.2f} degrees ({:.2f} to {:.2f}): taken off the view", own, d.aimModelRecoilMinDegPerShot, d.aimModelRecoilMaxDegPerShot);
+                d.aimModelRecoilMaxDegPerShot = 0;
+                d.aimModelRecoilMinDegPerShot = 0;
+            }
+            const auto it = g_equippedKick.find(a_aim);
+            if (it == g_equippedKick.end()) return false;
+            a_degrees = it->second;
+            return true;
+        }
+
         // [Hands] fSpreadScale. The game spreads a shot within its gun's cone, which the player's equipped weapon data keeps a copy of from the
         // aim model, made as the gun's equipped, with the cone as it is now (fireConeSize). Changing the aim model itself does nothing to a
         // gun already equipped (alog5; after a re-equip, every shot on the barrel's line, alog6), and could change NPCs' guns that share it.
@@ -920,13 +941,18 @@ namespace ngvr::hands
         {
             const auto& s = GetSettings();
             float degrees = s.recoilReference;
+            const char* from = "fRecoilReferenceDegrees";
             auto* instance = a_data->fromWeapon.instanceData ? static_cast<RE::TESObjectWEAP::InstanceData*>(a_data->fromWeapon.instanceData.get()) : nullptr;
-            if (auto* aim = instance ? instance->aimModel : nullptr) {
+            auto* const shooter = RE::PlayerCharacter::GetSingleton();
+            if (!s.viewRecoil && s.viewRecoilEquipped) {
+                float own = 0;
+                if (shooter && EquippedKick(PlayersAimModel(shooter, a_data->equipIndex.index), own) && own > 0) { degrees = own; from = "the equipped copy"; }
+            } else if (auto* aim = instance ? instance->aimModel : nullptr) {
                 auto& data = aim->aimModelData;
                 const auto known = g_viewKick.find(aim);
                 const float own = (data.aimModelRecoilMaxDegPerShot + data.aimModelRecoilMinDegPerShot) * 0.5f;
-                if (known != g_viewKick.end()) degrees = known->second;
-                else if (own > 0) degrees = own;
+                if (known != g_viewKick.end()) { degrees = known->second; from = "the aim model as loaded"; }
+                else if (own > 0) { degrees = own; from = "a modded aim model"; }
                 if (!s.viewRecoil) { data.aimModelRecoilMaxDegPerShot = 0; data.aimModelRecoilMinDegPerShot = 0; }
             }
             const float strength = s.recoilByWeapon && s.recoilReference > 0 ? std::clamp(degrees / s.recoilReference, 0.25f, 3.0f) : 1.0f;
@@ -942,7 +968,8 @@ namespace ngvr::hands
                 if (s.logShots) REX::INFO("hands: recoil profile: {} (WeaponType {}), {}{}, scale {:.2f}", recoil::Name(family), names, two ? "two hands" : "one hand", armor ? ", in power armour" : "", scale);
             }
             g_kickScale = scale;
-            if (s.logShots) REX::INFO("hands: fired; the game's kick {:.2f} degrees, in the hand {:.2f}", degrees, strength);
+            if (s.logShots) REX::INFO("hands: fired; the game's kick {:.2f} degrees, from {}, in the hand {:.2f}; the player's pitch {:.3f} heading {:.3f} degrees", degrees, from, strength,
+                shooter ? shooter->data.angle.x * 57.29578f : 0.0f, shooter ? shooter->data.angle.z * 57.29578f : 0.0f);
             float expected = g_kickToAdd.load();
             while (!g_kickToAdd.compare_exchange_weak(expected, expected + strength)) {}
         }
@@ -1154,6 +1181,7 @@ namespace ngvr::hands
         const auto& s = GetSettings();
         auto* handler = RE::TESDataHandler::GetSingleton();
         if (!handler || s.viewRecoil) return;
+        if (s.viewRecoilEquipped) { REX::INFO("hands: the game's kick to the view comes off each equipped gun's copy as it fires ([Hands] bViewRecoilEquipped)"); return; }
         auto& forms = handler->GetFormArray<RE::BGSAimModel>();
         for (auto* aim : forms) {
             if (!aim) continue;
