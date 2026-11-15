@@ -107,6 +107,7 @@ namespace ngvr
         bool        logParticleAxes = false;   // [Debug] bLogParticleAxes: the particle builder's view axes, every 600th call
         bool        borrowAoKeepFill = false;  // [Debug] bBorrowAoKeepFill: bBorrowAoDepth's filled depth left in after the AO, a test of where its seam comes from
         bool        whereOnF10 = false;        // [Debug] bWhereOnF10: F10 logs where the player, head and controllers are, and the harness input for it
+        bool        atomicMenuRef = true;   // [Debug] bAtomicMenuRef: 0 = NGVR takes its references to menus as CommonLibF4 does, unlocked, test only (MenuRef.h)
         bool        logRenderers = false;   // [Debug] bLogRenderers: each named Interface3D renderer's target and modes, as they change
         bool        tracePasses = false;   // [Debug] once, what the right eye's draws have bound, by stage, and its dispatches
         bool        maskDepthBounds = false; // [Debug] test only: with fMaskRightEye, a third window state adds the depth bounds test

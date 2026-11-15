@@ -10,6 +10,7 @@
 // sender, 2, as the object's own calls are. The manager's own record of the layer (its debug name, 'VATS Menu Input Layer', and its
 // wrapper at the layer's ID) is checked before the layer is touched.
 #include "Vats.h"
+#include "MenuRef.h"
 #include "Config.h"
 #include "Debug.h"
 #include "Camera.h"
@@ -696,7 +697,7 @@ namespace ngvr::vats
         const auto& s = GetSettings();
         static const RE::BSFixedString kVats{ "VATSMenu" };
         auto* const ui = RE::UI::GetSingleton();
-        const bool open = ui && ui->GetMenuOpen(kVats);
+        const bool open = ui && menus::IsOpen(ui, kVats);
         static bool s_wasOpen = false;
         if (!open) {
             if (s_wasOpen && s.vatsLog) REX::INFO("vats: VATSMenu gone");
@@ -712,7 +713,7 @@ namespace ngvr::vats
             g_fires = false;
             return;
         }
-        const auto menu = ui->GetMenu(kVats);
+        const auto menu = menus::Get(ui, kVats);
         if (!menu) {
             g_fires = false;
             return;
@@ -768,7 +769,7 @@ namespace ngvr::vats
         auto* const ui = RE::UI::GetSingleton();
         static bool s_wasOpen = false;
         static auto s_logged = std::chrono::steady_clock::time_point{};
-        if (!ui || !ui->GetMenuOpen(kVats)) {
+        if (!ui || !menus::IsOpen(ui, kVats)) {
             if (s_wasOpen && s.vatsLog) ngvr::LogSteps("VATS gone");
             if (s_wasOpen && s.vatsGunPick) PlaceTargets(s, false);
             if (s_wasOpen && s.vatsFloatChance) PlaceFloat(s, false);
@@ -790,7 +791,7 @@ namespace ngvr::vats
         if (s.vatsShowHands) ShowHands(s, "before the eyes");
         // The trigger let through by Update on VATS's first frame; it's set false again as the camera's update returns after VATS.
         if (g_fires.load())
-            if (const auto menu = ui->GetMenu(kVats)) EndAtNoAP(s, menu.get());
+            if (const auto menu = menus::Get(ui, kVats)) EndAtNoAP(s, menu.get());
     }
 
     bool TriggerFires() { return g_fires.load(); }

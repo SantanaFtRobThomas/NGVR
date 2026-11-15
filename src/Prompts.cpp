@@ -6,6 +6,7 @@
 // change and every two seconds; between walks only the display objects that held hints are looked at, by their names from the root,
 // so a bar that rebuilds its hints is caught the next frame.
 #include "Prompts.h"
+#include "MenuRef.h"
 #include "Actions.h"
 #include "InputLogic.h"
 #include "PromptsLogic.h"
@@ -311,11 +312,11 @@ namespace ngvr::prompts
                 if (at == std::string::npos || dot == std::string::npos || dot > at) continue;
                 const std::string open = item.substr(at + 1);
                 bool isOpen = false;
-                for (const auto& menu : a_ui->menuStack)
+                for (const auto& menu : menus::Stack(a_ui))
                     if (menu && open == menu->menuName.c_str()) isOpen = true;
                 if (isOpen) wanted.insert(item);
             }
-            for (const auto& menu : a_ui->menuStack) {
+            for (const auto& menu : menus::Stack(a_ui)) {
                 auto* movie = menu ? menu->uiMovie.get() : nullptr;
                 if (!movie) continue;
                 const std::string name = menu->menuName.c_str();
@@ -367,7 +368,7 @@ namespace ngvr::prompts
             std::map<std::string, MenuHints> kept;
             std::string found;
             bool bigWalked = false, walked = false;
-            for (const auto& menu : ui->menuStack) {
+            for (const auto& menu : menus::Stack(ui)) {
                 auto* movie = menu ? menu->uiMovie.get() : nullptr;
                 if (!movie) continue;
                 GV root;
@@ -430,7 +431,7 @@ namespace ngvr::prompts
         task->AddUITask([] {
             auto* ui = RE::UI::GetSingleton();
             if (!ui) return;
-            for (const auto& menu : ui->menuStack) {
+            for (const auto& menu : menus::Stack(ui)) {
                 auto* movie = menu ? menu->uiMovie.get() : nullptr;
                 if (!movie) continue;
                 GV root;

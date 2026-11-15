@@ -1,4 +1,5 @@
 #include "Debug.h"
+#include "MenuRef.h"
 
 #include <charconv>
 #include "Config.h"
@@ -99,7 +100,7 @@ namespace ngvr
             auto* const tes = RE::TES::GetSingleton();
             if (!me || !tes) return;
             auto* const ui = RE::UI::GetSingleton();
-            if (auto menu = ui ? ui->GetMenu(RE::BSFixedString("TerminalMenu")) : nullptr; menu && menu->uiMovie) {
+            if (auto menu = menus::Get(ui, RE::BSFixedString("TerminalMenu")); menu && menu->uiMovie) {
                 Scaleform::GFx::Viewport vp;
                 menu->uiMovie->GetViewport(&vp);
                 REX::INFO("debug: terminal: TerminalMenu up, flags {:#x}, movie viewport buffer {}x{} at ({} {}) size {}x{}", static_cast<std::uint32_t>(menu->menuFlags.underlying()),
@@ -726,7 +727,7 @@ namespace ngvr
             if (!s_loaded) {
                 auto* player = RE::PlayerCharacter::GetSingleton();
                 auto* ui = RE::UI::GetSingleton();
-                if (player && player->parentCell && ui && !ui->GetMenuOpen(RE::BSFixedString("MainMenu")) && !ui->GetMenuOpen(RE::BSFixedString("LoadingMenu"))) {
+                if (player && player->parentCell && ui && !menus::IsOpen(ui, RE::BSFixedString("MainMenu")) && !menus::IsOpen(ui, RE::BSFixedString("LoadingMenu"))) {
                     s_loaded = true;
                     REX::INFO("harness: the player is in a cell; the game counts as loaded");
                     DebugGameLoaded();
@@ -811,7 +812,7 @@ namespace ngvr
         if (s.startupCommands.empty() && s.quitAfterSeconds <= 0) return;
         if (!g_started) {
             auto* ui = RE::UI::GetSingleton();
-            if (!ui || !ui->GetMenuOpen(RE::BSFixedString("MainMenu"))) { g_menuFrames = 0; return; }
+            if (!ui || !menus::IsOpen(ui, RE::BSFixedString("MainMenu"))) { g_menuFrames = 0; return; }
             if (++g_menuFrames < s.startupDelayFrames) return;
             g_started = true;
             g_startTime = std::chrono::steady_clock::now();

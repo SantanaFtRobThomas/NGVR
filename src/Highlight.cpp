@@ -24,6 +24,7 @@
 //                                  reads both. The workshop's highlight (0x1403c5280) sets its colours through the same setter.
 // Install checks that the code reaches those globals where it should, so a wrong ID is found before anything's written.
 #include "Highlight.h"
+#include "MenuRef.h"
 
 #include "Config.h"
 #include "HighlightLogic.h"
@@ -169,7 +170,7 @@ namespace ngvr::highlight
         {
             static const RE::BSFixedString s_vats{ "VATSMenu" };
             auto* const ui = RE::UI::GetSingleton();
-            return workshop::InMode() || (ui && ui->GetMenuOpen(s_vats));
+            return workshop::InMode() || (ui && menus::IsOpen(ui, s_vats));
         }
 
         // The last of ours out: the colour back if it's still ours, and the effect off if the list is empty. Not when the game took ours

@@ -1,4 +1,5 @@
 #include <cstring>
+#include "MenuRef.h"
 #include <functional>
 #include <map>
 #include <set>
@@ -757,7 +758,7 @@ namespace ngvr
             if (!ui) return false;
             for (const auto& name : a_menus) {
                 const RE::BSFixedString menu(name);
-                if (ui->GetMenuOpen(menu)) return true;
+                if (menus::IsOpen(ui, menu)) return true;
             }
             return false;
         }
@@ -807,7 +808,7 @@ namespace ngvr
             if (!ui) return -1;
             for (std::size_t i = 0; i < s.inspectLayerMenus.size(); ++i) {
                 const RE::BSFixedString name(s.inspectLayerMenus[i]);
-                if (!ui->GetMenuOpen(name)) continue;
+                if (!menus::IsOpen(ui, name)) continue;
                 const int own = i < s.inspectLayerOf.size() ? s.inspectLayerOf[i] : -1;
                 const int target = own >= 0 ? own : s.inspectLayer;
                 if (s.inspectLayerWhenDrawn && !TargetDrawn(s.inspectLayerMenus[i].c_str(), target)) return -1;
@@ -1156,7 +1157,7 @@ namespace ngvr
             {
                 auto* uiSingleton = RE::UI::GetSingleton();
                 if (!uiSingleton) return false;
-                for (const auto& m : uiSingleton->menuStack) { if (m && m->menuName == "PipboyMenu") return true; }
+                for (const auto& m : menus::Stack(uiSingleton)) { if (m && m->menuName == "PipboyMenu") return true; }
                 return false;
             }
 
@@ -1928,7 +1929,7 @@ namespace ngvr
             if (a_eye == 0) {
                 static const RE::BSFixedString kVats{ "VATSMenu" };
                 auto* const ui = RE::UI::GetSingleton();
-                c.on = GetSettings().vatsLog && ui && ui->GetMenuOpen(kVats);
+                c.on = GetSettings().vatsLog && ui && menus::IsOpen(ui, kVats);
             }
             if (!c.on) return;
             if (auto* const nicam = RE::Main::WorldRootCamera()) c.placed[a_eye] = nicam->viewFrustum;
@@ -2381,7 +2382,7 @@ namespace ngvr
             auto* uiSingleton = RE::UI::GetSingleton();
             const auto& list = GetSettings().wholePictureMenus;
             if (!uiSingleton || list.empty()) return false;
-            for (const auto& m : uiSingleton->menuStack) { if (m && ui::NameInList(list, m->menuName.c_str())) return true; }
+            for (const auto& m : menus::Stack(uiSingleton)) { if (m && ui::NameInList(list, m->menuName.c_str())) return true; }
             return false;
         }
 
@@ -2402,7 +2403,7 @@ namespace ngvr
             if (s.keepScreenMenus.empty() || !g_stereoFrame || g_eyeIndex != 0 || !g_device || !g_context) return nullptr;
             const char* up = nullptr;
             if (auto* uiSingleton = RE::UI::GetSingleton())
-                for (const auto& m : uiSingleton->menuStack)
+                for (const auto& m : menus::Stack(uiSingleton))
                     if (m && ui::NameInList(s.keepScreenMenus, m->menuName.c_str())) { up = m->menuName.c_str(); break; }
             static bool s_kept = false;
             auto* const target = up ? GameTarget(RE::BSGraphics::GetRendererData(), s.pipboyTarget) : nullptr;
@@ -2625,7 +2626,7 @@ namespace ngvr
             auto* mc = RE::MenuCursor::GetSingleton();
             if (!uiSingleton || !rd || !mc || s.pipboyTarget < 0 || s.pipboyTarget >= 101 || s.pipboyMode == "none") return false;
             bool open = false;
-            for (const auto& m : uiSingleton->menuStack) { if (m && m->menuName == "PipboyMenu") open = true; }
+            for (const auto& m : menus::Stack(uiSingleton)) { if (m && m->menuName == "PipboyMenu") open = true; }
             if (!open) return false;
             a_out.tex = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[s.pipboyTarget].texture);
             a_out.u0 = mc->leftConstraintPct; a_out.u1 = 1.0f - mc->rightConstraintPct;
@@ -3013,7 +3014,7 @@ namespace ngvr
                     const auto& pos = player->data.location;
                     std::string menus;
                     if (auto* ui = RE::UI::GetSingleton()) {
-                        for (const auto& m : ui->menuStack) { if (m) { menus += m->menuName.c_str(); menus += ' '; } }
+                        for (const auto& m : menus::Stack(ui)) { if (m) { menus += m->menuName.c_str(); menus += ' '; } }
                     }
                     REX::INFO("player: at ({:.0f} {:.0f} {:.0f}) heading {:.1f} deg; menus: {}", pos.x, pos.y, pos.z, math::Deg(player->data.angle.z), menus);
                 }

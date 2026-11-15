@@ -1,4 +1,5 @@
 #include "HandHud.h"
+#include "MenuRef.h"
 #include "Workshop.h"
 #include "Blit.h"
 #include "Config.h"
@@ -34,7 +35,7 @@ namespace ngvr::handhud
         {
             auto* ui = RE::UI::GetSingleton();
             const RE::BSFixedString name(a_menu);
-            return ui && ui->GetMenuOpen(name);
+            return ui && menus::IsOpen(ui, name);
         }
 
         bool IsHud(const std::string& a_menu) { return _stricmp(a_menu.c_str(), "HUDMenu") == 0; }
@@ -162,7 +163,7 @@ namespace ngvr::handhud
         // A menu that isn't open has no movie, and its pieces cut nothing.
         struct MenuMovie
         {
-            Scaleform::Ptr<RE::IMenu> menu;   // keeps the menu, and so its movie, for the reading
+            menus::MenuRef menu;   // keeps the menu, and so its movie, for the reading
             Scaleform::GFx::Movie* movie = nullptr;
             GV root;
             StageMap map{};
@@ -177,7 +178,7 @@ namespace ngvr::handhud
                 auto& m = it->second;
                 auto* ui = RE::UI::GetSingleton();
                 const RE::BSFixedString name(a_menu);
-                if (ui && ui->GetMenuOpen(name)) m.menu = ui->GetMenu(name);
+                m.menu = menus::GetOpen(ui, name);
                 m.movie = m.menu ? m.menu->uiMovie.get() : nullptr;
                 if (m.movie && (!m.movie->GetVariable(&m.root, "root") || !m.root.IsObject())) m.movie = nullptr;
                 if (m.movie) {
@@ -516,7 +517,7 @@ namespace ngvr::handhud
             if (!ui) return false;
             for (const auto& name : GetSettings().handHudCovering) {
                 const RE::BSFixedString menu(name);
-                if (ui->GetMenuOpen(menu)) return true;
+                if (menus::IsOpen(ui, menu)) return true;
             }
             return false;
         }
@@ -677,7 +678,7 @@ namespace ngvr::handhud
                 // bPowerArmorShowInPipboy off: not while the Pip-Boy is up, where the compass would wipe the middle of its hints' row.
                 static const RE::BSFixedString s_pipboy{ "PipboyMenu" };
                 auto* ui = RE::UI::GetSingleton();
-                const bool pipboyUp = ui && ui->GetMenuOpen(s_pipboy);
+                const bool pipboyUp = ui && menus::IsOpen(ui, s_pipboy);
                 const bool keepShowing = !pipboyUp || s.handHudPowerArmorShowInPipboy;
                 if (static int s_kept = -1; armor && (keepShowing ? 1 : 0) != s_kept) {
                     s_kept = keepShowing ? 1 : 0;
@@ -1130,7 +1131,7 @@ namespace ngvr::handhud
                     continue;
                 }
                 const RE::BSFixedString name(entry.substr(0, bar));
-                auto menu = ui && ui->GetMenuOpen(name) ? ui->GetMenu(name) : nullptr;
+                auto menu = menus::GetOpen(ui, name);
                 auto* movie = menu ? menu->uiMovie.get() : nullptr;
                 if (!movie) continue;
                 const std::string path = entry.substr(bar + 1, dot - bar - 1), member = entry.substr(dot + 1, eq - dot - 1), text = entry.substr(eq + 1);
@@ -1162,7 +1163,7 @@ namespace ngvr::handhud
             const std::string tag = hud ? "hud movie" : "movie " + a_menu;
             auto* ui = RE::UI::GetSingleton();
             const RE::BSFixedString name(a_menu);
-            auto menu = ui && ui->GetMenuOpen(name) ? ui->GetMenu(name) : nullptr;
+            auto menu = menus::GetOpen(ui, name);
             auto* movie = menu ? menu->uiMovie.get() : nullptr;
             if (!movie) { REX::INFO("{}: not open", tag); return; }
             REX::INFO("{}: menu flags {:#x}, depth {}, custom renderer '{}', can be visible {}", tag, menu->menuFlags.underlying(), static_cast<int>(menu->depthPriority),

@@ -1,4 +1,5 @@
 #include "Terminal.h"
+#include "MenuRef.h"
 #include "Blit.h"
 #include "BoneTree.h"
 #include "Config.h"
@@ -104,7 +105,7 @@ namespace ngvr::terminal
             auto out = std::make_shared<Monitor>();
             auto* const ui = RE::UI::GetSingleton();
             static const RE::BSFixedString name("TerminalMenu");
-            auto menu = ui ? ui->GetMenu(name) : nullptr;
+            auto menu = menus::Get(ui, name);
             if (!menu) { REX::INFO("terminal: TerminalMenu went before its monitor was looked for"); return out; }
             auto* const terminalMenu = static_cast<RE::TerminalMenu*>(menu.get());
             RE::TESObjectREFR* ref = nullptr;
@@ -175,7 +176,7 @@ namespace ngvr::terminal
         {
             auto* const ui = RE::UI::GetSingleton();
             static const RE::BSFixedString name("TerminalMenu");
-            auto menu = ui ? ui->GetMenu(name) : nullptr;
+            auto menu = menus::Get(ui, name);
             auto* const movie = menu ? menu->uiMovie.get() : nullptr;
             if (!movie) return false;
             Scaleform::GFx::Viewport vp;
@@ -210,7 +211,7 @@ namespace ngvr::terminal
         if (s.terminalLaserOnMonitor && s.laserEnabled) {
             if (auto* const ui = RE::UI::GetSingleton()) {
                 std::vector<std::string> stack;
-                for (const auto& m : ui->menuStack) if (m) stack.emplace_back(m->menuName.c_str());
+                for (const auto& m : menus::Stack(ui)) if (m) stack.emplace_back(m->menuName.c_str());
                 up = ui::OnTopOfStack(stack, "TerminalMenu", s.pipboyPassive);
             }
         }

@@ -1268,6 +1268,7 @@ namespace ngvr
             s.whereOnF10 = r.getBool("Debug", "bWhereOnF10", s.whereOnF10);
             s.borrowAoKeepFill = r.getBool("Debug", "bBorrowAoKeepFill", s.borrowAoKeepFill);
             s.logRenderers = r.getBool("Debug", "bLogRenderers", s.logRenderers);
+            s.atomicMenuRef = r.getBool("Debug", "bAtomicMenuRef", s.atomicMenuRef);
             s.traceMenuDisplay = r.getBool("Debug", "bTraceMenuDisplay", s.traceMenuDisplay);
             s.maskDepthBounds = r.getBool("Debug", "bMaskDepthBounds", s.maskDepthBounds);
             s.borrowShowMask = r.getBool("Debug", "bBorrowShowMask", s.borrowShowMask);

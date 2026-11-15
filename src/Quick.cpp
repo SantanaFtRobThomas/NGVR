@@ -5,6 +5,7 @@
 // toggleEquipment and useInventoryItem) to the flat game's CommonLibF4. PALM keeps eight favourites a section, chosen in its
 // settings; here a section shows everything it has, seven a page and More when there are more than eight.
 #include "Quick.h"
+#include "MenuRef.h"
 #include "Config.h"
 #include "Menu.h"
 #include "Panel.h"
@@ -346,7 +347,7 @@ namespace ngvr::quick
         {
             using GV = Scaleform::GFx::Value;
             auto* ui = RE::UI::GetSingleton();
-            auto menu = ui ? ui->GetMenu(RE::BSFixedString("PipboyMenu")) : nullptr;
+            auto menu = menus::Get(ui, RE::BSFixedString("PipboyMenu"));
             auto* movie = menu ? menu->uiMovie.get() : nullptr;
             GV root, stage, focus, page, holder;
             if (movie && movie->GetVariable(&root, "root") && root.IsObject() && root.GetMember("stage", &stage) && stage.IsObject() &&
@@ -908,7 +909,7 @@ namespace ngvr::quick
             const auto num = [](const GV& a) { return a.IsNumber() ? a.GetNumber() : a.IsInt() ? a.GetInt() : a.IsUInt() ? static_cast<double>(a.GetUInt()) : -1.0; };
             const auto shows = [](GV& a) { GV v; return !a.GetMember("visible", &v) || !v.IsBoolean() || v.GetBoolean(); };
             auto* ui = RE::UI::GetSingleton();
-            auto menu = ui ? ui->GetMenu(RE::BSFixedString("PipboyMenu")) : nullptr;
+            auto menu = menus::Get(ui, RE::BSFixedString("PipboyMenu"));
             GV root;
             std::string said = "no inventory page on show";
             bool sent = false;

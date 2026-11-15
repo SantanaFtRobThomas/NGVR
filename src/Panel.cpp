@@ -1,4 +1,5 @@
 #include "Panel.h"
+#include "MenuRef.h"
 #include "Hands.h"
 #include "Rays.h"
 #include "Terminal.h"
@@ -151,7 +152,7 @@ namespace ngvr::panel
             auto* game = RE::UI::GetSingleton();
             if (!game) return;
             std::set<std::string> up;
-            for (const auto& m : game->menuStack) {
+            for (const auto& m : menus::Stack(game)) {
                 if (!m) continue;
                 const std::string name(m->menuName.c_str());
                 if (!ui::NameInList(s.closeMenus, name)) continue;
@@ -319,7 +320,7 @@ namespace ngvr::panel
                 task->AddUITask([a_menu, a_elements, key] {
                     bool any = false;
                     auto* ui = RE::UI::GetSingleton();
-                    auto menu = ui ? ui->GetMenu(RE::BSFixedString(a_menu)) : nullptr;
+                    auto menu = menus::Get(ui, RE::BSFixedString(a_menu));
                     Scaleform::GFx::Value root;
                     if (auto* movie = menu ? menu->uiMovie.get() : nullptr; movie && movie->GetVariable(&root, "root") && root.IsObject())
                         for (const auto& e : a_elements) any = any || ShowsAlong(root, e);
@@ -347,7 +348,7 @@ namespace ngvr::panel
                 using GV = Scaleform::GFx::Value;
                 std::string path = "none";
                 auto* ui = RE::UI::GetSingleton();
-                auto menu = ui ? ui->GetMenu(RE::BSFixedString(a_menu)) : nullptr;
+                auto menu = menus::Get(ui, RE::BSFixedString(a_menu));
                 GV root, stage, focus;
                 if (auto* movie = menu ? menu->uiMovie.get() : nullptr; movie && movie->GetVariable(&root, "root") && root.IsObject() &&
                     root.GetMember("stage", &stage) && stage.IsObject() && stage.GetMember("focus", &focus) && focus.IsObject()) {
@@ -381,7 +382,7 @@ namespace ngvr::panel
             task->AddUITask([a_menu, a_log] {
                 using GV = Scaleform::GFx::Value;
                 auto* ui = RE::UI::GetSingleton();
-                auto menu = ui ? ui->GetMenu(RE::BSFixedString(a_menu)) : nullptr;
+                auto menu = menus::Get(ui, RE::BSFixedString(a_menu));
                 auto* movie = menu ? menu->uiMovie.get() : nullptr;
                 GV root, stage, focus;
                 if (!movie || !movie->GetVariable(&root, "root") || !root.IsObject() || !root.GetMember("stage", &stage) || !stage.IsObject())
@@ -465,7 +466,7 @@ namespace ngvr::panel
         {
             auto* uiSingleton = RE::UI::GetSingleton();
             const RE::BSFixedString name(a_menu);
-            auto menu = uiSingleton ? uiSingleton->GetMenu(name) : nullptr;
+            auto menu = menus::Get(uiSingleton, name);
             auto* movie = menu ? menu->uiMovie.get() : nullptr;
             if (!movie) return false;
             Scaleform::GFx::Viewport vp;
@@ -495,7 +496,7 @@ namespace ngvr::panel
             if (auto* task = F4SE::GetTaskInterface()) task->AddUITask([a_hide, changed] {
                 auto* uiSingleton = RE::UI::GetSingleton();
                 static const RE::BSFixedString cursorName("CursorMenu");
-                auto menu = uiSingleton ? uiSingleton->GetMenu(cursorName) : nullptr;
+                auto menu = menus::Get(uiSingleton, cursorName);
                 auto* movie = menu ? menu->uiMovie.get() : nullptr;
                 Scaleform::GFx::Value root, shown(!a_hide);
                 const bool done = movie && movie->GetVariable(&root, "root") && root.IsObject() && root.SetMember("visible", shown);
@@ -644,13 +645,13 @@ namespace ngvr::panel
         g_lastUpdate = now;
         if (g_updates % 30 == 0) {   // a record of what's on the menu stack, for the logs of unattended tests
             std::string menus;
-            if (auto* ui = RE::UI::GetSingleton()) { for (const auto& m : ui->menuStack) { if (m) { menus += m->menuName.c_str(); menus += ' '; } } }
+            if (auto* ui = RE::UI::GetSingleton()) { for (const auto& m : menus::Stack(ui)) { if (m) { menus += m->menuName.c_str(); menus += ' '; } } }
             if (menus != g_lastMenus) {
                 g_lastMenus = menus;
                 REX::INFO("panel: menus now: {}", menus);
                 // [Laser] bLog: how each draws: its flags, its custom renderer (Interface3D's, if it has one) and its movie's visibility.
                 if (auto* ui = RE::UI::GetSingleton(); ui && s.laserLog) {
-                    for (const auto& m : ui->menuStack) {
+                    for (const auto& m : menus::Stack(ui)) {
                         if (!m) continue;
                         auto* movie = m->uiMovie.get();
                         REX::INFO("panel:   {} flags {:#x} input context {:#x} renderer '{}' depth {} can be visible {} quads {} movie visible {}", m->menuName.c_str(),
@@ -674,7 +675,7 @@ namespace ngvr::panel
         g_screen = a_screen ? *a_screen : Screen{};
         std::vector<std::string> stack;
         if (a_up) {
-            if (auto* ui = RE::UI::GetSingleton()) { for (const auto& m : ui->menuStack) { if (m) stack.emplace_back(m->menuName.c_str()); } }
+            if (auto* ui = RE::UI::GetSingleton()) { for (const auto& m : menus::Stack(ui)) { if (m) stack.emplace_back(m->menuName.c_str()); } }
             if (g_screen.tex && !ui::OnTopOfStack(stack, "PipboyMenu", s.pipboyPassive)) g_screen = {};
             // A backdrop if anything's up that doesn't have to keep the world in view.
             g_backdrop = ui::NeedsPanel(MenusUp(), terminal::WorldMenus(s.worldMenus) + "," + s.noBackdropMenus, s.panelOnlyForInput);
@@ -851,7 +852,7 @@ namespace ngvr::panel
         bool playSticks = false;
         if (s.laserStickSteps && !s.laserStickPlayMenus.empty())
             if (auto* game = RE::UI::GetSingleton())
-                for (const auto& m : game->menuStack)
+                for (const auto& m : menus::Stack(game))
                     if (m && ui::NameInList(s.laserStickPlayMenus, m->menuName.c_str())) { playSticks = true; break; }
         static bool s_playSaid = false;
         if (playSticks != s_playSaid) { s_playSaid = playSticks; REX::INFO("panel: {}", playSticks ? "a menu of [Laser] sStickPlayMenus is up: the sticks keep their play roles" : "no menu of sStickPlayMenus up"); }
@@ -948,7 +949,7 @@ namespace ngvr::panel
             if (heard || buttonDown != g_movieDown) {
                 auto* uiSingleton = RE::UI::GetSingleton();
                 static const RE::BSFixedString pipName("PipboyMenu");
-                auto menu = uiSingleton ? uiSingleton->GetMenu(pipName) : nullptr;
+                auto menu = menus::Get(uiSingleton, pipName);
                 if (auto* movie = menu ? menu->uiMovie.get() : nullptr) {
                     Scaleform::GFx::Viewport vp;
                     movie->GetViewport(&vp);
@@ -1139,7 +1140,7 @@ namespace ngvr::panel
     {
         static const RE::BSFixedString armorHud("PowerArmorHUDMenu");
         auto* ui = RE::UI::GetSingleton();
-        return ui && ui->GetMenuOpen(armorHud) && RE::PowerArmor::PlayerInPowerArmor();
+        return ui && menus::IsOpen(ui, armorHud) && RE::PowerArmor::PlayerInPowerArmor();
     }
 
     bool InPowerArmor() { return g_inArmor; }
@@ -1171,7 +1172,7 @@ namespace ngvr::panel
     {
         std::vector<ui::MenuUp> out;
         if (auto* ui = RE::UI::GetSingleton())
-            for (const auto& m : ui->menuStack)
+            for (const auto& m : menus::Stack(ui))
                 if (m) {
                     const std::string_view name{ m->menuName.c_str() };
                     out.push_back({ name, static_cast<std::uint32_t>(m->menuFlags.underlying()), static_cast<std::int32_t>(m->inputContext.underlying()),

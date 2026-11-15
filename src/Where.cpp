@@ -2,6 +2,7 @@
 // NGVR.log beside it, so the picture can be made again in the harness: the cell, where the player stands and faces, the time and weather,
 // what's in hand, the menus, and the head and controllers as sFakeInput's own entries (WhereLogic.h turns the poses back into them).
 #include "Where.h"
+#include "MenuRef.h"
 #include "Camera.h"
 #include "Config.h"
 #include "Panel.h"
@@ -52,7 +53,7 @@ namespace ngvr::where
         if (auto* const sky = RE::Sky::GetSingleton(); sky && sky->currentWeather) weather = sky->currentWeather->GetFormID();
         std::string menus;
         if (auto* ui = RE::UI::GetSingleton()) {
-            for (const auto& m : ui->menuStack) { if (m) { menus += m->menuName.c_str(); menus += ' '; } }
+            for (const auto& m : menus::Stack(ui)) { if (m) { menus += m->menuName.c_str(); menus += ' '; } }
         }
 
         const Frame f = GetLatestFrame();

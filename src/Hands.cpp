@@ -11,6 +11,7 @@
 //
 // The arm solve follows the idea of FRIK's Skeleton::setArms (Fallout 4 VR Body, GPL-3.0); see HandLogic.h.
 #include "RE/I/ImageSpaceEffectScalableAmbientObscuranceCS.h"
+#include "MenuRef.h"
 #include "RE/I/ImageSpaceManager.h"
 #include "RE/A/AimModel.h"
 #include "RE/E/EquippedWeaponData.h"
@@ -1216,7 +1217,7 @@ namespace ngvr::hands
         // FRIK's default: through a scope the hands are as they are, so the sight goes where the hand puts it.
         static const RE::BSFixedString s_scope("ScopeMenu");
         auto* const ui = RE::UI::GetSingleton();
-        const bool scoped = s.handDamping && ui && ui->GetMenuOpen(s_scope);
+        const bool scoped = s.handDamping && ui && menus::IsOpen(ui, s_scope);
         const int gunSide = s.gunHand;
         const Pose raw = a_frame.hand[gunSide].pose;
         for (int i = 0; i < 2; ++i) {

@@ -6,6 +6,7 @@
 // Threads, as Physics does it: the rules, the count and the sounds run on the game's update thread, from where the controllers have the hands. The nodes are written on the render thread once the hands are
 // placed, from what's published here, so what's in the left hand follows it exactly.
 #include "Reload.h"
+#include "MenuRef.h"
 
 #include "BoneTree.h"
 #include "Camera.h"
@@ -1138,7 +1139,7 @@ namespace ngvr::reload
         auto* const player = RE::PlayerCharacter::GetSingleton();
         auto* const ui = RE::UI::GetSingleton();
         static const RE::BSFixedString s_loadingMenu{ "LoadingMenu" };
-        if (!s.reloadEnabled || !player || !ui || g_loading || ui->GetMenuOpen(s_loadingMenu) || !hands::GunOut()) {
+        if (!s.reloadEnabled || !player || !ui || g_loading || menus::IsOpen(ui, s_loadingMenu) || !hands::GunOut()) {
             if (g_serial) Forget();
             return;
         }

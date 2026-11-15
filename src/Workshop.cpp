@@ -1,4 +1,5 @@
 #include "Workshop.h"
+#include "MenuRef.h"
 
 #include "Highlight.h"
 #include "Config.h"
@@ -1188,7 +1189,7 @@ namespace ngvr::workshop
         }
         auto* ui = RE::UI::GetSingleton();
         static const RE::BSFixedString menuName(RE::WorkshopMenu::MENU_NAME);
-        auto menu = ui ? ui->GetMenu(menuName) : nullptr;
+        auto menu = menus::Get(ui, menuName);
         auto* workshopMenu = menu ? static_cast<RE::WorkshopMenu*>(menu.get()) : nullptr;
         if (!workshopMenu) { if (g_menuSeen) REX::INFO("workshop: the menu is gone"); g_menuSeen = false; g_lastBudget = -1; return; }
         g_menuSeen = true;

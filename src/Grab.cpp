@@ -5,6 +5,7 @@
 // proxy body; nothing of that is used here. The offsets into hknpMotion are as ROCK reads them from the FO4VR binary's reflection table; this
 // game's own code gives the stride of 0x80 (0x141872c40), and each is checked in a running game by what it reads.
 #include "Grab.h"
+#include "MenuRef.h"
 
 #include "Camera.h"
 #include "Config.h"
@@ -1844,7 +1845,7 @@ namespace ngvr::grab
 
         // Through a door or a coc there's no PreLoadGame, and references are being made and freed all the while, so their 3D isn't to be read.
         static const RE::BSFixedString s_loading{ "LoadingMenu" };
-        if (auto* const ui = RE::UI::GetSingleton(); !ui || ui->GetMenuOpen(s_loading)) { ForgetAll(); return; }
+        if (auto* const ui = RE::UI::GetSingleton(); !ui || menus::IsOpen(ui, s_loading)) { ForgetAll(); return; }
 
         static const auto s_start = std::chrono::steady_clock::now();
         const float now = std::chrono::duration<float>(std::chrono::steady_clock::now() - s_start).count();
