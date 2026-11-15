@@ -42,6 +42,7 @@ namespace ngvr
         int         blackAfterPresents = 0; // [Stereo] iBlackAfterPresents: after this many presents in a row with no world render, while a menu needs the panel, the eyes are black with the panel (0 = never)
         bool        stereo = true;         // render the world once per eye (0 = the same flat picture in both eyes)
         bool        stereoLockImagespace = true;  // take the renderer lock around our extra image-space pass, as the game does
+        bool        stereoWaitForUiJob = false;   // [Stereo] bWaitForUiJob: our extra image-space passes and the UI's job never run at once; hooked at load
         int         worldTarget = 3;      // the render target holding the tonemapped world after Imagespace (1.11.240: 3)
         std::vector<std::string> worldTargetOnlyMenus;   // [Stereo] sWorldTargetOnlyMenus: while one is open, the eyes take worldTarget, never worldTargetOther
         int         worldTargetOther = -1; // [Stereo] iWorldTargetOther: the other target the image-space pass may end in (1.11.240: 4); -1 = always worldTarget

@@ -260,6 +260,95 @@ namespace ngvr
 
         REL::THook<void()>* g_renderHook = nullptr;
         REL::THook<void()>* g_imagespaceHook = nullptr;
+
+        // [Stereo] bWaitForUiJob. The UI's frame job (ID 2227547, 0x140bd54f0) calls UI::ProcessMessages (0x141a80610) at +0x5e, then the
+        // menus' advance (0x141a81810) at +0x6a, and ends by signalling an event. The main thread waits for that event (0x140c383a5) just
+        // before DrawWorld::Imagespace (0x140c383c2), whose interface renders read VATSMenu's parts for the target highlights
+        // (TransferCachedShaderFXQuadsForRenderer) and the menus (UI::CustomRenderHasMenus). The left eye's Imagespace runs inside the
+        // world render, before that wait, so it raced the job: VATSMenu's part list was spoilt and its destructor crashed as VATS
+        // closed (gvt1b, gvt3a, gvt3b, the user's 2026-11-15). The job holds g_uiJobMutex from the first call to the end of the second;
+        // the left eye's pass holds it around its Imagespace. Each side waits a bounded time, so neither can hang the game.
+        REL::THook<void(RE::UI*)>* g_uiProcessHook = nullptr;
+        REL::THook<void(RE::UI*)>* g_uiAdvanceHook = nullptr;
+        std::timed_mutex           g_uiJobMutex;
+        thread_local bool          t_uiJobLocked = false;
+        std::atomic<bool>          g_uiJobBusy{ false };
+        std::atomic<std::uint32_t> g_uiJobStarts{ 0 }, g_uiJobTimeouts{ 0 };
+        std::atomic<std::uint32_t> g_leftPassThread{ 0 };   // the thread holding g_uiJobMutex for the left eye's pass: a job run there doesn't lock it again
+        std::uint32_t              g_leftOverlaps = 0, g_leftWaits = 0, g_leftTimeouts = 0, g_leftPasses = 0;
+        std::atomic<std::uint32_t> g_rightOverlaps{ 0 };   // the game's own pass, after its wait for the job: the control, 0 if the game serialises
+
+        void HookedUiProcessMessages(RE::UI* a_ui)
+        {
+            if (GetSettings().stereoWaitForUiJob && g_leftPassThread.load(std::memory_order_acquire) != REX::W32::GetCurrentThreadId()) {
+                t_uiJobLocked = g_uiJobMutex.try_lock_for(std::chrono::milliseconds(100));
+                if (!t_uiJobLocked) g_uiJobTimeouts.fetch_add(1, std::memory_order_relaxed);
+            }
+            g_uiJobStarts.fetch_add(1, std::memory_order_acq_rel);
+            g_uiJobBusy.store(true, std::memory_order_release);
+            (*g_uiProcessHook)(a_ui);
+        }
+        void HookedUiAdvanceMenus(RE::UI* a_ui)
+        {
+            (*g_uiAdvanceHook)(a_ui);
+            g_uiJobBusy.store(false, std::memory_order_release);
+            if (t_uiJobLocked) {
+                t_uiJobLocked = false;
+                g_uiJobMutex.unlock();
+            }
+        }
+        void InstallUiJobHooks()
+        {
+            static REL::THook<void(RE::UI*)> process{ "UI frame job: ProcessMessages call", REL::ID{ 2227547 }, 0x5e, &HookedUiProcessMessages };
+            static REL::THook<void(RE::UI*)> advance{ "UI frame job: menus' advance call", REL::ID{ 2227547 }, 0x6a, &HookedUiAdvanceMenus };
+            g_uiProcessHook = &process;
+            g_uiAdvanceHook = &advance;
+            const bool ok = process.Init() && advance.Init() && process.Enable() && advance.Enable();
+            REX::INFO("stereo: the UI's frame job hooked for bWaitForUiJob: {}", ok ? "installed" : "FAILED");
+            if (!ok) g_uiProcessHook = g_uiAdvanceHook = nullptr;
+        }
+        // Around an Imagespace of ours before the game's wait (the left eye's, the scope's): the job's lock taken (bWaitForUiJob), and
+        // whether a job ran during the pass counted.
+        struct EarlyPassUiGuard
+        {
+            bool          held = false;
+            bool          busyBefore = false;
+            std::uint32_t startsBefore = 0;
+            EarlyPassUiGuard()
+            {
+                if (GetSettings().stereoWaitForUiJob && g_uiProcessHook) {
+                    held = g_uiJobMutex.try_lock();
+                    if (!held) {
+                        ++g_leftWaits;
+                        held = g_uiJobMutex.try_lock_for(std::chrono::milliseconds(50));
+                        if (!held) ++g_leftTimeouts;
+                    }
+                    if (held) g_leftPassThread.store(REX::W32::GetCurrentThreadId(), std::memory_order_release);
+                }
+                busyBefore = g_uiJobBusy.load(std::memory_order_acquire);
+                startsBefore = g_uiJobStarts.load(std::memory_order_acquire);
+            }
+            ~EarlyPassUiGuard()
+            {
+                if (busyBefore || g_uiJobBusy.load(std::memory_order_acquire) || g_uiJobStarts.load(std::memory_order_acquire) != startsBefore) ++g_leftOverlaps;
+                if (held) {
+                    g_leftPassThread.store(0, std::memory_order_release);
+                    g_uiJobMutex.unlock();
+                }
+                if (++g_leftPasses % 600 == 0 && g_uiProcessHook) {
+                    static int s_lines = 0;
+                    static std::uint32_t s_last[5]{};
+                    const std::uint32_t now[5]{ g_leftOverlaps, g_leftWaits, g_leftTimeouts, g_uiJobTimeouts.load(std::memory_order_relaxed), g_rightOverlaps.load(std::memory_order_relaxed) };
+                    if (s_lines == 0 || (s_lines < 40 && !std::equal(now, now + 5, s_last))) {
+                        ++s_lines;
+                        std::copy_n(now, 5, s_last);
+                        REX::INFO("stereo: left image-space passes and the UI's job, {} passes, {} jobs: {} overlapped, {} waited for it, {} gave up waiting; the job gave up waiting {} times; "
+                                  "the game's own pass overlapped {} times (bWaitForUiJob {})",
+                                  g_leftPasses, g_uiJobStarts.load(std::memory_order_relaxed), now[0], now[1], now[2], now[3], now[4], GetSettings().stereoWaitForUiJob ? 1 : 0);
+                    }
+                }
+            }
+        };
         std::uint64_t g_worldFrames = 0;
         int           g_presentsWithoutWorld = 0;   // presents in a row with no world render since the one before ([Stereo] iBlackAfterPresents)
         ID3D11Texture2D* g_post = nullptr;    // the back buffer right after DrawWorld::Imagespace (tonemapped), before the UI
@@ -1857,7 +1946,10 @@ namespace ngvr
                 }
             }
             WatchWorldTarget(true);
-            RE::DrawWorld::Imagespace();
+            {
+                const EarlyPassUiGuard uiGuard;   // [Stereo] bWaitForUiJob: the scope's pass comes before the game's wait too
+                RE::DrawWorld::Imagespace();
+            }
             WatchWorldTarget(false);
             // [Stereo] iWorldTargetOther: the scope's picture from the target its own image-space pass ended in.
             auto* const finished = GameTarget(RE::BSGraphics::GetRendererData(), WorldTargetSlot());
@@ -2217,6 +2309,8 @@ namespace ngvr
             if (s.logHeadLag) LogHeadLag();
             const auto t1 = std::chrono::steady_clock::now();
             auto* renderer = RE::BSGraphics::Renderer::GetSingleton();
+            std::optional<EarlyPassUiGuard> uiGuard;
+            uiGuard.emplace();   // [Stereo] bWaitForUiJob: before the renderer's lock, so the job never waits on it while holding ours
             if (s.stereoLockImagespace && renderer) renderer->Lock();
             LogImagespace(0);
             if (g_dumpPending && s.logNonFinite)
@@ -2228,6 +2322,7 @@ namespace ngvr
             g_isDraws[0][0] += g_drawCalls - leftDraws;
             pixeltrace::ImagespaceEnd(0);
             if (s.stereoLockImagespace && renderer) renderer->Unlock();
+            uiGuard.reset();
             CopyWorldTargetTo(g_eyeTex[0], g_eyeValid[0], 0);
             if (dynRtm && s.dynamicResTestMode == 2) dynRtm->SetDynamicResolutionState(dynW, dynH, dynOn);
             const auto t2 = std::chrono::steady_clock::now();
@@ -2560,7 +2655,11 @@ namespace ngvr
             }
             const auto rightDraws = g_drawCalls;
             WatchWorldTarget(g_stereoFrame);
+            const bool uiBusyBefore = g_uiJobBusy.load(std::memory_order_acquire);
+            const auto uiStartsBefore = g_uiJobStarts.load(std::memory_order_acquire);
             (*g_imagespaceHook)();
+            if (uiBusyBefore || g_uiJobBusy.load(std::memory_order_acquire) || g_uiJobStarts.load(std::memory_order_acquire) != uiStartsBefore)
+                g_rightOverlaps.fetch_add(1, std::memory_order_relaxed);
             WatchWorldTarget(false);
             if (const auto& cs = GetSettings(); cs.consoleNoWorld && cs.consoleFromScreen) {
                 static const std::vector<std::string> console{ "Console" };
@@ -4264,6 +4363,7 @@ namespace ngvr
             g_imagespaceHook = &hook2;
             hook2.Init();
             REX::INFO("stereo: Imagespace call hook {}", hook2.Enable() ? "installed" : "FAILED");
+            if (GetSettings().stereoWaitForUiJob) InstallUiJobHooks();   // [Stereo] bWaitForUiJob, read at load
             InstallSunShadowHooks();
             InstallIdleFovHooks();
             InstallFirstPersonInWorld();
