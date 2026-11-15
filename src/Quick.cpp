@@ -317,7 +317,8 @@ namespace ngvr::quick
                     item.stack = index;
                     item.active = stack->IsEquipped();
                     std::uint64_t count = 0;   // all of it, as the game's cross counts aid and grenades
-                    for (auto* each = entry.stackData.get(); each; each = each->nextStack.get()) count += each->GetCount();
+                    std::uint32_t counted = 0;
+                    for (auto* each = entry.stackData.get(); each && ++counted <= kMaxStacks; each = each->nextStack.get()) count += each->GetCount();
                     item.count = KindOf(entry.object) == Kind::Weapons || KindOf(entry.object) == Kind::Armor ? 0 : static_cast<std::uint32_t>(std::min<std::uint64_t>(count, UINT32_MAX));
                     item.detail = FavouriteName(fav->quickkeyIndex);
                 }
