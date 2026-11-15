@@ -1888,8 +1888,17 @@ namespace ngvr
             g_skipSunShadows = false;
             gameFov = gameFovWas;
             a_gfx->SetTAAState(taaWas);
-            if (fp3d) fp3d->SetAppCulled(fpCulled);
-            if (body) body->SetAppCulled(bodyCulled);
+            {   // Another thread may change the culls while the picture renders (rls4: the body shown again during it). Logged, to find
+                // who hid the first person for good after a weapons bench (the user's play test, F10 115213).
+                const bool fpChanged = fp3d && !fp3d->GetAppCulled();
+                const bool bodyChanged = body && !body->GetAppCulled();
+                static int s_changed = 0;
+                if ((fpChanged || bodyChanged) && s_changed++ < 10)
+                    REX::INFO("scope: during the picture's render something showed {} again (it was {} before); put back as it was", fpChanged ? "the first person" : "the body",
+                        (fpChanged ? fpCulled : bodyCulled) ? "hidden" : "shown");
+                if (fp3d) fp3d->SetAppCulled(fpCulled);
+                if (body) body->SetAppCulled(bodyCulled);
+            }
             root->local = headLocal;
             nicam->viewFrustum = headFrustum;
             CameraPlaced(root, nicam, -1);
@@ -2137,6 +2146,19 @@ namespace ngvr
             g_shareSunShadows = s.sunShadowsOnce;
             std::ranges::fill(g_sunMap.saved, false);
             if (s.firstPersonHistory) KeepFirstPersonHistory(0);
+            {   // Each change of the first person's cull as the left eye starts, with the camera's state: who hid the gun and hands.
+                static int s_last = -1, s_logged = 0;
+                auto* const p = RE::PlayerCharacter::GetSingleton();
+                auto* const fp = p ? p->firstPerson3D.get() : nullptr;
+                const int now = fp ? fp->GetAppCulled() : -1;
+                if (now != s_last && s_logged < 200) {
+                    ++s_logged;
+                    auto* const cam = RE::PlayerCamera::GetSingleton();
+                    REX::INFO("first person: {} at world render {}; camera state {}, weapon state {}", now == 1 ? "hidden" : now == 0 ? "shown" : "none",
+                        g_worldFrames, cam && cam->currentState ? static_cast<int>(cam->currentState->id.get()) : -1, p ? static_cast<int>(p->weaponState) : -1);
+                }
+                s_last = now;
+            }
             if (pt.left > 0) {
                 auto* const cam = RE::PlayerCamera::GetSingleton();
                 auto* const p = RE::PlayerCharacter::GetSingleton();
