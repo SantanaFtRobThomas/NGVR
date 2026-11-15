@@ -216,7 +216,9 @@ namespace ngvr::dlss
         return g_ready ? dlss::RenderFraction(s.dlssMode, s.dlssRenderFraction) : 1.0f;
     }
 
-    bool Ready() { return g_supported && g_setOptions; }
+    // Not once Evaluate has given up (more than 3 failures): the eyes then go as without DLSS ([Stereo] bDisableTAA), not jittered with nothing
+    // to resolve it.
+    bool Ready() { return g_supported && g_setOptions && g_failures <= 3; }
 
     namespace
     {
@@ -329,6 +331,7 @@ namespace ngvr::dlss
         }
         auto fail = [&](const char* a_what, sl::Result a_r) -> ID3D11Texture2D* {
             if (g_failures++ < 8) REX::ERROR("dlss: {} on eye {}: result {} ({})", a_what, a_eye, static_cast<int>(a_r), Name(a_r));
+            if (g_failures == 4) REX::ERROR("dlss: given up after 4 failures; for the rest of the session the eyes are as without DLSS ([Stereo] bDisableTAA: TAA or none), not jittered");
             return nullptr;
         };
         if (!SetOptions(a_eye, outW, outH)) return fail("options", sl::Result::eErrorInvalidParameter);
