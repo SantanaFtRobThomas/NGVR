@@ -17,6 +17,8 @@ namespace ngvr::throwing
 {
     // Main thread, from the camera's update, before Grab's: the steps for this frame.
     void Update();
+    // A game's about to load: a throwable in the hand put back while the old skeleton it hangs on is still there.
+    void OnLoadStarting();
 
     // A grip or trigger this takes from everything else: the on-hand's while a throwable is in it, or while it's behind the back
     // ready to take one (so the press isn't the game's bash first); the off-hand's while it can take the pin. Any thread.

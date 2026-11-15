@@ -48,6 +48,7 @@ namespace ngvr::throwing
         constexpr float          kHalfUnits = 2.0f;   // about half a grenade's width
 
         std::atomic<bool> g_ownsOnGrip{ false }, g_ownsOffGrip{ false }, g_active{ false };
+        std::mutex        g_updateMutex;   // Update, from the camera update, against OnLoadStarting, from the game's messages
         State             g_state;
         int               g_onSide = 1;
         // Each grip is ours from its press to its let-go, or not at all, so the game never sees half a press: whether it was ours at the
@@ -800,8 +801,21 @@ namespace ngvr::throwing
         return true;
     }
 
+    void OnLoadStarting()
+    {
+        std::scoped_lock lock(g_updateMutex);
+        if (g_state.stage != Stage::kIdle || g_held) REX::INFO("throw: put back (a game's loading)");
+        g_state = State{};
+        Unshow();
+        g_ownsOnGrip = g_ownsOffGrip = g_active = false;
+        g_onLatched = g_offLatched = g_onDown = g_offDown = false;
+        g_heldForm = nullptr;
+        g_lastValid = false;
+    }
+
     void Update()
     {
+        std::scoped_lock lock(g_updateMutex);
         const auto& s = GetSettings();
         auto* const player = RE::PlayerCharacter::GetSingleton();
         TestThrow(s, player);

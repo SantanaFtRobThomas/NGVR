@@ -171,6 +171,7 @@ namespace
             ngvr::physics::OnLoadStarting();
             ngvr::grab::OnLoadStarting();
             ngvr::reload::OnLoadStarting();
+            ngvr::throwing::OnLoadStarting();
             ngvr::softbody::OnLoadStarting();
             break;
         case F4SE::MessagingInterface::kPostLoadGame:
