@@ -1099,8 +1099,8 @@ namespace ngvr::reload
 
     void OnLoadDone()
     {
+        g_kept.clear();   // what guns hold is now the save's; before the flag drops, as Update (the camera's thread) uses it once it has
         g_loading = false;
-        g_kept.clear();   // what guns hold is now the save's
     }
 
     bool HoldingMagazine() { return g_holdingMagazine; }
