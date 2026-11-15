@@ -24,15 +24,15 @@ namespace ngvr
         // one is kept and saved, but takes a restart. From where each is read (Install*, Init, OnGameData, the render targets' creation).
         constexpr std::string_view kAtLoad[] = {
             "Activate.sHand", "Camera.bRecentreOnLoad", "Camera.fNearUnits", "DLSS.bEnable", "DLSS.bMipBias", "DLSS.fMipBias", "DLSS.fRenderFraction",
-            "DLSS.iLogLevel", "DLSS.sFolder", "DLSS.sMode", "Debug.bBorrowAlternate", "Debug.bFakeHeadset", "Debug.bLogConsole", "Debug.bLogInputEvents", "Debug.bMaskDepthBounds",
+            "DLSS.iLogLevel", "DLSS.sFolder", "DLSS.sMode", "Debug.bBorrowAlternate", "Debug.bFakeHeadset", "Debug.bLogConsole", "Debug.bLogExplosions", "Debug.bLogInputEvents", "Debug.bLogListener", "Debug.bMaskDepthBounds",
             "Debug.bTraceCull", "Debug.bTraceD3dCalls", "Debug.bTraceDepth", "Debug.bTraceGpu", "Debug.bTracePasses", "Debug.bTraceStages",
             "Debug.bTraceTaa", "Debug.bTraceUiBinds", "Debug.bTraceWaits", "Debug.fMaskRightEye", "Debug.iDumpFrame", "Debug.iLogHistory", "Debug.sPixelTrace",
             "Debug.sSkipStage", "Game.bPhysicsStepPerFrame", "Game.bUntieSpeedFromFPS", "Game.sGameSettings", "General.bEnabled", "General.iLogLevel",
             "Hands.bEnabled", "Hands.bPlaceFlames", "Hands.bViewRecoil", "Input.bEnabled", "Input.bSendActions", "Laser.bEnabled", "Menu.fFontSize", "Menu.iPixelsHigh", "Menu.iPixelsWide", "Menu.sFonts", "Pipboy.bScreenEffects", "Pipboy.fScreenScale",
             "Quick.sFont", "Reload.bEnabled", "Scope.bSightedForScripts", "Stereo.bAmbientOcclusion", "Stereo.iAoFirstPerson", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
             "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bScreenSpaceReflections", "Stereo.bWaitForUiJob", "Stereo.bZPrePass",
-            "Stereo.fRenderScale", "Stereo.iEyeHeight", "Stereo.iEyeWidth", "Stereo.iWorldTargetOther", "UI.bHideCrosshair", "UI.bNoMenuBlur", "UI.bSkipFeaturedItems", "UI.bUiOwnDepth", "UI.fUiMipBias", "UI.iUiWidth",
-            "VATS.bFloatChance", "VR.bEnabled", "VR.bRequireHeadset", "VR.sBackend", "VR.sOpenXRHandOffset", "VR.sOpenXRHandPose", "VR.sOpenXRSpace", "Workshop.bLog", "Workshop.bNoObjectLimit",
+            "Stereo.fRenderScale", "Stereo.iEyeHeight", "Stereo.iEyeWidth", "Stereo.iWorldTargetOther", "UI.bHideCrosshair", "UI.bMarkersOnOverlay", "UI.bNoMenuBlur", "UI.bSkipFeaturedItems", "UI.bUiOwnDepth", "UI.fUiMipBias", "UI.iUiWidth",
+            "VATS.bFloatChance", "VATS.bGunPart", "VATS.bGunPick", "VATS.bLeaveView", "VATS.bPartsOnOverlay", "VATS.fShotAPMult", "VR.bEnabled", "VR.bRequireHeadset", "VR.sBackend", "VR.sOpenXRHandOffset", "VR.sOpenXRHandPose", "VR.sOpenXRSpace", "Workshop.bLog", "Workshop.bNoObjectLimit",
         };
 
         bool Named(const config::Record& a_rec, std::string_view a_section, std::string_view a_key)
