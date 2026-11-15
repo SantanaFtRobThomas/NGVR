@@ -1054,6 +1054,12 @@ namespace ngvr
             if (!sc) return;
             ID3D11Texture2D* bb = nullptr;
             if (FAILED(sc->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&bb))) || !bb) return;
+            if (a_dst) {   // the back buffer resized or changed format: CopyResource would do nothing, and the copy would be last size's frame
+                D3D11_TEXTURE2D_DESC have{}, want{};
+                a_dst->GetDesc(&have);
+                bb->GetDesc(&want);
+                if (have.Width != want.Width || have.Height != want.Height || have.Format != want.Format) { a_dst->Release(); a_dst = nullptr; a_valid = false; }
+            }
             if (!a_dst) a_dst = CloneLike(bb, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET, D3D11_USAGE_DEFAULT, 0);
             if (a_dst) { g_context->CopyResource(a_dst, bb); a_valid = true; }
             bb->Release();
