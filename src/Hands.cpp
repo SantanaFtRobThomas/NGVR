@@ -1339,8 +1339,8 @@ namespace ngvr::hands
             // A near hold kept from another weapon isn't this one's: a weapon held farther out than fGunHoldMostUnits would keep it for good.
             auto* const node = tree->bone[bones.weapon].node.get();
             RE::NiAVObject* const inHand = node && !node->children.empty() ? node->children[0].get() : nullptr;
-            static RE::NiAVObject* s_keptFor = nullptr;
-            if (inHand != s_keptFor) { s_keptFor = inHand; g_keptHold = {}; }
+            static RE::NiPointer<RE::NiAVObject> s_keptFor;   // held, so a new model can't come at its address unseen
+            if (inHand != s_keptFor.get()) { s_keptFor = inHand; g_keptHold = {}; }
             // Kept for a shot, it's looked at each frame: the animation may have come back to the very hold written, which would read as nothing new.
             if (!g_wroteWeapon || g_wroteForShot || apart(now, g_weaponWrote) > 1e-4f) {
                 static auto s_lastHold = std::chrono::steady_clock::now();
@@ -1443,11 +1443,11 @@ namespace ngvr::hands
         RE::NiAVObject* held = drawn && weaponNode && !weaponNode->children.empty() ? weaponNode->children[0].get() : nullptr;
         g_swungDrawn = held && !muzzle;
         if (const bool fists = drawn && !held && !muzzle; fists != g_fistsDrawn.exchange(fists)) REX::INFO("hands: bare fists {}", fists ? "out" : "put away");
-        static RE::NiAVObject* s_heldWas = nullptr;
+        static RE::NiPointer<RE::NiAVObject> s_heldWas;   // held, so a new model can't come at its address unseen
         static std::string s_heldKey, s_heldName;
         static RE::TESForm* s_heldForm = nullptr;
         static bool s_heldFirst = true;
-        if (held != s_heldWas || s_heldFirst) {
+        if (held != s_heldWas.get() || s_heldFirst) {
             s_heldFirst = false;
             s_heldWas = held;
             s_heldKey = KeyOfWeapon(held, s_heldName, s_heldForm);
@@ -1686,8 +1686,8 @@ namespace ngvr::hands
         // The game's hold for the left hand on this weapon: this frame's if it's on the gun, or the last one that was, so a reload or a
         // swap that takes the animation's hand away doesn't take it off the gun.
         static Support s_hold;
-        static RE::NiAVObject* s_holdFor = nullptr;
-        if (held != s_holdFor) { s_hold = {}; s_holdFor = held; }
+        static RE::NiPointer<RE::NiAVObject> s_holdFor;   // held, so a new model can't come at its address unseen
+        if (held != s_holdFor.get()) { s_hold = {}; s_holdFor = held; }
         if (gun && g_support.ok && OnTheGun(g_support.inWeapon, barrel, s.twoHandAnimationGripMost)) s_hold = g_support;
         const int gunSide = s.gunHand, offSide = 1 - gunSide;   // [Hands] bLeftHanded: the gun in the left hand, 0
         static Carry s_carry;   // [Hands] bOffHandCarries
@@ -1748,8 +1748,8 @@ namespace ngvr::hands
         }
         // [Hands] bTwoHandMelee: both hands on something swung, by its line as its physics body has it (WeaponLine, on the same frame).
         static TwoHand s_twoMelee;
-        static RE::NiAVObject* s_twoMeleeFor = nullptr;
-        if (held != s_twoMeleeFor) { s_twoMelee = {}; s_twoMeleeFor = held; }
+        static RE::NiPointer<RE::NiAVObject> s_twoMeleeFor;   // held, so a new model can't come at its address unseen
+        if (held != s_twoMeleeFor.get()) { s_twoMelee = {}; s_twoMeleeFor = held; }
         WeaponLine meleeLine;
         if (!gun && held && s.twoHandMelee) { std::scoped_lock l(g_gripMutex); meleeLine = g_weaponLine; }
         if (meleeLine.any && a_frame.hand[offSide].tracked && a_frame.hand[gunSide].tracked) {
@@ -1811,7 +1811,7 @@ namespace ngvr::hands
         static Xform s_bipodDelta;            // what's handed on: the rested gun, or on its way back to the hand
         static float s_bipodBack = -1;        // seconds into the way back; -1 none
         static Xform s_backFrom;
-        static RE::NiAVObject* s_restFor = nullptr;
+        static RE::NiPointer<RE::NiAVObject> s_restFor;   // held, so a new model can't come at its address unseen
         static bool s_touchWas = false;
         constexpr float kBipodLeast = 0.25f;  // units: a palm nearer the point it rests on than this gives no aim (ROCK's)
         {
@@ -1840,7 +1840,7 @@ namespace ngvr::hands
                     const Xform rested = bipod::Rested(s_rest, freeWorld, kBipodLeast);
                     const float off = bipod::PulledOff(s_rest, freeWorld, rested);
                     if (clicks > 0) { release("the stick clicked again"); clicks = 0; }
-                    else if (held != s_restFor) release("the gun changed");
+                    else if (held != s_restFor.get()) release("the gun changed");
                     else if (off > s.bipodBreak) release(std::format("the palm {:.1f} units from the rested gun's", off));
                     else {
                         s_bipodDelta = bipod::DeltaOf(freeWorld, rested);
@@ -1933,7 +1933,7 @@ namespace ngvr::hands
         // game's camera root in it without [Physics] bHandsAtView, 8.5 units off (stb2).
         static stab::Pin s_pin;
         static RE::NiPointer<RE::NiAVObject> s_into;
-        static RE::NiAVObject* s_stuckWith = nullptr;
+        static RE::NiPointer<RE::NiAVObject> s_stuckWith;   // held, so a new model can't come at its address unseen
         static Xform s_stabDelta, s_stabFrom;
         static float s_stabBack = -1;
         {
@@ -1950,7 +1950,7 @@ namespace ngvr::hands
             bool holding = false;
             if (s_into) {
                 std::string why;
-                if (!held || gun || held != s_stuckWith) why = "the blade's put away or changed";
+                if (!held || gun || held != s_stuckWith.get()) why = "the blade's put away or changed";
                 else if (!s_into->parent) why = "what it was in is gone";
                 else if (!a_frame.hand[gunSide].tracked) why = "the hand isn't tracked";
                 else {
@@ -2374,9 +2374,9 @@ namespace ngvr::hands
         };
 
         // What's in the hand, as a line for its body in the physics world. A few frames after it appears, by when its bound has been worked out.
-        static RE::NiAVObject* s_lineOf = nullptr;
+        static RE::NiPointer<RE::NiAVObject> s_lineOf;   // held, so a new model can't come at its address unseen
         static int s_lineIn = 0;
-        if (held != s_lineOf) {
+        if (held != s_lineOf.get()) {
             s_lineOf = held;
             s_lineIn = 10;
             std::scoped_lock l(g_gripMutex);

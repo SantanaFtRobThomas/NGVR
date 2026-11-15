@@ -171,8 +171,8 @@ namespace ngvr::scope
         void LogScope(RE::NiAVObject* a_held, RE::NiAVObject* a_weaponNode)
         {
             const auto& s = GetSettings();
-            static RE::NiAVObject* s_logged = nullptr;
-            if (a_held == s_logged) return;
+            static RE::NiPointer<RE::NiAVObject> s_logged;
+            if (a_held == s_logged.get()) return;
             auto* const scope = FindNamed(a_held, s.scopeNode);
             auto* const player = RE::PlayerCharacter::GetSingleton();
             if (!scope || !player) {
@@ -194,7 +194,7 @@ namespace ngvr::scope
         // The drawn gun's eyepiece on its frame and its magnification, worked out once a model.
         struct Found
         {
-            RE::NiAVObject* held = nullptr;
+            RE::NiPointer<RE::NiAVObject> held;   // held, so another gun's model can't come at its address and keep this one's lens
             bool            done = false;
             Lens            lens;
             float           magnification = 0;
@@ -217,7 +217,7 @@ namespace ngvr::scope
         void Find(RE::NiAVObject* a_held, RE::NiAVObject* a_weaponNode)
         {
             const auto& s = GetSettings();
-            if (g_found.held != a_held) g_found = { a_held };
+            if (g_found.held.get() != a_held) { g_found = {}; g_found.held.reset(a_held); }
             if (g_found.done) return;
             auto* const scope = FindNamed(a_held, s.scopeNode);
             auto* const node = scope ? scope->IsNode() : nullptr;
