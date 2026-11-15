@@ -1922,6 +1922,18 @@ So the game's own AO is soft and steadied over frames; the shared history made i
 
 The weapons bench's gun fixed to the head (the user's play test, 2026-11-15 11:51, F10 115136 and 115137). The user's log has both eyes on render target 4 for the whole visit: the same cause as the container's item (above), the game drawing the bench's weapon into 4 at its flat-screen place. `shots/work/wbench.sh` (a bench placed at Sanctuary, activated, A for Modify at 14 s, the head turned 25 degrees left at 19 s, batch-380): wbz3 (the user's INI) has a second rifle that stays where the head looks while the panel and its copy move; wbz4, ExamineMenu added to `sWorldTargetOnlyMenus`, has only the panel's copy. With the head still (wbz1, wbz2, batch-379) the two overlap and can't be told apart. Doc 5892b17; the user's INI set with the `examine` edit.
 
+The hands and gun gone after the bench and a recon scope (the same play test, F10 115213 to 115250; open). The user fitted the recon scope to the 10mm at the bench, left, drew, and the gun and hands were gone, the scope's picture floating where the eyepiece was, through weapon changes. The user's pause traces have the first person's root culled in camera state 0 with the hands placed (11:52:36, after a Pip-Boy). Nothing in NGVR culls that root except the scope's render, which hides it and puts back what it found. Not reproduced:
+
+| Run | What | First person afterwards | Measured or inferred |
+|---|---|---|---|
+| rlh3 | no bench, the hunting rifle with the recon scope (148415) drawn | shown | measured |
+| rlh4, rlh5 | a bench at Sanctuary opened and left, the scope attached before or inside it | shown | measured |
+| rls3, rls4 | the user's recipe (`shots/work/scb2.sh`): test cell, the 10mm, its recon scope 184C59 attached inside a bench, drawn 0.5 s after first person, looked through | shown | measured |
+
+The new log line (8e7f232) has the game showing the first person on the same frame the camera's state becomes 0, and the scope's first render comes after it (a second later in the user's log), so the put-back can't have caught a hidden root there. rls4 did log another thread showing the body during the scope's render, so these writes do run alongside it. The first person's every change of cull is now logged with the camera's and weapon's states, for the user's next session.
+
+No enemy marked through the recon scope at the test cell: the recon spell needs a target hostile to the player (rc4, rc5), and rhq1 (batch-385) has the nearest range figure (FE009962) and the raider FE009963 both alive and `IsHostileToActor 0`. A hostile raider (1B498C) is what rc15 marked.
+
 ### The overnight queue of 2026-11-14 (curve, wrist, favourites, the HUD's look)
 
 The user's order: the AO seam (above, `bBorrowAoNormals`), the curved UI, an F4VR-style wrist Pip-Boy, PALM's outer ring as the favourites with the Pip-Boy's favouriting on a wheel, then PALM in the game's look. All off in the repo.
