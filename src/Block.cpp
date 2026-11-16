@@ -24,6 +24,7 @@ namespace ngvr::block
         GraphBool_t*              g_graphBoolOld = nullptr;
         std::atomic<bool>         g_raised{ false };
         std::atomic<std::int64_t> g_forceUntil{ 0 };   // steady_clock ticks
+        std::atomic<float>        g_hitDamage{ 0 };    // an unblocked melee hit's damage since the last update; 0 none
         State                     g_state;
 
         std::int64_t Ticks() { return std::chrono::steady_clock::now().time_since_epoch().count(); }
@@ -153,14 +154,11 @@ namespace ngvr::block
             s_haveMid = false;
         }
 
-        // A hit that does damage while raised breaks the guard, as FO4VR's does (its PlayerCharacter slot 271, 0x140ef8ec0).
-        static float s_healthWas = -1;
-        const auto*  hp = RE::ActorValue::GetSingleton()->health;
-        const float  health = hp ? me->GetActorValue(*hp) : -1;
+        // A melee hit that does damage while raised breaks the guard, as FO4VR's does (its PlayerCharacter slot 271, 0x140ef8ec0, called
+        // from the hit's damage). Only a melee hit: poison, fire and bleeding don't, and gunfire, which the guard doesn't stop, doesn't either.
         const Params k = ParamsOf(s);
-        if (s_healthWas >= 0 && health < s_healthWas - 0.01f && Broken(g_state, now, k))
-            REX::INFO("block: lowered by a hit ({:.1f} of health); no block for {:.1f} s", s_healthWas - health, k.cooldown);
-        s_healthWas = health;
+        if (const float hit = g_hitDamage.exchange(0); hit > 0 && Broken(g_state, now, k))
+            REX::INFO("block: lowered by a hit ({:.1f} of health); no block for {:.1f} s", hit, k.cooldown);
 
         const bool was = g_state.raised;
         const bool raised = Step(g_state, valid, pose, speed, now, dt, k);
@@ -185,6 +183,12 @@ namespace ngvr::block
         if (!GetSettings().raiseToBlock || !g_raised.load()) return;
         REX::INFO("block: a hit blocked");
         Pulse();
+    }
+
+    void OnUnblockedHit(float a_damage)
+    {
+        if (!GetSettings().raiseToBlock || !g_raised.load() || a_damage <= 0) return;
+        g_hitDamage = a_damage;
     }
 
     void ForceFor(float a_seconds)

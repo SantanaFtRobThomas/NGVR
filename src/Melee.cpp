@@ -185,7 +185,10 @@ namespace ngvr::melee
             }
             g_damage = a_hit->totalDamage;
             // [Melee] bRaiseToBlock: a blow the game made a blocked one (flag 1, set in the hit's block step 2236862 at 0x140e38eb5) on the player.
-            if (a_target && a_target == RE::PlayerCharacter::GetSingleton() && (a_hit->flags.underlying() & 1)) block::OnBlockedHit();
+            if (a_target && a_target == RE::PlayerCharacter::GetSingleton()) {
+                if (a_hit->flags.underlying() & 1) block::OnBlockedHit();
+                else block::OnUnblockedHit(a_hit->totalDamage);   // and one that wasn't breaks the guard
+            }
             if (g_contact.have) PutContact(a_hit);
             if (GetSettings().meleeLog && a_attacker && a_target) {
                 const auto* const health = RE::ActorValue::GetSingleton()->health;
