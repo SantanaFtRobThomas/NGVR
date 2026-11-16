@@ -2515,17 +2515,20 @@ drawn muzzle's already, and `lbt1` still split. `additem 9983B` rolls a differen
 
 Open, with what the harness found (`shots/work/s1112/batch-517.sh`, `batch-518.sh`; the user's F10 lines replayed):
 - The laser's split (item 26). The Automatic Laser Rifle (receiver 12ECED, iron sights 1877FA, Spinning barrel 997C9, full stock
-  91FB6, no muzzle 4F21D) at F10 23:27:24's place and pose, the trigger held: a thin line already from the drawn gun, and the game's
-  wide glow, the BeamProjectile `LaserRifleBeamRed`. `lbf0` (`bPlaceBeams` 0): the glow from a point by the shoulder; `lbf1` (1):
-  the glow on the line in the left eye, frayed to one side in the right. Why the eyes differ isn't known: PlaceBeams runs once a
-  frame in the hand posing.
+  91FB6, no muzzle 4F21D) at F10 23:27:24's place and pose, the trigger held: whole in the left eye, frayed to one side in the right
+  (`lbf1`). With `bPlaceBeams` 0 (`lbf0`) the wide glow starts by the shoulder and a thin stroke still comes from the drawn gun
+  (read from the stills; both logged moves are `LaserRifleBeamRed`). Ruled out: the beam's place at either eye (`lbe0`, 0.0 to 0.5
+  units from the drawn muzzle at every eye, `NoteBeamsAtEye`), its line (`lbs1`, 0.4 degrees), moving it in its own update too
+  (`lbe1`, no change, dropped) and DLAA (`lbd0`, DLSS off, the same fray). Not tested: the glow as a ribbon turned to face one camera
+  in the game's update; the user's "left of the line in the left eye, right of it in the right" fits one facing the head's middle.
 - The plasma scope (item 28). F10 23:28:50 and 23:28:58 put the right eye 3.6 to 4.6 units above the computed eyepiece (the back of
   `PlasmaScope:1`, (-0.05 4.89 10.62), whose box takes in the mount) and 12 to 13 behind: outside the 1.0 pupil, no picture (`psr1`,
-  `psr2`). With the gun 3.58 units higher (`psr3`) the picture draws in the ring; it shows grey metal close in front, more of it 2 cm
-  higher (`psr4`), and none with the gun lower (`psr1`). The first person and the body (`bHideBody` 1) are culled in that render, and
-  the metal moves against the gun, so it's near the head or the left arm, not the gun.
+  `psr2`). With the right hand 3.58 units higher (`psr3`) the picture draws in the ring and shows grey metal close in front; 2 cm
+  higher still (`psr4`) more of it. The same with the left hand raised too (`psr5`) or away (`psr6`). The first person and the body
+  (`bHideBody` 1) are culled in that render; what the metal is isn't known.
 - The locker's swing (item 27): not reproduced. The test cell's DEBUG lockers run a key-checking script on `activate`, the right A
-  takes from the loot list, NGVR's left A draws the gun, and `openactorcontainer` does nothing on a container (`lkr1` to `lkr6`).
+  takes from the loot list, NGVR's left A draws the gun (with a gun out too, `lkr7`), and `openactorcontainer` does nothing on a
+  container (`lkr1` to `lkr6`). A ContainerMenu on the raider from the same spot (`lkr8`) left the view still in every 0.1 s still.
 - `testrun.sh` puts the repo's NGVR.ini over the installed one on exit: a bare call in a batch (`batch-510`'s `lkr1`) left the
   user's INI replaced and `wr.sh` refused the next runs. Every call goes through `wr.sh`.
 
