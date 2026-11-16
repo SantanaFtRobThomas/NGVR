@@ -2636,9 +2636,9 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
   the main hand") and a two-handed swing strikes the raider at 5.7 m/s, blood where the drawn head meets it (`sgw1`); all three keys
   0, the same swing through the same place strikes nothing and two hands never take hold (`sgw0`): the bad line also explains old
   item 20's "same issue" for the two-handed hammer (inferred). Equipped while sprinting (`mvs1`) it's measured at the sprint's 7.3-unit
-  hold, then measured again at 32.2 when the sprint ends: the re-measure's only firing on the final build. Sneaking (`mvn1`) measured
-  0.2 s after the equip. Walking untested: the fake stick alone didn't move the player (`mvk1`, which also never drew). Not run: the
-  left-handed path (`g_animWeapon`).
+  hold, then measured again at 32.2 when the sprint ends: the re-measure's only firing on the final build. Walking and sneaking
+  untested: the fake stick alone didn't move the player (`mvk1`, which also never drew), and `mvn1`'s stick click never sent Sneak, so
+  it was a standing equip (measured 0.2 s after). Not run: the left-handed path (`g_animWeapon`).
 - The switchblade's saved grip (old 23, "No" twice): for something swung, `sGrip` seats the hand on the controller and the weapon hangs
   off the hand by the animation's hold, so it moves both and never the hand along the handle (`mgb0`/`mgb5`, `fMeleeGripBack` 0 and
   0.05: hand and knife shift together against the HUD, the knife the same in the fist). A per-weapon offset on the hold is the
