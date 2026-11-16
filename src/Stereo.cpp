@@ -1193,6 +1193,7 @@ namespace ngvr
         RE::NiTransform  g_headLocal;              // the camera root's transform before the eyes were applied
         RE::NiFrustum    g_headFrustum;
         float            g_headFirstPerson[3]{};   // the first-person camera's position before the eyes were applied
+        bool             g_scopeRendered = false;  // the scope's world render ran this frame, before the left eye's
 
         // DrawWorld::Move1stPersonToOrigin (2318293) draws the arms and the weapon in their own space near the world origin,
         // from a camera that shares the world camera's rotation and frustum but takes its position from these three floats.
@@ -1548,6 +1549,27 @@ namespace ngvr
                     if (auto* cull = *reinterpret_cast<RE::NiCullingProcess**>(REL::Offset{ off }.address())) cull->SetFrustum(&a_nicam->viewFrustum);
                 }
             }
+            // [Stereo] bFirstPersonOwnFrustum. With the first person in the world's depth range (the flag 2712889, bFirstPersonInWorld), the
+            // render gives the first-person camera (0x143e622d0) the world camera's frustum (0x1421f3271, NiCamera::SetViewFrustum), but
+            // only after MainAccum has culled the arms and the gun from that camera (FUN_1421f1fd0, the culler 0x142f97f20). So each render
+            // culled them with the frustum of the render before it: the left eye with the scope's, a few degrees wide, which dropped the
+            // gun from the scoped eye unless it crossed that narrow view (psr7). Given here, before the render, each culls with its own.
+            if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
+                const bool shared = *reinterpret_cast<const bool*>(REL::ID{ 2712889 }.address());
+                auto* const fpCam = *reinterpret_cast<RE::NiCamera**>(REL::Offset{ 0x3e622d0 }.address());
+                const bool give = shared && fpCam && GetSettings().firstPersonOwnFrustum;
+                // The first three left eyes after a scope's render, given or not: the frustum the cull would have had.
+                static int s_said = 0;
+                if (shared && fpCam && a_eye == 0 && g_scopeRendered && s_said < 3) {
+                    ++s_said;
+                    const auto& was = fpCam->viewFrustum;
+                    const auto& now = a_nicam->viewFrustum;
+                    REX::INFO("stereo: the first-person camera's frustum as the left eye starts after a scope's render: left {:.4f} right {:.4f} top {:.4f} bottom {:.4f}; "
+                              "the eye's {:.4f} {:.4f} {:.4f} {:.4f}; {} ([Stereo] bFirstPersonOwnFrustum)",
+                        was.left, was.right, was.top, was.bottom, now.left, now.right, now.top, now.bottom, give ? "given the eye's before its cull" : "left as it was");
+                }
+                if (give) fpCam->SetViewFrustum(a_nicam->viewFrustum);
+            }
         }
 
         // [Stereo] bRightEyeLights. Every render, MainAccum runs precull's pass (FUN_1421ae5d0), which ends in FUN_1421af1b0: for each light
@@ -1881,6 +1903,7 @@ namespace ngvr
             const auto& s = GetSettings();
             scope::View v;
             g_scopeValid = false;
+            g_scopeRendered = false;
             if (!s.scopeRender || !g_dynamicResolutionHook || !scope::ViewThisFrame(v)) return;
             auto* const cam = RE::PlayerCamera::GetSingleton();
             auto* const root = cam ? cam->cameraRoot.get() : nullptr;
@@ -1979,6 +2002,7 @@ namespace ngvr
             const bool dynOn = rtm->IsDynamicResolutionCurrentlyActivated();
             rtm->SetDynamicResolutionState(scale, scale, true);
             (*g_renderHook)();
+            g_scopeRendered = true;
             {
                 D3D11_VIEWPORT vp{};
                 UINT n = 1;

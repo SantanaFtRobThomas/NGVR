@@ -643,6 +643,7 @@ namespace ngvr
 
         bool        firstPersonPerEye = true;  // the arms and the weapon get the eye offset too (0 = both eyes at the head: they look infinitely far)
         bool        firstPersonInWorld = false; // [Stereo] the arms and the weapon drawn with the world's depth, so what's in front hides them
+        bool        firstPersonOwnFrustum = true;   // [Stereo] bFirstPersonOwnFrustum: the first-person camera given each render's frustum before its cull
         std::string keepScreenMenus;   // [Stereo] sKeepScreenMenus: while one's up, the screen target ([Pipboy] iScreenTarget) kept through the left eye's interface call
         bool        eyeSizedTargets = true; // the engine's screen-sized render targets are made at the eye size, not the window's
         int         eyeWidth = 0, eyeHeight = 0;  // that size; 0 = what the headset recommends

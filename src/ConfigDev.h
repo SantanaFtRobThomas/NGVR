@@ -191,6 +191,7 @@ namespace ngvr::config
         "Stereo.fBorrowNearMetres",
         "Stereo.iBorrowCrackWidth",
         "Stereo.fBorrowCrackTolerance",
+        "Stereo.bFirstPersonOwnFrustum",
         "UI.sHudLayers",
         "UI.iModelLayer",
         "UI.iInspectLayer",
