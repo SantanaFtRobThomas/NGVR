@@ -2513,7 +2513,7 @@ A first `bTurnBeams` (the beam turned onto the drawn muzzle's y) was tried in a 
 beam's y 0.4 degrees off the drawn muzzle's already, and `lbt1` still split; the one built later is below. `additem 9983B` rolls a different laser each run; pin one with `cf
 "ObjectReference.AttachModToInventoryItem"` (`batch-517.sh`).
 
-Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.sh` to `batch-568.sh`; the user's F10 lines replayed):
+Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.sh` to `batch-570.sh`; the user's F10 lines replayed):
 - The F10 replays. The "where: again" line had each hand's pose but not the buttons held, and at both F10s of the laser and the
   plasma rifle the user held the left grip: a two-handed hold, which aims the gun from the right hand to the left. The one-handed
   replays aimed elsewhere (`psr2`: 22 degrees left and 22 up of the user's scope). The line now ends with the presses as ` 1:L4`
@@ -2622,13 +2622,16 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
   Pip-Boy's hold, 224 units off, from (-12.8 -173.0 145.2) on the hand (the 2026-11-13 log too). Reproduced in `mpb2` (`batch-559`),
   the strike line 2.7 m from the player; `mpb7` (`batch-561`, the fix off) loses the arm and knife from 3 of 11 stills of kfr0's
   sweep and puts the fist in the camera in another; `mpb6` (on) waits, measures 0.45 s after the Pip-Boy closes at a 5.6-unit hold,
-  and keeps the knife in the hand. The user's 24 to 38 m/s blows were likely the 2.5 m line turning with the wrist (inferred: a
+  and keeps the knife in the hand. The user's 24 to 38 m/s blows were likely the line 3.2 m off (226 units) turning with the wrist (inferred: a
   good line struck at 19.8 m/s in `mpb8`). 08a24b7: the sledgehammer settles at a 32-unit hold only after it's drawn, and was
   measured mid-draw at 15.8 even plainly before db9f8cb (`sgp7`), its line 16.9 units along the handle; still is now by time
   (`fWeaponLineStillSeconds`) and a settled move re-measures (`fWeaponLineMoveUnits`); plain, Pip-Boy and no re-measure all give 32.2
   (`sgp4` to `sgp6`, `batch-566`). The switchblade from the Pip-Boy waits too (`swb1`). Stabbing measured (`stp1`, `stp2`, `stp4`):
   the blade by fake-hand pitch (40 levels a gun) runs from straight up at the user's 64 to level at -40; thrusts along the head's
-  forward stab from -30 down (all four in `stp4`, into the raider's upper arm), -20 is 38 degrees off and a blow. `batch-568`: the
+  forward stab from -30 down (all four in `stp4`, into the raider's upper arm), -20 is 38 degrees off and a blow. Those thrusts ran
+  18.6 degrees down and 22 right of the blade's heading; level along the blade's heading (`stp5`, `batch-570`, the player turned to
+  51): the blade 50.3 degrees up (pitch 20) a blow, 31.2 (0) and 11.5 (-20) stabs, 40.7 (10) missed the raider. So the cone alone
+  sets it: from the user's 64 (82 degrees up) a level stab needs the hand tipped about 60 degrees forward. `batch-568`: the
   sledgehammer from the Pip-Boy with the left grip 0.3 m down its handle takes two hands ("the palm 5.0 from its line ... 20.1 from
   the main hand") and a two-handed swing strikes the raider at 5.7 m/s, blood where the drawn head meets it (`sgw1`); all three keys
   0, the same swing through the same place strikes nothing and two hands never take hold (`sgw0`): the bad line also explains old
@@ -2637,8 +2640,12 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
   0.2 s after the equip. Walking untested: the fake stick alone didn't move the player (`mvk1`, which also never drew). Not run: the
   left-handed path (`g_animWeapon`).
 - The switchblade's saved grip (old 23, "No" twice): for something swung, `sGrip` seats the hand on the controller and the weapon hangs
-  off the hand by the animation's hold, so it moves both and never the hand along the handle. A per-weapon offset on the hold is the
+  off the hand by the animation's hold, so it moves both and never the hand along the handle (`mgb0`/`mgb5`, `fMeleeGripBack` 0 and
+  0.05: hand and knife shift together against the HUD, the knife the same in the fist). A per-weapon offset on the hold is the
   lever; asked in the list.
+- In the next play log: every melee equip should be followed by "what's in the hand is a line" with a hold under 50 units; count
+  "measured again" lines (once per sprint's end is expected, more means the 3-unit threshold is too small); a "waits" with no line
+  after it means the still gate never passed, and needs a fallback.
 - `[Stereo] bFirstPersonOwnFrustum` covered only `bFirstPersonInWorld` 1 (beb1166). With 0, the repo's default, the render gives the
   first-person camera the eye's sides with its own near plane (0x1421f2bd0 from 0x1421f317e), also after the cull: `psr29`, `psr31`
   log the left eye starting with the scope's ±0.0294 and lose the gun from it. 5ca5a03 gives it there too, the near plane kept:
