@@ -122,6 +122,8 @@ namespace ngvr
             });
         }
 
+        std::chrono::steady_clock::time_point g_actWatchUntil{}, g_actWatchFrom{};
+
         void RunCommands(const std::string& a_list)
         {
             std::string_view rest = a_list;
@@ -170,6 +172,19 @@ namespace ngvr
                     const std::string name(config::trim(cmd.substr(show.size())));
                     const bool queued = QueueMenuMessage(name.c_str(), 1);
                     REX::INFO("debug: showing the menu '{}'{}", name, queued ? "" : ": no message queue");
+                    continue;
+                }
+                // "ngvr.act EditorID": the player performs that action (Actor::PerformAction, as the game's handlers do, by the action's
+                // editor ID, such as ActionLeftAttack), and the player's blocking (Actor::GetBlocking, its graph variable) is logged about
+                // every 0.1 s for 3 s after. For telling the game's own block from what NGVR does to it, in [General] bHarnessOnly runs too.
+                if (constexpr std::string_view act = "ngvr.act "; cmd.starts_with(act)) {
+                    const std::string name(config::trim(cmd.substr(act.size())));
+                    auto* const action = RE::TESForm::GetFormByEditorID<RE::BGSAction>(RE::BSFixedString(name.c_str()));
+                    auto* const me = RE::PlayerCharacter::GetSingleton();
+                    const bool done = action && me && me->PerformAction(action, nullptr);
+                    REX::INFO("debug: act {}: {}; blocking {}", name, !action ? "no such action" : done ? "performed" : "refused", me && me->GetBlocking() ? 1 : 0);
+                    g_actWatchUntil = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+                    g_actWatchFrom = std::chrono::steady_clock::now();
                     continue;
                 }
                 // "ngvr.prid FormID": the console's prid on the nearest reference of that base form within 20 m, so the console lines
@@ -757,6 +772,16 @@ namespace ngvr
         const auto& s = GetSettings();
         auto* task = F4SE::GetTaskInterface();
         if (!task) return;
+        // ngvr.act's watch: the player's blocking, about every 0.1 s.
+        if (const auto now = std::chrono::steady_clock::now(); now < g_actWatchUntil) {
+            static std::chrono::steady_clock::time_point s_said{};
+            if (now - s_said >= std::chrono::milliseconds(100)) {
+                s_said = now;
+                auto* const me = RE::PlayerCharacter::GetSingleton();
+                REX::INFO("debug: act: {:.2f} s after, blocking {}, wants to block {}", std::chrono::duration<float>(now - g_actWatchFrom).count(), me && me->GetBlocking() ? 1 : 0,
+                    me && me->wantBlocking ? 1 : 0);
+            }
+        }
         if (g_loadedPending && std::chrono::duration<float>(std::chrono::steady_clock::now() - g_loadedTime).count() >= s.loadedDelaySeconds) {
             g_loadedPending = false;
             REX::INFO("debug: game loaded {} s ago; running [Debug] sLoadedCommands", s.loadedDelaySeconds);

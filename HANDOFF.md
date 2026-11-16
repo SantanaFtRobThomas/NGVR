@@ -1422,6 +1422,16 @@ written unconditionally).
   `wantBlocking` (ActorState 0C:04, now in the aim line) stayed 0 half a second into a 3 s hold, and `player.isblocking` said "doesn't
   want to block" in every run, on or off (blk4, blk5, blk7; the Switchblade, blk9, the same). So `bBlocks=0` is built and logged but
   not proven against a block.
+  **Why (2026-11-16, `[Melee] bLogBlock`, dev).** The game's block is a one-shot of about 0.72 s, not a held state. The press
+  performs ActionLeftAttack (00013004) through AttackBlockHandler's SecondaryAttack step (2234892, its press step 2234843 +0xAB), and
+  the player's `Actor::GetBlocking` (its graph's IsBlocking) reads 1 from 0.25 to 0.51 s. Then the graph sends `blockEnd`,
+  `blockStop`, `weaponDraw`, `attackStop` and `initiateStart` together at 0.72 s, `GetBlocking` reads 0 for the rest of the hold,
+  and ActionLeftRelease at the button's release is refused. The same with the knife, the Machete, the baseball bat and bare fists
+  (bks9 to bks12), with every subsystem but VR and Input off (bkb6, bkb7), and in the flat game, `bHarnessOnly=1`, with no input at
+  all: `ngvr.act ActionLeftAttack` (bkf1, bkf2). `wantBlocking` is set only when ActionLeftAttack's event is `blockStart` and
+  cleared by ActionLeftRelease's `blockStop` (`re/text.asm` 0x140cecc82 to 0x140cecd98), and the player's graph never sends
+  `blockStart`. Held past `fInitialPowerAttackDelay:Controls` (0.3 s) the hold asks for ActionLeftPowerAttack, which is refused.
+  `ngvr.act EditorID` (Debug.cpp) performs an action on the player and logs `GetBlocking` for 3 s.
 - **The weapons bench crash at 12:44.** `Fallout4.exe+217F315` in `DoBuildGeomArray::Recurse`, RDI the NiNode "WeaponMagazine" of
   the bench's own 3D ("Interface3D Root Offscreen", Inventory3DManager), after a laser click on "Automatic Institute Rifle". NGVR's
   reload code works on the held weapon's 3D only (`Hands.cpp`'s `held`, the first-person `Weapon` node's child), not the bench's

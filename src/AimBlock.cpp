@@ -1,8 +1,10 @@
 #include "AimBlock.h"
 #include "AimBlockLogic.h"
+#include "CallSite.h"
 #include "EquippedWeapon.h"
 #include "Config.h"
 
+#include <chrono>
 #include <string_view>
 
 // The game's aim is its SecondaryAttack user event (ControlMap: right mouse button, the pad's left trigger), handled by
@@ -21,6 +23,69 @@ namespace ngvr::aimblock
     namespace
     {
         REL::THookVFT<void(RE::AttackBlockHandler*, const RE::ButtonEvent*)>* g_hook = nullptr;
+
+        // [Melee] bLogBlock: the action AttackBlockHandler's SecondaryAttack step (2234892) asks the player to perform as the button goes down
+        // (its press step, 2234843, +0xAB: default object 0x21) and up (+0x208: 0x23), through the player's action call (2234796: the
+        // singleton, a default object's index, 2), and the answer.
+        // The index is into the game's default objects (4796209, a form each from +0x20), the action's form (re/text.asm 0x140308100).
+        using PerformAction_t = bool(void*, std::uint32_t, std::uint32_t);
+        REL::THook<PerformAction_t>* g_actHook[3]{};
+        int g_actLogged = 0;
+
+        bool LoggedAction(int a_which, void* a_this, std::uint32_t a_index, std::uint32_t a_how)
+        {
+            const bool ok = (*g_actHook[a_which])(a_this, a_index, a_how);
+            if (g_actLogged < 40) {
+                ++g_actLogged;
+                auto* const objects = reinterpret_cast<RE::TESForm* const*>(REL::ID{ 4796209 }.address() + 0x20);
+                RE::TESForm* const form = a_index < 0x400 ? objects[a_index] : nullptr;
+                auto* const player = RE::PlayerCharacter::GetSingleton();
+                REX::INFO("aim: bLogBlock: the {} asks for default object {:#x} ({} {:08X}), mode {}: {}; the player wants to block {}", a_which == 2 ? "hold" : a_which ? "release" : "press",
+                    a_index, form ? form->GetFormEditorID() : "none", form ? form->GetFormID() : 0, a_how, ok ? "performed" : "refused", player && player->wantBlocking ? 1 : 0);
+            }
+            return ok;
+        }
+        // [Melee] bLogBlock: the player's animation graph events (its BSTEventSink<BSAnimationGraphEvent> at +0x38, slot 1, ProcessEvent),
+        // logged for 4 s from each SecondaryAttack press: which event the block's action brought, and which ended it. The game sets
+        // wantBlocking only for ActionLeftAttack's "blockStart" and clears it for ActionLeftRelease's "blockStop" (re/text.asm 0x140cecc82 to
+        // 0x140cecd98, the strings at 0x14256a3b0 and 0x14256a3c0).
+        using GraphEvent_t = std::uint32_t(void*, const RE::BSAnimationGraphEvent&, void*);
+        GraphEvent_t* g_graphEventOld = nullptr;
+        std::chrono::steady_clock::time_point g_graphLogUntil{}, g_graphLogFrom{};
+        int g_graphLogged = 0;
+
+        std::uint32_t HookedGraphEvent(void* a_this, const RE::BSAnimationGraphEvent& a_event, void* a_source)
+        {
+            const auto now = std::chrono::steady_clock::now();
+            if (now < g_graphLogUntil && g_graphLogged < 60) {
+                ++g_graphLogged;
+                auto* const player = RE::PlayerCharacter::GetSingleton();
+                REX::INFO("aim: bLogBlock: {:.2f} s after the press, the player's graph event '{}' ('{}'); the graph's blocking {}, wants to block {}",
+                    std::chrono::duration<float>(now - g_graphLogFrom).count(), a_event.tag.c_str(), a_event.payload.c_str(), player && player->GetBlocking() ? 1 : 0,
+                    player && player->wantBlocking ? 1 : 0);
+            }
+            return g_graphEventOld(a_this, a_event, a_source);
+        }
+
+        // Once, at the first press: the player exists by then. Its vtable for that base is read off the object.
+        void HookGraphEvents(RE::PlayerCharacter* a_player)
+        {
+            static bool s_tried = false;
+            if (s_tried || !a_player) return;
+            s_tried = true;
+            auto** const vtable = *reinterpret_cast<void***>(reinterpret_cast<std::uintptr_t>(a_player) + 0x38);
+            std::uint32_t old = 0;
+            if (!REX::W32::VirtualProtect(&vtable[1], sizeof(void*), 0x04, &old)) { REX::WARN("aim: bLogBlock: couldn't hook the player's graph events"); return; }
+            g_graphEventOld = reinterpret_cast<GraphEvent_t*>(vtable[1]);
+            vtable[1] = reinterpret_cast<void*>(&HookedGraphEvent);
+            REX::W32::VirtualProtect(&vtable[1], sizeof(void*), old, &old);
+            REX::INFO("aim: bLogBlock: the player's graph events hooked (vtable {:#x})", reinterpret_cast<std::uintptr_t>(vtable) - REX::FModule::GetExecutingModule().GetBaseAddress());
+        }
+
+        bool ActionPress(void* a_this, std::uint32_t a_index, std::uint32_t a_how) { return LoggedAction(0, a_this, a_index, a_how); }
+        bool ActionRelease(void* a_this, std::uint32_t a_index, std::uint32_t a_how) { return LoggedAction(1, a_this, a_index, a_how); }
+        // And the hold's (2234895 +0x89): held past fInitialPowerAttackDelay:Controls (0.3 s) it asks for a power attack.
+        bool ActionHold(void* a_this, std::uint32_t a_index, std::uint32_t a_how) { return LoggedAction(2, a_this, a_index, a_how); }
         Gate g_gate;
         int  g_logged = 0;
 
@@ -40,6 +105,12 @@ namespace ngvr::aimblock
                 const bool gun = GunDrawn(player);
                 // [Melee] bBlocks=0: with fists or a melee weapon out the event is the block, kept from the game as a gun's aim is.
                 const auto& set = GetSettings();
+                if (set.meleeLogBlock && fresh) {
+                    HookGraphEvents(player);
+                    g_actLogged = g_graphLogged = 0;   // the caps are each press's
+                    g_graphLogFrom = std::chrono::steady_clock::now();
+                    g_graphLogUntil = g_graphLogFrom + std::chrono::seconds(4);
+                }
                 const bool drawn = player && player->GetWeaponMagicDrawn();
                 const bool swallow = Swallow(g_gate, down, fresh, gun ? set.blockAim : drawn && !set.meleeBlocks, true);
                 // What the game makes of the hold half a second in: its gun state (6 sighted, 8 firing sighted) is the proof either way.
@@ -48,10 +119,22 @@ namespace ngvr::aimblock
                 if (down && a_event->heldDownSecs >= 0.5f && !s_loggedThisHold && g_logged < 8 && player) {
                     s_loggedThisHold = true;
                     ++g_logged;
-                    // With fists or a melee weapon the game's wantBlocking (ActorState 0C:04, what the console's isblocking reports) is the proof.
+                    // With fists or a melee weapon wantBlocking (ActorState 0C:04) is the console's "wants to block"; whether the player is
+                    // blocking is Actor::GetBlocking, the graph's IsBlocking, which [Melee] bLogBlock logs through the hold. The game's block
+                    // is a one-shot of about 0.72 s whatever is held (bks9 to bks12, and flat, bkf1): wantBlocking only follows a
+                    // "blockStart" event, which the player's graph never sends.
                     REX::INFO("aim: SecondaryAttack held {:.2f} s, a gun {}, {}; the player's gun state {}, wants to block {}", a_event->heldDownSecs,
                         gun ? "drawn" : drawn ? "not drawn, fists or a melee weapon out" : "not drawn", swallow ? "kept from the game" : "passed to the game",
                         static_cast<int>(player->gunState), player->wantBlocking ? 1 : 0);
+                }
+                // [Melee] bLogBlock: the player's animation graph's blocking (Actor::GetBlocking, its graph variable) through the hold.
+                static float s_blockSaidAt = -1;
+                if (fresh) s_blockSaidAt = -1;
+                if (set.meleeLogBlock && player && down && a_event->heldDownSecs - s_blockSaidAt >= 0.25f && g_actLogged < 40) {
+                    s_blockSaidAt = a_event->heldDownSecs;
+                    ++g_actLogged;
+                    REX::INFO("aim: bLogBlock: held {:.2f} s, the graph's blocking {}, wants to block {}", a_event->heldDownSecs, player->GetBlocking() ? 1 : 0,
+                        player->wantBlocking ? 1 : 0);
                 }
                 if (swallow) return;
             }
@@ -66,6 +149,20 @@ namespace ngvr::aimblock
         g_hook = &hook;
         hook.Init();
         const bool ok = hook.Enable();
+        if (GetSettings().meleeLogBlock) {
+            static REL::THook<PerformAction_t> press{ "the aim press's action", REL::ID{ 2234843 }, 0xAB, &ActionPress };
+            static REL::THook<PerformAction_t> release{ "the aim release's action", REL::ID{ 2234892 }, 0x208, &ActionRelease };
+            g_actHook[0] = &press;
+            static REL::THook<PerformAction_t> hold{ "the aim hold's action", REL::ID{ 2234895 }, 0x89, &ActionHold };
+            g_actHook[1] = &release;
+            g_actHook[2] = &hold;
+            for (auto* h : { &press, &release, &hold }) {
+                const bool where = h == &press ? callsite::CallsTo(2234843, 0xAB, 2234796) : h == &release ? callsite::CallsTo(2234892, 0x208, 2234796) :
+                    callsite::CallsTo(2234895, 0x89, 2234796);
+                REX::INFO("aim: bLogBlock: {} {}", h == &press ? "the press's action call" : h == &release ? "the release's action call" : "the hold's action call",
+                    !where ? "isn't where expected; not hooked" : h->Init() && h->Enable() ? "hooked" : "not hooked");
+            }
+        }
         REX::INFO("aim: AttackBlockHandler::OnButtonEvent vtable hook {} (bBlockAim={}, [Melee] bBlocks={})", ok ? "installed" : "FAILED", GetSettings().blockAim ? 1 : 0,
             GetSettings().meleeBlocks ? 1 : 0);
     }

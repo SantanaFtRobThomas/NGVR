@@ -150,6 +150,7 @@ namespace ngvr::config
         "Melee.iRayLayer",
         "Melee.fSoftBodyCatchUp",
         "Melee.fSoftBodySizeWithin",
+        "Melee.bLogBlock",
         "HandHud.bLog",
         "HandHud.bSkipStageCovers",
         "HandHud.bFillHealthBar",

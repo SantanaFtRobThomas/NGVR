@@ -331,6 +331,7 @@ namespace ngvr
             s.meleeBash = r.getBool("Melee", "bBashSwings", s.meleeBash);
             s.meleeGunGripBash = r.getBool("Melee", "bGunGripBash", s.meleeGunGripBash);
             s.meleeBlocks = r.getBool("Melee", "bBlocks", s.meleeBlocks);
+            s.meleeLogBlock = r.getBool("Melee", "bLogBlock", s.meleeLogBlock);
             s.meleeFists = r.getBool("Melee", "bFists", s.meleeFists);
             s.meleeGunBash = r.getBool("Melee", "bGunBash", s.meleeGunBash);
             s.meleeRayLayer = std::clamp(r.getInt("Melee", "iRayLayer", s.meleeRayLayer), 0, 63);

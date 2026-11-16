@@ -234,6 +234,7 @@ namespace ngvr
         bool        meleeTrigger = false;         // the attack button still swings a melee weapon in the game
         bool        meleeGunGripBash = true;      // [Melee] bGunGripBash: with a gun out, the bash button still bashes in the game
         bool        meleeBash = true;             // [Melee] bBashSwings: the bash button still bashes, and punches, in the game
+        bool        meleeLogBlock = false;        // [Melee] bLogBlock: log the action the game's aim and block step asks for, and its answer
         bool        meleeBlocks = true;           // [Melee] bBlocks: the aim button still blocks in the game with fists or a melee weapon out
         bool        meleeFists = true;            // bare hands strike
         bool        meleeGunBash = true;          // and a gun, swung
