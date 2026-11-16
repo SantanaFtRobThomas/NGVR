@@ -54,19 +54,24 @@ namespace ngvr::vats
 
     // [VATS] bGunPart: the part the gun points at, of a target's parts at a_parts (their nodes' places): the one the line from a_from
     // along the unit a_along passes nearest in angle; -1 if none is ahead of a_from. A part with no place is skipped (a_have false).
-    inline int PickPart(const math::Vec3& a_from, const math::Vec3& a_along, const std::vector<math::Vec3>& a_parts, const std::vector<bool>& a_have)
+    // [VATS] fGunPartKeepDegrees: a_current, the part selected now, stays the pick unless another is nearer the line by more than
+    // a_keepDegrees.
+    inline int PickPart(const math::Vec3& a_from, const math::Vec3& a_along, const std::vector<math::Vec3>& a_parts, const std::vector<bool>& a_have,
+        int a_current = -1, float a_keepDegrees = 0)
     {
         int best = -1;
-        float bestOff = 0;
+        float bestOff = 0, currentOff = -1;
         for (int i = 0; i < static_cast<int>(a_parts.size()); ++i) {
             if (i < static_cast<int>(a_have.size()) && !a_have[i]) continue;
             const float off = DegreesOff(a_from, a_along, Candidate{ a_parts[i], 0 });
             if (off >= 1e8f) continue;
+            if (i == a_current) currentOff = off;
             if (best < 0 || off < bestOff) {
                 best = i;
                 bestOff = off;
             }
         }
+        if (best >= 0 && best != a_current && currentOff >= 0 && a_keepDegrees > 0 && bestOff + a_keepDegrees >= currentOff) return a_current;
         return best;
     }
 

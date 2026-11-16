@@ -88,6 +88,13 @@ int main()
         CHECK(PickPart(from, { 0, -1, 0 }, parts, { true, true, true, true }) == 3);   // only the one behind is ahead now
         CHECK(PickPart(from, ahead, { { 0, -300, 0 } }, { true }) == -1);   // all behind
         CHECK(PickPart(from, ahead, {}, {}) == -1);
+        // fGunPartKeepDegrees: aimed 5.7 degrees up, the head (5.6 off) is a little nearer than the torso (5.7 off).
+        const ngvr::math::Vec3 between = ngvr::math::Normalized({ 0, 0.995f, 0.1f });
+        CHECK(PickPart(from, between, parts, { true, true, true, true }) == 0);
+        CHECK(PickPart(from, between, parts, { true, true, true, true }, 1, 3) == 1);   // the torso kept: the head isn't 3 degrees nearer
+        CHECK(PickPart(from, between, parts, { true, true, true, true }, 1, 0) == 0);   // no margin: the head
+        CHECK(PickPart(from, { 0, 0.98f, 0.2f }, parts, { true, true, true, true }, 1, 3) == 0);   // straight at the head: it wins anyway
+        CHECK(PickPart(from, between, parts, { true, false, true, true }, 1, 3) == 0);  // the kept part has no node: the nearest
     }
     std::printf("VatsTests ok\n");
     return 0;

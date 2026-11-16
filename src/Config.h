@@ -457,6 +457,7 @@ namespace ngvr
         float       vatsGunPickEvery = 0.1f;      // [VATS] fGunPickEverySeconds: how often it looks (FO4VR's fVATSTargetUpdateSec 0.1)
         bool        vatsGunPart = false;          // [VATS] bGunPart: with bGunPick, the selected target's part is the one the gun points at
         float       vatsGunPartDelay = 0.1f;      // [VATS] fGunPartChangeSeconds: on another part this long to change
+        float       vatsGunPartKeep = 0.0f;       // [VATS] fGunPartKeepDegrees: another part must be this much nearer the gun's line to take over
         float       vatsGunPickDelay = 0.25f;     // [VATS] fGunPickChangeSeconds: on another this long to change (FO4VR's fVATSTargetChangeDelay 0.25)
         bool        vatsLeaveView = false;        // [VATS] bLeaveView: VATS's own camera doesn't turn or zoom the view toward the target
         bool        vatsPartsOnOverlay = false;   // [VATS] bPartsOnOverlay: VATS's part boxes projected so the overlay shows them over their parts

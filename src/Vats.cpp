@@ -329,8 +329,8 @@ namespace ngvr::vats
                 muzzle = g_pickMuzzle;
                 along = g_pickAlong;
             }
-            const int best = PickPart(muzzle, along, at, have);
             const int current = static_cast<int>(read32(0x1234));
+            const int best = PickPart(muzzle, along, at, have, current >= 0 && current < static_cast<int>(count) ? current : -1, s.vatsGunPartKeep);
             const int pick = Settle(s_hold, best, current >= 0 && current < static_cast<int>(count) ? current : -1, a_dt, s.vatsGunPartDelay);
             const auto now = std::chrono::steady_clock::now();
             if (pick >= 0) {
