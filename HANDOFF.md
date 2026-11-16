@@ -1451,7 +1451,9 @@ written unconditionally).
   counting the player as blocking while it lands) is untested. Checked beside it: left-handed with the mirrored pose
   raises and blocks (bkl1); a grenade equipped beside the knife doesn't stop it (bkn1); bullets don't reach the block step's cone test
   and every shot did damage with blocking forced (bkp1 against bkp2), so the guard isn't a shield against guns; walking 3 s covered
-  1004 units with blocking forced and 1006 without (bkw3, bkw4). `ngvr.blockfor S`, `ngvr.hpwatch S` and `bLogBlock` (the pose twice
+  1004 units with blocking forced and 1006 without (bkw3, bkw4). The guard breaks on an unblocked melee hit that does damage, from HitData's
+  setup in Melee.cpp, not on any drop in health: `player.damageav health 5` twice left it raised (bkh2) and the raider's blows still
+  broke it (bkh1). `ngvr.blockfor S`, `ngvr.hpwatch S` and `bLogBlock` (the pose twice
   a second) are the tools.
 - **The weapons bench crash at 12:44.** `Fallout4.exe+217F315` in `DoBuildGeomArray::Recurse`, RDI the NiNode "WeaponMagazine" of
   the bench's own 3D ("Interface3D Root Offscreen", Inventory3DManager), after a laser click on "Automatic Institute Rifle". NGVR's
