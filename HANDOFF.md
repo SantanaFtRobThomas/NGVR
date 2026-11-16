@@ -2562,7 +2562,11 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
     (`TubeRing`, ScopeLogic.h). Run offline over all 65 scope models in `Fallout4 - Meshes.ba2`, the C++ on each model's points:
     only Plasma `Scope.nif`/`Scope_1.nif` and `GaussRifleScope_1.nif` change. `psr26` (1) fills the eyepiece ring where `psr10`
     shows the lens; `psr27` (0) as `psr16`. In the game the Gauss rifle's Medium Scope (0D1EB0 with 1C34A2) gathers 1091 points,
-    not that model's 1571, and keeps the box (`gsr0`, `gsr1`).
+    not that model's 1571, and keeps the box (`gsr0`, `gsr1`). Nine more scoped guns with their Short scope and `bFitTube=1`, in the
+    game (`batch-546`): the Alien Blaster (`ab0`, its `Scope01_1` at the 12-way threshold offline), the hunting rifle, laser rifle,
+    railway rifle, .44, assault rifle, Institute laser, laser musket and pipe gun (`fts1` to `fts8`) all keep the box; no
+    "bFitTube)" line. At the plasma F10's pose the eye was off their eyepieces, so their pictures weren't drawn and the stills don't
+    judge the box's place; the Alien Blaster's 0.76 radius looks small for its glass in `ab1` (`bRender 0`), inferred.
   The earlier "scope inside the scope, left eye only" (23:19:28) fits the first fault, and the 2026-11-15 "gun and hands gone, the
   scope's picture floating where the eyepiece was" (F10 115213, below) the second: both inferred, not reproduced with those guns.
   That report also had the first person's root culled in a pause trace, which neither fault explains.
@@ -2572,9 +2576,11 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
 - `testrun.sh` puts the repo's NGVR.ini over the installed one on exit: a bare call in a batch (`batch-510`'s `lkr1`) left the
   user's INI replaced and `wr.sh` refused the next runs. Every call goes through `wr.sh`.
 - The chemistry station's glass (item 24, the user's F10 of 22:50:24, `batch-538`): with `bBorrowRightEye` and the forward stage
-  borrowed (`glw1`, as the user played) the right eye drew the rack's see-through bottles about 6 pixels off, moved with the floor
-  behind them (glass writes no depth); 195 pixels of the bottles' box differ from the right eye drawn whole (`glw0`). With
-  `bBorrowBeforeForward=1` (`glw2`) 15 do. No new code: that setting is item 26's, already in the user's INI.
+  borrowed (`glw1`, as the user played) the right eye drew the rack's see-through bottles out of place: horizontal edge peaks over
+  rows 470 to 515 of the 900 px still at 394 and 467 in the right eye drawn whole (`glw0`) and at 418 and 474 in `glw1`, the opaque
+  posts at 381, 526 and 556 in both; 195 pixels of the bottles' box differ from `glw0` (6% fuzz). With `bBorrowBeforeForward=1`
+  (`glw2`) the peaks are `glw0`'s and 15 pixels differ. Why they moved (glass writes no depth, so the borrowing reprojects it with the
+  floor behind) is inferred. No new code: that setting is item 26's, already in the user's INI.
 - The molotov (item 16, the F10 of 23:21:49, `batch-541`): the user INI's `sHoldModels` 0,-2,-13,0,0,0 holds it neck down (`mol0`);
   0,-2,13,180,0,0, end for end about its middle, neck up (`mol1`). Its rag is 10.9 units from its middle, past `fPinReachCm`, so the
   other hand's grab there missed. `[Throw] sPinAt` (a place on the model, `MolotovCocktail.nif|0,0,24`, empty in the repo) measures
@@ -2585,6 +2591,10 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
   second apart, `kfo1` with `bStab` 0 (under 0.4% of pixels differ), `kfo2` with `bRaiseToBlock` 0; no "block: raised" in the user's
   log or `kfo0`. Their heading went 125.9 to 130.7 with the head's room yaw near 0, so they were turning with the stick
   (`bSmoothTurn` 1): `kft0`, the stick at 0.4 for 2 s with stills 0.1 s apart, the knife steady in the hand (`batch-539`, `batch-543`).
+  `kfr0` (`batch-547`): the 23:24:57.983 pose rolled -180 to 180 and yawed 0 to 90 in 10-degree steps 0.1 s apart, then the two
+  most-turned F10s (23:25:04 roll -162.5, 23:25:07 roll -151), a still every 0.1 s: the knife turns a step a still and stays in the
+  hand; -180 and +180 draw the same. Its flipbook tree lines alternate between the animation pose and NGVR's, as always
+  (the log reads the tree before NGVR poses it some frames: not a jump). The user's log has knife blows on raider FE009964 at 23:24:45 and 23:25:00 to :05 around the F10s.
 - The frag grenade (old 13, "No", F10 23:21:00): `frg1` (0EEBED; `frg0` took the frag mine 0E56C2 by mistake) at the user's pose,
   their `sHold` 0,-2,0,-90,180,0: the grenade by the thumb side of the open fingers, not in them, the fingers not round it. Not tuned.
 
