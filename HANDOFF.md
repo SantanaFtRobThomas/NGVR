@@ -2361,6 +2361,11 @@ on", its failure branches not run), and Quick's favourites count bounded like it
   in the log; not felt.
 - Throw: `OnLoadStarting` at PreLoadGame puts a throwable in hand back and resets the state under a lock Update also takes
   (a14599e). `mrg6` (`batch-426.sh`): a frag held, saved, loaded: "put back (a game's loading)", then taken again on the loaded game.
+- Throw's and Reload's tree changes from the camera's update, which overlapped the world render in 23 of 7800 renders (`mrg6`; the
+  most, 13, in the window the frag was taken): `[Camera] bTreeEditsBetweenRenders` (bf19668, repo off) skips Throw, Grab and Reload's
+  step for a frame while a world render is under way, and a render waits up to 5 ms for one already running (`TreeGuard.h`). `teb1`
+  (on): overlaps 1, 7, 12 in its windows, edits held off 1, 7, 13, the render never waited; the throw as `teb0` (off). `teb2` (on):
+  Reload's measure as `mrg3`.
 - Workshop: `[Workshop] bStepsAsTasks` (49fdef8, off) runs the stick's steps and the nudge as F4SE tasks. `wsg0`/`wsg1` and `mrg4`:
   the same turn (-45.1, -44.8) and push (369 to 470, 469) either way, on the task threads when on.
 - RenderTargets: `DropUiDepth` releases the UI's own depth copy when the main depth target is made again (f2c7670). Not run: nothing
@@ -2377,7 +2382,18 @@ on", its failure branches not run), and Quick's favourites count bounded like it
 The merged build against earlier runs (`batch-425.sh`, `batch-427.sh`), measured: `mrg1` the throw as `tps2` (taken, pin, thrown,
 count 5 to 4; 9.4 m/s against 8.5, the fake hand's sampling); `mrg2` the crate taken and held as `push1`; `mrg3` the magazine as `rhm4`;
 `mrg5` the no-scope roll as `agc4` to `agc7`; `mrg7` (attach at the load, move and equip by timed commands at 4 and 4.5 s) the Long
-Scope at 10x, its picture with its own AO history. Shaders ready in all; every hook installed; no warnings but Streamline's.
+Scope at 10x, its picture with its own AO history. In each of `mrg1` to `mrg7` and `rcq1`: shaders ready from all three, the launch,
+melee, markers and particles hooks installed, no warnings but Streamline's and Markers' old frustum line at `mrg6`'s load (in 326
+earlier runs). The paths those didn't take (`batch-431.sh`, `batch-432.sh`): `qmg1` against `qfw4`, the Pip-Boy panel by the laser,
+its favourites cross, the quick menu's favourites wheel using Right 1's 10mm (further than `qfw4`, whose favcross failed then);
+`tmh1y` against `tmh1z`, the terminal's laser lines and press the same to the third decimal; `mcm11` against `mcm10`, the MCM tab's
+XDI page read the same (nothing clicked); `stb10` against `stb7`, a stab with the five call hooks' lines (the blow, HitData, the
+nearest node, the limb finder's pick and limb), the blow at 76 against 89 above the feet: `tc2.sh` stands the player differently.
+`stb8` and `stb9` never equipped the knife (stb7 had `sLaterCommands=player.equipitem 913CA`), so no stab: the harness, not the code.
+
+In the user's INI since 2026-11-16: `bViewRecoilEquipped=1`, `fRecoil{Rifle,Shotgun,Heavy}OneHand=3`, `[Workshop] bStepsAsTasks=1`,
+`[Camera] bTreeEditsBetweenRenders=1`. A step queued as a task that runs after workshop mode has ended does nothing: StepStick,
+StepMove and UpdateNudge each check the mode and what's held as they run (read in the code, not run).
 
 Still open:
 
@@ -4481,6 +4497,17 @@ kick would throw it. An SMG burst holds heading 44.7, against 45.5 with `bViewRe
 `fRecoilReturnSeconds`. A pulse goes to the controller: `Headset::Haptic`, `fHapticSeconds`, `fHapticStrength`. Haptics have never been felt, since the controllers were faked.
 
 **Each gun's own aim model (`[Hands] bViewRecoilEquipped`, 559f195, repo off, on in the user's INI).** With `bViewRecoil=0`, zeroing the forms at load meant a modded gun's runtime aim model, copied from the form at equip, was zero too, so `bRecoilByWeapon` gave every modded gun the reference. With this key the forms are left alone; at a gun's first shot `EquippedKick` reads its equipped copy (`EquippedWeaponData`+0x20), keeps the average of its max and min, and zeroes the copy, so the view stays still. `rke1` (off) 1.50 from the reference; `rke2` (on) 1.25 from the copy, the pitch flat at -2.200; `rke3` (`bViewRecoil=1`) the pitch -2.2 to -11.45. `rcq1`, the user's INI: the Hunting Rifle's copy 5.20 degrees, its strength clamped to 3.
+
+Each gun's own kick on the user's INI (`batch-428.sh`, `batch-430.sh`; one hand 3 for rifles, shotguns and heavy guns, 1 for pistols; a laser 0.3 in any hold; strength = the copy's degrees / 1.5, clamped 0.25 to 3). Measured in the log, not felt:
+
+| Run | Gun | Its copy's kick | Strength | One hand | Two hands |
+|---|---|---|---|---|---|
+| `rcq1` | Hunting Rifle | 5.20 | 3.00 (clamped) | up 36.00, back 9.00 | up 12.00, back 3.00 |
+| `rcq2` | 10mm | 1.25 | 0.83 | up 3.33 (pistol 1) | not run |
+| `rcq3` | Combat Shotgun | 3.60 | 2.40 | up 28.80, back 7.20 | up 9.60, back 2.40 |
+| `rcq4` | Laser Gun | 0.81 | 0.54 | up 0.65 (laser 0.3) | up 0.65 |
+| `rcq5` | Minigun, 41 shots held | 0.15 | 0.25 (clamped) | up 3.00 a shot, at most 7.93 together | not run |
+
 
 **Recoil for the kind of gun and the hold (`[Hands] bRecoilProfiles`, `fRecoil<Family>OneHand`, `fRecoil<Family>TwoHands`, `fRecoilLaser`, `fRecoilPowerArmor`; 2026-11-09; repo off).** The user asked for ROCK's recoil profiles. ROCK's idea (`weapon/recoil/RecoilProfiles.h`, GPL-3.0-only), none of its code. ROCK's percentages scale FO4VR's own recoil, which NGVR doesn't have, so its numbers don't carry over; NGVR's are multipliers of its own kick, 1 being the kick as it was. `GunFired` sorts the gun (`RecoilLogic.h`, tested) and stores a scale (`g_kickScale`). `Update` multiplies the kick by it where it's drawn (`KickOf(s_kick * kickScale)`), so the kick's ceiling of 3 and how it dies away are as they were, and a scale of 1 changes nothing (`rcp2`). The pulse doesn't change with it.
 
