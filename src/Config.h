@@ -489,6 +489,7 @@ namespace ngvr
         std::string throwPinAt;                   // [Throw] sPinAt: model|x,y,z;...: where on its own model the off hand takes the pin; empty, its middle
         bool        throwHideWeapon = true;       // [Throw] bHideWeapon: the gun hidden while the throwable's in the hand
         bool        throwFingersClose = true;     // [Throw] bFingersClose: the hand's fingers closed on the throwable it holds
+        bool        throwFingersFitModel = true;  // [Throw] bFingersFitModel: they close on its own shapes' box, turned as it's held, not on its sphere
         bool        throwSetVelocity = true;      // [Throw] bSetVelocity: it leaves at the swing's speed, not the game's throw
         bool        throwKeepSpeed = true;        // [Throw] bKeepSpeed: no air drag on it till it first hits something
         bool        throwHaptics = true;          // [Throw] bHaptics

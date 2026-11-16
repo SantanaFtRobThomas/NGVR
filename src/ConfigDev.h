@@ -147,6 +147,7 @@ namespace ngvr::config
         "VATS.fGunPickRadius",
         "VATS.fGunPickEverySeconds",
         "Throw.bLog",
+        "Throw.bFingersFitModel",
         "Grab.bLog",
         "Grab.iLogEveryFrames",
         "Grab.fPlayerSpeedSeconds",

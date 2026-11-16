@@ -102,6 +102,9 @@ namespace ngvr::throwing
             int     side = -1;
             m::Vec3 local;
             float   radius = 0;
+            bool          fitted = false;   // [Throw] bFingersFitModel: lo to hi, its own shapes' box in its frame, put on the bone by hold
+            hands::Xform  hold;
+            m::Vec3       lo, hi;
         };
         std::mutex g_heldBoxMutex;
         HeldBox    g_heldBox;
@@ -210,6 +213,30 @@ namespace ngvr::throwing
                 for (auto& child : node->children)
                     if (auto* const found = FirstShape(child.get(), a_depth + 1)) return found;
             return nullptr;
+        }
+        hands::Xform ChainTo(const RE::NiAVObject* a_node, const RE::NiAVObject* a_stop)
+        {
+            hands::Xform chain;
+            for (const RE::NiAVObject* n = a_node; n && n != a_stop; n = n->parent) chain = hands::Compose(hands::ToXform(n->local), chain);
+            return chain;
+        }
+        // [Throw] bFingersFitModel: the box round the points of every shape under a_object, on a_top's frame, a_top's own place left out (the
+        // hold replaces it). Shapes whose points aren't on the CPU, or are skinned, are counted in a_unread.
+        void ModelBox(RE::NiAVObject* a_object, const RE::NiAVObject* a_top, shape::Box& a_box, int& a_unread, int a_depth = 0)
+        {
+            if (!a_object || a_depth > 8) return;
+            if (auto* const tri = a_object->IsTriShape()) {
+                auto* const rd = tri->skinInstance ? nullptr : static_cast<RE::BSGraphics::TriShape*>(tri->rendererData);
+                auto* const vb = rd ? rd->vertexBuffer : nullptr;
+                if (!vb || !vb->data || vb->invalidCpuData) { ++a_unread; return; }
+                const hands::Xform to = ChainTo(tri, a_top);
+                if (shape::EachPosition(static_cast<const std::uint8_t*>(vb->data), vb->dataSize, tri->numVertices, shape::LayoutOf(tri->vertexDesc.desc),
+                        [&](const m::Vec3& a_p) { a_box.Add(hands::Apply(to, a_p)); }) == 0)
+                    ++a_unread;
+                return;
+            }
+            if (auto* const node = a_object->IsNode())
+                for (auto& child : node->children) ModelBox(child.get(), a_top, a_box, a_unread, a_depth + 1);
         }
         struct Mesh
         {
@@ -498,9 +525,22 @@ namespace ngvr::throwing
             // own turn dropped (the molotov's root turns it 90 degrees: its middle came 14 units off the drawn bottle, tsm3).
             const m::Vec3 inModel = hands::Apply(hands::Inverse(hands::ToXform(loaded->world)), m::Vec3{ bound.center.x, bound.center.y, bound.center.z });
             const m::Vec3 middle = boundOk ? hands::Apply(x, inModel) : x.t;
+            // [Throw] bFingersFitModel: its own shapes' box, for the fingers, turned as it's held; the sphere's cube was 8 units across the frag
+            // grenade's 4.2 to 5.5 and the fingers stopped nearly open (frg2: 0.21 0.17 0.17 0.08).
+            shape::Box modelBox;
+            int unread = 0;
+            if (s.throwFingersFitModel) ModelBox(copy, copy, modelBox, unread);
+            const bool fitted = s.throwFingersFitModel && !modelBox.Empty() && unread == 0;
             {
                 std::scoped_lock lock(g_heldBoxMutex);
-                g_heldBox = { a_side, middle, radius };
+                g_heldBox = { a_side, middle, radius, fitted, x, modelBox.lo, modelBox.hi };
+            }
+            if (s.throwFingersFitModel && s.throwLog) {
+                if (fitted)
+                    REX::INFO("throw: the fingers close on its own shapes' box, ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f}) in its frame, {} points ([Throw] bFingersFitModel)",
+                        modelBox.lo.x, modelBox.lo.y, modelBox.lo.z, modelBox.hi.x, modelBox.hi.y, modelBox.hi.z, modelBox.points);
+                else
+                    REX::INFO("throw: {} of its shapes' points couldn't be read, so the fingers close on its sphere ([Throw] bFingersFitModel)", unread);
             }
             g_heldLocal = middle;
             // The pin's place, from the model's own frame as the hold puts it on the bone: the molotov's rag, at its neck, is 16 cm from
@@ -804,6 +844,14 @@ namespace ngvr::throwing
         if (a_side != held.side) return false;
         hands::Xform hand;
         const float scale = hands::WorldHand(a_side, hand) && hand.s > 1e-4f ? hand.s : 1.0f;
+        if (held.fitted) {   // [Throw] bFingersFitModel: its own box, put on the bone by its hold
+            a_box = held.hold;
+            a_box.t = m::Scale(held.hold.t, scale);
+            a_box.s = held.hold.s * scale;
+            a_min = held.lo;
+            a_max = held.hi;
+            return true;
+        }
         a_box = {};
         a_box.t = m::Scale(held.local, scale);
         a_box.s = scale;
