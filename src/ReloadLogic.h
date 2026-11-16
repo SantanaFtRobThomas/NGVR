@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -438,6 +439,8 @@ struct Fall {
     float age = 0;
     float out = 0, speed = 0;    // in the well: how far it is from seated, and how fast it's going out
     math::Vec3 at, velocity;     // free
+    bool landed = false;         // [Reload] bDropLands: on the floor under it, settling over landedAge
+    float landedAge = 0;
 };
 // Out of the well from a_out along its line at a_speed (units a second); at 0, free where it sits.
 inline Fall EjectFall(float a_out, float a_speed) {
@@ -473,6 +476,27 @@ inline bool StepFall(Fall& f, float dt, const math::Vec3& a_seated, const math::
     f.at = math::Add(f.at, math::Scale(f.velocity, dt));
     if (f.at.z < floorZ) { f.at.z = floorZ; f.velocity = {}; }
     return left;
+}
+
+// [Reload] bDropLands: a dropped magazine on what's under it, lying on its flattest side. a_lo and a_hi: its box in its own axes, about its
+// origin. LyingTurn: a_turn (its turn in the world as it lands) turned the least way that puts the box's thinnest axis upright, up or
+// down, whichever is nearer. Corner: the lowest (a_highest false) or highest of the box's corners, turned and scaled, as a height
+// from its origin. So a magazine at rest has its origin Corner(turn, ..., false) above the floor, negated.
+inline math::Mat3 LyingTurn(const math::Mat3& a_turn, const math::Vec3& a_lo, const math::Vec3& a_hi) {
+    const math::Vec3 size = math::Sub(a_hi, a_lo);
+    const int thin = size.x <= size.y && size.x <= size.z ? 0 : size.y <= size.z ? 1 : 2;
+    const math::Vec3 d = math::Column(a_turn, thin);
+    if (std::fabs(d.z) > 0.9999f) return a_turn;   // upright already (TurnFromTo can't turn a way onto its opposite, nor need to)
+    return math::Mul(math::TurnFromTo(d, { 0, 0, d.z >= 0 ? 1.0f : -1.0f }), a_turn);
+}
+inline float Corner(const math::Mat3& a_turn, const math::Vec3& a_lo, const math::Vec3& a_hi, float a_scale, bool a_highest) {
+    float out = a_highest ? -std::numeric_limits<float>::max() : std::numeric_limits<float>::max();
+    for (int i = 0; i < 8; ++i) {
+        const math::Vec3 c{ i & 1 ? a_hi.x : a_lo.x, i & 2 ? a_hi.y : a_lo.y, i & 4 ? a_hi.z : a_lo.z };
+        const float z = math::Mul(a_turn, c).z * a_scale;
+        out = a_highest ? std::max(out, z) : std::min(out, z);
+    }
+    return out;
 }
 
 // Ticks in the left hand from rangeCm out, quicker as the held magazine nears the well. The seconds until the next,

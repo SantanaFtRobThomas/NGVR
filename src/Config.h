@@ -399,6 +399,8 @@ namespace ngvr
         float       reloadSlideTravelCm = 4;      // how far the slide moves
         float       reloadRackShare = 0.9f;       // how much of that counts as right back
         float       reloadDropSeconds = 3;        // how long a dropped magazine stays
+        bool        reloadDropLands = false;      // [Reload] bDropLands: a dropped magazine stops on what's under it, by a ray, and tips onto its flattest side
+        float       reloadDropSettleSeconds = 0.25f;   // [Reload] fDropSettleSeconds: how long that tip takes
         float       reloadGuideCm = 50;           // ticks in the hand from this far out of the well
         float       reloadShoulderForwardCm = 10; // where a fresh magazine is: no further forward than this from the head
         float       reloadShoulderBelowCm = 35;   // no further below

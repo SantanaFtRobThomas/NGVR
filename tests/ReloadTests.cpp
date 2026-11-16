@@ -219,6 +219,20 @@ int main() {
         Fall part = EjectFall(12, 100);                                  // let go of part way up the well: out from there
         CHECK(!StepFall(part, 0.01f, {}, down, 15, -100, 686) && std::fabs(part.out - 13) < 1e-4f);
     }
+    {   // bDropLands: a magazine lies on its thinnest side; its lowest corner gives how high its origin rests.
+        using namespace ngvr::math;
+        const Vec3 lo{ -1, -3, -8 }, hi{ 1, 3, 7.7f };   // the 10mm's: thin in x, long in z
+        const Mat3 upright{};                             // as it hangs in a gun held level
+        const Mat3 lying = LyingTurn(upright, lo, hi);
+        CHECK(std::fabs(std::fabs(Column(lying, 0).z) - 1) < 1e-4f);   // x, the thin way, now upright
+        CHECK(std::fabs(Column(lying, 2).z) < 1e-4f);                  // its length level
+        CHECK(std::fabs(Corner(lying, lo, hi, 1, false) + 1) < 1e-4f && std::fabs(Corner(lying, lo, hi, 1, true) - 1) < 1e-4f);
+        CHECK(std::fabs(Corner(upright, lo, hi, 2, false) + 16) < 1e-4f);   // scaled: hanging, its bottom 8 down, twice over
+        const Mat3 tipped = Mul(RotY(0.3f), RotX(1.2f));                // landing at an angle: the least turn, the thin way up or down
+        const Mat3 l2 = LyingTurn(tipped, lo, hi);
+        CHECK(std::fabs(std::fabs(Column(l2, 0).z) - 1) < 1e-4f);
+        CHECK(LyingTurn(lying, lo, hi).m[2][0] == lying.m[2][0]);       // flat already: as it is
+    }
     {   // bPullOut: held, the magazine's free in the well for the hand; let go before the hand has it, it drops.
         Hold h;
         HoldStep e = EjectHold(h, true, false);

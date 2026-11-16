@@ -512,6 +512,8 @@ namespace ngvr
             s.reloadSlideTravelCm = r.getFloat("Reload", "fSlideTravelCm", s.reloadSlideTravelCm);
             s.reloadRackShare = r.getFloat("Reload", "fRackShare", s.reloadRackShare);
             s.reloadDropSeconds = r.getFloat("Reload", "fDropSeconds", s.reloadDropSeconds);
+            s.reloadDropLands = r.getBool("Reload", "bDropLands", s.reloadDropLands);
+            s.reloadDropSettleSeconds = std::max(r.getFloat("Reload", "fDropSettleSeconds", s.reloadDropSettleSeconds), 0.0f);
             s.reloadGuideCm = r.getFloat("Reload", "fWellGuideCm", s.reloadGuideCm);
             s.reloadShoulderForwardCm = r.getFloat("Reload", "fShoulderForwardCm", s.reloadShoulderForwardCm);
             s.reloadShoulderBelowCm = r.getFloat("Reload", "fShoulderBelowCm", s.reloadShoulderBelowCm);

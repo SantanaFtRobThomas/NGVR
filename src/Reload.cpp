@@ -6,6 +6,7 @@
 // Threads, as Physics does it: the rules, the count and the sounds run on the game's update thread, from where the controllers have the hands. The nodes are written on the render thread once the hands are
 // placed, from what's published here, so what's in the left hand follows it exactly.
 #include "Reload.h"
+#include "Rays.h"
 #include "MenuRef.h"
 
 #include "BoneTree.h"
@@ -642,6 +643,10 @@ namespace ngvr::reload
         Slide         g_slide;
         Fall          g_fall;
         m::Mat3       g_fallTurn;          // a falling magazine's turn in the world, once it's out of the well
+        // [Reload] bDropLands: the floor under the falling magazine, by a ray from its top down, and its turn as it landed and lying flat.
+        float         g_dropFloor = 0;
+        std::uint32_t g_dropLayer = 0;     // what the ray hit, a COL_LAYER; 0xFFFFFFFF: nothing, the player's feet taken
+        m::Mat3       g_landFrom, g_landTo;
         float         g_pullOffset = 0;    // bPullOut: PulledBack's offset while a pulled magazine is still in the well
         bool          g_pulling = false;   // bPullOut: a magazine taken from the gun that hasn't left the well yet, so it doesn't seat again
         std::uint32_t g_serial = 0, g_form = 0;
@@ -1825,9 +1830,39 @@ namespace ngvr::reload
         if (step.gameReload) REX::INFO("reload: the game's count rose by itself, to {}", count);
 
         const m::Vec3 wellDown = m::Normalized(m::Mul(wellWorld.r, parts.ownDown));
-        if (StepFall(g_fall, dt, wellWorld.t, wellDown, wellLength, player->data.location.z, kGravity)) {
+        // [Reload] bDropLands: a magazine with a measured box (not a round, nor an ammo model) stops on what's under it and tips flat.
+        const shape::Box* const dropBox = s.reloadDropLands && !g_single && !g_ammoModel && parts.geometry && !parts.geometry->magazine.Empty()
+            ? &parts.geometry->magazine : nullptr;
+        float floorZ = player->data.location.z;
+        if (dropBox && g_fall.active && g_fall.free) {
+            if (!g_fall.landed) {
+                const float top = g_fall.at.z + Corner(g_fallTurn, dropBox->lo, dropBox->hi, gunFrame.s, true);
+                const auto hit = rays::Cast({ g_fall.at.x, g_fall.at.y, top }, { g_fall.at.x, g_fall.at.y, top - 2000 }, rays::kPath);
+                g_dropFloor = hit.hit ? hit.point.z : player->data.location.z;
+                g_dropLayer = hit.hit ? hit.layer : 0xFFFFFFFFu;
+            }
+            floorZ = g_dropFloor - Corner(g_fallTurn, dropBox->lo, dropBox->hi, gunFrame.s, false);
+        }
+        if (StepFall(g_fall, dt, wellWorld.t, wellDown, wellLength, floorZ, kGravity)) {
             g_fallTurn = wellWorld.r;   // out of the mouth: turned as it was as it left
             if (s.reloadLog) REX::INFO("reload: the magazine out of the well after {:.3f} s, falling at {:.0f} cm/s", g_fall.age, m::Length(g_fall.velocity) / kUnitsPerCm);
+        }
+        if (dropBox && g_fall.active && g_fall.free) {
+            if (!g_fall.landed && g_fall.at.z <= floorZ && g_fall.velocity.x == 0 && g_fall.velocity.y == 0 && g_fall.velocity.z == 0) {
+                g_fall.landed = true;
+                g_landFrom = g_fallTurn;
+                g_landTo = LyingTurn(g_fallTurn, dropBox->lo, dropBox->hi);
+                if (s.reloadLog) REX::INFO("reload: bDropLands: the magazine landed after {:.3f} s on z {:.1f} ({:.1f} above the player's feet), {}; lying flat in {:.2f} s",
+                    g_fall.age, g_dropFloor, g_dropFloor - player->data.location.z,
+                    g_dropLayer == 0xFFFFFFFFu ? std::string("nothing under it: at the player's feet") : std::format("on layer {}", g_dropLayer), s.reloadDropSettleSeconds);
+            }
+            if (g_fall.landed) {   // tipping onto its flat side, its lowest corner kept on the floor
+                g_fall.landedAge += dt;
+                const float t = s.reloadDropSettleSeconds > 0 ? std::min(g_fall.landedAge / s.reloadDropSettleSeconds, 1.0f) : 1.0f;
+                g_fallTurn = m::MatOf(m::Slerp(m::QuatOf(g_landFrom), m::QuatOf(g_landTo), t));
+                g_fall.velocity = {};
+                g_fall.at.z = g_dropFloor - Corner(g_fallTurn, dropBox->lo, dropBox->hi, gunFrame.s, false);
+            }
         }
         if (g_fall.active && g_fall.age > s.reloadDropSeconds) g_fall.active = false;
 
