@@ -2515,17 +2515,21 @@ drawn muzzle's already, and `lbt1` still split. `additem 9983B` rolls a differen
 
 Open, with what the harness found (`shots/work/s1112/batch-517.sh`, `batch-518.sh`; the user's F10 lines replayed):
 - The laser's split (item 26). The Automatic Laser Rifle (receiver 12ECED, iron sights 1877FA, Spinning barrel 997C9, full stock
-  91FB6, no muzzle 4F21D) at F10 23:27:24's place and pose, the trigger held: whole in the left eye, frayed to one side in the right
-  (`lbf1`). With `bPlaceBeams` 0 (`lbf0`) the wide glow starts by the shoulder and a thin stroke still comes from the drawn gun
-  (read from the stills; both logged moves are `LaserRifleBeamRed`). Ruled out: the beam's place at either eye (`lbe0`, 0.0 to 0.5
-  units from the drawn muzzle at every eye, `NoteBeamsAtEye`), its line (`lbs1`, 0.4 degrees), moving it in its own update too
-  (`lbe1`, no change, dropped) and DLAA (`lbd0`, DLSS off, the same fray). Not tested: the glow as a ribbon turned to face one camera
-  in the game's update; the user's "left of the line in the left eye, right of it in the right" fits one facing the head's middle.
-- The plasma scope (item 28). F10 23:28:50 and 23:28:58 put the right eye 3.6 to 4.6 units above the computed eyepiece (the back of
-  `PlasmaScope:1`, (-0.05 4.89 10.62), whose box takes in the mount) and 12 to 13 behind: outside the 1.0 pupil, no picture (`psr1`,
-  `psr2`). With the right hand 3.58 units higher (`psr3`) the picture draws in the ring and shows grey metal close in front; 2 cm
-  higher still (`psr4`) more of it. The same with the left hand raised too (`psr5`) or away (`psr6`). The first person and the body
-  (`bHideBody` 1) are culled in that render; what the metal is isn't known.
+  91FB6, no muzzle 4F21D). The F10 23:27:24 replay (`lbf1`) didn't reproduce the user's aim: it fired from 75 units off their logged
+  place, on a heading about 130 degrees off, so it's a harness pose, not theirs. Two causes found in harness poses:
+  - The glow's line. `bPlaceBeams` moved each beam but left it along the game's aim from the animation's gun, so the wide glow left
+    at an angle to the thin line to the hit: 12 degrees at the ground 2 m ahead (`lbn0`), 2 to 3 at a far wall (`lbw1`).
+    `bTurnBeams` (15df889) turns it onto the drawn muzzle's line (`lbn1`, `lbv1`: one stroke in the left eye).
+  - The right eye's step. `bBorrowRightEye` keeps the left eye's colour after its whole world render, the forward pass's effects
+    included, and composes it into borrowed pixels by the depth behind them; the glow has no depth, so its borrowed part lands off
+    the right eye's own. `lbr0` (0): one stroke; `lbr1` (1): the step. The glow is drawn in the forward stage: `sSkipStage`
+    `forward:1` (`lbk0`) took it out of the right eye only.
+  Ruled out earlier: the beam's place at either eye (`lbe0`, `NoteBeamsAtEye`), a move in its own update (`lbe1`), DLAA (`lbd0`).
+- The plasma scope (item 28). The replays of F10 23:28:50 and 23:28:58 (`psr1`, `psr2`) didn't reproduce the user's pose: their
+  log has the scope looking 13 to 15 degrees down, the replays about 7 up and some 20 degrees off in heading too. In the harness,
+  with the eye at the computed eyepiece (the back of `PlasmaScope:1`, (-0.05 4.89 10.62), whose box takes in the mount) the picture
+  draws in the ring and shows grey metal close in front (`psr3`), more 2 cm higher (`psr4`), the same with the left hand raised or
+  away (`psr5`, `psr6`). The first person and the body (`bHideBody` 1) are culled in that render; what the metal is isn't known.
 - The locker's swing (item 27): not reproduced. The test cell's DEBUG lockers run a key-checking script on `activate`, the right A
   takes from the loot list, NGVR's left A draws the gun (with a gun out too, `lkr7`), and `openactorcontainer` does nothing on a
   container (`lkr1` to `lkr6`). A ContainerMenu on the raider from the same spot (`lkr8`) left the view still in every 0.1 s still.
