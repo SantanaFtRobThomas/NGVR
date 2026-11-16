@@ -4837,8 +4837,9 @@ Rendering the eyes at the same time isn't on the list: they share one set of ren
 **GPU levers at the user's real eye (2026-11-16, measured, nothing built).** The fake headset at the Quest 2's 2624x2860 with the user's
 INI (fRenderScale 0.817, so 2144x2337 an eye; DLAA K; borrowing), `bTraceGpu` and `bTraceStages`, no flush. Sanctuary is GPU-bound there:
 the main thread waits 5 to 7 ms at present, so frame time is the measure. Boston Common is not (12.2 ms of main thread against 11.8 of
-GPU, gb2 and gpb2). The baseline read 13.17 to 13.51 ms a frame in eight windows of four runs (gpb1, gpb5, gpc0, gpc4, gpe0, gpe4,
-gpf0, gpf4), GPU span 12.77 to 12.90.
+GPU, gpb2a and gpb2; gpb2a ran as `gb2` and overwrote that name's dump from 2026-11-06, which is gone). The baseline read 13.17 to
+13.51 ms a frame in sixteen windows of eight runs (gpb1, gpb5, gpc0, gpc4, gpe0, gpe4, gpf0, gpf4), GPU span 12.77 to 12.90; gpe2 and
+gpe3 ran as baselines too, their prefs edit having missed, and read the same.
 
 | Change, Sanctuary | Frame ms | GPU span ms | Main thread, world L | Picture | Runs |
 |---|---|---|---|---|---|
@@ -4850,8 +4851,11 @@ gpf0, gpf4), GPU span 12.77 to 12.90.
 | Sun shadows to 2000, not 3000 (`fDirShadowDistance:Display`, the prefs) | 13.10, 13.28 | 12.69 | 3.36 | shadows end nearer, not looked at | gpf3 |
 
 DLSS per eye reads 1.82 ms with K and 0.90 with E or F. Two cascades took the left eye's lights stage from 2208 draws and 1.27 ms of
-main thread to 1304 and 0.80, so they're main-thread time far more than GPU time, which suits Boston, where the main thread is the
-limit; Boston itself wasn't run with them. Both shadow settings are read before NGVR can set them: through `sGameSettings` the draws
+main thread to 1304 and 0.80, so they're main-thread time far more than GPU time. At Boston (gpg0, gpg1, gpg2) they took the left
+eye's world from 7.3 to 5.8 ms of main thread (its lights 2.2 to 1.36 ms, 1964 draws to 1123), yet the frame stayed at 12.2 ms: the
+present wait rose from 0.01 to 1.05 ms, so the GPU (11.9 ms) became the limit. Boston sits where both are near the limit, and neither
+lever alone moves it there; together they should, untested. In the stills neither shadow setting shows a difference at 826x900
+(gpf0 against gpf2 and gpf3, a mean difference of 3.4 against 2.7 between two baselines), which says little at that size. Both shadow settings are read before NGVR can set them: through `sGameSettings` the draws
 didn't change (gpc2, gpc3). The prefs file was edited for the run and restored after it (`cmp` against the backup); its lines end in
 CR LF. The right eye's AO costs more than the left's (s4130 0.62 against 0.40), which isn't explained.
 
