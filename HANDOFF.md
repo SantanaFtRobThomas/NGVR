@@ -2427,8 +2427,9 @@ Still open:
 
 ### Developers' settings: NGVR-dev.ini (`src/ConfigDev.h`, `tools/devini.py`, `[Menu] bShowDevSettings`)
 
-The user asked for the INI to lose what no player would set, kept in code for tests and dropped at release. 182 of NGVR.ini's 1116
-settings went to `NGVR-dev.ini`, in six commits: testrun's own five keys with the mechanism (1bc3aef), then by kind.
+The user asked for the INI to lose what no player would set, kept in code for tests and dropped at release. 181 of NGVR.ini's 1116
+settings went to `NGVR-dev.ini`, which also has the new `[Menu] bShowDevSettings` (182 in all; 935 stay), in six commits: testrun's own
+five keys with the mechanism (1bc3aef), then by kind. bShowDevSettings is itself a developer's setting: add it to NGVR.ini by hand.
 
 | Kind | Settings | Commit |
 |---|---|---|
@@ -2439,8 +2440,11 @@ settings went to `NGVR-dev.ini`, in six commits: testrun's own five keys with th
 | Fix switches (the other value brings back a fixed bug) | 24 | a917ea4 |
 | Solver constants (averaging windows, scan intervals, the wrist solver, DLSS's signs) | 28 | 5810f20 |
 
-How they were picked: kept outright were the 260 the user's INI changes, the menu pages' and tests' keys, the 13 whose repo value
-isn't the code's default, and every HandHud piece. Four readers sorted the other 725 by the kinds above, keeping when in doubt. Brought
+How they were picked: kept outright were the 260 the user's INI changes (but for three log keys it sets, [Debug] bLogAim and
+iTraceAfterPause and [Reload] bLog, which moved: they still act at the user's values, and are off the user's menu unless
+bShowDevSettings), the menu pages' and tests' keys, the 13 whose repo value
+isn't the code's default, and every HandHud piece. Two the tests' made-up INI text or a memory had kept went too: sStartupCommands
+(harness) and bAtomicMenuRef (a test-only switch). Four readers sorted the other 725 by the kinds above, keeping when in doubt. Brought
 back after that: names a modded gun, scope or HUD may need (Reload's nodes, shapes and sounds, Scope's node, lens shapes and night
 vision modifiers, HandHud sEnemyNameElement and sPowerArmorShow, UI's console and model regions, the menu lists), constants a kept
 setting's comment explains itself through (Grab's pull curve, landing and flick numbers, Body's foot rays, the weapon hull builder,
@@ -2454,7 +2458,9 @@ at release.
 Proof. `shots/work/s1112/tools/inisplit.py` moved each batch and refused to write unless the two files' settings were the old file's,
 none in both, each value and the help the menu shows unchanged. batch-436: dvr1 (the repo INI through the merge) logged every config
 line cfgr1 did, plus bShowDevSettings = 0; the menu listed 1258 settings with the switch off (dvm1) and 1264 with it on (dvm2), with 6
-then in the file. batch-437 after all six: dvr2 (the trimmed repo INI) against cfgr1 and dvu1 (the user's INI) against cfgu1 differ only by that new line, no warnings. The user's installed INI wasn't touched: it still has every key, which works as
+then in the file, though no section was unfolded: Debug, aimed at, is the last header, off screen. batch-438 on the final build, Camera unfolded:
+1082 listed with the switch off (dvm3) and 1264 with it on (dvm4), 182 apart; Camera bHeadTracking drawn in dvm4 only, Camera's
+players' keys in both. batch-437 after all six: dvr2 (the trimmed repo INI) against cfgr1 and dvu1 (the user's INI) against cfgu1 differ only by that new line, no warnings. The user's installed INI wasn't touched: it still has every key, which works as
 before.
 
 ### MCM tab in NGVR's settings menu (`Mcm.cpp`, `McmLogic.h`, `Menu.cpp`, `[Menu] bMcm`)
