@@ -65,6 +65,11 @@ namespace ngvr::where
                 poses += std::format("; {} {} buttons {:#x} trigger {:.2f}", i ? "right" : "left", entry, c.buttons, c.trigger);
                 input += std::format(" 1:{}", entry);
             }
+            // The presses held, after both poses: a left grip held makes it a two-handed hold, which aims the gun from the right hand to
+            // the left. Without them a replay of the play test's F10 of 23:28:58 (psr2) aimed the plasma rifle 22 degrees left and 22 up of
+            // where the user's scope looked. A replay that draws the gun after these should press them again once it's out.
+            for (int i = 0; i < 2; ++i)
+                if (const auto pressed = f.hand[i].buttons & kPressBits; f.hand[i].tracked && pressed) input += std::format(" 1:{}{}", i ? 'R' : 'L', pressed);
         } else {
             poses = "no head pose";
         }
