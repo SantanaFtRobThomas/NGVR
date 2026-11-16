@@ -1,4 +1,5 @@
 #include "Config.h"
+#include "ConfigDev.h"
 #include "InputLogic.h"
 #include "SideLogic.h"
 #include "WorkshopLogic.h"
@@ -43,9 +44,11 @@ namespace ngvr
         // Under g_settingsMutex.
         void Publish(Settings a_settings, std::vector<config::Record> a_records)
         {
-            for (auto& rec : a_records)
+            for (auto& rec : a_records) {
                 for (const auto name : kAtLoad)
                     if (const auto dot = name.find('.'); Named(rec, name.substr(0, dot), name.substr(dot + 1))) rec.atLoad = true;
+                rec.dev = config::IsDev(rec.section, rec.key);
+            }
             g_records = std::move(a_records);
             g_published.push_back(std::make_unique<const Settings>(std::move(a_settings)));
             g_current.store(g_published.back().get(), std::memory_order_release);
@@ -1159,6 +1162,7 @@ namespace ngvr
             s.menuFonts = r.getString("Menu", "sFonts", s.menuFonts);
             s.menuScrollSpeed = r.getFloat("Menu", "fScrollSpeed", s.menuScrollSpeed);
             s.mcmEnabled = r.getBool("Menu", "bMcm", s.mcmEnabled);
+            s.menuShowDevSettings = r.getBool("Menu", "bShowDevSettings", s.menuShowDevSettings);
             s.mcmFolder = r.getString("Menu", "sMcmFolder", s.mcmFolder);
             s.mcmLanguage = r.getString("Menu", "sMcmLanguage", s.mcmLanguage);
             s.quickEnabled = r.getBool("Quick", "bEnabled", s.quickEnabled);
@@ -1379,6 +1383,11 @@ namespace ngvr
             const auto dot = name.find('.');
             if (std::none_of(records.begin(), records.end(), [&](const config::Record& r) { return Named(r, name.substr(0, dot), name.substr(dot + 1)); }))
                 REX::WARN("config: {} is listed as read at load, but there's no such setting", name);
+        }
+        for (const auto name : config::kDevKeys) {
+            const auto dot = name.rfind('.');   // a section may hold dots (HandHud.Health), a key never does
+            if (std::none_of(records.begin(), records.end(), [&](const config::Record& r) { return Named(r, name.substr(0, dot), name.substr(dot + 1)); }))
+                REX::WARN("config: {} is listed as a developer's setting, but there's no such setting", name);
         }
         g_values = std::move(values);
         g_changed.clear();

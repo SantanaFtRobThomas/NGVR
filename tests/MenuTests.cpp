@@ -104,6 +104,13 @@ int main()
         CHECK(s[0].name == "Hands" && s[0].rows == std::vector<std::size_t>({ 1, 3 }));
         CHECK(s[1].name == "Body" && s[1].rows == std::vector<std::size_t>({ 2, 5 }));
         CHECK(s[2].name == "Debug" && s[2].rows == std::vector<std::size_t>({ 0 }));
+        // developers' settings: listed only when asked for, and a section left with none goes
+        r[0].dev = r[3].dev = true;
+        const auto p = BySection(r, false);
+        CHECK(p.size() == 2);
+        CHECK(p[0].name == "Hands" && p[0].rows == std::vector<std::size_t>({ 1 }));
+        CHECK(p[1].name == "Body" && p[1].rows == std::vector<std::size_t>({ 2, 5 }));
+        CHECK(BySection(r, true).size() == 3);
     }
 
     CHECK(Locked("Menu", "bEnabled") && Locked("menu", "BENABLED") && !Locked("Menu", "fWidth") && !Locked("Hands", "bEnabled"));

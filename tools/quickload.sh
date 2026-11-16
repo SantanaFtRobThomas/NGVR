@@ -22,6 +22,7 @@ KEEP=$(mktemp)
 cp "$INI" "$KEEP"
 restore() { [ -f "$KEEP" ] && cp "$KEEP" "$INI" && rm -f "$KEEP"; }
 trap restore EXIT
+python3 -I "$(dirname "$(readlink -f "$0")")/devini.py" merge "$INI" || exit 1   # developers' settings, so set_key can set them
 
 set_key() {   # KEY or Section.KEY; a bare key found in more than one section stops the run, since it would change them all.
     case "$1" in

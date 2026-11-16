@@ -8,7 +8,11 @@ by session), `tools/` (launcher, Address Library reader), `src/` (the plugin), `
 - Two independent sources for every game address or layout, in a comment beside it (CommonLibF4 name + Address Library
   ID, Community Shaders / DRS / FRIK source, or the disassembly in `re/text.asm`).
 - Pure decisions go in `*Logic.h` headers with a test in `tests/`; game and Windows glue stays in the `.cpp`.
-- Every tunable is a setting: a code default in `src/Config.h`, read in `Config.cpp`, documented in `NGVR.ini`.
+- Every tunable is a setting: a code default in `src/Config.h`, read in `Config.cpp`, documented in `NGVR.ini`. One no player has
+  a reason to change (harness, logs and traces, the engine's own numbers, a switch whose other value only brings back a fixed bug,
+  a solver's constant) is documented in `NGVR-dev.ini` instead and named in `src/ConfigDev.h`. The code still reads it,
+  `tools/devini.py` merges it into each test run's INI (`testrun.sh`, `quickload.sh`), and the menu lists it only with
+  `[Menu] bShowDevSettings=1`. `ConfigTests` checks the three agree. They go from the code at release.
 - Never copy from unlicensed references (F4SEVR, fnvvr, Neanka/f4sevr): addresses only. GPL-3.0 sources may be ported
   with attribution in the file header. Anything taken from FRIK, ROCK or PAPER gets a row in `docs/UPSTREAM.tsv` with the
   upstream commit (see "Keeping up with FRIK, ROCK and PAPER").

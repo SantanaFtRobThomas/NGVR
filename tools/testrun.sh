@@ -28,6 +28,8 @@ fi
 # Made after the checks, so a refused run leaves no folder behind to take its name.
 mkdir -p "$OUT" logs
 cp "${BASEINI:-NGVR.ini}" "$INI" || exit 1
+# Developers' settings (NGVR-dev.ini) aren't in the shipped INI: added at their defaults, so set_key below can set them.
+python3 -I tools/devini.py merge "$INI" || exit 1
 # The INI as the game left it is kept with the run, since NGVR can save settings into it (NGVR.ini.after, beside NGVR.ini.before).
 restore_ini() { [ -f "$OUT/NGVR.ini.before" ] && cp "$INI" "$OUT/NGVR.ini.after"; cp NGVR.ini "$INI"; }
 trap restore_ini EXIT

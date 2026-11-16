@@ -105,6 +105,7 @@ namespace ngvr
         bool        uiOwnDepth = true;     // [UI] the UI gets its own depth target when DLSS renders the world smaller than the eye
         bool        traceUiBinds = false;  // [Debug] what the UI binds after the world, once, at iDumpFrame
         bool        traceGpu = false;      // [Debug] GPU milliseconds for each stretch of a stereo frame, in the log
+        bool        menuShowDevSettings = false;   // [Menu] bShowDevSettings: the menu lists developers' settings (ConfigDev.h) too
         bool        traceMenuDisplay = false;   // [Debug] bTraceMenuDisplay: around HUDMenu's PreDisplay and PostDisplay, the thread, target and draws
         bool        logParticleAxes = false;   // [Debug] bLogParticleAxes: the particle builder's view axes, every 600th call
         bool        borrowAoKeepFill = false;  // [Debug] bBorrowAoKeepFill: bBorrowAoDepth's filled depth left in after the AO, a test of where its seam comes from

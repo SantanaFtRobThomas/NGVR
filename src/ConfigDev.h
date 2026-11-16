@@ -1,0 +1,39 @@
+#pragma once
+// ConfigDev.h - developers' settings: read by the code like any other, at the defaults the code gives them, but not in the shipped
+// NGVR.ini. They're in NGVR-dev.ini beside it, with their comments, which tools/devini.py merges into a test run's INI, and they're
+// off NGVR's settings menu unless [Menu] bShowDevSettings. A player who adds one to NGVR.ini by hand still gets it. Each is "Section.key"
+// as NGVR-dev.ini has it; tests/ConfigTests.cpp checks the list against both files. They go from the code at release.
+
+#include "ConfigLogic.h"
+#include <cctype>
+#include <cstddef>
+#include <string_view>
+
+namespace ngvr::config
+{
+    inline constexpr std::string_view kDevKeys[] = {
+        // NGVR-dev.ini's, in its order: tools/devini.py keys
+        "Menu.bShowDevSettings",
+        "Debug.iDumpFrame",
+        "Debug.bFakeHeadset",
+        "Debug.sStartupCommands",
+        "Debug.fQuitAfterSeconds",
+        "Debug.sLoadedCommands",
+    };
+
+    // Case-blind, as NGVR's reader, with no allocation: Publish asks it of every setting.
+    inline bool IsDev(std::string_view a_section, std::string_view a_key)
+    {
+        const auto same = [](std::string_view a, std::string_view b) {
+            if (a.size() != b.size()) return false;
+            for (std::size_t i = 0; i < a.size(); ++i)
+                if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i]))) return false;
+            return true;
+        };
+        for (const auto dev : kDevKeys) {
+            const auto dot = dev.rfind('.');   // a section may hold dots (HandHud.Health), a key never does
+            if (same(dev.substr(0, dot), a_section) && same(dev.substr(dot + 1), a_key)) return true;
+        }
+        return false;
+    }
+}

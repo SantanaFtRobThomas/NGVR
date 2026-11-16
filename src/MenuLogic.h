@@ -138,12 +138,14 @@ namespace ngvr::menu
         std::string              name;
         std::vector<std::size_t> rows;   // indices into the records
     };
-    inline std::vector<Section> BySection(const std::vector<config::Record>& a_records)
+    // a_dev: whether developers' settings (ConfigDev.h) are listed too.
+    inline std::vector<Section> BySection(const std::vector<config::Record>& a_records, bool a_dev = true)
     {
         std::vector<Section> out;
         std::vector<std::string> seen;
         for (std::size_t i = 0; i < a_records.size(); ++i) {
             const auto& r = a_records[i];
+            if (r.dev && !a_dev) continue;
             const auto name = config::lower(r.section) + "." + config::lower(r.key);
             if (std::find(seen.begin(), seen.end(), name) != seen.end()) continue;
             seen.push_back(name);

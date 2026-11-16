@@ -229,6 +229,7 @@ namespace ngvr::config
         std::string badText;   // with parseError, what the file had, which valueText (the default then) isn't
         bool        fromFile = false, parseError = false;
         bool        atLoad = false;   // read only as the game starts, so a change takes a restart
+        bool        dev = false;      // a developer's setting (ConfigDev.h): not in the shipped NGVR.ini, off the menu unless [Menu] bShowDevSettings
     };
 
     class Reader

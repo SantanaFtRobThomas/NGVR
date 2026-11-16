@@ -1,5 +1,8 @@
 // ConfigTests.cpp - the INI reader: parsing, defaults, bad values, records.
+#include "ConfigDev.h"
 #include "ConfigLogic.h"
+#include <fstream>
+#include <iterator>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -90,6 +93,27 @@ int main()
     CHECK(!parseInt("7x", i));
     CHECK(parseFloat("1e3", f) && f == 1000.0f);
     CHECK(!parseFloat("", f));
+    {   // developers' settings: each in NGVR-dev.ini and not in the shipped NGVR.ini, and NGVR-dev.ini holds nothing else
+        const auto read = [](const char* a_path) {
+            std::ifstream in(a_path, std::ios::binary);
+            CHECK(in.good());
+            Values out;
+            out.parse(std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()));
+            CHECK(out.problems.empty());
+            return out;
+        };
+        const Values shipped = read(NGVR_SOURCE_DIR "/NGVR.ini"), dev = read(NGVR_SOURCE_DIR "/NGVR-dev.ini");
+        for (const auto name : kDevKeys) {
+            const auto dot = name.rfind('.');
+            if (!dev.find(name.substr(0, dot), name.substr(dot + 1))) { std::printf("FAIL: %.*s isn't in NGVR-dev.ini\n", int(name.size()), name.data()); std::exit(1); }
+            if (shipped.find(name.substr(0, dot), name.substr(dot + 1))) { std::printf("FAIL: %.*s is in NGVR.ini too\n", int(name.size()), name.data()); std::exit(1); }
+        }
+        for (const auto& [name, value] : dev.entries) {
+            const auto dot = name.rfind('.');
+            if (!IsDev(name.substr(0, dot), name.substr(dot + 1))) { std::printf("FAIL: NGVR-dev.ini's %s isn't in ConfigDev.h\n", name.c_str()); std::exit(1); }
+        }
+        CHECK(dev.entries.size() == std::size(kDevKeys));
+    }
     std::puts("ConfigTests: ok");
     return 0;
 }

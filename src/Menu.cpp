@@ -230,7 +230,15 @@ namespace ngvr::menu
             if (const auto* now = &GetSettings(); now != g_recordsOf) {
                 g_recordsOf = now;
                 g_records = GetSettingRecords();
-                g_sections = BySection(g_records);
+                g_sections = BySection(g_records, GetSettings().menuShowDevSettings);
+                std::size_t listed = 0, dev = 0;
+                for (const auto& sec : g_sections) listed += sec.rows.size();
+                for (const auto& r : g_records) dev += r.dev ? 1 : 0;
+                if (static std::size_t s_listed = 0; listed != s_listed) {
+                    s_listed = listed;
+                    REX::INFO("menu: All settings lists {} in {} sections; {} developers' setting(s) {}", listed, g_sections.size(), dev,
+                        GetSettings().menuShowDevSettings ? "among them ([Menu] bShowDevSettings)" : "left off");
+                }
                 g_index.clear();
                 for (std::size_t i = 0; i < g_records.size(); ++i) g_index.try_emplace(config::lower(g_records[i].section) + "." + config::lower(g_records[i].key), i);
             }
