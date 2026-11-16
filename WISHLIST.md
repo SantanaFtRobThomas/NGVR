@@ -4,7 +4,7 @@ Parked and planned work, numbered so logs and commits can refer to it. The must-
 what comes after or alongside them.
 
 1. **DLSS / DLAA per eye: built, off by default (`[DLSS] bEnable`).** One Streamline viewport per eye, on D3D11, with motion vectors and jitter proved against the frame's camera matrices. How to run it, what it costs and what's untested are in "DLSS" in `HANDOFF.md`. Still open here:
-   - **The real headset.** Everything so far ran on the fake headset. Streamline's swap chain proxy has never run with SteamVR and ALVR.
+   - **The real headset.** DLAA runs there: the user's INI has had it on since 2026-11-06 (`sMode=DLAA`, `fRenderScale=0.817`, with right-eye borrowing), through every play test since. The upscaling modes (Quality, Performance) and the presets haven't been judged in the headset.
    - **FSR or XeSS for other GPUs,** and the game's own TAA at eye size as a fallback that needs no vendor SDK. Native TAA goes blue and black at eye-sized targets today: its second colour target is window-sized and outside the pool, so the bind is probably refused (inferred, not traced).
    - **How NVIDIA's DLLs reach users.** They aren't redistributable with a GPL mod as things stand, see "NVIDIA's DLLs" in `PLAN.md`. NGVR only loads them at run time, from a folder the user fills.
 
