@@ -2513,7 +2513,7 @@ A first `bTurnBeams` (the beam turned onto the drawn muzzle's y) was tried in a 
 beam's y 0.4 degrees off the drawn muzzle's already, and `lbt1` still split; the one built later is below. `additem 9983B` rolls a different laser each run; pin one with `cf
 "ObjectReference.AttachModToInventoryItem"` (`batch-517.sh`).
 
-Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.sh` to `batch-536.sh`; the user's F10 lines replayed):
+Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.sh` to `batch-545.sh`; the user's F10 lines replayed):
 - The F10 replays. The "where: again" line had each hand's pose but not the buttons held, and at both F10s of the laser and the
   plasma rifle the user held the left grip: a two-handed hold, which aims the gun from the right hand to the left. The one-handed
   replays aimed elsewhere (`psr2`: 22 degrees left and 22 up of the user's scope). The line now ends with the presses as ` 1:L4`
@@ -2571,6 +2571,22 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
   container (`lkr1` to `lkr6`). A ContainerMenu on the raider from the same spot (`lkr8`) left the view still in every 0.1 s still.
 - `testrun.sh` puts the repo's NGVR.ini over the installed one on exit: a bare call in a batch (`batch-510`'s `lkr1`) left the
   user's INI replaced and `wr.sh` refused the next runs. Every call goes through `wr.sh`.
+- The chemistry station's glass (item 24, the user's F10 of 22:50:24, `batch-538`): with `bBorrowRightEye` and the forward stage
+  borrowed (`glw1`, as the user played) the right eye drew the rack's see-through bottles about 6 pixels off, moved with the floor
+  behind them (glass writes no depth); 195 pixels of the bottles' box differ from the right eye drawn whole (`glw0`). With
+  `bBorrowBeforeForward=1` (`glw2`) 15 do. No new code: that setting is item 26's, already in the user's INI.
+- The molotov (item 16, the F10 of 23:21:49, `batch-541`): the user INI's `sHoldModels` 0,-2,-13,0,0,0 holds it neck down (`mol0`);
+  0,-2,13,180,0,0, end for end about its middle, neck up (`mol1`). Its rag is 10.9 units from its middle, past `fPinReachCm`, so the
+  other hand's grab there missed. `[Throw] sPinAt` (a place on the model, `MolotovCocktail.nif|0,0,24`, empty in the repo) measures
+  the reach from there: `pinA` took the pin 5.4 cm from the rag and lit it; `pinB` (empty), the same grab, "12.3 cm from it, past
+  [Throw] fPinReachCm 12" (`batch-542`). With `[Throw] bLog` a line a second gives the way from the off palm to the pin in the
+  headset's axes, for placing a test's fake hand.
+- The combat knife's "freak-out when turned" (item 18, F10s 23:24:55 to :58): not reproduced. `kfo0` stepped through the eight poses a
+  second apart, `kfo1` with `bStab` 0 (under 0.4% of pixels differ), `kfo2` with `bRaiseToBlock` 0; no "block: raised" in the user's
+  log or `kfo0`. Their heading went 125.9 to 130.7 with the head's room yaw near 0, so they were turning with the stick
+  (`bSmoothTurn` 1): `kft0`, the stick at 0.4 for 2 s with stills 0.1 s apart, the knife steady in the hand (`batch-539`, `batch-543`).
+- The frag grenade (old 13, "No", F10 23:21:00): `frg1` (0EEBED; `frg0` took the frag mine 0E56C2 by mistake) at the user's pose,
+  their `sHold` 0,-2,0,-90,180,0: the grenade by the thumb side of the open fingers, not in them, the fingers not round it. Not tuned.
 
 ### Developers' settings: NGVR-dev.ini (`src/ConfigDev.h`, `tools/devini.py`, `[Menu] bShowDevSettings`)
 
