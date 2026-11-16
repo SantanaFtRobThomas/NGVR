@@ -1554,21 +1554,29 @@ namespace ngvr
             // only after MainAccum has culled the arms and the gun from that camera (FUN_1421f1fd0, the culler 0x142f97f20). So each render
             // culled them with the frustum of the render before it: the left eye with the scope's, a few degrees wide, which dropped the
             // gun from the scoped eye unless it crossed that narrow view (psr7). Given here, before the render, each culls with its own.
+            // With the flag clear (bFirstPersonInWorld 0, the default) the render gives it the same sides with the first person's own near
+            // plane instead (0x1421f2bd0, called at 0x1421f317e), after the cull too, and the scoped eye lost the gun the same way (psr29):
+            // given here with the near plane it kept from the render before.
             if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
                 const bool shared = *reinterpret_cast<const bool*>(REL::ID{ 2712889 }.address());
                 auto* const fpCam = *reinterpret_cast<RE::NiCamera**>(REL::Offset{ 0x3e622d0 }.address());
-                const bool give = shared && fpCam && GetSettings().firstPersonOwnFrustum;
+                const bool give = fpCam && GetSettings().firstPersonOwnFrustum;
                 // The first three left eyes after a scope's render, given or not: the frustum the cull would have had.
                 static int s_said = 0;
-                if (shared && fpCam && a_eye == 0 && g_scopeRendered && s_said < 3) {
+                if (fpCam && a_eye == 0 && g_scopeRendered && s_said < 3) {
                     ++s_said;
                     const auto& was = fpCam->viewFrustum;
                     const auto& now = a_nicam->viewFrustum;
                     REX::INFO("stereo: the first-person camera's frustum as the left eye starts after a scope's render: left {:.4f} right {:.4f} top {:.4f} bottom {:.4f}; "
-                              "the eye's {:.4f} {:.4f} {:.4f} {:.4f}; {} ([Stereo] bFirstPersonOwnFrustum)",
-                        was.left, was.right, was.top, was.bottom, now.left, now.right, now.top, now.bottom, give ? "given the eye's before its cull" : "left as it was");
+                              "the eye's {:.4f} {:.4f} {:.4f} {:.4f}; {}{} ([Stereo] bFirstPersonOwnFrustum)",
+                        was.left, was.right, was.top, was.bottom, now.left, now.right, now.top, now.bottom, give ? "given the eye's before its cull" : "left as it was",
+                        shared || !give ? std::string{} : std::format(", its own near plane {:.2f} kept (the first person not in the world's depth)", reinterpret_cast<const float*>(&was)[4]));
                 }
-                if (give) fpCam->SetViewFrustum(a_nicam->viewFrustum);
+                if (give) {
+                    RE::NiFrustum f = a_nicam->viewFrustum;
+                    if (!shared) reinterpret_cast<float*>(&f)[4] = reinterpret_cast<const float*>(&fpCam->viewFrustum)[4];   // near: a windows.h macro
+                    fpCam->SetViewFrustum(f);
+                }
             }
         }
 
