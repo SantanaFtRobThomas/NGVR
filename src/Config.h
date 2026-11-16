@@ -220,7 +220,8 @@ namespace ngvr
         float       physicsWeaponRadius = 2.5f;   // units
         float       physicsGunBehind = 8;         // how far a gun's capsule reaches back behind the grip, in units
         float       weaponLineMost = 50;          // [Physics] fWeaponLineMostUnits: something swung is measured only with the animation's hold this near the hand; 0 = anywhere
-        int         weaponLineStillFrames = 10;   // [Physics] iWeaponLineStillFrames: and only once that hold has been still this many frames; 0 = moving or not
+        float       weaponLineStillSeconds = 0.15f;   // [Physics] fWeaponLineStillSeconds: and only once that hold has stayed within half a unit this long; 0 = moving or not
+        float       weaponLineMove = 3;           // [Physics] fWeaponLineMoveUnits: measured again once that hold settles this far from the measured one; 0 = never
         bool        physicsWeaponShape = false;   // the weapon's own shape: a hull round each of its parts, not one capsule
         int         physicsWeaponShapeMost = 12;  // parts at most, the longest first
         float       physicsWeaponShapeLeast = 3;  // units: a part shorter than this every way has none

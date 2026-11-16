@@ -2412,13 +2412,34 @@ namespace ngvr::hands
         // What's in the hand, as a line for its body in the physics world. A few frames after it appears, by when its bound has been worked out.
         static RE::NiPointer<RE::NiAVObject> s_lineOf;   // held, so a new model can't come at its address unseen
         static int s_lineIn = 0;
+        static bool s_lineMeasured = false;   // something swung: its line measured, at s_lineHold
+        static m::Vec3 s_lineHold{};
         if (held != s_lineOf.get()) {
             s_lineOf = held;
             s_lineIn = 10;
+            s_lineMeasured = false;
             std::scoped_lock l(g_gripMutex);
             g_weaponLine.any = false;
             ++g_weaponLine.serial;
             g_heldBoxed = false;
+        }
+        // [Physics] fWeaponLineMostUnits, fWeaponLineStillSeconds, fWeaponLineMoveUnits: something swung follows the animation's hold of its
+        // node, which an open Pip-Boy puts 224 units off and some weapons settle into only after they're drawn.
+        static float s_holdStill = 0;   // seconds the hold has stayed within half a unit
+        Xform swungHold;
+        if (held && weaponNode && !muzzle && bones.weapon >= 0) {
+            static m::Vec3 s_holdAnchor{};
+            static auto s_anchorAt = std::chrono::steady_clock::now();
+            const auto nowHold = std::chrono::steady_clock::now();
+            swungHold = s.leftHanded ? g_animWeapon : LocalOf(tree, bones.weapon);
+            if (m::Length(m::Sub(swungHold.t, s_holdAnchor)) > 0.5f) { s_holdAnchor = swungHold.t; s_anchorAt = nowHold; }
+            s_holdStill = std::chrono::duration<float>(nowHold - s_anchorAt).count();
+            const float moved = m::Length(m::Sub(swungHold.t, s_lineHold));
+            if (s_lineMeasured && s_lineIn == 0 && s.weaponLineMove > 0 && moved > s.weaponLineMove && s_holdStill >= s.weaponLineStillSeconds &&
+                (s.weaponLineMost <= 0 || m::Length(swungHold.t) <= s.weaponLineMost)) {
+                REX::INFO("hands: the animation's hold of what's in the hand moved {:.1f} units since its line was measured, so it's measured again ([Physics] fWeaponLineMoveUnits)", moved);
+                s_lineIn = 1;
+            }
         }
         if (held && weaponNode && s_lineIn > 0 && --s_lineIn == 0) {
             WeaponLine line;
@@ -2435,15 +2456,11 @@ namespace ngvr::hands
                 const auto& bound = held->worldBound;
                 const m::Vec3 centre = Apply(Inverse(ToXform(weaponNode->world)), m::Vec3{ bound.center.x, bound.center.y, bound.center.z });
                 // Left-handed it hangs off the left hand as the animation has it against the right, mirrored.
-                const Xform hold = s.leftHanded ? g_animWeapon : LocalOf(tree, bones.weapon);
+                const Xform hold = swungHold;
                 const Xform nodeOnFrame = s.leftHanded ? Compose(HandOnGun(0), Inverse(MirrorHandOnGun(Inverse(hold)))) : Compose(HandOnGun(1), hold);
                 // [Physics] fWeaponLineMostUnits: held out of sight (a Pip-Boy open, or coming back as it closes), it's measured later.
-                static m::Vec3 s_holdWas{};
-                static int     s_holdStill = 0;
-                s_holdStill = m::Length(m::Sub(hold.t, s_holdWas)) < 0.5f ? s_holdStill + 1 : 0;
-                s_holdWas = hold.t;
                 const float apart = m::Length(hold.t);
-                const bool far = s.weaponLineMost > 0 && apart > s.weaponLineMost, moving = s_holdStill < s.weaponLineStillFrames;
+                const bool far = s.weaponLineMost > 0 && apart > s.weaponLineMost, moving = s_holdStill < s.weaponLineStillSeconds;
                 static RE::NiAVObject* s_waited = nullptr;
                 if (far || moving) {
                     static RE::NiAVObject* s_waitSaid = nullptr;
@@ -2456,11 +2473,12 @@ namespace ngvr::hands
                     line.any = false;
                 } else if (s_waited == held) {
                     s_waited = nullptr;
-                    REX::INFO("hands: what's in the hand is held {:.1f} units from it and still for {} frames, so its line's measured ([Physics] iWeaponLineStillFrames)", apart, s_holdStill);
+                    REX::INFO("hands: what's in the hand is held {:.1f} units from it and still for {:.2f} s, so its line's measured ([Physics] fWeaponLineStillSeconds)", apart, s_holdStill);
                 }
                 line.a = nodeOnFrame.t;
                 line.b = Apply(nodeOnFrame, physics::TipOfBound(centre, bound.fRadius));
                 if (bound.fRadius < 1) { s_lineIn = 5; line.any = false; }
+                if (line.any) { s_lineMeasured = true; s_lineHold = hold.t; }
                 if (s.physicsWeaponShape && line.any) partsOf(partsOf, held, weaponNode, nodeOnFrame, *parts, 0);
             }
             if (line.any) {
@@ -2468,8 +2486,9 @@ namespace ngvr::hands
                 std::scoped_lock l(g_gripMutex);
                 line.serial = g_weaponLine.serial + 1;
                 g_weaponLine = line;
-                REX::INFO("hands: what's in the hand is a line from ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f}), {:.1f} long; {} meshes read for its shape", line.a.x, line.a.y,
-                    line.a.z, line.b.x, line.b.y, line.b.z, m::Length(m::Sub(line.b, line.a)), parts->size());
+                REX::INFO("hands: what's in the hand is a line from ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f}), {:.1f} long; {} meshes read for its shape{}", line.a.x, line.a.y,
+                    line.a.z, line.b.x, line.b.y, line.b.z, m::Length(m::Sub(line.b, line.a)), parts->size(),
+                    muzzle ? std::string{} : std::format("; held {:.1f} units from the hand", m::Length(s_lineHold)));
             }
             // [Stereo] bBorrowEdgeParts: the box round every point of what's held, on the weapon node's own frame, so the borrow can find
             // where it's drawn more closely than its bound's ball says.
