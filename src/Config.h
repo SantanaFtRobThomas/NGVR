@@ -106,6 +106,7 @@ namespace ngvr
         bool        traceUiBinds = false;  // [Debug] what the UI binds after the world, once, at iDumpFrame
         bool        traceGpu = false;      // [Debug] GPU milliseconds for each stretch of a stereo frame, in the log
         bool        traceGpuFlush = false; // [Debug] bTraceGpuFlush: each stamp sent to the GPU at once, so a stretch with no draws shows its idle
+        bool        keepLeftLists = false; // [Debug] bKeepLeftLists: the left eye's scene lists kept through its draw (lever 1's spike)
         bool        menuShowDevSettings = false;   // [Menu] bShowDevSettings: the menu lists developers' settings (ConfigDev.h) too
         bool        traceMenuDisplay = false;   // [Debug] bTraceMenuDisplay: around HUDMenu's PreDisplay and PostDisplay, the thread, target and draws
         bool        logParticleAxes = false;   // [Debug] bLogParticleAxes: the particle builder's view axes, every 600th call

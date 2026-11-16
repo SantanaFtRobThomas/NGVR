@@ -1073,6 +1073,54 @@ namespace ngvr
         std::uint64_t    g_pollsAtWorldStart = 0;
         std::uint64_t    g_cameraUpdatesAtWorldStart = 0;
         int              g_eyeIndex = 0;
+
+        // [Debug] bKeepLeftLists (lever 1's spike): the batch renderers clear each list of passes as they draw it when their
+        // autoClearPasses (BSBatchRenderer +0x350) is set (FUN_14221f620 zeroes the list's head after drawing it, FUN_142220ac0 a
+        // geometry group's). With it off through the left eye's draw, its lists stay for the right eye to draw again, if the right eye
+        // doesn't cull and accumulate its own (sSkipStage). The two accumulators are at 0x143e622a8 and 0x143e622b0 (MainAccum's head
+        // clears both), each with its batch renderer at +0xC8. Reading the geometry groups off the batch renderer's +0x358 as CommonLibF4 lays
+        // them out crashed (lvk1 to lvk3), so only the two batch renderers are set; that alone left the lists emptied (lvk4 to lvk6),
+        // and with the groups' own (KeepGroup) the game hangs at the right eye's first frame (lvk7 to lvk9), likely a pass the right
+        // eye accumulates again being linked into a list that still holds it.
+        struct KeptGroup { std::byte* br = nullptr; bool was = false; };
+        KeptGroup g_keptGroups[32];
+        void SetAutoClear(bool a_on)
+        {
+            static bool s_logged = false;
+            int set = 0;
+            for (const std::uintptr_t at : { 0x3e622a8u, 0x3e622b0u }) {
+                auto* const accum = *REL::Relocation<std::byte**>{ REL::Offset{ at } }.get();
+                if (!accum) continue;
+                auto* const br = accum + 0xC8;
+                *reinterpret_cast<bool*>(br + 0x350) = a_on;
+                ++set;
+            }
+            // And the geometry groups' own batch renderers (each made with its own flag, 0x142220a7d), as the left eye's draw met them.
+            for (auto& kept : g_keptGroups) {
+                if (!kept.br) break;
+                *reinterpret_cast<bool*>(kept.br + 0x350) = a_on ? kept.was : false;
+                ++set;
+            }
+            if (a_on) std::ranges::fill(g_keptGroups, KeptGroup{});
+            static int s_said = 0;
+            if (!s_logged || (a_on && s_said < 3)) { s_logged = true; if (a_on) ++s_said; REX::INFO("stereo: bKeepLeftLists: autoClearPasses {} on {} batch renderers", a_on, set); }
+        }
+        // A geometry group's batch renderer (the accumulator's +0x420 + index * 8, then its first word), its flag off for the left eye.
+        void KeepGroup(std::uint64_t a_accum, std::int64_t a_index)
+        {
+            if (!a_accum || a_index < 0 || a_index > 22) return;
+            auto* const group = *reinterpret_cast<std::byte**>(a_accum + 0x420 + a_index * 8);
+            auto* const br = group ? *reinterpret_cast<std::byte**>(group) : nullptr;
+            if (!br) return;
+            for (auto& kept : g_keptGroups) {
+                if (kept.br == br) return;
+                if (!kept.br) {
+                    kept = { br, *reinterpret_cast<bool*>(br + 0x350) };
+                    *reinterpret_cast<bool*>(br + 0x350) = false;
+                    return;
+                }
+            }
+        }
         // [Debug] bLogImagespace with bTraceStages (which counts the draws): each eye's image-space pass's draws, and the two interface calls' within it.
         std::uint64_t g_isDraws[3][3]{};   // [eye][the pass, interface 0, interface 1]
         void TraceLightFlag(const char* a_when, const char* a_where);
@@ -2240,6 +2288,7 @@ namespace ngvr
             g_stageEyeMark = t0;
             g_stageEyeDraws = g_drawCalls;
             g_eyeIndex = 0;
+            if (s.keepLeftLists) SetAutoClear(false);
             PixelTraceBegin(0);
             vats::BeforeEyes();
             ApplyEye(0);
@@ -2338,6 +2387,7 @@ namespace ngvr
             // holds what the left eye just drew. Left there, the right eye draws all of it again on top of its own: at Boston
             // Common 3,742 z-prepass draws against the left eye's 1,873. It's depth only, so nothing shows but the time.
             if (s.clearZPrepass) { static REL::Relocation<void (*)()> clear{ REL::ID{ 2276968 } }; clear(); }
+            if (s.keepLeftLists) SetAutoClear(true);
             // Right eye: world now; the caller's own Imagespace follows and HookedImagespace keeps that picture.
             g_eyeIndex = 1;
             PixelTraceBegin(1);
@@ -3432,6 +3482,14 @@ namespace ngvr
             if constexpr (kStages[N].site == 0x21fa02c) { if (inEye && g_stageFrames == 599) LogLightLists(eye); }
             TraceLightFlag("before", kStages[N].name);
             if (const int skip = g_skipStage[N]; skip && (skip == 3 || (g_stereoFrame && (eye == 0 || eye == 1) && (skip >> eye & 1)))) return 0;
+            // [Debug] bKeepLeftLists: the group this pass draws, as the game names it: FUN_1421d6cd0's fourth argument, FUN_1421d6f50's
+            // second, and 2, 3 and 4 inside FUN_1421d5ea0 and FUN_1421d6010.
+            if (GetSettings().keepLeftLists && g_stereoFrame && eye == 0) {
+                constexpr std::string_view name = kStages[N].name;
+                if constexpr (name.starts_with("p.6cd0")) KeepGroup(a_1, static_cast<std::int32_t>(a_4));
+                if constexpr (name.starts_with("p.group")) KeepGroup(a_1, static_cast<std::int32_t>(a_2));
+                if constexpr (name.starts_with("p.5ea0") || name.starts_with("p.6010")) { KeepGroup(a_1, 2); KeepGroup(a_1, 3); KeepGroup(a_1, 4); }
+            }
             const char* outerStage = threadtrace::EnterStage(kStages[N].name);
             const char* outerPass = g_passStage;
             g_passStage = kStages[N].name;
