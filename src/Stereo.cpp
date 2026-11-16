@@ -2929,9 +2929,12 @@ namespace ngvr
                             // The container's and barter's item is in a target of its own, 45 on 1.11.240 (cmd0's rt45): "Menu:target".
                             if (const int target = InspectLayerOpen(); layer && target >= 0 && target < 101 && target != s.menuLayer) {
                                 if (auto* item = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[target].texture)) {
-                                    const bool drawn = blit::DrawKeyed(g_context, item, layer);
+                                    // [UI] bInspectUnderMenus: under the menus, as the flat screen has it (the user's F10 of 23:18:42:
+                                    // the bench's 10mm over the menu's title).
+                                    static ID3D11Texture2D* s_underCopy = nullptr;
+                                    const bool drawn = s.inspectUnderMenus ? blit::DrawKeyedUnder(g_context, item, layer, s_underCopy) : blit::DrawKeyed(g_context, item, layer);
                                     static int s_said = -1;
-                                    if (s_said != target) { s_said = target; REX::INFO("stereo: the inspected item from render target {} over the menus' layer {} for the panel{}, [UI] sInspectLayerMenus", target, s.menuLayer, drawn ? "" : ": not drawn"); }
+                                    if (s_said != target) { s_said = target; REX::INFO("stereo: the inspected item from render target {} {} the menus' layer {} for the panel{}, [UI] sInspectLayerMenus", target, s.inspectUnderMenus ? "under" : "over", s.menuLayer, drawn ? "" : ": not drawn"); }
                                 }
                             }
                             if (layer) DrawPanel(layer, eyes, false, true);

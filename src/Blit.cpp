@@ -26,7 +26,7 @@ namespace ngvr::blit
     {
         const char* kHlsl = R"(
 Texture2D    tex : register(t0);
-Texture2D    refTex : register(t2);   // opts.y 4: the picture a_src is told apart from
+Texture2D    refTex : register(t2);   // opts.y 4: the picture a_src is told apart from; 5: the target's copy a_src goes under
 SamplerState smp : register(s0);
 cbuffer Params : register(b0) { float4 opts; float4 uvRect; float4 corners[4]; float4 colour; float4 frame; float4 frame2; float4 frameColour;
                                 float4 glow; float4 glowQ; float4 glowCore; float4 glowDepth; float4 glowDepth2; }
@@ -207,6 +207,14 @@ float4 PSMain(VSOut i) : SV_Target
     // backdrop halves inside its box).
     if (opts.y > 1.5 && opts.y < 2.5) c *= opts.z;
     float a = opts.y > 2.5 ? saturate(max(t.r, max(t.g, t.b)) * 255) : opts.y > 0.5 ? t.a : 1;
+    // opts.y 5, under: keyed as 3, but under refTex, a copy of the target with straight alpha, as the flat screen draws its UI over
+    // the model: the copy's own colour over the model by its alpha, written with no blending.
+    [branch] if (opts.y > 4.5) {
+        const float4 l = refTex.Sample(smp, i.uv);
+        const float o = l.a + a * (1 - l.a);
+        c = (l.rgb * l.a + c * a * (1 - l.a)) / max(o, 1e-4);
+        return float4(c, o);
+    }
     [branch] if (opts.y > 3.5) {
         const float3 r = refTex.Sample(smp, i.uv).rgb;
         // frame.y 1: any even darkening from frame.x to none is the backdrop, its share fitted here: the soft band at the top of the
@@ -357,6 +365,7 @@ float4 PSMain(VSOut i) : SV_Target
             bool srgb = false, clear = false, blend = false;
             bool premultiplied = false;       // with blend: the source's colour already carries its alpha
             bool keyed = false;               // with blend: solid wherever the source isn't black, its own alpha unread
+            bool under = false;               // with ref, a copy of the target: keyed, but under that copy (no blending)
             ID3D11Texture2D* ref = nullptr;   // with a source of its size: written solid where the source differs from it, clear where not
             float refShade = 1.0f;            // with ref: the share of it the source has where nothing's drawn over it
             bool refAnyShade = false;         // with ref: any share from refShade to 1 counts as the backdrop's
@@ -421,6 +430,33 @@ float4 PSMain(VSOut i) : SV_Target
     bool DrawKeyed(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, const float* a_rect, const float* a_srcRect)
     {
         Job j; j.src = a_src; j.dst = a_dst; j.rect = a_rect; j.srcRect = a_srcRect; j.blend = true; j.keyed = true;
+        return Run(a_ctx, j);
+    }
+
+    bool DrawKeyedUnder(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, ID3D11Texture2D*& a_copy)
+    {
+        if (!g_ready || !a_ctx || !a_src || !a_dst) return false;
+        D3D11_TEXTURE2D_DESC dd{};
+        a_dst->GetDesc(&dd);
+        if (a_copy) {
+            D3D11_TEXTURE2D_DESC cd{};
+            a_copy->GetDesc(&cd);
+            if (cd.Width != dd.Width || cd.Height != dd.Height || cd.Format != dd.Format) { a_copy->Release(); a_copy = nullptr; }
+        }
+        if (!a_copy) {
+            auto d = dd;
+            d.MipLevels = 1;
+            d.ArraySize = 1;
+            d.SampleDesc = { 1, 0 };
+            d.Usage = D3D11_USAGE_DEFAULT;
+            d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+            d.CPUAccessFlags = 0;
+            d.MiscFlags = 0;
+            if (dd.SampleDesc.Count != 1 || dd.MipLevels != 1 || FAILED(g_device->CreateTexture2D(&d, nullptr, &a_copy))) { a_copy = nullptr; return false; }
+            REX::INFO("blit: a {}x{} copy for drawing under, format {}", d.Width, d.Height, static_cast<int>(d.Format));
+        }
+        a_ctx->CopyResource(a_copy, a_dst);
+        Job j; j.src = a_src; j.dst = a_dst; j.ref = a_copy; j.under = true; j.keyed = true;
         return Run(a_ctx, j);
     }
 
@@ -492,7 +528,7 @@ float4 PSMain(VSOut i) : SV_Target
         // Draw.
         D3D11_MAPPED_SUBRESOURCE m{};
         if (SUCCEEDED(a_ctx->Map(g_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
-            float params[60]{ a_srgbEncode ? 1.0f : 0.0f, a_job.ref ? 4.0f : a_blend ? (a_job.keyed ? 3.0f : a_job.premultiplied ? 2.0f : 1.0f) : 0.0f, a_job.alpha, a_job.sharpen, 0, 0, 1, 1 };
+            float params[60]{ a_srgbEncode ? 1.0f : 0.0f, a_job.under ? 5.0f : a_job.ref ? 4.0f : a_blend ? (a_job.keyed ? 3.0f : a_job.premultiplied ? 2.0f : 1.0f) : 0.0f, a_job.alpha, a_job.sharpen, 0, 0, 1, 1 };
             if (a_job.corners) std::memcpy(params + 8, a_job.corners, 16 * sizeof(float));
             if (a_job.colour) std::memcpy(params + 24, a_job.colour, 4 * sizeof(float));
             else if (a_job.tint) std::memcpy(params + 24, a_job.tint, 4 * sizeof(float));
