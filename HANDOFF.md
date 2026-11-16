@@ -2513,7 +2513,7 @@ A first `bTurnBeams` (the beam turned onto the drawn muzzle's y) was tried in a 
 beam's y 0.4 degrees off the drawn muzzle's already, and `lbt1` still split; the one built later is below. `additem 9983B` rolls a different laser each run; pin one with `cf
 "ObjectReference.AttachModToInventoryItem"` (`batch-517.sh`).
 
-Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.sh` to `batch-545.sh`; the user's F10 lines replayed):
+Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.sh` to `batch-555.sh`; the user's F10 lines replayed):
 - The F10 replays. The "where: again" line had each hand's pose but not the buttons held, and at both F10s of the laser and the
   plasma rifle the user held the left grip: a two-handed hold, which aims the gun from the right hand to the left. The one-handed
   replays aimed elsewhere (`psr2`: 22 degrees left and 22 up of the user's scope). The line now ends with the presses as ` 1:L4`
@@ -2596,7 +2596,24 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
   hand; -180 and +180 draw the same. Its flipbook tree lines alternate between the animation pose and NGVR's, as always
   (the log reads the tree before NGVR poses it some frames: not a jump). The user's log has knife blows on raider FE009964 at 23:24:45 and 23:25:00 to :05 around the F10s.
 - The frag grenade (old 13, "No", F10 23:21:00): `frg1` (0EEBED; `frg0` took the frag mine 0E56C2 by mistake) at the user's pose,
-  their `sHold` 0,-2,0,-90,180,0: the grenade by the thumb side of the open fingers, not in them, the fingers not round it. Not tuned.
+  their `sHold` 0,-2,0,-90,180,0: the grenade by the thumb side of the open fingers. `frg2` (`[Grab] bLog`): the fingers 0.21 0.17 0.17
+  0.08 on "a rod 4.0 round", 0.8 of the bounding sphere, where the body is 4.2 to 5.5 across. `[Throw] bFingersFitModel` (dev, on,
+  2bcdb5b) closes them on the model's own box turned by the hold (`fit1` 0.29 0.25 0.21 0.08 against `fit0`; the molotov's box to z
+  26.3, the wick's own place in it; on the old cube the molotov's fingers were all in it open and closed through the glass, `mlf0`
+  1.00 each). The hold was the rest: the grenade's side reached the finger roots, and nearer the palm changed nothing (`fhs2`), nearer
+  the fingers less (`fhs3` 0.12), toward the wrist more till a fist in front of it (`fhs7`, `fhs10`). -3,1,0,-90,180,0 closes them
+  over its top, 0.50 0.50 0.46 0.33, nothing through the back (`fhs8`, `batch-552`); the old cube there gives 0.46 0.46 0.38 0.42 0.38
+  (`fhs12`), so the hold does most of it. The molotov at -3,0,13,180,0,0, 0.50 0.46 0.46 0.33 (`mlh2`, `batch-553`). Both in the
+  user's INI (`grenadewrap`, `molotovwrap`) and NGVR.ini's examples; `gwv1`, `gmv1` (`batch-555`, the installed INI, no overrides)
+  give the same, the molotov's pin still at its rag.
+- The knife against a body (item 18): `kfc1` (`bStab` 1) and `kfc0` (`batch-554`), slashes at 4 m/s and thrusts into raider FE009964
+  (its health raised), a still every 0.1 s: four and three blows, no stab, the knife in the hand in every still. The user's log has
+  `bStab` 1 and no "the blade went into" all session, so a stuck blade wasn't it.
+- `[Stereo] bFirstPersonOwnFrustum` covered only `bFirstPersonInWorld` 1 (beb1166). With 0, the repo's default, the render gives the
+  first-person camera the eye's sides with its own near plane (0x1421f2bd0 from 0x1421f317e), also after the cull: `psr29`, `psr31`
+  log the left eye starting with the scope's ±0.0294 and lose the gun from it. 5ca5a03 gives it there too, the near plane kept:
+  `psr30` the gun in both eyes, `psr32` (`bFirstPersonInWorld` 1) as before (`batch-550`). `psr28`, the same as `psr29`, never drew
+  the gun (PrimaryAttack let go, weapon state 0); `psr29` did with the same input, so a one-off.
 
 ### Developers' settings: NGVR-dev.ini (`src/ConfigDev.h`, `tools/devini.py`, `[Menu] bShowDevSettings`)
 
