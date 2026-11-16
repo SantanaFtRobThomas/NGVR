@@ -4834,6 +4834,57 @@ Rendering the eyes at the same time isn't on the list: they share one set of ren
 - Addictol 1.8.0 (`BSMTAManager`, `BSPreCulledObjects`, its allocators, thread priorities), one run each way: 10.65 to 10.90 ms on, 10.30 to 10.39 off. The stages and draw counts match. It also added `fMipBias=-1` to `Fallout4Prefs.ini` through the game's own prefs write, since restored. It's out of the game again.
 - Buffout 4 1.28.6 has no `F4SEPlugin_Version`, and F4SE 0.7.9 refuses a plugin without one. Buffout 4 NG 1.38.5 declares 1.10.984 and VR 1.2.72 with the 1.10.980 layout, so not 1.11.240. Read from the DLLs, not run. Most of Addictol's list is Buffout's list, so the result above covers what they'd share.
 
+**Foveated shading through NGVR's own DXVK (`[Stereo] bFoveatedShading`, 2026-11-16, built, off).** D3D11 has no shading rates and
+neither Proton's DXVK nor dxvk-nvapi gives them, so `tools/dxvk/ngvr-vrs.patch` (against Proton Experimental's DXVK, commit a78a467c;
+`tools/dxvk/build.sh` builds it into `~/dxvk-ngvr`) adds them: VK_KHR_fragment_shading_rate's pipeline and attachment rates; every
+monolithic pipeline takes the larger of its own rate and the attachment's (the MAX combiner); an R8_UINT texture made with
+`D3D11_RESOURCE_MISC_RESOURCE_CLAMP` is a shading-rate image; `ID3D11VkExtContextNgvr::SetShadingRateImage(texture, w, h)` attaches it
+to render passes exactly w by h. Pipeline libraries must be off (`DXVK_CONFIG="dxvk.enableGraphicsPipelineLibrary = False"`), since
+only the monolithic pipelines carry the combiner; DXVK warns and ignores the image otherwise. `Foveate.cpp` builds an image an eye,
+centred on the eye's own axis (`PointAheadInEye`; 0.535 and 0.465 across, 0.482 down on the fake headset), and sets it around the
+G-buffer, lights, composite and forward stages (`[Debug] iFoveatedStages`), off around the borrow mask's passes.
+
+The first build attached the image and did nothing: DXVK's `DxvkImageView::createView` makes a Vulkan view only for sampled, storage
+and attachment usages, and `DxvkResourceImageViewMap::createImageView` a legacy view only for render targets, so the shading-rate
+view's handle was null, which is valid and ignored. The validation layer stayed silent for that reason (its texel-size rule applies
+only to a non-null view; an invalid texel size of 8 drew nothing). Found by elimination (batch-487 to 495): the image read back right
+(every texel 10, 4x4), attached to about half the render passes, its own layout instead of GENERAL changed nothing, the legacy pipeline
+flag changed nothing, and a pipeline rate of 2x2 with a 4x4 image gave only 2x2 blocks (pixel pairs equal at x%4 0 and 2, not 1).
+The patch now adds the usage to both.
+
+Sanctuary at the user's real eye (2144x2337, DLAA K, borrowing, bAoDepthView), DLLs in for every run:
+
+| Run | Full / 2x2 / 4x4, % | Frame ms | GPU ms | Basis |
+|---|---|---|---|---|
+| vrs4 stock DXVK | | 12.62, 12.71 | 12.37 | measured |
+| vrs0 NGVR's DXVK, rate off | | 12.76, 12.99 | 12.39 | measured |
+| vrs1 every pipeline 2x2 (`DXVK_NGVR_RATE=2`, NGVR's passes too: the picture wrong) | | 10.70, 10.56 | 10.12 | measured |
+| fw0, fw3, fx0, fx5 off | 100 / 0 / 0 | 12.76 to 13.04 | 12.35 to 12.46 | measured |
+| fw1 inner 0.6, outer 1.0 | 28 / 49 / 23 | 11.67, 11.91 | 11.32 | measured |
+| fx1 inner 0.6, outer 2 (the default) | 28 / 72 / 0 | 11.76, 11.98 | 11.40 | measured |
+| fx2 inner 0.5, outer 2 | 20 / 80 / 0 | 11.89, 11.73 | 11.31 | measured |
+| fx3 inner 0.7, outer 2 | 38 / 62 / 0 | 11.86, 12.11 | 11.53 | measured |
+| fw2 everything 4x4 | 0 / 0 / 100 | 11.21, 10.98 | 10.62 | measured |
+| fx6 DLSS Quality F, off | | 7.66, 7.50 | 7.20 | measured |
+| fx7 DLSS Quality F, on (0.6, 1.0) | 28 / 49 / 23 | 7.22, 7.00 | 6.64 | measured |
+
+The uniform 2x2 saves more (2.3 ms) because it also coarsens image-space (0.22) and the eye copy, which bFoveatedShading leaves at
+full rate. The picture, full size before DLAA (fvp0 off, fvp1 0.6/1.0, against fop0, an earlier off run): inside the full-rate ring
+on against off is within off against off (3.35 against 3.52 left, 2.98 against 3.23 right, mean per texel); in the rings about twice
+the floor. The borrow mask differs in 3.0% of pixels against a 1.6% floor, all in alpha-tested foliage: its cut-outs are decided per
+coarse pixel, so its depth edges move in the outer view. The 4x4 corners showed as blocky branches at the right eye's outer edge in the
+finished picture, so fFoveatedOuter defaults to 2 (no 4x4).
+
+Not done: pipeline libraries. With them off DXVK compiles each new pipeline when it's first drawn, which can hitch on entering a new
+area; the runs here measured steady state. Carrying the combiner into the pre-rasterisation and fragment-shader libraries and the fast
+link would lift that. Not tested: the headset (SteamVR's texture sharing through this DXVK), and how the 2x2 outer view looks in the
+lens. The user's INI has `bFoveatedShading=0`; the DLLs aren't installed.
+
+**DLSS Quality at the user's real eye (batch-484).** Sanctuary, GPU-bound: DLAA K 12.75 to 12.97 ms a frame (GPU 12.37, dlq0, dlq4),
+DLAA F 11.16 to 11.39 (10.76, dlq3), Quality K 9.36 to 9.60 (9.02, dlq1), Quality F 7.52 to 7.60 (7.16, dlq2). Quality renders
+1429x1558 an eye into the same 2144x2337; DLSS's own cost follows the output, not the input (1.74 against 1.79 an eye with K). The
+raster stages cost about 0.44 ms a megapixel in the left eye and 0.29 in the right (borrowing).
+
 **The AO's depth without writing the game's (`[Stereo] bAoDepthView`, 2026-11-16).** What NGVR adds round the game's AO, measured by frame
 time in like windows at the user's real eye in Sanctuary (batch-481; SteamVR closed, so its baseline, 12.6 to 12.7 ms of GPU, is lower than
 the table below's): the right eye's depth and normals fills about 0.38 ms (gph1), the first person hidden about 0.55 (gph3, both eyes; 0.13
