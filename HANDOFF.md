@@ -1446,9 +1446,12 @@ written unconditionally).
   the cone and every power attack (HitData +AC 3) land (bkr9 to bkr13, `ngvr.blockfor`, the cone test logged). Measured with a raider
   and a bat, the knife across the face for 30 s: on 85.8 health lost, 4 blows blocked, the 2 that landed inside the cooldowns after
   power attacks (bkg7); off 151.8 (bkg8); on with the knife ahead, never raised, 184.8 (bkg9). Not done: no block animation or sound
-  plays (the graph isn't told; the view doesn't move); fists don't block this way (no blade line); left-handed is mirrored but
-  unproven; the stagger perks and `fBlockAmount*` apply as the game has them, untested beyond "no damage". `ngvr.blockfor S`,
-  `ngvr.hpwatch S` and `bLogBlock` (the pose twice a second) are the tools.
+  plays (the graph isn't told; the view doesn't move); fists don't block this way (no blade line); the stagger perks and
+  `fBlockAmount*` apply as the game has them, untested beyond "no damage". Checked beside it: left-handed with the mirrored pose
+  raises and blocks (bkl1); a grenade equipped beside the knife doesn't stop it (bkn1); bullets don't reach the block step's cone test
+  and every shot did damage with blocking forced (bkp1 against bkp2), so the guard isn't a shield against guns; walking 3 s covered
+  1004 units with blocking forced and 1006 without (bkw3, bkw4). `ngvr.blockfor S`, `ngvr.hpwatch S` and `bLogBlock` (the pose twice
+  a second) are the tools.
 - **The weapons bench crash at 12:44.** `Fallout4.exe+217F315` in `DoBuildGeomArray::Recurse`, RDI the NiNode "WeaponMagazine" of
   the bench's own 3D ("Interface3D Root Offscreen", Inventory3DManager), after a laser click on "Automatic Institute Rifle". NGVR's
   reload code works on the held weapon's 3D only (`Hands.cpp`'s `held`, the first-person `Weapon` node's child), not the bench's
