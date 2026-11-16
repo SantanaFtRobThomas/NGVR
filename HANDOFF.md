@@ -2456,7 +2456,78 @@ Still open:
 - Smaller: Blit::Init retries each eye after a failure; `g_eyeHistory` keeps raw camera pointers; Hands' flame map and bone cache
   unlocked; GameSpeed patches part-way if a later site fails.
 - The installed NGVR.ini was found to be the repo's on 2026-11-16 (from some run after `batch-412`); put back from the user's
-  reference copy, and `wr.sh` now refuses a run when they differ. Cause not found.
+  reference copy, and `wr.sh` now refuses a run when they differ. The cause, found 2026-11-17: `testrun.sh` restores
+  the repo's NGVR.ini on exit, and a batch had called it without `wr.sh`.
+
+### The 2026-11-16 night play test (the user's 23:17 session; `logs/play/NGVR-20261116-231753.log`)
+
+The user's answers are in `shots/work/playtest-open-2026-11-16.md`; what's left and what's new to check is in
+`shots/work/playtest-open-2026-11-17.md`. SteamVR failed (-203) as the game quit; the session's log was kept by `keeplog.sh` and
+`withini.sh`. Addictol wrote no crash log for it. Each fix below is its own commit and its own setting.
+
+- NPC hair in VATS (`[Game] bPhysicsStepGameInVats`, 39b66b9, on in the repo). With one short Havok step a frame in VATS, hair and
+  other cloth bones stretched out tens of metres from the head (the user saw them grow, then go back on leaving VATS). `[Debug]
+  bLogStretch` (2fb6ed3) measured it: `vf3` (off) 26 to 1519 units; `vf1` and `vf2` (on) held at 11 the whole time.
+- The bolt learned backwards (`[Reload] fBoltLearnSeconds`, 21204c1, default 2). DrawBolt learned any game write to WeaponBolt's local against
+  its rest. Closing the Pip-Boy or taking a Stealth Boy writes a pose read as -180 degrees and 17.7 cm, and that stuck for the
+  session, so the recon rifle's bolt turned the wrong way. Now only writes within 2 s of a shot are learned. `bl0` (0, the old way):
+  90 degrees and 8.8 cm after the shot, then -180 and 17.7 cm after the Stealth Boy; `bl2` (2): the same 90 and 8.8, and "not
+  learned" for the -180.
+- Out of power armor sooner (`[Camera] fPowerArmorFadeHoldSeconds`, 583425b, default 0.15). The game wants a 0.4 s hold
+  (`fPowerArmorExitDelay:Controls`, the same in FO4VR) and its camera starts 0.43 to 0.46 s after the press in the harness, 0.87 s in
+  the play test. The fade now starts 0.15 s into the off hand's hold; a release before the game's 0.4 s, or 1.5 s held, brings the
+  view back. Input latches whether the press began in the armor, since the armor flag clears about 7 ms before the camera's state 9.
+  `fhh0` (0): black at +0.66 to +0.98 s from the press; `fhh1` (0.15): fading from +0.17, black at +0.48 s (mean brightness of the
+  left eye's stills, `shots/work/s1112/fadecurve.py`).
+- Grenades in VATS (`[Throw] bInVats`, 9b5a24a, 1 in the repo, 0 in the user's INI). `twv1`: a frag taken from behind the back with VATS
+  open. `twv0`: the one in hand "put back: VATS is up", and nothing taken while it stays open.
+- The VATS part keep (`[VATS] fGunPartKeepDegrees`, 0cf1038, 0 in the repo, 3 in the user's INI; `fGunPartChangeSeconds` 0.25 in the user's
+  INI, FO4VR's `fVATSTargetChangeDelay:VATS`). Another part must be that many degrees nearer the gun's line to take over. `pkw0` and
+  `pkw3` (`batch-510.sh`): in VATS on FE009963, the gun's pitch wobbled 31.5 to 33 every 0.3 s for 6 s across where `pk0` changed part,
+  `fGunPartChangeSeconds` 0: 22 changes at 0, none during the wobble at 3 (its two came as VATS opened and at the move to the start).
+- One glass under the wheel (`[Quick] bHudStyleOneGlass`, 2c98e24, on in the repo). `og0`: light spokes between the parts over a bright sky;
+  `og1`: one dark sheet. The workshop palette the same: `wpl0` each button on its own glass with light gaps, `wpl1` one sheet
+  (`Workshop.bPalette=1`; the user's INI has the palette off).
+- The bench's gun under the menu (`[UI] bInspectUnderMenus`, c5b6d30, on in the repo). `DrawKeyedUnder` (Blit) draws the inspected item keyed
+  under a copy of the menus' layer. The bench's 10mm stays above the menu's text in every mod page tried (`wbmd`, `wbms`), so the
+  test is B's "Exit Station?" box, just under the grip: `wbq0` (1) the box over the grip, `wbu0` (0) the grip over the box's CANCEL.
+- The auto-aim window (`[Game] fAutoAimScreenPercent`, 49d89b2, 25 in the repo, FO4VR's `fAutoAimScreenPercentageVR:VRUI`). The enemy bar shows
+  the game's auto-aim actor, picked inside `fAutoAimScreenPercentage` (6 here; its one read is 0x140da2efb in the pick 0x140da2dd0).
+  `awg25`: the bar 0.14 s after turning to a raider 9 degrees off; `awg0` (the game's): none. Shots unchanged at 9 and 14 degrees off
+  (`awt`, `aws`). `awh` had no drawn gun and no `startcombat`, and showed no bar either way.
+- VATS's critical meter on the right hand (`[HandHud.CritMeter]`, 0d45730, not in `sPieces` by default; in the user's). The game shows
+  `BottomCenterGroup_mc.CritMeter_mc` under the compass in VATS, and the compass is on the left hand. `crm1`: "CritMeter is at (508 596 274
+  46)", an empty CRIT bar under AP on the right hand; `crm0` none.
+- The Handmade's magazine (`[Reload] bWellMouthAtParts`, ab19243, 0 in the repo, 1 in the user's). A held magazine was taken in
+  only once it came up from its whole length below the seat; the Handmade's 30-round magazine is 13.3 units long and the parts round
+  its seat end 4.5 down (`hmp`), so one brought in from the side was pushed away by the receiver. `MouthAtParts` (`WellLogic.h`) finds
+  that depth from the parts the seated box overlaps. `hm0`: lined up 8 units down, pushed, never in; `hm1`: "into the well", seated,
+  count 31. The magazine log line "for the left controller: the magazine seated at" gives a test's left hand its target.
+
+Not fixed: the scope's picture showing the scope (23:19:28, left eye only; the scope's camera is at the eyepiece with the first
+person culled, as at 23:19:38, which was right), the laser rifle's split beam, the plasma rifle's scope place, terminal text.
+The workbench's way in and out: in the user's log the bench's view came 0.26 s after the press (0.13 s in the harness, `wbq0`). On
+the way out B brings the game's "Exit Station?" box (ExamineConfirmMenu), and from its A to camera state 0 took 1.51 s (`wbq3`);
+`ngvr.act ActionInteractionExitQuick` (AACT 0x2248C) as the menu went gave 1.36 s (`wbq4`), no real gain, so nothing was built.
+`bTurnBeams` (the beam turned onto the drawn muzzle's y) was tried and dropped: `lbs1` logged the moved beam's y 0.4 degrees off the
+drawn muzzle's already, and `lbt1` still split. `additem 9983B` rolls a different laser each run; pin one with `cf
+"ObjectReference.AttachModToInventoryItem"` (`batch-517.sh`).
+
+Open, with what the harness found (`shots/work/s1112/batch-517.sh`, `batch-518.sh`; the user's F10 lines replayed):
+- The laser's split (item 26). The Automatic Laser Rifle (receiver 12ECED, iron sights 1877FA, Spinning barrel 997C9, full stock
+  91FB6, no muzzle 4F21D) at F10 23:27:24's place and pose, the trigger held: a thin line already from the drawn gun, and the game's
+  wide glow, the BeamProjectile `LaserRifleBeamRed`. `lbf0` (`bPlaceBeams` 0): the glow from a point by the shoulder; `lbf1` (1):
+  the glow on the line in the left eye, frayed to one side in the right. Why the eyes differ isn't known: PlaceBeams runs once a
+  frame in the hand posing.
+- The plasma scope (item 28). F10 23:28:50 and 23:28:58 put the right eye 3.6 to 4.6 units above the computed eyepiece (the back of
+  `PlasmaScope:1`, (-0.05 4.89 10.62), whose box takes in the mount) and 12 to 13 behind: outside the 1.0 pupil, no picture (`psr1`,
+  `psr2`). With the gun 3.58 units higher (`psr3`) the picture draws in the ring; it shows grey metal close in front, more of it 2 cm
+  higher (`psr4`), and none with the gun lower (`psr1`). The first person and the body (`bHideBody` 1) are culled in that render, and
+  the metal moves against the gun, so it's near the head or the left arm, not the gun.
+- The locker's swing (item 27): not reproduced. The test cell's DEBUG lockers run a key-checking script on `activate`, the right A
+  takes from the loot list, NGVR's left A draws the gun, and `openactorcontainer` does nothing on a container (`lkr1` to `lkr6`).
+- `testrun.sh` puts the repo's NGVR.ini over the installed one on exit: a bare call in a batch (`batch-510`'s `lkr1`) left the
+  user's INI replaced and `wr.sh` refused the next runs. Every call goes through `wr.sh`.
 
 ### Developers' settings: NGVR-dev.ini (`src/ConfigDev.h`, `tools/devini.py`, `[Menu] bShowDevSettings`)
 
