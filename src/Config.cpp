@@ -932,6 +932,7 @@ namespace ngvr
             floatsInto(r.getString("Throw", "sBack", "-8,15,100,50"), s.throwBack, 4);
             floatsInto(r.getString("Throw", "sHold", "0,0,0,0,0,0"), s.throwHold, 6);
             s.throwHoldModels = r.getString("Throw", "sHoldModels", s.throwHoldModels);
+            s.throwPinAt = r.getString("Throw", "sPinAt", s.throwPinAt);
             s.throwHideWeapon = r.getBool("Throw", "bHideWeapon", s.throwHideWeapon);
             s.throwFingersClose = r.getBool("Throw", "bFingersClose", s.throwFingersClose);
             s.throwSetVelocity = r.getBool("Throw", "bSetVelocity", s.throwSetVelocity);

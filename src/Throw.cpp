@@ -95,6 +95,7 @@ namespace ngvr::throwing
         RE::NiPointer<RE::NiAVObject> g_held;           // the copy in the hand
         RE::NiPointer<RE::NiAVObject> g_hiddenWeapon;   // the gun's node, culled while the throwable's in the hand
         m::Vec3 g_heldLocal;                            // its place on the hand bone, in the bone's units
+        m::Vec3 g_pinLocal;                             // where the off hand takes its pin, on the hand bone ([Throw] sPinAt, else its middle)
         // For the fingers (FingerBox, from the hands' update): which hand holds it, where on the bone and how round, in the bone's units.
         struct HeldBox
         {
@@ -181,6 +182,22 @@ namespace ngvr::throwing
                 if (std::sscanf(entry.c_str() + bar + 1, "%f,%f,%f,%f,%f,%f", &f[0], &f[1], &f[2], &f[3], &f[4], &f[5]) != 6) continue;
                 if (Trim(ToLower(entry.substr(0, bar))) != want) continue;
                 std::copy(std::begin(f), std::end(f), a_out);
+                return true;
+            }
+            return false;
+        }
+        // [Throw] sPinAt: where on its own model the off hand takes the pin, model|x,y,z, the model as its form names it. False if none.
+        bool PinAtFor(const char* a_model, m::Vec3& a_out)
+        {
+            if (!a_model) return false;
+            const std::string want = ToLower(a_model);
+            for (const auto& entry : Split(GetSettings().throwPinAt, ';')) {
+                const auto bar = entry.find('|');
+                if (bar == std::string::npos) continue;
+                float f[3]{};
+                if (std::sscanf(entry.c_str() + bar + 1, "%f,%f,%f", &f[0], &f[1], &f[2]) != 3) continue;
+                if (Trim(ToLower(entry.substr(0, bar))) != want) continue;
+                a_out = { f[0], f[1], f[2] };
                 return true;
             }
             return false;
@@ -486,6 +503,14 @@ namespace ngvr::throwing
                 g_heldBox = { a_side, middle, radius };
             }
             g_heldLocal = middle;
+            // The pin's place, from the model's own frame as the hold puts it on the bone: the molotov's rag, at its neck, is 16 cm from
+            // its middle, past fPinReachCm (the user's play test of 2026-11-16).
+            m::Vec3 pinAt;
+            const bool ownPin = PinAtFor(path, pinAt);
+            g_pinLocal = ownPin ? hands::Apply(x, pinAt) : middle;
+            if (ownPin && s.throwLog)
+                REX::INFO("throw: its pin taken at ({:.1f} {:.1f} {:.1f}) on the hand bone, {:.1f} units from its middle ([Throw] sPinAt)", g_pinLocal.x, g_pinLocal.y, g_pinLocal.z,
+                    m::Length(m::Sub(g_pinLocal, middle)));
             if (s.throwHideWeapon) {
                 auto* const player = RE::PlayerCharacter::GetSingleton();
                 auto* const root = player ? player->firstPerson3D.get() : nullptr;
@@ -503,11 +528,11 @@ namespace ngvr::throwing
         // Where the throwable is: the hand bone's place with the hold. False with no hand bone.
         // The first person's tree is drawn in a space of its own, near its origin (the flipbook's 'skeleton.nif' at (0 0 27)), so the
         // copy's own world place isn't the game world's (thr5: 1723 m off): the hand's world place with the copy's place on it is.
-        bool HeldAt(int a_side, m::Vec3& a_out)
+        bool HeldAt(int a_side, m::Vec3& a_out, bool a_pin = false)
         {
             hands::Xform hand;
             if (!hands::WorldHand(a_side, hand)) return false;
-            a_out = g_held ? hands::Apply(hand, g_heldLocal) : hand.t;
+            a_out = g_held ? hands::Apply(hand, a_pin ? g_pinLocal : g_heldLocal) : hand.t;
             return true;
         }
 
@@ -892,8 +917,21 @@ namespace ngvr::throwing
         m::Vec3 heldAt;
         hands::Xform offHand;
         // From the off-hand's palm, where Grab takes things, to the throwable.
-        if (g_state.stage != Stage::kIdle && HeldAt(on, heldAt) && hands::WorldHand(off, offHand))
-            in.offDistanceCm = m::Length(m::Sub(hands::Apply(offHand, { s.grabPalm, 0, 0 }), heldAt)) * kCmPerUnit;
+        if (g_state.stage != Stage::kIdle && HeldAt(on, heldAt, true) && hands::WorldHand(off, offHand)) {
+            const m::Vec3 palm = hands::Apply(offHand, { s.grabPalm, 0, 0 });
+            in.offDistanceCm = m::Length(m::Sub(palm, heldAt)) * kCmPerUnit;
+            // [Throw] bLog: once a second while it's in the hand, the way from the off hand's palm to where it takes the pin, in the
+            // headset's axes, so a test's fake hand can be put there.
+            static float s_logSince = 0;
+            s_logSince += dt;
+            hands::Xform head;
+            if (s.throwLog && s_logSince >= 1.0f && hands::WorldHead(head)) {
+                s_logSince = 0;
+                const m::Vec3 d = m::Scale(m::Mul(m::Transpose(head.r), m::Sub(heldAt, palm)), kCmPerUnit);
+                REX::INFO("throw: the pin's place from the off hand's palm: {:.1f} cm right, {:.1f} up, {:.1f} back in the headset's axes ({:.1f} cm)", d.x, d.y, d.z,
+                    in.offDistanceCm);
+            }
+        }
 
         Settings k;
         k.strength = s.throwStrength;
