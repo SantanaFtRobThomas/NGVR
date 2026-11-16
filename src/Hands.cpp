@@ -2435,7 +2435,29 @@ namespace ngvr::hands
                 const auto& bound = held->worldBound;
                 const m::Vec3 centre = Apply(Inverse(ToXform(weaponNode->world)), m::Vec3{ bound.center.x, bound.center.y, bound.center.z });
                 // Left-handed it hangs off the left hand as the animation has it against the right, mirrored.
-                const Xform nodeOnFrame = s.leftHanded ? Compose(HandOnGun(0), Inverse(MirrorHandOnGun(Inverse(g_animWeapon)))) : Compose(HandOnGun(1), LocalOf(tree, bones.weapon));
+                const Xform hold = s.leftHanded ? g_animWeapon : LocalOf(tree, bones.weapon);
+                const Xform nodeOnFrame = s.leftHanded ? Compose(HandOnGun(0), Inverse(MirrorHandOnGun(Inverse(hold)))) : Compose(HandOnGun(1), hold);
+                // [Physics] fWeaponLineMostUnits: held out of sight (a Pip-Boy open, or coming back as it closes), it's measured later.
+                static m::Vec3 s_holdWas{};
+                static int     s_holdStill = 0;
+                s_holdStill = m::Length(m::Sub(hold.t, s_holdWas)) < 0.5f ? s_holdStill + 1 : 0;
+                s_holdWas = hold.t;
+                const float apart = m::Length(hold.t);
+                const bool far = s.weaponLineMost > 0 && apart > s.weaponLineMost, moving = s_holdStill < s.weaponLineStillFrames;
+                static RE::NiAVObject* s_waited = nullptr;
+                if (far || moving) {
+                    static RE::NiAVObject* s_waitSaid = nullptr;
+                    if (s_waitSaid != held && far) {
+                        s_waitSaid = held;
+                        REX::INFO("hands: what's in the hand is held {:.0f} units from it by the animation, so its line waits ([Physics] fWeaponLineMostUnits {:.0f})", apart, s.weaponLineMost);
+                    }
+                    if (far) s_waited = held;
+                    s_lineIn = 1;
+                    line.any = false;
+                } else if (s_waited == held) {
+                    s_waited = nullptr;
+                    REX::INFO("hands: what's in the hand is held {:.1f} units from it and still for {} frames, so its line's measured ([Physics] iWeaponLineStillFrames)", apart, s_holdStill);
+                }
                 line.a = nodeOnFrame.t;
                 line.b = Apply(nodeOnFrame, physics::TipOfBound(centre, bound.fRadius));
                 if (bound.fRadius < 1) { s_lineIn = 5; line.any = false; }

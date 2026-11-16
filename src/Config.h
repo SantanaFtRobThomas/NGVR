@@ -219,6 +219,8 @@ namespace ngvr
         std::vector<int> physicsWeaponCollidesWith{ 1, 2, 4, 5, 9, 10, 13, 17, 19, 20, 29 };
         float       physicsWeaponRadius = 2.5f;   // units
         float       physicsGunBehind = 8;         // how far a gun's capsule reaches back behind the grip, in units
+        float       weaponLineMost = 50;          // [Physics] fWeaponLineMostUnits: something swung is measured only with the animation's hold this near the hand; 0 = anywhere
+        int         weaponLineStillFrames = 10;   // [Physics] iWeaponLineStillFrames: and only once that hold has been still this many frames; 0 = moving or not
         bool        physicsWeaponShape = false;   // the weapon's own shape: a hull round each of its parts, not one capsule
         int         physicsWeaponShapeMost = 12;  // parts at most, the longest first
         float       physicsWeaponShapeLeast = 3;  // units: a part shorter than this every way has none

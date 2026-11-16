@@ -133,6 +133,8 @@ namespace ngvr::config
         "Physics.iGunRayLayer",
         "Physics.sGunStopsAt",
         "Physics.fSnapUnits",
+        "Physics.fWeaponLineMostUnits",
+        "Physics.iWeaponLineStillFrames",
         "Reload.bLog",
         "Reload.bLogTree",
         "Reload.sHammerTurn",

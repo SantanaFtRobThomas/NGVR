@@ -317,6 +317,8 @@ namespace ngvr
             layers("sWeaponCollidesWith", s.physicsWeaponCollidesWith);
             s.physicsWeaponRadius = r.getFloat("Physics", "fWeaponRadiusUnits", s.physicsWeaponRadius);
             s.physicsGunBehind = r.getFloat("Physics", "fGunBehindUnits", s.physicsGunBehind);
+            s.weaponLineMost = std::max(r.getFloat("Physics", "fWeaponLineMostUnits", s.weaponLineMost), 0.0f);
+            s.weaponLineStillFrames = std::clamp(r.getInt("Physics", "iWeaponLineStillFrames", s.weaponLineStillFrames), 0, 600);
             s.physicsWeaponShape = r.getBool("Physics", "bWeaponShape", s.physicsWeaponShape);
             s.physicsWeaponShapeMost = std::clamp(r.getInt("Physics", "iWeaponShapeMostParts", s.physicsWeaponShapeMost), 1, 32);
             s.physicsWeaponShapeLeast = std::clamp(r.getFloat("Physics", "fWeaponShapeLeastUnits", s.physicsWeaponShapeLeast), 0.0f, 100.0f);
