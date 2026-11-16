@@ -4834,6 +4834,39 @@ Rendering the eyes at the same time isn't on the list: they share one set of ren
 - Addictol 1.8.0 (`BSMTAManager`, `BSPreCulledObjects`, its allocators, thread priorities), one run each way: 10.65 to 10.90 ms on, 10.30 to 10.39 off. The stages and draw counts match. It also added `fMipBias=-1` to `Fallout4Prefs.ini` through the game's own prefs write, since restored. It's out of the game again.
 - Buffout 4 1.28.6 has no `F4SEPlugin_Version`, and F4SE 0.7.9 refuses a plugin without one. Buffout 4 NG 1.38.5 declares 1.10.984 and VR 1.2.72 with the 1.10.980 layout, so not 1.11.240. Read from the DLLs, not run. Most of Addictol's list is Buffout's list, so the result above covers what they'd share.
 
+**The AO's depth without writing the game's (`[Stereo] bAoDepthView`, 2026-11-16).** What NGVR adds round the game's AO, measured by frame
+time in like windows at the user's real eye in Sanctuary (batch-481; SteamVR closed, so its baseline, 12.6 to 12.7 ms of GPU, is lower than
+the table below's): the right eye's depth and normals fills about 0.38 ms (gph1), the first person hidden about 0.55 (gph3, both eyes; 0.13
+an eye of it is p.6010a, the first person's group with the depth copy after it), the per-eye AO history about 0.1 (gph2). The fills and the
+hiding wrote the game's depth before the AO and put it back after: four full-screen depth writes in the right eye, two in the left. With
+`bAoDepthView=1` one pass an eye makes a depth of NGVR's own (R32 float: the borrowed depth rounded to 24 bits, the far plane where the first
+person is seen, the game's depth elsewhere), and the Dispatch hook hands it to the AO's one dispatch that reads the depth (its first, which
+linearises it into slot 39; `bTracePasses` in lk31: cs#3 reads the main depth at srv0, cs#4 to cs#7 slot 39). The game's depth isn't written.
+
+| Run, the setting | Frame ms (two windows) | GPU span ms | s4130 left, right | Basis |
+|---|---|---|---|---|
+| adv4 off | 12.98, 13.20 | 12.61 | 0.40, 0.61 | measured |
+| adv5 on | 12.72, 12.95 | 12.35 | 0.35, 0.47 | measured |
+| adv6 off | 13.25, 13.01 | 12.65 | 0.40, 0.61 | measured |
+| adv7 on | 12.70, 12.91 | 12.33 | 0.35, 0.47 | measured |
+
+About 0.28 ms a frame. What's left of NGVR's share: the depth copy after the first person's group (in p.6010a, 0.13 an eye with the
+group's own draws), the normals and motion fill, the history copies.
+
+The picture, both eyes' AO (rt28) and finished colour, on against off, mean per texel: the lockers with the hands (adv0, adv1) AO 0.37 and
+0.34, colour 0.46 and 0.53, against 0.38 and 0.34 between two earlier runs of that pose (aoh1, aoi1); the rifle levelled into the lockers
+(adv2, adv3) AO 0.46 and 0.38, against 0.50 and 0.42 between two runs of it off (adv2, adv8). The differences lie along the rifle's
+muzzle in both eyes, where it sways. adv9 (on) drew a scoped rifle (`additem` rolls the scope), so it isn't compared.
+
+**The right eye's AO from the left eye's (2026-11-16, measured offline, not built).** The ceiling: the right eye's AO not run
+(`[Debug] bAoLeftEyeOnly`, gpe1) saves about 0.65 ms a frame. Prototyped on 42 dumps with both eyes' depth and AO
+(`shots/work/s1112/tools/aowarp.py` and `aowarp2.py`, the table in `shots/work/s1112/aowarp-all-2026-11-16.txt`): each right texel
+reprojected by its depth into the left eye, kept where the left eye's depth agrees within 2%, else filled from the nearest texel of like
+depth. Where the left eye has the point (75 to 85% of texels) the warp is within about 2 of the right eye's own AO, against 0.2 to 0.5
+between repeat runs, part of which is the AO's own difference between the eyes. With a gun raised near the face (agc, agx, mrg: the scoped
+rifle, the rifle levelled) 8 to 19% of the right eye has no left texel even after the fill, the world beside and behind the gun, and the
+right eye's own AO there is darker than average (222 to 233): the AO would go missing or smear there, in one eye, mid-view. Not built for that.
+
 **GPU levers at the user's real eye (2026-11-16, measured, nothing built).** The fake headset at the Quest 2's 2624x2860 with the user's
 INI (fRenderScale 0.817, so 2144x2337 an eye; DLAA K; borrowing), `bTraceGpu` and `bTraceStages`, no flush. Sanctuary is GPU-bound there:
 the main thread waits 5 to 7 ms at present, so frame time is the measure. Boston Common is not (12.2 ms of main thread against 11.8 of
