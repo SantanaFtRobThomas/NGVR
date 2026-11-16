@@ -8,7 +8,8 @@
 # It also starts the F10 watcher (tools/f10shot.py) if that isn't running, so F10 works in the headset.
 # NGVR_NESTED=1 runs it in the private nested session, for tests.
 set -uo pipefail
-cd "$(dirname "$(readlink -f "$0")")/.."
+HERE="$(dirname "$(readlink -f "$0")")"   # before the cd: $0 may be relative to where it was started
+cd "$HERE/.."
 GAME="${NGVR_GAME:-/run/media/callum/gam/steamapps/common/Fallout 4}"
 INI="$GAME/Data/F4SE/Plugins/NGVR.ini"
 L="/run/media/callum/gam/steamapps/compatdata/377160/pfx/drive_c/users/steamuser/Documents/My Games/Fallout4/F4SE/NGVR.log"
@@ -22,7 +23,7 @@ KEEP=$(mktemp)
 cp "$INI" "$KEEP"
 restore() { [ -f "$KEEP" ] && cp "$KEEP" "$INI" && rm -f "$KEEP"; }
 trap restore EXIT
-python3 -I "$(dirname "$(readlink -f "$0")")/devini.py" merge "$INI" || exit 1   # developers' settings, so set_key can set them
+python3 -I "$HERE/devini.py" merge "$INI" || exit 1   # developers' settings, so set_key can set them
 
 set_key() {   # KEY or Section.KEY; a bare key found in more than one section stops the run, since it would change them all.
     case "$1" in
