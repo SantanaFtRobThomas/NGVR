@@ -83,6 +83,10 @@ namespace ngvr::hands
     // Where the weapon's node was last drawn, in the world, for logs. False if nothing's drawn. Any thread.
     bool DrawnWeaponAt(math::Vec3& a_out);
 
+    // [Hands] bPlaceBeams with bLogShots: for a while after each shot, each live beam's distance from the drawn muzzle as eye a_eye
+    // (0 left, 1 right) is about to be drawn.
+    void NoteBeamsAtEye(int a_eye);
+
     // A gun is out.
     bool GunOut();
 

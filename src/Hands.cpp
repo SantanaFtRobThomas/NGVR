@@ -634,6 +634,11 @@ namespace ngvr::hands
         std::array<LiveBeam, 16>                                  g_beams{};
         REL::THookVFT<void(RE::BeamProjectile*, float)>*         g_beamHook = nullptr;
         std::uint64_t                                             g_beamsMoved = 0;
+        // The drawn muzzle as PlaceBeams last had it, in the first-person tree's frame (the world less the player's place):
+        // NoteBeamsAtEye measures against it.
+        m::Vec3                                                   g_beamMuzzle{};
+        std::uint64_t                                             g_beamShotsSeen = 0;
+        int                                                       g_beamEyeFrames = 0;
 
         void HookedBeamUpdate(RE::BeamProjectile* a_this, float a_delta)
         {
@@ -744,6 +749,7 @@ namespace ngvr::hands
                 for (auto& b : g_beams)
                     if (b.ref && now - b.seen > std::chrono::milliseconds(250)) b = {};
                 beams = g_beams;
+                g_beamMuzzle = ToXform(a_muzzle->world).t;
             }
             const m::Vec3 muzzle = m::Add(ToXform(a_muzzle->world).t, m::Vec3{ a_player->data.location.x, a_player->data.location.y, a_player->data.location.z });
             for (const auto& b : beams) {
@@ -2738,6 +2744,34 @@ namespace ngvr::hands
         a_lo = g_heldLo;
         a_hi = g_heldHi;
         return g_heldBoxed;
+    }
+
+    void NoteBeamsAtEye(int a_eye)
+    {
+        const auto& s = GetSettings();
+        if (!s.placeBeams || !s.logShots) return;
+        if (g_shots != g_beamShotsSeen) { g_beamShotsSeen = g_shots; g_beamEyeFrames = 40; }
+        if (g_beamEyeFrames <= 0) return;
+        if (a_eye == 1) --g_beamEyeFrames;
+        auto* const player = RE::PlayerCharacter::GetSingleton();
+        if (!player) return;
+        std::array<LiveBeam, 16> beams;
+        m::Vec3 muzzle;
+        {
+            std::scoped_lock l(g_beamMutex);
+            beams = g_beams;
+            muzzle = g_beamMuzzle;
+        }
+        muzzle = m::Add(muzzle, m::Vec3{ player->data.location.x, player->data.location.y, player->data.location.z });
+        std::string at;
+        for (const auto& b : beams) {
+            if (!b.ref) continue;
+            const RE::NiPointer<RE::TESObjectREFR> ref = b.ref.get();
+            auto* const root = ref ? ref->Get3D() : nullptr;
+            if (!root) continue;
+            at += std::format("{}{:.1f}", at.empty() ? "" : ", ", m::Length(m::Sub(ToXform(root->world).t, muzzle)));
+        }
+        if (!at.empty()) REX::INFO("hands: the {} eye drawn with beams {} units from the drawn muzzle", a_eye ? "right" : "left", at);
     }
 
     bool DrawnWeaponAt(m::Vec3& a_out)

@@ -2300,6 +2300,7 @@ namespace ngvr
             PixelTraceBegin(0);
             vats::BeforeEyes();
             ApplyEye(0);
+            hands::NoteBeamsAtEye(0);
             KeepEyeCamera(0);
             EyeCameraPlaced(0);
             if (useDlss) SetEyeJitter(0, eyeW, eyeH);
@@ -2402,6 +2403,7 @@ namespace ngvr
             g_stageEyeMark = std::chrono::steady_clock::now();
             g_stageEyeDraws = g_drawCalls;
             ApplyEye(1);
+            hands::NoteBeamsAtEye(1);
             KeepEyeCamera(1);
             EyeCameraPlaced(1);
             const auto tBegin = std::chrono::steady_clock::now();
