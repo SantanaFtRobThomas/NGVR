@@ -2513,7 +2513,7 @@ A first `bTurnBeams` (the beam turned onto the drawn muzzle's y) was tried in a 
 beam's y 0.4 degrees off the drawn muzzle's already, and `lbt1` still split; the one built later is below. `additem 9983B` rolls a different laser each run; pin one with `cf
 "ObjectReference.AttachModToInventoryItem"` (`batch-517.sh`).
 
-Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.sh` to `batch-561.sh`; the user's F10 lines replayed):
+Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.sh` to `batch-563.sh`; the user's F10 lines replayed):
 - The F10 replays. The "where: again" line had each hand's pose but not the buttons held, and at both F10s of the laser and the
   plasma rifle the user held the left grip: a two-handed hold, which aims the gun from the right hand to the left. The one-handed
   replays aimed elsewhere (`psr2`: 22 degrees left and 22 up of the user's scope). The line now ends with the presses as ` 1:L4`
@@ -2609,6 +2609,10 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
   (`fhs12`), so the hold does most of it. The molotov at -3,0,13,180,0,0, 0.50 0.46 0.46 0.33 (`mlh2`, `batch-553`). Both in the
   user's INI (`grenadewrap`, `molotovwrap`) and NGVR.ini's examples; `gwv1`, `gmv1` (`batch-555`, the installed INI, no overrides)
   give the same, the molotov's pin still at its rag.
+  The hold is every throwable's without its own: the frag mine (`gmn1`, `batch-562`) curls 1.00 0.08 0.04 0.29 0.04 on its 15-unit
+  disc, nearly open as at the old hold (`mnf1`). The fitted thumb reads 1.00 on all three, where the cube gave 0.46: all its bones
+  start in the box, so CurlToTouch closes it fully. `gtv1`/`gtv0` (`batch-563`, six angles) never show it inside the grenade, but it's
+  hidden in most views: not proven. The left hand is untested.
 - The knife against a body (item 18): `kfc1` (`bStab` 1) and `kfc0` (`batch-554`), slashes at 4 m/s and pushes into raider FE009964
   (its health raised), a still every 0.1 s: four and three blows, the knife in the hand in every still. No stab, but no test of one
   either: at the user's pose the blade points (-0.11 -0.04 0.99), straight up, and the pushes ran 51 degrees off it, past
