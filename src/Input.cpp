@@ -1,5 +1,6 @@
 #include "Input.h"
 #include "Actions.h"
+#include "ArmorSpeed.h"
 #include "ActionsLogic.h"
 #include "Camera.h"
 #include "Config.h"
@@ -209,6 +210,9 @@ namespace ngvr
             if (acceptHand < 0) s_triggerWas = s_triggerTaps = false;   // a pull let go outside workshop mode isn't still under way in it
             // Each control from the hand it's on now ([Hands] bLeftHanded and its own switch, Config.cpp's Placed). With [Input]
             // bSendActions, in play it goes to the game as its action (Actions.cpp), and the pad doesn't press it.
+            // [Camera] fPowerArmorFadeHoldSeconds: the press that can get you out held this poll: the off hand's with bPowerArmorExitOffHand
+            // (the on hand's Activate is then a tap that doesn't), else any Activate.
+            bool activateToGame = offActivates;
             for (int i = 0; i < 12; ++i) {
                 const auto& c = kControls[i];
                 const int hand = s.controlHand[i];
@@ -257,6 +261,7 @@ namespace ngvr
                     }
                 }
                 if (i == activateSlot && offActivates) held = true;
+                if (held && !s.powerArmorExitOffHand && (_stricmp(s.map[i].c_str(), "Activate") == 0 || input::PadBitOf(s.map[i]) == kBtnA)) activateToGame = true;
                 const bool accepts = c.bit == kTrigger && hand == acceptHand;
                 const auto bit = accepts ? std::uint32_t{ kBtnA } : PadFor(s.map[i], i);
                 if (bit == 0x20000 && swungNoTrigger) held = false;
@@ -278,6 +283,13 @@ namespace ngvr
                 const bool take = !accepts && s.sendActions && actions::Takes(i);
                 actions::Hold(i, take && held && !blocked);
                 if (held && !take) press(bit);
+            }
+            {
+                // Decided as it goes down, as offActivates is: the armor's flag clears as the way out begins, with the press still held.
+                static bool s_wasHeld = false, s_inArmor = false;
+                if (activateToGame && !s_wasHeld) s_inArmor = actions::InPlay() && RE::PowerArmor::PlayerInPowerArmor();
+                s_wasHeld = activateToGame;
+                armorspeed::NoteActivateHeld(activateToGame && s_inArmor);
             }
             if (offActivates && activateSlot < 0) press(kBtnA);   // bPowerArmorExitOffHand with nothing mapped to Activate: the pad's
             // [Workshop] bOffGripRaises: in the game's move mode the other hand's grip is the pad's LB, which makes the left stick raise and

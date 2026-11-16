@@ -1050,6 +1050,7 @@ namespace ngvr
             s.firstPersonStates = r.getString("Camera", "sFirstPersonStates", s.firstPersonStates);
             s.followStates = r.getString("Camera", "sFollowStates", s.followStates);
             s.powerArmorFadeSeconds = std::clamp(r.getFloat("Camera", "fPowerArmorFadeSeconds", s.powerArmorFadeSeconds), 0.0f, 2.0f);
+            s.powerArmorFadeHold = std::clamp(r.getFloat("Camera", "fPowerArmorFadeHoldSeconds", s.powerArmorFadeHold), 0.0f, 2.0f);
             s.powerArmorTransitionSpeed = std::clamp(r.getFloat("Camera", "fPowerArmorTransitionSpeed", s.powerArmorTransitionSpeed), 1.0f, 20.0f);
             s.recentreOnLoad = r.getBool("Camera", "bRecentreOnLoad", s.recentreOnLoad);
             s.blockAim = r.getBool("Input", "bBlockAim", s.blockAim);

@@ -4,6 +4,8 @@
 
 #include <atomic>
 #include <chrono>
+#include <format>
+#include <string>
 
 // [Camera] fPowerArmorTransitionSpeed. The way into and out of power armor is the player's furniture animation, played in camera
 // state 9 (furniture): 3.1 s in and 3.0 s out in the harness from the press (pxs0, pxs2, pat1), 8.4 s and 3.4 s in the user's log with
@@ -61,6 +63,11 @@ namespace ngvr::armorspeed
         // [Camera] fPowerArmorFadeSeconds: when the way in or out was last seen (camera state 9 in a power armor frame), and since when.
         std::atomic<bool> g_way{ false };
         std::atomic<std::int64_t> g_wayStart{ 0 }, g_wayEnd{ 0 };
+        // [Camera] fPowerArmorFadeHoldSeconds: since when Activate's been held in the armor (0 = it isn't), and when the hold's fade began (0 = none).
+        std::atomic<std::int64_t> g_heldSince{ 0 }, g_holdFade{ 0 };
+        bool g_holdLatched = false;   // this press has started its fade: not again until it's let go
+        std::atomic<float> g_lastHold{ -1 };   // how long the last press was held, once let go; -1 while it's held
+        constexpr double kHoldWaitSeconds = 1.5;   // a hold's fade with no way out by then (the armor won't let you out here) comes back
         std::int64_t Now() { return Clock::now().time_since_epoch().count(); }
         double Seconds(std::int64_t a_ticks) { return std::chrono::duration<double>(Clock::duration(a_ticks)).count(); }
     }
@@ -71,11 +78,23 @@ namespace ngvr::armorspeed
         if (fade <= 0) return 0;
         const auto now = Now();
         if (g_way) return static_cast<float>(std::clamp(Seconds(now - g_wayStart) / fade, 0.0, 1.0));   // out to black as it starts
+        if (const auto hold = g_holdFade.load(); hold != 0) return static_cast<float>(std::clamp(Seconds(now - hold) / fade, 0.0, 1.0));
         const auto end = g_wayEnd.load();
         if (end == 0) return 0;
         // Black a moment more as the view lets go and settles where the body now is, then back in.
         const double after = Seconds(now - end) - fade * 0.5;
         return after < 0 ? 1.0f : static_cast<float>(std::clamp(1.0 - after / fade, 0.0, 1.0));
+    }
+
+    void NoteActivateHeld(bool a_held)
+    {
+        if (const auto since = g_heldSince.load(); !a_held && since != 0) {
+            g_lastHold = static_cast<float>(Seconds(Now() - since));
+            g_heldSince = 0;
+        } else if (a_held && since == 0) {
+            g_lastHold = -1;
+            g_heldSince = Now();
+        }
     }
 
     void Update(const RE::PlayerCamera* a_cam)
@@ -85,8 +104,30 @@ namespace ngvr::armorspeed
         // [Camera] fPowerArmorFadeSeconds: the way in or out, whatever its speed.
         if (GetSettings().powerArmorFadeSeconds > 0) {
             const bool way = furniture && InArmorFurniture(RE::PlayerCharacter::GetSingleton());
+            // fPowerArmorFadeHoldSeconds: a hold of Activate in the armor starts the fade before the way out's camera does. Once a press.
+            const float holdFor = GetSettings().powerArmorFadeHold;
+            const auto since = g_heldSince.load();
+            if (since == 0) g_holdLatched = false;
+            if (holdFor > 0 && !g_way && !g_holdLatched && since != 0 && Seconds(Now() - since) >= holdFor) {
+                g_holdFade = Now();
+                g_holdLatched = true;
+                REX::INFO("armor speed: Activate held {:.2f} s in power armor: fading to black ([Camera] fPowerArmorFadeHoldSeconds)", holdFor);
+            }
+            // Let go before the game's own hold was up, there's no way out: back at once. After it, the way out is coming.
+            static RE::Setting* const s_exitDelay = RE::GetINISetting("fPowerArmorExitDelay:Controls");
+            const float exitDelay = s_exitDelay && s_exitDelay->GetType() == RE::Setting::SETTING_TYPE::kFloat ? s_exitDelay->GetFloat() : 0.4f;
+            const float lastHold = g_lastHold.load();
+            const bool short_ = since == 0 && lastHold >= 0 && lastHold < exitDelay;
+            if (const auto hold = g_holdFade.load(); hold != 0 && !way && !g_way && (short_ || Seconds(Now() - hold) > kHoldWaitSeconds)) {
+                g_holdFade = 0;
+                g_wayEnd = Now();
+                REX::INFO("armor speed: {}: fading back in ([Camera] fPowerArmorFadeHoldSeconds)",
+                    short_ ? std::format("let go after {:.2f} s, before the game's {:.2f} s hold", lastHold, exitDelay) : std::string("no way out 1.5 s after the hold"));
+            }
             if (way != g_way) {
-                (way ? g_wayStart : g_wayEnd) = Now();
+                if (way) g_wayStart = g_holdFade != 0 ? g_holdFade.load() : Now();   // the hold's fade carries on
+                else g_wayEnd = Now();
+                g_holdFade = 0;
                 g_way = way;
                 REX::INFO("armor speed: the way {} ([Camera] fPowerArmorFadeSeconds)", way ? "into or out of power armor starts: fading to black" : "is over: fading back in");
             }

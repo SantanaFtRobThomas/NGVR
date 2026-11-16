@@ -9,4 +9,6 @@ namespace ngvr::armorspeed
     bool Active();
     // [Camera] fPowerArmorFadeSeconds: how black the eyes are now, 0 to 1, for the way into or out of power armor. Any thread.
     float FadeAlpha();
+    // [Camera] fPowerArmorFadeHoldSeconds: Activate is held to the game in power armor, in play, this poll (Input.cpp). Any thread.
+    void NoteActivateHeld(bool a_held);
 }
