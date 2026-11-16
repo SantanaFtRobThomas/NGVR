@@ -2666,6 +2666,7 @@ namespace ngvr
             const bool uiBusyBefore = g_uiJobBusy.load(std::memory_order_acquire);
             const auto uiStartsBefore = g_uiJobStarts.load(std::memory_order_acquire);
             (*g_imagespaceHook)();
+            treeguard::RenderEnds();   // [Camera] bTreeEditsBetweenRenders: the world's drawn, this frame or not a stereo one
             if (uiBusyBefore || g_uiJobBusy.load(std::memory_order_acquire) || g_uiJobStarts.load(std::memory_order_acquire) != uiStartsBefore)
                 g_rightOverlaps.fetch_add(1, std::memory_order_relaxed);
             WatchWorldTarget(false);
@@ -2698,10 +2699,9 @@ namespace ngvr
                 ++s_frames;
                 if (InputPollCount() != g_pollsAtWorldStart) ++s_overlapped;
                 if (CameraUpdateCount() != g_cameraUpdatesAtWorldStart) ++s_cameraOverlapped;
-                treeguard::RenderEnds();
                 if (s_frames == 600) {
-                    REX::INFO("stereo: the game read the pad during {} of the last {} world renders, and placed the camera during {}; tree edits held off {}, the render waited for one {} ([Camera] bTreeEditsBetweenRenders {})",
-                        s_overlapped, s_frames, s_cameraOverlapped, treeguard::g_skipped.exchange(0), treeguard::g_waited.exchange(0), GetSettings().treeEditsBetweenRenders);
+                    REX::INFO("stereo: the game read the pad during {} of the last {} world renders, and placed the camera during {}; tree edits held off {}, let through after three {}, the render waited for one {} ([Camera] bTreeEditsBetweenRenders {})",
+                        s_overlapped, s_frames, s_cameraOverlapped, treeguard::g_skipped.exchange(0), treeguard::g_forced.exchange(0), treeguard::g_waited.exchange(0), GetSettings().treeEditsBetweenRenders);
                     s_frames = s_overlapped = s_cameraOverlapped = 0;
                 }
                 if (g_stereoFrames == 1 || g_stereoFrames % 1200 == 0) {

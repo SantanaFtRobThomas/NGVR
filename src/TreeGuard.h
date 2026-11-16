@@ -14,7 +14,8 @@ namespace ngvr::treeguard
 {
     inline std::atomic<bool>          g_editing{ false };
     inline std::atomic<std::int64_t>  g_renderSince{ 0 };   // steady clock ticks at the world render's start; 0 between renders
-    inline std::atomic<std::uint32_t> g_skipped{ 0 }, g_waited{ 0 };
+    inline std::atomic<std::uint32_t> g_skipped{ 0 }, g_waited{ 0 }, g_forced{ 0 };
+    inline std::uint32_t              g_skipRun = 0;   // the camera's thread's own: frames skipped in a row
 
     inline std::int64_t Now() { return std::chrono::steady_clock::now().time_since_epoch().count(); }
 
@@ -24,12 +25,17 @@ namespace ngvr::treeguard
         if (!a_on) return true;
         g_editing.store(true);
         const auto since = g_renderSince.load();
-        // A render that started over 50 ms ago and never said it ended (a frame with no right eye) doesn't hold edits off.
-        if (since != 0 && Now() - since < std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::milliseconds(50)).count()) {
+        // A render that started over 50 ms ago and never said it ended doesn't hold edits off, and none is held off more than three
+        // frames in a row, whatever the render does: a wait, never a stop.
+        const bool rendering = since != 0 && Now() - since < std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::milliseconds(50)).count();
+        if (rendering && g_skipRun < 3) {
             g_editing.store(false);
+            ++g_skipRun;
             ++g_skipped;
             return false;
         }
+        if (rendering) ++g_forced;
+        g_skipRun = 0;
         return true;
     }
     inline void EndEdit() { g_editing.store(false); }
