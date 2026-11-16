@@ -759,6 +759,7 @@ namespace ngvr
             s.spreadAtSights = r.getBool("Hands", "bSpreadAtSights", s.spreadAtSights);
             s.placeMuzzleFlash = r.getBool("Hands", "bPlaceMuzzleFlash", s.placeMuzzleFlash);
             s.placeBeams = r.getBool("Hands", "bPlaceBeams", s.placeBeams);
+            s.turnBeams = r.getBool("Hands", "bTurnBeams", s.turnBeams);
             s.placeFlames = r.getBool("Hands", "bPlaceFlames", s.placeFlames);
             s.logShots = r.getBool("Hands", "bLogShots", s.logShots);
             s.eyeSizedTargets = r.getBool("Stereo", "bEyeSizedTargets", s.eyeSizedTargets);

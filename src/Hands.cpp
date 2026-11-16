@@ -765,10 +765,19 @@ namespace ngvr::hands
                     continue;
                 }
                 world.t = muzzle;
+                // [Hands] bTurnBeams: the update leaves a beam turned as the projectile node is in the animation, along the game's aim, while
+                // the shot leaves along the drawn muzzle's y (bAimFromMuzzle). Where the two differ, the glow left the gun at an angle to
+                // the line to the hit: aimed at the ground 2 m ahead (lbg1), the game's aim 2 degrees up and the drawn muzzle 24 down.
+                // Turned onto the drawn muzzle's y by the least turn.
+                const m::Vec3 along = m::Normalized(m::Column(ToXform(a_muzzle->world).r, 1));
+                const float offDegrees = std::acos(std::clamp(m::Dot(m::Normalized(m::Column(world.r, 1)), along), -1.0f, 1.0f)) * 57.29578f;
+                if (GetSettings().turnBeams) world.r = m::Mul(m::TurnFromTo(m::Normalized(m::Column(world.r, 1)), along), world.r);
                 FromXform(Compose(Inverse(ToXform(root->parent->world)), world), root->local);
                 RE::NiUpdateData update;
                 root->UpdateDownwardPass(update, 0);
-                if (a_log || g_beamsMoved < 5) REX::INFO("hands: a beam '{}' moved {:.1f} units onto the muzzle as drawn", root->name.c_str(), units);
+                if (a_log || g_beamsMoved < 5)
+                    REX::INFO("hands: a beam '{}' moved {:.1f} units onto the muzzle as drawn; its line {:.1f} degrees off the drawn muzzle's{}", root->name.c_str(), units,
+                        offDegrees, GetSettings().turnBeams ? ", turned onto it" : "");
                 ++g_beamsMoved;
             }
         }
