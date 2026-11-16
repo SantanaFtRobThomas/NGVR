@@ -48,6 +48,7 @@ set_key sLaterCommands 'player.equipitem 4822'
 for kv in ${OVERRIDES[@]+"${OVERRIDES[@]}"}; do set_key "${kv%%=*}" "${kv#*=}"; done
 
 mkdir -p logs
+./tools/keeplog.sh   # the last play session's log to logs/play/ before it goes
 rm -f "$L"
 if [ "${NGVR_NESTED:-0}" = 1 ]; then
     NGVR_NESTED_ENV="$PWD/logs/.nested-quickload.env" setsid ./tools/nested-run.sh "$PWD/tools/launch_fo4.sh" > logs/quickload.out 2>&1 < /dev/null &

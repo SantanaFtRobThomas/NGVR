@@ -52,6 +52,7 @@ set_key iDumpFrame 600
 for kv in "$@"; do set_key "${kv%%=*}" "${kv#*=}"; done
 rm -f "$OUT/NGVR.ini.before" "$OUT/NGVR.ini.after"; cp "$INI" "$OUT/NGVR.ini.before"
 grep -E '^(bFakeHeadset|bStereo|bUseEyeFrustum|iDumpFrame|sStartupCommands|sBackend)=' "$INI" | tr '\n' ' '; echo
+./tools/keeplog.sh   # a play session's log to logs/play/ before it goes
 rm -f "$L"; rm -f "$D"/*.bmp "$D"/eye*-depth.raw "$D"/eye*-aodepth.raw "$D"/eye*-motion.raw "$D"/eye*-camera.txt 2>/dev/null
 NESTED_ENV="$PWD/logs/.nested-$NAME.env"; rm -f "$NESTED_ENV"
 if [ "${NGVR_NESTED:-1}" = 1 ]; then
