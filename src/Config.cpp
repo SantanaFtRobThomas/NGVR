@@ -28,7 +28,7 @@ namespace ngvr
             "DLSS.iLogLevel", "DLSS.sFolder", "DLSS.sMode", "Debug.bBorrowAlternate", "Debug.bFakeHeadset", "Debug.bLogConsole", "Debug.bLogExplosions", "Debug.bLogInputEvents", "Debug.bLogListener", "Debug.bMaskDepthBounds",
             "Debug.bTraceCull", "Debug.bTraceD3dCalls", "Debug.bTraceDepth", "Debug.bTraceGpu", "Debug.bTracePasses", "Debug.bTraceStages",
             "Debug.bTraceTaa", "Debug.bTraceUiBinds", "Debug.bTraceWaits", "Debug.fMaskRightEye", "Debug.iDumpFrame", "Debug.iLogHistory", "Debug.sPixelTrace",
-            "Debug.sSkipStage", "Game.bAlwaysActive", "Game.bPhysicsStepPerFrame", "Game.bUntieSpeedFromFPS", "Game.sGameSettings", "General.bEnabled", "General.iLogLevel",
+            "Debug.sSkipStage", "Game.bAlwaysActive", "Game.bPhysicsStepPerFrame", "Game.bPhysicsStepGameInVats", "Game.bUntieSpeedFromFPS", "Game.sGameSettings", "General.bEnabled", "General.iLogLevel",
             "Hands.bEnabled", "Hands.bPlaceFlames", "Hands.bViewRecoil", "Hands.bViewRecoilEquipped", "Input.bEnabled", "Input.bSendActions", "Laser.bEnabled", "Menu.fFontSize", "Menu.iPixelsHigh", "Menu.iPixelsWide", "Menu.sFonts", "Pipboy.bScreenEffects", "Pipboy.fScreenScale",
             "Quick.sFont", "Reload.bEnabled", "Scope.bSightedForScripts", "Stereo.bAmbientOcclusion", "Stereo.bAoDepthView", "Stereo.bFoveatedShading", "Stereo.fFoveatedInner", "Stereo.fFoveatedOuter", "Debug.iFoveatedStages", "Stereo.iAoFirstPerson", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
             "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bScreenSpaceReflections", "Stereo.bWaitForUiJob", "Stereo.bZPrePass",
@@ -1250,6 +1250,7 @@ namespace ngvr
             s.untieSpeedFromFPS = r.getBool("Game", "bUntieSpeedFromFPS", s.untieSpeedFromFPS);
             s.physicsStepPerFrame = r.getBool("Game", "bPhysicsStepPerFrame", s.physicsStepPerFrame);
             s.physicsStepFractional = r.getBool("Game", "bPhysicsStepFractional", s.physicsStepFractional);
+            s.physicsStepGameInVats = r.getBool("Game", "bPhysicsStepGameInVats", s.physicsStepGameInVats);
             s.physicsStepFractionalWithin = std::clamp(r.getFloat("Game", "fPhysicsStepFractionalWithinMs", s.physicsStepFractionalWithin * 1000.0f), 0.0f, 50.0f) / 1000.0f;
             s.logHistory = std::clamp(r.getInt("Debug", "iLogHistory", s.logHistory), 0, 20);
             s.dumpFrame = r.getInt("Debug", "iDumpFrame", s.dumpFrame);

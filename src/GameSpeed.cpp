@@ -2,6 +2,7 @@
 #include "CallSite.h"
 #include "Config.h"
 #include "GameSpeedLogic.h"
+#include "MenuRef.h"
 
 #include <atomic>
 
@@ -39,6 +40,27 @@ namespace ngvr
 
     namespace
     {
+        // The three patches of InstallPhysicsStepPatches, kept with the game's own bytes so [Game] bPhysicsStepGameInVats can put the
+        // game's back while VATS is up and NGVR's again after.
+        struct StepPatch
+        {
+            std::uintptr_t at = 0;
+            std::size_t    n = 0;
+            std::uint8_t   game[8]{}, ngvr[8]{};
+        };
+        StepPatch g_stepPatch[3];
+        bool      g_stepPatched = false;   // NGVR's bytes are in; the main thread only after the install
+
+        bool WriteCode(std::uintptr_t a_at, const std::uint8_t* a_bytes, std::size_t a_n)
+        {
+            std::uint32_t old = 0;
+            if (!REX::W32::VirtualProtect(reinterpret_cast<void*>(a_at), a_n, 0x40, &old)) return false;
+            std::memcpy(reinterpret_cast<void*>(a_at), a_bytes, a_n);
+            REX::W32::VirtualProtect(reinterpret_cast<void*>(a_at), a_n, old, &old);
+            REX::W32::FlushInstructionCache(REX::W32::GetCurrentProcess(), reinterpret_cast<void*>(a_at), a_n);
+            return true;
+        }
+
         bool PatchBytes(std::uintptr_t a_at, const std::uint8_t* a_expect, const std::uint8_t* a_new, std::size_t a_n, const char* a_what)
         {
             if (std::memcmp(reinterpret_cast<const void*>(a_at), a_expect, a_n) != 0) {
@@ -73,6 +95,16 @@ namespace ngvr
         const std::uint8_t store[]{ 0xF3, 0x0F, 0x11, 0x0D };          // movss [rip+disp32], xmm1
         const std::uint8_t nop8[]{ 0x0F, 0x1F, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00 };
         bool ok = true;
+        const auto keep = [](int a_i, std::uintptr_t a_at, const std::uint8_t* a_new, std::size_t a_n) {
+            auto& k = g_stepPatch[a_i];
+            k.at = a_at;
+            k.n = a_n;
+            std::memcpy(k.game, reinterpret_cast<const void*>(a_at), a_n);
+            std::memcpy(k.ngvr, a_new, a_n);
+        };
+        if (std::memcmp(reinterpret_cast<const void*>(f1 + 0x122), minss, 4) == 0) keep(0, f1 + 0x122, movssNop, 8);
+        keep(1, f1 + 0x169, one, 5);
+        if (std::memcmp(reinterpret_cast<const void*>(f2 + 0x19B), store, 4) == 0) keep(2, f2 + 0x19B, nop8, 8);
         // the first four bytes identify the instruction; the whole 8 are replaced
         if (std::memcmp(reinterpret_cast<const void*>(f1 + 0x122), minss, 4) == 0) {
             std::uint8_t cur[8]; std::memcpy(cur, reinterpret_cast<const void*>(f1 + 0x122), 8);
@@ -83,6 +115,8 @@ namespace ngvr
             std::uint8_t cur[8]; std::memcpy(cur, reinterpret_cast<const void*>(f2 + 0x19B), 8);
             ok &= PatchBytes(f2 + 0x19B, cur, nop8, 8, "Havok no remainder");
         } else { REX::WARN("gamespeed: Havok remainder store not found at {:#x}", f2 + 0x19B); ok = false; }
+        g_stepPatched = ok;
+        if (!ok) for (auto& k : g_stepPatch) k = {};
         return ok;
     }
 
@@ -98,14 +132,38 @@ namespace ngvr
         REL::THook<HavokStep_t>* g_stepHooks[2]{};
         std::atomic<int> g_fracUsed{ 0 }, g_fracFell{ 0 };
 
+        // [Game] bPhysicsStepGameInVats. With NGVR's one step a frame, VATS's slowed world (x0.04) gave Havok a step of a fraction of a
+        // millisecond every frame, and the NPCs' hair cloth (Hair_Cloth_Root, Ponytail_C_Cloth) drifted further from their heads each
+        // second VATS was up: 778 to 2680 units in batch-506's three runs with the patch, 11 throughout its three without (the user's
+        // play test, 2026-11-16, F10 2332 to 2336: hair stretched into the sky). While VATS is up the game's bytes go back, its 60 Hz
+        // substeps with the remainder carried; as it goes NGVR's come back, the remainder (ID 2704760) cleared, as it never carries one.
+        void StepGameWhileVats()
+        {
+            if (!GetSettings().physicsStepGameInVats || !GetSettings().physicsStepPerFrame || !g_stepPatch[0].at) return;
+            static const RE::BSFixedString kVats{ "VATSMenu" };
+            auto* const ui = RE::UI::GetSingleton();
+            const bool vats = ui && menus::IsOpen(ui, kVats);
+            if (vats == !g_stepPatched) return;
+            bool ok = true;
+            for (const auto& k : g_stepPatch) ok &= WriteCode(k.at, vats ? k.game : k.ngvr, k.n);
+            if (!vats) {
+                static REL::Relocation<float*> s_rem{ REL::ID{ 2704760 } };
+                *s_rem = 0.0f;
+            }
+            g_stepPatched = !vats;
+            REX::INFO("gamespeed: VATS {}: Havok {} ([Game] bPhysicsStepGameInVats){}", vats ? "up" : "gone", vats ? "takes the game's 60 Hz substeps" : "steps once a frame again",
+                ok ? "" : "; a write FAILED");
+        }
+
         void Step(int a_which, float a_seconds, bool a_b, bool a_c)
         {
+            StepGameWhileVats();
             static std::chrono::steady_clock::time_point s_last{};
             const auto now = std::chrono::steady_clock::now();
             const float measured = s_last.time_since_epoch().count() ? std::chrono::duration<float>(now - s_last).count() : -1.0f;
             s_last = now;
             float seconds = a_seconds;
-            if (GetSettings().physicsStepFractional) {
+            if (GetSettings().physicsStepFractional && g_stepPatched) {
                 const auto* const timer = reinterpret_cast<const std::byte*>(RE::BSTimer::GetSingleton());
                 const float real = timer ? *reinterpret_cast<const float*>(timer + 0x14) : 0.0f;
                 const float within = GetSettings().physicsStepFractionalWithin;
@@ -121,7 +179,8 @@ namespace ngvr
     bool InstallFractionalStep()
     {
         const auto& s = GetSettings();
-        if (!s.physicsStepFractional) return false;
+        const bool vats = s.physicsStepPerFrame && s.physicsStepGameInVats && g_stepPatched;
+        if (!s.physicsStepFractional && !vats) return false;
         const auto calls = [](std::uint64_t a_id, std::ptrdiff_t a_at, std::uint64_t a_to) { return callsite::CallsTo(a_id, a_at, a_to); };
         if (!calls(2228917, 0xEB, 2277709) || !calls(2228926, 0x92, 2277709)) {
             REX::WARN("gamespeed: the calls to Havok's step aren't as expected; bPhysicsStepFractional is off");
@@ -133,7 +192,8 @@ namespace ngvr
         g_stepHooks[1] = &b;
         a.Init(); a.Enable();
         b.Init(); b.Enable();
-        REX::INFO("gamespeed: Havok's step from the frame's real length, within {:.1f} ms of the game's", s.physicsStepFractionalWithin * 1000.0f);
+        if (s.physicsStepFractional) REX::INFO("gamespeed: Havok's step from the frame's real length, within {:.1f} ms of the game's", s.physicsStepFractionalWithin * 1000.0f);
+        if (vats) REX::INFO("gamespeed: Havok's steps hooked to take the game's 60 Hz substeps while VATS is up ([Game] bPhysicsStepGameInVats)");
         return true;
     }
 

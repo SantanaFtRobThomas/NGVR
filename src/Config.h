@@ -968,6 +968,7 @@ namespace ngvr
         // [Game]
         bool        untieSpeedFromFPS = true;  // remove the engine's 8 ms minimum frame delta (the game runs fast above 125 fps otherwise)
         bool        physicsStepPerFrame = true; // Havok steps once per frame by the frame's length instead of 60 Hz substeps
+        bool        physicsStepGameInVats = true;   // [Game] bPhysicsStepGameInVats: the game's 60 Hz substeps while VATS is up
         bool        physicsStepFractional = false;     // Havok's step from the frame's real length, not the game's whole milliseconds
         float       physicsStepFractionalWithin = 0.002f;   // s: the real length is used while it's this near the game's
         // [Debug]
