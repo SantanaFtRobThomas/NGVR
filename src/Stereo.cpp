@@ -36,6 +36,7 @@
 #include "Blit.h"
 #include "Borrow.h"
 #include "AoHands.h"
+#include "Foveate.h"
 #include "Panel.h"
 #include "RE/I/Interface3D.h"
 #include "RE/H/HUDMenu.h"
@@ -3389,13 +3390,36 @@ namespace ngvr
             g_setDepthOld(g_context, DepthToSet(g_depthAsked), g_depthRefAsked);
         }
         constexpr std::uint32_t kPrepassSite = 0x21f9f73;   // FUN_1421f38b0: every group that fills the G-buffer
+        // [Stereo] bFoveatedShading: the world stages it shades coarser, by the call site the stage hooks take.
+        constexpr int FoveateKind(std::uint32_t a_site)
+        {
+            return a_site == kPrepassSite ? foveate::kGBuffer : a_site == 0x21fa02c ? foveate::kLights : a_site == 0x21fa031 ? foveate::kComposite : a_site == 0x21fa036 ? foveate::kForward : 0;
+        }
+        void FoveateEnter(int a_kind)
+        {
+            if (g_stereoFrame && (g_eyeIndex == 0 || g_eyeIndex == 1)) foveate::Enter(g_eyeIndex, static_cast<foveate::Stage>(a_kind), MainDepthTexture());
+        }
         REL::THook<StageFn>* g_gBufferHook = nullptr;
         std::uint64_t HookedGBuffer(std::uint64_t a_1, std::uint64_t a_2, std::uint64_t a_3, std::uint64_t a_4)
         {
             SetInGBuffer(true);
+            FoveateEnter(foveate::kGBuffer);
             const auto result = (*g_gBufferHook)(a_1, a_2, a_3, a_4);
+            foveate::Leave();
             SetInGBuffer(false);
             return result;
+        }
+        // The G-buffer's site, for bZPrePass=0 and bFoveatedShading both, unless bTraceStages has it.
+        bool EnsureGBufferHook()
+        {
+            if (GetSettings().traceStages) return true;
+            static const bool s_ok = [] {
+                static REL::THook<StageFn> hook{ "G-buffer", REL::Offset{ kPrepassSite }, 0, &HookedGBuffer };
+                g_gBufferHook = &hook;
+                hook.Init();
+                return hook.Enable();
+            }();
+            return s_ok;
         }
         // [Stereo] iAoFirstPerson 1. FUN_1421f38b0 draws the first person's group (accumulator 0x143e62330, from its own camera) before
         // the world's; this is its last call for it. With no z-prepass the depth then holds the first person alone (AoHands.h).
@@ -3502,7 +3526,10 @@ namespace ngvr
             g_passStage = kStages[N].name;
             constexpr bool gBuffer = kStages[N].site == kPrepassSite;   // the site's taken while tracing
             if constexpr (gBuffer) SetInGBuffer(true);
+            constexpr int foveateKind = FoveateKind(kStages[N].site);
+            if constexpr (foveateKind != 0) FoveateEnter(foveateKind);
             const auto result = (*g_stageHooks[N])(a_1, a_2, a_3, a_4);
+            if constexpr (foveateKind != 0) foveate::Leave();
             if constexpr (gBuffer) SetInGBuffer(false);
             if constexpr (kStages[N].site == kFirstPersonGroupEndSite) AfterFirstPersonGroup();   // the site's taken while tracing
             threadtrace::EnterStage(outerStage);
@@ -3740,7 +3767,9 @@ namespace ngvr
                     camera.partCount = DrawnParts(parts, camera.view);
                     camera.parts = parts.data();
                 }
+                foveate::Pause();   // the mask's passes write depth and data a pixel at a time
                 if (borrow::MaskRight(g_context, a_dsv, camera)) DepthBounds(true);   // from here to the end of the right eye's world
+                foveate::Resume();
                 gputimer::StageStamp(1, "borrow mask");
                 return;
             }
@@ -4292,6 +4321,40 @@ namespace ngvr
             REX::INFO("ao depth: on; the AO's Render reads NGVR's depth through the Dispatch hook ([Stereo] bAoDepthView)");
         }
 
+        // [Stereo] bFoveatedShading: the lights, composite and forward stages' own hooks, unless bTraceStages has their sites.
+        template <std::uint32_t Site>
+        struct FoveateStageHook
+        {
+            static inline REL::THook<StageFn>* hook = nullptr;
+            static std::uint64_t Call(std::uint64_t a_1, std::uint64_t a_2, std::uint64_t a_3, std::uint64_t a_4)
+            {
+                FoveateEnter(FoveateKind(Site));
+                const auto result = (*hook)(a_1, a_2, a_3, a_4);
+                foveate::Leave();
+                return result;
+            }
+            static bool Install(const char* a_name)
+            {
+                static REL::THook<StageFn> h{ a_name, REL::Offset{ Site }, 0, &Call };
+                hook = &h;
+                h.Init();
+                return h.Enable();
+            }
+        };
+        void InstallFoveation()
+        {
+            if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) { REX::WARN("foveate: bFoveatedShading is only for 1.11.240"); return; }
+            if (!foveate::Init(g_device, g_context)) return;
+            bool ok = true;
+            if (!GetSettings().traceStages) {
+                ok = EnsureGBufferHook() && ok;
+                ok = FoveateStageHook<0x21fa02c>::Install("lights") && ok;
+                ok = FoveateStageHook<0x21fa031>::Install("composite") && ok;
+                ok = FoveateStageHook<0x21fa036>::Install("forward") && ok;
+            }
+            REX::INFO("foveate: the world stages' hooks {}", ok ? "installed" : "FAILED");
+        }
+
         void InstallUiBindTrace()
         {
             InstallDrawHooks();
@@ -4370,13 +4433,7 @@ namespace ngvr
             g_setDepthOld = reinterpret_cast<SetDepthFn>(vtable[36]);
             vtable[36] = reinterpret_cast<void*>(&HookedSetDepth);
             REX::W32::VirtualProtect(&vtable[35], 2 * sizeof(void*), oldProtect, &oldProtect);
-            bool ok = true;
-            if (!GetSettings().traceStages) {
-                static REL::THook<StageFn> hook{ "G-buffer", REL::Offset{ kPrepassSite }, 0, &HookedGBuffer };
-                g_gBufferHook = &hook;
-                hook.Init();
-                ok = hook.Enable();
-            }
+            const bool ok = EnsureGBufferHook();
             REX::INFO("stereo: no z-prepass, the G-buffer writes depth: {}", ok ? "installed" : "FAILED");
             shaderpatch::LogCounts();
         }
@@ -4503,6 +4560,7 @@ namespace ngvr
         if (GetSettings().aoOwnHistory) InstallBorrowAoDepth();
         if (GetSettings().aoFirstPerson == 1) InstallAoFirstPerson();
         if (GetSettings().aoDepthView) InstallAoDepthView();
+        if (GetSettings().foveatedShading) InstallFoveation();
         if (GetSettings().tracePasses) InstallPassTrace();
         if (GetSettings().traceMenuDisplay) InstallMenuDisplayTrace();
         threadtrace::Install(g_context);

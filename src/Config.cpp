@@ -30,7 +30,7 @@ namespace ngvr
             "Debug.bTraceTaa", "Debug.bTraceUiBinds", "Debug.bTraceWaits", "Debug.fMaskRightEye", "Debug.iDumpFrame", "Debug.iLogHistory", "Debug.sPixelTrace",
             "Debug.sSkipStage", "Game.bPhysicsStepPerFrame", "Game.bUntieSpeedFromFPS", "Game.sGameSettings", "General.bEnabled", "General.iLogLevel",
             "Hands.bEnabled", "Hands.bPlaceFlames", "Hands.bViewRecoil", "Hands.bViewRecoilEquipped", "Input.bEnabled", "Input.bSendActions", "Laser.bEnabled", "Menu.fFontSize", "Menu.iPixelsHigh", "Menu.iPixelsWide", "Menu.sFonts", "Pipboy.bScreenEffects", "Pipboy.fScreenScale",
-            "Quick.sFont", "Reload.bEnabled", "Scope.bSightedForScripts", "Stereo.bAmbientOcclusion", "Stereo.bAoDepthView", "Stereo.iAoFirstPerson", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
+            "Quick.sFont", "Reload.bEnabled", "Scope.bSightedForScripts", "Stereo.bAmbientOcclusion", "Stereo.bAoDepthView", "Stereo.bFoveatedShading", "Stereo.fFoveatedInner", "Stereo.fFoveatedOuter", "Debug.iFoveatedStages", "Stereo.iAoFirstPerson", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
             "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bScreenSpaceReflections", "Stereo.bWaitForUiJob", "Stereo.bZPrePass",
             "Stereo.fRenderScale", "Stereo.iEyeHeight", "Stereo.iEyeWidth", "Stereo.iWorldTargetOther", "UI.bHideCrosshair", "UI.bMarkersOnOverlay", "UI.bNoMenuBlur", "UI.bSkipFeaturedItems", "UI.bUiOwnDepth", "UI.fUiMipBias", "UI.iUiWidth",
             "VATS.bFloatChance", "VATS.bGunPart", "VATS.bGunPick", "VATS.bLeaveView", "VATS.bPartsOnOverlay", "VATS.fShotAPMult", "VR.bEnabled", "VR.bRequireHeadset", "VR.sBackend", "VR.sOpenXRHandOffset", "VR.sOpenXRHandPose", "VR.sOpenXRSpace", "Workshop.bLog", "Workshop.bNoObjectLimit",
@@ -154,6 +154,10 @@ namespace ngvr
             s.aoFirstPerson = std::clamp(r.getInt("Stereo", "iAoFirstPerson", s.aoFirstPerson), 0, 1);
             s.aoDepthView = r.getBool("Stereo", "bAoDepthView", s.aoDepthView);
             s.aoLeftEyeOnly = r.getBool("Debug", "bAoLeftEyeOnly", s.aoLeftEyeOnly);
+            s.foveatedShading = r.getBool("Stereo", "bFoveatedShading", s.foveatedShading);
+            s.foveatedInner = std::max(0.0f, r.getFloat("Stereo", "fFoveatedInner", s.foveatedInner));
+            s.foveatedOuter = std::max(s.foveatedInner, r.getFloat("Stereo", "fFoveatedOuter", s.foveatedOuter));
+            s.foveatedStages = r.getInt("Debug", "iFoveatedStages", s.foveatedStages);
             s.borrowColourTarget = r.getInt("Stereo", "iBorrowColourTarget", s.borrowColourTarget);
             s.borrowFirstPersonDepth = std::clamp(r.getFloat("Stereo", "fBorrowFirstPersonDepth", s.borrowFirstPersonDepth), 0.0f, 0.5f);
             s.borrowFirstPersonNear = std::clamp(r.getFloat("Stereo", "fBorrowFirstPersonNear", s.borrowFirstPersonNear), 0.02f, 10.0f);

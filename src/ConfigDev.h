@@ -87,6 +87,7 @@ namespace ngvr::config
         "Debug.bBorrowAlternate",
         "Debug.bBorrowAoKeepFill",
         "Debug.bAoLeftEyeOnly",
+        "Debug.iFoveatedStages",
         "Debug.iStartupDelayFrames",
         "Debug.fLoadedDelaySeconds",
         "Debug.sMovieSet",
