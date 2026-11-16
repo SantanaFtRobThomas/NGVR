@@ -190,6 +190,7 @@ namespace ngvr::palette
         const float size = std::min(ImGui::GetFontSize(), row * 0.42f);
         const auto look = quick::Look();
         ImDrawList* dl = ImGui::GetBackgroundDrawList();
+        if (look.glass) dl->AddRectFilled({ a_x, a_y }, { a_x + w, a_y + h }, look.glass, round + pad);   // [Quick] bHudStyleOneGlass
         for (int i = 0; i < count; ++i) {
             const auto key = keys[static_cast<std::size_t>(i)];
             const auto* name = workshop::SwitchNamed(key);

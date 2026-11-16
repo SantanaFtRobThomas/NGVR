@@ -755,6 +755,7 @@ namespace ngvr::quick
         const ImVec2 c{ a_side / 2, a_side / 2 };
         const float size = ImGui::GetFontSize();
 
+        if (look.glass) dl->AddCircleFilled(c, kItemsOuter * a_side, look.glass, 96);   // [Quick] bHudStyleOneGlass
         // Cancel in the middle.
         dl->AddCircleFilled(c, kCancel * a_side, hit.cancel ? look.cancelHover : look.cancelFill, 48);
         dl->AddCircle(c, kCancel * a_side, look.edge, 48, 2);
@@ -961,6 +962,13 @@ namespace ngvr::quick
         // What's on (the section shown, the thing in use): the glass tinted with a quarter of the colour, as dark, so its words read.
         const auto quarter = [&](int i) { return static_cast<int>(std::clamp(hud[i], 0.0f, 1.0f) * 0.25f * 255.0f + 0.5f); };
         const ImU32 tint = IM_COL32(quarter(0), quarter(1), quarter(2), glass);
+        // [Quick] bHudStyleOneGlass: each part on its own glass left the gaps between them clear, light spokes and rings over a bright
+        // world (the user's F10 of 23:44:26). One sheet under it all: the parts clear on it, what's on its tint, now over the sheet.
+        if (s.quickHudOneGlass) {
+            const ImU32 clear = IM_COL32(0, 0, 0, 0);
+            const ImU32 onSheet = IM_COL32(quarter(0) * 4 / 3, quarter(1) * 4 / 3, quarter(2) * 4 / 3, glass / 2);
+            return { clear, in(0.9f), onSheet, in(0.7f), in(1.0f), in(1.0f), in(0.65f), IM_COL32(0, 0, 0, 255), clear, in(0.9f), black };
+        }
         return { black, in(0.9f), tint, in(0.7f), in(1.0f), in(1.0f), in(0.65f), IM_COL32(0, 0, 0, 255), black, in(0.9f) };
     }
 

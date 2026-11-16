@@ -90,7 +90,9 @@ namespace ngvr::quick
     // smaller to fit a_width if it must, in the wheel's font; and the wheel's colours, as IM_COL32.
     void DrawLabel(ImDrawList* a_dl, float a_x, float a_y, float a_width, float a_size, std::string_view a_text, std::uint32_t a_colour);
     // [Quick] bHudStyle picks them: the HUD's colour on black, or NGVR's green. textHover is for text on fillHover.
-    struct Colours { std::uint32_t fill, fillHover, fillOn, edge, edgeOn, text, textDim, textHover, cancelFill, cancelHover; };
+    // glass: with [Quick] bHudStyleOneGlass, one sheet of it under the whole wheel or palette, the gaps between its parts included, and
+    // fill and cancelFill clear on it; 0 = none, each part its own glass.
+    struct Colours { std::uint32_t fill, fillHover, fillOn, edge, edgeOn, text, textDim, textHover, cancelFill, cancelHover, glass = 0; };
     Colours Look();
     // [Workshop]'s switch with this key (workshop::kSwitchNames's) is on now. Any thread.
     bool SwitchOn(std::string_view a_key);
