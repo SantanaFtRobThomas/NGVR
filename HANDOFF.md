@@ -4834,6 +4834,31 @@ Rendering the eyes at the same time isn't on the list: they share one set of ren
 - Addictol 1.8.0 (`BSMTAManager`, `BSPreCulledObjects`, its allocators, thread priorities), one run each way: 10.65 to 10.90 ms on, 10.30 to 10.39 off. The stages and draw counts match. It also added `fMipBias=-1` to `Fallout4Prefs.ini` through the game's own prefs write, since restored. It's out of the game again.
 - Buffout 4 1.28.6 has no `F4SEPlugin_Version`, and F4SE 0.7.9 refuses a plugin without one. Buffout 4 NG 1.38.5 declares 1.10.984 and VR 1.2.72 with the 1.10.980 layout, so not 1.11.240. Read from the DLLs, not run. Most of Addictol's list is Buffout's list, so the result above covers what they'd share.
 
+**GPU levers at the user's real eye (2026-11-16, measured, nothing built).** The fake headset at the Quest 2's 2624x2860 with the user's
+INI (fRenderScale 0.817, so 2144x2337 an eye; DLAA K; borrowing), `bTraceGpu` and `bTraceStages`, no flush. Sanctuary is GPU-bound there:
+the main thread waits 5 to 7 ms at present, so frame time is the measure. Boston Common is not (12.2 ms of main thread against 11.8 of
+GPU, gb2 and gpb2). The baseline read 13.17 to 13.51 ms a frame in eight windows of four runs (gpb1, gpb5, gpc0, gpc4, gpe0, gpe4,
+gpf0, gpf4), GPU span 12.77 to 12.90.
+
+| Change, Sanctuary | Frame ms | GPU span ms | Main thread, world L | Picture | Runs |
+|---|---|---|---|---|---|
+| None | 13.17 to 13.51 | 12.77 to 12.90 | 3.72 | | as above |
+| DLAA model E (`[DLSS] sPreset=E`) | 11.53, 11.81 | 11.23 | 3.74 | NVIDIA's older model, called deprecated; the user's to judge | gpb3 |
+| DLAA model F | 11.59, 11.76 | 11.12 | 3.73 | as E | gpb4 |
+| The right eye's AO not run (`[Debug] bAoLeftEyeOnly`) | 12.55, 12.82 | 12.17 | 3.75 | wrong: the ceiling of any right-eye AO saving | gpe1 |
+| Two sun cascades, not three (`iDirShadowSplits:Display=2` in Fallout4Prefs.ini) | 13.03, 13.21 | 12.61 | 3.27 | sun shadows' far split coarser, not looked at | gpf2 |
+| Sun shadows to 2000, not 3000 (`fDirShadowDistance:Display`, the prefs) | 13.10, 13.28 | 12.69 | 3.36 | shadows end nearer, not looked at | gpf3 |
+
+DLSS per eye reads 1.82 ms with K and 0.90 with E or F. Two cascades took the left eye's lights stage from 2208 draws and 1.27 ms of
+main thread to 1304 and 0.80, so they're main-thread time far more than GPU time, which suits Boston, where the main thread is the
+limit; Boston itself wasn't run with them. Both shadow settings are read before NGVR can set them: through `sGameSettings` the draws
+didn't change (gpc2, gpc3). The prefs file was edited for the run and restored after it (`cmp` against the backup); its lines end in
+CR LF. The right eye's AO costs more than the left's (s4130 0.62 against 0.40), which isn't explained.
+
+What's left in the right eye at this size, per frame: world 3.14 ms of GPU (borrow mask 0.39, G-buffer 0.85, AO 0.62, lights 0.41),
+image-space 0.64 and DLSS 1.81, against the left's 4.09, 0.88 and 1.83. The right eye's image-space and DLSS run over the whole eye
+though most of it is borrowed.
+
 **Lever 1, the right eye drawing the left eye's scene lists (2026-11-16, not built).** Boston Common and Sanctuary, the user's INI,
 fake headset. Tools: `[Debug] bTraceGpuFlush`, `sSkipStage` as a list with `name:1` for the right eye only, MainAccum's calls as
 `a.` stages, `bKeepLeftLists`.
