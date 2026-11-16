@@ -41,6 +41,7 @@ namespace ngvr::config
         "Debug.sPixelTrace",
         "Debug.bLogNonFinite",
         "Debug.bTraceGpu",
+        "Debug.bTraceGpuFlush",
         "Debug.bBorrowShowMask",
         "Debug.bTracePasses",
         "Debug.bLogParticleAxes",

@@ -2,6 +2,7 @@
 // when its turn comes is simply skipped. A stretch's time is when the GPU reached one mark after the last, so it includes
 // any time the GPU spent idle waiting for work: compare the total with the frame time to see which side is the limit.
 #include "GpuTimer.h"
+#include "Config.h"
 
 #include <d3d11.h>
 #undef ERROR
@@ -110,6 +111,7 @@ namespace ngvr::gputimer
         }
         if (!g_open) return;
         g_context->End(f.stamps[a_mark]);
+        if (GetSettings().traceGpuFlush) g_context->Flush();
         if (a_mark == kCopyR) {
             g_context->End(f.disjoint);
             f.inFlight = true;
@@ -127,6 +129,7 @@ namespace ngvr::gputimer
         if (n >= kMaxStageMarks) return;
         f.stageNames[a_eye][n] = a_name;
         g_context->End(f.stageStamps[a_eye][n]);
+        if (GetSettings().traceGpuFlush) g_context->Flush();
         ++n;
     }
 }
