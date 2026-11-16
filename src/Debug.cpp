@@ -2,6 +2,7 @@
 #include "MenuRef.h"
 
 #include <charconv>
+#include "Block.h"
 #include "CallSite.h"
 #include "Config.h"
 #include "Quick.h"
@@ -124,6 +125,34 @@ namespace ngvr
 
         std::chrono::steady_clock::time_point g_actWatchUntil{}, g_actWatchFrom{};
 
+        std::chrono::steady_clock::time_point g_hpWatchUntil{};
+
+        // And, once blocking is forced, the hit's cone test (2240613, called from the hit's block step 2236862 +0x47E: is the attacker inside
+        // fCombatHitConeAngle of the target?), logged: with the target blocking, a hit is blocked (HitData flag 1) only when it passes.
+        using Cone_t = bool(void*, void*, void*, float, void*, std::uint8_t);
+        bool g_noCone = false;
+        REL::THook<Cone_t>* g_coneHook = nullptr;
+        bool HookedCone(void* a_target, void* a_attacker, void* a_r8, float a_mult, void* a_out, std::uint8_t a_flag)
+        {
+            const bool in = (*g_coneHook)(a_target, a_attacker, a_r8, a_mult, a_out, a_flag);
+            auto* const t = static_cast<RE::TESObjectREFR*>(a_target);
+            auto* const at = static_cast<RE::TESObjectREFR*>(a_attacker);
+            REX::INFO("debug: blockfor: the hit's cone test, {:X} on {:X} (x{:.2f}): {}", at ? at->GetFormID() : 0, t ? t->GetFormID() : 0, a_mult, in ? "inside" : "outside");
+            return in;
+        }
+
+        // The cone test's hook, once, at the first ngvr.blockfor (unless "nocone").
+        void HookCone()
+        {
+            static bool s_done = false;
+            if (s_done) return;
+            s_done = true;
+            static REL::THook<Cone_t> cone{ "the hit's cone test", REL::ID{ 2236862 }, 0x47E, &HookedCone };
+            g_coneHook = &cone;
+            REX::INFO("debug: blockfor: the hit's cone test {}", g_noCone ? "left alone (nocone)" :
+                callsite::CallsTo(2236862, 0x47E, 2240613) && cone.Init() && cone.Enable() ? "hooked" : "not hooked");
+        }
+
         void RunCommands(const std::string& a_list)
         {
             std::string_view rest = a_list;
@@ -185,6 +214,27 @@ namespace ngvr
                     REX::INFO("debug: act {}: {}; blocking {}", name, !action ? "no such action" : done ? "performed" : "refused", me && me->GetBlocking() ? 1 : 0);
                     g_actWatchUntil = std::chrono::steady_clock::now() + std::chrono::seconds(3);
                     g_actWatchFrom = std::chrono::steady_clock::now();
+                    continue;
+                }
+                // "ngvr.blockfor S": the player is blocking, as far as anything asks, for S seconds (0 stops it): block::ForceFor (Block.cpp).
+                // "ngvr.hpwatch S": each drop of the player's health logged for S seconds, with NGVR's block and the player's blocking then.
+                if (constexpr std::string_view bf = "ngvr.blockfor "; cmd.starts_with(bf)) {
+                    const std::string n(config::trim(cmd.substr(bf.size())));
+                    float secs = 0;
+                    std::from_chars(n.data(), n.data() + n.size(), secs);
+                    g_noCone = n.ends_with("nocone");   // "ngvr.blockfor S nocone": the cone test left unhooked, for a control
+                    HookCone();
+                    block::ForceFor(secs);
+                    auto* const me = RE::PlayerCharacter::GetSingleton();
+                    REX::INFO("debug: blockfor {} s; the player's blocking now {}", secs, me && me->GetBlocking() ? 1 : 0);
+                    continue;
+                }
+                if (constexpr std::string_view hw = "ngvr.hpwatch "; cmd.starts_with(hw)) {
+                    const std::string n(config::trim(cmd.substr(hw.size())));
+                    float secs = 0;
+                    std::from_chars(n.data(), n.data() + n.size(), secs);
+                    g_hpWatchUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(static_cast<int>(secs * 1000));
+                    REX::INFO("debug: hpwatch {} s", secs);
                     continue;
                 }
                 // "ngvr.prid FormID": the console's prid on the nearest reference of that base form within 20 m, so the console lines
@@ -772,6 +822,19 @@ namespace ngvr
         const auto& s = GetSettings();
         auto* task = F4SE::GetTaskInterface();
         if (!task) return;
+        // ngvr.hpwatch: each drop of the player's health, with NGVR's block and the player's blocking then.
+        if (const auto now = std::chrono::steady_clock::now(); now < g_hpWatchUntil) {
+            static float s_was = -1;
+            auto* const me = RE::PlayerCharacter::GetSingleton();
+            const auto* const hp = RE::ActorValue::GetSingleton()->health;
+            if (me && hp) {
+                const float v = me->GetActorValue(*hp);
+                if (s_was >= 0 && v < s_was - 0.01f)
+                    REX::INFO("debug: hpwatch: health {:.1f} to {:.1f} (lost {:.1f}); NGVR's block {}, the player's blocking {}", s_was, v,
+                        s_was - v, block::Raised() ? 1 : 0, me->GetBlocking() ? 1 : 0);
+                s_was = v;
+            }
+        }
         // ngvr.act's watch: the player's blocking, about every 0.1 s.
         if (const auto now = std::chrono::steady_clock::now(); now < g_actWatchUntil) {
             static std::chrono::steady_clock::time_point s_said{};
