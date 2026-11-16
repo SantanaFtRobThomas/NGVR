@@ -2513,7 +2513,7 @@ A first `bTurnBeams` (the beam turned onto the drawn muzzle's y) was tried in a 
 beam's y 0.4 degrees off the drawn muzzle's already, and `lbt1` still split; the one built later is below. `additem 9983B` rolls a different laser each run; pin one with `cf
 "ObjectReference.AttachModToInventoryItem"` (`batch-517.sh`).
 
-Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.sh` to `batch-567.sh`; the user's F10 lines replayed):
+Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.sh` to `batch-568.sh`; the user's F10 lines replayed):
 - The F10 replays. The "where: again" line had each hand's pose but not the buttons held, and at both F10s of the laser and the
   plasma rifle the user held the left grip: a two-handed hold, which aims the gun from the right hand to the left. The one-handed
   replays aimed elsewhere (`psr2`: 22 degrees left and 22 up of the user's scope). The line now ends with the presses as ` 1:L4`
@@ -2628,8 +2628,17 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
   (`fWeaponLineStillSeconds`) and a settled move re-measures (`fWeaponLineMoveUnits`); plain, Pip-Boy and no re-measure all give 32.2
   (`sgp4` to `sgp6`, `batch-566`). The switchblade from the Pip-Boy waits too (`swb1`). Stabbing measured (`stp1`, `stp2`, `stp4`):
   the blade by fake-hand pitch (40 levels a gun) runs from straight up at the user's 64 to level at -40; thrusts along the head's
-  forward stab from -30 down (all four in `stp4`, into the raider's upper arm), -20 is 38 degrees off and a blow. Not run: the
-  left-handed path (`g_animWeapon`), two hands on the sledgehammer, a swing of it.
+  forward stab from -30 down (all four in `stp4`, into the raider's upper arm), -20 is 38 degrees off and a blow. `batch-568`: the
+  sledgehammer from the Pip-Boy with the left grip 0.3 m down its handle takes two hands ("the palm 5.0 from its line ... 20.1 from
+  the main hand") and a two-handed swing strikes the raider at 5.7 m/s, blood where the drawn head meets it (`sgw1`); all three keys
+  0, the same swing through the same place strikes nothing and two hands never take hold (`sgw0`): the bad line also explains old
+  item 20's "same issue" for the two-handed hammer (inferred). Equipped while sprinting (`mvs1`) it's measured at the sprint's 7.3-unit
+  hold, then measured again at 32.2 when the sprint ends: the re-measure's only firing on the final build. Sneaking (`mvn1`) measured
+  0.2 s after the equip. Walking untested: the fake stick alone didn't move the player (`mvk1`, which also never drew). Not run: the
+  left-handed path (`g_animWeapon`).
+- The switchblade's saved grip (old 23, "No" twice): for something swung, `sGrip` seats the hand on the controller and the weapon hangs
+  off the hand by the animation's hold, so it moves both and never the hand along the handle. A per-weapon offset on the hold is the
+  lever; asked in the list.
 - `[Stereo] bFirstPersonOwnFrustum` covered only `bFirstPersonInWorld` 1 (beb1166). With 0, the repo's default, the render gives the
   first-person camera the eye's sides with its own near plane (0x1421f2bd0 from 0x1421f317e), also after the cull: `psr29`, `psr31`
   log the left eye starting with the scope's ±0.0294 and lose the gun from it. 5ca5a03 gives it there too, the near plane kept:
