@@ -4818,7 +4818,7 @@ The user asked whether rendering can be split across cores. Boston Common, 2144x
 
 **The routes, none built:**
 
-1. Fewer calls. Scene-list reuse for the right eye is next, up to 0.85 ms. No threads and no new failure modes.
+1. Fewer calls. Scene-list reuse for the right eye: measured 2026-11-16, below, and not built.
 2. A submission thread: hook the immediate context's vtable and queue every call for one new thread. The stream is nearly one-way, with no read maps, so it fits. The game's code wouldn't change. The cost is lifetimes, the 28 no-overwrite maps, and draining before Present, OpenVR's Submit and Streamline. Estimate, not measured: 1.5 to 2.5 ms off the render thread, since queueing a call isn't free next to DXVK's 43 ns. Worth building only if the headset shows the render thread is the limit.
 3. Deferred contexts, recording draws on the idle workers. The engine has a per-thread context with a global fallback, but the draw path's shared state is unproved. This is the single-pass problem in another form.
 
@@ -4830,6 +4830,25 @@ Rendering the eyes at the same time isn't on the list: they share one set of ren
 - `DXVK_CONFIG=d3d11.relaxedBarriers=True`: 10.60 ms against a control of 10.42.
 - Addictol 1.8.0 (`BSMTAManager`, `BSPreCulledObjects`, its allocators, thread priorities), one run each way: 10.65 to 10.90 ms on, 10.30 to 10.39 off. The stages and draw counts match. It also added `fMipBias=-1` to `Fallout4Prefs.ini` through the game's own prefs write, since restored. It's out of the game again.
 - Buffout 4 1.28.6 has no `F4SEPlugin_Version`, and F4SE 0.7.9 refuses a plugin without one. Buffout 4 NG 1.38.5 declares 1.10.984 and VR 1.2.72 with the 1.10.980 layout, so not 1.11.240. Read from the DLLs, not run. Most of Addictol's list is Buffout's list, so the result above covers what they'd share.
+
+**Lever 1, the right eye drawing the left eye's scene lists (2026-11-16, not built).** Boston Common and Sanctuary, the user's INI,
+fake headset. Tools: `[Debug] bTraceGpuFlush`, `sSkipStage` as a list with `name:1` for the right eye only, MainAccum's calls as
+`a.` stages, `bKeepLeftLists`.
+
+| Finding | Runs | Basis |
+|---|---|---|
+| The GPU doesn't idle while the right eye culls: its `accum` reads 0.01 ms of GPU with every stamp flushed, at 1307 and 1752 wide. It's busy with the left eye's lights, image-space and DLSS then. So lever 1 saves main-thread time only | lv1b, lv1d | measured |
+| The flush works: the left eye's cull reads 0.85 ms of GPU idle with it (precull 0.25, light update 0.03, the rest 0.57), its CPU time, and 0.01 without. That idle is lever 2's, and it's GPU time a CPU-bound frame gives back | lv1a, lv1d | measured |
+| Of the right eye's 0.81 ms in MainAccum: the main group's cull (`FUN_1417e08c0` at 0x1421f280a) 0.31, precull's pass 0.25, the light update 0.03, the other groups' culls about 0.2; the three accumulations (`FUN_1421c3c00`) and the threaded cull's open and close 0.00. Accumulation isn't threaded here | lv1e | measured, the 0.2 by difference |
+| Leaving all of MainAccum out of the right eye crashes in `DeferredLightsImpl`, `BSCullingGroup::Add`: MainAccum sets up the deferred lights' groups each eye | lvs1 to lvs3 | measured |
+| Leaving out only the main cull leaves the right eye 110 of 1356 draws, and leaving out MainAccum's head (`FUN_1422cfc00` on both accumulators) and the group's reset too, 111. The left eye's drawing empties the lists, not the right eye's MainAccum | lvs5, lvs7 | measured |
+| What empties them: each batch renderer's `autoClearPasses` (+0x350). `FUN_14221f620` zeroes a list's head after drawing it; `FUN_142220ac0` a geometry group's. Each geometry group has its own batch renderer (made at 0x142220a7d), and walking the groups at the batch renderer's +0x358 as CommonLibF4 lays them out crashed | lvk1 to lvk3 | read from the code; crash measured |
+| The flag off on the two accumulators' batch renderers alone changed nothing (108 draws); on the groups' own too, the game hangs at the right eye's first frame | lvk4 to lvk9 | measured; why it hangs inferred |
+
+What building it would take: every right-eye accumulation into a kept batch renderer stopped, not just the main cull (the hang
+looks like a pass linked twice); the deferred lights' groups still set up per eye; precull's pass handled apart (its 0.25 is in
+the 0.81); the left eye culled against both eyes' frustums; bClearZPrepass off for it. The ceiling is about 0.55 ms of main-thread
+time with precull left in, 0.8 with it out, and none of it is GPU time.
 
 **How to compare runs.** Frame time drifts down for a minute or more after load, so compare at the same time since load. It's also bimodal from run to run, with the right eye's `p.6cd0b` at 1.00 ms or 1.57 ms for the same draws and the left steady at 1.05. That's most of a spread of 10.4 to 11.1 ms in identical runs, and it's not explained. A single on and off pair can't show a main-thread gain under about 0.7 ms, and the first reading of `SSR` off as a 0.3 ms frame gain doesn't survive that. The GPU figures hold still far better. A pass over the logs in `shots/dumps` on 2026-11-06 (96 runs with both eyes' stage times) puts that split with the z-prepass on. With today's defaults, the z-prepass off and the sun's shadows once at 2144x2337, the right eye's `p.6cd0b` held at 0.95 to 1.02 ms in 30 Boston Common runs, 0.97 to 0.99 in 9 at Vault 81 and 1.00 to 1.03 in 6 in Sanctuary. With the z-prepass on, four Boston runs read 0.74, 0.78, 1.23 and 1.10. The left eye has a rarer slow mode of its own: 1.52 and 1.56 ms in 2 of the 30, against 1.23 to 1.28 in the rest, at the same draw counts. Not chased further.
 
