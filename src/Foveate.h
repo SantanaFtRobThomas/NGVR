@@ -1,7 +1,7 @@
 #pragma once
 // Foveate.h - [Stereo] bFoveatedShading: the game's world shades its outer view coarser, through a shading-rate image that NGVR's own
 // build of DXVK takes (tools/dxvk, its patch). Each eye's image is full rate within fFoveatedInner of the eye's own axis, 2 by 2 out to
-// fFoveatedOuter, 4 by 4 beyond. Only the stages iFoveatedStages names: the G-buffer, the lights, the composite and forward. With
+// fFoveatedOuter, 4 by 4 beyond (by default never). Only the stages iFoveatedStages names: the G-buffer, the lights, the composite and forward. With
 // Proton's own DXVK, or plain D3D11, the interface isn't there and nothing changes.
 struct ID3D11Device;
 struct ID3D11DeviceContext;
