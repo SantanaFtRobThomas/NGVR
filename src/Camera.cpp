@@ -1,4 +1,5 @@
 #include "Camera.h"
+#include "Block.h"
 #include "ArmorSpeed.h"
 #include "Input.h"
 #include "Hands.h"
@@ -509,6 +510,7 @@ namespace ngvr
             }
             treeguard::EndEdit();
             melee::Update();
+            block::Update();
             softbody::Update();
             workshop::Update();
             questmarkers::Update();

@@ -4,6 +4,7 @@
 // now. A ray that ends on a living actor lands a blow through the game's own function, the one its hit frame calls for each target it finds, so damage, perks, sneak attacks,
 // crimes, hit reactions and sound all stay the game's.
 #include "Melee.h"
+#include "Block.h"
 
 #include "Camera.h"
 #include "CallSite.h"
@@ -183,12 +184,15 @@ namespace ngvr::melee
                 a_hit->physicalDamage *= g_scale;
             }
             g_damage = a_hit->totalDamage;
+            // [Melee] bRaiseToBlock: a blow the game made a blocked one (flag 1, set in the hit's block step 2236862 at 0x140e38eb5) on the player.
+            if (a_target && a_target == RE::PlayerCharacter::GetSingleton() && (a_hit->flags.underlying() & 1)) block::OnBlockedHit();
             if (g_contact.have) PutContact(a_hit);
             if (GetSettings().meleeLog && a_attacker && a_target) {
                 const auto* const health = RE::ActorValue::GetSingleton()->health;
                 const auto atD4 = *reinterpret_cast<const std::int32_t*>(reinterpret_cast<const std::byte*>(a_hit) + 0xD4);
-                REX::INFO("melee: {:X} strikes {:X}: the game makes it {:.2f} of health, {:.2f} of that lands, flags {:X}, limb {} (+D4 holds {}) with {:.2f} of limb damage; it has {:.1f}, facing {:.1f} deg",
-                    a_attacker->GetFormID(), a_target->GetFormID(), fromGame, g_scale, a_hit->flags.underlying(), LimbOf(a_hit), atD4, a_hit->targetedLimbDamage,
+                const auto atAC = *reinterpret_cast<const std::int32_t*>(reinterpret_cast<const std::byte*>(a_hit) + 0xAC);   // with the target blocking, nonzero keeps the hit from being blocked (re/text.asm 0x140e38ea7)
+                REX::INFO("melee: {:X} strikes {:X}: the game makes it {:.2f} of health, {:.2f} of that lands, flags {:X}, limb {} (+D4 holds {}, +AC {}) with {:.2f} of limb damage; it has {:.1f}, facing {:.1f} deg",
+                    a_attacker->GetFormID(), a_target->GetFormID(), fromGame, g_scale, a_hit->flags.underlying(), LimbOf(a_hit), atD4, atAC, a_hit->targetedLimbDamage,
                     health ? a_target->GetActorValue(*health) : 0, a_target->data.angle.z * 57.29578f);
             }
         }

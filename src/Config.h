@@ -236,6 +236,17 @@ namespace ngvr
         bool        meleeBash = true;             // [Melee] bBashSwings: the bash button still bashes, and punches, in the game
         bool        meleeLogBlock = false;        // [Melee] bLogBlock: log the action the game's aim and block step asks for, and its answer
         bool        meleeBlocks = true;           // [Melee] bBlocks: the aim button still blocks in the game with fists or a melee weapon out
+        // [Melee] bRaiseToBlock and its fBlock settings: a melee weapon held across in front of the face is a block (BlockLogic.h).
+        bool        raiseToBlock = false;
+        float       blockYawMin = -100, blockYawMax = -40;      // fBlockYawMin/Max: the blade's way, degrees right of where the head faces
+        float       blockPitchMin = -20, blockPitchMax = 20;    // fBlockPitchMin/Max: degrees up from level
+        float       blockForwardMinCm = 10, blockForwardMaxCm = 60;   // fBlockForwardMinCm/MaxCm: the blade's middle in front of the eyes
+        float       blockBelowCm = 40, blockAboveCm = 25, blockSideCm = 40;   // fBlockBelowCm, fBlockAboveCm, fBlockSideCm: and below, above, to the side
+        float       blockMargin = 10;           // fBlockMargin: degrees and cm wider to stay raised than to raise
+        float       blockHoldSeconds = 0.1f;    // fBlockHoldSeconds: held this long first
+        float       blockMaxSpeed = 1.5f;       // fBlockMaxSpeed: metres a second; faster is a swing going through
+        float       blockCooldownSeconds = 2;   // fBlockCooldownSeconds: no block this long after a hit that does damage (FO4VR's fBlockCooldown)
+        float       blockHapticStrength = 0.6f; // fBlockHapticStrength: a pulse in the weapon's hand as a block starts and a hit is blocked (fHapticSeconds long); 0 none
         bool        meleeFists = true;            // bare hands strike
         bool        meleeGunBash = true;          // and a gun, swung
         int         meleeRayLayer = 6;            // what the rays go as: projectiles hit bodies
