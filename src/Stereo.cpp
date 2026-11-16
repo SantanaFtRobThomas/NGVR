@@ -1945,6 +1945,24 @@ namespace ngvr
             auto* const fp3d = player->firstPerson3D.get();
             const bool fpCulled = fp3d && fp3d->GetAppCulled();
             if (fp3d) fp3d->SetAppCulled(true);
+            // [Scope] bHideFirstPersonParts: the game's first-person pass shows that node again for its own cull (MainAccum, 0x1421f2793
+            // and 0x1421f2b47: SetAppCulled(false) on the player's Get3D(true), FUN_1421f1fd0 its children into the first person's list;
+            // Render_PreUI puts the node's flag back at the render's end). So the gun was drawn into the picture anyway, from the head's
+            // first-person place with the scope's turn and frustum (psr8: grey metal; psr13, the first person's group not drawn: none).
+            // Its children are hidden as well, which the game leaves alone.
+            static std::vector<std::pair<RE::NiPointer<RE::NiAVObject>, bool>> s_fpParts;
+            s_fpParts.clear();
+            if (fp3d && s.scopeHideFirstPersonParts) {
+                if (auto* const node = fp3d->IsNode())
+                    for (auto& child : node->children)
+                        if (child) { s_fpParts.emplace_back(child, child->GetAppCulled()); child->SetAppCulled(true); }
+                static bool s_said = false;
+                if (!s_said) {
+                    s_said = true;
+                    REX::INFO("scope: the first person's {} parts hidden in the scope's render ([Scope] bHideFirstPersonParts); the game's own first-person node is {}",
+                        s_fpParts.size(), player->Get3D(true) == fp3d ? "the player's firstPerson3D" : "another node");
+                }
+            }
             // [Scope] bHideBody: the body is the player's third-person 3D, its arms along the gun in front of the eyepiece.
             auto* const body = GetSettings().scopeHideBody ? player->Get3D(false) : nullptr;
             const bool bodyCulled = body && body->GetAppCulled();
@@ -2063,6 +2081,15 @@ namespace ngvr
                     REX::INFO("scope: during the picture's render something showed the body again (it was {} before); put back as it was", bodyCulled ? "hidden" : "shown");
                 if (fp3d) fp3d->SetAppCulled(fpCulled);
                 if (body) body->SetAppCulled(bodyCulled);
+                std::size_t partsShown = 0;
+                for (auto& [part, was] : s_fpParts) {
+                    partsShown += !part->GetAppCulled();
+                    part->SetAppCulled(was);
+                }
+                static int s_partsChanged = 0;
+                if (partsShown && s_partsChanged++ < 20)
+                    REX::INFO("scope: during the picture's render something showed {} of the first person's {} parts again; put back as they were", partsShown, s_fpParts.size());
+                s_fpParts.clear();
             }
             root->local = headLocal;
             nicam->viewFrustum = headFrustum;

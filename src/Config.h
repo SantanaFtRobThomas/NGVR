@@ -503,6 +503,7 @@ namespace ngvr
         float       scopeExitPupil = 1.0f;        // [Scope] fExitPupil: its radius, units
         float       scopePupilEdge = 0.75f;       // [Scope] fPupilEdge: how far across its edge fades, units
         bool        scopeKeepAdaptation = true;   // [Scope] bKeepEyeAdaptation: the scope's render doesn't move the eyes' exposure
+        bool        scopeHideFirstPersonParts = true;   // [Scope] bHideFirstPersonParts: the scope's render hides the first person's children, which the game's own pass doesn't show again
         bool        scopeHideBody = false;        // [Scope] bHideBody: the scope's render leaves out the player's body as well as the first-person gun and hands
         bool        scopeNightVision = false;     // [Scope] bNightVision: a night-vision scope's picture gets the look below in its own image-space pass
         std::string scopeNightVisionModifiers = "zd_ScopeNightVision";   // [Scope] sNightVisionModifiers: the zoom data's image-space modifiers (editor IDs) that mean night vision

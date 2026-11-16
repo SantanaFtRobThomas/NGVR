@@ -140,6 +140,7 @@ namespace ngvr::config
         "Reload.fBreechEjectorSeconds",
         "Scope.bLog",
         "Scope.bKeepEyeAdaptation",
+        "Scope.bHideFirstPersonParts",
         "Stealth.bLog",
         "VATS.bLog",
         "VATS.fGunPickRadius",
