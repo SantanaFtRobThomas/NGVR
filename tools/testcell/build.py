@@ -12,7 +12,9 @@ The cell:
                   each axis (the game's DebugShootingRangeNPC, with its hit tracker script), their walls and barricades, the weapons and
                   armour benches and the four DEBUG_HandmadeGuns lockers by the firing point. The player arrives at the same COC marker,
                   facing north up the range. The sky shows and the weather is the game's pick per load, as in DebugRange: pass `fw 2B52A`
-                  for repeatable pictures.
+                  for repeatable pictures. Unlike DebugRange's, the dummies here (and the three melee ones in the yard) are hostile from
+                  the load: in combat with the player but unarmed and still T-posed, with no navmesh to move on. --passive-raiders
+                  builds them as the game has them, neutral until hit.
   The yard        South of the firing point, behind the barricades, two more rows of floor. Three rows, east from x 0, each thing facing
                   south (rot 0, approached from the south):
                     y -700   the workbenches: weapons A, armour, chemistry, cooking stove, power armour station, the robot workbench
@@ -248,7 +250,7 @@ def talk(b, m, talker_base, talker_ref):
     return esp.Group(b'QUST', 0, [esp.Rec('QUST', quest, qsubs), esp.Group(quest, 10, items)])
 
 
-def build(m):
+def build(m, hostile=True):
     b = Builder(m)
     cell, location = b.new(), b.new()
     xs, copied = copy_range(b, m)
@@ -390,6 +392,36 @@ def build(m):
 
     groups = [esp.Group(b'NPC_', 0, [npc]), esp.Group(b'TERM', 0, terms), cells, talk(b, m, talker_base, talker),
               esp.Group(b'LCTN', 0, [lctn])]
+
+    # The raiders hostile: the range's 27 dummies and the three melee ones are the game's DebugShootingRangeNPC, in RaiderFaction,
+    # which has no relation to PlayerFaction at all, so the game counts them neutral (GetFactionRelation player 0, IsHostileToActor 0)
+    # until they're hit or told to fight (`startcombat 14`). The game's IsHostileToActor wants both an enemy relation and an aggressive
+    # actor: aggression 1 alone left the relation neutral (hr0, hr1), PlayerEnemyFaction alone made it enemy but not hostile (hr2).
+    # They take NGVRTestRaider instead: the same record, also in PlayerEnemyFaction (the game's own faction that's an enemy of
+    # PlayerFaction both ways) and aggressive (AIDT aggression 1; the template's flags 0x1c8b leave AI data to the record), so they're
+    # hostile from the load. Its form id is the last one given out, so every other id in the plugin stays as it was. --passive-raiders
+    # builds the old way.
+    if hostile:
+        dummy = m.fid('DebugShootingRangeNPC')
+        raider = b.new()
+        rsubs = []
+        for st, d in m.rec('DebugShootingRangeNPC').subs:
+            if st == 'EDID':
+                d = esp.zstr('NGVRTestRaider')
+            elif st == 'AIDT':
+                d = bytes([1]) + d[1:]
+            rsubs.append((st, d))
+            if st == 'SNAM' and not any(s == 'SNAM' and struct.unpack_from('<I', x)[0] == m.fid('PlayerEnemyFaction') for s, x in rsubs[:-1]):
+                rsubs.append(('SNAM', struct.pack('<Ib', m.fid('PlayerEnemyFaction'), 0)))
+        groups[0].items.append(esp.Rec('NPC_', raider, rsubs))
+        moved = 0
+        for r in b.persistent + b.temporary:
+            if r.type == 'ACHR':
+                for i, (st, d) in enumerate(r.subs):
+                    if st == 'NAME' and d == u32(dummy):
+                        r.subs[i] = ('NAME', u32(raider))
+                        moved += 1
+        print(f"{moved} dummies take NGVRTestRaider (base {raider & 0xFFF:03X}), in PlayerEnemyFaction and aggressive, so hostile from the load")
     print(f"{copied} references copied from DebugRange, {len(b.persistent) + len(b.temporary)} in the cell, forms 0x800 to {b.next - 1:#x}")
     print(f"for ngvr.prid, the low 12 bits of the runtime ids (FE, the light slot, then these): talker {talker_base & 0xFFF:03X}, "
           f"wall terminal {wall_term & 0xFFF:03X}, desk terminal {desk_term & 0xFFF:03X}; references (plain prid): talker {talker & 0xFFF:03X}, "
@@ -435,9 +467,10 @@ def main():
     ap.add_argument('--out')
     ap.add_argument('--no-dlc', action='store_true')
     ap.add_argument('--install', metavar='PLUGINS_TXT')
+    ap.add_argument('--passive-raiders', action='store_true', help="the range's dummies as the game has them, not hostile until hit")
     a = ap.parse_args()
     m = Masters(a.data, not a.no_dlc)
-    groups, next_id = build(m)
+    groups, next_id = build(m, not a.passive_raiders)
     out = a.out or os.path.join(a.data, NAME)
     write(out, m, groups, next_id)
     print(f"wrote {out} ({os.path.getsize(out)} bytes), masters {', '.join(m.names)}")
