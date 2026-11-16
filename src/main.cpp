@@ -86,6 +86,21 @@ namespace
         REX::INFO("pipboy: its screen effect is off ([Pipboy] bScreenEffects=0)");
     }
 
+    // [Game] bAlwaysActive. The game's main loop asks GetActiveWindow() each pass (0x140c3152e); when its window isn't the active one and
+    // bAlwaysActive:General (0x142f321b8) is 0, it sleeps 50 ms and goes round again (0x140c3158f), drawing nothing. In VR that leaves
+    // the compositor without frames for as long as the player is tabbed out, and SteamVR's compositor then aborted on its transfer-ring
+    // assert (2026-11-16, 22:42 and 22:53, a backtrace of the stuck game). It's a plain INI setting, not a pref, so the prefs file
+    // doesn't read it and the game never writes it back.
+    void ApplyAlwaysActive()
+    {
+        if (!ngvr::GetSettings().alwaysActive) return;
+        auto* setting = RE::GetINISetting("bAlwaysActive:General");
+        if (!setting) { REX::WARN("always active: bAlwaysActive:General not found; [Game] bAlwaysActive is ignored"); return; }
+        const bool was = setting->GetBinary();
+        setting->SetBinary(true);
+        REX::INFO("always active: the game keeps running when its window isn't the active one ([Game] bAlwaysActive; it was {})", was ? 1 : 0);
+    }
+
     // [UI] bHideCrosshair. The game's own switch, the Display menu's Crosshair: a pref named plain "bCrosshairEnabled", with no section
     // (found by listing INIPrefSettingCollection at load). Off, the HUD draws no crosshair and still shows the loot list and prompts.
     // Cutting the crosshair's rectangle from the overlay ([HandHud]) missed it whenever it moved out of the rectangle read last.
@@ -137,6 +152,7 @@ namespace
                 static_cast<const void*>(rd), rd ? static_cast<void*>(rd->device) : nullptr, rd ? static_cast<void*>(rd->renderWindow[0].swapChain) : nullptr);
             if (rd) ngvr::dlss::OnDevice(reinterpret_cast<ID3D11Device*>(rd->device), reinterpret_cast<void**>(const_cast<decltype(rd->renderWindow[0].swapChain)*>(&rd->renderWindow[0].swapChain)));
             ApplyGameSettings();
+            ApplyAlwaysActive();
             ApplyPipboyEffects();
             ApplyCrosshair();
             ApplyFeaturedItems();
