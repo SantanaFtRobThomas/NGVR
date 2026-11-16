@@ -19,10 +19,15 @@
 #include "Markers.h"
 #include "VatsLogic.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cmath>
+#include <format>
+#include <string>
 #include <chrono>
 #include <cstring>
 #include <mutex>
+#include <unordered_map>
 #include <vector>
 
 namespace ngvr::vats
@@ -758,9 +763,76 @@ namespace ngvr::vats
         g_fires = true;
     }
 
+    namespace
+    {
+        // [Debug] bLogStretch: the user saw an NPC's head (its hair) stretch out further and further while VATS was up, and go back as it
+        // closed (2026-11-16, F10 2332 to 2336). In the harness it's the hair's Havok cloth: FE009970's Hair_Cloth_Root 124 to 430 units
+        // from its root (vh4), not in every load, as the dummies' looks are picked per load. Each frame in VATS, for each nearby actor
+        // with cloth bones (a name with "Cloth"), the furthest of them from its head node; once a second the three that reached
+        // furthest, with the least and most over that second. A head's own hair is within about 40 units of it.
+        struct ClothSpan
+        {
+            float lo = 1e9f, hi = 0;
+            const char* name = "";
+        };
+        std::unordered_map<std::uint32_t, ClothSpan> g_cloth;
+
+        void ClothWalk(const RE::NiAVObject* a_obj, const RE::NiPoint3& a_head, float& a_far, const char*& a_name, int a_depth)
+        {
+            if (!a_obj || a_depth > 64) return;
+            const std::string_view name = a_obj->name.empty() ? std::string_view{} : std::string_view{ a_obj->name.c_str() };
+            if (name.find("Cloth") != std::string_view::npos) {
+                const auto& t = a_obj->world.translate;
+                const float dx = t.x - a_head.x, dy = t.y - a_head.y, dz = t.z - a_head.z;
+                const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+                if (d > a_far) { a_far = d; a_name = a_obj->name.c_str(); }
+            }
+            if (auto* const node = const_cast<RE::NiAVObject*>(a_obj)->IsNode())
+                for (const auto& c : node->children) ClothWalk(c.get(), a_head, a_far, a_name, a_depth + 1);
+        }
+
+        void LogStretch()
+        {
+            auto* const lists = RE::ProcessLists::GetSingleton();
+            auto* const me = RE::PlayerCharacter::GetSingleton();
+            if (!lists || !me) return;
+            static const RE::BSFixedString kHead{ "Head" };
+            for (const auto& h : lists->highActorHandles) {
+                auto a = h.get();
+                if (!a || a.get() == me) continue;
+                auto* const root = a->Get3D();
+                if (!root) continue;
+                const auto* const head = root->GetObjectByName(kHead);
+                float far = -1;
+                const char* name = "";
+                ClothWalk(root, head ? head->world.translate : root->world.translate, far, name, 0);
+                if (far < 0) continue;
+                auto& span = g_cloth[a->GetFormID()];
+                span.lo = std::min(span.lo, far);
+                if (far > span.hi) { span.hi = far; span.name = name; }
+            }
+            static auto s_last = std::chrono::steady_clock::now();
+            const auto now = std::chrono::steady_clock::now();
+            if (now - s_last < std::chrono::seconds(1)) return;
+            s_last = now;
+            std::vector<std::pair<std::uint32_t, ClothSpan>> rows(g_cloth.begin(), g_cloth.end());
+            g_cloth.clear();
+            std::sort(rows.begin(), rows.end(), [](const auto& x, const auto& y) { return x.second.hi > y.second.hi; });
+            std::string line;
+            for (std::size_t i = 0; i < rows.size() && i < 3; ++i)
+                line += std::format("; {:08X} {} {:.0f} to {:.0f}", rows[i].first, rows[i].second.name, rows[i].second.lo, rows[i].second.hi);
+            REX::INFO("stretch: in VATS, {} actors with cloth, their cloth's furthest from the head over the last second{}", rows.size(), line);
+        }
+    }
+
     void BeforeEyes()
     {
         const auto& s = GetSettings();
+        if (s.logStretch) {
+            static const RE::BSFixedString kVatsMenu{ "VATSMenu" };
+            auto* const u = RE::UI::GetSingleton();
+            if (u && menus::IsOpen(u, kVatsMenu)) LogStretch();
+        }
         if (!s.vatsShowHands && !s.vatsEndAtNoAP && !s.vatsLog && !s.vatsGunPick && !s.vatsFloatChance) return;
         static const RE::BSFixedString kVats{ "VATSMenu" };
         auto* const ui = RE::UI::GetSingleton();
