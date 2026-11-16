@@ -12,6 +12,7 @@
 #include "SoftBody.h"
 #include "Physics.h"
 #include "CallSite.h"
+#include "TreeGuard.h"
 #include "Config.h"
 #include "Throw.h"
 #include "MathLogic.h"
@@ -499,9 +500,14 @@ namespace ngvr
         void AfterUpdate(RE::PlayerCamera* a_cam)
         {
             physics::Update();
-            throwing::Update();   // before Grab's: a grip behind the back, or on a throwable, isn't a grab
-            grab::Update();     // reads last frame's reload::OwnsOffHand, which is fine: the reload wants the grip from where the hand is, before any press
-            reload::Update();
+            // [Camera] bTreeEditsBetweenRenders: Throw and Reload change the first-person tree, so not while the world's drawn; Grab with
+            // them, as Throw decides first whether a grip is a grab.
+            if (treeguard::BeginEdit(GetSettings().treeEditsBetweenRenders)) {
+                throwing::Update();   // before Grab's: a grip behind the back, or on a throwable, isn't a grab
+                grab::Update();     // reads last frame's reload::OwnsOffHand, which is fine: the reload wants the grip from where the hand is, before any press
+                reload::Update();
+            }
+            treeguard::EndEdit();
             melee::Update();
             softbody::Update();
             workshop::Update();
@@ -579,9 +585,12 @@ namespace ngvr
             // AfterUpdate's, in its order, but for melee (a hit by hand in VATS takes no AP, so it would be a free hit in slow time) and the
             // workshop (not in VATS). The camera itself is placed from the headset at the render, as it is whenever this update is late.
             physics::Update();
-            throwing::Update();
-            grab::Update();
-            reload::Update();
+            if (treeguard::BeginEdit(s.treeEditsBetweenRenders)) {
+                throwing::Update();
+                grab::Update();
+                reload::Update();
+            }
+            treeguard::EndEdit();
             softbody::Update();
             questmarkers::Update();
             stealth::Update();

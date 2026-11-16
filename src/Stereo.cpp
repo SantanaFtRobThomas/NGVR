@@ -28,6 +28,7 @@
 #include "Menu.h"
 #include "Input.h"
 #include "CallSite.h"
+#include "TreeGuard.h"
 #include "Config.h"
 #include "Vats.h"
 #include "GameSpeed.h"
@@ -2183,6 +2184,7 @@ namespace ngvr
             auto* hs = GetHeadset();
             const auto& s = GetSettings();
             g_stereoFrame = s.stereo && hs && g_device;
+            treeguard::RenderStarts(s.treeEditsBetweenRenders && g_stereoFrame);   // before the counts: a wait for an edit isn't an overlap; ended at the right eye
             g_pollsAtWorldStart = InputPollCount();
             g_cameraUpdatesAtWorldStart = CameraUpdateCount();
             g_renderFrame = GetLatestFrame();
@@ -2696,7 +2698,12 @@ namespace ngvr
                 ++s_frames;
                 if (InputPollCount() != g_pollsAtWorldStart) ++s_overlapped;
                 if (CameraUpdateCount() != g_cameraUpdatesAtWorldStart) ++s_cameraOverlapped;
-                if (s_frames == 600) { REX::INFO("stereo: the game read the pad during {} of the last {} world renders, and placed the camera during {}", s_overlapped, s_frames, s_cameraOverlapped); s_frames = s_overlapped = s_cameraOverlapped = 0; }
+                treeguard::RenderEnds();
+                if (s_frames == 600) {
+                    REX::INFO("stereo: the game read the pad during {} of the last {} world renders, and placed the camera during {}; tree edits held off {}, the render waited for one {} ([Camera] bTreeEditsBetweenRenders {})",
+                        s_overlapped, s_frames, s_cameraOverlapped, treeguard::g_skipped.exchange(0), treeguard::g_waited.exchange(0), GetSettings().treeEditsBetweenRenders);
+                    s_frames = s_overlapped = s_cameraOverlapped = 0;
+                }
                 if (g_stereoFrames == 1 || g_stereoFrames % 1200 == 0) {
                     // DrawWorld::Begin (0x1421f0ac0) takes the frame's camera from the global at 0x143e62218 (Address Library
                     // 2712878) and gives its frustum to the culling processes at 0x143e622a8 / 0x143e622b0 (2712909 / 2712910).

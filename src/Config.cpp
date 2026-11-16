@@ -107,6 +107,7 @@ namespace ngvr
             s.requireHeadset = r.getBool("VR", "bRequireHeadset", s.requireHeadset);
             s.holdHeadWhenOff = r.getBool("VR", "bHoldHeadWhenOff", s.holdHeadWhenOff);
             s.headTracking = r.getBool("Camera", "bHeadTracking", s.headTracking);
+            s.treeEditsBetweenRenders = r.getBool("Camera", "bTreeEditsBetweenRenders", s.treeEditsBetweenRenders);
             s.heightFromHeadset = r.getBool("Camera", "bHeightFromHeadset", s.heightFromHeadset);
             s.heightOffset = r.getFloat("Camera", "fHeightOffset", s.heightOffset);
             s.sneakDropCm = std::clamp(r.getFloat("Camera", "fSneakDropCm", s.sneakDropCm), 0.0f, 100.0f);

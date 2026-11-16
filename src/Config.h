@@ -28,6 +28,7 @@ namespace ngvr
         bool        holdHeadWhenOff = false;   // [VR] bHoldHeadWhenOff: while the headset's activity level says it's not worn, the head stays where it last was worn
         // [Camera]
         bool        headTracking = true;
+        bool        treeEditsBetweenRenders = false;   // [Camera] bTreeEditsBetweenRenders: Throw, Grab and Reload's update skips a frame while the world's drawn
         bool        heightFromHeadset = true;  // the camera's height is the headset's above the floor (plus fHeightOffset)
         float       heightOffset = 0.0f;   // metres added to the headset's height (seated play)
         float       sneakDropCm = 0.0f;    // [Camera] how far the view lowers while sneaking; 0 = it doesn't
