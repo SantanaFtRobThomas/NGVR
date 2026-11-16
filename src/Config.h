@@ -635,7 +635,7 @@ namespace ngvr
         bool        spreadAtSights = false; // [Hands] bSpreadAtSights: the share is each gun's own at its sights, as the game's aimed shots have it
         bool        placeMuzzleFlash = true; // a shot's flash and smoke go on the gun in the hand (0 = the game's: where its animation holds the gun)
         bool        placeBeams = false;      // the player's beams (the Gatling Laser's, the Cryolator's) start at the gun in the hand, not where its animation holds it
-        bool        turnBeams = true;        // [Hands] bTurnBeams: with placeBeams, each beam also turned onto the drawn muzzle's line
+        bool        turnBeams = true;        // [Hands] bTurnBeams: with placeBeams, each beam also turned onto its own line from the drawn muzzle
         bool        placeFlames = false;     // the player's flames (the Cryolator's stream) moved, in their own update, as far and turned as the gun is from where its animation holds it
         bool        logShots = false;       // a line for every shot, not just the first few
 

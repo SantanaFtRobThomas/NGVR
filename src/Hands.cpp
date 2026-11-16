@@ -768,15 +768,36 @@ namespace ngvr::hands
                 // [Hands] bTurnBeams: the update leaves a beam turned as the projectile node is in the animation, along the game's aim, while
                 // the shot leaves along the drawn muzzle's y (bAimFromMuzzle). Where the two differ, the glow left the gun at an angle to
                 // the line to the hit: aimed at the ground 2 m ahead (lbg1), the game's aim 2 degrees up and the drawn muzzle 24 down.
-                // Turned onto the drawn muzzle's y by the least turn.
+                // Each is turned, by the least turn, onto its own line: from the drawn muzzle to where it hit, else the way it's moving, else
+                // the drawn muzzle's line. A Beam Splitter's beams fan out, each to its own hit (lbx0); turned onto the drawn muzzle's line
+                // they were one (lbx1). The reference's angles aren't its own line: they had the game's aim, 12 degrees off (lbn2).
                 const m::Vec3 along = m::Normalized(m::Column(ToXform(a_muzzle->world).r, 1));
-                const float offDegrees = std::acos(std::clamp(m::Dot(m::Normalized(m::Column(world.r, 1)), along), -1.0f, 1.0f)) * 57.29578f;
-                if (GetSettings().turnBeams) world.r = m::Mul(m::TurnFromTo(m::Normalized(m::Column(world.r, 1)), along), world.r);
+                const m::Vec3 was = m::Normalized(m::Column(world.r, 1));
+                const auto off = [&](const m::Vec3& a_way) { return std::acos(std::clamp(m::Dot(was, m::Normalized(a_way)), -1.0f, 1.0f)) * 57.29578f; };
+                const auto offMuzzle = [&](const m::Vec3& a_way) { return std::acos(std::clamp(m::Dot(along, m::Normalized(a_way)), -1.0f, 1.0f)) * 57.29578f; };
+                auto* const projectile = static_cast<RE::Projectile*>(ref.get());
+                const m::Vec3 moving{ projectile->movementDirection.x, projectile->movementDirection.y, projectile->movementDirection.z };
+                const m::Vec3 angled = aim::WayOf(ref->data.angle.z, ref->data.angle.x);
+                m::Vec3 own = along;
+                const char* ownFrom = "the drawn muzzle's line";
+                if (m::Length(moving) > 1.0f) { own = m::Normalized(moving); ownFrom = "the way it's moving"; }
+                std::string hitText = "no hit";
+                if (!projectile->impacts.empty()) {
+                    const auto& at = projectile->impacts[0].location;
+                    const m::Vec3 toHit = m::Sub(m::Vec3{ at.x, at.y, at.z }, muzzle);
+                    hitText = std::format("its hit {:.0f} units away {:.1f} degrees off the drawn muzzle's line", m::Length(toHit), offMuzzle(toHit));
+                    if (m::Length(toHit) > 1.0f) { own = m::Normalized(toHit); ownFrom = "the line to its hit"; }
+                }
+                const float offDegrees = off(own);
+                if (GetSettings().turnBeams) world.r = m::Mul(m::TurnFromTo(was, own), world.r);
+                if (a_log || g_beamsMoved < 5)
+                    REX::INFO("hands: beam {:x}: {}; its angles {:.1f} degrees off the drawn muzzle's line, moving {:.1f} (length {:.2f}); turned by {:.1f} onto {}",
+                        ref->GetFormID(), hitText, offMuzzle(angled), m::Length(moving) > 0.01f ? offMuzzle(moving) : -1.0f, m::Length(moving), offDegrees, ownFrom);
                 FromXform(Compose(Inverse(ToXform(root->parent->world)), world), root->local);
                 RE::NiUpdateData update;
                 root->UpdateDownwardPass(update, 0);
                 if (a_log || g_beamsMoved < 5)
-                    REX::INFO("hands: a beam '{}' moved {:.1f} units onto the muzzle as drawn; its line {:.1f} degrees off the drawn muzzle's{}", root->name.c_str(), units,
+                    REX::INFO("hands: a beam '{}' moved {:.1f} units onto the muzzle as drawn; its line {:.1f} degrees off its own{}", root->name.c_str(), units,
                         offDegrees, GetSettings().turnBeams ? ", turned onto it" : "");
                 ++g_beamsMoved;
             }
