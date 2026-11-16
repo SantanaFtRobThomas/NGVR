@@ -1,6 +1,8 @@
 #pragma once
 #include "MathLogic.h"
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <vector>
 
 // [Scope]: the pure parts of NGVR's own scope (Scope.cpp), tested in ScopeTests.cpp.
@@ -20,8 +22,12 @@ namespace ngvr::scope
     {
         bool  found = false;
         bool  byName = false;   // a lens shape, not the back of the scope's points
+        bool  byTube = false;   // the tube's ring (TubeRing), RearRing's circle not being on the tube
         Vec3  middle;
         float radius = 0;
+        int   ringWays = -1;    // with TubeFit on: how many ways round of 16 RearRing's circle had points
+        Vec3  rearRing;         // and with byTube, RearRing's middle and radius it replaced
+        float rearRadius = 0;
     };
 
     // The rearmost lens shape thinner along the barrel than a_thinUnits: See-Through Scopes' HuntingScopeGlass:1, 0.2 units thick at
@@ -64,11 +70,153 @@ namespace ngvr::scope
         return out;
     }
 
-    inline Lens ChooseLens(const std::vector<ShapeBox>& a_shapes, const std::vector<Vec3>& a_points, float a_thinUnits = 1.0f, float a_sliceUnits = 0.5f,
-        float a_rimShare = 0.75f)
+    // [Scope] bFitTube: when RearRing's circle isn't the tube's, the tube's own ring at the back. The plasma rifle's Medium Scope has
+    // its mount's two bolts as its rearmost points, so RearRing's box took them and the tube above together: a circle 1.6 units under
+    // the tube's middle and nearly twice its size (the play test of 2026-11-16).
+    struct TubeFit
+    {
+        bool  on = false;
+        float sliceUnits = 2.0f;   // the points this far from the rearmost, so the tube's back is among them past a mount's
+        float bandUnits = 0.06f;   // rings are counted in bands this wide out from a middle
+        float stepUnits = 0.025f;  // the middle tried up the slice in these steps
+        int   keepWays = 12;       // RearRing's circle with points this many ways round of 16 is the tube's, and stays
+        int   ringWays = 15;       // a ring needs points this many ways round of 16
+        float leastShare = 0.2f;   // and a radius at least this share of the slice's smaller half size, so a bolt's own ring isn't one
+    };
+
+    namespace detail
+    {
+        // Which of 16 ways round a middle a point lies, from the gun's right going up.
+        inline int Way(float a_dx, float a_dz)
+        {
+            return static_cast<int>((std::atan2(a_dz, a_dx) + 3.14159265f) / (2 * 3.14159265f) * 16.0f) & 15;
+        }
+
+        inline int Ways(unsigned a_mask)
+        {
+            int n = 0;
+            for (; a_mask; a_mask &= a_mask - 1) ++n;
+            return n;
+        }
+
+        // For each band of a_band units out from (a_x, a_z), which ways round hold a point of a_points, and how many.
+        struct Band { unsigned ways = 0; int count = 0; };
+        inline std::vector<Band> Bands(const std::vector<Vec3>& a_points, float a_x, float a_z, float a_band)
+        {
+            std::vector<Band> out;
+            for (const auto& p : a_points) {
+                const float dx = p.x - a_x, dz = p.z - a_z;
+                const auto b = static_cast<std::size_t>(std::hypot(dx, dz) / a_band);
+                if (b > 4096) continue;
+                if (b >= out.size()) out.resize(b + 1);
+                out[b].ways |= 1u << Way(dx, dz);
+                ++out[b].count;
+            }
+            return out;
+        }
+
+        inline unsigned TwoBands(const std::vector<Band>& a_bands, std::size_t a_b)
+        {
+            return a_bands[a_b].ways | (a_b + 1 < a_bands.size() ? a_bands[a_b + 1].ways : 0u);
+        }
+    }
+
+    // How many ways round (a_x, a_z) of 16 have a point of a_points within a_tolerance of a_radius from it.
+    inline int RingWays(const std::vector<Vec3>& a_points, float a_x, float a_z, float a_radius, float a_tolerance)
+    {
+        unsigned ways = 0;
+        for (const auto& p : a_points) {
+            const float dx = p.x - a_x, dz = p.z - a_z;
+            if (std::fabs(std::hypot(dx, dz) - a_radius) <= a_tolerance) ways |= 1u << detail::Way(dx, dz);
+        }
+        return detail::Ways(ways);
+    }
+
+    // The tube's ring in the points within a_fit.sliceUnits of the rearmost, its middle across kept at a_middleX (RearRing's, which
+    // is right on every game scope): the height whose ring has points the most ways round, then the most points; the outermost ring
+    // there with points a_fit.ringWays ways round is the tube's outside. Its middle at its own rearmost point, a_rimShare of its
+    // radius. Not found with no such ring.
+    inline Lens TubeRing(const std::vector<Vec3>& a_points, float a_middleX, const TubeFit& a_fit, float a_rimShare)
+    {
+        Lens out;
+        if (a_points.empty() || a_fit.bandUnits <= 0 || a_fit.stepUnits <= 0) return out;
+        float back = a_points[0].y;
+        for (const auto& p : a_points) back = std::fmin(back, p.y);
+        std::vector<Vec3> slice;
+        Vec3 lo{ 1e30f, 0, 1e30f }, hi{ -1e30f, 0, -1e30f };
+        for (const auto& p : a_points) {
+            if (p.y > back + a_fit.sliceUnits) continue;
+            slice.push_back(p);
+            lo.x = std::fmin(lo.x, p.x); lo.z = std::fmin(lo.z, p.z);
+            hi.x = std::fmax(hi.x, p.x); hi.z = std::fmax(hi.z, p.z);
+        }
+        const float w = a_fit.bandUnits;
+        const auto least = static_cast<std::size_t>(std::ceil(a_fit.leastShare * 0.5f * std::fmin(hi.x - lo.x, hi.z - lo.z) / w));
+        const int steps = std::min(4096, static_cast<int>((hi.z - lo.z) / a_fit.stepUnits) + 1);
+        int bestWays = -1, bestCount = -1;
+        float z = 0;
+        for (int k = 0; k < steps; ++k) {
+            const float at = lo.z + static_cast<float>(k) * a_fit.stepUnits;
+            const auto bands = detail::Bands(slice, a_middleX, at, w);
+            for (std::size_t b = least; b < bands.size(); ++b) {
+                if (!bands[b].count) continue;
+                const int ways = detail::Ways(detail::TwoBands(bands, b));
+                const int count = bands[b].count + (b + 1 < bands.size() ? bands[b + 1].count : 0);
+                if (ways > bestWays || (ways == bestWays && count > bestCount)) { bestWays = ways; bestCount = count; z = at; }
+            }
+        }
+        if (bestWays < a_fit.ringWays) return out;
+        const auto bands = detail::Bands(slice, a_middleX, z, w);
+        std::size_t outer = 0;
+        for (std::size_t b = least; b < bands.size(); ++b)
+            if (bands[b].count && detail::Ways(detail::TwoBands(bands, b)) >= a_fit.ringWays) outer = b;
+        // That ring's points, and the height within two bands where they lie most nearly on one circle: the count above ties over a
+        // band or so.
+        std::vector<Vec3> ring;
+        for (const auto& p : slice)
+            if (const float d = std::hypot(p.x - a_middleX, p.z - z); d >= static_cast<float>(outer) * w && d < static_cast<float>(outer + 2) * w) ring.push_back(p);
+        if (ring.empty()) return out;
+        float radius = 0, spread = 1e30f;
+        const float from = z;
+        for (int k = -32; k <= 32; ++k) {
+            const float at = from + static_cast<float>(k) * w / 16.0f;
+            double sum = 0, squares = 0;
+            for (const auto& p : ring) {
+                const double d = std::hypot(p.x - a_middleX, p.z - at);
+                sum += d; squares += d * d;
+            }
+            const double mean = sum / static_cast<double>(ring.size());
+            if (const auto v = static_cast<float>(squares / static_cast<double>(ring.size()) - mean * mean); v < spread) { spread = v; z = at; radius = static_cast<float>(mean); }
+        }
+        float y = 1e30f;
+        for (const auto& p : slice)
+            if (std::fabs(std::hypot(p.x - a_middleX, p.z - z) - radius) <= 1.5f * w) y = std::fmin(y, p.y);
+        out.found = out.byTube = true;
+        out.middle = { a_middleX, y, z };
+        out.radius = a_rimShare * radius;
+        return out;
+    }
+
+    inline Lens ChooseLens(const std::vector<ShapeBox>& a_shapes, const std::vector<Vec3>& a_points, const TubeFit& a_fit = {}, float a_thinUnits = 1.0f,
+        float a_sliceUnits = 0.5f, float a_rimShare = 0.75f)
     {
         const Lens named = LensByName(a_shapes, a_thinUnits);
-        return named.found ? named : RearRing(a_points, a_sliceUnits, a_rimShare);
+        if (named.found) return named;
+        Lens ring = RearRing(a_points, a_sliceUnits, a_rimShare);
+        if (!ring.found || !a_fit.on || a_rimShare <= 0) return ring;
+        // Is RearRing's circle on points all round, at its edge or just inside it, among the points of the tube's slice?
+        std::vector<Vec3> slice;
+        for (const auto& p : a_points)
+            if (p.y <= ring.middle.y + a_fit.sliceUnits) slice.push_back(p);
+        const float edge = ring.radius / a_rimShare;
+        ring.ringWays = std::max(RingWays(slice, ring.middle.x, ring.middle.z, edge, 0.1f * edge), RingWays(slice, ring.middle.x, ring.middle.z, 0.9f * edge, 0.1f * edge));
+        if (ring.ringWays >= a_fit.keepWays) return ring;
+        Lens tube = TubeRing(a_points, ring.middle.x, a_fit, a_rimShare);
+        if (!tube.found) return ring;
+        tube.ringWays = ring.ringWays;
+        tube.rearRing = ring.middle;
+        tube.rearRadius = ring.radius;
+        return tube;
     }
 
     // The tangent of half the angle the scope's picture covers: a_fieldDegrees, the whole angle the eyepiece is taken to fill at the eye,

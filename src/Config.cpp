@@ -598,6 +598,7 @@ namespace ngvr
             s.scopePupilEdge = std::clamp(r.getFloat("Scope", "fPupilEdge", s.scopePupilEdge), 0.01f, 100.0f);
             s.scopeKeepAdaptation = r.getBool("Scope", "bKeepEyeAdaptation", s.scopeKeepAdaptation);
             s.scopeHideFirstPersonParts = r.getBool("Scope", "bHideFirstPersonParts", s.scopeHideFirstPersonParts);
+            s.scopeFitTube = r.getBool("Scope", "bFitTube", s.scopeFitTube);
             s.scopeHideBody = r.getBool("Scope", "bHideBody", s.scopeHideBody);
             s.scopeNightVision = r.getBool("Scope", "bNightVision", s.scopeNightVision);
             s.scopeNightVisionModifiers = r.getString("Scope", "sNightVisionModifiers", s.scopeNightVisionModifiers);

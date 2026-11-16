@@ -50,6 +50,39 @@ int main()
         // a lens shape too thick to be the eyepiece is passed over for the ring
         shapes.push_back({ { -1.0f, 2.5f, 5.5f }, { 1.0f, 23.0f, 7.5f }, true });
         CHECK(!ChooseLens(shapes, points).byName);
+        // [Scope] bFitTube: the box's circle is the tube's, on points all round it, so it stays as it was
+        shapes.pop_back();
+        const Lens f = ChooseLens(shapes, points, TubeFit{ .on = true });
+        CHECK(f.found && !f.byTube && f.ringWays >= 12);
+        CHECK(Near(f.middle.z, l.middle.z) && Near(f.radius, l.radius));
+    }
+    {   // the plasma rifle's Medium Scope: a tube from y 0 round z 4.43 of radius 1.86, and the mount's two bolts behind it, out at
+        // x 3.3 and z 0, from y -0.4. RearRing's slice takes the bolts and the tube's top together.
+        std::vector<Vec3> points;
+        Tube(points, 0.0f, 10.0f, 4.43f, 1.86f);
+        for (const float side : { -3.3f, 3.3f })
+            for (float y = -0.4f; y <= 0.0f; y += 0.2f)
+                for (int i = 0; i < 12; ++i) {
+                    const float a = static_cast<float>(i) * 3.14159265f / 6.0f;
+                    points.push_back({ side + 0.4f * std::cos(a), y, 0.4f * std::sin(a) });
+                }
+        const Lens old = ChooseLens({}, points);
+        CHECK(old.found && !old.byTube && old.middle.z < 3.0f && old.radius > 2.4f);   // as the game found it: low, and too big
+        const Lens f = ChooseLens({}, points, TubeFit{ .on = true });
+        CHECK(f.found && f.byTube && f.ringWays < 12);
+        CHECK(Near(f.middle.x, 0.0f, 1e-2f) && Near(f.middle.y, 0.0f) && Near(f.middle.z, 4.43f, 0.03f));
+        CHECK(Near(f.radius, 0.75f * 1.86f, 0.03f));
+        CHECK(Near(f.rearRing.z, old.middle.z) && Near(f.rearRadius, old.radius));
+        // off, it's RearRing's
+        CHECK(!ChooseLens({}, points, TubeFit{ .on = false }).byTube);
+    }
+    {   // a pipe gun's iron sight: a flat post and notch, no ring anywhere, so RearRing's box stays
+        std::vector<Vec3> points;
+        for (float x = -0.5f; x <= 0.5f; x += 0.1f)
+            for (float z = 0.0f; z <= 1.0f; z += 0.1f) points.push_back({ x, 0.0f, z });
+        const Lens f = ChooseLens({}, points, TubeFit{ .on = true });
+        CHECK(f.found && !f.byTube);
+        CHECK(Near(f.middle.z, ChooseLens({}, points).middle.z));
     }
     {   // nothing at all
         CHECK(!ChooseLens({}, {}).found);

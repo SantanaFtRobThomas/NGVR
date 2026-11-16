@@ -238,10 +238,13 @@ namespace ngvr::scope
             std::vector<ShapeBox> boxes;
             std::vector<m::Vec3> points;
             GatherShapes(scope, a_weaponNode, s.scopeLensShapes, boxes, points);
-            g_found.lens = ChooseLens(boxes, points);
+            g_found.lens = ChooseLens(boxes, points, TubeFit{ .on = s.scopeFitTube });
             const auto& l = g_found.lens;
+            if (l.byTube)
+                REX::INFO("scope: the back of the scope's box, at ({:.2f} {:.2f} {:.2f}) radius {:.2f}, had points {} ways round of 16, so the tube's ring is the eyepiece ([Scope] bFitTube)",
+                    l.rearRing.x, l.rearRing.y, l.rearRing.z, l.rearRadius, l.ringWays);
             REX::INFO("scope: '{}': {} shapes, {} points; the eyepiece {} at ({:.2f} {:.2f} {:.2f}) on the gun, radius {:.2f}; magnification {:.2f}{}", a_held->name.c_str(),
-                boxes.size(), points.size(), !l.found ? "not found" : l.byName ? "a lens shape" : "the back of the scope", l.middle.x, l.middle.y, l.middle.z, l.radius,
+                boxes.size(), points.size(), !l.found ? "not found" : l.byName ? "a lens shape" : l.byTube ? "the tube's ring" : "the back of the scope", l.middle.x, l.middle.y, l.middle.z, l.radius,
                 g_found.magnification, g_found.magnification < s.scopeMinMagnification ? ", too little for a picture" : "");
         }
     }

@@ -2541,7 +2541,7 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
     depth decompress for the copies mid-frame). Keeping only the colour there and the depth, motion and normals at the end is
     untried; the depth must match the colour, so it would need the forward stage not to write depth.
   Ruled out earlier: the beam's place at either eye (`lbe0`, `NoteBeamsAtEye`), a move in its own update (`lbe1`), DLAA (`lbd0`).
-- The plasma scope (item 28), the Medium Scope (1B6361) on 100AE9, at the user's F10 23:28:58 with the grip. Two faults:
+- The plasma scope (item 28), the Medium Scope (1B6361) on 100AE9, at the user's F10 23:28:58 with the grip. Three faults:
   - Grey metal over the picture's left two thirds at the user's height (`psr8`). The game's own first-person pass shows the
     player's `firstPerson3D` again for its cull (MainAccum 0x1421f2793 and 0x1421f2b47: SetAppCulled(false) on `Get3D(true)`,
     FUN_1421f1fd0 culls its children into accumulator 0x143e62330; Render_PreUI puts the flag back), so the scope's render, which
@@ -2555,6 +2555,14 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
     on) sets it in CameraPlaced before each render: `psr20`, `psr25` the gun drawn, `psr22` at the user's height as `psr16`. The
     same order makes every render cull the first person with the one before's frustum, so the right eye used the left's and the
     left the last frame's right's: small, and gone too.
+  - The picture's disc sat about 1.6 units under the tube and nearly twice its size (`psr10` against `psr16`, the same pose). The
+    Medium Scope has no lens shape, so `RearRing` took the box round the points within 0.5 of the rearmost; on `Scope_1.nif` those
+    are the mount's two bolts at x 3.3 under the tube, and the box spanned them and the tube's top. `[Scope] bFitTube` (dev, on)
+    keeps that box where its circle has points 12 or more ways round of 16, else fits the tube's ring in a 2-unit slice
+    (`TubeRing`, ScopeLogic.h). Run offline over all 65 scope models in `Fallout4 - Meshes.ba2`, the C++ on each model's points:
+    only Plasma `Scope.nif`/`Scope_1.nif` and `GaussRifleScope_1.nif` change. `psr26` (1) fills the eyepiece ring where `psr10`
+    shows the lens; `psr27` (0) as `psr16`. In the game the Gauss rifle's Medium Scope (0D1EB0 with 1C34A2) gathers 1091 points,
+    not that model's 1571, and keeps the box (`gsr0`, `gsr1`).
   The earlier "scope inside the scope, left eye only" (23:19:28) fits the first fault, and the 2026-11-15 "gun and hands gone, the
   scope's picture floating where the eyepiece was" (F10 115213, below) the second: both inferred, not reproduced with those guns.
   That report also had the first person's root culled in a pause trace, which neither fault explains.

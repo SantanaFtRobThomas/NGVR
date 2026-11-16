@@ -141,6 +141,7 @@ namespace ngvr::config
         "Scope.bLog",
         "Scope.bKeepEyeAdaptation",
         "Scope.bHideFirstPersonParts",
+        "Scope.bFitTube",
         "Stealth.bLog",
         "VATS.bLog",
         "VATS.fGunPickRadius",
