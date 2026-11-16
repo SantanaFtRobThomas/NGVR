@@ -1135,6 +1135,13 @@ namespace ngvr
         bool g_maskHooked = false;    // [Debug] fMaskRightEye: ClearDepthStencilView is hooked
         bool g_borrowReady = false;   // [Stereo] bBorrowRightEye: the shaders are made and ClearDepthStencilView is hooked
         bool g_borrowThisEye = false; // the right eye's world render, borrowing from the left eye
+        // [Stereo] bBorrowBeforeForward: the eye whose world render is running (0, 1; -1 outside both), how often each reached the game's
+        // forward stage, and whether this frame's left eye was kept before it and the right eye composed before its own.
+        int g_eyeWorld = -1;
+        int g_forwardFires[2]{};
+        bool g_forwardHooked = false;
+        bool g_keptBeforeForward = false;
+        bool g_composedBeforeForward = false;
         // [Debug] sPixelTrace: the eye's size is the main depth's, so only targets that size are watched.
         void PixelTraceBegin(int a_eye)
         {
@@ -2348,7 +2355,12 @@ namespace ngvr
                 static int s_dynLogged = 0;
                 if (s_dynLogged++ < 3) REX::INFO("dynres: the left eye at {:.2f} a side (mode {}); before it {:.2f} x {:.2f}, activated {}", s.dynamicResTest, s.dynamicResTestMode, dynW, dynH, dynOn);
             }
+            g_eyeWorld = 0;
+            g_forwardFires[0] = g_forwardFires[1] = 0;
+            g_keptBeforeForward = false;
             (*g_renderHook)();
+            g_eyeWorld = -1;
+            if (g_forwardHooked && g_forwardFires[0] != 1) { static int s_warned = 0; if (s_warned++ < 3) REX::WARN("borrow: the left eye's world reached the forward stage {} times, where 1 was expected", g_forwardFires[0]); }
             if (dynRtm && s.dynamicResTestMode == 1) dynRtm->SetDynamicResolutionState(dynW, dynH, dynOn);
             TraceLightFlag("after", "the left eye's render");
             EyeCameraDrawn(0);
@@ -2363,7 +2375,9 @@ namespace ngvr
             }
             if (g_dumpPending && s.logNonFinite)
                 if (auto* rd = RE::BSGraphics::GetRendererData()) LogNonFinite(GameTarget(rd, s.borrowColourTarget), "the left eye's world");
-            if (g_borrowReady) {
+            if (g_borrowReady && g_keptBeforeForward) {
+                borrow::KeepLeftHighlight(g_context, HighlightMask(RE::BSGraphics::GetRendererData()));
+            } else if (g_borrowReady) {
                 auto* const rd = RE::BSGraphics::GetRendererData();
                 borrow::KeepLeft(g_context, MainDepthTexture(), GameTarget(rd, s.borrowColourTarget), GameTarget(rd, s.dlssMotionTarget), EyeCamera(), HighlightMask(rd),
                                  s.borrowAoDepth && s.borrowAoNormals ? GameTarget(rd, kAoNormalsSlot) : nullptr);
@@ -2425,7 +2439,11 @@ namespace ngvr
             g_passStage = nullptr;
             if (s.firstPersonHistory) KeepFirstPersonHistory(1);
             TraceLightFlag("before", "the right eye's render");
+            g_eyeWorld = 1;
+            g_composedBeforeForward = false;
             (*g_renderHook)();
+            g_eyeWorld = -1;
+            if (g_forwardHooked && g_forwardFires[1] != 1) { static int s_warned = 0; if (s_warned++ < 3) REX::WARN("borrow: the right eye's world reached the forward stage {} times, where 1 was expected", g_forwardFires[1]); }
             TraceLightFlag("after", "the right eye's render");
             EyeCameraDrawn(1);
             if (pt.left > 0) {
@@ -2451,9 +2469,13 @@ namespace ngvr
                 // Image-space has to run on every pixel.
                 DepthBounds(false);
                 auto* const rd = RE::BSGraphics::GetRendererData();
-                gputimer::StageStamp(1, "before the compose");
-                borrow::FinishRight(g_context, MainDepthTexture(), GameTarget(rd, s.borrowColourTarget), GameTarget(rd, s.dlssMotionTarget), HighlightMask(rd));
-                gputimer::StageStamp(1, "borrow compose");
+                if (g_composedBeforeForward) {
+                    borrow::FinishRightHighlight(g_context, HighlightMask(rd));
+                } else {
+                    gputimer::StageStamp(1, "before the compose");
+                    borrow::FinishRight(g_context, MainDepthTexture(), GameTarget(rd, s.borrowColourTarget), GameTarget(rd, s.dlssMotionTarget), HighlightMask(rd));
+                    gputimer::StageStamp(1, "borrow compose");
+                }
                 if (g_dumpPending && s.dumpDepth) LogBorrowed();
             }
             g_borrowThisEye = false;
@@ -3505,6 +3527,32 @@ namespace ngvr
             }
             REX::INFO("{}", text);
         }
+        // [Stereo] bBorrowBeforeForward. The game's forward stage draws the effects (a laser's glow among them) over the lit world. Kept
+        // after it, the left eye's colour took them into the right eye's borrowed pixels by the depth behind them, so a glow with no depth
+        // of its own landed off where the right eye saw it, a step part way along the laser's (play-test item 26: lbr1, and lbr0 without
+        // the borrowing; lbk0: sSkipStage forward:1 took the glow out of the right eye). The left eye is kept as it reaches its forward
+        // stage, and the right eye composed as it reaches its own, so each draws its effects for itself, over every pixel. Only the
+        // first time each eye's world render reaches the stage; without it, the keep and the compose stay at the end of the world.
+        void BeforeForward()
+        {
+            const int eye = g_eyeWorld;
+            const auto& s = GetSettings();
+            if ((eye != 0 && eye != 1) || ++g_forwardFires[eye] != 1 || !g_borrowReady || !s.borrowBeforeForward) return;
+            auto* const rd = RE::BSGraphics::GetRendererData();
+            if (!rd) return;
+            if (eye == 0) {
+                // Not the highlight mask: kept here it held a stale picture (vhb1); it is kept at the end of the world (KeepLeftHighlight).
+                borrow::KeepLeft(g_context, MainDepthTexture(), GameTarget(rd, s.borrowColourTarget), GameTarget(rd, s.dlssMotionTarget), EyeCamera(), nullptr,
+                                 s.borrowAoDepth && s.borrowAoNormals ? GameTarget(rd, kAoNormalsSlot) : nullptr);
+                g_keptBeforeForward = true;
+            } else if (g_borrowThisEye && g_keptBeforeForward) {
+                DepthBounds(false);   // the forward stage draws over every pixel
+                gputimer::StageStamp(1, "before the compose");
+                borrow::FinishRight(g_context, MainDepthTexture(), GameTarget(rd, s.borrowColourTarget), GameTarget(rd, s.dlssMotionTarget), nullptr);
+                gputimer::StageStamp(1, "borrow compose");
+                g_composedBeforeForward = true;
+            }
+        }
         // [Debug] sSkipStage: for each stage, whether each eye leaves it out (bit 0 the left, bit 1 the right).
         int g_skipStage[kStageCount]{};
         template <int N>
@@ -3526,6 +3574,7 @@ namespace ngvr
                 if constexpr (name.starts_with("p.group")) KeepGroup(a_1, static_cast<std::int32_t>(a_2));
                 if constexpr (name.starts_with("p.5ea0") || name.starts_with("p.6010")) { KeepGroup(a_1, 2); KeepGroup(a_1, 3); KeepGroup(a_1, 4); }
             }
+            if constexpr (N == kForwardStage) BeforeForward();
             const char* outerStage = threadtrace::EnterStage(kStages[N].name);
             const char* outerPass = g_passStage;
             g_passStage = kStages[N].name;
@@ -4333,6 +4382,7 @@ namespace ngvr
             static inline REL::THook<StageFn>* hook = nullptr;
             static std::uint64_t Call(std::uint64_t a_1, std::uint64_t a_2, std::uint64_t a_3, std::uint64_t a_4)
             {
+                if constexpr (Site == kStages[kForwardStage].site) BeforeForward();   // bBorrowBeforeForward shares the forward stage's hook
                 FoveateEnter(FoveateKind(Site));
                 const auto result = (*hook)(a_1, a_2, a_3, a_4);
                 foveate::Leave();
@@ -4355,7 +4405,9 @@ namespace ngvr
                 ok = EnsureGBufferHook() && ok;
                 ok = FoveateStageHook<0x21fa02c>::Install("lights") && ok;
                 ok = FoveateStageHook<0x21fa031>::Install("composite") && ok;
-                ok = FoveateStageHook<0x21fa036>::Install("forward") && ok;
+                const bool forward = FoveateStageHook<0x21fa036>::Install("forward");
+                g_forwardHooked = g_forwardHooked || forward;
+                ok = forward && ok;
             }
             REX::INFO("foveate: the world stages' hooks {}", ok ? "installed" : "FAILED");
         }
@@ -4425,7 +4477,18 @@ namespace ngvr
                     }
             }
             InstallStageHooksFor(std::make_integer_sequence<int, kStageCount>{});
+            g_forwardHooked = true;
             REX::INFO("stages: trace installed");
+        }
+        // [Stereo] bBorrowBeforeForward: the forward stage's hook alone, unless bTraceStages put them all in.
+        void InstallBorrowForward()
+        {
+            if (!g_forwardHooked) {
+                if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) { REX::WARN("borrow: the forward stage's hook is only for 1.11.240; kept after the world"); return; }
+                InstallStageHooksFor(std::integer_sequence<int, kForwardStage>{});
+                g_forwardHooked = true;
+            }
+            REX::INFO("borrow: the left eye kept, and the right eye composed, before the forward stage (bBorrowBeforeForward)");
         }
         void InstallNoZPrepass()
         {
@@ -4566,6 +4629,7 @@ namespace ngvr
         if (GetSettings().aoFirstPerson == 1) InstallAoFirstPerson();
         if (GetSettings().aoDepthView) InstallAoDepthView();
         if (GetSettings().foveatedShading) InstallFoveation();
+        if (g_borrowReady && GetSettings().borrowBeforeForward) InstallBorrowForward();   // after foveation, whose forward hook it shares
         if (GetSettings().tracePasses) InstallPassTrace();
         if (GetSettings().traceMenuDisplay) InstallMenuDisplayTrace();
         threadtrace::Install(g_context);

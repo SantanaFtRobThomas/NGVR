@@ -286,6 +286,7 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         ID3D11Texture2D*           g_leftHighlight = nullptr;
         ID3D11ShaderResourceView*  g_leftHighlightSrv = nullptr;
         bool                       g_haveHighlight = false;
+        bool                       g_composed = false;   // FinishRight composed this eye; FinishRightHighlight is still to come
         // [Stereo] bBorrowAoNormals: the left eye's G-buffer normals, as its world render leaves them; g_haveNormals while they're this frame's.
         ID3D11Texture2D*           g_leftNormals = nullptr;
         ID3D11ShaderResourceView*  g_leftNormalsSrv = nullptr;
@@ -516,6 +517,22 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         return ok;
     }
 
+    // The left eye's highlight mask into g_leftHighlight, at the eye's size (Size has set g_w and g_h).
+    void KeepHighlight(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_highlight)
+    {
+        D3D11_TEXTURE2D_DESC h{};
+        a_highlight->GetDesc(&h);
+        if (h.Width != g_w || h.Height != g_h) {
+            static bool s_warned = false;
+            if (!s_warned) { s_warned = true; REX::WARN("borrow: the highlight's mask is {}x{}, not the eye's {}x{}, so the right eye's borrowed pixels go without it; take its target out of [Stereo] sWindowSizeTargets", h.Width, h.Height, g_w, g_h); }
+        } else if (CopyOf(a_ctx, a_highlight, g_leftHighlight, g_leftHighlightSrv)) {
+            g_haveHighlight = true;
+        } else {
+            static bool s_warned = false;
+            if (!s_warned) { s_warned = true; REX::WARN("borrow: can't copy the left eye's highlight mask (format {})", static_cast<int>(h.Format)); }
+        }
+    }
+
     void KeepLeft(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_depth, ID3D11Texture2D* a_colour, ID3D11Texture2D* a_motion, const Camera& a_left,
                   ID3D11Texture2D* a_highlight, ID3D11Texture2D* a_normals)
     {
@@ -523,6 +540,7 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         g_haveHighlight = false;
         g_haveNormals = false;
         g_maskedThisEye = false;
+        g_composed = false;
         if (!g_ready || !a_ctx || !a_depth || !a_colour || !a_motion || !a_left.viewProj || !a_left.proj || !a_left.pos) return;
         D3D11_TEXTURE2D_DESC d{};
         a_depth->GetDesc(&d);
@@ -546,19 +564,7 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
             return;
         }
         a_ctx->CopyResource(g_leftDepth, a_depth);
-        if (a_highlight) {
-            D3D11_TEXTURE2D_DESC h{};
-            a_highlight->GetDesc(&h);
-            if (h.Width != d.Width || h.Height != d.Height) {
-                static bool s_warned = false;
-                if (!s_warned) { s_warned = true; REX::WARN("borrow: the highlight's mask is {}x{}, not the eye's {}x{}, so the right eye's borrowed pixels go without it; take its target out of [Stereo] sWindowSizeTargets", h.Width, h.Height, d.Width, d.Height); }
-            } else if (CopyOf(a_ctx, a_highlight, g_leftHighlight, g_leftHighlightSrv)) {
-                g_haveHighlight = true;
-            } else {
-                static bool s_warned = false;
-                if (!s_warned) { s_warned = true; REX::WARN("borrow: can't copy the left eye's highlight mask (format {})", static_cast<int>(h.Format)); }
-            }
-        }
+        if (a_highlight) KeepHighlight(a_ctx, a_highlight);
         if (a_normals) {
             D3D11_TEXTURE2D_DESC n{};
             a_normals->GetDesc(&n);
@@ -690,11 +696,47 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         return true;
     }
 
+    // The kept highlight mask into a_highlight's borrowed pixels, once: the state is the caller's to save.
+    void ComposeHighlight(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_highlight)
+    {
+        const bool have = g_haveHighlight;
+        g_haveHighlight = false;
+        D3D11_TEXTURE2D_DESC h{};
+        if (have && a_highlight) a_highlight->GetDesc(&h);
+        if (h.Width != g_w || h.Height != g_h || !ViewOf(a_highlight, g_highlightView, false)) return;
+        const float factor[4]{};
+        a_ctx->OMSetRenderTargets(1, &g_highlightView.rtv, nullptr);
+        ID3D11ShaderResourceView* views[7]{ nullptr, nullptr, nullptr, g_borrowedSrv, nullptr, nullptr, g_leftHighlightSrv };
+        a_ctx->PSSetShaderResources(0, 7, views);
+        a_ctx->PSSetShader(g_psHighlight, nullptr, 0);
+        a_ctx->OMSetDepthStencilState(g_depthOff, 0);
+        a_ctx->OMSetBlendState(g_blendOff, factor, 0xffffffff);
+        a_ctx->Draw(3, 0);
+    }
+
+    // [Stereo] bBorrowBeforeForward: the highlight mask is drawn in the forward stage or after it, so it's kept at the end of the left
+    // eye's world and composed at the end of the right eye's, after a KeepLeft and a FinishRight with no highlight. Kept with the rest,
+    // before the forward stage, it held what was there before this frame's mask, and that went into the right eye's borrowed pixels: the
+    // sky tinted yellow-green in VATS (vhb1).
+    void KeepLeftHighlight(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_highlight)
+    {
+        if (g_haveLeft && a_ctx && a_highlight) KeepHighlight(a_ctx, a_highlight);
+    }
+    void FinishRightHighlight(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_highlight)
+    {
+        if (!g_composed || !a_ctx || !a_highlight) return;
+        g_composed = false;
+        SavedDraw saved(a_ctx);
+        FullScreen(a_ctx);
+        ComposeHighlight(a_ctx, a_highlight);
+    }
+
     void FinishRight(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_depth, ID3D11Texture2D* a_colour, ID3D11Texture2D* a_motion,
                      ID3D11Texture2D* a_highlight)
     {
-        const bool masked = g_maskedThisEye, haveHighlight = g_haveHighlight;
-        g_maskedThisEye = g_haveHighlight = false;
+        const bool masked = g_maskedThisEye;
+        g_maskedThisEye = false;
+        if (a_highlight) g_composed = false;
         if (!masked || !a_ctx || !a_depth || !a_colour || !a_motion) return;
         D3D11_TEXTURE2D_DESC d{};
         a_colour->GetDesc(&d);
@@ -715,19 +757,10 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
             a_ctx->OMSetBlendState(g_blendOff, factor, 0xffffffff);
             a_ctx->Draw(3, 0);
         }
+        g_composed = true;
         // [Stereo] bBorrowHighlight: the left eye's highlight mask into the right eye's, the same way. The game's image-space draws the outline
         // from it, after this.
-        D3D11_TEXTURE2D_DESC h{};
-        if (haveHighlight && a_highlight) a_highlight->GetDesc(&h);
-        if (h.Width == g_w && h.Height == g_h && ViewOf(a_highlight, g_highlightView, false)) {
-            a_ctx->OMSetRenderTargets(1, &g_highlightView.rtv, nullptr);
-            ID3D11ShaderResourceView* views[7]{ nullptr, nullptr, nullptr, g_borrowedSrv, nullptr, nullptr, g_leftHighlightSrv };
-            a_ctx->PSSetShaderResources(0, 7, views);
-            a_ctx->PSSetShader(g_psHighlight, nullptr, 0);
-            a_ctx->OMSetDepthStencilState(g_depthOff, 0);
-            a_ctx->OMSetBlendState(g_blendOff, factor, 0xffffffff);
-            a_ctx->Draw(3, 0);
-        }
+        if (a_highlight) ComposeHighlight(a_ctx, a_highlight);
         // [Debug] bBorrowShowMask: magenta over them.
         if (GetSettings().borrowShowMask) {
             a_ctx->OMSetRenderTargets(1, &g_colourView.rtv, nullptr);

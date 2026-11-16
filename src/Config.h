@@ -102,6 +102,7 @@ namespace ngvr
         bool        borrowMotionFix = true; // [Stereo] the borrowed pixels' motion vectors corrected from the left eye's to the right eye's
         int         borrowCrackWidth = 1;  // [Stereo] gaps this many pixels wide between borrowed pixels on one surface are borrowed too
         bool        borrowHighlight = false;   // [Stereo] the right eye's borrowed pixels get the left eye's VATS and workshop highlight mask
+        bool        borrowBeforeForward = true;   // [Stereo] with borrowRightEye, the left eye kept and the right composed before the forward stage
         int         borrowHighlightTarget = 15; // [Stereo] that mask's render target, a logical id
         float       borrowCrackTolerance = 0.02f;   // [Stereo] how far apart in depth, as a share, a gap's two sides can be and be one surface
         bool        borrowShowMask = false; // [Debug] the right eye's borrowed pixels tinted magenta

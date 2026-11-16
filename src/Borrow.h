@@ -52,6 +52,10 @@ namespace ngvr::borrow
     // With a_highlight, the left eye's highlight mask, kept by KeepLeft, goes into it the same way.
     void FinishRight(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_depth, ID3D11Texture2D* a_colour, ID3D11Texture2D* a_motion,
                      ID3D11Texture2D* a_highlight = nullptr);
+    // [Stereo] bBorrowBeforeForward: with KeepLeft and FinishRight run before the forward stage with no highlight, the left eye's highlight
+    // mask kept at the end of its world, and composed into the right eye's at the end of its own.
+    void KeepLeftHighlight(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_highlight);
+    void FinishRightHighlight(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_highlight);
     // [Stereo] bBorrowAoDepth. Between MaskRight and FinishRight: a_fill puts the depth borrowed at each borrowed pixel into a_depth (the
     // texture the mask went into), for the game's AO, a compute pass the depth bounds test can't mask, which read the near plane there;
     // !a_fill puts the near plane back. Depth only, stencil untouched. The depth bounds test must be off. False if no mask was drawn this eye.
