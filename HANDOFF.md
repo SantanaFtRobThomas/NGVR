@@ -4850,7 +4850,8 @@ view's handle was null, which is valid and ignored. The validation layer stayed 
 only to a non-null view; an invalid texel size of 8 drew nothing). Found by elimination (batch-487 to 495): the image read back right
 (every texel 10, 4x4), attached to about half the render passes, its own layout instead of GENERAL changed nothing, the legacy pipeline
 flag changed nothing, and a pipeline rate of 2x2 with a 4x4 image gave only 2x2 blocks (pixel pairs equal at x%4 0 and 2, not 1).
-The patch now adds the usage to both.
+The patch now adds the usage to both. With the view real the validation layer still reports nothing about shading rates (fov13,
+batch-498); its other messages are the same set as in the runs with the view null (fov6, fov11).
 
 Sanctuary at the user's real eye (2144x2337, DLAA K, borrowing, bAoDepthView), DLLs in for every run:
 
@@ -4867,6 +4868,10 @@ Sanctuary at the user's real eye (2144x2337, DLAA K, borrowing, bAoDepthView), D
 | fw2 everything 4x4 | 0 / 0 / 100 | 11.21, 10.98 | 10.62 | measured |
 | fx6 DLSS Quality F, off | | 7.66, 7.50 | 7.20 | measured |
 | fx7 DLSS Quality F, on (0.6, 1.0) | 28 / 49 / 23 | 7.22, 7.00 | 6.64 | measured |
+| fy0, fy4 DLAA F, off (batch-498) | | 11.34, 11.01; 11.25, 11.02 | 10.65, 10.66 | measured |
+| fy1 DLAA F, on at the INI defaults | 28 / 72 / 0 | 10.37, 10.12 | 9.82 | measured |
+| fy2 DLSS Quality K, off | | 9.60, 9.39 | 9.01 | measured |
+| fy3 DLSS Quality K, on at the INI defaults | 28 / 72 / 0 | 9.06, 8.79 | 8.45 | measured |
 
 The uniform 2x2 saves more (2.3 ms) because it also coarsens image-space (0.22) and the eye copy, which bFoveatedShading leaves at
 full rate. The picture, full size before DLAA (fvp0 off, fvp1 0.6/1.0, against fop0, an earlier off run): inside the full-rate ring
