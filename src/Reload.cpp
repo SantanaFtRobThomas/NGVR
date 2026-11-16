@@ -71,6 +71,7 @@ namespace ngvr::reload
         float         g_crankSettle = 0; // drawn again: the game's refill is undone this long
         m::Vec3 g_hammerGrab;
         std::uint32_t g_hammerShots = 0;
+        std::uint32_t g_boltShots = 0;   // bWorkBolt: shots fired, counted for the session; the render thread learns the bolt for a while after each
         HammerFall g_hammerSeen;
         std::unordered_map<std::uint32_t, HammerFall> g_hammerFall;
         constexpr float kSettleSeconds = 3.0f;   // how long after a draw the game may yet refill the gun
@@ -590,6 +591,7 @@ namespace ngvr::reload
             float         boltDegrees = 0;  // bWorkBolt: how far the bolt's turned up about the barrel's line, the way the game turns it
             float         stroke = 0;       // bWorkLever: how far the wrist has the lever swung, 0 to 1 (LeverStroke)
             bool          boltHeld = false; // bWorkBolt: the bolt's in the left hand (BoltHeld)
+            std::uint32_t boltShots = 0;    // bWorkBolt: g_boltShots, for fBoltLearnSeconds
             std::uint32_t inserts = 0;      // bShowGunRound: rounds in by hand on a sAmmoModelWeapons gun so far, whatever the gun
             float         breech = 0;       // bBreeches: how far the opener's turned, in degrees about breechAxis of its own (TurnOf); magazine is the load
             m::Vec3       breechAxis{ 0, 1, 0 };
@@ -1728,7 +1730,9 @@ namespace ngvr::reload
             if (s.reloadLog) REX::INFO("reload: count {} to {}", g_said, count);
             g_said = count;
         }
+        const bool shot = g_gun.weapon == g_serial && count < g_gun.last;   // as Update reads one
         const Step step = Update(g_gun, in);
+        if (shot && bolting) ++g_boltShots;
         if (step.setCount >= 0) {
             player->SetCurrentAmmoCount(index, static_cast<std::uint32_t>(step.setCount));
             g_said = step.setCount;
@@ -2013,6 +2017,7 @@ namespace ngvr::reload
             out.pull = g_bolt.pull;
             out.boltDegrees = (motion.lift < 0 ? -1.0f : 1.0f) * g_bolt.lift;
             out.boltHeld = g_bolt.held;
+            out.boltShots = g_boltShots;
         }
         if (leverGun) {
             // The bolt goes back with the lever, as far as a slide would.
@@ -2827,7 +2832,27 @@ namespace ngvr::reload
             // the bolt last is how far this gun's bolt goes: the turn about the barrel's line (+y) against its rest, signed, and how far back.
             static RE::NiTransform s_boltWritten;
             static bool s_boltWrote = false;
-            if (wanted.byHand && s_boltWrote && std::memcmp(&s_bolt->local, &s_boltWritten, sizeof s_boltWritten) != 0) {
+            // [Reload] fBoltLearnSeconds: only for a while after a shot. The game writes it at other times too: closing the Pip-Boy or taking a
+            // Stealth Boy put the Hunting Rifle's bolt in a pose read as -180 degrees and 17.7 cm (the user's play test, 2026-11-16; sbw1).
+            static std::uint32_t s_boltShotsSeen = 0, s_boltShotsFor = 0;
+            static std::chrono::steady_clock::time_point s_boltShotAt{};
+            const auto boltNow = std::chrono::steady_clock::now();
+            if (wanted.serial == s_serial && wanted.byHand) {
+                if (s_boltShotsFor != s_serial) s_boltShotsFor = s_serial, s_boltShotsSeen = wanted.boltShots;   // shots before this gun don't count
+                else if (wanted.boltShots != s_boltShotsSeen) s_boltShotsSeen = wanted.boltShots, s_boltShotAt = boltNow;
+            }
+            const float learnFor = s.reloadBoltLearnSeconds;
+            const bool afterShot = learnFor <= 0 || (s_boltShotAt.time_since_epoch().count() != 0 && boltNow - s_boltShotAt < std::chrono::duration<float>(learnFor));
+            if (wanted.byHand && s_boltWrote && std::memcmp(&s_bolt->local, &s_boltWritten, sizeof s_boltWritten) != 0 && !afterShot && s.reloadLog) {
+                static auto s_skipSaid = std::chrono::steady_clock::time_point{};
+                const RE::NiMatrix3 turn = s_boltRest.rotate.Transpose() * s_bolt->local.rotate;
+                const float degrees = std::atan2(-turn.entry[0].z, turn.entry[0].x) * 57.29578f, back = s_boltRest.translate.y - s_bolt->local.translate.y;
+                if ((std::fabs(degrees) >= 10 || back >= 1) && boltNow - s_skipSaid > std::chrono::seconds(1)) {   // what would have been learned
+                    s_skipSaid = boltNow;
+                    REX::INFO("reload: the game wrote the bolt, turned {:.0f} and back {:.1f} units, not after a shot: not learned ([Reload] fBoltLearnSeconds)", degrees, back);
+                }
+            }
+            if (afterShot && wanted.byHand && s_boltWrote && std::memcmp(&s_bolt->local, &s_boltWritten, sizeof s_boltWritten) != 0) {
                 const RE::NiMatrix3 turn = s_boltRest.rotate.Transpose() * s_bolt->local.rotate;
                 const float degrees = std::atan2(-turn.entry[0].z, turn.entry[0].x) * 57.29578f;
                 const float back = s_boltRest.translate.y - s_bolt->local.translate.y;
