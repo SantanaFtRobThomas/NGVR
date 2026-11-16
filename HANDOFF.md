@@ -2361,11 +2361,19 @@ on", its failure branches not run), and Quick's favourites count bounded like it
   in the log; not felt.
 - Throw: `OnLoadStarting` at PreLoadGame puts a throwable in hand back and resets the state under a lock Update also takes
   (a14599e). `mrg6` (`batch-426.sh`): a frag held, saved, loaded: "put back (a game's loading)", then taken again on the loaded game.
-- Throw's and Reload's tree changes from the camera's update, which overlapped the world render in 23 of 7800 renders (`mrg6`; the
-  most, 13, in the window the frag was taken): `[Camera] bTreeEditsBetweenRenders` (bf19668, repo off) skips Throw, Grab and Reload's
-  step for a frame while a world render is under way, and a render waits up to 5 ms for one already running (`TreeGuard.h`). `teb1`
-  (on): overlaps 1, 7, 12 in its windows, edits held off 1, 7, 13, the render never waited; the throw as `teb0` (off). `teb2` (on):
-  Reload's measure as `mrg3`.
+- Throw's and Reload's tree changes from the camera's update, which overlapped the world render in 23 of 7800 renders (`mrg6`), all
+  in the first 12 s or so after a load (each 600-render window's line is logged at its end; the frag was taken in a window with 0):
+  `[Camera] bTreeEditsBetweenRenders` (bf19668, repo off) skips Throw, Grab and Reload's step for a frame while a world render is
+  under way, at most three frames in a row, and a render waits up to 5 ms for one already running (`TreeGuard.h`). `teb1` (on):
+  overlaps 1, 7, 12 in its windows, edits held off 1, 7, 13, the render never waited; the throw as `teb0` (off). `teb2` (on):
+  Reload's measure as `mrg3`. The overlaps are measured; that one ever tore the tree isn't: none was seen.
+  On the user's INI as it is (`batch-433.sh`, c701a4c, the end now marked after every imagespace call and at most three frames
+  held in a row), per 600-render window: `qmg2` (Pip-Boy, quick menu) at most 11 held of 12 overlaps, `tmh1x` (terminal) 1 of 4,
+  `mrg8` (a load with a frag in hand) 10 of 10, `mrg9` (the scope) 1 of 3, `gvx4` (VATS, the work run from SkippedStep 600 times) 1,
+  `wsg3` (workshop) 19 of 29; never let through after three, the render never waited. Each did its work: the favourite used, the
+  terminal pressed, the frag taken before and after the load, seven VATS shots, the turn -44.7 and push 369 to 468.
+  Outside the guard: Throw's put-back at a load (F4SE's message thread, during the load) and VATS' bShowHands, one cull flag cleared
+  from the camera's update. Reload's measure runs on the render thread, which draws.
 - Workshop: `[Workshop] bStepsAsTasks` (49fdef8, off) runs the stick's steps and the nudge as F4SE tasks. `wsg0`/`wsg1` and `mrg4`:
   the same turn (-45.1, -44.8) and push (369 to 470, 469) either way, on the task threads when on.
 - RenderTargets: `DropUiDepth` releases the UI's own depth copy when the main depth target is made again (f2c7670). Not run: nothing
