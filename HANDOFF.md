@@ -2513,7 +2513,7 @@ A first `bTurnBeams` (the beam turned onto the drawn muzzle's y) was tried in a 
 beam's y 0.4 degrees off the drawn muzzle's already, and `lbt1` still split; the one built later is below. `additem 9983B` rolls a different laser each run; pin one with `cf
 "ObjectReference.AttachModToInventoryItem"` (`batch-517.sh`).
 
-Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.sh` to `batch-555.sh`; the user's F10 lines replayed):
+Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.sh` to `batch-557.sh`; the user's F10 lines replayed):
 - The F10 replays. The "where: again" line had each hand's pose but not the buttons held, and at both F10s of the laser and the
   plasma rifle the user held the left grip: a two-handed hold, which aims the gun from the right hand to the left. The one-handed
   replays aimed elsewhere (`psr2`: 22 degrees left and 22 up of the user's scope). The line now ends with the presses as ` 1:L4`
@@ -2566,7 +2566,10 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
     game (`batch-546`): the Alien Blaster (`ab0`, its `Scope01_1` at the 12-way threshold offline), the hunting rifle, laser rifle,
     railway rifle, .44, assault rifle, Institute laser, laser musket and pipe gun (`fts1` to `fts8`) all keep the box; no
     "bFitTube)" line. At the plasma F10's pose the eye was off their eyepieces, so their pictures weren't drawn and the stills don't
-    judge the box's place; the Alien Blaster's 0.76 radius looks small for its glass in `ab1` (`bRender 0`), inferred.
+    judge the box's place. Aligned (`aba1`, both hands 2.8 cm higher), the Alien Blaster's picture was a disc 0.9 units under its
+    glass and smaller (`aba0`, `bRender 0`): its `Scope01_1` sits at 12 ways, the old keep threshold. e050a80 keeps the box only at 13:
+    offline only that model changes; in the game (`batch-557`) the others have 16 ways, the Gauss 14, the plasma 9 as before, and the
+    Alien Blaster takes its tube's ring, (0.00 -5.25 10.19) r 1.30, concentric with the eyepiece ring (`aba2`).
   The earlier "scope inside the scope, left eye only" (23:19:28) fits the first fault, and the 2026-11-15 "gun and hands gone, the
   scope's picture floating where the eyepiece was" (F10 115213, below) the second: both inferred, not reproduced with those guns.
   That report also had the first person's root culled in a pause trace, which neither fault explains.
