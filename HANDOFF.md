@@ -2513,7 +2513,7 @@ A first `bTurnBeams` (the beam turned onto the drawn muzzle's y) was tried in a 
 beam's y 0.4 degrees off the drawn muzzle's already, and `lbt1` still split; the one built later is below. `additem 9983B` rolls a different laser each run; pin one with `cf
 "ObjectReference.AttachModToInventoryItem"` (`batch-517.sh`).
 
-Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.sh` to `batch-557.sh`; the user's F10 lines replayed):
+Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.sh` to `batch-561.sh`; the user's F10 lines replayed):
 - The F10 replays. The "where: again" line had each hand's pose but not the buttons held, and at both F10s of the laser and the
   plasma rifle the user held the left grip: a two-handed hold, which aims the gun from the right hand to the left. The one-handed
   replays aimed elsewhere (`psr2`: 22 degrees left and 22 up of the user's scope). The line now ends with the presses as ` 1:L4`
@@ -2568,7 +2568,7 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
     "bFitTube)" line. At the plasma F10's pose the eye was off their eyepieces, so their pictures weren't drawn and the stills don't
     judge the box's place. Aligned (`aba1`, both hands 2.8 cm higher), the Alien Blaster's picture was a disc 0.9 units under its
     glass and smaller (`aba0`, `bRender 0`): its `Scope01_1` sits at 12 ways, the old keep threshold. e050a80 keeps the box only at 13:
-    offline only that model changes; in the game (`batch-557`) the others have 16 ways, the Gauss 14, the plasma 9 as before, and the
+    offline only that model changes, of the base game's 65 (the DLCs' 19 none: those under 13 ways find no tube ring); in the game (`batch-557`) the others have 16 ways, the Gauss 14, the plasma 9 as before, and the
     Alien Blaster takes its tube's ring, (0.00 -5.25 10.19) r 1.30, concentric with the eyepiece ring (`aba2`).
   The earlier "scope inside the scope, left eye only" (23:19:28) fits the first fault, and the 2026-11-15 "gun and hands gone, the
   scope's picture floating where the eyepiece was" (F10 115213, below) the second: both inferred, not reproduced with those guns.
@@ -2609,9 +2609,17 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
   (`fhs12`), so the hold does most of it. The molotov at -3,0,13,180,0,0, 0.50 0.46 0.46 0.33 (`mlh2`, `batch-553`). Both in the
   user's INI (`grenadewrap`, `molotovwrap`) and NGVR.ini's examples; `gwv1`, `gmv1` (`batch-555`, the installed INI, no overrides)
   give the same, the molotov's pin still at its rag.
-- The knife against a body (item 18): `kfc1` (`bStab` 1) and `kfc0` (`batch-554`), slashes at 4 m/s and thrusts into raider FE009964
-  (its health raised), a still every 0.1 s: four and three blows, no stab, the knife in the hand in every still. The user's log has
-  `bStab` 1 and no "the blade went into" all session, so a stuck blade wasn't it.
+- The knife against a body (item 18): `kfc1` (`bStab` 1) and `kfc0` (`batch-554`), slashes at 4 m/s and pushes into raider FE009964
+  (its health raised), a still every 0.1 s: four and three blows, the knife in the hand in every still. No stab, but no test of one
+  either: at the user's pose the blade points (-0.11 -0.04 0.99), straight up, and the pushes ran 51 degrees off it, past
+  `fStabConeDegrees` 35 (stb1 found the same, blade up as a pistol is held; stb2 stabbed at pitch -50). The user's log has `bStab` 1
+  and no "the blade went into" all session.
+- What it was (db9f8cb): every melee weapon the user took came from the Pip-Boy, and its line and bodies were measured in the
+  Pip-Boy's hold, 224 units off, from (-12.8 -173.0 145.2) on the hand (the 2026-11-13 log too). Reproduced in `mpb2` (`batch-559`),
+  the strike line 2.7 m from the player; `mpb7` (`batch-561`, the fix off) loses the arm and knife from 3 of 11 stills of kfr0's
+  sweep and puts the fist in the camera in another; `mpb6` (on) waits, measures 0.45 s after the Pip-Boy closes at a 5.6-unit hold,
+  and keeps the knife in the hand. The user's 24 to 38 m/s blows were the 2.5 m line turning with the wrist. The blade-up hold for
+  stabbing is a question in the list.
 - `[Stereo] bFirstPersonOwnFrustum` covered only `bFirstPersonInWorld` 1 (beb1166). With 0, the repo's default, the render gives the
   first-person camera the eye's sides with its own near plane (0x1421f2bd0 from 0x1421f317e), also after the cull: `psr29`, `psr31`
   log the left eye starting with the scope's ±0.0294 and lose the gun from it. 5ca5a03 gives it there too, the near plane kept:
