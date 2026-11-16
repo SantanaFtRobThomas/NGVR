@@ -4863,6 +4863,12 @@ What's left in the right eye at this size, per frame: world 3.14 ms of GPU (borr
 image-space 0.64 and DLSS 1.81, against the left's 4.09, 0.88 and 1.83. The right eye's image-space and DLSS run over the whole eye
 though most of it is borrowed.
 
+**The right eye's DLAA and image-space over only what it draws (Fable's idea, 2026-11-16): dead.** Its test: how big a box the right
+eye's own pixels fill. In all 81 borrow masks in the dumps (`borrow-mask.png`, `[Debug] bDumpDepth`), the box round them covers 97 to
+100% of the eye: the strip past the left eye's right edge runs its full height, and slivers beside near objects lie all over. Left of
+that strip, the median is 79%. The right eye drew 11 to 76% of its pixels itself, median 55%, but those masks are mostly the test
+cell's gun poses at 1307 wide, so that median says little about play.
+
 **Lever 1, the right eye drawing the left eye's scene lists (2026-11-16, not built).** Boston Common and Sanctuary, the user's INI,
 fake headset. Tools: `[Debug] bTraceGpuFlush`, `sSkipStage` as a list with `name:1` for the right eye only, MainAccum's calls as
 `a.` stages, `bKeepLeftLists`.
