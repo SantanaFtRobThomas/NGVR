@@ -1985,7 +1985,7 @@ The lockers (F10 112134's place, `shots/work/s1112/batch-399.sh` to `batch-403.s
 
 The weapons bench's gun fixed to the head (the user's play test, 2026-11-15 11:51, F10 115136 and 115137). The user's log has both eyes on render target 4 for the whole visit: the same cause as the container's item (above), the game drawing the bench's weapon into 4 at its flat-screen place. `shots/work/wbench.sh` (a bench placed at Sanctuary, activated, A for Modify at 14 s, the head turned 25 degrees left at 19 s, batch-380): wbz3 (the user's INI) has a second rifle that stays where the head looks while the panel and its copy move; wbz4, ExamineMenu added to `sWorldTargetOnlyMenus`, has only the panel's copy. With the head still (wbz1, wbz2, batch-379) the two overlap and can't be told apart. Doc 5892b17; the user's INI set with the `examine` edit.
 
-The hands and gun gone after the bench and a recon scope (the same play test, F10 115213 to 115250; open). The user fitted the recon scope to the 10mm at the bench, left, drew, and the gun and hands were gone, the scope's picture floating where the eyepiece was, through weapon changes. The user's pause traces have the first person's root culled in camera state 0 with the hands placed (11:52:36, after a Pip-Boy). Nothing in NGVR culls that root except the scope's render, which hides it and puts back what it found. Not reproduced:
+The hands and gun gone after the bench and a recon scope (the same play test, F10 115213 to 115250; open). The user fitted the recon scope to the 10mm at the bench, left, drew, and the gun and hands were gone, the scope's picture floating where the eyepiece was, through weapon changes. The user's pause traces have the first person's root culled in camera state 0 with the hands placed (11:52:36, after a Pip-Boy). Nothing in NGVR culls that root except the scope's render, which hides it and puts back what it found. Not reproduced. (2026-11-17: the floating picture with no gun is what a scope's render left the scoped eye when the first person was culled with the scope's frustum, fixed by `[Stereo] bFirstPersonOwnFrustum`, beb1166; that this was the user's case is inferred.)
 
 | Run | What | First person afterwards | Measured or inferred |
 |---|---|---|---|
@@ -2504,32 +2504,60 @@ The user's answers are in `shots/work/playtest-open-2026-11-16.md`; what's left 
   that depth from the parts the seated box overlaps. `hm0`: lined up 8 units down, pushed, never in; `hm1`: "into the well", seated,
   count 31. The magazine log line "for the left controller: the magazine seated at" gives a test's left hand its target.
 
-Not fixed: the scope's picture showing the scope (23:19:28, left eye only; the scope's camera is at the eyepiece with the first
-person culled, as at 23:19:38, which was right), the laser rifle's split beam, the plasma rifle's scope place, terminal text.
+Not fixed when the list was written: the scope's picture showing the scope (23:19:28, left eye only), the laser rifle's split
+beam, the plasma rifle's scope place (all three below), terminal text.
 The workbench's way in and out: in the user's log the bench's view came 0.26 s after the press (0.13 s in the harness, `wbq0`). On
 the way out B brings the game's "Exit Station?" box (ExamineConfirmMenu), and from its A to camera state 0 took 1.51 s (`wbq3`);
 `ngvr.act ActionInteractionExitQuick` (AACT 0x2248C) as the menu went gave 1.36 s (`wbq4`), no real gain, so nothing was built.
-`bTurnBeams` (the beam turned onto the drawn muzzle's y) was tried and dropped: `lbs1` logged the moved beam's y 0.4 degrees off the
-drawn muzzle's already, and `lbt1` still split. `additem 9983B` rolls a different laser each run; pin one with `cf
+A first `bTurnBeams` (the beam turned onto the drawn muzzle's y) was tried in a harness pose and dropped: `lbs1` logged the moved
+beam's y 0.4 degrees off the drawn muzzle's already, and `lbt1` still split; the one built later is below. `additem 9983B` rolls a different laser each run; pin one with `cf
 "ObjectReference.AttachModToInventoryItem"` (`batch-517.sh`).
 
-Open, with what the harness found (`shots/work/s1112/batch-517.sh`, `batch-518.sh`; the user's F10 lines replayed):
+Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.sh` to `batch-536.sh`; the user's F10 lines replayed):
+- The F10 replays. The "where: again" line had each hand's pose but not the buttons held, and at both F10s of the laser and the
+  plasma rifle the user held the left grip: a two-handed hold, which aims the gun from the right hand to the left. The one-handed
+  replays aimed elsewhere (`psr2`: 22 degrees left and 22 up of the user's scope). The line now ends with the presses as ` 1:L4`
+  (ba657e9, `wh1`); a replay that draws the gun after them presses them again once it's out (`6.5:L4`). With that, `lbf2` shot
+  along (0.0588 0.9855 -0.1594) against the user's (0.0621 0.9855 -0.1582), and `psr7`'s scope looked (0.935 -0.235 -0.265)
+  against their (0.936 -0.238 -0.260). An earlier note here had `lbf1` 75 units and 130 degrees off: that compared against the
+  wrong shot. Against shot 186 it was 15 units off, 14 of them height, and 20 degrees high: the grip. The height left over is
+  `fHeightOffset`: at 0 a replay stands about 51 units below the user, at their 0.85 about 14 above.
 - The laser's split (item 26). The Automatic Laser Rifle (receiver 12ECED, iron sights 1877FA, Spinning barrel 997C9, full stock
-  91FB6, no muzzle 4F21D). The F10 23:27:24 replay (`lbf1`) didn't reproduce the user's aim: it fired from 75 units off their logged
-  place, on a heading about 130 degrees off, so it's a harness pose, not theirs. Two causes found in harness poses:
+  91FB6, no muzzle 4F21D). Two causes:
   - The glow's line. `bPlaceBeams` moved each beam but left it along the game's aim from the animation's gun, so the wide glow left
     at an angle to the thin line to the hit: 12 degrees at the ground 2 m ahead (`lbn0`), 2 to 3 at a far wall (`lbw1`).
-    `bTurnBeams` (15df889) turns it onto the drawn muzzle's line (`lbn1`, `lbv1`: one stroke in the left eye).
-  - The right eye's step. `bBorrowRightEye` keeps the left eye's colour after its whole world render, the forward pass's effects
-    included, and composes it into borrowed pixels by the depth behind them; the glow has no depth, so its borrowed part lands off
-    the right eye's own. `lbr0` (0): one stroke; `lbr1` (1): the step. The glow is drawn in the forward stage: `sSkipStage`
-    `forward:1` (`lbk0`) took it out of the right eye only.
+    `bTurnBeams` turns each beam onto its own line, from the drawn muzzle to its first impact, else the way it's moving
+    (2c00a54). Onto the drawn muzzle's line alone (15df889) it collapsed a Beam Splitter's (20BD1) five beams into one (`lbx1`);
+    per beam they fan out as without it (`lbx0`, `lbx2`). The reference's angles hold the game's aim, 12 degrees off (`lbn2`).
+  - The right eye's step. `bBorrowRightEye` kept the left eye's colour after its whole world render, the forward stage's effects
+    included, and composed it into borrowed pixels by the depth behind them; the glow has no depth, so its borrowed part landed
+    off the right eye's own (`lbr0` off, `lbr1` the step; `sSkipStage` `forward:1`, `lbk0`, took the glow out of the right eye
+    only). `[Stereo] bBorrowBeforeForward` (6bd51b5, on) keeps the left eye and composes the right as each reaches the forward
+    stage (0x21fa036), so each draws its own effects over every pixel (`lbb1`). The highlight mask stays at the worlds' ends: kept
+    before forward it was stale and tinted the right eye's sky in VATS (`vhb1`; `vhb2` clean). Fire and smoke (`fbs0`, `fbs1`),
+    the scope (`sfb1`): as before. Cost about 0.3 ms GPU a frame at Boston Common (`gbf0` to `gbf3`, two pairs): the right eye's
+    forward stage over every pixel, and in the left eye the keep's four copies between composite and forward. The left eye's
+    lights stage reads 0.24 more with it in both pairs though nothing in that stage changed (inferred: a render pass split or a
+    depth decompress for the copies mid-frame). Keeping only the colour there and the depth, motion and normals at the end is
+    untried; the depth must match the colour, so it would need the forward stage not to write depth.
   Ruled out earlier: the beam's place at either eye (`lbe0`, `NoteBeamsAtEye`), a move in its own update (`lbe1`), DLAA (`lbd0`).
-- The plasma scope (item 28). The replays of F10 23:28:50 and 23:28:58 (`psr1`, `psr2`) didn't reproduce the user's pose: their
-  log has the scope looking 13 to 15 degrees down, the replays about 7 up and some 20 degrees off in heading too. In the harness,
-  with the eye at the computed eyepiece (the back of `PlasmaScope:1`, (-0.05 4.89 10.62), whose box takes in the mount) the picture
-  draws in the ring and shows grey metal close in front (`psr3`), more 2 cm higher (`psr4`), the same with the left hand raised or
-  away (`psr5`, `psr6`). The first person and the body (`bHideBody` 1) are culled in that render; what the metal is isn't known.
+- The plasma scope (item 28), the Medium Scope (1B6361) on 100AE9, at the user's F10 23:28:58 with the grip. Two faults:
+  - Grey metal over the picture's left two thirds at the user's height (`psr8`). The game's own first-person pass shows the
+    player's `firstPerson3D` again for its cull (MainAccum 0x1421f2793 and 0x1421f2b47: SetAppCulled(false) on `Get3D(true)`,
+    FUN_1421f1fd0 culls its children into accumulator 0x143e62330; Render_PreUI puts the flag back), so the scope's render, which
+    hid only that node, drew the gun from the head's first-person place with the scope's turn and frustum. `sSkipStage p.6cd0a`
+    took it out (`psr13`); `bCullPerEye 0`, `[Body] bEnabled 0`, `bHideBody 0` didn't (`psr9`, `psr11`, `psr12`).
+    `[Scope] bHideFirstPersonParts` (8bb4c3b, dev, on) hides the node's children too: `psr16` clean, `psr18` (0) the metal.
+  - The scoped left eye lost the whole gun at `fHeightOffset` 0 and showed the picture floating (`psr7`, `psr15`; `psr14` with no
+    scope render drew it). With `bFirstPersonInWorld` the render gives the first-person camera (0x143e622d0) the world camera's
+    frustum at 0x1421f3271, after MainAccum has culled the first person from it, so each render culled it with the render
+    before's frustum: after the scope's, its 0.0294 tangents (`psr24`'s log). `[Stereo] bFirstPersonOwnFrustum` (beb1166, dev,
+    on) sets it in CameraPlaced before each render: `psr20`, `psr25` the gun drawn, `psr22` at the user's height as `psr16`. The
+    same order makes every render cull the first person with the one before's frustum, so the right eye used the left's and the
+    left the last frame's right's: small, and gone too.
+  The earlier "scope inside the scope, left eye only" (23:19:28) fits the first fault, and the 2026-11-15 "gun and hands gone, the
+  scope's picture floating where the eyepiece was" (F10 115213, below) the second: both inferred, not reproduced with those guns.
+  That report also had the first person's root culled in a pause trace, which neither fault explains.
 - The locker's swing (item 27): not reproduced. The test cell's DEBUG lockers run a key-checking script on `activate`, the right A
   takes from the loot list, NGVR's left A draws the gun (with a gun out too, `lkr7`), and `openactorcontainer` does nothing on a
   container (`lkr1` to `lkr6`). A ContainerMenu on the raider from the same spot (`lkr8`) left the view still in every 0.1 s still.
