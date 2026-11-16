@@ -136,6 +136,30 @@ namespace ngvr::reload::well
         return before - a_parts.size();
     }
 
+    // [Reload] bWellMouthAtParts: where the well opens. How far down its line from seated the magazine's origin is when its top has
+    // just cleared the parts round its seat (the parts its seated box a_seated overlaps): 0 if none does. A pistol's grip holds its
+    // magazine to the bottom, so this is about its length; a rifle's long magazine hangs below the receiver, and this is where the
+    // receiver ends: the Handmade's 30-round magazine is 13.3 units long and the parts round its seat end 4.5 down (the user
+    // couldn't reload it, 2026-11-16; in the harness, lined up 8 units down, hm0 never took it in and hm1 did). a_lo, a_hi its box
+    // in its own axes, a_ownDown its way out.
+    inline float MouthAtParts(const Box3* a_parts, std::size_t a_count, const Box3& a_seated, const Vec3& a_top, const Vec3& a_down,
+        const Vec3& a_lo, const Vec3& a_hi, const Vec3& a_ownDown, float a_scale)
+    {
+        const Vec3 down = math::Normalized(a_down);
+        bool any = false;
+        float low = 0;
+        for (std::size_t i = 0; i < a_count; ++i) {
+            if (!Overlap(a_seated, a_parts[i])) continue;
+            const float reach = math::Dot(math::Sub(a_parts[i].centre, a_top), down) + Reach(a_parts[i], down);
+            low = any ? std::max(low, reach) : reach;
+            any = true;
+        }
+        if (!any) return 0;
+        const Vec3 mid = math::Scale(math::Add(a_lo, a_hi), 0.5f), half = math::Scale(math::Sub(a_hi, a_lo), 0.5f);
+        const float above = (-math::Dot(mid, a_ownDown) + std::fabs(half.x * a_ownDown.x) + std::fabs(half.y * a_ownDown.y) + std::fabs(half.z * a_ownDown.z)) * a_scale;
+        return std::max(low + above, 0.0f);
+    }
+
     struct Gun
     {
         Vec3  top;                      // where a seated magazine's top is
@@ -156,6 +180,7 @@ namespace ngvr::reload::well
         float gap = 0.1f;               // kept between it and the parts
         float step = 0.5f;              // the most it moves at once on its way to the hand
         float letGo = 14;               // a hand this far from where the magazine is held back takes it at once, if it's clear there
+        float mouth = 0;                // [Reload] bWellMouthAtParts: how far down the line it's taken in from (MouthAtParts); 0 = length
     };
 
     // A magazine's length, top to bottom, in its own axes, as most guns' are.
@@ -271,7 +296,8 @@ namespace ngvr::reload::well
         p.aside = aside;
         p.degrees = math::Deg(std::acos(cosine));
         const float lastAlong = a_last.known ? math::Dot(math::Sub(a_last.top, g.top), down) : g.length;
-        const bool cameUp = !a_last.known || a_last.inWell || lastAlong >= g.length - g.magazineRadius;   // in it, or at the mouth or below
+        const float mouth = g.mouth > 0 ? std::min(g.mouth, g.length) : g.length;   // bWellMouthAtParts: where the gun's parts end
+        const bool cameUp = !a_last.known || a_last.inWell || lastAlong >= mouth - g.magazineRadius;   // in it, or at the mouth or below
         const float reach = a_last.inWell ? 2 * g.catchRadius : g.catchRadius;
         // Measured, the well is a hole in the gun's parts: once in, it stays on the line until its top is out of the mouth, however it's
         // turned, unless the hand goes right off.

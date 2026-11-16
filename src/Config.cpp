@@ -524,6 +524,7 @@ namespace ngvr
             s.reloadCellCatch = std::max(0.0f, r.getFloat("Reload", "fCellCatchUnits", s.reloadCellCatch));
             s.reloadCellEitherEnd = r.getBool("Reload", "bCellEitherEnd", s.reloadCellEitherEnd);
             s.reloadSeatClearsParts = r.getBool("Reload", "bSeatClearsParts", s.reloadSeatClearsParts);
+            s.reloadWellMouthAtParts = r.getBool("Reload", "bWellMouthAtParts", s.reloadWellMouthAtParts);
             s.reloadSeatCm = std::max(0.0f, r.getFloat("Reload", "fSeatCm", s.reloadSeatCm));
             s.reloadMagazineLength = std::max(0.0f, r.getFloat("Reload", "fMagazineLengthUnits", s.reloadMagazineLength));
             s.reloadMeasureShapes = r.getBool("Reload", "bMeasureShapes", s.reloadMeasureShapes);

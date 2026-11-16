@@ -363,5 +363,33 @@ int main()
         sg.partCount = slotParts.size();
         CHECK(Near(MoveAgainst(sg, {}, I, from), {}));
     }
+    {   // bWellMouthAtParts: a rifle's long magazine (13 long, its origin 2 below its top) under a receiver whose box ends 2 below the seat.
+        // The parts end where the origin is 4 down; brought up from 7 down, lined up, it's taken in only with the mouth there.
+        const Mat3 I = math::FromColumns({ 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 });
+        const Box3 receiver[1]{ BoxOf({ -1.5f, -3, -2 }, { 1.5f, 13, 6 }, I, {}) };
+        Gun r;
+        r.top = {};
+        r.down = { 0, 0, -1 };
+        r.length = 13;
+        r.magazineLo = { -1, -1.5f, -11 };
+        r.magazineHi = { 1, 1.5f, 2 };
+        r.parts = receiver;
+        r.partCount = 1;
+        r.catchRadius = 4;
+        r.letGo = 100;
+        const Box3 seated = BoxOf(r.magazineLo, r.magazineHi, I, {});
+        CHECK(Near(MouthAtParts(receiver, 1, seated, r.top, r.down, r.magazineLo, r.magazineHi, kOwnDown, 1), 4));
+        CHECK(MouthAtParts(receiver, 1, BoxOf(r.magazineLo, r.magazineHi, I, { 0, 0, -20 }), r.top, r.down, r.magazineLo, r.magazineHi, kOwnDown, 1) == 0);
+        Memory from;
+        from.known = true;
+        from.top = { 0.5f, 0, -7 };
+        from.turn = I;
+        CHECK(!CollideTurned(r, { 0.5f, 0, -6.5f }, I, from).inWell);   // its whole length down: not yet
+        r.mouth = 4;
+        const Placed p = CollideTurned(r, { 0.5f, 0, -6.5f }, I, from);
+        CHECK(p.inWell && Near(p.top, { 0, 0, -6.5f }));
+        from.top = { 0.5f, 0, -2.5f };   // already above where the parts end, beside the line: still pushed, never taken
+        CHECK(!CollideTurned(r, { 0.5f, 0, -2 }, I, from).inWell);
+    }
     return 0;
 }

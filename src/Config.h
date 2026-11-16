@@ -409,6 +409,7 @@ namespace ngvr
         float       reloadWellAlignDegrees = 20;  // how far from the well's line it may be turned and go in; twice that once in
         float       reloadCellCatch = 0;          // sCellWeapons: the catch off the well's line in place of reloadWellCatch; 0 = that
         bool        reloadSeatClearsParts = false;   // bMeasureShapes: on a cell's gun, the parts the seated cell overlaps are left out
+        bool        reloadWellMouthAtParts = false;  // bMeasureShapes: the magazine's taken in from where the parts round its seat end
         bool        reloadCellEitherEnd = false;  // sCellWeapons: a cell goes in either end first
         float       reloadSeatCm = 2;             // with bCollide: up the well, it seats this near home, in place of fInsertCm
         float       reloadMagazineLength = 0;     // units, its top to its bottom; 0: from its bound

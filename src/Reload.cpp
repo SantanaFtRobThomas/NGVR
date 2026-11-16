@@ -555,6 +555,15 @@ namespace ngvr::reload
                 g.gap = s.reloadCollideGap;
                 g.step = std::clamp(std::min({ mg.Half().x, mg.Half().y, mg.Half().z }), 0.1f, 0.5f);
                 g.letGo = s.reloadLetGoCm * kUnitsPerCm;
+                // [Reload] bWellMouthAtParts: taken in from where the parts round its seat end, not from its whole length down.
+                if (s.reloadWellMouthAtParts && !mg.Empty()) {
+                    const well::Box3 seated = well::BoxOf(mg.lo, mg.hi, a_onGun.r, a_onGun.t, a_onGun.s);
+                    g.mouth = well::MouthAtParts(g.parts, g.partCount, seated, g.top, g.down, mg.lo, mg.hi, a_ownDown, a_onGun.s);
+                    static std::atomic<const Geometry*> s_said{ nullptr };
+                    if (s.reloadLog && s_said.exchange(a_geometry) != a_geometry)
+                        REX::INFO("reload: bWellMouthAtParts: the parts round the seat end {:.1f} down the well's line, its whole length {:.1f}: taken in from {:.1f}",
+                            g.mouth, g.length, g.mouth > 0 ? std::min(g.mouth, g.length) : g.length);
+                }
             }
             Xform inGun = hands::Compose(hands::Inverse(a_gun), a_held);
             Against out;
@@ -2091,6 +2100,19 @@ namespace ngvr::reload
                         fromRight + toGate.right, fromUp + toGate.up, fromForward + toGate.forward, fromRight + toBoltHere.right, fromUp + toBoltHere.up, fromForward + toBoltHere.forward,
                         bolting && parts.boltHandleKnown && s.reloadBoltGrabAtHandle && hands::GameMoveFromHead(m::Sub(boltGrabWorld, palmAt), toHandle)
                             ? std::format("; its handle at {:.1f}, {:.1f}, {:.1f}", fromRight + toHandle.right, fromUp + toHandle.up, fromForward + toHandle.forward) : std::string());
+                // A held magazine: where the left controller would have it seated, and lined up on the well's line its whole length below
+                // (the mouth bWellMouthAtParts doesn't use), as the head has them. For a test's left hand.
+                static int s_magazineSaid = 0;
+                if (!g_single && parts.complete && g_gun.phase == Phase::Held && ++s_magazineSaid % 4 == 1) {
+                    const Xform heldNow = HeldBy(left, right, gunFrame, parts.magazine);
+                    const Xform wellNow = hands::Compose(gunFrame, parts.magazine);
+                    const m::Vec3 outW = m::Normalized(m::Mul(wellNow.r, parts.ownDown));
+                    const float whole = WellLength(parts.length, parts.geometry.get(), parts.ownDown);
+                    hands::FromHead toSeat, toBelow;
+                    if (hands::GameMoveFromHead(m::Sub(wellNow.t, heldNow.t), toSeat) && hands::GameMoveFromHead(m::Sub(m::Add(wellNow.t, m::Scale(outW, whole)), heldNow.t), toBelow))
+                        REX::INFO("reload:   for the left controller: the magazine seated at {:.1f} right, {:.1f} up, {:.1f} forward of the head; {:.1f} units below it at {:.1f}, {:.1f}, {:.1f}",
+                            fromRight + toSeat.right, fromUp + toSeat.up, fromForward + toSeat.forward, whole, fromRight + toBelow.right, fromUp + toBelow.up, fromForward + toBelow.forward);
+                }
                 // [Hands] bOffHandCarries: the same for the gun's controller, while the other hand carries the gun.
                 if (bolting && carried && s_fakeSaid % 4 == 1) {
                     const auto& gunPose = frame.hand[gunSide].pose;
