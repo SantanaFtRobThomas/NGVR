@@ -1447,7 +1447,8 @@ written unconditionally).
   and a bat, the knife across the face for 30 s: on 85.8 health lost, 4 blows blocked, the 2 that landed inside the cooldowns after
   power attacks (bkg7); off 151.8 (bkg8); on with the knife ahead, never raised, 184.8 (bkg9). Not done: no block animation or sound
   plays (the graph isn't told; the view doesn't move); fists don't block this way (no blade line); the stagger perks and
-  `fBlockAmount*` apply as the game has them, untested beyond "no damage". Checked beside it: left-handed with the mirrored pose
+  `fBlockAmount*` apply as the game has them, untested beyond "no damage"; the player's own blow struck from the guard (the game
+  counting the player as blocking while it lands) is untested. Checked beside it: left-handed with the mirrored pose
   raises and blocks (bkl1); a grenade equipped beside the knife doesn't stop it (bkn1); bullets don't reach the block step's cone test
   and every shot did damage with blocking forced (bkp1 against bkp2), so the guard isn't a shield against guns; walking 3 s covered
   1004 units with blocking forced and 1006 without (bkw3, bkw4). `ngvr.blockfor S`, `ngvr.hpwatch S` and `bLogBlock` (the pose twice
