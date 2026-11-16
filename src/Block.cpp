@@ -110,9 +110,11 @@ namespace ngvr::block
         hands::WeaponLine line;
         bool valid = me->GetWeaponMagicDrawn() && !hands::GunOut() && hands::WorldWeapon(frame, line) && line.any;
         if (valid) {
-            const auto weapon = equipped::First(me);
-            const auto type = weapon ? equipped::TypeOf(weapon) : RE::WEAPON_TYPE::kNone;
-            valid = weapon && static_cast<int>(type) >= 1 && static_cast<int>(type) <= 6;
+            // Any equipped melee weapon: a grenade's equipped beside it, and may come first.
+            valid = static_cast<bool>(equipped::Find(me, [](const equipped::Weapon& a_w) {
+                const int type = static_cast<int>(equipped::TypeOf(a_w));
+                return type >= 1 && type <= 6;
+            }));
         }
         hands::Xform head;
         if (valid && !hands::WorldHead(head)) valid = false;
