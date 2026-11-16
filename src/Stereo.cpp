@@ -3254,6 +3254,16 @@ namespace ngvr
             // Inside MainAccum: FUN_1421b9050 (the shadow scene node and the light culler), and in FUN_1421f1010 precull's pass
             // (FUN_1421ae5d0) and the light update after it (FUN_1421f0e90). All take four register arguments or fewer.
             { "a.b9050", 0x21f2417, true }, { "a.precull", 0x21f1184, true }, { "a.lights", 0x21f1189, true },
+            // And the rest of MainAccum (lever 1, the right eye reusing the left eye's scene lists: where its 0.8 ms goes). With
+            // threaded accumulation (FUN_1417de920 true) FUN_1417de930 opens the culling groups' jobs, FUN_1417dea10 (six arguments, not
+            // hooked) posts each group, FUN_1417de950 closes; without, FUN_1417e0270 and FUN_1417e08c0 cull each group here. Then
+            // FUN_1417e1c10 twice, FUN_141800150, and FUN_1421c3c00 three times: the accumulators' lists. FUN_1417de970 after.
+            { "a.mtopen", 0x21f26d2, true }, { "a.mtclose", 0x21f27db, true }, { "a.cull", 0x21f280a, true }, { "a.e1c10", 0x21f2959, true },
+            { "a.00150", 0x21f2974, true }, { "a.acc1", 0x21f29d1, true }, { "a.acc2", 0x21f29ee, true }, { "a.acc3", 0x21f2a19, true },
+            { "a.de970", 0x21f2a31, true },
+            // MainAccum's head: FUN_1422cfc00 on each of the two accumulators (0x143e622a8, 0x143e622b0), and the main group's reset
+            // (FUN_1417e0270) just before its cull: what might empty the left eye's lists before the right eye could draw them.
+            { "a.head1", 0x21f2386, true }, { "a.head2", 0x21f2392, true }, { "a.reset", 0x21f27f7, true },
         };
         constexpr int kStageCount = static_cast<int>(std::size(kStages));
         constexpr int kForwardStage = 10;
@@ -3409,7 +3419,8 @@ namespace ngvr
             }
             REX::INFO("{}", text);
         }
-        int g_skipStageIndex = -1;   // [Debug] sSkipStage
+        // [Debug] sSkipStage: for each stage, whether each eye leaves it out (bit 0 the left, bit 1 the right).
+        int g_skipStage[kStageCount]{};
         template <int N>
         std::uint64_t HookedStage(std::uint64_t a_1, std::uint64_t a_2, std::uint64_t a_3, std::uint64_t a_4)
         {
@@ -3420,7 +3431,7 @@ namespace ngvr
             if constexpr (N == 0) { if (inEye) { g_stageBeforeMs[eye] += Ms(g_stageEyeMark, t0); g_stageBeforeDraws[eye] += g_drawCalls - g_stageEyeDraws; gputimer::StageStamp(eye, "start"); } }
             if constexpr (kStages[N].site == 0x21fa02c) { if (inEye && g_stageFrames == 599) LogLightLists(eye); }
             TraceLightFlag("before", kStages[N].name);
-            if (g_skipStageIndex == N) return 0;
+            if (const int skip = g_skipStage[N]; skip && (skip == 3 || (g_stereoFrame && (eye == 0 || eye == 1) && (skip >> eye & 1)))) return 0;
             const char* outerStage = threadtrace::EnterStage(kStages[N].name);
             const char* outerPass = g_passStage;
             g_passStage = kStages[N].name;
@@ -4202,7 +4213,23 @@ namespace ngvr
         {
             InstallDrawHooks();
             if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) { REX::WARN("stages: only for 1.11.240"); return; }
-            for (int i = 0; i < kStageCount; ++i) { if (GetSettings().skipStage == kStages[i].name) g_skipStageIndex = i; }
+            // A list, comma-separated, of stages, each "name" (both eyes) or "name:0" / "name:1" (that eye only).
+            std::string_view list = GetSettings().skipStage;
+            while (!list.empty()) {
+                const auto comma = list.find(',');
+                std::string_view item = list.substr(0, comma);
+                list = comma == std::string_view::npos ? std::string_view{} : list.substr(comma + 1);
+                int eyes = 3;
+                if (const auto colon = item.find(':'); colon != std::string_view::npos) {
+                    eyes = item.substr(colon + 1) == "1" ? 2 : 1;
+                    item = item.substr(0, colon);
+                }
+                for (int i = 0; i < kStageCount; ++i)
+                    if (item == kStages[i].name) {
+                        g_skipStage[i] = eyes;
+                        REX::INFO("stages: {} left undrawn{}", kStages[i].name, eyes == 3 ? "" : eyes == 1 ? " in the left eye" : " in the right eye");
+                    }
+            }
             InstallStageHooksFor(std::make_integer_sequence<int, kStageCount>{});
             REX::INFO("stages: trace installed");
         }
