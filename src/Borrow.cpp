@@ -797,5 +797,7 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
     }
 
     ID3D11Texture2D* BorrowedDepth() { return g_borrowed; }
+    ID3D11ShaderResourceView* BorrowedView() { return g_maskedThisEye ? g_borrowedSrv : nullptr; }
+    bool MaskedThisEye() { return g_maskedThisEye; }
     ZoneInfo LastZone() { return g_zoneInfo; }
 }

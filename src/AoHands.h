@@ -11,6 +11,7 @@
 struct ID3D11Device;
 struct ID3D11DeviceContext;
 struct ID3D11Texture2D;
+struct ID3D11ShaderResourceView;
 
 namespace ngvr::aohands
 {
@@ -22,4 +23,13 @@ namespace ngvr::aohands
     bool Hide(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_depth);
     // Just after it, if Hide was true: the first person's depth back at the pixels Hide changed.
     void Restore(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_depth);
+    // [Stereo] bAoDepthView, in place of Hide and Restore and borrow::AoDepth: just before the AO's Render, the depth the AO should see,
+    // made in one pass into a texture of NGVR's own (R32 float, the depth's size), the game's depth only read. Where the first person kept for
+    // this eye is still what's seen, the far plane (if a_hideFirst and it was kept); where a_borrowed (the right eye's borrowed depth, 2 where
+    // it drew for itself; null for none) has a depth, that, rounded as the 24-bit depth would round it; the game's depth elsewhere. Null if
+    // there's nothing to change or it can't be made. a_hidFirst says whether the first person was hidden.
+    ID3D11ShaderResourceView* AoDepth(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_depth, bool a_hideFirst, ID3D11ShaderResourceView* a_borrowed,
+                                      bool& a_hidFirst);
+    // The texture AoDepth last made, for [Debug] bDumpDepth.
+    ID3D11Texture2D* AoDepthTexture();
 }

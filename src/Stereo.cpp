@@ -388,6 +388,13 @@ namespace ngvr
         void DepthBounds(bool a_on);
         void DrawScopeOnEye(ID3D11Texture2D* a_eye, int a_eyeIndex);
         bool g_passHooked = false;    // [Debug] bTracePasses: Dispatch is hooked
+        bool g_dispatchHooked = false;   // Dispatch is hooked (bTracePasses or bAoDepthView)
+        // [Stereo] bAoDepthView: while the AO's Render runs, its dispatches that read a view of g_aoDepthTex (the game's depth) at slot 0 read
+        // g_aoDepthSwap instead; g_aoDepthSwaps counts them.
+        bool                      g_aoDepthViewReady = false;
+        ID3D11ShaderResourceView* g_aoDepthSwap = nullptr;
+        ID3D11Resource*           g_aoDepthTex = nullptr;
+        int                       g_aoDepthSwaps = 0;
         bool g_passTrace = false;     // noting each draw and dispatch of the right eye, this frame
         const char* g_passStage = nullptr;   // the stage being drawn, for bTracePasses
         void NotePass(ID3D11DeviceContext* a_ctx, bool a_dispatch);
@@ -3809,8 +3816,20 @@ namespace ngvr
             const bool hideFirst = GetSettings().aoFirstPerson == 1;
             const bool bounds = g_boundsOn;
             if (fill || hideFirst) DepthBounds(false);
-            const bool filled = fill && borrow::AoDepth(g_context, MainDepthTexture(), true);
-            const bool hidFirst = hideFirst && aohands::Hide(g_context, MainDepthTexture());
+            // [Stereo] bAoDepthView: the AO reads a depth of NGVR's own, made in one pass, and the game's depth isn't written; else the borrowed
+            // depth and the far plane go into the game's depth and come out after.
+            const bool view = g_aoDepthViewReady && (fill || hideFirst);
+            bool filled = false, hidFirst = false;
+            if (view) {
+                ID3D11ShaderResourceView* const borrowed = fill ? borrow::BorrowedView() : nullptr;
+                g_aoDepthSwap = aohands::AoDepth(g_context, MainDepthTexture(), hideFirst, borrowed, hidFirst);
+                g_aoDepthTex = g_aoDepthSwap ? MainDepthTexture() : nullptr;
+                g_aoDepthSwaps = 0;
+                filled = g_aoDepthSwap && borrowed;
+            } else {
+                filled = fill && borrow::AoDepth(g_context, MainDepthTexture(), true);
+                hidFirst = hideFirst && aohands::Hide(g_context, MainDepthTexture());
+            }
             {
                 // A line when it changes, the first 6: a world render with no first person kept (the scope's) would flip it every frame.
                 static int s_said = -1, s_lines = 0;
@@ -3835,7 +3854,7 @@ namespace ngvr
             if (filled && g_dumpPending && GetSettings().dumpDepth) {
                 std::vector<float> depth;
                 D3D11_TEXTURE2D_DESC d{};
-                if (ReadDepth(MainDepthTexture(), depth, d)) {
+                if (ReadDepth(view ? aohands::AoDepthTexture() : MainDepthTexture(), depth, d)) {
                     const auto dir = DumpDir();
                     std::error_code ec;
                     std::filesystem::create_directories(dir, ec);
@@ -3889,11 +3908,23 @@ namespace ngvr
                     }
                 }
             }
-            if (hidFirst) aohands::Restore(g_context, MainDepthTexture());
+            if (view && g_aoDepthSwap) {
+                // A line the first time, and if a Render's dispatches never read the game's depth (its own was made for nothing).
+                static int s_said = -1;
+                const int swaps = std::min(g_aoDepthSwaps, 2);
+                if (s_said != swaps) {
+                    s_said = swaps;
+                    if (swaps) REX::INFO("ao depth: the AO's {} read{} NGVR's depth, not the game's ([Stereo] bAoDepthView)", g_aoDepthSwaps == 1 ? "dispatch" : "dispatches", g_aoDepthSwaps == 1 ? "s" : "");
+                    else REX::WARN("ao depth: no dispatch of the AO read the game's depth, so NGVR's wasn't used ([Stereo] bAoDepthView)");
+                }
+            }
+            g_aoDepthSwap = nullptr;
+            g_aoDepthTex = nullptr;
+            if (hidFirst && !view) aohands::Restore(g_context, MainDepthTexture());
             if (filled) {
-                if (!GetSettings().borrowAoKeepFill) borrow::AoDepth(g_context, MainDepthTexture(), false);
+                if (!view && !GetSettings().borrowAoKeepFill) borrow::AoDepth(g_context, MainDepthTexture(), false);
                 static bool s_logged = false;
-                if (!s_logged) { s_logged = true; REX::INFO("borrow: the right eye's AO reads the borrowed depth ([Stereo] bBorrowAoDepth)"); }
+                if (!s_logged) { s_logged = true; REX::INFO("borrow: the right eye's AO reads the borrowed depth ([Stereo] bBorrowAoDepth{})", view ? ", through bAoDepthView" : ""); }
             }
             if (fill || hideFirst) DepthBounds(bounds);
         }
@@ -4123,8 +4154,27 @@ namespace ngvr
         void STDMETHODCALLTYPE HookedDispatch(ID3D11DeviceContext* a_ctx, UINT a_x, UINT a_y, UINT a_z)
         {
             g_lastDispatch[0] = a_x; g_lastDispatch[1] = a_y; g_lastDispatch[2] = a_z;
+            // [Stereo] bAoDepthView: the AO's dispatch that reads the game's depth (its first, linearising it into slot 39) reads NGVR's, and the
+            // game's view goes back after, as the game caches what it bound.
+            ID3D11ShaderResourceView* was = nullptr;
+            bool swapped = false;
+            if (g_aoDepthSwap) {
+                a_ctx->CSGetShaderResources(0, 1, &was);
+                if (was) {
+                    ID3D11Resource* r = nullptr;
+                    was->GetResource(&r);
+                    swapped = r == g_aoDepthTex;
+                    if (r) r->Release();
+                }
+                if (swapped) {
+                    a_ctx->CSSetShaderResources(0, 1, &g_aoDepthSwap);
+                    ++g_aoDepthSwaps;
+                }
+            }
             if (g_passTrace) NotePass(a_ctx, true);
             g_dispatchOld(a_ctx, a_x, a_y, a_z);
+            if (swapped) a_ctx->CSSetShaderResources(0, 1, &was);
+            if (was) was->Release();
         }
         void STDMETHODCALLTYPE HookedDispatchIndirect(ID3D11DeviceContext* a_ctx, ID3D11Buffer* a_args, UINT a_offset)
         {
@@ -4209,19 +4259,37 @@ namespace ngvr
                 reinterpret_cast<void*>(g_menuPreOld), reinterpret_cast<void*>(g_menuPostOld), ::GetCurrentThreadId());
         }
 
-        void InstallPassTrace()
+        bool InstallDispatchHook()
         {
-            InstallDrawHooks();
+            if (g_dispatchHooked) return true;
             auto** vtable = *reinterpret_cast<void***>(g_context);
             std::uint32_t oldProtect = 0;
-            if (!REX::W32::VirtualProtect(&vtable[41], sizeof(void*) * 2, 0x04 /*PAGE_READWRITE*/, &oldProtect)) { REX::ERROR("passes: can't hook Dispatch"); return; }
+            if (!REX::W32::VirtualProtect(&vtable[41], sizeof(void*) * 2, 0x04 /*PAGE_READWRITE*/, &oldProtect)) { REX::ERROR("stereo: can't hook Dispatch"); return false; }
             g_dispatchOld = reinterpret_cast<DispatchFn>(vtable[41]);
             g_dispatchIndirectOld = reinterpret_cast<DispatchIndirectFn>(vtable[42]);
             vtable[41] = reinterpret_cast<void*>(&HookedDispatch);
             vtable[42] = reinterpret_cast<void*>(&HookedDispatchIndirect);
             REX::W32::VirtualProtect(&vtable[41], sizeof(void*) * 2, oldProtect, &oldProtect);
+            g_dispatchHooked = true;
+            return true;
+        }
+        void InstallPassTrace()
+        {
+            InstallDrawHooks();
+            if (!InstallDispatchHook()) return;
             g_passHooked = true;
             REX::INFO("passes: tracing the right eye's draws and dispatches once, at world render 600");
+        }
+        // [Stereo] bAoDepthView: with bBorrowAoDepth (and borrowing) or iAoFirstPerson=1, the AO reads NGVR's own depth.
+        void InstallAoDepthView()
+        {
+            const auto& s = GetSettings();
+            if (!(s.borrowAoDepth && s.borrowRightEye) && s.aoFirstPerson != 1) { REX::INFO("ao depth: bAoDepthView has nothing to do without bBorrowAoDepth or iAoFirstPerson=1"); return; }
+            if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) { REX::WARN("ao depth: bAoDepthView is only for 1.11.240"); return; }
+            if (!aohands::Init(g_device) || !InstallDispatchHook()) { REX::WARN("ao depth: bAoDepthView off"); return; }
+            InstallBorrowAoDepth();
+            g_aoDepthViewReady = true;
+            REX::INFO("ao depth: on; the AO's Render reads NGVR's depth through the Dispatch hook ([Stereo] bAoDepthView)");
         }
 
         void InstallUiBindTrace()
@@ -4434,6 +4502,7 @@ namespace ngvr
         else if (GetSettings().maskRightEye > 0.0f && GetSettings().traceGpu) InstallClearDsvHook();
         if (GetSettings().aoOwnHistory) InstallBorrowAoDepth();
         if (GetSettings().aoFirstPerson == 1) InstallAoFirstPerson();
+        if (GetSettings().aoDepthView) InstallAoDepthView();
         if (GetSettings().tracePasses) InstallPassTrace();
         if (GetSettings().traceMenuDisplay) InstallMenuDisplayTrace();
         threadtrace::Install(g_context);

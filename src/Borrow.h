@@ -10,6 +10,7 @@ struct ID3D11Device;
 struct ID3D11DeviceContext;
 struct ID3D11Texture2D;
 struct ID3D11DepthStencilView;
+struct ID3D11ShaderResourceView;
 
 #include "BorrowLogic.h"
 
@@ -61,6 +62,10 @@ namespace ngvr::borrow
     bool AoInputs(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_normals, ID3D11Texture2D* a_motion);
     // The depth the right eye borrowed at each pixel, R32 float, 2 where it drew for itself; null before the first mask. For the log.
     ID3D11Texture2D* BorrowedDepth();
+    // A view of it, if a mask was drawn this eye; else null. For [Stereo] bAoDepthView, between MaskRight and FinishRight.
+    ID3D11ShaderResourceView* BorrowedView();
+    // Whether a mask was drawn this eye.
+    bool MaskedThisEye();
     // The first person's zone in the last mask: what was added to the left eye's first person's leftmost and rightmost columns, and how
     // many rows either side it was widened by; and the rows bBorrowEdgeParts kept the strip past the edge in, the first after the last for none.
     struct ZoneInfo
