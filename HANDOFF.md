@@ -4839,7 +4839,7 @@ fake headset. Tools: `[Debug] bTraceGpuFlush`, `sSkipStage` as a list with `name
 | Finding | Runs | Basis |
 |---|---|---|
 | The GPU doesn't idle while the right eye culls: its `accum` reads 0.01 ms of GPU with every stamp flushed, at 1307 and 1752 wide. It's busy with the left eye's lights, image-space and DLSS then. So lever 1 saves main-thread time only | lv1b, lv1d | measured |
-| The flush works: the left eye's cull reads 0.85 ms of GPU idle with it (precull 0.25, light update 0.03, the rest 0.57), its CPU time, and 0.01 without. That idle is lever 2's, and it's GPU time a CPU-bound frame gives back | lv1a, lv1d | measured |
+| The flush works: the left eye's own cull (its `accum`) reads 0.85 ms of GPU idle with it (precull 0.25, light update 0.03, the rest 0.57), its CPU time, and 0.01 without. That's GPU time a CPU-bound frame could get back. Lever 2's stretch, before the left eye's first stage (1.6 ms of CPU), read only 0.13 ms of GPU idle in the same run (world L 5.07 against its stages' 4.94): the GPU was still busy then | lv1a, lv1d | measured |
 | Of the right eye's 0.81 ms in MainAccum: the main group's cull (`FUN_1417e08c0` at 0x1421f280a) 0.31, precull's pass 0.25, the light update 0.03, the other groups' culls about 0.2; the three accumulations (`FUN_1421c3c00`) and the threaded cull's open and close 0.00. Accumulation isn't threaded here | lv1e | measured, the 0.2 by difference |
 | Leaving all of MainAccum out of the right eye crashes in `DeferredLightsImpl`, `BSCullingGroup::Add`: MainAccum sets up the deferred lights' groups each eye | lvs1 to lvs3 | measured |
 | Leaving out only the main cull leaves the right eye 110 of 1356 draws, and leaving out MainAccum's head (`FUN_1422cfc00` on both accumulators) and the group's reset too, 111. The left eye's drawing empties the lists, not the right eye's MainAccum | lvs5, lvs7 | measured |
@@ -4849,7 +4849,9 @@ fake headset. Tools: `[Debug] bTraceGpuFlush`, `sSkipStage` as a list with `name
 What building it would take: every right-eye accumulation into a kept batch renderer stopped, not just the main cull (the hang
 looks like a pass linked twice); the deferred lights' groups still set up per eye; precull's pass handled apart (its 0.25 is in
 the 0.81); the left eye culled against both eyes' frustums; bClearZPrepass off for it. The ceiling is about 0.55 ms of main-thread
-time with precull left in, 0.8 with it out, and none of it is GPU time.
+time with precull left in, 0.8 with it out, and none of it is GPU time. The test that would settle the hang: `bKeepLeftLists` with
+every right-eye cull left out, not only the first (the other three `FUN_1417e0270` and `FUN_1417e08c0` pairs, 0x1421f281f to
+0x1421f28af, need adding as stages).
 
 **How to compare runs.** Frame time drifts down for a minute or more after load, so compare at the same time since load. It's also bimodal from run to run, with the right eye's `p.6cd0b` at 1.00 ms or 1.57 ms for the same draws and the left steady at 1.05. That's most of a spread of 10.4 to 11.1 ms in identical runs, and it's not explained. A single on and off pair can't show a main-thread gain under about 0.7 ms, and the first reading of `SSR` off as a 0.3 ms frame gain doesn't survive that. The GPU figures hold still far better. A pass over the logs in `shots/dumps` on 2026-11-06 (96 runs with both eyes' stage times) puts that split with the z-prepass on. With today's defaults, the z-prepass off and the sun's shadows once at 2144x2337, the right eye's `p.6cd0b` held at 0.95 to 1.02 ms in 30 Boston Common runs, 0.97 to 0.99 in 9 at Vault 81 and 1.00 to 1.03 in 6 in Sanctuary. With the z-prepass on, four Boston runs read 0.74, 0.78, 1.23 and 1.10. The left eye has a rarer slow mode of its own: 1.52 and 1.56 ms in 2 of the 30, against 1.23 to 1.28 in the rest, at the same draw counts. Not chased further.
 
