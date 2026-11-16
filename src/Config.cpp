@@ -28,7 +28,7 @@ namespace ngvr
             "DLSS.iLogLevel", "DLSS.sFolder", "DLSS.sMode", "Debug.bBorrowAlternate", "Debug.bFakeHeadset", "Debug.bLogConsole", "Debug.bLogExplosions", "Debug.bLogInputEvents", "Debug.bLogListener", "Debug.bMaskDepthBounds",
             "Debug.bTraceCull", "Debug.bTraceD3dCalls", "Debug.bTraceDepth", "Debug.bTraceGpu", "Debug.bTracePasses", "Debug.bTraceStages",
             "Debug.bTraceTaa", "Debug.bTraceUiBinds", "Debug.bTraceWaits", "Debug.fMaskRightEye", "Debug.iDumpFrame", "Debug.iLogHistory", "Debug.sPixelTrace",
-            "Debug.sSkipStage", "Game.bAlwaysActive", "Game.bPhysicsStepPerFrame", "Game.bPhysicsStepGameInVats", "Game.bUntieSpeedFromFPS", "Game.sGameSettings", "General.bEnabled", "General.iLogLevel",
+            "Debug.sSkipStage", "Game.bAlwaysActive", "Game.fAutoAimScreenPercent", "Game.bPhysicsStepPerFrame", "Game.bPhysicsStepGameInVats", "Game.bUntieSpeedFromFPS", "Game.sGameSettings", "General.bEnabled", "General.iLogLevel",
             "Hands.bEnabled", "Hands.bPlaceFlames", "Hands.bViewRecoil", "Hands.bViewRecoilEquipped", "Input.bEnabled", "Input.bSendActions", "Laser.bEnabled", "Menu.fFontSize", "Menu.iPixelsHigh", "Menu.iPixelsWide", "Menu.sFonts", "Pipboy.bScreenEffects", "Pipboy.fScreenScale",
             "Quick.sFont", "Reload.bEnabled", "Scope.bSightedForScripts", "Stereo.bAmbientOcclusion", "Stereo.bAoDepthView", "Stereo.bFoveatedShading", "Stereo.fFoveatedInner", "Stereo.fFoveatedOuter", "Debug.iFoveatedStages", "Stereo.iAoFirstPerson", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
             "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bScreenSpaceReflections", "Stereo.bWaitForUiJob", "Stereo.bZPrePass",
@@ -1048,6 +1048,7 @@ namespace ngvr
             s.wholePictureMenus = r.getString("UI", "sWholePictureMenus", s.wholePictureMenus);
             s.gameSettings = r.getString("Game", "sGameSettings", s.gameSettings);
             s.alwaysActive = r.getBool("Game", "bAlwaysActive", s.alwaysActive);
+            s.autoAimScreenPercent = r.getFloat("Game", "fAutoAimScreenPercent", s.autoAimScreenPercent);
             s.positionalTracking = r.getBool("Camera", "bPositionalTracking", s.positionalTracking);
             s.headingFollowsHead = r.getBool("Camera", "bHeadingFollowsHead", s.headingFollowsHead);
             s.firstPersonStates = r.getString("Camera", "sFirstPersonStates", s.firstPersonStates);

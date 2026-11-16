@@ -101,6 +101,27 @@ namespace
         REX::INFO("always active: the game keeps running when its window isn't the active one ([Game] bAlwaysActive; it was {})", was ? 1 : 0);
     }
 
+    // [Game] fAutoAimScreenPercent. The auto-aim's pick (0x140da2dd0, ID 2233942) takes the actor nearest the view's middle inside
+    // fAutoAimScreenPercentage (the game setting whose value is at 0x142f19410; its Override, at 0x142f19428, when the pick is asked
+    // for one). The value's only read is in the pick (0x140da2efb; the setting's other references are its registration). The pick has
+    // six callers (IDs 2227564, 2237187 twice, 2237188 twice, and one at 0x140c34f88), not traced. The game's auto-aim actor is the
+    // enemy bar's choice (PlayerAutoAimActorEvent, HandHud's rank 1). Flat 6 or 7; FO4VR's own pick (1.2.72, 0x140f7a870) reads
+    // fAutoAimScreenPercentageVR:VRUI, 25.
+    void ApplyAutoAimWindow()
+    {
+        const float want = ngvr::GetSettings().autoAimScreenPercent;
+        if (!(want > 0)) return;
+        auto* const gmst = RE::GameSettingCollection::GetSingleton();
+        auto* const setting = gmst ? gmst->GetSetting("fAutoAimScreenPercentage") : nullptr;
+        if (!setting || setting->GetType() != RE::Setting::SETTING_TYPE::kFloat) {
+            REX::WARN("auto-aim: fAutoAimScreenPercentage not found; [Game] fAutoAimScreenPercent is ignored");
+            return;
+        }
+        const float was = setting->GetFloat();
+        setting->SetFloat(want);
+        REX::INFO("auto-aim: its window is {} percent of the view ([Game] fAutoAimScreenPercent; the game's was {})", want, was);
+    }
+
     // [UI] bHideCrosshair. The game's own switch, the Display menu's Crosshair: a pref named plain "bCrosshairEnabled", with no section
     // (found by listing INIPrefSettingCollection at load). Off, the HUD draws no crosshair and still shows the loot list and prompts.
     // Cutting the crosshair's rectangle from the overlay ([HandHud]) missed it whenever it moved out of the rectangle read last.
@@ -153,6 +174,7 @@ namespace
             if (rd) ngvr::dlss::OnDevice(reinterpret_cast<ID3D11Device*>(rd->device), reinterpret_cast<void**>(const_cast<decltype(rd->renderWindow[0].swapChain)*>(&rd->renderWindow[0].swapChain)));
             ApplyGameSettings();
             ApplyAlwaysActive();
+            ApplyAutoAimWindow();
             ApplyPipboyEffects();
             ApplyCrosshair();
             ApplyFeaturedItems();

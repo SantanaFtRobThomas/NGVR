@@ -821,6 +821,7 @@ namespace ngvr
         // [Pipboy]
         std::string gameSettings = "bDialogueCameraEnable:Interface=0,bPlayDialogueRotations:Dialogue=0";   // the game's own, set at load
         bool        alwaysActive = true;   // [Game] bAlwaysActive: the game keeps running when its window isn't the active one
+        float       autoAimScreenPercent = 25.0f;   // [Game] fAutoAimScreenPercent: the auto-aim's window (the game's 7, FO4VR's 25); 0 = the game's own
         bool        positionalTracking = true;   // moving the head sideways moves the view
         bool        headingFollowsHead = true;   // the player's heading turns with the head
         std::string firstPersonStates;           // [Camera] sFirstPersonStates: camera states held over the player, the body hidden
