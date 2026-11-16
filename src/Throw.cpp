@@ -22,6 +22,7 @@
 #include "HandLogic.h"
 #include "Hands.h"
 #include "Headset.h"
+#include "MenuRef.h"
 #include "ShapeLogic.h"
 #include "ThrowLogic.h"
 
@@ -838,6 +839,19 @@ namespace ngvr::throwing
         if (!s.throwEnabled || !player || !ui) { if (g_state.stage != Stage::kIdle || g_held) reset("off"); else g_ownsOnGrip = g_ownsOffGrip = false; return; }
         if (ui->GameIsPaused()) { g_lastValid = false; return; }   // the fuse doesn't burn in a menu
         if (player->IsDead(false)) { reset("death"); return; }
+        // [Throw] bInVats=0: nothing taken from behind the back while VATS is up, and one in the hand goes back as it opens (the user,
+        // 2026-11-16: grenades suppressed in VATS for now). The game's own VATS throw is untouched.
+        if (!s.throwInVats) {
+            static const RE::BSFixedString kVats{ "VATSMenu" };
+            if (menus::IsOpen(ui, kVats)) {
+                if (g_state.stage != Stage::kIdle || g_held) {
+                    REX::INFO("throw: '{}' put back: VATS is up ([Throw] bInVats=0)", g_heldForm ? g_heldForm->GetFullName() : "?");
+                    reset("VATS");
+                }
+                g_ownsOnGrip = g_ownsOffGrip = false;
+                return;
+            }
+        }
 
         const Frame frame = GetLatestFrame();
         Throwable t;

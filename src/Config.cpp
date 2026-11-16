@@ -929,6 +929,7 @@ namespace ngvr
             s.throwSetVelocity = r.getBool("Throw", "bSetVelocity", s.throwSetVelocity);
             s.throwKeepSpeed = r.getBool("Throw", "bKeepSpeed", s.throwKeepSpeed);
             s.throwHaptics = r.getBool("Throw", "bHaptics", s.throwHaptics);
+            s.throwInVats = r.getBool("Throw", "bInVats", s.throwInVats);
             s.throwHapticSeconds = std::clamp(r.getFloat("Throw", "fHapticSeconds", s.throwHapticSeconds), 0.0f, 1.0f);
             s.throwHapticStrength = std::clamp(r.getFloat("Throw", "fHapticStrength", s.throwHapticStrength), 0.0f, 1.0f);
             s.throwLog = r.getBool("Throw", "bLog", s.throwLog);

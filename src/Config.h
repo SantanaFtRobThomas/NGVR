@@ -488,6 +488,7 @@ namespace ngvr
         bool        throwSetVelocity = true;      // [Throw] bSetVelocity: it leaves at the swing's speed, not the game's throw
         bool        throwKeepSpeed = true;        // [Throw] bKeepSpeed: no air drag on it till it first hits something
         bool        throwHaptics = true;          // [Throw] bHaptics
+        bool        throwInVats = true;           // [Throw] bInVats: 0 = no throwable from behind the back while VATS is up
         float       throwHapticSeconds = 0.03f, throwHapticStrength = 0.6f;   // [Throw] fHapticSeconds, fHapticStrength
         bool        throwLog = false;             // [Throw] bLog
         float       testThrow[4]{ 0, 0, 0, 0 };   // [Debug] sTestThrow: seconds after load, metres a second, degrees up, seconds cooked
