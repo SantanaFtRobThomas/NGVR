@@ -246,6 +246,9 @@ namespace ngvr::scope
             REX::INFO("scope: '{}': {} shapes, {} points; the eyepiece {} at ({:.2f} {:.2f} {:.2f}) on the gun, radius {:.2f}; magnification {:.2f}{}", a_held->name.c_str(),
                 boxes.size(), points.size(), !l.found ? "not found" : l.byName ? "a lens shape" : l.byTube ? "the tube's ring" : "the back of the scope", l.middle.x, l.middle.y, l.middle.z, l.radius,
                 g_found.magnification, g_found.magnification < s.scopeMinMagnification ? ", too little for a picture" : "");
+            if (l.ringWays >= 0 && !l.byTube)
+                REX::INFO("scope: the back of the scope's box had points {} ways round of 16, {} ([Scope] bFitTube)", l.ringWays,
+                    l.ringWays >= TubeFit{}.keepWays ? "so it's kept" : "too few, but no tube's ring was found there, so it's kept");
         }
     }
 

@@ -53,7 +53,7 @@ int main()
         // [Scope] bFitTube: the box's circle is the tube's, on points all round it, so it stays as it was
         shapes.pop_back();
         const Lens f = ChooseLens(shapes, points, TubeFit{ .on = true });
-        CHECK(f.found && !f.byTube && f.ringWays >= 12);
+        CHECK(f.found && !f.byTube && f.ringWays >= TubeFit{}.keepWays);
         CHECK(Near(f.middle.z, l.middle.z) && Near(f.radius, l.radius));
     }
     {   // the plasma rifle's Medium Scope: a tube from y 0 round z 4.43 of radius 1.86, and the mount's two bolts behind it, out at
@@ -69,7 +69,7 @@ int main()
         const Lens old = ChooseLens({}, points);
         CHECK(old.found && !old.byTube && old.middle.z < 3.0f && old.radius > 2.4f);   // as the game found it: low, and too big
         const Lens f = ChooseLens({}, points, TubeFit{ .on = true });
-        CHECK(f.found && f.byTube && f.ringWays < 12);
+        CHECK(f.found && f.byTube && f.ringWays < TubeFit{}.keepWays);
         CHECK(Near(f.middle.x, 0.0f, 1e-2f) && Near(f.middle.y, 0.0f) && Near(f.middle.z, 4.43f, 0.03f));
         CHECK(Near(f.radius, 0.75f * 1.86f, 0.03f));
         CHECK(Near(f.rearRing.z, old.middle.z) && Near(f.rearRadius, old.radius));

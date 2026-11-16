@@ -79,7 +79,8 @@ namespace ngvr::scope
         float sliceUnits = 2.0f;   // the points this far from the rearmost, so the tube's back is among them past a mount's
         float bandUnits = 0.06f;   // rings are counted in bands this wide out from a middle
         float stepUnits = 0.025f;  // the middle tried up the slice in these steps
-        int   keepWays = 12;       // RearRing's circle with points this many ways round of 16 is the tube's, and stays
+        int   keepWays = 13;       // RearRing's circle with points this many ways round of 16 is the tube's, and stays (the Alien Blaster's
+                                   // Scope01_1 has 12: its box's circle sat 0.91 under the glass and too small, aba1)
         int   ringWays = 15;       // a ring needs points this many ways round of 16
         float leastShare = 0.2f;   // and a radius at least this share of the slice's smaller half size, so a bolt's own ring isn't one
     };
