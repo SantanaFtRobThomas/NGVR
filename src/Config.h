@@ -490,6 +490,7 @@ namespace ngvr
         float       throwBack[4]{ -8, 15, 100, 50 };   // [Throw] sBack: behind the back: forward, below from, below to, side; cm from the headset
         float       throwHold[6]{ 0, 0, 0, 0, 0, 0 };  // [Throw] sHold: the throwable on the hand bone: x y z units, pitch yaw roll degrees
         std::string throwHoldModels;              // [Throw] sHoldModels: model|sHold;...: a throwable's own hold in place of sHold; empty, none
+        bool        throwSavedHolds = false;      // [Throw] bSavedHolds: a throwable's sThrowHold in NGVR-Weapons.ini before sHoldModels and sHold
         std::string throwPinAt;                   // [Throw] sPinAt: model|x,y,z;...: where on its own model the off hand takes the pin; empty, its middle
         bool        throwHideWeapon = true;       // [Throw] bHideWeapon: the gun hidden while the throwable's in the hand
         bool        throwFingersClose = true;     // [Throw] bFingersClose: the hand's fingers closed on the throwable it holds

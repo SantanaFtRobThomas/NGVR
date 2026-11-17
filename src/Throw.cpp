@@ -508,9 +508,22 @@ namespace ngvr::throwing
             // In the palm: Grab's palm point ([Grab] fPalmUnits along the hand bone), moved the way the palm faces by Grab's seat and a
             // little more for the throwable's own half, then sHold, or the model's own from sHoldModels.
             float own[6]{};
-            const bool ownHold = HoldFor(path, own);
+            bool ownHold = false;
+            // [Throw] bSavedHolds: the throwable's own hold in its section of NGVR-Weapons.ini (magpose writes sThrowHold), before sHoldModels.
+            if (s.throwSavedHolds && a_t.form) {
+                std::string text;
+                const std::string key = hands::FormKey(a_t.form);
+                if (!key.empty() && hands::SavedWeaponValue(key, "sThrowHold", text) &&
+                    std::sscanf(text.c_str(), "%f,%f,%f,%f,%f,%f", &own[0], &own[1], &own[2], &own[3], &own[4], &own[5]) == 6) {
+                    ownHold = true;
+                    REX::INFO("throw: {} held by its saved sThrowHold: {} ([Throw] bSavedHolds)", key, text);
+                }
+            }
+            if (!ownHold) {
+                ownHold = HoldFor(path, own);
+                if (ownHold && s.throwLog) REX::INFO("throw: 'meshes\\{}' held by its own [Throw] sHoldModels: {},{},{},{},{},{}", path, own[0], own[1], own[2], own[3], own[4], own[5]);
+            }
             const float* h = ownHold ? own : s.throwHold;
-            if (ownHold && s.throwLog) REX::INFO("throw: 'meshes\\{}' held by its own [Throw] sHoldModels: {},{},{},{},{},{}", path, h[0], h[1], h[2], h[3], h[4], h[5]);
             hands::Xform x;
             x.r = hands::FromEulerDegrees(h[3], h[4], h[5]);
             x.t = m::Add(m::Add(m::Vec3{ s.grabPalm, 0, 0 }, m::Scale(grab::PalmNormal(a_side), s.grabSeatUnits + kHalfUnits)), m::Vec3{ h[0], h[1], h[2] });
@@ -561,8 +574,8 @@ namespace ngvr::throwing
                 }
             }
             if (s.throwLog)
-                REX::INFO("throw: '{}' in the {} hand: 'meshes\\{}', radius {:.1f}, its middle at ({:.1f} {:.1f} {:.1f}) on the hand bone", a_t.form->GetFullName(), a_side == 0 ? "left" : "right", path,
-                    radius, middle.x, middle.y, middle.z);
+                REX::INFO("throw: '{}' in the {} hand: 'meshes\\{}', radius {:.1f}, its middle at ({:.1f} {:.1f} {:.1f}) on the hand bone, its root at ({:.2f} {:.2f} {:.2f})",
+                    a_t.form->GetFullName(), a_side == 0 ? "left" : "right", path, radius, middle.x, middle.y, middle.z, x.t.x, x.t.y, x.t.z);
             return true;
         }
         // Where the throwable is: the hand bone's place with the hold. False with no hand bone.
