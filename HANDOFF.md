@@ -3797,6 +3797,26 @@ The first-person pass draws over the world, so where the two models overlap the 
 
 In the eye's picture at that pose, with it off, a second dark sleeve lay over the body at the bottom right. With it on, there was only the hand. Not yet seen in the headset.
 
+**Power armor's forearm (`[Hands] bHandParentFromSkeleton`, `[Body] bFirstPersonForearmKeepsLength`, dev keys, on).** On 2026-11-17 the user reported "a weird stretched texture where the forearm piece turns into the hands" in power armor.
+
+- **The skeleton.** The power armor body's skeleton (`Actors\PowerArmor\CharacterAssets\skeleton.nif`) hangs `RArm_Hand` straight off `RArm_ForeArm1`, 26.96 units out. `ForeArm2` sits on `ForeArm1`, and `ForeArm3` is 10 units past it. They are side bones, and none of the 38 base-game power armor arm and frame meshes is weighted to them.
+- **What went wrong.** `ArmOf` summed all three as the forearm, 36.96 units, and `PoseArm` put the hand against `ForeArm3`. The body's elbow was solved for a 37-unit forearm, which put it up by the shoulder. The first-person arm laid along it (`bFirstPersonArmFollows`) then ran 37 units from that elbow to the hand.
+- **Why it smeared.** The first-person power armor meshes (`1stPersonPowerArmor.nif`'s `PAFrame:0`, `PA_T60_RArm_1st.nif`) are weighted to `ForeArm1` and `Hand` only. 64 vertices a side blend the two at the wrist, and they stretched over the 18.5 units past the forearm's own length. Out of armor nothing changes: there the hand hangs off `ForeArm3`, and the body's forearm is 18.45 units.
+- **The first fix.** `ArmOf` now notes a hand on `ForeArm1` (`Arm::handOnFore1`, logged once), and `PoseArm` takes that bone as the forearm, 27 units, and as the hand's parent.
+- **The second fix.** The power armor body's forearm is still longer than the first-person one, so a first-person forearm laid along a longer one keeps its 18.5 units. Its elbow slides down the body's forearm towards the hand.
+- **FRIK.** FRIK treats the power armor arm the same way. In `solveArmToHandWorldTarget` with `_inPowerArmor`, the forearm's length is the hand's own translate, the `ForeArm2`/`ForeArm3` twist is skipped, and the hand is set against `ForeArm1`. Its power armor bone table puts the hand 26.96 units out with `ForeArm3` 10 units out. It doesn't lay one arm along another, so it needs nothing like the second fix.
+- **The measure.** `bDumpBody`'s first-person arm line now ends with the forearm as drawn against its own length.
+
+Fake headset, batch-596 to 599: `pam.sh`, the head 30 degrees down, the hands low in front, rolled 0 then ±90.
+
+| Runs | Frame | Fixes | Forearm drawn (own 18.5) | The wrist in the still | |
+|---|---|---|---|---|---|
+| pfs1, pfs4, pfx0, pfb0, pfn0 | T-60 knight, random armor, bare | neither | 37.0 units | a long pale smear into the hand | measured |
+| pfx1, pfb1, pfn1 | the same | the first | 27.0 units | armor plates; bare frame: a smooth band to the cuff | measured; the band being the 8.5 units of stretch is inferred |
+| pfk2, pfb2, pfn2 | the same | both | 18.5 units | the same with plates; bare frame: the forearm's banded canister by the hand | measured |
+
+Under plates the second fix can't be seen: pfb1 against pfb2 differs less than two runs of the same setting (pfs1 against pfs4). With the wrist rolled 90 degrees the body's elbows rise above the shoulder (FRIK arms' wrist turn), with or without the fixes. Not yet seen in the headset.
+
 `fSelfieMetres` moves the view away from the body (`SelfieOf`) and shows the head, which is how every picture of the body here was taken. In other camera states the head parts and weapon are restored, and the model is culled again for the states that stay inside (`kIronSights`, `kFurniture`, `kMount`, `kBleedout`, `kDialogue`).
 
 **FRIK's arms (`[Hands] bFrikArms`, `ArmLogic.h`, off by default, on in the user's installed INI).** Ported from FRIK's `Skeleton::solveArmToHandWorldTarget` at 0a2a61d, so the header says GPL-3.0-only. Two things change. The collarbone turns so the shoulder follows a hand held out: from half the arm's length away, up to `fArmShoulderReach` of the length by 1.35 lengths, less of it downwards. And the elbow's way comes from the wrist's turn and where the hand is against the body (behind it, across the chest, raised), instead of the fixed `fElbowOut`, `fElbowBack` and `fElbowDown`. The wrist's turn is smoothed by `fArmTwistRetention` a 90 Hz frame, the same at any rate. Laying the bones on those joints is still `PoseArm`'s. It runs where an arm is solved from its own shoulder: the body's arms in `Body.cpp`, and the first-person arm in `Hands.cpp` when it isn't folded. Each place keeps its own smoothing (`hands::ArmIk`), since `PoseArm` runs up to three times an arm a frame. The first-person arm still lies along the body's (`bFirstPersonArmFollows`). The collarbone starts from its rest each frame (`Arm::collarAtRest`), since nothing else puts the body's back. FRIK's distances of 10 to 60 units aren't scaled to the body, as in FRIK (`fArmZoneScale` if they need to be). Not ported: FRIK's forearm twist weights, its upper-arm twist bone and its own arm length setting (`fArmScale` does that here).
