@@ -764,6 +764,8 @@ namespace ngvr
         float       workshopSmoothSeconds = 0;   // [Workshop] fSmoothSeconds: the hand's pointing line averaged over this long; 0 = not
         float       workshopSmoothResetUnits = 6;   // [Workshop] fSmoothResetUnits: a held point moved further than this in a frame starts it again
         bool        workshopTriggerAccepts = false;   // [Workshop] bTriggerAccepts: the pointing hand's trigger is the pad's A in workshop mode
+        bool        workshopLaserTriggerClicks = true;   // [Workshop] bLaserTriggerClicks: not while its laser is on a menu's panel
+        bool        workshopLeaveHoldKeepsButton = true; // [Workshop] bLeaveHoldKeepsButton: a press begun in workshop mode stays its own till let go
         float       workshopRotateSpeed = 0;   // [Workshop] fRotateSpeed: degrees a second at full stick; 0 = the game's own, by its triggers
         float       workshopRotateFineSpeed = 15;   // [Workshop] fRotateFineSpeed: the same with bRotateFine on
         bool        workshopRotateFine = false;   // [Workshop] bRotateFine: the fine speed; the quick menu's Workshop section switches it

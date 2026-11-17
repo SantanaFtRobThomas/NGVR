@@ -987,6 +987,8 @@ namespace ngvr
             s.workshopSmoothSeconds = std::clamp(r.getFloat("Workshop", "fSmoothSeconds", s.workshopSmoothSeconds), 0.0f, 1.0f);
             s.workshopSmoothResetUnits = std::max(r.getFloat("Workshop", "fSmoothResetUnits", s.workshopSmoothResetUnits), 0.0f);
             s.workshopTriggerAccepts = r.getBool("Workshop", "bTriggerAccepts", s.workshopTriggerAccepts);
+            s.workshopLaserTriggerClicks = r.getBool("Workshop", "bLaserTriggerClicks", s.workshopLaserTriggerClicks);
+            s.workshopLeaveHoldKeepsButton = r.getBool("Workshop", "bLeaveHoldKeepsButton", s.workshopLeaveHoldKeepsButton);
             s.workshopRotateSpeed = std::clamp(r.getFloat("Workshop", "fRotateSpeed", s.workshopRotateSpeed), 0.0f, 3600.0f);
             s.workshopRotateFineSpeed = std::clamp(r.getFloat("Workshop", "fRotateFineSpeed", s.workshopRotateFineSpeed), 0.0f, 3600.0f);
             s.workshopRotateFine = r.getBool("Workshop", "bRotateFine", s.workshopRotateFine);

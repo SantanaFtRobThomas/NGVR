@@ -2869,6 +2869,23 @@ Still to know:
 - The hand's hints still read the game's pad: A Select, B Store, X Scrap. In General NGVR's trigger selects and A scraps or stores.
 - Off 1.11.240, `Taken` and `Pointing` stay false, so General's trigger and A do nothing; a warning says so once.
 
+**The trigger on the scrap question, and Y held to leave (`[Workshop] bLaserTriggerClicks`, `bLeaveHoldKeepsButton`, dev keys, both 1,
+2026-11-18).** The user's play test of 2026-11-17 (item 34): Cancel on the scrap question scrapped as well, and Y held to leave
+workshop mode then opened and closed the pause menu until let go.
+
+- With `bTriggerAccepts` the pointing hand's trigger was A in workshop mode even while its laser was on a menu's panel, so the pull
+  that clicked Cancel on ExamineConfirmMenu also pressed A, its Yes. `bLaserTriggerClicks` leaves the trigger as the laser's click
+  whenever `panel::ClickHand()` is the pointing hand.
+- `bOffHandBack` kept the off hand's upper button from the game only while workshop mode was up; held past the leave, it went on as
+  `sLeftB` (Pause) at once. `bLeaveHoldKeepsButton` keeps a press begun in workshop mode the workshop's until it's let go.
+
+| Run | What happened | |
+|---|---|---|
+| `wcl1` / `wcl0` | `wsq.sh`, the Ruined House pointed at in Sanctuary, A tapped (scrap, the question up), the trigger pulled at 21 s with the laser on the question's panel off its buttons; 1 / 0 | The question stays up and the house stands / "the trigger presses A" and the house is scrapped | measured |
+| `wyh1` / `wyh0` | The off hand's Y held 15 to 21 s, leaving at 0.5 s; 1 / 0 | No menu after the leave / PauseMenu up from 0.26 s after the leave to about the release, 5.3 s | measured |
+
+Not run: a pull on the question's Cancel itself, which needs the laser on the button.
+
 ### HIGGS's pull time (`[Grab] bPullTimeByDistance`, off)
 
 The first of `docs/HIGGS.md`'s rows. A pull takes HIGGS's time for its distance, `fPullTimeA + fPullTimeB * e^(-fPullTimeC * metres)` (Hand::SetPulledDuration, constants 0.715619, -0.415619, 0.656256), instead of flying at `fPullMostUnitsPerSecond`: the top speed is the distance over that time, and an arc (`iPullMode=2`) is flown in it. Havok's metres are the distance, and the formula is in `src/HiggsLogic.h` (GPL-3.0-only, tested). With `bLog`, "grab: hand N pulls body B from D units, to take T s at up to S a second".

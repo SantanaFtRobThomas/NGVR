@@ -169,7 +169,11 @@ namespace ngvr
             }
             // [Workshop] bTriggerAccepts: in workshop mode the pointing hand's trigger is the pad's A, the workshop's Accept. Not with
             // bTwoModes, whose triggers tap it (below).
-            const int acceptHand = s.workshopTriggerAccepts && workshop::InMode() && !two ? pointing : -1;
+            // [Workshop] bLaserTriggerClicks: not while that hand's laser is on a menu's panel, where its trigger clicks what it points at. The
+            // scrap and store question (ExamineConfirmMenu) took the pull as A, its Yes, as well as the click on its Cancel (the user, 2026-11-17,
+            // item 34: "whether I press cancel or scrap... it scraps it either way").
+            const bool laserClicks = s.workshopLaserTriggerClicks && panel::ClickHand() == pointing;
+            const int acceptHand = s.workshopTriggerAccepts && workshop::InMode() && !two && !laserClicks ? pointing : -1;
             // [Workshop] bGripMoveStick: with something held to place, the pointing hand's grip held gives the moving stick to what's held, as
             // FO4VR's grip and stick do (below), and the grip isn't the pad's then. A trigger pull begun while it does is a tap of A, so it
             // places at once and never starts the game's move mode.
@@ -181,6 +185,15 @@ namespace ngvr
             }
             // [Workshop] bOffHandBack: in workshop mode the off hand's upper face button is the workshop's (below), not its control's.
             const bool offBack = (s.workshopOffHandBack || two) && workshop::InMode();
+            // [Workshop] bLeaveHoldKeepsButton: a press begun as the workshop's stays the workshop's till it's let go. Held to leave, it
+            // went on to the game as its own control the moment workshop mode ended: sLeftB's Pause, opening and closing the pause menu
+            // over and over while held (the user, 2026-11-17, item 34).
+            static bool s_offBDown = false, s_offBOurs = false;
+            const bool offBDown = (a_f.hand[off].buttons & kB) != 0;
+            if (offBDown && !s_offBDown) s_offBOurs = offBack;
+            if (!offBDown) s_offBOurs = false;
+            s_offBDown = offBDown;
+            const bool offBKept = offBack || (s.workshopLeaveHoldKeepsButton && s_offBOurs);
             // [Input] bPowerArmorExitOffHand: in power armor, in play, the off hand's lower face button is Activate, whose hold gets you out,
             // held through the control mapped to Activate (or the pad's A, if none is), and not its own control. In a menu it stays its own:
             // in the armor's Pip-Boy it's the map's world/local switch.
@@ -227,7 +240,7 @@ namespace ngvr
                 if (hand == s.gunHand && c.bit == kGrip && hands::GunGripTaken()) held = false;   // [Hands] bOffHandCarries: the carry's
                 if (hand == s.gunHand && c.bit == kGrip && s_thumbGrip) held = false;   // [Reload] bHammerFlick: the hammer's
                 if (gripWorks && c.bit == kGrip && hand == pointing) held = false;   // [Workshop] bGripMoveStick's
-                if (offBack && c.bit == kB && hand == off) held = false;   // [Workshop] bOffHandBack's
+                if (offBKept && c.bit == kB && hand == off) held = false;   // [Workshop] bOffHandBack's, and bLeaveHoldKeepsButton's
                 if (two && (c.bit == kGrip || c.bit == kTrigger)) held = false;   // [Workshop] bTwoModes': the grips give the sticks back, the triggers tap A
                 if (two && c.bit == kA && hand == pointing) held = false;   // bTwoModes': General's scrap and store, below
                 if (offActivates && c.bit == kA && hand == off) held = false;   // [Input] bPowerArmorExitOffHand's: Activate's, below

@@ -170,6 +170,8 @@ namespace ngvr::config
         "HandHud.fRefreshSeconds",
         "Workshop.bLog",
         "Workshop.fLogItemSeconds",
+        "Workshop.bLaserTriggerClicks",
+        "Workshop.bLeaveHoldKeepsButton",
         "General.bHarnessOnly",
         "Camera.bUnwrittenRootKeepsHeading",
         "Camera.iForwardAxis",
