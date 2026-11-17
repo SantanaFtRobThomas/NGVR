@@ -40,6 +40,7 @@ namespace ngvr::quick
         bool keepOpen = false;   // a choice doesn't close the wheel, whatever [Quick] bCloseOnSelect says
         int  slots = 0;          // its things round the wheel at once; 0, eight, as PALM has
         bool fixed = false;      // its read gives one item a slot, in order, an unnamed one for an empty slot; no pages
+        bool button = false;     // on the sections' ring a button: a click does its read's one item, shown under its name; never the section shown
     };
     // Adds a section, or replaces the one with its id. [Quick] sSections says which are on the wheel and in what order.
     void Add(Section a_section);

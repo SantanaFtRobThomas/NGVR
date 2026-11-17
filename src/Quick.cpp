@@ -37,6 +37,7 @@ namespace ngvr::quick
             std::vector<Item> items;
             int               slots = 0;      // the section's
             bool              fixed = false;
+            bool              button = false;
         };
         std::mutex             g_shownMutex;
         std::vector<Shown>     g_shown;
@@ -72,7 +73,7 @@ namespace ngvr::quick
             for (const auto& id : order) {
                 const auto at = std::find_if(sections.begin(), sections.end(), [&](const Section& s) { return s.id == id; });
                 if (at == sections.end()) continue;
-                Shown shown{ at->id, at->name, {}, at->slots, at->fixed };
+                Shown shown{ at->id, at->name, {}, at->slots, at->fixed, at->button };
                 try {
                     if (at->read) at->read(shown.items);
                 } catch (...) {
@@ -534,6 +535,40 @@ namespace ngvr::quick
 
         // ---- Nudge ([Workshop] bNudge, sNudgeButtons; Workshop.h Nudge) ----
         //
+        // A nudge button as the wheel shows it, with what it does now under its name.
+        Item NudgeItem(const std::string& a_name)
+        {
+            const auto& s = GetSettings();
+            const auto move = workshop::NudgeStep(s.workshopNudgeSteps, workshop::kNudgeStepsDefault, s.workshopNudgeStep);
+            const auto turn = workshop::NudgeStep(s.workshopNudgeTurnSteps, workshop::kNudgeTurnStepsDefault, s.workshopNudgeTurnStep);
+            constexpr std::uint32_t kAxis[3]{ IM_COL32(255, 110, 100, 255), IM_COL32(110, 240, 120, 255), IM_COL32(120, 170, 255, 255) };
+            Item item{ workshop::NudgeButtonLabel(a_name), {}, 0, false, 0, 0, a_name };
+            using K = workshop::NudgeAction::Kind;
+            if (const auto action = workshop::NudgeActionOf(a_name)) {
+                switch (action->kind) {
+                case K::Move: item.detail = std::format("{} {}", move, s.workshopNudgeFrame); item.tint = kAxis[action->axis]; break;
+                case K::Turn: item.detail = std::format("{} deg", turn); item.tint = kAxis[action->axis]; break;   // pitch about X, roll about Y, yaw about Z
+                case K::Step: item.detail = std::format("{} units", move); break;
+                case K::TurnStep: item.detail = std::format("{} deg", turn); break;
+                case K::Frame: item.detail = s.workshopNudgeFrame; break;
+                case K::Drop: break;
+                }
+            }
+            return item;
+        }
+
+        // [Workshop] sNudgeRingButtons: the nudge buttons on the middle ring, each its own button section "Nudge.<name>" after Nudge (the
+        // user, 2026-11-17: the frame was on the third page). Only names sNudgeButtons has.
+        std::vector<std::string> RingButtons()
+        {
+            const auto& s = GetSettings();
+            const auto all = workshop::NudgeButtons(s.workshopNudgeButtons);
+            std::vector<std::string> out;
+            for (const auto& name : workshop::NudgeButtons(s.workshopNudgeRingButtons))
+                if (std::find(all.begin(), all.end(), name) != all.end()) out.push_back(name);
+            return s.workshopNudgeRingButtons.empty() ? std::vector<std::string>{} : out;
+        }
+
         // The buttons while something's held in nudge mode, each with what it does now; otherwise nudge mode's switch.
         void ReadNudge(std::vector<Item>& a_out)
         {
@@ -542,24 +577,9 @@ namespace ngvr::quick
                 a_out.push_back({ "Nudge mode", s.workshopNudge ? "take something to nudge" : "", 0, s.workshopNudge, 0, 0, "Workshop.bNudge" });
                 return;
             }
-            const auto move = workshop::NudgeStep(s.workshopNudgeSteps, workshop::kNudgeStepsDefault, s.workshopNudgeStep);
-            const auto turn = workshop::NudgeStep(s.workshopNudgeTurnSteps, workshop::kNudgeTurnStepsDefault, s.workshopNudgeTurnStep);
-            constexpr std::uint32_t kAxis[3]{ IM_COL32(255, 110, 100, 255), IM_COL32(110, 240, 120, 255), IM_COL32(120, 170, 255, 255) };
-            for (const auto& name : workshop::NudgeButtons(s.workshopNudgeButtons)) {
-                Item item{ workshop::NudgeButtonLabel(name), {}, 0, false, 0, 0, name };
-                using K = workshop::NudgeAction::Kind;
-                if (const auto action = workshop::NudgeActionOf(name)) {
-                    switch (action->kind) {
-                    case K::Move: item.detail = std::format("{} {}", move, s.workshopNudgeFrame); item.tint = kAxis[action->axis]; break;
-                    case K::Turn: item.detail = std::format("{} deg", turn); item.tint = kAxis[action->axis]; break;   // pitch about X, roll about Y, yaw about Z
-                    case K::Step: item.detail = std::format("{} units", move); break;
-                    case K::TurnStep: item.detail = std::format("{} deg", turn); break;
-                    case K::Frame: item.detail = s.workshopNudgeFrame; break;
-                    case K::Drop: break;
-                    }
-                }
-                a_out.push_back(std::move(item));
-            }
+            const auto ring = RingButtons();
+            for (const auto& name : workshop::NudgeButtons(s.workshopNudgeButtons))
+                if (std::find(ring.begin(), ring.end(), name) == ring.end()) a_out.push_back(NudgeItem(name));
         }
 
         std::string ChooseNudge(const Item& a_item)
@@ -682,6 +702,9 @@ namespace ngvr::quick
     void Opened()
     {
         Start();
+        const auto ring = RingButtons();
+        for (const auto& name : ring)
+            Add({ "Nudge." + name, workshop::NudgeButtonLabel(name), [name](std::vector<Item>& a_out) { a_out.push_back(NudgeItem(name)); }, ChooseNudge, true, 0, false, true });
         std::vector<std::string_view> known;
         std::vector<std::string>      order;
         {
@@ -698,6 +721,11 @@ namespace ngvr::quick
                 if (g_section != prefer) { g_section = prefer; g_page = 0; }
             }
             if (Assigning()) { order = { std::string("Favourites") }; g_section = order.front(); g_page = 0; }   // the key to give the Pip-Boy's item
+            // [Workshop] sNudgeRingButtons: each after Nudge, wherever Nudge is.
+            if (auto nudge = std::find(order.begin(), order.end(), std::string("Nudge")); nudge != order.end()) {
+                auto at = nudge + 1;
+                for (const auto& name : ring) at = order.insert(at, "Nudge." + name) + 1;
+            }
             g_order = order;
         }
         if (std::find(order.begin(), order.end(), g_section) == order.end()) { g_section = order.empty() ? std::string{} : order.front(); g_page = 0; }
@@ -777,13 +805,23 @@ namespace ngvr::quick
         // The sections round it.
         const float sectionMiddle = (kSectionsInner + kSectionsOuter) / 2;
         for (int i = 0; i < sections; ++i) {
+            const Shown* sec = nullptr;
+            for (const auto& s : shown) if (s.id == order[i]) sec = &s;
+            // [Workshop] sNudgeRingButtons: a button among the sections, its one item's name and what it does now.
+            const Item* button = sec && sec->button && !sec->items.empty() ? &sec->items.front() : nullptr;
             const bool on = i == active, over = hit.section == i;
             Sector(dl, c, a_side, kSectionsInner, kSectionsOuter, i, sections, over ? look.fillHover : on ? look.fillOn : look.fill, on ? look.edgeOn : look.edge, on ? 3.0f : 1.5f);
-            std::string name = order[i];
-            for (const auto& s : shown) if (s.id == order[i]) name = s.name;
+            const std::string name = sec ? sec->name : order[i];
             const auto m = SectorMiddle(i, sections, sectionMiddle);
             const float arc = 2 * math::kPi * sectionMiddle * a_side / static_cast<float>(sections);
-            Label(dl, ImVec2(c.x + m.x * a_side, c.y + m.y * a_side), std::min(arc * 0.85f, (kSectionsOuter - kSectionsInner) * a_side * 1.9f), size * 0.8f, name, over && hud ? look.textHover : on ? look.text : look.textDim);
+            const float wide = std::min(arc * 0.85f, (kSectionsOuter - kSectionsInner) * a_side * 1.9f);
+            const ImVec2 at{ c.x + m.x * a_side, c.y + m.y * a_side };
+            if (button && !button->detail.empty()) {
+                Label(dl, ImVec2(at.x, at.y - size * 0.3f), wide, size * 0.8f, name, over && hud ? look.textHover : look.text);
+                Label(dl, ImVec2(at.x, at.y + size * 0.5f), wide, size * 0.6f, button->detail, over && hud ? look.textHover : look.textDim);
+            } else {
+                Label(dl, at, wide, size * 0.8f, name, over && hud ? look.textHover : on || button ? look.text : look.textDim);
+            }
             out.places.push_back({ name, PlaceAt(m) });
             if (over) out.hovered = name;
         }
@@ -850,9 +888,15 @@ namespace ngvr::quick
 
         if (a_click && hit.cancel) out.close = true;
         if (a_click && hit.section >= 0 && hit.section < sections && order[hit.section] != g_section) {
-            g_section = order[hit.section];
-            g_page = 0;
-            if (GetSettings().quickLog) REX::INFO("quick: section {}", g_section);
+            const Shown* sec = nullptr;
+            for (const auto& s : shown) if (s.id == order[hit.section]) sec = &s;
+            if (sec && sec->button) {
+                if (!sec->items.empty()) Choose(sec->id, sec->items.front());   // a button: it acts, the section shown stays
+            } else {
+                g_section = order[hit.section];
+                g_page = 0;
+                if (GetSettings().quickLog) REX::INFO("quick: section {}", g_section);
+            }
         }
         {
             std::scoped_lock l(g_preferMutex);

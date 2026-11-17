@@ -966,6 +966,14 @@ it works, and every run, is in `docs/BASE-BUILDING.md` ("Nudge mode's core", "Th
   its timer (0x1430f6f04) had run out (nudge5). So its Place failed (UIWorkshopModeItemPutDownFail). Without the wheel, nudge2's copy
   went to Valid in 0.1 s. Not read further; the default, `bNudgeNew=0`, never nudges a new copy.
 
+**Nudge buttons on the middle ring (`[Workshop] sNudgeRingButtons`, "frame", 2026-11-18).** The user's play test of 2026-11-17: "nudge
+mode framing should be on the middle wheel, not at page 3". Each name listed (from `sNudgeButtons`) becomes a button among the
+sections, after Nudge: a section with `Quick::Section::button`, whose one item is the nudge button, drawn with what it does now under
+its name, and a click does it there; the section shown stays. Nudge's own pages leave it out. Empty = all on Nudge's pages, as before.
+`nrt1` (frame, with `bTwoModes=0`, as `nrs` met two modes and never opened the build menu): the middle ring Workshop, Nudge, Frame;
+two clicks on Frame stepped it World to Player to Object, the move buttons' labels with it ("10 World" to "10 Player" to "10
+Object"; "quick: chose 'Frame' ... in Nudge.frame"). `nrt0` (empty): Workshop and Nudge only.
+
 Not tried in a headset: where the wheel opens (ahead of `[Quick] sOpen`'s hand), and whether 0.5 m axes read well.
 
 ### The off-hand palette (`[Workshop] bPalette`, off; 2026-11-11)

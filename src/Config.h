@@ -811,6 +811,7 @@ namespace ngvr
         bool        workshopNudgeNew = false;         // [Workshop] bNudgeNew: the build menu's new things are nudged too, not only placed ones
         bool        workshopNudgeWheel = true;        // [Workshop] bNudgeWheel: the quick menu opens at its Nudge section as something's taken
         std::string workshopNudgeButtons{ workshop::kNudgeButtonsDefault };   // [Workshop] sNudgeButtons: that section's buttons, in order
+        std::string workshopNudgeRingButtons = "frame";   // [Workshop] sNudgeRingButtons: of those, the ones on the middle ring beside the sections
         float       workshopNudgeAxisMetres = 0.5f;   // [Workshop] fNudgeAxisMetres: the X, Y and Z beams' length while nudging; 0, none
         float       workshopNudgeAxisWidthDegrees = 0.3f;   // [Workshop] fNudgeAxisWidthDegrees: their width, as an angle from the eye
         bool        workshopPointerBeam = false;           // [Workshop] bPointerBeam: a beam along the pointing hand's line in workshop mode

@@ -1048,6 +1048,7 @@ namespace ngvr
             s.workshopNudgeNew = r.getBool("Workshop", "bNudgeNew", s.workshopNudgeNew);
             s.workshopNudgeWheel = r.getBool("Workshop", "bNudgeWheel", s.workshopNudgeWheel);
             s.workshopNudgeButtons = r.getString("Workshop", "sNudgeButtons", s.workshopNudgeButtons);
+            s.workshopNudgeRingButtons = r.getString("Workshop", "sNudgeRingButtons", s.workshopNudgeRingButtons);
             {
                 std::vector<std::string> ignored;
                 workshop::NudgeButtons(s.workshopNudgeButtons, &ignored);
