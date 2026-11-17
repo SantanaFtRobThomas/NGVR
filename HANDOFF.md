@@ -4225,6 +4225,7 @@ A grip press with the palm within `fPullCatchUnits` (63, HIGGS's 0.9 m) of it ca
 | `fud1` / `fud2` | 3, palm, the user INI with flicks off (never pulled), `bFlickUndamped` 0 / 1 | Fastest up 1.49, away 3.15 / up 1.67, away 3.43 | measured |
 | `lhc1` | 3, pointer; the left hand locks and flicks, the right hand beside it presses at 0.4 s | The right hand caught it 14.5 units from its palm | measured |
 | `apf1` | 3, pointer; let go, pressed again 0.9 s after the flick (the flight was 0.61 s) | Not held for the catch: it had flown past and was 43 units off, so it was caught, inside `fPullCatchAfterSeconds` | measured |
+| `alx11` | 3, pointer; `alx2`, then pressed 1.3 s after the flick (a 0.60 s flight) and flicked again | A fresh lock on another bear and a second launch while the first's filter was still away; each body's filter came back at its own value, 0x56e0004 and 0x56f0004 | measured |
 | `apl5` | the user INI as left (`fFlickSeconds=0.05`) | Locked at 159 units, flicked at away 1.65 (toward 0.04, up 0.78), the press 0.11 s in waited; caught at 61.4 units 0.12 s later, in the hand 0.10 s after that | measured |
 
 The palm's cone, on the same six bears in the same places: nine presses with the right palm turned down at yaw -20, 0 and 20 and pitch -10, -30 and -50 (`palm-sweep.txt`), `sPullFrom=palm`, `iPullMode=3`:
