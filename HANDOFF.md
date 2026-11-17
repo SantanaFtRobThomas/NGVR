@@ -2678,6 +2678,17 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
   the line, never the weapon node. The grenade's turn: the page's mesh box centre turned by each hold gives the logged middle minus
   root, (0.00 0.67 0.13) for 0,90,0 and (0.13 0.00 -0.67) for -90,180,0, against (0.0 0.7 0.14) and (0.1 0.0 -0.66) logged.
   `holds.py` names a family by its first member in load order (the frag grenade's carries the Synth Beacon 23CACB).
+  The page's From the throw (the user asked for the game's own throwable holds): the flat first-person throw hangs the throwable on
+  WeaponLeft, a child of the left hand bone, from weaponAttach to weaponFire. `holds.py` reads WeaponLeft's local at weaponAttach from
+  `Common\WPNGrenadeThrow.hkx` or `WPNMineThrow.hkx`. It picks the file by the weapon's type, DNAM byte 54 (10 grenade, 11 mine), because the
+  Cryo, Bottlecap, Nuke, Plasma and Pulse Mines lack WeaponTypeMine. Static evidence only: at weaponAttach the left finger joints sit
+  1 to 2 units from each model's mesh, the mine throws animate WeaponLeft and the grenade throws don't. The model's root turn is kept,
+  unlike a gun's: keeping it lays the molotov's bottle along the frag's long axis, within 7 degrees of the user's own molotov turn, and
+  brings the flare's fit from 3.2 to 0.9 units. The right hand's hold mirrors the left's across the bone's z. The hand bones mirror to
+  0.002 units. The model is mirrored back across its most symmetric plane, the frag grenade's z or a mine's x. Frag, right hand:
+  `1.131,0.270,0.328,89.56,-6.29,-178.41`, 6.5 degrees from the user's sHold turn and 4 units nearer the fingers. No flat throw was
+  dumped in the game. FRIK leaves the throw to FO4VR and overwrites the primed throwable's local under `primaryMeleeWeaponOffsetNode`
+  from per-model JSON. Those numbers are in FO4VR's wand frame and don't carry over to NGVR.
 - NearHold (`[Hands] fGunHoldMostUnits`, the user's 15) keeps the last near hold while the live one is farther, so a two-handed
   weapon equipped after a one-handed one keeps the one-handed hold in `g_animWeapon`, 32 units off ("NGVR's kept hold is 32.1 units
   from it" in `swh2`). The right hand's drawn weapon doesn't use it; the left-handed path and the swung hold's restore did (the
