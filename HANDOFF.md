@@ -2271,8 +2271,8 @@ hook (`AimLog.cpp`, Beam and Missile `AddImpact`, now installed with either `[De
 for each of the player's projectiles that lands on someone living while VATSMenu is up. The player's `vatsCriticalCharge` (+0xD48)
 and `vatsCriticalCount` (+0xD4C) are logged for the first 30.
 
-| Run | What happened | |
-|---|---|---|
+| Run | Steps | What happened | |
+|---|---|---|---|
 | `vcg1` | The 10mm in VATS at the test cell's raider (health 9999), six shots, three landing | "the critical meter 0.0 to 7.5", "7.5 to 15.0", "15.0 to 22.5"; the stills' CRIT bar a fifth full | measured |
 | `vcf1`, `vcf0` | The same, the barrel 2.5 degrees higher | Every shot over the raider's shoulder onto the wall behind: no hit, no charge | measured |
 
@@ -2600,6 +2600,16 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
     depth decompress for the copies mid-frame). Keeping only the colour there and the depth, motion and normals at the end is
     untried; the depth must match the colour, so it would need the forward stage not to write depth.
   Ruled out earlier: the beam's place at either eye (`lbe0`, `NoteBeamsAtEye`), a move in its own update (`lbe1`), DLAA (`lbd0`).
+- Right-edge banding with `bBorrowBeforeForward=1` (the user's F10s of 2026-11-17 23:20:42 to 23:20:45): a vertical seam
+  about 85% across the right eye, the distance repeated past it, flickering. `=0` cured it (the user), so the user's INI has 0,
+  which brings item 26's step in the laser's glow back (the user saw it again). Not reproduced in the harness at the user's eye
+  size (2624x2860, renders 2144x2337): the F10's pose with the head still (`bbw1`, `bbw0`), and turning, a 24 degree yaw over
+  3 s after a stick turn (`bbm1`, `bbm0`, `bbm1b`, `bbm0b`), show the same right edge with 1 and 0. Cause untraced; something
+  the real headset has and the fake one doesn't (frame pacing, pose timing) is the guess, not tested.
+- The barrier's base in the right eye (the user's F10s of 2026-11-17 23:33:37 and 23:33:42, `bBorrowBeforeForward=0`): along
+  the base's left half a light band with a step where the left eye has the ground's dark contact shade. The replay at the
+  F10's pose (`baw0`, `baw1`) stood further back, the barrier a third the size, and showed the base alike in both eyes and
+  both settings at the stills' 900 pixels. Not reproduced; it comes with 0, so it waits on the banding above.
 - The plasma scope (item 28), the Medium Scope (1B6361) on 100AE9, at the user's F10 23:28:58 with the grip. Three faults:
   - Grey metal over the picture's left two thirds at the user's height (`psr8`). The game's own first-person pass shows the
     player's `firstPerson3D` again for its cull (MainAccum 0x1421f2793 and 0x1421f2b47: SetAppCulled(false) on `Get3D(true)`,
@@ -4685,6 +4695,11 @@ How the well is found, for mod weapons: by the node names `WeaponMagazine`, `P-M
 | `cfl3` | 1 | the probe: held at the shoulder, "turned 180 degrees" |
 | `cfl4` | 1 | "into the well, 7.4 up it, 0.1 off its line, turned 0 degrees from it"; "seated 2.0 cm from the well: count 27" |
 | `cfl5` | 0 | the same path: 0.1 off the line, turned 180 degrees, never in, pushed 18.6 units |
+
+**The laser rifle's cell from the side (the user's INI, 2026-11-18).** The user's F10 of 2026-11-17 23:46: the laser rifle's cell slid
+in along the barrel. `sCellWeapons` takes a way after the cell's node, as magazines do; the user's INI gives the Laser (09983b) `:x`,
+so the cell comes in from the gun's left side (`lcp1`, `lcw1`), where with the way worked out it slid along the barrel (`lcp0`,
+`lcw0`). The repo's list is empty, so nothing changed there.
 
 **The off hand's trigger works the action** (`[Reload] bOffTriggerWorks`, off in the repo, on in the user's INI since 2026-11-09). The user's idea, after the hunting rifle wouldn't fire: their log (22:23:03 to 22:23:26) has the left grip retaking the bolt 0.4 to 1 s after each drop shut, 7.6 to 10 cm from it, every work after the first throwing a live round out, and the trigger refused with "the bolt open". With this on, the off hand's trigger takes a slide or bolt (the same reaches and grace), held to work it, and its grip only holds the gun and takes magazines; a trigger press made at one isn't sent to the game (`reload::OwnsOffTrigger`, Input.cpp). The crank, hammer and breeches still take the grip.
 
