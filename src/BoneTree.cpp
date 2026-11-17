@@ -109,6 +109,11 @@ void UnfoldArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm)
         m::Vec3 elbow{};
         if (a_elbow) {
             elbow = *a_elbow;
+            // [Body] bFirstPersonForearmKeepsLength: another skeleton's forearm longer than this one's, and this one lies at its hand end.
+            if (s.bodyFirstPersonForearmKeepsLength) {
+                const m::Vec3 back = m::Sub(elbow, a_hand.t);
+                if (const float length = m::Length(back); length > foreLength && foreLength > 0) elbow = m::Add(a_hand.t, m::Scale(back, foreLength / length));
+            }
             solved = true;
         } else if (a_ik && s.frikArms && !a_shoulder && !a_fold) {
             const auto now = std::chrono::steady_clock::now();

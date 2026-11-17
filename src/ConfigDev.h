@@ -211,6 +211,7 @@ namespace ngvr::config
         "Pipboy.iScreenTarget",
         "Sight.iLayer",
         "Body.bFirstPersonArmFollows",
+        "Body.bFirstPersonForearmKeepsLength",
     };
 
     // Case-blind, as NGVR's reader, with no allocation: Publish asks it of every setting.
