@@ -2600,16 +2600,28 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
     depth decompress for the copies mid-frame). Keeping only the colour there and the depth, motion and normals at the end is
     untried; the depth must match the colour, so it would need the forward stage not to write depth.
   Ruled out earlier: the beam's place at either eye (`lbe0`, `NoteBeamsAtEye`), a move in its own update (`lbe1`), DLAA (`lbd0`).
-- Right-edge banding with `bBorrowBeforeForward=1` (the user's F10s of 2026-11-17 23:20:42 to 23:20:45): a vertical seam
-  about 85% across the right eye, the distance repeated past it, flickering. `=0` cured it (the user), so the user's INI has 0,
-  which brings item 26's step in the laser's glow back (the user saw it again). Not reproduced in the harness at the user's eye
-  size (2624x2860, renders 2144x2337): the F10's pose with the head still (`bbw1`, `bbw0`), and turning, a 24 degree yaw over
-  3 s after a stick turn (`bbm1`, `bbm0`, `bbm1b`, `bbm0b`), show the same right edge with 1 and 0. Cause untraced; something
-  the real headset has and the fake one doesn't (frame pacing, pose timing) is the guess, not tested.
+- Right-edge banding with `bBorrowBeforeForward=1`: flicker in the right eye on 2026-11-17 from 23:20 (the F10s of 23:20:42 to
+  23:20:45 never caught it), and the user's own window shot at 23:24:29 (session 232210, the headset off, an overcast sky): grey
+  veils in vertical steps across the right eye's sky, more of them toward the left, the far distance repeated at each step. `=0`
+  cured it (the user). Cause: the game draws the sky in the forward stage. With that stage skipped in the right eye (`lbk0`) its sky
+  stayed at the left eye's pixels (best shift 0, where drawn the eyes' skies differ by 58 of 826 pixels, `lbr0`, `lbb1`, `bbx1o`: the
+  eyes' 7% offset at infinity, tangents -1.150 to 1 and -1 to 1.150). So the left eye kept before forward holds, where the sky
+  goes, what the colour target last had, the right eye a frame ago, and the right eye borrowed it 7% further right each frame. With
+  the right eye's forward stage skipped (`sSkipStage forward:1`) that shows as steps every 58 pixels (`bbk1`: columns 287, 345, 403,
+  461, 519). `[Stereo] bBorrowBeforeForwardOwnSky` (5f1c974, on) leaves the sky's pixels unsplatted, so the right eye draws its own,
+  as it does past the left eye's right edge (clean in the user's shot): `bbk2` no steps. In play the right eye's own sky pass draws
+  over the borrowed sky, and in the harness always did, the right eye's sky the left's shifted 58 within 0.8 a channel in every
+  60-pixel strip: at the shot's spot in two weathers (`bbx1`, `bbx1o` with the headset off), a change from clear to
+  CommonwealthOvercast (1C8556) by `sw` (`bbt1`), forced overcast (`bbo1`), and overcast with both hands out of view as in the
+  user's shot (`bbn1`, `bbn1o` with the headset off, `bbn2` with the fix). Why it didn't in the user's game is not traced, so the
+  cure in the headset is inferred. The sky's motion vectors were right either way (`bbs1`, `bbs2`, `bbs0`: 0.01 px from the
+  camera's 15 at the sky in a turn). Item 26's glow stays whole (`lbq1` as `lbb1`, strips within 0.5; `lbb0` the step), and VATS's
+  sky with the highlight mask as `vhb2` (`vhq1`, within 0.8; `vhb1` the old fault, 57). Sanctuary at the user's spot and eye size
+  (`sxh`, two runs each): 11.42 ms GPU with `bBorrowBeforeForward=0`, 11.78 with 1 and the sky its own, 11.84 with the sky borrowed.
 - The barrier's base in the right eye (the user's F10s of 2026-11-17 23:33:37 and 23:33:42, `bBorrowBeforeForward=0`): along
   the base's left half a light band with a step where the left eye has the ground's dark contact shade. The replay at the
   F10's pose (`baw0`, `baw1`) stood further back, the barrier a third the size, and showed the base alike in both eyes and
-  both settings at the stills' 900 pixels. Not reproduced; it comes with 0, so it waits on the banding above.
+  both settings at the stills' 900 pixels. Not reproduced; it comes with 0, so with the banding fixed, 1 may avoid it.
 - The plasma scope (item 28), the Medium Scope (1B6361) on 100AE9, at the user's F10 23:28:58 with the grip. Three faults:
   - Grey metal over the picture's left two thirds at the user's height (`psr8`). The game's own first-person pass shows the
     player's `firstPerson3D` again for its cull (MainAccum 0x1421f2793 and 0x1421f2b47: SetAppCulled(false) on `Get3D(true)`,
