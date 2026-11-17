@@ -16,6 +16,7 @@
 //   DamagesWhatItHits: src/physics.cpp HeldObjectCollisionListener::contactPointCallback, the mass test before the damage.
 //   ThrowSpinShare: src/hand.cpp, the throw on letting go (inheritTangentialVelocity), and angularVelocityMultiplier and
 //   tangentialVelocityLimit in include/config.h.
+//   PullVelocity: src/hand.cpp Hand::Update, State::Pulled: the velocity set each frame for pullApplyVelocityTime.
 
 #include <algorithm>
 #include <cmath>
@@ -27,6 +28,17 @@ namespace ngvr::higgs
     inline float PullSeconds(float a_metres, float a_a, float a_b, float a_c)
     {
         return a_a + a_b * std::exp(-a_c * a_metres);
+    }
+
+    // The velocity that flies a pulled thing from a_from to a_to in a_seconds, with a_gravity pulling it down the third axis: across, the
+    // distance over the time; up, the climb over the time and what gravity takes back over it, half of g t. HIGGS sets it each frame for
+    // its pullApplyVelocityTime (0.2 s) after the pull, with what's left of the pull's time, and the thing flies on its own after.
+    inline void PullVelocity(const float a_from[3], const float a_to[3], float a_seconds, float a_gravity, float a_out[3])
+    {
+        const float t = std::max(a_seconds, 1e-3f);
+        a_out[0] = (a_to[0] - a_from[0]) / t;
+        a_out[1] = (a_to[1] - a_from[1]) / t;
+        a_out[2] = 0.5f * a_gravity * t + (a_to[2] - a_from[2]) / t;
     }
 
     // How much slower a_kg held makes you, in percent of your speed: a_perKg * a_kg^a_exponent, up to a_most. HIGGS's own are 0.675, 1 and

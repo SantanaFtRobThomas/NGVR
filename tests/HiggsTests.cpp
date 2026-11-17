@@ -26,6 +26,19 @@ int main()
             last = t;
         }
     }
+    {   // HIGGS's pull velocity: flown under gravity for the time, it's where it was sent.
+        const float from[3]{ 1, 2, 3 }, to[3]{ 4, -2, 2 };
+        for (const float t : { 0.3f, 0.5f, 0.716f }) {
+            float v[3];
+            PullVelocity(from, to, t, 9.81f, v);
+            CHECK(Near(from[0] + v[0] * t, to[0]));
+            CHECK(Near(from[1] + v[1] * t, to[1]));
+            CHECK(Near(from[2] + v[2] * t - 0.5f * 9.81f * t * t, to[2]));
+        }
+        float v[3];
+        PullVelocity(from, from, 0.5f, 9.81f, v);   // to itself: straight up and back down
+        CHECK(Near(v[0], 0) && Near(v[1], 0) && Near(v[2], 2.4525f));
+    }
     {   // HIGGS's slowing: 0.675 % a kg, up to 75 %; nothing for nothing held.
         CHECK(Near(HeavySlowPercent(10, 0.675f, 1, 75), 6.75f));
         CHECK(Near(HeavySlowPercent(100, 0.675f, 1, 75), 67.5f));

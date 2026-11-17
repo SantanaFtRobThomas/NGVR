@@ -411,6 +411,22 @@ namespace ngvr::grab
             bool Any() const { return body != kNoBody; }
         };
 
+        // iPullMode 3: what a flick sent flying at a hand, on its own, as Alyx's gravity gloves do. HIGGS's pull is the idea (its
+        // State::Pulled, widePullGrabRadius and triggerPressedLeewayTime in src/hand.cpp, GPL-3.0): given the velocity that brings it to the
+        // palm, then flying under gravity, the grip or no, and a press with a hand near it catches it.
+        struct Launched
+        {
+            RE::ObjectRefHandle ref;
+            std::uint32_t       body = kNoBody;
+            std::uint32_t       form = 0;
+            float               at = 0;           // when it was flicked
+            float               seconds = 0;      // its flight to the palm
+            m::Vec3             target{};         // where it's aimed, in Havok's metres
+            float               closest = 1e9f;   // the nearest it's come to the flicking hand's palm, units, and when after the flick
+            float               closestAt = 0;
+            bool Any() const { return body != kNoBody; }
+        };
+
         // A thing just let go keeps out of the player's way for a moment, so that it doesn't start inside the hand and get batted away.
         struct Leaving
         {
@@ -425,6 +441,8 @@ namespace ngvr::grab
         RE::hkRefPtr<RE::hknpBSWorld> g_world;   // held by reference, so its bodies can still be seen to after the player's left it
         Held                   g_held[2];
         Locked                 g_locked[2];
+        Launched               g_launched[2];   // by the hand that flicked
+        float                  g_pressAt[2]{ -1e9f, -1e9f };   // when each grip was last pressed, for fPullCatchLeewaySeconds
         std::vector<Leaving>   g_leaving;
         // [Grab] bKeepUpWithPlayer: the player's own movement, in units (bCarryContents logs it). More than this in a frame is a jump (a door, setpos).
         PlayerMotion           g_player;
@@ -799,6 +817,7 @@ namespace ngvr::grab
             }
             for (auto& held : g_held) held = {};
             for (auto& lock : g_locked) lock = {};
+            for (auto& launched : g_launched) launched = {};
             g_leaving.clear();
             g_player = {};
             g_landing.clear();
@@ -1099,7 +1118,7 @@ namespace ngvr::grab
             if (s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(a_side, s.grabHapticSeconds, PickUpStrength(MassOf(MotionOf(a_world, *BodyOf(a_world, held.body)))));
         }
 
-        void Take(RE::hknpBSWorld* a_world, int a_side, const Candidate& a_what, const Xform& a_hand, std::uint32_t a_group, bool a_arc = false)
+        void Take(RE::hknpBSWorld* a_world, int a_side, const Candidate& a_what, const Xform& a_hand, std::uint32_t a_group, bool a_arc = false, float a_inSeconds = 0)
         {
             const auto& s = GetSettings();
             auto& held = g_held[a_side];
@@ -1150,9 +1169,11 @@ namespace ngvr::grab
                 held.palmAt = { s.grabPalm * kHavokPerUnit, 0, 0 };
                 held.inHand = ArrivingAt(held.inHand, inside, held.palmAt);
                 // How far it comes, in Havok's metres; with [Grab] bPullTimeByDistance, HIGGS's time for that, and the top speed that flies it
-                // in that time (along the arc, its length over the time).
+                // in that time (along the arc, its length over the time). A caught thing (iPullMode 3) comes in a_inSeconds.
                 const float span = m::Length(m::Sub(HeldAt(InHavok(a_hand), held.inHand).t, thing.t));
-                const float timed = s.grabPullTimeByDistance ? std::max(higgs::PullSeconds(span, s.grabPullTimeA, s.grabPullTimeB, s.grabPullTimeC), 0.05f) : 0.0f;
+                const float timed = a_inSeconds > 0              ? a_inSeconds
+                                  : s.grabPullTimeByDistance ? std::max(higgs::PullSeconds(span, s.grabPullTimeA, s.grabPullTimeB, s.grabPullTimeC), 0.05f)
+                                                             : 0.0f;
                 held.pullSpeed = s.grabPullMostSpeed * kHavokPerUnit;
                 if (a_arc) {
                     held.arc = true;
@@ -1166,7 +1187,7 @@ namespace ngvr::grab
                 }
                 held.pullSeconds = held.arc ? held.arcSeconds : span / std::max(held.pullSpeed, 1e-3f);
                 if (s.grabLog) REX::INFO("grab: hand {} pulls body {} from {:.0f} units, to take {:.2f} s at up to {:.0f} a second{}", a_side, held.body, span / kHavokPerUnit, held.pullSeconds,
-                    held.pullSpeed / kHavokPerUnit, timed > 0 ? " (bPullTimeByDistance)" : "");
+                    held.pullSpeed / kHavokPerUnit, a_inSeconds > 0 ? " (caught, fPullCatchSeconds)" : timed > 0 ? " (bPullTimeByDistance)" : "");
                 // Its long side, from its base form's bounds turned as its model is in the world, then into the body's own axes.
                 held.inside = inside;
                 auto* const base = a_what.ref->GetObjectReference();
@@ -1389,6 +1410,119 @@ namespace ngvr::grab
                 l.at = CentreOf(motion);
                 ++it;
             }
+        }
+
+        // iPullMode 3. Havok's gravity, its metres a second squared (Throw.cpp's thr4 flight fits 9.3 to 10).
+        constexpr float kHavokGravity = 9.81f * m::kUnitsPerMetre * kHavokPerUnit;
+
+        bool IsLaunched(std::uint32_t a_body)
+        {
+            return a_body != kNoBody && (g_launched[0].body == a_body || g_launched[1].body == a_body);
+        }
+
+        // Within fPullAimSeconds of the flick it's given the velocity that brings it to its target in what's left of its flight
+        // (HiggsLogic.h PullVelocity), with no spin. After that it flies on its own.
+        void Aim(RE::hknpBSWorld* a_world, const Launched& a_l, float a_now)
+        {
+            const auto& s = GetSettings();
+            const float flown = a_now - a_l.at;
+            if (flown > s.grabPullAimSeconds) return;
+            const m::Vec3 centre = CentreOf(MotionOf(a_world, *BodyOf(a_world, a_l.body)));
+            const float from[3]{ centre.x, centre.y, centre.z }, to[3]{ a_l.target.x, a_l.target.y, a_l.target.z };
+            float v[3];
+            higgs::PullVelocity(from, to, std::max(a_l.seconds - flown, 0.05f), kHavokGravity, v);
+            a_world->ActivateBody(IdOf(a_l.body));
+            a_world->SetBodyVelocity(IdOf(a_l.body), ToHk(m::Vec3{ v[0], v[1], v[2] }), ToHk(m::Vec3{}));
+        }
+
+        // The flick sends it: woken, kept out of the player's way for its flight and the catch after (g_leaving gives its filter back, or a
+        // catch takes it from there), and aimed at a_palm (units). Its flight takes HIGGS's time for the distance.
+        void Launch(RE::hknpBSWorld* a_world, int a_side, RE::TESObjectREFR* a_ref, std::uint32_t a_body, const m::Vec3& a_palm, std::uint32_t a_group, float a_now)
+        {
+            const auto& s = GetSettings();
+            RE::bhkNPCollisionObject* collision = nullptr;
+            if (!a_ref || BodyIdOf(a_world, a_ref, &collision) != a_body || !collision) return;
+            if (IsAsleep(PresetOf(MotionOf(a_world, *BodyOf(a_world, a_body))))) collision->SetMotionType(Preset::kDynamic);
+            std::uint32_t filter = BodyOf(a_world, a_body)->m_collisionFilterInfo;
+            for (auto it = g_leaving.begin(); it != g_leaving.end(); ++it) {
+                if (it->body == a_body) { filter = it->filter; g_leaving.erase(it); break; }
+            }
+            for (auto& other : g_launched) if (other.body == a_body) other = {};
+            const auto& body = *BodyOf(a_world, a_body);
+            const m::Vec3 centre = CentreOf(MotionOf(a_world, body));
+            auto& l = g_launched[a_side];
+            l = {};
+            l.ref = a_ref->GetHandle();
+            l.body = a_body;
+            l.form = a_ref->GetFormID();
+            l.at = a_now;
+            l.target = m::Scale(m::Add(a_palm, m::Vec3{ 0, 0, s.grabPullAimAbove }), kHavokPerUnit);
+            const float span = m::Length(m::Sub(l.target, centre));
+            l.seconds = std::max(higgs::PullSeconds(span, s.grabPullTimeA, s.grabPullTimeB, s.grabPullTimeC), 0.1f);
+            const std::uint32_t ours = InGroup(filter, a_group);
+            a_world->SetBodyCollisionFilterInfo(IdOf(a_body), ours);
+            g_leaving.push_back({ a_body, body.m_shape, filter, ours, a_now + l.seconds + s.grabPullCatchAfter });
+            Aim(a_world, l, a_now);
+            REX::INFO("grab: hand {} sent {:08X} flying from {:.0f} units, to reach the palm in {:.2f} s (iPullMode 3)", a_side, l.form, span / kHavokPerUnit, l.seconds);
+            if (s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(a_side, s.grabHapticSeconds * 0.5f, s.grabHapticStrength * 0.5f);
+        }
+
+        // Each frame: the flicked things aimed, followed, and left alone once they're gone or fPullCatchAfterSeconds past their flight.
+        void StepLaunched(RE::hknpBSWorld* a_world, float a_now)
+        {
+            const auto& s = GetSettings();
+            for (int side = 0; side < 2; ++side) {
+                auto& l = g_launched[side];
+                if (!l.Any()) continue;
+                const auto ref = l.ref.get();
+                if (!ref || ref->IsDeleted() || ref->IsDisabled() || BodyIdOf(a_world, ref.get()) != l.body) {
+                    REX::INFO("grab: hand {}'s flicked {:08X} is gone", side, l.form);
+                    l = {};
+                    continue;
+                }
+                Xform hand;
+                const bool tracked = hands::WorldHand(side, hand);
+                const m::Vec3 palm = tracked ? hands::Apply(hand, { s.grabPalm, 0, 0 }) : m::Vec3{};
+                if (tracked && a_now - l.at <= s.grabPullAimTrack) l.target = m::Scale(m::Add(palm, m::Vec3{ 0, 0, s.grabPullAimAbove }), kHavokPerUnit);
+                Aim(a_world, l, a_now);
+                const auto& body = *BodyOf(a_world, l.body);
+                const auto* const motion = MotionOf(a_world, body);
+                if (tracked) {
+                    const float gap = Gap(m::Scale(palm, kHavokPerUnit), CentreOf(motion), FromHalf(body.m_radiusOfComCenteredBoundingSphere.m_value)) / kHavokPerUnit;
+                    if (gap < l.closest) { l.closest = gap; l.closestAt = a_now - l.at; }
+                    if (s.grabLog) {
+                        const m::Vec3 c = m::Scale(CentreOf(motion), 1.0f / kHavokPerUnit);
+                        REX::INFO("grab: hand {}'s flicked body {} {:.2f} s out: at ({:.1f} {:.1f} {:.1f}), {:.1f} units from the palm at ({:.1f} {:.1f} {:.1f}), going {:.0f} a second", side, l.body,
+                            a_now - l.at, c.x, c.y, c.z, gap, palm.x, palm.y, palm.z, m::Length(VelocityOf(motion)) / kHavokPerUnit);
+                    }
+                }
+                if (a_now - l.at > l.seconds + s.grabPullCatchAfter) {
+                    REX::INFO("grab: hand {}'s flicked {:08X} wasn't caught: it came within {:.1f} units of the palm {:.2f} s after the flick, of a {:.2f} s flight", side, l.form, l.closest,
+                        l.closestAt, l.seconds);
+                    l = {};
+                }
+            }
+        }
+
+        // A flicked thing within fPullCatchUnits of a_palm (units), the nearest; a_from says which hand flicked it.
+        Candidate Catchable(RE::hknpBSWorld* a_world, const m::Vec3& a_palm, int& a_from)
+        {
+            const auto& s = GetSettings();
+            Candidate best;
+            a_from = -1;
+            const m::Vec3 palm = m::Scale(a_palm, kHavokPerUnit);
+            for (int i = 0; i < 2; ++i) {
+                const auto& l = g_launched[i];
+                if (!l.Any()) continue;
+                const auto ref = l.ref.get();
+                if (!ref) continue;
+                const auto& body = *BodyOf(a_world, l.body);
+                const float gap = Gap(palm, CentreOf(MotionOf(a_world, body)), FromHalf(body.m_radiusOfComCenteredBoundingSphere.m_value)) / kHavokPerUnit;
+                if (gap > s.grabPullCatch || gap >= best.gap) continue;
+                best = { ref.get(), l.body, gap, true };
+                a_from = i;
+            }
+            return best;
         }
 
         void Let(RE::hknpBSWorld* a_world, int a_side, bool a_throw, float a_now)
@@ -1873,6 +2007,7 @@ namespace ngvr::grab
 
         const std::uint32_t group = me->GetCollisionFilter().GetSystemGroup() << 16;
         const Frame frame = GetLatestFrame();
+        StepLaunched(world, now);
         for (int side = 0; side < 2; ++side) {
             auto& held = g_held[side];
             const bool pressedDown = (frame.hand[side].buttons & kGrip) != 0 && !throwing::OwnsGrip(side);   // [Throw]'s grip isn't a grab
@@ -1997,6 +2132,27 @@ namespace ngvr::grab
             const auto& handPose = frame.hand[side].pose.pos;
             const m::Vec3 handAt{ handPose[0], handPose[1], handPose[2] };   // in tracking space, for the flick: the stick's movement isn't in it
             g_handTrack[side].Push(now, handAt);
+            if (down && !was) g_pressAt[side] = now;
+            // iPullMode 3: a press, or one up to fPullCatchLeewaySeconds before, with a flicked thing within fPullCatchUnits of the palm
+            // catches it, pulled the rest of the way into the hand; with bPullCatchHeld, so does the flicking hand's grip held from the flick.
+            if (s.grabPullMode == 3 && down) {
+                int from = -1;
+                const Candidate caught = Catchable(world, palm, from);
+                if (caught.ref) {
+                    const bool fresh = now - g_pressAt[side] <= s.grabPullCatchLeeway;
+                    const bool fromFlick = s.grabPullCatchHeld && from == side && g_pressAt[side] <= g_launched[from].at;
+                    if (fresh || fromFlick) {
+                        REX::INFO("grab: hand {} caught {:08X}, {:.1f} units from the palm, {:.2f} s after hand {}'s flick, {:.2f} s after the press{}", side, g_launched[from].form, caught.gap,
+                            now - g_launched[from].at, from, now - g_pressAt[side], fresh ? "" : " (bPullCatchHeld)");
+                        g_launched[from] = {};
+                        g_locked[side] = {};
+                        Take(world, side, caught, hand, group, false, s.grabPullCatchSeconds);
+                        g_owns[side] = held.Any();
+                        Unmark(side);
+                        continue;
+                    }
+                }
+            }
             if (auto& pending = g_locked[side]; pending.Any()) {
                 const auto ref = pending.ref.get();
                 const bool there = ref && !ref->IsDeleted() && !ref->IsDisabled() && BodyIdOf(world, ref.get()) == pending.body;
@@ -2012,6 +2168,13 @@ namespace ngvr::grab
                     break;
                 case FlickStep::kPull: {
                     REX::INFO("grab: hand {} flicked toward the head at {:.2f} m/s", side, toward);
+                    if (s.grabPullMode == 3) {
+                        Launch(world, side, ref.get(), pending.body, palm, group, now);
+                        pending = {};
+                        g_owns[side] = true;
+                        Unmark(side);
+                        break;
+                    }
                     const Candidate what{ ref.get(), pending.body, pending.gap, true };
                     pending = {};
                     Take(world, side, what, hand, group, true);
@@ -2029,6 +2192,23 @@ namespace ngvr::grab
             if (down && !was) {
                 // Looked at afresh on the press, whatever the last look said, since that may be a few frames old.
                 const Candidate what = LookFor(world, side, palm, hand, true);
+                // iPullMode 3: a press while this hand's flicked thing is still on its way, or on any flicked thing on its way, isn't a new
+                // lock: it catches the thing if it comes within fPullCatchUnits in fPullCatchLeewaySeconds. Once its flight's time is up,
+                // a press locks as ever.
+                if (s.grabPullMode == 3) {
+                    const auto flying = [&](const Launched& a_l) { return a_l.Any() && now - a_l.at <= a_l.seconds; };
+                    const Launched* const on = flying(g_launched[side])                                                 ? &g_launched[side]
+                                             : what.ref && flying(g_launched[0]) && g_launched[0].body == what.body ? &g_launched[0]
+                                             : what.ref && flying(g_launched[1]) && g_launched[1].body == what.body ? &g_launched[1]
+                                                                                                                   : nullptr;
+                    if (on) {
+                        REX::INFO("grab: hand {} pressed while the flicked {:08X} is on its way, {:.2f} s of {:.2f}: it's caught if it comes within fPullCatchUnits in fPullCatchLeewaySeconds", side,
+                            on->form, now - on->at, on->seconds);
+                        g_owns[side] = true;
+                        Unmark(side);
+                        continue;
+                    }
+                }
                 // [Grab] bBodies: a dead body's part in reach, unless something loose is nearer.
                 if (s.grabBodies) {
                     const Candidate limb = NearestLimb(world, palm, true);
@@ -2038,7 +2218,7 @@ namespace ngvr::grab
                         continue;
                     }
                 }
-                if (what.ref && what.pulled && s.grabPullMode == 2) {
+                if (what.ref && what.pulled && s.grabPullMode >= 2) {
                     // Locked: the dot stays on it, and a flick pulls it.
                     auto& pending = g_locked[side];
                     pending = {};
@@ -2063,7 +2243,12 @@ namespace ngvr::grab
             // While it's up, whether a press would pick something up, so that the game doesn't see that press at all.
             if (++g_scan[side] >= s.grabScanFrames) {
                 g_scan[side] = 0;
-                const Candidate what = LookFor(world, side, palm, hand, false);
+                Candidate what = LookFor(world, side, palm, hand, false);
+                // iPullMode 3: a flicked thing near enough to catch has the dot.
+                if (s.grabPullMode == 3) {
+                    int from = -1;
+                    if (const Candidate near = Catchable(world, palm, from); near.ref) what = near;
+                }
                 const bool reach = what.ref != nullptr || (s.grabBodies && NearestLimb(world, palm, false).ref);
                 Mark(world, side, what);
                 if (reach && !g_inReach[side] && s.grabHaptics) if (auto* const headset = GetHeadset()) headset->Haptic(side, s.grabHapticSeconds * 0.5f, s.grabHapticStrength * 0.5f);

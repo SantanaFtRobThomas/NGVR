@@ -562,10 +562,18 @@ namespace ngvr
         float       grabPullArrive = 8;           // units from the palm counts as there
         bool        grabPullTimeByDistance = false;   // HIGGS's pull time from the distance (HiggsLogic.h PullSeconds), not a top speed
         float       grabPullTimeA = 0.715619f, grabPullTimeB = -0.415619f, grabPullTimeC = 0.656256f;   // its A + B e^(-C metres)
-        int         grabPullMode = 1;             // 1: the pointed thing comes at the press; 2: the press locks it and a flick toward you pulls it
+        int         grabPullMode = 1;             // 1: the pointed thing comes at the press; 2: the press locks it and a flick toward you pulls it; 3: the flick sends it flying, a press near it catches it
         float       grabFlickSpeed = 1.2f;        // metres a second toward the head, for mode 2
         float       grabFlickSeconds = 0.1f;      // over this long
         float       grabPullArc = 0.25f;          // mode 2's arc: its height as a share of the distance; 0 is the straight line
+        float       grabPullCatch = 63;           // fPullCatchUnits: mode 3, a press with the palm this near a flicked thing catches it
+        float       grabPullCatchLeeway = 0.3f;   // fPullCatchLeewaySeconds: or a press this long before it got there
+        float       grabPullCatchAfter = 1;       // fPullCatchAfterSeconds: it's left alone this long after it would have reached the hand
+        float       grabPullAimSeconds = 0.2f;    // fPullAimSeconds: mode 3's velocity set each frame for this long after the flick
+        float       grabPullAimTrack = 0.1f;      // fPullAimTrackSeconds: aimed at the palm as it moves for this long
+        float       grabPullAimAbove = 0.7f;      // fPullAimAboveUnits: this far above the palm
+        bool        grabPullCatchHeld = false;    // bPullCatchHeld: the flicking hand's grip held from the flick catches it
+        float       grabPullCatchSeconds = 0.1f;  // fPullCatchSeconds: a caught thing comes the rest of the way into the hand in this long
         bool        grabPullLetKeeps = true;      // bPullLetKeepsSpeed: let go on its way, a pulled thing keeps its speed
         bool        grabPullPresents = false;     // a long thing pulled turns on the way to lie along the hand's grip line
         float       grabPresentRatio = 2.0f;      // long: its longest side this many times the next
