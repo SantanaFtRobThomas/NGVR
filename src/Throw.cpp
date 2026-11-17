@@ -228,6 +228,14 @@ namespace ngvr::throwing
                     if (auto* const found = FirstShape(child.get(), a_depth + 1)) return found;
             return nullptr;
         }
+        // Every shape under a_object, depth first, as FirstShape finds the first.
+        void Shapes(RE::NiAVObject* a_object, std::vector<RE::BSTriShape*>& a_out, int a_depth = 0)
+        {
+            if (!a_object || a_depth > 8) return;
+            if (auto* const shape = a_object->IsTriShape(); shape && !shape->skinInstance) { a_out.push_back(shape); return; }
+            if (auto* const node = a_object->IsNode())
+                for (auto& child : node->children) Shapes(child.get(), a_out, a_depth + 1);
+        }
         hands::Xform ChainTo(const RE::NiAVObject* a_node, const RE::NiAVObject* a_stop)
         {
             hands::Xform chain;
@@ -349,19 +357,35 @@ namespace ngvr::throwing
             PinBox box;
             if (!bone || !g_held || !PinBoxFor(path, box)) return false;
             if (s.throwLog) REX::INFO("throw: sPinParts: taking the pin off 'meshes\\{}'", path);
-            auto* const original = FirstShape(g_held.get());
+            // The first of its shapes with some of its parts in the box and some not: the MIRV's (DLC04\Weapons\RaiderGrenades\
+            // MIRVGrenadeFrag.nif) first ten are its bomblets, the frag grenade's body with its ring the eleventh (the user, 2026-11-17:
+            // "the mirv frag has a pin, but it falls back to the wedding ring").
+            std::vector<RE::BSTriShape*> shapes;
+            Shapes(g_held.get(), shapes);
+            RE::BSTriShape* original = nullptr;
             Mesh mesh;
-            if (!original || !ReadMesh(original, mesh)) {
-                REX::WARN("throw: [Throw] sPinParts: no shape to read in 'meshes\\{}'", path);
+            std::vector<char> tris;
+            std::ptrdiff_t taken = 0;
+            int read = 0;
+            for (auto* const candidate : shapes) {
+                Mesh m;
+                if (!ReadMesh(candidate, m)) continue;
+                ++read;
+                auto in = shape::PartsInBox(m.points, m.indices, box.lo, box.hi);
+                const auto n = std::ranges::count(in, 1);
+                if (n == 0 || n == static_cast<std::ptrdiff_t>(in.size())) continue;
+                original = candidate;
+                mesh = std::move(m);
+                tris = std::move(in);
+                taken = n;
+                break;
+            }
+            if (!original) {
+                REX::WARN("throw: [Throw] sPinParts: none of the {} shapes of 'meshes\\{}' ({} read) has parts in its box and parts out", shapes.size(), path, read);
                 return false;
             }
-            if (s.throwLog) REX::INFO("throw: sPinParts: read {} vertices, {} triangles", mesh.points.size(), mesh.indices.size() / 3);
-            const auto tris = shape::PartsInBox(mesh.points, mesh.indices, box.lo, box.hi);
-            const auto taken = std::ranges::count(tris, 1);
-            if (taken == 0 || taken == static_cast<std::ptrdiff_t>(tris.size())) {
-                REX::WARN("throw: [Throw] sPinParts: {} of {} triangles of 'meshes\\{}' in its box, none to take apart", taken, tris.size(), path);
-                return false;
-            }
+            if (s.throwLog) REX::INFO("throw: sPinParts: '{}', {} of its {} shapes, read {} vertices, {} triangles", original->name.c_str(),
+                std::ranges::find(shapes, original) - shapes.begin() + 1, shapes.size(), mesh.points.size(), mesh.indices.size() / 3);
             if (s.throwLog) REX::INFO("throw: sPinParts: {} triangles in the box; making the pin's shape", taken);
             auto* const pin = ShapeOf(original, mesh, tris, 1);
             if (s.throwLog) REX::INFO("throw: sPinParts: the pin's shape {}; making the rest", pin != nullptr);

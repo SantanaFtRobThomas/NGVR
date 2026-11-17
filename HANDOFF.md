@@ -5145,6 +5145,20 @@ By hand, with fake controllers (the right hand behind the back and its grip, the
 
 Not checked: a mine (thrown as a grenade is, inferred, `thr1` launched one from the hand); a left-handed player; whether a relaxed arm at the side reaches `sBack` (8 cm behind the eyes) so the grip summons instead of bashing; the throw with the headset on, where a real swing is faster than the harness's.
 
+**The MIRV's own pin (`[Throw] sPinParts`, 2026-11-18).** The user's play test of 2026-11-17 (item 16): "the mirv frag has a pin, but
+it falls back to the wedding ring". Nuka-World's MIRV (`DLC04_FragGrenadeMIRV`, 06033905; `DLC04\Weapons\RaiderGrenades\
+MIRVGrenadeFrag.nif`) is the frag grenade's body (`MIRVGrenadeFrag:0`, the same 862 vertices and 44 parts as `GrenadeFrag:0`, the same
+ring and pin in the frag's box) with nine bomblet shapes ahead of it. `ShowOwnPin` read only the first shape, a bomblet. It now takes
+the first of the model's shapes with parts both in the box and out of it. The MIRV is in the user INI's `sPinParts` with the frag's box.
+
+| Run | What happened | |
+|---|---|---|
+| `mrv1` | The MIRV summoned, the off hand on its pin, `sPinParts` with the MIRV's entry | "'MIRVGrenadeFrag:0', 10 of its 10 shapes", 234 triangles in the box onto the left hand, the sound | measured |
+| `mrv0` | The same, `sPinParts` the frag's alone (the user's INI) | "sPinModel 'meshes\Props\WeddingRing.nif' in the left hand": the user's report | measured |
+
+In the harness the fake hand jumps 13 cm in a frame, so the pull fires with the hand already away and the pin hangs 13 units off its
+bone, where it was on the grenade. A real hand moves through the pull distance first.
+
 ### What you activate
 
 The game's pick isn't in the input code. `AutoAim_PickRef` is a job on the job list (`.data` 0x142f30d30 is { function 2227564, its name }). It reaches 2233116, which at +0x12d calls
