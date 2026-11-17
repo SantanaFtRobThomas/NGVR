@@ -155,6 +155,8 @@ namespace ngvr::hands
 
     // [Reload] bLearnBreeches: a weapon's sBreech in NGVR-Weapons.ini, by plugin|id, as text (ReloadLogic.h's ParseBreech reads it). Any thread.
     bool SavedBreech(const std::string& a_key, std::string& a_text);
+    // A setting in a weapon's section of NGVR-Weapons.ini kept as written (magpose's: sSwungHold, sThrowHold), by name, case aside. Any thread.
+    bool SavedWeaponValue(const std::string& a_key, std::string_view a_name, std::string& a_value);
 
     // Keeps a learned sBreech for a weapon and writes NGVR-Weapons.ini with it. Render thread, as the adjust mode saves.
     void SaveBreech(const std::string& a_key, const std::string& a_name, const std::string& a_text);

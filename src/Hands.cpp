@@ -174,6 +174,10 @@ namespace ngvr::hands
         Xform g_animWeapon, g_weaponWrote;
         KeptHold g_keptHold;                    // [Hands] fGunHoldMostUnits: the last near hold
         float    g_holdLive = 0, g_holdUsed = 0; // [Debug] iTraceAfterPause: how far the animation's hold and the one used are from the hand
+        // [Hands] bSwungHolds: what's swung in the hand now, held where its sSwungHold says (on the hand bone, as the animation's hold is).
+        Xform    g_swungSaved;
+        Xform    g_animLive;                     // the animation's own hold of the weapon node, as it last wrote it (not NearHold's)
+        bool     g_swungSavedOn = false;
         bool  g_wroteWeapon = false;
         bool  g_holdForShot = false;   // [Reload] bHammerHoldStill: the hold kept for a shot, or going back over from it to the animation's
         bool  g_wroteForShot = false;  // the weapon's node was last written for that, not for the left hand or a ride
@@ -220,6 +224,7 @@ namespace ngvr::hands
         std::map<std::string, Grip> g_savedRounds;      // and a round's, for a gun loaded a round at a time
         std::map<std::string, std::string> g_savedNames;
         std::map<std::string, std::vector<std::string>> g_savedOther;   // the file's settings SaveGrips doesn't make, such as magpose's, as written
+        std::mutex g_otherMutex;   // g_savedOther's writes, and its reads off the render thread (SavedWeaponValue from Throw's update)
         std::mutex g_breechMutex;                       // the reload's thread reads g_savedBreeches
         std::map<std::string, std::string> g_savedBreeches;   // [Reload] bLearnBreeches: an opening breech learned from the game's reload, as text
 
@@ -255,7 +260,7 @@ namespace ngvr::hands
             take(".sgrip", g_savedGrips);
             take(".smagazine", g_savedMagazines);
             take(".sround", g_savedRounds);
-            g_savedOther = KeptGripFileLines(text);
+            { std::scoped_lock l(g_otherMutex); g_savedOther = KeptGripFileLines(text); }
             {
                 std::scoped_lock l(g_breechMutex);
                 for (const auto& [key, value] : values.entries)
@@ -312,7 +317,7 @@ namespace ngvr::hands
             const std::string key = ShownHoldKey(a_held.set, a_side, a_round, a_held.mod);
             const std::string text = GripText(StoredHold(a_held.set, a_side));
             if (key == "sMagazine" || key == "sRound") (a_round ? g_savedRounds : g_savedMagazines)[a_weapon] = StoredHold(a_held.set, a_side);
-            else SetKeptLine(g_savedOther[a_weapon], key, text, true);
+            else { std::scoped_lock l(g_otherMutex); SetKeptLine(g_savedOther[a_weapon], key, text, true); }
             return key + "=" + text;
         }
 
@@ -1395,6 +1400,7 @@ namespace ngvr::hands
                 if (keep) g_holdForShot = true;
                 else if (g_keptHold.over >= 1 || (s.gunHoldMost > 0 && m::Length(now.t) > s.gunHoldMost)) g_holdForShot = false;   // over, or a far hold's
                 g_holdLive = m::Length(now.t);
+                g_animLive = now;
                 g_holdUsed = m::Length(g_animWeapon.t);
             }
         }
@@ -1518,10 +1524,53 @@ namespace ngvr::hands
                         side == 1 ? "right" : "left", ShownHoldKey(kind->set, side, isRound, kind->mod), shown.from == HoldFrom::kLeftMirrored ? ", mirrored" : "");
                 }
             }
+            // [Hands] bSwungHolds: something swung with a saved hold in the hand (magpose writes sSwungHold): x,y,z units on the hand bone,
+            // then pitch,yaw,roll degrees, the weapon node's frame as the animation's hold has it.
+            g_swungSavedOn = false;
+            if (held && !muzzle && s.swungHolds) {
+                std::string text;
+                float f[6]{};
+                if (SavedWeaponValue(s_heldKey, "sSwungHold", text) && std::sscanf(text.c_str(), "%f,%f,%f,%f,%f,%f", &f[0], &f[1], &f[2], &f[3], &f[4], &f[5]) == 6) {
+                    g_swungSaved.t = { f[0], f[1], f[2] };
+                    g_swungSaved.r = FromEulerDegrees(f[3], f[4], f[5]);
+                    g_swungSavedOn = true;
+                    REX::INFO("hands: {} has a saved hold in the hand: {}, {:.1f} units from it ([Hands] bSwungHolds, sSwungHold)", s_heldKey, text, m::Length(g_swungSaved.t));
+                }
+            }
             std::scoped_lock l(g_gripMutex);
             g_heldGrip = grip;
             g_heldMagazine = magazine;
             g_heldRound = round;
+        }
+        // [Hands] bSwungHolds: the saved hold goes in while the animation has the weapon in the hand, not the open Pip-Boy's 224 units off
+        // ([Physics] fWeaponLineMostUnits). The drawn node, the left hand's copy of it and the weapon's line all take it from here.
+        const bool swungSaved = g_swungSavedOn && held && !muzzle && bones.weapon >= 0 && (s.weaponLineMost <= 0 || g_holdLive <= s.weaponLineMost);
+        if (static bool s_swungSaid = false; swungSaved != s_swungSaid) {
+            s_swungSaid = swungSaved;
+            if (g_swungSavedOn) REX::INFO("hands: the saved hold in the hand {} (the animation's {:.1f} units from it)", swungSaved ? "in" : "out", g_holdLive);
+        }
+        // The animation's own hold of something swung, as sSwungHold would have it, where magpose starts: logged when it has stayed within
+        // half a unit for a second, and again if it settles somewhere else (a draw that pauses on the way), so the last line is the hold.
+        if (held && !muzzle && bones.weapon >= 0 && !s_heldKey.empty() && (s.weaponLineMost <= 0 || g_holdLive <= s.weaponLineMost)) {
+            static std::map<std::string, m::Vec3> s_animSaid;
+            static m::Vec3 s_animAt{};
+            static std::string s_animKey;
+            static auto s_animSince = std::chrono::steady_clock::now();
+            const auto nowAnim = std::chrono::steady_clock::now();
+            // A new weapon's model comes before its animation: the last weapon's hold stays a moment, and mustn't be taken for this one's.
+            if (m::Length(m::Sub(g_animLive.t, s_animAt)) > 0.5f || s_animKey != s_heldKey) { s_animAt = g_animLive.t; s_animSince = nowAnim; s_animKey = s_heldKey; }
+            const auto said = s_animSaid.find(s_heldKey);
+            if (nowAnim - s_animSince >= std::chrono::seconds(1) && (said == s_animSaid.end() || m::Length(m::Sub(said->second, g_animLive.t)) > 0.5f)) {
+                s_animSaid[s_heldKey] = g_animLive.t;
+                float p, y, r;
+                ToEulerDegrees(g_animLive.r, p, y, r);
+                // NearHold's copy ([Hands] fGunHoldMostUnits) can keep the last weapon's near hold for one held farther out: said, as the
+                // left-handed path and the shot hold use it.
+                const float kept = m::Length(m::Sub(g_animWeapon.t, g_animLive.t));
+                REX::INFO("hands: {} '{}': the animation holds it at {:.3f},{:.3f},{:.3f},{:.3f},{:.3f},{:.3f} on the hand, scale {:.3f} (as [Hands] sSwungHold would){}",
+                    s_heldKey, s_heldName, g_animLive.t.x, g_animLive.t.y, g_animLive.t.z, p, y, r, g_animLive.s,
+                    kept > 0.5f ? std::format("; NGVR's kept hold is {:.1f} units from it, at ({:.2f} {:.2f} {:.2f}) ([Hands] fGunHoldMostUnits)", kept, g_animWeapon.t.x, g_animWeapon.t.y, g_animWeapon.t.z) : std::string{});
+            }
         }
         Grip heldGrip;
         { std::scoped_lock l(g_gripMutex); heldGrip = g_heldGrip; }
@@ -2084,7 +2133,7 @@ namespace ngvr::hands
                 gunHeld = gunAt;
                 gunHandAt = handAt;
                 // A gun's frame is where the gun's drawn; something swung hangs off the hand as the animation has it against the right, mirrored.
-                weaponAt = gun ? gunAt : Compose(handAt, Inverse(MirrorHandOnGun(Inverse(g_animWeapon))));
+                weaponAt = gun ? gunAt : Compose(handAt, Inverse(MirrorHandOnGun(Inverse(swungSaved ? g_swungSaved : g_animWeapon))));
                 haveGunHeld = true;
             }
             // Two hands on the gun: the other swings to where the game's animation holds it, as the hold swings in. The hold is the left hand's;
@@ -2156,7 +2205,8 @@ namespace ngvr::hands
         g_wroteForShot = false;
         // The ride over, the node goes back to the animation's place on the hand, in case the animation doesn't write it every frame:
         // what was written for the ride would otherwise be taken for the animation's from the next frame.
-        static bool s_rodeRightWas = false;
+        static bool s_rodeRightWas = false, s_swungWroteWas = false;
+        bool swungWrote = false;
         if (s_rodeRightWas && !rodeRight && !leftGun && bones.weapon >= 0) PutLocal(tree, bones.weapon, g_animWeapon);
         s_rodeRightWas = rodeRight;
         if ((leftGun && haveGunHeld) || rodeRight) {
@@ -2178,7 +2228,16 @@ namespace ngvr::hands
             g_weaponWrote = g_animWeapon;
             g_wroteWeapon = true;
             g_wroteForShot = true;
+        } else if (swungSaved && !s.leftHanded) {
+            // [Hands] bSwungHolds: the saved hold in the hand in place of the animation's.
+            PutLocal(tree, bones.weapon, g_swungSaved);
+            g_weaponWrote = g_swungSaved;
+            g_wroteWeapon = true;
+            swungWrote = true;
         }
+        // The saved hold over, the node goes back to the animation's, as after the ride above.
+        if (s_swungWroteWas && !swungWrote && !g_wroteWeapon && bones.weapon >= 0) PutLocal(tree, bones.weapon, g_animLive);   // not NearHold's kept copy
+        s_swungWroteWas = swungWrote;
         fp->UpdateDownwardPass(data, 0);
         // Where the weapon's node is drawn, in the world (first-person space plus the player's place, as the wall stop has it), for [Physics]
         // bLog to set beside where its body is put.
@@ -2431,7 +2490,7 @@ namespace ngvr::hands
             static m::Vec3 s_holdAnchor{};
             static auto s_anchorAt = std::chrono::steady_clock::now();
             const auto nowHold = std::chrono::steady_clock::now();
-            swungHold = s.leftHanded ? g_animWeapon : LocalOf(tree, bones.weapon);
+            swungHold = swungSaved ? g_swungSaved : s.leftHanded ? g_animWeapon : LocalOf(tree, bones.weapon);   // [Hands] bSwungHolds
             if (m::Length(m::Sub(swungHold.t, s_holdAnchor)) > 0.5f) { s_holdAnchor = swungHold.t; s_anchorAt = nowHold; }
             s_holdStill = std::chrono::duration<float>(nowHold - s_anchorAt).count();
             const float moved = m::Length(m::Sub(swungHold.t, s_lineHold));
@@ -2630,6 +2689,21 @@ namespace ngvr::hands
     }
     bool LearningByHand() { return g_learningByHand; }
     bool LearnGunHidden() { return g_learnGunHidden; }
+
+    // A setting in a weapon's section of NGVR-Weapons.ini that the file's writer keeps as it was (magpose's), by its name, case aside.
+    bool SavedWeaponValue(const std::string& a_key, std::string_view a_name, std::string& a_value)
+    {
+        std::scoped_lock l(g_otherMutex);
+        const auto lines = g_savedOther.find(a_key);
+        if (lines == g_savedOther.end()) return false;
+        std::string want(a_name);
+        for (auto& c : want) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        for (const auto& line : lines->second) {
+            std::string key, value;
+            if (SplitKeptLine(line, key, value) && key == want) { a_value = value; return true; }
+        }
+        return false;
+    }
 
     bool SavedBreech(const std::string& a_key, std::string& a_text)
     {

@@ -623,6 +623,7 @@ namespace ngvr
         int         grabLogEvery = 30;            // [Grab] iLogEveryFrames: the held thing's line every this many frames
         bool        twoHand = true;               // the left grip near the barrel holds a gun with both hands
         bool        twoHandMelee = false;         // and something swung, by its handle
+        bool        swungHolds = false;           // [Hands] bSwungHolds: something swung held where its sSwungHold in NGVR-Weapons.ini says
         float       twoHandMeleeLeast = 5;        // [Hands] fTwoHandMeleeLeastUnits: the off hand takes hold no nearer the main hand than this
         hands::TwoHandSettings twoHandSettings;   // the distances in units, from the INI's metres
         float       twoHandPalm = 6;              // the palm, ahead of the hand bone, in units
