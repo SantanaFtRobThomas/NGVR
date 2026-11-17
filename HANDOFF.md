@@ -2513,7 +2513,7 @@ A first `bTurnBeams` (the beam turned onto the drawn muzzle's y) was tried in a 
 beam's y 0.4 degrees off the drawn muzzle's already, and `lbt1` still split; the one built later is below. `additem 9983B` rolls a different laser each run; pin one with `cf
 "ObjectReference.AttachModToInventoryItem"` (`batch-517.sh`).
 
-Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.sh` to `batch-570.sh`; the user's F10 lines replayed):
+Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.sh` to `batch-586.sh`; the user's F10 lines replayed):
 - The F10 replays. The "where: again" line had each hand's pose but not the buttons held, and at both F10s of the laser and the
   plasma rifle the user held the left grip: a two-handed hold, which aims the gun from the right hand to the left. The one-handed
   replays aimed elsewhere (`psr2`: 22 degrees left and 22 up of the user's scope). The line now ends with the presses as ` 1:L4`
@@ -2573,9 +2573,13 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
   The earlier "scope inside the scope, left eye only" (23:19:28) fits the first fault, and the 2026-11-15 "gun and hands gone, the
   scope's picture floating where the eyepiece was" (F10 115213, below) the second: both inferred, not reproduced with those guns.
   That report also had the first person's root culled in a pause trace, which neither fault explains.
-- The locker's swing (item 27): not reproduced. The test cell's DEBUG lockers run a key-checking script on `activate`, the right A
-  takes from the loot list, NGVR's left A draws the gun (with a gun out too, `lkr7`), and `openactorcontainer` does nothing on a
-  container (`lkr1` to `lkr6`). A ContainerMenu on the raider from the same spot (`lkr8`) left the view still in every 0.1 s still.
+- The locker's swing (item 27), fixed (926648f, `[Camera] bUnwrittenRootKeepsHeading`, dev, on). `lkr1` to `lkr8` opened the wrong
+  locker; the swing needs locker FE00995F (`prid FE00995F` then `activate player` by console) and the head turning while the menu
+  opens. With a menu open the heading stays and NGVR's root turn has the head's turn in it; on an update where the game hadn't written
+  the root, NGVR read that back as the game's and added the head's turn again (`lkrf`, by `bLogHeadLag`: 12.8, 26.0, 39.2 degrees as the
+  head stood at 25). `lkri` (on) no frame over a degree, `lkrj` (off) 78 frames up to 57.6 (`batch-575`). Head still, no menu, or the
+  turn starting 1 s after the open: none (`lkr9`, `lkrc`, `lkrd`, `lkrg`, `lkrh`). `[Debug] fLogHeadLagAfterSeconds` (8439a1f) starts
+  bLogHeadLag's 1500 frames late, for a test whose motion starts after the load.
 - `testrun.sh` puts the repo's NGVR.ini over the installed one on exit: a bare call in a batch (`batch-510`'s `lkr1`) left the
   user's INI replaced and `wr.sh` refused the next runs. Every call goes through `wr.sh`.
 - The chemistry station's glass (item 24, the user's F10 of 22:50:24, `batch-538`): with `bBorrowRightEye` and the forward stage
@@ -2642,7 +2646,38 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
 - The switchblade's saved grip (old 23, "No" twice): for something swung, `sGrip` seats the hand on the controller and the weapon hangs
   off the hand by the animation's hold, so it moves both and never the hand along the handle (`mgb0`/`mgb5`, `fMeleeGripBack` 0 and
   0.05: hand and knife shift together against the HUD, the knife the same in the fist). A per-weapon offset on the hold is the
-  lever; asked in the list.
+  lever: built as `[Hands] bSwungHolds` (d9d3fd6), below.
+- Power armor camera jitter (item 19): not reproduced (`batch-572`, `batch-576` to `batch-578`, `batch-584`; `paj0` to `paj9`, the
+  armor by `pam.sh`, a tin can 1F90A in its place for the run out of it). The renderer's camera every frame (`bLogHeadLag`) and the
+  game's root (`bLogCamera`), in the armor and out: yaw +-60 at 60 a second, a sideways slide, pitch +-40, still, walking with the head
+  still and turning, and height +-0.1 m (`Hp` y, `paj8`/`paj9`: 6.02 units per 0.1 m both ways at fWorldScale 0.86, the sine's
+  residual 0.126 and 0.122 rms, the fake input's 8 ms steps). The camera followed the head the same in both. The user's log has the
+  game's root off the player by 0 to 1 units mostly, out of the armor 3 to 12 at times, in it 6.8 and 7.9 at times: not the armor's
+  own. The fake head is perfectly smooth, so tracking noise can't show; asked the user for an F10 while it happens.
+- magpose's hold page (the user asked to pose melee weapons and throwables with it; `tools/magpose` stays uncommitted): `holds.py`
+  reads the melee weapons (by weapon type keyword, families by model and default mods) and throwables into its cache, `/hold` poses
+  them. A melee weapon starts at the animation's own hold, which NGVR now logs once still ("the animation holds it at", `swh2`,
+  `batch-583`: 31 of 32 weapons, family members within a thousandth; the 2076 World Series bat E9A43 equipped as fists). Five holds:
+  one-handed (5.28 -2.16 -0.37), fists, gauntlets and the meat hook (5.47 -2.21 -1.67), bats (4.94 -2.22 4.89), boards (4.78 -2.37
+  14.82), two-handed (4.51 -2.63 31.75), all pitch 90.98 yaw -6.04 roll -179.07 but the fists'. `[Hands] bSwungHolds` (d9d3fd6) puts a weapon's
+  `sSwungHold` in while the animation has it in the hand; `[Throw] bSavedHolds` (b4f41c2) takes a throwable's `sThrowHold` before sHoldModels.
+  Both off in the repo, on in the user's INI. Measured in `batch-581`: the knife 90 degrees over, its strike line (-0.84 0.53 -0.11) on
+  against (-0.30 -0.29 0.91) off, the stills blade across and blade up (`swp1`, `swp0`); left-handed the mirrors (`swp3`, `swp2`); from
+  the Pip-Boy, in as it closes (`swp4`); the sledgehammer at 33.0 units (`swp5`). The grenade's root (8.00 -3.50 2.86) on and (3.00
+  -2.50 -0.14) off, the page's numbers (`thw1`, `thw0`, `batch-582`). The page end to end, through a scratch server (`--plugins`,
+  `--work` in a scratch folder; `?family=`, `&hold=`, `&selftest=1` logs what Export would send): its Export as WEAPONSINI gave the
+  same line and root (`swp6`, `thw2`, `batch-585`; `swp7`, `thw3` with the lock, `batch-586`). Headless chromium draws it with
+  `--use-angle=swiftshader --enable-unsafe-swiftshader`.
+- NearHold (`[Hands] fGunHoldMostUnits`, the user's 15) keeps the last near hold while the live one is farther, so a two-handed
+  weapon equipped after a one-handed one keeps the one-handed hold in `g_animWeapon`, 32 units off ("NGVR's kept hold is 32.1 units
+  from it" in `swh2`). The right hand's drawn weapon doesn't use it; the left-handed path and the swung hold's restore did (the
+  restore now takes `g_animLive`). Left-handed two-handed melee without a saved hold is untested.
+- `[VR] bShutdownOnQuit` (b408525, dev, on): a thread started with the headset closes its session once `Main::quitGame` is set, for the -203
+  after the user's quit of 16 November. Shutdown waits on a shared mutex WaitFrame and Submit hold. Fires 16 ms after `qqq` in every
+  run since; the fake headset's Shutdown does nothing, so the -203 is the user's to check (list item 73). An earlier version in Present
+  never fired (`swh1`, `swh2`): once quitting, the game presents no more (inferred).
+- Every melee run logs "what's held is in a box" about a thousand times (`swh2` 1047, and `mpb6`, `sgw1` before this work): not
+  looked into.
 - In the next play log: every melee equip should be followed by "what's in the hand is a line" with a hold under 50 units; count
   "measured again" lines (once per sprint's end is expected, more means the 3-unit threshold is too small); a "waits" with no line
   after it means the still gate never passed, and needs a fallback.
