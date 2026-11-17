@@ -2694,6 +2694,28 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
   joint, and the hand went back to its controller on the put-back (`tfg1`); off, one box curl per finger (`tfg0`). The hold page has the
   magazine page's finger panel for throwables, and its From the throw fits the throw's left fingers per joint. The frag grenade's
   thumb root is 44 degrees off FRIK's path. The live server needs a restart before it shows installed fingers and the switch.
+  The user asked why From the throw's molotov had the thumb inside the bottle. Two causes, measured on magpose's hand against the
+  bottle's radius by height: FRIK's open to closed thumb lies along the bottle at any curl (3.0 units in), where the game's own thumb
+  root is turned 44 degrees off that path and sits 0.8 in, as its palm does. And the throw's hand fits the projectile's model, not
+  the world model: on MolotovCocktailProjectile.nif's root the bottle is 3.2 lower, and only there do all five fingers close on its
+  body (at the world model's place the ring and little fingers close below its base). That second one is inferred from the fit; no
+  flat throw was dumped. `holds.py` now moves the world model to where the weapon's projectile (WEAP FNAM's form at byte 29) has the
+  shape both share. Only the molotov moves (3.2) and the lucky rabbit's foot (0.2); the bear trap, the piggy bank bomb and the boulder
+  have no matching shape or turn. It also saves the thumb root's turn past its fitted curl, `thumb`, for the page.
+  `[Throw]` `sThrowThumb` (be9e0c5, read with `bSavedFingers`): pitch, yaw, roll degrees put on the thumb's root after its curl, the
+  left hand's, mirrored for the right as -pitch, -yaw, roll. It eases in and out with the curls. From the throw sets it, (33.44,
+  -29.94, 8.73) for the grenade throw and (41.58, -22.73, 19.0) for the mine's, axes 15 degrees apart, so the whole turn is stored,
+  not one angle. With it the molotov's thumb drops from 3.0 to 0.8 units in on the page. `batch-592`: `mlz1` showed the thumb across
+  the bottle's front, `mlz2` without the key showed it inside, and `mlz0` with the user's saved pose (the old From the throw) showed
+  it inside too.
+  `[Throw] sLitModels` (d36dc13, empty in the repo, the molotov in the user's INI): the molotov's pull used to show the wedding ring
+  and play the grenade bouquet's pin sound. For a model named in this key, the pull now hangs a copy of the projectile's model on the
+  held copy, with its lit shapes hidden. That copy's six effect-shader shapes are a glow, the wick's and four flames. It is moved by
+  the matched shape's bound centres, logged as -0.09, 0.07, 3.20. No pin stand-in and no pin sound play, and the flames leave with
+  the throwable (`mlz4`, a drop). The flames draw (`mlz1` against `mlz3`, about 4800 pixels at every second after the pull) but
+  hardly move: 11 to 25 pixels a second, against 7 to 11 unlit. Their controllers seem not to run in the hand. The projectile's
+  addon nodes, ADDN 166 MPSFireExSmallMolotov01 and two others, and its light FXMolotovGrenadeLight aren't made. The flame leans
+  with the bottle, since it is in the model's frame.
 - NearHold (`[Hands] fGunHoldMostUnits`, the user's 15) keeps the last near hold while the live one is farther, so a two-handed
   weapon equipped after a one-handed one keeps the one-handed hold in `g_animWeapon`, 32 units off ("NGVR's kept hold is 32.1 units
   from it" in `swh2`). The right hand's drawn weapon doesn't use it; the left-handed path and the swung hold's restore did (the
