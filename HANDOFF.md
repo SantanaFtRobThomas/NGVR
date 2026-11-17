@@ -2668,14 +2668,26 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
   `--work` in a scratch folder; `?family=`, `&hold=`, `&selftest=1` logs what Export would send): its Export as WEAPONSINI gave the
   same line and root (`swp6`, `thw2`, `batch-585`; `swp7`, `thw3` with the lock, `batch-586`). Headless chromium draws it with
   `--use-angle=swiftshader --enable-unsafe-swiftshader`.
+  `swr1` (`batch-587`): the posed knife, an unposed machete after it (its own 5.277 -2.161 -0.370, blade up (-0.29 -0.27 0.92),
+  not the knife's), the knife again, then the Pip-Boy: "out" at 73.1 units, no line while open, "in" at 49.1 and the posed line for
+  the 11 s after. Stabbing through a posed hold (stp5's level thrusts at the user's hand pitch 64, raider FE009964): off, the blade
+  straight up, nothing lands (`stk0`); posed along the controller's pointing (`5.277,-2.161,-0.370,94.96,-4.15,-129.82`, the page's
+  arrow) the blade is 45.8 degrees up there and all are blows (`stk1`); posed level (`...,96.98,0.71,-84.24`) three stabs of four,
+  each out again and the line back to the posed way (`stk2`, `batch-588`). The stab moves hand and weapon by a delta and pins along
+  the line, never the weapon node. The grenade's turn: the page's mesh box centre turned by each hold gives the logged middle minus
+  root, (0.00 0.67 0.13) for 0,90,0 and (0.13 0.00 -0.67) for -90,180,0, against (0.0 0.7 0.14) and (0.1 0.0 -0.66) logged.
+  `holds.py` names a family by its first member in load order (the frag grenade's carries the Synth Beacon 23CACB).
 - NearHold (`[Hands] fGunHoldMostUnits`, the user's 15) keeps the last near hold while the live one is farther, so a two-handed
   weapon equipped after a one-handed one keeps the one-handed hold in `g_animWeapon`, 32 units off ("NGVR's kept hold is 32.1 units
   from it" in `swh2`). The right hand's drawn weapon doesn't use it; the left-handed path and the swung hold's restore did (the
   restore now takes `g_animLive`). Left-handed two-handed melee without a saved hold is untested.
 - `[VR] bShutdownOnQuit` (b408525, dev, on): a thread started with the headset closes its session once `Main::quitGame` is set, for the -203
   after the user's quit of 16 November. Shutdown waits on a shared mutex WaitFrame and Submit hold. Fires 16 ms after `qqq` in every
-  run since; the fake headset's Shutdown does nothing, so the -203 is the user's to check (list item 73). An earlier version in Present
-  never fired (`swh1`, `swh2`): once quitting, the game presents no more (inferred).
+  run since; the fake headset's Shutdown does nothing, so the -203 is the user's to check (list item 73). Every OpenVR call is in
+  WaitFrame (with the poses, controllers and pulses), Submit or LastAppGpuMs, under the mutex; OpenXR's Haptic takes the haptic
+  mutex DestroySession holds while it clears the session. The GetMusicType quit crash came back once, on `paj9`'s quit, 0.3 s after
+  the shutdown line: the main thread in a cell's teardown. An earlier version in Present never fired (`swh1`, `swh2`): once
+  quitting, the game presents no more (inferred).
 - Every melee run logs "what's held is in a box" about a thousand times (`swh2` 1047, and `mpb6`, `sgw1` before this work): not
   looked into.
 - In the next play log: every melee equip should be followed by "what's in the hand is a line" with a hold under 50 units; count
