@@ -2731,6 +2731,19 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
   quitting, the game presents no more (inferred). Only the desktop quit sets it: a console save and load (`qld1`) and the game's
   own quit to the main menu (`qmm1`, `cgf "Game.QuitToMainMenu"`) left the session open till `qqq` (`batch-589`); the pause
   menu's QUIT isn't run (taken to be the same call).
+- `[Game] bQuickExit` (2026-11-18, off in the repo, on in the user INI): once `bShutdownOnQuit` has closed the headset's session at
+  the quit, the process ends there (`TerminateProcess`), before the game's teardown. The user's quit of 2026-11-18 00:10:35 closed
+  the session, then crashed 2.3 s later in `TESObjectCELL::GetMusicType` (0x1404cb273, `mov rdi,[rax+0x50]`, the global at
+  0x1430eb310 already null), and SteamVR's -203 followed (list item 73); R6025 boxes came at other quits (item 25). The watcher
+  thread now runs with either setting. The log flushes each line (F4SE's logger, `flush_on` at its level), so nothing of NGVR's is
+  lost; whatever the game writes as it closes isn't written (its prefs: NGVR's `camera: the game wrote its prefs` line no longer
+  comes).
+
+| Run | Exit | Crash logs after the quit | Run's length | |
+|---|---|---|---|---|
+| `qex1`, `qex1b` | `bQuickExit=1` | none | 28.3 s, 28.3 s | measured |
+| `qex0`, `qex0b` | the game's own | one each, GetMusicType at 0x1404CB273 | 31.4 s, 32.4 s | measured |
+
 - Every melee run logs "what's held is in a box" about a thousand times (`swh2` 1047, and `mpb6`, `sgw1` before this work): not
   looked into.
 - In the next play log: every melee equip should be followed by "what's in the hand is a line" with a hold under 50 units; count

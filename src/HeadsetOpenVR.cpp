@@ -458,6 +458,9 @@ namespace ngvr
         // [VR] bShutdownOnQuit: a thread of its own looks at the game's Main::quitGame every 20 ms and closes the headset's session once
         // it's set, while the game still runs: the frame that sets it may present no more. The headset stays g_headset, so nothing
         // reads a pointer taken away; its calls that reach the runtime then find no session (OpenVRHeadset::Shutdown).
+        // [Game] bQuickExit: then the process ends there, before the game's teardown, which crashed in TESObjectCELL::GetMusicType
+        // (0x1404cb273, the global at 0x1430eb310 already null) 2.3 s after the quit began, with SteamVR's -203 after it (the user's
+        // play test, 2026-11-18 00:10:35), and raised R6025 at other quits. The log flushes each line as it's written.
         void WatchForQuit(Headset* a_headset)
         {
             std::thread([a_headset] {
@@ -465,8 +468,15 @@ namespace ngvr
                     std::this_thread::sleep_for(std::chrono::milliseconds(20));
                     auto* const main = RE::Main::GetSingleton();
                     if (!main || !main->quitGame) continue;
-                    REX::INFO("headset: the game is quitting: {}'s session closed now, so the runtime sees the game go ([VR] bShutdownOnQuit)", a_headset->Name());
-                    a_headset->Shutdown();
+                    const auto& s = GetSettings();
+                    if (s.shutdownOnQuit) {
+                        REX::INFO("headset: the game is quitting: {}'s session closed now, so the runtime sees the game go ([VR] bShutdownOnQuit)", a_headset->Name());
+                        a_headset->Shutdown();
+                    }
+                    if (s.quickExit) {
+                        REX::INFO("headset: the game's process ends now, before its own teardown ([Game] bQuickExit)");
+                        REX::W32::TerminateProcess(REX::W32::GetCurrentProcess(), 0);
+                    }
                     return;
                 }
             }).detach();
@@ -494,7 +504,7 @@ namespace ngvr
             return false;
         }
         g_headset = chosen;
-        if (s.shutdownOnQuit) WatchForQuit(chosen);
+        if (s.shutdownOnQuit || s.quickExit) WatchForQuit(chosen);
         return true;
     }
 
