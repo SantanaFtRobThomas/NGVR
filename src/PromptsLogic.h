@@ -196,6 +196,14 @@ namespace ngvr::prompts
 
     // a_laserHand: the hand the laser is on now. a_moved: for each control in Settings::map's order, whether it's on the other hand now;
     // null for none.
+    // [Prompts] bFavouriteStickClick: the Pip-Boy's Favorite hint, the pad's RB, as the stick click that opens the quick menu (a_quickHand,
+    // 0 left, 1 right), which favourites there with [Quick] bFavouriteWheel. 0 for any other hint, or with no such click.
+    inline char FavouriteGlyph(const Shown& a_shown, int a_quickHand)
+    {
+        if (!a_shown.ok || !a_shown.glyph || a_shown.text.size() != 1 || PadOfGlyph(a_shown.text[0]) != "rb") return 0;
+        return a_quickHand == 1 ? 'M' : a_quickHand == 0 ? 'H' : 0;
+    }
+
     inline char Wanted(const Shown& a_shown, const std::string (&a_map)[12], const std::string (&a_keys)[6], int a_laserHand = 1, const bool* a_moved = nullptr)
     {
         if (!a_shown.ok || a_shown.text.empty()) return 0;

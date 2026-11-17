@@ -948,6 +948,8 @@ namespace ngvr
         // [Prompts] the button hints in the game's menus and HUD
         bool        promptsEnabled = true;  // each hint shows the glyph of the VR control that presses it
         bool        logPrompts = false;     // each glyph given, into the log
+        bool        promptsFavouriteStickClick = true;   // [Prompts] bFavouriteStickClick: the Pip-Boy's RB (Favorite) hint is the quick menu's stick click
+        bool        pipboyYIsPadY = true;   // [Input] bPipboyYIsPadY: in the Pip-Boy the Quest's Y (the left hand's upper button) is the pad's Y
         std::string worldMenus = "HUDMenu,PowerArmorHUDMenu,CursorMenu,FaderMenu,ButtonBarMenu,ScopeMenu,VignetteMenu,MultiActivateMenu,WorkshopMenu,PromptMenu";
         std::vector<int> windowSizeDepthTargets{};  // depth targets kept at the window's size
         std::vector<int> windowSizeTargets{ 16, 17, 18, 63 };  // render targets kept at the window's size (the UI's); not 15, the highlight's mask

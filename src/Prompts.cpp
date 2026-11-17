@@ -198,7 +198,7 @@ namespace ngvr::prompts
         }
 
         // One icon of a hint: the glyph its key or pad button should show, and the label moved up to it.
-        void FixIcon(GV& a_hint, const char* a_holder, const std::string& a_key, MenuHints& a_menu, const Settings& a_s)
+        void FixIcon(GV& a_hint, const char* a_holder, const std::string& a_key, MenuHints& a_menu, const Settings& a_s, bool a_pipboy)
         {
             GV holder, anim, icon, html;
             if (!a_hint.GetMember(a_holder, &holder) || !holder.IsDisplayObject()) return;
@@ -215,7 +215,10 @@ namespace ngvr::prompts
             std::string map[12];
             for (int i = 0; i < 12; ++i)
                 map[i] = input::PadBitOf(a_s.map[i]) != 0 ? a_s.map[i] : std::string(input::PadNameOf(actions::PadFallback(i)));
-            const char glyph = Wanted(shown, map, a_s.laserKeys, a_s.laserHandAt, moved);
+            char glyph = Wanted(shown, map, a_s.laserKeys, a_s.laserHandAt, moved);
+            // [Prompts] bFavouriteStickClick: the Pip-Boy's Favorite is the quick menu's click there ([Quick] bFavouriteWheel), not RB.
+            if (a_pipboy && a_s.promptsFavouriteStickClick && a_s.quickEnabled && a_s.quickFavouriteWheel)
+                if (const char fav = FavouriteGlyph(shown, a_s.quickOpenHand)) glyph = fav;
             if (!glyph) { if (mine != a_menu.written.end()) a_menu.written.erase(mine); return; }
             double was[4]{}, now[4]{};
             const bool measured = Bounds(holder, a_hint, was);
@@ -347,12 +350,15 @@ namespace ngvr::prompts
                 std::string where;
                 for (const auto& n : chain) { where += n; where += '.'; }
                 const int n = ChildCount(place);
+                // The Pip-Boy's own hints (Favorite, Inspect, Drop) are drawn by ButtonBarMenu while it's open (pyf1), not by PipboyMenu.
+                static const RE::BSFixedString s_pipboy{ "PipboyMenu" };
+                const bool pipboy = a_menuName == "PipboyMenu" || menus::IsOpen(RE::UI::GetSingleton(), s_pipboy);
                 for (int i = 0; i < n; ++i) {
                     GV hint;
                     if (!ChildAt(place, i, hint) || !IsHint(hint)) continue;
                     const std::string name = where + NameOf(hint);
                     if (HideHint(hint, a_menuName + '.' + name, a_s)) continue;
-                    for (const char* h : kHolders) FixIcon(hint, h, name + '.' + h, a_menu, a_s);
+                    for (const char* h : kHolders) FixIcon(hint, h, name + '.' + h, a_menu, a_s, pipboy);
                 }
             }
         }

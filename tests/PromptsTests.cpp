@@ -81,6 +81,14 @@ int main()
         CHECK(SwapGlyphRuns("no tags", [](char) { return 'Z'; }) == "no tags");
         CHECK(SwapGlyphRuns("<FONT FACE=\"$Controller_Buttons\">A", [](char) { return 'Z'; }) == "<FONT FACE=\"$Controller_Buttons\">A");   // unclosed
     }
+    {   // bFavouriteStickClick: the RB glyph to the quick menu's stick click, RS on the right, LS on the left; nothing else changes.
+        CHECK(FavouriteGlyph(Shown{ true, true, "L" }, 1) == 'M');
+        CHECK(FavouriteGlyph(Shown{ true, true, "L" }, 0) == 'H');
+        CHECK(FavouriteGlyph(Shown{ true, true, "L" }, -1) == 0);    // no quick menu click
+        CHECK(FavouriteGlyph(Shown{ true, true, "G" }, 1) == 0);     // LB
+        CHECK(FavouriteGlyph(Shown{ true, false, "L" }, 1) == 0);    // the main font's L, a key
+        CHECK(FavouriteGlyph(Shown{ true, true, "LL" }, 1) == 0);
+    }
     std::printf("PromptsTests passed\n");
     return 0;
 }

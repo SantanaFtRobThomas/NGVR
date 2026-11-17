@@ -1217,6 +1217,8 @@ namespace ngvr
             s.powerArmorColour = r.getBool("UI", "bPowerArmorColour", s.powerArmorColour);
             s.promptsEnabled = r.getBool("Prompts", "bEnabled", s.promptsEnabled);
             s.logPrompts = r.getBool("Prompts", "bLog", s.logPrompts);
+            s.promptsFavouriteStickClick = r.getBool("Prompts", "bFavouriteStickClick", s.promptsFavouriteStickClick);
+            s.pipboyYIsPadY = r.getBool("Input", "bPipboyYIsPadY", s.pipboyYIsPadY);
             s.laserColor[0] = r.getFloat("Laser", "fRed", s.laserColor[0]);
             s.laserColor[1] = r.getFloat("Laser", "fGreen", s.laserColor[1]);
             s.laserColor[2] = r.getFloat("Laser", "fBlue", s.laserColor[2]);

@@ -15,6 +15,7 @@
 #include "Hands.h"
 #include "InputLogic.h"
 #include "Menu.h"
+#include "MenuRef.h"
 #include "Workshop.h"
 #include "WorkshopLogic.h"
 
@@ -226,6 +227,14 @@ namespace ngvr
             // [Camera] fPowerArmorFadeHoldSeconds: the press that can get you out held this poll: the off hand's with bPowerArmorExitOffHand
             // (the on hand's Activate is then a tap that doesn't), else any Activate.
             bool activateToGame = offActivates;
+            // [Input] bPipboyYIsPadY: in the Pip-Boy the Quest's Y is the pad's Y, as its hints draw it (the perk chart on STAT), not
+            // sLeftB's Pause, which shut the Pip-Boy for the pause menu (the user, 2026-11-17).
+            static const RE::BSFixedString s_pipboyName{ "PipboyMenu" };
+            const bool pipY = s.pipboyYIsPadY && menus::IsOpen(RE::UI::GetSingleton(), s_pipboyName);
+            if (static bool s_said = false; pipY != s_said) {
+                s_said = pipY;
+                REX::INFO("input: {}", pipY ? "the Pip-Boy open: the left hand's upper button (Y) is the pad's Y ([Input] bPipboyYIsPadY)" : "the left hand's upper button as mapped again");
+            }
             for (int i = 0; i < 12; ++i) {
                 const auto& c = kControls[i];
                 const int hand = s.controlHand[i];
@@ -276,7 +285,8 @@ namespace ngvr
                 if (i == activateSlot && offActivates) held = true;
                 if (held && !s.powerArmorExitOffHand && (_stricmp(s.map[i].c_str(), "Activate") == 0 || input::PadBitOf(s.map[i]) == kBtnA)) activateToGame = true;
                 const bool accepts = c.bit == kTrigger && hand == acceptHand;
-                const auto bit = accepts ? std::uint32_t{ kBtnA } : PadFor(s.map[i], i);
+                const bool padY = pipY && hand == 0 && c.bit == kB;
+                const auto bit = accepts ? std::uint32_t{ kBtnA } : padY ? std::uint32_t{ kBtnY } : PadFor(s.map[i], i);
                 if (bit == 0x20000 && swungNoTrigger) held = false;
                 if (noBash && !accepts && actions::IsMelee(i)) held = false;
                 if (accepts) {
@@ -293,7 +303,7 @@ namespace ngvr
                     static bool s_said = false;
                     if (held != s_said) { REX::INFO("input: workshop mode: the trigger {} A", held ? "presses" : "lets go of"); s_said = held; }
                 }
-                const bool take = !accepts && s.sendActions && actions::Takes(i);
+                const bool take = !accepts && !padY && s.sendActions && actions::Takes(i);
                 actions::Hold(i, take && held && !blocked);
                 if (held && !take) press(bit);
             }

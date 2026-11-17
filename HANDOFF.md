@@ -3502,6 +3502,26 @@ Measured on the fake headset (`hints2.sh` in the scratchpad, Codsworth's invento
 
 **The map's place marker** (the user's F10, 2026-11-07: "The map screen for the pip-boy still says Mouse1) not (LT)"). The Pip-Boy's map names the left mouse button, `Mouse1)`, which no `[Laser]` key was. It's the laser's click, so it now gets the trigger on `[Laser] iHand`'s hand: RT with the default right hand, LT with `iHand=0` (`KeyOfLabel`, `ControlOfKey`, tested). The user asked for LT, but the click is the right trigger in their INI (`iHand=1`, `Panel.cpp`: "the trigger on that hand clicks it"), so RT is what's true for them. `pmap3` (`shots/work/pmap.sh`: the Pip-Boy opened with right B, the laser on the MAP tab at `RA2.8,34.4`, a click): "Mouse1) to glyph N"; the bar reads RT PLACE MARKER, X LOCAL MAP, Y PERK CHART.
 
+**The Pip-Boy's Y and its Favorite hint (`[Input] bPipboyYIsPadY`, `[Prompts] bFavouriteStickClick`, both 1, 2026-11-18).** The user's
+play test of 2026-11-17: the Pip-Boy's STAT page shows Y for the perk chart, but the Quest's Y (the left hand's upper button) is
+`sLeftB=Pause`, which shut the Pip-Boy for the pause menu; and its inventory's Favorite hint said RB, where the quick menu's stick
+click ([Quick] bFavouriteWheel) is what favourites.
+
+- `bPipboyYIsPadY`: while PipboyMenu is open (`menus::IsOpen`), the left hand's upper button goes to the game as the pad's Y, not its
+  mapping, and isn't taken as an action. Logged as it starts and stops.
+- `bFavouriteStickClick`: in PipboyMenu, with `[Quick] bEnabled` and `bFavouriteWheel`, a hint whose glyph is the pad's RB (one
+  character, `prompts::FavouriteGlyph`) shows the stick click of `[Quick] sOpen`'s hand: M for the right, H for the left. Tests in
+  `PromptsTests`.
+
+| Run | Steps | What happened | |
+|---|---|---|---|
+| `pyp1` / `pyp0` | The Pip-Boy open at 8 s on STAT, the left Y at 12 s | LevelUpMenu (the perk chart) over the Pip-Boy / PauseMenu | measured |
+| `pyf1` | The Pip-Boy's inventory, bFavouriteStickClick 1, before the fix below | RB still shown | measured |
+| `pyg1` / `pyg0` | The same after it | "'L' to glyph M": the stick click by FAV / RB | measured |
+
+The hints are ButtonBarMenu's, not PipboyMenu's, so `FixMenu` asks whether PipboyMenu is open (`menus::IsOpen`), not whose movie it
+is (`pyf1` showed RB until it did).
+
 ### Floating quest markers (`Markers.cpp`, `MarkersLogic.h`, `[UI] bMarkersOnOverlay`)
 
 The user: "The quest marker is visible but isn't in the world as it is in F4VR/base F4." The game places each marker over its target by projecting it through a copy of the world camera that the HUD keeps. `HUDMenuUtils::WorldPtToScreenPt3` (CommonLibF4 2222464, 0x140a37c90) takes a lock and calls `NiCamera::WorldPtToScreenPt3` (2270344, 0x1416d2440) on a matrix and port at 0x143279f80 and 0x143279fd8. Only 0x140a37b20 writes those, copying `worldToCam` (+0x120) and `port` (+0x184) of the camera it's given. Its one caller is 0x140c33365 in the main render function 0x140c33250 (re/text.asm `call 0x140a37b20`, the only reference Ghidra finds), handing it `Main::WorldRootCamera` (0x1432dd338 + 0x140, the same as CommonLibF4's 2228956). The projection's one caller, 0x1409cc840, from the markers' update 0x1409c82c0, maps x and y from 0 to 1 over the movie's visible frame (from the movie's vtable +0x90). Below a 2:1 screen it doesn't touch x (constants 2.0 and 0.5625 read from the exe; the screen it reads was 1304x736). Between renders the camera holds both eyes' whole view (`bCullWholeView`), while the overlay shows the HUD at `fHudScale` of the eye's width, so markers came out squeezed towards the middle.
