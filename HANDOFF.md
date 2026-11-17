@@ -2610,11 +2610,14 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
   the right eye's forward stage skipped (`sSkipStage forward:1`) that shows as steps every 58 pixels (`bbk1`: columns 287, 345, 403,
   461, 519). `[Stereo] bBorrowBeforeForwardOwnSky` (5f1c974, on) leaves the sky's pixels unsplatted, so the right eye draws its own,
   as it does past the left eye's right edge (clean in the user's shot): `bbk2` no steps. In play the right eye's own sky pass draws
-  over the borrowed sky, and in the harness always did, the right eye's sky the left's shifted 58 within 0.8 a channel in every
+  over the borrowed sky, and in the test cell always did, the right eye's sky the left's shifted 58 within 0.8 a channel in every
   60-pixel strip: at the shot's spot in two weathers (`bbx1`, `bbx1o` with the headset off), a change from clear to
   CommonwealthOvercast (1C8556) by `sw` (`bbt1`), forced overcast (`bbo1`), and overcast with both hands out of view as in the
-  user's shot (`bbn1`, `bbn1o` with the headset off, `bbn2` with the fix). Why it didn't in the user's game is not traced, so the
-  cure in the headset is inferred. The sky's motion vectors were right either way (`bbs1`, `bbs2`, `bbs0`: 0.01 px from the
+  user's shot (`bbn1`, `bbn1o` with the headset off, `bbn2` with the fix). In Sanctuary it doesn't, clear weather and all: the
+  timing runs' stills at the user's spot (`sxh2`, `sxh2b`, the sky borrowed) have the user's picture, grey veils in steps at
+  columns 594, 652, 709 and 767 and the trees and the pylon repeated, the right eye 22.0 from the left's shifted 58 in the top
+  half; with the fix (`sxh1`, `sxh1b`) 3.6, as normal stereo. Why the test cell's sky pass covers it and Sanctuary's doesn't is not
+  traced. The skyline is alike with and without the fix (`bbn1`, `bbn2`: 2.97 and 2.99 in rows 330 to 450). The sky's motion vectors were right either way (`bbs1`, `bbs2`, `bbs0`: 0.01 px from the
   camera's 15 at the sky in a turn). Item 26's glow stays whole (`lbq1` as `lbb1`, strips within 0.5; `lbb0` the step), and VATS's
   sky with the highlight mask as `vhb2` (`vhq1`, within 0.8; `vhb1` the old fault, 57). Sanctuary at the user's spot and eye size
   (`sxh`, two runs each): 11.42 ms GPU with `bBorrowBeforeForward=0`, 11.78 with 1 and the sky its own, 11.84 with the sky borrowed.
@@ -2866,6 +2869,9 @@ heading -97, hour 14.05, clear, the plasma rifle drawn), their eye size, `bTrace
 | `sxd1`, `sxd1b` | `[Sight] bWorldEndDepth=0`, the rest as now | 11.44, 11.45 | 3.58, 0.71, 2.69, 0.47 | measured |
 | `sxe1`, `sxe1b` | `iWorldTargetOther=-1`, the rest as now | 11.74, 11.73 | 3.61, 0.84, 2.68, 0.62 | measured |
 | `sxg1`, `sxg1b` | as the INI has them, with `bWorldEndDepthOnlyInArmor` (new, default 1) | 11.45, 11.45 | 3.60, 0.72, 2.67, 0.47 | measured |
+| `sxh0`, `sxh0b` | as `sxg1` (`bBorrowBeforeForward=0`), a control for the two below | 11.39, 11.46 | 3.56, 0.71, 2.65, 0.47 | measured |
+| `sxh1`, `sxh1b` | and `bBorrowBeforeForward=1`, the user's INI from 2026-11-18 | 11.78, 11.78 | 3.88, 0.43, 3.00, 0.48 | measured |
+| `sxh2`, `sxh2b` | `bBorrowBeforeForward=1`, `bBorrowBeforeForwardOwnSky=0` | 11.83, 11.86 | 3.89, 0.43, 3.04, 0.48 | measured |
 
 So the AO keys cost about 0.67 ms, in the worlds: a new stage `p.6010a` (0.12 a eye) and `s4130` 0.26 to 0.35 (left) and 0.45
 (right). The other six about 0.3 ms, in the image stages (0.71 to 0.85 left, 0.47 to 0.62 right), and all of it is `[Sight]
