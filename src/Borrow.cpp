@@ -27,7 +27,7 @@ cbuffer Borrow : register(b0)
     float4 pr0, pr1, pr2, pr3;   // and a frame ago
     float4 cl0, cl1, cl2, cl3;   // the same for the left eye
     float4 pl0, pl1, pl2, pl3;
-    float4 motionFix;            // x: 1 to correct the left eye's motion vectors for the right eye
+    float4 motionFix;            // x: 1 to correct the left eye's motion vectors for the right eye; y: 1 to leave the sky to the right eye
     int4   edge;                 // x, y: the first and last row in which the right eye's own first person reaches past the left eye's right edge
 };
 
@@ -53,6 +53,7 @@ void CSSplat(uint3 id : SV_DispatchThreadID)
         InterlockedMin(rows[id.y * 2 + 1], w - 1 - id.x);
         return;
     }
+    if (motionFix.y > 0 && d >= 1) return;   // [Stereo] bBorrowBeforeForwardOwnSky: nothing drawn here yet, the sky comes in the forward stage
     float4 c = float4((id.x + 0.5) * size.z * 2 - 1, 1 - (id.y + 0.5) * size.w * 2, d, 1);
     float4 r = Mul(c, r0, r1, r2, r3);
     if (r.w <= 0) return;
@@ -642,6 +643,17 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         }
         g_zoneInfo.edgeFirst = edge.first; g_zoneInfo.edgeLast = edge.last;
         c.projR[0] = a_right.proj[10]; c.projR[1] = a_right.proj[14]; c.projR[2] = a_right.proj[11];
+        // [Stereo] bBorrowBeforeForwardOwnSky. The game draws the sky in the forward stage (lbk0: with the right eye's skipped, its sky was
+        // the left eye's at the same pixels), so the left eye kept before it holds, where the sky goes, what the colour target last had:
+        // the right eye's picture a frame ago. Borrowed, each frame took the last frame's 7 % further right, and where the right eye's own
+        // sky drew less than solid it showed through: veils in steps across the right eye's sky and far things repeated (the user's window,
+        // 2026-11-17 23:24). Left unsplatted, the sky's pixels are the right eye's own, as they are past the left eye's right edge.
+        c.motionFix[1] = s.borrowBeforeForward && s.borrowBeforeForwardOwnSky ? 1.0f : 0.0f;
+        static int s_skySaid = -1;
+        if (s_skySaid != static_cast<int>(c.motionFix[1])) {
+            s_skySaid = static_cast<int>(c.motionFix[1]);
+            if (s.borrowBeforeForward) REX::INFO("borrow: the sky {} ([Stereo] bBorrowBeforeForwardOwnSky)", s_skySaid ? "left to the right eye, which draws it in its forward stage" : "borrowed with the rest, from before the left eye drew it");
+        }
         // [Stereo] bBorrowMotionFix: from the right eye's clip space to each eye's now and a frame ago, as the motion vectors are made.
         if (s.borrowMotionFix && g_leftHistory && a_right.current && a_right.previous && a_right.posNow && a_right.posThen) {
             Mat4 nowR{}, thenR{}, nowL{}, thenL{};
