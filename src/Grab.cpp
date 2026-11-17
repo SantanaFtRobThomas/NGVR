@@ -1421,6 +1421,12 @@ namespace ngvr::grab
                     const float share = higgs::ThrowSpinShare(turn, across, s.grabThrowSpinScale, s.grabThrowSpinMost);
                     spin = m::Scale(held.spin, share);
                     if (s.grabLog) REX::INFO("grab: hand {} throws body {} with {:.2f} rad/s of its {:.2f}, its centre of mass {:.2f} m off the axis", a_side, held.body, turn * share, turn, across);
+                } else if (a_throw && s.grabPullLetKeeps) {
+                    // bPullLetKeepsSpeed: let go on its way to the hand, it goes on as it was going.
+                    const auto* const motion = MotionOf(a_world, *BodyOf(a_world, held.body));
+                    v = VelocityOf(motion);
+                    const auto* const w = reinterpret_cast<const float*>(motion + kMotionAngular);
+                    spin = { w[0], w[1], w[2] };
                 }
                 a_world->ActivateBody(IdOf(held.body));
                 a_world->SetBodyVelocity(IdOf(held.body), ToHk(v), ToHk(spin));
