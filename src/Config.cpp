@@ -606,6 +606,7 @@ namespace ngvr
             s.scopeKeepAdaptation = r.getBool("Scope", "bKeepEyeAdaptation", s.scopeKeepAdaptation);
             s.scopeHideFirstPersonParts = r.getBool("Scope", "bHideFirstPersonParts", s.scopeHideFirstPersonParts);
             s.scopeHideFirstPersonBySwitch = r.getBool("Scope", "bHideFirstPersonBySwitch", s.scopeHideFirstPersonBySwitch);
+            s.scopeSkipHiddenGun = r.getBool("Scope", "bSkipHiddenGun", s.scopeSkipHiddenGun);
             s.scopeCullWindowMs = std::clamp(r.getFloat("Debug", "fScopeCullWindowMs", s.scopeCullWindowMs), 0.0f, 20.0f);
             s.scopeFitTube = r.getBool("Scope", "bFitTube", s.scopeFitTube);
             s.scopeHideBody = r.getBool("Scope", "bHideBody", s.scopeHideBody);

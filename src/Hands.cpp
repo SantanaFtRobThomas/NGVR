@@ -2381,7 +2381,11 @@ namespace ngvr::hands
             g_laserHidden = hide;   // whoever culled the node: the game hides it itself in the Pip-Boy, and its sight mustn't come from nothing
         }
         reload::PoseParts(gun ? held : nullptr, weaponNode, g_targets.hand[offSide], g_targets.hand[gunSide]);   // the magazine's hand, the gun's
-        scope::Update(gun && !g_laserHidden ? held : nullptr, weaponNode);
+        // [Scope] bSkipHiddenGun: no scope while the gun's node is culled: a throwable in the hand (Throw.cpp), the Pip-Boy (the game's).
+        // Its picture went on drawing on the eyepiece where the gun wasn't, over a pulled molotov (the user's F10 of 2026-11-17 23:47:54),
+        // and its render went on costing the GPU (0.30 ms a frame in the harness, smo0).
+        const bool gunUnseen = s.scopeSkipHiddenGun && weaponNode && weaponNode->GetAppCulled();
+        scope::Update(gun && !g_laserHidden && !gunUnseen ? held : nullptr, weaponNode);
         if (gun && weaponNode && !s.cullNodes.empty()) CullNamed(weaponNode, s.cullNodes, 0);
         // [Hands] bPlaceFlames: the muzzle as the game's animation holds it and as it's drawn, for the flames' update on the game's thread.
         // Kept only when the game has posed the weapon since the last frame drawn, not from what this function wrote last time.

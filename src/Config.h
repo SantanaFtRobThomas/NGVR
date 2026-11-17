@@ -516,6 +516,7 @@ namespace ngvr
         float       scopePupilEdge = 0.75f;       // [Scope] fPupilEdge: how far across its edge fades, units
         bool        scopeKeepAdaptation = true;   // [Scope] bKeepEyeAdaptation: the scope's render doesn't move the eyes' exposure
         bool        scopeFitTube = true;          // [Scope] bFitTube: a scope whose back isn't round gets the tube's ring there as its eyepiece
+        bool        scopeSkipHiddenGun = true;    // [Scope] bSkipHiddenGun: no scope or its picture while the gun's node is culled
         bool        scopeHideFirstPersonBySwitch = true;   // [Scope] bHideFirstPersonBySwitch: the game's draw-the-first-person switch off for the scope's render, no node's flags written
         float       scopeCullWindowMs = 0;        // [Debug] fScopeCullWindowMs: a test's wait inside the scope's render, with whatever it hides hidden
         bool        scopeHideFirstPersonParts = true;   // [Scope] bHideFirstPersonParts: the scope's render hides the first person's children, which the game's own pass doesn't show again

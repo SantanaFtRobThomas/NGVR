@@ -149,6 +149,7 @@ namespace ngvr::config
         "Scope.bKeepEyeAdaptation",
         "Scope.bHideFirstPersonParts",
         "Scope.bHideFirstPersonBySwitch",
+        "Scope.bSkipHiddenGun",
         "Scope.bFitTube",
         "Stealth.bLog",
         "VATS.bLog",

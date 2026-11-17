@@ -3689,6 +3689,17 @@ it while NGVR had it culled and wrote it back after NGVR showed it latches it cu
 Neither run latched the hands away in 95 s, so the fix is proven only in that it no longer writes the flags the game races on. The body
 (the `[Body]` arms) is still culled by its flags in the scope's render; a latch there would hide the body's arms.
 
+**No scope while the gun is hidden (`[Scope] bSkipHiddenGun`, dev key, 1, 2026-11-18).** The user's F10 of 2026-11-17 23:47:54: the
+scope's picture drew over a pulled molotov where the scoped gun had been. The throwable hides the gun's node (Throw.cpp, as the
+Pip-Boy does); the scope went on rendering and drawing its picture on the eyepiece. With 1, `hands::Update` hands `scope::Update` no
+gun while the weapon node is AppCulled.
+
+| Run | What happened | |
+|---|---|---|
+| `smo1` / `smo0` | The recon-scoped 10mm at the eye, then a molotov summoned at 11 s, `bTraceGpu`; 1 / 0 | Scope 0.00 ms in every GPU window after the summon / 0.28 to 0.31 ms in each, its renders logged every 600 | measured |
+
+The stills at 15 s show no picture over the molotov either way at that pose: the log is the proof here, not the picture.
+
 ### The HUD on the hands (`HandHud.cpp`, `HandHudLogic.h`, `[HandHud]`)
 
 **How FO4VR does it** (1.2.72, read from the decompile 2026-11-14; behaviour reference only). Each piece is a world-space menu with its own movie
