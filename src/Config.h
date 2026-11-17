@@ -836,6 +836,7 @@ namespace ngvr
         float       autoAimScreenPercent = 25.0f;   // [Game] fAutoAimScreenPercent: the auto-aim's window (the game's 7, FO4VR's 25); 0 = the game's own
         bool        positionalTracking = true;   // moving the head sideways moves the view
         bool        headingFollowsHead = true;   // the player's heading turns with the head
+        bool        unwrittenRootKeepsHeading = true;   // [Camera] an update where the game didn't turn the root keeps NGVR's heading
         std::string firstPersonStates;           // [Camera] sFirstPersonStates: camera states held over the player, the body hidden
         std::string followStates;                // [Camera] sFollowStates: camera states where the view goes as the body's head does, the body hidden
         float       powerArmorFadeSeconds = 0;    // [Camera] fPowerArmorFadeSeconds: the eyes fade to black over the way into and out of power armor

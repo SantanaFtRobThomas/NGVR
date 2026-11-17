@@ -1063,6 +1063,7 @@ namespace ngvr
             s.autoAimScreenPercent = r.getFloat("Game", "fAutoAimScreenPercent", s.autoAimScreenPercent);
             s.positionalTracking = r.getBool("Camera", "bPositionalTracking", s.positionalTracking);
             s.headingFollowsHead = r.getBool("Camera", "bHeadingFollowsHead", s.headingFollowsHead);
+            s.unwrittenRootKeepsHeading = r.getBool("Camera", "bUnwrittenRootKeepsHeading", s.unwrittenRootKeepsHeading);
             s.firstPersonStates = r.getString("Camera", "sFirstPersonStates", s.firstPersonStates);
             s.followStates = r.getString("Camera", "sFollowStates", s.followStates);
             s.powerArmorFadeSeconds = std::clamp(r.getFloat("Camera", "fPowerArmorFadeSeconds", s.powerArmorFadeSeconds), 0.0f, 2.0f);

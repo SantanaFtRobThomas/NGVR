@@ -169,6 +169,7 @@ namespace ngvr::config
         "Workshop.bLog",
         "Workshop.fLogItemSeconds",
         "General.bHarnessOnly",
+        "Camera.bUnwrittenRootKeepsHeading",
         "Camera.iForwardAxis",
         "Camera.iUpAxis",
         "Camera.iRightAxis",

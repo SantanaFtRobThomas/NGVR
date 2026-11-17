@@ -137,6 +137,11 @@ namespace ngvr
         std::atomic<std::uint64_t> g_cameraSerial{ 0 };   // the frame the camera was last placed from
         std::atomic<std::uint64_t> g_cameraUpdates{ 0 };
         float g_updateHeading = 0;   // the heading the last update left, with this frame's turn of the head in it
+        // [Camera] bUnwrittenRootKeepsHeading: the camera root's turn as NGVR last wrote it, from either thread, to tell whether the game has
+        // written its own since.
+        std::mutex       g_rootWroteMutex;
+        RE::NiMatrix3    g_rootWrote;
+        bool             g_rootWroteSet = false;
 
         void PlaceCamera(RE::PlayerCamera* a_cam, const Frame& a_frame, float a_heading, bool a_fromUpdate);
 
@@ -360,7 +365,32 @@ namespace ngvr
             const math::CameraAxes axes{ s.cameraForwardAxis, s.cameraUpAxis, s.cameraRightAxis };
             // The game's own look direction this frame gives the heading the headset's forward is laid onto.
             const math::Mat3 gameRot = ToMat(root->world.rotate);
-            PlaceCamera(a_cam, frame, g_termOn ? g_term.view.heading : g_heldOn ? g_held.heading : math::HeadingOf(math::Mul(gameRot, math::AxisVec(axes.forward))), true);
+            float gameHeading = math::HeadingOf(math::Mul(gameRot, math::AxisVec(axes.forward)));
+            // [Camera] bUnwrittenRootKeepsHeading: on an update where the game hasn't turned the root itself, its turn is still the one NGVR
+            // wrote, with the head's turn off the anchor in it. While the heading doesn't follow the head (a menu's open) the anchor stays,
+            // so reading that back as the game's adds the head's turn again each such update: as a locker's menu opened with the head
+            // turning, frames swung up to 78 degrees and back (lkrf, play-test item 27). The heading the last update used is the game's.
+            if (s.unwrittenRootKeepsHeading && !g_termOn && !g_heldOn) {
+                bool unwritten;
+                { std::scoped_lock l(g_rootWroteMutex); unwritten = g_rootWroteSet && std::memcmp(&g_rootWrote, &root->local.rotate, sizeof g_rootWrote) == 0; }
+                static int s_kept = 0, s_moved = 0, s_updates = 0;
+                static float s_most = 0;
+                static auto s_since = std::chrono::steady_clock::now();
+                ++s_updates;
+                if (unwritten) {
+                    const float off = std::fabs(math::WrapPi(gameHeading - g_updateHeading));
+                    ++s_kept;
+                    if (off > 0.001f) { ++s_moved; s_most = std::max(s_most, off); }
+                    gameHeading = g_updateHeading;
+                }
+                if (const auto now = std::chrono::steady_clock::now(); now - s_since >= std::chrono::seconds(1)) {
+                    if (s_kept > 0)
+                        REX::INFO("camera: in {} of the last {} updates the game left the camera's root turned as NGVR had it; {} of them would have turned the view, by up to {:.1f} degrees, so the heading stayed the last update's ([Camera] bUnwrittenRootKeepsHeading)",
+                            s_kept, s_updates, s_moved, math::Deg(s_most));
+                    s_kept = 0; s_moved = 0; s_updates = 0; s_most = 0; s_since = now;
+                }
+            }
+            PlaceCamera(a_cam, frame, g_termOn ? g_term.view.heading : g_heldOn ? g_held.heading : gameHeading, true);
             // [Debug] bLogCamera, [Terminal] bKeepPlace: the view's yaw in the world (the heading with the head's turn off the anchor)
             // and the player's heading, while the player's being put back and for ten updates after: the hand back from the kept heading.
             if (s.logCamera && (g_termRestoring || g_termLogUpdates > 0)) {
@@ -418,6 +448,7 @@ namespace ngvr
             math::Mat3 local = world;
             if (root->parent) local = math::Mul(math::Transpose(ToMat(root->parent->world.rotate)), world);
             FromMat(local, root->local.rotate);
+            { std::scoped_lock l(g_rootWroteMutex); g_rootWrote = root->local.rotate; g_rootWroteSet = true; }
             // Height: the headset's height above the floor plus fHeightOffset, over the player's feet (the game's own
             // eye height otherwise). The root's parent has no offset here (its world equals its local).
             const float units = math::kUnitsPerMetre * s.worldScale;
