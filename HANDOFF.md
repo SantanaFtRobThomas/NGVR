@@ -4026,6 +4026,32 @@ Under plates the second fix can't be seen: pfb1 against pfb2 differs less than t
 
 `fSelfieMetres` moves the view away from the body (`SelfieOf`) and shows the head, which is how every picture of the body here was taken. In other camera states the head parts and weapon are restored, and the model is culled again for the states that stay inside (`kIronSights`, `kFurniture`, `kMount`, `kBleedout`, `kDialogue`).
 
+**Two hands on a gun in power armor (`[Hands] sPowerArmorTwoHandHide`, `LArm,RArm`, 2026-11-18).** The user's play test of 2026-11-17:
+"Two-hand grip with the power armour causes the arm piece to interfere with the eyes. Hide the forearm pieces whilst twohand grip is
+active." In the T-60 (`pam.sh`, the laser rifle, the hands from `paq1`), the left forearm's plate filled the view's lower left
+(`pq0`). While both hands hold the gun in power armor, the shapes whose names hold a word of the list (any case) are culled, in the
+first person (`PA_T60_LArm_1st`, `PA_T60_RArm_1st`, `T60_Larm_DECAL`) and in the third person's model that `[Body]` draws (`PA_T60_LArm`,
+`PA_T60_RArm`): with the first person's alone the body's own plate stayed (`pq1`). Looked for ten times a second while hidden. What
+was hidden is held by reference and shown again wherever it is then: found again by name, the body's stayed hidden after the player
+left the armor two-handed, the pieces being the standing frame's by then (`pqd1`: the first person's shown again, the body's not;
+`pqd2`: both). The first person also has the frame's own arm (`PAFrameArm01`) and the outfit's sleeves (`basesuit`), not hidden.
+
+| Run | List | What | |
+|---|---|---|---|
+| `pq0`, `pqb0` | empty | the plate over the lower left third | measured |
+| `pq1` | first person only | a plate still there: the body's | measured |
+| `pqd1`, `pqg1`, `pqh1`, `pqi4` | both; the laser rifle with its pistol grip | clear | measured |
+| `pqd2` | both, held by reference | out of the armor at 31 s, both trees' plates shown again ("the body's shown again") | measured |
+
+**Open: a plate left with a stocked rifle.** With the laser rifle's Full Stock (pinned, `pqi1`) or a rolled stock (`pqf1`, `pqh2`,
+`pqh3`), a plate stays at the lower left; with its pistol grip (`pqi4`, all else alike) none. Not the gun's stock (`pqj1`: the first
+person's `LaserRifleStock` culled by `[Debug] sCullNodes`) nor the body's (`pqm1`, culled by `[Body] sPowerArmorHideShapes`). Two
+things are there. A pale one near the eye is the body's frame, `PAFrame01`: it goes with the body off (`pqn1`) or that shape hidden
+(`pqi2`, `pqk3`). Behind it a T-60 forearm plate with its round port stays with the body off and every shape of the first person's
+tree hidden but the gun's (`pqn2`: hands, outfit, frame, both arms' plates); the scope's runs show it too (`pqg2`, `pqh2`). So the
+first person draws an arm plate that isn't under `Get3D(true)` as walked (inferred), or one whose flag the game sets back each frame
+(the hide's "found shown again" line never came). The next step is a walk from the scene's root for shapes named T60 or LArm.
+
 **FRIK's arms (`[Hands] bFrikArms`, `ArmLogic.h`, off by default, on in the user's installed INI).** Ported from FRIK's `Skeleton::solveArmToHandWorldTarget` at 0a2a61d, so the header says GPL-3.0-only. Two things change. The collarbone turns so the shoulder follows a hand held out: from half the arm's length away, up to `fArmShoulderReach` of the length by 1.35 lengths, less of it downwards. And the elbow's way comes from the wrist's turn and where the hand is against the body (behind it, across the chest, raised), instead of the fixed `fElbowOut`, `fElbowBack` and `fElbowDown`. The wrist's turn is smoothed by `fArmTwistRetention` a 90 Hz frame, the same at any rate. Laying the bones on those joints is still `PoseArm`'s. It runs where an arm is solved from its own shoulder: the body's arms in `Body.cpp`, and the first-person arm in `Hands.cpp` when it isn't folded. Each place keeps its own smoothing (`hands::ArmIk`), since `PoseArm` runs up to three times an arm a frame. The first-person arm still lies along the body's (`bFirstPersonArmFollows`). The collarbone starts from its rest each frame (`Arm::collarAtRest`), since nothing else puts the body's back. FRIK's distances of 10 to 60 units aren't scaled to the body, as in FRIK (`fArmZoneScale` if they need to be). Not ported: FRIK's forearm twist weights, its upper-arm twist bone and its own arm length setting (`fArmScale` does that here).
 
 **The wrist-aware elbow (`[Hands] bWristAwareElbow`, on, `WristLogic.h`, tested in `WristTests.cpp`, 2026-11-07).** The user's F10: "The right arm contorts weirdly". The right hand held the 10mm up in front of the chest, canted left; the forearm came in level from the side and the hand bent straight up off it. Whichever way the elbow is solved, FRIK's or NGVR's, nothing looks at the wrist that leaves. `[Hands] bLogArms` logs each seen arm's wrist twice a second: the hand's length (its x) against the forearm's line, and its roll from the forearm's rest as `PoseArm` lays it. Both skeletons rest with the hand at 0 roll from the forearm (the log at the find), so a large roll in a pose is the elbow's doing. Now, once the elbow is solved and not given from elsewhere, it's turned round the line from the shoulder to the hand. That keeps both bones and the hand where they are and changes only the forearm's line and roll. The turn is the one that leaves the least bend past `fWristBendFreeDegrees` (35) and roll past `fWristRollFreeDegrees` (70), a degree of roll costing `fWristRollWeight` (0.5) of one of bend. `fWristStayWeight` (0.02 a degree squared) holds it near the solved elbow and near last frame's turn, searched every 5 degrees round, then every half degree near the best. The turn is smoothed by `fWristTurnRetention` (0.8 at 90 Hz). Runs on the fake headset at its own height with the user's arm settings (`bFrikArms`, `bHandDamping`, `bTwoHandAnimationGrip`, `bFrikPosture`; their `fHeightOffset=0.85` is for their real height and made the fake head 2.45 m tall in `wb3` to `wb5`), the head pitched down 35 degrees. Pose A is the F10's: `RA10,110,.06,-.15,-.35,-30`; `RA` now takes a sixth value, the controller's roll to the right. Pose B is `RA0,75,.15,-.15,-.4`.

@@ -756,6 +756,16 @@ namespace ngvr
             s.physicsLogForm = static_cast<std::uint32_t>(r.getInt("Physics", "iLogForm", static_cast<int>(s.physicsLogForm)));
             s.twoHand = r.getBool("Hands", "bTwoHand", s.twoHand);
             s.twoHandMelee = r.getBool("Hands", "bTwoHandMelee", s.twoHandMelee);
+            if (const std::string shapes = r.getString("Hands", "sPowerArmorTwoHandHide", "?"); shapes != "?") {   // left empty, none
+                s.handsArmorTwoHandHide.clear();
+                std::string_view rest = shapes;
+                while (!rest.empty()) {
+                    const auto comma = rest.find(',');
+                    if (const auto name = config::trim(rest.substr(0, comma)); !name.empty()) s.handsArmorTwoHandHide.emplace_back(name);
+                    if (comma == std::string_view::npos) break;
+                    rest.remove_prefix(comma + 1);
+                }
+            }
             s.swungHolds = r.getBool("Hands", "bSwungHolds", s.swungHolds);
             s.twoHandMeleeLeast = std::clamp(r.getFloat("Hands", "fTwoHandMeleeLeastUnits", s.twoHandMeleeLeast), 0.0f, 60.0f);
             s.twoHandSettings.toggle = r.getBool("Hands", "bTwoHandToggle", s.twoHandSettings.toggle);

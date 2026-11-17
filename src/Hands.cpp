@@ -16,6 +16,7 @@
 #include "RE/A/AimModel.h"
 #include "RE/E/EquippedWeaponData.h"
 #include "Hands.h"
+#include "BodyLogic.h"
 #include "SideLogic.h"
 #include "HeldPoseLogic.h"
 #include "Menu.h"
@@ -1359,6 +1360,83 @@ namespace ngvr::hands
         }
     }
 
+    namespace
+    {
+        // The shapes, never the bones (LArm_ForeArm1 and the rest), under a_node whose names have one of a_words; the weapon's
+        // subtree isn't looked in.
+        void FindShapes(RE::NiAVObject* a_node, const std::vector<std::string>& a_words, int a_depth, std::vector<RE::NiAVObject*>& a_out)
+        {
+            auto* node = a_node ? a_node->IsNode() : nullptr;
+            if (!node || a_depth > 64) return;
+            for (auto& child : node->children) {
+                if (!child) continue;
+                if (child->IsGeometry()) { if (body::NameHasAny(child->name.c_str(), a_words)) a_out.push_back(child.get()); continue; }
+                if (_stricmp(child->name.c_str(), "Weapon") == 0) continue;
+                FindShapes(child.get(), a_words, a_depth + 1, a_out);
+            }
+        }
+
+        // [Hands] sPowerArmorTwoHandHide: in power armor, while both hands hold the gun, the first-person arm plates named are hidden
+        // (the user's play test of 2026-11-17: "two-hand grip with the power armour causes the arm piece to interfere with the eyes").
+        // Looked for ten times a second while hidden, as the armor's pieces come and go. What this hid is held by reference and shown
+        // again wherever it is then: out of the armor the pieces are the standing frame's, no longer under the player's trees, and found
+        // by name they stayed hidden on it (pqd1). That's done again for a second after, so a game thread that wrote back a flags word
+        // read while hidden can't leave it hidden (the scope's per-render cull latched that way, 4318974).
+        struct TwoHandHide
+        {
+            std::vector<RE::NiPointer<RE::NiAVObject>> ours;
+            int  reshown = 0;   // what this hid, found shown again by someone else, since the last log
+            int  reshownLogs = 0;
+            std::chrono::steady_clock::time_point reshownSaid{};
+            bool hidden = false;
+            std::chrono::steady_clock::time_point next{}, settleUntil{};
+        };
+        // a_root is the first person's (fp3d), or the third person's that [Body] draws in first person: its own plates hung on the
+        // forearms were still in the view with the first person's hidden (pq1).
+        void ArmorArmsForTwoHands(TwoHandHide& a_state, RE::NiAVObject* a_root, bool a_hide, std::string_view a_whose)
+        {
+            const auto& words = GetSettings().handsArmorTwoHandHide;
+            if (words.empty()) return;
+            const auto now = std::chrono::steady_clock::now();
+            if (a_hide != a_state.hidden) {
+                a_state.hidden = a_hide;
+                a_state.next = {};
+                if (!a_hide) a_state.settleUntil = now + std::chrono::seconds(1);
+            }
+            if (!a_hide && a_state.ours.empty()) return;
+            if (now < a_state.next) return;
+            a_state.next = now + std::chrono::milliseconds(100);
+            std::string named;
+            if (a_hide) {
+                if (!a_root) return;
+                std::vector<RE::NiAVObject*> found;
+                FindShapes(a_root, words, 1, found);
+                for (auto* object : found) {
+                    const bool ours = std::ranges::any_of(a_state.ours, [&](const auto& a_p) { return a_p.get() == object; });
+                    if (!ours && object->GetAppCulled()) continue;   // the game's
+                    if (!ours) { a_state.ours.emplace_back(object); named += std::format(" '{}'", object->name.c_str()); }
+                    else if (!object->GetAppCulled()) ++a_state.reshown;
+                    if (!object->GetAppCulled()) object->SetAppCulled(true);
+                }
+                // A piece the game shows again each frame would be seen between these looks.
+                if (a_state.reshown > 0 && a_state.reshownLogs < 20 && now - a_state.reshownSaid > std::chrono::seconds(1)) {
+                    ++a_state.reshownLogs;
+                    a_state.reshownSaid = now;
+                    REX::INFO("hands: in power armor, two hands on the gun: the {}'s pieces found shown again {} times; hidden again", a_whose, a_state.reshown);
+                    a_state.reshown = 0;
+                }
+            } else {
+                for (const auto& object : a_state.ours) {
+                    if (!object || !object->GetAppCulled()) continue;
+                    object->SetAppCulled(false);
+                    named += std::format(" '{}'", object->name.c_str());
+                }
+            }
+            if (!named.empty()) REX::INFO("hands: in power armor, two hands on the gun: the {}'s {} ([Hands] sPowerArmorTwoHandHide):{}", a_whose, a_hide ? "hidden" : "shown again", named);
+            if (!a_hide && now >= a_state.settleUntil) a_state.ours.clear();
+        }
+    }
+
     void Update(const Frame& a_frame)
     {
         g_active = false;
@@ -1859,6 +1937,13 @@ namespace ngvr::hands
             s_two = {};
             s_carry = {};
             g_inRetake = false;
+        }
+        {
+            const bool hideArms = s_two.on && RE::PowerArmor::PlayerInPowerArmor();
+            static TwoHandHide s_firstArms, s_thirdArms;
+            ArmorArmsForTwoHands(s_firstArms, fp, hideArms, "first person");
+            auto* const me = RE::PlayerCharacter::GetSingleton();
+            ArmorArmsForTwoHands(s_thirdArms, me ? me->Get3D(false) : nullptr, hideArms, "body");
         }
         // [Hands] bTwoHandMelee: both hands on something swung, by its line as its physics body has it (WeaponLine, on the same frame).
         static TwoHand s_twoMelee;
