@@ -24,6 +24,40 @@ int main()
     CHECK(Near(c.x, 0) && Near(c.w, 15) && Near(c.y, 90) && Near(c.h, 10));
     CHECK(Empty(Clipped({ 200, 200, 5, 5 }, 100, 100)));
 
+    // bLeaveOutOthers: the workshop's item piece over the build row's right half.
+    {
+        const Rect item{ 638, 132, 603, 604 };
+        const std::vector<Rect> own{ { 633, 134, 580, 33 }, { 800, 229, 245, 286 } };
+        const std::vector<Rect> row{ { 41, 520, 1221, 125 } };
+        const auto parts = PartsLeftOut(item, own, row);
+        float area = 0;
+        for (const auto& r : parts) {
+            area += r.w * r.h;
+            CHECK(!Holds(r, 700, 580));            // the row's part is out
+            CHECK(r.x >= item.x && r.x + r.w <= item.x + item.w && r.y >= item.y && r.y + r.h <= item.y + item.h);
+            for (const auto& o : parts) if (&o != &r) CHECK(!(r.x < o.x + o.w && o.x < r.x + r.w && r.y < o.y + o.h && o.y < r.y + r.h));
+        }
+        CHECK(Near(area, 603.0f * 604.0f - 603.0f * 125.0f));   // the whole box less the row's band across it
+        CHECK(std::ranges::any_of(parts, [](const Rect& r) { return Holds(r, 700, 300); }));
+        CHECK(std::ranges::any_of(parts, [](const Rect& r) { return Holds(r, 700, 700); }));   // below the row: still the piece's
+        // An own element's box over the other's: kept.
+        const auto keep = PartsLeftOut(item, { { 638, 500, 100, 100 } }, row);
+        CHECK(std::ranges::any_of(keep, [](const Rect& r) { return Holds(r, 650, 580); }));
+        CHECK(!std::ranges::any_of(keep, [](const Rect& r) { return Holds(r, 900, 580); }));
+        // Nothing of another's in the box, or only the piece's own: the box alone.
+        CHECK(PartsLeftOut(item, own, { { 0, 0, 100, 100 } }).size() == 1);
+        CHECK(PartsLeftOut(item, { { 638, 520, 603, 125 } }, row).size() == 1);   // an own box smaller than the other's over it: kept
+        CHECK(PartsLeftOut({}, own, row).empty());
+        // FallUI's requirements list reaching down over the row (wrl1): the smaller box, the row's, has the cells both cover.
+        const auto tall = PartsLeftOut(item, { { 633, 134, 580, 33 }, { 788, 164, 257, 546 } }, { { 213, 551, 854, 73 }, { 46, 515, 1187, 30 } });
+        CHECK(!std::ranges::any_of(tall, [](const Rect& r) { return Holds(r, 900, 580) || Holds(r, 900, 530); }));
+        CHECK(std::ranges::any_of(tall, [](const Rect& r) { return Holds(r, 900, 300); }));
+        CHECK(std::ranges::any_of(tall, [](const Rect& r) { return Holds(r, 900, 548); }));   // between the path and the brackets
+        // The crit meter inside the compass's box, on show (VATS): out of the compass.
+        const auto compass = PartsLeftOut({ 461, 579, 380, 133 }, { { 461, 579, 380, 133 } }, { { 508, 596, 274, 46 } });
+        CHECK(compass.size() > 1 && !std::ranges::any_of(compass, [](const Rect& r) { return Holds(r, 600, 610); }));
+    }
+
     // The stage as measured on a 1280x720 window, then the same stage in a window twice the size and off to one side.
     const StageMap same{ 0, 0, 1280, 720, 0, 0, 1280, 720 };
     const Rect a = ToPixels({ 61, 644, 237, 37 }, same);

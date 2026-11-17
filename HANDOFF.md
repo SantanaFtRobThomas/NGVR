@@ -2268,6 +2268,13 @@ and `vatsCriticalCount` (+0xD4C) are logged for the first 30.
 The stills show a second CRIT bar under HP on the left hand: the Compass piece's rectangle (461 to 841, 579 to 712 in the layer)
 takes in the crit meter's (508 to 782, 596 to 642), and VATS hides the compass but shows the meter.
 
+**The CRIT meter twice in VATS (2026-11-18).** With CritMeter in `sPieces`, `vcg1`'s stills showed the bar under HP on the left
+hand as well as under AP on the right: in VATS the game hides the compass and shows the critical meter in its place, inside the
+compass's box (Compass (461 579 380 133), CritMeter (508 596 274 46) in the layer), so the Compass piece drew the meter too.
+`[HandHud] bLeaveOutOthers` fixes it: the meter's box is the smaller where they meet, so the Compass piece leaves it out
+(`vci1`: "Compass ... drawn as 4 parts", the bar on the right hand only, none under HP; `sHideWith=WorkshopMenu` alone). An
+earlier fix faded the Compass piece with VATSMenu (`vch1`); not kept, as the compass's own elements may show in VATS.
+
 **NGVR's hands in VATS** (`[VATS] bKeepUpdating`, off in the repo). In VATS the game disables the player's camera (`TESCamera::enabled`, +0x30), so its per-frame update (ID 2248327, 0x141025e20, which holds call site A) returns at once, and NGVR's work after it with it: grabbing, throwing, the reload by hand (a bolt action's bolt too), the soft bodies, the stealth look. The player's camera step (ID 2232922, 0x140d5a670, called from the player's update) still calls it each frame at +0xc9, on the thread that work runs on in play. That call is hooked, checked as a call to ID 2248327 first: an update that doesn't reach NGVR's work runs it there, while the trigger fires in VATS (`bFire`). Not melee or stabbing: a hit by hand takes no AP, so it would be a free hit in slow time. The camera is placed from the headset at the render, as whenever its update is late. A grenade cooks in the hand at the player's own speed, which VATS keeps whole (the player's update x25 against the world's x0.04). Thrown, its fuse burns at x0.04, and its body is held still till VATS ends (`vke5`), so `[Throw] bKeepSpeed` adds gravity for the time the body flew, by how far it went, not by a clock (c91cb15).
 
 | Run | Setting | What | Result | Measured or inferred |
@@ -3854,6 +3861,20 @@ row carries the models (`wu6`, left hand). Nothing of the workshop is left in fr
 
 Untested: every mount on a headset (the fake hands aim 40° up), whether 0.25 mm a unit reads, `DescriptionBase_mc` (413 60 454 68, hidden
 in every dump, so it stays in front if it shows), and the two-perk layout.
+
+**Pieces leave out each other's elements (`[HandHud] bLeaveOutOthers`, on, 2026-11-18).** The user's play test of 2026-11-17 (F10
+00:04:07 to 00:04:51): "the build panel is repeated". With FallUI the item's box is (638 132 603 604) in the layer: its
+`RequirementsBase_mc` reaches down to y 710 (257 by 546 though only the list's top is drawn), so the right hand showed the row's
+brackets beside the row on the left. Each piece now keeps the box of each of its elements on show (visible, alpha over 0.01), and is
+drawn as parts (`PartsLeftOut`, `HandHudLogic.h`): its box less the other pieces' element boxes, where a cell under both one of its own
+and another's goes to the smaller (the row's 854 by 73 against the list's 257 by 546). One box when nothing's cut. Each part is a quad
+at its share of the piece's corners. `sHideWith` pieces and overlay pieces cut nothing; an overlay piece is still cut by the others.
+
+| Run | Setting | What | |
+|---|---|---|---|
+| `wrl4` | 0 | at the user's pose of F10 00:04:51 (the left and right hands from its log, at 21 s): a strip of the row (the chair icons) beside the right forearm under the item's panel, as the user's F10 | measured |
+| `wrl3` | 1 | the same pose: the item's panel alone on the right forearm; "WorkshopItem ... drawn as 6 parts", "WorkshopRow ... drawn as 4 parts" | measured |
+| `vci1` | 1 | VATS: the CRIT bar on the right hand only (see the CRIT entry) | measured |
 
 **The crosshair (`[UI] bHideCrosshair`, 2026-11-06, the user: "Occasionally, the game's crosshair shows").** The `Crosshair` piece cut its rectangle from the
 overlay, read four times a second, so a crosshair that moved or grew between readings, or came with a menu on the panel, showed: a small green dot, also in the

@@ -191,6 +191,8 @@ namespace ngvr::handhud
         {
             Rect  pixels;              // in the layer, padded and clipped; empty when it can't be found
             Rect  stage;               // as the movie has it, padded
+            std::vector<Rect> own;     // its elements' own boxes in the layer, padded and clipped
+            std::vector<Rect> parts;   // [HandHud] bLeaveOutOthers: pixels less the other pieces' boxes; empty or one: pixels whole
             float fade = 0;
             bool  shown = false;
             // sOn=target: where in the game's world it hangs from, kept while it shows so it stays put as you move.
@@ -776,13 +778,20 @@ namespace ngvr::handhud
                 }
                 Rect u;
                 const bool hideOthers = piece.on == "vats" && s.vatsFloatHideOthers;
+                const float pad = piece.pad >= 0 ? piece.pad : s.handHudPad;
                 for (const auto& element : piece.elements) {
                     GV v;
                     if (!Find(movie, element, v, hideOthers)) continue;
-                    u = Union(u, ElementBounds(v, root, map, s.handHudSkipStageCovers, piece.name + "." + element, 0));
+                    const Rect box = ElementBounds(v, root, map, s.handHudSkipStageCovers, piece.name + "." + element, 0);
+                    u = Union(u, box);
+                    // bLeaveOutOthers: only an element on show has its box kept from, or left out of, the other pieces.
+                    GV visible, alpha;
+                    v.GetMember("visible", &visible);
+                    v.GetMember("alpha", &alpha);
+                    const bool showing = (!visible.IsBoolean() || visible.GetBoolean()) && (alpha.IsUndefined() || Num(alpha) > 0.01);
+                    if (!Empty(box) && showing) fresh[i].own.push_back(Clipped(ToPixels(Padded(box, pad), map), map.left + map.width, map.top + map.height));
                 }
                 if (Empty(u) && piece.region[2] > 0 && piece.region[3] > 0) u = FromFractions(piece.region, map);
-                const float pad = piece.pad >= 0 ? piece.pad : s.handHudPad;
                 fresh[i].stage = Padded(u, pad);
                 fresh[i].pixels = Clipped(ToPixels(fresh[i].stage, map), map.left + map.width, map.top + map.height);
                 // What's left after the cut at the layer's edge, so the piece keeps the shape of what it shows: the workshop's stats bar
@@ -790,14 +799,38 @@ namespace ngvr::handhud
                 // stretched up and down (the user's play test, 2026-11-13, F10 163135; whg0: (20 0 1255 64) in the layer).
                 if (!Empty(fresh[i].pixels)) fresh[i].stage = FromPixels(fresh[i].pixels, map);
             }
+            // [HandHud] bLeaveOutOthers: each piece without the other pieces' elements its box takes in, but where its own are too.
+            if (s.handHudLeaveOutOthers) {
+                for (std::size_t i = 0; i < fresh.size(); ++i) {
+                    const auto& on = s.hudPieces[i].on;
+                    if (Empty(fresh[i].pixels) || on == "hide" || on == "overlay") continue;
+                    std::vector<Rect> others;
+                    for (std::size_t j = 0; j < fresh.size(); ++j) {
+                        if (j == i || Empty(fresh[j].pixels) || s.hudPieces[j].on == "overlay") continue;
+                        others.insert(others.end(), fresh[j].own.begin(), fresh[j].own.end());
+                    }
+                    fresh[i].parts = PartsLeftOut(fresh[i].pixels, fresh[i].own, others);
+                }
+            }
             // Each piece's place, the first time it's found.
             static std::vector<char> s_logged;
+            static std::vector<std::size_t> s_partsSaid;
+            static int s_partsLines = 0;
             s_logged.resize(fresh.size());
+            s_partsSaid.resize(fresh.size(), 1);
             std::scoped_lock l(g_mutex);
             g_pieces.resize(fresh.size());
             for (std::size_t i = 0; i < fresh.size(); ++i) {
                 g_pieces[i].stage = fresh[i].stage;
                 g_pieces[i].pixels = fresh[i].pixels;
+                g_pieces[i].parts = fresh[i].parts;
+                const std::size_t parts = std::max<std::size_t>(fresh[i].parts.size(), 1);
+                if (parts != s_partsSaid[i] && !Empty(fresh[i].pixels) && s_partsLines < 40) {
+                    ++s_partsLines;
+                    s_partsSaid[i] = parts;
+                    REX::INFO("hand HUD: {} at ({:.0f} {:.0f} {:.0f} {:.0f}) {} ([HandHud] bLeaveOutOthers)", s.hudPieces[i].name, fresh[i].pixels.x, fresh[i].pixels.y,
+                        fresh[i].pixels.w, fresh[i].pixels.h, parts > 1 ? std::format("leaves out the other pieces' elements it takes in: drawn as {} parts", parts) : std::string("takes in no other piece's elements now"));
+                }
                 if (!s_logged[i] && !Empty(fresh[i].pixels)) {
                     s_logged[i] = 1;
                     REX::INFO("hand HUD: {} is at ({:.0f} {:.0f} {:.0f} {:.0f}) in the layer, from {}, on {}", s.hudPieces[i].name, fresh[i].pixels.x, fresh[i].pixels.y, fresh[i].pixels.w, fresh[i].pixels.h,
@@ -1095,7 +1128,28 @@ namespace ngvr::handhud
                         clip[0][0], clip[0][1], clip[0][3], clip[2][0], clip[2][1], clip[2][3], state.fade, piece.alpha, src[0] , src[1], src[2], src[3]);
                 }
             }
-            blit::DrawQuad(a_ctx, g_piecesShown, a_eye, clip, true, false, src, state.fade * piece.alpha, true);
+            if (state.parts.size() <= 1) {
+                blit::DrawQuad(a_ctx, g_piecesShown, a_eye, clip, true, false, src, state.fade * piece.alpha, true);
+                continue;
+            }
+            // bLeaveOutOthers: each part where it sits on the piece, its corners between the piece's in clip space (the quad is flat).
+            for (const auto& part : state.parts) {
+                const float u0 = (part.x - src[0]) / src[2], u1 = (part.x + part.w - src[0]) / src[2];
+                const float v0 = (part.y - src[1]) / src[3], v1 = (part.y + part.h - src[1]) / src[3];
+                float sub[4][4];
+                const auto at = [&](float a_u, float a_v, float* a_out) {
+                    for (int k = 0; k < 4; ++k) {
+                        const float top = clip[0][k] + (clip[1][k] - clip[0][k]) * a_u, bottom = clip[2][k] + (clip[3][k] - clip[2][k]) * a_u;
+                        a_out[k] = top + (bottom - top) * a_v;
+                    }
+                };
+                at(u0, v0, sub[0]);
+                at(u1, v0, sub[1]);
+                at(u0, v1, sub[2]);
+                at(u1, v1, sub[3]);
+                const float partSrc[4]{ part.x, part.y, part.w, part.h };
+                blit::DrawQuad(a_ctx, g_piecesShown, a_eye, sub, true, false, partSrc, state.fade * piece.alpha, true);
+            }
         }
     }
 

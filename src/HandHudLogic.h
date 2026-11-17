@@ -32,6 +32,71 @@ namespace ngvr::handhud
         return { x0, y0, x1 - x0, y1 - y0 };
     }
 
+    inline bool Holds(const Rect& a_r, float a_x, float a_y) { return a_x > a_r.x && a_x < a_r.x + a_r.w && a_y > a_r.y && a_y < a_r.y + a_r.h; }
+
+    // [HandHud] bLeaveOutOthers. A piece is cut as one box round its elements, and the box takes in whatever else the layer has there: the
+    // build row's right half in the workshop's item piece (the user's F10 of 2026-11-18 00:04:51, wrw1: (638 132 603 604) in the layer).
+    // a_box less the other pieces' element boxes (those on show), as boxes that don't overlap. Where one of its own elements' boxes is
+    // there too, the smaller box has it: an element's box is the box round all it has, and FallUI's requirements list (257 by 546) reaches
+    // down over the row's (854 by 73) though nothing of it is drawn there (wrl1). A row of cells between every edge, each kept or not,
+    // joined along each row, then down where a row's boxes match the one above. a_box alone when nothing's left out.
+    inline std::vector<Rect> PartsLeftOut(const Rect& a_box, const std::vector<Rect>& a_own, const std::vector<Rect>& a_others)
+    {
+        if (Empty(a_box)) return {};
+        const float bx1 = a_box.x + a_box.w, by1 = a_box.y + a_box.h;
+        std::vector<float> xs{ a_box.x, bx1 }, ys{ a_box.y, by1 };
+        bool any = false;
+        const auto edges = [&](const Rect& a_r) {
+            if (a_r.x + a_r.w <= a_box.x || a_r.x >= bx1 || a_r.y + a_r.h <= a_box.y || a_r.y >= by1) return;
+            for (const float x : { a_r.x, a_r.x + a_r.w }) if (x > a_box.x && x < bx1) xs.push_back(x);
+            for (const float y : { a_r.y, a_r.y + a_r.h }) if (y > a_box.y && y < by1) ys.push_back(y);
+        };
+        for (const auto& r : a_others) {
+            if (Empty(r) || r.x + r.w <= a_box.x || r.x >= bx1 || r.y + r.h <= a_box.y || r.y >= by1) continue;
+            any = true;
+            edges(r);
+        }
+        if (!any) return { a_box };
+        for (const auto& r : a_own) if (!Empty(r)) edges(r);
+        std::sort(xs.begin(), xs.end());
+        xs.erase(std::unique(xs.begin(), xs.end()), xs.end());
+        std::sort(ys.begin(), ys.end());
+        ys.erase(std::unique(ys.begin(), ys.end()), ys.end());
+        std::vector<Rect> out;
+        std::vector<Rect> above;
+        bool cut = false;
+        for (std::size_t j = 0; j + 1 < ys.size(); ++j) {
+            const float cy = (ys[j] + ys[j + 1]) * 0.5f;
+            std::vector<Rect> row;
+            for (std::size_t i = 0; i + 1 < xs.size(); ++i) {
+                const float cx = (xs[i] + xs[i + 1]) * 0.5f;
+                // The area of the smallest box in a_list over the cell, -1 if none is.
+                const auto least = [&](const std::vector<Rect>& a_list) {
+                    float smallest = -1;
+                    for (const auto& r : a_list) if (Holds(r, cx, cy) && (smallest < 0 || r.w * r.h < smallest)) smallest = r.w * r.h;
+                    return smallest;
+                };
+                const float other = least(a_others);
+                const float own = other >= 0 ? least(a_own) : -1;
+                if (other >= 0 && (own < 0 || other < own)) { cut = true; continue; }
+                if (!row.empty() && row.back().x + row.back().w == xs[i]) row.back().w = xs[i + 1] - row.back().x;
+                else row.push_back({ xs[i], ys[j], xs[i + 1] - xs[i], ys[j + 1] - ys[j] });
+            }
+            // Down: a box of this row that matches one of the last row's, side for side, makes it taller.
+            std::vector<Rect> next;
+            for (auto r : row) {
+                const auto match = std::ranges::find_if(above, [&](const Rect& a_a) { return a_a.x == r.x && a_a.w == r.w && a_a.y + a_a.h == r.y; });
+                if (match != above.end()) { r.y = match->y; r.h += match->h; above.erase(match); }
+                next.push_back(r);
+            }
+            for (const auto& a : above) out.push_back(a);
+            above = std::move(next);
+        }
+        for (const auto& a : above) out.push_back(a);
+        if (!cut) return { a_box };
+        return out;
+    }
+
     // The movie's stage against the layer: the part of the stage on show, and the viewport it fills.
     struct StageMap
     {

@@ -689,6 +689,7 @@ namespace ngvr
         bool        handHudEnabled = true;
         float       handHudRefresh = 0.25f;     // seconds between readings of where the HUD movie has the pieces
         float       handHudPad = 6.0f;          // stage units added round each piece, for the glow
+        bool        handHudLeaveOutOthers = true;    // [HandHud] bLeaveOutOthers: a piece is drawn without the other pieces' elements its box takes in
         bool        handHudSkipStageCovers = true;   // [HandHud] bSkipStageCovers: an element's bounds without a part that covers the whole stage
         float       handHudUnit = 0.0005f;      // metres per stage unit, for a piece with no width of its own
         bool        handHudFillHealth = true;   // HP's bar filled from the player's health until the game first does it
