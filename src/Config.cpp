@@ -1361,6 +1361,7 @@ namespace ngvr
             s.skipStage = r.getString("Debug", "sSkipStage", s.skipStage);
             s.pixelTrace = r.getString("Debug", "sPixelTrace", s.pixelTrace);
             s.cullNodes = r.getString("Debug", "sCullNodes", s.cullNodes);
+            s.findShapes = r.getString("Debug", "sFindShapes", s.findShapes);
             s.logNonFinite = r.getBool("Debug", "bLogNonFinite", s.logNonFinite);
             s.traceGpu = r.getBool("Debug", "bTraceGpu", s.traceGpu);
             s.traceGpuFlush = r.getBool("Debug", "bTraceGpuFlush", s.traceGpuFlush);

@@ -86,6 +86,7 @@ namespace ngvr::config
         "Debug.bNoTAAAlways",
         "Debug.sSkipStage",
         "Debug.sCullNodes",
+        "Debug.sFindShapes",
         "Debug.fMaskRightEye",
         "Debug.bMaskDepthBounds",
         "Debug.bBorrowAlternate",

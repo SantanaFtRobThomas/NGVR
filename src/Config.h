@@ -131,6 +131,7 @@ namespace ngvr
         bool        traceD3dCalls = false; // [Debug] D3D calls a frame on the immediate context, by method, and how buffers are mapped, in the log
         std::string pixelTrace;            // [Debug] eye,x,y,wait[,through]: one pixel's history through one eye (2 both) after that many frames or at the first dump frame, in the log
         bool        logNonFinite = false;  // [Debug] at the dump frame, each eye's scene colour's infinite and not-a-number texels counted, before image-space
+        std::string findShapes;            // [Debug] sFindShapes: shapes named with these words, anywhere in the scene, logged at the flipbook's frames
         std::string cullNodes;             // [Debug] names of nodes, under the weapon in the hand or a flame's of the player's, to leave undrawn, ',' separated
         std::string skipStage;             // [Debug] a stage named by bTraceStages to leave undrawn, to find what paints what; needs bTraceStages
         bool        traceDepth = false;    // [Debug] the depth states each stage's draws use, in the log; needs bTraceStages

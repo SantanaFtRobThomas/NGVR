@@ -38,6 +38,7 @@
 #include "AoHands.h"
 #include "Foveate.h"
 #include "Panel.h"
+#include "BodyLogic.h"
 #include "RE/I/Interface3D.h"
 #include "RE/H/HUDMenu.h"
 #include <atomic>
@@ -1708,6 +1709,77 @@ namespace ngvr
                 for (auto& child : node->children) LogShapes(child.get(), a_node->name.c_str(), a_depth + 1, hidden, a_budget);
         }
 
+        // [Debug] sFindShapes: every shape named with one of the words (any case) under a root, with its path, its own culled flag or a
+        // parent's, and its bound: a piece drawn that the models' own trees don't hold (Q's arm plate left with a stocked rifle, pqn2).
+        struct Near
+        {
+            float               reach = -1;   // "@N" in the list: shapes shown within N units of the camera, whatever their names
+            RE::NiPoint3        at;
+            std::vector<const RE::NiAVObject*> skip;   // the player's models, logged by name instead
+        };
+        void FindEverywhere(RE::NiAVObject* a_node, const std::vector<std::string>& a_words, const Near& a_near, std::string& a_path, int a_depth, bool a_hiddenAbove, int& a_budget)
+        {
+            if (!a_node || a_budget <= 0 || a_depth > 96) return;
+            const bool hidden = a_hiddenAbove || a_node->GetAppCulled();
+            if (a_node->IsGeometry()) {
+                const auto& b = a_node->worldBound;
+                const bool named = body::NameHasAny(a_node->name.c_str(), a_words);
+                const bool close = a_near.reach >= 0 && !hidden && b.center.GetDistance(a_near.at) - b.fRadius < a_near.reach;
+                if (!named && !close) return;
+                --a_budget;
+                const std::string_view path = a_path.size() > 240 ? std::string_view(a_path).substr(a_path.size() - 240) : std::string_view(a_path);
+                REX::INFO("find: '{}' {:#x}{} bound ({:.0f} {:.0f} {:.0f}) r {:.0f} under {}", a_node->name.c_str(), reinterpret_cast<std::uintptr_t>(a_node),
+                    a_node->GetAppCulled() ? " hidden" : hidden ? " hidden above" : "", b.center.x, b.center.y, b.center.z, b.fRadius, path);
+                return;
+            }
+            auto* const node = a_node->IsNode();
+            if (!node) return;
+            const auto length = a_path.size();
+            a_path += '/';
+            a_path += a_node->name.c_str();
+            for (auto& child : node->children) {
+                if (a_near.reach >= 0 && std::ranges::find(a_near.skip, child.get()) != a_near.skip.end()) {
+                    Near byName;   // the player's models by name only: their own frames aren't the world's
+                    FindEverywhere(child.get(), a_words, byName, a_path, a_depth + 1, hidden, a_budget);
+                    continue;
+                }
+                FindEverywhere(child.get(), a_words, a_near, a_path, a_depth + 1, hidden, a_budget);
+            }
+            a_path.resize(length);
+        }
+
+        void FindShapesEverywhere(const std::string& a_list)
+        {
+            std::vector<std::string> words;
+            Near around;
+            for (auto part : std::views::split(std::string_view(a_list), ',')) {
+                const std::string_view word{ part.begin(), part.end() };
+                if (word.size() > 1 && word[0] == '@') around.reach = std::strtof(std::string(word.substr(1)).c_str(), nullptr);
+                else if (!word.empty()) words.emplace_back(word);
+            }
+            if (words.empty() && around.reach < 0) return;
+            if (auto* camera = RE::PlayerCamera::GetSingleton(); camera && camera->cameraRoot) around.at = camera->cameraRoot->world.translate;
+            std::vector<RE::NiAVObject*> roots;
+            if (auto* me = RE::PlayerCharacter::GetSingleton()) {
+                for (const bool first : { true, false }) {
+                    RE::NiAVObject* top = me->Get3D(first);
+                    around.skip.push_back(top);
+                    std::string chain;
+                    for (auto* at = top; at; at = at->parent) { chain += std::format(" '{}'", at->name.c_str()); top = at; }
+                    REX::INFO("find: the {} person's model and its parents:{}", first ? "first" : "third", chain);
+                    if (top && std::ranges::find(roots, top) == roots.end()) roots.push_back(top);
+                }
+            }
+            if (auto* world = RE::Main::GetWorldRootNode(); world && std::ranges::find(roots, static_cast<RE::NiAVObject*>(world)) == roots.end()) roots.push_back(world);
+            for (auto* root : roots) {
+                int budget = 80;
+                std::string path;
+                REX::INFO("find: under '{}' {:#x} ([Debug] sFindShapes={}); the camera at ({:.0f} {:.0f} {:.0f})", root->name.c_str(), reinterpret_cast<std::uintptr_t>(root), a_list,
+                    around.at.x, around.at.y, around.at.z);
+                FindEverywhere(root, words, around, path, 0, false, budget);
+            }
+        }
+
         void DumpBody()
         {
             auto* me = RE::PlayerCharacter::GetSingleton();
@@ -3207,6 +3279,7 @@ namespace ngvr
                     for (const auto& menu : ds.dumpMenus) handhud::DumpMovie(menu, 6);
                     if (ds.dumpButtonHints) prompts::DumpHints();
                     if (ds.dumpBody) DumpBody();
+                    if (!ds.findShapes.empty()) FindShapesEverywhere(ds.findShapes);
                     if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
                         const auto* fpPos = reinterpret_cast<const float*>(REL::ID{ 2712911 }.address());
                         const auto* fpCam = *reinterpret_cast<RE::NiCamera**>(REL::ID{ 2712915 }.address());
