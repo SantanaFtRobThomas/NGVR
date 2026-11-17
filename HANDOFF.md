@@ -2689,6 +2689,11 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
   `1.131,0.270,0.328,89.56,-6.29,-178.41`, 6.5 degrees from the user's sHold turn and 4 units nearer the fingers. No flat throw was
   dumped in the game. FRIK leaves the throw to FO4VR and overwrites the primed throwable's local under `primaryMeleeWeaponOffsetNode`
   from per-model JSON. Those numbers are in FO4VR's wand frame and don't carry over to NGVR.
+  `[Throw] bSavedFingers` (943409d, off in the repo, on in the user's INI): a throwable's `sThrowFingers` is 15 curls, as the magazine
+  fingers are. They pose the holding hand instead of closing it on the box. `batch-590`: on, the bones got the saved curls joint for
+  joint, and the hand went back to its controller on the put-back (`tfg1`); off, one box curl per finger (`tfg0`). The hold page has the
+  magazine page's finger panel for throwables, and its From the throw fits the throw's left fingers per joint. The frag grenade's
+  thumb root is 44 degrees off FRIK's path. The live server needs a restart before it shows installed fingers and the switch.
 - NearHold (`[Hands] fGunHoldMostUnits`, the user's 15) keeps the last near hold while the live one is farther, so a two-handed
   weapon equipped after a one-handed one keeps the one-handed hold in `g_animWeapon`, 32 units off ("NGVR's kept hold is 32.1 units
   from it" in `swh2`). The right hand's drawn weapon doesn't use it; the left-handed path and the swung hold's restore did (the
