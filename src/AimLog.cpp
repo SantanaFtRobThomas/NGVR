@@ -20,6 +20,7 @@
 #include "AimLog.h"
 #include "AimLogic.h"
 #include "Config.h"
+#include "Vats.h"
 #include "RE/P/Projectile.h"
 #include "RE/A/AimModel.h"
 #include <algorithm>
@@ -62,12 +63,37 @@ namespace ngvr::aimlog
                 a_miss.up * 100 / m::kUnitsPerMetre, a_miss.rightDegrees, a_miss.upDegrees);
         }
 
+        // [VATS] bFireFillsCrit: the game's critical charge for one VATS hit, with the player's gun, Luck and perks (0x140e62650 in
+        // 1.11.240, no arguments: VATS's hit handling calls it for a player's hit that isn't blocked, 0x140e5d548 and two more). bFire's
+        // shots aren't VATS's attacks, so nothing else fills the meter (the user, 2026-11-17, item 5: "it's not filling").
+        std::atomic<int> g_critHits{ 0 };
+        void CritCharge(RE::TESObjectREFR* a_what)
+        {
+            const auto& s = GetSettings();
+            if (!s.vatsFire || !s.vatsFireFillsCrit || !vats::MenuUp() || !a_what || !a_what->IsActor() || a_what->IsDead(false)) return;
+            auto* task = F4SE::GetTaskInterface();
+            if (!task) return;
+            const std::uint32_t target = a_what->GetFormID();
+            task->AddTask([target] {
+                auto* const player = RE::PlayerCharacter::GetSingleton();
+                if (!player) return;
+                static REL::Relocation<void (*)()> gain{ REL::Offset{ 0xe62650 } };
+                const float was = player->vatsCriticalCharge;
+                gain();
+                if (g_critHits++ < 30)
+                    REX::INFO("vats: a shot landed on {:08X} in VATS: the critical meter {:.1f} to {:.1f}, {} criticals ([VATS] bFireFillsCrit)", target, was,
+                        player->vatsCriticalCharge, player->vatsCriticalCount);
+            });
+        }
+
         // Where one of the player's projectiles struck, measured against the latest shot.
         void Landed(RE::Projectile* a_projectile, const RE::Projectile::ImpactCreation& a_impact)
         {
-            if (!GetSettings().logAim || !a_projectile) return;
+            if (!a_projectile) return;
             auto* const player = RE::PlayerCharacter::GetSingleton();
             if (!player || a_projectile->shooter.get().get() != player) return;
+            CritCharge(a_impact.collidee);
+            if (!GetSettings().logAim) return;
             const m::Vec3 hit{ a_impact.contactPoint.x, a_impact.contactPoint.y, a_impact.contactPoint.z };
             auto* const what = a_impact.collidee;
             auto* const base = a_projectile->GetObjectReference();
@@ -143,9 +169,10 @@ namespace ngvr::aimlog
 
     void OnGameData()
     {
-        if (!GetSettings().logAim) return;
+        const auto& s = GetSettings();
+        if (!s.logAim && !(s.vatsFire && s.vatsFireFillsCrit)) return;
         if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) {
-            REX::WARN("aim: the projectiles' impacts are only known for 1.11.240: [Debug] bLogAim logs the shots only");
+            REX::WARN("aim: the projectiles' impacts are only known for 1.11.240: [Debug] bLogAim logs the shots only, and [VATS] bFireFillsCrit does nothing");
             return;
         }
         static REL::THookVFT<AddImpact_t> beam{ "BeamProjectile::AddImpact", REL::Offset{ RE::VTABLE::BeamProjectile[0].offset() }, 0xE4, &HookedBeamImpact };

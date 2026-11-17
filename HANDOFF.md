@@ -2244,6 +2244,22 @@ The user, 2026-11-13: "VATS should work like F4VR". In FO4VR the trigger fires t
 
 **VATS ends at 0 AP** (`[VATS] bEndAtNoAP`, off in the repo). FO4VR's `VatsMenuObj` update (0x140bf1060) reads the player's AP each frame (0x140bf1170) and at 0 or below (0x140bf1176, `comiss` against 0, `ja` past) calls 0x140beee50, which queues VATSMenu's hide (`UI_MESSAGE_TYPE` 3) on the UI message queue, unless a perk holds it for a shot in flight (0x141064dc0: VATS's +0xa8 and a perk on the player; not mirrored). NGVR does the same each frame before the eyes, once a menu, while the trigger fires (`ven4`); the game keeps AP at 0, so a shot that costs more than is left ends VATS at once.
 
+**The critical meter fills from bFire's shots (`[VATS] bFireFillsCrit`, on, 2026-11-18).** The user's play test of 2026-11-17 (item 5):
+the CRIT meter on the right hand is "fine position wise, but it's not filling". With `bFire` the trigger fires the gun's own shots,
+not VATS's queued attacks, and only VATS's hit handling charges the meter: 0x140e62650 (1.11.240, no arguments), the player's
+charge for one VATS hit with their gun, Luck and perks, called from it at 0x140e5d548 and two more places. The projectiles' impact
+hook (`AimLog.cpp`, Beam and Missile `AddImpact`, now installed with either `[Debug] bLogAim` or this) calls it on an F4SE task
+for each of the player's projectiles that lands on someone living while VATSMenu is up. The player's `vatsCriticalCharge` (+0xD48)
+and `vatsCriticalCount` (+0xD4C) are logged for the first 30.
+
+| Run | What happened | |
+|---|---|---|
+| `vcg1` | The 10mm in VATS at the test cell's raider (health 9999), six shots, three landing | "the critical meter 0.0 to 7.5", "7.5 to 15.0", "15.0 to 22.5"; the stills' CRIT bar a fifth full | measured |
+| `vcf1`, `vcf0` | The same, the barrel 2.5 degrees higher | Every shot over the raider's shoulder onto the wall behind: no hit, no charge | measured |
+
+The stills show a second CRIT bar under HP on the left hand: the Compass piece's rectangle (461 to 841, 579 to 712 in the layer)
+takes in the crit meter's (508 to 782, 596 to 642), and VATS hides the compass but shows the meter.
+
 **NGVR's hands in VATS** (`[VATS] bKeepUpdating`, off in the repo). In VATS the game disables the player's camera (`TESCamera::enabled`, +0x30), so its per-frame update (ID 2248327, 0x141025e20, which holds call site A) returns at once, and NGVR's work after it with it: grabbing, throwing, the reload by hand (a bolt action's bolt too), the soft bodies, the stealth look. The player's camera step (ID 2232922, 0x140d5a670, called from the player's update) still calls it each frame at +0xc9, on the thread that work runs on in play. That call is hooked, checked as a call to ID 2248327 first: an update that doesn't reach NGVR's work runs it there, while the trigger fires in VATS (`bFire`). Not melee or stabbing: a hit by hand takes no AP, so it would be a free hit in slow time. The camera is placed from the headset at the render, as whenever its update is late. A grenade cooks in the hand at the player's own speed, which VATS keeps whole (the player's update x25 against the world's x0.04). Thrown, its fuse burns at x0.04, and its body is held still till VATS ends (`vke5`), so `[Throw] bKeepSpeed` adds gravity for the time the body flew, by how far it went, not by a clock (c91cb15).
 
 | Run | Setting | What | Result | Measured or inferred |
