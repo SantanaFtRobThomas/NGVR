@@ -1777,7 +1777,9 @@ namespace ngvr
         void LogHeadLag()
         {
             static int s_n = 0;
-            if (g_stereoFrames <= 1000 || s_n >= 1500 || !g_renderFrame.head.valid) return;
+            // [Debug] fLogHeadLagAfterSeconds: from that long after a load instead, for a moment late in a test run (a menu opening).
+            const float after = GetSettings().logHeadLagAfter;
+            if ((after > 0 ? DebugSecondsSinceLoad() < after : g_stereoFrames <= 1000) || s_n >= 1500 || !g_renderFrame.head.valid) return;
             auto* const state = reinterpret_cast<char*>(RE::BSGraphics::State::GetSingleton());
             auto* const base = *reinterpret_cast<char**>(state + 0x140);   // the renderer's cache of camera data: 0x250 each
             const auto count = *reinterpret_cast<std::uint32_t*>(state + 0x150);
@@ -1789,8 +1791,8 @@ namespace ngvr
                 math::Mat3 hmd;
                 std::memcpy(hmd.m, g_renderFrame.head.rot, sizeof hmd.m);
                 ++s_n;
-                REX::INFO("headlag: pose {} camera {} head yaw {:.3f} x {:.4f} rendered heading {:.3f} at {:.3f} {:.3f}", g_renderFrame.serial, CameraFrameSerial(), math::Deg(math::TrackingYaw(hmd)), g_renderFrame.head.pos[0],
-                    math::Deg(math::HeadingOf(math::Vec3{ dir[0], dir[1], dir[2] })), pos[0], pos[1]);
+                REX::INFO("headlag: pose {} camera {} head yaw {:.3f} x {:.4f} rendered heading {:.3f} at {:.3f} {:.3f}; pitch {:.2f}, height {:.2f}, at {:.2f} s", g_renderFrame.serial, CameraFrameSerial(), math::Deg(math::TrackingYaw(hmd)), g_renderFrame.head.pos[0],
+                    math::Deg(math::HeadingOf(math::Vec3{ dir[0], dir[1], dir[2] })), pos[0], pos[1], math::Deg(std::asin(std::clamp(dir[2], -1.0f, 1.0f))), pos[2], DebugSecondsSinceLoad());
                 return;
             }
         }
