@@ -21,6 +21,7 @@
 #include "GrabLogic.h"
 #include "HandLogic.h"
 #include "Hands.h"
+#include "HeldPoseLogic.h"
 #include "Headset.h"
 #include "MenuRef.h"
 #include "ShapeLogic.h"
@@ -105,6 +106,8 @@ namespace ngvr::throwing
             bool          fitted = false;   // [Throw] bFingersFitModel: lo to hi, its own shapes' box in its frame, put on the bone by hold
             hands::Xform  hold;
             m::Vec3       lo, hi;
+            bool                  hasFingers = false;   // [Throw] bSavedFingers: its sThrowFingers, thumb to little, root to tip
+            std::array<float, 15> fingers{};
         };
         std::mutex g_heldBoxMutex;
         HeldBox    g_heldBox;
@@ -519,6 +522,18 @@ namespace ngvr::throwing
                     REX::INFO("throw: {} held by its saved sThrowHold: {} ([Throw] bSavedHolds)", key, text);
                 }
             }
+            // [Throw] bSavedFingers: the holding hand's fingers from the throwable's own sThrowFingers, beside its sThrowHold.
+            std::array<float, 15> savedFingers{};
+            bool hasFingers = false;
+            if (s.throwSavedFingers && a_t.form) {
+                std::string text;
+                const std::string key = hands::FormKey(a_t.form);
+                if (!key.empty() && hands::SavedWeaponValue(key, "sThrowFingers", text)) {
+                    hasFingers = hands::FingersFromText(text, savedFingers);
+                    if (hasFingers) REX::INFO("throw: {} posed by its saved sThrowFingers: {} ([Throw] bSavedFingers)", key, text);
+                    else REX::WARN("throw: {}'s sThrowFingers '{}' isn't 15 numbers; the fingers close on it", key, text);
+                }
+            }
             if (!ownHold) {
                 ownHold = HoldFor(path, own);
                 if (ownHold && s.throwLog) REX::INFO("throw: 'meshes\\{}' held by its own [Throw] sHoldModels: {},{},{},{},{},{}", path, own[0], own[1], own[2], own[3], own[4], own[5]);
@@ -546,7 +561,7 @@ namespace ngvr::throwing
             const bool fitted = s.throwFingersFitModel && !modelBox.Empty() && unread == 0;
             {
                 std::scoped_lock lock(g_heldBoxMutex);
-                g_heldBox = { a_side, middle, radius, fitted, x, modelBox.lo, modelBox.hi };
+                g_heldBox = { a_side, middle, radius, fitted, x, modelBox.lo, modelBox.hi, hasFingers, savedFingers };
             }
             if (s.throwFingersFitModel && s.throwLog) {
                 if (fitted)
@@ -871,6 +886,13 @@ namespace ngvr::throwing
         const float r = held.radius * 0.8f;   // the bounding sphere is a little round the grenade
         a_min = { -r, -r, -r };
         a_max = { r, r, r };
+        return true;
+    }
+    bool SavedFingers(int a_side, std::array<float, 15>& a_out)
+    {
+        std::scoped_lock lock(g_heldBoxMutex);
+        if (a_side != g_heldBox.side || !g_heldBox.hasFingers) return false;
+        a_out = g_heldBox.fingers;
         return true;
     }
     bool OwnsTrigger(int a_side) { return a_side == g_onSide && g_active.load(); }

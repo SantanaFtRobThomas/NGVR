@@ -450,15 +450,22 @@ namespace ngvr::hands
             // [Reload] bHeldFingers: or each joint to the curl magpose saved for it, the thumb too.
             std::array<float, 15> saved{};
             std::string savedKey;
-            const bool posed = holdingHere && s.reloadHeldFingers && HeldFingers(holdingRound, a_side, saved, savedKey);
-            static bool s_posed[2]{};
-            if (posed != s_posed[a_side] && s.reloadLog)
+            bool posed = holdingHere && s.reloadHeldFingers && HeldFingers(holdingRound, a_side, saved, savedKey);
+            // [Throw] bSavedFingers: or each joint to the throwable's own sThrowFingers, in the hand that holds it.
+            const bool throwPosed = !posed && !holdingHere && throwing::SavedFingers(a_side, saved);
+            if (throwPosed) {
+                posed = true;
+                savedKey = "sThrowFingers";
+            }
+            static bool s_posed[2]{}, s_throwPosed[2]{};
+            if (posed != s_posed[a_side] && (throwPosed || s_throwPosed[a_side] ? s.throwLog : s.reloadLog))
                 REX::INFO("hands: the {} hand's fingers {}", a_side == 1 ? "right" : "left", posed ? "from " + savedKey : std::string{ "from its controller" });
             s_posed[a_side] = posed;
+            s_throwPosed[a_side] = throwPosed;
             // [Grab] bFingersClose: or each finger, the thumb too, closed till it meets the bounds of the loose thing the hand holds, grip or no.
             Xform box;
             m::Vec3 boxLo, boxHi;
-            const bool closing = !holdingHere && (grab::FingerBox(a_side, box, boxLo, boxHi) || throwing::FingerBox(a_side, box, boxLo, boxHi));
+            const bool closing = !holdingHere && !posed && (grab::FingerBox(a_side, box, boxLo, boxHi) || throwing::FingerBox(a_side, box, boxLo, boxHi));
             float touch[5]{ 1, 1, 1, 1, 1 };
             grab::HeldShape shape;
             const Xform boxInHand = box;   // in units, in the hand's frame, for the log
@@ -514,6 +521,15 @@ namespace ngvr::hands
                     local.r = m::MatOf(m::Slerp(pose.open, pose.closed, curl));
                     PutLocal(a_tree, bone, local);
                 }
+            }
+            // [Throw] bLog: the curls put on the bones from sThrowFingers, once they've had a second to get there.
+            static int s_throwPosedFrames[2]{};
+            if (!throwPosed) s_throwPosedFrames[a_side] = 0;
+            else if (s.throwLog && ++s_throwPosedFrames[a_side] == 90) {
+                const auto& c = s_curl[a_side];
+                REX::INFO("hands: the {} hand's fingers as put from sThrowFingers, thumb to little, root to tip: {:.2f} {:.2f} {:.2f}, {:.2f} {:.2f} {:.2f}, "
+                    "{:.2f} {:.2f} {:.2f}, {:.2f} {:.2f} {:.2f}, {:.2f} {:.2f} {:.2f}", a_side == 1 ? "right" : "left", c[0][0], c[0][1], c[0][2], c[1][0], c[1][1],
+                    c[1][2], c[2][0], c[2][1], c[2][2], c[3][0], c[3][1], c[3][2], c[4][0], c[4][1], c[4][2]);
             }
             // The forefinger's tip as posed now, in the hand bone's frame, for [Workshop] bPalette's poke.
             Xform tip;

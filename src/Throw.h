@@ -7,6 +7,8 @@
 
 #include "MathLogic.h"
 
+#include <array>
+
 namespace RE
 {
     class ProjectileLaunchData;
@@ -27,6 +29,9 @@ namespace ngvr::throwing
     // [Throw] bFingersClose: the throwable in this hand, as a box on the hand's frame (as grab::FingerBox gives one), for the fingers to
     // close on. Main thread. False with none in this hand.
     bool FingerBox(int a_side, hands::Xform& a_box, math::Vec3& a_min, math::Vec3& a_max);
+    // [Throw] bSavedFingers: the curls the throwable in this hand has as its sThrowFingers, thumb to little, root to tip. Any thread. False
+    // with none in this hand or none saved for it.
+    bool SavedFingers(int a_side, std::array<float, 15>& a_out);
     // A throwable in the hand: the reload and the two-handed hold leave the hands alone. Any thread.
     bool Active();
 
