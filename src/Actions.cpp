@@ -514,6 +514,51 @@ namespace ngvr::actions
             ~Inside() { g_inside.fetch_sub(1); }
         };
 
+        // [VATS] bWalk (Move): the stick NGVR moves the player by, and its event. The game's ThumbstickEvent vtable is taken from one of the
+        // pad's own as it passes (the address library's, ID 528982, until one has, and checked against it once).
+        std::atomic<bool>          g_moveOn{ false };
+        std::atomic<bool>          g_moveRest{ false };   // one event at rest still to send
+        std::atomic<float>         g_moveX{ 0 }, g_moveY{ 0 };
+        std::uintptr_t             g_stickVtable = 0;
+        RE::ThumbstickEvent*       g_move = nullptr;
+        alignas(RE::ThumbstickEvent) std::byte g_rawMove[sizeof(RE::ThumbstickEvent)];
+
+        const RE::InputEvent* WithMove(RE::BSInputEventReceiver* a_this, const RE::InputEvent* a_head)
+        {
+            if (!g_stickVtable) {
+                for (auto* e = a_head; e; e = e->next) {
+                    if (e->eventType.get() != RE::INPUT_EVENT_TYPE::kThumbstick) continue;
+                    g_stickVtable = *reinterpret_cast<const std::uintptr_t*>(e);
+                    REX::INFO("actions: the pad's stick events have vtable {:#x}; the address library's ThumbstickEvent is {:#x}", g_stickVtable,
+                        RE::VTABLE::ThumbstickEvent[0].address());
+                    break;
+                }
+            }
+            const bool on = g_moveOn.load();
+            if (!on && !g_moveRest.exchange(false)) return a_head;
+            if (!g_move) {
+                g_move = new (g_rawMove) RE::ThumbstickEvent();
+                g_move->strUserEvent = RE::BSFixedString{ "Move" };
+                g_move->idCode = RE::ThumbstickEvent::THUMBSTICK_ID::kLeft;
+            }
+            auto* const e = g_move;
+            *reinterpret_cast<std::uintptr_t*>(e) = g_stickVtable ? g_stickVtable : RE::VTABLE::ThumbstickEvent[0].address();
+            e->device = RE::INPUT_DEVICE::kGamepad;
+            e->deviceID = 0;
+            e->eventType = RE::INPUT_EVENT_TYPE::kThumbstick;
+            e->disabled = false;
+            e->handled = RE::InputEvent::HANDLED_RESULT::kUnhandled;
+            e->timeCode = a_this->currInputTimeCount;
+            e->xValue = on ? g_moveX.load() : 0.0f;
+            e->yValue = on ? g_moveY.load() : 0.0f;
+            e->prevDir = e->currDir;
+            e->currDir = std::abs(e->xValue) < 0.5f && std::abs(e->yValue) < 0.5f ? RE::DIRECTION_VAL::kNone
+                       : std::abs(e->xValue) > std::abs(e->yValue)       ? (e->xValue > 0 ? RE::DIRECTION_VAL::kRight : RE::DIRECTION_VAL::kLeft)
+                                                                          : (e->yValue > 0 ? RE::DIRECTION_VAL::kUp : RE::DIRECTION_VAL::kDown);
+            e->next = const_cast<RE::InputEvent*>(a_head);
+            return e;
+        }
+
         void HookedPlayer(RE::BSInputEventReceiver* a_this, const RE::InputEvent* a_head)
         {
             const Inside inside{ 0 };
@@ -524,6 +569,7 @@ namespace ngvr::actions
                 Build();   // each control's action read from the map, for PadFallback even when none is sent
                 if (GetSettings().sendActions) head = WithOurs(0, a_this, a_head);
             }
+            head = WithMove(a_this, head);
             if (GetSettings().logInputEvents) { LogMap(); LogEvents("PlayerControls", head, _ReturnAddress()); }
             (*g_player)(a_this, head);
             if (GetSettings().logInputEvents) LogTaken("PlayerControls", head, a_head);
@@ -574,6 +620,14 @@ namespace ngvr::actions
     bool          IsMelee(int a_slot) { return a_slot >= 0 && a_slot < kSlots && g_melee[a_slot].load(); }
     std::uint32_t JumpPadBit() { return g_jumpPad.load(); }
     bool          Airborne() { return g_airborne.load(); }
+
+    void Move(bool a_on, float a_x, float a_y)
+    {
+        if (!a_on && g_moveOn.load()) g_moveRest = true;
+        g_moveX = a_x;
+        g_moveY = a_y;
+        g_moveOn = a_on;
+    }
 
     void Install()
     {

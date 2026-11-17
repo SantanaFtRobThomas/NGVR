@@ -33,6 +33,11 @@ namespace ngvr::actions
     std::uint32_t JumpPadBit();
     bool          Airborne();
 
+    // [VATS] bWalk: while a_on, PlayerControls gets a left-stick event of NGVR's own each frame, the gameplay map's 'Move' at a_x, a_y
+    // (the stick's -1 to 1), before the game's events; one more at rest after a_on goes false. In VATS the pad's own stick events
+    // aren't 'Move'. Called each frame from the main thread.
+    void Move(bool a_on, float a_x, float a_y);
+
     // Hooks the two receivers of the game's input events, PlayerControls and MenuControls, when [Input] bEnabled or [Debug]
     // bLogInputEvents is on: each frame there, every control's setting is read against the game's gameplay map, and with [Input]
     // bSendActions the actions are sent. Called once at plugin load.

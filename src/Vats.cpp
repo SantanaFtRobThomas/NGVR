@@ -16,6 +16,8 @@
 #include "Debug.h"
 #include "Camera.h"
 #include "Hands.h"
+#include "Actions.h"
+#include "Input.h"
 #include "Markers.h"
 #include "VatsLogic.h"
 
@@ -40,6 +42,10 @@ namespace ngvr::vats
 
         std::atomic<bool> g_fires{ false };
         const void*       g_letThrough = nullptr;   // the menu whose layer has fighting let through
+        std::uint32_t     g_layerId = 0;            // that menu's input layer, when g_layerOk
+        bool              g_layerOk = false;
+        bool              g_walking = false;        // [VATS] bWalk: movement let through that layer now
+        bool              g_stickGiven = false;     // [VATS] bWalk: the moving stick sent as 'Move' events last frame
         std::atomic<const void*> g_ended{ nullptr }; // the menu [VATS] bEndAtNoAP ended, cleared as VATSMenu goes
         bool              g_known = false;          // the build checked once: 1.11.240
         bool              g_ok = false;
@@ -705,13 +711,20 @@ namespace ngvr::vats
             if (s_wasOpen && s.vatsLog) REX::INFO("vats: VATSMenu gone");
             s_wasOpen = false;
             g_letThrough = nullptr;
+            g_layerOk = false;
+            g_walking = false;
+            if (g_stickGiven) {
+                // VATS closed with the stick held: one 'Move' event at rest, or the player walks on until the stick moves again.
+                g_stickGiven = false;
+                actions::Move(false, 0, 0);
+            }
             g_ended = nullptr;
             g_fires = false;
             return;
         }
         s_wasOpen = true;
         ShowHands(s, "after the camera's update");
-        if (!s.vatsFire || !Known()) {
+        if ((!s.vatsFire && !s.vatsWalk) || !Known()) {
             g_fires = false;
             return;
         }
@@ -755,12 +768,42 @@ namespace ngvr::vats
                 return;
             }
             const auto before = manager->layers[id].inputUserEvents.underlying();
-            const bool done = manager->EnableUserEvent(id, RE::UserEvents::USER_EVENT_FLAG::kFighting, true, RE::UserEvents::SENDER_ID::kMenu);
-            REX::INFO("vats: VATSMenu up; fighting let through its input layer {} ({}: {:#x} to {:#x}), as FO4VR's: the trigger fires", id,
-                done ? "done" : "refused", before, manager->layers[id].inputUserEvents.underlying());
+            if (s.vatsFire) {
+                const bool done = manager->EnableUserEvent(id, RE::UserEvents::USER_EVENT_FLAG::kFighting, true, RE::UserEvents::SENDER_ID::kMenu);
+                REX::INFO("vats: VATSMenu up; fighting let through its input layer {} ({}: {:#x} to {:#x}), as FO4VR's: the trigger fires", id,
+                    done ? "done" : "refused", before, manager->layers[id].inputUserEvents.underlying());
+            }
             g_letThrough = menu.get();
+            g_layerId = id;
+            g_layerOk = true;
+            g_walking = false;
         }
-        g_fires = true;
+        // [VATS] bWalk: the stick walks while targets are picked, and not while VATS plays the shots out, as in FO4VR (the user's play
+        // test of 2026-11-17, item 20). VATS's layer blocks movement (0x80a: looking, menus and VATS); the game's own
+        // bVATSMovementEvents:VATS lets nothing more through (vmw1). Let through, the pad's stick still didn't walk (vwk1), nor did
+        // the stick written into the player's controls (PlayerControls' moveInputVec, vwl1).
+        if (s.vatsWalk && g_layerOk) {
+            auto* const vatsState = RE::VATS::GetSingleton();
+            const bool walk = !(vatsState && vatsState->mode.any(RE::VATS::VATS_MODE_ENUM::kPlayback));
+            auto* const manager = RE::BSInputEnableManager::GetSingleton();
+            if (manager && walk != g_walking && g_layerId < manager->layers.size()) {
+                const auto before = manager->layers[g_layerId].inputUserEvents.underlying();
+                const bool done = manager->EnableUserEvent(g_layerId, RE::UserEvents::USER_EVENT_FLAG::kMovement, walk, RE::UserEvents::SENDER_ID::kMenu);
+                g_walking = walk;
+                if (s.vatsLog) REX::INFO("vats: movement {} VATS's input layer {} ({}: {:#x} to {:#x}) ([VATS] bWalk)", walk ? "let through" : "stopped at", g_layerId,
+                    done ? "done" : "refused", before, manager->layers[g_layerId].inputUserEvents.underlying());
+            }
+            {
+                // In VATS the pad's stick is 'ChangePart' (vwm2's input events), so it goes as NGVR's own 'Move' events, which the player's
+                // movement handler takes as it takes the pad's outside VATS (the user, 2026-11-18). vwm2: 960 units in 4.5 s.
+                const auto stick = walk ? input::LastMove() : input::Axes{};
+                const bool moving = stick.x != 0 || stick.y != 0;
+                actions::Move(moving, stick.x, stick.y);
+                if (moving != g_stickGiven && s.vatsLog) REX::INFO("vats: the moving stick {} as 'Move' events ([VATS] bWalk)", moving ? "sent" : "stopped");
+                g_stickGiven = moving;
+            }
+        }
+        g_fires = s.vatsFire;
     }
 
     namespace

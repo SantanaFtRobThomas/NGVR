@@ -2275,6 +2275,23 @@ compass's box (Compass (461 579 380 133), CritMeter (508 596 274 46) in the laye
 (`vci1`: "Compass ... drawn as 4 parts", the bar on the right hand only, none under HP; `sHideWith=WorkshopMenu` alone). An
 earlier fix faded the Compass piece with VATSMenu (`vch1`); not kept, as the compass's own elements may show in VATS.
 
+**Walking in VATS (`[VATS] bWalk`, off in the repo, 2026-11-18).** The user's play test of 2026-11-17, item 20: walk with the stick while
+picking targets, as FO4VR does, and stop while the shots play. VATS's input layer blocks movement (0x80a), and while targets are
+picked (`VATS_MODE_ENUM` not `kPlayback`) NGVR lets it through (0x84b); the game's own `bVATSMovementEvents:VATS` lets nothing more
+through (`vmw1`). That alone didn't walk (`vwk1`), nor did the stick written into `PlayerControls`' `moveInputVec` after the camera's
+update (`vwl1`). `[Debug] bLogInputEvents` (`vwm2`) showed why: in VATS the pad's left stick events are `'ChangePart'`, not `'Move'`.
+So while walking, PlayerControls gets a left-stick `ThumbstickEvent` of NGVR's own each frame, `'Move'` at the stick's value, before
+the game's events, and one at rest when the stick stops or VATS closes (`actions::Move`, `WithMove` in `Actions.cpp`). The game's
+vtable for it is taken from the pad's own events as they pass and matched the address library's (0x14267e458). The player walks at
+full pace: VATS keeps the player's own time whole (update x25 against the world's x0.04).
+
+| Run | Steps | What happened | |
+|---|---|---|---|
+| `vwk1` | movement let through, the stick forward 12 to 17 s | stood at (-538 -360) | measured |
+| `vwl1` | and `moveInputVec` written each frame | stood at (-538 -360) | measured |
+| `vwm2` | NGVR's `'Move'` events instead | (-538 -360) to (-330 80) by 12.6 s and (-89 489) by 15.2, then still; the gun's part 1 kept while walking | measured |
+| `vwm3` | the stick right in VATS, then VATS closed at 15 s with the stick held | (-536 -360) to (117 -801) in VATS (the heading 25.2 to 35.5 as VATS faced the target); the pad's own stick walked on out of VATS to (450 -1009) and stopped with the stick's release; "the moving stick stopped as 'Move' events" at the close | measured |
+
 **NGVR's hands in VATS** (`[VATS] bKeepUpdating`, off in the repo). In VATS the game disables the player's camera (`TESCamera::enabled`, +0x30), so its per-frame update (ID 2248327, 0x141025e20, which holds call site A) returns at once, and NGVR's work after it with it: grabbing, throwing, the reload by hand (a bolt action's bolt too), the soft bodies, the stealth look. The player's camera step (ID 2232922, 0x140d5a670, called from the player's update) still calls it each frame at +0xc9, on the thread that work runs on in play. That call is hooked, checked as a call to ID 2248327 first: an update that doesn't reach NGVR's work runs it there, while the trigger fires in VATS (`bFire`). Not melee or stabbing: a hit by hand takes no AP, so it would be a free hit in slow time. The camera is placed from the headset at the render, as whenever its update is late. A grenade cooks in the hand at the player's own speed, which VATS keeps whole (the player's update x25 against the world's x0.04). Thrown, its fuse burns at x0.04, and its body is held still till VATS ends (`vke5`), so `[Throw] bKeepSpeed` adds gravity for the time the body flew, by how far it went, not by a clock (c91cb15).
 
 | Run | Setting | What | Result | Measured or inferred |

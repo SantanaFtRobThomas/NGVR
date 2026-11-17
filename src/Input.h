@@ -18,6 +18,8 @@ namespace ngvr
         // [Reload] bHammerFlick: the gun hand's grip is the hammer's, held back from the game and from the carry since it was pressed with
         // a down hammer to thumb, until it's let go. Any thread.
         bool HammerHasGunGrip();
+        // The moving stick as the pad last sent it to the game (after the dead zone and the head's turn), -1..1. Any thread.
+        Axes LastMove();
     }
     bool InstallInputHooks();   // at plugin load, before the game polls
     // How many times the game has read the pad: once a frame, on its update thread.

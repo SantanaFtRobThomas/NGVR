@@ -41,6 +41,7 @@ namespace ngvr
         GetCapsFn  g_getCapsOld = nullptr;
         std::uint32_t g_packet = 1;
         XINPUT_GAMEPAD g_lastPad{};
+        std::atomic<float> g_lastMoveX{ 0 }, g_lastMoveY{ 0 };   // input::LastMove
         std::atomic<bool> g_stickTaken[2]{};   // [Workshop] bTwoModes: the workshop has this hand's stick, so StickWith leaves it out
         std::atomic<std::uint64_t> g_polls{ 0 };
         std::atomic<bool> g_hammerGunGrip{ false };   // input::HammerHasGunGrip
@@ -460,6 +461,8 @@ namespace ngvr
             // The game's move mode takes it as it is, and a menu's step isn't a way through the world.
             if ((moveX != 0 || moveY != 0) && !workshop::Adjusting() && !laserSticks) TurnMoveStick(a_f, moveX, moveY);
             pad.sThumbLX = ToAxis(moveX); pad.sThumbLY = ToAxis(moveY);
+            g_lastMoveX = moveX;
+            g_lastMoveY = moveY;
             // [Workshop] fMoveSpeed: in the game's move mode the left stick goes to Workshop.cpp, which moves what's held at that speed, and
             // not to the game, whose own step is 10 units a frame.
             if (s.workshopMoveSpeed > 0 && workshop::Adjusting()) {
@@ -751,6 +754,8 @@ namespace ngvr
         if (hand < 0) return StickWith(a_f, a_role);
         return { std::clamp(a_f.hand[hand].stickX, -1.0f, 1.0f), std::clamp(a_f.hand[hand].stickY, -1.0f, 1.0f) };
     }
+
+    input::Axes input::LastMove() { return { g_lastMoveX.load(), g_lastMoveY.load() }; }
 
     input::Axes input::StickWith(const Frame& a_f, StickRole a_role)
     {

@@ -457,6 +457,7 @@ namespace ngvr
         bool        stealthSolidArms = false;     // [Stealth] bSolidArms: everything in first person drawn without it
         bool        stealthLog = false;           // [Stealth] bLog: the game turning its refraction on and off
         bool        vatsFire = false;             // [VATS] bFire: the trigger fires in VATS, as in FO4VR, rather than queueing an attack
+        bool        vatsWalk = false;             // [VATS] bWalk: the stick walks while VATS's targets are picked, not while its shots play
         bool        vatsFireFillsCrit = true;     // [VATS] bFireFillsCrit: with bFire, each shot landed on someone in VATS fills the critical meter as a VATS hit does
         bool        vatsShowHands = false;        // [VATS] bShowHands: the hands and the gun stay drawn in VATS, as in FO4VR
         bool        vatsEndAtNoAP = false;        // [VATS] bEndAtNoAP: with bFire, VATS ends when AP is 0 or below, as in FO4VR
