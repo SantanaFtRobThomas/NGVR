@@ -1855,6 +1855,16 @@ the repo; the user's INI has the ones marked on.
   in it at 16:54. NGVR's hand HUD holds that menu's movie only for a reading (`HandHud.cpp` `MenuMovie`), so it isn't traced to
   NGVR; not reproduced (the harness quits by `qqq`, which crashes elsewhere, `GetMusicType`).
 
+**The terminal's text on its monitor (play-test item 23 of 2026-11-17; 52 of 2026-11-16: "still somewhat blurry").** At the user's
+spot (0.7 m from the glass) and eye size, with the head still, the text reads with DLAA and without (`tes2`, `tes1`: `fScreenScale` 2
+and 1 alike; `tesD` DLSS off), about 10 rendered pixels a capital. With the head swaying (`tem1`, `temD`), DLAA's text loses edge
+contrast in the moving stills (the Laplacian's mean over the screen 24.6 still, 20.0 moving); without DLSS it holds (24.8, 24.9).
+The glass's material names `PipBoyScreen_d.DDS` (1024x1024, 11 mip levels, BC1: `ted2`), a stand-in: the game draws the Pip-Boy
+screen's target there (1752x1400 with `fScreenScale=2`, one mip level), inferred from the stand-in's name and from the text being
+the screen's. About 680 eye pixels wide on the glass, that's 2.6 to 1 with no mips, which shimmers as the head moves, and DLAA's
+history smooths shimmer into blur (inferred). Not changed: a mipmapped copy in its place needs the game's bind of the target found
+first. The user's own test: `fScreenScale=1` (1.3 to 1) and DLSS off, each against a terminal.
+
 ### The 2026-11-13 play test (the user's 13:41 session; open)
 
 The user answered checklist questions 19 to 32, 13:45 to 14:12. Their log is kept as `shots/work/userlogs/NGVR-user-20261113-1341.log`, and

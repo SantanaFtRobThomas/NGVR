@@ -13,6 +13,7 @@
 
 #include "Scaleform/G/GFx_Viewport.h"
 
+#include <d3d11.h>
 #include <functional>
 #include <memory>
 
@@ -158,6 +159,28 @@ namespace ngvr::terminal
             out->glass = byTexture ? std::move(texGlass) : std::move(countGlass);
             out->world = hands::ToXform(chosen->world);
             out->found = true;
+            if (byTexture) {
+                // What the glass's material samples (the user's play test of 2026-11-16, item 52: the text a little blurry): its diffuse
+                // texture's size and mip levels, and whether it's the Pip-Boy screen's target. ted1: not the target, a texture of its own.
+                auto* const property = byTexture->properties[1].get();
+                auto* const lighting = property ? netimmerse_cast<RE::BSLightingShaderProperty*>(property) : nullptr;
+                auto* const material = lighting ? static_cast<RE::BSLightingShaderMaterialBase*>(lighting->material) : nullptr;
+                auto* const texture = material ? material->diffuseTexture.get() : nullptr;
+                auto* const renderer = texture ? texture->rendererTexture : nullptr;
+                auto* const rd = RE::BSGraphics::GetRendererData();
+                const int slot = GetSettings().pipboyTarget;
+                const auto* target = rd && slot >= 0 && slot < 101 ? &rd->renderTargets[slot] : nullptr;
+                const auto describe = [](const void* a_texture) {
+                    if (!a_texture) return std::string("none");
+                    D3D11_TEXTURE2D_DESC d{};
+                    reinterpret_cast<ID3D11Texture2D*>(const_cast<void*>(a_texture))->GetDesc(&d);
+                    return std::format("{}x{}, {} mip level{}, format {}", d.Width, d.Height, d.MipLevels, d.MipLevels == 1 ? "" : "s", static_cast<int>(d.Format));
+                };
+                const void* const glassTexture = renderer ? static_cast<const void*>(renderer->texture) : nullptr;
+                const void* const screenTexture = target ? static_cast<const void*>(target->texture) : nullptr;
+                REX::INFO("terminal: the glass samples {} ({}); the Pip-Boy screen's target {} is {}", describe(glassTexture),
+                    glassTexture && glassTexture == screenTexture ? "that target" : "its own texture", slot, describe(screenTexture));
+            }
             REX::INFO("terminal: {:08X} ({}): its glass is '{}' ({}), {} points, {} triangles, at ({:.1f} {:.1f} {:.1f}) turned {:.0f} degrees; the laser works it ([Terminal] bLaserOnMonitor){}",
                 ref->GetFormID(), how, chosen->name.c_str(), byTexture ? "the screen's texture" : "as many points and triangles as the culled text", out->glass.points.size(),
                 out->glass.triangles.size(), out->world.t.x, out->world.t.y, out->world.t.z, math::Deg(std::atan2(out->world.r.m[1][0], out->world.r.m[0][0])),
