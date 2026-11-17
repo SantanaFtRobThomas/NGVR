@@ -71,6 +71,17 @@ namespace ngvr::melee
         };
         Contact   g_contact;
 
+        // [Melee] fStabDamageDepth: a stab's blow waits for the blade to get that far in (the user, 2026-11-17, item 63: "the hit is
+        // counted before the knife plunges in"). Who, and the blow as it met them.
+        struct PendingStab
+        {
+            std::uint32_t target = 0;
+            float         scale = 1;
+            Contact       contact;
+            float         at = 0;
+        };
+        std::optional<PendingStab> g_pendingStab;
+
         // The game's own hit frame, for the player: nothing. Everyone else's goes on as it did.
         using NativeHit_t = void(RE::Actor*, std::uint32_t, bool);
         REL::THook<NativeHit_t>* g_nativeHook = nullptr;
@@ -327,6 +338,29 @@ namespace ngvr::melee
         static std::uint32_t s_serial = 0;
         if (line.serial != s_serial) { s_serial = line.serial; g_strikers[0].have = g_strikers[1].have = false; }
 
+        // [Melee] fStabDamageDepth: the stab's blow once the blade's in far enough; none if it came out first.
+        if (g_pendingStab) {
+            const auto p = *g_pendingStab;
+            const float share = hands::BladeDepthShare();
+            auto* const target = RE::TESForm::GetFormByID<RE::Actor>(p.target);
+            if (target && share >= s.stabDamageDepth) {
+                g_pendingStab.reset();
+                const auto* const health = RE::ActorValue::GetSingleton()->health;
+                const float before = health ? target->GetActorValue(*health) : 0;
+                g_scale = p.scale;
+                g_contact = p.contact;
+                g_damage = 0;
+                LandBlow(me, target);
+                g_scale = 1;
+                g_contact.have = false;
+                REX::INFO("melee: the stab's blow on {:X}, the blade {:.2f} of its most in, {:.2f} s after it met them ([Melee] fStabDamageDepth {:.2f}); it had {:.1f} health",
+                    p.target, share, now - p.at, s.stabDamageDepth, before);
+            } else if (!target || (!hands::BladeStuck() && now - p.at > 0.25f)) {
+                g_pendingStab.reset();
+                REX::INFO("melee: no blow from the stab on {:X}: the blade came out {:.2f} s after it met them, short of fStabDamageDepth {:.2f}", p.target, now - p.at, s.stabDamageDepth);
+            }
+        }
+
         // [Melee] bStab: a blade let go of is coming out of whoever it was in until the weapon's whole line clears them.
         if (const bool stuck = hands::BladeStuck(); stuck != g_stuckWas) {
             g_stuckWas = stuck;
@@ -389,9 +423,13 @@ namespace ngvr::melee
                     g_limbWatch = { target->GetFormID(), now + 0.5f };
                 }
                 g_damage = 0;
-                LandBlow(me, target);
+                // [Melee] fStabDamageDepth: a stab's blow waits till the blade's in (above, each frame).
+                const bool waits = stabbing && s.stabDamageDepth > 0;
+                if (waits) g_pendingStab = PendingStab{ target->GetFormID(), g_scale, g_contact, now };
+                else LandBlow(me, target);
                 if (!stabbing || s.stabPush) softbody::Struck(target, hit.body, hit.point, tipLength > 1e-4f ? m::Scale(tip, 1.0f / tipLength) : m::Vec3{}, g_damage);
-                REX::INFO("melee: a {} on {:X} at {:.1f} m/s, {:.2f} of the damage; it had {:.1f} health", stabbing ? "stab" : "blow", target->GetFormID(), speed / 70.0f, g_scale, before);
+                REX::INFO("melee: a {} on {:X} at {:.1f} m/s, {:.2f} of the damage{}; it had {:.1f} health", stabbing ? "stab" : "blow", target->GetFormID(), speed / 70.0f, g_scale,
+                    waits ? ", its blow once the blade's in" : "", before);
                 if (stabbing) {
                     // What it went into: the part of the body the ray met, or the node nearest where it met it when that's none or the whole
                     // of them (a living body's capsule is on its root, 'skeleton.nif', which a stagger moves while the chest stays: stb2).
@@ -416,6 +454,10 @@ namespace ngvr::melee
                         REX::INFO("melee: the blade went into '{}' ({:.1f} from where it met them) at ({:.1f} {:.1f} {:.1f}), {:.1f} units in of {:.1f} at most; drawn {:.1f} {:.1f} {:.1f} off that",
                             into->name.c_str(), gap, hit.point.x, hit.point.y, hit.point.z, pin.depth, pin.most, shift.x, shift.y, shift.z);
                     }
+                }
+                if (waits && !hands::BladeStuck()) {   // it didn't stick (no part of them to go into): the blow now
+                    g_pendingStab.reset();
+                    LandBlow(me, target);
                 }
                 g_scale = 1;
                 g_contact.have = false;

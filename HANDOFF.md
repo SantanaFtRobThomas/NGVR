@@ -5174,6 +5174,19 @@ Two things the first runs found. A living body's capsule is on its root, `skelet
 
 Not proven: how it looks in the headset (the stills at 14 s show the hand on the hilt at the body, the blade hidden in it); the pulses; a sword's longer blade; a match by keyword (the Knife matched by its id); a death or a ragdoll with the blade in; creatures; two hands on the hilt (`bTwoHandMelee`).
 
+**The stab's blow once the blade is in (`[Melee] fStabDamageDepth`, 0.5, 2026-11-18).** The user's play test of 2026-11-17 (item 63):
+"the hit is counted before the knife plunges in". The blow, its damage and the game's hit, used to land as the blade met them. Now a
+stab that sticks keeps its blow (who, the scale, the contact) and lands it once the stuck blade is that share of its most in
+(`hands::BladeDepthShare`, the render thread's `h.blade / most`), checked each frame in `melee::Update`; pulled out first, or 0.25 s
+without sticking, no blow. A stab that doesn't stick (no part of them to go into) lands at once. 0 = as before.
+
+| Run | `fStabDamageDepth` | What happened | |
+|---|---|---|---|
+| `sdr0` | 0 | "a stab on FE0099E8 at 2.9 m/s, 0.74 of the damage", the blade 0.6 units in of 9.4: the blow as it met him | measured |
+| `sdr5` | 0.5 | "its blow once the blade's in"; then "the stab's blow on FE0099E8, the blade 0.51 of its most in, 0.02 s after it met them" | measured |
+| `sdr5b`, `sdr10` | 0.5, 1 | the raider wasn't where the push went in those loads: no stab | measured |
+| `sdp*`, `sdq*` | 0.5 and up | the first still at 12.0 s fell on the push's frame (35 ms), and the fake hand jumped past the raider | measured |
+
 ### Throwing by hand (`Throw.cpp`, `ThrowLogic.h`, `[Throw]`, off in the repo)
 
 The user, 2026-11-13: "throwables. The equipped throwable should be summoned into the hand by reaching the on-hand behind the back and holding grab. The offhand should then pull the pin which starts the cooking. If the grab is released before the pin is pulled, then it is returned to inventory".

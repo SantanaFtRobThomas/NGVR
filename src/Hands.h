@@ -113,6 +113,7 @@ namespace ngvr::hands
     // it there until it's pulled out (StabLogic.h). BladeStuck: while it's in, or on its way back to the hand. Any thread.
     void StickBlade(const stab::Pin& a_pin, RE::NiAVObject* a_node);
     bool BladeStuck();
+    float BladeDepthShare();   // [Melee] bStab: how far the stuck blade is in, a share of its most; -1 with none in
 
     // The left hand is near a drawn gun's barrel or holding it, so its grip is for the gun, and doesn't go to the game.
     bool LeftGripOnGun();

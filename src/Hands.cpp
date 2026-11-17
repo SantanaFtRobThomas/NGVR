@@ -196,6 +196,7 @@ namespace ngvr::hands
         std::mutex        g_stabMutex;
         NewStab           g_newStab;               // under g_stabMutex
         std::atomic<bool> g_bladeStuck{ false };   // stuck, or on its way back to the hand
+        std::atomic<float> g_bladeShare{ -1.0f };   // the stuck blade's depth, a share of its most; -1 with none in
         std::atomic<bool> g_bipodOwnsClick{ false };   // the barrel rests on something or it's latched: the gun hand's lone stick click is the bipod's
         std::atomic<int>  g_bipodClicks{ 0 };      // those clicks, from Input.cpp's poll, as each starts
         WeaponLine        g_weaponLine;            // under g_gripMutex: what's in the right hand, as a line on the frame WorldWeapon gives
@@ -2082,6 +2083,7 @@ namespace ngvr::hands
                         stab::Reach(s_pin, h);
                         s_stabDelta = bipod::DeltaOf(freeWorld, h.weapon);
                         holding = true;
+                        g_bladeShare = s_pin.most > 1e-4f ? h.blade / s_pin.most : 1.0f;
                         static int s_said = 0;
                         if (s.meleeLog && ++s_said % 15 == 0) {
                             const m::Vec3 tip = Apply(h.weapon, s_pin.tip);
@@ -2099,6 +2101,7 @@ namespace ngvr::hands
                 }
             }
             if (!holding) {
+                g_bladeShare = -1.0f;
                 if (s_stabBack >= 0) {
                     s_stabBack += kickDt;
                     const float share = s.stabReturnSeconds > 0 ? s_stabBack / s.stabReturnSeconds : 1.0f;
@@ -2969,6 +2972,7 @@ namespace ngvr::hands
         g_bladeStuck = true;
     }
     bool BladeStuck() { return g_bladeStuck.load(); }
+    float BladeDepthShare() { return g_bladeShare.load(); }
     void BipodClicked() { ++g_bipodClicks; }
 
     bool FirstPersonHead(float a_out[3])
