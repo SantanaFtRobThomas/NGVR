@@ -93,6 +93,18 @@ namespace ngvr::grab
         return length < 1e-4f ? 0.0f : math::Dot(a_velocity, to) / length;
     }
 
+    // [Grab] bFlickUp and bFlickAway: a flick's speed, the hand's toward the head, or with a_up its upward speed too (a_upSpeed, up in
+    // tracking space), or with a_away its speed away from the locked thing (a_awaySpeed), whichever is most. Alyx's gravity gloves take a
+    // flick of the wrist upward; HIGGS the hand going away from the thing (src/hand.cpp, controllerSpeedTowardsHand); iPullMode 2 the
+    // hand coming back toward you.
+    inline float FlickSpeed(float a_towardHead, float a_upSpeed, bool a_up, float a_awaySpeed = 0, bool a_away = false)
+    {
+        float most = a_towardHead;
+        if (a_up) most = std::max(most, a_upSpeed);
+        if (a_away) most = std::max(most, a_awaySpeed);
+        return most;
+    }
+
     // What a locked thing does this frame: let go with the grip or with the thing gone, pulled once the flick is faster than a_least, else wait.
     enum class FlickStep { kWait, kPull, kCancel };
     inline FlickStep StepFlick(bool a_gripDown, bool a_thingThere, float a_towardHead, float a_least)

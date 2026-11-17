@@ -105,6 +105,15 @@ namespace
         CHECK(Near(TowardHead({ 3, 0, 0 }, { 0, 0, -1 }, { 0, 0, 0 }), 0));
         CHECK(Near(TowardHead({ 0, 3, 4 }, { 0, 0, -1 }, { 0, 0, 0 }), 4));
         CHECK(Near(TowardHead({ 1, 1, 1 }, { 1, 2, 3 }, { 1, 2, 3 }), 0));   // the hand at the head: no direction, no flick
+        // bFlickUp: the faster of toward the head and up; off, only toward the head.
+        CHECK(Near(FlickSpeed(0.5f, 1.4f, true), 1.4f));
+        CHECK(Near(FlickSpeed(1.3f, 0.2f, true), 1.3f));
+        CHECK(Near(FlickSpeed(0.5f, 1.4f, false), 0.5f));
+        CHECK(Near(FlickSpeed(-0.4f, -1.0f, true), -0.4f));
+        // bFlickAway: away from the thing too, only when it's on.
+        CHECK(Near(FlickSpeed(0.5f, 0.2f, false, 1.6f, true), 1.6f));
+        CHECK(Near(FlickSpeed(0.5f, 0.2f, false, 1.6f, false), 0.5f));
+        CHECK(Near(FlickSpeed(0.5f, 1.4f, true, 0.9f, true), 1.4f));
         // From the hand's recent places, as Update reads it: 0.2 m toward the head in 0.1 s is 2 m/s.
         Recent hand;
         for (int i = 0; i <= 10; ++i) hand.Push(i * 0.01f, { 0, 0, -0.5f + i * 0.02f });

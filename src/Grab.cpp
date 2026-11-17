@@ -12,6 +12,7 @@
 #include "Config.h"
 #include "Throw.h"
 #include "GrabLogic.h"
+#include "HandLogic.h"
 #include "Hands.h"
 #include "HeldPoseLogic.h"
 #include "HiggsLogic.h"
@@ -407,6 +408,8 @@ namespace ngvr::grab
             std::uint32_t       form = 0;
             float               gap = 0;
             float               fastest = -1e9f;   // the fastest toward the head while locked, for the log
+            float               fastestUp = -1e9f; // and up
+            float               fastestAway = -1e9f;   // and away from the thing
             Recent              hand;
             bool Any() const { return body != kNoBody; }
         };
@@ -2157,17 +2160,29 @@ namespace ngvr::grab
                 const auto ref = pending.ref.get();
                 const bool there = ref && !ref->IsDeleted() && !ref->IsDisabled() && BodyIdOf(world, ref.get()) == pending.body;
                 pending.hand.Push(now, handAt);
-                const float toward = TowardHead(pending.hand.Velocity(s.grabFlickSeconds), handAt, { frame.head.pos[0], frame.head.pos[1], frame.head.pos[2] });
+                // bFlickUp: up is the tracking space's y. bFlickAway: the hand's velocity turned into the game's axes, along the line from the
+                // thing's centre to the palm.
+                const m::Vec3 velocity = pending.hand.Velocity(s.grabFlickSeconds);
+                const float toward = TowardHead(velocity, handAt, { frame.head.pos[0], frame.head.pos[1], frame.head.pos[2] });
+                float away = 0;
+                if (there) {
+                    const m::Vec3 centre = m::Scale(CentreOf(MotionOf(world, *BodyOf(world, pending.body))), 1.0f / kHavokPerUnit);
+                    const m::Vec3 line = m::Sub(palm, centre);
+                    if (m::Length(line) > 1.0f) away = m::Dot(hands::TrackToGame(velocity, PlayYaw(), PlayHeading()), m::Normalized(line));
+                }
                 pending.fastest = std::max(pending.fastest, toward);
-                switch (StepFlick(down, there, toward, s.grabFlickSpeed)) {
+                pending.fastestUp = std::max(pending.fastestUp, velocity.y);
+                pending.fastestAway = std::max(pending.fastestAway, away);
+                switch (StepFlick(down, there, FlickSpeed(toward, velocity.y, s.grabFlickUp, away, s.grabFlickAway), s.grabFlickSpeed)) {
                 case FlickStep::kCancel:
-                    REX::INFO("grab: hand {} {} {:08X} unpulled; the fastest toward the head was {:.2f} m/s", side, there ? "let go of" : "lost", pending.form, pending.fastest);
+                    REX::INFO("grab: hand {} {} {:08X} unpulled; the fastest toward the head was {:.2f} m/s, up {:.2f}, away from it {:.2f}", side, there ? "let go of" : "lost", pending.form,
+                        pending.fastest, pending.fastestUp, pending.fastestAway);
                     pending = {};
                     g_owns[side] = down;   // a grip still held stays ours till it's let go
                     Unmark(side);
                     break;
                 case FlickStep::kPull: {
-                    REX::INFO("grab: hand {} flicked toward the head at {:.2f} m/s", side, toward);
+                    REX::INFO("grab: hand {} flicked toward the head at {:.2f} m/s, up at {:.2f}, away from it at {:.2f}", side, toward, velocity.y, away);
                     if (s.grabPullMode == 3) {
                         Launch(world, side, ref.get(), pending.body, palm, group, now);
                         pending = {};
