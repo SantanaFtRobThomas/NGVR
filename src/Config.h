@@ -159,6 +159,7 @@ namespace ngvr
         float       forearmTwist = 0.67f;   // how much of the wrist's roll the forearm takes up
         bool        frikArms = false;       // FRIK's arm solve: the shoulder reaches after the hand and the elbow follows the wrist (ArmLogic.h)
         bool        logArms = false;        // each arm's wrist bend and roll and its elbow against the shoulder, twice a second
+        bool        handParentFromSkeleton = true;   // an arm whose hand hangs off ForeArm1 (the power armor body's) laid as it is, its forearm that one bone
         bool        wristAwareElbow = true; // the solved elbow turned round the shoulder-to-hand line for a wrist that can be made (WristLogic.h)
         arm::wrist::Settings wrist;
         arm::Settings frikArm;              // and its tunables

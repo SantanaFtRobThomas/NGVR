@@ -24,6 +24,8 @@ namespace ngvr::hands
         int collar = -1, upper = -1, fore1 = -1, fore2 = -1, fore3 = -1, hand = -1;
         int chest = -1;                    // the skeleton's Chest bone, for [Hands] bFrikArms; -1 if it has none
         float upperLength = 0, foreLength = 0;
+        bool handOnFore1 = false;          // the hand's parent is ForeArm1, with ForeArm2 and ForeArm3 beside it (the power armor body's skeleton)
+        float handLength = 0;              // and its length from that bone
         Xform collarAtRest, upperAtRest;   // as found, to undo a fold, and where bFrikArms' shoulder reach starts from each frame
     };
 

@@ -70,6 +70,9 @@ Arm ArmOf(const RE::BSFlattenedBoneTree* a_tree, int a_side)
             a.upperAtRest = LocalOf(a_tree, a.upper);
             a.upperLength = m::Length(LocalOf(a_tree, a.fore1).t);
         a.foreLength = m::Length(LocalOf(a_tree, a.fore2).t) + m::Length(LocalOf(a_tree, a.fore3).t) + m::Length(LocalOf(a_tree, a.hand).t);
+        a.handOnFore1 = a_tree->bone[a.hand].parent == a.fore1;
+        a.handLength = m::Length(LocalOf(a_tree, a.hand).t);
+        if (a.handOnFore1) REX::INFO("hands: arm {} of a skeleton of {} bones has its hand on ForeArm1, {:.2f} units out; ForeArm2 and ForeArm3 beside it would sum to {:.2f}", a_side, a_tree->boneCount, a.handLength, a.foreLength);
         if (GetSettings().logArms) {
             // The hand against its forearm as the skeleton has it now: PoseArm takes a quarter turn round (right +, left -) as none.
             const m::Mat3 handOnFore = LocalOf(a_tree, a.hand).r;
@@ -99,7 +102,9 @@ void UnfoldArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm)
         m::Vec3 shoulder = a_shoulder ? *a_shoulder : WorldOf(a_tree, a_arm.upper).t;
         const float sign = a_side == 1 ? 1.0f : -1.0f;
         const m::Vec3 hint = m::Mul(a_body, m::Vec3{ sign * s.elbowOut, -s.elbowBack, -s.elbowDown });
-        const float upperLength = a_arm.upperLength * s.armScale, foreLength = a_arm.foreLength * s.armScale;
+        // [Hands] bHandParentFromSkeleton: a hand on ForeArm1 makes that bone the whole forearm.
+        const bool onFore1 = a_arm.handOnFore1 && s.handParentFromSkeleton;
+        const float upperLength = a_arm.upperLength * s.armScale, foreLength = (onFore1 ? a_arm.handLength : a_arm.foreLength) * s.armScale;
         bool solved = false;
         m::Vec3 elbow{};
         if (a_elbow) {
@@ -197,9 +202,14 @@ void UnfoldArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm)
             PutLocal(a_tree, a_arm.upper, Compose(Inverse(parentWorld), upperWorld));
         }
         PutLocal(a_tree, a_arm.fore1, Compose(Inverse(upperWorld), fore1World));
-        PutLocal(a_tree, a_arm.fore2, Compose(Inverse(fore1World), fore2World));
-        PutLocal(a_tree, a_arm.fore3, Compose(Inverse(fore2World), fore3World));
-        PutLocal(a_tree, a_arm.hand, Compose(Inverse(fore3World), a_hand));
+        if (onFore1) {
+            // ForeArm2 and ForeArm3 are side bones there, left as they are, and nothing of the power armor's arm is on them.
+            PutLocal(a_tree, a_arm.hand, Compose(Inverse(fore1World), a_hand));
+        } else {
+            PutLocal(a_tree, a_arm.fore2, Compose(Inverse(fore1World), fore2World));
+            PutLocal(a_tree, a_arm.fore3, Compose(Inverse(fore2World), fore3World));
+            PutLocal(a_tree, a_arm.hand, Compose(Inverse(fore3World), a_hand));
+        }
 }
 
 }

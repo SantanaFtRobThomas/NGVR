@@ -2646,8 +2646,10 @@ namespace ngvr::hands
         for (int i = 0; i < 2; ++i) {
             if (was[i] < 0) continue;
             const auto& arm = bones.arm[i];
-            REX::INFO("body: arm {}: the first-person elbow was {:.1f} units from the body's, now {:.1f}; the hand {:.1f} from where it was meant to be", i, was[i],
-                m::Length(m::Sub(WorldOf(tree, arm.fore1).t, a_elbow[i])), m::Length(m::Sub(WorldOf(tree, arm.hand).t, g_targets.hand[i].t)));
+            // The forearm drawn from the elbow to the hand against its own: what's past that stretches the skin at the wrist.
+            REX::INFO("body: arm {}: the first-person elbow was {:.1f} units from the body's, now {:.1f}; the hand {:.1f} from where it was meant to be; its forearm drawn {:.1f} units, its own {:.1f}", i, was[i],
+                m::Length(m::Sub(WorldOf(tree, arm.fore1).t, a_elbow[i])), m::Length(m::Sub(WorldOf(tree, arm.hand).t, g_targets.hand[i].t)),
+                m::Length(m::Sub(WorldOf(tree, arm.hand).t, WorldOf(tree, arm.fore1).t)), arm.foreLength);
         }
     }
 

@@ -193,6 +193,7 @@ namespace ngvr
             s.elbowBack = r.getFloat("Hands", "fElbowBack", s.elbowBack);
             s.elbowDown = r.getFloat("Hands", "fElbowDown", s.elbowDown);
             s.forearmTwist = r.getFloat("Hands", "fForearmTwist", s.forearmTwist);
+            s.handParentFromSkeleton = r.getBool("Hands", "bHandParentFromSkeleton", s.handParentFromSkeleton);
             s.frikArms = r.getBool("Hands", "bFrikArms", s.frikArms);
             s.logArms = r.getBool("Hands", "bLogArms", s.logArms);
             s.wristAwareElbow = r.getBool("Hands", "bWristAwareElbow", s.wristAwareElbow);

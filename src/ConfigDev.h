@@ -120,6 +120,7 @@ namespace ngvr::config
         "Hands.fWristRollWeight",
         "Hands.fWristStayWeight",
         "Hands.fWristTurnRetention",
+        "Hands.bHandParentFromSkeleton",
         "Laser.bLog",
         "Laser.bFocusToList",
         "Laser.iStickTapMs",
