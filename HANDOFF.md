@@ -1927,6 +1927,7 @@ Each is a setting with the old behaviour as its default. The batches are `shots/
 | `[HandHud.*] sHideWith` | a piece fades out while any menu named there is open: Health and Compass with WorkshopMenu, where the scrap prompt ran into them (F10 1347) | wsh7, wsh9, wsh11 (Health and Compass with WorkshopMenu): both "faded out: a menu of its sHideWith is open"; wsh8, wsh10, wsh12: no such line. The stills don't show the left wrist in either, so the pieces aren't seen gone |
 | `[Camera] bPowerArmorHeightHeld` | a held view (sFirstPersonStates, sFollowStates, fPowerArmorTransitionSpeed) keeps the power armor height it began with. On the way out the player is out of the armor on state 9's first frame, so the view fell by fPowerArmorHeightOffset before the fade had darkened it (Q7) | hph2 (0): the still 29 ms after the exit shows the inside of the armor, brightness 132 to 28 in one frame; hph3 (1): the view stays and fades, 132, 114, 88, 70. Both runs went back in afterwards, as the button was held 1.5 s. hph0 and hph1 quit before the exit (QUIT counts from startup) |
 | `[Sight] bWorldEndDepth` | the beam's depth test reads a copy of each eye's depth taken as its world ends. When the world is drawn at the eye's size there's no UI depth target, and the game's 3D interface renders clear and draw into the main depth after the world: in power armor its frame, unseen, at 62 to 80 units, broke the beam (F10 1338) | pbk3 (bDepthTest 1): the beam broken; pbk2 (bDepthTest 0): whole. pbk4's dumped depth in the armor holds only that frame, no ground and no gun; pbk6's out of it holds the scene. pbk5 (Body off): still broken. pbk8 (0): broken; pbk7 (1): whole, the depth kept for both eyes |
+| `[Sight] bWorldEndDepthOnlyInArmor=1` | with `bWorldEndDepth`, the copy of each eye's depth is taken only in power armor, whose frame the 3D interface draws into the depth after the world (pbk4); out of it the depth holds the world (pbk6). The copy was the whole of the 0.3 ms the user INI's non-AO render keys cost at the user's Sanctuary spot (see "Sanctuary at 15 ms a frame") | sxg1, sxg1b (on, out of the armor): 11.45, 11.45 ms GPU, as sxd1 (`bWorldEndDepth=0`) and against sxf1's 11.75; "read as it is, out of power armor". pbl1 (in the T-60, on): "copied as each eye's world ends", the 10mm hides the beam's start, 118 red pixels (pbk7 117); pbl0 (`bWorldEndDepth=0`): the beam over the gun, 136 (pbk8 138); pbl2 (out of the armor): no copy, the beam whole |
 | `[HandHud] sOn=enemy`, `[HandHud.EnemyBar]` | the game's enemy health bar (TopCenterGroup_mc.EnemyHealthMeter_mc) over the enemy's head, as FO4VR's world_enemyBar: in VATS over VATS's target, else (`bEnemyGameChoice`, 73f927e, on in the user's INI) over the actor the game itself ranked for the bar, as FO4VR, else over the actor nearest where you look with the bar's name. The game's choice: HUDDataModel (ID 4801904) holds the bar's controller at +0x5C0, whose update (0x140a331f0) ranks three BSTValueEventSinks of a ref handle (handle +8, has +0xC): VATSCommandTargetEvent at +0x00 (rank 0), PlayerAutoAimActorEvent at +0x20 (rank 1, unless the same as the pick), PlayerActivatePickRefEvent at +0x40 (rank 2), the rank at +0xA0. FO4VR (1.2.72, 0x140af3970) ranks the same and adds the actor to its event. The auto-aim actor comes from 0x140da2dd0 (ID 2233942): each actor within fAutoAimMaxDistance (2500) is projected through the world scene graph's camera (ID 2698065, +0x140) and must overlap the middle fAutoAimScreenPercentage of the view (7 in the exe, 6 in the game: `getgs` in egh6, so a game setting the ESM sets; fAutoAimMaxDegrees reads 1); FO4VR's 0x140f7a870 is the same through its scene camera (+0x180) with fAutoAimScreenPercentageVR:VRUI 25, so in both it follows the head (FO4VR's camera following the headset is inferred), and only the after-loop aim line uses the weapon node in FO4VR. egh5/egh4: the test cell's line of 'Raider's, off hung the bar over FE009964 (1.9 degrees from the gaze) while the game chose FE009963, on over FE009963. Not done: the barrel choosing the auto-aim actor (an NGVR extra, FO4VR doesn't), and FO4VR's wider window. The name is the game's HUDEnemyHealthDisplayEvent's, heard by NGVR's own sink on the event's source (the singleton at ID 4802021, its BSTEventSource at +0x10; the sender is ID 2221048, its notify ID 2220923). The event's value is a BSFixedString name, two floats and three flags, with the optional's flag at 0x18, and no actor. FallUI's HUDMenu.swf leaves the bar's text a space, so the text (sEnemyNameElement) is only the fallback. fEnemyUpUnits 45, fEnemyScale 0.6, fEnemyScaleFromUnits 40, fEnemyScalePerUnit 0.003, FO4VR's numbers | ebr1 (VATS): 5.01 m away, 1.19 m across, over the raider. ebr5 (FallUI, by the text): "no actor near is named ' '". ebr6 (by the event): 'raider', the actor 1.8 degrees from the view, the bar over his head in the still |
 | `[Prompts] sHiddenHints` `Menu.path@Open` | an element of a menu's movie hidden only while another menu is open, shown again as it closes: `ButtonBarMenu.ButtonBarHolder_mc@VATSMenu` takes VATS's SELECT and CYCLE TARGET out of the view (Q24, F10 1356). They're ButtonBarMenu's, the bar every menu shares, found by `[Debug] bDumpButtonHints` (vhn1) | vhn2 (the entry): gone from the VATS still; vhn3 (none): there. vhn4: hidden as VATS opened, shown again as it closed (4e45d18) |
 | `[Throw] sPinParts` | per model, a box in its units: at the pull the model's parts wholly inside it (the frag grenade's ring and pin) go onto the off hand's bone where they were, the rest stays in the throwing hand; no asset. Default empty; the frag grenade's is `Weapons\Grenade\GrenadeFrag.nif|-3,1.9,-1,-0.6,4.7,0.9` (Q2: the wedding ring floated) | tpp6 (on): the grenade's wire ring and pin by the left hand, turning with it; tpp7 (off): the wedding ring; tpp8 the same build trimmed (aabcab7) |
@@ -2812,6 +2813,46 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
   log the left eye starting with the scope's ±0.0294 and lose the gun from it. 5ca5a03 gives it there too, the near plane kept:
   `psr30` the gun in both eyes, `psr32` (`bFirstPersonInWorld` 1) as before (`batch-550`). `psr28`, the same as `psr29`, never drew
   the gun (PrimaryAttack let go, weapon state 0); `psr29` did with the same input, so a one-off.
+
+### Sanctuary at 15 ms a frame (the user's question of 2026-11-17)
+
+The user's own logs, plain play in Sanctuary's main street (no menu but the HUD's), each session's median `timing: frame` line:
+
+| Session | Frame | Pose wait | Main thread's world L + R | |
+|---|---|---|---|---|
+| 2026-11-13 16:20 | 14.01 ms | 6.20 | 3.90 + 1.70 | measured |
+| 2026-11-14 22:50 | 14.31 | 6.66 | 4.33 + 1.62 | measured |
+| 2026-11-17 23:26 | 15.46 | 9.40 | 3.30 + 1.36 | measured |
+| 2026-11-17 23:41 | 15.26 | 7.60 | 4.36 + 2.09 | measured |
+
+Same headset size (2624x2860 per eye, 72 Hz) and the same hour and weather. The main thread's share didn't grow; the wait for
+the next pose did, so the frames miss the 13.9 ms slot on the GPU's side. Out of power armor from 00:01:25 (PowerArmorHUDMenu
+stays on the stack after), so not the armor.
+
+The user's INI gained these rendering keys between the two: `bAoDepthView`, `bAoOwnHistory`, `bBorrowAoDepth`,
+`bBorrowAoNormals`, `iAoFirstPerson=1`, `bFirstPersonOwnFrustum`, `bUprightParticles`, `[Sight] bWorldEndDepth`,
+`[UI] fPanelCurve=1`, `[Camera] bTreeEditsBetweenRenders`, `iWorldTargetOther=4`. At the user's spot (-79228 90322 7827,
+heading -97, hour 14.05, clear, the plasma rifle drawn), their eye size, `bTraceGpu`:
+
+| Run | Keys | GPU a frame | World L, image L, world R, image R | |
+|---|---|---|---|---|
+| `sxa1`, `sxa1b` | as the INI has them | 11.74, 11.76 ms | 3.62, 0.85, 2.69, 0.62 | measured |
+| `sxa0`, `sxa0b` | all as before | 10.79, 10.77 | 3.30, 0.71, 2.31, 0.47 | measured |
+| `sxb1`, `sxb1b` | the five AO keys as before, the rest as now | 11.05, 11.09 | 3.29, 0.84, 2.33, 0.61 | measured |
+| `sxc1`, `sxc1b` | the rest as before, the AO keys as now | 11.45, 11.41 | 3.57, 0.72, 2.67, 0.47 | measured |
+| `sxf1`, `sxf1b` | as the INI has them (batch-620's control) | 11.75, 11.72 | 3.60, 0.84, 2.68, 0.62 | measured |
+| `sxd1`, `sxd1b` | `[Sight] bWorldEndDepth=0`, the rest as now | 11.44, 11.45 | 3.58, 0.71, 2.69, 0.47 | measured |
+| `sxe1`, `sxe1b` | `iWorldTargetOther=-1`, the rest as now | 11.74, 11.73 | 3.61, 0.84, 2.68, 0.62 | measured |
+| `sxg1`, `sxg1b` | as the INI has them, with `bWorldEndDepthOnlyInArmor` (new, default 1) | 11.45, 11.45 | 3.60, 0.72, 2.67, 0.47 | measured |
+
+So the AO keys cost about 0.67 ms, in the worlds: a new stage `p.6010a` (0.12 a eye) and `s4130` 0.26 to 0.35 (left) and 0.45
+(right). The other six about 0.3 ms, in the image stages (0.71 to 0.85 left, 0.47 to 0.62 right), and all of it is `[Sight]
+bWorldEndDepth`'s copy of each eye's depth (`sxd` against `sxf`); `iWorldTargetOther` costs nothing (`sxe`). That copy is for
+the power armor's frame, which the game's 3D interface draws into the depth after the world; out of the armor the depth holds the
+world (pbk6). `[Sight] bWorldEndDepthOnlyInArmor` (default 1) now copies it only in the armor.
+
+The harness has no SteamVR compositor or ALVR encoder on the GPU; with them, 11.75 against 10.8 is the difference between
+missing the 13.9 ms slot and fitting it (inferred: their share isn't measured).
 
 ### Developers' settings: NGVR-dev.ini (`src/ConfigDev.h`, `tools/devini.py`, `[Menu] bShowDevSettings`)
 

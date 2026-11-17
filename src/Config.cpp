@@ -427,6 +427,7 @@ namespace ngvr
             s.sightGlow = r.getBool("Sight", "bGlow", s.sightGlow);
             s.sightDepthTest = r.getBool("Sight", "bDepthTest", s.sightDepthTest);
             s.sightWorldEndDepth = r.getBool("Sight", "bWorldEndDepth", s.sightWorldEndDepth);
+            s.sightWorldEndDepthArmorOnly = r.getBool("Sight", "bWorldEndDepthOnlyInArmor", s.sightWorldEndDepthArmorOnly);
             s.sightBeamDegrees = std::clamp(r.getFloat("Sight", "fBeamDegrees", s.sightBeamDegrees), 0.01f, 2.0f);
             s.sightHaloWidth = std::clamp(r.getFloat("Sight", "fHaloWidth", s.sightHaloWidth), 1.0f, 20.0f);
             s.sightDotCentimetres = std::clamp(r.getFloat("Sight", "fDotCentimetres", s.sightDotCentimetres), 0.1f, 20.0f);

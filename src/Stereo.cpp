@@ -786,7 +786,18 @@ namespace ngvr
         bool KeepsEyeDepth()
         {
             const auto& s = GetSettings();
-            return (s.workshopPointerBeam && s.workshopPointerBeamDepth && workshop::InMode()) || (s.sightEnabled && s.sightDepthTest && s.sightWorldEndDepth);
+            if (s.workshopPointerBeam && s.workshopPointerBeamDepth && workshop::InMode()) return true;
+            if (!s.sightEnabled || !s.sightDepthTest || !s.sightWorldEndDepth) return false;
+            // [Sight] bWorldEndDepthOnlyInArmor: the 3D interface that draws into the depth after the world is the power armor's (pbk4);
+            // out of it the depth holds the world still (pbk6), and the copy is 0.3 ms of GPU a frame at the headset's size (sxd1, sxf1).
+            const bool keep = !s.sightWorldEndDepthArmorOnly || RE::PowerArmor::PlayerInPowerArmor();
+            static int s_said = -1;
+            if (s_said != static_cast<int>(keep)) {
+                s_said = keep;
+                REX::INFO("stereo: the laser sight's depth {} ([Sight] bWorldEndDepth{})", keep ? "copied as each eye's world ends" : "read as it is, out of power armor",
+                    s.sightWorldEndDepthArmorOnly ? ", bWorldEndDepthOnlyInArmor" : "");
+            }
+            return keep;
         }
         // The eye's depth for the placing beam: the copy from the world's end when one was kept this frame, else as EyeDepthNow.
         sight::EyeDepth EyeDepthKept(int a_eyeIndex)
