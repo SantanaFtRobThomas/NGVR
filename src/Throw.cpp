@@ -210,6 +210,15 @@ namespace ngvr::throwing
             }
             return false;
         }
+        // [Throw] sLitModels: the models, as their forms name them, lit at the pull instead of pinned.
+        bool LitFor(const char* a_model)
+        {
+            if (!a_model) return false;
+            const std::string want = ToLower(a_model);
+            for (const auto& entry : Split(GetSettings().throwLitModels, ';'))
+                if (Trim(ToLower(entry)) == want) return true;
+            return false;
+        }
         RE::BSTriShape* FirstShape(RE::NiAVObject* a_object, int a_depth = 0)
         {
             if (!a_object || a_depth > 8) return nullptr;
@@ -460,8 +469,102 @@ namespace ngvr::throwing
             if (s.throwLog) REX::INFO("throw: the pin's sound {}: {}", s.throwPinSound, played ? "playing" : "failed");
         }
 
+        // ---- [Throw] sLitModels: the rag lit at the pull ----
+        // The molotov has no pin: its rag is lit. The game's flames aren't on the model in the hand (MolotovCocktail.nif) but on its
+        // projectile's (MolotovCocktailProjectile.nif: a glow at the wick, the wick's own and four flames, each drawn by an effect shader).
+        // At the pull a copy of the projectile's model, its own lit shapes (the bottle, its labels and its wick) hidden, joins the copy in
+        // the hand, moved by where the two models have the shape they share: the projectile's has the bottle 3.2 lower on its root. Its
+        // addon nodes (a small fire's particles, and what else they name) aren't made, so there's no light from it.
+        RE::NiPointer<RE::NiAVObject> g_flames;
+        void Unlight()
+        {
+            if (!g_flames) return;
+            if (auto* const parent = g_flames->parent) parent->DetachChild(g_flames.get());
+            g_flames.reset();
+        }
+        // Each lit shape's vertex count and its bound's middle on a_root's frame (a_root's own local left out), and how many are drawn by
+        // an effect shader; a_cullLit hides the lit ones.
+        struct ShapeAt
+        {
+            std::uint32_t vertices = 0;
+            m::Vec3       middle;
+        };
+        void ShapesOf(RE::NiAVObject* a_object, RE::NiAVObject* a_root, bool a_cullLit, std::vector<ShapeAt>& a_lit, int& a_effects, int a_depth = 0)
+        {
+            if (!a_object || a_depth > 12) return;
+            if (auto* const node = a_object->IsNode()) {
+                for (auto& child : node->children) ShapesOf(child.get(), a_root, a_cullLit, a_lit, a_effects, a_depth + 1);
+                return;
+            }
+            auto* const shape = a_object->IsTriShape();
+            if (!shape || shape->skinInstance || (!a_cullLit && shape->GetAppCulled())) return;
+            if (netimmerse_cast<RE::BSEffectShaderProperty*>(shape->properties[1].get())) {
+                ++a_effects;
+                return;
+            }
+            const auto& c = shape->modelBound.center;
+            a_lit.push_back({ shape->numVertices, hands::Apply(ChainTo(shape, a_root), m::Vec3{ c.x, c.y, c.z }) });
+            if (a_cullLit) shape->SetAppCulled(true);
+        }
+        void Light(const Throwable& a_t)
+        {
+            Unlight();
+            auto* const held = g_held ? g_held->IsNode() : nullptr;
+            auto* const projectile = a_t.form ? RE::TESObjectWEAP::GetProjectile(a_t.form, nullptr, a_t.instance) : nullptr;
+            const char* const path = projectile ? projectile->GetModel() : nullptr;
+            if (!held || !path || !*path) {
+                REX::WARN("throw: [Throw] sLitModels: nothing in the hand ({}) or no projectile model ('{}') to light it from", held != nullptr, path ? path : "");
+                return;
+            }
+            RE::NiPointer<RE::NiNode> loaded;
+            RE::BSModelDB::DBTraits::ArgsType args{};
+            args.prepareAfterLoad = 1;
+            args.performProcess = 1;
+            args.loadTextures = 1;
+            const auto error = RE::BSModelDB::Demand(path, std::addressof(loaded), args);
+            auto* const copy = loaded ? static_cast<RE::NiAVObject*>(loaded->Clone()) : nullptr;
+            if (!copy) {
+                REX::WARN("throw: [Throw] sLitModels: the projectile's model 'meshes\\{}' didn't load (error {})", path, static_cast<int>(error));
+                return;
+            }
+            RE::NiPointer<RE::NiAVObject> keep{ copy };
+            const auto strip = [](auto&& a_self, RE::NiAVObject* a_object) -> void {
+                if (!a_object) return;
+                if (a_object->collisionObject) a_object->collisionObject.reset();
+                if (auto* const node = a_object->IsNode())
+                    for (auto& child : node->children) a_self(a_self, child.get());
+            };
+            strip(strip, copy);
+            std::vector<ShapeAt> inHand, onProjectile;
+            int handEffects = 0, effects = 0;
+            ShapesOf(held, held, false, inHand, handEffects);
+            ShapesOf(copy, copy, true, onProjectile, effects);
+            const ShapeAt* p = nullptr;
+            const ShapeAt* h = nullptr;
+            for (const auto& a : onProjectile)
+                for (const auto& b : inHand)
+                    if (a.vertices == b.vertices && (!p || a.vertices > p->vertices)) {
+                        p = &a;
+                        h = &b;
+                    }
+            if (!p || effects == 0) {
+                REX::WARN("throw: [Throw] sLitModels: 'meshes\\{}' has {} flame shapes and {} shape the model in the hand has too; not lit", path, effects, p ? "a" : "no");
+                return;
+            }
+            const m::Vec3 d = m::Sub(p->middle, h->middle);
+            copy->local = {};
+            copy->local.rotate.MakeIdentity();
+            copy->local.translate = { -d.x, -d.y, -d.z };
+            copy->local.scale = 1.0f;
+            held->AttachChild(copy, true);
+            g_flames = keep;
+            REX::INFO("throw: lit ([Throw] sLitModels): {} flame shapes of 'meshes\\{}' on it, moved {:.2f},{:.2f},{:.2f} by the {}-vertex shape both have",
+                effects, path, -d.x, -d.y, -d.z, p->vertices);
+        }
+
         void Unshow()
         {
+            Unlight();
             UnshowPin();
             PutBackGeometry();
             if (g_held) {
@@ -1065,8 +1168,12 @@ namespace ngvr::throwing
         if (step.pin) {
             pulse(off, 1);
             pulse(on, 0.5f);
-            ShowPin(off);
-            PlayPinSound();
+            // [Throw] sLitModels: a molotov's rag is lit, with no pin to show or hear.
+            if (LitFor(t.form ? static_cast<RE::TESModel*>(t.form)->GetModel() : nullptr)) Light(t);
+            else {
+                ShowPin(off);
+                PlayPinSound();
+            }
             REX::INFO("throw: the pin's out: cooking, {:.2f} s in the hand", step.budget);
         }
         if (step.tick) pulse(on, 0.4f);

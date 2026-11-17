@@ -941,6 +941,7 @@ namespace ngvr
             s.throwSavedHolds = r.getBool("Throw", "bSavedHolds", s.throwSavedHolds);
             s.throwSavedFingers = r.getBool("Throw", "bSavedFingers", s.throwSavedFingers);
             s.throwPinAt = r.getString("Throw", "sPinAt", s.throwPinAt);
+            s.throwLitModels = r.getString("Throw", "sLitModels", s.throwLitModels);
             s.throwHideWeapon = r.getBool("Throw", "bHideWeapon", s.throwHideWeapon);
             s.throwFingersClose = r.getBool("Throw", "bFingersClose", s.throwFingersClose);
             s.throwFingersFitModel = r.getBool("Throw", "bFingersFitModel", s.throwFingersFitModel);
