@@ -1976,8 +1976,22 @@ namespace ngvr
             }
             // The gun and the hands would fill the view from inside the scope.
             auto* const fp3d = player->firstPerson3D.get();
-            const bool fpCulled = fp3d && fp3d->GetAppCulled();
-            if (fp3d) fp3d->SetAppCulled(true);
+            // [Scope] bHideFirstPersonBySwitch: Main::OnIdle decides each frame whether the first person is drawn (0x140c38eaa: not if its
+            // node is culled), into 0x142f97b40, which the render's passes read (MainAccum's 0x1421f278a among them). Off for this render,
+            // and back after, the first person is left out without writing any node's flags. Culling the node itself raced the game's
+            // threads, which write the same flags word: one that read it while it was hidden here wrote it back hidden after it was shown
+            // again, and with it the hands and gun stayed gone (the user's play test of 2026-11-17, 23:38:34, a recon-scoped 10mm; inferred).
+            std::uint8_t* const drawFirst = s.scopeHideFirstPersonBySwitch && REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }
+                ? reinterpret_cast<std::uint8_t*>(REL::Offset{ 0x2f97b40 }.address()) : nullptr;
+            const std::uint8_t drawFirstWas = drawFirst ? *drawFirst : 0;
+            if (drawFirst) {
+                *drawFirst = 0;
+                static bool s_said = false;
+                if (!s_said) { s_said = true; REX::INFO("scope: the first person left out of the scope's render by the game's own switch, {} before it ([Scope] bHideFirstPersonBySwitch)", drawFirstWas); }
+            }
+            auto* const fpHidden = drawFirst ? nullptr : fp3d;   // the node whose flags this render writes, if any
+            const bool fpCulled = fpHidden && fpHidden->GetAppCulled();
+            if (fpHidden) fpHidden->SetAppCulled(true);
             // [Scope] bHideFirstPersonParts: the game's first-person pass shows that node again for its own cull (MainAccum, 0x1421f2793
             // and 0x1421f2b47: SetAppCulled(false) on the player's Get3D(true), FUN_1421f1fd0 its children into the first person's list;
             // Render_PreUI puts the node's flag back at the render's end). So the gun was drawn into the picture anyway, from the head's
@@ -1985,8 +1999,8 @@ namespace ngvr
             // Its children are hidden as well, which the game leaves alone.
             static std::vector<std::pair<RE::NiPointer<RE::NiAVObject>, bool>> s_fpParts;
             s_fpParts.clear();
-            if (fp3d && s.scopeHideFirstPersonParts) {
-                if (auto* const node = fp3d->IsNode())
+            if (fpHidden && s.scopeHideFirstPersonParts) {
+                if (auto* const node = fpHidden->IsNode())
                     for (auto& child : node->children)
                         if (child) { s_fpParts.emplace_back(child, child->GetAppCulled()); child->SetAppCulled(true); }
                 static bool s_said = false;
@@ -2000,6 +2014,8 @@ namespace ngvr
             auto* const body = GetSettings().scopeHideBody ? player->Get3D(false) : nullptr;
             const bool bodyCulled = body && body->GetAppCulled();
             if (body) body->SetAppCulled(true);
+            // [Debug] fScopeCullWindowMs: a test's wait with all that hidden, so another thread's write to those flags lands in it more often.
+            if (s.scopeCullWindowMs > 0) std::this_thread::sleep_for(std::chrono::microseconds(static_cast<int>(s.scopeCullWindowMs * 1000.0f)));
             const auto taaWas = a_gfx->GetTAAState();
             a_gfx->SetTAAState(RE::BSGraphics::TAA_STATE::kDisabled);   // its history would be the eyes'
             bool& gameFov = GameFovSetsFrustum();
@@ -2106,14 +2122,15 @@ namespace ngvr
             a_gfx->SetTAAState(taaWas);
             {   // Another thread may change the culls while the picture renders (rls4: the body shown again during it). Logged, to find
                 // who hid the first person for good after a weapons bench (the user's play test, F10 115213).
-                const bool fpChanged = fp3d && !fp3d->GetAppCulled();
+                if (drawFirst) *drawFirst = drawFirstWas;
+                const bool fpChanged = fpHidden && !fpHidden->GetAppCulled();
                 const bool bodyChanged = body && !body->GetAppCulled();
                 static int s_fpChanged = 0, s_bodyChanged = 0;
                 if (fpChanged && s_fpChanged++ < 20)
                     REX::INFO("scope: during the picture's render something showed the first person again (it was {} before); put back as it was", fpCulled ? "hidden" : "shown");
                 if (bodyChanged && s_bodyChanged++ < 5)
                     REX::INFO("scope: during the picture's render something showed the body again (it was {} before); put back as it was", bodyCulled ? "hidden" : "shown");
-                if (fp3d) fp3d->SetAppCulled(fpCulled);
+                if (fpHidden) fpHidden->SetAppCulled(fpCulled);
                 if (body) body->SetAppCulled(bodyCulled);
                 std::size_t partsShown = 0;
                 for (auto& [part, was] : s_fpParts) {

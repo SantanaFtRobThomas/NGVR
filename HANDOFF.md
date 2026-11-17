@@ -3668,6 +3668,27 @@ So with it held the eyes' world is as with the scope off, closer to `v81s0` than
 
 Measured: the ratio is honoured, and it cuts the left eye's world from 4.0 to 1.6 ms at the larger size. Inferred from `dyn2` against `dyn3`: there the world's pixel work is about 3.2 ms, its fixed cost about 0.5 ms and the left eye's shadows about 0.3 ms. At 1307x1307 the pixel work is too small a share to show (`dyn1`). Why the finished eye came out whole in `dyn1`, with the ratio put back before image-space, isn't known.
 
+**The first person left out by the game's switch (`[Scope] bHideFirstPersonBySwitch`, dev key, 1; `[Debug] fScopeCullWindowMs`;
+2026-11-18).** Play-test item 76: at 23:38:34 on 2026-11-17 the hands and gun vanished and stayed gone, the log's "first person:
+hidden" in camera state 0 with the recon-scoped 10mm's picture rendering every frame. The scope's render culled `firstPerson3D` (and
+`bHideFirstPersonParts`' parts) by their flags, rendered, and put them back. The game's threads write the same flags word: one that read
+it while NGVR had it culled and wrote it back after NGVR showed it latches it culled. That cause is inferred, not caught in the act.
+
+- `Main::OnIdle` decides each frame whether the first person is drawn: not if `firstPerson3D` is AppCulled (`test [rax+0x108],1` at
+  0x140c38eaa) among others, then 0x1421fa640 stores it at byte 0x142f97b40. The render's passes read that byte (MainAccum at
+  0x1421f278a and others). With 1 the scope's render sets the byte to 0 and back, 1.11.240 only, and writes no node's flags.
+- `fScopeCullWindowMs` (dev, 0 to 20) waits inside the scope's render with all it hides hidden, to make another thread's write land in
+  the window more often.
+
+| Run | What happened | |
+|---|---|---|
+| `ssw1` / `ssw0` | The recon-scoped 10mm at the eye in the test cell; 1 / 0 | The same pictures: the scope's picture with no gun or hands, the eyes with both. "left out of the scope's render by the game's own switch" / "the first person's 3 parts hidden" | measured |
+| `rcw0` | 0, 95 s at the eye, `fScopeCullWindowMs=8` | "during the picture's render something showed 1 of the first person's 3 parts again" (31 s in) and the body (39 s): the game wrote those flags inside the window | measured |
+| `rcw1` | 1, as `rcw0` | Only the body's line (the body is still culled by its flags); the first person's flags never written | measured |
+
+Neither run latched the hands away in 95 s, so the fix is proven only in that it no longer writes the flags the game races on. The body
+(the `[Body]` arms) is still culled by its flags in the scope's render; a latch there would hide the body's arms.
+
 ### The HUD on the hands (`HandHud.cpp`, `HandHudLogic.h`, `[HandHud]`)
 
 **How FO4VR does it** (1.2.72, read from the decompile 2026-11-14; behaviour reference only). Each piece is a world-space menu with its own movie
