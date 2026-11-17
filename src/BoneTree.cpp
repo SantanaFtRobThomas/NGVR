@@ -85,6 +85,11 @@ Arm ArmOf(const RE::BSFlattenedBoneTree* a_tree, int a_side)
         return a;
 }
 
+float ForearmLength(const Arm& a_arm)
+{
+        return a_arm.handOnFore1 && GetSettings().handParentFromSkeleton ? a_arm.handLength : a_arm.foreLength;
+}
+
 void UnfoldArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm)
     {
         if (a_arm.upper < 0) return;
@@ -93,7 +98,7 @@ void UnfoldArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm)
     }
 
     void PoseArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm, int a_side, const Xform& a_hand, const m::Mat3& a_body, bool a_fold,
-        const m::Vec3* a_shoulder, const m::Vec3* a_elbow, ArmIk* a_ik)
+        const m::Vec3* a_shoulder, const m::Vec3* a_elbow, ArmIk* a_ik, float a_elbowForearm)
 {
         const auto& s = GetSettings();
         const int parent = a_tree->bone[a_arm.upper].parent;
@@ -104,15 +109,16 @@ void UnfoldArm(RE::BSFlattenedBoneTree* a_tree, const Arm& a_arm)
         const m::Vec3 hint = m::Mul(a_body, m::Vec3{ sign * s.elbowOut, -s.elbowBack, -s.elbowDown });
         // [Hands] bHandParentFromSkeleton: a hand on ForeArm1 makes that bone the whole forearm.
         const bool onFore1 = a_arm.handOnFore1 && s.handParentFromSkeleton;
-        const float upperLength = a_arm.upperLength * s.armScale, foreLength = (onFore1 ? a_arm.handLength : a_arm.foreLength) * s.armScale;
+        const float upperLength = a_arm.upperLength * s.armScale, foreLength = ForearmLength(a_arm) * s.armScale;
         bool solved = false;
         m::Vec3 elbow{};
         if (a_elbow) {
             elbow = *a_elbow;
-            // [Body] bFirstPersonForearmKeepsLength: another skeleton's forearm longer than this one's, and this one lies at its hand end.
-            if (s.bodyFirstPersonForearmKeepsLength) {
-                const m::Vec3 back = m::Sub(elbow, a_hand.t);
-                if (const float length = m::Length(back); length > foreLength && foreLength > 0) elbow = m::Add(a_hand.t, m::Scale(back, foreLength / length));
+            // [Body] bFirstPersonForearmKeepsLength: another skeleton's forearm longer than this one's, and this one lies at its hand end,
+            // as long against that one as the two skeletons have them. Out of armor they're the same, and an arm stretched past its reach
+            // stretches both alike.
+            if (s.bodyFirstPersonForearmKeepsLength && a_elbowForearm > 0) {
+                if (const float ratio = ForearmLength(a_arm) / a_elbowForearm; ratio < 0.99f) elbow = m::Add(a_hand.t, m::Scale(m::Sub(elbow, a_hand.t), ratio));
             }
             solved = true;
         } else if (a_ik && s.frikArms && !a_shoulder && !a_fold) {

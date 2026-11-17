@@ -2619,7 +2619,7 @@ namespace ngvr::hands
 
     const Targets& LastTargets() { return g_targets; }
 
-    void LayArmsOnBody(const bool a_has[2], const m::Vec3 a_shoulder[2], const m::Vec3 a_elbow[2])
+    void LayArmsOnBody(const bool a_has[2], const m::Vec3 a_shoulder[2], const m::Vec3 a_elbow[2], const float a_forearm[2])
     {
         if (!g_active) return;
         auto* player = RE::PlayerCharacter::GetSingleton();
@@ -2635,7 +2635,7 @@ namespace ngvr::hands
             const auto& arm = bones.arm[i];
             if (!a_has[i] || !g_targets.tracked[i] || arm.upper < 0) continue;
             was[i] = m::Length(m::Sub(WorldOf(tree, arm.fore1).t, a_elbow[i]));
-            PoseArm(tree, arm, i, g_targets.hand[i], g_armBody, g_armFold, &a_shoulder[i], &a_elbow[i]);   // the same hand, so what it holds stays put
+            PoseArm(tree, arm, i, g_targets.hand[i], g_armBody, g_armFold, &a_shoulder[i], &a_elbow[i], nullptr, a_forearm[i]);   // the same hand, so what it holds stays put
             if (i == 0) g_leftHandWrote = LocalOf(tree, arm.hand);
             any = true;
         }
@@ -2649,7 +2649,7 @@ namespace ngvr::hands
             // The forearm drawn from the elbow to the hand against its own: what's past that stretches the skin at the wrist.
             REX::INFO("body: arm {}: the first-person elbow was {:.1f} units from the body's, now {:.1f}; the hand {:.1f} from where it was meant to be; its forearm drawn {:.1f} units, its own {:.1f}", i, was[i],
                 m::Length(m::Sub(WorldOf(tree, arm.fore1).t, a_elbow[i])), m::Length(m::Sub(WorldOf(tree, arm.hand).t, g_targets.hand[i].t)),
-                m::Length(m::Sub(WorldOf(tree, arm.hand).t, WorldOf(tree, arm.fore1).t)), arm.foreLength);
+                m::Length(m::Sub(WorldOf(tree, arm.hand).t, WorldOf(tree, arm.fore1).t)), ForearmLength(arm));
         }
     }
 
