@@ -423,24 +423,22 @@ namespace ngvr::throwing
             return true;
         }
 
-        void ShowPin(int a_side)
+        // A model loaded into a hand (sPinModel, sLighterModel), held from its palm at a_hold (as sHold) and a_scale; null if it won't load.
+        RE::NiAVObject* ModelInHand(int a_side, const std::string& a_model, const float* a_hold, float a_scale, const char* a_key)
         {
             const auto& s = GetSettings();
-            UnshowPin();
-            if (ShowOwnPin(a_side)) return;
-            if (s.throwPinModel.empty()) return;
             auto* const bone = HandBone(a_side);
-            if (!bone) return;
+            if (!bone || a_model.empty()) return nullptr;
             RE::NiPointer<RE::NiNode> loaded;
             RE::BSModelDB::DBTraits::ArgsType args{};
             args.prepareAfterLoad = 1;
             args.performProcess = 1;
             args.loadTextures = 1;
-            const auto error = RE::BSModelDB::Demand(s.throwPinModel.c_str(), std::addressof(loaded), args);
+            const auto error = RE::BSModelDB::Demand(a_model.c_str(), std::addressof(loaded), args);
             auto* const copy = loaded ? static_cast<RE::NiAVObject*>(loaded->Clone()) : nullptr;
             if (!copy) {
-                REX::WARN("throw: [Throw] sPinModel 'meshes\\{}' didn't load (error {})", s.throwPinModel, static_cast<int>(error));
-                return;
+                REX::WARN("throw: [Throw] {} 'meshes\\{}' didn't load (error {})", a_key, a_model, static_cast<int>(error));
+                return nullptr;
             }
             const auto strip = [](auto&& a_self, RE::NiAVObject* a_object) -> void {
                 if (!a_object) return;
@@ -458,18 +456,35 @@ namespace ngvr::throwing
                     for (auto& child : node->children) a_self(a_self, child.get());
             };
             findSkin(findSkin, copy);
-            if (skinned) REX::WARN("throw: [Throw] sPinModel 'meshes\\{}' is skinned to a body, as worn models are, and won't show in the hand", s.throwPinModel);
+            if (skinned) REX::WARN("throw: [Throw] {} 'meshes\\{}' is skinned to a body, as worn models are, and won't show in the hand", a_key, a_model);
             copy->local = {};
             copy->local.rotate.MakeIdentity();
-            const float* h = s.throwPinHold;
             hands::Xform x;
-            x.r = hands::FromEulerDegrees(h[3], h[4], h[5]);
-            x.t = m::Add(m::Add(m::Vec3{ s.grabPalm, 0, 0 }, m::Scale(grab::PalmNormal(a_side), s.grabSeatUnits)), m::Vec3{ h[0], h[1], h[2] });
+            x.r = hands::FromEulerDegrees(a_hold[3], a_hold[4], a_hold[5]);
+            x.t = m::Add(m::Add(m::Vec3{ s.grabPalm, 0, 0 }, m::Scale(grab::PalmNormal(a_side), s.grabSeatUnits)), m::Vec3{ a_hold[0], a_hold[1], a_hold[2] });
             hands::FromXform(x, copy->local);
-            copy->local.scale = s.throwPinScale;
+            copy->local.scale = a_scale;
             bone->AttachChild(copy, true);
-            g_pin.reset(copy);
-            if (s.throwLog) REX::INFO("throw: the pin's stand-in 'meshes\\{}' in the {} hand", s.throwPinModel, a_side == 0 ? "left" : "right");
+            if (s.throwLog) REX::INFO("throw: {} 'meshes\\{}' in the {} hand", a_key, a_model, a_side == 0 ? "left" : "right");
+            return copy;
+        }
+
+        void ShowPin(int a_side)
+        {
+            const auto& s = GetSettings();
+            UnshowPin();
+            if (ShowOwnPin(a_side)) return;
+            if (auto* const copy = ModelInHand(a_side, s.throwPinModel, s.throwPinHold, s.throwPinScale, "sPinModel")) g_pin.reset(copy);
+        }
+
+        // [Throw] sLighterModel: with a throwable that's lit (sLitModels) in the hand, a lighter in the other, from the summon to the throw
+        // (the user, 2026-11-17, item 16: "it would be nice if the left hand had a lighter in it"). It takes the pin's place, as nothing
+        // is pinned then.
+        void ShowLighter(int a_side)
+        {
+            const auto& s = GetSettings();
+            UnshowPin();
+            if (auto* const copy = ModelInHand(a_side, s.throwLighterModel, s.throwLighterHold, s.throwLighterScale, "sLighterModel")) g_pin.reset(copy);
         }
         // [Throw] sPinSound, as plugin|id.
         void PlayPinSound()
@@ -1184,6 +1199,7 @@ namespace ngvr::throwing
                 g_heldForm = t.form;
                 pulse(on, 1);
                 REX::INFO("throw: '{}' taken from behind the back ({} left), fuse {:.2f} s", t.form->GetFullName(), CountOf(player, t.form), in.fuse);
+                if (LitFor(static_cast<RE::TESModel*>(t.form)->GetModel())) ShowLighter(off);   // [Throw] sLighterModel
             }
         }
         if (was == Stage::kHeld && g_state.stage == Stage::kPinning) { pulse(off, 0.5f); if (s.throwLog) REX::INFO("throw: the off-hand has the pin ({:.1f} cm)", in.offDistanceCm); }

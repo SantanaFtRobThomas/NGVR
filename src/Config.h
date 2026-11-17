@@ -487,6 +487,9 @@ namespace ngvr
         float       throwPinHold[6]{ 3, 0, 0, 0, 0, 0 };   // [Throw] sPinHold: its place from the off hand's palm, as sHold
         std::string throwPinSound;                // [Throw] sPinSound: plugin|id of a sound as the pin comes out; empty, none
         float       throwPinScale = 1.0f;         // [Throw] fPinScale: sPinModel's size, times its own
+        std::string throwLighterModel;            // [Throw] sLighterModel: with sLitModels, a lighter in the off hand while one is held; empty, none
+        float       throwLighterHold[6]{ 3, 0, 0, 0, 0, 0 };   // [Throw] sLighterHold: its place from the off hand's palm, as sHold
+        float       throwLighterScale = 1.0f;     // [Throw] fLighterScale: its size, times its own
         std::string throwPinParts;                // [Throw] sPinParts: model|box;...: the throwable's own pin, its parts in the box taken off it at the pull
         bool        throwCook = true;             // [Throw] bCook: the fuse burns from the pin, not the throw
         float       throwMinCookSeconds = 0.0f;   // [Throw] fMinCookSeconds: a shorter fuse burns this long in the hand

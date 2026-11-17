@@ -5159,6 +5159,17 @@ the first of the model's shapes with parts both in the box and out of it. The MI
 In the harness the fake hand jumps 13 cm in a frame, so the pull fires with the hand already away and the pin hangs 13 units off its
 bone, where it was on the grenade. A real hand moves through the pull distance first.
 
+**A lighter in the off hand with a molotov (`[Throw] sLighterModel`, `sLighterHold`, `fLighterScale`; empty in the repo, 2026-11-18).**
+The user's play test of 2026-11-17 (item 16): "it would be nice if the left hand had a lighter in it". With a lit model in the hand
+(`sLitModels`), the off hand holds the model named, loaded as `sPinModel` is (`ModelInHand`, shared with `ShowPin`), from its palm at
+`sLighterHold` (as `sHold`) and `fLighterScale`, from the summon until the throw or the put back. `Props\Cigar\LighterOn.nif` is the
+game's lit Zippo, its flame part of the model, 6.8 units tall. The user INI has it.
+
+| Run | What happened | |
+|---|---|---|
+| `lit1` | A molotov summoned, `sLighterModel=Props\Cigar\LighterOn.nif` | "sLighterModel 'meshes\Props\Cigar\LighterOn.nif' in the left hand"; the stills show the lit lighter in the left fingers, its flame up | measured |
+| `lit0` | The same, empty | No lighter | measured |
+
 ### What you activate
 
 The game's pick isn't in the input code. `AutoAim_PickRef` is a job on the job list (`.data` 0x142f30d30 is { function 2227564, its name }). It reaches 2233116, which at +0x12d calls
