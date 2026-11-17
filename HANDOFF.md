@@ -2712,8 +2712,10 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
   and play the grenade bouquet's pin sound. For a model named in this key, the pull now hangs a copy of the projectile's model on the
   held copy, with its lit shapes hidden. That copy's six effect-shader shapes are a glow, the wick's and four flames. It is moved by
   the matched shape's bound centres, logged as -0.09, 0.07, 3.20. No pin stand-in and no pin sound play, and the flames leave with
-  the throwable (`mlz4`, a drop). The flames draw (`mlz1` against `mlz3`, about 4800 pixels at every second after the pull) but
-  hardly move: 11 to 25 pixels a second, against 7 to 11 unlit. Their controllers seem not to run in the hand. The projectile's
+  the throwable (`mlz4`, a drop). The flames draw (`mlz1` against `mlz3`, about 4800 pixels at every second after the pull) and
+  move: `mlz5` (`batch-594`), with stills 0.25 s apart, changed 1500 to 3800 pixels of the flame's area each step and came back to
+  within 67 to 261 pixels every fourth step, a cycle of about a second. d36dc13's message says they hardly move: wrong, its 1 s
+  stills fell on the same point of that cycle each time. The projectile's
   addon nodes, ADDN 166 MPSFireExSmallMolotov01 and two others, and its light FXMolotovGrenadeLight aren't made. The flame leans
   with the bottle, since it is in the model's frame.
 - NearHold (`[Hands] fGunHoldMostUnits`, the user's 15) keeps the last near hold while the live one is farther, so a two-handed
