@@ -3,6 +3,8 @@
 #include "Headset.h"
 #include "MathLogic.h"
 #include <chrono>
+#include <shared_mutex>
+#include <thread>
 #include "Config.h"
 #include "Debug.h"
 #include "Menu.h"
@@ -233,8 +235,11 @@ namespace ngvr
                 return true;
             }
 
+            // Closed while other threads may be in a call: each call that reaches the runtime holds m_live shared, so the session ends
+            // between calls, and those after find no compositor.
             void Shutdown() override
             {
+                std::unique_lock l(m_live);
                 if (m_system) { vr::VR_Shutdown(); m_system = nullptr; m_compositor = nullptr; }
             }
 
@@ -324,6 +329,7 @@ namespace ngvr
             Frame WaitFrame() override
             {
                 Frame out;
+                std::shared_lock l(m_live);
                 if (!m_compositor) return out;
                 ReadEyes();
                 vr::TrackedDevicePose_t poses[vr::k_unMaxTrackedDeviceCount];
@@ -351,6 +357,7 @@ namespace ngvr
 
             float LastAppGpuMs() override
             {
+                std::shared_lock l(m_live);
                 if (!m_compositor) return -1.0f;
                 vr::Compositor_FrameTiming t{};
                 t.m_nSize = sizeof t;
@@ -360,6 +367,7 @@ namespace ngvr
 
             bool Submit(ID3D11Texture2D* a_left, ID3D11Texture2D* a_right, bool a_linear) override
             {
+                std::shared_lock l(m_live);
                 if (!m_compositor) return false;
                 // 8-bit textures carry gamma-encoded colour; float ones (the game's R11G11B10 world) are linear.
                 const auto space = a_linear ? vr::ColorSpace_Linear : vr::ColorSpace_Gamma;
@@ -373,6 +381,7 @@ namespace ngvr
             }
 
         private:
+            std::shared_mutex  m_live;
             vr::EDeviceActivityLevel m_level = vr::k_EDeviceActivityLevel_Unknown;
             vr::IVRSystem*     m_system = nullptr;
             vr::IVRCompositor* m_compositor = nullptr;
@@ -445,6 +454,23 @@ namespace ngvr
         };
 
         Headset* g_headset = nullptr;
+
+        // [VR] bShutdownOnQuit: a thread of its own looks at the game's Main::quitGame every 20 ms and closes the headset's session once
+        // it's set, while the game still runs: the frame that sets it may present no more. The headset stays g_headset, so nothing
+        // reads a pointer taken away; its calls that reach the runtime then find no session (OpenVRHeadset::Shutdown).
+        void WatchForQuit(Headset* a_headset)
+        {
+            std::thread([a_headset] {
+                for (;;) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    auto* const main = RE::Main::GetSingleton();
+                    if (!main || !main->quitGame) continue;
+                    REX::INFO("headset: the game is quitting: {}'s session closed now, so the runtime sees the game go ([VR] bShutdownOnQuit)", a_headset->Name());
+                    a_headset->Shutdown();
+                    return;
+                }
+            }).detach();
+        }
     }
 
     Headset* GetHeadset() { return g_headset; }
@@ -468,6 +494,7 @@ namespace ngvr
             return false;
         }
         g_headset = chosen;
+        if (s.shutdownOnQuit) WatchForQuit(chosen);
         return true;
     }
 

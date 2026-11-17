@@ -108,6 +108,7 @@ namespace ngvr
             s.openxrHandOffset = r.getString("VR", "sOpenXRHandOffset", s.openxrHandOffset);
             s.openxrSpace = config::lower(r.getString("VR", "sOpenXRSpace", s.openxrSpace));
             s.requireHeadset = r.getBool("VR", "bRequireHeadset", s.requireHeadset);
+            s.shutdownOnQuit = r.getBool("VR", "bShutdownOnQuit", s.shutdownOnQuit);
             s.holdHeadWhenOff = r.getBool("VR", "bHoldHeadWhenOff", s.holdHeadWhenOff);
             s.headTracking = r.getBool("Camera", "bHeadTracking", s.headTracking);
             s.treeEditsBetweenRenders = r.getBool("Camera", "bTreeEditsBetweenRenders", s.treeEditsBetweenRenders);

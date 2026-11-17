@@ -25,6 +25,7 @@ namespace ngvr
         std::string openxrHandOffset = "0,0,0,0,0,0";    // [VR] sOpenXRHandOffset: metres right, up, back, then degrees up, left, rolled right
         std::string openxrSpace = "stage";               // [VR] sOpenXRSpace: stage (the floor at 0) or local
         bool        requireHeadset = false; // 1 = refuse to run without a headset; 0 = carry on flat if the runtime fails
+        bool        shutdownOnQuit = true;  // [VR] bShutdownOnQuit: the headset's session closed as the game starts to quit
         bool        holdHeadWhenOff = false;   // [VR] bHoldHeadWhenOff: while the headset's activity level says it's not worn, the head stays where it last was worn
         // [Camera]
         bool        headTracking = true;

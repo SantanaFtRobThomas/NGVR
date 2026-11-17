@@ -14,6 +14,7 @@ namespace ngvr::config
     inline constexpr std::string_view kDevKeys[] = {
         // NGVR-dev.ini's, in its order: tools/devini.py keys
         "Menu.bShowDevSettings",
+        "VR.bShutdownOnQuit",
         "Debug.iDumpFrame",
         "Debug.bFakeHeadset",
         "Debug.sStartupCommands",

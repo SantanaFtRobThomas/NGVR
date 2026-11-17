@@ -29,6 +29,7 @@
 #include <format>
 #include <fstream>
 #include <mutex>
+#include <shared_mutex>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -270,8 +271,11 @@ namespace ngvr
                 return true;
             }
 
+            // Closed while other threads may be in a call ([VR] bShutdownOnQuit): WaitFrame and Submit hold m_live shared, so the session
+            // ends between them, and those after find no instance.
             void Shutdown() override
             {
+                std::unique_lock live(m_live);
                 DestroySession();
                 if (m_instance != XR_NULL_HANDLE && m_destroyInstance) m_destroyInstance(m_instance);
                 m_instance = XR_NULL_HANDLE;
@@ -285,6 +289,7 @@ namespace ngvr
             Frame WaitFrame() override
             {
                 Frame out;
+                std::shared_lock live(m_live);
                 if (m_instance == XR_NULL_HANDLE) return out;
                 PollEvents();
                 out.headsetOff = m_state != XR_SESSION_STATE_VISIBLE && m_state != XR_SESSION_STATE_FOCUSED;
@@ -344,6 +349,7 @@ namespace ngvr
 
             bool Submit(ID3D11Texture2D* a_left, ID3D11Texture2D* a_right, bool a_linear) override
             {
+                std::shared_lock live(m_live);
                 if (m_instance == XR_NULL_HANDLE || !a_left || !a_right) return false;
                 if (m_session == XR_NULL_HANDLE) {
                     if (!m_sessionFailed) MakeSession(a_left);
@@ -392,6 +398,7 @@ namespace ngvr
             }
 
         private:
+            std::shared_mutex m_live;   // Shutdown against WaitFrame and Submit on other threads
             template <class F>
             bool Load(XrInstance a_instance, const char* a_name, F& a_out)
             {
