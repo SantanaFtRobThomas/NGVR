@@ -4294,6 +4294,16 @@ The palm's cone, on the same six bears in the same places: nine presses with the
 
 HIGGS measures its 0.3 m from the thing's surface (a sphere cast); NGVR measures from its centre, so NGVR's 21 units is tighter than HIGGS's. The user INI now has `iPullMode=3`, `bFlickUp=1`, `bFlickAway=1`, 25 degrees and 35 units, and `fFlickSeconds=0.05` (the flick's speed nearer its peak; HIGGS reads the controller's own velocity). The fake hand's moves are one-frame jumps; the speeds that crept up to 1.2 in the early runs were `bHandDamping` easing them, not the fake input. How fast a real flick reads is untested; 0.05 s and 1.2 m/s are inferred, and the log lines give the user's three speeds. Every crash log these runs left that the logger still kept (it keeps 20: from `alx3` at 22:21 to `apf1` at 23:02) is the known `GetMusicType` quit crash. Parked: trying the next candidates when the best is behind a wall (`shots/work/s1112/pointed-sight-tries.cpp.txt`, a dev key `iPullSightTries`). No user log has "with something in the way", so it explains none of the misses.
 
+**The palm's line tilted toward the fingers (`fPullPalmTiltDegrees`; 2026-11-18; repo 0).** The user's play test of 2026-11-17
+(item 75): "the activation angle should be configurable. It feels like I have to tilt my wrist further back than I want to to pick
+the object I'm looking at." With `sPullFrom=palm`, the line out of the palm is turned this far from the palm's facing toward the
+fingertips, so a hand held out in front, the palm down, points ahead of the feet. With `bLog`, each press logs the palm's facing,
+the fingers' way and the tilt. The user INI has 30.
+
+| Run | What happened | |
+|---|---|---|
+| `ptm35` | 35, the right palm turned down | Palm (-0.02 -0.14 -0.99), fingers (0.84 -0.54 0.06), the line (0.47 -0.42 -0.77): cos 35 of the one plus sin 35 of the other | measured |
+
 **A long thing turns to lie in the fist (`bPullPresents`, `fPresentLongRatio`, `fPresentTiltDegrees`; 2026-11-09; repo off).** The user asked for ROCK's pull presentation. ROCK's idea (its long-axis presentation, `bPullLongAxisPresentationEnabled`, GPL-3.0-only), none of its code, row in `docs/UPSTREAM.tsv`. On a pull, either mode, the thing's long side is found from its base form's bounds (`TESBoundObject::boundData`, `LongSide`): long when the longest side is at least `fPresentLongRatio` (2) times the next. That side, turned as the model is in the world (`NiMatrix3::entry[i]` is model axis i), goes into the body's own axes, so a body that sits off its model's axes still turns the right side. Its turn in the hand then goes from as it was to the least turn that lays the long side along the hand's grip line (`Presented`, `TurnOnto`), either end first. The grip line is the hand bone's z, through the fist, as a gun's grip runs (the gun's z is the hand's z in `HandOnGun`; `GripLine`), leaned `fPresentTiltDegrees` toward the fingers. The turn is spread over the pull's time with a smoothstep, its centre of mass kept at the palm. If it arrives first, the rest goes at once. The angle to the grip line, from Havok's own turn of the body, is on the arrival line and on `bLog`'s lines.
 
 `tools/t/gb.sh` with `ITEM=DEDED` (BottleEmptyWine01, 25 by 6 by 6 units, found in Fallout4.esm by its bounds), `REACH=1`, `fPullDegrees=25`, `iPullMode=1`, gc6's path, a still at 15 s:

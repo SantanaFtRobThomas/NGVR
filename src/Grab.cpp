@@ -540,7 +540,16 @@ namespace ngvr::grab
             m::Vec3 from, along;
             if (s.grabPullFromPalm) {
                 from = a_palm;
-                along = m::Normalized(m::Mul(a_hand.r, PalmNormal(a_side)));
+                // [Grab] fPullPalmTiltDegrees: turned toward the fingertips, the hand bone's x (the user, 2026-11-17: "I have to tilt my
+                // wrist further back than I want to").
+                const float tilt = s.grabPullPalmTilt * 0.017453292f;
+                along = m::Normalized(m::Mul(a_hand.r, m::Add(m::Scale(PalmNormal(a_side), std::cos(tilt)), m::Vec3{ std::sin(tilt), 0, 0 })));
+                if (a_say && s.grabLog) {
+                    const auto fingers = m::Normalized(m::Mul(a_hand.r, m::Vec3{ 1, 0, 0 }));
+                    const auto facing = m::Normalized(m::Mul(a_hand.r, PalmNormal(a_side)));
+                    REX::INFO("grab: the palm faces ({:.2f} {:.2f} {:.2f}), the fingers ({:.2f} {:.2f} {:.2f}); its line {:.0f} degrees toward them ([Grab] fPullPalmTiltDegrees)",
+                        facing.x, facing.y, facing.z, fingers.x, fingers.y, fingers.z, s.grabPullPalmTilt);
+                }
             } else if (!hands::WorldPointing(a_side, from, along)) {
                 return what;
             }

@@ -653,6 +653,7 @@ namespace ngvr
                 if (from != "palm" && from != "pointer") REX::WARN("config: [Grab] sPullFrom={} isn't palm or pointer: pointer", from);
                 s.grabPullFromPalm = from == "palm";
             }
+            s.grabPullPalmTilt = std::clamp(r.getFloat("Grab", "fPullPalmTiltDegrees", s.grabPullPalmTilt), -90.0f, 90.0f);
             s.grabPullMostSpeed = r.getFloat("Grab", "fPullMostUnitsPerSecond", s.grabPullMostSpeed);
             s.grabPullSeconds = r.getFloat("Grab", "fPullSeconds", s.grabPullSeconds);
             s.grabPullArrive = r.getFloat("Grab", "fPullArriveUnits", s.grabPullArrive);

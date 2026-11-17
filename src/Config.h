@@ -563,6 +563,7 @@ namespace ngvr
         float       grabPullRadius = 0;           // fPullRadiusUnits: or this near the line, in units, the nearest the line taken
         float       grabPullLeeway = 0;           // fPullLeewaySeconds: what was pointed at stays the one a press takes this long after
         bool        grabPullFromPalm = false;     // sPullFrom=palm: the line comes out of the palm, not along the controller
+        float       grabPullPalmTilt = 0;         // fPullPalmTiltDegrees: with sPullFrom=palm, the line turned from the palm's facing toward the fingertips
         float       grabPullMostSpeed = 500;      // units a second
         float       grabPullSeconds = 2;          // and it's let go if it hasn't arrived by then
         float       grabPullArrive = 8;           // units from the palm counts as there
