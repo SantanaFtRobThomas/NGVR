@@ -34,6 +34,7 @@ namespace ngvr
         std::uint32_t buttons = 0;       // VrButton bits
         float         stickX = 0, stickY = 0;  // -1..1, up and right positive
         float         trigger = 0, grip = 0;   // 0..1
+        float         rawPos[3]{};       // the controller's place before [Hands] bHandDamping steadied pose (SteadyHands); pose's when it's off
     };
     struct Frame
     {

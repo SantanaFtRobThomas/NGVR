@@ -1331,6 +1331,7 @@ namespace ngvr::hands
         for (int i = 0; i < 2; ++i) {
             auto& hand = a_frame.hand[i];
             auto& damped = s_damped[i];
+            std::memcpy(hand.rawPos, hand.pose.pos, sizeof hand.rawPos);   // [Grab] bFlickUndamped reads it
             if (!s.handDamping || scoped || !hand.tracked || !hand.pose.valid) {
                 damped.seeded = false;
                 continue;

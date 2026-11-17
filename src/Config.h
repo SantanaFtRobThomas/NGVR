@@ -568,6 +568,7 @@ namespace ngvr
         float       grabPullArc = 0.25f;          // mode 2's arc: its height as a share of the distance; 0 is the straight line
         bool        grabFlickUp = false;          // bFlickUp: a flick upward counts too, the faster of up and toward the head taken
         bool        grabFlickAway = false;        // bFlickAway: the hand's speed away from the locked thing counts too, HIGGS's direction
+        bool        grabFlickUndamped = true;     // bFlickUndamped: the flick reads the controllers as they are, not as bHandDamping steadies them
         float       grabPullCatch = 63;           // fPullCatchUnits: mode 3, a press with the palm this near a flicked thing catches it
         float       grabPullCatchLeeway = 0.3f;   // fPullCatchLeewaySeconds: or a press this long before it got there
         float       grabPullCatchAfter = 1;       // fPullCatchAfterSeconds: it's left alone this long after it would have reached the hand

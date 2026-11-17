@@ -663,6 +663,7 @@ namespace ngvr
             s.grabPullArc = std::clamp(r.getFloat("Grab", "fPullArcShare", s.grabPullArc), 0.0f, 1.0f);
             s.grabFlickUp = r.getBool("Grab", "bFlickUp", s.grabFlickUp);
             s.grabFlickAway = r.getBool("Grab", "bFlickAway", s.grabFlickAway);
+            s.grabFlickUndamped = r.getBool("Grab", "bFlickUndamped", s.grabFlickUndamped);
             s.grabPullCatch = std::clamp(r.getFloat("Grab", "fPullCatchUnits", s.grabPullCatch), 0.0f, 210.0f);
             s.grabPullCatchLeeway = std::clamp(r.getFloat("Grab", "fPullCatchLeewaySeconds", s.grabPullCatchLeeway), 0.0f, 2.0f);
             s.grabPullCatchAfter = std::clamp(r.getFloat("Grab", "fPullCatchAfterSeconds", s.grabPullCatchAfter), 0.0f, 10.0f);

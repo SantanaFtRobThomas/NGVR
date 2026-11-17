@@ -2134,6 +2134,11 @@ namespace ngvr::grab
             const m::Vec3 palm = hands::Apply(hand, { s.grabPalm, 0, 0 });
             const auto& handPose = frame.hand[side].pose.pos;
             const m::Vec3 handAt{ handPose[0], handPose[1], handPose[2] };   // in tracking space, for the flick: the stick's movement isn't in it
+            // [Grab] bFlickUndamped: the flick reads the controller as it is, not as [Hands] bHandDamping steadies it, which lags a quick
+            // move and takes off its peak. A frame SteadyHands hasn't seen has none.
+            const auto& raw = frame.hand[side].rawPos;
+            const auto& rawPose = s.grabFlickUndamped && (raw[0] != 0 || raw[1] != 0 || raw[2] != 0) ? raw : handPose;
+            const m::Vec3 flickAt{ rawPose[0], rawPose[1], rawPose[2] };
             g_handTrack[side].Push(now, handAt);
             if (down && !was) g_pressAt[side] = now;
             // iPullMode 3: a press, or one up to fPullCatchLeewaySeconds before, with a flicked thing within fPullCatchUnits of the palm
@@ -2159,11 +2164,11 @@ namespace ngvr::grab
             if (auto& pending = g_locked[side]; pending.Any()) {
                 const auto ref = pending.ref.get();
                 const bool there = ref && !ref->IsDeleted() && !ref->IsDisabled() && BodyIdOf(world, ref.get()) == pending.body;
-                pending.hand.Push(now, handAt);
+                pending.hand.Push(now, flickAt);
                 // bFlickUp: up is the tracking space's y. bFlickAway: the hand's velocity turned into the game's axes, along the line from the
                 // thing's centre to the palm.
                 const m::Vec3 velocity = pending.hand.Velocity(s.grabFlickSeconds);
-                const float toward = TowardHead(velocity, handAt, { frame.head.pos[0], frame.head.pos[1], frame.head.pos[2] });
+                const float toward = TowardHead(velocity, flickAt, { frame.head.pos[0], frame.head.pos[1], frame.head.pos[2] });
                 float away = 0;
                 if (there) {
                     const m::Vec3 centre = m::Scale(CentreOf(MotionOf(world, *BodyOf(world, pending.body))), 1.0f / kHavokPerUnit);
@@ -2241,7 +2246,7 @@ namespace ngvr::grab
                     pending.body = what.body;
                     pending.form = what.ref->GetFormID();
                     pending.gap = what.gap;
-                    pending.hand.Push(now, handAt);
+                    pending.hand.Push(now, flickAt);
                     g_owns[side] = true;
                     Mark(world, side, what);
                     REX::INFO("grab: hand {} locked on {:08X}, {:.1f} units from the hand: a flick toward you pulls it", side, pending.form, what.gap);
