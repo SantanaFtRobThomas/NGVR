@@ -2657,7 +2657,8 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
 - magpose's hold page (the user asked to pose melee weapons and throwables with it; `tools/magpose` stays uncommitted): `holds.py`
   reads the melee weapons (by weapon type keyword, families by model and default mods) and throwables into its cache, `/hold` poses
   them. A melee weapon starts at the animation's own hold, which NGVR now logs once still ("the animation holds it at", `swh2`,
-  `batch-583`: 31 of 32 weapons, family members within a thousandth; the 2076 World Series bat E9A43 equipped as fists). Five holds:
+  `batch-583`: 31 of 32 weapons, family members within a thousandth; the 2076 World Series bat E9A43 equips as fists first or
+  second, `swh3`). Five holds:
   one-handed (5.28 -2.16 -0.37), fists, gauntlets and the meat hook (5.47 -2.21 -1.67), bats (4.94 -2.22 4.89), boards (4.78 -2.37
   14.82), two-handed (4.51 -2.63 31.75), all pitch 90.98 yaw -6.04 roll -179.07 but the fists'. `[Hands] bSwungHolds` (d9d3fd6) puts a weapon's
   `sSwungHold` in while the animation has it in the hand; `[Throw] bSavedHolds` (b4f41c2) takes a throwable's `sThrowHold` before sHoldModels.
@@ -2687,7 +2688,9 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
   WaitFrame (with the poses, controllers and pulses), Submit or LastAppGpuMs, under the mutex; OpenXR's Haptic takes the haptic
   mutex DestroySession holds while it clears the session. The GetMusicType quit crash came back once, on `paj9`'s quit, 0.3 s after
   the shutdown line: the main thread in a cell's teardown. An earlier version in Present never fired (`swh1`, `swh2`): once
-  quitting, the game presents no more (inferred).
+  quitting, the game presents no more (inferred). Only the desktop quit sets it: a console save and load (`qld1`) and the game's
+  own quit to the main menu (`qmm1`, `cgf "Game.QuitToMainMenu"`) left the session open till `qqq` (`batch-589`); the pause
+  menu's QUIT isn't run (taken to be the same call).
 - Every melee run logs "what's held is in a box" about a thousand times (`swh2` 1047, and `mpb6`, `sgw1` before this work): not
   looked into.
 - In the next play log: every melee equip should be followed by "what's in the hand is a line" with a hold under 50 units; count
