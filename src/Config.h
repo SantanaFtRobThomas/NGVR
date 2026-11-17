@@ -967,6 +967,7 @@ namespace ngvr
         bool        quickHudStyle = false;         // [Quick] bHudStyle: the game's look, in the HUD's colour on black
         float       quickHudBackground = 0.65f;    // [Quick] fHudStyleBackground: that black's opacity
         bool        quickHudOneGlass = true;       // [Quick] bHudStyleOneGlass: one sheet of that black under the whole wheel or palette, gaps and all
+        bool        quickHudGlassPerRing = true;   // [Quick] bHudStyleGlassPerRing: with it, the wheel's sheet one per ring, the gaps between the rings clear
         std::string quickFont;            // [Quick] sFont: one of the game's UI fonts for the wheel; empty: the menu's. Read at the start
         bool        quickLog = false;
         // [Input]

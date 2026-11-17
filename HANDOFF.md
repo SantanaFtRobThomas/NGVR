@@ -3998,6 +3998,14 @@ dynamic and mixed streams from Python's zlib, and refuses a bad checksum, a cut-
 
 Untested: the headset, `$MAIN_Font_Bold`, and a font mod.
 
+**A glass sheet per ring (`[Quick] bHudStyleGlassPerRing`, on in the repo, 2026-11-18).** The user (play test of 2026-11-17, item 9)
+wanted the glass behind the wheel to leave the gaps between the rings clear, not one dark disc. With `bHudStyleOneGlass`, 1 fills the
+Cancel disc and each ring as its own band, so the spokes within a ring stay filled and the gaps show the world. 0 is the old disc.
+
+| Run | What happened | |
+|---|---|---|
+| `qrg1` / `qrg0` | `quickpip.sh`, the wheel open in Sanctuary, 1 / 0 | Clear bands between Cancel, the sections and the items / one dark disc out to the items' edge | measured |
+
 ### Keeping up with FRIK, ROCK and PAPER (`docs/UPSTREAM.tsv`, `tools/upstream.sh`)
 
 The user asked, 2026-11-06, whether to fork the three so they pull in updates and work with NGVR, or to take their code in. They're taken in, piece by piece. All three are FO4VR plugins: FRIK is built on CommonLibF4VR and F4VR-CommonFramework and works on FO4VR's own player nodes (the HMD and wand nodes, the room node) and VR-only addresses; ROCK runs inside FRIK's frame phases through FRIK's API v2.3; PAPER runs on ROCK. A fork that ran on flat 1.11.240 inside NGVR would replace the platform layer under all three, so almost every file would differ from upstream and every pull would conflict.

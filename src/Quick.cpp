@@ -755,7 +755,18 @@ namespace ngvr::quick
         const ImVec2 c{ a_side / 2, a_side / 2 };
         const float size = ImGui::GetFontSize();
 
-        if (look.glass) dl->AddCircleFilled(c, kItemsOuter * a_side, look.glass, 96);   // [Quick] bHudStyleOneGlass
+        if (look.glass) {   // [Quick] bHudStyleOneGlass
+            if (GetSettings().quickHudGlassPerRing) {
+                // [Quick] bHudStyleGlassPerRing: one disc left the gaps between the rings dark too, one big circle (the user, 2026-11-17,
+                // item 9). A sheet per ring: the spokes within a ring stay filled, the gaps between rings clear.
+                dl->AddCircleFilled(c, kCancel * a_side, look.glass, 48);
+                const auto ring = [&](float a_in, float a_out) { dl->AddCircle(c, (a_in + a_out) / 2 * a_side, look.glass, 96, (a_out - a_in) * a_side); };
+                ring(kSectionsInner, kSectionsOuter);
+                ring(kItemsInner, kItemsOuter);
+            } else {
+                dl->AddCircleFilled(c, kItemsOuter * a_side, look.glass, 96);
+            }
+        }
         // Cancel in the middle.
         dl->AddCircleFilled(c, kCancel * a_side, hit.cancel ? look.cancelHover : look.cancelFill, 48);
         dl->AddCircle(c, kCancel * a_side, look.edge, 48, 2);
