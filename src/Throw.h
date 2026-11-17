@@ -32,6 +32,9 @@ namespace ngvr::throwing
     // [Throw] bSavedFingers: the curls the throwable in this hand has as its sThrowFingers, thumb to little, root to tip. Any thread. False
     // with none in this hand or none saved for it.
     bool SavedFingers(int a_side, std::array<float, 15>& a_out);
+    // And its sThrowThumb: the thumb root's turn after its curl, pitch, yaw, roll degrees for this hand (the saved left's, mirrored for the
+    // right). Any thread. False with no saved fingers or no thumb turn for the throwable in this hand.
+    bool SavedThumb(int a_side, float (&a_degrees)[3]);
     // A throwable in the hand: the reload and the two-handed hold leave the hands alone. Any thread.
     bool Active();
 

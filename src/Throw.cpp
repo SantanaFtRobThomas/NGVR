@@ -108,6 +108,8 @@ namespace ngvr::throwing
             m::Vec3       lo, hi;
             bool                  hasFingers = false;   // [Throw] bSavedFingers: its sThrowFingers, thumb to little, root to tip
             std::array<float, 15> fingers{};
+            bool                  hasThumb = false;     // and its sThrowThumb: the thumb root's turn past its curl, the left hand's degrees
+            std::array<float, 3>  thumb{};
         };
         std::mutex g_heldBoxMutex;
         HeldBox    g_heldBox;
@@ -525,6 +527,8 @@ namespace ngvr::throwing
             // [Throw] bSavedFingers: the holding hand's fingers from the throwable's own sThrowFingers, beside its sThrowHold.
             std::array<float, 15> savedFingers{};
             bool hasFingers = false;
+            std::array<float, 3> savedThumb{};
+            bool hasThumb = false;
             if (s.throwSavedFingers && a_t.form) {
                 std::string text;
                 const std::string key = hands::FormKey(a_t.form);
@@ -532,6 +536,13 @@ namespace ngvr::throwing
                     hasFingers = hands::FingersFromText(text, savedFingers);
                     if (hasFingers) REX::INFO("throw: {} posed by its saved sThrowFingers: {} ([Throw] bSavedFingers)", key, text);
                     else REX::WARN("throw: {}'s sThrowFingers '{}' isn't 15 numbers; the fingers close on it", key, text);
+                }
+                // And its sThrowThumb: FRIK's open to closed path can't take the thumb's root where the game's throw has it (44 degrees
+                // off it), and on that path the thumb lies inside a molotov's bottle at any curl, so magpose saves the turn past it.
+                if (hasFingers && hands::SavedWeaponValue(key, "sThrowThumb", text)) {
+                    hasThumb = std::sscanf(text.c_str(), "%f,%f,%f", &savedThumb[0], &savedThumb[1], &savedThumb[2]) == 3;
+                    if (hasThumb) REX::INFO("throw: {}'s thumb turned by its saved sThrowThumb: {} ([Throw] bSavedFingers)", key, text);
+                    else REX::WARN("throw: {}'s sThrowThumb '{}' isn't 3 numbers; the thumb keeps to its curl", key, text);
                 }
             }
             if (!ownHold) {
@@ -561,7 +572,7 @@ namespace ngvr::throwing
             const bool fitted = s.throwFingersFitModel && !modelBox.Empty() && unread == 0;
             {
                 std::scoped_lock lock(g_heldBoxMutex);
-                g_heldBox = { a_side, middle, radius, fitted, x, modelBox.lo, modelBox.hi, hasFingers, savedFingers };
+                g_heldBox = { a_side, middle, radius, fitted, x, modelBox.lo, modelBox.hi, hasFingers, savedFingers, hasThumb, savedThumb };
             }
             if (s.throwFingersFitModel && s.throwLog) {
                 if (fitted)
@@ -893,6 +904,17 @@ namespace ngvr::throwing
         std::scoped_lock lock(g_heldBoxMutex);
         if (a_side != g_heldBox.side || !g_heldBox.hasFingers) return false;
         a_out = g_heldBox.fingers;
+        return true;
+    }
+    bool SavedThumb(int a_side, float (&a_degrees)[3])
+    {
+        std::scoped_lock lock(g_heldBoxMutex);
+        if (a_side != g_heldBox.side || !g_heldBox.hasFingers || !g_heldBox.hasThumb) return false;
+        // The hands' bones are mirror images across their z, so the right's turn is the left's mirrored: -pitch, -yaw, roll.
+        const float flip = a_side == 1 ? -1.0f : 1.0f;
+        a_degrees[0] = flip * g_heldBox.thumb[0];
+        a_degrees[1] = flip * g_heldBox.thumb[1];
+        a_degrees[2] = g_heldBox.thumb[2];
         return true;
     }
     bool OwnsTrigger(int a_side) { return a_side == g_onSide && g_active.load(); }

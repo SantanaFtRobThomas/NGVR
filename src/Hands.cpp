@@ -457,6 +457,13 @@ namespace ngvr::hands
                 posed = true;
                 savedKey = "sThrowFingers";
             }
+            // And the thumb root's turn past its curl, its sThrowThumb, eased in and out as the curls are (the last one kept to ease out).
+            static float s_thumbTurn[2]{};
+            static m::Quat s_thumbTurnBy[2]{};
+            float thumbDegrees[3]{};
+            const bool thumbTurned = throwPosed && throwing::SavedThumb(a_side, thumbDegrees);
+            if (thumbTurned) s_thumbTurnBy[a_side] = m::QuatOf(FromEulerDegrees(thumbDegrees[0], thumbDegrees[1], thumbDegrees[2]));
+            s_thumbTurn[a_side] = StepCurl(s_thumbTurn[a_side], thumbTurned ? 1.0f : 0.0f, s.fingerSeconds, a_dt);
             static bool s_posed[2]{}, s_throwPosed[2]{};
             if (posed != s_posed[a_side] && (throwPosed || s_throwPosed[a_side] ? s.throwLog : s.reloadLog))
                 REX::INFO("hands: the {} hand's fingers {}", a_side == 1 ? "right" : "left", posed ? "from " + savedKey : std::string{ "from its controller" });
@@ -519,6 +526,8 @@ namespace ngvr::hands
                     const auto& pose = s_poses.joint[a_side][f][j];
                     Xform local = LocalOf(a_tree, bone);
                     local.r = m::MatOf(m::Slerp(pose.open, pose.closed, curl));
+                    if (f == 0 && j == 0 && s_thumbTurn[a_side] > 0)
+                        local.r = m::Mul(local.r, m::MatOf(m::Slerp(m::Quat{}, s_thumbTurnBy[a_side], s_thumbTurn[a_side])));
                     PutLocal(a_tree, bone, local);
                 }
             }
@@ -530,6 +539,8 @@ namespace ngvr::hands
                 REX::INFO("hands: the {} hand's fingers as put from sThrowFingers, thumb to little, root to tip: {:.2f} {:.2f} {:.2f}, {:.2f} {:.2f} {:.2f}, "
                     "{:.2f} {:.2f} {:.2f}, {:.2f} {:.2f} {:.2f}, {:.2f} {:.2f} {:.2f}", a_side == 1 ? "right" : "left", c[0][0], c[0][1], c[0][2], c[1][0], c[1][1],
                     c[1][2], c[2][0], c[2][1], c[2][2], c[3][0], c[3][1], c[3][2], c[4][0], c[4][1], c[4][2]);
+                if (thumbTurned) REX::INFO("hands: the {} hand's thumb root turned past its curl by {:.2f},{:.2f},{:.2f} from sThrowThumb, {:.0f}% in",
+                    a_side == 1 ? "right" : "left", thumbDegrees[0], thumbDegrees[1], thumbDegrees[2], s_thumbTurn[a_side] * 100);
             }
             // The forefinger's tip as posed now, in the hand bone's frame, for [Workshop] bPalette's poke.
             Xform tip;
