@@ -3057,12 +3057,13 @@ G-buffer, and as each eye draws it into NGVR's reference targets; read back and 
 those draws use are dumped to `NGVR-dumps/shaders/ps-sp-*.dxbc`. Results (`docs/SINGLE-PASS.md` has the table): by viewport index
 the eye at the origin is the same to the bit as its own draw (`spt6` left, `spt7` right), and the eye 1307 pixels in loses the
 last bits (depth within 16 steps at 99.96 to 99.99%); the half shift loses bits in both. The control (`spt2`, blocks swapped) fails.
-The game's seven pixel shaders there read only row 30's x and the motion rows, so the right eye's motion comes out within rounding,
-not bit-equal. The cull made no difference for this shader at this spot. Needs bTraceStages and iRightCameraBlock=1. Run line:
+The game's seven pixel shaders there read only row 30's x and the motion rows; the made rows make the left eye's motion rows give
+the right eye's motion bar rounding (the offset is a constant in x/w that cancels), as measured, so 1a needs no pixel shader port. The cull made no difference for this shader at this spot. Needs bTraceStages and iRightCameraBlock=1. Run line:
 `Debug.sSinglePassShader=fa714f2e51503e58ce595c6cc04f51d0=Data/F4SE/Plugins/NGVRShaders/vs-0000001a-spv.cso Debug.iSinglePassTest=3`,
 the .cso built by `shots/work/sp/fxcc` (capped at 6 GB: an uncapped fxc went to 58 GB on a struct-array version and the OOM killer
-took the terminal). Next: the layout for the game's own targets (a texture array with the eye as slice would keep both eyes at the
-origin, untried), one cull, the first-person rows, the other shaders.
+took the terminal). Next: whether a shared G-buffer can feed the game's per-eye stages (what the lights, composite, AO and TAA bind
+and how they map a pixel to a UV; or copying a half into the game's own targets, timed), then one cull, the first-person rows, the
+other shaders.
 
 ### Developers' settings: NGVR-dev.ini (`src/ConfigDev.h`, `tools/devini.py`, `[Menu] bShowDevSettings`)
 

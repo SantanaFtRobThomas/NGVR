@@ -185,8 +185,10 @@ depth pixels a few steps off, a few dozen edge pixels drawn by one side only, an
 the offset does it, not the right eye's block. The half shift loses bits in both halves. That the viewport offset changes the
 rasterizer's or the interpolation's rounding is inferred.
 
-The cull doesn't show at all here: at the origin no pixel is drawn by one side only, so the left eye's draw list drew the same
-pixels as the right eye's own for this shader at this spot (measured). The edge pixels seen earlier were the offset's.
+The cull didn't show for this shader at this spot, with the harness's eyes: at the origin no pixel is drawn by one side only, so the
+left eye's draw list drew the same pixels as the right eye's own (measured). The edge pixels seen earlier were the offset's. A wider
+turn or another spot may differ. At the origin the right eye's targets 0, 1 and 3 still differ in about 0.01% of pixels with depth
+the same to the bit. Two surfaces at one depth drawn in a different order by the two lists would do that (inferred, unchecked).
 
 Target 1 is the view-space normal, sphere-map encoded (`o1.xy` in the game's pixel shaders), from the vertex stage's tangent rows. The
 encoding magnifies small differences: in `spt5`'s first frame about three quarters of the right eye's off pixels in target 1 are
@@ -199,15 +201,22 @@ its own at every frame, moved or still. It's the same to the bit at 99.75 to 99.
 when it was still, where the motion is near 0 and only its sign differs. Row 30's x was 0 in both eyes here (no rain). That it can differ
 between the eyes' renders in rain is inferred: `cfc1` saw the row's other components differ.
 
-So for technique 1a the game's own pixel shaders can draw both eyes, if motion within rounding is enough. The eye's own motion rows
-need a pixel stage that knows the eye: the vertex stage passing it on, and the seven pixel shaders ported.
+That's what the made rows predict. The right eye's unjittered rows 37 and 38 are the left's plus the offset change times row 2, and
+row 40 is row 2, so with the eye's own position (the vertex stage's, from its own row 35) the right eye's x/w is the left eye's
+matrix's plus a constant. Rows 31 to 34 are last frame's made the same way, so the constant cancels in current less previous, as long
+as the offset change is the same each frame, which a headset's fixed eye tangents give. So the left eye's motion rows give the right
+eye's motion exactly but for rounding, for any camera motion. For technique 1a the game's own pixel shaders can draw both eyes; only
+row 30's x, the wetness, is the eye's render's own, and it was the same in both here.
 
-What it says for the shared pass: the doubled vertex shader is exact, and a layout with each eye at the origin keeps it exact. A
-texture array with the eye as its slice (`SV_RenderTargetArrayIndex`, which the same D3D11_OPTIONS3 answer covers) would do that
-for both eyes (inferred, not tried). Side by side costs the last bits in the eye that isn't at the origin.
+What it says for the shared pass. Being the same to the bit as the two-eye render was the test's instrument, not the need: a few
+steps of 2^24 in one eye isn't a fault. What a shared pass needs is that everything drawn into one eye's half agrees with everything
+else drawn there. With the viewport index each eye keeps its own position, so doubled draws and draws replayed one eye at a time
+into that eye's viewport should agree (inferred). The half shift moves every vertex, so a shifted draw and an unshifted one can't
+be promised to agree; it stays as the fallback for devices that don't take a viewport index from the vertex stage.
 
-Its draws are extra and stall the test frames, so no timing comes from it. After it: the layout for the game's own targets, one
-cull, the first-person rows, the other shaders, and the image passes per eye.
+Its draws are extra and stall the test frames, so no timing comes from it. Next: whether a shared G-buffer can feed the game's
+per-eye stages after it (what the lights, composite, AO and TAA bind, and how each maps a pixel to a UV), or a half copied into the
+game's own targets, timed. Then one cull, the first-person rows, the other shaders.
 
 ## What it would buy and cost at the user's settings
 
