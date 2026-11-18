@@ -5921,6 +5921,48 @@ Don't compare brightness between frozen runs: the exposure a frozen picture land
 | Buffout 4 VR | As above | Nothing for frame rate |
 | `place.dll`, `placeinred_vr.dll` | Place anywhere, red placement, snap and outline toggles | Into the building plan, `docs/BASE-BUILDING.md` |
 
+### Busy places (2026-11-19)
+
+The user asked for performance runs in busy places such as Diamond City, and in their F4VR save's Red Rocket, whose settlement
+is large. The harness used the user's INI at their eye size (2624x2860 scaled by fRenderScale 0.817, so 2144x2337), with
+`bTraceGpu`, `bTraceStages`, 2 pm, clear weather and the head still. It ran on an idle machine, with empty hands in every run (the
+plasma rifle's equip hadn't drawn by then). The timing windows are 600 frames each.
+
+| Place | Frame ms | GPU ms | Main thread world L + R | Present wait | GPU lights L, R | Runs |
+|---|---|---|---|---|---|---|
+| Sanctuary, the user's spot | 9.92 to 10.04 | 9.66, 9.69 | 3.53 + 1.90 | 3.6 | 0.80, 0.27 | sct1 |
+| Boston Common | 9.45 | 9.13, 9.14 | 4.25 + 2.40 | 1.8 | 0.50, 0.27 | bcp1 |
+| Red Rocket, a new game | 10.52 | 10.21 | 3.85 + 2.10 | 3.6 | 1.10, 0.62 | rrv0, rrv3 the same |
+| Outside Diamond City's gate (`coc DiamondCityExt`) | 11.29 | 10.91, 10.93 | 5.20 + 2.27 | 2.9 | 1.95, 1.00 | dcp1 |
+| Diamond City's market (`coc DiamondCityOrigin`) | 12.30 to 12.36 | 12.02, 12.04 | 5.70 + 2.63 | 3.1 | 1.70, 0.98 | dcp2 |
+| Diamond City's upper stands (`coc DiamondCityUpperStands`) | 11.93 to 11.98 | 11.60, 11.64 | 6.31 + 2.95 | 1.75 | 1.35, 0.73 | dcp3 |
+
+All of these are measured. The GPU sets the frame everywhere: the main thread waits at present in every row. Diamond City's
+market costs 2.3 ms more GPU than Sanctuary. Most of it is the deferred lights (left 1.70 against 0.80, right 0.98 against
+0.27) and the G-buffer (1.05 against 0.84). The upper stands have the most main-thread work of any spot: about 10.2 ms (frame
+less present wait) against 11.6 of GPU. The right eye's world there is 2.95 ms of it. On a CPU about 15% slower than the
+user's 5800X3D, the main thread would set that frame (inferred). That is the kind of place SINGLE-PASS.md's second decision
+waits for. Add the headset's compositor and encode, about 0.9 ms in the user's logs, and the market comes to about 12.9 ms
+against the 13.9 ms slot at 72 Hz (inferred).
+
+**The user's F4VR save: not loaded.** Its Quicksave0 of 4 November names 65 plugins. Fallout4_VR.esm, FRIK, Homemaker,
+Snap'n Build, Scrap Everything and about 40 more aren't in the flat game. `shots/work/s1112/vrsave.sh` isolates a run's saves:
+`[General] sLocalSavePath=Saves\NGVRTestSaves\` in Fallout4Custom.ini, with only a copy of the `.fos` there. The ini was
+restored byte for byte, and the folder was removed after. The user's 55 flat save files were never in reach.
+
+The load itself failed in the harness:
+- rrv1: an A press at the main menu got past "Press any button to start" by the laser's click. It then opened Bethesda.net's
+  sign-up box, which has an email field. Nothing was typed.
+- rrv2 and rrv3: a dev command queued BGSSaveLoadManager's `kLoadMostRecentSave`. The load went back to that start screen,
+  both from the main menu and from a game already going. In rrv3 the timed `coc` then started a second new game, so rrv3's
+  numbers are rrv0's.
+- rrv4: fake B presses don't pass the start screen.
+
+The command was reverted. Loading it means the user loading it in the headset, after its mods' objects are dropped or
+installed. Homemaker 1.79.6 NG (3 files, 1.75 GB) is in Downloads and not installed. The settlement's Snap'n Build,
+FunctionalDisplays and NukaVimRack pieces would still be missing. Without Scrap Everything, the precombined meshes it broke
+would come back, so the flat scene would be lighter than F4VR's for a reason that isn't NGVR (inferred).
+
 ### No z-prepass (`[Stereo] bZPrePass`, `ShaderPatch.cpp`)
 
 On by default in the game, off by default here. The z-prepass was the largest main-thread item left: about 1,900 draws an eye. `bZPrePass:Display` only decides whether `FUN_14217a050` adds the extra pass, so turning it off is cheap, but three things then break, each found by looking at the picture:
