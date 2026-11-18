@@ -3,6 +3,7 @@
 // It's shown, stood under the head and its arms laid on the same hands as the first-person ones. The first-person pass draws its arms and weapon over
 // the world, so those show where the two overlap. See HANDOFF, "The body".
 #include "Body.h"
+#include "Forever.h"
 
 #include "GameState.h"
 
@@ -142,7 +143,7 @@ namespace ngvr::body
         {
             const auto& s = GetSettings();
             // Looked up each time and never kept: the game replaces the face behind our back, and a load frees it. Keeping it crashed on loading a save.
-            static RE::BSFixedString s_face{ "BSFaceGenNiNodeSkinned" };
+            static RE::BSFixedString& s_face = Forever<RE::BSFixedString>("BSFaceGenNiNodeSkinned");
             Show(a_third->GetObjectByName(s_face), a_show);
             if (auto* biped = a_me->biped.get()) {
                 for (const int slot : s.bodyHideSlots) {

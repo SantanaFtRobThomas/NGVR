@@ -6,6 +6,7 @@
 // Threads, as Physics does it: the rules, the count and the sounds run on the game's update thread, from where the controllers have the hands. The nodes are written on the render thread once the hands are
 // placed, from what's published here, so what's in the left hand follows it exactly.
 #include "Reload.h"
+#include "Forever.h"
 #include "Rays.h"
 #include "MenuRef.h"
 
@@ -216,7 +217,7 @@ namespace ngvr::reload
         // [Reload] bLearnByHand: the gun hidden but for its magazine, by the app-culled flag on each branch that doesn't hold it. The parts'
         // locals are written every frame here; the flag isn't. Only flags this set are cleared again. Render thread.
         struct GunHide { RE::NiPointer<RE::NiAVObject> root; std::vector<RE::NiPointer<RE::NiAVObject>> culled; };
-        GunHide g_gunHide;
+        GunHide& g_gunHide = Forever<GunHide>();
         bool Holds(const RE::NiAVObject* a_branch, const RE::NiAVObject* a_node)
         {
             for (const RE::NiAVObject* n = a_node; n; n = n->parent) if (n == a_branch) return true;
@@ -629,7 +630,7 @@ namespace ngvr::reload
         };
 
         std::mutex        g_mutex;
-        Parts             g_parts;
+        Parts&             g_parts = Forever<Parts>();
         Wanted            g_wanted;
         std::atomic<bool> g_block{ false }, g_owns{ false }, g_loading{ false };
         std::atomic<bool> g_learnable{ false };          // bLearnBreeches: the gun's own reload is to be watched
@@ -1131,7 +1132,7 @@ namespace ngvr::reload
 
         auto* const player = RE::PlayerCharacter::GetSingleton();
         auto* const ui = RE::UI::GetSingleton();
-        static const RE::BSFixedString s_loadingMenu{ "LoadingMenu" };
+        static const RE::BSFixedString& s_loadingMenu = Forever<RE::BSFixedString>("LoadingMenu");
         if (!s.reloadEnabled || !player || !ui || g_loading || menus::IsOpen(ui, s_loadingMenu) || !hands::GunOut()) {
             if (g_serial) Forget();
             return;
@@ -2132,7 +2133,7 @@ namespace ngvr::reload
 
     void PoseParts(RE::NiAVObject* a_held, RE::NiAVObject* a_weaponNode, const Xform& a_leftHand, const Xform& a_rightHand)
     {
-        static RE::NiPointer<RE::NiAVObject> s_held;   // kept, so a new gun can't arrive at the same address
+        static RE::NiPointer<RE::NiAVObject>& s_held = Forever<RE::NiPointer<RE::NiAVObject>>();   // kept, so a new gun can't arrive at the same address
         static RE::NiAVObject* s_magazine = nullptr;
         static RE::NiAVObject* s_bolt = nullptr;
         static RE::NiTransform s_magazineRest, s_boltRest;
@@ -2183,7 +2184,7 @@ namespace ngvr::reload
         static std::uint32_t s_learnAsk = 0;
         static bool s_learning = false;
         static std::chrono::steady_clock::time_point s_learnStart;
-        static std::vector<Watched> s_watched;
+        static std::vector<Watched>& s_watched = Forever<std::vector<Watched>>();
         static std::vector<Tracked> s_tracked;
 
         const auto& s = GetSettings();
@@ -2245,7 +2246,7 @@ namespace ngvr::reload
             auto* const ui = RE::UI::GetSingleton();
             const bool paused = !ui || ui->GameIsPaused();
             if (paused) moving = true;
-            static const RE::BSFixedString s_watchName{ "WeaponMagazine" };
+            static const RE::BSFixedString& s_watchName = Forever<RE::BSFixedString>("WeaponMagazine");
             // Only a gun on sHammerWeapons: WeaponExtra1 is any gun's spare node, and one that moves all the time would never be measured.
             const auto* const gunForm = player ? EquippedGun(player).form : nullptr;
             const bool hammerGun = s.reloadHammers && !s.reloadHammerNode.empty() && gunForm && OnKeys(s.reloadHammerWeapons, KeyOf(gunForm));
@@ -2270,7 +2271,9 @@ namespace ngvr::reload
             s_waiting = moving;
         }
         if (s_frames > 0 && --s_frames == 0) {
-            static const RE::BSFixedString s_magazineName{ "WeaponMagazine" }, s_plugName{ "P-Mag" }, s_boltName{ "WeaponBolt" };
+            static const RE::BSFixedString& s_magazineName = Forever<RE::BSFixedString>("WeaponMagazine");
+            static const RE::BSFixedString& s_plugName = Forever<RE::BSFixedString>("P-Mag");
+            static const RE::BSFixedString& s_boltName = Forever<RE::BSFixedString>("WeaponBolt");
             auto* magazine = a_held->GetObjectByName(s_magazineName);
             auto* const plug = a_held->GetObjectByName(s_plugName);
             auto* bolt = a_held->GetObjectByName(s_boltName);
@@ -2605,7 +2608,7 @@ namespace ngvr::reload
                 if (!ammo && equipped.instance) ammo = equipped.instance->ammo;
                 const char* const path = ammo ? static_cast<RE::TESModel*>(ammo)->GetModel() : nullptr;
                 RE::NiAVObject* round = nullptr;
-                static const RE::BSFixedString s_roundName{ "NGVRAmmoRound" };
+                static const RE::BSFixedString& s_roundName = Forever<RE::BSFixedString>("NGVRAmmoRound");
                 // Hung on the gun's root, at the gate: the game hides the gate's own node once it's fired (the Fat Man's
                 // WeaponMagazineChild2), and a child of a hidden node isn't drawn (the user, 2026-11-09: the Fat Man's hand empty, run fm3).
                 auto* const holder = a_held->IsNode();

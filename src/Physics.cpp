@@ -5,6 +5,7 @@
 // addresses and code here are this game's: 1.11.240 through the Address Library. Body creation goes straight to hknpWorld, without ROCK's
 // wrapper of game objects, until something shows that's needed.
 #include "Physics.h"
+#include "Forever.h"
 
 #include "CallSite.h"
 #include "HavokUtil.h"
@@ -182,7 +183,7 @@ namespace ngvr::physics
         bool       g_loading = false;
 
         // A world held by reference, so its bodies can be taken out of it after the player's left it. Interiors have their own.
-        RE::hkRefPtr<RE::hknpBSWorld> g_world;
+        RE::hkRefPtr<RE::hknpBSWorld>& g_world = Forever<RE::hkRefPtr<RE::hknpBSWorld>>();
         enum { kLeftHand, kRightHand, kWeapon, kBodies };
         Body                          g_body[kBodies];
         std::uint32_t                 g_weaponSerial = 0;   // the measuring of what's in the hand that its body was made from

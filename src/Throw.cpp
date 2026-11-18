@@ -10,6 +10,7 @@
 // (Projectile +0x18c) set to the swing's, and its fuse (+0x230, explosionTimer) shortened by the cooking. The fuse to cook from is the
 // throwable's projectile's own timer (BGSProjectileData +0x24), when that projectile goes off on a timer (kExplosionAltTrigger).
 #include "Throw.h"
+#include "Forever.h"
 
 #include "BoneTree.h"
 #include "Camera.h"
@@ -92,9 +93,9 @@ namespace ngvr::throwing
         }
 
         // ---- in the hand ----
-        static const RE::BSFixedString kHeldName{ "NGVRThrowable" };
-        RE::NiPointer<RE::NiAVObject> g_held;           // the copy in the hand
-        RE::NiPointer<RE::NiAVObject> g_hiddenWeapon;   // the gun's node, culled while the throwable's in the hand
+        static const RE::BSFixedString& kHeldName = Forever<RE::BSFixedString>("NGVRThrowable");
+        RE::NiPointer<RE::NiAVObject>& g_held = Forever<RE::NiPointer<RE::NiAVObject>>();           // the copy in the hand
+        RE::NiPointer<RE::NiAVObject>& g_hiddenWeapon = Forever<RE::NiPointer<RE::NiAVObject>>();   // the gun's node, culled while the throwable's in the hand
         m::Vec3 g_heldLocal;                            // its place on the hand bone, in the bone's units
         m::Vec3 g_pinLocal;                             // where the off hand takes its pin, on the hand bone ([Throw] sPinAt, else its middle)
         // For the fingers (FingerBox, from the hands' update): which hand holds it, where on the bone and how round, in the bone's units.
@@ -121,8 +122,8 @@ namespace ngvr::throwing
             return bone ? bone->IsNode() : nullptr;
         }
         // [Throw] sPinModel: the pin's stand-in in the off hand.
-        RE::NiPointer<RE::NiAVObject> g_pin;
-        RE::NiPointer<RE::NiAVObject> g_pinShape;   // [Throw] sPinParts: the pin's own shape, on the off hand's bone
+        RE::NiPointer<RE::NiAVObject>& g_pin = Forever<RE::NiPointer<RE::NiAVObject>>();
+        RE::NiPointer<RE::NiAVObject>& g_pinShape = Forever<RE::NiPointer<RE::NiAVObject>>();   // [Throw] sPinParts: the pin's own shape, on the off hand's bone
         void UnshowPin()
         {
             if (g_pinShape) {
@@ -294,7 +295,7 @@ namespace ngvr::throwing
             void*                            original = nullptr;
             RE::NiPointer<RE::BSTriShape>    shape;
         };
-        std::vector<std::unique_ptr<OwnGeometry>> g_own;
+        std::vector<std::unique_ptr<OwnGeometry>>& g_own = Forever<std::vector<std::unique_ptr<OwnGeometry>>>();
         void PutBackGeometry()
         {
             if (!g_own.empty() && GetSettings().throwLog) REX::INFO("throw: sPinParts: the original's geometry put back on {} shapes", g_own.size());
@@ -514,7 +515,7 @@ namespace ngvr::throwing
         // At the pull a copy of the projectile's model, its own lit shapes (the bottle, its labels and its wick) hidden, joins the copy in
         // the hand, moved by where the two models have the shape they share: the projectile's has the bottle 3.2 lower on its root. Its
         // addon nodes (a small fire's particles, and what else they name) aren't made, so there's no light from it.
-        RE::NiPointer<RE::NiAVObject> g_flames;
+        RE::NiPointer<RE::NiAVObject>& g_flames = Forever<RE::NiPointer<RE::NiAVObject>>();
         void Unlight()
         {
             if (!g_flames) return;
@@ -1114,7 +1115,7 @@ namespace ngvr::throwing
         // [Throw] bInVats=0: nothing taken from behind the back while VATS is up, and one in the hand goes back as it opens (the user,
         // 2026-11-16: grenades suppressed in VATS for now). The game's own VATS throw is untouched.
         if (!s.throwInVats) {
-            static const RE::BSFixedString kVats{ "VATSMenu" };
+            static const RE::BSFixedString& kVats = Forever<RE::BSFixedString>("VATSMenu");
             if (menus::IsOpen(ui, kVats)) {
                 if (g_state.stage != Stage::kIdle || g_held) {
                     REX::INFO("throw: '{}' put back: VATS is up ([Throw] bInVats=0)", g_heldForm ? g_heldForm->GetFullName() : "?");

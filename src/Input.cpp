@@ -1,4 +1,5 @@
 #include "Input.h"
+#include "Forever.h"
 #include "Actions.h"
 #include "ArmorSpeed.h"
 #include "ActionsLogic.h"
@@ -230,7 +231,7 @@ namespace ngvr
             bool activateToGame = offActivates;
             // [Input] bPipboyYIsPadY: in the Pip-Boy the Quest's Y is the pad's Y, as its hints draw it (the perk chart on STAT), not
             // sLeftB's Pause, which shut the Pip-Boy for the pause menu (the user, 2026-11-17).
-            static const RE::BSFixedString s_pipboyName{ "PipboyMenu" };
+            static const RE::BSFixedString& s_pipboyName = Forever<RE::BSFixedString>("PipboyMenu");
             const bool pipY = s.pipboyYIsPadY && menus::IsOpen(RE::UI::GetSingleton(), s_pipboyName);
             if (static bool s_said = false; pipY != s_said) {
                 s_said = pipY;

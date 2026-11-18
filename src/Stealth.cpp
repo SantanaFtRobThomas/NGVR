@@ -1,4 +1,5 @@
 #include "Stealth.h"
+#include "Forever.h"
 
 #include "Config.h"
 
@@ -44,7 +45,7 @@ namespace ngvr::stealth
         // The weapon's shapes, or with bSolidArms everything in first person: arms, hands, the Pip-Boy and the weapon.
         int ClearWeapon(RE::PlayerCharacter* a_player)
         {
-            static const RE::BSFixedString s_weapon{ "WEAPON" };
+            static const RE::BSFixedString& s_weapon = Forever<RE::BSFixedString>("WEAPON");
             auto* const fp = a_player ? a_player->firstPerson3D.get() : nullptr;
             if (!fp) return 0;
             return GetSettings().stealthSolidArms ? ClearUnder(fp, 0) : ClearUnder(fp->GetObjectByName(s_weapon), 0);

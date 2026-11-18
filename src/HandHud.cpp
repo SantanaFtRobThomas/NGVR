@@ -1,4 +1,5 @@
 #include "HandHud.h"
+#include "Forever.h"
 #include "MenuRef.h"
 #include "Workshop.h"
 #include "Blit.h"
@@ -672,7 +673,7 @@ namespace ngvr::handhud
                 const bool armor = InPowerArmor();
                 static int s_was = -1;
                 // bPowerArmorShowInPipboy off: not while the Pip-Boy is up, where the compass would wipe the middle of its hints' row.
-                static const RE::BSFixedString s_pipboy{ "PipboyMenu" };
+                static const RE::BSFixedString& s_pipboy = Forever<RE::BSFixedString>("PipboyMenu");
                 auto* ui = RE::UI::GetSingleton();
                 const bool pipboyUp = ui && menus::IsOpen(ui, s_pipboy);
                 const bool keepShowing = !pipboyUp || s.handHudPowerArmorShowInPipboy;

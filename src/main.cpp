@@ -1,6 +1,7 @@
 // main.cpp - NGVR plugin entry: version data for F4SE, initialisation, and the F4SE message listener.
 #include "Camera.h"
 #include "Config.h"
+#include "Forever.h"
 #include "Lamp.h"
 #include "Particles.h"
 #include "Throw.h"
@@ -379,6 +380,8 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     ngvr::workshop::InstallPatches();
     InstallQuitMusicFix();
     InstallQuitVatsFix();
+    ngvr::forever::AtLoad(ngvr::GetSettings().fixQuitHang);
+    REX::INFO("quit hang fix: {}", ngvr::GetSettings().fixQuitHang ? "what NGVR holds of the game is never let go" : "off, so what NGVR holds of the game is let go at the unload");
     ngvr::InstallConsoleLog();
     ngvr::InstallListenerLog();
     if (s.scopeSightedForScripts) {

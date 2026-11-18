@@ -1,4 +1,5 @@
 #include "Actions.h"
+#include "Forever.h"
 #include "ActionsLogic.h"
 #include "Camera.h"
 #include "CallSite.h"
@@ -82,7 +83,7 @@ namespace ngvr::actions
             std::array<std::uint64_t, 3>    ownSerial{ ~0ull, ~0ull, ~0ull };
             std::array<std::uint64_t, 3>    pressSerial{ ~0ull, ~0ull, ~0ull };   // the serial each receiver's last press began at
         };
-        std::array<Slot, kSlots> g_slots{};
+        std::array<Slot, kSlots>& g_slots = Forever<std::array<Slot, kSlots>>();
         alignas(RE::ButtonEvent) std::byte g_raw[kSlots][sizeof(RE::ButtonEvent)];
         alignas(RE::ButtonEvent) std::byte g_rawJet[kSlots][sizeof(RE::ButtonEvent)];
         alignas(RE::ButtonEvent) std::byte g_rawOwn[3][kSlots][sizeof(RE::ButtonEvent)];
@@ -292,7 +293,7 @@ namespace ngvr::actions
             // [VATS] bFire: in VATS the trigger's action goes to the play controls as in play, not to the pad, where VATS's map has the
             // trigger as Pick (queue an attack). vats::TriggerFires: VATSMenu up with fighting let through its layer.
             const bool vatsFire = s.sendActions && !play && vats::TriggerFires();
-            static const RE::BSFixedString kPrimaryAttack{ "PrimaryAttack" };
+            static const RE::BSFixedString& kPrimaryAttack = Forever<RE::BSFixedString>("PrimaryAttack");
             const double now = Now();
             // For tests: the player's weapon out or away, which a held ReadyWeapon changes.
             if (s.logInputEvents) {
@@ -312,7 +313,7 @@ namespace ngvr::actions
                 slot.down = down;
                 if (s.stepEachReceiver) continue;   // each receiver steps it at its own turn (WithOwn)
                 // [Input] bJetpackOnHold: a held Jump let go for one frame once off the ground, then pressed again (ActionsLogic.h).
-                static const RE::BSFixedString kJump{ "Jump" };
+                static const RE::BSFixedString& kJump = Forever<RE::BSFixedString>("Jump");
                 if (s.jetpackOnHold && has && slot.userEvent == kJump) {
                     const bool held = down;
                     down = StepRepress(slot.repress, held, g_airborne.load());
@@ -365,7 +366,7 @@ namespace ngvr::actions
             const auto& s = GetSettings();
             const double now = Now();
             const bool airborne = g_airborne.load();
-            static const RE::BSFixedString kJump{ "Jump" };
+            static const RE::BSFixedString& kJump = Forever<RE::BSFixedString>("Jump");
             RE::ButtonEvent* first = nullptr;
             RE::ButtonEvent* last = nullptr;
             for (int i = 0; i < kSlots; ++i) {

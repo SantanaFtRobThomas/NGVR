@@ -10,6 +10,7 @@
 // sender, 2, as the object's own calls are. The manager's own record of the layer (its debug name, 'VATS Menu Input Layer', and its
 // wrapper at the layer's ID) is checked before the layer is touched.
 #include "Vats.h"
+#include "Forever.h"
 #include "MenuRef.h"
 #include "CallSite.h"
 #include "Config.h"
@@ -517,7 +518,7 @@ namespace ngvr::vats
                 std::scoped_lock l(g_pickMutex);
                 wanted = g_pickWanted;
             }
-            static const RE::BSFixedString kCom{ "COM" };
+            static const RE::BSFixedString& kCom = Forever<RE::BSFixedString>("COM");
             std::vector<Placed> placed;
             placed.reserve(wanted.size());
             for (const auto id : wanted) {
@@ -703,7 +704,7 @@ namespace ngvr::vats
     void Update()
     {
         const auto& s = GetSettings();
-        static const RE::BSFixedString kVats{ "VATSMenu" };
+        static const RE::BSFixedString& kVats = Forever<RE::BSFixedString>("VATSMenu");
         auto* const ui = RE::UI::GetSingleton();
         const bool open = ui && menus::IsOpen(ui, kVats);
         static bool s_wasOpen = false;
@@ -757,7 +758,7 @@ namespace ngvr::vats
             }
             // The manager keeps each layer's flags, wrapper and debug name at the layer's ID: the menu's must be the one it named.
             const auto id = layer->layerID;
-            static const RE::BSFixedString kName{ "VATS Menu Input Layer" };
+            static const RE::BSFixedString& kName = Forever<RE::BSFixedString>("VATS Menu Input Layer");
             const bool named = id < manager->debugNames.size() && id < manager->layerWrappers.size() && id < manager->layers.size() &&
                                manager->debugNames[id] == kName && manager->layerWrappers[id].get() == layer;
             if (!named) {
@@ -839,7 +840,7 @@ namespace ngvr::vats
             auto* const lists = RE::ProcessLists::GetSingleton();
             auto* const me = RE::PlayerCharacter::GetSingleton();
             if (!lists || !me) return;
-            static const RE::BSFixedString kHead{ "Head" };
+            static const RE::BSFixedString& kHead = Forever<RE::BSFixedString>("Head");
             for (const auto& h : lists->highActorHandles) {
                 auto a = h.get();
                 if (!a || a.get() == me) continue;
@@ -872,12 +873,12 @@ namespace ngvr::vats
     {
         const auto& s = GetSettings();
         if (s.logStretch) {
-            static const RE::BSFixedString kVatsMenu{ "VATSMenu" };
+            static const RE::BSFixedString& kVatsMenu = Forever<RE::BSFixedString>("VATSMenu");
             auto* const u = RE::UI::GetSingleton();
             if (u && menus::IsOpen(u, kVatsMenu)) LogStretch();
         }
         if (!s.vatsShowHands && !s.vatsEndAtNoAP && !s.vatsLog && !s.vatsGunPick && !s.vatsFloatChance) return;
-        static const RE::BSFixedString kVats{ "VATSMenu" };
+        static const RE::BSFixedString& kVats = Forever<RE::BSFixedString>("VATSMenu");
         auto* const ui = RE::UI::GetSingleton();
         static bool s_wasOpen = false;
         static auto s_logged = std::chrono::steady_clock::time_point{};

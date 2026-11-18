@@ -1,4 +1,5 @@
 #include "Terminal.h"
+#include "Forever.h"
 #include "MenuRef.h"
 #include "Blit.h"
 #include "BoneTree.h"
@@ -99,7 +100,7 @@ namespace ngvr::terminal
         {
             auto out = std::make_shared<Monitor>();
             auto* const ui = RE::UI::GetSingleton();
-            static const RE::BSFixedString name("TerminalMenu");
+            static const RE::BSFixedString& name = Forever<RE::BSFixedString>("TerminalMenu");
             auto menu = menus::Get(ui, name);
             if (!menu) { REX::INFO("terminal: TerminalMenu went before its monitor was looked for"); return out; }
             auto* const terminalMenu = static_cast<RE::TerminalMenu*>(menu.get());
@@ -192,7 +193,7 @@ namespace ngvr::terminal
         bool TellMovie(float a_u, float a_v, bool a_down, float* a_x = nullptr, float* a_y = nullptr)
         {
             auto* const ui = RE::UI::GetSingleton();
-            static const RE::BSFixedString name("TerminalMenu");
+            static const RE::BSFixedString& name = Forever<RE::BSFixedString>("TerminalMenu");
             auto menu = menus::Get(ui, name);
             auto* const movie = menu ? menu->uiMovie.get() : nullptr;
             if (!movie) return false;

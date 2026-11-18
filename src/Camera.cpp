@@ -1,4 +1,5 @@
 #include "Camera.h"
+#include "Forever.h"
 #include "Block.h"
 #include "ArmorSpeed.h"
 #include "Input.h"
@@ -259,7 +260,7 @@ namespace ngvr
         // The third-person model's head bone, where the animation has it.
         bool BodyHeadAt(RE::PlayerCharacter* a_player, RE::NiPoint3& a_out)
         {
-            static const RE::BSFixedString s_head{ "Head" };
+            static const RE::BSFixedString& s_head = Forever<RE::BSFixedString>("Head");
             auto* third = a_player ? a_player->Get3D(false) : nullptr;
             auto* head = third ? third->GetObjectByName(s_head) : nullptr;
             if (!head) return false;

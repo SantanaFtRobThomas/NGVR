@@ -11,6 +11,7 @@
 //
 // The arm solve follows the idea of FRIK's Skeleton::setArms (Fallout 4 VR Body, GPL-3.0); see HandLogic.h.
 #include "RE/I/ImageSpaceEffectScalableAmbientObscuranceCS.h"
+#include "Forever.h"
 #include "MenuRef.h"
 #include "RE/I/ImageSpaceManager.h"
 #include "RE/A/AimModel.h"
@@ -195,12 +196,12 @@ namespace ngvr::hands
             RE::NiPointer<RE::NiAVObject> into;
         };
         std::mutex        g_stabMutex;
-        NewStab           g_newStab;               // under g_stabMutex
+        NewStab&           g_newStab = Forever<NewStab>();               // under g_stabMutex
         std::atomic<bool> g_bladeStuck{ false };   // stuck, or on its way back to the hand
         std::atomic<float> g_bladeShare{ -1.0f };   // the stuck blade's depth, a share of its most; -1 with none in
         std::atomic<bool> g_bipodOwnsClick{ false };   // the barrel rests on something or it's latched: the gun hand's lone stick click is the bipod's
         std::atomic<int>  g_bipodClicks{ 0 };      // those clicks, from Input.cpp's poll, as each starts
-        WeaponLine        g_weaponLine;            // under g_gripMutex: what's in the right hand, as a line on the frame WorldWeapon gives
+        WeaponLine&        g_weaponLine = Forever<WeaponLine>();            // under g_gripMutex: what's in the right hand, as a line on the frame WorldWeapon gives
         m::Vec3           g_heldLo, g_heldHi;      // under g_gripMutex: [Stereo] bBorrowEdgeParts, the box round what's held on the weapon node's frame
         bool              g_heldBoxed = false;
         m::Vec3           g_drawnWeaponAt;         // under g_gripMutex: DrawnWeaponAt
@@ -565,7 +566,7 @@ namespace ngvr::hands
             if (a_weapon < 0) return nullptr;
             auto* node = a_tree->bone[a_weapon].node.get();
             if (!node || node->children.empty()) return nullptr;
-            static RE::BSFixedString s_name{ "ProjectileNode" };
+            static RE::BSFixedString& s_name = Forever<RE::BSFixedString>("ProjectileNode");
             return node->GetObjectByName(s_name);
         }
 
@@ -1325,7 +1326,7 @@ namespace ngvr::hands
         const float dt = std::chrono::duration<float>(now - s_last).count();
         s_last = now;
         // FRIK's default: through a scope the hands are as they are, so the sight goes where the hand puts it.
-        static const RE::BSFixedString s_scope("ScopeMenu");
+        static const RE::BSFixedString& s_scope = Forever<RE::BSFixedString>("ScopeMenu");
         auto* const ui = RE::UI::GetSingleton();
         const bool scoped = s.handDamping && ui && menus::IsOpen(ui, s_scope);
         const int gunSide = s.gunHand;
@@ -1487,7 +1488,7 @@ namespace ngvr::hands
             // A near hold kept from another weapon isn't this one's: a weapon held farther out than fGunHoldMostUnits would keep it for good.
             auto* const node = tree->bone[bones.weapon].node.get();
             RE::NiAVObject* const inHand = node && !node->children.empty() ? node->children[0].get() : nullptr;
-            static RE::NiPointer<RE::NiAVObject> s_keptFor;   // held, so a new model can't come at its address unseen
+            static RE::NiPointer<RE::NiAVObject>& s_keptFor = Forever<RE::NiPointer<RE::NiAVObject>>();   // held, so a new model can't come at its address unseen
             if (inHand != s_keptFor.get()) { s_keptFor = inHand; g_keptHold = {}; }
             // Kept for a shot, it's looked at each frame: the animation may have come back to the very hold written, which would read as nothing new.
             if (!g_wroteWeapon || g_wroteForShot || apart(now, g_weaponWrote) > 1e-4f) {
@@ -1592,7 +1593,7 @@ namespace ngvr::hands
         RE::NiAVObject* held = drawn && weaponNode && !weaponNode->children.empty() ? weaponNode->children[0].get() : nullptr;
         g_swungDrawn = held && !muzzle;
         if (const bool fists = drawn && !held && !muzzle; fists != g_fistsDrawn.exchange(fists)) REX::INFO("hands: bare fists {}", fists ? "out" : "put away");
-        static RE::NiPointer<RE::NiAVObject> s_heldWas;   // held, so a new model can't come at its address unseen
+        static RE::NiPointer<RE::NiAVObject>& s_heldWas = Forever<RE::NiPointer<RE::NiAVObject>>();   // held, so a new model can't come at its address unseen
         static std::string s_heldKey, s_heldName;
         static RE::TESForm* s_heldForm = nullptr;
         static bool s_heldFirst = true;
@@ -1878,7 +1879,7 @@ namespace ngvr::hands
         // The game's hold for the left hand on this weapon: this frame's if it's on the gun, or the last one that was, so a reload or a
         // swap that takes the animation's hand away doesn't take it off the gun.
         static Support s_hold;
-        static RE::NiPointer<RE::NiAVObject> s_holdFor;   // held, so a new model can't come at its address unseen
+        static RE::NiPointer<RE::NiAVObject>& s_holdFor = Forever<RE::NiPointer<RE::NiAVObject>>();   // held, so a new model can't come at its address unseen
         if (held != s_holdFor.get()) { s_hold = {}; s_holdFor = held; }
         if (gun && g_support.ok && OnTheGun(g_support.inWeapon, barrel, s.twoHandAnimationGripMost)) s_hold = g_support;
         const int gunSide = s.gunHand, offSide = 1 - gunSide;   // [Hands] bLeftHanded: the gun in the left hand, 0
@@ -1940,14 +1941,15 @@ namespace ngvr::hands
         }
         {
             const bool hideArms = s_two.on && RE::PowerArmor::PlayerInPowerArmor();
-            static TwoHandHide s_firstArms, s_thirdArms;
+            static TwoHandHide& s_firstArms = Forever<TwoHandHide>();
+            static TwoHandHide& s_thirdArms = Forever<TwoHandHide>();
             ArmorArmsForTwoHands(s_firstArms, fp, hideArms, "first person");
             auto* const me = RE::PlayerCharacter::GetSingleton();
             ArmorArmsForTwoHands(s_thirdArms, me ? me->Get3D(false) : nullptr, hideArms, "body");
         }
         // [Hands] bTwoHandMelee: both hands on something swung, by its line as its physics body has it (WeaponLine, on the same frame).
         static TwoHand s_twoMelee;
-        static RE::NiPointer<RE::NiAVObject> s_twoMeleeFor;   // held, so a new model can't come at its address unseen
+        static RE::NiPointer<RE::NiAVObject>& s_twoMeleeFor = Forever<RE::NiPointer<RE::NiAVObject>>();   // held, so a new model can't come at its address unseen
         if (held != s_twoMeleeFor.get()) { s_twoMelee = {}; s_twoMeleeFor = held; }
         WeaponLine meleeLine;
         if (!gun && held && s.twoHandMelee) { std::scoped_lock l(g_gripMutex); meleeLine = g_weaponLine; }
@@ -2010,7 +2012,7 @@ namespace ngvr::hands
         static Xform s_bipodDelta;            // what's handed on: the rested gun, or on its way back to the hand
         static float s_bipodBack = -1;        // seconds into the way back; -1 none
         static Xform s_backFrom;
-        static RE::NiPointer<RE::NiAVObject> s_restFor;   // held, so a new model can't come at its address unseen
+        static RE::NiPointer<RE::NiAVObject>& s_restFor = Forever<RE::NiPointer<RE::NiAVObject>>();   // held, so a new model can't come at its address unseen
         static bool s_touchWas = false;
         constexpr float kBipodLeast = 0.25f;  // units: a palm nearer the point it rests on than this gives no aim (ROCK's)
         {
@@ -2131,8 +2133,8 @@ namespace ngvr::hands
         // in the hand over fStabReturnSeconds. Where the weapon's drawn, the place Melee.cpp pins it in (DrawnShift): WorldWeapon has the
         // game's camera root in it without [Physics] bHandsAtView, 8.5 units off (stb2).
         static stab::Pin s_pin;
-        static RE::NiPointer<RE::NiAVObject> s_into;
-        static RE::NiPointer<RE::NiAVObject> s_stuckWith;   // held, so a new model can't come at its address unseen
+        static RE::NiPointer<RE::NiAVObject>& s_into = Forever<RE::NiPointer<RE::NiAVObject>>();
+        static RE::NiPointer<RE::NiAVObject>& s_stuckWith = Forever<RE::NiPointer<RE::NiAVObject>>();   // held, so a new model can't come at its address unseen
         static Xform s_stabDelta, s_stabFrom;
         static float s_stabBack = -1;
         {
@@ -2445,7 +2447,7 @@ namespace ngvr::hands
         // at the model). Its sight, its scope's picture, its physics body and its melee hits go too (WorldWeapon).
         {
             static LaserHide s_laserHide;
-            static RE::NiPointer<RE::NiAVObject> s_hidNode;
+            static RE::NiPointer<RE::NiAVObject>& s_hidNode = Forever<RE::NiPointer<RE::NiAVObject>>();
             const bool quick = menu::QuickOpen();
             const bool panelLaser = s.laserHideWeaponMenus && (panel::LaserShows() || terminal::LaserShows());
             const bool quickLaser = s.laserHideWeaponQuick && quick;
@@ -2589,7 +2591,7 @@ namespace ngvr::hands
         };
 
         // What's in the hand, as a line for its body in the physics world. A few frames after it appears, by when its bound has been worked out.
-        static RE::NiPointer<RE::NiAVObject> s_lineOf;   // held, so a new model can't come at its address unseen
+        static RE::NiPointer<RE::NiAVObject>& s_lineOf = Forever<RE::NiPointer<RE::NiAVObject>>();   // held, so a new model can't come at its address unseen
         static int s_lineIn = 0;
         static bool s_lineMeasured = false;   // something swung: its line measured, at s_lineHold
         static m::Vec3 s_lineHold{};

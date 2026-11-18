@@ -6,6 +6,7 @@
 // change and every two seconds; between walks only the display objects that held hints are looked at, by their names from the root,
 // so a bar that rebuilds its hints is caught the next frame.
 #include "Prompts.h"
+#include "Forever.h"
 #include "MenuRef.h"
 #include "Actions.h"
 #include "InputLogic.h"
@@ -351,7 +352,7 @@ namespace ngvr::prompts
                 for (const auto& n : chain) { where += n; where += '.'; }
                 const int n = ChildCount(place);
                 // The Pip-Boy's own hints (Favorite, Inspect, Drop) are drawn by ButtonBarMenu while it's open (pyf1), not by PipboyMenu.
-                static const RE::BSFixedString s_pipboy{ "PipboyMenu" };
+                static const RE::BSFixedString& s_pipboy = Forever<RE::BSFixedString>("PipboyMenu");
                 const bool pipboy = a_menuName == "PipboyMenu" || menus::IsOpen(RE::UI::GetSingleton(), s_pipboy);
                 for (int i = 0; i < n; ++i) {
                     GV hint;

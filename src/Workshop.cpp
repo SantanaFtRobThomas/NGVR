@@ -1,4 +1,5 @@
 #include "Workshop.h"
+#include "Forever.h"
 #include "MenuRef.h"
 
 #include "Highlight.h"
@@ -1202,7 +1203,7 @@ namespace ngvr::workshop
                 REX::INFO("workshop: the game's clock at {:.6f} days, its timescale {}", calendar->gameDaysPassed->value, calendar->timeScale->value);
         }
         auto* ui = RE::UI::GetSingleton();
-        static const RE::BSFixedString menuName(RE::WorkshopMenu::MENU_NAME);
+        static const RE::BSFixedString& menuName = Forever<RE::BSFixedString>(RE::WorkshopMenu::MENU_NAME);
         auto menu = menus::Get(ui, menuName);
         auto* workshopMenu = menu ? static_cast<RE::WorkshopMenu*>(menu.get()) : nullptr;
         if (!workshopMenu) { if (g_menuSeen) REX::INFO("workshop: the menu is gone"); g_menuSeen = false; g_lastBudget = -1; return; }

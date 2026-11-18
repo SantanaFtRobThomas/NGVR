@@ -24,6 +24,7 @@
 //                                  reads both. The workshop's highlight (0x1403c5280) sets its colours through the same setter.
 // Install checks that the code reaches those globals where it should, so a wrong ID is found before anything's written.
 #include "Highlight.h"
+#include "Forever.h"
 #include "MenuRef.h"
 
 #include "Config.h"
@@ -168,7 +169,7 @@ namespace ngvr::highlight
         // Workshop mode or VATS: the game runs the effect then. It empties the list on entering and lights its own as it picks them.
         bool GameMode()
         {
-            static const RE::BSFixedString s_vats{ "VATSMenu" };
+            static const RE::BSFixedString& s_vats = Forever<RE::BSFixedString>("VATSMenu");
             auto* const ui = RE::UI::GetSingleton();
             return workshop::InMode() || (ui && menus::IsOpen(ui, s_vats));
         }

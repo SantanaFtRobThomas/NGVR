@@ -1,4 +1,5 @@
 #include "Scope.h"
+#include "Forever.h"
 #include "BoneTree.h"
 #include "EquippedWeapon.h"
 #include "Config.h"
@@ -171,7 +172,7 @@ namespace ngvr::scope
         void LogScope(RE::NiAVObject* a_held, RE::NiAVObject* a_weaponNode)
         {
             const auto& s = GetSettings();
-            static RE::NiPointer<RE::NiAVObject> s_logged;
+            static RE::NiPointer<RE::NiAVObject>& s_logged = Forever<RE::NiPointer<RE::NiAVObject>>();
             if (a_held == s_logged.get()) return;
             auto* const scope = FindNamed(a_held, s.scopeNode);
             auto* const player = RE::PlayerCharacter::GetSingleton();
@@ -199,7 +200,8 @@ namespace ngvr::scope
             Lens            lens;
             float           magnification = 0;
             bool            nightVision = false;
-        } g_found;
+        };
+        Found& g_found = Forever<Found>();
         View g_view;
         bool g_viewValid = false;
 

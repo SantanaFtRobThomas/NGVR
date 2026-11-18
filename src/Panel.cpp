@@ -1,4 +1,5 @@
 #include "Panel.h"
+#include "Forever.h"
 #include "MenuRef.h"
 #include "Hands.h"
 #include "Rays.h"
@@ -497,7 +498,7 @@ namespace ngvr::panel
             s_next = tick + std::chrono::milliseconds(250);
             if (auto* task = F4SE::GetTaskInterface()) task->AddUITask([a_hide, changed] {
                 auto* uiSingleton = RE::UI::GetSingleton();
-                static const RE::BSFixedString cursorName("CursorMenu");
+                static const RE::BSFixedString& cursorName = Forever<RE::BSFixedString>("CursorMenu");
                 auto menu = menus::Get(uiSingleton, cursorName);
                 auto* movie = menu ? menu->uiMovie.get() : nullptr;
                 Scaleform::GFx::Value root, shown(!a_hide);
@@ -705,7 +706,7 @@ namespace ngvr::panel
         // shader comes back (re/text.asm 0x140b519b0 and 0x140b5209d, with the string the static initialiser at 0x140131210 gives
         // the global at 0x1432901b8). Stopped as long as it's open.
         if (a_screen && s.noMenuBlur) {
-            static const RE::BSFixedString imod("PipboyMenuImod");
+            static const RE::BSFixedString& imod = Forever<RE::BSFixedString>("PipboyMenuImod");
             RE::ImageSpaceModifierInstanceForm::Stop(imod);
         }
         g_wrist = false;
@@ -943,7 +944,7 @@ namespace ngvr::panel
             s_lastV = sv;
             if (heard || buttonDown != g_movieDown) {
                 auto* uiSingleton = RE::UI::GetSingleton();
-                static const RE::BSFixedString pipName("PipboyMenu");
+                static const RE::BSFixedString& pipName = Forever<RE::BSFixedString>("PipboyMenu");
                 auto menu = menus::Get(uiSingleton, pipName);
                 if (auto* movie = menu ? menu->uiMovie.get() : nullptr) {
                     Scaleform::GFx::Viewport vp;
@@ -1133,7 +1134,7 @@ namespace ngvr::panel
 
     bool InPowerArmorNow()
     {
-        static const RE::BSFixedString armorHud("PowerArmorHUDMenu");
+        static const RE::BSFixedString& armorHud = Forever<RE::BSFixedString>("PowerArmorHUDMenu");
         auto* ui = RE::UI::GetSingleton();
         return ui && menus::IsOpen(ui, armorHud) && RE::PowerArmor::PlayerInPowerArmor();
     }

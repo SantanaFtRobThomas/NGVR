@@ -1,4 +1,5 @@
 #include "GameSpeed.h"
+#include "Forever.h"
 #include "CallSite.h"
 #include "Config.h"
 #include "GameSpeedLogic.h"
@@ -140,7 +141,7 @@ namespace ngvr
         void StepGameWhileVats()
         {
             if (!GetSettings().physicsStepGameInVats || !GetSettings().physicsStepPerFrame || !g_stepPatch[0].at) return;
-            static const RE::BSFixedString kVats{ "VATSMenu" };
+            static const RE::BSFixedString& kVats = Forever<RE::BSFixedString>("VATSMenu");
             auto* const ui = RE::UI::GetSingleton();
             const bool vats = ui && menus::IsOpen(ui, kVats);
             if (vats == !g_stepPatched) return;

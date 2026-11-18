@@ -1,5 +1,6 @@
 #include <cstring>
 #include "MenuRef.h"
+#include "Forever.h"
 #include <functional>
 #include <map>
 #include <set>
@@ -1236,7 +1237,8 @@ namespace ngvr
         {
             auto* const p = RE::PlayerCharacter::GetSingleton();
             auto* const fp = p ? p->firstPerson3D.get() : nullptr;
-            static const RE::BSFixedString s_right{ "RArm_Hand" }, s_left{ "LArm_Hand" };
+            static const RE::BSFixedString& s_right = Forever<RE::BSFixedString>("RArm_Hand");
+            static const RE::BSFixedString& s_left = Forever<RE::BSFixedString>("LArm_Hand");
             return fp ? fp->GetObjectByName(GetSettings().gunHand == 0 ? s_left : s_right) : nullptr;
         }
 
@@ -2086,7 +2088,7 @@ namespace ngvr
             // Render_PreUI puts the node's flag back at the render's end). So the gun was drawn into the picture anyway, from the head's
             // first-person place with the scope's turn and frustum (psr8: grey metal; psr13, the first person's group not drawn: none).
             // Its children are hidden as well, which the game leaves alone.
-            static std::vector<std::pair<RE::NiPointer<RE::NiAVObject>, bool>> s_fpParts;
+            static std::vector<std::pair<RE::NiPointer<RE::NiAVObject>, bool>>& s_fpParts = Forever<std::vector<std::pair<RE::NiPointer<RE::NiAVObject>, bool>>>();
             s_fpParts.clear();
             if (fpHidden && s.scopeHideFirstPersonParts) {
                 if (auto* const node = fpHidden->IsNode())
@@ -2256,7 +2258,7 @@ namespace ngvr
         {
             auto& c = g_eyeCameraCheck;
             if (a_eye == 0) {
-                static const RE::BSFixedString kVats{ "VATSMenu" };
+                static const RE::BSFixedString& kVats = Forever<RE::BSFixedString>("VATSMenu");
                 auto* const ui = RE::UI::GetSingleton();
                 c.on = GetSettings().vatsLog && ui && menus::IsOpen(ui, kVats);
             }
@@ -2311,9 +2313,9 @@ namespace ngvr
             double* into[4]{ a_view.at, a_view.forward, a_view.up, a_view.right };
             for (int i = 0; i < 4; ++i) { into[i][0] = axes[i]->x; into[i][1] = axes[i]->y; into[i][2] = axes[i]->z; }
             a_view.left = e.left; a_view.rightTan = e.right_; a_view.top = e.top; a_view.bottom = e.bottom;
-            static const RE::BSFixedString s_names[14]{ "RArm_ForeArm1", "RArm_ForeArm2", "RArm_ForeArm3", "RArm_Hand", "RArm_Finger13", "RArm_Finger31", "RArm_Finger33",
-                "LArm_ForeArm1", "LArm_ForeArm2", "LArm_ForeArm3", "LArm_Hand", "LArm_Finger13", "LArm_Finger31", "LArm_Finger33" };
-            static const RE::BSFixedString s_weapon{ "WEAPON" };
+            static const auto& s_names = Forever<std::array<RE::BSFixedString, 14>>(std::array<RE::BSFixedString, 14>{ "RArm_ForeArm1", "RArm_ForeArm2", "RArm_ForeArm3", "RArm_Hand", "RArm_Finger13", "RArm_Finger31", "RArm_Finger33",
+                "LArm_ForeArm1", "LArm_ForeArm2", "LArm_ForeArm3", "LArm_Hand", "LArm_Finger13", "LArm_Finger31", "LArm_Finger33" });
+            static const RE::BSFixedString& s_weapon = Forever<RE::BSFixedString>("WEAPON");
             int n = 0;
             for (int i = 0; i < 14; ++i) {
                 auto* const node = fp->GetObjectByName(s_names[i]);
