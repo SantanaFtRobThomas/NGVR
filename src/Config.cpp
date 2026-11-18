@@ -1386,6 +1386,7 @@ namespace ngvr
             s.rightCameraBlock = r.getInt("Debug", "iRightCameraBlock", s.rightCameraBlock);
             s.singlePassShader = r.getString("Debug", "sSinglePassShader", s.singlePassShader);
             s.singlePassTest = r.getInt("Debug", "iSinglePassTest", s.singlePassTest);
+            s.singlePassReplay = r.getInt("Debug", "iSinglePassReplay", s.singlePassReplay);
             s.traceWaits = r.getBool("Debug", "bTraceWaits", s.traceWaits);
             s.traceCull = r.getBool("Debug", "bTraceCull", s.traceCull);
             s.traceD3dCalls = r.getBool("Debug", "bTraceD3dCalls", s.traceD3dCalls);

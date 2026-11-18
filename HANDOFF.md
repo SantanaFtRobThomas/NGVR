@@ -3065,6 +3065,15 @@ took the terminal). Next: whether a shared G-buffer can feed the game's per-eye 
 and how they map a pixel to a UV; or copying a half into the game's own targets, timed), then one cull, the first-person rows, the
 other shaders.
 
+**The left eye's draws replayed for the right (2026-11-19, `[Debug] iSinglePassReplay`, batch 722).** Right after each game draw in
+the left eye's G-buffer: vertex buffer 12 to the right eye's made block (`g_rightCb`), the viewport set, the draw again through the
+context's own call, both put back (2: the sets alone). Into the same targets, timing only. 0.07 to 0.10 ms of main thread for 1324
+draws (`spr1`, `spr2` against `spr0`), against 0.78 to 0.81 for the game's own right-eye submit; skipping that stage
+(`sSkipStage=prepass:1`, `sprk`) took 0.82 ms off the right eye's main thread and 1.04 off its GPU, and leaves its depth cleared
+(fog only). Tables in `docs/SINGLE-PASS.md`, `shots/work/sp/stagetab.py` reads the runs. So a live replay could save about 0.7 ms
+of main thread a frame here with no shader rebuilt; it needs NGVR's targets twice as wide for the left eye's pass, the halves
+copied into the game's targets (depth and stencil by full-screen draws), and the right eye's stage skipped.
+
 ### Developers' settings: NGVR-dev.ini (`src/ConfigDev.h`, `tools/devini.py`, `[Menu] bShowDevSettings`)
 
 The user asked for the INI to lose what no player would set, kept in code for tests and dropped at release. 181 of NGVR.ini's 1116

@@ -322,6 +322,10 @@ namespace ngvr::shaderswap
         // [Debug] iSinglePassTest: the right eye's block made at the left eye's latest upload, bound at b11 for the doubled shader.
         constexpr UINT kRightCbBytes = camerablock::kRows * 16;
         ID3D11Buffer* g_rightCb = nullptr;
+        // [Debug] iSinglePassReplay: the left eye's G-buffer viewport, read at its first replayed draw a frame, and the draws replayed
+        bool g_replayViewport = false;
+        D3D11_VIEWPORT g_replayVp{};
+        std::uint64_t g_replayDraws = 0, g_replayFrames = 0;
         bool SinglePassOn() { return GetSettings().singlePassTest > 0 && GetSettings().rightCameraBlock > 0 && !g_spSum.empty(); }
 
         // The previous frame's rows come from last frame's made block for this upload, when there was one.
@@ -418,7 +422,8 @@ namespace ngvr::shaderswap
             g_gbufferEye = a_eye;
             if (!g_cb12 || g_cb12Now.empty()) return;
             if (a_eye == 0) {
-                if (SinglePassOn() && !g_rightCb) {
+                g_replayViewport = false;
+                if ((SinglePassOn() || GetSettings().singlePassReplay > 0) && !g_rightCb) {
                     ID3D11Device* device = nullptr;
                     a_ctx->GetDevice(&device);
                     D3D11_BUFFER_DESC desc{};
@@ -935,6 +940,11 @@ namespace ngvr::shaderswap
             if (!s_told) REX::WARN("single pass: iSinglePassTest needs iRightCameraBlock=1 and sSinglePassShader; nothing tested");
             s_told = true;
         }
+        if (GetSettings().singlePassReplay > 0 && !a_begin && a_eye == 1 && ++g_replayFrames % 600 == 0) {
+            REX::INFO("single pass: replay {}: {:.1f} of the left eye's G-buffer draws a frame {} with the right eye's block, over 600 frames{}", GetSettings().singlePassReplay,
+                g_replayDraws / 600.0, GetSettings().singlePassReplay == 1 ? "drawn again" : "given the binds alone", g_rightCb ? "" : " (no right block buffer)");
+            g_replayDraws = 0;
+        }
         if (!GetSettings().logFrameConstants) return;
         if (a_begin) {
             // the census's frame: from the snoop's left eye to the next frame's left eye
@@ -976,6 +986,44 @@ namespace ngvr::shaderswap
     }
 
     bool SideWanted() { return g_spFrame && g_gbufferEye >= 0; }
+
+    bool ReplayWanted() { return g_gbufferEye == 0 && g_rightCb && g_cb12 && GetSettings().singlePassReplay > 0; }
+
+    void Replay(ID3D11DeviceContext* a_ctx, const DrawArgs& a_args, const Originals& a_originals)
+    {
+        if (!g_replayViewport) {
+            UINT n = 1;
+            a_ctx->RSGetViewports(&n, &g_replayVp);
+            g_replayViewport = true;
+        }
+        ID3D11Buffer* right = g_rightCb;
+        ID3D11Buffer* game = static_cast<ID3D11Buffer*>(g_cb12);   // a buffer: SnoopDraw took it from VSGetConstantBuffers
+        a_ctx->VSSetConstantBuffers(12, 1, &right);
+        a_ctx->RSSetViewports(1, &g_replayVp);
+        if (GetSettings().singlePassReplay == 1) {
+            switch (a_args.kind) {
+            case DrawKind::Indexed:
+                if (a_originals.drawIndexed) reinterpret_cast<void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, INT)>(a_originals.drawIndexed)(a_ctx, a_args.count, a_args.start, a_args.base);
+                break;
+            case DrawKind::Plain:
+                if (a_originals.draw) reinterpret_cast<void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT)>(a_originals.draw)(a_ctx, a_args.count, a_args.start);
+                break;
+            case DrawKind::IndexedInstanced:
+                if (a_originals.drawIndexedInstanced)
+                    reinterpret_cast<void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, INT, UINT)>(a_originals.drawIndexedInstanced)(a_ctx, a_args.count,
+                        a_args.instances, a_args.start, a_args.base, a_args.startInstance);
+                break;
+            case DrawKind::Instanced:
+                if (a_originals.drawInstanced)
+                    reinterpret_cast<void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, UINT)>(a_originals.drawInstanced)(a_ctx, a_args.count, a_args.instances,
+                        a_args.start, a_args.startInstance);
+                break;
+            }
+        }
+        a_ctx->VSSetConstantBuffers(12, 1, &game);
+        a_ctx->RSSetViewports(1, &g_replayVp);
+        ++g_replayDraws;
+    }
 
     void SideOther(ID3D11DeviceContext* a_ctx, bool a_instanced)
     {

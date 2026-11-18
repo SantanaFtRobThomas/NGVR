@@ -142,6 +142,7 @@ namespace ngvr
         bool        logFrameConstants = false;   // [Debug] bLogFrameConstants: with bTraceStages, one frame's per-frame and per-object constants, the eyes compared
         std::string singlePassShader;      // [Debug] sSinglePassShader: checksum=file, the doubled vertex shader for one of the game's (iSinglePassTest)
         int         singlePassTest = 0;      // [Debug] iSinglePassTest: 1 that shader's G-buffer draws doubled into a side-by-side target and compared, 2 the control, 3 by viewport index
+        int         singlePassReplay = 0;    // [Debug] iSinglePassReplay: 1 each left-eye G-buffer draw drawn again with the right eye's block, 2 the binds alone (timing)
         int         rightCameraBlock = 0;        // [Debug] iRightCameraBlock: 1 the right eye's G-buffer uploads of buffer 12 made from the left eye's, 2 the same with the offset change doubled (the control), 3 compared only
         bool        traceMotion = false;   // [Debug] the game's motion vectors beside what the camera matrices predict, in the log, with DLSS on
         bool        traceTaa = false;      // [Debug] what the game's TAA pass has bound when it draws: the inputs DLSS needs

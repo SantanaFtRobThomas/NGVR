@@ -41,8 +41,24 @@ namespace ngvr::shaderswap
         void* drawIndexedInstanced = nullptr;   // DrawIndexedInstanced
         void* omSet = nullptr;                  // OMSetRenderTargets
         void* setDepth = nullptr;               // OMSetDepthStencilState
+        void* draw = nullptr;                   // Draw
+        void* drawInstanced = nullptr;          // DrawInstanced
     };
     bool SideWanted();   // a test frame's G-buffer is drawing
     void SideDraw(ID3D11DeviceContext* a_ctx, unsigned a_count, unsigned a_start, int a_base, const Originals& a_originals);   // after the game's DrawIndexed
     void SideOther(ID3D11DeviceContext* a_ctx, bool a_instanced);   // the game's other draw calls: counted when the shader's, not drawn again
+
+    // [Debug] iSinglePassReplay (with iRightCameraBlock=1): each of the left eye's G-buffer draws made again right after the game's, with
+    // the vertex stage's buffer 12 set to the right eye's made block and the viewport set, then both put back, for the main thread's
+    // cost of a lean replay (bTraceStages' prepass time). 2 = the sets without the draw.
+    enum class DrawKind { Indexed, Plain, IndexedInstanced, Instanced };
+    struct DrawArgs
+    {
+        DrawKind kind = DrawKind::Indexed;
+        unsigned count = 0, instances = 0, start = 0;
+        int base = 0;
+        unsigned startInstance = 0;
+    };
+    bool ReplayWanted();
+    void Replay(ID3D11DeviceContext* a_ctx, const DrawArgs& a_args, const Originals& a_originals);
 }

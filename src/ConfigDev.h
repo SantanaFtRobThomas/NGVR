@@ -42,6 +42,7 @@ namespace ngvr::config
         "Debug.iRightCameraBlock",
         "Debug.sSinglePassShader",
         "Debug.iSinglePassTest",
+        "Debug.iSinglePassReplay",
         "Debug.bTraceWaits",
         "Debug.bTraceCull",
         "Debug.bTraceD3dCalls",
