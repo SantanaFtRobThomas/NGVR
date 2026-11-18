@@ -5642,6 +5642,21 @@ Shading rate reaches only the world stages' pixel work. DLSS (3.5 ms both eyes),
 the image passes don't change, so even 37% at 4x4 saves 0.34 ms, and its blocks show in the full-size still (vines,
 grass at the edge). AO with the six keys costs 1.18 ms; borrowing still costs 0.37 with AO on.
 
+AO's lines without the AO-borrow keys (`batch-649`, the user: is there another way rid of the banding?). The lines are
+borrowing's, so with `bBorrowRightEye=0` there's nothing for `bBorrowAoDepth` and `bBorrowAoNormals` to fix. The right
+eye's final AO (`rt28`, red) against `fva9` (borrowing off, both keys 0):
+
+| Run | Borrowing, AO-borrow keys | Right eye's AO: mean difference, texels darker by over 0.05 | GPU ms | |
+|---|---|---|---|---|
+| `fva7` | off, 1 | 0.0074, 2.05% (the run-to-run floor: they do nothing here) | 10.53 | measured |
+| `fva2` | on, 1 | 0.0073, 2.17% | 10.90 | measured |
+| `fva8` | on, 0 | 0.0193, 6.73%: the old band, in straight-edged blocks round the right eye's own zone | 10.70 | measured |
+| `fva9` | off, 0 | the reference | 10.45 | measured |
+
+So AO on with borrowing off has no band and is the cheapest AO-on setting. `bAoDepthView` still serves `iAoFirstPerson=1`.
+The sky banding of `bBorrowBeforeForward=0` is borrowing's too: its forward hook installs only with borrowing ready
+(inferred from the code, not run).
+
 **DLSS Quality at the user's real eye (batch-484).** Sanctuary, GPU-bound: DLAA K 12.75 to 12.97 ms a frame (GPU 12.37, dlq0, dlq4),
 DLAA F 11.16 to 11.39 (10.76, dlq3), Quality K 9.36 to 9.60 (9.02, dlq1), Quality F 7.52 to 7.60 (7.16, dlq2). Quality renders
 1429x1558 an eye into the same 2144x2337; DLSS's own cost follows the output, not the input (1.74 against 1.79 an eye with K). The
