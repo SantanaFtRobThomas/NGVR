@@ -3077,8 +3077,10 @@ copied into the game's targets (depth and stencil by full-screen draws), and the
 adds 0.08. `iSinglePassTest=5` (batches 724, 725) replays every G-buffer draw on test frames against the right eye's own: all 1181
 to 1329 draws go to the six targets and depth with one viewport, no scissor or other stages; the right half within rounding but for
 the moved viewport's last bits, stencil too; the control (6) fails; the 19 pixel shaders read only buffer 12's row 30 x and the
-motion rows. Next: the copy-out alone (the game's targets into a side half and back at the left eye's prepass end, the picture
-unchanged, its GPU cost timed), then the substitution.
+motion rows. `[Debug] iSinglePassCopy` (batch 726, `SinglePassCopy.cpp`): the left eye's G-buffer copied into a double-width half,
+cleared and copied back is the same to the bit, depth and stencil included (bits 0x81 only); the control (2, not back) isn't; about
+0.4 ms of GPU each way at the user's eye, so side by side would cost about 0.8 ms a frame. Next: the right eye's replays into a set of
+its own with the targets switched twice a draw (no copies if its later stages read that set), timed.
 
 ### Developers' settings: NGVR-dev.ini (`src/ConfigDev.h`, `tools/devini.py`, `[Menu] bShowDevSettings`)
 

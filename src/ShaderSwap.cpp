@@ -4,6 +4,8 @@
 #include "Config.h"
 #include "CameraBlockLogic.h"
 #include "SinglePassLogic.h"
+#include "SinglePassCopy.h"
+#include "GpuTimer.h"
 
 #include "RE/B/BSDFPrePassShader.h"
 
@@ -605,7 +607,9 @@ namespace ngvr::shaderswap
             a_dsv->GetDesc(&v);
             if (v.ViewDimension != D3D11_DSV_DIMENSION_TEXTURE2D || d.SampleDesc.Count != 1) return false;
             d.Width *= a_wide;
-            d.MipLevels = 1; d.ArraySize = 1; d.Usage = D3D11_USAGE_DEFAULT; d.BindFlags = D3D11_BIND_DEPTH_STENCIL; d.CPUAccessFlags = 0; d.MiscFlags = 0;
+            const bool typeless = d.Format == DXGI_FORMAT_R24G8_TYPELESS || d.Format == DXGI_FORMAT_R32_TYPELESS || d.Format == DXGI_FORMAT_R32G8X24_TYPELESS;
+            d.MipLevels = 1; d.ArraySize = 1; d.Usage = D3D11_USAGE_DEFAULT; d.CPUAccessFlags = 0; d.MiscFlags = 0;
+            d.BindFlags = D3D11_BIND_DEPTH_STENCIL | (typeless ? D3D11_BIND_SHADER_RESOURCE : 0);   // readable for the copies
             v.Flags = 0;
             v.Texture2D.MipSlice = 0;
             return SUCCEEDED(a_device->CreateTexture2D(&d, nullptr, &a_set.depth)) && SUCCEEDED(a_device->CreateDepthStencilView(a_set.depth, &v, &a_set.dsv));
@@ -928,6 +932,8 @@ namespace ngvr::shaderswap
         g_ahead = true;
     }
 
+    namespace { void CopyTest(ID3D11DeviceContext* a_ctx); }   // [Debug] iSinglePassCopy, below
+
     void GBufferStage(ID3D11DeviceContext* a_ctx, int a_eye, bool a_begin, const char* a_stage)
     {
         if (!a_ctx) return;
@@ -940,6 +946,7 @@ namespace ngvr::shaderswap
             if (a_begin) BlockStageStart(a_ctx, a_eye);
             else BlockStageEnd(a_eye);
         }
+        if (GetSettings().singlePassCopy > 0 && !a_begin && a_eye == 0) CopyTest(a_ctx);
         if (SinglePassOn()) {
             if (frameStart) {
                 // every 600 frames from the 300th, and up to 5 frames whose camera moved since the last frame (the left eye's block at its
@@ -1177,6 +1184,82 @@ namespace ngvr::shaderswap
 
     void SideDraw(ID3D11DeviceContext* a_ctx, unsigned a_count, unsigned a_start, int a_base, const Originals& a_originals);
     void SideOther(ID3D11DeviceContext* a_ctx, bool a_instanced);
+
+    namespace
+    {
+        // The stencil bits the G-buffer writes: 0, 1 and 129 (HANDOFF, borrowing's stencil census). The copy test compares every bit.
+        constexpr unsigned kStencilBits = 0x81;
+        int g_copyFrames = 0;
+
+        // [Debug] iSinglePassCopy: at the left eye's G-buffer end, the game's targets out to the side's right half, cleared, and back.
+        void CopyTest(ID3D11DeviceContext* a_ctx)
+        {
+            const int mode = GetSettings().singlePassCopy;
+            ID3D11RenderTargetView* rtv[8]{};
+            ID3D11DepthStencilView* dsv = nullptr;
+            a_ctx->OMGetRenderTargets(8, rtv, &dsv);
+            auto release = [&] { for (auto* v : rtv) if (v) v->Release(); if (dsv) dsv->Release(); };
+            UINT count = 0;
+            while (count < 8 && rtv[count]) ++count;
+            if (!g_side.made && !g_side.failed && count >= 6 && dsv) MakeTargets(a_ctx, rtv, count, dsv);
+            if (!g_side.made || !dsv || !SameTargets(rtv, count, dsv)) {
+                static int s_told = 0;
+                if (s_told++ < 3) REX::WARN("single pass: copy: the targets bound at the left eye's G-buffer end aren't the side set's ({} bound); not copied", count);
+                release();
+                return;
+            }
+            ID3D11Device* device = nullptr;
+            a_ctx->GetDevice(&device);
+            const bool test = ++g_copyFrames % 600 == 300;
+            const int w = static_cast<int>(g_side.width), h = static_cast<int>(g_side.height);
+            const int depthBytes = FormatBytes(g_side.depthFormat);
+            std::vector<std::vector<std::uint8_t>> before(count + 1);
+            std::size_t pitch = 0;
+            if (test && device) {
+                for (UINT i = 0; i < count; ++i) ReadBack(a_ctx, device, static_cast<ID3D11Texture2D*>(g_side.game[i]), FormatBytes(g_side.format[i]), before[i], pitch);
+                ReadBack(a_ctx, device, static_cast<ID3D11Texture2D*>(g_side.gameDepth), depthBytes, before[count], pitch);
+            }
+            gputimer::StageStamp(0, "sp.draws");
+            auto& side = g_side.sets[0];
+            bool ok = true;
+            for (UINT i = 0; i < count; ++i) a_ctx->CopySubresourceRegion(side.tex[i], 0, g_side.width, 0, 0, g_side.game[i], 0, nullptr);
+            ok = spcopy::CopyDepth(a_ctx, static_cast<ID3D11Texture2D*>(g_side.gameDepth), side.dsv, 0, w, w, h, kStencilBits);
+            constexpr float zero[4]{};
+            for (UINT i = 0; i < count; ++i) a_ctx->ClearRenderTargetView(rtv[i], zero);
+            a_ctx->ClearDepthStencilView(dsv, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
+            gputimer::StageStamp(0, "sp.out");
+            if (mode == 1 && ok) {
+                const D3D11_BOX box{ g_side.width, 0, 0, 2 * g_side.width, g_side.height, 1 };
+                for (UINT i = 0; i < count; ++i) a_ctx->CopySubresourceRegion(g_side.game[i], 0, 0, 0, 0, side.tex[i], 0, &box);
+                ok = spcopy::CopyDepth(a_ctx, side.depth, dsv, w, 0, w, h, kStencilBits);
+            }
+            if (test && device) {
+                std::string line;
+                std::vector<std::uint8_t> after;
+                for (UINT i = 0; i <= count; ++i) {
+                    const int bytes = i < count ? FormatBytes(g_side.format[i]) : depthBytes;
+                    auto* tex = static_cast<ID3D11Texture2D*>(i < count ? g_side.game[i] : g_side.gameDepth);
+                    if (!bytes || before[i].empty() || !ReadBack(a_ctx, device, tex, bytes, after, pitch) || after.size() != before[i].size()) { line += i < count ? std::format(" {} -", i) : " depth -"; continue; }
+                    std::uint64_t same = 0, stencilSame = 0;
+                    unsigned stencilBits = 0;
+                    for (std::size_t p = 0; p + bytes <= after.size(); p += bytes) {
+                        same += std::memcmp(after.data() + p, before[i].data() + p, bytes) == 0;
+                        if (i == count && bytes == 4) { stencilSame += after[p + 3] == before[i][p + 3]; stencilBits |= before[i][p + 3]; }
+                    }
+                    const double n = static_cast<double>(after.size() / bytes);
+                    line += i < count ? std::format(" {} {:.3f}%", i, 100.0 * same / n) : std::format(" depth and stencil {:.3f}%, the stencil alone {:.3f}% (its bits before: {:#x})",
+                        100.0 * same / n, 100.0 * stencilSame / n, stencilBits);
+                }
+                REX::INFO("single pass: copy {}{}: the game's G-buffer after against before, the same to the bit:{}", g_copyFrames, mode == 2 ? " (the control: not copied back)" : "", line);
+            }
+            if (!ok) {
+                static int s_told = 0;
+                if (s_told++ < 3) REX::WARN("single pass: copy: the depth copy failed");
+            }
+            if (device) device->Release();
+            release();
+        }
+    }
 
     void SideAfter(ID3D11DeviceContext* a_ctx, const DrawArgs& a_args, const Originals& a_originals)
     {

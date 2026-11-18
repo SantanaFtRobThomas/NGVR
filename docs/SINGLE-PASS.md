@@ -39,7 +39,8 @@ of the game's world shader families, written to match 1.11.240's own.
 | The game's pixel shaders at those draws read the left eye's motion rows for both | the right eye's motion within rounding | measured |
 | The left eye's G-buffer draws replayed for the right at the API (`[Debug] iSinglePassReplay`), timed | 0.07 to 0.10 ms of main thread for 1324 draws, against 0.78 to 0.81 for the game's own right-eye submit | measured |
 | Every G-buffer draw replayed for the right eye with its made block (`iSinglePassTest=5`), against its own | within rounding but for the moved viewport's last bits; the control fails | measured |
-| The replay live: a shared target, the halves copied in, the right eye's stage skipped | not started | |
+| The copies: the game's G-buffer out to a double-width half and back, depth and stencil by draws (`[Debug] iSinglePassCopy`) | the same to the bit; about 0.4 ms of GPU each way at the user's eye | measured |
+| The replay live, the right eye's stage skipped | not started | |
 | One cull, the other shaders, image passes | not started | |
 
 At the user's Sanctuary spot the left eye's G-buffer is 1324 draws a frame through 29 vertex shaders. One shader (DXBC
@@ -290,7 +291,25 @@ So at this spot every G-buffer draw replays for the right eye with nothing but b
 viewport's rounding. That other places hold no shader that reads more (tessellated terrain, say) is unchecked: the census line
 says so where it finds one.
 
-What the live version needs (not built). The game's G-buffer targets are shared by the eyes and not cleared between them, so the
+The copies alone: `[Debug] iSinglePassCopy` (batch 726, the user's INI and eye 2144x2337, Sanctuary). At the left eye's G-buffer end,
+every frame, the game's six targets are copied into the right half of NGVR's double-width set, depth and stencil by full-screen draws
+(`SinglePassCopy.cpp`: the depth by `SV_Depth` with the stencil replaced by 0, then bits 0x01 and 0x80 by two draws under write masks,
+keeping the pixels whose source has the bit), the game's are cleared, and copied back the same way. Every 600 frames the game's are
+read back before and after. All measured:
+
+- `spc1`, `spc1b`: all six targets, depth and stencil the same to the bit after the round trip, at every check. The stencil held only
+  bits 0x81, as the copy assumes.
+- `spc2`, the control, cleared and not copied back: 0 to 38% of each target the same (100% for target 4, which is mostly cleared to
+  0), depth 39%. So the copies are what put it back.
+- GPU, left eye: copy out and the clears 0.40 ms, copy back 0.42 (0.66 less the 0.24 the control's span holds with nothing in it).
+  The whole round trip took world left from 2.48 to 3.78 ms.
+
+So one half copied into the game's targets costs about 0.4 ms of GPU at the user's eye, and the side-by-side layout needs one for each
+eye: about 0.8 ms a frame, on a GPU the user's frame is bound by. That rules the layout out for the user, and makes it a trade for a
+main-thread-bound player (inferred). The next thing measured is the other layout: the right eye's replays into a set of its own, the
+render targets switched twice a draw, which the right eye's later stages could then read in place of the game's with no copy.
+
+What the side-by-side version would need (not built). The game's G-buffer targets are shared by the eyes and not cleared between them, so the
 right eye's can't be drawn into them during the left eye's pass. Replays into NGVR's own per-eye targets would switch render
 targets twice a draw. So both eyes' draws go into NGVR's targets twice the eye's width, the game's into the left half by its own
 viewport and the replays into the right by a moved one. At the left eye's G-buffer end the left half is copied into the game's
