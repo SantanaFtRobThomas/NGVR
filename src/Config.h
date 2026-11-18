@@ -519,6 +519,16 @@ namespace ngvr
         bool        throwInVats = true;           // [Throw] bInVats: 0 = no throwable from behind the back while VATS is up
         float       throwHapticSeconds = 0.03f, throwHapticStrength = 0.6f;   // [Throw] fHapticSeconds, fHapticStrength
         bool        throwLog = false;             // [Throw] bLog
+        bool        holstersEnabled = false;      // [Holsters] bEnabled: weapons put away on the body and drawn from it by hand
+        bool        holstersLog = false;          // [Holsters] bLog
+        std::string holstersButton = "Grip";      // [Holsters] sButton: the gun hand's button that holsters and draws: Grip, A, B or Trigger
+        float       holstersRadiusCm = 12.0f;     // [Holsters] fRadiusCm: a slot's size, unless its own key gives one
+        float       holstersMarginCm = 3.0f;      // [Holsters] fMarginCm: a hand in a slot stays in until this much further out
+        float       holstersHapticSeconds = 0.05f;   // [Holsters] fHapticSeconds, fHapticStrength: the pulse coming into a slot that acts
+        float       holstersHapticStrength = 0.5f;
+        bool        holstersDrawOnEquip = true;   // [Holsters] bDrawOnEquip: a weapon taken from a slot comes out drawn
+        bool        holstersSheathe = true;       // [Holsters] bSheatheAfterHolster: the fists the unequip leaves up are put away
+        std::array<std::string, 5> holstersSlots{ "RLeg_Thigh, 8, 4, -4", "LLeg_Thigh, -8, 4, -4", "Chest, -10, 14, -6", "", "" };   // [Holsters] sRightHip ... sLeftShoulder
         float       testThrow[4]{ 0, 0, 0, 0 };   // [Debug] sTestThrow: seconds after load, metres a second, degrees up, seconds cooked
         float       scopeReticleWidth = 0.006f;   // [Scope] fReticleWidth: the crosshair's thin line, a share of the picture's width
         float       scopeReticleColor[4]{ 0.0f, 0.0f, 0.0f, 0.9f };   // [Scope] fReticleRed, Green, Blue, Alpha

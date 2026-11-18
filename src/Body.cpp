@@ -8,6 +8,7 @@
 #include "GameState.h"
 
 #include "BodyLogic.h"
+#include "HolstersLogic.h"
 #include "PostureLogic.h"
 #include "BoneTree.h"
 #include "Camera.h"
@@ -20,6 +21,10 @@ namespace ngvr::body
     namespace
     {
         std::atomic<float> g_scale{ 0.0f };   // the model's size as last shown, for Scale()
+        // [Holsters]: the anchors as last drawn, and when
+        std::mutex                            g_anchorsMutex;
+        Anchors                               g_anchors;
+        std::chrono::steady_clock::time_point g_anchorsAt{};
         namespace m = math;
 
         struct Bones
@@ -34,6 +39,7 @@ namespace ngvr::body
             // As first seen, which the game's animation doesn't touch again while you're in first person. The legs start from here each frame.
             hands::Xform comRest, thighRest[2], calfRest[2], footRest[2];
             int spine1 = -1, spine2 = -1, neck = -1, head = -1;
+            int anchor[holsters::kBones]{ -1, -1, -1, -1, -1, -1 };   // [Holsters]: the bones its slots hang on
             hands::Xform spine1Rest, spine2Rest, headRest;
             m::Vec3 neckOnRoot;
             m::Vec3 spineToNeck{};        // SPINE1 to the neck at rest, on the root, in the model's units: what [Body] bFrikPosture pitches about
@@ -65,6 +71,7 @@ namespace ngvr::body
             s.boneCount = a_tree->boneCount;
             for (int i = 0; i < 2; ++i) s.arm[i] = hands::ArmOf(a_tree, i);
             s.weapon = hands::FindBone(a_tree, "Weapon");
+            for (int i = 0; i < holsters::kBones; ++i) s.anchor[i] = hands::FindBone(a_tree, std::string(holsters::kBoneNames[i]).c_str());
             s.spine1 = hands::FindBone(a_tree, "SPINE1"); s.spine2 = hands::FindBone(a_tree, "SPINE2"); s.neck = hands::FindBone(a_tree, "Neck"); s.head = hands::FindBone(a_tree, "Head");
             if (s.spine1 >= 0 && s.spine2 >= 0 && s.neck >= 0) {
                 s.spine1Rest = hands::LocalOf(a_tree, s.spine1);
@@ -235,6 +242,14 @@ namespace ngvr::body
     }
 
     float Scale() { return g_scale; }
+
+    bool LastAnchors(Anchors& a_out)
+    {
+        std::scoped_lock l(g_anchorsMutex);
+        if (g_anchorsAt == std::chrono::steady_clock::time_point{} || std::chrono::steady_clock::now() - g_anchorsAt > std::chrono::milliseconds(250)) return false;
+        a_out = g_anchors;
+        return true;
+    }
 
     void Update()
     {
@@ -440,6 +455,21 @@ namespace ngvr::body
             }
         }
         third->UpdateDownwardPass(data, 0);
+        // [Holsters]: the torso and legs are where they'll be drawn; the slots hang on them. Not from a selfie's view.
+        if (s.bodySelfieMetres <= 0) {
+            Anchors a;
+            for (int i = 0; i < holsters::kBones; ++i) {
+                if (bones.anchor[i] < 0) continue;
+                const m::Vec3 t = hands::WorldOf(tree, bones.anchor[i]).t;
+                a.bone[i][0] = t.x; a.bone[i][1] = t.y; a.bone[i][2] = t.z;
+                a.has[i] = true;
+            }
+            const m::Vec3 f = m::Mul(root.r, m::Vec3{ 0, 1, 0 });
+            a.forward[0] = f.x; a.forward[1] = f.y; a.forward[2] = f.z;
+            std::scoped_lock l(g_anchorsMutex);
+            g_anchors = a;
+            g_anchorsAt = std::chrono::steady_clock::now();
+        }
         // bDumpBody: the torso as drawn, from the bones. The hips against their rest and the torso's pitch in the root's axes, and how far the
         // neck is from where the placement wanted it.
         if (s.dumpBody && bones.legs && bones.spine1 >= 0 && bones.neck >= 0) {

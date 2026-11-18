@@ -990,6 +990,19 @@ namespace ngvr
             s.throwHapticSeconds = std::clamp(r.getFloat("Throw", "fHapticSeconds", s.throwHapticSeconds), 0.0f, 1.0f);
             s.throwHapticStrength = std::clamp(r.getFloat("Throw", "fHapticStrength", s.throwHapticStrength), 0.0f, 1.0f);
             s.throwLog = r.getBool("Throw", "bLog", s.throwLog);
+            s.holstersEnabled = r.getBool("Holsters", "bEnabled", s.holstersEnabled);
+            s.holstersLog = r.getBool("Holsters", "bLog", s.holstersLog);
+            s.holstersButton = r.getString("Holsters", "sButton", s.holstersButton);
+            s.holstersRadiusCm = std::clamp(r.getFloat("Holsters", "fRadiusCm", s.holstersRadiusCm), 1.0f, 100.0f);
+            s.holstersMarginCm = std::clamp(r.getFloat("Holsters", "fMarginCm", s.holstersMarginCm), 0.0f, 50.0f);
+            s.holstersHapticSeconds = std::clamp(r.getFloat("Holsters", "fHapticSeconds", s.holstersHapticSeconds), 0.0f, 1.0f);
+            s.holstersHapticStrength = std::clamp(r.getFloat("Holsters", "fHapticStrength", s.holstersHapticStrength), 0.0f, 1.0f);
+            s.holstersDrawOnEquip = r.getBool("Holsters", "bDrawOnEquip", s.holstersDrawOnEquip);
+            s.holstersSheathe = r.getBool("Holsters", "bSheatheAfterHolster", s.holstersSheathe);
+            {
+                constexpr const char* kSlotKeys[5]{ "sRightHip", "sLeftHip", "sChest", "sRightShoulder", "sLeftShoulder" };
+                for (int i = 0; i < 5; ++i) s.holstersSlots[i] = r.getString("Holsters", kSlotKeys[i], s.holstersSlots[i]);
+            }
             floatsInto(r.getString("Debug", "sTestThrow", "0,0,0,0"), s.testThrow, 4);
             s.noMenuBlur = r.getBool("UI", "bNoMenuBlur", s.noMenuBlur);
             s.hideCrosshair = r.getBool("UI", "bHideCrosshair", s.hideCrosshair);

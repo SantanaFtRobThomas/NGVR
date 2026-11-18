@@ -20,6 +20,7 @@
 #include "MathLogic.h"
 #include "Panel.h"
 #include "MenuRef.h"
+#include "Holsters.h"
 
 namespace ngvr
 {
@@ -566,6 +567,7 @@ namespace ngvr
             questmarkers::Update();
             stealth::Update();
             vats::Update();
+            holsters::Update();
             ++g_frames;
             if (g_frames == 1 || g_frames % 1200 == 0)
                 REX::INFO("camera: update {} (via vtable {}, call site A {}, call site B {})", g_frames, g_viaVft, g_viaA, g_viaB);

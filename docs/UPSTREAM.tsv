@@ -1,4 +1,4 @@
-# What NGVR took from FRIK, ROCK, PAPER, CF, HIGGS and DRS, and from which commit. tools/upstream.sh reads this: it fetches each project into refs/NAME
+# What NGVR took from FRIK, ROCK, PAPER, CF, HIGGS, DRS and VirtualHolsters (MIT, CylonSurfer), and from which commit. tools/upstream.sh reads this: it fetches each project into refs/NAME
 # and shows what changed upstream in these paths since the commit recorded here. After taking an upstream change, update the commit.
 # kind: code (ported, the file carries the upstream notice), data (copied), idea (written fresh from the design, no code).
 # Columns, tab separated: NGVR file	upstream	upstream path	commit	kind	what
@@ -54,3 +54,5 @@ src/Hands.cpp	higgs	src/hand.cpp	93bf67b	idea	TransitionHeldTwoHanded: two hands
 src/Grab.cpp	higgs	src/hand.cpp	93bf67b	idea	doContainerPhysics (GetContainedRigidBodies in physics.cpp, the player-space bodies of main.cpp RegisterPlayerSpaceBody): what rests in a held thing goes with it; here each resting body is given the held thing's own change of speed, and the held thing's top speed counts beside the player, [Grab] bCarryContents, bKeepUpWithPlayer
 src/GrabLogic.h	higgs	src/hand.cpp	93bf67b	idea	[Grab] fPullRadiusUnits and fPullLeewaySeconds: the pull takes what is nearest its line within a radius (FindFarObject, farCastRadius 0.3 m), and keeps a pointed-at thing a moment after (selectedLeewayTime 0.25 s); sPullFrom=palm, after its palm vector
 tools/dxvk/ngvr-vrs.patch	dxvk	src	a78a467c	code	[Stereo] bFoveatedShading: the shading-rate image through DXVK's d3d11 extension context (a patch against DXVK, zlib)
+src/HolstersLogic.h	virtualholsters	InvSorting.cpp	ff9d233	idea	slots as spheres on body bones, a press inside holsters the drawn weapon into an empty slot or draws a full one (WeapSort), the pulse coming in
+src/Holsters.cpp	virtualholsters	Holsters.cpp	ff9d233	idea	the gun hand against the slots each frame, the press begun inside, the equip manager's unequip and equip of the stack and its instance

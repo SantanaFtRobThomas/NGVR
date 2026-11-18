@@ -10,6 +10,7 @@
 // (Projectile +0x18c) set to the swing's, and its fuse (+0x230, explosionTimer) shortened by the cooking. The fuse to cook from is the
 // throwable's projectile's own timer (BGSProjectileData +0x24), when that projectile goes off on a timer (kExplosionAltTrigger).
 #include "Throw.h"
+#include "Holsters.h"
 #include "Forever.h"
 
 #include "BoneTree.h"
@@ -1151,7 +1152,8 @@ namespace ngvr::throwing
             std::memcpy(axes.m, frame.head.rot, sizeof axes.m);
             const auto& p = frame.hand[on].pose.pos;
             const hands::FromHead from = hands::FromHeadCm({ frame.head.pos[0], frame.head.pos[1], frame.head.pos[2] }, axes, { p[0], p[1], p[2] });
-            in.atBack = AtBack(from.right, from.forward, from.up, { s.throwBack[0], s.throwBack[1], s.throwBack[2], s.throwBack[3] });
+            // [Holsters]: a hand in a slot that would holster or draw isn't reaching for a throwable
+            in.atBack = AtBack(from.right, from.forward, from.up, { s.throwBack[0], s.throwBack[1], s.throwBack[2], s.throwBack[3] }) && !holsters::AtSlotThatActs(on);
         }
         in.free = !grab::Holding(on);
         hands::Xform hand;

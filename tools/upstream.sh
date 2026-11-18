@@ -14,11 +14,12 @@ declare -A URL=(
     [higgs]=https://github.com/adamhynek/higgs
     [drs]=https://github.com/80x08/DynamicRagdollSystem-F4
     [dxvk]=https://github.com/doitsujin/dxvk
+    [virtualholsters]=https://github.com/CylonSurfer/VirtualHolsters
 )
 patch=0
 [ "$1" = "-p" ] && { patch=1; shift; }
 want=("$@")
-[ ${#want[@]} -eq 0 ] && want=(frik rock paper cf higgs drs dxvk)
+[ ${#want[@]} -eq 0 ] && want=(frik rock paper cf higgs drs dxvk virtualholsters)
 
 declare -A fetched
 for name in "${want[@]}"; do

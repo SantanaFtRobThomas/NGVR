@@ -5552,6 +5552,30 @@ game's lit Zippo, its flame part of the model, 6.8 units tall. The user INI has 
 | `lit1` | A molotov summoned, `sLighterModel=Props\Cigar\LighterOn.nif` | "sLighterModel 'meshes\Props\Cigar\LighterOn.nif' in the left hand"; the stills show the lit lighter in the left fingers, its flame up | measured |
 | `lit0` | The same, empty | No lighter | measured |
 
+### Holsters (`Holsters.cpp`, `HolstersLogic.h`, `[Holsters]`, off in the repo)
+
+The user, 2026-11-19: "look at https://github.com/CylonSurfer/VirtualHolsters and implement something similar, or bring across the code as it's MIT licenced". VirtualHolsters (MIT, CylonSurfer, `refs/VirtualHolsters` at ff9d233) is FO4VR's: VR addresses, FRIK's body and Papyrus calls, an esp whose containers hold the slots' names, OpenVR input. None of its code is used; its design is (`docs/UPSTREAM.tsv`, kind idea): spheres on body bones, a press inside, its table (a drawn weapon into an empty slot is holstered, with nothing drawn a full slot's is drawn, else nothing).
+
+Built in three steps; this is the first, the hands' part:
+- Slots: five keys, `sRightHip`, `sLeftHip`, `sChest` on, `sRightShoulder`, `sLeftShoulder` empty (off). Each is "Bone, right, forward, up[, radius]" in centimetres along the body's facing. The bones are where `Body.cpp` last drew them (`body::LastAnchors`, kept after the torso and legs are posed, a quarter second fresh); without the body, under the headset from a grown body's proportions (`BoneFromHead`, not measured on the skeleton).
+- The gun hand (the right, the left with the left-handed switch) against them each camera update; in once within the radius, out beyond it plus `fMarginCm`. A pulse coming into a slot that would act (`fHapticSeconds`, `fHapticStrength`).
+- `sButton` (Grip) pressed in a slot that acts: holster (`UnequipObject` of the equipped stack, its instance's address kept as a key, never read through) or draw (the stack with that instance, else by name, else the form; `EquipObject`, then `DrawWeaponMagicHands(true)` with `bDrawOnEquip`). The press is the holsters' from its start to its let-go (`Owner`, as Throw's grips) and doesn't reach the game; a press begun outside a slot stays the game's.
+- The unequip leaves the fists up (weapon state 3, no weapon). `DrawWeaponMagicHands(false)` 3 updates later was taken and changed nothing (`hol4`); from 0.3 s on, tried each update till they're down, they go down in about 9 tries (`hol8`). `bSheatheAfterHolster`.
+- Throw: a hand in a slot that acts isn't behind the back for it (`AtSlotThatActs`). The defaults' middles, fronts, sides, tops and bottoms are outside Throw's box (`HolstersTests`); the back of a hip's sphere reaches into it.
+- Not in a menu that pauses, the Pip-Boy, VATS or workshop mode; not while the hand holds something grabbed; not while the weapon is being drawn or put away.
+- What the slots hold is this game's only: a load empties them. Nothing is shown on the body yet. Next: the holstered weapon drawn on its bone, then kept in the save.
+
+In the harness the body stands 31 to 36 cm behind the eyes and faces 19 degrees off the view (its turn's deadzone with the head still), and with the user's `fHeightOffset` the eyes are moved but not the hands: harness runs use `Camera.fHeightOffset=0` and place the hand from `bLog`'s line, which gives each slot's middle in the view's axes.
+
+| Run | Setting | What | Result | Measured or inferred |
+|---|---|---|---|---|
+| `hol2` | on, `bLog=1`, `fHeightOffset=0` | the test cell, the 10mm drawn | the right hip's middle at (37 -20 -113) cm from the eyes in the view's axes; the hand at (23 -3 -104) | measured |
+| `hol3` | on | the hand moved by that (`RA0,-60,.34,-.84,.17`), the grip at 13 s, out, back in, the grip at 18 s | "a press would holster", "'10mm Pistol' ... into the RightHip"; "a press would draw", "drawn from the RightHip ... the same instance"; the open hand in the still between, the pistol in it after | measured |
+| `hol4`, `hol5` | the fists put away 3 updates on; off | the same | both: weapon state 3, drawn, between the holster and the draw | measured |
+| `hol8` | the fists put away from 0.3 s, retried | the same | "weapon state 5 after 9 tries"; state 0 at 15 s; drawn again from the slot, state 3 at 19 s | measured |
+| `hol6` | on, the slots empty | the frag grenade from behind the back (batch-658's recipe) | "taken from behind the back" as without holsters | measured |
+| `hol7`, `hol9` | on; off | the grip in front with the 10mm drawn | no 'Melee' action logged in either | measured |
+
 ### What you activate
 
 The game's pick isn't in the input code. `AutoAim_PickRef` is a job on the job list (`.data` 0x142f30d30 is { function 2227564, its name }). It reaches 2233116, which at +0x12d calls

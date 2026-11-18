@@ -6,6 +6,7 @@
 #include "Camera.h"
 #include "Config.h"
 #include "Throw.h"
+#include "Holsters.h"
 #include "Headset.h"
 #include "MathLogic.h"
 #include "Panel.h"
@@ -245,6 +246,7 @@ namespace ngvr
                 if (c.bit == kGrip && grab::OwnsGrip(hand)) held = false;
                 if (c.bit == kTrigger && grab::OwnsTrigger(hand)) held = false;   // [Grab] bTriggerEquips
                 if (c.bit == kGrip && throwing::OwnsGrip(hand)) held = false;     // [Throw]: behind the back, a throwable or its pin
+                if (holsters::OwnsButton(hand, c.bit)) held = false;              // [Holsters]: a press in a slot that holsters or draws
                 if (c.bit == kTrigger && throwing::OwnsTrigger(hand)) held = false;   // [Throw]: the gun's out of sight
                 if (hand == off && c.bit == kGrip && reload::OwnsOffHand()) held = false;
                 if (hand == off && c.bit == kTrigger && reload::OwnsOffTrigger()) held = false;
