@@ -1,5 +1,8 @@
 // Holsters.h - [Holsters]: weapons put away on your body and drawn from it by hand (HolstersLogic.h; VirtualHolsters' design).
 #pragma once
+#include "Body.h"
+
+namespace RE { class NiAVObject; }
 
 namespace ngvr::holsters
 {
@@ -9,4 +12,9 @@ namespace ngvr::holsters
     bool OwnsButton(int a_side, unsigned a_bit);
     // Whether a_side's hand is in a slot that would act on a press now (Throw leaves such a press alone).
     bool AtSlotThatActs(int a_side);
+    // [Holsters] bShow, Body.cpp's update on the render thread, the body posed for this frame: each full slot's weapon put on a_third
+    // (the body's root) at its slot, from a_bones (the bones as drawn now). Only here are those copies attached and detached.
+    void ShowOnBody(RE::NiAVObject* a_third, const body::Anchors& a_bones);
+    // The same thread, the body not shown this frame (another camera, power armor without it): those copies are hidden.
+    void HideOnBody();
 }

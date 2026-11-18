@@ -24,10 +24,14 @@ namespace
         CHECK(s && !s->on);                                // empty: off
         CHECK(!ParseSlot("Knee, 0, 0, 0", 12));            // no such bone
         CHECK(!ParseSlot("Chest, 0, 0", 12));              // too few
-        CHECK(!ParseSlot("Chest, 0, 0, 0, 5, 6", 12));     // too many
+        CHECK(!ParseSlot("Chest, 0, 0, 0, 5, 6", 12));     // a turn needs all three
+        CHECK(!ParseSlot("Chest, 0, 0, 0, 5, 6, 7, 8, 9", 12));   // too many
         CHECK(!ParseSlot("Chest, 0, x, 0", 12));
-        CHECK(!ParseSlot("Chest, 0, 0, 0, 0", 12));        // no radius
         CHECK(!ParseSlot("Chest, 0, 0, 0, -3", 12));
+        s = ParseSlot("Chest, 0, 0, 0, 0", 12);            // 0: the default radius
+        CHECK(s && Near(s->radius, 12));
+        s = ParseSlot("RLeg_Thigh, 8, 4, -4, 0, -90, 5, 10", 12);
+        CHECK(s && Near(s->radius, 12) && Near(s->pitch, -90) && Near(s->yaw, 5) && Near(s->roll, 10));
         CHECK(BoneIndex("pelvis") == 0 && BoneIndex("LLeg_Thigh") == 4 && BoneIndex("Pelvis2") == -1);
     }
 
@@ -113,7 +117,7 @@ namespace
         const ngvr::throwing::Back back;
         const Facing f = FacingOf(0.0f);
         const ngvr::math::Vec3 eyes{ 0, 0, 160 };
-        const char* const defaults[] = { "RLeg_Thigh, 8, 4, -4", "LLeg_Thigh, -8, 4, -4", "Chest, -10, 14, -6" };
+        const char* const defaults[] = { "RLeg_Thigh, 8, 4, -4, 0, -90, 0, 0", "LLeg_Thigh, -8, 4, -4, 0, 90, 0, 180", "Chest, -10, 14, -6, 0, 0, -60, 90" };
         for (const char* d : defaults) {
             const auto s = ParseSlot(d, 12);
             CHECK(s && s->on);

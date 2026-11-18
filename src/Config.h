@@ -528,7 +528,8 @@ namespace ngvr
         float       holstersHapticStrength = 0.5f;
         bool        holstersDrawOnEquip = true;   // [Holsters] bDrawOnEquip: a weapon taken from a slot comes out drawn
         bool        holstersSheathe = true;       // [Holsters] bSheatheAfterHolster: the fists the unequip leaves up are put away
-        std::array<std::string, 5> holstersSlots{ "RLeg_Thigh, 8, 4, -4", "LLeg_Thigh, -8, 4, -4", "Chest, -10, 14, -6", "", "" };   // [Holsters] sRightHip ... sLeftShoulder
+        bool        holstersShow = true;          // [Holsters] bShow: a holstered weapon is drawn on the body, in its slot
+        std::array<std::string, 5> holstersSlots{ "RLeg_Thigh, 8, 4, -4, 0, -90, 0, 0", "LLeg_Thigh, -8, 4, -4, 0, 90, 0, 180", "Chest, -10, 14, -6, 0, 0, -60, 90", "", "" };   // [Holsters] sRightHip ... sLeftShoulder
         float       testThrow[4]{ 0, 0, 0, 0 };   // [Debug] sTestThrow: seconds after load, metres a second, degrees up, seconds cooked
         float       scopeReticleWidth = 0.006f;   // [Scope] fReticleWidth: the crosshair's thin line, a share of the picture's width
         float       scopeReticleColor[4]{ 0.0f, 0.0f, 0.0f, 0.9f };   // [Scope] fReticleRed, Green, Blue, Alpha

@@ -5,12 +5,13 @@
 // table); the press is then the holsters', not the game's. A pulse as the hand comes into a slot that would act.
 //
 // What a slot holds is the weapon's form, its instance's address (a key compared, never read through) and its name, in this game only:
-// a load or a new game empties them (nothing's kept in the save yet). The weapon stays in the inventory, unequipped. Nothing is shown on
-// the body yet. See HANDOFF, "Holsters".
+// a load or a new game empties them (nothing's kept in the save yet). The weapon stays in the inventory, unequipped. With bShow, a copy
+// of its model is drawn on the body at its slot (ShowOnBody). See HANDOFF, "Holsters".
 #include "Holsters.h"
 #include "Forever.h"
 
 #include "Body.h"
+#include "BoneTree.h"
 #include "Camera.h"
 #include "Config.h"
 #include "GameState.h"
@@ -19,6 +20,9 @@
 #include "Headset.h"
 #include "HolstersLogic.h"
 #include "MenuRef.h"
+
+#include <mutex>
+#include <vector>
 
 namespace ngvr::holsters
 {
@@ -45,6 +49,114 @@ namespace ngvr::holsters
         // [Holsters] bSheatheAfterHolster: from when the fists are put away after a holster, and till when it's tried
         std::chrono::steady_clock::time_point g_sheatheFrom{}, g_sheatheUntil{};
         int                                   g_sheatheTries = 0;
+
+        // [Holsters] bShow. The game's thread posts each slot's weapon as it's holstered, a copy of its model (Copy) attached to nothing,
+        // with the slots as last read; the render thread (ShowOnBody) puts copies of that on the body's root and places them, so that
+        // root's children have that thread alone to change them.
+        struct Posted
+        {
+            RE::NiPointer<RE::NiAVObject> model;
+            std::uint64_t                 serial = 0;
+            float                         scale = 1;   // the weapon's size in the world as it was copied
+        };
+        std::mutex                  g_postMutex;
+        std::array<Posted, kSlots>& g_posted = Forever<std::array<Posted, kSlots>>();
+        std::array<Slot, kSlots>    g_postedSlots{};
+        std::uint64_t               g_postSerial = 0;
+
+        void Post(int a_slot, RE::NiPointer<RE::NiAVObject> a_model = {}, float a_scale = 1)
+        {
+            std::scoped_lock l(g_postMutex);
+            if (!a_model && !g_posted[a_slot].model) return;
+            g_posted[a_slot] = { std::move(a_model), ++g_postSerial, a_scale };
+        }
+
+        // The drawn weapon's third-person model, with its mods, from under the skeleton's Weapon node, copied before the unequip takes
+        // it away. Its collision taken off, and any skinned shape hidden: its bones could be in the model the unequip destroys. Null if
+        // there's none.
+        RE::NiPointer<RE::NiAVObject> Copy(RE::PlayerCharacter* a_player, int a_slot, float& a_scale)
+        {
+            static const RE::BSFixedString& kWeaponNode = Forever<RE::BSFixedString>("Weapon");
+            auto* const third = a_player->Get3D(false);
+            auto* const bone = third ? third->GetObjectByName(kWeaponNode) : nullptr;
+            auto* const node = bone ? bone->IsNode() : nullptr;
+            RE::NiAVObject* source = nullptr;
+            int count = 0;
+            std::string names;
+            if (node)
+                for (auto& child : node->children) {
+                    if (!child) continue;
+                    ++count;
+                    if (!source) source = child.get();
+                    names += std::format(" '{}'", child->name.c_str());
+                }
+            if (!source) {
+                REX::INFO("holsters: {}: nothing shown in the {}", node ? "the third-person Weapon node is empty" : "no third-person Weapon node", kSlotNames[a_slot]);
+                return {};
+            }
+            auto* const copy = static_cast<RE::NiAVObject*>(source->Clone());
+            if (!copy) {
+                REX::INFO("holsters: the weapon's model didn't copy: nothing shown in the {}", kSlotNames[a_slot]);
+                return {};
+            }
+            RE::NiPointer<RE::NiAVObject> held{ copy };
+            int shapes = 0, skinned = 0;
+            const auto walk = [&](auto&& a_self, RE::NiAVObject* a_object) -> void {
+                if (!a_object) return;
+                if (a_object->collisionObject) a_object->collisionObject.reset();
+                if (auto* const geometry = a_object->IsGeometry()) {
+                    ++shapes;
+                    if (geometry->skinInstance) {
+                        ++skinned;
+                        geometry->SetAppCulled(true);
+                    }
+                }
+                if (auto* const n = a_object->IsNode())
+                    for (auto& child : n->children) a_self(a_self, child.get());
+            };
+            walk(walk, copy);
+            copy->SetAppCulled(false);
+            a_scale = source->world.scale > 0 ? source->world.scale : 1.0f;
+            REX::INFO("holsters: for the {}, the weapon's model copied from the Weapon node's{} ({} under it): {} shapes, {} skinned and hidden, size {:.2f}",
+                kSlotNames[a_slot], names, count, shapes, skinned, a_scale);
+            return held;
+        }
+
+        // The render thread's own: each slot's copies on the body's roots (one, unless that root's changed since: power armor), the post
+        // they're of, and copies let go of, kept a second and a half before they're released.
+        struct OnBody
+        {
+            std::uint64_t                              serial = 0;
+            std::vector<RE::NiPointer<RE::NiAVObject>> copies;
+        };
+        std::array<OnBody, kSlots>& g_onBody = Forever<std::array<OnBody, kSlots>>();
+        struct Retired
+        {
+            RE::NiPointer<RE::NiAVObject> copy;
+            int                           frames = 0;
+        };
+        std::vector<Retired>& g_retired = Forever<std::vector<Retired>>();
+
+        // Whether a_object is one of a_root's children. The copy's own parent isn't read: a root it was on may be gone.
+        bool Under(RE::NiNode* a_root, const RE::NiAVObject* a_object)
+        {
+            if (!a_root) return false;
+            for (auto& child : a_root->children)
+                if (child.get() == a_object) return true;
+            return false;
+        }
+        void Retire(RE::NiNode* a_root, RE::NiPointer<RE::NiAVObject>& a_copy)
+        {
+            if (!a_copy) return;
+            a_copy->SetAppCulled(true);
+            if (Under(a_root, a_copy.get())) a_root->DetachChild(a_copy.get());
+            g_retired.push_back({ std::move(a_copy), 90 });
+        }
+        void Age()
+        {
+            for (auto& r : g_retired) --r.frames;
+            std::erase_if(g_retired, [](const Retired& a_r) { return a_r.frames <= 0; });
+        }
 
         // The equipped weapon (not fists, which aren't carried), its stack and instance. Under the inventory's lock, which the equip
         // manager mustn't be called under.
@@ -118,6 +230,7 @@ namespace ngvr::holsters
         {
             bool any = false;
             for (auto& h : g_held) { any = any || h.form != 0; h = {}; }
+            for (int i = 0; i < kSlots; ++i) Post(i);
             if (any && GetSettings().holstersLog) REX::INFO("holsters: all slots emptied: {}", a_why);
         }
 
@@ -126,6 +239,11 @@ namespace ngvr::holsters
             auto* const manager = RE::ActorEquipManager::GetSingleton();
             if (!manager) return;
             const RE::BGSObjectInstance instance(a_w.object, a_w.instance.get());
+            if (GetSettings().holstersShow) {
+                float scale = 1;
+                auto model = Copy(a_player, a_slot, scale);
+                Post(a_slot, std::move(model), scale);
+            }
             // As Quick.cpp's: its answer isn't whether it happened; the next frames' equipped weapon says.
             const bool answered = manager->UnequipObject(a_player, &instance, 1, nullptr, a_w.stack, false, false, true, true, nullptr);
             g_held[a_slot] = { a_w.object->GetFormID(), reinterpret_cast<std::uintptr_t>(a_w.instance.get()), a_w.name };
@@ -148,12 +266,14 @@ namespace ngvr::holsters
             if (!found) {
                 REX::INFO("holsters: the {}'s '{}' ({:08X}) isn't carried now: the slot's emptied", kSlotNames[a_slot], held.name, held.form);
                 g_held[a_slot] = {};
+                Post(a_slot);
                 return;
             }
             if (!manager) return;
             const RE::BGSObjectInstance instance(found->object, found->instance.get());
             const bool answered = manager->EquipObject(a_player, instance, found->stack, 1, nullptr, false, false, true, true, false);
             g_held[a_slot] = {};
+            Post(a_slot);
             if (GetSettings().holstersDrawOnEquip) a_player->DrawWeaponMagicHands(true);
             const bool same = held.instance && reinterpret_cast<std::uintptr_t>(found->instance.get()) == held.instance;
             REX::INFO("holsters: '{}' ({:08X}, stack {}, {}) drawn from the {} (answered {})", found->name, held.form, found->stack,
@@ -182,6 +302,10 @@ namespace ngvr::holsters
         std::array<Slot, kSlots> slots{};
         for (int i = 0; i < kSlots; ++i)
             if (const auto parsed = ParseSlot(s.holstersSlots[i], s.holstersRadiusCm)) slots[i] = *parsed;
+        {
+            std::scoped_lock l(g_postMutex);
+            g_postedSlots = slots;
+        }
         hands::Xform hand;
         const bool handOk = frame.hand[side].tracked && hands::WorldHand(side, hand);
         const float unitsPerCm = m::kUnitsPerMetre * s.worldScale / 100.0f;
@@ -222,6 +346,7 @@ namespace ngvr::holsters
             if (weapon && weapon->object->GetFormID() == h.form && reinterpret_cast<std::uintptr_t>(weapon->instance.get()) == h.instance) {
                 REX::INFO("holsters: the {}'s '{}' was equipped another way: the slot's emptied", kSlotNames[i], h.name);
                 h = {};
+                Post(i);
             }
         }
         const auto state = static_cast<RE::WEAPON_STATE>(static_cast<std::uint32_t>(player->weaponState));
@@ -231,7 +356,8 @@ namespace ngvr::holsters
         if (g_sheatheUntil != std::chrono::steady_clock::time_point{}) {
             const auto now = std::chrono::steady_clock::now();
             const auto st = static_cast<RE::WEAPON_STATE>(static_cast<std::uint32_t>(player->weaponState));
-            if (weapon || now > g_sheatheUntil || (now >= g_sheatheFrom && st != RE::WEAPON_STATE::kDrawn)) {
+            const bool down = st == RE::WEAPON_STATE::kSheathed || st == RE::WEAPON_STATE::kWantToSheathe || st == RE::WEAPON_STATE::kSheathing;
+            if (weapon || now > g_sheatheUntil || (now >= g_sheatheFrom && down)) {
                 if (s.holstersLog) REX::INFO("holsters: the fists after the holster: weapon state {} after {} tries{}", static_cast<int>(st), g_sheatheTries,
                     weapon ? ", a weapon's equipped" : now > g_sheatheUntil ? ", given up after 2 s" : "");
                 g_sheatheUntil = {};
@@ -256,7 +382,9 @@ namespace ngvr::holsters
             g_act = act;
         }
 
-        // The press: its start, at a slot that acts.
+        // The press: its start, at a slot that acts. bLog says whose each press is: Input.cpp keeps the holsters' from the game.
+        if (pressed && !g_wasDown && s.holstersLog)
+            REX::INFO("holsters: {} pressed {}", s.holstersButton, g_owner.owns && act != Act::None ? "at a slot that acts: the holsters', not the game's" : "not at a slot that acts: the game's");
         if (pressed && !g_wasDown && g_owner.owns && act != Act::None) {
             if (act == Act::Holster) Holster(player, at, *weapon);
             else Draw(player, at);
@@ -291,6 +419,71 @@ namespace ngvr::holsters
                     m::Deg(m::WrapPi(facingHeading - ngvr::PlayHeading())), weapon ? weapon->name : std::string("none"), drawn, static_cast<int>(state));
             }
         }
+    }
+
+    void ShowOnBody(RE::NiAVObject* a_third, const body::Anchors& a_bones)
+    {
+        Age();
+        const auto& s = GetSettings();
+        auto* const root = a_third ? a_third->IsNode() : nullptr;
+        std::array<Posted, kSlots> posted;
+        std::array<Slot, kSlots>   slots;
+        {
+            std::scoped_lock l(g_postMutex);
+            posted = g_posted;
+            slots = g_postedSlots;
+        }
+        const float unitsPerCm = m::kUnitsPerMetre * s.worldScale / 100.0f;
+        const Facing facing = FacingOf(m::Vec3{ a_bones.forward[0], a_bones.forward[1], a_bones.forward[2] }, 0.0f);
+        const m::Mat3 body = m::FromColumns(facing.right, facing.forward, facing.up);
+        const hands::Xform toRoot = root ? hands::Inverse(hands::ToXform(root->world)) : hands::Xform{};
+        for (int i = 0; i < kSlots; ++i) {
+            auto& on = g_onBody[i];
+            if (on.serial != posted[i].serial || !posted[i].model) {
+                for (auto& c : on.copies) Retire(root, c);
+                on.copies.clear();
+                on.serial = posted[i].serial;
+            }
+            const Slot& slot = slots[i];
+            const bool want = root && s.holstersEnabled && s.holstersShow && posted[i].model && slot.on && slot.bone >= 0 && a_bones.has[slot.bone];
+            RE::NiAVObject* shown = nullptr;
+            for (auto& c : on.copies) {
+                if (want && !shown && Under(root, c.get())) shown = c.get();
+                else c->SetAppCulled(true);
+            }
+            if (!want) continue;
+            if (!shown) {
+                // A root it isn't on yet: the body's first frame since the holster, or a new skeleton. The oldest copy left on a root
+                // that's gone or not drawn is let go of past three.
+                auto* const copy = static_cast<RE::NiAVObject*>(posted[i].model->Clone());
+                if (!copy) continue;
+                if (on.copies.size() >= 3) {
+                    Retire(nullptr, on.copies.front());
+                    on.copies.erase(on.copies.begin());
+                }
+                on.copies.emplace_back(copy);
+                root->AttachChild(copy, true);
+                shown = copy;
+                if (s.holstersLog) REX::INFO("holsters: the {}'s weapon shown on the body ({} copies)", kSlotNames[i], on.copies.size());
+            }
+            const m::Vec3 bone{ a_bones.bone[slot.bone][0], a_bones.bone[slot.bone][1], a_bones.bone[slot.bone][2] };
+            hands::Xform place;
+            place.t = Centre(bone, facing, slot, unitsPerCm);
+            place.r = m::Mul(body, hands::FromEulerDegrees(slot.pitch, slot.yaw, slot.roll));
+            place.s = posted[i].scale;
+            hands::FromXform(hands::Compose(toRoot, place), shown->local);
+            shown->SetAppCulled(false);
+            RE::NiUpdateData data;
+            shown->UpdateDownwardPass(data, 0);
+        }
+    }
+
+    void HideOnBody()
+    {
+        Age();
+        for (auto& on : g_onBody)
+            for (auto& c : on.copies)
+                if (c && !c->GetAppCulled()) c->SetAppCulled(true);
     }
 
     bool OwnsButton(int a_side, unsigned a_bit) { return g_ownsSide.load() == a_side && (g_ownsBit.load() & a_bit) != 0; }

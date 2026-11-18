@@ -999,6 +999,7 @@ namespace ngvr
             s.holstersHapticStrength = std::clamp(r.getFloat("Holsters", "fHapticStrength", s.holstersHapticStrength), 0.0f, 1.0f);
             s.holstersDrawOnEquip = r.getBool("Holsters", "bDrawOnEquip", s.holstersDrawOnEquip);
             s.holstersSheathe = r.getBool("Holsters", "bSheatheAfterHolster", s.holstersSheathe);
+            s.holstersShow = r.getBool("Holsters", "bShow", s.holstersShow);
             {
                 constexpr const char* kSlotKeys[5]{ "sRightHip", "sLeftHip", "sChest", "sRightShoulder", "sLeftShoulder" };
                 for (int i = 0; i < 5; ++i) s.holstersSlots[i] = r.getString("Holsters", kSlotKeys[i], s.holstersSlots[i]);

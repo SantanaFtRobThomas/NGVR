@@ -14,6 +14,7 @@
 #include "Camera.h"
 #include "Config.h"
 #include "Hands.h"
+#include "Holsters.h"
 #include "Rays.h"
 
 namespace ngvr::body
@@ -254,7 +255,7 @@ namespace ngvr::body
     void Update()
     {
         if (g_gameLoading) return;
-        if (!GetSettings().bodyEnabled) return;
+        if (!GetSettings().bodyEnabled) { holsters::HideOnBody(); return; }
         if (!GetSettings().dumpBody) { UpdateBody(); return; }
         const auto from = std::chrono::steady_clock::now();
         UpdateBody();
@@ -288,6 +289,7 @@ namespace ngvr::body
         const auto state = cam && cam->currentState ? cam->currentState->id.get() : RE::CameraState::kTotal;
         const bool first = state == RE::CameraState::kFirstPerson;
         static bool s_shown = false;
+        if (!first) holsters::HideOnBody();
         if (!first) {
             if (s_shown) {
                 s_shown = false;
@@ -303,6 +305,7 @@ namespace ngvr::body
             return;
         }
         if (!s.bodyPowerArmor && RE::PowerArmor::ActorInPowerArmor(*me)) {
+            holsters::HideOnBody();
             s_shown = false;
             Show(third, false);
             return;
@@ -455,8 +458,9 @@ namespace ngvr::body
             }
         }
         third->UpdateDownwardPass(data, 0);
-        // [Holsters]: the torso and legs are where they'll be drawn; the slots hang on them. Not from a selfie's view.
-        if (s.bodySelfieMetres <= 0) {
+        // [Holsters]: the torso and legs are where they'll be drawn; the slots hang on them, and a holstered weapon is shown there. The
+        // hand's slots aren't taken from a selfie's view: the body's moved out in front of you.
+        {
             Anchors a;
             for (int i = 0; i < holsters::kBones; ++i) {
                 if (bones.anchor[i] < 0) continue;
@@ -466,9 +470,12 @@ namespace ngvr::body
             }
             const m::Vec3 f = m::Mul(root.r, m::Vec3{ 0, 1, 0 });
             a.forward[0] = f.x; a.forward[1] = f.y; a.forward[2] = f.z;
-            std::scoped_lock l(g_anchorsMutex);
-            g_anchors = a;
-            g_anchorsAt = std::chrono::steady_clock::now();
+            if (s.bodySelfieMetres <= 0) {
+                std::scoped_lock l(g_anchorsMutex);
+                g_anchors = a;
+                g_anchorsAt = std::chrono::steady_clock::now();
+            }
+            holsters::ShowOnBody(third, a);
         }
         // bDumpBody: the torso as drawn, from the bones. The hips against their rest and the torso's pitch in the root's axes, and how far the
         // neck is from where the placement wanted it.

@@ -41,6 +41,7 @@ namespace ngvr::holsters
         int   bone = -1;
         float right = 0, forward = 0, up = 0;   // centimetres from the bone along the body's facing, at your own size
         float radius = 12;                      // centimetres
+        float pitch = 0, yaw = 0, roll = 0;     // degrees: how the weapon shown there is turned from lying along the body's facing
     };
 
     namespace detail
@@ -60,28 +61,34 @@ namespace ngvr::holsters
         }
     }
 
-    // "Bone, right, forward, up[, radius]": the bone's name, then centimetres along the body's facing, then the sphere's radius
-    // (a_radius when left out). Empty is a slot that's off. Anything else malformed is nullopt, and the slot stays off.
+    // "Bone, right, forward, up[, radius[, pitch, yaw, roll]]": the bone's name, then centimetres along the body's facing, then the
+    // sphere's radius (a_radius when left out or 0), then how the weapon shown there is turned, in degrees (HandLogic.h's
+    // FromEulerDegrees, on the body's right, forward and up). Empty is a slot that's off. Anything else malformed is nullopt.
     inline std::optional<Slot> ParseSlot(std::string_view a_text, float a_radius)
     {
         a_text = detail::Trim(a_text);
         Slot s;
         s.radius = a_radius;
         if (a_text.empty()) return s;
-        std::array<std::string_view, 5> part{};
+        std::array<std::string_view, 8> part{};
         int n = 0;
-        while (n < 5) {
+        while (n < 8) {
             const auto comma = a_text.find(',');
             part[n++] = detail::Trim(a_text.substr(0, comma));
             if (comma == std::string_view::npos) break;
             a_text.remove_prefix(comma + 1);
-            if (n == 5) return std::nullopt;   // a sixth part
+            if (n == 8) return std::nullopt;   // a ninth part
         }
-        if (n < 4) return std::nullopt;
+        if (n < 4 || n == 6 || n == 7) return std::nullopt;
         s.bone = BoneIndex(part[0]);
         if (s.bone < 0) return std::nullopt;
         if (!detail::Number(part[1], s.right) || !detail::Number(part[2], s.forward) || !detail::Number(part[3], s.up)) return std::nullopt;
-        if (n == 5 && (!detail::Number(part[4], s.radius) || s.radius <= 0)) return std::nullopt;
+        if (n >= 5) {
+            float r = 0;
+            if (!detail::Number(part[4], r) || r < 0) return std::nullopt;
+            if (r > 0) s.radius = r;
+        }
+        if (n == 8 && (!detail::Number(part[5], s.pitch) || !detail::Number(part[6], s.yaw) || !detail::Number(part[7], s.roll))) return std::nullopt;
         if (s.radius <= 0) return std::nullopt;
         s.on = true;
         return s;
