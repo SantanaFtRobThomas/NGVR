@@ -49,6 +49,21 @@ namespace ngvr::shaderswap
         // [Debug] sSinglePassShader: the game's shader with that checksum, to the doubled one made beside it from the file
         std::string g_spSum, g_spFile;
         std::unordered_map<ID3D11VertexShader*, ID3D11VertexShader*> g_doubled;
+        // With it, each pixel shader's bytecode as the device gets it (after ShaderPatch's change, when it makes one), to dump the ones
+        // the doubled shader's draws use.
+        using CreatePixelShaderFn = HRESULT(STDMETHODCALLTYPE*)(ID3D11Device*, const void*, SIZE_T, ID3D11ClassLinkage*, ID3D11PixelShader**);
+        CreatePixelShaderFn g_createPixelShader = nullptr;
+        std::unordered_map<ID3D11PixelShader*, std::vector<std::uint8_t>> g_pixelCode;
+        HRESULT STDMETHODCALLTYPE HookedCreatePixelShader(ID3D11Device* a_device, const void* a_code, SIZE_T a_size, ID3D11ClassLinkage* a_linkage, ID3D11PixelShader** a_shader)
+        {
+            const HRESULT result = g_createPixelShader(a_device, a_code, a_size, a_linkage, a_shader);
+            if (SUCCEEDED(result) && a_shader && *a_shader && a_code && a_size) {
+                const auto* bytes = static_cast<const std::uint8_t*>(a_code);
+                std::scoped_lock lock(g_lock);
+                g_pixelCode[*a_shader].assign(bytes, bytes + a_size);
+            }
+            return result;
+        }
 
         // DXBC's own checksum, bytes 4 to 19 after "DXBC". Empty for anything else.
         std::string Checksum(const void* a_code, SIZE_T a_size)
@@ -491,6 +506,10 @@ namespace ngvr::shaderswap
         SideTargets g_side;
         struct SideCounts { int draws[2]{}, drawn[2]{}, otherTargets = 0, viewport = 0, instanced = 0, plain = 0; };
         SideCounts g_spCounts;
+        std::map<ID3D11PixelShader*, int> g_spPixel;   // the pixel shaders at the left eye's drawn-again draws, this test frame
+        std::set<ID3D11PixelShader*> g_spPixelDumped;
+        bool g_spMoved = false;                        // this test frame's camera moved since the last frame
+        int g_spMovedTests = 0, g_spLastTest = -1000;
 
         // Bytes a pixel for the formats a G-buffer and its depth use; 0 for others.
         int FormatBytes(DXGI_FORMAT a_format)
@@ -612,6 +631,10 @@ namespace ngvr::shaderswap
             }
             g_side.made = ok;
             g_side.failed = !ok;
+            D3D11_FEATURE_DATA_D3D11_OPTIONS3 options3{};
+            const bool asked = SUCCEEDED(device->CheckFeatureSupport(D3D11_FEATURE_D3D11_OPTIONS3, &options3, sizeof options3));
+            REX::INFO("single pass: the device {} a viewport index from the vertex stage (D3D11_OPTIONS3{})", asked && options3.VPAndRTArrayIndexFromAnyShaderFeedingRasterizer ?
+                "takes" : "doesn't say it takes", asked ? "" : " not answered");
             device->Release();
             REX::INFO("single pass: targets like the game's G-buffer's {}: {} targets{} at {}x{}, depth format {}; side targets twice as wide", ok ? "made" : "FAILED",
                 a_count, formats, g_side.width, g_side.height, static_cast<int>(g_side.depthFormat));
@@ -670,10 +693,27 @@ namespace ngvr::shaderswap
         void CompareSide(ID3D11DeviceContext* a_ctx)
         {
             const auto& c = g_spCounts;
-            REX::INFO("single pass: frame {}{}: the shader's G-buffer draws, the left eye {} ({} drawn again), the right eye {} ({}); not drawn again: other "
+            REX::INFO("single pass: frame {}{}{}: the shader's G-buffer draws, the left eye {} ({} drawn again), the right eye {} ({}); not drawn again: other "
                       "targets {}, a viewport not at the corner {}; the shader in other calls: {} instanced, {} not indexed",
-                g_spFrames, GetSettings().singlePassTest == 2 ? " (the control: the eyes' blocks swapped)" : "", c.draws[0], c.drawn[0], c.draws[1], c.drawn[1],
-                c.otherTargets, c.viewport, c.instanced, c.plain);
+                g_spFrames, GetSettings().singlePassTest == 2 ? " (the control: the eyes' blocks swapped)" : GetSettings().singlePassTest == 3 ? " (each half by its viewport)" :
+                    GetSettings().singlePassTest == 4 ? " (each half by its viewport, the left eye's on the right)" : "",
+                g_spMoved ? " (the camera moved since the last frame)" : "",
+                c.draws[0], c.drawn[0], c.draws[1], c.drawn[1], c.otherTargets, c.viewport, c.instanced, c.plain);
+            for (const auto& [ps, draws] : g_spPixel) {
+                std::vector<std::uint8_t> code;
+                {
+                    std::scoped_lock lock(g_lock);
+                    if (const auto it = g_pixelCode.find(ps); it != g_pixelCode.end()) code = it->second;
+                }
+                const std::string sum = code.empty() ? std::string("unknown") : Checksum(code.data(), code.size());
+                REX::INFO("single pass: the left eye's drawn-again draws used pixel shader {} in {} draws ({} bytes)", sum, draws, code.size());
+                if (code.empty() || !g_spPixelDumped.insert(ps).second) continue;
+                const std::filesystem::path dir = "Data/F4SE/Plugins/NGVR-dumps/shaders";
+                std::error_code error;
+                std::filesystem::create_directories(dir, error);
+                std::ofstream out(dir / std::format("ps-sp-{}.dxbc", sum.substr(0, 8)), std::ios::binary);
+                out.write(reinterpret_cast<const char*>(code.data()), static_cast<std::streamsize>(code.size()));
+            }
             if (!g_side.made) return;
             ID3D11Device* device = nullptr;
             a_ctx->GetDevice(&device);
@@ -690,13 +730,14 @@ namespace ngvr::shaderswap
                 device->Release();
                 return;
             }
+            const bool swapped = GetSettings().singlePassTest == 4;   // the left eye in the side's right half
             for (int half = 0; half < 2; ++half) {
                 if (!ReadBack(a_ctx, device, g_side.sets[1 + half].depth, depthBytes, ref, refPitch)) continue;
-                auto s = singlepass::CompareDepth(side.data(), sidePitch, ref.data(), refPitch, w, h, half, depthBytes, mask, clear, nearUnits);
+                auto s = singlepass::CompareDepth(side.data(), sidePitch, ref.data(), refPitch, w, h, swapped ? 1 - half : half, depthBytes, mask, clear, nearUnits);
                 const double both = s.both ? static_cast<double>(s.both) : 1.0;
                 REX::INFO("single pass: the {} half against the {} eye's own draws, depth: drawn in both {}, the same to the bit {} ({:.3f}%), within {} steps {} "
                           "({:.3f}%); drawn by the eye only {}, in the half only {}; across the eye in eighths, drawn in both [{}], within [{}], the eye's only [{}], the half's only [{}]",
-                    half ? "right" : "left", half ? "right" : "left", s.both, s.equal, 100.0 * s.equal / both, nearUnits, s.within, 100.0 * s.within / both, s.refOnly,
+                    (swapped ? 1 - half : half) ? "right" : "left", half ? "right" : "left", s.both, s.equal, 100.0 * s.equal / both, nearUnits, s.within, 100.0 * s.within / both, s.refOnly,
                     s.sideOnly, Bands(s.bandBoth), Bands(s.bandWithin), Bands(s.bandRefOnly), Bands(s.bandSideOnly));
                 same[half] = std::move(s.same);
             }
@@ -708,11 +749,13 @@ namespace ngvr::shaderswap
                 }
                 for (int half = 0; half < 2; ++half) {
                     if (same[half].empty() || !ReadBack(a_ctx, device, g_side.sets[1 + half].tex[i], bytes, ref, refPitch)) continue;
-                    const auto s = singlepass::CompareTarget(side.data(), sidePitch, ref.data(), refPitch, w, h, half, bytes, KindOf(g_side.format[i]), same[half]);
+                    const auto s = singlepass::CompareTarget(side.data(), sidePitch, ref.data(), refPitch, w, h, GetSettings().singlePassTest == 4 ? 1 - half : half, bytes,
+                        KindOf(g_side.format[i]), same[half]);
                     const double n = s.compared ? static_cast<double>(s.compared) : 1.0;
-                    REX::INFO("single pass: target {} (format {}), the {} half: of {} pixels both drew at the same depth, {} ({:.3f}%) the same to the bit, {} "
-                              "({:.3f}%) every component within rounding, the worst component {:.4g} off",
-                        i, static_cast<int>(g_side.format[i]), half ? "right" : "left", s.compared, s.equal, 100.0 * s.equal / n, s.within, 100.0 * s.within / n, s.worst);
+                    REX::INFO("single pass: target {} (format {}), the {} eye's: of {} pixels both drew at the same depth, {} ({:.3f}%) the same to the bit, {} "
+                              "({:.3f}%) every component within rounding, the worst component {:.4g} off; by rounding units within 1, 16, 256, past: {} {} {} {}",
+                        i, static_cast<int>(g_side.format[i]), half ? "right" : "left", s.compared, s.equal, 100.0 * s.equal / n, s.within, 100.0 * s.within / n, s.worst,
+                        s.buckets[0], s.buckets[1], s.buckets[2], s.buckets[3]);
                 }
             }
             device->Release();
@@ -824,6 +867,12 @@ namespace ngvr::shaderswap
         VirtualProtect(table + 12, sizeof(void*), protect, &protect);
         REX::INFO("shader swap: watching the vertex shaders the game creates ({} to swap{}{})", g_replace.size(), GetSettings().shaderCensus ? ", census on" : "",
             g_spSum.empty() ? "" : ", one to double for single pass");
+        if (!g_spSum.empty() && GetSettings().singlePassTest > 0 && VirtualProtect(table + 15, sizeof(void*), PAGE_READWRITE, &protect)) {
+            g_createPixelShader = reinterpret_cast<CreatePixelShaderFn>(table[15]);
+            table[15] = reinterpret_cast<void*>(&HookedCreatePixelShader);
+            VirtualProtect(table + 15, sizeof(void*), protect, &protect);
+            REX::INFO("single pass: the pixel shaders' bytecode kept, for the ones the doubled shader's draws use");
+        }
     }
 
     void CountDraw(ID3D11DeviceContext* a_ctx)
@@ -859,9 +908,21 @@ namespace ngvr::shaderswap
         }
         if (SinglePassOn()) {
             if (frameStart) {
-                g_spFrame = ++g_spFrames % 600 == 300;
+                // every 600 frames from the 300th, and up to 5 frames whose camera moved since the last frame (the left eye's block at its
+                // G-buffer's start: the previous frame's unjittered rows 31 to 34 not this frame's 37 to 40), 30 frames apart at least
+                bool moved = false;
+                if (g_cb12Now.size() >= static_cast<std::size_t>(camerablock::kRows) * 4)
+                    for (int i = 0; i < 16; ++i) moved = moved || std::abs(g_cb12Now[31 * 4 + i] - g_cb12Now[37 * 4 + i]) > 1e-4f;
+                ++g_spFrames;
+                const bool scheduled = g_spFrames % 600 == 300;
+                const bool movedTest = moved && g_spMovedTests < 5 && g_spFrames - g_spLastTest >= 30;
+                g_spFrame = scheduled || movedTest;
                 if (g_spFrame) {
+                    g_spMoved = moved;
+                    g_spMovedTests += movedTest && !scheduled;
+                    g_spLastTest = g_spFrames;
                     g_spCounts = {};
+                    g_spPixel.clear();
                     for (auto& set : g_side.sets) set.cleared = false;
                 }
             }
@@ -988,14 +1049,31 @@ namespace ngvr::shaderswap
             else a_ctx->VSGetConstantBuffers(11, 2, cb);
             setDepth(g_spDepth, 0);
             if (eye == 0) {
+                ID3D11PixelShader* ps = nullptr;
+                a_ctx->PSGetShader(&ps, nullptr, nullptr);
+                ++g_spPixel[ps];
+                if (ps) ps->Release();
                 auto& s = g_side.sets[0];
                 ClearSet(a_ctx, s);
                 omSet(count, s.rtv.data(), s.dsv);
-                D3D11_VIEWPORT wide = vps[0];
-                wide.Width *= 2;
-                a_ctx->RSSetViewports(1, &wide);
-                const D3D11_RECT all{ 0, 0, static_cast<LONG>(2 * g_side.width), static_cast<LONG>(g_side.height) };
-                a_ctx->RSSetScissorRects(1, &all);
+                if (const int mode = GetSettings().singlePassTest; mode == 3 || mode == 4) {
+                    // the shader picks the half by its viewport index: the eye's own viewport in each half (4: the halves swapped, the
+                    // left eye's on the right)
+                    const int leftHalf = mode == 4 ? 1 : 0;
+                    D3D11_VIEWPORT halves[2]{ vps[0], vps[0] };
+                    halves[0].TopLeftX += static_cast<float>(leftHalf * g_side.width);
+                    halves[1].TopLeftX += static_cast<float>((1 - leftHalf) * g_side.width);
+                    a_ctx->RSSetViewports(2, halves);
+                    auto rectAt = [&](int a_half) { return D3D11_RECT{ static_cast<LONG>(a_half * g_side.width), 0, static_cast<LONG>((a_half + 1) * g_side.width), static_cast<LONG>(g_side.height) }; };
+                    const D3D11_RECT rects2[2]{ rectAt(leftHalf), rectAt(1 - leftHalf) };
+                    a_ctx->RSSetScissorRects(2, rects2);
+                } else {
+                    D3D11_VIEWPORT wide = vps[0];
+                    wide.Width *= 2;
+                    a_ctx->RSSetViewports(1, &wide);
+                    const D3D11_RECT all{ 0, 0, static_cast<LONG>(2 * g_side.width), static_cast<LONG>(g_side.height) };
+                    a_ctx->RSSetScissorRects(1, &all);
+                }
                 a_ctx->VSSetShader(doubled, nullptr, 0);
                 ID3D11Buffer* both[2]{ g_rightCb, cb[1] };   // b11 the right eye's block, b12 the game's (the left eye's)
                 if (GetSettings().singlePassTest == 2) std::swap(both[0], both[1]);

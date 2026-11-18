@@ -66,6 +66,7 @@ namespace
         at(side, 2 * W, 0, 0)[0] = 50;                                // the left half: not this one
         const auto s = CompareTarget(side.data(), 2 * W * 8, ref.data(), W * 8, W, H, 1, 8, Kind::Bytes, same);
         CHECK(s.compared == 3 && s.equal == 1 && s.within == 2 && s.worst == 13);
+        CHECK(s.buckets[0] == 2 && s.buckets[1] == 1 && s.buckets[3] == 0);
         const std::vector<std::uint8_t> shortSame(3, 1);
         CHECK(CompareTarget(side.data(), 2 * W * 8, ref.data(), W * 8, W, H, 1, 8, Kind::Bytes, shortSame).compared == 0);
     }
@@ -81,6 +82,7 @@ namespace
         put16(side, 4, 0x1000); put16(ref, 4, 0x1003);   // pixel 1: 3 steps
         const auto u = CompareTarget(side.data(), 2 * W * 4, ref.data(), W * 4, W, H, 0, 4, Kind::Unorm16, same);
         CHECK(u.compared == 3 && u.equal == 1 && u.within == 2 && u.worst == 3);
+        CHECK(u.buckets[0] == 2 && u.buckets[1] == 1 && u.buckets[2] == 0 && u.buckets[3] == 0);
         const auto bytes = CompareTarget(side.data(), 2 * W * 4, ref.data(), W * 4, W, H, 0, 4, Kind::Bytes, same);
         CHECK(bytes.worst == 255 && bytes.within == 1);   // the misreading Kind::Unorm16 is for
         // half floats: +tiny against -tiny (0x0001 and 0x8001), and 1.0 (0x3C00) against 1.0107 (0x3C0B)
@@ -90,6 +92,7 @@ namespace
         put16(side, 4, 0x3C00); put16(ref, 4, 0x3C0B);
         const auto h = CompareTarget(side.data(), 2 * W * 4, ref.data(), W * 4, W, H, 0, 4, Kind::Half, same);
         CHECK(h.compared == 3 && h.equal == 1 && h.within == 2);
+        CHECK(h.buckets[0] == 2 && h.buckets[1] == 1);   // 1.0107 against 1.0 is 11 of 1.0107/1024
         CHECK(h.worst > 0.01 && h.worst < 0.011);
         CHECK(HalfToFloat(0x3C00) == 1.0f && HalfToFloat(0xC000) == -2.0f && HalfToFloat(0x3555) > 0.333f && HalfToFloat(0x3555) < 0.3334f);
     }

@@ -3050,14 +3050,19 @@ faster yet.
 **One shader doubled by instance (2026-11-19, `[Debug] iSinglePassTest`, `sSinglePassShader`, `SinglePassLogic.h`).** The port's
 DFPrepass 1a vertex stage with a `SINGLE_PASS` switch (made by `shots/work/sp/mksp.py`, local): the left eye's block at b12 as
 the game binds it, the right eye's at b11 (NGVR's buffer, written as each left upload is unmapped), each camera name a select by
-the instance's lowest bit, the position into the eye's half of a target twice as wide, a clip distance at the middle. On test
-frames each G-buffer draw of that shader is drawn again: doubled into NGVR's side targets in the left eye's G-buffer, and as each
-eye draws it into NGVR's reference targets; read back and compared at the right eye's end. `spt3` (7 frames): depth within 16
-steps at 99.985 to 99.999% (left half) and 99.955 to 99.991% (right); targets 0, 2, 3, 4 and 5 within rounding at 99.9% or more
-in both; target 1 (RG16 unorm) 84 to 96% left, 66 to 72% right, the pixel stage's camera reads (inferred). Control `spt2` (blocks
-swapped): 0.2 to 0.4%. Needs bTraceStages and iRightCameraBlock=1. Run line: `Debug.sSinglePassShader=fa714f2e51503e58ce595c6cc04f51d0=Data/F4SE/Plugins/NGVRShaders/vs-0000001a-sp.cso`
-with the .cso built by `shots/work/sp/fxcc` (capped: an uncapped fxc went to 58 GB on a struct-array version and the OOM killer
-took the terminal). Next: the pixel stage per eye (target 1), the first-person rows, one cull, the other shaders.
+the instance's lowest bit. Each eye goes to its half of a target twice as wide either by a half shift of the position (`SINGLE_PASS`)
+or by `SV_ViewportArrayIndex` with two viewports (`SP_VIEWPORT`, test mode 3; 4 swaps the halves). On test frames (every 600, and up
+to 5 where the camera moved) each G-buffer draw of that shader is drawn again: doubled into NGVR's side targets in the left eye's
+G-buffer, and as each eye draws it into NGVR's reference targets; read back and compared at the right eye's end. The pixel shaders
+those draws use are dumped to `NGVR-dumps/shaders/ps-sp-*.dxbc`. Results (`docs/SINGLE-PASS.md` has the table): by viewport index
+the eye at the origin is the same to the bit as its own draw (`spt6` left, `spt7` right), and the eye 1307 pixels in loses the
+last bits (depth within 16 steps at 99.96 to 99.99%); the half shift loses bits in both. The control (`spt2`, blocks swapped) fails.
+The game's seven pixel shaders there read only row 30's x and the motion rows, so the right eye's motion comes out within rounding,
+not bit-equal. The cull made no difference for this shader at this spot. Needs bTraceStages and iRightCameraBlock=1. Run line:
+`Debug.sSinglePassShader=fa714f2e51503e58ce595c6cc04f51d0=Data/F4SE/Plugins/NGVRShaders/vs-0000001a-spv.cso Debug.iSinglePassTest=3`,
+the .cso built by `shots/work/sp/fxcc` (capped at 6 GB: an uncapped fxc went to 58 GB on a struct-array version and the OOM killer
+took the terminal). Next: the layout for the game's own targets (a texture array with the eye as slice would keep both eyes at the
+origin, untried), one cull, the first-person rows, the other shaders.
 
 ### Developers' settings: NGVR-dev.ini (`src/ConfigDev.h`, `tools/devini.py`, `[Menu] bShowDevSettings`)
 

@@ -93,6 +93,9 @@ namespace ngvr::singlepass
         std::uint64_t equal = 0;      // of them, every byte the same
         std::uint64_t within = 0;     // of them, every component within rounding: one step, or for a float 2^-10 of its size (2^-20 near 0)
         double worst = 0;             // the largest component difference: steps, or a float's value
+        // pixels by their largest component difference in rounding units (a step; for a float 2^-10 of its size, 2^-20 near 0):
+        // within 1 (equal included), 16, 256, and past
+        std::array<std::uint64_t, 4> buckets{};
     };
 
     // A colour target's half against the reference, where a_same (CompareDepth's) says both drew the same surface.
@@ -111,20 +114,17 @@ namespace ngvr::singlepass
                 ++s.compared;
                 const std::uint8_t* a = sideRow + static_cast<std::size_t>(x) * a_bytes;
                 const std::uint8_t* b = refRow + static_cast<std::size_t>(x) * a_bytes;
-                if (std::memcmp(a, b, a_bytes) == 0) { ++s.equal; ++s.within; continue; }
-                bool within = true;
+                if (std::memcmp(a, b, a_bytes) == 0) { ++s.equal; ++s.within; ++s.buckets[0]; continue; }
+                double units = 0;   // the pixel's largest difference in rounding units
                 for (int c = 0; c < a_bytes; c += part) {
-                    double diff = 0;
-                    bool close = false;
+                    double diff = 0, unit = 1;
                     if (a_kind == Kind::Bytes) {
                         diff = a[c] > b[c] ? a[c] - b[c] : b[c] - a[c];
-                        close = diff <= 1;
                     } else if (a_kind == Kind::Unorm16) {
                         std::uint16_t u = 0, v = 0;
                         std::memcpy(&u, a + c, 2);
                         std::memcpy(&v, b + c, 2);
                         diff = u > v ? u - v : v - u;
-                        close = diff <= 1;
                     } else {
                         float u = 0, v = 0;
                         if (a_kind == Kind::Half) {
@@ -139,12 +139,13 @@ namespace ngvr::singlepass
                         }
                         diff = u > v ? static_cast<double>(u) - v : static_cast<double>(v) - u;
                         const double size = (u < 0 ? -u : u) > (v < 0 ? -v : v) ? (u < 0 ? -u : u) : (v < 0 ? -v : v);
-                        close = diff <= (size > 1.0 / 1024 ? size / 1024 : 1.0 / 1048576);
+                        unit = size > 1.0 / 1024 ? size / 1024 : 1.0 / 1048576;
                     }
-                    within = within && close;
+                    if (diff / unit > units) units = diff / unit;
                     if (diff > s.worst) s.worst = diff;
                 }
-                if (within) ++s.within;
+                if (units <= 1) ++s.within;
+                ++s.buckets[units <= 1 ? 0 : units <= 16 ? 1 : units <= 256 ? 2 : 3];
             }
         }
         return s;
