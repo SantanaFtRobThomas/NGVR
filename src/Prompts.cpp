@@ -4,7 +4,8 @@
 // key such as "R)" in the laser's mouse mode, where the pad is hidden. Each frame, on the UI thread, each icon whose button or key a VR
 // control presses gets that control's glyph instead (PromptsLogic.h). The hints are found by a walk over each open menu when the menus
 // change and every two seconds; between walks only the display objects that held hints are looked at, by their names from the root,
-// so a bar that rebuilds its hints is caught the next frame.
+// so a bar that rebuilds its hints is caught the next frame. What each control shows is the controllers' kind's ([Prompts] sController,
+// the runtime's name for them by default) with sMarks over it: a pad glyph, or a word in the hint's own font where the pad has none.
 #include "Prompts.h"
 #include "Forever.h"
 #include "MenuRef.h"
@@ -13,6 +14,7 @@
 #include "PromptsLogic.h"
 #include "GfxValue.h"
 #include "Config.h"
+#include "Headset.h"
 #include "SideLogic.h"
 #include "UiLogic.h"
 
@@ -32,6 +34,28 @@ namespace ngvr::prompts
         using Clock = std::chrono::steady_clock;
 
         constexpr const char* kFont = "$Controller_Buttons_inverted";   // the game's own, for its pad hints
+        constexpr const char* kWordFont = "$MAIN_Font";                 // its keys' in the laser's mouse mode, "R)": for a word mark
+
+        // The marks for the controllers now: sController's kind, or the runtime's name for them; sMarks over it. Made again when any of
+        // those changes, and logged then. The UI thread's.
+        const Marks& CurrentMarks(const Settings& a_s)
+        {
+            static Marks s_marks = DefaultMarks(Kind::Touch);
+            static std::string& s_key = Forever<std::string>();
+            const auto* const headset = GetHeadset();
+            const std::string runtime = headset ? headset->ControllerType() : std::string();
+            const auto set = KindOfSetting(a_s.promptsController);
+            const Kind kind = set ? *set : KindOfRuntime(runtime);
+            std::string key = std::format("{}|{}|{}", static_cast<int>(kind), runtime, a_s.promptsMarks);
+            if (key == s_key) return s_marks;
+            s_key = std::move(key);
+            s_marks = DefaultMarks(kind);
+            int bad = 0;
+            ApplyMarks(s_marks, a_s.promptsMarks, &bad);
+            REX::INFO("prompts: the controllers' marks are {}'s ({}, the runtime calls them '{}'){}", kKindNames[static_cast<int>(kind)],
+                set ? "sController" : "auto", runtime, a_s.promptsMarks.empty() ? std::string() : std::format(", with sMarks over them ({} entries unread)", bad));
+            return s_marks;
+        }
         constexpr const char* kHolders[2]{ "IconHolderInstance", "SecondaryIconHolderInstance" };
 
         std::string Text(const GV& a_v)
@@ -216,14 +240,15 @@ namespace ngvr::prompts
             std::string map[12];
             for (int i = 0; i < 12; ++i)
                 map[i] = input::PadBitOf(a_s.map[i]) != 0 ? a_s.map[i] : std::string(input::PadNameOf(actions::PadFallback(i)));
-            char glyph = Wanted(shown, map, a_s.laserKeys, a_s.laserHandAt, moved);
+            const Marks& marks = CurrentMarks(a_s);
+            Mark mark = WantedMark(shown, map, a_s.laserKeys, marks, a_s.laserHandAt, moved);
             // [Prompts] bFavouriteStickClick: the Pip-Boy's Favorite is the quick menu's click there ([Quick] bFavouriteWheel), not RB.
             if (a_pipboy && a_s.promptsFavouriteStickClick && a_s.quickEnabled && a_s.quickFavouriteWheel)
-                if (const char fav = FavouriteGlyph(shown, a_s.quickOpenHand)) glyph = fav;
-            if (!glyph) { if (mine != a_menu.written.end()) a_menu.written.erase(mine); return; }
+                if (Mark fav = FavouriteMark(shown, a_s.quickOpenHand, marks); !fav.None()) mark = std::move(fav);
+            if (mark.None()) { if (mine != a_menu.written.end()) a_menu.written.erase(mine); return; }
             double was[4]{}, now[4]{};
             const bool measured = Bounds(holder, a_hint, was);
-            const std::string after = WithGlyph(before, glyph, kFont);
+            const std::string after = mark.glyph ? WithGlyph(before, mark.glyph, kFont) : WithContent(before, KeyText(mark), kWordFont);
             icon.SetMember("htmlText", GV(after.c_str()));
             GV back;
             a_menu.written[a_key] = icon.GetMember("htmlText", &back) && back.IsString() ? std::string(back.GetString()) : after;
@@ -235,7 +260,8 @@ namespace ngvr::prompts
                 if (Num(x) >= was[0] + was[2] - 4 && std::abs(shift) > 0.5) label.SetMember("x", GV(Num(x) + shift));
                 else shift = 0;
             }
-            if (a_s.logPrompts) REX::INFO("prompts: {} \"{}\" to glyph {}, its label moved {:.1f}", a_key, shown.text, glyph, shift);
+            if (a_s.logPrompts)
+                REX::INFO("prompts: {} \"{}\" to {}, its label moved {:.1f}", a_key, shown.text, mark.glyph ? std::format("glyph {}", mark.glyph) : std::format("'{}'", KeyText(mark)), shift);
         }
 
         // [Input] bPowerArmorExitOffHand: in power armor the off hand's lower button is the game's Activate, whose hold gets you out, so
@@ -252,7 +278,8 @@ namespace ngvr::prompts
                 auto& mine = g_tutorialWritten[a_path];
                 if (before != mine) {
                     int changed = 0;
-                    const auto after = SwapGlyphRuns(before, [a_off](char a_c) { return ArmorActivateGlyph(a_c, a_off); }, &changed);
+                    const Marks& marks = CurrentMarks(a_s);
+                    const auto after = SwapGlyphRuns(before, [a_off, &marks](char a_c) { return ArmorActivateGlyph(a_c, a_off, &marks); }, &changed);
                     if (a_s.logPrompts && g_tutorialLogs < 40) {
                         ++g_tutorialLogs;
                         REX::INFO("prompts: tutorial {} {}: {}", a_path, changed ? std::format("{} glyph(s) to the off hand's lower button", changed) : std::string("left"), before);

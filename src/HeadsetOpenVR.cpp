@@ -282,6 +282,27 @@ namespace ngvr
                     if (index != vr::k_unTrackedDeviceIndexInvalid) m_system->TriggerHapticPulse(index, 0, static_cast<unsigned short>(3999.0f * m_pulseStrength[i]));
                 }
             }
+            // [Prompts] sController=auto: the controllers' type as the runtime names it, read again when the hand's device changes.
+            void ReadControllerType(std::uint32_t a_index)
+            {
+                if (a_index == m_typedIndex || a_index == vr::k_unTrackedDeviceIndexInvalid || a_index >= vr::k_unMaxTrackedDeviceCount) return;
+                m_typedIndex = a_index;
+                char type[128]{}, model[128]{};
+                m_system->GetStringTrackedDeviceProperty(a_index, vr::Prop_ControllerType_String, type, sizeof type);
+                m_system->GetStringTrackedDeviceProperty(a_index, vr::Prop_ModelNumber_String, model, sizeof model);
+                REX::INFO("openvr: the controllers are '{}' ({})", type, model);
+                std::scoped_lock l(m_typeMutex);
+                m_controllerType = type;
+            }
+            std::string ControllerType() const override
+            {
+                std::scoped_lock l(m_typeMutex);
+                return m_controllerType;
+            }
+            std::uint32_t      m_typedIndex = vr::k_unTrackedDeviceIndexInvalid;
+            mutable std::mutex m_typeMutex;
+            std::string        m_controllerType;
+
             std::mutex m_pulseMutex;
             std::chrono::steady_clock::time_point m_pulseUntil[2]{};
             float m_pulseStrength[2]{};
@@ -346,8 +367,11 @@ namespace ngvr
                 }
                 out.headsetOff = level != vr::k_EDeviceActivityLevel_UserInteraction && level != vr::k_EDeviceActivityLevel_UserInteraction_Timeout;
                 PulseControllers();
-                ReadController(m_system->GetTrackedDeviceIndexForControllerRole(vr::TrackedControllerRole_LeftHand), poses, out.hand[0]);
-                ReadController(m_system->GetTrackedDeviceIndexForControllerRole(vr::TrackedControllerRole_RightHand), poses, out.hand[1]);
+                const auto left = m_system->GetTrackedDeviceIndexForControllerRole(vr::TrackedControllerRole_LeftHand);
+                const auto right = m_system->GetTrackedDeviceIndexForControllerRole(vr::TrackedControllerRole_RightHand);
+                ReadController(left, poses, out.hand[0]);
+                ReadController(right, poses, out.hand[1]);
+                ReadControllerType(right != vr::k_unTrackedDeviceIndexInvalid ? right : left);
                 if (m_frames++ == 0 || m_frames % 3600 == 0)
                     REX::INFO("openvr: controllers left {} right {}", out.hand[0].tracked ? "tracked" : "-", out.hand[1].tracked ? "tracked" : "-");
                 ApplyFakeInput(out);   // [Debug] sFakeInput drives unattended tests on the real headset too

@@ -64,6 +64,9 @@ namespace ngvr
         Pose                    WaitPose() { return WaitFrame().head; }
         virtual bool            Submit(ID3D11Texture2D* a_left, ID3D11Texture2D* a_right, bool a_linear) = 0;  // linear: float texture, not gamma-encoded
         virtual const char*     Name() const = 0;
+        // What the runtime calls the controllers (OpenVR's Prop_ControllerType_String, OpenXR's interaction profile for the right
+        // hand); empty until it says, or with no runtime. Any thread.
+        virtual std::string     ControllerType() const { return {}; }
         // The last frame as the runtime timed it (OpenVR's Compositor_FrameTiming); false when it can't say.
         struct FrameTiming
         {

@@ -3774,6 +3774,31 @@ click ([Quick] bFavouriteWheel) is what favourites.
 The hints are ButtonBarMenu's, not PipboyMenu's, so `FixMenu` asks whether PipboyMenu is open (`menus::IsOpen`), not whose movie it
 is (`pyf1` showed RB until it did).
 
+**Marks by the controllers in your hands (`[Prompts] sController`, `sMarks`, 2026-11-19).** The user: "vive controllers or steam
+frame controllers will want different button glyphs, so probably best to do it in a generic way". What each VR control's hint shows
+is now a table, a mark per control (`PromptsLogic.h` `Marks`): a glyph of the game's controller font, or a word in the hint's own
+font, `$MAIN_Font` as the mouse mode's keys ("R)"), shown as "R GRIP)". The table is the controllers' kind's (`DefaultMarks`), with
+`sMarks` ("RightGrip=GRAB, LeftA=Y, RightB=None") over it.
+
+- Kinds: Touch (A and B right, X and Y left; Quest, Rift, Cosmos, Focus, Reverb G2, and any name not known, so the Steam Frame's
+  controllers until their name is), Index (A and B on each hand), Vive (wands: R MENU), R PAD), no A), WindowsMR (R MENU), the
+  stick glyphs, no A). Every kind: the triggers' glyphs, and the grips as R GRIP) and L GRIP), where before a grip's hint was left
+  as the game drew it (the pad's RB for the bash).
+- `sController=auto` takes the kind from the runtime: OpenVR's `Prop_ControllerType_String` of the right hand's controller (read
+  when its device changes, logged "openvr: the controllers are ..."), OpenXR's bound interaction profile for the right hand, read on
+  `XR_TYPE_EVENT_DATA_INTERACTION_PROFILE_CHANGED` (`xrGetCurrentInteractionProfile`, `xrPathToString`, both optional). OpenXR also
+  suggests bindings for `htc/vive_controller` now, as OpenVR's legacy input has the wands: the menu button B, the pad the stick.
+- The Power Armor exit tutorial's glyph swap and bFavouriteStickClick go through the same marks; a word can't go into the
+  tutorial's running text, so a word mark leaves that glyph.
+- Not done: FallUI's container bar (its ContainerMenu) has no hint the walk finds ("hints found in" never names it, `pmt1` to
+  `pmt4`), so its glyphs stay the game's whatever the controllers. The Steam Frame's runtime name isn't known here.
+
+| Run | Setting | What | Result | Measured or inferred |
+|---|---|---|---|---|
+| `pmt1` to `pmt3` | `sController` Touch, Index, Vive | the HUD's quick container bar at the test cell's locker | "marks are Touch's / Index's / Vive's"; Index: its X hint (the left A) "C to glyph A"; Touch and Vive leave it (Vive's left A is no button) | measured (the log) |
+| `pmt4`, `pmt7` | Touch, `sMarks=LeftA=GRAB` | the same | "C to 'GRAB)', its label moved 26.9" | measured (the log) |
+| `pmt5`, `pmt8`, `pmt9` | Touch; `RightA=GRAB`; `RightA=Y` | the locked locker's visible (A) UNLOCK | (A) UNLOCK; GRAB) UNLOCK, the label moved right 27; (Y) UNLOCK | measured |
+
 ### Floating quest markers (`Markers.cpp`, `MarkersLogic.h`, `[UI] bMarkersOnOverlay`)
 
 The user: "The quest marker is visible but isn't in the world as it is in F4VR/base F4." The game places each marker over its target by projecting it through a copy of the world camera that the HUD keeps. `HUDMenuUtils::WorldPtToScreenPt3` (CommonLibF4 2222464, 0x140a37c90) takes a lock and calls `NiCamera::WorldPtToScreenPt3` (2270344, 0x1416d2440) on a matrix and port at 0x143279f80 and 0x143279fd8. Only 0x140a37b20 writes those, copying `worldToCam` (+0x120) and `port` (+0x184) of the camera it's given. Its one caller is 0x140c33365 in the main render function 0x140c33250 (re/text.asm `call 0x140a37b20`, the only reference Ghidra finds), handing it `Main::WorldRootCamera` (0x1432dd338 + 0x140, the same as CommonLibF4's 2228956). The projection's one caller, 0x1409cc840, from the markers' update 0x1409c82c0, maps x and y from 0 to 1 over the movie's visible frame (from the movie's vtable +0x90). Below a 2:1 screen it doesn't touch x (constants 2.0 and 0.5625 read from the exe; the screen it reads was 1304x736). Between renders the camera holds both eyes' whole view (`bCullWholeView`), while the overlay shows the HUD at `fHudScale` of the eye's width, so markers came out squeezed towards the middle.

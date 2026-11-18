@@ -285,6 +285,11 @@ namespace ngvr
             const EyeInfo& Eye(int a_index) const override { return m_eye[a_index & 1]; }
             float RefreshHz() const override { return m_hz; }
             const char* Name() const override { return "openxr"; }
+            std::string ControllerType() const override
+            {
+                std::scoped_lock l(m_profileMutex);
+                return m_profile;
+            }
 
             Frame WaitFrame() override
             {
@@ -444,6 +449,8 @@ namespace ngvr
                 ok &= Load(m_instance, "xrCreateActionSet", m_createActionSet);
                 ok &= Load(m_instance, "xrCreateAction", m_createAction);
                 ok &= Load(m_instance, "xrSuggestInteractionProfileBindings", m_suggestBindings);
+                Load(m_instance, "xrGetCurrentInteractionProfile", m_getProfile);   // for [Prompts] sController=auto: not needed to run
+                Load(m_instance, "xrPathToString", m_pathToString);
                 ok &= Load(m_instance, "xrAttachSessionActionSets", m_attachActionSets);
                 ok &= Load(m_instance, "xrCreateActionSpace", m_createActionSpace);
                 ok &= Load(m_instance, "xrSyncActions", m_syncActions);
@@ -545,6 +552,12 @@ namespace ngvr
                     { m_a, "input/a/click", "input/a/click" }, { m_b, "input/b/click", "input/b/click" },
                     { m_aTouch, "input/a/touch", "input/a/touch" }, { m_bTouch, "input/b/touch", "input/b/touch" },
                     { m_haptic, "output/haptic", "output/haptic" } });
+                // Vive's wands as OpenVR's legacy input has them: the menu button is B, the pad is the stick and its click the stick's.
+                suggest("/interaction_profiles/htc/vive_controller", {
+                    { m_pose, pose, pose }, { m_trigger, "input/trigger/value", "input/trigger/value" }, { m_squeeze, "input/squeeze/click", "input/squeeze/click" },
+                    { m_stick, "input/trackpad", "input/trackpad" }, { m_stickClick, "input/trackpad/click", "input/trackpad/click" },
+                    { m_stickTouch, "input/trackpad/touch", "input/trackpad/touch" }, { m_b, "input/menu/click", "input/menu/click" },
+                    { m_haptic, "output/haptic", "output/haptic" } });
                 suggest("/interaction_profiles/khr/simple_controller", {
                     { m_pose, pose, pose }, { m_trigger, "input/select/click", "input/select/click" }, { m_menu, "input/menu/click", "input/menu/click" },
                     { m_haptic, "output/haptic", "output/haptic" } });
@@ -627,6 +640,26 @@ namespace ngvr
                 m_running = m_frameBegun = false;
             }
 
+            // [Prompts] sController=auto: the interaction profile the runtime has bound for the right hand (the left's if none), as it
+            // says it changed. The bound one: a runtime may bind a suggested profile for controllers it emulates it with.
+            void ReadProfile()
+            {
+                if (!m_getProfile || !m_pathToString || m_session == XR_NULL_HANDLE) return;
+                std::string found;
+                for (const char* hand : { "/user/hand/right", "/user/hand/left" }) {
+                    XrInteractionProfileState state{ XR_TYPE_INTERACTION_PROFILE_STATE };
+                    if (XR_FAILED(m_getProfile(m_session, Path(hand), &state)) || state.interactionProfile == XR_NULL_PATH) continue;
+                    char text[XR_MAX_PATH_LENGTH]{};
+                    std::uint32_t n = 0;
+                    if (XR_SUCCEEDED(m_pathToString(m_instance, state.interactionProfile, sizeof text, &n, text))) { found = text; break; }
+                }
+                REX::INFO("openxr: the controllers' interaction profile is '{}'", found);
+                std::scoped_lock l(m_profileMutex);
+                m_profile = found;
+            }
+            mutable std::mutex m_profileMutex;
+            std::string        m_profile;
+
             void PollEvents()
             {
                 XrEventDataBuffer e{ XR_TYPE_EVENT_DATA_BUFFER };
@@ -650,6 +683,8 @@ namespace ngvr
                             DestroySession();
                             m_sessionFailed = true;   // not made again: a lost runtime is a restart of the game
                         }
+                    } else if (e.type == XR_TYPE_EVENT_DATA_INTERACTION_PROFILE_CHANGED) {
+                        ReadProfile();
                     } else if (e.type == XR_TYPE_EVENT_DATA_INSTANCE_LOSS_PENDING) {
                         REX::WARN("openxr: the runtime is going away");
                     }
@@ -835,6 +870,8 @@ namespace ngvr
             PFN_xrCreateActionSet m_createActionSet = nullptr;
             PFN_xrCreateAction m_createAction = nullptr;
             PFN_xrSuggestInteractionProfileBindings m_suggestBindings = nullptr;
+            PFN_xrGetCurrentInteractionProfile m_getProfile = nullptr;
+            PFN_xrPathToString m_pathToString = nullptr;
             PFN_xrAttachSessionActionSets m_attachActionSets = nullptr;
             PFN_xrCreateActionSpace m_createActionSpace = nullptr;
             PFN_xrSyncActions m_syncActions = nullptr;

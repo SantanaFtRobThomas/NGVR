@@ -89,6 +89,49 @@ int main()
         CHECK(FavouriteGlyph(Shown{ true, false, "L" }, 1) == 0);    // the main font's L, a key
         CHECK(FavouriteGlyph(Shown{ true, true, "LL" }, 1) == 0);
     }
+    {   // sController: the kind from the runtime's name or the setting, and its marks.
+        CHECK(KindOfRuntime("oculus_touch") == Kind::Touch && KindOfRuntime("knuckles") == Kind::Index && KindOfRuntime("vive_controller") == Kind::Vive);
+        CHECK(KindOfRuntime("holographic_controller") == Kind::WindowsMR && KindOfRuntime("vive_cosmos_controller") == Kind::Touch);
+        CHECK(KindOfRuntime("/interaction_profiles/valve/index_controller") == Kind::Index && KindOfRuntime("/interaction_profiles/htc/vive_controller") == Kind::Vive);
+        CHECK(KindOfRuntime("/interaction_profiles/microsoft/motion_controller") == Kind::WindowsMR && KindOfRuntime("") == Kind::Touch);
+        CHECK(KindOfSetting(" index ") == Kind::Index && KindOfSetting("Vive") == Kind::Vive && !KindOfSetting("auto") && !KindOfSetting("") && !KindOfSetting("Quest"));
+        const Marks touch = DefaultMarks(Kind::Touch), index = DefaultMarks(Kind::Index), vive = DefaultMarks(Kind::Vive);
+        CHECK(touch[static_cast<int>(Control::LeftA)].glyph == 'C' && index[static_cast<int>(Control::LeftA)].glyph == 'A');
+        CHECK(index[static_cast<int>(Control::LeftB)].glyph == 'B' && touch[static_cast<int>(Control::LeftB)].glyph == 'D');
+        CHECK(touch[static_cast<int>(Control::RightGrip)].text == "R GRIP" && touch[static_cast<int>(Control::LeftGrip)].text == "L GRIP");
+        CHECK(vive[static_cast<int>(Control::RightA)].None() && vive[static_cast<int>(Control::RightB)].text == "R MENU" && vive[static_cast<int>(Control::RightStickClick)].text == "R PAD");
+        CHECK(vive[static_cast<int>(Control::RightTrigger)].glyph == 'N');
+        const Marks wmr = DefaultMarks(Kind::WindowsMR);
+        CHECK(wmr[static_cast<int>(Control::RightStickClick)].glyph == 'M' && wmr[static_cast<int>(Control::LeftB)].text == "L MENU" && wmr[static_cast<int>(Control::LeftA)].None());
+
+        // the hints: Index's left A shows A where Touch shows X; the grip (sRightGrip=RB) a word; Vive's B the menu word
+        CHECK(WantedMark(Shown{ true, false, "R)" }, map, keys, index).glyph == 'A');
+        CHECK(WantedMark(Shown{ true, false, "R)" }, map, keys, touch).glyph == 'C');
+        CHECK(WantedMark(Shown{ true, true, "L" }, map, keys, touch).text == "R GRIP");
+        CHECK(WantedMark(Shown{ true, true, "L" }, map, keys, touch).glyph == 0 && Wanted(Shown{ true, true, "L" }, map, keys) == 0);   // the old call: grips left
+        CHECK(WantedMark(Shown{ true, true, "B" }, map, keys, vive).text == "R MENU");
+        CHECK(WantedMark(Shown{ true, true, "A" }, map, keys, vive).None());                 // no A on the wands: left as the game drew it
+        CHECK(WantedMark(Shown{ true, false, "R GRIP)" }, map, keys, touch).None());          // a word shown already
+        CHECK(KeyText(touch[static_cast<int>(Control::RightGrip)]) == "R GRIP)");
+        CHECK(FavouriteMark(Shown{ true, true, "L" }, 1, vive).text == "R PAD" && FavouriteMark(Shown{ true, true, "L" }, 0, touch).glyph == 'H');
+        CHECK(ArmorActivateGlyph('A', 0, &index) == 'A' && ArmorActivateGlyph('A', 0, &vive) == 0 && ArmorActivateGlyph('A', 0, &touch) == 'C');
+
+        // sMarks over them
+        Marks m = touch;
+        int bad = -1;
+        ApplyMarks(m, " RightGrip = RB , leftgrip=None, LeftA=Y, RightB=Back Button, Nope=A, LeftB=, RightA=<b>, =X", &bad);
+        CHECK(bad == 4);
+        CHECK(m[static_cast<int>(Control::RightGrip)].glyph == 'L' && m[static_cast<int>(Control::LeftGrip)].None());
+        CHECK(m[static_cast<int>(Control::LeftA)].glyph == 'D' && m[static_cast<int>(Control::RightB)].text == "Back Button");
+        CHECK(m[static_cast<int>(Control::LeftB)].glyph == 'D' && m[static_cast<int>(Control::RightA)].glyph == 'A');   // the unread ones kept
+        ApplyMarks(m, "", &bad);
+        CHECK(bad == 0);
+
+        // the word goes into the hint's font, size and colour kept
+        const std::string html = "<TEXTFORMAT><P><FONT FACE=\"$Controller_Buttons_inverted\" SIZE=\"20\" COLOR=\"#FFFFFF\">L</FONT></P></TEXTFORMAT>";
+        CHECK(WithContent(html, "R GRIP)", "$MAIN_Font") == "<TEXTFORMAT><P><FONT FACE=\"$MAIN_Font\" SIZE=\"20\" COLOR=\"#FFFFFF\">R GRIP)</FONT></P></TEXTFORMAT>");
+        CHECK(WithGlyph(html, 'A', "$Controller_Buttons_inverted") == "<TEXTFORMAT><P><FONT FACE=\"$Controller_Buttons_inverted\" SIZE=\"20\" COLOR=\"#FFFFFF\">A</FONT></P></TEXTFORMAT>");
+    }
     std::printf("PromptsTests passed\n");
     return 0;
 }

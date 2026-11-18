@@ -7,7 +7,9 @@
 // shoulders, H and M the stick clicks, I and N the triggers, O the menu button, F and K the sticks moved, P to W the d-pad, X and Y
 // the triggers again as wide pills; the lower case is the PlayStation set.
 #include "UiLogic.h"
+#include <array>
 #include <cctype>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -58,11 +60,141 @@ namespace ngvr::prompts
         }
     }
 
+    // [Prompts] sController: the kind of controllers in your hands, which decides what each control's hint shows. Touch has A and B on
+    // the right, X and Y on the left (Quest, Rift, Vive Cosmos and Focus, Reverb G2, and any the runtime names that isn't known here);
+    // Index has A and B on each hand; Vive's wands have a menu button over a pad and no A; Windows' first motion controllers a menu button,
+    // a pad and a stick, and no A.
+    enum class Kind : int { Touch, Index, Vive, WindowsMR };
+    inline constexpr std::array<std::string_view, 4> kKindNames{ "Touch", "Index", "Vive", "WindowsMR" };
+
+    // What a control's hint shows: one character of the game's controller font, its pad glyphs; or where those have nothing for the
+    // button, a word in the hint's own font, shown as the game shows a key ("R GRIP)"). Neither: the hint's left as the game drew it.
+    struct Mark
+    {
+        char        glyph = 0;
+        std::string text;
+        bool None() const { return glyph == 0 && text.empty(); }
+        bool operator==(const Mark&) const = default;
+    };
+    using Marks = std::array<Mark, 12>;   // by Control, in Settings::map's order
+
+    inline constexpr std::array<std::string_view, 12> kControlNames{ "RightTrigger", "LeftTrigger", "RightGrip", "LeftGrip", "RightA", "RightB", "LeftA",
+        "LeftB", "RightStickClick", "LeftStickClick", "RightMenu", "LeftMenu" };
+
     inline std::string Lower(std::string_view a_s)
     {
         std::string out(a_s);
         for (auto& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
         return out;
+    }
+
+    inline std::string_view Trim(std::string_view a_s)
+    {
+        while (!a_s.empty() && (a_s.front() == ' ' || a_s.front() == '\t')) a_s.remove_prefix(1);
+        while (!a_s.empty() && (a_s.back() == ' ' || a_s.back() == '\t' || a_s.back() == '\r')) a_s.remove_suffix(1);
+        return a_s;
+    }
+    inline bool SameWord(std::string_view a, std::string_view b)
+    {
+        if (a.size() != b.size()) return false;
+        for (std::size_t i = 0; i < a.size(); ++i)
+            if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i]))) return false;
+        return true;
+    }
+
+    // The kind from what the runtime calls the controllers: OpenVR's Prop_ControllerType_String ("oculus_touch", "knuckles",
+    // "vive_controller", "holographic_controller") or OpenXR's interaction profile ("/interaction_profiles/valve/index_controller").
+    inline Kind KindOfRuntime(std::string_view a_name)
+    {
+        const auto l = Lower(a_name);
+        const auto has = [&](std::string_view w) { return l.find(w) != std::string::npos; };
+        if (has("knuckles") || has("index_controller")) return Kind::Index;
+        if (has("vive_controller")) return Kind::Vive;   // not "vive_cosmos_controller", which has letters
+        if (has("holographic") || has("microsoft/motion_controller")) return Kind::WindowsMR;
+        return Kind::Touch;
+    }
+    // [Prompts] sController's word; nullopt for "auto", empty, or a word it doesn't know: the runtime's then.
+    inline std::optional<Kind> KindOfSetting(std::string_view a_s)
+    {
+        for (std::size_t i = 0; i < kKindNames.size(); ++i)
+            if (SameWord(Trim(a_s), kKindNames[i])) return static_cast<Kind>(i);
+        return std::nullopt;
+    }
+
+    // The marks a kind has: the pad's glyphs where its buttons are the pad's (the triggers, Touch's letters, the stick clicks, the menu
+    // button), words where they aren't (the grips; the wands' menu button and pad). Vive's and Windows' A is no button: left alone.
+    inline Marks DefaultMarks(Kind a_k)
+    {
+        Marks m;
+        const auto g = [&](Control c, char ch) { m[static_cast<int>(c)].glyph = ch; };
+        const auto t = [&](Control c, const char* s) { m[static_cast<int>(c)].text = s; };
+        g(Control::RightTrigger, 'N');
+        g(Control::LeftTrigger, 'I');
+        t(Control::RightGrip, "R GRIP");
+        t(Control::LeftGrip, "L GRIP");
+        if (a_k == Kind::Touch || a_k == Kind::Index) {
+            g(Control::RightA, 'A');
+            g(Control::RightB, 'B');
+            g(Control::LeftA, a_k == Kind::Index ? 'A' : 'C');
+            g(Control::LeftB, a_k == Kind::Index ? 'B' : 'D');
+            g(Control::RightStickClick, 'M');
+            g(Control::LeftStickClick, 'H');
+            g(Control::RightMenu, 'O');
+            g(Control::LeftMenu, 'O');
+        } else {
+            t(Control::RightB, "R MENU");
+            t(Control::LeftB, "L MENU");
+            if (a_k == Kind::Vive) {
+                t(Control::RightStickClick, "R PAD");
+                t(Control::LeftStickClick, "L PAD");
+            } else {
+                g(Control::RightStickClick, 'M');
+                g(Control::LeftStickClick, 'H');
+            }
+        }
+        return m;
+    }
+
+    // A pad button's name, as [Prompts] sMarks gives it, to its glyph: A B X Y, LB RB, LT RT, LS RS (the stick clicks), Menu, View. 0 if
+    // it's none of them.
+    inline char GlyphOfName(std::string_view a_name)
+    {
+        static constexpr std::pair<std::string_view, char> kNames[]{ { "A", 'A' }, { "B", 'B' }, { "X", 'C' }, { "Y", 'D' }, { "LB", 'G' }, { "RB", 'L' },
+            { "LT", 'I' }, { "RT", 'N' }, { "LS", 'H' }, { "RS", 'M' }, { "Menu", 'O' }, { "Start", 'O' }, { "View", 'E' }, { "Back", 'E' } };
+        for (const auto& [n, c] : kNames)
+            if (SameWord(a_name, n)) return c;
+        return 0;
+    }
+
+    // [Prompts] sMarks over a kind's marks: "Control=what, ...". Control is one of kControlNames; what is a pad button's name (GlyphOfName)
+    // for its glyph, None to leave the hint as the game drew it, or any other word, shown as the game shows a key. An entry it can't
+    // read is left out, and counted in a_bad.
+    inline void ApplyMarks(Marks& a_marks, std::string_view a_text, int* a_bad = nullptr)
+    {
+        int bad = 0;
+        while (!a_text.empty()) {
+            const auto comma = a_text.find(',');
+            const auto entry = Trim(a_text.substr(0, comma));
+            a_text = comma == std::string_view::npos ? std::string_view{} : a_text.substr(comma + 1);
+            if (entry.empty()) continue;
+            const auto eq = entry.find('=');
+            if (eq == std::string_view::npos) { ++bad; continue; }
+            const auto name = Trim(entry.substr(0, eq));
+            const auto what = Trim(entry.substr(eq + 1));
+            int index = -1;
+            for (std::size_t i = 0; i < kControlNames.size(); ++i)
+                if (SameWord(name, kControlNames[i])) index = static_cast<int>(i);
+            if (index < 0 || what.empty() || what.find_first_of("<>&\"") != std::string_view::npos) { ++bad; continue; }
+            Mark m;
+            if (SameWord(what, "None")) {
+            } else if (const char g = GlyphOfName(what)) {
+                m.glyph = g;
+            } else {
+                m.text = std::string(what);
+            }
+            a_marks[index] = m;
+        }
+        if (a_bad) *a_bad = bad;
     }
 
     // The first VR control [Input] maps to this pad button.
@@ -124,22 +256,26 @@ namespace ngvr::prompts
         return s;
     }
 
-    // The same html with the controller font and this glyph, its size and colour kept.
-    inline std::string WithGlyph(std::string_view a_html, char a_glyph, std::string_view a_font)
+    // The same html with this font and these characters between its tags, its size and colour kept.
+    inline std::string WithContent(std::string_view a_html, std::string_view a_content, std::string_view a_font)
     {
         const auto lower = Lower(a_html);
         const auto face = lower.find("face=\"");
         const auto faceEnd = face == std::string::npos ? std::string::npos : a_html.find('"', face + 6);
         const auto open = face == std::string::npos ? std::string::npos : a_html.find('>', face);
         const auto close = open == std::string::npos ? std::string::npos : lower.find("</font>", open);
-        if (faceEnd == std::string::npos || close == std::string::npos) return std::string("<font face=\"") + std::string(a_font) + "\">" + a_glyph + "</font>";
+        if (faceEnd == std::string::npos || close == std::string::npos) return std::string("<font face=\"") + std::string(a_font) + "\">" + std::string(a_content) + "</font>";
         std::string out(a_html.substr(0, face + 6));
         out += a_font;
         out += a_html.substr(faceEnd, open + 1 - faceEnd);
-        out += a_glyph;
+        out += a_content;
         out += a_html.substr(close);
         return out;
     }
+    // The same html with the controller font and this glyph.
+    inline std::string WithGlyph(std::string_view a_html, char a_glyph, std::string_view a_font) { return WithContent(a_html, std::string_view(&a_glyph, 1), a_font); }
+    // What a word mark shows: the word as the game shows a key, "R GRIP)".
+    inline std::string KeyText(const Mark& a_m) { return a_m.text + ")"; }
 
     // A text field of words with glyphs among them, as the HUD's tutorial ("Hold (A) to exit Power Armor."): each run in the controller
     // font holding one character is given a_swap's glyph for it (a_swap returns 0, or the same, to keep it). The rest of the html, the
@@ -177,10 +313,12 @@ namespace ngvr::prompts
 
     // In power armor with [Input] bPowerArmorExitOffHand, the off hand's lower button is the game's Activate, pad A: a glyph of pad A is
     // that button's (a_offHand 0 the left, X; 1 the right, A). 0 for any other glyph.
-    inline char ArmorActivateGlyph(char a_glyph, int a_offHand)
+    // a_marks: the controllers' marks (null: Touch's glyphs); a word mark there leaves the glyph, which this text field can't change.
+    inline char ArmorActivateGlyph(char a_glyph, int a_offHand, const Marks* a_marks = nullptr)
     {
         if (PadOfGlyph(a_glyph) != "a") return 0;
-        return GlyphOfControl(a_offHand == 0 ? Control::LeftA : Control::RightA);
+        const Control c = a_offHand == 0 ? Control::LeftA : Control::RightA;
+        return a_marks ? (*a_marks)[static_cast<int>(c)].glyph : GlyphOfControl(c);
     }
 
     // The glyph a hint should show instead of what it shows, or 0 to leave it. A pad glyph goes through [Input] to the VR control that
@@ -198,28 +336,40 @@ namespace ngvr::prompts
     // null for none.
     // [Prompts] bFavouriteStickClick: the Pip-Boy's Favorite hint, the pad's RB, as the stick click that opens the quick menu (a_quickHand,
     // 0 left, 1 right), which favourites there with [Quick] bFavouriteWheel. 0 for any other hint, or with no such click.
-    inline char FavouriteGlyph(const Shown& a_shown, int a_quickHand)
+    inline Mark FavouriteMark(const Shown& a_shown, int a_quickHand, const Marks& a_marks)
     {
-        if (!a_shown.ok || !a_shown.glyph || a_shown.text.size() != 1 || PadOfGlyph(a_shown.text[0]) != "rb") return 0;
-        return a_quickHand == 1 ? 'M' : a_quickHand == 0 ? 'H' : 0;
+        if (!a_shown.ok || !a_shown.glyph || a_shown.text.size() != 1 || PadOfGlyph(a_shown.text[0]) != "rb") return {};
+        if (a_quickHand != 0 && a_quickHand != 1) return {};
+        return a_marks[static_cast<int>(a_quickHand == 1 ? Control::RightStickClick : Control::LeftStickClick)];
     }
+    inline char FavouriteGlyph(const Shown& a_shown, int a_quickHand) { return FavouriteMark(a_shown, a_quickHand, DefaultMarks(Kind::Touch)).glyph; }
 
-    inline char Wanted(const Shown& a_shown, const std::string (&a_map)[12], const std::string (&a_keys)[6], int a_laserHand = 1, const bool* a_moved = nullptr)
+    // The mark a hint should show instead of what it shows, or none to leave it. a_marks: the controllers' (DefaultMarks, sMarks).
+    inline Mark WantedMark(const Shown& a_shown, const std::string (&a_map)[12], const std::string (&a_keys)[6], const Marks& a_marks, int a_laserHand = 1,
+        const bool* a_moved = nullptr)
     {
-        if (!a_shown.ok || a_shown.text.empty()) return 0;
+        if (!a_shown.ok || a_shown.text.empty()) return {};
         Control c = Control::None;
         const auto moved = [&](Control a_c) { const int i = static_cast<int>(a_c); return a_moved && i >= 0 && i < 12 && a_moved[i] ? OtherHand(a_c) : a_c; };
         if (a_shown.glyph) {
-            if (a_shown.text.size() != 1) return 0;
+            if (a_shown.text.size() != 1) return {};
             c = moved(ControlOfPad(PadOfGlyph(a_shown.text[0]), a_map));
         } else {
             const int vk = KeyOfLabel(a_shown.text);
             c = ControlOfKey(vk, a_keys, a_laserHand);
             if (vk != kLeftMouse) c = moved(c);   // the laser's click is on its hand already
         }
-        const char g = GlyphOfControl(c);
-        // A glyph that draws the button already, as the Pip-Boy's wide trigger pills, stays.
-        if (g == 0 || (a_shown.glyph && PadOfGlyph(a_shown.text[0]) == PadOfGlyph(g))) return 0;
-        return g;
+        const int i = static_cast<int>(c);
+        if (i < 0 || i >= 12) return {};
+        const Mark& m = a_marks[i];
+        // A glyph that draws the button already, as the Pip-Boy's wide trigger pills, stays; so does a word shown already.
+        if (m.glyph && a_shown.glyph && PadOfGlyph(a_shown.text[0]) == PadOfGlyph(m.glyph)) return {};
+        if (!m.text.empty() && !a_shown.glyph && a_shown.text == KeyText(m)) return {};
+        return m;
+    }
+    // Touch's glyphs alone, the grips left: as before sController.
+    inline char Wanted(const Shown& a_shown, const std::string (&a_map)[12], const std::string (&a_keys)[6], int a_laserHand = 1, const bool* a_moved = nullptr)
+    {
+        return WantedMark(a_shown, a_map, a_keys, DefaultMarks(Kind::Touch), a_laserHand, a_moved).glyph;
     }
 }
