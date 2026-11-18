@@ -3470,6 +3470,7 @@ namespace ngvr
             if (g_inTaa) TraceTaaDraw(a_ctx, "before");
             if (g_uiBindTrace) TraceUiDraw(a_ctx, a_count);
             if (g_censusGBuffer) shaderswap::CountDraw(a_ctx);
+            if (shaderswap::Snooping()) shaderswap::SnoopDraw(a_ctx);
             g_drawIndexedOld(a_ctx, a_count, a_start, a_base);
             if (g_inTaa) TraceTaaDraw(a_ctx, "after");
         }
@@ -3480,6 +3481,7 @@ namespace ngvr
             if (g_inTaa) TraceTaaDraw(a_ctx, "before");
             if (g_uiBindTrace) TraceUiDraw(a_ctx, a_count);
             if (g_censusGBuffer) shaderswap::CountDraw(a_ctx);
+            if (shaderswap::Snooping()) shaderswap::SnoopDraw(a_ctx);
             g_drawOld(a_ctx, a_count, a_start);
             if (g_inTaa) TraceTaaDraw(a_ctx, "after");
         }
@@ -3493,6 +3495,7 @@ namespace ngvr
             if (g_passTrace) NotePass(a_ctx, false);
             if (g_uiBindTrace) TraceUiDraw(a_ctx, a_count);
             if (g_censusGBuffer) shaderswap::CountDraw(a_ctx);
+            if (shaderswap::Snooping()) shaderswap::SnoopDraw(a_ctx);
             g_drawIndexedInstancedOld(a_ctx, a_count, a_instances, a_start, a_base, a_startInstance);
         }
         void STDMETHODCALLTYPE HookedDrawInstanced(ID3D11DeviceContext* a_ctx, UINT a_count, UINT a_instances, UINT a_start, UINT a_startInstance)
@@ -3501,6 +3504,7 @@ namespace ngvr
             if (g_passTrace) NotePass(a_ctx, false);
             if (g_uiBindTrace) TraceUiDraw(a_ctx, a_count);
             if (g_censusGBuffer) shaderswap::CountDraw(a_ctx);
+            if (shaderswap::Snooping()) shaderswap::SnoopDraw(a_ctx);
             g_drawInstancedOld(a_ctx, a_count, a_instances, a_start, a_startInstance);
         }
         REL::THookVFT<void(RE::ImageSpaceEffectTemporalAA*, void*, void*)>* g_taaRenderHook = nullptr;
@@ -3763,12 +3767,14 @@ namespace ngvr
             constexpr bool gBuffer = kStages[N].site == kPrepassSite;   // the site's taken while tracing
             if constexpr (gBuffer) SetInGBuffer(true);
             if constexpr (gBuffer) g_censusGBuffer = GetSettings().shaderCensus && inEye && eye == 0;
+            if constexpr (gBuffer) { if (inEye) shaderswap::GBufferStage(g_context, eye, true); }
             constexpr int foveateKind = FoveateKind(kStages[N].site);
             if constexpr (foveateKind != 0) FoveateEnter(foveateKind);
             const auto result = (*g_stageHooks[N])(a_1, a_2, a_3, a_4);
             if constexpr (foveateKind != 0) foveate::Leave();
             if constexpr (gBuffer) SetInGBuffer(false);
             if constexpr (gBuffer) g_censusGBuffer = false;
+            if constexpr (gBuffer) { if (inEye) shaderswap::GBufferStage(g_context, eye, false); }
             if constexpr (kStages[N].site == kFirstPersonGroupEndSite) AfterFirstPersonGroup();   // the site's taken while tracing
             threadtrace::EnterStage(outerStage);
             g_passStage = outerPass;

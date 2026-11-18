@@ -139,6 +139,7 @@ namespace ngvr
         bool        traceStages = false;   // [Debug] main thread time and draw calls for each stage of each eye's world render, in the log
         bool        shaderCensus = false;  // [Debug] bShaderCensus: with bTraceStages, the vertex shaders the left eye's G-buffer draws most
         std::string shaderReplace;         // [Debug] sShaderReplace: checksum=file pairs, vertex shaders of the game's made from other bytecode
+        bool        logFrameConstants = false;   // [Debug] bLogFrameConstants: with bTraceStages, one frame's per-frame and per-object constants, the eyes compared
         bool        traceMotion = false;   // [Debug] the game's motion vectors beside what the camera matrices predict, in the log, with DLSS on
         bool        traceTaa = false;      // [Debug] what the game's TAA pass has bound when it draws: the inputs DLSS needs
         bool        noTaaAlways = false;   // [Debug] TAA off in flat frames too, to compare one eye with stereo fairly

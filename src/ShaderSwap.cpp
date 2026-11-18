@@ -7,6 +7,7 @@
 
 #include <windows.h>
 #include <d3d11.h>
+#include <d3d11_1.h>
 #undef ERROR
 
 #include <cstdio>
@@ -14,6 +15,7 @@
 #include <fstream>
 #include <iterator>
 #include <mutex>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -84,6 +86,124 @@ namespace ngvr::shaderswap
             return result;
         }
 
+        // [Debug] bLogFrameConstants.
+        constexpr UINT kObjectBytes = 112;   // the per-object block's first seven rows: the world transform and the previous one
+        constexpr UINT kObjectMax = 4096;
+        struct EyeSnoop
+        {
+            std::vector<float> frame;              // buffer 12 at the G-buffer's first draw
+            ID3D11Buffer* frameBuffer = nullptr;   // which buffer that was, and where in it
+            UINT frameOffset = 0;
+            ID3D11Buffer* pixelFrameBuffer = nullptr;
+            ID3D11Buffer* objects = nullptr;       // staging, kObjectMax blocks
+            std::vector<UINT> objectBytes;
+            std::vector<ID3D11VertexShader*> objectShader;
+        };
+        EyeSnoop g_snoop[2];
+        int g_snoopState = 0;   // 0 counting frames, 1 the left eye's G-buffer, 2 between, 3 the right eye's, 4 done
+        int g_snoopFrames = 0;
+        int g_snoopEye = -1;    // the eye being read, while its G-buffer draws
+        bool g_snoopFrameNext = false;   // buffer 12 read at the eye's first G-buffer draw, when it's surely this eye's
+
+        // A constant buffer bound at a stage's slot, with its offset and size when bound by range (ID3D11DeviceContext1).
+        void BoundBuffer(ID3D11DeviceContext* a_ctx, bool a_pixel, UINT a_slot, ID3D11Buffer*& a_buffer, UINT& a_offset, UINT& a_bytes)
+        {
+            a_buffer = nullptr; a_offset = 0; a_bytes = 0;
+            ID3D11DeviceContext1* ctx1 = nullptr;
+            UINT first = 0, count = 0;
+            if (SUCCEEDED(a_ctx->QueryInterface(__uuidof(ID3D11DeviceContext1), reinterpret_cast<void**>(&ctx1))) && ctx1) {
+                if (a_pixel) ctx1->PSGetConstantBuffers1(a_slot, 1, &a_buffer, &first, &count);
+                else ctx1->VSGetConstantBuffers1(a_slot, 1, &a_buffer, &first, &count);
+                ctx1->Release();
+            } else if (a_pixel) {
+                a_ctx->PSGetConstantBuffers(a_slot, 1, &a_buffer);
+            } else {
+                a_ctx->VSGetConstantBuffers(a_slot, 1, &a_buffer);
+            }
+            if (!a_buffer) return;
+            D3D11_BUFFER_DESC desc{};
+            a_buffer->GetDesc(&desc);
+            a_offset = count ? first * 16 : 0;
+            a_bytes = count ? std::min(count * 16, desc.ByteWidth - a_offset) : desc.ByteWidth;
+        }
+
+        ID3D11Buffer* MakeStaging(ID3D11Device* a_device, UINT a_bytes)
+        {
+            D3D11_BUFFER_DESC desc{};
+            desc.ByteWidth = a_bytes;
+            desc.Usage = D3D11_USAGE_STAGING;
+            desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+            ID3D11Buffer* out = nullptr;
+            a_device->CreateBuffer(&desc, nullptr, &out);
+            return out;
+        }
+
+        void ReadFrameConstants(ID3D11DeviceContext* a_ctx, EyeSnoop& a_eye)
+        {
+            ID3D11Buffer* buffer = nullptr;
+            UINT offset = 0, bytes = 0;
+            BoundBuffer(a_ctx, false, 12, buffer, offset, bytes);
+            UINT pixelOffset = 0, pixelBytes = 0;
+            BoundBuffer(a_ctx, true, 12, a_eye.pixelFrameBuffer, pixelOffset, pixelBytes);
+            if (a_eye.pixelFrameBuffer) a_eye.pixelFrameBuffer->Release();   // kept only to compare the pointer
+            if (!buffer || !bytes) { if (buffer) buffer->Release(); REX::WARN("frame constants: no vertex buffer 12 bound at the G-buffer's first draw"); return; }
+            a_eye.frameBuffer = buffer;
+            a_eye.frameOffset = offset;
+            buffer->Release();
+            ID3D11Device* device = nullptr;
+            a_ctx->GetDevice(&device);
+            ID3D11Buffer* staging = device ? MakeStaging(device, bytes) : nullptr;
+            if (device) device->Release();
+            if (!staging) return;
+            const D3D11_BOX box{ offset, 0, 0, offset + bytes, 1, 1 };
+            a_ctx->CopySubresourceRegion(staging, 0, 0, 0, 0, buffer, 0, &box);
+            D3D11_MAPPED_SUBRESOURCE m{};
+            if (SUCCEEDED(a_ctx->Map(staging, 0, D3D11_MAP_READ, 0, &m))) {
+                const auto* f = static_cast<const float*>(m.pData);
+                a_eye.frame.assign(f, f + bytes / 4);
+                a_ctx->Unmap(staging, 0);
+            }
+            staging->Release();
+        }
+
+        void CompareEyes(ID3D11DeviceContext* a_ctx)
+        {
+            const auto& l = g_snoop[0].frame;
+            const auto& r = g_snoop[1].frame;
+            REX::INFO("frame constants: buffer 12 is {} floats left, {} right; the same buffer in both eyes {}, at offsets {} and {}; the pixel stage's buffer 12 is the vertex stage's: left {}, right {}",
+                l.size(), r.size(), g_snoop[0].frameBuffer == g_snoop[1].frameBuffer ? "yes" : "no", g_snoop[0].frameOffset, g_snoop[1].frameOffset,
+                g_snoop[0].pixelFrameBuffer == g_snoop[0].frameBuffer ? "yes" : "no", g_snoop[1].pixelFrameBuffer == g_snoop[1].frameBuffer ? "yes" : "no");
+            for (std::size_t row = 0; row * 4 < std::min(l.size(), r.size()); ++row) {
+                float diff = 0;
+                for (int c = 0; c < 4; ++c) diff = std::max(diff, std::abs(l[row * 4 + c] - r[row * 4 + c]));
+                REX::INFO("frame constants: row {:2}: left ({:.6g}, {:.6g}, {:.6g}, {:.6g}) right ({:.6g}, {:.6g}, {:.6g}, {:.6g}){}", row, l[row * 4], l[row * 4 + 1], l[row * 4 + 2],
+                    l[row * 4 + 3], r[row * 4], r[row * 4 + 1], r[row * 4 + 2], r[row * 4 + 3], diff == 0 ? " same" : std::format(" differs by up to {:.6g}", diff));
+            }
+            // The per-object blocks: how many of the right eye's the left eye drew too, whole and by the world rows alone.
+            std::vector<std::vector<std::uint8_t>> blocks[2];
+            for (int e = 0; e < 2; ++e) {
+                auto& s = g_snoop[e];
+                if (!s.objects) continue;
+                D3D11_MAPPED_SUBRESOURCE m{};
+                if (FAILED(a_ctx->Map(s.objects, 0, D3D11_MAP_READ, 0, &m))) continue;
+                const auto* base = static_cast<const std::uint8_t*>(m.pData);
+                for (std::size_t i = 0; i < s.objectBytes.size(); ++i)
+                    blocks[e].emplace_back(base + i * kObjectBytes, base + i * kObjectBytes + s.objectBytes[i]);
+                a_ctx->Unmap(s.objects, 0);
+            }
+            std::set<std::vector<std::uint8_t>> whole, world;
+            for (const auto& b : blocks[0]) { whole.insert(b); world.insert(std::vector<std::uint8_t>(b.begin(), b.begin() + std::min<std::size_t>(48, b.size()))); }
+            std::size_t sameWhole = 0, sameWorld = 0, sized = 0;
+            for (const auto& b : blocks[1]) {
+                if (b.size() >= 48) ++sized;
+                sameWhole += whole.count(b);
+                sameWorld += world.count(std::vector<std::uint8_t>(b.begin(), b.begin() + std::min<std::size_t>(48, b.size())));
+            }
+            REX::INFO("frame constants: G-buffer draws with a buffer 2: left {}, right {}; of the right eye's, the left eye had {} the same in their first {} bytes, {} the same in their world rows (48 bytes)",
+                blocks[0].size(), blocks[1].size(), sameWhole, kObjectBytes, sameWorld);
+            for (int e = 0; e < 2; ++e) if (g_snoop[e].objects) { g_snoop[e].objects->Release(); g_snoop[e].objects = nullptr; }
+        }
+
         // "checksum=path,checksum=path": the path from the game's folder.
         void ReadReplacements()
         {
@@ -125,6 +245,46 @@ namespace ngvr::shaderswap
         std::scoped_lock lock(g_lock);
         ++g_draws[vs];
         if (vs) vs->Release();
+    }
+
+    bool Snooping() { return g_snoopEye >= 0; }
+
+    void GBufferStage(ID3D11DeviceContext* a_ctx, int a_eye, bool a_begin)
+    {
+        if (!GetSettings().logFrameConstants || !a_ctx || g_snoopState == 4) return;
+        if (a_begin) {
+            if (a_eye == 0 && g_snoopState == 0 && ++g_snoopFrames == 300) g_snoopState = 1;
+            const bool mine = (a_eye == 0 && g_snoopState == 1) || (a_eye == 1 && g_snoopState == 2);
+            if (!mine) return;
+            if (a_eye == 1) g_snoopState = 3;
+            auto& s = g_snoop[a_eye];
+            g_snoopFrameNext = true;
+            ID3D11Device* device = nullptr;
+            a_ctx->GetDevice(&device);
+            if (device) { s.objects = MakeStaging(device, kObjectBytes * kObjectMax); device->Release(); }
+            g_snoopEye = a_eye;
+        } else if (g_snoopEye == a_eye) {
+            g_snoopEye = -1;
+            if (a_eye == 0) g_snoopState = 2;
+            else { CompareEyes(a_ctx); g_snoopState = 4; }
+        }
+    }
+
+    void SnoopDraw(ID3D11DeviceContext* a_ctx)
+    {
+        if (g_snoopEye < 0) return;
+        auto& s = g_snoop[g_snoopEye];
+        if (g_snoopFrameNext) { g_snoopFrameNext = false; ReadFrameConstants(a_ctx, s); }
+        if (!s.objects || s.objectBytes.size() >= kObjectMax) return;
+        ID3D11Buffer* buffer = nullptr;
+        UINT offset = 0, bytes = 0;
+        BoundBuffer(a_ctx, false, 2, buffer, offset, bytes);
+        if (!buffer) return;
+        bytes = std::min(bytes, kObjectBytes);
+        const D3D11_BOX box{ offset, 0, 0, offset + bytes, 1, 1 };
+        a_ctx->CopySubresourceRegion(s.objects, 0, static_cast<UINT>(s.objectBytes.size()) * kObjectBytes, 0, 0, buffer, 0, &box);
+        buffer->Release();
+        s.objectBytes.push_back(bytes);
     }
 
     void LogCensus(int a_frames)

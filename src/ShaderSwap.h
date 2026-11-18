@@ -14,4 +14,11 @@ namespace ngvr::shaderswap
     void HookDevice(ID3D11Device* a_device);      // the device's CreateVertexShader, as the game makes the device
     void CountDraw(ID3D11DeviceContext* a_ctx);   // a draw in the left eye's G-buffer
     void LogCensus(int a_frames);                 // with the stage trace's lines, every 600 frames
+
+    // [Debug] bLogFrameConstants: on one frame, the 300th with the stage trace, read back each eye's per-frame constants (the
+    // vertex stage's buffer 12) at its first G-buffer draw, and the per-object constants (buffer 2) of every G-buffer draw, and log
+    // how they differ between the eyes: which camera rows differ, and how many of the right eye's object blocks the left eye has.
+    void GBufferStage(ID3D11DeviceContext* a_ctx, int a_eye, bool a_begin);
+    bool Snooping();
+    void SnoopDraw(ID3D11DeviceContext* a_ctx);
 }
