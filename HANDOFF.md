@@ -2841,6 +2841,39 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
 | `qmf1`, `qmf1b` | 1 | none | the prefs written, the swap chain released | measured |
 | `qmf0`, `qmf0b` | 0 | one each, GetMusicType at 0x1404CB273 | log ends at the quit | measured |
 
+- The rest of the game's own exit (2026-11-18 evening, `bQuickExit=0`, both quit fixes on unless said; `batch-650` to `655`). Time
+  is from `qqq` to the process gone, polled every 0.25 s; the harness kills a game still up 60 s after the quit.
+
+| Where | Runs | Result | |
+|---|---|---|---|
+| Sanctuary outside, after a console save and load (`qx1d`, two "game loaded" lines), after quitting to the main menu, Vault 81, Vault 81 then coc outside, Dugout Inn, Third Rail | `qx1a`, `qx1c` to `qx1f`, `qv1d`, `qv1e`, `qd1c` | clean, 1.6 to 2.0 s | measured |
+| Sanctuary, Boston Common, `bFixQuitMusicCrash=0` | `qx0a`, `qx0b` | GetMusicType crash | measured |
+| Boston Common, music fix only | `qx1b`, `qv0a` | a second crash: `VATS::GetUpdateMult` (0x140E5BB41), below | measured |
+| Boston Common, `bFixQuitVatsCrash=1` | `qv1a`, `qv1b`, `qd1d` | clean, 1.9 to 2.0 s | measured |
+| Diamond City outside, build bd9a3188 | `qv1c`, `qv0c`, `qh1` to `qh3` | hung in a "Wine C++ Runtime Library" box, killed | measured |
+| Diamond City outside, a70a4f4 | `qd1a`, `qd1b` | clean, 2.0 and 1.9 s | measured |
+
+- `[Game] bFixQuitVatsCrash` (6034807, on in the repo): `Main::Shutdown` deletes VATS (its singleton 0x1430f9fd0 goes null) before
+  the cells unload. Unloading a chair (TrinityTowerExt, beside Boston Common) frees its markers, the NPC in it stops interacting,
+  its animation updates at once, and `Actor::UpdateActor3DPosition` (0x140cabe47) passes the null singleton to
+  `VATS::GetUpdateMult` (0x140e5bb10, ID 2237204). Its first six bytes move into a cave that returns 1.0, the function's own
+  answer outside VATS at normal time, when `this` is null. Checked against 19 bytes before writing.
+- The Diamond City hang was NGVR's (a70a4f4). Winedbg can't attach to a process already exiting, so: gdb on the Linux process,
+  the main thread's Windows stack read from the syscall frame's saved rsp (0x10d4b8), and its words matched to modules, counting
+  the anonymous ranges after each PE header as that module's (Wine maps `Fallout4.exe`'s and plugins' code anonymously). The live
+  chain: the CRT's exit, `ExitProcess`, the loader's detach, NGVR.dll's static destructors, a loop releasing 16-byte entries
+  (NGVR.dll+104405: `Grab.cpp`'s `LooseAbout` static list of `NiPointer<TESObjectREFR>`), the game's reference deletion, then the
+  runtime's message box (`user32` from `ucrtbase`). The list held what was in reach at the last scan; Diamond City's spot has
+  loose things in reach, the other spots none. The box's own text wasn't captured (no run since showed it). Other statics hold
+  `NiPointer<NiAVObject>` (Hands.cpp, Reload.cpp, Throw.cpp, Scope.cpp, Stereo.cpp `s_fpParts`); none showed a fault at the
+  quit, but they are let go at the same late point.
+- SteamVR's -203 is its own, reported to Valve (SteamVR-for-Linux issue 1006, open): the compositor's transfer ring overflows by
+  2315040 bytes. Others there trace it to the dashboard floor's reflection mesh and stop it with `"enableLTCReflections": false` in
+  `"dashboard"` of steamvr.vrsettings (reported, not shown here). Of the user's six since 16 November, five came with no game
+  sending frames (after a quit, before a start) and one (16 November 22:53) with the game connected but tabbed out, not sending.
+  It never came while a game was sending frames. Without the Quest the compositor doesn't render (one overlay line in 15 minutes
+  of dashboard toggling), so it couldn't be reproduced here. The user's steamvr.vrsettings has the key since 2026-11-18 22:55.
+
 - Every melee run logs "what's held is in a box" about a thousand times (`swh2` 1047, and `mpb6`, `sgw1` before this work): not
   looked into.
 - In the next play log: every melee equip should be followed by "what's in the hand is a line" with a hold under 50 units; count
