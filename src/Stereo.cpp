@@ -3852,6 +3852,7 @@ namespace ngvr
         std::uint64_t g_uiBindDraws = 0;
         void STDMETHODCALLTYPE HookedOmSet(ID3D11DeviceContext* a_ctx, UINT a_count, ID3D11RenderTargetView* const* a_rtvs, ID3D11DepthStencilView* a_dsv)
         {
+            shaderswap::NoteTargets(a_count, a_rtvs, a_dsv);
             if (g_uiBindTrace) {
                 auto* rd = RE::BSGraphics::GetRendererData();
                 std::string line;

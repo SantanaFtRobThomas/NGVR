@@ -7,6 +7,8 @@
 
 struct ID3D11Device;
 struct ID3D11DeviceContext;
+struct ID3D11RenderTargetView;
+struct ID3D11DepthStencilView;
 
 namespace ngvr::shaderswap
 {
@@ -61,5 +63,6 @@ namespace ngvr::shaderswap
     // the vertex stage's buffer 12 set to the right eye's made block and the viewport set, then both put back, for the main thread's
     // cost of a lean replay (bTraceStages' prepass time). 2 = the sets without the draw.
     bool ReplayWanted();
+    void NoteTargets(unsigned a_count, ID3D11RenderTargetView* const* a_rtvs, ID3D11DepthStencilView* a_dsv);   // the game's OMSetRenderTargets
     void Replay(ID3D11DeviceContext* a_ctx, const DrawArgs& a_args, const Originals& a_originals);
 }

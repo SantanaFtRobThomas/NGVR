@@ -3079,8 +3079,9 @@ to 1329 draws go to the six targets and depth with one viewport, no scissor or o
 the moved viewport's last bits, stencil too; the control (6) fails; the 19 pixel shaders read only buffer 12's row 30 x and the
 motion rows. `[Debug] iSinglePassCopy` (batch 726, `SinglePassCopy.cpp`): the left eye's G-buffer copied into a double-width half,
 cleared and copied back is the same to the bit, depth and stencil included (bits 0x81 only); the control (2, not back) isn't; about
-0.4 ms of GPU each way at the user's eye, so side by side would cost about 0.8 ms a frame. Next: the right eye's replays into a set of
-its own with the targets switched twice a draw (no copies if its later stages read that set), timed.
+0.4 ms of GPU each way at the user's eye, so side by side would cost about 0.8 ms a frame. `iSinglePassReplay=3` (batch 727): the
+replays into a right-eye set of its own with the targets switched at each draw cost the left eye's world 26.8 ms of GPU against 2.5
+(each switch ends a DXVK render pass) and doubled its prepass's main thread: out.
 
 ### Developers' settings: NGVR-dev.ini (`src/ConfigDev.h`, `tools/devini.py`, `[Menu] bShowDevSettings`)
 

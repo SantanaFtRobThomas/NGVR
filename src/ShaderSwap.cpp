@@ -328,6 +328,14 @@ namespace ngvr::shaderswap
         bool g_replayViewport = false;
         D3D11_VIEWPORT g_replayVp{};
         std::uint64_t g_replayDraws = 0, g_replayFrames = 0;
+        // Mode 3: the game's bound targets as it last set them in the left eye's G-buffer (not owned: the game keeps them), and the
+        // right eye's set they map to
+        ID3D11RenderTargetView* g_gameRtv[8]{};
+        UINT g_gameRtvCount = 0;
+        ID3D11DepthStencilView* g_gameDsv = nullptr;
+        bool g_gameTargetsChanged = true, g_replayMapped = false, g_replayCleared = false;
+        ID3D11RenderTargetView* g_replayRtv[8]{};
+        std::uint64_t g_replaySkipped = 0, g_replayChecked = 0, g_replayCheckMiss = 0;
         bool ReplayAll() { return GetSettings().singlePassTest == 5 || GetSettings().singlePassTest == 6; }   // every draw replayed, no doubled shader
         bool SinglePassOn() { return GetSettings().singlePassTest > 0 && GetSettings().rightCameraBlock > 0 && (!g_spSum.empty() || ReplayAll()); }
 
@@ -426,6 +434,18 @@ namespace ngvr::shaderswap
             if (!g_cb12 || g_cb12Now.empty()) return;
             if (a_eye == 0) {
                 g_replayViewport = false;
+                if (GetSettings().singlePassReplay == 3) {
+                    // what's bound as the stage starts; the hook on the game's sets follows it from here
+                    ID3D11RenderTargetView* rtv[8]{};
+                    ID3D11DepthStencilView* dsv = nullptr;
+                    a_ctx->OMGetRenderTargets(8, rtv, &dsv);
+                    g_gameRtvCount = 0;
+                    for (UINT i = 0; i < 8; ++i) { g_gameRtv[i] = rtv[i]; if (rtv[i]) { g_gameRtvCount = i + 1; rtv[i]->Release(); } }
+                    g_gameDsv = dsv;
+                    if (dsv) dsv->Release();
+                    g_gameTargetsChanged = true;
+                    g_replayCleared = false;
+                }
                 if ((SinglePassOn() || GetSettings().singlePassReplay > 0) && !g_rightCb) {
                     ID3D11Device* device = nullptr;
                     a_ctx->GetDevice(&device);
@@ -978,9 +998,11 @@ namespace ngvr::shaderswap
             s_told = true;
         }
         if (GetSettings().singlePassReplay > 0 && !a_begin && a_eye == 1 && ++g_replayFrames % 600 == 0) {
-            REX::INFO("single pass: replay {}: {:.1f} of the left eye's G-buffer draws a frame {} with the right eye's block, over 600 frames{}", GetSettings().singlePassReplay,
-                g_replayDraws / 600.0, GetSettings().singlePassReplay == 1 ? "drawn again" : "given the binds alone", g_rightCb ? "" : " (no right block buffer)");
-            g_replayDraws = 0;
+            const int mode = GetSettings().singlePassReplay;
+            REX::INFO("single pass: replay {}: {:.1f} of the left eye's G-buffer draws a frame {} with the right eye's block, over 600 frames{}{}", mode,
+                g_replayDraws / 600.0, mode == 1 ? "drawn again" : mode == 3 ? "drawn again into the right eye's own set" : "given the binds alone", g_rightCb ? "" : " (no right block buffer)",
+                mode == 3 ? std::format("; not replayed {:.1f} a frame; the followed binding was what's bound at {} of {} checks", g_replaySkipped / 600.0, g_replayChecked - g_replayCheckMiss, g_replayChecked) : "");
+            g_replayDraws = g_replaySkipped = 0;
         }
         if (!GetSettings().logFrameConstants) return;
         if (a_begin) {
@@ -1270,8 +1292,81 @@ namespace ngvr::shaderswap
 
     bool ReplayWanted() { return g_gbufferEye == 0 && g_rightCb && g_cb12 && GetSettings().singlePassReplay > 0; }
 
+    void NoteTargets(unsigned a_count, ID3D11RenderTargetView* const* a_rtvs, ID3D11DepthStencilView* a_dsv)
+    {
+        if (g_gbufferEye != 0 || GetSettings().singlePassReplay != 3) return;
+        g_gameRtvCount = 0;
+        for (UINT i = 0; i < 8; ++i) {
+            g_gameRtv[i] = i < a_count && a_rtvs ? a_rtvs[i] : nullptr;
+            if (g_gameRtv[i]) g_gameRtvCount = i + 1;
+        }
+        g_gameDsv = a_dsv;
+        g_gameTargetsChanged = true;
+    }
+
+    namespace
+    {
+        // Mode 3: the game's draw again into the right eye's own set (the side's right-eye references, the eye's size), switched to and back.
+        void ReplayOwnSet(ID3D11DeviceContext* a_ctx, const DrawArgs& a_args, const Originals& a_originals)
+        {
+            using OmSetFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, ID3D11RenderTargetView* const*, ID3D11DepthStencilView*);
+            if (!g_side.made && !g_side.failed && g_gameRtvCount >= 6 && g_gameDsv) {
+                bool full = true;
+                for (UINT i = 0; i < g_gameRtvCount; ++i) full = full && g_gameRtv[i];
+                if (full) MakeTargets(a_ctx, g_gameRtv, g_gameRtvCount, g_gameDsv);
+            }
+            if (!g_side.made || !a_originals.omSet) { ++g_replaySkipped; return; }
+            if (g_gameTargetsChanged) {
+                g_gameTargetsChanged = false;
+                g_replayMapped = g_gameDsv != nullptr;
+                for (UINT i = 0; i < 8; ++i) {
+                    g_replayRtv[i] = nullptr;
+                    if (!g_gameRtv[i]) continue;
+                    ID3D11Texture2D* tex = TextureOf(g_gameRtv[i]);
+                    if (tex) tex->Release();
+                    int j = -1;
+                    for (UINT k = 0; k < g_side.count; ++k) if (g_side.game[k] == tex) j = static_cast<int>(k);
+                    if (j < 0) { g_replayMapped = false; break; }
+                    g_replayRtv[i] = g_side.sets[2].rtv[j];
+                }
+                if (g_replayMapped) {
+                    ID3D11Texture2D* tex = TextureOf(g_gameDsv);
+                    if (tex) tex->Release();
+                    g_replayMapped = tex == g_side.gameDepth;
+                }
+            }
+            if (!g_replayMapped) { ++g_replaySkipped; return; }
+            // every 600 frames, whether the followed binding is what's bound
+            if (g_replayFrames % 600 == 299) {
+                ID3D11RenderTargetView* rtv[8]{};
+                ID3D11DepthStencilView* dsv = nullptr;
+                a_ctx->OMGetRenderTargets(8, rtv, &dsv);
+                bool same = dsv == g_gameDsv;
+                for (UINT i = 0; i < 8; ++i) { same = same && rtv[i] == g_gameRtv[i]; if (rtv[i]) rtv[i]->Release(); }
+                if (dsv) dsv->Release();
+                ++g_replayChecked;
+                g_replayCheckMiss += !same;
+            }
+            auto& set = g_side.sets[2];
+            if (!g_replayCleared) {
+                g_replayCleared = true;
+                a_ctx->ClearDepthStencilView(set.dsv, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
+            }
+            auto omSet = reinterpret_cast<OmSetFn>(a_originals.omSet);
+            ID3D11Buffer* right = g_rightCb;
+            ID3D11Buffer* game = static_cast<ID3D11Buffer*>(g_cb12);
+            omSet(a_ctx, g_gameRtvCount, g_replayRtv, set.dsv);
+            a_ctx->VSSetConstantBuffers(12, 1, &right);
+            DrawAgain(a_ctx, a_args, a_originals);
+            a_ctx->VSSetConstantBuffers(12, 1, &game);
+            omSet(a_ctx, g_gameRtvCount, g_gameRtv, g_gameDsv);
+            ++g_replayDraws;
+        }
+    }
+
     void Replay(ID3D11DeviceContext* a_ctx, const DrawArgs& a_args, const Originals& a_originals)
     {
+        if (GetSettings().singlePassReplay == 3) { ReplayOwnSet(a_ctx, a_args, a_originals); return; }
         if (!g_replayViewport) {
             UINT n = 1;
             a_ctx->RSGetViewports(&n, &g_replayVp);

@@ -40,6 +40,7 @@ of the game's world shader families, written to match 1.11.240's own.
 | The left eye's G-buffer draws replayed for the right at the API (`[Debug] iSinglePassReplay`), timed | 0.07 to 0.10 ms of main thread for 1324 draws, against 0.78 to 0.81 for the game's own right-eye submit | measured |
 | Every G-buffer draw replayed for the right eye with its made block (`iSinglePassTest=5`), against its own | within rounding but for the moved viewport's last bits; the control fails | measured |
 | The copies: the game's G-buffer out to a double-width half and back, depth and stencil by draws (`[Debug] iSinglePassCopy`) | the same to the bit; about 0.4 ms of GPU each way at the user's eye | measured |
+| The replay into the right eye's own set, targets switched at each draw (`iSinglePassReplay=3`) | GPU 26.8 ms for the left eye's world against 2.5: out | measured |
 | The replay live, the right eye's stage skipped | not started | |
 | One cull, the other shaders, image passes | not started | |
 
@@ -306,8 +307,15 @@ read back before and after. All measured:
 
 So one half copied into the game's targets costs about 0.4 ms of GPU at the user's eye, and the side-by-side layout needs one for each
 eye: about 0.8 ms a frame, on a GPU the user's frame is bound by. That rules the layout out for the user, and makes it a trade for a
-main-thread-bound player (inferred). The next thing measured is the other layout: the right eye's replays into a set of its own, the
-render targets switched twice a draw, which the right eye's later stages could then read in place of the game's with no copy.
+main-thread-bound player (inferred).
+
+The other layout, the right eye's replays into a set of its own the eye's size with the render targets switched to it and back at
+each draw (`iSinglePassReplay=3`, batch 727, the user's eye; its later stages could have read that set with no copy). The followed
+binding was what's bound at every check (2652 of 2652), and every draw was replayed. But under DXVK each switch ends a render pass:
+the left eye's world took 26.8 ms of GPU against 2.49 off and 3.05 with the replay into the same targets (`spr3`, `spr3b` against
+`spr0c`, `spr0d`, `spr1c`), and the left eye's prepass 1.62 to 1.67 ms of main thread against 0.81. So per-draw switching is out
+(measured), and drawing both eyes in one pass means one set of targets holding both: side by side, or a texture array with a vertex
+stage that picks the slice, which only rebuilt shaders can do.
 
 What the side-by-side version would need (not built). The game's G-buffer targets are shared by the eyes and not cleared between them, so the
 right eye's can't be drawn into them during the left eye's pass. Replays into NGVR's own per-eye targets would switch render
