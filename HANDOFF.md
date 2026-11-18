@@ -2899,6 +2899,13 @@ world (pbk6). `[Sight] bWorldEndDepthOnlyInArmor` (default 1) now copies it only
 The harness has no SteamVR compositor or ALVR encoder on the GPU; with them, 11.75 against 10.8 is the difference between
 missing the 13.9 ms slot and fitting it (inferred: their share isn't measured).
 
+**The user's settings of 2026-11-18 19:15** (AO off: all six AO keys 0; `iDirShadowSplits=2` in `Fallout4Prefs.ini`; DLSS preset back
+to Default, K, after the user found F "absolutely terrible"; foveated shading on) at the same spot: GPU 9.67 ms, harness frame 10.0
+(`nfa1b`, `nfa1c`), against 11.88 and 12.25 with the INI of `nbu`. The user's 19:11 headset session didn't reach Sanctuary, so whether
+that fits the 13.9 ms slot in the lens is still to see. The compositor asserted (SteamVR's -203) at 19:08:57, 72 s after the user's
+game had quit cleanly, and at 19:17:28 during harness run `nfa1`: both times after a headset session through NGVR's DXVK, though
+quits through Proton's (18:36, six `batch-639` runs) had none. Too few to tell; watch for it.
+
 ### Developers' settings: NGVR-dev.ini (`src/ConfigDev.h`, `tools/devini.py`, `[Menu] bShowDevSettings`)
 
 The user asked for the INI to lose what no player would set, kept in code for tests and dropped at release. 181 of NGVR.ini's 1116
@@ -5562,6 +5569,22 @@ Not done: pipeline libraries. With them off DXVK compiles each new pipeline when
 area; the runs here measured steady state. Carrying the combiner into the pre-rasterisation and fragment-shader libraries and the fast
 link would lift that. Not tested: the headset (SteamVR's texture sharing through this DXVK), and how the 2x2 outer view looks in the
 lens. The user's INI has `bFoveatedShading=0`; the DLLs aren't installed.
+
+**On in the user's game since 2026-11-18 (their request).** `d3d11.dll`, `dxgi.dll` (built from `tools/dxvk/ngvr-vrs.patch`) and a
+`dxvk.conf` turning pipeline libraries off stay beside `Fallout4.exe`; the user INI has `bFoveatedShading=1`. Deleting the three files
+goes back to Proton's DXVK. Headset sessions at 19:01 and 19:11 ran through it. The user saw no difference in the lens, which is the
+aim. Proof through that same install (`batch-641`, `batch-642`, the user's Sanctuary spot and INI, harness eye 2144x2337):
+
+| Check | On | Off | |
+|---|---|---|---|
+| DXVK log | `dxvk.conf` read, "shading-rate image attached to a 2144x2337 pass" | `dxvk.conf` read, no image | measured |
+| Neighbouring pixels equal, outer view, at even x against odd x (`nfa1`, `nfa0`, both eyes) | 54/20%, 51/21% | 18/18%, 18/18% | measured |
+| The same within 0.4 of the axis | 6.9/6.8%, 7.1/7.0% | 6.8/6.7%, 7.1/7.0% | measured |
+| GPU ms a frame (`nfa1b`, `nfa1c` against `nfa0b`, `nfa0c`) | 9.68, 9.66 | 10.45, 10.44 | measured |
+| Harness frame ms | 10.03, 10.01 | 10.79, 10.80 | measured |
+
+So it saves 0.78 ms of GPU a frame there: 0.40 in the left world, 0.28 in the right, the rest in the image stages. Equal pairs at even x
+only, outside the full-rate ring, is 2x2 shading; the ring is untouched.
 
 **DLSS Quality at the user's real eye (batch-484).** Sanctuary, GPU-bound: DLAA K 12.75 to 12.97 ms a frame (GPU 12.37, dlq0, dlq4),
 DLAA F 11.16 to 11.39 (10.76, dlq3), Quality K 9.36 to 9.60 (9.02, dlq1), Quality F 7.52 to 7.60 (7.16, dlq2). Quality renders
