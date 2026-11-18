@@ -2934,11 +2934,15 @@ to `Data\F4SE\Plugins\NGVRShaders` in the game folder and the work in `shots/wor
 `cfc1` (`[Debug] bLogFrameConstants`) read back both eyes' constants for one frame: 1275 of the right eye's 1280 per-object
 blocks are byte for byte ones the left eye drew, and the per-frame buffers differ only in the projection's x offset, what's
 made from it, and the camera's position (the doc has the rows).
+Open: rows 30 (z, w), 35 (w) and 36 (w) of buffer 12 differ between the eyes in today's render (10 to 175 left, 0.125
+right, `cfc1`). The port's DFPrepass and DFLight don't read them; the shader families with no port can't be checked. The
+1275 of 1280 is a set match, and the log doesn't say how many blocks are distinct: add that when the code is next touched.
 
-**Borrowing costs GPU at the user's settings (2026-11-18).** With foveation on and AO off, `bBorrowRightEye=0` took 0.17 ms
-off the GPU frame at Sanctuary, 0.27 at Boston Common and 0.43 in Vault 81 (`batch-646`, `batch-647`, measured; the doc
-has the table). The mask costs 0.44 ms and saves 0.41 in the right eye's G-buffer; the left eye's forward stage carries
-another 0.3 with it. So the shared single-pass G-buffer loses nothing by having no mask. The user's INI still has
+**Borrowing costs GPU at the user's settings (2026-11-18).** With foveation on, AO off and `bBorrowBeforeForward` on,
+`bBorrowRightEye=0` took 0.27 ms off the GPU frame at Boston Common (interleaved, one build), 0.17 at Sanctuary (two batches)
+and 0.43 in Vault 81 (one pair), and 0.2 to 0.5 off the harness frame (`batch-646`, `batch-647`, measured; the doc has the
+table). The right eye's stills look the same. The mask costs 0.44 ms and saves 0.41 in the right eye's G-buffer; the left
+eye's forward stage is 0.3 dearer with borrowing (that it's the compose is inferred). So the shared single-pass G-buffer loses nothing by having no mask. The user's INI still has
 borrowing on: list item 63 asks for a headset check. The shared pass itself buys only main-thread time, which the user's
 GPU-bound frame doesn't need yet (inferred), so it waits for the user.
 

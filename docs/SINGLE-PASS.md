@@ -85,14 +85,16 @@ A shared G-buffer pass draws both eyes before either eye's depth exists, so the 
 nothing at the user's settings: the right eye's G-buffer costs 0.98 ms without the mask and 1.01 with it, the mask
 included. Borrowing as a whole now costs GPU time with these settings (foveation on, AO off), at all three spots measured:
 
-| Spot | GPU ms a frame, borrowing on | Off | |
+| Spot | Borrowing on: GPU ms, harness frame ms | Off | |
 |---|---|---|---|
-| Sanctuary (`nfa1b`, `nfa1c`; `nbr0`, `nbr0b`) | 9.68, 9.66 | 9.48, 9.52 | measured |
-| Boston Common (`bcb1`, `bcb1b`; `bcb0`, `bcb0b`) | 9.16, 9.25 | 8.95, 8.91 | measured |
-| Vault 81 (`vcb1`; `vcb0`) | 9.21 | 8.78 | measured |
+| Boston Common, interleaved on one build (`bcb1`, `bcb1b`; `bcb0`, `bcb0b`) | 9.16, 9.25; 9.48 to 9.58 | 8.95, 8.91; 9.25 to 9.29 | measured |
+| Sanctuary (`nfa1b`, `nfa1c`; `nbr0`, `nbr0b`: two batches, two builds) | 9.68, 9.66; 9.93 to 10.04 | 9.48, 9.52; 9.73 to 9.91 | measured |
+| Vault 81, one pair (`vcb1`; `vcb0`) | 9.21; 9.78 | 8.78; 9.26 | measured |
 
-Most of it is the left eye's forward stage (0.72 against 0.38 at Boston Common), where `bBorrowBeforeForward` composes. So
-single-pass costs about nothing on the GPU here once borrowing is off, and gains only main-thread time (inferred).
+That's borrowing with `bBorrowBeforeForward` on, as the user has it. The left eye's forward stage is 0.72 ms with it and
+0.38 without at Boston Common (measured); that this is `bBorrowBeforeForward`'s compose is inferred. The right eye's
+stills look the same either way. So single-pass costs about nothing on the GPU here once borrowing is off, and gains only
+main-thread time (inferred).
 
 It also needs every world shader family rebuilt in two stages. The prepass pixel shader reads the camera too: the
 previous and unjittered view-projection for motion vectors, and view-to-world. The forward stage's effect, sky, water
