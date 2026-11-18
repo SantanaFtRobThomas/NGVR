@@ -3485,6 +3485,7 @@ namespace ngvr
             }
             if (dsv) dsv->Release();
         }
+        shaderswap::Originals DrawOriginals();   // after the hooks' originals below
         // Unbinds the render target to read it back: not needed, CopyResource reads a bound target.
         void STDMETHODCALLTYPE HookedDrawIndexed(ID3D11DeviceContext* a_ctx, UINT a_count, UINT a_start, INT a_base)
         {
@@ -3495,6 +3496,7 @@ namespace ngvr
             if (g_censusGBuffer) shaderswap::CountDraw(a_ctx);
             if (shaderswap::Snooping()) shaderswap::SnoopDraw(a_ctx);
             g_drawIndexedOld(a_ctx, a_count, a_start, a_base);
+            if (shaderswap::SideWanted()) shaderswap::SideDraw(a_ctx, a_count, a_start, a_base, DrawOriginals());
             if (g_inTaa) TraceTaaDraw(a_ctx, "after");
         }
         void STDMETHODCALLTYPE HookedDraw(ID3D11DeviceContext* a_ctx, UINT a_count, UINT a_start)
@@ -3506,6 +3508,7 @@ namespace ngvr
             if (g_censusGBuffer) shaderswap::CountDraw(a_ctx);
             if (shaderswap::Snooping()) shaderswap::SnoopDraw(a_ctx);
             g_drawOld(a_ctx, a_count, a_start);
+            if (shaderswap::SideWanted()) shaderswap::SideOther(a_ctx, false);
             if (g_inTaa) TraceTaaDraw(a_ctx, "after");
         }
         using DrawIndexedInstancedFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, INT, UINT);
@@ -3520,6 +3523,7 @@ namespace ngvr
             if (g_censusGBuffer) shaderswap::CountDraw(a_ctx);
             if (shaderswap::Snooping()) shaderswap::SnoopDraw(a_ctx);
             g_drawIndexedInstancedOld(a_ctx, a_count, a_instances, a_start, a_base, a_startInstance);
+            if (shaderswap::SideWanted()) shaderswap::SideOther(a_ctx, true);
         }
         void STDMETHODCALLTYPE HookedDrawInstanced(ID3D11DeviceContext* a_ctx, UINT a_count, UINT a_instances, UINT a_start, UINT a_startInstance)
         {
@@ -3529,6 +3533,7 @@ namespace ngvr
             if (g_censusGBuffer) shaderswap::CountDraw(a_ctx);
             if (shaderswap::Snooping()) shaderswap::SnoopDraw(a_ctx);
             g_drawInstancedOld(a_ctx, a_count, a_instances, a_start, a_startInstance);
+            if (shaderswap::SideWanted()) shaderswap::SideOther(a_ctx, true);
         }
         REL::THookVFT<void(RE::ImageSpaceEffectTemporalAA*, void*, void*)>* g_taaRenderHook = nullptr;
         void HookedTaaRender(RE::ImageSpaceEffectTemporalAA* a_self, void* a_a, void* a_b)
@@ -3884,6 +3889,11 @@ namespace ngvr
             if (GetSettings().inspectLayerWhenDrawn) NoteTargetBind(a_count, a_rtvs);
             if (g_worldWatch && a_count && a_rtvs) NoteWorldTargetBind(a_rtvs[0]);
             g_omSetOld(a_ctx, a_count, a_rtvs, a_dsv);
+        }
+        shaderswap::Originals DrawOriginals()
+        {
+            return { reinterpret_cast<void*>(g_drawIndexedOld), reinterpret_cast<void*>(g_drawIndexedInstancedOld), reinterpret_cast<void*>(g_omSetOld),
+                reinterpret_cast<void*>(g_setDepthOld) };
         }
         // [Debug] bTraceUiBinds: each draw into the UI's layers (17, 18), or a target that isn't the game's (-1: the back buffer, or
         // Scaleform's own), with the viewport, the scissor and whether the rasterizer clips to it.

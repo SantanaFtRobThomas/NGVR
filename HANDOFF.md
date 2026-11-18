@@ -3045,8 +3045,19 @@ the left eye's row 20 w (`zqj3`, measured); that it's because NGVR sets that cam
 Open: whether rows 24 to 27 are the eye's own by the deferred lights, in today's two-eye render. Community Shaders' DFTiledLighting
 and DFComposite read them for first-person pixels; if they still lag there, the right eye's hands are lit with the left eye's
 reconstruction (inferred, unchecked). The user's queue answered decision 2: keep going. It's a checked test piece, no frame
-faster yet. Next: a doubled buffer 12 read by the port's DFPrepass 1a by instance, drawn twice into the eyes' halves, proved on
-that technique's draws; then the first-person rows, the other world shaders, one cull.
+faster yet.
+
+**One shader doubled by instance (2026-11-19, `[Debug] iSinglePassTest`, `sSinglePassShader`, `SinglePassLogic.h`).** The port's
+DFPrepass 1a vertex stage with a `SINGLE_PASS` switch (made by `shots/work/sp/mksp.py`, local): the left eye's block at b12 as
+the game binds it, the right eye's at b11 (NGVR's buffer, written as each left upload is unmapped), each camera name a select by
+the instance's lowest bit, the position into the eye's half of a target twice as wide, a clip distance at the middle. On test
+frames each G-buffer draw of that shader is drawn again: doubled into NGVR's side targets in the left eye's G-buffer, and as each
+eye draws it into NGVR's reference targets; read back and compared at the right eye's end. `spt3` (7 frames): depth within 16
+steps at 99.985 to 99.999% (left half) and 99.955 to 99.991% (right); targets 0, 2, 3, 4 and 5 within rounding at 99.9% or more
+in both; target 1 (RG16 unorm) 84 to 96% left, 66 to 72% right, the pixel stage's camera reads (inferred). Control `spt2` (blocks
+swapped): 0.2 to 0.4%. Needs bTraceStages and iRightCameraBlock=1. Run line: `Debug.sSinglePassShader=fa714f2e51503e58ce595c6cc04f51d0=Data/F4SE/Plugins/NGVRShaders/vs-0000001a-sp.cso`
+with the .cso built by `shots/work/sp/fxcc` (capped: an uncapped fxc went to 58 GB on a struct-array version and the OOM killer
+took the terminal). Next: the pixel stage per eye (target 1), the first-person rows, one cull, the other shaders.
 
 ### Developers' settings: NGVR-dev.ini (`src/ConfigDev.h`, `tools/devini.py`, `[Menu] bShowDevSettings`)
 

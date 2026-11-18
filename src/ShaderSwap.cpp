@@ -3,6 +3,7 @@
 
 #include "Config.h"
 #include "CameraBlockLogic.h"
+#include "SinglePassLogic.h"
 
 #include "RE/B/BSDFPrePassShader.h"
 
@@ -45,6 +46,9 @@ namespace ngvr::shaderswap
         std::unordered_map<ID3D11VertexShader*, std::uint64_t> g_draws;
         std::unordered_map<std::string, std::string> g_replace;   // the game's checksum to the file made instead
         std::uint32_t g_replaced = 0;
+        // [Debug] sSinglePassShader: the game's shader with that checksum, to the doubled one made beside it from the file
+        std::string g_spSum, g_spFile;
+        std::unordered_map<ID3D11VertexShader*, ID3D11VertexShader*> g_doubled;
 
         // DXBC's own checksum, bytes 4 to 19 after "DXBC". Empty for anything else.
         std::string Checksum(const void* a_code, SIZE_T a_size)
@@ -83,6 +87,19 @@ namespace ngvr::shaderswap
                 }
             }
             if (!swapped) result = g_createVertexShader(a_device, a_code, a_size, a_linkage, a_shader);
+            if (SUCCEEDED(result) && a_shader && *a_shader && !sum.empty() && sum == g_spSum) {
+                const auto code = ReadFile(g_spFile);
+                ID3D11VertexShader* doubled = nullptr;
+                if (code.empty()) {
+                    REX::WARN("single pass: {} can't be read, so the game's {} isn't doubled", g_spFile, sum);
+                } else if (const HRESULT made = g_createVertexShader(a_device, code.data(), code.size(), nullptr, &doubled); FAILED(made) || !doubled) {
+                    REX::WARN("single pass: {} was refused ({:x})", g_spFile, static_cast<std::uint32_t>(made));
+                } else {
+                    std::scoped_lock lock(g_lock);
+                    g_doubled[*a_shader] = doubled;
+                    REX::INFO("single pass: the game's vertex shader {} has a doubled one beside it, from {} ({} bytes)", sum, g_spFile, code.size());
+                }
+            }
             if (SUCCEEDED(result) && a_shader && *a_shader && GetSettings().shaderCensus) {
                 const auto* bytes = static_cast<const std::uint8_t*>(a_code);
                 std::scoped_lock lock(g_lock);
@@ -263,7 +280,7 @@ namespace ngvr::shaderswap
         // [Debug] iRightCameraBlock. The game uploads buffer 12 several times in an eye's G-buffer (a discarding map of the same buffer):
         // zqh4 saw PosAdjust go from the eye's place near the player to a place in the world's units partway through. So each upload is
         // caught as the game unmaps it, the left eye's kept in order, and the right eye's k-th compared with the block made from the
-        // left eye's k-th (the 0th: what's in the buffer as the eye's G-buffer starts).
+        // left eye's k-th (the 0th: what's in the buffer as the eye's G-buffer starts), made as the left eye's k-th is uploaded.
         float g_dOx = 0, g_dOy = 0, g_dPos[3]{};
         bool g_ahead = false;
         using MapFn = HRESULT(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Resource*, UINT, D3D11_MAP, UINT, D3D11_MAPPED_SUBRESOURCE*);
@@ -287,20 +304,42 @@ namespace ngvr::shaderswap
         int g_blockWorstRow = -1, g_blockWorstUpload = -1;
         std::array<float, camerablock::kRows> g_blockRowWorst{};
 
-        // The right eye's k-th block against the one made from the left eye's k-th; with iRightCameraBlock 1 or 2 the made one (2: its
+        // [Debug] iSinglePassTest: the right eye's block made at the left eye's latest upload, bound at b11 for the doubled shader.
+        constexpr UINT kRightCbBytes = camerablock::kRows * 16;
+        ID3D11Buffer* g_rightCb = nullptr;
+        bool SinglePassOn() { return GetSettings().singlePassTest > 0 && GetSettings().rightCameraBlock > 0 && !g_spSum.empty(); }
+
+        // The previous frame's rows come from last frame's made block for this upload, when there was one.
+        const std::vector<float>* LastMade(int a_k) { return a_k < static_cast<int>(g_rightMadeLast.size()) && !g_rightMadeLast[a_k].empty() ? &g_rightMadeLast[a_k] : nullptr; }
+
+        // The right eye's k-th block, made from the left eye's k-th as the game uploads it, before either eye draws (as a single pass needs
+        // it); with iSinglePassTest also put in g_rightCb, NGVR's buffer, for the doubled draws until the game's next upload.
+        void MakeAtLeft(ID3D11DeviceContext* a_ctx, int a_k)
+        {
+            if (!g_ahead || a_k < 0 || a_k >= static_cast<int>(g_leftUploads.size())) return;
+            const auto& left = g_leftUploads[a_k];
+            if (left.size() < static_cast<std::size_t>(camerablock::kRows) * 4) return;
+            if (static_cast<int>(g_rightMade.size()) <= a_k) g_rightMade.resize(a_k + 1);
+            g_rightMade[a_k] = camerablock::MakeRight(left, g_dOx, g_dOy, g_dPos, LastMade(a_k));
+            if (!g_rightCb || !a_ctx) return;
+            D3D11_MAPPED_SUBRESOURCE m{};
+            if (SUCCEEDED(g_mapOld(a_ctx, g_rightCb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
+                std::memcpy(m.pData, g_rightMade[a_k].data(), std::min<std::size_t>(g_rightMade[a_k].size() * sizeof(float), kRightCbBytes));
+                g_unmapOld(a_ctx, g_rightCb, 0);
+            }
+        }
+
+        // The right eye's k-th block against the one made at the left eye's k-th; with iRightCameraBlock 1 or 2 the made one (2: its
         // offset change doubled) written into a_write, the game's mapped block, before the GPU has it.
         void RightBlock(int a_k, const std::vector<float>& a_game, float* a_write)
         {
-            if (a_k >= static_cast<int>(g_leftUploads.size()) || !g_ahead) return;
+            if (a_k >= static_cast<int>(g_rightMade.size()) || g_rightMade[a_k].empty()) return;
             const auto& left = g_leftUploads[a_k];
-            if (left.size() != a_game.size() || left.size() < static_cast<std::size_t>(camerablock::kRows) * 4) return;
-            // the previous frame's rows from last frame's made block for this upload, when there was one
-            const std::vector<float>* last = a_k < static_cast<int>(g_rightMadeLast.size()) && !g_rightMadeLast[a_k].empty() ? &g_rightMadeLast[a_k] : nullptr;
+            if (left.size() != a_game.size()) return;
+            const std::vector<float>* last = LastMade(a_k);
             const bool previous = last != nullptr;
             g_previousCompared += previous;
-            const auto made = camerablock::MakeRight(left, g_dOx, g_dOy, g_dPos, last);
-            if (static_cast<int>(g_rightMade.size()) <= a_k) g_rightMade.resize(a_k + 1);
-            g_rightMade[a_k] = made;
+            const auto& made = g_rightMade[a_k];
             // a still camera has the previous rows equal to this frame's unjittered ones, which a wrong rule would match too
             if (previous) {
                 float moved = 0;
@@ -334,8 +373,10 @@ namespace ngvr::shaderswap
             if (a_resource && a_resource == g_cb12 && g_cb12Mapped && !g_ourMap) {
                 auto* f = static_cast<float*>(g_cb12Mapped);
                 g_cb12Now.assign(f, f + g_cb12Bytes / 4);
-                if (g_gbufferEye == 0) g_leftUploads.push_back(g_cb12Now);
-                else if (g_gbufferEye == 1) RightBlock(++g_rightUpload, g_cb12Now, f);
+                if (g_gbufferEye == 0) {
+                    g_leftUploads.push_back(g_cb12Now);
+                    MakeAtLeft(a_ctx, static_cast<int>(g_leftUploads.size()) - 1);
+                } else if (g_gbufferEye == 1) RightBlock(++g_rightUpload, g_cb12Now, f);
                 g_cb12Mapped = nullptr;
             }
             g_unmapOld(a_ctx, a_resource, a_sub);
@@ -362,11 +403,23 @@ namespace ngvr::shaderswap
             g_gbufferEye = a_eye;
             if (!g_cb12 || g_cb12Now.empty()) return;
             if (a_eye == 0) {
+                if (SinglePassOn() && !g_rightCb) {
+                    ID3D11Device* device = nullptr;
+                    a_ctx->GetDevice(&device);
+                    D3D11_BUFFER_DESC desc{};
+                    desc.ByteWidth = kRightCbBytes;
+                    desc.Usage = D3D11_USAGE_DYNAMIC;
+                    desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+                    desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+                    if (device) { device->CreateBuffer(&desc, nullptr, &g_rightCb); device->Release(); }
+                    REX::INFO("single pass: the right eye's camera block buffer {}", g_rightCb ? "made" : "FAILED");
+                }
                 g_leftUploads.assign(1, g_cb12Now);
+                g_rightMade.clear();
+                MakeAtLeft(a_ctx, 0);
                 return;
             }
             g_rightUpload = 0;
-            g_rightMade.clear();
             const int mode = GetSettings().rightCameraBlock;
             if (mode != 1 && mode != 2) { RightBlock(0, g_cb12Now, nullptr); return; }
             std::vector<float> block = g_cb12Now;
@@ -406,6 +459,263 @@ namespace ngvr::shaderswap
                 g_blockWorst = 0; g_blockWorstRow = g_blockWorstUpload = -1;
                 g_blockRowWorst = {};
             }
+        }
+
+
+        // [Debug] iSinglePassTest. On a test frame, each G-buffer draw of the doubled shader's game shader is drawn again: in the left eye's
+        // G-buffer once with its instances doubled into the side targets (twice the eye's width; the doubled shader puts instance 0 in the
+        // left half with the game's block, instance 1 in the right with g_rightCb), and in each eye's as the eye draws it into that eye's
+        // reference targets. All are NGVR's, cleared on the frame, with depth written: the game's own G-buffer only tests the z-prepass's.
+        // At the right eye's end the side halves are read back against the references.
+        int g_spFrames = 0;
+        bool g_spFrame = false;
+        ID3D11DepthStencilState* g_spDepth = nullptr;
+        struct SideSet
+        {
+            std::array<ID3D11Texture2D*, 8> tex{};
+            std::array<ID3D11RenderTargetView*, 8> rtv{};
+            ID3D11Texture2D* depth = nullptr;
+            ID3D11DepthStencilView* dsv = nullptr;
+            bool cleared = false;
+        };
+        struct SideTargets
+        {
+            bool made = false, failed = false;
+            UINT count = 0, width = 0, height = 0;
+            std::array<ID3D11Resource*, 8> game{};   // the game's targets they were made after; not owned
+            ID3D11Resource* gameDepth = nullptr;
+            std::array<DXGI_FORMAT, 8> format{};
+            DXGI_FORMAT depthFormat = DXGI_FORMAT_UNKNOWN;
+            SideSet sets[3];   // 0 the side targets, 1 the left eye's references, 2 the right eye's
+        };
+        SideTargets g_side;
+        struct SideCounts { int draws[2]{}, drawn[2]{}, otherTargets = 0, viewport = 0, instanced = 0, plain = 0; };
+        SideCounts g_spCounts;
+
+        // Bytes a pixel for the formats a G-buffer and its depth use; 0 for others.
+        int FormatBytes(DXGI_FORMAT a_format)
+        {
+            switch (a_format) {
+            case DXGI_FORMAT_R8G8B8A8_TYPELESS: case DXGI_FORMAT_R8G8B8A8_UNORM: case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB: case DXGI_FORMAT_R8G8B8A8_UINT:
+            case DXGI_FORMAT_R8G8B8A8_SNORM: case DXGI_FORMAT_R8G8B8A8_SINT: case DXGI_FORMAT_B8G8R8A8_TYPELESS: case DXGI_FORMAT_B8G8R8A8_UNORM:
+            case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB: case DXGI_FORMAT_B8G8R8X8_UNORM: case DXGI_FORMAT_R10G10B10A2_TYPELESS: case DXGI_FORMAT_R10G10B10A2_UNORM:
+            case DXGI_FORMAT_R10G10B10A2_UINT: case DXGI_FORMAT_R11G11B10_FLOAT: case DXGI_FORMAT_R16G16_TYPELESS: case DXGI_FORMAT_R16G16_FLOAT:
+            case DXGI_FORMAT_R16G16_UNORM: case DXGI_FORMAT_R16G16_UINT: case DXGI_FORMAT_R16G16_SNORM: case DXGI_FORMAT_R16G16_SINT:
+            case DXGI_FORMAT_R32_TYPELESS: case DXGI_FORMAT_R32_FLOAT: case DXGI_FORMAT_R32_UINT: case DXGI_FORMAT_R32_SINT: case DXGI_FORMAT_R24G8_TYPELESS:
+            case DXGI_FORMAT_D24_UNORM_S8_UINT: case DXGI_FORMAT_R24_UNORM_X8_TYPELESS: case DXGI_FORMAT_D32_FLOAT:
+                return 4;
+            case DXGI_FORMAT_R16G16B16A16_TYPELESS: case DXGI_FORMAT_R16G16B16A16_FLOAT: case DXGI_FORMAT_R16G16B16A16_UNORM: case DXGI_FORMAT_R16G16B16A16_UINT:
+            case DXGI_FORMAT_R16G16B16A16_SNORM: case DXGI_FORMAT_R16G16B16A16_SINT: case DXGI_FORMAT_R32G32_TYPELESS: case DXGI_FORMAT_R32G32_FLOAT:
+            case DXGI_FORMAT_R32G32_UINT: case DXGI_FORMAT_R32G32_SINT: case DXGI_FORMAT_R32G8X24_TYPELESS: case DXGI_FORMAT_D32_FLOAT_S8X24_UINT:
+            case DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS:
+                return 8;
+            case DXGI_FORMAT_R8G8_TYPELESS: case DXGI_FORMAT_R8G8_UNORM: case DXGI_FORMAT_R8G8_UINT: case DXGI_FORMAT_R8G8_SNORM: case DXGI_FORMAT_R8G8_SINT:
+            case DXGI_FORMAT_R16_TYPELESS: case DXGI_FORMAT_R16_FLOAT: case DXGI_FORMAT_R16_UNORM: case DXGI_FORMAT_R16_UINT: case DXGI_FORMAT_R16_SNORM:
+            case DXGI_FORMAT_R16_SINT: case DXGI_FORMAT_D16_UNORM:
+                return 2;
+            case DXGI_FORMAT_R8_TYPELESS: case DXGI_FORMAT_R8_UNORM: case DXGI_FORMAT_R8_UINT: case DXGI_FORMAT_R8_SNORM: case DXGI_FORMAT_R8_SINT:
+                return 1;
+            default:
+                return 0;
+            }
+        }
+        // How CompareTarget reads a format's components.
+        singlepass::Kind KindOf(DXGI_FORMAT a_format)
+        {
+            switch (a_format) {
+            case DXGI_FORMAT_R16G16_FLOAT: case DXGI_FORMAT_R16G16B16A16_FLOAT: case DXGI_FORMAT_R16_FLOAT:
+                return singlepass::Kind::Half;
+            case DXGI_FORMAT_R16G16_UNORM: case DXGI_FORMAT_R16G16_UINT: case DXGI_FORMAT_R16G16_TYPELESS: case DXGI_FORMAT_R16G16B16A16_UNORM:
+            case DXGI_FORMAT_R16G16B16A16_UINT: case DXGI_FORMAT_R16G16B16A16_TYPELESS: case DXGI_FORMAT_R16_UNORM: case DXGI_FORMAT_R16_UINT: case DXGI_FORMAT_R16_TYPELESS:
+                return singlepass::Kind::Unorm16;
+            case DXGI_FORMAT_R32_FLOAT: case DXGI_FORMAT_R32G32_FLOAT:
+                return singlepass::Kind::Float32;
+            default:
+                return singlepass::Kind::Bytes;
+            }
+        }
+        bool Depth24(DXGI_FORMAT a_format) { return a_format == DXGI_FORMAT_R24G8_TYPELESS || a_format == DXGI_FORMAT_D24_UNORM_S8_UINT || a_format == DXGI_FORMAT_R24_UNORM_X8_TYPELESS; }
+
+        ID3D11Texture2D* TextureOf(ID3D11View* a_view)
+        {
+            ID3D11Resource* res = nullptr;
+            a_view->GetResource(&res);
+            ID3D11Texture2D* tex = nullptr;
+            if (res) { res->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&tex)); res->Release(); }
+            return tex;
+        }
+
+        // A set of targets like the game's bound ones, a_wide times as wide.
+        bool MakeSet(ID3D11Device* a_device, ID3D11RenderTargetView* const* a_rtv, UINT a_count, ID3D11DepthStencilView* a_dsv, UINT a_wide, SideSet& a_set)
+        {
+            for (UINT i = 0; i < a_count; ++i) {
+                ID3D11Texture2D* tex = TextureOf(a_rtv[i]);
+                if (!tex) return false;
+                D3D11_TEXTURE2D_DESC d{};
+                tex->GetDesc(&d);
+                tex->Release();
+                D3D11_RENDER_TARGET_VIEW_DESC v{};
+                a_rtv[i]->GetDesc(&v);
+                if (v.ViewDimension != D3D11_RTV_DIMENSION_TEXTURE2D || d.SampleDesc.Count != 1) return false;
+                d.Width *= a_wide;
+                d.MipLevels = 1; d.ArraySize = 1; d.Usage = D3D11_USAGE_DEFAULT; d.BindFlags = D3D11_BIND_RENDER_TARGET; d.CPUAccessFlags = 0; d.MiscFlags = 0;
+                v.Texture2D.MipSlice = 0;
+                if (FAILED(a_device->CreateTexture2D(&d, nullptr, &a_set.tex[i])) || FAILED(a_device->CreateRenderTargetView(a_set.tex[i], &v, &a_set.rtv[i]))) return false;
+            }
+            ID3D11Texture2D* tex = TextureOf(a_dsv);
+            if (!tex) return false;
+            D3D11_TEXTURE2D_DESC d{};
+            tex->GetDesc(&d);
+            tex->Release();
+            D3D11_DEPTH_STENCIL_VIEW_DESC v{};
+            a_dsv->GetDesc(&v);
+            if (v.ViewDimension != D3D11_DSV_DIMENSION_TEXTURE2D || d.SampleDesc.Count != 1) return false;
+            d.Width *= a_wide;
+            d.MipLevels = 1; d.ArraySize = 1; d.Usage = D3D11_USAGE_DEFAULT; d.BindFlags = D3D11_BIND_DEPTH_STENCIL; d.CPUAccessFlags = 0; d.MiscFlags = 0;
+            v.Flags = 0;
+            v.Texture2D.MipSlice = 0;
+            return SUCCEEDED(a_device->CreateTexture2D(&d, nullptr, &a_set.depth)) && SUCCEEDED(a_device->CreateDepthStencilView(a_set.depth, &v, &a_set.dsv));
+        }
+
+        void MakeTargets(ID3D11DeviceContext* a_ctx, ID3D11RenderTargetView* const* a_rtv, UINT a_count, ID3D11DepthStencilView* a_dsv)
+        {
+            ID3D11Device* device = nullptr;
+            a_ctx->GetDevice(&device);
+            if (!device) { g_side.failed = true; return; }
+            bool ok = MakeSet(device, a_rtv, a_count, a_dsv, 2, g_side.sets[0]) && MakeSet(device, a_rtv, a_count, a_dsv, 1, g_side.sets[1]) &&
+                      MakeSet(device, a_rtv, a_count, a_dsv, 1, g_side.sets[2]);
+            if (ok && !g_spDepth) {
+                D3D11_DEPTH_STENCIL_DESC desc{};
+                desc.DepthEnable = TRUE;
+                desc.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
+                desc.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
+                ok = SUCCEEDED(device->CreateDepthStencilState(&desc, &g_spDepth));
+            }
+            std::string formats;
+            if (ok) {
+                g_side.count = a_count;
+                for (UINT i = 0; i < a_count; ++i) {
+                    ID3D11Texture2D* tex = TextureOf(a_rtv[i]);
+                    D3D11_TEXTURE2D_DESC d{};
+                    if (tex) { tex->GetDesc(&d); tex->Release(); }
+                    g_side.game[i] = tex;
+                    g_side.format[i] = d.Format;
+                    g_side.width = d.Width;
+                    g_side.height = d.Height;
+                    formats += std::format(" {}", static_cast<int>(d.Format));
+                }
+                ID3D11Texture2D* tex = TextureOf(a_dsv);
+                D3D11_TEXTURE2D_DESC d{};
+                if (tex) { tex->GetDesc(&d); tex->Release(); }
+                g_side.gameDepth = tex;
+                g_side.depthFormat = d.Format;
+            }
+            g_side.made = ok;
+            g_side.failed = !ok;
+            device->Release();
+            REX::INFO("single pass: targets like the game's G-buffer's {}: {} targets{} at {}x{}, depth format {}; side targets twice as wide", ok ? "made" : "FAILED",
+                a_count, formats, g_side.width, g_side.height, static_cast<int>(g_side.depthFormat));
+        }
+
+        bool SameTargets(ID3D11RenderTargetView* const* a_rtv, UINT a_count, ID3D11DepthStencilView* a_dsv)
+        {
+            if (a_count != g_side.count) return false;
+            for (UINT i = 0; i < a_count; ++i) {
+                ID3D11Texture2D* tex = TextureOf(a_rtv[i]);
+                if (tex) tex->Release();
+                if (tex != g_side.game[i]) return false;
+            }
+            ID3D11Texture2D* tex = TextureOf(a_dsv);
+            if (tex) tex->Release();
+            return tex == g_side.gameDepth;
+        }
+
+        void ClearSet(ID3D11DeviceContext* a_ctx, SideSet& a_set)
+        {
+            if (a_set.cleared) return;
+            a_set.cleared = true;
+            constexpr float zero[4]{};
+            for (UINT i = 0; i < g_side.count; ++i) if (a_set.rtv[i]) a_ctx->ClearRenderTargetView(a_set.rtv[i], zero);
+            if (a_set.dsv) a_ctx->ClearDepthStencilView(a_set.dsv, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
+        }
+
+        // A texture's pixels, row after row with no padding.
+        bool ReadBack(ID3D11DeviceContext* a_ctx, ID3D11Device* a_device, ID3D11Texture2D* a_tex, int a_bytes, std::vector<std::uint8_t>& a_out, std::size_t& a_pitch)
+        {
+            D3D11_TEXTURE2D_DESC d{};
+            a_tex->GetDesc(&d);
+            d.Usage = D3D11_USAGE_STAGING; d.BindFlags = 0; d.CPUAccessFlags = D3D11_CPU_ACCESS_READ; d.MiscFlags = 0;
+            ID3D11Texture2D* staging = nullptr;
+            if (FAILED(a_device->CreateTexture2D(&d, nullptr, &staging)) || !staging) return false;
+            a_ctx->CopyResource(staging, a_tex);
+            D3D11_MAPPED_SUBRESOURCE m{};
+            const bool ok = SUCCEEDED(a_ctx->Map(staging, 0, D3D11_MAP_READ, 0, &m));
+            if (ok) {
+                a_pitch = static_cast<std::size_t>(d.Width) * a_bytes;
+                a_out.resize(a_pitch * d.Height);
+                for (UINT y = 0; y < d.Height; ++y) std::memcpy(a_out.data() + y * a_pitch, static_cast<const std::uint8_t*>(m.pData) + static_cast<std::size_t>(y) * m.RowPitch, a_pitch);
+                a_ctx->Unmap(staging, 0);
+            }
+            staging->Release();
+            return ok;
+        }
+
+        std::string Bands(const std::array<std::uint64_t, singlepass::kBands>& a_v)
+        {
+            std::string out;
+            for (const auto v : a_v) out += std::format("{}{}", out.empty() ? "" : " ", v);
+            return out;
+        }
+
+        void CompareSide(ID3D11DeviceContext* a_ctx)
+        {
+            const auto& c = g_spCounts;
+            REX::INFO("single pass: frame {}{}: the shader's G-buffer draws, the left eye {} ({} drawn again), the right eye {} ({}); not drawn again: other "
+                      "targets {}, a viewport not at the corner {}; the shader in other calls: {} instanced, {} not indexed",
+                g_spFrames, GetSettings().singlePassTest == 2 ? " (the control: the eyes' blocks swapped)" : "", c.draws[0], c.drawn[0], c.draws[1], c.drawn[1],
+                c.otherTargets, c.viewport, c.instanced, c.plain);
+            if (!g_side.made) return;
+            ID3D11Device* device = nullptr;
+            a_ctx->GetDevice(&device);
+            if (!device) return;
+            const int w = static_cast<int>(g_side.width), h = static_cast<int>(g_side.height);
+            const int depthBytes = FormatBytes(g_side.depthFormat);
+            const bool d24 = Depth24(g_side.depthFormat);
+            const std::uint32_t mask = d24 ? 0x00FFFFFFu : 0xFFFFFFFFu, clear = d24 ? 0x00FFFFFFu : 0x3F800000u, nearUnits = 16;
+            std::vector<std::uint8_t> side, ref;
+            std::size_t sidePitch = 0, refPitch = 0;
+            std::vector<std::uint8_t> same[2];
+            if (depthBytes < 4 || !ReadBack(a_ctx, device, g_side.sets[0].depth, depthBytes, side, sidePitch)) {
+                REX::WARN("single pass: the side depth can't be read (format {})", static_cast<int>(g_side.depthFormat));
+                device->Release();
+                return;
+            }
+            for (int half = 0; half < 2; ++half) {
+                if (!ReadBack(a_ctx, device, g_side.sets[1 + half].depth, depthBytes, ref, refPitch)) continue;
+                auto s = singlepass::CompareDepth(side.data(), sidePitch, ref.data(), refPitch, w, h, half, depthBytes, mask, clear, nearUnits);
+                const double both = s.both ? static_cast<double>(s.both) : 1.0;
+                REX::INFO("single pass: the {} half against the {} eye's own draws, depth: drawn in both {}, the same to the bit {} ({:.3f}%), within {} steps {} "
+                          "({:.3f}%); drawn by the eye only {}, in the half only {}; across the eye in eighths, drawn in both [{}], within [{}], the eye's only [{}], the half's only [{}]",
+                    half ? "right" : "left", half ? "right" : "left", s.both, s.equal, 100.0 * s.equal / both, nearUnits, s.within, 100.0 * s.within / both, s.refOnly,
+                    s.sideOnly, Bands(s.bandBoth), Bands(s.bandWithin), Bands(s.bandRefOnly), Bands(s.bandSideOnly));
+                same[half] = std::move(s.same);
+            }
+            for (UINT i = 0; i < g_side.count; ++i) {
+                const int bytes = FormatBytes(g_side.format[i]);
+                if (!bytes || !ReadBack(a_ctx, device, g_side.sets[0].tex[i], bytes, side, sidePitch)) {
+                    REX::INFO("single pass: target {} (format {}) not compared", i, static_cast<int>(g_side.format[i]));
+                    continue;
+                }
+                for (int half = 0; half < 2; ++half) {
+                    if (same[half].empty() || !ReadBack(a_ctx, device, g_side.sets[1 + half].tex[i], bytes, ref, refPitch)) continue;
+                    const auto s = singlepass::CompareTarget(side.data(), sidePitch, ref.data(), refPitch, w, h, half, bytes, KindOf(g_side.format[i]), same[half]);
+                    const double n = s.compared ? static_cast<double>(s.compared) : 1.0;
+                    REX::INFO("single pass: target {} (format {}), the {} half: of {} pixels both drew at the same depth, {} ({:.3f}%) the same to the bit, {} "
+                              "({:.3f}%) every component within rounding, the worst component {:.4g} off",
+                        i, static_cast<int>(g_side.format[i]), half ? "right" : "left", s.compared, s.equal, 100.0 * s.equal / n, s.within, 100.0 * s.within / n, s.worst);
+                }
+            }
+            device->Release();
         }
 
         void LogBindCensus()
@@ -491,10 +801,16 @@ namespace ngvr::shaderswap
                 }
                 at = end + 1;
             }
+            const std::string& sp = GetSettings().singlePassShader;
+            if (const auto eq = sp.find('='); eq != std::string::npos && eq > 0) {
+                g_spSum = sp.substr(0, eq);
+                for (auto& c : g_spSum) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                g_spFile = sp.substr(eq + 1);
+            }
         }
     }
 
-    bool Wanted() { return GetSettings().shaderCensus || !GetSettings().shaderReplace.empty(); }
+    bool Wanted() { return GetSettings().shaderCensus || !GetSettings().shaderReplace.empty() || !GetSettings().singlePassShader.empty(); }
 
     void HookDevice(ID3D11Device* a_device)
     {
@@ -506,7 +822,8 @@ namespace ngvr::shaderswap
         g_createVertexShader = reinterpret_cast<CreateVertexShaderFn>(table[12]);
         table[12] = reinterpret_cast<void*>(&HookedCreateVertexShader);
         VirtualProtect(table + 12, sizeof(void*), protect, &protect);
-        REX::INFO("shader swap: watching the vertex shaders the game creates ({} to swap{})", g_replace.size(), GetSettings().shaderCensus ? ", census on" : "");
+        REX::INFO("shader swap: watching the vertex shaders the game creates ({} to swap{}{})", g_replace.size(), GetSettings().shaderCensus ? ", census on" : "",
+            g_spSum.empty() ? "" : ", one to double for single pass");
     }
 
     void CountDraw(ID3D11DeviceContext* a_ctx)
@@ -539,6 +856,23 @@ namespace ngvr::shaderswap
             HookMaps(a_ctx);
             if (a_begin) BlockStageStart(a_ctx, a_eye);
             else BlockStageEnd(a_eye);
+        }
+        if (SinglePassOn()) {
+            if (frameStart) {
+                g_spFrame = ++g_spFrames % 600 == 300;
+                if (g_spFrame) {
+                    g_spCounts = {};
+                    for (auto& set : g_side.sets) set.cleared = false;
+                }
+            }
+            if (!a_begin && a_eye == 1 && g_spFrame) {
+                CompareSide(a_ctx);
+                g_spFrame = false;
+            }
+        } else if (GetSettings().singlePassTest > 0 && frameStart) {
+            static bool s_told = false;
+            if (!s_told) REX::WARN("single pass: iSinglePassTest needs iRightCameraBlock=1 and sSinglePassShader; nothing tested");
+            s_told = true;
         }
         if (!GetSettings().logFrameConstants) return;
         if (a_begin) {
@@ -578,6 +912,119 @@ namespace ngvr::shaderswap
             if (a_eye == 0) g_snoopState = 2;
             else { CompareEyes(a_ctx); g_snoopState = 4; }
         }
+    }
+
+    bool SideWanted() { return g_spFrame && g_gbufferEye >= 0; }
+
+    void SideOther(ID3D11DeviceContext* a_ctx, bool a_instanced)
+    {
+        ID3D11VertexShader* vs = nullptr;
+        a_ctx->VSGetShader(&vs, nullptr, nullptr);
+        if (!vs) return;
+        bool doubled = false;
+        {
+            std::scoped_lock lock(g_lock);
+            doubled = g_doubled.contains(vs);
+        }
+        vs->Release();
+        if (doubled) ++(a_instanced ? g_spCounts.instanced : g_spCounts.plain);
+    }
+
+    void SideDraw(ID3D11DeviceContext* a_ctx, unsigned a_count, unsigned a_start, int a_base, const Originals& a_originals)
+    {
+        const int eye = g_gbufferEye;
+        if (!g_spFrame || eye < 0 || eye > 1) return;
+        ID3D11VertexShader* vs = nullptr;
+        a_ctx->VSGetShader(&vs, nullptr, nullptr);
+        ID3D11VertexShader* doubled = nullptr;
+        if (vs) {
+            std::scoped_lock lock(g_lock);
+            if (const auto it = g_doubled.find(vs); it != g_doubled.end()) doubled = it->second;
+        }
+        if (!doubled) { if (vs) vs->Release(); return; }
+        ++g_spCounts.draws[eye];
+        ID3D11RenderTargetView* rtv[8]{};
+        ID3D11DepthStencilView* dsv = nullptr;
+        a_ctx->OMGetRenderTargets(8, rtv, &dsv);
+        UINT count = 0;
+        while (count < 8 && rtv[count]) ++count;
+        bool ok = count > 0 && dsv;
+        if (ok && !g_side.made && !g_side.failed) MakeTargets(a_ctx, rtv, count, dsv);
+        ok = ok && g_side.made && SameTargets(rtv, count, dsv);
+        if (!ok) ++g_spCounts.otherTargets;
+        D3D11_VIEWPORT vps[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE]{};
+        UINT viewports = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+        a_ctx->RSGetViewports(&viewports, vps);
+        if (ok && (viewports < 1 || vps[0].TopLeftX != 0 || vps[0].TopLeftY != 0)) { ok = false; ++g_spCounts.viewport; }
+        if (ok) {
+            using DrawIndexedFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, INT);
+            using DrawIndexedInstancedFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, INT, UINT);
+            using OmSetFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, ID3D11RenderTargetView* const*, ID3D11DepthStencilView*);
+            using SetDepthFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11DepthStencilState*, UINT);
+            auto drawIndexed = [&](UINT n, UINT s, INT b) {
+                if (a_originals.drawIndexed) reinterpret_cast<DrawIndexedFn>(a_originals.drawIndexed)(a_ctx, n, s, b); else a_ctx->DrawIndexed(n, s, b);
+            };
+            auto drawDoubled = [&](UINT n, UINT s, INT b) {
+                if (a_originals.drawIndexedInstanced) reinterpret_cast<DrawIndexedInstancedFn>(a_originals.drawIndexedInstanced)(a_ctx, n, 2, s, b, 0);
+                else a_ctx->DrawIndexedInstanced(n, 2, s, b, 0);
+            };
+            auto omSet = [&](UINT n, ID3D11RenderTargetView* const* v, ID3D11DepthStencilView* d) {
+                if (a_originals.omSet) reinterpret_cast<OmSetFn>(a_originals.omSet)(a_ctx, n, v, d); else a_ctx->OMSetRenderTargets(n, v, d);
+            };
+            auto setDepth = [&](ID3D11DepthStencilState* s, UINT r) {
+                if (a_originals.setDepth) reinterpret_cast<SetDepthFn>(a_originals.setDepth)(a_ctx, s, r); else a_ctx->OMSetDepthStencilState(s, r);
+            };
+            D3D11_RECT rects[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE]{};
+            UINT scissors = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+            a_ctx->RSGetScissorRects(&scissors, rects);
+            ID3D11DepthStencilState* depthState = nullptr;
+            UINT stencilRef = 0;
+            a_ctx->OMGetDepthStencilState(&depthState, &stencilRef);
+            ID3D11Buffer* cb[2]{};   // b11, b12
+            UINT first[2]{}, constants[2]{};
+            ID3D11DeviceContext1* ctx1 = nullptr;
+            if (FAILED(a_ctx->QueryInterface(__uuidof(ID3D11DeviceContext1), reinterpret_cast<void**>(&ctx1)))) ctx1 = nullptr;
+            if (ctx1) ctx1->VSGetConstantBuffers1(11, 2, cb, first, constants);
+            else a_ctx->VSGetConstantBuffers(11, 2, cb);
+            setDepth(g_spDepth, 0);
+            if (eye == 0) {
+                auto& s = g_side.sets[0];
+                ClearSet(a_ctx, s);
+                omSet(count, s.rtv.data(), s.dsv);
+                D3D11_VIEWPORT wide = vps[0];
+                wide.Width *= 2;
+                a_ctx->RSSetViewports(1, &wide);
+                const D3D11_RECT all{ 0, 0, static_cast<LONG>(2 * g_side.width), static_cast<LONG>(g_side.height) };
+                a_ctx->RSSetScissorRects(1, &all);
+                a_ctx->VSSetShader(doubled, nullptr, 0);
+                ID3D11Buffer* both[2]{ g_rightCb, cb[1] };   // b11 the right eye's block, b12 the game's (the left eye's)
+                if (GetSettings().singlePassTest == 2) std::swap(both[0], both[1]);
+                a_ctx->VSSetConstantBuffers(11, 2, both);
+                drawDoubled(a_count, a_start, a_base);
+                a_ctx->VSSetShader(vs, nullptr, 0);
+                if (ctx1 && (first[0] || first[1])) ctx1->VSSetConstantBuffers1(11, 2, cb, first, constants);
+                else a_ctx->VSSetConstantBuffers(11, 2, cb);
+            }
+            auto& r = g_side.sets[1 + eye];
+            ClearSet(a_ctx, r);
+            omSet(count, r.rtv.data(), r.dsv);
+            a_ctx->RSSetViewports(1, &vps[0]);
+            const D3D11_RECT eyeRect{ 0, 0, static_cast<LONG>(g_side.width), static_cast<LONG>(g_side.height) };
+            a_ctx->RSSetScissorRects(1, &eyeRect);
+            drawIndexed(a_count, a_start, a_base);
+            ++g_spCounts.drawn[eye];
+            // the game's state back
+            omSet(8, rtv, dsv);
+            a_ctx->RSSetViewports(viewports, vps);
+            a_ctx->RSSetScissorRects(scissors, rects);
+            setDepth(depthState, stencilRef);
+            if (depthState) depthState->Release();
+            for (auto* b : cb) if (b) b->Release();
+            if (ctx1) ctx1->Release();
+        }
+        for (auto* v : rtv) if (v) v->Release();
+        if (dsv) dsv->Release();
+        vs->Release();
     }
 
     void SnoopDraw(ID3D11DeviceContext* a_ctx)

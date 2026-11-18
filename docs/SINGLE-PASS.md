@@ -1,7 +1,9 @@
 # Single-pass stereo: where it stands
 
-Status: 2026-11-19. The other eye's camera block is made from the left eye's at each of the game's uploads and checked
-against the game's, every row but the first-person camera's (24 to 27) and the weather's wetness (30). The user asked to
+Status: 2026-11-19. One shader's G-buffer draws (technique 1a's, 470 to 490 a frame at Sanctuary) are drawn once with their
+instances doubled into a target twice an eye's width, each eye into its half from its own camera block, and match each eye's own
+draws of them: depth within 16 steps of 2^24 at 99.95 to 99.999% of pixels in both halves. The other eye's camera block is made
+from the left eye's at each of the game's uploads, every row but the first-person camera's (24 to 27) and the wetness (30). The user asked to
 start on single-pass shaders, after Skyrim VR's approach. PLAN.md's Phase B has the background and the Boston ceiling.
 
 ## What single-pass means here
@@ -32,7 +34,9 @@ of the game's world shader families, written to match 1.11.240's own.
 | The other eye's camera block made from the left eye's (`[Debug] iRightCameraBlock`, `CameraBlockLogic.h`) | all rows but 24 to 27 and 30 within 1e-5 of the game's at every upload, the camera's place within one float step | measured |
 | The right eye's G-buffer drawn with the made blocks (`zqk1`) | the made blocks are the ones drawn: the control moves the picture | measured |
 | The first-person camera's rows (24 to 27) and the wetness (30) for the other eye | not made | |
-| Doubled instances, side-by-side targets, one cull, image passes | not started | |
+| One shader's draws doubled by instance into a target twice as wide (`[Debug] iSinglePassTest`, `SinglePassLogic.h`) | each half matches the eye's own draws, depth and four of six targets within rounding at 99.9% or more of pixels; the control fails | measured |
+| The pixel stage per eye (target 1 differs in about 30% of the right half) | not started | |
+| One cull, the other shaders, the shared pass in the game's own targets, image passes | not started | |
 
 At the user's Sanctuary spot the left eye's G-buffer is 1324 draws a frame through 29 vertex shaders. One shader (DXBC
 checksum fa714f2e, techniques 1a, 11a, 400001a and 100001a) is behind 469 of them. 315 techniques are in DFPrepass's
@@ -122,10 +126,68 @@ can't differ much from the game's, since the values are the game's to 1e-5. They
 The test copies every upload on the CPU, so it's for tests only; its cost wasn't measured.
 
 So each upload of the game's camera block can be doubled for the other eye from NGVR's own numbers, but for the first-person
-rows. This is a checked test piece: no frame is faster for it yet. The next piece is a doubled buffer 12 (both eyes' blocks
-at each upload, made at the `Unmap` as here) read by the port's DFPrepass for technique 1a by instance, drawn twice into the two
-eyes' halves, proved on that one technique's draws first. After it: the first-person rows from the eye's own first-person camera,
-the other world shaders, one cull, and the image passes.
+rows. This is a checked test piece: no frame is faster for it yet. Since the next piece the right eye's blocks are made as the
+left eye's are uploaded, not as the right eye's are: the same numbers (`spt1`: within 0.0078 again, rows 35 and 36 only).
+
+## One shader doubled by instance
+
+`[Debug] iSinglePassTest` with `sSinglePassShader` (2026-11-19, batches 716 and 717, Sanctuary, harness eye 1307x1307, borrowing and
+foveation off, `iRightCameraBlock=1` so the right eye draws the same made blocks). The comparison is in `SinglePassLogic.h`, with a
+unit test.
+
+The shader. The port's DFPrepass vertex stage for technique 1a, with a `SINGLE_PASS` switch (a local script makes it; the HLSL stays
+out of the repo, decision 3). The left eye's camera block stays at b12, where the game binds it. The right eye's goes at b11, in
+NGVR's own buffer, and each camera name becomes a select between the two by the instance's lowest bit. The position goes into the
+eye's half: x/2 minus w/2 for the left, plus w/2 for the right, so the eye's own -w to w lands in -w to 0 or 0 to w. A clip
+distance cuts each at the middle. The other outputs are left as they are. The game's 1a vertex shader reads buffer 12's rows 0 to
+2, 8 to 11, 35 and 36 only, all of them made. A first try read both blocks as a two-element struct array indexed by the eye: fxc
+went to 58 GB and was killed (2026-11-19 08:19). The select compiles in a second. fxc now runs capped.
+
+The right eye's block for b11 is made as each of the left eye's uploads is unmapped, from it, and written into NGVR's buffer
+before the game's next draw. So at every draw of the left eye's G-buffer, b12 and b11 hold the two eyes' blocks for that upload.
+
+The test. On frame 300 and every 600 after, each G-buffer draw of the shader is drawn again by NGVR after the game's own, through
+the context's calls below NGVR's hooks:
+
+- in the left eye's G-buffer, once with two instances by the doubled shader, into side targets twice the eye's width (6 colour
+  targets and a depth, made like the game's G-buffer);
+- in each eye's G-buffer, as the eye draws it (the game's shader and block), into reference targets of the eye's size.
+
+All are NGVR's, cleared on the frame, with a depth test that writes (the game's G-buffer only tests the z-prepass's). At the
+right eye's end they're read back. Depth first: pixels drawn in both, and how close. Then each colour target where both drew the
+same surface, component by component (steps, or a half float's value).
+
+The side targets use the left eye's draw list for both halves. The right eye's reference uses the right eye's own, so the cull's
+difference shows as pixels drawn by one only.
+
+| Frames 300 to 3900, 7 test frames (`spt3`) | Left half | Right half | |
+|---|---|---|---|
+| Draws of the shader a frame, all drawn again | 469 to 488 | the same | measured |
+| Depth within 16 steps of 2^24 | 99.985 to 99.999% | 99.955 to 99.991% | measured |
+| Depth the same to the bit | 80 to 98% | 89 to 94% | measured |
+| Pixels drawn by the eye only, by the half only | 0 to 1, 0 to 3 | 9 to 21, 10 to 27 | measured |
+| Target 0 (RGBA8 sRGB) within rounding | 99.998 to 99.999% | 99.914 to 99.961% | measured |
+| Target 1 (RG16 unorm) within rounding | 84 to 96% | 66 to 72% | measured |
+| Target 2 (RGBA8) within rounding | 100% | 99.999 to 100% | measured |
+| Target 3 (RGBA8) within rounding | 99.998 to 100% | 99.962 to 99.984% | measured |
+| Target 4 (RGBA8 sRGB) | the same to the bit | the same to the bit | measured |
+| Target 5 (RG16 float) within rounding | 100% | 100% | measured |
+| Control (`spt2`, the eyes' blocks swapped): depth within 16 steps | 0.2 to 0.4% | 0.2 to 0.4% | measured |
+
+So the doubled draw puts each eye's geometry where that eye's own draw puts it, in its own half, from one draw.
+
+- Depth isn't the same to the bit everywhere. Even the left half, with the left eye's own block, has 2 to 20% of pixels a few steps
+  off. The port's bytecode against the game's, or the half's arithmetic, would do that. Which one wasn't checked.
+- The cull barely shows here: under 30 pixels a frame in the right half are drawn by one side only (measured). A frame's two lists
+  differ more at the eye's outer edge in a wide turn (inferred). A shared pass needs one cull for both eyes' frustums.
+- Target 1 is the one the pixel stage fills differently: 4 to 16% of the left half is past rounding, about 30% of the right. The
+  game's pixel shader read the left eye's buffer 12 for both halves. That this target reads the camera, or the pixel's place, is
+  inferred. It and the right half's small extra in targets 0 and 3 are the list for the pixel stage's port.
+- Target 5 (half floats; motion vectors by format, inferred) matches in both halves, but the camera was still at the test frames, so
+  it can't show the right half's camera dependence.
+
+Its draws are extra and stall the test frames, so no timing comes from it. After it: the pixel stage per eye, the first-person rows,
+one cull, the other shaders, and the shared pass in the game's own targets with the image passes per half.
 
 ## What it would buy and cost at the user's settings
 

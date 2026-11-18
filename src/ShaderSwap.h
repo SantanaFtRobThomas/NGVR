@@ -29,4 +29,20 @@ namespace ngvr::shaderswap
     // -(right+left)/(right-left), the same for top and bottom), and the right eye's place less the left's, in game units.
     void EyesAhead(float a_dOffsetX, float a_dOffsetY, const float a_dPos[3]);
     void SnoopDraw(ID3D11DeviceContext* a_ctx);
+
+    // [Debug] iSinglePassTest (with sSinglePassShader, iRightCameraBlock=1 and bTraceStages): on a test frame, each G-buffer draw of the
+    // game's shader that sSinglePassShader doubles is drawn again by NGVR, after the game's: in the left eye's G-buffer once with its
+    // instances doubled into side targets twice the eye's width, and in each eye's as the eye draws it into reference targets of the
+    // eye's size. At the right eye's G-buffer end the side halves are read back against the references and the differences logged.
+    // The context's calls below NGVR's hooks of them (null: the context's own), so NGVR's draws pass none of its own hooks.
+    struct Originals
+    {
+        void* drawIndexed = nullptr;            // DrawIndexed
+        void* drawIndexedInstanced = nullptr;   // DrawIndexedInstanced
+        void* omSet = nullptr;                  // OMSetRenderTargets
+        void* setDepth = nullptr;               // OMSetDepthStencilState
+    };
+    bool SideWanted();   // a test frame's G-buffer is drawing
+    void SideDraw(ID3D11DeviceContext* a_ctx, unsigned a_count, unsigned a_start, int a_base, const Originals& a_originals);   // after the game's DrawIndexed
+    void SideOther(ID3D11DeviceContext* a_ctx, bool a_instanced);   // the game's other draw calls: counted when the shader's, not drawn again
 }
