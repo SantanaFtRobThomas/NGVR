@@ -4403,10 +4403,12 @@ for an index it doesn't know it only updates the buttons. Needs `[Menu] bEnabled
 | `pme3` | 0 | the left menu button | the list QUICKSAVE to SETTINGS, then QUIT; nothing logged |
 | `pme4` | 1 | opened, closed with B, opened again, the entry clicked | a new movie each opening, so one listener each; one press, one menu |
 | `pme5` | 1 | SETTINGS clicked, B back to the list | the settings panel shown, then hidden; the entry still in the list in every still, never put back |
+| `pme6` | 1 | the 10mm drawn, one control shot, then the trigger held 0.7 s on the entry | the press came 7 ms after the trigger's release (the laser clicks on release), so nothing was held at the resume: one "hands: fired", the control's |
 
-All measured (batches 712 to 714). Not tried: the pad's A on the entry (the laser's click is what the headset uses), and MCM's own
+All measured (batches 712 to 715). Not tried: the pad's A on the entry (the laser's click is what the headset uses), and MCM's own
 pause entry beside it (MCM isn't installed in the test game). If `InitList` runs again while the menu is open, the entry is put
-back the next frame (logged "again", five times an opening at most).
+back the next frame (logged "again", five times an opening at most). For release: it only reaches new players if `[Menu] bEnabled`
+and `bPauseMenuEntry` both ship on; both are off in the repo by the rule for new features.
 
 ### The quick menu (`Quick.cpp`, `QuickLogic.h`, `[Quick]`, `shots/work/quick.sh`)
 
