@@ -2873,6 +2873,23 @@ heading -97, hour 14.05, clear, the plasma rifle drawn), their eye size, `bTrace
 | `sxh1`, `sxh1b` | and `bBorrowBeforeForward=1`, the user's INI from 2026-11-18 | 11.78, 11.78 | 3.88, 0.43, 3.00, 0.48 | measured |
 | `sxh2`, `sxh2b` | `bBorrowBeforeForward=1`, `bBorrowBeforeForwardOwnSky=0` | 11.83, 11.86 | 3.89, 0.43, 3.04, 0.48 | measured |
 
+The 13 November build against today's (`batch-639`, 2026-11-18, SteamVR and ALVR up in both, interleaved): `nbo` the nearest commit to the
+user's 13 November 16:19 session (adf539b, built in a worktree) with that session's INI as its log shows it (`base-1113.ini`, keys at
+their default left out); `nbm` today's build with that INI; `nbu` today's build with the user's INI. GPU ms, then the harness's frame.
+
+| Runs | Build, INI | GPU | Frame | World L, image L, world R, image R | |
+|---|---|---|---|---|---|
+| `nbo1`, `nbo2` | 13 Nov, 13 Nov | 10.89, 10.89 | 11.24, 11.25 | 3.37, 0.72, 2.35, 0.47 | measured |
+| `nbm1`, `nbm2` | today, 13 Nov (`bBorrowBeforeForward` 1 by default) | 11.18, 11.19 | 11.55, 11.55 | 3.60, 0.43, 2.67, 0.48 | measured |
+| `nbu1`, `nbu2` | today, today (the AO keys added) | 11.88, 11.87 | 12.25, 12.24 | 3.91, 0.43, 3.03, 0.48 | measured |
+
+So NGVR's GPU work there grew 1.0 ms: 0.3 `bBorrowBeforeForward` (its compose moved from the image stage into the worlds), 0.7 the AO
+keys, nothing else of the 235 commits. SteamVR's own measure of the game's GPU work in the user's sessions agrees (13.88 ms on 13
+November, 14.41 and 14.60 on 17 November, 15.04 on 18 November: +1.16). The user's frame is longer than that by 0.85 to 0.90 ms since
+17 November, and by 0.03 to 0.08 on 12 and 13 November: time each frame the game's GPU work isn't running, not NGVR's (inferred).
+SteamVR updated on 15 November 10:31; the NVIDIA driver (1 November), Proton Experimental (11 November) and the game didn't change.
+The timing line now carries the compositor's GPU time and frames shown again (commit above), to tell in the next session.
+
 So the AO keys cost about 0.67 ms, in the worlds: a new stage `p.6010a` (0.12 a eye) and `s4130` 0.26 to 0.35 (left) and 0.45
 (right). The other six about 0.3 ms, in the image stages (0.71 to 0.85 left, 0.47 to 0.62 right), and all of it is `[Sight]
 bWorldEndDepth`'s copy of each eye's depth (`sxd` against `sxf`); `iWorldTargetOther` costs nothing (`sxe`). That copy is for
