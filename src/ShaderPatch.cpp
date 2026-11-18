@@ -3,6 +3,7 @@
 
 #include "Config.h"
 #include "ShaderPatchLogic.h"
+#include "ShaderSwap.h"
 
 #include <windows.h>
 #include <d3d11.h>
@@ -42,7 +43,8 @@ namespace ngvr::shaderpatch
             const DXGI_SWAP_CHAIN_DESC* a_desc, IDXGISwapChain** a_swap, ID3D11Device** a_device, D3D_FEATURE_LEVEL* a_level, ID3D11DeviceContext** a_context)
         {
             const HRESULT result = g_createDevice(a_adapter, a_type, a_software, a_flags, a_levels, a_levelCount, a_sdk, a_desc, a_swap, a_device, a_level, a_context);
-            if (SUCCEEDED(result) && a_device && *a_device && !g_createPixelShader) {
+            if (SUCCEEDED(result) && a_device && *a_device) shaderswap::HookDevice(*a_device);
+            if (SUCCEEDED(result) && a_device && *a_device && !g_createPixelShader && !GetSettings().zPrePass) {
                 auto** table = *reinterpret_cast<void***>(*a_device);
                 DWORD protect = 0;
                 if (VirtualProtect(table + 15, sizeof(void*), PAGE_READWRITE, &protect)) {
@@ -60,10 +62,10 @@ namespace ngvr::shaderpatch
 
     void Install()
     {
-        if (GetSettings().zPrePass) return;
+        if (GetSettings().zPrePass && !shaderswap::Wanted()) return;
         const auto old = REX::FModule::GetExecutingModule().SetImportFunctionPointer("D3D11CreateDeviceAndSwapChain", "d3d11.dll", reinterpret_cast<void*>(&HookedCreateDevice));
         g_createDevice = reinterpret_cast<CreateDeviceFn>(old);
-        if (!g_createDevice) REX::ERROR("shaders: the game doesn't import D3D11CreateDeviceAndSwapChain, so depth will be wrong with [Stereo] bZPrePass=0");
+        if (!g_createDevice) REX::ERROR("shaders: the game doesn't import D3D11CreateDeviceAndSwapChain, so depth will be wrong with [Stereo] bZPrePass=0, and [Debug] bShaderCensus and sShaderReplace do nothing");
     }
 
     void LogCounts()

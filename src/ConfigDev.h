@@ -36,6 +36,8 @@ namespace ngvr::config
         "Debug.bTraceTaa",
         "Debug.bTraceMotion",
         "Debug.bTraceStages",
+        "Debug.bShaderCensus",
+        "Debug.sShaderReplace",
         "Debug.bTraceWaits",
         "Debug.bTraceCull",
         "Debug.bTraceD3dCalls",
