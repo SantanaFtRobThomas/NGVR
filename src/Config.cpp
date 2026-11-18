@@ -589,6 +589,7 @@ namespace ngvr
             s.vatsGunPartDelay = std::clamp(r.getFloat("VATS", "fGunPartChangeSeconds", s.vatsGunPartDelay), 0.0f, 5.0f);
             s.vatsGunPartKeep = std::clamp(r.getFloat("VATS", "fGunPartKeepDegrees", s.vatsGunPartKeep), 0.0f, 45.0f);
             s.vatsLeaveView = r.getBool("VATS", "bLeaveView", s.vatsLeaveView);
+            s.vatsKeepHeading = r.getBool("VATS", "bKeepHeading", s.vatsKeepHeading);
             s.vatsPartsOnOverlay = r.getBool("VATS", "bPartsOnOverlay", s.vatsPartsOnOverlay);
             s.vatsFloatChance = r.getBool("VATS", "bFloatChance", s.vatsFloatChance);
             s.vatsFloatHideOthers = r.getBool("VATS", "bFloatHideOtherParts", s.vatsFloatHideOthers);

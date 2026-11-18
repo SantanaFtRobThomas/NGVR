@@ -19,6 +19,7 @@
 #include "Throw.h"
 #include "MathLogic.h"
 #include "Panel.h"
+#include "MenuRef.h"
 
 namespace ngvr
 {
@@ -138,6 +139,12 @@ namespace ngvr
         std::atomic<std::uint64_t> g_cameraSerial{ 0 };   // the frame the camera was last placed from
         std::atomic<std::uint64_t> g_cameraUpdates{ 0 };
         float g_updateHeading = 0;   // the heading the last update left, with this frame's turn of the head in it
+        // [VATS] bKeepHeading. VATS turns the player to face its target (21.3 to 25.3 degrees in vx0) while the game has the camera
+        // disabled, so no update follows; with [VATS] bLeaveView the view stays where it was through VATS. The first update after, the
+        // game's first-person camera takes up the new heading and the view jumped by the turn (vx0: 31 px in the still as VATS closed).
+        // Set while the camera's updates are skipped in VATS; the first update after puts the heading and pitch back as the view had them.
+        std::atomic<bool> g_vatsHeld{ false };
+        float g_updatePitch = 0;     // the player's pitch at the last update, for the same
         // [Camera] bUnwrittenRootKeepsHeading: the camera root's turn as NGVR last wrote it, from either thread, to tell whether the game has
         // written its own since.
         std::mutex       g_rootWroteMutex;
@@ -364,9 +371,20 @@ namespace ngvr
             }
 
             const math::CameraAxes axes{ s.cameraForwardAxis, s.cameraUpAxis, s.cameraRightAxis };
+            bool keptFromVats = false;
+            if (auto* const player = RE::PlayerCharacter::GetSingleton()) {
+                if (g_vatsHeld.exchange(false) && s.vatsKeepHeading && !g_termOn && !g_heldOn) {
+                    REX::INFO("camera: VATS turned the player {:.1f} degrees and pitched {:.1f}; both put back, heading {:.1f}, as the view kept them ([VATS] bKeepHeading)",
+                        math::Deg(math::WrapPi(player->data.angle.z - g_updateHeading)), math::Deg(player->data.angle.x - g_updatePitch), math::Deg(g_updateHeading));
+                    player->data.angle.z = g_updateHeading;
+                    player->data.angle.x = g_updatePitch;
+                    keptFromVats = true;
+                }
+                g_updatePitch = player->data.angle.x;
+            }
             // The game's own look direction this frame gives the heading the headset's forward is laid onto.
             const math::Mat3 gameRot = ToMat(root->world.rotate);
-            float gameHeading = math::HeadingOf(math::Mul(gameRot, math::AxisVec(axes.forward)));
+            float gameHeading = keptFromVats ? g_updateHeading : math::HeadingOf(math::Mul(gameRot, math::AxisVec(axes.forward)));
             // [Camera] bUnwrittenRootKeepsHeading: on an update where the game hasn't turned the root itself, its turn is still the one NGVR
             // wrote, with the head's turn off the anchor in it. While the heading doesn't follow the head (a menu's open) the anchor stays,
             // so reading that back as the game's adds the head's turn again each such update: as a locker's menu opened with the head
@@ -610,6 +628,10 @@ namespace ngvr
         {
             const auto skipped = ++g_skippedSteps;
             const auto& s = GetSettings();
+            if (s.vatsKeepHeading && a_cam && !a_cam->enabled) {
+                static const RE::BSFixedString& kVats = Forever<RE::BSFixedString>("VATSMenu");
+                if (auto* const ui = RE::UI::GetSingleton(); ui && menus::IsOpen(ui, kVats)) g_vatsHeld = true;
+            }
             // Only while the trigger fires in VATS ([VATS] bFire): the flat VATS's playback is another case, not looked at.
             const bool run = s.vatsKeepUpdating && vats::TriggerFires();
             if (s.vatsLog && (skipped == 1 || skipped % 600 == 0))
