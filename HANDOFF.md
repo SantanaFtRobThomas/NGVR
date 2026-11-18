@@ -2919,6 +2919,21 @@ that fits the 13.9 ms slot in the lens is still to see. The compositor asserted 
 game had quit cleanly, and at 19:17:28 during harness run `nfa1`: both times after a headset session through NGVR's DXVK, though
 quits through Proton's (18:36, six `batch-639` runs) had none. Too few to tell; watch for it.
 
+### Single-pass stereo, the first step (`ShaderSwap.cpp`, `[Debug] bShaderCensus`, `sShaderReplace`, `docs/SINGLE-PASS.md`)
+
+The user asked (2026-11-18) to start on single-pass shaders, as Skyrim VR does. `docs/SINGLE-PASS.md` has the plan, the
+recipe, the prize and cost at the user's settings, and three decisions for the user. Built: a census of the G-buffer's
+vertex shaders (`scn1`, `batch-644`: 1324 draws a frame through 29 vertex shaders at the user's Sanctuary spot; one,
+checksum fa714f2e, behind 469) and a swap of one of the game's vertex shaders for other bytecode. The swap was proved in
+`batch-645` with the fxc build of Community Shaders' DFPrepass.hlsl for technique 1a (`spk1`) against the game's own
+(`spk0a`, `spk0b`), and a copy moved right a tenth of the view (`spk2`). Left and right eye colour, pixels differing by
+more than 8 against `spk0a`: `spk0b` 8.15%, 6.29%; `spk1` 8.06%, 6.08%; `spk2` 33.2%, 33.7% (measured). Depth differs in
+about 60% between any two runs, since each run's jitter differs, so it can't tell the two apart. The compiled files went
+to `Data\F4SE\Plugins\NGVRShaders` in the game folder and the work in `shots/work/sp`; neither is in the repo.
+
+Single-pass would cost about 0.5 ms of GPU at Sanctuary (the right eye's G-buffer loses the borrow mask) and buy main-thread
+time the user's GPU-bound frame doesn't need (inferred, the table in the doc). So the shared pass waits for the user.
+
 ### Developers' settings: NGVR-dev.ini (`src/ConfigDev.h`, `tools/devini.py`, `[Menu] bShowDevSettings`)
 
 The user asked for the INI to lose what no player would set, kept in code for tests and dropped at release. 181 of NGVR.ini's 1116

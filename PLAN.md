@@ -196,6 +196,8 @@ What it can buy, measured at Boston Common at 2144x2337 on the fake headset, aft
 
 The earlier claim here, that this is "the biggest performance lever available", was written before any of this was measured. The cheaper levers came first, and two have already paid: not redrawing the left eye's z-prepass (0.75 ms) and sharing the sun's shadow maps (0.6 ms). Next are reusing the left eye's scene lists (measured 2026-11-16: about 0.55 ms of main-thread time, 0.8 with precull's pass, and no GPU time, since the GPU is busy with the left eye while the right eye culls; the batch renderers clear their lists as they draw them, and keeping them hung the game; HANDOFF has the table; the GPU does idle through the left eye's own cull, 0.85 ms) and the 1.9 ms stretch with no draws at the top of the left eye's render.
 
+Started 2026-11-18: `docs/SINGLE-PASS.md` has what's built (a census of the G-buffer's vertex shaders, and one of the game's rebuilt from Community Shaders' HLSL and swapped in), the cost at the user's settings, and the decisions left.
+
 Single-camera assumptions to fix (CSAH-VR's list, learned on FO4VR): SAO, screen-space reflections,
 lens flare, sun occlusion queries, god rays, precipitation occlusion, image-space modifiers. Each
 is a hook or a per-eye state swap.
