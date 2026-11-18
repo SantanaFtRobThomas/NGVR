@@ -25,7 +25,9 @@ of the game's world shader families, written to match 1.11.240's own.
 | Swap one of the game's vertex shaders for one built from source (`[Debug] sShaderReplace`) | built | measured |
 | The port's DFPrepass vertex shader for technique 1a, built by fxc, in the game | within the run-to-run floor | measured |
 | The same moved a tenth of the view right | the move shows (33% of pixels change, floor 6 to 8%) | measured |
-| A second camera block for the other eye | not started | |
+| Motion vectors with the swap (`spk1` against `spk0a`, `spk0b`) | differences only where the hand moves, as between plain runs | measured |
+| Each eye's per-frame and per-object constants compared (`[Debug] bLogFrameConstants`, `cfc1`) | below | measured |
+| A second camera block for the other eye, in code | not started | |
 | Doubled instances, side-by-side targets, one cull, image passes | not started | |
 
 At the user's Sanctuary spot the left eye's G-buffer is 1324 draws a frame through 29 vertex shaders. One shader (DXBC
@@ -44,26 +46,53 @@ Windows SDK's, run through msvc-wine. It fails on a path holding `\-`, so build 
 the port's bytecode for 1a declare the same inputs (v0 to v3), outputs (o0 to o5) and constant buffers (cb12[37], cb1[1],
 cb2[7]). The port's has more instructions: register moves the game's compiler folded.
 
+## The two eyes' constants
+
+`cfc1` read back one frame's constants at the user's Sanctuary spot. Both eyes use the same buffer 12, uploaded again for the
+right eye, and the pixel stage reads the vertex stage's.
+
+- Per object (buffer 2): of the right eye's 1280 G-buffer draws, 1275 have a block byte for byte the same as one the left eye
+  drew. The world transform is absolute and the camera's position comes off in the shader (`PosAdjust`). So doubled instances
+  can share one draw's per-object constants.
+- Per frame (buffer 12, 47 rows): the world-to-view rotation is the same in both eyes. They differ in the projection's x
+  offset (row 4: 0.0696 left, -0.0702 right), the matrices made from it (world-to-clip, clip-to-world, clip-to-view, the
+  first-person one, previous and unjittered world-to-clip), and the camera's position (`PosAdjust`, about 1.9 units either
+  side). Each eye's world-to-clip row is its view-to-clip times the shared world-to-view, to the log's six figures (checked
+  by hand for row 8 in both eyes).
+- Three w components differ too (rows 30, 35, 36: 10 to 175 left, 0.125 right). None of the port's DFPrepass or DFLight
+  code reads them.
+
+So the other eye's block is the left eye's with its own projection offset and position, and what follows from them.
+
 ## What it would buy and cost at the user's settings
 
-Sanctuary, the user's INI of 18 November, harness eye 2144x2337, foveation off (`nfa0`):
+Sanctuary, the user's INI of 18 November (foveation on), harness eye 2144x2337. Borrowing on: `nfa1b`, `nfa1c`; off: `nbr0`,
+`nbr0b`.
 
-| | Left eye | Right eye | |
-|---|---|---|---|
-| Main thread, whole world render | 2.82 ms, 2649 draws | 1.93 ms, 1510 draws | measured |
-| of it, cull and lists (`accum`) | 0.65 | 0.58 | measured |
-| of it, G-buffer submit (`prepass`) | 0.78 | 0.73 | measured |
-| GPU, G-buffer | 1.15 | 0.66, plus the borrow mask 0.43 | measured |
-| GPU, deferred lights | 0.91 | 0.34 | measured |
+| | Left eye | Right eye, borrowing on | Right eye, borrowing off | |
+|---|---|---|---|---|
+| Main thread, whole world render | 2.70 ms, 2669 draws | 1.86 ms, 1511 draws | 1.87 ms, 1506 draws | measured |
+| of it, cull and lists (`accum`) | 0.65 | 0.57 | | measured (`nfa0`, foveation off) |
+| of it, G-buffer submit (`prepass`) | 0.78 | 0.73 | | measured (`nfa0`) |
+| GPU, G-buffer | 0.99 | 0.57, plus the borrow mask 0.44 | 0.98 | measured |
+| GPU, deferred lights | 0.79 | 0.26 | 0.39 | measured |
 
 The prize is main-thread time: up to about 1.3 to 1.9 ms of the right eye's. The user's frame isn't main-thread bound.
 In the headset sessions of 17 and 18 November the main thread waited 6 to 12 ms a frame for the GPU at every spot logged.
 So it would make no frame faster there (inferred).
 
-The cost is GPU time. The right eye's G-buffer draws only where the borrow mask says the left eye can't supply the
-pixel, which saves about 0.5 ms. A shared G-buffer pass draws both eyes before either eye's depth exists, so that mask
-can't apply to it. The lights stage could still use a mask made after the shared pass. So single-pass would add about
-0.5 ms of GPU work a frame at Sanctuary, where the user is GPU-bound (inferred from the table).
+A shared G-buffer pass draws both eyes before either eye's depth exists, so the borrow mask can't apply to it. That loses
+nothing at the user's settings: the right eye's G-buffer costs 0.98 ms without the mask and 1.01 with it, the mask
+included. Borrowing as a whole now costs GPU time with these settings (foveation on, AO off), at all three spots measured:
+
+| Spot | GPU ms a frame, borrowing on | Off | |
+|---|---|---|---|
+| Sanctuary (`nfa1b`, `nfa1c`; `nbr0`, `nbr0b`) | 9.68, 9.66 | 9.48, 9.52 | measured |
+| Boston Common (`bcb1`, `bcb1b`; `bcb0`, `bcb0b`) | 9.16, 9.25 | 8.95, 8.91 | measured |
+| Vault 81 (`vcb1`; `vcb0`) | 9.21 | 8.78 | measured |
+
+Most of it is the left eye's forward stage (0.72 against 0.38 at Boston Common), where `bBorrowBeforeForward` composes. So
+single-pass costs about nothing on the GPU here once borrowing is off, and gains only main-thread time (inferred).
 
 It also needs every world shader family rebuilt in two stages. The prepass pixel shader reads the camera too: the
 previous and unjittered view-projection for motion vectors, and view-to-world. The forward stage's effect, sky, water
@@ -72,9 +101,8 @@ Shaders has no HLSL for BSLightingShader.
 
 ## Decisions for the user
 
-1. Go on to the second camera block (step 7)? It's a contained test: the right eye's G-buffer drawn with the left eye's
-   frame constants plus an eye-1 block, which must match today's right eye. It proves the per-eye constants, not a
-   speed-up.
+1. Borrowing (`[Stereo] bBorrowRightEye`) off in the user's INI: 0.2 to 0.4 ms of GPU a frame at three spots. The user's
+   call; the play-test list asks for a headset check.
 2. The full shared pass: worth building only if a place turns up where the main thread, not the GPU, sets the frame time.
    None has in the user's logs so far.
 3. Committing the port's HLSL: it's GPL-3.0-or-later and reconstructs the game's shaders. The repo's rule keeps the

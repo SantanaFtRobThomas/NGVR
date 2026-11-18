@@ -2931,8 +2931,16 @@ more than 8 against `spk0a`: `spk0b` 8.15%, 6.29%; `spk1` 8.06%, 6.08%; `spk2` 3
 about 60% between any two runs, since each run's jitter differs, so it can't tell the two apart. The compiled files went
 to `Data\F4SE\Plugins\NGVRShaders` in the game folder and the work in `shots/work/sp`; neither is in the repo.
 
-Single-pass would cost about 0.5 ms of GPU at Sanctuary (the right eye's G-buffer loses the borrow mask) and buy main-thread
-time the user's GPU-bound frame doesn't need (inferred, the table in the doc). So the shared pass waits for the user.
+`cfc1` (`[Debug] bLogFrameConstants`) read back both eyes' constants for one frame: 1275 of the right eye's 1280 per-object
+blocks are byte for byte ones the left eye drew, and the per-frame buffers differ only in the projection's x offset, what's
+made from it, and the camera's position (the doc has the rows).
+
+**Borrowing costs GPU at the user's settings (2026-11-18).** With foveation on and AO off, `bBorrowRightEye=0` took 0.17 ms
+off the GPU frame at Sanctuary, 0.27 at Boston Common and 0.43 in Vault 81 (`batch-646`, `batch-647`, measured; the doc
+has the table). The mask costs 0.44 ms and saves 0.41 in the right eye's G-buffer; the left eye's forward stage carries
+another 0.3 with it. So the shared single-pass G-buffer loses nothing by having no mask. The user's INI still has
+borrowing on: list item 63 asks for a headset check. The shared pass itself buys only main-thread time, which the user's
+GPU-bound frame doesn't need yet (inferred), so it waits for the user.
 
 ### Developers' settings: NGVR-dev.ini (`src/ConfigDev.h`, `tools/devini.py`, `[Menu] bShowDevSettings`)
 
