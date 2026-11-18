@@ -18,7 +18,15 @@ namespace ngvr::shaderswap
     // [Debug] bLogFrameConstants: on one frame, the 300th with the stage trace, read back each eye's per-frame constants (the
     // vertex stage's buffer 12) at its first G-buffer draw, and the per-object constants (buffer 2) of every G-buffer draw, and log
     // how they differ between the eyes: which camera rows differ, and how many of the right eye's object blocks the left eye has.
-    void GBufferStage(ID3D11DeviceContext* a_ctx, int a_eye, bool a_begin);
+    // The same frame, every G-buffer stage of both eyes: each draw's buffer 12 (which buffer, at which offset), and the game's CPU camera
+    // state (BSGraphics::State's cameraState and cameraDataCache) at each stage's start; logged as where each eye binds it, and which of buffer 12's
+    // rows are which CPU field. a_stage is the stage trace's name for it. With [Debug] iRightCameraBlock, every frame: where each eye's
+    // G-buffer starts and ends, for the camera block made for the right eye from the left eye's.
+    void GBufferStage(ID3D11DeviceContext* a_ctx, int a_eye, bool a_begin, const char* a_stage);
     bool Snooping();
+    // [Debug] iRightCameraBlock: the two eyes' difference as NGVR places them this frame, given at the left eye's placing (so it's known
+    // before either eye renders, as a single pass needs): the right eye's projection x and y offsets less the left's (NiFrustum's
+    // -(right+left)/(right-left), the same for top and bottom), and the right eye's place less the left's, in game units.
+    void EyesAhead(float a_dOffsetX, float a_dOffsetY, const float a_dPos[3]);
     void SnoopDraw(ID3D11DeviceContext* a_ctx);
 }

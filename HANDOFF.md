@@ -3031,6 +3031,22 @@ eye's forward stage is 0.3 dearer with borrowing (that it's the compose is infer
 borrowing on: list item 63 asks for a headset check. The shared pass itself buys only main-thread time, which the user's
 GPU-bound frame doesn't need yet (inferred), so it waits for the user.
 
+**The other eye's camera block, made and proved (2026-11-19, `[Debug] iRightCameraBlock`, `CameraBlockLogic.h`).** The user asked
+to keep going for players with slower CPUs. `docs/SINGLE-PASS.md` has the full account. The game uploads buffer 12 four times in
+each eye's G-buffer (a discarding map of one buffer), and the camera's place differs between uploads. So the test catches each at
+the game's `Unmap`, makes the right eye's k-th from the left eye's k-th and NGVR's eye differences (worked out at the left eye's
+placing, before either eye renders), and with 1 writes it in. Every made row is within 1e-5 of the game's, `PosAdjust` within one
+float step (0.0078 at 90,000 units). The right eye drawn with the made blocks (`zqk1`) is within the floor against two plain runs
+(mean 2.24 and 1.95 against the plain pair's 1.36), and the control (offset change doubled, `zqk2`) moves it (21.98, 36% of
+pixels past 16): all measured, batch 707, borrowing off. The first try bound one made copy for the whole stage, froze the first
+upload, and lost rectangles of near ground (`rcb1`, `zqa1`, `zqd4`). Rows 24 to 27 (the first-person camera's clip-to-view) hold
+the other eye's at the G-buffer: the right eye's are the left eye's rows 20 to 23 (`zqj3`), since NGVR sets that camera after
+the cull. They're kept as the game's.
+Open: whether rows 24 to 27 are the eye's own by the deferred lights. Community Shaders' DFTiledLighting and DFComposite read them
+for first-person pixels; if they still lag there, the right eye's hands are lit with the left eye's reconstruction (inferred,
+unchecked). Next for single-pass: the shaders reading the eye's block by instance, doubled draws, side-by-side targets, one
+cull. It still waits on decision 2.
+
 ### Developers' settings: NGVR-dev.ini (`src/ConfigDev.h`, `tools/devini.py`, `[Menu] bShowDevSettings`)
 
 The user asked for the INI to lose what no player would set, kept in code for tests and dropped at release. 181 of NGVR.ini's 1116

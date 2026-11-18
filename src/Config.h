@@ -140,6 +140,7 @@ namespace ngvr
         bool        shaderCensus = false;  // [Debug] bShaderCensus: with bTraceStages, the vertex shaders the left eye's G-buffer draws most
         std::string shaderReplace;         // [Debug] sShaderReplace: checksum=file pairs, vertex shaders of the game's made from other bytecode
         bool        logFrameConstants = false;   // [Debug] bLogFrameConstants: with bTraceStages, one frame's per-frame and per-object constants, the eyes compared
+        int         rightCameraBlock = 0;        // [Debug] iRightCameraBlock: 1 the right eye's G-buffer uploads of buffer 12 made from the left eye's, 2 the same with the offset change doubled (the control), 3 compared only
         bool        traceMotion = false;   // [Debug] the game's motion vectors beside what the camera matrices predict, in the log, with DLSS on
         bool        traceTaa = false;      // [Debug] what the game's TAA pass has bound when it draws: the inputs DLSS needs
         bool        noTaaAlways = false;   // [Debug] TAA off in flat frames too, to compare one eye with stereo fairly

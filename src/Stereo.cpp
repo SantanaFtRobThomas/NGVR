@@ -1502,6 +1502,25 @@ namespace ngvr
                 // eye offset: tracking x (right) -> the root's right axis; y (up) -> up; -z (forward) -> forward
                 const math::CameraAxes axes{ s.cameraForwardAxis, s.cameraUpAxis, s.cameraRightAxis };
                 const float k = math::kUnitsPerMetre * s.worldScale * s.eyeOffsetScale;
+                // [Debug] iRightCameraBlock: both eyes' places and projection offsets, worked out here at the left eye, before either renders
+                if (a_eye == 0 && s.rightCameraBlock > 0) {
+                    math::Vec3 place[2];
+                    float offX[2]{}, offY[2]{};
+                    for (int w = 0; w < 2; ++w) {
+                        const auto& ee = hs->Eye(w);
+                        const math::Vec3 off = math::Add(math::Add(math::Scale(math::AxisVec(axes.right), ee.toHead[0][3] * k),
+                                                                   math::Scale(math::AxisVec(axes.up), ee.toHead[1][3] * k)),
+                                                         math::Scale(math::AxisVec(axes.forward), -ee.toHead[2][3] * k));
+                        place[w] = math::Mul(RowsToMat(g_headLocal.rotate), off);
+                        if (s.useEyeFrustum) {
+                            const auto tt = math::EyeTangentsFromRaw(ee.left, ee.right, ee.top, ee.bottom);
+                            offX[w] = -(tt.right + tt.left) / (tt.right - tt.left);
+                            offY[w] = -(tt.up + tt.down) / (tt.up - tt.down);
+                        }
+                    }
+                    const float dPos[3]{ place[1].x - place[0].x, place[1].y - place[0].y, place[1].z - place[0].z };
+                    shaderswap::EyesAhead(offX[1] - offX[0], offY[1] - offY[0], dPos);
+                }
                 math::Vec3 localOff = math::Add(math::Add(math::Scale(math::AxisVec(axes.right), e.toHead[0][3] * k),
                                                           math::Scale(math::AxisVec(axes.up), e.toHead[1][3] * k)),
                                                 math::Scale(math::AxisVec(axes.forward), -e.toHead[2][3] * k));
@@ -3769,14 +3788,14 @@ namespace ngvr
             constexpr bool gBuffer = kStages[N].site == kPrepassSite;   // the site's taken while tracing
             if constexpr (gBuffer) SetInGBuffer(true);
             if constexpr (gBuffer) g_censusGBuffer = GetSettings().shaderCensus && inEye && eye == 0;
-            if constexpr (gBuffer) { if (inEye) shaderswap::GBufferStage(g_context, eye, true); }
+            if constexpr (gBuffer) { if (inEye) shaderswap::GBufferStage(g_context, eye, true, kStages[N].name); }
             constexpr int foveateKind = FoveateKind(kStages[N].site);
             if constexpr (foveateKind != 0) FoveateEnter(foveateKind);
             const auto result = (*g_stageHooks[N])(a_1, a_2, a_3, a_4);
             if constexpr (foveateKind != 0) foveate::Leave();
             if constexpr (gBuffer) SetInGBuffer(false);
             if constexpr (gBuffer) g_censusGBuffer = false;
-            if constexpr (gBuffer) { if (inEye) shaderswap::GBufferStage(g_context, eye, false); }
+            if constexpr (gBuffer) { if (inEye) shaderswap::GBufferStage(g_context, eye, false, kStages[N].name); }
             if constexpr (kStages[N].site == kFirstPersonGroupEndSite) AfterFirstPersonGroup();   // the site's taken while tracing
             threadtrace::EnterStage(outerStage);
             g_passStage = outerPass;

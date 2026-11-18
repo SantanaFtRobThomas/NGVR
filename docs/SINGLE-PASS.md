@@ -1,7 +1,7 @@
 # Single-pass stereo: where it stands
 
-Status: 2026-11-18, the first step built. The user asked to start on single-pass shaders, after Skyrim VR's
-approach. PLAN.md's Phase B has the background and the Boston ceiling.
+Status: 2026-11-19, the other eye's camera block made and proved in the game. The user asked to start on single-pass
+shaders, after Skyrim VR's approach. PLAN.md's Phase B has the background and the Boston ceiling.
 
 ## What single-pass means here
 
@@ -10,7 +10,8 @@ Today NGVR runs the game's world render twice a frame, once per eye. Single-pass
 - The render target holds both eyes side by side.
 - Each draw has its instance count doubled. The vertex shader takes the eye from the instance number, places the vertex
   with that eye's camera and moves it into that eye's half. A clip distance cuts it at the middle.
-- The per-frame camera constants (the game's constant buffer 12) need a second copy for the other eye.
+- The per-frame camera constants (the game's constant buffer 12) need a second copy for the other eye, at each of the game's
+  uploads of them.
 - Pixel and compute passes either learn which half they are in, or keep running once per eye on their half.
 
 The game ships compiled shaders, so every shader that draws the world has to be rebuilt from source with that change.
@@ -27,7 +28,8 @@ of the game's world shader families, written to match 1.11.240's own.
 | The same moved a tenth of the view right | the move shows (33% of pixels change, floor 6 to 8%) | measured |
 | Motion vectors with the swap (`spk1` against `spk0a`, `spk0b`) | differences only where the hand moves, as between plain runs | measured |
 | Each eye's per-frame and per-object constants compared (`[Debug] bLogFrameConstants`, `cfc1`) | below | measured |
-| A second camera block for the other eye, in code | not started | |
+| The other eye's camera block made from the left eye's (`[Debug] iRightCameraBlock`, `CameraBlockLogic.h`) | below | measured |
+| The right eye's G-buffer drawn with the made blocks (`zqk1`) | within the floor; the control moves it | measured |
 | Doubled instances, side-by-side targets, one cull, image passes | not started | |
 
 At the user's Sanctuary spot the left eye's G-buffer is 1324 draws a frame through 29 vertex shaders. One shader (DXBC
@@ -63,6 +65,48 @@ right eye, and the pixel stage reads the vertex stage's.
   code reads them.
 
 So the other eye's block is the left eye's with its own projection offset and position, and what follows from them.
+
+## The other eye's camera block, made
+
+`[Debug] iRightCameraBlock` (2026-11-19, batches 697 to 707, Sanctuary, borrowing off). The made block's rows are worked out in
+`CameraBlockLogic.h`, with a unit test against `cfc1`'s two eyes.
+
+Where the game's comes from: `cfc4` matched buffer 12's rows to `BSGraphics::State`'s `cameraDataCache` (at 0x140). Entry 3,
+whose reference camera is the world root's, is the eye's jittered camera, stored column by column; entry 4 is the unjittered
+one. `cameraState` (0x160) at the G-buffer is another camera. The binding census (`cfc2`) found each eye's whole G-buffer bound
+to the same buffer 12 at offset 0, over 1330 draws.
+
+The bound buffer isn't one block, though. The game uploads it again inside the stage by a discarding map: 4 uploads in each
+eye's G-buffer at this spot, so 5 blocks counting the one already in the buffer as the stage starts (measured). The camera's
+place (`PosAdjust`, row 35) is near the player's feet in some and in world units in others (`zqh4`). Binding one made copy for
+the whole stage froze the first, and the right eye lost rectangles of near ground (`rcb1`, `zqa1`; the game's own block copied and
+bound the same way did it too, `zqd4`). So the test catches each upload at the game's `Unmap`: the left eye's are kept in order,
+and the right eye's k-th is compared with one made from the left eye's k-th, and with 1 overwritten by it before the GPU has it.
+
+What's made, from NGVR's eye placing at the left eye, before either eye renders: the projection's offset change (from the
+headset's eye tangents) and the eye's place change (the head's turn times the two eye offsets). Rows 0 to 23, 28, 29 and
+`PosAdjust`'s xyz are made. The rest stay the game's:
+
+- 24 to 27 are the first-person camera's clip-to-view. At the G-buffer they hold the other eye's: the right eye's are the left
+  eye's rows 20 to 23 of the same frame (`zqj3`), since NGVR sets the first-person camera after the cull. Community Shaders'
+  DFTiledLighting, DFComposite and SSLR prepass read them for first-person pixels; whether they're the eye's own by then is
+  unchecked.
+- 30 is the weather's wetness, on the game's clock. 31 to 34 and 36 are the previous frame's. 35's w isn't the camera's.
+
+| Run | iRightCameraBlock | Right eye against `zqk0`: mean difference, pixels past 16 | |
+|---|---|---|---|
+| `zqk0b` | 0, off again (the floor) | 1.36, 2.0% | measured |
+| `zqk3` | 3, compared only | 1.90, 2.1% | measured |
+| `zqk1` | 1, the made blocks drawn | 2.24, 2.3% (1.95, 1.7% against `zqk0b`) | measured |
+| `zqk2` | 2, the control: offset change doubled | 21.98, 36.4% | measured |
+
+Every made row is within 1e-5 of the game's over each 600 frames, except `PosAdjust` at 0.0078: one float step at 90,000
+units, as the left eye's place plus the difference rounds (measured). The two eyes had the same number of uploads in every frame
+but one, during the load, where pairing by order went wrong. A shared pass wouldn't pair: it makes both eyes' blocks at each
+upload. The test copies every upload on the CPU, so it's for tests only; its cost wasn't measured.
+
+So each upload of the game's camera block can be doubled for the other eye from NGVR's own numbers. The next pieces are the
+shaders reading the eye's block by instance, the doubled draws, side-by-side targets, one cull, and the image passes.
 
 ## What it would buy and cost at the user's settings
 
@@ -106,7 +150,9 @@ Shaders has no HLSL for BSLightingShader.
 1. Borrowing (`[Stereo] bBorrowRightEye`) off in the user's INI: 0.2 to 0.4 ms of GPU a frame at three spots. The user's
    call; the play-test list asks for a headset check.
 2. The full shared pass: worth building only if a place turns up where the main thread, not the GPU, sets the frame time.
-   None has in the user's logs so far.
+   None has in the user's logs so far. The nearest in the harness is Diamond City's upper stands (`dcp3`, HANDOFF's busy
+   places): about 10.2 ms of main-thread work against 11.6 of GPU, the right eye's world 2.95 ms of it (measured). A CPU about
+   15% slower than the user's 5800X3D would be main-thread bound there (inferred).
 3. Committing the port's HLSL: it's GPL-3.0-or-later and reconstructs the game's shaders. The repo's rule keeps the
    game's shader bytecode out. Whether HLSL rebuilt from it may go in is the user's call. Until then it stays in refs/,
    with any changes as a patch.

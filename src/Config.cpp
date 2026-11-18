@@ -1380,6 +1380,7 @@ namespace ngvr
             s.shaderCensus = r.getBool("Debug", "bShaderCensus", s.shaderCensus);
             s.shaderReplace = r.getString("Debug", "sShaderReplace", s.shaderReplace);
             s.logFrameConstants = r.getBool("Debug", "bLogFrameConstants", s.logFrameConstants);
+            s.rightCameraBlock = r.getInt("Debug", "iRightCameraBlock", s.rightCameraBlock);
             s.traceWaits = r.getBool("Debug", "bTraceWaits", s.traceWaits);
             s.traceCull = r.getBool("Debug", "bTraceCull", s.traceCull);
             s.traceD3dCalls = r.getBool("Debug", "bTraceD3dCalls", s.traceD3dCalls);
