@@ -1275,6 +1275,9 @@ namespace ngvr
             s.menuFonts = r.getString("Menu", "sFonts", s.menuFonts);
             s.menuScrollSpeed = r.getFloat("Menu", "fScrollSpeed", s.menuScrollSpeed);
             s.mcmEnabled = r.getBool("Menu", "bMcm", s.mcmEnabled);
+            s.menuPauseEntry = r.getBool("Menu", "bPauseMenuEntry", s.menuPauseEntry);
+            s.menuPauseEntryText = r.getString("Menu", "sPauseMenuEntry", s.menuPauseEntryText);
+            if (s.menuPauseEntryText.empty()) s.menuPauseEntryText = "NGVR SETTINGS";
             s.menuShowDevSettings = r.getBool("Menu", "bShowDevSettings", s.menuShowDevSettings);
             s.mcmFolder = r.getString("Menu", "sMcmFolder", s.mcmFolder);
             s.mcmLanguage = r.getString("Menu", "sMcmLanguage", s.mcmLanguage);

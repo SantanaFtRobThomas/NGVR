@@ -993,6 +993,8 @@ namespace ngvr
         std::string menuFonts = "segoeui.ttf,tahoma.ttf,arial.ttf";   // tried in turn from the Windows fonts folder; read at the start
         float       menuScrollSpeed = 3.0f;   // mouse-wheel notches (five lines each) a second the right stick scrolls, all the way over
         bool        mcmEnabled = false;            // [Menu] bMcm: an MCM tab with the mods' MCM menus (Mcm.cpp)
+        bool        menuPauseEntry = false;        // [Menu] bPauseMenuEntry: an entry in the game's pause menu that opens this menu (PauseEntry.cpp)
+        std::string menuPauseEntryText = "NGVR SETTINGS";   // [Menu] sPauseMenuEntry: its text
         std::string mcmFolder = "Data\\MCM";     // [Menu] sMcmFolder: where MCM's Config and Settings folders are, from the game's folder
         std::string mcmLanguage = "en";           // [Menu] sMcmLanguage: the translation files' language
         // [Quick] the quick menu: a wheel ahead of the hand for what you carry (Quick.cpp)

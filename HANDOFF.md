@@ -4385,6 +4385,29 @@ The Calibrate page needs a standing measure before the seated one, so a player w
 
 Not done: editing text values, and a choice list for the settings that take one of a few words (`[DLSS] sMode`, `[Pipboy] sMode`); the menu in the main menu or a loading screen, where no world frame runs the hold; text entry. FRIK's own config opens with the same two stick clicks held 1.5 s. FRIK isn't loaded with NGVR, and nothing of its menu is taken, so there's no row in `docs/UPSTREAM.tsv`.
 
+### NGVR's menu from the pause menu (`PauseEntry.cpp`, `PauseEntryLogic.h`, `[Menu] bPauseMenuEntry`, `sPauseMenuEntry`, off)
+
+The user asked, 2026-11-19, for an entry in the pause menu that opens NGVR's menu, for new players or controllers with no stick
+clicks (Vive). The pause menu is `MainMenu.swf` with `PauseMode` set; its `MainMenu` object is `root.Menu_mc` (not the root), its list
+`Menu_mc.MainPanel_mc.List_mc`, whose `entryList` holds `{ text, index }` and is filled by `InitList` (read locally from the game's
+Interface archive with `shots/work/s1112/abc.py`; nothing of it is in the repo). Each frame, as a UI task, the entry (index 9100,
+text `sPauseMenuEntry`, "NGVR SETTINGS") is spliced in after `$SETTINGS` (else before `$QUIT`, else last) if it's missing, and a
+native function made by `Movie::CreateFunction` listens for the list's `BSScrollingList::itemPress`. On the entry's index it plays
+the menu's OK sound and calls `BGSCodeObj.onContinuePress`, the pause menu's own cancel, which resumes the game; NGVR's menu opens
+once no game menu is on the panel (`PauseEntryLogic.h` `Next`, 3 s at most). The game's `onMainListItemPress` gets the press too;
+for an index it doesn't know it only updates the buttons. Needs `[Menu] bEnabled`. On in the user's INI.
+
+| Run | `bPauseMenuEntry` | What it did | Result |
+|---|---|---|---|
+| `pme2` | 1 | the left menu button, the laser on the entry, the trigger | NGVR SETTINGS between SETTINGS and QUIT, whole; pressed; NGVR's menu open 0.02 s later, the pause menu gone in the next still |
+| `pme3` | 0 | the left menu button | the list QUICKSAVE to SETTINGS, then QUIT; nothing logged |
+| `pme4` | 1 | opened, closed with B, opened again, the entry clicked | a new movie each opening, so one listener each; one press, one menu |
+| `pme5` | 1 | SETTINGS clicked, B back to the list | the settings panel shown, then hidden; the entry still in the list in every still, never put back |
+
+All measured (batches 712 to 714). Not tried: the pad's A on the entry (the laser's click is what the headset uses), and MCM's own
+pause entry beside it (MCM isn't installed in the test game). If `InitList` runs again while the menu is open, the entry is put
+back the next frame (logged "again", five times an opening at most).
+
 ### The quick menu (`Quick.cpp`, `QuickLogic.h`, `[Quick]`, `shots/work/quick.sh`)
 
 The user asked, 2026-11-08, for "either PALM directly or a PALM-style quick menu for quick select", modular so modded ammo types can be supported, for the stack in their FO4VR install. That stack is RobCo PALM 1.2 (`wheelmenu.dll`), which needs RPS UI Framework, which exists only for FO4VR: PALM can't load in the flat game. Its design and code are GPL-3.0-or-later (Bruno Catani), so they're ported with attribution in the file headers: the wheel's shape and hit tests (`WheelModel.h` `hitSlot`, `hitCenter`), how the inventory is sorted into sections (`Inventory.cpp` `classify`, `readInventory`) and how a choice equips, unequips or uses (`Equipment.cpp` `toggleEquipment`, `useInventoryItem`). PALM's icons aren't taken.

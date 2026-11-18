@@ -22,6 +22,7 @@
 #include "Sight.h"
 #include "HandHud.h"
 #include "Prompts.h"
+#include "PauseEntry.h"
 #include "Markers.h"
 #include "QuestMarkers.h"
 #include "NudgeAxes.h"
@@ -3099,6 +3100,7 @@ namespace ngvr
             if (const auto& ds = GetSettings(); ds.dumpPresented > 0 && g_frames == static_cast<std::uint64_t>(ds.dumpPresented)) g_dumpPending = true;
             auto* hs = GetHeadset();
             if (hs) prompts::Update();
+            if (hs) pauseentry::Update();
             // Set for the next frame, so its image-space pass can dump the render targets ([Debug] bDumpTargets) before its Present.
             const bool dumpNextFrame = [] {
                 static bool dumpedAtSeconds = false;
