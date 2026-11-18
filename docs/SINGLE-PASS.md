@@ -1,7 +1,8 @@
 # Single-pass stereo: where it stands
 
-Status: 2026-11-19, the other eye's camera block made and proved in the game. The user asked to start on single-pass
-shaders, after Skyrim VR's approach. PLAN.md's Phase B has the background and the Boston ceiling.
+Status: 2026-11-19. The other eye's camera block is made from the left eye's at each of the game's uploads and checked
+against the game's, every row but the first-person camera's (24 to 27) and the weather's wetness (30). The user asked to
+start on single-pass shaders, after Skyrim VR's approach. PLAN.md's Phase B has the background and the Boston ceiling.
 
 ## What single-pass means here
 
@@ -28,8 +29,9 @@ of the game's world shader families, written to match 1.11.240's own.
 | The same moved a tenth of the view right | the move shows (33% of pixels change, floor 6 to 8%) | measured |
 | Motion vectors with the swap (`spk1` against `spk0a`, `spk0b`) | differences only where the hand moves, as between plain runs | measured |
 | Each eye's per-frame and per-object constants compared (`[Debug] bLogFrameConstants`, `cfc1`) | below | measured |
-| The other eye's camera block made from the left eye's (`[Debug] iRightCameraBlock`, `CameraBlockLogic.h`) | below | measured |
-| The right eye's G-buffer drawn with the made blocks (`zqk1`) | within the floor; the control moves it | measured |
+| The other eye's camera block made from the left eye's (`[Debug] iRightCameraBlock`, `CameraBlockLogic.h`) | all rows but 24 to 27 and 30 within 1e-5 of the game's at every upload, the camera's place within one float step | measured |
+| The right eye's G-buffer drawn with the made blocks (`zqk1`) | the made blocks are the ones drawn: the control moves the picture | measured |
+| The first-person camera's rows (24 to 27) and the wetness (30) for the other eye | not made | |
 | Doubled instances, side-by-side targets, one cull, image passes | not started | |
 
 At the user's Sanctuary spot the left eye's G-buffer is 1324 draws a frame through 29 vertex shaders. One shader (DXBC
@@ -54,7 +56,7 @@ cb2[7]). The port's has more instructions: register moves the game's compiler fo
 right eye, and the pixel stage reads the vertex stage's.
 
 - Per object (buffer 2): of the right eye's 1280 G-buffer draws, 1275 have a block byte for byte the same as one the left eye
-  drew. The world transform is absolute and the camera's position comes off in the shader (`PosAdjust`). So doubled instances
+  drew. By distinct blocks (`cfc5`, the same spot): the right eye's 1283 draws use 1076, and 1072 of them are the left eye's too. The world transform is absolute and the camera's position comes off in the shader (`PosAdjust`). So doubled instances
   can share one draw's per-object constants.
 - Per frame (buffer 12, 47 rows): the world-to-view rotation is the same in both eyes. They differ in the projection's x
   offset (row 4: 0.0696 left, -0.0702 right), the matrices made from it (world-to-clip, clip-to-world, clip-to-view, the
@@ -68,7 +70,7 @@ So the other eye's block is the left eye's with its own projection offset and po
 
 ## The other eye's camera block, made
 
-`[Debug] iRightCameraBlock` (2026-11-19, batches 697 to 707, Sanctuary, borrowing off). The made block's rows are worked out in
+`[Debug] iRightCameraBlock` (2026-11-19, batches 697 to 708, Sanctuary, borrowing off). The made block's rows are worked out in
 `CameraBlockLogic.h`, with a unit test against `cfc1`'s two eyes.
 
 Where the game's comes from: `cfc4` matched buffer 12's rows to `BSGraphics::State`'s `cameraDataCache` (at 0x140). Entry 3,
@@ -84,29 +86,41 @@ bound the same way did it too, `zqd4`). So the test catches each upload at the g
 and the right eye's k-th is compared with one made from the left eye's k-th, and with 1 overwritten by it before the GPU has it.
 
 What's made, from NGVR's eye placing at the left eye, before either eye renders: the projection's offset change (from the
-headset's eye tangents) and the eye's place change (the head's turn times the two eye offsets). Rows 0 to 23, 28, 29 and
-`PosAdjust`'s xyz are made. The rest stay the game's:
+headset's eye tangents) and the eye's place change (the head's turn times the two eye offsets).
 
-- 24 to 27 are the first-person camera's clip-to-view. At the G-buffer they hold the other eye's: the right eye's are the left
-  eye's rows 20 to 23 of the same frame (`zqj3`), since NGVR sets the first-person camera after the cull. Community Shaders'
-  DFTiledLighting, DFComposite and SSLR prepass read them for first-person pixels; whether they're the eye's own by then is
-  unchecked.
-- 30 is the weather's wetness, on the game's clock. 31 to 34 and 36 are the previous frame's. 35's w isn't the camera's.
+- Rows 0 to 23 and 37 to 40 follow from them, `PosAdjust`'s xyz moves by the place change, and 28, 29 and the fog (41 to 46)
+  are the same in both eyes.
+- The previous frame's rows (31 to 34, 36's xyz) are the right eye's own last frame, as NGVR's per-eye camera history gives
+  it (`[Stereo] bPerEyeTemporal`): the unjittered rows and `PosAdjust` of the block made last frame for the same upload.
+- Rows 24 to 27 are the first-person camera's clip-to-view. At the G-buffer they hold the other eye's: the right eye's row 24 w
+  is the left eye's row 20 w of the same frame (`zqj3`, measured; 25 to 27 weren't compared). That NGVR setting the first-person
+  camera after the cull is why is inferred. Community Shaders' DFTiledLighting, DFComposite and SSLR prepass read them for
+  first-person pixels; whether they're the eye's own by then is unchecked. Not made: the game's are kept.
+- Row 30 is the weather's wetness on the game's clock, different in each eye's render; 35's and 36's w aren't the camera's. The
+  game's are kept.
+
+In `zql3` (compare only) every made row was within 1e-5 of the game's at every upload of every frame, through head turns, except
+`PosAdjust` and the previous one at 0.0078: one float step at 90,000 units, as the left eye's place plus the difference rounds.
+Each 600-frame window had 3000 blocks, all with a previous one (measured). The first window had one frame with different numbers
+of uploads in the two eyes, so pairing by order went wrong there; the cause, the load or the frame the buffer was first found,
+wasn't checked. A shared pass wouldn't pair: it makes both eyes' blocks at each upload.
+
+The proof is those numbers, and the control showing the written blocks are the ones the right eye draws with. The made pictures
+can't differ much from the game's, since the values are the game's to 1e-5. They didn't:
 
 | Run | iRightCameraBlock | Right eye against `zqk0`: mean difference, pixels past 16 | |
 |---|---|---|---|
-| `zqk0b` | 0, off again (the floor) | 1.36, 2.0% | measured |
-| `zqk3` | 3, compared only | 1.90, 2.1% | measured |
-| `zqk1` | 1, the made blocks drawn | 2.24, 2.3% (1.95, 1.7% against `zqk0b`) | measured |
+| `zqk0b` | 0, off again | 1.36, 2.0% | measured |
+| `zqk3` | 3, compared only (nothing written) | 1.90, 2.1% | measured |
+| `zqk1` | 1, the made blocks drawn | 2.24, 2.3% | measured |
+| `zql1` | 1, with the previous and unjittered rows made too | 1.61, 2.5% | measured |
 | `zqk2` | 2, the control: offset change doubled | 21.98, 36.4% | measured |
 
-Every made row is within 1e-5 of the game's over each 600 frames, except `PosAdjust` at 0.0078: one float step at 90,000
-units, as the left eye's place plus the difference rounds (measured). The two eyes had the same number of uploads in every frame
-but one, during the load, where pairing by order went wrong. A shared pass wouldn't pair: it makes both eyes' blocks at each
-upload. The test copies every upload on the CPU, so it's for tests only; its cost wasn't measured.
+The test copies every upload on the CPU, so it's for tests only; its cost wasn't measured.
 
-So each upload of the game's camera block can be doubled for the other eye from NGVR's own numbers. The next pieces are the
-shaders reading the eye's block by instance, the doubled draws, side-by-side targets, one cull, and the image passes.
+So each upload of the game's camera block can be doubled for the other eye from NGVR's own numbers, but for the first-person
+rows. The next pieces: the first-person rows from the eye's own first-person camera, the shaders reading the eye's block by
+instance, the doubled draws, side-by-side targets, one cull, and the image passes.
 
 ## What it would buy and cost at the user's settings
 

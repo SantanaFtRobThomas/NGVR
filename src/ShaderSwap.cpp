@@ -278,6 +278,8 @@ namespace ngvr::shaderswap
         int g_gbufferEye = -1;                     // the eye whose G-buffer stage runs now
         std::vector<std::vector<float>> g_leftUploads;   // this frame's left eye: the block at its G-buffer's start, then each upload in it
         int g_rightUpload = 0;                     // the right eye's uploads in its G-buffer so far
+        std::vector<std::vector<float>> g_rightMade, g_rightMadeLast;   // the right eye's made blocks by upload, this frame and last
+        int g_previousCompared = 0;                // blocks whose previous frame's rows were made and compared, this window
         int g_blockFrames = 0, g_countsDiffer = 0, g_uploadsMin = 1 << 30, g_uploadsMax = 0;
         float g_blockWorst = 0;
         int g_blockWorstRow = -1, g_blockWorstUpload = -1;
@@ -289,17 +291,23 @@ namespace ngvr::shaderswap
         {
             if (a_k >= static_cast<int>(g_leftUploads.size()) || !g_ahead) return;
             const auto& left = g_leftUploads[a_k];
-            if (left.size() != a_game.size() || left.size() < 36 * 4) return;
-            const auto made = camerablock::MakeRight(left, g_dOx, g_dOy, g_dPos);
+            if (left.size() != a_game.size() || left.size() < static_cast<std::size_t>(camerablock::kRows) * 4) return;
+            // the previous frame's rows from last frame's made block for this upload, when there was one
+            const std::vector<float>* last = a_k < static_cast<int>(g_rightMadeLast.size()) && !g_rightMadeLast[a_k].empty() ? &g_rightMadeLast[a_k] : nullptr;
+            const bool previous = last != nullptr;
+            g_previousCompared += previous;
+            const auto made = camerablock::MakeRight(left, g_dOx, g_dOy, g_dPos, last);
+            if (static_cast<int>(g_rightMade.size()) <= a_k) g_rightMade.resize(a_k + 1);
+            g_rightMade[a_k] = made;
             for (int row = 0; row < camerablock::kRows; ++row) {
-                for (int c = 0; c < camerablock::MadeColumns(row); ++c) {
+                for (int c = 0; c < camerablock::MadeColumns(row, previous); ++c) {
                     const float d = std::abs(made[row * 4 + c] - a_game[row * 4 + c]);
                     g_blockRowWorst[row] = std::max(g_blockRowWorst[row], d);
                     if (d > g_blockWorst) { g_blockWorst = d; g_blockWorstRow = row; g_blockWorstUpload = a_k; }
                 }
             }
             const int mode = GetSettings().rightCameraBlock;
-            if (a_write && (mode == 1 || mode == 2)) camerablock::PutMade(mode == 2 ? camerablock::MakeRight(left, 2 * g_dOx, g_dOy, g_dPos) : made, a_write);
+            if (a_write && (mode == 1 || mode == 2)) camerablock::PutMade(mode == 2 ? camerablock::MakeRight(left, 2 * g_dOx, g_dOy, g_dPos, last) : made, a_write, previous);
         }
 
         HRESULT STDMETHODCALLTYPE HookedMap(ID3D11DeviceContext* a_ctx, ID3D11Resource* a_resource, UINT a_sub, D3D11_MAP a_type, UINT a_flags, D3D11_MAPPED_SUBRESOURCE* a_out)
@@ -346,6 +354,7 @@ namespace ngvr::shaderswap
                 return;
             }
             g_rightUpload = 0;
+            g_rightMade.clear();
             const int mode = GetSettings().rightCameraBlock;
             if (mode != 1 && mode != 2) { RightBlock(0, g_cb12Now, nullptr); return; }
             std::vector<float> block = g_cb12Now;
@@ -365,6 +374,7 @@ namespace ngvr::shaderswap
             if (a_eye != 1 || g_leftUploads.empty()) return;
             const int left = static_cast<int>(g_leftUploads.size()), right = g_rightUpload + 1;
             if (left != right) ++g_countsDiffer;
+            g_rightMadeLast.swap(g_rightMade);
             g_uploadsMin = std::min(g_uploadsMin, left);
             g_uploadsMax = std::max(g_uploadsMax, left);
             if (++g_blockFrames >= 600) {
@@ -372,10 +382,11 @@ namespace ngvr::shaderswap
                 for (int row = 0; row < camerablock::kRows; ++row)
                     if (g_blockRowWorst[row] > 1e-5f) rows += std::format(" {}:{:.2g}", row, g_blockRowWorst[row]);
                 REX::INFO("camera block: over {} frames the left eye's G-buffer had {} to {} blocks (its start and each upload), the right's a different number in {} "
-                          "frames; the right eye's made from the left's: rows 0 to 23, 28, 29 and 35's xyz within {:.3g} of the game's (row {} of block {}); rows past 1e-5:{}; {}",
-                    g_blockFrames, g_uploadsMin, g_uploadsMax, g_countsDiffer, g_blockWorst, g_blockWorstRow, g_blockWorstUpload, rows.empty() ? " none" : rows,
+                          "frames; the right eye's made from the left's: rows 0 to 23, 28, 29, 37 to 46 and 35's xyz, and in {} blocks the previous frame's 31 to 34 "
+                          "and 36's xyz from the last frame's made, within {:.3g} of the game's (row {} of block {}); rows past 1e-5:{}; {}",
+                    g_blockFrames, g_uploadsMin, g_uploadsMax, g_countsDiffer, g_previousCompared, g_blockWorst, g_blockWorstRow, g_blockWorstUpload, rows.empty() ? " none" : rows,
                     GetSettings().rightCameraBlock == 1 ? "the made blocks drawn with" : GetSettings().rightCameraBlock == 2 ? "the control (offset change doubled) drawn with" : "compared only");
-                g_blockFrames = g_countsDiffer = 0;
+                g_blockFrames = g_countsDiffer = g_previousCompared = 0;
                 g_uploadsMin = 1 << 30; g_uploadsMax = 0;
                 g_blockWorst = 0; g_blockWorstRow = g_blockWorstUpload = -1;
                 g_blockRowWorst = {};
@@ -560,7 +571,7 @@ namespace ngvr::shaderswap
                 buffer->GetDesc(&desc);
                 if (desc.Usage == D3D11_USAGE_DYNAMIC) {
                     g_cb12 = buffer;   // the game keeps it for its life; not owned here
-                    g_cb12Bytes = std::min<UINT>(desc.ByteWidth, 188 * 4);
+                    g_cb12Bytes = std::min<UINT>(desc.ByteWidth, camerablock::kRows * 16);
                     REX::INFO("camera block: buffer 12 is {} ({} bytes, dynamic); its uploads watched from the next frame", static_cast<void*>(buffer), desc.ByteWidth);
                 }
             }
