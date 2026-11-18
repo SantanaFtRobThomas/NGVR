@@ -274,6 +274,7 @@ namespace ngvr::menu
         { "Body", "bFrikPosture", "Bend at the hips", "As the head comes down the body leans and the hips go back, as FRIK does." },
         { "Hands", "bTwoHandAnimationGrip", "Off hand from the animation", "The other hand holds a two-handed gun where the game's animation has it." },
         { "Input", "bSmoothTurn", "Smooth turning", "The right stick turns you steadily instead of in snaps." },
+        { "Camera", "bNoCameraShake", "No camera shake", "Explosions, a big creature's steps and scenes don't shake your view." },
         { "Hands", "bLeftHanded", "Left-handed", "The gun in the left hand. Which controls change hands with it is on the Controls page." },
     };
 

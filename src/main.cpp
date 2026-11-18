@@ -2,6 +2,7 @@
 #include "Camera.h"
 #include "Config.h"
 #include "Forever.h"
+#include "Shake.h"
 #include "Lamp.h"
 #include "Particles.h"
 #include "Throw.h"
@@ -364,6 +365,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     ngvr::InstallRenderTargetHooks();
     ngvr::InstallInputHooks();
     ngvr::aimblock::Install();
+    ngvr::shake::Install();
     ngvr::stealth::Install();
     ngvr::actions::Install();
     ngvr::panel::InstallHooks();

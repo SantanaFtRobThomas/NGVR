@@ -180,6 +180,7 @@ namespace ngvr::config
         "Workshop.bLaserTriggerClicks",
         "Workshop.bLeaveHoldKeepsButton",
         "General.bHarnessOnly",
+        "Camera.bLogShake",
         "Camera.bUnwrittenRootKeepsHeading",
         "Camera.iForwardAxis",
         "Camera.iUpAxis",
