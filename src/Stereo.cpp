@@ -3496,7 +3496,7 @@ namespace ngvr
             if (g_censusGBuffer) shaderswap::CountDraw(a_ctx);
             if (shaderswap::Snooping()) shaderswap::SnoopDraw(a_ctx);
             g_drawIndexedOld(a_ctx, a_count, a_start, a_base);
-            if (shaderswap::SideWanted()) shaderswap::SideDraw(a_ctx, a_count, a_start, a_base, DrawOriginals());
+            if (shaderswap::SideWanted()) shaderswap::SideAfter(a_ctx, { shaderswap::DrawKind::Indexed, a_count, 1, a_start, a_base, 0 }, DrawOriginals());
             if (shaderswap::ReplayWanted()) shaderswap::Replay(a_ctx, { shaderswap::DrawKind::Indexed, a_count, 1, a_start, a_base, 0 }, DrawOriginals());
             if (g_inTaa) TraceTaaDraw(a_ctx, "after");
         }
@@ -3509,7 +3509,7 @@ namespace ngvr
             if (g_censusGBuffer) shaderswap::CountDraw(a_ctx);
             if (shaderswap::Snooping()) shaderswap::SnoopDraw(a_ctx);
             g_drawOld(a_ctx, a_count, a_start);
-            if (shaderswap::SideWanted()) shaderswap::SideOther(a_ctx, false);
+            if (shaderswap::SideWanted()) shaderswap::SideAfter(a_ctx, { shaderswap::DrawKind::Plain, a_count, 1, a_start, 0, 0 }, DrawOriginals());
             if (shaderswap::ReplayWanted()) shaderswap::Replay(a_ctx, { shaderswap::DrawKind::Plain, a_count, 1, a_start, 0, 0 }, DrawOriginals());
             if (g_inTaa) TraceTaaDraw(a_ctx, "after");
         }
@@ -3525,7 +3525,7 @@ namespace ngvr
             if (g_censusGBuffer) shaderswap::CountDraw(a_ctx);
             if (shaderswap::Snooping()) shaderswap::SnoopDraw(a_ctx);
             g_drawIndexedInstancedOld(a_ctx, a_count, a_instances, a_start, a_base, a_startInstance);
-            if (shaderswap::SideWanted()) shaderswap::SideOther(a_ctx, true);
+            if (shaderswap::SideWanted()) shaderswap::SideAfter(a_ctx, { shaderswap::DrawKind::IndexedInstanced, a_count, a_instances, a_start, a_base, a_startInstance }, DrawOriginals());
             if (shaderswap::ReplayWanted()) shaderswap::Replay(a_ctx, { shaderswap::DrawKind::IndexedInstanced, a_count, a_instances, a_start, a_base, a_startInstance }, DrawOriginals());
         }
         void STDMETHODCALLTYPE HookedDrawInstanced(ID3D11DeviceContext* a_ctx, UINT a_count, UINT a_instances, UINT a_start, UINT a_startInstance)
@@ -3536,7 +3536,7 @@ namespace ngvr
             if (g_censusGBuffer) shaderswap::CountDraw(a_ctx);
             if (shaderswap::Snooping()) shaderswap::SnoopDraw(a_ctx);
             g_drawInstancedOld(a_ctx, a_count, a_instances, a_start, a_startInstance);
-            if (shaderswap::SideWanted()) shaderswap::SideOther(a_ctx, true);
+            if (shaderswap::SideWanted()) shaderswap::SideAfter(a_ctx, { shaderswap::DrawKind::Instanced, a_count, a_instances, a_start, 0, a_startInstance }, DrawOriginals());
             if (shaderswap::ReplayWanted()) shaderswap::Replay(a_ctx, { shaderswap::DrawKind::Instanced, a_count, a_instances, a_start, 0, a_startInstance }, DrawOriginals());
         }
         REL::THookVFT<void(RE::ImageSpaceEffectTemporalAA*, void*, void*)>* g_taaRenderHook = nullptr;

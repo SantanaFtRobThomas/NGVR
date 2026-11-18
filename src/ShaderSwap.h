@@ -44,13 +44,6 @@ namespace ngvr::shaderswap
         void* draw = nullptr;                   // Draw
         void* drawInstanced = nullptr;          // DrawInstanced
     };
-    bool SideWanted();   // a test frame's G-buffer is drawing
-    void SideDraw(ID3D11DeviceContext* a_ctx, unsigned a_count, unsigned a_start, int a_base, const Originals& a_originals);   // after the game's DrawIndexed
-    void SideOther(ID3D11DeviceContext* a_ctx, bool a_instanced);   // the game's other draw calls: counted when the shader's, not drawn again
-
-    // [Debug] iSinglePassReplay (with iRightCameraBlock=1): each of the left eye's G-buffer draws made again right after the game's, with
-    // the vertex stage's buffer 12 set to the right eye's made block and the viewport set, then both put back, for the main thread's
-    // cost of a lean replay (bTraceStages' prepass time). 2 = the sets without the draw.
     enum class DrawKind { Indexed, Plain, IndexedInstanced, Instanced };
     struct DrawArgs
     {
@@ -59,6 +52,14 @@ namespace ngvr::shaderswap
         int base = 0;
         unsigned startInstance = 0;
     };
+    bool SideWanted();   // a test frame's G-buffer is drawing
+    // After each of the game's draws on a test frame. Modes 1 to 4: the doubled shader's indexed draws drawn again, its other calls
+    // counted. Mode 5: every draw replayed, the right eye's half with the game's own shader and the right eye's block at buffer 12.
+    void SideAfter(ID3D11DeviceContext* a_ctx, const DrawArgs& a_args, const Originals& a_originals);
+
+    // [Debug] iSinglePassReplay (with iRightCameraBlock=1): each of the left eye's G-buffer draws made again right after the game's, with
+    // the vertex stage's buffer 12 set to the right eye's made block and the viewport set, then both put back, for the main thread's
+    // cost of a lean replay (bTraceStages' prepass time). 2 = the sets without the draw.
     bool ReplayWanted();
     void Replay(ID3D11DeviceContext* a_ctx, const DrawArgs& a_args, const Originals& a_originals);
 }

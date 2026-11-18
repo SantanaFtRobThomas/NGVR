@@ -3072,7 +3072,13 @@ draws (`spr1`, `spr2` against `spr0`), against 0.78 to 0.81 for the game's own r
 (`sSkipStage=prepass:1`, `sprk`) took 0.82 ms off the right eye's main thread and 1.04 off its GPU, and leaves its depth cleared
 (fog only). Tables in `docs/SINGLE-PASS.md`, `shots/work/sp/stagetab.py` reads the runs. So a live replay could save about 0.7 ms
 of main thread a frame here with no shader rebuilt; it needs NGVR's targets twice as wide for the left eye's pass, the halves
-copied into the game's targets (depth and stencil by full-screen draws), and the right eye's stage skipped.
+copied into the game's targets (depth and stencil by full-screen draws), and the right eye's stage skipped. Main-thread bound
+(batch 723, a 1024x1116 eye, no present wait): skipping the right eye's prepass takes the frame from 8.27 to 7.06 ms, the replay
+adds 0.08. `iSinglePassTest=5` (batches 724, 725) replays every G-buffer draw on test frames against the right eye's own: all 1181
+to 1329 draws go to the six targets and depth with one viewport, no scissor or other stages; the right half within rounding but for
+the moved viewport's last bits, stencil too; the control (6) fails; the 19 pixel shaders read only buffer 12's row 30 x and the
+motion rows. Next: the copy-out alone (the game's targets into a side half and back at the left eye's prepass end, the picture
+unchanged, its GPU cost timed), then the substitution.
 
 ### Developers' settings: NGVR-dev.ini (`src/ConfigDev.h`, `tools/devini.py`, `[Menu] bShowDevSettings`)
 

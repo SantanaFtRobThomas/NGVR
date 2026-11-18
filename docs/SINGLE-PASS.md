@@ -38,6 +38,7 @@ of the game's world shader families, written to match 1.11.240's own.
 | One shader's draws doubled by instance into a target twice as wide (`[Debug] iSinglePassTest`, `SinglePassLogic.h`) | by viewport index, the eye at the origin is the same to the bit as its own draw; the eye 1307 pixels in loses the last bits; the control fails | measured |
 | The game's pixel shaders at those draws read the left eye's motion rows for both | the right eye's motion within rounding | measured |
 | The left eye's G-buffer draws replayed for the right at the API (`[Debug] iSinglePassReplay`), timed | 0.07 to 0.10 ms of main thread for 1324 draws, against 0.78 to 0.81 for the game's own right-eye submit | measured |
+| Every G-buffer draw replayed for the right eye with its made block (`iSinglePassTest=5`), against its own | within rounding but for the moved viewport's last bits; the control fails | measured |
 | The replay live: a shared target, the halves copied in, the right eye's stage skipped | not started | |
 | One cull, the other shaders, image passes | not started | |
 
@@ -240,14 +241,54 @@ first, two runs of each, interleaved:
 
 The frame and GPU columns are the last window's. The harness frame is GPU-bound here (frame about GPU plus 0.55).
 
-- Replaying 1324 draws costs the main thread 0.07 to 0.10 ms, about 0.07 microseconds a draw. The sets alone cost the same within
+- Replaying 1324 draws costs the main thread 0.07 to 0.10 ms, about 0.07 microseconds a draw (main-thread time, from the stage
+  timer). The sets alone cost the same within
   the noise, so the second draw itself costs the main thread little. That DXVK records it on its own thread is inferred.
-- The game's own submit of the right eye's G-buffer costs 0.78 to 0.81 ms. Skipping it took 0.82 ms off the right eye's main thread
-  and 1.04 ms off its GPU (`sprk`). With the stage skipped the right eye's depth stays cleared, and its picture is fog and sky.
+- The game's own submit of the right eye's G-buffer costs 0.78 to 0.81 ms of main thread. Skipping it took 0.82 ms off the right
+  eye's main thread and 1.04 ms off its GPU (`sprk`). With the stage skipped the right eye's depth stays cleared, and its picture is
+  fog and sky.
 
-So a replay draws the right eye's G-buffer for about a tenth of the game's main-thread cost, with no shader rebuilt: about 0.7 ms a
-frame here, if the replayed half can stand in for the skipped stage. Rebuilt shaders would save the last 0.08 ms and the extra API
-calls; they're a later speed-up, not a precondition.
+Those runs are GPU-bound, so their frame times are the GPU's. Batch 723 ran the same at a small eye (1024x1116 before the render
+scale), where the main thread is the bound: no wait at present, GPU 6.25 ms against a frame of 8.27. The frame column is the mean of
+the last four windows of each run:
+
+| Run | Harness frame | Right eye's world, main thread | GPU | |
+|---|---|---|---|---|
+| `sprs0`, `sprs0b`: off | 8.30, 8.26 ms | 2.60, 2.58 | 6.25, 6.26 | measured |
+| `sprs1`, `sprs1b`: each draw replayed | 8.36, 8.35 | 2.59, 2.57 | 6.39, 6.36 | measured |
+| `sprsk`, `sprskb`: the right eye's prepass skipped | 7.06, 7.07 | 1.60, 1.59 | 5.45, 5.44 | measured |
+
+In a main-thread-bound frame, skipping the right eye's G-buffer submit takes 1.2 ms off the frame (15%), more than the stage's own
+0.80 ms: the left eye's world falls 0.2 ms too. That the rest is DXVK's own thread, which the main thread waits on when its queue is
+full, is inferred. The replay puts 0.08 ms back. So a replay draws the right eye's G-buffer for a small part of what the game's own
+submit costs the frame, with no shader rebuilt, if the replayed half can stand in for the skipped stage. Rebuilt shaders would save
+the last 0.08 ms; they're a later speed-up, not a precondition. The GPU still draws the right eye's G-buffer either way.
+
+Whether the replay draws the right eye's picture for every shader, not just technique 1a's: `[Debug] iSinglePassTest=5` (batches
+724 and 725, Sanctuary, the harness eye 1307x1307, test frames as before). Every draw of the left eye's G-buffer is drawn again by
+NGVR with the game's own shaders and states: into the side's left half as the game drew it, into its right half with the viewport
+moved an eye's width and the right eye's made block at the vertex stage's buffer 12, and into the left eye's references; the right
+eye's draws into its own. 6 is the control, the right half with the left eye's block. All measured:
+
+- The stage, on every test frame: 1181 to 1329 draws (937 to 1017 indexed, 214 to 270 not indexed, 30 to 45 indexed instanced),
+  every one into the same six targets and depth, one viewport at the corner, no scissor, no hull, domain or geometry shader. So
+  each could be replayed.
+- The left half against the left eye's own draws: the same to the bit, depth, stencil and all six targets, on every frame.
+- The right half against the right eye's own draws (`spt8`, 12 frames, 5 with the camera moving): depth the same to the bit at 94.3
+  to 95.2% of pixels, within 16 steps at 99.88 to 99.94%; 14 to 43 pixels drawn by one side only. The stencil the same wherever
+  both drew it, but for 1 to 7 pixels. By target, within rounding: 0 at 99.5 to 99.8%, 1 at 65 to 80% (0.7% past 256 steps), 2 and
+  4 all, 3 at 99.96%, 5 (motion) at 87 to 99.998%. That's what technique 1a alone gave with its eye 1307 pixels in (`spt6`), a little
+  wider: target 1 past 256 steps 0.7% against 0.09%, motion within rounding 87% against 100% on the worst frame (still frames, where
+  near-zero motion has the finest rounding unit).
+- The control (`spt9`): depth the same at 0.006 to 0.12%, 18,000 to 40,000 pixels drawn by one side only. So the right half is the
+  right eye's.
+- The 19 distinct pixel shaders those draws use (`spt10`, dumped and read locally) all read buffer 12's row 30's x and 17 of them the
+  motion rows (31, 32, 34, 37, 38, 40), nothing else of it; none takes the pixel's position. Two also read a buffer 0 row added to
+  texture coordinates. So the pixel stage needs nothing of the right eye's block but the motion rows, which cancel as above.
+
+So at this spot every G-buffer draw replays for the right eye with nothing but buffer 12 changed, and what differs is the moved
+viewport's rounding. That other places hold no shader that reads more (tessellated terrain, say) is unchecked: the census line
+says so where it finds one.
 
 What the live version needs (not built). The game's G-buffer targets are shared by the eyes and not cleared between them, so the
 right eye's can't be drawn into them during the left eye's pass. Replays into NGVR's own per-eye targets would switch render
