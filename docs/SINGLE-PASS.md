@@ -96,12 +96,15 @@ headset's eye tangents) and the eye's place change (the head's turn times the tw
   is the left eye's row 20 w of the same frame (`zqj3`, measured; 25 to 27 weren't compared). That NGVR setting the first-person
   camera after the cull is why is inferred. Community Shaders' DFTiledLighting, DFComposite and SSLR prepass read them for
   first-person pixels; whether they're the eye's own by then is unchecked. Not made: the game's are kept.
-- Row 30 is the weather's wetness on the game's clock, different in each eye's render; 35's and 36's w aren't the camera's. The
-  game's are kept.
+- Row 30 is the weather's wetness, different in each eye's render (that it moves with the game's clock is inferred); 35's and
+  36's w aren't the camera's. The game's are kept.
 
-In `zql3` (compare only) every made row was within 1e-5 of the game's at every upload of every frame, through head turns, except
-`PosAdjust` and the previous one at 0.0078: one float step at 90,000 units, as the left eye's place plus the difference rounds.
-Each 600-frame window had 3000 blocks, all with a previous one (measured). The first window had one frame with different numbers
+In `zql3` (compare only) every made row was within 1e-5 of the game's at every upload of every frame, except `PosAdjust` and
+the previous one at 0.0078: one float step at 90,000 units, as the left eye's place plus the difference rounds. Each 600-frame
+window had 3000 blocks, all with a previous one (measured). With a still camera the previous rows equal this frame's unjittered
+ones, so a wrong rule would match too. The harness's head turns are steps: in `zqm3` the camera moved since the last frame in
+30 blocks (6 frames), and rows 31 to 34 were within 6e-8 of the game's there, 36 within one float step (measured). A smooth turn
+would test more frames. The first window had one frame with different numbers
 of uploads in the two eyes, so pairing by order went wrong there; the cause, the load or the frame the buffer was first found,
 wasn't checked. A shared pass wouldn't pair: it makes both eyes' blocks at each upload.
 
@@ -119,8 +122,10 @@ can't differ much from the game's, since the values are the game's to 1e-5. They
 The test copies every upload on the CPU, so it's for tests only; its cost wasn't measured.
 
 So each upload of the game's camera block can be doubled for the other eye from NGVR's own numbers, but for the first-person
-rows. The next pieces: the first-person rows from the eye's own first-person camera, the shaders reading the eye's block by
-instance, the doubled draws, side-by-side targets, one cull, and the image passes.
+rows. This is a checked test piece: no frame is faster for it yet. The next piece is a doubled buffer 12 (both eyes' blocks
+at each upload, made at the `Unmap` as here) read by the port's DFPrepass for technique 1a by instance, drawn twice into the two
+eyes' halves, proved on that one technique's draws first. After it: the first-person rows from the eye's own first-person camera,
+the other world shaders, one cull, and the image passes.
 
 ## What it would buy and cost at the user's settings
 
@@ -163,8 +168,8 @@ Shaders has no HLSL for BSLightingShader.
 
 1. Borrowing (`[Stereo] bBorrowRightEye`) off in the user's INI: 0.2 to 0.4 ms of GPU a frame at three spots. The user's
    call; the play-test list asks for a headset check.
-2. The full shared pass: worth building only if a place turns up where the main thread, not the GPU, sets the frame time.
-   None has in the user's logs so far. The nearest in the harness is Diamond City's upper stands (`dcp3`, HANDOFF's busy
+2. The full shared pass. Answered 2026-11-19: the user asked to keep going on single-pass, since not everyone has a
+   5800X3D and more performance is always good. The user's own frame is GPU-bound in every log so far. The nearest in the harness is Diamond City's upper stands (`dcp3`, HANDOFF's busy
    places): about 10.2 ms of main-thread work against 11.6 of GPU, the right eye's world 2.95 ms of it (measured). A CPU about
    15% slower than the user's 5800X3D would be main-thread bound there (inferred).
 3. Committing the port's HLSL: it's GPL-3.0-or-later and reconstructs the game's shaders. The repo's rule keeps the

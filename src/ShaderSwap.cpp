@@ -280,6 +280,8 @@ namespace ngvr::shaderswap
         int g_rightUpload = 0;                     // the right eye's uploads in its G-buffer so far
         std::vector<std::vector<float>> g_rightMade, g_rightMadeLast;   // the right eye's made blocks by upload, this frame and last
         int g_previousCompared = 0;                // blocks whose previous frame's rows were made and compared, this window
+        int g_previousMoved = 0;                   // of them, blocks whose camera moved since the last frame (the game's 31 to 34 not its 37 to 40)
+        float g_previousMovedWorst = 0, g_previousMovedPlace = 0;   // in those, rows 31 to 34's largest difference, and row 36's xyz
         int g_blockFrames = 0, g_countsDiffer = 0, g_uploadsMin = 1 << 30, g_uploadsMax = 0;
         float g_blockWorst = 0;
         int g_blockWorstRow = -1, g_blockWorstUpload = -1;
@@ -299,6 +301,16 @@ namespace ngvr::shaderswap
             const auto made = camerablock::MakeRight(left, g_dOx, g_dOy, g_dPos, last);
             if (static_cast<int>(g_rightMade.size()) <= a_k) g_rightMade.resize(a_k + 1);
             g_rightMade[a_k] = made;
+            // a still camera has the previous rows equal to this frame's unjittered ones, which a wrong rule would match too
+            if (previous) {
+                float moved = 0;
+                for (int i = 0; i < 16; ++i) moved = std::max(moved, std::abs(a_game[31 * 4 + i] - a_game[37 * 4 + i]));
+                if (moved > 1e-4f) {
+                    ++g_previousMoved;
+                    for (int i = 0; i < 16; ++i) g_previousMovedWorst = std::max(g_previousMovedWorst, std::abs(made[31 * 4 + i] - a_game[31 * 4 + i]));
+                    for (int c = 0; c < 3; ++c) g_previousMovedPlace = std::max(g_previousMovedPlace, std::abs(made[36 * 4 + c] - a_game[36 * 4 + c]));
+                }
+            }
             for (int row = 0; row < camerablock::kRows; ++row) {
                 for (int c = 0; c < camerablock::MadeColumns(row, previous); ++c) {
                     const float d = std::abs(made[row * 4 + c] - a_game[row * 4 + c]);
@@ -383,10 +395,13 @@ namespace ngvr::shaderswap
                     if (g_blockRowWorst[row] > 1e-5f) rows += std::format(" {}:{:.2g}", row, g_blockRowWorst[row]);
                 REX::INFO("camera block: over {} frames the left eye's G-buffer had {} to {} blocks (its start and each upload), the right's a different number in {} "
                           "frames; the right eye's made from the left's: rows 0 to 23, 28, 29, 37 to 46 and 35's xyz, and in {} blocks the previous frame's 31 to 34 "
-                          "and 36's xyz from the last frame's made, within {:.3g} of the game's (row {} of block {}); rows past 1e-5:{}; {}",
+                          "and 36's xyz from the last frame's made, within {:.3g} of the game's (row {} of block {}); rows past 1e-5:{}; the camera moved since the "
+                          "last frame in {} blocks, rows 31 to 34 there within {:.3g}, 36's xyz within {:.3g}; {}",
                     g_blockFrames, g_uploadsMin, g_uploadsMax, g_countsDiffer, g_previousCompared, g_blockWorst, g_blockWorstRow, g_blockWorstUpload, rows.empty() ? " none" : rows,
+                    g_previousMoved, g_previousMovedWorst, g_previousMovedPlace,
                     GetSettings().rightCameraBlock == 1 ? "the made blocks drawn with" : GetSettings().rightCameraBlock == 2 ? "the control (offset change doubled) drawn with" : "compared only");
-                g_blockFrames = g_countsDiffer = g_previousCompared = 0;
+                g_blockFrames = g_countsDiffer = g_previousCompared = g_previousMoved = 0;
+                g_previousMovedWorst = g_previousMovedPlace = 0;
                 g_uploadsMin = 1 << 30; g_uploadsMax = 0;
                 g_blockWorst = 0; g_blockWorstRow = g_blockWorstUpload = -1;
                 g_blockRowWorst = {};

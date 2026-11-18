@@ -3036,16 +3036,17 @@ for players with slower CPUs. `docs/SINGLE-PASS.md` has the full account. The ga
 G-buffer (a discarding map of one buffer), and the camera's place differs between uploads. So the test catches each at the game's
 `Unmap`, makes the right eye's k-th from the left eye's k-th and NGVR's eye differences (worked out at the left eye's placing,
 before either eye renders), and with 1 writes it in. The previous frame's rows come from last frame's made block. In `zql3`
-every made row was within 1e-5 of the game's at every upload through head turns, the camera's place within one float step
-(0.0078 at 90,000 units); the control (offset change doubled, `zqk2`) moves the right eye's picture (21.98 mean, 36% of pixels
+every made row was within 1e-5 of the game's at every upload, the camera's place within one float step (0.0078 at 90,000
+units); the previous rows held in the 30 blocks where the camera moved (`zqm3`: the fake head turns are steps, 6 frames); the control (offset change doubled, `zqk2`) moves the right eye's picture (21.98 mean, 36% of pixels
 past 16), so the written blocks are the ones drawn (measured, batches 707 and 708, borrowing off). The first try bound one made
 copy for the whole stage, froze the first upload, and lost rectangles of near ground (`rcb1`, `zqa1`, `zqd4`).
 Not made: rows 24 to 27, the first-person camera's clip-to-view, and 30, the wetness. At the G-buffer the right eye's row 24 w is
 the left eye's row 20 w (`zqj3`, measured); that it's because NGVR sets that camera after the cull is inferred.
 Open: whether rows 24 to 27 are the eye's own by the deferred lights, in today's two-eye render. Community Shaders' DFTiledLighting
 and DFComposite read them for first-person pixels; if they still lag there, the right eye's hands are lit with the left eye's
-reconstruction (inferred, unchecked). Next for single-pass: those rows from the eye's own first-person camera, the shaders reading
-the eye's block by instance, doubled draws, side-by-side targets, one cull. It still waits on decision 2.
+reconstruction (inferred, unchecked). The user's queue answered decision 2: keep going. It's a checked test piece, no frame
+faster yet. Next: a doubled buffer 12 read by the port's DFPrepass 1a by instance, drawn twice into the eyes' halves, proved on
+that technique's draws; then the first-person rows, the other world shaders, one cull.
 
 ### Developers' settings: NGVR-dev.ini (`src/ConfigDev.h`, `tools/devini.py`, `[Menu] bShowDevSettings`)
 
