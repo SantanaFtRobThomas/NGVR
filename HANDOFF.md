@@ -3021,7 +3021,7 @@ blocks are byte for byte ones the left eye drew, and the per-frame buffers diffe
 made from it, and the camera's position (the doc has the rows).
 Open: rows 30 (z, w), 35 (w) and 36 (w) of buffer 12 differ between the eyes in today's render (10 to 175 left, 0.125
 right, `cfc1`). The port's DFPrepass and DFLight don't read them; the shader families with no port can't be checked. The
-1275 of 1280 is a set match, and the log doesn't say how many blocks are distinct: add that when the code is next touched.
+1275 of 1280 is a set match. By distinct blocks (`cfc5`, 2026-11-19): the right eye's 1283 draws use 1076, 1072 of them the left eye's too.
 
 **Borrowing costs GPU at the user's settings (2026-11-18).** With foveation on, AO off and `bBorrowBeforeForward` on,
 `bBorrowRightEye=0` took 0.27 ms off the GPU frame at Boston Common (interleaved, one build), 0.17 at Sanctuary (two batches)
@@ -3031,21 +3031,21 @@ eye's forward stage is 0.3 dearer with borrowing (that it's the compose is infer
 borrowing on: list item 63 asks for a headset check. The shared pass itself buys only main-thread time, which the user's
 GPU-bound frame doesn't need yet (inferred), so it waits for the user.
 
-**The other eye's camera block, made and proved (2026-11-19, `[Debug] iRightCameraBlock`, `CameraBlockLogic.h`).** The user asked
-to keep going for players with slower CPUs. `docs/SINGLE-PASS.md` has the full account. The game uploads buffer 12 four times in
-each eye's G-buffer (a discarding map of one buffer), and the camera's place differs between uploads. So the test catches each at
-the game's `Unmap`, makes the right eye's k-th from the left eye's k-th and NGVR's eye differences (worked out at the left eye's
-placing, before either eye renders), and with 1 writes it in. Every made row is within 1e-5 of the game's, `PosAdjust` within one
-float step (0.0078 at 90,000 units). The right eye drawn with the made blocks (`zqk1`) is within the floor against two plain runs
-(mean 2.24 and 1.95 against the plain pair's 1.36), and the control (offset change doubled, `zqk2`) moves it (21.98, 36% of
-pixels past 16): all measured, batch 707, borrowing off. The first try bound one made copy for the whole stage, froze the first
-upload, and lost rectangles of near ground (`rcb1`, `zqa1`, `zqd4`). Rows 24 to 27 (the first-person camera's clip-to-view) hold
-the other eye's at the G-buffer: the right eye's are the left eye's rows 20 to 23 (`zqj3`), since NGVR sets that camera after
-the cull. They're kept as the game's.
-Open: whether rows 24 to 27 are the eye's own by the deferred lights. Community Shaders' DFTiledLighting and DFComposite read them
-for first-person pixels; if they still lag there, the right eye's hands are lit with the left eye's reconstruction (inferred,
-unchecked). Next for single-pass: the shaders reading the eye's block by instance, doubled draws, side-by-side targets, one
-cull. It still waits on decision 2.
+**The other eye's camera block (2026-11-19, `[Debug] iRightCameraBlock`, `CameraBlockLogic.h`).** The user asked to keep going
+for players with slower CPUs. `docs/SINGLE-PASS.md` has the full account. The game uploads buffer 12 four times in each eye's
+G-buffer (a discarding map of one buffer), and the camera's place differs between uploads. So the test catches each at the game's
+`Unmap`, makes the right eye's k-th from the left eye's k-th and NGVR's eye differences (worked out at the left eye's placing,
+before either eye renders), and with 1 writes it in. The previous frame's rows come from last frame's made block. In `zql3`
+every made row was within 1e-5 of the game's at every upload through head turns, the camera's place within one float step
+(0.0078 at 90,000 units); the control (offset change doubled, `zqk2`) moves the right eye's picture (21.98 mean, 36% of pixels
+past 16), so the written blocks are the ones drawn (measured, batches 707 and 708, borrowing off). The first try bound one made
+copy for the whole stage, froze the first upload, and lost rectangles of near ground (`rcb1`, `zqa1`, `zqd4`).
+Not made: rows 24 to 27, the first-person camera's clip-to-view, and 30, the wetness. At the G-buffer the right eye's row 24 w is
+the left eye's row 20 w (`zqj3`, measured); that it's because NGVR sets that camera after the cull is inferred.
+Open: whether rows 24 to 27 are the eye's own by the deferred lights, in today's two-eye render. Community Shaders' DFTiledLighting
+and DFComposite read them for first-person pixels; if they still lag there, the right eye's hands are lit with the left eye's
+reconstruction (inferred, unchecked). Next for single-pass: those rows from the eye's own first-person camera, the shaders reading
+the eye's block by instance, doubled draws, side-by-side targets, one cull. It still waits on decision 2.
 
 ### Developers' settings: NGVR-dev.ini (`src/ConfigDev.h`, `tools/devini.py`, `[Menu] bShowDevSettings`)
 

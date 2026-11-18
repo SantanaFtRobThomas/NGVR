@@ -450,8 +450,13 @@ namespace ngvr::shaderswap
                 sameWhole += whole.count(b);
                 sameWorld += world.count(std::vector<std::uint8_t>(b.begin(), b.begin() + std::min<std::size_t>(48, b.size())));
             }
-            REX::INFO("frame constants: G-buffer draws with a buffer 2: left {}, right {}; of the right eye's, the left eye had {} the same in their first {} bytes, {} the same in their world rows (48 bytes)",
-                blocks[0].size(), blocks[1].size(), sameWhole, kObjectBytes, sameWorld);
+            // distinct blocks: a draw's block can repeat, so the counts above are of draws
+            const std::set<std::vector<std::uint8_t>> rightWhole(blocks[1].begin(), blocks[1].end());
+            std::size_t distinctShared = 0;
+            for (const auto& b : rightWhole) distinctShared += whole.count(b);
+            REX::INFO("frame constants: G-buffer draws with a buffer 2: left {}, right {}; of the right eye's, the left eye had {} the same in their first {} bytes, {} the same in their world rows (48 bytes); "
+                      "distinct blocks: left {}, right {}, of the right's {} the left's too",
+                blocks[0].size(), blocks[1].size(), sameWhole, kObjectBytes, sameWorld, whole.size(), rightWhole.size(), distinctShared);
             for (int e = 0; e < 2; ++e) if (g_snoop[e].objects) { g_snoop[e].objects->Release(); g_snoop[e].objects = nullptr; }
         }
 
