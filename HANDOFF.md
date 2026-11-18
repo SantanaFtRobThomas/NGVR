@@ -5626,6 +5626,22 @@ aim. Proof through that same install (`batch-641`, `batch-642`, the user's Sanct
 So it saves 0.78 ms of GPU a frame there: 0.40 in the left world, 0.28 in the right, the rest in the image stages. Equal pairs at even x
 only, outside the full-rate ring, is 2x2 shading; the ring is untouched.
 
+Stronger, and with AO on (`batch-648`, the user's question; same spot and INI, borrowing on unless said):
+
+| Run | AO | `fFoveatedInner`, `fFoveatedOuter` | Full, 2x2, 4x4 | GPU ms | Frame ms | |
+|---|---|---|---|---|---|---|
+| `fva1` | off | 0.6, 2.0 | 28, 72, 0% | 9.72 | 9.95 to 10.07 | measured |
+| `fva6` | off | 0.4, 1.2 | 12, 82, 6% | 9.63 | 9.87 to 10.00 | measured |
+| `fva2` | the six keys at 1 | 0.6, 2.0 | 28, 72, 0% | 10.90 | 11.17 to 11.25 | measured |
+| `fva3` | on | 0.4, 2.0 | 12, 88, 0% | 10.75 | 11.03 to 11.11 | measured |
+| `fva4` | on | 0.4, 1.2 | 12, 82, 6% | 10.72 | 10.98 to 11.07 | measured |
+| `fva5` | on | 0.3, 0.9 | 7, 56, 37% | 10.56 | 10.81 to 10.91 | measured |
+| `fva7` | on, `bBorrowRightEye=0` | 0.6, 2.0 | 28, 72, 0% | 10.53 | 10.79 to 10.88 | measured |
+
+Shading rate reaches only the world stages' pixel work. DLSS (3.5 ms both eyes), AO's compute (`s4130`, 0.47 and 0.59) and
+the image passes don't change, so even 37% at 4x4 saves 0.34 ms, and its blocks show in the full-size still (vines,
+grass at the edge). AO with the six keys costs 1.18 ms; borrowing still costs 0.37 with AO on.
+
 **DLSS Quality at the user's real eye (batch-484).** Sanctuary, GPU-bound: DLAA K 12.75 to 12.97 ms a frame (GPU 12.37, dlq0, dlq4),
 DLAA F 11.16 to 11.39 (10.76, dlq3), Quality K 9.36 to 9.60 (9.02, dlq1), Quality F 7.52 to 7.60 (7.16, dlq2). Quality renders
 1429x1558 an eye into the same 2144x2337; DLSS's own cost follows the output, not the input (1.74 against 1.79 an eye with K). The
