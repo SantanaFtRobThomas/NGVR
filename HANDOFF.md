@@ -5932,7 +5932,7 @@ plasma rifle's equip hadn't drawn by then). The timing windows are 600 frames ea
 |---|---|---|---|---|---|---|
 | Sanctuary, the user's spot | 9.92 to 10.04 | 9.66, 9.69 | 3.53 + 1.90 | 3.6 | 0.80, 0.27 | sct1 |
 | Boston Common | 9.45 | 9.13, 9.14 | 4.25 + 2.40 | 1.8 | 0.50, 0.27 | bcp1 |
-| Red Rocket, a new game | 10.52 | 10.21 | 3.85 + 2.10 | 3.6 | 1.10, 0.62 | rrv0, rrv3 the same |
+| Red Rocket, a new game | 10.52 | 10.21 | 3.85 + 2.10 | 3.6 | 1.10, 0.62 | rrv0 |
 | Outside Diamond City's gate (`coc DiamondCityExt`) | 11.29 | 10.91, 10.93 | 5.20 + 2.27 | 2.9 | 1.95, 1.00 | dcp1 |
 | Diamond City's market (`coc DiamondCityOrigin`) | 12.30 to 12.36 | 12.02, 12.04 | 5.70 + 2.63 | 3.1 | 1.70, 0.98 | dcp2 |
 | Diamond City's upper stands (`coc DiamondCityUpperStands`) | 11.93 to 11.98 | 11.60, 11.64 | 6.31 + 2.95 | 1.75 | 1.35, 0.73 | dcp3 |
@@ -5942,8 +5942,10 @@ market costs 2.3 ms more GPU than Sanctuary. Most of it is the deferred lights (
 0.27) and the G-buffer (1.05 against 0.84). The upper stands have the most main-thread work of any spot: about 10.2 ms (frame
 less present wait) against 11.6 of GPU. The right eye's world there is 2.95 ms of it. On a CPU about 15% slower than the
 user's 5800X3D, the main thread would set that frame (inferred). That is the kind of place SINGLE-PASS.md's second decision
-waits for. Add the headset's compositor and encode, about 0.9 ms in the user's logs, and the market comes to about 12.9 ms
-against the 13.9 ms slot at 72 Hz (inferred).
+waits for. The same session's harness reads 9.7 ms of GPU at the Sanctuary spot. The user's headset log read 14.05 ms a
+frame there on 18 November with these settings (SteamVR's game GPU 13.2). Adding the market's 2.3 ms to that gives about
+16.4 ms, past the 13.9 ms slot at 72 Hz, so expect missed frames in the market (inferred). One run against another of the
+same place differs by about 0.25 ms here (rrv3, a second fresh Red Rocket that happened, read 10.46 GPU against rrv0's 10.21).
 
 **The user's F4VR save: not loaded.** Its Quicksave0 of 4 November names 65 plugins. Fallout4_VR.esm, FRIK, Homemaker,
 Snap'n Build, Scrap Everything and about 40 more aren't in the flat game. `shots/work/s1112/vrsave.sh` isolates a run's saves:
@@ -5952,14 +5954,18 @@ restored byte for byte, and the folder was removed after. The user's 55 flat sav
 
 The load itself failed in the harness:
 - rrv1: an A press at the main menu got past "Press any button to start" by the laser's click. It then opened Bethesda.net's
-  sign-up box, which has an email field. Nothing was typed.
+  sign-up box, which has an email field. Four more A presses followed while the box was up (at 17, 20, 24 and 30 s), and the
+  box's A is CREATE ACCOUNT. The email field was empty, so nothing was sent (inferred: the box stayed up).
 - rrv2 and rrv3: a dev command queued BGSSaveLoadManager's `kLoadMostRecentSave`. The load went back to that start screen,
   both from the main menu and from a game already going. In rrv3 the timed `coc` then started a second new game, so rrv3's
   numbers are rrv0's.
 - rrv4: fake B presses don't pass the start screen.
+- rrv5: a save the same run made (console `save` into the isolated folder, so the newest) bounced back the same way.
 
-The command was reverted. Loading it means the user loading it in the headset, after its mods' objects are dropped or
-installed. Homemaker 1.79.6 NG (3 files, 1.75 GB) is in Downloads and not installed. The settlement's Snap'n Build,
+So the harness's load path fails whatever the file is, and whether the flat game accepts the F4VR file at all is unknown.
+The save list was never built by hand (the task `kBuildSaveGameList`), and the start screen was never passed, so either
+could be the cause. The command was reverted. A load in the headset by the user would answer whether the file works; it
+isn't known to. Homemaker 1.79.6 NG (3 files, 1.75 GB) is in Downloads and not installed. The settlement's Snap'n Build,
 FunctionalDisplays and NukaVimRack pieces would still be missing. Without Scrap Everything, the precombined meshes it broke
 would come back, so the flat scene would be lighter than F4VR's for a reason that isn't NGVR (inferred).
 
