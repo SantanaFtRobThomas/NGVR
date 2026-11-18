@@ -64,8 +64,19 @@ namespace ngvr
         Pose                    WaitPose() { return WaitFrame().head; }
         virtual bool            Submit(ID3D11Texture2D* a_left, ID3D11Texture2D* a_right, bool a_linear) = 0;  // linear: float texture, not gamma-encoded
         virtual const char*     Name() const = 0;
-        // The game's GPU time for the last frame as the runtime measured it, in ms; negative when it can't say.
-        virtual float           LastAppGpuMs() { return -1.0f; }
+        // The last frame as the runtime timed it (OpenVR's Compositor_FrameTiming); false when it can't say.
+        struct FrameTiming
+        {
+            std::uint32_t index = 0;        // the runtime's frame number
+            float appGpuMs = 0;             // the game's GPU work for it, before and after its Submit
+            float compositorGpuMs = 0;      // the compositor's own GPU work for it: distortion, overlays, the headset's copy
+            float totalGpuMs = 0;           // from the compositor's present until the game's GPU work for it was done
+            float submitMs = 0;             // the game's thread in Submit
+            std::uint32_t presents = 0;     // times it was shown: more than 1, shown again, reprojected
+            std::uint32_t misPresented = 0; // times shown at a vsync other than the one meant
+            std::uint32_t dropped = 0;      // times the frame before it was shown again for want of this one
+        };
+        virtual bool            LastFrameTiming(FrameTiming& /*a_out*/) { return false; }
         // A pulse in a controller (0 left, 1 right), over the next a_seconds; a_strength 0 to 1.
         virtual void            Haptic(int /*a_hand*/, float /*a_seconds*/, float /*a_strength*/) {}
     };

@@ -72,6 +72,10 @@ namespace ngvr
         // Timing: wall-clock per stage, averaged over the frames between two log lines.
         struct Stat { double sum = 0; std::uint64_t n = 0; void add(double v) { sum += v; ++n; } double avg() { return n ? sum / static_cast<double>(n) : 0; } void reset() { sum = 0; n = 0; } };
         Stat g_tFrame, g_tWorld0, g_tImage0, g_tWorld1, g_tImage1, g_tWait, g_tPresent, g_tAppGpu;
+        // The runtime's own timing of each frame it timed (Headset::LastFrameTiming), each frame number once: the compositor's GPU work
+        // shares the card with the game's, so a frame longer than the game's GPU work alone shows where the rest went.
+        Stat g_tCompGpu, g_tTotalGpu, g_tSubmit;
+        std::uint32_t g_lastTimedFrame = 0, g_timedFrames = 0, g_shownAgain = 0, g_misPresented = 0, g_dropped = 0;
         std::chrono::steady_clock::time_point g_lastPresent{};
         inline double Ms(std::chrono::steady_clock::time_point a, std::chrono::steady_clock::time_point b) { return std::chrono::duration<double, std::milli>(b - a).count(); }
 
@@ -3360,7 +3364,13 @@ namespace ngvr
                 hands::SteadyHands(frame);   // [Hands] bHandDamping, once a frame, so everything that reads the hands has the same ones
                 SetLatestFrame(frame);
                 g_tWait.add(Ms(tw0, std::chrono::steady_clock::now()));
-                if (const float gpu = hs->LastAppGpuMs(); gpu >= 0) g_tAppGpu.add(gpu);
+                if (Headset::FrameTiming ft; hs->LastFrameTiming(ft) && ft.index != g_lastTimedFrame) {
+                    g_lastTimedFrame = ft.index;
+                    g_tAppGpu.add(ft.appGpuMs); g_tCompGpu.add(ft.compositorGpuMs); g_tTotalGpu.add(ft.totalGpuMs); g_tSubmit.add(ft.submitMs);
+                    ++g_timedFrames;
+                    if (ft.presents > 1) ++g_shownAgain;
+                    g_misPresented += ft.misPresented; g_dropped += ft.dropped;
+                }
             }
             const auto now = std::chrono::steady_clock::now();
             if (g_lastPresent.time_since_epoch().count()) g_tFrame.add(Ms(g_lastPresent, now));
@@ -3382,8 +3392,12 @@ namespace ngvr
                     p.valid ? "valid" : "invalid", p.pos[0], p.pos[1], p.pos[2]);
                 REX::INFO("timing: frame {:.2f} ms ({:.1f} fps) over {} frames; world L {:.2f} + image L {:.2f} + world R {:.2f} + image R {:.2f}; present {:.2f}, pose wait {:.2f}; game clock {:.1f} s/s; havok {}",
                     g_tFrame.avg(), g_tFrame.avg() > 0 ? 1000.0 / g_tFrame.avg() : 0.0, g_tFrame.n, g_tWorld0.avg(), g_tImage0.avg(), g_tWorld1.avg(), g_tImage1.avg(), g_tPresent.avg(), g_tWait.avg(), GameClockRate(), HavokStepInfo());
-                if (g_tAppGpu.n) REX::INFO("timing: game's GPU work {:.2f} ms a frame, as SteamVR measured it", g_tAppGpu.avg());
-                for (auto* st : { &g_tFrame, &g_tWorld0, &g_tImage0, &g_tWorld1, &g_tImage1, &g_tWait, &g_tPresent, &g_tAppGpu }) st->reset();
+                if (g_tAppGpu.n)
+                    REX::INFO("timing: game's GPU work {:.2f} ms a frame, as SteamVR measured it; the compositor's {:.2f} ms; present to the game's work done {:.2f} ms; "
+                              "Submit {:.2f} ms; of {} frames it timed, {} shown more than once, {} shown late, {} times the one before shown again",
+                        g_tAppGpu.avg(), g_tCompGpu.avg(), g_tTotalGpu.avg(), g_tSubmit.avg(), g_timedFrames, g_shownAgain, g_misPresented, g_dropped);
+                for (auto* st : { &g_tFrame, &g_tWorld0, &g_tImage0, &g_tWorld1, &g_tImage1, &g_tWait, &g_tPresent, &g_tAppGpu, &g_tCompGpu, &g_tTotalGpu, &g_tSubmit }) st->reset();
+                g_timedFrames = g_shownAgain = g_misPresented = g_dropped = 0;
             }
             return hr;
         }

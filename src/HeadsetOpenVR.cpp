@@ -355,14 +355,22 @@ namespace ngvr
                 return out;
             }
 
-            float LastAppGpuMs() override
+            bool LastFrameTiming(FrameTiming& a_out) override
             {
                 std::shared_lock l(m_live);
-                if (!m_compositor) return -1.0f;
+                if (!m_compositor) return false;
                 vr::Compositor_FrameTiming t{};
                 t.m_nSize = sizeof t;
-                if (!m_compositor->GetFrameTiming(&t, 0)) return -1.0f;
-                return t.m_flPreSubmitGpuMs + t.m_flPostSubmitGpuMs;
+                if (!m_compositor->GetFrameTiming(&t, 0)) return false;
+                a_out.index = t.m_nFrameIndex;
+                a_out.appGpuMs = t.m_flPreSubmitGpuMs + t.m_flPostSubmitGpuMs;
+                a_out.compositorGpuMs = t.m_flCompositorRenderGpuMs;
+                a_out.totalGpuMs = t.m_flTotalRenderGpuMs;
+                a_out.submitMs = t.m_flSubmitFrameMs;
+                a_out.presents = t.m_nNumFramePresents;
+                a_out.misPresented = t.m_nNumMisPresented;
+                a_out.dropped = t.m_nNumDroppedFrames;
+                return true;
             }
 
             bool Submit(ID3D11Texture2D* a_left, ID3D11Texture2D* a_right, bool a_linear) override
