@@ -875,6 +875,7 @@ namespace ngvr
         bool        alwaysActive = true;   // [Game] bAlwaysActive: the game keeps running when its window isn't the active one
         bool        quickExit = false;     // [Game] bQuickExit: at the quit, the process ends once the headset's session is closed, before the game's teardown
         bool        fixQuitMusicCrash = true;   // [Game] bFixQuitMusicCrash: the game's own exit no longer crashes in TESObjectCELL::GetMusicType outdoors
+        bool        fixQuitVatsCrash = true;    // [Game] bFixQuitVatsCrash: the game's own exit no longer crashes in VATS::GetUpdateMult where NPCs sit
         float       autoAimScreenPercent = 25.0f;   // [Game] fAutoAimScreenPercent: the auto-aim's window (the game's 7, FO4VR's 25); 0 = the game's own
         bool        positionalTracking = true;   // moving the head sideways moves the view
         bool        headingFollowsHead = true;   // the player's heading turns with the head

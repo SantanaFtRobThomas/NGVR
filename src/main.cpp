@@ -178,6 +178,45 @@ namespace
         REX::INFO("quit music fix: TESObjectCELL::GetMusicType no longer reads the player's region state once the exit has deleted it");
     }
 
+    // [Game] bFixQuitVatsCrash. The next fault in the same exit (batch-650, Boston Common, with bFixQuitMusicCrash on): Main::Shutdown
+    // deletes VATS (its singleton 0x1430f9fd0 goes null) before TES::~TES unloads the cells. Unloading a chair's 3D frees its markers,
+    // the NPC sitting in it stops interacting (Actor::StopInteractingQuick) and its animation graph updates at once, and
+    // Actor::UpdateActor3DPosition (call at 0x140cabe47) passes that null singleton to VATS::GetUpdateMult (0x140e5bb10, ID 2237204),
+    // which reads this+0xa0 (0x140e5bb41) or this+0x40. The function's first six bytes, three pushes, move into a cave that returns
+    // 1.0, the function's own answer outside VATS with time at its normal rate, when this is null:
+    //   +0x00  40 55 41 54 41 56   push rbp; push r12; push r14
+    //   +0x06  48 83 EC 50         sub rsp,0x50 ...   where the cave jumps back
+    void InstallQuitVatsFix()
+    {
+        if (!ngvr::GetSettings().fixQuitVatsCrash) return;
+        const std::uintptr_t fn = REL::ID{ 2237204 }.address();
+        static constexpr std::uint8_t kExpect[]{ 0x40, 0x55, 0x41, 0x54, 0x41, 0x56, 0x48, 0x83, 0xEC, 0x50, 0x45, 0x33, 0xE4, 0x4C, 0x8B, 0xF2, 0x48, 0x8B, 0xE9 };
+        if (std::memcmp(reinterpret_cast<const void*>(fn), kExpect, sizeof kExpect) != 0) {
+            REX::WARN("quit VATS fix: VATS::GetUpdateMult isn't as expected, so [Game] bFixQuitVatsCrash does nothing");
+            return;
+        }
+        std::uint8_t cave[]{
+            0x48, 0x85, 0xC9,                     // test rcx,rcx
+            0x74, 0x0B,                           // je .none
+            0x40, 0x55, 0x41, 0x54, 0x41, 0x56,   // the three pushes
+            0xE9, 0, 0, 0, 0,                     // jmp fn+6
+            0xB8, 0x00, 0x00, 0x80, 0x3F,         // .none: mov eax,1.0f
+            0x66, 0x0F, 0x6E, 0xC0,               // movd xmm0,eax
+            0xC3,                                 // ret
+        };
+        auto* mem = static_cast<std::uint8_t*>(REL::GetTrampoline().allocate(sizeof cave));
+        const auto base = reinterpret_cast<std::uintptr_t>(mem);
+        const auto back = static_cast<std::int32_t>(static_cast<std::intptr_t>(fn + 6) - static_cast<std::intptr_t>(base + 16));
+        std::memcpy(cave + 12, &back, sizeof back);
+        std::memcpy(mem, cave, sizeof cave);
+
+        std::uint8_t jump[6]{ 0xE9, 0, 0, 0, 0, 0x90 };
+        const auto r = static_cast<std::int32_t>(static_cast<std::intptr_t>(base) - static_cast<std::intptr_t>(fn + 5));
+        std::memcpy(jump + 1, &r, sizeof r);
+        if (!REL::WriteSafe(fn, jump, sizeof jump)) { REX::WARN("quit VATS fix: couldn't write VATS::GetUpdateMult"); return; }
+        REX::INFO("quit VATS fix: VATS::GetUpdateMult answers 1 once the exit has deleted VATS");
+    }
+
     // [UI] bHideCrosshair. The game's own switch, the Display menu's Crosshair: a pref named plain "bCrosshairEnabled", with no section
     // (found by listing INIPrefSettingCollection at load). Off, the HUD draws no crosshair and still shows the loot list and prompts.
     // Cutting the crosshair's rectangle from the overlay ([HandHud]) missed it whenever it moved out of the rectangle read last.
@@ -339,6 +378,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     ngvr::InstallFractionalStep();
     ngvr::workshop::InstallPatches();
     InstallQuitMusicFix();
+    InstallQuitVatsFix();
     ngvr::InstallConsoleLog();
     ngvr::InstallListenerLog();
     if (s.scopeSightedForScripts) {
