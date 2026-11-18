@@ -169,13 +169,16 @@ namespace ngvr::grab
             std::uint32_t                    body = kNoBody;
         };
 
-        std::vector<Found>& LooseAbout(RE::hknpBSWorld* a_world, const m::Vec3& a_at, float a_radius, const m::Vec3* a_from = nullptr, const m::Vec3* a_along = nullptr, float a_roughly = -1,
+        // The list is the caller's, gone when its loop ends. It was a static, cleared at the next call, so it kept its references
+        // between frames, and the last ones until NGVR.dll unloaded: after the game's own exit had torn the world down, where letting
+        // them go raised the runtime's error box and the exit hung (batch-652 to 654, Diamond City, loose things in reach).
+        std::vector<Found> LooseAbout(RE::hknpBSWorld* a_world, const m::Vec3& a_at, float a_radius, const m::Vec3* a_from = nullptr, const m::Vec3* a_along = nullptr, float a_roughly = -1,
             float a_offLine = 0)
         {
-            static std::vector<Found> s_found;
-            s_found.clear();
+            std::vector<Found> found;
+            found.reserve(16);
             auto* const tes = RE::TES::GetSingleton();
-            if (!tes) return s_found;
+            if (!tes) return found;
             tes->ForEachReferenceInRange(RE::NiPoint3{ a_at.x, a_at.y, a_at.z }, a_radius, [&](RE::TESObjectREFR* a_ref) {
                 const auto next = RE::BSContainer::ForEachResult::kContinue;
                 if (!a_ref || a_ref->IsActor() || a_ref->IsDeleted() || a_ref->IsDisabled() || !a_ref->GetObjectReference()) return next;
@@ -185,10 +188,10 @@ namespace ngvr::grab
                     if (!near && Pointing(*a_from, *a_along, at, a_radius * 1.2f) < a_roughly) return next;
                 }
                 const std::uint32_t id = BodyIdOf(a_world, a_ref);
-                if (id != kNoBody) s_found.push_back({ RE::NiPointer<RE::TESObjectREFR>{ a_ref }, id });
+                if (id != kNoBody) found.push_back({ RE::NiPointer<RE::TESObjectREFR>{ a_ref }, id });
                 return next;
             });
-            return s_found;
+            return found;
         }
 
         // Whether a loose thing can be taken. Actors have already stayed out of it, dead or alive.
