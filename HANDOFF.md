@@ -2828,6 +2828,19 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
 | `qex1`, `qex1b` | `bQuickExit=1` | none | 28.3 s, 28.3 s | measured |
 | `qex0`, `qex0b` | the game's own | one each, GetMusicType at 0x1404CB273 | 31.4 s, 32.4 s | measured |
 
+- `[Game] bFixQuitMusicCrash` (2026-11-18, on in the repo): the GetMusicType quit crash itself fixed. `Main::Shutdown` deletes the
+  player's region state (the global 0x1430eb310, ID 4796421) before `TES::~TES` unloads the cells; an exterior cell's destructor
+  (through 0x140d4d330, ID 4484649) asks `TESObjectCELL::GetMusicType` (0x1404cb1c0, ID 2200270), which reads that global's +0x50
+  unchecked. Interior cells don't take that path. It crashed with `bHarnessOnly=1` too (`qhc1`; not `qhc2`, in the test cell), so
+  it's the game's. The patch jumps from +0xac to a few bytes in the trampoline that do the same, taking the not-found path (the
+  cell's own music) when the global is null. Checked against the bytes and the global's address before writing; a mismatch
+  warns and leaves the game's code. `bQuickExit` still ends the process before any of it, for the user's other quit faults.
+
+| Run (`batch-643`, SanctuaryExt, `bQuickExit=0`, NGVR whole) | `bFixQuitMusicCrash` | Crash logs after the quit | After the quit | |
+|---|---|---|---|---|
+| `qmf1`, `qmf1b` | 1 | none | the prefs written, the swap chain released | measured |
+| `qmf0`, `qmf0b` | 0 | one each, GetMusicType at 0x1404CB273 | log ends at the quit | measured |
+
 - Every melee run logs "what's held is in a box" about a thousand times (`swh2` 1047, and `mpb6`, `sgw1` before this work): not
   looked into.
 - In the next play log: every melee equip should be followed by "what's in the hand is a line" with a hold under 50 units; count

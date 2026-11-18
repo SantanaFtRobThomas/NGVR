@@ -1106,6 +1106,7 @@ namespace ngvr
             s.gameSettings = r.getString("Game", "sGameSettings", s.gameSettings);
             s.alwaysActive = r.getBool("Game", "bAlwaysActive", s.alwaysActive);
             s.quickExit = r.getBool("Game", "bQuickExit", s.quickExit);
+            s.fixQuitMusicCrash = r.getBool("Game", "bFixQuitMusicCrash", s.fixQuitMusicCrash);
             s.autoAimScreenPercent = r.getFloat("Game", "fAutoAimScreenPercent", s.autoAimScreenPercent);
             s.positionalTracking = r.getBool("Camera", "bPositionalTracking", s.positionalTracking);
             s.headingFollowsHead = r.getBool("Camera", "bHeadingFollowsHead", s.headingFollowsHead);

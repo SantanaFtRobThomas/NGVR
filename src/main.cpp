@@ -122,6 +122,62 @@ namespace
         REX::INFO("auto-aim: its window is {} percent of the view ([Game] fAutoAimScreenPercent; the game's was {})", want, was);
     }
 
+    // [Game] bFixQuitMusicCrash. The game's own exit crashed outdoors: Main::Shutdown deletes the player's region state (the global
+    // 0x1430eb310, ID 4796421) before TES::~TES unloads the loaded cells, and an exterior cell's destructor (through 0x140d4d330, ID
+    // 4484649) asks TESObjectCELL::GetMusicType (0x1404cb1c0, ID 2200270), which reads that global's +0x50 without a check
+    // (0x1404cb273). It crashed with NGVR's harness alone (bHarnessOnly), so it's the game's. Its code there:
+    //   +0xac  48 8B 05 rel32   mov rax,[global]
+    //   +0xb3  48 8B 78 50      mov rdi,[rax+0x50]     the region state's music type
+    //   +0xb7  48 85 FF         test rdi,rdi
+    //   +0xba  75 14            jne +0xd0              found: use it
+    //   +0xbc                                          not found: the cell's own (worldspace) music
+    // The patch jumps from +0xac to code that does the same but takes "not found" when the global is null.
+    void InstallQuitMusicFix()
+    {
+        if (!ngvr::GetSettings().fixQuitMusicCrash) return;
+        const std::uintptr_t fn = REL::ID{ 2200270 }.address();
+        const std::uintptr_t global = REL::ID{ 4796421 }.address();
+        const std::uintptr_t at = fn + 0xac, notFound = fn + 0xbc, found = fn + 0xd0;
+        static constexpr std::uint8_t kExpect[]{ 0x48, 0x8B, 0x05, 0, 0, 0, 0, 0x48, 0x8B, 0x78, 0x50, 0x48, 0x85, 0xFF, 0x75, 0x14 };
+        const auto* code = reinterpret_cast<const std::uint8_t*>(at);
+        std::int32_t rel = 0;
+        std::memcpy(&rel, code + 3, sizeof rel);
+        bool same = at + 7 + static_cast<std::intptr_t>(rel) == global;
+        for (std::size_t i = 0; i < sizeof kExpect && same; ++i) same = (i >= 3 && i < 7) || code[i] == kExpect[i];
+        if (!same) { REX::WARN("quit music fix: TESObjectCELL::GetMusicType isn't as expected, so [Game] bFixQuitMusicCrash does nothing"); return; }
+
+        std::uint8_t cave[]{
+            0x48, 0xA1, 0, 0, 0, 0, 0, 0, 0, 0,   // mov rax,[global] (absolute)
+            0x48, 0x85, 0xC0,                     // test rax,rax
+            0x74, 0x12,                           // je .gone
+            0x48, 0x8B, 0x78, 0x50,               // mov rdi,[rax+0x50]
+            0x48, 0x85, 0xFF,                     // test rdi,rdi
+            0x0F, 0x85, 0, 0, 0, 0,               // jne found
+            0xE9, 0, 0, 0, 0,                     // jmp notFound
+            0x31, 0xFF,                           // .gone: xor edi,edi
+            0xE9, 0, 0, 0, 0,                     // jmp notFound
+        };
+        auto* mem = static_cast<std::uint8_t*>(REL::GetTrampoline().allocate(sizeof cave));
+        const auto base = reinterpret_cast<std::uintptr_t>(mem);
+        const auto put32 = [&](std::size_t a_offset, std::uintptr_t a_target) {
+            const auto r = static_cast<std::int32_t>(static_cast<std::intptr_t>(a_target) - static_cast<std::intptr_t>(base + a_offset + 4));
+            std::memcpy(cave + a_offset, &r, sizeof r);
+        };
+        std::memcpy(cave + 2, &global, sizeof global);
+        put32(24, found);
+        put32(29, notFound);
+        put32(36, notFound);
+        std::memcpy(mem, cave, sizeof cave);
+
+        std::uint8_t jump[16];
+        std::memset(jump, 0xCC, sizeof jump);
+        jump[0] = 0xE9;
+        const auto r = static_cast<std::int32_t>(static_cast<std::intptr_t>(base) - static_cast<std::intptr_t>(at + 5));
+        std::memcpy(jump + 1, &r, sizeof r);
+        if (!REL::WriteSafe(at, jump, sizeof jump)) { REX::WARN("quit music fix: couldn't write TESObjectCELL::GetMusicType"); return; }
+        REX::INFO("quit music fix: TESObjectCELL::GetMusicType no longer reads the player's region state once the exit has deleted it");
+    }
+
     // [UI] bHideCrosshair. The game's own switch, the Display menu's Crosshair: a pref named plain "bCrosshairEnabled", with no section
     // (found by listing INIPrefSettingCollection at load). Off, the HUD draws no crosshair and still shows the loot list and prompts.
     // Cutting the crosshair's rectangle from the overlay ([HandHud]) missed it whenever it moved out of the rectangle read last.
@@ -282,6 +338,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     ngvr::InstallPhysicsStepPatches();
     ngvr::InstallFractionalStep();
     ngvr::workshop::InstallPatches();
+    InstallQuitMusicFix();
     ngvr::InstallConsoleLog();
     ngvr::InstallListenerLog();
     if (s.scopeSightedForScripts) {
