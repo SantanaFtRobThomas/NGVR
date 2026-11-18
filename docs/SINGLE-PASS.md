@@ -302,8 +302,8 @@ read back before and after. All measured:
   bits 0x81, as the copy assumes.
 - `spc2`, the control, cleared and not copied back: 0 to 38% of each target the same (100% for target 4, which is mostly cleared to
   0), depth 39%. So the copies are what put it back.
-- GPU, left eye: copy out and the clears 0.40 ms, copy back 0.42 (0.66 less the 0.24 the control's span holds with nothing in it).
-  The whole round trip took world left from 2.48 to 3.78 ms.
+- GPU, left eye: the whole round trip took world left from 2.48 to 3.78 ms (measured). Split, copy out and the clears 0.40 ms and
+  copy back 0.42 (0.66 less the 0.24 the control's span holds with nothing copied; inferred, as that span may hold the clears' work).
 
 So one half copied into the game's targets costs about 0.4 ms of GPU at the user's eye, and the side-by-side layout needs one for each
 eye: about 0.8 ms a frame, on a GPU the user's frame is bound by. That rules the layout out for the user, and makes it a trade for a
@@ -311,11 +311,38 @@ main-thread-bound player (inferred).
 
 The other layout, the right eye's replays into a set of its own the eye's size with the render targets switched to it and back at
 each draw (`iSinglePassReplay=3`, batch 727, the user's eye; its later stages could have read that set with no copy). The followed
-binding was what's bound at every check (2652 of 2652), and every draw was replayed. But under DXVK each switch ends a render pass:
-the left eye's world took 26.8 ms of GPU against 2.49 off and 3.05 with the replay into the same targets (`spr3`, `spr3b` against
-`spr0c`, `spr0d`, `spr1c`), and the left eye's prepass 1.62 to 1.67 ms of main thread against 0.81. So per-draw switching is out
-(measured), and drawing both eyes in one pass means one set of targets holding both: side by side, or a texture array with a vertex
+binding was what's bound at every check (2652 of 2652), and every draw was replayed. But the left eye's world took 26.8 ms of GPU against 2.49 off and 3.05 with the replay into the same targets (`spr3`, `spr3b` against
+`spr0c`, `spr0d`, `spr1c`), and the left eye's prepass 1.62 to 1.67 ms of main thread against 0.81 (measured). Why: under DXVK each
+switch ends a render pass (inferred, and only shown for DXVK). So per-draw switching is out, and drawing both eyes in one pass means one set of targets holding both: side by side, or a texture array with a vertex
 stage that picks the slice, which only rebuilt shaders can do.
+
+### The whole path, timed with what's built (batch 728)
+
+Before building the live version, its pieces together: the left eye's G-buffer replayed for the right into the same targets
+(`iSinglePassReplay=1`), the right eye's prepass skipped (`sSkipStage=prepass:1`), and two copies' worth of GPU (`iSinglePassCopy=3`:
+out, clear and back, no checks). The picture is wrong; the timing is the path's, but its GPU is a floor, since replays into the same
+targets cost less than the right eye's own (0.47 ms against the right prepass's 0.79 at Sanctuary). Runs alternate off and on, and are
+paired only where the right eye's lights stage puts both in the same run-to-run mode (0.19 or 0.26 ms at Sanctuary): pairs that
+cross modes differ by about 0.37 ms for nothing. The harness frame, mean of the windows after the first two:
+
+| Where, eye | Off | The whole path | Frame | Present wait (off, on) | Measured or inferred |
+|---|---|---|---|---|---|
+| Sanctuary, 1024x1116 (main-thread bound) | 8.19, 7.85 | 7.51, 7.15 | -0.68, -0.70 (a third pair crosses modes: -0.31) | 0.01, 0.01 | measured |
+| Diamond City's upper stands, 1024x1116 | 12.20, 12.68 | 10.96, 11.26 | -1.24, -1.42 | 0.01, 0.01 | measured |
+| Sanctuary, the user's eye (GPU bound) | 9.89, 9.82 | 10.18, 10.17 | +0.29, +0.35 (crossed modes both) | 1.9-2.4, 3.0-3.4 | measured |
+| Diamond City's upper stands, the user's eye | 12.79, 12.48 | 11.65, 11.66 | -1.14, -0.82 | 0.01, 0.3 | measured |
+
+- The right eye's world on the main thread drops 0.8 ms at Sanctuary and 1.3 to 1.5 at Diamond City (measured). The frame gains less:
+  the replays and copies cost the left eye's world some of it.
+- At Diamond City's upper stands the user's own eye is main-thread bound off (12.5 to 12.8 ms, no present wait), past a 90 Hz frame.
+  With the path it waits on the GPU at present, so the floor GPU is what's left (inferred). The live path's GPU is about 0.3 to 0.5 ms
+  dearer than the floor (the right eye's own replays against the same targets'), so it would gain about 0.5 to 0.8 ms there
+  (inferred).
+- At Sanctuary at the user's eye, bound by the GPU, it costs 0.3 ms at the floor, so about 0.6 to 0.8 live (inferred): off is better
+  there.
+
+So the option pays where the main thread binds: busy places and slower CPUs. It costs where the GPU binds. It's a setting for the
+player, off by default.
 
 What the side-by-side version would need (not built). The game's G-buffer targets are shared by the eyes and not cleared between them, so the
 right eye's can't be drawn into them during the left eye's pass. Replays into NGVR's own per-eye targets would switch render

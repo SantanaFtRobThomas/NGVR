@@ -1232,7 +1232,7 @@ namespace ngvr::shaderswap
             }
             ID3D11Device* device = nullptr;
             a_ctx->GetDevice(&device);
-            const bool test = ++g_copyFrames % 600 == 300;
+            const bool test = ++g_copyFrames % 600 == 300 && mode != 3;   // 3: no checks, for timing
             const int w = static_cast<int>(g_side.width), h = static_cast<int>(g_side.height);
             const int depthBytes = FormatBytes(g_side.depthFormat);
             std::vector<std::vector<std::uint8_t>> before(count + 1);
@@ -1250,7 +1250,7 @@ namespace ngvr::shaderswap
             for (UINT i = 0; i < count; ++i) a_ctx->ClearRenderTargetView(rtv[i], zero);
             a_ctx->ClearDepthStencilView(dsv, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
             gputimer::StageStamp(0, "sp.out");
-            if (mode == 1 && ok) {
+            if ((mode == 1 || mode == 3) && ok) {
                 const D3D11_BOX box{ g_side.width, 0, 0, 2 * g_side.width, g_side.height, 1 };
                 for (UINT i = 0; i < count; ++i) a_ctx->CopySubresourceRegion(g_side.game[i], 0, 0, 0, 0, side.tex[i], 0, &box);
                 ok = spcopy::CopyDepth(a_ctx, side.depth, dsv, w, 0, w, h, kStencilBits);
