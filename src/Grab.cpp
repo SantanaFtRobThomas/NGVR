@@ -151,9 +151,10 @@ namespace ngvr::grab
             return id.m_value;
         }
 
+        // Its reference is held while the candidate lives, a frame at most: the list it came from is gone by then (LooseAbout).
         struct Candidate
         {
-            RE::TESObjectREFR* ref = nullptr;
+            RE::NiPointer<RE::TESObjectREFR> ref;
             std::uint32_t      body = kNoBody;
             float              gap = 1e9f;   // units
             bool               pulled = false;
@@ -1149,7 +1150,7 @@ namespace ngvr::grab
             }
 
             RE::bhkNPCollisionObject* collision = nullptr;
-            if (BodyIdOf(a_world, a_what.ref, &collision) != a_what.body || !collision) return;
+            if (BodyIdOf(a_world, a_what.ref.get(), &collision) != a_what.body || !collision) return;
             const std::uint32_t preset = PresetOf(MotionOf(a_world, *BodyOf(a_world, a_what.body)));
             if (IsAsleep(preset)) collision->SetMotionType(Preset::kDynamic);
 
@@ -1166,7 +1167,7 @@ namespace ngvr::grab
             held.filter = filter;
             held.ourFilter = ours;
             held.inHand = HeldIn(InHavok(a_hand), thing);
-            if (ModelBox box; BoxOf(a_what.ref, box)) {   // bFingersClose: the model's bounds, kept on the body
+            if (ModelBox box; BoxOf(a_what.ref.get(), box)) {   // bFingersClose: the model's bounds, kept on the body
                 Xform model;
                 model.r = box.r;
                 model.t = box.t;
