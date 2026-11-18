@@ -2841,8 +2841,9 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
 | `qmf1`, `qmf1b` | 1 | none | the prefs written, the swap chain released | measured |
 | `qmf0`, `qmf0b` | 0 | one each, GetMusicType at 0x1404CB273 | log ends at the quit | measured |
 
-- The rest of the game's own exit (2026-11-18 evening, `bQuickExit=0`, both quit fixes on unless said; `batch-650` to `655`). Time
-  is from `qqq` to the process gone, polled every 0.25 s; the harness kills a game still up 60 s after the quit.
+- The rest of the game's own exit (2026-11-18 evening to 19 November, `bQuickExit=0`, the quit fixes on unless said; `batch-650` to `664`). Time
+  is from `qqq` to the process gone, polled every 0.25 s; the harness kills a game still up 60 s after the quit. The runs to `655`
+  were empty-handed: no gun drawn, nothing held.
 
 | Where | Runs | Result | |
 |---|---|---|---|
@@ -2852,6 +2853,13 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
 | Boston Common, `bFixQuitVatsCrash=1` | `qv1a`, `qv1b`, `qd1d` | clean, 1.9 to 2.0 s | measured |
 | Diamond City outside, build bd9a3188 | `qv1c`, `qv0c`, `qh1` to `qh3` | hung in a "Wine C++ Runtime Library" box, killed | measured |
 | Diamond City outside, a70a4f4 | `qd1a`, `qd1b` | clean, 2.0 and 1.9 s | measured |
+| A 10 kg thing taken and held to the quit, Sanctuary (8f12701's build) | `gq6` | clean, 1.8 s | measured |
+| A gun drawn (weapon state 3), Sanctuary and Diamond City, before 58cd895 | `gq3`, `gq4`, `gq5` | hung: "Runtime error! ... R6025", a pure virtual call | measured |
+| The same, `bFixQuitHang=1` (58cd895) | `hq1`, `hq2` | clean, 1.9 and 1.8 s | measured |
+| `hq1` with `bFixQuitHang=0` | `hq3b` | hung in the R6025 box again | measured |
+| A gun drawn and the left grip holding a 10 kg thing; a frag grenade in the hand; a gun drawn after a save and load | `hq4`, `hq5`, `hq6` | clean, 1.6 to 1.8 s | measured |
+| A fresh `coc` game quit about 30 s after its load (`fQuitAfterSeconds` 50), gun drawn or not | `fs1`, `fs4`, `fs5`, `hq7`, `hq7b`, `hq7e`, `hq7g`, `hq7h`, `hq7j`; clean: `fs2`, `hq7d`, `hq7i` | 30 s more before the prefs are written, then clean | measured |
+| The same quit 70 s after the load | `fs3` | clean, 2.2 s | measured |
 
 - `[Game] bFixQuitVatsCrash` (6034807, on in the repo): `Main::Shutdown` deletes VATS (its singleton 0x1430f9fd0 goes null) before
   the cells unload. Unloading a chair (TrinityTowerExt, beside Boston Common) frees its markers, the NPC in it stops interacting,
@@ -2863,14 +2871,33 @@ Fixed after the list, with what the harness found (`shots/work/s1112/batch-517.s
   the anonymous ranges after each PE header as that module's (Wine maps `Fallout4.exe`'s and plugins' code anonymously). The live
   chain: the CRT's exit, `ExitProcess`, the loader's detach, NGVR.dll's static destructors, a loop releasing 16-byte entries
   (NGVR.dll+104405: `Grab.cpp`'s `LooseAbout` static list of `NiPointer<TESObjectREFR>`), the game's reference deletion, then the
-  runtime's message box (`user32` from `ucrtbase`). The list held what was in reach at the last scan; Diamond City's spot has
-  loose things in reach, the other spots none. The box's own text wasn't captured (no run since showed it). Other statics hold
-  `NiPointer<NiAVObject>` (Hands.cpp, Reload.cpp, Throw.cpp, Scope.cpp, Stereo.cpp `s_fpParts`); none showed a fault at the
-  quit, but they are let go at the same late point.
+  runtime's message box (`user32` from `ucrtbase`). The list held what was in reach at the last scan; that Diamond City's spot has
+  loose things in reach and the other spots none is inferred (those runs didn't log the grab's scans). The box's own text wasn't captured (no run since showed it). With a gun drawn the
+  exit hung the same way (`gq3` to `gq5`): other NGVR statics destroyed at the unload. The box read "Runtime error! ... R6025",
+  a pure virtual call.
+- `[Game] bFixQuitHang` (58cd895, on in the repo): every static or global that holds a game thing is made with `Forever<T>`
+  (`Forever.h`) and never destroyed; 0 destroys them at the unload as before. The list came from the dynamic atexit destructors
+  in NGVR's objects, rebuilt `/GL-` without the PCH (`shots/work/s1112/tools/atexit_audit.py`, `forever_rewrite.py`): 69 holders
+  converted: 16 `NiPointer`s, 2 `hkRefPtr`s, 11 structs, arrays or vectors of them, 39 `BSFixedString`s and one array of 14
+  (58cd895's message says 46 strings and 99 found; 99 was the audit's flagged count, which took in CommonLib's address-library
+  singleton and plain strings). Not covered: CommonLib's own
+  function statics (`NF_util` `GetSourceFilename`'s "<native>", in `Scope.obj` for the Papyrus binding; `IDEvent`'s "DISABLED",
+  not used) and CommonLib's compiled library.
+- The 30 s stall (table above) is the game's shutdown waiting for its Papyrus VM to freeze: `Main::Shutdown` (+0x37b) to
+  0x1410e99b0 (ID 2251294) loops up to 1.0 times 30000 ms, then logs "Warning: Aborting shutdown freeze - timer expired" (the
+  Papyrus log says "VM is freezing..." at the quit and that 30 s later). It comes before the cells unload and NGVR's unload, so
+  `bFixQuitHang` has no part in it. `DumpPapyrusStacks` before the quit showed the game's settlement setup scripts
+  (`WorkshopParent` `ReinitializeLocationsPUBLIC`, `InitializeLocation`) still running a new game's first minute, in stalled and
+  clean runs alike; a 60 s `Utility.Wait` of its own at the quit didn't stall (`uw1`). That it's a window of a fresh game's first
+  minute, which a loaded save doesn't have, is inferred from `fs3` and the table; the flat game passed the freeze in the same
+  window three times (`hq7c`, `hq7f`, `uw0`, ended by the GetMusicType crash after it), so NGVR's slower frames may widen it
+  (inferred).
 - SteamVR's -203 is its own, reported to Valve (SteamVR-for-Linux issue 1006, open): the compositor's transfer ring overflows by
   2315040 bytes. Others there trace it to the dashboard floor's reflection mesh and stop it with `"enableLTCReflections": false` in
-  `"dashboard"` of steamvr.vrsettings (reported, not shown here). Of the user's six since 16 November, five came with no game
-  sending frames (after a quit, before a start) and one (16 November 22:53) with the game connected but tabbed out, not sending.
+  `"dashboard"` of steamvr.vrsettings (reported, not shown here). The dashboard's own UI reads that key
+  (`resources/webinterface/dashboard/systemui.js`, `/settings/dashboard/enableLTCReflections`); the compositor binary doesn't name it. Of the user's six since 16 November, five came with no game
+  sending frames (after a quit, before a start) and one (16 November 22:53) with the game connected; that it was tabbed out and not sending is inferred from that
+  night's finding (`bAlwaysActive`).
   It never came while a game was sending frames. Without the Quest the compositor doesn't render (one overlay line in 15 minutes
   of dashboard toggling), so it couldn't be reproduced here. The user's steamvr.vrsettings has the key since 2026-11-18 22:55.
 
