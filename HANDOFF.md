@@ -6145,6 +6145,25 @@ own commit with its runs. What isn't obvious from them:
 - **FallUI's workshop bar's buttons** (open): wfu6 shows `A) BUILD` and `B) CANCEL` while with `bTwoModes` and
   `bPlaceOnPointingTrigger` the pointing trigger places. `bTrueHints` fixes `BSButtonHint` icons; FallUI's `BetterButton`s draw the
   key in `tfKey1` and aren't reached.
+- **The quest card in workshop mode** (`[HandHud.Notifications] bCutsWhenCovered`, fc6dd60). The user: "Out of Time" was fixed to
+  the headset. WorkshopMenu is in `sCoveringMenus`, so while it's open no HUD piece cut and the whole HUD stayed on the overlay. A
+  piece with the key cuts there too, only the box round its children that show, placed where they sit in the whole piece (`wqd1`,
+  `wqd0`). Outside the workshop the card was already on the body (`oot1`, `oot2`).
+- **Nothing of the HUD on the headset** (`[HandHud.Rest]`, `sElements=*`, item 18). The user: "the status effect indicator is also
+  fixed to the headset. Nothing should be fixed to the headset HUD, so see if you can do it in a generic way". The active effects'
+  icons, `RightMeters_mc.HUDActiveEffectsWidget_mc` (Buffout, 33778, in `aef0`), sit inside the AP piece's padded box, so they went
+  to the right hand with it; while that piece cut nothing they stayed on the overlay: in a conversation (`sHideWithMenus` fades the
+  pieces), and under a covering menu, though the game hides them in workshop mode (`wrs0`). Rest takes every element of HUDMenu no
+  piece names (`handhud::ClaimOf`: a group a piece names part of is gone into), each that shows (`AnyShown`, `ShownBox`: getBounds
+  counts hidden children, the icons' row is 206 units with one showing) cut and copied on its own, so the overlay keeps what's
+  between. It's placed by the stage's middle, 2 m ahead at 0.002 m a unit, which is the overlay's size at `fHudScale` 0.6 on a
+  Quest 2 (tangents -1.15 to 1). It isn't faded by `sHideWithMenus` (the subtitles stay in a conversation) and cuts under covering
+  menus. Left on the overlay (`sLeaveOnOverlay`): the floating quest markers and the grenade warning, which the game places over
+  their targets as the overlay shows them, and the hit marks round its middle. Also on the overlay still: the fader, the vignette,
+  the scope's, and what other world menus (ButtonBarMenu, PromptMenu, CursorMenu, WorkshopMenu) draw beyond their pieces. Runs:
+  `rst1`/`rst0` (the icon ahead, turning with the body, against on the hand), `hdm1`/`hdm0` (`sHideWithMenus=HUDMenu` standing in
+  for a conversation: the icon turned with the body, against staying put in the view), `hdn1` (the committed build). The talker in
+  the test cell no longer opened a conversation (`rdl`, `rdm`).
 
 ### Answers to the play test of 18 November (2026-11-19)
 

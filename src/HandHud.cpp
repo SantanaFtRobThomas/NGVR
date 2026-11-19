@@ -156,6 +156,87 @@ namespace ngvr::handhud
             return u;
         }
 
+        // Whether a display object shows: visible and not faded out. A text field with no text doesn't.
+        bool Showing(GV& a_v)
+        {
+            GV visible, alpha, text;
+            a_v.GetMember("visible", &visible);
+            a_v.GetMember("alpha", &alpha);
+            if ((visible.IsBoolean() && !visible.GetBoolean()) || (!alpha.IsUndefined() && Num(alpha) <= 0.01)) return false;
+            return !(a_v.GetMember("text", &text) && text.IsString() && !*text.GetString());
+        }
+
+        // Whether anything under a display object shows: it, and one of its children all the way down (four levels), or it has none.
+        bool AnyShown(GV& a_v, int a_depth = 0)
+        {
+            if (!Showing(a_v)) return false;
+            GV count;
+            const std::int32_t children = a_depth < 4 && a_v.GetMember("numChildren", &count) ? static_cast<std::int32_t>(Num(count)) : 0;
+            if (children <= 0) return true;
+            for (std::int32_t c = 0; c < children && c < 64; ++c) {
+                GV child, index(c);
+                if (a_v.Invoke("getChildAt", &child, &index, 1) && child.IsObject() && AnyShown(child, a_depth + 1)) return true;
+            }
+            return false;
+        }
+
+        // The box round what of a display object shows: its children's that show, all the way down, as getBounds counts hidden children
+        // too (the active effects' row is 206 units wide with one of its eight icons showing: aef0).
+        Rect ShownBox(GV& a_v, GV& a_root, const StageMap& a_map, bool a_skipCovers, const std::string& a_what, int a_depth = 0)
+        {
+            if (!Showing(a_v)) return {};
+            GV count;
+            const std::int32_t children = a_depth < 4 && a_v.GetMember("numChildren", &count) ? static_cast<std::int32_t>(Num(count)) : 0;
+            if (children <= 0) return ElementBounds(a_v, a_root, a_map, a_skipCovers, a_what, 1);
+            Rect u;
+            for (std::int32_t c = 0; c < children && c < 64; ++c) {
+                GV child, index(c);
+                if (a_v.Invoke("getChildAt", &child, &index, 1) && child.IsObject()) u = Union(u, ShownBox(child, a_root, a_map, a_skipCovers, a_what, a_depth + 1));
+            }
+            return u;
+        }
+
+        // sElements=*: the elements of a_piece's menu that no other piece of that menu names, nor its sLeaveOnOverlay, as paths below the
+        // root with their objects. A group another piece names part of is gone into, so its other children are found one by one; a group
+        // no piece names any part of is taken whole. Named by any piece, cutting or not, so an element never changes hands as a piece's
+        // sShownBy comes and goes.
+        void Unclaimed(GV& a_parent, const std::string& a_path, const std::vector<std::string>& a_claimed, int a_depth, std::vector<std::pair<std::string, GV>>& a_out)
+        {
+            GV count;
+            const std::int32_t children = a_parent.GetMember("numChildren", &count) ? static_cast<std::int32_t>(Num(count)) : 0;
+            for (std::int32_t c = 0; c < children && c < 200; ++c) {
+                GV child, index(c), name;
+                if (!a_parent.Invoke("getChildAt", &child, &index, 1) || !child.IsObject() || !child.GetMember("name", &name) || !name.IsString()) continue;
+                const std::string path = a_path.empty() ? std::string(name.GetString()) : a_path + "." + name.GetString();
+                const auto claim = ClaimOf(path, a_claimed);
+                if (claim == Claim::Taken) a_out.emplace_back(path, child);
+                else if (claim == Claim::GoInto && a_depth < 4) Unclaimed(child, path, a_claimed, a_depth + 1, a_out);
+            }
+        }
+
+        std::vector<std::string> Claimed(const Settings& a_s, std::size_t a_rest)
+        {
+            std::vector<std::string> out = a_s.hudPieces[a_rest].leaveOnOverlay;
+            for (std::size_t j = 0; j < a_s.hudPieces.size(); ++j) {
+                if (j == a_rest || _stricmp(a_s.hudPieces[j].menu.c_str(), a_s.hudPieces[a_rest].menu.c_str()) != 0) continue;
+                for (const auto& e : a_s.hudPieces[j].elements)
+                    if (e.find('[') == std::string::npos && e != "*") out.push_back(e);
+            }
+            return out;
+        }
+
+        // The paths of a_rest's elements that show now, joined: what the between-readings check compares, so one that starts showing is
+        // moved off the overlay at once.
+        std::string RestShown(const Settings& a_s, std::size_t a_rest, GV& a_root)
+        {
+            std::vector<std::pair<std::string, GV>> found;
+            Unclaimed(a_root, "", Claimed(a_s, a_rest), 0, found);
+            std::string out;
+            for (auto& [path, v] : found)
+                if (AnyShown(v)) { out += path; out += ' '; }
+            return out;
+        }
+
         // On the UI thread, for one reading: each piece's menu's movie, looked up once, with its root and how its stage maps to the layer.
         // A menu that isn't open has no movie, and its pieces cut nothing.
         struct MenuMovie
@@ -211,6 +292,7 @@ namespace ngvr::handhud
         std::vector<PieceState> g_pieces;
         std::atomic<bool>       g_asked{ false };
         std::vector<char>       g_shownWas;            // UI thread: whether each piece cut at the last reading (1 cut, 0 not), as Cuts has it
+        std::vector<std::string> g_restShownWas;       // UI thread: for each sElements=* piece, RestShown at the last reading
         int                     g_coveredWas = -1;     // UI thread: whether a [HandHud] sCoveringMenus menu was open at the last reading (-1 none yet)
         std::chrono::steady_clock::time_point g_nextAsk{}, g_lastDraw{};
         ID3D11Texture2D*        g_piecesTex = nullptr;
@@ -554,6 +636,11 @@ namespace ngvr::handhud
             const bool otherHud = OtherHud();
             for (std::size_t i = 0; i < s.hudPieces.size(); ++i)
                 if ((Cuts(s.hudPieces[i], movies, covered, otherHud) ? 1 : 0) != g_shownWas[i]) return true;
+            for (std::size_t i = 0; i < s.hudPieces.size(); ++i) {
+                if (!s.hudPieces[i].rest || !g_shownWas[i]) continue;
+                auto& m = movies.Of(s.hudPieces[i].menu);
+                if (m.movie && RestShown(s, i, m.root) != (i < g_restShownWas.size() ? g_restShownWas[i] : std::string())) return true;
+            }
             return false;
         }
 
@@ -757,7 +844,8 @@ namespace ngvr::handhud
             }
             for (std::size_t i = 0; i < s.hudPieces.size(); ++i) {
                 const auto& piece = s.hudPieces[i];
-                if ((hide && IsHud(piece.menu)) || pieceHides[i]) {
+                // sElements=* fades nothing and isn't faded: in dialogue the subtitles stay, on the body.
+                if (!piece.rest && ((hide && IsHud(piece.menu)) || pieceHides[i])) {
                     if (auto* hudMovie = movies.Of(piece.menu).movie)
                         for (const auto& element : piece.elements) {
                             GV v, none(0.0);
@@ -780,6 +868,42 @@ namespace ngvr::handhud
                     if (!Find(movie, element, v)) continue;
                     v.SetMember("visible", on);
                     v.SetMember("alpha", solid);
+                }
+                const float restPad = piece.pad >= 0 ? piece.pad : s.handHudPad;
+                if (piece.rest) {
+                    // sElements=*: each element no other piece names that shows, cut and drawn on its own, where it sits on the stage.
+                    std::vector<std::pair<std::string, GV>> found;
+                    Unclaimed(root, "", Claimed(s, i), 0, found);
+                    Rect all;
+                    std::string shown, measured;
+                    for (auto& [path, v] : found) {
+                        if (!AnyShown(v)) continue;
+                        shown += path;
+                        shown += ' ';
+                        const Rect box = ShownBox(v, root, map, s.handHudSkipStageCovers, piece.name + "." + path);
+                        if (Empty(box) || CoversStage(box, map)) continue;
+                        const Rect px = Clipped(ToPixels(Padded(box, restPad), map), map.left + map.width, map.top + map.height);
+                        if (Empty(px)) continue;
+                        all = Union(all, Padded(box, restPad));
+                        fresh[i].own.push_back(px);
+                        measured += std::format(" {} ({:.0f} {:.0f} {:.0f} {:.0f})", path, box.x, box.y, box.w, box.h);
+                    }
+                    g_restShownWas.resize(s.hudPieces.size());
+                    static int s_restLines = 0;
+                    if (shown != g_restShownWas[i] && s_restLines < 60) {
+                        ++s_restLines;
+                        REX::INFO("hand HUD: {} takes what no other piece names: {}", piece.name, measured.empty() ? std::string(" nothing shows") : measured);
+                    }
+                    g_restShownWas[i] = shown;
+                    if (fresh[i].own.empty()) continue;
+                    fresh[i].pixels = Clipped(ToPixels(all, map), map.left + map.width, map.top + map.height);
+                    fresh[i].stage = FromPixels(fresh[i].pixels, map);
+                    fresh[i].parts = fresh[i].own;
+                    // Placed by the stage's middle: sMount is where the middle of the overlay's picture goes.
+                    fresh[i].fullW = map.x2 - map.x1;
+                    fresh[i].shiftX = (fresh[i].stage.x + fresh[i].stage.w / 2) - (map.x1 + map.x2) / 2;
+                    fresh[i].shiftY = (fresh[i].stage.y + fresh[i].stage.h / 2) - (map.y1 + map.y2) / 2;
+                    continue;
                 }
                 Rect u;
                 // bCutsWhenCovered: under a covering menu (the workshop's), the piece cuts only the box round what of it shows, so it takes
@@ -853,7 +977,7 @@ namespace ngvr::handhud
             if (s.handHudLeaveOutOthers) {
                 for (std::size_t i = 0; i < fresh.size(); ++i) {
                     const auto& on = s.hudPieces[i].on;
-                    if (Empty(fresh[i].pixels) || on == "hide" || on == "overlay") continue;
+                    if (Empty(fresh[i].pixels) || on == "hide" || on == "overlay" || s.hudPieces[i].rest) continue;
                     std::vector<Rect> others;
                     for (std::size_t j = 0; j < fresh.size(); ++j) {
                         if (j == i || Empty(fresh[j].pixels) || s.hudPieces[j].on == "overlay") continue;
@@ -954,7 +1078,7 @@ namespace ngvr::handhud
             return;
         }
         // Between readings, only what can start or stop a piece cutting is looked at: sShownBy, a piece's menus, a covering menu.
-        const bool anyChange = std::ranges::any_of(s.hudPieces, [](const auto& a_piece) { return !a_piece.shownBy.empty() || !a_piece.withMenu.empty() || !IsHud(a_piece.menu); });
+        const bool anyChange = std::ranges::any_of(s.hudPieces, [](const auto& a_piece) { return !a_piece.shownBy.empty() || !a_piece.withMenu.empty() || !IsHud(a_piece.menu) || a_piece.rest; });
         const bool anyHideWith = std::ranges::any_of(s.hudPieces, [](const auto& a_piece) { return !a_piece.hideWith.empty(); });
         if (!anyChange && !anyHideWith && s.handHudCovering.empty() && s.handHudHideWithMenus.empty()) { g_asked = false; return; }
         task->AddUITask([] {
@@ -1027,24 +1151,29 @@ namespace ngvr::handhud
         std::vector<D3D11_RECT> holes;
         holes.reserve(g_pieces.size());
         for (std::size_t i = 0; i < g_pieces.size() && i < s.hudPieces.size(); ++i) {
-            const auto& r = g_pieces[i].pixels;
-            if (s.hudPieces[i].on == "overlay" || Empty(r)) continue;
-            const LONG x0 = static_cast<LONG>(std::floor(r.x)), y0 = static_cast<LONG>(std::floor(r.y));
-            const LONG x1 = std::min(static_cast<LONG>(std::ceil(r.x + r.w)), static_cast<LONG>(ld.Width)), y1 = std::min(static_cast<LONG>(std::ceil(r.y + r.h)), static_cast<LONG>(ld.Height));
-            if (x1 <= x0 || y1 <= y0) continue;
-            if (s.hudPieces[i].on != "hide") {
-                const D3D11_BOX box{ static_cast<UINT>(x0), static_cast<UINT>(y0), 0, static_cast<UINT>(x1), static_cast<UINT>(y1), 1 };
-                a_ctx->CopySubresourceRegion(g_piecesTex, 0, static_cast<UINT>(x0), static_cast<UINT>(y0), 0, a_layer, 0, &box);
-                // [VATS] bLog: once a second, how much of the VATS piece's cut has anything in it (alpha over 16 of 255, 8-bit layers).
-                static std::chrono::steady_clock::time_point s_checked{};
-                const auto now = std::chrono::steady_clock::now();
-                if (s.vatsLog && s.hudPieces[i].on == "vats" && now - s_checked > std::chrono::seconds(1)) {
-                    s_checked = now;
-                    const auto lit = Lit(a_ctx, a_device, a_layer, box);
-                    if (lit >= 0) REX::INFO("hand HUD: {}'s cut ({} {} {} {}): {} of {} pixels with something in them", s.hudPieces[i].name, x0, y0, x1 - x0, y1 - y0, lit, (x1 - x0) * (y1 - y0));
+            if (s.hudPieces[i].on == "overlay" || Empty(g_pieces[i].pixels)) continue;
+            // sElements=*: each part on its own, so what's between them stays on the overlay (the quest markers, the other menus).
+            const bool byPart = s.hudPieces[i].rest && !g_pieces[i].parts.empty();
+            for (std::size_t p = 0; p < (byPart ? g_pieces[i].parts.size() : 1); ++p) {
+                const auto& r = byPart ? g_pieces[i].parts[p] : g_pieces[i].pixels;
+                if (Empty(r)) continue;
+                const LONG x0 = static_cast<LONG>(std::floor(r.x)), y0 = static_cast<LONG>(std::floor(r.y));
+                const LONG x1 = std::min(static_cast<LONG>(std::ceil(r.x + r.w)), static_cast<LONG>(ld.Width)), y1 = std::min(static_cast<LONG>(std::ceil(r.y + r.h)), static_cast<LONG>(ld.Height));
+                if (x1 <= x0 || y1 <= y0) continue;
+                if (s.hudPieces[i].on != "hide") {
+                    const D3D11_BOX box{ static_cast<UINT>(x0), static_cast<UINT>(y0), 0, static_cast<UINT>(x1), static_cast<UINT>(y1), 1 };
+                    a_ctx->CopySubresourceRegion(g_piecesTex, 0, static_cast<UINT>(x0), static_cast<UINT>(y0), 0, a_layer, 0, &box);
+                    // [VATS] bLog: once a second, how much of the VATS piece's cut has anything in it (alpha over 16 of 255, 8-bit layers).
+                    static std::chrono::steady_clock::time_point s_checked{};
+                    const auto now = std::chrono::steady_clock::now();
+                    if (s.vatsLog && s.hudPieces[i].on == "vats" && now - s_checked > std::chrono::seconds(1)) {
+                        s_checked = now;
+                        const auto lit = Lit(a_ctx, a_device, a_layer, box);
+                        if (lit >= 0) REX::INFO("hand HUD: {}'s cut ({} {} {} {}): {} of {} pixels with something in them", s.hudPieces[i].name, x0, y0, x1 - x0, y1 - y0, lit, (x1 - x0) * (y1 - y0));
+                    }
                 }
+                holes.push_back({ x0, y0, x1, y1 });
             }
-            holes.push_back({ x0, y0, x1, y1 });
         }
         if (g_ctx1 && g_rtv && !holes.empty()) {
             const float none[4]{ 0, 0, 0, 0 };

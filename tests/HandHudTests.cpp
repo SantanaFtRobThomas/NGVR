@@ -155,6 +155,18 @@ int main()
         CHECK(ty.x * (eye.x - at.x) + ty.z * (eye.z - at.z) < 0);
     }
 
+    // sElements=*: a group a piece names part of is gone into, one named whole (or inside one) is left, the rest taken. "Right" isn't
+    // inside "RightMeters_mc".
+    {
+        const std::vector<std::string> claimed{ "RightMeters_mc.ActionPointMeter_mc", "HUDNotificationsGroup_mc", "Right" };
+        CHECK(ClaimOf("RightMeters_mc", claimed) == Claim::GoInto);
+        CHECK(ClaimOf("RightMeters_mc.ActionPointMeter_mc", claimed) == Claim::Named);
+        CHECK(ClaimOf("RightMeters_mc.HUDActiveEffectsWidget_mc", claimed) == Claim::Taken);
+        CHECK(ClaimOf("HUDNotificationsGroup_mc.QuestUpdates_mc", claimed) == Claim::Named);
+        CHECK(ClaimOf("TopRightGroup_mc", claimed) == Claim::Taken);
+        CHECK(ClaimOf("RightMeters_mc.ActionPointMeter_mcX", claimed) == Claim::Taken);
+    }
+
     std::printf("HandHud tests passed\n");
     return 0;
 }

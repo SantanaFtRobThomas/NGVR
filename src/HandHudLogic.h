@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
+#include <vector>
 
 namespace ngvr::handhud
 {
@@ -33,6 +35,21 @@ namespace ngvr::handhud
     }
 
     inline bool Holds(const Rect& a_r, float a_x, float a_y) { return a_x > a_r.x && a_x < a_r.x + a_r.w && a_y > a_r.y && a_y < a_r.y + a_r.h; }
+
+    // sElements=*: what a display object at a_path (dotted, below the root) is to the piece that takes what no other names. Taken: named
+    // by no piece, nor inside one named. Named: a piece names it, or something it's in. GoInto: a piece names something inside it, so
+    // its other children are looked at one by one.
+    enum class Claim { Taken, Named, GoInto };
+    inline Claim ClaimOf(const std::string& a_path, const std::vector<std::string>& a_claimed)
+    {
+        bool inside = false;
+        for (const auto& c : a_claimed) {
+            if (c == a_path) return Claim::Named;
+            if (c.size() < a_path.size() && a_path.compare(0, c.size(), c) == 0 && a_path[c.size()] == '.') return Claim::Named;
+            if (c.size() > a_path.size() && c.compare(0, a_path.size(), a_path) == 0 && c[a_path.size()] == '.') inside = true;
+        }
+        return inside ? Claim::GoInto : Claim::Taken;
+    }
 
     // [HandHud] bLeaveOutOthers. A piece is cut as one box round its elements, and the box takes in whatever else the layer has there: the
     // build row's right half in the workshop's item piece (the user's F10 of 2026-11-18 00:04:51, wrw1: (638 132 603 604) in the layer).

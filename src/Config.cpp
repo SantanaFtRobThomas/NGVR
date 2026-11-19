@@ -899,6 +899,9 @@ namespace ngvr
                 { "VatsChance", "MenuInstance.PartInfos[GraphicInstance.TintedContainer.AnimationInstance.Name]", "vats", "0,0,0,0,0,0", 0.004f, "", 0, "VATSMenu" },
                 // The enemy's name and health bar, hung above that enemy (sOn=enemy), as FO4VR's world_enemyBar. Not in sPieces by default.
                 { "EnemyBar", "TopCenterGroup_mc.EnemyHealthMeter_mc", "enemy", "0,0,0,0,0,0", 0.004f, "TopCenterGroup_mc.EnemyHealthMeter_mc", 0 },
+                // Everything else of the HUD (sElements=*), ahead of the body: each element that shows where the overlay had it, 2 m ahead
+                // at the overlay's size (fHudScale 0.6 on a Quest 2, 0.002 m a unit), turning with the body. Not in sPieces by default.
+                { "Rest", "*", "body", "0,0,-2,0,0,0", 0.002f, "", 0 },
             };
             s.handHudEnemyName = r.getString("HandHud", "sEnemyNameElement", s.handHudEnemyName.c_str());
             s.handHudEnemyUp = r.getFloat("HandHud", "fEnemyUpUnits", s.handHudEnemyUp);
@@ -932,7 +935,12 @@ namespace ngvr
                 piece.inGeneralMode = r.getBool(section, "bInGeneralMode", !(name == "WorkshopRow" || name == "WorkshopItem"));
                 piece.hideWith = stringList(r.getString(section, "sHideWith", ""));
                 piece.shownChildrenOnly = r.getBool(section, "bShownChildrenOnly", name == "WorkshopHintsFallUI");
-                piece.cutsWhenCovered = r.getBool(section, "bCutsWhenCovered", name == "Notifications");
+                piece.rest = piece.elements.size() == 1 && piece.elements[0] == "*";
+                // The HUD's floating quest markers and grenade warnings are placed over their targets as the overlay shows them, and the
+                // hit marks round its middle: those stay on the overlay.
+                piece.leaveOnOverlay = stringList(r.getString(section, "sLeaveOnOverlay", piece.rest ?
+                    "FloatingQuestMarkerBase,CenterGroup_mc.ExplosiveIndicatorBase_mc,CenterGroup_mc.DirectionalHitIndicatorBase_mc,CenterGroup_mc.HitIndicator_mc" : ""));
+                piece.cutsWhenCovered = r.getBool(section, "bCutsWhenCovered", name == "Notifications" || piece.rest);
                 s.hudPieces.push_back(std::move(piece));
             }
             s.hudInEyes = r.getBool("UI", "bHudInEyes", s.hudInEyes);
