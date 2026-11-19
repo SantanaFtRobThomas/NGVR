@@ -891,6 +891,7 @@ namespace ngvr
         float       panelLift = 0.0f;      // how far above eye level, in metres
         float       panelCurve = 0.0f;     // [UI] fPanelCurve: bent round an upright line, 1 round the head, 0 flat
         std::string panelAnchor = "room";  // room: stays where it was put when it opened. head: follows the head.
+        bool        dialogueChoicesStay = true;  // [UI] bDialogueChoicesStay: a conversation's choices stay while you look away from the speaker
         bool        menuOnly = true;       // over the world, the panel shows the menu alone rather than a second picture of the world
         int         menuLayer = 18;        // the render target holding the finished UI with its alpha
         int         uiWidth = 2560;        // the width the game works at, so its menus and HUD have more pixels than its window. 0: the window's

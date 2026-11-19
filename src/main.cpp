@@ -31,6 +31,7 @@
 #include "AimLog.h"
 #include "Markers.h"
 #include "QuestMarkers.h"
+#include "Dialogue.h"
 #include "Scope.h"
 #include "Stealth.h"
 
@@ -286,6 +287,7 @@ namespace
                 ngvr::InstallCameraHook();
                 ngvr::markers::Install();
                 ngvr::questmarkers::Install();
+                ngvr::dialogue::Install();
             }
             break;
         }

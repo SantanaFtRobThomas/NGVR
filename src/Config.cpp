@@ -1174,6 +1174,7 @@ namespace ngvr
             s.panelLift = r.getFloat("UI", "fPanelLift", s.panelLift);
             s.panelCurve = std::max(0.0f, r.getFloat("UI", "fPanelCurve", s.panelCurve));
             s.panelAnchor = r.getString("UI", "sPanelAnchor", s.panelAnchor);
+            s.dialogueChoicesStay = r.getBool("UI", "bDialogueChoicesStay", s.dialogueChoicesStay);
             s.menuOnly = r.getBool("UI", "bMenuOnly", s.menuOnly);
             s.menuLayer = r.getInt("UI", "iMenuLayer", s.menuLayer);
             s.uiWidth = r.getInt("UI", "iUiWidth", s.uiWidth);
