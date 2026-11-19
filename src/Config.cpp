@@ -26,7 +26,7 @@ namespace ngvr
         constexpr std::string_view kAtLoad[] = {
             "Activate.sHand", "Camera.bRecentreOnLoad", "Camera.fNearUnits", "DLSS.bEnable", "DLSS.bMipBias", "DLSS.fMipBias", "DLSS.fRenderFraction",
             "DLSS.iLogLevel", "DLSS.sFolder", "DLSS.sMode", "Debug.bBorrowAlternate", "Debug.bFakeHeadset", "Debug.bLogConsole", "Debug.bLogExplosions", "Debug.bLogInputEvents", "Debug.bLogListener", "Debug.bMaskDepthBounds",
-            "Debug.bShaderCensus", "Debug.bTraceCull", "Debug.bTraceD3dCalls", "Debug.bTraceDepth", "Debug.bTraceGpu", "Debug.bTracePasses", "Debug.bTraceStages",
+            "Debug.bShaderCensus", "Debug.bTraceCull", "Debug.bTraceD3dCalls", "Debug.bTraceDepth", "Debug.iSampleRenderThread", "Debug.bTraceGpu", "Debug.bTracePasses", "Debug.bTraceStages",
             "Debug.bTraceTaa", "Debug.bTraceUiBinds", "Debug.bTraceWaits", "Debug.fMaskRightEye", "Debug.iDumpFrame", "Debug.iLogHistory", "Debug.sPixelTrace",
             "Debug.sShaderReplace", "Debug.sSinglePassShader", "Debug.sSkipStage", "Game.bAlwaysActive", "Game.fAutoAimScreenPercent", "Game.bFixQuitMusicCrash", "Game.bFixQuitVatsCrash", "Game.bFixQuitHang", "Game.bPhysicsStepPerFrame", "Game.bPhysicsStepGameInVats", "Game.bUntieSpeedFromFPS", "Game.sGameSettings", "General.bEnabled", "General.iLogLevel",
             "Hands.bEnabled", "Hands.bPlaceFlames", "Hands.bViewRecoil", "Hands.bViewRecoilEquipped", "Input.bEnabled", "Input.bSendActions", "Laser.bEnabled", "Menu.fFontSize", "Menu.iPixelsHigh", "Menu.iPixelsWide", "Menu.sFonts", "Pipboy.bScreenEffects", "Pipboy.fScreenScale",
@@ -1391,6 +1391,7 @@ namespace ngvr
             s.traceWaits = r.getBool("Debug", "bTraceWaits", s.traceWaits);
             s.traceCull = r.getBool("Debug", "bTraceCull", s.traceCull);
             s.traceD3dCalls = r.getBool("Debug", "bTraceD3dCalls", s.traceD3dCalls);
+            s.sampleRenderThread = std::clamp(r.getInt("Debug", "iSampleRenderThread", s.sampleRenderThread), 0, 4000);
             s.traceDepth = r.getBool("Debug", "bTraceDepth", s.traceDepth);
             s.skipStage = r.getString("Debug", "sSkipStage", s.skipStage);
             s.pixelTrace = r.getString("Debug", "sPixelTrace", s.pixelTrace);

@@ -67,6 +67,8 @@ target_link_libraries(NGVR PRIVATE commonlibf4 imgui ${PROJECT_SOURCE_DIR}/exter
 # d3dcompiler_47 is loaded at run time: blit loads it by hand, and ImGui's renderer, which calls D3DCompile, delay-loads it, so a
 # missing compiler is a log line, not a plugin that won't load. Menu.cpp starts ImGui only once blit::Init has found it.
 target_link_options(NGVR PRIVATE /DELAYLOAD:d3dcompiler_47.dll)
+# A map of the functions' addresses beside the DLL (NGVR.map), for [Debug] iSampleRenderThread's places. Not installed.
+target_link_options(NGVR PRIVATE /MAP)
 target_precompile_headers(NGVR PRIVATE src/PCH.h)
 target_compile_options(NGVR PRIVATE /W4 /WX)
 target_compile_definitions(NGVR PRIVATE NGVR_VERSION_MAJOR=${PROJECT_VERSION_MAJOR} NGVR_VERSION_MINOR=${PROJECT_VERSION_MINOR} NGVR_VERSION_PATCH=${PROJECT_VERSION_PATCH} NGVR_VERSION_STRING="${PROJECT_VERSION}")

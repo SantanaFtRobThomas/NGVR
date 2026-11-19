@@ -10,8 +10,12 @@
 
 #include <windows.h>
 #include <d3d11.h>
+#include <psapi.h>
 #undef ERROR
 #include <intrin.h>
+
+#include <thread>
+#include <unordered_map>
 
 #include <algorithm>
 #include <array>
@@ -301,6 +305,113 @@ namespace ngvr::threadtrace
         }
     }
 
+    // [Debug] iSampleRenderThread: a thread of its own suspends the render thread at the rate asked, reads its instruction pointer and
+    // lets it go. Each sample counts against its module and its 64-byte block there. Under Wine a thread inside a system call is seen at
+    // the call's entry (ntdll, win32u), so waits show as those.
+    namespace
+    {
+        struct Module { std::uintptr_t base, end; std::string name; };
+
+        std::vector<Module> Modules()
+        {
+            std::vector<Module> out;
+            HMODULE mods[512];
+            DWORD bytes = 0;
+            HANDLE self = GetCurrentProcess();
+            if (!EnumProcessModules(self, mods, sizeof mods, &bytes)) return out;
+            for (DWORD i = 0; i < bytes / sizeof(HMODULE) && i < 512; ++i) {
+                MODULEINFO info{};
+                char name[MAX_PATH]{};
+                if (!GetModuleInformation(self, mods[i], &info, sizeof info)) continue;
+                GetModuleBaseNameA(self, mods[i], name, MAX_PATH);
+                const auto base = reinterpret_cast<std::uintptr_t>(info.lpBaseOfDll);
+                out.push_back({ base, base + info.SizeOfImage, name });
+            }
+            return out;
+        }
+
+        void Sampler(DWORD a_thread, int a_rate)
+        {
+            HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, a_thread);
+            if (!thread) { REX::ERROR("threadtrace: the render thread can't be opened to sample"); return; }
+            REX::INFO("threadtrace: sampling the render thread {} times a second", a_rate);
+            std::vector<Module> mods = Modules();
+            std::unordered_map<std::uintptr_t, std::uint32_t> blocks;   // 64-byte block's address, samples
+            std::unordered_map<std::uintptr_t, std::uint32_t> callers;  // NGVR's samples: the word at the stack's top, a leaf's caller
+            const auto self = reinterpret_cast<std::uintptr_t>(&Sampler);
+            std::uintptr_t selfBase = 0, selfEnd = 0;
+            for (const auto& m : mods) if (self >= m.base && self < m.end) { selfBase = m.base; selfEnd = m.end; }
+            std::uint32_t total = 0;
+            LARGE_INTEGER freq{}, last{}, now{};
+            QueryPerformanceFrequency(&freq);
+            QueryPerformanceCounter(&last);
+            const LONGLONG gap = freq.QuadPart / a_rate;
+            LARGE_INTEGER next = last;
+            for (;;) {
+                next.QuadPart += gap;
+                for (;;) {
+                    QueryPerformanceCounter(&now);
+                    if (now.QuadPart >= next.QuadPart) break;
+                    if (next.QuadPart - now.QuadPart > freq.QuadPart / 500) Sleep(1); else YieldProcessor();
+                }
+                if (now.QuadPart - next.QuadPart > 4 * gap) next = now;   // fell behind: no burst to catch up
+                if (SuspendThread(thread) == static_cast<DWORD>(-1)) continue;
+                CONTEXT c{};
+                c.ContextFlags = CONTEXT_CONTROL;
+                const bool got = GetThreadContext(thread, &c) != 0;
+                ResumeThread(thread);
+                if (got) {
+                    ++blocks[static_cast<std::uintptr_t>(c.Rip) & ~std::uintptr_t{ 63 }];
+                    ++total;
+                    if (c.Rip >= selfBase && c.Rip < selfEnd) {
+                        std::uintptr_t top = 0;
+                        SIZE_T read = 0;
+                        if (ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(c.Rsp), &top, sizeof top, &read) && read == sizeof top) ++callers[top];
+                    }
+                }
+                if (now.QuadPart - last.QuadPart < 10 * freq.QuadPart || !total) continue;
+                last = now;
+                auto where = [&](std::uintptr_t a) -> std::pair<int, std::uintptr_t> {
+                    for (int pass = 0; pass < 2; ++pass) {
+                        for (int i = 0; i < static_cast<int>(mods.size()); ++i)
+                            if (a >= mods[i].base && a < mods[i].end) return { i, a - mods[i].base };
+                        if (pass == 0) mods = Modules();
+                    }
+                    return { -1, a };
+                };
+                std::unordered_map<std::string, std::uint32_t> modCount;
+                std::vector<std::pair<std::uint32_t, std::string>> top;
+                for (const auto& [a, n] : blocks) {
+                    const auto [m, off] = where(a);
+                    const std::string name = m >= 0 ? mods[m].name : std::string("?");
+                    modCount[name] += n;
+                    top.emplace_back(n, std::format("{}+{:x}", name, off));
+                }
+                std::vector<std::pair<std::string, std::uint32_t>> byMod(modCount.begin(), modCount.end());
+                std::sort(byMod.begin(), byMod.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+                std::sort(top.begin(), top.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+                std::string line;
+                for (std::size_t i = 0; i < byMod.size() && i < 12; ++i) line += std::format(" {} {:.1f}%", byMod[i].first, 100.0 * byMod[i].second / total);
+                REX::INFO("threadtrace: render thread samples {}, by module:{}", total, line);
+                line.clear();
+                for (std::size_t i = 0; i < top.size() && i < 80; ++i) line += std::format(" {} {:.2f}%", top[i].second, 100.0 * top[i].first / total);
+                REX::INFO("threadtrace: render thread's busiest 64-byte blocks:{}", line);
+                std::vector<std::pair<std::uint32_t, std::string>> up;
+                for (const auto& [a, n] : callers) {
+                    const auto [m, off] = where(a);
+                    if (m >= 0) up.emplace_back(n, std::format("{}+{:x}", mods[m].name, off));
+                }
+                std::sort(up.begin(), up.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+                line.clear();
+                for (std::size_t i = 0; i < up.size() && i < 30; ++i) line += std::format(" {} {:.2f}%", up[i].second, 100.0 * up[i].first / total);
+                REX::INFO("threadtrace: in NGVR, the word at the stack's top (a leaf's return address):{}", line);
+                callers.clear();
+                blocks.clear();
+                total = 0;
+            }
+        }
+    }
+
     void Install(ID3D11DeviceContext* a_context)
     {
         const auto& s = GetSettings();
@@ -331,6 +442,11 @@ namespace ngvr::threadtrace
 
     void FrameDone()
     {
+        static bool sampling = false;
+        if (!sampling && GetSettings().sampleRenderThread > 0) {
+            sampling = true;
+            std::thread(Sampler, GetCurrentThreadId(), GetSettings().sampleRenderThread).detach();
+        }
         if (!g_waitsOn && !g_callsOn && !g_depthOn) return;
         if (g_thread == 0) g_thread = GetCurrentThreadId();
         if (++g_frames < kLogEvery) return;
