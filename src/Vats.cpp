@@ -337,14 +337,17 @@ namespace ngvr::vats
                 along = g_pickAlong;
             }
             const int current = static_cast<int>(read32(0x1234));
-            const int best = PickPart(muzzle, along, at, have, current >= 0 && current < static_cast<int>(count) ? current : -1, s.vatsGunPartKeep);
+            const int best = PickPart(muzzle, along, at, have, current >= 0 && current < static_cast<int>(count) ? current : -1, s.vatsGunPartKeep,
+                s.vatsGunPartKeepShare);
             const int pick = Settle(s_hold, best, current >= 0 && current < static_cast<int>(count) ? current : -1, a_dt, s.vatsGunPartDelay);
             const auto now = std::chrono::steady_clock::now();
             if (pick >= 0) {
                 g_selectPart(a_obj, static_cast<std::uint32_t>(pick));
                 if (s.vatsLog)
-                    REX::INFO("vats: the gun picks part {} of {}, {:.1f} degrees off; was {}, now {} ([VATS] bGunPart)", pick, count,
-                        DegreesOff(muzzle, along, Candidate{ at[pick], 0 }), current, static_cast<int>(read32(0x1234)));
+                    REX::INFO("vats: the gun picks part {} of {}, {:.2f} degrees off; was {} ({:.2f} off), now {} ([VATS] bGunPart)", pick, count,
+                        DegreesOff(muzzle, along, Candidate{ at[pick], 0 }), current,
+                        current >= 0 && current < static_cast<int>(count) && have[static_cast<std::size_t>(current)] ? DegreesOff(muzzle, along, Candidate{ at[static_cast<std::size_t>(current)], 0 }) : -1.0f,
+                        static_cast<int>(read32(0x1234)));
             } else if (s.vatsLog && now - s_said > std::chrono::seconds(1)) {
                 s_said = now;
                 REX::INFO("vats: gun part: {} parts, the gun nearest part {} ({:.1f} degrees off), part {} selected", count, best,

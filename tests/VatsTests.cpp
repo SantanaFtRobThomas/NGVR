@@ -95,6 +95,24 @@ int main()
         CHECK(PickPart(from, between, parts, { true, true, true, true }, 1, 0) == 0);   // no margin: the head
         CHECK(PickPart(from, { 0, 0.98f, 0.2f }, parts, { true, true, true, true }, 1, 3) == 0);   // straight at the head: it wins anyway
         CHECK(PickPart(from, between, parts, { true, false, true, true }, 1, 3) == 0);  // the kept part has no node: the nearest
+        // fGunPartKeepShare: the same piece of the body at any range. A head 60 above a torso, aimed up from the torso at 0.4, 0.5 and
+        // 0.6 of the way: with a fifth's share the head takes over at 0.6 only (0.444 is where it starts to), at 300 as at 3000 away.
+        for (const float far : { 300.0f, 3000.0f }) {
+            const std::vector<ngvr::math::Vec3> pair{ { 0, far, 60 }, { 0, far, 0 } };
+            const auto at = [far](float a_up) { return ngvr::math::Normalized({ 0, far, 60 * a_up }); };
+            CHECK(PickPart(from, at(0.4f), pair, { true, true }, 1, 0, 0.2f) == 1);
+            CHECK(PickPart(from, at(0.5f), pair, { true, true }, 1, 0, 0.2f) == 1);   // the middle: the torso kept
+            CHECK(PickPart(from, at(0.6f), pair, { true, true }, 1, 0, 0.2f) == 0);
+            CHECK(PickPart(from, at(0.6f), pair, { true, true }, 0, 0, 0.2f) == 0);   // and back down, the head kept at 0.5
+            CHECK(PickPart(from, at(0.5f), pair, { true, true }, 0, 0, 0.2f) == 0);
+            CHECK(PickPart(from, at(0.4f), pair, { true, true }, 0, 0, 0.2f) == 1);
+        }
+        // 1.5 degrees at 3000 away (60 is 1.15 degrees there): the head never takes over short of it, the old keep's stickiness.
+        {
+            const std::vector<ngvr::math::Vec3> pair{ { 0, 3000, 60 }, { 0, 3000, 0 } };
+            CHECK(PickPart(from, ngvr::math::Normalized({ 0, 3000, 54 }), pair, { true, true }, 1, 1.5f, 0) == 1);   // 0.9 of the way: still the torso
+            CHECK(PickPart(from, ngvr::math::Normalized({ 0, 3000, 54 }), pair, { true, true }, 1, 0, 0.2f) == 0);
+        }
     }
     std::printf("VatsTests ok\n");
     return 0;
