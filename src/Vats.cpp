@@ -801,8 +801,43 @@ namespace ngvr::vats
                 // In VATS the pad's stick is 'ChangePart' (vwm2's input events), so it goes as NGVR's own 'Move' events, which the player's
                 // movement handler takes as it takes the pad's outside VATS (the user, 2026-11-18). vwm2: 960 units in 4.5 s.
                 const auto stick = walk ? input::LastMove() : input::Axes{};
-                const bool moving = stick.x != 0 || stick.y != 0;
-                actions::Move(moving, stick.x, stick.y);
+                bool moving = stick.x != 0 || stick.y != 0;
+                // [VATS] fWalkAPPerMetre: the walk costs AP by the ground it covers while the stick's sent (the user's play test of
+                // 2026-11-19, items 3 and 25), and stops when there's too little for the next step. The walk's own metres are the
+                // player's place from frame to frame across the ground, a metre 70 units; a frame's step is short, so it's taken at once.
+                static RE::NiPoint3 s_from{};
+                static bool s_fromSet = false;
+                static float s_metres = 0, s_taken = 0;
+                static std::chrono::steady_clock::time_point s_told{};
+                auto* const player = RE::PlayerCharacter::GetSingleton();
+                auto* const avs = RE::ActorValue::GetSingleton();
+                if (s.vatsWalkAPPerMetre > 0 && player && avs && avs->actionPoints) {
+                    const auto& at = player->data.location;
+                    if (g_stickGiven && s_fromSet) {
+                        const float dx = at.x - s_from.x, dy = at.y - s_from.y;
+                        const float metres = std::sqrt(dx * dx + dy * dy) / 70.0f;
+                        if (metres > 0 && metres < 5) {   // not a load's or a teleport's jump
+                            const float take = metres * s.vatsWalkAPPerMetre;
+                            player->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kDamage, *avs->actionPoints, -take);
+                            s_metres += metres;
+                            s_taken += take;
+                        }
+                    }
+                    s_from = at;
+                    s_fromSet = true;
+                    const float ap = player->GetActorValue(*avs->actionPoints);
+                    if (moving && ap <= 0) {   // the last step takes it to 0, so bEndAtNoAP ends VATS
+                        moving = false;
+                        if (s.vatsLog && g_stickGiven) REX::INFO("vats: AP {:.1f}, too little to walk on ([VATS] fWalkAPPerMetre)", ap);
+                    }
+                    if (s.vatsLog && s_metres > 0 && std::chrono::steady_clock::now() - s_told > std::chrono::seconds(1)) {
+                        s_told = std::chrono::steady_clock::now();
+                        REX::INFO("vats: walked {:.2f} m in VATS: {:.1f} AP, {:.1f} left ([VATS] fWalkAPPerMetre {:.1f})", s_metres, s_taken, ap, s.vatsWalkAPPerMetre);
+                        s_metres = s_taken = 0;
+                    }
+                }
+                if (!moving) s_fromSet = false;
+                actions::Move(moving, moving ? stick.x : 0.0f, moving ? stick.y : 0.0f);
                 if (moving != g_stickGiven && s.vatsLog) REX::INFO("vats: the moving stick {} as 'Move' events ([VATS] bWalk)", moving ? "sent" : "stopped");
                 g_stickGiven = moving;
             }
