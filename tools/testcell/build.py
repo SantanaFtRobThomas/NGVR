@@ -23,6 +23,8 @@ The cell:
                              bin, mailbox, till, first aid box, suitcase.
                     y -1400  a wall with a wall terminal, a desk with a desk terminal, a table of loose things, more loose things on the
                              floor, the talker, three T-posed dummies at arm's length for melee, and a dead raider.
+                    y -1650  the traps: a tripwire (x 600) and a pressure plate (x 1100), each setting off a string of can chimes
+                             hung behind it, the game's alarm (a noise, no harm).
   The workshop    The cell is a workshop as Home Plate is: an interior workshop bench (WorkshopWorkbenchInterior) owned by the player, the
                   cell's location listing it as its workshop. Building works anywhere in the cell.
   Terminals       Two of NGVR's own, the wall one and the desk one, each with a short entry, a long one that has to scroll, and a submenu.
@@ -88,7 +90,7 @@ class Masters:
     """The base forms the cell uses, by editor id, from the masters, with form ids as this plugin sees them."""
 
     def __init__(self, data, dlc):
-        types = {'FURN', 'CONT', 'STAT', 'MSTT', 'MISC', 'TERM', 'NPC_', 'FACT', 'KYWD', 'LCRT', 'CELL', 'REFR', 'ACHR', 'OTFT', 'AVIF'}
+        types = {'FURN', 'CONT', 'STAT', 'MSTT', 'MISC', 'TERM', 'NPC_', 'FACT', 'KYWD', 'LCRT', 'CELL', 'REFR', 'ACHR', 'OTFT', 'AVIF', 'ACTI'}
         self.names = ['Fallout4.esm']
         self.plugins = {'Fallout4.esm': esp.Plugin(os.path.join(data, 'Fallout4.esm'), types, {DEBUG_RANGE})}
         if dlc and os.path.exists(os.path.join(data, 'DLCRobot.esm')):
@@ -422,10 +424,20 @@ def build(m, hostile=True):
                         r.subs[i] = ('NAME', u32(raider))
                         moved += 1
         print(f"{moved} dummies take NGVRTestRaider (base {raider & 0xFFF:03X}), in PlayerEnemyFaction and aggressive, so hostile from the load")
+    # Row X: the traps, for [Physics] bHandsSetOffTraps (the user, 2026-11-19: "Add a pressure plate and tripwire to the test cell so I
+    # can test this"). The game's handmade tripwire (178 long, 20 high, along x) and its pressure plate, each setting off a string of
+    # can chimes, the alarm the game hangs by its traps (its origin at the top, 166 above its lowest can): a noise and a swing, no
+    # harm. Each chimes reference names its trigger as its activate parent (XAPD, then XAPR: the parent and a delay), as the game's own
+    # traps do (Fallout4.esm 185DF1 and 1875A2). Their ids come after every other, so those stay as they were.
+    wire = b.place('TrapTripWire_Handmade', (600.0, -1650.0, 0.0), edid='NGVRTestTripwireRef')
+    plate = b.place('TrapTrigPlate01', (1100.0, -1650.0, 0.0), edid='NGVRTestPressurePlateRef')
+    for trigger, x, name in ((wire, 600.0, 'Tripwire'), (plate, 1100.0, 'PressurePlate')):
+        b.place('TrapCanChimes01', (x, -1750.0, 175.0), extra=[('XAPD', bytes([0])), ('XAPR', struct.pack('<If', trigger, 0.0))],
+                edid=f'NGVRTest{name}ChimesRef')
     print(f"{copied} references copied from DebugRange, {len(b.persistent) + len(b.temporary)} in the cell, forms 0x800 to {b.next - 1:#x}")
     print(f"for ngvr.prid, the low 12 bits of the runtime ids (FE, the light slot, then these): talker {talker_base & 0xFFF:03X}, "
           f"wall terminal {wall_term & 0xFFF:03X}, desk terminal {desk_term & 0xFFF:03X}; references (plain prid): talker {talker & 0xFFF:03X}, "
-          f"workshop {workshop & 0xFFF:03X}")
+          f"workshop {workshop & 0xFFF:03X}, tripwire {wire & 0xFFF:03X}, pressure plate {plate & 0xFFF:03X}")
     return groups, b.next
 
 
