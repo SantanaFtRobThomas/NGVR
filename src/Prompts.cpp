@@ -248,7 +248,7 @@ namespace ngvr::prompts
             const int quickHand = input::QuickClickHand(a_s.quickEnabled, a_s.quickOpenHand);
             for (int i = 0; i < 12; ++i) taken[i] = !input::ReachesGame(i, a_s.controlHand[i], quickHand);
             const bool honest = a_s.promptsTrueHints;
-            Mark mark = WantedMark(shown, map, a_s.laserKeys, marks, a_s.laserHandAt, moved, honest ? taken : nullptr, honest && a_s.laserEnabled);
+            Mark mark = WantedMark(shown, map, a_s.laserKeys, marks, a_s.laserHandAt, moved, honest ? taken : nullptr);
             // [Prompts] bFavouriteStickClick: the Pip-Boy's Favorite is the quick menu's click there ([Quick] bFavouriteWheel), not RB.
             if (a_pipboy && a_s.promptsFavouriteStickClick && a_s.quickEnabled && a_s.quickFavouriteWheel)
                 if (Mark fav = FavouriteMark(shown, a_s.quickOpenHand, marks); !fav.None()) mark = std::move(fav);

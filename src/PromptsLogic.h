@@ -350,11 +350,10 @@ namespace ngvr::prompts
     // [Prompts] bTrueHints, one rule for every hint: it shows the control that does it here, or goes. a_taken: the controls whose press
     // never reaches the game now (InputLogic.h ReachesGame), such as the quick menu's stick click: a pad button only they press is
     // pressed by nothing, and its hint is hidden (hide), as the Pip-Boy's Inspect on the right stick's click (the user's play test,
-    // 18 Nov, item 7). a_keysClick: in the laser's mouse mode every hint is a button the laser clicks (BSButtonHint's CLICK calls its
-    // callback, as a PC's mouse does), so a key no control sends shows the laser's trigger, as the perk chart's Enter, Ctrl and Alt
-    // (item 6).
+    // 18 Nov, item 7). A key no control sends stays as the game drew it: the laser's click on the hint itself didn't do the perk
+    // chart's NEXT RANK, as pointing at the hint bar unhovers the perk (pkk2).
     inline Mark WantedMark(const Shown& a_shown, const std::string (&a_map)[12], const std::string (&a_keys)[6], const Marks& a_marks, int a_laserHand = 1,
-        const bool* a_moved = nullptr, const bool* a_taken = nullptr, bool a_keysClick = false)
+        const bool* a_moved = nullptr, const bool* a_taken = nullptr)
     {
         if (!a_shown.ok || a_shown.text.empty()) return {};
         Control c = Control::None;
@@ -372,7 +371,6 @@ namespace ngvr::prompts
             const int vk = KeyOfLabel(a_shown.text);
             c = ControlOfKey(vk, a_keys, a_laserHand);
             if (vk != kLeftMouse) c = moved(c);   // the laser's click is on its hand already
-            if (c == Control::None && vk != 0 && a_keysClick) c = a_laserHand == 0 ? Control::LeftTrigger : Control::RightTrigger;
         }
         const int i = static_cast<int>(c);
         if (i < 0 || i >= 12) return {};

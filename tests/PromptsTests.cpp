@@ -157,12 +157,10 @@ int main()
         CHECK(WantedMark(Shown{ true, true, "M" }, twice, keys, touch, 1, nullptr, taken).glyph == 'O');
         // A pad button no control is mapped to (LB) is left as drawn, not hidden: nothing says it can't be pressed some other way.
         CHECK(WantedMark(Shown{ true, true, "G" }, map, keys, touch, 1, nullptr, taken).None());
-        // The mouse mode's keys: one no control sends is the laser's click on the hint, on the laser's hand.
-        CHECK(WantedMark(Shown{ true, false, "Enter)" }, map, keys, touch, 1, nullptr, taken, true).glyph == 'N');
-        CHECK(WantedMark(Shown{ true, false, "CTRL)" }, map, keys, touch, 0, nullptr, taken, true).glyph == 'I');
-        CHECK(WantedMark(Shown{ true, false, "ALT)" }, map, keys, touch, 1, nullptr, taken, true).glyph == 'N');
-        CHECK(WantedMark(Shown{ true, false, "TAB)" }, map, keys, touch, 1, nullptr, taken, true).glyph == 'B');   // sent: its control
-        CHECK(WantedMark(Shown{ true, false, "Enter)" }, map, keys, touch, 1, nullptr, taken).None());             // not clickable: as drawn
+        // The mouse mode's keys: one a control sends shows that control; one none sends stays as drawn.
+        CHECK(WantedMark(Shown{ true, false, "TAB)" }, map, keys, touch, 1, nullptr, taken).glyph == 'B');
+        CHECK(WantedMark(Shown{ true, false, "Enter)" }, map, keys, touch, 1, nullptr, taken).None());
+        CHECK(WantedMark(Shown{ true, false, "ALT)" }, map, keys, touch, 1, nullptr, taken).None());
         // The round trip, for every pad glyph and each place for the quick menu: a control a hint names is one whose press reaches the game.
         for (int q = -1; q <= 1; ++q) {
             fill(q);
