@@ -23,6 +23,9 @@ namespace ngvr::actions
     // The game's input context on top (UserEvents::INPUT_CONTEXT_ID: 0 play, 3 the Pip-Boy, 13 VATS...), as of this frame's events; -1
     // until the first, and always with [Input] bEnabled and [Debug] bLogInputEvents both off.
     int TopContext();
+    // The contexts on the game's stack, the bottom first (the top last), at most kStackKept of them; returns how many.
+    inline constexpr int kStackKept = 8;
+    int ContextStack(int (&a_out)[kStackKept]);
 
     // For a setting that names an action, the pad button the game's gameplay map puts it on (an XInput bit, or 0x10000 and 0x20000 for
     // LT and RT), pressed when the action isn't sent; 0 if it has none, or the map isn't read yet.

@@ -60,6 +60,8 @@ namespace ngvr::actions
         std::array<std::atomic<bool>, kSlots>          g_takes{};
         std::atomic<bool>                              g_inPlay{ false };   // the game's gameplay context on top, as of the last Build
         std::atomic<int>                               g_top{ -1 };         // the game's input context on top, as of the last Build
+        std::atomic<int>                               g_stack[kStackKept]{};   // the contexts on the game's stack, the bottom first
+        std::atomic<int>                               g_stackSize{ 0 };
         std::array<std::atomic<std::uint32_t>, kSlots> g_fallback{};
         std::array<std::atomic<bool>, kSlots>          g_melee{};
         std::atomic<std::uint32_t>                     g_jumpPad{ 0 };      // [Input] bJetpackOnHold: the pad's button for Jump
@@ -248,11 +250,20 @@ namespace ngvr::actions
             if (!map || map->contextPriorityStack.empty()) return false;
             const auto top = map->contextPriorityStack.back().get();
             g_top = static_cast<int>(top);
-            static int s_said = -2;
-            if (static_cast<int>(top) != s_said) {
-                s_said = static_cast<int>(top);
-                REX::INFO("actions: the game's input context is now {} ({} deep)", s_said, map->contextPriorityStack.size());
+            // The whole stack, bottom first: a menu's own context can sit under an overlay's (the perk chart's 23 over its 22 and 1).
+            const int n = static_cast<int>(map->contextPriorityStack.size());
+            std::string all;
+            bool changed = n != g_stackSize.load();
+            for (int i = 0; i < n; ++i) {
+                const int c = static_cast<int>(map->contextPriorityStack[i].get());
+                if (i < kStackKept) {
+                    changed = changed || g_stack[i].load() != c;
+                    g_stack[i] = c;
+                }
+                all += std::format("{}{}", i ? " " : "", c);
             }
+            g_stackSize = std::min(n, kStackKept);
+            if (changed) REX::INFO("actions: the game's input context is now {} ({} deep: {})", static_cast<int>(top), n, all);
             return top == RE::UserEvents::INPUT_CONTEXT_ID::kMainGameplay;
         }
 
@@ -629,6 +640,12 @@ namespace ngvr::actions
     bool Takes(int a_slot) { return a_slot >= 0 && a_slot < kSlots && g_takes[a_slot].load(); }
     bool InPlay() { return g_inPlay.load(); }
     int  TopContext() { return g_top.load(); }
+    int  ContextStack(int (&a_out)[kStackKept])
+    {
+        const int n = g_stackSize.load();
+        for (int i = 0; i < n; ++i) a_out[i] = g_stack[i].load();
+        return n;
+    }
 
     std::uint32_t PadFallback(int a_slot) { return a_slot >= 0 && a_slot < kSlots ? g_fallback[a_slot].load() : 0; }
     bool          IsMelee(int a_slot) { return a_slot >= 0 && a_slot < kSlots && g_melee[a_slot].load(); }
