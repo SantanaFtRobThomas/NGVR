@@ -890,7 +890,10 @@ namespace ngvr
                     "left", "0,0.08,0.07,-70,0,0", 0.00025f, "", 0, "WorkshopMenu" },
                 { "WorkshopItem", "WorkshopBase_mc.ItemNameBase_mc,WorkshopBase_mc.RequirementsBase_mc,WorkshopBase_mc.IconCardBase_mc,WorkshopBase_mc.PerkPanel0_mc",
                     "right", "0,0.08,0.07,-70,0,0", 0.00025f, "", 0, "WorkshopMenu" },
-                { "WorkshopHints", "ButtonBarHolder_mc", "right", "0,0.059,0.129,-70,0,0", 0.00025f, "", 0, "ButtonBarMenu", "WorkshopMenu" },
+                // The game's hints only while its bar shows: FallUI hides it and keeps its own in the workshop's movie, the next piece. Before,
+                // the empty bar's box framed a slice of FallUI's, ") EX" on the wrist (the user's play test, 2026-11-19, item 8; wfu3, wfu2).
+                { "WorkshopHints", "ButtonBarHolder_mc", "right", "0,0.059,0.129,-70,0,0", 0.00025f, "ButtonBarHolder_mc.ButtonHintBar_mc", 0, "ButtonBarMenu", "WorkshopMenu" },
+                { "WorkshopHintsFallUI", "WorkshopBase_mc.BetterButtonBar", "right", "0,0.059,0.129,-70,0,0", 0.00025f, "WorkshopBase_mc.BetterButtonBar", 0, "WorkshopMenu" },
                 // [VATS] bFloatChance's: the part box VATS has selected, hung above the target. Added to sPieces by that setting.
                 { "VatsChance", "MenuInstance.PartInfos[GraphicInstance.TintedContainer.AnimationInstance.Name]", "vats", "0,0,0,0,0,0", 0.004f, "", 0, "VATSMenu" },
                 // The enemy's name and health bar, hung above that enemy (sOn=enemy), as FO4VR's world_enemyBar. Not in sPieces by default.
@@ -927,6 +930,7 @@ namespace ngvr
                 floatsInto(r.getString(section, "sRegion", "0,0,0,0"), piece.region, 4);
                 piece.inGeneralMode = r.getBool(section, "bInGeneralMode", !(name == "WorkshopRow" || name == "WorkshopItem"));
                 piece.hideWith = stringList(r.getString(section, "sHideWith", ""));
+                piece.shownChildrenOnly = r.getBool(section, "bShownChildrenOnly", name == "WorkshopHintsFallUI");
                 s.hudPieces.push_back(std::move(piece));
             }
             s.hudInEyes = r.getBool("UI", "bHudInEyes", s.hudInEyes);

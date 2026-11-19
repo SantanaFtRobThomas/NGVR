@@ -756,6 +756,7 @@ namespace ngvr
             float region[4]{};                   // fractions of the screen, when no element is found
             bool  inGeneralMode = true;          // [Workshop] bTwoModes: drawn in General (and Carry) too; 0: in Spawn only
             std::vector<std::string> hideWith;   // sHideWith: while one of these menus is open, the piece's elements are faded out (the HUD's pieces)
+            bool  shownChildrenOnly = false;     // bShownChildrenOnly: an element measured by its children that show, not its hidden ones
         };
         std::vector<HudPiece> hudPieces;
         std::string handHudEnemyName{ "TopCenterGroup_mc.EnemyHealthMeter_mc.DisplayText_tf" };   // [HandHud] sEnemyNameElement: the text field with the enemy's name

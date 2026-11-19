@@ -783,7 +783,23 @@ namespace ngvr::handhud
                 for (const auto& element : piece.elements) {
                     GV v;
                     if (!Find(movie, element, v, hideOthers)) continue;
-                    const Rect box = ElementBounds(v, root, map, s.handHudSkipStageCovers, piece.name + "." + element, 0);
+                    Rect box = ElementBounds(v, root, map, s.handHudSkipStageCovers, piece.name + "." + element, 0);
+                    if (piece.shownChildrenOnly) {
+                        // bShownChildrenOnly: the box round the children that show. FallUI's workshop button bar keeps its hidden buttons
+                        // in place, four of them below the stage, so its whole box is 535 units wide with EXIT at one end (wfu2).
+                        GV count;
+                        const std::int32_t children = v.GetMember("numChildren", &count) ? static_cast<std::int32_t>(Num(count)) : 0;
+                        Rect shown;
+                        for (std::int32_t c = 0; c < children; ++c) {
+                            GV child, index(c), visible, alpha;
+                            if (!v.Invoke("getChildAt", &child, &index, 1) || !child.IsObject()) continue;
+                            child.GetMember("visible", &visible);
+                            child.GetMember("alpha", &alpha);
+                            if ((visible.IsBoolean() && !visible.GetBoolean()) || (!alpha.IsUndefined() && Num(alpha) <= 0.01)) continue;
+                            shown = Union(shown, ElementBounds(child, root, map, s.handHudSkipStageCovers, piece.name + "." + element, 1));
+                        }
+                        if (children > 0) box = shown;
+                    }
                     u = Union(u, box);
                     // bLeaveOutOthers: only an element on show has its box kept from, or left out of, the other pieces.
                     GV visible, alpha;
