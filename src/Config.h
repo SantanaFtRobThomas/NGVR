@@ -848,6 +848,8 @@ namespace ngvr
         std::string workshopNudgeFrame = "World";   // [Workshop] sNudgeFrame: which way X, Y and Z point: World, Player or Object
         bool        workshopNudgeStopsSnaps = true;   // [Workshop] bNudgeStopsSnaps: ground, object and grid snap off while nudging
         bool        workshopNudgeOffPlaces = true;    // [Workshop] bNudgeOffPlaces: nudge mode turned off with something held puts it down where it is
+        bool        workshopNudgeBLeaves = true;      // [Workshop] bNudgeBLeaves: in nudge mode the on hand's B switches it off, not the game's B
+        bool        workshopNudgeOnClosesWheel = true;   // [Workshop] bNudgeOnClosesWheel: switching nudge mode on shuts the quick menu
         bool        workshopNudgeNew = false;         // [Workshop] bNudgeNew: the build menu's new things are nudged too, not only placed ones
         bool        workshopNudgeWheel = true;        // [Workshop] bNudgeWheel: the quick menu opens at its Nudge section as something's taken
         std::string workshopNudgeButtons{ workshop::kNudgeButtonsDefault };   // [Workshop] sNudgeButtons: that section's buttons, in order

@@ -91,9 +91,10 @@ namespace ngvr::route
         LaserClick,       // the laser's trigger clicks where it points
         MouseKey,         // the mouse mode: [Laser]'s keys
         MenuLayout,       // [Input] bMenuLayout: in a menu, the control's own pad button (sMenuRightTrigger and the rest)
+        NudgeLeave,       // [Workshop] bNudgeBLeaves: in nudge mode the on hand's B switches it off
     };
     inline constexpr std::string_view kWhyNames[]{ "its setting", "bTriggerAccepts", "bPipboyYIsPadY", "the quick menu", "bTwoModes", "bOffHandBack",
-        "bPowerArmorExitOffHand", "the laser's click", "the mouse mode", "bMenuLayout" };
+        "bPowerArmorExitOffHand", "the laser's click", "the mouse mode", "bMenuLayout", "bNudgeBLeaves" };
 
     // What a press does. pad: the pad button a press sets (Input.cpp's bit): for an action, the pad button the game shows for it; for
     // the laser's click, the trigger whose byte Input.cpp then clears. nominal: the one its setting names. nearHead: [Input] fVatsNearHeadMetres, only for a press begun
@@ -134,6 +135,7 @@ namespace ngvr::route
         bool armorExit = false;    // [Input] bPowerArmorExitOffHand, in power armor, in play
         int  activateSlot = -1;    // the control set to Activate (-1: the pad's A)
         int  laserHand = -1;       // the laser's trigger is a click (panel::ClickHand, else terminal::ClickHand)
+        int  nudgeLeaveHand = -1;  // [Workshop] bNudgeBLeaves: in workshop mode with nudge mode on, this hand's B switches it off
         std::array<std::uint32_t, 12> layout{};   // [Input] bMenuLayout: each control's pad button in a menu, by place (PlaceOf); 0 none
         std::uint32_t menuButtons = 0;   // the pad buttons a menu's context on the game's stack has (MenuButtons)
         std::array<int, 12> menuKeys{};  // bMenuLayout in the mouse mode: each place's key, the one the game's keyboard map puts on its
@@ -182,6 +184,7 @@ namespace ngvr::route
             }
             if (a_n.twoModes && k == Kind::A && h == a_n.pointing) { x.pad = a_n.twoA; x.via = a_n.twoA ? Via::Pad : Via::None; x.why = Why::TwoModes; }
             if (a_n.offBack && k == Kind::B && h == off) { x.pad = a_n.offBackPutsBack ? kB : 0; x.via = a_n.offBackPutsBack ? Via::Pad : Via::Ngvr; x.why = Why::WorkshopBack; }
+            if (k == Kind::B && h == a_n.nudgeLeaveHand) { x.pad = 0; x.via = Via::Ngvr; x.why = Why::NudgeLeave; }
             // Input.cpp's post-pass: the trigger's byte is cleared when control 0 is the pad's RT, or control 1 its LT, on the laser's hand.
             // pad stays: the press sets the byte, and the post-pass clears it.
             if (((i == 0 && x.nominal == kRT) || (i == 1 && x.nominal == kLT)) && h == a_n.laserHand && x.pad == x.nominal && x.why != Why::MenuLayout) {

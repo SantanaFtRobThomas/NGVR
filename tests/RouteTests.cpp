@@ -205,6 +205,14 @@ int main()
         CHECK(u[LS].via == Via::None && u[RS].via == Via::Ngvr);
         CHECK(SlotOfKey(u, 0x11) == LG && SlotOfKey(u, 0x0D) == RA);
     }
+    // [Workshop] bNudgeBLeaves: in nudge mode the on hand's B is NGVR's (nudge mode off), the off hand's as before.
+    {
+        Now n = User();
+        n.nudgeLeaveHand = 1;
+        const auto u = RouteOf(n);
+        CHECK(u[RB_].via == Via::Ngvr && u[RB_].pad == 0 && u[RB_].why == Why::NudgeLeave);
+        CHECK(u[LB_].why == Why::Setting && u[LB_].pad == kStart);
+    }
     std::printf("RouteTests: all passed\n");
     return 0;
 }

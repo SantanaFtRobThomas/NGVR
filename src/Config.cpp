@@ -1074,6 +1074,8 @@ namespace ngvr
             }
             s.workshopNudge = r.getBool("Workshop", "bNudge", s.workshopNudge);
             s.workshopNudgeOffPlaces = r.getBool("Workshop", "bNudgeOffPlaces", s.workshopNudgeOffPlaces);
+            s.workshopNudgeBLeaves = r.getBool("Workshop", "bNudgeBLeaves", s.workshopNudgeBLeaves);
+            s.workshopNudgeOnClosesWheel = r.getBool("Workshop", "bNudgeOnClosesWheel", s.workshopNudgeOnClosesWheel);
             s.workshopNudgeSteps = r.getString("Workshop", "sNudgeSteps", s.workshopNudgeSteps);
             s.workshopNudgeTurnSteps = r.getString("Workshop", "sNudgeTurnSteps", s.workshopNudgeTurnSteps);
             s.workshopNudgeStep = std::clamp(r.getInt("Workshop", "iNudgeStep", s.workshopNudgeStep), 0, 63);

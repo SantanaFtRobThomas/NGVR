@@ -14,6 +14,7 @@
 #include "GameFont.h"
 #include "Quick.h"
 #include "UiLogic.h"
+#include "Workshop.h"
 
 #include <imgui.h>
 #include <imgui_impl_dx11.h>
@@ -1191,7 +1192,16 @@ namespace ngvr::menu
         g_pose.width = quick ? s.quickWidth : s.menuWidth;
         g_pose.height = quick ? s.quickWidth : s.menuWidth * static_cast<float>(g_h) / static_cast<float>(g_w);
         const Step step = StepButtons(g_buttons, buttons);
-        if (step.pressed[1] & kB) { Close("right B"); return; }
+        if (step.pressed[1] & kB) {
+            // [Workshop] bNudgeBLeaves: in workshop mode with nudge mode on, the right B that shuts the quick menu switches nudge mode off
+            // too (Workshop.cpp then puts down what's held, bNudgeOffPlaces). The user's play test, 2026-11-19, item 7.
+            if (quick && s.workshopNudgeBLeaves && workshop::Nudging() && workshop::InMode()) {
+                ApplySetting("Workshop", "bNudge", "0");
+                REX::INFO("menu: the quick menu's right B: nudge mode off ([Workshop] bNudgeBLeaves)");
+            }
+            Close("right B");
+            return;
+        }
 
         // The laser, from [Laser] iHand, as the game's panel has it.
         const int hand = s.laserHandAt;

@@ -112,6 +112,9 @@ namespace ngvr
             // [Workshop] bOffHandBack: in workshop mode the off hand's upper face button is the workshop's, not its control's.
             n.offBack = (s.workshopOffHandBack || two) && workshop::InMode();
             n.offBackPutsBack = n.offBack && workshop::Holding();
+            // [Workshop] bNudgeBLeaves: with something held to nudge, the on hand's B switches nudge mode off (with the quick menu open,
+            // Menu.cpp does). Not with nothing held: B backs out of the build menu's rows then, as the game has it (nbl1).
+            if (s.workshopNudgeBLeaves && workshop::Nudging() && workshop::InMode() && !panel::Up() && !menu::QuickOpen()) n.nudgeLeaveHand = s.gunHand;
             // [Input] bPowerArmorExitOffHand: in power armor, in play, the off hand's lower face button is Activate, whose hold gets you out.
             n.armorExit = s.powerArmorExitOffHand && actions::InPlay() && RE::PowerArmor::PlayerInPowerArmor();
             // On the panel, or on a terminal's monitor ([Terminal] bLaserOnMonitor), the laser's trigger is a click, not the pad's.
@@ -358,7 +361,7 @@ namespace ngvr
                 n.layout = {};
                 played = route::RouteOf(n);
             }
-            static bool s_wasDown[12]{}, s_menuPress[12]{};
+            static bool s_wasDown[12]{}, s_menuPress[12]{}, s_nudgePress[12]{};
             static route::Use s_menuUse[12]{};
             for (int i = 0; i < 12; ++i) {
                 const auto& c = kControls[i];
@@ -366,12 +369,18 @@ namespace ngvr
                 {
                     const bool down = c.bit == kStickClick ? sticks.pass[hand] : (a_f.hand[hand].buttons & c.bit) != 0;
                     if (down && !s_wasDown[i]) {
+                        // [Workshop] bNudgeBLeaves: nudge mode off as it goes down, the press NGVR's till it's let go.
+                        s_nudgePress[i] = routed[i].why == route::Why::NudgeLeave;
+                        if (s_nudgePress[i]) {
+                            ApplySetting("Workshop", "bNudge", "0");
+                            REX::INFO("input: control {} pressed in nudge mode: nudge mode off ([Workshop] bNudgeBLeaves)", i);
+                        }
                         s_menuPress[i] = routed[i].why == route::Why::MenuLayout;
                         s_menuUse[i] = routed[i];
                         if (s_menuPress[i] && s.logInputEvents)
                             REX::INFO("input: control {} pressed in a menu: {} ([Input] bMenuLayout)", i, routed[i].via == route::Via::Click ? std::string("the laser's click") : std::format("the pad's {}", input::PadNameOf(routed[i].pad)));
                     }
-                    if (!down) s_menuPress[i] = false;
+                    if (!down) s_menuPress[i] = s_nudgePress[i] = false;
                     s_wasDown[i] = down;
                 }
                 const bool menu = s_menuPress[i];
@@ -458,6 +467,7 @@ namespace ngvr
                 const bool padY = pipY && hand == 0 && c.bit == kB;
                 const auto bit = use.pad;
                 if (menu && use.via == route::Via::Click) held = false;   // the laser's trigger clicks where it points
+                if (s_nudgePress[i]) held = false;   // [Workshop] bNudgeBLeaves's
                 if (!menu && bit == 0x20000 && swungNoTrigger) held = false;
                 if (!menu && noBash && !accepts && actions::IsMelee(i)) held = false;
                 if (accepts) {

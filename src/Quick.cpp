@@ -530,6 +530,9 @@ namespace ngvr::quick
             }
             if (a_item.key == "none") return "No workshop near";
             if (a_item.key.rfind("Workshop.", 0) == 0) ApplySetting("Workshop", a_item.key.substr(9), a_item.active ? "0" : "1");
+            // [Workshop] bNudgeOnClosesWheel: nudge mode switched on, the wheel goes, the hands free to take something (the user's play
+            // test, 2026-11-19, item 7).
+            if (a_item.key == "Workshop.bNudge" && !a_item.active && GetSettings().workshopNudgeOnClosesWheel) menu::CloseQuick("nudge mode on ([Workshop] bNudgeOnClosesWheel)");
             return {};
         }
 
