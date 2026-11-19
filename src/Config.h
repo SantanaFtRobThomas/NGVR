@@ -842,6 +842,7 @@ namespace ngvr
         int         workshopNudgeTurnStep = 2;   // [Workshop] iNudgeTurnStep: which of sNudgeTurnSteps a turn takes, from 0
         std::string workshopNudgeFrame = "World";   // [Workshop] sNudgeFrame: which way X, Y and Z point: World, Player or Object
         bool        workshopNudgeStopsSnaps = true;   // [Workshop] bNudgeStopsSnaps: ground, object and grid snap off while nudging
+        bool        workshopNudgeOffPlaces = true;    // [Workshop] bNudgeOffPlaces: nudge mode turned off with something held puts it down where it is
         bool        workshopNudgeNew = false;         // [Workshop] bNudgeNew: the build menu's new things are nudged too, not only placed ones
         bool        workshopNudgeWheel = true;        // [Workshop] bNudgeWheel: the quick menu opens at its Nudge section as something's taken
         std::string workshopNudgeButtons{ workshop::kNudgeButtonsDefault };   // [Workshop] sNudgeButtons: that section's buttons, in order

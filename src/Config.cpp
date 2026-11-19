@@ -1068,6 +1068,7 @@ namespace ngvr
                     REX::WARN("config: [Workshop] sPlaceInRedReasons: {} isn't a placement status place in red can let through; left out", name);
             }
             s.workshopNudge = r.getBool("Workshop", "bNudge", s.workshopNudge);
+            s.workshopNudgeOffPlaces = r.getBool("Workshop", "bNudgeOffPlaces", s.workshopNudgeOffPlaces);
             s.workshopNudgeSteps = r.getString("Workshop", "sNudgeSteps", s.workshopNudgeSteps);
             s.workshopNudgeTurnSteps = r.getString("Workshop", "sNudgeTurnSteps", s.workshopNudgeTurnSteps);
             s.workshopNudgeStep = std::clamp(r.getInt("Workshop", "iNudgeStep", s.workshopNudgeStep), 0, 63);

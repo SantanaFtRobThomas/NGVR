@@ -213,11 +213,13 @@ namespace ngvr::workshop
             math::Vec3    anchor{};               // where the game had it the frame before the freeze
             bool          anchorSet = false;
             bool          anchorPending = false;  // the freeze's frame: its drop puts it at the anchor, not the line's point
+            double        placingSince = -1;      // [Workshop] bNudgeOffPlaces: nudge mode went off with it held, and Place was asked then
         };
         std::mutex                          g_nudgeMutex;
         NudgeState                          g_nudge;        // under g_nudgeMutex
         std::vector<workshop::NudgeAction>  g_nudgeQueue;   // under g_nudgeMutex: asked of Nudge, done by Update
         std::atomic<bool>                   g_nudging{ false };     // bNudge with something held, as of the last Update
+        std::atomic<bool>                   g_nudgePlacing{ false };   // nudge mode off with it held: the line stays frozen till it's down
         std::atomic<bool>                   g_dropAsked{ false };   // the drop nudge, for the solver's next drop
         const std::int8_t*                  g_placeStatus = nullptr;   // the solver's status (4797145), on 1.11.240
         std::atomic<bool>                   g_placeAsked{ false };     // the wheel's Place, for Input.cpp's A
@@ -230,7 +232,7 @@ namespace ngvr::workshop
         // After the pointing hand's line: the frozen line, with the nudges' offset, in place of whatever it was.
         void NudgeLine(RE::Workshop::ContextData& a_context)
         {
-            if (!g_nudging) return;
+            if (!g_nudging && !g_nudgePlacing) return;
             std::scoped_lock l(g_nudgeMutex);
             auto& n = g_nudge;
             if (!n.frozen) {
@@ -408,7 +410,7 @@ namespace ngvr::workshop
         bool HookedDropCast(void* a_query, RE::Workshop::PlacementItemData* a_data, RE::NiPoint3* a_out, bool a_flag)
         {
             const auto& s = GetSettings();
-            const bool nudging = g_nudging && g_inMode;
+            const bool nudging = (g_nudging || g_nudgePlacing) && g_inMode;   // and while nudge mode's off-place puts it down, where it was
             if (!g_inMode || (s.workshopGroundSnap && !(nudging && s.workshopNudgeStopsSnaps))) {
                 g_dropAsked = false;   // the game drops it every frame anyway
                 if (nudging) { std::scoped_lock l(g_nudgeMutex); g_nudge.anchorPending = false; }
@@ -786,13 +788,25 @@ namespace ngvr::workshop
             const bool on = s.workshopNudge && item && (placed || s.workshopNudgeNew);
             std::vector<NudgeAction> asked;
             NudgeState was;
+            bool askPlace = false;
             {
                 std::scoped_lock l(g_nudgeMutex);
                 asked.swap(g_nudgeQueue);
-                if (g_nudge.frozen && (!on || g_nudge.ref != item->GetFormID())) {
-                    if (s.workshopLog) REX::INFO("workshop: nudge: {:08X} let go, the line no longer frozen ({})", g_nudge.ref, !on ? "nothing held or nudge mode off" : "another held");
+                // [Workshop] bNudgeOffPlaces: nudge mode turned off with the thing still held puts it down where the nudges left it, as
+                // the wheel's Place does, the line kept frozen till the game has it down. Let go of the line at once, the game's hold
+                // took it back to the pointing hand's line and it jumped there (the user's play test, 2026-11-19). Given up after 3 s,
+                // as Input.cpp drops a Place that old.
+                const bool offHeld = g_nudge.frozen && !s.workshopNudge && s.workshopNudgeOffPlaces && item && g_nudge.ref == item->GetFormID();
+                if (offHeld && g_nudge.placingSince < 0) {
+                    g_nudge.placingSince = NowSeconds();
+                    askPlace = true;
+                    if (s.workshopLog) REX::INFO("workshop: nudge: {:08X} still held as nudge mode went off: put down where it is ([Workshop] bNudgeOffPlaces)", g_nudge.ref);
+                } else if (g_nudge.frozen && (!on || g_nudge.ref != item->GetFormID()) && !(offHeld && NowSeconds() - g_nudge.placingSince < 3.0)) {
+                    if (s.workshopLog) REX::INFO("workshop: nudge: {:08X} let go, the line no longer frozen ({})", g_nudge.ref, offHeld ? "not put down in 3 s" :
+                        g_nudge.placingSince >= 0 ? "put down" : !on ? "nothing held or nudge mode off" : "another held");
                     g_nudge = {};
                 }
+                g_nudgePlacing = g_nudge.frozen && g_nudge.placingSince >= 0;
                 if (on) g_nudge.ref = item->GetFormID();
                 if (on && !g_nudge.frozen) {
                     g_nudge.anchor = { item->data.location.x, item->data.location.y, item->data.location.z };
@@ -801,6 +815,11 @@ namespace ngvr::workshop
                 if (g_nudge.frozen && !g_nudge.logged) { was = g_nudge; g_nudge.logged = true; }
             }
             g_nudging = on;
+            if (askPlace) {
+                // As the wheel's Place: the wheel shut first (switched off from its Workshop section, it stayed open), then A once the pad's free.
+                if (menu::QuickOpen()) menu::CloseQuick("nudge mode off with something held");
+                AskPlace();
+            }
             // [Workshop] bNudgeWheel: the quick menu at its Nudge section while something's held to nudge.
             if (static bool s_was = false; on != s_was) {
                 s_was = on;
