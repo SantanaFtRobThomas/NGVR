@@ -779,6 +779,25 @@ namespace ngvr
         return std::chrono::duration<float>(std::chrono::steady_clock::now() - g_loadedTime).count();
     }
 
+    bool DryPresses()
+    {
+        const float after = GetSettings().dryPressesAfter;
+        if (after <= 0) return false;
+        const float t = DebugSecondsSinceLoad();
+        static bool s_said = false;
+        const bool dry = t >= after;
+        if (dry && !s_said) { s_said = true; REX::INFO("debug: dry presses from now on ([Debug] fDryPressesAfterSeconds {:.1f})", after); }
+        return dry;
+    }
+
+    bool DryClick(bool a_down, const char* a_where)
+    {
+        if (!DryPresses()) return a_down;
+        static bool s_was = false;
+        if (a_down != s_was) { s_was = a_down; REX::INFO("debug: dry: the laser's click {} into {}", a_down ? "down" : "up", a_where); }
+        return false;
+    }
+
     namespace
     {
         using HarnessPresentFn = long(__stdcall*)(void*, std::uint32_t, std::uint32_t);

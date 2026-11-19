@@ -352,9 +352,11 @@ namespace ngvr::prompts
     // pressed by nothing, and its hint is hidden (hide), as the Pip-Boy's Inspect on the right stick's click (the user's play test,
     // 18 Nov, item 7). A key no control sends stays as the game drew it: the laser's click on the hint itself didn't do the perk
     // chart's NEXT RANK, as pointing at the hint bar unhovers the perk (pkk2).
+    // a_control, if given: the control the hint means, None if none (for [Prompts] bLog's audit line).
     inline Mark WantedMark(const Shown& a_shown, const std::string (&a_map)[12], const std::string (&a_keys)[6], const Marks& a_marks, int a_laserHand = 1,
-        const bool* a_moved = nullptr, const bool* a_taken = nullptr)
+        const bool* a_moved = nullptr, const bool* a_taken = nullptr, Control* a_control = nullptr)
     {
+        if (a_control) *a_control = Control::None;
         if (!a_shown.ok || a_shown.text.empty()) return {};
         Control c = Control::None;
         const auto moved = [&](Control a_c) { const int i = static_cast<int>(a_c); return a_moved && i >= 0 && i < 12 && a_moved[i] ? OtherHand(a_c) : a_c; };
@@ -374,6 +376,7 @@ namespace ngvr::prompts
         }
         const int i = static_cast<int>(c);
         if (i < 0 || i >= 12) return {};
+        if (a_control) *a_control = c;
         const Mark& m = a_marks[i];
         // A glyph that draws the button already, as the Pip-Boy's wide trigger pills, stays; so does a word shown already.
         if (m.glyph && a_shown.glyph && PadOfGlyph(a_shown.text[0]) == PadOfGlyph(m.glyph)) return {};

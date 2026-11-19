@@ -4,6 +4,7 @@
 #include "Camera.h"
 #include "CallSite.h"
 #include "Config.h"
+#include "Debug.h"
 #include "InputLogic.h"
 #include "Vats.h"
 
@@ -268,13 +269,16 @@ namespace ngvr::actions
                     line += std::format(" {}={:#x}/{:#x}", m.eventID.c_str(), static_cast<std::uint32_t>(m.inputKey), static_cast<std::uint32_t>(m.userEventGroupFlag.underlying()));
                 REX::INFO("actions: gameplay map, {} ({}):{}", kDevice[d], context->deviceMappings[d].size(), line);
             }
-            // The menus' maps too, the pad's: which button a menu's user event is on (the Pip-Boy's RShoulder, run qfr4).
+            // The menus' maps too, each device's: which button or key a menu's user event is on (the Pip-Boy's RShoulder, run qfr4;
+            // the perk chart's ranks on the keyboard's Ctrl and Alt).
             for (int c = 1; c < std::to_underlying(RE::UserEvents::INPUT_CONTEXT_ID::kTotal); ++c) {
                 const auto* const menuMap = map->controlMaps[c];
                 if (!menuMap) continue;
-                std::string line;
-                for (const auto& m : menuMap->deviceMappings[2]) line += std::format(" {}={:#x}", m.eventID.c_str(), static_cast<std::uint32_t>(m.inputKey));
-                if (!line.empty()) REX::INFO("actions: context {} map, pad ({}):{}", c, menuMap->deviceMappings[2].size(), line);
+                for (int d = 0; d < 3; ++d) {
+                    std::string line;
+                    for (const auto& m : menuMap->deviceMappings[d]) line += std::format(" {}={:#x}", m.eventID.c_str(), static_cast<std::uint32_t>(m.inputKey));
+                    if (!line.empty()) REX::INFO("actions: context {} map, {} ({}):{}", c, kDevice[d], menuMap->deviceMappings[d].size(), line);
+                }
             }
         }
 
@@ -433,8 +437,14 @@ namespace ngvr::actions
             Build();
             if (g_delivered[a_receiver] == g_batchSerial) return a_head;
             g_delivered[a_receiver] = g_batchSerial;
-            if (GetSettings().stepEachReceiver) return GetSettings().skipActionEvents ? a_head : WithOwn(a_receiver, a_this, a_head);
-            if (g_batchCount == 0 || GetSettings().skipActionEvents) return a_head;
+            // [Debug] fDryPressesAfterSeconds: made and logged, not sent.
+            const bool dry = DryPresses(), skip = GetSettings().skipActionEvents || dry;
+            if (GetSettings().stepEachReceiver) {
+                if (skip && !dry) return a_head;
+                const auto* const head = WithOwn(a_receiver, a_this, a_head);
+                return dry ? a_head : head;
+            }
+            if (g_batchCount == 0 || skip) return a_head;
             auto& batch = a_receiver == 2 ? g_batchJet : g_batch;
             for (int i = 0; i < g_batchCount; ++i) {
                 batch[i]->next = i + 1 < g_batchCount ? batch[i + 1] : const_cast<RE::InputEvent*>(a_head);

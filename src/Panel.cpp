@@ -72,6 +72,10 @@ namespace ngvr::panel
         {
             HWND hwnd = GameWindow();
             if (!hwnd) return;
+            if (DryPresses()) {   // [Debug] fDryPressesAfterSeconds: logged, not sent
+                REX::INFO("panel: dry: the mouse's buttons {:#x} data {}", a_flags, static_cast<SHORT>(a_data));
+                return;
+            }
             FakeEvent e{};
             e.mouse.usFlags = MOUSE_MOVE_RELATIVE;
             e.mouse.usButtonFlags = a_flags;
@@ -85,6 +89,10 @@ namespace ngvr::panel
         {
             HWND hwnd = GameWindow();
             if (!hwnd || a_vk == 0) return;
+            if (DryPresses()) {   // [Debug] fDryPressesAfterSeconds: logged, not sent
+                REX::INFO("panel: dry: key {:#x} {}", a_vk, a_down ? "down" : "up");
+                return;
+            }
             FakeEvent e{};
             e.keyboard = true;
             e.key.VKey = static_cast<USHORT>(a_vk);
@@ -521,7 +529,7 @@ namespace ngvr::panel
             movie->GetViewport(&vp);
             const float x = a_u * static_cast<float>(vp.bufferWidth) - static_cast<float>(vp.left);
             const float y = a_v * static_cast<float>(vp.bufferHeight) - static_cast<float>(vp.top);
-            movie->NotifyMouseState(x, y, a_down ? 1u : 0u, 0);
+            movie->NotifyMouseState(x, y, DryClick(a_down, "a menu's movie") ? 1u : 0u, 0);
             return true;
         }
 
@@ -1002,7 +1010,7 @@ namespace ngvr::panel
                     movie->GetViewport(&vp);
                     const float x = rehoverOut ? -10000.0f : su * static_cast<float>(vp.bufferWidth) - static_cast<float>(vp.left);
                     const float y = rehoverOut ? -10000.0f : sv * static_cast<float>(vp.bufferHeight) - static_cast<float>(vp.top);
-                    movie->NotifyMouseState(x, y, buttonDown ? 1u : 0u, 0);
+                    movie->NotifyMouseState(x, y, DryClick(buttonDown, "the Pip-Boy's movie") ? 1u : 0u, 0);
                     const bool pressing = buttonDown || g_movieDown;   // a press, held, or its release this frame
                     g_movieDown = buttonDown;
                     // With [Laser] bLog, every one from a press to its release too, so a click that the map takes for a drag shows

@@ -18,4 +18,8 @@ namespace ngvr
     bool QueueMenuMessage(const char* a_menu, int a_type);
     // Seconds since the game loaded (new or saved), or -1 before that.
     float DebugSecondsSinceLoad();
+    // [Debug] fDryPressesAfterSeconds: on, and that long since the load.
+    bool DryPresses();
+    // The laser's click into a movie (a_where) with dry presses: logged as it goes down and up, and never down. a_down otherwise.
+    bool DryClick(bool a_down, const char* a_where);
 }

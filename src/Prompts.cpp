@@ -223,6 +223,32 @@ namespace ngvr::prompts
             return true;
         }
 
+        // [Prompts] bLog: one line for each hint as the game draws it, once for each thing it shows: its menu and place, its label, what
+        // its icon shows (a pad glyph and its button, or a key), and what NGVR makes of it. The audit of every hint against what its
+        // control does (with [Debug] bDryPresses, the presses).
+        void Audit(GV& a_hint, const char* a_holder, const std::string& a_key, const std::string& a_menuName, const Shown& a_shown, Control a_meant,
+            const Mark& a_mark, bool a_favourite)
+        {
+            static std::set<std::string>& s_said = Forever<std::set<std::string>>();
+            if (s_said.size() > 600 || (a_holder[0] == 'S' && (!a_shown.ok || a_shown.text.empty()))) return;
+            GV label, labelText, visible, wanted;
+            std::string text = "?";
+            if (a_hint.GetMember("textField_tf", &label) && label.IsDisplayObject() && label.GetMember("text", &labelText) && labelText.IsString()) text = labelText.GetString();
+            const bool shownNow = a_hint.GetMember("visible", &visible) && visible.IsBoolean() && visible.GetBoolean();
+            const bool gameShows = !(a_hint.GetMember("ButtonVisible", &wanted) && wanted.IsBoolean()) || wanted.GetBoolean();
+            const std::string what = !a_shown.ok ? std::string("nothing readable") : a_shown.glyph
+                ? std::format("glyph {} (the pad's {})", a_shown.text, a_shown.text.size() == 1 && !PadOfGlyph(a_shown.text[0]).empty() ? PadOfGlyph(a_shown.text[0]) : std::string_view("no button"))
+                : std::format("key '{}'", a_shown.text);
+            const std::string made = a_mark.hide ? std::string("hidden, only taken controls press it")
+                : a_mark.None() ? std::string("left as drawn")
+                : a_mark.glyph ? std::format("glyph {}", a_mark.glyph) : std::format("'{}'", KeyText(a_mark));
+            const auto ctrl = static_cast<int>(a_meant);
+            std::string line = std::format("{}.{} {} '{}' shows {}: control {}, {}{}{}", a_menuName, a_key, a_holder[0] == 'S' ? "second icon" : "icon", text, what,
+                ctrl >= 0 && ctrl < 12 ? kControlNames[ctrl] : std::string_view("none"), made, a_favourite ? " (bFavouriteStickClick)" : "",
+                gameShows ? (shownNow ? "" : ", hidden") : ", the game hides it");
+            if (s_said.insert(line).second) REX::INFO("prompts: audit {}", line);
+        }
+
         // One icon of a hint: the glyph its key or pad button should show, and the label moved up to it.
         void FixIcon(GV& a_hint, const char* a_holder, const std::string& a_key, MenuHints& a_menu, const Settings& a_s, bool a_pipboy,
             const std::string& a_menuName)
@@ -248,10 +274,13 @@ namespace ngvr::prompts
             const int quickHand = input::QuickClickHand(a_s.quickEnabled, a_s.quickOpenHand);
             for (int i = 0; i < 12; ++i) taken[i] = !input::ReachesGame(i, a_s.controlHand[i], quickHand);
             const bool honest = a_s.promptsTrueHints;
-            Mark mark = WantedMark(shown, map, a_s.laserKeys, marks, a_s.laserHandAt, moved, honest ? taken : nullptr);
+            Control meant = Control::None;
+            Mark mark = WantedMark(shown, map, a_s.laserKeys, marks, a_s.laserHandAt, moved, honest ? taken : nullptr, &meant);
             // [Prompts] bFavouriteStickClick: the Pip-Boy's Favorite is the quick menu's click there ([Quick] bFavouriteWheel), not RB.
+            bool favourite = false;
             if (a_pipboy && a_s.promptsFavouriteStickClick && a_s.quickEnabled && a_s.quickFavouriteWheel)
-                if (Mark fav = FavouriteMark(shown, a_s.quickOpenHand, marks); !fav.None()) mark = std::move(fav);
+                if (Mark fav = FavouriteMark(shown, a_s.quickOpenHand, marks); !fav.None()) { mark = std::move(fav); favourite = true; }
+            if (a_s.logPrompts) Audit(a_hint, a_holder, a_key, a_menuName, shown, meant, mark, favourite);
             // Hidden while nothing does it here; shown again, as the game has it, once the hint's button is one a control presses.
             const bool primary = std::string_view(a_holder) == kHolders[0];
             if (mark.hide) {
@@ -438,8 +467,9 @@ namespace ngvr::prompts
                     Chain chain;
                     int nodes = 0;
                     Find(root, chain, places, 0, nodes);
-                    if (places != hints.places) {
-                        found += ' ' + name + " (" + std::to_string(nodes) + " objects):";
+                    // A menu's first walk is said even with no hints: a bar the walk can't find shows as "none" (the cap: 5000 objects).
+                    if (places != hints.places || hints.objects < 0) {
+                        found += ' ' + name + " (" + std::to_string(nodes) + (nodes > 5000 ? " objects, the cap):" : " objects):");
                         for (const auto& p : places) {
                             found += ' ';
                             for (const auto& n : p) { found += n; found += '.'; }

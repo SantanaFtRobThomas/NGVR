@@ -5,6 +5,7 @@
 #include "BoneTree.h"
 #include "PoseMath.h"
 #include "Config.h"
+#include "Debug.h"
 #include "HandLogic.h"
 #include "Hands.h"
 #include "Panel.h"
@@ -201,7 +202,7 @@ namespace ngvr::terminal
             movie->GetViewport(&vp);
             const float x = a_u * static_cast<float>(vp.bufferWidth) - static_cast<float>(vp.left);
             const float y = a_v * static_cast<float>(vp.bufferHeight) - static_cast<float>(vp.top);
-            movie->NotifyMouseState(x, y, a_down ? 1u : 0u, 0);
+            movie->NotifyMouseState(x, y, DryClick(a_down, "the terminal's movie") ? 1u : 0u, 0);
             if (a_x) *a_x = x;
             if (a_y) *a_y = y;
             return true;

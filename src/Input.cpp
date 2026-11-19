@@ -5,6 +5,7 @@
 #include "ActionsLogic.h"
 #include "Camera.h"
 #include "Config.h"
+#include "Debug.h"
 #include "Throw.h"
 #include "Holsters.h"
 #include "Headset.h"
@@ -669,6 +670,14 @@ namespace ngvr
                 return ERROR_DEVICE_NOT_CONNECTED_;
             }
             XINPUT_GAMEPAD pad = PadFromFrame(f);
+            // [Debug] fDryPressesAfterSeconds: what NGVR would press is logged as it changes, and the game gets an idle pad, still connected.
+            if (DryPresses()) {
+                static XINPUT_GAMEPAD s_dry{};
+                if (pad.wButtons != s_dry.wButtons || pad.bLeftTrigger != s_dry.bLeftTrigger || pad.bRightTrigger != s_dry.bRightTrigger)
+                    REX::INFO("input: dry: the pad would have buttons {:#06x} triggers {}/{}", pad.wButtons, pad.bLeftTrigger, pad.bRightTrigger);
+                s_dry = pad;
+                pad = XINPUT_GAMEPAD{};
+            }
             // A real pad on port 0 still works: its buttons and axes are merged in.
             XINPUT_STATE real{};
             if (g_getStateOld && g_getStateOld(0, &real) == ERROR_SUCCESS_) {

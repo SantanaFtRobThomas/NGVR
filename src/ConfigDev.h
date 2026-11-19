@@ -93,6 +93,7 @@ namespace ngvr::config
         "Debug.bFakeInputFromStart",
         "Debug.iSoundTest",
         "Debug.bSkipActionEvents",
+        "Debug.fDryPressesAfterSeconds",
         "Debug.fDynamicResTest",
         "Debug.iDynamicResTestMode",
         "Debug.bNoTAAAlways",

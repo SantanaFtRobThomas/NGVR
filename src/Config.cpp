@@ -1387,6 +1387,7 @@ namespace ngvr
             s.soundTest = r.getInt("Debug", "iSoundTest", s.soundTest);
             s.logInputEvents = r.getBool("Debug", "bLogInputEvents", s.logInputEvents);
             s.skipActionEvents = r.getBool("Debug", "bSkipActionEvents", s.skipActionEvents);
+            s.dryPressesAfter = r.getFloat("Debug", "fDryPressesAfterSeconds", s.dryPressesAfter);
             s.dumpEverySeconds = r.getFloat("Debug", "fDumpEverySeconds", s.dumpEverySeconds);
             s.dynamicResTest = std::clamp(r.getFloat("Debug", "fDynamicResTest", s.dynamicResTest), 0.0f, 1.0f);
             s.dynamicResTestMode = std::clamp(r.getInt("Debug", "iDynamicResTestMode", s.dynamicResTestMode), 1, 2);

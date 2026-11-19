@@ -1102,6 +1102,7 @@ namespace ngvr
         int         soundTest = 0;         // [Debug] with bLogListener: 1 drops the game's output low-pass calls on its XAudio2 voices, 2 mutes those fed PCM (play-test 26)
         bool        logInputEvents = false;   // log the game's own input events as its receivers get them, and who calls them
         bool        skipActionEvents = false; // [Input] bSendActions makes its events but doesn't hand them to the game: the control for a test
+        float       dryPressesAfter = 0;      // [Debug] fDryPressesAfterSeconds: from then on what each control would send is logged, and the game gets none of it
         std::string startupCommands;       // console commands, ';' separated, run once the main menu has been up
         int         startupDelayFrames = 120;
         float       quitAfterSeconds = 0;  // quit this long after the startup commands ran (0 = never)
