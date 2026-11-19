@@ -186,6 +186,7 @@ namespace ngvr::config
         "Melee.bLogBlock",
         "HandHud.bLog",
         "HandHud.bSkipStageCovers",
+        "HandHud.bRestLeavesOthers",
         "HandHud.bFillHealthBar",
         "HandHud.fRefreshSeconds",
         "Workshop.bLog",

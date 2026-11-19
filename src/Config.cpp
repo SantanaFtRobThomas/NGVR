@@ -847,6 +847,7 @@ namespace ngvr
             s.handHudUnit = r.getFloat("HandHud", "fMetresPerUnit", s.handHudUnit);
             s.handHudFillHealth = r.getBool("HandHud", "bFillHealthBar", s.handHudFillHealth);
             s.handHudSkipStageCovers = r.getBool("HandHud", "bSkipStageCovers", s.handHudSkipStageCovers);
+            s.handHudRestLeavesOthers = r.getBool("HandHud", "bRestLeavesOthers", s.handHudRestLeavesOthers);
             s.handHudLeaveOutOthers = r.getBool("HandHud", "bLeaveOutOthers", s.handHudLeaveOutOthers);
             s.handHudPowerArmorNormal = r.getBool("HandHud", "bPowerArmorAsNormal", s.handHudPowerArmorNormal);
             s.handHudPowerArmorShowInPipboy = r.getBool("HandHud", "bPowerArmorShowInPipboy", s.handHudPowerArmorShowInPipboy);

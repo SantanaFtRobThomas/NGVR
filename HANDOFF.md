@@ -6172,6 +6172,14 @@ own commit with its runs. What isn't obvious from them:
   parts at once (`cbr1`, `cbr0`: Buffout and a crippled leg): each where the overlay had it, both turning with the body. The limb
   condition Vault Boy sways, and in `cbr1` its crutch and foot, past the box of the last reading, stayed on the overlay; each part's
   box now grows while its element shows (`g_restGrown`), and `cbs1` left nothing behind.
+  Rest's parts leave out the other pieces' elements they take in, where those are smaller (`PartsLeftOut` on each part, `[HandHud]
+  bRestLeavesOthers`, dev): the subtitles' box (364 558 552 138, the text field's frame) takes in the compass bar, and with the
+  subtitles forced to show (`[Debug] sMovieSet`; the user's game has them off) `sbt3` (0) drew the line and a second compass on the
+  body, `sbt2` (1) neither. The line itself, inside the compass piece's box (461 579 380 133 in the layer), goes to the left hand
+  with the compass, as it does without Rest (`sbt0`): a text field is measured by its frame, not its text. Open if subtitles are
+  turned on: measure a text field by its lines (`getLineMetrics`). A text field holding only spaces counts as not showing (the
+  subtitles' holds ' ' between lines). Still on the overlay with Rest: under a covering menu, the pieces without `bCutsWhenCovered`
+  (all but Notifications and Rest). Not measured: `RestShown` walks the HUD's tree on the UI thread every frame between readings.
 
 ### Answers to the play test of 18 November (2026-11-19)
 

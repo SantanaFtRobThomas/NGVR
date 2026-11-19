@@ -156,14 +156,18 @@ namespace ngvr::handhud
             return u;
         }
 
-        // Whether a display object shows: visible and not faded out. A text field with no text doesn't.
+        // Whether a display object shows: visible and not faded out. A text field with no text, or only spaces, doesn't: the subtitles'
+        // field holds ' ' between lines, its frame 552 by 138 units over the compass (oot1).
         bool Showing(GV& a_v)
         {
             GV visible, alpha, text;
             a_v.GetMember("visible", &visible);
             a_v.GetMember("alpha", &alpha);
             if ((visible.IsBoolean() && !visible.GetBoolean()) || (!alpha.IsUndefined() && Num(alpha) <= 0.01)) return false;
-            return !(a_v.GetMember("text", &text) && text.IsString() && !*text.GetString());
+            if (!a_v.GetMember("text", &text) || !text.IsString()) return true;
+            for (const char* c = text.GetString(); *c; ++c)
+                if (*c != ' ' && *c != '\t' && *c != '\r' && *c != '\n') return true;
+            return false;
         }
 
         // Whether anything under a display object shows: it, and one of its children all the way down (four levels), or it has none.
@@ -984,6 +988,28 @@ namespace ngvr::handhud
                 // stretched up and down (the user's play test, 2026-11-13, F10 163135; whg0: (20 0 1255 64) in the layer).
                 if (!Empty(fresh[i].pixels)) fresh[i].stage = FromPixels(fresh[i].pixels, map);
             }
+            // sElements=*: each part without the other pieces' elements it takes in, where they're smaller, so none is drawn twice. The
+            // subtitles' box (364 534 552 162) takes in the compass and the crit meter.
+            for (std::size_t i = 0; i < fresh.size(); ++i) {
+                if (!s.hudPieces[i].rest || fresh[i].own.empty() || !s.handHudRestLeavesOthers) continue;
+                std::vector<Rect> others;
+                for (std::size_t j = 0; j < fresh.size(); ++j) {
+                    if (j == i || Empty(fresh[j].pixels) || s.hudPieces[j].on == "overlay") continue;
+                    others.insert(others.end(), fresh[j].own.begin(), fresh[j].own.end());
+                }
+                std::vector<Rect> parts;
+                for (const auto& own : fresh[i].own)
+                    for (const auto& part : PartsLeftOut(own, { own }, others)) parts.push_back(part);
+                static int s_trimLines = 0;
+                static std::size_t s_trimSaid = 0;
+                if (parts.size() != fresh[i].own.size() && parts.size() != s_trimSaid && s_trimLines < 20) {
+                    s_trimSaid = parts.size();
+                    ++s_trimLines;
+                    REX::INFO("hand HUD: {}'s {} parts leave out the other pieces' elements they take in: {} parts", s.hudPieces[i].name, fresh[i].own.size(), parts.size());
+                }
+                fresh[i].parts = std::move(parts);
+                if (fresh[i].parts.empty()) fresh[i].pixels = {};   // all of it another piece's: nothing cut, nothing drawn
+            }
             // [HandHud] bLeaveOutOthers: each piece without the other pieces' elements its box takes in, but where its own are too.
             if (s.handHudLeaveOutOthers) {
                 for (std::size_t i = 0; i < fresh.size(); ++i) {
@@ -1164,7 +1190,7 @@ namespace ngvr::handhud
         for (std::size_t i = 0; i < g_pieces.size() && i < s.hudPieces.size(); ++i) {
             if (s.hudPieces[i].on == "overlay" || Empty(g_pieces[i].pixels)) continue;
             // sElements=*: each part on its own, so what's between them stays on the overlay (the quest markers, the other menus).
-            const bool byPart = s.hudPieces[i].rest && !g_pieces[i].parts.empty();
+            const bool byPart = s.hudPieces[i].rest;
             for (std::size_t p = 0; p < (byPart ? g_pieces[i].parts.size() : 1); ++p) {
                 const auto& r = byPart ? g_pieces[i].parts[p] : g_pieces[i].pixels;
                 if (Empty(r)) continue;
@@ -1334,7 +1360,8 @@ namespace ngvr::handhud
                         clip[0][0], clip[0][1], clip[0][3], clip[2][0], clip[2][1], clip[2][3], state.fade, piece.alpha, src[0] , src[1], src[2], src[3]);
                 }
             }
-            if (state.parts.size() <= 1) {
+            // sElements=* draws by its parts always: its box is the union of parts that may have been trimmed.
+            if (state.parts.size() <= 1 && !piece.rest) {
                 blit::DrawQuad(a_ctx, g_piecesShown, a_eye, clip, true, false, src, state.fade * piece.alpha, true);
                 continue;
             }
