@@ -1236,13 +1236,18 @@ namespace ngvr::throwing
             // item 12: "holding it to the end of the molotov doesn't light it"). The rag is where sPinAt puts the pin.
             if (s.throwLightReachCm > 0 && g_lighterIn && g_pin && (g_state.stage == Stage::kHeld || g_state.stage == Stage::kPinning)) {
                 m::Vec3 flame = hands::Apply(offHand, g_flameLocal);
+                m::Vec3 base = flame;
                 // Standing up, the flame rises from its billboard's place along the world's up, not the lighter's: sLighterFlameAt's
                 // height over the billboard's, up from where the billboard is.
                 if (g_flameUp) {
-                    flame = hands::Apply(offHand, g_flameBaseLocal);
+                    base = flame = hands::Apply(offHand, g_flameBaseLocal);
                     flame.z += g_flameRise;
                 }
-                const float cm = m::Length(m::Sub(flame, heldAt)) * kCmPerUnit;
+                // [Throw] bLightAlongFlame: anywhere along the flame, base to tip, not its tip alone. The user found 4 cm from the tip hard
+                // to catch, and each light in their log came with the tip 3.7 cm above the rag, the rag in the flame (play test, 2026-11-19,
+                // item 10).
+                const m::Vec3 nearest = s.throwLightAlongFlame ? grab::NearestOnSegment(heldAt, base, flame) : flame;
+                const float cm = m::Length(m::Sub(nearest, heldAt)) * kCmPerUnit;
                 in.lit = cm <= s.throwLightReachCm;
                 static float s_flameSince = 0;
                 s_flameSince += dt;

@@ -513,7 +513,8 @@ namespace ngvr
         float       throwLighterHold[6]{ 4, -4, -3, 0, 0, 0 };   // [Throw] sLighterHold: its place from the off hand's palm, as sHold
         float       throwLighterScale = 1.0f;     // [Throw] fLighterScale: its size, times its own
         bool        throwLighterFlameUp = true;   // [Throw] bLighterFlameUp: the lighter's flame stands up in the world, whichever way it's held
-        float       throwLightReachCm = 4.0f;     // [Throw] fLightReachCm: the lighter's flame this near the rag lights it, no grab; 0 = only by the grab
+        float       throwLightReachCm = 12.0f;    // [Throw] fLightReachCm: the lighter's flame this near the rag lights it, no grab; 0 = only by the grab
+        bool        throwLightAlongFlame = true;  // [Throw] bLightAlongFlame (dev): measured from anywhere along the flame, not its tip alone
         float       throwLighterFlameAt[3]{ 0, 1.5f, 7.0f };   // [Throw] sLighterFlameAt: the flame's lighting point on the lighter's model
         std::string throwPinParts;                // [Throw] sPinParts: model|box;...: the throwable's own pin, its parts in the box taken off it at the pull
         bool        throwCook = true;             // [Throw] bCook: the fuse burns from the pin, not the throw

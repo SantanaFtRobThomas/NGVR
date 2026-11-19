@@ -981,6 +981,7 @@ namespace ngvr
             floatsInto(r.getString("Throw", "sLighterHold", "4,-4,-3,0,0,0"), s.throwLighterHold, 6);
             s.throwLighterScale = std::clamp(r.getFloat("Throw", "fLighterScale", s.throwLighterScale), 0.1f, 10.0f);
             s.throwLightReachCm = std::max(0.0f, r.getFloat("Throw", "fLightReachCm", s.throwLightReachCm));
+            s.throwLightAlongFlame = r.getBool("Throw", "bLightAlongFlame", s.throwLightAlongFlame);
             s.throwLighterFlameUp = r.getBool("Throw", "bLighterFlameUp", s.throwLighterFlameUp);
             floatsInto(r.getString("Throw", "sLighterFlameAt", "0,1.5,7"), s.throwLighterFlameAt, 3);
             s.throwPinParts = r.getString("Throw", "sPinParts", s.throwPinParts);
