@@ -10,6 +10,7 @@
 #include "Forever.h"
 #include "MenuRef.h"
 #include "Actions.h"
+#include "Input.h"
 #include "InputLogic.h"
 #include "PromptsLogic.h"
 #include "GfxValue.h"
@@ -172,7 +173,13 @@ namespace ngvr::prompts
         struct MenuHints
         {
             std::vector<Chain>          places;    // the display objects holding hints (a bar, or a header with its own)
-            std::map<std::string, std::string> written;   // each icon's htmlText as it read after we wrote it, by place, hint name and which icon
+            struct Written
+            {
+                std::string   html;     // the icon's htmlText as it read after we wrote it
+                std::string   drawn;    // and as the game drew it, before
+                std::uint64_t route = 0;   // g_routeSerial when written
+            };
+            std::map<std::string, Written> written;   // by place, hint name and which icon
             std::set<std::string>       hidden;    // [Prompts] bTrueHints: the hints hidden as nothing does them here, by the same names
             int                         objects = -1;   // display objects the last walk went over; -1 before the first
             Clock::time_point           nextWalk{};
@@ -184,6 +191,10 @@ namespace ngvr::prompts
         constexpr auto kWalkEvery = std::chrono::seconds(5);
 
         std::map<std::string, MenuHints> g_menus;   // the menus on the stack last frame
+        // [Prompts] bTrueHints: each control's route (Input.cpp, RouteLogic.h) as of this frame's Tick, and a count of its changes: an
+        // icon written by an older route is written again from what the game drew.
+        route::Uses                      g_route{}, g_keyRoute{};   // the pad's, and the mouse mode's
+        std::uint64_t                    g_routeSerial = 0;
         std::atomic<bool>                g_asked{ false };
         int                              g_findLogs = 0;
         double                           g_slowestWalk = 0, g_slowestFix = 0;
@@ -227,7 +238,7 @@ namespace ngvr::prompts
         // its icon shows (a pad glyph and its button, or a key), and what NGVR makes of it. The audit of every hint against what its
         // control does (with [Debug] bDryPresses, the presses).
         void Audit(GV& a_hint, const char* a_holder, const std::string& a_key, const std::string& a_menuName, const Shown& a_shown, Control a_meant,
-            const Mark& a_mark, bool a_favourite)
+            const Mark& a_mark, bool a_favourite, int a_slot)
         {
             static std::set<std::string>& s_said = Forever<std::set<std::string>>();
             if (s_said.size() > 600 || (a_holder[0] == 'S' && (!a_shown.ok || a_shown.text.empty()))) return;
@@ -243,8 +254,15 @@ namespace ngvr::prompts
                 : a_mark.None() ? std::string("left as drawn")
                 : a_mark.glyph ? std::format("glyph {}", a_mark.glyph) : std::format("'{}'", KeyText(a_mark));
             const auto ctrl = static_cast<int>(a_meant);
-            std::string line = std::format("{}.{} {} '{}' shows {}: control {}, {}{}{}", a_menuName, a_key, a_holder[0] == 'S' ? "second icon" : "icon", text, what,
-                ctrl >= 0 && ctrl < 12 ? kControlNames[ctrl] : std::string_view("none"), made, a_favourite ? " (bFavouriteStickClick)" : "",
+            // The route's part, with bTrueHints: how the control's press reaches the game, and why it isn't its setting's.
+            std::string how;
+            if (a_slot >= 0 && a_slot < 12) {
+                const auto& x = (a_shown.glyph ? g_route : g_keyRoute)[a_slot];
+                how = std::format(" by {}{}{}", route::kViaNames[static_cast<int>(x.via)],
+                    x.why != route::Why::Setting ? std::format(" ({})", route::kWhyNames[static_cast<int>(x.why)]) : std::string(), x.nearHead ? ", by the head" : "");
+            }
+            std::string line = std::format("{}.{} {} '{}' shows {}: control {}{}, {}{}{}", a_menuName, a_key, a_holder[0] == 'S' ? "second icon" : "icon", text, what,
+                ctrl >= 0 && ctrl < 12 ? kControlNames[ctrl] : std::string_view("none"), how, made, a_favourite ? " (bFavouriteStickClick)" : "",
                 gameShows ? (shownNow ? "" : ", hidden") : ", the game hides it");
             if (s_said.insert(line).second) REX::INFO("prompts: audit {}", line);
         }
@@ -258,10 +276,14 @@ namespace ngvr::prompts
             if (!holder.GetMember("IconAnimInstance", &anim) || !anim.IsDisplayObject()) return;
             if (!anim.GetMember("Icon_tf", &icon) || !icon.IsDisplayObject()) return;
             if (!icon.GetMember("htmlText", &html) || !html.IsString()) return;
-            const std::string before = html.GetString();
+            const std::string now = html.GetString();
+            auto mine = a_menu.written.find(a_key);
+            const bool ours = mine != a_menu.written.end() && now == mine->second.html;
+            if (ours && mine->second.route == g_routeSerial) return;
+            // Ours from an older route: worked out again from what the game drew. Anything else is the game's own.
+            const std::string before = ours ? mine->second.drawn : now;
+            if (!ours && mine != a_menu.written.end()) { a_menu.written.erase(mine); mine = a_menu.written.end(); }
             const Shown shown = ReadShown(before);
-            const auto mine = a_menu.written.find(a_key);
-            if (mine != a_menu.written.end() && before == mine->second) return;
             bool moved[12];
             for (int i = 0; i < 12; ++i) moved[i] = a_s.controlHand[i] != hands::kControlHand[i];   // left-handed, a control that swaps
             // A control set to an action is the pad button the game's gameplay map has it on, the glyph the game draws for it.
@@ -269,21 +291,20 @@ namespace ngvr::prompts
             for (int i = 0; i < 12; ++i)
                 map[i] = input::PadBitOf(a_s.map[i]) != 0 ? a_s.map[i] : std::string(input::PadNameOf(actions::PadFallback(i)));
             const Marks& marks = CurrentMarks(a_s);
-            // [Prompts] bTrueHints: the controls whose press never reaches the game, by the rule Input.cpp presses by (InputLogic.h).
-            bool taken[12];
-            const int quickHand = input::QuickClickHand(a_s.quickEnabled, a_s.quickOpenHand);
-            for (int i = 0; i < 12; ++i) taken[i] = !input::ReachesGame(i, a_s.controlHand[i], quickHand);
             const bool honest = a_s.promptsTrueHints;
             Control meant = Control::None;
-            Mark mark = WantedMark(shown, map, a_s.laserKeys, marks, a_s.laserHandAt, moved, honest ? taken : nullptr, &meant);
+            int slot = -1;
+            // By the route Input.cpp presses by; bTrueHints=0: [Input]'s map as it's set, nothing hidden.
+            Mark mark = honest ? RoutedMark(shown, g_route, g_keyRoute, marks, &meant, &slot) : WantedMark(shown, map, a_s.laserKeys, marks, a_s.laserHandAt, moved, nullptr, &meant);
             // [Prompts] bFavouriteStickClick: the Pip-Boy's Favorite is the quick menu's click there ([Quick] bFavouriteWheel), not RB.
             bool favourite = false;
             if (a_pipboy && a_s.promptsFavouriteStickClick && a_s.quickEnabled && a_s.quickFavouriteWheel)
                 if (Mark fav = FavouriteMark(shown, a_s.quickOpenHand, marks); !fav.None()) { mark = std::move(fav); favourite = true; }
-            if (a_s.logPrompts) Audit(a_hint, a_holder, a_key, a_menuName, shown, meant, mark, favourite);
+            if (a_s.logPrompts) Audit(a_hint, a_holder, a_key, a_menuName, shown, meant, mark, favourite, slot);
             // Hidden while nothing does it here; shown again, as the game has it, once the hint's button is one a control presses.
             const bool primary = std::string_view(a_holder) == kHolders[0];
             if (mark.hide) {
+                if (ours) mine->second.route = g_routeSerial;   // left as it is while hidden, till the route changes again
                 if (!primary) return;
                 GV visible;
                 if (a_hint.GetMember("visible", &visible) && visible.IsBoolean() && visible.GetBoolean()) a_hint.SetMember("visible", GV(false));
@@ -296,23 +317,28 @@ namespace ngvr::prompts
                 a_hint.SetMember("visible", GV(!(a_hint.GetMember("ButtonVisible", &wanted) && wanted.IsBoolean()) || wanted.GetBoolean()));
                 REX::INFO("prompts: {}.{} shown again: \"{}\" ([Prompts] bTrueHints)", a_menuName, a_key, shown.text);
             }
-            if (mark.None()) { if (mine != a_menu.written.end()) a_menu.written.erase(mine); return; }
-            double was[4]{}, now[4]{};
+            if (mark.None() && !ours) {
+                if (mine != a_menu.written.end()) a_menu.written.erase(mine);
+                return;
+            }
+            double was[4]{}, nowAt[4]{};
             const bool measured = Bounds(holder, a_hint, was);
-            const std::string after = mark.glyph ? WithGlyph(before, mark.glyph, kFont) : WithContent(before, KeyText(mark), kWordFont);
+            // None from an older route's mark: the game's own put back.
+            const std::string after = mark.None() ? before : mark.glyph ? WithGlyph(before, mark.glyph, kFont) : WithContent(before, KeyText(mark), kWordFont);
             icon.SetMember("htmlText", GV(after.c_str()));
             GV back;
-            a_menu.written[a_key] = icon.GetMember("htmlText", &back) && back.IsString() ? std::string(back.GetString()) : after;
+            if (mark.None()) a_menu.written.erase(a_key);
+            else a_menu.written[a_key] = { icon.GetMember("htmlText", &back) && back.IsString() ? std::string(back.GetString()) : after, before, g_routeSerial };
             // The label sat right after the old key; it moves by what the icon narrowed or widened.
             GV label, x;
             double shift = 0;
-            if (measured && Bounds(holder, a_hint, now) && a_hint.GetMember("textField_tf", &label) && label.IsDisplayObject() && label.GetMember("x", &x)) {
-                shift = (now[0] + now[2]) - (was[0] + was[2]);
+            if (measured && Bounds(holder, a_hint, nowAt) && a_hint.GetMember("textField_tf", &label) && label.IsDisplayObject() && label.GetMember("x", &x)) {
+                shift = (nowAt[0] + nowAt[2]) - (was[0] + was[2]);
                 if (Num(x) >= was[0] + was[2] - 4 && std::abs(shift) > 0.5) label.SetMember("x", GV(Num(x) + shift));
                 else shift = 0;
             }
             if (a_s.logPrompts)
-                REX::INFO("prompts: {} \"{}\" to {}, its label moved {:.1f}", a_key, shown.text, mark.glyph ? std::format("glyph {}", mark.glyph) : std::format("'{}'", KeyText(mark)), shift);
+                REX::INFO("prompts: {} \"{}\" to {}, its label moved {:.1f}", a_key, shown.text, mark.None() ? std::string("the game's own again") : mark.glyph ? std::format("glyph {}", mark.glyph) : std::format("'{}'", KeyText(mark)), shift);
         }
 
         // [Input] bPowerArmorExitOffHand: in power armor the off hand's lower button is the game's Activate, whose hold gets you out, so
@@ -449,6 +475,14 @@ namespace ngvr::prompts
             auto* ui = RE::UI::GetSingleton();
             if (!ui) return;
             const auto start = Clock::now();
+            if (s.promptsTrueHints) {
+                const auto route = input::Route(false), keys = input::Route(true);
+                if (route != g_route || keys != g_keyRoute) {
+                    g_route = route;
+                    g_keyRoute = keys;
+                    ++g_routeSerial;
+                }
+            }
             std::map<std::string, MenuHints> kept;
             std::string found;
             bool bigWalked = false, walked = false;

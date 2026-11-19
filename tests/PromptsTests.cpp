@@ -170,6 +170,59 @@ int main()
             }
         }
     }
+    {   // [Prompts] bTrueHints by the route (RouteLogic.h): the hint audit's cases (HANDOFF "The hint audit", the user's INI).
+        using ngvr::route::Now;
+        using ngvr::route::RouteOf;
+        const auto Keys = [](Now a_n) { a_n.mouse = true; return RouteOf(a_n); };   // the mouse mode's route, for a key
+        using ngvr::route::kRT; using ngvr::route::kLB; using ngvr::route::kRB; using ngvr::route::kA; using ngvr::route::kB; using ngvr::route::kX;
+        const Marks touch = DefaultMarks(Kind::Touch), index = DefaultMarks(Kind::Index);
+        Now n;
+        n.pad = { kRT, kLB, kRB, 0, kA, kB, kX, 0x10, 0x80, 0x40, 0, 0x10 };
+        n.hand = { 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0 };
+        n.nearHead[1] = true;
+        n.keys = { 0x45, 0x09, 0x52, 0x54, 0, 0x1B };
+        n.quickHand = 1;
+        n.laserHand = 1;
+        n.activateSlot = 4;
+        Control c = Control::None;
+        // A pad menu. The conversation's Y choice: no control is set to Y, so as drawn.
+        CHECK(RoutedMark(Shown{ true, true, "D" }, RouteOf(n), Keys(n), touch, &c).None() && c == Control::None);
+        // Inspect (RS) on the quick menu's stick click, RT where the laser's trigger clicks: nothing presses them, hidden.
+        CHECK(RoutedMark(Shown{ true, true, "M" }, RouteOf(n), Keys(n), touch).hide && RoutedMark(Shown{ true, true, "N" }, RouteOf(n), Keys(n), touch).hide);
+        // LB (FallUI's settings, PREV RANK): the left trigger, VATS's by the head.
+        CHECK(RoutedMark(Shown{ true, true, "G" }, RouteOf(n), Keys(n), touch, &c).glyph == 'I' && c == Control::LeftTrigger);
+        // X: the left A, the Quest's own X; on Index, its A.
+        CHECK(RoutedMark(Shown{ true, true, "C" }, RouteOf(n), Keys(n), touch, &c).None() && c == Control::LeftA);
+        CHECK(RoutedMark(Shown{ true, true, "C" }, RouteOf(n), Keys(n), index).glyph == 'A');
+        // Start: the left B, then the left menu button once the Pip-Boy has the left B as Y; Y (PERK CHART) is the left B there.
+        CHECK(RoutedMark(Shown{ true, true, "O" }, RouteOf(n), Keys(n), touch, &c).glyph == 'D' && c == Control::LeftB);
+        n.pipboyY = true;
+        CHECK(RoutedMark(Shown{ true, true, "O" }, RouteOf(n), Keys(n), touch, &c).None() && c == Control::LeftMenu);
+        CHECK(RoutedMark(Shown{ true, true, "D" }, RouteOf(n), Keys(n), index, &c).glyph == 'B' && c == Control::LeftB);
+        n.pipboyY = false;
+        // The mouse mode: keys, the click; Enter none sends.
+        n.mouse = true;
+        CHECK(RoutedMark(Shown{ true, false, "R)" }, RouteOf(n), Keys(n), touch, &c).glyph == 'C' && c == Control::LeftA);
+        CHECK(RoutedMark(Shown{ true, false, "Mouse1)" }, RouteOf(n), Keys(n), touch, &c).glyph == 'N' && c == Control::RightTrigger);
+        CHECK(RoutedMark(Shown{ true, false, "Enter)" }, RouteOf(n), Keys(n), touch).None());
+        n.mouse = false;
+        // The Pip-Boy's map as NGVR's mouse mode starts (hbr16): the game still draws PLACE MARKER's pad glyph a moment. A glyph goes by
+        // the pad's route: the right A, not hidden.
+        CHECK(RoutedMark(Shown{ true, true, "A" }, RouteOf(n), Keys(n), touch, &c).None() && c == Control::RightA);
+        // Left-handed, the A buttons swapped: control 4 (Activate, A) on the left hand is the left A there.
+        Now l = n;
+        l.hand[4] = 0;
+        l.hand[6] = 1;
+        CHECK(RoutedMark(Shown{ true, true, "A" }, RouteOf(l), Keys(l), touch, &c).glyph == 'C' && c == Control::LeftA);
+        // The workshop's two modes, General pointing at something: A is the right trigger's tap, RB (the grip's) nothing.
+        n.laserHand = -1;
+        n.twoModes = true;
+        n.twoTrigger = 1;
+        n.twoA = kX;
+        CHECK(RoutedMark(Shown{ true, true, "A" }, RouteOf(n), Keys(n), touch, &c).glyph == 'N' && c == Control::RightTrigger);
+        CHECK(RoutedMark(Shown{ true, true, "L" }, RouteOf(n), Keys(n), touch).hide);
+        CHECK(RoutedMark(Shown{ true, true, "C" }, RouteOf(n), Keys(n), touch, &c).glyph == 'A' && c == Control::RightA);   // scrap: the pointing A
+    }
     std::printf("PromptsTests passed\n");
     return 0;
 }

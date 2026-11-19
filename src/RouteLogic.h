@@ -62,6 +62,7 @@ namespace ngvr::route
         int           key = 0;
         Why           why = Why::Setting;
         bool          nearHead = false;
+        int           hand = -1;   // the hand the control is on now (Settings::controlHand)
         bool operator==(const Use&) const = default;
     };
     using Uses = std::array<Use, 12>;
@@ -101,6 +102,7 @@ namespace ngvr::route
             Use& x = u[i];
             x.nominal = a_n.pad[i];
             x.nearHead = a_n.nearHead[i];
+            x.hand = h;
             if (a_n.mouse) {
                 // Input.cpp's pad isn't connected: the face and menu buttons send their keys, the laser's trigger clicks (Panel.cpp).
                 for (int j = 0; j < 6; ++j)
@@ -136,6 +138,7 @@ namespace ngvr::route
                     const int s = a_n.activateSlot;
                     Use x = s >= 0 && s < 12 ? u[s] : Use{ Via::Pad, kA, kA };
                     x.nominal = u[i].nominal;
+                    x.hand = u[i].hand;
                     x.nearHead = false;
                     x.why = Why::ArmorExit;
                     u[i] = x;

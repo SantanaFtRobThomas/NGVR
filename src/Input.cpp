@@ -836,6 +836,13 @@ namespace ngvr
     }
 
     bool input::HammerHasGunGrip() { return g_hammerGunGrip; }
+    route::Uses input::Route(bool a_mouse)
+    {
+        auto n = RouteNow(GetSettings());
+        n.mouse = a_mouse;
+        if (a_mouse) n.laserHand = GetSettings().laserHandAt;
+        return route::RouteOf(n);
+    }
 
     input::Axes input::MenuStickWith(const Frame& a_f, StickRole a_role)
     {

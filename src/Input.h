@@ -4,6 +4,7 @@
 // gestures, the laser) read the frame directly through Camera.h's GetLatestFrame.
 #include "Headset.h"
 #include "InputLogic.h"
+#include "RouteLogic.h"
 
 namespace ngvr
 {
@@ -20,6 +21,10 @@ namespace ngvr
         bool HammerHasGunGrip();
         // The moving stick as the pad last sent it to the game (after the dead zone and the head's turn), -1..1. Any thread.
         Axes LastMove();
+        // Each VR control's route now (RouteLogic.h): how a press made now reaches the game in the context on top, as the pad's presses
+        // go by it (without a press held from before keeping its part), or with a_mouse as the mouse mode sends its keys and click. For
+        // the button hints. Main thread.
+        route::Uses Route(bool a_mouse);
     }
     bool InstallInputHooks();   // at plugin load, before the game polls
     // How many times the game has read the pad: once a frame, on its update thread.

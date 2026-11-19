@@ -6,6 +6,8 @@
 // the key in the main font, as "R)". Read off the font (run bh6, a character a hint): A B C D are A B X Y, E the view button, G and L the
 // shoulders, H and M the stick clicks, I and N the triggers, O the menu button, F and K the sticks moved, P to W the d-pad, X and Y
 // the triggers again as wide pills; the lower case is the PlayStation set.
+#include "InputLogic.h"
+#include "RouteLogic.h"
 #include "UiLogic.h"
 #include <array>
 #include <cctype>
@@ -383,6 +385,66 @@ namespace ngvr::prompts
         if (!m.text.empty() && !a_shown.glyph && a_shown.text == KeyText(m)) return {};
         return m;
     }
+    // Settings::map's control a_slot, on hand a_hand now, as the control in that place: a control moved to the other hand (left-handed,
+    // [Input] bRightTriggerSwaps and the rest) is its twin there.
+    inline Control ControlOfSlot(int a_slot, int a_hand)
+    {
+        static constexpr int kHome[12]{ 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0 };   // SideLogic.h kControlHand
+        if (a_slot < 0 || a_slot >= 12) return Control::None;
+        const auto c = static_cast<Control>(a_slot);
+        return a_hand == kHome[a_slot] ? c : OtherHand(c);
+    }
+
+    // [Prompts] bTrueHints, by the route (RouteLogic.h: what Input.cpp presses by, and the mouse mode's keys and click): the mark of
+    // the control whose press reaches the game as the hint's pad button or key now. A pad glyph is looked up in a_pad, the pad's
+    // route, a key in a_keys, the mouse mode's: the game draws keys only once it sees no pad, a moment after NGVR's mouse mode starts
+    // (hbr16), and glyphs again a moment after it ends. A pad button a control is set to, but none reaches
+    // the game with here, is hidden (the quick menu's stick click, the workshop's grips in its two modes, the laser's trigger where it
+    // clicks); one no control is set to, and a key none sends, stay as the game drew them. a_control, a_slot, if given: the control
+    // meant, and its place in Settings::map (-1: none).
+    inline Mark RoutedMark(const Shown& a_shown, const route::Uses& a_pad, const route::Uses& a_keys, const Marks& a_marks, Control* a_control = nullptr,
+        int* a_slot = nullptr)
+    {
+        const route::Uses& a_u = a_shown.glyph ? a_pad : a_keys;
+        if (a_control) *a_control = Control::None;
+        if (a_slot) *a_slot = -1;
+        if (!a_shown.ok || a_shown.text.empty()) return {};
+        int slot = -1;
+        if (a_shown.glyph) {
+            if (a_shown.text.size() != 1) return {};
+            const std::uint32_t bit = input::PadBitOf(PadOfGlyph(a_shown.text[0]));
+            if (bit == 0) return {};
+            slot = route::SlotOfPad(a_u, bit);
+            if (slot < 0) {
+                for (const auto& x : a_u)
+                    if (x.nominal == bit) {
+                        Mark gone;
+                        gone.hide = true;
+                        return gone;
+                    }
+                return {};
+            }
+        } else {
+            const int vk = KeyOfLabel(a_shown.text);
+            if (vk == kLeftMouse) {
+                for (int i = 0; i < 12 && slot < 0; ++i)
+                    if (a_u[i].via == route::Via::Click) slot = i;
+            } else {
+                slot = route::SlotOfKey(a_u, vk);
+            }
+            if (slot < 0) return {};
+        }
+        const Control c = ControlOfSlot(slot, a_u[slot].hand);
+        const int i = static_cast<int>(c);
+        if (i < 0 || i >= 12) return {};
+        if (a_control) *a_control = c;
+        if (a_slot) *a_slot = slot;
+        const Mark& m = a_marks[i];
+        if (m.glyph && a_shown.glyph && PadOfGlyph(a_shown.text[0]) == PadOfGlyph(m.glyph)) return {};
+        if (!m.text.empty() && !a_shown.glyph && a_shown.text == KeyText(m)) return {};
+        return m;
+    }
+
     // Touch's glyphs alone, the grips left: as before sController.
     inline char Wanted(const Shown& a_shown, const std::string (&a_map)[12], const std::string (&a_keys)[6], int a_laserHand = 1, const bool* a_moved = nullptr)
     {
