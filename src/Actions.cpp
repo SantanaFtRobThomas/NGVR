@@ -6,6 +6,7 @@
 #include "Config.h"
 #include "Debug.h"
 #include "InputLogic.h"
+#include "RouteLogic.h"
 #include "Vats.h"
 
 #include <array>
@@ -62,6 +63,8 @@ namespace ngvr::actions
         std::atomic<int>                               g_top{ -1 };         // the game's input context on top, as of the last Build
         std::atomic<int>                               g_stack[kStackKept]{};   // the contexts on the game's stack, the bottom first
         std::atomic<int>                               g_stackSize{ 0 };
+        std::atomic<std::uint32_t>                     g_contextPads[route::kContexts]{};   // each context's pad buttons (RouteLogic.h)
+        std::atomic<bool>                              g_contextPadsRead{ false };
         std::array<std::atomic<std::uint32_t>, kSlots> g_fallback{};
         std::array<std::atomic<bool>, kSlots>          g_melee{};
         std::atomic<std::uint32_t>                     g_jumpPad{ 0 };      // [Input] bJetpackOnHold: the pad's button for Jump
@@ -295,6 +298,25 @@ namespace ngvr::actions
             }
         }
 
+        // Each context's pad buttons, once its maps are loaded: [Input] bMenuLayout gives a control its menu button only where a menu's
+        // context has it (RouteLogic.h MenuButtons).
+        void ReadContextPads()
+        {
+            if (g_contextPadsRead.load()) return;
+            auto* const map = RE::ControlMap::GetSingleton();
+            if (!map || !map->controlMaps[1]) return;
+            std::string line;
+            for (int c = 0; c < route::kContexts && c < std::to_underlying(RE::UserEvents::INPUT_CONTEXT_ID::kTotal); ++c) {
+                std::uint32_t pads = 0;
+                if (const auto* const m = map->controlMaps[c])
+                    for (const auto& e : m->deviceMappings[std::to_underlying(RE::INPUT_DEVICE::kGamepad)]) pads |= input::PadBitOfGameCode(static_cast<std::uint32_t>(e.inputKey));
+                g_contextPads[c] = pads;
+                if (pads && route::IsMenuContext(c)) line += std::format(" {} {:#x}", c, pads);
+            }
+            g_contextPadsRead = true;
+            REX::INFO("actions: the menus' contexts' pad buttons ([Input] bMenuLayout):{}", line);
+        }
+
         // Once a frame, at whichever receiver comes first: each slot's event for this frame, if it has one.
         void Build()
         {
@@ -304,6 +326,7 @@ namespace ngvr::actions
             g_batchCount = 0;
             const auto& s = GetSettings();
             if (s.logInputEvents) LogMap();
+            ReadContextPads();
             const bool play = InGameplay();
             g_inPlay = play;
             const bool sending = s.sendActions && play;
@@ -640,6 +663,14 @@ namespace ngvr::actions
     bool Takes(int a_slot) { return a_slot >= 0 && a_slot < kSlots && g_takes[a_slot].load(); }
     bool InPlay() { return g_inPlay.load(); }
     int  TopContext() { return g_top.load(); }
+    std::uint32_t MenuButtons()
+    {
+        int stack[kStackKept];
+        const int n = ContextStack(stack);
+        route::ContextPads pads{};
+        for (int c = 0; c < route::kContexts; ++c) pads[c] = g_contextPads[c].load();
+        return route::MenuButtons(pads, stack, n);
+    }
     int  ContextStack(int (&a_out)[kStackKept])
     {
         const int n = g_stackSize.load();

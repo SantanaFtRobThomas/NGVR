@@ -1046,6 +1046,10 @@ namespace ngvr
         float       smoothTurnSpeed = 120.0f;   // [Input] degrees a second with the stick all the way over
         float       snapTurnThreshold = 0.6f;
         std::string map[12];               // VR control -> gamepad button, see Input.cpp's table; filled by Config.cpp
+        // [Input] bMenuLayout: in the game's menus each control is its own pad button (sMenuRightTrigger to sMenuLeftMenu, by the
+        // control's place, not the setting it carries left-handed), where a menu's context has that button (RouteLogic.h).
+        bool        menuLayout = false;
+        std::string menuMap[12]{ "rt", "lt", "rb", "lb", "a", "b", "x", "y", "rs", "ls", "back", "start" };
         // [Hands] bLeftHanded and what goes with it (SideLogic.h). Each control's switch, in map's order: with the gun in the left hand,
         // that control is on the other hand. The triggers and grips do by default, the buttons, stick clicks and menu buttons don't.
         bool        leftHanded = false;

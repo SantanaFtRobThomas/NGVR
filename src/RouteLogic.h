@@ -20,6 +20,36 @@ namespace ngvr::route
         Kind::StickClick, Kind::Menu, Kind::Menu };
     inline constexpr std::string_view kSlotNames[12]{ "RightTrigger", "LeftTrigger", "RightGrip", "LeftGrip", "RightA", "RightB", "LeftA", "LeftB",
         "RightStickClick", "LeftStickClick", "RightMenu", "LeftMenu" };
+    // Each control's place, by Settings::map's order: the hand it's on with no switch (SideLogic.h kControlHand), and the control in the
+    // same place on the other hand. A control moved to the other hand (left-handed) is in its twin's place there.
+    inline constexpr int kHome[12]{ 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0 };
+    inline constexpr int kTwin[12]{ 1, 0, 3, 2, 6, 7, 4, 5, 9, 8, 11, 10 };
+    inline int PlaceOf(int a_slot, int a_hand) { return a_slot < 0 || a_slot >= 12 || a_hand == kHome[a_slot] ? a_slot : kTwin[a_slot]; }
+
+    // The game's input contexts (UserEvents::INPUT_CONTEXT_ID) in which a menu has the controls: BasicMenuNav, the VirtualController
+    // (the Pip-Boy, containers, terminals, the pause menu), the two cursors, the console, books, lockpicking, conversations, the looks
+    // menu, the pause menu, the perk chart's two, the main menu, Bink's, the robot workbench's, Creation Club's. Not play's own: play,
+    // ThumbNav (the sticks), VATS and its playback, the workshop, scopes, sitting, the loot list and the rollovers, the vertibird. Each
+    // as measured on the game's stack (ctk1 to ctk16).
+    inline constexpr int kContexts = 33;
+    inline constexpr bool IsMenuContext(int a_c)
+    {
+        switch (a_c) {
+        case 1: case 3: case 4: case 5: case 6: case 8: case 12: case 15: case 19: case 21: case 22: case 23: case 24: case 30: case 31: case 32: return true;
+        default: return false;
+        }
+    }
+    // The pad buttons each context's map has (an XInput bit each, the triggers by NGVR's tags), by context.
+    using ContextPads = std::array<std::uint32_t, kContexts>;
+    // The pad buttons a menu's context on the game's stack (a_stack, a_n of them) has: the menu layout's buttons that go to it.
+    inline std::uint32_t MenuButtons(const ContextPads& a_pads, const int* a_stack, int a_n)
+    {
+        std::uint32_t b = 0;
+        for (int i = 0; i < a_n; ++i)
+            if (IsMenuContext(a_stack[i]) && a_stack[i] < kContexts) b |= a_pads[a_stack[i]];
+        return b;
+    }
+
     // [Laser]'s mouse-mode keys (sRightA, sRightB, sLeftA, sLeftB, sRightMenu, sLeftMenu) by the control each is for (Panel.cpp kKeyControl).
     inline constexpr int kKeySlots[6]{ 4, 5, 6, 7, 10, 11 };
 
@@ -47,9 +77,10 @@ namespace ngvr::route
         ArmorExit,        // [Input] bPowerArmorExitOffHand: in power armor, in play, the off hand's lower button is Activate
         LaserClick,       // the laser's trigger clicks where it points
         MouseKey,         // the mouse mode: [Laser]'s keys
+        MenuLayout,       // [Input] bMenuLayout: in a menu, the control's own pad button (sMenuRightTrigger and the rest)
     };
     inline constexpr std::string_view kWhyNames[]{ "its setting", "bTriggerAccepts", "bPipboyYIsPadY", "the quick menu", "bTwoModes", "bOffHandBack",
-        "bPowerArmorExitOffHand", "the laser's click", "the mouse mode" };
+        "bPowerArmorExitOffHand", "the laser's click", "the mouse mode", "bMenuLayout" };
 
     // What a press does. pad: the pad button a press sets (Input.cpp's bit): for an action, the pad button the game shows for it; for
     // the laser's click, the trigger whose byte Input.cpp then clears. nominal: the one its setting names. nearHead: [Input] fVatsNearHeadMetres, only for a press begun
@@ -90,6 +121,8 @@ namespace ngvr::route
         bool armorExit = false;    // [Input] bPowerArmorExitOffHand, in power armor, in play
         int  activateSlot = -1;    // the control set to Activate (-1: the pad's A)
         int  laserHand = -1;       // the laser's trigger is a click (panel::ClickHand, else terminal::ClickHand)
+        std::array<std::uint32_t, 12> layout{};   // [Input] bMenuLayout: each control's pad button in a menu, by place (PlaceOf); 0 none
+        std::uint32_t menuButtons = 0;   // the pad buttons a menu's context on the game's stack has (MenuButtons)
     };
 
     inline Uses RouteOf(const Now& a_n)
@@ -114,6 +147,13 @@ namespace ngvr::route
             x.pad = a_n.pad[i];
             if (k == Kind::Trigger && h == a_n.acceptHand) { x.pad = kA; x.why = Why::WorkshopAccept; }
             else if (k == Kind::B && h == 0 && a_n.pipboyY) { x.pad = kY; x.why = Why::PipboyY; }
+            // [Input] bMenuLayout: the control's own button, where a menu's context on the stack has it; elsewhere, as play has it (a
+            // conversation has A, B, X and Y only, so the grips stay play's there).
+            if (const std::uint32_t menu = a_n.layout[PlaceOf(i, h)]; x.why == Why::Setting && menu != 0 && (a_n.menuButtons & menu) != 0) {
+                x.pad = menu;
+                x.why = Why::MenuLayout;
+                x.nearHead = false;   // VATS's gate is play's
+            }
             x.via = x.pad == 0 ? Via::None : a_n.takes[i] && x.why == Why::Setting ? Via::Action : Via::Pad;
             if (k == Kind::StickClick && h == a_n.quickHand) { x.pad = 0; x.via = Via::Ngvr; x.why = Why::QuickMenu; }
             if (a_n.twoModes && (k == Kind::Grip || k == Kind::Trigger)) {
@@ -126,9 +166,11 @@ namespace ngvr::route
             if (a_n.offBack && k == Kind::B && h == off) { x.pad = a_n.offBackPutsBack ? kB : 0; x.via = a_n.offBackPutsBack ? Via::Pad : Via::Ngvr; x.why = Why::WorkshopBack; }
             // Input.cpp's post-pass: the trigger's byte is cleared when control 0 is the pad's RT, or control 1 its LT, on the laser's hand.
             // pad stays: the press sets the byte, and the post-pass clears it.
-            if (((i == 0 && x.nominal == kRT) || (i == 1 && x.nominal == kLT)) && h == a_n.laserHand && x.pad == x.nominal) {
+            if (((i == 0 && x.nominal == kRT) || (i == 1 && x.nominal == kLT)) && h == a_n.laserHand && x.pad == x.nominal && x.why != Why::MenuLayout) {
                 x.via = Via::Click; x.why = Why::LaserClick;
             }
+            // The menu layout's trigger on the laser's hand clicks too, and presses nothing (Input.cpp keeps it from the pad).
+            if (k == Kind::Trigger && h == a_n.laserHand && x.why == Why::MenuLayout && (x.pad == kRT || x.pad == kLT)) x.via = Via::Click;
         }
         // bPowerArmorExitOffHand: the off hand's lower button presses what the control set to Activate does (Input.cpp activateSlot), or
         // the pad's A with none.

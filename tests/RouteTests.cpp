@@ -142,6 +142,47 @@ int main()
         n.laserHand = 1;   // control 1 is the pad's LB, not LT: Input.cpp clears no trigger for it
         CHECK(RouteOf(n)[LT].via == Via::Pad && RouteOf(n)[RT].via == Via::Pad);
     }
+    // [Input] bMenuLayout, with the contexts' pad buttons as the game's maps have them (aud1's log): 1 BasicMenuNav the d-pad, A and
+    // B; 2 ThumbNav the sticks only; 3 the VirtualController LT, RT, Back, the stick clicks, LB, RB, X and Y; 15 a conversation A, B,
+    // X and Y; 0 play everything (not a menu's).
+    {
+        ContextPads pads{};
+        pads[0] = 0xFFFFFFFF;
+        pads[1] = 0x1 | 0x2 | 0x4 | 0x8 | kA | kB;
+        pads[3] = kLT | kRT | 0x20 | kLS | kRS | kLB | kRB | kX | kY;
+        pads[15] = kA | kB | kX | kY;
+        const int pipboy[]{ 0, 1, 2, 3 }, talk[]{ 0, 15 }, play[]{ 0 };
+        CHECK(MenuButtons(pads, play, 1) == 0);
+        CHECK(MenuButtons(pads, talk, 2) == (kA | kB | kX | kY));
+        Now n = User();
+        n.laserHand = 1;
+        n.layout = { kRT, kLT, kRB, kLB, kA, kB, kX, kY, kRS, kLS, 0x20, kStart };
+        // The Pip-Boy: every control its own button; the left trigger LT, not VATS's gated LB; the laser's trigger clicks.
+        n.menuButtons = MenuButtons(pads, pipboy, 4);
+        auto u = RouteOf(n);
+        CHECK(u[LT].via == Via::Pad && u[LT].pad == kLT && !u[LT].nearHead && u[LT].why == Why::MenuLayout);
+        CHECK(u[LG].via == Via::Pad && u[LG].pad == kLB && u[RG].pad == kRB);
+        CHECK(u[LB_].pad == kY && u[LA].pad == kX && u[RA].pad == kA && u[RB_].pad == kB);
+        CHECK(u[RT].via == Via::Click && u[RT].why == Why::MenuLayout);
+        CHECK(u[RS].via == Via::Ngvr);   // the quick menu's click stays
+        CHECK(u[LM].via == Via::Pad && u[LM].pad == kStart && u[LM].why == Why::Setting);   // no menu context there has Start: as play has it
+        CHECK(SlotOfPad(u, kY) == LB_ && SlotOfPad(u, kLB) == LG);
+        // A conversation: A, B, X and Y the layout's; the grips and the left trigger as play has them.
+        n.menuButtons = MenuButtons(pads, talk, 2);
+        u = RouteOf(n);
+        CHECK(u[LB_].pad == kY && u[LB_].why == Why::MenuLayout);
+        CHECK(u[LG].via == Via::None && u[LT].pad == kLB && u[LT].nearHead && u[LT].why == Why::Setting);
+        // Play: none of it.
+        n.menuButtons = 0;
+        CHECK(RouteOf(n)[LB_].pad == kStart && RouteOf(n)[LB_].why == Why::Setting);
+        // Left-handed, the A buttons switched: control 4 on the left hand is in the left A's place, so X.
+        n.menuButtons = MenuButtons(pads, pipboy, 4);
+        n.hand[RA] = 0;
+        n.hand[LA] = 1;
+        u = RouteOf(n);
+        CHECK(u[RA].pad == kX && u[LA].pad == kA);
+        CHECK(PlaceOf(RA, 0) == LA && PlaceOf(RA, 1) == RA && PlaceOf(LG, 1) == RG);
+    }
     std::printf("RouteTests: all passed\n");
     return 0;
 }

@@ -116,6 +116,11 @@ namespace ngvr
             n.armorExit = s.powerArmorExitOffHand && actions::InPlay() && RE::PowerArmor::PlayerInPowerArmor();
             // On the panel, or on a terminal's monitor ([Terminal] bLaserOnMonitor), the laser's trigger is a click, not the pad's.
             n.laserHand = n.mouse ? s.laserHandAt : panel::ClickHand() >= 0 ? panel::ClickHand() : terminal::ClickHand();
+            // [Input] bMenuLayout: each control's own button in a menu, by its place, where a menu's context on the stack has it.
+            if (s.menuLayout) {
+                for (int p = 0; p < 12; ++p) n.layout[p] = input::PadBitOf(s.menuMap[p]);
+                n.menuButtons = actions::MenuButtons();
+            }
             return n;
         }
 
@@ -312,9 +317,33 @@ namespace ngvr
             routeNow.offBack = offBKept;
             const route::Uses routed = route::RouteOf(routeNow);
             if (s.logInputEvents) LogRoute(routed, routeNow.context);
+            // [Input] bMenuLayout: a press begun in a menu is the layout's till it's let go, one begun outside it play's (played: the
+            // route without the layout), so a press held as a menu opens or closes never changes its button: Pause held into the pause
+            // menu must not become its Y (ResetToDefault).
+            route::Uses played = routed;
+            if (s.menuLayout) {
+                auto n = routeNow;
+                n.layout = {};
+                played = route::RouteOf(n);
+            }
+            static bool s_wasDown[12]{}, s_menuPress[12]{};
+            static route::Use s_menuUse[12]{};
             for (int i = 0; i < 12; ++i) {
                 const auto& c = kControls[i];
                 const int hand = s.controlHand[i];
+                {
+                    const bool down = c.bit == kStickClick ? sticks.pass[hand] : (a_f.hand[hand].buttons & c.bit) != 0;
+                    if (down && !s_wasDown[i]) {
+                        s_menuPress[i] = routed[i].why == route::Why::MenuLayout;
+                        s_menuUse[i] = routed[i];
+                        if (s_menuPress[i] && s.logInputEvents)
+                            REX::INFO("input: control {} pressed in a menu: {} ([Input] bMenuLayout)", i, routed[i].via == route::Via::Click ? std::string("the laser's click") : std::format("the pad's {}", input::PadNameOf(routed[i].pad)));
+                    }
+                    if (!down) s_menuPress[i] = false;
+                    s_wasDown[i] = down;
+                }
+                const bool menu = s_menuPress[i];
+                const route::Use& use = menu ? s_menuUse[i] : played[i];
                 bool held = c.bit == kStickClick ? sticks.pass[hand] && input::ReachesGame(i, hand, quickHand) && !(s_bipodPress && hand == s.gunHand) : (a_f.hand[hand].buttons & c.bit) != 0;
                 if (hand == off && c.bit == kGrip && hands::LeftGripOnGun()) held = false;   // holding the gun's barrel
                 if (c.bit == kGrip && grab::OwnsGrip(hand)) held = false;
@@ -331,7 +360,7 @@ namespace ngvr
                 if (two && (c.bit == kGrip || c.bit == kTrigger)) held = false;   // [Workshop] bTwoModes': the grips give the sticks back, the triggers tap A
                 if (two && c.bit == kA && hand == pointing) held = false;   // bTwoModes': General's scrap and store, below
                 if (offActivates && c.bit == kA && hand == off) held = false;   // [Input] bPowerArmorExitOffHand's: Activate's, below
-                if (s.vatsNearHead > 0 && _stricmp(s.map[i].c_str(), "VATS") == 0) {
+                if (!menu && s.vatsNearHead > 0 && _stricmp(s.map[i].c_str(), "VATS") == 0) {
                     // [Input] fVatsNearHeadMetres: VATS only for a press begun with the hand by the head (InputLogic.h StepNearGate).
                     static input::NearGate s_near[12];
                     const auto& hp = a_f.hand[hand].pose;
@@ -361,16 +390,17 @@ namespace ngvr
                     }
                 }
                 if (i == activateSlot && offActivates) held = true;
-                if (held && !s.powerArmorExitOffHand && (_stricmp(s.map[i].c_str(), "Activate") == 0 || input::PadBitOf(s.map[i]) == kBtnA)) activateToGame = true;
+                if (held && !menu && !s.powerArmorExitOffHand && (_stricmp(s.map[i].c_str(), "Activate") == 0 || input::PadBitOf(s.map[i]) == kBtnA)) activateToGame = true;
                 // [VATS] bFireCrit: in VATS with bFire and the meter full, either hand's lower button (the on hand's A, the off hand's X) arms
                 // the critical for the next shot, and the game doesn't get the press. With bFire the off hand's X went to the game as
                 // its Reload there, so the game's own critical button (the pad's X in VATS) never came (vcr1, 2026-11-19).
                 if (c.bit == kA && vats::CritPress(hand, held)) held = false;
                 const bool accepts = c.bit == kTrigger && hand == acceptHand;
                 const bool padY = pipY && hand == 0 && c.bit == kB;
-                const auto bit = routed[i].pad;
-                if (bit == 0x20000 && swungNoTrigger) held = false;
-                if (noBash && !accepts && actions::IsMelee(i)) held = false;
+                const auto bit = use.pad;
+                if (menu && use.via == route::Via::Click) held = false;   // the laser's trigger clicks where it points
+                if (!menu && bit == 0x20000 && swungNoTrigger) held = false;
+                if (!menu && noBash && !accepts && actions::IsMelee(i)) held = false;
                 if (accepts) {
                     // bGripMoveStick: a pull that began with the grip working the stick taps A as it starts, and holds nothing.
                     if (held && !s_triggerWas) {
@@ -385,7 +415,7 @@ namespace ngvr
                     static bool s_said = false;
                     if (held != s_said) { REX::INFO("input: workshop mode: the trigger {} A", held ? "presses" : "lets go of"); s_said = held; }
                 }
-                const bool take = !accepts && !padY && s.sendActions && actions::Takes(i);
+                const bool take = !menu && !accepts && !padY && s.sendActions && actions::Takes(i);
                 actions::Hold(i, take && held && !blocked);
                 if (held && !take) press(bit);
             }

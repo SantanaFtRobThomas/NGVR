@@ -1331,6 +1331,10 @@ namespace ngvr
             static const char* controls[12]{ "sRightTrigger", "sLeftTrigger", "sRightGrip", "sLeftGrip", "sRightA", "sRightB", "sLeftA", "sLeftB", "sRightStickClick", "sLeftStickClick", "sRightMenu", "sLeftMenu" };
             static const char* defaults[12]{ "RT", "LT", "RB", "None", "A", "B", "X", "Y", "RS", "LS", "None", "Start" };
             for (int i = 0; i < 12; ++i) s.map[i] = config::lower(r.getString("Input", controls[i], defaults[i]));
+            s.menuLayout = r.getBool("Input", "bMenuLayout", s.menuLayout);
+            static const char* menuControls[12]{ "sMenuRightTrigger", "sMenuLeftTrigger", "sMenuRightGrip", "sMenuLeftGrip", "sMenuRightA", "sMenuRightB", "sMenuLeftA",
+                "sMenuLeftB", "sMenuRightStickClick", "sMenuLeftStickClick", "sMenuRightMenu", "sMenuLeftMenu" };
+            for (int i = 0; i < 12; ++i) s.menuMap[i] = config::lower(r.getString("Input", menuControls[i], s.menuMap[i]));
             static const char* swaps[12]{ "bRightTriggerSwaps", "bLeftTriggerSwaps", "bRightGripSwaps", "bLeftGripSwaps", "bRightASwaps", "bRightBSwaps", "bLeftASwaps",
                 "bLeftBSwaps", "bRightStickClickSwaps", "bLeftStickClickSwaps", "bRightMenuSwaps", "bLeftMenuSwaps" };
             for (int i = 0; i < 12; ++i) s.controlSwaps[i] = r.getBool("Input", swaps[i], s.controlSwaps[i]);
