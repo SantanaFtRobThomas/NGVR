@@ -6021,6 +6021,48 @@ Don't compare brightness between frozen runs: the exposure a frozen picture land
 | Buffout 4 VR | As above | Nothing for frame rate |
 | `place.dll`, `placeinred_vr.dll` | Place anywhere, red placement, snap and outline toggles | Into the building plan, `docs/BASE-BUILDING.md` |
 
+### The hint audit (2026-11-19, `[Debug] fDryPressesAfterSeconds`, `[Prompts] bLog`)
+
+The user, after the 18 November play test: "a lot of the control hints are wrong ... we'll need to support more than just the
+Quest 2", and asked for one way in for the input rather than three (the pad's XInput, the gameplay actions as events, the mouse
+mode's keys). Before the rework, every menu's hints were checked against what each control does there, on the user's INI with
+FallUI. Each run opens one menu with real presses; from `fDryPressesAfterSeconds` each control is pressed once and logged as what
+it would send ("input: dry: the pad would have buttons", "panel: dry: key"), the game getting none of it. `[Prompts] bLog` writes
+one "audit" line per hint: its label, what its icon shows, the control NGVR takes it for. `[Debug] bLogInputEvents` now logs every
+input context's map for all three devices (the scratch copy is `shots/work/aud/maps.txt`).
+
+What each control sends in the game's menus (pad menus; the user's INI): right trigger nothing (the laser's click: `ClickHand` is
+the laser's hand in every pad menu), left trigger nothing (`sLeftTrigger=VATS`, so `fVatsNearHeadMetres` 0.13 gates it in every
+context), right grip RB (or the grab's far lock takes it, `aud2`), left grip nothing, right A A, left A X, right B B, left B Start
+(`sLeftB=Pause`) but Y in the Pip-Boy (`bPipboyYIsPadY`), left menu Start, left stick click LS, right stick click the quick wheel.
+In the mouse mode: right A E, left A R, right B Tab, left B T, left menu Esc, the trigger the click.
+
+| Menu (run) | Hint | Wrong because | Cause |
+|---|---|---|---|
+| Conversation (`aud9`) | the Y choice | left B sends Start there: no control picks it, the Quest's Y opens the pause menu | a control remapped for play |
+| Pip-Boy inventory (`aud2`), perk chart in pad mode (`aud3`), FallUI's container and workshop bars | LB (FallUI's settings, PREV RANK) | shown as the left trigger, which the VATS gate holds back | the same |
+| Pip-Boy STAT (`aud2`) | PERK CHART (Y) | right on Touch by chance: the rule can't see `bPipboyYIsPadY` (control "none") | the same |
+| Perk chart, pad mode (`aud3`) | NEXT RANK (RB) | showed the stick click: `bFavouriteStickClick` applied to every hint while the Pip-Boy was open. Fixed (6cc7271, `fav1`) | wrong mapping |
+| Perk chart, mouse mode (`aud3`) | ACCEPT (Enter), PREV RANK (Ctrl), NEXT RANK (Alt) | no control sends those keys; right A sends E, which no context there maps | key nothing sends |
+| VATS (`aud8`) | CYCLE TARGET, BODY PART | a stick's glyph (K, F): marks have no sticks or d-pad | no mark |
+| FallUI container (`aud4`, `aud17`), workshop (`aud18`) | the whole bar: FallUI, STORE, TAKE ALL, INSPECT, EXIT | never found: FallUI's `BetterButtonBar` holds `BetterButton`s (a `bsHint` member) whose glyph is the TextField `tfKey1` of a child, in the controller font, not BSButtonHint's `IconHolderInstance` | walk can't see it |
+| Workshop's first box (`aud7`) | "Move between options with ... press (A) to build" | glyphs in MessageBoxMenu's `Body_tf` text; only the power armor tutorial's text has a swap | running text |
+
+Right as they are: the HUD's loot list (TAKE, TRANSFER) and rollover, the Pip-Boy's STIMPAK, RADAWAY, DROP, FAV, ACCEPT, CANCEL,
+the perk chart's CLOSE, VATS' SELECT, ACCEPT, RETURN (its bar hidden by `sHiddenHints`), the terminal's EXIT and LOAD HOLOTAPE,
+lockpicking's EXIT, the Pip-Boy map's PLACE MARKER (the laser's click), LOCAL MAP (R) and PERK CHART (T) in the mouse mode
+(`aud16`: R and T are the VirtualController context's XButton and YButton keys). The pause menu shows none.
+
+Other readings: the pad's own X at the loot list is named `ReadyWeapon` too (`aud15p`), the gameplay map's, so the game names it by
+context 0 there. The loot list at the test cell's locker came and went every 0.1 s (context 25 pushed and popped), so the TRANSFER
+press test (`aud15`, `aud19`, events and pad) drew the weapon both ways and proves nothing about TRANSFER.
+
+The plan from it, each its own commit with an on/off proof: (1) a route that says what each control does now, which Input.cpp
+presses by and Prompts draws by, first with no change in behaviour; (2) a menu layout, each control its own pad button in menus,
+and play's features (the grab) standing aside there; (3) the VATS gate only where VATS opens; (4) stick and d-pad marks; (5) FallUI's
+`BetterButton`s; (6) glyphs in a message box's text; (7) the mouse mode's keys from the context maps (the perk chart's Enter, Ctrl,
+Alt); (8) events in menus last, behind a setting.
+
 ### Answers to the play test of 18 November (2026-11-19)
 
 The user's answers are in `shots/work/playtest-open-2026-11-18.md`; the new list is `playtest-open-2026-11-19.md`. Each fix is its
