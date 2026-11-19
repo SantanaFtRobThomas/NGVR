@@ -6063,6 +6063,89 @@ and play's features (the grab) standing aside there; (3) the VATS gate only wher
 `BetterButton`s; (6) glyphs in a message box's text; (7) the mouse mode's keys from the context maps (the perk chart's Enter, Ctrl,
 Alt); (8) events in menus last, behind a setting.
 
+### The menu layout (2026-11-19, `[Input] bMenuLayout`, off in the repo)
+
+Steps (1) and (2) of the hint audit's plan, and (7). One route (`RouteLogic.h`) decides each control's press and its hint:
+`Input.cpp` presses by it, `Prompts.cpp` draws by it (`bTrueHints`), `Panel.cpp` sends the mouse mode's keys by it.
+
+- **The game's context stack** (d317b53, `[Debug] bLogInputEvents`): measured per menu in `ctk1` to `ctk16`. Play 0; the loot list 0 25;
+  the Pip-Boy 0 1 2 3; its map 0 1 2 3 4 (or 5); the perk chart 0 1 2 3 1 2 22 23 (4 on top in the mouse mode); a container or a
+  terminal 0 3 1 2; the pause menu 0 3 21 1 2; workshop mode 0 16, its first box 0 16 1 2; VATS 0 13; a conversation 0 15;
+  lockpicking 0 12. A key or pad press goes to the topmost context that maps it.
+- **The layout** (5254db0): `sMenuRightTrigger` to `sMenuLeftMenu`, by the control's place on the hand. A control takes its menu
+  button only where a menu's context on the stack maps that button (`actions::MenuButtons`, read from each context's pad map once
+  loaded; the menu contexts are `route::IsMenuContext`). Elsewhere it's play's: in a conversation (A, B, X, Y) the grips and the left
+  trigger stay as `[Input]` has them. A press keeps the route it went down with till it's let go (Pause held into the pause menu
+  stays Start). VATS' near-the-head gate, the bash cut, power armor's Activate and the actions are play's only.
+- **Standing aside**: `input::PlayButtons(hand, buttons)` takes out the buttons whose press went down where the menu has them
+  (`route::MenuTakes`), till each is let go. The grab, throwing, the holsters, the reload, the barrel's hold and the carry, the hammer,
+  `bLeftGripReplacesPanel` and the empty gun's click go by it. The latch is in the XInput poll before the mouse mode's return, on the
+  controllers as they are, and in the mouse mode's own frame too (`input::NoteMenuPresses` from `Panel.cpp`, under a lock): the game
+  doesn't poll the pad there, so a grip pressed in the perk chart was latched only as the chart closed (`lsg5` at 17.8 s, `lsg6` at
+  the press). In `PadFromFrame` the features' claims hold back play's presses only: the grab claims a grip ahead of any
+  press whenever something is in reach (`g_owns = reach`), which kept the right grip's RB from the Pip-Boy (`lsd1`: "held back by the
+  grab's grip").
+- **The mouse mode's keys**: each context's keyboard key on the same event as each pad button (`actions::MenuKey`, the topmost menu
+  context with the button and a key). The menus' keyboard codes are virtual keys; Ctrl and Alt are listed as 0xA2 to 0xA5, and the
+  generic 0x11 and 0x12 that NGVR posts arrive as those (`lsf1`). `Panel.cpp` runs on the render thread, so it posts by
+  `input::MouseRoute` (settings and atomics only). The stick clicks send no key: both at once are NGVR's hold.
+
+| Run | What | Result (measured) |
+|---|---|---|
+| `rte1`-`5`, `rdy2`,`3`,`9`; `lsj1`-`5`, `lsg3` | layout off | presses the same as `rtb1`-`5`, dry presses as `rdx`, perk chart keys as `hbr3` |
+| `lay2` | Pip-Boy, real presses | left grip LShoulder, left trigger LTrigger, left B YButton (perk chart), right B Cancel; left B held into the pause menu stayed Pause |
+| `lay9` | conversation | left B MultiActivateY; left grip and left trigger nothing |
+| `lsa1`, `lse1` | stand-aside | in the Pip-Boy the grab no longer locks; after the claim fix RShoulder reaches the game; in play the grab locks; a grip held from play into the Pip-Boy keeps its grab |
+| `lse3on` | perk chart dry keys, layout on | right grip Alt, left grip Ctrl, right A Enter, right menu V; left A R, right B Tab, left B T, left menu Esc as before |
+| `lsf1` | perk chart, real presses | PrevPerk, NextPerk, PrevPerk, Accept, Cancel, each the game's event on device 0 |
+| `lsg5`, `lsg6` | left grip pressed in the perk chart (Ctrl), held through closing it (Tab) and the Pip-Boy (B), let go in play | no grab press at the let-go; a fresh grip in play grabs; `lsg6` latches at the press |
+
+The left grip is LB in most panel menus (context 3 maps LShoulder), so with the layout on `bLeftGripReplacesPanel` works only where
+no menu context maps LB; `sMenuLeftGrip=None` keeps it everywhere and gives up LB.
+
+Open: (3) VATS' gate, (4) stick and d-pad marks, (5) FallUI's `BetterButton`s, (6) message-box glyphs, (8) events in menus.
+`FavouriteMark` (`bFavouriteStickClick`) marks any RB glyph in the Pip-Boy, so FallUI's "¡/! SORT" on RB shows the stick click
+(`lay2`). Holding the right grip (Alt) in the perk chart turns the right B's Tab into Alt+Tab, which the chart ignores (`lsg1`).
+
+### Answers to the play test of 19 November (2026-11-19 evening)
+
+The user's answers are in `shots/work/playtest-open-2026-11-19.md`; the new list is `playtest-open-2026-11-19b.md`. Each fix is its
+own commit with its runs. What isn't obvious from them:
+
+- **Nudge mode's B** (item 7, `[Workshop] bNudgeBLeaves`, `bNudgeOnClosesWheel`). The on hand's B is NGVR's only while something is
+  held to nudge (`workshop::Nudging()`, not the setting): with nothing held B backs out of the build menu's rows, and `nbl1` lost
+  that. With the quick menu open its right B does it (`Menu.cpp`), so the route leaves B alone then (`!menu::QuickOpen()`).
+- **FallUI's workshop hints** (item 8, `[HandHud.WorkshopHintsFallUI]`, per-piece `bShownChildrenOnly`). FallUI hides ButtonBarMenu's
+  bar (`ButtonBarHolder_mc.ButtonHintBar_mc` not visible) and keeps its own in `WorkshopMenu`, `WorkshopBase_mc.BetterButtonBar`, five
+  `BetterButton`s with `tf` and `tfKey1` (the key letter). Hidden buttons keep their places, Place and Cancel to the left and Attach
+  Wire and Supply Line below the stage (`whg6`), so the bar's own box is 535 units wide. The ones that show sit in the middle.
+- **The raider** (items 22 to 24): `tools/testcell/ngvr-raider.txt`, copied to the game folder, is `bat ngvr-raider` at the console:
+  `player.placeatme 1B498C 1`, a melee raider that fights (`rdr1`: it hit for 10.7 twice).
+- **Skipping a line** (item 15): the game skips the speaker's line on `MultiActivateA` (the pad's A, the keyboard's down arrow), the
+  right A in VR; once the choices are up that press picks the bottom one.
+- **The wheel's gaps** (item 4, `[Quick] fSegmentGap`). The old gap was `kGap` of each part's angle, a wedge thinner at the inner
+  edge, and with `bHudStyleGlassPerRing` the ring's sheet filled it. Now each edge is a line parallel to the spoke, half the gap from
+  it (at radius r the angle is asin(gap/2 / r)), and with a gap the sheet goes under each part. The hit test still uses `kGap`.
+- **The molotov** (item 10, `[Throw] fLightReachCm` 12, `bLightAlongFlame`). Each of the user's five lights (`logs/play`, 18:17 to
+  18:21) came with the flame's tip 3.7 cm above the rag: the rag sat in the flame while the tip alone was measured. Now the nearest
+  point of the flame, from its billboard's place up to `sLighterFlameAt`, counts (`grab::NearestOnSegment`).
+- **The power armor's plate in a reload** (item 12): not fixed. In the user's log the hide fired for both reloads round the F10
+  (18:26:21 and 18:26:27, `PA_T60_LArm_1st`, `PA_T60_LArm`, `T60_Larm_DECAL`) and the plate still showed, the Combat Rifle in hand
+  with one hand on it. That's the open "plate left with a stocked rifle" above, not the reload.
+- **The critical's prompt** (item 2, `[VATS] bCritPrompt`). The game's VATS bar never showed a critical hint with bFire and the meter
+  full (vcp1), and the user's `sHiddenHints` hides that bar. The crit meter's own label, `BottomCenterGroup_mc.CritMeter_mc.DisplayText_tf`
+  in HUDMenu, takes the glyphs: the font tags nest inside its own (Scaleform splits them into runs), and `autoSize` "right" grows it
+  leftwards. The controls come from the route (`Why::VatsCrit`), set from `vats::CritTakes()`, the predicate `CritPress` uses.
+- **A can let go over a held plate** (item 13, `[Grab] bLeaveOverHeld`, dev, left uncommitted in the working tree, 2026-11-19):
+  built, not proven. A let-go thing stays in the player's collision group for `fLeaveSeconds` unless `fLeaveClearUnits` clear, so a
+  can let go just over a held plate (in the same group) can pass through it. Now it also leaves the group at once when it's over a
+  body a hand holds (within the two's sizes across the floor, above its middle). Three harness tries (`batch-792`, `794`, `795`:
+  pcd, pce, pcg) never put the can in the right hand: its press took the tray each time, the tray's 22-unit radius reaching every
+  pose near the can. A recipe would need the can taken well away from the tray first.
+- **FallUI's workshop bar's buttons** (open): wfu6 shows `A) BUILD` and `B) CANCEL` while with `bTwoModes` and
+  `bPlaceOnPointingTrigger` the pointing trigger places. `bTrueHints` fixes `BSButtonHint` icons; FallUI's `BetterButton`s draw the
+  key in `tfKey1` and aren't reached.
+
 ### Answers to the play test of 18 November (2026-11-19)
 
 The user's answers are in `shots/work/playtest-open-2026-11-18.md`; the new list is `playtest-open-2026-11-19.md`. Each fix is its
