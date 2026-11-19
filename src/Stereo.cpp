@@ -12,6 +12,7 @@
 #include "GpuTimer.h"
 #include "PixelTrace.h"
 #include "ShaderPatch.h"
+#include "OnePass.h"
 #include "ShaderSwap.h"
 #include "ThreadTrace.h"
 #include "DlssLogic.h"
@@ -1504,7 +1505,7 @@ namespace ngvr
                 const math::CameraAxes axes{ s.cameraForwardAxis, s.cameraUpAxis, s.cameraRightAxis };
                 const float k = math::kUnitsPerMetre * s.worldScale * s.eyeOffsetScale;
                 // [Debug] iRightCameraBlock: both eyes' places and projection offsets, worked out here at the left eye, before either renders
-                if (a_eye == 0 && s.rightCameraBlock > 0) {
+                if (a_eye == 0 && (s.rightCameraBlock > 0 || s.singlePass)) {
                     math::Vec3 place[2];
                     float offX[2]{}, offY[2]{};
                     for (int w = 0; w < 2; ++w) {
@@ -3498,6 +3499,7 @@ namespace ngvr
             g_drawIndexedOld(a_ctx, a_count, a_start, a_base);
             if (shaderswap::SideWanted()) shaderswap::SideAfter(a_ctx, { shaderswap::DrawKind::Indexed, a_count, 1, a_start, a_base, 0 }, DrawOriginals());
             if (shaderswap::ReplayWanted()) shaderswap::Replay(a_ctx, { shaderswap::DrawKind::Indexed, a_count, 1, a_start, a_base, 0 }, DrawOriginals());
+            if (onepass::Drawing()) onepass::AfterDraw(a_ctx, { shaderswap::DrawKind::Indexed, a_count, 1, a_start, a_base, 0 }, DrawOriginals());
             if (g_inTaa) TraceTaaDraw(a_ctx, "after");
         }
         void STDMETHODCALLTYPE HookedDraw(ID3D11DeviceContext* a_ctx, UINT a_count, UINT a_start)
@@ -3511,6 +3513,7 @@ namespace ngvr
             g_drawOld(a_ctx, a_count, a_start);
             if (shaderswap::SideWanted()) shaderswap::SideAfter(a_ctx, { shaderswap::DrawKind::Plain, a_count, 1, a_start, 0, 0 }, DrawOriginals());
             if (shaderswap::ReplayWanted()) shaderswap::Replay(a_ctx, { shaderswap::DrawKind::Plain, a_count, 1, a_start, 0, 0 }, DrawOriginals());
+            if (onepass::Drawing()) onepass::AfterDraw(a_ctx, { shaderswap::DrawKind::Plain, a_count, 1, a_start, 0, 0 }, DrawOriginals());
             if (g_inTaa) TraceTaaDraw(a_ctx, "after");
         }
         using DrawIndexedInstancedFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT, UINT, INT, UINT);
@@ -3527,6 +3530,7 @@ namespace ngvr
             g_drawIndexedInstancedOld(a_ctx, a_count, a_instances, a_start, a_base, a_startInstance);
             if (shaderswap::SideWanted()) shaderswap::SideAfter(a_ctx, { shaderswap::DrawKind::IndexedInstanced, a_count, a_instances, a_start, a_base, a_startInstance }, DrawOriginals());
             if (shaderswap::ReplayWanted()) shaderswap::Replay(a_ctx, { shaderswap::DrawKind::IndexedInstanced, a_count, a_instances, a_start, a_base, a_startInstance }, DrawOriginals());
+            if (onepass::Drawing()) onepass::AfterDraw(a_ctx, { shaderswap::DrawKind::IndexedInstanced, a_count, a_instances, a_start, a_base, a_startInstance }, DrawOriginals());
         }
         void STDMETHODCALLTYPE HookedDrawInstanced(ID3D11DeviceContext* a_ctx, UINT a_count, UINT a_instances, UINT a_start, UINT a_startInstance)
         {
@@ -3538,6 +3542,7 @@ namespace ngvr
             g_drawInstancedOld(a_ctx, a_count, a_instances, a_start, a_startInstance);
             if (shaderswap::SideWanted()) shaderswap::SideAfter(a_ctx, { shaderswap::DrawKind::Instanced, a_count, a_instances, a_start, 0, a_startInstance }, DrawOriginals());
             if (shaderswap::ReplayWanted()) shaderswap::Replay(a_ctx, { shaderswap::DrawKind::Instanced, a_count, a_instances, a_start, 0, a_startInstance }, DrawOriginals());
+            if (onepass::Drawing()) onepass::AfterDraw(a_ctx, { shaderswap::DrawKind::Instanced, a_count, a_instances, a_start, 0, a_startInstance }, DrawOriginals());
         }
         REL::THookVFT<void(RE::ImageSpaceEffectTemporalAA*, void*, void*)>* g_taaRenderHook = nullptr;
         void HookedTaaRender(RE::ImageSpaceEffectTemporalAA* a_self, void* a_a, void* a_b)
@@ -3647,11 +3652,17 @@ namespace ngvr
         REL::THook<StageFn>* g_gBufferHook = nullptr;
         std::uint64_t HookedGBuffer(std::uint64_t a_1, std::uint64_t a_2, std::uint64_t a_3, std::uint64_t a_4)
         {
+            // [Stereo] bSinglePass: the left eye's G-buffer drawn for both eyes, the right eye's put in from it and left out
+            const int eye = g_eyeIndex;
+            const bool onePass = GetSettings().singlePass && g_stereoFrame && (eye == 0 || eye == 1);
+            if (onePass && eye == 1 && onepass::SkipRight(g_context)) return 0;
             SetInGBuffer(true);
+            if (onePass) shaderswap::GBufferStage(g_context, eye, true, "prepass");
             FoveateEnter(foveate::kGBuffer);
             const auto result = (*g_gBufferHook)(a_1, a_2, a_3, a_4);
             foveate::Leave();
             SetInGBuffer(false);
+            if (onePass) shaderswap::GBufferStage(g_context, eye, false, "prepass");
             return result;
         }
         // The G-buffer's site, for bZPrePass=0 and bFoveatedShading both, unless bTraceStages has it.
@@ -3783,6 +3794,8 @@ namespace ngvr
             if constexpr (N == 0) { if (inEye) { g_stageBeforeMs[eye] += Ms(g_stageEyeMark, t0); g_stageBeforeDraws[eye] += g_drawCalls - g_stageEyeDraws; gputimer::StageStamp(eye, "start"); } }
             if constexpr (kStages[N].site == 0x21fa02c) { if (inEye && g_stageFrames == 599) LogLightLists(eye); }
             TraceLightFlag("before", kStages[N].name);
+            // [Stereo] bSinglePass: the right eye's G-buffer, put in from the left eye's pass
+            if constexpr (kStages[N].site == kPrepassSite) { if (inEye && eye == 1 && onepass::SkipRight(g_context)) return 0; }
             if (const int skip = g_skipStage[N]; skip && (skip == 3 || (g_stereoFrame && (eye == 0 || eye == 1) && (skip >> eye & 1)))) return 0;
             // [Debug] bKeepLeftLists: the group this pass draws, as the game names it: FUN_1421d6cd0's fourth argument, FUN_1421d6f50's
             // second, and 2, 3 and 4 inside FUN_1421d5ea0 and FUN_1421d6010.
@@ -3853,6 +3866,10 @@ namespace ngvr
         void STDMETHODCALLTYPE HookedOmSet(ID3D11DeviceContext* a_ctx, UINT a_count, ID3D11RenderTargetView* const* a_rtvs, ID3D11DepthStencilView* a_dsv)
         {
             shaderswap::NoteTargets(a_count, a_rtvs, a_dsv);
+            // [Stereo] bSinglePass: the left eye's G-buffer targets swapped for NGVR's twice as wide; the rest below sees the game's
+            ID3D11RenderTargetView* onePassRtvs[8]{};
+            ID3D11DepthStencilView* onePassDsv = nullptr;
+            const bool onePass = onepass::Substitute(a_ctx, a_count, a_rtvs, a_dsv, onePassRtvs, &onePassDsv);
             if (g_uiBindTrace) {
                 auto* rd = RE::BSGraphics::GetRendererData();
                 std::string line;
@@ -3893,7 +3910,7 @@ namespace ngvr
             if (const auto& s = GetSettings(); s.menuTurns && s.freshLayers) MenuTurnBind(a_ctx, a_count, a_rtvs, a_dsv);
             if (GetSettings().inspectLayerWhenDrawn) NoteTargetBind(a_count, a_rtvs);
             if (g_worldWatch && a_count && a_rtvs) NoteWorldTargetBind(a_rtvs[0]);
-            g_omSetOld(a_ctx, a_count, a_rtvs, a_dsv);
+            g_omSetOld(a_ctx, a_count, onePass ? onePassRtvs : a_rtvs, onePass ? onePassDsv : a_dsv);
         }
         shaderswap::Originals DrawOriginals()
         {
@@ -4851,6 +4868,13 @@ namespace ngvr
         if (GetSettings().traceStages) InstallStageTrace();
         if (GetSettings().traceUiBinds) InstallUiBindTrace();
         if ((GetSettings().menuTurns && GetSettings().freshLayers) || GetSettings().inspectLayerWhenDrawn || GetSettings().worldTargetOther >= 0) InstallOmSetHook();
+        if (GetSettings().singlePass) {
+            // [Stereo] bSinglePass: the left eye's G-buffer binds swapped and its draws made again for the right eye
+            InstallDrawHooks();
+            InstallOmSetHook();
+            REX::INFO("stereo: one pass: the draw and render target hooks {}", g_drawIndexedOld && g_omSetOld ? "installed" : "FAILED");
+            if (g_drawIndexedOld && g_omSetOld) onepass::Hooked();
+        }
         if (GetSettings().traceGpu) gputimer::Init(g_device, g_context);
         if (GetSettings().borrowRightEye) InstallBorrow();
         else if (GetSettings().maskRightEye > 0.0f && GetSettings().traceGpu) InstallClearDsvHook();

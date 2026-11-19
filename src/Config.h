@@ -144,6 +144,9 @@ namespace ngvr
         std::string singlePassShader;      // [Debug] sSinglePassShader: checksum=file, the doubled vertex shader for one of the game's (iSinglePassTest)
         int         singlePassTest = 0;      // [Debug] iSinglePassTest: 1 that shader's G-buffer draws doubled into a side-by-side target and compared, 2 the control, 3 by viewport index
         int         singlePassReplay = 0;    // [Debug] iSinglePassReplay: 1 each left-eye G-buffer draw drawn again with the right eye's block, 2 the binds alone (timing)
+        bool        singlePass = false;      // [Stereo] bSinglePass: the world's G-buffer drawn once for both eyes (OnePass.h)
+        int         singlePassCheck = 0;     // [Debug] iSinglePassCheck: 1 every 600 frames the right eye's G-buffer drawn after and compared, 2 the control (buffer 12 not written)
+        int         singlePassStencilBits = 0x81;   // [Debug] iSinglePassStencilBits: the stencil bits the copies carry
         int         singlePassCopy = 0;      // [Debug] iSinglePassCopy: 1 the left eye's G-buffer copied into a side half, cleared and copied back; 2 the control, not back
         int         rightCameraBlock = 0;        // [Debug] iRightCameraBlock: 1 the right eye's G-buffer uploads of buffer 12 made from the left eye's, 2 the same with the offset change doubled (the control), 3 compared only
         bool        traceMotion = false;   // [Debug] the game's motion vectors beside what the camera matrices predict, in the log, with DLSS on

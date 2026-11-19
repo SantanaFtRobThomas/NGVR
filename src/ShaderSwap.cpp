@@ -6,6 +6,7 @@
 #include "SinglePassLogic.h"
 #include "SinglePassCopy.h"
 #include "GpuTimer.h"
+#include "OnePass.h"
 
 #include "RE/B/BSDFPrePassShader.h"
 
@@ -306,7 +307,13 @@ namespace ngvr::shaderswap
         UnmapFn g_unmapOld = nullptr;
         ID3D11Resource* g_cb12 = nullptr;          // the game's buffer 12, as bound at a G-buffer draw; not owned
         UINT g_cb12Bytes = 0;
+        UINT g_cb12Width = 0;                      // its whole size
         void* g_cb12Mapped = nullptr;              // its pointer between the game's map and unmap
+        // The game's discarding maps of it are given this memory to write in, copied into the mapped memory at its unmap. The mapped
+        // memory is write-combined, under DXVK the card's own where it can be: reading the upload back from there cost about 1 ms of
+        // the render thread a frame (otp1a, otq1: the copy in NGVR's Unmap was 16% of its samples). Here it's read from the cache.
+        std::vector<std::uint8_t> g_cb12Shadow;
+        void* g_cb12Real = nullptr;                // the mapped memory the shadow goes to at the unmap
         bool g_ourMap = false;                     // the map is NGVR's own
         std::vector<float> g_cb12Now;              // what the game last put in it
         int g_gbufferEye = -1;                     // the eye whose G-buffer stage runs now
@@ -337,6 +344,8 @@ namespace ngvr::shaderswap
         ID3D11RenderTargetView* g_replayRtv[8]{};
         std::uint64_t g_replaySkipped = 0, g_replayChecked = 0, g_replayCheckMiss = 0;
         bool ReplayAll() { return GetSettings().singlePassTest == 5 || GetSettings().singlePassTest == 6; }   // every draw replayed, no doubled shader
+        // The camera blocks caught and made: for iRightCameraBlock's tests and for [Stereo] bSinglePass (OnePass.cpp).
+        bool BlockWanted() { return GetSettings().rightCameraBlock > 0 || GetSettings().singlePass; }
         bool SinglePassOn() { return GetSettings().singlePassTest > 0 && GetSettings().rightCameraBlock > 0 && (!g_spSum.empty() || ReplayAll()); }
 
         // The previous frame's rows come from last frame's made block for this upload, when there was one.
@@ -394,7 +403,17 @@ namespace ngvr::shaderswap
         HRESULT STDMETHODCALLTYPE HookedMap(ID3D11DeviceContext* a_ctx, ID3D11Resource* a_resource, UINT a_sub, D3D11_MAP a_type, UINT a_flags, D3D11_MAPPED_SUBRESOURCE* a_out)
         {
             const HRESULT result = g_mapOld(a_ctx, a_resource, a_sub, a_type, a_flags, a_out);
-            if (SUCCEEDED(result) && a_resource && a_resource == g_cb12 && !g_ourMap && a_out && a_type != D3D11_MAP_READ) g_cb12Mapped = a_out->pData;
+            if (SUCCEEDED(result) && a_resource && a_resource == g_cb12 && !g_ourMap && a_out && a_type != D3D11_MAP_READ) {
+                if (a_type == D3D11_MAP_WRITE_DISCARD && a_sub == 0 && g_cb12Width && a_out->pData) {
+                    // the whole buffer is the game's to write; it writes it here instead
+                    g_cb12Shadow.resize(g_cb12Width);
+                    g_cb12Real = a_out->pData;
+                    a_out->pData = g_cb12Shadow.data();
+                } else {
+                    g_cb12Real = nullptr;
+                }
+                g_cb12Mapped = a_out->pData;
+            }
             return result;
         }
 
@@ -407,6 +426,8 @@ namespace ngvr::shaderswap
                     g_leftUploads.push_back(g_cb12Now);
                     MakeAtLeft(a_ctx, static_cast<int>(g_leftUploads.size()) - 1);
                 } else if (g_gbufferEye == 1) RightBlock(++g_rightUpload, g_cb12Now, f);
+                if (g_cb12Real) std::memcpy(g_cb12Real, g_cb12Shadow.data(), g_cb12Shadow.size());   // written, never read
+                g_cb12Real = nullptr;
                 g_cb12Mapped = nullptr;
             }
             g_unmapOld(a_ctx, a_resource, a_sub);
@@ -446,7 +467,7 @@ namespace ngvr::shaderswap
                     g_gameTargetsChanged = true;
                     g_replayCleared = false;
                 }
-                if ((SinglePassOn() || GetSettings().singlePassReplay > 0) && !g_rightCb) {
+                if ((SinglePassOn() || GetSettings().singlePassReplay > 0 || GetSettings().singlePass) && !g_rightCb) {
                     ID3D11Device* device = nullptr;
                     a_ctx->GetDevice(&device);
                     D3D11_BUFFER_DESC desc{};
@@ -541,6 +562,10 @@ namespace ngvr::shaderswap
             std::map<std::string, int> targets, viewports;
             int scissorOn = 0, hull = 0, domain = 0, geometry = 0, kinds[4]{};
             int notMade = 0, otherTarget = 0, viewFormat = 0, otherDepth = 0;
+            // draws whose shaders read a G-buffer target (an index of g_side.game, 8 the depth) as a resource: under single pass's
+            // substitution they'd read the game's, stale
+            int readers[9]{};
+            std::map<std::string, int> readerSlots;
         };
         ReplayCensus g_rc;
         std::map<ID3D11PixelShader*, int> g_spPixel;   // the pixel shaders at the left eye's drawn-again draws, this test frame
@@ -548,58 +573,11 @@ namespace ngvr::shaderswap
         bool g_spMoved = false;                        // this test frame's camera moved since the last frame
         int g_spMovedTests = 0, g_spLastTest = -1000;
 
-        // Bytes a pixel for the formats a G-buffer and its depth use; 0 for others.
-        int FormatBytes(DXGI_FORMAT a_format)
-        {
-            switch (a_format) {
-            case DXGI_FORMAT_R8G8B8A8_TYPELESS: case DXGI_FORMAT_R8G8B8A8_UNORM: case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB: case DXGI_FORMAT_R8G8B8A8_UINT:
-            case DXGI_FORMAT_R8G8B8A8_SNORM: case DXGI_FORMAT_R8G8B8A8_SINT: case DXGI_FORMAT_B8G8R8A8_TYPELESS: case DXGI_FORMAT_B8G8R8A8_UNORM:
-            case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB: case DXGI_FORMAT_B8G8R8X8_UNORM: case DXGI_FORMAT_R10G10B10A2_TYPELESS: case DXGI_FORMAT_R10G10B10A2_UNORM:
-            case DXGI_FORMAT_R10G10B10A2_UINT: case DXGI_FORMAT_R11G11B10_FLOAT: case DXGI_FORMAT_R16G16_TYPELESS: case DXGI_FORMAT_R16G16_FLOAT:
-            case DXGI_FORMAT_R16G16_UNORM: case DXGI_FORMAT_R16G16_UINT: case DXGI_FORMAT_R16G16_SNORM: case DXGI_FORMAT_R16G16_SINT:
-            case DXGI_FORMAT_R32_TYPELESS: case DXGI_FORMAT_R32_FLOAT: case DXGI_FORMAT_R32_UINT: case DXGI_FORMAT_R32_SINT: case DXGI_FORMAT_R24G8_TYPELESS:
-            case DXGI_FORMAT_D24_UNORM_S8_UINT: case DXGI_FORMAT_R24_UNORM_X8_TYPELESS: case DXGI_FORMAT_D32_FLOAT:
-                return 4;
-            case DXGI_FORMAT_R16G16B16A16_TYPELESS: case DXGI_FORMAT_R16G16B16A16_FLOAT: case DXGI_FORMAT_R16G16B16A16_UNORM: case DXGI_FORMAT_R16G16B16A16_UINT:
-            case DXGI_FORMAT_R16G16B16A16_SNORM: case DXGI_FORMAT_R16G16B16A16_SINT: case DXGI_FORMAT_R32G32_TYPELESS: case DXGI_FORMAT_R32G32_FLOAT:
-            case DXGI_FORMAT_R32G32_UINT: case DXGI_FORMAT_R32G32_SINT: case DXGI_FORMAT_R32G8X24_TYPELESS: case DXGI_FORMAT_D32_FLOAT_S8X24_UINT:
-            case DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS:
-                return 8;
-            case DXGI_FORMAT_R8G8_TYPELESS: case DXGI_FORMAT_R8G8_UNORM: case DXGI_FORMAT_R8G8_UINT: case DXGI_FORMAT_R8G8_SNORM: case DXGI_FORMAT_R8G8_SINT:
-            case DXGI_FORMAT_R16_TYPELESS: case DXGI_FORMAT_R16_FLOAT: case DXGI_FORMAT_R16_UNORM: case DXGI_FORMAT_R16_UINT: case DXGI_FORMAT_R16_SNORM:
-            case DXGI_FORMAT_R16_SINT: case DXGI_FORMAT_D16_UNORM:
-                return 2;
-            case DXGI_FORMAT_R8_TYPELESS: case DXGI_FORMAT_R8_UNORM: case DXGI_FORMAT_R8_UINT: case DXGI_FORMAT_R8_SNORM: case DXGI_FORMAT_R8_SINT:
-                return 1;
-            default:
-                return 0;
-            }
-        }
-        // How CompareTarget reads a format's components.
-        singlepass::Kind KindOf(DXGI_FORMAT a_format)
-        {
-            switch (a_format) {
-            case DXGI_FORMAT_R16G16_FLOAT: case DXGI_FORMAT_R16G16B16A16_FLOAT: case DXGI_FORMAT_R16_FLOAT:
-                return singlepass::Kind::Half;
-            case DXGI_FORMAT_R16G16_UNORM: case DXGI_FORMAT_R16G16_UINT: case DXGI_FORMAT_R16G16_TYPELESS: case DXGI_FORMAT_R16G16B16A16_UNORM:
-            case DXGI_FORMAT_R16G16B16A16_UINT: case DXGI_FORMAT_R16G16B16A16_TYPELESS: case DXGI_FORMAT_R16_UNORM: case DXGI_FORMAT_R16_UINT: case DXGI_FORMAT_R16_TYPELESS:
-                return singlepass::Kind::Unorm16;
-            case DXGI_FORMAT_R32_FLOAT: case DXGI_FORMAT_R32G32_FLOAT:
-                return singlepass::Kind::Float32;
-            default:
-                return singlepass::Kind::Bytes;
-            }
-        }
-        bool Depth24(DXGI_FORMAT a_format) { return a_format == DXGI_FORMAT_R24G8_TYPELESS || a_format == DXGI_FORMAT_D24_UNORM_S8_UINT || a_format == DXGI_FORMAT_R24_UNORM_X8_TYPELESS; }
-
-        ID3D11Texture2D* TextureOf(ID3D11View* a_view)
-        {
-            ID3D11Resource* res = nullptr;
-            a_view->GetResource(&res);
-            ID3D11Texture2D* tex = nullptr;
-            if (res) { res->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&tex)); res->Release(); }
-            return tex;
-        }
+        using spcopy::FormatBytes;   // SinglePassCopy.h's, shared with the live path (OnePass.cpp)
+        using spcopy::KindOf;
+        using spcopy::Depth24;
+        using spcopy::TextureOf;
+        using spcopy::ReadBack;
 
         // A set of targets like the game's bound ones, a_wide times as wide.
         bool MakeSet(ID3D11Device* a_device, ID3D11RenderTargetView* const* a_rtv, UINT a_count, ID3D11DepthStencilView* a_dsv, UINT a_wide, SideSet& a_set)
@@ -701,26 +679,6 @@ namespace ngvr::shaderswap
             if (a_set.dsv) a_ctx->ClearDepthStencilView(a_set.dsv, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
         }
 
-        // A texture's pixels, row after row with no padding.
-        bool ReadBack(ID3D11DeviceContext* a_ctx, ID3D11Device* a_device, ID3D11Texture2D* a_tex, int a_bytes, std::vector<std::uint8_t>& a_out, std::size_t& a_pitch)
-        {
-            D3D11_TEXTURE2D_DESC d{};
-            a_tex->GetDesc(&d);
-            d.Usage = D3D11_USAGE_STAGING; d.BindFlags = 0; d.CPUAccessFlags = D3D11_CPU_ACCESS_READ; d.MiscFlags = 0;
-            ID3D11Texture2D* staging = nullptr;
-            if (FAILED(a_device->CreateTexture2D(&d, nullptr, &staging)) || !staging) return false;
-            a_ctx->CopyResource(staging, a_tex);
-            D3D11_MAPPED_SUBRESOURCE m{};
-            const bool ok = SUCCEEDED(a_ctx->Map(staging, 0, D3D11_MAP_READ, 0, &m));
-            if (ok) {
-                a_pitch = static_cast<std::size_t>(d.Width) * a_bytes;
-                a_out.resize(a_pitch * d.Height);
-                for (UINT y = 0; y < d.Height; ++y) std::memcpy(a_out.data() + y * a_pitch, static_cast<const std::uint8_t*>(m.pData) + static_cast<std::size_t>(y) * m.RowPitch, a_pitch);
-                a_ctx->Unmap(staging, 0);
-            }
-            staging->Release();
-            return ok;
-        }
 
         std::string Bands(const std::array<std::uint64_t, singlepass::kBands>& a_v)
         {
@@ -742,6 +700,10 @@ namespace ngvr::shaderswap
                     g_rc.kinds[3], g_rc.scissorOn, g_rc.hull, g_rc.domain, g_rc.geometry);
                 for (const auto& [key, n] : g_rc.targets) REX::INFO("single pass: the left eye's G-buffer draws into {}: {}", key, n);
                 for (const auto& [key, n] : g_rc.viewports) REX::INFO("single pass: the left eye's G-buffer draws with viewports {}: {}", key, n);
+                REX::INFO("single pass: the left eye's G-buffer draws reading a G-buffer target as a resource, by target 0 to {} and the depth: {} {} {} {} {} {} {} {} | {}{}",
+                    g_side.count - 1, g_rc.readers[0], g_rc.readers[1], g_rc.readers[2], g_rc.readers[3], g_rc.readers[4], g_rc.readers[5], g_rc.readers[6], g_rc.readers[7],
+                    g_rc.readers[8], g_rc.readerSlots.empty() ? " (none)" : "");
+                for (const auto& [key, n] : g_rc.readerSlots) REX::INFO("single pass: the left eye's G-buffer draws reading {}: {}", key, n);
             } else REX::INFO("single pass: frame {}{}{}: the shader's G-buffer draws, the left eye {} ({} drawn again), the right eye {} ({}); not drawn again: other "
                       "targets {}, a viewport not at the corner {}; the shader in other calls: {} instanced, {} not indexed",
                 g_spFrames, GetSettings().singlePassTest == 2 ? " (the control: the eyes' blocks swapped)" : GetSettings().singlePassTest == 3 ? " (each half by its viewport)" :
@@ -942,7 +904,37 @@ namespace ngvr::shaderswap
         if (vs) vs->Release();
     }
 
-    bool Snooping() { return g_snoopEye >= 0 || g_censusStage || (GetSettings().rightCameraBlock > 0 && !g_cb12 && g_gbufferEye >= 0); }
+    ID3D11Buffer* RightBlockBuffer() { return g_rightCb; }
+    ID3D11Buffer* GameBlockBuffer() { return static_cast<ID3D11Buffer*>(g_cb12); }   // a buffer: SnoopDraw took it from VSGetConstantBuffers
+    bool BlocksReady() { return g_rightCb && g_cb12 && g_ahead && !g_rightMade.empty() && !g_rightMade.back().empty(); }
+    const std::vector<float>& GameBlockNow() { return g_cb12Now; }
+
+    std::vector<float> FinishRightBlocks(ID3D11DeviceContext* a_ctx, bool a_write, bool a_keep)
+    {
+        std::vector<float> block;
+        if (!g_rightMade.empty() && !g_rightMade.back().empty()) {
+            // the made block for the left eye's last upload: the right eye's own last upload would have left its like in the buffer
+            block = g_rightMade.back();
+            if (block.size() * sizeof(float) > g_cb12Bytes) block.resize(g_cb12Bytes / sizeof(float));
+            if (a_write && g_cb12 && g_mapOld && a_ctx) {
+                D3D11_MAPPED_SUBRESOURCE m{};
+                g_ourMap = true;
+                if (SUCCEEDED(g_mapOld(a_ctx, g_cb12, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
+                    std::vector<float> all = g_cb12Now;   // past the block's rows, what the game last put there
+                    all.resize(g_cb12Bytes / sizeof(float));
+                    std::memcpy(all.data(), block.data(), block.size() * sizeof(float));
+                    std::memcpy(m.pData, all.data(), all.size() * sizeof(float));
+                    g_unmapOld(a_ctx, g_cb12, 0);
+                    g_cb12Now = all;
+                }
+                g_ourMap = false;
+            }
+        }
+        if (a_keep) g_rightMadeLast.swap(g_rightMade);   // as the right eye's G-buffer end does: the previous frame's rows next frame
+        return block;
+    }
+
+    bool Snooping() { return g_snoopEye >= 0 || g_censusStage || (!g_cb12 && g_gbufferEye >= 0 && BlockWanted()); }   // every draw: the cheap tests first
 
     void EyesAhead(float a_dOffsetX, float a_dOffsetY, const float a_dPos[3])
     {
@@ -961,10 +953,14 @@ namespace ngvr::shaderswap
         static int s_lastEye = -1;
         const bool frameStart = a_begin && a_eye == 0 && s_lastEye != 0;
         if (a_begin) s_lastEye = a_eye;
-        if (GetSettings().rightCameraBlock > 0) {
+        if (BlockWanted()) {
             HookMaps(a_ctx);
             if (a_begin) BlockStageStart(a_ctx, a_eye);
             else BlockStageEnd(a_eye);
+        }
+        if (GetSettings().singlePass) {
+            if (a_eye == 0) { if (a_begin) onepass::LeftBegin(a_ctx); else onepass::LeftEnd(a_ctx); }
+            else if (a_eye == 1 && !a_begin) onepass::RightEnd(a_ctx);
         }
         if (GetSettings().singlePassCopy > 0 && !a_begin && a_eye == 0) CopyTest(a_ctx);
         if (SinglePassOn()) {
@@ -1129,6 +1125,30 @@ namespace ngvr::shaderswap
                 if (ds) ds->Release();
                 if (gs) gs->Release();
                 ++g_rc.kinds[static_cast<int>(a_args.kind)];
+                if (g_side.made) {
+                    auto census = [&](const char* a_stage, ID3D11ShaderResourceView* const* a_srv, UINT a_n) {
+                        bool any[9]{};
+                        for (UINT i = 0; i < a_n; ++i) {
+                            if (!a_srv[i]) continue;
+                            ID3D11Resource* res = nullptr;
+                            a_srv[i]->GetResource(&res);
+                            int which = res && res == g_side.gameDepth ? 8 : -1;
+                            for (UINT k = 0; k < g_side.count && which < 0; ++k) if (res == g_side.game[k]) which = static_cast<int>(k);
+                            if (res) res->Release();
+                            if (which < 0) continue;
+                            any[which] = true;
+                            ++g_rc.readerSlots[std::format("{} t{} {}", a_stage, i, which == 8 ? std::string("depth") : std::format("target {}", which))];
+                        }
+                        for (int k = 0; k < 9; ++k) g_rc.readers[k] += any[k];
+                    };
+                    ID3D11ShaderResourceView* srv[32]{};
+                    a_ctx->PSGetShaderResources(0, 32, srv);
+                    census("ps", srv, 32);
+                    for (auto*& v : srv) if (v) { v->Release(); v = nullptr; }
+                    a_ctx->VSGetShaderResources(0, 32, srv);
+                    census("vs", srv, 32);
+                    for (auto* v : srv) if (v) v->Release();
+                }
                 ID3D11PixelShader* ps = nullptr;
                 a_ctx->PSGetShader(&ps, nullptr, nullptr);
                 ++g_spPixel[ps];
@@ -1531,7 +1551,7 @@ namespace ngvr::shaderswap
 
     void SnoopDraw(ID3D11DeviceContext* a_ctx)
     {
-        if (GetSettings().rightCameraBlock > 0 && !g_cb12 && g_gbufferEye >= 0) {
+        if (BlockWanted() && !g_cb12 && g_gbufferEye >= 0) {
             ID3D11Buffer* buffer = nullptr;
             UINT offset = 0, bytes = 0;
             BoundBuffer(a_ctx, false, 12, buffer, offset, bytes);
@@ -1541,6 +1561,7 @@ namespace ngvr::shaderswap
                 if (desc.Usage == D3D11_USAGE_DYNAMIC) {
                     g_cb12 = buffer;   // the game keeps it for its life; not owned here
                     g_cb12Bytes = std::min<UINT>(desc.ByteWidth, camerablock::kRows * 16);
+                    g_cb12Width = desc.ByteWidth;
                     REX::INFO("camera block: buffer 12 is {} ({} bytes, dynamic); its uploads watched from the next frame", static_cast<void*>(buffer), desc.ByteWidth);
                 }
             }

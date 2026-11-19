@@ -44,6 +44,8 @@ namespace ngvr::config
         "Debug.iSinglePassTest",
         "Debug.iSinglePassReplay",
         "Debug.iSinglePassCopy",
+        "Debug.iSinglePassCheck",
+        "Debug.iSinglePassStencilBits",
         "Debug.bTraceWaits",
         "Debug.bTraceCull",
         "Debug.bTraceD3dCalls",

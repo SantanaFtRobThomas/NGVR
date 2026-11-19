@@ -5,6 +5,9 @@
 // creates it, so everything that uses that shader gets the new one.
 #pragma once
 
+#include <vector>
+
+struct ID3D11Buffer;
 struct ID3D11Device;
 struct ID3D11DeviceContext;
 struct ID3D11RenderTargetView;
@@ -65,4 +68,16 @@ namespace ngvr::shaderswap
     bool ReplayWanted();
     void NoteTargets(unsigned a_count, ID3D11RenderTargetView* const* a_rtvs, ID3D11DepthStencilView* a_dsv);   // the game's OMSetRenderTargets
     void Replay(ID3D11DeviceContext* a_ctx, const DrawArgs& a_args, const Originals& a_originals);
+
+    // [Stereo] bSinglePass's camera blocks (OnePass.cpp), caught as for iRightCameraBlock: NGVR's buffer holding the right eye's block,
+    // made at each of the left eye's uploads of buffer 12; the game's buffer 12; whether both are there with this frame's blocks made;
+    // what the game (or NGVR) last put in buffer 12.
+    ID3D11Buffer* RightBlockBuffer();
+    ID3D11Buffer* GameBlockBuffer();
+    bool BlocksReady();
+    const std::vector<float>& GameBlockNow();
+    // At the right eye's G-buffer, skipped: the block its own last upload would have left in buffer 12, made from the left eye's last
+    // (empty if none), with a_write written into the game's buffer; with a_keep, this frame's made blocks kept for the next frame's
+    // previous rows, as the right eye's G-buffer end does.
+    std::vector<float> FinishRightBlocks(ID3D11DeviceContext* a_ctx, bool a_write, bool a_keep);
 }

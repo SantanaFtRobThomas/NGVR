@@ -3086,6 +3086,24 @@ built (replay, the right prepass skipped, two copies' GPU, picture wrong): main-
 -1.4 at Diamond City's upper stands (1024x1116); at the user's eye Diamond City is main-thread bound (12.5 ms) and gains 0.8 to 1.1,
 Sanctuary is GPU bound and loses 0.3 (a floor). Next: the live side-by-side path behind a player setting, off by default.
 
+**The live path: `[Stereo] bSinglePass` (2026-11-19, `OnePass.cpp`).** Off in the repo and in the user's INI; takes a restart. The
+left eye's G-buffer binds are swapped for NGVR's targets twice an eye wide (the OMSetRenderTargets hook), each of its draws is made
+again for the right eye with the made buffer 12 and the viewport and scissor moved one eye right, the left half is copied back at the
+stage's end, and the right eye's G-buffer stage is skipped with the right half copied in and buffer 12 left as its last upload would.
+A frame that doesn't fit (a bind mixing targets, a draw into others, another buffer 12, a failed copy) has the right eye draw its own;
+the log says how many every 600 frames, and `one pass: main thread a frame` gives the stage's own clock. It turns borrowing and
+`iAoFirstPerson` 1 off and leaves the G-buffer unfoveated. Two things it took: the draw and bind hooks were only installed for traces,
+and `HookedGBuffer` (no stage trace) didn't call the block's stage start and end. Proof: `[Debug] iSinglePassCheck` 1 (the right eye's
+own drawn after, compared) within the moved viewport's rounding (`op4b`, `oxk1`: depth bit-exact 95%, within 16 steps 99.9%); stills
+with bSinglePass toggled inside one frozen run (`[Debug] sTimedSettings`, `opq1` to `opq3`, `shots/work/sp/togglediff.py`) within the
+floor in both eyes; the control (`iSinglePassCheck=2`, buffer 12 not written) the same, so that write isn't needed but is kept.
+Timing (batch 738, table in the doc): main thread -0.45 ms a frame at Sanctuary and about -1.1 at Diamond City's upper stands
+(1024x1116, main-thread bound); GPU +1.1 at the user's eye, which makes both spots slower there. The first timing (batch 733) was
+slower everywhere: `[Debug] iSampleRenderThread` (new, `ThreadTrace.cpp`; `/MAP` now writes `build/Release/NGVR.map` to name its
+offsets) found NGVR's Unmap hook reading every buffer 12 upload back out of write-combined mapped memory, about 1 ms a frame. The
+game's discarding maps of buffer 12 now get NGVR's own memory, copied in at the unmap. Open: foveating the two-eye targets (a rate
+image per half) to take back some GPU; first-person rows 24 to 27 still lag an eye as before.
+
 ### Developers' settings: NGVR-dev.ini (`src/ConfigDev.h`, `tools/devini.py`, `[Menu] bShowDevSettings`)
 
 The user asked for the INI to lose what no player would set, kept in code for tests and dropped at release. 181 of NGVR.ini's 1116

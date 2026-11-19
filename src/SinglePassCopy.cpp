@@ -7,6 +7,7 @@
 #include <d3d11.h>
 
 #include <cstring>
+#include <vector>
 #include <format>
 #include <unordered_map>
 
@@ -126,6 +127,82 @@ void PSStencil(float4 pos : SV_Position)
             return v.depth ? &g_views[a_tex] : nullptr;
         }
     }
+
+    // Bytes a pixel for the formats a G-buffer and its depth use; 0 for others.
+    int FormatBytes(DXGI_FORMAT a_format)
+    {
+        switch (a_format) {
+        case DXGI_FORMAT_R8G8B8A8_TYPELESS: case DXGI_FORMAT_R8G8B8A8_UNORM: case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB: case DXGI_FORMAT_R8G8B8A8_UINT:
+        case DXGI_FORMAT_R8G8B8A8_SNORM: case DXGI_FORMAT_R8G8B8A8_SINT: case DXGI_FORMAT_B8G8R8A8_TYPELESS: case DXGI_FORMAT_B8G8R8A8_UNORM:
+        case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB: case DXGI_FORMAT_B8G8R8X8_UNORM: case DXGI_FORMAT_R10G10B10A2_TYPELESS: case DXGI_FORMAT_R10G10B10A2_UNORM:
+        case DXGI_FORMAT_R10G10B10A2_UINT: case DXGI_FORMAT_R11G11B10_FLOAT: case DXGI_FORMAT_R16G16_TYPELESS: case DXGI_FORMAT_R16G16_FLOAT:
+        case DXGI_FORMAT_R16G16_UNORM: case DXGI_FORMAT_R16G16_UINT: case DXGI_FORMAT_R16G16_SNORM: case DXGI_FORMAT_R16G16_SINT:
+        case DXGI_FORMAT_R32_TYPELESS: case DXGI_FORMAT_R32_FLOAT: case DXGI_FORMAT_R32_UINT: case DXGI_FORMAT_R32_SINT: case DXGI_FORMAT_R24G8_TYPELESS:
+        case DXGI_FORMAT_D24_UNORM_S8_UINT: case DXGI_FORMAT_R24_UNORM_X8_TYPELESS: case DXGI_FORMAT_D32_FLOAT:
+            return 4;
+        case DXGI_FORMAT_R16G16B16A16_TYPELESS: case DXGI_FORMAT_R16G16B16A16_FLOAT: case DXGI_FORMAT_R16G16B16A16_UNORM: case DXGI_FORMAT_R16G16B16A16_UINT:
+        case DXGI_FORMAT_R16G16B16A16_SNORM: case DXGI_FORMAT_R16G16B16A16_SINT: case DXGI_FORMAT_R32G32_TYPELESS: case DXGI_FORMAT_R32G32_FLOAT:
+        case DXGI_FORMAT_R32G32_UINT: case DXGI_FORMAT_R32G32_SINT: case DXGI_FORMAT_R32G8X24_TYPELESS: case DXGI_FORMAT_D32_FLOAT_S8X24_UINT:
+        case DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS:
+            return 8;
+        case DXGI_FORMAT_R8G8_TYPELESS: case DXGI_FORMAT_R8G8_UNORM: case DXGI_FORMAT_R8G8_UINT: case DXGI_FORMAT_R8G8_SNORM: case DXGI_FORMAT_R8G8_SINT:
+        case DXGI_FORMAT_R16_TYPELESS: case DXGI_FORMAT_R16_FLOAT: case DXGI_FORMAT_R16_UNORM: case DXGI_FORMAT_R16_UINT: case DXGI_FORMAT_R16_SNORM:
+        case DXGI_FORMAT_R16_SINT: case DXGI_FORMAT_D16_UNORM:
+            return 2;
+        case DXGI_FORMAT_R8_TYPELESS: case DXGI_FORMAT_R8_UNORM: case DXGI_FORMAT_R8_UINT: case DXGI_FORMAT_R8_SNORM: case DXGI_FORMAT_R8_SINT:
+            return 1;
+        default:
+            return 0;
+        }
+    }
+    // How CompareTarget reads a format's components.
+    singlepass::Kind KindOf(DXGI_FORMAT a_format)
+    {
+        switch (a_format) {
+        case DXGI_FORMAT_R16G16_FLOAT: case DXGI_FORMAT_R16G16B16A16_FLOAT: case DXGI_FORMAT_R16_FLOAT:
+            return singlepass::Kind::Half;
+        case DXGI_FORMAT_R16G16_UNORM: case DXGI_FORMAT_R16G16_UINT: case DXGI_FORMAT_R16G16_TYPELESS: case DXGI_FORMAT_R16G16B16A16_UNORM:
+        case DXGI_FORMAT_R16G16B16A16_UINT: case DXGI_FORMAT_R16G16B16A16_TYPELESS: case DXGI_FORMAT_R16_UNORM: case DXGI_FORMAT_R16_UINT: case DXGI_FORMAT_R16_TYPELESS:
+            return singlepass::Kind::Unorm16;
+        case DXGI_FORMAT_R32_FLOAT: case DXGI_FORMAT_R32G32_FLOAT:
+            return singlepass::Kind::Float32;
+        default:
+            return singlepass::Kind::Bytes;
+        }
+    }
+    bool Depth24(DXGI_FORMAT a_format) { return a_format == DXGI_FORMAT_R24G8_TYPELESS || a_format == DXGI_FORMAT_D24_UNORM_S8_UINT || a_format == DXGI_FORMAT_R24_UNORM_X8_TYPELESS; }
+
+    ID3D11Texture2D* TextureOf(ID3D11View* a_view)
+    {
+        ID3D11Resource* res = nullptr;
+        a_view->GetResource(&res);
+        ID3D11Texture2D* tex = nullptr;
+        if (res) { res->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&tex)); res->Release(); }
+        return tex;
+    }
+
+    // A texture's pixels, row after row with no padding.
+    bool ReadBack(ID3D11DeviceContext* a_ctx, ID3D11Device* a_device, ID3D11Texture2D* a_tex, int a_bytes, std::vector<std::uint8_t>& a_out, std::size_t& a_pitch)
+    {
+        D3D11_TEXTURE2D_DESC d{};
+        a_tex->GetDesc(&d);
+        d.Usage = D3D11_USAGE_STAGING; d.BindFlags = 0; d.CPUAccessFlags = D3D11_CPU_ACCESS_READ; d.MiscFlags = 0;
+        ID3D11Texture2D* staging = nullptr;
+        if (FAILED(a_device->CreateTexture2D(&d, nullptr, &staging)) || !staging) return false;
+        a_ctx->CopyResource(staging, a_tex);
+        D3D11_MAPPED_SUBRESOURCE m{};
+        const bool ok = SUCCEEDED(a_ctx->Map(staging, 0, D3D11_MAP_READ, 0, &m));
+        if (ok) {
+            a_pitch = static_cast<std::size_t>(d.Width) * a_bytes;
+            a_out.resize(a_pitch * d.Height);
+            for (UINT y = 0; y < d.Height; ++y) std::memcpy(a_out.data() + y * a_pitch, static_cast<const std::uint8_t*>(m.pData) + static_cast<std::size_t>(y) * m.RowPitch, a_pitch);
+            a_ctx->Unmap(staging, 0);
+        }
+        staging->Release();
+        return ok;
+    }
+
+    bool CanCopyFrom(ID3D11Device* a_device, ID3D11Texture2D* a_from) { return a_device && a_from && Make(a_device) && ViewsOf(a_device, a_from); }
 
     bool CopyDepth(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_from, ID3D11DepthStencilView* a_to, int a_fromX, int a_toX, int a_width, int a_height, unsigned a_bits)
     {

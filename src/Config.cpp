@@ -31,7 +31,7 @@ namespace ngvr
             "Debug.sShaderReplace", "Debug.sSinglePassShader", "Debug.sSkipStage", "Game.bAlwaysActive", "Game.fAutoAimScreenPercent", "Game.bFixQuitMusicCrash", "Game.bFixQuitVatsCrash", "Game.bFixQuitHang", "Game.bPhysicsStepPerFrame", "Game.bPhysicsStepGameInVats", "Game.bUntieSpeedFromFPS", "Game.sGameSettings", "General.bEnabled", "General.iLogLevel",
             "Hands.bEnabled", "Hands.bPlaceFlames", "Hands.bViewRecoil", "Hands.bViewRecoilEquipped", "Input.bEnabled", "Input.bSendActions", "Laser.bEnabled", "Menu.fFontSize", "Menu.iPixelsHigh", "Menu.iPixelsWide", "Menu.sFonts", "Pipboy.bScreenEffects", "Pipboy.fScreenScale",
             "Quick.sFont", "Reload.bEnabled", "Scope.bSightedForScripts", "Stereo.bAmbientOcclusion", "Stereo.bAoDepthView", "Stereo.bFoveatedShading", "Stereo.fFoveatedInner", "Stereo.fFoveatedOuter", "Debug.iFoveatedStages", "Stereo.iAoFirstPerson", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
-            "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bScreenSpaceReflections", "Stereo.bWaitForUiJob", "Stereo.bZPrePass",
+            "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bScreenSpaceReflections", "Stereo.bSinglePass", "Stereo.bWaitForUiJob", "Stereo.bZPrePass",
             "Stereo.fRenderScale", "Stereo.iEyeHeight", "Stereo.iEyeWidth", "Stereo.iWorldTargetOther", "UI.bHideCrosshair", "UI.bMarkersOnOverlay", "UI.bNoMenuBlur", "UI.bSkipFeaturedItems", "UI.bUiOwnDepth", "UI.fUiMipBias", "UI.iUiWidth",
             "VATS.bFloatChance", "VATS.bGunPart", "VATS.bGunPick", "VATS.bLeaveView", "VATS.bPartsOnOverlay", "VATS.fShotAPMult", "VR.bEnabled", "VR.bRequireHeadset", "VR.sBackend", "VR.sOpenXRHandOffset", "VR.sOpenXRHandPose", "VR.sOpenXRSpace", "Workshop.bLog", "Workshop.bNoObjectLimit",
         };
@@ -156,6 +156,7 @@ namespace ngvr
             s.aoFirstPerson = std::clamp(r.getInt("Stereo", "iAoFirstPerson", s.aoFirstPerson), 0, 1);
             s.aoDepthView = r.getBool("Stereo", "bAoDepthView", s.aoDepthView);
             s.aoLeftEyeOnly = r.getBool("Debug", "bAoLeftEyeOnly", s.aoLeftEyeOnly);
+            s.singlePass = r.getBool("Stereo", "bSinglePass", s.singlePass);
             s.foveatedShading = r.getBool("Stereo", "bFoveatedShading", s.foveatedShading);
             s.foveatedInner = std::max(0.0f, r.getFloat("Stereo", "fFoveatedInner", s.foveatedInner));
             s.foveatedOuter = std::max(s.foveatedInner, r.getFloat("Stereo", "fFoveatedOuter", s.foveatedOuter));
@@ -1388,6 +1389,8 @@ namespace ngvr
             s.singlePassTest = r.getInt("Debug", "iSinglePassTest", s.singlePassTest);
             s.singlePassReplay = r.getInt("Debug", "iSinglePassReplay", s.singlePassReplay);
             s.singlePassCopy = r.getInt("Debug", "iSinglePassCopy", s.singlePassCopy);
+            s.singlePassCheck = std::clamp(r.getInt("Debug", "iSinglePassCheck", s.singlePassCheck), 0, 2);
+            s.singlePassStencilBits = r.getInt("Debug", "iSinglePassStencilBits", s.singlePassStencilBits) & 0xFF;
             s.traceWaits = r.getBool("Debug", "bTraceWaits", s.traceWaits);
             s.traceCull = r.getBool("Debug", "bTraceCull", s.traceCull);
             s.traceD3dCalls = r.getBool("Debug", "bTraceD3dCalls", s.traceD3dCalls);
@@ -1467,6 +1470,16 @@ namespace ngvr
             s.timedSettings = r.getString("Debug", "sTimedSettings", s.timedSettings);
             s.saveTimedSettings = r.getBool("Debug", "bSaveTimedSettings", s.saveTimedSettings);
             s.laterDelaySeconds = r.getFloat("Debug", "fLaterDelaySeconds", s.laterDelaySeconds);
+            if (s.singlePass) {
+                // One pass draws the right eye's G-buffer from the left eye's, with no G-buffer stage of its own: what works in that stage
+                // can't run with it.
+                if (s.zPrePass) { REX::WARN("config: [Stereo] bSinglePass needs bZPrePass=0 (the G-buffer writing depth): off"); s.singlePass = false; }
+                else {
+                    if (s.borrowRightEye) { REX::WARN("config: [Stereo] bSinglePass: bBorrowRightEye is off with it (the borrowing marks the right eye's depth as its G-buffer starts)"); s.borrowRightEye = false; }
+                    if (s.aoFirstPerson == 1) { REX::WARN("config: [Stereo] bSinglePass: iAoFirstPerson 1 is off with it (it keeps each eye's depth partway through its G-buffer)"); s.aoFirstPerson = 0; }
+                    if (s.foveatedShading && (s.foveatedStages & 1)) { REX::INFO("config: [Stereo] bSinglePass: the G-buffer isn't foveated (its targets are two eyes wide)"); s.foveatedStages &= ~1; }
+                }
+            }
             Placed(s);
             return s;
         }

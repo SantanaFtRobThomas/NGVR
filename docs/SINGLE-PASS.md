@@ -41,7 +41,7 @@ of the game's world shader families, written to match 1.11.240's own.
 | Every G-buffer draw replayed for the right eye with its made block (`iSinglePassTest=5`), against its own | within rounding but for the moved viewport's last bits; the control fails | measured |
 | The copies: the game's G-buffer out to a double-width half and back, depth and stencil by draws (`[Debug] iSinglePassCopy`) | the same to the bit; about 0.4 ms of GPU each way at the user's eye | measured |
 | The replay into the right eye's own set, targets switched at each draw (`iSinglePassReplay=3`) | GPU 26.8 ms for the left eye's world against 2.5: out | measured |
-| The replay live, the right eye's stage skipped | not started | |
+| The live path, side by side (`[Stereo] bSinglePass`, `OnePass.cpp`) | every frame one pass; the right eye within the moved viewport's rounding of its own; stills on and off within the floor; main thread -0.45 to -1.1 ms, GPU +1.1 at the user's eye | measured |
 | One cull, the other shaders, image passes | not started | |
 
 At the user's Sanctuary spot the left eye's G-buffer is 1324 draws a frame through 29 vertex shaders. One shader (DXBC
@@ -344,13 +344,84 @@ cross modes differ by about 0.37 ms for nothing. The harness frame, mean of the 
 So the option pays where the main thread binds: busy places and slower CPUs. It costs where the GPU binds. It's a setting for the
 player, off by default.
 
-What the side-by-side version would need (not built). The game's G-buffer targets are shared by the eyes and not cleared between them, so the
-right eye's can't be drawn into them during the left eye's pass. Replays into NGVR's own per-eye targets would switch render
-targets twice a draw. So both eyes' draws go into NGVR's targets twice the eye's width, the game's into the left half by its own
-viewport and the replays into the right by a moved one. At the left eye's G-buffer end the left half is copied into the game's
-targets; at the right eye's, the stage is skipped and the right half copied in. Depth and stencil (the G-buffer writes 0, 1 and
-129) can't be copied by region from a depth target, so they need a full-screen draw: depth by `SV_Depth`, and the stencil's two bits
-by two draws with write masks, or `SV_StencilRef` where the device has it. The copies' GPU cost is unmeasured.
+## The live path: `[Stereo] bSinglePass` (`OnePass.cpp`)
+
+Side by side, as batch 728 priced it. Off in the repo and in the user's INI.
+
+- The left eye's G-buffer stage draws into NGVR's targets twice the eye's width. Each of the game's binds of its G-buffer targets
+  (`OMSetRenderTargets`) is swapped for NGVR's views, so the left eye draws in the left half by its own viewport.
+- After each of its draws the draw is made again for the right eye: the vertex stage's buffer 12 set to NGVR's buffer with the
+  right eye's camera block (made at each of the left eye's uploads, `ShaderSwap.cpp`), the viewports and scissor rects moved one eye
+  right, then all put back.
+- At the stage's end the game's own targets are bound again (the game's state cache believes them bound) and the left half copied
+  in: colours by region, depth and stencil by `SinglePassCopy.cpp`'s draws (bits 0x81, `[Debug] iSinglePassStencilBits`).
+- At the right eye's G-buffer stage the stage is left out. The right half is copied in, and buffer 12 gets the block the right
+  eye's last upload would have left. Its made blocks are kept for the next frame's previous rows, as its own stage end would.
+- Anything that doesn't fit sends that frame's right eye through its own stage: a bind mixing the G-buffer's targets with others (the
+  left eye's draws so far are put back first and it carries on in the game's), a draw into other targets, a draw with another
+  buffer 12, a failed copy. The game's targets made again (a new size) are noticed by a whole set of strangers, and NGVR's remade
+  after them; untested. Every 600 frames the log says how many frames went one pass and why the rest didn't.
+- It turns `bBorrowRightEye` and `iAoFirstPerson` 1 off (both work inside each eye's G-buffer stage) and leaves the G-buffer
+  unfoveated (its targets are two eyes wide). It needs `bZPrePass=0`. The hooks go in at the start, so it takes effect then.
+- Its targets cost about 280 MB at the user's eye (six targets and depth, twice 2144x2337).
+
+Two things it took (measured):
+
+- The draw and bind hooks were only installed for the stage trace and a few UI settings. Batch 730's runs without
+  `bTraceStages` never found buffer 12 ("no camera blocks yet" every frame); with it (`op1t`) every frame went one pass.
+- The G-buffer hook without the stage trace (`HookedGBuffer`) didn't call the camera block's stage start and end. It does now when
+  single pass is on.
+
+What it gives, measured at Sanctuary (harness eye 1307x1307, the user's INI, borrowing off and the G-buffer unfoveated throughout):
+
+- Every frame one pass once the camera blocks exist (from the second window: 600 of 600), 1322 to 1326 draws a frame made again;
+  Diamond City's upper stands 1848 to 1854 (`opq3`).
+- `[Debug] iSinglePassCheck` (every 600 frames the right half read back as put in, then the right eye's own stage drawn from a
+  cleared depth, read back and compared). Against the right eye's own drawn with the made blocks (`op4b`, `iRightCameraBlock=1`):
+  depth the same to the bit at 95.1%, within 16 steps at 99.92%; targets 0, 2, 3 and 4 within rounding at 99.5% or more, target 1
+  (the sphere-mapped normal) at 66 to 81%, motion at 88 to 97%. That's the moved viewport's last bits, as `iSinglePassTest=5` found.
+  Against the right eye's own blocks (`op4a`): depth within 16 steps at 95.9 to 99.8%, target 1 within rounding at 13 to 18%: the
+  made blocks' 1e-5 differences, which the encoding magnifies.
+- Stills with bSinglePass toggled inside one run (`[Debug] sTimedSettings`, the world's time at 0.001 so the scene holds): on, off,
+  on, off four seconds apart. At Sanctuary (`opq1`) the right eye's on against off differ at 7.8 to 8.5% of pixels by more than 2
+  and 0.35 to 0.41% by more than 8, against 6.6 to 7.7% and 0.23 to 0.32% between two frames both on or both off; past 32,
+  0.001 to 0.004% against 0.0002 to 0.0016%. The left eye's on against off sit within its own floor. The differences are an even
+  grain over both eyes, the fingers' edges, nothing the right eye has alone. Diamond City (`opq3`): both eyes within the floor.
+- The control, buffer 12 not written at the skip (`iSinglePassCheck=2`, `opq2`): the same as with it. The right eye's later stages
+  upload their own block before reading it (inferred). The check frames also found the written block within 0.0078 of the right
+  eye's own last upload but for row 24 (0.15), and once rows 30, 35 and 36 far off (the frame's last upload of another kind). It's
+  kept: it costs one small map.
+- Across separate runs the stills' noise is larger than the effect (two off runs differ at 9 to 10% of pixels by more than 8, wind and
+  hands), so they're not a test here.
+
+### What it costs and saves (batch 738)
+
+Off is the user's INI as it is (borrowing on, the G-buffer foveated); on adds `bSinglePass=1`. The harness frame, mean of the windows
+after the first two; pairs alternate off and on.
+
+| Where, eye | Off | On | Frame | Main thread, both eyes' worlds | GPU | |
+|---|---|---|---|---|---|---|
+| Sanctuary, 1024x1116 (main-thread bound) | 7.20, 7.25, 7.23 | 6.76, 6.83, 6.74 | -0.42 to -0.49 | 5.96 to 5.50 | | measured |
+| Diamond City's upper stands, 1024x1116 | 12.14, 12.26 | 11.03, 11.27 | -1.0, -1.1 | 10.65 to 9.60 | 8.5 to 7.5-7.8 | measured |
+| Sanctuary, the user's eye (GPU bound) | 10.29, 10.30 | 11.35, 11.41 | +1.06, +1.11 | 5.57 to 5.30 | 9.95 to 11.04 | measured |
+| Diamond City's upper stands, the user's eye | 12.38, 12.28 | 13.61, 13.70 | +1.2, +1.4 | 10.90 to 9.75 | 12.0 to 13.3 | measured |
+
+- The main thread saves 0.45 ms at Sanctuary and about 1.1 at Diamond City. The right eye's world drops 0.7 and 1.4 ms; the left
+  eye's grows 0.25 to 0.4, of which the replays are 0.20 ms and the copies 0.01 (its own clock, `one pass: main thread a frame`).
+- The GPU pays about 1.1 ms at the user's eye: the two copies (about 0.4 ms each way) and the G-buffer unfoveated in both eyes. At
+  Diamond City at the user's eye, main-thread bound off by a hair, it becomes GPU bound and slower.
+- So it's for a slower processor with GPU to spare: off by default, and off in the user's INI, whose frame is GPU bound.
+
+The first timing (batch 733) had the path slower everywhere: +0.4 to +0.8 ms at Sanctuary's small eye. Its own clock said the
+replays cost 0.17 ms, so the rest was elsewhere. `[Debug] iSampleRenderThread` (new: samples the render thread's instruction pointer)
+put NGVR.dll at 14 to 19% of the render thread against 1.9% off, nearly all in `std::vector<float>::assign`'s memcpy: the Unmap hook
+copying each of the game's buffer 12 uploads out of the mapped memory. That memory is write-combined, under DXVK the card's own where it
+can be, and each read crosses the bus. Now the game's discarding maps of buffer 12 are handed NGVR's own memory, copied into the mapped
+memory at the unmap, written and never read; NGVR.dll is 3.2 to 3.5% (`oxp1`). The check against the right eye's own (`oxk1`) is as
+before: depth the same to the bit at 95%, within 16 steps at 99.9%. `iRightCameraBlock` had the same cost and the same fix.
+
+What could take GPU time back: foveating the two-eye targets (a rate image with a centre per half), which would need NGVR's DXVK patch
+to take one; untried.
 
 ## What it would buy and cost at the user's settings
 
