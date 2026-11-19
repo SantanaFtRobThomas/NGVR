@@ -442,6 +442,7 @@ namespace ngvr::grab
             const RE::hknpShape* shape = nullptr;
             std::uint32_t        filter = 0, ourFilter = 0;
             float                until = 0;
+            bool                 letGo = false;   // let go from the hand, not flicked or pulled (those fly at the player: fLeaveClearUnits isn't theirs)
         };
 
         std::mutex             g_mutex;   // Update can run on the load thread, as can the messages below
@@ -1586,7 +1587,7 @@ namespace ngvr::grab
                     REX::INFO("grab: body {}'s motion now turns at {:.2f} rad/s", held.body, m::Length(m::Vec3{ w[0], w[1], w[2] }));
                 }
                 g_letAt[a_side] = a_now;
-                g_leaving.push_back({ held.body, held.shape, held.filter, held.ourFilter, a_now + s.grabLeaveSeconds });
+                g_leaving.push_back({ held.body, held.shape, held.filter, held.ourFilter, a_now + s.grabLeaveSeconds, true });
                 REX::INFO("grab: hand {} let go of body {}{}, at {:.0f} units a second", a_side, held.body, a_throw ? "" : ", no throw", m::Length(v) / kHavokPerUnit);
                 if (s.grabThrownNoise || s.grabThrownBreaks) WatchLanding(a_world, held, v, a_now);
             }
@@ -2006,10 +2007,25 @@ namespace ngvr::grab
         }
 
         for (auto it = g_leaving.begin(); it != g_leaving.end();) {
-            if (now < it->until) { ++it; continue; }
-            if (StillThere(world, it->body, it->shape, it->ourFilter)) {
+            const bool there = StillThere(world, it->body, it->shape, it->ourFilter);
+            // [Grab] fLeaveClearUnits: clear of the player, it's solid at once. Held things are in the player's group too (Take), so one
+            // let go over another still in hand fell through it (item 31).
+            bool clear = false;
+            float off = 0;
+            if (now < it->until && there && it->letGo && s.grabLeaveClearUnits > 0) {
+                const auto& body = *BodyOf(world, it->body);
+                const m::Vec3 at = m::Scale(CentreOf(MotionOf(world, body)), 1.0f / kHavokPerUnit);
+                const float radius = FromHalf(body.m_radiusOfComCenteredBoundingSphere.m_value) / kHavokPerUnit;
+                off = std::hypot(at.x - me->data.location.x, at.y - me->data.location.y) - radius;
+                clear = off > s.grabLeaveClearUnits;
+            }
+            if (now < it->until && !clear) { ++it; continue; }
+            if (there) {
                 world->SetBodyCollisionFilterInfo(IdOf(it->body), it->filter);
-                if (s.grabLog) REX::INFO("grab: body {} has its filter {:#x} back", it->body, it->filter);
+                if (s.grabLog) {
+                    if (clear) REX::INFO("grab: body {} has its filter {:#x} back, {:.0f} units clear of the player ([Grab] fLeaveClearUnits)", it->body, it->filter, off);
+                    else REX::INFO("grab: body {} has its filter {:#x} back", it->body, it->filter);
+                }
             }
             it = g_leaving.erase(it);
         }

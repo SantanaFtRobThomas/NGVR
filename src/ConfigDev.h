@@ -175,6 +175,7 @@ namespace ngvr::config
         "Grab.iLogEveryFrames",
         "Grab.fPlayerSpeedSeconds",
         "Grab.fLeaveSeconds",
+        "Grab.fLeaveClearUnits",
         "Grab.iScanFrames",
         "Melee.bLog",
         "Melee.iRayLayer",

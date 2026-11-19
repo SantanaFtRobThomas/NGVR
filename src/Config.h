@@ -590,6 +590,7 @@ namespace ngvr
         float       grabBodyBreak = 40;           // and let go once the held point's further than this from the palm, for grabBreakSeconds
         float       grabBreakSeconds = 0.4f;      // for this long, and it's dropped
         float       grabLeaveSeconds = 0.3f;      // a thing let go passes through you for this long
+        float       grabLeaveClearUnits = 20.0f;  // [Grab] fLeaveClearUnits: unless it's this far clear of your middle, across the floor; 0 = always
         bool        grabPull = true;              // a thing pointed at comes to the hand
         float       grabPullReach = 420;          // units
         float       grabPullDegrees = 6;          // how far off the line it can be
