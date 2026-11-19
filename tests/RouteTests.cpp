@@ -213,6 +213,17 @@ int main()
         CHECK(u[RB_].via == Via::Ngvr && u[RB_].pad == 0 && u[RB_].why == Why::NudgeLeave);
         CHECK(u[LB_].why == Why::Setting && u[LB_].pad == kStart);
     }
+    // [VATS] bFireCrit: with the meter full in VATS both lower buttons are NGVR's, the critical; the upper ones as before.
+    {
+        Now n = User();
+        n.vatsCrit = true;
+        const auto u = RouteOf(n);
+        CHECK(u[RA].via == Via::Ngvr && u[RA].pad == 0 && u[RA].why == Why::VatsCrit);
+        CHECK(u[LA].via == Via::Ngvr && u[LA].why == Why::VatsCrit);
+        CHECK(u[RB_].why == Why::Setting);
+        n.mouse = true;
+        CHECK(RouteOf(n)[LA].why == Why::VatsCrit);
+    }
     std::printf("RouteTests: all passed\n");
     return 0;
 }

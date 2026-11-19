@@ -577,6 +577,7 @@ namespace ngvr
             s.vatsFire = r.getBool("VATS", "bFire", s.vatsFire);
             s.vatsFireFillsCrit = r.getBool("VATS", "bFireFillsCrit", s.vatsFireFillsCrit);
             s.vatsFireCrit = r.getBool("VATS", "bFireCrit", s.vatsFireCrit);
+            s.vatsCritPrompt = r.getBool("VATS", "bCritPrompt", s.vatsCritPrompt);
             s.vatsWalk = r.getBool("VATS", "bWalk", s.vatsWalk);
             s.vatsWalkAPPerMetre = std::clamp(r.getFloat("VATS", "fWalkAPPerMetre", s.vatsWalkAPPerMetre), 0.0f, 100.0f);
             s.vatsShowHands = r.getBool("VATS", "bShowHands", s.vatsShowHands);

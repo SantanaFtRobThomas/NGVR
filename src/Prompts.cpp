@@ -18,6 +18,7 @@
 #include "Headset.h"
 #include "SideLogic.h"
 #include "UiLogic.h"
+#include "Vats.h"
 
 #include <atomic>
 #include <cmath>
@@ -388,6 +389,64 @@ namespace ngvr::prompts
             FixTutorialFields(tutorial, "TutorialText_mc", 0, a_s, 1 - a_s.gunHand);
         }
 
+        // [VATS] bCritPrompt: with bFireCrit, in VATS with the meter full and no critical armed yet, the crit meter's label ("CRIT") shows the
+        // controls a press of which arms one: those the route gives to it (Why::VatsCrit, vats::CritTakes), the on hand's first, as the
+        // controllers' marks draw them. The game showed no critical hint with the meter full and bFire (vcp1, 2026-11-19), and the user's
+        // sHiddenHints hides VATS's button bar (the play test of 2026-11-19, item 2). The label grows to the left. As the game wrote it
+        // again once a critical's armed or the meter's spent, VATS closes, or the key's off; written again if the game writes it.
+        struct CritLabel
+        {
+            std::string game, mine, marks, autoSize;
+            bool        shown = false;
+            int         logs = 0;
+        };
+        CritLabel g_crit;
+
+        void FixCritLabel(GV& a_root, const Settings& a_s)
+        {
+            GV group, meter, field, html;
+            if (!a_root.GetMember("BottomCenterGroup_mc", &group) || !group.IsDisplayObject()) return;
+            if (!group.GetMember("CritMeter_mc", &meter) || !meter.IsDisplayObject()) return;
+            if (!meter.GetMember("DisplayText_tf", &field) || !field.IsDisplayObject()) return;
+            if (!field.GetMember("htmlText", &html) || !html.IsString()) return;
+            const std::string now = html.GetString();
+            std::vector<Mark> marks;
+            std::string key;
+            if (a_s.vatsCritPrompt && vats::CritTakes() && !vats::CritArmed()) {
+                const auto route = input::Route(false);
+                const Marks& all = CurrentMarks(a_s);
+                for (int onHand = 1; onHand >= 0; --onHand)
+                    for (int i = 0; i < 12; ++i)
+                        if (route[i].why == route::Why::VatsCrit && (route[i].hand == a_s.gunHand) == (onHand == 1)) {
+                            marks.push_back(all[i]);
+                            key += std::format("control {} {}; ", i, all[i].glyph ? std::format("glyph {}", all[i].glyph) : std::format("'{}'", all[i].text));
+                        }
+            }
+            if (marks.empty()) {
+                if (!g_crit.shown) return;
+                g_crit.shown = false;
+                if (now == g_crit.mine) field.SetMember("htmlText", GV(g_crit.game.c_str()));
+                if (!g_crit.autoSize.empty()) field.SetMember("autoSize", GV(g_crit.autoSize.c_str()));
+                if (g_crit.logs < 40 && ++g_crit.logs) REX::INFO("prompts: the crit meter's label as the game wrote it again ([VATS] bCritPrompt)");
+                return;
+            }
+            if (g_crit.shown && now == g_crit.mine && key == g_crit.marks) return;
+            if (!g_crit.shown) {
+                GV size;
+                g_crit.autoSize = field.GetMember("autoSize", &size) && size.IsString() ? std::string(size.GetString()) : std::string();
+            }
+            if (!g_crit.shown || now != g_crit.mine) g_crit.game = now;
+            const std::string want = WithMarksBefore(g_crit.game, marks, kFont);
+            field.SetMember("autoSize", GV("right"));
+            field.SetMember("htmlText", GV(want.c_str()));
+            GV back;
+            g_crit.mine = field.GetMember("htmlText", &back) && back.IsString() ? std::string(back.GetString()) : want;
+            g_crit.marks = key;
+            g_crit.shown = true;
+            if (g_crit.logs < 40 && ++g_crit.logs)
+                REX::INFO("prompts: the crit meter's label shows the controls that arm a critical ({}) ([VATS] bCritPrompt): {}", key, g_crit.mine);
+        }
+
         // [Prompts] sHiddenHints: a hint named there by its menu and path is hidden, each frame the game shows it again.
         bool HideHint(GV& a_hint, const std::string& a_path, const Settings& a_s)
         {
@@ -516,7 +575,10 @@ namespace ngvr::prompts
                     hints.nextWalk = start + kWalkEvery;
                 }
                 FixMenu(root, hints, s, name);
-                if (name == "HUDMenu") FixTutorial(root, s);
+                if (name == "HUDMenu") {
+                    FixTutorial(root, s);
+                    FixCritLabel(root, s);
+                }
                 kept[name] = std::move(hints);
             }
             g_menus = std::move(kept);

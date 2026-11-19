@@ -1019,12 +1019,10 @@ namespace ngvr::vats
             return false;
         }
         if (s_taken[a_hand]) return true;
-        const auto& s = GetSettings();
-        if (!down || !s.vatsFire || !s.vatsFireCrit || !g_fires.load() || !g_menuUp.load()) return false;
+        if (!down || !CritTakes()) return false;   // not full: the press is the button's own, a reload on the off hand's X
         auto* const player = RE::PlayerCharacter::GetSingleton();
         const float charge = player ? player->vatsCriticalCharge : 0;
         const std::uint32_t banked = player ? player->vatsCriticalCount : 0;
-        if (charge < 100.0f && banked == 0) return false;   // not full: the press is the button's own, a reload on the off hand's X
         s_taken[a_hand] = true;
         const bool was = g_critArmed.exchange(true);
         REX::INFO("vats: the {} hand's lower button with the meter at {:.1f} and {} banked: {} ([VATS] bFireCrit)", a_hand == 0 ? "left" : "right", charge,
@@ -1033,6 +1031,16 @@ namespace ngvr::vats
             if (auto* const headset = GetHeadset()) headset->Haptic(a_hand, 0.08f, 0.6f);
         return true;
     }
+
+    bool CritTakes()
+    {
+        const auto& s = GetSettings();
+        if (!s.vatsFire || !s.vatsFireCrit || !g_fires.load() || !g_menuUp.load()) return false;
+        auto* const player = RE::PlayerCharacter::GetSingleton();
+        return player && (player->vatsCriticalCharge >= 100.0f || player->vatsCriticalCount > 0);
+    }
+
+    bool CritArmed() { return g_critArmed.load(); }
 
     bool CritWanted()
     {

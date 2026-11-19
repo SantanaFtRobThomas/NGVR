@@ -14,6 +14,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace ngvr::prompts
 {
@@ -312,6 +313,27 @@ namespace ngvr::prompts
         }
         out.append(a_html.substr(at));
         if (a_changed) *a_changed = changed;
+        return out;
+    }
+
+    // [VATS] bCritPrompt: a label's html (the crit meter's "CRIT") with these marks before its words, each a glyph in a_glyphFont or a word
+    // as the game shows a key, then a space. They go inside the label's font tag, so its size and colour are theirs. The html as it is
+    // when no mark shows anything or it has no font tag.
+    inline std::string WithMarksBefore(std::string_view a_html, const std::vector<Mark>& a_marks, std::string_view a_glyphFont)
+    {
+        std::string runs;
+        for (const auto& m : a_marks) {
+            if (m.glyph) runs += std::string("<font face=\"") + std::string(a_glyphFont) + "\">" + m.glyph + "</font>";
+            else if (!m.text.empty()) runs += KeyText(m);
+            else continue;
+            runs += ' ';
+        }
+        const auto face = Lower(a_html).find("face=\"");
+        const auto open = face == std::string::npos ? std::string::npos : a_html.find('>', face);
+        if (runs.empty() || open == std::string_view::npos) return std::string(a_html);
+        std::string out(a_html.substr(0, open + 1));
+        out += runs;
+        out += a_html.substr(open + 1);
         return out;
     }
 

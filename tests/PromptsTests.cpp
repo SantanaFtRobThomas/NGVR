@@ -82,6 +82,14 @@ int main()
         CHECK(SwapGlyphRuns("no tags", [](char) { return 'Z'; }) == "no tags");
         CHECK(SwapGlyphRuns("<FONT FACE=\"$Controller_Buttons\">A", [](char) { return 'Z'; }) == "<FONT FACE=\"$Controller_Buttons\">A");   // unclosed
     }
+    {   // bCritPrompt: the crit meter's label with the controls that arm a critical before its word, inside its font tag.
+        const std::string html = R"(<P ALIGN="LEFT"><FONT FACE="$MAIN_Font_Light" SIZE="20" COLOR="#FFFFFF">CRIT</FONT></P>)";
+        CHECK(WithMarksBefore(html, { Mark{ 'A' }, Mark{ 'C' } }, "$G") ==
+              R"(<P ALIGN="LEFT"><FONT FACE="$MAIN_Font_Light" SIZE="20" COLOR="#FFFFFF"><font face="$G">A</font> <font face="$G">C</font> CRIT</FONT></P>)");
+        CHECK(WithMarksBefore(html, { Mark{ 0, "R GRIP" } }, "$G") == R"(<P ALIGN="LEFT"><FONT FACE="$MAIN_Font_Light" SIZE="20" COLOR="#FFFFFF">R GRIP) CRIT</FONT></P>)");
+        CHECK(WithMarksBefore(html, { Mark{}, Mark{ 0, "", true } }, "$G") == html);   // nothing to show
+        CHECK(WithMarksBefore("CRIT", { Mark{ 'A' } }, "$G") == "CRIT");                // no font tag
+    }
     {   // bFavouriteStickClick: the RB glyph to the quick menu's stick click, RS on the right, LS on the left; nothing else changes.
         CHECK(FavouriteGlyph(Shown{ true, true, "L" }, 1) == 'M');
         CHECK(FavouriteGlyph(Shown{ true, true, "L" }, 0) == 'H');

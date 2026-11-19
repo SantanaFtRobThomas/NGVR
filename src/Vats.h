@@ -44,4 +44,9 @@ namespace ngvr::vats
     // full, its press arms the critical and is kept from the game until let go (true: not passed on). Otherwise false, and the press
     // goes on as it would. Input thread.
     bool CritPress(int a_hand, bool a_held);
+    // The one rule for when a lower button's press is taken for the critical (CritPress), as the route has it (Why::VatsCrit): bFire and
+    // bFireCrit, VATS up with the trigger firing there, and the meter full or a critical banked. Any thread.
+    bool CritTakes();
+    // The critical armed by a press, the next shot in VATS not yet made. Any thread.
+    bool CritArmed();
 }
