@@ -100,6 +100,8 @@ namespace ngvr::throwing
         RE::NiPointer<RE::NiAVObject>& g_hiddenWeapon = Forever<RE::NiPointer<RE::NiAVObject>>();   // the gun's node, culled while the throwable's in the hand
         m::Vec3 g_heldLocal;                            // its place on the hand bone, in the bone's units
         m::Vec3 g_pinLocal;                             // where the off hand takes its pin, on the hand bone ([Throw] sPinAt, else its middle)
+        bool    g_lighterIn = false;                    // g_pin is the lighter ([Throw] sLighterModel)
+        m::Vec3 g_flameLocal;                           // and its flame's lighting point on the off hand's bone ([Throw] sLighterFlameAt)
         // For the fingers (FingerBox, from the hands' update): which hand holds it, where on the bone and how round, in the bone's units.
         struct HeldBox
         {
@@ -136,6 +138,7 @@ namespace ngvr::throwing
                 if (auto* const parent = g_pin->parent) parent->DetachChild(g_pin.get());
                 g_pin.reset();
             }
+            g_lighterIn = false;
         }
         // ---- [Throw] sPinParts: the throwable's own pin and ring, taken off its model at the pull and held in the off hand ----
         // The game's grenades are one shape, pin and all (GrenadeFrag.nif: one BSTriShape of 862 vertices), but the pin's pieces are
@@ -427,7 +430,8 @@ namespace ngvr::throwing
         }
 
         // A model loaded into a hand (sPinModel, sLighterModel), held from its palm at a_hold (as sHold) and a_scale; null if it won't load.
-        RE::NiAVObject* ModelInHand(int a_side, const std::string& a_model, const float* a_hold, float a_scale, const char* a_key)
+        // a_point, if given, is a place on the model, turned into the same place on the hand's bone.
+        RE::NiAVObject* ModelInHand(int a_side, const std::string& a_model, const float* a_hold, float a_scale, const char* a_key, m::Vec3* a_point = nullptr)
         {
             const auto& s = GetSettings();
             auto* const bone = HandBone(a_side);
@@ -467,6 +471,7 @@ namespace ngvr::throwing
             x.t = m::Add(m::Add(m::Vec3{ s.grabPalm, 0, 0 }, m::Scale(grab::PalmNormal(a_side), s.grabSeatUnits)), m::Vec3{ a_hold[0], a_hold[1], a_hold[2] });
             hands::FromXform(x, copy->local);
             copy->local.scale = a_scale;
+            if (a_point) *a_point = hands::Apply(x, m::Scale(*a_point, a_scale));
             bone->AttachChild(copy, true);
             if (s.throwLog) REX::INFO("throw: {} 'meshes\\{}' in the {} hand", a_key, a_model, a_side == 0 ? "left" : "right");
             return copy;
@@ -487,7 +492,34 @@ namespace ngvr::throwing
         {
             const auto& s = GetSettings();
             UnshowPin();
-            if (auto* const copy = ModelInHand(a_side, s.throwLighterModel, s.throwLighterHold, s.throwLighterScale, "sLighterModel")) g_pin.reset(copy);
+            m::Vec3 flame{ s.throwLighterFlameAt[0], s.throwLighterFlameAt[1], s.throwLighterFlameAt[2] };
+            if (auto* const copy = ModelInHand(a_side, s.throwLighterModel, s.throwLighterHold, s.throwLighterScale, "sLighterModel", &flame)) {
+                g_pin.reset(copy);
+                g_lighterIn = true;
+                g_flameLocal = flame;
+                // [Throw] bLighterFlameUp: the flame stands up in the world, as a flame does, whichever way the lighter's held. LighterOn.nif's
+                // flame is a billboard of mode 1 (NiBillboardNode 'flame'), which the game turns about one of the node's own level axes to
+                // face the eye (0x1416dbc80, from its UpdateWorldData), so the flame leaned with the lighter and was edge on from some sides
+                // (the user's F10s of 19 Nov 12:32, item 12). Mode 5 there drops the node's turn for the world's axes and turns it about the
+                // world's up to face the eye, the way the flame's card faces (lfu7: as full as the model's own). Its place is still the
+                // lighter's top. Its glow (mode 4) is left alone. Tried first: the node or its parent turned upright each frame (lfu1, lfu3),
+                // mode 0 (lfu2), and mode 5 with the card turned a quarter (lfu5): edge on or gone.
+                int changed = 0;
+                const auto find = [&](auto&& a_self, RE::NiAVObject* a_object) -> void {
+                    if (!a_object) return;
+                    if (const auto* rtti = a_object->GetRTTI(); s.throwLighterFlameUp && rtti && std::string_view(rtti->GetName()) == "NiBillboardNode") {
+                        auto& mode = static_cast<RE::NiBillboardNode*>(a_object)->flags.flags;
+                        if ((mode & 7) == static_cast<std::uint16_t>(RE::NiBillboardNode::FaceMode::kRotateAboutUp)) {
+                            mode = static_cast<std::uint16_t>((mode & ~7) | static_cast<std::uint16_t>(RE::NiBillboardNode::FaceMode::kBSRotateAboutUp));
+                            ++changed;
+                        }
+                    }
+                    if (auto* const node = a_object->IsNode())
+                        for (auto& child : node->children) a_self(a_self, child.get());
+                };
+                find(find, copy);
+                if (s.throwLog && s.throwLighterFlameUp) REX::INFO("throw: the lighter's flame stands up, {} billboard{} to turn about the world's up ([Throw] bLighterFlameUp)", changed, changed == 1 ? "" : "s");
+            }
         }
         // [Throw] sPinSound, as plugin|id.
         void PlayPinSound()
@@ -1185,6 +1217,23 @@ namespace ngvr::throwing
                 const m::Vec3 d = m::Scale(m::Mul(m::Transpose(head.r), m::Sub(heldAt, palm)), kCmPerUnit);
                 REX::INFO("throw: the pin's place from the off hand's palm: {:.1f} cm right, {:.1f} up, {:.1f} back in the headset's axes ({:.1f} cm)", d.x, d.y, d.z,
                     in.offDistanceCm);
+            }
+            // [Throw] fLightReachCm: the lighter's flame held to the rag lights it, as a real one would, with no grab (the user, 2026-11-19,
+            // item 12: "holding it to the end of the molotov doesn't light it"). The rag is where sPinAt puts the pin.
+            if (s.throwLightReachCm > 0 && g_lighterIn && g_pin && (g_state.stage == Stage::kHeld || g_state.stage == Stage::kPinning)) {
+                const m::Vec3 flame = hands::Apply(offHand, g_flameLocal);
+                const float cm = m::Length(m::Sub(flame, heldAt)) * kCmPerUnit;
+                in.lit = cm <= s.throwLightReachCm;
+                static float s_flameSince = 0;
+                s_flameSince += dt;
+                if (in.lit || (s.throwLog && s_flameSince >= 1.0f)) {
+                    s_flameSince = 0;
+                    // The way from the flame to the rag in the headset's axes too, so a test's fake hand can be put there.
+                    hands::Xform eyes;
+                    const m::Vec3 d = hands::WorldHead(eyes) ? m::Scale(m::Mul(m::Transpose(eyes.r), m::Sub(heldAt, flame)), kCmPerUnit) : m::Vec3{};
+                    REX::INFO("throw: the lighter's flame {:.1f} cm from the rag ({:.1f} right, {:.1f} up, {:.1f} back){}", cm, d.x, d.y, d.z,
+                        in.lit ? ": lit ([Throw] fLightReachCm)" : "");
+                }
             }
         }
 

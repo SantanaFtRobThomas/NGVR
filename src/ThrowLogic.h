@@ -143,6 +143,7 @@ namespace ngvr::throwing
         bool  have = false;            // a throwable equipped, with one or more in the inventory
         bool  offGrip = false;         // the off-hand's grab
         float offDistanceCm = 1e9f;    // the off-hand from the throwable in the on-hand
+        bool  lit = false;             // a lighter's flame at its rag ([Throw] fLightReachCm): as the pin pulled, with no grab
         Vec   velocity;                // the on-hand's, metres a second
         float dt = 0;                  // seconds since the last step, in the game's time
         float fuse = 0;                // the throwable's fuse, seconds; 0 none
@@ -167,6 +168,16 @@ namespace ngvr::throwing
         a_st.onWas = a_in.onGrip;
         a_st.offWas = a_in.offGrip;
         const float dt = std::isfinite(a_in.dt) && a_in.dt > 0 ? a_in.dt : 0;
+        // The pin out (or the rag lit): the fuse starts.
+        const auto arm = [&] {
+            a_st.stage = Stage::kArmed;
+            a_st.cooked = 0;
+            a_st.budget = CookBudget(a_in.fuse, a_s.minCookSeconds);
+            a_st.ticked = 0;
+            a_st.history = {};
+            out.pin = true;
+            out.budget = a_st.budget;
+        };
         switch (a_st.stage) {
         case Stage::kIdle:
             if (onPress && a_in.atBack && a_in.free) {
@@ -185,6 +196,10 @@ namespace ngvr::throwing
                 out.cancel = true;
                 break;
             }
+            if (a_in.lit) {
+                arm();
+                break;
+            }
             if (a_st.stage == Stage::kHeld) {
                 if (offPress && std::isfinite(a_in.offDistanceCm) && a_in.offDistanceCm <= a_s.pinReachCm) {
                     a_st.stage = Stage::kPinning;
@@ -193,15 +208,7 @@ namespace ngvr::throwing
                 break;
             }
             if (!a_in.offGrip) { a_st.stage = Stage::kHeld; break; }   // let go of the pin before it came out
-            if (std::isfinite(a_in.offDistanceCm) && a_in.offDistanceCm >= a_st.pinFrom + a_s.pinPullCm) {
-                a_st.stage = Stage::kArmed;
-                a_st.cooked = 0;
-                a_st.budget = CookBudget(a_in.fuse, a_s.minCookSeconds);
-                a_st.ticked = 0;
-                a_st.history = {};
-                out.pin = true;
-                out.budget = a_st.budget;
-            }
+            if (std::isfinite(a_in.offDistanceCm) && a_in.offDistanceCm >= a_st.pinFrom + a_s.pinPullCm) arm();
             break;
         case Stage::kArmed:
             a_st.cooked += dt;

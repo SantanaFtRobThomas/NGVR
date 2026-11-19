@@ -145,6 +145,33 @@ namespace
         CHECK(st.stage == Stage::kIdle);
     }
 
+    // [Throw] fLightReachCm: the lighter's flame at the rag lights it with no grab of the off hand's, held or mid-pull alike.
+    void LitByTheFlame()
+    {
+        const Settings s;
+        State st;
+        Update(st, Reaching(false), s);
+        Update(st, Reaching(true), s);
+        Input in = Reaching(true, false);
+        CHECK(!Update(st, in, s).pin);
+        CHECK(st.stage == Stage::kHeld);
+        in.lit = true;
+        const Step lit = Update(st, in, s);
+        CHECK(lit.pin);
+        CHECK(Near(lit.budget, 3.0f));
+        CHECK(st.stage == Stage::kArmed);
+        // Lit again while it burns: nothing more.
+        CHECK(!Update(st, in, s).pin);
+        // Let go before it's lit: back to the inventory, as before.
+        State st2;
+        Update(st2, Reaching(false), s);
+        Update(st2, Reaching(true), s);
+        Input gone = Reaching(false, false);
+        gone.lit = true;
+        CHECK(Update(st2, gone, s).cancel);
+        CHECK(st2.stage == Stage::kIdle);
+    }
+
     void ArmedAndLetGoSlowlyIsDropped()
     {
         const Settings s;
@@ -252,6 +279,7 @@ int main()
     LetGoBeforeThePinPutsItBack();
     ThePinTakenAndLetGoBeforeItsOut();
     PulledCookedThrown();
+    LitByTheFlame();
     ArmedAndLetGoSlowlyIsDropped();
     CooksOffInTheHand();
     NoFuseNoCooking();
