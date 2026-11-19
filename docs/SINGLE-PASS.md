@@ -412,6 +412,26 @@ after the first two; pairs alternate off and on.
   Diamond City at the user's eye, main-thread bound off by a hair, it becomes GPU bound and slower.
 - So it's for a slower processor with GPU to spare: off by default, and off in the user's INI, whose frame is GPU bound.
 
+Again with SteamVR, its compositor and ALVR shut (batch 740 and 740b, 2026-11-19; batch 738 had them up). Frame, the median of the
+last three windows:
+
+| Where, eye | Off | On | Frame | GPU off to on | |
+|---|---|---|---|---|---|
+| Sanctuary, 1024x1116 | 7.01, 6.85, 7.08, 6.86 | 6.41, 6.37, 6.52, 6.41 | -0.45 to -0.60 | 5.0 to 4.8 | measured |
+| Diamond City's upper stands, 1024x1116 | 12.09, 11.87, 11.52 | 10.73, 10.82, 10.60 | -0.9 to -1.4 | 8.3 to 7.6 | measured |
+| Sanctuary, the user's eye | 10.06, 10.07 | 11.14, 11.17 | +1.1 | 9.71 to 10.80 | measured |
+| Diamond City's upper stands, the user's eye | 11.93, 12.01 | 13.28, 13.19 | +1.2, +1.35 | 11.6 to 12.9 | measured |
+
+The off frames are 0.2 to 0.4 ms quicker with SteamVR shut; what single pass saves and costs is the same. Two more Sanctuary pairs
+(c and d, 6.86 against 6.63 and 6.95 against 6.85) ran while files were being read on the same machine and are left out; 740b's two
+pairs, run with nothing else, agree with a and b.
+
+With the camera moving (`oxm1`, walking forward and turning by the sticks through the run, `iRightCameraBlock=1`), the check frames compare as with it still: motion (target 5) the
+same within rounding at 90 to 98% over 15 checks and never past 256 units, depth bit-exact at 95%. The fallbacks (a bind that mixes
+targets, a draw into others, another buffer 12, a failed copy, the targets made again) have not been met in these runs: only the
+check frames and the first frames before the camera blocks exist ("no camera blocks yet") have sent the right eye through its own
+stage. They're untested.
+
 The first timing (batch 733) had the path slower everywhere: +0.4 to +0.8 ms at Sanctuary's small eye. Its own clock said the
 replays cost 0.17 ms, so the rest was elsewhere. `[Debug] iSampleRenderThread` (new: samples the render thread's instruction pointer)
 put NGVR.dll at 14 to 19% of the render thread against 1.9% off, nearly all in `std::vector<float>::assign`'s memcpy: the Unmap hook

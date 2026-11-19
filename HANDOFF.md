@@ -3101,7 +3101,9 @@ Timing (batch 738, table in the doc): main thread -0.45 ms a frame at Sanctuary 
 (1024x1116, main-thread bound); GPU +1.1 at the user's eye, which makes both spots slower there. The first timing (batch 733) was
 slower everywhere: `[Debug] iSampleRenderThread` (new, `ThreadTrace.cpp`; `/MAP` now writes `build/Release/NGVR.map` to name its
 offsets) found NGVR's Unmap hook reading every buffer 12 upload back out of write-combined mapped memory, about 1 ms a frame. The
-game's discarding maps of buffer 12 now get NGVR's own memory, copied in at the unmap. Open: foveating the two-eye targets (a rate
+game's discarding maps of buffer 12 now get NGVR's own memory, copied in at the unmap. Again with SteamVR and ALVR shut (batch 740,
+740b): -0.45 to -0.6 ms at Sanctuary, -0.9 to -1.4 at Diamond City, +1.1 to +1.35 at the user's eye, as before. A moving camera
+(`oxm1`) checks as a still one. The fallbacks (a frame that doesn't fit) haven't been met in any run: untested. Open: foveating the two-eye targets (a rate
 image per half) to take back some GPU; first-person rows 24 to 27 still lag an eye as before.
 
 ### Developers' settings: NGVR-dev.ini (`src/ConfigDev.h`, `tools/devini.py`, `[Menu] bShowDevSettings`)
