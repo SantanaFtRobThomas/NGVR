@@ -140,6 +140,7 @@ namespace ngvr::config
         "Laser.iStickTapMs",
         "Laser.fHoverSettleSeconds",
         "Quick.bLog",
+        "Quick.bWholeParts",
         "Prompts.bLog",
         "Physics.bLog",
         "Physics.iLogForm",

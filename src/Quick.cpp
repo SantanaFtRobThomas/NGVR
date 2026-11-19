@@ -618,7 +618,19 @@ namespace ngvr::quick
             const float a0 = mid - half, a1 = mid + half;
             const int   n = std::max(8, static_cast<int>(48.0f / static_cast<float>(a_count)));
             const float ri = a_inner * a_side, ro = a_outer * a_side;
-            for (int k = 0; k < n; ++k) {
+            // [Quick] bWholeParts: the part filled as one shape. As n quads each got its own anti-aliased edge, so where two met the
+            // fringes left a faint line from the middle out, a fan of them in each part, plainest on the lit one (the user's F10 of 18
+            // November 18:25, item 5).
+            if (GetSettings().quickWholeParts) {
+                if (a_count == 1) {
+                    a_dl->AddCircle(a_c, (ri + ro) / 2, a_fill, 96, ro - ri);   // the whole ring: one stroke round it
+                } else {
+                    a_dl->PathArcTo(a_c, ro, a0, a1, n);
+                    a_dl->PathArcTo(a_c, ri, a1, a0, n);
+                    a_dl->PathFillConcave(a_fill);
+                }
+            }
+            for (int k = 0; k < n && !GetSettings().quickWholeParts; ++k) {
                 const float t0 = a0 + (a1 - a0) * static_cast<float>(k) / static_cast<float>(n), t1 = a0 + (a1 - a0) * static_cast<float>(k + 1) / static_cast<float>(n);
                 const ImVec2 o0{ a_c.x + std::cos(t0) * ro, a_c.y + std::sin(t0) * ro }, o1{ a_c.x + std::cos(t1) * ro, a_c.y + std::sin(t1) * ro };
                 const ImVec2 i0{ a_c.x + std::cos(t0) * ri, a_c.y + std::sin(t0) * ri }, i1{ a_c.x + std::cos(t1) * ri, a_c.y + std::sin(t1) * ri };
