@@ -681,6 +681,7 @@ namespace ngvr
         int         grabLogEvery = 30;            // [Grab] iLogEveryFrames: the held thing's line every this many frames
         bool        twoHand = true;               // the left grip near the barrel holds a gun with both hands
         bool        twoHandMelee = false;         // and something swung, by its handle
+        bool        handsArmorHideOnReload = true;   // [Hands] bPowerArmorHideOnReload: those plates hidden too while the off hand holds a magazine or round
         std::vector<std::string> handsArmorTwoHandHide{ "LArm", "RArm" };   // [Hands] sPowerArmorTwoHandHide: in power armor, the first-person shapes named these hidden while both hands hold the gun
         bool        swungHolds = false;           // [Hands] bSwungHolds: something swung held where its sSwungHold in NGVR-Weapons.ini says
         float       twoHandMeleeLeast = 5;        // [Hands] fTwoHandMeleeLeastUnits: the off hand takes hold no nearer the main hand than this

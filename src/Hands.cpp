@@ -1433,7 +1433,7 @@ namespace ngvr::hands
                     named += std::format(" '{}'", object->name.c_str());
                 }
             }
-            if (!named.empty()) REX::INFO("hands: in power armor, two hands on the gun: the {}'s {} ([Hands] sPowerArmorTwoHandHide):{}", a_whose, a_hide ? "hidden" : "shown again", named);
+            if (!named.empty()) REX::INFO("hands: in power armor, two hands on the gun or a reload in hand: the {}'s {} ([Hands] sPowerArmorTwoHandHide):{}", a_whose, a_hide ? "hidden" : "shown again", named);
             if (!a_hide && now >= a_state.settleUntil) a_state.ours.clear();
         }
     }
@@ -1940,7 +1940,10 @@ namespace ngvr::hands
             g_inRetake = false;
         }
         {
-            const bool hideArms = s_two.on && RE::PowerArmor::PlayerInPowerArmor();
+            // [Hands] bPowerArmorHideOnReload: and while the off hand holds a magazine or a round, as it comes up to the gun past the
+            // same plates (the user's play test of 2026-11-19, item 18).
+            const bool reloading = s.handsArmorHideOnReload && (reload::HoldingMagazine() || reload::HoldingRound());
+            const bool hideArms = (s_two.on || reloading) && RE::PowerArmor::PlayerInPowerArmor();
             static TwoHandHide& s_firstArms = Forever<TwoHandHide>();
             static TwoHandHide& s_thirdArms = Forever<TwoHandHide>();
             ArmorArmsForTwoHands(s_firstArms, fp, hideArms, "first person");
