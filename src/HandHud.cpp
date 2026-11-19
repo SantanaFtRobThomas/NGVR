@@ -813,11 +813,15 @@ namespace ngvr::handhud
                     fresh[i].parts = PartsLeftOut(fresh[i].pixels, fresh[i].own, others);
                 }
             }
-            // Each piece's place, the first time it's found.
+            // Each piece's place, the first time it's found, and again as its size changes (the workshop's hints were found 42 units
+            // wide as workshop mode opened, and later showed only ") EX": the user's F10 of 18 Nov 18:28:58), forty lines in all.
             static std::vector<char> s_logged;
+            static std::vector<Rect> s_sizeSaid;
+            static int s_sizeLines = 0;
             static std::vector<std::size_t> s_partsSaid;
             static int s_partsLines = 0;
             s_logged.resize(fresh.size());
+            s_sizeSaid.resize(fresh.size());
             s_partsSaid.resize(fresh.size(), 1);
             std::scoped_lock l(g_mutex);
             g_pieces.resize(fresh.size());
@@ -832,8 +836,12 @@ namespace ngvr::handhud
                     REX::INFO("hand HUD: {} at ({:.0f} {:.0f} {:.0f} {:.0f}) {} ([HandHud] bLeaveOutOthers)", s.hudPieces[i].name, fresh[i].pixels.x, fresh[i].pixels.y,
                         fresh[i].pixels.w, fresh[i].pixels.h, parts > 1 ? std::format("leaves out the other pieces' elements it takes in: drawn as {} parts", parts) : std::string("takes in no other piece's elements now"));
                 }
-                if (!s_logged[i] && !Empty(fresh[i].pixels)) {
+                const bool resized = s_logged[i] && !Empty(fresh[i].pixels) && s_sizeLines < 40 &&
+                                     (std::abs(fresh[i].pixels.w - s_sizeSaid[i].w) > 8 || std::abs(fresh[i].pixels.h - s_sizeSaid[i].h) > 8);
+                if ((!s_logged[i] || resized) && !Empty(fresh[i].pixels)) {
+                    if (resized) ++s_sizeLines;
                     s_logged[i] = 1;
+                    s_sizeSaid[i] = fresh[i].pixels;
                     REX::INFO("hand HUD: {} is at ({:.0f} {:.0f} {:.0f} {:.0f}) in the layer, from {}, on {}", s.hudPieces[i].name, fresh[i].pixels.x, fresh[i].pixels.y, fresh[i].pixels.w, fresh[i].pixels.h,
                         s.hudPieces[i].menu, s.hudPieces[i].on);
                 }
