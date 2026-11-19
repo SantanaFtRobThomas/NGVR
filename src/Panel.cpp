@@ -189,11 +189,10 @@ namespace ngvr::panel
             }
             return GetSettings().uiMips && g_screenMips.tex ? g_screenMips.tex : g_screen.tex;
         }
-        // The controls that send keys in the mouse mode, in the order of Settings::laserKeys.
-        struct KeyControl { int hand; std::uint32_t bit; };
-        constexpr KeyControl kKeyControls[6]{ { 1, kA }, { 1, kB }, { 0, kA }, { 0, kB }, { 1, kMenu }, { 0, kMenu } };
-        constexpr int kKeyControl[6]{ 4, 5, 6, 7, 10, 11 };   // each in Settings::map's order
-        std::uint32_t  g_heldKeys = 0;            // bit per kKeyControls: the key is down in the game
+        // Each control's button, in Settings::map's order: in the mouse mode it sends the key its route has (input::Route: [Laser]'s keys,
+        // or with [Input] bMenuLayout the game's own key for the job).
+        constexpr std::uint32_t kControlBit[12]{ kTrigger, kTrigger, kGrip, kGrip, kA, kB, kA, kB, kStickClick, kStickClick, kMenu, kMenu };
+        int            g_keyDown[12]{};           // the key each control's press sent down, till it's let go
         std::uint32_t  g_lastButtons[2]{};
         bool           g_haveButtons = false;
         struct Tap { int vk; std::chrono::steady_clock::time_point until; };
@@ -217,11 +216,10 @@ namespace ngvr::panel
 
         void ReleaseKeys()
         {
-            const auto& s = GetSettings();
-            for (int i = 0; i < 6; ++i) {
-                if (g_heldKeys & (1u << i)) PostKey(ui::VirtualKey(s.laserKeys[i]), false);
+            for (auto& k : g_keyDown) {
+                if (k != 0) PostKey(k, false);
+                k = 0;
             }
-            g_heldKeys = 0;
             for (const auto& tap : g_taps) PostKey(tap.vk, false);
             g_taps.clear();
             g_haveButtons = false;
@@ -234,18 +232,20 @@ namespace ngvr::panel
             bool stepped = false;
             const auto& s = GetSettings();
             input::NoteMenuPresses(a_frame);   // the game doesn't poll the pad in this mode
-            for (int i = 0; i < 6; ++i) {
-                const auto& k = kKeyControls[i];
-                const int hand = s.controlHand[kKeyControl[i]];   // the hand that control is on now ([Input] bRightASwaps and the rest)
-                const bool now = (a_frame.hand[hand].buttons & k.bit) != 0;
-                const bool was = (g_lastButtons[hand] & k.bit) != 0;
-                // Only a press made in this mode counts: the one that opened the menu is still held when it arrives.
-                if (now && !was && g_haveButtons) {
-                    PostKey(ui::VirtualKey(s.laserKeys[i]), true);
-                    g_heldKeys |= 1u << i;
-                } else if (!now && (g_heldKeys & (1u << i))) {
-                    PostKey(ui::VirtualKey(s.laserKeys[i]), false);
-                    g_heldKeys &= ~(1u << i);
+            const route::Uses keys = input::MouseRoute();
+            for (int i = 0; i < 12; ++i) {
+                const int hand = s.controlHand[i];   // the hand that control is on now ([Input] bRightASwaps and the rest)
+                const bool now = (a_frame.hand[hand].buttons & kControlBit[i]) != 0;
+                const bool was = (g_lastButtons[hand] & kControlBit[i]) != 0;
+                // Only a press made in this mode counts: the one that opened the menu is still held when it arrives. The key that went down
+                // is the one let go, whatever the route says by then.
+                if (now && !was && g_haveButtons && keys[i].via == route::Via::Key && keys[i].key != 0 && g_keyDown[i] == 0) {
+                    PostKey(keys[i].key, true);
+                    g_keyDown[i] = keys[i].key;
+                    if (s.logInputEvents) REX::INFO("panel: control {} sends the key {:#x} ({})", i, keys[i].key, route::kWhyNames[static_cast<int>(keys[i].why)]);
+                } else if (!now && g_keyDown[i] != 0) {
+                    PostKey(g_keyDown[i], false);
+                    g_keyDown[i] = 0;
                 }
             }
             const auto now = std::chrono::steady_clock::now();

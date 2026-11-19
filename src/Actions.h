@@ -28,6 +28,9 @@ namespace ngvr::actions
     int ContextStack(int (&a_out)[kStackKept]);
     // [Input] bMenuLayout: the pad buttons a menu's context on the game's stack has (RouteLogic.h MenuButtons); 0 before the maps load.
     std::uint32_t MenuButtons();
+    // [Input] bMenuLayout in the mouse mode: the key (a virtual key) the game's keyboard map puts on the same event as the pad button
+    // a_pad, in the topmost menu context on the game's stack that has the button and a key for its event; 0 none.
+    int MenuKey(std::uint32_t a_pad);
 
     // For a setting that names an action, the pad button the game's gameplay map puts it on (an XInput bit, or 0x10000 and 0x20000 for
     // LT and RT), pressed when the action isn't sent; 0 if it has none, or the map isn't read yet.

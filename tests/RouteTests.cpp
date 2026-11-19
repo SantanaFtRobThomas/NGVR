@@ -189,6 +189,22 @@ int main()
         CHECK(MenuTakes(n.layout, MenuButtons(pads, talk, 2), 0) == (1u | 2u));
         CHECK(MenuTakes(n.layout, 0, 1) == 0);
     }
+    // bMenuLayout in the mouse mode: the perk chart's keys (lse3on, the game's maps): the grips its ranks' Ctrl and Alt, the right A
+    // Accept's Enter, the right menu button Select's V; a place with no key keeps [Laser]'s; the laser's trigger clicks; the stick
+    // clicks send none, the quick menu's is NGVR's.
+    {
+        Now n = User();
+        n.mouse = true;
+        n.laserHand = 1;
+        n.menuKeys = { 0, 0, 0x12, 0x11, 0x0D, 0x09, 0x52, 0x54, 0x58, 0x5A, 0x56, 0 };
+        const auto u = RouteOf(n);
+        CHECK(u[RG].via == Via::Key && u[RG].key == 0x12 && u[RG].why == Why::MenuLayout);
+        CHECK(u[LG].key == 0x11 && u[RA].key == 0x0D && u[RM].via == Via::Key && u[RM].key == 0x56);
+        CHECK(u[LM].key == 0x1B && u[LM].why == Why::MouseKey);
+        CHECK(u[RT].via == Via::Click && u[LT].via == Via::None);
+        CHECK(u[LS].via == Via::None && u[RS].via == Via::Ngvr);
+        CHECK(SlotOfKey(u, 0x11) == LG && SlotOfKey(u, 0x0D) == RA);
+    }
     std::printf("RouteTests: all passed\n");
     return 0;
 }

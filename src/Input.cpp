@@ -938,12 +938,27 @@ namespace ngvr
         return a_buttons & ~menu;
     }
 
+    route::Uses input::MouseRoute()
+    {
+        // Only what the mouse mode's route goes by (RouteLogic.h): the hands, [Laser]'s keys and hand, the quick menu's click, the layout's
+        // keys. Settings and atomics only, so the render thread's Panel.cpp can post by it.
+        const auto& s = GetSettings();
+        route::Now n;
+        for (int i = 0; i < 12; ++i) n.hand[i] = s.controlHand[i];
+        for (int j = 0; j < 6; ++j) n.keys[j] = ui::VirtualKey(s.laserKeys[j]);
+        n.mouse = true;
+        n.gunHand = s.gunHand;
+        n.quickHand = input::QuickClickHand(s.quickEnabled, s.quickOpenHand);
+        n.laserHand = s.laserHandAt;
+        if (s.menuLayout)
+            for (int p = 0; p < 12; ++p) n.menuKeys[p] = actions::MenuKey(input::PadBitOf(s.menuMap[p]));
+        return route::RouteOf(n);
+    }
+
     route::Uses input::Route(bool a_mouse)
     {
-        auto n = RouteNow(GetSettings());
-        n.mouse = a_mouse;
-        if (a_mouse) n.laserHand = GetSettings().laserHandAt;
-        return route::RouteOf(n);
+        if (a_mouse) return MouseRoute();
+        return route::RouteOf(RouteNow(GetSettings()));
     }
 
     input::Axes input::MenuStickWith(const Frame& a_f, StickRole a_role)

@@ -25,6 +25,8 @@ namespace ngvr
         // go by it (without a press held from before keeping its part), or with a_mouse as the mouse mode sends its keys and click. For
         // the button hints. Main thread.
         route::Uses Route(bool a_mouse);
+        // The mouse mode's route alone (Route(true)): the keys and the click each control sends there. Any thread.
+        route::Uses MouseRoute();
         // [Input] bMenuLayout: a_buttons (a_hand's, Headset.h's bits) without those whose press went down where a menu has that control
         // (RouteLogic.h MenuTakes), till each is let go: what NGVR's own uses of the buttons (the grab, throwing, the holsters, the
         // reload, the barrel's hold) go by, so a press made for a menu starts none of them. A press begun in play keeps them. Any thread.

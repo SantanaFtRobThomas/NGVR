@@ -136,6 +136,8 @@ namespace ngvr::route
         int  laserHand = -1;       // the laser's trigger is a click (panel::ClickHand, else terminal::ClickHand)
         std::array<std::uint32_t, 12> layout{};   // [Input] bMenuLayout: each control's pad button in a menu, by place (PlaceOf); 0 none
         std::uint32_t menuButtons = 0;   // the pad buttons a menu's context on the game's stack has (MenuButtons)
+        std::array<int, 12> menuKeys{};  // bMenuLayout in the mouse mode: each place's key, the one the game's keyboard map puts on its
+                                         // button's event in a menu's context (actions::MenuKey); 0 none, [Laser]'s key then
     };
 
     inline Uses RouteOf(const Now& a_n)
@@ -153,6 +155,9 @@ namespace ngvr::route
                 // Input.cpp's pad isn't connected: the face and menu buttons send their keys, the laser's trigger clicks (Panel.cpp).
                 for (int j = 0; j < 6; ++j)
                     if (kKeySlots[j] == i && a_n.keys[j] != 0) { x.via = Via::Key; x.key = a_n.keys[j]; x.why = Why::MouseKey; }
+                // [Input] bMenuLayout: the key the game puts on the same job as the control's menu button: the perk chart's ranks on Ctrl
+                // and Alt for the grips, its Accept on Enter for the right A. Not the stick clicks: both at once are NGVR's hold.
+                if (const int key = a_n.menuKeys[PlaceOf(i, h)]; key != 0 && k != Kind::StickClick) { x.via = Via::Key; x.key = key; x.why = Why::MenuLayout; }
                 if (k == Kind::Trigger && h == a_n.laserHand) { x.via = Via::Click; x.why = Why::LaserClick; }
                 if (k == Kind::StickClick && h == a_n.quickHand) { x.via = Via::Ngvr; x.why = Why::QuickMenu; }
                 continue;

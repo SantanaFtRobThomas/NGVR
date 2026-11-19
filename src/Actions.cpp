@@ -11,6 +11,7 @@
 
 #include <array>
 #include <atomic>
+#include <bit>
 #include <chrono>
 #include <cstring>
 #include <format>
@@ -65,6 +66,9 @@ namespace ngvr::actions
         std::atomic<int>                               g_stackSize{ 0 };
         std::atomic<std::uint32_t>                     g_contextPads[route::kContexts]{};   // each context's pad buttons (RouteLogic.h)
         std::atomic<bool>                              g_contextPadsRead{ false };
+        // Each context's keyboard key (a virtual key) on the same event as each of its pad buttons, by the button's bit (the triggers 16
+        // and 17): the mouse mode's keys for bMenuLayout. Written once before g_contextPadsRead.
+        int                                            g_contextKeys[route::kContexts][18]{};
         std::array<std::atomic<std::uint32_t>, kSlots> g_fallback{};
         std::array<std::atomic<bool>, kSlots>          g_melee{};
         std::atomic<std::uint32_t>                     g_jumpPad{ 0 };      // [Input] bJetpackOnHold: the pad's button for Jump
@@ -308,10 +312,26 @@ namespace ngvr::actions
             std::string line;
             for (int c = 0; c < route::kContexts && c < std::to_underlying(RE::UserEvents::INPUT_CONTEXT_ID::kTotal); ++c) {
                 std::uint32_t pads = 0;
+                std::string keys;
                 if (const auto* const m = map->controlMaps[c])
-                    for (const auto& e : m->deviceMappings[std::to_underlying(RE::INPUT_DEVICE::kGamepad)]) pads |= input::PadBitOfGameCode(static_cast<std::uint32_t>(e.inputKey));
+                    for (const auto& e : m->deviceMappings[std::to_underlying(RE::INPUT_DEVICE::kGamepad)]) {
+                        const std::uint32_t bit = input::PadBitOfGameCode(static_cast<std::uint32_t>(e.inputKey));
+                        if (bit == 0) continue;
+                        pads |= bit;
+                        const int b = std::countr_zero(bit);
+                        if (b >= 18 || g_contextKeys[c][b] != 0) continue;
+                        for (const auto& k : m->deviceMappings[std::to_underlying(RE::INPUT_DEVICE::kKeyboard)])
+                            if (k.eventID == e.eventID && static_cast<std::uint32_t>(k.inputKey) != 0xff) {
+                                // The left or right Shift, Ctrl and Alt as the keyboard sends them, the either-side key.
+                                int vk = static_cast<int>(k.inputKey);
+                                if (vk >= 0xA0 && vk <= 0xA5) vk = 0x10 + (vk - 0xA0) / 2;
+                                g_contextKeys[c][b] = vk;
+                                keys += std::format(" {}={:#x}", e.eventID.c_str(), vk);
+                                break;
+                            }
+                    }
                 g_contextPads[c] = pads;
-                if (pads && route::IsMenuContext(c)) line += std::format(" {} {:#x}", c, pads);
+                if (pads && route::IsMenuContext(c)) line += std::format(" {} {:#x}{}", c, pads, keys.empty() ? std::string() : " (keys" + keys + ")");
             }
             g_contextPadsRead = true;
             REX::INFO("actions: the menus' contexts' pad buttons ([Input] bMenuLayout):{}", line);
@@ -663,6 +683,20 @@ namespace ngvr::actions
     bool Takes(int a_slot) { return a_slot >= 0 && a_slot < kSlots && g_takes[a_slot].load(); }
     bool InPlay() { return g_inPlay.load(); }
     int  TopContext() { return g_top.load(); }
+    int MenuKey(std::uint32_t a_pad)
+    {
+        if (!g_contextPadsRead.load() || a_pad == 0) return 0;
+        const int b = std::countr_zero(a_pad);
+        if (b >= 18) return 0;
+        int stack[kStackKept];
+        const int n = ContextStack(stack);
+        for (int i = n - 1; i >= 0; --i) {
+            const int c = stack[i];
+            if (c < 0 || c >= route::kContexts || !route::IsMenuContext(c) || (g_contextPads[c].load() & a_pad) == 0) continue;
+            if (g_contextKeys[c][b] != 0) return g_contextKeys[c][b];
+        }
+        return 0;
+    }
     std::uint32_t MenuButtons()
     {
         int stack[kStackKept];
