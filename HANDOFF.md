@@ -6036,8 +6036,10 @@ own commit with its runs; the commit messages have the numbers. What isn't obvio
 - **Hints** (`Prompts.cpp`, `PromptsLogic.h`, `[Prompts] bTrueHints`). The rule for which presses reach the game is one function,
   `input::ReachesGame` (`InputLogic.h`), used by `Input.cpp` and the hints. Only the quick menu's stick click is taken now. A hidden
   hint leaves its gap in the bar: `BSButtonHintBar` lays out by the hint data's `ButtonVisible`, and `BSButtonHint` has no getter for
-  its private `_buttonHintData`. In the laser's mouse mode every hint is clickable (`BSButtonHint`'s CLICK calls `onTextClick`), which
-  is why a key hint can show the trigger. Only the Pip-Boy's inventory and the perk chart were run.
+  its private `_buttonHintData`. In the laser's mouse mode every hint is clickable (`BSButtonHint`'s CLICK calls `onTextClick`), but
+  that doesn't make a key hint the trigger's: in the perk chart the laser moved onto NEXT RANK unhovers the perk and its description
+  goes before the click (pkk2), so keys no control sends stay as keys (90f83e6). Only the Pip-Boy's inventory and the perk chart
+  were run. Perk chart clicks: `RQ0.61,0.87` is Gun Nut, the hint bar is at v 0.935, NEXT RANK u 0.60, PREV RANK u 0.47.
 - **The lighter** (`Throw.cpp`, `[Throw] sLighterHold`, `bLighterFlameUp`, `fLightReachCm`, `sLighterFlameAt`). `LighterOn.nif`:
   body x +-0.85, y +-3.43, z 0 to 6.8; billboard `flame` (mode 1, about up) at 0,1.51,4.80 over the flame shape (z 0 to 6.39) and
   billboard `GlowMesh08` (mode 4); the flame's card faces along x with z up. The mode is the low 3 bits of `NiBillboardNode::flags`
@@ -6045,7 +6047,10 @@ own commit with its runs; the commit messages have the numbers. What isn't obvio
   the world place and scale): mode 1 turns about one of the node's own level axes; mode 5 sets the world turn to the world's axes,
   then turns about the world's up toward the camera; modes 3 and 4 face a centre (0x1416dc920). Reading the matrix's rows said mode 5
   faces the node's y, but the card (facing x) was edge on after a quarter turn (lfu5) and full without one (lfu7): it faces x. So the
-  fix is mode 5 alone. Turning the node or its parent each frame (lfu1, lfu3) or mode 0 (lfu2) failed too. The fake off hand at `LA15.9,43.7,0.109,0.216,-0.357,-37.0` with the molotov recipe
+  fix is mode 5 alone. Turning the node or its parent each frame (lfu1, lfu3) or mode 0 (lfu2) failed too. The billboard node's
+  world place read from Throw's update was a fixed 12 m off (ltp), so the lighting point is the billboard's model place carried by
+  the hand bone plus the height up the world's up (d11f14a). Rolled 53 degrees, `LA15.9,43.7,0.170,0.234,-0.364,53.0` lights at
+  3.7 cm (ltr4). The fake off hand at `LA15.9,43.7,0.109,0.216,-0.357,-37.0` with the molotov recipe
   of `batch-763.sh` puts the flame 2.5 cm from the rag; the arm covers the eyes there, so the lit flame shows only at the top of the
   right eye.
 - **The combat knife** was tilted 30 degrees forward in the user's NGVR-Weapons.ini (`sSwungHold`, rotation about the bone's y),
