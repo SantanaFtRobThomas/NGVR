@@ -1321,6 +1321,7 @@ namespace ngvr
             s.quickHudOneGlass = r.getBool("Quick", "bHudStyleOneGlass", s.quickHudOneGlass);
             s.quickHudGlassPerRing = r.getBool("Quick", "bHudStyleGlassPerRing", s.quickHudGlassPerRing);
             s.quickWholeParts = r.getBool("Quick", "bWholeParts", s.quickWholeParts);
+            s.quickSegmentGap = std::clamp(r.getFloat("Quick", "fSegmentGap", s.quickSegmentGap), 0.0f, 0.1f);
             s.quickLog = r.getBool("Quick", "bLog", s.quickLog);
             s.quickFont = r.getString("Quick", "sFont", s.quickFont);
             s.worldMenus = r.getString("UI", "sWorldMenus", s.worldMenus);

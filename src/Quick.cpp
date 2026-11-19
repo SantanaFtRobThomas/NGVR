@@ -613,14 +613,32 @@ namespace ngvr::quick
         constexpr ImU32 kCancelFill = IM_COL32(60, 22, 22, 220), kCancelHover = IM_COL32(120, 40, 40, 240);
 
         // An annular sector of the wheel: sector a_index of a_count from a_inner to a_outer, fractions of a_side, gaps at its edges.
-        void Sector(ImDrawList* a_dl, ImVec2 a_c, float a_side, float a_inner, float a_outer, int a_index, int a_count, ImU32 a_fill, ImU32 a_edge, float a_edgeWidth)
+        // a_glass, if not 0, is filled under it first ([Quick] fSegmentGap's sheet under each part).
+        void Sector(ImDrawList* a_dl, ImVec2 a_c, float a_side, float a_inner, float a_outer, int a_index, int a_count, ImU32 a_fill, ImU32 a_edge, float a_edgeWidth,
+                    ImU32 a_glass = 0)
         {
             const float step = 2 * math::kPi / static_cast<float>(a_count);
             const float mid = -math::kPi / 2 + static_cast<float>(a_index) * step;
-            const float half = a_count == 1 ? math::kPi : step * (0.5f - kGap);
-            const float a0 = mid - half, a1 = mid + half;
             const int   n = std::max(8, static_cast<int>(48.0f / static_cast<float>(a_count)));
             const float ri = a_inner * a_side, ro = a_outer * a_side;
+            // [Quick] fSegmentGap: each edge a_gap/2 from the spoke, parallel to it, so the gap is as wide in as out, as the rings' gaps
+            // (the user's play test, 2026-11-19, item 4). At radius r that's asin(gap/2 / r) of angle. 0: kGap of the part's angle.
+            const float gapHalf = GetSettings().quickSegmentGap * a_side / 2;
+            const auto edges = [&](float a_r) {
+                if (a_count == 1) return std::pair{ mid - math::kPi, mid + math::kPi };
+                if (gapHalf <= 0) return std::pair{ mid - step * (0.5f - kGap), mid + step * (0.5f - kGap) };
+                const float h = std::max(0.0f, step / 2 - std::asin(std::min(1.0f, gapHalf / a_r)));
+                return std::pair{ mid - h, mid + h };
+            };
+            const auto [a0, a1] = edges(ro);
+            const auto [b0, b1] = edges(ri);
+            if (a_glass && a_count > 1) {
+                a_dl->PathArcTo(a_c, ro, a0, a1, n);
+                a_dl->PathArcTo(a_c, ri, b1, b0, n);
+                a_dl->PathFillConcave(a_glass);
+            } else if (a_glass) {
+                a_dl->AddCircle(a_c, (ri + ro) / 2, a_glass, 96, ro - ri);
+            }
             // [Quick] bWholeParts: the part filled as one shape. As n quads each got its own anti-aliased edge, so where two met the
             // fringes left a faint line from the middle out, a fan of them in each part, plainest on the lit one (the user's F10 of 18
             // November 18:25, item 5).
@@ -629,18 +647,19 @@ namespace ngvr::quick
                     a_dl->AddCircle(a_c, (ri + ro) / 2, a_fill, 96, ro - ri);   // the whole ring: one stroke round it
                 } else {
                     a_dl->PathArcTo(a_c, ro, a0, a1, n);
-                    a_dl->PathArcTo(a_c, ri, a1, a0, n);
+                    a_dl->PathArcTo(a_c, ri, b1, b0, n);
                     a_dl->PathFillConcave(a_fill);
                 }
             }
             for (int k = 0; k < n && !GetSettings().quickWholeParts; ++k) {
-                const float t0 = a0 + (a1 - a0) * static_cast<float>(k) / static_cast<float>(n), t1 = a0 + (a1 - a0) * static_cast<float>(k + 1) / static_cast<float>(n);
+                const float f0 = static_cast<float>(k) / static_cast<float>(n), f1 = static_cast<float>(k + 1) / static_cast<float>(n);
+                const float t0 = a0 + (a1 - a0) * f0, t1 = a0 + (a1 - a0) * f1, u0 = b0 + (b1 - b0) * f0, u1 = b0 + (b1 - b0) * f1;
                 const ImVec2 o0{ a_c.x + std::cos(t0) * ro, a_c.y + std::sin(t0) * ro }, o1{ a_c.x + std::cos(t1) * ro, a_c.y + std::sin(t1) * ro };
-                const ImVec2 i0{ a_c.x + std::cos(t0) * ri, a_c.y + std::sin(t0) * ri }, i1{ a_c.x + std::cos(t1) * ri, a_c.y + std::sin(t1) * ri };
+                const ImVec2 i0{ a_c.x + std::cos(u0) * ri, a_c.y + std::sin(u0) * ri }, i1{ a_c.x + std::cos(u1) * ri, a_c.y + std::sin(u1) * ri };
                 a_dl->AddQuadFilled(o0, o1, i1, i0, a_fill);
             }
             a_dl->PathArcTo(a_c, ro, a0, a1, n);
-            a_dl->PathArcTo(a_c, ri, a1, a0, n);
+            a_dl->PathArcTo(a_c, ri, b1, b0, n);
             a_dl->PathStroke(a_edge, a_count == 1 ? 0 : ImDrawFlags_Closed, a_edgeWidth);
         }
 
@@ -798,14 +817,19 @@ namespace ngvr::quick
         const ImVec2 c{ a_side / 2, a_side / 2 };
         const float size = ImGui::GetFontSize();
 
+        // [Quick] fSegmentGap with bHudStyleGlassPerRing: the sheet under each part, not each ring.
+        const ImU32 partGlass = look.glass && GetSettings().quickHudGlassPerRing && GetSettings().quickSegmentGap > 0 ? look.glass : 0;
         if (look.glass) {   // [Quick] bHudStyleOneGlass
             if (GetSettings().quickHudGlassPerRing) {
                 // [Quick] bHudStyleGlassPerRing: one disc left the gaps between the rings dark too, one big circle (the user, 2026-11-17,
-                // item 9). A sheet per ring: the spokes within a ring stay filled, the gaps between rings clear.
+                // item 9). A sheet per ring: the spokes within a ring stay filled, the gaps between rings clear. With fSegmentGap, a sheet
+                // per part instead, under each in Sector, so the spokes are clear gaps too (2026-11-19, item 4).
                 dl->AddCircleFilled(c, kCancel * a_side, look.glass, 48);
                 const auto ring = [&](float a_in, float a_out) { dl->AddCircle(c, (a_in + a_out) / 2 * a_side, look.glass, 96, (a_out - a_in) * a_side); };
-                ring(kSectionsInner, kSectionsOuter);
-                ring(kItemsInner, kItemsOuter);
+                if (partGlass == 0) {
+                    ring(kSectionsInner, kSectionsOuter);
+                    ring(kItemsInner, kItemsOuter);
+                }
             } else {
                 dl->AddCircleFilled(c, kItemsOuter * a_side, look.glass, 96);
             }
@@ -825,7 +849,7 @@ namespace ngvr::quick
             // [Workshop] sNudgeRingButtons: a button among the sections, its one item's name and what it does now.
             const Item* button = sec && sec->button && !sec->items.empty() ? &sec->items.front() : nullptr;
             const bool on = i == active, over = hit.section == i;
-            Sector(dl, c, a_side, kSectionsInner, kSectionsOuter, i, sections, over ? look.fillHover : on ? look.fillOn : look.fill, on ? look.edgeOn : look.edge, on ? 3.0f : 1.5f);
+            Sector(dl, c, a_side, kSectionsInner, kSectionsOuter, i, sections, over ? look.fillHover : on ? look.fillOn : look.fill, on ? look.edgeOn : look.edge, on ? 3.0f : 1.5f, partGlass);
             const std::string name = sec ? sec->name : order[i];
             const auto m = SectorMiddle(i, sections, sectionMiddle);
             const float arc = 2 * math::kPi * sectionMiddle * a_side / static_cast<float>(sections);
@@ -849,7 +873,7 @@ namespace ngvr::quick
             const bool more = page.more && k == slots - 1;
             const bool empty = fixed && k < page.count && !current->items[k].form;   // a fixed slot with nothing in it
             if (empty) {
-                Sector(dl, c, a_side, kItemsInner, kItemsOuter, k, slots, hit.slot == k && hud ? look.fillHover : look.fill, look.edge, 1.0f);
+                Sector(dl, c, a_side, kItemsInner, kItemsOuter, k, slots, hit.slot == k && hud ? look.fillHover : look.fill, look.edge, 1.0f, partGlass);
                 const auto m = SectorMiddle(k, slots, itemMiddle);
                 Label(dl, ImVec2(c.x + m.x * a_side, c.y + m.y * a_side), std::min(itemArc * 0.82f, (kItemsOuter - kItemsInner) * a_side * 2.2f), size * 0.6f,
                       FavouriteName(std::atoi(current->items[k].key.c_str())), hit.slot == k && hud ? look.textHover : look.textDim);
@@ -864,7 +888,7 @@ namespace ngvr::quick
             const bool real = more || k < page.count;
             const Item* item = real && !more ? &current->items[page.first + k] : nullptr;
             const bool over = hit.slot == k && real;
-            Sector(dl, c, a_side, kItemsInner, kItemsOuter, k, slots, over ? look.fillHover : item && item->active ? look.fillOn : look.fill, item && item->active ? look.edgeOn : look.edge, item && item->active ? 3.0f : 1.5f);
+            Sector(dl, c, a_side, kItemsInner, kItemsOuter, k, slots, over ? look.fillHover : item && item->active ? look.fillOn : look.fill, item && item->active ? look.edgeOn : look.edge, item && item->active ? 3.0f : 1.5f, partGlass);
             const auto m = SectorMiddle(k, slots, itemMiddle);
             const ImVec2 at{ c.x + m.x * a_side, c.y + m.y * a_side };
             const float width = std::min(itemArc * 0.82f, (kItemsOuter - kItemsInner) * a_side * 2.2f);

@@ -1038,6 +1038,7 @@ namespace ngvr
         bool        quickHudOneGlass = true;       // [Quick] bHudStyleOneGlass: one sheet of that black under the whole wheel or palette, gaps and all
         bool        quickWholeParts = true;        // [Quick] bWholeParts (dev): each of the wheel's parts filled as one shape, with no seams inside
         bool        quickHudGlassPerRing = true;   // [Quick] bHudStyleGlassPerRing: with it, the wheel's sheet one per ring, the gaps between the rings clear
+        float       quickSegmentGap = 0.02f;       // [Quick] fSegmentGap: the gap between a ring's parts, a share of the wheel's width; 0 = the old narrow wedge
         std::string quickFont;            // [Quick] sFont: one of the game's UI fonts for the wheel; empty: the menu's. Read at the start
         bool        quickLog = false;
         // [Input]
