@@ -6021,6 +6021,39 @@ Don't compare brightness between frozen runs: the exposure a frozen picture land
 | Buffout 4 VR | As above | Nothing for frame rate |
 | `place.dll`, `placeinred_vr.dll` | Place anywhere, red placement, snap and outline toggles | Into the building plan, `docs/BASE-BUILDING.md` |
 
+### Answers to the play test of 18 November (2026-11-19)
+
+The user's answers are in `shots/work/playtest-open-2026-11-18.md`; the new list is `playtest-open-2026-11-19.md`. Each fix is its
+own commit with its runs; the commit messages have the numbers. What isn't obvious from them:
+
+- **Conversations** (`Dialogue.cpp`, `[UI] bDialogueChoicesStay`). The conversation update (ID 2227151) hides the choices on any
+  frame the player doesn't face the speaker, not only on the looking event (ID 2249660): hooking the event kept DialogueMenu's flag
+  and lost the choices (dlg1d). Both of its camera questions (+0x679, +0x891) have to answer yes. Testing it needs a turn of 135
+  degrees: at 90 Codsworth stayed under the crosshair (dlg0d).
+- **The perk chart** (`Panel.cpp`, `[Laser] fPerkChartStickSpeed`). LevelUpMenu's PerkGrid takes arrows only off a PC, and the
+  laser's mouse mode is a PC. Its `MoveGrid(dx, dy, tween)` is public and kept to its bounds, so the stick calls it on the UI thread.
+  `onLeftStickInput` is public too, unused. The grid runs y 0 to -1185 with seven columns that all fit.
+- **Hints** (`Prompts.cpp`, `PromptsLogic.h`, `[Prompts] bTrueHints`). The rule for which presses reach the game is one function,
+  `input::ReachesGame` (`InputLogic.h`), used by `Input.cpp` and the hints. Only the quick menu's stick click is taken now. A hidden
+  hint leaves its gap in the bar: `BSButtonHintBar` lays out by the hint data's `ButtonVisible`, and `BSButtonHint` has no getter for
+  its private `_buttonHintData`. In the laser's mouse mode every hint is clickable (`BSButtonHint`'s CLICK calls `onTextClick`), which
+  is why a key hint can show the trigger. Only the Pip-Boy's inventory and the perk chart were run.
+- **The lighter** (`Throw.cpp`, `[Throw] sLighterHold`, `bLighterFlameUp`, `fLightReachCm`, `sLighterFlameAt`). `LighterOn.nif`:
+  body x +-0.85, y +-3.43, z 0 to 6.8; billboard `flame` (mode 1, about up) at 0,1.51,4.80 over the flame shape (z 0 to 6.39) and
+  billboard `GlowMesh08` (mode 4); the flame's card faces along x with z up. The mode is the low 3 bits of `NiBillboardNode::flags`
+  (+0x140). The game's billboard turn is 0x1416dbc80, called from its UpdateWorldData (vtable slot 0x34, 0x1416dbae0, which sets only
+  the world place and scale): mode 1 turns about one of the node's own level axes; mode 5 sets the world turn to the world's axes,
+  then turns about the world's up toward the camera; modes 3 and 4 face a centre (0x1416dc920). Reading the matrix's rows said mode 5
+  faces the node's y, but the card (facing x) was edge on after a quarter turn (lfu5) and full without one (lfu7): it faces x. So the
+  fix is mode 5 alone. Turning the node or its parent each frame (lfu1, lfu3) or mode 0 (lfu2) failed too. The fake off hand at `LA15.9,43.7,0.109,0.216,-0.357,-37.0` with the molotov recipe
+  of `batch-763.sh` puts the flame 2.5 cm from the rag; the arm covers the eyes there, so the lit flame shows only at the top of the
+  right eye.
+- **The combat knife** was tilted 30 degrees forward in the user's NGVR-Weapons.ini (`sSwungHold`, rotation about the bone's y),
+  backup `shots/work/NGVR-Weapons.before-knife30.ini`. The other blades share the old hold and weren't changed.
+- **The hand HUD's sizes** (`HandHud.cpp`). A piece's place is logged again when its size changes by more than 8 pixels, forty lines
+  a session, for the workshop's ") EX" on the right wrist (the user's F10 of 18 Nov 18:28:58). WorkshopHints was 42 wide as workshop
+  mode opened in that log; the harness's workshop bar was empty (748b), so it waits for the next F10.
+
 ### Busy places (2026-11-19)
 
 The user asked for performance runs in busy places such as Diamond City, and in their F4VR save's Red Rocket, whose settlement
