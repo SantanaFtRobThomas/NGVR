@@ -21,6 +21,7 @@
 #include "Config.h"
 #include "Debug.h"
 #include "Grab.h"
+#include "Input.h"
 #include "GrabLogic.h"
 #include "HandLogic.h"
 #include "Hands.h"
@@ -1193,8 +1194,8 @@ namespace ngvr::throwing
         }
         Input in;
         in.have = equipped && CountOf(player, t.form) > 0;
-        in.onGrip = (frame.hand[on].buttons & kGrip) != 0;
-        in.offGrip = (frame.hand[off].buttons & kGrip) != 0;
+        in.onGrip = (input::PlayButtons(on, frame.hand[on].buttons) & kGrip) != 0;   // [Input] bMenuLayout: not a menu's press
+        in.offGrip = (input::PlayButtons(off, frame.hand[off].buttons) & kGrip) != 0;
         in.dt = dt;
         in.fuse = s.throwCook && equipped ? FuseOf(t) : 0;
         if (frame.head.valid && frame.hand[on].tracked) {

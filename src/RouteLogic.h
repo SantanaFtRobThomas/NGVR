@@ -50,6 +50,19 @@ namespace ngvr::route
         return b;
     }
 
+    // [Input] bMenuLayout: the VR buttons of a_hand (Headset.h's bits: A 1, B 2, grip 4, trigger 8, stick click 16, menu 32) whose place
+    // has a menu button (a_layout, by place) that a menu's context on the stack has (a_menuButtons): a press of one begun now is the
+    // menu's, and NGVR's own uses of it (the grab, throwing, the holsters, the reload, the barrel's hold) stand aside till it's let go.
+    inline std::uint32_t MenuTakes(const std::array<std::uint32_t, 12>& a_layout, std::uint32_t a_menuButtons, int a_hand)
+    {
+        static constexpr std::uint32_t kVr[6]{ 8, 4, 1, 2, 16, 32 };   // trigger, grip, A, B, stick click, menu
+        static constexpr int kRight[6]{ 0, 2, 4, 5, 8, 10 }, kLeft[6]{ 1, 3, 6, 7, 9, 11 };
+        std::uint32_t taken = 0;
+        for (int k = 0; k < 6; ++k)
+            if (const std::uint32_t pad = a_layout[a_hand == 1 ? kRight[k] : kLeft[k]]; pad != 0 && (a_menuButtons & pad) != 0) taken |= kVr[k];
+        return taken;
+    }
+
     // [Laser]'s mouse-mode keys (sRightA, sRightB, sLeftA, sLeftB, sRightMenu, sLeftMenu) by the control each is for (Panel.cpp kKeyControl).
     inline constexpr int kKeySlots[6]{ 4, 5, 6, 7, 10, 11 };
 

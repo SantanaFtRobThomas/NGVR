@@ -19,6 +19,7 @@
 #include "Hands.h"
 #include "Headset.h"
 #include "HolstersLogic.h"
+#include "Input.h"
 #include "MenuRef.h"
 
 #include <mutex>
@@ -296,7 +297,7 @@ namespace ngvr::holsters
         const int side = std::clamp(s.gunHand, 0, 1);
         if (!player || !bit) { clearOwn(); return; }
         const Frame frame = GetLatestFrame();
-        const bool pressed = (frame.hand[side].buttons & bit) != 0;
+        const bool pressed = (input::PlayButtons(side, frame.hand[side].buttons) & bit) != 0;   // [Input] bMenuLayout: not a menu's press
 
         // The slots, and the hand against them.
         std::array<Slot, kSlots> slots{};

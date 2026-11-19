@@ -182,6 +182,12 @@ int main()
         u = RouteOf(n);
         CHECK(u[RA].pad == kX && u[LA].pad == kA);
         CHECK(PlaceOf(RA, 0) == LA && PlaceOf(RA, 1) == RA && PlaceOf(LG, 1) == RG);
+        // What the menu takes from NGVR's own uses: in the Pip-Boy every right button (its Back too), the left menu button not (Start
+        // isn't its); in a conversation the A and B buttons only; in play nothing.
+        CHECK(MenuTakes(n.layout, MenuButtons(pads, pipboy, 4), 1) == (8u | 4u | 1u | 2u | 16u | 32u));
+        CHECK(MenuTakes(n.layout, MenuButtons(pads, pipboy, 4), 0) == (8u | 4u | 1u | 2u | 16u));
+        CHECK(MenuTakes(n.layout, MenuButtons(pads, talk, 2), 0) == (1u | 2u));
+        CHECK(MenuTakes(n.layout, 0, 1) == 0);
     }
     std::printf("RouteTests: all passed\n");
     return 0;

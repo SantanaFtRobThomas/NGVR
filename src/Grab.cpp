@@ -14,6 +14,7 @@
 #include "Throw.h"
 #include "GrabLogic.h"
 #include "HandLogic.h"
+#include "Input.h"
 #include "Hands.h"
 #include "HeldPoseLogic.h"
 #include "HiggsLogic.h"
@@ -2043,7 +2044,8 @@ namespace ngvr::grab
         StepLaunched(world, now);
         for (int side = 0; side < 2; ++side) {
             auto& held = g_held[side];
-            const bool pressedDown = (frame.hand[side].buttons & kGrip) != 0 && !throwing::OwnsGrip(side);   // [Throw]'s grip isn't a grab
+            const std::uint32_t buttons = input::PlayButtons(side, frame.hand[side].buttons);   // [Input] bMenuLayout: not a menu's press
+            const bool pressedDown = (buttons & kGrip) != 0 && !throwing::OwnsGrip(side);   // [Throw]'s grip isn't a grab
             const bool was = g_wasDown[side];
             g_wasDown[side] = pressedDown;
             // bSavedHolds' adjust mode: the thing whose hold is adjusted stays in the hand with the grip let go, and after, till the grip's
@@ -2068,7 +2070,7 @@ namespace ngvr::grab
             if (stashable && !down && !busy && Stash(world, side)) { g_owns[side] = false; g_atStash[side] = false; }
 
             // bTriggerEquips: the trigger takes a weapon or armour held and equips it. The press stays from the game till it's let go.
-            const bool trigger = (frame.hand[side].buttons & kTrigger) != 0;
+            const bool trigger = (buttons & kTrigger) != 0;
             const bool triggerWas = g_triggerWas[side];
             g_triggerWas[side] = trigger;
             const bool equippable = s.grabTriggerEquips && alone && !held.pulling && tracked && !busy && Equippable(held.ref.get().get());

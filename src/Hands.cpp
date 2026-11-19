@@ -1891,7 +1891,7 @@ namespace ngvr::hands
             const Xform heldNow = Compose(ControllerNow(a_frame.hand[gunSide], a_frame.head, headAt, yaw, heading), GunOnController(gunSide, heldGrip));
             // Carried by the other hand, the gun's where that hand has it, so the two-hand hold is judged from there.
             const Xform gunNow = s_carry.on ? CarriedGun(heldNow, offController, s_carry) : heldNow;
-            StepTwoHand(s_two, (a_frame.hand[offSide].buttons & kGrip) != 0 && !reload::OwnsOffHand() && !throwing::Active(), gunNow, barrel, palm, kickDt, s.twoHandSettings);
+            StepTwoHand(s_two, (input::PlayButtons(offSide, a_frame.hand[offSide].buttons) & kGrip) != 0 && !reload::OwnsOffHand() && !throwing::Active(), gunNow, barrel, palm, kickDt, s.twoHandSettings);
             leftOnGun = s_two.on || OnBarrel(gunNow, barrel, palm).away <= s.twoHandSettings.reach;
             // [Hands] bOffHandCarries: the gun hand's grip lets go with it, and the other hand carries the gun as the two held it. Its palm
             // as it would be holding the gun by its grip, against the gun's grip, says when a press takes it back.
@@ -1900,7 +1900,7 @@ namespace ngvr::hands
             const Xform gunDrawn = CarriedGun(HeldByTwo(heldNow, s_two, palm), offController, s_carry);
             const bool inRetake = s_carry.on && InRetake(gunDrawn, gripOnGun, gunPalm, s.carryRetakeReach, s.carryRetakeRadius);
             g_inRetake = inRetake;
-            const CarryStep carry = StepCarry(s_carry, s.offHandCarries, s_two.on, (a_frame.hand[gunSide].buttons & kGrip) != 0 && !input::HammerHasGunGrip(), inRetake, kickDt, s.twoHandSettings.seconds);
+            const CarryStep carry = StepCarry(s_carry, s.offHandCarries, s_two.on, (input::PlayButtons(gunSide, a_frame.hand[gunSide].buttons) & kGrip) != 0 && !input::HammerHasGunGrip(), inRetake, kickDt, s.twoHandSettings.seconds);
             if (carry != CarryStep::kNone && carry != CarryStep::kHeld) {
                 const m::Vec3 x = m::Normalized(m::Column(gunDrawn.r, 0));
                 const m::Vec3 to = m::Sub(gunPalm, Apply(gunDrawn, gripOnGun));
@@ -1960,7 +1960,7 @@ namespace ngvr::hands
             offController = ControllerNow(a_frame.hand[offSide], a_frame.head, headAt, yaw, heading);
             palm = PalmOn(offController, offSide);
             const Xform frameNow = Compose(ControllerNow(a_frame.hand[gunSide], a_frame.head, headAt, yaw, heading), GunOnController(gunSide, heldGrip));
-            StepTwoHandOnLine(s_twoMelee, (a_frame.hand[offSide].buttons & kGrip) != 0, frameNow, meleeLine.a, meleeLine.b, palm, s.twoHandMeleeLeast, kickDt, s.twoHandSettings);
+            StepTwoHandOnLine(s_twoMelee, (input::PlayButtons(offSide, a_frame.hand[offSide].buttons) & kGrip) != 0, frameNow, meleeLine.a, meleeLine.b, palm, s.twoHandMeleeLeast, kickDt, s.twoHandSettings);
             const LinePoint point = OnLine(frameNow, meleeLine.a, meleeLine.b, palm);
             leftOnGun = s_twoMelee.on || point.away <= s.twoHandSettings.reach;   // its grip is the hold's, not the game's
             static int s_every = 0;

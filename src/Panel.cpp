@@ -233,6 +233,7 @@ namespace ngvr::panel
         {
             bool stepped = false;
             const auto& s = GetSettings();
+            input::NoteMenuPresses(a_frame);   // the game doesn't poll the pad in this mode
             for (int i = 0; i < 6; ++i) {
                 const auto& k = kKeyControls[i];
                 const int hand = s.controlHand[kKeyControl[i]];   // the hand that control is on now ([Input] bRightASwaps and the rest)
@@ -816,7 +817,8 @@ namespace ngvr::panel
         // The left grip puts the panel where you're looking.
         if (a_up && g_placed && headValid && s.laserGripReplaces) {
             static bool s_gripWas = false;
-            const bool grip = (a_frame.hand[s.controlHand[3]].buttons & kGrip) != 0;   // the left grip's, wherever [Input] bLeftGripSwaps has it
+            // The left grip's, wherever [Input] bLeftGripSwaps has it; not a press [Input] bMenuLayout gives a menu (sMenuLeftGrip=None keeps it).
+            const bool grip = (input::PlayButtons(s.controlHand[3], a_frame.hand[s.controlHand[3]].buttons) & kGrip) != 0;
             if (grip && !s_gripWas) {
                 const auto forward = math::Mul(MatOf(a_frame.head), math::Vec3{ 0, 0, -1 });
                 g_pose = ui::PlacePanel(PosOf(a_frame.head), forward, s.panelDepth, s.panelLift, s.panelWidth, a_aspect);

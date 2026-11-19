@@ -25,6 +25,13 @@ namespace ngvr
         // go by it (without a press held from before keeping its part), or with a_mouse as the mouse mode sends its keys and click. For
         // the button hints. Main thread.
         route::Uses Route(bool a_mouse);
+        // [Input] bMenuLayout: a_buttons (a_hand's, Headset.h's bits) without those whose press went down where a menu has that control
+        // (RouteLogic.h MenuTakes), till each is let go: what NGVR's own uses of the buttons (the grab, throwing, the holsters, the
+        // reload, the barrel's hold) go by, so a press made for a menu starts none of them. A press begun in play keeps them. Any thread.
+        std::uint32_t PlayButtons(int a_hand, std::uint32_t a_buttons);
+        // Where the game doesn't poll the pad (the mouse mode), each frame: the controllers as they are, so PlayButtons knows which presses
+        // a menu took there. Any thread.
+        void NoteMenuPresses(const Frame& a_f);
     }
     bool InstallInputHooks();   // at plugin load, before the game polls
     // How many times the game has read the pad: once a frame, on its update thread.

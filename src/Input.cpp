@@ -165,6 +165,38 @@ namespace ngvr
             math::RotateStick(a_x, a_y, math::WrapPi(math::TrackingYaw(rot) - PlayYaw()));
         }
 
+        // [Input] bMenuLayout's presses held for a menu, each hand's (input::PlayButtons): the buttons down at the last poll, and those of
+        // them whose press went down where a menu has it.
+        std::atomic<std::uint32_t> g_buttonsSeen[2]{}, g_menuHeld[2]{};
+        std::uint32_t MenuTakesNow(int a_hand)
+        {
+            const auto& s = GetSettings();
+            if (!s.menuLayout) return 0;
+            std::array<std::uint32_t, 12> layout{};
+            for (int p = 0; p < 12; ++p) layout[p] = input::PadBitOf(s.menuMap[p]);
+            return route::MenuTakes(layout, actions::MenuButtons(), a_hand);
+        }
+
+        // Each poll, on the controllers as they are (before the mouse mode's or the two modes' held-back buttons), and each frame of the mouse
+        // mode, where the game doesn't poll the pad (Panel.cpp, input::NoteMenuPresses): which presses are a menu's (input::PlayButtons).
+        std::mutex g_latchMutex;   // the game's poll and, in the mouse mode, the render thread both latch
+        void LatchMenuPresses(const Frame& a_f)
+        {
+            const auto& s = GetSettings();
+            std::scoped_lock l(g_latchMutex);
+            for (int h = 0; h < 2; ++h) {
+                const std::uint32_t b = a_f.hand[h].buttons;
+                std::uint32_t menu = g_menuHeld[h].load() & b;
+                if (const std::uint32_t fresh = b & ~g_buttonsSeen[h].load()) {
+                    const std::uint32_t taken = fresh & MenuTakesNow(h);
+                    if (taken && s.logInputEvents) REX::INFO("input: hand {}'s press {:#x} is a menu's: NGVR's own uses of it stand aside till it's let go", h, taken);
+                    menu |= taken;
+                }
+                g_menuHeld[h] = menu;
+                g_buttonsSeen[h] = b;
+            }
+        }
+
         XINPUT_GAMEPAD PadFromFrame(const Frame& a_f)
         {
             XINPUT_GAMEPAD pad{};
@@ -206,7 +238,7 @@ namespace ngvr
             static bool s_thumbGrip = false;
             const bool thumbStick = s.reloadEnabled && s.reloadHammers && s.reloadHammerFlick && s.stickRoleAt[s.gunHand] == static_cast<int>(input::StickRole::Turn);
             {
-                const bool gunGrip = (a_f.hand[s.gunHand].buttons & kGrip) != 0;
+                const bool gunGrip = (input::PlayButtons(s.gunHand, a_f.hand[s.gunHand].buttons) & kGrip) != 0;
                 const bool was = s_thumbGrip;
                 s_thumbGrip = thumbStick && gunGrip && (s_thumbGrip || reload::HammerThumbable());
                 if (s_thumbGrip != was) REX::INFO("input: the gun hand's grip {} the hammer's", s_thumbGrip ? "is" : "is no longer");
@@ -227,9 +259,9 @@ namespace ngvr
                 REX::INFO("input: the bash {} the game", noBash ? "is kept from" : "goes to");
                 s_noBashSaid = noBash;
             }
-            const auto press = [&](std::uint32_t a_bit) {
+            const auto press = [&](std::uint32_t a_bit, bool a_menu = false) {   // a_menu: a menu's press ([Input] bMenuLayout), no swing's to cut
                 if (a_bit == 0x10000) pad.bLeftTrigger = 255;
-                else if (a_bit == 0x20000) { if (!swungNoTrigger) pad.bRightTrigger = 255; }
+                else if (a_bit == 0x20000) { if (a_menu || !swungNoTrigger) pad.bRightTrigger = 255; }
                 else pad.wButtons |= static_cast<std::uint16_t>(a_bit);
             };
             const int off = 1 - s.gunHand;
@@ -345,16 +377,20 @@ namespace ngvr
                 const bool menu = s_menuPress[i];
                 const route::Use& use = menu ? s_menuUse[i] : played[i];
                 bool held = c.bit == kStickClick ? sticks.pass[hand] && input::ReachesGame(i, hand, quickHand) && !(s_bipodPress && hand == s.gunHand) : (a_f.hand[hand].buttons & c.bit) != 0;
-                if (hand == off && c.bit == kGrip && hands::LeftGripOnGun()) held = false;   // holding the gun's barrel
-                if (c.bit == kGrip && grab::OwnsGrip(hand)) held = false;
-                if (c.bit == kTrigger && grab::OwnsTrigger(hand)) held = false;   // [Grab] bTriggerEquips
-                if (c.bit == kGrip && throwing::OwnsGrip(hand)) held = false;     // [Throw]: behind the back, a throwable or its pin
-                if (holsters::OwnsButton(hand, c.bit)) held = false;              // [Holsters]: a press in a slot that holsters or draws
-                if (c.bit == kTrigger && throwing::OwnsTrigger(hand)) held = false;   // [Throw]: the gun's out of sight
-                if (hand == off && c.bit == kGrip && reload::OwnsOffHand()) held = false;
-                if (hand == off && c.bit == kTrigger && reload::OwnsOffTrigger()) held = false;
-                if (hand == s.gunHand && c.bit == kGrip && hands::GunGripTaken()) held = false;   // [Hands] bOffHandCarries: the carry's
-                if (hand == s.gunHand && c.bit == kGrip && s_thumbGrip) held = false;   // [Reload] bHammerFlick: the hammer's
+                // NGVR's own uses of the press. Not a menu's press ([Input] bMenuLayout): they stand aside for it (input::PlayButtons), and a
+                // claim made ahead of a press (the grab's, with something in reach) isn't theirs to keep from the menu.
+                if (!menu) {
+                    if (hand == off && c.bit == kGrip && hands::LeftGripOnGun()) held = false;   // holding the gun's barrel
+                    if (c.bit == kGrip && grab::OwnsGrip(hand)) held = false;
+                    if (c.bit == kTrigger && grab::OwnsTrigger(hand)) held = false;   // [Grab] bTriggerEquips
+                    if (c.bit == kGrip && throwing::OwnsGrip(hand)) held = false;     // [Throw]: behind the back, a throwable or its pin
+                    if (holsters::OwnsButton(hand, c.bit)) held = false;              // [Holsters]: a press in a slot that holsters or draws
+                    if (c.bit == kTrigger && throwing::OwnsTrigger(hand)) held = false;   // [Throw]: the gun's out of sight
+                    if (hand == off && c.bit == kGrip && reload::OwnsOffHand()) held = false;
+                    if (hand == off && c.bit == kTrigger && reload::OwnsOffTrigger()) held = false;
+                    if (hand == s.gunHand && c.bit == kGrip && hands::GunGripTaken()) held = false;   // [Hands] bOffHandCarries: the carry's
+                    if (hand == s.gunHand && c.bit == kGrip && s_thumbGrip) held = false;   // [Reload] bHammerFlick: the hammer's
+                }
                 if (gripWorks && c.bit == kGrip && hand == pointing) held = false;   // [Workshop] bGripMoveStick's
                 if (offBKept && c.bit == kB && hand == off) held = false;   // [Workshop] bOffHandBack's, and bLeaveHoldKeepsButton's
                 if (two && (c.bit == kGrip || c.bit == kTrigger)) held = false;   // [Workshop] bTwoModes': the grips give the sticks back, the triggers tap A
@@ -395,6 +431,29 @@ namespace ngvr
                 // the critical for the next shot, and the game doesn't get the press. With bFire the off hand's X went to the game as
                 // its Reload there, so the game's own critical button (the pad's X in VATS) never came (vcr1, 2026-11-19).
                 if (c.bit == kA && vats::CritPress(hand, held)) held = false;
+                // [Debug] bLogInputEvents: a menu's press held back here, once a press, and by what.
+                if (static bool s_heldBackSaid[12]{}; menu && s.logInputEvents) {
+                    const bool raw = c.bit == kStickClick ? sticks.pass[hand] : (a_f.hand[hand].buttons & c.bit) != 0;
+                    if (raw && !held && !s_heldBackSaid[i]) {
+                        std::string by;
+                        const auto add = [&](bool a_b, const char* a_what) { if (a_b) by += std::string(by.empty() ? "" : ", ") + a_what; };
+                        add(hand == off && c.bit == kGrip && hands::LeftGripOnGun(), "the barrel's hold");
+                        add(c.bit == kGrip && grab::OwnsGrip(hand), "the grab's grip");
+                        add(c.bit == kTrigger && grab::OwnsTrigger(hand), "the grab's trigger");
+                        add(c.bit == kGrip && throwing::OwnsGrip(hand), "throwing's grip");
+                        add(c.bit == kTrigger && throwing::OwnsTrigger(hand), "throwing's trigger");
+                        add(holsters::OwnsButton(hand, c.bit), "the holsters");
+                        add(hand == off && ((c.bit == kGrip && reload::OwnsOffHand()) || (c.bit == kTrigger && reload::OwnsOffTrigger())), "the reload");
+                        add(hand == s.gunHand && c.bit == kGrip && hands::GunGripTaken(), "the carry");
+                        add(hand == s.gunHand && c.bit == kGrip && s_thumbGrip, "the hammer");
+                        add(gripWorks && c.bit == kGrip && hand == pointing, "bGripMoveStick");
+                        add(two && (c.bit == kGrip || c.bit == kTrigger || (c.bit == kA && hand == pointing)), "bTwoModes");
+                        add(offBKept && c.bit == kB && hand == off, "bOffHandBack");
+                        add(offActivates && c.bit == kA && hand == off, "bPowerArmorExitOffHand");
+                        REX::INFO("input: control {}'s menu press held back by {}", i, by.empty() ? std::string("something unnamed") : by);
+                    }
+                    s_heldBackSaid[i] = raw && !held;
+                }
                 const bool accepts = c.bit == kTrigger && hand == acceptHand;
                 const bool padY = pipY && hand == 0 && c.bit == kB;
                 const auto bit = use.pad;
@@ -417,7 +476,7 @@ namespace ngvr
                 }
                 const bool take = !menu && !accepts && !padY && s.sendActions && actions::Takes(i);
                 actions::Hold(i, take && held && !blocked);
-                if (held && !take) press(bit);
+                if (held && !take) press(bit, menu);
             }
             {
                 // Decided as it goes down, as offActivates is: the armor's flag clears as the way out begins, with the press still held.
@@ -438,9 +497,10 @@ namespace ngvr
                 raising = grip;
             }
             // analogue triggers, if the mapping says trigger -> trigger and it isn't sent as an action; the off hand's not while the reload has it, as above
-            if (PadFor(s.map[0], 0) == 0x20000 && !(s.sendActions && actions::Takes(0)) && s.controlHand[0] != acceptHand && !two)
+            // Not for a menu's press of the trigger ([Input] bMenuLayout): it's the button the layout gives it, all the way.
+            if (!s_menuPress[0] && PadFor(s.map[0], 0) == 0x20000 && !(s.sendActions && actions::Takes(0)) && s.controlHand[0] != acceptHand && !two)
                 pad.bRightTrigger = swungNoTrigger || grab::OwnsTrigger(s.controlHand[0]) || throwing::OwnsTrigger(s.controlHand[0]) || (s.controlHand[0] == 1 - s.gunHand && reload::OwnsOffTrigger()) ? 0 : static_cast<std::uint8_t>(std::clamp(a_f.hand[s.controlHand[0]].trigger, 0.0f, 1.0f) * 255.0f);
-            if (PadFor(s.map[1], 1) == 0x10000 && !(s.sendActions && actions::Takes(1)) && s.controlHand[1] != acceptHand && !two)
+            if (!s_menuPress[1] && PadFor(s.map[1], 1) == 0x10000 && !(s.sendActions && actions::Takes(1)) && s.controlHand[1] != acceptHand && !two)
                 pad.bLeftTrigger = grab::OwnsTrigger(s.controlHand[1]) || throwing::OwnsTrigger(s.controlHand[1]) || (s.controlHand[1] == 1 - s.gunHand && reload::OwnsOffTrigger()) ? 0 : static_cast<std::uint8_t>(std::clamp(a_f.hand[s.controlHand[1]].trigger, 0.0f, 1.0f) * 255.0f);
             // On the panel, or on a terminal's monitor ([Terminal] bLaserOnMonitor), the laser's trigger is a click, not the pad's.
             if (const int laser = panel::ClickHand() >= 0 ? panel::ClickHand() : terminal::ClickHand(); laser >= 0) {
@@ -738,6 +798,7 @@ namespace ngvr
             const auto& s = GetSettings();
             if (!s.inputEnabled || !GetHeadset() || a_user != 0 || !a_state) return g_getStateOld ? g_getStateOld(a_user, a_state) : ERROR_DEVICE_NOT_CONNECTED_;
             Frame f = GetLatestFrame();
+            LatchMenuPresses(f);
             // A button still held as the mouse mode ends stays up until it's let go: the press that closed a menu mustn't reopen it.
             static bool s_wasMouse = false;
             static std::uint32_t s_held[2]{};
@@ -866,6 +927,17 @@ namespace ngvr
     }
 
     bool input::HammerHasGunGrip() { return g_hammerGunGrip; }
+    void input::NoteMenuPresses(const Frame& a_f) { LatchMenuPresses(a_f); }
+
+    std::uint32_t input::PlayButtons(int a_hand, std::uint32_t a_buttons)
+    {
+        if (a_hand < 0 || a_hand > 1 || !GetSettings().menuLayout) return a_buttons;
+        std::uint32_t menu = g_menuHeld[a_hand].load();
+        // Down here before the poll has seen it: by the same rule now.
+        if (const std::uint32_t fresh = a_buttons & ~g_buttonsSeen[a_hand].load()) menu |= fresh & MenuTakesNow(a_hand);
+        return a_buttons & ~menu;
+    }
+
     route::Uses input::Route(bool a_mouse)
     {
         auto n = RouteNow(GetSettings());

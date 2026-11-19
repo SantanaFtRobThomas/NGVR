@@ -18,6 +18,7 @@
 #include "Grab.h"
 #include "Hands.h"
 #include "Headset.h"
+#include "Input.h"
 #include "ReloadLogic.h"
 #include "ShapeLogic.h"
 #include "WellLogic.h"
@@ -1184,18 +1185,18 @@ namespace ngvr::reload
         const bool inMenu = ui->GameIsPaused();
         Button eject;
         ButtonFrom(s.reloadEjectAt, eject);   // the gun's hand's, left-handed with [Reload] bEjectSwaps
-        const bool button = !inMenu && (frame.hand[eject.hand].buttons & eject.bit) != 0;
+        const bool button = !inMenu && (input::PlayButtons(eject.hand, frame.hand[eject.hand].buttons) & eject.bit) != 0;   // [Input] bMenuLayout
         // Adjusting its hold, it stays in the hand. Taught by hand ([Reload] bLearnByHand) it goes in and out of the gun as in play, so only
         // while it's in the hand: the grip has to be pressed again to take it out of the gun.
         const bool learning = hands::LearningByHand();
         const bool gunHidden = learning && hands::LearnGunHidden();   // and nothing goes into a gun that isn't drawn
         const bool keepHeld = hands::AdjustingMagazine() && (!learning || g_gun.phase == Phase::Held);
-        const bool grip = keepHeld || (!inMenu && (frame.hand[offSide].buttons & kGrip) != 0);
+        const bool grip = keepHeld || (!inMenu && (input::PlayButtons(offSide, frame.hand[offSide].buttons) & kGrip) != 0);
         const bool gripPressed = grip && !g_gripWas;
         g_gripWas = grip;
         // [Reload] bOffTriggerWorks: the off hand's trigger takes slides and bolts, and its grip only holds the gun and magazines.
         static bool s_offTriggerWas = false;
-        const bool offTrigger = !inMenu && (frame.hand[offSide].buttons & kTrigger) != 0;
+        const bool offTrigger = !inMenu && (input::PlayButtons(offSide, frame.hand[offSide].buttons) & kTrigger) != 0;
         const bool offTriggerPressed = offTrigger && !s_offTriggerWas;
         s_offTriggerWas = offTrigger;
         const bool works = s.reloadOffTriggerWorks ? offTrigger : grip;
@@ -1204,7 +1205,7 @@ namespace ngvr::reload
         // at the gun's grip, which takes the gun back.
         const bool carried = hands::Carried();
         static bool s_gunGripWas = false;
-        const bool gunGrip = !inMenu && (frame.hand[gunSide].buttons & kGrip) != 0;
+        const bool gunGrip = !inMenu && (input::PlayButtons(gunSide, frame.hand[gunSide].buttons) & kGrip) != 0;
         const bool gunGripPressed = gunGrip && !s_gunGripWas && !hands::InRetakeZone();
         s_gunGripWas = gunGrip;
         const bool target = button && SomethingToActivate();
@@ -1591,7 +1592,7 @@ namespace ngvr::reload
             {   // The trigger while it's open, or the hammer's down: the game's own click for a gun with nothing to fire. Not the press that
                 // fired the shot that let the hammer fall.
                 static bool s_was = false, s_withheldWas = false;
-                const bool pulled = (frame.hand[s.controlHand[0]].buttons & kTrigger) != 0;
+                const bool pulled = (input::PlayButtons(s.controlHand[0], frame.hand[s.controlHand[0]].buttons) & kTrigger) != 0;   // not a menu's click
                 if (withhold && s_withheldWas && pulled && !s_was) {
                     if (const auto gun = EquippedGun(player); gun.instance) Play(gun.instance->attackFailSound);
                     if (s.reloadLog) REX::INFO("reload: the trigger with {}", g_breechState.phase != BreechPhase::Closed ? "the breech open" : "the hammer down");
@@ -2002,7 +2003,7 @@ namespace ngvr::reload
         g_withholdTrigger = withhold;
         {   // The trigger pulled before the lever's worked: the game's own click for a gun with nothing to fire.
             static bool s_was = false, s_withheldWas = false;
-            const bool pulled = (frame.hand[s.controlHand[0]].buttons & kTrigger) != 0;
+            const bool pulled = (input::PlayButtons(s.controlHand[0], frame.hand[s.controlHand[0]].buttons) & kTrigger) != 0;   // not a menu's click
             if (withhold && s_withheldWas && pulled && !s_was) {   // not the press that fired the shot that left it to be worked
                 if (const auto gun = EquippedGun(player); gun.instance) Play(gun.instance->attackFailSound);
                 if (s.reloadLog) REX::INFO("reload: the trigger before the {}'s worked{}", bolting ? "bolt" : "lever", boltOpen ? ", the bolt open" : "");
