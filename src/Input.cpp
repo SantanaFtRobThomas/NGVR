@@ -18,6 +18,7 @@
 #include "InputLogic.h"
 #include "Menu.h"
 #include "MenuRef.h"
+#include "Vats.h"
 #include "Workshop.h"
 #include "WorkshopLogic.h"
 
@@ -288,6 +289,10 @@ namespace ngvr
                 }
                 if (i == activateSlot && offActivates) held = true;
                 if (held && !s.powerArmorExitOffHand && (_stricmp(s.map[i].c_str(), "Activate") == 0 || input::PadBitOf(s.map[i]) == kBtnA)) activateToGame = true;
+                // [VATS] bFireCrit: in VATS with bFire and the meter full, either hand's lower button (the on hand's A, the off hand's X) arms
+                // the critical for the next shot, and the game doesn't get the press. With bFire the off hand's X went to the game as
+                // its Reload there, so the game's own critical button (the pad's X in VATS) never came (vcr1, 2026-11-19).
+                if (c.bit == kA && vats::CritPress(hand, held)) held = false;
                 const bool accepts = c.bit == kTrigger && hand == acceptHand;
                 const bool padY = pipY && hand == 0 && c.bit == kB;
                 const auto bit = accepts ? std::uint32_t{ kBtnA } : padY ? std::uint32_t{ kBtnY } : PadFor(s.map[i], i);

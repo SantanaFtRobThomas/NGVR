@@ -113,6 +113,25 @@ namespace ngvr::aimlog
             if (shot.sighted) LogMiss("the scope's line", shot.n, aim::Measure(shot.eye, shot.eyeWay, hit));
         }
 
+        // The game's hit, after its hit data is made: whether it was critical, and what it did. Its event carries the data for a hit on
+        // an actor (for the floor it has none: alog1).
+        struct HitLog final : RE::BSTEventSink<RE::TESHitEvent>
+        {
+            RE::BSEventNotifyControl ProcessEvent(const RE::TESHitEvent& a_event, RE::BSTEventSource<RE::TESHitEvent>*) override
+            {
+                static std::atomic<int> s_logged{ 0 };
+                auto* const player = RE::PlayerCharacter::GetSingleton();
+                if (!vats::MenuUp() || !player || a_event.cause.get() != player || !a_event.target || !a_event.usesHitData || s_logged >= 60)
+                    return RE::BSEventNotifyControl::kContinue;
+                ++s_logged;
+                const auto& h = a_event.hitData;
+                REX::INFO("vats: the game's hit on {:08X} from projectile {:08X}: {:.1f} damage, {:.1f} to health; critical {} (x{:.2f}){}", a_event.target->GetFormID(),
+                    a_event.projectileFormID, h.totalDamage, h.healthDamage, h.flags.any(RE::HitData::Flag::kCritical) ? "yes" : "no", h.criticalDamageMult,
+                    h.flags.any(RE::HitData::Flag::kSneakAttack) ? ", a sneak attack" : "");
+                return RE::BSEventNotifyControl::kContinue;
+            }
+        };
+
         using AddImpact_t = std::uint32_t(RE::Projectile*, const RE::Projectile::ImpactCreation&);
         REL::THookVFT<AddImpact_t>* g_beamHook = nullptr;
         REL::THookVFT<AddImpact_t>* g_missileHook = nullptr;
@@ -170,6 +189,11 @@ namespace ngvr::aimlog
     void OnGameData()
     {
         const auto& s = GetSettings();
+        if (s.vatsLog) {
+            // [VATS] bLog: the game's hits of the player's on someone while VATS is up, as the hit's data has them (bFireCrit's proof).
+            static HitLog hits;
+            if (auto* const source = RE::TESHitEvent::GetEventSource()) source->RegisterSink(&hits);
+        }
         if (!s.logAim && !(s.vatsFire && s.vatsFireFillsCrit)) return;
         if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) {
             REX::WARN("aim: the projectiles' impacts are only known for 1.11.240: [Debug] bLogAim logs the shots only, and [VATS] bFireFillsCrit does nothing");

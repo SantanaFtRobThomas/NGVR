@@ -10,6 +10,7 @@
 // (Projectile +0x18c) set to the swing's, and its fuse (+0x230, explosionTimer) shortened by the cooking. The fuse to cook from is the
 // throwable's projectile's own timer (BGSProjectileData +0x24), when that projectile goes off on a timer (kExplosionAltTrigger).
 #include "Throw.h"
+#include "Vats.h"
 #include "Holsters.h"
 #include "Forever.h"
 
@@ -871,7 +872,11 @@ namespace ngvr::throwing
         RE::ObjectRefHandle* HookedLaunch(RE::ObjectRefHandle* a_out, RE::ProjectileLaunchData* a_data)
         {
             auto* const result = (*g_launchHook)(a_out, a_data);
-            if (!g_armed.on || !a_data || !result) return result;
+            if (!g_armed.on) {
+                if (a_data && result) vats::Launched(result->get().get(), a_data->shooter);   // [VATS] bFireCrit
+                return result;
+            }
+            if (!a_data || !result) return result;
             const auto& s = GetSettings();
             auto* const player = RE::PlayerCharacter::GetSingleton();
             const auto ref = result->get();
@@ -1254,7 +1259,8 @@ namespace ngvr::throwing
 
     void Install()
     {
-        if (!GetSettings().throwEnabled && !(GetSettings().testThrow[0] > 0)) return;
+        // The launch is hooked for throwing, and for [VATS] bFireCrit's critical shot (vats::Install comes first).
+        if (!GetSettings().throwEnabled && !(GetSettings().testThrow[0] > 0) && !vats::CritWanted()) return;
         if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) {
             REX::WARN("throw: the fire's launch call is only known for 1.11.240; no throwing by hand");
             return;

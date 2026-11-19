@@ -17,6 +17,7 @@
 #include "Debug.h"
 #include "Camera.h"
 #include "Hands.h"
+#include "Headset.h"
 #include "Actions.h"
 #include "Input.h"
 #include "Markers.h"
@@ -216,6 +217,7 @@ namespace ngvr::vats
         void InstallGunPick();
         void InstallPartsOnOverlay();
         void InstallLeaveView();
+        void InstallCrit();
     }
 
     void Install()
@@ -224,6 +226,7 @@ namespace ngvr::vats
         InstallGunPick();
         InstallPartsOnOverlay();
         InstallLeaveView();
+        InstallCrit();
         if (s.vatsShotAPMult <= 0 && !s.vatsLog) return;
         if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) {
             REX::WARN("vats: VATSMenu's weapon-fired sink is only known for 1.11.240; [VATS] fShotAPMult does nothing");
@@ -464,6 +467,7 @@ namespace ngvr::vats
         math::Vec3      g_floatFrom;   // the player's place, for the parts' still layout (HookedPartProject)
         bool            g_floatOk = false;
         std::atomic<bool> g_menuUp{ false };
+        std::atomic<bool> g_critArmed{ false };   // [VATS] bFireCrit: the critical button pressed, the next shot not yet made
 
         void PlaceFloat(const Settings& a_s, bool a_open)
         {
@@ -925,6 +929,7 @@ namespace ngvr::vats
             if (s_wasOpen && s.vatsGunPick) PlaceTargets(s, false);
             if (s_wasOpen && s.vatsFloatChance) PlaceFloat(s, false);
             g_menuUp = false;
+            if (s_wasOpen && g_critArmed.exchange(false)) REX::INFO("vats: VATS gone before a shot: the critical not spent, the meter as it was ([VATS] bFireCrit)");
             if (s_wasOpen && s.vatsLog && s.vatsPartsOnOverlay)
                 REX::INFO("vats: VATS's boxes placed for the overlay {} times, as the game had them {} times", g_partsMoved.exchange(0), g_partsLeft.exchange(0));
             if (s_wasOpen && s.vatsLog && s.vatsFloatChance) REX::INFO("vats: VATS's part boxes laid out still round the middle of the stage {} times (the stage's right {}, up {})", g_partsPinned.exchange(0), g_stageRight.load(), g_stageUp.load());
@@ -932,6 +937,11 @@ namespace ngvr::vats
             return;
         }
         g_menuUp = true;
+        if (!s_wasOpen && s.vatsCritChargeTest >= 0)
+            if (auto* const player = RE::PlayerCharacter::GetSingleton()) {
+                REX::INFO("vats: the critical meter set to {:.1f} as VATS opens, was {:.1f} ([Debug] fVatsCritCharge)", s.vatsCritChargeTest, player->vatsCriticalCharge);
+                player->vatsCriticalCharge = std::min(s.vatsCritChargeTest, 100.0f);
+            }
         if (s.vatsGunPick && g_selectTarget) PlaceTargets(s, true);
         if (s.vatsFloatChance && g_selectTarget) PlaceFloat(s, true);
         if (s.vatsLog && (!s_wasOpen || std::chrono::steady_clock::now() - s_logged > std::chrono::seconds(1))) {
@@ -946,6 +956,118 @@ namespace ngvr::vats
     }
 
     bool TriggerFires() { return g_fires.load(); }
+
+    // ---- [VATS] bFireCrit: the critical button with bFire ----
+    // VATSMenu's user-event handler (ID 2224757, 0x140b1ae90, the menu's input object at +0xb0) calls ApplyCritical (ID 2224752,
+    // 0x140b1aa70) on its VatsMenuObj at +0x4db for the event of that name, which VATS's map puts on the pad's X (0x4000; "context 14
+    // map, pad (3): Cancel=0x100 Cancel=0x2000 ApplyCritical=0x4000"). ApplyCritical goes on when the meter's full (the player's
+    // vatsCriticalCharge at +0xd48 at 100.0, or vatsCriticalCount at +0xd4c above 0) and marks VATS's queued attacks; with bFire there
+    // are none, so the button did nothing (the user, 2026-11-19, items 2 and 26). VATS's own launch for a critical attack ORs 0x1000000
+    // into each projectile's flags (+0x260, 0x140e5d46c), and the hit's data (0x140e3aa4f) makes a hit from such a projectile critical:
+    // the gun's critical damage and effect. Here the button arms the meter, and the next projectile of the player's in VATS gets that
+    // flag; the meter's spent then. VATS closing first leaves it full.
+    namespace
+    {
+        using ApplyCrit_t = void(void*);
+        REL::THook<ApplyCrit_t>* g_applyCrit = nullptr;
+        std::chrono::steady_clock::time_point g_critSpentAt{};   // the shot's other projectiles (a shotgun's) launch within the same call
+        constexpr std::uint64_t kCriticalProjectile = 0x1000000;
+
+        void HookedApplyCrit(void* a_obj)
+        {
+            const auto& s = GetSettings();
+            if (!s.vatsFire || !s.vatsFireCrit) {
+                (*g_applyCrit)(a_obj);
+                return;
+            }
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            const float charge = player ? player->vatsCriticalCharge : 0;
+            const std::uint32_t banked = player ? player->vatsCriticalCount : 0;
+            const bool full = charge >= 100.0f || banked > 0;
+            const bool was = g_critArmed.exchange(g_critArmed.load() || full);
+            REX::INFO("vats: the critical button (the game's ApplyCritical) with the meter at {:.1f} and {} banked: {} ([VATS] bFireCrit)", charge, banked,
+                was ? "already armed" : full ? "armed, the next shot in VATS is a critical" : "not full, nothing");
+        }
+
+        void InstallCrit()
+        {
+            const auto& s = GetSettings();
+            if (!s.vatsFire || !s.vatsFireCrit) return;
+            if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) {
+                REX::WARN("vats: VATSMenu's ApplyCritical call is only known for 1.11.240; [VATS] bFireCrit does nothing");
+                return;
+            }
+            if (!callsite::CallsTo(2224757, 0x4db, 2224752)) {
+                REX::WARN("vats: VATSMenu's ApplyCritical call isn't where expected; [VATS] bFireCrit does nothing");
+                return;
+            }
+            static REL::THook<ApplyCrit_t> hook{ "VATS menu, ApplyCritical", REL::ID{ 2224757 }, 0x4db, &HookedApplyCrit };
+            g_applyCrit = &hook;
+            hook.Init();
+            REX::INFO("vats: the critical button with bFire: {}", hook.Enable() ? "installed" : "FAILED");
+        }
+    }
+
+    bool CritPress(int a_hand, bool a_held)
+    {
+        static bool s_taken[2]{}, s_was[2]{};
+        if (a_hand < 0 || a_hand > 1) return false;
+        const bool down = a_held && !s_was[a_hand];
+        s_was[a_hand] = a_held;
+        if (!a_held) {
+            s_taken[a_hand] = false;
+            return false;
+        }
+        if (s_taken[a_hand]) return true;
+        const auto& s = GetSettings();
+        if (!down || !s.vatsFire || !s.vatsFireCrit || !g_fires.load() || !g_menuUp.load()) return false;
+        auto* const player = RE::PlayerCharacter::GetSingleton();
+        const float charge = player ? player->vatsCriticalCharge : 0;
+        const std::uint32_t banked = player ? player->vatsCriticalCount : 0;
+        if (charge < 100.0f && banked == 0) return false;   // not full: the press is the button's own, a reload on the off hand's X
+        s_taken[a_hand] = true;
+        const bool was = g_critArmed.exchange(true);
+        REX::INFO("vats: the {} hand's lower button with the meter at {:.1f} and {} banked: {} ([VATS] bFireCrit)", a_hand == 0 ? "left" : "right", charge,
+            banked, was ? "already armed" : "armed, the next shot in VATS is a critical");
+        if (!was)
+            if (auto* const headset = GetHeadset()) headset->Haptic(a_hand, 0.08f, 0.6f);
+        return true;
+    }
+
+    bool CritWanted()
+    {
+        const auto& s = GetSettings();
+        return s.vatsFire && s.vatsFireCrit && g_applyCrit;
+    }
+
+    void Launched(RE::TESObjectREFR* a_projectile, RE::TESObjectREFR* a_shooter)
+    {
+        auto* const player = RE::PlayerCharacter::GetSingleton();
+        if (!a_projectile || !player || a_shooter != player) return;
+        const auto now = std::chrono::steady_clock::now();
+        const bool sameShot = now - g_critSpentAt < std::chrono::milliseconds(5);
+        if (!g_critArmed.load() && !sameShot) return;
+        if (!g_menuUp.load()) return;
+        const auto type = a_projectile->GetFormType();
+        const bool projectile = type == RE::ENUM_FORM_ID::kPGRE || type == RE::ENUM_FORM_ID::kPMIS || type == RE::ENUM_FORM_ID::kPARW ||
+                                type == RE::ENUM_FORM_ID::kPFLA || type == RE::ENUM_FORM_ID::kPCON || type == RE::ENUM_FORM_ID::kPBAR ||
+                                type == RE::ENUM_FORM_ID::kPBEA || type == RE::ENUM_FORM_ID::kPHZD;
+        if (!projectile) return;
+        auto* const p = static_cast<RE::Projectile*>(a_projectile);
+        p->flags |= kCriticalProjectile;
+        if (sameShot && !g_critArmed.load()) {
+            REX::INFO("vats: projectile {:08X} of the same shot marked critical too ([VATS] bFireCrit)", p->GetFormID());
+            return;
+        }
+        g_critArmed = false;
+        g_critSpentAt = now;
+        const float charge = player->vatsCriticalCharge;
+        const std::uint32_t banked = player->vatsCriticalCount;
+        if (charge >= 100.0f) player->vatsCriticalCharge = 0;
+        else if (banked > 0) player->vatsCriticalCount = banked - 1;
+        REX::INFO("vats: projectile {:08X} marked critical; the meter {:.1f} to {:.1f}, {} to {} banked ([VATS] bFireCrit)", p->GetFormID(), charge,
+            player->vatsCriticalCharge, banked, player->vatsCriticalCount);
+    }
 
     bool MenuUp() { return g_menuUp.load(); }
 

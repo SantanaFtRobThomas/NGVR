@@ -79,6 +79,7 @@ namespace ngvr::config
         "Debug.bDumpButtonHints",
         "Debug.sGlyphTest",
         "Debug.sWatchActor",
+        "Debug.fVatsCritCharge",
         "Debug.fFakeYawDegrees",
         "Debug.fFakePitchDegrees",
         "Debug.bSkipCameraUpdatePass",

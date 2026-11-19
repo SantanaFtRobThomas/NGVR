@@ -33,4 +33,15 @@ namespace ngvr::vats
 
     // VATSMenu open, as BeforeEyes last saw it. Any thread.
     bool MenuUp();
+
+    // [VATS] bFireCrit: with bFire, the game's critical button in VATS (its ApplyCritical, the pad's X there) arms a full meter for the
+    // next shot. True when the gun's launch should be watched for it (TESObjectWEAP::Fire's launch, hooked in Throw.cpp). Read at load.
+    bool CritWanted();
+    // From that launch, for each projectile it makes: one of the player's, while armed and VATS is up, is marked critical as VATS marks
+    // its own critical attack's (projectile flag 0x1000000) and the meter spent. Main thread.
+    void Launched(RE::TESObjectREFR* a_projectile, RE::TESObjectREFR* a_shooter);
+    // From the input poll, for each hand's lower button (A on the right, X on the left), held or not: with bFire in VATS and the meter
+    // full, its press arms the critical and is kept from the game until let go (true: not passed on). Otherwise false, and the press
+    // goes on as it would. Input thread.
+    bool CritPress(int a_hand, bool a_held);
 }

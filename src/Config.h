@@ -474,6 +474,7 @@ namespace ngvr
         bool        vatsFire = false;             // [VATS] bFire: the trigger fires in VATS, as in FO4VR, rather than queueing an attack
         bool        vatsWalk = false;             // [VATS] bWalk: the stick walks while VATS's targets are picked, not while its shots play
         float       vatsWalkAPPerMetre = 3.0f;    // [VATS] fWalkAPPerMetre: with bWalk, the AP a metre walked costs; 0 = free
+        bool        vatsFireCrit = true;          // [VATS] bFireCrit: with bFire, the game's critical button in VATS makes the next shot there a critical
         bool        vatsFireFillsCrit = true;     // [VATS] bFireFillsCrit: with bFire, each shot landed on someone in VATS fills the critical meter as a VATS hit does
         bool        vatsShowHands = false;        // [VATS] bShowHands: the hands and the gun stay drawn in VATS, as in FO4VR
         bool        vatsEndAtNoAP = false;        // [VATS] bEndAtNoAP: with bFire, VATS ends when AP is 0 or below, as in FO4VR
@@ -1110,6 +1111,7 @@ namespace ngvr
         bool        dumpButtonHints = false;  // every open menu's button hints and their members into the log at each flipbook frame
         std::string glyphTest;              // with dumpButtonHints, each hint's icon shows a row of the alphabet in this font
         std::string watchActor;            // hex reference id, or nearest, logged once a second: where it is and its health
+        float       vatsCritChargeTest = -1;   // [Debug] fVatsCritCharge: each time VATS opens, the critical meter set to this; below 0, left
         std::string timedCommands;         // seconds since the game loaded:command, with | between them
         std::string timedSettings;         // seconds since the game loaded:Section.key=value, with | between them, changed as the menu would
         bool        saveTimedSettings = false;   // and then saved into NGVR.ini

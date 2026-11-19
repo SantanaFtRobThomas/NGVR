@@ -33,7 +33,7 @@ namespace ngvr
             "Quick.sFont", "Reload.bEnabled", "Scope.bSightedForScripts", "Stereo.bAmbientOcclusion", "Stereo.bAoDepthView", "Stereo.bFoveatedShading", "Stereo.fFoveatedInner", "Stereo.fFoveatedOuter", "Debug.iFoveatedStages", "Stereo.iAoFirstPerson", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
             "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bScreenSpaceReflections", "Stereo.bSinglePass", "Stereo.bWaitForUiJob", "Stereo.bZPrePass",
             "Stereo.fRenderScale", "Stereo.iEyeHeight", "Stereo.iEyeWidth", "Stereo.iWorldTargetOther", "UI.bHideCrosshair", "UI.bMarkersOnOverlay", "UI.bNoMenuBlur", "UI.bSkipFeaturedItems", "UI.bUiOwnDepth", "UI.fUiMipBias", "UI.iUiWidth",
-            "VATS.bFloatChance", "VATS.bGunPart", "VATS.bGunPick", "VATS.bLeaveView", "VATS.bPartsOnOverlay", "VATS.fShotAPMult", "VR.bEnabled", "VR.bRequireHeadset", "VR.sBackend", "VR.sOpenXRHandOffset", "VR.sOpenXRHandPose", "VR.sOpenXRSpace", "Workshop.bLog", "Workshop.bNoObjectLimit",
+            "VATS.bFireCrit", "VATS.bFloatChance", "VATS.bGunPart", "VATS.bGunPick", "VATS.bLeaveView", "VATS.bPartsOnOverlay", "VATS.fShotAPMult", "VR.bEnabled", "VR.bRequireHeadset", "VR.sBackend", "VR.sOpenXRHandOffset", "VR.sOpenXRHandPose", "VR.sOpenXRSpace", "Workshop.bLog", "Workshop.bNoObjectLimit",
         };
 
         bool Named(const config::Record& a_rec, std::string_view a_section, std::string_view a_key)
@@ -576,6 +576,7 @@ namespace ngvr
             s.stealthLog = r.getBool("Stealth", "bLog", s.stealthLog);
             s.vatsFire = r.getBool("VATS", "bFire", s.vatsFire);
             s.vatsFireFillsCrit = r.getBool("VATS", "bFireFillsCrit", s.vatsFireFillsCrit);
+            s.vatsFireCrit = r.getBool("VATS", "bFireCrit", s.vatsFireCrit);
             s.vatsWalk = r.getBool("VATS", "bWalk", s.vatsWalk);
             s.vatsWalkAPPerMetre = std::clamp(r.getFloat("VATS", "fWalkAPPerMetre", s.vatsWalkAPPerMetre), 0.0f, 100.0f);
             s.vatsShowHands = r.getBool("VATS", "bShowHands", s.vatsShowHands);
@@ -1467,6 +1468,7 @@ namespace ngvr
             s.dumpButtonHints = r.getBool("Debug", "bDumpButtonHints", s.dumpButtonHints);
             s.glyphTest = r.getString("Debug", "sGlyphTest", s.glyphTest);
             s.watchActor = r.getString("Debug", "sWatchActor", s.watchActor);
+            s.vatsCritChargeTest = r.getFloat("Debug", "fVatsCritCharge", s.vatsCritChargeTest);
             s.laterCommands = r.getString("Debug", "sLaterCommands", s.laterCommands);
             s.timedCommands = r.getString("Debug", "sTimedCommands", s.timedCommands);
             s.timedSettings = r.getString("Debug", "sTimedSettings", s.timedSettings);

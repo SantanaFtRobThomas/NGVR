@@ -370,8 +370,8 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     ngvr::actions::Install();
     ngvr::panel::InstallHooks();
     ngvr::hands::InstallHooks();
+    ngvr::vats::Install();       // before throwing's: its launch hook is also [VATS] bFireCrit's
     ngvr::throwing::Install();
-    ngvr::vats::Install();
     ngvr::lamp::Install();
     ngvr::particles::Install();
     ngvr::reload::InstallHooks();
