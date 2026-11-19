@@ -102,6 +102,9 @@ namespace ngvr::throwing
         m::Vec3 g_pinLocal;                             // where the off hand takes its pin, on the hand bone ([Throw] sPinAt, else its middle)
         bool    g_lighterIn = false;                    // g_pin is the lighter ([Throw] sLighterModel)
         m::Vec3 g_flameLocal;                           // and its flame's lighting point on the off hand's bone ([Throw] sLighterFlameAt)
+        bool    g_flameUp = false;                      // the lighter's flame stands up ([Throw] bLighterFlameUp)
+        m::Vec3 g_flameBaseLocal;                       // and then its billboard's place on the off hand's bone,
+        float   g_flameRise = 0;                        // and its lighting point's height over that, up the world's up, in the bone's units
         // For the fingers (FingerBox, from the hands' update): which hand holds it, where on the bone and how round, in the bone's units.
         struct HeldBox
         {
@@ -139,6 +142,7 @@ namespace ngvr::throwing
                 g_pin.reset();
             }
             g_lighterIn = false;
+            g_flameUp = false;
         }
         // ---- [Throw] sPinParts: the throwable's own pin and ring, taken off its model at the pull and held in the off hand ----
         // The game's grenades are one shape, pin and all (GrenadeFrag.nif: one BSTriShape of 862 vertices), but the pin's pieces are
@@ -511,6 +515,15 @@ namespace ngvr::throwing
                         auto& mode = static_cast<RE::NiBillboardNode*>(a_object)->flags.flags;
                         if ((mode & 7) == static_cast<std::uint16_t>(RE::NiBillboardNode::FaceMode::kRotateAboutUp)) {
                             mode = static_cast<std::uint16_t>((mode & ~7) | static_cast<std::uint16_t>(RE::NiBillboardNode::FaceMode::kBSRotateAboutUp));
+                            // Where its flame lights things, standing up: sLighterFlameAt's height over the billboard, from its place.
+                            if (!g_flameUp) {
+                                g_flameUp = true;
+                                const auto& at = a_object->local.translate;
+                                const m::Vec3 off{ (at.x - s.throwLighterFlameAt[0]) * s.throwLighterScale, (at.y - s.throwLighterFlameAt[1]) * s.throwLighterScale,
+                                    (at.z - s.throwLighterFlameAt[2]) * s.throwLighterScale };
+                                g_flameBaseLocal = m::Add(flame, m::Mul(hands::FromEulerDegrees(s.throwLighterHold[3], s.throwLighterHold[4], s.throwLighterHold[5]), off));
+                                g_flameRise = (s.throwLighterFlameAt[2] - at.z) * s.throwLighterScale;
+                            }
                             ++changed;
                         }
                     }
@@ -1221,7 +1234,13 @@ namespace ngvr::throwing
             // [Throw] fLightReachCm: the lighter's flame held to the rag lights it, as a real one would, with no grab (the user, 2026-11-19,
             // item 12: "holding it to the end of the molotov doesn't light it"). The rag is where sPinAt puts the pin.
             if (s.throwLightReachCm > 0 && g_lighterIn && g_pin && (g_state.stage == Stage::kHeld || g_state.stage == Stage::kPinning)) {
-                const m::Vec3 flame = hands::Apply(offHand, g_flameLocal);
+                m::Vec3 flame = hands::Apply(offHand, g_flameLocal);
+                // Standing up, the flame rises from its billboard's place along the world's up, not the lighter's: sLighterFlameAt's
+                // height over the billboard's, up from where the billboard is.
+                if (g_flameUp) {
+                    flame = hands::Apply(offHand, g_flameBaseLocal);
+                    flame.z += g_flameRise;
+                }
                 const float cm = m::Length(m::Sub(flame, heldAt)) * kCmPerUnit;
                 in.lit = cm <= s.throwLightReachCm;
                 static float s_flameSince = 0;
