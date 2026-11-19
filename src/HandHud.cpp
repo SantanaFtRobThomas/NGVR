@@ -293,6 +293,7 @@ namespace ngvr::handhud
         std::atomic<bool>       g_asked{ false };
         std::vector<char>       g_shownWas;            // UI thread: whether each piece cut at the last reading (1 cut, 0 not), as Cuts has it
         std::vector<std::string> g_restShownWas;       // UI thread: for each sElements=* piece, RestShown at the last reading
+        std::vector<std::map<std::string, Rect>> g_restGrown;   // UI thread: for each sElements=* piece, each element's box since it started showing
         int                     g_coveredWas = -1;     // UI thread: whether a [HandHud] sCoveringMenus menu was open at the last reading (-1 none yet)
         std::chrono::steady_clock::time_point g_nextAsk{}, g_lastDraw{};
         ID3D11Texture2D*        g_piecesTex = nullptr;
@@ -876,18 +877,28 @@ namespace ngvr::handhud
                     Unclaimed(root, "", Claimed(s, i), 0, found);
                     Rect all;
                     std::string shown, measured;
+                    // Each element's box grows while it shows: the limb condition Vault Boy sways, and what of it swung past the box of
+                    // the last reading stayed on the overlay, its crutch and foot fixed to the headset (cbr1).
+                    g_restGrown.resize(s.hudPieces.size());
+                    std::map<std::string, Rect> grown;
                     for (auto& [path, v] : found) {
                         if (!AnyShown(v)) continue;
                         shown += path;
                         shown += ' ';
-                        const Rect box = ShownBox(v, root, map, s.handHudSkipStageCovers, piece.name + "." + path);
+                        Rect box = ShownBox(v, root, map, s.handHudSkipStageCovers, piece.name + "." + path);
                         if (Empty(box) || CoversStage(box, map)) continue;
+                        if (const auto was = g_restGrown[i].find(path); was != g_restGrown[i].end()) {
+                            const Rect both = Union(was->second, box);
+                            if (!CoversStage(both, map)) box = both;
+                        }
+                        grown[path] = box;
                         const Rect px = Clipped(ToPixels(Padded(box, restPad), map), map.left + map.width, map.top + map.height);
                         if (Empty(px)) continue;
                         all = Union(all, Padded(box, restPad));
                         fresh[i].own.push_back(px);
                         measured += std::format(" {} ({:.0f} {:.0f} {:.0f} {:.0f})", path, box.x, box.y, box.w, box.h);
                     }
+                    g_restGrown[i] = std::move(grown);
                     g_restShownWas.resize(s.hudPieces.size());
                     static int s_restLines = 0;
                     if (shown != g_restShownWas[i] && s_restLines < 60) {
@@ -1007,7 +1018,7 @@ namespace ngvr::handhud
                 g_pieces[i].shiftX = fresh[i].shiftX;
                 g_pieces[i].shiftY = fresh[i].shiftY;
                 const std::size_t parts = std::max<std::size_t>(fresh[i].parts.size(), 1);
-                if (parts != s_partsSaid[i] && !Empty(fresh[i].pixels) && s_partsLines < 40) {
+                if (parts != s_partsSaid[i] && !Empty(fresh[i].pixels) && s_partsLines < 40 && !s.hudPieces[i].rest) {
                     ++s_partsLines;
                     s_partsSaid[i] = parts;
                     REX::INFO("hand HUD: {} at ({:.0f} {:.0f} {:.0f} {:.0f}) {} ([HandHud] bLeaveOutOthers)", s.hudPieces[i].name, fresh[i].pixels.x, fresh[i].pixels.y,

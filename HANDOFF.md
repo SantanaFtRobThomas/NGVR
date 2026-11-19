@@ -6152,8 +6152,12 @@ own commit with its runs. What isn't obvious from them:
 - **Nothing of the HUD on the headset** (`[HandHud.Rest]`, `sElements=*`, item 18). The user: "the status effect indicator is also
   fixed to the headset. Nothing should be fixed to the headset HUD, so see if you can do it in a generic way". The active effects'
   icons, `RightMeters_mc.HUDActiveEffectsWidget_mc` (Buffout, 33778, in `aef0`), sit inside the AP piece's padded box, so they went
-  to the right hand with it; while that piece cut nothing they stayed on the overlay: in a conversation (`sHideWithMenus` fades the
-  pieces), and under a covering menu, though the game hides them in workshop mode (`wrs0`). Rest takes every element of HUDMenu no
+  to the right hand with it (`rst0`). Not reproduced head-locked on the user's INI: the game hides them in workshop mode (`wrs0`), and
+  in a conversation the panel takes the HUD's layer whole (`TakePieces` isn't called while a menu needs the panel), so they were on
+  the panel, turning with it, Rest or not (`cvr1`, `cvr0`; no clipping or doubling there). They'd stay on the overlay wherever the AP
+  piece cuts nothing and the panel isn't up: `sHideWithMenus` with a menu that doesn't need the panel, or a covering menu that shows
+  them. Unclaimed elements that were head-locked: the limb condition Vault Boy, the sneak meter, the subtitles, a place's name, the
+  low battery warning. Rest takes every element of HUDMenu no
   piece names (`handhud::ClaimOf`: a group a piece names part of is gone into), each that shows (`AnyShown`, `ShownBox`: getBounds
   counts hidden children, the icons' row is 206 units with one showing) cut and copied on its own, so the overlay keeps what's
   between. It's placed by the stage's middle, 2 m ahead at 0.002 m a unit, which is the overlay's size at `fHudScale` 0.6 on a
@@ -6161,9 +6165,13 @@ own commit with its runs. What isn't obvious from them:
   menus. Left on the overlay (`sLeaveOnOverlay`): the floating quest markers and the grenade warning, which the game places over
   their targets as the overlay shows them, and the hit marks round its middle. Also on the overlay still: the fader, the vignette,
   the scope's, and what other world menus (ButtonBarMenu, PromptMenu, CursorMenu, WorkshopMenu) draw beyond their pieces. Runs:
-  `rst1`/`rst0` (the icon ahead, turning with the body, against on the hand), `hdm1`/`hdm0` (`sHideWithMenus=HUDMenu` standing in
-  for a conversation: the icon turned with the body, against staying put in the view), `hdn1` (the committed build). The talker in
-  the test cell no longer opened a conversation (`rdl`, `rdm`).
+  `rst1`/`rst0` (the icon ahead, turning with the body, against on the hand), `hdm1`/`hdm0` (`sHideWithMenus=HUDMenu`, a hide
+  without the panel: the icon turned with the body, against staying put in the view, head-locked), `hdn1` (the committed build).
+  2383ceb's message says the icon stayed on the overlay in a conversation: `cvr0` shows it on the panel instead. The talker in the
+  test cell opens a conversation only when activated or stood beside (`batch-741`'s recipe), not on his own (`rdl`, `rdm`). Two
+  parts at once (`cbr1`, `cbr0`: Buffout and a crippled leg): each where the overlay had it, both turning with the body. The limb
+  condition Vault Boy sways, and in `cbr1` its crutch and foot, past the box of the last reading, stayed on the overlay; each part's
+  box now grows while its element shows (`g_restGrown`), and `cbs1` left nothing behind.
 
 ### Answers to the play test of 18 November (2026-11-19)
 
