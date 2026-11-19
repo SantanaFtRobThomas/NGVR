@@ -759,6 +759,7 @@ namespace ngvr
             bool  inGeneralMode = true;          // [Workshop] bTwoModes: drawn in General (and Carry) too; 0: in Spawn only
             std::vector<std::string> hideWith;   // sHideWith: while one of these menus is open, the piece's elements are faded out (the HUD's pieces)
             bool  shownChildrenOnly = false;     // bShownChildrenOnly: an element measured by its children that show, not its hidden ones
+            bool  cutsWhenCovered = false;       // bCutsWhenCovered: a HUD piece that cuts under sCoveringMenus too, only what of it shows
         };
         std::vector<HudPiece> hudPieces;
         std::string handHudEnemyName{ "TopCenterGroup_mc.EnemyHealthMeter_mc.DisplayText_tf" };   // [HandHud] sEnemyNameElement: the text field with the enemy's name

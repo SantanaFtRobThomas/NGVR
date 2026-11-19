@@ -202,6 +202,10 @@ namespace ngvr::handhud
             // sOn=body: the heading its frame faces in the room, following the head's past [Body] fYawDeadzoneDegrees.
             float bodyYaw = 0;
             bool  bodyYawSet = false;
+            // bCutsWhenCovered under a covering menu: the box is only what of the piece shows, so this is the whole box's width and how far
+            // the shown box's middle is from the whole box's, in stage units, so what shows is drawn where it sits in the whole piece. fullW 0
+            // otherwise.
+            float fullW = 0, shiftX = 0, shiftY = 0;
         };
         std::mutex              g_mutex;
         std::vector<PieceState> g_pieces;
@@ -529,7 +533,7 @@ namespace ngvr::handhud
         // also cut nothing under a covering menu or in power armor.
         bool Cuts(const Settings::HudPiece& a_piece, Movies& a_movies, bool a_covered, bool a_otherHud)
         {
-            if (IsHud(a_piece.menu) && (a_covered || a_otherHud)) return false;
+            if (IsHud(a_piece.menu) && ((a_covered && !a_piece.cutsWhenCovered) || a_otherHud)) return false;
             if (!a_piece.withMenu.empty() && !MenuOpen(a_piece.withMenu)) return false;
             auto* movie = a_movies.Of(a_piece.menu).movie;
             return movie && (a_piece.shownBy.empty() || ShownBy(movie, a_piece.shownBy));
@@ -778,13 +782,19 @@ namespace ngvr::handhud
                     v.SetMember("alpha", solid);
                 }
                 Rect u;
+                // bCutsWhenCovered: under a covering menu (the workshop's), the piece cuts only the box round what of it shows, so it takes
+                // none of what that menu draws round it. The quest card ("Out of Time") stayed head-locked in workshop mode while the HUD's
+                // pieces cut nothing there (the user, 2026-11-19).
+                const bool tight = covered && piece.cutsWhenCovered && IsHud(piece.menu);
+                Rect tightU;
                 const bool hideOthers = piece.on == "vats" && s.vatsFloatHideOthers;
                 const float pad = piece.pad >= 0 ? piece.pad : s.handHudPad;
                 for (const auto& element : piece.elements) {
                     GV v;
                     if (!Find(movie, element, v, hideOthers)) continue;
                     Rect box = ElementBounds(v, root, map, s.handHudSkipStageCovers, piece.name + "." + element, 0);
-                    if (piece.shownChildrenOnly) {
+                    const Rect whole = box;
+                    if (piece.shownChildrenOnly || tight) {
                         // bShownChildrenOnly: the box round the children that show. FallUI's workshop button bar keeps its hidden buttons
                         // in place, four of them below the stage, so its whole box is 535 units wide with EXIT at one end (wfu2).
                         GV count;
@@ -798,7 +808,8 @@ namespace ngvr::handhud
                             if ((visible.IsBoolean() && !visible.GetBoolean()) || (!alpha.IsUndefined() && Num(alpha) <= 0.01)) continue;
                             shown = Union(shown, ElementBounds(child, root, map, s.handHudSkipStageCovers, piece.name + "." + element, 1));
                         }
-                        if (children > 0) box = shown;
+                        if (children > 0 && piece.shownChildrenOnly) box = shown;
+                        if (tight) tightU = Union(tightU, children > 0 ? shown : whole);
                     }
                     u = Union(u, box);
                     // bLeaveOutOthers: only an element on show has its box kept from, or left out of, the other pieces.
@@ -809,6 +820,28 @@ namespace ngvr::handhud
                     if (!Empty(box) && showing) fresh[i].own.push_back(Clipped(ToPixels(Padded(box, pad), map), map.left + map.width, map.top + map.height));
                 }
                 if (Empty(u) && piece.region[2] > 0 && piece.region[3] > 0) u = FromFractions(piece.region, map);
+                static std::vector<char> s_tightSaid;
+                static int s_tightLines = 0;
+                s_tightSaid.resize(s.hudPieces.size());
+                if (tight) {
+                    const bool showing = !Empty(tightU);
+                    if (showing != (s_tightSaid[i] != 0) && s_tightLines < 40) {
+                        ++s_tightLines;
+                        REX::INFO("hand HUD: {} under a covering menu: {} ([HandHud] bCutsWhenCovered)", piece.name, showing ?
+                            std::format("cuts what of it shows, ({:.0f} {:.0f} {:.0f} {:.0f}) of ({:.0f} {:.0f} {:.0f} {:.0f}) on the stage", tightU.x, tightU.y, tightU.w, tightU.h, u.x, u.y, u.w, u.h) :
+                            std::string("nothing of it shows, nothing cut"));
+                    }
+                    s_tightSaid[i] = showing ? 1 : 0;
+                    fresh[i].own.clear();
+                    if (Empty(tightU) || Empty(u)) continue;   // nothing of it shows: nothing cut
+                    fresh[i].fullW = u.w + 2 * pad;
+                    fresh[i].shiftX = (tightU.x + tightU.w / 2) - (u.x + u.w / 2);
+                    fresh[i].shiftY = (tightU.y + tightU.h / 2) - (u.y + u.h / 2);
+                    u = tightU;
+                    fresh[i].own.push_back(Clipped(ToPixels(Padded(u, pad), map), map.left + map.width, map.top + map.height));
+                } else {
+                    s_tightSaid[i] = 0;
+                }
                 fresh[i].stage = Padded(u, pad);
                 fresh[i].pixels = Clipped(ToPixels(fresh[i].stage, map), map.left + map.width, map.top + map.height);
                 // What's left after the cut at the layer's edge, so the piece keeps the shape of what it shows: the workshop's stats bar
@@ -846,6 +879,9 @@ namespace ngvr::handhud
                 g_pieces[i].stage = fresh[i].stage;
                 g_pieces[i].pixels = fresh[i].pixels;
                 g_pieces[i].parts = fresh[i].parts;
+                g_pieces[i].fullW = fresh[i].fullW;
+                g_pieces[i].shiftX = fresh[i].shiftX;
+                g_pieces[i].shiftY = fresh[i].shiftY;
                 const std::size_t parts = std::max<std::size_t>(fresh[i].parts.size(), 1);
                 if (parts != s_partsSaid[i] && !Empty(fresh[i].pixels) && s_partsLines < 40) {
                     ++s_partsLines;
@@ -1118,11 +1154,15 @@ namespace ngvr::handhud
             }
             if (!there) { state.shown = false; state.fade = 0; continue; }
             const float unit = piece.metresPerUnit > 0 ? piece.metresPerUnit : s.handHudUnit;
-            const float width = (piece.width > 0 ? piece.width : state.stage.w * unit) * grow;
+            // bCutsWhenCovered's shown box: at the whole piece's scale, so an fWidth is the whole box's.
+            const float perUnit = piece.width > 0 && state.fullW > 0 ? piece.width / state.fullW : unit;
+            const float width = (piece.width > 0 && state.fullW <= 0 ? piece.width : state.stage.w * perUnit) * grow;
             const float height = state.stage.w > 0 ? width * state.stage.h / state.stage.w : 0;
             Mount mount{ piece.mount[0], piece.mount[1], piece.mount[2], piece.mount[3], piece.mount[4], piece.mount[5] };
             if (onHand && s.handHudMirrored) { mount.x = -mount.x; mount.yaw = -mount.yaw; mount.roll = -mount.roll; }   // as SideLogic.h's MirrorMount
             auto pose = PieceOn(framePos, frameRot, mount, width, height);
+            if (state.fullW > 0)
+                pose.centre = math::Add(pose.centre, math::Add(math::Scale(pose.right, state.shiftX * perUnit * grow), math::Scale(pose.up, -state.shiftY * perUnit * grow)));
             // A target piece brought towards you stops at fTargetNearestMetres, when the thing is close already.
             if (piece.on == "target" && s.handHudTargetNearest > 0) {
                 const auto out = math::Sub(pose.centre, headPos);

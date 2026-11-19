@@ -932,6 +932,7 @@ namespace ngvr
                 piece.inGeneralMode = r.getBool(section, "bInGeneralMode", !(name == "WorkshopRow" || name == "WorkshopItem"));
                 piece.hideWith = stringList(r.getString(section, "sHideWith", ""));
                 piece.shownChildrenOnly = r.getBool(section, "bShownChildrenOnly", name == "WorkshopHintsFallUI");
+                piece.cutsWhenCovered = r.getBool(section, "bCutsWhenCovered", name == "Notifications");
                 s.hudPieces.push_back(std::move(piece));
             }
             s.hudInEyes = r.getBool("UI", "bHudInEyes", s.hudInEyes);
