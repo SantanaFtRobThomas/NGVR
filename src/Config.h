@@ -998,6 +998,7 @@ namespace ngvr
         std::string promptsController = "auto";   // [Prompts] sController: Touch, Index, Vive, WindowsMR, or auto: as the headset's runtime names them
         std::string promptsMarks;                 // [Prompts] sMarks: "Control=what, ..." over the controllers' own (PromptsLogic.h ApplyMarks)
         bool        promptsFavouriteStickClick = true;   // [Prompts] bFavouriteStickClick: the Pip-Boy's RB (Favorite) hint is the quick menu's stick click
+        bool        promptsTrueHints = true;   // [Prompts] bTrueHints: each hint the control that does it here, or hidden; unsent keys the laser's click
         bool        pipboyYIsPadY = true;   // [Input] bPipboyYIsPadY: in the Pip-Boy the Quest's Y (the left hand's upper button) is the pad's Y
         std::string worldMenus = "HUDMenu,PowerArmorHUDMenu,CursorMenu,FaderMenu,ButtonBarMenu,ScopeMenu,VignetteMenu,MultiActivateMenu,WorkshopMenu,PromptMenu";
         std::vector<int> windowSizeDepthTargets{};  // depth targets kept at the window's size

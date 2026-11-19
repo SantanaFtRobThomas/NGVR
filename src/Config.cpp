@@ -1265,6 +1265,7 @@ namespace ngvr
             s.promptsEnabled = r.getBool("Prompts", "bEnabled", s.promptsEnabled);
             s.logPrompts = r.getBool("Prompts", "bLog", s.logPrompts);
             s.promptsFavouriteStickClick = r.getBool("Prompts", "bFavouriteStickClick", s.promptsFavouriteStickClick);
+            s.promptsTrueHints = r.getBool("Prompts", "bTrueHints", s.promptsTrueHints);
             s.promptsController = r.getString("Prompts", "sController", s.promptsController);
             s.promptsMarks = r.getString("Prompts", "sMarks", s.promptsMarks);
             s.pipboyYIsPadY = r.getBool("Input", "bPipboyYIsPadY", s.pipboyYIsPadY);

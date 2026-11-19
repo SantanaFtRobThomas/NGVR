@@ -111,7 +111,7 @@ namespace ngvr
             }
             // [Quick] sOpen: that stick's lone click opens and closes the quick menu, and doesn't reach the game. fOpenHoldSeconds: once
             // held that long, so the turning stick pushed hard enough to click doesn't open it (the user's play test, 2026-11-11).
-            const int quickHand = s.quickEnabled ? s.quickOpenHand : -1;
+            const int quickHand = input::QuickClickHand(s.quickEnabled, s.quickOpenHand);
             static bool  s_quickWas = false;
             static float s_quickHeld = 0;
             {
@@ -242,7 +242,7 @@ namespace ngvr
             for (int i = 0; i < 12; ++i) {
                 const auto& c = kControls[i];
                 const int hand = s.controlHand[i];
-                bool held = c.bit == kStickClick ? sticks.pass[hand] && hand != quickHand && !(s_bipodPress && hand == s.gunHand) : (a_f.hand[hand].buttons & c.bit) != 0;
+                bool held = c.bit == kStickClick ? sticks.pass[hand] && input::ReachesGame(i, hand, quickHand) && !(s_bipodPress && hand == s.gunHand) : (a_f.hand[hand].buttons & c.bit) != 0;
                 if (hand == off && c.bit == kGrip && hands::LeftGripOnGun()) held = false;   // holding the gun's barrel
                 if (c.bit == kGrip && grab::OwnsGrip(hand)) held = false;
                 if (c.bit == kTrigger && grab::OwnsTrigger(hand)) held = false;   // [Grab] bTriggerEquips
@@ -429,7 +429,7 @@ namespace ngvr
             for (int k = 0; k < 2; ++k) {
                 const int i = k == 0 ? 8 : 9;   // sRightStickClick, sLeftStickClick
                 const int h = s.controlHand[i];
-                const bool alone = sticks.pass[h] && h != quickHand && !(s_bipodPress && h == s.gunHand) && (PadFor(s.map[i], i) != 0 || actions::Takes(i));
+                const bool alone = sticks.pass[h] && input::ReachesGame(i, h, quickHand) && !(s_bipodPress && h == s.gunHand) && (PadFor(s.map[i], i) != 0 || actions::Takes(i));
                 if (alone && !s_alone[k]) REX::INFO("input: the {} stick click reaches the game as {}", h == 1 ? "right" : "left", s.map[i]);
                 s_alone[k] = alone;
             }

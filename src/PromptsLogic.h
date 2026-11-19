@@ -73,7 +73,8 @@ namespace ngvr::prompts
     {
         char        glyph = 0;
         std::string text;
-        bool None() const { return glyph == 0 && text.empty(); }
+        bool        hide = false;   // [Prompts] bTrueHints: no control does it here, so the hint goes (WantedMark)
+        bool None() const { return glyph == 0 && text.empty() && !hide; }
         bool operator==(const Mark&) const = default;
     };
     using Marks = std::array<Mark, 12>;   // by Control, in Settings::map's order
@@ -197,12 +198,13 @@ namespace ngvr::prompts
         if (a_bad) *a_bad = bad;
     }
 
-    // The first VR control [Input] maps to this pad button.
-    inline Control ControlOfPad(std::string_view a_pad, const std::string (&a_map)[12])
+    // The first VR control [Input] maps to this pad button. a_taken, if given: for each control in Settings::map's order, whether its
+    // press never reaches the game now (InputLogic.h ReachesGame); those are passed over.
+    inline Control ControlOfPad(std::string_view a_pad, const std::string (&a_map)[12], const bool* a_taken = nullptr)
     {
         if (a_pad.empty()) return Control::None;
         for (int i = 0; i < 12; ++i)
-            if (Lower(a_map[i]) == a_pad) return static_cast<Control>(i);
+            if (Lower(a_map[i]) == a_pad && !(a_taken && a_taken[i])) return static_cast<Control>(i);
         return Control::None;
     }
 
@@ -345,19 +347,32 @@ namespace ngvr::prompts
     inline char FavouriteGlyph(const Shown& a_shown, int a_quickHand) { return FavouriteMark(a_shown, a_quickHand, DefaultMarks(Kind::Touch)).glyph; }
 
     // The mark a hint should show instead of what it shows, or none to leave it. a_marks: the controllers' (DefaultMarks, sMarks).
+    // [Prompts] bTrueHints, one rule for every hint: it shows the control that does it here, or goes. a_taken: the controls whose press
+    // never reaches the game now (InputLogic.h ReachesGame), such as the quick menu's stick click: a pad button only they press is
+    // pressed by nothing, and its hint is hidden (hide), as the Pip-Boy's Inspect on the right stick's click (the user's play test,
+    // 18 Nov, item 7). a_keysClick: in the laser's mouse mode every hint is a button the laser clicks (BSButtonHint's CLICK calls its
+    // callback, as a PC's mouse does), so a key no control sends shows the laser's trigger, as the perk chart's Enter, Ctrl and Alt
+    // (item 6).
     inline Mark WantedMark(const Shown& a_shown, const std::string (&a_map)[12], const std::string (&a_keys)[6], const Marks& a_marks, int a_laserHand = 1,
-        const bool* a_moved = nullptr)
+        const bool* a_moved = nullptr, const bool* a_taken = nullptr, bool a_keysClick = false)
     {
         if (!a_shown.ok || a_shown.text.empty()) return {};
         Control c = Control::None;
         const auto moved = [&](Control a_c) { const int i = static_cast<int>(a_c); return a_moved && i >= 0 && i < 12 && a_moved[i] ? OtherHand(a_c) : a_c; };
         if (a_shown.glyph) {
             if (a_shown.text.size() != 1) return {};
-            c = moved(ControlOfPad(PadOfGlyph(a_shown.text[0]), a_map));
+            const auto pad = PadOfGlyph(a_shown.text[0]);
+            c = moved(ControlOfPad(pad, a_map, a_taken));
+            if (c == Control::None && a_taken && ControlOfPad(pad, a_map) != Control::None) {
+                Mark gone;
+                gone.hide = true;
+                return gone;
+            }
         } else {
             const int vk = KeyOfLabel(a_shown.text);
             c = ControlOfKey(vk, a_keys, a_laserHand);
             if (vk != kLeftMouse) c = moved(c);   // the laser's click is on its hand already
+            if (c == Control::None && vk != 0 && a_keysClick) c = a_laserHand == 0 ? Control::LeftTrigger : Control::RightTrigger;
         }
         const int i = static_cast<int>(c);
         if (i < 0 || i >= 12) return {};

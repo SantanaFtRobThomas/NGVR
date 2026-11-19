@@ -173,6 +173,7 @@ namespace ngvr::prompts
         {
             std::vector<Chain>          places;    // the display objects holding hints (a bar, or a header with its own)
             std::map<std::string, std::string> written;   // each icon's htmlText as it read after we wrote it, by place, hint name and which icon
+            std::set<std::string>       hidden;    // [Prompts] bTrueHints: the hints hidden as nothing does them here, by the same names
             int                         objects = -1;   // display objects the last walk went over; -1 before the first
             Clock::time_point           nextWalk{};
         };
@@ -223,7 +224,8 @@ namespace ngvr::prompts
         }
 
         // One icon of a hint: the glyph its key or pad button should show, and the label moved up to it.
-        void FixIcon(GV& a_hint, const char* a_holder, const std::string& a_key, MenuHints& a_menu, const Settings& a_s, bool a_pipboy)
+        void FixIcon(GV& a_hint, const char* a_holder, const std::string& a_key, MenuHints& a_menu, const Settings& a_s, bool a_pipboy,
+            const std::string& a_menuName)
         {
             GV holder, anim, icon, html;
             if (!a_hint.GetMember(a_holder, &holder) || !holder.IsDisplayObject()) return;
@@ -241,10 +243,30 @@ namespace ngvr::prompts
             for (int i = 0; i < 12; ++i)
                 map[i] = input::PadBitOf(a_s.map[i]) != 0 ? a_s.map[i] : std::string(input::PadNameOf(actions::PadFallback(i)));
             const Marks& marks = CurrentMarks(a_s);
-            Mark mark = WantedMark(shown, map, a_s.laserKeys, marks, a_s.laserHandAt, moved);
+            // [Prompts] bTrueHints: the controls whose press never reaches the game, by the rule Input.cpp presses by (InputLogic.h).
+            bool taken[12];
+            const int quickHand = input::QuickClickHand(a_s.quickEnabled, a_s.quickOpenHand);
+            for (int i = 0; i < 12; ++i) taken[i] = !input::ReachesGame(i, a_s.controlHand[i], quickHand);
+            const bool honest = a_s.promptsTrueHints;
+            Mark mark = WantedMark(shown, map, a_s.laserKeys, marks, a_s.laserHandAt, moved, honest ? taken : nullptr, honest && a_s.laserEnabled);
             // [Prompts] bFavouriteStickClick: the Pip-Boy's Favorite is the quick menu's click there ([Quick] bFavouriteWheel), not RB.
             if (a_pipboy && a_s.promptsFavouriteStickClick && a_s.quickEnabled && a_s.quickFavouriteWheel)
                 if (Mark fav = FavouriteMark(shown, a_s.quickOpenHand, marks); !fav.None()) mark = std::move(fav);
+            // Hidden while nothing does it here; shown again, as the game has it, once the hint's button is one a control presses.
+            const bool primary = std::string_view(a_holder) == kHolders[0];
+            if (mark.hide) {
+                if (!primary) return;
+                GV visible;
+                if (a_hint.GetMember("visible", &visible) && visible.IsBoolean() && visible.GetBoolean()) a_hint.SetMember("visible", GV(false));
+                if (a_menu.hidden.insert(a_key).second)
+                    REX::INFO("prompts: {}.{} \"{}\" hidden: no control presses it here ([Prompts] bTrueHints)", a_menuName, a_key, shown.text);
+                return;
+            }
+            if (primary && a_menu.hidden.erase(a_key)) {
+                GV wanted;   // BSButtonHint's own: whether the game shows it
+                a_hint.SetMember("visible", GV(!(a_hint.GetMember("ButtonVisible", &wanted) && wanted.IsBoolean()) || wanted.GetBoolean()));
+                REX::INFO("prompts: {}.{} shown again: \"{}\" ([Prompts] bTrueHints)", a_menuName, a_key, shown.text);
+            }
             if (mark.None()) { if (mine != a_menu.written.end()) a_menu.written.erase(mine); return; }
             double was[4]{}, now[4]{};
             const bool measured = Bounds(holder, a_hint, was);
@@ -386,7 +408,7 @@ namespace ngvr::prompts
                     if (!ChildAt(place, i, hint) || !IsHint(hint)) continue;
                     const std::string name = where + NameOf(hint);
                     if (HideHint(hint, a_menuName + '.' + name, a_s)) continue;
-                    for (const char* h : kHolders) FixIcon(hint, h, name + '.' + h, a_menu, a_s, pipboy);
+                    for (const char* h : kHolders) FixIcon(hint, h, name + '.' + h, a_menu, a_s, pipboy, a_menuName);
                 }
             }
         }

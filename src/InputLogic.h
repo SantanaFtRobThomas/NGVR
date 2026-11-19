@@ -104,6 +104,14 @@ namespace ngvr::input
         return a_down && a_held >= a_hold - 1e-5f;
     }
 
+    // [Quick] sOpen: the hand whose stick click opens the quick menu (0 left, 1 right); -1 with [Quick] bEnabled off.
+    inline int QuickClickHand(bool a_quickEnabled, int a_openHand) { return a_quickEnabled ? a_openHand : -1; }
+
+    // Whether control a_control (Settings::map's order: 8 and 9 the stick clicks), on hand a_hand now, can reach the game at all: the
+    // quick menu's stick click never does. Input.cpp decides the press by this, and [Prompts] bTrueHints puts no hint on a control
+    // that can't (PromptsLogic.h WantedMark's a_taken), so the two can't disagree.
+    inline bool ReachesGame(int a_control, int a_hand, int a_quickHand) { return !((a_control == 8 || a_control == 9) && a_hand == a_quickHand); }
+
     // [Laser] bHandStickSteps: the hand whose stick does a_role while the laser on a_laserHand works a menu: the laser's moves (it steps
     // the menu, as the pad's left stick), the other turns (the pad's right stick). -1 when there's no such hand (a_laserHand -1, or None).
     inline int MenuStickHand(StickRole a_role, int a_laserHand)

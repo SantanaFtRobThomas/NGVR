@@ -1,5 +1,6 @@
 // PromptsTests.cpp - a button hint's glyph for the VR controls.
 #include "PromptsLogic.h"
+#include "InputLogic.h"
 #include <cstdio>
 #include <cstdlib>
 using namespace ngvr::prompts;
@@ -131,6 +132,45 @@ int main()
         const std::string html = "<TEXTFORMAT><P><FONT FACE=\"$Controller_Buttons_inverted\" SIZE=\"20\" COLOR=\"#FFFFFF\">L</FONT></P></TEXTFORMAT>";
         CHECK(WithContent(html, "R GRIP)", "$MAIN_Font") == "<TEXTFORMAT><P><FONT FACE=\"$MAIN_Font\" SIZE=\"20\" COLOR=\"#FFFFFF\">R GRIP)</FONT></P></TEXTFORMAT>");
         CHECK(WithGlyph(html, 'A', "$Controller_Buttons_inverted") == "<TEXTFORMAT><P><FONT FACE=\"$Controller_Buttons_inverted\" SIZE=\"20\" COLOR=\"#FFFFFF\">A</FONT></P></TEXTFORMAT>");
+    }
+    {   // [Prompts] bTrueHints: one rule for every hint. The quick menu's stick click (the right, the user's) never reaches the game, so
+        // the pad's RS is pressed by nothing and its hint goes (the Pip-Boy's Inspect, the user's play test, 18 Nov, item 7).
+        const int hands[12]{ 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0 };   // kControlHand
+        bool taken[12]{};
+        const auto fill = [&](int a_quick) { for (int i = 0; i < 12; ++i) taken[i] = !ngvr::input::ReachesGame(i, hands[i], a_quick); };
+        const Marks touch = DefaultMarks(Kind::Touch);
+        fill(ngvr::input::QuickClickHand(true, 1));
+        CHECK(taken[8] && !taken[9] && !taken[0]);
+        CHECK(WantedMark(Shown{ true, true, "M" }, map, keys, touch, 1, nullptr, taken).hide);     // RS
+        CHECK(WantedMark(Shown{ true, true, "H" }, map, keys, touch, 1, nullptr, taken).None());   // LS: the left click, drawn already
+        CHECK(!WantedMark(Shown{ true, true, "M" }, map, keys, touch).hide && WantedMark(Shown{ true, true, "M" }, map, keys, touch).None());   // off: as drawn
+        fill(ngvr::input::QuickClickHand(true, 0));   // the quick menu on the left click
+        CHECK(WantedMark(Shown{ true, true, "H" }, map, keys, touch, 1, nullptr, taken).hide);
+        CHECK(!WantedMark(Shown{ true, true, "M" }, map, keys, touch, 1, nullptr, taken).hide);
+        fill(ngvr::input::QuickClickHand(false, 1));  // the quick menu off: both clicks reach the game
+        CHECK(!WantedMark(Shown{ true, true, "M" }, map, keys, touch, 1, nullptr, taken).hide && !WantedMark(Shown{ true, true, "H" }, map, keys, touch, 1, nullptr, taken).hide);
+        // Another control on the same button presses it: that one's shown, not hidden.
+        std::string twice[12];
+        for (int i = 0; i < 12; ++i) twice[i] = map[i];
+        twice[10] = "RS";   // the right menu button, Index's B
+        fill(1);
+        CHECK(WantedMark(Shown{ true, true, "M" }, twice, keys, touch, 1, nullptr, taken).glyph == 'O');
+        // A pad button no control is mapped to (LB) is left as drawn, not hidden: nothing says it can't be pressed some other way.
+        CHECK(WantedMark(Shown{ true, true, "G" }, map, keys, touch, 1, nullptr, taken).None());
+        // The mouse mode's keys: one no control sends is the laser's click on the hint, on the laser's hand.
+        CHECK(WantedMark(Shown{ true, false, "Enter)" }, map, keys, touch, 1, nullptr, taken, true).glyph == 'N');
+        CHECK(WantedMark(Shown{ true, false, "CTRL)" }, map, keys, touch, 0, nullptr, taken, true).glyph == 'I');
+        CHECK(WantedMark(Shown{ true, false, "ALT)" }, map, keys, touch, 1, nullptr, taken, true).glyph == 'N');
+        CHECK(WantedMark(Shown{ true, false, "TAB)" }, map, keys, touch, 1, nullptr, taken, true).glyph == 'B');   // sent: its control
+        CHECK(WantedMark(Shown{ true, false, "Enter)" }, map, keys, touch, 1, nullptr, taken).None());             // not clickable: as drawn
+        // The round trip, for every pad glyph and each place for the quick menu: a control a hint names is one whose press reaches the game.
+        for (int q = -1; q <= 1; ++q) {
+            fill(q);
+            for (const char g : std::string("ABCDEGHILMNOXYJ")) {
+                const Control c = ControlOfPad(PadOfGlyph(g), map, taken);
+                if (c != Control::None) CHECK(ngvr::input::ReachesGame(static_cast<int>(c), hands[static_cast<int>(c)], q));
+            }
+        }
     }
     std::printf("PromptsTests passed\n");
     return 0;
