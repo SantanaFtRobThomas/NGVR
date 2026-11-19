@@ -962,6 +962,7 @@ namespace ngvr
         std::string laserMouseMenus = "LevelUpMenu";   // [Laser] sMouseMenus: menus that get the mouse mode under bPadAndLaser
         std::string laserStickPlayMenus;       // [Laser] sStickPlayMenus: menus where bHandStickSteps doesn't apply, the sticks keep their play roles
         bool        laserStickSteps = false;   // [Laser] bHandStickSteps: in a menu the laser works, its hand's stick steps it, the other's is the right stick
+        float       laserPerkChartStickSpeed = 900.0f;   // [Laser] fPerkChartStickSpeed: in the perk chart's mouse mode, the moving stick moves its grid, pixels a second
         bool        laserConsolePick = false;  // [Laser] bConsolePick: with the console up, a pull off its panel picks what the laser points at
         bool        laserPipboyHeld = false;   // [Laser] bPipboyHeld: the Pip-Boy's screen hears the laser as the window's cursor has it, smoothed and held for a click
         bool        laserPipboyHideCursor = false;   // [Laser] bPipboyHideCursor: the game's cursor (CursorMenu) hidden while the Pip-Boy is up in the mouse mode

@@ -1231,6 +1231,7 @@ namespace ngvr
             s.laserFocusToList = r.getBool("Laser", "bFocusToList", s.laserFocusToList);
             s.laserMouseMenus = r.getString("Laser", "sMouseMenus", s.laserMouseMenus);
             s.laserStickSteps = r.getBool("Laser", "bHandStickSteps", s.laserStickSteps);
+            s.laserPerkChartStickSpeed = std::max(0.0f, r.getFloat("Laser", "fPerkChartStickSpeed", s.laserPerkChartStickSpeed));
             s.laserStickPlayMenus = r.getString("Laser", "sStickPlayMenus", s.laserStickPlayMenus);
             s.laserConsolePick = r.getBool("Laser", "bConsolePick", s.laserConsolePick);
             s.laserPipboyHeld = r.getBool("Laser", "bPipboyHeld", s.laserPipboyHeld);

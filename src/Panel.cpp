@@ -254,6 +254,51 @@ namespace ngvr::panel
             return stepped;
         }
 
+        // [Laser] fPerkChartStickSpeed: in the perk chart, the moving stick moves its grid. The chart's script (PerkGrid) takes the arrow
+        // keys only off a PC's platform, and the mouse mode is a PC's; there it scrolls only with the mouse at its edges or dragged with
+        // the right button (onUpdate, onKeyDown). So the stick, sending arrows, did nothing (the user's play test, 18 Nov, item 6). Its
+        // public MoveGrid(dx, dy, tween) moves the grid by pixels, kept to its bounds, as the pad's stick and the drag do.
+        std::atomic<float> g_gridDx{ 0 }, g_gridDy{ 0 };
+        void MovePerkGrid(const Frame& a_frame, float a_seconds, const Settings& a_s)
+        {
+            const auto l = input::MenuStickWith(a_frame, input::StickRole::Move);
+            const auto past = [&](float v) { return std::abs(v) <= a_s.stickDeadzone ? 0.0f : v; };
+            const float x = past(l.x), y = past(l.y);
+            if (x == 0 && y == 0) return;
+            // Pushed right shows what's to the right, so the grid moves left; pushed down shows the lower ranks, so it moves up.
+            g_gridDx = g_gridDx + -x * a_s.laserPerkChartStickSpeed * a_seconds;
+            g_gridDy = g_gridDy + y * a_s.laserPerkChartStickSpeed * a_seconds;
+            static std::atomic<bool> s_asked{ false };
+            if (s_asked.exchange(true)) return;
+            auto* task = F4SE::GetTaskInterface();
+            if (!task) { s_asked = false; return; }
+            task->AddUITask([] {
+                using GV = Scaleform::GFx::Value;
+                const double dx = g_gridDx.exchange(0), dy = g_gridDy.exchange(0);
+                s_asked = false;
+                auto menu = menus::Get(RE::UI::GetSingleton(), RE::BSFixedString("LevelUpMenu"));
+                auto* movie = menu ? menu->uiMovie.get() : nullptr;
+                GV grid;
+                static int s_said = 0;
+                if (!movie || !movie->GetVariable(&grid, "root.Menu_mc.GridView_mc") || !grid.IsObject()) {
+                    if (s_said++ < 3) REX::WARN("panel: the perk chart's grid isn't at root.Menu_mc.GridView_mc; [Laser] fPerkChartStickSpeed does nothing");
+                    return;
+                }
+                GV args[3]{ GV(dx), GV(dy), GV(false) };
+                const bool ok = grid.Invoke("MoveGrid", nullptr, args, 3);
+                using Clock = std::chrono::steady_clock;
+                static Clock::time_point s_logged{};
+                if (const auto now = Clock::now(); !ok || now - s_logged > std::chrono::milliseconds(500)) {
+                    s_logged = now;
+                    GV gx, gy;
+                    grid.GetMember("x", &gx);
+                    grid.GetMember("y", &gy);
+                    REX::INFO("panel: the perk chart's grid moved by ({:.0f} {:.0f}){}, now at ({:.0f} {:.0f}) ([Laser] fPerkChartStickSpeed)", dx, dy,
+                        ok ? "" : ": MoveGrid FAILED", gfx::Num(gx), gfx::Num(gy));
+                }
+            });
+        }
+
         // [Laser] bPadAndLaser: the menus the laser points into, top first: the one in use (the top one that isn't only decoration,
         // [Pipboy] sPassiveMenus) and the decorations above it, such as ButtonBarMenu's clickable hints. Not the HUD.
         std::vector<std::string> PointedMenus(const std::vector<std::string>& a_stack, std::string_view a_passive)
@@ -792,7 +837,12 @@ namespace ngvr::panel
             g_stickHand = -1;
             g_haveCursor = false;
             g_movieDown = false;
-            if (g_mouseMode) { REX::INFO("panel: mouse mode off"); ReleaseKeys(); }
+            if (g_mouseMode) {
+                // Why, as the perk chart's mouse mode went off and on every second or so in the user's 18 Nov log (item 6).
+                REX::INFO("panel: mouse mode off: {}", !s.laserEnabled ? "the laser's off" : !a_up ? "the panel's down" : !g_placed ? "the panel isn't placed" :
+                    !c.tracked || !c.pose.valid ? "the laser's hand isn't tracked" : "the quick wheel's open");
+                ReleaseKeys();
+            }
             g_mouseMode = false;
             KeepGameCursor(false);
             g_rehover = 0;
@@ -823,6 +873,7 @@ namespace ngvr::panel
         KeepGameCursor(s.laserPipboyHideCursor && g_mouseMode && g_screen.tex != nullptr);
         bool stepped = false;
         if (g_mouseMode) stepped = KeysFromControllers(a_frame, seconds);
+        if (g_mouseMode && top == "LevelUpMenu" && s.laserPerkChartStickSpeed > 0) MovePerkGrid(a_frame, seconds, s);
         if (padMenus) {   // a stick pushed is the pad working the menu: the laser stands aside till it moves
             for (int h = 0; h < 2; ++h)
                 if (std::abs(a_frame.hand[h].stickX) > 0.5f || std::abs(a_frame.hand[h].stickY) > 0.5f) stepped = true;
