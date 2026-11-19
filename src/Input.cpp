@@ -17,6 +17,8 @@
 #include "Reload.h"
 #include "Hands.h"
 #include "InputLogic.h"
+#include "RouteLogic.h"
+#include "UiLogic.h"
 #include "Menu.h"
 #include "MenuRef.h"
 #include "Vats.h"
@@ -63,6 +65,78 @@ namespace ngvr
         {
             const auto bit = input::PadBitOf(a_name);
             return bit != 0 ? bit : actions::PadFallback(a_slot);
+        }
+
+        // What each control's route is decided by now (RouteLogic.h), from the settings and the game's state. A press keeping the part it
+        // went down with (bPowerArmorExitOffHand, bLeaveHoldKeepsButton) is PadFromFrame's, put on after.
+        route::Now RouteNow(const Settings& s)
+        {
+            route::Now n;
+            for (int i = 0; i < 12; ++i) {
+                n.pad[i] = PadFor(s.map[i], i);
+                n.hand[i] = s.controlHand[i];
+                n.takes[i] = s.sendActions && actions::Takes(i);
+                n.nearHead[i] = s.vatsNearHead > 0 && _stricmp(s.map[i].c_str(), "VATS") == 0;
+                if (n.activateSlot < 0 && _stricmp(s.map[i].c_str(), "Activate") == 0) n.activateSlot = i;
+            }
+            for (int j = 0; j < 6; ++j) n.keys[j] = ui::VirtualKey(s.laserKeys[j]);
+            n.context = actions::TopContext();
+            n.mouse = panel::MouseMode();
+            n.gunHand = s.gunHand;
+            n.quickHand = input::QuickClickHand(s.quickEnabled, s.quickOpenHand);
+            // [Workshop] bTwoModes (WorkshopLogic.h): not with a game menu over the workshop (its first message box, Store's question):
+            // every control is as [Input] maps it there.
+            const bool two = workshop::TwoModes() && !panel::Up();
+            n.twoModes = two;
+            n.pointing = s.workshopPointerHand >= 0 ? s.workshopPointerHand : s.controlHand[0];
+            // [Workshop] bTriggerAccepts: in workshop mode the pointing hand's trigger is the pad's A, the workshop's Accept. Not with
+            // bTwoModes, whose triggers tap it.
+            // [Workshop] bLaserTriggerClicks: not while that hand's laser is on a menu's panel, where its trigger clicks what it points at. The
+            // scrap and store question (ExamineConfirmMenu) took the pull as A, its Yes, as well as the click on its Cancel (the user, 2026-11-17,
+            // item 34: "whether I press cancel or scrap... it scraps it either way").
+            const bool laserClicks = s.workshopLaserTriggerClicks && panel::ClickHand() == n.pointing;
+            n.acceptHand = s.workshopTriggerAccepts && workshop::InMode() && !two && !laserClicks ? n.pointing : -1;
+            // [Input] bPipboyYIsPadY: in the Pip-Boy the Quest's Y is the pad's Y, as its hints draw it (the perk chart on STAT), not
+            // sLeftB's Pause, which shut the Pip-Boy for the pause menu (the user, 2026-11-17).
+            static const RE::BSFixedString& s_pipboyName = Forever<RE::BSFixedString>("PipboyMenu");
+            n.pipboyY = s.pipboyYIsPadY && menus::IsOpen(RE::UI::GetSingleton(), s_pipboyName);
+            if (two) {
+                const auto mode = workshop::CurrentTwoMode();
+                const bool pointed = workshop::Pointing();
+                const auto r = workshop::TwoModeRouteOf(mode, workshop::Taken(), false, pointed, s.workshopPlaceOnPointing);
+                n.twoTrigger = r.trigger == workshop::TriggerHand::Off ? 1 - n.pointing : r.trigger == workshop::TriggerHand::Pointing ? n.pointing : -1;
+                const auto tap = static_cast<workshop::PointedAction>(s.workshopGeneralTapA);
+                if (mode == workshop::TwoMode::General && pointed)
+                    n.twoA = tap == workshop::PointedAction::Scrap ? route::kX : tap == workshop::PointedAction::Store ? route::kB : 0;
+            }
+            // [Workshop] bOffHandBack: in workshop mode the off hand's upper face button is the workshop's, not its control's.
+            n.offBack = (s.workshopOffHandBack || two) && workshop::InMode();
+            n.offBackPutsBack = n.offBack && workshop::Holding();
+            // [Input] bPowerArmorExitOffHand: in power armor, in play, the off hand's lower face button is Activate, whose hold gets you out.
+            n.armorExit = s.powerArmorExitOffHand && actions::InPlay() && RE::PowerArmor::PlayerInPowerArmor();
+            // On the panel, or on a terminal's monitor ([Terminal] bLaserOnMonitor), the laser's trigger is a click, not the pad's.
+            n.laserHand = n.mouse ? s.laserHandAt : panel::ClickHand() >= 0 ? panel::ClickHand() : terminal::ClickHand();
+            return n;
+        }
+
+        // [Debug] bLogInputEvents: the route as it changes.
+        void LogRoute(const route::Uses& a_u, int a_context)
+        {
+            static route::Uses s_said{};
+            static bool s_any = false;
+            if (s_any && a_u == s_said) return;
+            s_any = true;
+            s_said = a_u;
+            std::string line;
+            for (int i = 0; i < 12; ++i) {
+                const auto& x = a_u[i];
+                line += std::format("{}{} {}", i ? "; " : "", route::kSlotNames[i], route::kViaNames[static_cast<int>(x.via)]);
+                if (x.via == route::Via::Pad || x.via == route::Via::Action) line += std::format(" {}", input::PadNameOf(x.pad));
+                if (x.via == route::Via::Key) line += std::format(" key {:#x}", x.key);
+                if (x.why != route::Why::Setting) line += std::format(" ({})", route::kWhyNames[static_cast<int>(x.why)]);
+                if (x.nearHead) line += " by the head";
+            }
+            REX::INFO("input: route now, context {}: {}", a_context, line);
         }
 
         float AfterDeadzone(float a_v)
@@ -157,10 +231,12 @@ namespace ngvr
             // Adjusting a hold, or with NGVR's menu open, the game gets nothing: no pad, and no action either (a B press in the magazine's
             // learn mode is the gun's switch, and mustn't open the Pip-Boy).
             const bool blocked = hands::Adjusting();
-            const int pointing = s.workshopPointerHand >= 0 ? s.workshopPointerHand : s.controlHand[0];
-            // [Workshop] bTwoModes (WorkshopLogic.h): General and Spawn, and what each control does in the one it's in. Not with a game menu
-            // over the workshop (its first message box, Store's question): every control is as [Input] maps it there.
-            const bool two = workshop::TwoModes() && !panel::Up();
+            // Each control's route (RouteLogic.h): this poll is the pad's, never the mouse mode's.
+            route::Now routeNow = RouteNow(s);
+            routeNow.mouse = false;
+            const int pointing = routeNow.pointing;
+            // [Workshop] bTwoModes (WorkshopLogic.h): General and Spawn, and what each control does in the one it's in.
+            const bool two = routeNow.twoModes;
             const int twoOff = 1 - pointing;
             const bool gripBack = two && ((a_f.hand[0].buttons & kGrip) != 0 || (a_f.hand[1].buttons & kGrip) != 0);
             const auto twoMode = two ? workshop::CurrentTwoMode() : workshop::TwoMode::General;
@@ -173,13 +249,8 @@ namespace ngvr
                 s_said = two ? static_cast<int>(twoMode) : -1;
                 if (two) REX::INFO("input: workshop mode in {} ([Workshop] bTwoModes)", workshop::TwoModeName(twoMode));
             }
-            // [Workshop] bTriggerAccepts: in workshop mode the pointing hand's trigger is the pad's A, the workshop's Accept. Not with
-            // bTwoModes, whose triggers tap it (below).
-            // [Workshop] bLaserTriggerClicks: not while that hand's laser is on a menu's panel, where its trigger clicks what it points at. The
-            // scrap and store question (ExamineConfirmMenu) took the pull as A, its Yes, as well as the click on its Cancel (the user, 2026-11-17,
-            // item 34: "whether I press cancel or scrap... it scraps it either way").
-            const bool laserClicks = s.workshopLaserTriggerClicks && panel::ClickHand() == pointing;
-            const int acceptHand = s.workshopTriggerAccepts && workshop::InMode() && !two && !laserClicks ? pointing : -1;
+            // [Workshop] bTriggerAccepts and bLaserTriggerClicks: RouteNow.
+            const int acceptHand = routeNow.acceptHand;
             // [Workshop] bGripMoveStick: with something held to place, the pointing hand's grip held gives the moving stick to what's held, as
             // FO4VR's grip and stick do (below), and the grip isn't the pad's then. A trigger pull begun while it does is a tap of A, so it
             // places at once and never starts the game's move mode.
@@ -190,7 +261,7 @@ namespace ngvr
                 s_gripSaid = gripWorks;
             }
             // [Workshop] bOffHandBack: in workshop mode the off hand's upper face button is the workshop's (below), not its control's.
-            const bool offBack = (s.workshopOffHandBack || two) && workshop::InMode();
+            const bool offBack = routeNow.offBack;
             // [Workshop] bLeaveHoldKeepsButton: a press begun as the workshop's stays the workshop's till it's let go. Held to leave, it
             // went on to the game as its own control the moment workshop mode ended: sLeftB's Pause, opening and closing the pause menu
             // over and over while held (the user, 2026-11-17, item 34).
@@ -205,17 +276,14 @@ namespace ngvr
             // in the armor's Pip-Boy it's the map's world/local switch.
             // A press keeps the part it went down with until it's let go: the armor's flag clears as the way out begins, with the hold
             // still on, and letting go of Activate there and pressing the button's own control instead got the player back in (pex1).
-            const bool armorExit = s.powerArmorExitOffHand && actions::InPlay() && RE::PowerArmor::PlayerInPowerArmor();
+            const bool armorExit = routeNow.armorExit;
             static bool s_offADown = false, s_offAsActivate = false;
             const bool offADown = (a_f.hand[off].buttons & kA) != 0;
             if (offADown && !s_offADown) s_offAsActivate = armorExit;
             if (!offADown) s_offAsActivate = false;
             s_offADown = offADown;
             const bool offActivates = s_offAsActivate;
-            int activateSlot = -1;
-            if (offActivates)
-                for (int j = 0; j < 12 && activateSlot < 0; ++j)
-                    if (_stricmp(s.map[j].c_str(), "Activate") == 0) activateSlot = j;
+            const int activateSlot = offActivates ? routeNow.activateSlot : -1;
             if (static bool s_said = false; armorExit != s_said) {
                 s_said = armorExit;
                 REX::INFO("input: {}", armorExit ? "in power armor, in play: the off hand's lower button is Activate, until it's let go ([Input] bPowerArmorExitOffHand)" : "out of power armor or play: the off hand's lower button as mapped, from its next press");
@@ -234,12 +302,16 @@ namespace ngvr
             bool activateToGame = offActivates;
             // [Input] bPipboyYIsPadY: in the Pip-Boy the Quest's Y is the pad's Y, as its hints draw it (the perk chart on STAT), not
             // sLeftB's Pause, which shut the Pip-Boy for the pause menu (the user, 2026-11-17).
-            static const RE::BSFixedString& s_pipboyName = Forever<RE::BSFixedString>("PipboyMenu");
-            const bool pipY = s.pipboyYIsPadY && menus::IsOpen(RE::UI::GetSingleton(), s_pipboyName);
+            const bool pipY = routeNow.pipboyY;
             if (static bool s_said = false; pipY != s_said) {
                 s_said = pipY;
                 REX::INFO("input: {}", pipY ? "the Pip-Boy open: the left hand's upper button (Y) is the pad's Y ([Input] bPipboyYIsPadY)" : "the left hand's upper button as mapped again");
             }
+            // The route the presses go by: as RouteNow has it, with a press kept to the part it went down with.
+            routeNow.armorExit = offActivates;
+            routeNow.offBack = offBKept;
+            const route::Uses routed = route::RouteOf(routeNow);
+            if (s.logInputEvents) LogRoute(routed, routeNow.context);
             for (int i = 0; i < 12; ++i) {
                 const auto& c = kControls[i];
                 const int hand = s.controlHand[i];
@@ -296,7 +368,7 @@ namespace ngvr
                 if (c.bit == kA && vats::CritPress(hand, held)) held = false;
                 const bool accepts = c.bit == kTrigger && hand == acceptHand;
                 const bool padY = pipY && hand == 0 && c.bit == kB;
-                const auto bit = accepts ? std::uint32_t{ kBtnA } : padY ? std::uint32_t{ kBtnY } : PadFor(s.map[i], i);
+                const auto bit = routed[i].pad;
                 if (bit == 0x20000 && swungNoTrigger) held = false;
                 if (noBash && !accepts && actions::IsMelee(i)) held = false;
                 if (accepts) {

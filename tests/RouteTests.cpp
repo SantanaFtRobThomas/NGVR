@@ -1,0 +1,147 @@
+// RouteTests.cpp - RouteLogic.h: what each VR control does in each context. The expected values are the hint audit's measured dry
+// presses of 19 November (runs aud1 to aud19, the user's INI): HANDOFF "The hint audit".
+#include "RouteLogic.h"
+#include <cstdio>
+#include <cstdlib>
+using namespace ngvr::route;
+#define CHECK(x) do { if (!(x)) { std::printf("FAILED line %d: %s\n", __LINE__, #x); std::exit(1); } } while (0)
+
+namespace
+{
+    constexpr std::uint32_t kStart = 0x0010, kLS = 0x0040, kRS = 0x0080;
+    enum Slot { RT, LT, RG, LG, RA, RB_, LA, LB_, RS, LS, RM, LM };
+
+    // The user's [Input] map: PrimaryAttack, VATS, Melee, None, Activate, Pipboy, ReadyWeapon, Pause, Sneak, Sprint, None, Pause, as the
+    // gameplay map's pad buttons; right-handed, bSendActions, the quick menu on the right stick's click, VATS by the head.
+    Now User()
+    {
+        Now n;
+        n.pad = { kRT, kLB, kRB, 0, kA, kB, kX, kStart, kRS, kLS, 0, kStart };
+        n.hand = { 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 1, 0 };
+        n.nearHead[LT] = true;
+        n.keys = { 0x45 /* E */, 0x09 /* Tab */, 0x52 /* R */, 0x54 /* T */, 0, 0x1B /* Esc */ };
+        n.gunHand = 1;
+        n.quickHand = 1;
+        n.activateSlot = RA;
+        return n;
+    }
+    Now InPlay()
+    {
+        Now n = User();
+        for (int i = 0; i < 12; ++i) n.takes[i] = n.pad[i] != 0;
+        return n;
+    }
+}
+
+int main()
+{
+    // Play: every control as its action, the quick menu's click NGVR's, VATS held back by the head.
+    {
+        const auto u = RouteOf(InPlay());
+        CHECK(u[RT].via == Via::Action && u[RT].pad == kRT);
+        CHECK(u[LT].via == Via::Action && u[LT].pad == kLB && u[LT].nearHead);
+        CHECK(u[LG].via == Via::None);
+        CHECK(u[RS].via == Via::Ngvr && u[RS].pad == 0 && u[RS].why == Why::QuickMenu);
+        CHECK(u[LS].via == Via::Action && u[LS].pad == kLS);
+        CHECK(SlotOfPad(u, kA) == RA && SlotOfPad(u, kX) == LA && SlotOfPad(u, kRS) == -1);
+        CHECK(SlotOfPad(u, kLB) == LT);   // only the gated one presses it
+    }
+    // A pad menu (aud2, aud4, aud6): the pad's buttons, the laser's trigger a click.
+    {
+        Now n = User();
+        n.laserHand = 1;
+        const auto u = RouteOf(n);
+        CHECK(u[RT].via == Via::Click && u[RT].pad == kRT && u[RT].nominal == kRT);
+        CHECK(u[LT].via == Via::Pad && u[LT].pad == kLB && u[LT].nearHead);
+        CHECK(u[RG].via == Via::Pad && u[RG].pad == kRB);
+        CHECK(u[RA].pad == kA && u[LA].pad == kX && u[RB_].pad == kB && u[LB_].pad == kStart && u[LM].pad == kStart);
+        CHECK(u[LS].via == Via::Pad && u[LS].pad == kLS);
+        CHECK(SlotOfPad(u, kY) == -1);   // the conversation's Y (aud9): nothing presses it
+        CHECK(SlotOfPad(u, kRT) == -1);
+    }
+    // The Pip-Boy (aud2): the left B is the pad's Y.
+    {
+        Now n = User();
+        n.laserHand = 1;
+        n.pipboyY = true;
+        const auto u = RouteOf(n);
+        CHECK(u[LB_].via == Via::Pad && u[LB_].pad == kY && u[LB_].why == Why::PipboyY && u[LB_].nominal == kStart);
+        CHECK(SlotOfPad(u, kY) == LB_ && SlotOfPad(u, kStart) == LM);
+    }
+    // The mouse mode (aud3, aud16): keys and the click; nothing through the pad.
+    {
+        Now n = User();
+        n.mouse = true;
+        n.laserHand = 1;
+        const auto u = RouteOf(n);
+        CHECK(u[RA].via == Via::Key && u[RA].key == 0x45 && u[RA].pad == 0);
+        CHECK(u[RB_].key == 0x09 && u[LA].key == 0x52 && u[LB_].key == 0x54 && u[LM].key == 0x1B);
+        CHECK(u[RM].via == Via::None);
+        CHECK(u[RT].via == Via::Click && u[LT].via == Via::None);
+        CHECK(u[RS].via == Via::Ngvr);
+        CHECK(SlotOfKey(u, 0x52) == LA && SlotOfKey(u, 0x0D) == -1);   // the perk chart's Enter: nothing sends it
+        CHECK(SlotOfPad(u, kA) == -1);
+    }
+    // Workshop mode, bTriggerAccepts: the pointing hand's trigger is the pad's A; the off hand's upper button the workshop's.
+    {
+        Now n = User();
+        n.acceptHand = 1;
+        n.pointing = 1;
+        n.offBack = true;
+        const auto u = RouteOf(n);
+        CHECK(u[RT].via == Via::Pad && u[RT].pad == kA && u[RT].why == Why::WorkshopAccept);
+        CHECK(u[LB_].via == Via::Ngvr && u[LB_].pad == 0 && u[LB_].why == Why::WorkshopBack);
+        n.offBackPutsBack = true;
+        CHECK(RouteOf(n)[LB_].via == Via::Pad && RouteOf(n)[LB_].pad == kB);
+        // The laser on a menu over it: not the accept (Input.cpp's laserClicks keeps acceptHand -1), the click.
+        n.acceptHand = -1;
+        n.laserHand = 1;
+        CHECK(RouteOf(n)[RT].via == Via::Click);
+    }
+    // bTwoModes: General with something pointed at, then Spawn.
+    {
+        Now n = User();
+        n.twoModes = true;
+        n.pointing = 1;
+        n.twoTrigger = 1;
+        n.twoA = kX;
+        n.offBack = true;
+        auto u = RouteOf(n);
+        CHECK(u[RT].via == Via::Pad && u[RT].pad == kA && u[RT].why == Why::TwoModes);
+        CHECK(u[LT].via == Via::None && u[LT].pad == 0);
+        CHECK(u[RG].via == Via::Ngvr && u[LG].via == Via::Ngvr);
+        CHECK(u[RA].via == Via::Pad && u[RA].pad == kX);
+        CHECK(u[LA].pad == kX && u[LA].why == Why::Setting);   // the off hand's A is its own
+        n.twoTrigger = 0;   // Spawn: the off hand's trigger places
+        n.twoA = 0;
+        u = RouteOf(n);
+        CHECK(u[LT].pad == kA && u[RT].via == Via::None && u[RA].via == Via::None);
+    }
+    // Power armor, in play: the off hand's lower button is Activate's, as an action.
+    {
+        Now n = InPlay();
+        n.armorExit = true;
+        auto u = RouteOf(n);
+        CHECK(u[LA].via == Via::Action && u[LA].pad == kA && u[LA].why == Why::ArmorExit && u[LA].nominal == kX);
+        CHECK(u[RA].via == Via::Action && u[RA].why == Why::Setting);
+        n.activateSlot = -1;   // nothing set to Activate: the pad's A
+        u = RouteOf(n);
+        CHECK(u[LA].via == Via::Pad && u[LA].pad == kA);
+        n.activateSlot = LA;   // the off hand's own button set to Activate
+        u = RouteOf(n);
+        CHECK(u[LA].via == Via::Action && u[LA].pad == kX && u[LA].why == Why::ArmorExit);
+    }
+    // Left-handed: the laser's click follows the hand the trigger is on, not the slot.
+    {
+        Now n = User();
+        n.hand[RT] = 0;
+        n.hand[LT] = 1;
+        n.laserHand = 0;
+        const auto u = RouteOf(n);
+        CHECK(u[RT].via == Via::Click && u[LT].via == Via::Pad);
+        n.laserHand = 1;   // control 1 is the pad's LB, not LT: Input.cpp clears no trigger for it
+        CHECK(RouteOf(n)[LT].via == Via::Pad && RouteOf(n)[RT].via == Via::Pad);
+    }
+    std::printf("RouteTests: all passed\n");
+    return 0;
+}
