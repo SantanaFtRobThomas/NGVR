@@ -764,6 +764,42 @@ namespace ngvr
         REX::INFO("debug: sound attenuation log {}", attenuation.Init() && attenuation.Enable() ? "on" : "FAILED");
     }
 
+    namespace
+    {
+        // [Debug] bLogTextInput. BSPCVirtualKeyboardDevice's slot 6 (0x141677000 in 1.11.240, its vtable CommonLibF4's
+        // VTABLE::BSPCVirtualKeyboardDevice, 0x14267ef50): it hands the BSSteamSystemUtility the request's callbacks and calls
+        // ISteamUtils::ShowGamepadTextInput (vtable +0xa0), logging "ShowGamepadTextInput failed!" if that returns false. The request,
+        // as the function reads it: the text there now at +0 (Steam's pchExistingText), the callbacks at +8, +0x18 and +0x20, the length
+        // limit at +0x28 (unCharMax). For the weapon bench's Rename (the play test of 2026-11-20).
+        struct TextRequest { const char* text; void* done; void* unk10; void* unk18; void* unk20; std::uint32_t limit; };
+        REL::THookVFT<void(void*, TextRequest*)>* g_textInputHook = nullptr;
+        void HookedTextInput(void* a_this, TextRequest* a_request)
+        {
+            // The function asks Steam only while the BSSteamSystemUtility (its getter 0x1411c3f70) has byte +0x1f8 set: what
+            // ISteamUtils010::IsSteamRunningOnSteamDeck answered as it started (0x1411c45f4; "Steam Deck found!").
+            static REL::Relocation<std::byte* (*)()> s_steam{ REL::Offset{ 0x11c3f70 } };
+            const std::byte* steam = s_steam();
+            REX::INFO("debug: the game asks for on-screen text input (BSPCVirtualKeyboardDevice): now '{}', at most {} characters; {}",
+                a_request && a_request->text ? a_request->text : "", a_request ? a_request->limit : 0,
+                !steam ? "no Steam utilities" : steam[0x1f8] != std::byte{ 0 } ? "on a Steam Deck, so it asks Steam's keyboard" : "not on a Steam Deck, so it asks nobody");
+            (*g_textInputHook)(a_this, a_request);
+            REX::INFO("debug: the text input request handed on");
+        }
+    }
+
+    void InstallTextInputLog()
+    {
+        if (!GetSettings().logTextInput) return;
+        if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) { REX::WARN("debug: the text input log is only known for 1.11.240"); return; }
+        const auto vtable = REL::Relocation<std::uintptr_t>{ REL::Offset{ RE::VTABLE::BSPCVirtualKeyboardDevice[0].offset() } }.address();
+        const auto slot = *reinterpret_cast<const std::uintptr_t*>(vtable + 6 * sizeof(void*));
+        const auto expected = REL::Relocation<std::uintptr_t>{ REL::Offset{ 0x1677000 } }.address();
+        if (slot != expected) { REX::WARN("debug: BSPCVirtualKeyboardDevice's slot 6 is {:#x}, not {:#x}: no text input log", slot, expected); return; }
+        static REL::THookVFT<void(void*, TextRequest*)> hook{ "BSPCVirtualKeyboardDevice show", REL::Offset{ RE::VTABLE::BSPCVirtualKeyboardDevice[0].offset() }, 6, &HookedTextInput };
+        g_textInputHook = &hook;
+        REX::INFO("debug: text input log {}", hook.Init() && hook.Enable() ? "on" : "FAILED");
+    }
+
     std::atomic<bool> g_loadedEver{ false };
     void DebugGameLoaded()
     {

@@ -13,6 +13,9 @@ namespace ngvr
     // [Debug] bLogListener and bLogExplosions: the game's sound listener's place, and each explosion against it, logged. Call once, at
     // plugin load.
     void InstallListenerLog();
+    // [Debug] bLogTextInput: each time the game asks for on-screen text input (BSPCVirtualKeyboardDevice: Steam's keyboard on a Steam
+    // Deck, nobody elsewhere), logged.
+    void InstallTextInputLog();
     // A message for a menu through the game's UI message queue, as the game opens and closes them (a_type: UI_MESSAGE_TYPE, 1 show,
     // 2 reshow). False if there's no queue yet.
     bool QueueMenuMessage(const char* a_menu, int a_type);

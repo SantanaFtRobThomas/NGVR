@@ -1421,6 +1421,7 @@ namespace ngvr
             s.logConsole = r.getBool("Debug", "bLogConsole", s.logConsole);
             s.logAim = r.getBool("Debug", "bLogAim", s.logAim);
             s.logListener = r.getBool("Debug", "bLogListener", s.logListener);
+            s.logTextInput = r.getBool("Debug", "bLogTextInput", s.logTextInput);
             s.logExplosions = r.getBool("Debug", "bLogExplosions", s.logExplosions);
             s.soundTest = r.getInt("Debug", "iSoundTest", s.soundTest);
             s.logInputEvents = r.getBool("Debug", "bLogInputEvents", s.logInputEvents);
