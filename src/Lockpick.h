@@ -37,6 +37,6 @@ namespace ngvr::lockpick
     // thread, which can overlap the render; the game's task queue ran on another again, lkw5 and lkw7): the copies taken away once
     // the menu's gone.
     void WorldTick();
-    bool WorldShown();                      // any thread: the copies are up
+    bool WorldShown();                      // any thread: the copies are up (not when the world never drew them: the panel has it)
     int  LockHand();                   // that hand, 0 left, 1 right
 }

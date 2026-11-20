@@ -54,7 +54,6 @@ namespace ngvr::lockpick
             RE::NiPointer<RE::NiAVObject> copy;
             RE::NiPointer<RE::NiAVObject> from;   // the game's, held so it can be shown again as the copy goes
             bool                          logged = false;
-            bool                          unseen = false;   // the world's cull never reached the copy: the game's own shown instead
             std::int64_t                  madeAt = 0;
         };
         WorldPiece                g_worldLock, g_worldPick;
@@ -62,6 +61,8 @@ namespace ngvr::lockpick
         hands::Xform              g_scene;            // the menu's scene in the world
         bool                      g_scenePlaced = false;
         std::atomic<bool>         g_worldShown{ false };
+        std::atomic<bool>         g_worldFailed{ false };   // the world's cull never reached a copy: the lock's on the panel
+        bool                      g_clearedBG = false, g_clearedPause = false;   // the menu's freeze flags this took off
 
         RE::NiAVObject* MenuModel(RE::IMenu* a_menu, std::ptrdiff_t a_at)
         {
@@ -129,19 +130,25 @@ namespace ngvr::lockpick
                 for (auto& child : node->children) LogCopy(a_root, child.get(), a_depth + 1);
         }
 
+        // A copy out of the world and the game's own shown again (hidden while the copy stood in for it), in case its menu keeps it
+        // for the next lock.
+        void PutBack(WorldPiece& a_piece)
+        {
+            if (a_piece.copy && g_worldParent) g_worldParent->DetachChild(a_piece.copy.get());
+            a_piece.copy.reset();
+            if (a_piece.from && a_piece.from->GetAppCulled()) a_piece.from->SetAppCulled(false);
+            a_piece.from.reset();
+            a_piece.logged = false;
+        }
+
         void DropWorld(const char* a_why)
         {
-            for (auto* piece : { &g_worldLock, &g_worldPick }) {
-                if (piece->copy && g_worldParent) g_worldParent->DetachChild(piece->copy.get());
-                piece->copy.reset();
-                // The game's own shown again, hidden while the copy stood in for it, in case its menu keeps it for the next lock.
-                if (piece->from && piece->from->GetAppCulled()) piece->from->SetAppCulled(false);
-                piece->from.reset();
-                piece->logged = false;
-                piece->unseen = false;
-            }
+            PutBack(g_worldLock);
+            PutBack(g_worldPick);
             g_worldParent.reset();
             g_scenePlaced = false;
+            g_worldFailed = false;
+            g_clearedBG = g_clearedPause = false;
             if (g_worldShown.exchange(false)) REX::INFO("lockpick: the lock in the world taken away: {} ([Lockpick] bWorld)", a_why);
         }
 
@@ -218,7 +225,6 @@ namespace ngvr::lockpick
                 if (a_piece.from && a_piece.from->GetAppCulled()) a_piece.from->SetAppCulled(false);
                 a_piece.from = RE::NiPointer<RE::NiAVObject>(a_from);
                 a_piece.madeAt = NowMs();
-                a_piece.unseen = false;
                 if (!copy) { REX::WARN("lockpick: the {} wouldn't copy ([Lockpick] bWorld)", a_what); return; }
                 g_worldParent->AttachChild(copy, false);
                 REX::INFO("lockpick: the {} '{}' copied into the world: in the menu's scene at ({:.1f} {:.1f} {:.1f}) scale {:.2f}, its bound {:.1f} units across ([Lockpick] bWorld)",
@@ -244,20 +250,16 @@ namespace ngvr::lockpick
             if (a_piece.copy->GetAppCulled()) a_piece.copy->SetAppCulled(false);
             // The menu draws its own lock into the UI's layer, which goes over the world with the HUD while the panel's away: the same
             // picture in both eyes, at no depth (lkw6: the lock's pixels the same in each eye with [Stereo] bBorrowRightEye off, the sky
-            // 92 px apart). Hidden in the menu's scene, so only the world's copy shows; but shown again if the world's cull hasn't
-            // reached the copy half a second on (its fade node's frame count still 0, as lkx6's never drawn copy had), so there's
-            // always a lock.
-            if (!a_piece.unseen && NowMs() - a_piece.madeAt > 500) {
+            // 92 px apart). Hidden in the menu's scene, so only the world's copy shows. If the world's cull hasn't reached the copy half
+            // a second on (its fade node's frame count still 0, as lkx6's never drawn copy had), the lock goes back on the panel, as
+            // without bWorld, so there's always a lock (AfterAdvance).
+            if (!g_worldFailed && NowMs() - a_piece.madeAt > 500) {
                 if (auto* const fade = a_piece.copy->IsFadeNode(); fade && fade->frameCounter == 0) {
-                    a_piece.unseen = true;
-                    REX::WARN("lockpick: the world never drew the {}'s copy: the game's own flat one shown instead ([Lockpick] bWorld)", a_what);
+                    g_worldFailed = true;
+                    REX::WARN("lockpick: the world never drew the {}'s copy: the lock back on the panel ([Lockpick] bWorld)", a_what);
                 }
             }
-            if (a_piece.unseen) {
-                if (a_from->GetAppCulled()) a_from->SetAppCulled(false);
-            } else if (!a_from->GetAppCulled()) {
-                a_from->SetAppCulled(true);
-            }
+            if (!a_from->GetAppCulled()) a_from->SetAppCulled(true);
             // Its place in the world: the menu's scene placed, then where the game has it in that scene.
             const hands::Xform parentWorld = hands::ToXform(g_worldParent->world);
             const hands::Xform world = hands::Compose(g_scene, hands::ToXform(a_from->local));
@@ -464,10 +466,12 @@ namespace ngvr::lockpick
                 if (a_menu->menuFlags.all(RE::UI_MENU_FLAGS::kFreezeFrameBackground) && ui->freezeFrameMenuBG > 0) {
                     a_menu->menuFlags.reset(RE::UI_MENU_FLAGS::kFreezeFrameBackground);
                     --ui->freezeFrameMenuBG;
+                    g_clearedBG = true;
                 }
                 if (a_menu->menuFlags.all(RE::UI_MENU_FLAGS::kFreezeFramePause) && ui->freezeFramePause > 0) {
                     a_menu->menuFlags.reset(RE::UI_MENU_FLAGS::kFreezeFramePause);
                     --ui->freezeFramePause;
+                    g_clearedPause = true;
                 }
                 bg = ui->freezeFrameMenuBG;
                 pause = ui->freezeFramePause;
@@ -477,6 +481,22 @@ namespace ngvr::lockpick
             PlaceScene(lock);
         }
         if (!g_scenePlaced) return;
+        if (g_worldFailed) {   // the panel has it now (WorldShown), till the menu goes
+            if (g_worldLock.copy || g_worldPick.copy) {
+                PutBack(g_worldLock);
+                PutBack(g_worldPick);
+                // The freeze flags back as the menu had them, and the UI's counts with them: without them the game draws its lock
+                // over the eyes' pictures, not on the panel (lkx22: the panel back, the lock still over everything).
+                if (auto* const ui = RE::UI::GetSingleton()) {
+                    if (g_clearedBG) { a_menu->menuFlags.set(RE::UI_MENU_FLAGS::kFreezeFrameBackground); ++ui->freezeFrameMenuBG; }
+                    if (g_clearedPause) { a_menu->menuFlags.set(RE::UI_MENU_FLAGS::kFreezeFramePause); ++ui->freezeFramePause; }
+                    REX::INFO("lockpick: the menu's flags back to {:#x} (the UI's freeze counts {} and {}): its lock on the panel ([Lockpick] bWorld)",
+                        static_cast<std::uint32_t>(a_menu->menuFlags.underlying()), ui->freezeFrameMenuBG, ui->freezeFramePause);
+                }
+                g_clearedBG = g_clearedPause = false;
+            }
+            return;
+        }
         ShowPiece(g_worldLock, lock, "lock");
         ShowPiece(g_worldPick, pick, "pick");
         g_worldShown = true;
@@ -487,5 +507,5 @@ namespace ngvr::lockpick
         if (g_worldShown && NowMs() - g_lastAdvance.load() > 250) DropWorld("its menu's gone");
     }
 
-    bool WorldShown() { return g_worldShown.load(); }
+    bool WorldShown() { return g_worldShown.load() && !g_worldFailed.load(); }
 }
