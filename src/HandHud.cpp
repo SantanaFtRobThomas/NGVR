@@ -297,6 +297,7 @@ namespace ngvr::handhud
         std::atomic<bool>       g_asked{ false };
         std::vector<char>       g_shownWas;            // UI thread: whether each piece cut at the last reading (1 cut, 0 not), as Cuts has it
         std::vector<std::string> g_restShownWas;       // UI thread: for each sElements=* piece, RestShown at the last reading
+        std::vector<std::string> g_childrenWas;        // UI thread: for each bShownChildrenOnly piece, ShownChildren at the last reading
         std::vector<std::map<std::string, Rect>> g_restGrown;   // UI thread: for each sElements=* piece, each element's box since it started showing
         int                     g_coveredWas = -1;     // UI thread: whether a [HandHud] sCoveringMenus menu was open at the last reading (-1 none yet)
         std::chrono::steady_clock::time_point g_nextAsk{}, g_lastDraw{};
@@ -629,6 +630,33 @@ namespace ngvr::handhud
         // On the UI thread, between readings: whether any piece has started or stopped cutting since the last, by its sShownBy or its menus, or a
         // covering menu has opened or closed, so the next reading comes at once. The quick container's list took up to fRefreshSeconds to move
         // off the overlay, and the user saw the old cut flash up.
+        // [HandHud] bReadOnShownChildren: which of a bShownChildrenOnly piece's children show, and where, as text. FallUI's workshop bar
+        // shows and hides its buttons as you point and hold; between readings the box was the last one's, so a button that came up
+        // outside it was drawn on the body's overlay till the next (the user's play test of 2026-11-20, item 3: "sometimes it shows
+        // briefly on the body or head HUD before moving to the hand").
+        std::string ShownChildren(Scaleform::GFx::Movie* a_movie, const std::vector<std::string>& a_elements)
+        {
+            std::string out;
+            for (const auto& element : a_elements) {
+                GV v, count;
+                if (!Find(a_movie, element, v)) { out += "-|"; continue; }
+                const std::int32_t children = v.GetMember("numChildren", &count) ? static_cast<std::int32_t>(Num(count)) : 0;
+                for (std::int32_t c = 0; c < children; ++c) {
+                    GV child, index(c), visible, alpha, x, y, w;
+                    if (!v.Invoke("getChildAt", &child, &index, 1) || !child.IsObject()) continue;
+                    child.GetMember("visible", &visible);
+                    child.GetMember("alpha", &alpha);
+                    if ((visible.IsBoolean() && !visible.GetBoolean()) || (!alpha.IsUndefined() && Num(alpha) <= 0.01)) continue;
+                    child.GetMember("x", &x);
+                    child.GetMember("y", &y);
+                    child.GetMember("width", &w);
+                    out += std::format("{}:{:.0f},{:.0f},{:.0f};", c, Num(x), Num(y), Num(w));
+                }
+                out += '|';
+            }
+            return out;
+        }
+
         bool ShownByChanged()
         {
             const auto& s = GetSettings();
@@ -646,6 +674,17 @@ namespace ngvr::handhud
                 auto& m = movies.Of(s.hudPieces[i].menu);
                 if (m.movie && RestShown(s, i, m.root) != (i < g_restShownWas.size() ? g_restShownWas[i] : std::string())) return true;
             }
+            if (s.handHudReadOnShownChildren)
+                for (std::size_t i = 0; i < s.hudPieces.size(); ++i) {
+                    if (!s.hudPieces[i].shownChildrenOnly || !g_shownWas[i]) continue;
+                    auto& m = movies.Of(s.hudPieces[i].menu);
+                    if (!m.movie || i >= g_childrenWas.size()) continue;
+                    if (ShownChildren(m.movie, s.hudPieces[i].elements) != g_childrenWas[i]) {
+                        static int s_said = 0;
+                        if (s_said++ < 20) REX::INFO("hand HUD: {}'s shown children changed between readings: reading now ([HandHud] bReadOnShownChildren)", s.hudPieces[i].name);
+                        return true;
+                    }
+                }
             return false;
         }
 
@@ -812,6 +851,7 @@ namespace ngvr::handhud
             }
             std::vector<PieceState> fresh(s.hudPieces.size());
             g_shownWas.assign(s.hudPieces.size(), 0);
+            g_childrenWas.assign(s.hudPieces.size(), std::string());
             const bool otherHud = OtherHud();
             // A covering menu, the workshop's, draws where the HUD's pieces are: they'd cut its BUILD and CANCEL hints out for a hand (run wq14).
             const bool covered = Covered();
@@ -866,6 +906,7 @@ namespace ngvr::handhud
                 g_shownWas[i] = 1;
                 auto& m = movies.Of(piece.menu);
                 auto* movie = m.movie;
+                if (piece.shownChildrenOnly && movie) g_childrenWas[i] = ShownChildren(movie, piece.elements);
                 auto& root = m.root;
                 const auto& map = m.map;
                 for (const auto& element : piece.alwaysOn) {
