@@ -281,15 +281,28 @@ namespace ngvr::melee
             // (0x140e370f8).
             float powerCost = 0;
             const bool power = g_power && a_hit && !a_hit->attackData && a_attacker == RE::PlayerCharacter::GetSingleton() && PowerUp(a_attacker, a_hit, powerCost);
+            // Its stagger (ID 2209012, called at 0x140e3704f) reads the attacker's current attack data from its process, not the hit's
+            // (pow4: +AC 0): the power attack's is put there for the setup, and what was there put back after. The game's own getter
+            // (ID 2231102: the middle-high process's +0x320 in 1.11.240) gives the slot.
+            RE::NiPointer<RE::BGSAttackData>* slot = nullptr;
+            RE::NiPointer<RE::BGSAttackData>  was;
+            if (power && a_attacker->currentProcess && a_attacker->currentProcess->middleHigh) {
+                static REL::Relocation<RE::NiPointer<RE::BGSAttackData>* (*)(RE::Actor*)> current{ REL::ID{ 2231102 } };
+                slot = current(a_attacker);
+                was = *slot;
+                *slot = a_hit->attackData;
+            }
             (*g_initHook)(a_hit, a_attacker, a_target, a_weapon, a_equip, a_flag);
+            if (slot) *slot = was;
             g_eyeAtContact = false;
             if (power) {
                 auto* const apInfo = RE::ActorValue::GetSingleton()->actionPoints;
                 auto* const owner = static_cast<RE::ActorValueOwner*>(a_attacker);
                 const float before = owner->GetActorValue(*apInfo);
                 if (powerCost > 0) owner->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kDamage, *apInfo, -powerCost);
-                REX::INFO("melee: a power attack: flags {:X} (power {}), {:.2f} of health from the game, {:.1f} action points of {:.1f} ([Melee] bTriggerPowerAttack)",
-                    a_hit->flags.underlying(), (a_hit->flags.underlying() >> 17) & 1, a_hit->healthDamage, powerCost, before);
+                REX::INFO("melee: a power attack: flags {:X} (power {}), {:.2f} of health from the game, stagger {} (+AC), {:.1f} action points of {:.1f}{} ([Melee] bTriggerPowerAttack)",
+                    a_hit->flags.underlying(), (a_hit->flags.underlying() >> 17) & 1, a_hit->healthDamage, *reinterpret_cast<const std::int32_t*>(reinterpret_cast<const std::byte*>(a_hit) + 0xAC),
+                    powerCost, before, slot ? "" : "; the process had no slot for its attack data, so no stagger from it");
             }
             const float fromGame = a_hit->healthDamage;
             if (g_scale != 1) {
