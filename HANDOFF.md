@@ -1080,7 +1080,15 @@ and later fire at 22. mvg2 never drew the gun at all, as fv1 didn't draw the fis
 
 The user, 2026-11-19: "removing ALL camera shake effects as a comfort option. i.e. when Swan rises out of the pond". In 1.11.240 a shake is two globals, its strength (ID 4800904, 0x14326d360) and seconds left (4800905, 0x14326d364). ShakeCamera (2214730, 0x140827370) sets them from a strength, a place and a time; Papyrus's `Game.ShakeCamera` (2252468) and three of the game's own callers (2205042, 2235325, 2236681) use it, and a save's load and a camera reset set them directly (2214734). Each camera state's update calls 2248391 (0x141028c30), which at +0x4D calls the shake (2214731, 0x1408274e0): it plays `Actors\Character\CameraShake.nif`'s controller for the frame and returns how much of the turn to use. With the strength at zero the shake clears both globals and returns 0, so the camera isn't turned. The hook zeroes the strength before that call. `[Camera] bLogShake` (dev) logs each shake started; it's on in the user's INI for the play test. A shake that doesn't go through these globals (an explosion's own, if it has one) isn't covered: not yet tested with a real explosion.
 
-The "very slight camera movement that comes with unholstering a gun" isn't reproduced: drawing the 10mm in the harness starts no shake and moves no still (gdr0, gdr2). Play-test item 68 asks for an F10.
+The "very slight camera movement that comes with unholstering a gun" isn't a shake: drawing the 10mm starts none (gdr0, gdr2). It is the draw's animation turning the flat game's first-person camera root off the player's heading, -0.05, -0.10, -0.15 degrees and back over 0.6 s ([Debug] bLogCamera), which the view's heading was read from. The user's F10 of 2026-11-20 18:32:11 (workshop mode left at 18:32:07.3, the trigger at 10.8 drew the 10mm; its 600 frames had none repeated or late) gave the pose: stills every 0.15 s had the world slide +1.0 px and back -1.2 px, with or without workshop mode before. gdr2's stills were every 0.2 s from the default pose and didn't catch it. `[Camera] bHeadingFromPlayer` (e9a1f11, 216f2d6; dev key, a fix, on) takes the root's turn off the player out of the view, up to `fHeadingFromPlayerMaxDegrees` (3); past that the view turns by the rest, so nothing jumps at 3. Measured turns: the hunting rifle's draw, a shot and the reload press 0.05 degrees at most (cam2), the trigger-held power attack's stab 0.00 (cam3). With a rifle drawn the root sways a few hundredths of a degree all the time.
+
+| Run | `bHeadingFromPlayer` | What | Result | Measured or inferred |
+|---|---|---|---|---|
+| `wsd1` | on before the key existed | the user's pose, workshop mode left at 13.8 s, the trigger at 16 s | +1.0 px, then -0.6 and -0.6 px, over 0.6 s | measured |
+| `wsd2`, `wsd6` | the same; 0 | no workshop mode | the same steps; the same | measured |
+| `wsd3`, `wsd5` | 1 | as wsd2; as wsd1 | 0.00 px every still; "turned up to 0.15 degrees ... the view kept the player's heading" | measured |
+| `wsd7` | 1, the continuous form | as wsd3 | 0.00 px every still | measured |
+| `wsd4` | 0 | as wsd2 | hung 11 s after the load before the draw, no crash log, no draw-list warning; rerun as wsd6 | measured |
 
 | Run | Setting | What | Result | Measured or inferred |
 |---|---|---|---|---|
@@ -5721,6 +5729,15 @@ In the harness the body stands 31 to 36 cm behind the eyes and faces 19 degrees 
 | `hol14`, `hol15` | `bShow=1`; 0 | holstered at the right hip, the head 75 degrees down | the 10mm by the right thigh; none | measured |
 | `hol20` | `bShow=1`, the gun drawn by the trigger at 8 s | holstered at 13 s, drawn at 20 s | the copy by the thigh at 17 s; at 24 s the 10mm in the hand and none by the thigh; "the same instance" | measured |
 | `hol21` | the selfie 1.5 m out (`Body.fSelfieMetres`) | holstered at 13 s, the hand at the estimate's hip (a selfie's slots are the estimate's) | the 10mm barrel down on the outside of the right thigh, the slide's top forward, the grip back | measured |
+
+**Seeing the slots (`iShowSlots`, 2f74f8d; off in the repo, 3 in the user's INI).** The user, 2026-11-20: "How do I see the slots?" Their log of 18:23 to 18:38 (bLog's line once a second) had the gun hand in a slot once, the chest; it never went below 81 cm under the eyes while the hips sat 92 to 104 cm under and up to 45 cm behind. The hips weren't moved on that (a second's samples); the play-test item asks. Each slot is a ring (Blit's glow shader, glow.x 2: a band `coreShare` wide at the rim over a quarter-strength inside), sized to the sphere's outline as the eye sees it and set at its near side. Update posts the middles it tests (from the player's feet), Hands carries them into tracking space as the grab markers, Sight draws them whatever the sight's and the markers' settings. 1 = the slot the hand's in, 2 = within `fShowNearCm` of the hand, 3 = all, none in a menu, VATS or workshop mode. A slot that would act is `fShowAct`'s colour. `bShowDepthTest` is 0: with it, looking down, the drawn chest covers the hips and most of their rings (hsl4).
+
+| Run | Setting | What | Result | Measured or inferred |
+|---|---|---|---|---|
+| `hsl1`, `hsl2` | 3; 0 | the head 60 down | a ring at the bottom edge; none | measured |
+| `hsl4` | 3, depth test on | the head 85 down, the hand placed by bLog's line in the right hip slot | "a press would holster", the grip holstered; only an arc of a white ring past the chest | measured |
+| `hsl5` | 3, depth test off | the same | three rings, the right hip's green, before and after the holster ("a press would draw") | measured |
+| `hsl6`, `hsl7` | 3, off, `Body.bEnabled=0` | the slots under the headset; the hand moved by hsl6's gap | 1 cm, "would holster", holstered, "would draw"; the hand in the green ring, two white, both eyes alike | measured |
 
 ### What you activate
 
