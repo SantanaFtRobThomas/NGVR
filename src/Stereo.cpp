@@ -24,6 +24,7 @@
 #include "HandHud.h"
 #include "Prompts.h"
 #include "Subtitles.h"
+#include "OffPrompt.h"
 #include "PauseEntry.h"
 #include "Markers.h"
 #include "QuestMarkers.h"
@@ -3064,6 +3065,9 @@ namespace ngvr
             // [Subtitles] bOwn: the line below the eyes, over a conversation's panel too.
             menu::DrawSubtitles(g_context, a_left, 0, a_frame);
             menu::DrawSubtitles(g_context, a_right, 1, a_frame);
+            // [Activate] bBothPrompts: the other hand's own prompt, on that hand.
+            menu::DrawOffPrompt(g_context, a_left, 0, a_frame);
+            menu::DrawOffPrompt(g_context, a_right, 1, a_frame);
             if (!menu::IsOpen()) return;
             menu::Draw(g_context, a_left, 0, a_frame);
             menu::Draw(g_context, a_right, 1, a_frame);
@@ -3120,6 +3124,7 @@ namespace ngvr
             auto* hs = GetHeadset();
             if (hs) prompts::Update();
             if (hs) subtitles::Update();
+            if (hs) offprompt::Update();
             if (hs) pauseentry::Update();
             // Set for the next frame, so its image-space pass can dump the render targets ([Debug] bDumpTargets) before its Present.
             const bool dumpNextFrame = [] {

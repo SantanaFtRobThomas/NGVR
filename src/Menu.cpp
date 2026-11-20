@@ -16,6 +16,7 @@
 #include "GameFont.h"
 #include "Quick.h"
 #include "Subtitles.h"
+#include "OffPrompt.h"
 #include "UiLogic.h"
 #include "Workshop.h"
 
@@ -51,6 +52,9 @@ namespace ngvr::menu
         ui::Rect                g_subtitleRect;
         float                   g_subtitleAlpha = 0;
         std::uint64_t           g_subtitleSerial = 0;     // the line's, as drawn: drawn again only when it changes, if alone
+        bool                    g_offDrawn = false;       // [Activate] bBothPrompts: the picture has the other hand's prompt at g_offRect
+        ui::Rect                g_offRect;
+        std::uint64_t           g_offSerial = 0;          // its line's, as drawn
 
         ui::PanelPose g_pose;
         bool          g_placed = false;
@@ -1102,6 +1106,60 @@ namespace ngvr::menu
             g_subtitleAlpha = a_alpha;
         }
 
+        void OffDrawn(bool a_drawn, ui::Rect a_rect = {})
+        {
+            std::scoped_lock l(g_paletteMutex);
+            g_offDrawn = a_drawn;
+            g_offRect = a_rect;
+        }
+
+        // [Activate] bBothPrompts: the other hand's prompt in the picture's lower left, as the game's own on the hand has it: what it is,
+        // and under it the other hand's lower button and the game's word for what it does, in the game's font and the HUD's colour,
+        // on dark glass. Its box.
+        ui::Rect BuildOffPrompt(const offprompt::Line& a_line)
+        {
+            const auto& s = GetSettings();
+            ImFont* font = QuickFont();
+            const float size = s.menuFontSize, under = size * 0.85f, pad = size * 0.4f, glyph = size * 1.1f, gap = size * 0.3f;
+            const float* hud = panel::HudShows();
+            const auto in = [&](float a_alpha) {
+                const auto byte = [](float v) { return static_cast<int>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
+                return IM_COL32(byte(hud[0]), byte(hud[1]), byte(hud[2]), byte(a_alpha));
+            };
+            const auto measure = [&](float a_size, const std::string& a_text) { return font->CalcTextSizeA(a_size, FLT_MAX, 0, a_text.c_str()).x; };
+            const bool image = a_line.glyph != glyphs::Glyph::None && g_glyphs;
+            const std::string mark = image ? std::string() : std::string(glyphs::Name(a_line.glyph));
+            const float markW = image ? glyph : measure(under, mark);
+            const bool verb = !a_line.verb.empty();
+            const float rowW = verb ? markW + gap + measure(under, a_line.verb) : 0;
+            const float nameW = a_line.name.empty() ? 0 : measure(size, a_line.name);
+            const float w = std::min(std::max(nameW, rowW) + 2 * pad, static_cast<float>(g_w));
+            const float h = pad + (a_line.name.empty() ? 0 : size) + (verb ? size * 0.2f + glyph : 0) + pad;
+            const float top = std::floor(static_cast<float>(g_h) * 0.55f);   // below the subtitle's line, which takes the top left
+            auto* dl = ImGui::GetBackgroundDrawList();
+            dl->AddRectFilled(ImVec2(0, top), ImVec2(w, top + h), IM_COL32(0, 0, 0, static_cast<int>(s.subtitlesBackdrop * 255.0f + 0.5f)), size * 0.35f);
+            float y = top + pad;
+            if (!a_line.name.empty()) {
+                dl->AddText(font, size, ImVec2((w - nameW) / 2, y), in(1.0f), a_line.name.c_str());
+                y += size + size * 0.2f;
+            }
+            if (verb) {
+                float x = (w - rowW) / 2;
+                if (image) {
+                    unsigned cx = 0, cy = 0;
+                    glyphs::Cell(a_line.glyph, cx, cy);
+                    const float u0 = cx / static_cast<float>(glyphs::kWidth), v0 = cy / static_cast<float>(glyphs::kHeight);
+                    const float u1 = u0 + glyphs::kPixels / static_cast<float>(glyphs::kWidth), v1 = v0 + glyphs::kPixels / static_cast<float>(glyphs::kHeight);
+                    dl->AddImage(reinterpret_cast<ImTextureID>(g_glyphs), ImVec2(x, y), ImVec2(x + glyph, y + glyph), ImVec2(u0, v0), ImVec2(u1, v1), in(1.0f));
+                } else {
+                    dl->AddText(font, under, ImVec2(x, y + (glyph - under) / 2), in(1.0f), mark.c_str());
+                }
+                x += markW + gap;
+                dl->AddText(font, under, ImVec2(x, y + (glyph - under) / 2), in(0.9f), a_line.verb.c_str());
+            }
+            return ui::Rect{ 0, top, w, h };
+        }
+
         // [Subtitles] bOwn: the line in the picture's top left, as the HUD has it: the speaker's name over it, dimmer, each line centred and
         // wrapped to the picture's width, in the game's font ([Quick] sFont) and the HUD's colour, on dark glass; under it, while it can be
         // skipped, the glyph of the control that skips it and SKIP. Its box.
@@ -1171,7 +1229,7 @@ namespace ngvr::menu
         }
 
         // [Workshop] bPalette or bNudgeBox, or [Subtitles] bOwn's line, with no menu open: a frame of its own, with them alone in it.
-        void PaletteFrame(ID3D11DeviceContext* a_ctx, bool a_palette, bool a_box, const subtitles::Line* a_line = nullptr)
+        void PaletteFrame(ID3D11DeviceContext* a_ctx, bool a_palette, bool a_box, const subtitles::Line* a_line = nullptr, const offprompt::Line* a_off = nullptr)
         {
             const auto now = std::chrono::steady_clock::now();
             const float dt = g_last.time_since_epoch().count() ? std::chrono::duration<float>(now - g_last).count() : 1.0f / 72.0f;
@@ -1186,6 +1244,8 @@ namespace ngvr::menu
             BuildStrip(a_palette, a_box);
             if (a_line) SubtitleDrawn(true, BuildSubtitle(*a_line), a_line->alpha);
             else SubtitleDrawn(false);
+            if (a_off) OffDrawn(true, BuildOffPrompt(*a_off));
+            else OffDrawn(false);
             ImGui::Render();
             Render(a_ctx);
         }
@@ -1273,15 +1333,23 @@ namespace ngvr::menu
         if (!g_open) {
             subtitles::Line line;
             const bool subtitle = subtitles::Current(line);
+            offprompt::Line offLine;   // [Activate] bBothPrompts
+            const bool off = offprompt::Current(offLine);
             bool others = false;   // the picture still has a palette or nudge box that's now gone: drawn again, without them
             { std::scoped_lock l(g_paletteMutex); others = g_paletteDrawn || g_nudgeDrawn; }
-            if (subtitle && !paletteUp && !boxUp && !others && g_subtitleDrawn && line.serial == g_subtitleSerial) return;   // drawn already
+            // Drawn already: each of the line and the prompt as it was drawn, or gone and not drawn.
+            const bool lineSame = subtitle ? g_subtitleDrawn && line.serial == g_subtitleSerial : !g_subtitleDrawn;
+            const bool offSame = off ? g_offDrawn && offLine.serial == g_offSerial : !g_offDrawn;
+            if ((subtitle || off) && !paletteUp && !boxUp && !others && lineSame && offSame) return;
             g_subtitleSerial = subtitle ? line.serial : 0;
-            if ((paletteUp || boxUp || subtitle) && Start(a_device, a_ctx)) PaletteFrame(a_ctx, paletteUp, boxUp, subtitle ? &line : nullptr);
-            else { PaletteDrawn(false); NudgeDrawn(false); SubtitleDrawn(false); }
+            g_offSerial = off ? offLine.serial : 0;
+            if ((paletteUp || boxUp || subtitle || off) && Start(a_device, a_ctx))
+                PaletteFrame(a_ctx, paletteUp, boxUp, subtitle ? &line : nullptr, off ? &offLine : nullptr);
+            else { PaletteDrawn(false); NudgeDrawn(false); SubtitleDrawn(false); OffDrawn(false); }
             return;
         }
         SubtitleDrawn(false);
+        OffDrawn(false);
         const auto& s = GetSettings();
         const bool quick = g_quick;
         if (!quick && !s.menuEnabled) { Close("[Menu] bEnabled is off"); return; }
@@ -1481,6 +1549,30 @@ namespace ngvr::menu
         panel::EyeClip(corners, PosOf(a_frame.head), MatOf(a_frame.head), e, clip);
         const float src[4]{ rect.x, rect.y, rect.w, rect.h };
         blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, src, alpha, false, nullptr, true);
+    }
+
+    void DrawOffPrompt(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame)
+    {
+        auto* hs = GetHeadset();
+        if (!g_ready || !a_eye || !hs || !a_frame.head.valid) return;
+        ui::Rect rect;
+        {
+            std::scoped_lock l(g_paletteMutex);
+            if (!g_offDrawn) return;
+            rect = g_offRect;
+        }
+        if (!(rect.w > 0 && rect.h > 0 && g_w > 0) || !offprompt::Up()) return;
+        const auto& s = GetSettings();
+        const float width = s.pickBothWidth * rect.w / static_cast<float>(g_w);
+        ui::PanelPose pose;
+        if (!offprompt::Pose(a_frame, width, width * rect.h / rect.w, pose)) return;
+        const auto& e = hs->Eye(a_eyeIndex);
+        math::Vec3 corners[4];
+        float clip[4][4];
+        ui::PanelCorners(pose, corners);
+        panel::EyeClip(corners, PosOf(a_frame.head), MatOf(a_frame.head), e, clip);
+        const float src[4]{ rect.x, rect.y, rect.w, rect.h };
+        blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, src, 1.0f, false, nullptr, true);
     }
 
     void DrawNudgeBox(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame)

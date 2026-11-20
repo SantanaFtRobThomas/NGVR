@@ -1001,6 +1001,21 @@ namespace ngvr::hands
             return static_cast<bool>(reinterpret_cast<const RE::BSPointerHandle<RE::TESObjectREFR>*>(out)->get());
         }
 
+        // The same result's reference as its handle's value, 0 for none or one that's gone.
+        std::uint32_t PickHandle(void* a_caster)
+        {
+            using Get_t = void*(void*, void*);
+            static REL::Relocation<Get_t*> s_get{ REL::ID{ 2219548 } };
+            alignas(16) std::byte out[0x40]{};
+            s_get(a_caster, out);
+            auto handle = *reinterpret_cast<RE::BSPointerHandle<RE::TESObjectREFR>*>(out);
+            return handle.get() ? handle.get_handle() : 0u;
+        }
+
+        // [Activate] bBothPrompts: what the other hand's line met at the last pick, and sHand's, as handles' values; when.
+        std::atomic<std::uint32_t> g_otherRef{ 0 }, g_ownRef{ 0 };
+        std::atomic<std::int64_t>  g_otherRefAt{ 0 };
+
         // Where the hand's pick goes from, in the game's world, and along; false when the game's own pick stays ([Hands] sPickHand=head, or no
         // tracked hand). Update calls it before it has set g_active, having already got past everything g_active stands for.
         bool PickRay(const Frame& a_frame, RE::NiPoint3& a_origin, m::Vec3& a_along, bool a_inUpdate = false, int a_side = -2)
@@ -1092,11 +1107,26 @@ namespace ngvr::hands
             // while sHand's meets nothing. The pick is the game's own ray, cast at once (0x140994b80's query is on its stack), so each
             // try's result is there to read before the next.
             const int first = configured, second = 1 - first;
+            // [Activate] bBothPrompts: the other hand's line first, what it meets kept for a prompt of NGVR's on that hand; sHand's then
+            // as before, so the game's pick, its prompt and its Activate are still sHand's whenever its line meets something.
+            if (s.pickBothPrompts) {
+                const std::uint32_t other = PickAlong(a_caster, a_what, a_origin, a_direction, a_layer, frame, second) ? PickHandle(a_caster) : 0u;
+                if (static std::uint32_t s_said = ~0u; s.logActivate && other != s_said) {
+                    s_said = other;
+                    RE::ObjectRefHandle h;
+                    std::memcpy(&h, &other, sizeof other);
+                    const auto ref = h.get();
+                    REX::INFO("hands: the {} hand's own line meets {:08X} ([Activate] bBothPrompts)", second == 1 ? "right" : "left", ref ? ref->GetFormID() : 0u);
+                }
+                g_otherRef = other;
+                g_otherRefAt = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+            }
             bool cast = false;
             for (const int side : { first, second }) {
                 if (!PickAlong(a_caster, a_what, a_origin, a_direction, a_layer, frame, side)) continue;
                 cast = true;
                 if (!PickMetRef(a_caster)) continue;
+                if (s.pickBothPrompts) g_ownRef = side == first ? PickHandle(a_caster) : 0u;
                 g_pickFound = true;
                 g_pickMetRef = true;
                 if (g_pickSide.exchange(side) != side && s.logActivate)
@@ -2894,6 +2924,29 @@ namespace ngvr::hands
     bool LeftGripOnGun() { return g_leftGripOnGun; }
     int PickHand() { return CurrentPickSide(GetSettings()); }
     bool PickFound() { return GetSettings().pickEitherHand && g_pickFound; }
+
+    bool OtherHandsRef(std::uint32_t& a_handle)
+    {
+        const auto& s = GetSettings();
+        const int first = ConfiguredPickSide(s);
+        if (!s.pickEitherHand || !s.pickBothPrompts || first < 0 || !g_active) return false;
+        const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        // sHand's line has the game's pick and meets something; the other's meets something too, at a pick in the last quarter second:
+        // the same thing as well, as each hand has its own prompt (the play test of 2026-11-20, Q1: "It should come up for each hand").
+        const std::uint32_t other = g_otherRef.load();
+        const char* why = g_leftGripOnGun ? "the other hand's on the gun or near it: its line is the gun's way, and its X the gun's"
+                          : !g_pickFound || g_pickSide.load() != first ? "sHand's line hasn't the game's pick"
+                          : now - g_otherRefAt.load() > 250 ? "no pick for a quarter second"
+                          : other == 0 ? "the other hand's line meets nothing"
+                                       : nullptr;
+        if (static const char* s_said = "-"; s.logActivate && why != s_said) {
+            s_said = why;
+            REX::INFO("hands: the other hand's prompt {} ([Activate] bBothPrompts)", why ? std::format("off: {}", why) : std::string("on"));
+        }
+        if (why) return false;
+        a_handle = other;
+        return true;
+    }
     bool Carried() { return g_carried; }
     bool InRetakeZone() { return g_inRetake; }
     bool GunGripTaken() { return GetSettings().offHandCarries && (g_twoHandsOn || g_carried); }

@@ -49,4 +49,14 @@ namespace ngvr::menu
     // [Subtitles] bOwn: the line, drawn into the picture while the menu's shut, at its place below the eyes (Subtitles.h Pose), over
     // one eye. After everything else, as the menu is, so a conversation's panel doesn't cover it.
     void DrawSubtitles(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);
+    // [Activate] bBothPrompts: the other hand's own prompt, drawn into the picture while the menu's shut, on that hand (OffPrompt.h
+    // Pose), over one eye.
+    void DrawOffPrompt(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);
+
+    // [Input] bOwnKeyboard: NGVR's keyboard (KeyboardLogic.h), open over the game's menu that asked for text, a_text in it, at most
+    // a_limit characters (0 none). KeysResult: 0 none yet, 1 Done with a_text, 2 closed without; each answer given once. Any thread.
+    void OpenKeys(std::string a_title, std::string a_text, std::uint32_t a_limit);
+    int  KeysResult(std::string& a_text);
+    void CloseKeys(std::string_view a_why);
+    bool KeysOpen();
 }

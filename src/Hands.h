@@ -122,6 +122,9 @@ namespace ngvr::hands
     int PickHand();
     // With [Activate] bEitherHand: this frame's pick met something to activate. Any thread.
     bool PickFound();
+    // [Activate] bBothPrompts: while sHand's line has the game's pick, what the other hand's line meets, if it's something else: its
+    // handle's value (an ObjectRefHandle's). Any thread.
+    bool OtherHandsRef(std::uint32_t& a_handle);
 
     // [Hands] bOffHandCarries: the other hand carries the gun, the gun hand being off it (HandLogic.h, Carry). Any thread.
     bool Carried();

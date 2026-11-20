@@ -22,6 +22,7 @@
 #include "UiLogic.h"
 #include "Menu.h"
 #include "MenuRef.h"
+#include "OffPrompt.h"
 #include "Vats.h"
 #include "Workshop.h"
 #include "WorkshopLogic.h"
@@ -362,10 +363,18 @@ namespace ngvr
             const bool armorExit = routeNow.armorExit;
             // [Activate] bEitherHand: the same, decided as it goes down, while the off hand's line has the pick.
             const bool offPicks = routeNow.offPicks;
-            static bool s_offADown = false, s_offAsActivate = false;
+            static bool s_offADown = false, s_offAsActivate = false, s_offOwnPrompt = false;
             const bool offADown = (a_f.hand[off].buttons & kA) != 0;
-            if (offADown && !s_offADown) s_offAsActivate = armorExit || offPicks;
-            if (!offADown) s_offAsActivate = false;
+            if (offADown && !s_offADown) {
+                s_offAsActivate = armorExit || offPicks;
+                // [Activate] bBothPrompts: the other hand's own prompt shows: the press activates what it names, and goes no further.
+                s_offOwnPrompt = !s_offAsActivate && actions::InPlay() && offprompt::Up();
+                if (s_offOwnPrompt) {
+                    if (s.logInputEvents) REX::INFO("input: the off hand's lower button down with its own prompt up: it activates that ([Activate] bBothPrompts)");
+                    offprompt::Activate();
+                }
+            }
+            if (!offADown) s_offAsActivate = s_offOwnPrompt = false;
             s_offADown = offADown;
             // And the gun hand's Activate, which then meets nothing of its own, presses nothing; decided as it goes down too.
             static bool s_onDown = false, s_onIdle = false;
@@ -477,6 +486,7 @@ namespace ngvr
                 if (two && (c.bit == kGrip || c.bit == kTrigger)) held = false;   // [Workshop] bTwoModes': the grips give the sticks back, the triggers tap A
                 if (two && c.bit == kA && hand == pointing) held = false;   // bTwoModes': General's scrap and store, below
                 if (offActivates && c.bit == kA && hand == off) held = false;   // [Input] bPowerArmorExitOffHand's: Activate's, below
+                if (s_offOwnPrompt && c.bit == kA && hand == off) held = false;   // [Activate] bBothPrompts: its prompt's, above
                 if (!menu && s_onIdle && i == routeNow.activateSlot) held = false;   // [Activate] bEitherHand: the off hand has the pick
                 if (!menu && s.vatsNearHead > 0 && _stricmp(s.map[i].c_str(), "VATS") == 0) {
                     // [Input] fVatsNearHeadMetres: VATS only for a press begun with the hand by the head (InputLogic.h StepNearGate).

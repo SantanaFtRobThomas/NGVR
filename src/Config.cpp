@@ -1456,6 +1456,18 @@ namespace ngvr
             s.stepEachReceiver = r.getBool("Input", "bStepEachReceiver", s.stepEachReceiver);
             s.pickHandSwaps = r.getBool("Activate", "bHandSwaps", s.pickHandSwaps);
             s.pickEitherHand = r.getBool("Activate", "bEitherHand", s.pickEitherHand);
+            s.pickBothPrompts = r.getBool("Activate", "bBothPrompts", s.pickBothPrompts);
+            {
+                const std::string mount = r.getString("Activate", "sBothMount", "0,0.104,0.003,-70,0,0");
+                std::string_view rest = mount;
+                for (int i = 0; i < 6 && !rest.empty(); ++i) {
+                    const auto c = rest.find(',');
+                    float v = 0;
+                    if (config::parseFloat(config::trim(rest.substr(0, c)), v)) s.pickBothMount[i] = v;
+                    rest.remove_prefix(c == std::string_view::npos ? rest.size() : c + 1);
+                }
+            }
+            s.pickBothWidth = std::clamp(r.getFloat("Activate", "fBothWidth", s.pickBothWidth), 0.02f, 3.0f);
             s.pickSmoothSeconds = std::clamp(r.getFloat("Activate", "fSmoothSeconds", s.pickSmoothSeconds), 0.0f, 1.0f);
             s.pickSmoothSnap = std::max(r.getFloat("Activate", "fSmoothSnapUnits", s.pickSmoothSnap), 0.0f);
             s.pipboyHandSwaps = r.getBool("Pipboy", "bHandSwaps", s.pipboyHandSwaps);
