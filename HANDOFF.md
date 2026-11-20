@@ -6228,6 +6228,43 @@ level frame that follows the head's yaw with FO4VR's lag. A line the HUD hasn't 
 
 Not covered: General Subtitles (lines not said to you) with bOwn, the player's own line's look, and a menu opening over a line.
 
+### Answers to the play test of 20 November evening (2026-11-21)
+
+The user's answers saved in `shots/work/playtest-open-2026-11-21.md`, from the play of 2026-11-20 23:36
+(`logs/play/NGVR-20261120-233659.log`, F10s 23:37 to 23:48). New items in its New Issues: the off hand's selection ("I want both"),
+the prompt over the ammo count, FallUI's transfer bar glyphs.
+
+| Item | What was done | Commit | Proof | Measured or inferred |
+|---|---|---|---|---|
+| Loot list flashing far off | The list's ray follows the game's eased pick line, snaps after a jump, and moves only within the game's reach while it picks | 2b59c91 | lfs1 hung it once at the safe; lfs0 4.6 m off, flickering | measured |
+| Workshop tutorial "Hold (View)" | `[Workshop] bHoldToEnter`: the off hand's Y held 0.5 s enters; `[Prompts] bTutorialGlyphs` names it | 075143a | wse1, wse4; wse3 off | measured |
+| 6 b, c: strain sound, lock never back | `[Lockpick] bReleaseTurn`: TurnLock with 0 as the turn stops, as the game's trigger handler | 659c469 | lrt5 back to 0 in 1.5 s, sound stopped; lrt4 held at 79.3 | measured |
+| FallUI transfer bar glyphs | `[Prompts] bFallUiKeys`: FallUI's BetterButton tfKey fields fixed as the game's hints | f9359d1 | fui3 NVVR glyphs, unused hidden; fui2 the pad's | measured. Its workshop bar is the same class: inferred, not run |
+| FallUI's empty brackets | `[Prompts] bFallUiHideBox` (dev): the BetterButton box round the hidden contents hidden too, each pass | c91753d | fbx1 three buttons alone; fbx0 two empty pairs | measured. Gaps stay where they were |
+| 12: holster slots too close | Hips 19 forward 11 up from the thigh, chest 20 forward | 6ff66ab | hsp3 holstered where the user reached; hsp2 22 cm off | measured |
+| 12: rings over everything | `[Holsters] bShowDepthTest` on | 091a592 | hdt1 the gun cuts the rings; hdt0 drawn over gun and body | measured |
+| Prompt over the ammo count | `[HandHud.Info] sMount` z -0.06, past the controller's tip | 922f21f | pim4 clear of "012/046"; pim3 over it | measured |
+| 1: monitor hollow | `[Terminal] bProjectedBlank`: the terminal model's own glass, loaded from its nif and renamed, in the hidden glass's place | 0391f59 | tdk7 dark glass; tdk4 hollow; tdk5 (a copy of the live glass) showed the menu | measured |
+| 1: "moves the player's camera" | Not reproduced. At the user's desk terminal (398, -1475), stills every 0.25 s on the way in and out: the desk never moves (tdk5, tdk7). The user's log has bKeepPlace keeping and putting back every visit | none | asked again in the next list | measured that it doesn't move in the harness |
+| 3: no keyboard | SteamVR's keyboard logs "render layout==null, bailing" in every session on the user's PC since 3 November. `[Input] bOwnKeyboard`: NGVR's keyboard in its menu picture, typed with the laser | c5c055e | kbo3 typed 'Ngvr', Done renamed the rifle; kbo4 right B kept the name; kbo0 off nothing | measured |
+| 2: bench moves you | `[UI] bBenchKeepPlace`: [Terminal] bKeepPlace's keep and put-back for any furniture with a workbench type but the power armor station | 818a536 | bkq1 the view never moves, the player put back 45 units; bkq0 the view jumps 45 units as you leave | measured |
+| Q2: chargen, option a | `[Looks] bThirdPerson`: LooksMenu forces third person, the view 48 units ahead facing the player; no backdrop while only LooksMenu is up | 0f25821 | lkt1, lkt3 the face; lkt3 the exit box and back to first person; lkt0 first person | measured |
+| 6a: lock on a flat screen | `[Lockpick] bWorld`: the menu's lock and pick nodes cloned into the shadow scene node each advance, placed 55 ahead and 2 down; the menu's kFreezeFrameBackground cleared and the UI's count taken back | 495546d | lkw4 lock and pick ahead and moving; lkw5 closed and reopened; lkw3 the flat panel; lkw1 (before the flag) nothing drawn | measured |
+| Off hand's selection | `[Activate] bBothPrompts`: the other hand's line cast on each pick, its name and the game's verb on a card on that hand, its lower button activates it | 2cb915d | obf3 card on the left hand, X opened the TerminalMenu; obf2 no card, X drew the gun | measured. The card's look in the user's own pose: not seen |
+
+Notes for the next session:
+- `GetActivateText` gives the name first, then the verb, then any more lines ("The locked wall terminal\nUnlock\n[Novice]").
+- The menu's ImGui IDs include the button's face ("N##key 3.6"), so a key's ID changes with Shift. Presses still landed (kbo3).
+- `SetLatestFrame` numbers the frame itself; a frame handed to it has no number yet (kbo1, kbo2 pressed nothing for that).
+- `wbench.sh` exits 2 before the game starts when a key isn't in `base-user.ini`: rerun `mkbase-user.py` after adding player keys.
+- A bool INI value like `3` isn't read as true: `bWorld = '3' is not a bool; using 0` (lkw3). Batches that use the run name's last
+  character as the value need `V=1` for names past 0 and 1.
+- Flat LockpickingMenu's flags are 0x4c8061. Its kFreezeFrameBackground stops the world's render (UI+0x1EC counts such menus).
+  Clearing the flag on the menu and taking the count back by one draws the world behind it; the close then takes nothing.
+- FallUI's BetterButton is a box (brackets, background) round a `contents` clip holding tfText and tfKey1 to tfKey3, made in its
+  constructor. The Prompts walk finds the contents by its tfKey1 child. BetterButtonBar.redraw sets each box's visible from its
+  hint data's ButtonVisible and lays out only the visible ones.
+
 ### Answers to the play test of 20 November (2026-11-20)
 
 The user's answers saved in `shots/work/playtest-open-2026-11-19b.md` and its New Issues, from the play of 2026-11-20 13:00
