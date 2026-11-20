@@ -113,12 +113,45 @@ namespace
     }
 }
 
+namespace
+{
+    Pose P(float a_yaw, float a_pitch, float a_forward, float a_up, float a_right)
+    {
+        Pose p;
+        p.yaw = a_yaw; p.pitch = a_pitch; p.forward = a_forward; p.up = a_up; p.right = a_right;
+        return p;
+    }
+
+    // The user's play test of 2026-11-20 (13:16, [Melee] bLog): "I have to hold the weapon away from the face a fair distance". The
+    // three times the block dropped with the blade still across, from its log, against the old limits (yaw -100, forward 10) and now.
+    void UserPoses()
+    {
+        Params old;
+        old.yawMin = -100; old.forwardMin = 10;
+        const Params now;
+        const Pose dropped[]{ P(-115, 28, 14, 10, -9), P(-116, -4, 9, -18, -18), P(-113, 16, 5, -9, -13) };
+        for (const auto& p : dropped) {
+            CHECK(!Inside(p, old, old.margin));   // the old limits dropped it: by the yaw, the forward still inside its margin
+            CHECK(p.forward >= old.forwardMin - old.margin);
+            CHECK(Inside(p, now, now.margin));    // now it stays raised
+        }
+        // Raised close to the face: 5 cm ahead, the tip angled back.
+        const Pose close = P(-118, 5, 5, -10, -8);
+        CHECK(!Inside(close, old, 0) && Inside(close, now, 0));
+        // Still not a block: resting on the shoulder pointing back, wound up behind the head, pointing ahead.
+        CHECK(!Inside(P(-170, 35, -5, -5, 15), now, now.margin));
+        CHECK(!Inside(P(-150, 10, -15, 5, 10), now, now.margin));
+        CHECK(!Inside(P(-10, 0, 40, -10, 0), now, now.margin));
+    }
+}
+
 int main()
 {
     Frame();
     Measures();
     Steps();
     Hits();
+    UserPoses();
     std::printf("BlockTests passed\n");
     return 0;
 }

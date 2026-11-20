@@ -28,8 +28,8 @@ namespace ngvr::block
 
     struct Params
     {
-        float yawMin = -100, yawMax = -40, pitchMin = -20, pitchMax = 20;   // degrees; FO4VR's yaw, and its ±15 pitch widened: its is the controller's
-        float forwardMin = 10, forwardMax = 60;                            // cm in front of the eyes
+        float yawMin = -135, yawMax = -40, pitchMin = -20, pitchMax = 20;   // degrees; FO4VR's yaw (its -100 widened: a blade held close angles back), its ±15 pitch widened: its is the controller's
+        float forwardMin = 0, forwardMax = 60;                             // cm in front of the eyes
         float below = 40, above = 25, side = 40;                           // cm below and above the eyes, and to either side
         float margin = 10;                                                 // degrees and cm wider to stay raised than to raise
         float hold = 0.1f;                                                 // seconds in the pose before it's a block

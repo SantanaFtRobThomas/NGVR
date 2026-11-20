@@ -274,9 +274,9 @@ namespace ngvr
         bool        meleeBlocks = true;           // [Melee] bBlocks: the aim button still blocks in the game with fists or a melee weapon out
         // [Melee] bRaiseToBlock and its fBlock settings: a melee weapon held across in front of the face is a block (BlockLogic.h).
         bool        raiseToBlock = false;
-        float       blockYawMin = -100, blockYawMax = -40;      // fBlockYawMin/Max: the blade's way, degrees right of where the head faces
+        float       blockYawMin = -135, blockYawMax = -40;      // fBlockYawMin/Max: the blade's way, degrees right of where the head faces
         float       blockPitchMin = -20, blockPitchMax = 20;    // fBlockPitchMin/Max: degrees up from level
-        float       blockForwardMinCm = 10, blockForwardMaxCm = 60;   // fBlockForwardMinCm/MaxCm: the blade's middle in front of the eyes
+        float       blockForwardMinCm = 0, blockForwardMaxCm = 60;    // fBlockForwardMinCm/MaxCm: the blade's middle in front of the eyes
         float       blockBelowCm = 40, blockAboveCm = 25, blockSideCm = 40;   // fBlockBelowCm, fBlockAboveCm, fBlockSideCm: and below, above, to the side
         float       blockMargin = 10;           // fBlockMargin: degrees and cm wider to stay raised than to raise
         float       blockHoldSeconds = 0.1f;    // fBlockHoldSeconds: held this long first
