@@ -156,7 +156,8 @@ namespace ngvr::prompts
                     if (const auto& test = GetSettings().glyphTest; !test.empty() && nameText == "Icon_tf" && path.find(".IconHolderInstance.") != std::string::npos) {
                         static const std::string kChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
                         static std::size_t s_next = 0;
-                        const std::string html = "<font face=\"" + test + "\">" + kChars[s_next++ % kChars.size()] + "</font>";
+                        // One starting '<' is html written as it is, such as an <img>, to see what an icon can draw.
+                        const std::string html = test.front() == '<' ? test : "<font face=\"" + test + "\">" + kChars[s_next++ % kChars.size()] + "</font>";
                         child.SetMember("htmlText", GV(html.c_str()));
                         GV now;
                         child.GetMember("text", &now);
