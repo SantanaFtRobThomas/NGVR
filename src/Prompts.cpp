@@ -772,6 +772,39 @@ namespace ngvr::prompts
         REX::INFO("prompts: {} menus' AdvanceMovie hooked for [Prompts] bFixAfterAdvance{}", n, failed.empty() ? std::string() : ", FAILED for" + failed);
     }
 
+    PadMark MarkOfPad(std::string_view a_pad)
+    {
+        PadMark out;
+        const char pad = GlyphOfName(a_pad);
+        out.glyph = ImageOfGlyph(pad);
+        if (out.glyph == glyphs::Glyph::None) out.word = std::string(a_pad);
+        const auto& s = GetSettings();
+        if (!pad || !s.promptsEnabled) return out;
+        Shown shown;
+        shown.ok = true;
+        shown.glyph = true;
+        shown.text = std::string(1, pad);
+        std::scoped_lock tickLock(g_tickMutex);
+        const Marks& marks = CurrentMarks(s);
+        Mark mark;
+        if (s.promptsTrueHints) {
+            mark = RoutedMark(shown, input::Route(false), input::Route(true), marks);
+        } else {
+            bool moved[12];
+            std::string map[12];
+            for (int i = 0; i < 12; ++i) {
+                moved[i] = s.controlHand[i] != hands::kControlHand[i];
+                map[i] = input::PadBitOf(s.map[i]) != 0 ? s.map[i] : std::string(input::PadNameOf(actions::PadFallback(i)));
+            }
+            mark = WantedMark(shown, map, s.laserKeys, marks, s.laserHandAt, moved);
+        }
+        if (mark.hide) { out.hidden = true; return out; }
+        if (mark.None()) return out;   // the pad button's own glyph is the control's
+        out.glyph = ImageOf(mark);
+        out.word = out.glyph != glyphs::Glyph::None ? std::string() : !mark.text.empty() ? mark.text : std::string(a_pad);
+        return out;
+    }
+
     void DumpHints()
     {
         auto* task = F4SE::GetTaskInterface();

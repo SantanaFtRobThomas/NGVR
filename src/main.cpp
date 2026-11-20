@@ -38,6 +38,7 @@
 #include "Stealth.h"
 #include "Keyboard.h"
 #include "Prompts.h"
+#include "Subtitles.h"
 
 F4SE_PLUGIN_VERSION = []() noexcept {
     F4SE::PluginVersionData v{};
@@ -280,6 +281,7 @@ namespace
             ApplyPipboyEffects();
             ApplyCrosshair();
             ApplyFeaturedItems();
+            ngvr::subtitles::OnGameData();
             ngvr::hands::OnGameData();
             ngvr::melee::InstallHooks();
             ngvr::softbody::InstallHooks();
@@ -398,6 +400,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     ngvr::benchexit::Install();   // [UI] bBenchQuickExit
     ngvr::minigames::Install();   // [Lockpick] bSkip, [Terminal] bSkipHacking
     ngvr::prompts::Install();     // [Prompts] bFixAfterAdvance
+    ngvr::subtitles::Install();   // [Subtitles] bOwn: after Prompts', so its own hook on HUDMenu's advance runs inside this one
     if (s.scopeSightedForScripts) {
         const auto* papyrus = F4SE::GetPapyrusInterface();
         if (!papyrus || !papyrus->Register(ngvr::scope::RegisterPapyrus)) REX::ERROR("scope: no Papyrus interface; [Scope] bSightedForScripts does nothing");

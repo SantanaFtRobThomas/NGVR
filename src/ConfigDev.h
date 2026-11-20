@@ -149,6 +149,7 @@ namespace ngvr::config
         "Quick.bWholeParts",
         "Prompts.bLog",
         "Prompts.bFixAfterAdvance",
+        "Subtitles.bLog",
         "Physics.bLog",
         "Physics.iLogForm",
         "Physics.iLayer",

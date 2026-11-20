@@ -31,7 +31,7 @@ namespace ngvr
             "Debug.sShaderReplace", "Debug.sSinglePassShader", "Debug.sSkipStage", "Game.bAlwaysActive", "Game.fAutoAimScreenPercent", "Game.bFixQuitMusicCrash", "Game.bFixQuitVatsCrash", "Game.bFixQuitHang", "Game.bFixDrawListHang", "Game.bPhysicsStepPerFrame", "Game.bPhysicsStepGameInVats", "Game.bUntieSpeedFromFPS", "Game.sGameSettings", "General.bEnabled", "General.iLogLevel",
             "Hands.bEnabled", "Hands.bPlaceFlames", "Hands.bViewRecoil", "Hands.bViewRecoilEquipped", "Input.bEnabled", "Input.bKeyboard", "Input.bSendActions", "Laser.bEnabled", "Lockpick.bSkip", "Lockpick.bVR", "Menu.fFontSize", "Menu.iPixelsHigh", "Menu.iPixelsWide", "Menu.sFonts", "Pipboy.bScreenEffects", "Pipboy.fScreenScale",
             "Quick.sFont", "Reload.bEnabled", "Scope.bSightedForScripts", "Stereo.bAmbientOcclusion", "Stereo.bAoDepthView", "Stereo.bFoveatedShading", "Stereo.fFoveatedInner", "Stereo.fFoveatedOuter", "Debug.iFoveatedStages", "Stereo.iAoFirstPerson", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
-            "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bScreenSpaceReflections", "Stereo.bSinglePass", "Stereo.bWaitForUiJob", "Prompts.bFixAfterAdvance", "Stereo.bGuardUiLists", "Debug.bTraceUiLists", "Stereo.bZPrePass",
+            "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bScreenSpaceReflections", "Stereo.bSinglePass", "Stereo.bWaitForUiJob", "Prompts.bFixAfterAdvance", "Subtitles.iDialogue", "Subtitles.iGeneral", "Stereo.bGuardUiLists", "Debug.bTraceUiLists", "Stereo.bZPrePass",
             "Stereo.fRenderScale", "Stereo.iEyeHeight", "Stereo.iEyeWidth", "Stereo.iWorldTargetOther", "Terminal.bSkipHacking", "UI.bBenchQuickExit", "UI.bHideCrosshair", "UI.bMarkersOnOverlay", "UI.bNoMenuBlur", "UI.bNoTestCard", "UI.bSkipFeaturedItems", "UI.bUiOwnDepth", "UI.fUiMipBias", "UI.iUiWidth",
             "VATS.bFireCrit", "VATS.bFloatChance", "VATS.bGunPart", "VATS.bGunPick", "VATS.bLeaveView", "VATS.bPartsOnOverlay", "VATS.fShotAPMult", "VR.bEnabled", "VR.bRequireHeadset", "VR.sBackend", "VR.sOpenXRHandOffset", "VR.sOpenXRHandPose", "VR.sOpenXRSpace", "Workshop.bLog", "Workshop.bNoObjectLimit",
         };
@@ -1322,6 +1322,29 @@ namespace ngvr
             s.promptsNvvrGlyphs = r.getBool("Prompts", "bNvvrGlyphs", s.promptsNvvrGlyphs);
             s.promptsFixAfterAdvance = r.getBool("Prompts", "bFixAfterAdvance", s.promptsFixAfterAdvance);
             s.promptsNvvrGlyphSize = std::clamp(r.getFloat("Prompts", "fNvvrGlyphSize", s.promptsNvvrGlyphSize), 0.3f, 4.0f);
+            s.subtitlesDialogue = std::clamp(r.getInt("Subtitles", "iDialogue", s.subtitlesDialogue), -1, 1);
+            s.subtitlesGeneral = std::clamp(r.getInt("Subtitles", "iGeneral", s.subtitlesGeneral), -1, 1);
+            s.subtitlesLog = r.getBool("Subtitles", "bLog", s.subtitlesLog);
+            s.subtitlesOwn = r.getBool("Subtitles", "bOwn", s.subtitlesOwn);
+            {
+                const std::string mount = r.getString("Subtitles", "sMount", "0,-0.34,-0.46,-37,0,0");
+                std::string_view rest = mount;
+                for (int i = 0; i < 6 && !rest.empty(); ++i) {
+                    const auto c = rest.find(',');
+                    float v = 0;
+                    if (config::parseFloat(config::trim(rest.substr(0, c)), v)) s.subtitlesMount[i] = v;
+                    rest.remove_prefix(c == std::string_view::npos ? rest.size() : c + 1);
+                }
+            }
+            s.subtitlesWidth = std::clamp(r.getFloat("Subtitles", "fWidth", s.subtitlesWidth), 0.05f, 5.0f);
+            s.subtitlesSpeaker = r.getBool("Subtitles", "bSpeaker", s.subtitlesSpeaker);
+            s.subtitlesSkipPrompt = r.getBool("Subtitles", "bSkipPrompt", s.subtitlesSkipPrompt);
+            s.subtitlesSkipLabel = r.getString("Subtitles", "sSkipLabel", s.subtitlesSkipLabel);
+            s.subtitlesBackdrop = std::clamp(r.getFloat("Subtitles", "fBackdrop", s.subtitlesBackdrop), 0.0f, 1.0f);
+            s.subtitlesLagMin = std::max(r.getFloat("Subtitles", "fLagMinDegrees", s.subtitlesLagMin), 0.0f);
+            s.subtitlesLagMax = std::max(r.getFloat("Subtitles", "fLagMaxDegrees", s.subtitlesLagMax), 0.0f);
+            s.subtitlesLagAccel = std::max(r.getFloat("Subtitles", "fLagAcceleration", s.subtitlesLagAccel), 0.0f);
+            s.subtitlesLagSpeed = std::max(r.getFloat("Subtitles", "fLagMaxSpeed", s.subtitlesLagSpeed), 0.0f);
             s.promptsController = r.getString("Prompts", "sController", s.promptsController);
             s.promptsMarks = r.getString("Prompts", "sMarks", s.promptsMarks);
             s.pipboyYIsPadY = r.getBool("Input", "bPipboyYIsPadY", s.pipboyYIsPadY);

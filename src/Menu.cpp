@@ -15,6 +15,7 @@
 #include "Panel.h"
 #include "GameFont.h"
 #include "Quick.h"
+#include "Subtitles.h"
 #include "UiLogic.h"
 #include "Workshop.h"
 
@@ -46,6 +47,10 @@ namespace ngvr::menu
         bool                    g_nudgeDrawn = false;    // [Workshop] bNudgeBox: the picture has the box at the strip's foot, at g_nudgeRect
         ui::Rect                g_nudgeRect;
         ID3D11ShaderResourceView* g_glyphs = nullptr;    // GlyphLogic.h's atlas, for ImGui's AddImage; null if it couldn't be made
+        bool                    g_subtitleDrawn = false;  // [Subtitles] bOwn: the picture has the line at g_subtitleRect, faded to g_subtitleAlpha
+        ui::Rect                g_subtitleRect;
+        float                   g_subtitleAlpha = 0;
+        std::uint64_t           g_subtitleSerial = 0;     // the line's, as drawn: drawn again only when it changes, if alone
 
         ui::PanelPose g_pose;
         bool          g_placed = false;
@@ -1089,8 +1094,84 @@ namespace ngvr::menu
             NudgeDrawn(a_box && boxRect.w > 0, boxRect);
         }
 
-        // [Workshop] bPalette or bNudgeBox with no menu open: a frame of its own, with them alone in its strip.
-        void PaletteFrame(ID3D11DeviceContext* a_ctx, bool a_palette, bool a_box)
+        void SubtitleDrawn(bool a_drawn, ui::Rect a_rect = {}, float a_alpha = 0)
+        {
+            std::scoped_lock l(g_paletteMutex);
+            g_subtitleDrawn = a_drawn;
+            g_subtitleRect = a_rect;
+            g_subtitleAlpha = a_alpha;
+        }
+
+        // [Subtitles] bOwn: the line in the picture's top left, as the HUD has it: the speaker's name over it, dimmer, each line centred and
+        // wrapped to the picture's width, in the game's font ([Quick] sFont) and the HUD's colour, on dark glass; under it, while it can be
+        // skipped, the glyph of the control that skips it and SKIP. Its box.
+        ui::Rect BuildSubtitle(const subtitles::Line& a_line)
+        {
+            const auto& s = GetSettings();
+            ImFont* font = QuickFont();
+            const float size = s.menuFontSize, under = size * 0.8f, pad = size * 0.45f, wrap = static_cast<float>(g_w) - 2 * pad;
+            const float* hud = panel::HudShows();
+            const auto in = [&](float a_alpha) {
+                const auto byte = [](float v) { return static_cast<int>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
+                return IM_COL32(byte(hud[0]), byte(hud[1]), byte(hud[2]), byte(a_alpha));
+            };
+            const auto measure = [&](float a_size, const char* a_from, const char* a_to) { return font->CalcTextSizeA(a_size, FLT_MAX, 0, a_from, a_to).x; };
+            // The line broken where it wraps and where it says.
+            std::vector<std::pair<const char*, const char*>> lines;
+            const char* p = a_line.text.c_str();
+            const char* const end = p + a_line.text.size();
+            while (p < end) {
+                const char* eol = font->CalcWordWrapPositionA(size / font->FontSize, p, end, wrap);
+                if (const void* nl = std::memchr(p, '\n', static_cast<std::size_t>(eol - p))) eol = static_cast<const char*>(nl);
+                if (eol <= p) eol = p + 1;
+                const char* last = eol;
+                while (last > p && last[-1] == ' ') --last;
+                lines.emplace_back(p, last);
+                p = eol;
+                while (p < end && (*p == ' ' || *p == '\n')) ++p;
+            }
+            const bool speaker = s.subtitlesSpeaker && !a_line.speaker.empty();
+            const bool skip = a_line.skip && !a_line.skipLabel.empty();
+            const bool image = skip && a_line.mark.glyph != glyphs::Glyph::None && g_glyphs;
+            const std::string mark = skip && !image ? (a_line.mark.word.empty() ? std::string(glyphs::Name(a_line.mark.glyph)) : a_line.mark.word) : std::string();
+            const float glyph = size * 1.1f, gap = size * 0.3f;
+            const float markW = image ? glyph : skip ? measure(under, mark.c_str(), nullptr) : 0;
+            const float rowW = skip ? markW + gap + measure(under, a_line.skipLabel.c_str(), nullptr) : 0;
+            float widest = std::max(rowW, speaker ? measure(under, a_line.speaker.c_str(), nullptr) : 0.0f);
+            for (const auto& [a, b] : lines) widest = std::max(widest, measure(size, a, b));
+            const float w = std::min(widest + 2 * pad, static_cast<float>(g_w));
+            const float h = pad + (speaker ? under + size * 0.15f : 0) + size * static_cast<float>(lines.size()) + (skip ? size * 0.3f + glyph : 0) + pad;
+            auto* dl = ImGui::GetBackgroundDrawList();
+            dl->AddRectFilled(ImVec2(0, 0), ImVec2(w, h), IM_COL32(0, 0, 0, static_cast<int>(s.subtitlesBackdrop * 255.0f + 0.5f)), size * 0.35f);
+            float y = pad;
+            if (speaker) {
+                dl->AddText(font, under, ImVec2((w - measure(under, a_line.speaker.c_str(), nullptr)) / 2, y), in(0.75f), a_line.speaker.c_str());
+                y += under + size * 0.15f;
+            }
+            for (const auto& [a, b] : lines) {
+                dl->AddText(font, size, ImVec2((w - measure(size, a, b)) / 2, y), in(1.0f), a, b);
+                y += size;
+            }
+            if (skip) {
+                y += size * 0.3f;
+                float x = (w - rowW) / 2;
+                if (image) {
+                    unsigned cx = 0, cy = 0;
+                    glyphs::Cell(a_line.mark.glyph, cx, cy);
+                    const float u0 = cx / static_cast<float>(glyphs::kWidth), v0 = cy / static_cast<float>(glyphs::kHeight);
+                    const float u1 = u0 + glyphs::kPixels / static_cast<float>(glyphs::kWidth), v1 = v0 + glyphs::kPixels / static_cast<float>(glyphs::kHeight);
+                    dl->AddImage(reinterpret_cast<ImTextureID>(g_glyphs), ImVec2(x, y), ImVec2(x + glyph, y + glyph), ImVec2(u0, v0), ImVec2(u1, v1), in(1.0f));
+                } else {
+                    dl->AddText(font, under, ImVec2(x, y + (glyph - under) / 2), in(1.0f), mark.c_str());
+                }
+                x += markW + gap;
+                dl->AddText(font, under, ImVec2(x, y + (glyph - under) / 2), in(0.9f), a_line.skipLabel.c_str());
+            }
+            return ui::Rect{ 0, 0, w, h };
+        }
+
+        // [Workshop] bPalette or bNudgeBox, or [Subtitles] bOwn's line, with no menu open: a frame of its own, with them alone in it.
+        void PaletteFrame(ID3D11DeviceContext* a_ctx, bool a_palette, bool a_box, const subtitles::Line* a_line = nullptr)
         {
             const auto now = std::chrono::steady_clock::now();
             const float dt = g_last.time_since_epoch().count() ? std::chrono::duration<float>(now - g_last).count() : 1.0f / 72.0f;
@@ -1103,6 +1184,8 @@ namespace ngvr::menu
             ImGui_ImplDX11_NewFrame();
             ImGui::NewFrame();
             BuildStrip(a_palette, a_box);
+            if (a_line) SubtitleDrawn(true, BuildSubtitle(*a_line), a_line->alpha);
+            else SubtitleDrawn(false);
             ImGui::Render();
             Render(a_ctx);
         }
@@ -1188,10 +1271,15 @@ namespace ngvr::menu
         nudgebox::Update(g_open && !g_quick);
         const bool paletteUp = palette::Shown(), boxUp = nudgebox::Shown();
         if (!g_open) {
-            if ((paletteUp || boxUp) && Start(a_device, a_ctx)) PaletteFrame(a_ctx, paletteUp, boxUp);
-            else { PaletteDrawn(false); NudgeDrawn(false); }
+            subtitles::Line line;
+            const bool subtitle = subtitles::Current(line);
+            if (subtitle && !paletteUp && !boxUp && g_subtitleDrawn && line.serial == g_subtitleSerial) return;   // drawn already
+            g_subtitleSerial = subtitle ? line.serial : 0;
+            if ((paletteUp || boxUp || subtitle) && Start(a_device, a_ctx)) PaletteFrame(a_ctx, paletteUp, boxUp, subtitle ? &line : nullptr);
+            else { PaletteDrawn(false); NudgeDrawn(false); SubtitleDrawn(false); }
             return;
         }
+        SubtitleDrawn(false);
         const auto& s = GetSettings();
         const bool quick = g_quick;
         if (!quick && !s.menuEnabled) { Close("[Menu] bEnabled is off"); return; }
@@ -1365,6 +1453,32 @@ namespace ngvr::menu
             panel::EyeClip(corners, headPos, headRot, e, clip);
             blit::DrawSolid(a_ctx, a_eye, clip, s.laserColor);
         }
+    }
+
+    void DrawSubtitles(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame)
+    {
+        auto* hs = GetHeadset();
+        if (!g_ready || !a_eye || !hs || !a_frame.head.valid) return;
+        ui::Rect rect;
+        float alpha = 0;
+        {
+            std::scoped_lock l(g_paletteMutex);
+            if (!g_subtitleDrawn) return;
+            rect = g_subtitleRect;
+            alpha = g_subtitleAlpha;
+        }
+        if (!(rect.w > 0 && rect.h > 0 && g_w > 0) || alpha <= 0) return;
+        const auto& s = GetSettings();
+        const float width = s.subtitlesWidth * rect.w / static_cast<float>(g_w);
+        ui::PanelPose pose;
+        if (!subtitles::Pose(a_frame, a_eyeIndex, width, width * rect.h / rect.w, pose)) return;
+        const auto& e = hs->Eye(a_eyeIndex);
+        math::Vec3 corners[4];
+        float clip[4][4];
+        ui::PanelCorners(pose, corners);
+        panel::EyeClip(corners, PosOf(a_frame.head), MatOf(a_frame.head), e, clip);
+        const float src[4]{ rect.x, rect.y, rect.w, rect.h };
+        blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, src, alpha, false, nullptr, true);
     }
 
     void DrawNudgeBox(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame)

@@ -1,8 +1,23 @@
 #pragma once
 // Prompts.h - the button prompts in the game's menus and HUD, for the VR controllers.
+#include "GlyphLogic.h"
+
+#include <string>
+#include <string_view>
 
 namespace ngvr::prompts
 {
+    // A prompt NGVR draws itself, for a pad button the game takes: what a hint of the game's for it would show.
+    struct PadMark
+    {
+        bool          hidden = false;                   // [Prompts] bTrueHints: no control presses it here
+        glyphs::Glyph glyph = glyphs::Glyph::None;      // the control's glyph, NVVR's (GlyphLogic.h)
+        std::string   word;                             // or, where it has none, a word, such as R MENU
+    };
+    // a_pad as [Prompts] sMarks names a pad button ("A"): the control whose press reaches the game as that button now, by the route the
+    // hints show (bTrueHints), or by [Input]'s map. With [Prompts] bEnabled off, the pad button's own. On the UI thread.
+    PadMark MarkOfPad(std::string_view a_pad);
+
     // [Prompts] bEnabled: each frame, every button hint whose key or pad button a VR control presses shows that control's glyph.
     // Called from Present; the work is a UI task.
     void Update();

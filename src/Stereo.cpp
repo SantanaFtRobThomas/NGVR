@@ -23,6 +23,7 @@
 #include "Sight.h"
 #include "HandHud.h"
 #include "Prompts.h"
+#include "Subtitles.h"
 #include "PauseEntry.h"
 #include "Markers.h"
 #include "QuestMarkers.h"
@@ -3060,6 +3061,9 @@ namespace ngvr
         // [Menu] NGVR's menu over both eyes, after everything else, with the pose its Update had.
         void DrawMenu(ID3D11Texture2D* a_left, ID3D11Texture2D* a_right, const Frame& a_frame)
         {
+            // [Subtitles] bOwn: the line below the eyes, over a conversation's panel too.
+            menu::DrawSubtitles(g_context, a_left, 0, a_frame);
+            menu::DrawSubtitles(g_context, a_right, 1, a_frame);
             if (!menu::IsOpen()) return;
             menu::Draw(g_context, a_left, 0, a_frame);
             menu::Draw(g_context, a_right, 1, a_frame);
@@ -3115,6 +3119,7 @@ namespace ngvr
             if (const auto& ds = GetSettings(); ds.dumpPresented > 0 && g_frames == static_cast<std::uint64_t>(ds.dumpPresented)) g_dumpPending = true;
             auto* hs = GetHeadset();
             if (hs) prompts::Update();
+            if (hs) subtitles::Update();
             if (hs) pauseentry::Update();
             // Set for the next frame, so its image-space pass can dump the render targets ([Debug] bDumpTargets) before its Present.
             const bool dumpNextFrame = [] {

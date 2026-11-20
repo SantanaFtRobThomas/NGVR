@@ -1047,6 +1047,19 @@ namespace ngvr
         bool        promptsNvvrGlyphs = false;   // [Prompts] bNvvrGlyphs: the hints' glyphs as NVVR's images (HintImages.cpp)
         bool        promptsFixAfterAdvance = true;   // [Prompts] bFixAfterAdvance: the hints written again as each menu has advanced, and its picture taken again
         float       promptsNvvrGlyphSize = 1.2f;   // [Prompts] fNvvrGlyphSize: those images' height, times the hint's text size
+
+        // [Subtitles] the game's subtitles in VR (Subtitles.cpp)
+        int         subtitlesDialogue = -1;   // [Subtitles] iDialogue: the game's Dialogue Subtitles set at load, -1 as the game has it
+        int         subtitlesGeneral = -1;    // [Subtitles] iGeneral: the game's General Subtitles set at load, -1 as the game has it
+        bool        subtitlesLog = false;     // [Subtitles] bLog: a conversation's state and the HUD's line, as each changes
+        bool        subtitlesOwn = false;     // [Subtitles] bOwn: NGVR draws the HUD's line itself, on a panel low in front of you, and keeps it off the HUD
+        float       subtitlesMount[6]{ 0.0f, -0.34f, -0.46f, -37.0f, 0.0f, 0.0f };   // [Subtitles] sMount: x,y,z metres, pitch,yaw,roll, in the lagging frame at the eyes
+        float       subtitlesWidth = 0.55f;   // [Subtitles] fWidth: metres across, at the picture's full width
+        bool        subtitlesSpeaker = true;  // [Subtitles] bSpeaker: the speaker's name over the line
+        bool        subtitlesSkipPrompt = true;   // [Subtitles] bSkipPrompt: SKIP and the control's glyph under a line it skips
+        std::string subtitlesSkipLabel = "$SKIP";   // [Subtitles] sSkipLabel: its word; a $ name from the game's translations
+        float       subtitlesBackdrop = 0.45f;   // [Subtitles] fBackdrop: how dark the panel is behind the words, 0..1
+        float       subtitlesLagMin = 2.5f, subtitlesLagMax = 45.0f, subtitlesLagAccel = 20.0f, subtitlesLagSpeed = 45.0f;   // [Subtitles] fLag*: FO4VR's
         bool        pipboyYIsPadY = true;   // [Input] bPipboyYIsPadY: in the Pip-Boy the Quest's Y (the left hand's upper button) is the pad's Y
         std::string worldMenus = "HUDMenu,PowerArmorHUDMenu,CursorMenu,FaderMenu,ButtonBarMenu,ScopeMenu,VignetteMenu,MultiActivateMenu,WorkshopMenu,PromptMenu";
         std::vector<int> windowSizeDepthTargets{};  // depth targets kept at the window's size
