@@ -12,9 +12,10 @@ The cell:
                   each axis (the game's DebugShootingRangeNPC, with its hit tracker script), their walls and barricades, the weapons and
                   armour benches and the four DEBUG_HandmadeGuns lockers by the firing point. The player arrives at the same COC marker,
                   facing north up the range. The sky shows and the weather is the game's pick per load, as in DebugRange: pass `fw 2B52A`
-                  for repeatable pictures. Unlike DebugRange's, the dummies here (and the three melee ones in the yard) are hostile from
-                  the load: in combat with the player but unarmed and still T-posed, with no navmesh to move on. --passive-raiders
-                  builds them as the game has them, neutral until hit.
+                  for repeatable pictures. The dummies here (and the three melee ones in the yard) are as the game has them, neutral
+                  until hit: the plugin the user plays with is built so, as hostile ones are in combat from the load, which keeps the
+                  workbenches from being used (the user, 2026-11-20). --hostile-raiders makes them hostile from the load, for the enemy
+                  bar's tests: in combat with the player but unarmed and still T-posed, with no navmesh to move on.
   The yard        South of the firing point, behind the barricades, two more rows of floor. Three rows, east from x 0, each thing facing
                   south (rot 0, approached from the south):
                     y -700   the workbenches: weapons A, armour, chemistry, cooking stove, power armour station, the robot workbench
@@ -300,7 +301,7 @@ def talk(b, m, talker_base, talker_ref):
     return esp.Group(b'QUST', 0, [esp.Rec('QUST', quest, qsubs), esp.Group(quest, 10, items)])
 
 
-def build(m, hostile=True):
+def build(m, hostile=False):
     b = Builder(m)
     cell, location = b.new(), b.new()
     xs, copied = copy_range(b, m)
@@ -449,8 +450,8 @@ def build(m, hostile=True):
     # actor: aggression 1 alone left the relation neutral (hr0, hr1), PlayerEnemyFaction alone made it enemy but not hostile (hr2).
     # They take NGVRTestRaider instead: the same record, also in PlayerEnemyFaction (the game's own faction that's an enemy of
     # PlayerFaction both ways) and aggressive (AIDT aggression 1; the template's flags 0x1c8b leave AI data to the record), so they're
-    # hostile from the load. Its form id is the last one given out, so every other id in the plugin stays as it was. --passive-raiders
-    # builds the old way.
+    # hostile from the load. Its form id comes before the traps' and the rows after them, so with --hostile-raiders each of those is
+    # one higher than in the plugin built without, the one installed.
     if hostile:
         dummy = m.fid('DebugShootingRangeNPC')
         raider = b.new()
@@ -561,10 +562,13 @@ def main():
     ap.add_argument('--out')
     ap.add_argument('--no-dlc', action='store_true')
     ap.add_argument('--install', metavar='PLUGINS_TXT')
-    ap.add_argument('--passive-raiders', action='store_true', help="the range's dummies as the game has them, not hostile until hit")
+    ap.add_argument('--hostile-raiders', action='store_true', help="the dummies hostile and in combat from the load, for the enemy bar's tests")
+    ap.add_argument('--passive-raiders', action='store_true', help="the default: the dummies as the game has them, not hostile until hit")
     a = ap.parse_args()
     m = Masters(a.data, not a.no_dlc)
-    groups, next_id = build(m, not a.passive_raiders)
+    if a.hostile_raiders and a.passive_raiders:
+        raise SystemExit("--hostile-raiders and --passive-raiders together")
+    groups, next_id = build(m, a.hostile_raiders)
     out = a.out or os.path.join(a.data, NAME)
     write(out, m, groups, next_id)
     print(f"wrote {out} ({os.path.getsize(out)} bytes), masters {', '.join(m.names)}")
