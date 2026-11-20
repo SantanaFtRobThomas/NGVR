@@ -131,6 +131,23 @@ int main()
         u = RouteOf(n);
         CHECK(u[LA].via == Via::Action && u[LA].pad == kX && u[LA].why == Why::ArmorExit);
     }
+    // [Activate] bEitherHand: the off hand's line has the pick, so its lower button is Activate's, as in power armor.
+    {
+        Now n = InPlay();
+        n.offPicks = true;
+        auto u = RouteOf(n);
+        CHECK(u[LA].via == Via::Action && u[LA].pad == kA && u[LA].why == Why::OffPicks && u[LA].nominal == kX);
+        CHECK(u[RA].why == Why::Setting);
+        CHECK(SlotOfPad(u, kA) == LA);   // the prompt on the off hand shows its X, not the right A
+        n.offPicks = false;
+        CHECK(SlotOfPad(RouteOf(n), kA) == RA);
+        u = RouteOf(n);
+        CHECK(u[LA].why == Why::Setting);
+        n.offPicks = true;
+        n.mouse = true;   // not in the mouse mode's menus
+        u = RouteOf(n);
+        CHECK(u[LA].why != Why::OffPicks);
+    }
     // Left-handed: the laser's click follows the hand the trigger is on, not the slot.
     {
         Now n = User();

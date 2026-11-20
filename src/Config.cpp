@@ -1385,6 +1385,7 @@ namespace ngvr
             s.jetpackOnHold = r.getBool("Input", "bJetpackOnHold", s.jetpackOnHold);
             s.stepEachReceiver = r.getBool("Input", "bStepEachReceiver", s.stepEachReceiver);
             s.pickHandSwaps = r.getBool("Activate", "bHandSwaps", s.pickHandSwaps);
+            s.pickEitherHand = r.getBool("Activate", "bEitherHand", s.pickEitherHand);
             s.pickSmoothSeconds = std::clamp(r.getFloat("Activate", "fSmoothSeconds", s.pickSmoothSeconds), 0.0f, 1.0f);
             s.pipboyHandSwaps = r.getBool("Pipboy", "bHandSwaps", s.pipboyHandSwaps);
             s.laserHandSwaps = r.getBool("Laser", "bHandSwaps", s.laserHandSwaps);

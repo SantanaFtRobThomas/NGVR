@@ -1085,6 +1085,7 @@ namespace ngvr
         float       powerArmorOnHandTap = 0;   // [Input] fPowerArmorOnHandTapSeconds: in power armor the on hand's Activate is cut off after this, so only the off hand's hold exits
         bool        jetpackOnHold = false;   // [Input] bJetpackOnHold: a held Jump is let go and pressed again once off the ground, the jetpack's start
         bool        stepEachReceiver = false;   // [Input] bStepEachReceiver: each receiver of the actions steps each control at its own turn
+        bool        pickEitherHand = false;   // [Activate] bEitherHand: either hand's line picks, the one meeting something to activate; its lower button activates it
         float       pickSmoothSeconds = 0;   // [Activate] fSmoothSeconds: the pick's line eased toward the hand's over this, so a hand's shake at an edge doesn't flip it
         bool        pickHandSwaps = true, pipboyHandSwaps = true, laserHandSwaps = true, reloadEjectSwaps = true, reloadLearnGunSwaps = true, handHudSwaps = true;
         // Worked out from those as the settings are read: where each thing is now, 0 left and 1 right.

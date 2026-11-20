@@ -117,6 +117,11 @@ namespace ngvr::hands
 
     // The left hand is near a drawn gun's barrel or holding it, so its grip is for the gun, and doesn't go to the game.
     bool LeftGripOnGun();
+    // [Activate] sHand's hand, or with bEitherHand the one whose line the game's pick met something on last (0 left, 1 right; -1 the
+    // head's). Any thread.
+    int PickHand();
+    // With [Activate] bEitherHand: this frame's pick met something to activate. Any thread.
+    bool PickFound();
 
     // [Hands] bOffHandCarries: the other hand carries the gun, the gun hand being off it (HandLogic.h, Carry). Any thread.
     bool Carried();

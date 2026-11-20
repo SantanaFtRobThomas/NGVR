@@ -940,12 +940,36 @@ namespace ngvr::hands
         using PickFn = void(void*, void*, const RE::NiPoint3*, const RE::NiPoint3*, std::int32_t);
         REL::THook<PickFn>* g_pickHook = nullptr;
 
+        // [Activate] bEitherHand: the hand whose line the game's pick last met something to activate on (0 left, 1 right), -1 none, and
+        // whether this frame's pick met one.
+        std::atomic<int>  g_pickSide{ -1 };
+        std::atomic<bool> g_pickFound{ false };
+        int ConfiguredPickSide(const Settings& a_s) { return a_s.pickHandAt == "right" ? 1 : a_s.pickHandAt == "left" ? 0 : -1; }   // sHand, swapped left-handed with bHandSwaps
+        int CurrentPickSide(const Settings& a_s)
+        {
+            const int configured = ConfiguredPickSide(a_s);
+            if (configured < 0 || !a_s.pickEitherHand) return configured;
+            const int side = g_pickSide.load();
+            return side >= 0 ? side : configured;
+        }
+
+        // What the game's pick met, read as its caller reads it after the pick (2233116 at +0x132): the view caster's getter (2219548,
+        // 0x140994460) copies its 0x24-byte result under its lock, a reference handle first, which LookupRefByHandle (2188681) takes.
+        bool PickMetRef(void* a_caster)
+        {
+            using Get_t = void*(void*, void*);
+            static REL::Relocation<Get_t*> s_get{ REL::ID{ 2219548 } };
+            alignas(16) std::byte out[0x40]{};
+            s_get(a_caster, out);
+            return static_cast<bool>(reinterpret_cast<const RE::BSPointerHandle<RE::TESObjectREFR>*>(out)->get());
+        }
+
         // Where the hand's pick goes from, in the game's world, and along; false when the game's own pick stays ([Hands] sPickHand=head, or no
         // tracked hand). Update calls it before it has set g_active, having already got past everything g_active stands for.
-        bool PickRay(const Frame& a_frame, RE::NiPoint3& a_origin, m::Vec3& a_along, bool a_inUpdate = false)
+        bool PickRay(const Frame& a_frame, RE::NiPoint3& a_origin, m::Vec3& a_along, bool a_inUpdate = false, int a_side = -2)
         {
             const auto& s = GetSettings();
-            const int side = s.pickHandAt == "right" ? 1 : s.pickHandAt == "left" ? 0 : -1;   // [Activate] sHand, swapped left-handed with bHandSwaps
+            const int side = a_side > -2 ? a_side : CurrentPickSide(s);   // [Activate] sHand, or with bEitherHand the hand that last met something
             auto* cam = RE::PlayerCamera::GetSingleton();
             auto* root = cam ? cam->cameraRoot.get() : nullptr;
             const Frame& frame = a_frame;
@@ -972,33 +996,36 @@ namespace ngvr::hands
             return true;
         }
 
-        void HookedPick(void* a_caster, void* a_what, const RE::NiPoint3* a_origin, const RE::NiPoint3* a_direction, std::int32_t a_layer)
+        // The game's pick along a_side's line (-2: CurrentPickSide's); false, and no pick, when there's no line for it.
+        bool PickAlong(void* a_caster, void* a_what, const RE::NiPoint3* a_origin, const RE::NiPoint3* a_direction, std::int32_t a_layer, const Frame& a_frame, int a_side)
         {
             const auto& s = GetSettings();
             RE::NiPoint3 origin;
             m::Vec3 along;
-            if (g_pickLayer.exchange(a_layer) != a_layer) REX::INFO("hands: the game's pick goes with group word {}", a_layer);
-            if (!PickRay(GetLatestFrame(), origin, along)) { (*g_pickHook)(a_caster, a_what, a_origin, a_direction, a_layer); return; }
-            // [Activate] fSmoothSeconds: the line eased toward the hand's, the game's pick threads sharing the one eased line.
+            if (!PickRay(a_frame, origin, along, false, a_side)) return false;
+            // [Activate] fSmoothSeconds: the line eased toward the hand's, the game's pick threads sharing one eased line for each hand.
             if (s.pickSmoothSeconds > 0) {
                 static std::mutex s_mutex;
-                static RE::NiPoint3 s_origin;
-                static m::Vec3 s_along{};
-                static std::chrono::steady_clock::time_point s_at{};
+                static RE::NiPoint3 s_origin[2];
+                static m::Vec3 s_along[2]{};
+                static std::chrono::steady_clock::time_point s_at[2]{};
+                const int k2 = a_side > -2 ? std::clamp(a_side, 0, 1) : std::clamp(CurrentPickSide(s), 0, 1);
                 std::scoped_lock l(s_mutex);
                 const auto now = std::chrono::steady_clock::now();
-                const float dt = std::chrono::duration<float>(now - s_at).count();
-                s_at = now;
-                if (dt > 0.5f || m::Length(s_along) < 0.5f) { s_origin = origin; s_along = along; }
+                const float dt = std::chrono::duration<float>(now - s_at[k2]).count();
+                s_at[k2] = now;
+                auto& so = s_origin[k2];
+                auto& sa = s_along[k2];
+                if (dt > 0.5f || m::Length(sa) < 0.5f) { so = origin; sa = along; }
                 else {
                     const float k = 1.0f - std::exp(-dt / s.pickSmoothSeconds);
-                    s_origin = { s_origin.x + (origin.x - s_origin.x) * k, s_origin.y + (origin.y - s_origin.y) * k, s_origin.z + (origin.z - s_origin.z) * k };
-                    const m::Vec3 mixed = m::Add(s_along, m::Scale(m::Sub(along, s_along), k));
+                    so = { so.x + (origin.x - so.x) * k, so.y + (origin.y - so.y) * k, so.z + (origin.z - so.z) * k };
+                    const m::Vec3 mixed = m::Add(sa, m::Scale(m::Sub(along, sa), k));
                     const float len = m::Length(mixed);
-                    if (len > 1e-4f) s_along = m::Scale(mixed, 1.0f / len);
+                    if (len > 1e-4f) sa = m::Scale(mixed, 1.0f / len);
                 }
-                origin = s_origin;
-                along = s_along;
+                origin = so;
+                along = sa;
             }
             const RE::NiPoint3 direction{ along.x, along.y, along.z };
             if (s.logShots) {
@@ -1006,6 +1033,36 @@ namespace ngvr::hands
                 if (s_logged++ % 600 == 0) REX::INFO("hands: the pick goes from ({:.1f} {:.1f} {:.1f}) along ({:.2f} {:.2f} {:.2f}); the game's from ({:.1f} {:.1f} {:.1f}) along ({:.2f} {:.2f} {:.2f})", origin.x, origin.y, origin.z, along.x, along.y, along.z, a_origin->x, a_origin->y, a_origin->z, a_direction->x, a_direction->y, a_direction->z);
             }
             (*g_pickHook)(a_caster, a_what, &origin, &direction, a_layer);
+            return true;
+        }
+
+        void HookedPick(void* a_caster, void* a_what, const RE::NiPoint3* a_origin, const RE::NiPoint3* a_direction, std::int32_t a_layer)
+        {
+            const auto& s = GetSettings();
+            if (g_pickLayer.exchange(a_layer) != a_layer) REX::INFO("hands: the game's pick goes with group word {}", a_layer);
+            const Frame frame = GetLatestFrame();
+            const int configured = ConfiguredPickSide(s);
+            if (!s.pickEitherHand || configured < 0) {
+                if (!PickAlong(a_caster, a_what, a_origin, a_direction, a_layer, frame, configured)) (*g_pickHook)(a_caster, a_what, a_origin, a_direction, a_layer);
+                return;
+            }
+            // [Activate] bEitherHand: the hand that met something last first, then the other; the first to meet something to activate
+            // has the pick, its prompt and its button (the play test of 2026-11-20, Q1: "It should come up for each hand"). The pick is the
+            // game's own ray, cast at once (0x140994b80's query is on its stack), so each try's result is there to read before the next.
+            const int first = CurrentPickSide(s), second = 1 - first;
+            bool cast = false;
+            for (const int side : { first, second }) {
+                if (!PickAlong(a_caster, a_what, a_origin, a_direction, a_layer, frame, side)) continue;
+                cast = true;
+                if (!PickMetRef(a_caster)) continue;
+                g_pickFound = true;
+                if (g_pickSide.exchange(side) != side && s.logActivate)
+                    REX::INFO("hands: the pick's on the {} hand: it meets something to activate ([Activate] bEitherHand)", side == 1 ? "right" : "left");
+                return;
+            }
+            if (!cast) (*g_pickHook)(a_caster, a_what, a_origin, a_direction, a_layer);
+            g_pickFound = false;
+            if (g_pickSide.exchange(-1) != -1 && s.logActivate) REX::INFO("hands: neither hand's line meets anything to activate ([Activate] bEitherHand)");
         }
 
         // How hard this gun kicks in the hand, from what it would have done to the view. A shot from the player's gun.
@@ -2764,6 +2821,8 @@ namespace ngvr::hands
     }
 
     bool LeftGripOnGun() { return g_leftGripOnGun; }
+    int PickHand() { return CurrentPickSide(GetSettings()); }
+    bool PickFound() { return GetSettings().pickEitherHand && g_pickFound; }
     bool Carried() { return g_carried; }
     bool InRetakeZone() { return g_inRetake; }
     bool GunGripTaken() { return GetSettings().offHandCarries && (g_twoHandsOn || g_carried); }

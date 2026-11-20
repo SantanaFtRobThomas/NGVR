@@ -1282,7 +1282,10 @@ namespace ngvr::handhud
             math::Vec3 framePos = headPos;
             math::Mat3 frameRot = headRot;
             bool there = true;
-            const bool onHand = piece.on == "left" || piece.on == "right";
+            // sOn=pick: the hand whose line the game's pick took ([Activate] bEitherHand), its sMount set for the right hand and mirrored on the left.
+            const bool onPick = piece.on == "pick";
+            const bool onHand = piece.on == "left" || piece.on == "right" || onPick;
+            bool mirrored = s.handHudMirrored;
             float grow = 1.0f;
             if (piece.on == "vats") {
                 // [VATS] bFloatChance: above the target's head, facing you, and larger the further it is, as FO4VR's VATS panel.
@@ -1353,8 +1356,13 @@ namespace ngvr::handhud
                 frameRot.m[1][1] = 1;                           // up
                 frameRot.m[0][2] = -sn; frameRot.m[2][2] = c;   // back
             } else if (onHand) {
-                const int side = piece.on == "right" ? 1 : 0;
-                const auto& hand = a_frame.hand[s.handHudMirrored ? 1 - side : side];   // left-handed with [HandHud] bHandsSwap: the other hand
+                int side = piece.on == "right" ? 1 : 0;
+                if (onPick) {
+                    const int pick = hands::PickHand();
+                    side = pick >= 0 ? pick : std::clamp(s.gunHand, 0, 1);
+                    mirrored = side == 0;
+                }
+                const auto& hand = a_frame.hand[onPick ? side : (s.handHudMirrored ? 1 - side : side)];   // left-handed with [HandHud] bHandsSwap: the other hand
                 there = hand.tracked && hand.pose.valid;
                 framePos = PosOf(hand.pose);
                 frameRot = MatOf(hand.pose);
@@ -1366,7 +1374,7 @@ namespace ngvr::handhud
             const float width = (piece.width > 0 && state.fullW <= 0 ? piece.width : state.stage.w * perUnit) * grow;
             const float height = state.stage.w > 0 ? width * state.stage.h / state.stage.w : 0;
             Mount mount{ piece.mount[0], piece.mount[1], piece.mount[2], piece.mount[3], piece.mount[4], piece.mount[5] };
-            if (onHand && s.handHudMirrored) { mount.x = -mount.x; mount.yaw = -mount.yaw; mount.roll = -mount.roll; }   // as SideLogic.h's MirrorMount
+            if (onHand && mirrored) { mount.x = -mount.x; mount.yaw = -mount.yaw; mount.roll = -mount.roll; }   // as SideLogic.h's MirrorMount
             auto pose = PieceOn(framePos, frameRot, mount, width, height);
             if (state.fullW > 0)
                 pose.centre = math::Add(pose.centre, math::Add(math::Scale(pose.right, state.shiftX * perUnit * grow), math::Scale(pose.up, -state.shiftY * perUnit * grow)));

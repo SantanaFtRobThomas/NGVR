@@ -93,9 +93,10 @@ namespace ngvr::route
         MenuLayout,       // [Input] bMenuLayout: in a menu, the control's own pad button (sMenuRightTrigger and the rest)
         NudgeLeave,       // [Workshop] bNudgeBLeaves: in nudge mode the on hand's B switches it off
         VatsCrit,         // [VATS] bFireCrit: in VATS with bFire and the meter full, either lower button arms a critical
+        OffPicks,         // [Activate] bEitherHand: in play, the off hand's line has the pick, so its lower button is Activate
     };
     inline constexpr std::string_view kWhyNames[]{ "its setting", "bTriggerAccepts", "bPipboyYIsPadY", "the quick menu", "bTwoModes", "bOffHandBack",
-        "bPowerArmorExitOffHand", "the laser's click", "the mouse mode", "bMenuLayout", "bNudgeBLeaves", "bFireCrit" };
+        "bPowerArmorExitOffHand", "the laser's click", "the mouse mode", "bMenuLayout", "bNudgeBLeaves", "bFireCrit", "bEitherHand" };
 
     // What a press does. pad: the pad button a press sets (Input.cpp's bit): for an action, the pad button the game shows for it; for
     // the laser's click, the trigger whose byte Input.cpp then clears. nominal: the one its setting names. nearHead: [Input] fVatsNearHeadMetres, only for a press begun
@@ -134,6 +135,7 @@ namespace ngvr::route
         bool offBack = false;      // [Workshop] bOffHandBack or bTwoModes, in workshop mode
         bool offBackPutsBack = false;   // and something held, so a tap is the pad's B
         bool armorExit = false;    // [Input] bPowerArmorExitOffHand, in power armor, in play
+        bool offPicks = false;     // [Activate] bEitherHand, in play, the off hand's line meeting something to activate
         int  activateSlot = -1;    // the control set to Activate (-1: the pad's A)
         int  laserHand = -1;       // the laser's trigger is a click (panel::ClickHand, else terminal::ClickHand)
         int  nudgeLeaveHand = -1;  // [Workshop] bNudgeBLeaves: in workshop mode with nudge mode on, this hand's B switches it off
@@ -203,7 +205,8 @@ namespace ngvr::route
         }
         // bPowerArmorExitOffHand: the off hand's lower button presses what the control set to Activate does (Input.cpp activateSlot), or
         // the pad's A with none.
-        if (a_n.armorExit && !a_n.mouse)
+        // [Activate] bEitherHand: the same while the off hand's line has the pick.
+        if ((a_n.armorExit || a_n.offPicks) && !a_n.mouse)
             for (int i = 0; i < 12; ++i)
                 if (kKinds[i] == Kind::A && a_n.hand[i] == off) {
                     const int s = a_n.activateSlot;
@@ -211,17 +214,20 @@ namespace ngvr::route
                     x.nominal = u[i].nominal;
                     x.hand = u[i].hand;
                     x.nearHead = false;
-                    x.why = Why::ArmorExit;
+                    x.why = a_n.armorExit ? Why::ArmorExit : Why::OffPicks;
                     u[i] = x;
                 }
         return u;
     }
 
     // The control whose press reaches the game as this pad button now, in play's order of preference: through the pad or as an action,
-    // not one held back by the head (fVatsNearHeadMetres) if another does it. -1 for none.
+    // not one held back by the head (fVatsNearHeadMetres) if another does it. -1 for none. The off hand's lower button while its line
+    // has the pick ([Activate] bEitherHand) comes first, so the prompt on that hand shows its own button.
     inline int SlotOfPad(const Uses& a_u, std::uint32_t a_pad)
     {
         if (a_pad == 0) return -1;
+        for (int i = 0; i < 12; ++i)
+            if (a_u[i].why == Why::OffPicks && (a_u[i].via == Via::Pad || a_u[i].via == Via::Action) && a_u[i].pad == a_pad) return i;
         int gated = -1;
         for (int i = 0; i < 12; ++i) {
             const auto& x = a_u[i];

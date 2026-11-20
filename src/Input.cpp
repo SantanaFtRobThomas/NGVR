@@ -119,6 +119,8 @@ namespace ngvr
             n.vatsCritHands = s.vatsCritHands;
             // [Input] bPowerArmorExitOffHand: in power armor, in play, the off hand's lower face button is Activate, whose hold gets you out.
             n.armorExit = s.powerArmorExitOffHand && actions::InPlay() && RE::PowerArmor::PlayerInPowerArmor();
+            // [Activate] bEitherHand: in play, the off hand's line has the pick and meets something: its lower button is Activate.
+            n.offPicks = actions::InPlay() && hands::PickFound() && hands::PickHand() == 1 - s.gunHand;
             // On the panel, or on a terminal's monitor ([Terminal] bLaserOnMonitor), the laser's trigger is a click, not the pad's.
             n.laserHand = n.mouse ? s.laserHandAt : panel::ClickHand() >= 0 ? panel::ClickHand() : terminal::ClickHand();
             // [Input] bMenuLayout: each control's own button in a menu, by its place, where a menu's context on the stack has it.
@@ -319,9 +321,11 @@ namespace ngvr
             // A press keeps the part it went down with until it's let go: the armor's flag clears as the way out begins, with the hold
             // still on, and letting go of Activate there and pressing the button's own control instead got the player back in (pex1).
             const bool armorExit = routeNow.armorExit;
+            // [Activate] bEitherHand: the same, decided as it goes down, while the off hand's line has the pick.
+            const bool offPicks = routeNow.offPicks;
             static bool s_offADown = false, s_offAsActivate = false;
             const bool offADown = (a_f.hand[off].buttons & kA) != 0;
-            if (offADown && !s_offADown) s_offAsActivate = armorExit;
+            if (offADown && !s_offADown) s_offAsActivate = armorExit || offPicks;
             if (!offADown) s_offAsActivate = false;
             s_offADown = offADown;
             const bool offActivates = s_offAsActivate;
@@ -332,7 +336,8 @@ namespace ngvr
             }
             if (static bool s_said = false; offActivates != s_said) {
                 s_said = offActivates;
-                REX::INFO("input: the off hand's lower button {}", offActivates ? std::format("down in power armor: Activate, through {}", activateSlot >= 0 ? std::format("control {}", activateSlot) : std::string("the pad's A")) : "let go");
+                REX::INFO("input: the off hand's lower button {}", offActivates ? std::format("down {}: Activate, through {}", armorExit ? "in power armor" : "with its line on something ([Activate] bEitherHand)",
+                    activateSlot >= 0 ? std::format("control {}", activateSlot) : std::string("the pad's A")) : "let go");
             }
             static bool s_triggerWas = false, s_triggerTaps = false;
             static auto s_tapUntil = std::chrono::steady_clock::time_point{};
@@ -351,6 +356,7 @@ namespace ngvr
             }
             // The route the presses go by: as RouteNow has it, with a press kept to the part it went down with.
             routeNow.armorExit = offActivates;
+            routeNow.offPicks = false;   // bEitherHand's press is offActivates too, kept to the part it went down with
             routeNow.offBack = offBKept;
             const route::Uses routed = route::RouteOf(routeNow);
             if (s.logInputEvents) LogRoute(routed, routeNow.context);
