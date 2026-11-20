@@ -1066,6 +1066,7 @@ namespace ngvr
         int         subtitlesDialogue = -1;   // [Subtitles] iDialogue: the game's Dialogue Subtitles set at load, -1 as the game has it
         int         subtitlesGeneral = -1;    // [Subtitles] iGeneral: the game's General Subtitles set at load, -1 as the game has it
         bool        promptsTutorialGlyphs = true;   // [Prompts] bTutorialGlyphs: the HUD tutorial's glyphs as the controls press them
+        bool        promptsFallUiHideBox = true;    // [Prompts] bFallUiHideBox: a hidden FallUI button's brackets and background hidden with it
         bool        promptsFallUiKeys = true;       // [Prompts] bFallUiKeys: FallUI's BetterButton keys fixed as the hints are
         bool        subtitlesLog = false;     // [Subtitles] bLog: a conversation's state and the HUD's line, as each changes
         bool        subtitlesOwn = false;     // [Subtitles] bOwn: NGVR draws the HUD's line itself, on a panel low in front of you, and keeps it off the HUD

@@ -231,6 +231,22 @@ namespace ngvr::prompts
             return GetSettings().promptsFallUiKeys && a_obj.GetMember(kBetterKeys[0], &key) && key.IsDisplayObject();
         }
 
+        // [Prompts] bFallUiHideBox: the BetterButton round a FallUI button's contents (the hint the walk finds), whose brackets and
+        // background stay drawn while only the contents are hidden (fui3: empty "[ ]" in the bar). FallUI's redraw shows it again as its
+        // own hint data says (BetterButtonBar.redraw: visible = ButtonVisible), so it's hidden again on each pass while the hint is.
+        void BetterBox(GV& a_hint, bool a_show, const Settings& a_s)
+        {
+            if (!a_s.promptsFallUiHideBox) return;
+            GV box, data, wanted, visible;
+            if (!a_hint.GetMember("parent", &box) || !box.IsDisplayObject()) return;
+            bool show = a_show;
+            if (a_show && box.GetMember("bsHint", &data) && data.IsObject() && data.GetMember("ButtonVisible", &wanted) && wanted.IsBoolean())
+                show = wanted.GetBoolean();
+            if (box.GetMember("visible", &visible) && visible.IsBoolean() && visible.GetBoolean() == show) return;
+            box.SetMember("visible", GV(show));
+            ++g_writes;
+        }
+
         bool IsHint(GV& a_obj)
         {
             GV holder;
@@ -346,6 +362,7 @@ namespace ngvr::prompts
             if (mark.hide) {
                 if (ours) mine->second.route = g_routeSerial;   // left as it is while hidden, till the route changes again
                 if (!primary) return;
+                if (better) BetterBox(a_hint, false, a_s);
                 GV visible;
                 if (a_hint.GetMember("visible", &visible) && visible.IsBoolean() && visible.GetBoolean()) {
                     a_hint.SetMember("visible", GV(false));
@@ -356,6 +373,7 @@ namespace ngvr::prompts
                 return;
             }
             if (primary && a_menu.hidden.erase(a_key)) {
+                if (better) BetterBox(a_hint, true, a_s);
                 GV wanted;   // BSButtonHint's own: whether the game shows it
                 a_hint.SetMember("visible", GV(!(a_hint.GetMember("ButtonVisible", &wanted) && wanted.IsBoolean()) || wanted.GetBoolean()));
                 ++g_writes;
