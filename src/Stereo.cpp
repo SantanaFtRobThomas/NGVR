@@ -55,6 +55,7 @@
 #include "RenderTargets.h"
 #include "Where.h"
 #include "Workshop.h"
+#include "SlowWork.h"
 
 #include <d3d11.h>
 #include <dxgi.h>
@@ -2456,9 +2457,9 @@ namespace ngvr
             }
             if (g_stereoFrame) {
                 PlaceCameraFromNewestPose();
-                hands::Update(g_renderFrame);
+                slowwork::Run("hands::Update", [] { hands::Update(g_renderFrame); });
             }
-            body::Update();
+            slowwork::Run("body::Update", [] { body::Update(); });
             if (g_stereoFrame) lamp::Update();   // [Pipboy] bLightFollowsHead
             if (g_stereoFrame) handhud::Update();
             handhud::SetMovieValues();

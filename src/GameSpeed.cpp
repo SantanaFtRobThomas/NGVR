@@ -225,6 +225,8 @@ namespace ngvr
         ++w.frames;
         ++w.counts[std::clamp(count, 0, 3)];
         if (count > 0) {
+            if (const float limit = GetSettings().logSlowWorkMs; limit > 0 && step * 1000.0f > limit * 3)
+                REX::INFO("slow work: the game's step {:.1f} ms ([Debug] fLogSlowWorkMs)", step * 1000.0f);
             ++w.stepped;
             w.least = std::min(w.least, step);
             w.most = std::max(w.most, step);

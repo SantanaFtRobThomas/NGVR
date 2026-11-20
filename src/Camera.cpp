@@ -21,6 +21,7 @@
 #include "Panel.h"
 #include "MenuRef.h"
 #include "Holsters.h"
+#include "SlowWork.h"
 
 namespace ngvr
 {
@@ -386,6 +387,18 @@ namespace ngvr
             // The game's own look direction this frame gives the heading the headset's forward is laid onto.
             const math::Mat3 gameRot = ToMat(root->world.rotate);
             float gameHeading = keptFromVats ? g_updateHeading : math::HeadingOf(math::Mul(gameRot, math::AxisVec(axes.forward)));
+            // [Debug] bLogCamera: how far the game's root is turned off the player's own heading, as it changes, with the weapon's
+            // state: a draw's or a reload's animation turning the first-person camera shows here (play-test item 6, 2026-11-20).
+            if (s.logCamera) {
+                if (auto* const player = RE::PlayerCharacter::GetSingleton(); player && a_cam->currentState && a_cam->currentState->id.get() == RE::CameraState::kFirstPerson) {
+                    static float s_off = 0;
+                    const float off = math::Deg(math::WrapPi(gameHeading - player->data.angle.z));
+                    if (std::fabs(off - s_off) > 0.05f) {
+                        REX::INFO("camera: the game's root heading {:.2f} degrees off the player's, weapon state {}", off, static_cast<int>(player->weaponState));
+                        s_off = off;
+                    }
+                }
+            }
             // [Camera] bUnwrittenRootKeepsHeading: on an update where the game hasn't turned the root itself, its turn is still the one NGVR
             // wrote, with the head's turn off the anchor in it. While the heading doesn't follow the head (a menu's open) the anchor stays,
             // so reading that back as the game's adds the head's turn again each such update: as a locker's menu opened with the head
@@ -551,23 +564,24 @@ namespace ngvr
 
         void AfterUpdate(RE::PlayerCamera* a_cam)
         {
-            physics::Update();
+            slowwork::Timed whole("the camera update's work, all of it");
+            slowwork::Run("physics::Update", [] { physics::Update(); });
             // [Camera] bTreeEditsBetweenRenders: Throw and Reload change the first-person tree, so not while the world's drawn; Grab with
             // them, as Throw decides first whether a grip is a grab.
             if (treeguard::BeginEdit(GetSettings().treeEditsBetweenRenders)) {
-                throwing::Update();   // before Grab's: a grip behind the back, or on a throwable, isn't a grab
-                grab::Update();     // reads last frame's reload::OwnsOffHand, which is fine: the reload wants the grip from where the hand is, before any press
-                reload::Update();
+                slowwork::Run("throwing::Update", [] { throwing::Update(); });   // before Grab's: a grip behind the back, or on a throwable, isn't a grab
+                slowwork::Run("grab::Update", [] { grab::Update(); });     // reads last frame's reload::OwnsOffHand, which is fine: the reload wants the grip from where the hand is, before any press
+                slowwork::Run("reload::Update", [] { reload::Update(); });
             }
             treeguard::EndEdit();
-            melee::Update();
-            block::Update();
-            softbody::Update();
-            workshop::Update();
-            questmarkers::Update();
-            stealth::Update();
-            vats::Update();
-            holsters::Update();
+            slowwork::Run("melee::Update", [] { melee::Update(); });
+            slowwork::Run("block::Update", [] { block::Update(); });
+            slowwork::Run("softbody::Update", [] { softbody::Update(); });
+            slowwork::Run("workshop::Update", [] { workshop::Update(); });
+            slowwork::Run("questmarkers::Update", [] { questmarkers::Update(); });
+            slowwork::Run("stealth::Update", [] { stealth::Update(); });
+            slowwork::Run("vats::Update", [] { vats::Update(); });
+            slowwork::Run("holsters::Update", [] { holsters::Update(); });
             ++g_frames;
             if (g_frames == 1 || g_frames % 1200 == 0)
                 REX::INFO("camera: update {} (via vtable {}, call site A {}, call site B {})", g_frames, g_viaVft, g_viaA, g_viaB);
@@ -600,7 +614,7 @@ namespace ngvr
             }
             const bool logFrame = GetSettings().logCamera && (g_frames == 1 || g_frames == 120 || g_frames % 1200 == 0);
             if (logFrame) { REX::INFO("camera: frame {} before", g_frames); LogCameraTree(a_cam); }
-            ApplyHeadset(a_cam);
+            slowwork::Run("ApplyHeadset", [a_cam] { ApplyHeadset(a_cam); });
             if (logFrame) { REX::INFO("camera: frame {} after", g_frames); LogCameraTree(a_cam); }
             if (auto* root = a_cam->cameraRoot.get()) {
                 if (auto* p = RE::PlayerCharacter::GetSingleton()) {

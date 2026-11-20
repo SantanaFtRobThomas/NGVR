@@ -65,6 +65,7 @@ namespace ngvr::config
         "Debug.bTraceUiBinds",
         "Debug.bLogHeadLag",
         "Debug.fLogHeadLagAfterSeconds",
+        "Debug.fLogSlowWorkMs",
         "Debug.iTraceAfterPause",
         "Debug.bDumpFirstPersonTree",
         "Debug.bDumpLights",
