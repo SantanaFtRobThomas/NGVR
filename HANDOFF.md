@@ -6201,6 +6201,14 @@ The user's answers saved in `shots/work/playtest-open-2026-11-19b.md` and its Ne
   the second rifle at 21 s; exr5 (on, the laser's cursor held but its hover into the movies not) took the second row too; exr6
   (on, both held while the keyboard is up, `Panel.cpp` `others`) kept the edit and the first row through the sweep, and Done
   renamed it (the list re-sorted it). With the keyboard off, the exit still happens as before.
+  The laser left on another row as the keyboard goes doesn't take the name: the bench's AdvanceMovie ends the edit before its
+  movie hears the mouse again. exr8 (the laser on row 2 at the press, row 1 at Done), exr9 (row 1 at the press, row 2 from 17 s)
+  and exr10 (the laser moving between the rows from 21 s through Done at 23 s): the rifle being edited took the name each time,
+  then the row under the laser was selected. The way out if the keyboard stays up: `[Input] fKeyboardGripsClose` (1.5 s; 0 =
+  never), both grips held that long take it down and give the close (4f30891, 5b34725). On the fake keyboard with no answer and
+  both grips held from 18 to 20.5 s: exr13 (1.5) the name box up in the 19 s still and gone by 21 s with the old name; exr12 (0)
+  still up at 27 s. SteamVR's KeyboardClosed is taken whatever overlay handle it carries. bSplashAnyButton's Shift goes up even
+  when the laser's update returns early (a687674).
 - **The test card while paused** (New Issues, F10 13:08, "a grid texture locked to the headset"; the user: "It's the test
   card"): the loading screen's grid with registration marks (`Textures/Interface/Objects/LoadScreen/Overlay01_d.DDS`, in its
   alpha; on `Interface/Objects/LoadScreen/LoadScreenTranslucent.nif`). One object (0x143273960, built at 0x14099a250) holds that
@@ -6212,14 +6220,40 @@ The user's answers saved in `shots/work/playtest-open-2026-11-19b.md` and its Ne
   `shots/work/s1112/pause.sh`): tcd0 (0) brightened the whole view outside the panel and drew the grid and a registration mark,
   a mean change of 4.9 levels on the road below the panel; tcd1 (1) logged the skipped call and changed 0.55 there (moving grass).
 - **The ashes off the molotov** (New Issues, F10 13:13): not found. The F10s are 0.3 to 3 s after a molotov burst 3.6 m ahead;
-  the fire's glow moves to the view's right edge as the head turns left, as a fire on the ground does. The user is asked for two
-  F10s a second apart while turning.
+  the fire's glow moves to the view's right edge as the head turns left, as a fire on the ground does. Checked again at full
+  resolution: no bright orange pixel is at the same place in the 13:13:05 and 13:13:07 left eyes (heading -1.2 and -62.9
+  degrees), and the smoke moves with the barrier. The user is asked for two F10s a second apart while turning. The two `-crash`
+  folders of that session (13:00:37, 13:11:38) hold only the crash logger's start-up log: no crash.
 - **The main menu's "Press any button"** (New Issues, "doesn't do anything until I press a keyboard"): MainMenu's OnButtonEvent
   (0x141070d80), before a player is engaged (BSSteamSystemUtility +0x110) and with the splash up (MainMenu +0x29b), takes any
   button event's release, from any device. With bPadAndLaser the laser's clicks go into the movies, not the game's input, so
   nothing reached it (inferred; the play logs since 16 November show no splash). `[Input] bSplashAnyButton` (on): while the
   splash waits, a press of any control is Shift held (`Panel.cpp` SplashKey); MainMenu.swf's onKeyUp takes only Enter. Not tested
   in the harness, which never presses at the main menu.
+- **NVVR's glyphs in the game's hints** (New Issues, "Bring across the glyphs you made for NVVR"; `[Prompts] bNvvrGlyphs`, off in
+  the repo, on in the user's INI; `fNvvrGlyphSize` 1.2; `HintImages.cpp`). A hint's icon is a text field, and Scaleform's `<img>`
+  draws in it: an `img://` address is looked up in the game's own image loader (BSScaleformImageLoader, BSScaleformManager +0x28),
+  where menus hand their pictures by name. The perk chart does it for "GridTop" (0x140a77f84: a DDS loaded into an NiTexture, the
+  NiTexture renamed, then BSScaleformExternalTexture's setter 0x141b1de60). The loader's add (0x141c9b9c0) takes the external
+  texture, names the image by its NiTexture's name (+0x10, through 0x141b1df90, CRC'd into its map) and hands the renderer
+  texture's (+0x38) shader view and size to Scaleform. NGVR paints each of GlyphLogic.h's ten glyphs into its own 64-pixel
+  texture with mips (premultiplied white, `PaintMips`), wraps it in a BSGraphics::Texture and a plain NiTexture-shaped block, and
+  adds them once on the UI thread, as `img://NGVR_Glyph_A` and the rest; they're never given back, so the count never reaches 0 and
+  the block's vtable (NiTexture's) is never called. The hints then get `<img src=... width height>`, square, the hint's text size
+  times fNvvrGlyphSize; the image takes the hint's colour and its dimming, as text does. Which glyph: the mark the hint would
+  have had (sController, sMarks, bTrueHints and the left-handed swaps as before), its pad glyph as the image (`ImageOfGlyph`: A
+  B X Y, the triggers, the stick clicks as the sticks), the grips' words as the grips; a glyph the game already drew right is
+  drawn as the image too. Menu, view, the bumpers a grip doesn't press, the d-pad, the Pip-Boy's trigger pills, words from sMarks
+  and keys nothing sends stay as they were. The crit label and the power armor tutorial's glyph runs take the images too
+  (unit-tested, not run in the harness). Proof:
+  img1/img0 (`[Debug] sGlyphTest` now writes html starting with `<` as it is): `<img src='img://GridTop'>` drew the perk chart's
+  picture in its three hints, tinted, the disabled one dimmed; read back as `IMG SRC=... ALIGN="baseline"`, its text " ". nvg1
+  (on): "10 of 10 glyphs handed to the game's image loader", the perk chart's bar a B disc, the left grip's slab and the right
+  grip's, 14 icon writes in the run and none repeated after; nvg0 (off): the font's B ring, "L GRIP)" and "R GRIP)", NEXT RANK
+  pushed off the bar's end. nvh1/nvh0 (batch-846): the HUD's activate prompt on the hand, NVVR's A disc / the font's A ring.
+  cnv1/cnv0: FallUI's container bar is the same either way; its BetterButtons aren't hints the walk finds (open, as before).
+  Commits b6eae61, cbc47d6. NVVR's own atlas (`nvvr-hands/src/ButtonIconLogic.h`) also has stick directions;
+  neither has a menu button or a stick click of its own.
 
 ### Answers to the play test of 19 November (2026-11-19 evening)
 
