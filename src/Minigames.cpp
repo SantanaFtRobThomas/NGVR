@@ -46,6 +46,7 @@ namespace ngvr::minigames
                 }
             }
             (*g_advance)(a_menu, a_delta, a_time);
+            lockpick::AfterAdvance(a_menu);   // [Lockpick] bWorld
         }
 
         // ---- Hacking ----
@@ -130,7 +131,7 @@ namespace ngvr::minigames
     void Install()
     {
         const auto& s = GetSettings();
-        const bool lockFrames = s.lockpickSkip || s.lockpickVR || s.lockpickLog;   // the menu's frames: the skip, and Lockpick.cpp's
+        const bool lockFrames = s.lockpickSkip || s.lockpickVR || s.lockpickLog || s.lockpickWorld;   // the menu's frames: the skip, and Lockpick.cpp's
         if (!lockFrames && !s.terminalSkipHacking) return;
         if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) {
             REX::WARN("minigames: only known for 1.11.240: [Lockpick] bSkip, bVR and [Terminal] bSkipHacking do nothing");

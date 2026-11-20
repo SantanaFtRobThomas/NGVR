@@ -1375,6 +1375,20 @@ namespace ngvr
             s.lockpickTurnDeadzone = std::clamp(r.getFloat("Lockpick", "fTurnDeadzone", s.lockpickTurnDeadzone), 0.0f, 0.9f);
             s.lockpickLog = r.getBool("Lockpick", "bLog", s.lockpickLog);
             s.lockpickReleaseTurn = r.getBool("Lockpick", "bReleaseTurn", s.lockpickReleaseTurn);
+            s.lockpickWorld = r.getBool("Lockpick", "bWorld", s.lockpickWorld);
+            s.lockpickWorldAhead = std::clamp(r.getFloat("Lockpick", "fWorldAhead", s.lockpickWorldAhead), 0.0f, 500.0f);
+            s.lockpickWorldDown = std::clamp(r.getFloat("Lockpick", "fWorldDown", s.lockpickWorldDown), -200.0f, 200.0f);
+            s.lockpickWorldScale = std::clamp(r.getFloat("Lockpick", "fWorldScale", s.lockpickWorldScale), 0.01f, 20.0f);
+            {
+                const std::string turn = r.getString("Lockpick", "sWorldTurn", "0,0,0");
+                std::string_view rest = turn;
+                for (int i = 0; i < 3 && !rest.empty(); ++i) {
+                    const auto c = rest.find(',');
+                    float v = 0;
+                    if (config::parseFloat(config::trim(rest.substr(0, c)), v)) s.lockpickWorldTurn[i] = v;
+                    rest.remove_prefix(c == std::string_view::npos ? rest.size() : c + 1);
+                }
+            }
             s.terminalKeepPlaceMostUnits = std::max(r.getFloat("Terminal", "fKeepPlaceMostUnits", s.terminalKeepPlaceMostUnits), 0.0f);
             s.terminalTintScreen = r.getBool("Terminal", "bTintScreen", s.terminalTintScreen);
             s.terminalScreenBrightness = std::clamp(r.getFloat("Terminal", "fScreenBrightness", s.terminalScreenBrightness), 0.05f, 1.0f);

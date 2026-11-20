@@ -1,4 +1,5 @@
 #include "Terminal.h"
+#include "Lockpick.h"
 #include "Forever.h"
 #include "MenuRef.h"
 #include "Blit.h"
@@ -470,8 +471,11 @@ namespace ngvr::terminal
 
     std::string WorldMenus(const std::string& a_list)
     {
-        if (!g_on) return a_list;
-        return a_list.empty() ? std::string("TerminalMenu") : a_list + ",TerminalMenu";
+        std::string out = a_list;
+        const auto add = [&](const char* a_name) { out += out.empty() ? a_name : std::string(",") + a_name; };
+        if (g_on) add("TerminalMenu");
+        if (lockpick::WorldShown()) add("LockpickingMenu");   // [Lockpick] bWorld: its lock's in the world, nothing on the panel
+        return out;
     }
 
     void Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame)

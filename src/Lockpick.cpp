@@ -1,5 +1,7 @@
 #include "Lockpick.h"
+#include "BoneTree.h"
 #include "Camera.h"
+#include "Forever.h"
 #include "Config.h"
 #include "Debug.h"
 #include "Headset.h"
@@ -38,6 +40,95 @@ namespace ngvr::lockpick
         bool  g_turned = false;   // NGVR turned the lock on an earlier frame and hasn't let it go since
 
         REL::THookVFT<void(void*, const RE::ThumbstickEvent*)>* g_thumbstick = nullptr;
+
+        // [Lockpick] bWorld: the copies, the game's nodes they follow, and where the menu's scene stands in the world. The game's thread.
+        constexpr std::ptrdiff_t kLockModel = 0x168, kPickModel = 0x170, kModelNode = 0x20;
+        struct WorldPiece
+        {
+            RE::NiPointer<RE::NiAVObject> copy;
+            RE::NiAVObject*               from = nullptr;   // the game's, not held: read only while its menu's frame runs
+        };
+        WorldPiece                g_worldLock, g_worldPick;
+        RE::NiPointer<RE::NiNode> g_worldParent;
+        hands::Xform              g_scene;            // the menu's scene in the world
+        bool                      g_scenePlaced = false;
+        std::atomic<bool>         g_worldShown{ false };
+
+        RE::NiAVObject* MenuModel(RE::IMenu* a_menu, std::ptrdiff_t a_at)
+        {
+            auto* const entry = *reinterpret_cast<std::byte**>(reinterpret_cast<std::byte*>(a_menu) + a_at);
+            return entry ? *reinterpret_cast<RE::NiAVObject**>(entry + kModelNode) : nullptr;
+        }
+
+        // The game's tree's transforms and hidden flags onto the copy's, node for node (the copy is its clone, the same shape).
+        void Match(const RE::NiAVObject* a_from, RE::NiAVObject* a_to)
+        {
+            if (!a_from || !a_to) return;
+            a_to->local = a_from->local;
+            if (a_to->GetAppCulled() != a_from->GetAppCulled()) a_to->SetAppCulled(a_from->GetAppCulled());
+            const auto* const f = const_cast<RE::NiAVObject*>(a_from)->IsNode();
+            auto* const t = a_to->IsNode();
+            if (!f || !t) return;
+            const auto n = std::min(f->children.size(), t->children.size());
+            for (decltype(f->children.size()) i = 0; i < n; ++i) Match(f->children[i].get(), t->children[i].get());
+        }
+
+        void DropWorld(const char* a_why)
+        {
+            for (auto* piece : { &g_worldLock, &g_worldPick }) {
+                if (piece->copy && g_worldParent) g_worldParent->DetachChild(piece->copy.get());
+                piece->copy.reset();
+                piece->from = nullptr;
+            }
+            g_worldParent.reset();
+            g_scenePlaced = false;
+            if (g_worldShown.exchange(false)) REX::INFO("lockpick: the lock in the world taken away: {} ([Lockpick] bWorld)", a_why);
+        }
+
+        // The menu's scene placed so the lock, where it is now, stands fWorldAhead ahead of the eyes and fWorldDown below them, along
+        // where they face (level), its +y away from them and +z up, as the menu's camera has it (fLockPositionY is its depth).
+        void PlaceScene(const RE::NiAVObject* a_lock)
+        {
+            const auto& s = GetSettings();
+            auto* const cam = RE::PlayerCamera::GetSingleton();
+            auto* const root = cam ? cam->cameraRoot.get() : nullptr;
+            if (!root || !a_lock) return;
+            const float h = ngvr::PlayHeading();
+            const math::Vec3 forward{ std::sin(h), std::cos(h), 0 }, right{ std::cos(h), -std::sin(h), 0 }, up{ 0, 0, 1 };
+            const math::Vec3 eyes{ root->world.translate.x, root->world.translate.y, root->world.translate.z };
+            const math::Vec3 at = math::Add(eyes, math::Add(math::Scale(forward, s.lockpickWorldAhead), math::Scale(up, -s.lockpickWorldDown)));
+            g_scene.r = math::Mul(math::FromColumns(right, forward, up), hands::FromEulerDegrees(s.lockpickWorldTurn[0], s.lockpickWorldTurn[1], s.lockpickWorldTurn[2]));
+            g_scene.s = s.lockpickWorldScale;
+            const math::Vec3 lock{ a_lock->local.translate.x, a_lock->local.translate.y, a_lock->local.translate.z };
+            g_scene.t = math::Sub(at, math::Mul(g_scene.r, math::Scale(lock, g_scene.s)));
+            g_scenePlaced = true;
+            REX::INFO("lockpick: the lock in the world at ({:.1f} {:.1f} {:.1f}), {:.0f} units ahead of the eyes at ({:.1f} {:.1f} {:.1f}) heading {:.1f}, "
+                      "{:.0f} down, scale {:.2f}; in the menu's scene it's at ({:.1f} {:.1f} {:.1f}) ([Lockpick] bWorld)",
+                at.x, at.y, at.z, s.lockpickWorldAhead, eyes.x, eyes.y, eyes.z, math::Deg(h), s.lockpickWorldDown, g_scene.s, lock.x, lock.y, lock.z);
+        }
+
+        void ShowPiece(WorldPiece& a_piece, RE::NiAVObject* a_from, const char* a_what)
+        {
+            if (!a_from) return;
+            if (a_piece.from != a_from || !a_piece.copy) {
+                if (a_piece.copy && g_worldParent) g_worldParent->DetachChild(a_piece.copy.get());
+                auto* const copy = static_cast<RE::NiAVObject*>(a_from->Clone());
+                a_piece.copy = RE::NiPointer<RE::NiAVObject>(copy);
+                a_piece.from = a_from;
+                if (!copy) { REX::WARN("lockpick: the {} wouldn't copy ([Lockpick] bWorld)", a_what); return; }
+                g_worldParent->AttachChild(copy, true);
+                REX::INFO("lockpick: the {} '{}' copied into the world: in the menu's scene at ({:.1f} {:.1f} {:.1f}) scale {:.2f}, its bound {:.1f} units across ([Lockpick] bWorld)",
+                    a_what, a_from->name.c_str(), a_from->local.translate.x, a_from->local.translate.y, a_from->local.translate.z, a_from->local.scale,
+                    a_from->worldBound.fRadius * 2);
+            }
+            Match(a_from, a_piece.copy.get());
+            // Its place in the world: the menu's scene placed, then where the game has it in that scene.
+            const hands::Xform parentWorld = hands::ToXform(g_worldParent->world);
+            const hands::Xform world = hands::Compose(g_scene, hands::ToXform(a_from->local));
+            hands::FromXform(hands::Compose(hands::Inverse(parentWorld), world), a_piece.copy->local);
+            RE::NiUpdateData data;
+            a_piece.copy->UpdateDownwardPass(data, 0);
+        }
         REL::THook<void(std::uint32_t, float)>* g_lockRumbleHook = nullptr;
         REL::THook<void(std::uint32_t, float)>* g_strainRumbleHook = nullptr;
 
@@ -192,4 +283,53 @@ namespace ngvr::lockpick
             }
         }
     }
+
+    void AfterAdvance(RE::IMenu* a_menu)
+    {
+        const auto& s = GetSettings();
+        if (!s.lockpickWorld || !a_menu) return;
+        auto* const lock = MenuModel(a_menu, kLockModel);
+        auto* const pick = MenuModel(a_menu, kPickModel);
+        if (!lock) return;   // its 3D not set up yet
+        if (!g_worldParent) {
+            auto* const state = RE::BSShaderManager::State::GetSingleton();
+            auto* const scene = state ? reinterpret_cast<RE::NiNode*>(state->GetShadowSceneNode(0)) : nullptr;
+            if (!scene) { REX::WARN("lockpick: no shadow scene node to put the lock in ([Lockpick] bWorld)"); return; }
+            g_worldParent = RE::NiPointer<RE::NiNode>(scene);
+        }
+        if (!g_scenePlaced) {
+            // The flat game stops drawing the world behind this menu (its freeze-frame flags: lkw1's world renders stayed at 2210 the
+            // whole time it was up), so a lock in the world would never be drawn. The flags off, and the UI's counts of menus with them
+            // taken back by one, as its close would: the close then finds them off and takes nothing.
+            auto* const ui = RE::UI::GetSingleton();
+            const auto before = a_menu->menuFlags.underlying();
+            std::uint32_t bg = 0, pause = 0;
+            if (ui) {
+                if (a_menu->menuFlags.all(RE::UI_MENU_FLAGS::kFreezeFrameBackground) && ui->freezeFrameMenuBG > 0) {
+                    a_menu->menuFlags.reset(RE::UI_MENU_FLAGS::kFreezeFrameBackground);
+                    --ui->freezeFrameMenuBG;
+                }
+                if (a_menu->menuFlags.all(RE::UI_MENU_FLAGS::kFreezeFramePause) && ui->freezeFramePause > 0) {
+                    a_menu->menuFlags.reset(RE::UI_MENU_FLAGS::kFreezeFramePause);
+                    --ui->freezeFramePause;
+                }
+                bg = ui->freezeFrameMenuBG;
+                pause = ui->freezeFramePause;
+            }
+            REX::INFO("lockpick: the menu's flags {:#x} now {:#x}: the world drawn behind it (the UI's freeze counts now {} and {}) ([Lockpick] bWorld)",
+                static_cast<std::uint32_t>(before), static_cast<std::uint32_t>(a_menu->menuFlags.underlying()), bg, pause);
+            PlaceScene(lock);
+        }
+        if (!g_scenePlaced) return;
+        ShowPiece(g_worldLock, lock, "lock");
+        ShowPiece(g_worldPick, pick, "pick");
+        g_worldShown = true;
+    }
+
+    void WorldTick()
+    {
+        if (g_worldShown && NowMs() - g_lastAdvance.load() > 250) DropWorld("its menu's gone");
+    }
+
+    bool WorldShown() { return g_worldShown.load(); }
 }

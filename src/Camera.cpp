@@ -22,6 +22,7 @@
 #include "MenuRef.h"
 #include "Holsters.h"
 #include "SlowWork.h"
+#include "Lockpick.h"
 
 namespace ngvr
 {
@@ -355,6 +356,7 @@ namespace ngvr
                 KeepPlaceAtTerminal(player);
                 LooksPlace(a_cam, player);
             }
+            lockpick::WorldTick();   // [Lockpick] bWorld: its copies taken away once the menu's gone
             {   // [Camera] sFirstPersonStates: in those states the view's held over the player (PlaceCamera), so the player's own body isn't
                 // drawn, as in first person: the game shows it outside first person, a body seen from 230 units at a death (run dth2).
                 static bool s_hidden = false;

@@ -1033,6 +1033,9 @@ namespace ngvr
         bool        lockpickGripLeaves = true;   // [Lockpick] bGripLeaves: with bVR, a grip squeezed and let go leaves the lock
         float       lockpickHapticStrength = 1;  // [Lockpick] fHapticStrength: with bVR, the game's rumble in the hands, times this; 0 none
         float       lockpickTurnDeadzone = 0.1f; // [Lockpick] fTurnDeadzone: with bVR, the lock's trigger or stick turns it past this
+        bool        lockpickWorld = false;       // [Lockpick] bWorld: the game's lock and pick in the world ahead, as FO4VR's, not on the panel
+        float       lockpickWorldAhead = 55, lockpickWorldDown = 2, lockpickWorldScale = 1;   // [Lockpick] fWorldAhead, fWorldDown (units), fWorldScale
+        float       lockpickWorldTurn[3]{ 0, 0, 0 };   // [Lockpick] sWorldTurn: pitch, yaw, roll degrees
         bool        lockpickLog = false;         // [Lockpick] bLog (dev): the pick's and the lock's angles as they change
         bool        terminalKeepPlace = false;        // [Terminal] bKeepPlace: the view stays where you stood while a terminal is used, the player put back after
         float       terminalKeepPlaceMostUnits = 300; // [Terminal] fKeepPlaceMostUnits: not put back from further than this

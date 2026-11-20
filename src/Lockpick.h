@@ -26,5 +26,13 @@ namespace ngvr::lockpick
     void Install();                    // the thumbstick handler and the rumble calls, with [Lockpick] bVR
     void OnAdvance(RE::IMenu* a_menu); // each frame of LockpickingMenu, before the game's own
     bool Active();                     // bVR with LockpickingMenu open: its lock hand's trigger turns the lock (RouteLogic.h)
+
+    // [Lockpick] bWorld: the game's lock and pick in the world ahead, as FO4VR's WSLockpickingModel. The flat menu loads them
+    // (Interface/Lockpicking/LockPickLock01.nif into +0x168, LockPick01.nif or the skeleton key into +0x170, each handle's node at
+    // +0x20, 0x14106b790) and moves them in its own scene each frame; copies of them hang under the scene's shadow scene node, placed
+    // fWorldAhead ahead of the eyes as the menu opened, each frame given the game's own's transforms. The panel stays away meanwhile.
+    void AfterAdvance(RE::IMenu* a_menu);   // each frame of LockpickingMenu, after the game's own
+    void WorldTick();                       // each camera update, on the game's thread: the copies taken away once the menu's gone
+    bool WorldShown();                      // any thread: the copies are up
     int  LockHand();                   // that hand, 0 left, 1 right
 }
