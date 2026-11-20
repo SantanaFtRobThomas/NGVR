@@ -244,6 +244,7 @@ namespace ngvr
             s.bodyFoldFirstPersonArm = r.getBool("Body", "bFoldFirstPersonArm", s.bodyFoldFirstPersonArm);
             s.bodyFirstPersonArmFollows = r.getBool("Body", "bFirstPersonArmFollows", s.bodyFirstPersonArmFollows);
             s.bodyFirstPersonForearmKeepsLength = r.getBool("Body", "bFirstPersonForearmKeepsLength", s.bodyFirstPersonForearmKeepsLength);
+            s.bodyLogFace = r.getBool("Body", "bLogFace", s.bodyLogFace);
             s.bodyKneeOut = r.getFloat("Body", "fKneeOut", s.bodyKneeOut);
             s.bodyWalk.threshold = r.getFloat("Body", "fStepWhenUnits", s.bodyWalk.threshold);
             s.bodyWalk.stride = r.getFloat("Body", "fStrideUnits", s.bodyWalk.stride);

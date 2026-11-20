@@ -17,6 +17,9 @@
 #include "Holsters.h"
 #include "Rays.h"
 
+#include <format>
+#include <string>
+
 namespace ngvr::body
 {
     namespace
@@ -144,6 +147,31 @@ namespace ngvr::body
         RE::NiAVObject* WeaponOf(const Bones& a_b)
         {
             return a_b.weapon >= 0 ? a_b.tree->bone[a_b.weapon].node.get() : nullptr;
+        }
+
+        // [Body] bLogFace (dev): each shape under the face node, its flags (1 = culled), fade and scale, logged as they change.
+        void Describe(RE::NiAVObject* a_object, int a_depth, std::string& a_out)
+        {
+            if (!a_object || a_depth > 8) return;
+            a_out += std::format(" {}{}[{:#x} fade {:.2f} scale {:.2f}]", std::string(a_depth, '>'), a_object->name.c_str(), a_object->GetFlags(), a_object->fadeAmount, a_object->local.scale);
+            if (auto* node = a_object->IsNode())
+                for (auto& child : node->children) Describe(child.get(), a_depth + 1, a_out);
+        }
+
+        void LogFace(RE::NiAVObject* a_third, int a_state)
+        {
+            static RE::BSFixedString& s_face = Forever<RE::BSFixedString>("BSFaceGenNiNodeSkinned");
+            static std::string s_said;
+            static auto s_next = std::chrono::steady_clock::time_point{};
+            const auto now = std::chrono::steady_clock::now();
+            if (now < s_next) return;
+            s_next = now + std::chrono::milliseconds(500);
+            std::string what;
+            Describe(a_third->GetObjectByName(s_face), 0, what);
+            if (what.empty()) what = " none";
+            if (what == s_said) return;
+            s_said = what;
+            REX::INFO("body: the face node, camera state {}:{} ([Body] bLogFace)", a_state, what);
         }
 
         // What's worn in the listed biped slots (armor slot numbers less 30): the camera is inside a helmet as much as a head.
@@ -288,6 +316,7 @@ namespace ngvr::body
         auto* cam = RE::PlayerCamera::GetSingleton();
         const auto state = cam && cam->currentState ? cam->currentState->id.get() : RE::CameraState::kTotal;
         const bool first = state == RE::CameraState::kFirstPerson;
+        if (s.bodyLogFace) LogFace(third, static_cast<int>(state));
         static bool s_shown = false;
         if (!first) holsters::HideOnBody();
         if (!first) {

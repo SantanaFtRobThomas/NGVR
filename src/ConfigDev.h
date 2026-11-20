@@ -241,6 +241,7 @@ namespace ngvr::config
         "Sight.iLayer",
         "Body.bFirstPersonArmFollows",
         "Body.bFirstPersonForearmKeepsLength",
+        "Body.bLogFace",
     };
 
     // Case-blind, as NGVR's reader, with no allocation: Publish asks it of every setting.
