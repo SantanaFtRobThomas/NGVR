@@ -22,9 +22,12 @@
 #include "StabLogic.h"
 #include "Throw.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <numbers>
+#include <string>
+#include <vector>
 
 namespace ngvr::melee
 {
@@ -52,6 +55,7 @@ namespace ngvr::melee
         float     g_turnWas = 0;
         Cooldowns g_cooldowns;
         float     g_scale = 1;     // during LandBlow
+        bool      g_power = false; // during LandBlow: [Melee] bTriggerPowerAttack, the striking hand's trigger held
         float     g_damage = 0;    // the last blow's, as LandBlow made it
         // [Melee] bStab: who the blade was last stuck in, and until when it's still coming out of them (-1 once it's out). A blade drawn
         // out strikes nothing it's still in: once it's let go, the one it was in can't be struck until the weapon's whole line doesn't
@@ -79,6 +83,7 @@ namespace ngvr::melee
             float         scale = 1;
             Contact       contact;
             float         at = 0;
+            bool          power = false;
         };
         std::optional<PendingStab> g_pendingStab;
 
@@ -93,6 +98,90 @@ namespace ngvr::melee
             if (s.meleeLog && a_actor) REX::INFO("melee: {:X}'s hit frame{}", a_actor->GetFormID(), drop ? ", which does nothing" : "");
             if (drop) return;
             (*g_nativeHook)(a_actor, a_equipIndex, a_flag);
+        }
+
+        // [Melee] bTriggerPowerAttack: the player's race's power attack, as the flat game's attack data has it (its flags' bit 2, not a
+        // bash's bit 1). sPowerAttackEvent names one; empty or not the race's, the first by name. Read once per race; bLog lists them all.
+        RE::BGSAttackData* PowerAttackData(RE::Actor* a_actor)
+        {
+            static RE::TESRace* s_race = nullptr;
+            static std::string  s_want;
+            static RE::BGSAttackData* s_data = nullptr;
+            const auto& s = GetSettings();
+            auto* const race = a_actor ? a_actor->race : nullptr;
+            if (!race) return nullptr;
+            if (race == s_race && s_want == s.meleePowerAttackEvent) return s_data;
+            s_race = race;
+            s_want = s.meleePowerAttackEvent;
+            s_data = nullptr;
+            // A race without its own attack data has a default race's (BGSAttackDataMap::defaultDataRace).
+            const RE::BGSAttackDataMap* map = race->attackDataMap.get();
+            if (map && map->attackDataMap.empty() && map->defaultDataRace && map->defaultDataRace->attackDataMap) map = map->defaultDataRace->attackDataMap.get();
+            std::vector<std::pair<std::string, RE::BGSAttackData*>> powers;
+            if (map)
+                for (const auto& entry : map->attackDataMap) {
+                    const auto& name = entry.first;
+                    const auto& data = entry.second;
+                    if (!data) continue;
+                    const auto flags = data->data.flags;
+                    if (s.meleeLog)
+                        REX::INFO("melee: {:08X}'s attack data '{}': flags {:X}, damage x{:.2f}, action points x{:.2f}, stagger {}", race->GetFormID(), name.c_str(), flags,
+                            data->data.damageMult, data->data.actionPointsMult, data->data.staggerOffset);
+                    if ((flags & 4) && !(flags & 2)) powers.emplace_back(name.c_str(), data.get());
+                }
+            std::ranges::sort(powers, {}, &decltype(powers)::value_type::first);
+            for (const auto& [name, data] : powers)
+                if (_stricmp(name.c_str(), s_want.c_str()) == 0) { s_data = data; break; }
+            if (!s_data && !powers.empty()) {
+                if (!s_want.empty()) REX::WARN("melee: {:08X} has no power attack '{}': the first by name instead ([Melee] sPowerAttackEvent)", race->GetFormID(), s_want);
+                s_data = powers.front().second;
+            }
+            if (s_data) {
+                const auto it = std::ranges::find(powers, s_data, &decltype(powers)::value_type::second);
+                REX::INFO("melee: a power attack is {:08X}'s '{}' (damage x{:.2f}, stagger {}), of {} power attacks ([Melee] bTriggerPowerAttack)", race->GetFormID(), it->first,
+                    s_data->data.damageMult, s_data->data.staggerOffset, powers.size());
+            } else {
+                REX::WARN("melee: {:08X} has no power attack: [Melee] bTriggerPowerAttack does nothing", race->GetFormID());
+            }
+            return s_data;
+        }
+
+        // The equipped weapon as the hit has it (the first weapon among the equipped items); none for bare fists.
+        RE::BGSObjectInstance EquippedWeapon(RE::Actor* a_actor)
+        {
+            auto* const process = a_actor ? a_actor->currentProcess : nullptr;
+            auto* const data = process ? process->middleHigh : nullptr;
+            if (!data) return { nullptr, nullptr };
+            RE::BSAutoLock lock{ data->equippedItemsLock };
+            for (const auto& item : data->equippedItems)
+                if (item.item.object && item.item.object->GetFormType() == RE::ENUM_FORM_ID::kWEAP) return item.item;
+            return { nullptr, nullptr };
+        }
+
+        // The blow a power attack if the player has the action points for it, as the game's attack does (0x140cec656: refused with fewer
+        // than its cost, and the meter flashes). Its cost is the game's (GetAttackActionPointsCost, 0x1406cbca0): (fActionPointsAttackWeaponBase
+        // + the weapon's weight × fActionPointsAttackWeaponMult) × fPowerAttackActionPointsPenalty and the perks' entry point 0x1b.
+        bool PowerUp(RE::Actor* a_attacker, RE::HitData* a_hit, float& a_cost)
+        {
+            auto* const data = PowerAttackData(a_attacker);
+            auto* const avs = RE::ActorValue::GetSingleton();
+            auto* const apInfo = avs ? avs->actionPoints : nullptr;
+            if (!data || !apInfo) return false;
+            auto* const owner = static_cast<RE::ActorValueOwner*>(a_attacker);
+            if (reinterpret_cast<std::byte*>(owner) - reinterpret_cast<std::byte*>(a_attacker) != 0x58) return false;   // where the game's calls take it
+            RE::BGSObjectInstance weapon = EquippedWeapon(a_attacker);
+            using Cost_t = float (*)(RE::ActorValueOwner*, RE::BGSAttackData*, RE::BGSObjectInstance*);
+            static REL::Relocation<Cost_t> cost{ REL::ID{ 2209015 } };
+            a_cost = cost(owner, data, &weapon);
+            const float ap = owner->GetActorValue(*apInfo);
+            if (a_cost > 0 && (ap <= 0 || ap < a_cost)) {
+                static REL::Relocation<void (*)(RE::ActorValueInfo*)> warn{ REL::ID{ 2222449 } };   // the HUD's warning on that meter
+                warn(apInfo);
+                REX::INFO("melee: not a power attack: {:.1f} action points of the {:.1f} it costs ([Melee] bTriggerPowerAttack)", ap, a_cost);
+                return false;
+            }
+            a_hit->attackData = RE::NiPointer<RE::BGSAttackData>(data);
+            return true;
         }
 
         // HitData's melee setup, so the blow's damage can go by the swing's speed.
@@ -186,8 +275,22 @@ namespace ngvr::melee
         void HookedInitMelee(RE::HitData* a_hit, RE::Actor* a_attacker, RE::Actor* a_target, void* a_weapon, std::uint64_t a_equip, std::uint8_t a_flag)
         {
             g_eyeAtContact = g_contact.have && g_contact.first;
+            // [Melee] bTriggerPowerAttack: given the power attack's data, the setup makes the blow one itself: it takes the data only if the hit
+            // has none (0x140e36cee; else the attacker's current attack's), sets the power attack flag (+C4 bit 17, from the data's flags,
+            // 0x140e3708f), runs the perks' power attack damage entry point (0x1c, 0x140e370cb) and multiplies the damage by the data's
+            // (0x140e370f8).
+            float powerCost = 0;
+            const bool power = g_power && a_hit && !a_hit->attackData && a_attacker == RE::PlayerCharacter::GetSingleton() && PowerUp(a_attacker, a_hit, powerCost);
             (*g_initHook)(a_hit, a_attacker, a_target, a_weapon, a_equip, a_flag);
             g_eyeAtContact = false;
+            if (power) {
+                auto* const apInfo = RE::ActorValue::GetSingleton()->actionPoints;
+                auto* const owner = static_cast<RE::ActorValueOwner*>(a_attacker);
+                const float before = owner->GetActorValue(*apInfo);
+                if (powerCost > 0) owner->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kDamage, *apInfo, -powerCost);
+                REX::INFO("melee: a power attack: flags {:X} (power {}), {:.2f} of health from the game, {:.1f} action points of {:.1f} ([Melee] bTriggerPowerAttack)",
+                    a_hit->flags.underlying(), (a_hit->flags.underlying() >> 17) & 1, a_hit->healthDamage, powerCost, before);
+            }
             const float fromGame = a_hit->healthDamage;
             if (g_scale != 1) {
                 a_hit->healthDamage *= g_scale;
@@ -308,6 +411,7 @@ namespace ngvr::melee
         // What's striking: what's in the right hand, a gun if bashing is allowed, or both fists if nothing is.
         Segment now_[2];
         bool    on[2]{};
+        bool    fists = false;   // the strikers are bare fists, each its own hand's
         hands::Xform frame;
         hands::WeaponLine line;
         if (hands::WorldWeapon(frame, line)) {
@@ -316,6 +420,7 @@ namespace ngvr::melee
                 now_[1] = { hands::Apply(frame, line.a), hands::Apply(frame, line.b) };
             }
         } else if (s.meleeFists && !line.any) {
+            fists = true;
             for (int i = 0; i < 2; ++i) {
                 hands::Xform hand;
                 if (!hands::WorldHand(i, hand)) continue;
@@ -348,10 +453,12 @@ namespace ngvr::melee
                 const auto* const health = RE::ActorValue::GetSingleton()->health;
                 const float before = health ? target->GetActorValue(*health) : 0;
                 g_scale = p.scale;
+                g_power = p.power;
                 g_contact = p.contact;
                 g_damage = 0;
                 LandBlow(me, target);
                 g_scale = 1;
+                g_power = false;
                 g_contact.have = false;
                 REX::INFO("melee: the stab's blow on {:X}, the blade {:.2f} of its most in, {:.2f} s after it met them ([Melee] fStabDamageDepth {:.2f}); it had {:.1f} health",
                     p.target, share, now - p.at, s.stabDamageDepth, before);
@@ -409,6 +516,12 @@ namespace ngvr::melee
                 const auto* const health = RE::ActorValue::GetSingleton()->health;
                 const float before = health ? target->GetActorValue(*health) : 0;
                 g_scale = DamageScale(speed, slowest, fastest, s.meleeDamageAtSlowest, s.meleeDamageAtFastest);
+                // [Melee] bTriggerPowerAttack: the striking hand's trigger held, with a melee weapon (the weapon's hand) or bare fists (each
+                // its own) out, not a gun's bash (its trigger fires it), and not while the trigger swings the game's own (bTriggerSwings).
+                if (s.meleeTriggerPowerAttack && !s.meleeTrigger && (fists || hands::SwungOut())) {
+                    const int hand = fists ? i : s.gunHand;
+                    g_power = GetLatestFrame().hand[hand].trigger >= s.meleePowerAttackTrigger;
+                }
                 const m::Vec3 tip = m::Sub(now_[i].b, carried.b);
                 const float tipLength = m::Length(tip);
                 g_contact = { s.meleeImpactAtContact || s.meleeLimbAtContact, hit.point, tipLength > 1e-4f ? m::Scale(tip, -1.0f / tipLength) : m::Vec3{}, dt > 1e-5f ? m::Scale(tip, 1.0f / dt) : m::Vec3{},
@@ -425,11 +538,11 @@ namespace ngvr::melee
                 g_damage = 0;
                 // [Melee] fStabDamageDepth: a stab's blow waits till the blade's in (above, each frame).
                 const bool waits = stabbing && s.stabDamageDepth > 0;
-                if (waits) g_pendingStab = PendingStab{ target->GetFormID(), g_scale, g_contact, now };
+                if (waits) g_pendingStab = PendingStab{ target->GetFormID(), g_scale, g_contact, now, g_power };
                 else LandBlow(me, target);
                 if (!stabbing || s.stabPush) softbody::Struck(target, hit.body, hit.point, tipLength > 1e-4f ? m::Scale(tip, 1.0f / tipLength) : m::Vec3{}, g_damage);
-                REX::INFO("melee: a {} on {:X} at {:.1f} m/s, {:.2f} of the damage{}; it had {:.1f} health", stabbing ? "stab" : "blow", target->GetFormID(), speed / 70.0f, g_scale,
-                    waits ? ", its blow once the blade's in" : "", before);
+                REX::INFO("melee: a {} on {:X} at {:.1f} m/s, {:.2f} of the damage{}{}; it had {:.1f} health", stabbing ? "stab" : "blow", target->GetFormID(), speed / 70.0f, g_scale,
+                    g_power ? ", the trigger held (a power attack if there are the action points)" : "", waits ? ", its blow once the blade's in" : "", before);
                 if (stabbing) {
                     // What it went into: the part of the body the ray met, or the node nearest where it met it when that's none or the whole
                     // of them (a living body's capsule is on its root, 'skeleton.nif', which a stagger moves while the chest stays: stb2).
@@ -460,6 +573,7 @@ namespace ngvr::melee
                     LandBlow(me, target);
                 }
                 g_scale = 1;
+                g_power = false;
                 g_contact.have = false;
                 if (auto* const headset = GetHeadset()) headset->Haptic(i, s.meleeHapticSeconds, s.meleeHapticStrength);
                 break;

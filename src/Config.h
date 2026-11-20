@@ -268,6 +268,9 @@ namespace ngvr
         bool        meleeEnabled = true;          // [Melee] a swing lands where it touches
         bool        meleeNoNativeHit = true;      // the game's own hit frame does nothing for the player
         bool        meleeTrigger = false;         // the attack button still swings a melee weapon in the game
+        bool        meleeTriggerPowerAttack = false;   // [Melee] bTriggerPowerAttack: a blow with its hand's trigger held is a power attack
+        float       meleePowerAttackTrigger = 0.5f;    // [Melee] fPowerAttackTrigger: how far the trigger is pulled for it, 0 to 1
+        std::string meleePowerAttackEvent = "meleeattackPowerStart";   // [Melee] sPowerAttackEvent (dev): which of the race's power attacks
         bool        meleeGunGripBash = true;      // [Melee] bGunGripBash: with a gun out, the bash button still bashes in the game
         bool        meleeBash = true;             // [Melee] bBashSwings: the bash button still bashes, and punches, in the game
         bool        meleeLogBlock = false;        // [Melee] bLogBlock: log the action the game's aim and block step asks for, and its answer

@@ -189,6 +189,7 @@ namespace ngvr::config
         "Melee.fSoftBodyCatchUp",
         "Melee.fSoftBodySizeWithin",
         "Melee.bLogBlock",
+        "Melee.sPowerAttackEvent",
         "HandHud.bLog",
         "HandHud.bSkipStageCovers",
         "HandHud.bRestLeavesOthers",
