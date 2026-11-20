@@ -1362,6 +1362,7 @@ namespace ngvr
             s.terminalLaserOnMonitor = r.getBool("Terminal", "bLaserOnMonitor", s.terminalLaserOnMonitor);
             s.terminalKeepPlace = r.getBool("Terminal", "bKeepPlace", s.terminalKeepPlace);
             s.terminalProjected = r.getBool("Terminal", "bProjected", s.terminalProjected);
+            s.terminalProjectedBlank = r.getBool("Terminal", "bProjectedBlank", s.terminalProjectedBlank);
             s.terminalSkipHacking = r.getBool("Terminal", "bSkipHacking", s.terminalSkipHacking);
             s.lockpickSkip = r.getBool("Lockpick", "bSkip", s.lockpickSkip);
             s.lockpickVR = r.getBool("Lockpick", "bVR", s.lockpickVR);

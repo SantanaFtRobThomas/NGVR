@@ -38,6 +38,8 @@ namespace ngvr::terminal
         std::atomic<bool>              g_projected{ false };   // [Terminal] bProjected: the terminal's screen is on the panel now
         RE::NiPointer<RE::NiAVObject>  g_hidden;               // the glass bProjected hid; the game thread's alone
         float                          g_hiddenScale = 1;      // its own scale, given back as it's shown
+        RE::NiPointer<RE::NiAVObject>  g_blank;                // [Terminal] bProjectedBlank: the model's own glass, dark, shown in its place
+        RE::NiPointer<RE::NiNode>      g_blankParent;
         std::atomic<int>               g_clickHand{ -1 };
 
         // The Present thread's own, Update to Draw.
@@ -225,10 +227,66 @@ namespace ngvr::terminal
             a_glass->UpdateDownwardPass(data, 0);
         }
 
+        // [Terminal] bProjectedBlank: while the glass is hidden, a glass of NGVR's in its place, renamed so the menu's renderer, which
+        // finds the glass by its name, doesn't know it: the monitor shows a dark glass, as a terminal that's off. The renderer draws the
+        // menu onto the glass past its culled flag (tpj1) and its own screen mode (tdk3: set to none, the menu still showed, in white),
+        // and the glass's own shader is the menu's by the time it's hidden (tdk5: a copy of it showed the menu), so the copy is the
+        // terminal model's own glass, as it loads, before any menu. The real glass stays hidden by its scale. The game thread's alone.
+        void BlankCopy(RE::BSTriShape* a_glass)
+        {
+            if (!a_glass || !a_glass->parent || g_blank) return;
+            auto* const ref = RE::TESObjectREFR::FindReferenceFor3D(a_glass);
+            auto* const base = ref ? ref->GetObjectReference() : nullptr;
+            auto* const model = base ? base->As<RE::TESModel>() : nullptr;
+            const char* const path = model ? model->GetModel() : nullptr;
+            if (!path || !*path) { REX::INFO("terminal: the terminal's model isn't known: the monitor's left hollow ([Terminal] bProjectedBlank)"); return; }
+            RE::NiPointer<RE::NiNode> loaded;
+            RE::BSModelDB::DBTraits::ArgsType args{};
+            args.prepareAfterLoad = 1;
+            args.performProcess = 1;
+            args.loadTextures = 1;
+            const auto error = RE::BSModelDB::Demand(path, std::addressof(loaded), args);
+            RE::NiAVObject* own = nullptr;
+            const auto find = [&](auto&& a_self, RE::NiAVObject* a_object) -> void {
+                if (!a_object || own) return;
+                if (a_object->IsGeometry() && a_object->name == a_glass->name) { own = a_object; return; }
+                if (auto* const n = a_object->IsNode())
+                    for (auto& child : n->children) a_self(a_self, child.get());
+            };
+            find(find, loaded.get());
+            auto* const copy = own ? static_cast<RE::NiAVObject*>(own->Clone()) : nullptr;
+            if (!copy) {
+                REX::INFO("terminal: '{}' {}: the monitor's left hollow ([Terminal] bProjectedBlank)", path,
+                    !loaded ? std::format("didn't load (error {})", static_cast<int>(error)) : std::format("has no '{}'", a_glass->name.c_str()));
+                return;
+            }
+            g_blank = RE::NiPointer<RE::NiAVObject>(copy);
+            static const RE::BSFixedString& blankName = Forever<RE::BSFixedString>("NGVR blank glass");
+            copy->name = blankName;
+            copy->local = a_glass->local;
+            copy->local.scale = g_hiddenScale;
+            copy->SetAppCulled(false);
+            g_blankParent = RE::NiPointer<RE::NiNode>(a_glass->parent);
+            g_blankParent->AttachChild(copy, true);
+            RE::NiUpdateData data;
+            copy->UpdateDownwardPass(data, 0);
+            REX::INFO("terminal: the glass of '{}' as it loads put in the hidden one's place, blank ([Terminal] bProjectedBlank)", path);
+        }
+
+        void DropBlankCopy()
+        {
+            if (!g_blank) return;
+            if (g_blankParent) g_blankParent->DetachChild(g_blank.get());
+            g_blank.reset();
+            g_blankParent.reset();
+            REX::INFO("terminal: the glass's copy taken away ([Terminal] bProjectedBlank)");
+        }
+
         void HideGlass(bool a_hide, bool a_check = false)
         {
             if (!a_hide) {
                 if (g_hidden) {
+                    DropBlankCopy();
                     ScaleGlass(g_hidden.get(), g_hiddenScale);
                     REX::INFO("terminal: the monitor's glass '{}' shown again", g_hidden->name.c_str());
                     g_hidden.reset();
@@ -260,6 +318,7 @@ namespace ngvr::terminal
             g_hidden = RE::NiPointer<RE::NiAVObject>(glass);
             g_hiddenScale = glass->local.scale;
             ScaleGlass(glass, 0);
+            if (GetSettings().terminalProjectedBlank) BlankCopy(glass);
             REX::INFO("terminal: the monitor's glass '{}' hidden while its screen is on the panel ([Terminal] bProjected, culled {})", g_hidden->name.c_str(), glass->GetAppCulled() ? 1 : 0);
         }
 
