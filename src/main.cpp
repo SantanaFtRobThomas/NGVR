@@ -1,4 +1,5 @@
 // main.cpp - NGVR plugin entry: version data for F4SE, initialisation, and the F4SE message listener.
+#include "BenchExit.h"
 #include "Camera.h"
 #include "Config.h"
 #include "Forever.h"
@@ -391,6 +392,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     ngvr::InstallConsoleLog();
     ngvr::InstallListenerLog();
     ngvr::keyboard::Install();   // [Input] bKeyboard, and [Debug] bLogTextInput's log
+    ngvr::benchexit::Install();   // [UI] bBenchQuickExit
     if (s.scopeSightedForScripts) {
         const auto* papyrus = F4SE::GetPapyrusInterface();
         if (!papyrus || !papyrus->Register(ngvr::scope::RegisterPapyrus)) REX::ERROR("scope: no Papyrus interface; [Scope] bSightedForScripts does nothing");
