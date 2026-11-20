@@ -7,6 +7,7 @@
 #include "Physics.h"
 #include "Forever.h"
 
+#include "SlowWork.h"
 #include "CallSite.h"
 #include "HavokUtil.h"
 #include "Config.h"
@@ -188,6 +189,10 @@ namespace ngvr::physics
         Body                          g_body[kBodies];
         std::uint32_t                 g_weaponSerial = 0;   // the measuring of what's in the hand that its body was made from
         std::vector<Body>             g_weaponParts;        // [Physics] bWeaponShape: a hull's body for each of its parts, instead of g_body[kWeapon]
+        // [Physics] iWeaponPartsPerFrame: the parts still to build for the measuring g_weaponSerial, a few a frame, and the points they're from.
+        std::vector<std::size_t>      g_buildQueue;
+        std::size_t                   g_buildNext = 0;
+        std::shared_ptr<const std::vector<std::vector<m::Vec3>>> g_buildParts;
 
         void ForgetBody(RE::hknpWorld* a_world, Body& a_body)
         {
@@ -203,6 +208,9 @@ namespace ngvr::physics
             for (auto& body : g_body) ForgetBody(g_world.get(), body);
             for (auto& body : g_weaponParts) ForgetBody(g_world.get(), body);
             g_weaponParts.clear();
+            g_buildQueue.clear();   // a half-built set isn't finished in the next world: it's all made again there
+            g_buildNext = 0;
+            g_buildParts.reset();
             g_world = nullptr;
         }
 
@@ -514,15 +522,19 @@ namespace ngvr::physics
         const auto forgetParts = [&] {
             for (auto& part : g_weaponParts) ForgetBody(world, part);
             g_weaponParts.clear();
+            g_buildQueue.clear();
+            g_buildNext = 0;
+            g_buildParts.reset();
         };
         if (std::any_of(g_weaponParts.begin(), g_weaponParts.end(), [&](const Body& a_part) { return !StillOurs(world, a_part); })) {
             REX::WARN("physics: a weapon part's body isn't ours any more; making them all again");
             forgetParts();
         }
-        if ((weapon.Valid() || !g_weaponParts.empty()) && (!out || line.serial != g_weaponSerial)) {
+        if ((weapon.Valid() || !g_weaponParts.empty() || !g_buildQueue.empty()) && (!out || line.serial != g_weaponSerial)) {
             ForgetBody(world, weapon);
             forgetParts();
         }
+        const bool building = !g_buildQueue.empty();
         if (out) {
             if ((weapon.Valid() || !g_weaponParts.empty()) && s.physicsLog) {   // where the body or parts are wanted: their frame, every 90th
                 static int s_said = 0;
@@ -536,14 +548,28 @@ namespace ngvr::physics
                 }
             }
             if (weapon.Valid()) Drive(world, weapon, frame, dt);
-            else if (!g_weaponParts.empty()) {
+            else if (!g_weaponParts.empty() && !building) {
                 for (const auto& part : g_weaponParts) Drive(world, part, frame, dt, true);
             } else {
                 const std::uint32_t filter = group | static_cast<std::uint32_t>(s.physicsWeaponLayer);
-                if (s.physicsWeaponShape && line.parts) {
-                    const auto& parts = *line.parts;
-                    for (const std::size_t i : BiggestParts(parts, s.physicsWeaponShapeLeast, s.physicsWeaponShapeMost)) {
-                        auto* const hull = BuildHull(parts[i], s.physicsWeaponShapeRadius);
+                for (const auto& part : g_weaponParts) Drive(world, part, frame, dt, true);   // those built on the frames before
+                if (s.physicsWeaponShape && (building ? g_buildParts != nullptr : line.parts != nullptr)) {
+                    // [Physics] iWeaponPartsPerFrame: a few hulls a frame. All in one, the 10mm's six took 12 ms (run drw3), a hitch as it's drawn.
+                    if (!building) {
+                        g_buildParts = line.parts;
+                        g_buildQueue = BiggestParts(*g_buildParts, s.physicsWeaponShapeLeast, s.physicsWeaponShapeMost);
+                        g_buildNext = 0;
+                    }
+                    const auto keep = g_buildParts;   // past the reset below
+                    const auto& parts = *keep;
+                    const std::size_t budget = s.physicsWeaponPartsPerFrame > 0 ? static_cast<std::size_t>(s.physicsWeaponPartsPerFrame) : g_buildQueue.size();
+                    const std::size_t end = std::min(g_buildQueue.size(), g_buildNext + budget);
+                    for (; g_buildNext < end; ++g_buildNext) {
+                        const std::size_t i = g_buildQueue[g_buildNext];
+                        slowwork::Timed timed("physics: a weapon part's hull and body");
+                        // [Physics] iWeaponHullDirections: the points thinned to those on their hull's outside first (PhysicsLogic.h).
+                        const auto thinned = ExtremePoints(parts[i], s.physicsWeaponHullDirections);
+                        auto* const hull = BuildHull(thinned, s.physicsWeaponShapeRadius);
                         if (!hull) continue;
                         const Body made = CreateKeyframed(world, frame, hull, filter);
                         if (!made.Valid()) { hull->RemoveReference(); continue; }
@@ -553,9 +579,16 @@ namespace ngvr::physics
                             lo = { std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z) };
                             hi = { std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z) };
                         }
-                        REX::INFO("physics: weapon part {}: body {}, a hull round {} points, ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f}) on its frame", i, made.id, parts[i].size(), lo.x, lo.y,
-                            lo.z, hi.x, hi.y, hi.z);
+                        REX::INFO("physics: weapon part {}: body {}, a hull round {} points of its {}, ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f}) on its frame", i, made.id, thinned.size(),
+                            parts[i].size(), lo.x, lo.y, lo.z, hi.x, hi.y, hi.z);
                     }
+                    if (g_buildNext < g_buildQueue.size()) {
+                        g_weaponSerial = line.serial;
+                        Traps(me);
+                        return;   // the rest on the next frames; no capsule meanwhile
+                    }
+                    g_buildQueue.clear();
+                    g_buildParts.reset();
                     if (!g_weaponParts.empty()) {
                         const m::Vec3 x = m::Column(frame.r, 0), y = m::Column(frame.r, 1), z = m::Column(frame.r, 2);
                         REX::INFO("physics: weapon: {} part bodies of its {} meshes at ({:.1f} {:.1f} {:.1f}), its axes x ({:.2f} {:.2f} {:.2f}) y ({:.2f} {:.2f} {:.2f}) z ({:.2f} {:.2f} {:.2f}), filter {:#x}",

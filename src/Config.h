@@ -245,6 +245,8 @@ namespace ngvr
         int         physicsWeaponShapeMost = 12;  // parts at most, the longest first
         float       physicsWeaponShapeLeast = 3;  // units: a part shorter than this every way has none
         float       physicsWeaponShapeRadius = 0.5f;   // units: the hulls' rounding, which is part of their size
+        int         physicsWeaponPartsPerFrame = 1;    // [Physics] iWeaponPartsPerFrame: hulls built a frame; 0 = all on the first
+        int         physicsWeaponHullDirections = 256; // [Physics] iWeaponHullDirections: a part's points thinned to the furthest along this many; 0 = all
         float       physicsHandLength = 12;       // the capsule along the hand, in units
         float       physicsHandRadius = 3.5f;     // and its radius
         float       physicsMostSpeed = 1400;      // units a second, at most: 20 metres a second

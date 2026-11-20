@@ -88,5 +88,32 @@ int main()
         CHECK(two.size() == 2 && two[0] == 0 && two[1] == 1);
         CHECK(BiggestParts(parts, 50, 8).empty());
     }
+    {   // [Physics] iWeaponHullDirections: a cube's 8 corners kept out of a grid through it; few points or 0 directions, all of them
+        std::vector<ngvr::math::Vec3> grid;
+        for (int x = 0; x <= 10; ++x)
+            for (int y = 0; y <= 10; ++y)
+                for (int z = 0; z <= 10; ++z) grid.push_back({ static_cast<float>(x), static_cast<float>(y), static_cast<float>(z) });
+        const auto kept = ExtremePoints(grid, 256);
+        int corners = 0;
+        for (const auto& p : kept) {
+            const bool onEdge = (p.x == 0 || p.x == 10) && (p.y == 0 || p.y == 10) && (p.z == 0 || p.z == 10);
+            corners += onEdge ? 1 : 0;
+        }
+        CHECK(corners == 8);
+        CHECK(kept.size() == 8);   // a cube's hull is its corners: every direction's furthest is one
+        CHECK(ExtremePoints(grid, 0).size() == grid.size());
+        const std::vector<ngvr::math::Vec3> few{ { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
+        CHECK(ExtremePoints(few, 16).size() == 4);
+        // A sphere's points: each kept one is as far out as any (all on its hull), and a direction's furthest is found.
+        std::vector<ngvr::math::Vec3> ball;
+        for (int i = 0; i < 4000; ++i) {
+            const float z = 1.0f - 2.0f * (i + 0.5f) / 4000.0f, r = std::sqrt(1 - z * z), a = 2.39996323f * i;
+            ball.push_back({ 5 * r * std::cos(a), 5 * r * std::sin(a), 5 * z });
+            ball.push_back({ 2 * r * std::cos(a), 2 * r * std::sin(a), 2 * z });   // inside: never kept
+        }
+        const auto out = ExtremePoints(ball, 128);
+        CHECK(out.size() <= 128 && out.size() >= 100);
+        for (const auto& p : out) CHECK(std::fabs(std::sqrt(p.x * p.x + p.y * p.y + p.z * p.z) - 5.0f) < 1e-3f);
+    }
     return 0;
 }

@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include <initializer_list>
+#include <limits>
 #include <string_view>
 #include <vector>
 
@@ -112,6 +113,39 @@ namespace ngvr::physics
             if (static_cast<int>(out.size()) >= a_most) break;
             out.push_back(i);
         }
+        return out;
+    }
+
+    // [Physics] iWeaponHullDirections: a part's points thinned before its hull's built, to the one furthest along each of a_directions
+    // directions spread evenly over the sphere (a Fibonacci lattice), each kept once, in their first order. Every one is on the points'
+    // hull, so the hull round them lies inside it, touching it in each of those directions. The game's builder keeps at most 252
+    // vertices of a hull anyway; given all 6709 points of the 10mm's receiver it took 9.4 ms (run drw4), a hitch as the gun's drawn.
+    // Fewer points than directions, or a_directions 0: all of them.
+    inline std::vector<math::Vec3> ExtremePoints(const std::vector<math::Vec3>& a_points, int a_directions)
+    {
+        if (a_directions <= 0 || a_points.size() <= static_cast<std::size_t>(a_directions)) return a_points;
+        const std::size_t k = static_cast<std::size_t>(a_directions);
+        std::vector<math::Vec3> dirs(k);
+        const float golden = 2.39996323f;   // pi * (3 - sqrt 5)
+        for (std::size_t i = 0; i < k; ++i) {
+            const float z = 1.0f - 2.0f * (static_cast<float>(i) + 0.5f) / static_cast<float>(k);
+            const float r = std::sqrt(std::max(0.0f, 1.0f - z * z)), a = golden * static_cast<float>(i);
+            dirs[i] = { r * std::cos(a), r * std::sin(a), z };
+        }
+        std::vector<float> best(k, -std::numeric_limits<float>::infinity());
+        std::vector<std::size_t> at(k, 0);
+        for (std::size_t p = 0; p < a_points.size(); ++p) {
+            const math::Vec3& v = a_points[p];
+            for (std::size_t d = 0; d < k; ++d) {
+                const float along = v.x * dirs[d].x + v.y * dirs[d].y + v.z * dirs[d].z;
+                if (along > best[d]) { best[d] = along; at[d] = p; }
+            }
+        }
+        std::sort(at.begin(), at.end());
+        at.erase(std::unique(at.begin(), at.end()), at.end());
+        std::vector<math::Vec3> out;
+        out.reserve(at.size());
+        for (const std::size_t p : at) out.push_back(a_points[p]);
         return out;
     }
 }
