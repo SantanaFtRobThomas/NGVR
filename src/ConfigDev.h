@@ -188,6 +188,7 @@ namespace ngvr::config
         "Grab.fLeaveClearUnits",
         "Grab.iScanFrames",
         "Lockpick.bLog",
+        "Lockpick.bReleaseTurn",
         "Melee.bLog",
         "Melee.iRayLayer",
         "Melee.fSoftBodyCatchUp",

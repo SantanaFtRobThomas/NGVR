@@ -1369,6 +1369,7 @@ namespace ngvr
             s.lockpickHapticStrength = std::clamp(r.getFloat("Lockpick", "fHapticStrength", s.lockpickHapticStrength), 0.0f, 4.0f);
             s.lockpickTurnDeadzone = std::clamp(r.getFloat("Lockpick", "fTurnDeadzone", s.lockpickTurnDeadzone), 0.0f, 0.9f);
             s.lockpickLog = r.getBool("Lockpick", "bLog", s.lockpickLog);
+            s.lockpickReleaseTurn = r.getBool("Lockpick", "bReleaseTurn", s.lockpickReleaseTurn);
             s.terminalKeepPlaceMostUnits = std::max(r.getFloat("Terminal", "fKeepPlaceMostUnits", s.terminalKeepPlaceMostUnits), 0.0f);
             s.terminalTintScreen = r.getBool("Terminal", "bTintScreen", s.terminalTintScreen);
             s.terminalScreenBrightness = std::clamp(r.getFloat("Terminal", "fScreenBrightness", s.terminalScreenBrightness), 0.05f, 1.0f);

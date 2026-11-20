@@ -857,6 +857,7 @@ namespace ngvr
         float       workshopHapticStrength = 0.3f;   // [Workshop] fHapticStrength
         bool        workshopOffGripRaises = false;
         bool        workshopOffHandBack = false;   // [Workshop] bOffHandBack: the off hand's upper face button puts back what's held (a tap) or leaves (a hold)
+        bool        lockpickReleaseTurn = true;   // [Lockpick] bReleaseTurn: the game's TurnLock with 0 as bVR's turn stops
         bool        workshopHoldToEnter = false;   // [Workshop] bHoldToEnter: in play near a workshop, holding the off hand's upper button enters it
         float       workshopEnterHoldSeconds = 0.5f;   // [Workshop] fEnterHoldSeconds: how long
         float       workshopLeaveHoldSeconds = 0.5f;   // [Workshop] fLeaveHoldSeconds: how long bOffHandBack's button is held to leave

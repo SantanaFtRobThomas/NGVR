@@ -18,6 +18,8 @@ namespace ngvr::lockpick
         constexpr std::ptrdiff_t kPick = 0x188;      // the pick's angle, degrees, 0 straight up, + to the left
         constexpr std::ptrdiff_t kLock = 0x18c;      // the lock's turn, degrees, 0 at rest
         constexpr std::ptrdiff_t kTurning = 0x1b2;   // the lock turned this frame (TurnLock sets it, AdvanceMovie's end clears it)
+        constexpr std::ptrdiff_t kSweet = 0x1a0;         // the pick's sweet spot, degrees; then its reach and the part-turn band (TurnLock)
+        constexpr std::ptrdiff_t kStrainSound = 0x198;   // the strain's BSSoundHandle (TurnLock with 0 stops it, 0x14106d836)
 
         constexpr std::uintptr_t kThumbstick = 0x106b3d0;   // the menu's input handler, OnThumbstickEvent (its input vtable's slot 4)
         constexpr std::uintptr_t kRumble = 0x166dea0;       // the game's rumble channel setter (handle, value)
@@ -32,6 +34,8 @@ namespace ngvr::lockpick
         bool  g_gripSeen[2]{};
         float g_loggedPick = 1e9f, g_loggedLock = 1e9f;
         int   g_loggedTurning = -1;
+        int   g_loggedSound = -1;
+        bool  g_turned = false;   // NGVR turned the lock on an earlier frame and hasn't let it go since
 
         REL::THookVFT<void(void*, const RE::ThumbstickEvent*)>* g_thumbstick = nullptr;
         REL::THook<void(std::uint32_t, float)>* g_lockRumbleHook = nullptr;
@@ -121,6 +125,7 @@ namespace ngvr::lockpick
             }
             g_loggedPick = g_loggedLock = 1e9f;
             g_loggedTurning = -1;
+            g_turned = false;
         }
         float& pick = Field(a_menu, kPick);
         const float lock = Field(a_menu, kLock);
@@ -133,6 +138,15 @@ namespace ngvr::lockpick
             // The pick held still while the lock turns, as the game's own handler has it.
             if (turn == 0 && PickAngle(f.hand[ph].stickX, f.hand[ph].stickY, a) && std::abs(pick - a) > 0.25f) rotatePick(a_menu, pick - a);
             if (turn > 0) turnLock(a_menu, turn);
+            // [Lockpick] bReleaseTurn: as the turn stops, the lock let go as the game's own trigger lets it go, TurnLock with 0
+            // (0x14106d836): the strain's sound stopped (its handle at +0x198), its rumble 0, the turning flag cleared, so the lock goes
+            // back. NGVR called it only while turning, and the user's lock stayed turned with the strain sounding on (play test of
+            // 2026-11-20, item 6 b and c).
+            if (turn == 0 && g_turned && s.lockpickReleaseTurn) {
+                turnLock(a_menu, 0.0f);
+                if (s.lockpickLog) REX::INFO("lockpick: the turn let go: the lock released ([Lockpick] bReleaseTurn)");
+            }
+            g_turned = turn > 0;
             // bGripLeaves: a grip squeezed while the menu is up, and let go.
             if (s.lockpickGripLeaves)
                 for (int h = 0; h < 2; ++h) {
@@ -160,14 +174,21 @@ namespace ngvr::lockpick
         }
         if (s.lockpickLog) {
             const int turning = *(reinterpret_cast<const std::uint8_t*>(a_menu) + kTurning);
-            if (std::abs(pick - g_loggedPick) >= 1 || std::abs(lock - g_loggedLock) >= 1 || turning != g_loggedTurning) {
+            // The strain's sound (BSSoundHandle at +0x198, which TurnLock with 0 stops): its id and state (1 playing).
+            const auto* sound = reinterpret_cast<const std::uint8_t*>(a_menu) + kStrainSound;
+            std::uint32_t soundId = 0;
+            std::memcpy(&soundId, sound, 4);
+            const int soundState = sound[5];
+            if (std::abs(pick - g_loggedPick) >= 1 || std::abs(lock - g_loggedLock) >= 1 || turning != g_loggedTurning || soundState != g_loggedSound) {
                 REX::INFO("lockpick: the pick at {:.1f} degrees, the lock at {:.1f}, turning {}; the left stick ({:.2f} {:.2f}) trigger {:.2f}, the right ({:.2f} {:.2f}) "
-                          "trigger {:.2f}; rumble lock {:.2f} strain {:.2f} ([Lockpick] bLog)",
+                          "trigger {:.2f}; rumble lock {:.2f} strain {:.2f}; the strain's sound {:08X} state {} (0 made, 1 playing, 2 stopped); "
+                          "the sweet spot at {:.1f} ({:.1f} {:.1f}) ([Lockpick] bLog)",
                     pick, lock, turning, f.hand[0].stickX, f.hand[0].stickY, f.hand[0].trigger, f.hand[1].stickX, f.hand[1].stickY, f.hand[1].trigger,
-                    g_lockRumble.load(), g_strainRumble.load());
+                    g_lockRumble.load(), g_strainRumble.load(), soundId, soundState, Field(a_menu, kSweet), Field(a_menu, kSweet + 4), Field(a_menu, kSweet + 8));
                 g_loggedPick = pick;
                 g_loggedLock = lock;
                 g_loggedTurning = turning;
+                g_loggedSound = soundState;
             }
         }
     }
