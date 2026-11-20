@@ -354,6 +354,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     }
     if (s.harnessOnly) {
         REX::INFO("[General] bHarnessOnly=1: only the test harness this run");
+        ngvr::InstallConsoleLog();   // [Debug] bLogConsole: the console's answers, so a flat control run can read the game's state
         F4SE::GetMessagingInterface()->RegisterListener([](F4SE::MessagingInterface::Message* a_msg) {
             if (a_msg->type == F4SE::MessagingInterface::kGameDataReady) ngvr::InstallHarnessPresentHook();
         });
