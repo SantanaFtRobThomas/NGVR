@@ -8,7 +8,9 @@
 #include "Headset.h"
 #include "MathLogic.h"
 
+#include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 
 struct ID3D11Device;

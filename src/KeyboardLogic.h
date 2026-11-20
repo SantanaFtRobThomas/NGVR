@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace ngvr::keyboard
 {
@@ -99,4 +100,84 @@ namespace ngvr::keyboard
         for (int r = 0; r < 3; ++r) { a_out[r][0] = x[r]; a_out[r][1] = y[r]; a_out[r][2] = z[r]; a_out[r][3] = t[r]; }
         return true;
     }
+
+    // [Input] bOwnKeyboard: NGVR's own keyboard, drawn in its menu's picture and typed on with the laser, for where SteamVR's never
+    // draws (the user's PC: every one since 3 November logged "render layout==null, bailing", the rename of 2026-11-20 23:44 too).
+    enum class KeyKind : std::uint8_t { Char, Back, Shift, Caps, Space, Clear, Done, Cancel };
+    struct KeyDef
+    {
+        const char* lower;   // what it types, or its label
+        const char* upper;   // with shift (or caps, for a letter)
+        KeyKind     kind = KeyKind::Char;
+        float       width = 1;   // in keys
+    };
+    inline const std::vector<std::vector<KeyDef>>& Layout()
+    {
+        using K = KeyKind;
+        static const std::vector<std::vector<KeyDef>> rows{
+            { { "1", "!" }, { "2", "@" }, { "3", "#" }, { "4", "$" }, { "5", "%" }, { "6", "^" }, { "7", "&" }, { "8", "*" }, { "9", "(" },
+              { "0", ")" }, { "-", "_" }, { "=", "+" }, { "Back", "Back", K::Back, 1.6f } },
+            { { "q", "Q" }, { "w", "W" }, { "e", "E" }, { "r", "R" }, { "t", "T" }, { "y", "Y" }, { "u", "U" }, { "i", "I" }, { "o", "O" },
+              { "p", "P" }, { "[", "{" }, { "]", "}" }, { "Clear", "Clear", K::Clear, 1.6f } },
+            { { "Caps", "Caps", K::Caps, 1.3f }, { "a", "A" }, { "s", "S" }, { "d", "D" }, { "f", "F" }, { "g", "G" }, { "h", "H" }, { "j", "J" },
+              { "k", "K" }, { "l", "L" }, { ";", ":" }, { "'", "\"" }, { "Done", "Done", K::Done, 1.3f } },
+            { { "Shift", "Shift", K::Shift, 1.8f }, { "z", "Z" }, { "x", "X" }, { "c", "C" }, { "v", "V" }, { "b", "B" }, { "n", "N" }, { "m", "M" },
+              { ",", "<" }, { ".", ">" }, { "/", "?" }, { "Shift", "Shift", K::Shift, 1.8f } },
+            { { "Cancel", "Cancel", K::Cancel, 2.5f }, { "Space", "Space", K::Space, 8.6f }, { "Done", "Done", K::Done, 2.5f } },
+        };
+        return rows;
+    }
+
+    // What's typed: the text, at most a_limit characters (code points, not bytes; 0 for no limit), shift for the next key, caps.
+    struct Typing
+    {
+        std::string   text;
+        std::uint32_t limit = 0;
+        bool          shift = false, caps = false;
+    };
+
+    inline std::size_t Chars(std::string_view a_utf8)
+    {
+        std::size_t n = 0;
+        for (const char c : a_utf8) if ((static_cast<unsigned char>(c) & 0xC0) != 0x80) ++n;
+        return n;
+    }
+
+    inline bool IsLetter(const KeyDef& a_k) { return a_k.kind == KeyKind::Char && a_k.lower[0] >= 'a' && a_k.lower[0] <= 'z' && a_k.lower[1] == 0; }
+
+    // What a key shows and types now: a letter's capital with shift or caps (not both), another character's other with shift.
+    inline std::string_view Face(const KeyDef& a_k, const Typing& a_t)
+    {
+        if (a_k.kind != KeyKind::Char) return a_k.lower;
+        const bool up = IsLetter(a_k) ? a_t.shift != a_t.caps : a_t.shift;
+        return up ? a_k.upper : a_k.lower;
+    }
+
+    // A key pressed: 0 typing on, 1 Done, 2 Cancel. A character past the limit isn't typed; Back takes the last whole character.
+    inline int Press(Typing& a_t, const KeyDef& a_k)
+    {
+        const auto add = [&](std::string_view a_s) {
+            if (a_t.limit == 0 || Chars(a_t.text) + Chars(a_s) <= a_t.limit) a_t.text += a_s;
+        };
+        switch (a_k.kind) {
+        case KeyKind::Char:
+            add(Face(a_k, a_t));
+            a_t.shift = false;
+            return 0;
+        case KeyKind::Space: add(" "); a_t.shift = false; return 0;
+        case KeyKind::Back:
+            while (!a_t.text.empty() && (static_cast<unsigned char>(a_t.text.back()) & 0xC0) == 0x80) a_t.text.pop_back();
+            if (!a_t.text.empty()) a_t.text.pop_back();
+            return 0;
+        case KeyKind::Shift: a_t.shift = !a_t.shift; return 0;
+        case KeyKind::Caps: a_t.caps = !a_t.caps; return 0;
+        case KeyKind::Clear: a_t.text.clear(); return 0;
+        case KeyKind::Done: return 1;
+        case KeyKind::Cancel: return 2;
+        }
+        return 0;
+    }
+
+    // A key's name for the harness's RM aim and the log: "key " and its row and place ("key 2.5" is the third row's sixth, 'g').
+    inline std::string KeyLabel(std::size_t a_row, std::size_t a_col) { return "key " + std::to_string(a_row) + "." + std::to_string(a_col); }
 }

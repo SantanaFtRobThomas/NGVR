@@ -3139,7 +3139,8 @@ namespace ngvr
                 if (SUCCEEDED(a_sc->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&bb))) && bb) {
                     if (EnsureEyeTexture(bb)) {
                         const auto& s = GetSettings();
-                        const Frame menuFrame = GetLatestFrame();   // the pose the eyes were drawn from: nothing waits for a new one before Present
+                        Frame menuFrame = GetLatestFrame();   // the pose the eyes were drawn from: nothing waits for a new one before Present
+                        keyboard::Unfilter(menuFrame);        // [Input] bOwnKeyboard: its keys typed on with the trigger the game's held from
                         menu::Update(g_device, g_context, menuFrame);
                         terminal::Update(menuFrame);   // [Terminal] bLaserOnMonitor, before the panel's decision: its menu may not want the panel
                         // [Stereo] bEyesBeforeUI: the headset gets the world without the 2D UI (the window keeps it)

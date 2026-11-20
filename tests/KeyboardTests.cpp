@@ -1,6 +1,7 @@
 // KeyboardLogic.h: [Input] bKeyboard's hold on the controllers, and [Debug] sFakeKeyboard's answer.
 #include "KeyboardLogic.h"
 
+#include <algorithm>
 #include <cstdio>
 
 #define CHECK(c) do { if (!(c)) { std::printf("FAILED %s:%d %s\n", __FILE__, __LINE__, #c); return 1; } } while (0)
@@ -96,6 +97,49 @@ int main()
         CHECK(KeyboardPlace(head, 0.5f, 0.0f, m));
         CHECK(std::isfinite(m[0][3]) && std::fabs(m[1][1] - 1) < 1e-5f);
         CHECK(std::fabs(std::fabs(m[0][3]) + std::fabs(m[2][3]) - 0.5f) < 1e-4f);
+    }
+
+    // [Input] bOwnKeyboard: typing, shift for one key, caps for letters, Back by whole characters, the limit in characters.
+    {
+        const auto& rows = Layout();
+        const auto find = [&](std::string_view a_lower) -> const KeyDef& {
+            for (const auto& row : rows) for (const auto& k : row) if (a_lower == k.lower) return k;
+            return rows[0][0];
+        };
+        Typing t;
+        t.text = "Gun";
+        t.limit = 6;
+        CHECK(Press(t, find("s")) == 0 && t.text == "Guns");
+        CHECK(Press(t, find("Shift")) == 0 && t.shift);
+        CHECK(Face(find("1"), t) == "!" && Face(find("a"), t) == "A");
+        CHECK(Press(t, find("1")) == 0 && t.text == "Guns!" && !t.shift);
+        CHECK(Press(t, find("Caps")) == 0 && t.caps);
+        CHECK(Face(find("a"), t) == "A" && Face(find("1"), t) == "1");
+        t.shift = true;
+        CHECK(Face(find("a"), t) == "a");   // shift with caps: small
+        t.shift = false;
+        CHECK(Press(t, find("x")) == 0 && t.text == "Guns!X");
+        CHECK(Press(t, find("y")) == 0 && t.text == "Guns!X");   // at the limit
+        CHECK(Press(t, find("Back")) == 0 && t.text == "Guns!");
+        t.text = "Caf\xC3\xA9";   // the last a two-byte character
+        CHECK(Chars(t.text) == 4);
+        CHECK(Press(t, find("Back")) == 0 && t.text == "Caf");
+        CHECK(Press(t, find("Space")) == 0 && t.text == "Caf ");
+        CHECK(Press(t, find("Clear")) == 0 && t.text.empty());
+        CHECK(Press(t, find("Back")) == 0 && t.text.empty());
+        CHECK(Press(t, find("Done")) == 1 && Press(t, find("Cancel")) == 2);
+        t.limit = 0;
+        for (int i = 0; i < 100; ++i) Press(t, find("z"));
+        CHECK(Chars(t.text) == 100);
+        CHECK(KeyLabel(2, 5) == "key 2.5");
+        // Every key has both faces, and the rows' widths are near each other, the space bar's row too.
+        float widest = 0, narrowest = 1e9f;
+        for (const auto& row : rows) {
+            float w = 0;
+            for (const auto& k : row) { CHECK(k.lower && k.upper && k.width > 0); w += k.width; }
+            widest = std::max(widest, w); narrowest = std::min(narrowest, w);
+        }
+        CHECK(widest - narrowest < 1.5f);
     }
 
     std::printf("KeyboardTests passed\n");

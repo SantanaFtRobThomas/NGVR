@@ -1,6 +1,7 @@
 #include "Keyboard.h"
 #include "KeyboardLogic.h"
 #include "Config.h"
+#include "Menu.h"
 #include "MenuRef.h"
 
 #include <atomic>
@@ -43,7 +44,12 @@ namespace ngvr::keyboard
         std::mutex        g_lock;
         Asked             g_asked;   // under g_lock
         std::atomic<bool> g_up{ false };
+        std::atomic<bool> g_own{ false };   // [Input] bOwnKeyboard: the one up is NGVR's (Menu.cpp), not the headset's
         Hold              g_hold;    // the frame thread's
+        // [Input] bOwnKeyboard: the controllers as they were before the hold, for NGVR's keyboard, which the laser and trigger type on: the
+        // newest frame's, which SetLatestFrame numbers only after the hold (kbo1: a frame's own number never matched, no key pressed).
+        std::mutex        g_rawLock;
+        Controller        g_raw[2]{};
         REL::THookVFT<void(void*, TextRequest*)>* g_hook = nullptr;
 
         // The open menu whose IMenu is a_user, held; none for none.
@@ -122,10 +128,14 @@ namespace ngvr::keyboard
             auto* hs = GetHeadset();
             const std::string text = a_request->text ? a_request->text : "";
             const std::string description = menu == "ExamineMenu" ? "Rename" : menu;
-            if (!hs || !hs->ShowKeyboard(description, text, a_request->limit)) {
+            const bool own = s.keyboardOwn;
+            if (own) {
+                menu::OpenKeys(description, text, a_request->limit);   // [Input] bOwnKeyboard
+            } else if (!hs || !hs->ShowKeyboard(description, text, a_request->limit)) {
                 REX::INFO("keyboard: {} asks for text, '{}': the headset's runtime has no keyboard ([Input] bKeyboard)", menu, text);
                 return;
             }
+            g_own = own;
             {
                 std::scoped_lock l(g_lock);
                 g_asked = Asked{ reinterpret_cast<DoneFn>(a_request->done), reinterpret_cast<CancelFn>(a_request->cancel), a_request->user, menu };
@@ -134,6 +144,7 @@ namespace ngvr::keyboard
             REX::INFO("keyboard: {} asks for text, '{}', at most {}: the keyboard is coming up; the controllers reach nothing in the game "
                       "till it goes (done {:#x}, cancel {:#x}) ([Input] bKeyboard)",
                 menu, text, a_request->limit, reinterpret_cast<std::uintptr_t>(a_request->done), reinterpret_cast<std::uintptr_t>(a_request->cancel));
+            if (own) REX::INFO("keyboard: it's NGVR's own ([Input] bOwnKeyboard)");
         }
     }
 
@@ -163,21 +174,23 @@ namespace ngvr::keyboard
         else if (s_gripsSince == std::chrono::steady_clock::time_point{}) s_gripsSince = std::chrono::steady_clock::now();
         if (g_up) {
             auto* hs = GetHeadset();
+            const bool own = g_own;
             Asked asked;
             { std::scoped_lock l(g_lock); asked = g_asked; }
             auto* ui = RE::UI::GetSingleton();
-            if (!hs) {
+            const auto hide = [&](std::string_view a_why) { if (own) menu::CloseKeys(a_why); else if (hs) hs->HideKeyboard(); };
+            if (!hs && !own) {
                 g_up = false;
             } else if (ui && !menus::IsOpen(ui, RE::BSFixedString{ asked.menu.c_str() })) {
-                hs->HideKeyboard();
+                hide("the menu that asked closed");
                 g_up = false;
                 REX::INFO("keyboard: {} closed while the keyboard was up: taken down, nothing given", asked.menu);
             } else if (grips && escape > 0 && std::chrono::steady_clock::now() - s_gripsSince > std::chrono::duration<float>(escape)) {
-                hs->HideKeyboard();
+                hide("both grips");
                 g_up = false;
                 REX::INFO("keyboard: both grips held {:.1f} s: taken down, as closed ([Input] fKeyboardGripsClose)", escape);
                 if (auto* task = F4SE::GetTaskInterface()) task->AddUITask([asked] { Give(asked, 2, {}); });
-            } else if (std::string text; const int result = hs->KeyboardResult(text)) {
+            } else if (std::string text; const int result = own ? menu::KeysResult(text) : hs->KeyboardResult(text)) {
                 g_up = false;
                 if (auto* task = F4SE::GetTaskInterface()) task->AddUITask([asked, result, text] { Give(asked, result, text); });
                 else REX::WARN("keyboard: no F4SE task interface: the answer can't reach the game");
@@ -185,6 +198,11 @@ namespace ngvr::keyboard
         }
         const bool up = g_up;
         static bool s_holding = false;
+        if (up && g_own) {
+            std::scoped_lock l(g_rawLock);
+            g_raw[0] = a_frame.hand[0];
+            g_raw[1] = a_frame.hand[1];
+        }
         for (int i = 0; i < 2; ++i) {
             auto& h = a_frame.hand[i];
             Pad p{ h.buttons, h.trigger, h.grip, h.stickX, h.stickY };
@@ -198,4 +216,17 @@ namespace ngvr::keyboard
     }
 
     bool Up() { return g_up; }
+
+    void Unfilter(Frame& a_frame)
+    {
+        if (!g_up || !g_own) return;
+        std::scoped_lock l(g_rawLock);
+        for (int i = 0; i < 2; ++i) {
+            a_frame.hand[i].buttons = g_raw[i].buttons;
+            a_frame.hand[i].trigger = g_raw[i].trigger;
+            a_frame.hand[i].grip = g_raw[i].grip;
+            a_frame.hand[i].stickX = g_raw[i].stickX;
+            a_frame.hand[i].stickY = g_raw[i].stickY;
+        }
+    }
 }

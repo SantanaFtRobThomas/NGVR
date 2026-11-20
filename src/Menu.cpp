@@ -8,6 +8,7 @@
 #include "Input.h"
 #include "Mcm.h"
 #include "InputLogic.h"
+#include "KeyboardLogic.h"
 #include "MenuLogic.h"
 #include "GlyphLogic.h"
 #include "NudgeBox.h"
@@ -33,6 +34,14 @@ namespace ngvr::menu
         std::atomic<bool> g_opening{ false };   // set as it opens: the next Update places it ahead of the head and arms the buttons
         std::atomic<bool> g_quick{ false };     // open as the quick menu's wheel ([Quick]) rather than the settings
         std::atomic<int>  g_quickHand{ 1 };     // the hand whose click opened the wheel: it opens ahead of that hand
+        // [Input] bOwnKeyboard: open as NGVR's keyboard (KeyboardLogic.h), over the game's menu that asked for text. Its answer: 0 none
+        // yet, 1 Done with g_keysText, 2 closed without.
+        std::atomic<bool> g_keys{ false };
+        std::mutex        g_keysMutex;
+        keyboard::Typing  g_typing;              // Update's, and OpenKeys' before it opens
+        std::string       g_keysTitle, g_keysText;
+        std::atomic<int>  g_keysResult{ 0 };
+        constexpr int     kKeysHigh = 470;       // the keyboard's part of the picture, from its top
 
         // ImGui and the picture it draws into: made the first time the menu opens, kept for good.
         bool                    g_ready = false, g_failed = false;
@@ -82,6 +91,10 @@ namespace ngvr::menu
         void Close(std::string_view a_why)
         {
             if (!g_open.exchange(false)) return;
+            if (g_keys.exchange(false)) {
+                int none = 0;
+                g_keysResult.compare_exchange_strong(none, 2);   // closed without Done
+            }
             g_laserShows = false;
             g_clearHovered = true;   // Toggle and CloseQuick come from the input poll, the camera update and tasks, while Update uses them
             REX::INFO("menu: closed ({})", a_why);
@@ -248,7 +261,7 @@ namespace ngvr::menu
             if (!a_help.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) g_help = a_help;   // a greyed item says why
             if (!ImGui::IsItemVisible()) return;   // scrolled out of its page
             const auto lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
-            const float w = static_cast<float>(g_w), h = static_cast<float>(g_h);
+            const float w = static_cast<float>(g_w), h = static_cast<float>(g_keys ? kKeysHigh : g_h);   // the part of the picture shown
             const Place p{ lo.x / w, lo.y / h, hi.x / w, hi.y / h };
             g_placesBuilding[std::string(a_what)] = p;
             if (std::find(g_placesLogged.begin(), g_placesLogged.end(), a_what) != g_placesLogged.end()) return;
@@ -1251,11 +1264,108 @@ namespace ngvr::menu
         }
     }
 
+    namespace
+    {
+        // [Input] bOwnKeyboard: the keyboard in the picture's top kKeysHigh rows: what it's for, the text with a caret, and the keys, each
+        // an ImGui button the laser clicks (KeyboardLogic.h Press), Shift and Caps lit while on. Done or Cancel closes it with the answer.
+        void BuildKeys()
+        {
+            const auto& style = ImGui::GetStyle();
+            ImGui::SetNextWindowPos(ImVec2(0, 0));
+            ImGui::SetNextWindowSize(ImVec2(static_cast<float>(g_w), static_cast<float>(kKeysHigh)));
+            ImGui::Begin("NGVR keyboard", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
+            keyboard::Typing t;
+            std::string title;
+            { std::scoped_lock l(g_keysMutex); t = g_typing; title = g_keysTitle; }
+            ImGui::TextDisabled("%s", title.c_str());
+            if (t.limit > 0) {
+                ImGui::SameLine();
+                ImGui::TextDisabled("  %zu of %u", keyboard::Chars(t.text), t.limit);
+            }
+            const float line = ImGui::GetTextLineHeightWithSpacing();
+            ImGui::BeginChild("typed", ImVec2(0, line + style.WindowPadding.y * 2), true);
+            const std::string shown = t.text + "_";
+            ImGui::TextUnformatted(shown.c_str());
+            ImGui::EndChild();
+            const auto& rows = keyboard::Layout();
+            float units = 0;
+            for (const auto& k : rows[0]) units += k.width;
+            const float across = static_cast<float>(g_w) - 2 * style.WindowPadding.x;
+            const float unit = (across - (static_cast<float>(rows[0].size()) - 1) * style.ItemSpacing.x) / units;
+            const float keyH = std::max(line, (ImGui::GetContentRegionAvail().y - (static_cast<float>(rows.size()) - 1) * style.ItemSpacing.y) / static_cast<float>(rows.size()));
+            int answer = 0;
+            for (std::size_t r = 0; r < rows.size(); ++r) {
+                for (std::size_t c = 0; c < rows[r].size(); ++c) {
+                    const auto& k = rows[r][c];
+                    if (c) ImGui::SameLine();
+                    const bool lit = (k.kind == keyboard::KeyKind::Shift && t.shift) || (k.kind == keyboard::KeyKind::Caps && t.caps);
+                    if (lit) ImGui::PushStyleColor(ImGuiCol_Button, style.Colors[ImGuiCol_ButtonActive]);
+                    const std::string label = std::string(keyboard::Face(k, t)) + "##" + keyboard::KeyLabel(r, c);
+                    const float w = unit * k.width + (k.width - 1) * style.ItemSpacing.x;
+                    if (ImGui::Button(label.c_str(), ImVec2(w, keyH)) && answer == 0) {
+                        answer = keyboard::Press(t, k);
+                        REX::INFO("menu: keyboard key '{}' ({}): '{}'", keyboard::Face(k, g_typing), keyboard::KeyLabel(r, c), t.text);
+                    }
+                    if (lit) ImGui::PopStyleColor();
+                    Hovered(keyboard::KeyLabel(r, c));
+                }
+            }
+            ImGui::End();
+            {
+                std::scoped_lock l(g_keysMutex);
+                g_typing = t;
+                if (answer == 1) g_keysText = t.text;
+            }
+            if (answer == 1) {
+                g_keysResult = 1;
+                Close("its Done");
+            } else if (answer == 2) {
+                Close("its Cancel");
+            }
+            std::scoped_lock l(g_placesMutex);
+            g_places.swap(g_placesBuilding);
+            g_placesBuilding.clear();
+        }
+    }
+
+    void OpenKeys(std::string a_title, std::string a_text, std::uint32_t a_limit)
+    {
+        {
+            std::scoped_lock l(g_keysMutex);
+            g_typing = keyboard::Typing{ std::move(a_text), a_limit };
+            g_keysTitle = std::move(a_title);
+            g_keysText.clear();
+        }
+        if (g_open) Close("the keyboard's opening over it");
+        g_keysResult = 0;
+        g_quick = false;
+        g_keys = true;
+        g_opening = true;
+        g_open = true;
+        REX::INFO("menu: opening the keyboard ([Input] bOwnKeyboard)");
+    }
+
+    int KeysResult(std::string& a_text)
+    {
+        const int result = g_keysResult.exchange(0);
+        if (result == 1) { std::scoped_lock l(g_keysMutex); a_text = g_keysText; }
+        return result;
+    }
+
+    void CloseKeys(std::string_view a_why)
+    {
+        if (g_open && g_keys) Close(a_why);
+        g_keysResult = 0;   // taken down from outside: no answer to give
+    }
+
+    bool KeysOpen() { return g_open && g_keys; }
+
     void Toggle()
     {
         if (g_open) { Close("the hold"); return; }
         if (panel::Up()) { Tell("Close the game's menu first"); return; }
         g_quick = false;
+        g_keys = false;
         g_mcmStale = true;   // the mods' MCM files read again as its tab shows: they may have changed since
         g_opening = true;
         g_open = true;
@@ -1352,9 +1462,10 @@ namespace ngvr::menu
         OffDrawn(false);
         const auto& s = GetSettings();
         const bool quick = g_quick;
-        if (!quick && !s.menuEnabled) { Close("[Menu] bEnabled is off"); return; }
+        const bool keys = g_keys;   // [Input] bOwnKeyboard: over the game's menu that asked for text, so not closed by it
+        if (!quick && !keys && !s.menuEnabled) { Close("[Menu] bEnabled is off"); return; }
         if (quick && !s.quickEnabled) { Close("[Quick] bEnabled is off"); return; }
-        if (panel::Up() && !(quick && quick::Assigning())) { Close("a game menu came up"); return; }
+        if (panel::Up() && !(quick && quick::Assigning()) && !keys) { Close("a game menu came up"); return; }
         if (!Start(a_device, a_ctx)) { Close("it couldn't start"); return; }
         const auto now = std::chrono::steady_clock::now();
         const float dt = g_last.time_since_epoch().count() ? std::chrono::duration<float>(now - g_last).count() : 1.0f / 72.0f;
@@ -1379,6 +1490,14 @@ namespace ngvr::menu
                 const auto from = hand.pose.valid ? PosOf(hand.pose) : PosOf(a_frame.head);
                 g_pose = ui::PlacePanel(from, forward, s.quickDepth, s.quickLift, s.quickWidth, 1.0f);
                 quick::Opened();
+            } else if (keys) {
+                // [Input] bOwnKeyboard: where SteamVR's would be, fKeyboardDistance ahead along the heading and fKeyboardDrop below the eyes.
+                g_pose = ui::PlacePanel(PosOf(a_frame.head), forward, s.keyboardDistance > 0 ? s.keyboardDistance : 0.6f, -s.keyboardDrop, s.keyboardOwnWidth,
+                    static_cast<float>(g_w) / static_cast<float>(kKeysHigh));
+                // Tilted back to face the eyes, its top edge further away, as a keyboard on a desk is to you.
+                const auto toEyes = math::Normalized(math::Sub(PosOf(a_frame.head), g_pose.centre));
+                g_pose.up = math::Normalized(math::Cross(toEyes, g_pose.right));
+                if (g_pose.up.y < 0) g_pose.up = math::Scale(g_pose.up, -1.0f);
             } else {
                 g_pose = ui::PlacePanel(PosOf(a_frame.head), forward, s.menuDepth, s.menuLift, s.menuWidth, static_cast<float>(g_w) / static_cast<float>(g_h));
             }
@@ -1387,8 +1506,9 @@ namespace ngvr::menu
         }
         if (!g_placed) return;
         // [Menu] fWidth takes effect at once, about the middle; fDepth and fLift at the next opening, so it doesn't move away as it's used.
-        g_pose.width = quick ? s.quickWidth : s.menuWidth;
-        g_pose.height = quick ? s.quickWidth : s.menuWidth * static_cast<float>(g_h) / static_cast<float>(g_w);
+        g_pose.width = quick ? s.quickWidth : keys ? s.keyboardOwnWidth : s.menuWidth;
+        g_pose.height = quick ? s.quickWidth : keys ? s.keyboardOwnWidth * static_cast<float>(kKeysHigh) / static_cast<float>(g_w)
+                                                    : s.menuWidth * static_cast<float>(g_h) / static_cast<float>(g_w);
         const Step step = StepButtons(g_buttons, buttons);
         if (step.pressed[1] & kB) {
             // [Workshop] bNudgeBLeaves: in workshop mode with nudge mode on, the right B that shuts the quick menu switches nudge mode off
@@ -1456,7 +1576,7 @@ namespace ngvr::menu
         }
         // [Laser] fSmoothing, fSnapPixels and fClickSlopPixels, taken here as the menu picture's pixels.
         if (g_hit.hit) {
-            const auto px = ToPixels(g_hit.u, g_hit.v, g_w, g_h);
+            const auto px = ToPixels(g_hit.u, g_hit.v, g_w, keys ? kKeysHigh : g_h);
             g_cursor = ui::SmoothCursor(g_cursor, ui::Cursor{ px.x, px.y }, s.laserSmoothing, s.laserSnapPixels, g_haveCursor);
             g_haveCursor = true;
             const auto at = ui::HoldForClick(g_hold, g_cursor, down, s.laserClickSlop);
@@ -1473,7 +1593,8 @@ namespace ngvr::menu
         g_hovered.clear();
         ImGui_ImplDX11_NewFrame();
         ImGui::NewFrame();
-        Build();
+        if (keys) BuildKeys();
+        else Build();
         ImGui::Render();
         Render(a_ctx);
         g_drawn = true;
@@ -1507,7 +1628,7 @@ namespace ngvr::menu
             // ImGui draws over a target cleared to nothing (above), so the picture is premultiplied: blended as it is, its colours are ImGui's.
             blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, square, 1.0f, false, nullptr, true);
         } else {
-            const float menu[4]{ 0, 0, static_cast<float>(g_w), static_cast<float>(g_h) };   // not the palette's strip
+            const float menu[4]{ 0, 0, static_cast<float>(g_w), static_cast<float>(g_keys ? kKeysHigh : g_h) };   // not the palette's strip
             blit::DrawQuad(a_ctx, g_tex, a_eye, clip, false, false, menu);
         }
         if (!g_laserShows) return;

@@ -4,7 +4,8 @@
 // only on a Steam Deck, and otherwise to nobody (rnm1). NGVR takes the request there instead: SteamVR's keyboard comes up with the
 // text in it, as FO4VR's own (Fallout4VR.exe 1.2.72: IVROverlay::ShowKeyboardForOverlay at 0x140b3ba1b, the text read back at
 // 0x140bca29a), and its Done gives the text to the game's callback in the request, which is what flat's Steam handler does with
-// Steam's (0x1411c4440). [Debug] bLogTextInput logs each request. KeyboardLogic.h has the pure parts.
+// Steam's (0x1411c4440). [Debug] bLogTextInput logs each request. KeyboardLogic.h has the pure parts. [Input] bOwnKeyboard has NGVR's
+// own keyboard instead, in its menu's picture (Menu.cpp OpenKeys), typed on with the laser: SteamVR's never drew on the user's PC.
 #include "Headset.h"
 
 namespace ngvr::keyboard
@@ -19,4 +20,8 @@ namespace ngvr::keyboard
 
     // The keyboard is up. Any thread.
     bool Up();
+
+    // [Input] bOwnKeyboard: a_frame (the latest, as Update held it from the game) with the controllers as they were, for NGVR's keyboard
+    // in its menu, which the laser and trigger type on. Nothing changed for SteamVR's, or with none up. Any thread.
+    void Unfilter(Frame& a_frame);
 }
