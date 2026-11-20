@@ -6201,6 +6201,33 @@ creation. Then the bench exit they found and the crash after it, and the answers
   (lkm8) has no body ahead to see: `UpdateBody` stops outside first person. Stopped there and put to the user: FO4VR's way (third
   person while the Looks menu is up, the eyes put in front), or the cone's cause, or later.
 
+### Subtitles (2026-11-21, `[Subtitles]`, `Subtitles.cpp`, `SubtitlesLogic.h`)
+
+The user asked for subtitles on the body HUD as FO4VR has them, with a SKIP prompt under a line that can be skipped. The plan is
+`shots/work/plan-subtitles-2026-11-21.md`. What the probes found (batches 911 and 912, Codsworth in Sanctuary):
+
+| Finding | Run | Measured or inferred |
+|---|---|---|
+| MenuTopicManager +0x4E (CommonLibF4's canSkip) is 0 while a line plays and 1 with the choices up; +0x4C is 1 while a conversation is open | skp1, skp2 | measured |
+| The right A (pad 0x1000) skips the line playing, the greeting and the player's own included; with the choices up it picks the bottom one | skp2 | measured |
+| The HUD's line is `BottomCenterGroup_mc.SubtitleText_mc` (SubtitleText_tf, SpeakerName_tf); it drops 70 units and fades out over 0.35 s as XDI's List_mc fades in, so the two overlap | skp1, skp2 | measured |
+| With Dialogue Subtitles off the game keeps no line (SubtitleManager empty, the HUD's text a space) | skp3, skp4 | measured |
+| FO4VR hangs its subtitles on UprightHmdLagNode, lag 2.5 to 45 degrees, 20 deg/s^2 to 45 deg/s (its VRUI settings' values) | strings | measured values; units inferred |
+
+`iDialogue` and `iGeneral` set the game's two switches at load, kept out of Fallout4Prefs.ini. `bOwn` (off in the repo, on in the
+user's INI) hooks HUDMenu's AdvanceMovie after Prompts' hook: as each advance ends it reads the line and hides the HUD's copy (the
+movie captured again), and before the next it shows it again. Menu.cpp draws the line with the speaker over it and, while
+`Skippable`, the A control's glyph from the route (`prompts::MarkOfPad`) and the game's $SKIP. The panel is placed by `sMount` on a
+level frame that follows the head's yaw with FO4VR's lag. A line the HUD hasn't advanced over for 0.5 s isn't shown.
+
+| Run | bOwn | What it showed | Measured or inferred |
+|---|---|---|---|
+| skp5 | 1 | Codsworth's line on the panel low ahead with (A) SKIP, none of the game's copy; SKIP gone as the choices came | measured |
+| skp6 | 0 | the game's small line on the conversation's panel, as before | measured |
+| skp7 | 1 | a 30 degree head turn left the panel behind, centred again 1.5 s later; the A at 10.5 s ended the line 1.3 s early | measured |
+
+Not covered: General Subtitles (lines not said to you) with bOwn, the player's own line's look, and a menu opening over a line.
+
 ### Answers to the play test of 20 November (2026-11-20)
 
 The user's answers saved in `shots/work/playtest-open-2026-11-19b.md` and its New Issues, from the play of 2026-11-20 13:00
