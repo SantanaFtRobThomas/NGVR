@@ -54,6 +54,7 @@ namespace ngvr::lockpick
             RE::NiPointer<RE::NiAVObject> copy;
             RE::NiPointer<RE::NiAVObject> from;   // the game's, held so it can be shown again as the copy goes
             bool                          logged = false;
+            bool                          unseen = false;   // the world's cull never reached the copy: the game's own shown instead
             std::int64_t                  madeAt = 0;
         };
         WorldPiece                g_worldLock, g_worldPick;
@@ -137,6 +138,7 @@ namespace ngvr::lockpick
                 if (piece->from && piece->from->GetAppCulled()) piece->from->SetAppCulled(false);
                 piece->from.reset();
                 piece->logged = false;
+                piece->unseen = false;
             }
             g_worldParent.reset();
             g_scenePlaced = false;
@@ -158,7 +160,14 @@ namespace ngvr::lockpick
             auto* const cam = RE::PlayerCamera::GetSingleton();
             auto* const root = cam ? cam->cameraRoot.get() : nullptr;
             if (!root || !a_lock) return;
-            const float h = ngvr::PlayHeading();
+            // Where the eyes look, level: the heading the headset's forward was laid onto, with the head's turn off that forward (in a
+            // menu the heading stays put and the head turns alone).
+            float h = ngvr::PlayHeading();
+            if (const Frame frame = GetLatestFrame(); frame.head.valid) {
+                math::Mat3 hmd;
+                std::memcpy(hmd.m, frame.head.rot, sizeof hmd.m);
+                h = math::WrapPi(h + math::WrapPi(math::TrackingYaw(hmd) - PlayYaw()));
+            }
             const math::Vec3 forward{ std::sin(h), std::cos(h), 0 }, right{ std::cos(h), -std::sin(h), 0 }, up{ 0, 0, 1 };
             const math::Vec3 eyes{ root->world.translate.x, root->world.translate.y, root->world.translate.z };
             const float scale = s.lockpickWorldScale;
@@ -209,6 +218,7 @@ namespace ngvr::lockpick
                 if (a_piece.from && a_piece.from->GetAppCulled()) a_piece.from->SetAppCulled(false);
                 a_piece.from = RE::NiPointer<RE::NiAVObject>(a_from);
                 a_piece.madeAt = NowMs();
+                a_piece.unseen = false;
                 if (!copy) { REX::WARN("lockpick: the {} wouldn't copy ([Lockpick] bWorld)", a_what); return; }
                 g_worldParent->AttachChild(copy, false);
                 REX::INFO("lockpick: the {} '{}' copied into the world: in the menu's scene at ({:.1f} {:.1f} {:.1f}) scale {:.2f}, its bound {:.1f} units across ([Lockpick] bWorld)",
@@ -234,8 +244,20 @@ namespace ngvr::lockpick
             if (a_piece.copy->GetAppCulled()) a_piece.copy->SetAppCulled(false);
             // The menu draws its own lock into the UI's layer, which goes over the world with the HUD while the panel's away: the same
             // picture in both eyes, at no depth (lkw6: the lock's pixels the same in each eye with [Stereo] bBorrowRightEye off, the sky
-            // 92 px apart). Hidden in the menu's scene, so only the world's copy shows.
-            if (!a_from->GetAppCulled()) a_from->SetAppCulled(true);
+            // 92 px apart). Hidden in the menu's scene, so only the world's copy shows; but shown again if the world's cull hasn't
+            // reached the copy half a second on (its fade node's frame count still 0, as lkx6's never drawn copy had), so there's
+            // always a lock.
+            if (!a_piece.unseen && NowMs() - a_piece.madeAt > 500) {
+                if (auto* const fade = a_piece.copy->IsFadeNode(); fade && fade->frameCounter == 0) {
+                    a_piece.unseen = true;
+                    REX::WARN("lockpick: the world never drew the {}'s copy: the game's own flat one shown instead ([Lockpick] bWorld)", a_what);
+                }
+            }
+            if (a_piece.unseen) {
+                if (a_from->GetAppCulled()) a_from->SetAppCulled(false);
+            } else if (!a_from->GetAppCulled()) {
+                a_from->SetAppCulled(true);
+            }
             // Its place in the world: the menu's scene placed, then where the game has it in that scene.
             const hands::Xform parentWorld = hands::ToXform(g_worldParent->world);
             const hands::Xform world = hands::Compose(g_scene, hands::ToXform(a_from->local));
