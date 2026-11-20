@@ -1137,7 +1137,10 @@ namespace ngvr::workshop
             bool on = false;
             math::Vec3 from{}, along{}, to{};
             float reach = 0;
-            if (s.workshopPointerBeam && g_inMode && s.workshopPointerHand >= 0) {
+            // [Workshop] bPointerBeamOffInQuick: none while the quick menu's open, as the menus' laser hides then (the play test of
+            // 2026-11-19, item 2: "the yellow laser pointer ... does not disappear whilst PALM is open").
+            const bool quickHides = s.workshopPointerBeamOffInQuick && menu::QuickOpen();
+            if (s.workshopPointerBeam && g_inMode && s.workshopPointerHand >= 0 && !quickHides) {
                 {
                     std::scoped_lock l(g_smoothMutex);
                     on = g_given;
@@ -1158,6 +1161,10 @@ namespace ngvr::workshop
                         }
                     }
                 }
+            }
+            if (static bool s_hid = false; quickHides != s_hid && (g_inMode || s_hid)) {
+                s_hid = quickHides;
+                if (s.workshopLog) REX::INFO("workshop: the pointer beam {} ([Workshop] bPointerBeamOffInQuick)", s_hid ? "hidden: the quick menu's open" : "back: the quick menu's closed");
             }
             std::scoped_lock l(g_beamMutex);
             g_beamOn = on;

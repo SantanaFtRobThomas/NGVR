@@ -6117,6 +6117,8 @@ The user's answers saved in `shots/work/playtest-open-2026-11-19b.md` and its Ne
   `vats::CritPress` both ask it, so the CRIT label's marks follow. Proof, batch 815: vcx1 (off) labelled the left X alone; the
   right A at 15 s was its own, the magazine's release as with the meter not full (`reload: magazine freed`), and the game had its
   'Accept', which with bFire's no queue did nothing; the left X at 18 s armed. vcx0 (both): both marks, the right A armed.
+- **The workshop's pointer under the wheel** (item 2): `[Workshop] bPointerBeamOffInQuick`, on. Proof, batch 815: wqp1 hid the
+  yellow beam from the wheel's opening at 13 s to its closing at 16 s (log line and stills), wqp0 kept it over the wheel.
 
 ### Answers to the play test of 19 November (2026-11-19 evening)
 
