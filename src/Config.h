@@ -561,7 +561,7 @@ namespace ngvr
         float       holstersShowColor[4]{ 1.0f, 1.0f, 1.0f, 0.5f };      // [Holsters] fShowRed ... fShowAlpha: a slot's ring; its inside a quarter as strong
         float       holstersShowActColor[4]{ 0.3f, 1.0f, 0.4f, 0.9f };   // [Holsters] fShowActRed ...: the slot a press would act on
         bool        holstersShowDepthTest = false; // [Holsters] bShowDepthTest: the hand, the gun, the body or the world in front of a slot hides it
-        std::array<std::string, 5> holstersSlots{ "RLeg_Thigh, 8, 4, -4, 0, -90, 0, 0", "LLeg_Thigh, -8, 4, -4, 0, 90, 0, 180", "Chest, -10, 14, -6, 0, 0, -60, 90", "", "" };   // [Holsters] sRightHip ... sLeftShoulder
+        std::array<std::string, 5> holstersSlots{ "RLeg_Thigh, 8, 19, 11, 0, -90, 0, 0", "LLeg_Thigh, -8, 19, 11, 0, 90, 0, 180", "Chest, -10, 20, 0, 0, 0, -60, 90", "", "" };   // [Holsters] sRightHip ... sLeftShoulder
         float       testThrow[4]{ 0, 0, 0, 0 };   // [Debug] sTestThrow: seconds after load, metres a second, degrees up, seconds cooked
         float       scopeReticleWidth = 0.006f;   // [Scope] fReticleWidth: the crosshair's thin line, a share of the picture's width
         float       scopeReticleColor[4]{ 0.0f, 0.0f, 0.0f, 0.9f };   // [Scope] fReticleRed, Green, Blue, Alpha
