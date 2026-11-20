@@ -89,6 +89,9 @@ namespace ngvr::minigames
             const bool passes = (*g_gate)(a_level);
             auto& a = t_activation;
             if (passes && a.terminal && a.ref && a.by == RE::PlayerCharacter::GetSingleton()) a.gatePassed = true;
+            if (!passes && a.ref && a.by == RE::PlayerCharacter::GetSingleton())
+                REX::INFO("minigames: terminal {:08X}: hacking level {} is beyond the player's perks: the game's answer ([Terminal] bSkipHacking)",
+                    a.ref->GetFormID(), static_cast<int>(a_level));
             return passes;
         }
 
