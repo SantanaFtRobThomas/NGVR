@@ -202,6 +202,8 @@ namespace ngvr::config
         "General.bHarnessOnly",
         "Camera.bLogShake",
         "Camera.bUnwrittenRootKeepsHeading",
+        "Camera.bHeadingFromPlayer",
+        "Camera.fHeadingFromPlayerMaxDegrees",
         "Camera.iForwardAxis",
         "Camera.iUpAxis",
         "Camera.iRightAxis",

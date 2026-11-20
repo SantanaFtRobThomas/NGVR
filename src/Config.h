@@ -941,6 +941,8 @@ namespace ngvr
         bool        positionalTracking = true;   // moving the head sideways moves the view
         bool        headingFollowsHead = true;   // the player's heading turns with the head
         bool        unwrittenRootKeepsHeading = true;   // [Camera] an update where the game didn't turn the root keeps NGVR's heading
+        bool        headingFromPlayer = true;           // [Camera] bHeadingFromPlayer: in first person, the player's heading, not the root's animated one
+        float       headingFromPlayerMax = 3.0f;        // [Camera] fHeadingFromPlayerMaxDegrees: only while the root's that close to it
         std::string firstPersonStates;           // [Camera] sFirstPersonStates: camera states held over the player, the body hidden
         std::string followStates;                // [Camera] sFollowStates: camera states where the view goes as the body's head does, the body hidden
         float       powerArmorFadeSeconds = 0;    // [Camera] fPowerArmorFadeSeconds: the eyes fade to black over the way into and out of power armor

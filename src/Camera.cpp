@@ -399,6 +399,26 @@ namespace ngvr
                     }
                 }
             }
+            // [Camera] bHeadingFromPlayer: in first person, the player's own heading, while the root's within fHeadingFromPlayerMaxDegrees
+            // of it: a draw's or a reload's animation turns the first-person camera a little off the player (0.15 degrees and back over
+            // 0.6 s for the 10mm, wsd1), and that turn came into the view.
+            if (s.headingFromPlayer && !keptFromVats && !g_termOn && !g_heldOn) {
+                auto* const player = RE::PlayerCharacter::GetSingleton();
+                if (player && a_cam->currentState && a_cam->currentState->id.get() == RE::CameraState::kFirstPerson) {
+                    const float off = math::WrapPi(gameHeading - player->data.angle.z);
+                    const bool close = std::fabs(off) <= math::Rad(s.headingFromPlayerMax);
+                    if (close) gameHeading = player->data.angle.z;
+                    static float s_most = 0;
+                    static int s_frames = 0;
+                    if (close && std::fabs(off) > math::Rad(0.01f)) { s_most = std::max(s_most, std::fabs(off)); ++s_frames; }
+                    else if (s_frames > 0) {
+                        REX::INFO("camera: the game's root turned up to {:.2f} degrees off the player's for {} updates (weapon state {}): the view kept the player's heading "
+                                  "([Camera] bHeadingFromPlayer)", math::Deg(s_most), s_frames, static_cast<int>(player->weaponState));
+                        s_most = 0;
+                        s_frames = 0;
+                    }
+                }
+            }
             // [Camera] bUnwrittenRootKeepsHeading: on an update where the game hasn't turned the root itself, its turn is still the one NGVR
             // wrote, with the head's turn off the anchor in it. While the heading doesn't follow the head (a menu's open) the anchor stays,
             // so reading that back as the game's adds the head's turn again each such update: as a locker's menu opened with the head
