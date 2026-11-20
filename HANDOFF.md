@@ -351,6 +351,21 @@ The game draws the Pip-Boy's screen into array target 52 (876x700, the finished 
 expects to show it on the 3D Pip-Boy. `[Pipboy] sMode` puts that texture on the panel (`projected`, centred, sized by
 `fProjectedTop` and `fProjectedHeight`) or on the wrist (`wrist`, strapped to the controller for now, no arm model).
 
+**Parked 2026-11-20 (the user: "drop the wrist pip boy work for now, it's going to be a pain with the laser").** Their play test said
+the wrist screen hung upside down off the model and never grew; FO4VR puts the menu on the model's own screen and scales the model
+(read from its exe: fPipboyMinScale 1, fPipboyMaxScale 3, facing 35/50 and head 45/60 degree ramps, 0.2 per-frame decay,
+bPipboyDisableWhenNotLooking). A working start is saved, uncommitted, in `shots/work/s1112/wrist-parked/` (`wrist-pure.patch` with
+`git apply`, `wrist-mixed.patch` with `patch -p1`, for the Config files the Grab work shares). What it found, in batches 879 to 884:
+- The model's glass is 'Screen:0' under the NiNode 'Screen' (not skinned, 497 points, its texture 0 to 1), its points in its own x-z.
+  Its frame read from the tree plus the player's place is where it's drawn, but only once `body::Update` has laid the arms
+  (`hands::LayArmsOnBody`); read after `hands::Update` alone it stood on its edge (wpr6, wpb6).
+- On the glass, lifted 0.95 of the model's units to the bezel's rim, the panel reads right in both eyes (wlf3); at 0.003 m the
+  bezel's near lip should hide part of it, but the panel has no depth test and covers the lip (wlf1). Only the laser's glow tests depth.
+- Grown about 'PipboyRoot' the screen slides along the arm out of view and settles at x1.5 of 2 (wmg5); grown about the point on the
+  forearm under the screen, measured at its own size, is built but was not run.
+- Turned away (wpb9, 127 degrees) it hides; shutting the Pip-Boy or `sMode=projected` gives the glass back (wpc1, wpc2).
+- Open: the laser on a small screen on a moving arm, and the game's own glass (blank in the right eye, washed out in the left).
+
 The window's cursor doesn't reach its movie: the game picks through the 3D screen, and a head-locked camera isn't where it expects.
 A click moved the game's cursor (it clamps to the constraint rect, 75..800 by 95..605 at 1280x720) and did nothing. So the laser
 tells the movie directly: `Scaleform::GFx::Movie::NotifyMouseState(x, y, buttons, 0)`, every frame. Scaleform raises the movie's own
