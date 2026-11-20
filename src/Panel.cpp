@@ -904,6 +904,8 @@ namespace ngvr::panel
         // The laser.
         const bool wasDown = g_clickDown;
         g_laserShows = false;
+        // Before any return: its Shift goes up as the controls are let go, whether the panel is up or the hand tracked then or not.
+        SplashKey(a_frame);
         const int hand = s.laserHandAt;
         const auto& c = a_frame.hand[hand];
         // The quick menu's wheel over the panel ([Quick] bFavouriteWheel) has the laser: none here meanwhile.
@@ -956,7 +958,6 @@ namespace ngvr::panel
         g_mouseMode = mouse;
         KeepGameCursor(s.laserPipboyHideCursor && g_mouseMode && g_screen.tex != nullptr);
         bool stepped = false;
-        SplashKey(a_frame);
         if (g_mouseMode) stepped = KeysFromControllers(a_frame, seconds);
         if (g_mouseMode && top == "LevelUpMenu" && s.laserPerkChartStickSpeed > 0) MovePerkGrid(a_frame, seconds, s);
         if (padMenus) {   // a stick pushed is the pad working the menu: the laser stands aside till it moves
