@@ -6127,6 +6127,40 @@ The user's answers saved in `shots/work/playtest-open-2026-11-19b.md` and its Ne
   CPU (item 12 starts there). Proof: nbx3 (on, the hand level) shows both lines with the RT glyph, then "Nudge Mode: Wall" after
   the take at 22 s; nbx0 (off) has no box and no log line. batch-816's nbx1 had the hand pitched up 75 degrees and the box out of
   the still; `[Workshop] bLog` now gives the box's place in the head's axes once.
+- **FallUI's hints on the body before the hand** (item 3, its New Issues line): `[HandHud] bReadOnShownChildren`, on. A
+  `bShownChildrenOnly` piece is measured by the children that show; FallUI's bar shows and hides buttons as you point, and between
+  readings `fRefreshSeconds` apart a button that came up outside the last box went to the body's HUD. Between readings the shown
+  children and their places are compared, and a change reads again at once. Proof, batch 823: rfu1's box went from 94 to 212 units
+  within 4 ms of the hand reaching a log and back, its still 26 ms after shows SCRAP and EXIT on the wrist; rfu0 kept 94 for the
+  113 ms the hand was on the log, its still 27 ms in shows a slice, "RAP]".
+- **The camera move as a gun's drawn** (New Issues): no heading gap was found (`[Debug] bLogCamera`'s root heading line stayed under
+  0.05 degrees through a draw, drw runs), but `[Debug] fLogSlowWorkMs` (`SlowWork.h`) found `physics::Update` taking 11.8 to 13.6 ms
+  on the draw's frame, building every part's hull. `[Physics] iWeaponPartsPerFrame` (1) and `iWeaponHullDirections` (256,
+  `PhysicsLogic.h` ExtremePoints) spread and thin it: the worst frame 3.48 ms (drw6) against 9.65 (drw7). That this was the
+  user's camera move is inferred: their log's SteamVR repeat count was 0 throughout. Asked for an F10 at a draw.
+- **The Pip-Boy's mode while playing** (Q item 10): `[Pipboy] sMode` is a list in the settings menu and is read live. Proof, batch
+  822: pbm1 switched open both ways; pbm2/pbm3 switched closed and then opened.
+- **Either hand activates** (Q1, "The offhand is the hand NOT holding the gun. Currently, X does nothing. It should come up for each
+  hand, as in F4VR"): `[Activate] bEitherHand`, off in the repo, on in the user's INI with `[HandHud.Info] sOn=pick`. `Hands.cpp`
+  HookedPick casts the game's pick along sHand's line, reads the view caster's result (getter 2219548, a reference handle first),
+  and if that met nothing casts again along the other hand's. While the off hand has the pick, in play: its lower button is
+  Activate (`RouteLogic.h` Why::OffPicks, decided at the press as `bPowerArmorExitOffHand`'s is); the gun hand's Activate presses
+  nothing, as its own line meets nothing (`onActivateIdle`, and Input.cpp holds back bSendActions' action too); `[Reload]`'s eject
+  counts only the gun hand's pick as something to activate; and the prompt's glyph is the off hand's X (`SlotOfPad`). sOn=pick
+  hangs a HUD piece on the picking hand, its mount mirrored on the left. Proof, batches 825 to 831 (the test cell's desk terminal,
+  the left hand on it, the right at bare floor): the pick moved to the left hand; the prompt's still shows the terminal's name
+  above the left hand; the prompts audit went from "control RightA" to "control LeftA" (ehe3); the left X opened TerminalMenu
+  (ehe1); the right A opened nothing and the X still did (ehf3); off, the X opened nothing (ehe0). ehf2, the same recipe as ehf3,
+  hung once after the X (the main thread spinning in the renderer under HookedRenderPreUI, no TerminalMenu); ehf3 didn't, so it's
+  unattributed. How FO4VR itself does it is unchecked: its install isn't mounted.
+- **Loads in the middle of things** (items 10 to 12, "maybe try and test harness these"): batch 828, each run saving by console
+  and loading that save once, with `shots/work/s1112/saveiso.sh` pointing `sLocalSavePath` at a test folder for the batch (restored
+  and checked after; the user's flat saves untouched). The fake input replays from each load, so pass 2 does it all again from the
+  save. ldr2: the laser rifle's cell held in the off hand when the save loaded; after it, a cell taken and seated, count 27. ldg2: a
+  molotov in the hand with its pin out when the save loaded ("put back (a game's loading)"); after it, another taken, pinned and
+  thrown at 19.1 m/s, the count 5 to 4. lda2: from 1.5 s after the load a molotov taken and put back, the rifle drawn, its cell
+  out, a cell taken: every press did its thing in both passes, and `fLogSlowWorkMs` 8 logged nothing of NGVR's, only the game's
+  steps at the loading screen's end. Not covered: a grab in those seconds, and flicker, which the log can't show.
 
 ### Answers to the play test of 19 November (2026-11-19 evening)
 
