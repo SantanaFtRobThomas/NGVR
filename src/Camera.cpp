@@ -184,34 +184,48 @@ namespace ngvr
         std::chrono::steady_clock::time_point g_termRestoreAt{};
         int               g_termLogUpdates = 0;   // [Debug] bLogCamera: updates after the release still to log the view's yaw for
 
-        // The player is in a terminal as furniture, from the way in to the end of the way out.
-        bool AtTerminal(RE::PlayerCharacter* a_player)
+        // The furniture the player's in whose place NGVR keeps, from the way in to the end of the way out: 1 a terminal ([Terminal]
+        // bKeepPlace), 2 a workbench other than the power armor station ([UI] bBenchKeepPlace: TESFurniture's bench type, set for every
+        // bench, none for a chair or a bed). 0 for none.
+        int KeptFurniture(RE::PlayerCharacter* a_player)
         {
-            if (a_player->DoGetSitSleepState() == RE::SIT_SLEEP_STATE::kNormal) return false;
+            if (a_player->DoGetSitSleepState() == RE::SIT_SLEEP_STATE::kNormal) return 0;
             auto* const middle = a_player->currentProcess ? a_player->currentProcess->middleHigh : nullptr;
             const auto furniture = middle ? middle->occupiedFurniture.get() : RE::NiPointer<RE::TESObjectREFR>{};
             auto* const base = furniture ? furniture->GetObjectReference() : nullptr;
-            return base && base->GetFormType() == RE::ENUM_FORM_ID::kTERM;
+            if (!base) return 0;
+            if (base->GetFormType() == RE::ENUM_FORM_ID::kTERM) return 1;
+            if (base->GetFormType() != RE::ENUM_FORM_ID::kFURN) return 0;
+            const auto type = static_cast<RE::TESFurniture*>(base)->wbData.type.get();
+            return type != RE::WorkbenchData::Type::kNone && type != RE::WorkbenchData::Type::kPowerArmor ? 2 : 0;
         }
+        int g_termKind = 1;   // the kept furniture's, for the logs
 
-        // [Terminal] bKeepPlace, once an update before the view's placed.
+        const char* KeptKey(int a_kind) { return a_kind == 2 ? "[UI] bBenchKeepPlace" : "[Terminal] bKeepPlace"; }
+        const char* KeptName(int a_kind) { return a_kind == 2 ? "bench" : "terminal"; }
+
+        // [Terminal] bKeepPlace and [UI] bBenchKeepPlace, once an update before the view's placed. A bench puts the player at its spot on the
+        // way in as a terminal does, and its way out stands them up and moves them after about half a second with the controls locked
+        // (the user's play test of 2026-11-21: "the player physically moves... That shouldn't happen").
         void KeepPlaceAtTerminal(RE::PlayerCharacter* a_player)
         {
             const auto& s = GetSettings();
             const auto& at = a_player->data.location;
-            const bool in = AtTerminal(a_player);
+            const int kind = KeptFurniture(a_player);
+            const bool in = kind != 0;
             if (!in && !g_termOn) {
                 g_free = { { at.x, at.y, at.z, g_updateHeading }, a_player->data.angle.z, a_player->parentCell };
                 g_freeSeen = true;
                 return;
             }
             if (in && !g_termOn) {
-                if (!s.terminalKeepPlace || !g_freeSeen || a_player->parentCell != g_free.cell) return;
+                if (!(kind == 1 ? s.terminalKeepPlace : s.benchKeepPlace) || !g_freeSeen || a_player->parentCell != g_free.cell) return;
                 g_term = g_free;
+                g_termKind = kind;
                 g_termOn = true;
                 g_termRestoring = false;
-                REX::INFO("camera: [Terminal] bKeepPlace: the view kept at ({:.1f} {:.1f} {:.1f}) heading {:.1f} as the terminal's way in moved the player to ({:.1f} {:.1f} {:.1f}) heading {:.1f}",
-                    g_term.view.x, g_term.view.y, g_term.view.z, math::Deg(g_term.view.heading), at.x, at.y, at.z, math::Deg(a_player->data.angle.z));
+                REX::INFO("camera: {}: the view kept at ({:.1f} {:.1f} {:.1f}) heading {:.1f} as the {}'s way in moved the player to ({:.1f} {:.1f} {:.1f}) heading {:.1f}",
+                    KeptKey(kind), g_term.view.x, g_term.view.y, g_term.view.z, math::Deg(g_term.view.heading), KeptName(kind), at.x, at.y, at.z, math::Deg(a_player->data.angle.z));
                 return;
             }
             const float dx = at.x - g_term.view.x, dy = at.y - g_term.view.y, dz = at.z - g_term.view.z;
@@ -222,7 +236,7 @@ namespace ngvr
                 // than fKeepPlaceMostUnits: then the view's the game's again where the player is.
                 if (a_player->parentCell != g_term.cell || off > s.terminalKeepPlaceMostUnits) {
                     g_termOn = false;
-                    REX::INFO("camera: [Terminal] bKeepPlace: out of the terminal {:.0f} units from the kept place{}, so not put back", off,
+                    REX::INFO("camera: {}: out of the {} {:.0f} units from the kept place{}, so not put back", KeptKey(g_termKind), KeptName(g_termKind), off,
                         a_player->parentCell != g_term.cell ? " in another cell" : "");
                     return;
                 }
@@ -239,8 +253,8 @@ namespace ngvr
                 }
                 g_termRestoring = true;
                 g_termRestoreAt = std::chrono::steady_clock::now();
-                REX::INFO("camera: [Terminal] bKeepPlace: out of the terminal at ({:.1f} {:.1f} {:.1f}) heading {:.1f}, {:.0f} units from the kept place: putting the player back, heading {:.1f}",
-                    at.x, at.y, at.z, math::Deg(a_player->data.angle.z), off, math::Deg(g_term.angle));
+                REX::INFO("camera: {}: out of the {} at ({:.1f} {:.1f} {:.1f}) heading {:.1f}, {:.0f} units from the kept place: putting the player back, heading {:.1f}",
+                    KeptKey(g_termKind), KeptName(g_termKind), at.x, at.y, at.z, math::Deg(a_player->data.angle.z), off, math::Deg(g_term.angle));
                 return;
             }
             if (g_termRestoring) {
@@ -250,7 +264,7 @@ namespace ngvr
                     g_termOn = false;
                     g_termRestoring = false;
                     g_termLogUpdates = 10;
-                    REX::INFO("camera: [Terminal] bKeepPlace: {}: the player at ({:.1f} {:.1f} {:.1f}) heading {:.1f}", back ? "put back" : "not back after a second",
+                    REX::INFO("camera: {}: {}: the player at ({:.1f} {:.1f} {:.1f}) heading {:.1f}", KeptKey(g_termKind), back ? "put back" : "not back after a second",
                         at.x, at.y, at.z, math::Deg(a_player->data.angle.z));
                 }
             }

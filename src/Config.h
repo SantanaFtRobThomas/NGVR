@@ -824,6 +824,7 @@ namespace ngvr
         std::string wholePictureMenus = "LevelUpMenu";  // [UI] sWholePictureMenus: drawn into the game's picture, not iMenuLayer
         bool        noMenuBlur = true;     // the world stays sharp behind menus
         bool        benchQuickExit = true;   // [UI] bBenchQuickExit: a bench left while the game still sits you at it closes at once (BenchExit.cpp)
+        bool        benchKeepPlace = true;   // [UI] bBenchKeepPlace: the view stays where you stood at a workbench, the player put back after (Camera.cpp)
         bool        noTestCard = true;     // [UI] bNoTestCard: no loading screen's grid over the world while the Pause menu is open (Panel.cpp)
         bool        hideCrosshair = true;  // the game's crosshair off (its own bCrosshairEnabled): the gun and the laser are the aim
         bool        skipFeaturedItems = false;  // [UI] bSkipFeaturedItems: no paused inspect screen when a legendary item is first picked up
