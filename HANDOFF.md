@@ -6152,7 +6152,12 @@ The user's answers saved in `shots/work/playtest-open-2026-11-19b.md` and its Ne
   above the left hand; the prompts audit went from "control RightA" to "control LeftA" (ehe3); the left X opened TerminalMenu
   (ehe1); the right A opened nothing and the X still did (ehf3); off, the X opened nothing (ehe0). ehf2, the same recipe as ehf3,
   hung once after the X (the main thread spinning in the renderer under HookedRenderPreUI, no TerminalMenu); ehf3 didn't, so it's
-  unattributed. How FO4VR itself does it is unchecked: its install isn't mounted.
+  unattributed. FO4VR (1.2.72, its strings in `../fo4-vr-plus/re`) keeps a pick for each hand
+  (`PrimaryPlayerActivatePickRefEvent`, `SecondaryPlayerActivatePickRefEvent`, and a `Primary`/`SecondaryMultiActivateUseRolloverEvent`
+  each) and a prompt menu for each (`WSInteractRolloverPrimary`, `WSInteractRolloverSecondary`, each placed by its own
+  `fInteractRolloverPrimary*` and `fInteractRolloverSecondary*` in [VRUI]): measured from the strings. That both prompts can show at
+  once is inferred from their being two menus. NGVR's is one pick, the gun hand's first; the play-test list asks whether that's
+  enough.
 - **Loads in the middle of things** (items 10 to 12, "maybe try and test harness these"): batch 828, each run saving by console
   and loading that save once, with `shots/work/s1112/saveiso.sh` pointing `sLocalSavePath` at a test folder for the batch (restored
   and checked after; the user's flat saves untouched). The fake input replays from each load, so pass 2 does it all again from the
@@ -6161,6 +6166,60 @@ The user's answers saved in `shots/work/playtest-open-2026-11-19b.md` and its Ne
   thrown at 19.1 m/s, the count 5 to 4. lda2: from 1.5 s after the load a molotov taken and put back, the rifle drawn, its cell
   out, a cell taken: every press did its thing in both passes, and `fLogSlowWorkMs` 8 logged nothing of NGVR's, only the game's
   steps at the loading screen's end. Not covered: a grab in those seconds, and flicker, which the log can't show.
+- **The freeze by the desk terminal** (found by the harness, not the user): ehf2, ehg0, ehh7 and ehi2 froze, 4 in 25 runs at the
+  test cell's desk terminal. `shots/work/s1112/watch.sh` (sourced by the batches) sees NGVR.log still for 20 s, takes two gdb
+  dumps 1 s apart (`hangstate`) and kills the game by its PID. All four spun in FUN_1421d7120, the back-to-front draw of a
+  scene's sorted passes: FUN_142221890 finds a pass while the ordered list's head is set (the accumulator's +0x4d8: head +8,
+  tail +0x10, count +0x1c; a node's next at +0x40), FUN_142221940 takes one off only while the count is above 0. The dumps had
+  the head set and the count 0, unchanged 1 s apart; in the two read, the head was the test cell's armor workbench's 'dirt:1'.
+  How the list gets so is not known (inferred: a node linked twice, or a lost count). `[Game] bFixDrawListHang` (on;
+  `OrderedListLogic.h`, tests) checks the list before each of the nine calls of the sorted draw: a count of nodes that ends in null
+  passes in one walk; a head with a count of 0, or a cycle (cut), gets the count and tail from the walk, logged with the head's
+  shape, the eye and the camera. Proof at the consumer with `[Debug] bPlantDrawListFault` (dev), which zeroes a forward-stage
+  list's count once: plf0 (fix off) froze in FUN_142221890 with the same state, caught by watch.sh; plf1 (fix on) logged the
+  repair and quit. batch-836, 20 natural runs with the fix on, had no freeze and no repair line: the natural freeze is not yet
+  seen repaired. The planted list's head was 'ScreenStealthBoy:0' under a camera at (2 0 147) looking up, not an eye's.
+- **Rename at the weapon bench** (New Issues, "doesn't bring up a keyboard, and instantly exits if the laser pointer moves off
+  the weapon"): flat Fallout 4 asks for text through BSPCVirtualKeyboardDevice's slot 6 (0x141677000), which hands it to Steam's
+  gamepad keyboard only on a Steam Deck (BSSteamSystemUtility +0x1f8, `IsSteamRunningOnSteamDeck`) and otherwise to nobody (rnm1,
+  `[Debug] bLogTextInput`). FO4VR shows SteamVR's keyboard (Fallout4VR.exe 1.2.72: ShowKeyboardForOverlay at 0x140b3ba1b, 26
+  characters; its bench's AdvanceMovie 0x140b38620 reads GetKeyboardText, calls the movie's onVirtualKeyboardResult, then
+  AbortTextEditing). `[Input] bKeyboard` (`Keyboard.cpp`, `KeyboardLogic.h`; off in the repo, on in the user's INI) takes the
+  request there: SteamVR's keyboard comes up (shown and read on the frame's thread, KeyboardDone and KeyboardClosed_Global from
+  PollNextEvent, NGVR's only event reads), and on the UI thread Done sets the bench's name field through onVirtualKeyboardResult
+  and calls the request's done (0x140a5fd00, which flags the menu; its next frame calls AbortTextEditing, whose setter renames
+  with the field's text). A close calls the bench's cancel (0x140a5fd60) with its menu, which ends the edit with the old name;
+  flat's own Steam handler (0x1411c4440) gives the cancel no menu, which leaves the edit open. Only requests from an open menu are
+  shown; if that menu closes, the keyboard goes and nothing is given. While it's up both controllers are held from the game, and
+  a control still held as it goes stays held till let go; the laser doesn't move the game's cursor. `[Debug] sFakeKeyboard`
+  answers for the fake headset. Proof: kbd2 renamed to "NGVR Test Rifle" (the title and the list row from 19 s), and a second
+  Rename asked again; kbd1, built without the field set, kept the old name; kbd0 (off) showed nothing. kbc2's close ended the
+  edit with the old name; kbdc, with flat's cancel, left it open. SPECIALMenu's pair (0x140afe5d0, 0x140afe5f0) is handled the
+  same way, unproven. The exit: the bench's movie ends the edit when its list's selection changes
+  (`ExamineMenu.InventorySelectionChange` calls `AbortTextEditing`), and the laser's hover moves the selection. Proof, two rifles
+  in the list, the laser swept up across both rows during the edit (batch-839/840): exr4 (off) ended the edit at 19 s and took
+  the second rifle at 21 s; exr5 (on, the laser's cursor held but its hover into the movies not) took the second row too; exr6
+  (on, both held while the keyboard is up, `Panel.cpp` `others`) kept the edit and the first row through the sweep, and Done
+  renamed it (the list re-sorted it). With the keyboard off, the exit still happens as before.
+- **The test card while paused** (New Issues, F10 13:08, "a grid texture locked to the headset"; the user: "It's the test
+  card"): the loading screen's grid with registration marks (`Textures/Interface/Objects/LoadScreen/Overlay01_d.DDS`, in its
+  alpha; on `Interface/Objects/LoadScreen/LoadScreenTranslucent.nif`). One object (0x143273960, built at 0x14099a250) holds that
+  model and the opaque `LoadScreen02.nif`; its show (0x14099a3f0: this, over the world, force) culls one, shows the other and turns
+  on the 3D renderer that draws them over the whole picture. PauseMenu's constructor (0x140ad0aa0, the call at 0x140ad0cd4) shows
+  it over the world; its ProcessMessage (0x140ad1c60) hides it. MainMenu's constructor (0x14106e5f0) shows it too, and 0x141066268
+  forces the opaque one with no world behind. `[UI] bNoTestCard` (on) skips the Pause menu's call; the main menu's are left as they
+  are, untested (the harness never presses there). Proof, the left eye's stills before and during the Pause menu (batch-841,
+  `shots/work/s1112/pause.sh`): tcd0 (0) brightened the whole view outside the panel and drew the grid and a registration mark,
+  a mean change of 4.9 levels on the road below the panel; tcd1 (1) logged the skipped call and changed 0.55 there (moving grass).
+- **The ashes off the molotov** (New Issues, F10 13:13): not found. The F10s are 0.3 to 3 s after a molotov burst 3.6 m ahead;
+  the fire's glow moves to the view's right edge as the head turns left, as a fire on the ground does. The user is asked for two
+  F10s a second apart while turning.
+- **The main menu's "Press any button"** (New Issues, "doesn't do anything until I press a keyboard"): MainMenu's OnButtonEvent
+  (0x141070d80), before a player is engaged (BSSteamSystemUtility +0x110) and with the splash up (MainMenu +0x29b), takes any
+  button event's release, from any device. With bPadAndLaser the laser's clicks go into the movies, not the game's input, so
+  nothing reached it (inferred; the play logs since 16 November show no splash). `[Input] bSplashAnyButton` (on): while the
+  splash waits, a press of any control is Shift held (`Panel.cpp` SplashKey); MainMenu.swf's onKeyUp takes only Enter. Not tested
+  in the harness, which never presses at the main menu.
 
 ### Answers to the play test of 19 November (2026-11-19 evening)
 
