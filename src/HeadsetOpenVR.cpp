@@ -419,7 +419,7 @@ namespace ngvr
                     REX::INFO("openvr: controllers left {} right {}", out.hand[0].tracked ? "tracked" : "-", out.hand[1].tracked ? "tracked" : "-");
                 ApplyFakeInput(out);   // [Debug] sFakeInput drives unattended tests on the real headset too
                 HoldHeadWhenOff(out);
-                PumpKeyboard();
+                PumpKeyboard(poses[vr::k_unTrackedDeviceIndex_Hmd]);
                 return out;
             }
 
@@ -427,7 +427,7 @@ namespace ngvr
             // and the events read. NGVR reads no other events. A scene application's keyboard sends KeyboardDone when Done is pressed and
             // KeyboardClosed_Global (for the invalid overlay handle, the scene application) when it goes, both to IVRSystem::PollNextEvent
             // (openvr.h's comments on the two).
-            void PumpKeyboard()
+            void PumpKeyboard(const vr::TrackedDevicePose_t& a_head)
             {
                 auto& k = m_keyboard;
                 bool show = false, hide = false;
@@ -454,6 +454,18 @@ namespace ngvr
                         std::scoped_lock l(k.lock);
                         k.up = true;
                     } else k.Answer(2);
+                    // [Input] fKeyboardDistance: a scene application's keyboard goes where SteamVR puts it, which the user's play test of
+                    // 2026-11-20 18:37 never saw (the controllers came up, the keyboard didn't): in front of the head instead, in the
+                    // compositor's tracking space, which the poses are in.
+                    const auto& s = GetSettings();
+                    vr::HmdMatrix34_t at{};
+                    if (e == vr::VROverlayError_None && overlay && a_head.bPoseIsValid &&
+                        keyboard::KeyboardPlace(a_head.mDeviceToAbsoluteTracking.m, s.keyboardDistance, s.keyboardDrop, at.m)) {
+                        auto* const compositor = vr::VRCompositor();
+                        overlay->SetKeyboardTransformAbsolute(compositor ? compositor->GetTrackingSpace() : vr::TrackingUniverseStanding, &at);
+                        REX::INFO("openvr: the keyboard put {:.2f} m ahead of the head, {:.2f} m below it, at ({:.2f} {:.2f} {:.2f}) ([Input] fKeyboardDistance)",
+                            s.keyboardDistance, s.keyboardDrop, at.m[0][3], at.m[1][3], at.m[2][3]);
+                    }
                     REX::INFO("openvr: SteamVR's keyboard for '{}', '{}' in it, at most {}: {}", description, text, max,
                         e == vr::VROverlayError_None ? std::string("up") : std::format("refused, error {} ({})", static_cast<int>(e), overlay ? overlay->GetOverlayErrorNameFromEnum(e) : "no IVROverlay"));
                 }

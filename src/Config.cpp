@@ -1374,6 +1374,8 @@ namespace ngvr
             s.menuLayout = r.getBool("Input", "bMenuLayout", s.menuLayout);
             s.keyboard = r.getBool("Input", "bKeyboard", s.keyboard);
             s.keyboardGripsClose = std::max(r.getFloat("Input", "fKeyboardGripsClose", s.keyboardGripsClose), 0.0f);
+            s.keyboardDistance = std::clamp(r.getFloat("Input", "fKeyboardDistance", s.keyboardDistance), 0.0f, 5.0f);
+            s.keyboardDrop = std::clamp(r.getFloat("Input", "fKeyboardDrop", s.keyboardDrop), -2.0f, 2.0f);
             s.splashAnyButton = r.getBool("Input", "bSplashAnyButton", s.splashAnyButton);
             static const char* menuControls[12]{ "sMenuRightTrigger", "sMenuLeftTrigger", "sMenuRightGrip", "sMenuLeftGrip", "sMenuRightA", "sMenuRightB", "sMenuLeftA",
                 "sMenuLeftB", "sMenuRightStickClick", "sMenuLeftStickClick", "sMenuRightMenu", "sMenuLeftMenu" };

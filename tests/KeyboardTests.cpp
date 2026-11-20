@@ -70,6 +70,34 @@ int main()
         CHECK(f.on && f.done && f.text == "a:b");
     }
 
+    // [Input] fKeyboardDistance: ahead of the head along its heading, below it by the drop, facing it.
+    {
+        const float head[3][4]{ { 1, 0, 0, 1 }, { 0, 1, 0, 1.6f }, { 0, 0, 1, 2 } };   // at (1 1.6 2) looking along -Z
+        float m[3][4]{};
+        CHECK(KeyboardPlace(head, 0.6f, 0.3f, m));
+        CHECK(std::fabs(m[0][3] - 1) < 1e-5f && std::fabs(m[1][3] - 1.3f) < 1e-5f && std::fabs(m[2][3] - 1.4f) < 1e-5f);
+        CHECK(std::fabs(m[0][0] - 1) < 1e-5f && std::fabs(m[2][2] - 1) < 1e-5f && std::fabs(m[1][1] - 1) < 1e-5f);   // unturned
+        CHECK(!KeyboardPlace(head, 0, 0.3f, m));
+    }
+    {
+        // Turned 90 degrees left (looking along -X) and pitched 30 degrees: still level, ahead along -X, facing back along +X.
+        const float co = std::cos(0.5236f), si = std::sin(0.5236f);
+        const float head[3][4]{ { 0, si, co, 0 }, { 0, co, -si, 1.5f }, { -1, 0, 0, 0 } };
+        float m[3][4]{};
+        CHECK(KeyboardPlace(head, 1.0f, 0.0f, m));
+        CHECK(std::fabs(m[0][3] + 1) < 1e-4f && std::fabs(m[2][3]) < 1e-4f && std::fabs(m[1][3] - 1.5f) < 1e-4f);
+        CHECK(std::fabs(m[0][2] - 1) < 1e-4f && std::fabs(m[1][2]) < 1e-4f);   // its +Z back toward the head
+        CHECK(std::fabs(m[1][1] - 1) < 1e-5f);
+    }
+    {
+        // Looking straight down (its -Z is -Y): its top (+Y) points ahead, and that is the heading.
+        const float head[3][4]{ { 1, 0, 0, 0 }, { 0, 0, 1, 1.5f }, { 0, -1, 0, 0 } };
+        float m[3][4]{};
+        CHECK(KeyboardPlace(head, 0.5f, 0.0f, m));
+        CHECK(std::isfinite(m[0][3]) && std::fabs(m[1][1] - 1) < 1e-5f);
+        CHECK(std::fabs(std::fabs(m[0][3]) + std::fabs(m[2][3]) - 0.5f) < 1e-4f);
+    }
+
     std::printf("KeyboardTests passed\n");
     return 0;
 }

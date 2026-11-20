@@ -80,4 +80,23 @@ namespace ngvr::keyboard
         if (colon != std::string_view::npos) { f.done = true; f.text = std::string{ a_spec.substr(colon + 1) }; }
         return f;
     }
+
+    // [Input] fKeyboardDistance, fKeyboardDrop: where SteamVR's keyboard goes, as a 3x4 row-major matrix in the head's tracking space
+    // (OpenVR's HmdMatrix34_t), from the head's own. a_distance metres ahead of the head along its heading (level), a_drop metres
+    // below it, upright and facing it: the keyboard's -Z along the heading, its +Y up. A head looking straight down has no
+    // heading: its top's direction stands in (looking straight up, the opposite). False for a distance of 0 or less (SteamVR's own place).
+    inline bool KeyboardPlace(const float a_head[3][4], float a_distance, float a_drop, float a_out[3][4])
+    {
+        if (!(a_distance > 0)) return false;
+        float fx = -a_head[0][2], fz = -a_head[2][2];   // the head's -Z, levelled
+        float len = std::sqrt(fx * fx + fz * fz);
+        if (len < 1e-3f) { fx = -a_head[0][1] * (a_head[1][2] > 0 ? -1.0f : 1.0f); fz = -a_head[2][1] * (a_head[1][2] > 0 ? -1.0f : 1.0f); len = std::sqrt(fx * fx + fz * fz); }
+        if (len < 1e-6f) { fx = 0; fz = -1; len = 1; }
+        fx /= len; fz /= len;
+        // Columns: X right (-fz, 0, fx), Y up, Z back toward the head (-fx, 0, -fz).
+        const float x[3]{ -fz, 0, fx }, y[3]{ 0, 1, 0 }, z[3]{ -fx, 0, -fz };
+        const float t[3]{ a_head[0][3] + fx * a_distance, a_head[1][3] - a_drop, a_head[2][3] + fz * a_distance };
+        for (int r = 0; r < 3; ++r) { a_out[r][0] = x[r]; a_out[r][1] = y[r]; a_out[r][2] = z[r]; a_out[r][3] = t[r]; }
+        return true;
+    }
 }
