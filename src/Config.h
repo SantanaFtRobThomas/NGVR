@@ -1070,6 +1070,7 @@ namespace ngvr
         // [Input] bMenuLayout: in the game's menus each control is its own pad button (sMenuRightTrigger to sMenuLeftMenu, by the
         // control's place, not the setting it carries left-handed), where a menu's context has that button (RouteLogic.h).
         bool        menuLayout = false;
+        bool        splashAnyButton = true;   // [Input] bSplashAnyButton: any press ends the main menu's "Press any button" (Panel.cpp SplashKey)
         bool        keyboard = false;   // [Input] bKeyboard: SteamVR's keyboard for text the game asks for (Keyboard.cpp)
         std::string menuMap[12]{ "rt", "lt", "rb", "lb", "a", "b", "x", "y", "rs", "ls", "back", "start" };
         // [Hands] bLeftHanded and what goes with it (SideLogic.h). Each control's switch, in map's order: with the gun in the left hand,

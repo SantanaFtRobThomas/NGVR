@@ -227,6 +227,38 @@ namespace ngvr::panel
             g_stepX = {}; g_stepY = {}; g_stepWheel = {};
         }
 
+        // The main menu's "Press any button to start" is waiting. MainMenu's OnButtonEvent (its BSInputEventUser at +0x10, 0x141070d80):
+        // while BSSteamSystemUtility (getter 0x1411c3f70) hasn't engaged a player (its +0x110 clear) and the splash is up (MainMenu
+        // +0x29b), the release of any button event, from any device, engages the player and takes the splash away. With the pad and
+        // laser the laser's clicks go into the movies, not the game's input, and the game may hold the pad unplugged: only a key worked
+        // (the play test of 2026-11-20).
+        bool SplashWaits()
+        {
+            if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) return false;
+            static const RE::BSFixedString kMainMenu{ "MainMenu" };
+            const auto menu = menus::GetOpen(RE::UI::GetSingleton(), kMainMenu);
+            if (!menu) return false;
+            static REL::Relocation<std::byte* (*)()> s_steam{ REL::Offset{ 0x11c3f70 } };
+            const std::byte* steam = s_steam();
+            return steam && steam[0x110] == std::byte{ 0 } && reinterpret_cast<const std::byte*>(menu.get())[0x29b] != std::byte{ 0 };
+        }
+
+        // [Input] bSplashAnyButton: while the splash waits, a press of any control is Shift held, its release Shift let go: a key the
+        // main menu's script and its keys leave alone (MainMenu.swf's onKeyUp takes only Enter), so it does nothing but end the splash.
+        void SplashKey(const Frame& a_frame)
+        {
+            static bool s_down = false, s_said = false;
+            const bool any = AnyPressed(a_frame.hand[0].buttons, a_frame.hand[1].buttons);
+            if (!s_down && any && GetSettings().splashAnyButton && SplashWaits()) {
+                PostKey(VK_SHIFT, true);
+                s_down = true;
+                if (!s_said) { s_said = true; REX::INFO("panel: the main menu's \"Press any button\" waits: a press is Shift, so it starts ([Input] bSplashAnyButton)"); }
+            } else if (s_down && !any) {
+                PostKey(VK_SHIFT, false);
+                s_down = false;
+            }
+        }
+
         // Returns whether a stick stepped or scrolled: the laser's hover then stands aside till it moves.
         bool KeysFromControllers(const Frame& a_frame, float a_seconds)
         {
@@ -883,6 +915,7 @@ namespace ngvr::panel
         g_mouseMode = mouse;
         KeepGameCursor(s.laserPipboyHideCursor && g_mouseMode && g_screen.tex != nullptr);
         bool stepped = false;
+        SplashKey(a_frame);
         if (g_mouseMode) stepped = KeysFromControllers(a_frame, seconds);
         if (g_mouseMode && top == "LevelUpMenu" && s.laserPerkChartStickSpeed > 0) MovePerkGrid(a_frame, seconds, s);
         if (padMenus) {   // a stick pushed is the pad working the menu: the laser stands aside till it moves
