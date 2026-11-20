@@ -170,6 +170,28 @@ namespace ngvr::input
         return pass;
     }
 
+    // [Workshop] bHoldToEnter: a press of the off hand's upper button begun in play with a workshop near is held back from the game. Let go
+    // before a_hold seconds, it reaches the game then, as a press of a_tap seconds (the button's own control: Pause); held that long, it
+    // fires once (workshop mode starts) and never reaches the game. A press begun with a_applies false reaches the game as it is.
+    struct HoldOrTap { bool down = false, gated = false, fired = false; float held = 0, tapLeft = 0; };
+    struct HoldOrTapStep { bool toGame = false, fire = false; };
+    inline HoldOrTapStep StepHoldOrTap(HoldOrTap& a_g, bool a_pressed, bool a_applies, float a_dt, float a_hold, float a_tap)
+    {
+        HoldOrTapStep out;
+        if (a_pressed && !a_g.down) { a_g.gated = a_applies && a_hold > 0.0f; a_g.fired = false; a_g.held = 0; a_g.tapLeft = 0; }
+        if (!a_pressed && a_g.down && a_g.gated && !a_g.fired) a_g.tapLeft = a_tap;
+        a_g.down = a_pressed;
+        if (a_pressed) {
+            if (!a_g.gated) { out.toGame = true; return out; }
+            a_g.held += a_dt;
+            if (!a_g.fired && a_g.held >= a_hold) { a_g.fired = true; out.fire = true; }
+            return out;
+        }
+        a_g.gated = false;
+        if (a_g.tapLeft > 1e-4f) { out.toGame = true; a_g.tapLeft -= a_dt; }
+        return out;
+    }
+
     // The code the game's control map has for a pad button: the XInput bit, but 0x9 and 0xa for the triggers (measured, its gameplay
     // map: SecondaryAttack 0x9, PrimaryAttack 0xa). And back.
     inline std::uint32_t GameCodeOf(std::uint32_t a_bit) { return a_bit == 0x10000 ? 0x9 : a_bit == 0x20000 ? 0xa : a_bit; }

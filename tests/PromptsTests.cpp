@@ -258,6 +258,20 @@ int main()
         const auto img = SwapGlyphRuns(tutorial, [](char) { return '\0'; }, &changed, [](char a_c) { return a_c == 'A' ? std::string("<img>") : std::string(); });
         CHECK(changed == 1 && img == "Hold <font face=\"$Controller_Buttons\"><img></font> to exit Power Armor.");
         CHECK(SwapGlyphRuns(tutorial, [](char) { return '\0'; }, &changed) == tutorial && changed == 0);
+        // Words in a run of their own after it, as the game writes them: the image goes at that run's start, its own run dropped.
+        const std::string runs = "<P><FONT FACE=\"$MAIN_Font\" SIZE=\"19\">Hold </FONT><FONT FACE=\"$Controller_Buttons_Inverted\" SIZE=\"26\">E</FONT>"
+                                 "<FONT FACE=\"$MAIN_Font\" SIZE=\"19\"> to open</FONT></P>";
+        CHECK(SwapGlyphRuns(runs, [](char) { return 'D'; }, &changed, [](char a_c) { return a_c == 'D' ? std::string("<img>") : std::string(); }) ==
+                  "<P><FONT FACE=\"$MAIN_Font\" SIZE=\"19\">Hold </FONT><FONT FACE=\"$MAIN_Font\" SIZE=\"19\"><img> to open</FONT></P>" &&
+              changed == 1);
+        // Without an image the run stays, its glyph swapped.
+        CHECK(SwapGlyphRuns(runs, [](char) { return 'D'; }, &changed) ==
+                  "<P><FONT FACE=\"$MAIN_Font\" SIZE=\"19\">Hold </FONT><FONT FACE=\"$Controller_Buttons_Inverted\" SIZE=\"26\">D</FONT>"
+                  "<FONT FACE=\"$MAIN_Font\" SIZE=\"19\"> to open</FONT></P>" && changed == 1);
+        // Two glyph runs in a row: the first stays in its run (the next is a glyph's), the second moves.
+        const std::string two = "<font face=\"$Controller_Buttons\">A</font><font face=\"$Controller_Buttons\">B</font><font face=\"m\">x</font>";
+        CHECK(SwapGlyphRuns(two, [](char) { return '\0'; }, &changed, [](char a_c) { return std::string("<i") + a_c + ">"; }) ==
+                  "<font face=\"$Controller_Buttons\"><iA></font><font face=\"m\"><iB>x</font>" && changed == 2);
         // The crit label: an image mark's html first, a word's as before.
         Mark a;
         a.glyph = 'A';

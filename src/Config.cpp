@@ -1097,6 +1097,8 @@ namespace ngvr
             s.workshopOffGripRaises = r.getBool("Workshop", "bOffGripRaises", s.workshopOffGripRaises);
             s.workshopOffHandBack = r.getBool("Workshop", "bOffHandBack", s.workshopOffHandBack);
             s.workshopLeaveHoldSeconds = std::clamp(r.getFloat("Workshop", "fLeaveHoldSeconds", s.workshopLeaveHoldSeconds), 0.1f, 5.0f);
+            s.workshopHoldToEnter = r.getBool("Workshop", "bHoldToEnter", s.workshopHoldToEnter);
+            s.workshopEnterHoldSeconds = std::clamp(r.getFloat("Workshop", "fEnterHoldSeconds", s.workshopEnterHoldSeconds), 0.1f, 5.0f);
             s.workshopTwoModes = r.getBool("Workshop", "bTwoModes", s.workshopTwoModes);
             s.workshopPlaceOnPointing = r.getBool("Workshop", "bPlaceOnPointingTrigger", s.workshopPlaceOnPointing);
             for (auto [key, out, fallback] : { std::tuple{ "sGeneralTapA", &s.workshopGeneralTapA, "scrap" }, std::tuple{ "sGeneralHoldA", &s.workshopGeneralHoldA, "store" } }) {
@@ -1324,6 +1326,7 @@ namespace ngvr
             s.promptsTrueHints = r.getBool("Prompts", "bTrueHints", s.promptsTrueHints);
             s.promptsNvvrGlyphs = r.getBool("Prompts", "bNvvrGlyphs", s.promptsNvvrGlyphs);
             s.promptsFixAfterAdvance = r.getBool("Prompts", "bFixAfterAdvance", s.promptsFixAfterAdvance);
+            s.promptsTutorialGlyphs = r.getBool("Prompts", "bTutorialGlyphs", s.promptsTutorialGlyphs);
             s.promptsNvvrGlyphSize = std::clamp(r.getFloat("Prompts", "fNvvrGlyphSize", s.promptsNvvrGlyphSize), 0.3f, 4.0f);
             s.subtitlesDialogue = std::clamp(r.getInt("Subtitles", "iDialogue", s.subtitlesDialogue), -1, 1);
             s.subtitlesGeneral = std::clamp(r.getInt("Subtitles", "iGeneral", s.subtitlesGeneral), -1, 1);

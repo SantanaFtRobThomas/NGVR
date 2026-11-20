@@ -207,6 +207,41 @@ namespace ngvr
             }
         }
 
+        // [Workshop] bHoldToEnter: whether the game's own search finds a workshop to enter (Address Library 2194970, as the quick menu's
+        // Enter workshop uses it), asked on the game's task queue twice a second.
+        std::atomic<bool> g_workshopNear{ false };
+        void AskWorkshopNear()
+        {
+            static auto s_asked = std::chrono::steady_clock::time_point{};
+            static std::atomic<bool> s_pending{ false };
+            const auto now = std::chrono::steady_clock::now();
+            if (now - s_asked < std::chrono::milliseconds(500) || s_pending.exchange(true)) return;
+            s_asked = now;
+            auto* task = F4SE::GetTaskInterface();
+            if (!task) { s_pending = false; return; }
+            task->AddTask([] {
+                auto* player = RE::PlayerCharacter::GetSingleton();
+                const bool near = player && RE::Workshop::FindNearestValidWorkshop(*player) != nullptr;
+                if (g_workshopNear.exchange(near) != near && GetSettings().logInputEvents)
+                    REX::INFO("input: {} ([Workshop] bHoldToEnter)", near ? "a workshop is near: a hold of the off hand's upper button enters it" : "no workshop near");
+                s_pending = false;
+            });
+        }
+
+        void EnterWorkshopByHold()
+        {
+            auto* task = F4SE::GetTaskInterface();
+            if (!task) return;
+            task->AddTask([] {
+                auto* player = RE::PlayerCharacter::GetSingleton();
+                auto* near = player ? RE::Workshop::FindNearestValidWorkshop(*player) : nullptr;
+                if (!near) { REX::INFO("input: the off hand's upper button held, but no workshop is near now ([Workshop] bHoldToEnter)"); return; }
+                REX::INFO("input: the off hand's upper button held {:.1f} s: entering workshop mode at {:08X} ([Workshop] bHoldToEnter)",
+                    GetSettings().workshopEnterHoldSeconds, near->GetFormID());
+                RE::Workshop::StartWorkshop(near);   // Address Library 2195134, as the quick menu's Enter workshop
+            });
+        }
+
         XINPUT_GAMEPAD PadFromFrame(const Frame& a_f)
         {
             XINPUT_GAMEPAD pad{};
@@ -219,6 +254,7 @@ namespace ngvr
             const float pollDt = std::min(std::chrono::duration<float>(poll - s_lastPoll).count(), 0.1f);
             s_lastPoll = poll;
             const auto sticks = input::StepSticks(s_sticks, (a_f.hand[0].buttons & kStickClick) != 0, (a_f.hand[1].buttons & kStickClick) != 0, pollDt, s.stickClickWaitSeconds);
+            if (s.workshopHoldToEnter) AskWorkshopNear();
             // [Physics] bBipod: with the barrel resting on something, or latched there, the gun hand's lone click is the bipod's, from
             // when it starts to when it's let go: it doesn't open the quick menu or reach the game.
             static bool s_bipodPassWas = false, s_bipodPress = false;
@@ -425,6 +461,19 @@ namespace ngvr
                 }
                 if (gripWorks && c.bit == kGrip && hand == pointing) held = false;   // [Workshop] bGripMoveStick's
                 if (offBKept && c.bit == kB && hand == off) held = false;   // [Workshop] bOffHandBack's, and bLeaveHoldKeepsButton's
+                if (s.workshopHoldToEnter && c.bit == kB && hand == off) {
+                    // [Workshop] bHoldToEnter: in play with a workshop near, the press is held back: a tap reaches the game as it's let go
+                    // (Pause), a hold enters workshop mode, as the flat game's hold of View does (its tutorial, "Hold (View) to open the
+                    // Workshop menu", now names this button). A press begun anywhere else reaches the game as it is.
+                    static input::HoldOrTap s_enter;
+                    const bool applies = !menu && actions::InPlay() && !workshop::InMode() && g_workshopNear;
+                    const bool was = s_enter.down;
+                    const auto st = input::StepHoldOrTap(s_enter, held, applies, pollDt, s.workshopEnterHoldSeconds, 0.1f);
+                    if (held && !was && s_enter.gated && s.logInputEvents) REX::INFO("input: the off hand's upper button pressed with a workshop near: held back till it's let go or held {:.1f} s ([Workshop] bHoldToEnter)", s.workshopEnterHoldSeconds);
+                    if (!held && was && s_enter.tapLeft > 0 && s.logInputEvents) REX::INFO("input: the off hand's upper button let go before the hold: a tap of {} to the game ([Workshop] bHoldToEnter)", s.map[i]);
+                    held = st.toGame;
+                    if (st.fire) EnterWorkshopByHold();
+                }
                 if (two && (c.bit == kGrip || c.bit == kTrigger)) held = false;   // [Workshop] bTwoModes': the grips give the sticks back, the triggers tap A
                 if (two && c.bit == kA && hand == pointing) held = false;   // bTwoModes': General's scrap and store, below
                 if (offActivates && c.bit == kA && hand == off) held = false;   // [Input] bPowerArmorExitOffHand's: Activate's, below
@@ -598,7 +647,13 @@ namespace ngvr
                 static bool s_down = false, s_left = false;
                 static auto s_since = std::chrono::steady_clock::time_point{}, s_backUntil = std::chrono::steady_clock::time_point{};
                 const auto now = std::chrono::steady_clock::now();
-                const bool down = offBack && (a_f.hand[off].buttons & kB) != 0;
+                // [Workshop] bHoldToEnter: a press begun outside workshop mode (the hold that entered it) counts for nothing here till it's let go.
+                static bool s_rawWas = false, s_fromOutside = false;
+                const bool raw = (a_f.hand[off].buttons & kB) != 0;
+                if (raw && !s_rawWas) s_fromOutside = s.workshopHoldToEnter && !offBack;
+                if (!raw) s_fromOutside = false;
+                s_rawWas = raw;
+                const bool down = offBack && raw && !s_fromOutside;
                 if (down && !s_down) { s_since = now; s_left = false; }
                 if (down && !s_left && now - s_since >= std::chrono::duration<float>(s.workshopLeaveHoldSeconds)) {
                     s_left = true;

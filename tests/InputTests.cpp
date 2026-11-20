@@ -144,6 +144,23 @@ int main()
         CHECK(StepNearGate(g, true, 5.0f, 0.0f));    // 0: every press, as before
         CHECK(StepNearGate(g, true, -1.0f, 0.0f));
     }
+    {   // [Workshop] bHoldToEnter: a gated tap reaches the game on release for the tap's length; a hold fires once and never reaches it
+        HoldOrTap g;
+        int toGame = 0, fired = 0;
+        for (int f = 0; f < 20; ++f) { const auto st = StepHoldOrTap(g, true, true, kDt, 0.5f, 0.1f); toGame += st.toGame; fired += st.fire; }   // 0.2 s
+        CHECK(toGame == 0 && fired == 0);
+        for (int f = 0; f < 30; ++f) { const auto st = StepHoldOrTap(g, false, true, kDt, 0.5f, 0.1f); toGame += st.toGame; fired += st.fire; }
+        CHECK(toGame == 10 && fired == 0);   // 0.1 s after the release
+        toGame = fired = 0;
+        for (int f = 0; f < 200; ++f) { const auto st = StepHoldOrTap(g, true, f == 0, kDt, 0.5f, 0.1f); toGame += st.toGame; fired += st.fire; }   // 2 s hold
+        CHECK(toGame == 0 && fired == 1);
+        for (int f = 0; f < 30; ++f) { const auto st = StepHoldOrTap(g, false, true, kDt, 0.5f, 0.1f); toGame += st.toGame; fired += st.fire; }
+        CHECK(toGame == 0 && fired == 1);    // no tap after a hold
+        toGame = fired = 0;
+        for (int f = 0; f < 50; ++f) { const auto st = StepHoldOrTap(g, true, false, kDt, 0.5f, 0.1f); toGame += st.toGame; fired += st.fire; }   // not gated
+        CHECK(toGame == 50 && fired == 0);
+        CHECK(!StepHoldOrTap(g, false, true, kDt, 0.5f, 0.1f).toGame);
+    }
     {   // fPowerArmorOnHandTapSeconds: a capped press passes for the cap and then not, until let go; an uncapped one all the way
         TapCap t;
         int passed = 0;

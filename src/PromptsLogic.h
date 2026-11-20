@@ -329,7 +329,10 @@ namespace ngvr::prompts
     // A text field of words with glyphs among them, as the HUD's tutorial ("Hold (A) to exit Power Armor."): each run in the controller
     // font holding one character is given a_swap's glyph for it (a_swap returns 0, or the same, to keep it). The rest of the html, the
     // font tags' size and colour included, is kept as it is. a_changed, if given, counts the runs changed. a_image, if given, is the html
-    // a run's glyph (after the swap) is drawn as instead, or empty for the glyph itself ([Prompts] bNvvrGlyphs).
+    // a run's glyph (after the swap) is drawn as instead, or empty for the glyph itself ([Prompts] bNvvrGlyphs). An image whose run is
+    // followed at once by another font run goes at the start of that run, its own run dropped: an image in a run of its own with the
+    // words in the next drew every letter after it as the image (wse2), while an image with words after it in one run draws right (the
+    // crit label's).
     template <class F>
     std::string SwapGlyphRuns(std::string_view a_html, F&& a_swap, int* a_changed = nullptr, const std::function<std::string(char)>& a_image = nullptr)
     {
@@ -349,9 +352,18 @@ namespace ngvr::prompts
                 const char now = a_swap(was);
                 out.append(a_html.substr(at, tagEnd + 1 - at));
                 const std::string image = a_image ? a_image(now != 0 ? now : was) : std::string();
+                if ((now != 0 && now != was) || !image.empty()) ++changed;
+                const auto next = close + 7;
+                const auto nextEnd = image.empty() || lower.compare(next, 5, "<font") != 0 ? std::string::npos : lower.find('>', next);
+                if (nextEnd != std::string::npos && lower.substr(next, nextEnd - next).find("controller_buttons") == std::string::npos) {
+                    out.resize(out.size() - (tagEnd + 1 - tag));   // this run's own tag back out
+                    out.append(a_html.substr(next, nextEnd + 1 - next));
+                    out += image;
+                    at = nextEnd + 1;
+                    continue;
+                }
                 if (!image.empty()) out += image;
                 else out += now != 0 ? now : was;
-                if ((now != 0 && now != was) || !image.empty()) ++changed;
                 at = tagEnd + 2;
             } else {
                 out.append(a_html.substr(at, tagEnd + 1 - at));

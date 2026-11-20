@@ -857,6 +857,8 @@ namespace ngvr
         float       workshopHapticStrength = 0.3f;   // [Workshop] fHapticStrength
         bool        workshopOffGripRaises = false;
         bool        workshopOffHandBack = false;   // [Workshop] bOffHandBack: the off hand's upper face button puts back what's held (a tap) or leaves (a hold)
+        bool        workshopHoldToEnter = false;   // [Workshop] bHoldToEnter: in play near a workshop, holding the off hand's upper button enters it
+        float       workshopEnterHoldSeconds = 0.5f;   // [Workshop] fEnterHoldSeconds: how long
         float       workshopLeaveHoldSeconds = 0.5f;   // [Workshop] fLeaveHoldSeconds: how long bOffHandBack's button is held to leave
         bool        workshopPlaceOnPointing = false;   // [Workshop] bPlaceOnPointingTrigger: with bTwoModes, Spawn and Carry place on the pointing hand's trigger
         bool        workshopTwoModes = false;   // [Workshop] bTwoModes: General and Spawn, the off hand's upper button between them (WorkshopLogic.h)
@@ -1055,6 +1057,7 @@ namespace ngvr
         // [Subtitles] the game's subtitles in VR (Subtitles.cpp)
         int         subtitlesDialogue = -1;   // [Subtitles] iDialogue: the game's Dialogue Subtitles set at load, -1 as the game has it
         int         subtitlesGeneral = -1;    // [Subtitles] iGeneral: the game's General Subtitles set at load, -1 as the game has it
+        bool        promptsTutorialGlyphs = true;   // [Prompts] bTutorialGlyphs: the HUD tutorial's glyphs as the controls press them
         bool        subtitlesLog = false;     // [Subtitles] bLog: a conversation's state and the HUD's line, as each changes
         bool        subtitlesOwn = false;     // [Subtitles] bOwn: NGVR draws the HUD's line itself, on a panel low in front of you, and keeps it off the HUD
         float       subtitlesMount[6]{ 0.0f, -0.34f, -0.46f, -37.0f, 0.0f, 0.0f };   // [Subtitles] sMount: x,y,z metres, pitch,yaw,roll, in the lagging frame at the eyes

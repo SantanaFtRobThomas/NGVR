@@ -384,6 +384,36 @@ namespace ngvr::prompts
         std::map<std::string, std::string> g_tutorialWritten;
         int g_tutorialLogs = 0;
 
+        // The mark a hint showing the pad's glyph a_pad would have: through the route Input.cpp presses by, or with bTrueHints=0 [Input]'s
+        // map as it's set. Under g_tickMutex.
+        Mark MarkOfGlyph(char a_pad, const Settings& a_s, const Marks& a_marks)
+        {
+            Shown shown;
+            shown.ok = true;
+            shown.glyph = true;
+            shown.text = std::string(1, a_pad);
+            if (a_s.promptsTrueHints) return RoutedMark(shown, input::Route(false), input::Route(true), a_marks);
+            bool moved[12];
+            std::string map[12];
+            for (int i = 0; i < 12; ++i) {
+                moved[i] = a_s.controlHand[i] != hands::kControlHand[i];
+                map[i] = input::PadBitOf(a_s.map[i]) != 0 ? a_s.map[i] : std::string(input::PadNameOf(actions::PadFallback(i)));
+            }
+            return WantedMark(shown, map, a_s.laserKeys, a_marks, a_s.laserHandAt, moved);
+        }
+
+        // [Prompts] bTutorialGlyphs: a tutorial's glyph as the controls press it. The pad's View is the off hand's upper button with
+        // [Workshop] bHoldToEnter ("Hold (View) to open the Workshop menu", the user's F10 of 2026-11-20 23:42:47); any other through the
+        // route, as a hint's would be. 0 to leave it: nothing presses it, or a word, which a glyph run can't show.
+        char TutorialGlyph(char a_c, const Settings& a_s, const Marks& a_marks)
+        {
+            if (!a_s.promptsTutorialGlyphs || PadOfGlyph(a_c).empty()) return 0;
+            if (PadOfGlyph(a_c) == "back" && a_s.workshopHoldToEnter)
+                return a_marks[static_cast<int>(a_s.gunHand == 1 ? Control::LeftB : Control::RightB)].glyph;
+            const Mark mark = MarkOfGlyph(a_c, a_s, a_marks);
+            return mark.hide ? 0 : mark.glyph;
+        }
+
         void FixTutorialFields(GV& a_obj, const std::string& a_path, int a_depth, const Settings& a_s, int a_off)
         {
             GV html;
@@ -393,11 +423,19 @@ namespace ngvr::prompts
                 if (before != mine) {
                     int changed = 0;
                     const Marks& marks = CurrentMarks(a_s);
-                    // The game's font here even with [Prompts] bNvvrGlyphs: the tutorial's images aren't proven (no harness recipe brings it up).
-                    const auto after = SwapGlyphRuns(before, [a_off, &marks](char a_c) { return ArmorActivateGlyph(a_c, a_off, &marks); }, &changed);
+                    // [Prompts] bNvvrGlyphs with bTutorialGlyphs: each glyph run drawn as NVVR's image, as the hints' are (wse2, the
+                    // workshop's tutorial after leaving workshop mode at Red Rocket).
+                    const std::function<std::string(char)> image = g_images && a_s.promptsTutorialGlyphs ?
+                        std::function<std::string(char)>([&before, &a_s](char a_c) { return ImageFor(ImageOfGlyph(a_c), before, a_s); }) : nullptr;
+                    const auto after = SwapGlyphRuns(before, [a_off, &marks, &a_s](char a_c) {
+                        if (a_off >= 0)
+                            if (const char armor = ArmorActivateGlyph(a_c, a_off, &marks)) return armor;
+                        return TutorialGlyph(a_c, a_s, marks);
+                    }, &changed, image);
                     if (a_s.logPrompts && g_tutorialLogs < 40) {
                         ++g_tutorialLogs;
-                        REX::INFO("prompts: tutorial {} {}: {}", a_path, changed ? std::format("{} glyph(s) to the off hand's lower button", changed) : std::string("left"), before);
+                        REX::INFO("prompts: tutorial {} {}: {}{}", a_path, changed ? std::format("{} glyph(s) changed", changed) : std::string("left"), before,
+                            changed ? std::format(" -> {}", after) : std::string());
                     }
                     if (changed) {
                         a_obj.SetMember("htmlText", GV(after.c_str()));
@@ -420,11 +458,12 @@ namespace ngvr::prompts
 
         void FixTutorial(GV& a_root, const Settings& a_s)
         {
-            if (!a_s.powerArmorExitOffHand || !RE::PowerArmor::PlayerInPowerArmor()) return;
+            const bool armor = a_s.powerArmorExitOffHand && RE::PowerArmor::PlayerInPowerArmor();
+            if (!armor && !a_s.promptsTutorialGlyphs) return;
             GV group, tutorial;
             if (!a_root.GetMember("HUDNotificationsGroup_mc", &group) || !group.IsDisplayObject()) return;
             if (!group.GetMember("TutorialText_mc", &tutorial) || !tutorial.IsDisplayObject()) return;
-            FixTutorialFields(tutorial, "TutorialText_mc", 0, a_s, 1 - a_s.gunHand);
+            FixTutorialFields(tutorial, "TutorialText_mc", 0, a_s, armor ? 1 - a_s.gunHand : -1);
         }
 
         // [VATS] bCritPrompt: with bFireCrit, in VATS with the meter full and no critical armed yet, the crit meter's label ("CRIT") shows the
@@ -780,24 +819,8 @@ namespace ngvr::prompts
         if (out.glyph == glyphs::Glyph::None) out.word = std::string(a_pad);
         const auto& s = GetSettings();
         if (!pad || !s.promptsEnabled) return out;
-        Shown shown;
-        shown.ok = true;
-        shown.glyph = true;
-        shown.text = std::string(1, pad);
         std::scoped_lock tickLock(g_tickMutex);
-        const Marks& marks = CurrentMarks(s);
-        Mark mark;
-        if (s.promptsTrueHints) {
-            mark = RoutedMark(shown, input::Route(false), input::Route(true), marks);
-        } else {
-            bool moved[12];
-            std::string map[12];
-            for (int i = 0; i < 12; ++i) {
-                moved[i] = s.controlHand[i] != hands::kControlHand[i];
-                map[i] = input::PadBitOf(s.map[i]) != 0 ? s.map[i] : std::string(input::PadNameOf(actions::PadFallback(i)));
-            }
-            mark = WantedMark(shown, map, s.laserKeys, marks, s.laserHandAt, moved);
-        }
+        const Mark mark = MarkOfGlyph(pad, s, CurrentMarks(s));
         if (mark.hide) { out.hidden = true; return out; }
         if (mark.None()) return out;   // the pad button's own glyph is the control's
         out.glyph = ImageOf(mark);
