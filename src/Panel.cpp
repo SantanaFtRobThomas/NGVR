@@ -800,7 +800,7 @@ namespace ngvr::panel
         std::vector<std::string> stack;
         if (a_up) {
             if (auto* ui = RE::UI::GetSingleton()) { for (const auto& m : menus::Stack(ui)) { if (m) stack.emplace_back(m->menuName.c_str()); } }
-            if (g_screen.tex && !ui::OnTopOfStack(stack, "PipboyMenu", s.pipboyPassive)) g_screen = {};
+            if (g_screen.tex && !ui::OnTopOfStack(stack, g_screen.menu, s.pipboyPassive)) g_screen = {};
             // A backdrop if anything's up that doesn't have to keep the world in view.
             g_backdrop = ui::NeedsPanel(MenusUp(), terminal::WorldMenus(s.worldMenus) + "," + s.noBackdropMenus, s.panelOnlyForInput);
         }
@@ -849,10 +849,10 @@ namespace ngvr::panel
             const float* crop = g_screen.crop;
             const float screenAspect = td.Height ? static_cast<float>(td.Width) * (crop[2] - crop[0]) / (static_cast<float>(td.Height) * (crop[3] - crop[1])) : 1.25f;
             const float su0 = g_screen.u1 - g_screen.u0, sv0 = g_screen.v1 - g_screen.v0;
-            g_shown = s.pipboyLayout == "game" ? ui::PanelRect{ g_screen.u0 + crop[0] * su0, g_screen.v0 + crop[1] * sv0, g_screen.u0 + crop[2] * su0, g_screen.v0 + crop[3] * sv0 }
+            g_shown = s.pipboyLayout == "game" && g_screen.windowCursor ? ui::PanelRect{ g_screen.u0 + crop[0] * su0, g_screen.v0 + crop[1] * sv0, g_screen.u0 + crop[2] * su0, g_screen.v0 + crop[3] * sv0 }
                                                : ui::CentredRect(s.pipboyTop, s.pipboyHeight, screenAspect, a_aspect);
             const auto& wristHand = a_frame.hand[s.pipboyHandAt];
-            if (s.pipboyMode == "wrist" && wristHand.tracked && wristHand.pose.valid) {
+            if (s.pipboyMode == "wrist" && g_screen.windowCursor && wristHand.tracked && wristHand.pose.valid) {   // the terminal's is always projected
                 // On the other wrist than its offsets were given for ([Pipboy] bHandSwaps, left-handed): mirrored there.
                 hands::Mount3 on{ { s.pipboyOffset[0], s.pipboyOffset[1], s.pipboyOffset[2] }, s.pipboyTurn[0], s.pipboyTurn[1], s.pipboyTurn[2] };
                 if (s.pipboyMirrored) on = hands::MirrorMount(on);
@@ -1055,7 +1055,8 @@ namespace ngvr::panel
             const bool laserOnly = g_armorLaserOnly && (onScreen || g_clickWithheld);
             // [Input] bKeyboard: not while the keyboard is up; a row the laser passes over would take the selection, and the bench's
             // selection changing ends its name edit (ExamineMenu.InventorySelectionChange calls AbortTextEditing).
-            if (!padMenus && heard && !laserOnly && !keyboard::Up()) PostCursor(static_cast<int>(at.x), static_cast<int>(at.y));
+            // [Terminal] bProjected: the terminal's movie hears the laser itself; the window's cursor isn't where the game has its screen.
+            if (!padMenus && heard && !laserOnly && !keyboard::Up() && !(g_screen.tex && !g_screen.windowCursor)) PostCursor(static_cast<int>(at.x), static_cast<int>(at.y));
         } else {
             g_haveCursor = false;
         }
@@ -1084,7 +1085,8 @@ namespace ngvr::panel
             if (heard || buttonDown != g_movieDown) {
                 auto* uiSingleton = RE::UI::GetSingleton();
                 static const RE::BSFixedString& pipName = Forever<RE::BSFixedString>("PipboyMenu");
-                auto menu = menus::Get(uiSingleton, pipName);
+                static const RE::BSFixedString& termName = Forever<RE::BSFixedString>("TerminalMenu");
+                auto menu = menus::Get(uiSingleton, std::string_view(g_screen.menu ? g_screen.menu : "") == "TerminalMenu" ? termName : pipName);
                 if (auto* movie = menu ? menu->uiMovie.get() : nullptr) {
                     Scaleform::GFx::Viewport vp;
                     movie->GetViewport(&vp);
@@ -1114,7 +1116,7 @@ namespace ngvr::panel
         static bool s_othersHeard = false;
         const bool others = padMenus && (g_hit.hit || wasDown) && !onScreen && !g_wrist && !keyboard::Up();
         if (s_othersHeard && !others && !wasDown) {   // the laser left them: their hover goes, as a mouse leaving the window's would
-            for (const auto& m : pointed) if (m != "PipboyMenu") TellMovie(m, -1, -1, false);
+            for (const auto& m : pointed) if (m != "PipboyMenu" && m != g_screen.menu) TellMovie(m, -1, -1, false);
         }
         s_othersHeard = others;
         if (padMenus && (others || (wasDown && !down))) {
@@ -1124,7 +1126,7 @@ namespace ngvr::panel
             std::string said;
             if (down && !wasDown) g_padDown.clear();
             for (const auto& m : others ? pointed : std::vector<std::string>{}) {
-                if (onPip && m == "PipboyMenu") continue;
+                if (onPip && m == g_screen.menu) continue;
                 const bool pressed = down && (wasDown ? std::find(g_padDown.begin(), g_padDown.end(), m) != g_padDown.end() : true);
                 if (!(heard || down != wasDown)) continue;
                 if (TellMovie(m, rehoverOut ? -1 : u, rehoverOut ? -1 : v, pressed) && down && !wasDown) g_padDown.push_back(m);
@@ -1150,7 +1152,7 @@ namespace ngvr::panel
             REX::INFO("panel: click {} at ({:.0f} {:.0f}), panel u {:.3f} v {:.3f}{}", down ? "down" : "up", g_cursor.x, g_cursor.y, g_hit.u, g_hit.v, padMenus ? ", into the menus' movies" : "");
             // [Laser] bFocusToList: the menu the press went into, looked at twice after the release, once it has had time to act on
             // the click (a page it brings up, say) and again in case that took a little longer.
-            if (down) g_focusMenu = onScreen ? std::string("PipboyMenu") : top;
+            if (down) g_focusMenu = onScreen ? std::string(g_screen.menu) : top;
             else if (s.laserFocusToList && !g_focusMenu.empty()) { g_focusLooks = 2; g_focusAt = std::chrono::steady_clock::now() + std::chrono::milliseconds(250); }
         }
         if (g_focusLooks > 0 && std::chrono::steady_clock::now() >= g_focusAt) {

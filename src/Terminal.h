@@ -16,6 +16,9 @@ namespace ngvr::terminal
     void Update(const Frame& a_frame);
     // Any thread: the terminal is being used on its monitor this frame.
     bool OnMonitor();
+    // Any thread: [Terminal] bProjected: the terminal's in use with its screen on the panel, as the projected Pip-Boy's (Stereo.cpp's
+    // PipboyScreen gives the panel the screen's target, and the panel sends the laser to TerminalMenu's movie); its monitor's glass hidden.
+    bool Projected();
     // [UI] sWorldMenus, with TerminalMenu while it's used on its monitor: the menus that leave the world on show.
     std::string WorldMenus(const std::string& a_list);
     // The hand whose trigger clicks the monitor right now, or -1: that trigger shouldn't reach the game as the pad's.

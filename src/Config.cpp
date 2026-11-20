@@ -1312,6 +1312,7 @@ namespace ngvr
             s.laserColor[3] = r.getFloat("Laser", "fAlpha", s.laserColor[3]);
             s.terminalLaserOnMonitor = r.getBool("Terminal", "bLaserOnMonitor", s.terminalLaserOnMonitor);
             s.terminalKeepPlace = r.getBool("Terminal", "bKeepPlace", s.terminalKeepPlace);
+            s.terminalProjected = r.getBool("Terminal", "bProjected", s.terminalProjected);
             s.terminalKeepPlaceMostUnits = std::max(r.getFloat("Terminal", "fKeepPlaceMostUnits", s.terminalKeepPlaceMostUnits), 0.0f);
             s.terminalTintScreen = r.getBool("Terminal", "bTintScreen", s.terminalTintScreen);
             s.terminalScreenBrightness = std::clamp(r.getFloat("Terminal", "fScreenBrightness", s.terminalScreenBrightness), 0.05f, 1.0f);

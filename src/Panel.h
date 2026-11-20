@@ -19,7 +19,10 @@ namespace ngvr::panel
     void InstallNoTestCard();      // at plugin load: [UI] bNoTestCard
     // A screen of its own within the flat picture: the Pip-Boy's, which the game renders to a texture and treats as this part of the window.
     // crop: the part of the texture shown, u0 v0 u1 v1 ([Pipboy] sPowerArmorCrop); the laser's point goes back through it.
-    struct Screen { ID3D11Texture2D* tex = nullptr; float u0 = 0, v0 = 0, u1 = 1, v1 = 1; float crop[4]{ 0, 0, 1, 1 }; };
+    // a_menu: the menu whose movie is drawn into tex and hears the laser on it (PipboyMenu, or TerminalMenu with [Terminal] bProjected).
+    // a_windowCursor: the window's cursor goes onto the screen where the game has it (u0..v1, the Pip-Boy's MenuCursor constraints);
+    // false: the movie alone hears the laser, and the window's cursor stays put while the screen is up.
+    struct Screen { ID3D11Texture2D* tex = nullptr; float u0 = 0, v0 = 0, u1 = 1, v1 = 1; float crop[4]{ 0, 0, 1, 1 }; const char* menu = "PipboyMenu"; bool windowCursor = true; };
     // Once a frame, before Draw. a_up: the panel is on show this frame. a_aspect: the flat picture's width over its height. a_screen: or null.
     void Update(const Frame& a_frame, bool a_up, float a_aspect, int a_windowW, int a_windowH, const Screen* a_screen);
     // a_flat on the panel in eye a_eyeIndex, then the screen and the laser. a_clear: black first; a_blend: over what's there, by a_flat's alpha.

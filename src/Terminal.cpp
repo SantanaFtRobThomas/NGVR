@@ -35,6 +35,8 @@ namespace ngvr::terminal
         std::mutex                     g_mutex;
         std::shared_ptr<const Monitor> g_monitor;     // under g_mutex
         std::atomic<bool>              g_asked{ false }, g_on{ false }, g_shows{ false };
+        std::atomic<bool>              g_projected{ false };   // [Terminal] bProjected: the terminal's screen is on the panel now
+        RE::NiPointer<RE::NiAVObject>  g_hidden;               // the glass bProjected hid; the game thread's alone
         std::atomic<int>               g_clickHand{ -1 };
 
         // The Present thread's own, Update to Draw.
@@ -97,7 +99,9 @@ namespace ngvr::terminal
         // text, 'ScreenType:0', trm4), else the nearest terminal within 4 m. Its glass: of its shapes with the Pip-Boy screen's texture,
         // the one whose coordinates span the most (35 terminal meshes: always one); else the shape with as many points and triangles as
         // a culled one, which the game's text lies over (all but TerminalOnImprovisedWorkshop.nif, one point off).
-        std::shared_ptr<const Monitor> FindMonitor()
+        // a_shape: the glass itself, for [Terminal] bProjected to hide (on the game thread; Monitor is shared with the Present thread
+        // and holds no reference to the game's scene).
+        std::shared_ptr<const Monitor> FindMonitor(RE::BSTriShape** a_shape = nullptr)
         {
             auto out = std::make_shared<Monitor>();
             auto* const ui = RE::UI::GetSingleton();
@@ -161,6 +165,7 @@ namespace ngvr::terminal
             out->glass = byTexture ? std::move(texGlass) : std::move(countGlass);
             out->world = hands::ToXform(chosen->world);
             out->found = true;
+            if (a_shape) *a_shape = chosen;
             if (byTexture) {
                 // What the glass's material samples (the user's play test of 2026-11-16, item 52: the text a little blurry): its diffuse
                 // texture's size and mip levels, and whether it's the Pip-Boy screen's target. ted1: not the target, a texture of its own.
@@ -208,6 +213,28 @@ namespace ngvr::terminal
             return true;
         }
 
+        // On the game thread: [Terminal] bProjected's hiding of the monitor's glass as the terminal's screen goes onto the panel, so the
+        // menu isn't on the monitor behind it too, and its showing again as the menu goes (only what was hidden here).
+        void HideGlass(bool a_hide)
+        {
+            if (!a_hide) {
+                if (g_hidden) {
+                    g_hidden->SetAppCulled(false);
+                    REX::INFO("terminal: the monitor's glass '{}' shown again", g_hidden->name.c_str());
+                    g_hidden.reset();
+                }
+                return;
+            }
+            if (g_hidden) return;
+            RE::BSTriShape* glass = nullptr;
+            FindMonitor(&glass);
+            if (!glass) return;
+            if (glass->GetAppCulled()) { REX::INFO("terminal: the monitor's glass was already hidden"); return; }
+            glass->SetAppCulled(true);
+            g_hidden = RE::NiPointer<RE::NiAVObject>(glass);
+            REX::INFO("terminal: the monitor's glass '{}' hidden while its screen is on the panel ([Terminal] bProjected)", g_hidden->name.c_str());
+        }
+
         void Release()
         {
             if (g_down || g_heard) TellMovie(-10, -10, false);
@@ -227,13 +254,21 @@ namespace ngvr::terminal
         const float seconds = std::min(0.1f, std::chrono::duration<float>(now - g_lastUpdate).count());
         g_lastUpdate = now;
         bool up = false;
-        if (s.terminalLaserOnMonitor && s.laserEnabled) {
+        if ((s.terminalLaserOnMonitor && s.laserEnabled) || s.terminalProjected) {
             if (auto* const ui = RE::UI::GetSingleton()) {
                 std::vector<std::string> stack;
                 for (const auto& m : menus::Stack(ui)) if (m) stack.emplace_back(m->menuName.c_str());
                 up = ui::OnTopOfStack(stack, "TerminalMenu", s.pipboyPassive);
             }
         }
+        // [Terminal] bProjected: the screen on the panel (Stereo.cpp's PipboyScreen), the monitor's glass hidden meanwhile; the laser on
+        // the panel, not the monitor.
+        if (const bool projected = up && s.terminalProjected; projected != g_projected.load()) {
+            g_projected = projected;
+            REX::INFO("terminal: {}", projected ? "its screen projected on the panel ([Terminal] bProjected)" : "its screen off the panel");
+            if (auto* const task = F4SE::GetTaskInterface()) task->AddTask([projected] { HideGlass(projected); });
+        }
+        if (s.terminalProjected) up = false;
         if (!up) {
             if (g_on || g_shows || g_down) Release();
             g_on = false;
@@ -335,6 +370,7 @@ namespace ngvr::terminal
     }
 
     bool OnMonitor() { return g_on; }
+    bool Projected() { return g_projected; }
     int ClickHand() { return g_on ? g_clickHand.load() : -1; }
     bool LaserShows() { return g_on && g_shows; }
 

@@ -1001,6 +1001,7 @@ namespace ngvr
         float       laserMissLength = 3.0f;  // how long the beam is when it misses the panel, in metres
         float       laserColor[4]{ 0.2f, 1.0f, 0.4f, 0.8f };
         bool        terminalLaserOnMonitor = false;   // [Terminal] bLaserOnMonitor: a terminal used on its own monitor, the laser on its glass, no panel
+        bool        terminalProjected = false;   // [Terminal] bProjected: the terminal's screen on the panel as the projected Pip-Boy's, the monitor's hidden
         bool        terminalKeepPlace = false;        // [Terminal] bKeepPlace: the view stays where you stood while a terminal is used, the player put back after
         float       terminalKeepPlaceMostUnits = 300; // [Terminal] fKeepPlaceMostUnits: not put back from further than this
         bool        terminalTintScreen = false;       // [Terminal] bTintScreen: the monitor's screen in the Pip-Boy colour while it's used there

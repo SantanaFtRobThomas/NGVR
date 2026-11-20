@@ -3013,9 +3013,18 @@ namespace ngvr
             auto* uiSingleton = RE::UI::GetSingleton();
             auto* rd = RE::BSGraphics::GetRendererData();
             auto* mc = RE::MenuCursor::GetSingleton();
-            if (!uiSingleton || !rd || !mc || s.pipboyTarget < 0 || s.pipboyTarget >= 101 || s.pipboyMode == "none") return false;
+            if (!uiSingleton || !rd || !mc || s.pipboyTarget < 0 || s.pipboyTarget >= 101) return false;
             bool open = false;
-            for (const auto& m : menus::Stack(uiSingleton)) { if (m && m->menuName == "PipboyMenu") open = true; }
+            if (s.pipboyMode != "none")
+                for (const auto& m : menus::Stack(uiSingleton)) { if (m && m->menuName == "PipboyMenu") open = true; }
+            // [Terminal] bProjected: the terminal's screen, which the game draws into the same target, projected as the Pip-Boy's is; its
+            // movie hears the laser itself, the whole texture its buffer (as bLaserOnMonitor's glass takes it).
+            if (!open && terminal::Projected()) {
+                a_out.tex = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[s.pipboyTarget].texture);
+                a_out.menu = "TerminalMenu";
+                a_out.windowCursor = false;
+                return a_out.tex != nullptr;
+            }
             if (!open) return false;
             a_out.tex = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[s.pipboyTarget].texture);
             a_out.u0 = mc->leftConstraintPct; a_out.u1 = 1.0f - mc->rightConstraintPct;
