@@ -79,6 +79,7 @@ namespace ngvr::config
         "Debug.bLogGrip",
         "Debug.bLogHandDamping",
         "Debug.bDumpHudMovie",
+        "Debug.bDumpFlipUi",
         "Debug.sDumpMenus",
         "Debug.bDumpButtonHints",
         "Debug.sGlyphTest",

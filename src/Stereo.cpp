@@ -3342,6 +3342,13 @@ namespace ngvr
                     if (g_eyeValid[0]) DumpBmp(Shown(0), dir / std::format("flip{:02}-left.bmp", s_flip));
                     if (g_eyeValid[1]) DumpBmp(Shown(1), dir / std::format("flip{:02}-right.bmp", s_flip));
                     if (g_scopeValid) DumpBmp(g_scopeTex, dir / std::format("flip{:02}-scope.bmp", s_flip));
+                    if (ds.dumpFlipUi) {   // [Debug] bDumpFlipUi
+                        ID3D11Texture2D* bb = nullptr;
+                        if (SUCCEEDED(a_sc->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&bb))) && bb) {
+                            DumpBmp(bb, dir / std::format("flip{:02}-ui.bmp", s_flip));
+                            bb->Release();
+                        }
+                    }
                     ++s_flip;
                 }
             }

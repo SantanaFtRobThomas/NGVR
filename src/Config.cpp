@@ -1544,6 +1544,7 @@ namespace ngvr
             s.logGrip = r.getBool("Debug", "bLogGrip", s.logGrip);
             s.logHandDamping = r.getBool("Debug", "bLogHandDamping", s.logHandDamping);
             s.dumpHudMovie = r.getBool("Debug", "bDumpHudMovie", s.dumpHudMovie);
+            s.dumpFlipUi = r.getBool("Debug", "bDumpFlipUi", s.dumpFlipUi);
             s.dumpMenus = stringList(r.getString("Debug", "sDumpMenus", ""));
             s.movieSet.clear();
             {

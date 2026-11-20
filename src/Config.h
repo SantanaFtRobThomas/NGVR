@@ -1178,6 +1178,7 @@ namespace ngvr
         bool        logGrip = false;       // the game's own hold for the left hand, as [Hands] bTwoHandAnimationGrip reads it, every 120 frames
         bool        logHandDamping = false; // [Hands] bHandDamping: the right controller as read and steadied, and the hand drawn, after it jumps
         bool        dumpHudMovie = false;  // the HUD movie's display tree into the log at each flipbook frame
+        bool        dumpFlipUi = false;    // the game's own picture, its menus drawn flat, at each flipbook frame (flipNN-ui.bmp)
         std::vector<std::string> dumpMenus;   // these menus' display trees into the log at each flipbook frame, while open
         std::vector<std::string> movieSet;    // [Debug] sMovieSet: "Menu|path.member=value" entries set on each frame, while that menu's open
         bool        dumpButtonHints = false;  // every open menu's button hints and their members into the log at each flipbook frame
