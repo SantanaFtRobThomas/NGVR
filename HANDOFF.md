@@ -6119,6 +6119,14 @@ The user's answers saved in `shots/work/playtest-open-2026-11-19b.md` and its Ne
   'Accept', which with bFire's no queue did nothing; the left X at 18 s armed. vcx0 (both): both marks, the right A armed.
 - **The workshop's pointer under the wheel** (item 2): `[Workshop] bPointerBeamOffInQuick`, on. Proof, batch 815: wqp1 hid the
   yellow beam from the wheel's opening at 13 s to its closing at 16 s (log line and stills), wqp0 kept it over the wheel.
+- **The nudge box** (item 2, the user: "a persistent box by hand which says "Nudge Mode: Nothing Selected. Squeeze [TRIGGER GLYPH]
+  to select an item""): `[Workshop] bNudgeBox`, off in the repo, on in the user's INI. `NudgeBox.cpp` decides when and what;
+  `Menu.cpp` draws it into the picture's palette strip, under the palette, and onto the eyes on the pointing hand. Nudge mode is
+  `[Workshop] bNudge` itself (the wheel switches it), not `workshop::Nudging()`, which is only true with something held: the box
+  says "Nothing Selected" before the take. The trigger's mark is a glyph from `GlyphLogic.h`, the user's NVVR atlas painted on the
+  CPU (item 12 starts there). Proof: nbx3 (on, the hand level) shows both lines with the RT glyph, then "Nudge Mode: Wall" after
+  the take at 22 s; nbx0 (off) has no box and no log line. batch-816's nbx1 had the hand pitched up 75 degrees and the box out of
+  the still; `[Workshop] bLog` now gives the box's place in the head's axes once.
 
 ### Answers to the play test of 19 November (2026-11-19 evening)
 
