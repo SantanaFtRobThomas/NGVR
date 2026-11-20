@@ -217,12 +217,30 @@ int main()
     {
         Now n = User();
         n.vatsCrit = true;
+        n.vatsCritHands = 3;   // sCritHand=both
         const auto u = RouteOf(n);
         CHECK(u[RA].via == Via::Ngvr && u[RA].pad == 0 && u[RA].why == Why::VatsCrit);
         CHECK(u[LA].via == Via::Ngvr && u[LA].why == Why::VatsCrit);
         CHECK(u[RB_].why == Why::Setting);
         n.mouse = true;
         CHECK(RouteOf(n)[LA].why == Why::VatsCrit);
+    }
+    // [VATS] sCritHand=off (the default): only the off hand's X arms it; the gun hand's A is its own, as with the meter not full.
+    {
+        Now n = User();
+        n.vatsCrit = true;
+        n.vatsCritHands = 2;
+        const auto u = RouteOf(n);
+        CHECK(u[LA].via == Via::Ngvr && u[LA].why == Why::VatsCrit);
+        CHECK(u[RA].why != Why::VatsCrit && u[RA].pad == RouteOf(User())[RA].pad);
+        n.gunHand = 0;   // left-handed: the off hand is the right, its A
+        n.hand = User().hand;
+        const auto l = RouteOf(n);
+        CHECK(l[RA].why == Why::VatsCrit && l[LA].why != Why::VatsCrit);
+        n = User();
+        n.vatsCrit = true;
+        n.vatsCritHands = 1;   // sCritHand=on
+        CHECK(RouteOf(n)[RA].why == Why::VatsCrit && RouteOf(n)[LA].why != Why::VatsCrit);
     }
     std::printf("RouteTests: all passed\n");
     return 0;

@@ -578,6 +578,11 @@ namespace ngvr
             s.vatsFireFillsCrit = r.getBool("VATS", "bFireFillsCrit", s.vatsFireFillsCrit);
             s.vatsFireCrit = r.getBool("VATS", "bFireCrit", s.vatsFireCrit);
             s.vatsCritPrompt = r.getBool("VATS", "bCritPrompt", s.vatsCritPrompt);
+            {
+                const std::string hand = config::lower(r.getString("VATS", "sCritHand", "off"));
+                s.vatsCritHands = hand == "on" ? 1 : hand == "both" ? 3 : 2;
+                if (hand != "on" && hand != "off" && hand != "both") REX::WARN("config: [VATS] sCritHand '{}' isn't on, off or both: off", hand);
+            }
             s.vatsWalk = r.getBool("VATS", "bWalk", s.vatsWalk);
             s.vatsWalkAPPerMetre = std::clamp(r.getFloat("VATS", "fWalkAPPerMetre", s.vatsWalkAPPerMetre), 0.0f, 100.0f);
             s.vatsShowHands = r.getBool("VATS", "bShowHands", s.vatsShowHands);

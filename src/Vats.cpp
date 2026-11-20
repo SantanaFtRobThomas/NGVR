@@ -1019,7 +1019,9 @@ namespace ngvr::vats
             return false;
         }
         if (s_taken[a_hand]) return true;
-        if (!down || !CritTakes()) return false;   // not full: the press is the button's own, a reload on the off hand's X
+        // Not full, or not the hand [VATS] sCritHand names: the press is the button's own.
+        const int mask = GetSettings().vatsCritHands & (a_hand == GetSettings().gunHand ? 1 : 2);
+        if (!down || !CritTakes() || mask == 0) return false;
         auto* const player = RE::PlayerCharacter::GetSingleton();
         const float charge = player ? player->vatsCriticalCharge : 0;
         const std::uint32_t banked = player ? player->vatsCriticalCount : 0;

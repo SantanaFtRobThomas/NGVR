@@ -476,6 +476,7 @@ namespace ngvr
         float       vatsWalkAPPerMetre = 3.0f;    // [VATS] fWalkAPPerMetre: with bWalk, the AP a metre walked costs; 0 = free
         bool        vatsFireCrit = true;          // [VATS] bFireCrit: with bFire, the game's critical button in VATS makes the next shot there a critical
         bool        vatsCritPrompt = true;        // [VATS] bCritPrompt: with bFireCrit and the meter full in VATS, the meter's label shows the buttons
+        int         vatsCritHands = 2;            // [VATS] sCritHand: whose lower button arms the critical, 1 the on hand's, 2 the off hand's, 3 both
         bool        vatsFireFillsCrit = true;     // [VATS] bFireFillsCrit: with bFire, each shot landed on someone in VATS fills the critical meter as a VATS hit does
         bool        vatsShowHands = false;        // [VATS] bShowHands: the hands and the gun stay drawn in VATS, as in FO4VR
         bool        vatsEndAtNoAP = false;        // [VATS] bEndAtNoAP: with bFire, VATS ends when AP is 0 or below, as in FO4VR

@@ -41,7 +41,7 @@ namespace ngvr::vats
     // its own critical attack's (projectile flag 0x1000000) and the meter spent. Main thread.
     void Launched(RE::TESObjectREFR* a_projectile, RE::TESObjectREFR* a_shooter);
     // From the input poll, for each hand's lower button (A on the right, X on the left), held or not: with bFire in VATS and the meter
-    // full, its press arms the critical and is kept from the game until let go (true: not passed on). Otherwise false, and the press
+    // full, the press of the hand [VATS] sCritHand names (the off hand's by default) arms the critical and is kept from the game until let go (true: not passed on). Otherwise false, and the press
     // goes on as it would. Input thread.
     bool CritPress(int a_hand, bool a_held);
     // The one rule for when a lower button's press is taken for the critical (CritPress), as the route has it (Why::VatsCrit): bFire and

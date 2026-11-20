@@ -138,6 +138,7 @@ namespace ngvr::route
         int  laserHand = -1;       // the laser's trigger is a click (panel::ClickHand, else terminal::ClickHand)
         int  nudgeLeaveHand = -1;  // [Workshop] bNudgeBLeaves: in workshop mode with nudge mode on, this hand's B switches it off
         bool vatsCrit = false;     // [VATS] bFireCrit: a lower button's press now arms a critical (vats::CritTakes)
+        int  vatsCritHands = 2;    // [VATS] sCritHand: whose lower button that is, 1 the on hand's, 2 the off hand's, 3 both
         std::array<std::uint32_t, 12> layout{};   // [Input] bMenuLayout: each control's pad button in a menu, by place (PlaceOf); 0 none
         std::uint32_t menuButtons = 0;   // the pad buttons a menu's context on the game's stack has (MenuButtons)
         std::array<int, 12> menuKeys{};  // bMenuLayout in the mouse mode: each place's key, the one the game's keyboard map puts on its
@@ -151,6 +152,7 @@ namespace ngvr::route
         for (int i = 0; i < 12; ++i) {
             const Kind k = kKinds[i];
             const int  h = a_n.hand[i];
+            const bool crit = k == Kind::A && a_n.vatsCrit && (a_n.vatsCritHands & (h == a_n.gunHand ? 1 : 2)) != 0;
             Use& x = u[i];
             x.nominal = a_n.pad[i];
             x.nearHead = a_n.nearHead[i];
@@ -164,7 +166,7 @@ namespace ngvr::route
                 if (const int key = a_n.menuKeys[PlaceOf(i, h)]; key != 0 && k != Kind::StickClick) { x.via = Via::Key; x.key = key; x.why = Why::MenuLayout; }
                 if (k == Kind::Trigger && h == a_n.laserHand) { x.via = Via::Click; x.why = Why::LaserClick; }
                 if (k == Kind::StickClick && h == a_n.quickHand) { x.via = Via::Ngvr; x.why = Why::QuickMenu; }
-                if (k == Kind::A && a_n.vatsCrit) { x.via = Via::Ngvr; x.key = 0; x.why = Why::VatsCrit; }
+                if (crit) { x.via = Via::Ngvr; x.key = 0; x.why = Why::VatsCrit; }
                 continue;
             }
             x.pad = a_n.pad[i];
@@ -188,8 +190,9 @@ namespace ngvr::route
             if (a_n.twoModes && k == Kind::A && h == a_n.pointing) { x.pad = a_n.twoA; x.via = a_n.twoA ? Via::Pad : Via::None; x.why = Why::TwoModes; }
             if (a_n.offBack && k == Kind::B && h == off) { x.pad = a_n.offBackPutsBack ? kB : 0; x.via = a_n.offBackPutsBack ? Via::Pad : Via::Ngvr; x.why = Why::WorkshopBack; }
             if (k == Kind::B && h == a_n.nudgeLeaveHand) { x.pad = 0; x.via = Via::Ngvr; x.why = Why::NudgeLeave; }
-            // [VATS] bFireCrit: both lower buttons, the on hand's A and the off hand's X, arm the critical (Input.cpp, vats::CritPress).
-            if (k == Kind::A && a_n.vatsCrit) { x.pad = 0; x.via = Via::Ngvr; x.why = Why::VatsCrit; }
+            // [VATS] bFireCrit: the lower button of the hand sCritHand names (the off hand's, X for the right-handed) arms the critical
+            // (Input.cpp, vats::CritPress); the other's press is its own, as with the meter not full.
+            if (crit) { x.pad = 0; x.via = Via::Ngvr; x.why = Why::VatsCrit; }
             // Input.cpp's post-pass: the trigger's byte is cleared when control 0 is the pad's RT, or control 1 its LT, on the laser's hand.
             // pad stays: the press sets the byte, and the post-pass clears it.
             if (((i == 0 && x.nominal == kRT) || (i == 1 && x.nominal == kLT)) && h == a_n.laserHand && x.pad == x.nominal && x.why != Why::MenuLayout) {

@@ -6107,6 +6107,17 @@ Open: (3) VATS' gate, (4) stick and d-pad marks, (5) FallUI's `BetterButton`s, (
 `FavouriteMark` (`bFavouriteStickClick`) marks any RB glyph in the Pip-Boy, so FallUI's "¡/! SORT" on RB shows the stick click
 (`lay2`). Holding the right grip (Alt) in the perk chart turns the right B's Tab into Alt+Tab, which the chart ignores (`lsg1`).
 
+### Answers to the play test of 20 November (2026-11-20)
+
+The user's answers saved in `shots/work/playtest-open-2026-11-19b.md` and its New Issues, from the play of 2026-11-20 13:00
+(`logs/play/NGVR-20261120-130037.log`, `logs/play/NGVR-20261120-1310.log`, F10s 13:05 to 13:13).
+
+- **The critical's button** (item 7, "It says (A) (X) but it should just be (X) for right hand"): `[VATS] sCritHand`, off (the
+  off hand's lower button) by default, on (the gun hand's) or both (as it was). The route (`RouteLogic.h`, `vatsCritHands`) and
+  `vats::CritPress` both ask it, so the CRIT label's marks follow. Proof, batch 815: vcx1 (off) labelled the left X alone; the
+  right A at 15 s was its own, the magazine's release as with the meter not full (`reload: magazine freed`), and the game had its
+  'Accept', which with bFire's no queue did nothing; the left X at 18 s armed. vcx0 (both): both marks, the right A armed.
+
 ### Answers to the play test of 19 November (2026-11-19 evening)
 
 The user's answers are in `shots/work/playtest-open-2026-11-19.md`; the new list is `playtest-open-2026-11-19b.md`. Each fix is its

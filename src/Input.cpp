@@ -116,6 +116,7 @@ namespace ngvr
             // Menu.cpp does). Not with nothing held: B backs out of the build menu's rows then, as the game has it (nbl1).
             if (s.workshopNudgeBLeaves && workshop::Nudging() && workshop::InMode() && !panel::Up() && !menu::QuickOpen()) n.nudgeLeaveHand = s.gunHand;
             n.vatsCrit = vats::CritTakes();
+            n.vatsCritHands = s.vatsCritHands;
             // [Input] bPowerArmorExitOffHand: in power armor, in play, the off hand's lower face button is Activate, whose hold gets you out.
             n.armorExit = s.powerArmorExitOffHand && actions::InPlay() && RE::PowerArmor::PlayerInPowerArmor();
             // On the panel, or on a terminal's monitor ([Terminal] bLaserOnMonitor), the laser's trigger is a click, not the pad's.
