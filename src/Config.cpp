@@ -901,7 +901,7 @@ namespace ngvr
                 { "ActionPoints", "RightMeters_mc.ActionPointMeter_mc", "right", "0,0.08,0.07,-70,0,0", 0, "", 0 },
                 { "Ammo", "RightMeters_mc.AmmoCount_mc", "right", "0,0.091,0.039,-70,0,0", 0, "", 0 },
                 { "Loot", "CenterGroup_mc.QuickContainerWidget_mc,CenterGroup_mc.RolloverWidget_mc", "target", "0.25,0.1,0.5,0,0,0", 0, "CenterGroup_mc.QuickContainerWidget_mc", 0.4f },
-                { "Info", "CenterGroup_mc.RolloverWidget_mc", "right", "0,0.104,0.003,-70,0,0", 0, "!CenterGroup_mc.QuickContainerWidget_mc", 0 },
+                { "Info", "CenterGroup_mc.RolloverWidget_mc", "right", "0,0.104,-0.06,-70,0,0", 0, "!CenterGroup_mc.QuickContainerWidget_mc", 0 },
                 { "Crosshair", "CenterGroup_mc.HUDCrosshair_mc", "hide", "0,0,0,0,0,0", 0, "", 0 },
                 { "FusionCore", "RightMeters_mc.NGVRFusionCore_mc", "right", "0,0.08,0.095,-70,0,0", 0, "RightMeters_mc.NGVRFusionCore_mc", 0 },
                 { "WorkshopStats", kWorkshopStats, "left", "0,0.089,0.047,-70,0,0", 0.00025f, "", 0, "WorkshopMenu" },
