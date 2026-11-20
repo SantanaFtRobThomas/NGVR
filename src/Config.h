@@ -794,6 +794,10 @@ namespace ngvr
         std::vector<std::string> handHudHideWithMenus;   // [HandHud] sHideWithMenus: while one of these is open, the HUD's pieces' elements are faded out
         std::vector<std::string> handHudCovering{ "WorkshopMenu" };   // [HandHud] menus drawn over the HUD's places: while one's open, the HUD's pieces cut nothing
         float       handHudTargetNearest = 0.5f; // [HandHud] metres from the eyes a target piece comes no nearer than
+        bool        handHudTargetOnlyWhilePicked = true;   // [HandHud] bTargetOnlyWhilePicked: a target piece moves only while the pick's on something, within reach
+        float       pickSmoothSnap = 50.0f;   // [Activate] fSmoothSnapUnits: a pick start that jumps further than this isn't eased; 0 always eased
+        bool        handHudTargetOnPickLine = true;   // [HandHud] bTargetOnPickLine: a target piece's ray along the game's pick's eased line
+        float       handHudTargetReach = -1;   // [HandHud] fTargetReachUnits: that reach; -1 the game's fActivatePickLength
         int         handHudTargetLayer = -1;     // [HandHud] iTargetLayer: the collision layer the target piece's ray goes as; -1 the game's pick's group word, as before
         bool        hudInEyes = true;      // the game's HUD layers composited onto each eye as a fixed overlay
         std::vector<int> hudLayers{ 18 };   // the render targets holding the Scaleform layers

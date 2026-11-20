@@ -945,6 +945,7 @@ namespace ngvr::hands
         // whether this frame's pick met one.
         std::atomic<int>  g_pickSide{ -1 };
         std::atomic<bool> g_pickFound{ false };
+        std::atomic<bool> g_pickMetRef{ false };   // whichever hand: the game's last pick met something to activate ([HandHud] bTargetOnlyWhilePicked)
         int ConfiguredPickSide(const Settings& a_s) { return a_s.pickHandAt == "right" ? 1 : a_s.pickHandAt == "left" ? 0 : -1; }   // sHand, swapped left-handed with bHandSwaps
         int CurrentPickSide(const Settings& a_s)
         {
@@ -952,6 +953,41 @@ namespace ngvr::hands
             if (configured < 0 || !a_s.pickEitherHand) return configured;
             const int side = g_pickSide.load();
             return side >= 0 ? side : configured;
+        }
+
+        // [Activate] fSmoothSeconds: the eased line the game's pick last went along, for each hand. [HandHud] bTargetOnPickLine: the
+        // target piece's ray goes along it too.
+        struct EasedLines
+        {
+            std::mutex   mutex;
+            RE::NiPoint3 origin[2];
+            m::Vec3      along[2]{};
+            std::chrono::steady_clock::time_point at[2]{};
+        } g_eased;
+        bool EasedLine(int a_side, RE::NiPoint3& a_origin, m::Vec3& a_along)
+        {
+            if (a_side < 0 || a_side > 1) return false;
+            std::scoped_lock l(g_eased.mutex);
+            if (std::chrono::steady_clock::now() - g_eased.at[a_side] > std::chrono::milliseconds(250) || m::Length(g_eased.along[a_side]) < 0.5f) return false;
+            a_origin = g_eased.origin[a_side];
+            a_along = g_eased.along[a_side];
+            return true;
+        }
+
+        // [HandHud] fTargetReachUnits: how far along the pick's line a target piece's point may be; -1 the game's own reach for activating,
+        // fActivatePickLength:Interface (an INI setting), read once it's there.
+        float TargetReach(const Settings& a_s)
+        {
+            if (a_s.handHudTargetReach >= 0) return a_s.handHudTargetReach;
+            static float s_reach = -1;
+            if (s_reach < 0) {
+                auto* const setting = RE::GetINISetting("fActivatePickLength:Interface");   // its name in Fallout4.exe's strings
+                if (setting && setting->GetType() == RE::Setting::SETTING_TYPE::kFloat && setting->GetFloat() > 0) {
+                    s_reach = setting->GetFloat();
+                    REX::INFO("hands: a target piece's point is kept within {:.0f} units of the pick's start, the game's fActivatePickLength ([HandHud] fTargetReachUnits -1)", s_reach);
+                }
+            }
+            return std::max(s_reach, 0.0f);
         }
 
         // What the game's pick met, read as its caller reads it after the pick (2233116 at +0x132): the view caster's getter (2219548,
@@ -1006,18 +1042,21 @@ namespace ngvr::hands
             if (!PickRay(a_frame, origin, along, false, a_side)) return false;
             // [Activate] fSmoothSeconds: the line eased toward the hand's, the game's pick threads sharing one eased line for each hand.
             if (s.pickSmoothSeconds > 0) {
-                static std::mutex s_mutex;
-                static RE::NiPoint3 s_origin[2];
-                static m::Vec3 s_along[2]{};
-                static std::chrono::steady_clock::time_point s_at[2]{};
+                auto& s_origin = g_eased.origin;
+                auto& s_along = g_eased.along;
+                auto& s_at = g_eased.at;
                 const int k2 = a_side > -2 ? std::clamp(a_side, 0, 1) : std::clamp(CurrentPickSide(s), 0, 1);
-                std::scoped_lock l(s_mutex);
+                std::scoped_lock l(g_eased.mutex);
                 const auto now = std::chrono::steady_clock::now();
                 const float dt = std::chrono::duration<float>(now - s_at[k2]).count();
                 s_at[k2] = now;
                 auto& so = s_origin[k2];
                 auto& sa = s_along[k2];
-                if (dt > 0.5f || m::Length(sa) < 0.5f) { so = origin; sa = along; }
+                // [Activate] fSmoothSnapUnits: a start that jumps further than a hand moves (a load, a door, setpos) is taken at once: eased,
+                // the line swept across the cell from where the hand had been, and the game's pick met things metres off on the way, the
+                // loot list showing for each (lfr1, 7 to 10 m, the 0.1 s after a load).
+                const float jump = std::sqrt((origin.x - so.x) * (origin.x - so.x) + (origin.y - so.y) * (origin.y - so.y) + (origin.z - so.z) * (origin.z - so.z));
+                if (dt > 0.5f || m::Length(sa) < 0.5f || (s.pickSmoothSnap > 0 && jump > s.pickSmoothSnap)) { so = origin; sa = along; }
                 else {
                     const float k = 1.0f - std::exp(-dt / s.pickSmoothSeconds);
                     so = { so.x + (origin.x - so.x) * k, so.y + (origin.y - so.y) * k, so.z + (origin.z - so.z) * k };
@@ -1045,6 +1084,7 @@ namespace ngvr::hands
             const int configured = ConfiguredPickSide(s);
             if (!s.pickEitherHand || configured < 0) {
                 if (!PickAlong(a_caster, a_what, a_origin, a_direction, a_layer, frame, configured)) (*g_pickHook)(a_caster, a_what, a_origin, a_direction, a_layer);
+                if (s.handHudTargetOnlyWhilePicked) g_pickMetRef = PickMetRef(a_caster);
                 return;
             }
             // [Activate] bEitherHand: sHand's line first, then the other's; the first to meet something to activate has the pick, its
@@ -1058,12 +1098,14 @@ namespace ngvr::hands
                 cast = true;
                 if (!PickMetRef(a_caster)) continue;
                 g_pickFound = true;
+                g_pickMetRef = true;
                 if (g_pickSide.exchange(side) != side && s.logActivate)
                     REX::INFO("hands: the pick's on the {} hand: it meets something to activate ([Activate] bEitherHand)", side == 1 ? "right" : "left");
                 return;
             }
             if (!cast) (*g_pickHook)(a_caster, a_what, a_origin, a_direction, a_layer);
             g_pickFound = false;
+            g_pickMetRef = !cast && s.handHudTargetOnlyWhilePicked && PickMetRef(a_caster);
             if (g_pickSide.exchange(-1) != -1 && s.logActivate) REX::INFO("hands: neither hand's line meets anything to activate ([Activate] bEitherHand)");
         }
 
@@ -2620,13 +2662,30 @@ namespace ngvr::hands
                 m::Vec3 along;
                 bool met = false;
                 m::Vec3 at{};
-                if (PickRay(a_frame, origin, along, true)) {
+                // [HandHud] bTargetOnlyWhilePicked: a point only while the game's pick is on something, and within the game's reach for it
+                // along the line: the line could pass over what was picked and meet the floor metres behind, where the list then hung for
+                // a moment (lfm0, lfm1: 4.6 m off; the user's log, 2 to 3.6 m).
+                const bool only = s.handHudTargetOnlyWhilePicked && g_pickHook;
+                if ((!only || g_pickMetRef) && PickRay(a_frame, origin, along, true)) {
+                    // [HandHud] bTargetOnPickLine: with [Activate] fSmoothSeconds the game's pick goes along an eased line, behind a moving
+                    // hand, so the hand's own line could miss what the pick met and meet what's behind it (the floor, metres off).
+                    if (s.handHudTargetOnPickLine && s.pickSmoothSeconds > 0) EasedLine(CurrentPickSide(s), origin, along);
                     const m::Vec3 start{ origin.x, origin.y, origin.z };
                     const m::Vec3 end = m::Add(start, m::Scale(along, kPickReachUnits));
                     const std::int32_t word = g_pickLayer.load();
                     const std::int32_t layer = s.handHudTargetLayer >= 0 ? s.handHudTargetLayer : (word >= 0 ? word : s.sightLayer);
                     const auto ray = rays::Cast(start, end, static_cast<std::uint32_t>(layer));
                     if (ray.hit) { met = true; at = m::Add(start, m::Scale(m::Sub(end, start), ray.fraction)); }
+                    const float reach = only ? TargetReach(s) : 0.0f;
+                    if (met && only && reach > 0 && ray.fraction * kPickReachUnits > reach) {
+                        static auto s_said = std::chrono::steady_clock::time_point{};
+                        if (const auto now = std::chrono::steady_clock::now(); now - s_said > std::chrono::seconds(1)) {
+                            s_said = now;
+                            REX::INFO("hands: the pick's point ({:.1f} {:.1f} {:.1f}) is {:.0f} units along, past the reach {:.0f}: a target piece stays ([HandHud] bTargetOnlyWhilePicked)",
+                                at.x, at.y, at.z, ray.fraction * kPickReachUnits, reach);
+                        }
+                        met = false;
+                    }
                     if (s.logShots) {
                         static int s_picks = 0;
                         if (++s_picks % 300 == 0) REX::INFO("hands: the pick's point: met {} at ({:.1f} {:.1f} {:.1f}) on layer {}", met, at.x, at.y, at.z, ray.layer);

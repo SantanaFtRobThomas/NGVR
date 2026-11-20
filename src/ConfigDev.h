@@ -198,6 +198,9 @@ namespace ngvr::config
         "HandHud.bRestLeavesOthers",
         "HandHud.bFillHealthBar",
         "HandHud.fRefreshSeconds",
+        "HandHud.bTargetOnlyWhilePicked",
+        "HandHud.fTargetReachUnits",
+        "HandHud.bTargetOnPickLine",
         "Workshop.bLog",
         "Workshop.fLogItemSeconds",
         "Workshop.bLaserTriggerClicks",
@@ -248,6 +251,7 @@ namespace ngvr::config
         "Body.bFirstPersonArmFollows",
         "Body.bFirstPersonForearmKeepsLength",
         "Body.bLogFace",
+        "Activate.fSmoothSnapUnits",
     };
 
     // Case-blind, as NGVR's reader, with no allocation: Publish asks it of every setting.
