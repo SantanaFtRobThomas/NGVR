@@ -56,6 +56,24 @@ int main()
         const float c = Cover(a, static_cast<Glyph>(i));
         CHECK(c > 0.15f && c < 0.9f);
     }
+    // One glyph's premultiplied mips: the top level the atlas's cell, its colour its alpha; the 1x1 the cell's mean coverage.
+    {
+        static std::uint8_t mips[kMipBytes];
+        static_assert(kMipBytes == (64 * 64 + 32 * 32 + 16 * 16 + 8 * 8 + 4 * 4 + 2 * 2 + 1) * 4);
+        PaintMips(Glyph::A, mips);
+        unsigned cx = 0, cy = 0;
+        Cell(Glyph::A, cx, cy);
+        bool same = true, premultiplied = true;
+        for (unsigned y = 0; y < kPixels; ++y)
+            for (unsigned x = 0; x < kPixels; ++x) {
+                const std::uint8_t* m = mips + (y * kPixels + x) * 4;
+                same = same && m[3] == a[((cy + y) * kWidth + cx + x) * 4 + 3];
+                premultiplied = premultiplied && m[0] == m[3] && m[1] == m[3] && m[2] == m[3];
+            }
+        CHECK(same && premultiplied);
+        const float last = mips[kMipBytes - 1] / 255.0f;
+        CHECK(std::fabs(last - Cover(a, Glyph::A)) < 0.03f);
+    }
     std::printf("GlyphTests: all passed\n");
     return 0;
 }

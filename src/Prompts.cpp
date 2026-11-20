@@ -16,6 +16,7 @@
 #include "GfxValue.h"
 #include "Config.h"
 #include "Headset.h"
+#include "HintImages.h"
 #include "SideLogic.h"
 #include "UiLogic.h"
 #include "Vats.h"
@@ -197,7 +198,17 @@ namespace ngvr::prompts
         // icon written by an older route is written again from what the game drew.
         route::Uses                      g_route{}, g_keyRoute{};   // the pad's, and the mouse mode's
         std::uint64_t                    g_routeSerial = 0;
+        // [Prompts] bNvvrGlyphs, with the images in the game's loader (HintImages.cpp); a change is a route change, so every icon's
+        // written again.
+        bool                             g_images = false;
         std::atomic<bool>                g_asked{ false };
+
+        // [Prompts] bNvvrGlyphs: a glyph's image as html, sized to the field whose html this is; empty for none or when they're off.
+        std::string ImageFor(glyphs::Glyph a_g, std::string_view a_html, const Settings& a_s)
+        {
+            if (!g_images || a_g == glyphs::Glyph::None) return {};
+            return ImageHtml(hintimages::Url(a_g), ImagePixels(a_html, a_s.promptsNvvrGlyphSize));
+        }
         int                              g_findLogs = 0;
         double                           g_slowestWalk = 0, g_slowestFix = 0;
 
@@ -319,6 +330,10 @@ namespace ngvr::prompts
                 a_hint.SetMember("visible", GV(!(a_hint.GetMember("ButtonVisible", &wanted) && wanted.IsBoolean()) || wanted.GetBoolean()));
                 REX::INFO("prompts: {}.{} shown again: \"{}\" ([Prompts] bTrueHints)", a_menuName, a_key, shown.text);
             }
+            // [Prompts] bNvvrGlyphs: a glyph the game draws that's already the right button is drawn as NVVR's as well.
+            if (g_images && mark.None() && shown.glyph && shown.text.size() == 1 && ImageOfGlyph(shown.text[0]) != glyphs::Glyph::None)
+                mark.glyph = shown.text[0];
+            const glyphs::Glyph image = g_images ? ImageOf(mark) : glyphs::Glyph::None;
             if (mark.None() && !ours) {
                 if (mine != a_menu.written.end()) a_menu.written.erase(mine);
                 return;
@@ -326,7 +341,10 @@ namespace ngvr::prompts
             double was[4]{}, nowAt[4]{};
             const bool measured = Bounds(holder, a_hint, was);
             // None from an older route's mark: the game's own put back.
-            const std::string after = mark.None() ? before : mark.glyph ? WithGlyph(before, mark.glyph, kFont) : WithContent(before, KeyText(mark), kWordFont);
+            const std::string after = mark.None() ? before
+                                      : image != glyphs::Glyph::None ? WithContent(before, ImageFor(image, before, a_s), kFont)
+                                      : mark.glyph ? WithGlyph(before, mark.glyph, kFont)
+                                                   : WithContent(before, KeyText(mark), kWordFont);
             icon.SetMember("htmlText", GV(after.c_str()));
             GV back;
             if (mark.None()) a_menu.written.erase(a_key);
@@ -340,7 +358,9 @@ namespace ngvr::prompts
                 else shift = 0;
             }
             if (a_s.logPrompts)
-                REX::INFO("prompts: {} \"{}\" to {}, its label moved {:.1f}", a_key, shown.text, mark.None() ? std::string("the game's own again") : mark.glyph ? std::format("glyph {}", mark.glyph) : std::format("'{}'", KeyText(mark)), shift);
+                REX::INFO("prompts: {} \"{}\" to {}, its label moved {:.1f}", a_key, shown.text,
+                    mark.None() ? std::string("the game's own again") : image != glyphs::Glyph::None ? std::format("image {}", glyphs::Name(image))
+                                                      : mark.glyph ? std::format("glyph {}", mark.glyph) : std::format("'{}'", KeyText(mark)), shift);
         }
 
         // [Input] bPowerArmorExitOffHand: in power armor the off hand's lower button is the game's Activate, whose hold gets you out, so
@@ -358,10 +378,12 @@ namespace ngvr::prompts
                 if (before != mine) {
                     int changed = 0;
                     const Marks& marks = CurrentMarks(a_s);
-                    const auto after = SwapGlyphRuns(before, [a_off, &marks](char a_c) { return ArmorActivateGlyph(a_c, a_off, &marks); }, &changed);
+                    const auto image = [&](char a_c) { return ImageFor(ImageOfGlyph(a_c), before, a_s); };
+                    const auto after = SwapGlyphRuns(before, [a_off, &marks](char a_c) { return ArmorActivateGlyph(a_c, a_off, &marks); }, &changed,
+                        g_images ? std::function<std::string(char)>(image) : nullptr);
                     if (a_s.logPrompts && g_tutorialLogs < 40) {
                         ++g_tutorialLogs;
-                        REX::INFO("prompts: tutorial {} {}: {}", a_path, changed ? std::format("{} glyph(s) to the off hand's lower button", changed) : std::string("left"), before);
+                        REX::INFO("prompts: tutorial {} {}: {}", a_path, changed ? std::format("{} glyph(s) to the off hand's lower button{}", changed, g_images ? " or NVVR's" : "") : std::string("left"), before);
                     }
                     if (changed) {
                         a_obj.SetMember("htmlText", GV(after.c_str()));
@@ -431,13 +453,15 @@ namespace ngvr::prompts
                 if (g_crit.logs < 40 && ++g_crit.logs) REX::INFO("prompts: the crit meter's label as the game wrote it again ([VATS] bCritPrompt)");
                 return;
             }
+            if (g_images) key += "NVVR's glyphs; ";
             if (g_crit.shown && now == g_crit.mine && key == g_crit.marks) return;
             if (!g_crit.shown) {
                 GV size;
                 g_crit.autoSize = field.GetMember("autoSize", &size) && size.IsString() ? std::string(size.GetString()) : std::string();
             }
             if (!g_crit.shown || now != g_crit.mine) g_crit.game = now;
-            const std::string want = WithMarksBefore(g_crit.game, marks, kFont);
+            const auto image = [&](const Mark& a_m) { return ImageFor(ImageOf(a_m), g_crit.game, a_s); };
+            const std::string want = WithMarksBefore(g_crit.game, marks, kFont, g_images ? std::function<std::string(const Mark&)>(image) : nullptr);
             field.SetMember("autoSize", GV("right"));
             field.SetMember("htmlText", GV(want.c_str()));
             GV back;
@@ -542,6 +566,11 @@ namespace ngvr::prompts
                     g_keyRoute = keys;
                     ++g_routeSerial;
                 }
+            }
+            if (const bool images = s.promptsNvvrGlyphs && hintimages::Ready(); images != g_images) {
+                g_images = images;
+                ++g_routeSerial;
+                REX::INFO("prompts: the hints' glyphs are {} ([Prompts] bNvvrGlyphs)", images ? "NVVR's images" : "the game's font");
             }
             std::map<std::string, MenuHints> kept;
             std::string found;

@@ -178,6 +178,35 @@ namespace ngvr::glyphs
         }
     }
 
+    // One glyph alone, kPixels square, then each mip level after it down to 1x1 (a box filter): premultiplied RGBA, white times the
+    // coverage, as Scaleform draws an image the game hands it (Prompts.cpp's hint images). kMipBytes long.
+    constexpr unsigned MipBytes()
+    {
+        unsigned n = 0;
+        for (unsigned w = kPixels; w >= 1; w /= 2) n += w * w * 4;
+        return n;
+    }
+    constexpr unsigned kMipBytes = MipBytes(), kMipLevels = 7;   // 64 32 16 8 4 2 1
+    static_assert((1u << (kMipLevels - 1)) == kPixels, "the mips go down to one pixel");
+    inline void PaintMips(Glyph a_g, std::uint8_t* a_out)
+    {
+        paint::Canvas canvas{};
+        Paint(a_g, canvas);
+        std::uint8_t* d = a_out;
+        for (unsigned i = 0; i < kPixels * kPixels; ++i, d += 4) d[0] = d[1] = d[2] = d[3] = static_cast<std::uint8_t>(std::clamp(canvas.alpha[i], 0.0f, 1.0f) * 255.0f + 0.5f);
+        const std::uint8_t* src = a_out;
+        for (unsigned w = kPixels / 2; w >= 1; w /= 2) {
+            const unsigned sw = w * 2;
+            for (unsigned y = 0; y < w; ++y)
+                for (unsigned x = 0; x < w; ++x, d += 4)
+                    for (unsigned k = 0; k < 4; ++k) {
+                        const auto at = [&](unsigned xx, unsigned yy) { return static_cast<unsigned>(src[(yy * sw + xx) * 4 + k]); };
+                        d[k] = static_cast<std::uint8_t>((at(2 * x, 2 * y) + at(2 * x + 1, 2 * y) + at(2 * x, 2 * y + 1) + at(2 * x + 1, 2 * y + 1) + 2) / 4);
+                    }
+            src += sw * sw * 4;
+        }
+    }
+
     // The whole atlas, kWidth by kHeight, straight (not premultiplied) RGBA: white, the glyph's coverage in alpha.
     inline void PaintAtlas(std::uint8_t* a_rgba)
     {

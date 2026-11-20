@@ -9,8 +9,12 @@
 #include "InputLogic.h"
 #include "RouteLogic.h"
 #include "UiLogic.h"
+#include "GlyphLogic.h"
+#include <algorithm>
 #include <array>
 #include <cctype>
+#include <format>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -282,11 +286,52 @@ namespace ngvr::prompts
     // What a word mark shows: the word as the game shows a key, "R GRIP)".
     inline std::string KeyText(const Mark& a_m) { return a_m.text + ")"; }
 
+    // [Prompts] bNvvrGlyphs: the controllers' glyph (GlyphLogic.h, the user's NVVR design) drawn for a pad glyph of the game's controller
+    // font: A B X Y, the triggers, the stick clicks as the sticks. None for the rest (the bumpers, menu, view, the d-pad, the Pip-Boy's
+    // trigger pills), which keep the font's.
+    inline glyphs::Glyph ImageOfGlyph(char a_glyph)
+    {
+        switch (a_glyph) {
+        case 'A': return glyphs::Glyph::A;
+        case 'B': return glyphs::Glyph::B;
+        case 'C': return glyphs::Glyph::X;
+        case 'D': return glyphs::Glyph::Y;
+        case 'I': return glyphs::Glyph::LT;
+        case 'N': return glyphs::Glyph::RT;
+        case 'H': return glyphs::Glyph::LS;
+        case 'M': return glyphs::Glyph::RS;
+        default: return glyphs::Glyph::None;
+        }
+    }
+    // A mark's: its glyph's, or the grips' words as the grips. A hidden mark and any other word: none.
+    inline glyphs::Glyph ImageOf(const Mark& a_m)
+    {
+        if (a_m.hide) return glyphs::Glyph::None;
+        if (a_m.glyph) return ImageOfGlyph(a_m.glyph);
+        if (SameWord(a_m.text, "R GRIP")) return glyphs::Glyph::RGrip;
+        if (SameWord(a_m.text, "L GRIP")) return glyphs::Glyph::LGrip;
+        return glyphs::Glyph::None;
+    }
+    // The first font size in a text field's html (its SIZE="20"), or a_default.
+    inline int FontSizeOf(std::string_view a_html, int a_default)
+    {
+        const auto at = Lower(a_html).find("size=\"");
+        if (at == std::string::npos) return a_default;
+        int v = 0;
+        for (std::size_t i = at + 6; i < a_html.size() && a_html[i] >= '0' && a_html[i] <= '9' && v < 10000; ++i) v = v * 10 + (a_html[i] - '0');
+        return v > 0 ? v : a_default;
+    }
+    // An image as a text field's html shows it inline, a_pixels square: Scaleform's <img>, its address one the game's image loader knows.
+    inline std::string ImageHtml(std::string_view a_url, int a_pixels) { return std::format("<img src=\"{}\" width=\"{}\" height=\"{}\">", a_url, a_pixels, a_pixels); }
+    // How big the image is in a field whose html this is: its text's size times a_scale, at least 4 pixels.
+    inline int ImagePixels(std::string_view a_html, float a_scale) { return std::max(4, static_cast<int>(FontSizeOf(a_html, 20) * a_scale + 0.5f)); }
+
     // A text field of words with glyphs among them, as the HUD's tutorial ("Hold (A) to exit Power Armor."): each run in the controller
     // font holding one character is given a_swap's glyph for it (a_swap returns 0, or the same, to keep it). The rest of the html, the
-    // font tags' size and colour included, is kept as it is. a_changed, if given, counts the runs changed.
+    // font tags' size and colour included, is kept as it is. a_changed, if given, counts the runs changed. a_image, if given, is the html
+    // a run's glyph (after the swap) is drawn as instead, or empty for the glyph itself ([Prompts] bNvvrGlyphs).
     template <class F>
-    std::string SwapGlyphRuns(std::string_view a_html, F&& a_swap, int* a_changed = nullptr)
+    std::string SwapGlyphRuns(std::string_view a_html, F&& a_swap, int* a_changed = nullptr, const std::function<std::string(char)>& a_image = nullptr)
     {
         const auto lower = Lower(a_html);
         std::string out;
@@ -303,8 +348,10 @@ namespace ngvr::prompts
                 const char was = a_html[tagEnd + 1];
                 const char now = a_swap(was);
                 out.append(a_html.substr(at, tagEnd + 1 - at));
-                out += now != 0 ? now : was;
-                if (now != 0 && now != was) ++changed;
+                const std::string image = a_image ? a_image(now != 0 ? now : was) : std::string();
+                if (!image.empty()) out += image;
+                else out += now != 0 ? now : was;
+                if ((now != 0 && now != was) || !image.empty()) ++changed;
                 at = tagEnd + 2;
             } else {
                 out.append(a_html.substr(at, tagEnd + 1 - at));
@@ -319,11 +366,13 @@ namespace ngvr::prompts
     // [VATS] bCritPrompt: a label's html (the crit meter's "CRIT") with these marks before its words, each a glyph in a_glyphFont or a word
     // as the game shows a key, then a space. They go inside the label's font tag, so its size and colour are theirs. The html as it is
     // when no mark shows anything or it has no font tag.
-    inline std::string WithMarksBefore(std::string_view a_html, const std::vector<Mark>& a_marks, std::string_view a_glyphFont)
+    inline std::string WithMarksBefore(std::string_view a_html, const std::vector<Mark>& a_marks, std::string_view a_glyphFont,
+        const std::function<std::string(const Mark&)>& a_image = nullptr)
     {
         std::string runs;
         for (const auto& m : a_marks) {
-            if (m.glyph) runs += std::string("<font face=\"") + std::string(a_glyphFont) + "\">" + m.glyph + "</font>";
+            if (std::string image = a_image ? a_image(m) : std::string(); !image.empty()) runs += image;
+            else if (m.glyph) runs += std::string("<font face=\"") + std::string(a_glyphFont) + "\">" + m.glyph + "</font>";
             else if (!m.text.empty()) runs += KeyText(m);
             else continue;
             runs += ' ';

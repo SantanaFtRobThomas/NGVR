@@ -231,6 +231,40 @@ int main()
         CHECK(RoutedMark(Shown{ true, true, "L" }, RouteOf(n), Keys(n), touch).hide);
         CHECK(RoutedMark(Shown{ true, true, "C" }, RouteOf(n), Keys(n), touch, &c).glyph == 'A' && c == Control::RightA);   // scrap: the pointing A
     }
+    // [Prompts] bNvvrGlyphs: which glyphs become NVVR's images, their size from the field's text, and the html.
+    {
+        using ngvr::glyphs::Glyph;
+        CHECK(ImageOfGlyph('A') == Glyph::A && ImageOfGlyph('C') == Glyph::X && ImageOfGlyph('D') == Glyph::Y && ImageOfGlyph('N') == Glyph::RT);
+        CHECK(ImageOfGlyph('I') == Glyph::LT && ImageOfGlyph('M') == Glyph::RS && ImageOfGlyph('H') == Glyph::LS);
+        CHECK(ImageOfGlyph('L') == Glyph::None && ImageOfGlyph('O') == Glyph::None && ImageOfGlyph('X') == Glyph::None);   // RB, menu, a pill
+        const Marks touch = DefaultMarks(Kind::Touch);
+        CHECK(ImageOf(touch[static_cast<int>(Control::RightGrip)]) == Glyph::RGrip && ImageOf(touch[static_cast<int>(Control::LeftGrip)]) == Glyph::LGrip);
+        CHECK(ImageOf(touch[static_cast<int>(Control::LeftA)]) == Glyph::X && ImageOf(touch[static_cast<int>(Control::RightMenu)]) == Glyph::None);
+        const Marks vive = DefaultMarks(Kind::Vive);
+        CHECK(ImageOf(vive[static_cast<int>(Control::RightB)]) == Glyph::None && ImageOf(vive[static_cast<int>(Control::RightTrigger)]) == Glyph::RT);
+        Mark hidden;
+        hidden.glyph = 'A';
+        hidden.hide = true;
+        CHECK(ImageOf(hidden) == Glyph::None);
+        Mark grab;
+        grab.text = "GRAB";
+        CHECK(ImageOf(grab) == Glyph::None);
+        const std::string icon = "<TEXTFORMAT LEADING=\"2\"><P ALIGN=\"LEFT\"><FONT FACE=\"$MAIN_Font\" SIZE=\"20\" COLOR=\"#FFFFFF\">Tab)</FONT></P></TEXTFORMAT>";
+        CHECK(FontSizeOf(icon, 9) == 20 && FontSizeOf("<font face=\"x\">A</font>", 9) == 9 && ImagePixels(icon, 1.2f) == 24);
+        CHECK(ImageHtml("img://NGVR_Glyph_A", 24) == "<img src=\"img://NGVR_Glyph_A\" width=\"24\" height=\"24\">");
+        // The tutorial's runs: each glyph run's character drawn as its image, the words kept.
+        const std::string tutorial = "Hold <font face=\"$Controller_Buttons\">A</font> to exit Power Armor.";
+        int changed = 0;
+        const auto img = SwapGlyphRuns(tutorial, [](char) { return '\0'; }, &changed, [](char a_c) { return a_c == 'A' ? std::string("<img>") : std::string(); });
+        CHECK(changed == 1 && img == "Hold <font face=\"$Controller_Buttons\"><img></font> to exit Power Armor.");
+        CHECK(SwapGlyphRuns(tutorial, [](char) { return '\0'; }, &changed) == tutorial && changed == 0);
+        // The crit label: an image mark's html first, a word's as before.
+        Mark a;
+        a.glyph = 'A';
+        const auto crit = WithMarksBefore("<font face=\"$MAIN_Font\">CRITICAL</font>", { a, grab }, "$Controller_Buttons",
+            [](const Mark& a_m) { return a_m.glyph ? std::string("<img>") : std::string(); });
+        CHECK(crit == "<font face=\"$MAIN_Font\"><img> GRAB) CRITICAL</font>");
+    }
     std::printf("PromptsTests passed\n");
     return 0;
 }

@@ -1300,6 +1300,8 @@ namespace ngvr
             s.logPrompts = r.getBool("Prompts", "bLog", s.logPrompts);
             s.promptsFavouriteStickClick = r.getBool("Prompts", "bFavouriteStickClick", s.promptsFavouriteStickClick);
             s.promptsTrueHints = r.getBool("Prompts", "bTrueHints", s.promptsTrueHints);
+            s.promptsNvvrGlyphs = r.getBool("Prompts", "bNvvrGlyphs", s.promptsNvvrGlyphs);
+            s.promptsNvvrGlyphSize = std::clamp(r.getFloat("Prompts", "fNvvrGlyphSize", s.promptsNvvrGlyphSize), 0.3f, 4.0f);
             s.promptsController = r.getString("Prompts", "sController", s.promptsController);
             s.promptsMarks = r.getString("Prompts", "sMarks", s.promptsMarks);
             s.pipboyYIsPadY = r.getBool("Input", "bPipboyYIsPadY", s.pipboyYIsPadY);
