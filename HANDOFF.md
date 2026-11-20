@@ -6160,7 +6160,14 @@ creation. Then the bench exit they found and the crash after it, and the answers
   face framed too (lkf1/lkf2, window shots), so the console is no stand-in for the mirror's or the barber's camera. lkm3/lkm4:
   `[Body] fSelfieMetres=0.6` stands the body ahead, facing you, but its head is the known cone (a brown taper with the beard
   band, no face; HANDOFF's phase 5 list). The pad's buttons reach the menu (X opened EXTRAS, A opened MARKINGS); the off hand's
-  stick sends nothing, the gun hand's arrives as LeftStick but the list didn't move.
+  stick sends nothing, the gun hand's arrives as LeftStick but the list didn't move. The cone (batch-866, batch-867, 168e90f): the
+  same with NGVR's hiding off (lkm6); the menu's preset greys the drawn beard (lkm7), so it's the edited head; `[Body] bLogFace`
+  finds all thirteen shapes under BSFaceGenNiNodeSkinned unculled at fade 1 and scale 1, in first person and after
+  `cgf "Game.ForceThirdPerson"` alike (lkm9). Side on it's a pointed skull, no ear or nose: drawn misshapen, likely the face's
+  skinning (inferred). FRIK's selfie (refs/frik SelfieHandler.cpp, CullGeometryHandler.cpp) only turns the body round and shows what
+  it hid, as NGVR's does; on FO4VR the face draws. Flat third person (lkf3, by cgf) draws the head with its hair. NGVR in third person
+  (lkm8) has no body ahead to see: `UpdateBody` stops outside first person. Stopped there and put to the user: FO4VR's way (third
+  person while the Looks menu is up, the eyes put in front), or the cone's cause, or later.
 
 ### Answers to the play test of 20 November (2026-11-20)
 
