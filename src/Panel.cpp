@@ -1,4 +1,5 @@
 #include "Panel.h"
+#include "Lockpick.h"
 #include "CallSite.h"
 #include "Forever.h"
 #include "MenuRef.h"
@@ -908,8 +909,9 @@ namespace ngvr::panel
         SplashKey(a_frame);
         const int hand = s.laserHandAt;
         const auto& c = a_frame.hand[hand];
-        // The quick menu's wheel over the panel ([Quick] bFavouriteWheel) has the laser: none here meanwhile.
-        if (!s.laserEnabled || !a_up || !g_placed || !c.tracked || !c.pose.valid || menu::QuickOpen()) {
+        // The quick menu's wheel over the panel ([Quick] bFavouriteWheel) has the laser: none here meanwhile. Nor while the hands work a
+        // lock ([Lockpick] bVR): its trigger turns the lock.
+        if (!s.laserEnabled || !a_up || !g_placed || !c.tracked || !c.pose.valid || menu::QuickOpen() || lockpick::Active()) {
             if (wasDown && !g_padDown.empty()) {
                 for (const auto& m : g_padDown) TellMovie(m, -1, -1, false);
                 g_padDown.clear();
@@ -926,7 +928,7 @@ namespace ngvr::panel
             if (g_mouseMode) {
                 // Why, as the perk chart's mouse mode went off and on every second or so in the user's 18 Nov log (item 6).
                 REX::INFO("panel: mouse mode off: {}", !s.laserEnabled ? "the laser's off" : !a_up ? "the panel's down" : !g_placed ? "the panel isn't placed" :
-                    !c.tracked || !c.pose.valid ? "the laser's hand isn't tracked" : "the quick wheel's open");
+                    !c.tracked || !c.pose.valid ? "the laser's hand isn't tracked" : menu::QuickOpen() ? "the quick wheel's open" : "the hands work a lock");
                 ReleaseKeys();
             }
             g_mouseMode = false;

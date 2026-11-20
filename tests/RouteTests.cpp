@@ -263,6 +263,17 @@ int main()
         n.vatsCritHands = 1;   // sCritHand=on
         CHECK(RouteOf(n)[RA].why == Why::VatsCrit && RouteOf(n)[LA].why != Why::VatsCrit);
     }
+    // [Lockpick] bVR: the lock's hand's trigger turns the lock, nothing on the pad; the other trigger as before.
+    {
+        Now n = User();
+        n.lockTurnHand = 1;
+        const auto u = RouteOf(n);
+        CHECK(u[RT].via == Via::Ngvr && u[RT].pad == 0 && u[RT].why == Why::LockTurn);
+        CHECK(u[LT].why != Why::LockTurn && u[LT].pad == kLB);
+        CHECK(SlotOfPad(u, kRT) == -1);
+        n.mouse = true;   // the mouse mode too: no click
+        CHECK(RouteOf(n)[RT].via == Via::Ngvr && RouteOf(n)[RT].why == Why::LockTurn);
+    }
     std::printf("RouteTests: all passed\n");
     return 0;
 }

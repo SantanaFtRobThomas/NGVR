@@ -1,5 +1,6 @@
 #include "Minigames.h"
 #include "Config.h"
+#include "Lockpick.h"
 
 #include <cstring>
 #include <format>
@@ -33,6 +34,7 @@ namespace ngvr::minigames
 
         void HookedLockAdvance(RE::IMenu* a_menu, float a_delta, std::uint64_t a_time)
         {
+            lockpick::OnAdvance(a_menu);   // [Lockpick] bVR, bLog
             if (GetSettings().lockpickSkip && a_menu) {
                 auto& unlockTime = *reinterpret_cast<std::uint64_t*>(REL::Offset{ kUnlockTime }.address());
                 const bool ready = *reinterpret_cast<const bool*>(reinterpret_cast<const std::byte*>(a_menu) + 0x1b0);   // its 3D set up
@@ -125,19 +127,23 @@ namespace ngvr::minigames
     void Install()
     {
         const auto& s = GetSettings();
-        if (!s.lockpickSkip && !s.terminalSkipHacking) return;
+        const bool lockFrames = s.lockpickSkip || s.lockpickVR || s.lockpickLog;   // the menu's frames: the skip, and Lockpick.cpp's
+        if (!lockFrames && !s.terminalSkipHacking) return;
         if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) {
-            REX::WARN("minigames: only known for 1.11.240: [Lockpick] bSkip and [Terminal] bSkipHacking do nothing");
+            REX::WARN("minigames: only known for 1.11.240: [Lockpick] bSkip, bVR and [Terminal] bSkipHacking do nothing");
             return;
         }
-        if (s.lockpickSkip) {
+        if (lockFrames) {
             const auto vtable = RE::VTABLE::LockpickingMenu[0].id();
             if (!At(SlotTarget(vtable, 4), kLockAdvance)) {
-                REX::WARN("minigames: LockpickingMenu's AdvanceMovie isn't where known ({:#x}): [Lockpick] bSkip does nothing", SlotTarget(vtable, 4));
+                REX::WARN("minigames: LockpickingMenu's AdvanceMovie isn't where known ({:#x}): [Lockpick] bSkip and bVR do nothing", SlotTarget(vtable, 4));
             } else {
                 static REL::THookVFT<void(RE::IMenu*, float, std::uint64_t)> advance{ "LockpickingMenu::AdvanceMovie", RE::VTABLE::LockpickingMenu[0], 4, &HookedLockAdvance };
                 g_advance = &advance;
-                REX::INFO("minigames: lockpicking skipped for a lock you can pick ([Lockpick] bSkip): {}", advance.Init() && advance.Enable() ? "hooked" : "FAILED");
+                const bool ok = advance.Init() && advance.Enable();
+                REX::INFO("minigames: the lockpicking menu's frames ([Lockpick] bSkip {}, bVR {}, bLog {}): {}", s.lockpickSkip ? 1 : 0, s.lockpickVR ? 1 : 0,
+                    s.lockpickLog ? 1 : 0, ok ? "hooked" : "FAILED");
+                if (ok) lockpick::Install();
             }
         }
         if (s.terminalSkipHacking) {

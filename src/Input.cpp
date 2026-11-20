@@ -12,6 +12,7 @@
 #include "MathLogic.h"
 #include "Panel.h"
 #include "Terminal.h"
+#include "Lockpick.h"
 #include "Grab.h"
 #include "HandHud.h"
 #include "Reload.h"
@@ -117,6 +118,7 @@ namespace ngvr
             if (s.workshopNudgeBLeaves && workshop::Nudging() && workshop::InMode() && !panel::Up() && !menu::QuickOpen()) n.nudgeLeaveHand = s.gunHand;
             n.vatsCrit = vats::CritTakes();
             n.vatsCritHands = s.vatsCritHands;
+            n.lockTurnHand = lockpick::Active() ? lockpick::LockHand() : -1;   // [Lockpick] bVR
             // [Input] bPowerArmorExitOffHand: in power armor, in play, the off hand's lower face button is Activate, whose hold gets you out.
             n.armorExit = s.powerArmorExitOffHand && actions::InPlay() && RE::PowerArmor::PlayerInPowerArmor();
             // [Activate] bEitherHand: in play, the off hand's line has the pick and meets something: its lower button is Activate.
@@ -538,6 +540,12 @@ namespace ngvr
             if (const int laser = panel::ClickHand() >= 0 ? panel::ClickHand() : terminal::ClickHand(); laser >= 0) {
                 if (laser == s.controlHand[0] && PadFor(s.map[0], 0) == 0x20000) pad.bRightTrigger = 0;
                 if (laser == s.controlHand[1] && PadFor(s.map[1], 1) == 0x10000) pad.bLeftTrigger = 0;
+            }
+            // [Lockpick] bVR: the lock's hand's trigger turns the lock (Lockpick.cpp reads it from the hand), not the pad's (lvr4: PrimaryAttack).
+            if (lockpick::Active()) {
+                const int lock = lockpick::LockHand();
+                if (lock == s.controlHand[0] && PadFor(s.map[0], 0) == 0x20000) pad.bRightTrigger = 0;
+                if (lock == s.controlHand[1] && PadFor(s.map[1], 1) == 0x10000) pad.bLeftTrigger = 0;
             }
             // [Workshop] bNudgeWheel's Place: A for 0.12 s once the pad's free after the wheel (all buttons let go), so the game puts what's
             // held down on its own Accept. Shorter than the 0.25 s that would start its move mode.

@@ -1,0 +1,30 @@
+#pragma once
+// Lockpick.h - [Lockpick] bVR: lockpicking as FO4VR has it, learnt from the game (its LockpickingMenu's input handlers), not from any
+// mod's code. In FO4VR the pick hand's stick sets the pick's angle outright: the stick's direction on its upper half, from -90 degrees
+// at the right to 90 at the left, held where it was once the stick is let go (under a quarter of the way out); the other hand's stick,
+// either way, or its trigger turns the lock, the pick held still meanwhile; a grip squeezed and let go leaves the lock; the controllers
+// shake as the flat game's pad would (the lock turning in the lock's hand, the pick's strain in both). The flat game turns the pick by
+// the pad's left stick, a little each frame by how far it's pushed (0x14106b3d0, x cubed), and the lock by its right stick (TurnLock,
+// 0x14106d740, which takes the push either way).
+//
+// Here each frame of the menu (LockpickingMenu::AdvanceMovie, hooked in Minigames.cpp) reads the hands from the latest frame and turns
+// the pick (RotatePick, 0x14106cdf0, by the pick's angle less the stick's) and the lock (TurnLock) as FO4VR's handlers do, and the
+// menu's own thumbstick handler (its input vtable's slot 4) drops the pad's sticks, so they don't turn them as well. The pick is on the
+// off hand (bPickInGunHand swaps). The lock stays on the panel, where the game's renderer draws it into the menu's picture (with
+// LockpickingMenu in [UI] sWorldMenus there's no lock at all, run lvr1), and the laser stands down while it's up (Panel.cpp). The
+// game's rumble for the lock (0x142f3ac68, set at 0x14106d602) and the pick's strain (0x142f3ac6c, at 0x14106cda1) is read at those
+// calls and pulsed in the hands each frame it's on. [Lockpick] bLog logs the pick's and the lock's angles as they change, bVR or not.
+// Only for 1.11.240; bVR read at load.
+
+namespace RE
+{
+    class IMenu;
+}
+
+namespace ngvr::lockpick
+{
+    void Install();                    // the thumbstick handler and the rumble calls, with [Lockpick] bVR
+    void OnAdvance(RE::IMenu* a_menu); // each frame of LockpickingMenu, before the game's own
+    bool Active();                     // bVR with LockpickingMenu open: its lock hand's trigger turns the lock (RouteLogic.h)
+    int  LockHand();                   // that hand, 0 left, 1 right
+}

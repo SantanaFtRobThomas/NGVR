@@ -94,9 +94,10 @@ namespace ngvr::route
         NudgeLeave,       // [Workshop] bNudgeBLeaves: in nudge mode the on hand's B switches it off
         VatsCrit,         // [VATS] bFireCrit: in VATS with bFire and the meter full, either lower button arms a critical
         OffPicks,         // [Activate] bEitherHand: in play, the off hand's line has the pick, so its lower button is Activate
+        LockTurn,         // [Lockpick] bVR: in the lockpicking menu the lock's hand's trigger turns the lock (Lockpick.cpp reads it)
     };
     inline constexpr std::string_view kWhyNames[]{ "its setting", "bTriggerAccepts", "bPipboyYIsPadY", "the quick menu", "bTwoModes", "bOffHandBack",
-        "bPowerArmorExitOffHand", "the laser's click", "the mouse mode", "bMenuLayout", "bNudgeBLeaves", "bFireCrit", "bEitherHand" };
+        "bPowerArmorExitOffHand", "the laser's click", "the mouse mode", "bMenuLayout", "bNudgeBLeaves", "bFireCrit", "bEitherHand", "the lock (bVR)" };
 
     // What a press does. pad: the pad button a press sets (Input.cpp's bit): for an action, the pad button the game shows for it; for
     // the laser's click, the trigger whose byte Input.cpp then clears. nominal: the one its setting names. nearHead: [Input] fVatsNearHeadMetres, only for a press begun
@@ -142,6 +143,7 @@ namespace ngvr::route
         int  nudgeLeaveHand = -1;  // [Workshop] bNudgeBLeaves: in workshop mode with nudge mode on, this hand's B switches it off
         bool vatsCrit = false;     // [VATS] bFireCrit: a lower button's press now arms a critical (vats::CritTakes)
         int  vatsCritHands = 2;    // [VATS] sCritHand: whose lower button that is, 1 the on hand's, 2 the off hand's, 3 both
+        int  lockTurnHand = -1;    // [Lockpick] bVR with the lockpicking menu up: this hand's trigger turns the lock, -1 none
         std::array<std::uint32_t, 12> layout{};   // [Input] bMenuLayout: each control's pad button in a menu, by place (PlaceOf); 0 none
         std::uint32_t menuButtons = 0;   // the pad buttons a menu's context on the game's stack has (MenuButtons)
         std::array<int, 12> menuKeys{};  // bMenuLayout in the mouse mode: each place's key, the one the game's keyboard map puts on its
@@ -170,6 +172,7 @@ namespace ngvr::route
                 if (k == Kind::Trigger && h == a_n.laserHand) { x.via = Via::Click; x.why = Why::LaserClick; }
                 if (k == Kind::StickClick && h == a_n.quickHand) { x.via = Via::Ngvr; x.why = Why::QuickMenu; }
                 if (crit) { x.via = Via::Ngvr; x.key = 0; x.why = Why::VatsCrit; }
+                if (k == Kind::Trigger && h == a_n.lockTurnHand) { x.via = Via::Ngvr; x.key = 0; x.why = Why::LockTurn; }
                 continue;
             }
             x.pad = a_n.pad[i];
@@ -203,6 +206,8 @@ namespace ngvr::route
             }
             // The menu layout's trigger on the laser's hand clicks too, and presses nothing (Input.cpp keeps it from the pad).
             if (k == Kind::Trigger && h == a_n.laserHand && x.why == Why::MenuLayout && (x.pad == kRT || x.pad == kLT)) x.via = Via::Click;
+            // [Lockpick] bVR: the lock's hand's trigger turns the lock, read from the hand by Lockpick.cpp; nothing on the pad.
+            if (k == Kind::Trigger && h == a_n.lockTurnHand) { x.pad = 0; x.via = Via::Ngvr; x.why = Why::LockTurn; }
         }
         // bPowerArmorExitOffHand: the off hand's lower button presses what the control set to Activate does (Input.cpp activateSlot), or
         // the pad's A with none.

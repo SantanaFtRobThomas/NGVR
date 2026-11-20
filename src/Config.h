@@ -1006,6 +1006,12 @@ namespace ngvr
         bool        terminalProjected = false;   // [Terminal] bProjected: the terminal's screen on the panel as the projected Pip-Boy's, the monitor's hidden
         bool        terminalSkipHacking = false; // [Terminal] bSkipHacking: a terminal the player can hack opens hacked, with the game's XP
         bool        lockpickSkip = false;        // [Lockpick] bSkip: a lock the player can pick opens at once, with the game's XP and crime
+        bool        lockpickVR = false;          // [Lockpick] bVR: the hands work the lock, as FO4VR's (Lockpick.h)
+        bool        lockpickPickInGunHand = false;   // [Lockpick] bPickInGunHand: the pick on the gun hand's stick, the lock on the other's
+        bool        lockpickGripLeaves = true;   // [Lockpick] bGripLeaves: with bVR, a grip squeezed and let go leaves the lock
+        float       lockpickHapticStrength = 1;  // [Lockpick] fHapticStrength: with bVR, the game's rumble in the hands, times this; 0 none
+        float       lockpickTurnDeadzone = 0.1f; // [Lockpick] fTurnDeadzone: with bVR, the lock's trigger or stick turns it past this
+        bool        lockpickLog = false;         // [Lockpick] bLog (dev): the pick's and the lock's angles as they change
         bool        terminalKeepPlace = false;        // [Terminal] bKeepPlace: the view stays where you stood while a terminal is used, the player put back after
         float       terminalKeepPlaceMostUnits = 300; // [Terminal] fKeepPlaceMostUnits: not put back from further than this
         bool        terminalTintScreen = false;       // [Terminal] bTintScreen: the monitor's screen in the Pip-Boy colour while it's used there
