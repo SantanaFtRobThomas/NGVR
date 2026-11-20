@@ -94,6 +94,8 @@ namespace ngvr::workshop
         std::atomic<bool> g_inMode{ false };
         std::atomic<bool> g_holding{ false };   // something's held to place, as of the last Update
         std::atomic<bool> g_taken{ false };     // really held, not only pointed at, as of the last Update (UpdateNudge)
+        std::mutex        g_heldNameMutex;
+        std::string       g_heldName;           // what's held to place, by name, as of the last Update ([Workshop] bNudgeBox)
         std::atomic<bool> g_pointing{ false };  // the game's pick has something, as of the last Update
         std::atomic<bool> g_menuWanted{ false };   // [Workshop] bTwoModes: Spawn's menu wanted; General as the mode starts
 
@@ -977,6 +979,11 @@ namespace ngvr::workshop
     bool GripMoveStick() { return g_inMode && g_holding && GetSettings().workshopGripMoveStick && !GetSettings().workshopTwoModes && !g_nudging && !Adjusting(); }
     bool Holding() { return g_inMode && g_holding; }
     bool Taken() { return g_inMode && g_taken; }
+    std::string HeldName()
+    {
+        std::scoped_lock l(g_heldNameMutex);
+        return g_heldName;
+    }
     bool Pointing() { return g_inMode && g_pointing; }
     bool TwoModes() { return g_inMode && GetSettings().workshopTwoModes; }
     TwoMode CurrentTwoMode() { return TwoModeOf(g_menuWanted, Taken()); }
@@ -1117,6 +1124,10 @@ namespace ngvr::workshop
             const auto* handle = RE::Workshop::GetPlacementItem();
             const auto held = handle ? handle->get() : RE::NiPointer<RE::TESObjectREFR>{};
             g_holding = g_inMode && held;
+            {
+                std::scoped_lock l(g_heldNameMutex);
+                g_heldName = g_holding ? NameOf(held.get()) : "";
+            }
             if (static bool s_said = false; GetSettings().workshopLog && g_holding.load() != s_said) {
                 s_said = g_holding;
                 if (s_said) REX::INFO("workshop: holding {} ({:08X}) to place", NameOf(held.get()), held->GetFormID());

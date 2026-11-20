@@ -864,6 +864,7 @@ namespace ngvr
             nudgeaxes::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame);
             nudgeaxes::DrawPointer(g_context, a_eye, a_eyeIndex, g_renderFrame, EyeDepthKept(a_eyeIndex));
             menu::DrawPalette(g_context, a_eye, a_eyeIndex, g_renderFrame);
+            menu::DrawNudgeBox(g_context, a_eye, a_eyeIndex, g_renderFrame);
         }
 
         // The game never clears its UI layers. Each widget clears its own rectangle, draws there, and that rectangle goes to the back buffer,

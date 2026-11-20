@@ -37,6 +37,8 @@ namespace ngvr::workshop
     // Something's really held to place, not only pointed at: the game's placement item is also set while a placed thing is pointed at
     // (status NoEditItem, run wtr2), which Holding counts. As bNudge tells it (UpdateNudge), as of the last Update; any thread.
     bool Taken();
+    // What's held to place, by its name ("(no name)" without one), as of the last Update; empty with nothing. Any thread.
+    std::string HeldName();
     // The game's pick has something (what its A would take up, its X scrap, its B store), as of the last Update; any thread.
     bool Pointing();
     // [Workshop] bTwoModes is on and workshop mode is; any thread.

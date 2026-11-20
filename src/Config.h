@@ -866,6 +866,10 @@ namespace ngvr
         float       workshopNudgeAxisWidthDegrees = 0.3f;   // [Workshop] fNudgeAxisWidthDegrees: their width, as an angle from the eye
         bool        workshopPointerBeam = false;           // [Workshop] bPointerBeam: a beam along the pointing hand's line in workshop mode
         bool        workshopPointerBeamOffInQuick = true;  // [Workshop] bPointerBeamOffInQuick: no beam while the quick menu (the wheel) is open
+        bool        workshopNudgeBox = false;              // [Workshop] bNudgeBox: while nudge mode is on, a box by the pointing hand says so
+        float       workshopNudgeBoxMount[6]{ 0, 0.14f, 0.0f, -60, 0, 0 };   // [Workshop] sNudgeBoxMount: where on the pointing hand, as sMount
+        float       workshopNudgeBoxWidth = 0.12f;         // [Workshop] fNudgeBoxWidth: metres
+        float       workshopNudgeBoxHeight = 0.036f;       // [Workshop] fNudgeBoxHeight: metres
         bool        workshopPointerBeamAtHand = false;     // [Workshop] bPointerBeamAtHand: that beam from the hand as it is now
         float       workshopPointerBeamUnits = 2000.0f;    // [Workshop] fPointerBeamUnits: how far it reaches with nothing held
         float       workshopPointerBeamWidth = 0.004f;     // [Workshop] fPointerBeamWidth: in metres

@@ -9,6 +9,8 @@
 #include "Mcm.h"
 #include "InputLogic.h"
 #include "MenuLogic.h"
+#include "GlyphLogic.h"
+#include "NudgeBox.h"
 #include "Palette.h"
 #include "Panel.h"
 #include "GameFont.h"
@@ -41,6 +43,9 @@ namespace ngvr::menu
         std::mutex              g_paletteMutex;
         bool                    g_paletteDrawn = false;  // the picture has the palette in its strip, at g_paletteRect
         ui::Rect                g_paletteRect;
+        bool                    g_nudgeDrawn = false;    // [Workshop] bNudgeBox: the picture has the box at the strip's foot, at g_nudgeRect
+        ui::Rect                g_nudgeRect;
+        ID3D11ShaderResourceView* g_glyphs = nullptr;    // GlyphLogic.h's atlas, for ImGui's AddImage; null if it couldn't be made
 
         ui::PanelPose g_pose;
         bool          g_placed = false;
@@ -155,6 +160,22 @@ namespace ngvr::menu
                 g_failed = true;
                 REX::ERROR("menu: ImGui's D3D11 renderer didn't start");
                 return false;
+            }
+            // The controllers' glyphs (GlyphLogic.h, NVVR's), painted once.
+            {
+                std::vector<std::uint8_t> rgba(glyphs::kWidth * glyphs::kHeight * 4);
+                glyphs::PaintAtlas(rgba.data());
+                D3D11_TEXTURE2D_DESC gd{};
+                gd.Width = glyphs::kWidth; gd.Height = glyphs::kHeight; gd.MipLevels = 1; gd.ArraySize = 1;
+                gd.Format = DXGI_FORMAT_R8G8B8A8_UNORM; gd.SampleDesc = { 1, 0 }; gd.Usage = D3D11_USAGE_IMMUTABLE;
+                gd.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+                const D3D11_SUBRESOURCE_DATA init{ rgba.data(), glyphs::kWidth * 4, 0 };
+                ID3D11Texture2D* tex = nullptr;
+                if (SUCCEEDED(a_device->CreateTexture2D(&gd, &init, &tex)) && tex) {
+                    if (FAILED(a_device->CreateShaderResourceView(tex, nullptr, &g_glyphs))) g_glyphs = nullptr;
+                    tex->Release();
+                }
+                if (!g_glyphs) REX::WARN("menu: the glyphs' atlas couldn't be made: the triggers are named in words");
             }
             g_ready = true;
             REX::INFO("menu: ImGui {} started; picture {}x{} ({} for the palette), font {} at {:.0f} pixels", ImGui::GetVersion(), g_texW, g_h, kPaletteStrip, font, s.menuFontSize);
@@ -1049,8 +1070,27 @@ namespace ngvr::menu
             g_paletteRect = a_rect;
         }
 
-        // [Workshop] bPalette with no menu open: a frame of its own, with the palette alone in its strip.
-        void PaletteFrame(ID3D11DeviceContext* a_ctx)
+        void NudgeDrawn(bool a_drawn, ui::Rect a_rect = {})
+        {
+            std::scoped_lock l(g_paletteMutex);
+            g_nudgeDrawn = a_drawn;
+            g_nudgeRect = a_rect;
+        }
+
+        // The strip beside the menu, inside an ImGui frame: [Workshop] bPalette from its top, [Workshop] bNudgeBox at its foot, the
+        // palette kept above the box.
+        void BuildStrip(bool a_palette, bool a_box)
+        {
+            const float strip = static_cast<float>(kPaletteStrip), h = static_cast<float>(g_h);
+            const float boxH = a_box ? std::min(nudgebox::PixelsHigh(strip), h / 3) : 0;
+            const auto paletteRect = a_palette ? palette::Build(static_cast<float>(g_w), 0, strip, h - (a_box ? boxH + 8 : 0)) : ui::Rect{};
+            const auto boxRect = a_box ? nudgebox::Build(static_cast<float>(g_w), h - boxH, strip, boxH, reinterpret_cast<std::uint64_t>(g_glyphs)) : ui::Rect{};
+            PaletteDrawn(a_palette, paletteRect);
+            NudgeDrawn(a_box && boxRect.w > 0, boxRect);
+        }
+
+        // [Workshop] bPalette or bNudgeBox with no menu open: a frame of its own, with them alone in its strip.
+        void PaletteFrame(ID3D11DeviceContext* a_ctx, bool a_palette, bool a_box)
         {
             const auto now = std::chrono::steady_clock::now();
             const float dt = g_last.time_since_epoch().count() ? std::chrono::duration<float>(now - g_last).count() : 1.0f / 72.0f;
@@ -1062,10 +1102,9 @@ namespace ngvr::menu
             io.DeltaTime = std::clamp(dt, 1e-4f, 0.1f);
             ImGui_ImplDX11_NewFrame();
             ImGui::NewFrame();
-            const auto rect = palette::Build(static_cast<float>(g_w), 0, static_cast<float>(kPaletteStrip), static_cast<float>(g_h));
+            BuildStrip(a_palette, a_box);
             ImGui::Render();
             Render(a_ctx);
-            PaletteDrawn(true, rect);
         }
     }
 
@@ -1146,10 +1185,11 @@ namespace ngvr::menu
         quick::WatchFavouriting();   // [Quick] bFavouriteWheel
         // [Workshop] bPalette first: it's up with or without a menu, but not while the settings menu has the whole picture.
         palette::Update(a_frame, g_open && !g_quick);
-        const bool paletteUp = palette::Shown();
+        nudgebox::Update(g_open && !g_quick);
+        const bool paletteUp = palette::Shown(), boxUp = nudgebox::Shown();
         if (!g_open) {
-            if (paletteUp && Start(a_device, a_ctx)) PaletteFrame(a_ctx);
-            else PaletteDrawn(false);
+            if ((paletteUp || boxUp) && Start(a_device, a_ctx)) PaletteFrame(a_ctx, paletteUp, boxUp);
+            else { PaletteDrawn(false); NudgeDrawn(false); }
             return;
         }
         const auto& s = GetSettings();
@@ -1234,12 +1274,10 @@ namespace ngvr::menu
             ImGui_ImplDX11_NewFrame();
             ImGui::NewFrame();
             const auto wheel = quick::Build(static_cast<float>(side), at, (step.pressed[hand] & kTrigger) != 0);
-            ui::Rect paletteRect;
-            if (paletteUp) paletteRect = palette::Build(static_cast<float>(g_w), 0, static_cast<float>(kPaletteStrip), static_cast<float>(g_h));
+            BuildStrip(paletteUp, boxUp);
             ImGui::Render();
             Render(a_ctx);
             g_drawn = true;
-            PaletteDrawn(paletteUp, paletteRect);
             {
                 std::scoped_lock l(g_placesMutex);
                 g_places.clear();
@@ -1282,6 +1320,7 @@ namespace ngvr::menu
         Render(a_ctx);
         g_drawn = true;
         PaletteDrawn(false);
+        NudgeDrawn(false);
         if (g_open && g_help != g_helpLogged) {
             g_helpLogged = g_help;
             if (!g_help.empty()) REX::INFO("menu: help: {}", g_help.substr(0, 200));
@@ -1326,6 +1365,26 @@ namespace ngvr::menu
             panel::EyeClip(corners, headPos, headRot, e, clip);
             blit::DrawSolid(a_ctx, a_eye, clip, s.laserColor);
         }
+    }
+
+    void DrawNudgeBox(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame)
+    {
+        auto* hs = GetHeadset();
+        if (!g_ready || !a_eye || !hs || !a_frame.head.valid) return;
+        ui::Rect rect;
+        {
+            std::scoped_lock l(g_paletteMutex);
+            if (!g_nudgeDrawn) return;
+            rect = g_nudgeRect;
+        }
+        ui::PanelPose pose;
+        if (!(rect.w > 0 && rect.h > 0) || !nudgebox::PoseOf(a_frame, pose)) return;
+        math::Vec3 corners[4];
+        float clip[4][4];
+        ui::PanelCorners(pose, corners);
+        panel::EyeClip(corners, PosOf(a_frame.head), MatOf(a_frame.head), hs->Eye(a_eyeIndex), clip);
+        const float src[4]{ rect.x, rect.y, rect.w, rect.h };
+        blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, src, 1.0f, false, nullptr, true);
     }
 
     void DrawPalette(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame)
