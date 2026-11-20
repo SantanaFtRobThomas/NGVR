@@ -285,13 +285,41 @@ namespace ngvr
             static const RE::BSFixedString& name = Forever<RE::BSFixedString>("LooksMenu");
             auto* const ui = RE::UI::GetSingleton();
             const bool up = s.looksThirdPerson && ui && menus::IsOpen(ui, name);
-            if (up == g_looksOn) return;
             auto* const task = F4SE::GetTaskInterface();
+            const bool first = a_cam->currentState && a_cam->currentState->id.get() == RE::CameraState::kFirstPerson;
+            // The menu gone with the camera forced: the view stays in front of the character till the game's camera is first person
+            // again (lkt3: one update in third person after the close held the view at the player facing the Looks view's way, 180
+            // degrees off), at most a second.
+            static bool s_leaving = false;
+            static std::chrono::steady_clock::time_point s_leftAt{};
+            if (up && s_leaving) {
+                s_leaving = false;
+                if (first && task) task->AddTask([] { RE::Console::ExecuteCommand("cgf \"Game.ForceThirdPerson\""); });
+                REX::INFO("camera: [Looks] bThirdPerson: LooksMenu up again before first person was back: third person again");
+                return;
+            }
+            if (!up && g_looksOn && g_looksForced) {
+                const auto now = std::chrono::steady_clock::now();
+                if (!s_leaving) {
+                    s_leaving = true;
+                    s_leftAt = now;
+                    if (task) task->AddTask([] { RE::Console::ExecuteCommand("cgf \"Game.ForceFirstPerson\""); });
+                    REX::INFO("camera: [Looks] bThirdPerson: LooksMenu gone: the game's camera back to first person, the view held till it is");
+                }
+                if (!first && now - s_leftAt < std::chrono::seconds(1)) return;
+                s_leaving = false;
+                g_looksOn = false;
+                g_looksForced = false;
+                REX::INFO("camera: [Looks] bThirdPerson: the view's the player's again, {} ms after the menu went{}",
+                    std::chrono::duration_cast<std::chrono::milliseconds>(now - s_leftAt).count(), first ? "" : ", still not in first person");
+                return;
+            }
+            if (up == g_looksOn) return;
             if (up) {
                 const auto& at = a_player->data.location;
                 const float h = a_player->data.angle.z;   // the game's forward is (sin, cos) of the heading
                 g_looks = { at.x + std::sin(h) * s.looksAheadUnits, at.y + std::cos(h) * s.looksAheadUnits, at.z, math::WrapPi(h + math::kPi) };
-                g_looksForced = a_cam->currentState && a_cam->currentState->id.get() == RE::CameraState::kFirstPerson;
+                g_looksForced = first;
                 g_looksOn = true;
                 if (g_looksForced && task) task->AddTask([] { RE::Console::ExecuteCommand("cgf \"Game.ForceThirdPerson\""); });
                 REX::INFO("camera: [Looks] bThirdPerson: LooksMenu up: the view at ({:.1f} {:.1f} {:.1f}), {:.0f} units ahead of the player at ({:.1f} {:.1f} {:.1f}) "
@@ -299,10 +327,8 @@ namespace ngvr
                     g_looksForced ? "; the game's camera to third person" : "");
                 return;
             }
-            g_looksOn = false;
-            if (g_looksForced && task) task->AddTask([] { RE::Console::ExecuteCommand("cgf \"Game.ForceFirstPerson\""); });
-            REX::INFO("camera: [Looks] bThirdPerson: LooksMenu gone: the view's the player's again{}", g_looksForced ? ", the game's camera back to first person" : "");
-            g_looksForced = false;
+            g_looksOn = false;   // the camera wasn't forced: nothing to wait for
+            REX::INFO("camera: [Looks] bThirdPerson: LooksMenu gone: the view's the player's again");
         }
 
         // [Camera] sFollowStates: the game's camera is in a state listed there, other than first person.
