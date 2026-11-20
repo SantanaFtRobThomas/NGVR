@@ -867,6 +867,7 @@ namespace ngvr
         bool        workshopNudgeBLeaves = true;      // [Workshop] bNudgeBLeaves: in nudge mode the on hand's B switches it off, not the game's B
         bool        workshopNudgeOnClosesWheel = true;   // [Workshop] bNudgeOnClosesWheel: switching nudge mode on shuts the quick menu
         bool        workshopNudgeNew = false;         // [Workshop] bNudgeNew: the build menu's new things are nudged too, not only placed ones
+        bool        workshopNudgeCarried = true;      // [Workshop] bNudgeCarried: with bTwoModes, anything taken in Carry is nudged, linked or not
         bool        workshopNudgeWheel = true;        // [Workshop] bNudgeWheel: the quick menu opens at its Nudge section as something's taken
         std::string workshopNudgeButtons{ workshop::kNudgeButtonsDefault };   // [Workshop] sNudgeButtons: that section's buttons, in order
         std::string workshopNudgeRingButtons = "frame";   // [Workshop] sNudgeRingButtons: of those, the ones on the middle ring beside the sections

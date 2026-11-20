@@ -1116,6 +1116,7 @@ namespace ngvr
             }
             s.workshopNudgeStopsSnaps = r.getBool("Workshop", "bNudgeStopsSnaps", s.workshopNudgeStopsSnaps);
             s.workshopNudgeNew = r.getBool("Workshop", "bNudgeNew", s.workshopNudgeNew);
+            s.workshopNudgeCarried = r.getBool("Workshop", "bNudgeCarried", s.workshopNudgeCarried);
             s.workshopNudgeWheel = r.getBool("Workshop", "bNudgeWheel", s.workshopNudgeWheel);
             s.workshopNudgeButtons = r.getString("Workshop", "sNudgeButtons", s.workshopNudgeButtons);
             s.workshopNudgeRingButtons = r.getString("Workshop", "sNudgeRingButtons", s.workshopNudgeRingButtons);

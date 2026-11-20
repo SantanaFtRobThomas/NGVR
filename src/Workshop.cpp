@@ -770,13 +770,18 @@ namespace ngvr::workshop
             const auto item = taken ? handle->get() : RE::NiPointer<RE::TESObjectREFR>{};
             // Placed already, so a thing selected from the world and not the build menu's new one: linked to its workshop by
             // WorkshopItemKeyword (Fallout4.esm 00054BA6), as the game links what it places. [Workshop] bNudgeNew takes new ones too.
+            // [Workshop] bNudgeCarried: or taken in Carry, from the world and not the build menu (bTwoModes), linked or not. Not every
+            // thing already in a settlement is linked (the test cell's chem bench, run nwk1), and those were moved, not nudged.
             static auto* const s_workshopItem = RE::TESForm::GetFormByID<RE::BGSKeyword>(0x54BA6);
-            const bool placed = item && s_workshopItem && item->GetLinkedRef(s_workshopItem);
+            const bool linked = item && s_workshopItem && item->GetLinkedRef(s_workshopItem);
+            const bool carried = item && s.workshopTwoModes && s.workshopNudgeCarried && !g_menuWanted;
+            const bool placed = linked || carried;
             if (s.workshopLog && item) {
                 static std::uint32_t s_said = 0;
                 if (item->GetFormID() != s_said) {
                     s_said = item->GetFormID();
-                    REX::INFO("workshop: nudge: {:08X} held, {}", s_said, placed ? "placed before: linked to its workshop" : "new: not linked to a workshop");
+                    REX::INFO("workshop: nudge: {:08X} held, {}", s_said, linked ? "placed before: linked to its workshop" :
+                        carried ? "taken in Carry, not linked to a workshop: nudged as placed ([Workshop] bNudgeCarried)" : "new: not linked to a workshop");
                 }
             }
             if (s.workshopLog) {
