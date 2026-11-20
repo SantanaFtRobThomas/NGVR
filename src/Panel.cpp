@@ -1100,8 +1100,8 @@ namespace ngvr::panel
                     if (static int s_logged = 0; s_logged < 3 || g_updates % 600 == 0 || (s.laserLog && pressing)) {
                         ++s_logged;
                         auto* mc = RE::MenuCursor::GetSingleton();
-                        REX::INFO("panel: Pip-Boy movie viewport buffer {}x{} at ({} {}) size {}x{}; mouse ({:.0f} {:.0f}) from screen u {:.3f} v {:.3f}, button {}; the window's ({:.0f} {:.0f}), the game's cursor ({} {})",
-                            vp.bufferWidth, vp.bufferHeight, vp.left, vp.top, vp.width, vp.height, x, y, su, sv, buttonDown ? 1 : 0, at.x, at.y, mc ? mc->cursorPosX : -1, mc ? mc->cursorPosY : -1);
+                        REX::INFO("panel: {}'s movie viewport buffer {}x{} at ({} {}) size {}x{}; mouse ({:.0f} {:.0f}) from screen u {:.3f} v {:.3f}, button {}; the window's ({:.0f} {:.0f}), the game's cursor ({} {})",
+                            g_screen.menu ? g_screen.menu : "?", vp.bufferWidth, vp.bufferHeight, vp.left, vp.top, vp.width, vp.height, x, y, su, sv, buttonDown ? 1 : 0, at.x, at.y, mc ? mc->cursorPosX : -1, mc ? mc->cursorPosY : -1);
                     }
                 } else {
                     g_movieDown = false;

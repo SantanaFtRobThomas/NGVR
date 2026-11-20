@@ -37,6 +37,7 @@ namespace ngvr::terminal
         std::atomic<bool>              g_asked{ false }, g_on{ false }, g_shows{ false };
         std::atomic<bool>              g_projected{ false };   // [Terminal] bProjected: the terminal's screen is on the panel now
         RE::NiPointer<RE::NiAVObject>  g_hidden;               // the glass bProjected hid; the game thread's alone
+        float                          g_hiddenScale = 1;      // its own scale, given back as it's shown
         std::atomic<int>               g_clickHand{ -1 };
 
         // The Present thread's own, Update to Draw.
@@ -215,24 +216,51 @@ namespace ngvr::terminal
 
         // On the game thread: [Terminal] bProjected's hiding of the monitor's glass as the terminal's screen goes onto the panel, so the
         // menu isn't on the monitor behind it too, and its showing again as the menu goes (only what was hidden here).
-        void HideGlass(bool a_hide)
+        // Hidden by its scale, not its culled flag: culled (tpj1), the menu still showed on the monitor behind the panel. a_check: the
+        // hide looked at again a while after, and done again if something gave the glass its scale back.
+        void ScaleGlass(RE::NiAVObject* a_glass, float a_scale)
+        {
+            a_glass->local.scale = a_scale;
+            RE::NiUpdateData data;
+            a_glass->UpdateDownwardPass(data, 0);
+        }
+
+        void HideGlass(bool a_hide, bool a_check = false)
         {
             if (!a_hide) {
                 if (g_hidden) {
-                    g_hidden->SetAppCulled(false);
+                    ScaleGlass(g_hidden.get(), g_hiddenScale);
                     REX::INFO("terminal: the monitor's glass '{}' shown again", g_hidden->name.c_str());
                     g_hidden.reset();
                 }
+                return;
+            }
+            if (a_check) {
+                if (!g_hidden) return;
+                const bool kept = g_hidden->local.scale == 0 && g_hidden->world.scale == 0;
+                if (static int s_said = 0; s_said++ < 2 || !kept)
+                    REX::INFO("terminal: the hidden glass '{}' {} (culled {}, its scale {:.2f}, in the world {:.2f})", g_hidden->name.c_str(),
+                        kept ? "stays hidden" : "was shown again by the game: hidden again", g_hidden->GetAppCulled() ? 1 : 0, g_hidden->local.scale, g_hidden->world.scale);
+                if (!kept) ScaleGlass(g_hidden.get(), 0);
                 return;
             }
             if (g_hidden) return;
             RE::BSTriShape* glass = nullptr;
             FindMonitor(&glass);
             if (!glass) return;
-            if (glass->GetAppCulled()) { REX::INFO("terminal: the monitor's glass was already hidden"); return; }
-            glass->SetAppCulled(true);
+            // What the game's TerminalMenu renderer draws the menu onto, for the log: its glass and mask by name and material.
+            static const RE::BSFixedString& rname = Forever<RE::BSFixedString>("TerminalMenu");
+            if (auto* const r = RE::Interface3D::Renderer::GetByName(rname)) {
+                const auto str = [](const RE::BSFixedString& a_s) { return std::string(a_s.c_str() ? a_s.c_str() : ""); };
+                const auto& root = r->worldAttachedElementRoot;
+                REX::INFO("terminal: the TerminalMenu renderer draws on '{}' (material '{}'), masked '{}' ('{}'); screen mode {}, its world root '{}', the glass's root '{}'",
+                    str(r->screenGeomName), str(r->screenMaterialName), str(r->maskedGeomName), str(r->maskedMaterialName), static_cast<int>(r->screenmode.underlying()),
+                    root ? str(root->name) : std::string("none"), glass->parent ? str(glass->parent->name) : std::string("none"));
+            }
             g_hidden = RE::NiPointer<RE::NiAVObject>(glass);
-            REX::INFO("terminal: the monitor's glass '{}' hidden while its screen is on the panel ([Terminal] bProjected)", g_hidden->name.c_str());
+            g_hiddenScale = glass->local.scale;
+            ScaleGlass(glass, 0);
+            REX::INFO("terminal: the monitor's glass '{}' hidden while its screen is on the panel ([Terminal] bProjected, culled {})", g_hidden->name.c_str(), glass->GetAppCulled() ? 1 : 0);
         }
 
         void Release()
@@ -267,6 +295,13 @@ namespace ngvr::terminal
             g_projected = projected;
             REX::INFO("terminal: {}", projected ? "its screen projected on the panel ([Terminal] bProjected)" : "its screen off the panel");
             if (auto* const task = F4SE::GetTaskInterface()) task->AddTask([projected] { HideGlass(projected); });
+        }
+        if (g_projected) {   // looked at again every second
+            static auto s_lastCheck = now;
+            if (now - s_lastCheck > std::chrono::seconds(1)) {
+                s_lastCheck = now;
+                if (auto* const task = F4SE::GetTaskInterface()) task->AddTask([] { HideGlass(true, true); });
+            }
         }
         if (s.terminalProjected) up = false;
         if (!up) {
