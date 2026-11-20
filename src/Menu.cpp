@@ -1273,7 +1273,9 @@ namespace ngvr::menu
         if (!g_open) {
             subtitles::Line line;
             const bool subtitle = subtitles::Current(line);
-            if (subtitle && !paletteUp && !boxUp && g_subtitleDrawn && line.serial == g_subtitleSerial) return;   // drawn already
+            bool others = false;   // the picture still has a palette or nudge box that's now gone: drawn again, without them
+            { std::scoped_lock l(g_paletteMutex); others = g_paletteDrawn || g_nudgeDrawn; }
+            if (subtitle && !paletteUp && !boxUp && !others && g_subtitleDrawn && line.serial == g_subtitleSerial) return;   // drawn already
             g_subtitleSerial = subtitle ? line.serial : 0;
             if ((paletteUp || boxUp || subtitle) && Start(a_device, a_ctx)) PaletteFrame(a_ctx, paletteUp, boxUp, subtitle ? &line : nullptr);
             else { PaletteDrawn(false); NudgeDrawn(false); SubtitleDrawn(false); }
