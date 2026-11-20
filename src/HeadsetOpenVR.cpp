@@ -1,8 +1,11 @@
 // HeadsetOpenVR.cpp - the OpenVR (SteamVR) backend. openvr_api.dll must be next to Fallout4.exe (build.sh --install puts
 // Valve's own copy there, BSD-3). Under Proton the loader reaches SteamVR through Proton's vrclient bridge.
 #include "Headset.h"
+#include "KeyboardLogic.h"
 #include "MathLogic.h"
 #include <chrono>
+#include <format>
+#include <mutex>
 #include <shared_mutex>
 #include <thread>
 #include "Config.h"
@@ -203,6 +206,44 @@ namespace ngvr
         using headset::ApplyFakeInput;
         using headset::HoldHeadWhenOff;
 
+        // [Input] bKeyboard's state between the game's thread, which asks, and the frame's, which shows the keyboard and reads its events.
+        struct KeyboardBox
+        {
+            std::mutex    lock;
+            bool          showPending = false, hidePending = false, up = false;
+            std::string   description, text;
+            std::uint32_t max = 0;
+            int           result = 0;   // Headset::KeyboardResult's
+            std::string   resultText;
+            std::chrono::steady_clock::time_point shownAt{};
+
+            void Ask(const std::string& a_description, const std::string& a_text, std::uint32_t a_max)
+            {
+                std::scoped_lock l(lock);
+                showPending = true; hidePending = false;
+                description = a_description; text = a_text; max = a_max;
+                result = 0; resultText.clear();
+            }
+            int Take(std::string& a_text)
+            {
+                std::scoped_lock l(lock);
+                const int r = std::exchange(result, 0);
+                if (r == 1) a_text = std::move(resultText);
+                return r;
+            }
+            void Hide()
+            {
+                std::scoped_lock l(lock);
+                showPending = false; hidePending = true; result = 0;
+            }
+            void Answer(int a_result, std::string a_text = {})
+            {
+                std::scoped_lock l(lock);
+                up = false;
+                result = a_result; resultText = std::move(a_text);
+            }
+        };
+
         class OpenVRHeadset final : public Headset
         {
         public:
@@ -378,8 +419,71 @@ namespace ngvr
                     REX::INFO("openvr: controllers left {} right {}", out.hand[0].tracked ? "tracked" : "-", out.hand[1].tracked ? "tracked" : "-");
                 ApplyFakeInput(out);   // [Debug] sFakeInput drives unattended tests on the real headset too
                 HoldHeadWhenOff(out);
+                PumpKeyboard();
                 return out;
             }
+
+            // [Input] bKeyboard, on the frame's thread, so every OpenVR call is made there: SteamVR's keyboard shown or taken down as asked,
+            // and the events read. NGVR reads no other events. A scene application's keyboard sends KeyboardDone when Done is pressed and
+            // KeyboardClosed_Global (for the invalid overlay handle, the scene application) when it goes, both to IVRSystem::PollNextEvent
+            // (openvr.h's comments on the two).
+            void PumpKeyboard()
+            {
+                auto& k = m_keyboard;
+                bool show = false, hide = false;
+                std::string description, text;
+                std::uint32_t max = 0;
+                {
+                    std::scoped_lock l(k.lock);
+                    show = std::exchange(k.showPending, false);
+                    hide = std::exchange(k.hidePending, false);
+                    description = k.description; text = k.text; max = k.max;
+                }
+                auto* overlay = vr::VROverlay();
+                if (hide) {
+                    bool wasUp = false;
+                    { std::scoped_lock l(k.lock); wasUp = std::exchange(k.up, false); }
+                    if (wasUp && overlay) overlay->HideKeyboard();
+                    REX::INFO("openvr: SteamVR's keyboard taken down{}", wasUp ? "" : " (it wasn't up)");
+                }
+                if (show) {
+                    const auto e = overlay ? overlay->ShowKeyboard(vr::k_EGamepadTextInputModeNormal, vr::k_EGamepadTextInputLineModeSingleLine,
+                                                 vr::KeyboardFlag_Modal, description.c_str(), max, text.c_str(), 0)
+                                           : vr::VROverlayError_RequestFailed;
+                    if (e == vr::VROverlayError_None) {
+                        std::scoped_lock l(k.lock);
+                        k.up = true;
+                    } else k.Answer(2);
+                    REX::INFO("openvr: SteamVR's keyboard for '{}', '{}' in it, at most {}: {}", description, text, max,
+                        e == vr::VROverlayError_None ? std::string("up") : std::format("refused, error {} ({})", static_cast<int>(e), overlay ? overlay->GetOverlayErrorNameFromEnum(e) : "no IVROverlay"));
+                }
+                vr::VREvent_t ev{};
+                while (m_system->PollNextEvent(&ev, sizeof ev)) {
+                    bool up = false;
+                    { std::scoped_lock l(k.lock); up = k.up; }
+                    if (!up) continue;
+                    if (ev.eventType == vr::VREvent_KeyboardDone) {
+                        char buffer[1024]{};
+                        if (overlay) overlay->GetKeyboardText(buffer, sizeof buffer);
+                        REX::INFO("openvr: SteamVR's keyboard: Done, '{}'", buffer);
+                        k.Answer(1, buffer);
+                    } else if ((ev.eventType == vr::VREvent_KeyboardClosed_Global || ev.eventType == vr::VREvent_KeyboardClosed) &&
+                               ev.data.keyboard.overlayHandle == vr::k_ulOverlayHandleInvalid) {
+                        REX::INFO("openvr: SteamVR's keyboard closed without Done (event {})", ev.eventType);
+                        k.Answer(2);
+                    }
+                }
+            }
+
+            bool ShowKeyboard(const std::string& a_description, const std::string& a_text, std::uint32_t a_max) override
+            {
+                std::shared_lock l(m_live);
+                if (!m_system) return false;
+                m_keyboard.Ask(a_description, a_text, a_max);
+                return true;
+            }
+            int KeyboardResult(std::string& a_text) override { return m_keyboard.Take(a_text); }
+            void HideKeyboard() override { m_keyboard.Hide(); }
 
             bool LastFrameTiming(FrameTiming& a_out) override
             {
@@ -424,6 +528,7 @@ namespace ngvr
             EyeInfo            m_eye[2]{};
             int                m_waitErrors = 0, m_submitErrors = 0;
             std::uint64_t      m_frames = 0;
+            KeyboardBox        m_keyboard;
         };
 
         // [Debug] bFakeHeadset=1: no runtime, a fixed pose and a made-up eye, so the whole path runs unattended.
@@ -444,6 +549,41 @@ namespace ngvr
             const EyeInfo& Eye(int a_index) const override { return m_eye[a_index & 1]; }
             float RefreshHz() const override { return 72.0f; }
             const char* Name() const override { return "fake"; }
+            // [Debug] sFakeKeyboard stands in for SteamVR's keyboard (KeyboardLogic.h ParseFake): no answer set, no keyboard, as with a
+            // runtime that has none.
+            bool ShowKeyboard(const std::string& a_description, const std::string& a_text, std::uint32_t a_max) override
+            {
+                const auto fake = keyboard::ParseFake(GetSettings().fakeKeyboard);
+                if (!fake.on) return false;
+                m_keyboard.Ask(a_description, a_text, a_max);
+                std::scoped_lock l(m_keyboard.lock);
+                m_keyboard.showPending = false;
+                m_keyboard.up = true;
+                m_keyboard.shownAt = std::chrono::steady_clock::now();
+                REX::INFO("fake headset: the keyboard for '{}', '{}' in it, at most {}: up; it answers {} after {:.1f} s ([Debug] sFakeKeyboard)",
+                    a_description, a_text, a_max, fake.done ? std::format("Done with '{}'", fake.text) : std::string("by closing"), fake.seconds);
+                return true;
+            }
+            int KeyboardResult(std::string& a_text) override
+            {
+                {
+                    std::scoped_lock l(m_keyboard.lock);
+                    if (m_keyboard.hidePending) { m_keyboard.hidePending = false; m_keyboard.up = false; REX::INFO("fake headset: the keyboard taken down"); }
+                }
+                bool due = false;
+                {
+                    std::scoped_lock l(m_keyboard.lock);
+                    const auto fake = keyboard::ParseFake(GetSettings().fakeKeyboard);
+                    due = m_keyboard.up && std::chrono::duration<float>(std::chrono::steady_clock::now() - m_keyboard.shownAt).count() >= fake.seconds;
+                }
+                if (due) {
+                    const auto fake = keyboard::ParseFake(GetSettings().fakeKeyboard);
+                    REX::INFO("fake headset: the keyboard answers: {}", fake.done ? std::format("Done, '{}'", fake.text) : std::string("closed without Done"));
+                    m_keyboard.Answer(fake.done ? 1 : 2, fake.text);
+                }
+                return m_keyboard.Take(a_text);
+            }
+            void HideKeyboard() override { m_keyboard.Hide(); }
             Frame WaitFrame() override
             {
                 Frame f;
@@ -484,7 +624,8 @@ namespace ngvr
             }
             bool Submit(ID3D11Texture2D*, ID3D11Texture2D*, bool) override { return true; }
         private:
-            EyeInfo m_eye[2]{};
+            EyeInfo     m_eye[2]{};
+            KeyboardBox m_keyboard;
         };
 
         Headset* g_headset = nullptr;

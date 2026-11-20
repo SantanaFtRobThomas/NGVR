@@ -1366,6 +1366,7 @@ namespace ngvr
             static const char* defaults[12]{ "RT", "LT", "RB", "None", "A", "B", "X", "Y", "RS", "LS", "None", "Start" };
             for (int i = 0; i < 12; ++i) s.map[i] = config::lower(r.getString("Input", controls[i], defaults[i]));
             s.menuLayout = r.getBool("Input", "bMenuLayout", s.menuLayout);
+            s.keyboard = r.getBool("Input", "bKeyboard", s.keyboard);
             static const char* menuControls[12]{ "sMenuRightTrigger", "sMenuLeftTrigger", "sMenuRightGrip", "sMenuLeftGrip", "sMenuRightA", "sMenuRightB", "sMenuLeftA",
                 "sMenuLeftB", "sMenuRightStickClick", "sMenuLeftStickClick", "sMenuRightMenu", "sMenuLeftMenu" };
             for (int i = 0; i < 12; ++i) s.menuMap[i] = config::lower(r.getString("Input", menuControls[i], s.menuMap[i]));
@@ -1423,6 +1424,7 @@ namespace ngvr
             s.logAim = r.getBool("Debug", "bLogAim", s.logAim);
             s.logListener = r.getBool("Debug", "bLogListener", s.logListener);
             s.logTextInput = r.getBool("Debug", "bLogTextInput", s.logTextInput);
+            s.fakeKeyboard = r.getString("Debug", "sFakeKeyboard", s.fakeKeyboard);
             s.plantDrawListFault = r.getBool("Debug", "bPlantDrawListFault", s.plantDrawListFault);
             s.logExplosions = r.getBool("Debug", "bLogExplosions", s.logExplosions);
             s.soundTest = r.getInt("Debug", "iSoundTest", s.soundTest);

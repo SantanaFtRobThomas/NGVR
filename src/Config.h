@@ -1070,6 +1070,7 @@ namespace ngvr
         // [Input] bMenuLayout: in the game's menus each control is its own pad button (sMenuRightTrigger to sMenuLeftMenu, by the
         // control's place, not the setting it carries left-handed), where a menu's context has that button (RouteLogic.h).
         bool        menuLayout = false;
+        bool        keyboard = false;   // [Input] bKeyboard: SteamVR's keyboard for text the game asks for (Keyboard.cpp)
         std::string menuMap[12]{ "rt", "lt", "rb", "lb", "a", "b", "x", "y", "rs", "ls", "back", "start" };
         // [Hands] bLeftHanded and what goes with it (SideLogic.h). Each control's switch, in map's order: with the gun in the left hand,
         // that control is on the other hand. The triggers and grips do by default, the buttons, stick clicks and menu buttons don't.
@@ -1124,6 +1125,7 @@ namespace ngvr
         bool        logConsole = false;    // log what the game's console prints, for tests that run console commands
         bool        logAim = false;        // [Debug] bLogAim: each shot of the player's, where it was aimed, and each hit, where it landed against that
         bool        plantDrawListFault = false;   // [Debug] bPlantDrawListFault: once, the forward stage's ordered list given the freeze's count of 0
+        std::string fakeKeyboard;           // [Debug] sFakeKeyboard: the fake headset's keyboard answers so (KeyboardLogic.h ParseFake)
         bool        logTextInput = false;   // [Debug] bLogTextInput: each time the game asks for on-screen text input (BSPCVirtualKeyboardDevice)
         bool        logListener = false;   // [Debug] where the game puts the sound listener, against the player and the camera, about once a second
         bool        logExplosions = false; // [Debug] each explosion's place, its distance from the listener, its sounds and whether they play

@@ -33,6 +33,7 @@
 #include "Input.h"
 #include "CallSite.h"
 #include "OrderedListLogic.h"
+#include "Keyboard.h"
 #include "TreeGuard.h"
 #include "Config.h"
 #include "Vats.h"
@@ -3390,6 +3391,7 @@ namespace ngvr
                 // Blocks until the runtime is ready for the next frame; that pose is what the next camera update uses.
                 const auto tw0 = std::chrono::steady_clock::now();
                 Frame frame = hs->WaitFrame();
+                keyboard::Update(frame);     // [Input] bKeyboard: while it's up, the controllers reach nothing in the game
                 hands::SteadyHands(frame);   // [Hands] bHandDamping, once a frame, so everything that reads the hands has the same ones
                 SetLatestFrame(frame);
                 g_tWait.add(Ms(tw0, std::chrono::steady_clock::now()));

@@ -34,6 +34,7 @@
 #include "Dialogue.h"
 #include "Scope.h"
 #include "Stealth.h"
+#include "Keyboard.h"
 
 F4SE_PLUGIN_VERSION = []() noexcept {
     F4SE::PluginVersionData v{};
@@ -388,7 +389,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     REX::INFO("quit hang fix: {}", ngvr::GetSettings().fixQuitHang ? "what NGVR holds of the game is never let go" : "off, so what NGVR holds of the game is let go at the unload");
     ngvr::InstallConsoleLog();
     ngvr::InstallListenerLog();
-    ngvr::InstallTextInputLog();
+    ngvr::keyboard::Install();   // [Input] bKeyboard, and [Debug] bLogTextInput's log
     if (s.scopeSightedForScripts) {
         const auto* papyrus = F4SE::GetPapyrusInterface();
         if (!papyrus || !papyrus->Register(ngvr::scope::RegisterPapyrus)) REX::ERROR("scope: no Papyrus interface; [Scope] bSightedForScripts does nothing");

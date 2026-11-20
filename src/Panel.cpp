@@ -4,6 +4,7 @@
 #include "Hands.h"
 #include "Rays.h"
 #include "Terminal.h"
+#include "Keyboard.h"
 #include "Input.h"
 #include "Menu.h"
 #include "SideLogic.h"
@@ -977,7 +978,9 @@ namespace ngvr::panel
                 REX::INFO("panel: the laser {} at ({:.0f} {:.0f}){}", g_hover.moving ? "moves the highlight again" : "settles", at.x, at.y, stepped ? ", a stick stepped" : "");
             // [Laser] bPipboyArmorLaserOnly: not over the armor's Pip-Boy screen, nor through a press that began there.
             const bool laserOnly = g_armorLaserOnly && (onScreen || g_clickWithheld);
-            if (!padMenus && heard && !laserOnly) PostCursor(static_cast<int>(at.x), static_cast<int>(at.y));
+            // [Input] bKeyboard: not while the keyboard is up; a row the laser passes over would take the selection, and the bench's
+            // selection changing ends its name edit (ExamineMenu.InventorySelectionChange calls AbortTextEditing).
+            if (!padMenus && heard && !laserOnly && !keyboard::Up()) PostCursor(static_cast<int>(at.x), static_cast<int>(at.y));
         } else {
             g_haveCursor = false;
         }
@@ -1031,8 +1034,10 @@ namespace ngvr::panel
         // [Laser] bPadAndLaser: the other menus under the laser hear it in their movies, in the window's u and v, which the panel
         // shows whole: the menu in use (unless it's the Pip-Boy, done above) and the clickable decorations above it.
         // Not while it's on the Pip-Boy's screen, which covers what's behind it, nor on the wrist, where nothing else is shown.
+        // [Input] bKeyboard: nor while the keyboard is up, as PostCursor above; exr5: the laser crossing the bench's list with the
+        // keyboard up took the next row and ended the name edit (its trigger is held from the game, its hover wasn't).
         static bool s_othersHeard = false;
-        const bool others = padMenus && (g_hit.hit || wasDown) && !onScreen && !g_wrist;
+        const bool others = padMenus && (g_hit.hit || wasDown) && !onScreen && !g_wrist && !keyboard::Up();
         if (s_othersHeard && !others && !wasDown) {   // the laser left them: their hover goes, as a mouse leaving the window's would
             for (const auto& m : pointed) if (m != "PipboyMenu") TellMovie(m, -1, -1, false);
         }

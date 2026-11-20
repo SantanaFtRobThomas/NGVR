@@ -82,6 +82,12 @@ namespace ngvr
         virtual bool            LastFrameTiming(FrameTiming& /*a_out*/) { return false; }
         // A pulse in a controller (0 left, 1 right), over the next a_seconds; a_strength 0 to 1.
         virtual void            Haptic(int /*a_hand*/, float /*a_seconds*/, float /*a_strength*/) {}
+        // [Input] bKeyboard: the runtime's own keyboard, for text the game asks for (Keyboard.cpp). ShowKeyboard: false when the runtime
+        // has none; it comes up at the next WaitFrame. KeyboardResult: once, 1 when its Done was pressed (a_text then the text), 2 when
+        // it went without (closed, or it couldn't come up); 0 till then. HideKeyboard takes it down with no result. Any thread.
+        virtual bool            ShowKeyboard(const std::string& /*a_description*/, const std::string& /*a_text*/, std::uint32_t /*a_max*/) { return false; }
+        virtual int             KeyboardResult(std::string& /*a_text*/) { return 0; }
+        virtual void            HideKeyboard() {}
     };
 
     // What every backend does to a frame it has read (HeadsetOpenVR.cpp).
