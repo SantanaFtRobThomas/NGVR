@@ -62,6 +62,7 @@ namespace ngvr::config
         "Debug.bTracePasses",
         "Debug.bLogParticleAxes",
         "Debug.bLogRenderers",
+        "Debug.bTraceUiLists",
         "Debug.bLogStretch",
         "Debug.bTraceMenuDisplay",
         "Debug.bTraceUiBinds",

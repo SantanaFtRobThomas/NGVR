@@ -31,7 +31,7 @@ namespace ngvr
             "Debug.sShaderReplace", "Debug.sSinglePassShader", "Debug.sSkipStage", "Game.bAlwaysActive", "Game.fAutoAimScreenPercent", "Game.bFixQuitMusicCrash", "Game.bFixQuitVatsCrash", "Game.bFixQuitHang", "Game.bFixDrawListHang", "Game.bPhysicsStepPerFrame", "Game.bPhysicsStepGameInVats", "Game.bUntieSpeedFromFPS", "Game.sGameSettings", "General.bEnabled", "General.iLogLevel",
             "Hands.bEnabled", "Hands.bPlaceFlames", "Hands.bViewRecoil", "Hands.bViewRecoilEquipped", "Input.bEnabled", "Input.bKeyboard", "Input.bSendActions", "Laser.bEnabled", "Menu.fFontSize", "Menu.iPixelsHigh", "Menu.iPixelsWide", "Menu.sFonts", "Pipboy.bScreenEffects", "Pipboy.fScreenScale",
             "Quick.sFont", "Reload.bEnabled", "Scope.bSightedForScripts", "Stereo.bAmbientOcclusion", "Stereo.bAoDepthView", "Stereo.bFoveatedShading", "Stereo.fFoveatedInner", "Stereo.fFoveatedOuter", "Debug.iFoveatedStages", "Stereo.iAoFirstPerson", "Stereo.bBorrowRightEye", "Stereo.bCullWholeView", "Stereo.bDepthOfField",
-            "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bScreenSpaceReflections", "Stereo.bSinglePass", "Stereo.bWaitForUiJob", "Stereo.bZPrePass",
+            "Stereo.bEyeSizedTargets", "Stereo.bGodRays", "Stereo.bMotionBlur", "Stereo.bScreenSpaceReflections", "Stereo.bSinglePass", "Stereo.bWaitForUiJob", "Stereo.bGuardUiLists", "Debug.bTraceUiLists", "Stereo.bZPrePass",
             "Stereo.fRenderScale", "Stereo.iEyeHeight", "Stereo.iEyeWidth", "Stereo.iWorldTargetOther", "UI.bHideCrosshair", "UI.bMarkersOnOverlay", "UI.bNoMenuBlur", "UI.bNoTestCard", "UI.bSkipFeaturedItems", "UI.bUiOwnDepth", "UI.fUiMipBias", "UI.iUiWidth",
             "VATS.bFireCrit", "VATS.bFloatChance", "VATS.bGunPart", "VATS.bGunPick", "VATS.bLeaveView", "VATS.bPartsOnOverlay", "VATS.fShotAPMult", "VR.bEnabled", "VR.bRequireHeadset", "VR.sBackend", "VR.sOpenXRHandOffset", "VR.sOpenXRHandPose", "VR.sOpenXRSpace", "Workshop.bLog", "Workshop.bNoObjectLimit",
         };
@@ -126,6 +126,7 @@ namespace ngvr
             s.stereo = r.getBool("Stereo", "bStereo", s.stereo);
             s.stereoLockImagespace = r.getBool("Stereo", "bLockImagespace", s.stereoLockImagespace);
             s.stereoWaitForUiJob = r.getBool("Stereo", "bWaitForUiJob", s.stereoWaitForUiJob);
+            s.guardUiLists = r.getBool("Stereo", "bGuardUiLists", s.guardUiLists);
             s.worldTarget = r.getInt("Stereo", "iWorldTarget", s.worldTarget);
             s.worldTargetOther = std::clamp(static_cast<int>(r.getInt("Stereo", "iWorldTargetOther", s.worldTargetOther)), -1, 100);
             s.uprightParticles = r.getBool("Stereo", "bUprightParticles", s.uprightParticles);
@@ -1472,6 +1473,7 @@ namespace ngvr
             s.whereOnF10 = r.getBool("Debug", "bWhereOnF10", s.whereOnF10);
             s.borrowAoKeepFill = r.getBool("Debug", "bBorrowAoKeepFill", s.borrowAoKeepFill);
             s.logRenderers = r.getBool("Debug", "bLogRenderers", s.logRenderers);
+            s.traceUiLists = r.getBool("Debug", "bTraceUiLists", s.traceUiLists);
             s.logStretch = r.getBool("Debug", "bLogStretch", s.logStretch);
             s.atomicMenuRef = r.getBool("Debug", "bAtomicMenuRef", s.atomicMenuRef);
             s.traceMenuDisplay = r.getBool("Debug", "bTraceMenuDisplay", s.traceMenuDisplay);

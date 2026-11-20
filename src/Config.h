@@ -45,6 +45,7 @@ namespace ngvr
         bool        stereo = true;         // render the world once per eye (0 = the same flat picture in both eyes)
         bool        stereoLockImagespace = true;  // take the renderer lock around our extra image-space pass, as the game does
         bool        stereoWaitForUiJob = false;   // [Stereo] bWaitForUiJob: our extra image-space passes and the UI's job never run at once; hooked at load
+        bool        guardUiLists = false;   // [Stereo] bGuardUiLists: the 3D menu renderers' glass-shape lists aren't emptied while a walk reads them (UiLists.h); at load
         int         worldTarget = 3;      // the render target holding the tonemapped world after Imagespace (1.11.240: 3)
         std::vector<std::string> worldTargetOnlyMenus;   // [Stereo] sWorldTargetOnlyMenus: while one is open, the eyes take worldTarget, never worldTargetOther
         int         worldTargetOther = -1; // [Stereo] iWorldTargetOther: the other target the image-space pass may end in (1.11.240: 4); -1 = always worldTarget
@@ -125,6 +126,7 @@ namespace ngvr
         bool        atomicMenuRef = true;   // [Debug] bAtomicMenuRef: 0 = NGVR takes its references to menus as CommonLibF4 does, unlocked, test only (MenuRef.h)
         bool        logStretch = false;     // [Debug] bLogStretch: in VATS, once a second, how far the nearby actors' cloth bones (hair) reach from their heads
         bool        logRenderers = false;   // [Debug] bLogRenderers: each named Interface3D renderer's target and modes, as they change
+        bool        traceUiLists = false;   // [Debug] bTraceUiLists: each emptying of a 3D menu renderer's glass-shape list, its thread, and walks it overlapped (UiLists.h); at load
         bool        tracePasses = false;   // [Debug] once, what the right eye's draws have bound, by stage, and its dispatches
         bool        maskDepthBounds = false; // [Debug] test only: with fMaskRightEye, a third window state adds the depth bounds test
         float       maskRightEye = 0.0f;   // [Debug] test only: this share of the right eye's width gets no world draws, in every other GPU timer window

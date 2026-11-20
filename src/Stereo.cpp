@@ -35,6 +35,7 @@
 #include "OrderedListLogic.h"
 #include "Keyboard.h"
 #include "TreeGuard.h"
+#include "UiLists.h"
 #include "Config.h"
 #include "Vats.h"
 #include "GameSpeed.h"
@@ -5007,6 +5008,7 @@ namespace ngvr
             hook2.Init();
             REX::INFO("stereo: Imagespace call hook {}", hook2.Enable() ? "installed" : "FAILED");
             if (GetSettings().stereoWaitForUiJob) InstallUiJobHooks();   // [Stereo] bWaitForUiJob, read at load
+            uilists::Install();   // [Stereo] bGuardUiLists, [Debug] bTraceUiLists
             InstallSunShadowHooks();
             InstallIdleFovHooks();
             InstallFirstPersonInWorld();
