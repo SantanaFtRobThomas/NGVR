@@ -6107,6 +6107,61 @@ Open: (3) VATS' gate, (4) stick and d-pad marks, (5) FallUI's `BetterButton`s, (
 `FavouriteMark` (`bFavouriteStickClick`) marks any RB glyph in the Pip-Boy, so FallUI's "¡/! SORT" on RB shows the stick click
 (`lay2`). Holding the right grip (Alt) in the perk chart turns the right B's Tab into Alt+Tab, which the chart ignores (`lsg1`).
 
+### The queue of 20 November evening (2026-11-20)
+
+The user's list while they played: a terminal comfort mode, skipping the minigames, FO4VR's lockpicking, FO4VR's character
+creation. Then the bench exit they found and the crash after it, and the answers saved in `shots/work/playtest-open-2026-11-20.md`.
+
+- **Terminals on the panel** (`[Terminal] bProjected`, off in the repo, on in the user's INI; c1a951e, ccade67): while
+  TerminalMenu is on top, `PipboyScreen` gives the panel the screen's render target, as for the projected Pip-Boy, and the laser
+  works TerminalMenu's movie there. The monitor's glass ('Screen:0', `FindMonitor`'s choice) is hidden by its scale, not culled:
+  the game's TerminalMenu renderer walks that shape by name and never tests the culled flag, so a cull left the menu showing behind
+  the panel (tpj1). Scale 0 is checked every second and put back as the menu goes. Proof: tpj2/tpj4 the monitor hollow behind the
+  panel, the laser's hover and press open an entry, B goes back; tpj5 a second B leaves and the glass is back; tpj3 (off) as before.
+- **The bench's exit** (`[UI] bBenchQuickExit`, on; `BenchExit.cpp`, 4ff6541): ExamineMenu hides for an asked exit only once the
+  sit state (ActorState vfunc +0x120, the call at 0x140a5e31b) reads 3. Activation leaves it at 2 for about 6.5 s, which the flat
+  camera's walk hides. That call reads 1 or 2 as 3, and then the teardown's own call (0x140b27774) once, so the game stands the
+  player up. Proof: bqe0 (off) closed 7.3 s after opening; bqe1 (the first call alone) closed at once but left the player seated;
+  bqe2 closed 0.2 s after the exit and stood the player up 1.4 s later. bqe3 (batch-863, the stick pulled back after the exit) stood
+  up at once and walked back about 730 units; bqe4 (off) stayed seated 7.3 s and the stick did nothing.
+- **The crash after it** (the user's 18:10): not found. The game's crash log is in the 3D menu renderers' glass lists, as before
+  (`[Debug] bTraceUiLists`, `[Stereo] bGuardUiLists`, 408ffe6, both off). bxl1 (batch-863, quick exit on, bTraceUiLists): the bench five times over, 16,804 list emptyings, none during another
+  thread's walk, no crash; bxl0 (off) got through one bench, the slow exit taking the rest. Not reproduced. If the user crashes again,
+  the next step is bTraceUiLists=1 in their INI for that session.
+- **The keyboard's place** (`[Input] fKeyboardDistance` 0.6, `fKeyboardDrop` 0.35, cde4f5b): SteamVR opened the rename keyboard
+  in the user's log, somewhere they never saw. It's now put ahead of the head by `SetKeyboardTransformAbsolute`. Not run with a
+  headset: the fake headset has no SteamVR keyboard.
+- **Nudging what's taken in Carry** (`[Workshop] bNudgeCarried`, on, 70761c9): nudge mode took only things linked to the workshop
+  by keyword 00054BA6, and not everything in a settlement is. With bTwoModes a thing taken in Carry came from the world, so it
+  counts as placed. Proof: nwk2 nudged the test cell's chemistry station, nwk3 (off) carried it.
+- **Skipping the minigames** (`[Lockpick] bSkip`, `[Terminal] bSkipHacking`, both off in the repo; `Minigames.cpp`, 7d2a1fa):
+  LockpickingMenu opens only for a lock the player can pick, so bSkip stamps the unlock's tick (0x1433130a0) as the lock's 3D is
+  up and the game's own success runs. bSkipHacking does the game's hack success (0x140b124f0's) after BGSTerminal::Activate, once
+  its perk gate (the call at 0x1404428ea) has passed for the player. Proof: skl1/skl2 opened the container, experience 0 to 5.15,
+  pins kept; skh1/skh2 opened the wall terminal on its pages, experience 0 to 10.30; skl0/skh0 (off) the minigames. skh4/skh5 (d982d43): the terminal locked 50 and 75 by the console, the gate refused ("hacking
+  level 1/2 is beyond the player's perks"), no TerminalMenu, experience 0 to 0.
+- **FO4VR's lockpicking** (`[Lockpick] bVR`, off in the repo, on in the user's INI; `Lockpick.cpp`, `LockpickLogic.h`, 8692fb0):
+  learnt from the game's own handlers. The off hand's stick sets the pick's angle outright (its direction on the upper half, kept
+  once let go), the other hand's trigger or stick turns the lock with the pick held still, a grip squeezed and let go leaves, and
+  the game's two rumbles (the lock at 0x14106d602, the strain at 0x14106cda1) pulse the hands. Each frame of the menu calls
+  RotatePick and TurnLock; the menu's thumbstick handler drops the pad's sticks; the route keeps the lock hand's trigger off the
+  pad (`Why::LockTurn`); the laser stands down. The lock stays on the panel: the game draws it into the menu's picture, and as a
+  world menu there was no lock (lvr1). Console activation in the harness (`prid FE00995E` then `activate player`, QUIT 44 for the
+  grip at 23.5 s). Proof: lvr3/lvr4 the pick at 45, -90 and 0 by the stick, the lock to 24.7 by the trigger with the rumbles;
+  lvr5 the trigger no longer reaches the game as PrimaryAttack and the left grip let go closes the lock; lvr2 (off) only the
+  right stick nudged the pick and nothing turned the lock. The haptics are unproven: the fake headset's Haptic does nothing.
+- **Character creation** (item 4, under way, nothing built). FO4VR, read from the game: Papyrus `Game.PlaceHMDCharGen()`
+  (0x140b65720 in Fallout4VR.exe) moves the room so the eyes stand `fHMDChargenOffsetY` (48) ahead of the player's furniture and
+  `fHMDChargenOffsetZ` (125) up, turned 180 degrees (0x1437ad7b4 times 180) to face back: you become the mirror.
+  `fHMDLooksMenuOffset:VR` (40) is set but no code reads it by address. The flat game's face pick is 0x140a84460: WindowPointToRay
+  (the call at 0x140a844bc) from the game camera through the Looks menu's cursor (0x142f2cb30/34), then a pick on the head
+  (0x1406efc00) into the region (0x14327a8d8). Runs: `showlooksmenu player` from the console opens the full menu (LT/RT presets,
+  A FACE, X EXTRAS, Y SEX, B BODY; `player 1` lacks SEX, `player 2` opened nothing, lkm2). In flat it stays first person with no
+  face framed too (lkf1/lkf2, window shots), so the console is no stand-in for the mirror's or the barber's camera. lkm3/lkm4:
+  `[Body] fSelfieMetres=0.6` stands the body ahead, facing you, but its head is the known cone (a brown taper with the beard
+  band, no face; HANDOFF's phase 5 list). The pad's buttons reach the menu (X opened EXTRAS, A opened MARKINGS); the off hand's
+  stick sends nothing, the gun hand's arrives as LeftStick but the list didn't move.
+
 ### Answers to the play test of 20 November (2026-11-20)
 
 The user's answers saved in `shots/work/playtest-open-2026-11-19b.md` and its New Issues, from the play of 2026-11-20 13:00
