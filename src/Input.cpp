@@ -121,6 +121,7 @@ namespace ngvr
             n.armorExit = s.powerArmorExitOffHand && actions::InPlay() && RE::PowerArmor::PlayerInPowerArmor();
             // [Activate] bEitherHand: in play, the off hand's line has the pick and meets something: its lower button is Activate.
             n.offPicks = actions::InPlay() && hands::PickFound() && hands::PickHand() == 1 - s.gunHand;
+            n.onActivateIdle = n.offPicks;
             // On the panel, or on a terminal's monitor ([Terminal] bLaserOnMonitor), the laser's trigger is a click, not the pad's.
             n.laserHand = n.mouse ? s.laserHandAt : panel::ClickHand() >= 0 ? panel::ClickHand() : terminal::ClickHand();
             // [Input] bMenuLayout: each control's own button in a menu, by its place, where a menu's context on the stack has it.
@@ -328,6 +329,17 @@ namespace ngvr
             if (offADown && !s_offADown) s_offAsActivate = armorExit || offPicks;
             if (!offADown) s_offAsActivate = false;
             s_offADown = offADown;
+            // And the gun hand's Activate, which then meets nothing of its own, presses nothing; decided as it goes down too.
+            static bool s_onDown = false, s_onIdle = false;
+            const int activateAt = routeNow.activateSlot;
+            const bool onDown = activateAt >= 0 && activateAt < 12 && route::kKinds[activateAt] == route::Kind::A && routeNow.hand[activateAt] != off &&
+                (a_f.hand[routeNow.hand[activateAt]].buttons & kA) != 0;
+            if (onDown && !s_onDown) {
+                s_onIdle = routeNow.onActivateIdle;
+                if (s_onIdle && s.logInputEvents) REX::INFO("input: the gun hand's Activate down while the off hand has the pick: it presses nothing ([Activate] bEitherHand)");
+            }
+            if (!onDown) s_onIdle = false;
+            s_onDown = onDown;
             const bool offActivates = s_offAsActivate;
             const int activateSlot = offActivates ? routeNow.activateSlot : -1;
             if (static bool s_said = false; armorExit != s_said) {
@@ -357,6 +369,7 @@ namespace ngvr
             // The route the presses go by: as RouteNow has it, with a press kept to the part it went down with.
             routeNow.armorExit = offActivates;
             routeNow.offPicks = false;   // bEitherHand's press is offActivates too, kept to the part it went down with
+            routeNow.onActivateIdle = s_onIdle;
             routeNow.offBack = offBKept;
             const route::Uses routed = route::RouteOf(routeNow);
             if (s.logInputEvents) LogRoute(routed, routeNow.context);
@@ -413,6 +426,7 @@ namespace ngvr
                 if (two && (c.bit == kGrip || c.bit == kTrigger)) held = false;   // [Workshop] bTwoModes': the grips give the sticks back, the triggers tap A
                 if (two && c.bit == kA && hand == pointing) held = false;   // bTwoModes': General's scrap and store, below
                 if (offActivates && c.bit == kA && hand == off) held = false;   // [Input] bPowerArmorExitOffHand's: Activate's, below
+                if (!menu && s_onIdle && i == routeNow.activateSlot) held = false;   // [Activate] bEitherHand: the off hand has the pick
                 if (!menu && s.vatsNearHead > 0 && _stricmp(s.map[i].c_str(), "VATS") == 0) {
                     // [Input] fVatsNearHeadMetres: VATS only for a press begun with the hand by the head (InputLogic.h StepNearGate).
                     static input::NearGate s_near[12];

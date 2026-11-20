@@ -1046,10 +1046,11 @@ namespace ngvr::hands
                 if (!PickAlong(a_caster, a_what, a_origin, a_direction, a_layer, frame, configured)) (*g_pickHook)(a_caster, a_what, a_origin, a_direction, a_layer);
                 return;
             }
-            // [Activate] bEitherHand: the hand that met something last first, then the other; the first to meet something to activate
-            // has the pick, its prompt and its button (the play test of 2026-11-20, Q1: "It should come up for each hand"). The pick is the
-            // game's own ray, cast at once (0x140994b80's query is on its stack), so each try's result is there to read before the next.
-            const int first = CurrentPickSide(s), second = 1 - first;
+            // [Activate] bEitherHand: sHand's line first, then the other's; the first to meet something to activate has the pick, its
+            // prompt and its button (the play test of 2026-11-20, Q1: "It should come up for each hand"), so the off hand has it only
+            // while sHand's meets nothing. The pick is the game's own ray, cast at once (0x140994b80's query is on its stack), so each
+            // try's result is there to read before the next.
+            const int first = configured, second = 1 - first;
             bool cast = false;
             for (const int side : { first, second }) {
                 if (!PickAlong(a_caster, a_what, a_origin, a_direction, a_layer, frame, side)) continue;

@@ -1208,7 +1208,8 @@ namespace ngvr::reload
         const bool gunGrip = !inMenu && (input::PlayButtons(gunSide, frame.hand[gunSide].buttons) & kGrip) != 0;
         const bool gunGripPressed = gunGrip && !s_gunGripWas && !hands::InRetakeZone();
         s_gunGripWas = gunGrip;
-        const bool target = button && SomethingToActivate();
+        // [Activate] bEitherHand: what the off hand's line meets isn't the gun hand's to activate.
+        const bool target = button && SomethingToActivate() && !(hands::PickFound() && hands::PickHand() != gunSide);
         if (button && !(s.reloadPullOut ? g_hold.down : g_tap.down) && s.reloadLog) REX::INFO("reload: the eject button, with {}", target ? "something to activate: it's the game's" : "nothing to activate");
 
         // Where things are.

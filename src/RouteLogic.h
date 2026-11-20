@@ -136,6 +136,7 @@ namespace ngvr::route
         bool offBackPutsBack = false;   // and something held, so a tap is the pad's B
         bool armorExit = false;    // [Input] bPowerArmorExitOffHand, in power armor, in play
         bool offPicks = false;     // [Activate] bEitherHand, in play, the off hand's line meeting something to activate
+        bool onActivateIdle = false;   // and so the gun hand's control set to Activate presses nothing: its own line meets nothing
         int  activateSlot = -1;    // the control set to Activate (-1: the pad's A)
         int  laserHand = -1;       // the laser's trigger is a click (panel::ClickHand, else terminal::ClickHand)
         int  nudgeLeaveHand = -1;  // [Workshop] bNudgeBLeaves: in workshop mode with nudge mode on, this hand's B switches it off
@@ -217,6 +218,14 @@ namespace ngvr::route
                     x.why = a_n.armorExit ? Why::ArmorExit : Why::OffPicks;
                     u[i] = x;
                 }
+        // [Activate] bEitherHand: the gun hand's control set to Activate activates only what its own line meets, and while the off
+        // hand has the pick its line meets nothing, so it presses nothing (Reload.cpp's eject takes it as nothing to activate).
+        if (a_n.onActivateIdle && !a_n.mouse && a_n.activateSlot >= 0 && a_n.activateSlot < 12 && a_n.hand[a_n.activateSlot] != off) {
+            Use& x = u[a_n.activateSlot];
+            x.via = Via::None;
+            x.pad = 0;
+            x.why = Why::OffPicks;
+        }
         return u;
     }
 

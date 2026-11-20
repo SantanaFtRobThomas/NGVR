@@ -139,6 +139,10 @@ int main()
         CHECK(u[LA].via == Via::Action && u[LA].pad == kA && u[LA].why == Why::OffPicks && u[LA].nominal == kX);
         CHECK(u[RA].why == Why::Setting);
         CHECK(SlotOfPad(u, kA) == LA);   // the prompt on the off hand shows its X, not the right A
+        n.onActivateIdle = true;   // and the gun hand's Activate presses nothing
+        u = RouteOf(n);
+        CHECK(u[RA].via == Via::None && u[RA].why == Why::OffPicks && u[LA].pad == kA && SlotOfPad(u, kA) == LA);
+        n.onActivateIdle = false;
         n.offPicks = false;
         CHECK(SlotOfPad(RouteOf(n), kA) == RA);
         u = RouteOf(n);
