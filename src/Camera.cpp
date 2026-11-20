@@ -399,21 +399,24 @@ namespace ngvr
                     }
                 }
             }
-            // [Camera] bHeadingFromPlayer: in first person, the player's own heading, while the root's within fHeadingFromPlayerMaxDegrees
-            // of it: a draw's or a reload's animation turns the first-person camera a little off the player (0.15 degrees and back over
-            // 0.6 s for the 10mm, wsd1), and that turn came into the view.
+            // [Camera] bHeadingFromPlayer: in first person, the player's own heading, the root's turn off it taken out up to
+            // fHeadingFromPlayerMaxDegrees: a draw's or a reload's animation turns the first-person camera a little off the player (0.15
+            // degrees and back over 0.6 s for the 10mm, wsd1), and that turn came into the view. A turn past that still turns the view, less
+            // those degrees, so nothing jumps where it crosses them.
             if (s.headingFromPlayer && !keptFromVats && !g_termOn && !g_heldOn) {
                 auto* const player = RE::PlayerCharacter::GetSingleton();
                 if (player && a_cam->currentState && a_cam->currentState->id.get() == RE::CameraState::kFirstPerson) {
                     const float off = math::WrapPi(gameHeading - player->data.angle.z);
-                    const bool close = std::fabs(off) <= math::Rad(s.headingFromPlayerMax);
-                    if (close) gameHeading = player->data.angle.z;
+                    const float most = math::Rad(s.headingFromPlayerMax);
+                    gameHeading = math::WrapPi(gameHeading - std::clamp(off, -most, most));
                     static float s_most = 0;
                     static int s_frames = 0;
-                    if (close && std::fabs(off) > math::Rad(0.01f)) { s_most = std::max(s_most, std::fabs(off)); ++s_frames; }
+                    if (std::fabs(off) > math::Rad(0.01f)) { s_most = std::max(s_most, std::fabs(off)); ++s_frames; }
                     else if (s_frames > 0) {
-                        REX::INFO("camera: the game's root turned up to {:.2f} degrees off the player's for {} updates (weapon state {}): the view kept the player's heading "
-                                  "([Camera] bHeadingFromPlayer)", math::Deg(s_most), s_frames, static_cast<int>(player->weaponState));
+                        // [Debug] bLogCamera only: with a rifle drawn the root sways a few hundredths of a degree all the time (cam2)
+                        if (s.logCamera) REX::INFO("camera: the game's root turned up to {:.2f} degrees off the player's for {} updates (weapon state {}): the view kept the player's heading{} "
+                                  "([Camera] bHeadingFromPlayer)", math::Deg(s_most), s_frames, static_cast<int>(player->weaponState),
+                                  s_most > most ? std::format(" but for the {:.2f} past fHeadingFromPlayerMaxDegrees", math::Deg(s_most - most)) : std::string());
                         s_most = 0;
                         s_frames = 0;
                     }
