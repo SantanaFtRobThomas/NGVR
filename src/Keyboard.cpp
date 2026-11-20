@@ -45,7 +45,6 @@ namespace ngvr::keyboard
         std::atomic<bool> g_up{ false };
         Hold              g_hold;    // the frame thread's
         REL::THookVFT<void(void*, TextRequest*)>* g_hook = nullptr;
-        constexpr std::chrono::milliseconds kEscapeHold{ 1500 };
 
         // The open menu whose IMenu is a_user, held; none for none.
         menus::MenuRef OpenMenuOf(const void* a_user)
@@ -155,7 +154,9 @@ namespace ngvr::keyboard
 
     void Update(Frame& a_frame)
     {
-        // Both grips held this long while the keyboard is up take it down, as a close: the way out if the runtime never says it went.
+        // [Input] fKeyboardGripsClose: both grips held this long while the keyboard is up take it down, as a close: the way out if the
+        // runtime never says it went.
+        const float escape = GetSettings().keyboardGripsClose;
         static std::chrono::steady_clock::time_point s_gripsSince{};
         const bool grips = (a_frame.hand[0].buttons & VrButton::kGrip) && (a_frame.hand[1].buttons & VrButton::kGrip);
         if (!g_up || !grips) s_gripsSince = {};
@@ -171,10 +172,10 @@ namespace ngvr::keyboard
                 hs->HideKeyboard();
                 g_up = false;
                 REX::INFO("keyboard: {} closed while the keyboard was up: taken down, nothing given", asked.menu);
-            } else if (grips && std::chrono::steady_clock::now() - s_gripsSince > kEscapeHold) {
+            } else if (grips && escape > 0 && std::chrono::steady_clock::now() - s_gripsSince > std::chrono::duration<float>(escape)) {
                 hs->HideKeyboard();
                 g_up = false;
-                REX::INFO("keyboard: both grips held {:.1f} s: taken down, as closed", std::chrono::duration<float>(kEscapeHold).count());
+                REX::INFO("keyboard: both grips held {:.1f} s: taken down, as closed ([Input] fKeyboardGripsClose)", escape);
                 if (auto* task = F4SE::GetTaskInterface()) task->AddUITask([asked] { Give(asked, 2, {}); });
             } else if (std::string text; const int result = hs->KeyboardResult(text)) {
                 g_up = false;

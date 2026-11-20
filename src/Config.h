@@ -1073,6 +1073,7 @@ namespace ngvr
         bool        menuLayout = false;
         bool        splashAnyButton = true;   // [Input] bSplashAnyButton: any press ends the main menu's "Press any button" (Panel.cpp SplashKey)
         bool        keyboard = false;   // [Input] bKeyboard: SteamVR's keyboard for text the game asks for (Keyboard.cpp)
+        float       keyboardGripsClose = 1.5f;   // [Input] fKeyboardGripsClose: both grips held this long (s) close it; 0 = never
         std::string menuMap[12]{ "rt", "lt", "rb", "lb", "a", "b", "x", "y", "rs", "ls", "back", "start" };
         // [Hands] bLeftHanded and what goes with it (SideLogic.h). Each control's switch, in map's order: with the gun in the left hand,
         // that control is on the other hand. The triggers and grips do by default, the buttons, stick clicks and menu buttons don't.

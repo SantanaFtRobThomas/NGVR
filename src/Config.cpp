@@ -1368,6 +1368,7 @@ namespace ngvr
             for (int i = 0; i < 12; ++i) s.map[i] = config::lower(r.getString("Input", controls[i], defaults[i]));
             s.menuLayout = r.getBool("Input", "bMenuLayout", s.menuLayout);
             s.keyboard = r.getBool("Input", "bKeyboard", s.keyboard);
+            s.keyboardGripsClose = std::max(r.getFloat("Input", "fKeyboardGripsClose", s.keyboardGripsClose), 0.0f);
             s.splashAnyButton = r.getBool("Input", "bSplashAnyButton", s.splashAnyButton);
             static const char* menuControls[12]{ "sMenuRightTrigger", "sMenuLeftTrigger", "sMenuRightGrip", "sMenuLeftGrip", "sMenuRightA", "sMenuRightB", "sMenuLeftA",
                 "sMenuLeftB", "sMenuRightStickClick", "sMenuLeftStickClick", "sMenuRightMenu", "sMenuLeftMenu" };
