@@ -29,10 +29,14 @@ namespace ngvr::lockpick
 
     // [Lockpick] bWorld: the game's lock and pick in the world ahead, as FO4VR's WSLockpickingModel. The flat menu loads them
     // (Interface/Lockpicking/LockPickLock01.nif into +0x168, LockPick01.nif or the skeleton key into +0x170, each handle's node at
-    // +0x20, 0x14106b790) and moves them in its own scene each frame; copies of them hang under the scene's shadow scene node, placed
-    // fWorldAhead ahead of the eyes as the menu opened, each frame given the game's own's transforms. The panel stays away meanwhile.
+    // +0x20, 0x14106b790) and moves them in its own scene each frame; copies of them hang in the world under the node the player's
+    // body hangs from, the menu's scene placed as FO4VR places it as the menu opened, each frame given the game's own's transforms. The
+    // game's own are hidden (its flat picture of them, the same in both eyes) and the panel stays away meanwhile.
     void AfterAdvance(RE::IMenu* a_menu);   // each frame of LockpickingMenu, after the game's own
-    void WorldTick();                       // each camera update, on the game's thread: the copies taken away once the menu's gone
+    // At each present, on the thread that advances the menu and draws the world, so never mid-render (the camera's update is a job
+    // thread, which can overlap the render; the game's task queue ran on another again, lkw5 and lkw7): the copies taken away once
+    // the menu's gone.
+    void WorldTick();
     bool WorldShown();                      // any thread: the copies are up
     int  LockHand();                   // that hand, 0 left, 1 right
 }

@@ -6,6 +6,7 @@
 #include "Debug.h"
 #include "Headset.h"
 #include "LockpickLogic.h"
+#include "Rays.h"
 
 #include <atomic>
 #include <chrono>
@@ -28,6 +29,11 @@ namespace ngvr::lockpick
         constexpr std::uintptr_t kLockRumbleCall = 0x106d602;    // the lock turning: channel 0x142f3ac68 to a constant
         constexpr std::uintptr_t kStrainRumbleCall = 0x106cda1;  // the pick's strain: channel 0x142f3ac6c to 1 - its health
 
+        std::int64_t NowMs()
+        {
+            return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        }
+
         bool               g_installed = false;
         std::atomic<std::int64_t> g_lastAdvance{ 0 };   // the menu's last frame: open while it's recent
         std::atomic<float> g_lockRumble{ 0 }, g_strainRumble{ 0 };
@@ -46,7 +52,9 @@ namespace ngvr::lockpick
         struct WorldPiece
         {
             RE::NiPointer<RE::NiAVObject> copy;
-            RE::NiAVObject*               from = nullptr;   // the game's, not held: read only while its menu's frame runs
+            RE::NiPointer<RE::NiAVObject> from;   // the game's, held so it can be shown again as the copy goes
+            bool                          logged = false;
+            std::int64_t                  madeAt = 0;
         };
         WorldPiece                g_worldLock, g_worldPick;
         RE::NiPointer<RE::NiNode> g_worldParent;
@@ -60,12 +68,21 @@ namespace ngvr::lockpick
             return entry ? *reinterpret_cast<RE::NiAVObject**>(entry + kModelNode) : nullptr;
         }
 
-        // The game's tree's transforms and hidden flags onto the copy's, node for node (the copy is its clone, the same shape).
-        void Match(const RE::NiAVObject* a_from, RE::NiAVObject* a_to)
+        // The game's tree's transforms and hidden flags onto the copy's, node for node (the copy is its clone, the same shape). The roots'
+        // hidden flags aren't: the game's root is hidden by NGVR, the copy's always shown.
+        void Match(const RE::NiAVObject* a_from, RE::NiAVObject* a_to, bool a_root = false)
         {
             if (!a_from || !a_to) return;
             a_to->local = a_from->local;
-            if (a_to->GetAppCulled() != a_from->GetAppCulled()) a_to->SetAppCulled(a_from->GetAppCulled());
+            if (!a_root && a_to->GetAppCulled() != a_from->GetAppCulled()) a_to->SetAppCulled(a_from->GetAppCulled());
+            // The copy's fade as the menu's: the lock's copy was made at fade 0 and the world never brought it up, so nothing of it drew
+            // but the pick (lkx1, lkx4: the lock's fade node 0.00, the pick's 1.00, the menu's 1.00).
+            if (auto* const ff = const_cast<RE::NiAVObject*>(a_from)->IsFadeNode()) {
+                if (auto* const tf = a_to->IsFadeNode()) {
+                    tf->currentFade = ff->currentFade;
+                    tf->currentDecalFade = ff->currentDecalFade;
+                }
+            }
             const auto* const f = const_cast<RE::NiAVObject*>(a_from)->IsNode();
             auto* const t = a_to->IsNode();
             if (!f || !t) return;
@@ -73,20 +90,68 @@ namespace ngvr::lockpick
             for (decltype(f->children.size()) i = 0; i < n; ++i) Match(f->children[i].get(), t->children[i].get());
         }
 
+        bool Under(const RE::NiAVObject* a_root, const RE::NiAVObject* a_obj)
+        {
+            for (auto* o = a_obj; o; o = o->parent) if (o == a_root) return true;
+            return false;
+        }
+
+        // [Lockpick] bLog: each mesh of a copy, once: where it's drawn, its bound, hidden or not, and its skin's bones (in the copy, or
+        // still the game's in the menu's scene).
+        void LogCopy(const RE::NiAVObject* a_root, const RE::NiAVObject* a_obj, int a_depth = 0)
+        {
+            if (!a_obj || a_depth > 12) return;
+            auto* const obj = const_cast<RE::NiAVObject*>(a_obj);
+            if (auto* const geo = obj->IsGeometry()) {
+                std::string skin = "no skin";
+                if (auto* const inst = geo->skinInstance.get()) {
+                    int ours = 0, theirs = 0;
+                    std::string first;
+                    for (auto* bone : inst->bones) {
+                        if (!bone) continue;
+                        (Under(a_root, bone) ? ours : theirs)++;
+                        if (first.empty()) first = std::format("'{}' at ({:.1f} {:.1f} {:.1f})", bone->name.c_str(), bone->world.translate.x, bone->world.translate.y, bone->world.translate.z);
+                    }
+                    skin = std::format("skin: {} bones in the copy, {} not; the first {}; root {}", ours, theirs, first, inst->rootNode ? (Under(a_root, inst->rootNode) ? "in the copy" : "not in the copy") : "none");
+                }
+                auto rtti = [](RE::NiObject* a_o) { return a_o ? (a_o->GetRTTI() ? a_o->GetRTTI()->GetName() : "?") : "none"; };
+                auto* const shader = static_cast<RE::BSShaderProperty*>(geo->properties[1].get());
+                REX::INFO("lockpick: copy mesh '{}' ({}) at ({:.1f} {:.1f} {:.1f}), bound ({:.1f} {:.1f} {:.1f}) r {:.1f}, model bound r {:.1f}{}; {}; alpha {}, shader {}; "
+                          "flags {:#x}, renderer data {}; shader flags {:#x} alpha {:.2f} fade node {}{}",
+                    obj->name.c_str(), rtti(obj), obj->world.translate.x, obj->world.translate.y, obj->world.translate.z, obj->worldBound.center.x, obj->worldBound.center.y,
+                    obj->worldBound.center.z, obj->worldBound.fRadius, geo->modelBound.fRadius, obj->GetAppCulled() ? ", hidden" : "", skin,
+                    rtti(geo->properties[0].get()), rtti(geo->properties[1].get()), obj->flags.flags, geo->rendererData ? "yes" : "no",
+                    shader ? shader->flags.underlying() : 0ull, shader ? shader->alpha : -1.0f, shader && shader->fadeNode ? shader->fadeNode->name.c_str() : "none",
+                    shader && shader->fadeNode ? std::format(" (its fade {:.2f})", shader->fadeNode->currentFade) : std::string());
+            }
+            if (auto* const node = obj->IsNode())
+                for (auto& child : node->children) LogCopy(a_root, child.get(), a_depth + 1);
+        }
+
         void DropWorld(const char* a_why)
         {
             for (auto* piece : { &g_worldLock, &g_worldPick }) {
                 if (piece->copy && g_worldParent) g_worldParent->DetachChild(piece->copy.get());
                 piece->copy.reset();
-                piece->from = nullptr;
+                // The game's own shown again, hidden while the copy stood in for it, in case its menu keeps it for the next lock.
+                if (piece->from && piece->from->GetAppCulled()) piece->from->SetAppCulled(false);
+                piece->from.reset();
+                piece->logged = false;
             }
             g_worldParent.reset();
             g_scenePlaced = false;
             if (g_worldShown.exchange(false)) REX::INFO("lockpick: the lock in the world taken away: {} ([Lockpick] bWorld)", a_why);
         }
 
-        // The menu's scene placed so the lock, where it is now, stands fWorldAhead ahead of the eyes and fWorldDown below them, along
-        // where they face (level), its +y away from them and +z up, as the menu's camera has it (fLockPositionY is its depth).
+        // The lock's face, 6 units nearer than its root in the menu's scene once the intro's played (lkx5, 3 s in: 'lock:0' at y 64.1,
+        // the root at 70, the pick's node at 64.3; lkw10's 87.2 was the menu's first frame, the lock still flying in).
+        constexpr float kFaceBeyondRoot = -5.9f;
+
+        // The menu's scene placed as FO4VR places its lock model (its fLockpickModelX/Y/Z:VRUI 0, 55, -2, under the headset, at
+        // fLockModelScale/fLockpickingScale 0.7, with the lock at its fLockPositionY:Interface -10 in it): the scene's origin
+        // fWorldAhead ahead of the eyes and fWorldDown below them along where they face (level), its +y away from them and +z up, at
+        // fWorldScale, the lock's root moved to fWorldLockDepth along +y in it. The flat game puts the lock at fLockPositionYWide
+        // (70) on a wide screen, and the pick and the screwdriver with it (the same root place).
         void PlaceScene(const RE::NiAVObject* a_lock)
         {
             const auto& s = GetSettings();
@@ -96,46 +161,106 @@ namespace ngvr::lockpick
             const float h = ngvr::PlayHeading();
             const math::Vec3 forward{ std::sin(h), std::cos(h), 0 }, right{ std::cos(h), -std::sin(h), 0 }, up{ 0, 0, 1 };
             const math::Vec3 eyes{ root->world.translate.x, root->world.translate.y, root->world.translate.z };
-            const math::Vec3 at = math::Add(eyes, math::Add(math::Scale(forward, s.lockpickWorldAhead), math::Scale(up, -s.lockpickWorldDown)));
-            g_scene.r = math::Mul(math::FromColumns(right, forward, up), hands::FromEulerDegrees(s.lockpickWorldTurn[0], s.lockpickWorldTurn[1], s.lockpickWorldTurn[2]));
-            g_scene.s = s.lockpickWorldScale;
+            const float scale = s.lockpickWorldScale;
             const math::Vec3 lock{ a_lock->local.translate.x, a_lock->local.translate.y, a_lock->local.translate.z };
-            g_scene.t = math::Sub(at, math::Mul(g_scene.r, math::Scale(lock, g_scene.s)));
+            // How far past the scene's origin the lock's face stands, along where you face.
+            const float faceBeyond = scale * (s.lockpickWorldLockDepth + kFaceBeyondRoot);
+            // [Lockpick] fWorldClearance: nearer when what's being picked is closer than the lock's face (lkw7, lkw8: the face 72 units
+            // ahead, behind a barricade nearer than that). Rays from the eyes past the face, at its middle and four points round it,
+            // the nearest hit taken.
+            float ahead = s.lockpickWorldAhead;
+            float met = -1;
+            if (s.lockpickWorldClearance >= 0) {
+                const math::Vec3 level = math::Add(eyes, math::Scale(up, -s.lockpickWorldDown + scale * lock.z));
+                const float reach = ahead + faceBeyond + s.lockpickWorldClearance + 5;
+                const float side = 8 * scale / 0.7f;   // round the lock's face
+                const math::Vec3 offsets[5]{ {}, math::Scale(right, side), math::Scale(right, -side), math::Scale(up, side), math::Scale(up, -side) };
+                for (const auto& o : offsets) {
+                    const auto hit = rays::Cast(eyes, math::Add(math::Add(level, o), math::Scale(forward, reach)), rays::kSight);
+                    if (!hit.hit) continue;
+                    const float d = math::Dot(math::Sub(hit.point, eyes), forward);
+                    if (d > 0 && (met < 0 || d < met)) met = d;
+                }
+                if (met >= 0 && met - s.lockpickWorldClearance < ahead + faceBeyond)
+                    ahead = std::max(s.lockpickWorldNearest, met - s.lockpickWorldClearance) - faceBeyond;
+            }
+            const math::Vec3 origin = math::Add(eyes, math::Add(math::Scale(forward, ahead), math::Scale(up, -s.lockpickWorldDown)));
+            g_scene.r = math::Mul(math::FromColumns(right, forward, up), hands::FromEulerDegrees(s.lockpickWorldTurn[0], s.lockpickWorldTurn[1], s.lockpickWorldTurn[2]));
+            g_scene.s = scale;
+            // world(p) = origin + r * scale * (p + shift): the lock's root, and the pick's with it, at fWorldLockDepth along +y.
+            const math::Vec3 shift{ 0, s.lockpickWorldLockDepth - lock.y, 0 };
+            g_scene.t = math::Add(origin, math::Mul(g_scene.r, math::Scale(shift, scale)));
             g_scenePlaced = true;
-            REX::INFO("lockpick: the lock in the world at ({:.1f} {:.1f} {:.1f}), {:.0f} units ahead of the eyes at ({:.1f} {:.1f} {:.1f}) heading {:.1f}, "
-                      "{:.0f} down, scale {:.2f}; in the menu's scene it's at ({:.1f} {:.1f} {:.1f}) ([Lockpick] bWorld)",
-                at.x, at.y, at.z, s.lockpickWorldAhead, eyes.x, eyes.y, eyes.z, math::Deg(h), s.lockpickWorldDown, g_scene.s, lock.x, lock.y, lock.z);
+            const math::Vec3 face = math::Add(origin, math::Mul(g_scene.r, math::Scale(math::Vec3{ lock.x, s.lockpickWorldLockDepth + kFaceBeyondRoot, lock.z }, scale)));
+            REX::INFO("lockpick: the lock's face in the world at ({:.1f} {:.1f} {:.1f}), {:.0f} units ahead of the eyes at ({:.1f} {:.1f} {:.1f}) heading {:.1f}{}; "
+                      "the scene {:.0f} ahead, {:.1f} down, scale {:.2f}, the lock's root at depth {:.0f} in it (the game's {:.0f}) ([Lockpick] bWorld)",
+                face.x, face.y, face.z, ahead + faceBeyond, eyes.x, eyes.y, eyes.z, math::Deg(h),
+                met >= 0 ? std::format(" (something {:.0f} units ahead: fWorldClearance)", met) : std::string(), ahead, s.lockpickWorldDown, scale,
+                s.lockpickWorldLockDepth, lock.y);
         }
 
         void ShowPiece(WorldPiece& a_piece, RE::NiAVObject* a_from, const char* a_what)
         {
             if (!a_from) return;
-            if (a_piece.from != a_from || !a_piece.copy) {
+            if (a_piece.from.get() != a_from || !a_piece.copy) {
                 if (a_piece.copy && g_worldParent) g_worldParent->DetachChild(a_piece.copy.get());
                 auto* const copy = static_cast<RE::NiAVObject*>(a_from->Clone());
                 a_piece.copy = RE::NiPointer<RE::NiAVObject>(copy);
-                a_piece.from = a_from;
+                if (a_piece.from && a_piece.from->GetAppCulled()) a_piece.from->SetAppCulled(false);
+                a_piece.from = RE::NiPointer<RE::NiAVObject>(a_from);
+                a_piece.madeAt = NowMs();
                 if (!copy) { REX::WARN("lockpick: the {} wouldn't copy ([Lockpick] bWorld)", a_what); return; }
-                g_worldParent->AttachChild(copy, true);
+                g_worldParent->AttachChild(copy, false);
                 REX::INFO("lockpick: the {} '{}' copied into the world: in the menu's scene at ({:.1f} {:.1f} {:.1f}) scale {:.2f}, its bound {:.1f} units across ([Lockpick] bWorld)",
                     a_what, a_from->name.c_str(), a_from->local.translate.x, a_from->local.translate.y, a_from->local.translate.z, a_from->local.scale,
                     a_from->worldBound.fRadius * 2);
             }
-            Match(a_from, a_piece.copy.get());
+            // [Lockpick] bLog: the trees once the menu's intro has played (its first frame has the pick and the screwdriver where they fly
+            // in from: lkw10's tree log at the open had the pick 22 units ahead, the stills' disparity had it at the lock).
+            const bool fresh = a_piece.from.get() == a_from && !a_piece.logged && NowMs() - a_piece.madeAt > 3000;
+            if (fresh && GetSettings().lockpickLog) {
+                // What the world left on the copy's root since the last frame, before it's matched again.
+                auto root = [](const char* a_which, RE::NiAVObject* a_o) {
+                    auto* const fade = a_o->IsFadeNode();
+                    REX::INFO("lockpick: {} root '{}' flags {:#x}{}", a_which, a_o->name.c_str(), a_o->flags.flags,
+                        fade ? std::format(", fade {:.2f} decal {:.2f}, near {:.0f} far {:.0f} (squared), bound {:.1f}, since update {:.2f}, frame {}, max alpha {:.2f}",
+                                   fade->currentFade, fade->currentDecalFade, fade->nearDistSqr, fade->farDistSqr, fade->boundRadius, fade->timeSinceUpdate,
+                                   fade->frameCounter, fade->previousMaxA) : std::string());
+                };
+                root("the copy's", a_piece.copy.get());
+                root("the game's", a_from);
+            }
+            Match(a_from, a_piece.copy.get(), true);
+            if (a_piece.copy->GetAppCulled()) a_piece.copy->SetAppCulled(false);
+            // The menu draws its own lock into the UI's layer, which goes over the world with the HUD while the panel's away: the same
+            // picture in both eyes, at no depth (lkw6: the lock's pixels the same in each eye with [Stereo] bBorrowRightEye off, the sky
+            // 92 px apart). Hidden in the menu's scene, so only the world's copy shows.
+            if (!a_from->GetAppCulled()) a_from->SetAppCulled(true);
             // Its place in the world: the menu's scene placed, then where the game has it in that scene.
             const hands::Xform parentWorld = hands::ToXform(g_worldParent->world);
             const hands::Xform world = hands::Compose(g_scene, hands::ToXform(a_from->local));
             hands::FromXform(hands::Compose(hands::Inverse(parentWorld), world), a_piece.copy->local);
             RE::NiUpdateData data;
             a_piece.copy->UpdateDownwardPass(data, 0);
+            if (fresh && GetSettings().lockpickLog) {
+                a_piece.logged = true;
+                LogCopy(a_piece.copy.get(), a_piece.copy.get());
+                REX::INFO("lockpick: the game's {} in the menu's scene:", a_what);
+                LogCopy(a_from, a_from);
+                for (auto* o = static_cast<RE::NiAVObject*>(a_from); o; o = o->parent) {
+                    const auto& r = o->local.rotate.entry;
+                    REX::INFO("lockpick:   up the tree '{}' ({}): local ({:.1f} {:.1f} {:.1f}) scale {:.2f} rows ({:.2f} {:.2f} {:.2f})({:.2f} {:.2f} {:.2f})({:.2f} {:.2f} {:.2f}); world ({:.1f} {:.1f} {:.1f})",
+                        o->name.c_str(), o->GetRTTI() ? o->GetRTTI()->GetName() : "?", o->local.translate.x, o->local.translate.y, o->local.translate.z, o->local.scale,
+                        r[0][0], r[0][1], r[0][2], r[1][0], r[1][1], r[1][2], r[2][0], r[2][1], r[2][2], o->world.translate.x, o->world.translate.y, o->world.translate.z);
+                    if (auto* const node = o->IsNode(); node && o != a_from)
+                        for (auto& c : node->children)
+                            if (c && c.get() != a_from) REX::INFO("lockpick:     beside: '{}' ({}) world ({:.1f} {:.1f} {:.1f})", c->name.c_str(), c->GetRTTI() ? c->GetRTTI()->GetName() : "?",
+                                c->world.translate.x, c->world.translate.y, c->world.translate.z);
+                }
+            }
         }
         REL::THook<void(std::uint32_t, float)>* g_lockRumbleHook = nullptr;
         REL::THook<void(std::uint32_t, float)>* g_strainRumbleHook = nullptr;
-
-        std::int64_t NowMs()
-        {
-            return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-        }
 
         float& Field(RE::IMenu* a_menu, std::ptrdiff_t a_at) { return *reinterpret_cast<float*>(reinterpret_cast<std::byte*>(a_menu) + a_at); }
 
@@ -292,10 +417,19 @@ namespace ngvr::lockpick
         auto* const pick = MenuModel(a_menu, kPickModel);
         if (!lock) return;   // its 3D not set up yet
         if (!g_worldParent) {
-            auto* const state = RE::BSShaderManager::State::GetSingleton();
-            auto* const scene = state ? reinterpret_cast<RE::NiNode*>(state->GetShadowSceneNode(0)) : nullptr;
-            if (!scene) { REX::WARN("lockpick: no shadow scene node to put the lock in ([Lockpick] bWorld)"); return; }
-            g_worldParent = RE::NiPointer<RE::NiNode>(scene);
+            // Hung where the player's body hangs, a world node the cull visits each frame. Not the shadow scene node: its cull visits one
+            // more child past its own (slot 7; lkx6 the lock in its empty slot 4 never drew, lkx7 and lkx8 the pick in slot 8 never drew).
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            auto* const body = player ? player->Get3D(false) : nullptr;
+            auto* const parent = body ? body->parent : nullptr;
+            if (!parent) { REX::WARN("lockpick: no node for the lock in the world: the player's body isn't in it ([Lockpick] bWorld)"); return; }
+            g_worldParent = RE::NiPointer<RE::NiNode>(parent);
+            if (GetSettings().lockpickLog) {
+                std::string chain;
+                for (auto* o = static_cast<RE::NiAVObject*>(parent); o; o = o->parent)
+                    chain += std::format(" '{}' ({})", o->name.c_str(), o->GetRTTI() ? o->GetRTTI()->GetName() : "?");
+                REX::INFO("lockpick: the lock and the pick hung under{} ([Lockpick] bWorld)", chain);
+            }
         }
         if (!g_scenePlaced) {
             // The flat game stops drawing the world behind this menu (its freeze-frame flags: lkw1's world renders stayed at 2210 the

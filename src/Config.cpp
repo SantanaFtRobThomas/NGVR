@@ -1380,6 +1380,9 @@ namespace ngvr
             s.lockpickWorldAhead = std::clamp(r.getFloat("Lockpick", "fWorldAhead", s.lockpickWorldAhead), 0.0f, 500.0f);
             s.lockpickWorldDown = std::clamp(r.getFloat("Lockpick", "fWorldDown", s.lockpickWorldDown), -200.0f, 200.0f);
             s.lockpickWorldScale = std::clamp(r.getFloat("Lockpick", "fWorldScale", s.lockpickWorldScale), 0.01f, 20.0f);
+            s.lockpickWorldLockDepth = std::clamp(r.getFloat("Lockpick", "fWorldLockDepth", s.lockpickWorldLockDepth), -200.0f, 200.0f);
+            s.lockpickWorldClearance = std::clamp(r.getFloat("Lockpick", "fWorldClearance", s.lockpickWorldClearance), -1.0f, 200.0f);
+            s.lockpickWorldNearest = std::clamp(r.getFloat("Lockpick", "fWorldNearest", s.lockpickWorldNearest), 0.0f, 500.0f);
             {
                 const std::string turn = r.getString("Lockpick", "sWorldTurn", "0,0,0");
                 std::string_view rest = turn;
