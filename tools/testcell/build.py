@@ -24,7 +24,9 @@ The cell:
                     y -1400  a wall with a wall terminal, a desk with a desk terminal, a table of loose things, more loose things on the
                              floor, the talker, three T-posed dummies at arm's length for melee, and a dead raider.
                     y -1650  the traps: a tripwire (x 600) and a pressure plate (x 1100), each setting off a string of can chimes
-                             hung behind it, the game's alarm (a noise, no harm).
+                             hung behind it, the game's alarm (a noise, no harm). East of them, from x 1500, the locked row: a wall
+                             terminal and three desk terminals, then a safe, a footlocker, a locker, an ammo box and a toolbox, all
+                             locked at novice. Picking needs bobby pins: `bat ngvr-range` gives the player 50.
   The workshop    The cell is a workshop as Home Plate is: an interior workshop bench (WorkshopWorkbenchInterior) owned by the player, the
                   cell's location listing it as its workshop. Building works anywhere in the cell.
   Terminals       Two of NGVR's own, the wall one and the desk one, each with a short entry, a long one that has to scroll, and a submenu.
@@ -486,6 +488,34 @@ def build(m, hostile=True):
     # where they're put, with no navmesh under them. Its form id comes after every other.
     arena = b.new()
     b.temporary.append(esp.Rec('NAVM', arena, [('NVNM', navmesh(cell, 3200.0, 6900.0, -1760.0, -800.0, 10, 3)), ('MNAM', b'')]))
+    # Row L: novice locks, for [Terminal] bSkipHacking and [Lockpick] bSkip and bVR (the user, 2026-11-20: "put some locked computers
+    # and cases with novice level in the testcell"). XLOC level 0 is novice, as the yard's safe has it. The terminals are NGVR's own,
+    # whose first page says it was unlocked; several of each, as a lock stays open in a save once picked. Their ids come after every
+    # other.
+    locked_wall, locked_desk = b.new(), b.new()
+    terms.append(terminal(m, locked_wall, 'NGVRTestTerminalLockedWall', 'DefaultTerminalWall', 'The locked wall terminal',
+                          [('Unlocked', 'This terminal was locked at novice.')]))
+    terms.append(terminal(m, locked_desk, 'NGVRTestTerminalLockedDesk', 'DefaultTerminalDesk', 'A locked desk terminal',
+                          [('Unlocked', 'This terminal was locked at novice.')]))
+    novice = [('XLOC', bytes(16))]
+    lx = 1500.0
+    lo, hi = m.bounds('BldConcSmWall01')
+    b.place('BldConcSmWall01', (lx, -1650.0 + lo[0], 0.0), (0.0, 0.0, math.pi / 2))
+    locked = [b.place(locked_wall, (lx, -1650.0, 0.0), (0.0, 0.0, SOUTH), extra=novice, edid='NGVRTestLockedTerminalWallRef')]
+    for i in range(3):
+        lx += 350.0
+        b.place('OfficeDesk01', (lx, -1650.0, 0.0), (0.0, 0.0, SOUTH))
+        locked.append(b.place(locked_desk, (lx, -1650.0, 0.0), (0.0, 0.0, SOUTH), extra=novice, edid=f'NGVRTestLockedTerminalDesk{i + 1}Ref'))
+    lx += 200.0
+    for e in ['Loot_Prewar_Safe', 'FootLocker01', 'Prewar_Locker_01', 'Loot_AmmoBox', 'Loot_Toolbox']:
+        lo, hi = m.bounds(e)
+        lx += -lo[0] + 40.0
+        locked.append(b.place(e, (lx, -1650.0, 0.0), (0.0, 0.0, SOUTH), extra=novice,
+                              edid=f"NGVRTestLocked{e.replace('Loot_', '').replace('_', '')}Ref"))
+        lx += hi[0]
+    if lx > 3150.0:
+        raise SystemExit(f"the locked row reaches x {lx:.0f}, into the arena's navmesh at 3200")
+    print(f"the locked row (novice), references for prid: {' '.join(f'{r & 0xFFF:03X}' for r in locked)}; it ends at x {lx:.0f}")
     print(f"{copied} references copied from DebugRange, {len(b.persistent) + len(b.temporary)} in the cell, forms 0x800 to {b.next - 1:#x}")
     print(f"for ngvr.prid, the low 12 bits of the runtime ids (FE, the light slot, then these): talker {talker_base & 0xFFF:03X}, "
           f"wall terminal {wall_term & 0xFFF:03X}, desk terminal {desk_term & 0xFFF:03X}; references (plain prid): talker {talker & 0xFFF:03X}, "
