@@ -32,6 +32,7 @@
 #include "Menu.h"
 #include "Input.h"
 #include "CallSite.h"
+#include "OrderedListLogic.h"
 #include "TreeGuard.h"
 #include "Config.h"
 #include "Vats.h"
@@ -4623,6 +4624,93 @@ namespace ngvr
             REX::INFO("ao depth: on; the AO's Render reads NGVR's depth through the Dispatch hook ([Stereo] bAoDepthView)");
         }
 
+        // [Game] bFixDrawListHang: each call of the game's back-to-front draw of a scene's sorted passes (FUN_1421d7120, nine callers)
+        // checks the accumulator's ordered list first (OrderedListLogic.h), so a head left on it with a count of 0, or a node linked
+        // twice, can't hold the draw in its loop for ever. Logged each time it writes the list: what was wrong, the head's shape and its
+        // parent, the eye, and the view the draw sorts along.
+        void GuardOrderedList(void* a_accumulator, std::uint32_t a_site)
+        {
+            if (!a_accumulator) return;
+            auto* acc = static_cast<std::byte*>(a_accumulator);
+            const auto r = orderedlist::Check(orderedlist::Read(acc + 0x4d8));
+            if (!r.fixed) return;
+            static std::atomic<int> s_times{ 0 };
+            const int n = ++s_times;
+            if (n > 20 && n % 100 != 0) return;
+            std::string shape = "?", parent = "?";
+            if (auto* obj = reinterpret_cast<RE::NiAVObject*>(orderedlist::Read(r.head + orderedlist::kNodeShape))) {
+                shape = obj->name.c_str() ? obj->name.c_str() : "";
+                if (obj->parent) parent = obj->parent->name.c_str() ? obj->parent->name.c_str() : "";
+            }
+            // NiAccumulator::camera (+0x10): which render this is. Its world place, and its x axis (the way an NiCamera looks).
+            std::string camera = "none";
+            if (const auto* cam = *reinterpret_cast<RE::NiCamera* const*>(acc + 0x10)) {
+                const auto& w = cam->world;
+                camera = std::format("'{}' at ({:.0f} {:.0f} {:.0f}) looking ({:.2f} {:.2f} {:.2f})", cam->name.c_str() ? cam->name.c_str() : "",
+                    w.translate.x, w.translate.y, w.translate.z, w.rotate.entry[0].x, w.rotate.entry[1].x, w.rotate.entry[2].x);
+            }
+            REX::WARN("stereo: the game's ordered draw list (the draw called at {:#x}) had {}: {} node(s) from its head, its count {}; the "
+                      "count and tail set from them, so the draw doesn't freeze. Its head '{}' under '{}'; eye {}{}; camera {}; time {} ([Game] "
+                      "bFixDrawListHang)",
+                0x140000000ull + a_site, r.cycle ? "a node linked twice (a cycle, cut)" : "its head set with a count of 0", r.walked, r.countWas,
+                shape, parent, g_eyeIndex, g_stereoFrame ? "" : " (not a stereo frame)", camera, n);
+        }
+        // [Debug] bPlantDrawListFault: once, in a stereo frame with the player in a cell, a list with passes on it gets the count 0 the
+        // freezes had, just before the forward stage's sorted draw (and the guard, which runs after this).
+        void PlantOrderedListFault(void* a_accumulator)
+        {
+            static std::atomic<bool> s_planted{ false };
+            if (!GetSettings().plantDrawListFault || s_planted || !a_accumulator || !g_stereoFrame) return;
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            if (!player || !player->parentCell) return;
+            auto* list = orderedlist::Read(static_cast<std::byte*>(a_accumulator) + 0x4d8);
+            if (!list || !orderedlist::Read(list + orderedlist::kHead)) return;
+            std::uint32_t count = 0;
+            std::memcpy(&count, list + orderedlist::kCount, sizeof(count));
+            if (count == 0 || s_planted.exchange(true)) return;
+            const std::uint32_t zero = 0;
+            std::memcpy(list + orderedlist::kCount, &zero, sizeof(zero));
+            REX::WARN("stereo: planted: the forward stage's ordered draw list's count {} set to 0, its head left on it, eye {} ([Debug] "
+                      "bPlantDrawListFault); with [Game] bFixDrawListHang {} the draw {}", count, g_eyeIndex, GetSettings().fixDrawListHang ? 1 : 0,
+                GetSettings().fixDrawListHang ? "is set right next" : "freezes now");
+        }
+        template <std::uint32_t Site>
+        struct OrderedListHook
+        {
+            using Fn = void(void*, std::uint64_t, std::uint64_t, std::uint64_t);
+            static inline REL::THook<Fn>* hook = nullptr;
+            static void Call(void* a_accumulator, std::uint64_t a_2, std::uint64_t a_3, std::uint64_t a_4)
+            {
+                if constexpr (Site == 0x21f963d) PlantOrderedListFault(a_accumulator);
+                if (GetSettings().fixDrawListHang) GuardOrderedList(a_accumulator, Site);
+                (*hook)(a_accumulator, a_2, a_3, a_4);
+            }
+            static bool Install()
+            {
+                if (!callsite::Is(REL::Offset{ Site }.address(), REL::Offset{ 0x21d7120 }.address())) return false;
+                static REL::THook<Fn> h{ "ordered draw list guard", REL::Offset{ Site }, 0, &Call };
+                hook = &h;
+                h.Init();
+                return h.Enable();
+            }
+        };
+        void InstallOrderedListGuard()
+        {
+            if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) { REX::WARN("stereo: bFixDrawListHang is only for 1.11.240"); return; }
+            int ok = 0;
+            ok += OrderedListHook<0x21c5635>::Install();
+            ok += OrderedListHook<0x21d5a70>::Install();
+            ok += OrderedListHook<0x21d5ddb>::Install();
+            ok += OrderedListHook<0x21f8f32>::Install();
+            ok += OrderedListHook<0x21f8f9c>::Install();
+            ok += OrderedListHook<0x21f908e>::Install();
+            ok += OrderedListHook<0x21f94e1>::Install();
+            ok += OrderedListHook<0x21f954b>::Install();
+            ok += OrderedListHook<0x21f963d>::Install();
+            REX::INFO("stereo: the ordered draw list hooks on {} of the 9 calls of the sorted draw ([Game] bFixDrawListHang {}, [Debug] bPlantDrawListFault {})",
+                ok, GetSettings().fixDrawListHang ? 1 : 0, GetSettings().plantDrawListFault ? 1 : 0);
+        }
+
         // [Stereo] bFoveatedShading: the lights, composite and forward stages' own hooks, unless bTraceStages has their sites.
         template <std::uint32_t Site>
         struct FoveateStageHook
@@ -4884,6 +4972,7 @@ namespace ngvr
         if (GetSettings().aoFirstPerson == 1) InstallAoFirstPerson();
         if (GetSettings().aoDepthView) InstallAoDepthView();
         if (GetSettings().foveatedShading) InstallFoveation();
+        if (GetSettings().fixDrawListHang || GetSettings().plantDrawListFault) InstallOrderedListGuard();
         if (g_borrowReady && GetSettings().borrowBeforeForward) InstallBorrowForward();   // after foveation, whose forward hook it shares
         if (GetSettings().tracePasses) InstallPassTrace();
         if (GetSettings().traceMenuDisplay) InstallMenuDisplayTrace();

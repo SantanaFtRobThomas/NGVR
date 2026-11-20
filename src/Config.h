@@ -926,6 +926,7 @@ namespace ngvr
         bool        quickExit = false;     // [Game] bQuickExit: at the quit, the process ends once the headset's session is closed, before the game's teardown
         bool        fixQuitMusicCrash = true;   // [Game] bFixQuitMusicCrash: the game's own exit no longer crashes in TESObjectCELL::GetMusicType outdoors
         bool        fixQuitVatsCrash = true;    // [Game] bFixQuitVatsCrash: the game's own exit no longer crashes in VATS::GetUpdateMult where NPCs sit
+        bool        fixDrawListHang = true;     // [Game] bFixDrawListHang: the ordered draw list checked before each sorted draw (OrderedListLogic.h)
         bool        fixQuitHang = true;         // [Game] bFixQuitHang: what NGVR holds of the game (Forever.h) isn't let go at the DLL's unload
         float       autoAimScreenPercent = 25.0f;   // [Game] fAutoAimScreenPercent: the auto-aim's window (the game's 7, FO4VR's 25); 0 = the game's own
         bool        positionalTracking = true;   // moving the head sideways moves the view
@@ -1122,6 +1123,7 @@ namespace ngvr
         bool        logCamera = false;     // log the camera node tree and matrices on a few frames
         bool        logConsole = false;    // log what the game's console prints, for tests that run console commands
         bool        logAim = false;        // [Debug] bLogAim: each shot of the player's, where it was aimed, and each hit, where it landed against that
+        bool        plantDrawListFault = false;   // [Debug] bPlantDrawListFault: once, the forward stage's ordered list given the freeze's count of 0
         bool        logTextInput = false;   // [Debug] bLogTextInput: each time the game asks for on-screen text input (BSPCVirtualKeyboardDevice)
         bool        logListener = false;   // [Debug] where the game puts the sound listener, against the player and the camera, about once a second
         bool        logExplosions = false; // [Debug] each explosion's place, its distance from the listener, its sounds and whether they play

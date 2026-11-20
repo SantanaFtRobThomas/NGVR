@@ -1166,6 +1166,7 @@ namespace ngvr
             s.fixQuitMusicCrash = r.getBool("Game", "bFixQuitMusicCrash", s.fixQuitMusicCrash);
             s.fixQuitVatsCrash = r.getBool("Game", "bFixQuitVatsCrash", s.fixQuitVatsCrash);
             s.fixQuitHang = r.getBool("Game", "bFixQuitHang", s.fixQuitHang);
+            s.fixDrawListHang = r.getBool("Game", "bFixDrawListHang", s.fixDrawListHang);
             s.autoAimScreenPercent = r.getFloat("Game", "fAutoAimScreenPercent", s.autoAimScreenPercent);
             s.positionalTracking = r.getBool("Camera", "bPositionalTracking", s.positionalTracking);
             s.headingFollowsHead = r.getBool("Camera", "bHeadingFollowsHead", s.headingFollowsHead);
@@ -1422,6 +1423,7 @@ namespace ngvr
             s.logAim = r.getBool("Debug", "bLogAim", s.logAim);
             s.logListener = r.getBool("Debug", "bLogListener", s.logListener);
             s.logTextInput = r.getBool("Debug", "bLogTextInput", s.logTextInput);
+            s.plantDrawListFault = r.getBool("Debug", "bPlantDrawListFault", s.plantDrawListFault);
             s.logExplosions = r.getBool("Debug", "bLogExplosions", s.logExplosions);
             s.soundTest = r.getInt("Debug", "iSoundTest", s.soundTest);
             s.logInputEvents = r.getBool("Debug", "bLogInputEvents", s.logInputEvents);
