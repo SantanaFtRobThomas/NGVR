@@ -556,6 +556,11 @@ namespace ngvr
         bool        holstersDrawOnEquip = true;   // [Holsters] bDrawOnEquip: a weapon taken from a slot comes out drawn
         bool        holstersSheathe = true;       // [Holsters] bSheatheAfterHolster: the fists the unequip leaves up are put away
         bool        holstersShow = true;          // [Holsters] bShow: a holstered weapon is drawn on the body, in its slot
+        int         holstersShowSlots = 0;        // [Holsters] iShowSlots: 0 none, 1 the slot the hand's in, 2 slots it's near, 3 every slot
+        float       holstersShowNearCm = 20.0f;   // [Holsters] fShowNearCm: with 2, this far from a slot's edge
+        float       holstersShowColor[4]{ 1.0f, 1.0f, 1.0f, 0.5f };      // [Holsters] fShowRed ... fShowAlpha: a slot's ring; its inside a quarter as strong
+        float       holstersShowActColor[4]{ 0.3f, 1.0f, 0.4f, 0.9f };   // [Holsters] fShowActRed ...: the slot a press would act on
+        bool        holstersShowDepthTest = false; // [Holsters] bShowDepthTest: the hand, the gun, the body or the world in front of a slot hides it
         std::array<std::string, 5> holstersSlots{ "RLeg_Thigh, 8, 4, -4, 0, -90, 0, 0", "LLeg_Thigh, -8, 4, -4, 0, 90, 0, 180", "Chest, -10, 14, -6, 0, 0, -60, 90", "", "" };   // [Holsters] sRightHip ... sLeftShoulder
         float       testThrow[4]{ 0, 0, 0, 0 };   // [Debug] sTestThrow: seconds after load, metres a second, degrees up, seconds cooked
         float       scopeReticleWidth = 0.006f;   // [Scope] fReticleWidth: the crosshair's thin line, a share of the picture's width

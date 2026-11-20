@@ -56,3 +56,4 @@ src/GrabLogic.h	higgs	src/hand.cpp	93bf67b	idea	[Grab] fPullRadiusUnits and fPul
 tools/dxvk/ngvr-vrs.patch	dxvk	src	a78a467c	code	[Stereo] bFoveatedShading: the shading-rate image through DXVK's d3d11 extension context (a patch against DXVK, zlib)
 src/HolstersLogic.h	virtualholsters	InvSorting.cpp	ff9d233	idea	slots as spheres on body bones, a press inside holsters the drawn weapon into an empty slot or draws a full one (WeapSort), the pulse coming in
 src/Holsters.cpp	virtualholsters	Holsters.cpp	ff9d233	idea	the gun hand against the slots each frame, the press begun inside, the equip manager's unequip and equip of the stack and its instance
+src/Sight.cpp	virtualholsters	Holsters.cpp	ff9d233	idea	[Holsters] iShowSlots: the slots shown (its DisplaySpheres, a sphere while the hand is in one; here a ring drawn by NGVR, not its mesh), and every slot or the near ones too

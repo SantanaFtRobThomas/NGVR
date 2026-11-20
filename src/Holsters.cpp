@@ -65,6 +65,10 @@ namespace ngvr::holsters
         std::array<Slot, kSlots>    g_postedSlots{};
         std::uint64_t               g_postSerial = 0;
 
+        std::mutex  g_shownMutex;   // [Holsters] iShowSlots
+        Shown       g_shown[kShown];
+        void        Unshow() { std::scoped_lock l(g_shownMutex); for (auto& s : g_shown) s = {}; }
+
         void Post(int a_slot, RE::NiPointer<RE::NiAVObject> a_model = {}, float a_scale = 1)
         {
             std::scoped_lock l(g_postMutex);
@@ -285,7 +289,7 @@ namespace ngvr::holsters
     void Update()
     {
         const auto& s = GetSettings();
-        auto clearOwn = [] { g_readySide = -1; g_ownsSide = -1; g_ownsBit = 0; };
+        auto clearOwn = [] { g_readySide = -1; g_ownsSide = -1; g_ownsBit = 0; Unshow(); };
         if (!s.holstersEnabled) { clearOwn(); return; }
         // A load or a new game: what the slots held was this game's.
         static bool s_wasLoading = false;
@@ -367,9 +371,36 @@ namespace ngvr::holsters
                 ++g_sheatheTries;
             }
         }
-        const bool blocked = Blocked() || grab::Holding(side) || !still;
+        const bool menu = Blocked();
+        const bool blocked = menu || grab::Holding(side) || !still;
         const int at = blocked ? -1 : SlotAt(distanceCm, slots, g_inside, s.holstersMarginCm);
         const Act act = at >= 0 ? Decide(drawn, g_held[at].form != 0) : Act::None;
+
+        // [Holsters] iShowSlots: which slots are drawn, and where.
+        {
+            static_assert(kShown == kSlots);
+            static int s_shownCount = -1;
+            int count = 0;
+            std::scoped_lock l(g_shownMutex);
+            for (int i = 0; i < kSlots; ++i) {
+                auto& out = g_shown[i];
+                out = {};
+                if (menu || !slots[i].on || !has[slots[i].bone]) continue;
+                const bool handNear = handOk && distanceCm[i] <= slots[i].radius + s.holstersShowNearCm;
+                out.on = s.holstersShowSlots == 3 || (s.holstersShowSlots == 2 && handNear) || (s.holstersShowSlots == 1 && at == i);
+                if (!out.on) continue;
+                ++count;
+                out.at[0] = centre[i].x - player->data.location.x;
+                out.at[1] = centre[i].y - player->data.location.y;
+                out.at[2] = centre[i].z - player->data.location.z;
+                out.radiusCm = slots[i].radius;
+                out.acts = at == i && act != Act::None;
+            }
+            if (s.holstersLog && count != s_shownCount) {
+                REX::INFO("holsters: {} slots shown ([Holsters] iShowSlots {})", count, s.holstersShowSlots);
+                s_shownCount = count;
+            }
+        }
 
         // A pulse coming into a slot that acts.
         if (at != g_at || act != g_act) {
@@ -485,6 +516,12 @@ namespace ngvr::holsters
         for (auto& on : g_onBody)
             for (auto& c : on.copies)
                 if (c && !c->GetAppCulled()) c->SetAppCulled(true);
+    }
+
+    void ShownSlots(Shown (&a_out)[kShown])
+    {
+        std::scoped_lock l(g_shownMutex);
+        for (int i = 0; i < kShown; ++i) a_out[i] = g_shown[i];
     }
 
     bool OwnsButton(int a_side, unsigned a_bit) { return g_ownsSide.load() == a_side && (g_ownsBit.load() & a_bit) != 0; }

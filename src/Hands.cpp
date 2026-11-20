@@ -35,6 +35,7 @@
 #include "AimLog.h"
 #include "AimLogic.h"
 #include "Grab.h"
+#include "Holsters.h"
 #include "Sight.h"
 #include "BoneTree.h"
 #include "Camera.h"
@@ -1512,6 +1513,7 @@ namespace ngvr::hands
                 const bool none[2]{ false, false };
                 const m::Vec3 nowhere[2]{};
                 sight::SetMarks(none, nowhere);
+                sight::SetSlotRings(nullptr, 0);
             }
         } unpublished;
         if (g_gameLoading) { g_exit = "not placed: loading"; return; }
@@ -2578,6 +2580,15 @@ namespace ngvr::hands
                 if (marked[i]) markAt[i] = track(m::Sub(at, world));
             }
             sight::SetMarks(marked, markAt);
+            {   // [Holsters] iShowSlots: the slots, from the player's feet the same way
+                holsters::Shown shown[holsters::kShown];
+                holsters::ShownSlots(shown);
+                sight::SlotRing rings[holsters::kShown];
+                int count = 0;
+                for (const auto& h : shown)
+                    if (h.on) rings[count++] = { track(m::Vec3{ h.at[0], h.at[1], h.at[2] }), h.radiusCm * 0.01f, h.acts };
+                sight::SetSlotRings(rings, count);
+            }
             if (s.logShots) {
                 static int s_marks = 0;
                 if (++s_marks % 300 == 0) REX::INFO("hands: grab markers {} ({:.2f} {:.2f} {:.2f}), {} ({:.2f} {:.2f} {:.2f}) m; head ({:.2f} {:.2f} {:.2f})", marked[0], markAt[0].x, markAt[0].y, markAt[0].z,

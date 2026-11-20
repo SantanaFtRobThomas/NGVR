@@ -17,6 +17,15 @@ namespace ngvr::sight
     // Render thread, from Hands: where each hand's grab marker goes, in tracking space, metres. a_any[i] false for none.
     void SetMarks(const bool a_any[2], const math::Vec3 a_at[2]);
 
+    // Render thread, from Hands: the holsters' slots to draw as rings ([Holsters] iShowSlots), in tracking space, metres. a_count 0 for none.
+    struct SlotRing
+    {
+        math::Vec3 at;
+        float      radius = 0;
+        bool       acts = false;   // a press there would act: drawn in [Holsters] fShowAct's colour
+    };
+    void SetSlotRings(const SlotRing* a_rings, int a_count);
+
     // The eye's own depth as the game left it after its world, and the world's projection's d = p22 + p32 / z: what hides the beam
     // behind the gun, the hands or a wall ([Sight] bDepthTest). No view: drawn over all.
     struct EyeDepth

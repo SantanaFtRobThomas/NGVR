@@ -1039,6 +1039,16 @@ namespace ngvr
             s.holstersDrawOnEquip = r.getBool("Holsters", "bDrawOnEquip", s.holstersDrawOnEquip);
             s.holstersSheathe = r.getBool("Holsters", "bSheatheAfterHolster", s.holstersSheathe);
             s.holstersShow = r.getBool("Holsters", "bShow", s.holstersShow);
+            s.holstersShowSlots = std::clamp(r.getInt("Holsters", "iShowSlots", s.holstersShowSlots), 0, 3);
+            s.holstersShowNearCm = std::clamp(r.getFloat("Holsters", "fShowNearCm", s.holstersShowNearCm), 0.0f, 200.0f);
+            s.holstersShowDepthTest = r.getBool("Holsters", "bShowDepthTest", s.holstersShowDepthTest);
+            {
+                static const char* const kRgba[]{ "Red", "Green", "Blue", "Alpha" };
+                for (int i = 0; i < 4; ++i) {
+                    s.holstersShowColor[i] = std::clamp(r.getFloat("Holsters", std::string("fShow").append(kRgba[i]), s.holstersShowColor[i]), 0.0f, 1.0f);
+                    s.holstersShowActColor[i] = std::clamp(r.getFloat("Holsters", std::string("fShowAct").append(kRgba[i]), s.holstersShowActColor[i]), 0.0f, 1.0f);
+                }
+            }
             {
                 constexpr const char* kSlotKeys[5]{ "sRightHip", "sLeftHip", "sChest", "sRightShoulder", "sLeftShoulder" };
                 for (int i = 0; i < 5; ++i) s.holstersSlots[i] = r.getString("Holsters", kSlotKeys[i], s.holstersSlots[i]);

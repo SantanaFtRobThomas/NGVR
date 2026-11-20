@@ -17,4 +17,15 @@ namespace ngvr::holsters
     void ShowOnBody(RE::NiAVObject* a_third, const body::Anchors& a_bones);
     // The same thread, the body not shown this frame (another camera, power armor without it): those copies are hidden.
     void HideOnBody();
+    // [Holsters] iShowSlots: the slots to draw now, as Update found them: each one's middle from the player's feet in the game's units,
+    // its radius in centimetres, and whether a press there would act. Any thread.
+    struct Shown
+    {
+        bool  on = false;
+        float at[3]{};
+        float radiusCm = 0;
+        bool  acts = false;
+    };
+    inline constexpr int kShown = 5;
+    void ShownSlots(Shown (&a_out)[kShown]);
 }

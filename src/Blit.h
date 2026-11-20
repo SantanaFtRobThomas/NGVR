@@ -55,6 +55,7 @@ namespace ngvr::blit
     struct GlowLook
     {
         bool  round = false;
+        bool  ring = false;        // with round: a ring coreShare wide at the rim in core, its inside in halo (each's strength its alpha), over
         float coreShare = 0.15f;   // the core's width (a spot's: its radius) as a share of the whole
         float farShare = 0.3f;
         float halo[4]{};

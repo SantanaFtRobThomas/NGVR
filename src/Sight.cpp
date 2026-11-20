@@ -21,6 +21,42 @@ namespace ngvr::sight
         math::Vec3 g_from, g_to;
         bool       g_marked[2]{ false, false };
         math::Vec3 g_markAt[2];
+        constexpr int kRings = 8;
+        SlotRing   g_rings[kRings];
+        int        g_ringCount = 0;
+
+        // [Holsters] iShowSlots: a slot as a ring the size of its sphere as the eye sees it, at the sphere's near side, so the body it's on
+        // doesn't hide it (bShowDepthTest) where the hand, the gun or a wall in front of it do.
+        void DrawRing(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, const SlotRing& a_ring, const math::Vec3& a_eyePos, const math::Vec3& a_headPos,
+            const math::Mat3& a_headRot, const EyeInfo& a_info, const EyeDepth& a_depth)
+        {
+            const auto& s = GetSettings();
+            const math::Vec3 toEye = math::Sub(a_eyePos, a_ring.at);
+            const float distance = math::Length(toEye);
+            if (a_ring.radius <= 0 || distance <= a_ring.radius * 1.05f) return;   // the eye inside it
+            const float across = 2.0f * std::asin(a_ring.radius / distance) * 180.0f / 3.14159265f;
+            const math::Vec3 front = math::Add(a_ring.at, math::Scale(toEye, a_ring.radius / distance));
+            const auto facing = hands::FacingEye(front, a_eyePos, across);
+            ui::PanelPose quad;
+            quad.centre = front;
+            quad.right = facing.right;
+            quad.up = facing.up;
+            quad.width = quad.height = facing.width;
+            math::Vec3 corners[4];
+            float clip[4][4];
+            ui::PanelCorners(quad, corners);
+            panel::EyeClip(corners, a_headPos, a_headRot, a_info, clip);
+            blit::GlowLook look;
+            look.round = true;
+            look.ring = true;
+            look.coreShare = 0.08f;
+            const float* c = a_ring.acts ? s.holstersShowActColor : s.holstersShowColor;
+            for (int i = 0; i < 3; ++i) look.core[i] = look.halo[i] = c[i];
+            look.core[3] = c[3];
+            look.halo[3] = c[3] * 0.25f;
+            if (s.holstersShowDepthTest) DepthInto(look, a_depth);
+            blit::DrawGlow(a_ctx, a_eye, clip, nullptr, look);
+        }
 
         // A dot square to the eye, a_degrees across as it sees it, over the picture.
         void DrawDot(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, const math::Vec3& a_at, const math::Vec3& a_eyePos, const math::Vec3& a_headPos, const math::Mat3& a_headRot,
@@ -109,6 +145,13 @@ namespace ngvr::sight
         }
     }
 
+    void SetSlotRings(const SlotRing* a_rings, int a_count)
+    {
+        std::scoped_lock l(g_mutex);
+        g_ringCount = std::clamp(a_count, 0, kRings);
+        for (int i = 0; i < g_ringCount; ++i) g_rings[i] = a_rings[i];
+    }
+
     void DepthInto(blit::GlowLook& a_look, const EyeDepth& a_depth)
     {
         if (!a_depth.srv) return;
@@ -127,8 +170,12 @@ namespace ngvr::sight
         if (!headset || !a_ctx || !a_eye || !a_frame.head.valid) return;
         bool any, hit, marked[2];
         math::Vec3 from, to, markAt[2];
+        SlotRing rings[kRings];
+        int ringCount;
         {
             std::scoped_lock l(g_mutex);
+            ringCount = g_ringCount;
+            for (int i = 0; i < ringCount; ++i) rings[i] = g_rings[i];
             any = g_any && s.sightEnabled;
             hit = g_hit;
             from = g_from;
@@ -138,11 +185,12 @@ namespace ngvr::sight
                 markAt[i] = g_markAt[i];
             }
         }
-        if (!any && !marked[0] && !marked[1]) return;
+        if (!any && !marked[0] && !marked[1] && ringCount == 0) return;
         const auto& e = headset->Eye(a_eyeIndex);
         const math::Vec3 headPos = PosOf(a_frame.head);
         const math::Mat3 headRot = MatOf(a_frame.head);
         const auto eyePos = EyeAt(a_frame.head, e);
+        for (int i = 0; i < ringCount; ++i) DrawRing(a_ctx, a_eye, rings[i], eyePos, headPos, headRot, e, a_depth);
         for (int i = 0; i < 2; ++i) if (marked[i]) DrawDot(a_ctx, a_eye, markAt[i], eyePos, headPos, headRot, e, s.grabMarkerDegrees, s.grabMarkerColor);
         if (!any) return;
         if (s.sightGlow) { DrawGlow(a_ctx, a_eye, s.sightBeam, hit, from, to, eyePos, headPos, headRot, e, a_depth); return; }
