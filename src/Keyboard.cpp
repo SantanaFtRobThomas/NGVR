@@ -4,6 +4,7 @@
 #include "MenuRef.h"
 
 #include <atomic>
+#include <chrono>
 #include <format>
 #include <mutex>
 #include <string>
@@ -44,6 +45,7 @@ namespace ngvr::keyboard
         std::atomic<bool> g_up{ false };
         Hold              g_hold;    // the frame thread's
         REL::THookVFT<void(void*, TextRequest*)>* g_hook = nullptr;
+        constexpr std::chrono::milliseconds kEscapeHold{ 1500 };
 
         // The open menu whose IMenu is a_user, held; none for none.
         menus::MenuRef OpenMenuOf(const void* a_user)
@@ -75,7 +77,9 @@ namespace ngvr::keyboard
                 // (ExamineMenu.swf's enteringText setter, SetName with the field's text; the SetName handler at 0x140a5ec34 renames
                 // with it). Nothing typed there, so the field gets the text first, through the movie's own onVirtualKeyboardResult,
                 // as FO4VR's bench does (Fallout4VR.exe 0x140b38683, then AbortTextEditing at 0x140b386da). kbd1: without this, Done
-                // left the old name.
+                // left the old name. A laser over another row as the keyboard goes doesn't take the name away: the bench's AdvanceMovie
+                // ends the edit before its movie handles the mouse queued meanwhile (exr9 still, exr10 moving: the edited rifle renamed,
+                // then the row under the laser selected).
                 const bool bench = reinterpret_cast<std::uintptr_t>(a_asked.done) == REL::Offset{ 0xa5fd00 }.address();
                 bool field = false;
                 if (bench && menu->menuObj.IsObject()) {
@@ -151,6 +155,11 @@ namespace ngvr::keyboard
 
     void Update(Frame& a_frame)
     {
+        // Both grips held this long while the keyboard is up take it down, as a close: the way out if the runtime never says it went.
+        static std::chrono::steady_clock::time_point s_gripsSince{};
+        const bool grips = (a_frame.hand[0].buttons & VrButton::kGrip) && (a_frame.hand[1].buttons & VrButton::kGrip);
+        if (!g_up || !grips) s_gripsSince = {};
+        else if (s_gripsSince == std::chrono::steady_clock::time_point{}) s_gripsSince = std::chrono::steady_clock::now();
         if (g_up) {
             auto* hs = GetHeadset();
             Asked asked;
@@ -162,6 +171,11 @@ namespace ngvr::keyboard
                 hs->HideKeyboard();
                 g_up = false;
                 REX::INFO("keyboard: {} closed while the keyboard was up: taken down, nothing given", asked.menu);
+            } else if (grips && std::chrono::steady_clock::now() - s_gripsSince > kEscapeHold) {
+                hs->HideKeyboard();
+                g_up = false;
+                REX::INFO("keyboard: both grips held {:.1f} s: taken down, as closed", std::chrono::duration<float>(kEscapeHold).count());
+                if (auto* task = F4SE::GetTaskInterface()) task->AddUITask([asked] { Give(asked, 2, {}); });
             } else if (std::string text; const int result = hs->KeyboardResult(text)) {
                 g_up = false;
                 if (auto* task = F4SE::GetTaskInterface()) task->AddUITask([asked, result, text] { Give(asked, result, text); });

@@ -467,9 +467,10 @@ namespace ngvr
                         if (overlay) overlay->GetKeyboardText(buffer, sizeof buffer);
                         REX::INFO("openvr: SteamVR's keyboard: Done, '{}'", buffer);
                         k.Answer(1, buffer);
-                    } else if ((ev.eventType == vr::VREvent_KeyboardClosed_Global || ev.eventType == vr::VREvent_KeyboardClosed) &&
-                               ev.data.keyboard.overlayHandle == vr::k_ulOverlayHandleInvalid) {
-                        REX::INFO("openvr: SteamVR's keyboard closed without Done (event {})", ev.eventType);
+                    } else if (ev.eventType == vr::VREvent_KeyboardClosed_Global || ev.eventType == vr::VREvent_KeyboardClosed) {
+                        // Any close while ours is up: it's modal, and a close missed would keep the controllers from the game. The
+                        // handle is logged; a scene app's keyboard has none (k_ulOverlayHandleInvalid).
+                        REX::INFO("openvr: SteamVR's keyboard closed without Done (event {}, overlay {:#x})", ev.eventType, ev.data.keyboard.overlayHandle);
                         k.Answer(2);
                     }
                 }
@@ -583,7 +584,13 @@ namespace ngvr
                 }
                 return m_keyboard.Take(a_text);
             }
-            void HideKeyboard() override { m_keyboard.Hide(); }
+            void HideKeyboard() override
+            {
+                std::scoped_lock l(m_keyboard.lock);
+                if (m_keyboard.up) REX::INFO("fake headset: the keyboard taken down");
+                m_keyboard.up = m_keyboard.hidePending = false;
+                m_keyboard.result = 0;
+            }
             Frame WaitFrame() override
             {
                 Frame f;
