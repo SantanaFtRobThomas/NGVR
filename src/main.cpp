@@ -37,6 +37,7 @@
 #include "Scope.h"
 #include "Stealth.h"
 #include "Keyboard.h"
+#include "Prompts.h"
 
 F4SE_PLUGIN_VERSION = []() noexcept {
     F4SE::PluginVersionData v{};
@@ -396,6 +397,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     ngvr::keyboard::Install();   // [Input] bKeyboard, and [Debug] bLogTextInput's log
     ngvr::benchexit::Install();   // [UI] bBenchQuickExit
     ngvr::minigames::Install();   // [Lockpick] bSkip, [Terminal] bSkipHacking
+    ngvr::prompts::Install();     // [Prompts] bFixAfterAdvance
     if (s.scopeSightedForScripts) {
         const auto* papyrus = F4SE::GetPapyrusInterface();
         if (!papyrus || !papyrus->Register(ngvr::scope::RegisterPapyrus)) REX::ERROR("scope: no Papyrus interface; [Scope] bSightedForScripts does nothing");

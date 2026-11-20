@@ -25,6 +25,8 @@
 #include <cmath>
 #include <chrono>
 #include <map>
+#include <mutex>
+#include <utility>
 #include <set>
 #include <string>
 #include <vector>
@@ -202,6 +204,12 @@ namespace ngvr::prompts
         // written again.
         bool                             g_images = false;
         std::atomic<bool>                g_asked{ false };
+        // [Prompts] bFixAfterAdvance: Tick (a UI task) and the menus' advance hooks both use g_menus. The UI's frame job runs on a
+        // different job thread from frame to frame (532, then 548, gfl9), the tasks inside it, so they take turns; the lock makes sure.
+        std::mutex                       g_tickMutex;
+        bool                             g_afterAdvance = false;
+        std::uint32_t                    g_afterFixes = 0, g_startFixes = 0;   // bLog: icons written after a menu's advance, at the frame's start
+        std::uint32_t                    g_writes = 0;   // anything written into a movie (an icon, a label, a hint hidden or shown): a capture again
 
         // [Prompts] bNvvrGlyphs: a glyph's image as html, sized to the field whose html this is; empty for none or when they're off.
         std::string ImageFor(glyphs::Glyph a_g, std::string_view a_html, const Settings& a_s)
@@ -320,7 +328,10 @@ namespace ngvr::prompts
                 if (ours) mine->second.route = g_routeSerial;   // left as it is while hidden, till the route changes again
                 if (!primary) return;
                 GV visible;
-                if (a_hint.GetMember("visible", &visible) && visible.IsBoolean() && visible.GetBoolean()) a_hint.SetMember("visible", GV(false));
+                if (a_hint.GetMember("visible", &visible) && visible.IsBoolean() && visible.GetBoolean()) {
+                    a_hint.SetMember("visible", GV(false));
+                    ++g_writes;
+                }
                 if (a_menu.hidden.insert(a_key).second)
                     REX::INFO("prompts: {}.{} \"{}\" hidden: no control presses it here ([Prompts] bTrueHints)", a_menuName, a_key, shown.text);
                 return;
@@ -328,6 +339,7 @@ namespace ngvr::prompts
             if (primary && a_menu.hidden.erase(a_key)) {
                 GV wanted;   // BSButtonHint's own: whether the game shows it
                 a_hint.SetMember("visible", GV(!(a_hint.GetMember("ButtonVisible", &wanted) && wanted.IsBoolean()) || wanted.GetBoolean()));
+                ++g_writes;
                 REX::INFO("prompts: {}.{} shown again: \"{}\" ([Prompts] bTrueHints)", a_menuName, a_key, shown.text);
             }
             // [Prompts] bNvvrGlyphs: a glyph the game draws that's already the right button is drawn as NVVR's as well.
@@ -357,10 +369,13 @@ namespace ngvr::prompts
                 if (Num(x) >= was[0] + was[2] - 4 && std::abs(shift) > 0.5) label.SetMember("x", GV(Num(x) + shift));
                 else shift = 0;
             }
+            ++(g_afterAdvance ? g_afterFixes : g_startFixes);
+            ++g_writes;
             if (a_s.logPrompts)
-                REX::INFO("prompts: {} \"{}\" to {}, its label moved {:.1f}", a_key, shown.text,
+                REX::INFO("prompts: {} \"{}\" to {}, its label moved {:.1f}{}", a_key, shown.text,
                     mark.None() ? std::string("the game's own again") : image != glyphs::Glyph::None ? std::format("image {}", glyphs::Name(image))
-                                                      : mark.glyph ? std::format("glyph {}", mark.glyph) : std::format("'{}'", KeyText(mark)), shift);
+                                                      : mark.glyph ? std::format("glyph {}", mark.glyph) : std::format("'{}'", KeyText(mark)), shift,
+                    g_afterAdvance ? " (as the menus advanced: [Prompts] bFixAfterAdvance)" : "");
         }
 
         // [Input] bPowerArmorExitOffHand: in power armor the off hand's lower button is the game's Activate, whose hold gets you out, so
@@ -386,6 +401,7 @@ namespace ngvr::prompts
                     }
                     if (changed) {
                         a_obj.SetMember("htmlText", GV(after.c_str()));
+                        ++g_writes;
                         GV back;
                         mine = a_obj.GetMember("htmlText", &back) && back.IsString() ? std::string(back.GetString()) : after;
                     } else {
@@ -449,6 +465,7 @@ namespace ngvr::prompts
                 g_crit.shown = false;
                 if (now == g_crit.mine) field.SetMember("htmlText", GV(g_crit.game.c_str()));
                 if (!g_crit.autoSize.empty()) field.SetMember("autoSize", GV(g_crit.autoSize.c_str()));
+                ++g_writes;
                 if (g_crit.logs < 40 && ++g_crit.logs) REX::INFO("prompts: the crit meter's label as the game wrote it again ([VATS] bCritPrompt)");
                 return;
             }
@@ -463,6 +480,7 @@ namespace ngvr::prompts
             const std::string want = WithMarksBefore(g_crit.game, marks, kFont, g_images ? std::function<std::string(const Mark&)>(image) : nullptr);
             field.SetMember("autoSize", GV("right"));
             field.SetMember("htmlText", GV(want.c_str()));
+            ++g_writes;
             GV back;
             g_crit.mine = field.GetMember("htmlText", &back) && back.IsString() ? std::string(back.GetString()) : want;
             g_crit.marks = key;
@@ -478,6 +496,7 @@ namespace ngvr::prompts
             GV visible;
             if (a_hint.GetMember("visible", &visible) && visible.IsBoolean() && visible.GetBoolean()) {
                 a_hint.SetMember("visible", GV(false));
+                ++g_writes;
                 static std::set<std::string> s_said;
                 if (s_said.emplace(a_path).second) REX::INFO("prompts: {} hidden (sHiddenHints)", a_path);
             }
@@ -557,6 +576,7 @@ namespace ngvr::prompts
             const auto& s = GetSettings();
             auto* ui = RE::UI::GetSingleton();
             if (!ui) return;
+            std::scoped_lock tickLock(g_tickMutex);
             const auto start = Clock::now();
             if (s.promptsTrueHints) {
                 const auto route = input::Route(false), keys = input::Route(true);
@@ -632,6 +652,124 @@ namespace ngvr::prompts
         auto* task = F4SE::GetTaskInterface();
         if (!task) { g_asked = false; return; }
         task->AddUITask([] { Tick(); g_asked = false; });
+    }
+
+    namespace
+    {
+        std::uint32_t g_recaptures = 0;
+        double        g_slowestAfter = 0;   // bLog: the after pass's longest, ms, over the ten seconds
+
+        void AfterAdvanceLog(const Settings& s)
+        {
+            // bLog, every ten seconds: icons written as each frame started were each a frame drawn with the game's glyph (none with
+            // bFixAfterAdvance, gfl17); those written after a menu's advance were caught before the picture.
+            if (!s.logPrompts) return;
+            static auto s_since = std::chrono::steady_clock::now();
+            if (const auto now = std::chrono::steady_clock::now(); now - s_since >= std::chrono::seconds(10)) {
+                s_since = now;
+                if (g_afterFixes || g_startFixes || g_recaptures)
+                    REX::INFO("prompts: in 10 s, {} icons written after their menu's advance and {} captures again, the longest pass {:.2f} ms; {} icons at the frames' start ([Prompts] bFixAfterAdvance)",
+                        g_afterFixes, g_recaptures, g_slowestAfter, g_startFixes);
+                g_afterFixes = g_startFixes = g_recaptures = 0;
+                g_slowestAfter = 0;
+            }
+        }
+
+        // [Prompts] bFixAfterAdvance: a hint the mouse goes onto or off redraws itself in its menu's advance (BSButtonHint's bMouseOver
+        // setter makes it dirty, and the stage's RENDER event redraws it: BSUIComponent.requestRedraw, onRenderEvent, read in
+        // ButtonBarMenu.swf), with the game's glyph and its label back where that glyph has it. So does a hint whose text the game
+        // changes. The advance then captures the movie for the picture, so that frame showed the game's glyph, a different size, and
+        // the label 4 px off, till the next frame's start wrote NGVR's again (the play test of 2026-11-20, item 18; gfl18, every frame
+        // of the game's picture). Here, as the menu has advanced, its hints are written again, and if anything was, the movie's
+        // captured again on this thread, the advance's: no frame shows the game's (gfl17). Writing them without that capture left the
+        // frames as they were (gfl19).
+        void AfterMenuAdvance(RE::IMenu* a_menu)
+        {
+            const auto& s = GetSettings();
+            auto* movie = a_menu ? a_menu->uiMovie.get() : nullptr;
+            if (!movie || !s.promptsEnabled) return;
+            const auto start = Clock::now();
+            std::scoped_lock tickLock(g_tickMutex);
+            const auto at = g_menus.find(a_menu->menuName.c_str());
+            if (at == g_menus.end()) return;
+            const bool hud = at->first == "HUDMenu";
+            if (at->second.places.empty() && !hud) return;
+            GV root;
+            if (!movie->GetVariable(&root, "root") || !root.IsObject()) return;
+            g_afterAdvance = true;
+            const auto writes = g_writes;
+            FixMenu(root, at->second, s, at->first);
+            if (hud) {
+                FixTutorial(root, s);
+                FixCritLabel(root, s);
+            }
+            g_afterAdvance = false;
+            if (g_writes != writes) {
+                movie->Capture(true);
+                ++g_recaptures;
+            }
+            if (s.logPrompts) {
+                g_slowestAfter = std::max(g_slowestAfter, std::chrono::duration<double, std::milli>(Clock::now() - start).count());
+                AfterAdvanceLog(s);
+            }
+        }
+
+        // One per menu class: each its own vtable's original (the template's N).
+        template <int N>
+        struct AdvanceHook
+        {
+            static inline REL::THookVFT<void(RE::IMenu*, float, std::uint64_t)>* hook = nullptr;
+            static inline const char* menu = nullptr;
+            static void Hooked(RE::IMenu* a_menu, float a_delta, std::uint64_t a_time)
+            {
+                (*hook)(a_menu, a_delta, a_time);
+                static std::atomic<bool> s_said{ false };
+                if (a_menu && !s_said.exchange(true))
+                    REX::INFO("prompts: {}'s advance hooked, first for '{}' ([Prompts] bFixAfterAdvance)", menu, a_menu->menuName.c_str());
+                AfterMenuAdvance(a_menu);
+            }
+            static bool Install(const char* a_menu, REL::ID a_vtable)
+            {
+                static const std::string name = std::string(a_menu) + "::AdvanceMovie";
+                static REL::THookVFT<void(RE::IMenu*, float, std::uint64_t)> h{ name.c_str(), a_vtable, 4, &Hooked };
+                hook = &h;
+                menu = a_menu;
+                return h.Init() && h.Enable();
+            }
+        };
+
+        // The menus hints have been found in (the play logs and the harness's, 2026-11-20). Not LockpickingMenu: Minigames.cpp hooks its
+        // advance, and its hint bar takes no laser.
+        struct AdvanceMenu
+        {
+            const char* name;
+            REL::ID     vtable;
+        };
+        const AdvanceMenu kAdvanceMenus[] = {
+            { "ButtonBarMenu", RE::VTABLE::ButtonBarMenu[0] }, { "PipboyMenu", RE::VTABLE::PipboyMenu[0] }, { "MainMenu", RE::VTABLE::MainMenu[0] },
+            { "PauseMenu", RE::VTABLE::PauseMenu[0] }, { "HUDMenu", RE::VTABLE::HUDMenu[0] }, { "VATSMenu", RE::VTABLE::VATSMenu[0] },
+            { "WorkshopMenu", RE::VTABLE::WorkshopMenu[0] }, { "ExamineMenu", RE::VTABLE::ExamineMenu[0] },
+            { "ExamineConfirmMenu", RE::VTABLE::ExamineConfirmMenu[0] }, { "DialogueMenu", RE::VTABLE::DialogueMenu[0] },
+            { "LevelUpMenu", RE::VTABLE::LevelUpMenu[0] }, { "RobotModMenu", RE::VTABLE::RobotModMenu[0] }, { "ContainerMenu", RE::VTABLE::ContainerMenu[0] },
+            { "CookingMenu", RE::VTABLE::CookingMenu[0] }, { "LooksMenu", RE::VTABLE::LooksMenu[0] }, { "BarterMenu", RE::VTABLE::BarterMenu[0] },
+        };
+
+        template <std::size_t... I>
+        std::string InstallAdvanceHooks(std::index_sequence<I...>)
+        {
+            std::string failed;
+            ((AdvanceHook<I>::Install(kAdvanceMenus[I].name, kAdvanceMenus[I].vtable) ? void() : void(failed += std::string(" ") + kAdvanceMenus[I].name)), ...);
+            return failed;
+        }
+    }
+
+    void Install()
+    {
+        const auto& s = GetSettings();
+        if (!s.promptsEnabled || !s.promptsFixAfterAdvance) return;
+        constexpr std::size_t n = sizeof(kAdvanceMenus) / sizeof(kAdvanceMenus[0]);
+        const std::string failed = InstallAdvanceHooks(std::make_index_sequence<n>{});
+        REX::INFO("prompts: {} menus' AdvanceMovie hooked for [Prompts] bFixAfterAdvance{}", n, failed.empty() ? std::string() : ", FAILED for" + failed);
     }
 
     void DumpHints()
