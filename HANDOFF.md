@@ -6244,15 +6244,19 @@ The user's answers saved in `shots/work/playtest-open-2026-11-19b.md` and its Ne
   have had (sController, sMarks, bTrueHints and the left-handed swaps as before), its pad glyph as the image (`ImageOfGlyph`: A
   B X Y, the triggers, the stick clicks as the sticks), the grips' words as the grips; a glyph the game already drew right is
   drawn as the image too. Menu, view, the bumpers a grip doesn't press, the d-pad, the Pip-Boy's trigger pills, words from sMarks
-  and keys nothing sends stay as they were. The crit label and the power armor tutorial's glyph runs take the images too
-  (unit-tested, not run in the harness). Proof:
+  and keys nothing sends stay as they were. The crit label takes the images too; the power armor exit tutorial's glyph runs stay
+  in the game's font (SwapGlyphRuns can take images, but no recipe brings the tutorial up to see them). `Ready()` asks again
+  while the loader or renderer isn't up, and gives up only on a wrong version, an unknown add or a texture not made. Proof:
   img1/img0 (`[Debug] sGlyphTest` now writes html starting with `<` as it is): `<img src='img://GridTop'>` drew the perk chart's
   picture in its three hints, tinted, the disabled one dimmed; read back as `IMG SRC=... ALIGN="baseline"`, its text " ". nvg1
   (on): "10 of 10 glyphs handed to the game's image loader", the perk chart's bar a B disc, the left grip's slab and the right
   grip's, 14 icon writes in the run and none repeated after; nvg0 (off): the font's B ring, "L GRIP)" and "R GRIP)", NEXT RANK
   pushed off the bar's end. nvh1/nvh0 (batch-846): the HUD's activate prompt on the hand, NVVR's A disc / the font's A ring.
   cnv1/cnv0: FallUI's container bar is the same either way; its BetterButtons aren't hints the walk finds (open, as before).
-  Commits b6eae61, cbc47d6. NVVR's own atlas (`nvvr-hands/src/ButtonIconLogic.h`) also has stick directions;
+  pbg1/pbg0 (batch-847): the Pip-Boy's bar (ButtonBarMenu), A, X and Y discs / the font's rings. crg1/crg0: VATS's crit label,
+  the X disc (26 pixels for its 22-point text) before CRIT / the font's X ring; CRIT keeps its place by the meter. A bar can mix
+  NVVR's images with the font's menu, View and bumper glyphs, which NVVR's set doesn't have. Commits b6eae61, cbc47d6, e423a32.
+  NVVR's own atlas (`nvvr-hands/src/ButtonIconLogic.h`) also has stick directions;
   neither has a menu button or a stick click of its own.
 
 ### Answers to the play test of 19 November (2026-11-19 evening)
