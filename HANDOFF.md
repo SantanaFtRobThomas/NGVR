@@ -6120,7 +6120,13 @@ own commit with its runs. What isn't obvious from them:
   `BetterButton`s with `tf` and `tfKey1` (the key letter). Hidden buttons keep their places, Place and Cancel to the left and Attach
   Wire and Supply Line below the stage (`whg6`), so the bar's own box is 535 units wide. The ones that show sit in the middle.
 - **The raider** (items 22 to 24): `tools/testcell/ngvr-raider.txt`, copied to the game folder, is `bat ngvr-raider` at the console:
-  `player.placeatme 1B498C 1`, a melee raider that fights (`rdr1`: it hit for 10.7 twice).
+  `player.placeatme 1B498C 1`, a melee raider that fights (`rdr1`: it hit for 10.7 twice). It hit only from where it was placed,
+  105 units away: the test cell had no navmesh, so it couldn't walk (the play test of 2026-11-20: "The raider doesn't attack").
+  Now the bat first puts the player at x 4400, y -1280, the yard's empty east end, where `build.py` lays the cell's only navmesh
+  (`navmesh()`, NAVM A08 in the `--passive-raiders` build installed; the format read from DebugRange's A3A6B, decoded whole). With
+  the player moved 700 units away, the raider walked over and hit six times in 3 s (`rnv1`, batch 814); without the navmesh it
+  never hit in 26 s (`rnv0`). The range's dummies and the yard's melee ones stand on no navmesh, as before. `ngvr.prid actor`
+  didn't find this raider in either run (it picked dummies 385 and 1107 units off): unexplained.
 - **Skipping a line** (item 15): the game skips the speaker's line on `MultiActivateA` (the pad's A, the keyboard's down arrow), the
   right A in VR; once the choices are up that press picks the bottom one.
 - **The wheel's gaps** (item 4, `[Quick] fSegmentGap`). The old gap was `kGap` of each part's angle, a wedge thinner at the inner

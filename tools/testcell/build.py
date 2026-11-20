@@ -35,7 +35,9 @@ The cell:
                   the player.
   Ownership       The cell is the player's, so taking things isn't stealing.
 
-There's no navmesh: the dummies stand where they are put, and a companion brought here won't walk.
+The arena    The yard's empty east end (x 3200 to 6900, y -1760 to -800) has a navmesh, the only one in the cell, so an actor there
+                  walks: `bat ngvr-raider` (tools/testcell/ngvr-raider.txt) puts the player there with a melee raider that comes at
+                  them. Everywhere else the dummies stand where they are put, and a companion brought here won't walk.
 
 The plugin is light (ESL-flagged), its own form ids 0x800 up. Masters: Fallout4.esm, and DLCRobot.esm for the robot workbench (left out
 with --no-dlc or when it's missing).
@@ -156,6 +158,50 @@ class Builder:
         subs.append(('DATA', struct.pack('<6f', *pos, *rot)))
         (self.persistent if persistent else self.temporary).append(esp.Rec(rtype, fid, subs, flags | (0x400 if persistent else 0)))
         return fid
+
+
+# A navmesh (NAVM's NVNM, version 15), as Fallout4.esm's DebugRange has its own (A3A6B, read 2026-11-20): the version, a magic number,
+# the parent world (0 inside) and cell; the vertices (float x, y, z); the triangles, 21 bytes each: three vertex indices, the
+# neighbour across each edge (v0-v1, v1-v2, v2-v0; -1 none), a height (FLT_MAX for none) and five bytes every one of DebugRange's
+# 530 has as 00 00 08 00 00 but for cover bits; counter-clockwise seen from above. Then the edge links to other navmeshes, the door
+# triangles, the cover edges, the cover triangles and the waypoints (none here), and a lookup grid: a divisor, each cell's size, the
+# mesh's lowest and highest corner (the top z FLT_MAX), and for each grid cell, x fastest, the triangles whose box meets it.
+NAVMESH_MAGIC = 0xA5E9A03C
+FLT_MAX = 3.4028234663852886e38
+
+
+def navmesh(cell, x0, x1, y0, y1, nx, ny, z=0.0, divisor=4):
+    """A flat rectangle of floor at height z, nx by ny squares of two triangles each."""
+    vx = [x0 + (x1 - x0) * i / nx for i in range(nx + 1)]
+    vy = [y0 + (y1 - y0) * j / ny for j in range(ny + 1)]
+    verts = [(x, y, z) for y in vy for x in vx]
+    v = lambda i, j: j * (nx + 1) + i
+    tris = []   # (a, b, c) counter-clockwise
+    for j in range(ny):
+        for i in range(nx):
+            tris.append((v(i, j), v(i + 1, j), v(i + 1, j + 1)))
+            tris.append((v(i, j), v(i + 1, j + 1), v(i, j + 1)))
+    by_edge = {}
+    for t, (a, b, c) in enumerate(tris):
+        for e in ((a, b), (b, c), (c, a)):
+            by_edge.setdefault(frozenset(e), []).append(t)
+    out = struct.pack('<IIII', 15, NAVMESH_MAGIC, 0, cell) + struct.pack('<I', len(verts))
+    out += b''.join(struct.pack('<3f', *p) for p in verts)
+    out += struct.pack('<I', len(tris))
+    for t, (a, b, c) in enumerate(tris):
+        nb = [next((o for o in by_edge[frozenset(e)] if o != t), -1) for e in ((a, b), (b, c), (c, a))]
+        out += struct.pack('<3H3hf', a, b, c, *nb, FLT_MAX) + bytes([0, 0, 8, 0, 0])
+    out += struct.pack('<5I', 0, 0, 0, 0, 0)   # edge links, doors, cover, cover triangles, waypoints
+    cw, ch = (x1 - x0) / divisor, (y1 - y0) / divisor
+    out += struct.pack('<I2f3f3f', divisor, cw, ch, x0, y0, z, x1, y1, FLT_MAX)
+    for gy in range(divisor):
+        for gx in range(divisor):
+            cx0, cy0 = x0 + gx * cw, y0 + gy * ch
+            inside = [t for t, tri in enumerate(tris)
+                      if max(verts[k][0] for k in tri) >= cx0 and min(verts[k][0] for k in tri) <= cx0 + cw
+                      and max(verts[k][1] for k in tri) >= cy0 and min(verts[k][1] for k in tri) <= cy0 + ch]
+            out += struct.pack('<I', len(inside)) + struct.pack(f'<{len(inside)}H', *inside)
+    return out
 
 
 def copy_range(b, m):
@@ -434,6 +480,12 @@ def build(m, hostile=True):
     for trigger, x, name in ((wire, 600.0, 'Tripwire'), (plate, 1100.0, 'PressurePlate')):
         b.place('TrapCanChimes01', (x, -1750.0, 175.0), extra=[('XAPD', bytes([0])), ('XAPR', struct.pack('<If', trigger, 0.0))],
                 edid=f'NGVRTest{name}ChimesRef')
+    # The arena: a navmesh on the yard's empty east end (x 3200 to 6900, y -1760 to -800, past the dead raider), so an actor there can
+    # walk: a raider placed by tools/testcell/ngvr-raider.txt comes at the player (the play test of 2026-11-20: "The raider doesn't
+    # attack"; rdr1 hit only from 105 units, where it stood). Only there: the range's dummies and the yard's melee ones keep standing
+    # where they're put, with no navmesh under them. Its form id comes after every other.
+    arena = b.new()
+    b.temporary.append(esp.Rec('NAVM', arena, [('NVNM', navmesh(cell, 3200.0, 6900.0, -1760.0, -800.0, 10, 3)), ('MNAM', b'')]))
     print(f"{copied} references copied from DebugRange, {len(b.persistent) + len(b.temporary)} in the cell, forms 0x800 to {b.next - 1:#x}")
     print(f"for ngvr.prid, the low 12 bits of the runtime ids (FE, the light slot, then these): talker {talker_base & 0xFFF:03X}, "
           f"wall terminal {wall_term & 0xFFF:03X}, desk terminal {desk_term & 0xFFF:03X}; references (plain prid): talker {talker & 0xFFF:03X}, "

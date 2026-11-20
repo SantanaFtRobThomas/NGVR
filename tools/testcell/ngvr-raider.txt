@@ -1,1 +1,5 @@
+player.setpos x 4400
+player.setpos y -1280
+player.setpos z 0
+player.setangle z 90
 player.placeatme 1B498C 1
