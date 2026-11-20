@@ -270,10 +270,45 @@ namespace ngvr
             }
         }
 
+        // [Looks] bThirdPerson: while LooksMenu is up (the mirror, the barber, the surgeon, showlooksmenu), the game's third-person
+        // camera, which draws the head as it should (in first person the flat game draws it as a bald pointed skull, the play test of
+        // 2026-11-20, item 4), and the view in front of the player facing them, as FO4VR's Game.PlaceHMDCharGen puts it (48 units ahead
+        // of the player's furniture, turned round). The user's answer to Q2 of 2026-11-21: "Go with option a". The camera update's thread.
+        HeldPlace         g_looks;
+        std::atomic<bool> g_looksOn{ false };
+        bool              g_looksForced = false;   // the menu found the camera in first person: put back to it as it closes
+
+        void LooksPlace(RE::PlayerCamera* a_cam, RE::PlayerCharacter* a_player)
+        {
+            const auto& s = GetSettings();
+            static const RE::BSFixedString& name = Forever<RE::BSFixedString>("LooksMenu");
+            auto* const ui = RE::UI::GetSingleton();
+            const bool up = s.looksThirdPerson && ui && menus::IsOpen(ui, name);
+            if (up == g_looksOn) return;
+            auto* const task = F4SE::GetTaskInterface();
+            if (up) {
+                const auto& at = a_player->data.location;
+                const float h = a_player->data.angle.z;   // the game's forward is (sin, cos) of the heading
+                g_looks = { at.x + std::sin(h) * s.looksAheadUnits, at.y + std::cos(h) * s.looksAheadUnits, at.z, math::WrapPi(h + math::kPi) };
+                g_looksForced = a_cam->currentState && a_cam->currentState->id.get() == RE::CameraState::kFirstPerson;
+                g_looksOn = true;
+                if (g_looksForced && task) task->AddTask([] { RE::Console::ExecuteCommand("cgf \"Game.ForceThirdPerson\""); });
+                REX::INFO("camera: [Looks] bThirdPerson: LooksMenu up: the view at ({:.1f} {:.1f} {:.1f}), {:.0f} units ahead of the player at ({:.1f} {:.1f} {:.1f}) "
+                          "heading {:.1f}, turned to face them{}", g_looks.x, g_looks.y, g_looks.z, s.looksAheadUnits, at.x, at.y, at.z, math::Deg(h),
+                    g_looksForced ? "; the game's camera to third person" : "");
+                return;
+            }
+            g_looksOn = false;
+            if (g_looksForced && task) task->AddTask([] { RE::Console::ExecuteCommand("cgf \"Game.ForceFirstPerson\""); });
+            REX::INFO("camera: [Looks] bThirdPerson: LooksMenu gone: the view's the player's again{}", g_looksForced ? ", the game's camera back to first person" : "");
+            g_looksForced = false;
+        }
+
         // [Camera] sFollowStates: the game's camera is in a state listed there, other than first person.
         bool FollowsBody(const RE::PlayerCamera* a_cam)
         {
             const auto& s = GetSettings();
+            if (g_looksOn) return false;   // [Looks] bThirdPerson
             if (armorspeed::Active()) return false;   // [Camera] fPowerArmorTransitionSpeed: held, as a sped-up follow lurches
             if (s.followStates.empty() || !a_cam->currentState) return false;
             const auto state = a_cam->currentState->id.get();
@@ -295,6 +330,7 @@ namespace ngvr
         bool HeldOverPlayer(const RE::PlayerCamera* a_cam)
         {
             const auto& s = GetSettings();
+            if (g_looksOn) return false;   // [Looks] bThirdPerson: the body shown, the view in front of it
             if (FollowsBody(a_cam) || armorspeed::Active()) return true;
             if (s.firstPersonStates.empty() || !a_cam->currentState) return false;
             const auto state = a_cam->currentState->id.get();
@@ -315,7 +351,10 @@ namespace ngvr
             }
             const auto& s = GetSettings();
             if (!s.headTracking) return;
-            if (auto* const player = RE::PlayerCharacter::GetSingleton()) KeepPlaceAtTerminal(player);
+            if (auto* const player = RE::PlayerCharacter::GetSingleton()) {
+                KeepPlaceAtTerminal(player);
+                LooksPlace(a_cam, player);
+            }
             {   // [Camera] sFirstPersonStates: in those states the view's held over the player (PlaceCamera), so the player's own body isn't
                 // drawn, as in first person: the game shows it outside first person, a body seen from 230 units at a death (run dth2).
                 static bool s_hidden = false;
@@ -389,7 +428,7 @@ namespace ngvr
             const math::CameraAxes axes{ s.cameraForwardAxis, s.cameraUpAxis, s.cameraRightAxis };
             bool keptFromVats = false;
             if (auto* const player = RE::PlayerCharacter::GetSingleton()) {
-                if (g_vatsHeld.exchange(false) && s.vatsKeepHeading && !g_termOn && !g_heldOn) {
+                if (g_vatsHeld.exchange(false) && s.vatsKeepHeading && !g_termOn && !g_looksOn && !g_heldOn) {
                     REX::INFO("camera: VATS turned the player {:.1f} degrees and pitched {:.1f}; both put back, heading {:.1f}, as the view kept them ([VATS] bKeepHeading)",
                         math::Deg(math::WrapPi(player->data.angle.z - g_updateHeading)), math::Deg(player->data.angle.x - g_updatePitch), math::Deg(g_updateHeading));
                     player->data.angle.z = g_updateHeading;
@@ -417,7 +456,7 @@ namespace ngvr
             // fHeadingFromPlayerMaxDegrees: a draw's or a reload's animation turns the first-person camera a little off the player (0.15
             // degrees and back over 0.6 s for the 10mm, wsd1), and that turn came into the view. A turn past that still turns the view, less
             // those degrees, so nothing jumps where it crosses them.
-            if (s.headingFromPlayer && !keptFromVats && !g_termOn && !g_heldOn) {
+            if (s.headingFromPlayer && !keptFromVats && !g_termOn && !g_looksOn && !g_heldOn) {
                 auto* const player = RE::PlayerCharacter::GetSingleton();
                 if (player && a_cam->currentState && a_cam->currentState->id.get() == RE::CameraState::kFirstPerson) {
                     const float off = math::WrapPi(gameHeading - player->data.angle.z);
@@ -440,7 +479,7 @@ namespace ngvr
             // wrote, with the head's turn off the anchor in it. While the heading doesn't follow the head (a menu's open) the anchor stays,
             // so reading that back as the game's adds the head's turn again each such update: as a locker's menu opened with the head
             // turning, frames swung up to 78 degrees and back (lkrf, play-test item 27). The heading the last update used is the game's.
-            if (s.unwrittenRootKeepsHeading && !g_termOn && !g_heldOn) {
+            if (s.unwrittenRootKeepsHeading && !g_termOn && !g_looksOn && !g_heldOn) {
                 bool unwritten;
                 { std::scoped_lock l(g_rootWroteMutex); unwritten = g_rootWroteSet && std::memcmp(&g_rootWrote, &root->local.rotate, sizeof g_rootWrote) == 0; }
                 static int s_kept = 0, s_moved = 0, s_updates = 0;
@@ -460,7 +499,7 @@ namespace ngvr
                     s_kept = 0; s_moved = 0; s_updates = 0; s_most = 0; s_since = now;
                 }
             }
-            PlaceCamera(a_cam, frame, g_termOn ? g_term.view.heading : g_heldOn ? g_held.heading : gameHeading, true);
+            PlaceCamera(a_cam, frame, g_looksOn ? g_looks.heading : g_termOn ? g_term.view.heading : g_heldOn ? g_held.heading : gameHeading, true);
             // [Debug] bLogCamera, [Terminal] bKeepPlace: the view's yaw in the world (the heading with the head's turn off the anchor)
             // and the player's heading, while the player's being put back and for ten updates after: the hand back from the kept heading.
             if (s.logCamera && (g_termRestoring || g_termLogUpdates > 0)) {
@@ -491,8 +530,10 @@ namespace ngvr
             // where you look. Only walking around in first person: a menu or a scene has the heading to itself.
             auto* player = RE::PlayerCharacter::GetSingleton();
             const bool firstPerson = a_cam->currentState && a_cam->currentState->id.get() == RE::CameraState::kFirstPerson;
-            // [Terminal] bKeepPlace: the kept heading stays, turned only by your own head, as in a menu.
-            const bool kept = g_termOn;
+            // [Terminal] bKeepPlace, [UI] bBenchKeepPlace, [Looks] bThirdPerson: the kept heading stays, turned only by your own head, as in
+            // a menu.
+            const bool kept = g_termOn || g_looksOn;
+            const HeldPlace& keptView = g_looksOn ? g_looks : g_term.view;
             if (s.headingFollowsHead && player && firstPerson && !panel::HoldsPlayer() && !kept) {
                 const float headYaw = math::TrackingYaw(hmd);
                 const float delta = math::WrapPi(headYaw - anchor.yaw);
@@ -558,7 +599,7 @@ namespace ngvr
                     s_sneakWas = dropWant > 0;
                     REX::INFO("camera: {} sneaking: the view {:.0f} cm under the headset's height", s_sneakWas ? "started" : "stopped", s_sneakWas ? s.sneakDropCm : 0.0f);
                 }
-                const float feet = kept ? g_term.view.z : g_heldOn && HeldOverPlayer(a_cam) ? g_held.z : player->data.location.z;
+                const float feet = kept ? keptView.z : g_heldOn && HeldOverPlayer(a_cam) ? g_held.z : player->data.location.z;
                 root->local.translate.z = feet + (pose.pos[1] + s.heightOffset + armor - s_drop) * units;
                 // A lift changed while playing (the Calibrate page's steps): the eyes' new height over the feet, as written.
                 static float s_lift = s.heightOffset;
@@ -577,7 +618,7 @@ namespace ngvr
                 // Walking, the game has the root some way behind the player (23 units at a run in 1.11.240), and swaying with its animation:
                 // fine on a flat screen, but the view has to be over the body. In a scene or VATS, the game's place stands, unless
                 // [Camera] sFirstPersonStates holds that state over the player too.
-                if (kept) { at.x = g_term.view.x; at.y = g_term.view.y; }   // [Terminal] bKeepPlace
+                if (kept) { at.x = keptView.x; at.y = keptView.y; }   // [Terminal] bKeepPlace, [Looks] bThirdPerson
                 else if (player && firstPerson) { at.x = player->data.location.x; at.y = player->data.location.y; }
                 else if (g_heldOn && HeldOverPlayer(a_cam)) { at.x = g_held.x; at.y = g_held.y; }
                 s_applied = math::OffsetInWorld(anchor, pose.pos[0], pose.pos[2], heading, units);
@@ -750,6 +791,7 @@ namespace ngvr
 
     void SetLatestFrame(const Frame& a_frame) { std::scoped_lock l(g_poseMutex); const auto n = g_frame.serial + 1; g_frame = a_frame; g_frame.serial = n; }
     std::uint64_t CameraFrameSerial() { return g_cameraSerial.load(); }
+    bool LooksHeld() { return g_looksOn.load(); }
     std::uint64_t CameraUpdateCount() { return g_cameraUpdates.load(); }
     void PlaceCameraFromNewestPose()
     {

@@ -1,4 +1,5 @@
 #include "Panel.h"
+#include "Camera.h"
 #include "Lockpick.h"
 #include "CallSite.h"
 #include "Forever.h"
@@ -802,8 +803,9 @@ namespace ngvr::panel
         if (a_up) {
             if (auto* ui = RE::UI::GetSingleton()) { for (const auto& m : menus::Stack(ui)) { if (m) stack.emplace_back(m->menuName.c_str()); } }
             if (g_screen.tex && !ui::OnTopOfStack(stack, g_screen.menu, s.pipboyPassive)) g_screen = {};
-            // A backdrop if anything's up that doesn't have to keep the world in view.
-            g_backdrop = ui::NeedsPanel(MenusUp(), terminal::WorldMenus(s.worldMenus) + "," + s.noBackdropMenus, s.panelOnlyForInput);
+            // A backdrop if anything's up that doesn't have to keep the world in view. [Looks] bThirdPerson: your character's in front
+            // of you in the Looks menu, not behind a dark panel (lkt1).
+            g_backdrop = ui::NeedsPanel(MenusUp(), terminal::WorldMenus(s.worldMenus) + "," + s.noBackdropMenus + (LooksHeld() ? ",LooksMenu" : ""), s.panelOnlyForInput);
         }
         // [UI] bConsoleSmallPanel: with only the console needing the panel, the panel is the console's part alone (sConsoleRegion,
         // which bConsoleFromScreen brings over the menus' layer), where it is on the whole panel; the world shows round it.

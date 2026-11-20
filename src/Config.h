@@ -228,6 +228,8 @@ namespace ngvr
         float       bodyYawDeadzoneDegrees = 20;  // the head turns this far before the body follows
         float       bodyYawDegreesPerSecond = 360;
         float       bodySelfieMetres = 0;         // above 0: the body stands this far ahead, facing you
+        bool        looksThirdPerson = false;     // [Looks] bThirdPerson: third person while LooksMenu is up, the eyes ahead facing the player
+        float       looksAheadUnits = 48.0f;      // [Looks] fAheadUnits: that far ahead
         std::string pickHand = "right";          // what you activate is what this hand points at: right, left, or head for the game's own
         bool        viewRecoil = false;          // the game's kick to the view; off, the kick is the gun's alone
         bool        viewRecoilEquipped = false;  // with viewRecoil off: zeroed in the equipped gun's own copy, mods and all, not in every form at load
