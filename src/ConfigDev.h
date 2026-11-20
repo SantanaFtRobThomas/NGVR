@@ -150,6 +150,7 @@ namespace ngvr::config
         "Prompts.bLog",
         "Prompts.bFixAfterAdvance",
         "Prompts.bTutorialGlyphs",
+        "Prompts.bFallUiKeys",
         "Subtitles.bLog",
         "Physics.bLog",
         "Physics.iLogForm",

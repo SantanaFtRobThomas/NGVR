@@ -1327,6 +1327,7 @@ namespace ngvr
             s.promptsNvvrGlyphs = r.getBool("Prompts", "bNvvrGlyphs", s.promptsNvvrGlyphs);
             s.promptsFixAfterAdvance = r.getBool("Prompts", "bFixAfterAdvance", s.promptsFixAfterAdvance);
             s.promptsTutorialGlyphs = r.getBool("Prompts", "bTutorialGlyphs", s.promptsTutorialGlyphs);
+            s.promptsFallUiKeys = r.getBool("Prompts", "bFallUiKeys", s.promptsFallUiKeys);
             s.promptsNvvrGlyphSize = std::clamp(r.getFloat("Prompts", "fNvvrGlyphSize", s.promptsNvvrGlyphSize), 0.3f, 4.0f);
             s.subtitlesDialogue = std::clamp(r.getInt("Subtitles", "iDialogue", s.subtitlesDialogue), -1, 1);
             s.subtitlesGeneral = std::clamp(r.getInt("Subtitles", "iGeneral", s.subtitlesGeneral), -1, 1);

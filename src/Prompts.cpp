@@ -62,6 +62,9 @@ namespace ngvr::prompts
             return s_marks;
         }
         constexpr const char* kHolders[2]{ "IconHolderInstance", "SecondaryIconHolderInstance" };
+        // [Prompts] bFallUiKeys: FallUI's BetterButton (its container and workshop bars) draws its key in these text fields, not in a
+        // BSButtonHint's icon holder (BetterButton.setTextByButtonHint, read from FallUI's ContainerMenu.swf).
+        constexpr const char* kBetterKeys[2]{ "tfKey1", "tfKey2" };
 
         std::string Text(const GV& a_v)
         {
@@ -218,12 +221,20 @@ namespace ngvr::prompts
             return ImageHtml(hintimages::Url(a_g), ImagePixels(a_html, a_s.promptsNvvrGlyphSize));
         }
         int                              g_findLogs = 0;
+        int                              g_betterLogs = 0;
+        std::set<std::string>            g_betterSeen;
         double                           g_slowestWalk = 0, g_slowestFix = 0;
+
+        bool IsBetterButton(GV& a_obj)
+        {
+            GV key;
+            return GetSettings().promptsFallUiKeys && a_obj.GetMember(kBetterKeys[0], &key) && key.IsDisplayObject();
+        }
 
         bool IsHint(GV& a_obj)
         {
             GV holder;
-            return a_obj.GetMember(kHolders[0], &holder) && holder.IsDisplayObject();
+            return (a_obj.GetMember(kHolders[0], &holder) && holder.IsDisplayObject()) || IsBetterButton(a_obj);
         }
 
         void Find(GV& a_obj, Chain& a_chain, std::vector<Chain>& a_places, int a_depth, int& a_nodes)
@@ -293,10 +304,18 @@ namespace ngvr::prompts
             const std::string& a_menuName)
         {
             GV holder, anim, icon, html;
+            const bool better = std::string_view(a_holder).starts_with("tfKey");   // a FallUI BetterButton's key field, the icon itself
             if (!a_hint.GetMember(a_holder, &holder) || !holder.IsDisplayObject()) return;
-            if (!holder.GetMember("IconAnimInstance", &anim) || !anim.IsDisplayObject()) return;
-            if (!anim.GetMember("Icon_tf", &icon) || !icon.IsDisplayObject()) return;
+            if (better) icon = holder;
+            else {
+                if (!holder.GetMember("IconAnimInstance", &anim) || !anim.IsDisplayObject()) return;
+                if (!anim.GetMember("Icon_tf", &icon) || !icon.IsDisplayObject()) return;
+            }
             if (!icon.GetMember("htmlText", &html) || !html.IsString()) return;
+            if (better && a_s.logPrompts && g_betterLogs < 20 && g_betterSeen.insert(a_menuName + '.' + a_key + '=' + html.GetString()).second) {
+                ++g_betterLogs;
+                REX::INFO("prompts: FallUI's {}.{} reads {} ([Prompts] bFallUiKeys)", a_menuName, a_key, html.GetString());
+            }
             const std::string now = html.GetString();
             auto mine = a_menu.written.find(a_key);
             const bool ours = mine != a_menu.written.end() && now == mine->second.html;
@@ -323,7 +342,7 @@ namespace ngvr::prompts
                 if (Mark fav = FavouriteMark(shown, a_s.quickOpenHand, marks); !fav.None()) { mark = std::move(fav); favourite = true; }
             if (a_s.logPrompts) Audit(a_hint, a_holder, a_key, a_menuName, shown, meant, mark, favourite, slot);
             // Hidden while nothing does it here; shown again, as the game has it, once the hint's button is one a control presses.
-            const bool primary = std::string_view(a_holder) == kHolders[0];
+            const bool primary = std::string_view(a_holder) == kHolders[0] || std::string_view(a_holder) == kBetterKeys[0];
             if (mark.hide) {
                 if (ours) mine->second.route = g_routeSerial;   // left as it is while hidden, till the route changes again
                 if (!primary) return;
@@ -605,7 +624,10 @@ namespace ngvr::prompts
                     if (!ChildAt(place, i, hint) || !IsHint(hint)) continue;
                     const std::string name = where + NameOf(hint);
                     if (HideHint(hint, a_menuName + '.' + name, a_s)) continue;
-                    for (const char* h : kHolders) FixIcon(hint, h, name + '.' + h, a_menu, a_s, pipboy, a_menuName);
+                    if (IsBetterButton(hint))
+                        for (const char* h : kBetterKeys) FixIcon(hint, h, name + '.' + h, a_menu, a_s, pipboy, a_menuName);
+                    else
+                        for (const char* h : kHolders) FixIcon(hint, h, name + '.' + h, a_menu, a_s, pipboy, a_menuName);
                 }
             }
         }
