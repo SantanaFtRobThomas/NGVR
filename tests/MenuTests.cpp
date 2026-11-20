@@ -219,6 +219,9 @@ int main()
         const auto* wrist = ChoicesOf("Pipboy", "iHand");
         CHECK(wrist && wrist->byIndex && ChosenOf(*wrist, "1") == 1 && ChosenOf(*wrist, "2") == -1 && ChoiceText(*wrist, 0) == "0");
         CHECK(ChoicesOf("Input", "fStickDeadzone") == nullptr);
+        // The Pip-Boy's mode, picked in the menu and live (play-test item 10 of 2026-11-20).
+        const auto* mode = ChoicesOf("Pipboy", "sMode");
+        CHECK(mode && !mode->byIndex && ChosenOf(*mode, "Wrist") == 1 && ChoiceText(*mode, 0) == "projected" && ChoiceText(*mode, 2) == "none");
     }
 
     std::printf("MenuTests: all passed\n");

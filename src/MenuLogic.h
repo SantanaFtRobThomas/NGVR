@@ -301,6 +301,7 @@ namespace ngvr::menu
         { "Input", "sRightStick", "Move,Turn,None" },
         { "Input", "sMoveRelativeTo", "head,left,right" }, { "Activate", "sHand", "right,left,head" },
         { "Reload", "sEject", "RightA,RightB,RightStick,LeftA,LeftB,LeftStick" }, { "Pipboy", "iHand", "Left,Right", true },
+        { "Pipboy", "sMode", "projected,wrist,none" },
         { "Laser", "iHand", "Left,Right", true },
     };
 

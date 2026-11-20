@@ -1214,7 +1214,7 @@ namespace ngvr
             s.uiWidth = r.getInt("UI", "iUiWidth", s.uiWidth);
             s.uiMips = r.getBool("UI", "bUiMips", s.uiMips);
             s.uiMipBias = r.getFloat("UI", "fUiMipBias", s.uiMipBias);
-            s.pipboyMode = r.getString("Pipboy", "sMode", s.pipboyMode);
+            s.pipboyMode = config::lower(r.getString("Pipboy", "sMode", s.pipboyMode));   // as the menu's list compares it
             s.pipboyLayout = r.getString("Pipboy", "sProjectedLayout", s.pipboyLayout);
             s.pipboyTop = r.getFloat("Pipboy", "fProjectedTop", s.pipboyTop);
             s.pipboyHeight = r.getFloat("Pipboy", "fProjectedHeight", s.pipboyHeight);
