@@ -6352,6 +6352,22 @@ The user's answers saved in `shots/work/playtest-open-2026-11-19b.md` and its Ne
   NVVR's images with the font's menu, View and bumper glyphs, which NVVR's set doesn't have. Commits b6eae61, cbc47d6, e423a32.
   NVVR's own atlas (`nvvr-hands/src/ButtonIconLogic.h`) also has stick directions;
   neither has a menu button or a stick click of its own.
+- **The glyph flicker on hover** (play test of 2026-11-20, item 18; `[Prompts] bFixAfterAdvance`, NGVR-dev.ini, on; 4468e4a). A
+  hint the mouse goes onto or off redraws itself inside its menu's AdvanceMovie with the game's glyph (BSButtonHint's bMouseOver
+  setter, BSUIComponent's RENDER redraw, read in ButtonBarMenu.swf), and the advance captures that for the picture, so one frame
+  showed a smaller glyph and the label 4 px left till the next frame's start wrote NGVR's again. Now the AdvanceMovie of the 16
+  menus hints are found in is hooked: the hints are written again after it, and the movie captured again if anything was.
+  Hooking the UI frame job's advance call (2227547+0x6a) caught nothing (gfl7); writing after each menu's advance without the
+  capture changed nothing in the picture (gfl19). `[Debug] bDumpFlipUi` (dac4787) dumps the game's own picture each flipbook frame:
+
+  | Run | bFixAfterAdvance | Frames of the Pip-Boy bar (hover sweep) | One-frame glyph changes | Measured or inferred |
+  |---|---|---|---|---|
+  | gfl20 | 1 | 159 | 0 | measured |
+  | gfl21 | 0 | 145 | 4 (A twice, Y twice) | measured |
+  | gfl19 | 1, no capture again (temporary build) | 146 | 4 | measured |
+
+  The after pass is at most 0.27 ms a frame (bLog's longest over 10 s, harness, machine busy). Other menus' hovers aren't proven
+  by a run: each hook logs its menu's name the first time it fires.
 
 ### Answers to the play test of 19 November (2026-11-19 evening)
 
