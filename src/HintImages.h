@@ -9,8 +9,9 @@
 
 namespace ngvr::hintimages
 {
-    // On the UI thread: the images handed to the game, once; true when they're there. Each texture lives for the whole session (the
-    // loader keeps them, and nothing gives them back).
+    // On the UI thread: the images handed to the game, once; true when they're there. Asked again while the game's image loader or
+    // renderer isn't up yet; not again after a failure. Each texture lives for the whole session (the loader keeps them, and nothing
+    // gives them back).
     bool Ready();
 
     // The address a menu's html names a glyph's image by: img://NGVR_Glyph_A.

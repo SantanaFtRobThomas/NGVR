@@ -378,12 +378,11 @@ namespace ngvr::prompts
                 if (before != mine) {
                     int changed = 0;
                     const Marks& marks = CurrentMarks(a_s);
-                    const auto image = [&](char a_c) { return ImageFor(ImageOfGlyph(a_c), before, a_s); };
-                    const auto after = SwapGlyphRuns(before, [a_off, &marks](char a_c) { return ArmorActivateGlyph(a_c, a_off, &marks); }, &changed,
-                        g_images ? std::function<std::string(char)>(image) : nullptr);
+                    // The game's font here even with [Prompts] bNvvrGlyphs: the tutorial's images aren't proven (no harness recipe brings it up).
+                    const auto after = SwapGlyphRuns(before, [a_off, &marks](char a_c) { return ArmorActivateGlyph(a_c, a_off, &marks); }, &changed);
                     if (a_s.logPrompts && g_tutorialLogs < 40) {
                         ++g_tutorialLogs;
-                        REX::INFO("prompts: tutorial {} {}: {}", a_path, changed ? std::format("{} glyph(s) to the off hand's lower button{}", changed, g_images ? " or NVVR's" : "") : std::string("left"), before);
+                        REX::INFO("prompts: tutorial {} {}: {}", a_path, changed ? std::format("{} glyph(s) to the off hand's lower button", changed) : std::string("left"), before);
                     }
                     if (changed) {
                         a_obj.SetMember("htmlText", GV(after.c_str()));

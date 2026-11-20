@@ -4,6 +4,7 @@
 
 #include <cstring>
 #include <format>
+#include <utility>
 #include <vector>
 
 namespace ngvr::hintimages
@@ -44,28 +45,30 @@ namespace ngvr::hintimages
         };
         static_assert(sizeof(FakeNiTexture) == 0x48 && offsetof(FakeNiTexture, name) == 0x10 && offsetof(FakeNiTexture, renderer) == 0x38);
 
-        int g_state = 0;   // 0 not tried, 1 there, -1 couldn't
+        enum class Made { kThere, kNotYet, kNever };
+        Made g_state = Made::kNotYet;
 
         std::string ImageName(glyphs::Glyph a_g) { return std::format("NGVR_Glyph_{}", glyphs::Name(a_g)); }
 
-        bool Make()
+        Made Make()
         {
             if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) {
                 REX::WARN("hint images: the game's image loader is only known for 1.11.240: the hints keep the game's glyphs");
-                return false;
+                return Made::kNever;
             }
             const auto add = REL::Offset{ kAddImage }.address();
             if (std::memcmp(reinterpret_cast<const void*>(add), kAddPrologue, sizeof kAddPrologue) != 0) {
                 REX::WARN("hint images: the image loader's add at {:#x} isn't as known: the hints keep the game's glyphs", add);
-                return false;
+                return Made::kNever;
             }
             auto* manager = RE::BSScaleformManager::GetSingleton();
             auto* loader = manager ? manager->imageLoader.get() : nullptr;
             auto* rd = RE::BSGraphics::GetRendererData();
             auto* device = rd ? reinterpret_cast<ID3D11Device*>(rd->device) : nullptr;
-            if (!loader || !device) {
-                REX::WARN("hint images: no {} yet", !loader ? "Scaleform image loader" : "renderer");
-                return false;
+            if (!loader || !device) {   // asked again on a later frame
+                static bool s_said = false;
+                if (!std::exchange(s_said, true)) REX::INFO("hint images: no {} yet: the hints keep the game's glyphs till there is", !loader ? "Scaleform image loader" : "renderer");
+                return Made::kNotYet;
             }
             using AddFn = bool (*)(void*, External*);
             const auto addImage = reinterpret_cast<AddFn>(add);
@@ -111,14 +114,14 @@ namespace ngvr::hintimages
             }
             REX::INFO("hint images: {} of {} glyphs handed to the game's image loader, as {} and the rest ([Prompts] bNvvrGlyphs)", made,
                 static_cast<unsigned>(glyphs::Glyph::Count) - 1, Url(glyphs::Glyph::A));
-            return made == static_cast<int>(glyphs::Glyph::Count) - 1;
+            return made == static_cast<int>(glyphs::Glyph::Count) - 1 ? Made::kThere : Made::kNever;
         }
     }
 
     bool Ready()
     {
-        if (g_state == 0) g_state = Make() ? 1 : -1;
-        return g_state == 1;
+        if (g_state == Made::kNotYet) g_state = Make();
+        return g_state == Made::kThere;
     }
 
     std::string Url(glyphs::Glyph a_g) { return "img://" + ImageName(a_g); }
