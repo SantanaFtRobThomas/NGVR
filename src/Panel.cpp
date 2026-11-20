@@ -1,4 +1,5 @@
 #include "Panel.h"
+#include "CallSite.h"
 #include "Forever.h"
 #include "MenuRef.h"
 #include "Hands.h"
@@ -687,6 +688,46 @@ namespace ngvr::panel
         *reinterpret_cast<std::uint8_t*>(at) = 0xC3;
         REX::W32::VirtualProtect(reinterpret_cast<void*>(at), 1, old, &old);
         REX::INFO("panel: the blur behind menus is off, at {:#x}", at);
+    }
+
+    namespace
+    {
+        // [UI] bNoTestCard. The loading screen's two models (Interface/Objects/LoadScreen/LoadScreen02.nif, and
+        // LoadScreenTranslucent.nif, whose texture LoadScreen/Overlay01_d holds the test card: a grid with registration marks in its
+        // alpha) are kept by one object (0x143273960, built at 0x14099a250). Its show (0x14099a3f0: this, over the world, force)
+        // culls one model and shows the other, and turns on the 3D renderer that draws them as a flat screen does: over the whole
+        // picture. PauseMenu's constructor (0x140ad0aa0) shows it over the world; its ProcessMessage (0x140ad1c60) hides it
+        // (0x14099a470). In the headset that put the grid over both eyes, locked to the head, while paused (the play test of
+        // 2026-11-20, F10 13:08: "a grid texture locked to the headset"; the user: "It's the test card"). The main menu's own calls
+        // (its constructor's, and the opaque one with no world behind, 0x141066268) are left as they are.
+        constexpr std::uint32_t kPauseShowSite = 0xad0cd4, kLoadScreenShow = 0x99a3f0;
+        struct TestCardHook
+        {
+            using Fn = void(void*, bool, bool);
+            static inline REL::THook<Fn>* hook = nullptr;
+            static void Call(void* a_loadScreen, bool a_overWorld, bool a_force)
+            {
+                if (GetSettings().noTestCard && a_overWorld) {
+                    static int s_said = 0;
+                    if (s_said++ < 3) REX::INFO("panel: the Pause menu's test card (the loading screen's grid over the world) not shown ([UI] bNoTestCard)");
+                    return;
+                }
+                (*hook)(a_loadScreen, a_overWorld, a_force);
+            }
+        };
+    }
+
+    void InstallNoTestCard()
+    {
+        if (!GetSettings().noTestCard) { REX::INFO("panel: [UI] bNoTestCard=0, the Pause menu shows the test card over the world"); return; }
+        if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) { REX::WARN("panel: the Pause menu's test card is only known for 1.11.240; shown"); return; }
+        if (!callsite::Is(REL::Offset{ kPauseShowSite }.address(), REL::Offset{ kLoadScreenShow }.address())) {
+            REX::WARN("panel: the Pause menu's call that shows the test card isn't as expected; shown");
+            return;
+        }
+        static REL::THook<TestCardHook::Fn> h{ "Pause menu test card", REL::Offset{ kPauseShowSite }, 0, &TestCardHook::Call };
+        TestCardHook::hook = &h;
+        REX::INFO("panel: the Pause menu's test card {} ([UI] bNoTestCard)", h.Init() && h.Enable() ? "kept off" : "hook FAILED: shown");
     }
 
     void Update(const Frame& a_frame, bool a_up, float a_aspect, int a_windowW, int a_windowH, const Screen* a_screen)

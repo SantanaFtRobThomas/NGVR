@@ -808,6 +808,7 @@ namespace ngvr
         std::string closeMenus;   // [UI] sCloseMenus: game menus closed as they open
         std::string wholePictureMenus = "LevelUpMenu";  // [UI] sWholePictureMenus: drawn into the game's picture, not iMenuLayer
         bool        noMenuBlur = true;     // the world stays sharp behind menus
+        bool        noTestCard = true;     // [UI] bNoTestCard: no loading screen's grid over the world while the Pause menu is open (Panel.cpp)
         bool        hideCrosshair = true;  // the game's crosshair off (its own bCrosshairEnabled): the gun and the laser are the aim
         bool        skipFeaturedItems = false;  // [UI] bSkipFeaturedItems: no paused inspect screen when a legendary item is first picked up
         bool        workshopNoObjectLimit = true;   // settlements have no object limit: the budget always reads empty

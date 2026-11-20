@@ -379,6 +379,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     ngvr::particles::Install();
     ngvr::reload::InstallHooks();
     ngvr::panel::InstallMenuBlurPatch();
+    ngvr::panel::InstallNoTestCard();
     ngvr::InstallGameSpeedPatches();
     ngvr::InstallPhysicsStepPatches();
     ngvr::InstallFractionalStep();
