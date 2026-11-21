@@ -1063,6 +1063,9 @@ namespace ngvr
         bool        promptsNvvrGlyphs = false;   // [Prompts] bNvvrGlyphs: the hints' glyphs as NVVR's images (HintImages.cpp)
         bool        promptsFixAfterAdvance = true;   // [Prompts] bFixAfterAdvance: the hints written again as each menu has advanced, and its picture taken again
         float       promptsNvvrGlyphSize = 1.2f;   // [Prompts] fNvvrGlyphSize: those images' height, times the hint's text size
+        float       promptsFallUiGlyphSize = 0.9f; // [Prompts] fFallUiGlyphSize: in FallUI's key fields, times the key's text size, and no taller than the field
+        float       promptsNewMenuSeconds = 3;      // [Prompts] fNewMenuSeconds: a menu's first seconds, walked for hints every fNewMenuWalkEvery
+        float       promptsNewMenuWalkEvery = 0.25f; // [Prompts] fNewMenuWalkEvery
 
         // [Subtitles] the game's subtitles in VR (Subtitles.cpp)
         int         subtitlesDialogue = -1;   // [Subtitles] iDialogue: the game's Dialogue Subtitles set at load, -1 as the game has it

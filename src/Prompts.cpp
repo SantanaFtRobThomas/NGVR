@@ -191,6 +191,7 @@ namespace ngvr::prompts
             std::set<std::string>       hidden;    // [Prompts] bTrueHints: the hints hidden as nothing does them here, by the same names
             int                         objects = -1;   // display objects the last walk went over; -1 before the first
             Clock::time_point           nextWalk{};
+            Clock::time_point           opened{};   // its first walk: [Prompts] fNewMenuSeconds counts from it
         };
 
         // A menu this small is walked every frame, so a bar that fills in after its menu opens is caught at once; a bigger one as it
@@ -215,10 +216,14 @@ namespace ngvr::prompts
         std::uint32_t                    g_writes = 0;   // anything written into a movie (an icon, a label, a hint hidden or shown): a capture again
 
         // [Prompts] bNvvrGlyphs: a glyph's image as html, sized to the field whose html this is; empty for none or when they're off.
-        std::string ImageFor(glyphs::Glyph a_g, std::string_view a_html, const Settings& a_s)
+        // a_fieldHeight: [Prompts] fFallUiGlyphSize, a FallUI key field's own height (its gutters off), the most the image may be; 0 for a
+        // hint's icon.
+        std::string ImageFor(glyphs::Glyph a_g, std::string_view a_html, const Settings& a_s, double a_fieldHeight = 0)
         {
             if (!g_images || a_g == glyphs::Glyph::None) return {};
-            return ImageHtml(hintimages::Url(a_g), ImagePixels(a_html, a_s.promptsNvvrGlyphSize));
+            int px = ImagePixels(a_html, a_fieldHeight > 0 ? a_s.promptsFallUiGlyphSize : a_s.promptsNvvrGlyphSize);
+            if (a_fieldHeight > 8) px = std::min(px, static_cast<int>(a_fieldHeight - 4));
+            return ImageHtml(hintimages::Url(a_g), px);
         }
         int                              g_findLogs = 0;
         int                              g_betterLogs = 0;
@@ -389,9 +394,16 @@ namespace ngvr::prompts
             }
             double was[4]{}, nowAt[4]{};
             const bool measured = Bounds(holder, a_hint, was);
+            // [Prompts] fFallUiGlyphSize: a FallUI key field is as tall as its key's text, so a bigger image is cut off at its edge (the
+            // user's play test of 2026-11-21, 10:40). Its own height, without its scale.
+            double fieldHeight = 0;
+            if (better) {
+                GV h, sy;
+                if (icon.GetMember("height", &h) && icon.GetMember("scaleY", &sy) && Num(sy) > 0.01) fieldHeight = Num(h) / Num(sy);
+            }
             // None from an older route's mark: the game's own put back.
             const std::string after = mark.None() ? before
-                                      : image != glyphs::Glyph::None ? WithContent(before, ImageFor(image, before, a_s), kFont)
+                                      : image != glyphs::Glyph::None ? WithContent(before, ImageFor(image, before, a_s, fieldHeight), kFont)
                                       : mark.glyph ? WithGlyph(before, mark.glyph, kFont)
                                                    : WithContent(before, KeyText(mark), kWordFont);
             icon.SetMember("htmlText", GV(after.c_str()));
@@ -409,9 +421,10 @@ namespace ngvr::prompts
             ++(g_afterAdvance ? g_afterFixes : g_startFixes);
             ++g_writes;
             if (a_s.logPrompts)
-                REX::INFO("prompts: {} \"{}\" to {}, its label moved {:.1f}{}", a_key, shown.text,
+                REX::INFO("prompts: {} \"{}\" to {}, its label moved {:.1f}{}{}", a_key, shown.text,
                     mark.None() ? std::string("the game's own again") : image != glyphs::Glyph::None ? std::format("image {}", glyphs::Name(image))
                                                       : mark.glyph ? std::format("glyph {}", mark.glyph) : std::format("'{}'", KeyText(mark)), shift,
+                    fieldHeight > 0 ? std::format(", in a field {:.1f} high ([Prompts] fFallUiGlyphSize)", fieldHeight) : std::string(),
                     g_afterAdvance ? " (as the menus advanced: [Prompts] bFixAfterAdvance)" : "");
         }
 
@@ -699,8 +712,12 @@ namespace ngvr::prompts
                         if (places.empty()) found += " none";
                     }
                     hints.places = std::move(places);
+                    if (hints.objects < 0) hints.opened = start;
                     hints.objects = nodes;
-                    hints.nextWalk = start + kWalkEvery;
+                    // [Prompts] fNewMenuSeconds: a bar built after the menu opened (FallUI's container's, up to 5 s on: fbx1) is found soon.
+                    const bool young = s.promptsNewMenuSeconds > 0 && start - hints.opened < std::chrono::duration<float>(s.promptsNewMenuSeconds);
+                    hints.nextWalk = start + (young ? std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(s.promptsNewMenuWalkEvery))
+                                                    : Clock::duration(kWalkEvery));
                 }
                 FixMenu(root, hints, s, name);
                 if (name == "HUDMenu") {
