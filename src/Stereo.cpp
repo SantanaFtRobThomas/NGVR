@@ -3808,12 +3808,26 @@ namespace ngvr
             if (!rd) return;
             if (eye == 0) {
                 // Not the highlight mask: kept here it held a stale picture (vhb1); it is kept at the end of the world (KeepLeftHighlight).
+                // [Debug] iBorrowFillTarget: that target kept in the normals' place, to be filled at the right eye's borrowed pixels too
+                const int fill = s.borrowFillTarget;
                 borrow::KeepLeft(g_context, MainDepthTexture(), GameTarget(rd, s.borrowColourTarget), GameTarget(rd, s.dlssMotionTarget), EyeCamera(), nullptr,
-                                 s.borrowAoDepth && s.borrowAoNormals ? GameTarget(rd, kAoNormalsSlot) : nullptr);
+                                 fill >= 0 ? GameTarget(rd, fill) : s.borrowAoDepth && s.borrowAoNormals ? GameTarget(rd, kAoNormalsSlot) : nullptr);
                 g_keptBeforeForward = true;
             } else if (g_borrowThisEye && g_keptBeforeForward) {
                 DepthBounds(false);   // the forward stage draws over every pixel
                 gputimer::StageStamp(1, "before the compose");
+                if (const int fill = s.borrowFillTarget; fill >= 0) {
+                    // [Debug] iBorrowFillTarget: the left eye's that target at the borrowed pixels too. Binding it to draw nulls any view of it
+                    // the game has bound to read, past the eight SavedDraw puts back: every pixel shader view goes back after.
+                    constexpr UINT kSlots = D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT;
+                    ID3D11ShaderResourceView* views[kSlots]{};
+                    g_context->PSGetShaderResources(0, kSlots, views);
+                    const bool filled = borrow::AoInputs(g_context, GameTarget(rd, fill), GameTarget(rd, s.dlssMotionTarget));
+                    g_context->PSSetShaderResources(0, kSlots, views);
+                    for (auto* v : views) if (v) v->Release();
+                    static bool s_said = false;
+                    if (!s_said) { s_said = true; REX::INFO("borrow: render target {} {} at the borrowed pixels before the forward stage ([Debug] iBorrowFillTarget)", fill, filled ? "filled from the left eye's" : "NOT filled"); }
+                }
                 borrow::FinishRight(g_context, MainDepthTexture(), GameTarget(rd, s.borrowColourTarget), GameTarget(rd, s.dlssMotionTarget), nullptr);
                 gputimer::StageStamp(1, "borrow compose");
                 g_composedBeforeForward = true;

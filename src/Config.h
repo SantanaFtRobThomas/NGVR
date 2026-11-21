@@ -111,6 +111,8 @@ namespace ngvr
         int         borrowHighlightTarget = 15; // [Stereo] that mask's render target, a logical id
         float       borrowCrackTolerance = 0.02f;   // [Stereo] how far apart in depth, as a share, a gap's two sides can be and be one surface
         bool        borrowShowMask = false; // [Debug] the right eye's borrowed pixels tinted magenta
+        int         borrowStencilTest = -1; // [Debug] iBorrowStencilTest: this stencil value written at the right eye's borrowed pixels by the compose; -1 none
+        int         borrowFillTarget = -1;  // [Debug] iBorrowFillTarget: this render target (platform slot) filled from the left eye's at borrowed pixels too; -1 none
         bool        borrowAlternate = false; // [Debug] borrow only in odd GPU timer windows, to compare with and without in one run
         std::vector<int> uiEyeSizeTargets;   // [Stereo] sUiEyeSizeTargets: stay at the eye's size when DLSS renders the world smaller
         bool        uiOwnDepth = true;     // [UI] the UI gets its own depth target when DLSS renders the world smaller than the eye

@@ -60,6 +60,8 @@ namespace ngvr::config
         "Debug.bTraceGpuFlush",
         "Debug.bKeepLeftLists",
         "Debug.bBorrowShowMask",
+        "Debug.iBorrowStencilTest",
+        "Debug.iBorrowFillTarget",
         "Debug.bTracePasses",
         "Debug.bLogParticleAxes",
         "Debug.bLogRenderers",

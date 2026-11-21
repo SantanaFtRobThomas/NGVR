@@ -1610,6 +1610,8 @@ namespace ngvr
             s.traceMenuDisplay = r.getBool("Debug", "bTraceMenuDisplay", s.traceMenuDisplay);
             s.maskDepthBounds = r.getBool("Debug", "bMaskDepthBounds", s.maskDepthBounds);
             s.borrowShowMask = r.getBool("Debug", "bBorrowShowMask", s.borrowShowMask);
+            s.borrowStencilTest = std::clamp(r.getInt("Debug", "iBorrowStencilTest", s.borrowStencilTest), -1, 255);
+            s.borrowFillTarget = std::clamp(r.getInt("Debug", "iBorrowFillTarget", s.borrowFillTarget), -1, 100);
             s.borrowAlternate = r.getBool("Debug", "bBorrowAlternate", s.borrowAlternate);
             s.traceUiBinds = r.getBool("Debug", "bTraceUiBinds", s.traceUiBinds);
             s.uiOwnDepth = r.getBool("UI", "bUiOwnDepth", s.uiOwnDepth);

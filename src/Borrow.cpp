@@ -256,6 +256,7 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         ID3D11Buffer*            g_cb = nullptr;
         ID3D11RasterizerState*   g_raster = nullptr;
         ID3D11DepthStencilState* g_depthWrite = nullptr;   // writes depth everywhere drawn, no stencil
+        ID3D11DepthStencilState* g_depthWriteStencil = nullptr;   // and the stencil, the reference's ([Debug] iBorrowStencilTest)
         ID3D11DepthStencilState* g_depthOff = nullptr;
         ID3D11BlendState*        g_blendOff = nullptr;
         ID3D11BlendState*        g_blendTint = nullptr;
@@ -502,6 +503,13 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         D3D11_DEPTH_STENCIL_DESC dd{};
         dd.DepthEnable = TRUE; dd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL; dd.DepthFunc = D3D11_COMPARISON_ALWAYS; dd.StencilEnable = FALSE;
         ok = ok && SUCCEEDED(a_device->CreateDepthStencilState(&dd, &g_depthWrite));
+        {
+            D3D11_DEPTH_STENCIL_DESC ds = dd;
+            ds.StencilEnable = TRUE; ds.StencilReadMask = 0xFF; ds.StencilWriteMask = 0xFF;
+            ds.FrontFace = { D3D11_STENCIL_OP_KEEP, D3D11_STENCIL_OP_KEEP, D3D11_STENCIL_OP_REPLACE, D3D11_COMPARISON_ALWAYS };
+            ds.BackFace = ds.FrontFace;
+            ok = ok && SUCCEEDED(a_device->CreateDepthStencilState(&ds, &g_depthWriteStencil));
+        }
         dd.DepthEnable = FALSE; dd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
         ok = ok && SUCCEEDED(a_device->CreateDepthStencilState(&dd, &g_depthOff));
         D3D11_BLEND_DESC bld{};
@@ -765,7 +773,11 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
             a_ctx->PSSetShaderResources(0, 6, views);
             a_ctx->PSSetSamplers(0, 2, g_samplers);
             a_ctx->PSSetShader(g_psCompose, nullptr, 0);
-            a_ctx->OMSetDepthStencilState(g_depthWrite, 0);
+            // [Debug] iBorrowStencilTest: a stencil value of its own at every borrowed pixel, which is 0 there, to find what in the
+            // right eye's forward stage reads it (the water per eye, 21b)
+            const int stencilTest = GetSettings().borrowStencilTest;
+            if (stencilTest >= 0 && stencilTest <= 255 && g_depthWriteStencil) a_ctx->OMSetDepthStencilState(g_depthWriteStencil, static_cast<UINT>(stencilTest));
+            else a_ctx->OMSetDepthStencilState(g_depthWrite, 0);
             a_ctx->OMSetBlendState(g_blendOff, factor, 0xffffffff);
             a_ctx->Draw(3, 0);
         }
