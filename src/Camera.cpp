@@ -192,6 +192,7 @@ namespace ngvr
         // [Terminal] bKeepBeforeWalk: the game's walking the player, perhaps to a terminal or bench: the view's kept, not yet known for one.
         bool              g_termPending = false;
         bool              g_pendingWalkEnded = false;
+        bool              g_walkLetGo = false;   // a walk's keep let go while the game still walks the player: not kept again till it stops
         std::chrono::steady_clock::time_point g_pendingAt{}, g_walkEndedAt{};
         std::chrono::steady_clock::time_point g_termRestoreAt{};
         int               g_termLogUpdates = 0;   // [Debug] bLogCamera: updates after the release still to log the view's yaw for
@@ -248,8 +249,10 @@ namespace ngvr
                 if (g_keepVisits.load() != s_movedLinesVisit) { s_movedLinesVisit = g_keepVisits.load(); s_movedLines = 0; }
                 // [Terminal] bKeepBeforeWalk: the game walking the player (its pathing; the player's own stick never is, tkk6): kept from
                 // where they stood, before the walk's first step moves the view.
+                const bool pathing = a_player->IsPathing();
+                if (!pathing) g_walkLetGo = false;
                 if (s.terminalKeepBeforeWalk && (s.terminalKeepPlace || s.benchKeepPlace) && g_freeSeen && a_player->parentCell == g_free.cell &&
-                    a_player->IsPathing()) {
+                    pathing && !g_walkLetGo) {
                     g_term = g_free;
                     g_termKind = 0;
                     g_termOn = true;
@@ -268,9 +271,11 @@ namespace ngvr
             }
             if (g_termPending) {
                 const auto now = std::chrono::steady_clock::now();
-                const auto release = [&](const char* a_why) {
+                const auto release = [&](const std::string& a_why) {
                     g_termOn = false;
                     g_termPending = false;
+                    g_walkLetGo = a_player->IsPathing();
+                    g_free = { { at.x, at.y, at.z, g_updateHeading }, a_player->data.angle.z, a_player->parentCell };
                     g_keepEndedMs = NowMs();
                     const float rx = at.x - g_term.view.x, ry = at.y - g_term.view.y;
                     REX::INFO("camera: [Terminal] bKeepBeforeWalk: {}: the view the game's again, the player {:.0f} units from where they stood", a_why,
@@ -287,13 +292,15 @@ namespace ngvr
                 }
                 if (a_player->parentCell != g_term.cell) { release("the player's in another cell"); return; }
                 if (a_player->IsPathing()) {
-                    if (now - g_pendingAt > std::chrono::seconds(3)) release("the game walked the player for 3 seconds: not a way in");
+                    if (now - g_pendingAt > std::chrono::duration<float>(s.terminalWalkMostSeconds))
+                        release(std::format("the game walked the player for {:.1f} seconds ([Terminal] fWalkMostSeconds): not a way in", s.terminalWalkMostSeconds));
                     return;
                 }
                 if (!g_pendingWalkEnded) { g_pendingWalkEnded = true; g_walkEndedAt = now; }
                 // Sitting in something not kept (a chair, a bed, power armor): released at once, not a second on.
                 if (a_player->DoGetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal) { release("the walk was to furniture not kept"); return; }
-                if (now - g_walkEndedAt > std::chrono::seconds(1)) release("the walk ended a second ago in no terminal or bench");
+                if (now - g_walkEndedAt > std::chrono::duration<float>(s.terminalWalkEndSeconds))
+                    release(std::format("the walk ended {:.1f} s ago in no terminal or bench ([Terminal] fWalkEndSeconds)", s.terminalWalkEndSeconds));
                 return;
             }
             if (in && !g_termOn) {

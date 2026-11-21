@@ -1064,6 +1064,8 @@ namespace ngvr
         bool        terminalKeepPlace = false;        // [Terminal] bKeepPlace: the view stays where you stood while a terminal is used, the player put back after
         float       terminalKeepPlaceMostUnits = 300; // [Terminal] fKeepPlaceMostUnits: not put back from further than this
         bool        terminalKeepBeforeWalk = true;    // [Terminal] bKeepBeforeWalk: with a keep on, the view kept from the start of the game's walk to it
+        float       terminalWalkMostSeconds = 3.0f;   // [Terminal] fWalkMostSeconds: a walk longer than this isn't a way in: let go
+        float       terminalWalkEndSeconds = 1.0f;    // [Terminal] fWalkEndSeconds: let go this long after a walk that ends in no furniture
         bool        terminalTintScreen = false;       // [Terminal] bTintScreen: the monitor's screen in the Pip-Boy colour while it's used there
         float       terminalScreenBrightness = 1;     // [Terminal] fScreenBrightness: that screen's brightness
         // [Laser] bHideWeaponInMenus, bHideWeaponInQuick, bHideWeaponInSettings: the weapon out of the hand while that laser shows

@@ -1421,6 +1421,8 @@ namespace ngvr
             }
             s.terminalKeepPlaceMostUnits = std::max(r.getFloat("Terminal", "fKeepPlaceMostUnits", s.terminalKeepPlaceMostUnits), 0.0f);
             s.terminalKeepBeforeWalk = r.getBool("Terminal", "bKeepBeforeWalk", s.terminalKeepBeforeWalk);
+            s.terminalWalkMostSeconds = std::clamp(r.getFloat("Terminal", "fWalkMostSeconds", s.terminalWalkMostSeconds), 0.2f, 30.0f);
+            s.terminalWalkEndSeconds = std::clamp(r.getFloat("Terminal", "fWalkEndSeconds", s.terminalWalkEndSeconds), 0.0f, 10.0f);
             s.terminalTintScreen = r.getBool("Terminal", "bTintScreen", s.terminalTintScreen);
             s.terminalScreenBrightness = std::clamp(r.getFloat("Terminal", "fScreenBrightness", s.terminalScreenBrightness), 0.05f, 1.0f);
             s.menuEnabled = r.getBool("Menu", "bEnabled", s.menuEnabled);
