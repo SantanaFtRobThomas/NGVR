@@ -4379,6 +4379,7 @@ namespace ngvr
             std::set<std::string> stencilModes;
             std::set<std::string> targets;   // the render targets drawn to: platform slot, size and format
             std::set<int> psReads;           // the game's render targets the draws' pixel shaders have bound (platform slots; 1000 + a depth target's)
+            std::map<std::string, std::pair<int, std::uint32_t>> forwardReads;   // the forward stage's draws by what each slot reads: how many, and the first's place
         };
         std::vector<std::pair<std::string, PassStats>> g_passStats;   // in the order the stages came
         void NotePass(ID3D11DeviceContext* a_ctx, bool a_dispatch)
@@ -4433,16 +4434,71 @@ namespace ngvr
                 ID3D11ShaderResourceView* views[16]{};
                 a_ctx->PSGetShaderResources(0, 16, views);
                 auto* const rdr = RE::BSGraphics::GetRendererData();
-                for (auto* v : views) {
+                const bool forward = name == "forward";
+                std::string reads;
+                for (int slot = 0; slot < 16; ++slot) {
+                    auto* const v = views[slot];
                     if (!v) continue;
+                    if (forward) {
+                        ID3D11Resource* fr = nullptr;
+                        v->GetResource(&fr);
+                        std::string what = "-";
+                        for (int k = 0; rdr && fr && k < 101 && what == "-"; ++k) if (reinterpret_cast<ID3D11Resource*>(rdr->renderTargets[k].texture) == fr) what = std::format("{}", k);
+                        for (int k = 0; rdr && fr && k < 13 && what == "-"; ++k) {
+                            if (reinterpret_cast<ID3D11Resource*>(rdr->depthStencilTargets[k].texture) != fr) continue;
+                            what = fr == MainDepthTexture() ? std::string{ "main depth" } : std::format("depth{}", k);
+                        }
+                        if (what == "-" && fr) {
+                            D3D11_TEXTURE2D_DESC td{};
+                            D3D11_RESOURCE_DIMENSION dim{};
+                            fr->GetType(&dim);
+                            if (dim == D3D11_RESOURCE_DIMENSION_TEXTURE2D) static_cast<ID3D11Texture2D*>(fr)->GetDesc(&td);
+                            what = std::format("{}x{}", td.Width, td.Height);
+                        }
+                        if (fr) fr->Release();
+                        reads += std::format(" {}:{}", slot, what);
+                    }
                     ID3D11Resource* r = nullptr;
                     v->GetResource(&r);
                     bool found = false;
                     for (int k = 0; rdr && r && k < 101; ++k) if (reinterpret_cast<ID3D11Resource*>(rdr->renderTargets[k].texture) == r) { p.psReads.insert(k); found = true; break; }
-                    // and the depth targets: which depth the forward stage's water and particles read (the water per eye, 21b)
+                    // and the depth targets (platform slot 2 is the main depth on 1.11.240): which the forward stage's water reads (21b)
                     for (int k = 0; !found && rdr && r && k < 13; ++k) if (reinterpret_cast<ID3D11Resource*>(rdr->depthStencilTargets[k].texture) == r) { p.psReads.insert(1000 + k); break; }
                     if (r) r->Release();
                     v->Release();
+                }
+                if (forward) {
+                    // and what it draws to, and its pixel shader, so the water's draw can be told from a copy's
+                    ID3D11RenderTargetView* rtv0 = nullptr;
+                    a_ctx->OMGetRenderTargets(1, &rtv0, nullptr);
+                    std::string to = "none";
+                    if (rtv0) {
+                        ID3D11Resource* tr = nullptr;
+                        rtv0->GetResource(&tr);
+                        for (int k = 0; rdr && tr && k < 101; ++k) if (reinterpret_cast<ID3D11Resource*>(rdr->renderTargets[k].texture) == tr) { to = std::format("{}", k); break; }
+                        if (tr) tr->Release();
+                        rtv0->Release();
+                    }
+                    ID3D11PixelShader* ps = nullptr;
+                    a_ctx->PSGetShader(&ps, nullptr, nullptr);
+                    // and its depth and stencil tests: the stencil at borrowed pixels is 0, the left eye's isn't
+                    std::string tests = "no depth state";
+                    ID3D11DepthStencilState* dss = nullptr;
+                    UINT ref = 0;
+                    a_ctx->OMGetDepthStencilState(&dss, &ref);
+                    if (dss) {
+                        D3D11_DEPTH_STENCIL_DESC dd{};
+                        dss->GetDesc(&dd);
+                        tests = std::format("depth {} func {}", dd.DepthEnable ? "on" : "off", static_cast<int>(dd.DepthFunc));
+                        if (dd.StencilEnable) tests += std::format(", stencil func {} ref {} read {:x}", static_cast<int>(dd.FrontFace.StencilFunc), ref, dd.StencilReadMask);
+                        dss->Release();
+                    }
+                    reads = std::format(" to {}, ps {:p}, {};{}", to, static_cast<void*>(ps), tests, reads.empty() ? std::string{ " none" } : reads);
+                    if (ps) ps->Release();
+                }
+                if (forward && (p.forwardReads.size() < 40 || p.forwardReads.contains(reads))) {
+                    auto& [count, first] = p.forwardReads[reads];
+                    if (count++ == 0) first = p.draws;
                 }
             }
             ID3D11RenderTargetView* rtvs[8]{};
@@ -4524,6 +4580,10 @@ namespace ngvr
                 for (const int k : p.psReads) modes += k >= 1000 ? std::format(" depth{}", k - 1000) : std::format(" {}", k);
                 REX::INFO("passes: {}: {} draws, {} with a depth-stencil view ({} the main depth, {} read-only), {} depth-tested, {} writing depth, {} with stencil on, {} dispatches{}",
                     name, p.draws, p.dsv, p.mainDsv, p.readOnlyDsv, p.depthTest, p.depthWrite, p.stencil, p.dispatches, modes);
+                std::vector<std::pair<std::uint32_t, std::string>> byPlace;
+                for (const auto& [reads, seen] : p.forwardReads) byPlace.emplace_back(seen.second, std::format("{} draws from draw {} read, slot:target,{}", seen.first, seen.second, reads));
+                std::sort(byPlace.begin(), byPlace.end());
+                for (const auto& [place, line] : byPlace) REX::INFO("passes: {}: {}", name, line);
             }
             g_passStats.clear();
         }
