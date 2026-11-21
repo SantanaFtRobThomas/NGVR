@@ -251,7 +251,9 @@ namespace ngvr
                 // where they stood, before the walk's first step moves the view.
                 const bool pathing = a_player->IsPathing();
                 if (!pathing) g_walkLetGo = false;
-                if (s.terminalKeepBeforeWalk && (s.terminalKeepPlace || s.benchKeepPlace) && g_freeSeen && a_player->parentCell == g_free.cell &&
+                // bKeepPlace's alone: only a terminal's way in is such a walk (a bench's, a chair's and power armor's weren't: bnq, chr, pak),
+                // and with bKeepPlace off a terminal's view is the game's, which a hold let go at its way in would break.
+                if (s.terminalKeepBeforeWalk && s.terminalKeepPlace && g_freeSeen && a_player->parentCell == g_free.cell &&
                     pathing && !g_walkLetGo) {
                     g_term = g_free;
                     g_termKind = 0;
