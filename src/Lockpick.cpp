@@ -51,6 +51,9 @@ namespace ngvr::lockpick
         bool  g_wristRefSet[2]{ false, false };
         float g_wristPick = 0, g_wristTurn = 0, g_twist[2]{ 0, 0 };
         std::int64_t g_wristAt = 0;
+        float g_lastStrain = 0;    // the pick's strain (1 - its health) last seen: it only falls as a new pin comes in
+        bool  g_wristWait = false; // [Lockpick] bWristsWaitAfterBreak: a pin broke and the lock hand hasn't rolled back since
+        int   g_pinsBroken = 0;
         std::atomic<bool> g_boxUp{ false };   // a message box over the lock, as its last frame saw
 
         REL::THookVFT<void(void*, const RE::ThumbstickEvent*)>* g_thumbstick = nullptr;
@@ -396,6 +399,9 @@ namespace ngvr::lockpick
             g_wristPick = Field(a_menu, kPick);
             g_wristTurn = 0;
             g_wristAt = 0;
+            g_lastStrain = g_strainRumble.load();
+            g_wristWait = false;
+            g_pinsBroken = 0;
         }
         float& pick = Field(a_menu, kPick);
         const float lock = Field(a_menu, kLock);
@@ -411,6 +417,18 @@ namespace ngvr::lockpick
             float turn = LockTurn(f.hand[lh].stickX, f.hand[lh].trigger, s.lockpickTurnDeadzone);
             float a = 0;
             bool pickWanted = false;
+            // A pin broke: the strain the game rumbles (1 - the pin's health) falls as the new one comes in, and it never falls otherwise.
+            if (const float strainNow = g_strainRumble.load(); strainNow < g_lastStrain - 0.4f) {
+                ++g_pinsBroken;
+                const bool wait = s.lockpickWrists && s.lockpickWristsWaitAfterBreak && g_wristTurn >= s.lockpickTurnDeadzone;
+                if (wait) { g_wristWait = true; g_wristTurn = 0; }   // at once, not eased: the new pin isn't strained meanwhile (lws2: to 0.22 eased)
+                if (s.lockpickLog)
+                    REX::INFO("lockpick: a pin broke ({} this lock; its strain {:.2f} to {:.2f}){}", g_pinsBroken, g_lastStrain, strainNow,
+                        wait ? ": the lock hand's roll won't turn the lock till it's rolled back ([Lockpick] bWristsWaitAfterBreak)" : "");
+                g_lastStrain = strainNow;
+            } else {
+                g_lastStrain = strainNow;
+            }
             if (s.lockpickWrists) {
                 // [Lockpick] bWrists: each hand's roll since the menu opened, eased; the pick hand's points the pick, the lock hand's turns
                 // the lock (the trigger and stick still do too).
@@ -425,7 +443,14 @@ namespace ngvr::lockpick
                     }
                     g_twist[h] = TwistDegrees(g_wristRef[h], f.hand[h].pose.rot, s.lockpickWristAxisPitch);
                 }
-                if (g_wristRefSet[lh] && f.hand[lh].tracked) g_wristTurn = Ease(g_wristTurn, TurnFromRoll(g_twist[lh], s.lockpickLockFullDegrees), dt, s.lockpickWristSeconds);
+                if (g_wristRefSet[lh] && f.hand[lh].tracked) {
+                    const float wanted = TurnFromRoll(g_twist[lh], s.lockpickLockFullDegrees);
+                    if (g_wristWait && wanted < s.lockpickTurnDeadzone) {
+                        g_wristWait = false;
+                        if (s.lockpickLog) REX::INFO("lockpick: the lock hand rolled back after the pin broke: its roll turns the lock again");
+                    }
+                    g_wristTurn = Ease(g_wristTurn, g_wristWait ? 0.0f : wanted, dt, s.lockpickWristSeconds);
+                }
                 if (g_wristTurn >= s.lockpickTurnDeadzone) turn = std::max(turn, g_wristTurn);
                 if (g_wristRefSet[ph] && f.hand[ph].tracked) {
                     g_wristPick = Ease(g_wristPick, PickFromRoll(g_twist[ph], s.lockpickPickGain), dt, s.lockpickWristSeconds);

@@ -1054,6 +1054,7 @@ namespace ngvr
         float       lockpickPickGain = 1.0f;     // [Lockpick] fPickPerDegree: the pick's degrees for each of the pick hand's roll
         float       lockpickLockFullDegrees = 45.0f;   // [Lockpick] fLockFullDegrees: the lock hand's roll that turns the lock fully, clockwise
         float       lockpickWristAxisPitch = -40.0f;   // [Lockpick] fWristAxisPitch: the roll's axis, degrees up from the controller's forward
+        bool        lockpickWristsWaitAfterBreak = true;   // [Lockpick] bWristsWaitAfterBreak: after a pin breaks, the lock hand rolls back before it turns again
         bool        lockpickWorld = false;       // [Lockpick] bWorld: the game's lock and pick in the world ahead, as FO4VR's, not on the panel
         float       lockpickWorldAhead = 55, lockpickWorldDown = 2, lockpickWorldScale = 0.7f;   // [Lockpick] fWorldAhead, fWorldDown (units), fWorldScale
         float       lockpickWorldLockDepth = -10;   // [Lockpick] fWorldLockDepth: the lock's root along +y in the menu's scene (FO4VR's fLockPositionY)

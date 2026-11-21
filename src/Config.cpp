@@ -1399,6 +1399,7 @@ namespace ngvr
             s.lockpickPickGain = std::clamp(r.getFloat("Lockpick", "fPickPerDegree", s.lockpickPickGain), 0.1f, 5.0f);
             s.lockpickLockFullDegrees = std::clamp(r.getFloat("Lockpick", "fLockFullDegrees", s.lockpickLockFullDegrees), -180.0f, 180.0f);
             s.lockpickWristAxisPitch = std::clamp(r.getFloat("Lockpick", "fWristAxisPitch", s.lockpickWristAxisPitch), -90.0f, 90.0f);
+            s.lockpickWristsWaitAfterBreak = r.getBool("Lockpick", "bWristsWaitAfterBreak", s.lockpickWristsWaitAfterBreak);
             s.lockpickLog = r.getBool("Lockpick", "bLog", s.lockpickLog);
             s.lockpickReleaseTurn = r.getBool("Lockpick", "bReleaseTurn", s.lockpickReleaseTurn);
             s.lockpickWorld = r.getBool("Lockpick", "bWorld", s.lockpickWorld);
