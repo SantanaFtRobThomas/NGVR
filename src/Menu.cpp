@@ -18,6 +18,7 @@
 #include "Quick.h"
 #include "Subtitles.h"
 #include "OffPrompt.h"
+#include "QuestMarkers.h"
 #include "UiLogic.h"
 #include "Workshop.h"
 
@@ -67,6 +68,10 @@ namespace ngvr::menu
         bool                    g_gameDrawn = false;      // [Activate] bCardPrompt: the picture has the game's prompt's card at g_gameRect
         ui::Rect                g_gameRect;
         std::uint64_t           g_gameSerial = 0;
+        bool                    g_labelDrawn = false;     // [QuestMarkers] bPlayerMarkerLabel: the picture has the label at g_labelRect, in the strip
+        ui::Rect                g_labelRect;
+        float                   g_labelLines = 0;         // its height in lines of its name's text
+        std::uint64_t           g_labelSerial = 0;
 
         ui::PanelPose g_pose;
         bool          g_placed = false;
@@ -1136,6 +1141,14 @@ namespace ngvr::menu
             g_gameRect = a_rect;
         }
 
+        void LabelDrawn(bool a_drawn, ui::Rect a_rect = {}, float a_lines = 0)
+        {
+            std::scoped_lock l(g_paletteMutex);
+            g_labelDrawn = a_drawn;
+            g_labelRect = a_rect;
+            g_labelLines = a_lines;
+        }
+
         // [Activate] bBothPrompts: the other hand's prompt in the picture's lower left, as the game's own on the hand has it: what it is,
         // and under it the other hand's lower button and the game's word for what it does, in the game's font and the HUD's colour,
         // on dark glass. Its box. a_top: its top in the picture, as a share of its height. [Activate] bCardPrompt's card for the game's
@@ -1200,6 +1213,45 @@ namespace ngvr::menu
                 y += glyph + size * 0.2f;
             }
             return ui::Rect{ 0, top, w, h };
+        }
+
+        // [QuestMarkers] bPlayerMarkerLabel: the marker's name and, under it, its distance, dimmer, each centred, in the game's font and
+        // the HUD's colour, on dark glass, at the top of the strip beside the menu's part (the subtitle and the cards can take the whole of
+        // that part; the strip is the workshop's, and the label isn't drawn while it's up). Text too wide for the strip is made smaller.
+        // Its box, and its height in lines of the name's text as first sized.
+        ui::Rect BuildMarkerLabel(const questmarkers::Label& a_label, float& a_lines)
+        {
+            const auto& s = GetSettings();
+            ImFont* font = QuickFont();
+            const float strip = static_cast<float>(kPaletteStrip), x0 = static_cast<float>(g_w);
+            float size = s.menuFontSize, under = size * 0.8f, pad = size * 0.35f;
+            const auto measure = [&](float a_size, const std::string& a_text) { return a_text.empty() ? 0.0f : font->CalcTextSizeA(a_size, FLT_MAX, 0, a_text.c_str()).x; };
+            float widest = std::max(measure(size, a_label.name), measure(under, a_label.distance));
+            const float room = strip - 2 * pad;
+            if (widest > room && widest > 0) {
+                const float k = room / widest;
+                size *= k; under *= k; widest *= k;
+            }
+            const float* hud = panel::HudShows();
+            const auto in = [&](float a_alpha) {
+                const auto byte = [](float v) { return static_cast<int>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
+                return IM_COL32(byte(hud[0]), byte(hud[1]), byte(hud[2]), byte(a_alpha));
+            };
+            const bool two = !a_label.distance.empty() && !a_label.name.empty();
+            const float w = std::min(widest + 2 * pad, strip);
+            const float h = pad + (a_label.name.empty() ? 0 : size) + (two ? size * 0.15f : 0) + (a_label.distance.empty() ? 0 : under) + pad;
+            const float left = x0 + (strip - w) / 2;
+            auto* dl = ImGui::GetBackgroundDrawList();
+            dl->AddRectFilled(ImVec2(left, 0), ImVec2(left + w, h), IM_COL32(0, 0, 0, static_cast<int>(s.subtitlesBackdrop * 255.0f + 0.5f)), size * 0.35f);
+            float y = pad;
+            if (!a_label.name.empty()) {
+                dl->AddText(font, size, ImVec2(left + (w - measure(size, a_label.name)) / 2, y), in(1.0f), a_label.name.c_str());
+                y += size + (two ? size * 0.15f : 0);
+            }
+            if (!a_label.distance.empty()) dl->AddText(font, under, ImVec2(left + (w - measure(under, a_label.distance)) / 2, y), in(0.85f), a_label.distance.c_str());
+            // The panel's height in lines of the name at the menu's own size, so a name made smaller for the strip stays smaller in the world.
+            a_lines = h / s.menuFontSize;
+            return ui::Rect{ left, 0, w, h };
         }
 
         // [Subtitles] bOwn: the line in the picture's top left, as the HUD has it: the speaker's name over it, dimmer, each line centred and
@@ -1272,7 +1324,7 @@ namespace ngvr::menu
 
         // [Workshop] bPalette or bNudgeBox, or [Subtitles] bOwn's line, with no menu open: a frame of its own, with them alone in it.
         void PaletteFrame(ID3D11DeviceContext* a_ctx, bool a_palette, bool a_box, const subtitles::Line* a_line = nullptr, const offprompt::Line* a_off = nullptr,
-            const offprompt::Line* a_game = nullptr)
+            const offprompt::Line* a_game = nullptr, const questmarkers::Label* a_label = nullptr)
         {
             const auto now = std::chrono::steady_clock::now();
             const float dt = g_last.time_since_epoch().count() ? std::chrono::duration<float>(now - g_last).count() : 1.0f / 72.0f;
@@ -1291,6 +1343,13 @@ namespace ngvr::menu
             else OffDrawn(false);
             if (a_game) GameDrawn(true, BuildOffPrompt(*a_game, 0.76f));
             else GameDrawn(false);
+            if (a_label && !a_palette && !a_box) {
+                float lines = 0;
+                const auto rect = BuildMarkerLabel(*a_label, lines);
+                LabelDrawn(true, rect, lines);
+            } else {
+                LabelDrawn(false);
+            }
             ImGui::Render();
             Render(a_ctx);
         }
@@ -1478,24 +1537,30 @@ namespace ngvr::menu
             offprompt::Line offLine, gameLine;   // [Activate] bBothPrompts, bCardPrompt
             const bool off = offprompt::Current(offLine);
             const bool game = offprompt::Current(gameLine, offprompt::Which::Game);
+            // [QuestMarkers] bPlayerMarkerLabel, in the strip: not while the workshop's palette or nudge box has it.
+            questmarkers::Label labelLine;
+            const bool label = !paletteUp && !boxUp && questmarkers::CurrentLabel(labelLine);
             bool others = false;   // the picture still has a palette or nudge box that's now gone: drawn again, without them
             { std::scoped_lock l(g_paletteMutex); others = g_paletteDrawn || g_nudgeDrawn; }
             // Drawn already: each of the line and the prompt as it was drawn, or gone and not drawn.
             const bool lineSame = subtitle ? g_subtitleDrawn && line.serial == g_subtitleSerial : !g_subtitleDrawn;
             const bool offSame = off ? g_offDrawn && offLine.serial == g_offSerial : !g_offDrawn;
             const bool gameSame = game ? g_gameDrawn && gameLine.serial == g_gameSerial : !g_gameDrawn;
-            if ((subtitle || off || game) && !paletteUp && !boxUp && !others && lineSame && offSame && gameSame) return;
+            const bool labelSame = label ? g_labelDrawn && labelLine.serial == g_labelSerial : !g_labelDrawn;
+            if ((subtitle || off || game || label) && !paletteUp && !boxUp && !others && lineSame && offSame && gameSame && labelSame) return;
             g_subtitleSerial = subtitle ? line.serial : 0;
             g_offSerial = off ? offLine.serial : 0;
             g_gameSerial = game ? gameLine.serial : 0;
-            if ((paletteUp || boxUp || subtitle || off || game) && Start(a_device, a_ctx))
-                PaletteFrame(a_ctx, paletteUp, boxUp, subtitle ? &line : nullptr, off ? &offLine : nullptr, game ? &gameLine : nullptr);
-            else { PaletteDrawn(false); NudgeDrawn(false); SubtitleDrawn(false); OffDrawn(false); GameDrawn(false); }
+            g_labelSerial = label ? labelLine.serial : 0;
+            if ((paletteUp || boxUp || subtitle || off || game || label) && Start(a_device, a_ctx))
+                PaletteFrame(a_ctx, paletteUp, boxUp, subtitle ? &line : nullptr, off ? &offLine : nullptr, game ? &gameLine : nullptr, label ? &labelLine : nullptr);
+            else { PaletteDrawn(false); NudgeDrawn(false); SubtitleDrawn(false); OffDrawn(false); GameDrawn(false); LabelDrawn(false); }
             return;
         }
         SubtitleDrawn(false);
         OffDrawn(false);
         GameDrawn(false);
+        LabelDrawn(false);
         const auto& s = GetSettings();
         const bool quick = g_quick;
         const bool keys = g_keys;   // [Input] bOwnKeyboard: over the game's menu that asked for text, so not closed by it
@@ -1732,6 +1797,35 @@ namespace ngvr::menu
             panel::EyeClip(corners, PosOf(a_frame.head), MatOf(a_frame.head), e, clip);
             const float src[4]{ rect.x, rect.y, rect.w, rect.h };
             blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, src, 1.0f, false, nullptr, true);
+        }
+    }
+
+    void DrawMarkerLabel(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame)
+    {
+        auto* hs = GetHeadset();
+        if (!g_ready || !a_eye || !hs || !a_frame.head.valid) return;
+        ui::Rect rect;
+        float lines = 0;
+        {
+            std::scoped_lock l(g_paletteMutex);
+            if (!g_labelDrawn) return;
+            rect = g_labelRect;
+            lines = g_labelLines;
+        }
+        if (!(rect.w > 0 && rect.h > 0 && lines > 0)) return;
+        ui::PanelPose pose;
+        if (!questmarkers::LabelPose(a_frame, rect.w / rect.h, lines, pose)) return;
+        math::Vec3 corners[4];
+        float clip[4][4];
+        ui::PanelCorners(pose, corners);
+        panel::EyeClip(corners, PosOf(a_frame.head), MatOf(a_frame.head), hs->Eye(a_eyeIndex), clip);
+        const float src[4]{ rect.x, rect.y, rect.w, rect.h };
+        blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, src, GetSettings().questMarkerAlpha, false, nullptr, true);
+        static bool s_said = false;
+        if (!s_said && a_eyeIndex == 0) {
+            s_said = true;
+            REX::INFO("quest markers: the label drawn {:.2f} m wide, {:.2f} m high, {:.1f} m off ([QuestMarkers] bPlayerMarkerLabel)", pose.width, pose.height,
+                math::Length(math::Sub(pose.centre, PosOf(a_frame.head))));
         }
     }
 

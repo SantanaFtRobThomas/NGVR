@@ -83,6 +83,27 @@ int main()
     CHECK(Drawn(2, types) && !Drawn(4, types));
     CHECK(TypesOf("").empty());
 
+    // [QuestMarkers] bPlayerMarkerLabel: the distance on the ground, whatever the heights; its text in steps.
+    CHECK(Near(FlatMetres(0, 0, 300, 400, 70), 500.0f / 70.0f));
+    CHECK(DistanceText(0) == "0 m" && DistanceText(-3) == "0 m");
+    CHECK(DistanceText(12.4f) == "12 m" && DistanceText(99.4f) == "99 m");
+    CHECK(DistanceText(99.6f) == "100 m" && DistanceText(354) == "350 m" && DistanceText(356) == "360 m" && DistanceText(994) == "990 m");
+    CHECK(DistanceText(995) == "1.0 km" && DistanceText(1260) == "1.3 km" && DistanceText(12340) == "12.3 km");
+
+    {   // The label under a marker: the same facing, its top under the marker's point, its middle under the marker's.
+        const math::Vec3 target{ 0, 1.6f, -10 };
+        ui::PanelPose m;
+        CHECK(Billboard(head, target, 25, 2, m));
+        const auto l = LabelUnder(m, 0.1f, 3.0f, 0.12f);
+        CHECK(Near(l.width, 0.3f) && Near(l.height, 0.1f));
+        CHECK(Near(l.right, m.right) && Near(l.up, m.up));
+        const math::Vec3 point = math::Sub(m.centre, math::Scale(m.up, m.height * kPointBelowMiddle));   // the marker's point, on the target's line
+        CHECK(Near(point, math::Vec3{ 0, 1.6f, -10 }, 1e-3f));
+        const math::Vec3 top = math::Add(l.centre, math::Scale(l.up, l.height * 0.5f));
+        CHECK(Near(math::Length(math::Sub(point, top)), m.height * 0.12f, 1e-4f));
+        CHECK(top.y < point.y);
+    }
+
     std::printf("QuestMarkers tests passed\n");
     return 0;
 }

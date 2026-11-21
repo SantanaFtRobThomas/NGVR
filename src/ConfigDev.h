@@ -96,6 +96,7 @@ namespace ngvr::config
         "Debug.iFakeRightButtons",
         "Debug.sFakeInput",
         "Debug.bFakeInputFromStart",
+        "Debug.sFakePlayerMarker",
         "Debug.iSoundTest",
         "Debug.bSkipActionEvents",
         "Debug.fDryPressesAfterSeconds",

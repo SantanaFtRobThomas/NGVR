@@ -936,6 +936,11 @@ namespace ngvr
         float       questMarkerEnemyColour[3]{};     // [QuestMarkers] sEnemyColour: their tint, 0 to 1
         bool        questMarkerEnemyColourSet = false;   // [QuestMarkers] sEnemyColour given; otherwise the HUD's colour, as the rest
         bool        questMarkerPlayer = false;       // [QuestMarkers] bPlayerMarker: the marker you set on the map, from the player, drawn as type 3
+        float       questMarkerPlayerStroke = 0.06f; // [QuestMarkers] fPlayerMarkerStroke: its chevron's stroke, a share of its size (the rest 0.14)
+        bool        questMarkerPlayerLabel = false;  // [QuestMarkers] bPlayerMarkerLabel: its name and distance under it (Menu.cpp)
+        std::string questMarkerPlayerName = "Custom destination";   // [QuestMarkers] sPlayerMarkerName: the label's name
+        bool        questMarkerPlayerDistance = true;   // [QuestMarkers] bPlayerMarkerDistance: the label's distance line
+        float       questMarkerLabelDegrees = 1.2f;  // [QuestMarkers] fLabelDegrees: the label's name line, as the eye sees it
         bool        flatOnPanel = true;    // flat frames and menus go on a panel, not stretched over each eye
         float       panelWidth = 2.4f;     // its width, in metres
         float       panelDepth = 1.5f;     // how far ahead it is, in metres
@@ -1199,6 +1204,7 @@ namespace ngvr
         float       fakeLeftStickX = 0, fakeLeftStickY = 0, fakeRightStickX = 0, fakeRightStickY = 0;  // the fake headset's sticks
         int         fakeLeftButtons = 0, fakeRightButtons = 0;  // VrButton bits held on the fake controllers
         bool        fakeInputFromStart = false;  // sFakeInput's clock starts at the first frame rather than at a load
+        std::string fakePlayerMarker;      // [Debug] sFakePlayerMarker: "x,y", a map marker taken to be set there (QuestMarkers.cpp)
         std::string fakeInput;             // timed changes: "6:L32 6.3:L0 8:LY1" (seconds after the game loaded, then L/R buttons or LX/LY/RX/RY sticks)
         bool        logCamera = false;     // log the camera node tree and matrices on a few frames
         bool        logConsole = false;    // log what the game's console prints, for tests that run console commands

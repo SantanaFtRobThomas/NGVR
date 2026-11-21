@@ -868,6 +868,7 @@ namespace ngvr
             sight::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame, GetSettings().sightWorldEndDepth ? EyeDepthKept(a_eyeIndex) : EyeDepthNow());   // [Sight] bWorldEndDepth
             handhud::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame);
             questmarkers::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame);
+            menu::DrawMarkerLabel(g_context, a_eye, a_eyeIndex, g_renderFrame);   // [QuestMarkers] bPlayerMarkerLabel
             nudgeaxes::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame);
             nudgeaxes::DrawPointer(g_context, a_eye, a_eyeIndex, g_renderFrame, EyeDepthKept(a_eyeIndex));
             menu::DrawPalette(g_context, a_eye, a_eyeIndex, g_renderFrame);

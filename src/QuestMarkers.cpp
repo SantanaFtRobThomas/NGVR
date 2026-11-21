@@ -18,6 +18,7 @@
 #include <d3d11.h>
 
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <mutex>
 #include <vector>
@@ -40,9 +41,14 @@ namespace ngvr::questmarkers
         std::mutex          g_mutex;
         std::vector<Marker> g_markers;
         std::vector<int>    g_types;
-        // The chevron, and bEnemyDiamond's diamond.
-        ID3D11Texture2D*    g_picture[2]{};
-        bool                g_pictureFailed[2]{};
+        // The chevron, bEnemyDiamond's diamond, and the marker you set on the map's chevron with its own stroke
+        // ([QuestMarkers] fPlayerMarkerStroke).
+        enum Kind { kChevron, kDiamond, kPlayerChevron, kKinds };
+        ID3D11Texture2D*    g_picture[kKinds]{};
+        bool                g_pictureFailed[kKinds]{};
+        // [QuestMarkers] bPlayerMarkerLabel: its text, from the game's thread.
+        Label               g_label;
+        bool                g_labelOn = false;
 
         using ProjectFn = bool(RE::HUDMarkerData*, void*);
         REL::THook<ProjectFn>* g_hook = nullptr;
@@ -79,12 +85,14 @@ namespace ngvr::questmarkers
             return s.questMarkersHideGame ? false : onShow;
         }
 
-        // The marker's picture with its mips, each level drawn from Chevron (a_diamond: Diamond) at its own size, so it stays clean small.
-        // White: the colour comes as a tint.
-        ID3D11Texture2D* Picture(ID3D11DeviceContext* a_ctx, bool a_diamond)
+        // The marker's picture with its mips, each level drawn from Chevron (kDiamond: Diamond) at its own size, so it stays clean small.
+        // White: the colour comes as a tint. kPlayerChevron's stroke is [QuestMarkers] fPlayerMarkerStroke, as first drawn.
+        ID3D11Texture2D* Picture(ID3D11DeviceContext* a_ctx, Kind a_kind)
         {
-            auto*& picture = g_picture[a_diamond ? 1 : 0];
-            bool& failed = g_pictureFailed[a_diamond ? 1 : 0];
+            auto*& picture = g_picture[a_kind];
+            bool& failed = g_pictureFailed[a_kind];
+            const bool diamond = a_kind == kDiamond;
+            const float stroke = a_kind == kPlayerChevron ? GetSettings().questMarkerPlayerStroke : 0.14f;
             if (picture || failed) return picture;
             ID3D11Device* device = nullptr;
             a_ctx->GetDevice(&device);
@@ -97,7 +105,7 @@ namespace ngvr::questmarkers
                 for (std::uint32_t y = 0; y < size; ++y)
                     for (std::uint32_t x = 0; x < size; ++x) {
                         const float u = (static_cast<float>(x) + 0.5f) / static_cast<float>(size), v = (static_cast<float>(y) + 0.5f) / static_cast<float>(size);
-                        const float a = a_diamond ? Diamond(u, v, 0.14f, soft) : Chevron(u, v, 0.14f, soft);
+                        const float a = diamond ? Diamond(u, v, stroke, soft) : Chevron(u, v, stroke, soft);
                         px[static_cast<std::size_t>(y) * size + x] = 0x00FFFFFFu | (static_cast<std::uint32_t>(std::lround(std::clamp(a, 0.0f, 1.0f) * 255.0f)) << 24);
                     }
                 if (size == 1) break;
@@ -149,26 +157,31 @@ namespace ngvr::questmarkers
     void Update()
     {
         const auto& s = GetSettings();
-        if (!s.questMarkersEnabled || !s.questMarkerPlayer || !g_hook || !Drawn(3, g_types)) return;
+        const auto labelOff = [] { std::scoped_lock l(g_mutex); g_labelOn = false; };
+        if (!s.questMarkersEnabled || !s.questMarkerPlayer || !g_hook || !Drawn(3, g_types)) { labelOff(); return; }
         auto* const player = RE::PlayerCharacter::GetSingleton();
-        if (!player) return;
-        const std::uint32_t handle = *reinterpret_cast<const std::uint32_t*>(&player->playerMapMarker);
+        if (!player) { labelOff(); return; }
+        std::uint32_t handle = *reinterpret_cast<const std::uint32_t*>(&player->playerMapMarker);
+        // [Debug] sFakePlayerMarker: with none set on the map, one taken to be at that point, where the player is.
+        float fake[2]{ 0, 0 };
+        const bool faked = !handle && !s.fakePlayerMarker.empty() && std::sscanf(s.fakePlayerMarker.c_str(), "%f , %f", &fake[0], &fake[1]) == 2;
+        if (faked) handle = 0xFFFFFFu;
         static std::uint32_t s_handleWas = 0;
         static int s_said = 0;
         const bool changed = handle != s_handleWas;
         s_handleWas = handle;
-        if (!handle) { if (changed && s_said++ < 40) REX::INFO("quest markers: your map marker is cleared"); return; }
-        const auto ref = player->playerMapMarker.get();
-        if (!ref) { if (changed && s_said++ < 40) REX::INFO("quest markers: your map marker's handle {:08X} has no reference", handle); return; }
-        const auto* const at = ref->GetParentCell();
+        if (!handle) { labelOff(); if (changed && s_said++ < 40) REX::INFO("quest markers: your map marker is cleared"); return; }
+        const auto ref = faked ? RE::NiPointer<RE::TESObjectREFR>{} : player->playerMapMarker.get();
+        if (!ref && !faked) { labelOff(); if (changed && s_said++ < 40) REX::INFO("quest markers: your map marker's handle {:08X} has no reference", handle); return; }
+        const auto* const at = ref ? ref->GetParentCell() : nullptr;
         const auto* const here = player->GetParentCell();
-        const bool sameWorld = at && here && at->IsExterior() && here->IsExterior() && at->worldSpace == here->worldSpace;
-        const RE::NiPoint3 p = ref->data.location;
+        const bool sameWorld = faked || (at && here && at->IsExterior() && here->IsExterior() && at->worldSpace == here->worldSpace);
+        const RE::NiPoint3 p = faked ? RE::NiPoint3{ fake[0], fake[1], 0 } : ref->data.location;
         if (changed && s_said++ < 40)
-            REX::INFO("quest markers: your map marker {:08X} at ({:.0f} {:.0f} {:.0f}), the player at ({:.0f} {:.0f} {:.0f}), {:.1f} m off{}", ref->GetFormID(), p.x, p.y, p.z,
-                player->data.location.x, player->data.location.y, player->data.location.z, p.GetDistance(player->data.location) / math::kUnitsPerMetre,
-                sameWorld ? "" : ": not in the player's worldspace, so not drawn");
-        if (!sameWorld) return;
+            REX::INFO("quest markers: your map marker {:08X}{} at ({:.0f} {:.0f} {:.0f}), the player at ({:.0f} {:.0f} {:.0f}), {:.1f} m off{}", ref ? ref->GetFormID() : 0u,
+                faked ? " ([Debug] sFakePlayerMarker)" : "", p.x, p.y, p.z, player->data.location.x, player->data.location.y, player->data.location.z,
+                p.GetDistance(player->data.location) / math::kUnitsPerMetre, sameWorld ? "" : ": not in the player's worldspace, so not drawn");
+        if (!sameWorld) { labelOff(); return; }
         float level = player->data.location.z;
         if (auto* const camera = RE::PlayerCamera::GetSingleton(); camera && camera->cameraRoot) level = camera->cameraRoot->world.translate.z;
         if (changed && s_said < 40) REX::INFO("quest markers: your map marker drawn level, at the camera's height {:.0f}", level);
@@ -180,6 +193,55 @@ namespace ngvr::questmarkers
         it->type = 3;
         it->distanceSq = p.GetSquaredDistance(player->data.location);
         it->seen = std::chrono::steady_clock::now();
+        // [QuestMarkers] bPlayerMarkerLabel: the name, and how far on the ground (the marker has no height), in steps.
+        if (s.questMarkerPlayerLabel) {
+            Label now;
+            now.name = s.questMarkerPlayerName;
+            if (s.questMarkerPlayerDistance) now.distance = DistanceText(FlatMetres(player->data.location.x, player->data.location.y, p.x, p.y, math::kUnitsPerMetre));
+            if (!g_labelOn || now.name != g_label.name || now.distance != g_label.distance) {
+                now.serial = g_label.serial + 1;
+                if (!g_labelOn || now.name != g_label.name)
+                    REX::INFO("quest markers: your map marker's label '{}' {} ([QuestMarkers] bPlayerMarkerLabel)", now.name, now.distance);
+                g_label = std::move(now);
+            }
+            g_labelOn = true;
+        } else {
+            g_labelOn = false;
+        }
+    }
+
+    bool CurrentLabel(Label& a_out)
+    {
+        std::scoped_lock l(g_mutex);
+        if (!g_labelOn) return false;
+        const auto now = std::chrono::steady_clock::now();
+        const auto it = std::ranges::find_if(g_markers, [](const Marker& a_m) { return a_m.type == 3 && (a_m.key & 0xFF) == 3 && (a_m.key >> 8) != 0; });
+        if (it == g_markers.end() || std::chrono::duration<float>(now - it->seen).count() > kSecondsKept) return false;
+        a_out = g_label;
+        return true;
+    }
+
+    bool LabelPose(const Frame& a_frame, float a_aspect, float a_lines, ui::PanelPose& a_out)
+    {
+        const auto& s = GetSettings();
+        if (!s.questMarkersEnabled || !g_hook || !a_frame.head.valid || !(a_aspect > 0) || !(a_lines > 0)) return false;
+        math::Vec3 at;
+        {
+            std::scoped_lock l(g_mutex);
+            if (!g_labelOn) return false;
+            const auto it = std::ranges::find_if(g_markers, [](const Marker& a_m) { return a_m.type == 3 && (a_m.key & 0xFF) == 3 && (a_m.key >> 8) != 0; });
+            if (it == g_markers.end()) return false;
+            at = it->at;
+        }
+        math::Vec3 track;
+        if (!hands::TrackFromWorld(math::Add(at, math::Vec3{ 0, 0, s.questMarkerRaise }), track)) return false;
+        ui::PanelPose marker;
+        if (!Billboard(PosOf(a_frame.head), track, s.questMarkerMaxMetres, s.questMarkerDegrees, marker)) return false;
+        // The name's line fLabelDegrees high as the eye sees it, at the marker's distance.
+        const float shown = math::Length(math::Sub(marker.centre, PosOf(a_frame.head)));
+        const float line = 2.0f * shown * std::tan(s.questMarkerLabelDegrees * 0.5f * 3.14159265f / 180.0f);
+        a_out = LabelUnder(marker, line * a_lines, a_aspect);
+        return std::isfinite(a_out.width) && a_out.width > 0;
     }
 
     void Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame)
@@ -212,7 +274,9 @@ namespace ngvr::questmarkers
             ui::PanelCorners(pose, corners);
             panel::EyeClip(corners, headPos, headRot, e, clip);
             const bool enemy = EnemyType(marker.type);
-            auto* picture = Picture(a_ctx, enemy && s.questMarkerEnemyDiamond);
+            // The marker you set on the map (Update's, keyed by its handle) has its own stroke: hollow, as the game's own custom marker.
+            const bool own = marker.type == 3 && (marker.key & 0xFF) == 3 && (marker.key >> 8) != 0;
+            auto* picture = Picture(a_ctx, enemy && s.questMarkerEnemyDiamond ? kDiamond : own ? kPlayerChevron : kChevron);
             if (!picture) continue;
             const float* tint = enemy && s.questMarkerEnemyColourSet ? enemyTint : hudTint;
             if (blit::DrawQuad(a_ctx, picture, a_eye, clip, true, false, nullptr, s.questMarkerAlpha, false, tint)) ++drawn;

@@ -9,6 +9,8 @@
 #include "UiLogic.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -102,4 +104,36 @@ namespace ngvr::questmarkers
     }
 
     inline bool Drawn(int a_type, const std::vector<int>& a_types) { return std::find(a_types.begin(), a_types.end(), a_type) != a_types.end(); }
+
+    // [QuestMarkers] bPlayerMarkerLabel: how far, on the ground (the map gives the marker you set no height: mkr2 had it 7784 units
+    // under the player), in metres. a_unitsPerMetre: the game's units to a metre.
+    inline float FlatMetres(float a_x0, float a_y0, float a_x1, float a_y1, float a_unitsPerMetre)
+    {
+        const float dx = a_x1 - a_x0, dy = a_y1 - a_y0;
+        return std::sqrt(dx * dx + dy * dy) / a_unitsPerMetre;
+    }
+
+    // The distance as the label shows it, in steps so it changes seldom: whole metres to 100, tens of metres to 1 km, then tenths of
+    // a kilometre.
+    inline std::string DistanceText(float a_metres)
+    {
+        char out[32];
+        const float m = std::max(0.0f, a_metres);
+        if (m < 99.5f) std::snprintf(out, sizeof out, "%d m", static_cast<int>(std::lround(m)));
+        else if (m < 995.0f) std::snprintf(out, sizeof out, "%d m", static_cast<int>(std::lround(m / 10.0f)) * 10);
+        else std::snprintf(out, sizeof out, "%.1f km", std::round(m / 100.0f) / 10.0f);
+        return out;
+    }
+
+    // The label's panel under a marker's: the same facing, its top a_gap of the marker's height under the marker's point (a_pointBelow
+    // of the marker's height under its middle), a_height high and a_aspect times that wide.
+    inline ui::PanelPose LabelUnder(const ui::PanelPose& a_marker, float a_height, float a_aspect, float a_gap = 0.12f, float a_pointBelow = kPointBelowMiddle)
+    {
+        ui::PanelPose out = a_marker;
+        out.height = a_height;
+        out.width = a_height * a_aspect;
+        const float down = a_marker.height * (a_pointBelow + a_gap) + a_height * 0.5f;
+        out.centre = math::Sub(a_marker.centre, math::Scale(a_marker.up, down));
+        return out;
+    }
 }

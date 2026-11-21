@@ -1229,6 +1229,11 @@ namespace ngvr
             s.questMarkerRaise = std::clamp(r.getFloat("QuestMarkers", "fRaiseUnits", s.questMarkerRaise), -500.0f, 500.0f);
             s.questMarkerAlpha = std::clamp(r.getFloat("QuestMarkers", "fAlpha", s.questMarkerAlpha), 0.0f, 1.0f);
             s.questMarkerPlayer = r.getBool("QuestMarkers", "bPlayerMarker", s.questMarkerPlayer);
+            s.questMarkerPlayerStroke = std::clamp(r.getFloat("QuestMarkers", "fPlayerMarkerStroke", s.questMarkerPlayerStroke), 0.02f, 0.5f);
+            s.questMarkerPlayerLabel = r.getBool("QuestMarkers", "bPlayerMarkerLabel", s.questMarkerPlayerLabel);
+            s.questMarkerPlayerName = r.getString("QuestMarkers", "sPlayerMarkerName", s.questMarkerPlayerName);
+            s.questMarkerPlayerDistance = r.getBool("QuestMarkers", "bPlayerMarkerDistance", s.questMarkerPlayerDistance);
+            s.questMarkerLabelDegrees = std::clamp(r.getFloat("QuestMarkers", "fLabelDegrees", s.questMarkerLabelDegrees), 0.2f, 5.0f);
             s.questMarkerEnemyDiamond = r.getBool("QuestMarkers", "bEnemyDiamond", s.questMarkerEnemyDiamond);
             {
                 const std::string colour{ config::trim(r.getString("QuestMarkers", "sEnemyColour", "")) };
@@ -1533,6 +1538,7 @@ namespace ngvr
             s.fakeRightButtons = r.getInt("Debug", "iFakeRightButtons", s.fakeRightButtons);
             s.fakeInput = r.getString("Debug", "sFakeInput", s.fakeInput);
             s.fakeInputFromStart = r.getBool("Debug", "bFakeInputFromStart", s.fakeInputFromStart);
+            s.fakePlayerMarker = r.getString("Debug", "sFakePlayerMarker", s.fakePlayerMarker);
             s.logCamera = r.getBool("Debug", "bLogCamera", s.logCamera);
             s.logConsole = r.getBool("Debug", "bLogConsole", s.logConsole);
             s.logAim = r.getBool("Debug", "bLogAim", s.logAim);
