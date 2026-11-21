@@ -1181,6 +1181,7 @@ namespace ngvr
         }
         void LogBorrowed();
         constexpr int kAoNormalsSlot = 20;   // 1.11.240: the G-buffer's normals (R16G16_UNORM), which the AO reads (lk31)
+        constexpr int kWaterTargetSlot = 24;   // 1.11.240: the G-buffer's fourth target (R8G8B8A8), which the forward stage's water reads (wtp5, bft24)
         ID3D11Texture2D* GameTarget(RE::BSGraphics::RendererData* a_rd, int a_slot)
         {
             return a_rd && a_slot >= 0 && a_slot < static_cast<int>(std::size(a_rd->renderTargets)) ? reinterpret_cast<ID3D11Texture2D*>(a_rd->renderTargets[a_slot].texture) : nullptr;
@@ -3810,12 +3811,30 @@ namespace ngvr
                 // Not the highlight mask: kept here it held a stale picture (vhb1); it is kept at the end of the world (KeepLeftHighlight).
                 // [Debug] iBorrowFillTarget: that target kept in the normals' place, to be filled at the right eye's borrowed pixels too
                 const int fill = s.borrowFillTarget;
+                gputimer::StageStamp(0, "before the keep");
                 borrow::KeepLeft(g_context, MainDepthTexture(), GameTarget(rd, s.borrowColourTarget), GameTarget(rd, s.dlssMotionTarget), EyeCamera(), nullptr,
                                  fill >= 0 ? GameTarget(rd, fill) : s.borrowAoDepth && s.borrowAoNormals ? GameTarget(rd, kAoNormalsSlot) : nullptr);
+                gputimer::StageStamp(0, "borrow keep");
+                if (s.borrowWaterTarget) {
+                    borrow::KeepLeftWater(g_context, GameTarget(rd, kWaterTargetSlot));
+                    gputimer::StageStamp(0, "water target keep");
+                }
                 g_keptBeforeForward = true;
             } else if (g_borrowThisEye && g_keptBeforeForward) {
                 DepthBounds(false);   // the forward stage draws over every pixel
                 gputimer::StageStamp(1, "before the compose");
+                // [Stereo] bBorrowWaterTarget: the water draws over every pixel here too, and reads render target 24, which the right eye's
+                // world never drew at the borrowed pixels: it bent nothing under it there (21b, F10 10:42:41; bft24 against wpw1).
+                if (s.borrowWaterTarget) {
+                    const bool filled = borrow::FillWater(g_context, GameTarget(rd, kWaterTargetSlot));
+                    static int s_said = 0;
+                    if (s_said == 0 || (!filled && s_said == 1)) {
+                        s_said = filled ? 1 : 2;
+                        if (filled) REX::INFO("borrow: the water's render target {} filled from the left eye's at the borrowed pixels before the forward stage ([Stereo] bBorrowWaterTarget)", kWaterTargetSlot);
+                        else REX::WARN("borrow: the water's render target {} NOT filled at the borrowed pixels ([Stereo] bBorrowWaterTarget)", kWaterTargetSlot);
+                    }
+                    gputimer::StageStamp(1, "water target fill");
+                }
                 if (const int fill = s.borrowFillTarget; fill >= 0) {
                     // [Debug] iBorrowFillTarget: the left eye's that target at the borrowed pixels too. Binding it to draw nulls any view of it
                     // the game has bound to read, past the eight SavedDraw puts back: every pixel shader view goes back after.

@@ -64,6 +64,11 @@ namespace ngvr::borrow
     // a_normals and a_motion at every borrowed pixel, from where the left eye saw it. Left in: FinishRight writes the same motion there later,
     // and nothing after the AO draws the borrowed pixels. False if there was no mask or no normals kept.
     bool AoInputs(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_normals, ID3D11Texture2D* a_motion);
+    // [Stereo] bBorrowWaterTarget, with bBorrowBeforeForward. Right after KeepLeft: the left eye's a_target (1.11.240's render target 24,
+    // which the forward stage's water reads) kept. Then in the right eye, before FinishRight: FillWater puts it into the right eye's
+    // a_target at every borrowed pixel, from where the left eye saw it. False if there was no mask this eye or nothing kept.
+    void KeepLeftWater(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_target);
+    bool FillWater(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_target);
     // The depth the right eye borrowed at each pixel, R32 float, 2 where it drew for itself; null before the first mask. For the log.
     ID3D11Texture2D* BorrowedDepth();
     // A view of it, if a mask was drawn this eye; else null. For [Stereo] bAoDepthView, between MaskRight and FinishRight.

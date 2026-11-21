@@ -107,6 +107,7 @@ namespace ngvr
         int         borrowCrackWidth = 1;  // [Stereo] gaps this many pixels wide between borrowed pixels on one surface are borrowed too
         bool        borrowHighlight = false;   // [Stereo] the right eye's borrowed pixels get the left eye's VATS and workshop highlight mask
         bool        borrowBeforeForward = true;   // [Stereo] with borrowRightEye, the left eye kept and the right composed before the forward stage
+        bool        borrowWaterTarget = true;   // [Stereo] bBorrowWaterTarget: with borrowBeforeForward, render target 24 filled at borrowed pixels for the water
         bool        borrowBeforeForwardOwnSky = true;   // [Stereo] with borrowBeforeForward, the sky's pixels not borrowed: the right eye draws its own
         int         borrowHighlightTarget = 15; // [Stereo] that mask's render target, a logical id
         float       borrowCrackTolerance = 0.02f;   // [Stereo] how far apart in depth, as a share, a gap's two sides can be and be one surface

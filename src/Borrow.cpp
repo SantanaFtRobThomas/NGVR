@@ -194,6 +194,18 @@ AoInputsOut PSAoInputs(float4 pos : SV_Position)
     return o;
 }
 
+// [Stereo] bBorrowWaterTarget: before the right eye's forward stage, the left eye's render target 24 (1.11.240) at each borrowed pixel,
+// the nearest texel to where the left eye saw it. The forward stage's water reads it (slot 11), and found nothing drawn there: it bent
+// nothing under it, the riverbed sharp in the right eye only (21b; bft24).
+Texture2D<float4> leftWater : register(t8);
+float4 PSFillWater(float4 pos : SV_Position) : SV_Target
+{
+    float d = borrowedIn.Load(int3(pos.xy, 0));
+    if (d > 1.5) discard;
+    float4 c = float4(pos.x * size.z * 2 - 1, 1 - pos.y * size.w * 2, d, 1);
+    return leftWater.SampleLevel(nearest, Uv(Mul(c, l0, l1, l2, l3)), 0);
+}
+
 // [Stereo] bBorrowHighlight: the left eye's highlight mask from where it saw each borrowed pixel, the nearest texel, as the motion is.
 Texture2D<float4> leftHighlight : register(t6);
 float4 PSComposeHighlight(float4 pos : SV_Position) : SV_Target
@@ -251,6 +263,7 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         ID3D11PixelShader*       g_psAoFill = nullptr;     // [Stereo] bBorrowAoDepth
         ID3D11PixelShader*       g_psAoUnfill = nullptr;
         ID3D11PixelShader*       g_psAoInputs = nullptr;   // [Stereo] bBorrowAoNormals
+        ID3D11PixelShader*       g_psFillWater = nullptr;  // [Stereo] bBorrowWaterTarget
         ID3D11PixelShader*       g_psHighlight = nullptr;
         ID3D11SamplerState*      g_samplers[2]{};   // linear and point, clamped
         ID3D11Buffer*            g_cb = nullptr;
@@ -293,6 +306,10 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         ID3D11Texture2D*           g_leftNormals = nullptr;
         ID3D11ShaderResourceView*  g_leftNormalsSrv = nullptr;
         bool                       g_haveNormals = false;
+        // [Stereo] bBorrowWaterTarget: the left eye's render target 24 as it reaches the forward stage; g_haveWater while it's this frame's.
+        ID3D11Texture2D*           g_leftWater = nullptr;
+        ID3D11ShaderResourceView*  g_leftWaterSrv = nullptr;
+        bool                       g_haveWater = false;
 
         // Views of the game's textures, made once for each texture seen; the textures aren't held.
         struct GameView
@@ -301,7 +318,7 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
             ID3D11RenderTargetView* rtv = nullptr;
             ID3D11DepthStencilView* dsv = nullptr;
         };
-        GameView g_colourView, g_motionView, g_depthView, g_highlightView, g_normalsView;
+        GameView g_colourView, g_motionView, g_depthView, g_highlightView, g_normalsView, g_waterView;
 
         float    g_leftViewProj[16]{}, g_leftProj[16]{}, g_leftPos[3]{};
         float    g_leftNow[16]{}, g_leftThen[16]{}, g_leftPosNow[3]{}, g_leftPosThen[3]{};
@@ -475,7 +492,8 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         auto* aoFill = Compile(compile, "PSAoFill", "ps_5_0");
         auto* aoUnfill = Compile(compile, "PSAoUnfill", "ps_5_0");
         auto* aoInputs = Compile(compile, "PSAoInputs", "ps_5_0");
-        bool ok = splat && zone && vs && mask && tint && compose && highlight && aoFill && aoUnfill && aoInputs;
+        auto* fillWater = Compile(compile, "PSFillWater", "ps_5_0");
+        bool ok = splat && zone && vs && mask && tint && compose && highlight && aoFill && aoUnfill && aoInputs && fillWater;
         ok = ok && SUCCEEDED(a_device->CreateComputeShader(splat->GetBufferPointer(), splat->GetBufferSize(), nullptr, &g_csSplat)) &&
              SUCCEEDED(a_device->CreateComputeShader(zone->GetBufferPointer(), zone->GetBufferSize(), nullptr, &g_csZone)) &&
              SUCCEEDED(a_device->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, &g_vs)) &&
@@ -485,8 +503,9 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
              SUCCEEDED(a_device->CreatePixelShader(highlight->GetBufferPointer(), highlight->GetBufferSize(), nullptr, &g_psHighlight)) &&
              SUCCEEDED(a_device->CreatePixelShader(aoFill->GetBufferPointer(), aoFill->GetBufferSize(), nullptr, &g_psAoFill)) &&
              SUCCEEDED(a_device->CreatePixelShader(aoUnfill->GetBufferPointer(), aoUnfill->GetBufferSize(), nullptr, &g_psAoUnfill)) &&
-             SUCCEEDED(a_device->CreatePixelShader(aoInputs->GetBufferPointer(), aoInputs->GetBufferSize(), nullptr, &g_psAoInputs));
-        for (auto* b : { splat, zone, vs, mask, tint, compose, highlight, aoFill, aoUnfill, aoInputs }) if (b) b->Release();
+             SUCCEEDED(a_device->CreatePixelShader(aoInputs->GetBufferPointer(), aoInputs->GetBufferSize(), nullptr, &g_psAoInputs)) &&
+             SUCCEEDED(a_device->CreatePixelShader(fillWater->GetBufferPointer(), fillWater->GetBufferSize(), nullptr, &g_psFillWater));
+        for (auto* b : { splat, zone, vs, mask, tint, compose, highlight, aoFill, aoUnfill, aoInputs, fillWater }) if (b) b->Release();
         D3D11_SAMPLER_DESC sd{};
         sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
         sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
@@ -548,6 +567,7 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
         g_haveLeft = false;
         g_haveHighlight = false;
         g_haveNormals = false;
+        g_haveWater = false;
         g_maskedThisEye = false;
         g_composed = false;
         if (!g_ready || !a_ctx || !a_depth || !a_colour || !a_motion || !a_left.viewProj || !a_left.proj || !a_left.pos) return;
@@ -819,6 +839,53 @@ float4 PSTint(float4 pos : SV_Position) : SV_Target
             a_ctx->Draw(3, 0);
         }
         a_ctx->CSSetShaderResources(0, D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT, csViews);
+        for (auto* v : csViews) if (v) v->Release();
+        return true;
+    }
+
+    void KeepLeftWater(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_target)
+    {
+        g_haveWater = false;
+        if (!g_haveLeft || !a_ctx || !a_target) return;
+        D3D11_TEXTURE2D_DESC d{};
+        a_target->GetDesc(&d);
+        if (d.Width != g_w || d.Height != g_h || d.SampleDesc.Count != 1 || !CopyOf(a_ctx, a_target, g_leftWater, g_leftWaterSrv)) {
+            static bool s_warned = false;
+            if (!s_warned) { s_warned = true; REX::WARN("borrow: can't keep the left eye's render target the water reads ({}x{}, format {}) ([Stereo] bBorrowWaterTarget)", d.Width, d.Height, static_cast<int>(d.Format)); }
+            return;
+        }
+        g_haveWater = true;
+    }
+
+    bool FillWater(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_target)
+    {
+        if (!g_maskedThisEye || !g_haveWater || !a_ctx || !a_target || !g_psFillWater) return false;
+        D3D11_TEXTURE2D_DESC d{};
+        a_target->GetDesc(&d);
+        if (d.Width != g_w || d.Height != g_h || !ViewOf(a_target, g_waterView, false)) return false;
+        // Binding it to draw nulls every view of it the game has bound to read, and the game caches its binds: the water reads it at
+        // slot 11, past the eight SavedDraw puts back, so every pixel and compute shader view goes back after.
+        constexpr UINT kSlots = D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT;
+        ID3D11ShaderResourceView* psViews[kSlots]{};
+        ID3D11ShaderResourceView* csViews[kSlots]{};
+        a_ctx->PSGetShaderResources(0, kSlots, psViews);
+        a_ctx->CSGetShaderResources(0, kSlots, csViews);
+        {
+            SavedDraw saved(a_ctx);
+            FullScreen(a_ctx);
+            a_ctx->OMSetRenderTargets(1, &g_waterView.rtv, nullptr);
+            ID3D11ShaderResourceView* views[9]{ nullptr, nullptr, nullptr, g_borrowedSrv, nullptr, nullptr, nullptr, nullptr, g_leftWaterSrv };
+            a_ctx->PSSetShaderResources(0, 9, views);
+            a_ctx->PSSetSamplers(0, 2, g_samplers);
+            a_ctx->PSSetShader(g_psFillWater, nullptr, 0);
+            a_ctx->OMSetDepthStencilState(g_depthOff, 0);
+            const float factor[4]{};
+            a_ctx->OMSetBlendState(g_blendOff, factor, 0xffffffff);
+            a_ctx->Draw(3, 0);
+        }
+        a_ctx->PSSetShaderResources(0, kSlots, psViews);
+        a_ctx->CSSetShaderResources(0, kSlots, csViews);
+        for (auto* v : psViews) if (v) v->Release();
         for (auto* v : csViews) if (v) v->Release();
         return true;
     }

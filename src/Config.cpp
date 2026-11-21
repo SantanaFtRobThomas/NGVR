@@ -174,6 +174,7 @@ namespace ngvr
             s.borrowHighlight = r.getBool("Stereo", "bBorrowHighlight", s.borrowHighlight);
             s.borrowBeforeForward = r.getBool("Stereo", "bBorrowBeforeForward", s.borrowBeforeForward);
             s.borrowBeforeForwardOwnSky = r.getBool("Stereo", "bBorrowBeforeForwardOwnSky", s.borrowBeforeForwardOwnSky);
+            s.borrowWaterTarget = r.getBool("Stereo", "bBorrowWaterTarget", s.borrowWaterTarget);
             s.borrowHighlightTarget = std::clamp(r.getInt("Stereo", "iBorrowHighlightTarget", s.borrowHighlightTarget), -1, 100);
             s.borrowMotionFix = r.getBool("Stereo", "bBorrowMotionFix", s.borrowMotionFix);
             s.borrowCrackTolerance = std::clamp(r.getFloat("Stereo", "fBorrowCrackTolerance", s.borrowCrackTolerance), 0.0f, 1.0f);

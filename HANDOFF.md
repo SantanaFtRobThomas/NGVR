@@ -6264,9 +6264,23 @@ Notes for the next session:
   (lnx1/lnx0 in batch-947 exited 2, tkr9 when a dev key went mid-batch).
 - The game's input context ids (CommonLibF4 UserEvents.h): 2 ThumbNav, 3 VirtualController, 4 Cursor, 16 Workshop, 17 Scope, 18
   SitWait, 21 PauseMenu, 25 QuickContainerMenu. The pause menu's stack is 0 3 21 1 2: its top isn't a menu context of its own.
-- Water per eye (10:42:41): not reproduced in 12 harness runs at the user's place (wa, wpe, wpw: stills at 11 to 18 s, the player
-  walking through the stream, DLAA on as in the user's session, each of bBorrowRightEye, bBorrowBeforeForward and bFoveatedShading
-  off in turn). Both eyes' ripples match in every still.
+- Water per eye (10:42:41). First written up as not reproduced: wrong. The 12 runs' stills had it and were misread (both eyes'
+  glints match, but the right eye's riverbed isn't bent). Measured as the riverbed's fine detail, right over left: 1.11 to 1.18 with
+  the user's INI (wpe1, wpw1, wpe4/wpw4 with foveation off), 0.96 to 1.00 with bBorrowRightEye=0 (wpe2, wpw2), 0.93 to 0.99 with
+  bBorrowBeforeForward=0 (wpe3, wpw3); the user's F10 1.22, their dry F10s 0.99 and 1.05. Cause: with bBorrowBeforeForward the right
+  eye's forward stage draws the water over its borrowed pixels too, and the water's draws read render target 24 (slot 11; a G-buffer
+  target, written by the G-buffer's fourth output and by composite), which the right eye's world never drew there. Found by
+  `bTracePasses` (wtp1 to wtp5: the forward stage's draws by slot, target, shader, depth and stencil tests, in order: the sky 1 to 11,
+  render target 2 copied from Main at 12, after NGVR's compose, the water 13 to 31). Ruled out: the main depth (platform slot 2 on
+  1.11.240, filled by the compose), the stencil (`[Debug] iBorrowStencilTest` 30, 2, 4, 8, 16 no change, sbw*; 1 took the water out
+  of the borrowed pixels, bfs1, so the write lands). `[Debug] iBorrowFillTarget` 24 brought it back (bft24). `[Stereo]
+  bBorrowWaterTarget` (on) keeps the left eye's target 24 as it reaches the forward stage and fills the right eye's borrowed pixels
+  before its own: bwt1 0.92 to 0.93, bwt0 1.10 to 1.18, bwo1 (borrowing off) 0.96 to 0.98; against bwo1 the right eye's water box
+  differs 13.5 to 15.4 with it, 16.4 to 18.0 without, where the left eye's run-to-run difference is 13.9 to 15.8; at the user's dry
+  F10 10:40:21 on against off the right eye differs 3.8 to 4.3, the left 4.0 to 4.5 (bwd1, bwd0). GPU at a 2144x2337 eye, the
+  stream, still: the left eye's copy 0.03 ms, the right eye's fill 0.04, frames 0.08 to 0.13 ms more (tgx1, tgx1b against tgx0,
+  tgx0b; with bTraceStages the right eye's stamps pass the timer's 32 before the forward stage and are dropped, tgw*).
+  `bBorrowRightEye=0` cures it too, and at the user's settings saved 0.17 to 0.43 ms of GPU on 18 Nov.
 - Holster "not tracked": the user's right controller dropped out of tracking 62 times after 10:33 (730 of 1113 seconds of the
   holsters' lines), each time held still about 37 cm below the eyes in front: OpenVR's own sample agrees and the right role's device
   index went away. The headset's standby explains 10:30 to 10:33. A hands::Update race fix changed nothing (hra1, hra0: 1 refusal in
@@ -6992,7 +7006,8 @@ Not done or not measured:
 - the headset
 - a gun raised
 - an interior
-- water or glass in the borrowed area: forward in borrowed pixels is the left eye's, placed at the opaque depth behind it
+- water or glass in the borrowed area: forward in borrowed pixels is the left eye's, placed at the opaque depth behind it (with
+  bBorrowBeforeForward the right eye draws its own forward stage there; the water needed render target 24 too, bBorrowWaterTarget)
 - the stencil in borrowed pixels, which is 0 where the left's might be 1 or 129: image-space's 9 stencil draws could differ there, and the diff didn't show it
 - an interior: at the Vault 81 entry the right eye is broken without borrowing (below), so there's nothing true to compare with
 
