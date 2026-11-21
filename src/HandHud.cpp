@@ -9,6 +9,7 @@
 #include "BodyLogic.h"
 #include "HandHudLogic.h"
 #include "Hands.h"
+#include "OffPrompt.h"
 #include "Panel.h"
 #include "Vats.h"
 
@@ -1139,6 +1140,32 @@ namespace ngvr::handhud
         return movie && Showing(movie, a_element);
     }
 
+    bool ReadRollover(Rollover& a_out)
+    {
+        static const std::string widget = "CenterGroup_mc.RolloverWidget_mc";
+        Movies movies;
+        auto* movie = movies.Of("HUDMenu").movie;
+        GV w;
+        if (!movie || !Find(movie, widget, w)) return false;
+        a_out.shows = Showing(movie, widget);
+        a_out.loot = Showing(movie, "CenterGroup_mc.QuickContainerWidget_mc");
+        const auto text = [](GV& a_obj, const char* a_member, std::string& a_to) {
+            GV v;
+            if (a_obj.GetMember(a_member, &v) && v.IsString() && v.GetString()) a_to = v.GetString();
+        };
+        const auto button = [&](const char* a_name, bool& a_visible, std::string& a_text) {
+            GV b, v;
+            if (!w.GetMember(a_name, &b) || !b.IsObject()) return;
+            a_visible = b.GetMember("ButtonVisible", &v) && v.IsBoolean() && v.GetBoolean();
+            text(b, "ButtonText", a_text);
+        };
+        GV name;
+        if (w.GetMember("RolloverName_tf", &name) && name.IsDisplayObject()) text(name, "text", a_out.name);
+        button("ActivateButton", a_out.activate, a_out.activateText);
+        button("PlayHolotapeButton", a_out.play, a_out.playText);
+        return true;
+    }
+
     void Update()
     {
         const auto& s = GetSettings();
@@ -1272,11 +1299,18 @@ namespace ngvr::handhud
         const auto now = std::chrono::steady_clock::now();
         const float dt = a_eyeIndex == 0 && g_lastDraw.time_since_epoch().count() ? std::chrono::duration<float>(now - g_lastDraw).count() : 0.0f;
         if (a_eyeIndex == 0) g_lastDraw = now;
+        const bool cardUp = offprompt::Up(offprompt::Which::Game);
         std::scoped_lock l(g_mutex);
         for (std::size_t i = 0; i < g_pieces.size() && i < s.hudPieces.size(); ++i) {
             const auto& piece = s.hudPieces[i];
             auto& state = g_pieces[i];
             if (Empty(state.pixels) || piece.on == "hide" || piece.on == "overlay") { state.anchored = false; continue; }
+            // [Activate] bCardPrompt: the HUD's rollover is the game's prompt card's while that's up (OffPrompt.cpp).
+            if (cardUp && std::ranges::any_of(piece.elements, [](const std::string& e) { return e.find("RolloverWidget_mc") != std::string::npos; })) {
+                state.shown = false;
+                state.fade = 0;
+                continue;
+            }
             // [Workshop] bTwoModes: a Spawn-only piece (bInGeneralMode=0) is still cut from the overlay in General, so it's gone from both.
             if (!piece.inGeneralMode && workshop::HidesSpawnPieces()) continue;
             math::Vec3 framePos = headPos;

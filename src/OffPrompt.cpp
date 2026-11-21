@@ -1,19 +1,27 @@
 // OffPrompt.cpp - [Activate] bBothPrompts. Hands.cpp casts the other hand's line on each of the game's picks, before sHand's, and keeps
 // what it meets; this reads its name and the game's verb for it on the game's thread, Menu.cpp draws them into its picture, and the
 // prompt hangs on that hand. Input.cpp gives that hand's lower button to it while it shows.
+// [Activate] bCardPrompt: the game's own prompt as a card of the same kind, on the hand with the game's pick: what the game's pick
+// meets, read the same way, shown while the HUD shows its rollover for it (HandHud.cpp ReadRollover), and the HUD's rollover piece left
+// undrawn meanwhile. The game's Activate stays the game's.
 #include "OffPrompt.h"
 
 #include "Config.h"
+#include "HandHud.h"
 #include "HandHudLogic.h"
 #include "Hands.h"
 #include "PoseMath.h"
+#include "Prompts.h"
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cstring>
 #include <mutex>
+#include <optional>
 #include <string>
+#include <string_view>
 
 namespace ngvr::offprompt
 {
@@ -21,14 +29,35 @@ namespace ngvr::offprompt
     {
         using Clock = std::chrono::steady_clock;
 
-        std::mutex        g_mutex;
-        Line              g_line;
-        bool              g_has = false;
-        std::uint32_t     g_handle = 0;          // the reference g_line is for
-        Clock::time_point g_readAt{};
-        std::uint64_t     g_serial = 0;
-        std::atomic<bool> g_asked{ false };
-        std::atomic<bool> g_up{ false };
+        struct Card
+        {
+            Card(const char* a_key, const char* a_what) : key(a_key), what(a_what) {}
+            std::mutex        mutex;
+            Line              line;
+            bool              has = false;
+            std::uint32_t     handle = 0;          // the reference line is for
+            Clock::time_point readAt{};
+            std::uint64_t     serial = 0;
+            std::atomic<bool> asked{ false };
+            std::atomic<bool> up{ false };
+            const char*       key;    // its setting, for the logs
+            const char*       what;   // whose, for the logs
+        };
+        Card g_other("[Activate] bBothPrompts", "the other hand's");
+        Card g_game("[Activate] bCardPrompt", "the game's");
+        Card& Of(Which a_which) { return a_which == Which::Game ? g_game : g_other; }
+
+        // [Activate] bCardPrompt: the HUD's rollover and the glyphs of the controls that press the pad's A and X, as the UI thread last
+        // read them.
+        struct Shown
+        {
+            bool              read = false;
+            handhud::Rollover rollover;
+            glyphs::Glyph     activate = glyphs::Glyph::None, play = glyphs::Glyph::None;
+        };
+        std::mutex        g_shownMutex;
+        Shown             g_shown;
+        std::atomic<bool> g_shownAsked{ false };
 
         RE::NiPointer<RE::TESObjectREFR> Resolve(std::uint32_t a_handle)
         {
@@ -41,19 +70,33 @@ namespace ngvr::offprompt
         // The other hand's lower face button: X on the left controller, A on the right.
         glyphs::Glyph OtherGlyph(const Settings& a_s) { return a_s.gunHand == 1 ? glyphs::Glyph::X : glyphs::Glyph::A; }
 
-        void Clear(const char* a_why)
+        void Clear(Card& a_card, const char* a_why)
         {
-            std::scoped_lock l(g_mutex);
-            if (!g_has) return;
-            g_has = false;
-            g_handle = 0;
-            ++g_serial;
-            g_up = false;
-            if (GetSettings().logActivate) REX::INFO("offprompt: the other hand's prompt gone: {} ([Activate] bBothPrompts)", a_why);
+            std::scoped_lock l(a_card.mutex);
+            if (!a_card.has) return;
+            a_card.has = false;
+            a_card.handle = 0;
+            ++a_card.serial;
+            a_card.up = false;
+            if (GetSettings().logActivate) REX::INFO("offprompt: {} prompt gone: {} ({})", a_card.what, a_why, a_card.key);
         }
 
-        // On the game's thread: the reference's name and the game's activate text for it ("Search\nDesk" or "Search").
-        void Read(std::uint32_t a_handle)
+        // The game's card's second button: the HUD's Play while it shows it and a control presses X, else empty. Its ButtonText is the
+        // translation key ("$PLAY"), drawn as the word.
+        std::string PlayWord(const Shown* a_shown)
+        {
+            if (!a_shown || !a_shown->rollover.play || a_shown->play == glyphs::Glyph::None) return {};
+            std::string word = a_shown->rollover.playText;
+            if (!word.empty() && word[0] == '$') {
+                word.erase(0, 1);
+                for (std::size_t i = 1; i < word.size(); ++i) word[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(word[i])));
+            }
+            return word;
+        }
+
+        // On the game's thread: the reference's name and the game's activate text for it ("Search\nDesk" or "Search"). a_shown: the
+        // game's card's, what the HUD's rollover had, logged beside and taken when the game's text has nothing.
+        void Read(Card& a_card, std::uint32_t a_handle, glyphs::Glyph a_glyph, const Shown* a_shown)
         {
             const auto& s = GetSettings();
             Line line;
@@ -76,61 +119,112 @@ namespace ngvr::offprompt
                     line.verb = text.substr(nl + 1);
                     std::replace(line.verb.begin(), line.verb.end(), '\n', ' ');
                 }
-                line.glyph = OtherGlyph(s);
+                if (a_shown && line.verb.empty() && !a_shown->rollover.activateText.empty()) line.verb = a_shown->rollover.activateText;
+                line.verb2 = PlayWord(a_shown);
+                if (!line.verb2.empty()) line.glyph2 = a_shown->play;
+                line.glyph = a_glyph;
                 ok = !line.verb.empty() || !line.name.empty();
-                std::scoped_lock l(g_mutex);
-                const bool changed = !g_has || g_handle != a_handle || g_line.name != line.name || g_line.verb != line.verb || g_line.glyph != line.glyph;
-                g_readAt = Clock::now();
+                std::scoped_lock l(a_card.mutex);
+                const bool changed = !a_card.has || a_card.handle != a_handle || a_card.line.name != line.name || a_card.line.verb != line.verb ||
+                                     a_card.line.glyph != line.glyph || a_card.line.verb2 != line.verb2 || a_card.line.glyph2 != line.glyph2;
+                a_card.readAt = Clock::now();
                 if (ok && changed) {
                     if (s.logActivate)
-                        REX::INFO("offprompt: the other hand's line meets {:08X} '{}': '{}' (the game's text '{}') ([Activate] bBothPrompts)", ref->GetFormID(), line.name, line.verb, text);
-                    line.serial = ++g_serial;
-                    g_line = std::move(line);
-                    g_handle = a_handle;
-                    g_has = true;
+                        REX::INFO("offprompt: {} line meets {:08X} '{}': '{}' by {}{} (the game's text '{}'{}) ({})", a_card.what, ref->GetFormID(), line.name, line.verb,
+                            glyphs::Name(line.glyph), line.verb2.empty() ? std::string() : std::format(", '{}' by {}", line.verb2, glyphs::Name(line.glyph2)), text,
+                            a_shown ? std::format("; the HUD's rollover '{}': '{}'", a_shown->rollover.name, a_shown->rollover.activateText) : std::string(), a_card.key);
+                    line.serial = ++a_card.serial;
+                    a_card.line = std::move(line);
+                    a_card.handle = a_handle;
+                    a_card.has = true;
                 }
-                g_up = g_has;
+                a_card.up = a_card.has;
             }
-            if (!ok) Clear("nothing to read");
+            if (!ok) Clear(a_card, "nothing to read");
+        }
+
+        // Read again as it changes, and twice a second while it stays (a container emptied, a door opened, changes the verb).
+        void Ask(Card& a_card, std::uint32_t a_handle, glyphs::Glyph a_glyph, std::optional<Shown> a_shown)
+        {
+            {
+                std::scoped_lock l(a_card.mutex);
+                if (a_card.has && a_card.handle == a_handle && a_card.line.glyph == a_glyph && Clock::now() - a_card.readAt < std::chrono::milliseconds(500)) {
+                    if (PlayWord(a_shown ? &*a_shown : nullptr) == a_card.line.verb2) return;
+                }
+            }
+            if (a_card.asked.exchange(true)) return;
+            auto* task = F4SE::GetTaskInterface();
+            if (!task) { a_card.asked = false; return; }
+            task->AddTask([&a_card, a_handle, a_glyph, a_shown] {
+                Read(a_card, a_handle, a_glyph, a_shown ? &*a_shown : nullptr);
+                a_card.asked = false;
+            });
+        }
+
+        // [Activate] bCardPrompt, once a frame: the game's pick's find, shown while the HUD's rollover shows it.
+        void UpdateGame(const Settings& a_s)
+        {
+            std::uint32_t handle = 0;
+            int side = -1;
+            if (!a_s.pickCardPrompt) { Clear(g_game, "off"); return; }
+            if (!g_shownAsked.exchange(true)) {
+                auto* task = F4SE::GetTaskInterface();
+                if (!task) g_shownAsked = false;
+                else
+                    task->AddUITask([] {
+                        Shown now;
+                        now.read = handhud::ReadRollover(now.rollover);
+                        // The controls that press the pad's A (the game's Activate, on whichever hand has the pick) and X (Play), as
+                        // the hints show them; none where nothing presses it.
+                        const auto glyph = [](std::string_view a_pad) {
+                            const auto mark = prompts::MarkOfPad(a_pad);
+                            return mark.hidden ? glyphs::Glyph::None : mark.glyph;
+                        };
+                        now.activate = glyph("A");
+                        now.play = glyph("X");
+                        { std::scoped_lock l(g_shownMutex); g_shown = std::move(now); }
+                        g_shownAsked = false;
+                    });
+            }
+            if (!hands::GameHandsRef(handle, side)) { Clear(g_game, "the game's pick meets nothing"); return; }
+            Shown shown;
+            { std::scoped_lock l(g_shownMutex); shown = g_shown; }
+            const auto& r = shown.rollover;
+            if (!shown.read || !r.shows || !r.activate || r.loot) {
+                Clear(g_game, !shown.read ? "the HUD's rollover can't be read" : r.loot ? "the loot list shows instead" : "the HUD shows no rollover");
+                return;
+            }
+            Ask(g_game, handle, shown.activate, shown);
         }
     }
 
     void Update()
     {
         const auto& s = GetSettings();
+        UpdateGame(s);
         std::uint32_t handle = 0;
-        if (!s.pickEitherHand || !s.pickBothPrompts || !hands::OtherHandsRef(handle)) { Clear("the other hand's line meets nothing of its own"); return; }
-        {
-            std::scoped_lock l(g_mutex);
-            // Read again as it changes, and twice a second while it stays (a container emptied, a door opened, changes the verb).
-            if (g_has && g_handle == handle && Clock::now() - g_readAt < std::chrono::milliseconds(500)) return;
-        }
-        if (g_asked.exchange(true)) return;
-        auto* task = F4SE::GetTaskInterface();
-        if (!task) { g_asked = false; return; }
-        task->AddTask([handle] {
-            Read(handle);
-            g_asked = false;
-        });
+        if (!s.pickEitherHand || !s.pickBothPrompts || !hands::OtherHandsRef(handle)) { Clear(g_other, "the other hand's line meets nothing of its own"); return; }
+        Ask(g_other, handle, OtherGlyph(s), std::nullopt);
     }
 
-    bool Current(Line& a_out)
+    bool Current(Line& a_out, Which a_which)
     {
-        std::scoped_lock l(g_mutex);
-        if (!g_has) return false;
-        a_out = g_line;
+        auto& card = Of(a_which);
+        std::scoped_lock l(card.mutex);
+        if (!card.has) return false;
+        a_out = card.line;
         return true;
     }
 
-    bool Up() { return g_up.load(); }
+    bool Up(Which a_which) { return Of(a_which).up.load(); }
 
     void Activate()
     {
         std::uint32_t handle = 0;
         {
-            std::scoped_lock l(g_mutex);
-            if (!g_has) return;
-            handle = g_handle;
+            std::scoped_lock l(g_other.mutex);
+            if (!g_other.has) return;
+            handle = g_other.handle;
         }
         auto* task = F4SE::GetTaskInterface();
         if (!task) return;
@@ -142,13 +236,26 @@ namespace ngvr::offprompt
         });
     }
 
-    bool Pose(const Frame& a_frame, float a_width, float a_height, ui::PanelPose& a_out)
+    bool Pose(const Frame& a_frame, float a_width, float a_height, ui::PanelPose& a_out, Which a_which)
     {
         const auto& s = GetSettings();
-        const int side = 1 - std::clamp(s.gunHand, 0, 1);
+        const int gun = std::clamp(s.gunHand, 0, 1);
+        int side = 1 - gun;
+        const float* m = s.pickBothMount;
+        if (a_which == Which::Game) {
+            side = hands::PickHand();
+            if (side < 0) side = gun;
+            // On the gun hand, where the HUD's rollover hung ([HandHud.Info] sMount: clear of the ammo count); on the other, where the
+            // other hand's card hangs, so it doesn't jump as the pick goes from one to the other.
+            // Only a piece on a hand: [HandHud.Loot] has the rollover too, but hangs it at the container (sOn=target), and its mount
+            // put on the hand sent the card out of sight (run crd2).
+            if (side == gun)
+                for (const auto& piece : s.hudPieces)
+                    if ((piece.on == "pick" || piece.on == "right" || piece.on == "left") &&
+                        std::ranges::any_of(piece.elements, [](const std::string& e) { return e.find("RolloverWidget_mc") != std::string::npos; })) { m = piece.mount; break; }
+        }
         const auto& hand = a_frame.hand[side];
         if (!hand.tracked || !hand.pose.valid) return false;
-        const auto& m = s.pickBothMount;
         handhud::Mount mount{ m[0], m[1], m[2], m[3], m[4], m[5] };
         if (side == 0) { mount.x = -mount.x; mount.yaw = -mount.yaw; mount.roll = -mount.roll; }   // set for the right hand, mirrored (SideLogic.h)
         a_out = handhud::PieceOn(PosOf(hand.pose), MatOf(hand.pose), mount, a_width, a_height);

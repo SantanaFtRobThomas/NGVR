@@ -1497,6 +1497,7 @@ namespace ngvr
                 }
             }
             s.pickBothWidth = std::clamp(r.getFloat("Activate", "fBothWidth", s.pickBothWidth), 0.02f, 3.0f);
+            s.pickCardPrompt = r.getBool("Activate", "bCardPrompt", s.pickCardPrompt);
             s.pickSmoothSeconds = std::clamp(r.getFloat("Activate", "fSmoothSeconds", s.pickSmoothSeconds), 0.0f, 1.0f);
             s.pickSmoothSnap = std::max(r.getFloat("Activate", "fSmoothSnapUnits", s.pickSmoothSnap), 0.0f);
             s.pipboyHandSwaps = r.getBool("Pipboy", "bHandSwaps", s.pipboyHandSwaps);

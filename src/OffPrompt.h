@@ -13,19 +13,27 @@ namespace ngvr::offprompt
 {
     void Update();   // once a frame, on the render thread: what the other hand's line meets, read on the game's thread
 
+    // Which card: the other hand's ([Activate] bBothPrompts), or the game's own prompt as a card of the same kind ([Activate]
+    // bCardPrompt), on the hand that has the game's pick in place of the HUD's rollover.
+    enum class Which { Other, Game };
+
     struct Line
     {
         std::string   name;    // what it is ("Desk")
         std::string   verb;    // what the button does to it, the game's ("Search")
-        glyphs::Glyph glyph = glyphs::Glyph::None;   // the other hand's lower button
+        glyphs::Glyph glyph = glyphs::Glyph::None;   // the other hand's lower button; for the game's, the control that presses Activate
+        std::string   verb2;   // the game's: a second button's word (a holotape's Play), or empty
+        glyphs::Glyph glyph2 = glyphs::Glyph::None;
         std::uint64_t serial = 0;   // changes as any of the above does
     };
-    bool Current(Line& a_out);   // any thread: false while there's no prompt
-    bool Up();                   // any thread: a prompt shows, so the other hand's lower button is its
+    bool Current(Line& a_out, Which a_which = Which::Other);   // any thread: false while there's no prompt
+    bool Up(Which a_which = Which::Other);                     // any thread: a prompt shows (the other's: its lower button is its)
 
     // The press of the other hand's lower button: what its prompt names activated by the player, on the game's thread.
     void Activate();
 
-    // The prompt's place this frame: sBothMount on the other hand (mirrored on the left). a_width and a_height in metres.
-    bool Pose(const Frame& a_frame, float a_width, float a_height, ui::PanelPose& a_out);
+    // The prompt's place this frame: sBothMount on the other hand (mirrored on the left). The game's: on the hand with the pick, at the
+    // sMount of the [HandHud] piece that shows the HUD's rollover when that's the gun hand, else at sBothMount. a_width and a_height
+    // in metres.
+    bool Pose(const Frame& a_frame, float a_width, float a_height, ui::PanelPose& a_out, Which a_which = Which::Other);
 }

@@ -64,6 +64,9 @@ namespace ngvr::menu
         bool                    g_offDrawn = false;       // [Activate] bBothPrompts: the picture has the other hand's prompt at g_offRect
         ui::Rect                g_offRect;
         std::uint64_t           g_offSerial = 0;          // its line's, as drawn
+        bool                    g_gameDrawn = false;      // [Activate] bCardPrompt: the picture has the game's prompt's card at g_gameRect
+        ui::Rect                g_gameRect;
+        std::uint64_t           g_gameSerial = 0;
 
         ui::PanelPose g_pose;
         bool          g_placed = false;
@@ -1126,10 +1129,18 @@ namespace ngvr::menu
             g_offRect = a_rect;
         }
 
+        void GameDrawn(bool a_drawn, ui::Rect a_rect = {})
+        {
+            std::scoped_lock l(g_paletteMutex);
+            g_gameDrawn = a_drawn;
+            g_gameRect = a_rect;
+        }
+
         // [Activate] bBothPrompts: the other hand's prompt in the picture's lower left, as the game's own on the hand has it: what it is,
         // and under it the other hand's lower button and the game's word for what it does, in the game's font and the HUD's colour,
-        // on dark glass. Its box.
-        ui::Rect BuildOffPrompt(const offprompt::Line& a_line)
+        // on dark glass. Its box. a_top: its top in the picture, as a share of its height. [Activate] bCardPrompt's card for the game's
+        // prompt is the same, lower down, with a second line for a second button.
+        ui::Rect BuildOffPrompt(const offprompt::Line& a_line, float a_top = 0.55f)
         {
             const auto& s = GetSettings();
             ImFont* font = QuickFont();
@@ -1140,15 +1151,31 @@ namespace ngvr::menu
                 return IM_COL32(byte(hud[0]), byte(hud[1]), byte(hud[2]), byte(a_alpha));
             };
             const auto measure = [&](float a_size, const std::string& a_text) { return font->CalcTextSizeA(a_size, FLT_MAX, 0, a_text.c_str()).x; };
-            const bool image = a_line.glyph != glyphs::Glyph::None && g_glyphs;
-            const std::string mark = image ? std::string() : std::string(glyphs::Name(a_line.glyph));
-            const float markW = image ? glyph : measure(under, mark);
-            const bool verb = !a_line.verb.empty();
-            const float rowW = verb ? markW + gap + measure(under, a_line.verb) : 0;
+            // A button's row: its glyph (its name where the glyphs aren't there; nothing for none) and the word.
+            struct Row
+            {
+                glyphs::Glyph g;
+                const std::string* word;
+                bool image;
+                std::string mark;
+                float markW, w;
+            };
+            const auto rowOf = [&](glyphs::Glyph a_g, const std::string& a_word) {
+                Row r{ a_g, &a_word, a_g != glyphs::Glyph::None && g_glyphs != nullptr, {}, 0, 0 };
+                if (!r.image && a_g != glyphs::Glyph::None) r.mark = glyphs::Name(a_g);
+                r.markW = r.image ? glyph : r.mark.empty() ? 0 : measure(under, r.mark);
+                r.w = a_word.empty() ? 0 : r.markW + (r.markW > 0 ? gap : 0) + measure(under, a_word);
+                return r;
+            };
+            const Row rows[2]{ rowOf(a_line.glyph, a_line.verb), rowOf(a_line.glyph2, a_line.verb2) };
             const float nameW = a_line.name.empty() ? 0 : measure(size, a_line.name);
-            const float w = std::min(std::max(nameW, rowW) + 2 * pad, static_cast<float>(g_w));
-            const float h = pad + (a_line.name.empty() ? 0 : size) + (verb ? size * 0.2f + glyph : 0) + pad;
-            const float top = std::floor(static_cast<float>(g_h) * 0.55f);   // below the subtitle's line, which takes the top left
+            float widest = nameW;
+            int count = 0;
+            for (const auto& r : rows)
+                if (!r.word->empty()) { widest = std::max(widest, r.w); ++count; }
+            const float w = std::min(widest + 2 * pad, static_cast<float>(g_w));
+            const float h = pad + (a_line.name.empty() ? 0 : size) + count * (size * 0.2f + glyph) + pad;
+            const float top = std::floor(static_cast<float>(g_h) * a_top);   // below the subtitle's line, which takes the top left
             auto* dl = ImGui::GetBackgroundDrawList();
             dl->AddRectFilled(ImVec2(0, top), ImVec2(w, top + h), IM_COL32(0, 0, 0, static_cast<int>(s.subtitlesBackdrop * 255.0f + 0.5f)), size * 0.35f);
             float y = top + pad;
@@ -1156,19 +1183,21 @@ namespace ngvr::menu
                 dl->AddText(font, size, ImVec2((w - nameW) / 2, y), in(1.0f), a_line.name.c_str());
                 y += size + size * 0.2f;
             }
-            if (verb) {
-                float x = (w - rowW) / 2;
-                if (image) {
+            for (const auto& r : rows) {
+                if (r.word->empty()) continue;
+                float x = (w - r.w) / 2;
+                if (r.image) {
                     unsigned cx = 0, cy = 0;
-                    glyphs::Cell(a_line.glyph, cx, cy);
+                    glyphs::Cell(r.g, cx, cy);
                     const float u0 = cx / static_cast<float>(glyphs::kWidth), v0 = cy / static_cast<float>(glyphs::kHeight);
                     const float u1 = u0 + glyphs::kPixels / static_cast<float>(glyphs::kWidth), v1 = v0 + glyphs::kPixels / static_cast<float>(glyphs::kHeight);
                     dl->AddImage(reinterpret_cast<ImTextureID>(g_glyphs), ImVec2(x, y), ImVec2(x + glyph, y + glyph), ImVec2(u0, v0), ImVec2(u1, v1), in(1.0f));
-                } else {
-                    dl->AddText(font, under, ImVec2(x, y + (glyph - under) / 2), in(1.0f), mark.c_str());
+                } else if (!r.mark.empty()) {
+                    dl->AddText(font, under, ImVec2(x, y + (glyph - under) / 2), in(1.0f), r.mark.c_str());
                 }
-                x += markW + gap;
-                dl->AddText(font, under, ImVec2(x, y + (glyph - under) / 2), in(0.9f), a_line.verb.c_str());
+                if (r.markW > 0) x += r.markW + gap;
+                dl->AddText(font, under, ImVec2(x, y + (glyph - under) / 2), in(0.9f), r.word->c_str());
+                y += glyph + size * 0.2f;
             }
             return ui::Rect{ 0, top, w, h };
         }
@@ -1242,7 +1271,8 @@ namespace ngvr::menu
         }
 
         // [Workshop] bPalette or bNudgeBox, or [Subtitles] bOwn's line, with no menu open: a frame of its own, with them alone in it.
-        void PaletteFrame(ID3D11DeviceContext* a_ctx, bool a_palette, bool a_box, const subtitles::Line* a_line = nullptr, const offprompt::Line* a_off = nullptr)
+        void PaletteFrame(ID3D11DeviceContext* a_ctx, bool a_palette, bool a_box, const subtitles::Line* a_line = nullptr, const offprompt::Line* a_off = nullptr,
+            const offprompt::Line* a_game = nullptr)
         {
             const auto now = std::chrono::steady_clock::now();
             const float dt = g_last.time_since_epoch().count() ? std::chrono::duration<float>(now - g_last).count() : 1.0f / 72.0f;
@@ -1259,6 +1289,8 @@ namespace ngvr::menu
             else SubtitleDrawn(false);
             if (a_off) OffDrawn(true, BuildOffPrompt(*a_off));
             else OffDrawn(false);
+            if (a_game) GameDrawn(true, BuildOffPrompt(*a_game, 0.76f));
+            else GameDrawn(false);
             ImGui::Render();
             Render(a_ctx);
         }
@@ -1443,23 +1475,27 @@ namespace ngvr::menu
         if (!g_open) {
             subtitles::Line line;
             const bool subtitle = subtitles::Current(line);
-            offprompt::Line offLine;   // [Activate] bBothPrompts
+            offprompt::Line offLine, gameLine;   // [Activate] bBothPrompts, bCardPrompt
             const bool off = offprompt::Current(offLine);
+            const bool game = offprompt::Current(gameLine, offprompt::Which::Game);
             bool others = false;   // the picture still has a palette or nudge box that's now gone: drawn again, without them
             { std::scoped_lock l(g_paletteMutex); others = g_paletteDrawn || g_nudgeDrawn; }
             // Drawn already: each of the line and the prompt as it was drawn, or gone and not drawn.
             const bool lineSame = subtitle ? g_subtitleDrawn && line.serial == g_subtitleSerial : !g_subtitleDrawn;
             const bool offSame = off ? g_offDrawn && offLine.serial == g_offSerial : !g_offDrawn;
-            if ((subtitle || off) && !paletteUp && !boxUp && !others && lineSame && offSame) return;
+            const bool gameSame = game ? g_gameDrawn && gameLine.serial == g_gameSerial : !g_gameDrawn;
+            if ((subtitle || off || game) && !paletteUp && !boxUp && !others && lineSame && offSame && gameSame) return;
             g_subtitleSerial = subtitle ? line.serial : 0;
             g_offSerial = off ? offLine.serial : 0;
-            if ((paletteUp || boxUp || subtitle || off) && Start(a_device, a_ctx))
-                PaletteFrame(a_ctx, paletteUp, boxUp, subtitle ? &line : nullptr, off ? &offLine : nullptr);
-            else { PaletteDrawn(false); NudgeDrawn(false); SubtitleDrawn(false); OffDrawn(false); }
+            g_gameSerial = game ? gameLine.serial : 0;
+            if ((paletteUp || boxUp || subtitle || off || game) && Start(a_device, a_ctx))
+                PaletteFrame(a_ctx, paletteUp, boxUp, subtitle ? &line : nullptr, off ? &offLine : nullptr, game ? &gameLine : nullptr);
+            else { PaletteDrawn(false); NudgeDrawn(false); SubtitleDrawn(false); OffDrawn(false); GameDrawn(false); }
             return;
         }
         SubtitleDrawn(false);
         OffDrawn(false);
+        GameDrawn(false);
         const auto& s = GetSettings();
         const bool quick = g_quick;
         const bool keys = g_keys;   // [Input] bOwnKeyboard: over the game's menu that asked for text, so not closed by it
@@ -1676,24 +1712,27 @@ namespace ngvr::menu
     {
         auto* hs = GetHeadset();
         if (!g_ready || !a_eye || !hs || !a_frame.head.valid) return;
-        ui::Rect rect;
-        {
-            std::scoped_lock l(g_paletteMutex);
-            if (!g_offDrawn) return;
-            rect = g_offRect;
+        // [Activate] bBothPrompts' card on the other hand, and bCardPrompt's for the game's prompt on the hand with the pick.
+        for (const auto which : { offprompt::Which::Other, offprompt::Which::Game }) {
+            ui::Rect rect;
+            {
+                std::scoped_lock l(g_paletteMutex);
+                if (!(which == offprompt::Which::Game ? g_gameDrawn : g_offDrawn)) continue;
+                rect = which == offprompt::Which::Game ? g_gameRect : g_offRect;
+            }
+            if (!(rect.w > 0 && rect.h > 0 && g_w > 0) || !offprompt::Up(which)) continue;
+            const auto& s = GetSettings();
+            const float width = s.pickBothWidth * rect.w / static_cast<float>(g_w);
+            ui::PanelPose pose;
+            if (!offprompt::Pose(a_frame, width, width * rect.h / rect.w, pose, which)) continue;
+            const auto& e = hs->Eye(a_eyeIndex);
+            math::Vec3 corners[4];
+            float clip[4][4];
+            ui::PanelCorners(pose, corners);
+            panel::EyeClip(corners, PosOf(a_frame.head), MatOf(a_frame.head), e, clip);
+            const float src[4]{ rect.x, rect.y, rect.w, rect.h };
+            blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, src, 1.0f, false, nullptr, true);
         }
-        if (!(rect.w > 0 && rect.h > 0 && g_w > 0) || !offprompt::Up()) return;
-        const auto& s = GetSettings();
-        const float width = s.pickBothWidth * rect.w / static_cast<float>(g_w);
-        ui::PanelPose pose;
-        if (!offprompt::Pose(a_frame, width, width * rect.h / rect.w, pose)) return;
-        const auto& e = hs->Eye(a_eyeIndex);
-        math::Vec3 corners[4];
-        float clip[4][4];
-        ui::PanelCorners(pose, corners);
-        panel::EyeClip(corners, PosOf(a_frame.head), MatOf(a_frame.head), e, clip);
-        const float src[4]{ rect.x, rect.y, rect.w, rect.h };
-        blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, src, 1.0f, false, nullptr, true);
     }
 
     void DrawNudgeBox(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame)

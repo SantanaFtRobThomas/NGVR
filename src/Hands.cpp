@@ -1015,6 +1015,17 @@ namespace ngvr::hands
         // [Activate] bBothPrompts: what the other hand's line met at the last pick, and sHand's, as handles' values; when.
         std::atomic<std::uint32_t> g_otherRef{ 0 }, g_ownRef{ 0 };
         std::atomic<std::int64_t>  g_otherRefAt{ 0 };
+        // [Activate] bCardPrompt: what the game's own pick met last, on which side's line (-1 the head's), and when.
+        std::atomic<std::uint32_t> g_gameRef{ 0 };
+        std::atomic<int>           g_gameRefSide{ -1 };
+        std::atomic<std::int64_t>  g_gameRefAt{ 0 };
+        std::int64_t NowMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+        void GameMet(std::uint32_t a_handle, int a_side)
+        {
+            g_gameRef = a_handle;
+            g_gameRefSide = a_side;
+            g_gameRefAt = NowMs();
+        }
 
         // Where the hand's pick goes from, in the game's world, and along; false when the game's own pick stays ([Hands] sPickHand=head, or no
         // tracked hand). Update calls it before it has set g_active, having already got past everything g_active stands for.
@@ -1099,7 +1110,9 @@ namespace ngvr::hands
             const int configured = ConfiguredPickSide(s);
             if (!s.pickEitherHand || configured < 0) {
                 if (!PickAlong(a_caster, a_what, a_origin, a_direction, a_layer, frame, configured)) (*g_pickHook)(a_caster, a_what, a_origin, a_direction, a_layer);
-                if (s.handHudTargetOnlyWhilePicked) g_pickMetRef = PickMetRef(a_caster);
+                const bool met = PickMetRef(a_caster);
+                if (s.handHudTargetOnlyWhilePicked) g_pickMetRef = met;
+                if (s.pickCardPrompt) GameMet(met ? PickHandle(a_caster) : 0u, configured);
                 return;
             }
             // [Activate] bEitherHand: sHand's line first, then the other's; the first to meet something to activate has the pick, its
@@ -1127,6 +1140,7 @@ namespace ngvr::hands
                 cast = true;
                 if (!PickMetRef(a_caster)) continue;
                 if (s.pickBothPrompts) g_ownRef = side == first ? PickHandle(a_caster) : 0u;
+                if (s.pickCardPrompt) GameMet(PickHandle(a_caster), side);
                 g_pickFound = true;
                 g_pickMetRef = true;
                 if (g_pickSide.exchange(side) != side && s.logActivate)
@@ -1134,6 +1148,7 @@ namespace ngvr::hands
                 return;
             }
             if (!cast) (*g_pickHook)(a_caster, a_what, a_origin, a_direction, a_layer);
+            if (s.pickCardPrompt) GameMet(!cast && PickMetRef(a_caster) ? PickHandle(a_caster) : 0u, -1);
             g_pickFound = false;
             g_pickMetRef = !cast && s.handHudTargetOnlyWhilePicked && PickMetRef(a_caster);
             if (g_pickSide.exchange(-1) != -1 && s.logActivate) REX::INFO("hands: neither hand's line meets anything to activate ([Activate] bEitherHand)");
@@ -2946,6 +2961,13 @@ namespace ngvr::hands
         if (why) return false;
         a_handle = other;
         return true;
+    }
+    bool GameHandsRef(std::uint32_t& a_handle, int& a_side)
+    {
+        if (!GetSettings().pickCardPrompt || !g_active || NowMs() - g_gameRefAt.load() > 250) return false;
+        a_handle = g_gameRef.load();
+        a_side = g_gameRefSide.load();
+        return a_handle != 0;
     }
     bool Carried() { return g_carried; }
     bool InRetakeZone() { return g_inRetake; }

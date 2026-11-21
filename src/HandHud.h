@@ -17,6 +17,17 @@ namespace ngvr::handhud
     void SetMovieValues();
     // On the UI thread: an element of an open menu's movie (a path below its root) visible and not faded right out.
     bool ElementShowing(const std::string& a_menu, const std::string& a_element);
+    // [Activate] bCardPrompt: the HUD's rollover (CenterGroup_mc.RolloverWidget_mc) as the game has it now.
+    struct Rollover
+    {
+        bool        shows = false;      // the widget showing: visible, and not faded right out
+        bool        loot = false;       // the quick container (the loot list) showing, which takes its place
+        bool        activate = false;   // its Activate button's ButtonVisible
+        bool        play = false;       // its Play button's (a holotape's)
+        std::string name, activateText, playText;   // RolloverName_tf's text, the buttons' ButtonText
+    };
+    // On the UI thread: false when the HUD or the widget isn't there.
+    bool ReadRollover(Rollover& a_out);
     void Update();      // once a frame, on the render thread: asks the UI thread for the pieces' bounds now and then
     // As the layer is carried for the next frame's eyes: the pieces go from a_layer to a texture of their own, and a_layer keeps the rest.
     void TakePieces(ID3D11DeviceContext* a_ctx, ID3D11Device* a_device, ID3D11Texture2D* a_layer);
