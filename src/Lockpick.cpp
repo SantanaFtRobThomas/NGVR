@@ -30,6 +30,22 @@ namespace ngvr::lockpick
         constexpr std::uintptr_t kLockRumbleCall = 0x106d602;    // the lock turning: channel 0x142f3ac68 to a constant
         constexpr std::uintptr_t kStrainRumbleCall = 0x106cda1;  // the pick's strain: channel 0x142f3ac6c to 1 - its health
 
+        // The bobby pins the player carries (form 0000000A).
+        std::uint32_t PinsCarried()
+        {
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            auto* pin = RE::TESForm::GetFormByID(0x0000000A);
+            if (!player || !player->inventoryList || !pin) return 0;
+            std::uint64_t count = 0;
+            const RE::BSAutoReadLock lock{ player->inventoryList->rwLock };
+            for (auto& entry : player->inventoryList->data) {
+                if (entry.object != pin) continue;
+                int stacks = 0;
+                for (auto* stack = entry.stackData.get(); stack && ++stacks <= 64; stack = stack->nextStack.get()) count += stack->GetCount();
+            }
+            return static_cast<std::uint32_t>(std::min<std::uint64_t>(count, UINT32_MAX));
+        }
+
         std::int64_t NowMs()
         {
             return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -51,7 +67,7 @@ namespace ngvr::lockpick
         bool  g_wristRefSet[2]{ false, false };
         float g_wristPick = 0, g_wristTurn = 0, g_twist[2]{ 0, 0 };
         std::int64_t g_wristAt = 0;
-        float g_lastStrain = 0;    // the pick's strain (1 - its health) last seen: it only falls as a new pin comes in
+        std::uint32_t g_lastPins = 0;   // the bobby pins carried, last seen: they fall by one as a pin breaks
         bool  g_wristWait = false; // [Lockpick] bWristsWaitAfterBreak: a pin broke and the lock hand hasn't rolled back since
         int   g_pinsBroken = 0;
         std::atomic<bool> g_boxUp{ false };   // a message box over the lock, as its last frame saw
@@ -399,7 +415,7 @@ namespace ngvr::lockpick
             g_wristPick = Field(a_menu, kPick);
             g_wristTurn = 0;
             g_wristAt = 0;
-            g_lastStrain = g_strainRumble.load();
+            g_lastPins = PinsCarried();
             g_wristWait = false;
             g_pinsBroken = 0;
         }
@@ -417,17 +433,17 @@ namespace ngvr::lockpick
             float turn = LockTurn(f.hand[lh].stickX, f.hand[lh].trigger, s.lockpickTurnDeadzone);
             float a = 0;
             bool pickWanted = false;
-            // A pin broke: the strain the game rumbles (1 - the pin's health) falls as the new one comes in, and it never falls otherwise.
-            if (const float strainNow = g_strainRumble.load(); strainNow < g_lastStrain - 0.4f) {
+            // A pin broke: the bobby pins carried fall by one. (The strain the game rumbles falls at a new turn too, lws0: not a break.)
+            if (const auto pins = PinsCarried(); pins < g_lastPins) {
                 ++g_pinsBroken;
                 const bool wait = s.lockpickWrists && s.lockpickWristsWaitAfterBreak && g_wristTurn >= s.lockpickTurnDeadzone;
-                if (wait) { g_wristWait = true; g_wristTurn = 0; }   // at once, not eased: the new pin isn't strained meanwhile (lws2: to 0.22 eased)
+                if (wait) { g_wristWait = true; g_wristTurn = 0; }   // at once, not eased: the new pin isn't turned meanwhile (lws2: to 0.22 eased)
                 if (s.lockpickLog)
-                    REX::INFO("lockpick: a pin broke ({} this lock; its strain {:.2f} to {:.2f}){}", g_pinsBroken, g_lastStrain, strainNow,
+                    REX::INFO("lockpick: a pin broke ({} this lock, {} left){}", g_pinsBroken, pins,
                         wait ? ": the lock hand's roll won't turn the lock till it's rolled back ([Lockpick] bWristsWaitAfterBreak)" : "");
-                g_lastStrain = strainNow;
+                g_lastPins = pins;
             } else {
-                g_lastStrain = strainNow;
+                g_lastPins = pins;
             }
             if (s.lockpickWrists) {
                 // [Lockpick] bWrists: each hand's roll since the menu opened, eased; the pick hand's points the pick, the lock hand's turns
