@@ -230,7 +230,10 @@ namespace ngvr
                 // them before the keep is seen (tkk3: from 29 units away the player slid to the terminal before it). 40 lines a keep.
                 static int s_movedLines = 0;
                 static std::uint32_t s_movedLinesVisit = 0;   // a new keep, a new 40
-                if (g_freeSeen && s.logCameraAtKeep && s_movedLines < 40) {
+                // Only the game's moves: its pathing, or seated. The player's own walking isn't logged (it spent the 40, tkk6).
+                const bool gamesMove = g_freeSeen && s.logCameraAtKeep && s_movedLines < 40 &&
+                                       (a_player->IsPathing() || a_player->DoGetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal);
+                if (gamesMove) {
                     const float mx = at.x - g_free.view.x, my = at.y - g_free.view.y;
                     if (std::sqrt(mx * mx + my * my) > 0.2f) {
                         ++s_movedLines;
@@ -288,6 +291,8 @@ namespace ngvr
                     return;
                 }
                 if (!g_pendingWalkEnded) { g_pendingWalkEnded = true; g_walkEndedAt = now; }
+                // Sitting in something not kept (a chair, a bed, power armor): released at once, not a second on.
+                if (a_player->DoGetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal) { release("the walk was to furniture not kept"); return; }
                 if (now - g_walkEndedAt > std::chrono::seconds(1)) release("the walk ended a second ago in no terminal or bench");
                 return;
             }
