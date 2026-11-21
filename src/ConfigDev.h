@@ -209,6 +209,7 @@ namespace ngvr::config
         "Workshop.fLogItemSeconds",
         "Workshop.bLaserTriggerClicks",
         "Workshop.bLeaveHoldKeepsButton",
+        "Workshop.bHoldToEnterOverLoot",
         "General.bHarnessOnly",
         "Camera.bLogShake",
         "Camera.bUnwrittenRootKeepsHeading",

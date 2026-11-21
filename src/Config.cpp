@@ -1088,6 +1088,7 @@ namespace ngvr
             s.workshopTriggerAccepts = r.getBool("Workshop", "bTriggerAccepts", s.workshopTriggerAccepts);
             s.workshopLaserTriggerClicks = r.getBool("Workshop", "bLaserTriggerClicks", s.workshopLaserTriggerClicks);
             s.workshopLeaveHoldKeepsButton = r.getBool("Workshop", "bLeaveHoldKeepsButton", s.workshopLeaveHoldKeepsButton);
+            s.workshopHoldToEnterOverLoot = r.getBool("Workshop", "bHoldToEnterOverLoot", s.workshopHoldToEnterOverLoot);
             s.workshopRotateSpeed = std::clamp(r.getFloat("Workshop", "fRotateSpeed", s.workshopRotateSpeed), 0.0f, 3600.0f);
             s.workshopRotateFineSpeed = std::clamp(r.getFloat("Workshop", "fRotateFineSpeed", s.workshopRotateFineSpeed), 0.0f, 3600.0f);
             s.workshopRotateFine = r.getBool("Workshop", "bRotateFine", s.workshopRotateFine);
@@ -1366,6 +1367,7 @@ namespace ngvr
             s.promptsController = r.getString("Prompts", "sController", s.promptsController);
             s.promptsMarks = r.getString("Prompts", "sMarks", s.promptsMarks);
             s.pipboyYIsPadY = r.getBool("Input", "bPipboyYIsPadY", s.pipboyYIsPadY);
+            s.heldIntoMenuLetGo = r.getBool("Input", "bHeldIntoMenuLetGo", s.heldIntoMenuLetGo);
             s.laserColor[0] = r.getFloat("Laser", "fRed", s.laserColor[0]);
             s.laserColor[1] = r.getFloat("Laser", "fGreen", s.laserColor[1]);
             s.laserColor[2] = r.getFloat("Laser", "fBlue", s.laserColor[2]);

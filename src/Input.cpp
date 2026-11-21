@@ -221,6 +221,7 @@ namespace ngvr
         // [Workshop] bHoldToEnter: whether the game's own search finds a workshop to enter (Address Library 2194970, as the quick menu's
         // Enter workshop uses it), asked on the game's task queue twice a second.
         std::atomic<bool> g_workshopNear{ false };
+        constexpr int     kLootContext = 25;   // QuickContainerMenu's input context: the loot list, up over play
         void AskWorkshopNear()
         {
             static auto s_asked = std::chrono::steady_clock::time_point{};
@@ -439,7 +440,16 @@ namespace ngvr
                 n.layout = {};
                 played = route::RouteOf(n);
             }
-            static bool s_wasDown[12]{}, s_menuPress[12]{}, s_nudgePress[12]{};
+            static bool s_wasDown[12]{}, s_menuPress[12]{}, s_nudgePress[12]{}, s_heldWas[12]{}, s_letGo[12]{};
+            static int  s_beganIn[12]{};   // [Input] bHeldIntoMenuLetGo: the menu's context on the game's stack as each press began, -1 none
+            // The topmost menu's context on the game's stack (RouteLogic.h IsMenuContext), -1 with none.
+            const int menuContextUp = [] {
+                int stack[actions::kStackKept];
+                const int n = actions::ContextStack(stack);
+                for (int k = n - 1; k >= 0; --k)
+                    if (route::IsMenuContext(stack[k])) return stack[k];
+                return -1;
+            }();
             static route::Use s_menuUse[12]{};
             bool looksNextHeld = false;   // [Looks] bNextOnLeftGrip: the grip's RT, kept through the triggers' pass below
             for (int i = 0; i < 12; ++i) {
@@ -486,7 +496,9 @@ namespace ngvr
                     // (Pause), a hold enters workshop mode, as the flat game's hold of View does (its tutorial, "Hold (View) to open the
                     // Workshop menu", now names this button). A press begun anywhere else reaches the game as it is.
                     static input::HoldOrTap s_enter;
-                    const bool applies = !menu && actions::InPlay() && !workshop::InMode() && g_workshopNear;
+                    // [Workshop] bHoldToEnterOverLoot: the loot list's context (25, QuickContainerMenu's) is play's too.
+                    const bool play = actions::InPlay() || (s.workshopHoldToEnterOverLoot && actions::TopContext() == kLootContext);
+                    const bool applies = !menu && play && !workshop::InMode() && g_workshopNear;
                     const bool was = s_enter.down;
                     const auto st = input::StepHoldOrTap(s_enter, held, applies, pollDt, s.workshopEnterHoldSeconds, 0.1f);
                     if (held && !was && s_enter.gated && s.logInputEvents) REX::INFO("input: the off hand's upper button pressed with a workshop near: held back till it's let go or held {:.1f} s ([Workshop] bHoldToEnter)", s.workshopEnterHoldSeconds);
@@ -578,6 +590,23 @@ namespace ngvr
                     static bool s_said = false;
                     if (held != s_said) { REX::INFO("input: workshop mode: the trigger {} A", held ? "presses" : "lets go of"); s_said = held; }
                 }
+                // [Input] bHeldIntoMenuLetGo: a press begun in play (no menu's context on the game's stack: play's own, the loot list's,
+                // a scope's, sitting's and VATS's aren't, RouteLogic.h IsMenuContext) that's still held when a menu's context is on it is
+                // let go there till it's released: neither the action nor the pad's button. Not a menu's own press (bMenuLayout). Play's
+                // overlays coming and going (the aim's scope) let nothing go. The whole stack: the pause menu's is 0 3 21 1 2, its top
+                // ThumbNav's (2), which isn't a menu's context of its own.
+                {
+                    const bool raw = s_wasDown[i];
+                    const int menuCtx = menuContextUp;
+                    if (raw && !s_heldWas[i]) { s_beganIn[i] = menuCtx; s_letGo[i] = false; }
+                    if (!raw) s_letGo[i] = false;
+                    s_heldWas[i] = raw;
+                    if (s.heldIntoMenuLetGo && raw && !menu && !s_letGo[i] && s_beganIn[i] < 0 && menuCtx >= 0) {
+                        s_letGo[i] = true;
+                        REX::INFO("input: control {} ({}) was pressed in play and is still held as a menu's context ({}) comes up: let go there till it's released ([Input] bHeldIntoMenuLetGo)", i, s.map[i], menuCtx);
+                    }
+                    if (s_letGo[i]) held = false;
+                }
                 const bool take = !menu && !accepts && !padY && s.sendActions && actions::Takes(i);
                 actions::Hold(i, take && held && !blocked);
                 if (held && !take) press(bit, menu);
@@ -619,6 +648,9 @@ namespace ngvr
                 if (lock == s.controlHand[1] && PadFor(s.map[1], 1) == 0x10000) pad.bLeftTrigger = 0;
             }
             if (looksNextHeld) pad.bRightTrigger = 255;   // [Looks] bNextOnLeftGrip: the pass above set it from the right trigger
+            // [Input] bHeldIntoMenuLetGo: a trigger let go is let go for the pass above too.
+            if (s_letGo[0] && PadFor(s.map[0], 0) == 0x20000) pad.bRightTrigger = 0;
+            if (s_letGo[1] && PadFor(s.map[1], 1) == 0x10000) pad.bLeftTrigger = 0;
             // [Workshop] bNudgeWheel's Place: A for 0.12 s once the pad's free after the wheel (all buttons let go), so the game puts what's
             // held down on its own Accept. Shorter than the 0.25 s that would start its move mode.
             {
