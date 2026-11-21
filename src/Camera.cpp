@@ -854,38 +854,55 @@ namespace ngvr
     void WatchRenderCamera(RE::NiAVObject* a_root)
     {
         const auto& settings = GetSettings();
-        if (!a_root) return;
-        // [Debug] bLogCameraAtKeep: only while a terminal or bench keeps the view and a second after, its own lines each visit.
-        static std::uint32_t s_visit = 0;
-        static bool s_wasWatching = false;
-        bool atKeep = false;
-        if (!settings.logCamera) {
-            if (!settings.logCameraAtKeep) return;
-            atKeep = g_termOn.load() || NowMs() - g_keepEndedMs.load() < 1000;
-            if (!atKeep) { s_wasWatching = false; return; }
-        }
+        if (!a_root || (!settings.logCamera && !settings.logCameraAtKeep)) return;
         static RE::NiPoint3 s_was{}, s_driftFrom{};
         static float s_yawWas = 0, s_driftYaw = 0;
         static bool s_seen = false;
         static int s_said = 0, s_driftFrames = 0;
-        if (atKeep && !s_wasWatching) {
-            s_seen = false;   // a new watch: no jump from where the last one ended
-            if (const auto visit = g_keepVisits.load(); visit != s_visit) { s_visit = visit; s_said = 0; }
-            REX::INFO("camera: watching the left eye's camera while the view's kept, visit {} ([Debug] bLogCameraAtKeep); NGVR's place less the head's lean "
-                      "({:.1f} {:.1f}), the kept place ({:.1f} {:.1f}) heading {:.1f}", g_keepVisits.load(), g_written.x - g_lean.x, g_written.y - g_lean.y,
-                g_term.view.x, g_term.view.y, math::Deg(g_term.view.heading));
-        }
-        s_wasWatching = atKeep;
-        const int cap = atKeep ? 120 : 300;
+        // Every frame's move and turn, logged or not, so a jump as a keep begins is seen: the last second's (bLogCameraAtKeep).
+        struct Step { std::int64_t at; float moved, turned; };
+        static Step s_steps[256]{};
+        static int s_next = 0;
+        const auto now = NowMs();
         const auto& p = a_root->world.translate;
         const auto& r = a_root->world.rotate;
         // The root's forward (its y axis, as the camera axes have it by default) on the ground: its heading.
         const float yaw = math::Deg(std::atan2(r.entry[0][1], r.entry[1][1]));
-        if (s_seen && s_said < cap) {
-            const float dx = p.x - s_was.x, dy = p.y - s_was.y, dz = p.z - s_was.z;
-            const float moved = std::sqrt(dx * dx + dy * dy + dz * dz);
-            float turned = std::fabs(yaw - s_yawWas);
+        float moved = 0, turned = 0, dx = 0, dy = 0, dz = 0;
+        if (s_seen) {
+            dx = p.x - s_was.x; dy = p.y - s_was.y; dz = p.z - s_was.z;
+            moved = std::sqrt(dx * dx + dy * dy + dz * dz);
+            turned = std::fabs(yaw - s_yawWas);
             if (turned > 180) turned = 360 - turned;
+            s_steps[s_next] = { now, moved, turned };
+            s_next = (s_next + 1) % 256;
+        }
+        s_was = p;
+        s_yawWas = yaw;
+        const bool wasSeen = s_seen;
+        s_seen = true;
+        // [Debug] bLogCameraAtKeep: logged only while a terminal or bench keeps the view and a second after, its own lines each visit.
+        static std::uint32_t s_visit = 0;
+        static bool s_wasWatching = false;
+        bool atKeep = false;
+        if (!settings.logCamera) {
+            atKeep = g_termOn.load() || now - g_keepEndedMs.load() < 1000;
+            if (!atKeep) { s_wasWatching = false; return; }
+        }
+        if (atKeep && !s_wasWatching) {
+            if (const auto visit = g_keepVisits.load(); visit != s_visit) { s_visit = visit; s_said = 0; }
+            float mostMoved = 0, mostTurned = 0;
+            for (const auto& st : s_steps)
+                if (st.at && now - st.at <= 1000 && st.at != now) { mostMoved = std::max(mostMoved, st.moved); mostTurned = std::max(mostTurned, st.turned); }
+            REX::INFO("camera: watching the left eye's camera while the view's kept, visit {} ([Debug] bLogCameraAtKeep); NGVR's place less the head's lean "
+                      "({:.1f} {:.1f}), the kept place ({:.1f} {:.1f}) heading {:.1f}; the most it moved in a frame in the second before, {:.1f} units, and "
+                      "turned, {:.1f} degrees", g_keepVisits.load(), g_written.x - g_lean.x, g_written.y - g_lean.y, g_term.view.x, g_term.view.y,
+                math::Deg(g_term.view.heading), mostMoved, mostTurned);
+            s_driftFrom = p; s_driftYaw = yaw; s_driftFrames = 0;
+        }
+        s_wasWatching = atKeep;
+        const int cap = atKeep ? 120 : 300;
+        if (wasSeen && s_said < cap) {
             if (moved > 0.4f || turned > 0.5f) {
                 ++s_said;
                 auto* player = RE::PlayerCharacter::GetSingleton();
@@ -907,12 +924,9 @@ namespace ngvr
                     drift, ex, ey, ez, drifted, s_driftFrames, p.x, p.y, p.z, yaw, player ? math::Deg(player->data.angle.z) : 0.0f, g_termOn ? "" : "not ");
                 s_driftFrom = p; s_driftYaw = yaw; s_driftFrames = 0;
             }
-        } else {
+        } else if (!wasSeen) {
             s_driftFrom = p; s_driftYaw = yaw; s_driftFrames = 0;
         }
-        s_was = p;
-        s_yawWas = yaw;
-        s_seen = true;
     }
 
     void LogSteps(const char* a_where)
