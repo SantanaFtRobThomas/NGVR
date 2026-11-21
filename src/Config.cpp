@@ -1038,6 +1038,11 @@ namespace ngvr
             s.throwHapticStrength = std::clamp(r.getFloat("Throw", "fHapticStrength", s.throwHapticStrength), 0.0f, 1.0f);
             s.throwLog = r.getBool("Throw", "bLog", s.throwLog);
             s.holstersEnabled = r.getBool("Holsters", "bEnabled", s.holstersEnabled);
+            s.holstersTwo = config::lower(std::string(config::trim(r.getString("Holsters", "sLayout", s.holstersTwo ? "Two" : "Body")))) != "body";
+            s.holstersSideSlot = r.getString("Holsters", "sSideSlot", s.holstersSideSlot);
+            s.holstersChestSlot = r.getString("Holsters", "sChestSlot", s.holstersChestSlot);
+            s.holstersNeckBackCm = std::clamp(r.getFloat("Holsters", "fNeckBackCm", s.holstersNeckBackCm), 0.0f, 30.0f);
+            s.holstersChestPistolsOnly = r.getBool("Holsters", "bChestPistolsOnly", s.holstersChestPistolsOnly);
             s.holstersLog = r.getBool("Holsters", "bLog", s.holstersLog);
             s.holstersButton = r.getString("Holsters", "sButton", s.holstersButton);
             s.holstersRadiusCm = std::clamp(r.getFloat("Holsters", "fRadiusCm", s.holstersRadiusCm), 1.0f, 100.0f);

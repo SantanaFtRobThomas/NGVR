@@ -10,6 +10,7 @@
 #include <charconv>
 #include <cmath>
 #include <optional>
+#include <string>
 #include <string_view>
 
 namespace ngvr::holsters
@@ -42,6 +43,7 @@ namespace ngvr::holsters
         float right = 0, forward = 0, up = 0;   // centimetres from the bone along the body's facing, at your own size
         float radius = 12;                      // centimetres
         float pitch = 0, yaw = 0, roll = 0;     // degrees: how the weapon shown there is turned from lying along the body's facing
+        bool  fromEyes = false;                 // [Holsters] sLayout=Two: from the eyes (FromEyes), not a bone; bone is -1
     };
 
     namespace detail
@@ -94,6 +96,22 @@ namespace ngvr::holsters
         return s;
     }
 
+    // [Holsters] sLayout=Two's slots: "right, forward, up[, radius[, pitch, yaw, roll]]", centimetres from the eyes with the head level,
+    // along the body's facing, then as ParseSlot. a_mirror (a left gun hand): right and the yaw and roll turns the other way.
+    inline std::optional<Slot> ParseEyesSlot(std::string_view a_text, float a_radius, bool a_mirror)
+    {
+        a_text = detail::Trim(a_text);
+        if (a_text.empty()) { Slot s; s.radius = a_radius; return s; }
+        std::string text = "Pelvis, ";
+        text.append(a_text);
+        auto s = ParseSlot(text, a_radius);
+        if (!s) return std::nullopt;
+        s->bone = -1;
+        s->fromEyes = true;
+        if (a_mirror) { s->right = -s->right; s->yaw = -s->yaw; s->roll = -s->roll; }
+        return s;
+    }
+
     enum class Act { None, Holster, Draw };
     inline const char* Name(Act a_act) { return a_act == Act::Holster ? "holster" : a_act == Act::Draw ? "draw" : "none"; }
 
@@ -103,6 +121,22 @@ namespace ngvr::holsters
         if (a_weaponDrawn && !a_slotFull) return Act::Holster;
         if (!a_weaponDrawn && a_slotFull) return Act::Draw;
         return Act::None;
+    }
+
+    // [Holsters] sLayout=Two. The side slot is the equipped weapon's, by the game's own holstering: drawn, it's put away; put away, it's
+    // drawn. Nothing equipped, or neither drawn nor put away (on its way), nothing.
+    inline Act DecideSide(bool a_drawn, bool a_sheathed)
+    {
+        if (a_drawn) return Act::Holster;
+        if (a_sheathed) return Act::Draw;
+        return Act::None;
+    }
+    // The chest slot is VirtualHolsters' for a one-handed gun: a drawn pistol into it empty (a_pistolsOnly: anything else drawn does
+    // nothing there); with nothing drawn, a full one's drawn.
+    inline Act DecideChest(bool a_drawn, bool a_pistol, bool a_pistolsOnly, bool a_full)
+    {
+        if (a_drawn && a_pistolsOnly && !a_pistol) return Act::None;
+        return Decide(a_drawn, a_full);
     }
 
     // In a slot from within its radius; out again only beyond the radius and a_margin, so a hand on the edge doesn't flicker.
@@ -138,6 +172,16 @@ namespace ngvr::holsters
         c = math::Add(c, math::Scale(a_f.forward, a_s.forward * a_unitsPerCm));
         c = math::Add(c, math::Scale(a_f.up, a_s.up * a_unitsPerCm));
         return c;
+    }
+
+    // Where sLayout=Two's slots hang from: the neck, a_backCm behind the eyes along the way the head looks (a_look, a unit vector), so
+    // looking down at a slot doesn't move it; a slot's offsets are from the eyes with the head level, a_backCm further forward.
+    inline Vec3 FromEyes(const Vec3& a_eyes, const Vec3& a_look, const Facing& a_f, const Slot& a_s, float a_backCm, float a_unitsPerCm)
+    {
+        const Vec3 neck = math::Sub(a_eyes, math::Scale(a_look, a_backCm * a_unitsPerCm));
+        Slot s = a_s;
+        s.forward += a_backCm;
+        return Centre(neck, a_f, s, a_unitsPerCm);
     }
 
     // Without the body shown, where its bones would be: from the eyes at a_eyes (world) a_eyeHeight units above the feet, along the

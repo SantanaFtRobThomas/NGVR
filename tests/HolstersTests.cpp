@@ -132,6 +132,61 @@ namespace
     }
 }
 
+void Two()
+{
+    {   // the defaults parse, with their own radii
+        const auto side = ParseEyesSlot("22, -10, -45, 18, -90, 0, 0", 12, false), chest = ParseEyesSlot("-12, 5, -24, 11, 0, -60, 90", 12, false);
+        CHECK(side && side->on && side->radius == 18 && chest && chest->on && chest->radius == 11);
+        // the user's hand resting in front, seated, on 2026-11-21 (right -20 to 10, forward 5 to 35, up -37 from the eyes) is in neither;
+        // a hand let down beside the body is in the side slot
+        const auto in = [](const Slot& a_s, float a_r, float a_f, float a_u) {
+            const float dr = a_r - a_s.right, df = a_f - a_s.forward, du = a_u - a_s.up;
+            return std::sqrt(dr * dr + df * df + du * du) <= a_s.radius;
+        };
+        for (const float r : { -20.0f, -10.0f, -3.0f, 10.0f })
+            for (const float f : { 5.0f, 20.0f, 35.0f }) CHECK(!in(*side, r, f, -37) && !in(*chest, r, f, -37));
+        CHECK(in(*side, 25, -5, -45) && in(*side, 20, -15, -50));
+    }
+    {   // sLayout=Two's slots: from the eyes, mirrored for a left gun hand.
+        auto s = ParseEyesSlot("26, 4, -48, 16, -90, 10, 20", 12, false);
+        CHECK(s && s->on && s->fromEyes && s->bone == -1);
+        CHECK(s->right == 26 && s->forward == 4 && s->up == -48 && s->radius == 16 && s->pitch == -90 && s->yaw == 10 && s->roll == 20);
+        s = ParseEyesSlot("26, 4, -48, 16, -90, 10, 20", 12, true);
+        CHECK(s && s->right == -26 && s->forward == 4 && s->yaw == -10 && s->roll == -20 && s->pitch == -90);
+        s = ParseEyesSlot("-12, 12, -28", 13, false);
+        CHECK(s && s->on && s->radius == 13);
+        s = ParseEyesSlot("", 12, false);
+        CHECK(s && !s->on);
+        CHECK(!ParseEyesSlot("1, 2", 12, false));
+    }
+    {   // From the eyes: with the head level, the offsets from the eyes; looking down, the slot stays nearer where it was than the eyes'
+        // own offsets would leave it.
+        const Facing f = FacingOf(0.0f);   // forward +y
+        Slot s;
+        s.on = true; s.fromEyes = true; s.right = 26; s.forward = 4; s.up = -48;
+        const ngvr::math::Vec3 eyes{ 0, 0, 160 };
+        const auto level = FromEyes(eyes, { 0, 1, 0 }, f, s, 8, 1.0f);
+        CHECK(std::fabs(level.x - 26) < 1e-3f && std::fabs(level.y - 4) < 1e-3f && std::fabs(level.z - 112) < 1e-3f);
+        // the head pitched 60 degrees down about a neck 8 behind the eyes: the eyes go forward and down, the slot stays put
+        const float c = std::cos(60.0f * 3.14159265f / 180.0f), sn = std::sin(60.0f * 3.14159265f / 180.0f);
+        const ngvr::math::Vec3 neck{ 0, -8, 160 };
+        const ngvr::math::Vec3 eyesDown{ 0, neck.y + 8 * c, neck.z - 8 * sn };
+        const auto down = FromEyes(eyesDown, { 0, c, -sn }, f, s, 8, 1.0f);
+        CHECK(std::fabs(down.x - level.x) < 1e-3f && std::fabs(down.y - level.y) < 1e-3f && std::fabs(down.z - level.z) < 1e-3f);
+    }
+    // The side slot: the game's own holstering of what's equipped.
+    CHECK(DecideSide(true, false) == Act::Holster);
+    CHECK(DecideSide(false, true) == Act::Draw);
+    CHECK(DecideSide(false, false) == Act::None);
+    // The chest: a pistol in, anything drawn with pistols only off, a full one drawn with nothing drawn.
+    CHECK(DecideChest(true, true, true, false) == Act::Holster);
+    CHECK(DecideChest(true, false, true, false) == Act::None);
+    CHECK(DecideChest(true, false, false, false) == Act::Holster);
+    CHECK(DecideChest(false, false, true, true) == Act::Draw);
+    CHECK(DecideChest(true, true, true, true) == Act::None);
+    CHECK(DecideChest(false, false, true, false) == Act::None);
+}
+
 int main()
 {
     Parse();
@@ -141,6 +196,7 @@ int main()
     Button();
     Owning();
     ClearOfTheThrow();
+    Two();
     std::printf("HolstersTests: all passed\n");
     return 0;
 }

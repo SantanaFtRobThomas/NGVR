@@ -22,6 +22,7 @@
 #include "Input.h"
 #include "MenuRef.h"
 
+#include <cstring>
 #include <mutex>
 #include <vector>
 
@@ -38,6 +39,18 @@ namespace ngvr::holsters
             std::string    name;
         };
         std::array<Held, kSlots> g_held;
+        // [Holsters] sLayout=Two: the side slot (0) and the chest (1); the names the logs give them.
+        std::atomic<bool>        g_two{ false };
+        const char* SlotName(int a_slot)
+        {
+            if (g_two.load()) return a_slot == 0 ? "side" : a_slot == 1 ? "chest" : "unused slot";
+            return a_slot >= 0 && a_slot < kSlots ? kSlotNames[a_slot].data() : "?";
+        }
+        // sLayout=Two's side slot shows the equipped weapon while it's put away: the one whose model is posted for it, as its form and
+        // instance's address (compared only), so a change of weapon posts the new one.
+        std::uint32_t  g_sideForm = 0;
+        std::uintptr_t g_sideInstance = 0;
+        std::chrono::steady_clock::time_point g_sideActedAt{};   // the side's last holster or draw: the weapon's on its way for a while after
         std::array<bool, kSlots> g_inside{};
         int                      g_at = -1;            // the slot the hand's in
         Act                      g_act = Act::None;    // what a press there would do
@@ -63,6 +76,7 @@ namespace ngvr::holsters
         std::mutex                  g_postMutex;
         std::array<Posted, kSlots>& g_posted = Forever<std::array<Posted, kSlots>>();
         std::array<Slot, kSlots>    g_postedSlots{};
+        std::array<hands::Xform, kSlots> g_postedPlace{};   // sLayout=Two: each slot's place in the world, the weapon's turn in it
         std::uint64_t               g_postSerial = 0;
 
         std::mutex  g_shownMutex;   // [Holsters] iShowSlots
@@ -79,29 +93,39 @@ namespace ngvr::holsters
         // The drawn weapon's third-person model, with its mods, from under the skeleton's Weapon node, copied before the unequip takes
         // it away. Its collision taken off, and any skinned shape hidden: its bones could be in the model the unequip destroys. Null if
         // there's none.
-        RE::NiPointer<RE::NiAVObject> Copy(RE::PlayerCharacter* a_player, int a_slot, float& a_scale)
+        // a_firstPersonToo (sLayout=Two's side, a weapon equipped while put away): the first-person skeleton's WEAPON node if the body's is
+        // empty, as it is after a load till the weapon's first drawn (hts8). a_quiet: nothing logged if there's none.
+        RE::NiPointer<RE::NiAVObject> Copy(RE::PlayerCharacter* a_player, int a_slot, float& a_scale, bool a_firstPersonToo = false, bool a_quiet = false)
         {
             static const RE::BSFixedString& kWeaponNode = Forever<RE::BSFixedString>("Weapon");
-            auto* const third = a_player->Get3D(false);
-            auto* const bone = third ? third->GetObjectByName(kWeaponNode) : nullptr;
-            auto* const node = bone ? bone->IsNode() : nullptr;
             RE::NiAVObject* source = nullptr;
             int count = 0;
             std::string names;
-            if (node)
+            const char* from = "the third-person";
+            bool anyNode = false;
+            for (const bool first : { false, true }) {
+                if (first && (!a_firstPersonToo || source)) break;
+                auto* const root3d = a_player->Get3D(first);
+                auto* const bone = root3d ? root3d->GetObjectByName(kWeaponNode) : nullptr;   // the first person's is WEAPON: names match whatever the case
+                auto* const node = bone ? bone->IsNode() : nullptr;
+                if (!node) continue;
+                anyNode = true;
+                if (first) from = "the first-person";
                 for (auto& child : node->children) {
                     if (!child) continue;
                     ++count;
                     if (!source) source = child.get();
                     names += std::format(" '{}'", child->name.c_str());
                 }
+            }
             if (!source) {
-                REX::INFO("holsters: {}: nothing shown in the {}", node ? "the third-person Weapon node is empty" : "no third-person Weapon node", kSlotNames[a_slot]);
+                if (!a_quiet)
+                    REX::INFO("holsters: {}: nothing shown in the {}", anyNode ? "the Weapon node is empty" : "no Weapon node", SlotName(a_slot));
                 return {};
             }
             auto* const copy = static_cast<RE::NiAVObject*>(source->Clone());
             if (!copy) {
-                REX::INFO("holsters: the weapon's model didn't copy: nothing shown in the {}", kSlotNames[a_slot]);
+                REX::INFO("holsters: the weapon's model didn't copy: nothing shown in the {}", SlotName(a_slot));
                 return {};
             }
             RE::NiPointer<RE::NiAVObject> held{ copy };
@@ -122,8 +146,8 @@ namespace ngvr::holsters
             walk(walk, copy);
             copy->SetAppCulled(false);
             a_scale = source->world.scale > 0 ? source->world.scale : 1.0f;
-            REX::INFO("holsters: for the {}, the weapon's model copied from the Weapon node's{} ({} under it): {} shapes, {} skinned and hidden, size {:.2f}",
-                kSlotNames[a_slot], names, count, shapes, skinned, a_scale);
+            REX::INFO("holsters: for the {}, the weapon's model copied from {} Weapon node's{} ({} under it): {} shapes, {} skinned and hidden, size {:.2f}",
+                SlotName(a_slot), from, names, count, shapes, skinned, a_scale);
             return held;
         }
 
@@ -260,7 +284,7 @@ namespace ngvr::holsters
                 g_sheatheUntil = now + std::chrono::seconds(2);
                 g_sheatheTries = 0;
             }
-            REX::INFO("holsters: '{}' ({:08X}, stack {}) into the {} (answered {})", a_w.name, a_w.object->GetFormID(), a_w.stack, kSlotNames[a_slot], answered);
+            REX::INFO("holsters: '{}' ({:08X}, stack {}) into the {} (answered {})", a_w.name, a_w.object->GetFormID(), a_w.stack, SlotName(a_slot), answered);
         }
 
         void Draw(RE::PlayerCharacter* a_player, int a_slot)
@@ -269,7 +293,7 @@ namespace ngvr::holsters
             const Held held = g_held[a_slot];
             const auto found = Find(a_player, held);
             if (!found) {
-                REX::INFO("holsters: the {}'s '{}' ({:08X}) isn't carried now: the slot's emptied", kSlotNames[a_slot], held.name, held.form);
+                REX::INFO("holsters: the {}'s '{}' ({:08X}) isn't carried now: the slot's emptied", SlotName(a_slot), held.name, held.form);
                 g_held[a_slot] = {};
                 Post(a_slot);
                 return;
@@ -282,7 +306,49 @@ namespace ngvr::holsters
             if (GetSettings().holstersDrawOnEquip) a_player->DrawWeaponMagicHands(true);
             const bool same = held.instance && reinterpret_cast<std::uintptr_t>(found->instance.get()) == held.instance;
             REX::INFO("holsters: '{}' ({:08X}, stack {}, {}) drawn from the {} (answered {})", found->name, held.form, found->stack,
-                same ? "the same instance" : "found by its name or form", kSlotNames[a_slot], answered);
+                same ? "the same instance" : "found by its name or form", SlotName(a_slot), answered);
+        }
+    }
+
+    namespace
+    {
+        // sLayout=Two's side slot: the game's own holstering of what's equipped. With bShow, the weapon's model is copied as it goes
+        // away, for the slot to show.
+        void SideHolster(RE::PlayerCharacter* a_player, const Weapon& a_w)
+        {
+            if (GetSettings().holstersShow) {
+                float scale = 1;
+                auto model = Copy(a_player, 0, scale);
+                Post(0, std::move(model), scale);
+                g_sideForm = a_w.object->GetFormID();
+                g_sideInstance = reinterpret_cast<std::uintptr_t>(a_w.instance.get());
+            }
+            a_player->DrawWeaponMagicHands(false);
+            g_sideActedAt = std::chrono::steady_clock::now();
+            REX::INFO("holsters: '{}' ({:08X}) put away at the side, by the game's own holstering", a_w.name, a_w.object->GetFormID());
+        }
+        void SideDraw(RE::PlayerCharacter* a_player, const Weapon& a_w)
+        {
+            a_player->DrawWeaponMagicHands(true);
+            g_sideActedAt = std::chrono::steady_clock::now();
+            Post(0);
+            g_sideForm = 0;
+            g_sideInstance = 0;
+            REX::INFO("holsters: '{}' ({:08X}) drawn from the side, by the game's own draw", a_w.name, a_w.object->GetFormID());
+        }
+
+        // Whether a weapon is a pistol, by its WeaponTypePistol keyword as its mods leave it: the instance's when it has its own.
+        bool IsPistol(const Weapon& a_w)
+        {
+            const auto* const data = static_cast<const RE::TESObjectWEAP::InstanceData*>(a_w.instance.get());
+            const RE::BGSKeywordForm* form = data && data->keywords ? data->keywords : nullptr;
+            if (!form) form = static_cast<RE::TESObjectWEAP*>(a_w.object);
+            bool pistol = false;
+            form->ForEachKeyword([&](RE::BGSKeyword* a_keyword) {
+                if (a_keyword && std::string_view(a_keyword->formEditorID.c_str()) == "WeaponTypePistol") pistol = true;
+                return RE::BSContainer::ForEachResult::kContinue;
+            });
+            return pistol;
         }
     }
 
@@ -305,14 +371,29 @@ namespace ngvr::holsters
 
         // The slots, and the hand against them.
         std::array<Slot, kSlots> slots{};
-        for (int i = 0; i < kSlots; ++i)
-            if (const auto parsed = ParseSlot(s.holstersSlots[i], s.holstersRadiusCm)) slots[i] = *parsed;
+        const bool two = s.holstersTwo;
+        if (two != g_two.load()) {
+            g_two = two;
+            Clear(two ? "sLayout is now Two" : "sLayout is now Body");
+        }
+        if (two) {
+            // [Holsters] sLayout=Two: the side slot, the chest; on the gun hand's side and across from it, mirrored left-handed.
+            if (const auto parsed = ParseEyesSlot(s.holstersSideSlot, s.holstersRadiusCm, side == 0)) slots[0] = *parsed;
+            if (const auto parsed = ParseEyesSlot(s.holstersChestSlot, s.holstersRadiusCm, side == 0)) slots[1] = *parsed;
+        } else {
+            for (int i = 0; i < kSlots; ++i)
+                if (const auto parsed = ParseSlot(s.holstersSlots[i], s.holstersRadiusCm)) slots[i] = *parsed;
+        }
         {
             std::scoped_lock l(g_postMutex);
             g_postedSlots = slots;
         }
         hands::Xform hand;
         const bool handOk = frame.hand[side].tracked && hands::WorldHand(side, hand);
+        // bLog: updates the hand was tracked but not placed for the holsters, since the last line
+        static int s_refused = 0, s_updates = 0;
+        ++s_updates;
+        if (frame.hand[side].tracked && !handOk) ++s_refused;
         const float unitsPerCm = m::kUnitsPerMetre * s.worldScale / 100.0f;
         std::array<float, kSlots> distanceCm;
         distanceCm.fill(NAN);
@@ -336,11 +417,38 @@ namespace ngvr::holsters
                 for (int b = 0; b < kBones; ++b) { bones[b] = BoneFromHead(b, eyes, eyeHeight, facing); has[b] = true; }
             }
         }
+        // sLayout=Two: from the eyes, the neck fNeckBackCm behind them along the way the head looks (the headset's forward, in the game's
+        // axes as the hands turn it), so the slots stay put as the head pitches to look at them.
+        bool eyesOk = false;
+        m::Vec3 eyesAt{}, look{ 0, 1, 0 };
+        if (auto* const cam = RE::PlayerCamera::GetSingleton(); cam && cam->cameraRoot && frame.head.valid) {
+            const auto& t = cam->cameraRoot->world.translate;
+            eyesAt = m::Add(m::Vec3{ t.x, t.y, t.z }, hands::ViewShift());   // where they're drawn, as the hand is ([Physics] bHandsAtView)
+            m::Mat3 hmd;
+            std::memcpy(hmd.m, frame.head.rot, sizeof hmd.m);
+            const m::Gaze gaze = m::GazeOf(m::Mul(m::RotY(ngvr::PlayYaw()), hmd));
+            look = m::Normalized(m::Mul(m::RotZ(-ngvr::PlayHeading()), gaze.forward));
+            eyesOk = true;
+        }
+        const auto placed = [&](int i) { return slots[i].on && (slots[i].fromEyes ? eyesOk : has[slots[i].bone]); };
         std::array<m::Vec3, kSlots> centre{};
         for (int i = 0; i < kSlots; ++i) {
-            if (!slots[i].on || !has[slots[i].bone]) continue;
-            centre[i] = Centre(bones[slots[i].bone], facing, slots[i], unitsPerCm);
+            if (!placed(i)) continue;
+            centre[i] = slots[i].fromEyes ? FromEyes(eyesAt, look, facing, slots[i], s.holstersNeckBackCm, unitsPerCm) : Centre(bones[slots[i].bone], facing, slots[i], unitsPerCm);
             if (handOk) distanceCm[i] = m::Length(m::Sub(hand.t, centre[i])) / unitsPerCm;
+        }
+        {
+            // Where a weapon shown in a slot from the eyes goes (ShowOnBody): its middle, turned as the slot says from the body's facing.
+            const m::Mat3 body = m::FromColumns(facing.right, facing.forward, facing.up);
+            std::scoped_lock l(g_postMutex);
+            for (int i = 0; i < kSlots; ++i) {
+                g_postedPlace[i] = {};
+                g_postedPlace[i].s = 0;   // none
+                if (!placed(i) || !slots[i].fromEyes) continue;
+                g_postedPlace[i].s = 1;
+                g_postedPlace[i].t = centre[i];
+                g_postedPlace[i].r = m::Mul(body, hands::FromEulerDegrees(slots[i].pitch, slots[i].yaw, slots[i].roll));
+            }
         }
 
         // What's equipped: a slot whose weapon was equipped another way, or is no longer carried, is emptied.
@@ -349,7 +457,7 @@ namespace ngvr::holsters
             auto& h = g_held[i];
             if (!h.form) continue;
             if (weapon && weapon->object->GetFormID() == h.form && reinterpret_cast<std::uintptr_t>(weapon->instance.get()) == h.instance) {
-                REX::INFO("holsters: the {}'s '{}' was equipped another way: the slot's emptied", kSlotNames[i], h.name);
+                REX::INFO("holsters: the {}'s '{}' was equipped another way: the slot's emptied", SlotName(i), h.name);
                 h = {};
                 Post(i);
             }
@@ -374,7 +482,15 @@ namespace ngvr::holsters
         const bool menu = Blocked();
         const bool blocked = menu || grab::Holding(side) || !still;
         const int at = blocked ? -1 : SlotAt(distanceCm, slots, g_inside, s.holstersMarginCm);
-        const Act act = at >= 0 ? Decide(drawn, g_held[at].form != 0) : Act::None;
+        // sLayout=Two: the side slot is the game's holstering of what's equipped, the chest a pistol's (HolstersLogic.h).
+        const bool sheathed = weapon && !player->GetWeaponMagicDrawn() && state == RE::WEAPON_STATE::kSheathed;
+        const auto actAt = [&](int a_slot) {
+            if (a_slot < 0) return Act::None;
+            if (!two) return Decide(drawn, g_held[a_slot].form != 0);
+            if (a_slot == 0) return DecideSide(drawn, sheathed);
+            return DecideChest(drawn, weapon && IsPistol(*weapon), s.holstersChestPistolsOnly, g_held[a_slot].form != 0);
+        };
+        const Act act = actAt(at);
 
         // [Holsters] iShowSlots: which slots are drawn, and where.
         {
@@ -385,7 +501,7 @@ namespace ngvr::holsters
             for (int i = 0; i < kSlots; ++i) {
                 auto& out = g_shown[i];
                 out = {};
-                if (menu || !slots[i].on || !has[slots[i].bone]) continue;
+                if (menu || !placed(i)) continue;
                 const bool handNear = handOk && distanceCm[i] <= slots[i].radius + s.holstersShowNearCm;
                 out.on = s.holstersShowSlots == 3 || (s.holstersShowSlots == 2 && handNear) || (s.holstersShowSlots == 1 && at == i);
                 if (!out.on) continue;
@@ -407,8 +523,8 @@ namespace ngvr::holsters
             if (at >= 0 && act != Act::None && (at != g_at || g_act == Act::None) && s.holstersHapticStrength > 0)
                 if (auto* const headset = GetHeadset()) headset->Haptic(side, s.holstersHapticSeconds, s.holstersHapticStrength);
             if (s.holstersLog && at != g_saidAt)
-                REX::INFO("holsters: the {} hand {} ({}){}", side == 1 ? "right" : "left", at >= 0 ? std::string("in the ") + std::string(kSlotNames[at]) : std::string("out of the slots"),
-                    onBody ? "on the body" : "under the headset, no body", at >= 0 ? std::string(", a press would ") + Name(act) : std::string());
+                REX::INFO("holsters: the {} hand {} ({}){}", side == 1 ? "right" : "left", at >= 0 ? std::string("in the ") + std::string(SlotName(at)) : std::string("out of the slots"),
+                    two ? "from the eyes" : onBody ? "on the body" : "under the headset, no body", at >= 0 ? std::string(", a press would ") + Name(act) : std::string());
             g_saidAt = at;
             g_at = at;
             g_act = act;
@@ -418,8 +534,40 @@ namespace ngvr::holsters
         if (pressed && !g_wasDown && s.holstersLog)
             REX::INFO("holsters: {} pressed {}", s.holstersButton, g_owner.owns && act != Act::None ? "at a slot that acts: the holsters', not the game's" : "not at a slot that acts: the game's");
         if (pressed && !g_wasDown && g_owner.owns && act != Act::None) {
-            if (act == Act::Holster) Holster(player, at, *weapon);
+            if (two && at == 0) {
+                if (act == Act::Holster) SideHolster(player, *weapon);
+                else SideDraw(player, *weapon);
+            } else if (act == Act::Holster) Holster(player, at, *weapon);
             else Draw(player, at);
+        }
+        // sLayout=Two, bShow: the side slot shows what's equipped while it's put away. Equipped another way while away (the Pip-Boy, a load),
+        // its model's copied from the body's Weapon node if it's there, else loaded from its record. Drawn, or nothing equipped: none.
+        // Not for a second after the side's own holster or draw: the weapon's still drawn for some frames after the holster, still put away
+        // for some after the draw.
+        if (two && s.holstersShow && std::chrono::steady_clock::now() - g_sideActedAt > std::chrono::seconds(1)) {
+            if (!weapon || drawn) {
+                if (g_sideForm) { Post(0); g_sideForm = 0; g_sideInstance = 0; }
+            } else if (sheathed && (g_sideForm != weapon->object->GetFormID() || g_sideInstance != reinterpret_cast<std::uintptr_t>(weapon->instance.get()))) {
+                // Copied from the body's Weapon node, or the first person's; neither has it yet, tried again each second, said once.
+                static auto s_triedAt = std::chrono::steady_clock::time_point{};
+                static std::uint32_t s_saidNone = 0;
+                if (const auto now = std::chrono::steady_clock::now(); now - s_triedAt >= std::chrono::seconds(1)) {
+                    s_triedAt = now;
+                    float scale = 1;
+                    auto model = Copy(player, 0, scale, true, s_saidNone == weapon->object->GetFormID());
+                    if (model) {
+                        REX::INFO("holsters: '{}' equipped while put away: shown at the side", weapon->name);
+                        Post(0, std::move(model), scale);
+                        g_sideForm = weapon->object->GetFormID();
+                        g_sideInstance = reinterpret_cast<std::uintptr_t>(weapon->instance.get());
+                        s_saidNone = 0;
+                    } else if (s_saidNone != weapon->object->GetFormID()) {
+                        s_saidNone = weapon->object->GetFormID();
+                        Post(0);
+                        REX::INFO("holsters: '{}' equipped while put away, and no Weapon node has its model yet: nothing at the side till one does", weapon->name);
+                    }
+                }
+            }
         }
         g_wasDown = pressed;
         Own(g_owner, pressed, act != Act::None);
@@ -434,21 +582,25 @@ namespace ngvr::holsters
                 s_said = now;
                 // and each slot's middle from the eyes, centimetres right, forward and up along the body's facing
                 m::Vec3 eyes{};
-                if (auto* const cam = RE::PlayerCamera::GetSingleton(); cam && cam->cameraRoot) eyes = { cam->cameraRoot->world.translate.x, cam->cameraRoot->world.translate.y, cam->cameraRoot->world.translate.z };
+                if (auto* const cam = RE::PlayerCamera::GetSingleton(); cam && cam->cameraRoot)
+                    eyes = m::Add(m::Vec3{ cam->cameraRoot->world.translate.x, cam->cameraRoot->world.translate.y, cam->cameraRoot->world.translate.z }, hands::ViewShift());
                 std::string line;
                 for (int i = 0; i < kSlots; ++i) {
                     if (!slots[i].on) continue;
                     const m::Vec3 d = m::Scale(m::Sub(centre[i], eyes), 1.0f / unitsPerCm);
                     const Facing view = FacingOf(ngvr::PlayHeading());
-                    line += std::format(" {} {:.0f} cm{} (at {:.0f} {:.0f} {:.0f}; in the view's axes {:.0f} {:.0f} {:.0f})", kSlotNames[i], distanceCm[i], g_held[i].form ? " (full)" : "",
+                    line += std::format(" {} {:.0f} cm{} (at {:.0f} {:.0f} {:.0f}; in the view's axes {:.0f} {:.0f} {:.0f})", SlotName(i), distanceCm[i], g_held[i].form ? " (full)" : "",
                         m::Dot(d, facing.right), m::Dot(d, facing.forward), m::Dot(d, facing.up), m::Dot(d, view.right), m::Dot(d, view.forward), m::Dot(d, view.up));
                 }
                 const m::Vec3 h = m::Scale(m::Sub(hand.t, eyes), 1.0f / unitsPerCm);
                 const float facingHeading = std::atan2(facing.forward.x, facing.forward.y);
                 const Facing view = FacingOf(ngvr::PlayHeading());
-                REX::INFO("holsters: the hand from the slots ({}):{}; the hand at ({:.0f} {:.0f} {:.0f}; in the view's {:.0f} {:.0f} {:.0f}){}; the body faces {:.1f} degrees from the view; weapon {} drawn {} state {}",
-                    onBody ? "on the body" : "under the headset", line, m::Dot(h, facing.right), m::Dot(h, facing.forward), m::Dot(h, facing.up), m::Dot(h, view.right), m::Dot(h, view.forward), m::Dot(h, view.up), handOk ? "" : " (not tracked)",
-                    m::Deg(m::WrapPi(facingHeading - ngvr::PlayHeading())), weapon ? weapon->name : std::string("none"), drawn, static_cast<int>(state));
+                REX::INFO("holsters: the hand from the slots ({}):{}; the hand at ({:.0f} {:.0f} {:.0f}; in the view's {:.0f} {:.0f} {:.0f}){}; the body faces {:.1f} degrees from the view; weapon {} drawn {} state {}; "
+                          "the hand tracked but not placed in {} of {} updates",
+                    two ? "from the eyes" : onBody ? "on the body" : "under the headset", line, m::Dot(h, facing.right), m::Dot(h, facing.forward), m::Dot(h, facing.up), m::Dot(h, view.right), m::Dot(h, view.forward), m::Dot(h, view.up), handOk ? "" : frame.hand[side].tracked ? " (not placed)" : " (not tracked)",
+                    m::Deg(m::WrapPi(facingHeading - ngvr::PlayHeading())), weapon ? weapon->name : std::string("none"), drawn, static_cast<int>(state), s_refused, s_updates);
+                s_refused = 0;
+                s_updates = 0;
             }
         }
     }
@@ -460,10 +612,12 @@ namespace ngvr::holsters
         auto* const root = a_third ? a_third->IsNode() : nullptr;
         std::array<Posted, kSlots> posted;
         std::array<Slot, kSlots>   slots;
+        std::array<hands::Xform, kSlots> places;
         {
             std::scoped_lock l(g_postMutex);
             posted = g_posted;
             slots = g_postedSlots;
+            places = g_postedPlace;
         }
         const float unitsPerCm = m::kUnitsPerMetre * s.worldScale / 100.0f;
         const Facing facing = FacingOf(m::Vec3{ a_bones.forward[0], a_bones.forward[1], a_bones.forward[2] }, 0.0f);
@@ -477,7 +631,8 @@ namespace ngvr::holsters
                 on.serial = posted[i].serial;
             }
             const Slot& slot = slots[i];
-            const bool want = root && s.holstersEnabled && s.holstersShow && posted[i].model && slot.on && slot.bone >= 0 && a_bones.has[slot.bone];
+            const bool want = root && s.holstersEnabled && s.holstersShow && posted[i].model && slot.on &&
+                (slot.fromEyes ? places[i].s > 0 : slot.bone >= 0 && a_bones.has[slot.bone]);
             RE::NiAVObject* shown = nullptr;
             for (auto& c : on.copies) {
                 if (want && !shown && Under(root, c.get())) shown = c.get();
@@ -496,12 +651,16 @@ namespace ngvr::holsters
                 on.copies.emplace_back(copy);
                 root->AttachChild(copy, true);
                 shown = copy;
-                if (s.holstersLog) REX::INFO("holsters: the {}'s weapon shown on the body ({} copies)", kSlotNames[i], on.copies.size());
+                if (s.holstersLog) REX::INFO("holsters: the {}'s weapon shown on the body ({} copies)", SlotName(i), on.copies.size());
             }
-            const m::Vec3 bone{ a_bones.bone[slot.bone][0], a_bones.bone[slot.bone][1], a_bones.bone[slot.bone][2] };
             hands::Xform place;
-            place.t = Centre(bone, facing, slot, unitsPerCm);
-            place.r = m::Mul(body, hands::FromEulerDegrees(slot.pitch, slot.yaw, slot.roll));
+            if (slot.fromEyes) {
+                place = places[i];   // sLayout=Two: from the eyes, as the game's thread last placed it
+            } else {
+                const m::Vec3 bone{ a_bones.bone[slot.bone][0], a_bones.bone[slot.bone][1], a_bones.bone[slot.bone][2] };
+                place.t = Centre(bone, facing, slot, unitsPerCm);
+                place.r = m::Mul(body, hands::FromEulerDegrees(slot.pitch, slot.yaw, slot.roll));
+            }
             place.s = posted[i].scale;
             hands::FromXform(hands::Compose(toRoot, place), shown->local);
             shown->SetAppCulled(false);
