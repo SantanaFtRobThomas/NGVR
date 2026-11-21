@@ -4378,7 +4378,7 @@ namespace ngvr
             std::uint32_t draws = 0, dsv = 0, mainDsv = 0, readOnlyDsv = 0, depthTest = 0, depthWrite = 0, stencil = 0, dispatches = 0;
             std::set<std::string> stencilModes;
             std::set<std::string> targets;   // the render targets drawn to: platform slot, size and format
-            std::set<int> psReads;           // the game's render targets the draws' pixel shaders have bound (platform slots)
+            std::set<int> psReads;           // the game's render targets the draws' pixel shaders have bound (platform slots; 1000 + a depth target's)
         };
         std::vector<std::pair<std::string, PassStats>> g_passStats;   // in the order the stages came
         void NotePass(ID3D11DeviceContext* a_ctx, bool a_dispatch)
@@ -4437,7 +4437,10 @@ namespace ngvr
                     if (!v) continue;
                     ID3D11Resource* r = nullptr;
                     v->GetResource(&r);
-                    for (int k = 0; rdr && r && k < 101; ++k) if (reinterpret_cast<ID3D11Resource*>(rdr->renderTargets[k].texture) == r) { p.psReads.insert(k); break; }
+                    bool found = false;
+                    for (int k = 0; rdr && r && k < 101; ++k) if (reinterpret_cast<ID3D11Resource*>(rdr->renderTargets[k].texture) == r) { p.psReads.insert(k); found = true; break; }
+                    // and the depth targets: which depth the forward stage's water and particles read (the water per eye, 21b)
+                    for (int k = 0; !found && rdr && r && k < 13; ++k) if (reinterpret_cast<ID3D11Resource*>(rdr->depthStencilTargets[k].texture) == r) { p.psReads.insert(1000 + k); break; }
                     if (r) r->Release();
                     v->Release();
                 }
@@ -4501,13 +4504,24 @@ namespace ngvr
                     }
                 }
             }
+            if (auto* const rdd = RE::BSGraphics::GetRendererData()) {
+                std::string list;
+                for (int k = 0; k < 13; ++k) {
+                    auto* const t = reinterpret_cast<ID3D11Texture2D*>(rdd->depthStencilTargets[k].texture);
+                    if (!t) continue;
+                    D3D11_TEXTURE2D_DESC td{};
+                    t->GetDesc(&td);
+                    list += std::format(" depth{} {}x{} f{} array {}", k, td.Width, td.Height, static_cast<int>(td.Format), td.ArraySize);
+                }
+                REX::INFO("passes: the game's depth targets:{}", list);
+            }
             for (const auto& [name, p] : g_passStats) {
                 std::string modes;
                 for (const auto& m : p.stencilModes) modes += "; " + m;
                 modes += "; targets:";
                 for (const auto& t : p.targets) modes += " [" + t + "]";
                 modes += "; pixel shaders read:";
-                for (const int k : p.psReads) modes += std::format(" {}", k);
+                for (const int k : p.psReads) modes += k >= 1000 ? std::format(" depth{}", k - 1000) : std::format(" {}", k);
                 REX::INFO("passes: {}: {} draws, {} with a depth-stencil view ({} the main depth, {} read-only), {} depth-tested, {} writing depth, {} with stencil on, {} dispatches{}",
                     name, p.draws, p.dsv, p.mainDsv, p.readOnlyDsv, p.depthTest, p.depthWrite, p.stencil, p.dispatches, modes);
             }
