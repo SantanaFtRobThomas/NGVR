@@ -1560,6 +1560,7 @@ namespace ngvr
             s.logTextInput = r.getBool("Debug", "bLogTextInput", s.logTextInput);
             s.fakeKeyboard = r.getString("Debug", "sFakeKeyboard", s.fakeKeyboard);
             s.plantDrawListFault = r.getBool("Debug", "bPlantDrawListFault", s.plantDrawListFault);
+            s.plantDrawListFaultInLoop = r.getBool("Debug", "bPlantDrawListFaultInLoop", s.plantDrawListFaultInLoop);
             s.logExplosions = r.getBool("Debug", "bLogExplosions", s.logExplosions);
             s.soundTest = r.getInt("Debug", "iSoundTest", s.soundTest);
             s.logInputEvents = r.getBool("Debug", "bLogInputEvents", s.logInputEvents);

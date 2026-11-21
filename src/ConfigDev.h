@@ -30,7 +30,7 @@ namespace ngvr::config
         "Debug.bLogCameraAtKeep",
         "Debug.bLogConsole",
         "Debug.bLogAim",
-        "Debug.bLogTextInput", "Debug.bPlantDrawListFault",
+        "Debug.bLogTextInput", "Debug.bPlantDrawListFault", "Debug.bPlantDrawListFaultInLoop",
         "Debug.sFakeKeyboard",
         "Debug.bLogListener",
         "Debug.bLogExplosions",

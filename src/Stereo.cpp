@@ -4708,6 +4708,50 @@ namespace ngvr
                       "bPlantDrawListFault); with [Game] bFixDrawListHang {} the draw {}", count, g_eyeIndex, GetSettings().fixDrawListHang ? 1 : 0,
                 GetSettings().fixDrawListHang ? "is set right next" : "freezes now");
         }
+        // [Game] bFixDrawListHang inside the sorted draw's loop: each look for the next pass (FUN_142221890, called at 0x1421d71df and
+        // 0x1421d7217 with the batch renderer, the accumulator's +0xc8) checks for the freeze's state first, a head with a count of 0, in
+        // two reads; the walk only then. tkk6 froze so with the check before the draw passing: the list went wrong inside the loop.
+        // [Debug] bPlantDrawListFaultInLoop: once, in a stereo frame, the forward stage's list given that state at the loop's second look.
+        template <std::uint32_t Site>
+        struct OrderedListPeekHook
+        {
+            using Fn = float(std::byte*, const float*, float);
+            static inline REL::THook<Fn>* hook = nullptr;
+            static float Call(std::byte* a_renderer, const float* a_at, float a_bias)
+            {
+                if (a_renderer) {
+                    std::byte* list = orderedlist::Read(a_renderer + 0x410);
+                    if constexpr (Site == 0x21d7217)
+                        if (GetSettings().plantDrawListFaultInLoop && g_stereoFrame && list && orderedlist::Read(list + orderedlist::kHead)) {
+                            static std::atomic<bool> s_planted{ false };
+                            std::uint32_t count = 0;
+                            std::memcpy(&count, list + orderedlist::kCount, sizeof(count));
+                            auto* player = RE::PlayerCharacter::GetSingleton();
+                            if (count > 0 && player && player->parentCell && !s_planted.exchange(true)) {
+                                const std::uint32_t zero = 0;
+                                std::memcpy(list + orderedlist::kCount, &zero, sizeof(zero));
+                                REX::WARN("stereo: planted: an ordered draw list's count {} set to 0 inside the sorted draw's loop, its head left on it, "
+                                          "eye {} ([Debug] bPlantDrawListFaultInLoop); with [Game] bFixDrawListHang {} the draw {}", count, g_eyeIndex,
+                                    GetSettings().fixDrawListHang ? 1 : 0, GetSettings().fixDrawListHang ? "is set right next" : "freezes now");
+                            }
+                        }
+                    if (GetSettings().fixDrawListHang && list && orderedlist::Read(list + orderedlist::kHead)) {
+                        std::uint32_t count = 0;
+                        std::memcpy(&count, list + orderedlist::kCount, sizeof(count));
+                        if (count == 0) GuardOrderedList(a_renderer - 0xc8, Site);
+                    }
+                }
+                return (*hook)(a_renderer, a_at, a_bias);
+            }
+            static bool Install()
+            {
+                if (!callsite::Is(REL::Offset{ Site }.address(), REL::Offset{ 0x2221890 }.address())) return false;
+                static REL::THook<Fn> h{ "ordered draw list loop guard", REL::Offset{ Site }, 0, &Call };
+                hook = &h;
+                h.Init();
+                return h.Enable();
+            }
+        };
         template <std::uint32_t Site>
         struct OrderedListHook
         {
@@ -4741,8 +4785,12 @@ namespace ngvr
             ok += OrderedListHook<0x21f94e1>::Install();
             ok += OrderedListHook<0x21f954b>::Install();
             ok += OrderedListHook<0x21f963d>::Install();
-            REX::INFO("stereo: the ordered draw list hooks on {} of the 9 calls of the sorted draw ([Game] bFixDrawListHang {}, [Debug] bPlantDrawListFault {})",
-                ok, GetSettings().fixDrawListHang ? 1 : 0, GetSettings().plantDrawListFault ? 1 : 0);
+            int inLoop = 0;
+            inLoop += OrderedListPeekHook<0x21d71df>::Install();
+            inLoop += OrderedListPeekHook<0x21d7217>::Install();
+            REX::INFO("stereo: the ordered draw list hooks on {} of the 9 calls of the sorted draw, and {} of the 2 looks inside its loop ([Game] "
+                      "bFixDrawListHang {}, [Debug] bPlantDrawListFault {}, bPlantDrawListFaultInLoop {})",
+                ok, inLoop, GetSettings().fixDrawListHang ? 1 : 0, GetSettings().plantDrawListFault ? 1 : 0, GetSettings().plantDrawListFaultInLoop ? 1 : 0);
         }
 
         // [Stereo] bFoveatedShading: the lights, composite and forward stages' own hooks, unless bTraceStages has their sites.
@@ -5006,7 +5054,7 @@ namespace ngvr
         if (GetSettings().aoFirstPerson == 1) InstallAoFirstPerson();
         if (GetSettings().aoDepthView) InstallAoDepthView();
         if (GetSettings().foveatedShading) InstallFoveation();
-        if (GetSettings().fixDrawListHang || GetSettings().plantDrawListFault) InstallOrderedListGuard();
+        if (GetSettings().fixDrawListHang || GetSettings().plantDrawListFault || GetSettings().plantDrawListFaultInLoop) InstallOrderedListGuard();
         if (g_borrowReady && GetSettings().borrowBeforeForward) InstallBorrowForward();   // after foveation, whose forward hook it shares
         if (GetSettings().tracePasses) InstallPassTrace();
         if (GetSettings().traceMenuDisplay) InstallMenuDisplayTrace();
