@@ -23,6 +23,7 @@
 #include "Menu.h"
 #include "MenuRef.h"
 #include "OffPrompt.h"
+#include "Prompts.h"
 #include "Vats.h"
 #include "Workshop.h"
 #include "WorkshopLogic.h"
@@ -102,6 +103,11 @@ namespace ngvr
             // sLeftB's Pause, which shut the Pip-Boy for the pause menu (the user, 2026-11-17).
             static const RE::BSFixedString& s_pipboyName = Forever<RE::BSFixedString>("PipboyMenu");
             n.pipboyY = s.pipboyYIsPadY && menus::IsOpen(RE::UI::GetSingleton(), s_pipboyName);
+            // [Looks] bDoneOnRightGrip: in the looks menu (the mirror, the barber, the surgeon) the right grip is its Done, the pad's Start
+            // (the user's play test of 2026-11-21: "it shows the menu button for 'done'. Make it rgrab").
+            static const RE::BSFixedString& s_looksName = Forever<RE::BSFixedString>("LooksMenu");
+            n.looksDone = s.looksDoneOnRightGrip && menus::IsOpen(RE::UI::GetSingleton(), s_looksName);
+            n.looksNoFace = prompts::LooksFaceUp();   // [Looks] bNoFaceScreen
             if (two) {
                 const auto mode = workshop::CurrentTwoMode();
                 const bool pointed = workshop::Pointing();

@@ -29,4 +29,8 @@ namespace ngvr::prompts
 
     // [Debug] bDumpButtonHints: every open menu's button hints, and what they hold, into the log (on the UI thread, soon after).
     void DumpHints();
+
+    // [Looks] bNoFaceScreen: LooksMenu is on its first screen, where its FACE hint shows (its data's ButtonVisible) and A does only FACE,
+    // with no message box over it. Input.cpp's route then gives A to nothing there. Any thread; the UI thread's last frame.
+    bool LooksFaceUp();
 }

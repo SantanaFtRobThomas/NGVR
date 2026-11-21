@@ -8,7 +8,7 @@ using namespace ngvr::route;
 
 namespace
 {
-    constexpr std::uint32_t kStart = 0x0010, kLS = 0x0040, kRS = 0x0080;
+    constexpr std::uint32_t kLS = 0x0040, kRS = 0x0080;   // kStart is RouteLogic.h's
     enum Slot { RT, LT, RG, LG, RA, RB_, LA, LB_, RS, LS, RM, LM };
 
     // The user's [Input] map: PrimaryAttack, VATS, Melee, None, Activate, Pipboy, ReadyWeapon, Pause, Sneak, Sprint, None, Pause, as the
@@ -273,6 +273,29 @@ int main()
         CHECK(SlotOfPad(u, kRT) == -1);
         n.mouse = true;   // the mouse mode too: no click
         CHECK(RouteOf(n)[RT].via == Via::Ngvr && RouteOf(n)[RT].why == Why::LockTurn);
+    }
+    // [Looks] bDoneOnRightGrip: the right grip is the pad's Start, Done; the left grip as before. In the mouse mode, Enter.
+    {
+        Now n = User();
+        n.looksDone = true;
+        const auto u = RouteOf(n);
+        CHECK(u[RG].via == Via::Pad && u[RG].pad == kStart && u[RG].why == Why::LooksDone);
+        CHECK(u[LG].why != Why::LooksDone);
+        n.mouse = true;
+        CHECK(RouteOf(n)[RG].via == Via::Key && RouteOf(n)[RG].key == kEnterKey && RouteOf(n)[RG].why == Why::LooksDone);
+        n.mouse = false;
+        n.layout[PlaceOf(RG, 1)] = kRB;   // bMenuLayout: the grip's own RB in a menu doesn't win over Done
+        n.menuButtons = kRB | kStart;
+        CHECK(RouteOf(n)[RG].pad == kStart && RouteOf(n)[RG].why == Why::LooksDone);
+    }
+    // [Looks] bNoFaceScreen: on the looks menu's first screen nothing presses the pad's A; the rest as before.
+    {
+        Now n = User();
+        n.looksNoFace = true;
+        const auto u = RouteOf(n);
+        CHECK(u[RA].pad == 0 && u[RA].via == Via::None && u[RA].why == Why::LooksNoFace);
+        CHECK(u[LA].pad == kX && u[RB_].pad == kB);
+        CHECK(SlotOfPad(u, kA) == -1);
     }
     std::printf("RouteTests: all passed\n");
     return 0;

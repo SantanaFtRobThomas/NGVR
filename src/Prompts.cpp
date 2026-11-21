@@ -230,6 +230,43 @@ namespace ngvr::prompts
         std::set<std::string>            g_betterSeen;
         double                           g_slowestWalk = 0, g_slowestFix = 0;
 
+        // [Looks] bNoFaceScreen: LooksMenu's own members (its screen, eMode, and its table of what each button does there) are private,
+        // out of reach from outside (traits read from LooksMenu.swf). Its FACE hint (BSButtonHint, "$FACE", A, then FaceMode) is public:
+        // its ButtonVisible, the hint data's, is true only on the menu's first screen (LooksMenu.UpdateButtons), where A does nothing
+        // else. So while it's so, A is given to nothing (Input.cpp, Why::LooksNoFace) and the hint is hidden.
+        std::atomic<bool> g_looksFaceUp{ false };
+
+        bool FindFaceHint(GV& a_obj, int a_depth, GV& a_out)
+        {
+            const int n = ChildCount(a_obj);
+            for (int i = 0; i < n; ++i) {
+                GV child, text;
+                if (!ChildAt(a_obj, i, child)) continue;
+                if (child.GetMember("ButtonText", &text) && text.IsString() && std::string_view(text.GetString()) == "$FACE") { a_out = child; return true; }
+                if (a_depth < 3 && FindFaceHint(child, a_depth + 1, a_out)) return true;
+            }
+            return false;
+        }
+
+        void FixLooks(GV& a_root, const Settings& a_s)
+        {
+            if (!a_s.looksNoFaceScreen) { g_looksFaceUp = false; return; }
+            GV menu, bar, hint, wanted, visible;
+            bool up = false;
+            if (a_root.GetMember("LooksMenu_mc", &menu) && menu.IsDisplayObject() && menu.GetMember("ButtonHintBar_mc", &bar) && bar.IsDisplayObject() &&
+                FindFaceHint(bar, 0, hint)) {
+                up = hint.GetMember("ButtonVisible", &wanted) && wanted.IsBoolean() && wanted.GetBoolean();
+                if (hint.GetMember("visible", &visible) && visible.IsBoolean() && visible.GetBoolean()) {
+                    hint.SetMember("visible", GV(false));
+                    ++g_writes;
+                }
+            }
+            static const RE::BSFixedString& box = Forever<RE::BSFixedString>("MessageBoxMenu");
+            if (up && menus::IsOpen(RE::UI::GetSingleton(), box)) up = false;
+            if (g_looksFaceUp.exchange(up) != up)
+                REX::INFO("prompts: LooksMenu {}([Looks] bNoFaceScreen)", up ? "on its first screen: its FACE hidden and A pressing nothing " : "off its first screen, or a box over it: A as before ");
+        }
+
         bool IsBetterButton(GV& a_obj)
         {
             GV key;
@@ -685,7 +722,7 @@ namespace ngvr::prompts
             }
             std::map<std::string, MenuHints> kept;
             std::string found;
-            bool bigWalked = false, walked = false;
+            bool bigWalked = false, walked = false, looks = false;
             for (const auto& menu : menus::Stack(ui)) {
                 auto* movie = menu ? menu->uiMovie.get() : nullptr;
                 if (!movie) continue;
@@ -724,9 +761,11 @@ namespace ngvr::prompts
                     FixTutorial(root, s);
                     FixCritLabel(root, s);
                 }
+                if (name == "LooksMenu") { FixLooks(root, s); looks = true; }
                 kept[name] = std::move(hints);
             }
             g_menus = std::move(kept);
+            if (!looks && g_looksFaceUp.exchange(false)) REX::INFO("prompts: LooksMenu gone: A as before ([Looks] bNoFaceScreen)");
             HideWhileOpen(ui, s);
             const double ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
             if (!found.empty() && g_findLogs < 40) {
@@ -741,6 +780,8 @@ namespace ngvr::prompts
             }
         }
     }
+
+    bool LooksFaceUp() { return g_looksFaceUp.load(); }
 
     void Update()
     {
@@ -795,6 +836,7 @@ namespace ngvr::prompts
             g_afterAdvance = true;
             const auto writes = g_writes;
             FixMenu(root, at->second, s, at->first);
+            if (at->first == "LooksMenu") FixLooks(root, s);
             if (hud) {
                 FixTutorial(root, s);
                 FixCritLabel(root, s);

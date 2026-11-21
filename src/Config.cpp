@@ -297,6 +297,8 @@ namespace ngvr
             s.bodyYawDegreesPerSecond = r.getFloat("Body", "fYawDegreesPerSecond", s.bodyYawDegreesPerSecond);
             s.bodySelfieMetres = r.getFloat("Body", "fSelfieMetres", s.bodySelfieMetres);
             s.looksThirdPerson = r.getBool("Looks", "bThirdPerson", s.looksThirdPerson);
+            s.looksDoneOnRightGrip = r.getBool("Looks", "bDoneOnRightGrip", s.looksDoneOnRightGrip);
+            s.looksNoFaceScreen = r.getBool("Looks", "bNoFaceScreen", s.looksNoFaceScreen);
             s.looksAheadUnits = std::clamp(r.getFloat("Looks", "fAheadUnits", s.looksAheadUnits), 0.0f, 500.0f);
             s.pickHand = r.getString("Activate", "sHand", s.pickHand);
             s.viewRecoil = r.getBool("Hands", "bViewRecoil", s.viewRecoil);
