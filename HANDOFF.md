@@ -6281,6 +6281,14 @@ Notes for the next session:
   stream, still: the left eye's copy 0.03 ms, the right eye's fill 0.04, frames 0.08 to 0.13 ms more (tgx1, tgx1b against tgx0,
   tgx0b; with bTraceStages the right eye's stamps pass the timer's 32 before the forward stage and are dropped, tgw*).
   `bBorrowRightEye=0` cures it too, and at the user's settings saved 0.17 to 0.43 ms of GPU on 18 Nov.
+  The measure: the flipbook stills (654x654 PNGs), box x 130 to 600, y 300 to 520; mean |4-neighbour Laplacian| of the grey over
+  pixels under 170 (the glints out), right eye over left (shots/work/water/ratio.py); cmp.py gives the mean |difference| of two
+  runs' stills per eye. The replay lines are shots/work/water/water-again.txt and dry-again.txt. By band against bwo1 with the fix:
+  far stream and banks right 6.17, left 5.92 (8.91 without); sky and trees right 6.18, left 4.44, the same without the fix
+  (inferred: borrowing's softness at small edges). The 0.92 against no borrowing's 0.97 fits the same softness (wpw3, all its
+  water resampled from the left eye, 0.93 to 0.95; inferred). 6a0959e says target 63 "isn't drawn in the left eye's world by then":
+  not shown; the log says only "NOT filled", and 63 stays at window size (sWindowSizeTargets), which fails the fill's size check.
+  Not run: glass (glw2's recipe has exact edge peaks), fire, smoke, other water; nearly every forward draw has target 24 bound.
 - Holster "not tracked": the user's right controller dropped out of tracking 62 times after 10:33 (730 of 1113 seconds of the
   holsters' lines), each time held still about 37 cm below the eyes in front: OpenVR's own sample agrees and the right role's device
   index went away. The headset's standby explains 10:30 to 10:33. A hands::Update race fix changed nothing (hra1, hra0: 1 refusal in
@@ -7008,7 +7016,9 @@ Not done or not measured:
 - an interior
 - water or glass in the borrowed area: forward in borrowed pixels is the left eye's, placed at the opaque depth behind it (with
   bBorrowBeforeForward the right eye draws its own forward stage there; the water needed render target 24 too, bBorrowWaterTarget)
-- the stencil in borrowed pixels, which is 0 where the left's might be 1 or 129: image-space's 9 stencil draws could differ there, and the diff didn't show it
+- the stencil in borrowed pixels, which is 0 where the left's might be 1 or 129: image-space's 9 stencil draws could differ there, and the diff didn't show it.
+  The forward stage's four water draws EQUAL-tested on bits 0x02, 0x04, 0x08, 0x10 (wtp5's 27 to 30) can't draw at borrowed pixels; the
+  far stream matched with bBorrowWaterTarget anyway (bwt1 against bwo1). A constant stencil there changed nothing (sbw*)
 - an interior: at the Vault 81 entry the right eye is broken without borrowing (below), so there's nothing true to compare with
 
 **The right eye is nearly black at the Vault 81 entry, borrowing or not. Found 2026-11-06; cause found and fixed 2026-11-08, see "The right eye's lights (`[Stereo] bRightEyeLights`)" below.** Fake headset, 3149x3432, DLSS off, `coc Vault81Entry`. Without borrowing the right eye is missing the big light on the cave's ceiling and walls; fog and the small lamps are there. Means of 255:
