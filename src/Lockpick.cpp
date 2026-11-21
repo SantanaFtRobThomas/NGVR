@@ -374,7 +374,7 @@ namespace ngvr::lockpick
                 s.lockpickLockFullDegrees < 0 ? "anticlockwise" : "clockwise");
         else
             t += std::format("Point the bobby pin with your {} stick.\n\nTurn the screwdriver with your {} trigger.\n\n", pick, lock);
-        t += "If the spot you've chosen is correct, the lock will rotate and open.\n\nIf the lock resists, let go and move the bobby pin.";
+        t += "Where the pin's right, the lock turns all the way and opens.\n\nIf it sticks, let go and try the pin somewhere else.";
         return t;
     }
 

@@ -269,6 +269,12 @@ namespace ngvr::prompts
             if (!body.GetMember("text", &text) || !text.IsString()) return;
             const std::string before = text.GetString();
             if (before == g_lockBoxMine) return;
+            // Only the tutorial: any other box over the lock keeps its own text. Its header, as the English game has it.
+            if (!before.starts_with("LOCKPICKING")) {
+                if (g_lockBoxMine != "-") REX::INFO("prompts: a box over the lock that isn't its tutorial, left as it is: \"{}\"", before.substr(0, 80));
+                g_lockBoxMine = "-";
+                return;
+            }
             const std::string want = lockpick::TutorialText();
             const bool setter = holder.SetMember("bodyText", GV(want.c_str()));
             GV after;
