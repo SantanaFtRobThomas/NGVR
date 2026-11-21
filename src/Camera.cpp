@@ -181,6 +181,13 @@ namespace ngvr
         TerminalHold      g_term;              // the one kept
         std::atomic<bool> g_termOn{ false };
         RE::NiPoint3      g_written{};   // [Debug] bLogCamera: where PlaceCamera last put the root (WatchRenderCamera)
+        math::Vec3        g_lean{};      // and the head's lean it added
+        std::atomic<std::int64_t> g_keepEndedMs{ 0 };   // [Debug] bLogCameraAtKeep: when the last keep ended
+        std::atomic<std::uint32_t> g_keepVisits{ 0 };   // and how many have begun
+        std::int64_t NowMs()
+        {
+            return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        }
         bool              g_termRestoring = false;
         std::chrono::steady_clock::time_point g_termRestoreAt{};
         int               g_termLogUpdates = 0;   // [Debug] bLogCamera: updates after the release still to log the view's yaw for
@@ -224,6 +231,7 @@ namespace ngvr
                 g_term = g_free;
                 g_termKind = kind;
                 g_termOn = true;
+                ++g_keepVisits;
                 g_termRestoring = false;
                 REX::INFO("camera: {}: the view kept at ({:.1f} {:.1f} {:.1f}) heading {:.1f} as the {}'s way in moved the player to ({:.1f} {:.1f} {:.1f}) heading {:.1f}",
                     KeptKey(kind), g_term.view.x, g_term.view.y, g_term.view.z, math::Deg(g_term.view.heading), KeptName(kind), at.x, at.y, at.z, math::Deg(a_player->data.angle.z));
@@ -237,6 +245,7 @@ namespace ngvr
                 // than fKeepPlaceMostUnits: then the view's the game's again where the player is.
                 if (a_player->parentCell != g_term.cell || off > s.terminalKeepPlaceMostUnits) {
                     g_termOn = false;
+                    g_keepEndedMs = NowMs();
                     REX::INFO("camera: {}: out of the {} {:.0f} units from the kept place{}, so not put back", KeptKey(g_termKind), KeptName(g_termKind), off,
                         a_player->parentCell != g_term.cell ? " in another cell" : "");
                     return;
@@ -263,6 +272,7 @@ namespace ngvr
                 const bool back = off < 2.0f && std::fabs(math::WrapPi(a_player->data.angle.z - g_term.angle)) < math::Rad(1.0f);
                 if (back || std::chrono::steady_clock::now() - g_termRestoreAt > std::chrono::seconds(1)) {
                     g_termOn = false;
+                    g_keepEndedMs = NowMs();
                     g_termRestoring = false;
                     g_termLogUpdates = 10;
                     REX::INFO("camera: {}: {}: the player at ({:.1f} {:.1f} {:.1f}) heading {:.1f}", KeptKey(g_termKind), back ? "put back" : "not back after a second",
@@ -681,6 +691,7 @@ namespace ngvr
                 at.x += s_applied.x; at.y += s_applied.y;
                 s_written = at;
                 g_written = { at.x, at.y, root->local.translate.z };
+                g_lean = s_applied;
             }
             if (s.skipCameraUpdatePass) return;
             RE::NiUpdateData data;
@@ -842,16 +853,35 @@ namespace ngvr
     // logged once it adds up to 2 units or 2 degrees since the last line, with how many frames it took.
     void WatchRenderCamera(RE::NiAVObject* a_root)
     {
-        if (!GetSettings().logCamera || !a_root) return;
+        const auto& settings = GetSettings();
+        if (!a_root) return;
+        // [Debug] bLogCameraAtKeep: only while a terminal or bench keeps the view and a second after, its own lines each visit.
+        static std::uint32_t s_visit = 0;
+        static bool s_wasWatching = false;
+        bool atKeep = false;
+        if (!settings.logCamera) {
+            if (!settings.logCameraAtKeep) return;
+            atKeep = g_termOn.load() || NowMs() - g_keepEndedMs.load() < 1000;
+            if (!atKeep) { s_wasWatching = false; return; }
+        }
         static RE::NiPoint3 s_was{}, s_driftFrom{};
         static float s_yawWas = 0, s_driftYaw = 0;
         static bool s_seen = false;
         static int s_said = 0, s_driftFrames = 0;
+        if (atKeep && !s_wasWatching) {
+            s_seen = false;   // a new watch: no jump from where the last one ended
+            if (const auto visit = g_keepVisits.load(); visit != s_visit) { s_visit = visit; s_said = 0; }
+            REX::INFO("camera: watching the left eye's camera while the view's kept, visit {} ([Debug] bLogCameraAtKeep); NGVR's place less the head's lean "
+                      "({:.1f} {:.1f}), the kept place ({:.1f} {:.1f}) heading {:.1f}", g_keepVisits.load(), g_written.x - g_lean.x, g_written.y - g_lean.y,
+                g_term.view.x, g_term.view.y, math::Deg(g_term.view.heading));
+        }
+        s_wasWatching = atKeep;
+        const int cap = atKeep ? 120 : 300;
         const auto& p = a_root->world.translate;
         const auto& r = a_root->world.rotate;
         // The root's forward (its y axis, as the camera axes have it by default) on the ground: its heading.
         const float yaw = math::Deg(std::atan2(r.entry[0][1], r.entry[1][1]));
-        if (s_seen && s_said < 300) {
+        if (s_seen && s_said < cap) {
             const float dx = p.x - s_was.x, dy = p.y - s_was.y, dz = p.z - s_was.z;
             const float moved = std::sqrt(dx * dx + dy * dy + dz * dz);
             float turned = std::fabs(yaw - s_yawWas);
@@ -860,16 +890,16 @@ namespace ngvr
                 ++s_said;
                 auto* player = RE::PlayerCharacter::GetSingleton();
                 REX::INFO("camera: the left eye's camera moved {:.1f} units ({:.1f} {:.1f} {:.1f}) and turned {:.1f} degrees in a frame, to ({:.1f} {:.1f} {:.1f}) heading {:.1f}; "
-                          "NGVR last put the root at ({:.1f} {:.1f} {:.1f}); the player at ({:.1f} {:.1f} {:.1f}); the view {}kept",
-                    moved, dx, dy, dz, turned, p.x, p.y, p.z, yaw, g_written.x, g_written.y, g_written.z, player ? player->data.location.x : 0.0f,
-                    player ? player->data.location.y : 0.0f, player ? player->data.location.z : 0.0f, g_termOn ? "" : "not ");
+                          "NGVR last put the root at ({:.1f} {:.1f} {:.1f}), less the head's lean ({:.1f} {:.1f}); the player at ({:.1f} {:.1f} {:.1f}); the view {}kept",
+                    moved, dx, dy, dz, turned, p.x, p.y, p.z, yaw, g_written.x, g_written.y, g_written.z, g_written.x - g_lean.x, g_written.y - g_lean.y,
+                    player ? player->data.location.x : 0.0f, player ? player->data.location.y : 0.0f, player ? player->data.location.z : 0.0f, g_termOn ? "" : "not ");
             }
             ++s_driftFrames;
             const float ex = p.x - s_driftFrom.x, ey = p.y - s_driftFrom.y, ez = p.z - s_driftFrom.z;
             const float drift = std::sqrt(ex * ex + ey * ey + ez * ez);
             float drifted = std::fabs(yaw - s_driftYaw);
             if (drifted > 180) drifted = 360 - drifted;
-            if ((drift > 2.0f || drifted > 2.0f) && s_said < 300) {
+            if ((drift > 2.0f || drifted > 2.0f) && s_said < cap) {
                 ++s_said;
                 auto* player = RE::PlayerCharacter::GetSingleton();
                 REX::INFO("camera: the left eye's camera drifted {:.1f} units ({:.1f} {:.1f} {:.1f}) and {:.1f} degrees over {} frames, to ({:.1f} {:.1f} {:.1f}) heading {:.1f}; "

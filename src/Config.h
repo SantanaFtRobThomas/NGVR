@@ -1218,6 +1218,7 @@ namespace ngvr
         std::string fakePlayerMarker;      // [Debug] sFakePlayerMarker: "x,y", a map marker taken to be set there (QuestMarkers.cpp)
         std::string fakeInput;             // timed changes: "6:L32 6.3:L0 8:LY1" (seconds after the game loaded, then L/R buttons or LX/LY/RX/RY sticks)
         bool        logCamera = false;     // log the camera node tree and matrices on a few frames
+        bool        logCameraAtKeep = false;   // [Debug] bLogCameraAtKeep: the left eye's camera watched while a terminal or bench keeps the view, and a second after
         bool        logConsole = false;    // log what the game's console prints, for tests that run console commands
         bool        logAim = false;        // [Debug] bLogAim: each shot of the player's, where it was aimed, and each hit, where it landed against that
         bool        plantDrawListFault = false;   // [Debug] bPlantDrawListFault: once, the forward stage's ordered list given the freeze's count of 0
