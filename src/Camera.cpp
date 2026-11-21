@@ -189,6 +189,10 @@ namespace ngvr
             return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
         }
         bool              g_termRestoring = false;
+        // [Terminal] bKeepBeforeWalk: the game's walking the player, perhaps to a terminal or bench: the view's kept, not yet known for one.
+        bool              g_termPending = false;
+        bool              g_pendingWalkEnded = false;
+        std::chrono::steady_clock::time_point g_pendingAt{}, g_walkEndedAt{};
         std::chrono::steady_clock::time_point g_termRestoreAt{};
         int               g_termLogUpdates = 0;   // [Debug] bLogCamera: updates after the release still to log the view's yaw for
 
@@ -222,8 +226,69 @@ namespace ngvr
             const int kind = KeptFurniture(a_player);
             const bool in = kind != 0;
             if (!in && !g_termOn) {
+                // [Debug] bLogCameraAtKeep: the player moved, out of any kept furniture: how the game has them then, so a way in that moves
+                // them before the keep is seen (tkk3: from 29 units away the player slid to the terminal before it). 40 lines a keep.
+                static int s_movedLines = 0;
+                static std::uint32_t s_movedLinesVisit = 0;   // a new keep, a new 40
+                if (g_freeSeen && s.logCameraAtKeep && s_movedLines < 40) {
+                    const float mx = at.x - g_free.view.x, my = at.y - g_free.view.y;
+                    if (std::sqrt(mx * mx + my * my) > 0.2f) {
+                        ++s_movedLines;
+                        auto* const middle = a_player->currentProcess ? a_player->currentProcess->middleHigh : nullptr;
+                        const auto furniture = middle ? middle->occupiedFurniture.get() : RE::NiPointer<RE::TESObjectREFR>{};
+                        REX::INFO("camera: the player moved {:.1f} units, out of furniture, to ({:.1f} {:.1f}) heading {:.1f}: sit state {}, furniture {:08X}, pathing {} "
+                                  "([Debug] bLogCameraAtKeep)",
+                            std::sqrt(mx * mx + my * my), at.x, at.y, math::Deg(a_player->data.angle.z), static_cast<int>(a_player->DoGetSitSleepState()),
+                            furniture ? furniture->GetFormID() : 0u, a_player->IsPathing() ? 1 : 0);
+                    }
+                }
+                if (g_keepVisits.load() != s_movedLinesVisit) { s_movedLinesVisit = g_keepVisits.load(); s_movedLines = 0; }
+                // [Terminal] bKeepBeforeWalk: the game walking the player (its pathing; the player's own stick never is, tkk6): kept from
+                // where they stood, before the walk's first step moves the view.
+                if (s.terminalKeepBeforeWalk && (s.terminalKeepPlace || s.benchKeepPlace) && g_freeSeen && a_player->parentCell == g_free.cell &&
+                    a_player->IsPathing()) {
+                    g_term = g_free;
+                    g_termKind = 0;
+                    g_termOn = true;
+                    g_termPending = true;
+                    g_pendingWalkEnded = false;
+                    g_pendingAt = std::chrono::steady_clock::now();
+                    ++g_keepVisits;
+                    g_termRestoring = false;
+                    REX::INFO("camera: [Terminal] bKeepBeforeWalk: the game walks the player from ({:.1f} {:.1f} {:.1f}) heading {:.1f}: the view kept there "
+                              "till it's known where to", g_term.view.x, g_term.view.y, g_term.view.z, math::Deg(g_term.view.heading));
+                    return;
+                }
                 g_free = { { at.x, at.y, at.z, g_updateHeading }, a_player->data.angle.z, a_player->parentCell };
                 g_freeSeen = true;
+                return;
+            }
+            if (g_termPending) {
+                const auto now = std::chrono::steady_clock::now();
+                const auto release = [&](const char* a_why) {
+                    g_termOn = false;
+                    g_termPending = false;
+                    g_keepEndedMs = NowMs();
+                    const float rx = at.x - g_term.view.x, ry = at.y - g_term.view.y;
+                    REX::INFO("camera: [Terminal] bKeepBeforeWalk: {}: the view the game's again, the player {:.0f} units from where they stood", a_why,
+                        std::sqrt(rx * rx + ry * ry));
+                };
+                if (in) {
+                    if (!(kind == 1 ? s.terminalKeepPlace : s.benchKeepPlace)) { release("the walk was to furniture not kept"); return; }
+                    g_termPending = false;
+                    g_termKind = kind;
+                    REX::INFO("camera: {}: the view kept at ({:.1f} {:.1f} {:.1f}) heading {:.1f}, from before the game's walk, as the {}'s way in moved the "
+                              "player to ({:.1f} {:.1f} {:.1f}) heading {:.1f} ([Terminal] bKeepBeforeWalk)", KeptKey(kind), g_term.view.x, g_term.view.y,
+                        g_term.view.z, math::Deg(g_term.view.heading), KeptName(kind), at.x, at.y, at.z, math::Deg(a_player->data.angle.z));
+                    return;
+                }
+                if (a_player->parentCell != g_term.cell) { release("the player's in another cell"); return; }
+                if (a_player->IsPathing()) {
+                    if (now - g_pendingAt > std::chrono::seconds(3)) release("the game walked the player for 3 seconds: not a way in");
+                    return;
+                }
+                if (!g_pendingWalkEnded) { g_pendingWalkEnded = true; g_walkEndedAt = now; }
+                if (now - g_walkEndedAt > std::chrono::seconds(1)) release("the walk ended a second ago in no terminal or bench");
                 return;
             }
             if (in && !g_termOn) {
@@ -881,16 +946,29 @@ namespace ngvr
         s_yawWas = yaw;
         const bool wasSeen = s_seen;
         s_seen = true;
-        // [Debug] bLogCameraAtKeep: logged only while a terminal or bench keeps the view and a second after, its own lines each visit.
+        // [Debug] bLogCameraAtKeep: logged only while a terminal or bench keeps the view and a second after, its own lines each visit, the
+        // second after its own too; each watch ends with the most it moved and turned in a frame, kept and after, logged or not.
         static std::uint32_t s_visit = 0;
         static bool s_wasWatching = false;
+        static float s_keptMoved = 0, s_keptTurned = 0, s_afterMoved = 0, s_afterTurned = 0;
+        static int s_unsaid = 0, s_saidAfter = 0;
         bool atKeep = false;
+        const bool kept = g_termOn.load();
         if (!settings.logCamera) {
-            atKeep = g_termOn.load() || now - g_keepEndedMs.load() < 1000;
-            if (!atKeep) { s_wasWatching = false; return; }
+            atKeep = kept || now - g_keepEndedMs.load() < 1000;
+            if (!atKeep) {
+                if (s_wasWatching)
+                    REX::INFO("camera: the watch of visit {} ended: the most the left eye's camera moved in a frame while kept {:.1f} units, turned {:.1f} degrees; "
+                              "in the second after, {:.1f} units, {:.1f} degrees; {} lines over the cap not logged ([Debug] bLogCameraAtKeep)",
+                        s_visit, s_keptMoved, s_keptTurned, s_afterMoved, s_afterTurned, s_unsaid);
+                s_wasWatching = false;
+                return;
+            }
         }
         if (atKeep && !s_wasWatching) {
-            if (const auto visit = g_keepVisits.load(); visit != s_visit) { s_visit = visit; s_said = 0; }
+            if (const auto visit = g_keepVisits.load(); visit != s_visit) { s_visit = visit; s_said = 0; s_saidAfter = 0; }
+            s_keptMoved = s_keptTurned = s_afterMoved = s_afterTurned = 0;
+            s_unsaid = 0;
             float mostMoved = 0, mostTurned = 0;
             for (const auto& st : s_steps)
                 if (st.at && now - st.at <= 1000 && st.at != now) { mostMoved = std::max(mostMoved, st.moved); mostTurned = std::max(mostTurned, st.turned); }
@@ -901,10 +979,19 @@ namespace ngvr
             s_driftFrom = p; s_driftYaw = yaw; s_driftFrames = 0;
         }
         s_wasWatching = atKeep;
-        const int cap = atKeep ? 120 : 300;
-        if (wasSeen && s_said < cap) {
+        if (atKeep && wasSeen) {
+            float& mostMoved = kept ? s_keptMoved : s_afterMoved;
+            float& mostTurned = kept ? s_keptTurned : s_afterTurned;
+            mostMoved = std::max(mostMoved, moved);
+            mostTurned = std::max(mostTurned, turned);
+        }
+        // While kept, 120 lines a visit; the second after, 60 of its own; bLogCamera alone, 300.
+        int& said = atKeep && !kept ? s_saidAfter : s_said;
+        const int cap = atKeep ? (kept ? 120 : 60) : 300;
+        if (wasSeen && said >= cap && (moved > 0.4f || turned > 0.5f)) ++s_unsaid;
+        if (wasSeen && said < cap) {
             if (moved > 0.4f || turned > 0.5f) {
-                ++s_said;
+                ++said;
                 auto* player = RE::PlayerCharacter::GetSingleton();
                 REX::INFO("camera: the left eye's camera moved {:.1f} units ({:.1f} {:.1f} {:.1f}) and turned {:.1f} degrees in a frame, to ({:.1f} {:.1f} {:.1f}) heading {:.1f}; "
                           "NGVR last put the root at ({:.1f} {:.1f} {:.1f}), less the head's lean ({:.1f} {:.1f}); the player at ({:.1f} {:.1f} {:.1f}); the view {}kept",
@@ -916,8 +1003,8 @@ namespace ngvr
             const float drift = std::sqrt(ex * ex + ey * ey + ez * ez);
             float drifted = std::fabs(yaw - s_driftYaw);
             if (drifted > 180) drifted = 360 - drifted;
-            if ((drift > 2.0f || drifted > 2.0f) && s_said < cap) {
-                ++s_said;
+            if ((drift > 2.0f || drifted > 2.0f) && said < cap) {
+                ++said;
                 auto* player = RE::PlayerCharacter::GetSingleton();
                 REX::INFO("camera: the left eye's camera drifted {:.1f} units ({:.1f} {:.1f} {:.1f}) and {:.1f} degrees over {} frames, to ({:.1f} {:.1f} {:.1f}) heading {:.1f}; "
                           "the player's heading {:.1f}; the view {}kept",

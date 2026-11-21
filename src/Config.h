@@ -1063,6 +1063,7 @@ namespace ngvr
         bool        lockpickLog = false;         // [Lockpick] bLog (dev): the pick's and the lock's angles as they change
         bool        terminalKeepPlace = false;        // [Terminal] bKeepPlace: the view stays where you stood while a terminal is used, the player put back after
         float       terminalKeepPlaceMostUnits = 300; // [Terminal] fKeepPlaceMostUnits: not put back from further than this
+        bool        terminalKeepBeforeWalk = true;    // [Terminal] bKeepBeforeWalk: with a keep on, the view kept from the start of the game's walk to it
         bool        terminalTintScreen = false;       // [Terminal] bTintScreen: the monitor's screen in the Pip-Boy colour while it's used there
         float       terminalScreenBrightness = 1;     // [Terminal] fScreenBrightness: that screen's brightness
         // [Laser] bHideWeaponInMenus, bHideWeaponInQuick, bHideWeaponInSettings: the weapon out of the hand while that laser shows
