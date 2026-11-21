@@ -95,8 +95,12 @@ namespace ngvr::holsters
         // there's none.
         // a_firstPersonToo (sLayout=Two's side, a weapon equipped while put away): the first-person skeleton's WEAPON node if the body's is
         // empty, as it is after a load till the weapon's first drawn (hts8). a_quiet: nothing logged if there's none.
-        RE::NiPointer<RE::NiAVObject> Copy(RE::PlayerCharacter* a_player, int a_slot, float& a_scale, bool a_firstPersonToo = false, bool a_quiet = false)
+        // a_wantForm: only a model named for that form ("Weapon  (00004822)"), not one the node still has from the weapon before.
+        RE::NiPointer<RE::NiAVObject> Copy(RE::PlayerCharacter* a_player, int a_slot, float& a_scale, bool a_firstPersonToo = false, bool a_quiet = false,
+            std::uint32_t a_wantForm = 0)
         {
+            const std::string wantTag = a_wantForm ? std::format("({:08X})", a_wantForm) : std::string();
+            int stale = 0;
             static const RE::BSFixedString& kWeaponNode = Forever<RE::BSFixedString>("Weapon");
             RE::NiAVObject* source = nullptr;
             int count = 0;
@@ -114,13 +118,16 @@ namespace ngvr::holsters
                 for (auto& child : node->children) {
                     if (!child) continue;
                     ++count;
+                    const std::string_view name = child->name.c_str();
+                    names += std::format(" '{}'", name);
+                    if (!wantTag.empty() && name.find('(') != std::string_view::npos && name.find(wantTag) == std::string_view::npos) { ++stale; continue; }
                     if (!source) source = child.get();
-                    names += std::format(" '{}'", child->name.c_str());
                 }
             }
             if (!source) {
                 if (!a_quiet)
-                    REX::INFO("holsters: {}: nothing shown in the {}", anyNode ? "the Weapon node is empty" : "no Weapon node", SlotName(a_slot));
+                    REX::INFO("holsters: {}: nothing shown in the {}", stale ? std::format("the Weapon node has only another weapon's model{}", names) :
+                        std::string(anyNode ? "the Weapon node is empty" : "no Weapon node"), SlotName(a_slot));
                 return {};
             }
             auto* const copy = static_cast<RE::NiAVObject*>(source->Clone());
@@ -554,7 +561,7 @@ namespace ngvr::holsters
                 if (const auto now = std::chrono::steady_clock::now(); now - s_triedAt >= std::chrono::seconds(1)) {
                     s_triedAt = now;
                     float scale = 1;
-                    auto model = Copy(player, 0, scale, true, s_saidNone == weapon->object->GetFormID());
+                    auto model = Copy(player, 0, scale, true, s_saidNone == weapon->object->GetFormID(), weapon->object->GetFormID());
                     if (model) {
                         REX::INFO("holsters: '{}' equipped while put away: shown at the side", weapon->name);
                         Post(0, std::move(model), scale);
@@ -564,7 +571,7 @@ namespace ngvr::holsters
                     } else if (s_saidNone != weapon->object->GetFormID()) {
                         s_saidNone = weapon->object->GetFormID();
                         Post(0);
-                        REX::INFO("holsters: '{}' equipped while put away, and no Weapon node has its model yet: nothing at the side till one does", weapon->name);
+                        REX::INFO("holsters: '{}' equipped while put away, and no Weapon node has its model yet: nothing at the side till one does, tried each second", weapon->name);
                     }
                 }
             }
