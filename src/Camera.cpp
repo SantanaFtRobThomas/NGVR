@@ -270,6 +270,34 @@ namespace ngvr
             }
         }
 
+        // [UI] bBenchQuickStand. A bench's menu closed leaves the player in its way out, the camera "animated" (state 7) and the controls
+        // locked, for about a second (the user's play log of 2026-11-21, 10:36:50.45 to 51.45: "I'm still prevented from moving for about a
+        // second"). As its menu closes, the game's own quick stop of the furniture (Actor::StopInteractingQuick, 0x140cdbfa0, ID 2231227,
+        // which the game uses for an actor whose chair unloads) ends it at once: sit state 0, so [UI] bBenchKeepPlace puts the player back
+        // the same update. Its second argument, which moves the actor to the furniture's way out, is off: the put-back places them.
+        void QuickStand(RE::PlayerCharacter* a_player)
+        {
+            static bool s_wasOpen = false;
+            static const RE::BSFixedString& examine = Forever<RE::BSFixedString>("ExamineMenu");
+            static const RE::BSFixedString& cooking = Forever<RE::BSFixedString>("CookingMenu");
+            auto* const ui = RE::UI::GetSingleton();
+            const bool open = ui && (menus::IsOpen(ui, examine) || menus::IsOpen(ui, cooking));
+            const bool closed = s_wasOpen && !open;
+            s_wasOpen = open;
+            if (!closed || !GetSettings().benchQuickStand || KeptFurniture(a_player) != 2) return;
+            auto* const task = F4SE::GetTaskInterface();
+            if (!task) return;
+            const int before = static_cast<int>(a_player->DoGetSitSleepState());
+            task->AddTask([before] {
+                auto* const p = RE::PlayerCharacter::GetSingleton();
+                if (!p || p->DoGetSitSleepState() == RE::SIT_SLEEP_STATE::kNormal) return;
+                const int was = static_cast<int>(p->DoGetSitSleepState());
+                p->StopInteractingQuick(true, false, true);
+                REX::INFO("camera: [UI] bBenchQuickStand: the bench's menu closed at sit state {} ({} as the stop ran): stopped at once, sit state now {}", before, was,
+                    static_cast<int>(p->DoGetSitSleepState()));
+            });
+        }
+
         // [Looks] bThirdPerson: while LooksMenu is up (the mirror, the barber, the surgeon, showlooksmenu), the game's third-person
         // camera, which draws the head as it should (in first person the flat game draws it as a bald pointed skull, the play test of
         // 2026-11-20, item 4), and the view in front of the player facing them, as FO4VR's Game.PlaceHMDCharGen puts it (48 units ahead
@@ -378,6 +406,7 @@ namespace ngvr
             const auto& s = GetSettings();
             if (!s.headTracking) return;
             if (auto* const player = RE::PlayerCharacter::GetSingleton()) {
+                QuickStand(player);
                 KeepPlaceAtTerminal(player);
                 LooksPlace(a_cam, player);
             }

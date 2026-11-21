@@ -1063,6 +1063,7 @@ namespace ngvr
             s.noTestCard = r.getBool("UI", "bNoTestCard", s.noTestCard);
             s.benchQuickExit = r.getBool("UI", "bBenchQuickExit", s.benchQuickExit);
             s.benchKeepPlace = r.getBool("UI", "bBenchKeepPlace", s.benchKeepPlace);
+            s.benchQuickStand = r.getBool("UI", "bBenchQuickStand", s.benchQuickStand);
             s.hideCrosshair = r.getBool("UI", "bHideCrosshair", s.hideCrosshair);
             s.skipFeaturedItems = r.getBool("UI", "bSkipFeaturedItems", s.skipFeaturedItems);
             s.workshopNoObjectLimit = r.getBool("Workshop", "bNoObjectLimit", s.workshopNoObjectLimit);
