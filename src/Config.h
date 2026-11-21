@@ -231,6 +231,7 @@ namespace ngvr
         bool        looksThirdPerson = false;     // [Looks] bThirdPerson: third person while LooksMenu is up, the eyes ahead facing the player
         bool        looksDoneOnRightGrip = true;   // [Looks] bDoneOnRightGrip: LooksMenu's Done on the right grip (RouteLogic.h Why::LooksDone)
         bool        looksNoFaceScreen = true;      // [Looks] bNoFaceScreen: LooksMenu's FACE (sculpt, type, colour) switched off (Prompts.cpp FixLooks)
+        bool        looksNextOnLeftGrip = true;    // [Looks] bNextOnLeftGrip: LooksMenu's next preset (the pad's RT) on the left grip (RouteLogic.h Why::LooksNext)
         float       looksAheadUnits = 48.0f;      // [Looks] fAheadUnits: that far ahead
         std::string pickHand = "right";          // what you activate is what this hand points at: right, left, or head for the game's own
         bool        viewRecoil = false;          // the game's kick to the view; off, the kick is the gun's alone

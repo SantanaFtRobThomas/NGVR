@@ -297,6 +297,23 @@ int main()
         CHECK(u[LA].pad == kX && u[RB_].pad == kB);
         CHECK(SlotOfPad(u, kA) == -1);
     }
+    // [Looks] bNextOnLeftGrip: the left grip is the pad's RT, the right grip still Done; not in the mouse mode.
+    {
+        Now n = User();
+        n.looksNext = true;
+        n.looksDone = true;
+        n.laserHand = 1;   // the right trigger is the laser's click there
+        const auto u = RouteOf(n);
+        CHECK(u[LG].via == Via::Pad && u[LG].pad == kRT && u[LG].why == Why::LooksNext);
+        CHECK(u[RG].pad == kStart && u[RG].why == Why::LooksDone);
+        CHECK(u[RT].via == Via::Click);
+        CHECK(SlotOfPad(u, kRT) == LG);   // the hint's RT shows the left grip
+        n.layout[PlaceOf(LG, 0)] = kLB;   // bMenuLayout: the grip's own LB in a menu doesn't win over it
+        n.menuButtons = kLB | kRT;
+        CHECK(RouteOf(n)[LG].pad == kRT && RouteOf(n)[LG].why == Why::LooksNext);
+        n.mouse = true;
+        CHECK(RouteOf(n)[LG].why != Why::LooksNext);
+    }
     std::printf("RouteTests: all passed\n");
     return 0;
 }

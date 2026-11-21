@@ -100,10 +100,11 @@ namespace ngvr::route
         LockTurn,         // [Lockpick] bVR: in the lockpicking menu the lock's hand's trigger turns the lock (Lockpick.cpp reads it)
         LooksDone,        // [Looks] bDoneOnRightGrip: in the looks menu the right grip is the pad's Start, its Done
         LooksNoFace,      // [Looks] bNoFaceScreen: on the looks menu's first screen A, its FACE, presses nothing
+        LooksNext,        // [Looks] bNextOnLeftGrip: in the looks menu the left grip is the pad's RT, the next preset
     };
     inline constexpr std::string_view kWhyNames[]{ "its setting", "bTriggerAccepts", "bPipboyYIsPadY", "the quick menu", "bTwoModes", "bOffHandBack",
         "bPowerArmorExitOffHand", "the laser's click", "the mouse mode", "bMenuLayout", "bNudgeBLeaves", "bFireCrit", "bEitherHand", "the lock (bVR)",
-        "bDoneOnRightGrip", "bNoFaceScreen" };
+        "bDoneOnRightGrip", "bNoFaceScreen", "bNextOnLeftGrip" };
 
     // What a press does. pad: the pad button a press sets (Input.cpp's bit): for an action, the pad button the game shows for it; for
     // the laser's click, the trigger whose byte Input.cpp then clears. nominal: the one its setting names. nearHead: [Input] fVatsNearHeadMetres, only for a press begun
@@ -137,6 +138,7 @@ namespace ngvr::route
         bool pipboyY = false;      // [Input] bPipboyYIsPadY with the Pip-Boy open
         bool looksDone = false;    // [Looks] bDoneOnRightGrip with LooksMenu up
         bool looksNoFace = false;  // [Looks] bNoFaceScreen with LooksMenu on its first screen (prompts::LooksFaceUp)
+        bool looksNext = false;    // [Looks] bNextOnLeftGrip with LooksMenu up
         bool twoModes = false;     // [Workshop] bTwoModes, no game menu over it
         int  pointing = 1;         // the workshop's pointing hand
         int  twoTrigger = -1;      // bTwoModes: the hand whose trigger taps A in the mode it's in
@@ -189,6 +191,7 @@ namespace ngvr::route
             if (k == Kind::Trigger && h == a_n.acceptHand) { x.pad = kA; x.why = Why::WorkshopAccept; }
             else if (k == Kind::B && h == 0 && a_n.pipboyY) { x.pad = kY; x.why = Why::PipboyY; }
             else if (k == Kind::Grip && h == 1 && a_n.looksDone) { x.pad = kStart; x.why = Why::LooksDone; }
+            else if (k == Kind::Grip && h == 0 && a_n.looksNext) { x.pad = kRT; x.why = Why::LooksNext; }
             // [Input] bMenuLayout: the control's own button, where a menu's context on the stack has it; elsewhere, as play has it (a
             // conversation has A, B, X and Y only, so the grips stay play's there).
             if (const std::uint32_t menu = a_n.layout[PlaceOf(i, h)]; x.why == Why::Setting && menu != 0 && (a_n.menuButtons & menu) != 0) {

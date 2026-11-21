@@ -106,7 +106,11 @@ namespace ngvr
             // [Looks] bDoneOnRightGrip: in the looks menu (the mirror, the barber, the surgeon) the right grip is its Done, the pad's Start
             // (the user's play test of 2026-11-21: "it shows the menu button for 'done'. Make it rgrab").
             static const RE::BSFixedString& s_looksName = Forever<RE::BSFixedString>("LooksMenu");
-            n.looksDone = s.looksDoneOnRightGrip && menus::IsOpen(RE::UI::GetSingleton(), s_looksName);
+            const bool looksUp = menus::IsOpen(RE::UI::GetSingleton(), s_looksName);
+            n.looksDone = s.looksDoneOnRightGrip && looksUp;
+            // [Looks] bNextOnLeftGrip: the left grip is the pad's RT there, the preset's next; the right trigger is the laser's click, so
+            // nothing pressed RT and its hint kept the game's own glyph (the user's play test of 2026-11-21, item 11: "the RT glyph?").
+            n.looksNext = s.looksNextOnLeftGrip && looksUp;
             n.looksNoFace = prompts::LooksFaceUp();   // [Looks] bNoFaceScreen
             if (two) {
                 const auto mode = workshop::CurrentTwoMode();
@@ -437,6 +441,7 @@ namespace ngvr
             }
             static bool s_wasDown[12]{}, s_menuPress[12]{}, s_nudgePress[12]{};
             static route::Use s_menuUse[12]{};
+            bool looksNextHeld = false;   // [Looks] bNextOnLeftGrip: the grip's RT, kept through the triggers' pass below
             for (int i = 0; i < 12; ++i) {
                 const auto& c = kControls[i];
                 const int hand = s.controlHand[i];
@@ -576,6 +581,7 @@ namespace ngvr
                 const bool take = !menu && !accepts && !padY && s.sendActions && actions::Takes(i);
                 actions::Hold(i, take && held && !blocked);
                 if (held && !take) press(bit, menu);
+                if (held && use.why == route::Why::LooksNext) looksNextHeld = true;
             }
             {
                 // Decided as it goes down, as offActivates is: the armor's flag clears as the way out begins, with the press still held.
@@ -612,6 +618,7 @@ namespace ngvr
                 if (lock == s.controlHand[0] && PadFor(s.map[0], 0) == 0x20000) pad.bRightTrigger = 0;
                 if (lock == s.controlHand[1] && PadFor(s.map[1], 1) == 0x10000) pad.bLeftTrigger = 0;
             }
+            if (looksNextHeld) pad.bRightTrigger = 255;   // [Looks] bNextOnLeftGrip: the pass above set it from the right trigger
             // [Workshop] bNudgeWheel's Place: A for 0.12 s once the pad's free after the wheel (all buttons let go), so the game puts what's
             // held down on its own Accept. Shorter than the 0.25 s that would start its move mode.
             {
