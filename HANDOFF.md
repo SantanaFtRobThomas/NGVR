@@ -6172,7 +6172,7 @@ creation. Then the bench exit they found and the crash after it, and the answers
   its perk gate (the call at 0x1404428ea) has passed for the player. Proof: skl1/skl2 opened the container, experience 0 to 5.15,
   pins kept; skh1/skh2 opened the wall terminal on its pages, experience 0 to 10.30; skl0/skh0 (off) the minigames. skh4/skh5 (d982d43): the terminal locked 50 and 75 by the console, the gate refused ("hacking
   level 1/2 is beyond the player's perks"), no TerminalMenu, experience 0 to 0.
-- **FO4VR's lockpicking** (`[Lockpick] bVR`, off in the repo, on in the user's INI; `Lockpick.cpp`, `LockpickLogic.h`, 8692fb0):
+- **FO4VR's lockpicking** (`[Lockpick] bVR`, on for everyone since f8e1f8a, the user's answer of 2026-11-21; `Lockpick.cpp`, `LockpickLogic.h`, 8692fb0):
   learnt from the game's own handlers. The off hand's stick sets the pick's angle outright (its direction on the upper half, kept
   once let go), the other hand's trigger or stick turns the lock with the pick held still, a grip squeezed and let go leaves, and
   the game's two rumbles (the lock at 0x14106d602, the strain at 0x14106cda1) pulse the hands. Each frame of the menu calls
@@ -6227,6 +6227,54 @@ level frame that follows the head's yaw with FO4VR's lag. A line the HUD hasn't 
 | skp7 | 1 | a 30 degree head turn left the panel behind, centred again 1.5 s later; the A at 10.5 s ended the line 1.3 s early | measured |
 
 Not covered: General Subtitles (lines not said to you) with bOwn, the player's own line's look, and a menu opening over a line.
+
+### Answers to the play test of 21 November (2026-11-21, list 21b)
+
+The user's answers saved in `shots/work/playtest-open-2026-11-21b.md` at 10:54, from the play of 2026-11-21 10:29
+(`logs/play/NGVR-20261121-102932.log`, F10s 10:35 to 10:51). Items 1, 2, 5, 7, 9 and 14 were fine as they were.
+
+| Item | What was done | Commit | Proof | Measured or inferred |
+|---|---|---|---|---|
+| 6: FallUI glyphs late and cut off | Menus younger than `[Prompts] fNewMenuSeconds` (3) walked every `fNewMenuWalkEvery` frames; `fFallUiGlyphSize` 0.9 of the field | 66c86a2 | fgs1 fixed 0.18 s after the open, 18 px in a 22.8 field; fgs0 4.9 s | measured |
+| 10: a second's freeze after a bench | `[UI] bBenchQuickStand`: StopInteractingQuick as ExamineMenu or CookingMenu closes | 52edf73 | bqs1 sit 0 at +0.02 s, walking 0.06 s after the stick; bqs0 1.4 s and 1.0 s | measured |
+| 11: sculpt circle on the HUD, Done on Menu | `[Looks] bNoFaceScreen` (FACE off, with it hair, beard and eye colour), `bDoneOnRightGrip` | bf3f352 | lkd1 A on the first screen stays, the grip brings up the exit box; lkd0 FACE opened | measured |
+| 11: the RT glyph | `[Looks] bNextOnLeftGrip`: the left grip is the pad's RT, the next preset; the right trigger is the laser's click there | e4756b6 | lnx1 FACE 01 to 02, the hint the grip's glyph; lnx0 stays 01, the game's RT | measured |
+| Q1: bVR for everyone | `[Lockpick] bVR=1` in the repo | f8e1f8a | the user's play | measured by the user |
+| 4: both hands' prompts alike | `[Activate] bCardPrompt`: the game's prompt as the same dark card on the hand with the pick; the HUD's rollover piece left out meanwhile | 308d71a | crd4 a card on each hand, no HUD rollover; crd5 the HUD's; crda A opened the terminal | measured; a holotape's Play row not run |
+| 3: the pause menu flapping on a Y hold | `[Workshop] bHoldToEnterOverLoot` (dev): the hold's gate also over a loot list (context 25); `[Input] bHeldIntoMenuLetGo`: a button held into a menu is let go for it till it's lifted | 02d6273 | hlo5 one pause menu, stayed; hlo4 three opens in 0.12 s, closed on the release; hlo6, hlo7 the hold over the list entered workshop mode | measured |
+| New: the custom marker like the quest markers | `[QuestMarkers] fPlayerMarkerStroke` 0.06 (hollow); `bPlayerMarkerLabel`: "Custom destination" and the distance on the ground under it, drawn into the menu's picture's strip | 717570b | mkl2 a thin outline with the label; mkl3 stroke 0.14, no label, alike | measured. The label's size at fLabelDegrees 1.2 not seen in the headset; the map gives the marker no height, so the distance is on the ground |
+| 8: the terminal camera | Not reproduced. `[Debug] bLogCamera` watches the drawn camera (5e963aa); `[Debug] bLogCameraAtKeep` only while a keep holds and a second after, 120 lines a visit, with NGVR's place less the head's lean against the kept place: on in the user's INI for the next session | 5e963aa, 962c55e | tka2 from the user's 10:35:19 pose: the keep latched before the game's 21-degree turn, no move; tka3 keep off: 21 degrees and 11 units over 0.5 s; tkk1 the watch began at the keep, tkk0 nothing | measured in the harness; the user's view unknown |
+| 12: holsters never green | `[Holsters] sLayout=Two`: two slots hung from the eyes (a neck fNeckBackCm behind them). The side (sSideSlot) puts away and draws what's equipped by the game's own DrawWeaponMagicHands and shows it there; the chest (sChestSlot) holds a pistol VirtualHolsters' way (bChestPistolsOnly). Body keeps the old slots | 49b1e85 | hts6 the 10mm drawn at the side, into the chest and back, put away at the side and shown; hts7 the rifle refused at the chest; hts9 Body, the same hand, every press the game's; hts10 the side shows a gun equipped at load a second on | measured. Slot places from a seated user's reach are inferred (the user's 10:48 presses chased the old ring); asked |
+| 13: lock tutorial wrong, no laser | `[Lockpick] bTutorialText`: NGVR's text in the box over the lock (its bodyText, InvalidateMenu); the laser and the lock's trigger back for the box; the lock left alone under it | b801dc9 | lkb1 text and laser, the pick still; lkb2 the text fits; lkb0 the game's one-glyph text, no laser, the pick swung | measured |
+| 13: wrists work the lock | `[Lockpick] bWrists` (on in the user's INI): each hand's twist about its controller's axis since the lock came up, eased; the pick hand's points the pick, the lock hand's clockwise turns the lock | b801dc9 | lwr1 the pick to -24 and +20 for 30-degree rolls, the lock turned at 0.75 for 45; lwr0 nothing | measured with the harness's hands; feel in the headset not seen |
+
+Notes for the next session:
+- Item 8, the terminal camera. The flipbook's "world camera at" is read at Present, after the eyes are drawn: tkp1, tkr1, tkr6
+  and tkr7 logged the world camera 14 units ahead at 8.5 s, but the stills at that moment show no move (tkr1 flip03 against
+  flip02 and flip04). Never take that line as what was rendered. `[Debug] bLogCamera` now logs the left eye's camera from
+  `Stereo.cpp CameraPlaced` whenever it moves more than 0.4 units or 0.5 degrees in a frame (`WatchRenderCamera`): tkw1 (kept)
+  logged nothing through the way in and out; tkw0 (not kept) the walk's 1-unit steps. The harness always started square to the
+  terminal. The user's second terminal (10:35:19 to 10:35:20) went from heading -21.2 to "kept ... heading 1.1".
+- Item 3, the pause menu flapping (10:39:04.14 to 04.68 in the user's log): the press began over a loot list (context 25), where
+  `[Workshop] bHoldToEnter`'s gate didn't apply, so it reached the game as Pause. Then each return to play with Y still held pressed
+  Pause again, and each menu context's release toggled the menu. The game opens the pause menu on Pause's release (phm1: "'Pause'
+  let go after 2.53 s", then context 2), so a plain hold never flaps (phm0, phm1).
+- The test cell counts as near a workshop (its NGVRTestWorkshopRef): a hold of the off hand's Y there enters workshop mode.
+- testrun.sh refuses a key that isn't in the INI it builds from: rerun `mkbase-user.py` after every NGVR.ini key, before the batch
+  (lnx1/lnx0 in batch-947 exited 2, tkr9 when a dev key went mid-batch).
+- The game's input context ids (CommonLibF4 UserEvents.h): 2 ThumbNav, 3 VirtualController, 4 Cursor, 16 Workshop, 17 Scope, 18
+  SitWait, 21 PauseMenu, 25 QuickContainerMenu. The pause menu's stack is 0 3 21 1 2: its top isn't a menu context of its own.
+- Water per eye (10:42:41): not reproduced in 12 harness runs at the user's place (wa, wpe, wpw: stills at 11 to 18 s, the player
+  walking through the stream, DLAA on as in the user's session, each of bBorrowRightEye, bBorrowBeforeForward and bFoveatedShading
+  off in turn). Both eyes' ripples match in every still.
+- Holster "not tracked": the user's right controller dropped out of tracking 62 times after 10:33 (730 of 1113 seconds of the
+  holsters' lines), each time held still about 37 cm below the eyes in front: OpenVR's own sample agrees and the right role's device
+  index went away. The headset's standby explains 10:30 to 10:33. A hands::Update race fix changed nothing (hra1, hra0: 1 refusal in
+  about 8300 updates either way) and was taken out. Asked in 21c.
+- The side slot's shown gun at load: the record's model is an empty "ReceiverDummy" nif (hts8); the body's Weapon node has the
+  modded gun a second after the load (hts10), so the side retries each second.
+- The firefight at 10:43 (raiders, 10:43:26 on): 72.0 fps before, 68.8 at worst over 600 frames (14.54 ms), the game's GPU work
+  12.4 to 13.6 ms. The container menu at 10:40:27 to 10:41:19 was worse: 55.5 fps, GPU 17.1 ms.
 
 ### Answers to the play test of 20 November evening (2026-11-21)
 
