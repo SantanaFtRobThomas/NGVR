@@ -16,6 +16,8 @@
 // calls and pulsed in the hands each frame it's on. [Lockpick] bLog logs the pick's and the lock's angles as they change, bVR or not.
 // Only for 1.11.240; bVR read at load.
 
+#include <string>
+
 namespace RE
 {
     class IMenu;
@@ -26,6 +28,10 @@ namespace ngvr::lockpick
     void Install();                    // the thumbstick handler and the rumble calls, with [Lockpick] bVR
     void OnAdvance(RE::IMenu* a_menu); // each frame of LockpickingMenu, before the game's own
     bool Active();                     // bVR with LockpickingMenu open: its lock hand's trigger turns the lock (RouteLogic.h)
+    // bVR with a message box over the lock (its tutorial, the first time): the hands leave the lock alone, the laser's back for the box.
+    bool BoxUp();
+    // [Lockpick] bTutorialText: the lock's tutorial as NGVR's hands work it, for that box (Prompts.cpp writes it).
+    std::string TutorialText();
 
     // [Lockpick] bWorld: the game's lock and pick in the world ahead, as FO4VR's WSLockpickingModel. The flat menu loads them
     // (Interface/Lockpicking/LockPickLock01.nif into +0x168, LockPick01.nif or the skeleton key into +0x170, each handle's node at

@@ -11,6 +11,7 @@
 #include "MenuRef.h"
 #include "Actions.h"
 #include "Input.h"
+#include "Lockpick.h"
 #include "InputLogic.h"
 #include "PromptsLogic.h"
 #include "GfxValue.h"
@@ -246,6 +247,42 @@ namespace ngvr::prompts
                 if (a_depth < 3 && FindFaceHint(child, a_depth + 1, a_out)) return true;
             }
             return false;
+        }
+
+        // [Lockpick] bTutorialText: the lock's tutorial box (DLSTRINGS 0x33ac8, the pad's: "Adjust the bobby pin with [RotatePick]"; 0x33b44,
+        // the mouse's: "Move the mouse to adjust the bobby pin") says how NGVR's hands work the lock instead. Through the box's bodyText
+        // setter (MessageBoxMenu.swf: SetText into Body_tf), so its background fits the text; Body_tf's text if that's not there.
+        std::string g_lockBoxMine;
+        void FixLockBox(GV& a_root, const Settings& a_s)
+        {
+            if (!a_s.lockpickTutorialText || !lockpick::BoxUp()) return;
+            GV holder = a_root, body, text;
+            if (!holder.GetMember("Body_tf", &body) || !body.IsDisplayObject()) {
+                bool found = false;
+                const int n = ChildCount(a_root);
+                for (int i = 0; i < n && !found; ++i) {
+                    GV child;
+                    if (ChildAt(a_root, i, child) && child.GetMember("Body_tf", &body) && body.IsDisplayObject()) { holder = child; found = true; }
+                }
+                if (!found) return;
+            }
+            if (!body.GetMember("text", &text) || !text.IsString()) return;
+            const std::string before = text.GetString();
+            if (before == g_lockBoxMine) return;
+            const std::string want = lockpick::TutorialText();
+            const bool setter = holder.SetMember("bodyText", GV(want.c_str()));
+            GV after;
+            if (!body.GetMember("text", &after) || !after.IsString() || std::string_view(after.GetString()) == before) {
+                body.SetMember("text", GV(want.c_str()));
+                body.GetMember("text", &after);
+            }
+            g_lockBoxMine = after.IsString() ? std::string(after.GetString()) : want;
+            // its background and button fitted to the text again, as the box does for the game's (MessageBoxMenu.InvalidateMenu)
+            GV result;
+            const bool fitted = holder.Invoke("InvalidateMenu", &result, nullptr, 0);
+            if (!fitted) REX::INFO("prompts: the lock's box has no InvalidateMenu to call: its background stays as the game's text left it");
+            ++g_writes;
+            REX::INFO("prompts: the lock's box said \"{}\"; now NGVR's text, by {} ([Lockpick] bTutorialText)", before.substr(0, 120), setter && g_lockBoxMine != before ? "its bodyText" : "Body_tf's text");
         }
 
         void FixLooks(GV& a_root, const Settings& a_s)
@@ -762,6 +799,7 @@ namespace ngvr::prompts
                     FixCritLabel(root, s);
                 }
                 if (name == "LooksMenu") { FixLooks(root, s); looks = true; }
+                if (name == "MessageBoxMenu") FixLockBox(root, s);
                 kept[name] = std::move(hints);
             }
             g_menus = std::move(kept);

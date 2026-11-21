@@ -642,7 +642,7 @@ namespace ngvr
                 if (laser == s.controlHand[1] && PadFor(s.map[1], 1) == 0x10000) pad.bLeftTrigger = 0;
             }
             // [Lockpick] bVR: the lock's hand's trigger turns the lock (Lockpick.cpp reads it from the hand), not the pad's (lvr4: PrimaryAttack).
-            if (lockpick::Active()) {
+            if (lockpick::Active() && !lockpick::BoxUp()) {
                 const int lock = lockpick::LockHand();
                 if (lock == s.controlHand[0] && PadFor(s.map[0], 0) == 0x20000) pad.bRightTrigger = 0;
                 if (lock == s.controlHand[1] && PadFor(s.map[1], 1) == 0x10000) pad.bLeftTrigger = 0;

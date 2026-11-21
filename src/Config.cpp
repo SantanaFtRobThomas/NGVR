@@ -1393,6 +1393,12 @@ namespace ngvr
             s.lockpickGripLeaves = r.getBool("Lockpick", "bGripLeaves", s.lockpickGripLeaves);
             s.lockpickHapticStrength = std::clamp(r.getFloat("Lockpick", "fHapticStrength", s.lockpickHapticStrength), 0.0f, 4.0f);
             s.lockpickTurnDeadzone = std::clamp(r.getFloat("Lockpick", "fTurnDeadzone", s.lockpickTurnDeadzone), 0.0f, 0.9f);
+            s.lockpickTutorialText = r.getBool("Lockpick", "bTutorialText", s.lockpickTutorialText);
+            s.lockpickWrists = r.getBool("Lockpick", "bWrists", s.lockpickWrists);
+            s.lockpickWristSeconds = std::clamp(r.getFloat("Lockpick", "fWristSmoothSeconds", s.lockpickWristSeconds), 0.0f, 2.0f);
+            s.lockpickPickGain = std::clamp(r.getFloat("Lockpick", "fPickPerDegree", s.lockpickPickGain), 0.1f, 5.0f);
+            s.lockpickLockFullDegrees = std::clamp(r.getFloat("Lockpick", "fLockFullDegrees", s.lockpickLockFullDegrees), -180.0f, 180.0f);
+            s.lockpickWristAxisPitch = std::clamp(r.getFloat("Lockpick", "fWristAxisPitch", s.lockpickWristAxisPitch), -90.0f, 90.0f);
             s.lockpickLog = r.getBool("Lockpick", "bLog", s.lockpickLog);
             s.lockpickReleaseTurn = r.getBool("Lockpick", "bReleaseTurn", s.lockpickReleaseTurn);
             s.lockpickWorld = r.getBool("Lockpick", "bWorld", s.lockpickWorld);

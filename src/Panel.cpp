@@ -913,7 +913,7 @@ namespace ngvr::panel
         const auto& c = a_frame.hand[hand];
         // The quick menu's wheel over the panel ([Quick] bFavouriteWheel) has the laser: none here meanwhile, nor under NGVR's keyboard
         // ([Input] bOwnKeyboard). Nor while the hands work a lock ([Lockpick] bVR): its trigger turns the lock.
-        if (!s.laserEnabled || !a_up || !g_placed || !c.tracked || !c.pose.valid || menu::QuickOpen() || menu::KeysOpen() || lockpick::Active()) {
+        if (!s.laserEnabled || !a_up || !g_placed || !c.tracked || !c.pose.valid || menu::QuickOpen() || menu::KeysOpen() || (lockpick::Active() && !lockpick::BoxUp())) {
             if (wasDown && !g_padDown.empty()) {
                 for (const auto& m : g_padDown) TellMovie(m, -1, -1, false);
                 g_padDown.clear();

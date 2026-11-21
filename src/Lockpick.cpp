@@ -6,6 +6,7 @@
 #include "Debug.h"
 #include "Headset.h"
 #include "LockpickLogic.h"
+#include "MenuRef.h"
 #include "Rays.h"
 
 #include <atomic>
@@ -44,6 +45,13 @@ namespace ngvr::lockpick
         int   g_loggedTurning = -1;
         int   g_loggedSound = -1;
         bool  g_turned = false;   // NGVR turned the lock on an earlier frame and hasn't let it go since
+        // [Lockpick] bWrists: each hand's turn as the menu opened (or as it was first tracked after), the eased pick and turn, the rolls
+        // last read (bLog), and the menu's last frame's time
+        float g_wristRef[2][3][3]{};
+        bool  g_wristRefSet[2]{ false, false };
+        float g_wristPick = 0, g_wristTurn = 0, g_twist[2]{ 0, 0 };
+        std::int64_t g_wristAt = 0;
+        std::atomic<bool> g_boxUp{ false };   // a message box over the lock, as its last frame saw
 
         REL::THookVFT<void(void*, const RE::ThumbstickEvent*)>* g_thumbstick = nullptr;
 
@@ -351,6 +359,24 @@ namespace ngvr::lockpick
 
     bool Active() { return g_installed && NowMs() - g_lastAdvance.load() < 250; }
     int  LockHand() { return 1 - PickHand(GetSettings()); }
+    bool BoxUp() { return Active() && g_boxUp.load(); }
+
+    std::string TutorialText()
+    {
+        const auto& s = GetSettings();
+        const int ph = PickHand(s), lh = 1 - ph;
+        const char* const pick = ph == 0 ? "left" : "right";
+        const char* const lock = lh == 0 ? "left" : "right";
+        // As long as the game's own (DLSTRINGS 0x33ac8): the box is sized for it, and a longer text ran under its OK (lkb1).
+        std::string t = "LOCKPICKING\n";
+        if (s.lockpickWrists)
+            t += std::format("Roll your {} wrist to turn the bobby pin.\n\nRoll your {} wrist {}, or press its trigger, to turn the screwdriver.\n\n", pick, lock,
+                s.lockpickLockFullDegrees < 0 ? "anticlockwise" : "clockwise");
+        else
+            t += std::format("Point the bobby pin with your {} stick.\n\nTurn the screwdriver with your {} trigger.\n\n", pick, lock);
+        t += "If the spot you've chosen is correct, the lock will rotate and open.\n\nIf the lock resists, let go and move the bobby pin.";
+        return t;
+    }
 
     void OnAdvance(RE::IMenu* a_menu)
     {
@@ -366,17 +392,51 @@ namespace ngvr::lockpick
             g_loggedPick = g_loggedLock = 1e9f;
             g_loggedTurning = -1;
             g_turned = false;
+            g_wristRefSet[0] = g_wristRefSet[1] = false;
+            g_wristPick = Field(a_menu, kPick);
+            g_wristTurn = 0;
+            g_wristAt = 0;
         }
         float& pick = Field(a_menu, kPick);
         const float lock = Field(a_menu, kLock);
-        if (g_installed) {
+        // A message box over the lock, its tutorial the first time: the hands leave the lock alone while it's read (the laser's back for it).
+        static const RE::BSFixedString& kBox = Forever<RE::BSFixedString>("MessageBoxMenu");
+        const bool box = s.lockpickTutorialText && menus::IsOpen(RE::UI::GetSingleton(), kBox);   // [Lockpick] bTutorialText
+        if (g_boxUp.exchange(box) != box)
+            REX::INFO("lockpick: a message box {} the lock{}", box ? "over" : "gone from", box ? ": the hands leave the lock alone, the laser's back" : "");
+        if (g_installed && !box) {
             static REL::Relocation<void (*)(RE::IMenu*, float)> rotatePick{ REL::ID{ 2249276 } };
             static REL::Relocation<void (*)(RE::IMenu*, float)> turnLock{ REL::ID{ 2249280 } };
             const int ph = PickHand(s), lh = 1 - ph;
-            const float turn = LockTurn(f.hand[lh].stickX, f.hand[lh].trigger, s.lockpickTurnDeadzone);
+            float turn = LockTurn(f.hand[lh].stickX, f.hand[lh].trigger, s.lockpickTurnDeadzone);
             float a = 0;
+            bool pickWanted = false;
+            if (s.lockpickWrists) {
+                // [Lockpick] bWrists: each hand's roll since the menu opened, eased; the pick hand's points the pick, the lock hand's turns
+                // the lock (the trigger and stick still do too).
+                const auto now = NowMs();
+                const float dt = g_wristAt ? static_cast<float>(now - g_wristAt) / 1000.0f : 0.0f;
+                g_wristAt = now;
+                for (int h = 0; h < 2; ++h) {
+                    if (!f.hand[h].tracked) continue;
+                    if (!g_wristRefSet[h]) {
+                        std::memcpy(g_wristRef[h], f.hand[h].pose.rot, sizeof g_wristRef[h]);
+                        g_wristRefSet[h] = true;
+                    }
+                    g_twist[h] = TwistDegrees(g_wristRef[h], f.hand[h].pose.rot, s.lockpickWristAxisPitch);
+                }
+                if (g_wristRefSet[lh] && f.hand[lh].tracked) g_wristTurn = Ease(g_wristTurn, TurnFromRoll(g_twist[lh], s.lockpickLockFullDegrees), dt, s.lockpickWristSeconds);
+                if (g_wristTurn >= s.lockpickTurnDeadzone) turn = std::max(turn, g_wristTurn);
+                if (g_wristRefSet[ph] && f.hand[ph].tracked) {
+                    g_wristPick = Ease(g_wristPick, PickFromRoll(g_twist[ph], s.lockpickPickGain), dt, s.lockpickWristSeconds);
+                    a = g_wristPick;
+                    pickWanted = true;
+                }
+            } else {
+                pickWanted = PickAngle(f.hand[ph].stickX, f.hand[ph].stickY, a);
+            }
             // The pick held still while the lock turns, as the game's own handler has it.
-            if (turn == 0 && PickAngle(f.hand[ph].stickX, f.hand[ph].stickY, a) && std::abs(pick - a) > 0.25f) rotatePick(a_menu, pick - a);
+            if (turn == 0 && pickWanted && std::abs(pick - a) > 0.25f) rotatePick(a_menu, pick - a);
             if (turn > 0) turnLock(a_menu, turn);
             // [Lockpick] bReleaseTurn: as the turn stops, the lock let go as the game's own trigger lets it go, TurnLock with 0
             // (0x14106d836): the strain's sound stopped (its handle at +0x198), its rumble 0, the turning flag cleared, so the lock goes
@@ -422,9 +482,10 @@ namespace ngvr::lockpick
             if (std::abs(pick - g_loggedPick) >= 1 || std::abs(lock - g_loggedLock) >= 1 || turning != g_loggedTurning || soundState != g_loggedSound) {
                 REX::INFO("lockpick: the pick at {:.1f} degrees, the lock at {:.1f}, turning {}; the left stick ({:.2f} {:.2f}) trigger {:.2f}, the right ({:.2f} {:.2f}) "
                           "trigger {:.2f}; rumble lock {:.2f} strain {:.2f}; the strain's sound {:08X} state {} (0 made, 1 playing, 2 stopped); "
-                          "the sweet spot at {:.1f} ({:.1f} {:.1f}) ([Lockpick] bLog)",
+                          "the sweet spot at {:.1f} ({:.1f} {:.1f}){} ([Lockpick] bLog)",
                     pick, lock, turning, f.hand[0].stickX, f.hand[0].stickY, f.hand[0].trigger, f.hand[1].stickX, f.hand[1].stickY, f.hand[1].trigger,
-                    g_lockRumble.load(), g_strainRumble.load(), soundId, soundState, Field(a_menu, kSweet), Field(a_menu, kSweet + 4), Field(a_menu, kSweet + 8));
+                    g_lockRumble.load(), g_strainRumble.load(), soundId, soundState, Field(a_menu, kSweet), Field(a_menu, kSweet + 4), Field(a_menu, kSweet + 8),
+                    s.lockpickWrists ? std::format("; the wrists rolled left {:.1f} right {:.1f} degrees, the pick eased to {:.1f}, the turn {:.2f}", g_twist[0], g_twist[1], g_wristPick, g_wristTurn) : std::string());
                 g_loggedPick = pick;
                 g_loggedLock = lock;
                 g_loggedTurning = turning;
