@@ -1570,6 +1570,7 @@ namespace ngvr
         {
             RE::NiUpdateData data;
             a_root->UpdateDownwardPass(data, 0);
+            if (a_eye == 0) WatchRenderCamera(a_root);   // [Debug] bLogCamera
             // The sky is a small dome, its clouds 300 to 600 units out, that looks infinitely far away only because it's kept on the camera. DrawWorld::Begin does that once a
             // frame, at the head. Left there, each eye sees it from a little to one side, and the clouds sit about 4 metres away, following your head around.
             if (GetSettings().skyOnEye) {

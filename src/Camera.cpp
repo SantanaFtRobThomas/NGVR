@@ -180,6 +180,7 @@ namespace ngvr
         bool              g_freeSeen = false;
         TerminalHold      g_term;              // the one kept
         std::atomic<bool> g_termOn{ false };
+        RE::NiPoint3      g_written{};   // [Debug] bLogCamera: where PlaceCamera last put the root (WatchRenderCamera)
         bool              g_termRestoring = false;
         std::chrono::steady_clock::time_point g_termRestoreAt{};
         int               g_termLogUpdates = 0;   // [Debug] bLogCamera: updates after the release still to log the view's yaw for
@@ -679,6 +680,7 @@ namespace ngvr
                 s_applied = math::OffsetInWorld(anchor, pose.pos[0], pose.pos[2], heading, units);
                 at.x += s_applied.x; at.y += s_applied.y;
                 s_written = at;
+                g_written = { at.x, at.y, root->local.translate.z };
             }
             if (s.skipCameraUpdatePass) return;
             RE::NiUpdateData data;
@@ -831,6 +833,56 @@ namespace ngvr
             static std::atomic_flag logged;
             if (!logged.test_and_set()) REX::INFO("camera: refused the vanity camera");
         }
+    }
+
+    // [Debug] bLogCamera: the left eye's camera as each frame renders it (Stereo.cpp CameraPlaced), against the frame before: a move of
+    // more than 0.4 units or 0.5 degrees in one frame is logged, with where NGVR last put the root and whether a terminal or bench keeps
+    // the view. For the lurch the user saw entering and leaving terminals (the play test of 2026-11-21, item 8): the stills, every half
+    // second, can't show a few frames' move. A slower drift (the game's turn toward a terminal, under half a degree a frame: tka0) is
+    // logged once it adds up to 2 units or 2 degrees since the last line, with how many frames it took.
+    void WatchRenderCamera(RE::NiAVObject* a_root)
+    {
+        if (!GetSettings().logCamera || !a_root) return;
+        static RE::NiPoint3 s_was{}, s_driftFrom{};
+        static float s_yawWas = 0, s_driftYaw = 0;
+        static bool s_seen = false;
+        static int s_said = 0, s_driftFrames = 0;
+        const auto& p = a_root->world.translate;
+        const auto& r = a_root->world.rotate;
+        // The root's forward (its y axis, as the camera axes have it by default) on the ground: its heading.
+        const float yaw = math::Deg(std::atan2(r.entry[0][1], r.entry[1][1]));
+        if (s_seen && s_said < 300) {
+            const float dx = p.x - s_was.x, dy = p.y - s_was.y, dz = p.z - s_was.z;
+            const float moved = std::sqrt(dx * dx + dy * dy + dz * dz);
+            float turned = std::fabs(yaw - s_yawWas);
+            if (turned > 180) turned = 360 - turned;
+            if (moved > 0.4f || turned > 0.5f) {
+                ++s_said;
+                auto* player = RE::PlayerCharacter::GetSingleton();
+                REX::INFO("camera: the left eye's camera moved {:.1f} units ({:.1f} {:.1f} {:.1f}) and turned {:.1f} degrees in a frame, to ({:.1f} {:.1f} {:.1f}) heading {:.1f}; "
+                          "NGVR last put the root at ({:.1f} {:.1f} {:.1f}); the player at ({:.1f} {:.1f} {:.1f}); the view {}kept",
+                    moved, dx, dy, dz, turned, p.x, p.y, p.z, yaw, g_written.x, g_written.y, g_written.z, player ? player->data.location.x : 0.0f,
+                    player ? player->data.location.y : 0.0f, player ? player->data.location.z : 0.0f, g_termOn ? "" : "not ");
+            }
+            ++s_driftFrames;
+            const float ex = p.x - s_driftFrom.x, ey = p.y - s_driftFrom.y, ez = p.z - s_driftFrom.z;
+            const float drift = std::sqrt(ex * ex + ey * ey + ez * ez);
+            float drifted = std::fabs(yaw - s_driftYaw);
+            if (drifted > 180) drifted = 360 - drifted;
+            if ((drift > 2.0f || drifted > 2.0f) && s_said < 300) {
+                ++s_said;
+                auto* player = RE::PlayerCharacter::GetSingleton();
+                REX::INFO("camera: the left eye's camera drifted {:.1f} units ({:.1f} {:.1f} {:.1f}) and {:.1f} degrees over {} frames, to ({:.1f} {:.1f} {:.1f}) heading {:.1f}; "
+                          "the player's heading {:.1f}; the view {}kept",
+                    drift, ex, ey, ez, drifted, s_driftFrames, p.x, p.y, p.z, yaw, player ? math::Deg(player->data.angle.z) : 0.0f, g_termOn ? "" : "not ");
+                s_driftFrom = p; s_driftYaw = yaw; s_driftFrames = 0;
+            }
+        } else {
+            s_driftFrom = p; s_driftYaw = yaw; s_driftFrames = 0;
+        }
+        s_was = p;
+        s_yawWas = yaw;
+        s_seen = true;
     }
 
     void LogSteps(const char* a_where)

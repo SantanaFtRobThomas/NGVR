@@ -29,6 +29,8 @@ namespace ngvr
     float PlayHeading();
     // [Looks] bThirdPerson: the view's in front of the player, facing them, while LooksMenu is up. Any thread.
     bool LooksHeld();
+    // [Debug] bLogCamera: the left eye's camera's moves of more than 0.4 units or 0.5 degrees in one frame, logged. Render thread.
+    void WatchRenderCamera(RE::NiAVObject* a_root);
     // Where the camera's root was against the player's location once the headset had placed it, at the last camera update: what the arms
     // and the gun are drawn from. What's called from that update before the headset places the camera (physics, grab, reload, melee,
     // workshop) finds the game's own root there instead. False before the first update.
