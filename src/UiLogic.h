@@ -259,6 +259,16 @@ namespace ngvr::ui
         const float face = -math::Dot(math::Cross(a_p.right, a_p.up), to) / d;   // the face's way against the way from the head
         return ramp(look) * ramp(face);
     }
+    // How many times a panel a_width metres wide and a_distance metres from the eye must grow to be a_minDegrees across as that eye
+    // sees it: 1 when it's that wide already, or a_minDegrees is 0. [HandHud] fTargetMinDegrees: the loot list beside a container
+    // far off stays readable, as FO4VR's world_Loot does by riding on the hand.
+    inline float GrowToDegrees(float a_width, float a_distance, float a_minDegrees)
+    {
+        if (a_minDegrees <= 0 || a_width <= 1e-5f || a_distance <= 1e-5f) return 1.0f;
+        const float want = 2.0f * a_distance * std::tan(math::Rad(std::min(a_minDegrees, 170.0f)) * 0.5f);
+        return std::max(1.0f, want / a_width);
+    }
+
     // a_p a_scale times the size, and a_toEye of the way from where it is to a_eye.
     inline PanelPose Grown(const PanelPose& a_p, const math::Vec3& a_eye, float a_scale, float a_toEye)
     {

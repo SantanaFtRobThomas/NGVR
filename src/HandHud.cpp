@@ -1410,18 +1410,39 @@ namespace ngvr::handhud
             const float unit = piece.metresPerUnit > 0 ? piece.metresPerUnit : s.handHudUnit;
             // bCutsWhenCovered's shown box: at the whole piece's scale, so an fWidth is the whole box's.
             const float perUnit = piece.width > 0 && state.fullW > 0 ? piece.width / state.fullW : unit;
-            const float width = (piece.width > 0 && state.fullW <= 0 ? piece.width : state.stage.w * perUnit) * grow;
-            const float height = state.stage.w > 0 ? width * state.stage.h / state.stage.w : 0;
-            Mount mount{ piece.mount[0], piece.mount[1], piece.mount[2], piece.mount[3], piece.mount[4], piece.mount[5] };
-            if (onHand && mirrored) { mount.x = -mount.x; mount.yaw = -mount.yaw; mount.roll = -mount.roll; }   // as SideLogic.h's MirrorMount
-            auto pose = PieceOn(framePos, frameRot, mount, width, height);
-            if (state.fullW > 0)
-                pose.centre = math::Add(pose.centre, math::Add(math::Scale(pose.right, state.shiftX * perUnit * grow), math::Scale(pose.up, -state.shiftY * perUnit * grow)));
-            // A target piece brought towards you stops at fTargetNearestMetres, when the thing is close already.
-            if (piece.on == "target" && s.handHudTargetNearest > 0) {
-                const auto out = math::Sub(pose.centre, headPos);
-                const float away = math::Length(out);
-                if (away > 1e-4f && away < s.handHudTargetNearest) pose.centre = math::Add(headPos, math::Scale(out, s.handHudTargetNearest / away));
+            // a_beside: how many times further the mount's sideways and upward steps go, so a target piece grown by fTargetMinDegrees
+            // stays beside what it's for rather than over it.
+            const auto poseAt = [&](float a_grow, float a_beside) {
+                const float width = (piece.width > 0 && state.fullW <= 0 ? piece.width : state.stage.w * perUnit) * a_grow;
+                const float height = state.stage.w > 0 ? width * state.stage.h / state.stage.w : 0;
+                Mount mount{ piece.mount[0] * a_beside, piece.mount[1] * a_beside, piece.mount[2], piece.mount[3], piece.mount[4], piece.mount[5] };
+                if (onHand && mirrored) { mount.x = -mount.x; mount.yaw = -mount.yaw; mount.roll = -mount.roll; }   // as SideLogic.h's MirrorMount
+                auto p = PieceOn(framePos, frameRot, mount, width, height);
+                if (state.fullW > 0)
+                    p.centre = math::Add(p.centre, math::Add(math::Scale(p.right, state.shiftX * perUnit * a_grow), math::Scale(p.up, -state.shiftY * perUnit * a_grow)));
+                // A target piece brought towards you stops at fTargetNearestMetres, when the thing is close already.
+                if (piece.on == "target" && s.handHudTargetNearest > 0) {
+                    const auto out = math::Sub(p.centre, headPos);
+                    const float away = math::Length(out);
+                    if (away > 1e-4f && away < s.handHudTargetNearest) p.centre = math::Add(headPos, math::Scale(out, s.handHudTargetNearest / away));
+                }
+                return p;
+            };
+            auto pose = poseAt(grow, 1.0f);
+            // [HandHud] fTargetMinDegrees: a target piece far off grows till it's that wide as the eyes see it, as FO4VR's dynamic scale
+            // grows its world-placed bars with distance (its loot list rides on the hand instead, so is always near).
+            if (piece.on == "target" && s.handHudTargetMinDegrees > 0) {
+                const float more = ui::GrowToDegrees(pose.width, math::Length(math::Sub(pose.centre, headPos)), s.handHudTargetMinDegrees);
+                if (more > 1.0f) pose = poseAt(grow * more, more);
+                if (a_eyeIndex == 0) {
+                    static float s_said = -1.0f;
+                    if (std::abs(more - s_said) > 0.1f) {
+                        s_said = more;
+                        REX::INFO("hand HUD: {} {:.2f} m from the eyes, {:.3f} m across, {:.1f} degrees: grown x{:.2f} ([HandHud] fTargetMinDegrees {:.1f})", piece.name,
+                            math::Length(math::Sub(pose.centre, headPos)), pose.width, math::Deg(2.0f * std::atan(pose.width * 0.5f / std::max(math::Length(math::Sub(pose.centre, headPos)), 1e-3f))),
+                            more, s.handHudTargetMinDegrees);
+                    }
+                }
             }
             if (a_eyeIndex == 0) {
                 bool show = true;

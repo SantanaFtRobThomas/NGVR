@@ -889,6 +889,7 @@ namespace ngvr
             s.handHudCovering = stringList(r.getString("HandHud", "sCoveringMenus", "WorkshopMenu"));
             s.handHudHideWithMenus = stringList(r.getString("HandHud", "sHideWithMenus", ""));
             s.handHudTargetNearest = r.getFloat("HandHud", "fTargetNearestMetres", s.handHudTargetNearest);
+            s.handHudTargetMinDegrees = std::clamp(r.getFloat("HandHud", "fTargetMinDegrees", s.handHudTargetMinDegrees), 0.0f, 90.0f);
             s.handHudTargetLayer = r.getInt("HandHud", "iTargetLayer", s.handHudTargetLayer);
             s.handHudTargetOnlyWhilePicked = r.getBool("HandHud", "bTargetOnlyWhilePicked", s.handHudTargetOnlyWhilePicked);
             s.handHudTargetReach = r.getFloat("HandHud", "fTargetReachUnits", s.handHudTargetReach);

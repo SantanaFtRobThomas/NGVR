@@ -368,5 +368,17 @@ int main()
         a = ui::GameSizeFor(2563, 1366, 768, 0, 0);
         CHECK(a.w % 8 == 0 && a.h % 8 == 0);
     }
+    {
+        // [HandHud] fTargetMinDegrees: a 0.4 m loot list at 1 m is 22.6 degrees across, wide enough for 16.
+        CHECK(ui::GrowToDegrees(0.4f, 1.0f, 16.0f) == 1.0f);
+        // At 3 m it's 7.6 degrees: it grows to 16, and no more.
+        const float g = ui::GrowToDegrees(0.4f, 3.0f, 16.0f);
+        CHECK(g > 1.0f);
+        CHECK(Near(2.0f * std::atan(0.4f * g * 0.5f / 3.0f) * 180.0f / 3.14159265f, 16.0f));
+        // 0 turns it off; a zero width or distance never grows.
+        CHECK(ui::GrowToDegrees(0.4f, 3.0f, 0.0f) == 1.0f);
+        CHECK(ui::GrowToDegrees(0.0f, 3.0f, 16.0f) == 1.0f);
+        CHECK(ui::GrowToDegrees(0.4f, 0.0f, 16.0f) == 1.0f);
+    }
     return 0;
 }
