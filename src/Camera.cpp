@@ -7,6 +7,7 @@
 #include "Workshop.h"
 #include "QuestMarkers.h"
 #include "Stealth.h"
+#include "Holotape.h"
 #include "Vats.h"
 #include "Grab.h"
 #include "Reload.h"
@@ -805,6 +806,7 @@ namespace ngvr
             slowwork::Run("workshop::Update", [] { workshop::Update(); });
             slowwork::Run("questmarkers::Update", [] { questmarkers::Update(); });
             slowwork::Run("stealth::Update", [] { stealth::Update(); });
+            slowwork::Run("holotape::Update", [] { holotape::Update(); });
             slowwork::Run("vats::Update", [] { vats::Update(); });
             slowwork::Run("holsters::Update", [] { holsters::Update(); });
             ++g_frames;

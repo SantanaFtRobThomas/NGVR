@@ -1012,6 +1012,8 @@ namespace ngvr
         float       pipboyTop = 0.02f;     // centred: its top, a fraction of the panel's height down
         float       pipboyHeight = 0.84f;  // centred: its height, a fraction of the panel's
         std::string pipboyPassive = "ButtonBarMenu,CursorMenu,FaderMenu,HUDMessagesMenu,VignetteMenu,PromptMenu";   // above it, these don't take it off the screen
+        bool        pipboyHideFlyingTape = true;   // [Pipboy] bHideFlyingTape: a holotape the game animates into the deck hidden till it's there
+        float       pipboyTapeShowCm = 3.0f;       // [Pipboy] fTapeShowCm: how near the deck it shows
         std::string pipboyMode = "projected";  // projected: its screen on the panel. wrist: on the arm. none: as any menu.
         int         pipboyTarget = 52;     // the render target holding its screen
         int         pipboyHand = 0;        // the arm it's on: 0 left, 1 right
