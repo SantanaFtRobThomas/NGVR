@@ -2761,6 +2761,13 @@ namespace ngvr::reload
                         const m::Vec3 size = roundBox.Empty() ? m::Vec3{} : m::Sub(roundBox.hi, roundBox.lo);
                         REX::INFO("reload:   the round ({:.1f} {:.1f} {:.1f}) in its own axes, its middle on the gun at ({:.1f} {:.1f} {:.1f})", size.x, size.y, size.z, parts.gate.x, parts.gate.y, parts.gate.z);
                     }
+                    // [Reload] sGateShifts: where the round goes in, away from where it sits: the Broadsider's ball sits inside the barrel,
+                    // and the user's had to be pushed through the gun to reach it; the Harpoon's goes in where the game's own reload brings it.
+                    if (m::Vec3 shift; GateShiftOf(s.reloadGateShifts, key, shift)) {
+                        parts.gate = m::Add(parts.gate, shift);
+                        if (s.reloadLog) REX::INFO("reload:   the round goes in at ({:.1f} {:.1f} {:.1f}) on the gun, moved ({:.1f} {:.1f} {:.1f}) from its seat ([Reload] sGateShifts)",
+                            parts.gate.x, parts.gate.y, parts.gate.z, shift.x, shift.y, shift.z);
+                    }
                 }
             }
             // [Reload] sCrankWeapons: the crank by its node's name, turned about its own origin and the axis listed.

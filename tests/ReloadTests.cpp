@@ -477,6 +477,18 @@ int main() {
         CHECK(!GraphEventsOf("", "dlcnukaworld.esm|007bc6", events));
         CHECK((events.size() == 1 && events[0] == "kept"));
     }
+    {   // sGateShifts: the Broadsider's ball goes in on top of the barrel, 12 units back and 9 up from its seat; three numbers or none.
+        ngvr::math::Vec3 shift{ 5, 5, 5 };
+        CHECK(GateShiftOf("fallout4.esm|0fd11b:0/-12/9", "Fallout4.esm|0FD11B", shift) && shift.x == 0 && shift.y == -12 && shift.z == 9);
+        CHECK(GateShiftOf("fallout4.esm|004822:1/2/3, dlccoast.esm|010b81: -6.5/-14/5 ", "dlccoast.esm|010b81", shift));
+        CHECK((shift.x == -6.5f && shift.y == -14 && shift.z == 5));
+        shift = { 5, 5, 5 };
+        CHECK(!GateShiftOf("fallout4.esm|0fd11b:0/-12/9", "fallout4.esm|004822", shift));
+        CHECK(!GateShiftOf("fallout4.esm|0fd11b:0/28", "fallout4.esm|0fd11b", shift));
+        CHECK(!GateShiftOf("fallout4.esm|0fd11b:0/-12/9/1", "fallout4.esm|0fd11b", shift));
+        CHECK(!GateShiftOf("fallout4.esm|0fd11b", "fallout4.esm|0fd11b", shift) && !GateShiftOf("", "fallout4.esm|0fd11b", shift));
+        CHECK((shift.x == 5 && shift.y == 5 && shift.z == 5));
+    }
     {   // A way as three numbers: the Baseball Launcher's can, up and right at 45 degrees; '/' as a space; zero or junk refused.
         ngvr::math::Vec3 down{ 0, 0, -1 };
         CHECK(ParseWay("0.71 0 0.71", down) && std::fabs(down.x - 0.7071f) < 1e-3f && down.y == 0 && std::fabs(down.z - 0.7071f) < 1e-3f);

@@ -881,6 +881,35 @@ inline bool GraphEventsOf(std::string_view list, std::string_view key, std::vect
     }
     return false;
 }
+// [Reload] sGateShifts: where a round goes in, moved from its gate on the gun, "plugin|id:x/y/z" in units on the gun's own axes,
+// comma-separated. False, a_shift left, for a gun that isn't there or an entry without three numbers.
+inline bool GateShiftOf(std::string_view list, std::string_view key, math::Vec3& a_shift) {
+    while (!list.empty()) {
+        const auto comma = list.find(',');
+        const std::string_view entry = list.substr(0, comma);
+        list.remove_prefix(comma == std::string_view::npos ? list.size() : comma + 1);
+        const auto bar = entry.find('|');
+        const auto colon = bar == std::string_view::npos ? std::string_view::npos : entry.find(':', bar);
+        if (colon == std::string_view::npos || !OnKeys(entry.substr(0, colon), key)) continue;
+        const std::string_view way = entry.substr(colon + 1);
+        if (way.size() > 63) return false;
+        char buf[64]{};
+        for (std::size_t i = 0; i < way.size(); ++i) buf[i] = way[i] == '/' ? ' ' : way[i];
+        float v[3]{};
+        const char* p = buf;
+        for (float& c : v) {
+            char* end = nullptr;
+            c = std::strtof(p, &end);
+            if (end == p || !std::isfinite(c)) return false;
+            p = end;
+        }
+        while (*p == ' ' || *p == '\t') ++p;
+        if (*p != 0) return false;
+        a_shift = { v[0], v[1], v[2] };
+        return true;
+    }
+    return false;
+}
 // [Reload] sAmmoModelWeapons: a gun loaded a round at a time with its ammo's own model, "plugin|id", "plugin|id:gate" or
 // "plugin|id:gate:flag", comma-separated, with one or more flags after the gate, each after a ':'. The gate is the node the round goes in
 // at, WeaponMagazine if it isn't given. "all": the one in the hand is as many as the gun has room for and there are to spare, all in at
