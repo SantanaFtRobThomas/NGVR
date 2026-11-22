@@ -900,6 +900,7 @@ namespace ngvr::panel
                 const auto forward = math::Mul(MatOf(a_frame.head), math::Vec3{ 0, 0, -1 });
                 g_pose = ui::PlacePanel(PosOf(a_frame.head), forward, s.panelDepth, s.panelLift, s.panelWidth, a_aspect);
                 g_pose.curve = CurveOf(s);
+                REX::INFO("panel: the left grip put it where you're looking, at ({:.2f} {:.2f} {:.2f}) ([Laser] bLeftGripReplacesPanel)", g_pose.centre.x, g_pose.centre.y, g_pose.centre.z);
             }
             s_gripWas = grip;
         }

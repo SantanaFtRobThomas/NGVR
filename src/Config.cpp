@@ -300,6 +300,7 @@ namespace ngvr
             s.looksThirdPerson = r.getBool("Looks", "bThirdPerson", s.looksThirdPerson);
             s.looksDoneOnRightGrip = r.getBool("Looks", "bDoneOnRightGrip", s.looksDoneOnRightGrip);
             s.looksNextOnLeftGrip = r.getBool("Looks", "bNextOnLeftGrip", s.looksNextOnLeftGrip);
+            s.looksGripsMenus = r.getBool("Looks", "bGripsAreTheMenus", s.looksGripsMenus);
             s.looksNoFaceScreen = r.getBool("Looks", "bNoFaceScreen", s.looksNoFaceScreen);
             s.looksAheadUnits = std::clamp(r.getFloat("Looks", "fAheadUnits", s.looksAheadUnits), 0.0f, 500.0f);
             s.pickHand = r.getString("Activate", "sHand", s.pickHand);

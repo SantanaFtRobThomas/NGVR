@@ -189,13 +189,25 @@ namespace ngvr
         // [Input] bMenuLayout's presses held for a menu, each hand's (input::PlayButtons): the buttons down at the last poll, and those of
         // them whose press went down where a menu has it.
         std::atomic<std::uint32_t> g_buttonsSeen[2]{}, g_menuHeld[2]{};
+        // [Looks] bGripsAreTheMenus: the grips bDoneOnRightGrip and bNextOnLeftGrip give the Looks menu, while it's up: kGrip on the
+        // hand that has each (controls 2 and 3, the right and left grips' places, as [Input] maps them).
+        std::uint32_t LooksTakes(int a_hand)
+        {
+            const auto& s = GetSettings();
+            if (!s.looksGripsMenus || (!s.looksDoneOnRightGrip && !s.looksNextOnLeftGrip)) return 0;
+            const bool right = s.looksDoneOnRightGrip && s.controlHand[2] == a_hand, left = s.looksNextOnLeftGrip && s.controlHand[3] == a_hand;
+            if (!right && !left) return 0;
+            static const RE::BSFixedString& s_name = Forever<RE::BSFixedString>("LooksMenu");
+            return menus::IsOpen(RE::UI::GetSingleton(), s_name) ? kGrip : 0;
+        }
+
         std::uint32_t MenuTakesNow(int a_hand)
         {
             const auto& s = GetSettings();
-            if (!s.menuLayout) return 0;
+            if (!s.menuLayout) return LooksTakes(a_hand);
             std::array<std::uint32_t, 12> layout{};
             for (int p = 0; p < 12; ++p) layout[p] = input::PadBitOf(s.menuMap[p]);
-            return route::MenuTakes(layout, actions::MenuButtons(), a_hand);
+            return route::MenuTakes(layout, actions::MenuButtons(), a_hand) | LooksTakes(a_hand);
         }
 
         // Each poll, on the controllers as they are (before the mouse mode's or the two modes' held-back buttons), and each frame of the mouse
@@ -1081,7 +1093,7 @@ namespace ngvr
 
     std::uint32_t input::PlayButtons(int a_hand, std::uint32_t a_buttons)
     {
-        if (a_hand < 0 || a_hand > 1 || !GetSettings().menuLayout) return a_buttons;
+        if (a_hand < 0 || a_hand > 1) return a_buttons;
         std::uint32_t menu = g_menuHeld[a_hand].load();
         // Down here before the poll has seen it: by the same rule now.
         if (const std::uint32_t fresh = a_buttons & ~g_buttonsSeen[a_hand].load()) menu |= fresh & MenuTakesNow(a_hand);
