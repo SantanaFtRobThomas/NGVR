@@ -6228,6 +6228,54 @@ level frame that follows the head's yaw with FO4VR's lag. A line the HUD hasn't 
 
 Not covered: General Subtitles (lines not said to you) with bOwn, the player's own line's look, and a menu opening over a line.
 
+### The weapon test of 22 November, night (2026-11-23, results.json)
+
+The user's NOK notes in `Data/F4SE/Plugins/NGVR-WeaponTest/results.json` from the plays `logs/play/NGVR-20261122-225835.log`,
+`-231109.log` and `-232425.log` (22:58 to 23:50), with F10s 2307 to 2341. Batches 1068 to 1077 in `shots/work/s1112/`. Each line's
+proof is a run pair, the setting on and off, read at the consumer: the seat line, the game's own sound, a node's place, the still.
+
+| NOK | What was done | Commit | Proof | Measured or inferred |
+|---|---|---|---|---|
+| Acid Soaker: the jar stays empty after a reload | The jar hangs on LowerBone, which the gun's own behaviour graph lowers a step at each WeaponFire (lowerControl: fullState, lowerState01 to 20). Its only way back to full is the wildcard weaponFireEffect, which the game's reload animation (player_wpnreload.hkx) sends at 1.37 s. `[Reload] sGraphEvents` sends it to the gun's graphs after a seat by hand; `[Reload] sLogGunNode` logs a node's place. reloadComplete is refused by both graphs (acsm1), so it isn't sent | 2b20d04 | acsm2: LowerBone 7.80 to 7.84 (full) 30 ms after the seat; acsm0: stays 7.80, the next shots step down from there | measured |
+| Animatronic Alien Blaster: the sound goes on | Its keyword s_40_DLC04_AnimatronicTurret has one sound map, the turret's NPC fire, a loop. `[Game] sWeaponKeywords` takes it away and gives the Alien Blaster's s_40_PistolAlienBlaster | c24f77e | snda3 (on, 0.1 s loudness steps): -24 dB rms, peak -15.5, under -46 dB 0.7 s later; snda4 (off): -28 dB from the shot to the quit, 11 s | measured |
+| Institute rifle 05a665: no firing sound | Not the Proton fault. It carries s_40_RifleLaser, which no sound map names; the other Institute rifle (1633cc) carries s_40_LaserInstitute. sWeaponKeywords gives 05a665 that keyword | c24f77e | sndi28 (on): -29 to -36 dB rms for 0.7 s after the shot, peaks -16 dB; sndi29 (off): -38 dB for 0.2 s, then under -48 | measured |
+| Assault Rifle: magazines slide up | `[Reload] sMagazineWays` (fallout4.esm\|00463f:-x): in from its left, as the game's reload brings it | 15de7bc | arr1 (hand rolled 90): seated 1.6 cm; arr0 (empty): pushed 5.0 units, 34 degrees off, never in | measured |
+| Gauss: loads from the top | sMagazineWays 0d1eb0:z. A 32-turn sweep (gzsweep.py, gzw1) found a hand turn 30 degrees off its line | 15de7bc | gzs5: seated 1.9 cm; gzs6 (empty): pushed 8.2 units, never in | measured |
+| Baseball Launcher: can't reload | Its can's line (0.71 0 0.71) on sCellWeapons in the user INI, a way as three numbers (ParseWay) | 15de7bc | bbsk1 seated 2.0 cm; bbsk0 (the old line, the same path) never in, let go 17.6 cm out | measured |
+| Flamer: can't reload | `[Reload] bCellAnyRoll`: a round cell held at another roll about its length is tried at the well's roll. The user's tries were 77 to 113 degrees off | 44e475e | frn6 (a hand turn fitted to hold the length on its seated length, the way 90 degrees off; fWellAlignDegrees 20): taken at the well's roll, seated 1.8 cm; frn7 (off): at the seat, 90 degrees turned, never in | measured |
+| Gatling Laser, both Institute rifles: the cell slides wrong | Their cells' lines from the game's reload on sCellWeapons, in the user INI | (user INI) | seat1 seated, seat0 not | measured |
+| Broadsider: the ball through the model | `[Reload] sGateShifts`: the ball goes in on top of the barrel, 12 back and 9 up of its seat, where the user's tries were. Its seat is inside the barrel 0.9 m out; the game's reload brings it to the muzzle, 1.3 m out, beyond reach | 33debe8 | bdsk5: in 8.2 cm from the gate; bdsk4 (empty): 22.7 cm, never in | measured |
+| Harpoon Gun: the same | sGateShifts: at the receiver's left, 14 behind, as the game's reload brings it | 33debe8 | hpsk6b: in 7.8 cm; hpsk7 (empty): 23.2 cm, never in | measured |
+| Gamma Gun: can't reload | The game's reload carries WeaponMagazineChild3; NGVR's gate was WeaponMagazine. The user's rounds came no nearer than 15.5 cm to it, and 4.1 cm to Child3. The user INI's sAmmoModelWeapons entry now names Child3 | (user INI) | gmsf1: in 8.6 cm; gmsf0 (the old gate): let go 15.2 cm out | measured |
+| Junk Jet: two hands flaky | `[Hands] bTwoHandReachBox`: the off hand takes hold anywhere within fTwoHandReachMetres of the box round the gun, at least fTwoHandBoxLeastUnits forward of the grip | f5a047b | jjl1: "two hands on by the box" 6 times as the palm moved out; jjl0: none | measured |
+| CGL: the blast circle on the headset | The game's radial blur. `[Stereo] bRadialBlur` (0) turns bDoRadialBlur:Imagespace off | 26292e1 | exrk1 (0): edge strength 200 and 170 at 2 and 4 s after the blast; exrk0 (1): 91 and 66, radial streaks | measured |
+| CGL: broken until re-holstered | `[WeaponTest] bRedraw`: a gun built with one drawn is put away and drawn again | b2fbdbc | cgl1: "drawn again" after 761 ms; cgl0 none | measured (the log); the parts not seen |
+| Level up: the notice cut off, "(B)" | PromptMenu is its own menu, which the hand HUD split. The Prompt piece, and the glyph by bTutorialGlyphs | bfa12b1, e20e9c1 | lvpk1 whole on the body with the glyph; lvqk1 cut; lvgk0 the game's glyph | measured |
+| Flare Gun: the game's animation | Its capacity is 0 in the game's data (the user's log 23:36:32.694), and NGVR leaves a gun with no capacity to the game's reload. A question in the checklist | | the user's log | measured |
+| Hunting Rifle: the shoulder grab does nothing | The empty magazine was still in: no eject in the log from 23:42:53 to 23:44:15 (phase 0, locked true). A question in the checklist | | the user's log | measured |
+| Recon scope: a round picture over the model | Not changed; a question | | F10 2307: the picture over half the green screen | measured (the still) |
+| Harpoon Short Scope | Not changed, open. The eyepiece measured at radius 0.82 from the box's back (11 ways of 16); the picture small and low right in the lens | | F10 2341 | measured (the still) |
+| Hands and gun gone with a recon scope (2308) | `[Scope] fUnstickFirstPersonSeconds`: the first person's root culled 1 s in play with a weapon drawn is shown again, with a warning | df24780 | fpu1: shown again 1.0 s after `ngvr.cullfp`; fpu0: stays hidden | measured |
+| Death by the CGL unseen | `[Camera] fDeathGreySeconds`: the eyes go grey once the player is dead (off in the repo, 1.5 in the user INI) | f1dee03 | dgy1 (1.5 s), the left eye 3 s after player.kill: saturation 0.00, lightness 0.39; dgy0: saturation 0.17, lightness 0.56 | measured |
+| Weapon test panel | the ammo key (PageDown), PageUp's OKs only for unjudged configs, long lines wrapped, the redraw | b2fbdbc | the user's F10 of 23:25:47; pgk1 "100 10mm Round given (200 carried now)" | measured |
+| Holotape in the hand (22c item 13) | `[Pipboy] bTapeInHand` (off in the repo, on in the user INI): a holotape in the world taken by the grip, played at the deck | c7d90ca | tih10: taken 11.0 cm from the palm, in the deck 8.7 cm from it, activated by the player (count 0 to 1); tih11 (off): no take, no load | measured |
+
+Notes for the next session:
+- Harness: cellprobe.sh's 17.2 s trigger sometimes never draws the equipped gun (6 runs). `17.5:player.cf "Actor.DrawWeapon"` in an
+  sTimedCommands override drew 4 of 4 in batch-1075. The Broadsider's and the Harpoon's draws are slow: fire at t+4.3.
+- Fake hand angles: `LAyaw,pitch,x,y,z,roll` is Ry(yaw)·Rx(pitch)·Rz(-roll) in the head's OpenVR axes (HeadsetOpenVR.cpp). The log's
+  "the magazine seated at" place is translation only, for the hand's turn at the time. gzsweep.py and flsweep.py sweep turns; flfit.py
+  fits a cell's length and way in the controller's axes from a sweep (0.4 degrees rms from 36 turns) and gives the turn wanted.
+- The first-person tree's world transforms are the animation's own space near the origin: the deck read 28 m from the drawn hand
+  (tih2). Holotape.cpp's Drawn maps a node through its hand bone to NGVR's drawn hand.
+- The test cell's holotape FE009A1A didn't move by `cf "ObjectReference.MoveTo"`: put the player at AT "1258 -1061" FACE 0 instead
+  (the tape 0.94 m ahead, 1.75 m below the head).
+- The jar's graph was read with tools/magpose/hkx.py's Packfile: hkbStateMachine states at +0xd0, wildcards at +0xe0; a state's name at
+  +96, its id at +104; transitions 72 bytes, event at +48, target state at +52.
+- With [Reload] bLog the log gives a round cell's length against its length seated ("the cell's length N degrees"), for bCellAnyRoll
+  tests.
+- Sound maps: a weapon's firing sound is the KSSM whose KNAM keywords it (and the player's s_10_Player) carries.
+
 ### Answers to the play test of 22 November (c) (2026-11-22, list 22c)
 
 The user's answers saved in `shots/work/playtest-open-2026-11-22.md` at 21:11 (lines 101 to 187), from the play of 2026-11-22 20:53
