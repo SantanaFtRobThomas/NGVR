@@ -1078,10 +1078,10 @@ namespace ngvr::hands
         }
 
         // [Activate] bBothPromptsOwnRay: what the other hand's line meets, by a ray of NGVR's own (Rays.h) along the same eased line, as
-        // far as the game's reach for activating, going as iBothPromptsRayLayer (0, as the game's pick leaves its filter's layer). The game's pick cast along it too, before
-        // sHand's, changed the view caster's find twice a frame whenever the two lines met different things, and an activate the console
-        // asked for meanwhile was lost: no container opened (fwb2, fwc1, fwc2; with both lines on one locker it did, fwc4; with
-        // bBothPrompts=0, fwc0). The game's small-item search round its line (iMaxViewCasterPicksFuzzy) isn't done for this hand.
+        // far as the game's reach for activating, going as iBothPromptsRayLayer (0, as the game's pick leaves its filter's layer), so the
+        // game's pick goes along sHand's line alone. Off by default: the game's pick along both lines changes its find twice a frame,
+        // but the activate that seemed lost by it was the game's own quick-loot box rule (fwd9, fwe0). The game's pick is wide;
+        // sBothPromptsRings stands in for that.
         std::uint32_t OwnRayRef(const Frame& a_frame, int a_side)
         {
             RE::NiPoint3 origin;
@@ -1093,33 +1093,71 @@ namespace ngvr::hands
                 s_reach = setting && setting->GetType() == RE::Setting::SETTING_TYPE::kFloat && setting->GetFloat() > 0 ? setting->GetFloat() : -1.0f;
             }
             const float reach = s_reach > 0 ? s_reach : 150.0f;
+            // The game's pick is as wide as fActivatePickRadius:Interface, read once it's there; logged with bLogActivate.
+            static float s_radius = -1;
+            if (s_radius < 0) {
+                auto* const setting = RE::GetINISetting("fActivatePickRadius:Interface");
+                if (setting && setting->GetType() == RE::Setting::SETTING_TYPE::kFloat) {
+                    s_radius = std::max(0.0f, setting->GetFloat());
+                    if (GetSettings().logActivate)
+                        REX::INFO("hands: the game's pick is {:.1f} units wide each side of its line (fActivatePickRadius), {:.0f} long ([Activate] sBothPromptsRings)", s_radius, reach);
+                }
+            }
+            const float radius = s_radius > 0 ? s_radius : 0.0f;
             const m::Vec3 start{ origin.x, origin.y, origin.z };
             const auto begun = std::chrono::steady_clock::now();
             int casts = 0;
-            const auto refAlong = [&](const m::Vec3& a_dir) -> RE::TESObjectREFR* {
-                ++casts;
-                const auto ray = rays::Cast(start, m::Add(start, m::Scale(a_dir, reach)), static_cast<std::uint32_t>(std::clamp(GetSettings().pickBothRayLayer, 0, 127)));
-                auto* const ref = ray.hit && ray.object ? RE::TESObjectREFR::FindReferenceFor3D(ray.object) : nullptr;
-                return ref && !ref->IsPlayerRef() && !ref->IsDisabled() && !ref->IsDeleted() ? ref : nullptr;
+            // Only what the player can activate counts: a static under or behind a small thing (a table under a can) isn't the find,
+            // and the rings go on round it.
+            const auto activatable = [](RE::TESObjectREFR* a_ref) {
+                if (!a_ref || a_ref->IsPlayerRef() || a_ref->IsDisabled() || a_ref->IsDeleted()) return false;
+                const auto* const base = a_ref->GetObjectReference();
+                if (!base) return false;
+                using T = RE::ENUM_FORM_ID;
+                switch (base->GetFormType()) {
+                case T::kACTI: case T::kALCH: case T::kAMMO: case T::kARMO: case T::kBOOK: case T::kCONT: case T::kDOOR: case T::kFLOR:
+                case T::kFURN: case T::kINGR: case T::kKEYM: case T::kLIGH: case T::kMISC: case T::kNOTE: case T::kNPC_: case T::kTERM:
+                case T::kWEAP: case T::kCMPO:
+                    return true;
+                default:
+                    return false;
+                }
             };
-            auto* ref = refAlong(along);
-            // [Activate] sBothPromptsRings: the game's own pick searches round its line for small things (a tin can; obh3, the centre
-            // ray alone missed it); here rings of 8 rays at these angles, nearest first, till one meets something.
+            const auto refAlong = [&](const m::Vec3& a_from) -> RE::TESObjectREFR* {
+                ++casts;
+                const auto ray = rays::Cast(a_from, m::Add(a_from, m::Scale(along, reach)), static_cast<std::uint32_t>(std::clamp(GetSettings().pickBothRayLayer, 0, 127)));
+                auto* const ref = ray.hit && ray.object ? RE::TESObjectREFR::FindReferenceFor3D(ray.object) : nullptr;
+                return activatable(ref) ? ref : nullptr;
+            };
+            auto* ref = refAlong(start);
+            // [Activate] sBothPromptsRings: the game's pick is wide (fActivatePickRadius) and finds small things beside its line (a tin
+            // can; obh3, the centre ray alone missed it); here rings of 8 rays beside the line, at these parts of that width, nearest
+            // first, till one meets something to activate.
             const auto& s = GetSettings();
-            if (!ref && !s.pickBothRings.empty()) {
+            float found = 0;
+            if (!ref && radius > 0 && !s.pickBothRings.empty()) {
                 m::Vec3 across = m::Cross(along, m::Vec3{ 0, 0, 1 });
                 if (m::Length(across) < 1e-3f) across = { 1, 0, 0 };
                 across = m::Normalized(across);
                 const m::Vec3 up = m::Normalized(m::Cross(across, along));
-                for (const float degrees : s.pickBothRings) {
-                    const float a = degrees * 3.14159265f / 180.0f;
+                for (const float part : s.pickBothRings) {
                     for (int k = 0; k < 8 && !ref; ++k) {
                         const float t = k * 3.14159265f / 4.0f;
                         const m::Vec3 off = m::Add(m::Scale(across, std::cos(t)), m::Scale(up, std::sin(t)));
-                        ref = refAlong(m::Normalized(m::Add(m::Scale(along, std::cos(a)), m::Scale(off, std::sin(a)))));
+                        ref = refAlong(m::Add(start, m::Scale(off, part * radius)));
                     }
-                    if (ref) break;
+                    if (ref) {
+                        found = part;
+                        break;
+                    }
                 }
+            }
+            static std::uint32_t s_lastRef = 0;
+            if (const std::uint32_t id = ref ? ref->GetFormID() : 0u; id != s_lastRef) {
+                s_lastRef = id;
+                if (s.logActivate && ref)
+                    REX::INFO("hands: the other hand's own ray meets {:08X}{} ([Activate] sBothPromptsRings)", id,
+                        found > 0 ? std::format(" by the ring {:.2f} of the width, {:.1f} units off the line", found, found * radius) : std::string(" on the line"));
             }
             // What it costs, every ten seconds with [Debug] bLogActivate.
             static double s_ms = 0, s_worst = 0;

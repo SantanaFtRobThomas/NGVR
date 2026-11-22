@@ -1528,7 +1528,7 @@ namespace ngvr
             s.pickBothOwnRay = r.getBool("Activate", "bBothPromptsOwnRay", s.pickBothOwnRay);
             s.pickBothRayLayer = r.getInt("Activate", "iBothPromptsRayLayer", s.pickBothRayLayer);
             {
-                const std::string rings = r.getString("Activate", "sBothPromptsRings", "3,6,10");
+                const std::string rings = r.getString("Activate", "sBothPromptsRings", "0.5,1");
                 std::vector<float> out;
                 std::string_view rest = rings;
                 while (!rest.empty()) {
@@ -1537,7 +1537,7 @@ namespace ngvr
                     rest.remove_prefix(end == std::string_view::npos ? rest.size() : end + 1);
                     char* stop = nullptr;
                     const float v = std::strtof(item.c_str(), &stop);
-                    if (stop != item.c_str() && v > 0 && v < 30) out.push_back(v);
+                    if (stop != item.c_str() && v > 0 && v <= 4) out.push_back(v);
                 }
                 s.pickBothRings = std::move(out);
             }
