@@ -23,6 +23,7 @@ namespace ngvr::sight
         math::Vec3 at;
         float      radius = 0;
         bool       acts = false;   // a press there would act: drawn in [Holsters] fShowAct's colour
+        bool       square = false; // [Holsters] bZones: a square's outline, radius half its width
     };
     void SetSlotRings(const SlotRing* a_rings, int a_count);
 

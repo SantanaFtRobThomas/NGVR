@@ -560,6 +560,12 @@ namespace ngvr
         std::string holstersSideSlot = "22, -10, -45, 18, -90, 0, 0";   // [Holsters] sSideSlot: from the eyes with the head level, the gun hand's side
         std::string holstersChestSlot = "-12, 5, -24, 11, 0, -60, 90";  // [Holsters] sChestSlot: the same, the chest across from it
         float       holstersNeckBackCm = 8.0f;    // [Holsters] fNeckBackCm: sLayout=Two's slots hang from this far behind the eyes
+        bool        holstersZones = true;         // [Holsters] bZones: sLayout=Two's slots as large zones, the drawn gun pointing down, a square at each
+        float       holstersZoneSideCm = 12.0f, holstersZoneTopCm = -10.0f;   // [Holsters] fZoneSideCm, fZoneTopCm (HolstersLogic.h Zones)
+        float       holstersZoneChestAcrossCm = 35.0f, holstersZoneChestBottomCm = -55.0f, holstersZoneChestBackCm = -5.0f;   // fZoneChestAcrossCm, ...
+        float       holstersZoneFrontCm = 20.0f;   // [Holsters] fZoneFrontCm: both zones end this far ahead of the eyes
+        float       holstersDownDegrees = 30.0f;  // [Holsters] fDownDegrees: with bZones, the drawn gun this far below level to go in
+        float       holstersSquareCm = 5.0f;      // [Holsters] fSquareCm: with bZones, iShowSlots' square at a slot, this wide
         bool        holstersChestPistolsOnly = true;   // [Holsters] bChestPistolsOnly: only a pistol (WeaponTypePistol) goes in the chest
         bool        holstersLog = false;          // [Holsters] bLog
         std::string holstersButton = "Grip";      // [Holsters] sButton: the gun hand's button that holsters and draws: Grip, A, B or Trigger

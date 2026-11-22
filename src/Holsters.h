@@ -23,8 +23,9 @@ namespace ngvr::holsters
     {
         bool  on = false;
         float at[3]{};
-        float radiusCm = 0;
+        float radiusCm = 0;   // [Holsters] bZones: half the square's width
         bool  acts = false;
+        bool  square = false;   // [Holsters] bZones: a square, not a ring
     };
     inline constexpr int kShown = 5;
     void ShownSlots(Shown (&a_out)[kShown]);

@@ -2673,7 +2673,7 @@ namespace ngvr::hands
                 sight::SlotRing rings[holsters::kShown];
                 int count = 0;
                 for (const auto& h : shown)
-                    if (h.on) rings[count++] = { track(m::Vec3{ h.at[0], h.at[1], h.at[2] }), h.radiusCm * 0.01f, h.acts };
+                    if (h.on) rings[count++] = { track(m::Vec3{ h.at[0], h.at[1], h.at[2] }), h.radiusCm * 0.01f, h.acts, h.square };
                 sight::SetSlotRings(rings, count);
             }
             if (s.logShots) {

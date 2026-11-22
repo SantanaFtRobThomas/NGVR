@@ -90,7 +90,8 @@ float4 PSGlow(VSGlowOut i) : SV_Target
     if (glowDepth.x > 0.5 && i.metres * 0.99 > SceneMetres(i.pos.xy)) discard;   // behind something; a spot on a surface stays on it
     float share = glow.y;
     if (glow.x > 1.5) {   // a ring ([Holsters] iShowSlots): glow.y wide at the rim in glowCore, the inside in colour, both over
-        float r = length(uv * 2 - 1);
+        float2 d = abs(uv * 2 - 1);
+        float r = glow.x > 2.5 ? max(d.x, d.y) : length(uv * 2 - 1);   // 3: a square's ([Holsters] bZones)
         float aa = max(fwidth(r), 1e-4);
         float inside = saturate((1 - r) / aa + 0.5);
         float band = inside * saturate((r - (1 - share)) / aa + 0.5);
@@ -554,7 +555,7 @@ float4 PSMain(VSOut i) : SV_Target
             }
             if (const auto* g = a_job.glow) {
                 std::memcpy(params + 24, g->halo, 4 * sizeof(float));
-                params[40] = g->round ? (g->ring ? 2.0f : 1.0f) : 0.0f; params[41] = g->coreShare; params[42] = g->farShare;
+                params[40] = g->round ? (g->ring ? (g->square ? 3.0f : 2.0f) : 1.0f) : 0.0f; params[41] = g->coreShare; params[42] = g->farShare;
                 for (int i = 0; i < 4; ++i) params[44 + i] = a_job.halfWidth && a_job.halfWidth[i] > 0 ? a_job.halfWidth[i] : 1.0f;
                 std::memcpy(params + 48, g->core, 4 * sizeof(float));
                 if (g->depth) {

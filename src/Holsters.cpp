@@ -52,6 +52,8 @@ namespace ngvr::holsters
         std::uintptr_t g_sideInstance = 0;
         std::chrono::steady_clock::time_point g_sideActedAt{};   // the side's last holster or draw: the weapon's on its way for a while after
         std::array<bool, kSlots> g_inside{};
+        int                      g_zoneWas = -1;       // [Holsters] bZones: the zone the hand was in, for its margin
+        bool                     g_downWas = false;    // and whether the drawn gun pointed down enough, for fDownDegrees' margin
         int                      g_at = -1;            // the slot the hand's in
         Act                      g_act = Act::None;    // what a press there would do
         std::atomic<int>         g_readySide{ -1 };    // the side whose hand is at a slot that acts
@@ -488,7 +490,38 @@ namespace ngvr::holsters
         }
         const bool menu = Blocked();
         const bool blocked = menu || grab::Holding(side) || !still;
-        const int at = blocked ? -1 : SlotAt(distanceCm, slots, g_inside, s.holstersMarginCm);
+        // [Holsters] bZones (sLayout=Two): the hand's place from the eyes along the body's facing, the gun hand's side right; the zone
+        // it's in; the drawn weapon's barrel (or the hand's line, with no muzzle seen) and how far below level it points.
+        const bool zones = two && s.holstersZones;
+        float handR = NAN, handF = NAN, handU = NAN, down = NAN;
+        if (zones && handOk && eyesOk) {
+            const m::Vec3 d = m::Scale(m::Sub(hand.t, eyesAt), 1.0f / unitsPerCm);
+            handR = m::Dot(d, facing.right) * (side == 0 ? -1.0f : 1.0f);
+            handF = m::Dot(d, facing.forward);
+            handU = m::Dot(d, facing.up);
+        }
+        if (zones && drawn) {
+            m::Vec3 from, along;
+            if (hands::WorldMuzzle(from, along) || hands::WorldPointing(side, from, along)) down = DownDegrees(along.z);
+        }
+        int at = -1;
+        if (zones) {
+            Zones z;
+            z.sideFrom = s.holstersZoneSideCm;
+            z.top = s.holstersZoneTopCm;
+            z.chestAcross = s.holstersZoneChestAcrossCm;
+            z.chestBottom = s.holstersZoneChestBottomCm;
+            z.chestBack = s.holstersZoneChestBackCm;
+            z.front = s.holstersZoneFrontCm;
+            const int zone = blocked ? -1 : ZoneAt(handR, handF, handU, z, g_zoneWas, s.holstersMarginCm);
+            g_zoneWas = zone;
+            at = zone >= 0 && slots[zone].on ? zone : -1;
+            for (int i = 0; i < kSlots; ++i) g_inside[i] = i == at;
+        } else {
+            at = blocked ? -1 : SlotAt(distanceCm, slots, g_inside, s.holstersMarginCm);
+        }
+        const bool pointsDown = zones && drawn && PointsDown(down, s.holstersDownDegrees, g_downWas, 5.0f);
+        g_downWas = pointsDown;
         // sLayout=Two: the side slot is the game's holstering of what's equipped, the chest a pistol's (HolstersLogic.h).
         const bool sheathed = weapon && !player->GetWeaponMagicDrawn() && state == RE::WEAPON_STATE::kSheathed;
         const auto actAt = [&](int a_slot) {
@@ -497,7 +530,12 @@ namespace ngvr::holsters
             if (a_slot == 0) return DecideSide(drawn, sheathed);
             return DecideChest(drawn, weapon && IsPistol(*weapon), s.holstersChestPistolsOnly, g_held[a_slot].form != 0);
         };
-        const Act act = actAt(at);
+        Act act = actAt(at);
+        // bZones: a drawn weapon goes in only pointing down; an empty hand draws only if the grab has nothing marked for it, as the grab
+        // takes that press.
+        m::Vec3 marked;
+        const bool grabMarked = zones && act == Act::Draw && grab::Marked(side, marked);
+        if (zones && ((act == Act::Holster && !pointsDown) || grabMarked)) act = Act::None;
 
         // [Holsters] iShowSlots: which slots are drawn, and where.
         {
@@ -509,14 +547,16 @@ namespace ngvr::holsters
                 auto& out = g_shown[i];
                 out = {};
                 if (menu || !placed(i)) continue;
-                const bool handNear = handOk && distanceCm[i] <= slots[i].radius + s.holstersShowNearCm;
-                out.on = s.holstersShowSlots == 3 || (s.holstersShowSlots == 2 && handNear) || (s.holstersShowSlots == 1 && at == i);
+                // bZones: a square at the slot, near meaning the hand is in its zone.
+                const bool handNear = zones ? at == i : handOk && distanceCm[i] <= slots[i].radius + s.holstersShowNearCm;
+                out.on = s.holstersShowSlots == 3 || (s.holstersShowSlots == 2 && handNear) || (s.holstersShowSlots == 1 && at == i && (!zones || act != Act::None));
                 if (!out.on) continue;
                 ++count;
                 out.at[0] = centre[i].x - player->data.location.x;
                 out.at[1] = centre[i].y - player->data.location.y;
                 out.at[2] = centre[i].z - player->data.location.z;
-                out.radiusCm = slots[i].radius;
+                out.radiusCm = zones ? s.holstersSquareCm * 0.5f : slots[i].radius;
+                out.square = zones;
                 out.acts = at == i && act != Act::None;
             }
             if (s.holstersLog && count != s_shownCount) {
@@ -539,7 +579,10 @@ namespace ngvr::holsters
 
         // The press: its start, at a slot that acts. bLog says whose each press is: Input.cpp keeps the holsters' from the game.
         if (pressed && !g_wasDown && s.holstersLog)
-            REX::INFO("holsters: {} pressed {}", s.holstersButton, g_owner.owns && act != Act::None ? "at a slot that acts: the holsters', not the game's" : "not at a slot that acts: the game's");
+            REX::INFO("holsters: {} pressed {}{}", s.holstersButton, g_owner.owns && act != Act::None ? "at a slot that acts: the holsters', not the game's" : "not at a slot that acts: the game's",
+                zones ? std::format("; the hand at ({:.0f} {:.0f} {:.0f}) from the eyes, {}{}{} ([Holsters] bZones)", handR, handF, handU,
+                            at >= 0 ? std::string("in the ") + std::string(SlotName(at)) + "'s zone" : std::string("in no zone"),
+                            drawn ? std::format(", the barrel {:.0f} degrees down", down) : std::string(), grabMarked ? ", the grab has something marked" : "") : std::string());
         if (pressed && !g_wasDown && g_owner.owns && act != Act::None) {
             if (two && at == 0) {
                 if (act == Act::Holster) SideHolster(player, *weapon);
@@ -603,9 +646,11 @@ namespace ngvr::holsters
                 const float facingHeading = std::atan2(facing.forward.x, facing.forward.y);
                 const Facing view = FacingOf(ngvr::PlayHeading());
                 REX::INFO("holsters: the hand from the slots ({}):{}; the hand at ({:.0f} {:.0f} {:.0f}; in the view's {:.0f} {:.0f} {:.0f}){}; the body faces {:.1f} degrees from the view; weapon {} drawn {} state {}; "
-                          "the hand tracked but not placed in {} of {} updates",
+                          "the hand tracked but not placed in {} of {} updates{}",
                     two ? "from the eyes" : onBody ? "on the body" : "under the headset", line, m::Dot(h, facing.right), m::Dot(h, facing.forward), m::Dot(h, facing.up), m::Dot(h, view.right), m::Dot(h, view.forward), m::Dot(h, view.up), handOk ? "" : frame.hand[side].tracked ? " (not placed)" : " (not tracked)",
-                    m::Deg(m::WrapPi(facingHeading - ngvr::PlayHeading())), weapon ? weapon->name : std::string("none"), drawn, static_cast<int>(state), s_refused, s_updates);
+                    m::Deg(m::WrapPi(facingHeading - ngvr::PlayHeading())), weapon ? weapon->name : std::string("none"), drawn, static_cast<int>(state), s_refused, s_updates,
+                    !zones ? std::string() : drawn ? std::format("; bZones: the {} zone, the barrel {:.0f} degrees down{}", at == 0 ? "side" : at == 1 ? "chest" : "no", down, pointsDown ? " (enough)" : "")
+                                                   : std::format("; bZones: the {} zone, nothing drawn", at == 0 ? "side" : at == 1 ? "chest" : "no"));
                 s_refused = 0;
                 s_updates = 0;
             }

@@ -187,6 +187,40 @@ void Two()
     CHECK(DecideChest(false, false, true, false) == Act::None);
 }
 
+// bZones: the user's play test of 2026-11-22. The hand's places at the grip presses the old rings refused (12:28:14 to 12:28:24, the
+// side) and in front of the chest (12:28:05 to 12:28:09), from the eyes along the body's facing, all fall in their zones.
+void Zoned()
+{
+    const Zones z;
+    const float side[][3]{ { 33, 7, -20 }, { 35, 3, -26 }, { 33, 6, -21 }, { 29, 7, -15 }, { 23, 11, -22 }, { 24, 12, -18 }, { 36, -6, -24 },
+                           { 27, 6, -18 }, { 36, -7, -39 }, { 38, -12, -37 }, { 30, -23, -35 } };
+    for (const auto& p : side) CHECK(ZoneAt(p[0], p[1], p[2], z, -1, 3) == 0);
+    // Held out to aim (the harness's hand, 18 right 24 ahead 22 below, was in the side's zone before fZoneFrontCm): in neither.
+    CHECK(ZoneAt(18, 24, -22, z, -1, 3) == -1);
+    CHECK(ZoneAt(0, 40, -25, z, -1, 3) == -1);
+    CHECK(ZoneAt(18, 22, -22, z, 0, 3) == 0);   // within the margin of the side it was in
+    const float chest[][3]{ { -3, 12, -17 }, { -2, 12, -20 }, { -2, 12, -21 }, { 5, 9, -16 } };
+    for (const auto& p : chest) CHECK(ZoneAt(p[0], p[1], p[2], z, -1, 3) == 1);
+    CHECK(ZoneAt(20, 14, 2, z, -1, 3) == -1);     // raised above the eyes' line less 10: neither
+    CHECK(ZoneAt(0, -20, -30, z, -1, 3) == -1);   // behind the chest
+    CHECK(ZoneAt(-40, 10, -30, z, -1, 3) == -1);  // far across
+    CHECK(ZoneAt(0, 10, -70, z, -1, 3) == -1);    // under the chest
+    // the edge between them: the zone it was in holds it a margin over
+    CHECK(ZoneAt(13, 10, -20, z, -1, 3) == 0);
+    CHECK(ZoneAt(13, 10, -20, z, 1, 3) == 1);
+    CHECK(ZoneAt(10, 10, -20, z, 0, 3) == 0);
+    CHECK(ZoneAt(8, 10, -20, z, 0, 3) == 1);
+    CHECK(ZoneAt(30, 0, -8, z, 0, 3) == 0);       // up to 3 above the top while in
+    CHECK(ZoneAt(30, 0, -8, z, -1, 3) == -1);
+    CHECK(ZoneAt(NAN, 0, -20, z, 0, 3) == -1);
+    // the barrel's angle below level
+    CHECK(Near(DownDegrees(-1), 90, 0.01f) && Near(DownDegrees(0), 0, 0.01f) && Near(DownDegrees(0.5f), -30, 0.01f));
+    CHECK(PointsDown(DownDegrees(-0.6f), 30, false, 5));      // 37 degrees down
+    CHECK(!PointsDown(DownDegrees(-0.45f), 30, false, 5));    // 27
+    CHECK(PointsDown(DownDegrees(-0.45f), 30, true, 5));      // 27, already down: within the margin
+    CHECK(!PointsDown(NAN, 30, true, 5));
+}
+
 int main()
 {
     Parse();
@@ -197,6 +231,7 @@ int main()
     Owning();
     ClearOfTheThrow();
     Two();
+    Zoned();
     std::printf("HolstersTests: all passed\n");
     return 0;
 }

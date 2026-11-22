@@ -42,6 +42,17 @@ namespace ngvr::sight
             quad.right = facing.right;
             quad.up = facing.up;
             quad.width = quad.height = facing.width;
+            // bZones' square stays square to the head's own right, not the world's level: below and to the side, a world-upright one
+            // looked turned like a diamond (hzn2).
+            if (a_ring.square) {
+                const math::Vec3 n = math::Scale(toEye, 1.0f / distance);
+                const math::Vec3 headRight = math::Column(a_headRot, 0);
+                const math::Vec3 right = math::Sub(headRight, math::Scale(n, math::Dot(headRight, n)));
+                if (math::Length(right) > 1e-3f) {
+                    quad.right = math::Normalized(right);
+                    quad.up = math::Cross(n, quad.right);
+                }
+            }
             math::Vec3 corners[4];
             float clip[4][4];
             ui::PanelCorners(quad, corners);
@@ -49,7 +60,8 @@ namespace ngvr::sight
             blit::GlowLook look;
             look.round = true;
             look.ring = true;
-            look.coreShare = 0.08f;
+            look.square = a_ring.square;   // [Holsters] bZones: a square's outline, a fifth of its width, as a grab target's marker
+            look.coreShare = a_ring.square ? 0.2f : 0.08f;
             const float* c = a_ring.acts ? s.holstersShowActColor : s.holstersShowColor;
             for (int i = 0; i < 3; ++i) look.core[i] = look.halo[i] = c[i];
             look.core[3] = c[3];

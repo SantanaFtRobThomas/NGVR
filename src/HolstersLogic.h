@@ -6,6 +6,7 @@
 
 #include "MathLogic.h"
 
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <cmath>
@@ -137,6 +138,44 @@ namespace ngvr::holsters
     {
         if (a_drawn && a_pistolsOnly && !a_pistol) return Act::None;
         return Decide(a_drawn, a_full);
+    }
+
+    // [Holsters] bZones (sLayout=Two): each slot a large zone the hand is in, not a sphere round a point; nothing else the gun hand's
+    // grip does there, so it can be big (the user's play test of 2026-11-22, item 7). The hand's place is from the eyes along the body's
+    // facing, in centimetres, right being the gun hand's side (a left gun hand's mirrored). The side's zone: sideFrom or more that way,
+    // and top or lower. The chest's: short of sideFrom, no further than chestAcross the other way, from top down to chestBottom, and
+    // chestBack or more ahead of the eyes.
+    struct Zones
+    {
+        float sideFrom = 12, top = -10, chestAcross = 35, chestBottom = -55, chestBack = -5, front = 20;
+    };
+    inline bool InZone(int a_zone, float a_right, float a_forward, float a_up, const Zones& a_z, float a_margin)
+    {
+        if (a_forward > a_z.front + a_margin) return false;   // both end there: a hand out in front aims, it doesn't holster
+        if (a_zone == 0) return a_right >= a_z.sideFrom - a_margin && a_up <= a_z.top + a_margin;
+        return a_right < a_z.sideFrom + a_margin && a_right >= -a_z.chestAcross - a_margin && a_up <= a_z.top + a_margin &&
+               a_up >= a_z.chestBottom - a_margin && a_forward >= a_z.chestBack - a_margin;
+    }
+    // Which zone the hand is in, 0 the side, 1 the chest, -1 neither: the one it was in (a_was) while it's within a_margin of it, so an
+    // edge doesn't flicker, else the first it's in.
+    inline int ZoneAt(float a_right, float a_forward, float a_up, const Zones& a_z, int a_was, float a_margin)
+    {
+        if (!std::isfinite(a_right) || !std::isfinite(a_forward) || !std::isfinite(a_up)) return -1;
+        if ((a_was == 0 || a_was == 1) && InZone(a_was, a_right, a_forward, a_up, a_z, a_margin)) return a_was;
+        for (int i = 0; i < 2; ++i)
+            if (InZone(i, a_right, a_forward, a_up, a_z, 0)) return i;
+        return -1;
+    }
+    // How far the barrel points below level, in degrees, from its world direction's up part (a unit vector's z).
+    inline float DownDegrees(float a_alongUp)
+    {
+        if (!std::isfinite(a_alongUp)) return NAN;
+        return std::asin(std::clamp(-a_alongUp, -1.0f, 1.0f)) * 57.29578f;
+    }
+    // Pointing down enough to holster: a_degrees below level or more, or a_margin less while it already was.
+    inline bool PointsDown(float a_downDegrees, float a_degrees, bool a_was, float a_margin)
+    {
+        return std::isfinite(a_downDegrees) && a_downDegrees >= a_degrees - (a_was ? a_margin : 0.0f);
     }
 
     // In a slot from within its radius; out again only beyond the radius and a_margin, so a hand on the edge doesn't flicker.
