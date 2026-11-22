@@ -1,6 +1,7 @@
 // QuestMarkersTests.cpp - a quest marker in the world: along the line to its target, no further than its limit, the same angle across at
 // any distance, upright and facing the head; the gaze's angle; the picture; the type list.
 #include "QuestMarkersLogic.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -62,6 +63,30 @@ int main()
     CHECK(Chevron(0.5f, 0.18f + 0.07f) > 0.99f);          // in the top stroke
     CHECK(Chevron(0.5f, 0.86f - 0.08f) > 0.99f);          // just above the point, between the sides' strokes
     CHECK(Chevron(0.5f, 0.42f) < 0.01f);                  // the hollow
+
+    {   // [QuestMarkers] bUserShapes: the user's drawings (MarkerShapes.h). The filled one: its stem, its body, the notch above the body.
+        const auto* fp = markers::kFilledMarkerPoints.data();
+        const auto* fc = markers::kFilledMarkerContours.data();
+        const int fn = static_cast<int>(markers::kFilledMarkerContours.size());
+        CHECK(Shape(fp, fc, fn, 0.5f, 0.80f, 0) > 0.99f);       // the stem
+        CHECK(Shape(fp, fc, fn, 0.40f, 0.40f, 0) > 0.99f);      // the body
+        CHECK(Shape(fp, fc, fn, 0.5f, 0.20f, 0) < 0.01f);       // the notch between its two points
+        CHECK(Shape(fp, fc, fn, 0.1f, 0.1f, 0) < 0.01f);        // outside
+        CHECK(Shape(fp, fc, fn, 0.40f, 0.86f, 0) < 0.01f);      // beside the stem's foot
+        // The stem's foot is the picture's point, as Chevron's: its bottom middle at (0.5, 0.86).
+        float bottom = 0, left = 1, right = 0;
+        for (const auto& p : markers::kFilledMarkerPoints) { bottom = std::max(bottom, p.v); if (p.v > 0.85f) { left = std::min(left, p.u); right = std::max(right, p.u); } }
+        CHECK(Near(bottom, 0.86f) && Near((left + right) * 0.5f, 0.5f));
+        // The hollow one, as drawn (even-odd, its 1-unit outline) and as NGVR draws it (the outer edge, a band 0.06 inside).
+        const auto* hp = markers::kHollowMarkerPoints.data();
+        const auto* hc = markers::kHollowMarkerContours.data();
+        CHECK(markers::kHollowMarkerContours.size() == 2);
+        CHECK(Shape(hp, hc, 2, 0.40f, 0.40f, 0) < 0.01f);       // the drawing's hollow
+        CHECK(Shape(hp, hc, 2, 0.3135f, 0.40f, 0) > 0.99f);     // its thin outline
+        CHECK(Shape(hp, hc, 1, 0.40f, 0.40f, 0, 0.06f) < 0.01f);   // NGVR's: still hollow 9 in from the edge
+        CHECK(Shape(hp, hc, 1, 0.35f, 0.40f, 0, 0.06f) > 0.99f);   // and 4 in, on the band
+        CHECK(Shape(hp, hc, 1, 0.5f, 0.80f, 0, 0.06f) > 0.99f);    // the stem, narrower than the band, solid
+    }
     CHECK(Chevron(0.5f, 0.10f) < 0.01f);                  // above the top
     CHECK(Chevron(0.5f, 0.95f) < 0.01f);                  // below the point
     CHECK(Chevron(0.05f, 0.5f) < 0.01f && Chevron(0.95f, 0.5f) < 0.01f);   // beside it

@@ -1249,6 +1249,9 @@ namespace ngvr
             s.questMarkerPlayerLabel = r.getBool("QuestMarkers", "bPlayerMarkerLabel", s.questMarkerPlayerLabel);
             s.questMarkerPlayerName = r.getString("QuestMarkers", "sPlayerMarkerName", s.questMarkerPlayerName);
             s.questMarkerPlayerDistance = r.getBool("QuestMarkers", "bPlayerMarkerDistance", s.questMarkerPlayerDistance);
+            s.questMarkerUserShapes = r.getBool("QuestMarkers", "bUserShapes", s.questMarkerUserShapes);
+            s.questMarkerPlayerPlace = r.getBool("QuestMarkers", "bPlayerMarkerPlace", s.questMarkerPlayerPlace);
+            s.questMarkerPlayerPlaceMetres = std::clamp(r.getFloat("QuestMarkers", "fPlayerMarkerPlaceMetres", s.questMarkerPlayerPlaceMetres), 0.0f, 5000.0f);
             s.questMarkerLabelDegrees = std::clamp(r.getFloat("QuestMarkers", "fLabelDegrees", s.questMarkerLabelDegrees), 0.2f, 5.0f);
             s.questMarkerEnemyDiamond = r.getBool("QuestMarkers", "bEnemyDiamond", s.questMarkerEnemyDiamond);
             {

@@ -955,6 +955,9 @@ namespace ngvr
         bool        questMarkerPlayerLabel = false;  // [QuestMarkers] bPlayerMarkerLabel: its name and distance under it (Menu.cpp)
         std::string questMarkerPlayerName = "Custom destination";   // [QuestMarkers] sPlayerMarkerName: the label's name
         bool        questMarkerPlayerDistance = true;   // [QuestMarkers] bPlayerMarkerDistance: the label's distance line
+        bool        questMarkerUserShapes = false;   // [QuestMarkers] bUserShapes: the markers drawn as markers/*.svg (MarkerShapes.h)
+        bool        questMarkerPlayerPlace = false;  // [QuestMarkers] bPlayerMarkerPlace: the label names the nearest map marker's place
+        float       questMarkerPlayerPlaceMetres = 300.0f;   // [QuestMarkers] fPlayerMarkerPlaceMetres: that near, or sPlayerMarkerName
         float       questMarkerLabelDegrees = 1.2f;  // [QuestMarkers] fLabelDegrees: the label's name line, as the eye sees it
         bool        flatOnPanel = true;    // flat frames and menus go on a panel, not stretched over each eye
         float       panelWidth = 2.4f;     // its width, in metres

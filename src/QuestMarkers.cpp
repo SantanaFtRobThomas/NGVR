@@ -43,7 +43,8 @@ namespace ngvr::questmarkers
         std::vector<int>    g_types;
         // The chevron, bEnemyDiamond's diamond, and the marker you set on the map's chevron with its own stroke
         // ([QuestMarkers] fPlayerMarkerStroke).
-        enum Kind { kChevron, kDiamond, kPlayerChevron, kKinds };
+        // [QuestMarkers] bUserShapes: the user's own drawings (MarkerShapes.h) for the quest markers and the one you set on the map.
+        enum Kind { kChevron, kDiamond, kPlayerChevron, kFilledShape, kHollowShape, kKinds };
         ID3D11Texture2D*    g_picture[kKinds]{};
         bool                g_pictureFailed[kKinds]{};
         // [QuestMarkers] bPlayerMarkerLabel: its text, from the game's thread.
@@ -105,7 +106,11 @@ namespace ngvr::questmarkers
                 for (std::uint32_t y = 0; y < size; ++y)
                     for (std::uint32_t x = 0; x < size; ++x) {
                         const float u = (static_cast<float>(x) + 0.5f) / static_cast<float>(size), v = (static_cast<float>(y) + 0.5f) / static_cast<float>(size);
-                        const float a = diamond ? Diamond(u, v, stroke, soft) : Chevron(u, v, stroke, soft);
+                        const float a = a_kind == kFilledShape ? Shape(markers::kFilledMarkerPoints.data(), markers::kFilledMarkerContours.data(), static_cast<int>(markers::kFilledMarkerContours.size()), u, v, soft)
+                                        // The hollow drawing's own outline, 1 unit in 36, is under a pixel at 2 degrees (mku1): its outer
+                                        // edge with a band fPlayerMarkerStroke wide inside it, as the chevron's.
+                                        : a_kind == kHollowShape ? Shape(markers::kHollowMarkerPoints.data(), markers::kHollowMarkerContours.data(), 1, u, v, soft, GetSettings().questMarkerPlayerStroke)
+                                        : diamond ? Diamond(u, v, stroke, soft) : Chevron(u, v, stroke, soft);
                         px[static_cast<std::size_t>(y) * size + x] = 0x00FFFFFFu | (static_cast<std::uint32_t>(std::lround(std::clamp(a, 0.0f, 1.0f) * 255.0f)) << 24);
                     }
                 if (size == 1) break;
@@ -154,6 +159,22 @@ namespace ngvr::questmarkers
     // resolves. Kept as the HUD's own type 3 would be, keyed by its handle, while its cell's worldspace is the player's; from an interior
     // the way out to it (the TeleportPath at +0xBC8) isn't followed yet. Its height is the map's, 0 (mkr2: 7784 under the player in
     // Sanctuary, so it floated 18 degrees down), so it's drawn level at the camera's height, a bearing as the compass has it.
+    // [QuestMarkers] bPlayerMarkerPlace: the place a marker at a_at in a_cell is in, as the map names it: the cell's location, or the
+    // first of its parents with a map marker of its own (a named place, such as Sanctuary Hills, not the Commonwealth), that marker
+    // within fPlayerMarkerPlaceMetres of a_at. Empty for none. FO4VR names it no better: its exe only registers sPlayerSetMarkerName
+    // ("Custom Destination", 0x1437573e8 in 1.2.72) and never reads it by its address, so the name is the map's own.
+    std::string PlaceName(const RE::TESObjectCELL* a_cell, const RE::NiPoint3& a_at, float a_metres)
+    {
+        auto* location = a_cell ? a_cell->GetLocation() : nullptr;
+        for (int i = 0; location && i < 8; ++i, location = location->parentLoc) {
+            const auto marker = location->worldLocMarker.get();
+            if (!marker || marker->data.location.GetDistance(a_at) > a_metres * math::kUnitsPerMetre) continue;
+            const auto name = RE::TESFullName::GetFullName(*location, false);
+            if (!name.empty()) return std::string(name);
+        }
+        return {};
+    }
+
     void Update()
     {
         const auto& s = GetSettings();
@@ -185,6 +206,12 @@ namespace ngvr::questmarkers
         float level = player->data.location.z;
         if (auto* const camera = RE::PlayerCamera::GetSingleton(); camera && camera->cameraRoot) level = camera->cameraRoot->world.translate.z;
         if (changed && s_said < 40) REX::INFO("quest markers: your map marker drawn level, at the camera's height {:.0f}", level);
+        static std::string s_place;
+        if (changed) {
+            s_place = s.questMarkerPlayerPlace ? PlaceName(faked ? here : at, p, s.questMarkerPlayerPlaceMetres) : std::string();
+            if (s.questMarkerPlayerPlace && s_said++ < 40)
+                REX::INFO("quest markers: your map marker's place '{}'{} ([QuestMarkers] bPlayerMarkerPlace)", s_place, s_place.empty() ? ": none near, so sPlayerMarkerName" : "");
+        }
         std::scoped_lock l(g_mutex);
         const std::uint64_t key = static_cast<std::uint64_t>(handle) << 8 | 3;
         auto it = std::ranges::find(g_markers, key, &Marker::key);
@@ -196,7 +223,7 @@ namespace ngvr::questmarkers
         // [QuestMarkers] bPlayerMarkerLabel: the name, and how far on the ground (the marker has no height), in steps.
         if (s.questMarkerPlayerLabel) {
             Label now;
-            now.name = s.questMarkerPlayerName;
+            now.name = s_place.empty() ? s.questMarkerPlayerName : s_place;
             if (s.questMarkerPlayerDistance) now.distance = DistanceText(FlatMetres(player->data.location.x, player->data.location.y, p.x, p.y, math::kUnitsPerMetre));
             if (!g_labelOn || now.name != g_label.name || now.distance != g_label.distance) {
                 now.serial = g_label.serial + 1;
@@ -276,7 +303,8 @@ namespace ngvr::questmarkers
             const bool enemy = EnemyType(marker.type);
             // The marker you set on the map (Update's, keyed by its handle) has its own stroke: hollow, as the game's own custom marker.
             const bool own = marker.type == 3 && (marker.key & 0xFF) == 3 && (marker.key >> 8) != 0;
-            auto* picture = Picture(a_ctx, enemy && s.questMarkerEnemyDiamond ? kDiamond : own ? kPlayerChevron : kChevron);
+            const bool shapes = s.questMarkerUserShapes;   // [QuestMarkers] bUserShapes
+            auto* picture = Picture(a_ctx, enemy && s.questMarkerEnemyDiamond ? kDiamond : own ? (shapes ? kHollowShape : kPlayerChevron) : shapes ? kFilledShape : kChevron);
             if (!picture) continue;
             const float* tint = enemy && s.questMarkerEnemyColourSet ? enemyTint : hudTint;
             if (blit::DrawQuad(a_ctx, picture, a_eye, clip, true, false, nullptr, s.questMarkerAlpha, false, tint)) ++drawn;

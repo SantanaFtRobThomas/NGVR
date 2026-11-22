@@ -5,6 +5,7 @@
 //
 // The game works out where each marker goes, a door on the way included, in its HUD markers' update. NGVR reads those points and draws
 // these instead of the HUD's flat floating markers.
+#include "MarkerShapes.h"
 #include "MathLogic.h"
 #include "UiLogic.h"
 #include <algorithm>
@@ -83,6 +84,35 @@ namespace ngvr::questmarkers
         const float outer = std::clamp(inside / a_soft + 0.5f, 0.0f, 1.0f);
         const float inner = std::clamp((a_stroke - inside) / a_soft + 0.5f, 0.0f, 1.0f);
         return std::min(outer, inner);
+    }
+
+    // [QuestMarkers] bUserShapes: a picture from the user's own drawing (MarkerShapes.h, from markers/*.svg), as Chevron: alpha at a_u
+    // and a_v, its edges soft over a_soft. a_points holds each contour's points in turn, a_counts how many each has; filled even-odd, so
+    // a contour inside another is a hole. The distance to the nearest edge, signed by inside or out, makes the soft edge. a_stroke > 0:
+    // only a band that wide inside the edges, a hollow shape's outline (pass the outer contour alone).
+    inline float Shape(const markers::Point* a_points, const int* a_counts, int a_contours, float a_u, float a_v, float a_soft = 0.02f, float a_stroke = 0)
+    {
+        bool inside = false;
+        float nearest = 1e9f;
+        int first = 0;
+        for (int c = 0; c < a_contours; ++c) {
+            const int n = a_counts[c];
+            for (int i = 0, j = n - 1; i < n; j = i++) {
+                const auto& a = a_points[first + i];
+                const auto& b = a_points[first + j];
+                if ((a.v > a_v) != (b.v > a_v) && a_u < (b.u - a.u) * (a_v - a.v) / (b.v - a.v) + a.u) inside = !inside;
+                const float eu = b.u - a.u, ev = b.v - a.v, len2 = eu * eu + ev * ev;
+                const float t = len2 > 0 ? std::clamp(((a_u - a.u) * eu + (a_v - a.v) * ev) / len2, 0.0f, 1.0f) : 0.0f;
+                const float du = a_u - (a.u + eu * t), dv = a_v - (a.v + ev * t);
+                nearest = std::min(nearest, du * du + dv * dv);
+            }
+            first += n;
+        }
+        const float signedDistance = (inside ? 1.0f : -1.0f) * std::sqrt(nearest);
+        if (a_soft <= 0) return inside && (a_stroke <= 0 || signedDistance <= a_stroke) ? 1.0f : 0.0f;
+        const float outer = std::clamp(signedDistance / a_soft + 0.5f, 0.0f, 1.0f);
+        if (a_stroke <= 0) return outer;
+        return std::min(outer, std::clamp((a_stroke - signedDistance) / a_soft + 0.5f, 0.0f, 1.0f));
     }
 
     // The game's enemy marker types: 4 enemy, 6 targeted enemy, 10 recon-marked. FO4VR shows its enemy model for these three, its quest
