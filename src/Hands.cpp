@@ -1078,7 +1078,7 @@ namespace ngvr::hands
         }
 
         // [Activate] bBothPromptsOwnRay: what the other hand's line meets, by a ray of NGVR's own (Rays.h) along the same eased line, as
-        // far as the game's reach for activating, going as the item picker (COL_LAYER 40). The game's pick cast along it too, before
+        // far as the game's reach for activating, going as iBothPromptsRayLayer (0, as the game's pick leaves its filter's layer). The game's pick cast along it too, before
         // sHand's, changed the view caster's find twice a frame whenever the two lines met different things, and an activate the console
         // asked for meanwhile was lost: no container opened (fwb2, fwc1, fwc2; with both lines on one locker it did, fwc4; with
         // bBothPrompts=0, fwc0). The game's small-item search round its line (iMaxViewCasterPicksFuzzy) isn't done for this hand.
@@ -1094,10 +1094,51 @@ namespace ngvr::hands
             }
             const float reach = s_reach > 0 ? s_reach : 150.0f;
             const m::Vec3 start{ origin.x, origin.y, origin.z };
-            const auto ray = rays::Cast(start, m::Add(start, m::Scale(along, reach)), 40);
-            auto* const ref = ray.hit && ray.object ? RE::TESObjectREFR::FindReferenceFor3D(ray.object) : nullptr;
-            if (!ref || ref->IsPlayerRef() || ref->IsDisabled() || ref->IsDeleted()) return 0u;
-            return ref->GetHandle().get_handle();
+            const auto begun = std::chrono::steady_clock::now();
+            int casts = 0;
+            const auto refAlong = [&](const m::Vec3& a_dir) -> RE::TESObjectREFR* {
+                ++casts;
+                const auto ray = rays::Cast(start, m::Add(start, m::Scale(a_dir, reach)), static_cast<std::uint32_t>(std::clamp(GetSettings().pickBothRayLayer, 0, 127)));
+                auto* const ref = ray.hit && ray.object ? RE::TESObjectREFR::FindReferenceFor3D(ray.object) : nullptr;
+                return ref && !ref->IsPlayerRef() && !ref->IsDisabled() && !ref->IsDeleted() ? ref : nullptr;
+            };
+            auto* ref = refAlong(along);
+            // [Activate] sBothPromptsRings: the game's own pick searches round its line for small things (a tin can; obh3, the centre
+            // ray alone missed it); here rings of 8 rays at these angles, nearest first, till one meets something.
+            const auto& s = GetSettings();
+            if (!ref && !s.pickBothRings.empty()) {
+                m::Vec3 across = m::Cross(along, m::Vec3{ 0, 0, 1 });
+                if (m::Length(across) < 1e-3f) across = { 1, 0, 0 };
+                across = m::Normalized(across);
+                const m::Vec3 up = m::Normalized(m::Cross(across, along));
+                for (const float degrees : s.pickBothRings) {
+                    const float a = degrees * 3.14159265f / 180.0f;
+                    for (int k = 0; k < 8 && !ref; ++k) {
+                        const float t = k * 3.14159265f / 4.0f;
+                        const m::Vec3 off = m::Add(m::Scale(across, std::cos(t)), m::Scale(up, std::sin(t)));
+                        ref = refAlong(m::Normalized(m::Add(m::Scale(along, std::cos(a)), m::Scale(off, std::sin(a)))));
+                    }
+                    if (ref) break;
+                }
+            }
+            // What it costs, every ten seconds with [Debug] bLogActivate.
+            static double s_ms = 0, s_worst = 0;
+            static int s_calls = 0, s_rays = 0;
+            static auto s_since = std::chrono::steady_clock::now();
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begun).count();
+            s_ms += ms;
+            s_worst = std::max(s_worst, ms);
+            ++s_calls;
+            s_rays += casts;
+            if (const auto now = std::chrono::steady_clock::now(); now - s_since >= std::chrono::seconds(10)) {
+                if (s.logActivate && s_calls)
+                    REX::INFO("hands: the other hand's own ray: {} looks in 10 s, {} rays, {:.3f} ms each on average, the longest {:.3f} ms ([Activate] bBothPromptsOwnRay)",
+                        s_calls, s_rays, s_ms / s_calls, s_worst);
+                s_since = now;
+                s_ms = s_worst = 0;
+                s_calls = s_rays = 0;
+            }
+            return ref ? ref->GetHandle().get_handle() : 0u;
         }
 
         // The line a hand's pick goes along, in the game's world: the hand's, eased with [Activate] fSmoothSeconds.

@@ -1200,6 +1200,8 @@ namespace ngvr
         bool        pickEitherHand = false;   // [Activate] bEitherHand: either hand's line picks, the one meeting something to activate; its lower button activates it
         bool        pickBothPrompts = false;  // [Activate] bBothPrompts: with bEitherHand, the other hand's line's own find gets a prompt of NGVR's on that hand
         bool        pickBothOwnRay = true;    // [Activate] bBothPromptsOwnRay: that hand's find by NGVR's own ray, not the game's pick, which lost a console's activate
+        int         pickBothRayLayer = 0;     // [Activate] iBothPromptsRayLayer: the collision layer that ray goes as
+        std::vector<float> pickBothRings{ 3.0f, 6.0f, 10.0f };   // [Activate] sBothPromptsRings: with it, rings of rays round the line at these degrees when the centre misses
         float       pickBothMount[6]{ 0.0f, 0.104f, 0.003f, -70.0f, 0.0f, 0.0f };   // [Activate] sBothMount: as for the right hand, mirrored on the left
         float       pickBothWidth = 0.38f;    // [Activate] fBothWidth: metres across, at the picture's full width
         bool        pickCardBenches = true;   // [Activate] bCardBenches: a workbench's prompt as that card, on the hand, in place of the loot list at the bench

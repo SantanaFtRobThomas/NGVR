@@ -1526,6 +1526,21 @@ namespace ngvr
             s.pickEitherHand = r.getBool("Activate", "bEitherHand", s.pickEitherHand);
             s.pickBothPrompts = r.getBool("Activate", "bBothPrompts", s.pickBothPrompts);
             s.pickBothOwnRay = r.getBool("Activate", "bBothPromptsOwnRay", s.pickBothOwnRay);
+            s.pickBothRayLayer = r.getInt("Activate", "iBothPromptsRayLayer", s.pickBothRayLayer);
+            {
+                const std::string rings = r.getString("Activate", "sBothPromptsRings", "3,6,10");
+                std::vector<float> out;
+                std::string_view rest = rings;
+                while (!rest.empty()) {
+                    const auto end = rest.find(',');
+                    const std::string item(rest.substr(0, end));
+                    rest.remove_prefix(end == std::string_view::npos ? rest.size() : end + 1);
+                    char* stop = nullptr;
+                    const float v = std::strtof(item.c_str(), &stop);
+                    if (stop != item.c_str() && v > 0 && v < 30) out.push_back(v);
+                }
+                s.pickBothRings = std::move(out);
+            }
             {
                 const std::string mount = r.getString("Activate", "sBothMount", "0,0.104,0.003,-70,0,0");
                 std::string_view rest = mount;
