@@ -1569,6 +1569,7 @@ namespace ngvr
             s.pickBothSameCard = r.getBool("Activate", "bBothPromptsSameCard", s.pickBothSameCard);
             s.pickSmoothSeconds = std::clamp(r.getFloat("Activate", "fSmoothSeconds", s.pickSmoothSeconds), 0.0f, 1.0f);
             s.pickSmoothSnap = std::max(r.getFloat("Activate", "fSmoothSnapUnits", s.pickSmoothSnap), 0.0f);
+            s.pickFromHeadsetRoot = r.getBool("Activate", "bPickFromHeadsetRoot", s.pickFromHeadsetRoot);
             s.pipboyHandSwaps = r.getBool("Pipboy", "bHandSwaps", s.pipboyHandSwaps);
             s.laserHandSwaps = r.getBool("Laser", "bHandSwaps", s.laserHandSwaps);
             s.reloadEjectSwaps = r.getBool("Reload", "bEjectSwaps", s.reloadEjectSwaps);

@@ -1072,7 +1072,13 @@ namespace ngvr::hands
                 aim.t = m::Add(aim.t, g_gunPush);
             }
             a_along = m::Column(aim.r, 1);
-            a_origin = { root->world.translate.x + aim.t.x, root->world.translate.y + aim.t.y, root->world.translate.z + aim.t.z };
+            // [Activate] bPickFromHeadsetRoot: from the root as the headset placed it, not as it is now: the game's pick threads met the
+            // game's own root half the time, 3.79 units off (fwp0), and a still hand's pick flipped between two lockers at their gap.
+            RE::NiPoint3 base = root->world.translate;
+            if (float rootOff[3]; s.pickFromHeadsetRoot && HeadsetRootOffPlayer(rootOff))
+                if (auto* const player = RE::PlayerCharacter::GetSingleton())
+                    base = { player->data.location.x + rootOff[0], player->data.location.y + rootOff[1], player->data.location.z + rootOff[2] };
+            a_origin = { base.x + aim.t.x, base.y + aim.t.y, base.z + aim.t.z };
             return true;
         }
 

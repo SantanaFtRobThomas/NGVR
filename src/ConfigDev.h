@@ -262,6 +262,7 @@ namespace ngvr::config
         "Body.bFirstPersonForearmKeepsLength",
         "Body.bLogFace",
         "Activate.fSmoothSnapUnits",
+        "Activate.bPickFromHeadsetRoot",
         "WeaponTest.bEnabled",
         "WeaponTest.sKeyScope",
         "WeaponTest.sKeyMagazine",
