@@ -542,8 +542,9 @@ namespace ngvr::melee
                 const float before = health ? target->GetActorValue(*health) : 0;
                 g_scale = DamageScale(speed, slowest, fastest, s.meleeDamageAtSlowest, s.meleeDamageAtFastest);
                 // [Melee] bTriggerPowerAttack: the striking hand's trigger held, with a melee weapon (the weapon's hand) or bare fists (each
-                // its own) out, not a gun's bash (its trigger fires it), and not while the trigger swings the game's own (bTriggerSwings).
-                if (s.meleeTriggerPowerAttack && !s.meleeTrigger && (fists || hands::SwungOut())) {
+                // its own) out, not a gun's bash (its trigger fires it), and not while the trigger swings the game's own (bTriggerSwings),
+                // nor with a weapon on sTriggerWeapons, whose trigger is the game's (the Ripper's rev): every touch while revving would be one.
+                if (s.meleeTriggerPowerAttack && !s.meleeTrigger && !(!fists && g_triggerWeapon) && (fists || hands::SwungOut())) {
                     const int hand = fists ? i : s.gunHand;
                     g_power = GetLatestFrame().hand[hand].trigger >= s.meleePowerAttackTrigger;
                 }
