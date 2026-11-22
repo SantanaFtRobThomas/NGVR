@@ -41,7 +41,7 @@ float3 Graded(float3 c)
     return c;
 }
 
-struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
+struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; float units : TEXCOORD1; };   // units: a quad's distance along the eye's view
 
 VSOut VSMain(uint id : SV_VertexID)
 {
@@ -49,6 +49,7 @@ VSOut VSMain(uint id : SV_VertexID)
     float2 uv = float2((id << 1) & 2, id & 2);          // 0,0  2,0  0,2
     o.pos = float4(uv * float2(2, -2) + float2(-1, 1), 0, 1);
     o.uv = uvRect.xy + uv * uvRect.zw;
+    o.units = 0;
     return o;
 }
 
@@ -57,6 +58,7 @@ VSOut VSQuad(uint id : SV_VertexID)
     VSOut o;
     o.pos = corners[id];
     o.uv = uvRect.xy + float2(id & 1, id >> 1) * uvRect.zw;
+    o.units = corners[id].w;   // the clip w a quad's corners come with is the distance along the eye's view
     return o;
 }
 
@@ -192,8 +194,11 @@ float4 PSFrameLine(VSOut i) : SV_Target
 float4 PSScope(VSOut i) : SV_Target
 {
     // frameColour.w 1: the quad is a recon screen (sScreenShapes), and the picture fills it as a display, whatever the eye: glow.zw the
-    // shares of its half extents shown (ScopeLogic.h's SampleScreen), the crosshair at its middle in the shorter half's share.
+    // shares of its half extents shown (ScopeLogic.h's SampleScreen), the crosshair at its middle in the shorter half's share. Hidden
+    // where the eye's depth has something more than glowQ.x units nearer ([Scope] bScreenDepth, glowDepth as PSGlow's, in units): the
+    // scope's own rim over the screen's edge, a hand.
     [branch] if (frameColour.w > 0.5) {
+        if (glowDepth.x > 0.5 && i.units - glowQ.x > SceneMetres(i.pos.xy)) discard;
         float3 sc = tex.Sample(smp, 0.5 + (i.uv - 0.5) * glow.zw).rgb;
         float2 e = glow.zw * glow.xy;
         float2 sf = (i.uv * 2 - 1) * float2(1, -1) * e / max(min(e.x, e.y), 1e-6);
@@ -574,6 +579,11 @@ float4 PSMain(VSOut i) : SV_Target
                 params[36] = o->relief; params[37] = o->pupil; params[38] = o->edge;
                 params[40] = o->tanX; params[41] = o->tanY;
                 params[39] = o->screen ? 1.0f : 0.0f; params[42] = o->cropX; params[43] = o->cropY;
+                if (o->screen && o->depth) {   // PSScope's depth test, in units: unitsPerMetre 1
+                    params[44] = o->depthMargin;
+                    const float depth[8]{ 1.0f, o->p22, o->p32, 1.0f, 1.0f / static_cast<float>(dd.Width), 1.0f / static_cast<float>(dd.Height), o->firstTop, o->firstNear };
+                    std::memcpy(params + 52, depth, sizeof depth);
+                }
             }
             if (const auto* f = a_job.frame) {
                 const float look[12]{ f->aspect, f->margin, f->bulge, f->corner, f->border, f->backdrop, 0, 0, f->colour[0], f->colour[1], f->colour[2], f->colour[3] };
@@ -615,7 +625,7 @@ float4 PSMain(VSOut i) : SV_Target
         a_ctx->DSSetShader(nullptr, nullptr, 0);
         a_ctx->PSSetShader(a_job.glow ? g_psGlow : !a_src ? (a_job.frame ? g_psFrameLine : g_psSolid) : a_job.scope ? g_psScope : a_job.frame ? g_psFramed : a_job.sharpen > 0.0f ? g_psSharpen : g_ps, nullptr, 0);
         a_ctx->PSSetShaderResources(0, 1, &srv);
-        ID3D11ShaderResourceView* depthSrv = a_job.glow ? a_job.glow->depth : nullptr;
+        ID3D11ShaderResourceView* depthSrv = a_job.glow ? a_job.glow->depth : a_job.scope && a_job.scope->screen ? a_job.scope->depth : nullptr;
         if (depthSrv) a_ctx->PSSetShaderResources(1, 1, &depthSrv);
         if (refSrv) a_ctx->PSSetShaderResources(2, 1, &refSrv);
         a_ctx->PSSetSamplers(0, 1, &g_sampler);

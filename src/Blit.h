@@ -89,6 +89,10 @@ namespace ngvr::blit
         float relief = 6, pupil = 1, edge = 0.75f;   // the exit pupil: how far behind the eyepiece, its radius, its edge's width
         bool  screen = false;                  // [Scope] sScreenShapes: the quad is a recon screen, the picture filling it as a display
         float cropX = 1, cropY = 1;            // and how much of the picture's half width and height it shows (ScopeLogic.h's ScreenCrop)
+        // [Scope] bScreenDepth: a screen hidden where the eye's depth has something more than depthMargin units nearer, as GlowLook's
+        // depth. Null: drawn over all.
+        ID3D11ShaderResourceView* depth = nullptr;
+        float p22 = 1.0f, p32 = -3.0f, firstTop = 0.01f, firstNear = 1.0f, depthMargin = 0.05f;
     };
     bool DrawScope(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, const float a_corners[4][4], const ScopeLook& a_look);
     bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, bool a_srgbEncode, const float* a_rect = nullptr, bool a_clear = false, bool a_blend = false, const float* a_srcRect = nullptr);
