@@ -429,6 +429,22 @@ namespace ngvr
                     DumpBookMenu();
                     continue;
                 }
+                // "ngvr.book FormID": a book's flags (0x10 teaches a perk, 0x8 read, by Skyrim's layout), the perk it teaches and the
+                // player's rank in it, for whether a take gave the perk (the user's 2101 F10: "doesn't show the perk text").
+                if (constexpr std::string_view bk = "ngvr.book "; cmd.starts_with(bk)) {
+                    const std::string hex(config::trim(cmd.substr(bk.size())));
+                    std::uint32_t id = 0;
+                    std::from_chars(hex.data(), hex.data() + hex.size(), id, 16);
+                    auto* const book = RE::TESForm::GetFormByID<RE::TESObjectBOOK>(id);
+                    auto* const me = RE::PlayerCharacter::GetSingleton();
+                    if (!book || !me) { REX::INFO("debug: book {:08X}: not a book", id); continue; }
+                    const auto flags = static_cast<std::uint8_t>(book->data.flags);
+                    auto* const perk = (flags & 0x10) ? book->data.teaches.perk : nullptr;
+                    REX::INFO("debug: book {:08X}: the player has {}; flags {:#04x}; teaches {}{}", id, me->GetInventoryObjectCount(book), flags,
+                        perk ? std::format("perk {:08X} '{}'", perk->GetFormID(), perk->GetFormEditorID()) : std::string("no perk"),
+                        perk ? std::format(", the player's rank in it {}", me->GetPerkRank(perk)) : std::string());
+                    continue;
+                }
                 REX::INFO("debug: console '{}'", cmd);
                 RE::Console::ExecuteCommand(std::string(cmd).c_str());
             }

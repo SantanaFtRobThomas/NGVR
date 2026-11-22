@@ -6228,6 +6228,35 @@ level frame that follows the head's yaw with FO4VR's lag. A line the HUD hasn't 
 
 Not covered: General Subtitles (lines not said to you) with bOwn, the player's own line's look, and a menu opening over a line.
 
+### Answers to the play test of 22 November (c) (2026-11-22, list 22c)
+
+The user's answers saved in `shots/work/playtest-open-2026-11-22.md` at 21:11 (lines 101 to 187), from the play of 2026-11-22 20:53
+(`logs/play/NGVR-20261122-205338.log`, F10s 20:56 to 21:10). Items 3, 5, 6, 7 and 12 were OK. Item 1, the weapon test, is the user's
+for later.
+
+| Item | What was done | Commit | Proof | Measured or inferred |
+|---|---|---|---|---|
+| 2: the right grip in the Looks menu did nothing | the 10mm was drawn, and play's rule that keeps a gun's grip bash from the game (`[Melee] bGunGripBash=0`) cut the grip's Start. A menu's own grip now skips play's rules for DONE too | 05f73ce | ldn0 the menu stayed; ldn1 DONE's box | measured |
+| 4: the robot bench's right grip | the grip's RT was written over by the triggers' analogue pass (sRightTrigger is the pad's RT). In `sGripTriggerMenus` the triggers' bytes are the grips' alone | 05f73ce | rrh0 the game's RTrigger 0 times, rrh1 28 | measured |
+| New: the side's put-away ignored | the game ignores DrawWeaponMagicHands(false) for about a second after a draw (the user's log, 20:56:32.8). `[Holsters] fSideRetrySeconds` (2): asked again every 0.15 s while the weapon stays drawn | 922def6 | hpc1 the put-away did nothing; hpc3 "asked 1 more times: weapon state 5, on its way" | measured |
+| 8: TOOLBOX on the filing cabinet | the game's list was away 21 to 125 ms between containers in the user's log, under `fTargetSettleSeconds`, so the piece kept its place for the next list. `[HandHud] bTargetMovesWithRef` (1) leaves the place on a new pick reference more than 5 cm off; `fTargetNewListSeconds` (0.25) | d6e6df3 | tmw6 4 leaves, each at the change; tmg4 3 set-downs at the gap. The harness's gap is 0.29 s (tmw5), past the settle, so the user's case isn't made | measured in the harness, the user's case inferred |
+| 9: the left card depends on the right hand | with `bBothPromptsSameCard` the other hand's card is the game's card and the menu drew only its own. `offprompt::Shows` | 3e76af6 | bcs1 no card at 14 and 18 s; bcs2 the card in all four | measured |
+| 9: the old prompt flickers on the bench | the HUD's loot list hung at the bench for the frames before its card was read. `[Activate] fCardWaitSeconds` (0.1) holds the rollover pieces back | 3e76af6 | bcs2 never hung; bcs3 (0) hung once | measured |
+| 10: no subtitles from a holotape | the game's General Subtitles, off in the user's prefs. The user INI now has `[Subtitles] iGeneral=1` | b4b827c (doc) | hst1 (1) the tape's lines, hst0 (-1) none | measured |
+| 10: the tape flies through the air | `[Pipboy] bHideFlyingTape` (1): 'TapREF' under 'TapeDeck01' hidden while more than `fTapeShowCm` (3) from the deck | b4b827c | hfh0 the tape in the air at 13.5 to 14.5 s; hfh1 hidden at 32.3 units, shown at 2.1 | measured |
+| 2101: the comic's TAKE by the laser | Book.swf's onTakeButton is empty: TAKE is the pad's A only. `[Laser] sHintClickMenus` (BookMenu): a click let go on a button hint presses the pad button its ControllerButton names | 0fa6f6d | zbk0 "the click let go on ButtonBarMenu's hint '$TAKE' (A)", the menu gone 0.25 s later; bkt0 (empty) stayed open | measured |
+| 2101: the comic as a flat picture | BookMenu's freeze-frame flags stop the world being drawn and its model (+0x118) is drawn into its own picture. `[Book] bWorld` (0, 1 in the user INI): the flags off, a copy of the model in the world at FO4VR's place (41.8 ahead, 7 down, 1.4 times), the menu's own hidden, the panel without its backdrop | 39f57c0 | zbk2 the comic upright in the world, 74 px of disparity against the HP bar's 63; zbk0 (0) the eyes black | measured |
+| 2101: no perk text after the take | not found. The take gives the perk (zbk3, `ngvr.book`: the player's count 0 to 1, the book's flags 0x10 to 0x18, the perk's rank 0 to 1), but zbk2's HUD dump from the take to 5 s after showed no message and no Vault Boy. `player.additem` of the same comic shows a Messages "+" line (zbk4). Asked again | | zbk2, zbk3, zbk4 | measured for the harness |
+| 11: the Ripper in the base game | answered in the report: a held attack. The user's log at 21:07:32.7 to 33.9: the trigger held 1.21 s, the game's melee attack state 1, 4, then 5 for the whole hold, 0 at 0.43 s after the let-go | | the user's log | measured |
+| 13: a holotape picked up to the Pip-Boy | not built; a checklist question (the game's holotapes aren't physics items, so the hand's grab never takes one) | | | |
+| 2056: the holstered 10mm in pieces | not reproduced. hpd1 to hpd6 (Pip-Boy first, seated at 21 s, standing with the user's turn, seated from the start with the user's RA) all gave whole copies, every shape at its place, the worst 0.0 units. The copy's line now lists each shape's place from the copy's root, and 90 frames after it's on the body each shape's world is checked against its transforms | 7e2b268 | hpd1 to hpd6 | measured for the harness |
+| 2110: water ripples differ per eye | not reproduced. The riverbed's bending matches between the eyes (the F10's right to left ratio 0.75 to 0.98; zws 0.96 to 1.01), and a wake in one eye only can't be made in the harness: walking (list 22) and shots into the water (zws) made none. Parked: a checklist question asks for the same water with `[Stereo] bBorrowRightEye=0` | | zws1, zws0 | measured for the riverbed, the wake inferred |
+
+Notes for the next session:
+- The comic in the harness: `placeatme 8E749` at 5.5 s, `ngvr.prid` at 6.5, `activate` at 7 (batch-1060). `ngvr.bookmenu` logs the
+  book menu's NiAVObject fields by RTTI; its Debug.cpp helpers (Readable, TypeName) read a vtable's type name safely.
+- Debug.cpp can't include windows.h (its `near` and `far` macros break UiLogic.h): use REX::W32's VirtualQuery and PE structs.
+
 ### Answers to the play test of 22 November (2026-11-22, list 22)
 
 The user's answers saved in `shots/work/playtest-open-2026-11-22.md` at 17:28, from the play of 2026-11-22 17:08
