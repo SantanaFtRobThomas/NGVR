@@ -77,6 +77,7 @@ namespace ngvr::config
         "Debug.bDumpLights",
         "Debug.sLogNodes",
         "Debug.bLogActivate",
+        "Debug.bLogPickFlips",
         "Debug.bLogImagespace",
         "Debug.bDumpBody",
         "Debug.bLogGrip",

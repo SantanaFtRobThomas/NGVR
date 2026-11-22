@@ -1091,6 +1091,25 @@ namespace ngvr::hands
                 if (s_logged++ % 600 == 0) REX::INFO("hands: the pick goes from ({:.1f} {:.1f} {:.1f}) along ({:.2f} {:.2f} {:.2f}); the game's from ({:.1f} {:.1f} {:.1f}) along ({:.2f} {:.2f} {:.2f})", origin.x, origin.y, origin.z, along.x, along.y, along.z, a_origin->x, a_origin->y, a_origin->z, a_direction->x, a_direction->y, a_direction->z);
             }
             (*g_pickHook)(a_caster, a_what, &origin, &direction, a_layer);
+            // [Debug] bLogPickFlips: a change in what this hand's line meets, with the line now and at the last cast, and who cast it.
+            if (s.logPickFlips && a_side >= 0 && a_side <= 1) {
+                struct Cast { std::uint32_t met = 0; RE::NiPoint3 origin; m::Vec3 along; void* what = nullptr; std::int32_t layer = 0; std::uint32_t thread = 0; };
+                static Cast s_last[2];
+                static std::mutex s_mutex;
+                static int s_said = 0;
+                const Cast now{ PickHandle(a_caster), origin, along, a_what, a_layer, REX::W32::GetCurrentThreadId() };
+                std::scoped_lock l(s_mutex);
+                Cast& was = s_last[a_side];
+                if (now.met != was.met && s_said < 400) {
+                    ++s_said;
+                    const float moved = std::sqrt((origin.x - was.origin.x) * (origin.x - was.origin.x) + (origin.y - was.origin.y) * (origin.y - was.origin.y) +
+                                                  (origin.z - was.origin.z) * (origin.z - was.origin.z));
+                    const float turned = std::acos(std::clamp(m::Dot(along, was.along), -1.0f, 1.0f)) * 57.29578f;
+                    REX::INFO("hands: pick flip, {} hand: {:08X} to {:08X}; the line's start moved {:.4f} units, turned {:.4f} deg; thread {} (was {}), query {} (was {}), group {} (was {}) ([Debug] bLogPickFlips)",
+                        a_side == 1 ? "right" : "left", was.met, now.met, moved, turned, now.thread, was.thread, now.what, was.what, now.layer, was.layer);
+                }
+                was = now;
+            }
             return true;
         }
 

@@ -1277,6 +1277,7 @@ namespace ngvr
         std::string logNodes;                     // first-person nodes whose local transforms are logged each frame one moves
         bool        logImagespace = false;   // [Debug] bLogImagespace: the image-space state at each eye's pass, every 600 world renders and as it changes
         bool        logActivate = false;   // the prompt's text and what you carry into the log as they change
+        bool        logPickFlips = false;  // [Debug] bLogPickFlips: each change in what the game's pick meets on a hand's line, with the line
         bool        dumpBody = false;      // the player's third- and first-person models into the log at the flipbook's frames
         bool        logGrip = false;       // the game's own hold for the left hand, as [Hands] bTwoHandAnimationGrip reads it, every 120 frames
         bool        logHandDamping = false; // [Hands] bHandDamping: the right controller as read and steadied, and the hand drawn, after it jumps
