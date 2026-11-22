@@ -194,6 +194,7 @@ namespace ngvr::prompts
             Clock::time_point           nextWalk{};
             Clock::time_point           opened{};   // its first walk: [Prompts] fNewMenuSeconds counts from it
             std::map<std::string, int>  watched;    // [Prompts] sWatchBars: each watched bar's children as last seen, -1 for none
+            std::set<std::string>       boxed;      // [Prompts] bHoverBox: the hints with a box drawn round them, by the same names
         };
 
         // A menu this small is walked every frame, so a bar that fills in after its menu opens is caught at once; a bigger one as it
@@ -745,6 +746,40 @@ namespace ngvr::prompts
             }
         }
 
+        // [Prompts] bHoverBox: a hint the pointer is over (the game's own bMouseOver, which the laser's pointer sets as a mouse's would)
+        // has a box drawn round it in its text's colour, fHoverBoxWidth pixels of the menu's stage wide, on the hint's own graphics (the
+        // game draws its hit area on a child, _hitArea). The game shows the hover only by its glyph font, the inverted one when not over,
+        // and NGVR's glyphs and words replace that (the user's play test of 2026-11-22, item 5: "there's no indication I've moused over
+        // "done". Perhaps an invert or rectangle around? Do this in general for menus."). Drawn as the hover starts, cleared as it ends.
+        void HoverBox(GV& a_hint, MenuHints& a_menu, const std::string& a_key, const Settings& a_s, const std::string& a_menuName)
+        {
+            GV over;
+            const bool on = a_s.promptsHoverBox && a_hint.GetMember("bMouseOver", &over) && over.IsBoolean() && over.GetBoolean();
+            if (on == a_menu.boxed.contains(a_key)) return;
+            GV g;
+            if (!a_hint.GetMember("graphics", &g) || !g.IsObject()) return;
+            g.Invoke("clear", nullptr, nullptr, 0);
+            if (!on) {
+                a_menu.boxed.erase(a_key);
+                if (a_s.logPrompts) REX::INFO("prompts: {}.{} no longer under the pointer: its box gone ([Prompts] bHoverBox)", a_menuName, a_key);
+                return;
+            }
+            double b[4]{};
+            if (!Bounds(a_hint, a_hint, b) || b[2] <= 0 || b[3] <= 0) return;
+            double colour = 0xFFFFFF;
+            GV tf, c;
+            if (a_hint.GetMember("textField_tf", &tf) && tf.IsDisplayObject() && tf.GetMember("textColor", &c) && c.IsNumber()) colour = c.GetNumber();
+            const double w = a_s.promptsHoverBoxWidth, pad = w + 1.0;
+            const GV style[3]{ GV(w), GV(colour), GV(1.0) };
+            const GV rect[4]{ GV(b[0] - pad), GV(b[1] - pad), GV(b[2] + 2 * pad), GV(b[3] + 2 * pad) };
+            const bool drawn = g.Invoke("lineStyle", nullptr, style, 3) && g.Invoke("drawRect", nullptr, rect, 4);
+            a_menu.boxed.insert(a_key);
+            ++g_writes;
+            if (a_s.logPrompts || !drawn)
+                REX::INFO("prompts: {}.{} under the pointer: a box {} round ({:.0f} {:.0f} {:.0f} {:.0f}) in {:#08x} ([Prompts] bHoverBox)", a_menuName, a_key,
+                    drawn ? "drawn" : "NOT drawn", b[0], b[1], b[2], b[3], static_cast<std::uint32_t>(colour));
+        }
+
         void FixMenu(GV& a_root, MenuHints& a_menu, const Settings& a_s, const std::string& a_menuName)
         {
             for (const auto& chain : a_menu.places) {
@@ -762,6 +797,7 @@ namespace ngvr::prompts
                     if (!ChildAt(place, i, hint) || !IsHint(hint)) continue;
                     const std::string name = where + NameOf(hint);
                     if (HideHint(hint, a_menuName, a_menuName + '.' + name, a_s)) continue;
+                    HoverBox(hint, a_menu, name, a_s, a_menuName);
                     if (IsBetterButton(hint))
                         for (const char* h : kBetterKeys) FixIcon(hint, h, name + '.' + h, a_menu, a_s, pipboy, a_menuName);
                     else
