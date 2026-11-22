@@ -26,19 +26,25 @@ namespace ngvr::scope
         namespace m = math;
         using hands::Xform;
 
-        // Does a_name have one of the comma-separated parts of a_list in it, whatever the case?
+        // Does a_name have one of the comma-separated parts of a_list in it, whatever the case? A part starting with ! rules a name with
+        // the rest in it out (sScreenShapes' !Warp: See-Through Scopes' ScreenWarp isn't the screen).
         bool NameHasPart(std::string_view a_name, std::string_view a_list)
         {
             const auto same = [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); };
+            bool any = false;
             while (!a_list.empty()) {
                 const auto comma = a_list.find(',');
                 std::string_view part = a_list.substr(0, comma);
                 a_list = comma == std::string_view::npos ? std::string_view{} : a_list.substr(comma + 1);
                 while (!part.empty() && part.front() == ' ') part.remove_prefix(1);
                 while (!part.empty() && part.back() == ' ') part.remove_suffix(1);
-                if (!part.empty() && std::search(a_name.begin(), a_name.end(), part.begin(), part.end(), same) != a_name.end()) return true;
+                const bool not_ = !part.empty() && part.front() == '!';
+                if (not_) part.remove_prefix(1);
+                if (part.empty() || std::search(a_name.begin(), a_name.end(), part.begin(), part.end(), same) == a_name.end()) continue;
+                if (not_) return false;
+                any = true;
             }
-            return false;
+            return any;
         }
 
         Xform ChainTo(const RE::NiAVObject* a_node, const RE::NiAVObject* a_stop)
@@ -100,18 +106,19 @@ namespace ngvr::scope
         }
 
         // Every shape under a_root, culled or not, as a box on a_frame's axes with its lens mark, and all their points.
-        void GatherShapes(RE::NiAVObject* a_root, const RE::NiAVObject* a_frame, std::string_view a_lens, std::vector<ShapeBox>& a_boxes,
+        void GatherShapes(RE::NiAVObject* a_root, const RE::NiAVObject* a_frame, std::string_view a_lens, std::string_view a_screen, std::vector<ShapeBox>& a_boxes,
             std::vector<m::Vec3>& a_points, int a_depth = 0)
         {
             if (!a_root || a_depth > 16 || a_boxes.size() >= 200) return;
             if (auto* const node = a_root->IsNode()) {
-                for (auto& child : node->children) GatherShapes(child.get(), a_frame, a_lens, a_boxes, a_points, a_depth + 1);
+                for (auto& child : node->children) GatherShapes(child.get(), a_frame, a_lens, a_screen, a_boxes, a_points, a_depth + 1);
                 return;
             }
             auto* const shape = a_root->IsTriShape();
             if (!shape) return;
             const shape::Box box = ShapeOnGun(shape, a_frame, &a_points);
-            if (!box.Empty()) a_boxes.push_back({ box.lo, box.hi, NameHasPart(shape->name.c_str() ? shape->name.c_str() : "", a_lens) });
+            const char* const name = shape->name.c_str() ? shape->name.c_str() : "";
+            if (!box.Empty()) a_boxes.push_back({ box.lo, box.hi, NameHasPart(name, a_lens), !a_screen.empty() && NameHasPart(name, a_screen) });
         }
 
         struct Equipped
@@ -260,7 +267,7 @@ namespace ngvr::scope
             if (!node) return;
             std::vector<ShapeBox> boxes;
             std::vector<m::Vec3> points;
-            GatherShapes(scope, a_weaponNode, s.scopeLensShapes, boxes, points);
+            GatherShapes(scope, a_weaponNode, s.scopeLensShapes, s.scopeScreenShapes, boxes, points);
             g_found.lens = ChooseLens(boxes, points, TubeFit{ .on = s.scopeFitTube });
             // [Scope] sEyepieces: the eyepiece given for one of the gun's mods, over the one found.
             if (!s.scopeEyepieces.empty())
@@ -287,8 +294,9 @@ namespace ngvr::scope
                 REX::INFO("scope: the back of the scope's box, at ({:.2f} {:.2f} {:.2f}) radius {:.2f}, had points {} ways round of 16, so the tube's ring is the eyepiece ([Scope] bFitTube)",
                     l.rearRing.x, l.rearRing.y, l.rearRing.z, l.rearRadius, l.ringWays);
             REX::INFO("scope: '{}': {} shapes, {} points; the eyepiece {} at ({:.2f} {:.2f} {:.2f}) on the gun, radius {:.2f}; magnification {:.2f}{}", a_held->name.c_str(),
-                boxes.size(), points.size(), !l.found ? "not found" : l.bySetting ? "from sEyepieces" : l.byName ? "a lens shape" : l.byTube ? "the tube's ring" : "the back of the scope", l.middle.x, l.middle.y, l.middle.z, l.radius,
+                boxes.size(), points.size(), !l.found ? "not found" : l.bySetting ? "from sEyepieces" : l.byScreen ? "a recon screen (sScreenShapes)" : l.byName ? "a lens shape" : l.byTube ? "the tube's ring" : "the back of the scope", l.middle.x, l.middle.y, l.middle.z, l.radius,
                 g_found.magnification, g_found.magnification < s.scopeMinMagnification ? ", too little for a picture" : "");
+            if (l.byScreen) REX::INFO("scope: the screen {:.2f} wide and {:.2f} high on the gun", 2 * l.halfWidth, 2 * l.halfHeight);
             if (l.ringWays >= 0 && !l.byTube && !l.bySetting)
                 REX::INFO("scope: the back of the scope's box had points {} ways round of 16, {} ([Scope] bFitTube)", l.ringWays,
                     l.ringWays >= TubeFit{}.keepWays ? "so it's kept" : "too few, but no tube's ring was found there, so it's kept");
@@ -317,8 +325,13 @@ namespace ngvr::scope
         g_view.at = at;
         g_view.forward = m::Normalized(m::Sub(hands::Apply(gun, m::Add(l.middle, m::Vec3{ 0, 1, 0 })), at));
         g_view.up = m::Normalized(m::Sub(hands::Apply(gun, m::Add(l.middle, m::Vec3{ 0, 0, 1 })), at));
-        g_view.radius = l.radius * m::Length(m::Sub(hands::Apply(gun, m::Add(l.middle, m::Vec3{ 1, 0, 0 })), at));
-        g_view.tanHalf = PictureTanHalf(s.scopeFieldDegrees, g_found.magnification);
+        const float scale = m::Length(m::Sub(hands::Apply(gun, m::Add(l.middle, m::Vec3{ 1, 0, 0 })), at));
+        g_view.radius = l.radius * scale;
+        g_view.screen = l.byScreen;
+        g_view.halfWidth = l.halfWidth * scale;
+        g_view.halfHeight = l.halfHeight * scale;
+        g_view.tanHalf = l.byScreen ? ScreenTanHalf(g_view.halfWidth, g_view.halfHeight, s.scopeScreenEyeCm * 0.7f, g_found.magnification)   // 0.7 units a centimetre
+                                    : PictureTanHalf(s.scopeFieldDegrees, g_found.magnification);
         g_view.nightVision = g_found.nightVision;
         g_viewValid = true;
     }

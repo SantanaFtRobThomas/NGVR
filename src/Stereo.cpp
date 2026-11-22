@@ -2402,7 +2402,11 @@ namespace ngvr
             const auto on = scope::EyeOn(v.at, v.forward, v.up, eye.at);
             const bool light = scope::AnyLight(on, ep);
             float corners[4][4];
-            const bool placed = light && scope::DiscClip(v.at, v.forward, v.up, v.radius, eye, corners);
+            // [Scope] sScreenShapes: a recon screen is a display, seen by an eye anywhere behind it within fScreenViewDegrees, not only
+            // through an exit pupil.
+            const bool placed = v.screen ? scope::FacesScreen(on, s.scopeScreenViewDegrees) && scope::RectClip(v.at, v.forward, v.up, v.halfWidth, v.halfHeight, eye, corners)
+                                         : light && scope::DiscClip(v.at, v.forward, v.up, v.radius, eye, corners);
+            const auto crop = v.screen ? scope::ScreenCrop(v.halfWidth, v.halfHeight, ep.tanField, ep.tanX, ep.tanY) : scope::Crop{};
             static int s_logged[2]{};
             if (s.scopeLog && s_logged[a_eyeIndex]++ % 600 == 0) {
                 // Where the scope's line is in this eye, for the crosshair: a direction, so as far away as anything.
@@ -2413,11 +2417,15 @@ namespace ngvr
                 REX::INFO("scope: eye {} at {}: {:.2f} right, {:.2f} up and {:.2f} behind the eyepiece; relief {:.2f}, pupil {:.2f}, field {:.4f}, picture {:.4f} x {:.4f}; {}; "
                           "the scope's line at pixel ({:.1f} {:.1f}) of {}x{}{}; the eye's frustum {:.4f} {:.4f} {:.4f} {:.4f}",
                     a_eyeIndex, s_logged[a_eyeIndex], on.x, on.y, on.z, ep.relief, ep.pupil, ep.tanField, ep.tanX, ep.tanY,
-                    !light ? "no light through, not drawn" : placed ? "drawn" : "not in front of the eye", (0.5f + 0.5f * ax) * static_cast<float>(d.Width),
+                    v.screen ? (placed ? std::format("a recon screen {:.2f} by {:.2f}, drawn, {:.3f} by {:.3f} of the picture", 2 * v.halfWidth, 2 * v.halfHeight, crop.x, crop.y)
+                                       : std::string("a recon screen, not facing the eye")) :
+                    !light ? std::string("no light through, not drawn") : placed ? std::string("drawn") : std::string("not in front of the eye"), (0.5f + 0.5f * ax) * static_cast<float>(d.Width),
                     (0.5f - 0.5f * ay) * static_cast<float>(d.Height), d.Width, d.Height, ahead ? "" : ", behind the eye", eye.left, eye.right_, eye.top, eye.bottom);
             }
             if (!placed) return;
-            scope::NoteLookedThrough();
+            // A screen seen from the side isn't looking through: scripts that wait for the player's sights (the recon scope's marking)
+            // still need the eye on the axis.
+            if (!v.screen || light) scope::NoteLookedThrough();
             blit::ScopeLook look;
             look.reticleWidth = s.scopeReticleWidth;
             std::copy_n(s.scopeReticleColor, 4, look.reticle);
@@ -2431,6 +2439,9 @@ namespace ngvr
             look.relief = ep.relief;
             look.pupil = ep.pupil;
             look.edge = ep.edge;
+            look.screen = v.screen;
+            look.cropX = crop.x;
+            look.cropY = crop.y;
             blit::DrawScope(g_context, g_scopeTex, a_eye, corners, look);
         }
 

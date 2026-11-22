@@ -191,6 +191,17 @@ float4 PSFrameLine(VSOut i) : SV_Target
 // Off the disc nothing; on it, outside the field or the pupil, black. The picture is already sRGB. Premultiplied out.
 float4 PSScope(VSOut i) : SV_Target
 {
+    // frameColour.w 1: the quad is a recon screen (sScreenShapes), and the picture fills it as a display, whatever the eye: glow.zw the
+    // shares of its half extents shown (ScopeLogic.h's SampleScreen), the crosshair at its middle in the shorter half's share.
+    [branch] if (frameColour.w > 0.5) {
+        float3 sc = tex.Sample(smp, 0.5 + (i.uv - 0.5) * glow.zw).rgb;
+        float2 e = glow.zw * glow.xy;
+        float2 sf = (i.uv * 2 - 1) * float2(1, -1) * e / max(min(e.x, e.y), 1e-6);
+        float2 sq = abs(sf), saa = max(fwidth(sf), 1e-5);
+        float sacross = saturate(((sq.x < 0.5 ? 1 : 3) * frame.x - sq.y) / saa.y + 0.5);
+        float sdown = saturate(((sq.y < 0.5 ? 1 : 3) * frame.x - sq.x) / saa.x + 0.5);
+        return float4(lerp(sc, colour.rgb, max(sacross, sdown) * colour.a), 1);
+    }
     float2 p = (i.uv * 2 - 1) * float2(1, -1) * frame2.w;        // the point on the disc: right and up of its middle
     float pr = length(p);
     float onDisc = saturate((frame2.w - pr) / max(fwidth(pr), 1e-5) + 0.5);
@@ -562,6 +573,7 @@ float4 PSMain(VSOut i) : SV_Target
                 params[32] = o->eye[0]; params[33] = o->eye[1]; params[34] = o->eye[2]; params[35] = o->radius;
                 params[36] = o->relief; params[37] = o->pupil; params[38] = o->edge;
                 params[40] = o->tanX; params[41] = o->tanY;
+                params[39] = o->screen ? 1.0f : 0.0f; params[42] = o->cropX; params[43] = o->cropY;
             }
             if (const auto* f = a_job.frame) {
                 const float look[12]{ f->aspect, f->margin, f->bulge, f->corner, f->border, f->backdrop, 0, 0, f->colour[0], f->colour[1], f->colour[2], f->colour[3] };

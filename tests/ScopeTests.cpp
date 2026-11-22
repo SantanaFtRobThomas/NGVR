@@ -38,6 +38,41 @@ int main()
         CHECK(Near(l.middle.x, 0.005f) && Near(l.middle.y, 7.35f) && Near(l.middle.z, 6.50f));
         CHECK(Near(l.radius, 0.91f));
     }
+    {   // [Scope] sScreenShapes: a recon scope's screens, the Long Recon Scope's on the Assault Rifle as rsn1 logged them (MGScopeThermal.nif:
+        // Screen023:0, the green, and Screen023:1 round it), and See-Through Scopes' ScreenWarp, ruled out by name (!Warp), so not a screen
+        // here: the smallest thin screen wins, over a lens shape too.
+        std::vector<ShapeBox> shapes{
+            { { -3.07f, 0.33f, 6.68f }, { 6.21f, 6.70f, 12.38f }, false, false },      // MGThermalScope:0
+            { { -1.27f, 0.85f, 9.68f }, { 1.27f, 0.85f, 11.05f }, false, true },       // Screen023:0
+            { { -1.41f, 0.84f, 9.61f }, { 1.41f, 0.84f, 11.12f }, false, true },       // Screen023:1
+            { { -0.71f, 0.50f, 9.90f }, { 0.71f, 0.50f, 10.80f }, false, false },      // ScreenWarp:0
+            { { -0.90f, 1.00f, 9.50f }, { 0.90f, 1.10f, 11.00f }, true, false },       // a glass
+        };
+        const Lens l = ChooseLens(shapes, {});
+        CHECK(l.found && l.byScreen && !l.byName);
+        CHECK(Near(l.middle.x, 0.0f) && Near(l.middle.y, 0.85f) && Near(l.middle.z, 10.365f));
+        CHECK(Near(l.halfWidth, 1.27f) && Near(l.halfHeight, 0.685f) && Near(l.radius, 0.685f));
+        // a screen as thick as the body isn't one
+        std::vector<ShapeBox> thick{ { { -1.6f, -10.5f, 1.5f }, { 1.6f, 6.8f, 4.5f }, false, true } };
+        CHECK(!ChooseLens(thick, {}).byScreen);
+        // the picture: ScreenTanHalf puts the longer side at the magnification for the eye 20 cm (14 units) behind; ScreenCrop shows
+        // all of its width and the screen's share of its height, a square picture of it.
+        const float tanHalf = ScreenTanHalf(l.halfWidth, l.halfHeight, 14.0f, 10.0f);
+        CHECK(Near(tanHalf, 1.27f / 14.0f / 10.0f, 1e-5f) && Near(ScreenTanHalf(1, 1, 0.1f, 0.5f), 1.0f));
+        const Tangents t = PictureTangents(tanHalf, 392, 397);
+        const float field = 0.176f, m = field / tanHalf;   // Stereo.cpp's tangents at the eye
+        const Crop c = ScreenCrop(l.halfWidth, l.halfHeight, field, t.x * m, t.y * m);
+        CHECK(Near(c.x, 1.0f, 1e-4f) && Near(c.y, (0.685f / 1.27f) * (392.0f / 397.0f), 1e-3f));
+        float pu = 0, pv = 0;
+        SampleScreen(c, 0.0f, 1.0f, pu, pv);
+        CHECK(Near(pu, 0.0f, 1e-4f) && Near(pv, 0.5f + 0.5f * c.y, 1e-4f));
+        SampleScreen(c, 0.5f, 0.5f, pu, pv);
+        CHECK(Near(pu, 0.5f) && Near(pv, 0.5f));
+        CHECK(ScreenCrop(0, 0, field, 1, 1).x == 1 && ScreenCrop(1, 1, field, 0, 1).y == 1);   // no screen, no picture size: all of it
+        // fScreenViewDegrees: straight behind, 60 off and 80 off at 75; in front never
+        CHECK(FacesScreen({ 0, 0, 10 }, 75) && FacesScreen({ 10 * std::tan(1.047f), 0, 10 }, 75) && !FacesScreen({ 10 * std::tan(1.396f), 0, 10 }, 75));
+        CHECK(!FacesScreen({ 0, 0, -1 }, 75));
+    }
     {   // the game's Medium Scope: no lens shape, a tube from y 2 to 24 round z 6.5, a turret knob out to x -2 halfway along
         std::vector<Vec3> points;
         Tube(points, 2.0f, 24.0f, 6.5f, 1.4f);

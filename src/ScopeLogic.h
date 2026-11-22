@@ -18,6 +18,7 @@ namespace ngvr::scope
     {
         Vec3 lo, hi;
         bool lens = false;
+        bool screen = false;   // its name has a part of [Scope] sScreenShapes in it: a recon scope's screen
     };
 
     // The eyepiece's lens on the gun: its middle and radius, in the gun's units. The scope looks along the gun's +y.
@@ -27,8 +28,10 @@ namespace ngvr::scope
         bool  byName = false;   // a lens shape, not the back of the scope's points
         bool  byTube = false;   // the tube's ring (TubeRing), RearRing's circle not being on the tube
         bool  bySetting = false;   // [Scope] sEyepieces' entry for one of the gun's mods
+        bool  byScreen = false;    // a recon scope's screen (sScreenShapes): the picture fills it, as a display
         Vec3  middle;
         float radius = 0;
+        float halfWidth = 0, halfHeight = 0;   // with byScreen, the screen's
         int   ringWays = -1;    // with TubeFit on: how many ways round of 16 RearRing's circle had points
         Vec3  rearRing;         // and with byTube, RearRing's middle and radius it replaced
         float rearRadius = 0;
@@ -202,9 +205,33 @@ namespace ngvr::scope
         return out;
     }
 
+    // [Scope] sScreenShapes: the smallest screen shape thinner along the barrel than a_thinUnits, a recon scope's green screen. The
+    // models have two: Screen023:0, the green, 2.54 by 1.37 on the Long Recon Scope's MGScopeThermal.nif, and Screen023:1 round it, 2.82
+    // by 1.51, which ran 4 pixels past the green each side (rsn1); Screen020's two are a hundredth apart. See-Through Scopes' ScreenWarp,
+    // smaller still, is ruled out by name (!Warp).
+    inline Lens ScreenByName(const std::vector<ShapeBox>& a_shapes, float a_thinUnits)
+    {
+        Lens out;
+        const ShapeBox* best = nullptr;
+        const auto area = [](const ShapeBox& s) { return (s.hi.x - s.lo.x) * (s.hi.z - s.lo.z); };
+        for (const auto& s : a_shapes) {
+            if (!s.screen || s.hi.y - s.lo.y > a_thinUnits || s.hi.x - s.lo.x <= 0 || s.hi.z - s.lo.z <= 0) continue;
+            if (!best || area(s) < area(*best)) best = &s;
+        }
+        if (!best) return out;
+        out.found = out.byScreen = true;
+        out.middle = math::Scale(math::Add(best->lo, best->hi), 0.5f);
+        out.halfWidth = 0.5f * (best->hi.x - best->lo.x);
+        out.halfHeight = 0.5f * (best->hi.z - best->lo.z);
+        out.radius = std::fmin(out.halfWidth, out.halfHeight);
+        return out;
+    }
+
     inline Lens ChooseLens(const std::vector<ShapeBox>& a_shapes, const std::vector<Vec3>& a_points, const TubeFit& a_fit = {}, float a_thinUnits = 1.0f,
         float a_sliceUnits = 0.5f, float a_rimShare = 0.75f)
     {
+        const Lens screen = ScreenByName(a_shapes, a_thinUnits);
+        if (screen.found) return screen;
         const Lens named = LensByName(a_shapes, a_thinUnits);
         if (named.found) return named;
         Lens ring = RearRing(a_points, a_sliceUnits, a_rimShare);
@@ -266,6 +293,32 @@ namespace ngvr::scope
         return std::tan(0.5f * a_fieldDegrees * 3.14159265f / 180.0f) / m;
     }
 
+    // A screen's picture: the tangent of its frustum's shorter half, so an eye a_eyeUnits behind a screen a_halfWidth by a_halfHeight sees
+    // it at a_magnification across its longer side.
+    inline float ScreenTanHalf(float a_halfWidth, float a_halfHeight, float a_eyeUnits, float a_magnification)
+    {
+        const float m = a_magnification > 1.0f ? a_magnification : 1.0f;
+        return std::fmax(a_halfWidth, a_halfHeight) / std::fmax(a_eyeUnits, 1.0f) / m;
+    }
+
+    // How much of the picture a screen shows, as shares of its half width and height, so the picture fills it unstretched: the picture's
+    // tangents at the eye a_tanX by a_tanY, its frustum made from ScreenTanHalf (so its shorter half is the screen's longer side) and
+    // carried as a_tanField over that. Both within 0 to 1.
+    struct Crop { float x = 1, y = 1; };
+    inline Crop ScreenCrop(float a_halfWidth, float a_halfHeight, float a_tanField, float a_tanX, float a_tanY)
+    {
+        const float longer = std::fmax(a_halfWidth, a_halfHeight);
+        if (longer <= 0 || a_tanX <= 0 || a_tanY <= 0) return {};
+        return { std::clamp(a_tanField * a_halfWidth / longer / a_tanX, 0.0f, 1.0f), std::clamp(a_tanField * a_halfHeight / longer / a_tanY, 0.0f, 1.0f) };
+    }
+
+    // A point on the screen, a_u right and a_v down from its top left (0 to 1), as a place in the picture: Blit.cpp's PSScope's screen.
+    inline void SampleScreen(const Crop& a_crop, float a_u, float a_v, float& a_pu, float& a_pv)
+    {
+        a_pu = 0.5f + (a_u - 0.5f) * a_crop.x;
+        a_pv = 0.5f + (a_v - 0.5f) * a_crop.y;
+    }
+
     // The frustum's tangents for a picture a_width by a_height, so the circle of a_tanHalf fits inside it: the longer side reaches further.
     struct Tangents { float x = 0, y = 0; };
     inline Tangents PictureTangents(float a_tanHalf, float a_width, float a_height)
@@ -294,12 +347,12 @@ namespace ngvr::scope
     // The eyepiece's disc, a square of a_radius round a_middle facing back along a_forward, as a quad in the eye's clip space (x, y, z, w;
     // top left, top right, bottom left, bottom right as the scope's camera sees them, so the picture lands the right way up). False with
     // the eye in front of the disc's plane, which would see it through the scope, or a corner not in front of the eye by a_nearest.
-    inline bool DiscClip(const Vec3& a_middle, const Vec3& a_forward, const Vec3& a_up, float a_radius, const EyeCamera& a_eye, float a_out[4][4],
-        float a_nearest = 0.1f)
+    inline bool RectClip(const Vec3& a_middle, const Vec3& a_forward, const Vec3& a_up, float a_halfWidth, float a_halfHeight, const EyeCamera& a_eye,
+        float a_out[4][4], float a_nearest = 0.1f)
     {
         const Axes s = LookAxes(a_forward, a_up);
         if (math::Dot(math::Sub(a_eye.at, a_middle), s.forward) >= 0) return false;
-        const Vec3 r = math::Scale(s.right, a_radius), u = math::Scale(s.up, a_radius);
+        const Vec3 r = math::Scale(s.right, a_halfWidth), u = math::Scale(s.up, a_halfHeight);
         const Vec3 corner[4]{ math::Add(math::Sub(a_middle, r), u), math::Add(math::Add(a_middle, r), u), math::Sub(math::Sub(a_middle, r), u),
                               math::Sub(math::Add(a_middle, r), u) };
         for (int i = 0; i < 4; ++i) {
@@ -314,6 +367,11 @@ namespace ngvr::scope
         }
         return true;
     }
+    inline bool DiscClip(const Vec3& a_middle, const Vec3& a_forward, const Vec3& a_up, float a_radius, const EyeCamera& a_eye, float a_out[4][4],
+        float a_nearest = 0.1f)
+    {
+        return RectClip(a_middle, a_forward, a_up, a_radius, a_radius, a_eye, a_out, a_nearest);
+    }
 
     // An eye on the scope's frame: x right of the eyepiece's middle, y up, z how far behind its plane.
     struct EyeOnScope { float x = 0, y = 0, z = 0; };
@@ -322,6 +380,13 @@ namespace ngvr::scope
         const Axes s = LookAxes(a_forward, a_up);
         const Vec3 d = math::Sub(a_eye, a_middle);
         return { math::Dot(d, s.right), math::Dot(d, s.up), -math::Dot(d, s.forward) };
+    }
+
+    // [Scope] fScreenViewDegrees: an eye behind a screen within a_degrees of its axis.
+    inline bool FacesScreen(const EyeOnScope& a_eye, float a_degrees)
+    {
+        if (a_eye.z <= 0) return false;
+        return std::atan2(std::sqrt(a_eye.x * a_eye.x + a_eye.y * a_eye.y), a_eye.z) <= a_degrees * 3.14159265f / 180.0f;
     }
 
     // The eyepiece as an eye sees through it, in the gun's units.

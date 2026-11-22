@@ -17,6 +17,8 @@ namespace ngvr::scope
         math::Vec3 at, forward, up;
         float      tanHalf = 0;
         float      radius = 0;
+        bool       screen = false;                     // [Scope] sScreenShapes: a recon scope's screen, the picture filling it
+        float      halfWidth = 0, halfHeight = 0;      // its half sizes, in the world's units
         bool       nightVision = false;   // [Scope] bNightVision and the zoom data's modifier on sNightVisionModifiers
     };
     bool ViewThisFrame(View& a_out);
