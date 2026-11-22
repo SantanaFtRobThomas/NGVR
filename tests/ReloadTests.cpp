@@ -452,6 +452,18 @@ int main() {
         CHECK(!CellOf("fallout4.esm|09983b:Cell:-xy", "fallout4.esm|09983b", cell));
         CHECK(NameStarts("LaserRifleMicrofusionCell:0", "laserriflemicrofusioncell") && !NameStarts("Cell", "CellCore") && !NameStarts("x", ""));
     }
+    {   // sGraphEvents: the Acid Soaker's graph told it's reloaded, its events in order.
+        std::vector<std::string> events{ "kept" };
+        CHECK(GraphEventsOf("dlcnukaworld.esm|007bc6:weaponFireEffect/reloadComplete", "DLCNukaWorld.esm|007BC6", events));
+        CHECK((events.size() == 2 && events[0] == "weaponFireEffect" && events[1] == "reloadComplete"));
+        CHECK(GraphEventsOf("fallout4.esm|004822:a, dlcnukaworld.esm|007bc6 : one / two ", "dlcnukaworld.esm|007bc6", events));
+        CHECK((events.size() == 2 && events[0] == "one" && events[1] == "two"));
+        events = { "kept" };
+        CHECK(!GraphEventsOf("dlcnukaworld.esm|007bc6:weaponFireEffect", "fallout4.esm|004822", events));
+        CHECK(!GraphEventsOf("dlcnukaworld.esm|007bc6: / ", "dlcnukaworld.esm|007bc6", events));
+        CHECK(!GraphEventsOf("", "dlcnukaworld.esm|007bc6", events));
+        CHECK((events.size() == 1 && events[0] == "kept"));
+    }
     {   // sAmmoModelWeapons: a gun and its gate, WeaponMagazine if none is given.
         std::string gate;
         const char* list = "fallout4.esm|14d09e, fallout4.esm|0bd56f:FatManSled ,dlccoast.esm|010b81:";

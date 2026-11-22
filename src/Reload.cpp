@@ -663,6 +663,7 @@ namespace ngvr::reload
         float         g_pullOffset = 0;    // bPullOut: PulledBack's offset while a pulled magazine is still in the well
         bool          g_pulling = false;   // bPullOut: a magazine taken from the gun that hasn't left the well yet, so it doesn't seat again
         std::uint32_t g_serial = 0, g_form = 0;
+        std::vector<std::string> g_graphEvents;   // [Reload] sGraphEvents: this gun's, told to its own graph after a seat by hand
         RE::TESAmmo*  g_ammo = nullptr;
         int           g_capacity = 0;
         bool          g_manual = false;
@@ -903,6 +904,8 @@ namespace ngvr::reload
             g_ammo = a_player->GetCurrentAmmo(EquipIndex());
             if (!g_ammo && equipped.instance) g_ammo = equipped.instance->ammo;
             const std::string key = KeyOf(equipped.form);   // plugin|id, as NGVR-Weapons.ini has it
+            g_graphEvents.clear();
+            GraphEventsOf(s.reloadGraphEvents, key, g_graphEvents);
             const bool listed = OnKeys(s.reloadSingleWeapons, key);
             // sBoltFedWeapons: the bolt is how they're opened to load, so they need bWorkBolt too.
             const bool boltListed = OnKeys(s.reloadBoltFedWeapons, key);
@@ -993,6 +996,34 @@ namespace ngvr::reload
                 if (const auto own = GunSoundsFor(s.reloadGunSounds, g_sounds, g_form, key, LookupSound)) g_sounds = *own;
                 if (s.reloadLog) REX::INFO("reload: sounds {:X} {:X} {:X} {:X}", g_sounds.magOut, g_sounds.magIn, g_sounds.boltOpen, g_sounds.boltClose);
             }
+        }
+
+        // [Reload] sGraphEvents: the events to the gun's own animation graph, the one its biped slot's WeaponAnimationGraphManagerHolder
+        // forwards the player's graph's events to, on the main thread. Both the first-person and the third-person gun, every weapon slot
+        // that has one.
+        void TellGunGraph(std::vector<std::string> a_events)
+        {
+            auto* const task = F4SE::GetTaskInterface();
+            if (!task || a_events.empty()) return;
+            task->AddTask([events = std::move(a_events)] {
+                auto* const player = RE::PlayerCharacter::GetSingleton();
+                if (!player) return;
+                int told = 0;
+                std::string said;
+                for (auto* const biped : { player->firstPersonBipedAnim.get(), player->biped.get() }) {
+                    if (!biped) continue;
+                    for (auto slot = static_cast<std::uint32_t>(RE::BIPED_OBJECT::kWeaponHand); slot < static_cast<std::uint32_t>(RE::BIPED_OBJECT::kTotal); ++slot) {
+                        auto* const holder = biped->object[slot].objectGraphManager.get();
+                        if (!holder) continue;
+                        for (const auto& e : events) {
+                            const bool ok = holder->NotifyAnimationGraphImpl(RE::BSFixedString(e.c_str()));
+                            said += std::format(" {}{} {}", biped == player->biped.get() ? "third person " : "first person ", slot, ok ? e : e + " refused");
+                        }
+                        ++told;
+                    }
+                }
+                if (GetSettings().reloadLog) REX::INFO("reload: sGraphEvents: {} gun graphs told:{}", told, said.empty() ? std::string(" none found") : said);
+            });
         }
 
         // ---- The game's reload ----
@@ -1841,6 +1872,7 @@ namespace ngvr::reload
             else if (g_single) REX::INFO("reload: a round in through the gate, {:.1f} cm from it: count {}, chambered {}, {} waiting for the {} (capacity {}, carried {})", toWell / kUnitsPerCm, player->GetCurrentAmmoCount(index), g_gun.chambered, g_gun.waiting, g_boltFed ? "bolt" : "lever", g_capacity, carriedNow());
             else if (g_cell) REX::INFO("reload: seated {:.1f} cm from the well: count {}, a cell with no slide (capacity {}, carried {})", toWell / kUnitsPerCm, player->GetCurrentAmmoCount(index), g_capacity, carriedNow());
             else REX::INFO("reload: seated {:.1f} cm from the well: count {}, {} waiting for the slide (capacity {}, carried {})", toWell / kUnitsPerCm, step.setCount, g_gun.waiting, g_capacity, carriedNow());
+            if (!g_single && !g_ammoModel) TellGunGraph(g_graphEvents);   // [Reload] sGraphEvents
         }
         if (step.restore) { g_fall.active = false; REX::INFO("reload: magazine put back without a reload"); }
         if (step.gameReload) REX::INFO("reload: the game's count rose by itself, to {}", count);
@@ -2271,6 +2303,20 @@ namespace ngvr::reload
                 s_frames = kMeasureFrames + 1;
             } else if (s_waiting && s.reloadLog) REX::INFO("reload: '{}': still, measured in {} frames", a_held->name.c_str(), s_frames - 1);
             s_waiting = moving;
+        }
+        // [Reload] sLogGunNode with bLog: that node of the gun, each time it moves (the Acid Soaker's LowerBone, its jar's level, for sGraphEvents).
+        if (s.reloadLog && !s.reloadLogGunNode.empty()) {
+            static const RE::BSFixedString& s_nodeName = Forever<RE::BSFixedString>(s.reloadLogGunNode.c_str());
+            static m::Vec3 s_was{ 1e9f, 1e9f, 1e9f };
+            static int s_lines = 0;
+            if (const auto* const node = a_held->GetObjectByName(s_nodeName); node && s_lines < 300) {
+                const m::Vec3 at{ node->local.translate.x, node->local.translate.y, node->local.translate.z };
+                if (m::Length(m::Sub(at, s_was)) > 0.02f) {
+                    ++s_lines;
+                    s_was = at;
+                    REX::INFO("reload: the gun's '{}' at ({:.2f} {:.2f} {:.2f}) on its parent ([Reload] sLogGunNode)", s.reloadLogGunNode, at.x, at.y, at.z);
+                }
+            }
         }
         if (s_frames > 0 && --s_frames == 0) {
             static const RE::BSFixedString& s_magazineName = Forever<RE::BSFixedString>("WeaponMagazine");

@@ -802,6 +802,37 @@ inline bool CellOf(std::string_view list, std::string_view key, CellEntry& out) 
     }
     return false;
 }
+// [Reload] sGraphEvents: a gun whose own animation graph is told of a reload done by hand, "plugin|id:event/event...", comma-separated,
+// the events sent in that order. The Acid Soaker's jar empties a step at each shot and fills on its graph's weaponFireEffect (any state to
+// full), which the game's reload animation sends at 1.37 s and a reload by hand didn't. False,
+// a_events left, for a gun not listed or with no events.
+inline bool GraphEventsOf(std::string_view list, std::string_view key, std::vector<std::string>& a_events) {
+    const auto trim = [](std::string_view t) {
+        while (!t.empty() && (t.front() == ' ' || t.front() == '\t')) t.remove_prefix(1);
+        while (!t.empty() && (t.back() == ' ' || t.back() == '\t')) t.remove_suffix(1);
+        return t;
+    };
+    while (!list.empty()) {
+        const auto comma = list.find(',');
+        const std::string_view entry = list.substr(0, comma);
+        list.remove_prefix(comma == std::string_view::npos ? list.size() : comma + 1);
+        const auto bar = entry.find('|');
+        const auto colon = bar == std::string_view::npos ? std::string_view::npos : entry.find(':', bar);
+        if (colon == std::string_view::npos || !OnKeys(entry.substr(0, colon), key)) continue;
+        std::vector<std::string> events;
+        std::string_view rest = entry.substr(colon + 1);
+        while (!rest.empty()) {
+            const auto slash = rest.find('/');
+            const std::string_view one = trim(rest.substr(0, slash));
+            rest.remove_prefix(slash == std::string_view::npos ? rest.size() : slash + 1);
+            if (!one.empty()) events.emplace_back(one);
+        }
+        if (events.empty()) return false;
+        a_events = std::move(events);
+        return true;
+    }
+    return false;
+}
 // [Reload] sAmmoModelWeapons: a gun loaded a round at a time with its ammo's own model, "plugin|id", "plugin|id:gate" or
 // "plugin|id:gate:flag", comma-separated, with one or more flags after the gate, each after a ':'. The gate is the node the round goes in
 // at, WeaponMagazine if it isn't given. "all": the one in the hand is as many as the gun has room for and there are to spare, all in at

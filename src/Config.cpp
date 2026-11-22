@@ -472,6 +472,8 @@ namespace ngvr
             s.reloadQuietRounds = r.getBool("Reload", "bQuietRounds", s.reloadQuietRounds);
             s.reloadMagazineOnPlug = r.getBool("Reload", "bMagazineOnPlug", s.reloadMagazineOnPlug);
             s.reloadCellWeapons = r.getString("Reload", "sCellWeapons", s.reloadCellWeapons);
+            s.reloadGraphEvents = r.getString("Reload", "sGraphEvents", s.reloadGraphEvents);
+            s.reloadLogGunNode = r.getString("Reload", "sLogGunNode", s.reloadLogGunNode);
             s.reloadGameCountWeapons = r.getString("Reload", "sGameCountWeapons", s.reloadGameCountWeapons);
             s.reloadAmmoModelWeapons = r.getString("Reload", "sAmmoModelWeapons", s.reloadAmmoModelWeapons);
             s.reloadShowGunRound = r.getBool("Reload", "bShowGunRound", s.reloadShowGunRound);

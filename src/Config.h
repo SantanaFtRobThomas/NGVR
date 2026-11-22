@@ -371,6 +371,8 @@ namespace ngvr
         bool        reloadLoseDropped = false;    // a magazine's rounds leave the inventory with it, so a dropped one's are lost
         bool        reloadMagazineOnPlug = false; // P-Mag is the magazine moved when WeaponMagazine holds nothing to see and P-Mag isn't under it
         std::string reloadCellWeapons;            // plugin|id:shape[:way], comma-separated: a cell, core or drum under WeaponMagazine is the magazine, with no chamber
+        std::string reloadGraphEvents = "dlcnukaworld.esm|007bc6:weaponFireEffect";   // sGraphEvents: plugin|id:event/event..., told to the gun's own graph after a seat by hand
+        std::string reloadLogGunNode;      // [Reload] sLogGunNode: a node of the gun whose place is logged as it moves, with bLog
         std::string reloadGameCountWeapons;       // plugin|id, comma-separated: cell guns whose seat is counted by the game's own reload (fusion cores)
         std::string reloadAmmoModelWeapons;       // plugin|id[:gate], comma-separated: loaded a round at a time with the ammo's own model (bSingleRounds)
         bool        reloadShowGunRound = false;   // [Reload] bShowGunRound: a round in by hand shows those guns' gate again, which the game hides as it fires
