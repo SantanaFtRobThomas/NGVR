@@ -386,6 +386,7 @@ namespace ngvr::prompts
                 : std::format("key '{}'", a_shown.text);
             const std::string made = a_mark.hide ? std::string("hidden, only taken controls press it")
                 : a_mark.None() ? std::string("left as drawn")
+                : a_mark.Pair() ? std::format("the pair '{}'", KeyText(a_mark))
                 : a_mark.glyph ? std::format("glyph {}", a_mark.glyph) : std::format("'{}'", KeyText(a_mark));
             const auto ctrl = static_cast<int>(a_meant);
             // The route's part, with bTrueHints: how the control's press reaches the game, and why it isn't its setting's.
@@ -468,7 +469,12 @@ namespace ngvr::prompts
             // [Prompts] bNvvrGlyphs: a glyph the game draws that's already the right button is drawn as NVVR's as well.
             if (g_images && mark.None() && shown.glyph && shown.text.size() == 1 && ImageOfGlyph(shown.text[0]) != glyphs::Glyph::None)
                 mark.glyph = shown.text[0];
+            if (g_images && mark.None() && shown.glyph && shown.text == "J") {   // the triggers' pair as drawn: NVVR's LT and RT
+                mark.glyph = 'I';
+                mark.glyph2 = 'N';
+            }
             const glyphs::Glyph image = g_images ? ImageOf(mark) : glyphs::Glyph::None;
+            const glyphs::Glyph image2 = g_images && mark.Pair() ? ImageOf(SecondOf(mark)) : glyphs::Glyph::None;
             if (mark.None() && !ours) {
                 if (mine != a_menu.written.end()) a_menu.written.erase(mine);
                 return;
@@ -483,7 +489,12 @@ namespace ngvr::prompts
                 if (icon.GetMember("height", &h) && icon.GetMember("scaleY", &sy) && Num(sy) > 0.01) fieldHeight = Num(h) / Num(sy);
             }
             // None from an older route's mark: the game's own put back.
+            // A pair (the triggers' J, each half its own control's): both images, both glyphs, or else both as words.
             const std::string after = mark.None() ? before
+                                      : mark.Pair() ? (image != glyphs::Glyph::None && image2 != glyphs::Glyph::None
+                                                          ? WithContent(before, ImageFor(image, before, a_s, fieldHeight) + ImageFor(image2, before, a_s, fieldHeight), kFont)
+                                                          : mark.glyph && mark.glyph2 ? WithContent(before, std::string{ mark.glyph, mark.glyph2 }, kFont)
+                                                                                      : WithContent(before, KeyText(mark), kWordFont))
                                       : image != glyphs::Glyph::None ? WithContent(before, ImageFor(image, before, a_s, fieldHeight), kFont)
                                       : mark.glyph ? WithGlyph(before, mark.glyph, kFont)
                                                    : WithContent(before, KeyText(mark), kWordFont);
@@ -503,7 +514,8 @@ namespace ngvr::prompts
             ++g_writes;
             if (a_s.logPrompts)
                 REX::INFO("prompts: {} \"{}\" to {}, its label moved {:.1f}{}{}", a_key, shown.text,
-                    mark.None() ? std::string("the game's own again") : image != glyphs::Glyph::None ? std::format("image {}", glyphs::Name(image))
+                    mark.None() ? std::string("the game's own again") : mark.Pair() ? std::format("the pair '{}'{}", KeyText(mark), image2 != glyphs::Glyph::None ? " as images" : "")
+                    : image != glyphs::Glyph::None ? std::format("image {}", glyphs::Name(image))
                                                       : mark.glyph ? std::format("glyph {}", mark.glyph) : std::format("'{}'", KeyText(mark)), shift,
                     fieldHeight > 0 ? std::format(", in a field {:.1f} high ([Prompts] fFallUiGlyphSize)", fieldHeight) : std::string(),
                     g_afterAdvance ? " (as the menus advanced: [Prompts] bFixAfterAdvance)" : "");

@@ -70,6 +70,30 @@ namespace ngvr
             return bit != 0 ? bit : actions::PadFallback(a_slot);
         }
 
+        // [Input] sGripTriggerMenus: one of those menus is open (the robot workbench's RobotModMenu by default). The names are made
+        // into the game's strings once per list.
+        bool GripTriggerMenuUp()
+        {
+            const auto& s = GetSettings();
+            if (s.gripTriggerMenus.empty()) return false;
+            static std::mutex s_mutex;
+            static std::string s_from;
+            static std::vector<RE::BSFixedString>* s_names = nullptr;
+            std::scoped_lock l(s_mutex);
+            if (!s_names || s_from != s.gripTriggerMenus) {
+                if (!s_names) s_names = new std::vector<RE::BSFixedString>();   // never freed: kept past the game's string cache at exit
+                s_names->clear();
+                s_from = s.gripTriggerMenus;
+                for (std::size_t at = 0; at <= s_from.size();) {
+                    const auto comma = std::min(s_from.find(',', at), s_from.size());
+                    if (const auto t = config::trim(std::string_view(s_from).substr(at, comma - at)); !t.empty()) s_names->emplace_back(std::string(t).c_str());
+                    at = comma + 1;
+                }
+            }
+            auto* const ui = RE::UI::GetSingleton();
+            return ui && std::ranges::any_of(*s_names, [&](const RE::BSFixedString& a_n) { return menus::IsOpen(ui, a_n); });
+        }
+
         // What each control's route is decided by now (RouteLogic.h), from the settings and the game's state. A press keeping the part it
         // went down with (bPowerArmorExitOffHand, bLeaveHoldKeepsButton) is PadFromFrame's, put on after.
         route::Now RouteNow(const Settings& s)
@@ -112,6 +136,7 @@ namespace ngvr
             // nothing pressed RT and its hint kept the game's own glyph (the user's play test of 2026-11-21, item 11: "the RT glyph?").
             n.looksNext = s.looksNextOnLeftGrip && looksUp;
             n.looksNoFace = prompts::LooksFaceUp();   // [Looks] bNoFaceScreen
+            n.gripTriggers = GripTriggerMenuUp();      // [Input] sGripTriggerMenus
             if (two) {
                 const auto mode = workshop::CurrentTwoMode();
                 const bool pointed = workshop::Pointing();
@@ -204,10 +229,11 @@ namespace ngvr
         std::uint32_t MenuTakesNow(int a_hand)
         {
             const auto& s = GetSettings();
-            if (!s.menuLayout) return LooksTakes(a_hand);
+            const std::uint32_t grips = GripTriggerMenuUp() ? kGrip : 0;   // [Input] sGripTriggerMenus: both grips the menu's
+            if (!s.menuLayout) return LooksTakes(a_hand) | grips;
             std::array<std::uint32_t, 12> layout{};
             for (int p = 0; p < 12; ++p) layout[p] = input::PadBitOf(s.menuMap[p]);
-            return route::MenuTakes(layout, actions::MenuButtons(), a_hand) | LooksTakes(a_hand);
+            return route::MenuTakes(layout, actions::MenuButtons(), a_hand) | LooksTakes(a_hand) | grips;
         }
 
         // Each poll, on the controllers as they are (before the mouse mode's or the two modes' held-back buttons), and each frame of the mouse

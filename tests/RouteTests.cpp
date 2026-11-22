@@ -314,6 +314,26 @@ int main()
         n.mouse = true;
         CHECK(RouteOf(n)[LG].why != Why::LooksNext);
     }
+    // [Input] sGripTriggerMenus: the grips are LT and RT, the laser's trigger still clicks, the other trigger presses nothing, and the
+    // hints' LT and RT show the grips; on either hand alike, and not over the menu layout's LB and RB.
+    {
+        Now n = User();
+        n.gripTriggers = true;
+        n.laserHand = 1;
+        n.layout[PlaceOf(LG, 0)] = kLB;
+        n.layout[PlaceOf(RG, 1)] = kRB;
+        n.layout[PlaceOf(LT, 0)] = kLT;
+        n.menuButtons = kLB | kRB | kLT | kRT;
+        const auto u = RouteOf(n);
+        CHECK(u[LG].via == Via::Pad && u[LG].pad == kLT && u[LG].why == Why::GripTriggers);
+        CHECK(u[RG].via == Via::Pad && u[RG].pad == kRT && u[RG].why == Why::GripTriggers);
+        CHECK(u[RT].via == Via::Click);
+        CHECK(u[LT].via == Via::None && u[LT].pad == 0 && u[LT].why == Why::GripTriggers);
+        CHECK(SlotOfPad(u, kLT) == LG && SlotOfPad(u, kRT) == RG);
+        n.laserHand = 0;   // left-handed: the left trigger's the click, the right one off
+        const auto v = RouteOf(n);
+        CHECK(v[LT].via == Via::Click && v[RT].via == Via::None && SlotOfPad(v, kRT) == RG && SlotOfPad(v, kLT) == LG);
+    }
     std::printf("RouteTests: all passed\n");
     return 0;
 }

@@ -81,7 +81,12 @@ namespace ngvr::prompts
         char        glyph = 0;
         std::string text;
         bool        hide = false;   // [Prompts] bTrueHints: no control does it here, so the hint goes (WantedMark)
+        // The font's pair glyph J, LT and RT together (the robot workbench's ROTATE): the right trigger's half, where the halves are
+        // different controls' (RoutedMark); glyph and text are then the left trigger's half. Empty for one button.
+        char        glyph2 = 0;
+        std::string text2;
         bool None() const { return glyph == 0 && text.empty() && !hide; }
+        bool Pair() const { return glyph2 != 0 || !text2.empty(); }
         bool operator==(const Mark&) const = default;
     };
     using Marks = std::array<Mark, 12>;   // by Control, in Settings::map's order
@@ -283,8 +288,27 @@ namespace ngvr::prompts
     }
     // The same html with the controller font and this glyph.
     inline std::string WithGlyph(std::string_view a_html, char a_glyph, std::string_view a_font) { return WithContent(a_html, std::string_view(&a_glyph, 1), a_font); }
-    // What a word mark shows: the word as the game shows a key, "R GRIP)".
-    inline std::string KeyText(const Mark& a_m) { return a_m.text + ")"; }
+    // What a word mark shows: the word as the game shows a key, "R GRIP)". A pair, its halves split by a slash: "L GRIP/R GRIP)", a
+    // glyph half by its pad button's name ("LT/R GRIP)").
+    inline std::string KeyText(const Mark& a_m)
+    {
+        if (!a_m.Pair()) return a_m.text + ")";
+        const auto half = [](char a_g, const std::string& a_t) {
+            if (!a_t.empty()) return a_t;
+            std::string pad(PadOfGlyph(a_g));
+            for (auto& c : pad) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+            return pad;
+        };
+        return half(a_m.glyph, a_m.text) + "/" + half(a_m.glyph2, a_m.text2) + ")";
+    }
+    // A pair's right trigger half as a mark of its own.
+    inline Mark SecondOf(const Mark& a_m)
+    {
+        Mark m;
+        m.glyph = a_m.glyph2;
+        m.text = a_m.text2;
+        return m;
+    }
 
     // [Prompts] bNvvrGlyphs: the controllers' glyph (GlyphLogic.h, the user's NVVR design) drawn for a pad glyph of the game's controller
     // font: A B X Y, the triggers, the stick clicks as the sticks. None for the rest (the bumpers, menu, view, the d-pad, the Pip-Boy's
@@ -492,6 +516,28 @@ namespace ngvr::prompts
         if (a_control) *a_control = Control::None;
         if (a_slot) *a_slot = -1;
         if (!a_shown.ok || a_shown.text.empty()) return {};
+        // The pair glyph J, LT and RT as one (the robot workbench's ROTATE): each half by its own route. [Input] sGripTriggerMenus puts
+        // the triggers on the grips there, so the hint shows both grips, not the left alone (the user's play test of 2026-11-22: "Make
+        // it LGrab and RGrab"). A half as drawn already keeps its trigger's glyph; a half nothing presses is left out.
+        if (a_shown.glyph && a_shown.text == "J") {
+            Shown left = a_shown, right = a_shown;
+            left.text = "I";
+            right.text = "N";
+            Control cr = Control::None;
+            int sr = -1;
+            Mark l = RoutedMark(left, a_pad, a_keys, a_marks, a_control, a_slot), r = RoutedMark(right, a_pad, a_keys, a_marks, &cr, &sr);
+            if (a_control && *a_control == Control::None) *a_control = cr;
+            if (a_slot && *a_slot < 0) *a_slot = sr;
+            if (l.None() && r.None()) return {};
+            if (l.hide && r.hide) return l;
+            if (l.hide) return r.None() ? Mark{ 'N' } : r;
+            if (r.hide) return l.None() ? Mark{ 'I' } : l;
+            if (l.None()) l.glyph = 'I';
+            if (r.None()) r.glyph = 'N';
+            l.glyph2 = r.glyph;
+            l.text2 = r.text;
+            return l;
+        }
         int slot = -1;
         if (a_shown.glyph) {
             if (a_shown.text.size() != 1) return {};

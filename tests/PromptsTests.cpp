@@ -207,6 +207,24 @@ int main()
         n.pipboyY = true;
         CHECK(RoutedMark(Shown{ true, true, "O" }, RouteOf(n), Keys(n), touch, &c).None() && c == Control::LeftMenu);
         CHECK(RoutedMark(Shown{ true, true, "D" }, RouteOf(n), Keys(n), index, &c).glyph == 'B' && c == Control::LeftB);
+        {   // The triggers' pair glyph J (the robot workbench's ROTATE). LT on the left trigger, RT where the laser's trigger clicks:
+            // the left half alone, as nothing presses RT.
+            Now m = n;
+            m.pad = { kRT, ngvr::route::kLT, kRB, 0, kA, kB, kX, 0x10, 0x80, 0x40, 0, 0x10 };
+            m.pipboyY = false;
+            const Mark lt = RoutedMark(Shown{ true, true, "J" }, RouteOf(m), Keys(m), touch);
+            CHECK(!lt.Pair() && lt.glyph == 'I');
+            // [Input] sGripTriggerMenus: the grips are LT and RT, so both grips, the left trigger's half first.
+            m.gripTriggers = true;
+            m.laserHand = 1;
+            Control g = Control::None;
+            const Mark j = RoutedMark(Shown{ true, true, "J" }, RouteOf(m), Keys(m), touch, &g);
+            CHECK(j.Pair() && j.text == "L GRIP" && j.text2 == "R GRIP" && g == Control::LeftGrip);
+            CHECK(KeyText(j) == "L GRIP/R GRIP)");
+            CHECK(ImageOf(j) == ngvr::glyphs::Glyph::LGrip && ImageOf(SecondOf(j)) == ngvr::glyphs::Glyph::RGrip);
+            // One glyph alone is never a pair.
+            CHECK(!RoutedMark(Shown{ true, true, "I" }, RouteOf(m), Keys(m), touch).Pair());
+        }
         n.pipboyY = false;
         // The mouse mode: keys, the click; Enter none sends.
         n.mouse = true;
