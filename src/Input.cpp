@@ -20,6 +20,7 @@
 #include "InputLogic.h"
 #include "RouteLogic.h"
 #include "UiLogic.h"
+#include "Melee.h"
 #include "Menu.h"
 #include "MenuRef.h"
 #include "OffPrompt.h"
@@ -344,7 +345,16 @@ namespace ngvr
             // while they strike by themselves ([Melee] bFists). A lever gun's lever still to be worked after a shot ([Reload] bWorkLever)
             // keeps the trigger from the game too. The gun hand off a gun the other hand carries ([Hands] bOffHandCarries) doesn't fire it either.
             const bool meleeOut = s.meleeEnabled && (hands::SwungOut() || (s.meleeFists && hands::FistsOut()));
-            const bool swungNoTrigger = (meleeOut && !s.meleeTrigger) || reload::WithholdsTrigger() || hands::Carried();
+            // [Melee] sTriggerWeapons: a weapon on it (the Ripper) keeps its trigger, which revs it as the flat game's does: a press begun with
+            // it drawn, so the press that drew it doesn't go on as a rev.
+            static bool s_trigWas = false, s_trigRevs = false;
+            {
+                const bool trig = (a_f.hand[s.gunHand].buttons & kTrigger) != 0;
+                if (trig && !s_trigWas) s_trigRevs = melee::TriggerWeaponOut();
+                if (!trig || !melee::TriggerWeaponOut()) s_trigRevs = false;
+                s_trigWas = trig;
+            }
+            const bool swungNoTrigger = (meleeOut && !s.meleeTrigger && !s_trigRevs) || reload::WithholdsTrigger() || hands::Carried();
             // [Melee] bBashSwings=0: nor the game's bash (its Melee action, the grip by default), which with bare fists out is its punch (run
             // fist4) and with a melee weapon its shove. Under bNoNativeHit either lands nothing, and still uses action points.
             // [Melee] bGunGripBash=0: with a gun out its bash is the swing's alone ([Melee] bGunBash), not the grip's (the play test, 2026-11-14).

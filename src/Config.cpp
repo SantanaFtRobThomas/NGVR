@@ -356,6 +356,7 @@ namespace ngvr
             s.meleeEnabled = r.getBool("Melee", "bEnabled", s.meleeEnabled);
             s.meleeNoNativeHit = r.getBool("Melee", "bNoNativeHit", s.meleeNoNativeHit);
             s.meleeTrigger = r.getBool("Melee", "bTriggerSwings", s.meleeTrigger);
+            s.meleeTriggerWeapons = r.getString("Melee", "sTriggerWeapons", s.meleeTriggerWeapons);
             s.meleeTriggerPowerAttack = r.getBool("Melee", "bTriggerPowerAttack", s.meleeTriggerPowerAttack);
             s.meleePowerAttackTrigger = std::clamp(r.getFloat("Melee", "fPowerAttackTrigger", s.meleePowerAttackTrigger), 0.05f, 1.0f);
             s.meleePowerAttackEvent = r.getString("Melee", "sPowerAttackEvent", s.meleePowerAttackEvent);

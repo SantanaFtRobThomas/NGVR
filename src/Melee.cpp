@@ -357,11 +357,12 @@ namespace ngvr::melee
             for (auto& child : node->children) NearestNode(child.get(), a_point, a_depth - 1, a_best, a_bestGap);
         }
 
-        // [Melee] bStab: the drawn weapon is on sStabWeapons, by itself or by a keyword it or its mods carry, as plugin|id.
+        // The drawn weapon is on a_list (sStabWeapons, sTriggerWeapons), by itself or by a keyword it or its mods carry, as plugin|id.
         std::string KeyOf(const RE::TESForm* a_form) { return hands::FormKey(a_form); }
-        bool StabWeaponOut(RE::Actor* a_me)
+        bool WeaponOnList(RE::Actor* a_me, const std::string& a_list)
         {
-            const auto& list = GetSettings().stabWeapons;
+            const auto& list = a_list;
+            if (list.empty()) return false;
             const auto listed = [&](const RE::BGSKeywordForm* a_keywords) {
                 bool found = false;
                 if (a_keywords) a_keywords->ForEachKeyword([&](RE::BGSKeyword* a_keyword) {
@@ -373,6 +374,9 @@ namespace ngvr::melee
             const auto w = equipped::First(a_me);
             return w && (reload::OnKeys(list, KeyOf(w.form)) || listed(w.form) || (w.instance && listed(w.instance->keywords)));
         }
+        bool StabWeaponOut(RE::Actor* a_me) { return WeaponOnList(a_me, GetSettings().stabWeapons); }
+
+        std::atomic<bool> g_triggerWeapon{ false };   // [Melee] sTriggerWeapons: the drawn weapon is on it, for the input thread
 
         // Whoever that ray ended on, if it's someone living who isn't you.
         RE::Actor* ActorHit(const rays::Hit& a_hit, RE::Actor* a_me)
@@ -386,12 +390,20 @@ namespace ngvr::melee
 
     float DamageScaleNow() { return g_scale; }
 
+    bool TriggerWeaponOut() { return g_triggerWeapon; }
+
     void Update()
     {
         const auto& s = GetSettings();
         auto* const me = RE::PlayerCharacter::GetSingleton();
         const auto reset = [] { g_strikers[0].have = g_strikers[1].have = false; };
         // A throwable in the hand ([Throw]): the swing is a throw, and the gun's out of sight, so neither hand strikes.
+        {
+            // [Melee] sTriggerWeapons: read here, on the game's thread, for the input's (TriggerWeaponOut).
+            const bool on = s.meleeEnabled && !g_gameLoading && me && me->GetWeaponMagicDrawn() && WeaponOnList(me, s.meleeTriggerWeapons);
+            if (on != g_triggerWeapon.exchange(on))
+                REX::INFO("melee: the drawn weapon {} on [Melee] sTriggerWeapons: the trigger {} the game", on ? "is" : "is no longer", on ? "goes to" : "is kept from");
+        }
         if (!s.meleeEnabled || g_gameLoading || !me || !me->GetWeaponMagicDrawn() || throwing::Active()) { reset(); return; }
 
         static auto s_last = std::chrono::steady_clock::now();

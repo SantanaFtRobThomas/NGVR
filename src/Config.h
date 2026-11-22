@@ -277,6 +277,7 @@ namespace ngvr
         bool        meleeEnabled = true;          // [Melee] a swing lands where it touches
         bool        meleeNoNativeHit = true;      // the game's own hit frame does nothing for the player
         bool        meleeTrigger = false;         // the attack button still swings a melee weapon in the game
+        std::string meleeTriggerWeapons = "fallout4.esm|0fa2f6";   // [Melee] sTriggerWeapons: melee weapons whose trigger still goes to the game (the Ripper's rev)
         bool        meleeTriggerPowerAttack = false;   // [Melee] bTriggerPowerAttack: a blow with its hand's trigger held is a power attack
         float       meleePowerAttackTrigger = 0.5f;    // [Melee] fPowerAttackTrigger: how far the trigger is pulled for it, 0 to 1
         std::string meleePowerAttackEvent = "meleeattackPowerStart";   // [Melee] sPowerAttackEvent (dev): which of the race's power attacks
