@@ -610,6 +610,14 @@ namespace ngvr::prompts
             FixTutorialFields(tutorial, "TutorialText_mc", 0, a_s, armor ? 1 - a_s.gunHand : -1);
         }
 
+        // The level-up notice's "Hold (B) to open Perk chart" is PromptMenu's message, a glyph run in its text as the tutorial's are (the
+        // user's F10 of 2026-11-22 23:30:01: "(B) is probably the wrong glyph"). FallUI's has it in PromptMenuPanel_mc.MessageHolder_mc.
+        void FixPromptMessage(GV& a_root, const Settings& a_s)
+        {
+            if (!a_s.promptsTutorialGlyphs) return;
+            FixTutorialFields(a_root, "PromptMenu", 0, a_s, -1);
+        }
+
         // [VATS] bCritPrompt: with bFireCrit, in VATS with the meter full and no critical armed yet, the crit meter's label ("CRIT") shows the
         // controls a press of which arms one: those the route gives to it (Why::VatsCrit, vats::CritTakes), the on hand's first, as the
         // controllers' marks draw them. The game showed no critical hint with the meter full and bFire (vcp1, 2026-11-19), and the user's
@@ -868,6 +876,7 @@ namespace ngvr::prompts
                     FixCritLabel(root, s);
                 }
                 if (name == "LooksMenu") { FixLooks(root, s); looks = true; }
+                if (name == "PromptMenu") FixPromptMessage(root, s);
                 if (name == "MessageBoxMenu") FixLockBox(root, s);
                 kept[name] = std::move(hints);
             }
@@ -995,12 +1004,13 @@ namespace ngvr::prompts
             const bool hud = at->first == "HUDMenu";
             GV root;
             if (!s.promptsWatchBars.empty() && movie->GetVariable(&root, "root") && root.IsObject()) WatchBars(root, at->second, s, at->first);
-            if (at->second.places.empty() && !hud) return;
+            if (at->second.places.empty() && !hud && at->first != "PromptMenu") return;
             if (!root.IsObject() && (!movie->GetVariable(&root, "root") || !root.IsObject())) return;
             g_afterAdvance = true;
             const auto writes = g_writes;
             FixMenu(root, at->second, s, at->first);
             if (at->first == "LooksMenu") FixLooks(root, s);
+            if (at->first == "PromptMenu") FixPromptMessage(root, s);
             if (hud) {
                 FixTutorial(root, s);
                 FixCritLabel(root, s);
