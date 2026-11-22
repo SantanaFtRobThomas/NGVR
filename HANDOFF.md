@@ -5741,6 +5741,8 @@ In the harness the body stands 31 to 36 cm behind the eyes and faces 19 degrees 
 
 The copy shown in a slot is made without the model's controllers (`bCopyWithoutControllers`, dev, on; ac3a053): a model animated by
 its own sequences, the Tesla Cannon's, copied with them crashed the game at the gun's draw (the weapon test table, "(found) Tesla Cannon").
+NGVR's other Clone() calls of live models haven't met it: Reload's `:gun` copy of a gate (the Fat Man only), Holotape, Book, Lockpick
+and Terminal (world refs' models). A model with a NiControllerManager there would want the same lend.
 
 ### What you activate
 
