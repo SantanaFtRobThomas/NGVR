@@ -634,6 +634,23 @@ namespace ngvr::hands
                 for (auto& child : node->children) CullNamed(child.get(), a_list, a_depth + 1);
         }
 
+        // [Hands] sWeaponParticlesLocal: a particle system in the held weapon's model (a weapon on that list) that simulates in the world (the Ripper's steam,
+        // SuperSpraySteam001 in its Blade nifs) is set to simulate on the weapon. The game updates it, and emits its puffs, where its
+        // animation holds the weapon in front of the view, before the hand moves it: they stayed there, tied to the headset (the user's
+        // F10s of 2026-11-22 17:11, "smoke effect is tied to the headset"). On the weapon, they go where the hand takes it.
+        void LocalParticles(RE::NiAVObject* a_object, int a_depth, int& a_changed)
+        {
+            if (!a_object || a_depth > 32) return;
+            if (auto* ps = netimmerse_cast<RE::NiParticleSystem*>(a_object); ps && ps->worldSpace) {
+                ps->worldSpace = false;
+                ++a_changed;
+                REX::INFO("hands: the weapon's particles '{}' ({}) now move with it, not the world ([Hands] sWeaponParticlesLocal)", a_object->name.c_str(),
+                    a_object->GetRTTI() ? a_object->GetRTTI()->GetName() : "?");
+            }
+            if (auto* node = a_object->IsNode())
+                for (auto& child : node->children) LocalParticles(child.get(), a_depth + 1, a_changed);
+        }
+
         // Puts the flash where the projectile node is now (a_place), and logs where it was (a_log).
         void PlaceMuzzleFlash(RE::PlayerCharacter* a_player, RE::NiAVObject* a_fireNode, bool a_place, bool a_log)
         {
@@ -2741,6 +2758,17 @@ namespace ngvr::hands
         const bool gunUnseen = s.scopeSkipHiddenGun && weaponNode && weaponNode->GetAppCulled();
         scope::Update(gun && !g_laserHidden && !gunUnseen ? held : nullptr, weaponNode);
         if (gun && weaponNode && !s.cullNodes.empty()) CullNamed(weaponNode, s.cullNodes, 0);
+        if (held && !s.weaponParticlesLocal.empty() && reload::OnKeys(s.weaponParticlesLocal, s_heldKey)) {
+            // Each new model at once, then every 30th frame for a blade or other part attached a moment after.
+            static RE::NiPointer<RE::NiAVObject>& s_walked = Forever<RE::NiPointer<RE::NiAVObject>>();
+            static int s_frames = 0;
+            if (held != s_walked.get() || ++s_frames >= 30) {
+                s_walked.reset(held);
+                s_frames = 0;
+                int changed = 0;
+                LocalParticles(held, 0, changed);
+            }
+        }
         // [Hands] bPlaceFlames: the muzzle as the game's animation holds it and as it's drawn, for the flames' update on the game's thread.
         // Kept only when the game has posed the weapon since the last frame drawn, not from what this function wrote last time.
         if (g_flameHook && gun && muzzle && weaponNode && haveGameWeapon) {
