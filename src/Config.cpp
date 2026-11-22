@@ -1089,6 +1089,7 @@ namespace ngvr
             s.holstersShowSlots = std::clamp(r.getInt("Holsters", "iShowSlots", s.holstersShowSlots), 0, 3);
             s.holstersShowNearCm = std::clamp(r.getFloat("Holsters", "fShowNearCm", s.holstersShowNearCm), 0.0f, 200.0f);
             s.holstersShowDepthTest = r.getBool("Holsters", "bShowDepthTest", s.holstersShowDepthTest);
+            s.holstersCopyWithoutControllers = r.getBool("Holsters", "bCopyWithoutControllers", s.holstersCopyWithoutControllers);
             {
                 static const char* const kRgba[]{ "Red", "Green", "Blue", "Alpha" };
                 for (int i = 0; i < 4; ++i) {

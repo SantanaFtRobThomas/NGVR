@@ -135,12 +135,78 @@ namespace ngvr::holsters
                         std::string(anyNode ? "the Weapon node is empty" : "no Weapon node"), SlotName(a_slot));
                 return {};
             }
+            // A model animated by its own sequences (a NiControllerManager): the Tesla Cannon's. Copied with them, the game crashed as the
+            // weapon was drawn, in its own 'SimpleIdle' sequence's NiControllerSequence::Update, writing through a null target (amg2,
+            // tcn1, tcn3; never with bShow 0, tcn0). Taking the copy's controllers off after the copy didn't help (tcn2): the copy itself
+            // does it. Each manager's sequences, their owners and its object palette, before the copy and after it, for the log.
+            struct Managed
+            {
+                RE::NiControllerManager*                                                   manager = nullptr;
+                const void*                                                                palette = nullptr;
+                std::vector<std::pair<RE::NiControllerSequence*, RE::NiControllerManager*>> sequences;
+            };
+            const auto managersOf = [](RE::NiAVObject* a_root) {
+                std::vector<Managed> found;
+                const auto visit = [&](auto&& a_self, RE::NiAVObject* a_object) -> void {
+                    if (!a_object) return;
+                    for (auto* c = a_object->controllers.get(); c; c = c->next.get())
+                        if (auto* const manager = netimmerse_cast<RE::NiControllerManager*>(c)) {
+                            Managed m{ manager, manager->objectPalette.get(), {} };
+                            for (std::uint16_t i = 0; i < manager->GetSequenceCount(); ++i)
+                                if (auto* const sequence = manager->GetSequenceAt(i)) m.sequences.emplace_back(sequence, sequence->owner);
+                            found.push_back(std::move(m));
+                        }
+                    if (auto* const n = a_object->IsNode())
+                        for (auto& child : n->children) a_self(a_self, child.get());
+                };
+                visit(visit, a_root);
+                return found;
+            };
+            const auto sayManagers = [](const char* a_when, const std::vector<Managed>& a_managers) {
+                for (const auto& m : a_managers) {
+                    std::string list;
+                    for (const auto& [sequence, owner] : m.sequences)
+                        list += std::format(" '{}' {:X} owned by {:X}", sequence->name.c_str(), reinterpret_cast<std::uintptr_t>(sequence), reinterpret_cast<std::uintptr_t>(owner));
+                    REX::INFO("holsters: {}, a controller manager {:X}, palette {:X}, with {} sequences:{}", a_when, reinterpret_cast<std::uintptr_t>(m.manager),
+                        reinterpret_cast<std::uintptr_t>(m.palette), m.sequences.size(), list);
+                }
+            };
+            const auto sourceManagers = managersOf(source);
+            sayManagers("the weapon's model before it's copied", sourceManagers);
+            // [Holsters] bCopyWithoutControllers: the model's controllers, on its nodes, shapes and their properties, are lent for the
+            // copy, which is made without them, and put back straight after. The copy's a still model; the weapon's keep animating.
+            const bool lend = GetSettings().holstersCopyWithoutControllers;
+            std::vector<std::pair<RE::NiObjectNET*, RE::NiPointer<RE::NiTimeController>>> lent;
+            if (lend) {
+                const auto take = [&](RE::NiObjectNET* a_net) {
+                    if (a_net && a_net->controllers) {
+                        lent.emplace_back(a_net, a_net->controllers);
+                        a_net->controllers.reset();
+                    }
+                };
+                const auto visit = [&](auto&& a_self, RE::NiAVObject* a_object) -> void {
+                    if (!a_object) return;
+                    take(a_object);
+                    if (auto* const geometry = a_object->IsGeometry())
+                        for (auto& property : geometry->properties) take(property.get());
+                    if (auto* const n = a_object->IsNode())
+                        for (auto& child : n->children) a_self(a_self, child.get());
+                };
+                visit(visit, source);
+            }
             auto* const copy = static_cast<RE::NiAVObject*>(source->Clone());
+            for (auto& [net, controllers] : lent) net->controllers = controllers;
             if (!copy) {
                 REX::INFO("holsters: the weapon's model didn't copy: nothing shown in the {}", SlotName(a_slot));
                 return {};
             }
             RE::NiPointer<RE::NiAVObject> held{ copy };
+            if (!sourceManagers.empty()) {
+                REX::INFO("holsters: the weapon's model copied {} ([Holsters] bCopyWithoutControllers): {} lent and put back",
+                    lend ? "without its controllers" : "with its controllers", lent.size());
+                sayManagers("the weapon's model after it's copied", managersOf(source));
+                sayManagers("the copy", managersOf(copy));
+            }
             int shapes = 0, skinned = 0;
             const auto walk = [&](auto&& a_self, RE::NiAVObject* a_object) -> void {
                 if (!a_object) return;

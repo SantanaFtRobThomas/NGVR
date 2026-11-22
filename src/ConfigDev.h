@@ -286,6 +286,7 @@ namespace ngvr::config
         "WeaponTest.iAmmo",
         "WeaponTest.fWidth",
         "WeaponTest.sMount",
+        "Holsters.bCopyWithoutControllers",
     };
 
     // Case-blind, as NGVR's reader, with no allocation: Publish asks it of every setting.
