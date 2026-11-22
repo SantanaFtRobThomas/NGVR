@@ -294,6 +294,14 @@ namespace ngvr::offprompt
 
     bool Up(Which a_which) { return Of(a_which).up.load(); }
 
+    bool Shows(Which a_which)
+    {
+        auto& card = Of(a_which);
+        if (card.up.load()) return true;
+        std::scoped_lock l(card.mutex);
+        return card.has && card.same;
+    }
+
     void Activate()
     {
         std::uint32_t handle = 0;

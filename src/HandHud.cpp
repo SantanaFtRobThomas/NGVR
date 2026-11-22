@@ -289,6 +289,8 @@ namespace ngvr::handhud
             std::chrono::steady_clock::time_point moveSince{};
             bool  moving = false;
             bool  gone = false;           // fTargetSettleSeconds: the piece has gone, its place kept a moment in case it's back
+            bool  cardWaiting = false;    // [Activate] fCardWaitSeconds: a rollover piece waiting, since cardWaitSince, for a card to come
+            std::chrono::steady_clock::time_point cardWaitSince{};
             std::chrono::steady_clock::time_point goneSince{};
             // sOn=body: the heading its frame faces in the room, following the head's past [Body] fYawDeadzoneDegrees.
             float bodyYaw = 0;
@@ -1322,6 +1324,7 @@ namespace ngvr::handhud
                     (!state.gone || std::chrono::duration<float>(now - state.goneSince).count() < s.handHudTargetSettle);
                 if (keep && !state.gone) { state.gone = true; state.goneSince = now; }
                 if (!keep) state.anchored = state.moving = state.gone = false;
+                state.cardWaiting = false;
                 continue;
             }
             if (state.gone) {
@@ -1331,10 +1334,21 @@ namespace ngvr::handhud
                         std::chrono::duration<float, std::milli>(now - state.goneSince).count(), s.handHudTargetSettle);
             }
             // [Activate] bCardPrompt: the HUD's rollover is the game's prompt card's while that's up (OffPrompt.cpp).
-            if (cardUp && std::ranges::any_of(piece.elements, [](const std::string& e) { return e.find("RolloverWidget_mc") != std::string::npos; })) {
+            const bool rollover = std::ranges::any_of(piece.elements, [](const std::string& e) { return e.find("RolloverWidget_mc") != std::string::npos; });
+            if (cardUp && rollover) {
                 state.shown = false;
                 state.fade = 0;
+                state.cardWaiting = false;
                 continue;
+            }
+            // [Activate] fCardWaitSeconds: one coming up waits for a card that may be on its way (the weapons bench's loot list hung there
+            // 15 ms before its card was read: bcs1, 21:40:12.598 and .613).
+            if (rollover && (s.pickCardPrompt || s.pickCardBenches) && s.pickCardWait > 0) {
+                if (!state.cardWaiting && state.fade <= 0.001f) {
+                    state.cardWaiting = true;
+                    state.cardWaitSince = now;
+                }
+                if (state.cardWaiting && std::chrono::duration<float>(now - state.cardWaitSince).count() < s.pickCardWait) continue;
             }
             // [Workshop] bTwoModes: a Spawn-only piece (bInGeneralMode=0) is still cut from the overlay in General, so it's gone from both.
             if (!piece.inGeneralMode && workshop::HidesSpawnPieces()) continue;

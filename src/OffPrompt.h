@@ -28,6 +28,9 @@ namespace ngvr::offprompt
     };
     bool Current(Line& a_out, Which a_which = Which::Other);   // any thread: false while there's no prompt
     bool Up(Which a_which = Which::Other);                     // any thread: a prompt shows (the other's: its lower button is its)
+    // Any thread: a card to draw, Up's or, the other hand's, the game's card again ([Activate] bBothPromptsSameCard), whose lower
+    // button is the game's.
+    bool Shows(Which a_which = Which::Other);
 
     // The press of the other hand's lower button: what its prompt names activated by the player, on the game's thread.
     void Activate();

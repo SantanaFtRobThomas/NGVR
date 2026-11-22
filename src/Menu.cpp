@@ -1842,7 +1842,9 @@ namespace ngvr::menu
                 if (!(which == offprompt::Which::Game ? g_gameDrawn : g_offDrawn)) continue;
                 rect = which == offprompt::Which::Game ? g_gameRect : g_offRect;
             }
-            if (!(rect.w > 0 && rect.h > 0 && g_w > 0) || !offprompt::Up(which)) continue;
+            // Shows, not Up: bBothPromptsSameCard's card on the other hand isn't up as its own, so it wasn't drawn (bcs1: with the right
+            // hand on the bench too, the left's card never showed; the user's play test of 2026-11-22c, item 9).
+            if (!(rect.w > 0 && rect.h > 0 && g_w > 0) || !offprompt::Shows(which)) continue;
             const auto& s = GetSettings();
             const float width = s.pickBothWidth * rect.w / static_cast<float>(g_w);
             ui::PanelPose pose;
