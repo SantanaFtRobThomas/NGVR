@@ -1,8 +1,11 @@
 #pragma once
 #include "MathLogic.h"
+#include "ReloadLogic.h"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdlib>
+#include <string_view>
 #include <vector>
 
 // [Scope]: the pure parts of NGVR's own scope (Scope.cpp), tested in ScopeTests.cpp.
@@ -23,6 +26,7 @@ namespace ngvr::scope
         bool  found = false;
         bool  byName = false;   // a lens shape, not the back of the scope's points
         bool  byTube = false;   // the tube's ring (TubeRing), RearRing's circle not being on the tube
+        bool  bySetting = false;   // [Scope] sEyepieces' entry for one of the gun's mods
         Vec3  middle;
         float radius = 0;
         int   ringWays = -1;    // with TubeFit on: how many ways round of 16 RearRing's circle had points
@@ -218,6 +222,39 @@ namespace ngvr::scope
         tube.rearRing = ring.middle;
         tube.rearRadius = ring.radius;
         return tube;
+    }
+
+    // [Scope] sEyepieces: a scope's eyepiece by its mod, "plugin|id:x/y/z/r", comma-separated: the glass's middle in units on the scope's
+    // node, in its model's own axes, and the picture's radius. False, the outputs left, for a mod that isn't there or an entry without four
+    // numbers, or with a radius not above 0.
+    inline bool EyepieceOf(std::string_view a_list, std::string_view a_key, Vec3& a_middle, float& a_radius)
+    {
+        while (!a_list.empty()) {
+            const auto comma = a_list.find(',');
+            const std::string_view entry = a_list.substr(0, comma);
+            a_list.remove_prefix(comma == std::string_view::npos ? a_list.size() : comma + 1);
+            const auto bar = entry.find('|');
+            const auto colon = bar == std::string_view::npos ? std::string_view::npos : entry.find(':', bar);
+            if (colon == std::string_view::npos || !reload::OnKeys(entry.substr(0, colon), a_key)) continue;
+            const std::string_view numbers = entry.substr(colon + 1);
+            if (numbers.size() > 95) return false;
+            char buf[96]{};
+            for (std::size_t i = 0; i < numbers.size(); ++i) buf[i] = numbers[i] == '/' ? ' ' : numbers[i];
+            float v[4]{};
+            const char* p = buf;
+            for (float& c : v) {
+                char* end = nullptr;
+                c = std::strtof(p, &end);
+                if (end == p || !std::isfinite(c)) return false;
+                p = end;
+            }
+            while (*p == ' ' || *p == '\t') ++p;
+            if (*p != 0 || v[3] <= 0) return false;
+            a_middle = { v[0], v[1], v[2] };
+            a_radius = v[3];
+            return true;
+        }
+        return false;
     }
 
     // The tangent of half the angle the scope's picture covers: a_fieldDegrees, the whole angle the eyepiece is taken to fill at the eye,

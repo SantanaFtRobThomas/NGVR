@@ -488,6 +488,7 @@ namespace ngvr
         bool        scopeLog = false;             // [Scope] bLog: a scoped gun's scope logged once as it's drawn
         std::string scopeNode = "P-Scope";        // [Scope] sScopeNode: where the scope hangs on the gun
         std::string scopeLensShapes = "Glass,Lens"; // [Scope] sLensShapes: parts of a lens shape's name
+        std::string scopeEyepieces = "dlccoast.esm|037cf3:-1.73/-13.78/5.78/1.1";   // [Scope] sEyepieces: plugin|id:x/y/z/r, a scope mod's eyepiece on its node
         bool        scopeRender = false;          // [Scope] bRender: a third render from a scoped gun's eyepiece, into a picture of its own
         float       scopeRenderScale = 0.3f;      // [Scope] fRenderScale: that picture's size a side, as a share of the eye's render
         float       scopeFieldDegrees = 20.0f;    // [Scope] fFieldDegrees: the angle the eyepiece is taken to fill at the eye

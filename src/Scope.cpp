@@ -3,6 +3,7 @@
 #include "BoneTree.h"
 #include "EquippedWeapon.h"
 #include "Config.h"
+#include "Hands.h"
 #include "HandLogic.h"
 #include "ScopeLogic.h"
 #include "ShapeLogic.h"
@@ -125,6 +126,26 @@ namespace ngvr::scope
             return { w.form, w.instance };
         }
 
+        // The mods on a_gun's equipped stack, each as plugin|id.
+        std::vector<std::string> EquippedModKeys(RE::PlayerCharacter* a_player, const RE::TESObjectWEAP* a_gun)
+        {
+            std::vector<std::string> out;
+            if (!a_player || !a_player->inventoryList || !a_gun) return out;
+            const RE::BSAutoReadLock lock{ a_player->inventoryList->rwLock };
+            for (auto& entry : a_player->inventoryList->data) {
+                if (entry.object != a_gun) continue;
+                int stacks = 0;
+                for (auto* stack = entry.stackData.get(); stack && ++stacks <= 64; stack = stack->nextStack.get()) {
+                    if (!stack->IsEquipped() || !stack->extra) continue;
+                    if (auto* const mods = stack->extra->GetByType<RE::BGSObjectInstanceExtra>())
+                        for (const auto& index : mods->GetIndexData())
+                            if (auto* const mod = RE::TESForm::GetFormByID(index.objectID)) out.push_back(hands::FormKey(mod));
+                    return out;
+                }
+            }
+            return out;
+        }
+
         // The gun's magnification as the instance has it, and as each mod attached to the equipped stack sets it.
         void LogMagnification(RE::PlayerCharacter* a_player, const Equipped& a_gun)
         {
@@ -241,14 +262,34 @@ namespace ngvr::scope
             std::vector<m::Vec3> points;
             GatherShapes(scope, a_weaponNode, s.scopeLensShapes, boxes, points);
             g_found.lens = ChooseLens(boxes, points, TubeFit{ .on = s.scopeFitTube });
+            // [Scope] sEyepieces: the eyepiece given for one of the gun's mods, over the one found.
+            if (!s.scopeEyepieces.empty())
+                for (const std::string& key : EquippedModKeys(player, gun.form)) {
+                    m::Vec3 middle;
+                    float radius = 0;
+                    if (!EyepieceOf(s.scopeEyepieces, key, middle, radius)) continue;
+                    const Xform onGun = ChainTo(scope, a_weaponNode);
+                    const m::Vec3 at = hands::Apply(onGun, middle);
+                    const Lens& found = g_found.lens;
+                    REX::INFO("scope: the eyepiece for mod {} from [Scope] sEyepieces: ({:.2f} {:.2f} {:.2f}) on its node, ({:.2f} {:.2f} {:.2f}) on the gun, radius {:.2f}; "
+                        "the one found {} at ({:.2f} {:.2f} {:.2f}), radius {:.2f}", key, middle.x, middle.y, middle.z, at.x, at.y, at.z, radius,
+                        found.found ? "was" : "would have been", found.middle.x, found.middle.y, found.middle.z, found.radius);
+                    Lens set;
+                    set.found = true;
+                    set.bySetting = true;
+                    set.middle = at;
+                    set.radius = radius * m::Length(m::Sub(hands::Apply(onGun, m::Add(middle, m::Vec3{ 1, 0, 0 })), at));
+                    g_found.lens = set;
+                    break;
+                }
             const auto& l = g_found.lens;
             if (l.byTube)
                 REX::INFO("scope: the back of the scope's box, at ({:.2f} {:.2f} {:.2f}) radius {:.2f}, had points {} ways round of 16, so the tube's ring is the eyepiece ([Scope] bFitTube)",
                     l.rearRing.x, l.rearRing.y, l.rearRing.z, l.rearRadius, l.ringWays);
             REX::INFO("scope: '{}': {} shapes, {} points; the eyepiece {} at ({:.2f} {:.2f} {:.2f}) on the gun, radius {:.2f}; magnification {:.2f}{}", a_held->name.c_str(),
-                boxes.size(), points.size(), !l.found ? "not found" : l.byName ? "a lens shape" : l.byTube ? "the tube's ring" : "the back of the scope", l.middle.x, l.middle.y, l.middle.z, l.radius,
+                boxes.size(), points.size(), !l.found ? "not found" : l.bySetting ? "from sEyepieces" : l.byName ? "a lens shape" : l.byTube ? "the tube's ring" : "the back of the scope", l.middle.x, l.middle.y, l.middle.z, l.radius,
                 g_found.magnification, g_found.magnification < s.scopeMinMagnification ? ", too little for a picture" : "");
-            if (l.ringWays >= 0 && !l.byTube)
+            if (l.ringWays >= 0 && !l.byTube && !l.bySetting)
                 REX::INFO("scope: the back of the scope's box had points {} ways round of 16, {} ([Scope] bFitTube)", l.ringWays,
                     l.ringWays >= TubeFit{}.keepWays ? "so it's kept" : "too few, but no tube's ring was found there, so it's kept");
         }

@@ -588,6 +588,7 @@ namespace ngvr
             s.scopeLog = r.getBool("Scope", "bLog", s.scopeLog);
             s.scopeNode = r.getString("Scope", "sScopeNode", s.scopeNode);
             s.scopeLensShapes = r.getString("Scope", "sLensShapes", s.scopeLensShapes);
+            s.scopeEyepieces = r.getString("Scope", "sEyepieces", s.scopeEyepieces);
             s.scopeRender = r.getBool("Scope", "bRender", s.scopeRender);
             s.scopeRenderScale = std::clamp(r.getFloat("Scope", "fRenderScale", s.scopeRenderScale), 0.1f, 1.0f);
             s.scopeFieldDegrees = std::clamp(r.getFloat("Scope", "fFieldDegrees", s.scopeFieldDegrees), 1.0f, 90.0f);

@@ -181,6 +181,20 @@ int main()
         CHECK(DirectionInEye({ 0, 1, 0 }, eye, x, y) && Near(x, 0.15f / 2.15f));
         CHECK(!DirectionInEye({ 0, -1, 0 }, eye, x, y));
     }
+    {   // [Scope] sEyepieces: by the mod's plugin|id, any case and leading zeros, four numbers with slashes
+        Vec3 m{ 9, 9, 9 };
+        float r = 7;
+        const char* list = "fallout4.esm|00463f:1/2/3/4, DLCCoast.esm|37CF3: -1.73/-13.78/5.78/1.1";
+        CHECK(EyepieceOf(list, "dlccoast.esm|037cf3", m, r) && Near(m.x, -1.73f) && Near(m.y, -13.78f) && Near(m.z, 5.78f) && Near(r, 1.1f));
+        CHECK(EyepieceOf(list, "fallout4.esm|463f", m, r) && Near(m.x, 1) && Near(r, 4));
+        m = { 9, 9, 9 };
+        r = 7;
+        CHECK(!EyepieceOf(list, "dlccoast.esm|037cf4", m, r) && Near(m.x, 9) && Near(r, 7));
+        CHECK(!EyepieceOf("", "dlccoast.esm|037cf3", m, r));
+        CHECK(!EyepieceOf("dlccoast.esm|037cf3:1/2/3", "dlccoast.esm|037cf3", m, r) && Near(r, 7));      // three numbers
+        CHECK(!EyepieceOf("dlccoast.esm|037cf3:1/2/3/0", "dlccoast.esm|037cf3", m, r) && Near(r, 7));    // no radius
+        CHECK(!EyepieceOf("dlccoast.esm|037cf3:1/2/3/4/5", "dlccoast.esm|037cf3", m, r) && Near(r, 7));  // five
+    }
     std::printf("ScopeTests passed\n");
     return 0;
 }
