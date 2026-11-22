@@ -23,11 +23,42 @@
 #include "MenuRef.h"
 #include "Holsters.h"
 #include "SlowWork.h"
+#include "Actions.h"
+
+#include <chrono>
 
 namespace ngvr
 {
     namespace
     {
+        // [Scope] fUnstickFirstPersonSeconds: the first person's root culled for this long in plain play, the camera in first person, a
+        // weapon drawn and no scope menu up, is shown again, here on the game's thread. Twice the user's hands and gun went for good with
+        // that cull set and nothing clearing it, each time with a recon scope on the gun pointing at the floor ("first person: hidden at
+        // world render 50349; camera state 0, weapon state 3", 2026-11-17 23:38:34; again at 2026-11-22 23:08:39 with
+        // bHideFirstPersonBySwitch on, so not the scope render's own cull). Who sets it is unknown.
+        void UnstickFirstPerson()
+        {
+            const float seconds = GetSettings().scopeUnstickFirstPersonSeconds;
+            static std::chrono::steady_clock::time_point s_since{};
+            static bool s_counting = false;
+            static int s_times = 0;
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            auto* const fp = player ? player->firstPerson3D.get() : nullptr;
+            auto* const cam = RE::PlayerCamera::GetSingleton();
+            const int state = cam && cam->currentState ? static_cast<int>(cam->currentState->id.get()) : -1;
+            auto* const ui = RE::UI::GetSingleton();
+            const bool stuck = seconds > 0 && fp && fp->GetAppCulled() && state == 0 && static_cast<int>(player->weaponState) == 3 && actions::InPlay() &&
+                !(ui && menus::IsOpen(ui, RE::BSFixedString("ScopeMenu")));
+            if (!stuck) { s_counting = false; return; }
+            const auto now = std::chrono::steady_clock::now();
+            if (!s_counting) { s_counting = true; s_since = now; return; }
+            if (now - s_since < std::chrono::duration<float>(seconds)) return;
+            fp->SetAppCulled(false);
+            s_counting = false;
+            if (++s_times <= 50)
+                REX::WARN("first person: its root was culled {:.1f} s in play with a weapon drawn: shown again ([Scope] fUnstickFirstPersonSeconds), {} times now", seconds, s_times);
+        }
+
         std::mutex g_poseMutex;
         float      g_headsetRoot[3]{};        // under g_poseMutex: HeadsetRootOffPlayer
         bool       g_headsetRootKnown = false;
@@ -807,6 +838,7 @@ namespace ngvr
             slowwork::Run("questmarkers::Update", [] { questmarkers::Update(); });
             slowwork::Run("stealth::Update", [] { stealth::Update(); });
             slowwork::Run("holotape::Update", [] { holotape::Update(); });
+            UnstickFirstPerson();
             slowwork::Run("vats::Update", [] { vats::Update(); });
             slowwork::Run("holsters::Update", [] { holsters::Update(); });
             ++g_frames;

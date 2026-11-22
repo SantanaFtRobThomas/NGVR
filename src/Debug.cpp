@@ -425,6 +425,15 @@ namespace ngvr
                     DumpTerminals();
                     continue;
                 }
+                // "ngvr.cullfp": the first person's root culled, as whatever hid the user's hands and gun for good left it, for tests of
+                // [Scope] fUnstickFirstPersonSeconds.
+                if (cmd == "ngvr.cullfp") {
+                    auto* const me = RE::PlayerCharacter::GetSingleton();
+                    auto* const fp = me ? me->firstPerson3D.get() : nullptr;
+                    if (fp) fp->SetAppCulled(true);
+                    REX::INFO("debug: the first person's root {}", fp ? "culled" : "not there");
+                    continue;
+                }
                 if (cmd == "ngvr.bookmenu") {
                     DumpBookMenu();
                     continue;

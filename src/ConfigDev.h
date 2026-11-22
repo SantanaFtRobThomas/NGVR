@@ -263,6 +263,7 @@ namespace ngvr::config
         "Body.bLogFace",
         "Activate.fSmoothSnapUnits",
         "Activate.bPickFromHeadsetRoot",
+        "Scope.fUnstickFirstPersonSeconds",
         "WeaponTest.bEnabled",
         "WeaponTest.sKeyScope",
         "WeaponTest.sKeyMagazine",
