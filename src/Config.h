@@ -1105,6 +1105,7 @@ namespace ngvr
         float       promptsFallUiGlyphSize = 0.9f; // [Prompts] fFallUiGlyphSize: in FallUI's key fields, times the key's text size, and no taller than the field
         float       promptsNewMenuSeconds = 3;      // [Prompts] fNewMenuSeconds: a menu's first seconds, walked for hints every fNewMenuWalkEvery
         float       promptsNewMenuWalkEvery = 0.25f; // [Prompts] fNewMenuWalkEvery
+        std::string promptsWatchBars = "ContainerMenu.FilterHolder_mc.Menu_mc.PlayerInventory_mc.BetterButtonBar";   // [Prompts] sWatchBars
 
         // [Subtitles] the game's subtitles in VR (Subtitles.cpp)
         int         subtitlesDialogue = -1;   // [Subtitles] iDialogue: the game's Dialogue Subtitles set at load, -1 as the game has it

@@ -193,6 +193,7 @@ namespace ngvr::prompts
             int                         objects = -1;   // display objects the last walk went over; -1 before the first
             Clock::time_point           nextWalk{};
             Clock::time_point           opened{};   // its first walk: [Prompts] fNewMenuSeconds counts from it
+            std::map<std::string, int>  watched;    // [Prompts] sWatchBars: each watched bar's children as last seen, -1 for none
         };
 
         // A menu this small is walked every frame, so a bar that fills in after its menu opens is caught at once; a bigger one as it
@@ -659,9 +660,23 @@ namespace ngvr::prompts
         }
 
         // [Prompts] sHiddenHints: a hint named there by its menu and path is hidden, each frame the game shows it again.
-        bool HideHint(GV& a_hint, const std::string& a_path, const Settings& a_s)
+        bool HideHint(GV& a_hint, const std::string& a_menuName, const std::string& a_path, const Settings& a_s)
         {
-            if (a_s.hiddenHints.empty() || !ui::NameInList(a_s.hiddenHints, a_path)) return false;
+            if (a_s.hiddenHints.empty()) return false;
+            bool hide = ui::NameInList(a_s.hiddenHints, a_path);
+            // Menu:LABEL entries: that menu's hint whose label reads LABEL, whatever its place's name. FallUI's bar's buttons are named
+            // in the order the movie made them (its PLAYER, the "(LT) PLAYER" of the user's play test of 2026-11-22, was instance426).
+            if (!hide && a_s.hiddenHints.find(':') != std::string::npos) {
+                const auto labelOf = [&a_hint](const char* a_field) {
+                    GV label, text;
+                    return a_hint.GetMember(a_field, &label) && label.IsDisplayObject() && label.GetMember("text", &text) && text.IsString() && text.GetString()
+                               ? std::string(text.GetString()) : std::string();
+                };
+                std::string label = labelOf("textField_tf");   // a BSButtonHint's
+                if (label.empty()) label = labelOf("tf");       // a FallUI BetterButton's
+                hide = !label.empty() && ui::NameInList(a_s.hiddenHints, a_menuName + ':' + label);
+            }
+            if (!hide) return false;
             GV visible;
             if (a_hint.GetMember("visible", &visible) && visible.IsBoolean() && visible.GetBoolean()) {
                 a_hint.SetMember("visible", GV(false));
@@ -734,7 +749,7 @@ namespace ngvr::prompts
                     GV hint;
                     if (!ChildAt(place, i, hint) || !IsHint(hint)) continue;
                     const std::string name = where + NameOf(hint);
-                    if (HideHint(hint, a_menuName + '.' + name, a_s)) continue;
+                    if (HideHint(hint, a_menuName, a_menuName + '.' + name, a_s)) continue;
                     if (IsBetterButton(hint))
                         for (const char* h : kBetterKeys) FixIcon(hint, h, name + '.' + h, a_menu, a_s, pipboy, a_menuName);
                     else
@@ -864,6 +879,62 @@ namespace ngvr::prompts
         // of the game's picture). Here, as the menu has advanced, its hints are written again, and if anything was, the movie's
         // captured again on this thread, the advance's: no frame shows the game's (gfl17). Writing them without that capture left the
         // frames as they were (gfl19).
+        // [Prompts] sWatchBars: a bar a menu builds after it opens, looked at each frame as the menu has advanced, before its picture.
+        // FallUI's container builds its bar up to 5 s on, and the walks every fNewMenuWalkEvery still let the game's glyphs show for a
+        // few frames first (the user's play test of 2026-11-22, item 2: "I can still see a flash of the old ones"). When a watched bar's
+        // children change, the menu is walked now, so its hints are fixed in the frame they first show. True if it was.
+        bool WatchBars(GV& a_root, MenuHints& a_menu, const Settings& a_s, const std::string& a_name)
+        {
+            static std::string s_from = "\x01";
+            static std::vector<std::pair<std::string, Chain>> s_bars;
+            if (a_s.promptsWatchBars != s_from) {
+                s_from = a_s.promptsWatchBars;
+                s_bars.clear();
+                std::string_view list = s_from;
+                while (!list.empty()) {
+                    const auto end = list.find_first_of(", ");
+                    const std::string_view item = list.substr(0, end);
+                    list.remove_prefix(end == std::string_view::npos ? list.size() : end + 1);
+                    const auto dot = item.find('.');
+                    if (dot == std::string_view::npos || dot == 0) continue;
+                    Chain chain;
+                    for (std::string_view rest = item.substr(dot + 1); !rest.empty();) {
+                        const auto d = rest.find('.');
+                        chain.emplace_back(rest.substr(0, d));
+                        rest.remove_prefix(d == std::string_view::npos ? rest.size() : d + 1);
+                    }
+                    if (!chain.empty()) s_bars.emplace_back(std::string(item.substr(0, dot)), std::move(chain));
+                }
+            }
+            bool changed = false;
+            std::string which;
+            int count = 0;
+            for (const auto& [menu, chain] : s_bars) {
+                if (menu != a_name) continue;
+                GV bar;
+                const int n = Resolve(a_root, chain, bar) ? ChildCount(bar) : -1;
+                std::string key;
+                for (const auto& c : chain) { key += c; key += '.'; }
+                auto& was = a_menu.watched.try_emplace(key, -1).first->second;
+                if (was == n) continue;
+                was = n;
+                if (n > 0) { changed = true; which = key; count = n; }
+            }
+            if (!changed) return false;
+            const auto start = Clock::now();
+            std::vector<Chain> places;
+            Chain chain;
+            int nodes = 0;
+            Find(a_root, chain, places, 0, nodes);
+            a_menu.places = std::move(places);
+            a_menu.objects = nodes;
+            static int s_said = 0;
+            if (s_said++ < 40)
+                REX::INFO("prompts: {}'s watched bar {} has {} now: walked at once, {} places in {} objects, {:.2f} ms ([Prompts] sWatchBars)", a_name, which, count,
+                    a_menu.places.size(), nodes, std::chrono::duration<double, std::milli>(Clock::now() - start).count());
+            return true;
+        }
+
         void AfterMenuAdvance(RE::IMenu* a_menu)
         {
             const auto& s = GetSettings();
@@ -874,9 +945,10 @@ namespace ngvr::prompts
             const auto at = g_menus.find(a_menu->menuName.c_str());
             if (at == g_menus.end()) return;
             const bool hud = at->first == "HUDMenu";
-            if (at->second.places.empty() && !hud) return;
             GV root;
-            if (!movie->GetVariable(&root, "root") || !root.IsObject()) return;
+            if (!s.promptsWatchBars.empty() && movie->GetVariable(&root, "root") && root.IsObject()) WatchBars(root, at->second, s, at->first);
+            if (at->second.places.empty() && !hud) return;
+            if (!root.IsObject() && (!movie->GetVariable(&root, "root") || !root.IsObject())) return;
             g_afterAdvance = true;
             const auto writes = g_writes;
             FixMenu(root, at->second, s, at->first);

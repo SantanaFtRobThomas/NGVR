@@ -1365,6 +1365,7 @@ namespace ngvr
             s.promptsFallUiGlyphSize = std::clamp(r.getFloat("Prompts", "fFallUiGlyphSize", s.promptsFallUiGlyphSize), 0.3f, 4.0f);
             s.promptsNewMenuSeconds = std::clamp(r.getFloat("Prompts", "fNewMenuSeconds", s.promptsNewMenuSeconds), 0.0f, 60.0f);
             s.promptsNewMenuWalkEvery = std::clamp(r.getFloat("Prompts", "fNewMenuWalkEvery", s.promptsNewMenuWalkEvery), 0.0f, 5.0f);
+            s.promptsWatchBars = r.getString("Prompts", "sWatchBars", s.promptsWatchBars);
             s.subtitlesDialogue = std::clamp(r.getInt("Subtitles", "iDialogue", s.subtitlesDialogue), -1, 1);
             s.subtitlesGeneral = std::clamp(r.getInt("Subtitles", "iGeneral", s.subtitlesGeneral), -1, 1);
             s.subtitlesLog = r.getBool("Subtitles", "bLog", s.subtitlesLog);
