@@ -565,7 +565,7 @@ namespace ngvr
         float       holstersZoneChestAcrossCm = 35.0f, holstersZoneChestBottomCm = -55.0f, holstersZoneChestBackCm = -5.0f;   // fZoneChestAcrossCm, ...
         float       holstersZoneFrontCm = 20.0f;   // [Holsters] fZoneFrontCm: both zones end this far ahead of the eyes
         float       holstersDownDegrees = 30.0f;  // [Holsters] fDownDegrees: with bZones, the drawn gun this far below level to go in
-        float       holstersSquareCm = 5.0f;      // [Holsters] fSquareCm: with bZones, iShowSlots' square at a slot, this wide
+        float       holstersSquareCm = 3.0f;      // [Holsters] fSquareCm: with bZones, iShowSlots' square at a slot, this wide
         bool        holstersChestPistolsOnly = true;   // [Holsters] bChestPistolsOnly: only a pistol (WeaponTypePistol) goes in the chest
         bool        holstersLog = false;          // [Holsters] bLog
         std::string holstersButton = "Grip";      // [Holsters] sButton: the gun hand's button that holsters and draws: Grip, A, B or Trigger
