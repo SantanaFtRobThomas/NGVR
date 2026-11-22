@@ -6228,6 +6228,36 @@ level frame that follows the head's yaw with FO4VR's lag. A line the HUD hasn't 
 
 Not covered: General Subtitles (lines not said to you) with bOwn, the player's own line's look, and a menu opening over a line.
 
+### Answers to the play test of 21 November (c) (2026-11-22, list 21c)
+
+The user's answers saved in `shots/work/playtest-open-2026-11-21c.md`, from the play of 2026-11-22 12:27
+(`logs/play/NGVR-20261122-122722.log`, F10s 12:27 to 12:44). Items 3 and 5 worked. Item 10 (frame rate) waits till the
+visual items are done, at the user's word: the INI's performance keys were left alone.
+
+| Item | What was done | Commit | Proof | Measured or inferred |
+|---|---|---|---|---|
+| 8: only the left wrist, the trigger turns the lock | `[Lockpick] bWristTurnsLock` (0): with bWrists the lock hand's roll does nothing and its trigger turns the lock; the tutorial says so; bWristsWaitAfterBreak holds the lock after a break till the trigger is let go | e3923df | lwt1 a 45 degree right roll left the lock still, the trigger turned it; one pin broke in 12 s held; lwt0 the roll turned it to 46 degrees; lwt2 (wait off) three pins broke | measured |
+| 4: the left grip recentres the UI in the Looks menu | `[Looks] bGripsAreTheMenus`: the grips the Looks menu takes (bDoneOnRightGrip, bNextOnLeftGrip) are marked as a menu's (`input::LooksTakes`), so `[Laser] bLeftGripReplacesPanel` and the rest stand aside | edc3ab2 | lgs1 the head turned 30 right, the tap left the panel ahead; lgs0 "panel: the left grip put it where you're looking" at (0.75 1.60 -1.30) | measured |
+| 7: holster rings too big, never green where the hand goes | `[Holsters] bZones` (sLayout=Two): the side and chest are zones from the eyes along the body's facing (fZoneSideCm 12, fZoneTopCm -10, fZoneChestAcrossCm 35, fZoneChestBottomCm -55, fZoneChestBackCm -5, both end fZoneFrontCm 20 ahead); a drawn gun goes in only with its barrel fDownDegrees 30 below level (5 less once it is); an empty hand draws unless the grab has something marked for it; iShowSlots draws a fSquareCm 5 square at each slot, square to the head, green where a grip would act (Blit's glow ring with glow.x 3) | f8b85aa | hzn2: the user's spot (32 2 -9) 80 degrees down put it away, 20 down nothing, held out (18 24 -22) nothing, the chest 47 down took it and gave it back; hzn3 (spheres): the spot and the chest nothing; the squares green and white in the stills, upright in hzn4 | measured |
+| New: the bench's prompt inside the bench, small | `[Activate] bCardBenches` (on): at a workbench (furniture with wbData) the game shows its loot list, whose Loot piece hung at the pick's point; the game's card takes it, the loot list's own A and X (QuickContainerWidget_mc.AButton, XButton) its two lines; works without bCardPrompt too | ad6751b | bnc3 a card over the hand, "Weapons Workbench" A Use, X Transfer; bnc2 the same card with bCardPrompt=0; bnc4 the loot list's text at the bench, under the vise | measured |
+| 6, Q3, Q4: the user's SVG markers, the custom marker's name | `markers/*.svg` (the user's, in the repo) made into `src/MarkerShapes.h` by `tools/svgshape.py` (each drawing's own bounds, its stem's foot on the picture's point); `[QuestMarkers] bUserShapes`: the quest markers filled, the player's hollow, drawn as its outer edge with an fPlayerMarkerStroke band (the drawing's 1-unit outline is under a pixel at 2 degrees, mku1); `bPlayerMarkerPlace`: the label names the marker cell's location, or the first parent location with a map marker within fPlayerMarkerPlaceMetres. FO4VR's exe only registers sPlayerSetMarkerName ("Custom Destination", setting at 0x1437573e8 in 1.2.72) and never reads it by its address | 176f26d | mku1 the drawings and "Sanctuary"; mku2 the hollow band; mku0 chevrons and "Custom destination" | measured |
+| 2: FallUI's flash of old glyphs, "(LT) PLAYER" | `[Prompts] sWatchBars` (FallUI's PlayerInventory_mc.BetterButtonBar): looked at in the menu's advance each frame; when its buttons change the menu is walked and fixed in that frame, before its picture. `sHiddenHints` Menu:LABEL entries hide a menu's hint by its label; ContainerMenu:PLAYER in the user's INI (the button is FallUI's SwitchToPlayerButton) | 67beca5 | fwb3 the bar's 18 buttons came 23 ms after the first walk and were fixed in that frame; fwb4 (empty) 252 ms after; fwb5 no PLAYER after EXIT, fwb6 there | measured |
+| 9: water ripples differ as you leave it, a ripple texture in the air | Stopped at the user's word ("If that ripple isn't an NGVR bug, or at least isn't a trivial fix, move on"). The F10 at 12:41 shows the eyes differ; the harness (wrr1, wrr0, wrt1, wrf0) didn't reproduce the wake. Seen there, not classified: wrr1 a streak band at the horizon, wrf0 black patches | none | none | measured on the F10, not reproduced |
+| Q1: the terminal's "very smooth slide out" (1244ish) | Read the 12:43:36 exit (visit 3, bLogCameraAtKeep): the left eye's camera kept put in the world through the put-back (left eye (-9.34 -37.74) from the player before, (5.64 -9.16) after, the same world point if those are from the player's place, inferred); the game's own first-person camera rose from 79 to 120 over 0.6 s, which NGVR's eyes don't follow; from 0.9 s after, a steady 1.7 degrees a frame turn (the player's heading -7 to -17), as a stick turn. Asked in 22 | none | the user's log | measured |
+
+Notes for the next session:
+- The harness hand's drawn gun points about 40 degrees below the fake controller's line (RA pitch 0 aimed it 40 down: hzn1's "level"
+  pose holstered at 40 down). For a body-frame pose with the head pitched, work the hand out in the head's axes (batch-991's notes).
+- The user's F10 replay line at a bench doesn't aim the harness hand at it (bnc1: the pick met the bench only while the player
+  turned at 5 s). Face it instead: bench FE0099B3 is straight ahead from (-110.8 -742.9) at heading 27 (batch-995).
+- RGRAB (DONE)'s flicker under the laser in the Looks menu: not looked into; the user's log has no hint rewrites at those times
+  (bLog was off). Asked in 22.
+- The lock's tutorial text with bWristTurnsLock=0 was set (lwt1, "now NGVR's text"); no still shows the box (it's out of view).
+- The console's `activate player` on the test cell's locker FE00995E no longer opens its ContainerMenu (fwb0, fwb1, fwb2, with the
+  card prompts off too; batch-932's fbx1 opened it on 21 Nov). Not chased: the left X, the loot list's Transfer, opens it (batch-997).
+- FallUI's container hints' place names change run to run (the headers instance48 to 50 in fwb3, instance198 and 199 in fwb4); the
+  bar's own buttons were instance417 to 426 in both. Name a hint by Menu:LABEL, not by its path.
+
 ### Answers to the play test of 21 November (2026-11-21, list 21b)
 
 The user's answers saved in `shots/work/playtest-open-2026-11-21b.md` at 10:54, from the play of 2026-11-21 10:29
