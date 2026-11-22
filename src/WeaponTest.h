@@ -17,7 +17,8 @@ namespace ngvr::weapontest
     void PollKeys();
 
     // "ngvr.wt ACTION" from [Debug] sTimedCommands (Debug.cpp), on the main thread, as the keys do: scope, magazine, weapon, ok,
-    // nok NOTE (no window), window (NOK with the window, as the key), start (the gun in hand, nothing changed but the panel), again
+    // nok NOTE (no window), window (NOK with the window, as the key), fill NOTE (the open window given that note and its OK pressed,
+    // as typing and Enter would), start (the gun in hand, nothing changed but the panel), again
     // (the same config built again), gun KEY (that gun, plugin|id or its form ID in hex, at its stock parts), queue (the queue file read again). What it
     // did, for the log.
     std::string Command(std::string_view a_args);

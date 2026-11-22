@@ -64,6 +64,7 @@ namespace ngvr::weapontest
         Status              g_status;
         std::atomic<bool>   g_engaged{ false };      // a key has been used: the panel shows
         std::atomic<bool>   g_noteOpen{ false };     // the NOK window is up: the keys do nothing
+        std::atomic<HWND>   g_noteWnd{ nullptr };    // that window, for `ngvr.wt fill`
         std::atomic<std::int64_t> g_readBackAt{ 0 }; // steady-clock ms when the gun just put in hand is read back; 0 none
 
         bool                g_listed = false;
@@ -782,6 +783,9 @@ namespace ngvr::weapontest
                     return 0;
                 }
                 break;
+            case WM_ACTIVATE:
+                REX::INFO("weapon test: the NOK window {} the active window", LOWORD(a_w) != WA_INACTIVE ? "is" : "isn't");
+                break;
             case WM_CLOSE:
                 ::DestroyWindow(a_wnd);
                 return 0;
@@ -839,6 +843,7 @@ namespace ngvr::weapontest
                     if (c) ::SendMessageW(c, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
                 ::SetForegroundWindow(wnd);
                 ::SetFocus(edit);
+                g_noteWnd = wnd;
                 REX::INFO("weapon test: the NOK window is up for {}", id);
                 MSG msg;
                 while (::GetMessageW(&msg, nullptr, 0, 0) > 0) {
@@ -847,6 +852,7 @@ namespace ngvr::weapontest
                         ::DispatchMessageW(&msg);
                     }
                 }
+                g_noteWnd = nullptr;
                 const std::string note = state.saved ? Narrow(state.text) : std::string();
                 REX::INFO("weapon test: the NOK window closed for {}: {}", id, state.saved ? std::format("note of {} characters", note.size()) : std::string("no note"));
                 if (state.saved && !note.empty())
@@ -961,6 +967,14 @@ namespace ngvr::weapontest
         DWORD pid = 0;
         if (fg) ::GetWindowThreadProcessId(fg, &pid);
         bool ours = fg && pid == ::GetCurrentProcessId() && !g_noteOpen.load();
+        // Said each time the game's window becomes, or stops being, Windows' foreground window: the keys are read only while it is.
+        // Under Wine that isn't proof of the desktop's focus: run wtk1 (2026-11-22) had it foreground from the start, and five keys
+        // sent by ydotool never reached it.
+        static int s_wasForeground = -1;
+        if (const int is = ours ? 1 : 0; is != s_wasForeground) {
+            s_wasForeground = is;
+            REX::INFO("weapon test: the game's window {} the foreground window{}", is ? "is" : "isn't", is ? " (its keys are read)" : " (another window, or the NOK window, is)");
+        }
         if (ours)
             if (auto* ui = RE::UI::GetSingleton(); ui && menus::IsOpen(ui, RE::BSFixedString("Console"))) ours = false;
         for (auto& k : s_keys) {
@@ -992,6 +1006,13 @@ namespace ngvr::weapontest
             return built ? "built again" : "not built: " + g_busy;
         }
         if (verb == "window") return Act(Action::Nok, rest, true, ::GetForegroundWindow());   // NOK with the window, as the key
+        if (verb == "fill") {   // the open NOK window's box given this text and its OK pressed, as typing and Enter would: a harness has no keyboard
+            HWND wnd = g_noteWnd.load();
+            if (!wnd) return "no NOK window open";
+            ::SendMessageW(::GetDlgItem(wnd, kEditId), WM_SETTEXT, 0, reinterpret_cast<LPARAM>(Wide(rest).c_str()));
+            ::PostMessageW(wnd, WM_COMMAND, MAKEWPARAM(IDOK, BN_CLICKED), reinterpret_cast<LPARAM>(::GetDlgItem(wnd, IDOK)));
+            return "the NOK window given '" + rest + "' and its OK pressed";
+        }
         if (verb == "queue") {
             if (!GetSettings().weaponTest) return "[WeaponTest] bEnabled is off";
             List();
@@ -1023,7 +1044,7 @@ namespace ngvr::weapontest
             Publish();
             return built ? "built " + g_guns[g_gun].name : "not built: " + g_busy;
         }
-        return "unknown: ngvr.wt scope|magazine|weapon|ok [note]|nok [note]|window|start|again|queue|gun plugin|id";
+        return "unknown: ngvr.wt scope|magazine|weapon|ok [note]|nok [note]|window|fill note|start|again|queue|gun plugin|id";
     }
 
     bool Current(Status& a_out)
