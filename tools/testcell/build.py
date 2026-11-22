@@ -21,7 +21,8 @@ The cell:
                     y -700   the workbenches: weapons A, armour, chemistry, cooking stove, power armour station, the robot workbench
                              (Automatron), the workshop bench, and a T-60 suit with a fusion core.
                     y -1050  the containers: footlocker, locker, desk, safe (locked, novice), filing cabinet, toolbox, ammo box, cooler,
-                             bin, mailbox, till, first aid box, suitcase.
+                             bin, mailbox, till, first aid box, suitcase; then a desk (x 1258) with two holotapes in it, a voice log and
+                             Grognak, and a third, a voice log, loose on top.
                     y -1400  a wall with a wall terminal, a desk with a desk terminal, a table of loose things, more loose things on the
                              floor, the talker, three T-posed dummies at arm's length for melee, and a dead raider.
                     y -1650  the traps: a tripwire (x 600) and a pressure plate (x 1100), each setting off a string of can chimes
@@ -95,7 +96,7 @@ class Masters:
     """The base forms the cell uses, by editor id, from the masters, with form ids as this plugin sees them."""
 
     def __init__(self, data, dlc):
-        types = {'FURN', 'CONT', 'STAT', 'MSTT', 'MISC', 'TERM', 'NPC_', 'FACT', 'KYWD', 'LCRT', 'CELL', 'REFR', 'ACHR', 'OTFT', 'AVIF', 'ACTI'}
+        types = {'FURN', 'CONT', 'STAT', 'MSTT', 'MISC', 'TERM', 'NPC_', 'FACT', 'KYWD', 'LCRT', 'CELL', 'REFR', 'ACHR', 'OTFT', 'AVIF', 'ACTI', 'NOTE'}
         self.names = ['Fallout4.esm']
         self.plugins = {'Fallout4.esm': esp.Plugin(os.path.join(data, 'Fallout4.esm'), types, {DEBUG_RANGE})}
         if dlc and os.path.exists(os.path.join(data, 'DLCRobot.esm')):
@@ -251,6 +252,24 @@ def terminal(m, fid, edid, like, title, items):
     return esp.Rec('TERM', fid, subs)
 
 
+def holotapes(m, fid, edid, like, name, notes):
+    """A container with the game's `like` model, named name, that holds one of each of notes (holotapes, by editor id) and nothing
+    else. The name is this plugin's own: the master's FULL is an index into its strings files, which this plugin hasn't (hbd1 showed
+    it as two bytes of nonsense)."""
+    subs = [('EDID', esp.zstr(edid))]
+    for st, d in m.rec(like).subs:
+        if st in ('EDID', 'COCT', 'CNTO', 'COED', 'VMAD'):
+            continue
+        if st == 'FULL':
+            subs.append((st, esp.zstr(name)))
+            continue
+        if st == 'DATA':   # the container's items go before its flags and weight, as the game writes them
+            subs.append(('COCT', u32(len(notes))))
+            subs += [('CNTO', struct.pack('<Ii', m.fid(n), 1)) for n in notes]
+        subs.append((st, d))
+    return esp.Rec('CONT', fid, subs)
+
+
 def talk(b, m, talker_base, talker_ref):
     """The talker's quest: an alias for the talker, a greeting that starts a scene, and the scene's four lines with a reply each."""
     quest, scene, greet = b.new(), b.new(), b.new()
@@ -335,6 +354,7 @@ def build(m, hostile=False):
         extra = [('XLOC', bytes(16))] if e == 'Loot_Prewar_Safe' else []
         b.place(e, (x, -1050.0, 0.0), (0.0, 0.0, SOUTH), extra=extra, edid=f"NGVRTest{e.replace('Loot_', '').replace('_', '')}Ref")
         x += hi[0]
+    row_c_end = x
 
     # Row T. The wall terminal on a wall's south face; the desk terminal on a desk. The wall's model is a flat panel at its own x -112
     # (bounds x -112 to -112, y -128 to 128): turned a quarter (as DebugRange turns them), the panel faces south at the reference's y + 112.
@@ -516,6 +536,18 @@ def build(m, hostile=False):
         lx += hi[0]
     if lx > 3150.0:
         raise SystemExit(f"the locked row reaches x {lx:.0f}, into the arena's navmesh at 3200")
+    # A desk with two holotapes in it, a voice log and a Pip-Boy game, and a third, a voice log, loose on top, for the card's Play line
+    # (the user's play test of 2026-11-22, item 1: "Place a holotape in the test cell so I can test this"), at the end of row C. Its
+    # forms are the last made, so every earlier one keeps its id and the harness's recipes that name them still work.
+    holotape_desk, holotape_ref = b.new(), b.new()
+    lo, hi = m.bounds('OfficeDesk01')
+    hx = row_c_end - lo[0] + 40.0
+    b.place(holotape_desk, (hx, -1050.0, 0.0), (0.0, 0.0, SOUTH), fid=holotape_ref, edid='NGVRTestHolotapeDeskRef')
+    loose = b.place('BoSHolotapeCITReconReport', (hx, -1050.0, hi[2] + 1.0), (0.0, 0.0, SOUTH), edid='NGVRTestLooseHolotapeRef')
+    print(f"the holotape desk: base {holotape_desk & 0xFFF:03X}, reference {holotape_ref & 0xFFF:03X}, the loose holotape {loose & 0xFFF:03X}, "
+          f"at ({hx:.0f} -1050), its top at z {hi[2]}")
+    groups.insert(0, esp.Group(b'CONT', 0, [holotapes(m, holotape_desk, 'NGVRTestHolotapeDesk', 'OfficeDesk01', 'Desk',
+                                                      ['BoSHolotapeGenericPersonalLog', 'Grognak_HolotapeGame'])]))
     print(f"the locked row (novice), references for prid: {' '.join(f'{r & 0xFFF:03X}' for r in locked)}; it ends at x {lx:.0f}")
     print(f"{copied} references copied from DebugRange, {len(b.persistent) + len(b.temporary)} in the cell, forms 0x800 to {b.next - 1:#x}")
     print(f"for ngvr.prid, the low 12 bits of the runtime ids (FE, the light slot, then these): talker {talker_base & 0xFFF:03X}, "
