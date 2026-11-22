@@ -402,6 +402,7 @@ namespace ngvr
         float       reloadBreechChamberGap = 0.3f;   // the load's shapes this near each other, in units, are one chamber; apart, separate chambers
         bool        reloadBreechChambers = false;   // separate chambers, as many as the gun holds, are loaded one a push, and only the spent come out
         float       reloadBreechEjectorSeconds = 0.3f;   // a learned ejector pushes out and back this long as the load's thrown out; 0 = not drawn
+        bool        reloadWatchAmmoGate = true;    // bWatchAmmoGate: a gun on sAmmoModelWeapons is measured once its gate node is still too
         bool        reloadHammers = false;        // a single-action revolver's hammer falls with each shot and is cocked by hand before the next (with bBreeches)
         std::string reloadHammerWeapons = "dlcnukaworld.esm|0415b3,fallout4.esm|0ce97d,fallout4.esm|14831b";   // plugin|id: the guns cocked by hand (the Western, the .44, the Pipe Revolver)
         std::string reloadHammerNode = "WeaponExtra1";   // the node the hammer turns on; a gun without it, the node holding a shape named with "Hammer"

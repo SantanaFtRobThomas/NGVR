@@ -79,6 +79,7 @@ namespace ngvr::reload
         constexpr float kSettleSeconds = 3.0f;   // how long after a draw the game may yet refill the gun
         constexpr float kZeroedSeconds = 0.5f;   // how long a gun emptied at once is given to be put away
         constexpr int   kMeasureFrames = 10;
+        constexpr int   kGateWaitFrames = 400;   // bWatchAmmoGate: the longest a gun's measure waits for its gate node to be still
         constexpr int   kMaxChambers = 8;        // bBreeches: a load in more chambers than this is taken as one     // the parts are measured this long after the gun appears, by when it's been placed
 
         // PlayerControls::DoAction's actions, from DEFAULT_OBJECT.
@@ -2306,8 +2307,8 @@ namespace ngvr::reload
         // and the .44's was still a degree short of it at the end of the equip animation (run cm2).
         if (s_frames > 0) {
             static bool s_waiting = false;
-            static RE::NiTransform s_was[2];
-            static std::uint32_t s_wasFor[2]{};
+            static RE::NiTransform s_was[3];
+            static std::uint32_t s_wasFor[3]{};
             auto* const player = RE::PlayerCharacter::GetSingleton();
             const auto state = player ? player->weaponState : RE::WEAPON_STATE::kSheathed;
             bool moving = state != RE::WEAPON_STATE::kSheathed && state != RE::WEAPON_STATE::kDrawn;
@@ -2322,8 +2323,19 @@ namespace ngvr::reload
             const auto* const gunForm = player ? EquippedGun(player).form : nullptr;
             const bool hammerGun = s.reloadHammers && !s.reloadHammerNode.empty() && gunForm && OnKeys(s.reloadHammerWeapons, KeyOf(gunForm));
             const RE::BSFixedString hammerName{ hammerGun ? s.reloadHammerNode.c_str() : "WeaponMagazine" };
-            const RE::BSFixedString* const names[2]{ &s_watchName, &hammerName };
-            for (int i = 0; i < 2; ++i) {
+            // [Reload] bWatchAmmoGate: a gun on sAmmoModelWeapons waits till its gate node is still too. The Harpoon Gun's WeaponExtra1, where
+            // the harpoon sits, slides 33 units along the gun over 0.17 s after its model's put on with the weapon drawn, and was measured part
+            // way (wth5; the user's weapon test, 2026-11-22 23:41:11). For kGateWaitFrames at most, so a gate an animation keeps moving is
+            // measured anyway.
+            static int s_gateFrames = 0;
+            static std::uint32_t s_gateFor = 0;
+            if (s_gateFor != s_serial) { s_gateFor = s_serial; s_gateFrames = 0; }
+            std::string gate;
+            const bool watchGate = s.reloadWatchAmmoGate && gunForm && s.reloadSingleRounds && !s.reloadAmmoModelWeapons.empty() &&
+                                   AmmoModelOf(s.reloadAmmoModelWeapons, KeyOf(gunForm), gate) && !gate.empty() && ++s_gateFrames <= kGateWaitFrames;
+            const RE::BSFixedString gateName{ watchGate ? gate.c_str() : "WeaponMagazine" };
+            const RE::BSFixedString* const names[3]{ &s_watchName, &hammerName, &gateName };
+            for (int i = 0; i < 3; ++i) {
                 const auto* const watched = a_held->GetObjectByName(*names[i]);
                 if (!watched) continue;
                 const auto& l = watched->local;

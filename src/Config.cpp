@@ -502,6 +502,7 @@ namespace ngvr
             s.reloadBreechChamberGap = std::clamp(r.getFloat("Reload", "fBreechChamberGap", s.reloadBreechChamberGap), 0.0f, 10.0f);
             s.reloadBreechChambers = r.getBool("Reload", "bBreechChambers", s.reloadBreechChambers);
             s.reloadBreechEjectorSeconds = std::clamp(r.getFloat("Reload", "fBreechEjectorSeconds", s.reloadBreechEjectorSeconds), 0.0f, 5.0f);
+            s.reloadWatchAmmoGate = r.getBool("Reload", "bWatchAmmoGate", s.reloadWatchAmmoGate);
             s.reloadHammers = r.getBool("Reload", "bHammers", s.reloadHammers);
             s.reloadHammerWeapons = r.getString("Reload", "sHammerWeapons", s.reloadHammerWeapons);
             s.reloadHammerNode = r.getString("Reload", "sHammerNode", s.reloadHammerNode);
