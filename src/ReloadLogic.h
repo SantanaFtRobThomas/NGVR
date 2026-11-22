@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <optional>
 #include <string>
@@ -760,9 +761,42 @@ inline bool StepFlick(Flick& f, float dt, float elevation, float a_window = 0.15
     return false;
 }
 
+// A way out of the gun in a magazine's own axes, as sCellWeapons and sMagazineWays give it: an axis (x, -x, y, -y, z or -z, any case, an
+// optional +), or three numbers apart by spaces or '/' (the Baseball Launcher's can, "0.71 0 0.71": up and right at 45 degrees, as the
+// Gatling Laser's reload it plays has it), made a unit. False, and a_down left, for anything else or a zero vector.
+inline bool ParseWay(std::string_view way, math::Vec3& a_down) {
+    while (!way.empty() && (way.front() == ' ' || way.front() == '\t')) way.remove_prefix(1);
+    while (!way.empty() && (way.back() == ' ' || way.back() == '\t')) way.remove_suffix(1);
+    std::string_view axis = way;
+    float sign = 1;
+    if (!axis.empty() && (axis.front() == '-' || axis.front() == '+')) { sign = axis.front() == '-' ? -1.0f : 1.0f; axis.remove_prefix(1); }
+    if (axis.size() == 1) {
+        const char a = axis.front() >= 'A' && axis.front() <= 'Z' ? static_cast<char>(axis.front() - 'A' + 'a') : axis.front();
+        if (a < 'x' || a > 'z') return false;
+        a_down = { a == 'x' ? sign : 0.0f, a == 'y' ? sign : 0.0f, a == 'z' ? sign : 0.0f };
+        return true;
+    }
+    if (way.size() > 63) return false;
+    char buf[64]{};
+    for (std::size_t i = 0; i < way.size(); ++i) buf[i] = way[i] == '/' ? ' ' : way[i];
+    float v[3]{};
+    const char* p = buf;
+    for (float& c : v) {
+        char* end = nullptr;
+        c = std::strtof(p, &end);
+        if (end == p) return false;
+        p = end;
+    }
+    while (*p == ' ' || *p == '\t') ++p;
+    const float length = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    if (*p != 0 || !(length > 1e-3f)) return false;
+    a_down = { v[0] / length, v[1] / length, v[2] / length };
+    return true;
+}
+
 // [Reload] sCellWeapons: a gun whose cell, core or drum is a shape of its own under WeaponMagazine, "plugin|id:shape" or
-// "plugin|id:shape:way", comma-separated. The shape is the start of its name, any case; the way, x, -x, y, -y, z or -z, is how it runs out
-// of the gun in its own axes, or, left out, the face of its box farthest from its origin. False for a gun that isn't there.
+// "plugin|id:shape:way", comma-separated. The shape is the start of its name, any case; the way (ParseWay) is how it runs out of the gun in
+// its own axes, or, left out, the face of its box farthest from its origin. False for a gun that isn't there.
 struct CellEntry {
     std::string shape;
     bool        way = false;
@@ -788,17 +822,31 @@ inline bool CellOf(std::string_view list, std::string_view key, CellEntry& out) 
         CellEntry e;
         e.shape = std::string(shape);
         if (second != std::string_view::npos) {
-            std::string_view way = trim(rest.substr(second + 1));
-            float sign = 1;
-            if (!way.empty() && (way.front() == '-' || way.front() == '+')) { sign = way.front() == '-' ? -1.0f : 1.0f; way.remove_prefix(1); }
-            if (way.size() != 1) return false;
-            const char a = way.front() >= 'A' && way.front() <= 'Z' ? static_cast<char>(way.front() - 'A' + 'a') : way.front();
-            if (a < 'x' || a > 'z') return false;
+            if (!ParseWay(rest.substr(second + 1), e.down)) return false;
             e.way = true;
-            e.down = { a == 'x' ? sign : 0.0f, a == 'y' ? sign : 0.0f, a == 'z' ? sign : 0.0f };
         }
         out = e;
         return true;
+    }
+    return false;
+}
+// [Reload] sMagazineWays: a gun whose magazine, WeaponMagazine itself, goes into the gun another way than up its own -z: "plugin|id:way",
+// comma-separated, the way (ParseWay) it comes out of the gun in its own axes. False, and a_down left, for a gun not listed or a way that
+// isn't one.
+inline bool MagazineWayOf(std::string_view list, std::string_view key, math::Vec3& a_down) {
+    const auto trim = [](std::string_view t) {
+        while (!t.empty() && (t.front() == ' ' || t.front() == '\t')) t.remove_prefix(1);
+        while (!t.empty() && (t.back() == ' ' || t.back() == '\t')) t.remove_suffix(1);
+        return t;
+    };
+    while (!list.empty()) {
+        const auto comma = list.find(',');
+        const std::string_view entry = list.substr(0, comma);
+        list.remove_prefix(comma == std::string_view::npos ? list.size() : comma + 1);
+        const auto bar = entry.find('|');
+        const auto colon = bar == std::string_view::npos ? std::string_view::npos : entry.find(':', bar);
+        if (colon == std::string_view::npos || !OnKeys(entry.substr(0, colon), key)) continue;
+        return ParseWay(trim(entry.substr(colon + 1)), a_down);
     }
     return false;
 }

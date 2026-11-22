@@ -2401,6 +2401,18 @@ namespace ngvr::reload
                 if (cell && cellEntry.way) parts.ownDown = cellEntry.down;
                 else if ((magazine == plug || cell) && parts.geometry && !parts.geometry->magazine.Empty())
                     parts.ownDown = well::FarthestFace(parts.geometry->magazine.lo, parts.geometry->magazine.hi);
+                // sMagazineWays: WeaponMagazine itself in another way, as listed. The Assault Rifle's goes in from its left: its standard
+                // magazine's box reaches 13.2 units out along its -x and 1.1 down its -z, and in up -z it slid up into the gun from below
+                // (the user's weapon test, 2026-11-22 23:06 and 23:07, the drum and the quick eject magazine: "it slides up rather than
+                // clicks in horizontally").
+                else if (magazine != plug && !cell && !s.reloadMagazineWays.empty()) {
+                    auto* const player = RE::PlayerCharacter::GetSingleton();
+                    const auto* const form = player ? EquippedGun(player).form : nullptr;
+                    if (m::Vec3 way{}; form && MagazineWayOf(s.reloadMagazineWays, KeyOf(form), way)) {
+                        parts.ownDown = way;
+                        if (s.reloadLog) REX::INFO("reload: '{}': its magazine runs out along ({:.0f} {:.0f} {:.0f}) in its axes, as sMagazineWays says", a_held->name.c_str(), way.x, way.y, way.z);
+                    }
+                }
                 s_ownDown = parts.ownDown;
                 if (s.reloadLog && (magazine == plug || cell))
                     REX::INFO("reload: the {} runs out along ({:.0f} {:.0f} {:.0f}) in its axes{}", cell ? "cell" : "P-Mag's magazine", parts.ownDown.x, parts.ownDown.y, parts.ownDown.z,

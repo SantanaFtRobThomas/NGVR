@@ -452,6 +452,19 @@ int main() {
         CHECK(!CellOf("fallout4.esm|09983b:Cell:-xy", "fallout4.esm|09983b", cell));
         CHECK(NameStarts("LaserRifleMicrofusionCell:0", "laserriflemicrofusioncell") && !NameStarts("Cell", "CellCore") && !NameStarts("x", ""));
     }
+    {   // sMagazineWays: a gun's magazine out of the gun another way than -z, the Assault Rifle's to its left.
+        ngvr::math::Vec3 down{ 0, 0, -1 };
+        CHECK(MagazineWayOf("fallout4.esm|00463f:-x", "Fallout4.esm|00463F", down));
+        CHECK((down.x == -1 && down.y == 0 && down.z == 0));
+        down = { 0, 0, -1 };
+        CHECK(MagazineWayOf("fallout4.esm|004822:z, fallout4.esm|00463f : +Y", "fallout4.esm|00463f", down));
+        CHECK((down.x == 0 && down.y == 1 && down.z == 0));
+        down = { 0, 0, -1 };
+        CHECK(!MagazineWayOf("fallout4.esm|00463f:-x", "fallout4.esm|004822", down));
+        CHECK(!MagazineWayOf("fallout4.esm|00463f:sideways", "fallout4.esm|00463f", down));
+        CHECK(!MagazineWayOf("", "fallout4.esm|00463f", down));
+        CHECK((down.x == 0 && down.y == 0 && down.z == -1));
+    }
     {   // sGraphEvents: the Acid Soaker's graph told it's reloaded, its events in order.
         std::vector<std::string> events{ "kept" };
         CHECK(GraphEventsOf("dlcnukaworld.esm|007bc6:weaponFireEffect/reloadComplete", "DLCNukaWorld.esm|007BC6", events));
@@ -463,6 +476,18 @@ int main() {
         CHECK(!GraphEventsOf("dlcnukaworld.esm|007bc6: / ", "dlcnukaworld.esm|007bc6", events));
         CHECK(!GraphEventsOf("", "dlcnukaworld.esm|007bc6", events));
         CHECK((events.size() == 1 && events[0] == "kept"));
+    }
+    {   // A way as three numbers: the Baseball Launcher's can, up and right at 45 degrees; '/' as a space; zero or junk refused.
+        ngvr::math::Vec3 down{ 0, 0, -1 };
+        CHECK(ParseWay("0.71 0 0.71", down) && std::fabs(down.x - 0.7071f) < 1e-3f && down.y == 0 && std::fabs(down.z - 0.7071f) < 1e-3f);
+        CHECK(ParseWay(" 1/0/1 ", down) && std::fabs(down.x - 0.7071f) < 1e-3f);
+        CHECK(ParseWay("-Z", down) && down.x == 0 && down.y == 0 && down.z == -1);
+        CHECK(!ParseWay("0 0 0", down) && !ParseWay("1 2", down) && !ParseWay("1 2 3 4", down) && !ParseWay("w", down) && !ParseWay("", down));
+        CHECK(down.z == -1);
+        CellEntry cell;
+        CHECK(CellOf("ccsbjfo4003-grenade.esl|000152:BaseballCan01:0.71 0 0.71", "ccsbjfo4003-grenade.esl|000152", cell) && cell.way
+              && cell.shape == "BaseballCan01" && std::fabs(cell.down.z - 0.7071f) < 1e-3f);
+        CHECK(CellOf("fallout4.esm|0e27bc:WeaponMagazineChild5:z", "fallout4.esm|0e27bc", cell) && cell.way && cell.down.z == 1);
     }
     {   // sAmmoModelWeapons: a gun and its gate, WeaponMagazine if none is given.
         std::string gate;
