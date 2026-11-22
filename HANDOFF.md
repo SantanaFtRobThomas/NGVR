@@ -6259,10 +6259,13 @@ Notes for the next session:
 - The console's `activate player` on the test cell's locker FE00995E stopped opening it because base-user.ini has bBothPrompts=1
   (see the table: 5df4739). The locker is the lockpick harness's, Novice-locked: unlock it first. The left X on it is the game's
   QCOpenTransferMenu (fwc3), not the off card's activate.
-- Open: `activate player` on the ref the game's pick holds on the OFF hand opens nothing (fwc9, fwd1, fwd2: the gun hand at the sky,
-  the off hand on FE00995F). bEitherHand=0 opens it (fwd3), and so does the pick on the gun hand (fwd0, fwd4). Not the double cast:
-  a one-pick-a-frame choice (bEitherHandOnePick, b118) still lost it (fwd1), so it was taken out. Cause unknown; only a script or the
-  console activating what the off hand points at is affected.
+- The game's own: `activate player` on a container whose quick-loot box is up (the pick on it, unlocked) opens nothing and takes
+  nothing. Flat with NGVR off (bHarnessOnly), the crosshair on FE00995F, its box up, no ContainerMenu (fwd9); the gun hand's pick
+  the same (fwd6); fusion cells 0 before and after (fwd7). fwc9/fwd1/fwd2 (the off hand on FE00995F) were this, not the off hand: with
+  bEitherHand=0 the pick was at the sky (fwd3), and activating a different locker than the pick's opened (fwd4). A one-pick-a-frame
+  bEitherHand (bEitherHandOnePick, b118) changed nothing (fwd1) and was taken out. The harness's locker recipes unlock FE00995E at
+  7.8 s and activate at 8 s, before its box comes up; 5df4739's on/off pair (fwc5, fwc6) used that timing, so part of what the
+  double cast did may have been bringing the box up sooner.
 - A cl.exe internal compiler error under Wine (here from `near`, a windows.h macro, as a variable) starts winedbg, which waits for
   ever: the build sat 11 minutes with cl.exe at 0 CPU. Kill winedbg and cl.exe by PID and read the build log's errors.
 - FallUI's PLAYER button is SwitchToPlayerButton ($TransferPlayerLabel, LT); its twin SwitchToContainerButton ($TransferContainerLabel,
