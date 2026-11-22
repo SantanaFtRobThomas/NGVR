@@ -501,6 +501,7 @@ namespace ngvr
             static route::Use s_menuUse[12]{};
             static bool s_wasHeldMenuGrip[12]{};   // for the log of a menu's grip play would have taken
             bool looksNextHeld = false;   // [Looks] bNextOnLeftGrip: the grip's RT, kept through the triggers' pass below
+            bool gripLT = false, gripRT = false;   // [Input] sGripTriggerMenus: the grips' LT and RT, set after the triggers' passes below
             for (int i = 0; i < 12; ++i) {
                 const auto& c = kControls[i];
                 const int hand = s.controlHand[i];
@@ -530,12 +531,14 @@ namespace ngvr
                 // Ripper drawn as the looks menu came up, the off hand by its blade held the left grip as the barrel's, and the swung weapon's
                 // rule then cut its RT (the user's play test of 2026-11-22, item 5: "Left grab no longer works", the Ripper out at 17:19;
                 // the harness's taps had no weapon out).
-                const bool menuGrip = use.why == route::Why::LooksNext || use.why == route::Why::GripTriggers;
+                // [Looks] bDoneOnRightGrip's too: with the 10mm drawn the grip's Melee was kept from the game as a bash (gunNoBash, below), so
+                // DONE never came (the user's play test of 2026-11-22c, item 2: "pressing rgrip does nothing").
+                const bool menuGrip = use.why == route::Why::LooksNext || use.why == route::Why::GripTriggers || use.why == route::Why::LooksDone;
                 if (menuGrip && held && !s_wasHeldMenuGrip[i]) {
-                    if (hands::LeftGripOnGun() || grab::OwnsGrip(hand) || holsters::OwnsButton(hand, c.bit))
-                        REX::INFO("input: control {} is the menu's ({}), though play would take it (the barrel {}, a grab {}, a holster {})", i,
-                            use.why == route::Why::LooksNext ? "[Looks] bNextOnLeftGrip" : "[Input] sGripTriggerMenus", hands::LeftGripOnGun(), grab::OwnsGrip(hand),
-                            holsters::OwnsButton(hand, c.bit));
+                    if (hands::LeftGripOnGun() || grab::OwnsGrip(hand) || holsters::OwnsButton(hand, c.bit) || (noBash && actions::IsMelee(i)))
+                        REX::INFO("input: control {} is the menu's ({}), though play would take it (the barrel {}, a grab {}, a holster {}, the bash {})", i,
+                            use.why == route::Why::LooksNext ? "[Looks] bNextOnLeftGrip" : use.why == route::Why::LooksDone ? "[Looks] bDoneOnRightGrip" : "[Input] sGripTriggerMenus",
+                            hands::LeftGripOnGun(), grab::OwnsGrip(hand), holsters::OwnsButton(hand, c.bit), noBash && actions::IsMelee(i));
                 }
                 s_wasHeldMenuGrip[i] = menuGrip && held;
                 if (!menu && !menuGrip) {
@@ -674,6 +677,7 @@ namespace ngvr
                 actions::Hold(i, take && held && !blocked);
                 if (held && !take) press(bit, menu);
                 if (held && use.why == route::Why::LooksNext) looksNextHeld = true;
+                if (held && use.why == route::Why::GripTriggers && c.bit == kGrip) { gripLT |= bit == 0x10000; gripRT |= bit == 0x20000; }
             }
             {
                 // Decided as it goes down, as offActivates is: the armor's flag clears as the way out begins, with the press still held.
@@ -723,6 +727,20 @@ namespace ngvr
             // [Input] bHeldIntoMenuLetGo: a trigger let go is let go for the pass above too.
             if (s_letGo[0] && PadFor(s.map[0], 0) == 0x20000) pad.bRightTrigger = 0;
             if (s_letGo[1] && PadFor(s.map[1], 1) == 0x10000) pad.bLeftTrigger = 0;
+            // [Input] sGripTriggerMenus: in those menus the triggers' bytes are the grips' alone. The passes above wrote the right trigger's own
+            // pull over the right grip's RT (sRightTrigger is the pad's RT), then the laser's click cleared it, so the robot workbench's right
+            // grip did nothing while the left's LT, with sLeftTrigger on VATS, got through (the user's play test of 2026-11-22c, item 4). The
+            // trigger that isn't the laser's presses nothing there (RouteLogic.h), and the laser's clicks.
+            if (routeNow.gripTriggers) {
+                static bool s_ltWas = false, s_rtWas = false;
+                if (gripLT != s_ltWas || gripRT != s_rtWas) {
+                    REX::INFO("input: the grips press the pad's LT {} and RT {} ([Input] sGripTriggerMenus)", gripLT, gripRT);
+                    s_ltWas = gripLT;
+                    s_rtWas = gripRT;
+                }
+                pad.bLeftTrigger = gripLT ? 255 : 0;
+                pad.bRightTrigger = gripRT ? 255 : 0;
+            }
             // [Workshop] bNudgeWheel's Place: A for 0.12 s once the pad's free after the wheel (all buttons let go), so the game puts what's
             // held down on its own Accept. Shorter than the 0.25 s that would start its move mode.
             {
