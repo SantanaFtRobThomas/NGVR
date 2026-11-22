@@ -59,6 +59,7 @@
 #include "MathLogic.h"
 #include "UiLogic.h"
 #include "RenderTargets.h"
+#include "WeaponTest.h"
 #include "Where.h"
 #include "Workshop.h"
 #include "SlowWork.h"
@@ -3069,6 +3070,9 @@ namespace ngvr
             // [Subtitles] bOwn: the line below the eyes, over a conversation's panel too.
             menu::DrawSubtitles(g_context, a_left, 0, a_frame);
             menu::DrawSubtitles(g_context, a_right, 1, a_frame);
+            // [WeaponTest]: what's in hand, above the line of sight.
+            menu::DrawWeaponTest(g_context, a_left, 0, a_frame);
+            menu::DrawWeaponTest(g_context, a_right, 1, a_frame);
             // [Activate] bBothPrompts: the other hand's own prompt, on that hand.
             menu::DrawOffPrompt(g_context, a_left, 0, a_frame);
             menu::DrawOffPrompt(g_context, a_right, 1, a_frame);
@@ -3441,6 +3445,7 @@ namespace ngvr
             g_lastPresent = now;
             SampleHavokStep();
             where::PollKey();
+            weapontest::PollKeys();
             if (g_frames == 1 || g_frames % 600 == 0) {
                 const auto p = GetLatestPose();
                 if (auto* player = RE::PlayerCharacter::GetSingleton(); player && player->parentCell) {

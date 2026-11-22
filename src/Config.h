@@ -1286,6 +1286,20 @@ namespace ngvr
         bool        saveTimedSettings = false;   // and then saved into NGVR.ini
         std::string laterCommands;         // a second batch, for what needs the first batch to have taken effect (equipping what was added)
         float       laterDelaySeconds = 6;
+
+        // [WeaponTest] (developers', NGVR-dev.ini): every gun's scopes and magazines built and put in hand by keys, judged OK or NOK.
+        bool        weaponTest = false;                         // bEnabled
+        std::string weaponTestKeyScope = "Insert";              // sKeyScope: the next scope
+        std::string weaponTestKeyMagazine = "Home";             // sKeyMagazine: the next magazine
+        std::string weaponTestKeyWeapon = "PageUp";             // sKeyWeapon: the next queued config, else the next gun
+        std::string weaponTestKeyOk = "Delete";                 // sKeyOk
+        std::string weaponTestKeyNok = "End";                   // sKeyNok: and a window for what's wrong
+        std::string weaponTestFolder = "NGVR-WeaponTest";       // sFolder: under Data\F4SE\Plugins, or a full path
+        std::string weaponTestScopeSlot = "ap_gun_Scope";       // sScopeSlot: the attach point's editor ID
+        std::string weaponTestMagazineSlot = "ap_gun_Mag";      // sMagazineSlot
+        int         weaponTestAmmo = 100;                       // iAmmo: the gun's ammo topped up to this
+        float       weaponTestWidth = 0.34f;                    // fWidth: the panel's width, metres
+        float       weaponTestMount[6]{ 0.0f, 0.2f, -0.7f, 15.0f, 0.0f, 0.0f };   // sMount: as [Subtitles] sMount, in a lagging frame of its own
     };
 
     // A file next to the DLL.

@@ -7,6 +7,7 @@
 #include "Config.h"
 #include "Quick.h"
 #include "ShapeLogic.h"
+#include "WeaponTest.h"
 #include "Where.h"
 #include "Workshop.h"
 
@@ -166,6 +167,12 @@ namespace ngvr
                 // a menu name into rdx and 1, show, into r8d). For menus no console command opens, such as the console itself.
                 // "ngvr.where": [Debug] bWhereOnF10's lines, as F10 logs them (Where.cpp), whatever that setting.
                 if (cmd == "ngvr.where") { where::Log("console"); continue; }
+                // "ngvr.wt ACTION": [WeaponTest]'s keys from a script, on this thread as the keys' work is (WeaponTest.h lists them).
+                if (constexpr std::string_view wt = "ngvr.wt "; cmd.starts_with(wt)) {
+                    const std::string args(config::trim(cmd.substr(wt.size())));
+                    REX::INFO("debug: wt {}: {}", args, weapontest::Command(args));
+                    continue;
+                }
                 // "ngvr.fav FormID index": the first carried stack of that base form made quick key index (0 to 11, the game's
                 // FAVORITE_SLOT), any other stack with that key cleared, as the Pip-Boy's favouriting does to the stacks' ExtraFavorite;
                 // for tests of [Quick]'s Favourites. The stack needs extra data (a weapon has its instance's). It shows on the wheel, but

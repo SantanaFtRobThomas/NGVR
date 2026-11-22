@@ -1,0 +1,1065 @@
+// WeaponTest.cpp - [WeaponTest] (developers'): the user asked on 2026-11-22 for "a debug mod which enumerates every possible scope and
+// magazine combination for each weapon base", keys to step through scopes and magazines with the gun replaced in hand, the config on
+// screen, OK and NOK keys, a window for what's NOK, all saved to JSON, and a queue Claude can fill as they iterate.
+//
+// The catalog: every gun the player can hold (a playable WEAP with a name and ammo, and with parts.json only those it lists), its default
+// template's mods, and for the scope and magazine attach points (sScopeSlot, sMagazineSlot) the stock part first, then every mod
+// parts.json names for it there (tools/magpose/wtparts.py, from the ESMs as range.py builds the test cell's lockers: the workbench's and
+// the templates'), every one kept, not one per name. A slot nothing brings has one choice, none.
+//
+// A build: the earlier test guns (stacks named "[WT] ...") taken back, a new copy made from the default template on a list of the
+// game's own (the template's mods and instance data, BGSMod::Template::Items::CreateInstanceDataForObjectAndExtra), the scope and
+// magazine swapped in on that list and its instance data made again from them: the template's dropped, then
+// ExtraDataList::CreateInstanceData (the 10mm's Large Magazine holds 24, run wtx8; the template call again, or CreateInstanceData over
+// the template's, kept 12, and the template call with none left none, wtx4 to wtx7), named, given to the player and equipped. The player's own copies are never touched: only a stack with the name is taken back. 0.6 s later the equipped
+// copy is read back: its mods and magazine size, and whether they're what was asked. The game's own attach to a carried copy
+// (BGSInventoryItem::ModifyModDataFunctor, the console's AttachModToInventoryItem) can't be used from here: CommonLibF4 has only the
+// pre-1.11 vtable ID for it and no body for its WriteDataImpl.
+//
+// The files, in sFolder: catalog.json and results.json written by the game (results whole, through a temporary file), queue.json read
+// (written by hand or by Claude) whenever it's changed.
+#include "WeaponTest.h"
+#include "Actions.h"
+#include "Config.h"
+#include "EquippedWeapon.h"
+#include "HandHudLogic.h"
+#include "Hands.h"
+#include "MenuRef.h"
+#include "PoseMath.h"
+#include "Reload.h"
+#include "SubtitlesLogic.h"
+#include "McmLogic.h"
+#include "WeaponTestLogic.h"
+
+#include <atomic>
+#include <charconv>
+#include <chrono>
+#include <cmath>
+#include <ctime>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <map>
+#include <mutex>
+#include <optional>
+#include <set>
+#include <sstream>
+#include <thread>
+#include <tuple>
+#include <windows.h>
+
+namespace ngvr::weapontest
+{
+    namespace
+    {
+        namespace L = logic;
+        using Clock = std::chrono::steady_clock;
+        constexpr std::string_view kPrefix = "[WT] ";
+
+        enum class Action { Scope, Magazine, Weapon, Ok, Nok, Start };
+
+        // ---- State: the main thread's, but for the panel's lines (g_statusMutex) and the flags the render thread reads ------------
+
+        std::mutex          g_statusMutex;
+        Status              g_status;
+        std::atomic<bool>   g_engaged{ false };      // a key has been used: the panel shows
+        std::atomic<bool>   g_noteOpen{ false };     // the NOK window is up: the keys do nothing
+        std::atomic<std::int64_t> g_readBackAt{ 0 }; // steady-clock ms when the gun just put in hand is read back; 0 none
+
+        bool                g_listed = false;
+        std::vector<L::Gun> g_guns;
+        std::map<std::string, int> g_gunByKey;
+        RE::BGSKeyword*     g_scopeSlot = nullptr;
+        RE::BGSKeyword*     g_magSlot = nullptr;
+        int                 g_gun = -1, g_scope = 0, g_mag = 0;
+        std::string         g_queueId;            // the queue entry what's in hand came from
+        std::vector<L::Queued> g_queue;
+        std::set<std::string> g_queueBad;          // queued configs whose gun, scope or magazine isn't in the catalog: passed over
+        std::filesystem::file_time_type g_queueTime{};
+        bool                g_queueSeen = false;
+        std::vector<L::Result> g_results;
+        bool                g_resultsRead = false;
+        std::string         g_last, g_busy, g_read;
+        Clock::time_point   g_busyUntil{};
+        // What the read-back found, for the next verdict.
+        std::vector<std::string> g_readMods;
+        int                 g_readCapacity = -1;
+        bool                g_readMatched = true;
+        bool                g_readDone = false;
+        std::uint64_t       g_serial = 0;
+
+        // ---- Paths and time ----------------------------------------------------------------------------------------------------
+
+        std::filesystem::path Folder()
+        {
+            const std::string& f = GetSettings().weaponTestFolder;
+            std::filesystem::path p(std::u8string(reinterpret_cast<const char8_t*>(f.data()), f.size()));
+            if (f.empty()) p = "NGVR-WeaponTest";
+            if (!p.is_absolute()) p = PluginFile(L"NGVR.ini").parent_path() / p;   // beside the DLL
+            std::error_code ec;
+            std::filesystem::create_directories(p, ec);
+            return p;
+        }
+
+        std::string Now()
+        {
+            const std::time_t t = std::time(nullptr);
+            std::tm tm{};
+            localtime_s(&tm, &t);
+            char buf[32];
+            std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", &tm);
+            return buf;
+        }
+
+        // The DLL's own write time, as the build a verdict was made with.
+        std::string Build()
+        {
+            static std::string s_build;
+            if (!s_build.empty()) return s_build;
+            HMODULE self = nullptr;
+            ::GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&Build), &self);
+            wchar_t path[MAX_PATH]{};
+            if (self && ::GetModuleFileNameW(self, path, MAX_PATH)) {
+                WIN32_FILE_ATTRIBUTE_DATA data{};
+                if (::GetFileAttributesExW(path, GetFileExInfoStandard, &data)) {
+                    FILETIME local{};
+                    SYSTEMTIME st{};
+                    ::FileTimeToLocalFileTime(&data.ftLastWriteTime, &local);
+                    ::FileTimeToSystemTime(&local, &st);
+                    s_build = std::format("NGVR.dll {:04}-{:02}-{:02} {:02}:{:02}:{:02}", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+                }
+            }
+            if (s_build.empty()) s_build = "NGVR.dll (time unknown)";
+            return s_build;
+        }
+
+        std::optional<std::string> ReadText(const std::filesystem::path& a_path)
+        {
+            std::ifstream in(a_path, std::ios::binary);
+            if (!in) return std::nullopt;
+            std::ostringstream ss;
+            ss << in.rdbuf();
+            return ss.str();
+        }
+
+        // Written whole: to a temporary file beside it, then over it.
+        bool WriteText(const std::filesystem::path& a_path, const std::string& a_text)
+        {
+            auto temp = a_path;
+            temp += L".tmp";
+            {
+                std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+                if (!out) return false;
+                out << a_text;
+                if (!out) return false;
+            }
+            return ::MoveFileExW(temp.c_str(), a_path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+        }
+
+        void Busy(std::string a_why)
+        {
+            REX::INFO("weapon test: {}", a_why);
+            g_busy = std::move(a_why);
+            g_busyUntil = Clock::now() + std::chrono::seconds(6);
+        }
+
+        // ---- The catalog -------------------------------------------------------------------------------------------------------
+
+        RE::BGSKeyword* KeywordByEditorID(std::string_view a_edid)
+        {
+            auto* const handler = RE::TESDataHandler::GetSingleton();
+            if (!handler || a_edid.empty()) return nullptr;
+            for (auto* kw : handler->GetFormArray<RE::BGSKeyword>()) {
+                if (!kw) continue;
+                const char* e = kw->formEditorID.c_str();
+                if (e && _stricmp(e, std::string(a_edid).c_str()) == 0) return kw;
+            }
+            return nullptr;
+        }
+
+        RE::BGSKeyword* AttachPointOf(const RE::BGSMod::Attachment::Mod* a_mod)
+        {
+            return a_mod ? RE::detail::BGSKeywordGetTypedKeywordByIndex(RE::KeywordType::kAttachPoint, a_mod->attachPoint.keywordIndex) : nullptr;
+        }
+
+        bool Brings(const RE::BGSAttachParentArray& a_parents, const RE::BGSKeyword* a_slot)
+        {
+            for (std::uint32_t i = 0; i < a_parents.size; ++i)
+                if (RE::detail::BGSKeywordGetTypedKeywordByIndex(RE::KeywordType::kAttachPoint, a_parents.array[i].keywordIndex) == a_slot) return true;
+            return false;
+        }
+
+        L::Option OptionOf(const RE::BGSMod::Attachment::Mod* a_mod)
+        {
+            L::Option o;
+            if (!a_mod) return o;
+            o.key = hands::FormKey(a_mod);
+            o.name = std::string(RE::TESFullName::GetFullName(*a_mod));
+            const char* e = a_mod->GetFormEditorID();
+            o.edid = e ? e : "";
+            o.form = a_mod->GetFormID();
+            return o;
+        }
+
+        // The default template's mods, as the game gives a new copy them: (mod, index, rank).
+        struct StockMod
+        {
+            RE::BGSMod::Attachment::Mod* mod = nullptr;
+            std::uint8_t                 index = 0, rank = 0;
+        };
+        std::vector<StockMod> StockOf(RE::TESObjectWEAP* a_gun)
+        {
+            std::vector<StockMod> out;
+            RE::BSTSmartPointer<RE::ExtraDataList> list{ new RE::ExtraDataList() };
+            RE::BGSMod::Template::Items::CreateInstanceDataForObjectAndExtra(*a_gun, *list, nullptr, true);
+            if (auto* const inst = list->GetByType<RE::BGSObjectInstanceExtra>())
+                for (const auto& d : inst->GetIndexData())
+                    if (auto* const mod = RE::TESForm::GetFormByID<RE::BGSMod::Attachment::Mod>(d.objectID)) out.push_back({ mod, d.index, d.rank });
+            return out;
+        }
+
+        bool List()
+        {
+            if (g_listed) return !g_guns.empty();
+            g_listed = true;
+            const auto& s = GetSettings();
+            g_scopeSlot = KeywordByEditorID(s.weaponTestScopeSlot);
+            g_magSlot = KeywordByEditorID(s.weaponTestMagazineSlot);
+            REX::INFO("weapon test: the scope's attach point {} {:08X}, the magazine's {} {:08X}", s.weaponTestScopeSlot, g_scopeSlot ? g_scopeSlot->GetFormID() : 0,
+                s.weaponTestMagazineSlot, g_magSlot ? g_magSlot->GetFormID() : 0);
+            auto* const handler = RE::TESDataHandler::GetSingleton();
+            if (!handler) return false;
+            const auto begun = Clock::now();
+            // Every weapon mod on either attach point.
+            std::vector<RE::BGSMod::Attachment::Mod*> scopes, mags;
+            for (auto* mod : handler->GetFormArray<RE::BGSMod::Attachment::Mod>()) {
+                if (!mod || mod->targetFormType.get() != RE::ENUM_FORM_ID::kWEAP) continue;
+                auto* const at = AttachPointOf(mod);
+                if (at && at == g_scopeSlot) scopes.push_back(mod);
+                else if (at && at == g_magSlot) mags.push_back(mod);
+            }
+            // parts.json (tools/magpose/wtparts.py): each gun's scope and magazine mods, from the ESMs. The game can't say: the OMOD's
+            // target keywords (MNAM), which the workbench matches against the gun's, aren't in CommonLibF4's Mod, and the array it has
+            // there is the filter keywords (FNAM: if_ScopeAny if_ScopeRecon on a recon scope, run wtx2).
+            struct Parts
+            {
+                std::vector<L::Option> scopes, magazines;
+            };
+            std::map<std::string, Parts> parts;
+            bool haveParts = false;
+            const auto partsPath = Folder() / "parts.json";
+            if (const auto text = ReadText(partsPath)) {
+                std::string why;
+                const auto json = mcm::ParseJson(*text, why);
+                const auto* guns = json ? json->get("guns") : nullptr;
+                if (guns && guns->kind == mcm::Json::Kind::Object) {
+                    haveParts = true;
+                    for (const auto& [key, e] : guns->fields) {
+                        Parts p;
+                        for (auto [name, list] : { std::pair{ "scopes", &p.scopes }, std::pair{ "magazines", &p.magazines } })
+                            if (const auto* a = e.get(name); a && a->kind == mcm::Json::Kind::Array)
+                                for (const auto& o : a->items) list->push_back(L::Option{ L::NormalKey(o.text("key")), o.text("name"), o.text("edid"), 0 });
+                        parts[L::NormalKey(key)] = std::move(p);
+                    }
+                } else {
+                    REX::WARN("weapon test: {} couldn't be read ({}): each gun has its stock parts only", partsPath.string(), why.empty() ? "no \"guns\"" : why);
+                }
+            } else {
+                REX::WARN("weapon test: no {}: each gun has its stock parts only. tools/magpose/wtparts.py writes it from the game's plugins", partsPath.string());
+            }
+            // The parts named there, found among the game's mods on each attach point.
+            std::map<std::string, RE::BGSMod::Attachment::Mod*> byKey[2];
+            for (int k = 0; k < 2; ++k)
+                for (auto* m : k == 0 ? scopes : mags) byKey[k][hands::FormKey(m)] = m;
+            int resolved = 0, missing = 0;
+            for (auto& [key, p] : parts)
+                for (int k = 0; k < 2; ++k)
+                    for (auto& o : k == 0 ? p.scopes : p.magazines) {
+                        const auto at = byKey[k].find(o.key);
+                        if (at != byKey[k].end()) { o.form = at->second->GetFormID(); ++resolved; continue; }
+                        if (missing++ < 5) REX::WARN("weapon test: parts.json's {} {} for {} isn't a {} mod the game has: left out", o.key, o.name, key, k == 0 ? "scope" : "magazine");
+                    }
+            if (haveParts) REX::INFO("weapon test: parts.json names parts for {} guns: {} found, {} not", parts.size(), resolved, missing);
+            for (auto* gun : handler->GetFormArray<RE::TESObjectWEAP>()) {
+                if (!gun || (gun->GetFormFlags() & 0x4) != 0 || !gun->weaponData.ammo) continue;
+                const std::string name(RE::TESFullName::GetFullName(*gun));
+                if (name.empty()) continue;
+                const auto key = hands::FormKey(gun);
+                if (key.empty()) continue;
+                // With parts.json, its guns only: range.py's rules leave out the turrets', the vertibird's and the like.
+                const auto listed = parts.find(key);
+                if (haveParts && listed == parts.end()) continue;
+                L::Gun g;
+                g.key = key;
+                g.name = name;
+                const char* e = gun->GetFormEditorID();
+                g.edid = e ? e : "";
+                g.form = gun->GetFormID();
+                const auto stock = StockOf(gun);
+                bool scopeSlot = Brings(gun->attachParents, g_scopeSlot), magSlot = Brings(gun->attachParents, g_magSlot);
+                const RE::BGSMod::Attachment::Mod* stockScope = nullptr;
+                const RE::BGSMod::Attachment::Mod* stockMag = nullptr;
+                for (const auto& m : stock) {
+                    g.stock.push_back(hands::FormKey(m.mod));
+                    scopeSlot = scopeSlot || Brings(m.mod->attachParents, g_scopeSlot);
+                    magSlot = magSlot || Brings(m.mod->attachParents, g_magSlot);
+                    const auto* at = AttachPointOf(m.mod);
+                    if (at && at == g_scopeSlot && !stockScope) stockScope = m.mod;
+                    if (at && at == g_magSlot && !stockMag) stockMag = m.mod;
+                }
+                // The stock part first (none when the stock gun leaves the slot empty), then parts.json's others, by name.
+                const auto options = [&](bool a_slot, const RE::BGSMod::Attachment::Mod* a_stock, const std::vector<L::Option>* a_listed) {
+                    const bool more = a_listed && std::ranges::any_of(*a_listed, [](const L::Option& o) { return o.form != 0; });
+                    if (!a_slot && !more) return std::vector<L::Option>{ L::Option{} };
+                    std::vector<L::Option> out{ a_stock ? OptionOf(a_stock) : L::Option{} };
+                    for (const auto& o : a_listed ? *a_listed : std::vector<L::Option>{}) {
+                        if (!o.form) continue;
+                        if (a_stock && o.key == out.front().key) { out.front().edid = o.edid; continue; }   // the ESM's editor ID: the game keeps none
+                        out.push_back(o);
+                    }
+                    return out;
+                };
+                g.scopes = options(scopeSlot, stockScope, listed != parts.end() ? &listed->second.scopes : nullptr);
+                g.magazines = options(magSlot, stockMag, listed != parts.end() ? &listed->second.magazines : nullptr);
+                g_guns.push_back(std::move(g));
+            }
+            std::ranges::sort(g_guns, [](const L::Gun& a, const L::Gun& b) { return std::tie(a.name, a.key) < std::tie(b.name, b.key); });
+            for (int i = 0; i < static_cast<int>(g_guns.size()); ++i) g_gunByKey[g_guns[i].key] = i;
+            std::size_t combos = 0;
+            for (const auto& g : g_guns) combos += L::Combinations(g);
+            const auto path = Folder() / "catalog.json";
+            const bool wrote = WriteText(path, L::CatalogJson(g_guns, Now(), s.weaponTestScopeSlot, s.weaponTestMagazineSlot));
+            REX::INFO("weapon test: {} guns, {} scope mods and {} magazine mods for weapons, {} combinations, in {:.0f} ms; {} {}",
+                g_guns.size(), scopes.size(), mags.size(), combos, std::chrono::duration<double, std::milli>(Clock::now() - begun).count(),
+                wrote ? "written to" : "couldn't write", path.string());
+            return !g_guns.empty();
+        }
+
+        // ---- The files ---------------------------------------------------------------------------------------------------------
+
+        // The queue's ids judged, or passed over as they can't be built.
+        std::set<std::string> Settled()
+        {
+            auto done = L::DoneIds(g_results);
+            done.insert(g_queueBad.begin(), g_queueBad.end());
+            return done;
+        }
+
+        void ReadResults()
+        {
+            if (g_resultsRead) return;
+            g_resultsRead = true;
+            const auto path = Folder() / "results.json";
+            const auto text = ReadText(path);
+            if (!text) return;
+            std::string why;
+            int skipped = 0;
+            g_results = L::ParseResults(*text, why, skipped);
+            if (!why.empty()) {
+                // Kept aside, so it isn't written over: the next verdict starts a new file.
+                std::error_code ec;
+                auto aside = path;
+                aside += ".unreadable";
+                std::filesystem::rename(path, aside, ec);
+                REX::WARN("weapon test: {} couldn't be read ({}); moved to {}", path.string(), why, aside.string());
+            }
+            REX::INFO("weapon test: {} earlier results{}", g_results.size(), skipped ? std::format(", {} entries unreadable", skipped) : std::string());
+        }
+
+        bool SaveResults()
+        {
+            const auto path = Folder() / "results.json";
+            const bool ok = WriteText(path, L::ResultsJson(g_results));
+            if (!ok) REX::WARN("weapon test: couldn't write {}", path.string());
+            return ok;
+        }
+
+        // The queue file read again when it's changed. Each entry whose gun, scope or magazine isn't in the catalog is said.
+        void ReadQueue(bool a_force = false)
+        {
+            const auto path = Folder() / "queue.json";
+            std::error_code ec;
+            const auto time = std::filesystem::last_write_time(path, ec);
+            if (ec) {
+                if (g_queueSeen || a_force) REX::INFO("weapon test: no queue file at {}", path.string());
+                g_queue.clear();
+                g_queueSeen = false;
+                return;
+            }
+            if (!a_force && g_queueSeen && time == g_queueTime) return;
+            g_queueSeen = true;
+            g_queueTime = time;
+            g_queueBad.clear();
+            const auto text = ReadText(path);
+            std::string why;
+            std::vector<std::string> problems;
+            g_queue = text ? L::ParseQueue(*text, why, problems) : std::vector<L::Queued>{};
+            if (!why.empty()) REX::WARN("weapon test: the queue file couldn't be read: {}", why);
+            for (const auto& p : problems) REX::WARN("weapon test: the queue file's {}", p);
+            for (const auto& q : g_queue) {
+                const auto at = g_gunByKey.find(q.weapon);
+                if (at == g_gunByKey.end()) { REX::WARN("weapon test: queue {}: no gun {} in the catalog", q.id, q.weapon); continue; }
+                const auto& g = g_guns[at->second];
+                if (!q.scope.empty() && L::IndexOf(g.scopes, q.scope) < 0) REX::WARN("weapon test: queue {}: {} has no scope {}", q.id, g.name, q.scope);
+                if (!q.magazine.empty() && L::IndexOf(g.magazines, q.magazine) < 0) REX::WARN("weapon test: queue {}: {} has no magazine {}", q.id, g.name, q.magazine);
+            }
+            REX::INFO("weapon test: the queue has {} configs, {} not yet judged", g_queue.size(), L::PendingCount(g_queue, L::DoneIds(g_results)));
+        }
+
+        // ---- The gun in the player's inventory ---------------------------------------------------------------------------------
+
+        bool IsTestStack(const RE::BGSInventoryItem::Stack* a_stack)
+        {
+            if (!a_stack || !a_stack->extra) return false;
+            const auto* const text = a_stack->extra->GetByType<RE::ExtraTextDisplayData>();
+            const char* name = text ? text->displayName.c_str() : nullptr;
+            return name && std::string_view(name).starts_with(kPrefix);
+        }
+
+        // Every test gun carried taken back; the player's own copies left as they are.
+        int TakeBackTestGuns(RE::PlayerCharacter* a_player)
+        {
+            std::vector<std::pair<RE::TESBoundObject*, std::uint32_t>> found;
+            if (!a_player->inventoryList) return 0;
+            {
+                const RE::BSAutoReadLock lock{ a_player->inventoryList->rwLock };
+                for (auto& entry : a_player->inventoryList->data) {
+                    if (!entry.object || !entry.object->Is(RE::ENUM_FORM_ID::kWEAP)) continue;
+                    std::uint32_t index = 0;
+                    for (auto* stack = entry.stackData.get(); stack && index < 64; stack = stack->nextStack.get(), ++index)
+                        if (IsTestStack(stack)) found.emplace_back(entry.object, index);
+                }
+            }
+            // The last stack first, so the ones before it keep their places.
+            std::ranges::sort(found, [](const auto& a, const auto& b) { return a.second > b.second; });
+            for (const auto& [object, index] : found) {
+                RE::TESObjectREFR::RemoveItemData data{ object, 1 };
+                data.stackData.push_back(index);
+                a_player->RemoveItem(data);
+            }
+            return static_cast<int>(found.size());
+        }
+
+        struct Carried
+        {
+            std::uint32_t                          stack = 0;
+            RE::BSTSmartPointer<RE::TBO_InstanceData> instance;
+            bool                                   equipped = false;
+            std::vector<std::string>               mods;
+            std::string                            name;
+        };
+
+        // The test gun of a_gun carried now: its stack, instance data and mods.
+        std::optional<Carried> FindTestGun(RE::PlayerCharacter* a_player, const RE::TESBoundObject* a_gun)
+        {
+            if (!a_player->inventoryList) return std::nullopt;
+            const RE::BSAutoReadLock lock{ a_player->inventoryList->rwLock };
+            for (auto& entry : a_player->inventoryList->data) {
+                if (entry.object != a_gun) continue;
+                std::uint32_t index = 0;
+                for (auto* stack = entry.stackData.get(); stack && index < 64; stack = stack->nextStack.get(), ++index) {
+                    if (!IsTestStack(stack)) continue;
+                    Carried c;
+                    c.stack = index;
+                    c.equipped = stack->IsEquipped();
+                    if (const auto* extra = stack->extra->GetByType<RE::ExtraInstanceData>()) c.instance = extra->data;
+                    if (const auto* text = stack->extra->GetByType<RE::ExtraTextDisplayData>()) c.name = text->displayName.c_str();
+                    if (auto* const mods = stack->extra->GetByType<RE::BGSObjectInstanceExtra>())
+                        for (const auto& d : mods->GetIndexData())
+                            if (auto* const mod = RE::TESForm::GetFormByID(d.objectID)) c.mods.push_back(hands::FormKey(mod));
+                    return c;
+                }
+            }
+            return std::nullopt;
+        }
+
+        // The mods on the player's equipped copy of a_form, plugin|id.
+        std::vector<std::string> EquippedModKeys(RE::PlayerCharacter* a_player, const RE::TESBoundObject* a_form)
+        {
+            std::vector<std::string> keys;
+            if (!a_player || !a_form || !a_player->inventoryList) return keys;
+            const RE::BSAutoReadLock lock{ a_player->inventoryList->rwLock };
+            for (auto& entry : a_player->inventoryList->data) {
+                if (entry.object != a_form) continue;
+                for (auto* stack = entry.stackData.get(); stack; stack = stack->nextStack.get()) {
+                    if (!stack->IsEquipped() || !stack->extra) continue;
+                    if (auto* const mods = stack->extra->GetByType<RE::BGSObjectInstanceExtra>())
+                        for (const auto& d : mods->GetIndexData())
+                            if (auto* const mod = RE::TESForm::GetFormByID(d.objectID)) keys.push_back(hands::FormKey(mod));
+                    return keys;
+                }
+            }
+            return keys;
+        }
+
+        // The stock part on a_slot in a new copy's mods, and where it sits.
+        std::optional<StockMod> StockOn(RE::BGSObjectInstanceExtra* a_inst, const RE::BGSKeyword* a_slot)
+        {
+            if (!a_inst || !a_slot) return std::nullopt;
+            for (const auto& d : a_inst->GetIndexData())
+                if (auto* const mod = RE::TESForm::GetFormByID<RE::BGSMod::Attachment::Mod>(d.objectID); mod && AttachPointOf(mod) == a_slot)
+                    return StockMod{ mod, d.index, d.rank };
+            return std::nullopt;
+        }
+
+        // ---- Building and showing ----------------------------------------------------------------------------------------------
+
+        void Publish()
+        {
+            const auto& s = GetSettings();
+            L::Shown sh;
+            if (g_gun >= 0 && g_gun < static_cast<int>(g_guns.size())) {
+                const auto& g = g_guns[g_gun];
+                sh.gunName = g.name;
+                sh.gunAt = g_gun + 1;
+                sh.guns = static_cast<int>(g_guns.size());
+                sh.scope = L::Label(g.scopes[g_scope], g.scopes);
+                sh.scopeAt = g_scope + 1;
+                sh.scopes = static_cast<int>(g.scopes.size());
+                sh.magazine = L::Label(g.magazines[g_mag], g.magazines);
+                sh.magazineAt = g_mag + 1;
+                sh.magazines = static_cast<int>(g.magazines.size());
+            } else {
+                sh.gunName = "no gun yet";
+            }
+            if (!g_queueId.empty()) {
+                sh.queueId = g_queueId;
+                for (const auto& q : g_queue) if (q.id == g_queueId) sh.queueWhy = q.why;
+            }
+            sh.pending = L::PendingCount(g_queue, Settled());
+            sh.read = g_read;
+            sh.last = g_last;
+            if (Clock::now() < g_busyUntil) sh.busy = g_busy;
+            sh.keys = std::format("{} scope  {} magazine  {} next  {} OK  {} NOK", s.weaponTestKeyScope, s.weaponTestKeyMagazine, s.weaponTestKeyWeapon,
+                s.weaponTestKeyOk, s.weaponTestKeyNok);
+            std::scoped_lock l(g_statusMutex);
+            g_status.lines = L::StatusLines(sh);
+            g_status.serial = ++g_serial;
+        }
+
+        // What's in hand read back from the game: its mods against what was asked.
+        void ReadBack()
+        {
+            g_readBackAt = 0;
+            if (g_gun < 0) return;
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            const auto& g = g_guns[g_gun];
+            auto* const gun = RE::TESForm::GetFormByID<RE::TESObjectWEAP>(g.form);
+            if (!player || !gun) return;
+            const auto carried = FindTestGun(player, gun);
+            const auto held = equipped::First(player);
+            g_readMods = carried ? carried->mods : std::vector<std::string>{};
+            g_readCapacity = held && held.form == gun && held.instance ? static_cast<int>(held.instance->ammoCapacity) : -1;
+            const auto has = [&](const L::Option& a_o) { return a_o.key.empty() || std::ranges::find(g_readMods, a_o.key) != g_readMods.end(); };
+            const auto& sc = g.scopes[g_scope];
+            const auto& mg = g.magazines[g_mag];
+            std::string wrong;
+            if (!carried) wrong = "the test gun isn't carried";
+            else if (!carried->equipped || !(held && held.form == gun)) wrong = "the test gun isn't in hand";
+            if (!has(sc)) wrong += (wrong.empty() ? "" : "; ") + std::string("no ") + L::Label(sc, g.scopes) + " on it";
+            if (!has(mg)) wrong += (wrong.empty() ? "" : "; ") + std::string("no ") + L::Label(mg, g.magazines) + " on it";
+            g_readMatched = wrong.empty();
+            g_read = wrong.empty() ? std::string() : "BUILD DIFFERS: " + wrong;
+            g_readDone = true;
+            std::string mods;
+            for (const auto& m : g_readMods) mods += (mods.empty() ? "" : " ") + m;
+            REX::INFO("weapon test: read back {} '{}': {}{}; magazine holds {}; mods {}", g.name, carried ? carried->name : std::string("?"),
+                g_readMatched ? "as asked" : wrong, carried && carried->equipped ? ", in hand" : "", g_readCapacity, mods.empty() ? std::string("none") : mods);
+            Publish();
+        }
+
+        bool BuildNow()
+        {
+            const auto& s = GetSettings();
+            g_read.clear();
+            g_readDone = false;
+            if (g_gun < 0 || g_gun >= static_cast<int>(g_guns.size())) return false;
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            auto* const manager = RE::ActorEquipManager::GetSingleton();
+            const auto& g = g_guns[g_gun];
+            auto* const gun = RE::TESForm::GetFormByID<RE::TESObjectWEAP>(g.form);
+            if (!player || !manager || !gun) { Busy("no player or gun"); return false; }
+            if (!actions::InPlay()) { Busy("close the menu first"); return false; }
+            if (reload::HoldingMagazine() || reload::HoldingRound()) { Busy("finish the reload first"); return false; }
+            const auto& sc = g.scopes[g_scope];
+            const auto& mg = g.magazines[g_mag];
+            const int before = static_cast<int>(player->GetInventoryObjectCount(gun));
+            const int taken = TakeBackTestGuns(player);
+            // The new copy: the default template's mods and instance data, on a list of the game's own.
+            RE::BSTSmartPointer<RE::ExtraDataList> list{ new RE::ExtraDataList() };
+            RE::BGSMod::Template::Items::CreateInstanceDataForObjectAndExtra(*gun, *list, nullptr, true);
+            auto* const inst = list->GetByType<RE::BGSObjectInstanceExtra>();
+            struct Swap
+            {
+                const RE::BGSKeyword* slot;
+                const L::Option*      option;
+            };
+            const Swap swaps[]{ { g_scopeSlot, &sc }, { g_magSlot, &mg } };
+            std::string said;
+            for (const auto& w : swaps) {
+                if (!w.slot || w.option->key.empty()) continue;
+                auto* const mod = RE::TESForm::GetFormByID<RE::BGSMod::Attachment::Mod>(w.option->form);
+                const auto stock = StockOn(inst, w.slot);
+                if (!mod || (stock && stock->mod == mod)) continue;
+                if (!inst) { said += " (no mods on the new copy to swap into)"; break; }
+                const auto index = static_cast<std::uint8_t>(stock ? stock->index : 0), rank = static_cast<std::uint8_t>(stock ? stock->rank : 1);
+                if (stock) inst->RemoveMod(stock->mod, stock->index);
+                inst->AddMod(*mod, index, rank, true);
+                said += std::format(" {}: {} for {} (index {} rank {})", w.option == &sc ? "scope" : "magazine", L::Label(*w.option, w.option == &sc ? g.scopes : g.magazines),
+                    stock ? hands::FormKey(stock->mod) : std::string("nothing"), index, rank);
+            }
+            // The instance data made again from the mods now on it, then the name.
+            const auto capacityOf = [&]() {
+                const auto* e = list->GetByType<RE::ExtraInstanceData>();
+                const auto* d = e ? static_cast<const RE::TESObjectWEAP::InstanceData*>(e->data.get()) : nullptr;
+                return std::pair{ static_cast<const void*>(d), d ? static_cast<int>(d->ammoCapacity) : -1 };
+            };
+            const auto [was, wasHolds] = capacityOf();
+            if (inst && !said.empty()) {
+                list->RemoveExtra<RE::ExtraInstanceData>();   // the template's own, dropped: over it the call keeps its numbers
+                list->CreateInstanceData(gun, false);
+            }
+            const auto [now, nowHolds] = capacityOf();
+            if (!said.empty())
+                REX::INFO("weapon test: the copy's instance data {} holding {}, after the remake {} holding {}", was, wasHolds, now, nowHolds);
+            const std::string name = std::string(kPrefix) + g.name;
+            list->SetOverrideName(name.c_str());
+            player->AddObjectToContainer(gun, list, 1, nullptr, RE::ITEM_REMOVE_REASON::kNone);
+            const auto carried = FindTestGun(player, gun);
+            if (!carried) { Busy("the new copy isn't in the inventory"); return false; }
+            const RE::BGSObjectInstance instance(gun, carried->instance.get());
+            const bool answered = manager->EquipObject(player, instance, carried->stack, 1, nullptr, false, false, true, true, false);
+            // Its ammo, topped up.
+            const auto* wi = static_cast<const RE::TESObjectWEAP::InstanceData*>(carried->instance.get());
+            auto* const ammo = wi && wi->ammo ? wi->ammo : gun->weaponData.ammo;
+            int given = 0;
+            if (ammo && s.weaponTestAmmo > 0) {
+                const int have = static_cast<int>(player->GetInventoryObjectCount(ammo));
+                if (have < s.weaponTestAmmo) {
+                    given = s.weaponTestAmmo - have;
+                    player->AddObjectToContainer(ammo, nullptr, given, nullptr, RE::ITEM_REMOVE_REASON::kNone);
+                }
+            }
+            REX::INFO("weapon test: built {} {}: {} carried, {} test copies taken back,{}; {} carried now, the new one stack {}, equip "
+                      "answered {}, {} rounds given; scope {}, magazine {}",
+                g.key, g.name, before, taken, said.empty() ? std::string(" stock parts") : said, player->GetInventoryObjectCount(gun), carried->stack,
+                answered, given, L::Label(sc, g.scopes), L::Label(mg, g.magazines));
+            g_readBackAt = std::chrono::duration_cast<std::chrono::milliseconds>((Clock::now() + std::chrono::milliseconds(600)).time_since_epoch()).count();
+            return true;
+        }
+
+        // The gun from the queue entry at a_index, at its scope and magazine. One whose gun, scope or magazine isn't in the catalog is
+        // passed over from then on (till the file changes), said on the panel and in the log, never built with the stock part instead.
+        bool LoadQueued(int a_index)
+        {
+            if (a_index < 0 || a_index >= static_cast<int>(g_queue.size())) return false;
+            const auto& q = g_queue[a_index];
+            const auto at = g_gunByKey.find(q.weapon);
+            const int scope = at == g_gunByKey.end() ? -1 : q.scope.empty() ? 0 : L::IndexOf(g_guns[at->second].scopes, q.scope);
+            const int mag = at == g_gunByKey.end() ? -1 : q.magazine.empty() ? 0 : L::IndexOf(g_guns[at->second].magazines, q.magazine);
+            if (at == g_gunByKey.end() || scope < 0 || mag < 0) {
+                g_queueBad.insert(q.id);
+                Busy(std::format("queue {} passed over: {}", q.id, at == g_gunByKey.end() ? "no gun " + q.weapon : scope < 0 ? "no scope " + q.scope : "no magazine " + q.magazine));
+                return false;
+            }
+            g_gun = at->second;
+            g_scope = scope;
+            g_mag = mag;
+            g_queueId = q.id;
+            REX::INFO("weapon test: queue {}: {}{}", q.id, g_guns[g_gun].name, q.why.empty() ? std::string() : " (" + q.why + ")");
+            return true;
+        }
+
+        // The next queued config after a_after (an id; empty from the start) not judged or passed over, loaded. False when there's none.
+        bool LoadNextQueued(const std::string& a_after)
+        {
+            for (std::size_t tries = 0; tries <= g_queue.size(); ++tries) {
+                const int next = L::NextPending(g_queue, Settled(), a_after);
+                if (next < 0) return false;
+                if (LoadQueued(next)) return true;
+            }
+            return false;
+        }
+
+        // The gun in hand, if it's in the catalog, at the scope and magazine it has.
+        bool TakeFromHand()
+        {
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            const auto held = equipped::First(player);
+            const auto at = held ? g_gunByKey.find(hands::FormKey(held.form)) : g_gunByKey.end();
+            if (at == g_gunByKey.end()) return false;
+            g_gun = at->second;
+            g_scope = g_mag = 0;
+            const auto& g = g_guns[g_gun];
+            for (const auto& key : EquippedModKeys(player, held.form)) {
+                if (const int i = L::IndexOf(g.scopes, key); i >= 0) g_scope = i;
+                if (const int i = L::IndexOf(g.magazines, key); i >= 0) g_mag = i;
+            }
+            REX::INFO("weapon test: from the gun in hand, {} at scope {} and magazine {}", g.name, L::Label(g.scopes[g_scope], g.scopes),
+                L::Label(g.magazines[g_mag], g.magazines));
+            return true;
+        }
+
+        void Record(const std::string& a_verdict, const std::string& a_note, std::string& a_id)
+        {
+            if (!g_readDone) ReadBack();
+            const auto& g = g_guns[g_gun];
+            L::Result r;
+            r.id = std::format("r{}-{}", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(), g_results.size() + 1);
+            r.time = Now();
+            r.build = Build();
+            r.queue = g_queueId;
+            r.weapon = g.key;
+            r.weaponName = g.name;
+            r.scope = g.scopes[g_scope].key;
+            r.scopeName = L::Label(g.scopes[g_scope], g.scopes);
+            r.magazine = g.magazines[g_mag].key;
+            r.magazineName = L::Label(g.magazines[g_mag], g.magazines);
+            r.verdict = a_verdict;
+            r.note = a_note;
+            r.mods = g_readMods;
+            r.capacity = g_readCapacity;
+            r.matched = g_readMatched;
+            a_id = r.id;
+            g_results.push_back(r);
+            const bool saved = SaveResults();
+            g_last = a_verdict + (a_note.empty() ? std::string() : ": " + a_note) + (saved ? "" : " (NOT SAVED)");
+            REX::INFO("weapon test: {} {} | {} | {}{}{} -> {}", a_verdict, g.name, r.scopeName, r.magazineName, r.queue.empty() ? "" : " | queue ", r.queue,
+                saved ? "saved" : "NOT SAVED");
+        }
+
+        // After a verdict on a queued config: the next one not judged, if any.
+        void QueueOn()
+        {
+            if (g_queueId.empty()) return;
+            const std::string after = g_queueId;
+            g_queueId.clear();
+            if (LoadNextQueued(after)) BuildNow();
+            else Busy("the queue's all judged");
+        }
+
+        // ---- The NOK window ----------------------------------------------------------------------------------------------------
+
+        constexpr int kEditId = 1001;
+        std::wstring Wide(std::string_view a_text)
+        {
+            const int n = ::MultiByteToWideChar(CP_UTF8, 0, a_text.data(), static_cast<int>(a_text.size()), nullptr, 0);
+            std::wstring w(static_cast<std::size_t>(std::max(n, 0)), L'\0');
+            if (n > 0) ::MultiByteToWideChar(CP_UTF8, 0, a_text.data(), static_cast<int>(a_text.size()), w.data(), n);
+            return w;
+        }
+        std::string Narrow(std::wstring_view a_text)
+        {
+            const int n = ::WideCharToMultiByte(CP_UTF8, 0, a_text.data(), static_cast<int>(a_text.size()), nullptr, 0, nullptr, nullptr);
+            std::string s(static_cast<std::size_t>(std::max(n, 0)), '\0');
+            if (n > 0) ::WideCharToMultiByte(CP_UTF8, 0, a_text.data(), static_cast<int>(a_text.size()), s.data(), n, nullptr, nullptr);
+            return s;
+        }
+
+        struct NoteState
+        {
+            std::wstring text;
+            bool         saved = false;
+        };
+
+        LRESULT CALLBACK NoteProc(HWND a_wnd, UINT a_msg, WPARAM a_w, LPARAM a_l)
+        {
+            auto* const state = reinterpret_cast<NoteState*>(::GetWindowLongPtrW(a_wnd, GWLP_USERDATA));
+            switch (a_msg) {
+            case WM_COMMAND:
+                if (LOWORD(a_w) == IDOK && state) {
+                    HWND edit = ::GetDlgItem(a_wnd, kEditId);
+                    const int n = ::GetWindowTextLengthW(edit);
+                    state->text.assign(static_cast<std::size_t>(n) + 1, L'\0');
+                    ::GetWindowTextW(edit, state->text.data(), n + 1);
+                    state->text.resize(static_cast<std::size_t>(n));
+                    state->saved = true;
+                    ::DestroyWindow(a_wnd);
+                    return 0;
+                }
+                if (LOWORD(a_w) == IDCANCEL) {
+                    ::DestroyWindow(a_wnd);
+                    return 0;
+                }
+                break;
+            case WM_CLOSE:
+                ::DestroyWindow(a_wnd);
+                return 0;
+            case WM_DESTROY:
+                ::PostQuitMessage(0);
+                return 0;
+            default:
+                break;
+            }
+            return ::DefWindowProcW(a_wnd, a_msg, a_w, a_l);
+        }
+
+        // On a thread of its own, with its own message loop: the game's threads never wait on it. The note goes to the main thread to
+        // be saved with the verdict a_id; the keyboard goes back to a_game.
+        void OpenNoteWindow(std::string a_context, std::string a_id, HWND a_game)
+        {
+            g_noteOpen = true;
+            std::thread([context = std::move(a_context), id = std::move(a_id), a_game] {
+                static const wchar_t* kClass = L"NGVRWeaponTestNote";
+                static bool s_registered = false;
+                HINSTANCE module = ::GetModuleHandleW(nullptr);
+                if (!s_registered) {
+                    WNDCLASSEXW wc{ sizeof(wc) };
+                    wc.lpfnWndProc = &NoteProc;
+                    wc.hInstance = module;
+                    wc.hCursor = ::LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));   // IDC_ARROW: its macro is the ANSI one in this build
+                    wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1);
+                    wc.lpszClassName = kClass;
+                    s_registered = ::RegisterClassExW(&wc) != 0;
+                }
+                NoteState state;
+                const int w = 620, h = 300;
+                const int x = (::GetSystemMetrics(SM_CXSCREEN) - w) / 2, y = (::GetSystemMetrics(SM_CYSCREEN) - h) / 3;
+                HWND wnd = ::CreateWindowExW(WS_EX_TOPMOST | WS_EX_DLGMODALFRAME, kClass, L"NGVR weapon test: NOK", WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
+                    x, y, w, h, nullptr, nullptr, module, nullptr);
+                if (!wnd) {
+                    REX::WARN("weapon test: the NOK window couldn't be made ({}); the verdict is saved with no note", ::GetLastError());
+                    g_noteOpen = false;
+                    return;
+                }
+                ::SetWindowLongPtrW(wnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&state));
+                HFONT font = static_cast<HFONT>(::GetStockObject(DEFAULT_GUI_FONT));
+                RECT rc{};
+                ::GetClientRect(wnd, &rc);
+                const int cw = rc.right - rc.left, ch = rc.bottom - rc.top, pad = 10;
+                HWND label = ::CreateWindowExW(0, L"STATIC", Wide(context + "\r\nWhat's wrong? (Enter saves, Esc keeps the NOK with no note)").c_str(),
+                    WS_CHILD | WS_VISIBLE, pad, pad, cw - 2 * pad, 44, wnd, nullptr, module, nullptr);
+                HWND edit = ::CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL,
+                    pad, pad + 50, cw - 2 * pad, ch - 50 - 3 * pad - 28, wnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(kEditId)), module, nullptr);
+                HWND ok = ::CreateWindowExW(0, L"BUTTON", L"OK", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON, cw - 2 * (90 + pad), ch - pad - 28, 90, 28,
+                    wnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDOK)), module, nullptr);
+                HWND cancel = ::CreateWindowExW(0, L"BUTTON", L"Cancel", WS_CHILD | WS_VISIBLE | WS_TABSTOP, cw - (90 + pad), ch - pad - 28, 90, 28, wnd,
+                    reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDCANCEL)), module, nullptr);
+                for (HWND c : { label, edit, ok, cancel })
+                    if (c) ::SendMessageW(c, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
+                ::SetForegroundWindow(wnd);
+                ::SetFocus(edit);
+                REX::INFO("weapon test: the NOK window is up for {}", id);
+                MSG msg;
+                while (::GetMessageW(&msg, nullptr, 0, 0) > 0) {
+                    if (!::IsDialogMessageW(wnd, &msg)) {
+                        ::TranslateMessage(&msg);
+                        ::DispatchMessageW(&msg);
+                    }
+                }
+                const std::string note = state.saved ? Narrow(state.text) : std::string();
+                REX::INFO("weapon test: the NOK window closed for {}: {}", id, state.saved ? std::format("note of {} characters", note.size()) : std::string("no note"));
+                if (state.saved && !note.empty())
+                    if (auto* task = F4SE::GetTaskInterface())
+                        task->AddTask([id, note] {
+                            for (auto& r : g_results)
+                                if (r.id == id) {
+                                    r.note = note;
+                                    const bool saved = SaveResults();
+                                    g_last = "NOK: " + note + (saved ? "" : " (NOT SAVED)");
+                                    REX::INFO("weapon test: note saved with {}", id);
+                                }
+                            Publish();
+                        });
+                if (a_game) ::SetForegroundWindow(a_game);
+                g_noteOpen = false;
+            }).detach();
+        }
+
+        // ---- The actions -------------------------------------------------------------------------------------------------------
+
+        std::string Act(Action a_action, const std::string& a_note, bool a_window, HWND a_game)
+        {
+            if (!GetSettings().weaponTest) return "[WeaponTest] bEnabled is off";
+            if (!List()) { Busy("no guns found"); return "no guns found"; }
+            ReadResults();
+            ReadQueue();
+            const bool first = !g_engaged.exchange(true);
+            std::string said;
+            switch (a_action) {
+            case Action::Start:
+            case Action::Scope:
+            case Action::Magazine: {
+                bool fresh = false;
+                if (g_gun < 0) {
+                    fresh = TakeFromHand();
+                    if (!fresh) g_gun = 0, g_scope = 0, g_mag = 0;
+                }
+                if (a_action == Action::Start) { said = "started"; break; }
+                const auto& g = g_guns[g_gun];
+                if (a_action == Action::Scope) g_scope = L::Next(g_scope, g.scopes.size());
+                else g_mag = L::Next(g_mag, g.magazines.size());
+                g_queueId.clear();   // changed by hand: not the queued config any more
+                said = BuildNow() ? "built" : "not built: " + g_busy;
+                break;
+            }
+            case Action::Weapon: {
+                if (LoadNextQueued(g_queueId)) {
+                    said = BuildNow() ? "built the queued config " + g_queueId : "not built: " + g_busy;
+                } else {
+                    if (g_gun < 0 && TakeFromHand()) {}
+                    g_gun = g_gun < 0 ? 0 : L::Next(g_gun, g_guns.size());
+                    g_scope = g_mag = 0;
+                    g_queueId.clear();
+                    said = BuildNow() ? "built the next gun" : "not built: " + g_busy;
+                }
+                break;
+            }
+            case Action::Ok:
+            case Action::Nok: {
+                if (g_gun < 0) { Busy("nothing to judge yet"); said = "nothing to judge"; break; }
+                std::string id;
+                const bool nok = a_action == Action::Nok;
+                Record(nok ? "NOK" : "OK", a_note, id);
+                said = std::format("{} recorded as {}", nok ? "NOK" : "OK", id);
+                if (nok && a_window) {
+                    const auto& g = g_guns[g_gun];
+                    OpenNoteWindow(std::format("{}  |  {}  |  {}", g.name, L::Label(g.scopes[g_scope], g.scopes), L::Label(g.magazines[g_mag], g.magazines)), id, a_game);
+                }
+                QueueOn();
+                break;
+            }
+            }
+            if (first) REX::INFO("weapon test: started; files in {}", Folder().string());
+            Publish();
+            return said;
+        }
+
+        // ---- Keys --------------------------------------------------------------------------------------------------------------
+
+        struct Key
+        {
+            Action      action;
+            int         vk = 0;
+            bool        was = false;
+            std::string name;
+        };
+    }
+
+    void PollKeys()
+    {
+        const auto& s = GetSettings();
+        if (!s.weaponTest) return;
+        const auto at = g_readBackAt.load();
+        if (at && std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count() >= at) {
+            g_readBackAt = 0;
+            if (auto* task = F4SE::GetTaskInterface()) task->AddTask([] { ReadBack(); });
+        }
+        static Key s_keys[]{ { Action::Scope }, { Action::Magazine }, { Action::Weapon }, { Action::Ok }, { Action::Nok } };
+        const std::string* names[]{ &s.weaponTestKeyScope, &s.weaponTestKeyMagazine, &s.weaponTestKeyWeapon, &s.weaponTestKeyOk, &s.weaponTestKeyNok };
+        for (int i = 0; i < 5; ++i) {
+            if (s_keys[i].name != *names[i]) {
+                s_keys[i].name = *names[i];
+                const int vk = L::VirtualKeyOf(*names[i]);
+                s_keys[i].vk = L::KeyAllowed(vk) ? vk : 0;
+                if (!s_keys[i].vk) REX::WARN("weapon test: the key '{}' {}", *names[i], vk ? "is the game's quicksave or quickload: not used" : "isn't a key name: not used");
+            }
+        }
+        // Only while the game's own window has the keyboard, the NOK window's shut and the console isn't up: typing elsewhere is left
+        // alone.
+        HWND fg = ::GetForegroundWindow();
+        DWORD pid = 0;
+        if (fg) ::GetWindowThreadProcessId(fg, &pid);
+        bool ours = fg && pid == ::GetCurrentProcessId() && !g_noteOpen.load();
+        if (ours)
+            if (auto* ui = RE::UI::GetSingleton(); ui && menus::IsOpen(ui, RE::BSFixedString("Console"))) ours = false;
+        for (auto& k : s_keys) {
+            const bool down = ours && k.vk && (::GetAsyncKeyState(k.vk) & 0x8000) != 0;
+            if (!L::PressEdge(down, k.was)) continue;
+            const Action a = k.action;
+            REX::INFO("weapon test: key {} pressed", k.name);
+            if (auto* task = F4SE::GetTaskInterface()) task->AddTask([a, fg] { Act(a, {}, true, fg); });
+        }
+    }
+
+    std::string Command(std::string_view a_args)
+    {
+        std::string args(config::trim(a_args));
+        const auto space = args.find(' ');
+        const std::string verb = args.substr(0, space);
+        const std::string rest = space == std::string::npos ? std::string() : std::string(config::trim(std::string_view(args).substr(space + 1)));
+        if (verb == "scope") return Act(Action::Scope, {}, false, nullptr);
+        if (verb == "magazine" || verb == "mag") return Act(Action::Magazine, {}, false, nullptr);
+        if (verb == "weapon" || verb == "next") return Act(Action::Weapon, {}, false, nullptr);
+        if (verb == "ok") return Act(Action::Ok, rest, false, nullptr);
+        if (verb == "nok") return Act(Action::Nok, rest, false, nullptr);
+        if (verb == "start") return Act(Action::Start, {}, false, nullptr);
+        if (verb == "again") {   // what's in hand built again, the same config: a new copy each time
+            if (!GetSettings().weaponTest) return "[WeaponTest] bEnabled is off";
+            if (g_gun < 0) return "nothing built yet";
+            const bool built = BuildNow();
+            Publish();
+            return built ? "built again" : "not built: " + g_busy;
+        }
+        if (verb == "window") return Act(Action::Nok, rest, true, ::GetForegroundWindow());   // NOK with the window, as the key
+        if (verb == "queue") {
+            if (!GetSettings().weaponTest) return "[WeaponTest] bEnabled is off";
+            List();
+            ReadResults();
+            ReadQueue(true);
+            Publish();
+            return std::format("{} configs queued", g_queue.size());
+        }
+        if (verb == "gun") {
+            if (!GetSettings().weaponTest) return "[WeaponTest] bEnabled is off";
+            if (!List()) return "no guns found";
+            ReadResults();
+            ReadQueue();
+            // plugin|id, or the form ID in hex: [Debug] sTimedCommands splits at |.
+            int found = -1;
+            if (const auto at = g_gunByKey.find(L::NormalKey(rest)); at != g_gunByKey.end()) found = at->second;
+            else if (rest.find('|') == std::string::npos) {
+                std::uint32_t id = 0;
+                const auto [end, ec] = std::from_chars(rest.data(), rest.data() + rest.size(), id, 16);
+                for (int i = 0; ec == std::errc{} && end == rest.data() + rest.size() && i < static_cast<int>(g_guns.size()); ++i)
+                    if (g_guns[i].form == id) found = i;
+            }
+            if (found < 0) return "no gun " + rest + " in the catalog";
+            g_engaged = true;
+            g_gun = found;
+            g_scope = g_mag = 0;
+            g_queueId.clear();
+            const bool built = BuildNow();
+            Publish();
+            return built ? "built " + g_guns[g_gun].name : "not built: " + g_busy;
+        }
+        return "unknown: ngvr.wt scope|magazine|weapon|ok [note]|nok [note]|window|start|again|queue|gun plugin|id";
+    }
+
+    bool Current(Status& a_out)
+    {
+        if (!GetSettings().weaponTest || !g_engaged.load()) return false;
+        std::scoped_lock l(g_statusMutex);
+        if (g_status.lines.empty()) return false;
+        a_out = g_status;
+        return true;
+    }
+
+    bool Pose(const Frame& a_frame, int a_eyeIndex, float a_width, float a_height, ui::PanelPose& a_out)
+    {
+        // As subtitles::Pose, with a lag of its own: the subtitles' is stepped once a frame by theirs.
+        static subtitles::Lag s_lag;
+        static Clock::time_point s_lagAt{};
+        if (!a_frame.head.valid) return false;
+        const auto& s = GetSettings();
+        const auto headPos = PosOf(a_frame.head);
+        const auto f = math::Mul(MatOf(a_frame.head), math::Vec3{ 0, 0, -1 });
+        if (a_eyeIndex == 0 || !s_lag.set) {
+            const auto now = Clock::now();
+            if (s_lag.set && now - s_lagAt > std::chrono::seconds(1)) s_lag.set = false;
+            const float dt = s_lag.set ? std::chrono::duration<float>(now - s_lagAt).count() : 0.0f;
+            s_lagAt = now;
+            if (std::abs(f.x) + std::abs(f.z) > 1e-4f)
+                subtitles::StepLag(s_lag, std::atan2(f.x, -f.z), math::Rad(s.subtitlesLagMin), math::Rad(s.subtitlesLagMax), math::Rad(s.subtitlesLagAccel),
+                    math::Rad(s.subtitlesLagSpeed), dt);
+        }
+        const float c = std::cos(s_lag.yaw), sn = std::sin(s_lag.yaw);
+        math::Mat3 frameRot{};
+        frameRot.m[0][0] = c;   frameRot.m[2][0] = sn;
+        frameRot.m[1][1] = 1;
+        frameRot.m[0][2] = -sn; frameRot.m[2][2] = c;
+        const auto& m = s.weaponTestMount;
+        a_out = handhud::PieceOn(headPos, frameRot, handhud::Mount{ m[0], m[1], m[2], m[3], m[4], m[5] }, a_width, a_height);
+        return true;
+    }
+}

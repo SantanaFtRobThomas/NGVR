@@ -1708,6 +1708,27 @@ namespace ngvr
             s.timedSettings = r.getString("Debug", "sTimedSettings", s.timedSettings);
             s.saveTimedSettings = r.getBool("Debug", "bSaveTimedSettings", s.saveTimedSettings);
             s.laterDelaySeconds = r.getFloat("Debug", "fLaterDelaySeconds", s.laterDelaySeconds);
+            s.weaponTest = r.getBool("WeaponTest", "bEnabled", s.weaponTest);
+            s.weaponTestKeyScope = r.getString("WeaponTest", "sKeyScope", s.weaponTestKeyScope);
+            s.weaponTestKeyMagazine = r.getString("WeaponTest", "sKeyMagazine", s.weaponTestKeyMagazine);
+            s.weaponTestKeyWeapon = r.getString("WeaponTest", "sKeyWeapon", s.weaponTestKeyWeapon);
+            s.weaponTestKeyOk = r.getString("WeaponTest", "sKeyOk", s.weaponTestKeyOk);
+            s.weaponTestKeyNok = r.getString("WeaponTest", "sKeyNok", s.weaponTestKeyNok);
+            s.weaponTestFolder = r.getString("WeaponTest", "sFolder", s.weaponTestFolder);
+            s.weaponTestScopeSlot = r.getString("WeaponTest", "sScopeSlot", s.weaponTestScopeSlot);
+            s.weaponTestMagazineSlot = r.getString("WeaponTest", "sMagazineSlot", s.weaponTestMagazineSlot);
+            s.weaponTestAmmo = std::clamp(r.getInt("WeaponTest", "iAmmo", s.weaponTestAmmo), 0, 10000);
+            s.weaponTestWidth = std::clamp(r.getFloat("WeaponTest", "fWidth", s.weaponTestWidth), 0.1f, 2.0f);
+            {
+                const std::string mount = r.getString("WeaponTest", "sMount", "0,0.2,-0.7,15,0,0");
+                std::string_view rest = mount;
+                for (int i = 0; i < 6 && !rest.empty(); ++i) {
+                    const auto c = rest.find(',');
+                    float v = 0;
+                    if (config::parseFloat(config::trim(rest.substr(0, c)), v)) s.weaponTestMount[i] = v;
+                    rest.remove_prefix(c == std::string_view::npos ? rest.size() : c + 1);
+                }
+            }
             if (s.singlePass) {
                 // One pass draws the right eye's G-buffer from the left eye's, with no G-buffer stage of its own: what works in that stage
                 // can't run with it.

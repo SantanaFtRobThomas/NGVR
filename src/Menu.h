@@ -53,6 +53,8 @@ namespace ngvr::menu
     // [Subtitles] bOwn: the line, drawn into the picture while the menu's shut, at its place below the eyes (Subtitles.h Pose), over
     // one eye. After everything else, as the menu is, so a conversation's panel doesn't cover it.
     void DrawSubtitles(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);
+    // [WeaponTest]: its panel, drawn into the picture while the menu's shut, at its place (WeaponTest.h Pose), over one eye.
+    void DrawWeaponTest(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);
     // [Activate] bBothPrompts: the other hand's own prompt, drawn into the picture while the menu's shut, on that hand (OffPrompt.h
     // Pose), over one eye.
     void DrawOffPrompt(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);

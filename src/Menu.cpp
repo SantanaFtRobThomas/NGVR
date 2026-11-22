@@ -19,6 +19,7 @@
 #include "Subtitles.h"
 #include "OffPrompt.h"
 #include "QuestMarkers.h"
+#include "WeaponTest.h"
 #include "UiLogic.h"
 #include "Workshop.h"
 
@@ -72,6 +73,9 @@ namespace ngvr::menu
         ui::Rect                g_labelRect;
         float                   g_labelLines = 0;         // its height in lines of its name's text
         std::uint64_t           g_labelSerial = 0;
+        bool                    g_testDrawn = false;      // [WeaponTest]: the picture has its panel at g_testRect, at the strip's foot
+        ui::Rect                g_testRect;
+        std::uint64_t           g_testSerial = 0;
 
         ui::PanelPose g_pose;
         bool          g_placed = false;
@@ -1149,6 +1153,13 @@ namespace ngvr::menu
             g_labelLines = a_lines;
         }
 
+        void TestDrawn(bool a_drawn, ui::Rect a_rect = {})
+        {
+            std::scoped_lock l(g_paletteMutex);
+            g_testDrawn = a_drawn;
+            g_testRect = a_rect;
+        }
+
         // [Activate] bBothPrompts: the other hand's prompt in the picture's lower left, as the game's own on the hand has it: what it is,
         // and under it the other hand's lower button and the game's word for what it does, in the game's font and the HUD's colour,
         // on dark glass. Its box. a_top: its top in the picture, as a share of its height. [Activate] bCardPrompt's card for the game's
@@ -1254,6 +1265,43 @@ namespace ngvr::menu
             return ui::Rect{ left, 0, w, h };
         }
 
+        // [WeaponTest]: its lines, left-aligned, in the game's font and the HUD's colour on dark glass, at the foot of the strip (the
+        // nudge box's place: not drawn while the workshop has the strip); a line saying the build differs in orange. Lines too wide for
+        // the strip are all made smaller together. Its box.
+        ui::Rect BuildTestPanel(const std::vector<std::string>& a_lines)
+        {
+            const auto& s = GetSettings();
+            ImFont* font = QuickFont();
+            const float strip = static_cast<float>(kPaletteStrip), x0 = static_cast<float>(g_w);
+            float size = s.menuFontSize * 0.75f, pad = size * 0.4f;
+            const auto measure = [&](float a_size, const std::string& a_text) { return a_text.empty() ? 0.0f : font->CalcTextSizeA(a_size, FLT_MAX, 0, a_text.c_str()).x; };
+            float widest = 0;
+            for (const auto& line : a_lines) widest = std::max(widest, measure(size, line));
+            if (const float room = strip - 2 * pad; widest > room && widest > 0) {
+                const float k = room / widest;
+                size *= k;
+                widest *= k;
+            }
+            const float* hud = panel::HudShows();
+            const auto in = [&](float a_alpha) {
+                const auto byte = [](float v) { return static_cast<int>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
+                return IM_COL32(byte(hud[0]), byte(hud[1]), byte(hud[2]), byte(a_alpha));
+            };
+            const float w = std::min(widest + 2 * pad, strip);
+            const float h = std::min(pad * 2 + size * static_cast<float>(a_lines.size()), static_cast<float>(g_h));
+            const float top = static_cast<float>(g_h) - h;
+            auto* dl = ImGui::GetBackgroundDrawList();
+            dl->AddRectFilled(ImVec2(x0, top), ImVec2(x0 + w, top + h), IM_COL32(0, 0, 0, static_cast<int>(std::max(s.subtitlesBackdrop, 0.6f) * 255.0f + 0.5f)), size * 0.35f);
+            float y = top + pad;
+            for (std::size_t i = 0; i < a_lines.size(); ++i) {
+                const auto& line = a_lines[i];
+                const ImU32 colour = line.starts_with("BUILD DIFFERS") ? IM_COL32(255, 150, 60, 255) : in(i == 0 ? 1.0f : i + 1 == a_lines.size() ? 0.7f : 0.92f);
+                dl->AddText(font, size, ImVec2(x0 + pad, y), colour, line.c_str());
+                y += size;
+            }
+            return ui::Rect{ x0, top, w, h };
+        }
+
         // [Subtitles] bOwn: the line in the picture's top left, as the HUD has it: the speaker's name over it, dimmer, each line centred and
         // wrapped to the picture's width, in the game's font ([Quick] sFont) and the HUD's colour, on dark glass; under it, while it can be
         // skipped, the glyph of the control that skips it and SKIP. Its box.
@@ -1324,7 +1372,7 @@ namespace ngvr::menu
 
         // [Workshop] bPalette or bNudgeBox, or [Subtitles] bOwn's line, with no menu open: a frame of its own, with them alone in it.
         void PaletteFrame(ID3D11DeviceContext* a_ctx, bool a_palette, bool a_box, const subtitles::Line* a_line = nullptr, const offprompt::Line* a_off = nullptr,
-            const offprompt::Line* a_game = nullptr, const questmarkers::Label* a_label = nullptr)
+            const offprompt::Line* a_game = nullptr, const questmarkers::Label* a_label = nullptr, const weapontest::Status* a_test = nullptr)
         {
             const auto now = std::chrono::steady_clock::now();
             const float dt = g_last.time_since_epoch().count() ? std::chrono::duration<float>(now - g_last).count() : 1.0f / 72.0f;
@@ -1350,6 +1398,8 @@ namespace ngvr::menu
             } else {
                 LabelDrawn(false);
             }
+            if (a_test && !a_palette && !a_box) TestDrawn(true, BuildTestPanel(a_test->lines));
+            else TestDrawn(false);
             ImGui::Render();
             Render(a_ctx);
         }
@@ -1540,6 +1590,9 @@ namespace ngvr::menu
             // [QuestMarkers] bPlayerMarkerLabel, in the strip: not while the workshop's palette or nudge box has it.
             questmarkers::Label labelLine;
             const bool label = !paletteUp && !boxUp && questmarkers::CurrentLabel(labelLine);
+            // [WeaponTest]'s panel, at the strip's foot: likewise.
+            weapontest::Status testLines;
+            const bool test = !paletteUp && !boxUp && weapontest::Current(testLines);
             bool others = false;   // the picture still has a palette or nudge box that's now gone: drawn again, without them
             { std::scoped_lock l(g_paletteMutex); others = g_paletteDrawn || g_nudgeDrawn; }
             // Drawn already: each of the line and the prompt as it was drawn, or gone and not drawn.
@@ -1547,20 +1600,24 @@ namespace ngvr::menu
             const bool offSame = off ? g_offDrawn && offLine.serial == g_offSerial : !g_offDrawn;
             const bool gameSame = game ? g_gameDrawn && gameLine.serial == g_gameSerial : !g_gameDrawn;
             const bool labelSame = label ? g_labelDrawn && labelLine.serial == g_labelSerial : !g_labelDrawn;
-            if ((subtitle || off || game || label) && !paletteUp && !boxUp && !others && lineSame && offSame && gameSame && labelSame) return;
+            const bool testSame = test ? g_testDrawn && testLines.serial == g_testSerial : !g_testDrawn;
+            if ((subtitle || off || game || label || test) && !paletteUp && !boxUp && !others && lineSame && offSame && gameSame && labelSame && testSame) return;
             g_subtitleSerial = subtitle ? line.serial : 0;
             g_offSerial = off ? offLine.serial : 0;
             g_gameSerial = game ? gameLine.serial : 0;
             g_labelSerial = label ? labelLine.serial : 0;
-            if ((paletteUp || boxUp || subtitle || off || game || label) && Start(a_device, a_ctx))
-                PaletteFrame(a_ctx, paletteUp, boxUp, subtitle ? &line : nullptr, off ? &offLine : nullptr, game ? &gameLine : nullptr, label ? &labelLine : nullptr);
-            else { PaletteDrawn(false); NudgeDrawn(false); SubtitleDrawn(false); OffDrawn(false); GameDrawn(false); LabelDrawn(false); }
+            g_testSerial = test ? testLines.serial : 0;
+            if ((paletteUp || boxUp || subtitle || off || game || label || test) && Start(a_device, a_ctx))
+                PaletteFrame(a_ctx, paletteUp, boxUp, subtitle ? &line : nullptr, off ? &offLine : nullptr, game ? &gameLine : nullptr, label ? &labelLine : nullptr,
+                    test ? &testLines : nullptr);
+            else { PaletteDrawn(false); NudgeDrawn(false); SubtitleDrawn(false); OffDrawn(false); GameDrawn(false); LabelDrawn(false); TestDrawn(false); }
             return;
         }
         SubtitleDrawn(false);
         OffDrawn(false);
         GameDrawn(false);
         LabelDrawn(false);
+        TestDrawn(false);
         const auto& s = GetSettings();
         const bool quick = g_quick;
         const bool keys = g_keys;   // [Input] bOwnKeyboard: over the game's menu that asked for text, so not closed by it
@@ -1826,6 +1883,33 @@ namespace ngvr::menu
             s_said = true;
             REX::INFO("quest markers: the label drawn {:.2f} m wide, {:.2f} m high, {:.1f} m off ([QuestMarkers] bPlayerMarkerLabel)", pose.width, pose.height,
                 math::Length(math::Sub(pose.centre, PosOf(a_frame.head))));
+        }
+    }
+
+    void DrawWeaponTest(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame)
+    {
+        auto* hs = GetHeadset();
+        if (!g_ready || !a_eye || !hs || !a_frame.head.valid) return;
+        ui::Rect rect;
+        {
+            std::scoped_lock l(g_paletteMutex);
+            if (!g_testDrawn) return;
+            rect = g_testRect;
+        }
+        if (!(rect.w > 0 && rect.h > 0)) return;
+        const float width = GetSettings().weaponTestWidth * rect.w / static_cast<float>(kPaletteStrip);
+        ui::PanelPose pose;
+        if (!weapontest::Pose(a_frame, a_eyeIndex, width, width * rect.h / rect.w, pose)) return;
+        math::Vec3 corners[4];
+        float clip[4][4];
+        ui::PanelCorners(pose, corners);
+        panel::EyeClip(corners, PosOf(a_frame.head), MatOf(a_frame.head), hs->Eye(a_eyeIndex), clip);
+        const float src[4]{ rect.x, rect.y, rect.w, rect.h };
+        blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, src, 1.0f, false, nullptr, true);
+        static bool s_said = false;
+        if (!s_said && a_eyeIndex == 0) {
+            s_said = true;
+            REX::INFO("weapon test: the panel drawn {:.2f} m wide, {:.2f} m high, {:.2f} m off", pose.width, pose.height, math::Length(math::Sub(pose.centre, PosOf(a_frame.head))));
         }
     }
 

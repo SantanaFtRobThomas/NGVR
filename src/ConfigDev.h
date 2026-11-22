@@ -261,6 +261,18 @@ namespace ngvr::config
         "Body.bFirstPersonForearmKeepsLength",
         "Body.bLogFace",
         "Activate.fSmoothSnapUnits",
+        "WeaponTest.bEnabled",
+        "WeaponTest.sKeyScope",
+        "WeaponTest.sKeyMagazine",
+        "WeaponTest.sKeyWeapon",
+        "WeaponTest.sKeyOk",
+        "WeaponTest.sKeyNok",
+        "WeaponTest.sFolder",
+        "WeaponTest.sScopeSlot",
+        "WeaponTest.sMagazineSlot",
+        "WeaponTest.iAmmo",
+        "WeaponTest.fWidth",
+        "WeaponTest.sMount",
     };
 
     // Case-blind, as NGVR's reader, with no allocation: Publish asks it of every setting.
