@@ -146,6 +146,7 @@ namespace ngvr::config
         "Hands.fWristStayWeight",
         "Hands.fWristTurnRetention",
         "Hands.bHandParentFromSkeleton",
+        "Hands.fTwoHandBoxLeastUnits",
         "Laser.bLog",
         "Laser.bFocusToList",
         "Laser.iStickTapMs",

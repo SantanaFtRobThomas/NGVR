@@ -729,6 +729,7 @@ namespace ngvr
         bool        handsArmorHideOnReload = true;   // [Hands] bPowerArmorHideOnReload: those plates hidden too while the off hand holds a magazine or round
         std::vector<std::string> handsArmorTwoHandHide{ "LArm", "RArm" };   // [Hands] sPowerArmorTwoHandHide: in power armor, the first-person shapes named these hidden while both hands hold the gun
         bool        swungHolds = false;           // [Hands] bSwungHolds: something swung held where its sSwungHold in NGVR-Weapons.ini says
+        bool        twoHandReachBox = true;       // [Hands] bTwoHandReachBox: the grip takes hold in reach of the box round the gun too, not only of its barrel's line
         float       twoHandMeleeLeast = 5;        // [Hands] fTwoHandMeleeLeastUnits: the off hand takes hold no nearer the main hand than this
         hands::TwoHandSettings twoHandSettings;   // the distances in units, from the INI's metres
         float       twoHandPalm = 6;              // the palm, ahead of the hand bone, in units

@@ -2199,8 +2199,16 @@ namespace ngvr::hands
             const Xform heldNow = Compose(ControllerNow(a_frame.hand[gunSide], a_frame.head, headAt, yaw, heading), GunOnController(gunSide, heldGrip));
             // Carried by the other hand, the gun's where that hand has it, so the two-hand hold is judged from there.
             const Xform gunNow = s_carry.on ? CarriedGun(heldNow, offController, s_carry) : heldNow;
-            StepTwoHand(s_two, (input::PlayButtons(offSide, a_frame.hand[offSide].buttons) & kGrip) != 0 && !reload::OwnsOffHand() && !throwing::Active(), gunNow, barrel, palm, kickDt, s.twoHandSettings);
-            leftOnGun = s_two.on || OnBarrel(gunNow, barrel, palm).away <= s.twoHandSettings.reach;
+            // [Hands] bTwoHandReachBox: the box round what's held, measured on the weapon node's frame as the gun's here is.
+            HeldBounds box;
+            const bool boxed = s.twoHandReachBox && HeldBox(box.lo, box.hi);
+            const bool wasOn = s_two.on;
+            StepTwoHand(s_two, (input::PlayButtons(offSide, a_frame.hand[offSide].buttons) & kGrip) != 0 && !reload::OwnsOffHand() && !throwing::Active(), gunNow, barrel, palm, kickDt, s.twoHandSettings,
+                boxed ? &box : nullptr);
+            leftOnGun = s_two.on || OnBarrel(gunNow, barrel, palm).away <= s.twoHandSettings.reach || (boxed && OffBox(gunNow, box, palm) <= s.twoHandSettings.reach);
+            if (s_two.on && !wasOn && s.logShots && (s_two.held.x != 0 || s_two.held.z != 0))
+                REX::INFO("hands: two hands on by the box round the gun ([Hands] bTwoHandReachBox): held at ({:.1f} {:.1f} {:.1f}) on it, the box ({:.1f} {:.1f} {:.1f}) to ({:.1f} {:.1f} {:.1f})",
+                    s_two.held.x, s_two.held.y, s_two.held.z, box.lo.x, box.lo.y, box.lo.z, box.hi.x, box.hi.y, box.hi.z);
             // [Hands] bOffHandCarries: the gun hand's grip lets go with it, and the other hand carries the gun as the two held it. Its palm
             // as it would be holding the gun by its grip, against the gun's grip, says when a press takes it back.
             const m::Vec3 gripOnGun = Apply(HandOnGun(gunSide), m::Vec3{ s.twoHandPalm, 0, 0 });
@@ -3021,7 +3029,7 @@ namespace ngvr::hands
             }
             // [Stereo] bBorrowEdgeParts: the box round every point of what's held, on the weapon node's own frame, so the borrow can find
             // where it's drawn more closely than its bound's ball says.
-            if (s.borrowEdgeParts) {
+            if (s.borrowEdgeParts || (s.twoHand && s.twoHandReachBox)) {   // and [Hands] bTwoHandReachBox's
                 std::vector<std::vector<m::Vec3>> points;
                 partsOf(partsOf, held, weaponNode, Xform{}, points, 0);
                 m::Vec3 lo{ 1e9f, 1e9f, 1e9f }, hi{ -1e9f, -1e9f, -1e9f };

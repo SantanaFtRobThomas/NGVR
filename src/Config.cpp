@@ -801,6 +801,8 @@ namespace ngvr
             s.swungHolds = r.getBool("Hands", "bSwungHolds", s.swungHolds);
             s.twoHandMeleeLeast = std::clamp(r.getFloat("Hands", "fTwoHandMeleeLeastUnits", s.twoHandMeleeLeast), 0.0f, 60.0f);
             s.twoHandSettings.toggle = r.getBool("Hands", "bTwoHandToggle", s.twoHandSettings.toggle);
+            s.twoHandReachBox = r.getBool("Hands", "bTwoHandReachBox", s.twoHandReachBox);
+            s.twoHandSettings.boxLeast = std::clamp(r.getFloat("Hands", "fTwoHandBoxLeastUnits", s.twoHandSettings.boxLeast), 0.0f, 60.0f);
             s.twoHandSettings.reach = r.getFloat("Hands", "fTwoHandReachMetres", s.twoHandSettings.reach / 70.0f) * 70.0f;
             s.twoHandSettings.letGo = r.getFloat("Hands", "fTwoHandLetGoMetres", s.twoHandSettings.letGo / 70.0f) * 70.0f;
             s.twoHandSettings.seconds = r.getFloat("Hands", "fTwoHandSeconds", s.twoHandSettings.seconds);

@@ -358,6 +358,48 @@ int main()
         const m::Vec3 half = m::Column(HeldByTwo(gun, two, { 20, 20, 0 }).r, 1);
         CHECK(Near(half, m::Vec3{ std::sin(3.14159265f / 8), std::cos(3.14159265f / 8), 0 }));
     }
+    {
+        // [Hands] bTwoHandReachBox: a Junk Jet's box (as the user's log measured it) round a barrel down its middle.
+        using namespace ngvr::hands;
+        Xform gun;
+        TwoHandSettings s;
+        s.seconds = 0;
+        const HeldBounds box{ { -20.3f, 4.9f, -22.1f }, { 20.4f, 80.0f, 20.0f } };
+        CHECK(Near(OffBox(gun, box, { 0, 40, 0 }), 0.0f));
+        CHECK(Near(OffBox(gun, box, { -26.3f, 40, 0 }), 6.0f));
+        CHECK(Near(OffBox(gun, box, { -24.3f, 40, 23.0f }), 5.0f));
+        // On its left side, 26 units from the barrel: out of the line's reach, in the box's.
+        const m::Vec3 side{ -26, 40, 0 };
+        TwoHand two;
+        StepTwoHand(two, false, gun, 75, side, 0.01f, s);
+        StepTwoHand(two, true, gun, 75, side, 0.01f, s);
+        CHECK(!two.on);
+        two = {};
+        StepTwoHand(two, false, gun, 75, side, 0.01f, s, &box);
+        StepTwoHand(two, true, gun, 75, side, 0.01f, s, &box);
+        CHECK(two.on);
+        CHECK(Near(two.held, side));
+        // Held where the hand closed: the gun doesn't turn then, and turns with the hand after.
+        CHECK(Near(HeldByTwo(gun, two, side).r.m[0][0], 1.0f));
+        CHECK(Near(m::Column(HeldByTwo(gun, two, side).r, 1), m::Vec3{ 0, 1, 0 }));
+        const m::Vec3 up{ -26, 40, 10 };
+        CHECK(m::Column(HeldByTwo(gun, two, up).r, 1).z > 0.1f);
+        // Too far off the box, or too near the gun hand along the barrel: no hold.
+        two = {};
+        StepTwoHand(two, false, gun, 75, { -40, 40, 0 }, 0.01f, s, &box);
+        StepTwoHand(two, true, gun, 75, { -40, 40, 0 }, 0.01f, s, &box);
+        CHECK(!two.on);
+        two = {};
+        StepTwoHand(two, false, gun, 75, { -18, 3, 0 }, 0.01f, s, &box);
+        StepTwoHand(two, true, gun, 75, { -18, 3, 0 }, 0.01f, s, &box);
+        CHECK(!two.on);
+        // On the barrel's line, held on the line as before.
+        two = {};
+        StepTwoHand(two, false, gun, 75, { 2, 30, 0 }, 0.01f, s, &box);
+        StepTwoHand(two, true, gun, 75, { 2, 30, 0 }, 0.01f, s, &box);
+        CHECK(two.on);
+        CHECK(Near(two.held, m::Vec3{ 0, 30, 0 }));
+    }
 
     // The off hand between the controller and the animation's hold: ends exact, halfway turned half the angle and moved half the way.
     {

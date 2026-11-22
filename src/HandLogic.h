@@ -361,7 +361,18 @@ namespace ngvr::hands
         float letGo = 70;        // hands further apart than this let go, in units
         float seconds = 0.08f;   // to swing to the hold and back
         bool  toggle = false;    // a press takes hold and the next lets go, instead of holding the grip
+        float boxLeast = 5;      // [Hands] bTwoHandReachBox: a hold by the box no nearer the main hand than this along the barrel, in units
     };
+
+    // [Hands] bTwoHandReachBox: the box round every point of what's held, on the gun's frame (x right, y along the barrel, z up).
+    struct HeldBounds { Vec3 lo, hi; };
+    // How far a point is from that box, 0 inside it.
+    inline float OffBox(const Xform& a_gun, const HeldBounds& a_box, const Vec3& a_point)
+    {
+        const Vec3 local = Mul(Transpose(a_gun.r), Sub(a_point, a_gun.t));
+        const auto off = [](float a_v, float a_lo, float a_hi) { return a_v < a_lo ? a_lo - a_v : a_v > a_hi ? a_v - a_hi : 0.0f; };
+        return Length(Vec3{ off(local.x, a_box.lo.x, a_box.hi.x), off(local.y, a_box.lo.y, a_box.hi.y), off(local.z, a_box.lo.z, a_box.hi.z) });
+    }
 
     struct TwoHand
     {
@@ -381,7 +392,11 @@ namespace ngvr::hands
         return { Length(Sub(to, Scale(axis, along))), along };
     }
 
-    inline void StepTwoHand(TwoHand& a_two, bool a_grip, const Xform& a_gun, float a_length, const Vec3& a_palm, float a_dt, const TwoHandSettings& a_s)
+    // a_box: [Hands] bTwoHandReachBox, the box round what's held, or null. A palm out of reach of the barrel's line but in reach of the box,
+    // at least boxLeast along the barrel, takes hold where it is on the gun: the gun doesn't turn as the hand closes on it. The Junk Jet's
+    // sides are 20 units from its barrel, out of the line's reach (the user's weapon test, 2026-11-22: "twohand grip detection is flaky").
+    inline void StepTwoHand(TwoHand& a_two, bool a_grip, const Xform& a_gun, float a_length, const Vec3& a_palm, float a_dt, const TwoHandSettings& a_s,
+        const HeldBounds* a_box = nullptr)
     {
         const bool pressed = a_grip && !a_two.gripWas;
         a_two.gripWas = a_grip;
@@ -392,6 +407,12 @@ namespace ngvr::hands
         } else if (pressed && point.away <= a_s.reach && point.along > 0) {
             a_two.on = true;
             a_two.held = { 0, point.along, 0 };
+        } else if (pressed && a_box && OffBox(a_gun, *a_box, a_palm) <= a_s.reach) {
+            const Vec3 local = Mul(Transpose(a_gun.r), Sub(a_palm, a_gun.t));
+            if (local.y >= a_s.boxLeast) {
+                a_two.on = true;
+                a_two.held = local;
+            }
         }
         const float step = a_s.seconds > 1e-4f ? a_dt / a_s.seconds : 1.0f;
         a_two.weight = std::clamp(a_two.weight + (a_two.on ? step : -step), 0.0f, 1.0f);
