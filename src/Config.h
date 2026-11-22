@@ -389,9 +389,9 @@ namespace ngvr
         std::string reloadBoltFedGateNode = "WeaponMagazine";      // where their rounds go in: the round in the chamber
         float       reloadGateCm = 6;             // how near the gate a held round goes in
         bool        reloadBreeches = false;       // sBreechWeapons open with the eject button, take a load from over the shoulder and close with a flick (NVVR's way)
-        std::string reloadBreechWeapons = "fallout4.esm|0ce97d:y:100,dlcnukaworld.esm|0415b3:y:100,fallout4.esm|14831b:y:100,fallout4.esm|092217:x:55,fallout4.esm|05bba7:y:100,fallout4.esm|05df30:x:55";   // plugin|id:axis:degrees
+        std::string reloadBreechWeapons = "fallout4.esm|0ce97d:y:100,dlcnukaworld.esm|0415b3:y:100,fallout4.esm|14831b:y:100,fallout4.esm|092217:x:55,fallout4.esm|05bba7:y:100,fallout4.esm|05df30:x:55,fallout4.esm|1025ac:x:55";   // plugin|id:axis:degrees
         std::string reloadBreechOpenerNode = "WeaponMagazine";   // what turns to open them: the revolvers' crane, the double-barrel's barrels
-        std::string reloadBreechLoadShapes = "MoonClip,BulletCase,Bullets,SpeedLoader,ShotgunShell";   // the shapes that are the load, by parts of their names
+        std::string reloadBreechLoadShapes = "MoonClip,BulletCase,Bullets,SpeedLoader,ShotgunShell,FlaregunShell";   // the shapes that are the load, by parts of their names
         float       reloadBreechOpenSeconds = 0.2f;   // how long the opener takes to swing open or shut
         float       reloadBreechCm = 6;           // how near its place in the open gun a held load goes in
         float       reloadBreechHeldUnits = 4;    // a held load's middle this far ahead of the palm along its rounds, so it's in the fingers, not the fist
@@ -462,6 +462,7 @@ namespace ngvr
         bool        reloadCellEitherEnd = false;  // sCellWeapons: a cell goes in either end first
         bool        reloadCellAnyRoll = true;     // bCellAnyRoll: a round cell is taken at the well's roll about its length
         std::string reloadWellMouths = "fallout4.esm|0e5881:3,ccbgsfo4116-heavyflamer.esl|000809:3";   // sWellMouths: plugin|id:units, a gun's well taken in from that far down its line
+        std::string reloadCapacities = "fallout4.esm|1025ac:1";   // sCapacities: plugin|id:n, how many a gun holds in place of the game's
         float       reloadCellRoundShare = 0.1f;  // fCellRoundShare: a cell's box is round about an axis when its other widths are this share apart
         float       reloadSeatCm = 2;             // with bCollide: up the well, it seats this near home, in place of fInsertCm
         float       reloadMagazineLength = 0;     // units, its top to its bottom; 0: from its bound

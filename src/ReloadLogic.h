@@ -916,10 +916,10 @@ inline bool GateShiftOf(std::string_view list, std::string_view key, math::Vec3&
 // once (a_whole). "gun": the one in the hand is a copy of what the gate holds in the gun's own model rather than the ammo's model (a_gun),
 // for a mod that changes what's loaded but not the ammo: the Fat Man's Experimental MIRV, a pack of nukes on the mini nuke's ammo. False
 // for a gun that isn't there.
-// [Reload] sWellMouths: "plugin|id:units", comma-separated: how far down its well's line a gun's magazine or cell is taken in from,
-// in place of its whole length (or bWellMouthAtParts's). 0 if the gun isn't listed or the number isn't one above 0. The last entry
-// for a gun counts.
-inline float WellMouthOf(std::string_view list, std::string_view key) {
+// A per-gun number, "plugin|id:number", comma-separated: the gun's, 0 if it isn't listed or the number isn't one above 0. The last
+// entry for a gun counts. [Reload] sWellMouths (how far down its well's line a gun's magazine or cell is taken in from, in place of
+// its whole length or bWellMouthAtParts's) and sCapacities.
+inline float PerGunNumber(std::string_view list, std::string_view key) {
     float out = 0;
     while (!list.empty()) {
         const auto comma = list.find(',');
@@ -939,6 +939,12 @@ inline float WellMouthOf(std::string_view list, std::string_view key) {
         out = end == buf + number.size() && v > 0 ? v : 0.0f;
     }
     return out;
+}
+inline float WellMouthOf(std::string_view list, std::string_view key) { return PerGunNumber(list, key); }
+// [Reload] sCapacities: how many a gun holds, in place of the game's: the Flare Gun's is 0, a flare at a time. 0 = the game's.
+inline int CapacityOf(std::string_view list, std::string_view key) {
+    const float n = PerGunNumber(list, key);
+    return n >= 1 && n <= 10000 ? static_cast<int>(n) : 0;
 }
 
 inline bool AmmoModelOf(std::string_view list, std::string_view key, std::string& gate, bool* a_whole = nullptr, bool* a_gun = nullptr) {

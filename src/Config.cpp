@@ -560,6 +560,7 @@ namespace ngvr
             s.reloadCellEitherEnd = r.getBool("Reload", "bCellEitherEnd", s.reloadCellEitherEnd);
             s.reloadCellAnyRoll = r.getBool("Reload", "bCellAnyRoll", s.reloadCellAnyRoll);
             s.reloadWellMouths = r.getString("Reload", "sWellMouths", s.reloadWellMouths);
+            s.reloadCapacities = r.getString("Reload", "sCapacities", s.reloadCapacities);
             s.reloadCellRoundShare = std::clamp(r.getFloat("Reload", "fCellRoundShare", s.reloadCellRoundShare), 0.0f, 0.5f);
             s.reloadSeatClearsParts = r.getBool("Reload", "bSeatClearsParts", s.reloadSeatClearsParts);
             s.reloadWellMouthAtParts = r.getBool("Reload", "bWellMouthAtParts", s.reloadWellMouthAtParts);

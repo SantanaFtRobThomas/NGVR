@@ -507,6 +507,10 @@ int main() {
         CHECK(WellMouthOf(list, "ccbgsfo4116-heavyflamer.esl|000809") == 2.5f);
         CHECK(WellMouthOf(list, "fallout4.esm|004822") == 0 && WellMouthOf(list, "fallout4.esm|00463f") == 0 && WellMouthOf(list, "fallout4.esm|0d1eb0") == 0);
         CHECK(WellMouthOf("", "fallout4.esm|0e5881") == 0 && WellMouthOf("fallout4.esm|0e5881:3,fallout4.esm|0e5881:4", "fallout4.esm|0e5881") == 4.0f);
+        // sCapacities: whole numbers of 1 or more, else the game's (0).
+        const char* caps = "fallout4.esm|1025ac:1,fallout4.esm|004822:0.5,fallout4.esm|00463f:12";
+        CHECK(CapacityOf(caps, "fallout4.esm|1025ac") == 1 && CapacityOf(caps, "fallout4.esm|00463f") == 12);
+        CHECK(CapacityOf(caps, "fallout4.esm|004822") == 0 && CapacityOf(caps, "fallout4.esm|0e5881") == 0 && CapacityOf("", "fallout4.esm|1025ac") == 0);
     }
     {   // sAmmoModelWeapons: a gun and its gate, WeaponMagazine if none is given.
         std::string gate;

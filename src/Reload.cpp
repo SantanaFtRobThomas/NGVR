@@ -940,6 +940,11 @@ namespace ngvr::reload
             g_ammo = a_player->GetCurrentAmmo(EquipIndex());
             if (!g_ammo && equipped.instance) g_ammo = equipped.instance->ammo;
             const std::string key = KeyOf(equipped.form);   // plugin|id, as NGVR-Weapons.ini has it
+            // [Reload] sCapacities: the Flare Gun holds 0 by the game's data, which leaves it to the game's own reload.
+            if (const int capacity = CapacityOf(s.reloadCapacities, key); capacity > 0) {
+                REX::INFO("reload: '{}': holds {} by sCapacities, where the game says {}", key, capacity, g_capacity);
+                g_capacity = capacity;
+            }
             g_graphEvents.clear();
             GraphEventsOf(s.reloadGraphEvents, key, g_graphEvents);
             const bool listed = OnKeys(s.reloadSingleWeapons, key);
@@ -1226,6 +1231,17 @@ namespace ngvr::reload
             g_withholdTrigger = false;
             g_ownsTrigger = false;
             Update(g_gun, Frame{});
+            // [Reload] bLog: a gun left to the game, its count and what's carried as the game changes them (the Flare Gun's capacity 0).
+            if (s.reloadLog && g_ammo) {
+                static int s_count = -2, s_carried = -2;
+                static std::uint32_t s_gun = 0;
+                const int count = static_cast<int>(player->GetCurrentAmmoCount(EquipIndex()));
+                const int carried = static_cast<int>(player->GetInventoryObjectCount(g_ammo));
+                if (count != s_count || carried != s_carried || s_gun != g_serial) {
+                    REX::INFO("reload: the game's own: the gun's count {}, carried {} (capacity {})", count, carried, g_capacity);
+                    s_count = count, s_carried = carried, s_gun = g_serial;
+                }
+            }
             return;
         }
 
