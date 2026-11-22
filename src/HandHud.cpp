@@ -288,6 +288,8 @@ namespace ngvr::handhud
             math::Vec3 moveTo{};          // [HandHud] fTargetSettleSeconds: where the pick has gone, waiting to settle
             std::chrono::steady_clock::time_point moveSince{};
             bool  moving = false;
+            bool  gone = false;           // fTargetSettleSeconds: the piece has gone, its place kept a moment in case it's back
+            std::chrono::steady_clock::time_point goneSince{};
             // sOn=body: the heading its frame faces in the room, following the head's past [Body] fYawDeadzoneDegrees.
             float bodyYaw = 0;
             bool  bodyYawSet = false;
@@ -1312,7 +1314,22 @@ namespace ngvr::handhud
         for (std::size_t i = 0; i < g_pieces.size() && i < s.hudPieces.size(); ++i) {
             const auto& piece = s.hudPieces[i];
             auto& state = g_pieces[i];
-            if (Empty(state.pixels) || piece.on == "hide" || piece.on == "overlay") { state.anchored = state.moving = false; continue; }
+            if (Empty(state.pixels) || piece.on == "hide" || piece.on == "overlay") {
+                // [HandHud] fTargetSettleSeconds: a target piece's place is kept through a gap shorter than that, so the game's list closing
+                // and opening again as its pick flips at the gap between two containers doesn't set it down afresh wherever the line is
+                // then (the user's log of 2026-11-22: 17:14:02.681 and 17:14:17.848, each just after the list came back).
+                const bool keep = piece.on == "target" && s.handHudTargetSettle > 0 && state.anchored &&
+                    (!state.gone || std::chrono::duration<float>(now - state.goneSince).count() < s.handHudTargetSettle);
+                if (keep && !state.gone) { state.gone = true; state.goneSince = now; }
+                if (!keep) state.anchored = state.moving = state.gone = false;
+                continue;
+            }
+            if (state.gone) {
+                state.gone = false;
+                if (s.handHudLog)   // either eye: the one that sees it back first
+                    REX::INFO("hand HUD: {} back after {:.0f} ms: its place kept ([HandHud] fTargetSettleSeconds {:.2f})", piece.name,
+                        std::chrono::duration<float, std::milli>(now - state.goneSince).count(), s.handHudTargetSettle);
+            }
             // [Activate] bCardPrompt: the HUD's rollover is the game's prompt card's while that's up (OffPrompt.cpp).
             if (cardUp && std::ranges::any_of(piece.elements, [](const std::string& e) { return e.find("RolloverWidget_mc") != std::string::npos; })) {
                 state.shown = false;
