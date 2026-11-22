@@ -56,7 +56,7 @@ namespace ngvr::weapontest
         using Clock = std::chrono::steady_clock;
         constexpr std::string_view kPrefix = "[WT] ";
 
-        enum class Action { Scope, Magazine, Weapon, Ok, Nok, Start };
+        enum class Action { Scope, Magazine, Weapon, Ok, Nok, Start, Ammo };
 
         // ---- State: the main thread's, but for the panel's lines (g_statusMutex) and the flags the render thread reads ------------
 
@@ -66,6 +66,7 @@ namespace ngvr::weapontest
         std::atomic<bool>   g_noteOpen{ false };     // the NOK window is up: the keys do nothing
         std::atomic<HWND>   g_noteWnd{ nullptr };    // that window, for `ngvr.wt fill`
         std::atomic<std::int64_t> g_readBackAt{ 0 }; // steady-clock ms when the gun just put in hand is read back; 0 none
+        std::atomic<std::int64_t> g_redrawSince{ 0 }; // [WeaponTest] bRedraw: steady-clock ms the built gun was sent away to be drawn again; 0 none
 
         bool                g_listed = false;
         std::vector<L::Gun> g_guns;
@@ -88,6 +89,19 @@ namespace ngvr::weapontest
         bool                g_readMatched = true;
         bool                g_readDone = false;
         std::uint64_t       g_serial = 0;
+        // [WeaponTest] sNextMarksOk: the configs built since the last next-gun key, each with what its read-back found and whether it
+        // has a verdict yet.
+        struct Seen
+        {
+            int                      gun = -1, scope = 0, mag = 0;
+            std::string              queue;
+            std::vector<std::string> mods;
+            int                      capacity = -1;
+            bool                     matched = true, judged = false;
+            bool                     built = true;   // false: sNextMarksOk=all's pairing never put in hand
+        };
+        std::vector<Seen>   g_seen;
+        bool                g_builtNow = false;   // what's in hand is a copy BuildNow made, not the gun taken from the hand
 
         // ---- Paths and time ----------------------------------------------------------------------------------------------------
 
@@ -531,8 +545,8 @@ namespace ngvr::weapontest
             sh.read = g_read;
             sh.last = g_last;
             if (Clock::now() < g_busyUntil) sh.busy = g_busy;
-            sh.keys = std::format("{} scope  {} magazine  {} next  {} OK  {} NOK", s.weaponTestKeyScope, s.weaponTestKeyMagazine, s.weaponTestKeyWeapon,
-                s.weaponTestKeyOk, s.weaponTestKeyNok);
+            sh.keys = std::format("{} scope  {} magazine  {} next{}  {} OK  {} NOK  {} ammo", s.weaponTestKeyScope, s.weaponTestKeyMagazine, s.weaponTestKeyWeapon,
+                s.weaponTestNextMarksOk == "none" ? "" : " (rest OK)", s.weaponTestKeyOk, s.weaponTestKeyNok, s.weaponTestKeyAmmo);
             std::scoped_lock l(g_statusMutex);
             g_status.lines = L::StatusLines(sh);
             g_status.serial = ++g_serial;
@@ -574,6 +588,7 @@ namespace ngvr::weapontest
             const auto& s = GetSettings();
             g_read.clear();
             g_readDone = false;
+            g_builtNow = false;
             if (g_gun < 0 || g_gun >= static_cast<int>(g_guns.size())) return false;
             auto* const player = RE::PlayerCharacter::GetSingleton();
             auto* const manager = RE::ActorEquipManager::GetSingleton();
@@ -629,7 +644,16 @@ namespace ngvr::weapontest
             const auto carried = FindTestGun(player, gun);
             if (!carried) { Busy("the new copy isn't in the inventory"); return false; }
             const RE::BGSObjectInstance instance(gun, carried->instance.get());
+            const bool wasDrawn = player->GetWeaponMagicDrawn();
             const bool answered = manager->EquipObject(player, instance, carried->stack, 1, nullptr, false, false, true, true, false);
+            // [WeaponTest] bRedraw: put in hand with a gun drawn, the Chinese Grenade Launcher's parts were left in a pose of the gun before:
+            // its magazine 69 units ahead of the grip and 22 below, its pieces round the view, till the user put it away and drew it again
+            // (their play test of 2026-11-22, 23:25:37 and the F10 at 23:25:47; drawn again at 23:25:55, 17 ahead and 0.3 up, as a harness
+            // run that equipped it at the load had it). So the new copy's put away and drawn again, as they did.
+            if (s.weaponTestRedraw && wasDrawn && answered) {
+                player->DrawWeaponMagicHands(false);
+                g_redrawSince = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
+            }
             // Its ammo, topped up.
             const auto* wi = static_cast<const RE::TESObjectWEAP::InstanceData*>(carried->instance.get());
             auto* const ammo = wi && wi->ammo ? wi->ammo : gun->weaponData.ammo;
@@ -646,6 +670,7 @@ namespace ngvr::weapontest
                 g.key, g.name, before, taken, said.empty() ? std::string(" stock parts") : said, player->GetInventoryObjectCount(gun), carried->stack,
                 answered, given, L::Label(sc, g.scopes), L::Label(mg, g.magazines));
             g_readBackAt = std::chrono::duration_cast<std::chrono::milliseconds>((Clock::now() + std::chrono::milliseconds(600)).time_since_epoch()).count();
+            g_builtNow = true;
             return true;
         }
 
@@ -727,6 +752,73 @@ namespace ngvr::weapontest
             g_last = a_verdict + (a_note.empty() ? std::string() : ": " + a_note) + (saved ? "" : " (NOT SAVED)");
             REX::INFO("weapon test: {} {} | {} | {}{}{} -> {}", a_verdict, g.name, r.scopeName, r.magazineName, r.queue.empty() ? "" : " | queue ", r.queue,
                 saved ? "saved" : "NOT SAVED");
+        }
+
+        // The config in hand, if BuildNow made it, among those seen since the last next-gun key, with its read-back.
+        Seen* NoteSeen()
+        {
+            if (g_gun < 0 || !g_builtNow) return nullptr;
+            if (!g_readDone) ReadBack();
+            auto it = std::ranges::find_if(g_seen, [](const Seen& a_s) { return a_s.gun == g_gun && a_s.scope == g_scope && a_s.mag == g_mag && a_s.queue == g_queueId; });
+            if (it == g_seen.end()) {
+                g_seen.push_back(Seen{ g_gun, g_scope, g_mag, g_queueId });
+                it = std::prev(g_seen.end());
+            }
+            it->mods = g_readMods;
+            it->capacity = g_readCapacity;
+            it->matched = g_readMatched;
+            return &*it;
+        }
+
+        // [WeaponTest] sNextMarksOk, as the next-gun key moves on: shown = each config built since the last such key with no verdict
+        // in the results file, this session's or an earlier one's, is OK; all = every scope and magazine pairing of those configs' guns
+        // with no verdict too (those never built with no mods read back); none = nothing. Returns how many. A config with a verdict
+        // keeps it: the first build OK'd guns the user had NOK'd an hour before as they passed them (2026-11-22, 23:25).
+        int MarkOnNext()
+        {
+            const std::string& mode = GetSettings().weaponTestNextMarksOk;
+            NoteSeen();
+            if (mode == "none" || g_seen.empty()) { g_seen.clear(); return 0; }
+            if (mode == "all") {
+                std::set<int> guns;
+                for (const auto& seen : g_seen) guns.insert(seen.gun);
+                for (const int gi : guns) {
+                    const auto& g = g_guns[gi];
+                    for (int sc = 0; sc < static_cast<int>(g.scopes.size()); ++sc)
+                        for (int mg = 0; mg < static_cast<int>(g.magazines.size()); ++mg) {
+                            const bool here = std::ranges::any_of(g_seen, [&](const Seen& a_s) { return a_s.gun == gi && a_s.scope == sc && a_s.mag == mg; });
+                            const bool before = std::ranges::any_of(g_results, [&](const L::Result& a_r) {
+                                return a_r.weapon == g.key && a_r.scope == g.scopes[sc].key && a_r.magazine == g.magazines[mg].key;
+                            });
+                            if (!here && !before) g_seen.push_back(Seen{ gi, sc, mg, {}, {}, -1, true, false, false });
+                        }
+                }
+            }
+            const auto keep = std::tuple{ g_gun, g_scope, g_mag, g_queueId, g_readMods, g_readCapacity, g_readMatched, g_readDone };
+            int marked = 0;
+            for (auto& seen : g_seen) {
+                const auto& sg = g_guns[seen.gun];
+                const bool judgedBefore = std::ranges::any_of(g_results, [&](const L::Result& a_r) {
+                    return a_r.weapon == sg.key && a_r.scope == sg.scopes[seen.scope].key && a_r.magazine == sg.magazines[seen.mag].key;
+                });
+                if (seen.judged || judgedBefore) continue;
+                const bool built = seen.built;
+                g_gun = seen.gun;
+                g_scope = seen.scope;
+                g_mag = seen.mag;
+                g_queueId = seen.queue;
+                g_readMods = seen.mods;
+                g_readCapacity = seen.capacity;
+                g_readMatched = seen.matched;
+                g_readDone = true;
+                std::string id;
+                Record("OK", built ? "not NOK'd before the next gun ([WeaponTest] sNextMarksOk)" : "never shown: OK by the next gun ([WeaponTest] sNextMarksOk=all)", id);
+                seen.judged = true;
+                ++marked;
+            }
+            std::tie(g_gun, g_scope, g_mag, g_queueId, g_readMods, g_readCapacity, g_readMatched, g_readDone) = keep;
+            g_seen.clear();
+            return marked;
         }
 
         // After a verdict on a queued config: the next one not judged, if any.
@@ -874,9 +966,29 @@ namespace ngvr::weapontest
 
         // ---- The actions -------------------------------------------------------------------------------------------------------
 
+        // [WeaponTest] sKeyAmmo: iAmmoKey rounds of the ammo the gun in hand takes, as its mods make it (a receiver that changes the
+        // calibre, say), any gun, the test's or your own.
+        std::string GiveAmmo()
+        {
+            const auto& s = GetSettings();
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            const auto held = player ? equipped::First(player) : equipped::Weapon{};
+            auto* const ammo = !held ? nullptr : held.instance && held.instance->ammo ? held.instance->ammo : held.form->weaponData.ammo;
+            if (!ammo) { Busy("no ammo to give: no gun in hand, or it takes none"); return "no ammo to give"; }
+            const auto before = player->GetInventoryObjectCount(ammo);
+            player->AddObjectToContainer(ammo, nullptr, s.weaponTestAmmoKey, nullptr, RE::ITEM_REMOVE_REASON::kNone);
+            const char* name = RE::TESFullName::GetFullName(*ammo).data();
+            const std::string said = std::format("{} {} given ({} carried now)", s.weaponTestAmmoKey, name ? name : "rounds", player->GetInventoryObjectCount(ammo));
+            REX::INFO("weapon test: {} for {}, {} carried before", said, hands::FormKey(held.form), before);
+            Busy(said);
+            Publish();
+            return said;
+        }
+
         std::string Act(Action a_action, const std::string& a_note, bool a_window, HWND a_game)
         {
             if (!GetSettings().weaponTest) return "[WeaponTest] bEnabled is off";
+            if (a_action == Action::Ammo) return GiveAmmo();
             if (!List()) { Busy("no guns found"); return "no guns found"; }
             ReadResults();
             ReadQueue();
@@ -886,6 +998,7 @@ namespace ngvr::weapontest
             case Action::Start:
             case Action::Scope:
             case Action::Magazine: {
+                NoteSeen();   // what's in hand, before it's changed
                 bool fresh = false;
                 if (g_gun < 0) {
                     fresh = TakeFromHand();
@@ -900,6 +1013,7 @@ namespace ngvr::weapontest
                 break;
             }
             case Action::Weapon: {
+                if (const int marked = MarkOnNext(); marked > 0) Busy(std::format("{} config{} OK'd as not NOK'd", marked, marked == 1 ? "" : "s"));
                 if (LoadNextQueued(g_queueId)) {
                     said = BuildNow() ? "built the queued config " + g_queueId : "not built: " + g_busy;
                 } else {
@@ -916,6 +1030,7 @@ namespace ngvr::weapontest
                 if (g_gun < 0) { Busy("nothing to judge yet"); said = "nothing to judge"; break; }
                 std::string id;
                 const bool nok = a_action == Action::Nok;
+                if (auto* const seen = NoteSeen()) seen->judged = true;   // not OK'd again by the next-gun key
                 Record(nok ? "NOK" : "OK", a_note, id);
                 said = std::format("{} recorded as {}", nok ? "NOK" : "OK", id);
                 if (nok && a_window) {
@@ -947,13 +1062,30 @@ namespace ngvr::weapontest
         const auto& s = GetSettings();
         if (!s.weaponTest) return;
         const auto at = g_readBackAt.load();
-        if (at && std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count() >= at) {
+        const auto nowMs = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
+        if (at && nowMs >= at) {
             g_readBackAt = 0;
             if (auto* task = F4SE::GetTaskInterface()) task->AddTask([] { ReadBack(); });
         }
-        static Key s_keys[]{ { Action::Scope }, { Action::Magazine }, { Action::Weapon }, { Action::Ok }, { Action::Nok } };
-        const std::string* names[]{ &s.weaponTestKeyScope, &s.weaponTestKeyMagazine, &s.weaponTestKeyWeapon, &s.weaponTestKeyOk, &s.weaponTestKeyNok };
-        for (int i = 0; i < 5; ++i) {
+        // [WeaponTest] bRedraw: once the built gun's away, it's drawn again; given up after 5 s.
+        if (const auto since = g_redrawSince.load(); since) {
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            const auto state = player ? player->weaponState : RE::WEAPON_STATE::kDrawn;
+            if (state == RE::WEAPON_STATE::kSheathed || nowMs - since > 5000) {
+                g_redrawSince = 0;
+                const bool away = state == RE::WEAPON_STATE::kSheathed;
+                if (away) {
+                    if (auto* task = F4SE::GetTaskInterface())
+                        task->AddTask([] { if (auto* const p = RE::PlayerCharacter::GetSingleton()) p->DrawWeaponMagicHands(true); });
+                }
+                REX::INFO("weapon test: the built gun {} ([WeaponTest] bRedraw)", away ? std::format("away after {} ms: drawn again", nowMs - since)
+                                                                                       : std::string("never went away in 5 s: left as it is"));
+            }
+        }
+        static Key s_keys[]{ { Action::Scope }, { Action::Magazine }, { Action::Weapon }, { Action::Ok }, { Action::Nok }, { Action::Ammo } };
+        const std::string* names[]{ &s.weaponTestKeyScope, &s.weaponTestKeyMagazine, &s.weaponTestKeyWeapon, &s.weaponTestKeyOk, &s.weaponTestKeyNok,
+            &s.weaponTestKeyAmmo };
+        for (int i = 0; i < 6; ++i) {
             if (s_keys[i].name != *names[i]) {
                 s_keys[i].name = *names[i];
                 const int vk = L::VirtualKeyOf(*names[i]);
@@ -997,6 +1129,7 @@ namespace ngvr::weapontest
         if (verb == "weapon" || verb == "next") return Act(Action::Weapon, {}, false, nullptr);
         if (verb == "ok") return Act(Action::Ok, rest, false, nullptr);
         if (verb == "nok") return Act(Action::Nok, rest, false, nullptr);
+        if (verb == "ammo") return Act(Action::Ammo, {}, false, nullptr);
         if (verb == "start") return Act(Action::Start, {}, false, nullptr);
         if (verb == "again") {   // what's in hand built again, the same config: a new copy each time
             if (!GetSettings().weaponTest) return "[WeaponTest] bEnabled is off";
@@ -1037,6 +1170,7 @@ namespace ngvr::weapontest
             }
             if (found < 0) return "no gun " + rest + " in the catalog";
             g_engaged = true;
+            NoteSeen();
             g_gun = found;
             g_scope = g_mag = 0;
             g_queueId.clear();
@@ -1044,7 +1178,7 @@ namespace ngvr::weapontest
             Publish();
             return built ? "built " + g_guns[g_gun].name : "not built: " + g_busy;
         }
-        return "unknown: ngvr.wt scope|magazine|weapon|ok [note]|nok [note]|window|fill note|start|again|queue|gun plugin|id";
+        return "unknown: ngvr.wt scope|magazine|weapon|ok [note]|nok [note]|ammo|window|fill note|start|again|queue|gun plugin|id";
     }
 
     bool Current(Status& a_out)

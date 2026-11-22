@@ -1275,28 +1275,51 @@ namespace ngvr::menu
             const float strip = static_cast<float>(kPaletteStrip), x0 = static_cast<float>(g_w);
             float size = s.menuFontSize * 0.75f, pad = size * 0.4f;
             const auto measure = [&](float a_size, const std::string& a_text) { return a_text.empty() ? 0.0f : font->CalcTextSizeA(a_size, FLT_MAX, 0, a_text.c_str()).x; };
-            float widest = 0;
-            for (const auto& line : a_lines) widest = std::max(widest, measure(size, line));
-            if (const float room = strip - 2 * pad; widest > room && widest > 0) {
-                const float k = room / widest;
-                size *= k;
-                widest *= k;
-            }
             const float* hud = panel::HudShows();
             const auto in = [&](float a_alpha) {
                 const auto byte = [](float v) { return static_cast<int>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
                 return IM_COL32(byte(hud[0]), byte(hud[1]), byte(hud[2]), byte(a_alpha));
             };
+            const float room = strip - 2 * pad;
+            // [WeaponTest] bWrapLines: a line wider than the panel goes on in rows under it, broken between words, at the text's size. Shrunk
+            // to fit instead, a long NOK note under "last" made every line too small to read (the user's F10 of 2026-11-22 23:19).
+            std::vector<std::pair<std::string, ImU32>> rows;
+            for (std::size_t i = 0; i < a_lines.size(); ++i) {
+                const auto& line = a_lines[i];
+                const ImU32 colour = line.starts_with("BUILD DIFFERS") ? IM_COL32(255, 150, 60, 255) : in(i == 0 ? 1.0f : i + 1 == a_lines.size() ? 0.7f : 0.92f);
+                if (!s.weaponTestWrapLines || measure(size, line) <= room) { rows.emplace_back(line, colour); continue; }
+                std::string row;
+                std::size_t at = 0;
+                while (at < line.size()) {
+                    const std::size_t space = line.find(' ', at);
+                    const std::size_t end = space == std::string::npos ? line.size() : space;
+                    const std::string word = line.substr(at, end - at);
+                    const std::string longer = row.empty() ? word : row + " " + word;
+                    if (!row.empty() && measure(size, longer) > room) {
+                        rows.emplace_back(row, colour);
+                        row = "  " + word;
+                    } else {
+                        row = longer;
+                    }
+                    at = end == line.size() ? end : end + 1;
+                }
+                if (!row.empty()) rows.emplace_back(row, colour);
+            }
+            float widest = 0;
+            for (const auto& row : rows) widest = std::max(widest, measure(size, row.first));
+            if (widest > room && widest > 0) {   // a word wider than the panel, or bWrapLines off
+                const float k = room / widest;
+                size *= k;
+                widest *= k;
+            }
             const float w = std::min(widest + 2 * pad, strip);
-            const float h = std::min(pad * 2 + size * static_cast<float>(a_lines.size()), static_cast<float>(g_h));
+            const float h = std::min(pad * 2 + size * static_cast<float>(rows.size()), static_cast<float>(g_h));
             const float top = static_cast<float>(g_h) - h;
             auto* dl = ImGui::GetBackgroundDrawList();
             dl->AddRectFilled(ImVec2(x0, top), ImVec2(x0 + w, top + h), IM_COL32(0, 0, 0, static_cast<int>(std::max(s.subtitlesBackdrop, 0.6f) * 255.0f + 0.5f)), size * 0.35f);
             float y = top + pad;
-            for (std::size_t i = 0; i < a_lines.size(); ++i) {
-                const auto& line = a_lines[i];
-                const ImU32 colour = line.starts_with("BUILD DIFFERS") ? IM_COL32(255, 150, 60, 255) : in(i == 0 ? 1.0f : i + 1 == a_lines.size() ? 0.7f : 0.92f);
-                dl->AddText(font, size, ImVec2(x0 + pad, y), colour, line.c_str());
+            for (const auto& [row, colour] : rows) {
+                dl->AddText(font, size, ImVec2(x0 + pad, y), colour, row.c_str());
                 y += size;
             }
             return ui::Rect{ x0, top, w, h };

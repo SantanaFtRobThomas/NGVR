@@ -1756,6 +1756,11 @@ namespace ngvr
             s.weaponTestKeyWeapon = r.getString("WeaponTest", "sKeyWeapon", s.weaponTestKeyWeapon);
             s.weaponTestKeyOk = r.getString("WeaponTest", "sKeyOk", s.weaponTestKeyOk);
             s.weaponTestKeyNok = r.getString("WeaponTest", "sKeyNok", s.weaponTestKeyNok);
+            s.weaponTestKeyAmmo = r.getString("WeaponTest", "sKeyAmmo", s.weaponTestKeyAmmo);
+            s.weaponTestAmmoKey = std::clamp(r.getInt("WeaponTest", "iAmmoKey", s.weaponTestAmmoKey), 1, 10000);
+            s.weaponTestNextMarksOk = config::lower(r.getString("WeaponTest", "sNextMarksOk", s.weaponTestNextMarksOk));
+            s.weaponTestWrapLines = r.getBool("WeaponTest", "bWrapLines", s.weaponTestWrapLines);
+            s.weaponTestRedraw = r.getBool("WeaponTest", "bRedraw", s.weaponTestRedraw);
             s.weaponTestFolder = r.getString("WeaponTest", "sFolder", s.weaponTestFolder);
             s.weaponTestScopeSlot = r.getString("WeaponTest", "sScopeSlot", s.weaponTestScopeSlot);
             s.weaponTestMagazineSlot = r.getString("WeaponTest", "sMagazineSlot", s.weaponTestMagazineSlot);

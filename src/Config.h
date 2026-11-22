@@ -1320,6 +1320,11 @@ namespace ngvr
         std::string weaponTestKeyWeapon = "PageUp";             // sKeyWeapon: the next queued config, else the next gun
         std::string weaponTestKeyOk = "Delete";                 // sKeyOk
         std::string weaponTestKeyNok = "End";                   // sKeyNok: and a window for what's wrong
+        std::string weaponTestKeyAmmo = "PageDown";             // sKeyAmmo: iAmmoKey rounds of the held gun's ammo
+        int         weaponTestAmmoKey = 100;                    // iAmmoKey
+        std::string weaponTestNextMarksOk = "shown";            // sNextMarksOk: shown, all or none: what the next-gun key OKs
+        bool        weaponTestWrapLines = true;                 // bWrapLines: a line wider than the panel wraps, not shrinks the text
+        bool        weaponTestRedraw = true;                    // bRedraw: a gun built with one drawn is put away and drawn again
         std::string weaponTestFolder = "NGVR-WeaponTest";       // sFolder: under Data\F4SE\Plugins, or a full path
         std::string weaponTestScopeSlot = "ap_gun_Scope";       // sScopeSlot: the attach point's editor ID
         std::string weaponTestMagazineSlot = "ap_gun_Mag";      // sMagazineSlot
