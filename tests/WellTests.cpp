@@ -318,6 +318,45 @@ int main()
         const Placed wrongWay = CollideTurned(wrong, { -6, 0, -0.5f }, level);
         CHECK(!wrongWay.inWell && Near(wrongWay.degrees, 90));
     }
+    {   // A round magazine's length: the Flamer's tank round about y, the Gatling Laser's core about z, a 10mm magazine and a cube none.
+        CHECK(RoundAxis({ -3.66f, -0.44f, -3.63f }, { 3.61f, 12.87f, 3.59f }, 0.1f) == 1);
+        CHECK(RoundAxis({ -2.72f, -2.71f, -7.14f }, { 2.72f, 2.71f, 7.14f }, 0.1f) == 2);
+        CHECK(RoundAxis({ -0.6f, -1.9f, -14.95f }, { 0.6f, 1.9f, 3.86f }, 0.1f) == -1);
+        CHECK(RoundAxis({ -1, -1, -1 }, { 1, 1, 1 }, 0.1f) == -1);
+    }
+    {   // bCellAnyRoll: a tank that goes in from the gun's right (its own x), round about its length (y), held rolled 90 degrees about it.
+        Gun tank;
+        tank.length = 8;
+        tank.down = { 1, 0, 0 };
+        tank.ownDown = { 1, 0, 0 };
+        const float r = math::Rad(90);
+        const Mat3 rolled = math::FromColumns({ std::cos(r), 0, -std::sin(r) }, { 0, 1, 0 }, { std::sin(r), 0, std::cos(r) });   // about y
+        const Vec3 at{ 5, 0, 0.3f };
+        const Placed as = CollideTurned(tank, at, rolled);
+        CHECK(!as.inWell && Near(as.degrees, 90));                                       // as held: kept out
+        Mat3 turn = rolled;
+        Vec3 origin = at;
+        CHECK(RollToWell({ 0, 1, 0 }, tank.ownDown, { 0, 6, 0 }, tank.down, { 0, 1, 0 }, false, turn, origin));
+        CHECK(Near(math::Mul(turn, tank.ownDown), tank.down) && Near(math::Mul(turn, Vec3{ 0, 1, 0 }), { 0, 1, 0 }));
+        CHECK(Near(origin, at));                                                         // turned about its length: its origin on it stays
+        const Placed taken = CollideTurned(tank, origin, turn);
+        CHECK(taken.inWell && Near(taken.degrees, 0));
+        // End for end as well (its length to the muzzle reversed): only with bCellEitherEnd, about its middle.
+        const Mat3 back = math::Mul(rolled, math::FromColumns({ 1, 0, 0 }, { 0, -1, 0 }, { 0, 0, -1 }));
+        Mat3 t2 = back;
+        Vec3 o2{ 5, 12, 0 };
+        CHECK(RollToWell({ 0, 1, 0 }, tank.ownDown, { 0, 6, 0 }, tank.down, { 0, 1, 0 }, true, t2, o2));
+        CHECK(Near(math::Mul(t2, Vec3{ 0, 1, 0 }), { 0, 1, 0 }) && Near(math::Mul(t2, tank.ownDown), tank.down));
+        CHECK(Near(o2, { 5, 0, 0 }));                                                    // its middle kept at y 6
+        Mat3 t3 = back;
+        Vec3 o3{ 5, 12, 0 };
+        CHECK(RollToWell({ 0, 1, 0 }, tank.ownDown, { 0, 6, 0 }, tank.down, { 0, 1, 0 }, false, t3, o3));
+        CHECK(Near(math::Mul(t3, Vec3{ 0, 1, 0 }), { 0, -1, 0 }));                           // without it, still reversed
+        // A core whose own down is its length: a roll changes nothing, so none is made.
+        Mat3 t4 = rolled;
+        Vec3 o4 = at;
+        CHECK(!RollToWell({ 0, 0, 1 }, kOwnDown, { 0, 0, 0 }, tank.down, { 0, 0, 1 }, true, t4, o4) && Near(o4, at));
+    }
     {
         // bCellEitherEnd: end for end about its middle, its own down reversed, the middle kept; twice is where it began.
         const Vec3 own{ 0, 0, -1 }, middle{ 0, 0, -4 };

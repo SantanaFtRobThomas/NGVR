@@ -276,6 +276,61 @@ namespace ngvr::reload::well
         a_origin = math::Sub(middle, math::Mul(a_turn, a_middle));
     }
 
+    // A round magazine's length: the own axis (0 x, 1 y, 2 z) its box is round about, its other two widths within a_share of each other
+    // and its own more than a_share off them; -1 for none, or more than one (a cube). The Flamer's propellant tank, 7.3 by 13.3 by 7.2 in
+    // its axes (the user's log, 2026-11-22 23:35), is round about y; the Gatling Laser's core, 5.4 by 5.4 by 14.3, about z.
+    inline int RoundAxis(const Vec3& a_lo, const Vec3& a_hi, float a_share)
+    {
+        const float e[3]{ a_hi.x - a_lo.x, a_hi.y - a_lo.y, a_hi.z - a_lo.z };
+        int found = -1;
+        for (int i = 0; i < 3; ++i) {
+            const float a = e[(i + 1) % 3], b = e[(i + 2) % 3], wide = std::max(a, b);
+            if (wide <= 0 || std::fabs(a - b) > a_share * wide || std::fabs(e[i] - wide) <= a_share * std::max(e[i], wide))
+                continue;
+            if (found >= 0)
+                return -1;
+            found = i;
+        }
+        return found;
+    }
+
+    // A round magazine looks the same at any roll about its length: a_turn (its own axes into the gun's) and a_origin turned about the
+    // line along a_axis through a_middle (both in its own axes) to the roll that brings its own down nearest the well's line, a_wellDown.
+    // With a_eitherEnd, first end for end when its length points against a_seatedAxis (its length seated, in the gun's axes). False,
+    // and nothing changed, when its own down runs within 30 degrees of its length (a roll changes nothing) or the well's line does.
+    inline bool RollToWell(const Vec3& a_axis, const Vec3& a_ownDown, const Vec3& a_middle, const Vec3& a_wellDown, const Vec3& a_seatedAxis, bool a_eitherEnd,
+        Mat3& a_turn, Vec3& a_origin)
+    {
+        const Vec3 a = math::Normalized(a_axis);
+        const Vec3 across = math::Sub(a_ownDown, math::Scale(a, math::Dot(a_ownDown, a)));
+        if (math::Length(across) < 0.5f * math::Length(a_ownDown))
+            return false;
+        const Vec3 u = math::Normalized(across);
+        Mat3 turn = a_turn;
+        if (a_eitherEnd && math::Dot(math::Mul(turn, a), a_seatedAxis) < 0) {   // a half turn about u: its length reversed, its own down kept
+            const float v[3]{ u.x, u.y, u.z };
+            Mat3 half;
+            for (int i = 0; i < 3; ++i)
+                for (int j = 0; j < 3; ++j) half.m[i][j] = 2 * v[i] * v[j] - (i == j ? 1.0f : 0.0f);
+            turn = math::Mul(turn, half);
+        }
+        const Vec3 d = math::Mul(math::Transpose(turn), a_wellDown);   // the well's line in its own axes
+        const Vec3 flat = math::Sub(d, math::Scale(a, math::Dot(d, a)));
+        if (math::Length(flat) < 0.5f * math::Length(d))
+            return false;
+        const Vec3 p = math::Normalized(flat);
+        const float c = math::Dot(u, p), sn = math::Dot(a, math::Cross(u, p));
+        const float v[3]{ a.x, a.y, a.z };
+        const float k[3][3]{ { 0, -a.z, a.y }, { a.z, 0, -a.x }, { -a.y, a.x, 0 } };
+        Mat3 roll;   // about a, from u to p
+        for (int i = 0; i < 3; ++i)
+            for (int j = 0; j < 3; ++j) roll.m[i][j] = (i == j ? c : 0.0f) + (1 - c) * v[i] * v[j] + sn * k[i][j];
+        const Vec3 middle = math::Add(a_origin, math::Mul(a_turn, a_middle));
+        a_turn = math::Mul(turn, roll);
+        a_origin = math::Sub(middle, math::Mul(a_turn, a_middle));
+        return true;
+    }
+
     // a_top and a_turn: the held magazine's top and its rotation where the hand has it, its length along a_turn * g.ownDown.
     inline Placed CollideTurned(const Gun& g, const Vec3& a_top, const Mat3& a_turn, const Memory& a_last = {})
     {

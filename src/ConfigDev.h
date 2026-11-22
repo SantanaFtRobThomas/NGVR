@@ -176,6 +176,7 @@ namespace ngvr::config
         "Reload.sHammerTurn",
         "Reload.fBreechChamberGap",
         "Reload.fBreechEjectorSeconds",
+        "Reload.fCellRoundShare",
         "Reload.sLogGunNode",
         "Scope.bLog",
         "Scope.bKeepEyeAdaptation",

@@ -582,6 +582,31 @@ namespace ngvr::reload
                     inGun = turned;
                 }
             }
+            // bCellAnyRoll: a round cell (a tank or a core, sCellWeapons) looks the same at any roll about its length. Held at another,
+            // it's tried at the well's roll, and with bCellEitherEnd either end of its length to the muzzle, and taken that way if that
+            // goes in. The user's Flamer tank was turned 77 to 113 degrees from the well's line on every try (2026-11-22 23:35).
+            static std::atomic<int> s_rolled{ 0 };
+            int rolledNow = 0;
+            if (cell && s.reloadCellAnyRoll && !out.placed.inWell && a_geometry && s.reloadMeasureShapes && !a_geometry->magazine.Empty()) {
+                const auto& mg = a_geometry->magazine;
+                if (const int round = well::RoundAxis(mg.lo, mg.hi, s.reloadCellRoundShare); round >= 0) {
+                    const m::Vec3 axis = round == 0 ? m::Vec3{ 1, 0, 0 } : round == 1 ? m::Vec3{ 0, 1, 0 } : m::Vec3{ 0, 0, 1 };
+                    Xform rolled = inGun;
+                    if (well::RollToWell(axis, a_ownDown, m::Scale(m::Add(mg.lo, mg.hi), 0.5f), g.down, m::Mul(a_onGun.r, axis), s.reloadCellEitherEnd, rolled.r, rolled.t)) {
+                        const well::Placed other = well::CollideTurned(g, rolled.t, rolled.r, a_last);
+                        if (other.inWell) {
+                            const m::Mat3 by = m::Mul(m::Transpose(inGun.r), rolled.r);
+                            const float trace = by.m[0][0] + by.m[1][1] + by.m[2][2];
+                            rolledNow = 1 + static_cast<int>(m::Deg(std::acos(std::clamp((trace - 1) * 0.5f, -1.0f, 1.0f))));
+                            out.placed = other;
+                            inGun = rolled;
+                        }
+                    }
+                }
+            }
+            if (s.reloadLog && (s_rolled.exchange(rolledNow) == 0) != (rolledNow == 0))
+                REX::INFO(rolledNow ? std::format("reload: bCellAnyRoll: the cell taken at the well's roll, turned {} degrees from how it's held", rolledNow - 1)
+                                    : std::string("reload: bCellAnyRoll: the cell as it's held again"));
             Xform placed = inGun;
             placed.t = out.placed.top;
             placed.r = out.placed.placedTurn;
@@ -2161,6 +2186,18 @@ namespace ngvr::reload
                         g_bolt.pull / kUnitsPerCm, motion.travel / kUnitsPerCm, g_bolt.back ? " (been back)" : "", m::Length(m::Sub(palmAt, boltGrabWorld)) / kUnitsPerCm, withhold);
                 if (collide && g_gun.phase == Phase::Held)
                     REX::INFO("reload:   against the well's line: {:.1f} up it, {:.1f} off it, turned {:.0f} degrees; in it {}, pushed {:.1f}", placed.along, placed.aside, placed.degrees, placed.inWell, placed.pushed);
+                // bCellAnyRoll: a round cell's length against its length seated. Under 20 degrees or so, only its roll keeps it out of the
+                // well, which bCellAnyRoll takes away: for a test's hand to turn it about its length only.
+                if (collide && g_gun.phase == Phase::Held && g_cell && parts.complete && parts.geometry && !parts.geometry->magazine.Empty()) {
+                    const auto& mg = parts.geometry->magazine;
+                    if (const int round = well::RoundAxis(mg.lo, mg.hi, s.reloadCellRoundShare); round >= 0) {
+                        const m::Vec3 axis = round == 0 ? m::Vec3{ 1, 0, 0 } : round == 1 ? m::Vec3{ 0, 1, 0 } : m::Vec3{ 0, 0, 1 };
+                        const Xform heldNow = HeldBy(left, right, gunFrame, parts.magazine);
+                        const Xform wellNow = hands::Compose(gunFrame, parts.magazine);
+                        const float c = m::Dot(m::Normalized(m::Mul(heldNow.r, axis)), m::Normalized(m::Mul(wellNow.r, axis)));
+                        REX::INFO("reload:   the cell's length {:.0f} degrees from its length seated", m::Deg(std::acos(std::clamp(c, -1.0f, 1.0f))));
+                    }
+                }
             }
         }
     }

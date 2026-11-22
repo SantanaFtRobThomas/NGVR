@@ -557,6 +557,8 @@ namespace ngvr
             s.reloadWellAlignDegrees = std::clamp(r.getFloat("Reload", "fWellAlignDegrees", s.reloadWellAlignDegrees), 0.0f, 85.0f);
             s.reloadCellCatch = std::max(0.0f, r.getFloat("Reload", "fCellCatchUnits", s.reloadCellCatch));
             s.reloadCellEitherEnd = r.getBool("Reload", "bCellEitherEnd", s.reloadCellEitherEnd);
+            s.reloadCellAnyRoll = r.getBool("Reload", "bCellAnyRoll", s.reloadCellAnyRoll);
+            s.reloadCellRoundShare = std::clamp(r.getFloat("Reload", "fCellRoundShare", s.reloadCellRoundShare), 0.0f, 0.5f);
             s.reloadSeatClearsParts = r.getBool("Reload", "bSeatClearsParts", s.reloadSeatClearsParts);
             s.reloadWellMouthAtParts = r.getBool("Reload", "bWellMouthAtParts", s.reloadWellMouthAtParts);
             s.reloadSeatCm = std::max(0.0f, r.getFloat("Reload", "fSeatCm", s.reloadSeatCm));
