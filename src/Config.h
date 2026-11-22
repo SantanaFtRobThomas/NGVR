@@ -1029,6 +1029,10 @@ namespace ngvr
         std::string pipboyPassive = "ButtonBarMenu,CursorMenu,FaderMenu,HUDMessagesMenu,VignetteMenu,PromptMenu";   // above it, these don't take it off the screen
         bool        pipboyHideFlyingTape = true;   // [Pipboy] bHideFlyingTape: a holotape the game animates into the deck hidden till it's there
         float       pipboyTapeShowCm = 3.0f;       // [Pipboy] fTapeShowCm: how near the deck it shows
+        bool        pipboyTapeInHand = false;      // [Pipboy] bTapeInHand: a holotape in the world taken in the hand by its grip, played at the deck
+        float       pipboyTapeReachCm = 15.0f;     // [Pipboy] fTapeReachCm: how near the palm a tape's middle is to be taken
+        float       pipboyTapeInsertCm = 10.0f;    // [Pipboy] fTapeInsertCm: how near the deck the held tape's middle goes in
+        bool        pipboyTapeLog = false;         // [Pipboy] bTapeLog: each second, the nearest tape from the eyes and the palm
         std::string pipboyMode = "projected";  // projected: its screen on the panel. wrist: on the arm. none: as any menu.
         int         pipboyTarget = 52;     // the render target holding its screen
         int         pipboyHand = 0;        // the arm it's on: 0 left, 1 right

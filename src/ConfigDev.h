@@ -260,6 +260,7 @@ namespace ngvr::config
         "UI.bFreshLayers",
         "UI.bFlatOnPanel",
         "Pipboy.iScreenTarget",
+        "Pipboy.bTapeLog",
         "Sight.iLayer",
         "Body.bFirstPersonArmFollows",
         "Body.bFirstPersonForearmKeepsLength",

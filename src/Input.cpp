@@ -26,6 +26,7 @@
 #include "OffPrompt.h"
 #include "Prompts.h"
 #include "Vats.h"
+#include "Holotape.h"
 #include "Workshop.h"
 #include "WorkshopLogic.h"
 
@@ -546,6 +547,7 @@ namespace ngvr
                     if (c.bit == kGrip && grab::OwnsGrip(hand)) held = false;
                     if (c.bit == kTrigger && grab::OwnsTrigger(hand)) held = false;   // [Grab] bTriggerEquips
                     if (c.bit == kGrip && throwing::OwnsGrip(hand)) held = false;     // [Throw]: behind the back, a throwable or its pin
+                    if (c.bit == kGrip && holotape::OwnsGrip(hand)) held = false;     // [Pipboy] bTapeInHand: a holotape in reach, or held
                     if (holsters::OwnsButton(hand, c.bit)) held = false;              // [Holsters]: a press in a slot that holsters or draws
                     if (c.bit == kTrigger && throwing::OwnsTrigger(hand)) held = false;   // [Throw]: the gun's out of sight
                     if (hand == off && c.bit == kGrip && reload::OwnsOffHand()) held = false;
@@ -620,6 +622,7 @@ namespace ngvr
                         add(c.bit == kGrip && grab::OwnsGrip(hand), "the grab's grip");
                         add(c.bit == kTrigger && grab::OwnsTrigger(hand), "the grab's trigger");
                         add(c.bit == kGrip && throwing::OwnsGrip(hand), "throwing's grip");
+                        add(c.bit == kGrip && holotape::OwnsGrip(hand), "a holotape's grip");
                         add(c.bit == kTrigger && throwing::OwnsTrigger(hand), "throwing's trigger");
                         add(holsters::OwnsButton(hand, c.bit), "the holsters");
                         add(hand == off && ((c.bit == kGrip && reload::OwnsOffHand()) || (c.bit == kTrigger && reload::OwnsOffTrigger())), "the reload");

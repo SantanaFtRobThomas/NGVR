@@ -1310,6 +1310,10 @@ namespace ngvr
             s.pipboyPassive = r.getString("Pipboy", "sPassiveMenus", s.pipboyPassive);
             s.pipboyHideFlyingTape = r.getBool("Pipboy", "bHideFlyingTape", s.pipboyHideFlyingTape);
             s.pipboyTapeShowCm = std::clamp(r.getFloat("Pipboy", "fTapeShowCm", s.pipboyTapeShowCm), 0.0f, 100.0f);
+            s.pipboyTapeInHand = r.getBool("Pipboy", "bTapeInHand", s.pipboyTapeInHand);
+            s.pipboyTapeReachCm = std::clamp(r.getFloat("Pipboy", "fTapeReachCm", s.pipboyTapeReachCm), 1.0f, 100.0f);
+            s.pipboyTapeInsertCm = std::clamp(r.getFloat("Pipboy", "fTapeInsertCm", s.pipboyTapeInsertCm), 1.0f, 100.0f);
+            s.pipboyTapeLog = r.getBool("Pipboy", "bTapeLog", s.pipboyTapeLog);
             s.pipboyTarget = r.getInt("Pipboy", "iScreenTarget", s.pipboyTarget);
             s.pipboyHand = r.getInt("Pipboy", "iHand", s.pipboyHand);
             s.pipboyScreenScale = std::clamp(r.getFloat("Pipboy", "fScreenScale", s.pipboyScreenScale), 0.5f, 4.0f);
