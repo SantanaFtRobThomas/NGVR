@@ -489,6 +489,7 @@ namespace ngvr
                 return -1;
             }();
             static route::Use s_menuUse[12]{};
+            static bool s_wasHeldMenuGrip[12]{};   // for the log of a menu's grip play would have taken
             bool looksNextHeld = false;   // [Looks] bNextOnLeftGrip: the grip's RT, kept through the triggers' pass below
             for (int i = 0; i < 12; ++i) {
                 const auto& c = kControls[i];
@@ -515,7 +516,19 @@ namespace ngvr
                 bool held = c.bit == kStickClick ? sticks.pass[hand] && input::ReachesGame(i, hand, quickHand) && !(s_bipodPress && hand == s.gunHand) : (a_f.hand[hand].buttons & c.bit) != 0;
                 // NGVR's own uses of the press. Not a menu's press ([Input] bMenuLayout): they stand aside for it (input::PlayButtons), and a
                 // claim made ahead of a press (the grab's, with something in reach) isn't theirs to keep from the menu.
-                if (!menu) {
+                // A menu's own use of a grip, [Looks] bNextOnLeftGrip's or [Input] sGripTriggerMenus', isn't play's to take either: with the
+                // Ripper drawn as the looks menu came up, the off hand by its blade held the left grip as the barrel's, and the swung weapon's
+                // rule then cut its RT (the user's play test of 2026-11-22, item 5: "Left grab no longer works", the Ripper out at 17:19;
+                // the harness's taps had no weapon out).
+                const bool menuGrip = use.why == route::Why::LooksNext || use.why == route::Why::GripTriggers;
+                if (menuGrip && held && !s_wasHeldMenuGrip[i]) {
+                    if (hands::LeftGripOnGun() || grab::OwnsGrip(hand) || holsters::OwnsButton(hand, c.bit))
+                        REX::INFO("input: control {} is the menu's ({}), though play would take it (the barrel {}, a grab {}, a holster {})", i,
+                            use.why == route::Why::LooksNext ? "[Looks] bNextOnLeftGrip" : "[Input] sGripTriggerMenus", hands::LeftGripOnGun(), grab::OwnsGrip(hand),
+                            holsters::OwnsButton(hand, c.bit));
+                }
+                s_wasHeldMenuGrip[i] = menuGrip && held;
+                if (!menu && !menuGrip) {
                     if (hand == off && c.bit == kGrip && hands::LeftGripOnGun()) held = false;   // holding the gun's barrel
                     if (c.bit == kGrip && grab::OwnsGrip(hand)) held = false;
                     if (c.bit == kTrigger && grab::OwnsTrigger(hand)) held = false;   // [Grab] bTriggerEquips
@@ -612,8 +625,10 @@ namespace ngvr
                 const auto bit = use.pad;
                 if (menu && use.via == route::Via::Click) held = false;   // the laser's trigger clicks where it points
                 if (s_nudgePress[i]) held = false;   // [Workshop] bNudgeBLeaves's
-                if (!menu && bit == 0x20000 && swungNoTrigger) held = false;
-                if (!menu && noBash && !accepts && actions::IsMelee(i)) held = false;
+                // A menu's own grip (menuGrip) isn't the swing's trigger: with the Ripper drawn the left grip's RT in the looks menu was cut
+                // here as a swung weapon's trigger (lkr0, lkq1: "the barrel true" and still no RT).
+                if (!menu && !menuGrip && bit == 0x20000 && swungNoTrigger) held = false;
+                if (!menu && !menuGrip && noBash && !accepts && actions::IsMelee(i)) held = false;
                 if (accepts) {
                     // bGripMoveStick: a pull that began with the grip working the stick taps A as it starts, and holds nothing.
                     if (held && !s_triggerWas) {
@@ -686,6 +701,15 @@ namespace ngvr
                 if (lock == s.controlHand[1] && PadFor(s.map[1], 1) == 0x10000) pad.bLeftTrigger = 0;
             }
             if (looksNextHeld) pad.bRightTrigger = 255;   // [Looks] bNextOnLeftGrip: the pass above set it from the right trigger
+            {
+                // Said always, a press: the user's play test of 2026-11-22 (item 5, "Left grab no longer works") had no input lines in its
+                // log, while every harness tap stepped the preset as it was let go (lkg2, lkg3, lkg4).
+                static bool s_looksWas = false;
+                if (looksNextHeld != s_looksWas) {
+                    s_looksWas = looksNextHeld;
+                    REX::INFO("input: the left grip {} the pad's RT, the Looks menu's next preset ([Looks] bNextOnLeftGrip)", looksNextHeld ? "presses" : "lets go of");
+                }
+            }
             // [Input] bHeldIntoMenuLetGo: a trigger let go is let go for the pass above too.
             if (s_letGo[0] && PadFor(s.map[0], 0) == 0x20000) pad.bRightTrigger = 0;
             if (s_letGo[1] && PadFor(s.map[1], 1) == 0x10000) pad.bLeftTrigger = 0;
