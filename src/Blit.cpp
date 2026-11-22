@@ -29,10 +29,17 @@ Texture2D    tex : register(t0);
 Texture2D    refTex : register(t2);   // opts.y 4: the picture a_src is told apart from; 5: the target's copy a_src goes under
 SamplerState smp : register(s0);
 cbuffer Params : register(b0) { float4 opts; float4 uvRect; float4 corners[4]; float4 colour; float4 frame; float4 frame2; float4 frameColour;
-                                float4 glow; float4 glowQ; float4 glowCore; float4 glowDepth; float4 glowDepth2; }
+                                float4 glow; float4 glowQ; float4 glowCore; float4 glowDepth; float4 glowDepth2; float4 grade; }
 // opts.x: 1 = encode sRGB; opts.y: keep alpha; opts.z: alpha times this; uvRect: source rect in uv. frame, frame2, frameColour: PSFramed's, with
 // glow its texture's part (FrameLook::texRect), or PSScope's with glow.xy.
 // glow, glowQ, glowCore, glowDepth, glowDepth2, colour: PSGlow's.
+// grade, PSMain's and PSSharpen's, with w over 0: the picture x of the way to its grey, then times y ([Camera] fDeathGreySeconds).
+
+float3 Graded(float3 c)
+{
+    [branch] if (grade.w > 0) c = lerp(c, dot(c, float3(0.2126, 0.7152, 0.0722)).xxx, grade.x) * grade.y;
+    return c;
+}
 
 struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
 
@@ -134,7 +141,7 @@ float4 PSSharpen(VSOut i) : SV_Target
     float3 hi = max(e, max(b, max(d, max(f, g))));
     float3 amount = sqrt(saturate(min(lo, 1.0 - hi) * rcp(max(hi, 1e-4))));
     float3 lobe = amount * -rcp(lerp(8.0, 5.0, opts.w));
-    return float4(saturate((e + (b + d + f + g) * lobe) * rcp(1.0 + 4.0 * lobe)), 1);
+    return float4(saturate(Graded((e + (b + d + f + g) * lobe) * rcp(1.0 + 4.0 * lobe))), 1);
 }
 
 // The Pip-Boy's screen in FO4VR's frame. frame: the screen's aspect, the quad's margin, the sides' bow, the corners' radius; frame2.x: the
@@ -207,6 +214,7 @@ float4 PSMain(VSOut i) : SV_Target
     float4 t = tex.Sample(smp, i.uv);
     float3 c = t.rgb;
     if (colour.a > 0) c = dot(c, float3(0.2126, 0.7152, 0.0722)) * colour.rgb;   // a tint: its brightness in this colour
+    c = Graded(c);
     if (opts.x > 0.5) c = EncodeSrgb(c);
     // opts.y: 0 opaque, 1 straight alpha, 2 premultiplied (the colour already carries its alpha, as ImGui's picture over a clear target
     // does), so the alpha multiplier scales the colour too; 3 keyed: straight alpha that's solid wherever the source isn't black, for a
@@ -339,7 +347,7 @@ float4 PSMain(VSOut i) : SV_Target
         sd.MaxLOD = D3D11_FLOAT32_MAX;
         ok = ok && SUCCEEDED(a_device->CreateSamplerState(&sd, &g_sampler));
         D3D11_BUFFER_DESC bd{};
-        bd.ByteWidth = 240; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        bd.ByteWidth = 256; bd.Usage = D3D11_USAGE_DYNAMIC; bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER; bd.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
         ok = ok && SUCCEEDED(a_device->CreateBuffer(&bd, nullptr, &g_cb));
         D3D11_RASTERIZER_DESC rd{};
         rd.FillMode = D3D11_FILL_SOLID; rd.CullMode = D3D11_CULL_NONE; rd.DepthClipEnable = TRUE;
@@ -390,6 +398,7 @@ float4 PSMain(VSOut i) : SV_Target
             const ScopeLook* scope = nullptr; // with a source and corners: the scope's picture on its eyepiece, premultiplied over the target
             float alpha = 1.0f;
             float sharpen = 0.0f;   // over 0: contrast adaptive sharpening, which needs a source the size of the target
+            const float* grade = nullptr;   // with a source, PSMain or PSSharpen: {share of the way to grey, brightness}
         };
         bool Run(ID3D11DeviceContext* a_ctx, const Job& a_job);
     }
@@ -433,6 +442,12 @@ float4 PSMain(VSOut i) : SV_Target
     bool DrawSharpened(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, float a_amount)
     {
         Job j; j.src = a_src; j.dst = a_dst; j.srgb = true; j.sharpen = a_amount;
+        return Run(a_ctx, j);
+    }
+
+    bool DrawEye(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, float a_sharpen, const float* a_grade)
+    {
+        Job j; j.src = a_src; j.dst = a_dst; j.srgb = true; j.sharpen = a_sharpen; j.grade = a_grade;
         return Run(a_ctx, j);
     }
 
@@ -537,7 +552,7 @@ float4 PSMain(VSOut i) : SV_Target
         // Draw.
         D3D11_MAPPED_SUBRESOURCE m{};
         if (SUCCEEDED(a_ctx->Map(g_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &m))) {
-            float params[60]{ a_srgbEncode ? 1.0f : 0.0f, a_job.under ? 5.0f : a_job.ref ? 4.0f : a_blend ? (a_job.keyed ? 3.0f : a_job.premultiplied ? 2.0f : 1.0f) : 0.0f, a_job.alpha, a_job.sharpen, 0, 0, 1, 1 };
+            float params[64]{ a_srgbEncode ? 1.0f : 0.0f, a_job.under ? 5.0f : a_job.ref ? 4.0f : a_blend ? (a_job.keyed ? 3.0f : a_job.premultiplied ? 2.0f : 1.0f) : 0.0f, a_job.alpha, a_job.sharpen, 0, 0, 1, 1 };
             if (a_job.corners) std::memcpy(params + 8, a_job.corners, 16 * sizeof(float));
             if (a_job.colour) std::memcpy(params + 24, a_job.colour, 4 * sizeof(float));
             else if (a_job.tint) std::memcpy(params + 24, a_job.tint, 4 * sizeof(float));
@@ -564,6 +579,7 @@ float4 PSMain(VSOut i) : SV_Target
                 }
             }
             if (a_job.ref) { params[28] = a_job.refShade; params[29] = a_job.refAnyShade ? 1.0f : 0.0f; }
+            if (a_job.grade) { params[60] = a_job.grade[0]; params[61] = a_job.grade[1]; params[63] = 1.0f; }
             if (a_job.frame && a_job.shapeUv) std::memcpy(params + 4, a_job.shapeUv, 4 * sizeof(float));
             if (a_srcRect) {
                 params[4] = a_srcRect[0] / static_cast<float>(sd.Width); params[5] = a_srcRect[1] / static_cast<float>(sd.Height);

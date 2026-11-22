@@ -1003,6 +1003,9 @@ namespace ngvr
         std::string firstPersonStates;           // [Camera] sFirstPersonStates: camera states held over the player, the body hidden
         std::string followStates;                // [Camera] sFollowStates: camera states where the view goes as the body's head does, the body hidden
         float       powerArmorFadeSeconds = 0;    // [Camera] fPowerArmorFadeSeconds: the eyes fade to black over the way into and out of power armor
+        float       deathGreySeconds = 0;         // [Camera] fDeathGreySeconds: the world goes grey over this long once the player's dead; 0 = never
+        float       deathGreyAmount = 1.0f;       // [Camera] fDeathGreyAmount: how grey, 0 to 1
+        float       deathGreyBrightness = 0.7f;   // [Camera] fDeathGreyBrightness: its brightness at the end
         float       powerArmorFadeHold = 0.15f;   // [Camera] fPowerArmorFadeHoldSeconds: the way out's fade starts this far into Activate's hold; 0 = at its camera
         float       powerArmorTransitionSpeed = 1;   // [Camera] fPowerArmorTransitionSpeed: the way into and out of power armor this many times as fast
         bool        recentreOnLoad = true;       // a game load recentres

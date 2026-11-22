@@ -59,6 +59,27 @@ namespace ngvr
                 REX::WARN("first person: its root was culled {:.1f} s in play with a weapon drawn: shown again ([Scope] fUnstickFirstPersonSeconds), {} times now", seconds, s_times);
         }
 
+        // [Camera] fDeathGreySeconds: the player's death, watched on the game's thread for the eyes' pass. The user died to their own
+        // grenade in a test and didn't see it: NGVR keeps the view in first person through the death camera (state 11), and the game
+        // went to its main menu with no save to load (2026-11-22, 23:20:47). They asked for the game to go black and white.
+        std::atomic<float> g_deathGrey{ 0.0f };
+        void WatchDeath()
+        {
+            const auto& s = GetSettings();
+            static std::chrono::steady_clock::time_point s_since{};
+            static bool s_dead = false;
+            auto* const player = RE::PlayerCharacter::GetSingleton();
+            const bool dead = s.deathGreySeconds > 0 && player && player->IsDead(false);
+            const auto now = std::chrono::steady_clock::now();
+            if (dead != s_dead) {
+                s_dead = dead;
+                s_since = now;
+                REX::INFO("camera: the player {} ([Camera] fDeathGreySeconds)", dead ? "died: the eyes go grey" : "lives: the eyes in colour");
+            }
+            const float t = dead ? std::chrono::duration<float>(now - s_since).count() / s.deathGreySeconds : 0.0f;
+            g_deathGrey = std::clamp(t, 0.0f, 1.0f) * s.deathGreyAmount;
+        }
+
         std::mutex g_poseMutex;
         float      g_headsetRoot[3]{};        // under g_poseMutex: HeadsetRootOffPlayer
         bool       g_headsetRootKnown = false;
@@ -839,6 +860,7 @@ namespace ngvr
             slowwork::Run("stealth::Update", [] { stealth::Update(); });
             slowwork::Run("holotape::Update", [] { holotape::Update(); });
             UnstickFirstPerson();
+            WatchDeath();
             slowwork::Run("vats::Update", [] { vats::Update(); });
             slowwork::Run("holsters::Update", [] { holsters::Update(); });
             ++g_frames;
@@ -1088,6 +1110,8 @@ namespace ngvr
         if (frame.serial != g_cameraSerial) PlaceCamera(cam, frame, g_updateHeading, false);
     }
     Frame GetLatestFrame() { std::scoped_lock l(g_poseMutex); return g_frame; }
+    float DeathGrey() { return g_deathGrey.load(); }
+
     bool HeadsetRootOffPlayer(float a_out[3])
     {
         std::scoped_lock l(g_poseMutex);

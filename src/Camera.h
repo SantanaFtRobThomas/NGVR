@@ -35,4 +35,7 @@ namespace ngvr
     // and the gun are drawn from. What's called from that update before the headset places the camera (physics, grab, reload, melee,
     // workshop) finds the game's own root there instead. False before the first update.
     bool HeadsetRootOffPlayer(float a_out[3]);
+
+    // [Camera] fDeathGreySeconds: how far the eyes have gone to grey since the player died, 0 to 1; 0 while alive or with it 0.
+    float DeathGrey();
 }
