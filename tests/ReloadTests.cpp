@@ -501,6 +501,13 @@ int main() {
               && cell.shape == "BaseballCan01" && std::fabs(cell.down.z - 0.7071f) < 1e-3f);
         CHECK(CellOf("fallout4.esm|0e27bc:WeaponMagazineChild5:z", "fallout4.esm|0e27bc", cell) && cell.way && cell.down.z == 1);
     }
+    {   // sWellMouths: a gun's mouth in units, 0 when not listed or not a number above 0; the last entry counts.
+        const char* list = "fallout4.esm|0e5881:3, ccbgsfo4116-heavyflamer.esl|000809 : 2.5 ,fallout4.esm|004822:x,fallout4.esm|00463f:-1";
+        CHECK(WellMouthOf(list, "fallout4.esm|0e5881") == 3.0f && WellMouthOf(list, "Fallout4.esm|0E5881") == 3.0f);
+        CHECK(WellMouthOf(list, "ccbgsfo4116-heavyflamer.esl|000809") == 2.5f);
+        CHECK(WellMouthOf(list, "fallout4.esm|004822") == 0 && WellMouthOf(list, "fallout4.esm|00463f") == 0 && WellMouthOf(list, "fallout4.esm|0d1eb0") == 0);
+        CHECK(WellMouthOf("", "fallout4.esm|0e5881") == 0 && WellMouthOf("fallout4.esm|0e5881:3,fallout4.esm|0e5881:4", "fallout4.esm|0e5881") == 4.0f);
+    }
     {   // sAmmoModelWeapons: a gun and its gate, WeaponMagazine if none is given.
         std::string gate;
         const char* list = "fallout4.esm|14d09e, fallout4.esm|0bd56f:FatManSled ,dlccoast.esm|010b81:";

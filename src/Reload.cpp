@@ -522,6 +522,7 @@ namespace ngvr::reload
 
         // sCellWeapons: the gun in hand is loaded with a cell, for AgainstGun on either thread (set by Discover).
         std::atomic<bool> g_cellGun{ false };
+        std::atomic<float> g_wellMouth{ 0 };   // [Reload] sWellMouths: this gun's mouth, 0 = not listed
 
         // [Reload] bCollide: a held magazine against the gun (WellLogic.h). a_held and a_gun in one frame, a_onGun and a_line on the gun's.
         struct Against
@@ -567,6 +568,14 @@ namespace ngvr::reload
                         REX::INFO("reload: bWellMouthAtParts: the parts round the seat end {:.1f} down the well's line, its whole length {:.1f}: taken in from {:.1f}",
                             g.mouth, g.length, g.mouth > 0 ? std::min(g.mouth, g.length) : g.length);
                 }
+            }
+            // [Reload] sWellMouths: this gun's well taken in from that far down its line (CollideTurned's cameUp): the Flamer's tank, on
+            // the gun's side, is lowered onto the line 2.6 in front of its clip and slid back (its WPNReload.hkx), inside its length.
+            if (const float mouth = g_wellMouth.load(); mouth > 0) {
+                g.mouth = mouth;
+                static std::atomic<float> s_said{ 0 };
+                if (s.reloadLog && s_said.exchange(mouth) != mouth)
+                    REX::INFO("reload: sWellMouths: taken in from {:.1f} down the well's line, its whole length {:.1f}", std::min(mouth, g.length), g.length);
             }
             Xform inGun = hands::Compose(hands::Inverse(a_gun), a_held);
             Against out;
@@ -878,6 +887,7 @@ namespace ngvr::reload
             g_single = false;
             g_cell = false;
             g_cellGun = false;
+            g_wellMouth = 0;
             g_crank = false;
             g_gameCount = false;
             g_gameKept = -1;
@@ -959,6 +969,8 @@ namespace ngvr::reload
                 g_ammoWhole ? "all at once, as many as there's room for" : "a round at a time");
             g_cell = g_manual && a_parts.cell && !g_single && !g_breech;
             g_cellGun = g_cell;
+            g_wellMouth = g_manual ? WellMouthOf(s.reloadWellMouths, key) : 0.0f;
+            if (g_wellMouth > 0) REX::INFO("reload: '{}': its well taken in from {:.1f} down its line (sWellMouths)", key, g_wellMouth.load());
             if (g_cell) REX::INFO("reload: '{}': a cell with no chamber (sCellWeapons): it fires as soon as it's seated", key);
             // sGameCountWeapons: the Gatling Laser's fusion core counts charge, not cores, so the rules' rounds aren't items: the game's own
             // reload fills it, and nothing goes in or out of the inventory by the rules.

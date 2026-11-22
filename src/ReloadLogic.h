@@ -916,6 +916,31 @@ inline bool GateShiftOf(std::string_view list, std::string_view key, math::Vec3&
 // once (a_whole). "gun": the one in the hand is a copy of what the gate holds in the gun's own model rather than the ammo's model (a_gun),
 // for a mod that changes what's loaded but not the ammo: the Fat Man's Experimental MIRV, a pack of nukes on the mini nuke's ammo. False
 // for a gun that isn't there.
+// [Reload] sWellMouths: "plugin|id:units", comma-separated: how far down its well's line a gun's magazine or cell is taken in from,
+// in place of its whole length (or bWellMouthAtParts's). 0 if the gun isn't listed or the number isn't one above 0. The last entry
+// for a gun counts.
+inline float WellMouthOf(std::string_view list, std::string_view key) {
+    float out = 0;
+    while (!list.empty()) {
+        const auto comma = list.find(',');
+        const std::string_view entry = list.substr(0, comma);
+        list.remove_prefix(comma == std::string_view::npos ? list.size() : comma + 1);
+        const auto bar = entry.find('|');
+        const auto colon = bar == std::string_view::npos ? std::string_view::npos : entry.find(':', bar);
+        if (colon == std::string_view::npos || !OnKeys(entry.substr(0, colon), key)) continue;
+        std::string_view number = entry.substr(colon + 1);
+        while (!number.empty() && (number.front() == ' ' || number.front() == '\t')) number.remove_prefix(1);
+        while (!number.empty() && (number.back() == ' ' || number.back() == '\t')) number.remove_suffix(1);
+        if (number.empty() || number.size() > 31) continue;
+        char buf[32]{};
+        number.copy(buf, number.size());
+        char* end = nullptr;
+        const float v = std::strtof(buf, &end);
+        out = end == buf + number.size() && v > 0 ? v : 0.0f;
+    }
+    return out;
+}
+
 inline bool AmmoModelOf(std::string_view list, std::string_view key, std::string& gate, bool* a_whole = nullptr, bool* a_gun = nullptr) {
     const auto trim = [](std::string_view t) {
         while (!t.empty() && (t.front() == ' ' || t.front() == '\t')) t.remove_prefix(1);
