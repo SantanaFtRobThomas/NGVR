@@ -1452,6 +1452,20 @@ namespace ngvr
                     rest.remove_prefix(c == std::string_view::npos ? rest.size() : c + 1);
                 }
             }
+            s.bookWorld = r.getBool("Book", "bWorld", s.bookWorld);
+            s.bookWorldAhead = std::clamp(r.getFloat("Book", "fWorldAhead", s.bookWorldAhead), 0.0f, 500.0f);
+            s.bookWorldDown = std::clamp(r.getFloat("Book", "fWorldDown", s.bookWorldDown), -200.0f, 200.0f);
+            s.bookWorldScale = std::clamp(r.getFloat("Book", "fWorldScale", s.bookWorldScale), 0.01f, 20.0f);
+            {
+                const std::string turn = r.getString("Book", "sWorldTurn", "0,0,0");
+                std::string_view rest = turn;
+                for (int i = 0; i < 3 && !rest.empty(); ++i) {
+                    const auto c = rest.find(',');
+                    float v = 0;
+                    if (config::parseFloat(config::trim(rest.substr(0, c)), v)) s.bookWorldTurn[i] = v;
+                    rest.remove_prefix(c == std::string_view::npos ? rest.size() : c + 1);
+                }
+            }
             s.terminalKeepPlaceMostUnits = std::max(r.getFloat("Terminal", "fKeepPlaceMostUnits", s.terminalKeepPlaceMostUnits), 0.0f);
             s.terminalKeepBeforeWalk = r.getBool("Terminal", "bKeepBeforeWalk", s.terminalKeepBeforeWalk);
             s.terminalWalkMostSeconds = std::clamp(r.getFloat("Terminal", "fWalkMostSeconds", s.terminalWalkMostSeconds), 0.2f, 30.0f);

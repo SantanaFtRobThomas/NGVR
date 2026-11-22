@@ -1,0 +1,17 @@
+#pragma once
+// Book.h - [Book] bWorld: the book menu's model, a comic or magazine you've activated or a note, in the world ahead with the world drawn
+// behind it, as FO4VR has it, not the flat game's frozen picture on the panel (the user's play test of 2026-11-22c, 2101: "taking the
+// comic book puts the game into projection mode"). The flat menu makes its model on its first update (0x141034b50: the book's own model,
+// or Interface's Note01/Note01.nif for a note) and keeps it at +0x118, moving it in the UI's own scene each update as it flies in, turns
+// and grows over fBookOpenTime (0x1410331e0). Its freeze-frame flags stop the world being drawn behind it (the user's log of 21:00:50:
+// "presents with no world render: the eyes black with the panel"). With bWorld the flags come off as it opens, as [Lockpick] bWorld
+// does for the lock, and a copy of its model hangs in the world under the node the player's body hangs from, placed as FO4VR places
+// its book ([VRUI] fBookModelY 41.8 and Z -7 from the headset, fBookModelScale 1.4), turned and grown as the menu has its own, which is
+// hidden. The panel keeps the menu's buttons. Only for 1.11.240; read at load.
+
+namespace ngvr::book
+{
+    void Install();      // BookMenu's AdvanceMovie, with [Book] bWorld
+    void WorldTick();    // each present: the copy out of the world once the menu's gone
+    bool WorldShown();   // the copy's in the world
+}

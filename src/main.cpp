@@ -1,6 +1,7 @@
 // main.cpp - NGVR plugin entry: version data for F4SE, initialisation, and the F4SE message listener.
 #include "BenchExit.h"
 #include "Minigames.h"
+#include "Book.h"
 #include "Camera.h"
 #include "Config.h"
 #include "Forever.h"
@@ -399,6 +400,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     ngvr::keyboard::Install();   // [Input] bKeyboard, and [Debug] bLogTextInput's log
     ngvr::benchexit::Install();   // [UI] bBenchQuickExit
     ngvr::minigames::Install();   // [Lockpick] bSkip, [Terminal] bSkipHacking
+    ngvr::book::Install();        // [Book] bWorld
     ngvr::prompts::Install();     // [Prompts] bFixAfterAdvance
     ngvr::subtitles::Install();   // [Subtitles] bOwn: after Prompts', so its own hook on HUDMenu's advance runs inside this one
     if (s.scopeSightedForScripts) {

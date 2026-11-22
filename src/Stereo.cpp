@@ -37,6 +37,7 @@
 #include "OrderedListLogic.h"
 #include "Keyboard.h"
 #include "Lockpick.h"
+#include "Book.h"
 #include "TreeGuard.h"
 #include "UiLists.h"
 #include "Config.h"
@@ -3150,6 +3151,7 @@ namespace ngvr
                         Frame menuFrame = GetLatestFrame();   // the pose the eyes were drawn from: nothing waits for a new one before Present
                         keyboard::Unfilter(menuFrame);        // [Input] bOwnKeyboard: its keys typed on with the trigger the game's held from
                         lockpick::WorldTick();                // [Lockpick] bWorld: its copies out of the scene once the menu's gone
+                        book::WorldTick();                    // [Book] bWorld: the same for the book's
                         menu::Update(g_device, g_context, menuFrame);
                         terminal::Update(menuFrame);   // [Terminal] bLaserOnMonitor, before the panel's decision: its menu may not want the panel
                         // [Stereo] bEyesBeforeUI: the headset gets the world without the 2D UI (the window keeps it)

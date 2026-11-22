@@ -124,6 +124,76 @@ namespace ngvr
             });
         }
 
+        // ngvr.bookmenu: the 3D objects BookMenu holds, as its fields point to them or one step further, with the RTTI name each
+        // object's vtable's complete object locator gives (so nothing is called on a pointer that isn't one), their names, places and
+        // parents: where the book's model is and what draws it.
+        // a_size bytes from a_p committed and readable (not no-access or a guard page, 0x101)
+        bool Readable(const void* a_p, std::size_t a_size)
+        {
+            REX::W32::MEMORY_BASIC_INFORMATION mbi{};
+            if (!a_p || !REX::W32::VirtualQuery(a_p, &mbi, sizeof mbi) || mbi.state != REX::W32::MEM_COMMIT || (mbi.protect & 0x101u)) return false;
+            return reinterpret_cast<std::uintptr_t>(mbi.baseAddress) + mbi.regionSize >= reinterpret_cast<std::uintptr_t>(a_p) + a_size;
+        }
+
+        std::string TypeName(const void* a_p)
+        {
+            const auto base = REX::FModule::GetExecutingModule().GetBaseAddress();
+            const auto* const dos = reinterpret_cast<const REX::W32::IMAGE_DOS_HEADER*>(base);
+            const auto size = reinterpret_cast<const REX::W32::IMAGE_NT_HEADERS64*>(base + dos->lfanew)->optionalHeader.imageSize;
+            const auto in = [&](std::uintptr_t a) { return a >= base && a < base + size; };
+            if (!Readable(a_p, 8)) return {};
+            const auto vtbl = *reinterpret_cast<const std::uintptr_t*>(a_p);
+            if (!in(vtbl) || !in(vtbl - 8)) return {};
+            const auto col = *reinterpret_cast<const std::uintptr_t*>(vtbl - 8);
+            if (!in(col) || !in(col + 16)) return {};
+            const auto td = base + *reinterpret_cast<const std::uint32_t*>(col + 12);
+            if (!in(td + 0x10)) return {};
+            const char* name = reinterpret_cast<const char*>(td + 0x10);
+            return std::string(name, strnlen(name, 120));
+        }
+
+        void DumpBookMenu()
+        {
+            auto* const ui = RE::UI::GetSingleton();
+            auto menu = menus::Get(ui, RE::BSFixedString("BookMenu"));
+            if (!menu) { REX::INFO("debug: bookmenu: not open"); return; }
+            REX::INFO("debug: bookmenu: at {:#x}, flags {:#x}, type {}", reinterpret_cast<std::uintptr_t>(menu.get()), static_cast<std::uint32_t>(menu->menuFlags.underlying()), TypeName(menu.get()));
+            // Only types that are NiAVObjects by their names (a node, a shape, a camera), so nothing virtual is called on anything else.
+            const auto describe = [](const std::string& a_where, const void* a_p, const std::string& a_type) {
+                const bool ni = a_type.starts_with(".?AVNi") || a_type.starts_with(".?AVBS");
+                const bool av = ni && (a_type.find("Node") != std::string::npos || a_type.find("TriShape") != std::string::npos ||
+                                       a_type.find("NiCamera") != std::string::npos || a_type.find("Geometry") != std::string::npos);
+                if (!av) {
+                    if (ni || a_type.find("Model") != std::string::npos || a_type.find("Book") != std::string::npos)
+                        REX::INFO("debug: bookmenu: {} {}", a_where, a_type);
+                    return;
+                }
+                const auto* const o = static_cast<const RE::NiAVObject*>(a_p);
+                std::string chain;
+                int up = 0;
+                for (auto* p = o->parent; p && up < 8; p = p->parent, ++up) chain += std::format(" < '{}'", p->name.c_str());
+                const auto* const node = const_cast<RE::NiAVObject*>(o)->IsNode();
+                const auto& r = o->world.rotate.entry;
+                REX::INFO("debug: bookmenu: {} {} '{}' local ({:.1f} {:.1f} {:.1f}) scale {:.2f} world ({:.1f} {:.1f} {:.1f}) rows ({:.2f} {:.2f} {:.2f})({:.2f} {:.2f} {:.2f}), "
+                          "bound r {:.1f}, culled {}, {} children; parents{}",
+                    a_where, a_type, o->name.c_str(), o->local.translate.x, o->local.translate.y, o->local.translate.z, o->local.scale, o->world.translate.x,
+                    o->world.translate.y, o->world.translate.z, r[0][0], r[0][1], r[0][2], r[1][0], r[1][1], r[1][2], o->worldBound.fRadius, o->GetAppCulled(),
+                    node ? node->children.size() : 0, chain.empty() ? " none" : chain);
+            };
+            const auto* const bytes = reinterpret_cast<const std::byte*>(menu.get());
+            for (std::ptrdiff_t at = 0x10; at < 0x300; at += 8) {
+                const void* const p = *reinterpret_cast<const void* const*>(bytes + at);
+                const std::string type = TypeName(p);
+                if (!type.empty()) { describe(std::format("+{:#x}", at), p, type); continue; }
+                if (reinterpret_cast<std::uintptr_t>(p) % 8 || !Readable(p, 0x80)) continue;
+                for (std::ptrdiff_t in = 0; in < 0x80; in += 8) {
+                    const void* const q = *reinterpret_cast<const void* const*>(reinterpret_cast<const std::byte*>(p) + in);
+                    const std::string t2 = TypeName(q);
+                    if (!t2.empty()) describe(std::format("+{:#x} -> +{:#x}", at, in), q, t2);
+                }
+            }
+        }
+
         std::chrono::steady_clock::time_point g_actWatchUntil{}, g_actWatchFrom{};
 
         std::chrono::steady_clock::time_point g_hpWatchUntil{};
@@ -353,6 +423,10 @@ namespace ngvr
                 // keeps them on the CPU, position and uv, for working out where the laser meets a terminal's monitor.
                 if (cmd == "ngvr.terminal") {
                     DumpTerminals();
+                    continue;
+                }
+                if (cmd == "ngvr.bookmenu") {
+                    DumpBookMenu();
                     continue;
                 }
                 REX::INFO("debug: console '{}'", cmd);

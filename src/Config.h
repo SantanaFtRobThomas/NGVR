@@ -1090,6 +1090,9 @@ namespace ngvr
         float       lockpickWorldLockDepth = -10;   // [Lockpick] fWorldLockDepth: the lock's root along +y in the menu's scene (FO4VR's fLockPositionY)
         float       lockpickWorldTurn[3]{ 0, 0, 0 };   // [Lockpick] sWorldTurn: pitch, yaw, roll degrees
         float       lockpickWorldClearance = 12, lockpickWorldNearest = 20;   // [Lockpick] fWorldClearance (-1 none), fWorldNearest (units)
+        bool        bookWorld = false;           // [Book] bWorld: the book menu's model in the world ahead, the world drawn behind it, as FO4VR's
+        float       bookWorldAhead = 41.8f, bookWorldDown = 7, bookWorldScale = 1.4f;   // [Book] fWorldAhead, fWorldDown (units), fWorldScale
+        float       bookWorldTurn[3]{ 0, 0, 0 };   // [Book] sWorldTurn: pitch, yaw, roll degrees
         bool        lockpickLog = false;         // [Lockpick] bLog (dev): the pick's and the lock's angles as they change
         bool        terminalKeepPlace = false;        // [Terminal] bKeepPlace: the view stays where you stood while a terminal is used, the player put back after
         float       terminalKeepPlaceMostUnits = 300; // [Terminal] fKeepPlaceMostUnits: not put back from further than this
