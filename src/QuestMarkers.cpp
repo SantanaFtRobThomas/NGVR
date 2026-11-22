@@ -21,6 +21,7 @@
 #include <cstdio>
 #include <cstring>
 #include <mutex>
+#include <unordered_map>
 #include <vector>
 
 namespace ngvr::questmarkers
@@ -47,9 +48,19 @@ namespace ngvr::questmarkers
         enum Kind { kChevron, kDiamond, kPlayerChevron, kFilledShape, kHollowShape, kKinds };
         ID3D11Texture2D*    g_picture[kKinds]{};
         bool                g_pictureFailed[kKinds]{};
-        // [QuestMarkers] bPlayerMarkerLabel: its text, from the game's thread.
+        // The label shown (Choose's, on the render thread), [QuestMarkers] bPlayerMarkerLabel's for the marker you set (Update's), and
+        // bQuestLabels' names of the quest markers' targets (Update's), by marker key.
         Label               g_label;
         bool                g_labelOn = false;
+        Label               g_playerLabel;
+        bool                g_playerLabelOn = false;
+        struct Named
+        {
+            std::uint64_t key = 0;
+            std::string   name;
+        };
+        std::vector<Named>  g_named;
+        std::unordered_map<std::uint64_t, std::uint32_t> g_targets;   // a HUD marker's key, its target's handle (none for no target)
 
         using ProjectFn = bool(RE::HUDMarkerData*, void*);
         REL::THook<ProjectFn>* g_hook = nullptr;
@@ -79,6 +90,7 @@ namespace ngvr::questmarkers
                         a_marker->markerLocation.z, std::sqrt(std::max(a_marker->distanceToPlayerSq, 0.0f)) / math::kUnitsPerMetre);
                 }
                 it->at = { a_marker->markerLocation.x, a_marker->markerLocation.y, a_marker->markerLocation.z };
+                if (handle) g_targets[key] = handle;
                 it->type = type;
                 it->distanceSq = a_marker->distanceToPlayerSq;
                 it->seen = now;
@@ -129,6 +141,102 @@ namespace ngvr::questmarkers
             return picture;
         }
 
+    }
+
+    namespace
+    {
+        // [QuestMarkers] bQuestLabels, on the game's side: the names of the targets of the markers of sQuestLabelTypes the HUD hands over
+        // (a quest's target: Codsworth at Sanctuary's start, hnm1), each looked up once, as the reference's display name. A target
+        // without one (an X marker) has none and no label.
+        void NameTargets(const Settings& a_s)
+        {
+            static std::unordered_map<std::uint64_t, std::string> s_names;
+            static std::string s_typesFrom;
+            static std::vector<int> s_types;
+            if (!a_s.questMarkerQuestLabels) {
+                std::scoped_lock l(g_mutex);
+                g_named.clear();
+                return;
+            }
+            if (s_typesFrom != a_s.questMarkerQuestLabelTypes) { s_typesFrom = a_s.questMarkerQuestLabelTypes; s_types = TypesOf(s_typesFrom); }
+            std::vector<std::pair<std::uint64_t, std::uint32_t>> live;
+            {
+                std::scoped_lock l(g_mutex);
+                const auto now = std::chrono::steady_clock::now();
+                for (const auto& m : g_markers) {
+                    if (!Drawn(m.type, s_types) || std::chrono::duration<float>(now - m.seen).count() > kSecondsKept) continue;
+                    const auto t = g_targets.find(m.key);
+                    if (t != g_targets.end()) live.emplace_back(m.key, t->second);
+                }
+                std::erase_if(g_targets, [&](const auto& a_t) { return std::ranges::none_of(g_markers, [&](const Marker& a_m) { return a_m.key == a_t.first; }); });
+            }
+            static int s_said = 0;
+            std::vector<Named> named;
+            for (const auto& [key, handle] : live) {
+                auto it = s_names.find(key);
+                if (it == s_names.end()) {
+                    RE::ObjectRefHandle h;
+                    static_assert(sizeof h == sizeof handle);
+                    std::memcpy(&h, &handle, sizeof handle);
+                    const auto ref = h.get();
+                    const char* full = ref ? ref->GetDisplayFullName() : nullptr;
+                    it = s_names.emplace(key, full ? std::string(full) : std::string()).first;
+                    if (s_said++ < 40)
+                        REX::INFO("quest markers: a type {} marker's target {:08X}{} ([QuestMarkers] bQuestLabels)", key & 0xFF, ref ? ref->GetFormID() : 0u,
+                            it->second.empty() ? std::string(" has no name: no label") : std::format(" is '{}'", it->second));
+                }
+                if (!it->second.empty()) named.push_back({ key, it->second });
+            }
+            std::erase_if(s_names, [&](const auto& a_n) { return std::ranges::none_of(live, [&](const auto& a_l) { return a_l.first == a_n.first; }); });
+            std::scoped_lock l(g_mutex);
+            g_named = std::move(named);
+        }
+
+        // Render thread, once a frame: which label shows. The named quest marker nearest the view's middle, within fQuestLabelDegrees;
+        // else the marker you set on the map's, while it has one.
+        void Choose(const Settings& a_s, const math::Vec3& a_headPos, const math::Mat3& a_headRot, const std::vector<Marker>& a_markers)
+        {
+            std::vector<Named> named;
+            Label player;
+            bool playerOn = false;
+            {
+                std::scoped_lock l(g_mutex);
+                named = g_named;
+                player = g_playerLabel;
+                playerOn = g_playerLabelOn;
+            }
+            Label pick;
+            bool on = false;
+            float best = a_s.questMarkerQuestLabelDegrees;
+            for (const auto& n : named) {
+                const auto it = std::ranges::find(a_markers, n.key, &Marker::key);
+                math::Vec3 track;
+                if (it == a_markers.end() || !hands::TrackFromWorld(math::Add(it->at, math::Vec3{ 0, 0, a_s.questMarkerRaise }), track)) continue;
+                const float off = GazeDegrees(a_headPos, a_headRot, track);
+                if (!(off <= best)) continue;
+                best = off;
+                pick = Label{};
+                pick.name = n.name;
+                pick.key = n.key;
+                if (a_s.questMarkerQuestLabelDistance) pick.distance = DistanceText(std::sqrt(std::max(it->distanceSq, 0.0f)) / math::kUnitsPerMetre);
+                on = true;
+            }
+            if (!on && playerOn && std::ranges::find(a_markers, player.key, &Marker::key) != a_markers.end()) {
+                pick = player;
+                on = true;
+            }
+            std::scoped_lock l(g_mutex);
+            if (on && (!g_labelOn || pick.key != g_label.key || pick.name != g_label.name || pick.distance != g_label.distance)) {
+                static int s_said = 0;
+                if ((!g_labelOn || pick.key != g_label.key || pick.name != g_label.name) && s_said++ < 60)
+                    REX::INFO("quest markers: the label now '{}' {}, under the {} ([QuestMarkers] {})", pick.name, pick.distance,
+                        (pick.key & 0xFF) == 3 && pick.key == player.key ? "marker you set on the map" : std::format("type {} marker looked at, {:.1f} degrees off", pick.key & 0xFF, best),
+                        pick.key == player.key ? "bPlayerMarkerLabel" : "bQuestLabels");
+                pick.serial = g_label.serial + 1;
+                g_label = std::move(pick);
+            }
+            g_labelOn = on;
+        }
     }
 
     void Install()
@@ -200,7 +308,8 @@ namespace ngvr::questmarkers
     void Update()
     {
         const auto& s = GetSettings();
-        const auto labelOff = [] { std::scoped_lock l(g_mutex); g_labelOn = false; };
+        NameTargets(s);
+        const auto labelOff = [] { std::scoped_lock l(g_mutex); g_playerLabelOn = false; };
         if (!s.questMarkersEnabled || !s.questMarkerPlayer || !g_hook || !Drawn(3, g_types)) { labelOff(); return; }
         auto* const player = RE::PlayerCharacter::GetSingleton();
         if (!player) { labelOff(); return; }
@@ -248,20 +357,27 @@ namespace ngvr::questmarkers
         it->type = 3;
         it->distanceSq = p.GetSquaredDistance(player->data.location);
         it->seen = std::chrono::steady_clock::now();
-        // [QuestMarkers] bPlayerMarkerLabel: the name, and how far on the ground (the marker has no height), in steps.
-        if (s.questMarkerPlayerLabel) {
+        // [QuestMarkers] bPlayerMarkerLabel: the name, and how far on the ground (the marker has no height), in steps. With
+        // bPlayerMarkerPlaceOnly, none unless it's on a named place.
+        if (s.questMarkerPlayerLabel && !(s.questMarkerPlayerPlaceOnly && s_place.empty())) {
             Label now;
             now.name = s_place.empty() ? s.questMarkerPlayerName : s_place;
+            now.key = key;
             if (s.questMarkerPlayerDistance) now.distance = DistanceText(FlatMetres(player->data.location.x, player->data.location.y, p.x, p.y, math::kUnitsPerMetre));
-            if (!g_labelOn || now.name != g_label.name || now.distance != g_label.distance) {
-                now.serial = g_label.serial + 1;
-                if (!g_labelOn || now.name != g_label.name)
+            if (!g_playerLabelOn || now.name != g_playerLabel.name || now.distance != g_playerLabel.distance) {
+                now.serial = g_playerLabel.serial + 1;
+                if (!g_playerLabelOn || now.name != g_playerLabel.name)
                     REX::INFO("quest markers: your map marker's label '{}' {} ([QuestMarkers] bPlayerMarkerLabel)", now.name, now.distance);
-                g_label = std::move(now);
+                g_playerLabel = std::move(now);
             }
-            g_labelOn = true;
+            g_playerLabelOn = true;
         } else {
-            g_labelOn = false;
+            static bool s_offSaid = false;
+            if (s.questMarkerPlayerLabel && !s_offSaid && g_playerLabelOn) {
+                s_offSaid = true;
+                REX::INFO("quest markers: your map marker isn't on a named place: no label ([QuestMarkers] bPlayerMarkerPlaceOnly)");
+            }
+            g_playerLabelOn = false;
         }
     }
 
@@ -270,7 +386,7 @@ namespace ngvr::questmarkers
         std::scoped_lock l(g_mutex);
         if (!g_labelOn) return false;
         const auto now = std::chrono::steady_clock::now();
-        const auto it = std::ranges::find_if(g_markers, [](const Marker& a_m) { return a_m.type == 3 && (a_m.key & 0xFF) == 3 && (a_m.key >> 8) != 0; });
+        const auto it = std::ranges::find(g_markers, g_label.key, &Marker::key);
         if (it == g_markers.end() || std::chrono::duration<float>(now - it->seen).count() > kSecondsKept) return false;
         a_out = g_label;
         return true;
@@ -284,7 +400,7 @@ namespace ngvr::questmarkers
         {
             std::scoped_lock l(g_mutex);
             if (!g_labelOn) return false;
-            const auto it = std::ranges::find_if(g_markers, [](const Marker& a_m) { return a_m.type == 3 && (a_m.key & 0xFF) == 3 && (a_m.key >> 8) != 0; });
+            const auto it = std::ranges::find(g_markers, g_label.key, &Marker::key);
             if (it == g_markers.end()) return false;
             at = it->at;
         }
@@ -311,10 +427,11 @@ namespace ngvr::questmarkers
             std::erase_if(g_markers, [&](const Marker& a_m) { return std::chrono::duration<float>(now - a_m.seen).count() > kSecondsKept; });
             markers = g_markers;
         }
-        if (markers.empty()) return;
-        const auto& e = hs->Eye(a_eyeIndex);
         const math::Vec3 headPos = PosOf(a_frame.head);
         const math::Mat3 headRot = MatOf(a_frame.head);
+        if (a_eyeIndex == 0) Choose(s, headPos, headRot, markers);
+        if (markers.empty()) return;
+        const auto& e = hs->Eye(a_eyeIndex);
         const float* hudTint = panel::HudShows();
         const float enemyTint[4]{ s.questMarkerEnemyColour[0], s.questMarkerEnemyColour[1], s.questMarkerEnemyColour[2], 1.0f };
         static std::size_t s_drawnWas = 99;

@@ -943,7 +943,7 @@ namespace ngvr
         bool        questMarkersEnabled = true;      // [QuestMarkers] markers in the world, per eye, at their targets
         bool        questMarkersHideGame = true;     // [QuestMarkers] and the HUD's flat floating ones left out
         std::string questMarkerTypes = "1,2,3";      // [QuestMarkers] the game's marker types drawn: 1 quest, 2 quest door, 3 your own
-        float       questMarkerDegrees = 2.0f;       // [QuestMarkers] across, as the eye sees it
+        float       questMarkerDegrees = 1.6f;       // [QuestMarkers] across, as the eye sees it
         float       questMarkerMaxMetres = 25.0f;    // [QuestMarkers] hung no further than this, however far the target
         float       questMarkerRaise = 0.0f;         // [QuestMarkers] units above the game's point
         float       questMarkerAlpha = 1.0f;         // [QuestMarkers] how solid
@@ -957,8 +957,13 @@ namespace ngvr
         bool        questMarkerPlayerDistance = true;   // [QuestMarkers] bPlayerMarkerDistance: the label's distance line
         bool        questMarkerUserShapes = false;   // [QuestMarkers] bUserShapes: the markers drawn as markers/*.svg (MarkerShapes.h)
         bool        questMarkerPlayerPlace = false;  // [QuestMarkers] bPlayerMarkerPlace: the label names the nearest map marker's place
-        float       questMarkerPlayerPlaceMetres = 300.0f;   // [QuestMarkers] fPlayerMarkerPlaceMetres: that near, or sPlayerMarkerName
-        float       questMarkerLabelDegrees = 1.2f;  // [QuestMarkers] fLabelDegrees: the label's name line, as the eye sees it
+        float       questMarkerPlayerPlaceMetres = 50.0f;    // [QuestMarkers] fPlayerMarkerPlaceMetres: that near, or sPlayerMarkerName
+        bool        questMarkerPlayerPlaceOnly = true;   // [QuestMarkers] bPlayerMarkerPlaceOnly: no label unless the marker's on a named place
+        float       questMarkerLabelDegrees = 1.0f;  // [QuestMarkers] fLabelDegrees: the label's name line, as the eye sees it
+        bool        questMarkerQuestLabels = false;  // [QuestMarkers] bQuestLabels: the marker looked at names its target ("Codsworth")
+        float       questMarkerQuestLabelDegrees = 10.0f;   // [QuestMarkers] fQuestLabelDegrees: looked at, within this of the view's middle
+        std::string questMarkerQuestLabelTypes = "1";       // [QuestMarkers] sQuestLabelTypes: the marker types that name their target
+        bool        questMarkerQuestLabelDistance = true;   // [QuestMarkers] bQuestLabelDistance: the distance under that name
         bool        flatOnPanel = true;    // flat frames and menus go on a panel, not stretched over each eye
         float       panelWidth = 2.4f;     // its width, in metres
         float       panelDepth = 1.5f;     // how far ahead it is, in metres
