@@ -404,6 +404,15 @@ namespace ngvr::melee
             if (on != g_triggerWeapon.exchange(on))
                 REX::INFO("melee: the drawn weapon {} on [Melee] sTriggerWeapons: the trigger {} the game", on ? "is" : "is no longer", on ? "goes to" : "is kept from");
         }
+        // The game's own melee attack state (ActorState), as it changes, with a weapon on sTriggerWeapons or [Melee] bLog: whether the
+        // trigger the game has starts its attack (the Ripper's rev).
+        if (me && (g_triggerWeapon || s.meleeLog)) {
+            static int s_state = -1;
+            if (const int state = static_cast<int>(me->meleeAttackState); state != s_state) {
+                s_state = state;
+                REX::INFO("melee: the game's melee attack state is {}", state);
+            }
+        }
         if (!s.meleeEnabled || g_gameLoading || !me || !me->GetWeaponMagicDrawn() || throwing::Active()) { reset(); return; }
 
         static auto s_last = std::chrono::steady_clock::now();
