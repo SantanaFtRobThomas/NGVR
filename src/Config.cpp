@@ -1525,6 +1525,7 @@ namespace ngvr
             s.pickHandSwaps = r.getBool("Activate", "bHandSwaps", s.pickHandSwaps);
             s.pickEitherHand = r.getBool("Activate", "bEitherHand", s.pickEitherHand);
             s.pickBothPrompts = r.getBool("Activate", "bBothPrompts", s.pickBothPrompts);
+            s.pickBothOwnRay = r.getBool("Activate", "bBothPromptsOwnRay", s.pickBothOwnRay);
             {
                 const std::string mount = r.getString("Activate", "sBothMount", "0,0.104,0.003,-70,0,0");
                 std::string_view rest = mount;

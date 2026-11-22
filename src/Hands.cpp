@@ -1059,12 +1059,51 @@ namespace ngvr::hands
             return true;
         }
 
+        bool PickLine(const Frame& a_frame, int a_side, RE::NiPoint3& origin, m::Vec3& along);
+
         // The game's pick along a_side's line (-2: CurrentPickSide's); false, and no pick, when there's no line for it.
         bool PickAlong(void* a_caster, void* a_what, const RE::NiPoint3* a_origin, const RE::NiPoint3* a_direction, std::int32_t a_layer, const Frame& a_frame, int a_side)
         {
             const auto& s = GetSettings();
             RE::NiPoint3 origin;
             m::Vec3 along;
+            if (!PickLine(a_frame, a_side, origin, along)) return false;
+            const RE::NiPoint3 direction{ along.x, along.y, along.z };
+            if (s.logShots) {
+                static int s_logged = 0;
+                if (s_logged++ % 600 == 0) REX::INFO("hands: the pick goes from ({:.1f} {:.1f} {:.1f}) along ({:.2f} {:.2f} {:.2f}); the game's from ({:.1f} {:.1f} {:.1f}) along ({:.2f} {:.2f} {:.2f})", origin.x, origin.y, origin.z, along.x, along.y, along.z, a_origin->x, a_origin->y, a_origin->z, a_direction->x, a_direction->y, a_direction->z);
+            }
+            (*g_pickHook)(a_caster, a_what, &origin, &direction, a_layer);
+            return true;
+        }
+
+        // [Activate] bBothPromptsOwnRay: what the other hand's line meets, by a ray of NGVR's own (Rays.h) along the same eased line, as
+        // far as the game's reach for activating, going as the item picker (COL_LAYER 40). The game's pick cast along it too, before
+        // sHand's, changed the view caster's find twice a frame whenever the two lines met different things, and an activate the console
+        // asked for meanwhile was lost: no container opened (fwb2, fwc1, fwc2; with both lines on one locker it did, fwc4; with
+        // bBothPrompts=0, fwc0). The game's small-item search round its line (iMaxViewCasterPicksFuzzy) isn't done for this hand.
+        std::uint32_t OwnRayRef(const Frame& a_frame, int a_side)
+        {
+            RE::NiPoint3 origin;
+            m::Vec3 along;
+            if (!PickLine(a_frame, a_side, origin, along)) return 0u;
+            static float s_reach = -1;
+            if (s_reach <= 0) {
+                auto* const setting = RE::GetINISetting("fActivatePickLength:Interface");
+                s_reach = setting && setting->GetType() == RE::Setting::SETTING_TYPE::kFloat && setting->GetFloat() > 0 ? setting->GetFloat() : -1.0f;
+            }
+            const float reach = s_reach > 0 ? s_reach : 150.0f;
+            const m::Vec3 start{ origin.x, origin.y, origin.z };
+            const auto ray = rays::Cast(start, m::Add(start, m::Scale(along, reach)), 40);
+            auto* const ref = ray.hit && ray.object ? RE::TESObjectREFR::FindReferenceFor3D(ray.object) : nullptr;
+            if (!ref || ref->IsPlayerRef() || ref->IsDisabled() || ref->IsDeleted()) return 0u;
+            return ref->GetHandle().get_handle();
+        }
+
+        // The line a hand's pick goes along, in the game's world: the hand's, eased with [Activate] fSmoothSeconds.
+        bool PickLine(const Frame& a_frame, int a_side, RE::NiPoint3& origin, m::Vec3& along)
+        {
+            const auto& s = GetSettings();
             if (!PickRay(a_frame, origin, along, false, a_side)) return false;
             // [Activate] fSmoothSeconds: the line eased toward the hand's, the game's pick threads sharing one eased line for each hand.
             if (s.pickSmoothSeconds > 0) {
@@ -1093,12 +1132,6 @@ namespace ngvr::hands
                 origin = so;
                 along = sa;
             }
-            const RE::NiPoint3 direction{ along.x, along.y, along.z };
-            if (s.logShots) {
-                static int s_logged = 0;
-                if (s_logged++ % 600 == 0) REX::INFO("hands: the pick goes from ({:.1f} {:.1f} {:.1f}) along ({:.2f} {:.2f} {:.2f}); the game's from ({:.1f} {:.1f} {:.1f}) along ({:.2f} {:.2f} {:.2f})", origin.x, origin.y, origin.z, along.x, along.y, along.z, a_origin->x, a_origin->y, a_origin->z, a_direction->x, a_direction->y, a_direction->z);
-            }
-            (*g_pickHook)(a_caster, a_what, &origin, &direction, a_layer);
             return true;
         }
 
@@ -1123,13 +1156,15 @@ namespace ngvr::hands
             // [Activate] bBothPrompts: the other hand's line first, what it meets kept for a prompt of NGVR's on that hand; sHand's then
             // as before, so the game's pick, its prompt and its Activate are still sHand's whenever its line meets something.
             if (s.pickBothPrompts) {
-                const std::uint32_t other = PickAlong(a_caster, a_what, a_origin, a_direction, a_layer, frame, second) ? PickHandle(a_caster) : 0u;
+                const std::uint32_t other = s.pickBothOwnRay ? OwnRayRef(frame, second)
+                                            : PickAlong(a_caster, a_what, a_origin, a_direction, a_layer, frame, second) ? PickHandle(a_caster) : 0u;
                 if (static std::uint32_t s_said = ~0u; s.logActivate && other != s_said) {
                     s_said = other;
                     RE::ObjectRefHandle h;
                     std::memcpy(&h, &other, sizeof other);
                     const auto ref = h.get();
-                    REX::INFO("hands: the {} hand's own line meets {:08X} ([Activate] bBothPrompts)", second == 1 ? "right" : "left", ref ? ref->GetFormID() : 0u);
+                    REX::INFO("hands: the {} hand's own line meets {:08X}, by {} ([Activate] bBothPrompts)", second == 1 ? "right" : "left", ref ? ref->GetFormID() : 0u,
+                        s.pickBothOwnRay ? "NGVR's own ray (bBothPromptsOwnRay)" : "the game's pick");
                 }
                 g_otherRef = other;
                 g_otherRefAt = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
