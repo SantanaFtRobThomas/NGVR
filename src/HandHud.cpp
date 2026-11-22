@@ -285,6 +285,9 @@ namespace ngvr::handhud
             // sOn=target: where in the game's world it hangs from, kept while it shows so it stays put as you move.
             math::Vec3 anchor{};
             bool  anchored = false;
+            math::Vec3 moveTo{};          // [HandHud] fTargetSettleSeconds: where the pick has gone, waiting to settle
+            std::chrono::steady_clock::time_point moveSince{};
+            bool  moving = false;
             // sOn=body: the heading its frame faces in the room, following the head's past [Body] fYawDeadzoneDegrees.
             float bodyYaw = 0;
             bool  bodyYawSet = false;
@@ -1309,7 +1312,7 @@ namespace ngvr::handhud
         for (std::size_t i = 0; i < g_pieces.size() && i < s.hudPieces.size(); ++i) {
             const auto& piece = s.hudPieces[i];
             auto& state = g_pieces[i];
-            if (Empty(state.pixels) || piece.on == "hide" || piece.on == "overlay") { state.anchored = false; continue; }
+            if (Empty(state.pixels) || piece.on == "hide" || piece.on == "overlay") { state.anchored = state.moving = false; continue; }
             // [Activate] bCardPrompt: the HUD's rollover is the game's prompt card's while that's up (OffPrompt.cpp).
             if (cardUp && std::ranges::any_of(piece.elements, [](const std::string& e) { return e.find("RolloverWidget_mc") != std::string::npos; })) {
                 state.shown = false;
@@ -1365,7 +1368,26 @@ namespace ngvr::handhud
                 // there, as to another container, so running the pointer over one doesn't drag it about.
                 if (a_eyeIndex == 0) {
                     math::Vec3 pick;
-                    if (hands::PickPoint(pick) && (!state.anchored || math::Length(math::Sub(pick, state.anchor)) > s.handHudTargetMove * math::kUnitsPerMetre * s.worldScale)) {
+                    const float moveUnits = s.handHudTargetMove * math::kUnitsPerMetre * s.worldScale;
+                    bool move = hands::PickPoint(pick) && (!state.anchored || math::Length(math::Sub(pick, state.anchor)) > moveUnits);
+                    // [HandHud] fTargetSettleSeconds: a move waits till the pick has stayed by its new point that long. Swept over the test
+                    // cell's lockers, the list hung 3.5 m off for 55 ms and came back (the user's log of 2026-11-22, 17:14:02.626 and .681;
+                    // play test item 4: "it looks like it's drawing something briefly when I sweep"), likely the line through a gap.
+                    if (move && state.anchored && s.handHudTargetSettle > 0) {
+                        if (!state.moving || math::Length(math::Sub(pick, state.moveTo)) > moveUnits) {
+                            state.moving = true;
+                            state.moveTo = pick;
+                            state.moveSince = now;
+                        }
+                        move = std::chrono::duration<float>(now - state.moveSince).count() >= s.handHudTargetSettle;
+                    } else if (!move) {
+                        if (state.moving && s.handHudLog)
+                            REX::INFO("hand HUD: {} stays: the pick went {:.0f} units off for less than [HandHud] fTargetSettleSeconds {:.2f}", piece.name,
+                                math::Length(math::Sub(state.moveTo, state.anchor)), s.handHudTargetSettle);
+                        state.moving = false;
+                    }
+                    if (move) {
+                        state.moving = false;
                         state.anchor = pick;
                         state.anchored = true;
                         math::Vec3 track;
