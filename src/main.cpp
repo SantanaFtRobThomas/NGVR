@@ -29,6 +29,7 @@
 #include "SoftBody.h"
 #include "Grab.h"
 #include "Reload.h"
+#include "QuickLogic.h"
 #include "Physics.h"
 #include "Workshop.h"
 #include "AimLog.h"
@@ -261,6 +262,43 @@ namespace
             static_cast<const void*>(featured), was ? was->GetFormID() : 0u);
     }
 
+    // [Game] sWeaponKeywords: keywords given to or taken from weapons once the game's data is ready, "weapon+keyword" or "weapon-keyword",
+    // each plugin|id. The main quest's Institute rifle (05a665) carries s_40_RifleLaser, which no sound keyword map in any plugin names, so
+    // it fired with no sound (the user's weapon test, 2026-11-22; run sndi26 against the other Institute rifle's sndi27); s_40_LaserInstitute
+    // is its twin's. The Animatronic Alien Blaster's s_40_DLC04_AnimatronicTurret maps only the turret's NPC fire, a loop that went on
+    // after the shot (sndaa); it takes the Alien Blaster's s_40_PistolAlienBlaster instead.
+    void ApplyWeaponKeywords()
+    {
+        const std::string& list = ngvr::GetSettings().weaponKeywords;
+        auto* const handler = RE::TESDataHandler::GetSingleton();
+        if (list.empty() || !handler) return;
+        std::string_view rest = list;
+        while (!rest.empty()) {
+            const auto comma = rest.find(',');
+            const std::string_view pair = rest.substr(0, comma);
+            rest.remove_prefix(comma == std::string_view::npos ? rest.size() : comma + 1);
+            // The weapon's id ends at the first character after its '|' that isn't a hex digit or a space: '+' gives, '-' takes away.
+            std::size_t at = pair.find('|');
+            if (at != std::string_view::npos)
+                for (++at; at < pair.size() && (std::isxdigit(static_cast<unsigned char>(pair[at])) || pair[at] == ' '); ++at) {}
+            const char op = at < pair.size() ? pair[at] : 0;
+            const auto w = op ? ngvr::quick::FormKeysOf(pair.substr(0, at)) : std::vector<ngvr::quick::FormKey>{};
+            const auto k = op ? ngvr::quick::FormKeysOf(pair.substr(at + 1)) : std::vector<ngvr::quick::FormKey>{};
+            auto* const weapon = w.size() == 1 ? handler->LookupForm<RE::TESObjectWEAP>(w[0].id, w[0].plugin) : nullptr;
+            auto* const keyword = k.size() == 1 ? handler->LookupForm<RE::BGSKeyword>(k[0].id, k[0].plugin) : nullptr;
+            if ((op != '+' && op != '-') || !weapon || !keyword) {
+                REX::WARN("weapons: '{}' in [Game] sWeaponKeywords: {}", pair, op != '+' && op != '-' ? "no + or - after the weapon" : !weapon ? "no such weapon" : "no such keyword");
+                continue;
+            }
+            auto* const keywords = static_cast<RE::BGSKeywordForm*>(weapon);
+            const bool had = keywords->HasKeyword(keyword);
+            if (op == '+' && !had) keywords->AddKeyword(keyword);
+            if (op == '-' && had) keywords->RemoveKeyword(keyword);
+            REX::INFO("weapons: '{}' {:08X} {} '{}' {:08X} ([Game] sWeaponKeywords)", RE::TESFullName::GetFullName(*weapon), weapon->GetFormID(),
+                op == '+' ? (had ? "has already" : "given the keyword") : (had ? "has the keyword taken away" : "never had"), keyword->formEditorID.c_str(), keyword->GetFormID());
+        }
+    }
+
     void OnMessage(F4SE::MessagingInterface::Message* a_msg)
     {
         switch (a_msg->type) {
@@ -282,6 +320,7 @@ namespace
             ApplyPipboyEffects();
             ApplyCrosshair();
             ApplyFeaturedItems();
+            ApplyWeaponKeywords();
             ngvr::subtitles::OnGameData();
             ngvr::hands::OnGameData();
             ngvr::melee::InstallHooks();
