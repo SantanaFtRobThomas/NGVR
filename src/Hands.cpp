@@ -1537,6 +1537,7 @@ namespace ngvr::hands
         };
         if (!GetSettings().depthOfField) turnOff("bDoDepthOfField:ImageSpace");
         if (!GetSettings().motionBlur) turnOff("bMBEnable:ImageSpace");
+        if (!GetSettings().radialBlur) turnOff("bDoRadialBlur:Imagespace");   // the user's play test, 2026-11-22, F10 2327: an explosion's blur locked to the headset
         if (!GetSettings().godRays) turnOff("bVolumetricLightingEnable:Display");
         if (REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 }) {
             if (!GetSettings().zPrePass) turnOff("bZPrePass:Display");   // Stereo.cpp makes the G-buffer write depth instead
