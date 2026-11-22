@@ -6228,6 +6228,39 @@ level frame that follows the head's yaw with FO4VR's lag. A line the HUD hasn't 
 
 Not covered: General Subtitles (lines not said to you) with bOwn, the player's own line's look, and a menu opening over a line.
 
+### Answers to the play test of 22 November (2026-11-22, list 22)
+
+The user's answers saved in `shots/work/playtest-open-2026-11-22.md` at 17:28, from the play of 2026-11-22 17:08
+(`logs/play/NGVR-20261122-170847.log`, F10s 17:11 to 17:14). Item 7 (lockpick) worked. Item 2 (FallUI's container) and Q1 (the
+terminal's slide) are parked at the user's word.
+
+| Item | What was done | Commit | Proof | Measured or inferred |
+|---|---|---|---|---|
+| The weapon test (asked before the play) | `[WeaponTest]` (dev, off): keys step a gun's scope and magazine, PageUp the next gun or queued config, Delete OK, End NOK with a note typed in a desktop window; catalog, queue and results JSON in `Data\F4SE\Plugins\NGVR-WeaponTest` | fd910a3 | wtq1 stepped the queue by `ngvr.wt`; the keys and the window were never pressed (no keyboard in the harness) | measured for the queue, keys inferred |
+| 1: a holotape in the test cell | a desk with a loose holotape by the lockers (`tools/testcell/build.py`) | 695417e | ldg1's still shows the desk and the loose tape | measured |
+| 3: both hands on a bench, two different cards | `[Activate] bBothPromptsSameCard` (on): both lines on the one thing with an X line, the off hand shows the game's own card | a2694a7 | bnb6/bnb7 log lines | measured |
+| 4: a flicker sweeping over the lockers | `[HandHud] fTargetSettleSeconds` (0.2): the Loot piece moves only after the pick stays by its new point 0.2 s; the user's log had it 3.5 m off for 55 ms (17:14:02.626). The rest is the game's: its loot list closed and reopened 3 times in 50 ms at the gap between two lockers (tsw1, 18:54:45.045 to .094) | 6531949 | the hop not reproduced; tsw1/tsw0 showed only the game's own closes | blink measured, hop fix inferred |
+| 5: the Looks menu's left grip did nothing | the Ripper was drawn (17:11 on). Its off hand by the blade held the left grip as the barrel's (`hands::LeftGripOnGun`, stale while the camera is third person), and the swung weapon's trigger rule then cut the grip's RT. A menu's own grip (LooksNext, GripTriggers) now skips both | 177616e | lkr0 (old): two taps, no RT; lkq2 (new): RT pressed and let go | measured |
+| 5: no sign of the hint under the laser | `[Prompts] bHoverBox` (on), `fHoverBoxWidth` 2: a rectangle round the hint whose bMouseOver is set, in any menu | cf876bc | hvb1 box round DONE at 14 and 16 s, gone at 18; hvb0 none | measured |
+| 6: smaller holster squares | `[Holsters] fSquareCm` 5 to 3 | e78f71c | hzn5 against hzn4 | measured |
+| 8: marker labels | `bPlayerMarkerPlaceOnly` (on): the set marker's label only on a named place within 50 m (was 300); `bQuestLabels` (off, on in the user's INI): the quest marker looked at names its target with the distance; `fDegrees` 2 to 1.6, `fLabelDegrees` 1.2 to 1 | 97b7d26 | mkn3 "Codsworth 11 m", mkn2 "Custom destination 20 m" | measured |
+| New: the Ripper's smoke tied to the headset | `[Hands] sWeaponParticlesLocal` (the Ripper): its blade's SuperSpraySteam00N particle systems set to simulate on the weapon (NiParticleSystem::worldSpace false) | a9362f5 | the flag set (log); no steam in any harness still, the rev never showed | inferred |
+| New: the trigger doesn't spin the Ripper | `[Melee] sTriggerWeapons` (the Ripper): its trigger goes to the game, only a press begun with it drawn | 4610429 | rpt2 the trigger held 5 s reached the game, rpt0 (empty) never; rpt3 the drawing press cut at 0.15 s; no spin seen in the stills | inferred |
+| New: a least size for the loot list | `[HandHud] fTargetMinDegrees` (16): the Loot piece grows till it's that wide in the eye, its step aside with it. FO4VR keeps its loot list on the gun hand (world_Loot, fHUDLootX -14.5, Y 4, Z 12), so it's always near | b94d601 | lsz5 (24) 127 px wide, lsz4 (0) 110 px; log x1.12 at 1.06 m | measured |
+| New: the robot bench's LT/RT ROTATE | `[Input] sGripTriggerMenus` (RobotModMenu): there the grips are the pad's LT and RT; the J pair glyph is drawn as two marks, "L GRIP/R GRIP)" or NVVR's two grip images | a00ede0 | rbt3/rbt2 route; rbt5 images, rbt4 words | measured |
+| New: a holotape into the Pip-Boy | Not built. Possible: the flat game has the animations (`pipboyHolotapeLoad.hkx`, `pipboyHolotapeLoadFromGround.hkx` in 1st person, the Pip-Boy's own `holotapeLoad.hkx`) and the action "Action Pipboy Load Holotape" (default object APLH). It needs Grab to say what a hand holds, and Grab.cpp is the user's work in progress | | | |
+| 9: "didn't make the wake"? | The harness walked out of a stream, but its stills never showed the ripples a walk leaves; so nothing to compare between eyes | | | |
+
+Notes for the next session:
+- `far` is a windows.h macro too (as `near` is): a variable named far fails with C2513.
+- The Looks menu's harness recipe with a weapon drawn: batch-1040 (the Ripper drawn by the trigger, the left hand 20 cm above the
+  right). The fake trigger's draw failed once in four (rpt1).
+- The weapon test's parts.json for the user was written by `tools/magpose/wtparts.py` (untracked, the user's) into the installed
+  `Data\F4SE\Plugins\NGVR-WeaponTest` (57 guns, 1758 combinations). The harness runs' folders (NGVR-WT-wtq1, wtx1 to wtx9) were
+  moved out of the game into `shots/work/s1112/wt-harness`.
+- The Ripper's steam never showed in the harness, drawn or revving; its blade's emitter (NiPSysEmitterCtlr, EmitterActive) is
+  driven by RipperFX.hkx's sequences. `player.sae meleeAttackRipperStart` changed nothing to see.
+
 ### Answers to the play test of 21 November (c) (2026-11-22, list 21c)
 
 The user's answers saved in `shots/work/playtest-open-2026-11-21c.md`, from the play of 2026-11-22 12:27
