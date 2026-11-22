@@ -1211,6 +1211,7 @@ namespace ngvr
         float       pickBothWidth = 0.38f;    // [Activate] fBothWidth: metres across, at the picture's full width
         bool        pickCardBenches = true;   // [Activate] bCardBenches: a workbench's prompt as that card, on the hand, in place of the loot list at the bench
         bool        pickCardPrompt = false;   // [Activate] bCardPrompt: the game's prompt as a card like bBothPrompts', in place of the HUD's rollover
+        bool        pickBothSameCard = true;  // [Activate] bBothPromptsSameCard: both hands on the one thing with an X line: the other hand shows the game's card, its X the game's
         float       pickSmoothSeconds = 0;   // [Activate] fSmoothSeconds: the pick's line eased toward the hand's over this, so a hand's shake at an edge doesn't flip it
         bool        pickHandSwaps = true, pipboyHandSwaps = true, laserHandSwaps = true, reloadEjectSwaps = true, reloadLearnGunSwaps = true, handHudSwaps = true;
         // Worked out from those as the settings are read: where each thing is now, 0 left and 1 right.

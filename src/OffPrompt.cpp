@@ -40,6 +40,7 @@ namespace ngvr::offprompt
             std::uint64_t     serial = 0;
             std::atomic<bool> asked{ false };
             std::atomic<bool> up{ false };
+            bool              same = false;   // [Activate] bBothPromptsSameCard: the other hand's card is the game's
             const char*       key;    // its setting, for the logs
             const char*       what;   // whose, for the logs
         };
@@ -77,6 +78,7 @@ namespace ngvr::offprompt
             if (!a_card.has) return;
             a_card.has = false;
             a_card.handle = 0;
+            a_card.same = false;
             ++a_card.serial;
             a_card.up = false;
             if (GetSettings().logActivate) REX::INFO("offprompt: {} prompt gone: {} ({})", a_card.what, a_why, a_card.key);
@@ -174,10 +176,41 @@ namespace ngvr::offprompt
                     a_card.line = std::move(line);
                     a_card.handle = a_handle;
                     a_card.has = true;
+                    a_card.same = false;
                 }
                 a_card.up = a_card.has;
             }
             if (!ok) Clear(a_card, "nothing to read");
+        }
+
+        // [Activate] bBothPromptsSameCard: the other hand's line on what the game's card is up for, with its second line by X (a workbench's
+        // Transfer, a holotape's Play): the other hand's card is the game's, and not up as its own, so its lower button goes to the game,
+        // whose X that is wherever it's pressed. True while it is.
+        bool SameCard(const Settings& a_s, std::uint32_t a_handle)
+        {
+            if (!a_s.pickBothSameCard) return false;
+            Line game;
+            {
+                std::scoped_lock l(g_game.mutex);
+                if (!g_game.has || g_game.handle != a_handle || g_game.line.verb2.empty() || !g_game.up) return false;
+                game = g_game.line;
+            }
+            std::scoped_lock l(g_other.mutex);
+            const bool changed = !g_other.has || !g_other.same || g_other.handle != a_handle || g_other.line.name != game.name || g_other.line.verb != game.verb ||
+                                 g_other.line.verb2 != game.verb2 || g_other.line.glyph != game.glyph || g_other.line.glyph2 != game.glyph2;
+            if (changed) {
+                if (a_s.logActivate)
+                    REX::INFO("offprompt: {} line meets {:08X} as the game's does, '{}' with '{}' by {}: the game's card on it too, its lower button the game's ({})",
+                        g_other.what, a_handle, game.name, game.verb2, glyphs::Name(game.glyph2), "[Activate] bBothPromptsSameCard");
+                game.serial = ++g_other.serial;
+                g_other.line = std::move(game);
+                g_other.handle = a_handle;
+                g_other.has = true;
+                g_other.same = true;
+                g_other.readAt = Clock::now();
+            }
+            g_other.up = false;
+            return true;
         }
 
         // Read again as it changes, and twice a second while it stays (a container emptied, a door opened, changes the verb).
@@ -185,7 +218,7 @@ namespace ngvr::offprompt
         {
             {
                 std::scoped_lock l(a_card.mutex);
-                if (a_card.has && a_card.handle == a_handle && a_card.line.glyph == a_glyph && Clock::now() - a_card.readAt < std::chrono::milliseconds(500)) {
+                if (a_card.has && !a_card.same && a_card.handle == a_handle && a_card.line.glyph == a_glyph && Clock::now() - a_card.readAt < std::chrono::milliseconds(500)) {
                     if (PlayWord(a_shown ? &*a_shown : nullptr) == a_card.line.verb2) return;
                 }
             }
@@ -246,6 +279,7 @@ namespace ngvr::offprompt
         UpdateGame(s);
         std::uint32_t handle = 0;
         if (!s.pickEitherHand || !s.pickBothPrompts || !hands::OtherHandsRef(handle)) { Clear(g_other, "the other hand's line meets nothing of its own"); return; }
+        if (SameCard(s, handle)) return;
         Ask(g_other, handle, OtherGlyph(s), std::nullopt);
     }
 
