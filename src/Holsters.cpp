@@ -158,8 +158,20 @@ namespace ngvr::holsters
             walk(walk, copy);
             copy->SetAppCulled(false);
             a_scale = source->world.scale > 0 ? source->world.scale : 1.0f;
-            REX::INFO("holsters: for the {}, the weapon's model copied from {} Weapon node's{} ({} under it): {} shapes, {} skinned and hidden, size {:.2f}",
-                SlotName(a_slot), from, names, count, shapes, skinned, a_scale);
+            // Each shape's place from the copy's root as the copy's transforms put it, what's shown in the slot: the user's F10 of
+            // 2026-11-22c, 20:56:39, had the side's 10mm in pieces (its magazine upright beside the receiver), which no run has made.
+            std::string parts;
+            const auto place = [&](auto&& a_self, RE::NiAVObject* a_object, const hands::Xform& a_parent) -> void {
+                if (!a_object) return;
+                const hands::Xform here = hands::Compose(a_parent, hands::ToXform(a_object->local));
+                if (a_object->IsGeometry()) parts += std::format(" '{}' ({:.1f} {:.1f} {:.1f})", a_object->name.c_str(), here.t.x, here.t.y, here.t.z);
+                if (auto* const n = a_object->IsNode())
+                    for (auto& child : n->children) a_self(a_self, child.get(), here);
+            };
+            if (auto* const n = copy->IsNode())
+                for (auto& child : n->children) place(place, child.get(), hands::Xform{});
+            REX::INFO("holsters: for the {}, the weapon's model copied from {} Weapon node's{} ({} under it): {} shapes, {} skinned and hidden, size {:.2f}; "
+                      "the shapes from its root:{}", SlotName(a_slot), from, names, count, shapes, skinned, a_scale, parts);
             return held;
         }
 
@@ -169,6 +181,7 @@ namespace ngvr::holsters
         {
             std::uint64_t                              serial = 0;
             std::vector<RE::NiPointer<RE::NiAVObject>> copies;
+            int                                        checkIn = 0;   // frames till the shown copy's shapes are checked, 0 = done
         };
         std::array<OnBody, kSlots>& g_onBody = Forever<std::array<OnBody, kSlots>>();
         struct Retired
@@ -729,6 +742,7 @@ namespace ngvr::holsters
                 root->AttachChild(copy, true);
                 shown = copy;
                 if (s.holstersLog) REX::INFO("holsters: the {}'s weapon shown on the body ({} copies)", SlotName(i), on.copies.size());
+                on.checkIn = 90;
             }
             hands::Xform place;
             if (slot.fromEyes) {
@@ -743,6 +757,31 @@ namespace ngvr::holsters
             shown->SetAppCulled(false);
             RE::NiUpdateData data;
             shown->UpdateDownwardPass(data, 0);
+            // 90 frames on (0.29 s in hpd5), each shape's place in the world against where the copy's transforms put it: a shape the update
+            // passed over stays where the gun was as it was copied (the user's 2056 F10 had the side's 10mm in pieces).
+            if (on.checkIn > 0 && --on.checkIn == 0) {
+                const hands::Xform toCopy = hands::Inverse(hands::ToXform(shown->world));
+                std::string off;
+                int shapes = 0;
+                float worst = 0;
+                const auto check = [&](auto&& a_self, RE::NiAVObject* a_object, const hands::Xform& a_parent) -> void {
+                    if (!a_object) return;
+                    const hands::Xform here = hands::Compose(a_parent, hands::ToXform(a_object->local));
+                    if (a_object->IsGeometry()) {
+                        ++shapes;
+                        const hands::Xform world = hands::Compose(toCopy, hands::ToXform(a_object->world));
+                        const float d = m::Length(m::Sub(world.t, here.t));
+                        worst = std::max(worst, d);
+                        if (d > 1.0f) off += std::format(" '{}' {:.1f} off", a_object->name.c_str(), d);
+                    }
+                    if (auto* const n = a_object->IsNode())
+                        for (auto& child : n->children) a_self(a_self, child.get(), here);
+                };
+                if (auto* const n = shown->IsNode())
+                    for (auto& child : n->children) check(check, child.get(), hands::Xform{});
+                REX::INFO("holsters: the {}'s copy on the body, its {} shapes in the world as its transforms put them: {} (the worst {:.1f} units)",
+                    SlotName(i), shapes, off.empty() ? "all" : "not" + off, worst);
+            }
         }
     }
 
