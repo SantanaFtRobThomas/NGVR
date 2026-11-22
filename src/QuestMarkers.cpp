@@ -159,34 +159,42 @@ namespace ngvr::questmarkers
     // resolves. Kept as the HUD's own type 3 would be, keyed by its handle, while its cell's worldspace is the player's; from an interior
     // the way out to it (the TeleportPath at +0xBC8) isn't followed yet. Its height is the map's, 0 (mkr2: 7784 under the player in
     // Sanctuary, so it floated 18 degrees down), so it's drawn level at the camera's height, a bearing as the compass has it.
-    // [QuestMarkers] bPlayerMarkerPlace: the place a marker at a_at in a_world is at, as the map names places: the named location whose
-    // own world marker (a town's, such as Sanctuary Hills) is nearest, on the ground (the marker's height is the map's 0), within
-    // fPlayerMarkerPlaceMetres. Empty for none. Not the marker's cell: the game keeps the one marker it moves about in the
-    // worldspace's persistent cell, whose location is none. a_nearest says the nearest named one at any distance, for the log. FO4VR
-    // names it no better: its exe only registers sPlayerSetMarkerName ("Custom Destination", 0x1437573e8 in 1.2.72) and never reads it
-    // by its address.
-    std::string PlaceName(const RE::TESWorldSpace* a_world, const RE::NiPoint3& a_at, float a_metres, std::string& a_nearest)
+    // [QuestMarkers] bPlayerMarkerPlace: the place a marker at a_at in a_world is at, as the map names places: the nearest map marker the
+    // map shows (visible, not hidden), on the ground (the marker's height is the map's 0), within fPlayerMarkerPlaceMetres; its name
+    // the map's. Map markers are persistent, in the worldspace's persistent cell, so every one is there wherever the player is. Not
+    // the locations' own world markers: most aren't persistent, and only those near the player were loaded (mkp6: 2 of 238 in the
+    // Commonwealth). Not a_skip, the player's own marker. Empty for none. a_nearest says the nearest at any distance, for the log.
+    // FO4VR names it no better: its exe only registers sPlayerSetMarkerName ("Custom Destination", 0x1437573e8 in 1.2.72) and never
+    // reads it by its address.
+    std::string PlaceName(const RE::TESWorldSpace* a_world, const RE::NiPoint3& a_at, float a_metres, const RE::TESObjectREFR* a_skip, std::string& a_nearest)
     {
         a_nearest.clear();
-        auto* const data = RE::TESDataHandler::GetSingleton();
-        if (!data || !a_world) return {};
-        float best = std::numeric_limits<float>::max();
-        std::string name;
-        for (auto* const location : data->GetFormArray<RE::BGSLocation>()) {
-            if (!location) continue;
-            const auto marker = location->worldLocMarker.get();
-            const auto* const cell = marker ? marker->GetParentCell() : nullptr;
-            if (!cell || cell->worldSpace != a_world) continue;
-            const float d = FlatMetres(a_at.x, a_at.y, marker->data.location.x, marker->data.location.y, math::kUnitsPerMetre);
-            if (d >= best) continue;
-            const auto full = RE::TESFullName::GetFullName(*location, false);
-            if (full.empty()) continue;
-            best = d;
-            name = std::string(full);
-        }
-        if (name.empty()) return {};
-        a_nearest = std::format("{} {:.0f} m off", name, best);
-        return best <= a_metres ? name : std::string();
+        auto* const cell = a_world ? a_world->persistentCell : nullptr;
+        if (!cell) return {};
+        // How many get past each test, and the three nearest, for the log.
+        int refs = 0, markers = 0, shown = 0;
+        std::vector<std::pair<float, std::string>> found;
+        cell->ForEachReference([&](RE::TESObjectREFR* a_ref) {
+            ++refs;
+            if (!a_ref || a_ref == a_skip || !a_ref->extraList) return RE::BSContainer::ForEachResult::kContinue;
+            const auto* const extra = a_ref->extraList->GetByType<RE::ExtraMapMarker>();
+            const auto* const data = extra ? extra->mapMarkerData : nullptr;
+            if (!data) return RE::BSContainer::ForEachResult::kContinue;
+            ++markers;
+            const char* const name = data->fullName.c_str();
+            if (!data->IsVisible() || data->IsHidden() || !name || !*name) return RE::BSContainer::ForEachResult::kContinue;
+            ++shown;
+            found.emplace_back(FlatMetres(a_at.x, a_at.y, a_ref->data.location.x, a_ref->data.location.y, math::kUnitsPerMetre), std::string(name));
+            return RE::BSContainer::ForEachResult::kContinue;
+        });
+        std::ranges::sort(found, {}, &std::pair<float, std::string>::first);
+        std::string three;
+        for (std::size_t i = 0; i < found.size() && i < 3; ++i) three += std::format("{}{} {:.0f} m", i ? ", " : "", found[i].second, found[i].first);
+        REX::INFO("quest markers: places for ({:.0f} {:.0f}): {} persistent references, {} map markers, {} on the map with a name; nearest {} ([QuestMarkers] bPlayerMarkerPlace)",
+            a_at.x, a_at.y, refs, markers, shown, three.empty() ? "none" : three);
+        if (found.empty()) return {};
+        a_nearest = std::format("{} {:.0f} m off", found.front().second, found.front().first);
+        return found.front().first <= a_metres ? found.front().second : std::string();
     }
 
     void Update()
@@ -227,7 +235,7 @@ namespace ngvr::questmarkers
             s_placeAt = p;
             std::string nearest;
             const auto* const world = faked ? (here ? here->worldSpace : nullptr) : (at ? at->worldSpace : nullptr);
-            s_place = s.questMarkerPlayerPlace ? PlaceName(world, p, s.questMarkerPlayerPlaceMetres, nearest) : std::string();
+            s_place = s.questMarkerPlayerPlace ? PlaceName(world, p, s.questMarkerPlayerPlaceMetres, ref.get(), nearest) : std::string();
             if (s.questMarkerPlayerPlace && s_said++ < 40)
                 REX::INFO("quest markers: your map marker at ({:.0f} {:.0f}){}: place '{}'{}, the nearest named place {} ([QuestMarkers] bPlayerMarkerPlace)", p.x, p.y,
                     changed ? "" : ", moved", s_place, s_place.empty() ? ": none near, so sPlayerMarkerName" : "", nearest.empty() ? "none" : nearest);
