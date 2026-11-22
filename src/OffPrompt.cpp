@@ -54,6 +54,7 @@ namespace ngvr::offprompt
             bool              read = false;
             handhud::Rollover rollover;
             glyphs::Glyph     activate = glyphs::Glyph::None, play = glyphs::Glyph::None;
+            bool              bench = false;   // [Activate] bCardBenches: the pick's on a workbench, its loot list's buttons the card's
         };
         std::mutex        g_shownMutex;
         Shown             g_shown;
@@ -81,17 +82,52 @@ namespace ngvr::offprompt
             if (GetSettings().logActivate) REX::INFO("offprompt: {} prompt gone: {} ({})", a_card.what, a_why, a_card.key);
         }
 
-        // The game's card's second button: the HUD's Play while it shows it and a control presses X, else empty. Its ButtonText is the
-        // translation key ("$PLAY"), drawn as the word.
+        // A button's ButtonText, the translation key ("$PLAY", "$QuickContainerTransfer"), as the word: "Play", "Transfer".
+        std::string Word(std::string a_key)
+        {
+            if (a_key.empty() || a_key[0] != '$') return a_key;
+            a_key.erase(0, 1);
+            if (a_key.starts_with("QuickContainer") && a_key.size() > 14) a_key.erase(0, 14);
+            for (std::size_t i = 1; i < a_key.size(); ++i) a_key[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(a_key[i])));
+            return a_key;
+        }
+
+        // The game's card's second button, while a control presses X: the HUD's Play while it shows it, or a workbench's Transfer
+        // ([Activate] bCardBenches, the loot list's X); else empty.
         std::string PlayWord(const Shown* a_shown)
         {
-            if (!a_shown || !a_shown->rollover.play || a_shown->play == glyphs::Glyph::None) return {};
-            std::string word = a_shown->rollover.playText;
-            if (!word.empty() && word[0] == '$') {
-                word.erase(0, 1);
-                for (std::size_t i = 1; i < word.size(); ++i) word[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(word[i])));
-            }
-            return word;
+            if (!a_shown || a_shown->play == glyphs::Glyph::None) return {};
+            if (a_shown->rollover.play) return Word(a_shown->rollover.playText);
+            if (a_shown->bench && a_shown->rollover.lootX) return Word(a_shown->rollover.lootXText);
+            return {};
+        }
+
+        // [Activate] bCardBenches: whether a reference is a workbench (furniture with workbench data: weapons, armor, chemistry, power
+        // armor, cooking, robot), asked on the game's thread and kept for the last one asked as handle << 1 | bench. False till known.
+        std::atomic<std::uint64_t> g_bench{ 0 };
+        std::atomic<bool>          g_benchAsked{ false };
+        bool Bench(std::uint32_t a_handle)
+        {
+            const auto known = g_bench.load();
+            if (known >> 1 == a_handle) return known & 1;
+            if (g_benchAsked.exchange(true)) return false;
+            auto* task = F4SE::GetTaskInterface();
+            if (!task) { g_benchAsked = false; return false; }
+            task->AddTask([a_handle] {
+                bool bench = false;
+                int type = 0;
+                auto ref = Resolve(a_handle);
+                if (auto* base = ref ? ref->GetObjectReference() : nullptr; base && base->GetFormType() == RE::ENUM_FORM_ID::kFURN) {
+                    type = static_cast<int>(static_cast<RE::TESFurniture*>(base)->wbData.type.get());
+                    bench = type != 0;
+                }
+                g_bench = static_cast<std::uint64_t>(a_handle) << 1 | (bench ? 1u : 0u);
+                g_benchAsked = false;
+                if (GetSettings().logActivate)
+                    REX::INFO("offprompt: the game's pick meets {:08X}: {} ([Activate] bCardBenches)", ref ? ref->GetFormID() : 0u,
+                        bench ? std::format("a workbench, type {}", type) : std::string("not a workbench"));
+            });
+            return false;
         }
 
         // On the game's thread: the reference's name and the game's activate text for it ("Search\nDesk" or "Search"). a_shown: the
@@ -120,6 +156,7 @@ namespace ngvr::offprompt
                     std::replace(line.verb.begin(), line.verb.end(), '\n', ' ');
                 }
                 if (a_shown && line.verb.empty() && !a_shown->rollover.activateText.empty()) line.verb = a_shown->rollover.activateText;
+                if (a_shown && line.verb.empty() && a_shown->bench && a_shown->rollover.lootA) line.verb = Word(a_shown->rollover.lootAText);
                 line.verb2 = PlayWord(a_shown);
                 if (!line.verb2.empty()) line.glyph2 = a_shown->play;
                 line.glyph = a_glyph;
@@ -166,7 +203,7 @@ namespace ngvr::offprompt
         {
             std::uint32_t handle = 0;
             int side = -1;
-            if (!a_s.pickCardPrompt) { Clear(g_game, "off"); return; }
+            if (!a_s.pickCardPrompt && !a_s.pickCardBenches) { Clear(g_game, "off"); return; }
             if (!g_shownAsked.exchange(true)) {
                 auto* task = F4SE::GetTaskInterface();
                 if (!task) g_shownAsked = false;
@@ -190,7 +227,12 @@ namespace ngvr::offprompt
             Shown shown;
             { std::scoped_lock l(g_shownMutex); shown = g_shown; }
             const auto& r = shown.rollover;
-            if (!shown.read || !r.shows || !r.activate || r.loot) {
+            // [Activate] bCardBenches: at a workbench the game shows the loot list, its own buttons Craft and Transfer, which the HUD's
+            // target piece hung at the pick's point, in the bench (the user's F10 of 2026-11-22 12:29); the card takes it, as FO4VR puts
+            // its prompt on the controller. Without bCardPrompt, only there.
+            shown.bench = shown.read && r.loot && a_s.pickCardBenches && Bench(handle);
+            if (!a_s.pickCardPrompt && !shown.bench) { Clear(g_game, "not a workbench ([Activate] bCardBenches without bCardPrompt)"); return; }
+            if (!shown.read || (!shown.bench && (!r.shows || !r.activate || r.loot))) {
                 Clear(g_game, !shown.read ? "the HUD's rollover can't be read" : r.loot ? "the loot list shows instead" : "the HUD shows no rollover");
                 return;
             }

@@ -25,6 +25,8 @@ namespace ngvr::handhud
         bool        activate = false;   // its Activate button's ButtonVisible
         bool        play = false;       // its Play button's (a holotape's)
         std::string name, activateText, playText;   // RolloverName_tf's text, the buttons' ButtonText
+        bool        lootA = false, lootX = false;   // with loot: the loot list's own buttons (QuickContainerWidget_mc's AButton, XButton):
+        std::string lootAText, lootXText;           // Take, or a workbench's Craft; Transfer
     };
     // On the UI thread: false when the HUD or the widget isn't there.
     bool ReadRollover(Rollover& a_out);

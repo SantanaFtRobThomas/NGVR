@@ -1153,16 +1153,21 @@ namespace ngvr::handhud
             GV v;
             if (a_obj.GetMember(a_member, &v) && v.IsString() && v.GetString()) a_to = v.GetString();
         };
-        const auto button = [&](const char* a_name, bool& a_visible, std::string& a_text) {
+        const auto button = [&](GV& a_widget, const char* a_name, bool& a_visible, std::string& a_text) {
             GV b, v;
-            if (!w.GetMember(a_name, &b) || !b.IsObject()) return;
+            if (!a_widget.GetMember(a_name, &b) || !b.IsObject()) return;
             a_visible = b.GetMember("ButtonVisible", &v) && v.IsBoolean() && v.GetBoolean();
             text(b, "ButtonText", a_text);
         };
         GV name;
         if (w.GetMember("RolloverName_tf", &name) && name.IsDisplayObject()) text(name, "text", a_out.name);
-        button("ActivateButton", a_out.activate, a_out.activateText);
-        button("PlayHolotapeButton", a_out.play, a_out.playText);
+        button(w, "ActivateButton", a_out.activate, a_out.activateText);
+        button(w, "PlayHolotapeButton", a_out.play, a_out.playText);
+        // [Activate] bCardBenches: the loot list's buttons, a workbench's Craft and Transfer.
+        if (GV q; a_out.loot && Find(movie, "CenterGroup_mc.QuickContainerWidget_mc", q)) {
+            button(q, "AButton", a_out.lootA, a_out.lootAText);
+            button(q, "XButton", a_out.lootX, a_out.lootXText);
+        }
         return true;
     }
 

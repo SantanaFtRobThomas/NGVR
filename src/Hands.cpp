@@ -1112,7 +1112,7 @@ namespace ngvr::hands
                 if (!PickAlong(a_caster, a_what, a_origin, a_direction, a_layer, frame, configured)) (*g_pickHook)(a_caster, a_what, a_origin, a_direction, a_layer);
                 const bool met = PickMetRef(a_caster);
                 if (s.handHudTargetOnlyWhilePicked) g_pickMetRef = met;
-                if (s.pickCardPrompt) GameMet(met ? PickHandle(a_caster) : 0u, configured);
+                if (s.pickCardPrompt || s.pickCardBenches) GameMet(met ? PickHandle(a_caster) : 0u, configured);
                 return;
             }
             // [Activate] bEitherHand: sHand's line first, then the other's; the first to meet something to activate has the pick, its
@@ -1140,7 +1140,7 @@ namespace ngvr::hands
                 cast = true;
                 if (!PickMetRef(a_caster)) continue;
                 if (s.pickBothPrompts) g_ownRef = side == first ? PickHandle(a_caster) : 0u;
-                if (s.pickCardPrompt) GameMet(PickHandle(a_caster), side);
+                if (s.pickCardPrompt || s.pickCardBenches) GameMet(PickHandle(a_caster), side);
                 g_pickFound = true;
                 g_pickMetRef = true;
                 if (g_pickSide.exchange(side) != side && s.logActivate)
@@ -1148,7 +1148,7 @@ namespace ngvr::hands
                 return;
             }
             if (!cast) (*g_pickHook)(a_caster, a_what, a_origin, a_direction, a_layer);
-            if (s.pickCardPrompt) GameMet(!cast && PickMetRef(a_caster) ? PickHandle(a_caster) : 0u, -1);
+            if (s.pickCardPrompt || s.pickCardBenches) GameMet(!cast && PickMetRef(a_caster) ? PickHandle(a_caster) : 0u, -1);
             g_pickFound = false;
             g_pickMetRef = !cast && s.handHudTargetOnlyWhilePicked && PickMetRef(a_caster);
             if (g_pickSide.exchange(-1) != -1 && s.logActivate) REX::INFO("hands: neither hand's line meets anything to activate ([Activate] bEitherHand)");
@@ -2964,7 +2964,7 @@ namespace ngvr::hands
     }
     bool GameHandsRef(std::uint32_t& a_handle, int& a_side)
     {
-        if (!GetSettings().pickCardPrompt || !g_active || NowMs() - g_gameRefAt.load() > 250) return false;
+        if (!(GetSettings().pickCardPrompt || GetSettings().pickCardBenches) || !g_active || NowMs() - g_gameRefAt.load() > 250) return false;
         a_handle = g_gameRef.load();
         a_side = g_gameRefSide.load();
         return a_handle != 0;
