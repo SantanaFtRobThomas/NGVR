@@ -29,6 +29,9 @@ namespace ngvr::panel
     bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_flat, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame, bool a_clear, bool a_blend);
     // The hand whose trigger is a click right now, or -1: that trigger shouldn't also reach the game as the pad's.
     int ClickHand();
+    // [Laser] sHintClickMenus: the pad's button a hint the laser clicked names, while it's held (0.12 s), as Headset.h's bits with the
+    // triggers 0x10000 (LT) and 0x20000 (RT); 0 otherwise. Any thread.
+    std::uint32_t HintTap();
     // [Laser] bHandStickSteps: the laser's hand while it works a menu that takes input, whose stick then steps that menu; -1 otherwise.
     int StickHand();
     // The panel is up and the laser is working it: the game should be in its mouse mode, with no gamepad connected.

@@ -741,6 +741,9 @@ namespace ngvr
                 pad.bLeftTrigger = gripLT ? 255 : 0;
                 pad.bRightTrigger = gripRT ? 255 : 0;
             }
+            // [Laser] sHintClickMenus: a hint the laser clicked holds its own button a moment (panel::HintTap): the book menu's TAKE is the
+            // pad's A, which its click alone never pressed (the user's play test of 2026-11-22c, 2101).
+            if (const std::uint32_t hint = panel::HintTap(); hint && !blocked) press(hint, true);
             // [Workshop] bNudgeWheel's Place: A for 0.12 s once the pad's free after the wheel (all buttons let go), so the game puts what's
             // held down on its own Accept. Shorter than the 0.25 s that would start its move mode.
             {

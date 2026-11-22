@@ -570,6 +570,97 @@ namespace ngvr::panel
             return true;
         }
 
+        // [Laser] sHintClickMenus: the pad's button a clicked hint names, held for 0.12 s from when the UI thread found it (HintTap). The
+        // game's own code for those hints does nothing on a click: Book.swf's BookMenu.onTakeButton and onBackButton are empty, and the
+        // game takes the book on the pad's A (the user's play test of 2026-11-22c, 2101: "Pressing RT on the (A) TAKE option does nothing,
+        // but pressing A does take it").
+        std::atomic<std::uint32_t> g_hintBit{ 0 };
+        std::atomic<std::int64_t>  g_hintUntil{ 0 };   // steady_clock ticks
+
+        // A hint's button as its BSButtonHint.ControllerButton names it (Book.swf's NameToTextMap), as Headset.h's pad bits with the
+        // triggers as 0x10000 (LT) and 0x20000 (RT); 0 for one the pad has no single button for (a d-pad pair, the sticks).
+        std::uint32_t HintPadBit(std::string_view a_name)
+        {
+            static constexpr std::pair<std::string_view, std::uint32_t> kNames[] = {
+                { "A", 0x1000 }, { "B", 0x2000 }, { "X", 0x4000 }, { "Y", 0x8000 }, { "L1", 0x0100 }, { "R1", 0x0200 }, { "L2", 0x10000 },
+                { "R2", 0x20000 }, { "L2_Alt", 0x10000 }, { "R2_Alt", 0x20000 }, { "L3", 0x0040 }, { "R3", 0x0080 }, { "Start", 0x0010 },
+                { "Select", 0x0020 },
+            };
+            // The button bar's hints have the bare name: its TAKE was "A" (bkt1).
+            for (const std::string_view pre : { "Xenon_", "PSN_", "" }) {
+                if (!a_name.starts_with(pre)) continue;
+                const auto rest = a_name.substr(pre.size());
+                for (const auto& [name, bit] : kNames) if (rest == name) return bit;
+            }
+            return 0;
+        }
+
+        // On the UI thread after a click let go: the hint the mouse is over in a_menus' movies (BSButtonHint.bMouseOver, which its own
+        // rollover sets from the laser's point, TellMovie) holds its button (g_hintBit). A hint hidden or greyed out presses nothing.
+        void PressHintUnderLaser(const std::vector<std::string>& a_menus, bool a_log)
+        {
+            auto* task = F4SE::GetTaskInterface();
+            if (!task) return;
+            task->AddUITask([a_menus, a_log] {
+                using GV = Scaleform::GFx::Value;
+                const auto num = [](const GV& a_v) { return gfx::Num(a_v); };
+                const auto shows = [&](GV a_at) {
+                    for (int i = 0; i < 32 && a_at.IsObject(); ++i) {
+                        GV visible, alpha, parent;
+                        a_at.GetMember("visible", &visible);
+                        a_at.GetMember("alpha", &alpha);
+                        if ((visible.IsBoolean() && !visible.GetBoolean()) || (!alpha.IsUndefined() && num(alpha) <= 0.01)) return false;
+                        if (!a_at.GetMember("parent", &parent)) break;
+                        a_at = parent;
+                    }
+                    return true;
+                };
+                std::string seen;
+                for (const auto& m : a_menus) {
+                    auto menu = menus::Get(RE::UI::GetSingleton(), RE::BSFixedString(m));
+                    auto* movie = menu ? menu->uiMovie.get() : nullptr;
+                    GV root;
+                    if (!movie || !movie->GetVariable(&root, "root") || !root.IsObject()) continue;
+                    // The hints: whatever has a ControllerButton and a bMouseOver, under the root, depth-first.
+                    std::vector<GV> hints;
+                    int looked = 0;
+                    std::function<void(GV&, int)> look = [&](GV& a_obj, int a_depth) {
+                        GV count;
+                        const int n = a_obj.GetMember("numChildren", &count) ? static_cast<int>(num(count)) : 0;
+                        for (int i = 0; i < n && looked < 4000; ++i) {
+                            GV index(i), child, over;
+                            if (!a_obj.Invoke("getChildAt", &child, &index, 1) || !child.IsObject()) continue;
+                            ++looked;
+                            if (child.GetMember("bMouseOver", &over) && over.IsBoolean()) { hints.push_back(child); continue; }
+                            if (a_depth < 12) look(child, a_depth + 1);
+                        }
+                    };
+                    look(root, 0);
+                    for (auto& h : hints) {
+                        GV over, button, text, disabled;
+                        h.GetMember("bMouseOver", &over);
+                        h.GetMember("ControllerButton", &button);
+                        h.GetMember("ButtonText", &text);
+                        h.GetMember("ButtonDisabled", &disabled);
+                        const std::string name = button.IsString() ? button.GetString() : "";
+                        const std::string label = text.IsString() ? text.GetString() : "";
+                        if (a_log) seen += std::format("{}{} '{}' {}{}", seen.empty() ? "" : ", ", m, label, name, over.IsBoolean() && over.GetBoolean() ? " (under)" : "");
+                        if (!over.IsBoolean() || !over.GetBoolean()) continue;
+                        const bool off = (disabled.IsBoolean() && disabled.GetBoolean()) || !shows(h);
+                        const std::uint32_t bit = off ? 0u : HintPadBit(name);
+                        REX::INFO("panel: the click let go on {}'s hint '{}' ({}): {} ([Laser] sHintClickMenus)", m, label, name,
+                            bit ? std::format("its button {:#x} pressed", bit) : off ? std::string("off, nothing pressed") : std::string("no pad button for it"));
+                        if (bit) {
+                            g_hintBit = bit;
+                            g_hintUntil = (std::chrono::steady_clock::now() + std::chrono::milliseconds(120)).time_since_epoch().count();
+                        }
+                        return;
+                    }
+                }
+                if (a_log) REX::INFO("panel: the click let go on no hint ([Laser] sHintClickMenus); the hints: {}", seen.empty() ? "none" : seen);
+            });
+        }
+
         // [Laser] bPipboyHideCursor: the game's cursor, CursorMenu, is drawn into the Pip-Boy's screen (its renderer is PipboyMenu's)
         // at the window's cursor taken as the screen's pixels, and that cursor is kept to the flat game's screen rect, so the arrow
         // sits in the screen's top left whatever the laser does: (451 445) put it at (453 446) of 1752x1400 (pmk0). Telling its movie
@@ -1158,6 +1249,7 @@ namespace ngvr::panel
             // [Laser] bFocusToList: the menu the press went into, looked at twice after the release, once it has had time to act on
             // the click (a page it brings up, say) and again in case that took a little longer.
             if (down) g_focusMenu = onScreen ? std::string(g_screen.menu) : top;
+            if (!down && padMenus && !onScreen && !top.empty() && ui::NameInList(s.laserHintClickMenus, top)) PressHintUnderLaser(pointed, s.laserLog);
             else if (s.laserFocusToList && !g_focusMenu.empty()) { g_focusLooks = 2; g_focusAt = std::chrono::steady_clock::now() + std::chrono::milliseconds(250); }
         }
         if (g_focusLooks > 0 && std::chrono::steady_clock::now() >= g_focusAt) {
@@ -1301,6 +1393,10 @@ namespace ngvr::panel
     }
 
     int ClickHand() { return g_clickHand; }
+    std::uint32_t HintTap()
+    {
+        return std::chrono::steady_clock::now().time_since_epoch().count() < g_hintUntil.load() ? g_hintBit.load() : 0u;
+    }
     int StickHand() { return g_stickHand; }
     bool MouseMode() { return g_mouseMode; }
     bool Up() { return g_up; }
