@@ -932,6 +932,10 @@ namespace ngvr
                 { "VatsChance", "MenuInstance.PartInfos[GraphicInstance.TintedContainer.AnimationInstance.Name]", "vats", "0,0,0,0,0,0", 0.004f, "", 0, "VATSMenu" },
                 // The enemy's name and health bar, hung above that enemy (sOn=enemy), as FO4VR's world_enemyBar. Not in sPieces by default.
                 { "EnemyBar", "TopCenterGroup_mc.EnemyHealthMeter_mc", "enemy", "0,0,0,0,0,0", 0.004f, "TopCenterGroup_mc.EnemyHealthMeter_mc", 0 },
+                // The level-up notice ("You've reached level 2. Hold (B) to open Perk chart"), PromptMenu's panel, whole ahead of the body. Left
+                // on the overlay, the HUD's pieces whose boxes it crossed took parts of it away: it showed in three bits (the user's F10 of
+                // 2026-11-22 23:30:01, lvx1). Not in sPieces by default.
+                { "Prompt", "PromptMenuPanel_mc", "body", "0,0.2,-2,0,0,0", 0.002f, "", 0, "PromptMenu" },
                 // Everything else of the HUD (sElements=*), ahead of the body: each element that shows where the overlay had it, 2 m ahead
                 // at the overlay's size (fHudScale 0.6 on a Quest 2, 0.002 m a unit), turning with the body. Not in sPieces by default.
                 { "Rest", "*", "body", "0,0,-2,0,0,0", 0.002f, "", 0 },
