@@ -69,6 +69,7 @@ namespace ngvr::lockpick
         std::int64_t g_wristAt = 0;
         std::uint32_t g_lastPins = 0;   // the bobby pins carried, last seen: they fall by one as a pin breaks
         bool  g_wristWait = false; // [Lockpick] bWristsWaitAfterBreak: a pin broke and the lock hand hasn't rolled back since
+        bool  g_pressWait = false; // the same for the trigger or stick: a pin broke while it turned the lock, and it hasn't been let go since
         int   g_pinsBroken = 0;
         std::atomic<bool> g_boxUp{ false };   // a message box over the lock, as its last frame saw
 
@@ -388,9 +389,11 @@ namespace ngvr::lockpick
         const char* const lock = lh == 0 ? "left" : "right";
         // As long as the game's own (DLSTRINGS 0x33ac8): the box is sized for it, and a longer text ran under its OK (lkb1).
         std::string t = "LOCKPICKING\n";
-        if (s.lockpickWrists)
+        if (s.lockpickWrists && s.lockpickWristTurnsLock)
             t += std::format("Roll your {} wrist to turn the bobby pin.\n\nRoll your {} wrist {}, or press its trigger, to turn the screwdriver.\n\n", pick, lock,
                 s.lockpickLockFullDegrees < 0 ? "anticlockwise" : "clockwise");
+        else if (s.lockpickWrists)
+            t += std::format("Roll your {} wrist to turn the bobby pin.\n\nPress your {} trigger to turn the screwdriver.\n\n", pick, lock);
         else
             t += std::format("Point the bobby pin with your {} stick.\n\nTurn the screwdriver with your {} trigger.\n\n", pick, lock);
         t += "Where the pin's right, the lock turns all the way and opens.\n\nIf it sticks, let go and try the pin somewhere else.";
@@ -417,6 +420,7 @@ namespace ngvr::lockpick
             g_wristAt = 0;
             g_lastPins = PinsCarried();
             g_wristWait = false;
+            g_pressWait = false;
             g_pinsBroken = 0;
         }
         float& pick = Field(a_menu, kPick);
@@ -436,11 +440,17 @@ namespace ngvr::lockpick
             // A pin broke: the bobby pins carried fall by one. (The strain the game rumbles falls at a new turn too, lws0: not a break.)
             if (const auto pins = PinsCarried(); pins < g_lastPins) {
                 ++g_pinsBroken;
-                const bool wait = s.lockpickWrists && s.lockpickWristsWaitAfterBreak && g_wristTurn >= s.lockpickTurnDeadzone;
-                if (wait) { g_wristWait = true; g_wristTurn = 0; }   // at once, not eased: the new pin isn't turned meanwhile (lws2: to 0.22 eased)
+                // bWristsWaitAfterBreak: whichever was turning the lock waits to be let go. The trigger or stick only with bWrists, the
+                // roll only with bWristTurnsLock.
+                const bool waits = s.lockpickWrists && s.lockpickWristsWaitAfterBreak;
+                const bool rollWait = waits && s.lockpickWristTurnsLock && g_wristTurn >= s.lockpickTurnDeadzone;
+                const bool pressWait = waits && turn > 0;
+                if (rollWait) { g_wristWait = true; g_wristTurn = 0; }   // at once, not eased: the new pin isn't turned meanwhile (lws2: to 0.22 eased)
+                if (pressWait) g_pressWait = true;
                 if (s.lockpickLog)
-                    REX::INFO("lockpick: a pin broke ({} this lock, {} left){}", g_pinsBroken, pins,
-                        wait ? ": the lock hand's roll won't turn the lock till it's rolled back ([Lockpick] bWristsWaitAfterBreak)" : "");
+                    REX::INFO("lockpick: a pin broke ({} this lock, {} left){}{}", g_pinsBroken, pins,
+                        rollWait ? ": the lock hand's roll won't turn the lock till it's rolled back ([Lockpick] bWristsWaitAfterBreak)" : "",
+                        pressWait ? ": the trigger or stick won't turn the lock till it's let go ([Lockpick] bWristsWaitAfterBreak)" : "");
                 g_lastPins = pins;
             } else {
                 g_lastPins = pins;
@@ -459,7 +469,20 @@ namespace ngvr::lockpick
                     }
                     g_twist[h] = TwistDegrees(g_wristRef[h], f.hand[h].pose.rot, s.lockpickWristAxisPitch);
                 }
-                if (g_wristRefSet[lh] && f.hand[lh].tracked) {
+                // The trigger or stick let go since a pin broke under it: it turns the lock again.
+                if (g_pressWait) {
+                    if (turn > 0) turn = 0;
+                    else {
+                        g_pressWait = false;
+                        if (s.lockpickLog) REX::INFO("lockpick: the trigger or stick let go after the pin broke: it turns the lock again");
+                    }
+                }
+                // bWristTurnsLock: the lock hand's roll turns the lock too. 0: only its trigger (or stick), the user's play test of
+                // 2026-11-22: "only the left wrist rolling is active, and the trigger turns the lock. It feels wrong on the right hand."
+                if (!s.lockpickWristTurnsLock) {
+                    g_wristTurn = 0;
+                    g_wristWait = false;
+                } else if (g_wristRefSet[lh] && f.hand[lh].tracked) {
                     const float wanted = TurnFromRoll(g_twist[lh], s.lockpickLockFullDegrees);
                     if (g_wristWait && wanted < s.lockpickTurnDeadzone) {
                         g_wristWait = false;
