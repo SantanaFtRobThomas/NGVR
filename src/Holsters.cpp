@@ -51,6 +51,9 @@ namespace ngvr::holsters
         std::uint32_t  g_sideForm = 0;
         std::uintptr_t g_sideInstance = 0;
         std::chrono::steady_clock::time_point g_sideActedAt{};   // the side's last holster or draw: the weapon's on its way for a while after
+        // [Holsters] fSideRetrySeconds: till when the side's holster is asked again, the next ask, and how many there were
+        std::chrono::steady_clock::time_point g_sideRetryUntil{}, g_sideRetryNext{};
+        int                                   g_sideRetries = 0;
         std::array<bool, kSlots> g_inside{};
         int                      g_zoneWas = -1;       // [Holsters] bZones: the zone the hand was in, for its margin
         bool                     g_downWas = false;    // and whether the drawn gun pointed down enough, for fDownDegrees' margin
@@ -334,6 +337,11 @@ namespace ngvr::holsters
             }
             a_player->DrawWeaponMagicHands(false);
             g_sideActedAt = std::chrono::steady_clock::now();
+            if (const float retry = GetSettings().holstersSideRetrySeconds; retry > 0) {
+                g_sideRetryUntil = g_sideActedAt + std::chrono::milliseconds(static_cast<int>(retry * 1000.0f));
+                g_sideRetryNext = g_sideActedAt + std::chrono::milliseconds(150);
+                g_sideRetries = 0;
+            }
             REX::INFO("holsters: '{}' ({:08X}) put away at the side, by the game's own holstering", a_w.name, a_w.object->GetFormID());
         }
         void SideDraw(RE::PlayerCharacter* a_player, const Weapon& a_w)
@@ -486,6 +494,23 @@ namespace ngvr::holsters
             } else if (now >= g_sheatheFrom) {
                 player->DrawWeaponMagicHands(false);
                 ++g_sheatheTries;
+            }
+        }
+        // [Holsters] fSideRetrySeconds: the side's holster asked again while the game keeps the weapon drawn, its copy at the side kept
+        // meanwhile (g_sideActedAt). Done once it starts going, or it's unequipped, or the time's up.
+        if (g_sideRetryUntil != std::chrono::steady_clock::time_point{}) {
+            const auto now = std::chrono::steady_clock::now();
+            const bool going = !player->GetWeaponMagicDrawn() || state != RE::WEAPON_STATE::kDrawn;
+            if (going || !weapon || now > g_sideRetryUntil) {
+                if (g_sideRetries > 0 || !going)
+                    REX::INFO("holsters: the side's holster asked {} more times: weapon state {}{} ([Holsters] fSideRetrySeconds)", g_sideRetries, static_cast<int>(state),
+                        going ? ", on its way" : !weapon ? ", nothing equipped" : ", given up: the game kept it drawn");
+                g_sideRetryUntil = {};
+            } else if (now >= g_sideRetryNext) {
+                player->DrawWeaponMagicHands(false);
+                ++g_sideRetries;
+                g_sideRetryNext = now + std::chrono::milliseconds(150);
+                g_sideActedAt = now;
             }
         }
         const bool menu = Blocked();

@@ -575,6 +575,7 @@ namespace ngvr
         float       holstersHapticSeconds = 0.05f;   // [Holsters] fHapticSeconds, fHapticStrength: the pulse coming into a slot that acts
         float       holstersHapticStrength = 0.5f;
         bool        holstersDrawOnEquip = true;   // [Holsters] bDrawOnEquip: a weapon taken from a slot comes out drawn
+        float       holstersSideRetrySeconds = 2.0f;   // [Holsters] fSideRetrySeconds: the side's holster asked again till the game puts it away
         bool        holstersSheathe = true;       // [Holsters] bSheatheAfterHolster: the fists the unequip leaves up are put away
         bool        holstersShow = true;          // [Holsters] bShow: a holstered weapon is drawn on the body, in its slot
         int         holstersShowSlots = 0;        // [Holsters] iShowSlots: 0 none, 1 the slot the hand's in, 2 slots it's near, 3 every slot
