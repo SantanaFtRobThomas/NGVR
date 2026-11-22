@@ -6265,7 +6265,13 @@ Notes for the next session:
   says nothing. Every lost activate (fwb2, fwc1, fwc2, fwc6, fwc9, fwd1, fwd2) was this: the harness's locker recipes unlock
   FE00995E at 7.8 s and activate at 8 s, and whether its box was up yet decided it. To test an activate, use a container no line is
   on (FE009961 at -664 -24; FE009960 at -696 -24). A one-pick-a-frame bEitherHand (bEitherHandOnePick, b118) changed nothing and
-  was taken out.
+  was taken out. 75FE4 is AmmoFusionCore in Fallout4.esm (cells C1897).
+- Open: at the seam between two lockers side by side, with the fake hand still after a step, the game's pick on the off hand's
+  line flipped between them for 1 to 2.5 s: 101 loot-list flips in fwf0 (LA-9 to LA-12), 120 find changes in fwe9 (LA18), then
+  settled; the own ray, called on the same line in the same pick, kept flipping 10 s (fwe9, 1203 changes). A line easing one way
+  should cross a seam once, so the eased line likely differs per call (PickLine is called for one side by OwnRayRef and the loop,
+  and by more than one of the game's pick threads; about 145 to 290 calls a second). Not measured: log the eased line per call at
+  LA18 in fwe9's recipe. Asked in the 22 November list.
 - A cl.exe internal compiler error under Wine (here from `near`, a windows.h macro, as a variable) starts winedbg, which waits for
   ever: the build sat 11 minutes with cl.exe at 0 CPU. Kill winedbg and cl.exe by PID and read the build log's errors.
 - FallUI's PLAYER button is SwitchToPlayerButton ($TransferPlayerLabel, LT); its twin SwitchToContainerButton ($TransferContainerLabel,
