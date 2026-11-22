@@ -819,6 +819,8 @@ namespace ngvr
         float       handHudTargetNearest = 0.5f; // [HandHud] metres from the eyes a target piece comes no nearer than
         float       handHudTargetMinDegrees = 16.0f;   // [HandHud] fTargetMinDegrees: a target piece far off grows to this many degrees across; 0 off
         float       handHudTargetSettle = 0.2f;   // [HandHud] fTargetSettleSeconds: a target piece moves once the pick has stayed by its new point this long
+        bool        handHudTargetMovesWithRef = true;   // [HandHud] bTargetMovesWithRef: a target piece leaves at once when the game's pick is on another reference
+        float       handHudTargetNewList = 0.25f;       // [HandHud] fTargetNewListSeconds: then the longest wait for the game's list to close
         bool        handHudTargetOnlyWhilePicked = true;   // [HandHud] bTargetOnlyWhilePicked: a target piece moves only while the pick's on something, within reach
         bool        pickFromHeadsetRoot = true;   // [Activate] bPickFromHeadsetRoot: the pick's line from the root as the headset placed it
         float       pickSmoothSnap = 50.0f;   // [Activate] fSmoothSnapUnits: a pick start that jumps further than this isn't eased; 0 always eased

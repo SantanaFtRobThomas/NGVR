@@ -289,7 +289,10 @@ namespace ngvr::handhud
             std::chrono::steady_clock::time_point moveSince{};
             bool  moving = false;
             bool  gone = false;           // fTargetSettleSeconds: the piece has gone, its place kept a moment in case it's back
+            std::uint32_t anchorRef = 0;  // [HandHud] bTargetMovesWithRef: what the game's pick met as it was hung, its handle's value
             bool  cardWaiting = false;    // [Activate] fCardWaitSeconds: a rollover piece waiting, since cardWaitSince, for a card to come
+            bool  awaitList = false;      // [HandHud] bTargetMovesWithRef: left its place for another reference, since awaitSince, till the list shows again
+            std::chrono::steady_clock::time_point awaitSince{};
             std::chrono::steady_clock::time_point cardWaitSince{};
             std::chrono::steady_clock::time_point goneSince{};
             // sOn=body: the heading its frame faces in the room, following the head's past [Body] fYawDeadzoneDegrees.
@@ -1325,6 +1328,7 @@ namespace ngvr::handhud
                 if (keep && !state.gone) { state.gone = true; state.goneSince = now; }
                 if (!keep) state.anchored = state.moving = state.gone = false;
                 state.cardWaiting = false;
+                state.awaitList = false;   // [HandHud] bTargetMovesWithRef: the old list went; the new one is set down afresh
                 continue;
             }
             if (state.gone) {
@@ -1400,7 +1404,35 @@ namespace ngvr::handhud
                 if (a_eyeIndex == 0) {
                     math::Vec3 pick;
                     const float moveUnits = s.handHudTargetMove * math::kUnitsPerMetre * s.worldScale;
-                    bool move = hands::PickPoint(pick) && (!state.anchored || math::Length(math::Sub(pick, state.anchor)) > moveUnits);
+                    // [HandHud] bTargetMovesWithRef: the game's pick on something else than when it was hung leaves the place at once, and the
+                    // piece is set down afresh where the pick is when the game's list shows again, now the new one's: from the filing cabinet
+                    // to the toolbox, TOOLBOX showed on the cabinet a moment (the user's play test of 2026-11-22c, item 8). The game takes its
+                    // list down 0.1 s after its pick changes and brings the new one up 0.3 s later (tmw0: the pick on 0021849F at 7.28 s, the
+                    // list gone 7.39, up 7.68), so moved at once the old list showed at the new one a moment (tmw3); this waits for it. A list
+                    // that stays up past fTargetNewListSeconds is still the game's: set down where the pick is then (tmw4 had one at 0.43 s,
+                    // hidden 0.5 s with the list up). The settle is still for the pick's point alone moving off, as through a gap.
+                    // Only past 5 cm: at the gap between two lockers the game's pick flips between them every few milliseconds with the
+                    // point where it was, and 131 of the 132 moves it made at once in a sweep (tmw1) were under 2 units. The reference it hung
+                    // by stays the one it was hung by meanwhile, so the move on past the gap counts.
+                    const std::uint32_t ref = s.handHudTargetMovesWithRef ? hands::PickRef() : 0u;
+                    const bool havePick = hands::PickPoint(pick);
+                    const float off = state.anchored && havePick ? math::Length(math::Sub(pick, state.anchor)) : 0.0f;
+                    const bool otherRef = state.anchored && havePick && ref != 0 && ref != state.anchorRef;
+                    const bool newRef = otherRef && off > 0.05f * math::kUnitsPerMetre * s.worldScale;
+                    if (newRef) {
+                        if (s.handHudLog)
+                            REX::INFO("hand HUD: {} leaves its place: the game's pick is on another reference ({:08X} to {:08X}), {:.0f} units off; set down "
+                                      "afresh as the game's list shows again ([HandHud] bTargetMovesWithRef)", piece.name, state.anchorRef, ref, off);
+                        state.awaitList = true;
+                        state.awaitSince = now;
+                        state.anchored = false;
+                        state.moving = false;
+                    }
+                    if (state.awaitList && std::chrono::duration<float>(now - state.awaitSince).count() >= s.handHudTargetNewList) {
+                        state.awaitList = false;
+                        if (s.handHudLog) REX::INFO("hand HUD: {} set down where the pick is: the game's list stayed up {:.2f} s, so it's that one's ([HandHud] fTargetNewListSeconds)", piece.name, s.handHudTargetNewList);
+                    }
+                    bool move = havePick && !state.awaitList && (!state.anchored || off > moveUnits);
                     // [HandHud] fTargetSettleSeconds: a move waits till the pick has stayed by its new point that long. Swept over the test
                     // cell's lockers, the list hung 3.5 m off for 55 ms and came back (the user's log of 2026-11-22, 17:14:02.626 and .681;
                     // play test item 4: "it looks like it's drawing something briefly when I sweep"), likely the line through a gap.
@@ -1421,10 +1453,11 @@ namespace ngvr::handhud
                         state.moving = false;
                         state.anchor = pick;
                         state.anchored = true;
+                        state.anchorRef = ref;
                         math::Vec3 track;
                         const bool known = hands::TrackFromWorld(pick, track);
                         static int s_said = 0;
-                        if (s_said++ < 20) REX::INFO("hand HUD: {} hangs from ({:.1f} {:.1f} {:.1f}) in the world, ({:.2f} {:.2f} {:.2f}) m in the room{}; the head at ({:.2f} {:.2f} {:.2f})",
+                        if (s_said++ < 20 || s.handHudLog) REX::INFO("hand HUD: {} hangs from ({:.1f} {:.1f} {:.1f}) in the world, ({:.2f} {:.2f} {:.2f}) m in the room{}; the head at ({:.2f} {:.2f} {:.2f})",
                             piece.name, pick.x, pick.y, pick.z, track.x, track.y, track.z, known ? "" : " (not yet known)", headPos.x, headPos.y, headPos.z);
                     }
                 }

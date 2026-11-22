@@ -92,6 +92,8 @@ namespace ngvr::hands
 
     // Where the hand's pick (what you'd activate) last met something within 500 units, in the game's world; false if nothing.
     bool PickPoint(math::Vec3& a_world);
+    // What the game's pick last met to activate, either hand's, as its handle's value; 0 if nothing.
+    std::uint32_t PickRef();
 
     // A point in the game's world in tracking space, metres, as the last frame's eyes had it; false before the first frame.
     bool TrackFromWorld(const math::Vec3& a_world, math::Vec3& a_track);

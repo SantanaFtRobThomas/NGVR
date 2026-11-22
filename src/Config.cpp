@@ -893,6 +893,8 @@ namespace ngvr
             s.handHudTargetNearest = r.getFloat("HandHud", "fTargetNearestMetres", s.handHudTargetNearest);
             s.handHudTargetMinDegrees = std::clamp(r.getFloat("HandHud", "fTargetMinDegrees", s.handHudTargetMinDegrees), 0.0f, 90.0f);
             s.handHudTargetSettle = std::clamp(r.getFloat("HandHud", "fTargetSettleSeconds", s.handHudTargetSettle), 0.0f, 2.0f);
+            s.handHudTargetMovesWithRef = r.getBool("HandHud", "bTargetMovesWithRef", s.handHudTargetMovesWithRef);
+            s.handHudTargetNewList = std::clamp(r.getFloat("HandHud", "fTargetNewListSeconds", s.handHudTargetNewList), 0.0f, 3.0f);
             s.handHudTargetLayer = r.getInt("HandHud", "iTargetLayer", s.handHudTargetLayer);
             s.handHudTargetOnlyWhilePicked = r.getBool("HandHud", "bTargetOnlyWhilePicked", s.handHudTargetOnlyWhilePicked);
             s.handHudTargetReach = r.getFloat("HandHud", "fTargetReachUnits", s.handHudTargetReach);

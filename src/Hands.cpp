@@ -963,6 +963,7 @@ namespace ngvr::hands
         std::atomic<int>  g_pickSide{ -1 };
         std::atomic<bool> g_pickFound{ false };
         std::atomic<bool> g_pickMetRef{ false };   // whichever hand: the game's last pick met something to activate ([HandHud] bTargetOnlyWhilePicked)
+        std::atomic<std::uint32_t> g_pickRef{ 0 };   // what that was, its handle's value, 0 none ([HandHud] bTargetMovesWithRef)
         int ConfiguredPickSide(const Settings& a_s) { return a_s.pickHandAt == "right" ? 1 : a_s.pickHandAt == "left" ? 0 : -1; }   // sHand, swapped left-handed with bHandSwaps
         int CurrentPickSide(const Settings& a_s)
         {
@@ -1266,6 +1267,7 @@ namespace ngvr::hands
                 if (!PickAlong(a_caster, a_what, a_origin, a_direction, a_layer, frame, configured)) (*g_pickHook)(a_caster, a_what, a_origin, a_direction, a_layer);
                 const bool met = PickMetRef(a_caster);
                 if (s.handHudTargetOnlyWhilePicked) g_pickMetRef = met;
+                g_pickRef = met ? PickHandle(a_caster) : 0u;
                 if (s.pickCardPrompt || s.pickCardBenches) GameMet(met ? PickHandle(a_caster) : 0u, configured);
                 return;
             }
@@ -1299,6 +1301,7 @@ namespace ngvr::hands
                 if (s.pickCardPrompt || s.pickCardBenches) GameMet(PickHandle(a_caster), side);
                 g_pickFound = true;
                 g_pickMetRef = true;
+                g_pickRef = PickHandle(a_caster);
                 if (g_pickSide.exchange(side) != side && s.logActivate)
                     REX::INFO("hands: the pick's on the {} hand: it meets something to activate ([Activate] bEitherHand)", side == 1 ? "right" : "left");
                 return;
@@ -1307,6 +1310,7 @@ namespace ngvr::hands
             if (s.pickCardPrompt || s.pickCardBenches) GameMet(!cast && PickMetRef(a_caster) ? PickHandle(a_caster) : 0u, -1);
             g_pickFound = false;
             g_pickMetRef = !cast && s.handHudTargetOnlyWhilePicked && PickMetRef(a_caster);
+            g_pickRef = !cast && PickMetRef(a_caster) ? PickHandle(a_caster) : 0u;
             if (g_pickSide.exchange(-1) != -1 && s.logActivate) REX::INFO("hands: neither hand's line meets anything to activate ([Activate] bEitherHand)");
         }
 
@@ -3220,6 +3224,8 @@ namespace ngvr::hands
         SaveGrips();
     }
     bool GunOut() { return g_gunDrawn; }
+
+    std::uint32_t PickRef() { return g_pickRef.load(); }
 
     bool PickPoint(math::Vec3& a_world)
     {
