@@ -6352,7 +6352,10 @@ waits at the present; a submit with a wait owed waits first, so every `Submit` f
 wait was made every 3600 frames. Proof is the rig only: the fake goes through the same Stereo path (handoffs = late waits + 1).
 Unproven on the headset: there the game reads the pad during 400 to 500 of 600 world renders (the rig: 5), so the game's update
 thread overlaps the render differently, and the gain may differ. The timing line now gives "the wait's end to the world's
-render": what the late wait can overlap. Read it in the next headset log.
+render": what the late wait can overlap. Read it in the next headset log. An upper bound from the 35 kept play logs (inferred;
+heavy windows, world L over 2.5 ms; MINWL=2.5 shots/work/othermenus.py logs/play/*.log): the render thread's time outside the eyes, the present and the
+wait, by median, is 0.77 ms with no menu (113 windows), 2.08 with the Pip-Boy (87), 2.55 with a container (7), against the rig's
+0.63 and 2.18; the rig's gains (0.5, 1.7, 2.5) fit under them.
 Not the late wait's: a bluish patch on the near road beside the left hand (both eyes; blue minus red over a 120x80 patch of
 the left still, -5.2 to -5.9 without it). It was first seen in late runs (5 of 8: -4.5 to +0.9), then in runs with the late wait
 off: cfq2 +0.43, idc3 -0.74, cfq5 -1.26, cfq3 -3.05. It varies run to run and holds within a run (a still every 2 s, batch-1149;
@@ -6367,8 +6370,11 @@ its own cost. Off shows no change in stills (on against off 580 to 650 MAE, repe
 **The container's item (02a0c20).** The interface's first call (`WrappedInterface3D<0>`) ran in both eyes' image-space passes; the UI is
 drawn once after both eyes, so the left eye's drawing was thrown away (rt18 0.28 ms, rt45 0.07). `[Stereo] sInterfaceOnceMenus`
 skips the left call while a listed menu is up; the game reloads what it needs after the call (re/text.asm 0x1421fa299), so the
-return goes unread. Proven for ContainerMenu (the turning item in both eyes). The Pip-Boy's STAT page and a projected terminal
-showed no gain; the in-world monitor, the lockpick, the bench, the power armor HUD, scopes and VATS weren't run.
+return goes unread. Proven for ContainerMenu (the turning item in both eyes), in power armor too (pcm0 listed against pcm1
+empty, batch-1150: the item and the armor's HP and AP in both eyes, the left eye's item segments gone). The Pip-Boy's STAT
+page, its INV page with a gun's model (ipv2 listed against ipv3: the left rt18 segments 0.006 to 0.009 ms either way, frame
+10.24/10.42 against 10.38/10.15) and a projected terminal showed no gain; the in-world monitor, the lockpick, the bench, barter,
+scopes and VATS weren't run.
 
 **Where the rest goes (inferred from the paced pass profile, whose sum reads ~1.7 ms short of the frame).** DLAA 1.78 ms an
 eye, a third of the GPU. The GPU waits at the frame boundary (~2 ms) and in the left eye's sun shadows (~0.7, the render thread
