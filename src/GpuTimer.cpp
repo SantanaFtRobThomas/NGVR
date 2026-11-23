@@ -7,6 +7,9 @@
 #include <d3d11.h>
 #undef ERROR
 #include <string>
+#include <unordered_map>
+#include <vector>
+#include <algorithm>
 
 namespace ngvr::gputimer
 {
@@ -81,6 +84,110 @@ namespace ngvr::gputimer
         }
     }
 
+    // [Debug] bTraceGpuPasses: a ring of whole frames, each a run of marks with their labels.
+    namespace passes
+    {
+        constexpr int kRing = 5;
+        constexpr int kMax = 1024;
+        struct PFrame
+        {
+            ID3D11Query* disjoint = nullptr;
+            ID3D11Query* q[kMax]{};
+            std::vector<std::string> labels;
+            int n = 0;
+            bool inFlight = false;
+        };
+        PFrame g_p[kRing];
+        int g_w = 0, g_r = 0;
+        bool g_open = false, g_on = false;
+        struct Acc { double ms = 0; double marks = 0; };
+        std::unordered_map<std::string, Acc> g_acc;
+        int g_frames = 0, g_dropped = 0, g_full = 0;
+        double g_total = 0;
+        std::string g_section = "frame start";   // the last of the frame's main marks, which the other marks' names start with
+        void Mark(std::string_view a_label)
+        {
+            if (!g_open) return;
+            auto& f = g_p[g_w];
+            if (f.n >= kMax - 1) { ++g_full; return; }   // the last is kept for the frame's end
+            g_context->End(f.q[f.n]);
+            if (static_cast<int>(f.labels.size()) <= f.n) f.labels.emplace_back(a_label);
+            else f.labels[f.n].assign(a_label);
+            ++f.n;
+        }
+        bool Collect()
+        {
+            auto& f = g_p[g_r];
+            if (!f.inFlight) return false;
+            D3D11_QUERY_DATA_TIMESTAMP_DISJOINT dis{};
+            if (g_context->GetData(f.disjoint, &dis, sizeof dis, D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) return false;
+            std::vector<UINT64> t(static_cast<std::size_t>(f.n));
+            for (int i = 0; i < f.n; ++i)
+                if (g_context->GetData(f.q[i], &t[i], sizeof t[i], D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) return false;
+            f.inFlight = false;
+            g_r = (g_r + 1) % kRing;
+            if (dis.Disjoint || !dis.Frequency || f.n < 2) { ++g_dropped; return true; }
+            const double toMs = 1000.0 / static_cast<double>(dis.Frequency);
+            for (int i = 0; i + 1 < f.n; ++i) {
+                auto& a = g_acc[f.labels[i]];
+                a.ms += static_cast<double>(t[i + 1] - t[i]) * toMs;
+                a.marks += 1;
+            }
+            g_total += static_cast<double>(t[f.n - 1] - t[0]) * toMs;
+            if (++g_frames < 600) return true;
+            std::vector<std::pair<std::string, Acc>> all(g_acc.begin(), g_acc.end());
+            std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.second.ms > b.second.ms; });
+            double listed = 0;
+            const std::size_t shown = std::min<std::size_t>(all.size(), 60);
+            for (std::size_t i = 0; i < shown; ++i) listed += all[i].second.ms;
+            REX::INFO("gpu passes: {:.2f} ms a frame over {} frames, start to start; {} names, the {} costliest {:.2f} ms{}{}", g_total / g_frames, g_frames,
+                all.size(), shown, listed / g_frames, g_dropped ? std::format("; {} frames disjoint", g_dropped) : std::string{},
+                g_full ? std::format("; {} marks past the {} a frame", g_full, kMax) : std::string{});
+            for (std::size_t i = 0; i < shown; ++i)
+                REX::INFO("gpu pass: {:6.3f} ms {:5.1f}x  {}", all[i].second.ms / g_frames, all[i].second.marks / g_frames, all[i].first);
+            g_acc.clear(); g_frames = 0; g_total = 0; g_dropped = 0; g_full = 0;
+            return true;
+        }
+        // At the frame's start: the frame before ends here, and a new one opens.
+        void FrameStart()
+        {
+            if (g_open) {
+                auto& f = g_p[g_w];
+                g_context->End(f.q[f.n]);
+                if (static_cast<int>(f.labels.size()) <= f.n) f.labels.emplace_back("(end)");
+                else f.labels[f.n] = "(end)";
+                ++f.n;
+                g_context->End(f.disjoint);
+                f.inFlight = true;
+                g_w = (g_w + 1) % kRing;
+                g_open = false;
+            }
+            while (Collect()) {}
+            auto& f = g_p[g_w];
+            if (f.inFlight) return;   // the ring is full: this frame left out
+            g_context->Begin(f.disjoint);
+            f.n = 0;
+            g_open = true;
+            g_section = "frame start";
+            Mark("frame start (the scope, before the left eye)");
+        }
+        void Init(ID3D11Device* a_device)
+        {
+            for (auto& f : g_p) {
+                D3D11_QUERY_DESC d{ D3D11_QUERY_TIMESTAMP_DISJOINT, 0 };
+                if (FAILED(a_device->CreateQuery(&d, &f.disjoint))) { REX::ERROR("gpu passes: can't make a query"); return; }
+                d.Query = D3D11_QUERY_TIMESTAMP;
+                for (auto& q : f.q)
+                    if (FAILED(a_device->CreateQuery(&d, &q))) { REX::ERROR("gpu passes: can't make a query"); return; }
+                f.labels.reserve(kMax);
+            }
+            g_on = true;
+            REX::INFO("gpu passes: timer on, {} marks a frame at most ([Debug] bTraceGpuPasses)", kMax);
+        }
+    }
+    bool PassTracing() { return passes::g_on; }
+    void PassMark(std::string_view a_label) { if (passes::g_on) passes::Mark(std::format("{} | {}", passes::g_section, a_label)); }
+
     int Windows() { return g_windows; }
 
     void Init(ID3D11Device* a_device, ID3D11DeviceContext* a_context)
@@ -97,12 +204,17 @@ namespace ngvr::gputimer
         }
         g_context = a_context;
         REX::INFO("gpu: timer on");
+        if (GetSettings().traceGpuPasses) passes::Init(a_device);
     }
 
     void Stamp(Mark a_mark)
     {
         if (!g_context) return;
         auto& f = g_ring[g_write];
+        if (passes::g_on) {
+            if (a_mark == kStart) passes::FrameStart();
+            else { passes::g_section = std::string("after ") + kNames[a_mark]; passes::Mark(passes::g_section); }
+        }
         if (a_mark == kStart) {
             g_open = !f.inFlight;   // the ring is full: leave this frame out rather than wait
             if (!g_open) return;
@@ -123,6 +235,7 @@ namespace ngvr::gputimer
 
     void StageStamp(int a_eye, const char* a_name)
     {
+        if (passes::g_on && a_eye >= 0 && a_eye <= 1) passes::Mark(std::format("{} after stage {}", a_eye == 0 ? "L" : "R", a_name));
         if (!g_context || !g_open || a_eye < 0 || a_eye > 1) return;
         auto& f = g_ring[g_write];
         auto& n = f.stageCount[a_eye];

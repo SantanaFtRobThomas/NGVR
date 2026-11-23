@@ -1,5 +1,6 @@
 // GpuTimer.h - [Debug] bTraceGpu: GPU milliseconds for each stretch of a stereo frame, from D3D timestamps.
 #pragma once
+#include <string_view>
 
 struct ID3D11Device;
 struct ID3D11DeviceContext;
@@ -14,6 +15,11 @@ namespace ngvr::gputimer
     void Stamp(Mark a_mark);   // kStart opens a frame, kCopyR closes it and logs every 600 frames
     // With [Debug] bTraceStages too: a named mark inside an eye's world render, and the log gives the time from each mark to the next, in the order they came.
     void StageStamp(int a_eye, const char* a_name);
+    // [Debug] bTraceGpuPasses: GPU time over the whole frame (start to the next start, the UI and the present's work too) split at
+    // each mark: a change of render target or depth target, the first of a run of compute dispatches, and the marks above. A
+    // segment is named by the mark that starts it; every 600 frames the log has the costliest names, ms a frame and marks a frame.
+    bool PassTracing();
+    void PassMark(std::string_view a_label);
     // How many 600-frame windows have been logged. [Debug] fMaskRightEye uses it to switch its mask on in every other window.
     int Windows();
 }

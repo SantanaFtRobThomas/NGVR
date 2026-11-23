@@ -3964,8 +3964,57 @@ namespace ngvr
         using OmSetFn = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, ID3D11RenderTargetView* const*, ID3D11DepthStencilView*);
         OmSetFn g_omSetOld = nullptr;
         std::uint64_t g_uiBindDraws = 0;
+        // [Debug] bTraceGpuPasses: a mark at each change of the bound targets, and at the first of a run of compute dispatches, named by
+        // the eye, the stage and the target (the game's platform slot, -1 for one that isn't the game's, such as NGVR's or the swap chain's).
+        bool g_passMarkCompute = false;
+        ID3D11RenderTargetView* g_passMarkRtv = nullptr;
+        ID3D11DepthStencilView* g_passMarkDsv = nullptr;
+        std::string PassTargetName(ID3D11Resource* a_res)
+        {
+            if (!a_res) return "none";
+            auto* rd = RE::BSGraphics::GetRendererData();
+            int slot = -1;
+            for (int k = 0; rd && k < 101; ++k) if (reinterpret_cast<ID3D11Resource*>(rd->renderTargets[k].texture) == a_res) { slot = k; break; }
+            D3D11_RESOURCE_DIMENSION dim{};
+            a_res->GetType(&dim);
+            D3D11_TEXTURE2D_DESC d{};
+            if (dim == D3D11_RESOURCE_DIMENSION_TEXTURE2D) static_cast<ID3D11Texture2D*>(a_res)->GetDesc(&d);
+            return std::format("rt{} {}x{} f{}", slot, d.Width, d.Height, static_cast<int>(d.Format));
+        }
+        const char* PassEye() { return !g_stereoFrame ? "-" : g_eyeIndex == 0 ? "L" : g_eyeIndex == 1 ? "R" : "S"; }
+        void PassMarkTargets(UINT a_count, ID3D11RenderTargetView* const* a_rtvs, ID3D11DepthStencilView* a_dsv)
+        {
+            ID3D11RenderTargetView* rtv = a_count && a_rtvs ? a_rtvs[0] : nullptr;
+            if (!g_passMarkCompute && rtv == g_passMarkRtv && a_dsv == g_passMarkDsv) return;
+            g_passMarkCompute = false; g_passMarkRtv = rtv; g_passMarkDsv = a_dsv;
+            ID3D11Resource* res = nullptr;
+            if (rtv) rtv->GetResource(&res);
+            std::string name = PassTargetName(res);
+            if (res) res->Release();
+            if (!rtv && a_dsv) {
+                ID3D11Resource* d = nullptr;
+                a_dsv->GetResource(&d);
+                D3D11_TEXTURE2D_DESC dd{};
+                if (d) { static_cast<ID3D11Texture2D*>(d)->GetDesc(&dd); d->Release(); }
+                name = std::format("depth only {}x{}", dd.Width, dd.Height);
+            }
+            gputimer::PassMark(std::format("{} {} {}{}{}", PassEye(), g_passStage ? g_passStage : "-", name, a_count > 1 ? std::format(" +{}", a_count - 1) : std::string{}, a_dsv ? " d" : ""));
+        }
+        void PassMarkDispatch(ID3D11DeviceContext* a_ctx)
+        {
+            if (g_passMarkCompute) return;
+            g_passMarkCompute = true;
+            ID3D11UnorderedAccessView* uav = nullptr;
+            a_ctx->CSGetUnorderedAccessViews(0, 1, &uav);
+            ID3D11Resource* res = nullptr;
+            if (uav) { uav->GetResource(&res); uav->Release(); }
+            const std::string name = PassTargetName(res);
+            if (res) res->Release();
+            gputimer::PassMark(std::format("{} {} compute into {}", PassEye(), g_passStage ? g_passStage : "-", name));
+        }
         void STDMETHODCALLTYPE HookedOmSet(ID3D11DeviceContext* a_ctx, UINT a_count, ID3D11RenderTargetView* const* a_rtvs, ID3D11DepthStencilView* a_dsv)
         {
+            if (gputimer::PassTracing() && a_ctx == g_context) PassMarkTargets(a_count, a_rtvs, a_dsv);
             shaderswap::NoteTargets(a_count, a_rtvs, a_dsv);
             // [Stereo] bSinglePass: the left eye's G-buffer targets swapped for NGVR's twice as wide; the rest below sees the game's
             ID3D11RenderTargetView* onePassRtvs[8]{};
@@ -4657,6 +4706,7 @@ namespace ngvr
         DispatchIndirectFn g_dispatchIndirectOld = nullptr;
         void STDMETHODCALLTYPE HookedDispatch(ID3D11DeviceContext* a_ctx, UINT a_x, UINT a_y, UINT a_z)
         {
+            if (gputimer::PassTracing() && a_ctx == g_context) PassMarkDispatch(a_ctx);
             g_lastDispatch[0] = a_x; g_lastDispatch[1] = a_y; g_lastDispatch[2] = a_z;
             // [Stereo] bAoDepthView: the AO's dispatch that reads the game's depth (its first, linearising it into slot 39) reads NGVR's, and the
             // game's view goes back after, as the game caches what it bound.
@@ -5186,6 +5236,10 @@ namespace ngvr
             if (g_drawIndexedOld && g_omSetOld) onepass::Hooked();
         }
         if (GetSettings().traceGpu) gputimer::Init(g_device, g_context);
+        if (GetSettings().traceGpu && GetSettings().traceGpuPasses) {   // [Debug] bTraceGpuPasses: marks at the targets' changes and the dispatches
+            InstallOmSetHook();
+            InstallDispatchHook();
+        }
         if (GetSettings().borrowRightEye) InstallBorrow();
         else if (GetSettings().maskRightEye > 0.0f && GetSettings().traceGpu) InstallClearDsvHook();
         if (GetSettings().aoOwnHistory) InstallBorrowAoDepth();

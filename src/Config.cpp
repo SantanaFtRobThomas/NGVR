@@ -1704,6 +1704,7 @@ namespace ngvr
             s.logNonFinite = r.getBool("Debug", "bLogNonFinite", s.logNonFinite);
             s.traceGpu = r.getBool("Debug", "bTraceGpu", s.traceGpu);
             s.traceGpuFlush = r.getBool("Debug", "bTraceGpuFlush", s.traceGpuFlush);
+            s.traceGpuPasses = r.getBool("Debug", "bTraceGpuPasses", s.traceGpuPasses);
             s.keepLeftLists = r.getBool("Debug", "bKeepLeftLists", s.keepLeftLists);
             s.maskRightEye = r.getFloat("Debug", "fMaskRightEye", s.maskRightEye);
             s.tracePasses = r.getBool("Debug", "bTracePasses", s.tracePasses);
