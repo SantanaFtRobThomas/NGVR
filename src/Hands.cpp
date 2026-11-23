@@ -2189,7 +2189,19 @@ namespace ngvr::hands
         static Support s_hold;
         static RE::NiPointer<RE::NiAVObject>& s_holdFor = Forever<RE::NiPointer<RE::NiAVObject>>();   // held, so a new model can't come at its address unseen
         if (held != s_holdFor.get()) { s_hold = {}; s_holdFor = held; }
-        if (gun && g_support.ok && OnTheGun(g_support.inWeapon, barrel, s.twoHandAnimationGripMost)) s_hold = g_support;
+        // [Hands] bTwoHandGripKeptInReload: not while the game reloads. Its animation's left hand can go to a part on top of the barrel that
+        // still reads as on the gun: the Junk Jet's to its lid, 11.7 units off the line (JunkJet\WPNReload.hkx), so the left hand held on it
+        // went up to the lid and back (the user's weapon test, 23 Nov).
+        const bool gameReloading = player && static_cast<RE::GUN_STATE>(static_cast<std::uint32_t>(player->gunState)) == RE::GUN_STATE::kReloading;
+        const bool keepHold = s.twoHandGripKeptInReload && gameReloading && s_hold.ok;
+        if (gun && g_support.ok && !keepHold && OnTheGun(g_support.inWeapon, barrel, s.twoHandAnimationGripMost)) s_hold = g_support;
+        if (static bool s_reloadSaid = false; gameReloading != s_reloadSaid && (s.logShots || s.logGrip)) {
+            s_reloadSaid = gameReloading;
+            if (gameReloading)
+                REX::INFO("hands: the game's reload started: the left hand's hold on the gun {}", keepHold ? std::format("kept at ({:.1f} {:.1f} {:.1f}) through it ([Hands] bTwoHandGripKeptInReload)",
+                    s_hold.inWeapon.t.x, s_hold.inWeapon.t.y, s_hold.inWeapon.t.z) : std::string("taken from its animation"));
+            else REX::INFO("hands: the game's reload over");
+        }
         const int gunSide = s.gunHand, offSide = 1 - gunSide;   // [Hands] bLeftHanded: the gun in the left hand, 0
         static Carry s_carry;   // [Hands] bOffHandCarries
         Xform offController;    // the other controller now, with both tracked
@@ -2741,7 +2753,8 @@ namespace ngvr::hands
         // bLogGrip: where the left hand is drawn against the drawn weapon, against the game's hold it was meant to take.
         if (s.logGrip && !s.leftHanded && s_two.on && haveRightGun && s_hold.ok && bones.arm[0].hand >= 0) {
             static int s_said = 0;
-            if (++s_said % 120 == 60) {
+            const bool reloading = static_cast<RE::GUN_STATE>(static_cast<std::uint32_t>(player->gunState)) == RE::GUN_STATE::kReloading;
+            if (++s_said % (reloading ? 20 : 120) == (reloading ? 10 : 60)) {
                 const Xform onGun = Compose(Inverse(WorldOf(tree, bones.weapon)), WorldOf(tree, bones.arm[0].hand));
                 float turned = 0;
                 for (int c = 0; c < 3; ++c) turned = std::max(turned, m::Length(m::Sub(m::Column(onGun.r, c), m::Column(s_hold.inWeapon.r, c))));
