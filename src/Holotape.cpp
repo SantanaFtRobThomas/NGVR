@@ -14,6 +14,7 @@
 #include "HolstersLogic.h"
 #include "Input.h"
 #include "MathLogic.h"
+#include "Rays.h"
 
 #include <algorithm>
 #include <atomic>
@@ -127,6 +128,84 @@ namespace ngvr::holotape
                 return RE::BSContainer::ForEachResult::kContinue;
             });
             return best;
+        }
+
+        std::string Named(RE::TESObjectREFR* a_ref);
+
+        // The line a_side's hand points along as [Grab]'s pull has it: out of the palm with sPullFrom=palm (turned fPullPalmTiltDegrees
+        // toward the fingertips), else along the controller. False if the hand isn't known.
+        bool PullLine(int a_side, const m::Vec3& a_palm, m::Vec3& a_from, m::Vec3& a_along)
+        {
+            const auto& s = GetSettings();
+            if (!s.grabPullFromPalm) return hands::WorldPointing(a_side, a_from, a_along);
+            hands::Xform hand;
+            if (!hands::WorldHand(a_side, hand)) return false;
+            const float tilt = s.grabPullPalmTilt * 0.017453292f;
+            a_from = a_palm;
+            a_along = m::Normalized(m::Mul(hand.r, m::Add(m::Scale(grab::PalmNormal(a_side), std::cos(tilt)), m::Vec3{ std::sin(tilt), 0, 0 })));
+            return true;
+        }
+
+        struct Pointed
+        {
+            RE::TESObjectREFR* ref = nullptr;
+            float              units = 0;     // from the line's start to the tape's middle
+            float              off = 0;       // its middle off the line, units
+            float              degrees = 0;   // off the line, seen from the start
+            bool               blocked = false;   // something solid between
+        };
+
+        // [Pipboy] bTapePull: the holotape a_side's hand points at, as [Grab]'s pull finds a loose thing: within fPullReachUnits, and
+        // fPullDegrees or fPullRadiusUnits of the line, the nearest the line; blocked if a ray to it stops short of it. With a_any, the
+        // nearest the line within twice those, for the log of a press that took nothing.
+        Pointed PointedTape(int a_side, const m::Vec3& a_palm, bool a_any = false)
+        {
+            const auto& s = GetSettings();
+            Pointed best;
+            m::Vec3 from{}, along{};
+            auto* const tes = RE::TES::GetSingleton();
+            if (!tes || !PullLine(a_side, a_palm, from, along)) return best;
+            const float stretch = a_any ? 2.0f : 1.0f;
+            const float reach = s.grabPullReach * stretch;
+            const float cosLimit = std::cos(std::min(s.grabPullDegrees * stretch, 89.0f) * 0.017453292f);
+            const float radius = s.grabPullRadius * stretch;
+            tes->ForEachReferenceInRange(RE::NiPoint3{ from.x, from.y, from.z }, reach + 50.0f, [&](RE::TESObjectREFR* a_ref) {
+                if (IsTape(a_ref)) {
+                    const m::Vec3 v = m::Sub(Middle(a_ref->Get3D()), from);
+                    const float length = m::Length(v), t = m::Dot(v, along);
+                    if (t > 0 && length <= reach) {
+                        const float off = m::Length(m::Sub(v, m::Scale(along, t)));
+                        if ((radius > 0 && off <= radius) || t / std::max(length, 1e-4f) >= cosLimit) {
+                            if (!best.ref || off < best.off)
+                                best = { a_ref, length, off, std::atan2(off, t) * 57.29578f, false };
+                        }
+                    }
+                }
+                return RE::BSContainer::ForEachResult::kContinue;
+            });
+            if (best.ref) {
+                const m::Vec3 at = Middle(best.ref->Get3D());
+                const auto hit = rays::Cast(from, at, rays::kSight);
+                best.blocked = hit.hit && m::Length(m::Sub(hit.point, at)) > best.ref->Get3D()->worldBound.fRadius + 4.0f;
+            }
+            return best;
+        }
+        Pointed g_readyPointed;   // with bTapePull, g_ready when it was found by pointing
+
+        // Why a press of a_side's grip took no tape, if a tape was near the palm or near its line: for the log, so a play test's "it
+        // can't be taken" has its cause (the user's 2026-11-23 13:55 presses at the test cell's desk logged nothing).
+        void SayWhyNot(int a_side, const m::Vec3& a_palm, const char* a_because)
+        {
+            float d = 0;
+            const auto& s = GetSettings();
+            auto* const near = NearestTape(a_palm, 2.0f * s.pipboyTapeReachCm * UnitsPerCm(), d);
+            const Pointed pointed = near ? Pointed{} : PointedTape(a_side, a_palm, true);
+            if (!near && !pointed.ref) return;
+            const std::string where = near ? std::format("{:.1f} cm from the palm (fTapeReachCm {:.0f})", d / UnitsPerCm(), s.pipboyTapeReachCm)
+                : std::format("pointed at from {:.1f} cm, {:.1f} units ({:.1f} degrees) off the line{}{}", pointed.units / UnitsPerCm(), pointed.off,
+                      pointed.degrees, pointed.blocked ? ", something in the way" : "", s.pipboyTapePull ? "" : ", and bTapePull is off");
+            REX::INFO("holotape: the {} grip took no tape: {} {}; {} ([Pipboy] bTapeInHand)", a_side == 0 ? "left" : "right",
+                Named(near ? near : pointed.ref), where, a_because);
         }
 
         // a_world from the head in the head's axes (right, up, back), metres, as sFakeInput's RA places a hand; false if not known.
@@ -258,10 +337,19 @@ namespace ngvr::holotape
 
             // Ready: a tape a press would take, looked for every 0.1 s round the palm. Not with a weapon out, the grab holding or about to
             // hold something, nor at a holster that acts.
+            // With bTapePull, or else one the hand points at, as [Grab]'s pull points.
             if (now >= g_scanAt) {
                 g_scanAt = now + std::chrono::milliseconds(100);
                 float d = 0;
                 RE::TESObjectREFR* tape = palmOk && !g_held.ref ? NearestTape(palm, s.pipboyTapeReachCm * UnitsPerCm(), d) : nullptr;
+                g_readyPointed = {};
+                if (!tape && palmOk && !g_held.ref && s.pipboyTapePull) {
+                    const Pointed pointed = PointedTape(side, palm);
+                    if (pointed.ref && !pointed.blocked) {
+                        tape = pointed.ref;
+                        g_readyPointed = pointed;
+                    }
+                }
                 g_ready = RE::NiPointer<RE::TESObjectREFR>(tape);
             }
             const bool blocked = hands::GunOut() || grab::OwnsGrip(side) || holsters::AtSlotThatActs(side);
@@ -269,15 +357,29 @@ namespace ngvr::holotape
             const bool wasDown = g_owner[side].down;
             holsters::Own(g_owner[side], pressed, ready);
             if (pressed && !wasDown) {
+                const char* const why = hands::GunOut() ? "a weapon's out" : grab::OwnsGrip(side) ? "the grab's" : holsters::AtSlotThatActs(side) ? "a holster's" : nullptr;
                 if (g_owner[side].owns && g_ready && !g_held.ref) {
                     const float d = palmOk ? m::Length(m::Sub(Middle(g_ready->Get3D()), palm)) : 0;
+                    const bool byLine = g_readyPointed.ref == g_ready.get();
                     if (Take(side, g_ready.get()))
-                        REX::INFO("holotape: {} taken in the {} hand, its middle {:.1f} cm from the palm ([Pipboy] bTapeInHand)", Named(g_ready.get()),
-                            side == 0 ? "left" : "right", d / UnitsPerCm());
+                        REX::INFO("holotape: {} taken in the {} hand, its middle {:.1f} cm from the palm{} ([Pipboy] bTapeInHand)", Named(g_ready.get()),
+                            side == 0 ? "left" : "right", d / UnitsPerCm(),
+                            byLine ? std::format(", pointed at: {:.1f} units ({:.1f} degrees) off the line (bTapePull)", g_readyPointed.off, g_readyPointed.degrees) : std::string());
                 } else if (g_ready && blocked) {
-                    REX::INFO("holotape: {} within reach, but the grip's not its: {} ([Pipboy] bTapeInHand)", Named(g_ready.get()),
-                        hands::GunOut() ? "a weapon's out" : grab::OwnsGrip(side) ? "the grab's" : "a holster's");
+                    REX::INFO("holotape: {} within reach, but the grip's not its: {} ([Pipboy] bTapeInHand)", Named(g_ready.get()), why ? why : "");
+                } else if (palmOk && !g_held.ref) {
+                    SayWhyNot(side, palm, why ? why : "not in reach");
                 }
+            }
+            // The Pip-Boy's own hand can't bring a tape to its own wrist: a press of it near a tape or at one is only logged.
+            {
+                const int other = 1 - side;
+                static bool s_otherWas = false;
+                const bool otherPressed = (input::PlayButtons(other, frame.hand[other].buttons) & kGrip) != 0;
+                m::Vec3 otherPalm{};
+                if (otherPressed && !s_otherWas && frame.hand[other].tracked && Palm(other, otherPalm))
+                    SayWhyNot(other, otherPalm, "it's the Pip-Boy's hand; tapes are taken by the other");
+                s_otherWas = otherPressed;
             }
             g_owns[side] = g_owner[side].owns || (g_held.ref && pressed);
             g_owns[1 - side] = false;

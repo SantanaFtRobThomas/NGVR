@@ -1328,6 +1328,7 @@ namespace ngvr
             s.pipboyTapeInHand = r.getBool("Pipboy", "bTapeInHand", s.pipboyTapeInHand);
             s.pipboyTapeReachCm = std::clamp(r.getFloat("Pipboy", "fTapeReachCm", s.pipboyTapeReachCm), 1.0f, 100.0f);
             s.pipboyTapeInsertCm = std::clamp(r.getFloat("Pipboy", "fTapeInsertCm", s.pipboyTapeInsertCm), 1.0f, 100.0f);
+            s.pipboyTapePull = r.getBool("Pipboy", "bTapePull", s.pipboyTapePull);
             s.pipboyTapeLog = r.getBool("Pipboy", "bTapeLog", s.pipboyTapeLog);
             s.pipboyTarget = r.getInt("Pipboy", "iScreenTarget", s.pipboyTarget);
             s.pipboyHand = r.getInt("Pipboy", "iHand", s.pipboyHand);
