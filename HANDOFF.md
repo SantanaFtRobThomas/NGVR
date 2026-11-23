@@ -6355,8 +6355,9 @@ thread overlaps the render differently, and the gain may differ. The timing line
 render": what the late wait can overlap. Read it in the next headset log.
 Open: a bluish patch on the near road beside the left hand, both eyes, read as blue minus red over a 120x80 patch of the left
 still. It was brighter in 5 of 8 runs with the late wait (-4.5 to +0.9) and in none of 7 without (-5.2 to -5.9), steady within a
-run. With a still every 2 s (batch-1149) the late run read as the off one (-6.0 to -5.8 against -5.9 to -5.7), drifting with the
-game clock and flat with it stopped. The rendered camera (headlag, lhl0/lhl1) and the camera's history entries (`[Debug]
+run. With a still every 2 s (batch-1149, a changed recipe: the first still at 26 s, not 40, and no log keys) the late run read
+as the off one (-6.0 to -5.8 against -5.9 to -5.7), drifting about 0.2 with the game clock and flat with it stopped, so the clock
+isn't it. The rendered camera (headlag, lhl0/lhl1) and the camera's history entries (`[Debug]
 bLogEyeHistory`, f423d9f, lhe0-2) are identical in both modes, and SSR is off. With DLSS off it read -5.28 late on and -3.32 late
 off (lhl4, lhl7), so the scene itself differs between runs. Not reproduced on demand; the cause is unknown.
 
