@@ -67,6 +67,7 @@ namespace ngvr::weapontest
         std::atomic<HWND>   g_noteWnd{ nullptr };    // that window, for `ngvr.wt fill`
         std::atomic<std::int64_t> g_readBackAt{ 0 }; // steady-clock ms when the gun just put in hand is read back; 0 none
         std::atomic<std::int64_t> g_redrawSince{ 0 }; // [WeaponTest] bRedraw: steady-clock ms the built gun was sent away to be drawn again; 0 none
+        std::atomic<bool>   g_buildPending{ false }; // a build refused while a menu was open or a reload held: made once play's back
 
         bool                g_listed = false;
         std::vector<L::Gun> g_guns;
@@ -589,14 +590,17 @@ namespace ngvr::weapontest
             g_read.clear();
             g_readDone = false;
             g_builtNow = false;
+            g_buildPending = false;
             if (g_gun < 0 || g_gun >= static_cast<int>(g_guns.size())) return false;
             auto* const player = RE::PlayerCharacter::GetSingleton();
             auto* const manager = RE::ActorEquipManager::GetSingleton();
             const auto& g = g_guns[g_gun];
             auto* const gun = RE::TESForm::GetFormByID<RE::TESObjectWEAP>(g.form);
             if (!player || !manager || !gun) { Busy("no player or gun"); return false; }
-            if (!actions::InPlay()) { Busy("close the menu first"); return false; }
-            if (reload::HoldingMagazine() || reload::HoldingRound()) { Busy("finish the reload first"); return false; }
+            // Refused in a menu or mid-reload, it's made once play's back (PollKeys): a verdict given in a container menu moved the queue
+            // on to a gun never built, and the user's verdict went on it while the gun before was in hand (2026-11-23, 13:48:20).
+            if (!actions::InPlay()) { g_buildPending = true; Busy("built once the menu closes"); return false; }
+            if (reload::HoldingMagazine() || reload::HoldingRound()) { g_buildPending = true; Busy("built once the reload's done"); return false; }
             const auto& sc = g.scopes[g_scope];
             const auto& mg = g.magazines[g_mag];
             const int before = static_cast<int>(player->GetInventoryObjectCount(gun));
@@ -773,7 +777,8 @@ namespace ngvr::weapontest
         // [WeaponTest] sNextMarksOk, as the next-gun key moves on: shown = each config built since the last such key with no verdict
         // in the results file, this session's or an earlier one's, is OK; all = every scope and magazine pairing of those configs' guns
         // with no verdict too (those never built with no mods read back); none = nothing. Returns how many. A config with a verdict
-        // keeps it: the first build OK'd guns the user had NOK'd an hour before as they passed them (2026-11-22, 23:25).
+        // keeps it: the first build OK'd guns the user had NOK'd an hour before as they passed them (2026-11-22, 23:25). A queued
+        // config's verdict is the one with its queue id (L::HasVerdict).
         int MarkOnNext()
         {
             const std::string& mode = GetSettings().weaponTestNextMarksOk;
@@ -787,9 +792,7 @@ namespace ngvr::weapontest
                     for (int sc = 0; sc < static_cast<int>(g.scopes.size()); ++sc)
                         for (int mg = 0; mg < static_cast<int>(g.magazines.size()); ++mg) {
                             const bool here = std::ranges::any_of(g_seen, [&](const Seen& a_s) { return a_s.gun == gi && a_s.scope == sc && a_s.mag == mg; });
-                            const bool before = std::ranges::any_of(g_results, [&](const L::Result& a_r) {
-                                return a_r.weapon == g.key && a_r.scope == g.scopes[sc].key && a_r.magazine == g.magazines[mg].key;
-                            });
+                            const bool before = L::HasVerdict(g_results, g.key, g.scopes[sc].key, g.magazines[mg].key, {});
                             if (!here && !before) g_seen.push_back(Seen{ gi, sc, mg, {}, {}, -1, true, false, false });
                         }
                 }
@@ -798,9 +801,7 @@ namespace ngvr::weapontest
             int marked = 0;
             for (auto& seen : g_seen) {
                 const auto& sg = g_guns[seen.gun];
-                const bool judgedBefore = std::ranges::any_of(g_results, [&](const L::Result& a_r) {
-                    return a_r.weapon == sg.key && a_r.scope == sg.scopes[seen.scope].key && a_r.magazine == sg.magazines[seen.mag].key;
-                });
+                const bool judgedBefore = L::HasVerdict(g_results, sg.key, sg.scopes[seen.scope].key, sg.magazines[seen.mag].key, seen.queue);
                 if (seen.judged || judgedBefore) continue;
                 const bool built = seen.built;
                 g_gun = seen.gun;
@@ -1028,6 +1029,7 @@ namespace ngvr::weapontest
             case Action::Ok:
             case Action::Nok: {
                 if (g_gun < 0) { Busy("nothing to judge yet"); said = "nothing to judge"; break; }
+                if (g_buildPending) { Busy("not judged: this gun isn't built yet, it's built once play's back"); said = "not built yet"; break; }
                 std::string id;
                 const bool nok = a_action == Action::Nok;
                 if (auto* const seen = NoteSeen()) seen->judged = true;   // not OK'd again by the next-gun key
@@ -1081,6 +1083,23 @@ namespace ngvr::weapontest
                 REX::INFO("weapon test: the built gun {} ([WeaponTest] bRedraw)", away ? std::format("away after {} ms: drawn again", nowMs - since)
                                                                                        : std::string("never went away in 5 s: left as it is"));
             }
+        }
+        // A build refused in a menu or mid-reload, made once play's been back a second; looked at every quarter second. Built as the
+        // Pip-Boy shut, its lowering still playing, the gun was never put away for bRedraw (wqn1).
+        if (static std::int64_t s_triedAt = 0; g_buildPending.load() && nowMs - s_triedAt >= 250) {
+            s_triedAt = nowMs;
+            if (auto* task = F4SE::GetTaskInterface())
+                task->AddTask([nowMs] {
+                    static std::int64_t s_backSince = 0;
+                    if (!g_buildPending || !actions::InPlay() || reload::HoldingMagazine() || reload::HoldingRound()) { s_backSince = 0; return; }
+                    if (!s_backSince) s_backSince = nowMs;
+                    if (nowMs - s_backSince < 1000) return;
+                    s_backSince = 0;
+                    const bool built = BuildNow();
+                    REX::INFO("weapon test: play's back: {}", built ? "the gun waiting is built" + (g_queueId.empty() ? std::string() : ", queue " + g_queueId)
+                                                                     : "not built: " + g_busy);
+                    Publish();
+                });
         }
         static Key s_keys[]{ { Action::Scope }, { Action::Magazine }, { Action::Weapon }, { Action::Ok }, { Action::Nok }, { Action::Ammo } };
         const std::string* names[]{ &s.weaponTestKeyScope, &s.weaponTestKeyMagazine, &s.weaponTestKeyWeapon, &s.weaponTestKeyOk, &s.weaponTestKeyNok,

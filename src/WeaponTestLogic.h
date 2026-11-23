@@ -326,6 +326,18 @@ namespace ngvr::weapontest::logic
         return done;
     }
 
+    // Whether a config already has a verdict, so the next-gun key ([WeaponTest] sNextMarksOk) leaves it be. A queued one (a_queue its
+    // id) has one when a result carries that id, as DoneIds counts it done; any other when a result has its gun, scope and magazine.
+    // A queue asks again on purpose about builds judged before: matched by parts, the key OK'd none of the 11 such configs in the
+    // user's play test of 2026-11-23 and the queue came round to them again.
+    inline bool HasVerdict(const std::vector<Result>& a_results, std::string_view a_weapon, std::string_view a_scope, std::string_view a_magazine,
+        std::string_view a_queue)
+    {
+        return std::ranges::any_of(a_results, [&](const Result& a_r) {
+            return a_queue.empty() ? a_r.weapon == a_weapon && a_r.scope == a_scope && a_r.magazine == a_magazine : a_r.queue == a_queue;
+        });
+    }
+
     // The first entry not done after a_after (its id; empty: from the start), wrapping round to the ones before it. -1 when all are done.
     inline int NextPending(const std::vector<Queued>& a_queue, const std::set<std::string>& a_done, std::string_view a_after)
     {

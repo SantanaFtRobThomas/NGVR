@@ -110,6 +110,11 @@ int main()
         CHECK(ResultsJson(back) == text);
         const auto done = DoneIds(back);
         CHECK(done.size() == 1 && done.contains("q1"));
+        // A verdict: by queue id for a queued config, by parts for any other.
+        CHECK(HasVerdict(back, back[0].weapon, back[0].scope, back[0].magazine, ""));
+        CHECK(HasVerdict(back, "other", "", "", "q1"));
+        CHECK(!HasVerdict(back, back[0].weapon, back[0].scope, back[0].magazine, "q9"));
+        CHECK(!HasVerdict(back, "other", back[0].scope, back[0].magazine, ""));
         CHECK(ParseResults("[{\"id\": \"a\"}, 3, {\"verdict\": \"OK\"}]", why, skipped).size() == 1 && skipped == 2);
         CHECK(ParseResults("  \n", why, skipped).empty());
         CHECK(ResultsJson({}) == "[]\n");
