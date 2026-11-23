@@ -15,6 +15,8 @@
 #include "Panel.h"
 #include "Terminal.h"
 
+#include <d3d11.h>
+#undef ERROR
 #include <openvr.h>
 
 namespace ngvr
@@ -605,6 +607,7 @@ namespace ngvr
             }
             Frame WaitFrame() override
             {
+                Pace();
                 Frame f;
                 f.head = HeadPose();
                 const auto& st = GetSettings();
@@ -641,10 +644,57 @@ namespace ngvr
                     for (int j = 0; j < 3; ++j) p.rot[i][j] = yaw[i][0] * pitch[0][j] + yaw[i][1] * pitch[1][j] + yaw[i][2] * pitch[2][j];
                 return p;
             }
-            bool Submit(ID3D11Texture2D*, ID3D11Texture2D*, bool) override { return true; }
+            // [Debug] fFakePaceHz: the frame is paced as SteamVR with ALVR paces it, so a harness run's frame time is the headset's: the
+            // wait returns once the GPU has finished the frame just submitted (an event query at Submit), fFakePaceAfterGpuMs after it
+            // (the compositor's and the stream's turn), and never sooner than a period after the last return. The headset's logs show
+            // late frames as longer frames (16 ms, none shown twice), not a missed vsync, so there is no vsync grid here.
+            bool Submit(ID3D11Texture2D* a_left, ID3D11Texture2D*, bool) override
+            {
+                if (GetSettings().fakePaceHz <= 0.0f || !a_left) return true;
+                if (!m_paceCtx) {
+                    ID3D11Device* d = nullptr;
+                    a_left->GetDevice(&d);
+                    if (d) {
+                        d->GetImmediateContext(&m_paceCtx);
+                        D3D11_QUERY_DESC q{ D3D11_QUERY_EVENT, 0 };
+                        if (FAILED(d->CreateQuery(&q, &m_paceDone))) m_paceDone = nullptr;
+                        d->Release();
+                        REX::INFO("fake headset: paced at {} Hz, {} ms after the GPU's done ([Debug] fFakePaceHz)", GetSettings().fakePaceHz, GetSettings().fakePaceAfterGpuMs);
+                    }
+                }
+                if (m_paceCtx && m_paceDone) { m_paceCtx->End(m_paceDone); m_pacePending = true; m_paceSubmit = std::chrono::steady_clock::now(); }
+                return true;
+            }
+            void Pace()
+            {
+                const auto& st = GetSettings();
+                if (st.fakePaceHz <= 0.0f) return;
+                using clock = std::chrono::steady_clock;
+                if (m_pacePending && m_paceCtx && m_paceDone) {
+                    while (m_paceCtx->GetData(m_paceDone, nullptr, 0, 0) == S_FALSE) std::this_thread::sleep_for(std::chrono::microseconds(100));
+                    m_pacePending = false;
+                    const auto done = clock::now();
+                    m_paceTail += std::chrono::duration<double, std::milli>(done - m_paceSubmit).count();
+                    const auto after = done + std::chrono::microseconds(static_cast<long long>(st.fakePaceAfterGpuMs * 1000.0f));
+                    std::this_thread::sleep_until(after);
+                }
+                const auto period = std::chrono::nanoseconds(static_cast<long long>(1e9 / st.fakePaceHz));
+                if (m_paceLast.time_since_epoch().count()) std::this_thread::sleep_until(m_paceLast + period);
+                m_paceLast = clock::now();
+                if (++m_paceFrames == 600) {
+                    REX::INFO("fake headset: the GPU done {:.2f} ms after the submit, a frame over 600 ([Debug] fFakePaceHz)", m_paceTail / 600.0);
+                    m_paceFrames = 0; m_paceTail = 0;
+                }
+            }
         private:
             EyeInfo     m_eye[2]{};
             KeyboardBox m_keyboard;
+            ID3D11DeviceContext* m_paceCtx = nullptr;
+            ID3D11Query* m_paceDone = nullptr;
+            bool m_pacePending = false;
+            std::chrono::steady_clock::time_point m_paceLast{}, m_paceSubmit{};
+            double m_paceTail = 0;
+            int m_paceFrames = 0;
         };
 
         Headset* g_headset = nullptr;

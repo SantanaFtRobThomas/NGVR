@@ -1293,6 +1293,8 @@ namespace ngvr
         bool        fakeHeadset = false;   // no runtime: a fixed pose, for unattended runs
         float       fakeYawDegrees = 20;   // the fake headset's pose: yaw left positive, pitch up positive
         float       fakePitchDegrees = 0;
+        float       fakePaceHz = 0;       // [Debug] fFakePaceHz: the fake headset's wait paced as the real one's (after the GPU's done, a period apart); 0 = off
+        float       fakePaceAfterGpuMs = 0.5f; // [Debug] fFakePaceAfterGpuMs: how long after the GPU's done the wait returns
         bool        skipCameraUpdatePass = false;  // don't run the camera root's update pass after turning it (a test setting)
         float       fakeLeftStickX = 0, fakeLeftStickY = 0, fakeRightStickX = 0, fakeRightStickY = 0;  // the fake headset's sticks
         int         fakeLeftButtons = 0, fakeRightButtons = 0;  // VrButton bits held on the fake controllers

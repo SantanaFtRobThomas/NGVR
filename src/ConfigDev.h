@@ -91,6 +91,8 @@ namespace ngvr::config
         "Debug.sWatchActor",
         "Debug.fVatsCritCharge",
         "Debug.fFakeYawDegrees",
+        "Debug.fFakePaceHz",
+        "Debug.fFakePaceAfterGpuMs",
         "Debug.fFakePitchDegrees",
         "Debug.bSkipCameraUpdatePass",
         "Debug.fFakeLeftStickX",

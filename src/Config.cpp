@@ -1650,6 +1650,8 @@ namespace ngvr
             s.markBackBuffer = r.getBool("Debug", "bMarkBackBuffer", s.markBackBuffer);
             s.fakeHeadset = r.getBool("Debug", "bFakeHeadset", s.fakeHeadset);
             s.fakeYawDegrees = r.getFloat("Debug", "fFakeYawDegrees", s.fakeYawDegrees);
+            s.fakePaceHz = std::clamp(r.getFloat("Debug", "fFakePaceHz", s.fakePaceHz), 0.0f, 240.0f);
+            s.fakePaceAfterGpuMs = std::clamp(r.getFloat("Debug", "fFakePaceAfterGpuMs", s.fakePaceAfterGpuMs), 0.0f, 20.0f);
             s.fakePitchDegrees = r.getFloat("Debug", "fFakePitchDegrees", s.fakePitchDegrees);
             s.skipCameraUpdatePass = r.getBool("Debug", "bSkipCameraUpdatePass", s.skipCameraUpdatePass);
             s.fakeLeftStickX = r.getFloat("Debug", "fFakeLeftStickX", s.fakeLeftStickX);
