@@ -187,6 +187,7 @@ namespace ngvr
             s.firstPersonInWorld = r.getBool("Stereo", "bFirstPersonInWorld", s.firstPersonInWorld);
             s.firstPersonOwnFrustum = r.getBool("Stereo", "bFirstPersonOwnFrustum", s.firstPersonOwnFrustum);
             s.keepScreenMenus = r.getString("Stereo", "sKeepScreenMenus", s.keepScreenMenus);
+            s.interfaceOnceMenus = r.getString("Stereo", "sInterfaceOnceMenus", s.interfaceOnceMenus);
             s.handsEnabled = r.getBool("Hands", "bEnabled", s.handsEnabled);
             s.gripPitch = r.getFloat("Hands", "fGripPitchDegrees", s.gripPitch);
             s.gripYaw = r.getFloat("Hands", "fGripYawDegrees", s.gripYaw);

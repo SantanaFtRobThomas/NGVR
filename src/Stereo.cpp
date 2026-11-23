@@ -2809,6 +2809,23 @@ namespace ngvr
         // that (trm1's bind trace). So the right eye's world showed an empty screen and the left eye's the last frame's (tc18, trm0).
         // While a listed menu is up, the target is copied aside before the left eye's call and back after it.
         ID3D11Texture2D* g_keptScreen = nullptr;
+        // [Stereo] sInterfaceOnceMenus: whether a listed menu is up; the change logged.
+        bool InterfaceOnceMenuUp()
+        {
+            const auto& list = GetSettings().interfaceOnceMenus;
+            if (list.empty()) return false;
+            const char* up = nullptr;
+            if (auto* uiSingleton = RE::UI::GetSingleton())
+                for (const auto& m : menus::Stack(uiSingleton))
+                    if (m && ui::NameInList(list, m->menuName.c_str())) { up = m->menuName.c_str(); break; }
+            static bool s_was = false;
+            if ((up != nullptr) != s_was) {
+                s_was = up != nullptr;
+                if (up) REX::INFO("stereo: '{}' is up: the interface's 3D pieces drawn in the right eye's image-space pass only ([Stereo] sInterfaceOnceMenus)", up);
+                else REX::INFO("stereo: the interface's 3D pieces drawn in both eyes' image-space passes again");
+            }
+            return up != nullptr;
+        }
         ID3D11Texture2D* ScreenToKeep()
         {
             const auto& s = GetSettings();
@@ -2902,6 +2919,11 @@ namespace ngvr
         template <int N>
         std::uint64_t WrappedInterface3D(std::uint64_t a_1, std::uint64_t a_2, std::uint64_t a_3, std::uint64_t a_4)
         {
+            if constexpr (N == 0) {
+                // [Stereo] sInterfaceOnceMenus: the left eye's call is NGVR's extra one; the UI draws once, after both eyes, from the last.
+                // The game reloads what it needs after the call, so its return goes unread (re/text.asm 0x1421fa299, 0x1421fa2e3).
+                if (g_stereoFrame && g_eyeIndex == 0 && InterfaceOnceMenuUp()) return 0;
+            }
             if (g_uiBindTrace) REX::INFO("uibind: interface render {} starts", N);
             const bool depth = HaveUiDepth();   // [Debug] bLogImagespace wraps them without it, only to count their draws
             if (depth) UseWorldDepth(false);
@@ -2927,7 +2949,8 @@ namespace ngvr
         }
         void WrapInterface3D()
         {
-            if (!HaveUiDepth() && !GetSettings().logImagespace && GetSettings().keepScreenMenus.empty() && !GetSettings().terminalTintScreen) return;   // [Stereo] sKeepScreenMenus needs the first call wrapped
+            if (!HaveUiDepth() && !GetSettings().logImagespace && GetSettings().keepScreenMenus.empty() && !GetSettings().terminalTintScreen &&
+                GetSettings().interfaceOnceMenus.empty()) return;   // [Stereo] sKeepScreenMenus needs the first call wrapped
             WrapInterfacePointer<0>(2712900);
             WrapInterfacePointer<1>(2712901);
         }
