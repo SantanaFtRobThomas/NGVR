@@ -2284,6 +2284,10 @@ namespace ngvr::reload
         static bool s_hammerWrote = false, s_hammerMoved = false;
         static RE::NiAVObject* s_crank = nullptr;   // sCrankWeapons: the crank's node, drawn turned every frame
         static RE::NiTransform s_crankRest;
+        static RE::NiAVObject* s_cover = nullptr;   // sCovers: the cover's node, drawn opened while the magazine's out
+        static RE::NiTransform s_coverRest;
+        static CoverEntry s_coverEntry;
+        static float s_coverShare = 0;              // how far open it's drawn, 0 to 1
         static std::uint32_t s_hammerShots = 0;
         static float s_hammerWidest = 0, s_hammerPublished = 0;
         static m::Vec3 s_hammerWidestAxis{ 1, 0, 0 };
@@ -2308,6 +2312,9 @@ namespace ngvr::reload
         if (!s.reloadEnabled) return;
         if (a_held != s_held.get()) {
             HideGun(nullptr, nullptr, false);
+            // sCovers: a cover left open is shut on the gun it's on, which s_held still keeps, so a model drawn again doesn't measure its
+            // open turn as its rest.
+            if (s_cover && s_coverShare > 0 && s_held) s_cover->local = s_coverRest;
             s_held.reset(a_held);
             s_magazine = s_bolt = nullptr;
             s_round = s_lever = nullptr;
@@ -2320,6 +2327,8 @@ namespace ngvr::reload
             s_hammer = nullptr;
             s_hammerWrote = s_hammerMoved = false;
             s_crank = nullptr;
+            s_cover = nullptr;
+            s_coverShare = 0;
             s_hammerShots = 0;
             s_hammerWidest = s_hammerPublished = 0;
             s_openerShapes.clear();
@@ -2863,6 +2872,23 @@ namespace ngvr::reload
                     }
                 }
             }
+            // [Reload] sCovers: a cover by its node's name, opened about its own origin and the axis listed while the magazine's out.
+            s_cover = nullptr;
+            s_coverShare = 0;
+            std::string coverKey = key;   // key is only a gun's without a magazine; a cover is on one with
+            if (coverKey.empty() && !s.reloadCovers.empty())
+                if (auto* const player = RE::PlayerCharacter::GetSingleton())
+                    if (auto* const form = EquippedGun(player).form) coverKey = KeyOf(form);
+            if (CoverEntry coverEntry; CoverOf(s.reloadCovers, coverKey, coverEntry)) {
+                auto* const cover = a_held->GetObjectByName(RE::BSFixedString{ coverEntry.node.c_str() });
+                if (cover && cover != a_held && cover->parent) {
+                    s_cover = cover;
+                    s_coverRest = cover->local;
+                    s_coverEntry = coverEntry;
+                }
+                if (s.reloadLog) REX::INFO("reload: '{}': on sCovers, its cover '{}' {}", a_held->name.c_str(), coverEntry.node, s_cover ? std::format("opens {:.0f} degrees about ({:.2f} {:.2f} {:.2f}) of its own while the magazine's out",
+                    coverEntry.degrees, coverEntry.axis.x, coverEntry.axis.y, coverEntry.axis.z) : std::string("isn't there"));
+            }
             // [Reload] sCrankWeapons: the crank by its node's name, turned about its own origin and the axis listed.
             s_crank = nullptr;
             if (CellEntry crankEntry; !parts.complete && !parts.single && !parts.breech && CellOf(s.reloadCrankWeapons, key, crankEntry)) {
@@ -3070,6 +3096,35 @@ namespace ngvr::reload
                 }
             }
         };
+        // [Reload] sCovers: the cover drawn open while the magazine's out of the gun (held, falling or gone), shut as it's seated, each over
+        // fCoverSeconds. The Alien Blaster's side cover swings out on its hinge as the game's reload opens it, so the cell isn't drawn
+        // through it (the user's weapon test, 23 Nov).
+        if (s_cover && s_cover->parent) {
+            Wanted wanted;
+            { std::scoped_lock l(g_mutex); wanted = g_wanted; }
+            const bool open = wanted.serial == s_serial && wanted.magazine != Shown::kInPlace;
+            static auto s_coverLast = std::chrono::steady_clock::now();
+            const auto coverNow = std::chrono::steady_clock::now();
+            const float coverDt = std::min(std::chrono::duration<float>(coverNow - s_coverLast).count(), 0.1f);
+            s_coverLast = coverNow;
+            const float was = s_coverShare;
+            const float step = s.reloadCoverSeconds > 1e-3f ? coverDt / s.reloadCoverSeconds : 1.0f;
+            s_coverShare = std::clamp(s_coverShare + (open ? step : -step), 0.0f, 1.0f);
+            if (s_coverShare > 0 || was > 0) {
+                Xform l = hands::ToXform(s_coverRest);
+                l.r = m::Mul(l.r, CrankTurn(s_coverEntry.axis, s_coverEntry.degrees * s_coverShare));
+                hands::FromXform(l, s_cover->local);
+                RE::NiUpdateData data;
+                s_cover->UpdateDownwardPass(data, 0);
+            }
+            if (s.reloadLog && (s_coverShare == 1) != (was == 1)) {
+                // Where a point a little behind the hinge (the Alien Blaster's cover's middle in its rest is 1.8 behind it) is drawn on the gun.
+                const Xform onGun = hands::Compose(hands::Inverse(hands::ToXform(s_cover->parent->world)), hands::ToXform(s_cover->world));
+                const m::Vec3 middle = hands::Apply(onGun, hands::Apply(hands::Inverse(hands::ToXform(s_coverRest)), m::Vec3{ -3.85f, 4.75f, 2.54f }));
+                REX::INFO("reload: the cover '{}' drawn {}: the point at (-3.85 4.75 2.54) in its rest drawn at ({:.2f} {:.2f} {:.2f}) on its parent (sCovers)",
+                    s_cover->name.c_str(), s_coverShare == 1 ? "open" : "shutting", middle.x, middle.y, middle.z);
+            }
+        }
         // sCrankWeapons: the crank drawn as far round as the hand's turned it, every frame, so the game's own turning of it doesn't show.
         if (s_crank) {
             if (!s_crank->parent) return;

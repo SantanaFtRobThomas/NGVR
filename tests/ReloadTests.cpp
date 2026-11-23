@@ -507,6 +507,19 @@ int main() {
         CHECK(WellMouthOf(list, "ccbgsfo4116-heavyflamer.esl|000809") == 2.5f);
         CHECK(WellMouthOf(list, "fallout4.esm|004822") == 0 && WellMouthOf(list, "fallout4.esm|00463f") == 0 && WellMouthOf(list, "fallout4.esm|0d1eb0") == 0);
         CHECK(WellMouthOf("", "fallout4.esm|0e5881") == 0 && WellMouthOf("fallout4.esm|0e5881:3,fallout4.esm|0e5881:4", "fallout4.esm|0e5881") == 4.0f);
+        // sCovers: node, degrees and way; the last entry for a gun counts, a broken one takes nothing.
+        CoverEntry cover;
+        const char* covers = "fallout4.esm|0ff995:WeaponExtra1:80:-z, dlcnukaworld.esm|01a5be : WeaponExtra1 : 45.5 : 0/1/0";
+        CHECK(CoverOf(covers, "Fallout4.esm|0FF995", cover) && cover.node == "WeaponExtra1" && cover.degrees == 80.0f && cover.axis.z == -1 && cover.axis.x == 0);
+        CHECK(CoverOf(covers, "dlcnukaworld.esm|01a5be", cover) && cover.degrees == 45.5f && cover.axis.y == 1);
+        CHECK(!CoverOf(covers, "fallout4.esm|004822", cover) && !CoverOf("", "fallout4.esm|0ff995", cover));
+        CHECK(!CoverOf("fallout4.esm|0ff995:WeaponExtra1:80", "fallout4.esm|0ff995", cover));
+        CHECK(!CoverOf("fallout4.esm|0ff995:WeaponExtra1:far:-z", "fallout4.esm|0ff995", cover));
+        CHECK(!CoverOf("fallout4.esm|0ff995::80:-z", "fallout4.esm|0ff995", cover));
+        CHECK(!CoverOf("fallout4.esm|0ff995:WeaponExtra1:400:-z", "fallout4.esm|0ff995", cover));
+        CHECK(!CoverOf("fallout4.esm|0ff995:WeaponExtra1:80:w", "fallout4.esm|0ff995", cover));
+        CHECK(CoverOf("fallout4.esm|0ff995:A:10:x,fallout4.esm|0ff995:B:20:y", "fallout4.esm|0ff995", cover) && cover.node == "B" && cover.degrees == 20.0f);
+        CHECK(!CoverOf("fallout4.esm|0ff995:A:10:x,fallout4.esm|0ff995:B:20", "fallout4.esm|0ff995", cover));
         // sCapacities: whole numbers of 1 or more, else the game's (0).
         const char* caps = "fallout4.esm|1025ac:1,fallout4.esm|004822:0.5,fallout4.esm|00463f:12";
         CHECK(CapacityOf(caps, "fallout4.esm|1025ac") == 1 && CapacityOf(caps, "fallout4.esm|00463f") == 12);

@@ -941,6 +941,47 @@ inline float PerGunNumber(std::string_view list, std::string_view key) {
     return out;
 }
 inline float WellMouthOf(std::string_view list, std::string_view key) { return PerGunNumber(list, key); }
+// [Reload] sCovers: a cover on the gun opened while its magazine's out, "plugin|id:node:degrees:way", comma-separated: the cover's node by
+// name, and how far it turns about an axis of its own (ParseWay's), as the game's reload turns it (CrankTurn's sense). The last entry for
+// a gun counts. False for a gun not listed, or an entry without a node, a number of degrees from -360 to 360, or a way.
+struct CoverEntry {
+    std::string node;
+    float       degrees = 0;
+    math::Vec3  axis{ 0, 0, 1 };
+};
+inline bool CoverOf(std::string_view list, std::string_view key, CoverEntry& out) {
+    const auto trim = [](std::string_view t) {
+        while (!t.empty() && (t.front() == ' ' || t.front() == '\t')) t.remove_prefix(1);
+        while (!t.empty() && (t.back() == ' ' || t.back() == '\t')) t.remove_suffix(1);
+        return t;
+    };
+    bool found = false;
+    CoverEntry last;
+    while (!list.empty()) {
+        const auto comma = list.find(',');
+        const std::string_view entry = list.substr(0, comma);
+        list.remove_prefix(comma == std::string_view::npos ? list.size() : comma + 1);
+        const auto bar = entry.find('|');
+        const auto colon = bar == std::string_view::npos ? std::string_view::npos : entry.find(':', bar);
+        if (colon == std::string_view::npos || !OnKeys(entry.substr(0, colon), key)) continue;
+        std::string_view rest = entry.substr(colon + 1);
+        const auto second = rest.find(':');
+        const auto third = second == std::string_view::npos ? std::string_view::npos : rest.find(':', second + 1);
+        found = false;
+        if (third == std::string_view::npos) continue;
+        CoverEntry e;
+        e.node = std::string(trim(rest.substr(0, second)));
+        const std::string degrees(trim(rest.substr(second + 1, third - second - 1)));
+        char* end = nullptr;
+        e.degrees = degrees.empty() ? 0.0f : std::strtof(degrees.c_str(), &end);
+        if (e.node.empty() || degrees.empty() || !end || *end || !std::isfinite(e.degrees) || std::fabs(e.degrees) > 360.0f) continue;
+        if (!ParseWay(rest.substr(third + 1), e.axis)) continue;
+        last = e;
+        found = true;
+    }
+    if (found) out = last;
+    return found;
+}
 // [Reload] sCapacities: how many a gun holds, in place of the game's: the Flare Gun's is 0, a flare at a time. 0 = the game's.
 inline int CapacityOf(std::string_view list, std::string_view key) {
     const float n = PerGunNumber(list, key);
