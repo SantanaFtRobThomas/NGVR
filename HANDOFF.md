@@ -6315,6 +6315,84 @@ Notes:
 - The Pip-Boy's own hand never takes a tape; with a gun drawn the other doesn't either. The checklist item says to put the gun away.
 - `kwbook.py` (scratchpad): the records of given types whose KWDA has a keyword, by reading Fallout4.esm's top groups.
 
+### GPU and frame time (2026-11-24 night)
+
+The user asked for GPU time back without losing quality, and named custom shaders, smarter borrowing, preculled objects, other
+mods, and textures. Everything here ran at the user's Sanctuary spot with the user's INI and eye size (2144x2337), on an idle
+machine. Notes, tables and every run: `shots/work/gpu-research-2026-11-23.md`; batches 1134 to 1149 in `shots/work/s1112`.
+
+**The headset's frame isn't the harness's.** An unpaced harness run keeps the GPU busy, so its frame time is GPU throughput. On
+the headset, `WaitGetPoses` returns once the last frame's GPU work is done, so the frame is the render thread's time from the
+wait to the submit plus the GPU's tail after the submit, about 7 + 7 ms, and the GPU idles about 3.7 ms a frame. `[Debug]
+fFakePaceHz` (fc1e12f) makes the fake headset wait that way: it matched five heavy headset sessions (frame 14.2 to 15.6, world L
+3.4 to 3.7, wait 7.0 to 7.6; the rig 14.87, 3.84, 7.89). Use 120 Hz so the period never binds. The wait spins by default
+(fdb4970); `bFakePaceSleep` sleeps, as `WaitGetPoses` blocks, and overshoots by up to a millisecond.
+
+**What the levers are worth.** Frame ms, paced at 120 Hz unless said.
+
+| Change | Before | After | Runs | Kind |
+|---|---|---|---|---|
+| `[VR] bLatePoseWait`, no menu | 12.83, 12.84 | 12.35, 12.34 | lpw0/b, lpw1/a | measured, rig |
+| `[VR] bLatePoseWait`, Pip-Boy | 13.88 | 12.21 | lpw2, lpw3 | measured, rig |
+| `[VR] bLatePoseWait`, a container | 16.35 | 13.84 | lpw4, lpw5 | measured, rig |
+| `bBorrowRightEye=0`, with the late wait | 12.35 | 11.85 | lpw1, lpw8 | measured, rig |
+| AO on, late wait and borrowing off | 12.83 (today's settings) | 12.95 | lpw0, lpw9 | measured, rig |
+| `sInterfaceOnceMenus=ContainerMenu`, unpaced | 11.93, 11.93; 11.76 | 11.36; 11.16 | idc0/2, idc1; idc4, idc3 | measured |
+| A sleeping pose wait in the rig, no menu | 12.82, 12.87 spinning | 14.17, 14.20 | cfq0/3, cfq1/2 | measured; overshoot |
+| `[DLSS] bMipBias=0`, unpaced GPU | 10.00, 10.01 | 9.75, 9.82 | mbx0-3 | measured; softer textures |
+| DXVK legacy binding, relaxedBarriers | 9.98, 10.04 | 9.93 to 10.02 | dxa0-5 | measured, nothing |
+
+**The late pose wait (`[VR] bLatePoseWait`, fe4bcd5, off).** openvr.h: `WaitGetPoses` "should be called at the last moment before needing
+to start rendering", and `PostPresentHandoff` is for a game that can't wait right after its present. With it on, the frame's
+handed over with `PostPresentHandoff` and no wait; the wait is made in `HookedRenderPreUI`, before `PlaceCameraFromNewestPose`
+and `hands::Update`, which take its poses through `SetLatestPoses` (poses only, the serial kept, so `Actions`' once-a-frame events
+don't go twice; the camera re-places on a pose count). The present's frame keeps fresh buttons and takes the last render's
+steadied poses (`TakeLatestPoses`); `SteadyHands` runs once a frame, on the late poses. A frame with no world (a loading screen)
+waits at the present; a submit with a wait owed waits first, so every `Submit` follows a `WaitGetPoses`. The log counts where each
+wait was made every 3600 frames. Proof is the rig only: the fake goes through the same Stereo path (handoffs = late waits + 1).
+Unproven on the headset: there the game reads the pad during 400 to 500 of 600 world renders (the rig: 5), so the game's update
+thread overlaps the render differently, and the gain may differ. The timing line now gives "the wait's end to the world's
+render": what the late wait can overlap. Read it in the next headset log.
+Open: a bluish patch on the near road beside the left hand, both eyes, read as blue minus red over a 120x80 patch of the left
+still. It was brighter in 5 of 8 runs with the late wait (-4.5 to +0.9) and in none of 7 without (-5.2 to -5.9), steady within a
+run. With a still every 2 s (batch-1149) the late run read as the off one (-6.0 to -5.8 against -5.9 to -5.7), drifting with the
+game clock and flat with it stopped. The rendered camera (headlag, lhl0/lhl1) and the camera's history entries (`[Debug]
+bLogEyeHistory`, f423d9f, lhe0-2) are identical in both modes, and SSR is off. With DLSS off it read -5.28 late on and -3.32 late
+off (lhl4, lhl7), so the scene itself differs between runs. Not reproduced on demand; the cause is unknown.
+
+**Borrowing.** gpp1 against gpp0 by pass: it saves 0.66 ms in the right eye (G-buffer 0.38, composite 0.10, lights 0.10) and costs
+0.98 (splat CS 0.36, the left keep 0.22, copies 0.19, mask 0.06, the sun shadow segment 0.15). A rewrite's ceiling is 0.66 less
+its own cost. Off shows no change in stills (on against off 580 to 650 MAE, repeats 380 to 670).
+
+**The container's item (02a0c20).** The interface's first call (`WrappedInterface3D<0>`) ran in both eyes' image-space passes; the UI is
+drawn once after both eyes, so the left eye's drawing was thrown away (rt18 0.28 ms, rt45 0.07). `[Stereo] sInterfaceOnceMenus`
+skips the left call while a listed menu is up; the game reloads what it needs after the call (re/text.asm 0x1421fa299), so the
+return goes unread. Proven for ContainerMenu (the turning item in both eyes). The Pip-Boy's STAT page and a projected terminal
+showed no gain; the in-world monitor, the lockpick, the bench, the power armor HUD, scopes and VATS weren't run.
+
+**Where the rest goes (inferred from the paced pass profile, whose sum reads ~1.7 ms short of the frame).** DLAA 1.78 ms an
+eye, a third of the GPU. The GPU waits at the frame boundary (~2 ms) and in the left eye's sun shadows (~0.7, the render thread
+culling cascades). The Pip-Boy's +1.1 ms is render-thread time before the eyes: Scaleform's copy loop (0x141aa75c0), hash probes
+and refcount drops. Textures: sharper mips cost 0.22 ms; the rest of texture cost is memory, not time.
+
+**The CPU's clocks.** Ryzen 7 5800X3D, amd-pstate-epp, governor powersave, EPP balance_performance. At 120 Hz (cfq0-3) a sleeping
+wait left the render thread's eyes at 5.47 ms against 5.20 spinning, with the fastest cores at 4440 MHz either way, so the busy core
+isn't clocking down: no case for changing the EPP.
+
+Commits: fdb4970 (the rig spins, `bFakePaceSleep`, the pass timer's left-out count), 02a0c20 (`sInterfaceOnceMenus`), fe4bcd5
+(`bLatePoseWait`), f423d9f (`bLogEyeHistory`). User INI: `[Stereo] sInterfaceOnceMenus=ContainerMenu`; `bLatePoseWait` and
+`bBorrowRightEye` left as they were, as both change what the eyes see or when.
+
+**The named topics.** Custom shaders: none rewritten; the profile's biggest pass is DLAA (NVIDIA's, closed), and the
+G-buffer's right-eye share is what borrowing already takes. Preculled objects: the scene lists kept from the left eye's cull
+(Lever 1 above, 2026-11-16) saved 0.55 to 0.8 ms of render thread, no GPU, and hung the game. Other mods: SourceVR's repo
+holds a README and release notes, no code and no licence; FO4VR uses SteamVR's hidden-area mesh, which ALVR leaves empty (0
+triangles). Textures: the mip bias row above; the rest is video memory, not time.
+
+Parked, with what they'd cost: quad views (doubles the render thread's eyes), DLAA on a centre region (periphery aliased),
+presets E/F (the user called F terrible), a lens mask (no visible-area data from ALVR), single-pass (+0.8 GPU), ReBAR (off in
+the BIOS or driver: BAR1 256 MiB).
+
 ### Answers to the checklist of 23 November, evening (2026-11-23)
 
 The user answered by the numbers the terminal showed: the report's checklist was written 11, 40 to 46, and markdown numbered it on
