@@ -93,6 +93,7 @@ namespace ngvr::config
         "Debug.fFakeYawDegrees",
         "Debug.fFakePaceHz",
         "Debug.fFakePaceAfterGpuMs",
+        "Debug.bFakePaceSleep",
         "Debug.fFakePitchDegrees",
         "Debug.bSkipCameraUpdatePass",
         "Debug.fFakeLeftStickX",

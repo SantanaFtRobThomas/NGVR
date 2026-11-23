@@ -670,16 +670,26 @@ namespace ngvr
                 const auto& st = GetSettings();
                 if (st.fakePaceHz <= 0.0f) return;
                 using clock = std::chrono::steady_clock;
+                // Spun, with a yield, not slept: a sleep here overshot by about half a millisecond (14.39 ms frames at 72 Hz, plx1).
+                // [Debug] bFakePaceSleep: slept, as a runtime's blocking wait lets the CPU idle, overshoot and all (cfq0-3: the eyes 5.47 ms
+                // on the render thread against 5.20 spun; the fastest cores' clocks the same).
+                const bool sleep = st.fakePaceSleep;
+                const auto spinUntil = [sleep](clock::time_point a_t) {
+                    if (sleep) { std::this_thread::sleep_until(a_t); return; }
+                    while (clock::now() < a_t) std::this_thread::yield();
+                };
                 if (m_pacePending && m_paceCtx && m_paceDone) {
-                    while (m_paceCtx->GetData(m_paceDone, nullptr, 0, 0) == S_FALSE) std::this_thread::sleep_for(std::chrono::microseconds(100));
+                    while (m_paceCtx->GetData(m_paceDone, nullptr, 0, 0) == S_FALSE) {
+                        if (sleep) std::this_thread::sleep_for(std::chrono::microseconds(100));
+                        else std::this_thread::yield();
+                    }
                     m_pacePending = false;
                     const auto done = clock::now();
                     m_paceTail += std::chrono::duration<double, std::milli>(done - m_paceSubmit).count();
-                    const auto after = done + std::chrono::microseconds(static_cast<long long>(st.fakePaceAfterGpuMs * 1000.0f));
-                    std::this_thread::sleep_until(after);
+                    spinUntil(done + std::chrono::microseconds(static_cast<long long>(st.fakePaceAfterGpuMs * 1000.0f)));
                 }
                 const auto period = std::chrono::nanoseconds(static_cast<long long>(1e9 / st.fakePaceHz));
-                if (m_paceLast.time_since_epoch().count()) std::this_thread::sleep_until(m_paceLast + period);
+                if (m_paceLast.time_since_epoch().count()) spinUntil(m_paceLast + period);
                 m_paceLast = clock::now();
                 if (++m_paceFrames == 600) {
                     REX::INFO("fake headset: the GPU done {:.2f} ms after the submit, a frame over 600 ([Debug] fFakePaceHz)", m_paceTail / 600.0);

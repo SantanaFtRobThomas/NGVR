@@ -102,7 +102,7 @@ namespace ngvr::gputimer
         bool g_open = false, g_on = false;
         struct Acc { double ms = 0; double marks = 0; };
         std::unordered_map<std::string, Acc> g_acc;
-        int g_frames = 0, g_dropped = 0, g_full = 0;
+        int g_frames = 0, g_dropped = 0, g_full = 0, g_leftOut = 0;
         double g_total = 0;
         std::string g_section = "frame start";   // the last of the frame's main marks, which the other marks' names start with
         void Mark(std::string_view a_label)
@@ -140,12 +140,13 @@ namespace ngvr::gputimer
             double listed = 0;
             const std::size_t shown = std::min<std::size_t>(all.size(), 60);
             for (std::size_t i = 0; i < shown; ++i) listed += all[i].second.ms;
-            REX::INFO("gpu passes: {:.2f} ms a frame over {} frames, start to start; {} names, the {} costliest {:.2f} ms{}{}", g_total / g_frames, g_frames,
+            REX::INFO("gpu passes: {:.2f} ms a frame over {} frames, start to start; {} names, the {} costliest {:.2f} ms{}{}{}", g_total / g_frames, g_frames,
                 all.size(), shown, listed / g_frames, g_dropped ? std::format("; {} frames disjoint", g_dropped) : std::string{},
-                g_full ? std::format("; {} marks past the {} a frame", g_full, kMax) : std::string{});
+                g_full ? std::format("; {} marks past the {} a frame", g_full, kMax) : std::string{},
+                g_leftOut ? std::format("; {} frames left out, the ring full", g_leftOut) : std::string{});
             for (std::size_t i = 0; i < shown; ++i)
                 REX::INFO("gpu pass: {:6.3f} ms {:5.1f}x  {}", all[i].second.ms / g_frames, all[i].second.marks / g_frames, all[i].first);
-            g_acc.clear(); g_frames = 0; g_total = 0; g_dropped = 0; g_full = 0;
+            g_acc.clear(); g_frames = 0; g_total = 0; g_dropped = 0; g_full = 0; g_leftOut = 0;
             return true;
         }
         // At the frame's start: the frame before ends here, and a new one opens.
@@ -164,7 +165,7 @@ namespace ngvr::gputimer
             }
             while (Collect()) {}
             auto& f = g_p[g_w];
-            if (f.inFlight) return;   // the ring is full: this frame left out
+            if (f.inFlight) { ++g_leftOut; return; }   // the ring is full: this frame left out
             g_context->Begin(f.disjoint);
             f.n = 0;
             g_open = true;
