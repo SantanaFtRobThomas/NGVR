@@ -6319,7 +6319,7 @@ Notes:
 
 The user asked for GPU time back without losing quality, and named custom shaders, smarter borrowing, preculled objects, other
 mods, and textures. Everything here ran at the user's Sanctuary spot with the user's INI and eye size (2144x2337), on an idle
-machine. Notes, tables and every run: `shots/work/gpu-research-2026-11-23.md`; batches 1134 to 1149 in `shots/work/s1112`.
+machine. Notes, tables and every run: `shots/work/gpu-research-2026-11-23.md`; batches 1134 to 1152 in `shots/work/s1112`.
 
 **The headset's frame isn't the harness's.** An unpaced harness run keeps the GPU busy, so its frame time is GPU throughput. On
 the headset, `WaitGetPoses` returns once the last frame's GPU work is done, so the frame is the render thread's time from the
@@ -6352,16 +6352,18 @@ waits at the present; a submit with a wait owed waits first, so every `Submit` f
 wait was made every 3600 frames. Proof is the rig only: the fake goes through the same Stereo path (handoffs = late waits + 1).
 Unproven on the headset: there the game reads the pad during 400 to 500 of 600 world renders (the rig: 5), so the game's update
 thread overlaps the render differently, and the gain may differ. The timing line now gives "the wait's end to the world's
-render": what the late wait can overlap. Read it in the next headset log. An upper bound from the 35 kept play logs (inferred;
+render", which is part of the gain, not its ceiling: no menu 0.16 ms against a 0.48 gain, the Pip-Boy with a sleeping wait 1.64
+against 2.00. Read it in the next headset log. An upper bound from the 35 kept play logs (inferred;
 heavy windows, world L over 2.5 ms; MINWL=2.5 shots/work/othermenus.py logs/play/*.log): the render thread's time outside the eyes, the present and the
 wait, by median, is 0.77 ms with no menu (113 windows), 2.08 with the Pip-Boy (87), 2.55 with a container (7), against the rig's
 0.63 and 2.18; the rig's gains (0.5, 1.7, 2.5) fit under them.
-Not the late wait's: a bluish patch on the near road beside the left hand (both eyes; blue minus red over a 120x80 patch of
-the left still, -5.2 to -5.9 without it). It was first seen in late runs (5 of 8: -4.5 to +0.9), then in runs with the late wait
-off: cfq2 +0.43, idc3 -0.74, cfq5 -1.26, cfq3 -3.05. It varies run to run and holds within a run (a still every 2 s, batch-1149;
-the game clock moves it about 0.2). The rendered camera (headlag, lhl0/lhl1) and the camera's history entries (`[Debug]
-bLogEyeHistory`, f423d9f, lhe0-2) are the same in both modes, SSR is off, and with DLSS off it still came and went (lhl7 -3.32,
-lhl4 -5.28). An intermittent picture of this harness spot; cause unknown.
+Open, not only the late wait's: a bluish patch on the near road beside the left hand (both eyes; blue minus red over a 120x80
+patch of the left still, -5.2 to -5.9 without it). Like for like (a spinning wait, no menu, DLAA on, default keys) it showed in 4
+of 5 late runs (lpw1, lpwa, lhl1, lhe1; not lhf1) and 1 of 8 late-off runs (cfq3 -3.05). The strong late-off cases each had
+another timing change: a sleeping wait (cfq2 +0.43, cfq5 -1.26), a container (idc3 -0.74), DLSS off (lhl7 -3.32). It holds within
+a run (a still every 2 s, batch-1149; the game clock moves it about 0.2). The rendered camera (headlag, lhl0/lhl1) and the
+camera's history entries (`[Debug] bLogEyeHistory`, f423d9f, lhe0-2) are the same in both modes, and SSR is off. It seems to
+follow changes in frame timing, the late wait among them; cause unknown. Checklist item 61 asks the user to look.
 
 **Borrowing.** gpp1 against gpp0 by pass: it saves 0.66 ms in the right eye (G-buffer 0.38, composite 0.10, lights 0.10) and costs
 0.98 (splat CS 0.36, the left keep 0.22, copies 0.19, mask 0.06, the sun shadow segment 0.15). A rewrite's ceiling is 0.66 less
@@ -6386,8 +6388,8 @@ wait left the render thread's eyes at 5.47 ms against 5.20 spinning, with the fa
 isn't clocking down: no case for changing the EPP.
 
 Commits: fdb4970 (the rig spins, `bFakePaceSleep`, the pass timer's left-out count), 02a0c20 (`sInterfaceOnceMenus`), fe4bcd5
-(`bLatePoseWait`), f423d9f (`bLogEyeHistory`). User INI: `[Stereo] sInterfaceOnceMenus=ContainerMenu`; `bLatePoseWait` and
-`bBorrowRightEye` left as they were, as both change what the eyes see or when.
+(`bLatePoseWait`), f423d9f (`bLogEyeHistory`). User INI: `[Stereo] sInterfaceOnceMenus=ContainerMenu`; `[VR] bLatePoseWait=0` written in for checklist item
+61; `bBorrowRightEye` left on, as both change what the eyes see or when.
 
 **The named topics.** Custom shaders: none rewritten; the profile's biggest pass is DLAA (NVIDIA's, closed), and the
 G-buffer's right-eye share is what borrowing already takes. Preculled objects: the scene lists kept from the left eye's cull
