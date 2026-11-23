@@ -5173,6 +5173,42 @@ namespace ngvr
         // the eyes: with a still head, x runs -0.17 to -0.07 of the picture. So each eye gets its own last frame put back first.
         struct EyeCameraHistory { const void* camera; bool jitter; std::array<std::uint8_t, 0x40> viewProj; std::array<std::uint8_t, 12> position; };
         std::vector<EyeCameraHistory> g_eyeHistory[2];
+
+        // [Debug] bLogEyeHistory: per eye and camera entry, the largest gap between this frame's view-projection (+0x150) and the last
+        // (+0x190), and between the positions (+0x21c, +0x228), over 600 of that eye's shifts. Motion vectors come from these.
+        void LogEyeHistory(int a_eye, const char* a_base, std::uint32_t a_count)
+        {
+            struct Gap { const void* camera; bool jitter; float viewProj = 0, position = 0; int seen = 0, moved = 0; };
+            static std::vector<Gap> s_gaps[2];
+            static int s_shifts[2]{};
+            auto& gaps = s_gaps[a_eye];
+            for (std::uint32_t i = 0; i < a_count; ++i) {
+                const char* const e = a_base + i * 0x250;
+                const auto* const camera = *reinterpret_cast<void* const*>(e + 0x238);
+                const bool jitter = *reinterpret_cast<const bool*>(e + 0x240);
+                Gap* g = nullptr;
+                for (auto& x : gaps) if (x.camera == camera && x.jitter == jitter) g = &x;
+                if (!g) { gaps.push_back({ camera, jitter }); g = &gaps.back(); }
+                const auto* const now = reinterpret_cast<const float*>(e + 0x150);
+                const auto* const then = reinterpret_cast<const float*>(e + 0x190);
+                float vp = 0;
+                for (int k = 0; k < 16; ++k) vp = std::max(vp, std::abs(now[k] - then[k]));
+                const auto* const pNow = reinterpret_cast<const float*>(e + 0x21c);
+                const auto* const pThen = reinterpret_cast<const float*>(e + 0x228);
+                const float pos = std::hypot(pNow[0] - pThen[0], pNow[1] - pThen[1], pNow[2] - pThen[2]);
+                g->viewProj = std::max(g->viewProj, vp);
+                g->position = std::max(g->position, pos);
+                ++g->seen;
+                g->moved += vp > 1e-5f || pos > 1e-3f;
+            }
+            if (++s_shifts[a_eye] < 600) return;
+            s_shifts[a_eye] = 0;
+            for (auto& g : gaps) {
+                REX::INFO("eye history: eye {} camera {} {}: over {} shifts the view-projection's largest gap {:.6f}, the position's {:.3f}; {} moved",
+                    a_eye, g.camera, g.jitter ? "jittered" : "plain", g.seen, g.viewProj, g.position, g.moved);
+                g = { g.camera, g.jitter };
+            }
+        }
         REL::THook<void(RE::BSGraphics::State*)>* g_shiftCamerasHook = nullptr;
         void HookedShiftCameras(RE::BSGraphics::State* a_state)
         {
@@ -5208,6 +5244,7 @@ namespace ngvr
                 std::memcpy(h->viewProj.data(), e + 0x150, 0x40);
                 std::memcpy(h->position.data(), e + 0x21c, 12);
             }
+            if (GetSettings().logEyeHistory) LogEyeHistory(eye, base, count);
         }
 
         // TAA keeps one history; with two eyes through it per frame each eye reprojects the other's picture and smears.

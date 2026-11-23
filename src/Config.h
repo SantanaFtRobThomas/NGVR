@@ -53,6 +53,7 @@ namespace ngvr
         bool        uprightParticles = false;   // [Stereo] bUprightParticles: particle sprites turned by the view without the head's roll
         bool        lateHeadPose = true;   // the camera takes the newest head pose just before the eyes are drawn
         bool        logHeadLag = false;    // [Debug] log the head against the camera in the renderer's matrices
+        bool        logEyeHistory = false; // [Debug] bLogEyeHistory: each eye's camera entries, this frame's against the last, once the shift is done
         float       logSlowWorkMs = 0;      // [Debug] fLogSlowWorkMs: NGVR's per-frame calls longer than this logged (SlowWork.h); 0 = off
         float       logHeadLagAfter = 0;   // [Debug] fLogHeadLagAfterSeconds: from this long after a load instead of the 1000th frame; 0 = the 1000th
         int         traceAfterPause = 0;   // [Debug] a line for each of this many world renders after the game unpauses (0 = none)

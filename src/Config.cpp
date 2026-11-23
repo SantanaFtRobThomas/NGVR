@@ -133,6 +133,7 @@ namespace ngvr
             s.uprightParticles = r.getBool("Stereo", "bUprightParticles", s.uprightParticles);
             s.lateHeadPose = r.getBool("Stereo", "bLateHeadPose", s.lateHeadPose);
             s.logHeadLag = r.getBool("Debug", "bLogHeadLag", s.logHeadLag);
+            s.logEyeHistory = r.getBool("Debug", "bLogEyeHistory", s.logEyeHistory);
             s.logHeadLagAfter = std::max(0.0f, r.getFloat("Debug", "fLogHeadLagAfterSeconds", s.logHeadLagAfter));
             s.logSlowWorkMs = std::max(0.0f, r.getFloat("Debug", "fLogSlowWorkMs", s.logSlowWorkMs));
             s.traceAfterPause = std::clamp(r.getInt("Debug", "iTraceAfterPause", s.traceAfterPause), 0, 600);
