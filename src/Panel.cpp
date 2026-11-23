@@ -637,6 +637,11 @@ namespace ngvr::panel
                         }
                     };
                     look(root, 0);
+                    // For the log of a click on no hint: the movie's mouse and each hint's box in its stage, to aim a test's laser by (zbk16).
+                    GV stage, mx, my;
+                    const bool mouse = root.GetMember("stage", &stage) && stage.IsObject() && stage.GetMember("mouseX", &mx) && stage.GetMember("mouseY", &my) &&
+                        mx.IsNumber() && my.IsNumber();
+                    if (a_log && mouse) seen += std::format("{}{}'s mouse ({:.0f} {:.0f})", seen.empty() ? "" : "; ", m, num(mx), num(my));
                     for (auto& h : hints) {
                         GV over, button, text, disabled;
                         h.GetMember("bMouseOver", &over);
@@ -645,8 +650,16 @@ namespace ngvr::panel
                         h.GetMember("ButtonDisabled", &disabled);
                         const std::string name = button.IsString() ? button.GetString() : "";
                         const std::string label = text.IsString() ? text.GetString() : "";
-                        if (a_log) seen += std::format("{}{} '{}' {}{}", seen.empty() ? "" : ", ", m, label, name, over.IsBoolean() && over.GetBoolean() ? " (under)" : "");
-                        if (!over.IsBoolean() || !over.GetBoolean()) continue;
+                        const bool under = over.IsBoolean() && over.GetBoolean();
+                        std::string box;
+                        if (mouse) {
+                            GV rect, x, y, w, ht;
+                            if (a_log && h.Invoke("getBounds", &rect, &stage, 1) && rect.IsObject() && rect.GetMember("x", &x) && rect.GetMember("y", &y) &&
+                                rect.GetMember("width", &w) && rect.GetMember("height", &ht))
+                                box = std::format(" at ({:.0f} {:.0f} {:.0f} {:.0f})", num(x), num(y), num(w), num(ht));
+                        }
+                        if (a_log) seen += std::format("{}{} '{}' {}{}{}", seen.empty() ? "" : ", ", m, label, name, box, under ? " (under)" : "");
+                        if (!under) continue;
                         const bool off = (disabled.IsBoolean() && disabled.GetBoolean()) || !shows(h);
                         const std::uint32_t bit = off ? 0u : HintPadBit(name);
                         REX::INFO("panel: the click let go on {}'s hint '{}' ({}): {} ([Laser] sHintClickMenus)", m, label, name,
