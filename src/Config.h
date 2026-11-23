@@ -461,7 +461,7 @@ namespace ngvr
         bool        reloadWellMouthAtParts = false;  // bMeasureShapes: the magazine's taken in from where the parts round its seat end
         bool        reloadCellEitherEnd = false;  // sCellWeapons: a cell goes in either end first
         bool        reloadCellAnyRoll = true;     // bCellAnyRoll: a round cell is taken at the well's roll about its length
-        std::string reloadWellMouths = "fallout4.esm|0e5881:3,ccbgsfo4116-heavyflamer.esl|000809:3";   // sWellMouths: plugin|id:units, a gun's well taken in from that far down its line
+        std::string reloadWellMouths = "fallout4.esm|0e5881:3,ccbgsfo4116-heavyflamer.esl|000809:3,dlcnukaworld.esm|007bc6:2";   // sWellMouths: plugin|id:units, a gun's well taken in from that far down its line
         std::string reloadCapacities = "fallout4.esm|1025ac:1";   // sCapacities: plugin|id:n, how many a gun holds in place of the game's
         float       reloadCellRoundShare = 0.1f;  // fCellRoundShare: a cell's box is round about an axis when its other widths are this share apart
         float       reloadSeatCm = 2;             // with bCollide: up the well, it seats this near home, in place of fInsertCm
