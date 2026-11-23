@@ -464,6 +464,7 @@ namespace ngvr
             s.reloadEject = r.getString("Reload", "sEject", s.reloadEject);
             s.reloadKeepCount = r.getBool("Reload", "bKeepCount", s.reloadKeepCount);
             s.reloadExtraRound = r.getBool("Reload", "bExtraRoundInChamber", s.reloadExtraRound);
+            s.reloadNoExtraRoundAmmo = r.getString("Reload", "sNoExtraRoundAmmo", s.reloadNoExtraRoundAmmo);
             s.reloadDryFire = r.getBool("Reload", "bDryFire", s.reloadDryFire);
             s.reloadTapSeconds = r.getFloat("Reload", "fTapSeconds", s.reloadTapSeconds);
             s.reloadPullOut = r.getBool("Reload", "bPullOut", s.reloadPullOut);

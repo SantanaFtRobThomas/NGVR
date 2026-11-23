@@ -703,6 +703,7 @@ namespace ngvr::reload
         int           g_capacity = 0;
         bool          g_manual = false;
         bool          g_single = false;    // bSingleRounds: this gun is loaded a round at a time
+        bool          g_extraRound = true;   // bExtraRoundInChamber, unless the gun's ammo is on sNoExtraRoundAmmo
         bool          g_cell = false;      // sCellWeapons: its magazine is a cell with no chamber
         bool          g_gameCount = false; // sGameCountWeapons: a cell whose seated count is the game's own reload's (a fusion core's charge)
         int           g_gameKept = -1;     // sGameCountWeapons: the count as the core came out, given back as it's seated
@@ -883,6 +884,7 @@ namespace ngvr::reload
             g_serial = 0;
             g_form = 0;
             g_ammo = nullptr;
+            g_extraRound = GetSettings().reloadExtraRound;
             g_learnable = false;
             g_manual = false;
             g_single = false;
@@ -976,6 +978,12 @@ namespace ngvr::reload
                 g_ammoWhole ? "all at once, as many as there's room for" : "a round at a time");
             g_nearGun = g_ammoModel && OnKeys(s.reloadGateNearGun, key);
             if (g_nearGun) REX::INFO("reload: '{}': its round goes in near anywhere on the gun (sGateNearGun)", key);
+            // [Reload] sNoExtraRoundAmmo: no round past the magazine's capacity for the energy weapons (the user's answer, 23 Nov: the
+            // Gauss Rifle held 8 of its 7 after a reload with a round left).
+            const std::string ammoKey = g_ammo ? hands::FormKey(g_ammo) : std::string();
+            g_extraRound = s.reloadExtraRound && !(g_ammo && OnKeys(s.reloadNoExtraRoundAmmo, ammoKey));
+            if (g_manual && s.reloadExtraRound && !g_extraRound)
+                REX::INFO("reload: '{}': no extra round in the chamber, its ammo {} on sNoExtraRoundAmmo: filled to {}", key, ammoKey, g_capacity);
             g_cell = g_manual && a_parts.cell && !g_single && !g_breech;
             g_cellGun = g_cell;
             g_wellMouth = g_manual ? WellMouthOf(s.reloadWellMouths, key) : 0.0f;
@@ -1835,7 +1843,7 @@ namespace ngvr::reload
                   : !g_pulling && !gunHidden && (collide ? placed.inWell && placed.depth <= s.reloadSeatCm * kUnitsPerCm : toWell <= s.reloadInsertCm * kUnitsPerCm);
         in.count = count;
         in.capacity = g_capacity;
-        in.extraInChamber = s.reloadExtraRound;
+        in.extraInChamber = g_extraRound;
         in.carried = (g_single || g_gun.phase != Phase::In || in.eject) && g_ammo ? static_cast<int>(player->GetInventoryObjectCount(g_ammo)) : 0;
 
         if (count != g_said) {
@@ -2171,7 +2179,7 @@ namespace ngvr::reload
         g_ownsTrigger = onTrigger && (s_triggerLatched || g_slide.held || (!carried && g_bolt.held));
         const bool wants = g_gun.phase == Phase::Held || (!onTrigger && (g_slide.held || (!carried && (g_bolt.held || atBolt)))) ||
             (!grab::Holding(0) && ((g_gun.phase == Phase::Out && atShoulder && in.carried > spareFrom) || (!onTrigger && wanted && atSlide) || (g_gun.phase == Phase::Loose && in.atMagazine) ||
-                                   (g_single && g_gun.phase == Phase::In && atShoulder && RoundRoom(g_gun, count, g_capacity, s.reloadExtraRound) > 0 && SpareRounds(g_gun, count, in.carried) > 0)));
+                                   (g_single && g_gun.phase == Phase::In && atShoulder && RoundRoom(g_gun, count, g_capacity, g_extraRound) > 0 && SpareRounds(g_gun, count, in.carried) > 0)));
         g_owns = OwnsGrip(wants, grip, g_latched);
 
         if (s.reloadLog && collide) {
