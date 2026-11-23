@@ -192,6 +192,8 @@ namespace ngvr
         }
 
         std::atomic<std::uint64_t> g_cameraSerial{ 0 };   // the frame the camera was last placed from
+        std::atomic<std::uint64_t> g_poseGeneration{ 0 };   // [VR] bLatePoseWait: SetLatestPoses' count
+        std::uint64_t              g_cameraPoseGeneration = 0;   // the count PlaceCameraFromNewestPose last placed the camera at
         std::atomic<std::uint64_t> g_cameraUpdates{ 0 };
         float g_updateHeading = 0;   // the heading the last update left, with this frame's turn of the head in it
         // [VATS] bKeepHeading. VATS turns the player to face its target (21.3 to 25.3 degrees in vx0) while the game has the camera
@@ -1098,6 +1100,29 @@ namespace ngvr
     float PlayHeading() { return g_playHeading; }
 
     void SetLatestFrame(const Frame& a_frame) { std::scoped_lock l(g_poseMutex); const auto n = g_frame.serial + 1; g_frame = a_frame; g_frame.serial = n; }
+    void SetLatestPoses(const Frame& a_poses)
+    {
+        std::scoped_lock l(g_poseMutex);
+        g_frame.head = a_poses.head;
+        for (int i = 0; i < 2; ++i) {
+            auto& h = g_frame.hand[i];
+            h.tracked = a_poses.hand[i].tracked;
+            h.pose = a_poses.hand[i].pose;
+            std::memcpy(h.rawPos, a_poses.hand[i].rawPos, sizeof h.rawPos);
+        }
+        g_poseGeneration.fetch_add(1, std::memory_order_relaxed);
+    }
+    void TakeLatestPoses(Frame& a_frame)
+    {
+        std::scoped_lock l(g_poseMutex);
+        a_frame.head = g_frame.head;
+        for (int i = 0; i < 2; ++i) {
+            auto& h = a_frame.hand[i];
+            h.tracked = g_frame.hand[i].tracked;
+            h.pose = g_frame.hand[i].pose;
+            std::memcpy(h.rawPos, g_frame.hand[i].rawPos, sizeof h.rawPos);
+        }
+    }
     std::uint64_t CameraFrameSerial() { return g_cameraSerial.load(); }
     bool LooksHeld() { return g_looksOn.load(); }
     std::uint64_t CameraUpdateCount() { return g_cameraUpdates.load(); }
@@ -1107,7 +1132,11 @@ namespace ngvr
         auto* cam = RE::PlayerCamera::GetSingleton();
         if (!s.headTracking || !s.lateHeadPose || !g_anchorSet || !cam) return;
         const Frame frame = GetLatestFrame();
-        if (frame.serial != g_cameraSerial) PlaceCamera(cam, frame, g_updateHeading, false);
+        const auto generation = g_poseGeneration.load(std::memory_order_relaxed);
+        if (frame.serial != g_cameraSerial || generation != g_cameraPoseGeneration) {
+            g_cameraPoseGeneration = generation;   // [VR] bLatePoseWait: SetLatestPoses' newer poses, the serial unchanged
+            PlaceCamera(cam, frame, g_updateHeading, false);
+        }
     }
     Frame GetLatestFrame() { std::scoped_lock l(g_poseMutex); return g_frame; }
     float DeathGrey() { return g_deathGrey.load(); }

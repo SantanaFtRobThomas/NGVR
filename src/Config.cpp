@@ -104,6 +104,7 @@ namespace ngvr
             s.logLevel = r.getInt("General", "iLogLevel", s.logLevel);
             s.vrEnabled = r.getBool("VR", "bEnabled", s.vrEnabled);
             s.backend = r.getString("VR", "sBackend", s.backend);
+            s.latePoseWait = r.getBool("VR", "bLatePoseWait", s.latePoseWait);
             s.openxrHandPose = config::lower(r.getString("VR", "sOpenXRHandPose", s.openxrHandPose));
             s.openxrHandOffset = r.getString("VR", "sOpenXRHandOffset", s.openxrHandOffset);
             s.openxrSpace = config::lower(r.getString("VR", "sOpenXRSpace", s.openxrSpace));

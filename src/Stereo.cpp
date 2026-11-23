@@ -84,6 +84,9 @@ namespace ngvr
 
         // Timing: wall-clock per stage, averaged over the frames between two log lines.
         struct Stat { double sum = 0; std::uint64_t n = 0; void add(double v) { sum += v; ++n; } double avg() { return n ? sum / static_cast<double>(n) : 0; } void reset() { sum = 0; n = 0; } };
+        double g_lateWaitMs = 0;   // [VR] bLatePoseWait: this frame's wait at the world's render, added to the present's in g_tWait
+        Stat   g_tToWorld;         // from the end of the present's wait to the world's render: the work bLatePoseWait lets run beside the GPU
+        std::chrono::steady_clock::time_point g_waitEnded{};   // the end of the last present's wait
         Stat g_tFrame, g_tWorld0, g_tImage0, g_tWorld1, g_tImage1, g_tWait, g_tPresent, g_tAppGpu;
         // The runtime's own timing of each frame it timed (Headset::LastFrameTiming), each frame number once: the compositor's GPU work
         // shares the card with the game's, so a frame longer than the game's GPU work alone shows where the rest went.
@@ -2456,6 +2459,10 @@ namespace ngvr
 
         void HookedRenderPreUI()
         {
+            if (g_waitEnded.time_since_epoch().count()) {
+                g_tToWorld.add(Ms(g_waitEnded, std::chrono::steady_clock::now()));
+                g_waitEnded = {};
+            }
             UseWorldDepth(true);
             if (g_uiBindTrace) REX::INFO("uibind: world render starts");
             WrapInterface3D();
@@ -2477,6 +2484,16 @@ namespace ngvr
             treeguard::RenderStarts(s.treeEditsBetweenRenders && g_stereoFrame);   // before the counts: a wait for an edit isn't an overlap; ended at the right eye
             g_pollsAtWorldStart = InputPollCount();
             g_cameraUpdatesAtWorldStart = CameraUpdateCount();
+            if (hs && s.latePoseWait) {
+                // [VR] bLatePoseWait: the frame's wait made here, once the game's update is done, so the update ran while the GPU finished the
+                // frame before. The camera (PlaceCameraFromNewestPose) and the hands (hands::Update) below take these poses.
+                const auto tw0 = std::chrono::steady_clock::now();
+                if (Frame late; hs->WaitBeforeEyes(late)) {
+                    hands::SteadyHands(late);
+                    SetLatestPoses(late);
+                }
+                g_lateWaitMs += Ms(tw0, std::chrono::steady_clock::now());
+            }
             g_renderFrame = GetLatestFrame();
             auto& pt = g_pauseTrace;
             if (s.traceAfterPause > 0) {
@@ -3477,10 +3494,13 @@ namespace ngvr
                 // Blocks until the runtime is ready for the next frame; that pose is what the next camera update uses.
                 const auto tw0 = std::chrono::steady_clock::now();
                 Frame frame = hs->WaitFrame();
+                // [VR] bLatePoseWait: no wait was made; the update reads the poses the world was last drawn from, steadied then.
+                if (frame.late) TakeLatestPoses(frame);
                 keyboard::Update(frame);     // [Input] bKeyboard: while it's up, the controllers reach nothing in the game
-                hands::SteadyHands(frame);   // [Hands] bHandDamping, once a frame, so everything that reads the hands has the same ones
+                if (!frame.late) hands::SteadyHands(frame);   // [Hands] bHandDamping, once a frame, so everything that reads the hands has the same ones
                 SetLatestFrame(frame);
-                g_tWait.add(Ms(tw0, std::chrono::steady_clock::now()));
+                g_waitEnded = std::chrono::steady_clock::now();
+                g_tWait.add(Ms(tw0, g_waitEnded) + std::exchange(g_lateWaitMs, 0.0));
                 if (Headset::FrameTiming ft; hs->LastFrameTiming(ft) && ft.index != g_lastTimedFrame) {
                     g_lastTimedFrame = ft.index;
                     g_tAppGpu.add(ft.appGpuMs); g_tCompGpu.add(ft.compositorGpuMs); g_tTotalGpu.add(ft.totalGpuMs); g_tSubmit.add(ft.submitMs);
@@ -3508,13 +3528,15 @@ namespace ngvr
                 REX::INFO("stereo: frame {} present {:#x} on thread {}; world renders {} on thread {}; copy fails {} submit fails {}; pose {} ({:.2f} {:.2f} {:.2f})",
                     g_frames, static_cast<unsigned>(hr), ::GetCurrentThreadId(), g_worldFrames, g_worldThread.load(), g_copyFails, g_submitFails,
                     p.valid ? "valid" : "invalid", p.pos[0], p.pos[1], p.pos[2]);
-                REX::INFO("timing: frame {:.2f} ms ({:.1f} fps) over {} frames; world L {:.2f} + image L {:.2f} + world R {:.2f} + image R {:.2f}; present {:.2f}, pose wait {:.2f}; game clock {:.1f} s/s; havok {}",
-                    g_tFrame.avg(), g_tFrame.avg() > 0 ? 1000.0 / g_tFrame.avg() : 0.0, g_tFrame.n, g_tWorld0.avg(), g_tImage0.avg(), g_tWorld1.avg(), g_tImage1.avg(), g_tPresent.avg(), g_tWait.avg(), GameClockRate(), HavokStepInfo());
+                REX::INFO("timing: frame {:.2f} ms ({:.1f} fps) over {} frames; world L {:.2f} + image L {:.2f} + world R {:.2f} + image R {:.2f}; present {:.2f}, pose wait {:.2f}; "
+                          "the wait's end to the world's render {:.2f}; game clock {:.1f} s/s; havok {}",
+                    g_tFrame.avg(), g_tFrame.avg() > 0 ? 1000.0 / g_tFrame.avg() : 0.0, g_tFrame.n, g_tWorld0.avg(), g_tImage0.avg(), g_tWorld1.avg(), g_tImage1.avg(), g_tPresent.avg(), g_tWait.avg(),
+                    g_tToWorld.avg(), GameClockRate(), HavokStepInfo());
                 if (g_tAppGpu.n)
                     REX::INFO("timing: game's GPU work {:.2f} ms a frame, as SteamVR measured it; the compositor's {:.2f} ms; present to the game's work done {:.2f} ms; "
                               "Submit {:.2f} ms; of {} frames it timed, {} shown more than once, {} shown late, {} times the one before shown again",
                         g_tAppGpu.avg(), g_tCompGpu.avg(), g_tTotalGpu.avg(), g_tSubmit.avg(), g_timedFrames, g_shownAgain, g_misPresented, g_dropped);
-                for (auto* st : { &g_tFrame, &g_tWorld0, &g_tImage0, &g_tWorld1, &g_tImage1, &g_tWait, &g_tPresent, &g_tAppGpu, &g_tCompGpu, &g_tTotalGpu, &g_tSubmit }) st->reset();
+                for (auto* st : { &g_tFrame, &g_tWorld0, &g_tImage0, &g_tWorld1, &g_tImage1, &g_tWait, &g_tPresent, &g_tAppGpu, &g_tCompGpu, &g_tTotalGpu, &g_tSubmit, &g_tToWorld }) st->reset();
                 g_timedFrames = g_shownAgain = g_misPresented = g_dropped = 0;
             }
             return hr;

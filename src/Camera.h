@@ -8,6 +8,11 @@ namespace ngvr
     bool InstallCameraHook();
     // The frame (head and controllers) the render thread last got from the runtime, for the game thread.
     void  SetLatestFrame(const Frame& a_frame);
+    // [VR] bLatePoseWait: newer head and hand poses (and the hands' raw places) put into the latest frame, its serial and buttons kept, so
+    // what goes once a frame by the serial (Actions' events) doesn't go twice; PlaceCameraFromNewestPose places the camera again.
+    void  SetLatestPoses(const Frame& a_poses);
+    // The latest frame's head and hand poses into a_frame (a frame handed over without a wait).
+    void  TakeLatestPoses(Frame& a_frame);
     Frame GetLatestFrame();
     std::uint64_t CameraFrameSerial();
     std::uint64_t CameraUpdateCount();   // how many times the game's update has placed the camera

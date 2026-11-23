@@ -5,7 +5,9 @@
 #include "MathLogic.h"
 #include <chrono>
 #include <format>
+#include <cstring>
 #include <mutex>
+#include <set>
 #include <shared_mutex>
 #include <thread>
 #include "Config.h"
@@ -399,11 +401,20 @@ namespace ngvr
                 if (!m_compositor) return out;
                 ReadEyes();
                 vr::TrackedDevicePose_t poses[vr::k_unMaxTrackedDeviceCount];
-                const auto e = m_compositor->WaitGetPoses(poses, vr::k_unMaxTrackedDeviceCount, nullptr, 0);
-                if (e != vr::VRCompositorError_None) {
-                    if (m_waitErrors++ < 5) REX::WARN("openvr: WaitGetPoses error {}", static_cast<int>(e));
-                    return out;
+                // [VR] bLatePoseWait: a frame whose world was drawn has its next wait made as the next world's render starts
+                // (WaitBeforeEyes); the compositor's told it may start now. A frame with no world (a loading screen) waits here.
+                const bool late = GetSettings().latePoseWait && std::exchange(m_worldSeen, false) && m_havePoses;
+                if (late) {
+                    m_compositor->PostPresentHandoff();
+                    m_owed = true;
+                    ++m_handoffs;
+                    std::memcpy(poses, m_poses, sizeof poses);
+                    out.late = true;
+                } else {
+                    const auto e = Wait(poses, "the present");
+                    if (e != vr::VRCompositorError_None) return out;
                 }
+                CountWaits();
                 out.head = ToPose(poses[vr::k_unTrackedDeviceIndex_Hmd]);
                 const auto level = m_system->GetTrackedDeviceActivityLevel(vr::k_unTrackedDeviceIndex_Hmd);
                 if (level != m_level) {
@@ -420,7 +431,7 @@ namespace ngvr
                 if (m_frames++ == 0 || m_frames % 3600 == 0)
                     REX::INFO("openvr: controllers left {} right {}", out.hand[0].tracked ? "tracked" : "-", out.hand[1].tracked ? "tracked" : "-");
                 ApplyFakeInput(out);   // [Debug] sFakeInput drives unattended tests on the real headset too
-                HoldHeadWhenOff(out);
+                if (!late) HoldHeadWhenOff(out);   // a late frame's poses are the last render's (Stereo takes them), held then
                 PumpKeyboard(poses[vr::k_unTrackedDeviceIndex_Hmd]);
                 return out;
             }
@@ -523,6 +534,10 @@ namespace ngvr
                 std::shared_lock l(m_live);
                 if (!m_compositor) return false;
                 // 8-bit textures carry gamma-encoded colour; float ones (the game's R11G11B10 world) are linear.
+                if (m_owed) {   // [VR] bLatePoseWait: a frame handed over drew no world, so no wait was made for it: one now, as Submit wants
+                    vr::TrackedDevicePose_t poses[vr::k_unMaxTrackedDeviceCount];
+                    Wait(poses, "the submit");
+                }
                 const auto space = a_linear ? vr::ColorSpace_Linear : vr::ColorSpace_Gamma;
                 vr::Texture_t left{ a_left, vr::TextureType_DirectX, space };
                 vr::Texture_t right{ a_right, vr::TextureType_DirectX, space };
@@ -533,7 +548,60 @@ namespace ngvr
                 return e1 == vr::VRCompositorError_None && e2 == vr::VRCompositorError_None;
             }
 
+            bool WaitBeforeEyes(Frame& a_poses) override
+            {
+                if (!GetSettings().latePoseWait) return false;
+                std::shared_lock l(m_live);
+                if (!m_compositor) return false;
+                m_worldSeen = true;
+                if (!m_owed) return false;   // this frame's wait was made after the present (the first frame, or one after no world)
+                vr::TrackedDevicePose_t poses[vr::k_unMaxTrackedDeviceCount];
+                if (Wait(poses, "the world's render") != vr::VRCompositorError_None) return false;
+                ++m_lateWaits;
+                a_poses.head = ToPose(poses[vr::k_unTrackedDeviceIndex_Hmd]);
+                const vr::TrackedDeviceIndex_t index[2]{ m_system->GetTrackedDeviceIndexForControllerRole(vr::TrackedControllerRole_LeftHand),
+                    m_system->GetTrackedDeviceIndexForControllerRole(vr::TrackedControllerRole_RightHand) };
+                for (int i = 0; i < 2; ++i) {
+                    if (index[i] == vr::k_unTrackedDeviceIndexInvalid || index[i] >= vr::k_unMaxTrackedDeviceCount) continue;
+                    a_poses.hand[i].pose = ToPose(poses[index[i]]);
+                    a_poses.hand[i].tracked = a_poses.hand[i].pose.valid && poses[index[i]].bDeviceIsConnected;
+                }
+                a_poses.headsetOff = m_level != vr::k_EDeviceActivityLevel_UserInteraction && m_level != vr::k_EDeviceActivityLevel_UserInteraction_Timeout;
+                ApplyFakeInput(a_poses);
+                HoldHeadWhenOff(a_poses);
+                return true;
+            }
+
         private:
+            // WaitGetPoses, its poses kept for a frame handed over without a wait. a_where names the place for the log.
+            vr::EVRCompositorError Wait(vr::TrackedDevicePose_t* a_poses, const char* a_where)
+            {
+                const auto e = m_compositor->WaitGetPoses(a_poses, vr::k_unMaxTrackedDeviceCount, nullptr, 0);
+                m_owed = false;
+                if (e != vr::VRCompositorError_None) {
+                    if (m_waitErrors++ < 5) REX::WARN("openvr: WaitGetPoses error {} (at {})", static_cast<int>(e), a_where);
+                    return e;
+                }
+                std::memcpy(m_poses, a_poses, sizeof m_poses);
+                m_havePoses = true;
+                if (!m_whereLogged.contains(a_where)) {
+                    m_whereLogged.insert(a_where);
+                    REX::INFO("openvr: the pose wait made at {} ([VR] bLatePoseWait {})", a_where, GetSettings().latePoseWait ? 1 : 0);
+                }
+                return e;
+            }
+            // Every 3600 frames with [VR] bLatePoseWait: where the waits were made, so a log shows the order held.
+            void CountWaits()
+            {
+                if (!GetSettings().latePoseWait || ++m_waitFrames < 3600) return;
+                REX::INFO("openvr: of {} frames, {} waited as the world's render started and were handed over without one (PostPresentHandoff) {} times ([VR] bLatePoseWait)",
+                    m_waitFrames, m_lateWaits, m_handoffs);
+                m_waitFrames = m_lateWaits = m_handoffs = 0;
+            }
+            vr::TrackedDevicePose_t m_poses[vr::k_unMaxTrackedDeviceCount]{};
+            bool m_havePoses = false, m_owed = false, m_worldSeen = false;
+            int m_waitFrames = 0, m_lateWaits = 0, m_handoffs = 0;
+            std::set<std::string> m_whereLogged;
             std::shared_mutex  m_live;
             vr::EDeviceActivityLevel m_level = vr::k_EDeviceActivityLevel_Unknown;
             vr::IVRSystem*     m_system = nullptr;
@@ -607,7 +675,21 @@ namespace ngvr
             }
             Frame WaitFrame() override
             {
-                Pace();
+                // [VR] bLatePoseWait as OpenVRHeadset makes it: a frame whose world was drawn has its paced wait in WaitBeforeEyes.
+                const bool late = GetSettings().latePoseWait && std::exchange(m_worldSeen, false);
+                if (late) { m_owed = true; ++m_handoffs; }
+                else { Pace(); m_owed = false; }
+                if (GetSettings().latePoseWait && ++m_waitFrames == 3600) {
+                    REX::INFO("fake headset: of {} frames, {} waited as the world's render started and were handed over without one {} times ([VR] bLatePoseWait)",
+                        m_waitFrames, m_lateWaits, m_handoffs);
+                    m_waitFrames = m_lateWaits = m_handoffs = 0;
+                }
+                Frame f = Build();
+                f.late = late;
+                return f;
+            }
+            Frame Build()
+            {
                 Frame f;
                 f.head = HeadPose();
                 const auto& st = GetSettings();
@@ -650,6 +732,7 @@ namespace ngvr
             // late frames as longer frames (16 ms, none shown twice), not a missed vsync, so there is no vsync grid here.
             bool Submit(ID3D11Texture2D* a_left, ID3D11Texture2D*, bool) override
             {
+                if (m_owed) { m_owed = false; Pace(); }   // [VR] bLatePoseWait: a frame handed over that drew no world
                 if (GetSettings().fakePaceHz <= 0.0f || !a_left) return true;
                 if (!m_paceCtx) {
                     ID3D11Device* d = nullptr;
@@ -663,6 +746,17 @@ namespace ngvr
                     }
                 }
                 if (m_paceCtx && m_paceDone) { m_paceCtx->End(m_paceDone); m_pacePending = true; m_paceSubmit = std::chrono::steady_clock::now(); }
+                return true;
+            }
+            bool WaitBeforeEyes(Frame& a_poses) override
+            {
+                if (!GetSettings().latePoseWait) return false;
+                m_worldSeen = true;
+                if (!m_owed) return false;
+                m_owed = false;
+                Pace();
+                ++m_lateWaits;
+                a_poses = Build();
                 return true;
             }
             void Pace()
@@ -705,6 +799,8 @@ namespace ngvr
             std::chrono::steady_clock::time_point m_paceLast{}, m_paceSubmit{};
             double m_paceTail = 0;
             int m_paceFrames = 0;
+            bool m_owed = false, m_worldSeen = false;   // [VR] bLatePoseWait, as OpenVRHeadset's
+            int m_waitFrames = 0, m_lateWaits = 0, m_handoffs = 0;
         };
 
         Headset* g_headset = nullptr;

@@ -42,6 +42,7 @@ namespace ngvr
         bool       headsetOff = false;   // the runtime's activity level says it isn't worn ([Debug] sFakeInput's Ho1 fakes it)
         Controller hand[2];   // 0 left, 1 right
         std::uint64_t serial = 0;   // counts the frames handed over, so a user of one can tell how old it is
+        bool       late = false;    // [VR] bLatePoseWait: nothing waited for these poses; they're the last the world was drawn from
     };
 
     struct EyeInfo
@@ -61,6 +62,11 @@ namespace ngvr
         virtual float           RefreshHz() const = 0;
         // Blocks until the runtime wants the next frame; the poses returned are the ones to render with.
         virtual Frame           WaitFrame() = 0;
+        // [VR] bLatePoseWait: the wait made as the world's render starts, "at the last moment before needing to start rendering"
+        // (openvr.h's WaitGetPoses), with the game's update before it running while the GPU finishes the frame before. True with the
+        // newest head and hand poses in a_poses (poses only: the buttons are WaitFrame's); false when this backend doesn't wait there
+        // or this frame's wait was already made. WaitFrame then hands the compositor the frame (PostPresentHandoff) without waiting.
+        virtual bool            WaitBeforeEyes(Frame& a_poses) { (void)a_poses; return false; }
         Pose                    WaitPose() { return WaitFrame().head; }
         virtual bool            Submit(ID3D11Texture2D* a_left, ID3D11Texture2D* a_right, bool a_linear) = 0;  // linear: float texture, not gamma-encoded
         virtual const char*     Name() const = 0;
