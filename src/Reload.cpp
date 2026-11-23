@@ -707,6 +707,7 @@ namespace ngvr::reload
         bool          g_gameCount = false; // sGameCountWeapons: a cell whose seated count is the game's own reload's (a fusion core's charge)
         int           g_gameKept = -1;     // sGameCountWeapons: the count as the core came out, given back as it's seated
         bool          g_ammoModel = false; // sAmmoModelWeapons: single rounds of the ammo's model, ready as each goes in
+        bool          g_nearGun = false;   // sGateNearGun: its round goes in within fGateCm of anywhere on the gun
         bool          g_ammoWhole = false; // sAmmoModelWeapons' "all": the one in the hand is as many as there's room for
         std::uint32_t g_ammoInserts = 0;   // bShowGunRound: rounds in by hand on a sAmmoModelWeapons gun so far, for PoseParts
         bool          g_boltFed = false;   // sBoltFedWeapons: ...through its open bolt, which bWorkBolt works, not a lever
@@ -892,6 +893,7 @@ namespace ngvr::reload
             g_gameCount = false;
             g_gameKept = -1;
             g_ammoModel = false;
+            g_nearGun = false;
             g_boltFed = false;
             g_breech = false;
             g_breechState = {};
@@ -972,6 +974,8 @@ namespace ngvr::reload
             if (!g_manual) g_ammoWhole = false;
             if (g_ammoModel) REX::INFO("reload: '{}': loaded {} with its ammo's model (sAmmoModelWeapons), ready as it goes in", key,
                 g_ammoWhole ? "all at once, as many as there's room for" : "a round at a time");
+            g_nearGun = g_ammoModel && OnKeys(s.reloadGateNearGun, key);
+            if (g_nearGun) REX::INFO("reload: '{}': its round goes in near anywhere on the gun (sGateNearGun)", key);
             g_cell = g_manual && a_parts.cell && !g_single && !g_breech;
             g_cellGun = g_cell;
             g_wellMouth = g_manual ? WellMouthOf(s.reloadWellMouths, key) : 0.0f;
@@ -1335,6 +1339,17 @@ namespace ngvr::reload
         // bSingleRounds: the gate stands for the well, and the lever for the slide: taken at its middle, swung down by the hand going down.
         const m::Vec3 gateWorld = hands::Apply(gunFrame, parts.gate);
         const float toWell = m::Length(m::Sub(heldPoint, g_single ? gateWorld : wellWorld.t));
+        // [Reload] sGateNearGun: the round goes in near anywhere on the gun, its box from its meshes standing for the gate: the Broadsider's
+        // barrel end was out of reach with the other hand on the grip, even with its place moved back (the user's weapon test, 23 Nov).
+        float toNear = toWell;
+        bool nearGun = false;
+        if (g_single && g_nearGun) {
+            if (hands::HeldBounds box; hands::HeldBox(box.lo, box.hi)) {
+                const float off = hands::OffBox(gunFrame, box, heldPoint);
+                nearGun = off < toNear;
+                toNear = std::min(toNear, off);
+            }
+        }
         const bool leverGun = g_single && !g_boltFed && !g_ammoModel;   // the lever stands for the slide; a bolt-fed gun's bolt is worked as a bolt action's
         const float toBolt = m::Length(m::Sub(hands::Apply(left, { s.reloadPalm, 0, 0 }), leverGun ? hands::Apply(gunFrame, parts.leverGrab) : boltWorld.t));
         const float travel = leverGun ? parts.leverReach * m::Rad(s.reloadLeverDegrees) : s.reloadSlideTravelCm * kUnitsPerCm;
@@ -1816,7 +1831,7 @@ namespace ngvr::reload
         in.atShoulder = atShoulder && !(s.reloadTakeWithBoltOpen && g_boltFed && !g_bolt.back);
         // bCollide: only up the well, and nearly home. Otherwise near enough is in.
         // sBoltFedWeapons: the way in is open only with the bolt back.
-        in.atWell = g_single ? toWell <= s.reloadGateCm * kUnitsPerCm && (!g_boltFed || g_bolt.back)
+        in.atWell = g_single ? toNear <= s.reloadGateCm * kUnitsPerCm && (!g_boltFed || g_bolt.back)
                   : !g_pulling && !gunHidden && (collide ? placed.inWell && placed.depth <= s.reloadSeatCm * kUnitsPerCm : toWell <= s.reloadInsertCm * kUnitsPerCm);
         in.count = count;
         in.capacity = g_capacity;
@@ -1922,7 +1937,8 @@ namespace ngvr::reload
             Play(g_sounds.magIn);
             Pulse(0, 1.0f);
             if (g_ammoModel) ++g_ammoInserts;
-            if (g_ammoModel) REX::INFO("reload: {} in through the gate, {:.1f} cm from it: count {}, ready (capacity {}, carried {})", g_ammoWhole ? "the load" : "a round", toWell / kUnitsPerCm, player->GetCurrentAmmoCount(index), g_capacity, carriedNow());
+            if (g_ammoModel) REX::INFO("reload: {} in through the gate, {:.1f} cm from it{}: count {}, ready (capacity {}, carried {})", g_ammoWhole ? "the load" : "a round", toWell / kUnitsPerCm,
+                nearGun ? std::format(", {:.1f} from the gun's box (sGateNearGun)", toNear / kUnitsPerCm) : std::string(), player->GetCurrentAmmoCount(index), g_capacity, carriedNow());
             else if (g_single) REX::INFO("reload: a round in through the gate, {:.1f} cm from it: count {}, chambered {}, {} waiting for the {} (capacity {}, carried {})", toWell / kUnitsPerCm, player->GetCurrentAmmoCount(index), g_gun.chambered, g_gun.waiting, g_boltFed ? "bolt" : "lever", g_capacity, carriedNow());
             else if (g_cell) REX::INFO("reload: seated {:.1f} cm from the well: count {}, a cell with no slide (capacity {}, carried {})", toWell / kUnitsPerCm, player->GetCurrentAmmoCount(index), g_capacity, carriedNow());
             else REX::INFO("reload: seated {:.1f} cm from the well: count {}, {} waiting for the slide (capacity {}, carried {})", toWell / kUnitsPerCm, step.setCount, g_gun.waiting, g_capacity, carriedNow());

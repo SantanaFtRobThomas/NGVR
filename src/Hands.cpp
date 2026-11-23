@@ -3029,7 +3029,7 @@ namespace ngvr::hands
             }
             // [Stereo] bBorrowEdgeParts: the box round every point of what's held, on the weapon node's own frame, so the borrow can find
             // where it's drawn more closely than its bound's ball says.
-            if (s.borrowEdgeParts || (s.twoHand && s.twoHandReachBox)) {   // and [Hands] bTwoHandReachBox's
+            if (s.borrowEdgeParts || (s.twoHand && s.twoHandReachBox) || !s.reloadGateNearGun.empty()) {   // and [Hands] bTwoHandReachBox's, [Reload] sGateNearGun's
                 std::vector<std::vector<m::Vec3>> points;
                 partsOf(partsOf, held, weaponNode, Xform{}, points, 0);
                 m::Vec3 lo{ 1e9f, 1e9f, 1e9f }, hi{ -1e9f, -1e9f, -1e9f };
