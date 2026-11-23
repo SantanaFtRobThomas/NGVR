@@ -6296,13 +6296,14 @@ Notes for the next session:
 ### The weapon retest of 23 November, evening (2026-11-23 16:39, results.json)
 
 The user's retest of the afternoon's fixes, queue 1123-05r to 1123-14r, from `logs/play/NGVR-20261123-163919.log` (16:39 to 16:43,
-b179; copied there by hand, since no harness run followed it). Two NOKs and one checklist item that failed. Batches 1119 and 1120 in
-`shots/work/s1112/`, on b180.
+b179; copied there by hand before batch-1119, whose keeplog.sh then left it, as it copies nothing twice; the session's crash
+folder had only the logger's start). Two NOKs and one checklist item that failed. Batches 1119 to 1123 in `shots/work/s1112/`, on b180.
 
 | Item | What was done | Commit | Proof | Measured or inferred |
 |---|---|---|---|---|
 | Gamma Gun: "Hand still has to go inside." | `[Reload] sGateNearGun` with the Gamma Gun: within fGateCm of its box, (-4.6 -3.7 -5.6) to (4.2 13.7 9.8). The user's first try went in 9.0 cm from the socket at (1.4 7.5 1.0), inside the body; the second was pushed down to (-1.1 6.8 1.0), 8.4 units off, and never went in. Against the box, both tries would be taken at their second or third sample, not the first off the shoulder | 8f391bb | gmq1 (on): in 1.1 s after the take, behind and left of the gun, 23.7 cm from the socket, 8.7 from the box. gmq0 (off): held 9.4 cm straight above the socket, let go 9.8 cm from it, never in | measured (runs, the log's samples) |
-| Junk Jet: "the exhaust smoke is tied to the headset" | `[Hands] sWeaponParticlesLocal` with the Junk Jet: SuperSpray001 and 002 in JunkJet_1.nif and PlainBarrel.nif, the kind the Ripper's blades carry (the user confirmed the Ripper's entry on 22 Nov) | d8a6daf | jjs1, jjs3 (on): worldSpace false set on both; jjs0, jjs2 (the Ripper only): none set. No run fired the gun (see the notes), so no still has the smoke | measured (the flag); inferred (the smoke) |
+| Junk Jet: "the exhaust smoke is tied to the headset" | `[Hands] sWeaponParticlesLocal` with the Junk Jet: SuperSpray001 and 002 in JunkJet_1.nif and PlainBarrel.nif, the kind the Ripper's blades carry (the user confirmed the Ripper's entry on 22 Nov) | d8a6daf | jjs1, jjs3, jjs5, jjs7, jjs9 (on): worldSpace false set on both; jjs0, jjs2, jjs4, jjs6, jjs8 (the Ripper only): none set. jjs9 and jjs8 loaded it (count 10) and fired four shots, two at each head yaw (0, -30): no smoke in any still, on or off, and no other particle system set after a shot | measured (the flag); inferred (the smoke) |
+| Junk Jet: "Loading worked with no hand stretching" | Confirms 438b24f, `[Hands] bTwoHandGripKeptInReload` | 438b24f | the user | the user |
 | Checklist 39: PageUp after the last config | It went straight on to the Assault Rifle, the gun after the Animatronic Alien Blaster by name, as the user had seen in the afternoon. `[WeaponTest] bQueueEndStops` (dev, on): the key OKs the last queued config, the gun stays and the panel says the queue's all judged; pressed again, it steps on by name | c6b691e | wqe1 (on): qa OK'd at 11 s, "the queue's all judged", nothing built; the Acid Soaker at 14 s. wqe0 (off): the Acid Soaker at 11 s | measured |
 | Acid Soaker (1123-10r) OK'd by PageUp | Not reloaded in its 12 s in hand (16:41:30 to 42, the NOK window open till 39): fired once, no eject, no seat. Queued again as 1123-10r2 | | the log | measured |
 | Broadsider and Harpoon Gun: too soon? (checklist 32, 33) | Not NOK'd, not answered. Taken 0.57 s and 0.25 s after the shoulder take on the Broadsider (63.3 and 60.4 cm from its gate, 8.6 and 7.3 from its box), 0.50 s on the Harpoon Gun (29.5 cm, 8.9) | | the log | measured |
@@ -6312,8 +6313,9 @@ Queued again (installed `queue.json`, 36 configs; backup `shots/work/queue-2026-
 1123-10r2 (Acid Soaker), 1123-12r2 (Junk Jet).
 
 Notes for the next session:
-- The Junk Jet's own reload opens a ContainerMenu that wants junk picked to load: the user clicked an item and then a button (16:41:51
-  to 53). In the harness B shut it with nothing loaded (jjs1/jjs0), and so did A, A, B (jjs3/jjs2): no Junk Jet shot in any run yet.
+- The Junk Jet's own reload opens a ContainerMenu of the junk carried; LOAD is its A, with a quantity box, and EXIT its B. The harness
+  player carries none: add some (tin cans 1F90A, duct tape 4D1F2), then the laser on the first row (RQ0.242,0.20 and the trigger), A,
+  A, B: count 10, and the gun fires (batch-1123). B alone, or A, A, B with nothing carried, shuts it empty (batch-1119, 1120).
 - Weapon models carrying particle systems, for `sWeaponParticlesLocal` if the user finds their smoke tied to the headset too: the
   Cryolator (pCryoSmoke), the Gamma Gun (nine p_Steam), the Harpoon Gun (SuperSpray001), the Power Fist (glows), the Railway Rifle
   (SuperSpray001), the Shishkebab (PCloudFlames); the Ripper and the Junk Jet are on it. Not added unasked: a flame or steam trail
