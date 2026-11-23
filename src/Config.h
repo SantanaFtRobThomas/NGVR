@@ -375,7 +375,7 @@ namespace ngvr
         std::string reloadGraphEvents = "dlcnukaworld.esm|007bc6:weaponFireEffect";   // sGraphEvents: plugin|id:event/event..., told to the gun's own graph after a seat by hand
         std::string reloadLogGunNode;      // [Reload] sLogGunNode: a node of the gun whose place is logged as it moves, with bLog
         std::string reloadGateShifts = "fallout4.esm|0fd11b:0/-12/9,dlccoast.esm|010b81:-6.3/-14.1/5";   // sGateShifts: plugin|id:x/y/z, where a round goes in, moved from its gate on the gun
-        std::string reloadGateNearGun = "fallout4.esm|0fd11b,dlccoast.esm|010b81,fallout4.esm|0ddb7c";   // sGateNearGun: plugin|id, a round in within fGateCm of anywhere on the gun
+        std::string reloadGateNearGun = "fallout4.esm|0fd11b,dlccoast.esm|010b81,fallout4.esm|0ddb7c,ccbgsfo4046-tescan.esl|000f99";   // sGateNearGun: plugin|id, a round in within fGateCm of anywhere on the gun
         std::string reloadMagazineWays = "fallout4.esm|00463f:-x,fallout4.esm|0d1eb0:z";   // sMagazineWays: plugin|id:way, comma-separated: WeaponMagazine goes in that way, not up -z
         std::string reloadGameCountWeapons;       // plugin|id, comma-separated: cell guns whose seat is counted by the game's own reload (fusion cores)
         std::string reloadAmmoModelWeapons;       // plugin|id[:gate], comma-separated: loaded a round at a time with the ammo's own model (bSingleRounds)
