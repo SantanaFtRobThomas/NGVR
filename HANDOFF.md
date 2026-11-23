@@ -6398,8 +6398,11 @@ holds a README and release notes, no code and no licence; FO4VR uses SteamVR's h
 triangles). Textures: the mip bias row above; the rest is video memory, not time.
 
 Parked, with what they'd cost: quad views (doubles the render thread's eyes), DLAA on a centre region (periphery aliased),
-presets E/F (the user called F terrible), a lens mask (no visible-area data from ALVR), single-pass (+0.8 GPU), ReBAR (off in
-the BIOS or driver: BAR1 256 MiB).
+presets E/F (the user called F terrible), a lens mask (no visible-area data from ALVR), ReBAR (off in the BIOS or driver: BAR1
+256 MiB). Single-pass, priced in the paced rig with borrowing off (batch-1153): Sanctuary 13.01/13.02 off against 13.86 on;
+Diamond City's upper stands 17.78/17.87 against 17.63. The render thread's eyes fall 0.4 and 1.2 to 1.5 ms, but the GPU's tail
+after the submit grows 1.1 to 1.2 ms (its G-buffer unfoveated, and the copies), so it only breaks even where the render thread is
+the limit. To win it needs about 1 ms less GPU: foveating its double-width G-buffer, fewer copies (inferred).
 
 ### Answers to the checklist of 23 November, evening (2026-11-23)
 
