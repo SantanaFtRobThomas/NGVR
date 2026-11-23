@@ -4,6 +4,7 @@
 #include "Book.h"
 #include "Camera.h"
 #include "Config.h"
+#include "UiLogic.h"
 #include "Forever.h"
 #include "Shake.h"
 #include "Lamp.h"
@@ -257,9 +258,35 @@ namespace
         auto* none = factory ? factory->DoCreate() : nullptr;
         if (!none || none->GetFormType() != RE::ENUM_FORM_ID::kKYWD) { REX::WARN("featured items: couldn't make a keyword; [UI] bSkipFeaturedItems is ignored"); return; }
         const auto* was = featured->form;
+        // [UI] sFeaturedKeep: base forms of these types that carry the keyword themselves are given the new one too, so they keep their
+        // screen. A legendary item has it only from its legendary mod, never its base form (73 OMODs carry it), so it's still skipped.
+        // Fallout4.esm's own: BOOK 127 (the perk magazines, whose screen is where their perk's text shows: the user's 2101 F10 had the
+        // comic in BookMenu with no text), MISC 55 (the bobbleheads, quest items), WEAP 10 (the Deliverer, the Cryolator), ARMO 8, ALCH 3.
+        std::string kept;
+        if (auto* const handler = RE::TESDataHandler::GetSingleton(); handler && was) {
+            const auto* const keyword = static_cast<const RE::BGSKeyword*>(was);
+            const auto give = [&](auto* a_type, const char* a_name) {
+                using T = std::remove_pointer_t<decltype(a_type)>;
+                if (!ngvr::ui::NameInList(ngvr::GetSettings().featuredKeep, a_name)) return;
+                int n = 0;
+                for (auto* form : handler->GetFormArray<T>()) {
+                    auto* const keywords = form ? static_cast<RE::BGSKeywordForm*>(form) : nullptr;
+                    if (keywords && keywords->HasKeyword(keyword)) {
+                        keywords->AddKeyword(static_cast<RE::BGSKeyword*>(none));
+                        ++n;
+                    }
+                }
+                kept += std::format("{}{} {}", kept.empty() ? "" : ", ", a_name, n);
+            };
+            give(static_cast<RE::TESObjectBOOK*>(nullptr), "BOOK");
+            give(static_cast<RE::TESObjectMISC*>(nullptr), "MISC");
+            give(static_cast<RE::AlchemyItem*>(nullptr), "ALCH");
+            give(static_cast<RE::TESObjectWEAP*>(nullptr), "WEAP");
+            give(static_cast<RE::TESObjectARMO*>(nullptr), "ARMO");
+        }
         featured->form = none;
-        REX::INFO("featured items: FeaturedItem_DO at {:p} was {:08X}, now a keyword nothing carries ([UI] bSkipFeaturedItems)",
-            static_cast<const void*>(featured), was ? was->GetFormID() : 0u);
+        REX::INFO("featured items: FeaturedItem_DO at {:p} was {:08X}, now a keyword only base forms of [UI] sFeaturedKeep carry ({}) ([UI] bSkipFeaturedItems)",
+            static_cast<const void*>(featured), was ? was->GetFormID() : 0u, kept.empty() ? "none" : kept);
     }
 
     // [Game] sWeaponKeywords: keywords given to or taken from weapons once the game's data is ready, "weapon+keyword" or "weapon-keyword",
