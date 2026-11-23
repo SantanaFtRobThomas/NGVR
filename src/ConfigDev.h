@@ -280,6 +280,7 @@ namespace ngvr::config
         "WeaponTest.sNextMarksOk",
         "WeaponTest.bWrapLines",
         "WeaponTest.bRedraw",
+        "WeaponTest.bQueueEndStops",
         "WeaponTest.sFolder",
         "WeaponTest.sScopeSlot",
         "WeaponTest.sMagazineSlot",

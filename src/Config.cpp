@@ -1785,6 +1785,7 @@ namespace ngvr
             s.weaponTestNextMarksOk = config::lower(r.getString("WeaponTest", "sNextMarksOk", s.weaponTestNextMarksOk));
             s.weaponTestWrapLines = r.getBool("WeaponTest", "bWrapLines", s.weaponTestWrapLines);
             s.weaponTestRedraw = r.getBool("WeaponTest", "bRedraw", s.weaponTestRedraw);
+            s.weaponTestQueueEndStops = r.getBool("WeaponTest", "bQueueEndStops", s.weaponTestQueueEndStops);
             s.weaponTestFolder = r.getString("WeaponTest", "sFolder", s.weaponTestFolder);
             s.weaponTestScopeSlot = r.getString("WeaponTest", "sScopeSlot", s.weaponTestScopeSlot);
             s.weaponTestMagazineSlot = r.getString("WeaponTest", "sMagazineSlot", s.weaponTestMagazineSlot);

@@ -1014,9 +1014,17 @@ namespace ngvr::weapontest
                 break;
             }
             case Action::Weapon: {
-                if (const int marked = MarkOnNext(); marked > 0) Busy(std::format("{} config{} OK'd as not NOK'd", marked, marked == 1 ? "" : "s"));
+                const bool wasQueued = !g_queueId.empty();
+                const int marked = MarkOnNext();
+                if (marked > 0) Busy(std::format("{} config{} OK'd as not NOK'd", marked, marked == 1 ? "" : "s"));
                 if (LoadNextQueued(g_queueId)) {
                     said = BuildNow() ? "built the queued config " + g_queueId : "not built: " + g_busy;
+                } else if (wasQueued && GetSettings().weaponTestQueueEndStops) {
+                    // [WeaponTest] bQueueEndStops: the last queued config judged, the gun stays and the panel says so; the key again steps on by
+                    // name. Going straight on put the Assault Rifle in hand after the Animatronic Alien Blaster (the user's test, 2026-11-23 16:43).
+                    g_queueId.clear();
+                    Busy(std::format("{}the queue's all judged: {} again for the next gun by name", marked > 0 ? "OK'd; " : "", GetSettings().weaponTestKeyWeapon));
+                    said = "the queue's all judged";
                 } else {
                     if (g_gun < 0 && TakeFromHand()) {}
                     g_gun = g_gun < 0 ? 0 : L::Next(g_gun, g_guns.size());
