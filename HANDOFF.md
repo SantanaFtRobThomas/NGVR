@@ -6293,6 +6293,22 @@ Notes for the next session:
   (the Short Scope's: 31 points, 0.07 thick). Scripts in the scratchpad only; the in-game place is the model's plus the scope node's
   (0.01 42.37 0.31 on the Harpoon Gun).
 
+### Answers to the checklist of 23 November, evening (2026-11-23)
+
+The user answered by the numbers the terminal showed: the report's checklist was written 11, 40 to 46, and markdown numbered it on
+from 11, so "12" is item 40 and "18" item 46. Answers saved under the items in `shots/work/playtest-open-2026-11-22.md`. Batch 1124 in
+`shots/work/s1112/`, on b181.
+
+| Item | Answer | What was done | Commit | Proof | Measured or inferred |
+|---|---|---|---|---|---|
+| 11: Hunting Rifle, a magazine after the eject | "fine now" | Nothing | | | the user |
+| 40: Tesla Cannon, the cell anywhere near the gun? | "yes" | `[Reload] sGateNearGun` with the Tesla Cannon | 776be8f | tsn1 (on): in 0.9 s after the take, 32.1 cm from the glow, 8.4 from the box; tsn0 (off): held 12.9 cm below the glow, never in | measured |
+| 41: the extra round in the chamber | "energy weapons should not have the one in the chamber mechanic" | `[Reload] sNoExtraRoundAmmo`: no round past the capacity for a gun firing fusion cells, plasma cartridges, 2mm EC, alien blaster rounds, gamma rounds, cryo cells or fusion cores. A round left in the chamber still fires with the magazine out, and is counted in the capacity | 4a2d0d1 | gze1 (on): the Gauss seated 7 with a round left; gze0 (off): 8 | measured |
+| 46: Broadsider and Harpoon Gun, too soon? | "fine" | Nothing | | | the user |
+
+Queued again: 1123-27r (Tesla Cannon), 1123-02r (Gauss Rifle); 38 configs, backup `shots/work/queue-2026-11-23-before-r3.json`.
+Still unanswered from the evening list: 42 to 45, which need the queue played.
+
 ### The weapon retest of 23 November, evening (2026-11-23 16:39, results.json)
 
 The user's retest of the afternoon's fixes, queue 1123-05r to 1123-14r, from `logs/play/NGVR-20261123-163919.log` (16:39 to 16:43,
