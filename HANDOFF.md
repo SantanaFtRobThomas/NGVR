@@ -6293,6 +6293,38 @@ Notes for the next session:
   (the Short Scope's: 31 points, 0.07 thick). Scripts in the scratchpad only; the in-game place is the model's plus the scope node's
   (0.01 42.37 0.31 on the Harpoon Gun).
 
+### The weapon test of 23 November, afternoon (2026-11-23, results.json)
+
+The user's NOK notes in `Data/F4SE/Plugins/NGVR-WeaponTest/results.json` from the play `logs/play/NGVR-20261123-134041.log` (13:40
+to 14:00), testing the queue of the checklist above. Batches 1106 to 1117 in `shots/work/s1112/`. Each fix has a run pair, on and off,
+read at the consumer.
+
+| NOK | What was done | Commit | Proof | Measured or inferred |
+|---|---|---|---|---|
+| The queue wrapped back to 1123-01 after "11 have none" | MarkOnNext judged "no verdict" by a config's parts, so a queued retest of a build judged before was never OK'd and NextPending wrapped round. Now by queue id (`logic::HasVerdict`). A build refused in a menu waits for 1 s of play (`g_buildPending`); OK and NOK refuse a gun not built yet | a19f129 | wqn1/wqn2: a queued config OK'd despite an earlier verdict by parts; a build asked in the Pip-Boy built 425 ms after it closed; an OK on the unbuilt gun refused | measured |
+| The 11 configs never judged | Recorded as OK at the user's word ("consider all non-judged items as OK as long as there are a full set of NOK remarks"); backup `shots/work/results-2026-11-23-before-ok11.json`. The CGL (13) never equipped (a menu was open): queued again as 1123-13r | (installed files) | results.json read back | measured |
+| Gauss Rifle: one in the chamber in the base game? | No: the flat game has no chambered round; a reload fills to the magazine's capacity. NGVR's `[Reload] bExtraRoundInChamber` (on in the user INI) gives every magazine gun the +1 | | the game's data | inferred |
+| Baseball Launcher: won't take the can | `[Reload] sWellMouths` 3: the can's line is 20.8 long, and a can was taken only if it came up from that far out | f0d655e | blg2 (3) seated 1.9 cm; blg3 (the whole length) at its seat "in it false", let go 16.3 cm out; blg4 (the default) seated 1.8 cm | measured |
+| Acid Soaker: not every reload taken | sWellMouths 2: the game's reload brings the jar from the gun's left 3 to 4 units above its seat and lowers it the last 1.7 (DLC04 AcidSoaker\WPNReload.hkx); its line is 8.3 long | 5d1f757 | acg2 (2) seated 1.8 cm; acg3 (the whole length) never taken; acg4 (the default) seated 1.7 cm | measured |
+| Broadsider (and Harpoon Gun): the barrel's end out of reach | `[Reload] sGateNearGun`: the round goes in within fGateCm of the box round all the gun's points (hands::HeldBox), as well as of its gate. Only on sAmmoModelWeapons guns (the user INI's) | cdd5926 | bsn2: in 87.4 cm from the gate, 6.5 cm from the box; bsn3 (empty): let go 27.3 cm from the gate. Harpoon Gun: hpn2 in 59.0 cm from the gate, 8.9 from the box; hpn3 let go 18.5 cm from it | measured |
+| Gamma Gun: the hand right inside the gun | An answer, no change. The rounds are three capacitors in sockets on the receiver's top rear, just ahead of the grip: (-2.7 2.2 5.8), (-0.4 2.5 8.2), (2.7 2.3 5.8); NGVR loads the right one (WeaponMagazineChild3). The game's reload slides it in from behind and below: (-0.8 -14 1.0), (2.0 -3.2 4.6), its seat. The queue's text for 9 asked for the front, and the user's rounds came from in front and below, at (1.6 6.8 1.7) against the gate's (3.4 2.8 6.8), in at 9.1 cm. The catch (6.4 units) reaches outside the receiver's right wall (x 3.6) and behind it (y -3.7) | | the play log 13:45:55 to 13:46:03; GammaGun.nif's boxes; GammaGun\WPNReload.hkx | measured |
+| Junk Jet: the reload moves the left hand | `[Hands] bTwoHandGripKeptInReload`: while the gun state is kReloading the two-hand hold from before is kept. The reload took the animation's left hand to the lid, 11.7 off the barrel's line, inside fTwoHandAnimationGripMostUnits | 438b24f | jgk3: drawn at (-13.70 22.91 2.51) in all 99 samples while the animation's hand was at the lid; jgk2: drawn up to (2.01 58.62 11.56) 0.47 s in | measured; the lid drawn open not checked |
+| Chinese Grenade Launcher: not equipped (a menu was open) | The build waits for play now (a19f129); 1123-13r in the queue | a19f129 | wqn2 | measured |
+| Animatronic Alien Blaster: the side doesn't open | `[Reload] sCovers`: WeaponExtra1, the side cover's hinge, swung 80 degrees about its own -z while the cell's out, as the game's reload opens it (AlienBlaster\WPNReload.hkx frames 10 to 69), on both Alien Blasters. Drawn open over fCoverSeconds while the magazine isn't in place, shut as it's seated; a cover left open is shut when the gun changes | 31c88be | abc2: the cover's middle drawn at (-5.21 6.79 2.54), the game's own place for it at frame 24 (read offline), standing out in the still; abc3 (empty): flat in the still; abc4: open, seated 1.9 cm, shut, flat at count 42; abc5: open again at the same place after a swap to a 10mm and back | measured |
+| Tesla Cannon: where should the cell go? | The game has no place: its WPNReload.hkx is two frames and moves nothing. The glow, CoreLight at (4.0 -6.0 15.5), is in the glass tube on the gun's top right, (-0.4 -16.9 11.4) to (8.4 0.1 20.2); the user INI's sAmmoModelWeapons takes the cell there (CoreLight:all). The catch reaches 2 units outside the glass. A question in the checklist: sGateNearGun for it too | | TeslaCannon\WPNReload.hkx; TeslaCannon.nif's boxes | measured |
+
+Notes for the next session:
+- The Junk Jet's own reload opens a ContainerMenu 1.3 s in (the user's play at 13:48:16, jgk2, jgk3); the gun state stays kReloading
+  while it's open.
+- `bLogGrip` is `[Debug]`'s, a developer key. A key testrun.sh refuses leaves an empty dump folder, and a batch that sends wr.sh's
+  output to /dev/null hides why (batch-1113's jgk1/jgk0).
+- cellprobe.sh's FIRE shot at t+2 comes before a 17.5 s DrawWeapon override: add "19:R8 19.2:R0" to PATHS (batch-1112's bsn1/bsn0
+  never fired, the gun full).
+- A [Reload] key read in Reload.cpp's measuring is only set for a gun without a magazine (`key`); a list for guns with one needs the
+  equipped gun's own key (sCovers' `coverKey`, batch-1114's abc1 found nothing).
+- shots/work/s1112/trackbones.py prints a reload's moving bones and the left hand on the gun; nearpath.py makes a fake-hand path to a
+  place near a gate from a probe's log.
+
 ### Answers to the play test of 22 November (c) (2026-11-22, list 22c)
 
 The user's answers saved in `shots/work/playtest-open-2026-11-22.md` at 21:11 (lines 101 to 187), from the play of 2026-11-22 20:53
