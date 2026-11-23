@@ -6353,13 +6353,12 @@ wait was made every 3600 frames. Proof is the rig only: the fake goes through th
 Unproven on the headset: there the game reads the pad during 400 to 500 of 600 world renders (the rig: 5), so the game's update
 thread overlaps the render differently, and the gain may differ. The timing line now gives "the wait's end to the world's
 render": what the late wait can overlap. Read it in the next headset log.
-Open: a bluish patch on the near road beside the left hand, both eyes, read as blue minus red over a 120x80 patch of the left
-still. It was brighter in 5 of 8 runs with the late wait (-4.5 to +0.9) and in none of 7 without (-5.2 to -5.9), steady within a
-run. With a still every 2 s (batch-1149, a changed recipe: the first still at 26 s, not 40, and no log keys) the late run read
-as the off one (-6.0 to -5.8 against -5.9 to -5.7), drifting about 0.2 with the game clock and flat with it stopped, so the clock
-isn't it. The rendered camera (headlag, lhl0/lhl1) and the camera's history entries (`[Debug]
-bLogEyeHistory`, f423d9f, lhe0-2) are identical in both modes, and SSR is off. With DLSS off it read -5.28 late on and -3.32 late
-off (lhl4, lhl7), so the scene itself differs between runs. Not reproduced on demand; the cause is unknown.
+Not the late wait's: a bluish patch on the near road beside the left hand (both eyes; blue minus red over a 120x80 patch of
+the left still, -5.2 to -5.9 without it). It was first seen in late runs (5 of 8: -4.5 to +0.9), then in runs with the late wait
+off: cfq2 +0.43, idc3 -0.74, cfq5 -1.26, cfq3 -3.05. It varies run to run and holds within a run (a still every 2 s, batch-1149;
+the game clock moves it about 0.2). The rendered camera (headlag, lhl0/lhl1) and the camera's history entries (`[Debug]
+bLogEyeHistory`, f423d9f, lhe0-2) are the same in both modes, SSR is off, and with DLSS off it still came and went (lhl7 -3.32,
+lhl4 -5.28). An intermittent picture of this harness spot; cause unknown.
 
 **Borrowing.** gpp1 against gpp0 by pass: it saves 0.66 ms in the right eye (G-buffer 0.38, composite 0.10, lights 0.10) and costs
 0.98 (splat CS 0.36, the left keep 0.22, copies 0.19, mask 0.06, the sun shadow segment 0.15). A rewrite's ceiling is 0.66 less
