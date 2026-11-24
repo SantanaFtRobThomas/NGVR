@@ -51,6 +51,13 @@ int main()
     CHECK(static_cast<int>(2144 * RenderFraction("Balanced", 0) + 0.5f) == 1244);
     CHECK(static_cast<int>(2144 * RenderFraction("Performance", 0) + 0.5f) == 1072);
     CHECK(Near(RenderFraction("Quality", 0.75f), 0.75f));
+    // The override kept to what each mode takes: an input outside it fails every evaluate.
+    CHECK(Near(RenderFraction("Quality", 1.0f), 1.0f));
+    CHECK(Near(RenderFraction("Quality", 0.3f), 0.5f));
+    CHECK(Near(RenderFraction("Performance", 1.0f), 1.0f));
+    CHECK(Near(RenderFraction("UltraPerformance", 1.0f), 1.0f / 3.0f));
+    CHECK(Near(RenderFraction("UltraPerformance", 0.2f), 1.0f / 3.0f));
+    CHECK(Near(RenderFraction("DLAA", 0.8f), 1.0f));
 
     // NVIDIA's mip bias: one level sharper than the render fraction alone, DLAA included, and the override.
     CHECK(Near(MipBias(1.0f, 0), -1.0f));

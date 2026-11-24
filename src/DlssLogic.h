@@ -1,5 +1,6 @@
 #pragma once
 // The sums behind the temporal jitter, kept free of the game and of D3D so they can be tested.
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <string_view>
@@ -19,15 +20,17 @@ namespace ngvr::dlss
     }
 
     // The share of the output's width and height each mode renders: NVIDIA's slDLSSGetOptimalSettings at 2144x2337 gives 1429x1558,
-    // 1244x1355 and 1072x1169. a_override above 0 wins.
+    // 1244x1355 and 1072x1169. a_override above 0 wins, kept to what the mode takes, as those settings' least and largest input give
+    // it at 2099x2288 (batch-1208): DLAA its whole size, Quality, Balanced and Performance half to whole, UltraPerformance a third
+    // only. Outside that every evaluate fails (0xbad00005) and the eyes are black (drU0: UltraPerformance at 1).
     inline float RenderFraction(std::string_view a_mode, float a_override)
     {
-        if (a_override > 0) return a_override;
-        if (a_mode == "Quality") return 2.0f / 3.0f;
-        if (a_mode == "Balanced") return 0.58f;
-        if (a_mode == "Performance") return 0.5f;
-        if (a_mode == "UltraPerformance") return 1.0f / 3.0f;
-        return 1.0f;
+        float own = 1.0f, lo = 1.0f, hi = 1.0f;
+        if (a_mode == "Quality") { own = 2.0f / 3.0f; lo = 0.5f; }
+        else if (a_mode == "Balanced") { own = 0.58f; lo = 0.5f; }
+        else if (a_mode == "Performance") { own = 0.5f; lo = 0.5f; }
+        else if (a_mode == "UltraPerformance") own = lo = hi = 1.0f / 3.0f;
+        return a_override > 0 ? std::clamp(a_override, lo, hi) : own;
     }
 
     // The texture LOD bias while DLSS runs, added to the game's own. NVIDIA's DLSS Programming Guide (310.6.0, section 3.5) asks for

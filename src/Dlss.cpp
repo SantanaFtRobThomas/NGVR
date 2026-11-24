@@ -243,7 +243,13 @@ namespace ngvr::dlss
     float RenderFraction()
     {
         const auto& s = GetSettings();
-        return g_ready ? dlss::RenderFraction(s.dlssMode, s.dlssRenderFraction) : 1.0f;
+        if (!g_ready) return 1.0f;
+        const float f = dlss::RenderFraction(s.dlssMode, s.dlssRenderFraction);
+        if (static bool s_said = false; !s_said && s.dlssRenderFraction > 0 && std::fabs(f - s.dlssRenderFraction) > 1e-4f) {
+            s_said = true;
+            REX::WARN("dlss: [DLSS] fRenderFraction {:.3f} is outside what sMode={} takes, so {:.3f}", s.dlssRenderFraction, s.dlssMode, f);
+        }
+        return f;
     }
 
     // Not once Evaluate has given up (more than 3 failures): the eyes then go as without DLSS ([Stereo] bDisableTAA), not jittered with nothing
