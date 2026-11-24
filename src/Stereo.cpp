@@ -518,7 +518,7 @@ namespace ngvr
                     return 0;
                 }
                 g_dynCtl.t.floor = std::max(a_s.dlssDynamicMin, dlss::MinDrawnShare());
-                g_dynCtl.ratio = std::clamp(g_dynCtl.ratio, g_dynCtl.t.floor, 1.0f);
+                if (const float r = std::clamp(g_dynCtl.ratio, g_dynCtl.t.floor, 1.0f); r != g_dynCtl.ratio) g_dynCtl.SetRatio(r);
                 return g_dynCtl.ratio < 0.9999f ? g_dynCtl.ratio : 0;
             }
             return a_s.dynamicResTest > 0 && a_s.dynamicResTestMode == 3 ? a_s.dynamicResTest : 0;
@@ -528,7 +528,7 @@ namespace ngvr
             switch (a_step) {
             case dynres::Step::kDown: return "down";
             case dynres::Step::kUp: return "up";
-            case dynres::Step::kKept: return "the descent ends at its shortest frames";
+            case dynres::Step::kKept: return "the descent ends at the highest ratio within 1% of its shortest frames";
             case dynres::Step::kUndone: return "the descent undone, the frames not the GPU's";
             case dynres::Step::kProbe: return "a step up to see";
             case dynres::Step::kProbeBack: return "the step up made the frames longer: back";
@@ -554,7 +554,7 @@ namespace ngvr
             static int s_logged = 0;
             if (s_logged++ < 200 || s_logged % 100 == 0)
                 REX::INFO("dynamic: {:.2f} a side, was {:.2f} ({}): {} of {} frames late, {:.2f} ms a frame, the GPU's span {:.2f} ms, the headset's period {:.2f} ms",
-                    g_dynCtl.ratio, was, StepName(step), g_dynCtl.windowLate, t.window, g_dynCtl.windowMean, g_dynCtl.windowGpu, period);
+                    g_dynCtl.ratio, was, StepName(step), g_dynCtl.windowLate, g_dynCtl.windowFrames, g_dynCtl.windowMean, g_dynCtl.windowGpu, period);
         }
         bool DynamicBothEyes(const Settings&, bool a_dlss) { return a_dlss && g_frameRatio > 0; }
         std::uint32_t DynamicSide(const Settings& a_s, bool a_dlss, std::uint32_t a_side)

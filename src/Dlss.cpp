@@ -56,7 +56,10 @@ namespace ngvr::dlss
         // [Debug] bTraceMotion: the game's motion vectors at five points, each beside what the frame's two camera matrices say that
         // point's move on screen should be, for a far point. prev = cur + mv in texture space is what Streamline wants, so a fit of
         // read against predicted gives the scale [DLSS] fMotionScale needs: 1 is right, -1 is a flipped sign, 0.5 means clip units.
-        void TraceMotion(ID3D11DeviceContext* a_context, ID3D11Device* a_device, int a_eye, std::uint64_t a_frame, ID3D11Texture2D* a_motion, const sl::float4x4& a_clipToPrev)
+        // a_drawnW, a_drawnH: the top left corner the eye drew ([DLSS] bDynamic, [Debug] iDynamicResTestMode 3), 0 = the whole. The points
+        // are the drawn part's, and the prediction is in its UV, as DLSS reads the vectors against its input extent.
+        void TraceMotion(ID3D11DeviceContext* a_context, ID3D11Device* a_device, int a_eye, std::uint64_t a_frame, ID3D11Texture2D* a_motion, const sl::float4x4& a_clipToPrev,
+            std::uint32_t a_drawnW, std::uint32_t a_drawnH)
         {
             static ID3D11Texture2D* s_staging = nullptr;
             D3D11_TEXTURE2D_DESC d{};
@@ -72,8 +75,9 @@ namespace ngvr::dlss
             if (FAILED(a_context->Map(s_staging, 0, D3D11_MAP_READ, 0, &m))) return;
             static constexpr float kPoints[][2]{ { 0.5f, 0.5f }, { 0.2f, 0.25f }, { 0.8f, 0.25f }, { 0.2f, 0.45f }, { 0.8f, 0.45f } };
             const float* row = reinterpret_cast<const float*>(a_clipToPrev.row);
+            const std::uint32_t w = a_drawnW && a_drawnW <= d.Width ? a_drawnW : d.Width, h = a_drawnH && a_drawnH <= d.Height ? a_drawnH : d.Height;
             for (const auto& p : kPoints) {
-                const auto x = static_cast<std::uint32_t>(p[0] * d.Width), y = static_cast<std::uint32_t>(p[1] * d.Height);
+                const auto x = static_cast<std::uint32_t>(p[0] * w), y = static_cast<std::uint32_t>(p[1] * h);
                 const auto* texel = reinterpret_cast<const std::uint16_t*>(static_cast<const std::uint8_t*>(m.pData) + y * m.RowPitch + x * 4);
                 const float readX = HalfToFloat(texel[0]), readY = HalfToFloat(texel[1]);
                 const float cx = 2.0f * p[0] - 1.0f, cy = 1.0f - 2.0f * p[1];
@@ -81,7 +85,7 @@ namespace ngvr::dlss
                 const float py = cx * row[1] + cy * row[5] + row[9] + row[13];
                 const float pw = cx * row[3] + cy * row[7] + row[11] + row[15];
                 const float predictX = (px / pw + 1.0f) * 0.5f - p[0], predictY = (1.0f - py / pw) * 0.5f - p[1];
-                REX::INFO("dlss: motion e{} f{} at {:.2f},{:.2f} read {:.6f} {:.6f} predict {:.6f} {:.6f}", a_eye, a_frame, p[0], p[1], readX, readY, predictX, predictY);
+                REX::INFO("dlss: motion e{} f{} at {:.2f},{:.2f} of {}x{} read {:.6f} {:.6f} predict {:.6f} {:.6f}", a_eye, a_frame, p[0], p[1], w, h, readX, readY, predictX, predictY);
             }
             a_context->Unmap(s_staging, 0);
         }
@@ -483,7 +487,7 @@ namespace ngvr::dlss
         sl::matrixFullInvert(clipToWorld, current);
         sl::matrixMul(c.clipToPrevClip, clipToWorld, previous);
         sl::matrixFullInvert(c.prevClipToClip, c.clipToPrevClip);
-        if (GetSettings().traceMotion) TraceMotion(a_context, g_device, a_eye, a_f.frame, a_f.motion, c.clipToPrevClip);
+        if (GetSettings().traceMotion) TraceMotion(a_context, g_device, a_eye, a_f.frame, a_f.motion, c.clipToPrevClip, a_f.inputWidth, a_f.inputHeight);
         c.jitterOffset = { a_f.jitterX, a_f.jitterY };
         const auto& s = GetSettings();
         c.mvecScale = { s.dlssMotionScaleX, s.dlssMotionScaleY };

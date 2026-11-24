@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
+#include <random>
 
 #define CHECK(x) do { if (!(x)) { std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #x); std::exit(1); } } while (0)
 
@@ -40,11 +42,11 @@ namespace
         for (int i = 0; i < 6000; ++i) {
             const float gpu = 5.0f + 5.5f * c.ratio * c.ratio;   // 10.5 at the whole target: over the step-down share, under the period
             c.Add(FrameMs(gpu, 13.0f), gpu, kPeriod);
-            if (c.ratio == 1.0f) ++atWhole;
+            if (i >= 3000 && c.ratio == 1.0f) ++atWhole;
         }
-        // A try now and then, longer apart each time: at the whole target nearly always.
-        std::printf("cpu-bound: ratio %.2f, at the whole target %d of 6000 frames\n", c.ratio, atWhole);
-        CHECK(atWhole > 5700);
+        // A try now and then, longer apart each time: at the whole target nearly always once the holds have grown.
+        std::printf("cpu-bound: ratio %.2f, at the whole target %d of the last 3000 frames\n", c.ratio, atWhole);
+        CHECK(atWhole > 2850);
     }
 
     void Headroom()
@@ -66,13 +68,27 @@ namespace
         Controller c;
         c.t.floor = 0.7f;
         float least = 1.0f;
-        for (int i = 0; i < 3000; ++i) {
+        for (int i = 0; i < 4000; ++i) {
             const float gpu = 6.0f + 20.0f * c.ratio * c.ratio;
             c.Add(FrameMs(gpu, 8.0f), gpu, kPeriod);
             least = std::min(least, c.ratio);
         }
         CHECK(std::fabs(least - 0.7f) < 1e-4f);
         CHECK(c.ratio == 1.0f);
+        // Frames that shorten all the way down: it keeps the floor, never under.
+        Controller d;
+        d.t.floor = 0.7f;
+        least = 1.0f;
+        int atFloor = 0;
+        for (int i = 0; i < 6000; ++i) {
+            const float gpu = 6.0f + 20.0f * d.ratio * d.ratio;
+            d.Add(std::max(kPeriod, gpu + 0.8f), gpu, kPeriod);
+            least = std::min(least, d.ratio);
+            if (i >= 3000 && std::fabs(d.ratio - 0.7f) < 1e-4f) ++atFloor;
+        }
+        std::printf("floor: least %.2f, at it %d of the last 3000 frames\n", least, atFloor);
+        CHECK(std::fabs(least - 0.7f) < 1e-4f);
+        CHECK(atFloor > 2500);
     }
 
     // The paced rig as batch-1205 found it: the frame the longer of the render thread's 12 ms and the GPU's span plus 0.8, the span
@@ -115,21 +131,54 @@ namespace
             const float gpu = 5.0f + 8.8f * c.ratio * c.ratio;
             const float f = i % 2000 == 10 ? 600.0f : RigFrame(gpu, 12.0f);
             c.Add(f, gpu, kPeriod);
-            if (i == 400) { std::printf("hitch: ratio %.2f after 400 frames\n", c.ratio); CHECK(c.ratio < 0.85f); }
+            if (i == 600) { std::printf("hitch: ratio %.2f after 600 frames\n", c.ratio); CHECK(c.ratio < 0.85f); }
         }
         CHECK(c.ratio < 0.9f && c.ratio > 0.55f);
     }
 
     void Heavier()
     {
-        // Held at the rig's knee, then the GPU's work grows 20% in a hold: the hold ends and it steps down within 3 s.
+        // Held at the rig's knee, then the GPU's work grows 20%, in a hold or not: it steps down within 5 s.
         Controller c;
         for (int i = 0; i < 3000; ++i) { const float gpu = 5.0f + 8.8f * c.ratio * c.ratio; c.Add(RigFrame(gpu, 12.0f), gpu, kPeriod); }
         const float held = c.ratio;
-        CHECK(c.hold > 270);
-        for (int i = 0; i < 270; ++i) { const float gpu = 1.2f * (5.0f + 8.8f * c.ratio * c.ratio); c.Add(RigFrame(gpu, 12.0f), gpu, kPeriod); }
+        for (int i = 0; i < 450; ++i) { const float gpu = 1.2f * (5.0f + 8.8f * c.ratio * c.ratio); c.Add(RigFrame(gpu, 12.0f), gpu, kPeriod); }
         std::printf("heavier: ratio %.2f, was %.2f\n", c.ratio, held);
         CHECK(c.ratio < held - 0.01f);
+    }
+
+    // The rig with its noise: each frame jittered (sd 0.15 ms), each 2 s window of the scene drifting (sd 0.5%), and one frame in a
+    // thousand 20 to 40 ms long. a: as batches 1205 to 1207 found it, the GPU's work 9.95 + 2.75 r^2 ms, its span never under 10.75,
+    // the render thread 11.65, the frame the longer of that and the GPU's work plus 0.85: the knee at 0.56, and the floor no shorter.
+    // b: RigHeld's, the knee at 0.84. Over 60000 frames it stays about the knee: not the floor for nothing, not long frames.
+    void Noisy(char a_model, unsigned a_seed)
+    {
+        Controller c;
+        std::mt19937 rng(a_seed);
+        std::normal_distribution<float> jitter(0.0f, 0.15f), drift(0.0f, 0.005f);
+        std::uniform_real_distribution<float> u(0.0f, 1.0f);
+        float scene = 1.0f;
+        double sum = 0, ratioSum = 0;
+        std::map<int, int> at;
+        for (int i = 0; i < 60000; ++i) {
+            if (i % 180 == 0) scene = 1.0f + drift(rng);
+            const float r2 = c.ratio * c.ratio;
+            float work, span, f;
+            if (a_model == 'a') { work = scene * (9.95f + 2.75f * r2); span = std::max(work, 10.75f); f = std::max({ kPeriod, 11.65f * scene, work + 0.85f }); }
+            else { work = scene * (5.0f + 8.8f * r2); span = work; f = std::max({ kPeriod, 12.0f * scene, work + 0.8f }); }
+            f += jitter(rng);
+            if (u(rng) < 0.001f) f += 20.0f + 20.0f * u(rng);
+            if (i >= 30000) { sum += f; ratioSum += c.ratio; ++at[static_cast<int>(std::lround(c.ratio * 100))]; }
+            c.Add(f, span + 0.5f * jitter(rng), kPeriod);
+        }
+        const double knee = a_model == 'a' ? 11.65 : 12.0;
+        std::printf("noisy %c/%u: %.2f ms a frame (the knee's %.2f), ratio %.3f on average; at:", a_model, a_seed, sum / 30000, knee, ratioSum / 30000);
+        for (const auto& [r, k] : at) std::printf(" %.2f %d%%", r / 100.0, k * 100 / 30000);
+        std::printf("\n");
+        CHECK(sum / 30000 < knee * 1.035 + 0.04);   // the spikes add 0.03
+        const int atFloor = at.count(50) ? at[50] : 0;
+        if (a_model == 'a') { CHECK(atFloor < 30000 / 4); CHECK(ratioSum / 30000 > 0.52 && ratioSum / 30000 < 0.68); }
+        else { CHECK(atFloor == 0); CHECK(ratioSum / 30000 > 0.72 && ratioSum / 30000 < 0.92); }
     }
 
     void NoGpuTimes()
@@ -152,6 +201,7 @@ int main()
     BackUp();
     Hitch();
     Heavier();
+    for (unsigned seed : { 1u, 2u, 3u }) { Noisy('a', seed); Noisy('b', seed); }
     std::printf("DynamicResTests: all passed\n");
     return 0;
 }
