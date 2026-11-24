@@ -6356,7 +6356,7 @@ evidence. Rebuild base-user.ini after any default change. The harness summon ove
 `11:RA0,-60,.2,-.12,.12 12:R4`, then `13.5:Hy-0.1,-17.2,3.0 13.5:RA5.7,51.5,0.085,-0.085,-0.435,17.5` to see it in front. Older
 recipes summon from the hip (`RA0,-60,.1,-.5,.2`): add `Throw.sBack=-8,15,100,50` to them.
 
-### 90 Hz: dynamic DLSS, the render thread and DXVK (2026-11-24 evening; batches 1181 to 1184; 633858a, d95e523)
+### 90 Hz: dynamic DLSS, the render thread and DXVK (2026-11-24 evening and night; batches 1181 to 1207; 633858a, d95e523, 7e93eab, 21e4b8d, d9d1c93)
 
 The user's ask: hold 90 Hz on their PC, keep the render thread under 11.1 ms when GPU-bound, faster DLSS and foveation passes, more
 GPU time back without losing quality, and a dynamic DLSS that changes mode to avoid reprojection. All runs below are on the headset
@@ -6459,8 +6459,73 @@ borrowing off. The user's settings: Quality, single pass, render scale 0.8.
   frame, start to start (11.27 to 11.45 ms, idle included): the two DLSS evaluates 1.79 each (output-bound, the same at every mode);
   the sun's three cascades at 2048x2048 1.33; the left eye's forward pass 1.01 (700x763, 25 marks); a stretch of 1.87 ms in the left
   eye's setup (`p.6cd0b`, before the G-buffer and its wait) with no target changes in it; from the right eye's copy to the next
-  frame's start 1.21 (the mirror window at 2096x1184, the present, and any idle). The 1.87 ms stretch is likely the GPU waiting for
-  the frame's first work rather than working (inferred: nothing is drawn in it); not yet proven with `bTraceGpuFlush`.
+  frame's start 1.21 (the mirror window at 2096x1184, the present, and any idle). With every stamp flushed (gfF1, batch-1201) that
+  stretch is work, not idle: the doubled G-buffer of single pass, 2.06 ms. The GPU's idle in the left eye is the pose wait's, 0.64 ms.
+- **The headset in the evening (batch-1200).** hpU1 found the Quest at activity level 3 (standby) and its screencap black: no
+  headset numbers. The batch stops at the first such run by design. Headset runs need the user there with the sensor covered.
+- **DLSS's model at the user's INI with the late wait, paced at 90 Hz (batch-1201, Diamond City, both patches on).** Two runs each:
+
+  | Model (`[DLSS] sPreset`) | Evaluate an eye | GPU a frame | Frame | Pose wait | Kind |
+  |---|---|---|---|---|---|
+  | Default at UltraPerformance (upD) | 1.79, 1.80 | 10.14, 10.15 | 11.22-11.25 | 1.57-1.65 | measured |
+  | K (upK) | 1.63-1.65 | 9.94, 9.97 | 11.16-11.21 | 1.51-1.61 | measured |
+  | F, CNN (upF) | 0.88-0.91 | 8.59, 8.83 | 11.12-11.13 | 1.55-1.57 | measured |
+
+  The rig is at its 90 Hz cap in all three (the pacer waits at least a period): F's 1.5 ms less GPU takes the frame from 11.22 to
+  11.12 ms, fewer late frames, not a shorter period. The user found F "absolutely terrible" before (18 Nov), so only K is a candidate,
+  and at the cap it buys 0.04 ms. On the rig the user's INI with the late wait already holds 90 Hz within 1%; what's left is the
+  headset's own timing (the compositor, ALVR's encode on the same GPU), which only headset runs at 90 Hz can show.
+- **Mode 3's open items (21e4b8d, d9d1c93; batches 1202 to 1204).** Under the renderer's dynamic resolution each eye draws its
+  targets' top left corner, and these now follow it:
+  - Foveation. The rate images were made over the whole target, so at 0.5 a side the full-rate middle sat at the drawn corner's
+    bottom right. `foveate::SetDrawn` gives each frame's share; an image is kept for each kind, size and share in 64ths. Measured
+    with `shots/work/s1112/ratemap.py --drawn 0.5` on full-size world dumps (`KEEPWORLD=1`, the left eye's G-buffer, rt2):
+
+    | Run | Build | Full rate where | Kind |
+    |---|---|---|---|
+    | fwA0, single pass off | b226, the old mapping | the drawn part's bottom right cells only | measured |
+    | fwA1, single pass off | b227 | the middle cells 100, the corners 0 | measured |
+    | fwS0, single pass on (G-buffer only) | b226 | bottom right 100, middle 60 | measured |
+    | fwS1, single pass on (G-buffer only) | b227 | as fwR1 at the whole target: middle 100, bottom row 3 to 8 | measured |
+
+  - Single pass under a ratio, by its own check (`[Debug] iSinglePassCheck 1`, batch-1203): at the whole target 84.1% of the right
+    eye's depth the same to the bit and 87.9% within 16 steps (spR0); at 0.5, 326105 pixels drawn (a quarter of 1303286), 88.3% and
+    92.6% (spR1). Buffer 12's rows the same in both.
+  - The mip bias. `[DLSS] bMipBias` keeps a set of biased samplers for each twentieth of a side, put in the sampler table as the
+    ratio changes: log2 of the drawn share over the output, less 1. At 0.75 the eyes' pixel stage had 7 and 8 samplers bound at
+    -1.42, 0 at another ratio's bias (dcN2); at 0.65, -1.51 (dcN3).
+  - The laser sight's and the recon screens' depth tests read the drawn part of the depth, as DLSS's extent does. No harness proof:
+    checklist item.
+  - The floor. With the default `fRenderFraction`, Quality's targets are 0.667 of the output, so 0.5 a side is a third of it and
+    under the least input NVIDIA's optimal settings give Quality (half the output): the evaluate fails, 0xbad00005, every frame
+    (batch-1202, withdrawn). `dlss::MinDrawnShare` keeps the ratio above it, so `[DLSS] bDynamic` wants `fRenderFraction=1`: Quality's
+    feature over whole-size targets, which then spans DLAA's input down to Performance's.
+- **`[DLSS] bDynamic` (d9d1c93, off in the repo).** The dynamic DLSS the user asked for: one Quality feature, the renderer's ratio
+  chosen every 45 frames from the frames' times and the GPU's span (`GpuTimer`, the frame's start to the right eye's copy), so
+  nothing is made again (a mode change re-creates the feature, 131 ms, 633858a). The controller is `DynamicResLogic.h`, with tests;
+  `fDynamicMin` the floor (never under the mode's least input); the rest are dev keys. It stays at the whole size while
+  `[Stereo] bBorrowRightEye` is on (the borrowing passes size their work by the whole target). The rig: the user's INI with the
+  late wait at the G-buffer, Quality, `fRenderFraction=1`, borrowing off, their eye 2624x2860, paced at 90 Hz, Diamond City's
+  upper stands, GPU-bound (GPU 12.7 ms a frame at the whole size):
+
+  | Run | Build, judge | Frame ms (timing lines) | GPU ms | Where it sat | Kind |
+  |---|---|---|---|---|---|
+  | dcF1, dcF2 (off) | b227 | 13.51 to 13.89 | 12.73 to 12.83 | 1.0 | measured |
+  | dcN1, dcN2 | b227, undo by the GPU's span | 13.44 to 13.63 | 12.40 to 12.80 | each descent undone back to 1.0 (to 0.65, 0.85, 0.85, 0.70 in dcN1) | measured |
+  | dcF3, dcF4 (off) | b228 | 13.48 to 13.88 | 12.64 to 12.78 | 1.0 | measured |
+  | dcN3, dcN4 | b228, keep the shortest frames | 11.80 to 12.31 | 11.20 to 11.27 | 0.55 to 0.70 | measured |
+  | dcF5, dcF6 (off), 120 s | b229 | 13.52 to 13.84 | 12.66 to 12.74 | 1.0 | measured |
+  | dcN5, dcN6, 120 s | b229, as b228 plus the fixes below | 11.60 to 12.03; 12.08 to 12.32 | 10.74; 11.23, 11.24 | 0.50 to 0.80 | measured |
+
+  No DLSS evaluate failed in any run.
+
+  b227's judge undid every descent: at 0.70 the frames were 1.2 ms shorter (12.19 against 13.37) but still late, and the span
+  (11.36) was under 0.9 of the period, which it read as the frames not being the GPU's. b228 judges a descent by the frames: it
+  keeps stepping while each step shortens them 1% (or the span 2%), then keeps the ratio whose frames were shortest. Here that is
+  the knee where the render thread takes over: below about 0.6 neither the frames (11.6 to 11.7) nor the span (10.7 to 10.9)
+  shortens, so 90 Hz isn't reachable at this load and the gain is 73 to 84 fps. b229 drops windows with a hitch (b228's first
+  descent was judged from a load's 25 ms window and kept 0.90 for 5 s), undoes to the descent's start (b228 went a step up
+  each undo, 0.60 to 0.65 to 0.70), and ends a hold when a window runs 5% longer than the one it began at.
 
 ### GPU and frame time (2026-11-24 night)
 
@@ -7724,6 +7789,12 @@ A dark shadow on the road by the bush in Sanctuary is the patch to look at: in `
 | DLAA | 1137 | 1085 | 3062 | 4862 | 4186 |
 | Performance | 1122 | 1075 | 3471 | 4856 | 4169 |
 | Performance, 62 at render size | 1028 | 966 | 2962 | 4859 | 3718 |
+
+**Dynamic DLSS (`[DLSS] bDynamic`, d9d1c93, off).** One feature at one mode; the world draws a share of each side of its targets
+through the renderer's own dynamic resolution, chosen every `iDynamicWindow` frames by `DynamicResLogic.h` from the frames' times
+and the GPU's span, and DLSS is told the drawn corner. Use `sMode=Quality` with `fRenderFraction=1` so the share runs from the whole
+size down to half (Quality's least input); `fDynamicMin` is the floor. Off while `[Stereo] bBorrowRightEye` is on. The foveation rate
+images, the mip bias and the overlays' depth tests follow the share (21e4b8d, d9d1c93). Results: the 90 Hz section of 24 November.
 
 **Debug settings.** `bTraceStages` (main thread per stage of the world, per eye), `bTraceGpu` (GPU stretches), `bTraceMotion` (motion vectors against the matrices), `bTraceUiBinds` (each render target bind from `iDumpFrame`'s last image-space pass to the next frame's), `bTraceTaa` (needs `bDisableTAA=0` and DLSS off). NGX's updater thread logs an attempted over-the-air update, reported as unavailable.
 
