@@ -6425,6 +6425,42 @@ borrowing off. The user's settings: Quality, single pass, render scale 0.8.
   3: single pass and foveation under a ratio (untested; Foveate.cpp builds its rate image over the whole eye), the mip bias following
   the ratio, a head turn against the real Quality, NGVR's own depth readers (Blit.cpp's sceneDepth reads by its own size), a menu,
   and the controller (a step down that doesn't shorten the frame is undone).
+- **The gap at the user's own INI (batch-1196).** Their INI now has `[DLSS] sMode=UltraPerformance` (their 18:55 session ran
+  Quality: the log's `config: [DLSS] sMode` line is what ran), single pass, foveation, borrowing, 0.8, and `[VR] bLatePoseWait=0`,
+  `bWaitAtGBuffer=0`. Fake headset at their eye, paced at 90 Hz, Diamond City's upper stands:
+
+  | Run | Frame ms | Kind |
+  |---|---|---|
+  | duU: their INI | 13.71, 13.65 (73 fps) | measured |
+  | duL: + the late wait at the G-buffer | 11.34, 11.28 (88.2, 88.6 fps) | measured |
+  | duN: + borrowing off | 11.32, 11.27 | measured |
+
+  The late wait is the user's call (their INI, play-test item). With it the GPU's span is 10.2 ms and the GPU is done 4.1 to 4.2 ms
+  after each Submit (the fake headset's log); the pacer adds 0.5 ms (`fFakePaceAfterGpuMs`, the compositor's turn). So the frame is
+  the render thread's work from the wait to the Submit, then the longer of the GPU's tail plus 0.5 and the render thread's work
+  before the next wait (the culling and the shadows' submission). Render-thread time saved before the wait goes into the pose wait.
+- **Two patches to the game's render-thread code (4d249e7, d91bb01), both on in the repo.** The profile at these settings (duS1,
+  symmap.py) had the game's occluder grid fill at 5.2% of the render thread's samples and BSEffectShader::SetupGeometry's light-array
+  clears at 4.3%. `[Game] bFastOccluderFill` (ID 2319582's one call, from 2319587+0x10b1) fills the 128x128 16-bit grid eight cells a
+  step; `[Debug] bOccluderFillCheck` runs the game's own beside it and compared 5.3 million calls, none different (ofc1, ofc2,
+  batch-1197). `[Game] bFastEffectClears` replaces twelve rep stos with plain stores in a cave; at each load a self-test runs the
+  game's block (copied from memory) and the cave on the same random frame, 32 runs, and patches only if every byte and register
+  matches (batch-1198: all matched). Three runs each, alternated:
+
+  | Change | Left-eye world (render thread) | Right-eye world | GPU ms | Frame ms | Kind |
+  |---|---|---|---|---|---|
+  | Occluder fill off, on (batch-1197) | 7.24, 7.29, 7.22; 6.97, 7.01, 6.80 | 1.58, 1.59, 1.57; 1.59, 1.59, 1.56 | 10.09 to 10.23; 10.19 to 10.37 | 11.31, 11.31, 11.28; 11.30, 11.35, 11.21 | measured |
+  | Effect clears off, on (batch-1198) | 6.91, 6.90, 6.85; 6.65, 6.69, 6.62 | 1.59, 1.58, 1.57; 1.43, 1.44, 1.44 | 10.24, 10.18, 10.18; 9.97, 9.99, 10.00 | 11.29, 11.28, 11.25; 11.17, 11.19, 11.19 | measured |
+
+  After both (ecS1) the two are 1.6% and 1.7% of the samples; the rest of the game's code is 1 to 2% a function, and DXVK's front end
+  is 24% (SetConstantBuffers' reference counts, the discard path's allocation). The frame at this spot, 11.18 ms (89.4 fps), is now
+  the GPU's.
+- **Where that GPU frame goes (gpP1, batch-1199, `[Debug] bTraceGpuPasses` with `bTraceStages`, both patches on).** Segments a
+  frame, start to start (11.27 to 11.45 ms, idle included): the two DLSS evaluates 1.79 each (output-bound, the same at every mode);
+  the sun's three cascades at 2048x2048 1.33; the left eye's forward pass 1.01 (700x763, 25 marks); a stretch of 1.87 ms in the left
+  eye's setup (`p.6cd0b`, before the G-buffer and its wait) with no target changes in it; from the right eye's copy to the next
+  frame's start 1.21 (the mirror window at 2096x1184, the present, and any idle). The 1.87 ms stretch is likely the GPU waiting for
+  the frame's first work rather than working (inferred: nothing is drawn in it); not yet proven with `bTraceGpuFlush`.
 
 ### GPU and frame time (2026-11-24 night)
 
