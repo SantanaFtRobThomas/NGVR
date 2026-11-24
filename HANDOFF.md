@@ -6356,7 +6356,7 @@ evidence. Rebuild base-user.ini after any default change. The harness summon ove
 `11:RA0,-60,.2,-.12,.12 12:R4`, then `13.5:Hy-0.1,-17.2,3.0 13.5:RA5.7,51.5,0.085,-0.085,-0.435,17.5` to see it in front. Older
 recipes summon from the hip (`RA0,-60,.1,-.5,.2`): add `Throw.sBack=-8,15,100,50` to them.
 
-### 90 Hz: dynamic DLSS, the render thread and DXVK (2026-11-24 evening and night; batches 1181 to 1223; 633858a, d95e523, 7e93eab, 21e4b8d, d9d1c93, b94e1ad, dcf8e58, bcf58db, 74b19ea)
+### 90 Hz: dynamic DLSS, the render thread and DXVK (2026-11-24 evening and night; batches 1181 to 1224; 633858a, d95e523, 7e93eab, 21e4b8d, d9d1c93, b94e1ad, dcf8e58, bcf58db, 74b19ea)
 
 The user's ask: hold 90 Hz on their PC, keep the render thread under 11.1 ms when GPU-bound, faster DLSS and foveation passes, more
 GPU time back without losing quality, and a dynamic DLSS that changes mode to avoid reprojection. All runs below are on the headset
@@ -6584,11 +6584,14 @@ borrowing off. The user's settings: Quality, single pass, render scale 0.8.
     the same with mode 3 off (batches 1216, 1217, a diff since removed). Where the game keeps it is open; until then the eyes draw
     the whole size while a scope's picture renders, so bDynamic gains nothing with a scoped gun drawn. scH4 (on) as scW1, scH5
     (off) zoomed, scD1 (bDynamic with the scope) as scW1. The other way out, the scope's picture at the eyes' ratio, costs that
-    ratio squared of an eye a frame (0.3 a side is 9%; 0.55 would be 30%): not tried.
-  - `[DLSS] bDynamicDrawnFallback` (dev, 1; 74b19ea). About 3 s after a load with the Sanctuary setpos, in 3 of 6 runs, the
+    ratio squared of an eye a frame (0.3 a side is 9%; 0.55 would be 30%): not tried. The zoom ends with the picture: the gun
+    unequipped at 9 s, stills each second from 8 s, guard off zoomed at 8 and 9 s and framed right from 10 s on, guard on right
+    throughout (shG0, shG1, batch-1224).
+  - `[DLSS] bDynamicDrawnFallback` (dev, 1; 74b19ea). About 3 s after a load with the Sanctuary setpos, in 3 of 7 runs, the
     viewport left after an eye's world was 16x1, a later pass's, and DLSS took it as the drawn size: every such evaluate failed.
     piH0 (b237) 17 and 17, tpF2 (off) 20 and 20, tpF1 and tpF3 none; piD1 (on) 20 caught, no failure; six loads without the setpos
-    none. Under 0.9 of the ask a side, DLSS takes that eye's last good size at the ask, or the ask.
+    none. Under 0.9 of the ask a side, DLSS takes that eye's last good size at the ask, or the ask. Proven by the evaluates only:
+    no still of those frames, nor that the world drew at the ask on them.
   - b237 on batch-1210's rig (batch-1220): off 13.43 to 13.76 ms (72.7 to 74.5 fps), on 11.56 to 11.86 (84.3 to 86.5); the last
     minute at 0.55, 98%.
   - No refresh rate reported falls back to 72 Hz, and the controller logs once its period, where late begins and the floor. At the
