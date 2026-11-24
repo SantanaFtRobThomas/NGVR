@@ -3815,8 +3815,11 @@ namespace ngvr
             auto* hs = GetHeadset();
             if (!hs) return;
             const auto t0 = std::chrono::steady_clock::now();
+            // [Debug] bTraceStages with bTraceGpu and bTraceGpuFlush: the GPU's stretch over the wait is how long it idled for it
+            gputimer::StageStamp(0, "before the pose wait");
             Frame waited;
             hs->WaitBeforeEyes(waited);
+            gputimer::StageStamp(0, "pose wait");
             const double ms = Ms(t0, std::chrono::steady_clock::now());
             g_lateWaitMs += ms;
             g_gBufferWaitMs += ms;

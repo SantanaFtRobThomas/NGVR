@@ -1691,6 +1691,8 @@ namespace ngvr
             s.dumpEverySeconds = r.getFloat("Debug", "fDumpEverySeconds", s.dumpEverySeconds);
             s.dynamicResTest = std::clamp(r.getFloat("Debug", "fDynamicResTest", s.dynamicResTest), 0.0f, 1.0f);
             s.dynamicResTestMode = std::clamp(r.getInt("Debug", "iDynamicResTestMode", s.dynamicResTestMode), 1, 2);
+            s.dlssSwitchTest = r.getString("Debug", "sDlssSwitchTest", s.dlssSwitchTest);
+            s.dlssExtentTest = std::clamp(r.getFloat("Debug", "fDlssExtentTest", s.dlssExtentTest), 0.0f, 1.0f);
             s.noTaaAlways = r.getBool("Debug", "bNoTAAAlways", s.noTaaAlways);
             s.traceTaa = r.getBool("Debug", "bTraceTaa", s.traceTaa);
             s.traceMotion = r.getBool("Debug", "bTraceMotion", s.traceMotion);
@@ -1709,6 +1711,7 @@ namespace ngvr
             s.traceCull = r.getBool("Debug", "bTraceCull", s.traceCull);
             s.traceD3dCalls = r.getBool("Debug", "bTraceD3dCalls", s.traceD3dCalls);
             s.sampleRenderThread = std::clamp(r.getInt("Debug", "iSampleRenderThread", s.sampleRenderThread), 0, 4000);
+            s.sampleBlocks = std::clamp(r.getInt("Debug", "iSampleBlocks", s.sampleBlocks), 1, 5000);
             s.traceDepth = r.getBool("Debug", "bTraceDepth", s.traceDepth);
             s.skipStage = r.getString("Debug", "sSkipStage", s.skipStage);
             s.pixelTrace = r.getString("Debug", "sPixelTrace", s.pixelTrace);

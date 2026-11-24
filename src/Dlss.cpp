@@ -3,6 +3,9 @@
 #include "Dlss.h"
 #include "Config.h"
 #include "DlssLogic.h"
+#include "Debug.h"
+#include <chrono>
+#include <format>
 
 #include <d3d11.h>
 #include <dxgi.h>
@@ -104,11 +107,14 @@ namespace ngvr::dlss
             return r;
         }
 
+        std::string g_presetNow;   // [Debug] sDlssSwitchTest: the model switched to mid-run; empty = [DLSS] sPreset
+        bool        g_forceOptions[2]{};
+
         // Asking for the options again each frame is cheap, but Streamline treats a change as a new feature, so ask only on one.
         bool SetOptions(int a_eye, std::uint32_t a_w, std::uint32_t a_h)
         {
             static std::uint32_t s_w[2]{}, s_h[2]{};
-            if (s_w[a_eye] == a_w && s_h[a_eye] == a_h) return true;
+            if (s_w[a_eye] == a_w && s_h[a_eye] == a_h && !std::exchange(g_forceOptions[a_eye], false)) return true;
             const auto& s = GetSettings();
             sl::DLSSOptions o{};
             o.mode = ModeFrom(s.dlssMode);
@@ -117,10 +123,11 @@ namespace ngvr::dlss
             o.colorBuffersHDR = sl::Boolean::eFalse;   // the game's picture is past its tonemap by here
             o.useAutoExposure = sl::Boolean::eFalse;
             o.alphaUpscalingEnabled = sl::Boolean::eFalse;
-            const auto preset = PresetFrom(s.dlssPreset);
+            const std::string& presetName = g_presetNow.empty() ? s.dlssPreset : g_presetNow;
+            const auto preset = PresetFrom(presetName);
             o.dlaaPreset = o.qualityPreset = o.balancedPreset = o.performancePreset = o.ultraPerformancePreset = o.ultraQualityPreset = preset;
             const auto r = g_setOptions(sl::ViewportHandle(static_cast<std::uint32_t>(a_eye)), o);
-            REX::INFO("dlss: options for eye {}: {} preset {}, {}x{}: result {} ({})", a_eye, s.dlssMode, s.dlssPreset, a_w, a_h, static_cast<int>(r), Name(r));
+            REX::INFO("dlss: options for eye {}: {} preset {}, {}x{}: result {} ({})", a_eye, s.dlssMode, presetName, a_w, a_h, static_cast<int>(r), Name(r));
             if (r != sl::Result::eOk) return false;
             s_w[a_eye] = a_w; s_h[a_eye] = a_h;
             return true;
@@ -306,7 +313,8 @@ namespace ngvr::dlss
             o.outputHeight = 2337;
             sl::DLSSOptimalSettings out{};
             const auto ro = optimal(o, out);
-            REX::INFO("dlss: {} for a 2144x2337 eye: result {} ({}), render {}x{}", name, static_cast<int>(ro), Name(ro), out.optimalRenderWidth, out.optimalRenderHeight);
+            REX::INFO("dlss: {} for a 2144x2337 eye: result {} ({}), render {}x{} (a changing render size may run from {}x{} to {}x{})", name, static_cast<int>(ro), Name(ro),
+                out.optimalRenderWidth, out.optimalRenderHeight, out.renderWidthMin, out.renderHeightMin, out.renderWidthMax, out.renderHeightMax);
         }
     }
 
@@ -334,7 +342,39 @@ namespace ngvr::dlss
             if (g_failures == 4) REX::ERROR("dlss: given up after 4 failures; for the rest of the session the eyes are as without DLSS ([Stereo] bDisableTAA: TAA or none), not jittered");
             return nullptr;
         };
+        // [Debug] sDlssSwitchTest and fDlssExtentTest: what a model change, or a changing input size, costs the frames around it
+        const auto& ts = GetSettings();
+        static int s_watch = 0;                 // frames still to log
+        static std::size_t s_switchNext = 0;   // the next "SECONDS:PRESET" of the list
+        static std::chrono::steady_clock::time_point s_lastEye0{};
+        static std::uint64_t s_testFrames = 0;
+        static double s_extentMs[2]{}; static int s_extentN[2]{};
+        const auto tf0 = std::chrono::steady_clock::now();
+        double gapMs = 0;
+        if (a_eye == 0) {
+            if (s_lastEye0.time_since_epoch().count()) gapMs = std::chrono::duration<double, std::milli>(tf0 - s_lastEye0).count();
+            s_lastEye0 = tf0;
+            ++s_testFrames;
+            if (s_switchNext < ts.dlssSwitchTest.size()) {
+                const auto end = std::min(ts.dlssSwitchTest.find(',', s_switchNext), ts.dlssSwitchTest.size());
+                const std::string entry = ts.dlssSwitchTest.substr(s_switchNext, end - s_switchNext);
+                const auto colon = entry.find(':');
+                const float at = colon == std::string::npos ? 0.0f : std::strtof(entry.c_str(), nullptr);
+                const float since = DebugSecondsSinceLoad();
+                if (colon == std::string::npos) s_switchNext = end + 1;
+                else if (since >= at) {
+                    s_switchNext = end + 1;
+                    g_presetNow = entry.substr(colon + 1);
+                    g_forceOptions[0] = g_forceOptions[1] = true;
+                    s_watch = 12;
+                    REX::INFO("dlss: [Debug] sDlssSwitchTest: the model to {} now, {:.1f} s after the load", g_presetNow, since);
+                } else if (since >= at - 0.2f && since > 0.0f && s_watch == 0) s_watch = 14;   // the frames before it
+            }
+        }
+        const bool extentFrame = ts.dlssExtentTest > 0.0f && (s_testFrames & 1);
+        const auto to0 = std::chrono::steady_clock::now();
         if (!SetOptions(a_eye, outW, outH)) return fail("options", sl::Result::eErrorInvalidParameter);
+        const double optionsMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - to0).count();
         if (g_tokenFrame != a_f.frame || !g_token) {
             const auto index = static_cast<std::uint32_t>(a_f.frame);
             const auto r = g_newToken(g_token, &index);
@@ -378,7 +418,9 @@ namespace ngvr::dlss
         sl::Resource output(sl::ResourceType::eTex2d, out);
         sl::Resource depth(sl::ResourceType::eTex2d, a_f.depth);
         sl::Resource motion(sl::ResourceType::eTex2d, a_f.motion);
-        const sl::Extent extent{ 0, 0, in.Width, in.Height };
+        const std::uint32_t inW = extentFrame ? std::max(1u, static_cast<std::uint32_t>(in.Width * ts.dlssExtentTest + 0.5f)) : in.Width;
+        const std::uint32_t inH = extentFrame ? std::max(1u, static_cast<std::uint32_t>(in.Height * ts.dlssExtentTest + 0.5f)) : in.Height;
+        const sl::Extent extent{ 0, 0, inW, inH };
         const sl::Extent outExtent{ 0, 0, outW, outH };
         const sl::ResourceTag tags[]{
             sl::ResourceTag(&colour, sl::kBufferTypeScalingInputColor, sl::ResourceLifecycle::eValidUntilEvaluate, &extent),
@@ -389,7 +431,22 @@ namespace ngvr::dlss
         if (const auto r = g_setTags(*g_token, view, tags, static_cast<std::uint32_t>(std::size(tags)), a_context); r != sl::Result::eOk) return fail("slSetTagForFrame", r);
 
         const sl::BaseStructure* inputs[]{ &view };
+        const auto te0 = std::chrono::steady_clock::now();
         const auto r = g_evaluate(sl::kFeatureDLSS, *g_token, inputs, static_cast<std::uint32_t>(std::size(inputs)), a_context);
+        const double evalMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - te0).count();
+        if (s_watch > 0) {
+            REX::INFO("dlss: test frame {} eye {}: options {:.3f} ms, evaluate {:.3f} ms{}", s_testFrames, a_eye, optionsMs, evalMs,
+                a_eye == 0 ? std::format(", {:.2f} ms since the last frame's", gapMs) : std::string());
+            if (a_eye == 1) --s_watch;
+        }
+        if (ts.dlssExtentTest > 0.0f) {
+            s_extentMs[extentFrame ? 1 : 0] += evalMs; ++s_extentN[extentFrame ? 1 : 0];
+            if (a_eye == 1 && s_testFrames % 600 == 0)
+                REX::INFO("dlss: [Debug] fDlssExtentTest {:.2f}: the evaluate's mean {:.3f} ms at the whole input ({}x{}), {:.3f} ms at the smaller ({}x{}), over {} and {} calls",
+                    ts.dlssExtentTest, s_extentN[0] ? s_extentMs[0] / s_extentN[0] : 0.0, in.Width, in.Height, s_extentN[1] ? s_extentMs[1] / s_extentN[1] : 0.0,
+                    std::max(1u, static_cast<std::uint32_t>(in.Width * ts.dlssExtentTest + 0.5f)), std::max(1u, static_cast<std::uint32_t>(in.Height * ts.dlssExtentTest + 0.5f)),
+                    s_extentN[0], s_extentN[1]);
+        }
         if (r != sl::Result::eOk) return fail("slEvaluateFeature", r);
         return out;
     }

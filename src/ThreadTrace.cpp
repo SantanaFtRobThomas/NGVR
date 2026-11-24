@@ -393,9 +393,14 @@ namespace ngvr::threadtrace
                 std::string line;
                 for (std::size_t i = 0; i < byMod.size() && i < 12; ++i) line += std::format(" {} {:.1f}%", byMod[i].first, 100.0 * byMod[i].second / total);
                 REX::INFO("threadtrace: render thread samples {}, by module:{}", total, line);
-                line.clear();
-                for (std::size_t i = 0; i < top.size() && i < 80; ++i) line += std::format(" {} {:.2f}%", top[i].second, 100.0 * top[i].first / total);
-                REX::INFO("threadtrace: render thread's busiest 64-byte blocks:{}", line);
+                // [Debug] iSampleBlocks: the busiest this many, a line for each 100 after the first's
+                const std::size_t shown = static_cast<std::size_t>(GetSettings().sampleBlocks);
+                for (std::size_t from = 0; from < top.size() && from < shown; from += 100) {
+                    line.clear();
+                    for (std::size_t i = from; i < top.size() && i < shown && i < from + 100; ++i) line += std::format(" {} {:.2f}%", top[i].second, 100.0 * top[i].first / total);
+                    if (from == 0) REX::INFO("threadtrace: render thread's busiest 64-byte blocks:{}", line);
+                    else REX::INFO("threadtrace: render thread's busiest 64-byte blocks, more:{}", line);
+                }
                 std::vector<std::pair<std::uint32_t, std::string>> up;
                 for (const auto& [a, n] : callers) {
                     const auto [m, off] = where(a);

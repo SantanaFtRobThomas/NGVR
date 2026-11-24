@@ -67,6 +67,8 @@ namespace ngvr
         float       dumpEverySeconds = 0;  // after fDumpAfterSeconds, a flipbook at this interval
         float       dynamicResTest = 0;    // [Debug] fDynamicResTest: the left eye at the renderer's dynamic resolution, this ratio a side; 0 = off
         int         dynamicResTestMode = 1; // [Debug] iDynamicResTestMode: 1 = its world render only, 2 = its image-space too
+        std::string dlssSwitchTest;        // [Debug] sDlssSwitchTest: "SECONDS:PRESET", DLSS's model changed mid-run, the frames around it logged
+        float       dlssExtentTest = 0;    // [Debug] fDlssExtentTest: every other frame DLSS's input extent this share a side
         bool        dlss = false;          // [DLSS] start NVIDIA Streamline, if its DLLs are installed
         std::string dlssFolder = "NGVR_Streamline";   // [DLSS] where they are, under Data/F4SE/Plugins
         int         dlssLogLevel = 1;      // [DLSS] Streamline's log: 0 off, 1 errors and warnings, 2 everything
@@ -146,6 +148,7 @@ namespace ngvr
         bool        traceCull = false;     // [Debug] the frustum the camera holds and the one the cell cull reads, in the log
         bool        traceD3dCalls = false; // [Debug] D3D calls a frame on the immediate context, by method, and how buffers are mapped, in the log
         int         sampleRenderThread = 0; // [Debug] iSampleRenderThread: samples a second of the render thread's instruction pointer, logged by place
+        int         sampleBlocks = 80;     // [Debug] iSampleBlocks: how many of the busiest 64-byte blocks it logs
         std::string pixelTrace;            // [Debug] eye,x,y,wait[,through]: one pixel's history through one eye (2 both) after that many frames or at the first dump frame, in the log
         bool        logNonFinite = false;  // [Debug] at the dump frame, each eye's scene colour's infinite and not-a-number texels counted, before image-space
         std::string findShapes;            // [Debug] sFindShapes: shapes named with these words, anywhere in the scene, logged at the flipbook's frames
