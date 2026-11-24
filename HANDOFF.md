@@ -6391,6 +6391,17 @@ the log's "the prediction moved the head" against its speed), the horizon learne
 whether the compositor took Submit_TextureWithPose's pose (the log counts the compositor's frame pose as the submitted, the waited
 or neither). Through Proton and ALVR that last is unverified; if it isn't honoured, head turns would swim.
 
+**bWaitAtGBuffer on the headset (batches 1169 and 1170, Quest 2 over ALVR, held still, sensor covered, Sanctuary, late wait on,
+borrowing off).** No menu: off 14.50, 14.84 / 14.37, 14.66 / 14.38, 14.71 ms; on 13.89, 14.14 three times (13.89 is the headset's
+72 Hz, so the gain is capped). The Pip-Boy: 14.21, 14.45 off against 13.89, 14.14 on. Every wait at the G-buffer, none at the submit;
+the poses taken 8.5 ms before the wait's return (7.3 with the Pip-Boy) and predicted 36 ms ahead, on the fallback horizon (a frame
+plus the panel's lag, 27.6 ms): the head never moved, so the runtime's own wasn't learned and the prediction's quality is untested.
+The compositor's frame pose was the submitted one in 2072 to 2273 of about 2650 frames, the waited one in 416 to 582, neither in 6
+or 7: it takes Submit_TextureWithPose's pose, mostly; the waited share is unexplained. The headset's own picture with the key on
+(shots/vr/hv1-quest.png) is the world and hands as off. Submit error 101 (no focus) once at startup in every run, off too. SteamVR's
+dashboard was up over the game in all eight runs, through the timed stretch (hv0, hv1 at 55 s), and not in the morning's batch-1158:
+those off runs were 0.4 to 0.9 ms slower than batch-1158's same settings (13.95), so the dashboard's cost is in both sides.
+
 **Single-pass and the one cull, again (24 November afternoon; batches 1161 to 1164, paced rig, SteamVR closed).** 62dd5dd foveates
 single-pass's G-buffer with a rate image two eyes wide (proof: equal neighbour pairs inside 2x2 blocks 42% against 21% across,
 both eyes; the control 18.5% both ways). Sanctuary off 12.88, 12.94 ms; on 13.16, 13.22 (13.63, 13.59 unfoveated as before);
