@@ -43,6 +43,7 @@
 #include "Prompts.h"
 #include "Subtitles.h"
 #include "OccluderFill.h"
+#include "EffectClears.h"
 
 F4SE_PLUGIN_VERSION = []() noexcept {
     F4SE::PluginVersionData v{};
@@ -461,6 +462,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
     InstallQuitMusicFix();
     InstallQuitVatsFix();
     ngvr::occluderfill::Install();   // [Game] bFastOccluderFill
+    ngvr::effectclears::Install();   // [Game] bFastEffectClears
     ngvr::forever::AtLoad(ngvr::GetSettings().fixQuitHang);
     REX::INFO("quit hang fix: {}", ngvr::GetSettings().fixQuitHang ? "what NGVR holds of the game is never let go" : "off, so what NGVR holds of the game is let go at the unload");
     ngvr::InstallConsoleLog();
