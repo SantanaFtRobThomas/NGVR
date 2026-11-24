@@ -6379,6 +6379,16 @@ follow changes in frame timing, the late wait among them; cause unknown. Checkli
 0.98 (splat CS 0.36, the left keep 0.22, copies 0.19, mask 0.06, the sun shadow segment 0.15). A rewrite's ceiling is 0.66 less
 its own cost. Off shows no change in stills (on against off 580 to 650 MAE, repeats 380 to 670).
 
+**Single-pass and the one cull, again (24 November afternoon; batches 1161 to 1164, paced rig, SteamVR closed).** 62dd5dd foveates
+single-pass's G-buffer with a rate image two eyes wide (proof: equal neighbour pairs inside 2x2 blocks 42% against 21% across,
+both eyes; the control 18.5% both ways). Sanctuary off 12.88, 12.94 ms; on 13.16, 13.22 (13.63, 13.59 unfoveated as before);
+Diamond City 16.15, 16.02 off against 16.20, 16.65. Still a loss: the copies are the rest of its GPU. A both-eyes cull for its left
+eye (via the culling processes at 0x3e622a8/b0) changed no draw count and was taken out; no object was lost at either spot. Every
+stamp flushed: the frame's first stretch, from its start to the left eye's first target, holds the GPU idle 2.44 to 2.55 ms in
+Diamond City and 1.58 at Sanctuary, the late wait on or off. The right eye's cull runs beside GPU work, so the one cull can't
+shorten the frame. Batches 1154, 1160 and 1161 ran with SteamVR and ALVR up and are withdrawn (Sanctuary 15.6 and 13.9 against
+12.9 clean): the "render thread is the limit in Diamond City" reading came from them.
+
 **The container's item (02a0c20).** The interface's first call (`WrappedInterface3D<0>`) ran in both eyes' image-space passes; the UI is
 drawn once after both eyes, so the left eye's drawing was thrown away (rt18 0.28 ms, rt45 0.07). `[Stereo] sInterfaceOnceMenus`
 skips the left call while a listed menu is up; the game reloads what it needs after the call (re/text.asm 0x1421fa299), so the
