@@ -88,6 +88,8 @@ namespace ngvr
         // [VR] bWaitAtGBuffer: this frame's poses were predicted at the world's render (g_predicted), so its wait is owed at the left
         // eye's G-buffer, armed once the scope's render is done (g_waitArmed). g_gBufferWaitHooked: the G-buffer's site is hooked.
         bool g_predicted = false, g_waitArmed = false, g_gBufferWaitHooked = false;
+        double g_gBufferWaitMs = 0;   // [VR] bWaitAtGBuffer: this frame's wait at the left eye's G-buffer, out of world L, in g_tLateWait
+        Stat   g_tGBufferWait;     // [VR] bWaitAtGBuffer: g_tLateWait's share made at the left eye's G-buffer
         Stat   g_tLateWait;        // [VR] bLatePoseWait: g_tWait's share made at the world's render; the rest is the present's (PostPresentHandoff)
         Stat   g_tToWorld;         // from the end of the present's wait to the world's render: the work bLatePoseWait lets run beside the GPU
         std::chrono::steady_clock::time_point g_waitEnded{};   // the end of the last present's wait
@@ -2743,7 +2745,10 @@ namespace ngvr
             gameFov = gameFovWas;
             gfx->SetTAAState(taaWas);
             const auto t3 = std::chrono::steady_clock::now();
-            g_tWorld0.add(Ms(t0, t1)); g_tImage0.add(Ms(t1, t2)); g_tWorld1.add(Ms(t2, t3));
+            // [VR] bWaitAtGBuffer: the wait made inside the left eye is the pose wait's, not the eye's
+            const double gBufferWait = std::exchange(g_gBufferWaitMs, 0.0);
+            if (s.latePoseWait && s.waitAtGBuffer) g_tGBufferWait.add(gBufferWait);
+            g_tWorld0.add(Ms(t0, t1) - gBufferWait); g_tImage0.add(Ms(t1, t2)); g_tWorld1.add(Ms(t2, t3));
             if (s.traceStages) StageFrameDone();
             threadtrace::FrameDone();
             g_tImageStart = t3;
@@ -3544,13 +3549,14 @@ namespace ngvr
                 REX::INFO("timing: frame {:.2f} ms ({:.1f} fps) over {} frames; world L {:.2f} + image L {:.2f} + world R {:.2f} + image R {:.2f}; present {:.2f}, pose wait {:.2f}{}; "
                           "the wait's end to the world's render {:.2f}; game clock {:.1f} s/s; havok {}",
                     g_tFrame.avg(), g_tFrame.avg() > 0 ? 1000.0 / g_tFrame.avg() : 0.0, g_tFrame.n, g_tWorld0.avg(), g_tImage0.avg(), g_tWorld1.avg(), g_tImage1.avg(), g_tPresent.avg(), g_tWait.avg(),
-                    g_tLateWait.n ? std::format(" (at the world's render {:.2f})", g_tLateWait.avg()) : std::string(),
+                    g_tLateWait.n ? (g_tGBufferWait.n ? std::format(" (at the world's render {:.2f}, of it at the left eye's G-buffer {:.2f}, not in world L)", g_tLateWait.avg(), g_tGBufferWait.avg())
+                                                      : std::format(" (at the world's render {:.2f})", g_tLateWait.avg())) : std::string(),
                     g_tToWorld.avg(), GameClockRate(), HavokStepInfo());
                 if (g_tAppGpu.n)
                     REX::INFO("timing: game's GPU work {:.2f} ms a frame, as SteamVR measured it; the compositor's {:.2f} ms; present to the game's work done {:.2f} ms; "
                               "Submit {:.2f} ms; of {} frames it timed, {} shown more than once, {} shown late, {} times the one before shown again",
                         g_tAppGpu.avg(), g_tCompGpu.avg(), g_tTotalGpu.avg(), g_tSubmit.avg(), g_timedFrames, g_shownAgain, g_misPresented, g_dropped);
-                for (auto* st : { &g_tFrame, &g_tWorld0, &g_tImage0, &g_tWorld1, &g_tImage1, &g_tWait, &g_tPresent, &g_tAppGpu, &g_tCompGpu, &g_tTotalGpu, &g_tSubmit, &g_tToWorld, &g_tLateWait }) st->reset();
+                for (auto* st : { &g_tFrame, &g_tWorld0, &g_tImage0, &g_tWorld1, &g_tImage1, &g_tWait, &g_tPresent, &g_tAppGpu, &g_tCompGpu, &g_tTotalGpu, &g_tSubmit, &g_tToWorld, &g_tLateWait, &g_tGBufferWait }) st->reset();
                 g_timedFrames = g_shownAgain = g_misPresented = g_dropped = 0;
             }
             return hr;
@@ -3791,7 +3797,9 @@ namespace ngvr
             const auto t0 = std::chrono::steady_clock::now();
             Frame waited;
             hs->WaitBeforeEyes(waited);
-            g_lateWaitMs += Ms(t0, std::chrono::steady_clock::now());
+            const double ms = Ms(t0, std::chrono::steady_clock::now());
+            g_lateWaitMs += ms;
+            g_gBufferWaitMs += ms;
         }
         std::uint64_t HookedGBuffer(std::uint64_t a_1, std::uint64_t a_2, std::uint64_t a_3, std::uint64_t a_4)
         {
