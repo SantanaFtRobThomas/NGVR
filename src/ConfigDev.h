@@ -119,6 +119,7 @@ namespace ngvr::config
         "Debug.fDynamicResTest",
         "Debug.iDynamicResTestMode",
         "Debug.bDynamicResViewport",
+        "Debug.bOccluderFillCheck",
         "Debug.sDlssSwitchTest",
         "Debug.fDlssExtentTest",
         "Debug.bNoTAAAlways",

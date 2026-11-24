@@ -1033,6 +1033,8 @@ namespace ngvr
         bool        quickExit = false;     // [Game] bQuickExit: at the quit, the process ends once the headset's session is closed, before the game's teardown
         bool        fixQuitMusicCrash = true;   // [Game] bFixQuitMusicCrash: the game's own exit no longer crashes in TESObjectCELL::GetMusicType outdoors
         bool        fixQuitVatsCrash = true;    // [Game] bFixQuitVatsCrash: the game's own exit no longer crashes in VATS::GetUpdateMult where NPCs sit
+        bool        fastOccluderFill = true;    // [Game] bFastOccluderFill: the occlusion grid's boxes filled eight cells a step
+        bool        occluderFillCheck = false;  // [Debug] bOccluderFillCheck: the game's fill made too and compared, every call
         bool        fixDrawListHang = true;     // [Game] bFixDrawListHang: the ordered draw list checked before each sorted draw (OrderedListLogic.h)
         bool        fixQuitHang = true;         // [Game] bFixQuitHang: what NGVR holds of the game (Forever.h) isn't let go at the DLL's unload
         float       autoAimScreenPercent = 25.0f;   // [Game] fAutoAimScreenPercent: the auto-aim's window (the game's 7, FO4VR's 25); 0 = the game's own

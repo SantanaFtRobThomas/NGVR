@@ -1263,6 +1263,8 @@ namespace ngvr
             s.fixQuitVatsCrash = r.getBool("Game", "bFixQuitVatsCrash", s.fixQuitVatsCrash);
             s.fixQuitHang = r.getBool("Game", "bFixQuitHang", s.fixQuitHang);
             s.fixDrawListHang = r.getBool("Game", "bFixDrawListHang", s.fixDrawListHang);
+            s.fastOccluderFill = r.getBool("Game", "bFastOccluderFill", s.fastOccluderFill);
+            s.occluderFillCheck = r.getBool("Debug", "bOccluderFillCheck", s.occluderFillCheck);
             s.autoAimScreenPercent = r.getFloat("Game", "fAutoAimScreenPercent", s.autoAimScreenPercent);
             s.positionalTracking = r.getBool("Camera", "bPositionalTracking", s.positionalTracking);
             s.headingFollowsHead = r.getBool("Camera", "bHeadingFollowsHead", s.headingFollowsHead);
