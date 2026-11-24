@@ -6356,7 +6356,7 @@ evidence. Rebuild base-user.ini after any default change. The harness summon ove
 `11:RA0,-60,.2,-.12,.12 12:R4`, then `13.5:Hy-0.1,-17.2,3.0 13.5:RA5.7,51.5,0.085,-0.085,-0.435,17.5` to see it in front. Older
 recipes summon from the hip (`RA0,-60,.1,-.5,.2`): add `Throw.sBack=-8,15,100,50` to them.
 
-### 90 Hz: dynamic DLSS, the render thread and DXVK (2026-11-24 evening and night; batches 1181 to 1218; 633858a, d95e523, 7e93eab, 21e4b8d, d9d1c93, b94e1ad, dcf8e58, bcf58db)
+### 90 Hz: dynamic DLSS, the render thread and DXVK (2026-11-24 evening and night; batches 1181 to 1223; 633858a, d95e523, 7e93eab, 21e4b8d, d9d1c93, b94e1ad, dcf8e58, bcf58db, 74b19ea)
 
 The user's ask: hold 90 Hz on their PC, keep the render thread under 11.1 ms when GPU-bound, faster DLSS and foveation passes, more
 GPU time back without losing quality, and a dynamic DLSS that changes mode to avoid reprojection. All runs below are on the headset
@@ -6548,16 +6548,22 @@ borrowing off. The user's settings: Quality, single pass, render scale 0.8.
   degrees every half second; read over predicted at the moving frames: the whole size 1.000 (x) and 0.998 (y), at the ratio 1.000 and
   1.003, both eyes. So the game writes its vectors in the drawn part's UV and DLSS's motion scale holds under bDynamic. The eight
   moving frames drew 1105x1205, 0.527 a side, not the 1049x1143 asked for: since found and fixed, next bullet.
-- **The ratio kept, and the whole size under model menus and scope pictures (bcf58db; batches 1211 to 1218).** Test mode 3 at the
+- **The ratio kept, and the whole size under model menus and scope pictures (bcf58db, 74b19ea; batches 1211 to 1223).** Test mode 3 at the
   user's eye, Quality, `fRenderFraction=1`, borrowing off. A line now logs each eye drawn another size than asked, with the
   renderer's ratio as the eye began and after.
   - `[DLSS] bDynamicKeepRatio` (dev, 1). The game's own UpdateDynamicResolution (called from Render_PreUI at 0x1421f9f2f) steps
     the ratio by +0xFC8 (0.029) when the camera moved; eye 0 began at 0.500 and ended at 0.527, eye 1 began there. Head steps of 1
     and 5 degrees, yaw and pitch both ways: at 0.5 every step (mdA0, 36 eyes); at 0.95 and 0.75 a few pixels over (mdB0, mdC0).
-    Never under the ask, no failed evaluate. The scope's hook now skips it for eyes at the ratio too: mdA1 none, mdA2 (off) 36.
+    Never under the ask, no failed evaluate. The scope's hook now skips it for eyes at the ratio too: mdA1 none, mdA2 (off) 36;
+    at 0.95 and 0.75 none (mdB1, mdC1).
   - `[DLSS] sDynamicWholeMenus` (dev; ContainerMenu, BarterMenu, ExamineMenu, PipboyMenu, LooksMenu, PowerArmorModMenu). At 0.5 a
     container's item drew small in the top left of the menu (ctH0, ctN1 with the list empty); with the list, as at the whole size
-    (ctH1, ctW0). ctH0's grey world behind the menu didn't come again in ctN1: not counted. The Pip-Boy at 0.5 matched (pbH0, pbW0).
+    (ctH1, ctW0). Again with the weather and hour pinned, twice each (ctN4, ctN5 against ctW4, ctW5). The Pip-Boy INV's item, small
+    in the top left with PipboyMenu off the list (piH1), right with it (piD1, as piW0); its STAT page matched without (pbH0). The
+    lockpick in the world (`[Lockpick] bWorld`, the user's) at 0.5 as at the whole size (lkH0, lkW0). All the listed names are in
+    the game's strings; LockpickingMenu with `bWorld=0`, BookMenu, RobotModMenu and CookingMenu are untried. ctH0's grey world
+    with a black patch behind the menu was seen once: ct set no weather then (`PRE=` empty). Not again in four pinned container
+    runs, nor with no menu in 001C8556's overcast at 0.5 against the whole size (fgH0, fgW0). Open, seen once.
   - `[DLSS] bDynamicWholeWithScope` (dev, 1). With `[Scope] bRender`'s picture (a scoped gun drawn: it renders every such frame,
     first, at `[Scope] fRenderScale`), the eyes drawn at a ratio came out zoomed into their top left by their ratio over the
     scope's:
@@ -6569,14 +6575,22 @@ borrowing off. The user's settings: Quality, single pass, render scale 0.8.
     | scH3 | 0.75 | 0.3 | more | measured |
     | scR1 | 1.0 | 0.3 | most, sky only | measured |
     | scR3 | 1.0 | 0.6 | as scH1 | measured |
+    | scS1 | 0.5 | 0.5 | as it should be | measured |
     | scH2 | 0.5 | render off | as it should be | measured |
 
-    So the scope's ratio is taken once a frame, at its render, and the eyes' passes read their part of the targets by it while the
+    The zoom is the eyes' ratio over the scope's: equal, none (scS1). So the scope's ratio is taken once a frame, at its render, and the eyes' passes read their part of the targets by it while the
     viewport follows theirs. Not in the render target manager (only +0xFE4, the default-viewport flag, which the eyes set anyway),
     the graphics state (a counter at +0x9C) or the renderer, and the world camera keeps only the scope's camera as previousWorld,
     the same with mode 3 off (batches 1216, 1217, a diff since removed). Where the game keeps it is open; until then the eyes draw
     the whole size while a scope's picture renders, so bDynamic gains nothing with a scoped gun drawn. scH4 (on) as scW1, scH5
-    (off) zoomed, scD1 (bDynamic with the scope) as scW1.
+    (off) zoomed, scD1 (bDynamic with the scope) as scW1. The other way out, the scope's picture at the eyes' ratio, costs that
+    ratio squared of an eye a frame (0.3 a side is 9%; 0.55 would be 30%): not tried.
+  - `[DLSS] bDynamicDrawnFallback` (dev, 1; 74b19ea). About 3 s after a load with the Sanctuary setpos, in 3 of 6 runs, the
+    viewport left after an eye's world was 16x1, a later pass's, and DLSS took it as the drawn size: every such evaluate failed.
+    piH0 (b237) 17 and 17, tpF2 (off) 20 and 20, tpF1 and tpF3 none; piD1 (on) 20 caught, no failure; six loads without the setpos
+    none. Under 0.9 of the ask a side, DLSS takes that eye's last good size at the ask, or the ask.
+  - b237 on batch-1210's rig (batch-1220): off 13.43 to 13.76 ms (72.7 to 74.5 fps), on 11.56 to 11.86 (84.3 to 86.5); the last
+    minute at 0.55, 98%.
   - No refresh rate reported falls back to 72 Hz, and the controller logs once its period, where late begins and the floor. At the
     user's 72 Hz late means past 14.58 ms.
 - **The laser sight under a ratio (lsW0, lsH0, lsN0, lsO0; the test cell, the 10mm drawn).** At 0.5 the beam stops at the gun's front
