@@ -18,6 +18,8 @@ namespace ngvr::foveate
 
     // Around one of the game's world stages for an eye (0 or 1), the main depth giving the size it renders at.
     void Enter(int a_eye, Stage a_stage, ID3D11Texture2D* a_mainDepth);
+    // [Stereo] bSinglePass's G-buffer, drawn into targets two eyes wide: each eye's rates in its half.
+    void EnterSideBySide(Stage a_stage, ID3D11Texture2D* a_mainDepth);
     void Leave();
 
     // Around NGVR's own passes inside those stages that must stay full rate (the borrow mask).

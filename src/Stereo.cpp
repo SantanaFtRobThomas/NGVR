@@ -3764,7 +3764,10 @@ namespace ngvr
         }
         void FoveateEnter(int a_kind)
         {
-            if (g_stereoFrame && (g_eyeIndex == 0 || g_eyeIndex == 1)) foveate::Enter(g_eyeIndex, static_cast<foveate::Stage>(a_kind), MainDepthTexture());
+            if (!g_stereoFrame || (g_eyeIndex != 0 && g_eyeIndex != 1)) return;
+            // [Stereo] bSinglePass: the left eye's G-buffer, drawn into NGVR's targets two eyes wide, takes both eyes' rates side by side
+            if (a_kind == foveate::kGBuffer && g_eyeIndex == 0 && onepass::Drawing()) foveate::EnterSideBySide(foveate::kGBuffer, MainDepthTexture());
+            else foveate::Enter(g_eyeIndex, static_cast<foveate::Stage>(a_kind), MainDepthTexture());
         }
         REL::THook<StageFn>* g_gBufferHook = nullptr;
         std::uint64_t HookedGBuffer(std::uint64_t a_1, std::uint64_t a_2, std::uint64_t a_3, std::uint64_t a_4)

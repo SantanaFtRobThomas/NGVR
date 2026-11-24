@@ -32,12 +32,24 @@ namespace ngvr::foveate
         ID3D11Device* g_device = nullptr;
         IDxvkExtContextNgvr* g_ext = nullptr;
         struct EyeImage { ID3D11Texture2D* tex = nullptr; UINT w = 0, h = 0; };
-        EyeImage g_images[2];
+        EyeImage g_images[3];    // the left eye's, the right eye's, and both side by side ([Stereo] bSinglePass's G-buffer)
+        constexpr int kBoth = 2;
         bool g_on = false;       // an image is set
         bool g_paused = false;   // one was, and Resume sets it again
-        int g_eye = 0;
+        int g_eye = 0;           // which of g_images is set
         UINT g_w = 0, g_h = 0;
 
+        math::ImagePoint Axis(int a_eye)
+        {
+            if (auto* hs = GetHeadset()) {
+                const auto& e = hs->Eye(a_eye);
+                return math::PointAheadInEye(math::EyeTangentsFromRaw(e.left, e.right, e.top, e.bottom), 0.0f, 0.0f);
+            }
+            return { 0.5f, 0.5f };
+        }
+
+        // a_eye 0 or 1: that eye's image, a_w by a_h. kBoth: a_w is two eyes wide, the left eye's rates in the left half and the
+        // right eye's in the right, each tile taking the eye its centre is in.
         bool Make(int a_eye, UINT a_w, UINT a_h)
         {
             auto& im = g_images[a_eye];
@@ -45,19 +57,18 @@ namespace ngvr::foveate
             im.w = a_w;
             im.h = a_h;
             const auto& s = GetSettings();
-            math::ImagePoint axis{ 0.5f, 0.5f };
-            if (auto* hs = GetHeadset()) {
-                const auto& e = hs->Eye(a_eye);
-                axis = math::PointAheadInEye(math::EyeTangentsFromRaw(e.left, e.right, e.top, e.bottom), 0.0f, 0.0f);
-            }
+            const math::ImagePoint axes[2]{ Axis(a_eye == kBoth ? 0 : a_eye), Axis(a_eye == kBoth ? 1 : a_eye) };
+            const UINT eyeW = a_eye == kBoth ? a_w / 2 : a_w;
             const UINT tw = Tiles(a_w), th = Tiles(a_h);
             std::vector<std::uint8_t> rates(static_cast<std::size_t>(tw) * th);
             double count[3]{};
             for (UINT y = 0; y < th; ++y)
                 for (UINT x = 0; x < tw; ++x) {
-                    const float u = (static_cast<float>(x * kTexel) + kTexel * 0.5f) / static_cast<float>(a_w);
+                    const float px = static_cast<float>(x * kTexel) + kTexel * 0.5f;
+                    const int half = a_eye == kBoth && px >= static_cast<float>(eyeW) ? 1 : 0;
+                    const float u = (px - static_cast<float>(half * eyeW)) / static_cast<float>(eyeW);
                     const float v = (static_cast<float>(y * kTexel) + kTexel * 0.5f) / static_cast<float>(a_h);
-                    const auto r = RateAt(u, v, axis.u, axis.v, s.foveatedInner, s.foveatedOuter);
+                    const auto r = RateAt(u, v, axes[half].u, axes[half].v, s.foveatedInner, s.foveatedOuter);
                     rates[static_cast<std::size_t>(y) * tw + x] = r;
                     count[r == kRate1x1 ? 0 : r == kRate2x2 ? 1 : 2] += 1;
                 }
@@ -72,7 +83,8 @@ namespace ngvr::foveate
             d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
             d.MiscFlags = D3D11_RESOURCE_MISC_RESOURCE_CLAMP;   // NGVR's DXVK makes such an R8_UINT texture a shading-rate image
             D3D11_SUBRESOURCE_DATA init{ rates.data(), tw, 0 };
-            if (FAILED(g_device->CreateTexture2D(&d, &init, &im.tex))) { REX::WARN("foveate: the {} eye's {}x{} rate image FAILED", a_eye ? "right" : "left", tw, th); return false; }
+            constexpr const char* kNames[3]{ "the left eye", "the right eye", "both eyes side by side" };
+            if (FAILED(g_device->CreateTexture2D(&d, &init, &im.tex))) { REX::WARN("foveate: {}'s {}x{} rate image FAILED", kNames[a_eye], tw, th); return false; }
             // What the texture holds, read back: proof the rates reached it.
             {
                 D3D11_TEXTURE2D_DESC sd = d;
@@ -101,8 +113,8 @@ namespace ngvr::foveate
                 if (ctx) ctx->Release();
             }
             const double all = static_cast<double>(tw) * th;
-            REX::INFO("foveate: the {} eye at {}x{}, its axis at {:.3f}, {:.3f} of the image: {:.0f}% full rate, {:.0f}% 2x2, {:.0f}% 4x4",
-                a_eye ? "right" : "left", a_w, a_h, axis.u, axis.v, 100 * count[0] / all, 100 * count[1] / all, 100 * count[2] / all);
+            REX::INFO("foveate: {} at {}x{}, the axis at {:.3f}, {:.3f} of the eye's image: {:.0f}% full rate, {:.0f}% 2x2, {:.0f}% 4x4",
+                kNames[a_eye], a_w, a_h, axes[0].u, axes[0].v, 100 * count[0] / all, 100 * count[1] / all, 100 * count[2] / all);
             return true;
         }
 
@@ -126,21 +138,33 @@ namespace ngvr::foveate
 
     bool Ready() { return g_ext != nullptr; }
 
+    namespace
+    {
+        void EnterImage(int a_image, Stage a_stage, ID3D11Texture2D* a_mainDepth)
+        {
+            if (!g_ext || !a_mainDepth || !(GetSettings().foveatedStages & a_stage)) return;
+            D3D11_TEXTURE2D_DESC d{};
+            a_mainDepth->GetDesc(&d);
+            const UINT w = a_image == kBoth ? d.Width * 2 : d.Width;
+            auto& im = g_images[a_image];
+            if ((im.w != w || im.h != d.Height) && !Make(a_image, w, d.Height)) return;
+            if (!im.tex) return;
+            Set(im.tex, w, d.Height);
+            g_on = true;
+            g_paused = false;
+            g_eye = a_image;
+            g_w = w;
+            g_h = d.Height;
+        }
+    }
+
     void Enter(int a_eye, Stage a_stage, ID3D11Texture2D* a_mainDepth)
     {
-        if (!g_ext || (a_eye != 0 && a_eye != 1) || !a_mainDepth || !(GetSettings().foveatedStages & a_stage)) return;
-        D3D11_TEXTURE2D_DESC d{};
-        a_mainDepth->GetDesc(&d);
-        auto& im = g_images[a_eye];
-        if ((im.w != d.Width || im.h != d.Height) && !Make(a_eye, d.Width, d.Height)) return;
-        if (!im.tex) return;
-        Set(im.tex, d.Width, d.Height);
-        g_on = true;
-        g_paused = false;
-        g_eye = a_eye;
-        g_w = d.Width;
-        g_h = d.Height;
+        if (a_eye != 0 && a_eye != 1) return;
+        EnterImage(a_eye, a_stage, a_mainDepth);
     }
+
+    void EnterSideBySide(Stage a_stage, ID3D11Texture2D* a_mainDepth) { EnterImage(kBoth, a_stage, a_mainDepth); }
 
     void Leave()
     {

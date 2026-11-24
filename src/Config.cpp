@@ -1819,7 +1819,6 @@ namespace ngvr
                 else {
                     if (s.borrowRightEye) { REX::WARN("config: [Stereo] bSinglePass: bBorrowRightEye is off with it (the borrowing marks the right eye's depth as its G-buffer starts)"); s.borrowRightEye = false; }
                     if (s.aoFirstPerson == 1) { REX::WARN("config: [Stereo] bSinglePass: iAoFirstPerson 1 is off with it (it keeps each eye's depth partway through its G-buffer)"); s.aoFirstPerson = 0; }
-                    if (s.foveatedShading && (s.foveatedStages & 1)) { REX::INFO("config: [Stereo] bSinglePass: the G-buffer isn't foveated (its targets are two eyes wide)"); s.foveatedStages &= ~1; }
                 }
             }
             Placed(s);
