@@ -6391,13 +6391,34 @@ the log's "the prediction moved the head" against its speed), the horizon learne
 whether the compositor took Submit_TextureWithPose's pose (the log counts the compositor's frame pose as the submitted, the waited
 or neither). Through Proton and ALVR that last is unverified; if it isn't honoured, head turns would swim.
 
+**bWaitAtGBuffer in the user's hands: the leading edge smears on quick turns (play test 24 November 16:34, Sanctuary; batches 1175
+to 1177).** The user's F10 mid-turn (shot-20261124-163528-quest.png) has the right edge of both eyes smeared, about a tenth of each
+eye's width (measured by columns with no horizontal detail: left eye 188 of 1795 pixels, right 126). The session's log: the head's
+prediction moved it 0.0 mm (ALVR gives SteamVR no velocity for the headset, only for the controllers: its HMD.cpp sets none), so the
+"predicted" head is the sample as the world's render started, the wait's return 9.0 ms later; predicted against waited 1.39 degrees
+on average (most 13.86), the same as unpredicted. The hands' prediction works (right hand 0.38 degrees against 1.22 unpredicted).
+The F10's headings (80.9, 353.1, 32.0, 105.6 degrees within a second) put the turn at about 300 degrees a second, so the 9 ms are
+about 2.7 degrees of the band's ~10 (inferred: most of the smear is ALVR's own lag, there with the key off too). Not yet compared
+with the key off. [VR] iWaitSite (dev, default 0) 1 makes the wait after NGVR's frame setup and the scope's render, before the left
+eye's setup, and places the camera again from the wait's head: stills with the fake head predicted 20 degrees off (Debug
+fFakePredictErrorDegrees, wsa0 to wsa3): at site 0 the hands move against the world (wsa1), at site 1 the world and hands are as
+with no error (wsa2 against wsa0: lower half 5.4 and 3.5 mean difference, the key off with the error 3.2 and 2.6, site 0 14.9 and
+15.7); the body and the lamp's light pool keep the predicted head. But the overlap goes with the left eye's setup and culls: the rig's
+lead 2.03 ms at site 0, 0.32 at site 1. Headset timing of site 1 is not done: batch-1176 found the Quest in standby (activity level 3,
+black screenshots; hsa0 off 17.97, 17.76, hsa1 site 1 17.84, 17.64, not comparable with the awake runs) and was stopped. [VR]
+bLogHeadPoses (dev) writes each session's head poses at each predict, wait and submit to NGVR-HeadPoses-date-time.csv;
+shots/work/s1112/headposes.py reads one and prices telling the head ahead from its own samples against drawing it as now.
+
 **bWaitAtGBuffer on the headset, Diamond City (d0d51b5; batches 1171, 1172; the upper stands, held still, late wait on, borrowing
 off).** Off 16.81, 17.31, 16.90, 17.45 ms (mean 17.12) against on 15.96, 15.71, 15.74, 16.11, 15.69, 16.22 (15.90): 1.2 ms, not
 capped. The compositor's frame pose (the frame timing's m_HmdPose): an unmarked count said "the submitted" two frames in three, but
 its control without the pose submitted said the same (hd5), as a still head repeats matrices. With the submitted pose moved 0.01 mm
 ([VR] bMarkSubmittedPose, dev) it was the marked one 0 times, the waited 2523, neither 335 (hd8; without the pose 0, 2364, 509,
-hd7). So the frame timing reports the wait's pose; whether the reprojection takes the submitted one is unknown. If not, the picture
-is off by the prediction's error over the 7 to 8.5 ms lead, which the log's "predicted against waited" gives once the head moves.
+hd7). So held still, the frame timing reports the wait's pose. The user's moving-head session (24 November 16:34, unmarked) read the
+opposite, the submitted 2662 and the waited 0, which may again be repeated matrices: with no head velocity from ALVR the submitted pose
+is a raw sample, and the frame timing's record may be a frame old. So which pose the compositor hands ALVR is still unknown. ALVR (the
+user's build, OvrDirectModeComponent::SubmitLayer) takes the layer's mHmdPose, finds the nearest rotation in its pose history, and warps
+the frame on the PC from that pose to its newest before encoding: what the warp turns past the picture's edge is smeared in from it.
 hd7 ran 18.2 ms (hd5, the same unmarked, 15.97 and 15.63): an outlier, cause unknown.
 The runtime's horizon is now kept once learned (a still spell no longer drops it to the 27.6 ms fallback mid-turn). Not yet
 learned in any run: the head was still. SteamVR's dashboard was up over the game here too.

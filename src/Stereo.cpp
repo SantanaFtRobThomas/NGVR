@@ -2463,6 +2463,25 @@ namespace ngvr
             blit::DrawScope(g_context, g_scopeTex, a_eye, corners, look);
         }
 
+        // [VR] bWaitAtGBuffer with iWaitSite 1: the frame's wait made after NGVR's frame setup (the hands, the body, the scope's render),
+        // which ran while the GPU finished the frame before, and the camera placed again from the wait's head pose before the left eye's
+        // setup, so both eyes are drawn from it. The hands keep the poses predicted at the world's render.
+        void WaitBeforeLeftEye()
+        {
+            g_waitArmed = false;
+            auto* hs = GetHeadset();
+            if (!hs) return;
+            const auto t0 = std::chrono::steady_clock::now();
+            if (Frame waited; hs->WaitBeforeEyes(waited) && waited.head.valid) {
+                Frame f = GetLatestFrame();
+                f.head = waited.head;
+                SetLatestPoses(f);
+                g_renderFrame.head = waited.head;
+                g_renderFrame.headsetOff = waited.headsetOff;
+                PlaceCameraFromNewestPose();
+            }
+            g_lateWaitMs += Ms(t0, std::chrono::steady_clock::now());
+        }
         void HookedRenderPreUI()
         {
             if (g_waitEnded.time_since_epoch().count()) {
@@ -2557,6 +2576,7 @@ namespace ngvr
             RenderScope(gfx);
             gputimer::Stamp(gputimer::kScope);
             g_waitArmed = std::exchange(g_predicted, false);   // [VR] bWaitAtGBuffer: after the scope's render, which may fill a G-buffer of its own
+            if (g_waitArmed && s.waitSite == 1) WaitBeforeLeftEye();
             t0 = std::chrono::steady_clock::now();
             g_stageEyeMark = t0;
             g_stageEyeDraws = g_drawCalls;
@@ -2747,7 +2767,7 @@ namespace ngvr
             const auto t3 = std::chrono::steady_clock::now();
             // [VR] bWaitAtGBuffer: the wait made inside the left eye is the pose wait's, not the eye's
             const double gBufferWait = std::exchange(g_gBufferWaitMs, 0.0);
-            if (s.latePoseWait && s.waitAtGBuffer) g_tGBufferWait.add(gBufferWait);
+            if (s.latePoseWait && s.waitAtGBuffer && s.waitSite == 0) g_tGBufferWait.add(gBufferWait);
             g_tWorld0.add(Ms(t0, t1) - gBufferWait); g_tImage0.add(Ms(t1, t2)); g_tWorld1.add(Ms(t2, t3));
             if (s.traceStages) StageFrameDone();
             threadtrace::FrameDone();
@@ -3787,8 +3807,8 @@ namespace ngvr
             else foveate::Enter(g_eyeIndex, static_cast<foveate::Stage>(a_kind), MainDepthTexture());
         }
         REL::THook<StageFn>* g_gBufferHook = nullptr;
-        // [VR] bWaitAtGBuffer: the frame's wait, owed since its poses were predicted at the world's render, made as the left eye's G-buffer
-        // starts: what the render thread did before it (the eye's setup, the culls) ran while the GPU finished the frame before.
+        // [VR] bWaitAtGBuffer with iWaitSite 0: the frame's wait, owed since its poses were predicted at the world's render, made as the left
+        // eye's G-buffer starts: what the render thread did before it (the eye's setup, the culls) ran while the GPU finished the frame before.
         void WaitAtGBuffer()
         {
             g_waitArmed = false;

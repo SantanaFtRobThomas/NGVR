@@ -109,6 +109,8 @@ namespace ngvr
             s.waitAtGBuffer = r.getBool("VR", "bWaitAtGBuffer", s.waitAtGBuffer);
             s.submitPredictedPose = r.getBool("VR", "bSubmitPredictedPose", s.submitPredictedPose);
             s.markSubmittedPose = r.getBool("VR", "bMarkSubmittedPose", s.markSubmittedPose);
+            s.waitSite = std::clamp(r.getInt("VR", "iWaitSite", s.waitSite), 0, 1);
+            s.logHeadPoses = r.getBool("VR", "bLogHeadPoses", s.logHeadPoses);
             s.openxrHandPose = config::lower(r.getString("VR", "sOpenXRHandPose", s.openxrHandPose));
             s.openxrHandOffset = r.getString("VR", "sOpenXRHandOffset", s.openxrHandOffset);
             s.openxrSpace = config::lower(r.getString("VR", "sOpenXRSpace", s.openxrSpace));
@@ -1661,6 +1663,7 @@ namespace ngvr
             s.fakePaceAfterGpuMs = std::clamp(r.getFloat("Debug", "fFakePaceAfterGpuMs", s.fakePaceAfterGpuMs), 0.0f, 20.0f);
             s.fakePaceSleep = r.getBool("Debug", "bFakePaceSleep", s.fakePaceSleep);
             s.fakePitchDegrees = r.getFloat("Debug", "fFakePitchDegrees", s.fakePitchDegrees);
+            s.fakePredictErrorDegrees = r.getFloat("Debug", "fFakePredictErrorDegrees", s.fakePredictErrorDegrees);
             s.skipCameraUpdatePass = r.getBool("Debug", "bSkipCameraUpdatePass", s.skipCameraUpdatePass);
             s.fakeLeftStickX = r.getFloat("Debug", "fFakeLeftStickX", s.fakeLeftStickX);
             s.fakeLeftStickY = r.getFloat("Debug", "fFakeLeftStickY", s.fakeLeftStickY);

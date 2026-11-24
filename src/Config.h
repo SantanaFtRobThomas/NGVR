@@ -26,6 +26,8 @@ namespace ngvr
         bool        waitAtGBuffer = false; // [VR] bWaitAtGBuffer: with bLatePoseWait, poses predicted at the world's render, the wait at the left eye's G-buffer
         bool        submitPredictedPose = true; // [VR] bSubmitPredictedPose: with bWaitAtGBuffer, the frame submitted with its pose (dev)
         bool        markSubmittedPose = false;  // [VR] bMarkSubmittedPose: that pose moved 0.01 mm, so the compositor's report of it is its own (dev)
+        bool        logHeadPoses = false;       // [VR] bLogHeadPoses: the head's poses at each predict, wait and submit to NGVR-HeadPoses-date-time.csv (dev)
+        int         waitSite = 0;               // [VR] iWaitSite: with bWaitAtGBuffer, 0 at the left eye's G-buffer, 1 before the left eye (the camera from the wait) (dev)
         std::string openxrHandPose = "grip";             // [VR] sOpenXRHandPose: grip or aim, the OpenXR pose that stands for OpenVR's controller
         std::string openxrHandOffset = "0,0,0,0,0,0";    // [VR] sOpenXRHandOffset: metres right, up, back, then degrees up, left, rolled right
         std::string openxrSpace = "stage";               // [VR] sOpenXRSpace: stage (the floor at 0) or local
@@ -1300,6 +1302,7 @@ namespace ngvr
         bool        fakeHeadset = false;   // no runtime: a fixed pose, for unattended runs
         float       fakeYawDegrees = 20;   // the fake headset's pose: yaw left positive, pitch up positive
         float       fakePitchDegrees = 0;
+        float       fakePredictErrorDegrees = 0;   // [Debug] fFakePredictErrorDegrees: the fake's predicted head turned left of its waited one
         float       fakePaceHz = 0;       // [Debug] fFakePaceHz: the fake headset's wait paced as the real one's (after the GPU's done, a period apart); 0 = off
         float       fakePaceAfterGpuMs = 0.5f; // [Debug] fFakePaceAfterGpuMs: how long after the GPU's done the wait returns
         bool        fakePaceSleep = false;     // [Debug] bFakePaceSleep: that wait slept, not spun
