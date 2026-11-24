@@ -6649,6 +6649,25 @@ borrowing off. The user's settings: Quality, single pass, render scale 0.8.
   mark, the item in both eyes; in the Pip-Boy's INV with a gun's model (ilV) only at a dim compass blip (at most 53), the model
   in both eyes. Not run: VATS, the lockpick, the workbench, a terminal, a scope. Both are the user's to turn on (timing).
 
+### The eye's sharpening and the window, 25 November (batches 1233 to 1236; nothing committed)
+
+- **The sharpening pass.** The eye copy with fSharpen (CAS, PSSharpen) is 0.153 ms an eye at the user's eye (gpO4) against
+  0.066 for the plain copy at fSharpen=0 (gpS0, batch-1232). A compute version, a 16x16 tile and its border loaded and
+  encoded once into groupshared memory, gave the pixel shader's picture to the bit (shC2: 0 pixels differ, both eyes) but
+  0.145 to 0.150 ms an eye (gpO6, gpT0). Timed in parts (batch-1235, b244): no sRGB encoding 0.148, encoded with no
+  sharpening 0.131, grey written after the tile's loads 0.126, the pass twice 0.282. The encodes cost nothing worth having;
+  the compute shader's loads, barrier and typed store already cost more than the pixel shader's sharpening adds. Taken out
+  (the patch: shots/work/s1112/sharpen-compute-b244.patch). b242's first try, a two-dimensional groupshared array, drew 16x16
+  blocks with each column's value down the tile; a one-dimensional one was exact.
+- **The window's picture.** After the right eye's copy, the trace's spans on the back buffer (0.020, 0.218, 0.040, then the
+  frame's tail) are NGVR's letterboxed blit and then the Present and the paced rig's idle: GPU a frame 9.94 ms with
+  sMirror=left, 9.88 with game, 10.00 with right (gpM1 to gpM3), within the runs' spread. The last span of a trace runs to the
+  next frame's start, so on the paced rig it holds the wait for the period (0.69 to 2.07 ms).
+- **Where the left eye's GPU goes at the user's INI (gpT0, Diamond City).** Two depth-only 2048x2048 passes in the `lights` stage (the
+  sun's cascades, inferred: left eye only, as bSunShadowsOnce has them) 1.49 ms; the forward pass at 700x763, 25 target changes, 1.32 ms; DLSS 1.76 and 1.74 ms an eye. The first span
+  (1.60 ms to the stage after p.6010a) holds the GPU's idle while the render thread waits for poses at the G-buffer. All
+  three are the game's or NVIDIA's work; cutting them changes the picture (cascades, shadow size, preset), so the user's call.
+
 ### GPU and frame time (2026-11-24 night)
 
 The user asked for GPU time back without losing quality, and named custom shaders, smarter borrowing, preculled objects, other
