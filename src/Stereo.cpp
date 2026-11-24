@@ -501,16 +501,36 @@ namespace ngvr
             bool          pending = false;
             std::uint32_t drawn[2][2]{};   // each eye's drawn width and height, 0 = the whole target
             bool          viewportSet = false, viewportWas = false;   // [Debug] bDynamicResViewport: told, and as it was
+            float         asked = 0;                 // the share of each side asked for this frame
+            float         atStart[2][2]{};           // the renderer's ratios as each eye's world began
         } g_dynFrame;
+        int g_dynDiffer = 0;   // frames an eye drew another size than asked, for the log
         // [DLSS] bDynamic's controller (DynamicResLogic.h), and the share of each side the eyes draw this frame through the renderer's dynamic
         // resolution: the controller's, or [Debug] fDynamicResTest in iDynamicResTestMode 3. 0 = the whole target, the renderer left alone.
         dynres::Controller g_dynCtl;
         float g_frameRatio = 0;
         bool g_frameDynamic = false;   // this frame's eyes went through DLSS with the controller on: it's given the frame's time
         bool g_dynTimer = false;       // the GPU timer started for it
-        float FrameRatio(const Settings& a_s, bool a_dlss)
+        bool g_frameMenuWhole = false;   // [DLSS] sDynamicWholeMenus or bDynamicWholeWithScope: the whole size this frame for that
+        float FrameRatio(const Settings& a_s, bool a_dlss, bool a_scopeRendered)
         {
+            g_frameMenuWhole = false;
             if (!a_dlss) return 0;
+            // [DLSS] sDynamicWholeMenus: a container's item drew small in the top left of its menu under the dynamic viewport (ctH0,
+            // ctN1; ctH1 with the list, as at the whole size). The whole size while one's open.
+            if ((a_s.dlssDynamic || a_s.dynamicResTestMode == 3) && ModelMenuOpen(a_s.dlssDynamicWholeMenus)) {
+                if (static bool s_said = false; !std::exchange(s_said, true)) REX::INFO("dynamic: the whole size while a menu in [DLSS] sDynamicWholeMenus is open");
+                g_frameMenuWhole = true;
+                return 0;
+            }
+            // [DLSS] bDynamicWholeWithScope: [Scope] bRender's picture renders first in the frame at its own ratio, and eyes drawn at a
+            // ratio after it came out zoomed into their top left by their ratio over the scope's (scH1, scH3, scR1, scR3: batches 1212
+            // to 1215), whatever theirs. Not in the renderer's state, the world camera or the render target manager (batches 1216, 1217).
+            if ((a_s.dlssDynamic || a_s.dynamicResTestMode == 3) && a_scopeRendered && a_s.dlssDynamicWholeWithScope) {
+                if (static bool s_said = false; !std::exchange(s_said, true)) REX::INFO("dynamic: the whole size while a scope's picture renders ([DLSS] bDynamicWholeWithScope)");
+                g_frameMenuWhole = true;
+                return 0;
+            }
             if (a_s.dlssDynamic) {
                 if (a_s.borrowRightEye) {
                     static bool s_said = false;
@@ -539,8 +559,11 @@ namespace ngvr
         void DynamicStep(double a_frameMs, Headset* a_hs)
         {
             const auto& s = GetSettings();
-            const float hz = a_hs ? std::max(1.0f, a_hs->RefreshHz()) : 90.0f;
+            const float hz = a_hs && a_hs->RefreshHz() > 1.0f ? a_hs->RefreshHz() : 72.0f;   // none reported: the Quest's least
             const float period = 1000.0f / hz;
+            if (static bool s_said = false; !std::exchange(s_said, true))
+                REX::INFO("dynamic: [DLSS] bDynamic runs: the headset's period {:.2f} ms ({:.0f} Hz{}), so a frame is late past {:.2f} ms; sMode={}, the floor {:.3f} a side ([DLSS] fDynamicMin {:.2f}, the mode's least input {:.3f})",
+                    period, hz, a_hs && a_hs->RefreshHz() > 1.0f ? "" : ", none reported", period * 1.05f, s.dlssMode, g_dynCtl.t.floor, s.dlssDynamicMin, dlss::MinDrawnShare());
             auto& t = g_dynCtl.t;
             t.step = s.dlssDynamicStep;
             t.window = s.dlssDynamicWindow;
@@ -561,6 +584,7 @@ namespace ngvr
         {
             return DynamicBothEyes(a_s, a_dlss) ? std::max(1u, static_cast<std::uint32_t>(a_side * g_frameRatio + 0.5f)) : a_side;
         }
+        ID3D11Texture2D* MainDepthTexture();
         void NoteEyeDrawn(int a_eye)
         {
             g_dynFrame.drawn[a_eye][0] = g_dynFrame.drawn[a_eye][1] = 0;
@@ -572,6 +596,20 @@ namespace ngvr
             // the pixels whose middles are inside: a viewport 639.74 wide covers 640, 644.48 high 644
             g_dynFrame.drawn[a_eye][0] = static_cast<std::uint32_t>(std::lround(vp.TopLeftX + vp.Width) - std::lround(vp.TopLeftX));
             g_dynFrame.drawn[a_eye][1] = static_cast<std::uint32_t>(std::lround(vp.TopLeftY + vp.Height) - std::lround(vp.TopLeftY));
+            // Another size than asked (seen at the fake head's steps, mvH0: 1105x1205 for 1049x1143): logged with the renderer's ratios.
+            if (auto* const main = MainDepthTexture(); main && g_dynFrame.asked > 0) {
+                D3D11_TEXTURE2D_DESC d{};
+                main->GetDesc(&d);
+                const long askedW = std::lround(g_dynFrame.asked * static_cast<float>(d.Width)), askedH = std::lround(g_dynFrame.asked * static_cast<float>(d.Height));
+                if (std::labs(static_cast<long>(g_dynFrame.drawn[a_eye][0]) - askedW) > 1 || std::labs(static_cast<long>(g_dynFrame.drawn[a_eye][1]) - askedH) > 1) {
+                    auto* const rtm = RE::BSGraphics::RenderTargetManager::GetSingleton();
+                    if (++g_dynDiffer <= 40 || g_dynDiffer % 100 == 0)
+                        REX::INFO("dynres: eye {} drew {}x{}, asked {}x{} ({:.3f} a side; {} such eyes): the renderer's ratio {:.3f} x {:.3f} as it began, {:.3f} x {:.3f} now, activated {}",
+                            a_eye, g_dynFrame.drawn[a_eye][0], g_dynFrame.drawn[a_eye][1], askedW, askedH, g_dynFrame.asked, g_dynDiffer,
+                            g_dynFrame.atStart[a_eye][0], g_dynFrame.atStart[a_eye][1], rtm ? rtm->GetDynamicWidthRatio() : -1.0f, rtm ? rtm->GetDynamicHeightRatio() : -1.0f,
+                            rtm && rtm->IsDynamicResolutionCurrentlyActivated());
+                }
+            }
             static int s_logged = 0;
             if (s_logged++ < 4 || g_dumpPending)
                 REX::INFO("dynres: eye {}'s world drew {}x{} at {},{}; {}", a_eye, vp.Width, vp.Height, vp.TopLeftX, vp.TopLeftY, dlss::BoundBias(g_context));
@@ -583,6 +621,8 @@ namespace ngvr
             if (!g_dynFrame.pending) return;
             auto* const rtm = RE::BSGraphics::RenderTargetManager::GetSingleton();
             if (!rtm) return;
+            g_dynFrame.atStart[a_eye][0] = rtm->GetDynamicWidthRatio();
+            g_dynFrame.atStart[a_eye][1] = rtm->GetDynamicHeightRatio();
             static int s_logged[2]{};
             if (s_logged[a_eye]++ < 4)
                 REX::INFO("dynres: before eye {}'s world: ratio {:.3f} x {:.3f}, activated {}, the dynamic viewport the default {}{}", a_eye,
@@ -1794,23 +1834,25 @@ namespace ngvr
         // [Scope] bRender. Render_PreUI (ID 2318321, 0x1421f9c90) calls UpdateDynamicResolution (ID 2277195, 0x141839ed0) at 0x1421f9f2f, its
         // one caller in re/text.asm, with the camera's place and turn against the last call's. Every 30 calls the camera's moved it steps the
         // ratios by +0xFC8 (0.029), so the scope's picture came out 392x397 and 432x426 by turns, its texture made again 200 times (scp6). The
-        // scope's render skips it and keeps the ratio it set.
+        // scope's render skips it and keeps the ratio it set. So do the eyes at [DLSS] bDynamic's or test mode 3's ratio: at the fake
+        // head's steps eye 0 began at 0.500 and drew 1105x1205, 0.527 (mdA0, batch-1211), and eye 1 began there.
         REL::THook<void(void*, void*, void*, void*, void*)>* g_dynamicResolutionHook = nullptr;
         void HookedUpdateDynamicResolution(void* a_manager, void* a_2, void* a_3, void* a_4, void* a_5)
         {
-            if (g_stereoFrame && g_eyeIndex == 2) return;
+            if (g_stereoFrame && (g_eyeIndex == 2 || (g_dynFrame.pending && GetSettings().dlssDynamicKeepRatio))) return;
             (*g_dynamicResolutionHook)(a_manager, a_2, a_3, a_4, a_5);
         }
         void InstallScopeDynamicResolution()
         {
-            if (!GetSettings().scopeRender) return;
+            const auto& s = GetSettings();
+            if (!s.scopeRender && !((s.dlssDynamic || s.dynamicResTestMode == 3) && s.dlssDynamicKeepRatio)) return;
             if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) { REX::WARN("scope: bRender is only for 1.11.240"); return; }
             static REL::THook<void(void*, void*, void*, void*, void*)> hook{ "UpdateDynamicResolution (ID 2277195) from Render_PreUI", REL::Offset{ 0x21f9f2f }, 0,
                 &HookedUpdateDynamicResolution };
             hook.Init();
             const bool ok = hook.Enable();
             if (ok) g_dynamicResolutionHook = &hook;   // RenderScope waits for it
-            REX::INFO("scope: the scope's render keeps its own dynamic resolution: {}", ok ? "installed" : "FAILED");
+            REX::INFO("scope: the scope's render, and eyes at [DLSS] bDynamic's ratio, keep their own dynamic resolution: {}", ok ? "installed" : "FAILED");
         }
 
         void InstallRightEyeLights()
@@ -2713,8 +2755,8 @@ namespace ngvr
             KeepEyeCamera(0);
             EyeCameraPlaced(0);
             RestoreDynamicFrame();   // one a frame left owing never carries into the next
-            g_frameRatio = FrameRatio(s, useDlss);
-            g_frameDynamic = useDlss && s.dlssDynamic && !s.borrowRightEye;
+            g_frameRatio = FrameRatio(s, useDlss, g_scopeRendered);
+            g_frameDynamic = useDlss && s.dlssDynamic && !s.borrowRightEye && !g_frameMenuWhole;   // those frames aren't judged
             if (g_frameDynamic && !s.traceGpu && !std::exchange(g_dynTimer, true)) gputimer::Init(g_device, g_context);   // its GPU span
             if (useDlss) dlss::FollowRatio(g_frameRatio > 0 ? g_frameRatio : 1.0f);   // [DLSS] bMipBias: log2 of what's drawn over the output, less 1
             if (useDlss) SetEyeJitter(0, DynamicSide(s, useDlss, eyeW), DynamicSide(s, useDlss, eyeH));
@@ -2766,6 +2808,7 @@ namespace ngvr
                 dynRtm->SetDynamicResolutionState(dynRatio, dynRatio, true);
                 if (!dynTest) {
                     g_dynFrame = { dynW, dynH, dynOn, true, {} };
+                    g_dynFrame.asked = dynRatio;
                     foveate::SetDrawn(dynRatio, dynRatio);
                 }
                 static int s_dynLogged = 0;

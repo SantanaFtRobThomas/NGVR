@@ -86,6 +86,9 @@ namespace ngvr
         float       dlssDynamicDownShare = 0.9f;  // [DLSS] fDynamicDownShare (dev): the GPU's span over the period past which it may step down
         float       dlssDynamicUpShare = 0.85f;   // [DLSS] fDynamicUpShare (dev): the span expected a step up, over the period, under which it steps up
         float       dlssDynamicHoldSeconds = 5;   // [DLSS] fDynamicHoldSeconds (dev): no step down for this long after one is undone
+        bool        dlssDynamicKeepRatio = true;        // [DLSS] bDynamicKeepRatio (dev): the game's own ratio step skipped while the eyes draw at bDynamic's
+        bool        dlssDynamicWholeWithScope = true;   // [DLSS] bDynamicWholeWithScope (dev): the whole size while [Scope] bRender's picture renders
+        std::vector<std::string> dlssDynamicWholeMenus{ "ContainerMenu", "BarterMenu", "ExamineMenu", "PipboyMenu", "LooksMenu", "PowerArmorModMenu" };   // [DLSS] sDynamicWholeMenus (dev): the whole size while one's open
         int         dlssJitterPhases = 32; // [DLSS] how many steps the camera's jitter takes before it repeats, per eye
         int         dlssMotionTarget = 29; // [DLSS] the render target slot holding the game's motion vectors
         int         dlssDepthTarget = 1;   // [DLSS] the depth target, as a logical ID (1 = kMain), not a platform slot
