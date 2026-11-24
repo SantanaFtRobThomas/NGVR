@@ -6356,7 +6356,7 @@ evidence. Rebuild base-user.ini after any default change. The harness summon ove
 `11:RA0,-60,.2,-.12,.12 12:R4`, then `13.5:Hy-0.1,-17.2,3.0 13.5:RA5.7,51.5,0.085,-0.085,-0.435,17.5` to see it in front. Older
 recipes summon from the hip (`RA0,-60,.1,-.5,.2`): add `Throw.sBack=-8,15,100,50` to them.
 
-### 90 Hz: dynamic DLSS, the render thread and DXVK (2026-11-24 evening and night; batches 1181 to 1207; 633858a, d95e523, 7e93eab, 21e4b8d, d9d1c93)
+### 90 Hz: dynamic DLSS, the render thread and DXVK (2026-11-24 evening and night; batches 1181 to 1209; 633858a, d95e523, 7e93eab, 21e4b8d, d9d1c93, b94e1ad)
 
 The user's ask: hold 90 Hz on their PC, keep the render thread under 11.1 ms when GPU-bound, faster DLSS and foveation passes, more
 GPU time back without losing quality, and a dynamic DLSS that changes mode to avoid reprojection. All runs below are on the headset
@@ -6526,6 +6526,12 @@ borrowing off. The user's settings: Quality, single pass, render scale 0.8.
   shortens, so 90 Hz isn't reachable at this load and the gain is 73 to 84 fps. b229 drops windows with a hitch (b228's first
   descent was judged from a load's 25 ms window and kept 0.90 for 5 s), undoes to the descent's start (b228 went a step up
   each undo, 0.60 to 0.65 to 0.70), and ends a hold when a window runs 5% longer than the one it began at.
+- **Each mode's input range, and `fRenderFraction` kept to it (b94e1ad; batches 1208, 1209).** NVIDIA's optimal settings at the
+  user's eye (output 2099x2288): DLAA 2078x2265 to 2099x2288; Quality, Balanced and Performance 1050x1144 to 2099x2288;
+  UltraPerformance 700x763 only. So bDynamic can't serve UltraPerformance (one size), and an `fRenderFraction` outside the mode's
+  range failed every evaluate inside Streamline with both eyes black but for the HUD (drU0, UltraPerformance at 1: 7088 failures in
+  32 s, the left eye's mean 0.00002). It's now clamped to the range with a warning: drU1 the same at b230, no failure, mean 0.395
+  against the control drU2's 0.393 (`fRenderFraction=0`); Quality at 1 unchanged (drQ1).
 
 ### GPU and frame time (2026-11-24 night)
 
