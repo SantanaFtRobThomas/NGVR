@@ -137,6 +137,18 @@ namespace ngvr::gputimer
                 a.marks += 1;
             }
             g_total += static_cast<double>(t[f.n - 1] - t[0]) * toMs;
+            // Once a run, the 300th frame's marks in their order, a run of the same name as one line: which pass comes after which.
+            if (static bool s_ordered = false; !s_ordered && g_frames == 299) {
+                s_ordered = true;
+                REX::INFO("gpu passes in order, one frame: {} marks", f.n);
+                for (int i = 0; i + 1 < f.n;) {
+                    int j = i;
+                    while (j + 2 < f.n && f.labels[j + 1] == f.labels[i]) ++j;
+                    REX::INFO("gpu order: {:7.3f} ms at {:7.3f}  {:3}x  {}", static_cast<double>(t[j + 1] - t[i]) * toMs,
+                        static_cast<double>(t[i] - t[0]) * toMs, j - i + 1, f.labels[i]);
+                    i = j + 1;
+                }
+            }
             if (++g_frames < 600) return true;
             std::vector<std::pair<std::string, Acc>> all(g_acc.begin(), g_acc.end());
             std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.second.ms > b.second.ms; });

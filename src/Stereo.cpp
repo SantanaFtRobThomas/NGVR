@@ -885,6 +885,7 @@ namespace ngvr
             auto* src = (rd && idx >= 0 && idx < 101) ? reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[idx].texture) : nullptr;
             if (!src || !g_device) { a_valid = false; return; }
             if (g_passTrace && a_eyeIndex == 1) { g_passTrace = false; LogPasses(); }
+            if (gputimer::PassTracing() && !g_passTrace) g_passStage = nullptr;   // the image-space labels end here
             DepthBounds(false);
             if (g_stereoFrame) gputimer::Stamp(a_eyeIndex == 0 ? gputimer::kImageL : gputimer::kImageR);
             if (g_stereoFrame && dlss::Ready()) { if (auto* upscaled = EvaluateDlss(a_eyeIndex, src)) src = upscaled; }
@@ -3188,7 +3189,12 @@ namespace ngvr
             ID3D11Texture2D* kept = nullptr;
             if constexpr (N == 0) kept = ScreenToKeep();   // [Stereo] sKeepScreenMenus
             if (kept) g_context->CopyResource(g_keptScreen, kept);
+            // [Debug] bTraceGpuPasses: DrawWorld::Imagespace (0x1421fa200) runs effects 0 to 13, the first call, effects 15 to 21 and the
+            // second: the passes named by where they fall.
+            const bool label = gputimer::PassTracing() && !g_passTrace;
+            if (label) g_passStage = N == 0 ? "if0" : "if1";
             const auto result = g_interfaceFn[N](a_1, a_2, a_3, a_4);
+            if (label) g_passStage = N == 0 ? "is.15-21" : "is.after";
             if (kept) g_context->CopyResource(kept, g_keptScreen);
             if constexpr (N == 0) if (g_stereoFrame && g_eyeIndex == 1) TintScreen();   // [Terminal] bTintScreen
             if (g_eyeIndex >= 0 && g_eyeIndex <= 2) g_isDraws[g_eyeIndex][1 + N] += g_drawCalls - draws;
