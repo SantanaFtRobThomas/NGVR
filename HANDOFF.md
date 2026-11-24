@@ -6414,11 +6414,15 @@ the F10s measure 4.2 and 4.9% of each eye's width at the left edges (171018), 6.
 (shots/work/s1112/smearband.py). The user: fine turning one way, most visible where the head changes direction. The pose file
 (shots/work/s1112/poses/) shows the test as a shake of about 15 degrees each side, three times a second, up to 900 degrees a second
 (wait to wait). By turn rate, how far the head turned from the wait to the frame's hand-over (5 to 6 ms): under 30 degrees a second
-0.18 (95% 0.28), 100 to 200 0.77 (1.92), 300 to 450 1.62 (4.38), over 450 1.69 (5.35). The smear's source is ALVR's warp: its
-shaders (quad.comp and ffr.comp in the user's build, from upstream's direct-mode change ee6d3b1) clamp the source to the eye's edge,
-so whatever the warp turns past it repeats the edge's pixels. Why reversals are worst is inferred: the Quest predicts each pose over
-the stream's latency, and at a reversal that prediction overshoots, so the picture's pose and the newest disagree most. NGVR is not
-the cause; whether bWaitAtGBuffer widens it is open (checklist 75 and 76, the same per-speed table with the wait's lead added).
+0.18 (95% 0.28), 100 to 200 0.77 (1.92), 300 to 450 1.62 (4.38), over 450 1.69 (5.35). So the smear doesn't need bWaitAtGBuffer
+(that session still had the late wait on and borrowing off; the user's own INI hasn't been tried). Its source is read from code and
+settings, not seen running: ALVR's warp from the frame's pose to its newest (OvrDirectModeComponent.cpp, behind warpCapable(), which
+the user's session.json allows: no colour correction, no foveated encoding, so the quad.comp pass) clamps the source to the eye's
+edge, so whatever the warp turns past it repeats the edge's pixels; the installed driver has that file's log strings. Upstream's
+direct-mode change ee6d3b1. Why reversals are worst is inferred: the Quest predicts each pose over the stream's latency, and at a
+reversal that prediction overshoots. What site 0 would add in the same shake (inferred: the last frame's hand-over to this wait,
+8 to 9 ms, stands in for its 9 ms lead): 2.26 degrees on average at 200 to 300 degrees a second, 3.29 at 300 to 450, 5.41 above,
+0.69 at direction changes (headposes.py). Checklist 75 and 76 measure it.
 
 **bWaitAtGBuffer on the headset, Diamond City (d0d51b5; batches 1171, 1172; the upper stands, held still, late wait on, borrowing
 off).** Off 16.81, 17.31, 16.90, 17.45 ms (mean 17.12) against on 15.96, 15.71, 15.74, 16.11, 15.69, 16.22 (15.90): 1.2 ms, not
