@@ -548,21 +548,24 @@ namespace ngvr
                 }
                 const auto space = a_linear ? vr::ColorSpace_Linear : vr::ColorSpace_Gamma;
                 vr::EVRCompositorError e1, e2;
-                if (std::exchange(m_submitPosePending, false)) {
+                const bool predicted = std::exchange(m_submitPosePending, false);
+                auto submitPose = m_submitPose;
+                if (GetSettings().markSubmittedPose) submitPose.m[0][3] += 1e-5f;   // [VR] bMarkSubmittedPose (dev)
+                if (predicted && GetSettings().submitPredictedPose) {
                     // [VR] bWaitAtGBuffer: drawn from poses predicted before the wait, so the compositor's told which (openvr.h: "Allows
                     // specifying pose used to render provided scene texture (if different from value returned by WaitGetPoses)")
                     vr::VRTextureWithPose_t left{}, right{};
-                    left.handle = a_left; left.eType = vr::TextureType_DirectX; left.eColorSpace = space; left.mDeviceToAbsoluteTracking = m_submitPose;
-                    right.handle = a_right; right.eType = vr::TextureType_DirectX; right.eColorSpace = space; right.mDeviceToAbsoluteTracking = m_submitPose;
+                    left.handle = a_left; left.eType = vr::TextureType_DirectX; left.eColorSpace = space; left.mDeviceToAbsoluteTracking = submitPose;
+                    right.handle = a_right; right.eType = vr::TextureType_DirectX; right.eColorSpace = space; right.mDeviceToAbsoluteTracking = submitPose;
                     e1 = m_compositor->Submit(vr::Eye_Left, &left, nullptr, vr::Submit_TextureWithPose);
                     e2 = m_compositor->Submit(vr::Eye_Right, &right, nullptr, vr::Submit_TextureWithPose);
-                    CheckSubmittedPose();
                 } else {
                     vr::Texture_t left{ a_left, vr::TextureType_DirectX, space };
                     vr::Texture_t right{ a_right, vr::TextureType_DirectX, space };
                     e1 = m_compositor->Submit(vr::Eye_Left, &left);
                     e2 = m_compositor->Submit(vr::Eye_Right, &right);
                 }
+                if (predicted) CheckSubmittedPose(submitPose);   // with [VR] bSubmitPredictedPose=0 too, as the control
                 if ((e1 != vr::VRCompositorError_None || e2 != vr::VRCompositorError_None) && m_submitErrors++ < 5)
                     REX::WARN("openvr: Submit errors {} {}", static_cast<int>(e1), static_cast<int>(e2));
                 return e1 == vr::VRCompositorError_None && e2 == vr::VRCompositorError_None;
@@ -675,10 +678,10 @@ namespace ngvr
             // [VR] bWaitAtGBuffer: whether the compositor took the pose submitted with the frame. Its newest frame's pose (the frame
             // timing's m_HmdPose, "pose used by app to render this frame") against this frame's and the last frame's submitted and
             // waited poses. Only a frame whose two differ tells: one whose two are the same (a still head) is counted apart.
-            void CheckSubmittedPose()
+            void CheckSubmittedPose(const vr::HmdMatrix34_t& a_submitted)
             {
                 m_submitted[1] = m_submitted[0];
-                m_submitted[0] = m_submitPose;
+                m_submitted[0] = a_submitted;
                 m_pairWaited[1] = m_pairWaited[0];
                 m_pairWaited[0] = m_waitedHmd[0];   // this frame's wait, made at its left eye's G-buffer
                 ClassifyFramePose(m_poseCheck);

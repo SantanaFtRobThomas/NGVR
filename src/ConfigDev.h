@@ -16,6 +16,8 @@ namespace ngvr::config
         "Menu.bShowDevSettings",
         "VR.bShutdownOnQuit",
         "VR.bLateHandoff",
+        "VR.bSubmitPredictedPose",
+        "VR.bMarkSubmittedPose",
         "Debug.fScopeCullWindowMs",
         "Debug.iDumpFrame",
         "Debug.bFakeHeadset",

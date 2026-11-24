@@ -24,6 +24,8 @@ namespace ngvr
         bool        latePoseWait = false;  // [VR] bLatePoseWait: the pose wait made as the world's render starts, not after the present
         bool        lateHandoff = false;   // [VR] bLateHandoff: with bLatePoseWait, PostPresentHandoff after the submit (dev)
         bool        waitAtGBuffer = false; // [VR] bWaitAtGBuffer: with bLatePoseWait, poses predicted at the world's render, the wait at the left eye's G-buffer
+        bool        submitPredictedPose = true; // [VR] bSubmitPredictedPose: with bWaitAtGBuffer, the frame submitted with its pose (dev)
+        bool        markSubmittedPose = false;  // [VR] bMarkSubmittedPose: that pose moved 0.01 mm, so the compositor's report of it is its own (dev)
         std::string openxrHandPose = "grip";             // [VR] sOpenXRHandPose: grip or aim, the OpenXR pose that stands for OpenVR's controller
         std::string openxrHandOffset = "0,0,0,0,0,0";    // [VR] sOpenXRHandOffset: metres right, up, back, then degrees up, left, rolled right
         std::string openxrSpace = "stage";               // [VR] sOpenXRSpace: stage (the floor at 0) or local
