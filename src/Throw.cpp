@@ -1213,6 +1213,13 @@ namespace ngvr::throwing
             // a hand in a slot that would holster or draw isn't reaching for a throwable.
             if (atPlace && in.have && s.throwBeforeHolsters) g_claimSide = on;
             in.atBack = atPlace && !holsters::AtSlotThatActs(on);
+            // A grip behind the eyes with one to take that takes nothing: where the hand was, to tune sBack from (the user's reach of
+            // 2026-11-24 was logged only by [Holsters], which measures another point).
+            if (in.onGrip && !g_onDown && in.have && !in.atBack && g_state.stage == Stage::kIdle && from.forward < 0)
+                REX::INFO("throw: a grip behind the eyes with '{}' to take took none: the hand {:.0f} right, {:.0f} up, {:.0f} forward from the "
+                          "head{}; [Throw] sBack {:g},{:g},{:g},{:g}{}",
+                    t.form ? t.form->GetFullName() : "?", from.right, from.up, from.forward, s.throwBackLevel ? " held level" : "", s.throwBack[0],
+                    s.throwBack[1], s.throwBack[2], s.throwBack[3], atPlace ? " (in it, but a holster's slot acts there)" : "");
         }
         in.free = !grab::Holding(on);
         hands::Xform hand;
