@@ -16,6 +16,7 @@
 #include "ShaderSwap.h"
 #include "ThreadTrace.h"
 #include "DlssLogic.h"
+#include "DynamicResLogic.h"
 #include "Camera.h"
 #include "Body.h"
 #include "BoneTree.h"
@@ -501,10 +502,64 @@ namespace ngvr
             std::uint32_t drawn[2][2]{};   // each eye's drawn width and height, 0 = the whole target
             bool          viewportSet = false, viewportWas = false;   // [Debug] bDynamicResViewport: told, and as it was
         } g_dynFrame;
-        bool DynamicBothEyes(const Settings& a_s, bool a_dlss) { return a_dlss && a_s.dynamicResTest > 0 && a_s.dynamicResTestMode == 3; }
+        // [DLSS] bDynamic's controller (DynamicResLogic.h), and the share of each side the eyes draw this frame through the renderer's dynamic
+        // resolution: the controller's, or [Debug] fDynamicResTest in iDynamicResTestMode 3. 0 = the whole target, the renderer left alone.
+        dynres::Controller g_dynCtl;
+        float g_frameRatio = 0;
+        bool g_frameDynamic = false;   // this frame's eyes went through DLSS with the controller on: it's given the frame's time
+        bool g_dynTimer = false;       // the GPU timer started for it
+        float FrameRatio(const Settings& a_s, bool a_dlss)
+        {
+            if (!a_dlss) return 0;
+            if (a_s.dlssDynamic) {
+                if (a_s.borrowRightEye) {
+                    static bool s_said = false;
+                    if (!std::exchange(s_said, true)) REX::WARN("dynamic: [DLSS] bDynamic stays at the whole size while [Stereo] bBorrowRightEye is on");
+                    return 0;
+                }
+                g_dynCtl.t.floor = std::max(a_s.dlssDynamicMin, dlss::MinDrawnShare());
+                g_dynCtl.ratio = std::clamp(g_dynCtl.ratio, g_dynCtl.t.floor, 1.0f);
+                return g_dynCtl.ratio < 0.9999f ? g_dynCtl.ratio : 0;
+            }
+            return a_s.dynamicResTest > 0 && a_s.dynamicResTestMode == 3 ? a_s.dynamicResTest : 0;
+        }
+        const char* StepName(dynres::Step a_step)
+        {
+            switch (a_step) {
+            case dynres::Step::kDown: return "down";
+            case dynres::Step::kUp: return "up";
+            case dynres::Step::kKept: return "the descent ends at its shortest frames";
+            case dynres::Step::kUndone: return "the descent undone, the frames not the GPU's";
+            case dynres::Step::kProbe: return "a step up to see";
+            case dynres::Step::kProbeBack: return "the step up made the frames longer: back";
+            default: return "";
+            }
+        }
+        // Once a frame at its present, for a frame the controller ran in.
+        void DynamicStep(double a_frameMs, Headset* a_hs)
+        {
+            const auto& s = GetSettings();
+            const float hz = a_hs ? std::max(1.0f, a_hs->RefreshHz()) : 90.0f;
+            const float period = 1000.0f / hz;
+            auto& t = g_dynCtl.t;
+            t.step = s.dlssDynamicStep;
+            t.window = s.dlssDynamicWindow;
+            t.lateShare = s.dlssDynamicLateShare;
+            t.downShare = s.dlssDynamicDownShare;
+            t.upShare = s.dlssDynamicUpShare;
+            t.holdFrames = static_cast<int>(s.dlssDynamicHoldSeconds * hz);
+            const float was = g_dynCtl.ratio;
+            const auto step = g_dynCtl.Add(static_cast<float>(a_frameMs), gputimer::TakeSpanMs(), period);
+            if (step == dynres::Step::kNone) return;
+            static int s_logged = 0;
+            if (s_logged++ < 200 || s_logged % 100 == 0)
+                REX::INFO("dynamic: {:.2f} a side, was {:.2f} ({}): {} of {} frames late, {:.2f} ms a frame, the GPU's span {:.2f} ms, the headset's period {:.2f} ms",
+                    g_dynCtl.ratio, was, StepName(step), g_dynCtl.windowLate, t.window, g_dynCtl.windowMean, g_dynCtl.windowGpu, period);
+        }
+        bool DynamicBothEyes(const Settings&, bool a_dlss) { return a_dlss && g_frameRatio > 0; }
         std::uint32_t DynamicSide(const Settings& a_s, bool a_dlss, std::uint32_t a_side)
         {
-            return DynamicBothEyes(a_s, a_dlss) ? std::max(1u, static_cast<std::uint32_t>(a_side * a_s.dynamicResTest + 0.5f)) : a_side;
+            return DynamicBothEyes(a_s, a_dlss) ? std::max(1u, static_cast<std::uint32_t>(a_side * g_frameRatio + 0.5f)) : a_side;
         }
         void NoteEyeDrawn(int a_eye)
         {
@@ -518,7 +573,8 @@ namespace ngvr
             g_dynFrame.drawn[a_eye][0] = static_cast<std::uint32_t>(std::lround(vp.TopLeftX + vp.Width) - std::lround(vp.TopLeftX));
             g_dynFrame.drawn[a_eye][1] = static_cast<std::uint32_t>(std::lround(vp.TopLeftY + vp.Height) - std::lround(vp.TopLeftY));
             static int s_logged = 0;
-            if (s_logged++ < 4) REX::INFO("dynres: eye {}'s world drew {}x{} at {},{}", a_eye, vp.Width, vp.Height, vp.TopLeftX, vp.TopLeftY);
+            if (s_logged++ < 4 || g_dumpPending)
+                REX::INFO("dynres: eye {}'s world drew {}x{} at {},{}; {}", a_eye, vp.Width, vp.Height, vp.TopLeftX, vp.TopLeftY, dlss::BoundBias(g_context));
         }
         // Before each eye's world render in mode 3: the renderer's state as the eye starts (logged for the first frames), and with
         // [Debug] bDynamicResViewport its dynamic viewport made the default.
@@ -2657,6 +2713,10 @@ namespace ngvr
             KeepEyeCamera(0);
             EyeCameraPlaced(0);
             RestoreDynamicFrame();   // one a frame left owing never carries into the next
+            g_frameRatio = FrameRatio(s, useDlss);
+            g_frameDynamic = useDlss && s.dlssDynamic && !s.borrowRightEye;
+            if (g_frameDynamic && !s.traceGpu && !std::exchange(g_dynTimer, true)) gputimer::Init(g_device, g_context);   // its GPU span
+            if (useDlss) dlss::FollowRatio(g_frameRatio > 0 ? g_frameRatio : 1.0f);   // [DLSS] bMipBias: log2 of what's drawn over the output, less 1
             if (useDlss) SetEyeJitter(0, DynamicSide(s, useDlss, eyeW), DynamicSide(s, useDlss, eyeH));
             g_shareSunShadows = s.sunShadowsOnce;
             std::ranges::fill(g_sunMap.saved, false);
@@ -2693,20 +2753,24 @@ namespace ngvr
             // UpdateDynamicResolution (ID 2277195, 0x141839ed0) writing 1.0 to both. The game's code reads them in 56 places.
             // Mode 3 ([Debug] iDynamicResTestMode, with DLSS only): both eyes, the ratio left in place through the right eye's image-space and
             // put back once its picture is upscaled (RestoreDynamicFrame).
-            auto* const dynRtm = s.dynamicResTest > 0 && (s.dynamicResTestMode != 3 || useDlss) ? RE::BSGraphics::RenderTargetManager::GetSingleton() : nullptr;
+            // [DLSS] bDynamic: the same as mode 3 at the controller's ratio (g_frameRatio).
+            const bool dynTest = s.dynamicResTest > 0 && s.dynamicResTestMode != 3;   // modes 1 and 2: the left eye only, for tests
+            const float dynRatio = dynTest ? s.dynamicResTest : g_frameRatio;
+            auto* const dynRtm = dynRatio > 0 ? RE::BSGraphics::RenderTargetManager::GetSingleton() : nullptr;
             float dynW = 1, dynH = 1;
             bool dynOn = false;
             if (dynRtm) {
                 dynW = dynRtm->GetDynamicWidthRatio();
                 dynH = dynRtm->GetDynamicHeightRatio();
                 dynOn = dynRtm->IsDynamicResolutionCurrentlyActivated();
-                dynRtm->SetDynamicResolutionState(s.dynamicResTest, s.dynamicResTest, true);
-                if (s.dynamicResTestMode == 3) {
+                dynRtm->SetDynamicResolutionState(dynRatio, dynRatio, true);
+                if (!dynTest) {
                     g_dynFrame = { dynW, dynH, dynOn, true, {} };
-                    foveate::SetDrawn(s.dynamicResTest, s.dynamicResTest);
+                    foveate::SetDrawn(dynRatio, dynRatio);
                 }
                 static int s_dynLogged = 0;
-                if (s_dynLogged++ < 3) REX::INFO("dynres: the left eye at {:.2f} a side (mode {}); before it {:.2f} x {:.2f}, activated {}", s.dynamicResTest, s.dynamicResTestMode, dynW, dynH, dynOn);
+                if (s_dynLogged++ < 3) REX::INFO("dynres: the left eye at {:.2f} a side ({}); before it {:.2f} x {:.2f}, activated {}", dynRatio,
+                    dynTest ? std::format("test mode {}", s.dynamicResTestMode) : s.dlssDynamic ? std::string("[DLSS] bDynamic") : std::string("test mode 3"), dynW, dynH, dynOn);
             }
             g_eyeWorld = 0;
             g_forwardFires[0] = g_forwardFires[1] = 0;
@@ -2716,7 +2780,7 @@ namespace ngvr
             g_eyeWorld = -1;
             NoteEyeDrawn(0);
             if (g_forwardHooked && g_forwardFires[0] != 1) { static int s_warned = 0; if (s_warned++ < 3) REX::WARN("borrow: the left eye's world reached the forward stage {} times, where 1 was expected", g_forwardFires[0]); }
-            if (dynRtm && s.dynamicResTestMode == 1) dynRtm->SetDynamicResolutionState(dynW, dynH, dynOn);
+            if (dynRtm && dynTest && s.dynamicResTestMode == 1) dynRtm->SetDynamicResolutionState(dynW, dynH, dynOn);
             TraceLightFlag("after", "the left eye's render");
             EyeCameraDrawn(0);
             if (pt.left > 0)
@@ -2759,7 +2823,7 @@ namespace ngvr
             if (s.stereoLockImagespace && renderer) renderer->Unlock();
             uiGuard.reset();
             CopyWorldTargetTo(g_eyeTex[0], g_eyeValid[0], 0);
-            if (dynRtm && s.dynamicResTestMode == 2) dynRtm->SetDynamicResolutionState(dynW, dynH, dynOn);
+            if (dynRtm && dynTest && s.dynamicResTestMode == 2) dynRtm->SetDynamicResolutionState(dynW, dynH, dynOn);
             const auto t2 = std::chrono::steady_clock::now();
             // The z-prepass list (ID 2276968 clears it, DoZPrePass 2276973 draws it; the game clears once a frame, from 0x1403715b5 and 0x140a3e060) still
             // holds what the left eye just drew. Left there, the right eye draws all of it again on top of its own: at Boston
@@ -3628,6 +3692,7 @@ namespace ngvr
             }
             const auto now = std::chrono::steady_clock::now();
             if (g_lastPresent.time_since_epoch().count()) g_tFrame.add(Ms(g_lastPresent, now));
+            if (std::exchange(g_frameDynamic, false) && g_lastPresent.time_since_epoch().count()) DynamicStep(Ms(g_lastPresent, now), hs);   // [DLSS] bDynamic
             g_lastPresent = now;
             SampleHavokStep();
             where::PollKey();

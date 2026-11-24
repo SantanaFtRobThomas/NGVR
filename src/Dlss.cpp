@@ -6,6 +6,8 @@
 #include "Debug.h"
 #include <chrono>
 #include <format>
+#include <unordered_map>
+#include <vector>
 
 #include <d3d11.h>
 #include <dxgi.h>
@@ -40,6 +42,17 @@ namespace ngvr::dlss
         PFun_slSetTagForFrame* g_setTags = nullptr;
         PFun_slEvaluateFeature* g_evaluate = nullptr;
         PFun_slDLSSSetOptions* g_setOptions = nullptr;
+        PFun_slDLSSGetOptimalSettings* g_optimal = nullptr;
+        float g_minShare[2]{};   // MinDrawnShare: each eye's, 0 until its options are set
+        // [DLSS] bDynamic: the bias follows the share of each side drawn (FollowRatio), so it's log2 of what's drawn over the output, less
+        // 1, at every ratio. A set of the table's biased samplers is made for each twentieth met, and kept.
+        struct BiasedEntry { std::size_t index; D3D11_SAMPLER_DESC desc; };   // the table's index and the game's own desc
+        std::vector<BiasedEntry> g_biased;
+        std::unordered_map<int, std::vector<ID3D11SamplerState*>> g_biasSets;   // by the ratio in twentieths: one for each of g_biased
+        int g_biasKey = 20;
+        float g_baseBias = 0;
+        ID3D11Device* g_biasDevice = nullptr;
+        constexpr int kBiasSteps = 20;
         // [Debug] bTraceMotion: the game's motion vectors at five points, each beside what the frame's two camera matrices say that
         // point's move on screen should be, for a far point. prev = cur + mv in texture space is what Streamline wants, so a fit of
         // read against predicted gives the scale [DLSS] fMotionScale needs: 1 is right, -1 is a flipped sign, 0.5 means clip units.
@@ -108,6 +121,7 @@ namespace ngvr::dlss
         }
 
         std::string g_presetNow;   // [Debug] sDlssSwitchTest: the model switched to mid-run; empty = [DLSS] sPreset
+        std::uint32_t g_minRender[2][2]{};   // each eye's least input at its output, as DLSS reports it
         bool        g_forceOptions[2]{};
 
         // Asking for the options again each frame is cheap, but Streamline treats a change as a new feature, so ask only on one.
@@ -130,6 +144,15 @@ namespace ngvr::dlss
             REX::INFO("dlss: options for eye {}: {} preset {}, {}x{}: result {} ({})", a_eye, s.dlssMode, presetName, a_w, a_h, static_cast<int>(r), Name(r));
             if (r != sl::Result::eOk) return false;
             s_w[a_eye] = a_w; s_h[a_eye] = a_h;
+            // [DLSS] bDynamic: the least input this mode takes at this output, for the controller's floor (MinDrawnShare)
+            if (g_optimal) {
+                sl::DLSSOptimalSettings out{};
+                if (g_optimal(o, out) == sl::Result::eOk && out.renderWidthMin && out.renderHeightMin) {
+                    g_minRender[a_eye][0] = out.renderWidthMin;
+                    g_minRender[a_eye][1] = out.renderHeightMin;
+                    REX::INFO("dlss: eye {}'s input may run from {}x{} to {}x{} at this output", a_eye, out.renderWidthMin, out.renderHeightMin, out.renderWidthMax, out.renderHeightMax);
+                }
+            }
             return true;
         }
 
@@ -227,6 +250,54 @@ namespace ngvr::dlss
     // to resolve it.
     bool Ready() { return g_supported && g_setOptions && g_failures <= 3; }
 
+    float MinDrawnShare() { return std::max(g_minShare[0], g_minShare[1]); }
+
+    void FollowRatio(float a_ratio)
+    {
+        if (g_biased.empty() || !g_biasDevice) return;
+        const int key = std::clamp(static_cast<int>(std::lround(a_ratio * kBiasSteps)), 1, kBiasSteps);
+        if (key == g_biasKey) return;
+        auto& set = g_biasSets[key];
+        if (set.empty()) {
+            const float bias = g_baseBias + std::log2(static_cast<float>(key) / kBiasSteps);
+            set.reserve(g_biased.size());
+            int failed = 0;
+            for (const auto& e : g_biased) {
+                auto d = e.desc;
+                d.MipLODBias += bias;
+                ID3D11SamplerState* now = nullptr;
+                if (FAILED(g_biasDevice->CreateSamplerState(&d, &now))) { now = nullptr; ++failed; }
+                set.push_back(now);
+            }
+            REX::INFO("dlss: mip bias {:.2f} made for {:.2f} of each side drawn ({} samplers{})", bias, static_cast<float>(key) / kBiasSteps, set.size(),
+                failed ? std::format(", {} failed", failed) : std::string{});
+        }
+        auto* const flat = &RE::BSGraphics::GetSamplerStateTable()[0][0][0];
+        for (std::size_t i = 0; i < g_biased.size(); ++i)
+            if (set[i]) flat[g_biased[i].index] = reinterpret_cast<std::remove_reference_t<decltype(flat[0])>>(set[i]);
+        g_biasKey = key;
+    }
+
+    std::string BoundBias(ID3D11DeviceContext* a_context)
+    {
+        if (g_biased.empty() || !a_context) return "no biased samplers";
+        ID3D11SamplerState* bound[D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT]{};
+        a_context->PSGetSamplers(0, D3D11_COMMONSHADER_SAMPLER_SLOT_COUNT, bound);
+        int now = 0, other = 0, none = 0, empty = 0;
+        const auto& current = g_biasSets[g_biasKey];
+        for (auto* b : bound) {
+            if (!b) { ++empty; continue; }
+            bool inNow = std::find(current.begin(), current.end(), b) != current.end(), inOther = false;
+            if (!inNow)
+                for (const auto& [k, set] : g_biasSets)
+                    if (k != g_biasKey && std::find(set.begin(), set.end(), b) != set.end()) { inOther = true; break; }
+            (inNow ? now : inOther ? other : none) += 1;
+            b->Release();
+        }
+        return std::format("the pixel stage's samplers bound: {} at this ratio's bias ({:.2f}), {} at another ratio's, {} not biased, {} slots empty",
+            now, g_baseBias + std::log2(static_cast<float>(g_biasKey) / kBiasSteps), other, none, empty);
+    }
+
     namespace
     {
         // DLSS adds up jittered frames into more detail than one frame holds, so textures are sampled a level sharper than the render size
@@ -239,20 +310,29 @@ namespace ngvr::dlss
             const float bias = dlss::MipBias(RenderFraction(), s.dlssMipBiasValue);
             if (bias == 0) return;
             auto& table = RE::BSGraphics::GetSamplerStateTable();
+            auto* const flat = &table[0][0][0];
             int remade = 0, skipped = 0;
-            for (auto& byFilter : table) for (auto& byLevel : byFilter) for (auto& entry : byLevel) {
+            std::vector<ID3D11SamplerState*> whole;
+            for (std::size_t i = 0; i < sizeof(table) / sizeof(table[0][0][0]); ++i) {
+                auto& entry = flat[i];
                 auto* const old = reinterpret_cast<ID3D11SamplerState*>(entry);
                 if (!old) continue;
                 D3D11_SAMPLER_DESC d{};
                 old->GetDesc(&d);
                 if (d.Filter == D3D11_FILTER_MIN_MAG_MIP_POINT || d.MaxLOD <= d.MinLOD) { ++skipped; continue; }
+                const auto game = d;
                 d.MipLODBias += bias;
                 ID3D11SamplerState* now = nullptr;
                 if (FAILED(a_device->CreateSamplerState(&d, &now)) || !now) { ++skipped; continue; }
-                entry = reinterpret_cast<decltype(+entry)>(now);
+                entry = reinterpret_cast<std::remove_reference_t<decltype(entry)>>(now);
                 old->Release();
+                g_biased.push_back({ i, game });
+                whole.push_back(now);
                 ++remade;
             }
+            g_biasSets[kBiasSteps] = std::move(whole);
+            g_baseBias = bias;
+            g_biasDevice = a_device;
             REX::INFO("dlss: mip bias {:.2f} on {} samplers, {} left alone", bias, remade, skipped);
         }
     }
@@ -293,6 +373,7 @@ namespace ngvr::dlss
         REX::INFO("dlss: slDLSSGetOptimalSettings lookup result {} ({})", static_cast<int>(rf), Name(rf));
         if (rf != sl::Result::eOk || !fn) return;
         auto* optimal = reinterpret_cast<PFun_slDLSSGetOptimalSettings*>(fn);
+        g_optimal = optimal;
         g_supported = true;
         void* setOptions = nullptr;
         const auto rso = g_getFunction(sl::kFeatureDLSS, "slDLSSSetOptions", setOptions);
@@ -376,6 +457,8 @@ namespace ngvr::dlss
         const bool extentFrame = ts.dlssExtentTest > 0.0f && (s_testFrames & 1);
         const auto to0 = std::chrono::steady_clock::now();
         if (!SetOptions(a_eye, outW, outH)) return fail("options", sl::Result::eErrorInvalidParameter);
+        if (g_minRender[a_eye][0] && in.Width && in.Height)
+            g_minShare[a_eye] = std::max(static_cast<float>(g_minRender[a_eye][0]) / static_cast<float>(in.Width), static_cast<float>(g_minRender[a_eye][1]) / static_cast<float>(in.Height));
         const double optionsMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - to0).count();
         if (g_tokenFrame != a_f.frame || !g_token) {
             const auto index = static_cast<std::uint32_t>(a_f.frame);

@@ -20,6 +20,8 @@ namespace ngvr::gputimer
     // segment is named by the mark that starts it; every 600 frames the log has the costliest names, ms a frame and marks a frame.
     bool PassTracing();
     void PassMark(std::string_view a_label);
+    // The span from kStart to kCopyR of the frame last read back, in ms, once: below 0 when none came back since the last call.
+    float TakeSpanMs();
     // How many 600-frame windows have been logged. [Debug] fMaskRightEye uses it to switch its mask on in every other window.
     int Windows();
 }

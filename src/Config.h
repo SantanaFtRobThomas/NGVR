@@ -78,6 +78,14 @@ namespace ngvr
         float       dlssRenderFraction = 0;   // [DLSS] how much of each eye's width and height to render, instead of what sMode asks. 0 = what sMode asks
         bool        dlssMipBias = true;    // [DLSS] sample textures sharper while DLSS runs, DLAA included
         float       dlssMipBiasValue = 0;  // [DLSS] the bias itself. 0 = NVIDIA's guide: log2 of the render fraction, minus 1
+        bool        dlssDynamic = false;   // [DLSS] bDynamic: the world drawn smaller while the GPU can't keep the headset's rate, DLSS upscaling it (DynamicResLogic.h)
+        float       dlssDynamicMin = 0.5f; // [DLSS] fDynamicMin: the least share of each side drawn, never under what the mode's DLSS allows
+        float       dlssDynamicStep = 0.05f;      // [DLSS] fDynamicStep (dev): a step's share of each side
+        int         dlssDynamicWindow = 45;       // [DLSS] iDynamicWindow (dev): frames judged together
+        float       dlssDynamicLateShare = 0.05f; // [DLSS] fDynamicLateShare (dev): a window's late frames past which it may step down
+        float       dlssDynamicDownShare = 0.9f;  // [DLSS] fDynamicDownShare (dev): the GPU's span over the period past which it may step down
+        float       dlssDynamicUpShare = 0.85f;   // [DLSS] fDynamicUpShare (dev): the span expected a step up, over the period, under which it steps up
+        float       dlssDynamicHoldSeconds = 5;   // [DLSS] fDynamicHoldSeconds (dev): no step down for this long after one is undone
         int         dlssJitterPhases = 32; // [DLSS] how many steps the camera's jitter takes before it repeats, per eye
         int         dlssMotionTarget = 29; // [DLSS] the render target slot holding the game's motion vectors
         int         dlssDepthTarget = 1;   // [DLSS] the depth target, as a logical ID (1 = kMain), not a platform slot

@@ -10,6 +10,7 @@
 #include <unordered_map>
 #include <vector>
 #include <algorithm>
+#include <utility>
 
 namespace ngvr::gputimer
 {
@@ -39,6 +40,7 @@ namespace ngvr::gputimer
         double g_total = 0;
         int g_count = 0;
         int g_disjoint = 0;
+        float g_span = -1.0f;   // TakeSpanMs
 
         void Collect()
         {
@@ -59,6 +61,7 @@ namespace ngvr::gputimer
             const double toMs = 1000.0 / static_cast<double>(dis.Frequency);
             for (int i = 1; i < kMarkCount; ++i) g_sum[i] += static_cast<double>(t[i] - t[i - 1]) * toMs;
             g_total += static_cast<double>(t[kMarkCount - 1] - t[0]) * toMs;
+            g_span = static_cast<float>(static_cast<double>(t[kMarkCount - 1] - t[0]) * toMs);
             for (int e = 0; e < 2; ++e) {
                 g_stageMarks[e] = f.stageCount[e];
                 for (int i = 1; i < f.stageCount[e]; ++i) {
@@ -190,6 +193,8 @@ namespace ngvr::gputimer
     void PassMark(std::string_view a_label) { if (passes::g_on) passes::Mark(std::format("{} | {}", passes::g_section, a_label)); }
 
     int Windows() { return g_windows; }
+
+    float TakeSpanMs() { return std::exchange(g_span, -1.0f); }
 
     void Init(ID3D11Device* a_device, ID3D11DeviceContext* a_context)
     {

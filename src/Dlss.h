@@ -1,6 +1,7 @@
 #pragma once
 // DLSS and DLAA through NVIDIA Streamline. Optional: with [DLSS] bEnable=0 or NVIDIA's DLLs not installed, nothing here runs.
 #include <cstdint>
+#include <string>
 
 struct ID3D11Device;
 struct ID3D11DeviceContext;
@@ -12,6 +13,13 @@ namespace ngvr::dlss
     void OnDevice(ID3D11Device* a_device, void** a_swapChain);    // when the game has its device. a_swapChain gets Streamline's proxy
     [[nodiscard]] bool Ready();                                   // turned on, started, and the card can do it
     [[nodiscard]] float RenderFraction();                         // how much of the output each eye renders: 1 unless a mode that upscales is going to run
+    // The least share of each side of the eyes' targets DLSS takes as its input at their output, as NVIDIA's optimal settings give the mode's
+    // range: [DLSS] bDynamic's floor. 0 until an eye has been upscaled.
+    [[nodiscard]] float MinDrawnShare();
+    // [DLSS] bMipBias with bDynamic: the bias put in the game's sampler table for this share of each side drawn (1 = the whole), in twentieths.
+    void FollowRatio(float a_ratio);
+    // The bias of the samplers the pixel stage has bound now, as a line for the log: the proof the game draws with FollowRatio's.
+    [[nodiscard]] std::string BoundBias(ID3D11DeviceContext* a_context);
 
     struct EyeFrame
     {

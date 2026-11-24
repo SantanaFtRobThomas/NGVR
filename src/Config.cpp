@@ -1753,6 +1753,14 @@ namespace ngvr
             s.dlssRenderFraction = r.getFloat("DLSS", "fRenderFraction", s.dlssRenderFraction);
             s.dlssMipBias = r.getBool("DLSS", "bMipBias", s.dlssMipBias);
             s.dlssMipBiasValue = r.getFloat("DLSS", "fMipBias", s.dlssMipBiasValue);
+            s.dlssDynamic = r.getBool("DLSS", "bDynamic", s.dlssDynamic);
+            s.dlssDynamicMin = std::clamp(r.getFloat("DLSS", "fDynamicMin", s.dlssDynamicMin), 0.1f, 1.0f);
+            s.dlssDynamicStep = std::clamp(r.getFloat("DLSS", "fDynamicStep", s.dlssDynamicStep), 0.01f, 0.5f);
+            s.dlssDynamicWindow = std::clamp(r.getInt("DLSS", "iDynamicWindow", s.dlssDynamicWindow), 5, 1000);
+            s.dlssDynamicLateShare = std::clamp(r.getFloat("DLSS", "fDynamicLateShare", s.dlssDynamicLateShare), 0.0f, 1.0f);
+            s.dlssDynamicDownShare = std::clamp(r.getFloat("DLSS", "fDynamicDownShare", s.dlssDynamicDownShare), 0.1f, 2.0f);
+            s.dlssDynamicUpShare = std::clamp(r.getFloat("DLSS", "fDynamicUpShare", s.dlssDynamicUpShare), 0.1f, 2.0f);
+            s.dlssDynamicHoldSeconds = std::clamp(r.getFloat("DLSS", "fDynamicHoldSeconds", s.dlssDynamicHoldSeconds), 0.0f, 600.0f);
             s.dlssJitterPhases = r.getInt("DLSS", "iJitterPhases", s.dlssJitterPhases);
             s.dlssMotionTarget = r.getInt("DLSS", "iMotionTarget", s.dlssMotionTarget);
             s.dlssDepthTarget = r.getInt("DLSS", "iDepthTarget", s.dlssDepthTarget);

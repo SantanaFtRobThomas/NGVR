@@ -845,7 +845,7 @@ namespace ngvr
             void Shutdown() override {}
             void RecommendedSize(std::uint32_t& a_w, std::uint32_t& a_h) const override { a_w = 1600; a_h = 1600; }
             const EyeInfo& Eye(int a_index) const override { return m_eye[a_index & 1]; }
-            float RefreshHz() const override { return 72.0f; }
+            float RefreshHz() const override { return GetSettings().fakePaceHz > 0.0f ? GetSettings().fakePaceHz : 72.0f; }   // [Debug] fFakePaceHz
             const char* Name() const override { return "fake"; }
             // [Debug] sFakeKeyboard stands in for SteamVR's keyboard (KeyboardLogic.h ParseFake): no answer set, no keyboard, as with a
             // runtime that has none.
