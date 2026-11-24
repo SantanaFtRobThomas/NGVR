@@ -6394,6 +6394,37 @@ borrowing off. The user's settings: Quality, single pass, render scale 0.8.
   shots/work/s1112/dxvk-pf1, and their own DLLs are as they were (batch-1183's trap put them back).
 - **The DLSS evaluate is output-bound:** about 1.8 ms an eye at both DLAA and Quality at a 2144x2337 eye. A smaller input saves the
   world's render, not the evaluate.
+- **Mode 3 committed (7e93eab).** `[Debug] bDynamicResViewport` (default 1) sets the renderer's dynamic viewport as the default
+  before each eye: without it something in the left eye's frame turns the flag off and the right eye draws its whole target (dyr0);
+  with it both eyes drew 639x644 of 853x853 (dyr1, batch-1192). DLSS gets the drawn corner as its extent; its camera aspect stays the
+  projection's.
+- **What a ratio costs against the real modes, GPU-bound (render scale 1.0, the user's eye 2624x2860, unpaced, batch-1194).** A
+  Quality feature over whole-size targets (`[DLSS] fRenderFraction=1`), GPU ms a frame, two runs each:
+
+  | Drawn size | GPU ms | Frame ms | Against | GPU ms | Frame ms | Kind |
+  |---|---|---|---|---|---|---|
+  | ratio 1.0 (dh10) | 18.18, 18.23 | 18.62, 18.67 | DLAA (dhA) | 18.19, 18.18 | 18.45, 18.54 | measured |
+  | ratio 0.667 (dh67) | 13.17, 12.98 | 13.59, 13.61 | Quality (dhQ) | 12.77, 12.79 | 13.25, 13.36 | measured |
+  | ratio 0.5 (dh50) | 11.12, 11.04 | 11.56, 11.53 | Performance (dhP) | 12.48, 12.65 | 13.08, 13.15 | measured |
+
+  The real Performance mode's evaluate is 3.51 ms an eye: NVIDIA's default model for it is M. The Quality feature's is K, 2.57. So
+  ratio 0.5 is 1.4 ms cheaper than Performance only because its model is K; whether K at a half input looks as good is the user's
+  call. At render scale 0.8 unpaced the rig's render thread sets the frame (about 11.4 ms) and the GPU's spans stretch to it
+  (batch-1193), so those runs can't price a ratio.
+- **At the user's 0.8, paced as the headset at 90 Hz (`[Debug] fFakePaceHz=90`, batch-1195), a lower ratio doesn't shorten the frame:**
+
+  | Run | Frame ms | GPU ms | World L + R (render thread) | Pose wait | Kind |
+  |---|---|---|---|---|---|
+  | dpU: Quality, single pass, foveation | 12.09, 12.16 | 11.01, 11.08 | 7.25 + 1.58 | 1.59 | measured |
+  | dpQ: Quality, both off | 12.29, 12.33 | 11.39, 11.41 | 6.92 + 2.85 | 1.04 | measured |
+  | dp67: ratio 0.667, both off | 12.28, 12.24 | 11.37, 11.38 | 6.93 + 2.85 | 1.02 | measured |
+  | dp50: ratio 0.5, both off | 12.19, 12.17 | 10.80, 10.83 | 7.01 + 2.88 | 0.57 | measured |
+
+  A half-size input takes 0.5 ms off the pose wait and 0.1 ms off the frame. The frame is the render thread's: its work, about 10.5
+  ms, plus the wait. So a dynamic DLSS helps a GPU-bound PC, and 90 Hz on the user's needs the render thread shorter. Open for mode
+  3: single pass and foveation under a ratio (untested; Foveate.cpp builds its rate image over the whole eye), the mip bias following
+  the ratio, a head turn against the real Quality, NGVR's own depth readers (Blit.cpp's sceneDepth reads by its own size), a menu,
+  and the controller (a step down that doesn't shorten the frame is undone).
 
 ### GPU and frame time (2026-11-24 night)
 
