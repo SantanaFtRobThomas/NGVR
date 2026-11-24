@@ -6391,13 +6391,22 @@ the log's "the prediction moved the head" against its speed), the horizon learne
 whether the compositor took Submit_TextureWithPose's pose (the log counts the compositor's frame pose as the submitted, the waited
 or neither). Through Proton and ALVR that last is unverified; if it isn't honoured, head turns would swim.
 
+**bWaitAtGBuffer on the headset, Diamond City (d0d51b5; batches 1171, 1172; the upper stands, held still, late wait on, borrowing
+off).** Off 16.81, 17.31, 16.90, 17.45 ms (mean 17.12) against on 15.96, 15.71, 15.74, 16.11, 15.69, 16.22 (15.90): 1.2 ms, not
+capped. Of frames whose submitted and waited poses differ, the compositor's frame pose was the submitted 1774, 1646, 1552 times and
+the waited 763, 874, 915; read again as the next frame's poses are predicted, 1540 and 876, so not a read racing the submit. The
+submitted matrix exists only in the submit, so Proton passes Submit_TextureWithPose; why a third of frames report the waited pose
+is open. If those frames are reprojected from the wait's pose, the error is the prediction's over the 7 to 8.5 ms lead (inferred).
+The runtime's horizon is now kept once learned (a still spell no longer drops it to the 27.6 ms fallback mid-turn). Not yet
+learned in any run: the head was still. SteamVR's dashboard was up over the game here too.
+
 **bWaitAtGBuffer on the headset (batches 1169 and 1170, Quest 2 over ALVR, held still, sensor covered, Sanctuary, late wait on,
 borrowing off).** No menu: off 14.50, 14.84 / 14.37, 14.66 / 14.38, 14.71 ms; on 13.89, 14.14 three times (13.89 is the headset's
 72 Hz, so the gain is capped). The Pip-Boy: 14.21, 14.45 off against 13.89, 14.14 on. Every wait at the G-buffer, none at the submit;
 the poses taken 8.5 ms before the wait's return (7.3 with the Pip-Boy) and predicted 36 ms ahead, on the fallback horizon (a frame
 plus the panel's lag, 27.6 ms): the head never moved, so the runtime's own wasn't learned and the prediction's quality is untested.
-The compositor's frame pose was the submitted one in 2072 to 2273 of about 2650 frames, the waited one in 416 to 582, neither in 6
-or 7: it takes Submit_TextureWithPose's pose, mostly; the waited share is unexplained. The headset's own picture with the key on
+The pose check then counted frames whose submitted and waited poses were the same matrix as submitted, so it showed nothing;
+d0d51b5 counts those apart (below). The headset's own picture with the key on
 (shots/vr/hv1-quest.png) is the world and hands as off. Submit error 101 (no focus) once at startup in every run, off too. SteamVR's
 dashboard was up over the game in all eight runs, through the timed stretch (hv0, hv1 at 55 s), and not in the morning's batch-1158:
 those off runs were 0.4 to 0.9 ms slower than batch-1158's same settings (13.95), so the dashboard's cost is in both sides.
