@@ -6409,6 +6409,17 @@ black screenshots; hsa0 off 17.97, 17.76, hsa1 site 1 17.84, 17.64, not comparab
 bLogHeadPoses (dev) writes each session's head poses at each predict, wait and submit to NGVR-HeadPoses-date-time.csv;
 shots/work/s1112/headposes.py reads one and prices telling the head ahead from its own samples against drawing it as now.
 
+**The smear with bWaitAtGBuffer off (checklist 74, the user's session 24 November 17:10, bLogHeadPoses on).** It's there too:
+the F10s measure 4.2 and 4.9% of each eye's width at the left edges (171018), 6.7 and 6.3% at the right (171021), none in 171024
+(shots/work/s1112/smearband.py). The user: fine turning one way, most visible where the head changes direction. The pose file
+(shots/work/s1112/poses/) shows the test as a shake of about 15 degrees each side, three times a second, up to 900 degrees a second
+(wait to wait). By turn rate, how far the head turned from the wait to the frame's hand-over (5 to 6 ms): under 30 degrees a second
+0.18 (95% 0.28), 100 to 200 0.77 (1.92), 300 to 450 1.62 (4.38), over 450 1.69 (5.35). The smear's source is ALVR's warp: its
+shaders (quad.comp and ffr.comp in the user's build, from upstream's direct-mode change ee6d3b1) clamp the source to the eye's edge,
+so whatever the warp turns past it repeats the edge's pixels. Why reversals are worst is inferred: the Quest predicts each pose over
+the stream's latency, and at a reversal that prediction overshoots, so the picture's pose and the newest disagree most. NGVR is not
+the cause; whether bWaitAtGBuffer widens it is open (checklist 75 and 76, the same per-speed table with the wait's lead added).
+
 **bWaitAtGBuffer on the headset, Diamond City (d0d51b5; batches 1171, 1172; the upper stands, held still, late wait on, borrowing
 off).** Off 16.81, 17.31, 16.90, 17.45 ms (mean 17.12) against on 15.96, 15.71, 15.74, 16.11, 15.69, 16.22 (15.90): 1.2 ms, not
 capped. The compositor's frame pose (the frame timing's m_HmdPose): an unmarked count said "the submitted" two frames in three, but
