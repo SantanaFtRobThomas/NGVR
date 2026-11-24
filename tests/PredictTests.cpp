@@ -46,6 +46,11 @@ int main()
         h.Add(offset, v);
     }
     CHECK(Near(h.Seconds(0.02, 0.01), 0.010, 1e-4));
+    // Then held still long enough for the fit to fade below trust: the learned 10 ms is kept, not the fallback.
+    for (int i = 0; i < 3000; ++i) { h.Decay(0.995); h.Add(noise, still); }
+    CHECK(!h.Known(0.01));
+    CHECK(h.Learned());
+    CHECK(Near(h.Seconds(0.02, 0.01), 0.010, 1e-4));
 
     // The lead starts at its first sample and follows by the weight.
     Lead lead;

@@ -8,10 +8,12 @@ namespace ngvr::predict
 {
     // The runtime's own horizon at its wait's return: how far ahead the wait's poses are predicted. Learned from the waits, each
     // device's waited place against its place now (no horizon) along its velocity: a least-squares fit of the offset onto the
-    // velocity over recent frames, so frames held still add nothing.
+    // velocity over recent frames, so frames held still add nothing. Once learned it's kept through stillness, so the first turn
+    // after a still spell doesn't start on the fallback and step to the learned value part way.
     struct Horizon
     {
         double num = 0, den = 0;
+        double kept = -1;   // the last trusted fit; below 0 until there's been one
         // Once a frame, before its devices are added: older frames count for less.
         void Decay(double a_keep) { num *= a_keep; den *= a_keep; }
         // a_offset: the waited place less the place now (metres); a_velocity: the device's velocity now (metres a second).
@@ -24,7 +26,12 @@ namespace ngvr::predict
         }
         // a_minDen: how much movement (squared speed summed over the kept frames) before the fit is trusted.
         bool   Known(double a_minDen) const { return den >= a_minDen; }
-        double Seconds(double a_fallback, double a_minDen) const { return Known(a_minDen) ? std::clamp(num / den, 0.0, 0.1) : a_fallback; }
+        bool   Learned() const { return kept >= 0; }
+        double Seconds(double a_fallback, double a_minDen)
+        {
+            if (Known(a_minDen)) kept = std::clamp(num / den, 0.0, 0.1);
+            return Learned() ? kept : a_fallback;
+        }
     };
 
     // The gap from the prediction to its wait's return, steadied over frames.
