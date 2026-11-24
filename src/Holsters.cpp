@@ -302,6 +302,11 @@ namespace ngvr::holsters
             const RE::BSAutoReadLock lock{ a_player->inventoryList->rwLock };
             for (auto& entry : a_player->inventoryList->data) {
                 if (!entry.object || !entry.object->Is(RE::ENUM_FORM_ID::kWEAP)) continue;
+                // A grenade or mine is equipped beside the gun in a slot of its own, not the weapon a holster holds. The first
+                // equipped weapon in the inventory's order was the frag grenade where it had been picked up before the gun
+                // (batch-1188: 'Fragmentation Grenade' put away at the side, the 10mm in the hand).
+                const auto type = static_cast<RE::TESObjectWEAP*>(entry.object)->weaponData.type.get();
+                if (type == RE::WEAPON_TYPE::kGrenade || type == RE::WEAPON_TYPE::kMine) continue;
                 std::uint32_t index = 0;
                 for (auto* stack = entry.stackData.get(); stack && index < kMaxStacks; stack = stack->nextStack.get(), ++index) {
                     if (!stack->GetCount() || !stack->IsEquipped()) continue;
