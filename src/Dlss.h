@@ -16,6 +16,7 @@ namespace ngvr::dlss
     struct EyeFrame
     {
         std::uint32_t    outputWidth = 0, outputHeight = 0;
+        std::uint32_t    inputWidth = 0, inputHeight = 0;   // the picture's top-left corner the game drew (its dynamic resolution); 0 = the whole of colour
         ID3D11Texture2D* colour = nullptr;       // the finished picture, jittered
         ID3D11Texture2D* depth = nullptr;
         ID3D11Texture2D* motion = nullptr;       // current position to previous, in fractions of the picture

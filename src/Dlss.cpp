@@ -323,6 +323,8 @@ namespace ngvr::dlss
         if (!Ready() || a_eye < 0 || a_eye > 1 || !a_f.colour || !a_f.depth || !a_f.motion || !a_f.proj || !a_f.current || !a_f.previous || g_failures > 3) return nullptr;
         D3D11_TEXTURE2D_DESC in{};
         a_f.colour->GetDesc(&in);
+        const std::uint32_t drawnW = a_f.inputWidth && a_f.inputWidth <= in.Width ? a_f.inputWidth : in.Width;
+        const std::uint32_t drawnH = a_f.inputHeight && a_f.inputHeight <= in.Height ? a_f.inputHeight : in.Height;
         const auto outW = a_f.outputWidth ? a_f.outputWidth : in.Width, outH = a_f.outputHeight ? a_f.outputHeight : in.Height;
         auto*& out = g_output[a_eye];
         if (out) {
@@ -404,7 +406,7 @@ namespace ngvr::dlss
         c.cameraNear = a_f.nearZ;
         c.cameraFar = a_f.farZ;
         c.cameraFOV = 2.0f * std::atan(1.0f / std::max(a_f.proj[5], 0.001f));
-        c.cameraAspectRatio = static_cast<float>(in.Width) / static_cast<float>(in.Height);
+        c.cameraAspectRatio = static_cast<float>(in.Width) / static_cast<float>(in.Height);   // the projection's: a drawn corner's sides aren't scaled alike (0.750 by 0.756)
         c.depthInverted = s.dlssDepthInverted ? sl::Boolean::eTrue : sl::Boolean::eFalse;
         c.cameraMotionIncluded = sl::Boolean::eTrue;   // the game's motion vectors already hold the camera's move
         c.motionVectors3D = sl::Boolean::eFalse;
@@ -418,8 +420,8 @@ namespace ngvr::dlss
         sl::Resource output(sl::ResourceType::eTex2d, out);
         sl::Resource depth(sl::ResourceType::eTex2d, a_f.depth);
         sl::Resource motion(sl::ResourceType::eTex2d, a_f.motion);
-        const std::uint32_t inW = extentFrame ? std::max(1u, static_cast<std::uint32_t>(in.Width * ts.dlssExtentTest + 0.5f)) : in.Width;
-        const std::uint32_t inH = extentFrame ? std::max(1u, static_cast<std::uint32_t>(in.Height * ts.dlssExtentTest + 0.5f)) : in.Height;
+        const std::uint32_t inW = extentFrame ? std::max(1u, static_cast<std::uint32_t>(drawnW * ts.dlssExtentTest + 0.5f)) : drawnW;
+        const std::uint32_t inH = extentFrame ? std::max(1u, static_cast<std::uint32_t>(drawnH * ts.dlssExtentTest + 0.5f)) : drawnH;
         const sl::Extent extent{ 0, 0, inW, inH };
         const sl::Extent outExtent{ 0, 0, outW, outH };
         const sl::ResourceTag tags[]{

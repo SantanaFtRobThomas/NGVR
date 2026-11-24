@@ -491,6 +491,60 @@ namespace ngvr
             return nullptr;
         }
 
+        // [Debug] iDynamicResTestMode 3: the renderer's own dynamic resolution over both eyes, DLSS taking the corner each eye drew. The
+        // ratios as they were, put back once the right eye's picture is upscaled; each eye's viewport as its world render left it.
+        struct DynamicFrame
+        {
+            float         w = 1, h = 1;
+            bool          on = false;
+            bool          pending = false;
+            std::uint32_t drawn[2][2]{};   // each eye's drawn width and height, 0 = the whole target
+            bool          viewportSet = false, viewportWas = false;   // [Debug] bDynamicResViewport: told, and as it was
+        } g_dynFrame;
+        bool DynamicBothEyes(const Settings& a_s, bool a_dlss) { return a_dlss && a_s.dynamicResTest > 0 && a_s.dynamicResTestMode == 3; }
+        std::uint32_t DynamicSide(const Settings& a_s, bool a_dlss, std::uint32_t a_side)
+        {
+            return DynamicBothEyes(a_s, a_dlss) ? std::max(1u, static_cast<std::uint32_t>(a_side * a_s.dynamicResTest + 0.5f)) : a_side;
+        }
+        void NoteEyeDrawn(int a_eye)
+        {
+            g_dynFrame.drawn[a_eye][0] = g_dynFrame.drawn[a_eye][1] = 0;
+            if (!g_dynFrame.pending || !g_context) return;
+            D3D11_VIEWPORT vp{};
+            UINT n = 1;
+            g_context->RSGetViewports(&n, &vp);
+            if (n != 1 || vp.Width < 1 || vp.Height < 1) return;
+            // the pixels whose middles are inside: a viewport 639.74 wide covers 640, 644.48 high 644
+            g_dynFrame.drawn[a_eye][0] = static_cast<std::uint32_t>(std::lround(vp.TopLeftX + vp.Width) - std::lround(vp.TopLeftX));
+            g_dynFrame.drawn[a_eye][1] = static_cast<std::uint32_t>(std::lround(vp.TopLeftY + vp.Height) - std::lround(vp.TopLeftY));
+            static int s_logged = 0;
+            if (s_logged++ < 4) REX::INFO("dynres: eye {}'s world drew {}x{} at {},{}", a_eye, vp.Width, vp.Height, vp.TopLeftX, vp.TopLeftY);
+        }
+        // Before each eye's world render in mode 3: the renderer's state as the eye starts (logged for the first frames), and with
+        // [Debug] bDynamicResViewport its dynamic viewport made the default.
+        void PrepareDynamicEye(const Settings& a_s, int a_eye)
+        {
+            if (!g_dynFrame.pending) return;
+            auto* const rtm = RE::BSGraphics::RenderTargetManager::GetSingleton();
+            if (!rtm) return;
+            static int s_logged[2]{};
+            if (s_logged[a_eye]++ < 4)
+                REX::INFO("dynres: before eye {}'s world: ratio {:.3f} x {:.3f}, activated {}, the dynamic viewport the default {}{}", a_eye,
+                    rtm->GetDynamicWidthRatio(), rtm->GetDynamicHeightRatio(), rtm->IsDynamicResolutionCurrentlyActivated(),
+                    rtm->IsUsingDynamicResolutionViewportAsDefaultViewport(), a_s.dynamicResViewport ? " (made so, [Debug] bDynamicResViewport)" : "");
+            if (!a_s.dynamicResViewport) return;
+            if (!std::exchange(g_dynFrame.viewportSet, true)) g_dynFrame.viewportWas = rtm->IsUsingDynamicResolutionViewportAsDefaultViewport();
+            rtm->SetUseDynamicResolutionViewportAsDefaultViewport(true);
+        }
+        void RestoreDynamicFrame()
+        {
+            if (!std::exchange(g_dynFrame.pending, false)) return;
+            auto* const rtm = RE::BSGraphics::RenderTargetManager::GetSingleton();
+            if (!rtm) return;
+            rtm->SetDynamicResolutionState(g_dynFrame.w, g_dynFrame.h, g_dynFrame.on);
+            if (std::exchange(g_dynFrame.viewportSet, false)) rtm->SetUseDynamicResolutionViewportAsDefaultViewport(g_dynFrame.viewportWas);
+        }
+
         // The sample's place in the pixel for this eye's next frame, into the renderer's state: FUN_14182d750 adds it to the projection.
         void SetEyeJitter(int a_eye, std::uint32_t a_width, std::uint32_t a_height)
         {
@@ -535,6 +589,8 @@ namespace ngvr
             f.motion = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[s.dlssMotionTarget].texture);
             f.jitterX = g_eyeJitter[a_eye].pixelX * s.dlssJitterSignX;
             f.jitterY = g_eyeJitter[a_eye].pixelY * s.dlssJitterSignY;
+            f.inputWidth = g_dynFrame.drawn[a_eye][0];
+            f.inputHeight = g_dynFrame.drawn[a_eye][1];
             // ViewData's fields from BSGraphics.h, already in Streamline's order: logged, the projection's rows end (0 0 -3 0) and
             // (x y 1 1), so they're row major for row vectors, depth 0 at the near plane and 1 at infinity. The projection carries
             // the jitter in that third row, and Streamline wants it without.
@@ -718,6 +774,7 @@ namespace ngvr
             DepthBounds(false);
             if (g_stereoFrame) gputimer::Stamp(a_eyeIndex == 0 ? gputimer::kImageL : gputimer::kImageR);
             if (g_stereoFrame && dlss::Ready()) { if (auto* upscaled = EvaluateDlss(a_eyeIndex, src)) src = upscaled; }
+            if (a_eyeIndex == 1) RestoreDynamicFrame();   // [Debug] iDynamicResTestMode 3: both eyes drawn and upscaled
             if (g_stereoFrame) gputimer::Stamp(a_eyeIndex == 0 ? gputimer::kDlssL : gputimer::kDlssR);
             if (g_stereoFrame && g_dumpPending && GetSettings().dumpDepth) DumpEyeForWarp(a_eyeIndex, src);
             D3D11_TEXTURE2D_DESC b{};
@@ -2588,7 +2645,8 @@ namespace ngvr
             hands::NoteBeamsAtEye(0);
             KeepEyeCamera(0);
             EyeCameraPlaced(0);
-            if (useDlss) SetEyeJitter(0, eyeW, eyeH);
+            RestoreDynamicFrame();   // one a frame left owing never carries into the next
+            if (useDlss) SetEyeJitter(0, DynamicSide(s, useDlss, eyeW), DynamicSide(s, useDlss, eyeH));
             g_shareSunShadows = s.sunShadowsOnce;
             std::ranges::fill(g_sunMap.saved, false);
             if (s.firstPersonHistory) KeepFirstPersonHistory(0);
@@ -2622,7 +2680,9 @@ namespace ngvr
             // [Debug] fDynamicResTest: the renderer's own dynamic resolution for the left eye, to see whether a small third render for a scope
             // can be had this way. The ratios are RenderTargetManager +0xFB8 and +0xFBC: CommonLibF4's GetDynamicResolutionOffsets, and
             // UpdateDynamicResolution (ID 2277195, 0x141839ed0) writing 1.0 to both. The game's code reads them in 56 places.
-            auto* const dynRtm = s.dynamicResTest > 0 ? RE::BSGraphics::RenderTargetManager::GetSingleton() : nullptr;
+            // Mode 3 ([Debug] iDynamicResTestMode, with DLSS only): both eyes, the ratio left in place through the right eye's image-space and
+            // put back once its picture is upscaled (RestoreDynamicFrame).
+            auto* const dynRtm = s.dynamicResTest > 0 && (s.dynamicResTestMode != 3 || useDlss) ? RE::BSGraphics::RenderTargetManager::GetSingleton() : nullptr;
             float dynW = 1, dynH = 1;
             bool dynOn = false;
             if (dynRtm) {
@@ -2630,14 +2690,17 @@ namespace ngvr
                 dynH = dynRtm->GetDynamicHeightRatio();
                 dynOn = dynRtm->IsDynamicResolutionCurrentlyActivated();
                 dynRtm->SetDynamicResolutionState(s.dynamicResTest, s.dynamicResTest, true);
+                if (s.dynamicResTestMode == 3) g_dynFrame = { dynW, dynH, dynOn, true, {} };
                 static int s_dynLogged = 0;
                 if (s_dynLogged++ < 3) REX::INFO("dynres: the left eye at {:.2f} a side (mode {}); before it {:.2f} x {:.2f}, activated {}", s.dynamicResTest, s.dynamicResTestMode, dynW, dynH, dynOn);
             }
             g_eyeWorld = 0;
             g_forwardFires[0] = g_forwardFires[1] = 0;
             g_keptBeforeForward = false;
+            PrepareDynamicEye(s, 0);
             (*g_renderHook)();
             g_eyeWorld = -1;
+            NoteEyeDrawn(0);
             if (g_forwardHooked && g_forwardFires[0] != 1) { static int s_warned = 0; if (s_warned++ < 3) REX::WARN("borrow: the left eye's world reached the forward stage {} times, where 1 was expected", g_forwardFires[0]); }
             if (dynRtm && s.dynamicResTestMode == 1) dynRtm->SetDynamicResolutionState(dynW, dynH, dynOn);
             TraceLightFlag("after", "the left eye's render");
@@ -2701,7 +2764,7 @@ namespace ngvr
             const auto tBegin = std::chrono::steady_clock::now();
             if (s.beginSecondEye) RE::DrawWorld::Begin();   // the game's per-frame setup, which its caller ran once before the first eye
             g_secondBeginMs = Ms(tBegin, std::chrono::steady_clock::now());
-            if (useDlss) SetEyeJitter(1, eyeW, eyeH);
+            if (useDlss) SetEyeJitter(1, DynamicSide(s, useDlss, eyeW), DynamicSide(s, useDlss, eyeH));
             g_skipSunShadows = g_shareSunShadows;
             DepthBounds(false);
             if (g_boundsAvailable) {
@@ -2719,8 +2782,10 @@ namespace ngvr
             TraceLightFlag("before", "the right eye's render");
             g_eyeWorld = 1;
             g_composedBeforeForward = false;
+            PrepareDynamicEye(s, 1);
             (*g_renderHook)();
             g_eyeWorld = -1;
+            NoteEyeDrawn(1);
             if (g_forwardHooked && g_forwardFires[1] != 1) { static int s_warned = 0; if (s_warned++ < 3) REX::WARN("borrow: the right eye's world reached the forward stage {} times, where 1 was expected", g_forwardFires[1]); }
             TraceLightFlag("after", "the right eye's render");
             EyeCameraDrawn(1);

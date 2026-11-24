@@ -66,7 +66,8 @@ namespace ngvr
         bool        useEyeFrustum = true;  // each eye rendered with the headset's projection (0 = the game's own FOV, for tests)
         float       dumpEverySeconds = 0;  // after fDumpAfterSeconds, a flipbook at this interval
         float       dynamicResTest = 0;    // [Debug] fDynamicResTest: the left eye at the renderer's dynamic resolution, this ratio a side; 0 = off
-        int         dynamicResTestMode = 1; // [Debug] iDynamicResTestMode: 1 = its world render only, 2 = its image-space too
+        int         dynamicResTestMode = 1; // [Debug] iDynamicResTestMode: 1 = its world render only, 2 = its image-space too, 3 = both eyes into DLSS
+        bool        dynamicResViewport = true;    // [Debug] bDynamicResViewport: mode 3 sets the renderer's dynamic viewport as the default before each eye
         std::string dlssSwitchTest;        // [Debug] sDlssSwitchTest: "SECONDS:PRESET", DLSS's model changed mid-run, the frames around it logged
         float       dlssExtentTest = 0;    // [Debug] fDlssExtentTest: every other frame DLSS's input extent this share a side
         bool        dlss = false;          // [DLSS] start NVIDIA Streamline, if its DLLs are installed

@@ -118,6 +118,7 @@ namespace ngvr::config
         "Debug.fDryPressesAfterSeconds",
         "Debug.fDynamicResTest",
         "Debug.iDynamicResTestMode",
+        "Debug.bDynamicResViewport",
         "Debug.sDlssSwitchTest",
         "Debug.fDlssExtentTest",
         "Debug.bNoTAAAlways",

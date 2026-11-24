@@ -1692,7 +1692,8 @@ namespace ngvr
             s.dryPressesAfter = r.getFloat("Debug", "fDryPressesAfterSeconds", s.dryPressesAfter);
             s.dumpEverySeconds = r.getFloat("Debug", "fDumpEverySeconds", s.dumpEverySeconds);
             s.dynamicResTest = std::clamp(r.getFloat("Debug", "fDynamicResTest", s.dynamicResTest), 0.0f, 1.0f);
-            s.dynamicResTestMode = std::clamp(r.getInt("Debug", "iDynamicResTestMode", s.dynamicResTestMode), 1, 2);
+            s.dynamicResTestMode = std::clamp(r.getInt("Debug", "iDynamicResTestMode", s.dynamicResTestMode), 1, 3);
+            s.dynamicResViewport = r.getBool("Debug", "bDynamicResViewport", s.dynamicResViewport);
             s.dlssSwitchTest = r.getString("Debug", "sDlssSwitchTest", s.dlssSwitchTest);
             s.dlssExtentTest = std::clamp(r.getFloat("Debug", "fDlssExtentTest", s.dlssExtentTest), 0.0f, 1.0f);
             s.noTaaAlways = r.getBool("Debug", "bNoTAAAlways", s.noTaaAlways);
