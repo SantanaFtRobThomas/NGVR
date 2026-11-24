@@ -6393,10 +6393,12 @@ or neither). Through Proton and ALVR that last is unverified; if it isn't honour
 
 **bWaitAtGBuffer on the headset, Diamond City (d0d51b5; batches 1171, 1172; the upper stands, held still, late wait on, borrowing
 off).** Off 16.81, 17.31, 16.90, 17.45 ms (mean 17.12) against on 15.96, 15.71, 15.74, 16.11, 15.69, 16.22 (15.90): 1.2 ms, not
-capped. Of frames whose submitted and waited poses differ, the compositor's frame pose was the submitted 1774, 1646, 1552 times and
-the waited 763, 874, 915; read again as the next frame's poses are predicted, 1540 and 876, so not a read racing the submit. The
-submitted matrix exists only in the submit, so Proton passes Submit_TextureWithPose; why a third of frames report the waited pose
-is open. If those frames are reprojected from the wait's pose, the error is the prediction's over the 7 to 8.5 ms lead (inferred).
+capped. The compositor's frame pose (the frame timing's m_HmdPose): an unmarked count said "the submitted" two frames in three, but
+its control without the pose submitted said the same (hd5), as a still head repeats matrices. With the submitted pose moved 0.01 mm
+([VR] bMarkSubmittedPose, dev) it was the marked one 0 times, the waited 2523, neither 335 (hd8; without the pose 0, 2364, 509,
+hd7). So the frame timing reports the wait's pose; whether the reprojection takes the submitted one is unknown. If not, the picture
+is off by the prediction's error over the 7 to 8.5 ms lead, which the log's "predicted against waited" gives once the head moves.
+hd7 ran 18.2 ms (hd5, the same unmarked, 15.97 and 15.63): an outlier, cause unknown.
 The runtime's horizon is now kept once learned (a still spell no longer drops it to the 27.6 ms fallback mid-turn). Not yet
 learned in any run: the head was still. SteamVR's dashboard was up over the game here too.
 
