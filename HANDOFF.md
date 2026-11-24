@@ -6346,10 +6346,54 @@ they chose over the shoulder.
   weapon: nothing shown at the side, "'Fragmentation Grenade' put away". Grenades and mines are now passed over (gsy5: "'10mm Auto
   Pistol' equipped while put away: shown at the side"). The user's session named the rifle, as its entry came first.
 
+With the gun put away (batch-1191, b220), the shared spot still takes the grenade and the side zone doesn't draw (gsz4); 30 below
+the side zone draws the gun (gsz5). A grip behind the eyes with a throwable to take that takes none now logs the hand's place in the
+throw's frame and sBack, whatever [Throw] bLog says (gsz5, gsz9: "throw: a grip behind the eyes with 'Fragmentation Grenade' to take
+took none: the hand 0 right, -35 up, -12 forward from the head held level"). The user's next miss can be tuned from that line.
+
 batch-1188 ran with shots/work/base-user.ini built before the default changed, so it tested the old 9 cm bottom; it is not
 evidence. Rebuild base-user.ini after any default change. The harness summon over the shoulder: the head level (`1:Hy0,0,0`),
 `11:RA0,-60,.2,-.12,.12 12:R4`, then `13.5:Hy-0.1,-17.2,3.0 13.5:RA5.7,51.5,0.085,-0.085,-0.435,17.5` to see it in front. Older
 recipes summon from the hip (`RA0,-60,.1,-.5,.2`): add `Throw.sBack=-8,15,100,50` to them.
+
+### 90 Hz: dynamic DLSS, the render thread and DXVK (2026-11-24 evening; batches 1181 to 1184; 633858a, d95e523)
+
+The user's ask: hold 90 Hz on their PC, keep the render thread under 11.1 ms when GPU-bound, faster DLSS and foveation passes, more
+GPU time back without losing quality, and a dynamic DLSS that changes mode to avoid reprojection. All runs below are on the headset
+in Diamond City's upper stands, held still, the Quest awake (activity level 1 in each log), late wait on, wait at the G-buffer on,
+borrowing off. The user's settings: Quality, single pass, render scale 0.8.
+
+| Run | Settings | Frame ms | GPU ms (SteamVR) | World L + R ms | Measured or inferred |
+|---|---|---|---|---|---|
+| prg0 | DLAA, 0.817, no single pass | 14.99 | 13.88 | 7.85 + 3.12 | measured |
+| prg4 | Quality, 0.817, no single pass | 14.06 | 12.69 | 7.71 + 3.06 | measured |
+| prh0 | the user's (Quality, single pass, 0.8) | 13.97 (the 72 Hz cap) | 12.42 | 8.10 + 1.70 | measured |
+| pxa0, pxa1 | the user's, their DXVK | 13.98, 13.96 | 12.49, 12.36 | 9.98, 9.89 in all | measured |
+| pxb0, pxb1 | the user's, DXVK with the prefetch | 13.96, 13.95 | 12.30, 12.29 | 9.75, 9.52 in all | measured |
+
+- **A DLSS preset can change mid-run (633858a, [Debug] sDlssSwitchTest).** Each change re-creates the feature: one frame of 131 to
+  136 ms, the evaluates 54 to 62 ms an eye, every time, back to Default too (prg5, prh4). So switching modes to hold a frame rate
+  would hitch on every change. Streamline's per-frame input extent changes the input size with no re-create (prg6, [Debug]
+  fDlssExtentTest: Quality told a 0.75 input every other frame). That run measured only the CPU's evaluate call (0.08 against 0.13 ms);
+  the eye still drew its whole size. A dynamic DLSS is one feature at one mode with the drawn size changing a little each frame.
+- **The game's dynamic resolution as the drawn size ([Debug] iDynamicResTestMode 3, uncommitted, batch-1184).** The renderer's
+  ratio (RenderTargetManager, SetDynamicResolutionState) is honoured by the frame's first render only: the left eye drew 0.75 a side,
+  the right eye its whole size (dyq1, GPU 12.30 against dyq0's 12.51). Next: SetUseDynamicResolutionViewportAsDefaultViewport (ID
+  2277194) before the right eye; then single pass (it offsets the right eye's viewport by the side's width, ShaderSwap.cpp), the
+  foveation rate image (Foveate.cpp makes it at the whole eye), the LOD bias, and a controller that lowers the ratio only when
+  GPU-bound.
+- **Where the render thread goes at the user's settings (prh1, [Debug] iSampleRenderThread, iSampleBlocks 2000;
+  shots/work/s1112/symmap.py).** Busy about 10.4 of 13.9 to 14.2 ms. Of the samples: the pose wait in vrclient 15%, the job waits
+  13.7%, d3d11 (DXVK) 21.6%, Fallout4.exe 42%; SetConstantBuffers about 4%; buffer discards (createBufferResource, allocateFromCache,
+  MapBuffer) about 7.4%. The GPU over the same frames, timed with a flush (prh2): 13.38 ms, DLSS 3.57 for both eyes, idle over the pose
+  wait 0.98 (0.52 at DLAA). At Quality here the render thread, not the GPU, sets the pace; the GPU's spans stretch to it (inferred
+  from the stretch).
+- **DXVK's allocation cache (d95e523, tools/dxvk/ngvr-perf.patch).** The hot spot was the locked add on the popped allocation, a
+  cache miss on the next entry. A prefetch of it took about 0.3 ms off the render thread's world renders (pxb against pxa, alternated,
+  batch-1183). The frame stayed at the 72 Hz cap, so the gain is headroom. Not installed for the user: the build is in
+  shots/work/s1112/dxvk-pf1, and their own DLLs are as they were (batch-1183's trap put them back).
+- **The DLSS evaluate is output-bound:** about 1.8 ms an eye at both DLAA and Quality at a 2144x2337 eye. A smaller input saves the
+  world's render, not the evaluate.
 
 ### GPU and frame time (2026-11-24 night)
 
