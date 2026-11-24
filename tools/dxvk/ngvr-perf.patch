@@ -1,0 +1,27 @@
+--- a/src/dxvk/dxvk_memory.cpp
++++ b/src/dxvk/dxvk_memory.cpp
+@@ -1,4 +1,5 @@
+ #include <algorithm>
++#include <xmmintrin.h>
+ #include <iomanip>
+ #include <sstream>
+ 
+@@ -448,8 +449,17 @@
+     if (!allocation)
+       return nullptr;
+ 
+-    m_pools[poolIndex] = allocation->m_nextCached;
++    DxvkResourceAllocation* next = allocation->m_nextCached;
++    m_pools[poolIndex] = next;
+     allocation->m_nextCached = nullptr;
++
++    // NGVR: warm the next pop's object now. A game that discards thousands of small constant buffers a frame pops one
++    // each time, and each popped object was last touched when it was freed, frames ago: a cache miss on its list link and
++    // another on its reference count, about 0.7 ms a frame of the render thread in Fallout 4 (sampled, batch-1182 prh1).
++    if (next) {
++      _mm_prefetch(reinterpret_cast<const char*>(next), _MM_HINT_T0);
++      _mm_prefetch(reinterpret_cast<const char*>(next) + 64, _MM_HINT_T0);
++    }
+     return allocation;
+   }
+ 
