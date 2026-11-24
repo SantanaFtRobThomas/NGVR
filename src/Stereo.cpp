@@ -1860,6 +1860,41 @@ namespace ngvr
             if (g_stereoFrame && (g_eyeIndex == 2 || (g_dynFrame.pending && GetSettings().dlssDynamicKeepRatio))) return;
             (*g_dynamicResolutionHook)(a_manager, a_2, a_3, a_4, a_5);
         }
+        // [Stereo] bImageSpaceTailOnce. DrawWorld::Imagespace (0x1421fa200) runs the image-space effects in two ranges, 0 to 13 and then,
+        // after the interface's first call, 15 to 21 (the gamma LUT, its resize, FXAA, TAA, bokeh depth of field, the dynamic resolution's
+        // upsample) through FUN_142185420 at 0x1421fa2b7, into the window's back buffer. Each eye's picture is taken from iWorldTarget,
+        // finished before the second range, so the left eye's second range went only to the back buffer, which the right eye's then
+        // draws again. Five arguments: the manager, the first and last effect, 1, and the target from 0x143e62240 on the stack. The
+        // return goes unread (0x1421fa2bc on).
+        using EffectRangeFn = std::uint64_t(void*, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t);
+        REL::THook<EffectRangeFn>* g_imageSpaceTailHook = nullptr;
+        std::uint64_t HookedImageSpaceTail(void* a_manager, std::uint32_t a_first, std::uint32_t a_last, std::uint32_t a_4, std::uint32_t a_target)
+        {
+            if (g_stereoFrame && g_eyeIndex == 0 && GetSettings().imageSpaceTailOnce) {
+                if (static bool s_said = false; !std::exchange(s_said, true))
+                    REX::INFO("stereo: image-space effects {} to {} made in the right eye's pass only ([Stereo] bImageSpaceTailOnce)", a_first, a_last);
+                return 0;
+            }
+            return (*g_imageSpaceTailHook)(a_manager, a_first, a_last, a_4, a_target);
+        }
+        void InstallImageSpaceTail()
+        {
+            if (!GetSettings().imageSpaceTailOnce) return;
+            if (REX::FModule::GetExecutingModule().GetFileVersion() != REL::Version{ 1, 11, 240, 0 }) { REX::WARN("stereo: [Stereo] bImageSpaceTailOnce only for 1.11.240"); return; }
+            // The site: call 0x142185420 with 15 and 21 set up just before it (mov edx,0xf; lea r9d,[rdx-0xe]; lea r8d,[rdx+0x6]).
+            const auto* site = reinterpret_cast<const std::uint8_t*>(REL::Offset{ 0x21fa2b7 }.address());
+            const auto* setup = reinterpret_cast<const std::uint8_t*>(REL::Offset{ 0x21fa29f }.address());
+            const std::int32_t rel = *reinterpret_cast<const std::int32_t*>(site + 1);
+            if (site[0] != 0xE8 || REL::Offset{ 0x21fa2bc }.address() + rel != REL::Offset{ 0x2185420 }.address() || setup[0] != 0xBA || setup[1] != 0x0F) {
+                REX::WARN("stereo: [Stereo] bImageSpaceTailOnce: the image-space call isn't where it was, left alone");
+                return;
+            }
+            static REL::THook<EffectRangeFn> hook{ "DrawWorld::Imagespace's effects 15 to 21", REL::Offset{ 0x21fa2b7 }, 0, &HookedImageSpaceTail };
+            g_imageSpaceTailHook = &hook;
+            hook.Init();
+            if (!hook.Enable()) REX::ERROR("stereo: [Stereo] bImageSpaceTailOnce: hook failed");
+        }
+
         void InstallScopeDynamicResolution()
         {
             const auto& s = GetSettings();
@@ -3181,6 +3216,14 @@ namespace ngvr
                 // [Stereo] sInterfaceOnceMenus: the left eye's call is NGVR's extra one; the UI draws once, after both eyes, from the last.
                 // The game reloads what it needs after the call, so its return goes unread (re/text.asm 0x1421fa299, 0x1421fa2e3).
                 if (g_stereoFrame && g_eyeIndex == 0 && InterfaceOnceMenuUp()) return 0;
+            } else {
+                // [Stereo] bInterfaceLayersOnce: the second call (re/text.asm 0x1421fa2d0) draws the HUD's widgets and their glow into the
+                // UI's layers, which the UI draws once, after both eyes. Its return goes unread too (0x1421fa2d6 jumps on to 0x1421fa2f5).
+                if (g_stereoFrame && g_eyeIndex == 0 && GetSettings().interfaceLayersOnce) {
+                    if (static bool s_said = false; !std::exchange(s_said, true))
+                        REX::INFO("stereo: the interface's second call made in the right eye's image-space pass only ([Stereo] bInterfaceLayersOnce)");
+                    return 0;
+                }
             }
             if (g_uiBindTrace) REX::INFO("uibind: interface render {} starts", N);
             const bool depth = HaveUiDepth();   // [Debug] bLogImagespace wraps them without it, only to count their draws
@@ -3213,7 +3256,7 @@ namespace ngvr
         void WrapInterface3D()
         {
             if (!HaveUiDepth() && !GetSettings().logImagespace && GetSettings().keepScreenMenus.empty() && !GetSettings().terminalTintScreen &&
-                GetSettings().interfaceOnceMenus.empty()) return;   // [Stereo] sKeepScreenMenus needs the first call wrapped
+                GetSettings().interfaceOnceMenus.empty() && !GetSettings().interfaceLayersOnce) return;   // [Stereo] sKeepScreenMenus needs the first call wrapped
             WrapInterfacePointer<0>(2712900);
             WrapInterfacePointer<1>(2712901);
         }
@@ -5644,6 +5687,7 @@ namespace ngvr
             InstallFirstPersonInWorld();
             InstallRightEyeLights();
             InstallScopeDynamicResolution();
+            InstallImageSpaceTail();   // [Stereo] bImageSpaceTailOnce
             culltrace::Install();
             if (GetSettings().dumpFrame > 0) {
                 static REL::THook<void()> p0{ "probe0", REL::Offset{ kProbeSites[0] }, 0, &HookedProbe<0> };

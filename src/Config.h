@@ -809,6 +809,8 @@ namespace ngvr
         bool        firstPersonOwnFrustum = true;   // [Stereo] bFirstPersonOwnFrustum: the first-person camera given each render's frustum before its cull
         std::string keepScreenMenus;   // [Stereo] sKeepScreenMenus: while one's up, the screen target ([Pipboy] iScreenTarget) kept through the left eye's interface call
         std::string interfaceOnceMenus;   // [Stereo] sInterfaceOnceMenus: while one's up, the interface's 3D pieces drawn in the right eye's image-space pass only
+        bool interfaceLayersOnce = false;   // [Stereo] bInterfaceLayersOnce: the interface's second call in the right eye's image-space pass only
+        bool imageSpaceTailOnce = false;    // [Stereo] bImageSpaceTailOnce: image-space effects 15 to 21 in the right eye's pass only
         bool        eyeSizedTargets = true; // the engine's screen-sized render targets are made at the eye size, not the window's
         int         eyeWidth = 0, eyeHeight = 0;  // that size; 0 = what the headset recommends
         float       renderScale = 1.0f;     // multiplies the eye size (0.7 for performance, 1.3 for supersampling)
