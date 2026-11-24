@@ -6379,6 +6379,18 @@ follow changes in frame timing, the late wait among them; cause unknown. Checkli
 0.98 (splat CS 0.36, the left keep 0.22, copies 0.19, mask 0.06, the sun shadow segment 0.15). A rewrite's ceiling is 0.66 less
 its own cost. Off shows no change in stills (on against off 580 to 650 MAE, repeats 380 to 670).
 
+**The wait at the left eye's G-buffer (452f7a5, [VR] bWaitAtGBuffer, off; batches 1165 and 1166, paced rig, SteamVR closed).**
+The idle stretch above was the render thread between the late wait and the left eye's first draw. With the key on, the poses are
+predicted as the world's render starts and the wait is made in the G-buffer's hook for the left eye (armed after the scope's
+render). Sanctuary 12.54 to 11.09 ms a frame (four runs each way), Diamond City 15.98 to 13.72, the Pip-Boy 12.04 to 10.80; the
+stretch 0.31 and 0.34 ms. Every world frame waited at the G-buffer, none at the submit, with the Pip-Boy up and with the Long Recon
+Scope rendering. The rig's poses led the wait's return by 6.1 to 6.5 ms. The rig is now GPU-bound: frame less GPU busy is 0.85 to
+1.0 ms, of which 0.5 is the fake compositor's turn and 0.3 the stretch, so render-thread levers (parallel recording of the right
+eye, fewer draws) have about 0.4 ms left (inferred). Open on the headset: OpenVR's prediction (does ALVR's runtime predict at all:
+the log's "the prediction moved the head" against its speed), the horizon learned, the predicted poses against the waited, and
+whether the compositor took Submit_TextureWithPose's pose (the log counts the compositor's frame pose as the submitted, the waited
+or neither). Through Proton and ALVR that last is unverified; if it isn't honoured, head turns would swim.
+
 **Single-pass and the one cull, again (24 November afternoon; batches 1161 to 1164, paced rig, SteamVR closed).** 62dd5dd foveates
 single-pass's G-buffer with a rate image two eyes wide (proof: equal neighbour pairs inside 2x2 blocks 42% against 21% across,
 both eyes; the control 18.5% both ways). Sanctuary off 12.88, 12.94 ms; on 13.16, 13.22 (13.63, 13.59 unfoveated as before);
