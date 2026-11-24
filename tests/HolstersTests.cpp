@@ -221,24 +221,21 @@ void Zoned()
     CHECK(!PointsDown(NAN, 30, true, 5));
 }
 
-// [Throw]'s place over the shoulder and sLayout=Two's zones (their defaults) share nowhere, so a grip for a grenade never holsters
-// and one at the side never takes a grenade. The user's grips of 2026-11-24 behind the hip are the side's, not the throw's.
-void NeverWithTheThrow()
+// [Throw]'s place over the shoulder and sLayout=Two's zones (their defaults). The side zone has no limit behind, so its top reaches
+// into the throw's place: there [Throw] bBeforeHolsters gives the grip to the throw while one is equipped (Holsters.cpp). Every
+// grip that holstered or drew in the user's logs to 2026-11-24 (the wrist from the game's eyes, as [Holsters] measures it; the
+// controller [Throw] measures is lower with the gun pointing down) is outside the throw's place, the three behind the hip among them.
+void ClearOfTheUsersGrips()
 {
     const Zones z;
     const ngvr::throwing::Back back;
-    int inThrow = 0;
-    for (float r = -40; r <= 40; r += 2)
-        for (float f = -60; f <= -8; f += 2)
-            for (float u = -9; u <= 30; u += 1) {
-                if (!ngvr::throwing::AtBack(r, f, u, back)) continue;
-                ++inThrow;
-                CHECK(!InZone(0, r, f, u, z, 0) && !InZone(1, r, f, u, z, 0));
-            }
-    CHECK(inThrow > 1000);
-    const float grips[][3]{ { 31, -26, -34 }, { 19, -25, -41 }, { 23, -23, -41 } };
+    CHECK(InZone(0, 20, -12, -20, z, 0) && ngvr::throwing::AtBack(20, -12, -20, back));   // shared: the throw's with one equipped
+    const float grips[][3]{ { 10, 11, -21 }, { 1, 13, -14 }, { 17, 9, -24 }, { 19, -25, -41 }, { -2, 13, -17 }, { 22, 11, -13 }, { 22, 9, -16 },
+                            { 23, -23, -41 }, { 23, 8, -17 }, { 24, 17, -73 }, { 24, -5, -23 }, { 25, 10, -18 }, { 25, 5, -17 }, { 26, 11, -18 },
+                            { 26, 12, -17 }, { 27, -23, -37 }, { 28, 16, -69 }, { 28, 8, -19 }, { 29, 0, -22 }, { 29, 7, -15 }, { 30, 7, -19 },
+                            { 31, -26, -34 }, { 32, 5, -25 }, { 34, 0, -22 }, { 38, -14, -40 }, { 6, 19, -20 } };
     for (const auto& p : grips) {
-        CHECK(ZoneAt(p[0], p[1], p[2], z, -1, 3) == 0);
+        CHECK(ZoneAt(p[0], p[1], p[2], z, -1, 3) >= 0);
         CHECK(!ngvr::throwing::AtBack(p[0], p[1], p[2], back));
     }
 }
@@ -254,7 +251,7 @@ int main()
     ClearOfTheThrow();
     Two();
     Zoned();
-    NeverWithTheThrow();
+    ClearOfTheUsersGrips();
     std::printf("HolstersTests: all passed\n");
     return 0;
 }

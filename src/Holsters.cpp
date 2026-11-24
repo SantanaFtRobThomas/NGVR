@@ -21,6 +21,7 @@
 #include "HolstersLogic.h"
 #include "Input.h"
 #include "MenuRef.h"
+#include "Throw.h"
 
 #include <cstring>
 #include <mutex>
@@ -640,6 +641,10 @@ namespace ngvr::holsters
         m::Vec3 marked;
         const bool grabMarked = zones && act == Act::Draw && grab::Marked(side, marked);
         if (zones && ((act == Act::Holster && !pointsDown) || grabMarked)) act = Act::None;
+        // [Throw] bBeforeHolsters: a hand where a throwable comes from, with one to take, is the throw's. The user's play test of
+        // 2026-11-24: the side zone has no limit behind, and reaching for the grenade put the rifle away.
+        const bool throwsHere = act != Act::None && throwing::Claims(side);
+        if (throwsHere) act = Act::None;
 
         // [Holsters] iShowSlots: which slots are drawn, and where.
         {
@@ -683,7 +688,8 @@ namespace ngvr::holsters
 
         // The press: its start, at a slot that acts. bLog says whose each press is: Input.cpp keeps the holsters' from the game.
         if (pressed && !g_wasDown && s.holstersLog)
-            REX::INFO("holsters: {} pressed {}{}", s.holstersButton, g_owner.owns && act != Act::None ? "at a slot that acts: the holsters', not the game's" : "not at a slot that acts: the game's",
+            REX::INFO("holsters: {} pressed {}{}", s.holstersButton, g_owner.owns && act != Act::None ? "at a slot that acts: the holsters', not the game's" :
+                throwsHere ? "at [Throw]'s place for a throwable: not the holsters' ([Throw] bBeforeHolsters)" : "not at a slot that acts: the game's",
                 zones ? std::format("; the hand at ({:.0f} {:.0f} {:.0f}) from the eyes, {}{}{} ([Holsters] bZones)", handR, handF, handU,
                             at >= 0 ? std::string("in the ") + std::string(SlotName(at)) + "'s zone" : std::string("in no zone"),
                             drawn ? std::format(", the barrel {:.0f} degrees down", down) : std::string(), grabMarked ? ", the grab has something marked" : "") : std::string());

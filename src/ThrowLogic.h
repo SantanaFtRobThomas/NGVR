@@ -20,7 +20,7 @@ namespace ngvr::throwing
     // forward (below 0 is behind the eyes), between belowMin and belowMax under them, no further to either side than side.
     struct Back
     {
-        float forward = -8, belowMin = -30, belowMax = 9, side = 40;   // [Throw] sBack: over the shoulder
+        float forward = -8, belowMin = -30, belowMax = 25, side = 40;   // [Throw] sBack: over the shoulder
     };
     inline bool AtBack(float a_right, float a_forward, float a_up, const Back& a_b)
     {

@@ -572,8 +572,9 @@ namespace ngvr
         std::string throwPinParts;                // [Throw] sPinParts: model|box;...: the throwable's own pin, its parts in the box taken off it at the pull
         bool        throwCook = true;             // [Throw] bCook: the fuse burns from the pin, not the throw
         float       throwMinCookSeconds = 0.0f;   // [Throw] fMinCookSeconds: a shorter fuse burns this long in the hand
-        float       throwBack[4]{ -8, -30, 9, 40 };    // [Throw] sBack: over the shoulder: forward, below from, below to, side; cm from the headset
+        float       throwBack[4]{ -8, -30, 25, 40 };   // [Throw] sBack: over the shoulder: forward, below from, below to, side; cm from the headset
         bool        throwBackLevel = true;             // [Throw] bBackLevel: sBack from the head held level, not along its own axes
+        bool        throwBeforeHolsters = true;        // [Throw] bBeforeHolsters: at sBack with one to take, the grip is the throw's, not [Holsters]'
         float       throwHold[6]{ 0, 0, 0, 0, 0, 0 };  // [Throw] sHold: the throwable on the hand bone: x y z units, pitch yaw roll degrees
         std::string throwHoldModels;              // [Throw] sHoldModels: model|sHold;...: a throwable's own hold in place of sHold; empty, none
         bool        throwSavedHolds = false;      // [Throw] bSavedHolds: a throwable's sThrowHold in NGVR-Weapons.ini before sHoldModels and sHold

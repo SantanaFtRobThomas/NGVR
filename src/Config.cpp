@@ -1065,8 +1065,9 @@ namespace ngvr
             s.throwPinParts = r.getString("Throw", "sPinParts", s.throwPinParts);
             s.throwCook = r.getBool("Throw", "bCook", s.throwCook);
             s.throwMinCookSeconds = std::clamp(r.getFloat("Throw", "fMinCookSeconds", s.throwMinCookSeconds), 0.0f, 30.0f);
-            floatsInto(r.getString("Throw", "sBack", "-8,-30,9,40"), s.throwBack, 4);
+            floatsInto(r.getString("Throw", "sBack", "-8,-30,25,40"), s.throwBack, 4);
             s.throwBackLevel = r.getBool("Throw", "bBackLevel", s.throwBackLevel);
+            s.throwBeforeHolsters = r.getBool("Throw", "bBeforeHolsters", s.throwBeforeHolsters);
             floatsInto(r.getString("Throw", "sHold", "0,0,0,0,0,0"), s.throwHold, 6);
             s.throwHoldModels = r.getString("Throw", "sHoldModels", s.throwHoldModels);
             s.throwSavedHolds = r.getBool("Throw", "bSavedHolds", s.throwSavedHolds);

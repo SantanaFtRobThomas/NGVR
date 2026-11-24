@@ -1063,9 +1063,11 @@ namespace ngvr::throwing
         std::chrono::steady_clock::time_point g_last{};
         m::Vec3 g_lastHand;
         bool    g_lastValid = false;
+        std::atomic<int> g_claimSide{ -1 };   // [Throw] bBeforeHolsters: the hand at sBack with a throwable to take, this frame
     }
 
     bool OwnsGrip(int a_side) { return a_side == g_onSide ? g_ownsOnGrip.load() : g_ownsOffGrip.load(); }
+    bool Claims(int a_side) { return g_claimSide.load() == a_side; }
 
     bool FingerBox(int a_side, hands::Xform& a_box, m::Vec3& a_min, m::Vec3& a_max)
     {
@@ -1148,6 +1150,7 @@ namespace ngvr::throwing
         Follow();
         g_onSide = s.gunHand == 0 ? 0 : 1;
         const int on = g_onSide, off = 1 - on;
+        g_claimSide = -1;   // set again below from this frame's hand
         const auto now = std::chrono::steady_clock::now();
         const float dt = g_lastValid ? std::chrono::duration<float>(now - g_last).count() : 0;
         g_last = now;
@@ -1205,8 +1208,11 @@ namespace ngvr::throwing
             // [Throw] bBackLevel: from the head held level, so looking down doesn't move the place over the shoulder
             const m::Vec3 headAt{ frame.head.pos[0], frame.head.pos[1], frame.head.pos[2] }, handAt{ p[0], p[1], p[2] };
             const hands::FromHead from = s.throwBackLevel ? hands::FromHeadLevelCm(headAt, axes, handAt) : hands::FromHeadCm(headAt, axes, handAt);
-            // [Holsters]: a hand in a slot that would holster or draw isn't reaching for a throwable
-            in.atBack = AtBack(from.right, from.forward, from.up, { s.throwBack[0], s.throwBack[1], s.throwBack[2], s.throwBack[3] }) && !holsters::AtSlotThatActs(on);
+            const bool atPlace = AtBack(from.right, from.forward, from.up, { s.throwBack[0], s.throwBack[1], s.throwBack[2], s.throwBack[3] });
+            // [Throw] bBeforeHolsters: there, with one to take, the grip is the throw's and [Holsters] leaves it (Holsters.cpp). Else
+            // a hand in a slot that would holster or draw isn't reaching for a throwable.
+            if (atPlace && in.have && s.throwBeforeHolsters) g_claimSide = on;
+            in.atBack = atPlace && !holsters::AtSlotThatActs(on);
         }
         in.free = !grab::Holding(on);
         hands::Xform hand;

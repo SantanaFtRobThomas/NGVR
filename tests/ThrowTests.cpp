@@ -28,9 +28,10 @@ namespace
         const Back b;                         // over the shoulder (the user's choice, 2026-11-24)
         CHECK(AtBack(15, -15, 0, b));         // over the right shoulder, the eyes' height
         CHECK(AtBack(-15, -12, 8, b));        // over the left
-        CHECK(AtBack(0, -20, -9, b));         // behind the neck, the bottom edge
+        CHECK(AtBack(0, -20, -9, b));         // behind the neck
+        CHECK(AtBack(20, -12, -24, b));       // on the shoulder
         CHECK(!AtBack(15, -5, 0, b));         // beside the head, not behind it
-        CHECK(!AtBack(15, -15, -12, b));      // below the shoulders' line: the holsters' side
+        CHECK(!AtBack(20, -12, -30, b));      // below the shoulders: the holsters' side
         CHECK(!AtBack(31, -26, -34, b));      // the user's reach of 18:59:43, behind the hip
         CHECK(!AtBack(15, -15, 35, b));       // far above
         CHECK(!AtBack(50, -15, 0, b));        // out to the side

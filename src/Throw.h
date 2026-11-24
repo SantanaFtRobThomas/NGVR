@@ -26,6 +26,9 @@ namespace ngvr::throwing
     // ready to take one (so the press isn't the game's bash first); the off-hand's while it can take the pin. Any thread.
     bool OwnsGrip(int a_side);
     bool OwnsTrigger(int a_side);
+    // [Throw] bBeforeHolsters: this hand is at sBack with a throwable to take, so a grip there is the throw's, not [Holsters]'. Any
+    // thread; as of the last update.
+    bool Claims(int a_side);
     // [Throw] bFingersClose: the throwable in this hand, as a box on the hand's frame (as grab::FingerBox gives one), for the fingers to
     // close on. Main thread. False with none in this hand.
     bool FingerBox(int a_side, hands::Xform& a_box, math::Vec3& a_min, math::Vec3& a_max);
