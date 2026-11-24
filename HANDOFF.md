@@ -6409,6 +6409,13 @@ black screenshots; hsa0 off 17.97, 17.76, hsa1 site 1 17.84, 17.64, not comparab
 bLogHeadPoses (dev) writes each session's head poses at each predict, wait and submit to NGVR-HeadPoses-date-time.csv;
 shots/work/s1112/headposes.py reads one and prices telling the head ahead from its own samples against drawing it as now.
 
+**The wait sites on the headset (batch-1179, b213; Diamond City's upper stands, held still, the Quest awake in every run: activity
+level 1, no dashboard in the screenshots; late wait on, borrowing off; interleaved).** Key off 17.73, 17.61 / 17.32, 17.80 / 17.96,
+17.72 ms (mean 17.69); site 0 15.47, 15.05 / 15.78, 14.90 (15.30); site 1 17.28, 17.61 / 17.30, 17.58 / 16.70, 17.85 (17.39). So site
+0 gains 2.4 ms here and site 1 0.3, inside the key-off runs' spread (17.32 to 17.96): site 1 keeps the fresh head and loses the gain,
+as the rig's leads said. The render thread's pose wait: off 5.9 ms, site 0 2.1 to 2.6. Site 0's off runs this time are 0.6 ms
+slower than batches 1171 and 1172's (17.12).
+
 **The smear with bWaitAtGBuffer off (checklist 74, the user's session 24 November 17:10, bLogHeadPoses on).** It's there too:
 the F10s measure 4.2 and 4.9% of each eye's width at the left edges (171018), 6.7 and 6.3% at the right (171021), none in 171024
 (shots/work/s1112/smearband.py). The user: fine turning one way, most visible where the head changes direction. The pose file
