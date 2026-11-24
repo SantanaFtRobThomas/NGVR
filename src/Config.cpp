@@ -1761,6 +1761,7 @@ namespace ngvr
             s.dlssDynamicDownShare = std::clamp(r.getFloat("DLSS", "fDynamicDownShare", s.dlssDynamicDownShare), 0.1f, 2.0f);
             s.dlssDynamicUpShare = std::clamp(r.getFloat("DLSS", "fDynamicUpShare", s.dlssDynamicUpShare), 0.1f, 2.0f);
             s.dlssDynamicHoldSeconds = std::clamp(r.getFloat("DLSS", "fDynamicHoldSeconds", s.dlssDynamicHoldSeconds), 0.0f, 600.0f);
+            s.dlssDynamicDrawnFallback = r.getBool("DLSS", "bDynamicDrawnFallback", s.dlssDynamicDrawnFallback);
             s.dlssDynamicKeepRatio = r.getBool("DLSS", "bDynamicKeepRatio", s.dlssDynamicKeepRatio);
             s.dlssDynamicWholeWithScope = r.getBool("DLSS", "bDynamicWholeWithScope", s.dlssDynamicWholeWithScope);
             s.dlssDynamicWholeMenus = stringList(r.getString("DLSS", "sDynamicWholeMenus", "ContainerMenu,BarterMenu,ExamineMenu,PipboyMenu,LooksMenu,PowerArmorModMenu"));

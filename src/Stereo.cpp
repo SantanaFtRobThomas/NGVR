@@ -504,6 +504,7 @@ namespace ngvr
             float         asked = 0;                 // the share of each side asked for this frame
             float         atStart[2][2]{};           // the renderer's ratios as each eye's world began
         } g_dynFrame;
+        struct { std::uint32_t w = 0, h = 0; float asked = 0; } g_dynGood[2];   // each eye's last plausible drawn size, and its ask
         int g_dynDiffer = 0;   // frames an eye drew another size than asked, for the log
         // [DLSS] bDynamic's controller (DynamicResLogic.h), and the share of each side the eyes draw this frame through the renderer's dynamic
         // resolution: the controller's, or [Debug] fDynamicResTest in iDynamicResTestMode 3. 0 = the whole target, the renderer left alone.
@@ -517,7 +518,8 @@ namespace ngvr
             g_frameMenuWhole = false;
             if (!a_dlss) return 0;
             // [DLSS] sDynamicWholeMenus: a container's item drew small in the top left of its menu under the dynamic viewport (ctH0,
-            // ctN1; ctH1 with the list, as at the whole size). The whole size while one's open.
+            // ctN1, ctN4, ctN5; ctH1 with the list, as at the whole size), and the Pip-Boy INV's (piH1; piD1 with it). The whole size
+            // while one's open.
             if ((a_s.dlssDynamic || a_s.dynamicResTestMode == 3) && ModelMenuOpen(a_s.dlssDynamicWholeMenus)) {
                 if (static bool s_said = false; !std::exchange(s_said, true)) REX::INFO("dynamic: the whole size while a menu in [DLSS] sDynamicWholeMenus is open");
                 g_frameMenuWhole = true;
@@ -601,6 +603,21 @@ namespace ngvr
                 D3D11_TEXTURE2D_DESC d{};
                 main->GetDesc(&d);
                 const long askedW = std::lround(g_dynFrame.asked * static_cast<float>(d.Width)), askedH = std::lround(g_dynFrame.asked * static_cast<float>(d.Height));
+                // [DLSS] bDynamicDrawnFallback: a viewport well under the ask is a later pass's, not the world's: about 3 s after a load,
+                // now and then, 16x1 for 17 frames and each evaluate failed (piH0, batch-1219). The last good size at this ask.
+                auto& good = g_dynGood[a_eye];
+                const bool under = static_cast<double>(g_dynFrame.drawn[a_eye][0]) < 0.9 * askedW || static_cast<double>(g_dynFrame.drawn[a_eye][1]) < 0.9 * askedH;
+                if (under && GetSettings().dlssDynamicDrawnFallback) {
+                    const bool same = good.asked == g_dynFrame.asked && good.w > 0;
+                    static int s_warned = 0;
+                    if (s_warned++ < 20 || s_warned % 500 == 0)
+                        REX::WARN("dynres: eye {}'s viewport after its world was {}x{}, under the {}x{} asked ({} such): DLSS takes {} ([DLSS] bDynamicDrawnFallback)",
+                            a_eye, g_dynFrame.drawn[a_eye][0], g_dynFrame.drawn[a_eye][1], askedW, askedH, s_warned, same ? "the last good size" : "the asked size");
+                    g_dynFrame.drawn[a_eye][0] = same ? good.w : static_cast<std::uint32_t>(askedW);
+                    g_dynFrame.drawn[a_eye][1] = same ? good.h : static_cast<std::uint32_t>(askedH);
+                } else if (!under) {
+                    good = { g_dynFrame.drawn[a_eye][0], g_dynFrame.drawn[a_eye][1], g_dynFrame.asked };
+                }
                 if (std::labs(static_cast<long>(g_dynFrame.drawn[a_eye][0]) - askedW) > 1 || std::labs(static_cast<long>(g_dynFrame.drawn[a_eye][1]) - askedH) > 1) {
                     auto* const rtm = RE::BSGraphics::RenderTargetManager::GetSingleton();
                     if (++g_dynDiffer <= 40 || g_dynDiffer % 100 == 0)

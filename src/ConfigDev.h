@@ -161,6 +161,7 @@ namespace ngvr::config
         "DLSS.sDynamicWholeMenus",
         "DLSS.bDynamicWholeWithScope",
         "DLSS.bDynamicKeepRatio",
+        "DLSS.bDynamicDrawnFallback",
         "Hands.bLogArms",
         "Hands.bLogShots",
         "Hands.bWristAwareElbow",
