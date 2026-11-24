@@ -6356,7 +6356,7 @@ evidence. Rebuild base-user.ini after any default change. The harness summon ove
 `11:RA0,-60,.2,-.12,.12 12:R4`, then `13.5:Hy-0.1,-17.2,3.0 13.5:RA5.7,51.5,0.085,-0.085,-0.435,17.5` to see it in front. Older
 recipes summon from the hip (`RA0,-60,.1,-.5,.2`): add `Throw.sBack=-8,15,100,50` to them.
 
-### 90 Hz: dynamic DLSS, the render thread and DXVK (2026-11-24 evening and night; batches 1181 to 1209; 633858a, d95e523, 7e93eab, 21e4b8d, d9d1c93, b94e1ad)
+### 90 Hz: dynamic DLSS, the render thread and DXVK (2026-11-24 evening and night; batches 1181 to 1210; 633858a, d95e523, 7e93eab, 21e4b8d, d9d1c93, b94e1ad, dcf8e58)
 
 The user's ask: hold 90 Hz on their PC, keep the render thread under 11.1 ms when GPU-bound, faster DLSS and foveation passes, more
 GPU time back without losing quality, and a dynamic DLSS that changes mode to avoid reprojection. All runs below are on the headset
@@ -6376,7 +6376,7 @@ borrowing off. The user's settings: Quality, single pass, render scale 0.8.
   would hitch on every change. Streamline's per-frame input extent changes the input size with no re-create (prg6, [Debug]
   fDlssExtentTest: Quality told a 0.75 input every other frame). That run measured only the CPU's evaluate call (0.08 against 0.13 ms);
   the eye still drew its whole size. A dynamic DLSS is one feature at one mode with the drawn size changing a little each frame.
-- **The game's dynamic resolution as the drawn size ([Debug] iDynamicResTestMode 3, uncommitted, batch-1184).** The renderer's
+- **The game's dynamic resolution as the drawn size ([Debug] iDynamicResTestMode 3, batch-1184; committed later as 7e93eab).** The renderer's
   ratio (RenderTargetManager, SetDynamicResolutionState) is honoured by the frame's first render only: the left eye drew 0.75 a side,
   the right eye its whole size (dyq1, GPU 12.30 against dyq0's 12.51). Next: SetUseDynamicResolutionViewportAsDefaultViewport (ID
   2277194) before the right eye; then single pass (it offsets the right eye's viewport by the side's width, ShaderSwap.cpp), the
@@ -6422,7 +6422,7 @@ borrowing off. The user's settings: Quality, single pass, render scale 0.8.
 
   A half-size input takes 0.5 ms off the pose wait and 0.1 ms off the frame. The frame is the render thread's: its work, about 10.5
   ms, plus the wait. So a dynamic DLSS helps a GPU-bound PC, and 90 Hz on the user's needs the render thread shorter. Open for mode
-  3: single pass and foveation under a ratio (untested; Foveate.cpp builds its rate image over the whole eye), the mip bias following
+  3 then (single pass, foveation, the mip bias, the depth readers and the controller since done: 21e4b8d, d9d1c93, below): single pass and foveation under a ratio (untested; Foveate.cpp builds its rate image over the whole eye), the mip bias following
   the ratio, a head turn against the real Quality, NGVR's own depth readers (Blit.cpp's sceneDepth reads by its own size), a menu,
   and the controller (a step down that doesn't shorten the frame is undone).
 - **The gap at the user's own INI (batch-1196).** Their INI now has `[DLSS] sMode=UltraPerformance` (their 18:55 session ran
@@ -6532,6 +6532,26 @@ borrowing off. The user's settings: Quality, single pass, render scale 0.8.
   range failed every evaluate inside Streamline with both eyes black but for the HUD (drU0, UltraPerformance at 1: 7088 failures in
   32 s, the left eye's mean 0.00002). It's now clamped to the range with a warning: drU1 the same at b230, no failure, mean 0.395
   against the control drU2's 0.393 (`fRenderFraction=0`); Quality at 1 unchanged (drQ1).
+- **The controller judged on two windows (dcf8e58; batch-1210, b231).** One window's mean moves about 1% at a steady scene, as much
+  as a step, so b229 was led by noise: dcN5 spent 38% of its last minute at the floor (0.50) with frames no shorter than at 0.65
+  (`shots/work/s1112/dynshare.py` reads the step lines). b231 judges each ratio on two windows, ends a descent at the highest ratio
+  within 1% of its shortest frames, and tries a step up after each descent. The tests' noisy rig (60000 frames, each frame jittered,
+  the scene drifting, a 20 to 40 ms frame in a thousand) puts it at the knee, at the floor 1 to 9% of the time against b229's 8 to 25%.
+  The same rig as batch-1207:
+
+  | Run | Frame ms (timing lines) | Last 60 s | Kind |
+  |---|---|---|---|
+  | dcF7, dcF8 (off) | 13.36 to 13.63 | 1.0 | measured |
+  | dcN7 | 11.77 to 12.08 | 0.65 94%, the floor 2% | measured |
+  | dcN8 | 11.57 to 11.84 | 0.55 96%, the floor 2% | measured |
+- **Motion vectors under a ratio (mvW0, mvH0; `[Debug] bTraceMotion`, now sampling the drawn corner).** The fake head turned 2
+  degrees every half second; read over predicted at the moving frames: the whole size 1.000 (x) and 0.998 (y), at the ratio 1.000 and
+  1.003, both eyes. So the game writes its vectors in the drawn part's UV and DLSS's motion scale holds under bDynamic. Open: the eight
+  moving frames drew 1105x1205, 0.527 a side, not the 1049x1143 asked for (every other frame); DLSS and the depth readers take the
+  viewport's real size, the foveation image and the mip bias the asked ratio. Why the renderer draws more on those frames is unknown.
+- **The laser sight under a ratio (lsW0, lsH0, lsN0, lsO0; the test cell, the 10mm drawn).** At 0.5 the beam stops at the gun's front
+  edge as at the whole size; without its depth test at 0.5 it runs on over the gun; with the sight off there's none. So the depth
+  test reads the drawn corner. Crops: the four left stills at 390,390, 240x120.
 
 ### GPU and frame time (2026-11-24 night)
 
