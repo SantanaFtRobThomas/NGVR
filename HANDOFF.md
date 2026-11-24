@@ -6337,9 +6337,13 @@ fFakePaceHz` (fc1e12f) makes the fake headset wait that way: it matched five hea
 | `[VR] bLatePoseWait`, a container | 16.35 | 13.84 | lpw4, lpw5 | measured, rig |
 | `bBorrowRightEye=0`, with the late wait | 12.35 | 11.85 | lpw1, lpw8 | measured, rig |
 | AO on, late wait and borrowing off | 12.83 (today's settings) | 12.95 | lpw0, lpw9 | measured, rig |
-| The headset: `[VR] bLatePoseWait` | 14.56, 14.56 | 14.71, 14.61 | hw0a/b, hw1a/b | measured, headset |
-| The headset: `bBorrowRightEye=0` | 14.56, 14.56 | 14.26, 14.24 | hw0a/b, hw2a/b | measured, headset |
-| The headset: AO on, borrowing off | 14.56, 14.56 | 14.95, 14.81 | hw0a/b, hw4a/b | measured, headset |
+| The headset: `[VR] bLatePoseWait` with the handoff | 14.51, 14.49 | 14.68, 14.54 | hw0a/b, hw1a/b | measured, headset |
+| The headset: `[VR] bLatePoseWait`, no handoff (f473069) | 14.47 | 14.31 | hz4, hy2 | measured, headset |
+| The headset: the same, the Pip-Boy | 15.97, 16.01 | 14.21 | hw5a/b, hy7 | measured, headset |
+| The headset: the same, a container | 17.48 | 15.19 | hz0, hz1 | measured, headset |
+| The headset: `bBorrowRightEye=0` | 14.51, 14.49 | 14.12, 14.09 | hw0a/b, hw2a/b | measured, headset |
+| The headset: late wait and borrowing off | 14.47 | 13.95 (72 Hz) | hz4, hz2 | measured, headset |
+| The headset: AO on, like for like | 14.12, 14.13 | 14.85, 14.74 | hw3a/b, hw4a/b | measured, headset (handoff on) |
 | `sInterfaceOnceMenus=ContainerMenu`, unpaced | 11.93, 11.93; 11.76 | 11.36; 11.16 | idc0/2, idc1; idc4, idc3 | measured |
 | A sleeping pose wait in the rig, no menu | 12.82, 12.87 spinning | 14.17, 14.20 | cfq0/3, cfq1/2 | measured; overshoot |
 | `[DLSS] bMipBias=0`, unpaced GPU | 10.00, 10.01 | 9.75, 9.82 | mbx0-3 | measured; softer textures |
@@ -6353,13 +6357,13 @@ don't go twice; the camera re-places on a pose count). The present's frame keeps
 steadied poses (`TakeLatestPoses`); `SteadyHands` runs once a frame, on the late poses. A frame with no world (a loading screen)
 waits at the present; a submit with a wait owed waits first, so every `Submit` follows a `WaitGetPoses`. The log counts where each
 wait was made every 3600 frames. Proof is the rig only: the fake goes through the same Stereo path (handoffs = late waits + 1).
-On the real headset it buys nothing (batch-1155, the Quest held still at Sanctuary, pairs alternated,
-repeats within 0.14 ms): 14.56, 14.56 off against 14.71, 14.61 on; with the Pip-Boy up 15.54, 15.59 against 15.60, 15.52. It
-engaged (2662 of 3600 frames waited at the world's render), but the wait stayed 7.2 ms with the Pip-Boy's 1.38 ms of render-thread
-work moved in front of it ("the wait's end to the world's render"), so the headset (SteamVR with ALVR) releases the wait on its
-own timing, not when the GPU's done (inferred). The rig's paced wait doesn't model that, so its late-wait gains don't carry over.
-SteamVR's "game's GPU work" is a span from the wait's return: the late wait shortens it (15.0 to 13.4 with the Pip-Boy) with no
-faster frame. Leave it off.
+On the real headset (a Quest 2 over ALVR held still at Sanctuary, sensor covered; batches 1155 to 1158, repeats within 0.14
+ms) it first bought nothing: PostPresentHandoff blocked 6.5 to 6.6 ms, as long as the wait it replaced (the timing line now
+splits the late wait's share out). f473069 drops the handoff by default (`[VR] bLateHandoff`, dev, 0), so the compositor starts at
+the late `WaitGetPoses`, openvr.h's usual order. Then: no menu 14.47 to 14.31 ms (hz4, hy2), the Pip-Boy 15.99 to 14.21 (hw5a/b,
+hy7), a container 17.48 to 15.19 (hz0, hz1); with borrowing off too, 13.95 and 13.99 with the Pip-Boy (hz2, hz3), the headset's 72
+Hz. SteamVR counted no frame shown late or twice. SteamVR's "game's GPU work" is a span from the wait's return, not busy time.
+Off in the repo and the user INI; the user's call.
 Open, not only the late wait's: a bluish patch on the near road beside the left hand (both eyes; blue minus red over a 120x80
 patch of the left still, -5.2 to -5.9 without it). Like for like (a spinning wait, no menu, DLAA on, default keys) it showed in 4
 of 5 late runs (lpw1, lpwa, lhl1, lhe1; not lhf1) and 1 of 8 late-off runs (cfq3 -3.05). The strong late-off cases each had
