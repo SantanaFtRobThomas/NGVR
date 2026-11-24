@@ -71,7 +71,7 @@ struct VSGlowOut { float4 pos : SV_Position; float3 uq : TEXCOORD0; float metres
 Texture2D<float> sceneDepth : register(t1);
 
 // How far the eye's own picture has something at this pixel, in metres along the view, from its depth. glowDepth: x = 1 to test, y and z
-// the world's d = y + z / units; w = units per metre. glowDepth2: x, y = 1 over the target's size; z = the top of the first-person pass's
+// the world's d = y + z / units; w = units per metre. glowDepth2: x, y = the share of the depth drawn over the target's size; z = the top of the first-person pass's
 // range, below which d = z * (1 - w / units).
 float SceneMetres(float2 a_pixel)
 {
@@ -581,7 +581,7 @@ float4 PSMain(VSOut i) : SV_Target
                 params[39] = o->screen ? 1.0f : 0.0f; params[42] = o->cropX; params[43] = o->cropY;
                 if (o->screen && o->depth) {   // PSScope's depth test, in units: unitsPerMetre 1
                     params[44] = o->depthMargin;
-                    const float depth[8]{ 1.0f, o->p22, o->p32, 1.0f, 1.0f / static_cast<float>(dd.Width), 1.0f / static_cast<float>(dd.Height), o->firstTop, o->firstNear };
+                    const float depth[8]{ 1.0f, o->p22, o->p32, 1.0f, o->drawnX / static_cast<float>(dd.Width), o->drawnY / static_cast<float>(dd.Height), o->firstTop, o->firstNear };
                     std::memcpy(params + 52, depth, sizeof depth);
                 }
             }
@@ -596,7 +596,7 @@ float4 PSMain(VSOut i) : SV_Target
                 for (int i = 0; i < 4; ++i) params[44 + i] = a_job.halfWidth && a_job.halfWidth[i] > 0 ? a_job.halfWidth[i] : 1.0f;
                 std::memcpy(params + 48, g->core, 4 * sizeof(float));
                 if (g->depth) {
-                    const float depth[8]{ 1.0f, g->p22, g->p32, g->unitsPerMetre, 1.0f / static_cast<float>(dd.Width), 1.0f / static_cast<float>(dd.Height), g->firstTop, g->firstNear };
+                    const float depth[8]{ 1.0f, g->p22, g->p32, g->unitsPerMetre, g->drawnX / static_cast<float>(dd.Width), g->drawnY / static_cast<float>(dd.Height), g->firstTop, g->firstNear };
                     std::memcpy(params + 52, depth, sizeof depth);
                 }
             }

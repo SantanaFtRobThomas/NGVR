@@ -34,6 +34,7 @@ namespace ngvr::sight
         ID3D11ShaderResourceView* srv = nullptr;
         float p22 = 1.0f, p32 = -3.0f;
         bool  firstInWorld = false;   // the first-person pass drew with the world's depth too ([Stereo] bFirstPersonInWorld), not under 0.01
+        float drawnX = 1, drawnY = 1;   // the part of it the eye drew, from its top left, as shares of its sides ([Debug] iDynamicResTestMode 3)
     };
 
     // a_look hidden where a_depth has something nearer than it: the world's and the first-person pass's ranges as the game wrote them.

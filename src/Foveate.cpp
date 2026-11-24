@@ -5,6 +5,9 @@
 #include "MathLogic.h"
 
 #include <d3d11.h>
+#include <algorithm>
+#include <cmath>
+#include <utility>
 #include <vector>
 
 namespace ngvr::foveate
@@ -31,13 +34,20 @@ namespace ngvr::foveate
 
         ID3D11Device* g_device = nullptr;
         IDxvkExtContextNgvr* g_ext = nullptr;
-        struct EyeImage { ID3D11Texture2D* tex = nullptr; UINT w = 0, h = 0; };
-        EyeImage g_images[3];    // the left eye's, the right eye's, and both side by side ([Stereo] bSinglePass's G-buffer)
+        // An image is made for each kind (the left eye's, the right eye's, both side by side for [Stereo] bSinglePass's G-buffer), size,
+        // and part of each eye's target drawn (the renderer's dynamic resolution, [Debug] iDynamicResTestMode 3: the eye draws only its
+        // target's top left corner, so the rates follow the corner's own axis), and kept.
         constexpr int kBoth = 2;
+        constexpr int kSteps = 64;   // the drawn part in 64ths of a side: the axis within 8 pixels of its place at an eye 2100 wide
+        struct EyeImage { ID3D11Texture2D* tex = nullptr; int kind = 0; UINT w = 0, h = 0; int drawnX = kSteps, drawnY = kSteps; };
+        std::vector<EyeImage> g_images;
+        constexpr std::size_t kMaxImages = 96;   // past it all are let go and made again as met
+        bool g_readBack[3]{};    // the first image of each kind was read back
+        int g_logged = 0;
+        int g_drawnX = kSteps, g_drawnY = kSteps;   // this frame's (SetDrawn)
         bool g_on = false;       // an image is set
         bool g_paused = false;   // one was, and Resume sets it again
-        int g_eye = 0;           // which of g_images is set
-        UINT g_w = 0, g_h = 0;
+        int g_set = -1;          // which of g_images is set
 
         math::ImagePoint Axis(int a_eye)
         {
@@ -49,16 +59,20 @@ namespace ngvr::foveate
         }
 
         // a_eye 0 or 1: that eye's image, a_w by a_h. kBoth: a_w is two eyes wide, the left eye's rates in the left half and the
-        // right eye's in the right, each tile taking the eye its centre is in.
-        bool Make(int a_eye, UINT a_w, UINT a_h)
+        // right eye's in the right, each tile taking the eye its centre is in. a_drawnX and a_drawnY: the part of each eye's side drawn,
+        // in kSteps, from its top left (the right eye's at a_w / 2 in kBoth: single pass moves its viewport by an eye's width).
+        bool Make(EyeImage& im, int a_eye, UINT a_w, UINT a_h, int a_drawnX, int a_drawnY)
         {
-            auto& im = g_images[a_eye];
-            if (im.tex) { im.tex->Release(); im.tex = nullptr; }
+            im.kind = a_eye;
             im.w = a_w;
             im.h = a_h;
+            im.drawnX = a_drawnX;
+            im.drawnY = a_drawnY;
             const auto& s = GetSettings();
             const math::ImagePoint axes[2]{ Axis(a_eye == kBoth ? 0 : a_eye), Axis(a_eye == kBoth ? 1 : a_eye) };
             const UINT eyeW = a_eye == kBoth ? a_w / 2 : a_w;
+            const float drawnW = static_cast<float>(eyeW) * static_cast<float>(a_drawnX) / kSteps;
+            const float drawnH = static_cast<float>(a_h) * static_cast<float>(a_drawnY) / kSteps;
             const UINT tw = Tiles(a_w), th = Tiles(a_h);
             std::vector<std::uint8_t> rates(static_cast<std::size_t>(tw) * th);
             double count[3]{};
@@ -66,8 +80,8 @@ namespace ngvr::foveate
                 for (UINT x = 0; x < tw; ++x) {
                     const float px = static_cast<float>(x * kTexel) + kTexel * 0.5f;
                     const int half = a_eye == kBoth && px >= static_cast<float>(eyeW) ? 1 : 0;
-                    const float u = (px - static_cast<float>(half * eyeW)) / static_cast<float>(eyeW);
-                    const float v = (static_cast<float>(y * kTexel) + kTexel * 0.5f) / static_cast<float>(a_h);
+                    const float u = (px - static_cast<float>(half * eyeW)) / drawnW;
+                    const float v = (static_cast<float>(y * kTexel) + kTexel * 0.5f) / drawnH;
                     const auto r = RateAt(u, v, axes[half].u, axes[half].v, s.foveatedInner, s.foveatedOuter);
                     rates[static_cast<std::size_t>(y) * tw + x] = r;
                     count[r == kRate1x1 ? 0 : r == kRate2x2 ? 1 : 2] += 1;
@@ -85,8 +99,8 @@ namespace ngvr::foveate
             D3D11_SUBRESOURCE_DATA init{ rates.data(), tw, 0 };
             constexpr const char* kNames[3]{ "the left eye", "the right eye", "both eyes side by side" };
             if (FAILED(g_device->CreateTexture2D(&d, &init, &im.tex))) { REX::WARN("foveate: {}'s {}x{} rate image FAILED", kNames[a_eye], tw, th); return false; }
-            // What the texture holds, read back: proof the rates reached it.
-            {
+            // What the texture holds, read back: proof the rates reached it. The first of each kind only: a read back waits for the GPU.
+            if (!std::exchange(g_readBack[a_eye], true)) {
                 D3D11_TEXTURE2D_DESC sd = d;
                 sd.Usage = D3D11_USAGE_STAGING;
                 sd.BindFlags = 0;
@@ -113,8 +127,10 @@ namespace ngvr::foveate
                 if (ctx) ctx->Release();
             }
             const double all = static_cast<double>(tw) * th;
-            REX::INFO("foveate: {} at {}x{}, the axis at {:.3f}, {:.3f} of the eye's image: {:.0f}% full rate, {:.0f}% 2x2, {:.0f}% 4x4",
-                kNames[a_eye], a_w, a_h, axes[0].u, axes[0].v, 100 * count[0] / all, 100 * count[1] / all, 100 * count[2] / all);
+            if (g_logged++ < 12)
+                REX::INFO("foveate: {} at {}x{}, {}x{} of each eye's {}x{} drawn, the axis at {:.3f}, {:.3f} of the drawn part: {:.0f}% full rate, {:.0f}% 2x2, {:.0f}% 4x4 (image {})",
+                    kNames[a_eye], a_w, a_h, static_cast<int>(drawnW + 0.5f), static_cast<int>(drawnH + 0.5f), eyeW, a_h, axes[0].u, axes[0].v,
+                    100 * count[0] / all, 100 * count[1] / all, 100 * count[2] / all, g_images.size());
             return true;
         }
 
@@ -146,15 +162,27 @@ namespace ngvr::foveate
             D3D11_TEXTURE2D_DESC d{};
             a_mainDepth->GetDesc(&d);
             const UINT w = a_image == kBoth ? d.Width * 2 : d.Width;
-            auto& im = g_images[a_image];
-            if ((im.w != w || im.h != d.Height) && !Make(a_image, w, d.Height)) return;
-            if (!im.tex) return;
-            Set(im.tex, w, d.Height);
+            int at = -1;
+            for (std::size_t i = 0; i < g_images.size() && at < 0; ++i) {
+                const auto& im = g_images[i];
+                if (im.kind == a_image && im.w == w && im.h == d.Height && im.drawnX == g_drawnX && im.drawnY == g_drawnY) at = static_cast<int>(i);
+            }
+            if (at < 0) {
+                if (g_images.size() >= kMaxImages) {
+                    REX::INFO("foveate: {} images made; all let go", g_images.size());
+                    for (auto& im : g_images) if (im.tex) im.tex->Release();
+                    g_images.clear();
+                }
+                EyeImage im;
+                Make(im, a_image, w, d.Height, g_drawnX, g_drawnY);   // kept when it fails too (no texture), so it isn't tried again
+                g_images.push_back(im);
+                at = static_cast<int>(g_images.size()) - 1;
+            }
+            if (!g_images[at].tex) return;
+            Set(g_images[at].tex, w, d.Height);
             g_on = true;
             g_paused = false;
-            g_eye = a_image;
-            g_w = w;
-            g_h = d.Height;
+            g_set = at;
         }
     }
 
@@ -165,6 +193,13 @@ namespace ngvr::foveate
     }
 
     void EnterSideBySide(Stage a_stage, ID3D11Texture2D* a_mainDepth) { EnterImage(kBoth, a_stage, a_mainDepth); }
+
+    void SetDrawn(float a_x, float a_y)
+    {
+        auto steps = [](float a) { return a > 0 ? std::clamp(static_cast<int>(std::lround(a * kSteps)), 1, kSteps) : kSteps; };
+        g_drawnX = steps(a_x);
+        g_drawnY = steps(a_y);
+    }
 
     void Leave()
     {
@@ -186,8 +221,9 @@ namespace ngvr::foveate
     {
         if (!g_ext || !g_paused) return;
         g_paused = false;
-        if (auto* tex = g_images[g_eye].tex) {
-            Set(tex, g_w, g_h);
+        if (g_set < 0 || g_set >= static_cast<int>(g_images.size())) return;
+        if (const auto& im = g_images[g_set]; im.tex) {
+            Set(im.tex, im.w, im.h);
             g_on = true;
         }
     }

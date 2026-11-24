@@ -69,6 +69,7 @@ namespace ngvr::blit
         // as d = firstTop * (1 - firstNear / z). unitsPerMetre turns those into the metres the corners are in.
         ID3D11ShaderResourceView* depth = nullptr;
         float p22 = 1.0f, p32 = -3.0f, firstTop = 0.01f, firstNear = 1.0f, unitsPerMetre = 70.0f;
+        float drawnX = 1, drawnY = 1;   // the part of the depth the eye drew, from its top left ([Debug] iDynamicResTestMode 3): the target maps onto it
     };
     bool DrawGlow(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_dst, const float a_corners[4][4], const float* a_halfWidth, const GlowLook& a_look);
     bool DrawSolid(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_dst, const float a_corners[4][4], const float a_rgba[4]);
@@ -93,6 +94,7 @@ namespace ngvr::blit
         // depth. Null: drawn over all.
         ID3D11ShaderResourceView* depth = nullptr;
         float p22 = 1.0f, p32 = -3.0f, firstTop = 0.01f, firstNear = 1.0f, depthMargin = 0.05f;
+        float drawnX = 1, drawnY = 1;   // as GlowLook's
     };
     bool DrawScope(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, const float a_corners[4][4], const ScopeLook& a_look);
     bool Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, bool a_srgbEncode, const float* a_rect = nullptr, bool a_clear = false, bool a_blend = false, const float* a_srcRect = nullptr);

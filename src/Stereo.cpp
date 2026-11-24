@@ -539,6 +539,7 @@ namespace ngvr
         void RestoreDynamicFrame()
         {
             if (!std::exchange(g_dynFrame.pending, false)) return;
+            foveate::SetDrawn(1, 1);
             auto* const rtm = RE::BSGraphics::RenderTargetManager::GetSingleton();
             if (!rtm) return;
             rtm->SetDynamicResolutionState(g_dynFrame.w, g_dynFrame.h, g_dynFrame.on);
@@ -814,10 +815,20 @@ namespace ngvr
 
         // The eye's depth as the game left it after this eye's world, which is still in the main depth target here, for the laser
         // sight ([Sight] bDepthTest): its view and the world projection's two terms that give the distance.
-        sight::EyeDepth EyeDepthNow()
+        ID3D11Texture2D* MainDepthTexture();
+        sight::EyeDepth EyeDepthNow(int a_eyeIndex)
         {
             sight::EyeDepth out;
             out.firstInWorld = g_firstInWorldNow;
+            // [Debug] iDynamicResTestMode 3: the eye drew its depth's top left corner only (NoteEyeDrawn), so the overlays read that
+            if (a_eyeIndex >= 0 && a_eyeIndex < 2 && g_dynFrame.drawn[a_eyeIndex][0] > 0 && g_dynFrame.drawn[a_eyeIndex][1] > 0) {
+                if (auto* const main = MainDepthTexture()) {
+                    D3D11_TEXTURE2D_DESC d{};
+                    main->GetDesc(&d);
+                    out.drawnX = std::min(1.0f, static_cast<float>(g_dynFrame.drawn[a_eyeIndex][0]) / static_cast<float>(std::max(1u, d.Width)));
+                    out.drawnY = std::min(1.0f, static_cast<float>(g_dynFrame.drawn[a_eyeIndex][1]) / static_cast<float>(std::max(1u, d.Height)));
+                }
+            }
             auto* const rd = RE::BSGraphics::GetRendererData();
             auto* const manager = RE::BSGraphics::RenderTargetManager::GetSingleton();
             auto* const camera = RE::Main::WorldRootCamera();
@@ -840,7 +851,6 @@ namespace ngvr
         ID3D11ShaderResourceView* g_keptDepthSrv[2]{};
         bool g_keptDepthNow[2]{};
         bool g_keptDepthFailed = false;
-        ID3D11Texture2D* MainDepthTexture();
         void KeepEyeDepth(int a_eye)
         {
             g_keptDepthNow[a_eye] = false;
@@ -891,7 +901,7 @@ namespace ngvr
         // The eye's depth for the placing beam: the copy from the world's end when one was kept this frame, else as EyeDepthNow.
         sight::EyeDepth EyeDepthKept(int a_eyeIndex)
         {
-            auto out = EyeDepthNow();
+            auto out = EyeDepthNow(a_eyeIndex);
             if (a_eyeIndex >= 0 && a_eyeIndex < 2 && g_keptDepthNow[a_eyeIndex] && g_keptDepthSrv[a_eyeIndex]) out.srv = g_keptDepthSrv[a_eyeIndex];
             return out;
         }
@@ -937,7 +947,7 @@ namespace ngvr
                 const float rect[4]{ centre.u * ew - w * 0.5f + s.hudOffsetX * ew, centre.v * eh - h * 0.5f + s.hudOffsetY * eh, w, h };
                 blit::Draw(g_context, layer, a_eye, true, rect, false, true, srcRect);
             }
-            sight::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame, GetSettings().sightWorldEndDepth ? EyeDepthKept(a_eyeIndex) : EyeDepthNow());   // [Sight] bWorldEndDepth
+            sight::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame, GetSettings().sightWorldEndDepth ? EyeDepthKept(a_eyeIndex) : EyeDepthNow(a_eyeIndex));   // [Sight] bWorldEndDepth
             handhud::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame);
             questmarkers::Draw(g_context, a_eye, a_eyeIndex, g_renderFrame);
             menu::DrawMarkerLabel(g_context, a_eye, a_eyeIndex, g_renderFrame);   // [QuestMarkers] bPlayerMarkerLabel
@@ -2515,6 +2525,7 @@ namespace ngvr
                 sight::DepthInto(depth, EyeDepthKept(a_eyeIndex));
                 look.depth = depth.depth;
                 look.p22 = depth.p22; look.p32 = depth.p32; look.firstTop = depth.firstTop; look.firstNear = depth.firstNear;
+                look.drawnX = depth.drawnX; look.drawnY = depth.drawnY;
                 look.depthMargin = s.scopeScreenDepthMargin;
             }
             blit::DrawScope(g_context, g_scopeTex, a_eye, corners, look);
@@ -2690,7 +2701,10 @@ namespace ngvr
                 dynH = dynRtm->GetDynamicHeightRatio();
                 dynOn = dynRtm->IsDynamicResolutionCurrentlyActivated();
                 dynRtm->SetDynamicResolutionState(s.dynamicResTest, s.dynamicResTest, true);
-                if (s.dynamicResTestMode == 3) g_dynFrame = { dynW, dynH, dynOn, true, {} };
+                if (s.dynamicResTestMode == 3) {
+                    g_dynFrame = { dynW, dynH, dynOn, true, {} };
+                    foveate::SetDrawn(s.dynamicResTest, s.dynamicResTest);
+                }
                 static int s_dynLogged = 0;
                 if (s_dynLogged++ < 3) REX::INFO("dynres: the left eye at {:.2f} a side (mode {}); before it {:.2f} x {:.2f}, activated {}", s.dynamicResTest, s.dynamicResTestMode, dynW, dynH, dynOn);
             }

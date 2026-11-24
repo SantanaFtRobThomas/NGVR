@@ -20,6 +20,9 @@ namespace ngvr::foveate
     void Enter(int a_eye, Stage a_stage, ID3D11Texture2D* a_mainDepth);
     // [Stereo] bSinglePass's G-buffer, drawn into targets two eyes wide: each eye's rates in its half.
     void EnterSideBySide(Stage a_stage, ID3D11Texture2D* a_mainDepth);
+    // The part of each eye's target this frame draws, from its top left, as fractions of its sides: the renderer's dynamic resolution
+    // ([Debug] iDynamicResTestMode 3). 1, 1 (the whole target) unless set; the rates follow the drawn part's axis.
+    void SetDrawn(float a_x, float a_y);
     void Leave();
 
     // Around NGVR's own passes inside those stages that must stay full rate (the borrow mask).

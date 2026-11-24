@@ -173,6 +173,8 @@ namespace ngvr::sight
         a_look.firstTop = a_depth.firstInWorld ? 0.0f : kFirstPersonTop;
         a_look.firstNear = kFirstPersonNear;
         a_look.unitsPerMetre = math::kUnitsPerMetre * GetSettings().worldScale;
+        a_look.drawnX = a_depth.drawnX;
+        a_look.drawnY = a_depth.drawnY;
     }
 
     void Draw(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame, const EyeDepth& a_depth)
