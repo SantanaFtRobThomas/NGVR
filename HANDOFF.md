@@ -6315,6 +6315,42 @@ Notes:
 - The Pip-Boy's own hand never takes a tape; with a gun drawn the other doesn't either. The checklist item says to put the gun away.
 - `kwbook.py` (scratchpad): the records of given types whose KWDA has a keyword, by reading Fallout4.esm's top groups.
 
+### The grenade over the shoulder (2026-11-24 evening; 2f43ff2, 3a7ef4b, 6929106)
+
+The user's play test (18:59): drawing a grenade from behind the back left the hand empty. With the frag grenade equipped, each grip
+behind the back (the holsters' log: 31 right, 26 behind, 34 below the eyes; then 19 -25 -41 and 23 -23 -41) was in [Holsters]' side
+zone (sLayout=Two, bZones), which has no limit behind and took the grip before [Throw], so the Hardened Sniper Rifle went into its
+holster and back out. The user's own holster grips reach as far behind, so no limit behind could part them. Offered four splits,
+they chose over the shoulder.
+
+- **2f43ff2** moved [Throw] sBack over the shoulder and measured it from the head held level ([Throw] bBackLevel, dev): looking
+  down doesn't move the place (gsh2 against gsh3 with the key off, batch-1185). Its claim that the place and the side zone never
+  meet was wrong. [Holsters] measures the wrist from the game's eyes along the body's facing; [Throw] measures the controller from the
+  headset. With the hand pointing down, the wrist reads about 11 cm higher (batch-1185: the controller level with the eyes, the
+  holsters' 11 above). So that version needed the controller at ear height.
+- **3a7ef4b** lowers sBack's bottom to 25 cm below the eyes (-8,-30,25,40). With a throwable to take, a grip there is the throw's
+  ([Throw] bBeforeHolsters, dev): Throw.cpp marks the hand (throwing::Claims) and Holsters.cpp leaves a slot that would act. The 26
+  holster grips with places in the user's logs to date all fall outside it. Those behind the eyes were 34 cm below them or lower;
+  the higher ones were beside or in front. batch-1189, the head level, the hand 20 right and 12 behind pointing 60 down:
+
+| Run | Controller below the eyes | Key | What happened | Measured or inferred |
+|---|---|---|---|---|
+| gsx1 to gsx3 | 5, 12, 18 cm | on | the grenade | measured |
+| gsx4 | 24 cm (both places) | on | the grenade; the holsters log "at [Throw]'s place for a throwable: not the holsters'" | measured |
+| gsx5 | 30 cm | on | the gun holstered | measured |
+| gsx6 | 24 cm | bBeforeHolsters=0 | the gun holstered, the hand empty (the user's symptom) | measured |
+| gsx7 | 18 cm, pointing 60 up | on | the grenade | measured |
+
+- **6929106**: Holsters.cpp's Equipped() took the first equipped weapon in the inventory's order, and a grenade is a weapon
+  equipped beside the gun. Where its entry came first (the harness adds the grenade first), the holsters took the grenade for the
+  weapon: nothing shown at the side, "'Fragmentation Grenade' put away". Grenades and mines are now passed over (gsy5: "'10mm Auto
+  Pistol' equipped while put away: shown at the side"). The user's session named the rifle, as its entry came first.
+
+batch-1188 ran with shots/work/base-user.ini built before the default changed, so it tested the old 9 cm bottom; it is not
+evidence. Rebuild base-user.ini after any default change. The harness summon over the shoulder: the head level (`1:Hy0,0,0`),
+`11:RA0,-60,.2,-.12,.12 12:R4`, then `13.5:Hy-0.1,-17.2,3.0 13.5:RA5.7,51.5,0.085,-0.085,-0.435,17.5` to see it in front. Older
+recipes summon from the hip (`RA0,-60,.1,-.5,.2`): add `Throw.sBack=-8,15,100,50` to them.
+
 ### GPU and frame time (2026-11-24 night)
 
 The user asked for GPU time back without losing quality, and named custom shaders, smarter borrowing, preculled objects, other
