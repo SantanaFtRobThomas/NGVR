@@ -22,6 +22,7 @@ namespace ngvr
         bool        vrEnabled = true;      // open a headset session at all (0 = plain flat game with the plugin loaded)
         std::string backend = "openvr";    // openvr | openxr | none
         bool        latePoseWait = false;  // [VR] bLatePoseWait: the pose wait made as the world's render starts, not after the present
+        bool        lateHandoff = false;   // [VR] bLateHandoff: with bLatePoseWait, PostPresentHandoff after the submit (dev)
         std::string openxrHandPose = "grip";             // [VR] sOpenXRHandPose: grip or aim, the OpenXR pose that stands for OpenVR's controller
         std::string openxrHandOffset = "0,0,0,0,0,0";    // [VR] sOpenXRHandOffset: metres right, up, back, then degrees up, left, rolled right
         std::string openxrSpace = "stage";               // [VR] sOpenXRSpace: stage (the floor at 0) or local

@@ -405,7 +405,12 @@ namespace ngvr
                 // (WaitBeforeEyes); the compositor's told it may start now. A frame with no world (a loading screen) waits here.
                 const bool late = GetSettings().latePoseWait && std::exchange(m_worldSeen, false) && m_havePoses;
                 if (late) {
-                    m_compositor->PostPresentHandoff();
+                    // [VR] bLateHandoff: the handoff, timed, as it may block (the late wait's gain goes if it does).
+                    if (GetSettings().lateHandoff) {
+                        const auto t0 = std::chrono::steady_clock::now();
+                        m_compositor->PostPresentHandoff();
+                        m_handoffMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+                    }
                     m_owed = true;
                     ++m_handoffs;
                     std::memcpy(poses, m_poses, sizeof poses);
@@ -594,12 +599,15 @@ namespace ngvr
             void CountWaits()
             {
                 if (!GetSettings().latePoseWait || ++m_waitFrames < 3600) return;
-                REX::INFO("openvr: of {} frames, {} waited as the world's render started and were handed over without one (PostPresentHandoff) {} times ([VR] bLatePoseWait)",
-                    m_waitFrames, m_lateWaits, m_handoffs);
+                REX::INFO("openvr: of {} frames, {} waited as the world's render started and were handed over without one {} times ([VR] bLatePoseWait); "
+                    "PostPresentHandoff took {:.2f} ms each ([VR] bLateHandoff {})",
+                    m_waitFrames, m_lateWaits, m_handoffs, m_handoffs ? m_handoffMs / m_handoffs : 0.0, GetSettings().lateHandoff ? 1 : 0);
                 m_waitFrames = m_lateWaits = m_handoffs = 0;
+                m_handoffMs = 0;
             }
             vr::TrackedDevicePose_t m_poses[vr::k_unMaxTrackedDeviceCount]{};
             bool m_havePoses = false, m_owed = false, m_worldSeen = false;
+            double m_handoffMs = 0;   // PostPresentHandoff's time over CountWaits' frames
             int m_waitFrames = 0, m_lateWaits = 0, m_handoffs = 0;
             std::set<std::string> m_whereLogged;
             std::shared_mutex  m_live;

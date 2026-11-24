@@ -85,6 +85,7 @@ namespace ngvr
         // Timing: wall-clock per stage, averaged over the frames between two log lines.
         struct Stat { double sum = 0; std::uint64_t n = 0; void add(double v) { sum += v; ++n; } double avg() { return n ? sum / static_cast<double>(n) : 0; } void reset() { sum = 0; n = 0; } };
         double g_lateWaitMs = 0;   // [VR] bLatePoseWait: this frame's wait at the world's render, added to the present's in g_tWait
+        Stat   g_tLateWait;        // [VR] bLatePoseWait: g_tWait's share made at the world's render; the rest is the present's (PostPresentHandoff)
         Stat   g_tToWorld;         // from the end of the present's wait to the world's render: the work bLatePoseWait lets run beside the GPU
         std::chrono::steady_clock::time_point g_waitEnded{};   // the end of the last present's wait
         Stat g_tFrame, g_tWorld0, g_tImage0, g_tWorld1, g_tImage1, g_tWait, g_tPresent, g_tAppGpu;
@@ -3500,6 +3501,7 @@ namespace ngvr
                 if (!frame.late) hands::SteadyHands(frame);   // [Hands] bHandDamping, once a frame, so everything that reads the hands has the same ones
                 SetLatestFrame(frame);
                 g_waitEnded = std::chrono::steady_clock::now();
+                if (GetSettings().latePoseWait) g_tLateWait.add(g_lateWaitMs);
                 g_tWait.add(Ms(tw0, g_waitEnded) + std::exchange(g_lateWaitMs, 0.0));
                 if (Headset::FrameTiming ft; hs->LastFrameTiming(ft) && ft.index != g_lastTimedFrame) {
                     g_lastTimedFrame = ft.index;
@@ -3528,15 +3530,16 @@ namespace ngvr
                 REX::INFO("stereo: frame {} present {:#x} on thread {}; world renders {} on thread {}; copy fails {} submit fails {}; pose {} ({:.2f} {:.2f} {:.2f})",
                     g_frames, static_cast<unsigned>(hr), ::GetCurrentThreadId(), g_worldFrames, g_worldThread.load(), g_copyFails, g_submitFails,
                     p.valid ? "valid" : "invalid", p.pos[0], p.pos[1], p.pos[2]);
-                REX::INFO("timing: frame {:.2f} ms ({:.1f} fps) over {} frames; world L {:.2f} + image L {:.2f} + world R {:.2f} + image R {:.2f}; present {:.2f}, pose wait {:.2f}; "
+                REX::INFO("timing: frame {:.2f} ms ({:.1f} fps) over {} frames; world L {:.2f} + image L {:.2f} + world R {:.2f} + image R {:.2f}; present {:.2f}, pose wait {:.2f}{}; "
                           "the wait's end to the world's render {:.2f}; game clock {:.1f} s/s; havok {}",
                     g_tFrame.avg(), g_tFrame.avg() > 0 ? 1000.0 / g_tFrame.avg() : 0.0, g_tFrame.n, g_tWorld0.avg(), g_tImage0.avg(), g_tWorld1.avg(), g_tImage1.avg(), g_tPresent.avg(), g_tWait.avg(),
+                    g_tLateWait.n ? std::format(" (at the world's render {:.2f})", g_tLateWait.avg()) : std::string(),
                     g_tToWorld.avg(), GameClockRate(), HavokStepInfo());
                 if (g_tAppGpu.n)
                     REX::INFO("timing: game's GPU work {:.2f} ms a frame, as SteamVR measured it; the compositor's {:.2f} ms; present to the game's work done {:.2f} ms; "
                               "Submit {:.2f} ms; of {} frames it timed, {} shown more than once, {} shown late, {} times the one before shown again",
                         g_tAppGpu.avg(), g_tCompGpu.avg(), g_tTotalGpu.avg(), g_tSubmit.avg(), g_timedFrames, g_shownAgain, g_misPresented, g_dropped);
-                for (auto* st : { &g_tFrame, &g_tWorld0, &g_tImage0, &g_tWorld1, &g_tImage1, &g_tWait, &g_tPresent, &g_tAppGpu, &g_tCompGpu, &g_tTotalGpu, &g_tSubmit, &g_tToWorld }) st->reset();
+                for (auto* st : { &g_tFrame, &g_tWorld0, &g_tImage0, &g_tWorld1, &g_tImage1, &g_tWait, &g_tPresent, &g_tAppGpu, &g_tCompGpu, &g_tTotalGpu, &g_tSubmit, &g_tToWorld, &g_tLateWait }) st->reset();
                 g_timedFrames = g_shownAgain = g_misPresented = g_dropped = 0;
             }
             return hr;

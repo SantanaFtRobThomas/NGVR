@@ -15,6 +15,7 @@ namespace ngvr::config
         // NGVR-dev.ini's, in its order: tools/devini.py keys
         "Menu.bShowDevSettings",
         "VR.bShutdownOnQuit",
+        "VR.bLateHandoff",
         "Debug.fScopeCullWindowMs",
         "Debug.iDumpFrame",
         "Debug.bFakeHeadset",
