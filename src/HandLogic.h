@@ -71,6 +71,18 @@ namespace ngvr::hands
         const Vec3 d = math::Sub(a_point, a_head);
         return { math::Dot(d, math::Column(a_headAxes, 0)) * 100, math::Dot(d, math::Column(a_headAxes, 1)) * 100, -math::Dot(d, math::Column(a_headAxes, 2)) * 100 };
     }
+    // The same with the head held level: the room's up (OpenVR's +y), and forward the head's turned about it only, so looking up or down
+    // doesn't move a place behind the head. Straight up or down, the head's own axes.
+    inline FromHead FromHeadLevelCm(const Vec3& a_head, const Mat3& a_headAxes, const Vec3& a_point)
+    {
+        const Vec3 b = math::Column(a_headAxes, 2);
+        const Vec3 backFlat{ b.x, 0.0f, b.z };
+        if (math::Length(backFlat) < 1e-3f) return FromHeadCm(a_head, a_headAxes, a_point);
+        const Vec3 back = math::Normalized(backFlat), up{ 0.0f, 1.0f, 0.0f };
+        const Vec3 right = math::Cross(up, back);
+        const Vec3 d = math::Sub(a_point, a_head);
+        return { math::Dot(d, right) * 100, math::Dot(d, up) * 100, -math::Dot(d, back) * 100 };
+    }
 
     // The laser sight's dot: square to the eye, the same size to it at any distance. a_degrees across.
     struct Facing

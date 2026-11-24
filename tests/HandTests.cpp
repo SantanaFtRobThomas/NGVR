@@ -67,6 +67,18 @@ int main()
         const auto turned = FromHeadCm({ 0, 1.6f, 0 }, math::RotY(math::Rad(90)), { -0.3f, 1.6f, 0 });   // left of where it started is ahead of it now
         CHECK(Near(turned.forward, 30) && Near(turned.right, 0) && Near(turned.up, 0));
     }
+    {   // From the head held level: a place 20 cm behind, 5 above and 15 right of the eyes in the room stays there however the head
+        // pitches, and turns with its yaw; along the head's own axes it moves as the head looks down.
+        const math::Vec3 head{ 0, 1.6f, 0 }, point{ 0.15f, 1.65f, 0.2f };
+        for (const float pitch : { -60.0f, -40.0f, 0.0f, 30.0f }) {
+            const auto l = FromHeadLevelCm(head, math::RotX(math::Rad(pitch)), point);
+            CHECK(Near(l.right, 15) && Near(l.up, 5) && Near(l.forward, -20));
+        }
+        const auto tilted = FromHeadCm(head, math::RotX(math::Rad(-40)), point);
+        CHECK(!Near(tilted.up, 5) && !Near(tilted.forward, -20));
+        const auto turned = FromHeadLevelCm(head, math::Mul(math::RotY(math::Rad(90)), math::RotX(math::Rad(-40))), { 0.2f, 1.65f, -0.15f });
+        CHECK(Near(turned.right, 15) && Near(turned.up, 5) && Near(turned.forward, -20));
+    }
     // Heading 90 (east): forward in the room is east in the game.
     CHECK(Near(TrackToGame(math::Vec3{ 0, 0, -1 }, 0, math::Rad(90)), { 1, 0, 0 }));
     // The head turned 90 right in the room and the anchor with it: its new forward (+x in tracking) lies along the heading.

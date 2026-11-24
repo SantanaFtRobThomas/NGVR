@@ -204,6 +204,7 @@ namespace ngvr::config
         "VATS.fGunPickRadius",
         "VATS.fGunPickEverySeconds",
         "Throw.bLog",
+        "Throw.bBackLevel",
         "Throw.bFingersFitModel",
         "Throw.bLightAlongFlame",
         "Grab.bLog",

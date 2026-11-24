@@ -110,8 +110,8 @@ namespace
         CHECK(!o.owns);
     }
 
-    // The default slots' centres and their front, sides, top and bottom stay out of [Throw]'s place behind the back. The back of a hip's
-    // sphere reaches into it (the estimate has the hips 8 cm behind the eyes); there a slot that acts is the holsters', Holsters.cpp.
+    // The default slots' centres and their front, sides, top and bottom stay out of [Throw]'s place over the shoulder. Where a slot
+    // would reach into it, a slot that acts is the holsters', Throw.cpp.
     void ClearOfTheThrow()
     {
         const ngvr::throwing::Back back;
@@ -221,6 +221,28 @@ void Zoned()
     CHECK(!PointsDown(NAN, 30, true, 5));
 }
 
+// [Throw]'s place over the shoulder and sLayout=Two's zones (their defaults) share nowhere, so a grip for a grenade never holsters
+// and one at the side never takes a grenade. The user's grips of 2026-11-24 behind the hip are the side's, not the throw's.
+void NeverWithTheThrow()
+{
+    const Zones z;
+    const ngvr::throwing::Back back;
+    int inThrow = 0;
+    for (float r = -40; r <= 40; r += 2)
+        for (float f = -60; f <= -8; f += 2)
+            for (float u = -9; u <= 30; u += 1) {
+                if (!ngvr::throwing::AtBack(r, f, u, back)) continue;
+                ++inThrow;
+                CHECK(!InZone(0, r, f, u, z, 0) && !InZone(1, r, f, u, z, 0));
+            }
+    CHECK(inThrow > 1000);
+    const float grips[][3]{ { 31, -26, -34 }, { 19, -25, -41 }, { 23, -23, -41 } };
+    for (const auto& p : grips) {
+        CHECK(ZoneAt(p[0], p[1], p[2], z, -1, 3) == 0);
+        CHECK(!ngvr::throwing::AtBack(p[0], p[1], p[2], back));
+    }
+}
+
 int main()
 {
     Parse();
@@ -232,6 +254,7 @@ int main()
     ClearOfTheThrow();
     Two();
     Zoned();
+    NeverWithTheThrow();
     std::printf("HolstersTests: all passed\n");
     return 0;
 }

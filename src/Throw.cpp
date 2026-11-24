@@ -1202,7 +1202,9 @@ namespace ngvr::throwing
             m::Mat3 axes;
             std::memcpy(axes.m, frame.head.rot, sizeof axes.m);
             const auto& p = frame.hand[on].pose.pos;
-            const hands::FromHead from = hands::FromHeadCm({ frame.head.pos[0], frame.head.pos[1], frame.head.pos[2] }, axes, { p[0], p[1], p[2] });
+            // [Throw] bBackLevel: from the head held level, so looking down doesn't move the place over the shoulder
+            const m::Vec3 headAt{ frame.head.pos[0], frame.head.pos[1], frame.head.pos[2] }, handAt{ p[0], p[1], p[2] };
+            const hands::FromHead from = s.throwBackLevel ? hands::FromHeadLevelCm(headAt, axes, handAt) : hands::FromHeadCm(headAt, axes, handAt);
             // [Holsters]: a hand in a slot that would holster or draw isn't reaching for a throwable
             in.atBack = AtBack(from.right, from.forward, from.up, { s.throwBack[0], s.throwBack[1], s.throwBack[2], s.throwBack[3] }) && !holsters::AtSlotThatActs(on);
         }
