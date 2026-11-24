@@ -67,6 +67,10 @@ namespace ngvr
         // newest head and hand poses in a_poses (poses only: the buttons are WaitFrame's); false when this backend doesn't wait there
         // or this frame's wait was already made. WaitFrame then hands the compositor the frame (PostPresentHandoff) without waiting.
         virtual bool            WaitBeforeEyes(Frame& a_poses) { (void)a_poses; return false; }
+        // [VR] bWaitAtGBuffer: instead of WaitBeforeEyes at the world's render, the poses this frame will be shown at, predicted before
+        // its wait, which the caller then makes with WaitBeforeEyes at the left eye's G-buffer (its poses unused). True with them in
+        // a_poses; false when this backend can't, or this frame's wait was already made (then WaitBeforeEyes as before).
+        virtual bool            PredictBeforeWait(Frame& a_poses) { (void)a_poses; return false; }
         Pose                    WaitPose() { return WaitFrame().head; }
         virtual bool            Submit(ID3D11Texture2D* a_left, ID3D11Texture2D* a_right, bool a_linear) = 0;  // linear: float texture, not gamma-encoded
         virtual const char*     Name() const = 0;

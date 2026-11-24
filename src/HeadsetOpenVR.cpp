@@ -3,6 +3,7 @@
 #include "Headset.h"
 #include "KeyboardLogic.h"
 #include "MathLogic.h"
+#include "PredictLogic.h"
 #include <chrono>
 #include <format>
 #include <cstring>
@@ -542,12 +543,26 @@ namespace ngvr
                 if (m_owed) {   // [VR] bLatePoseWait: a frame handed over drew no world, so no wait was made for it: one now, as Submit wants
                     vr::TrackedDevicePose_t poses[vr::k_unMaxTrackedDeviceCount];
                     Wait(poses, "the submit");
+                    ++m_submitWaits;
+                    m_predicted = false;   // [VR] bWaitAtGBuffer: a frame whose left eye's G-buffer never came; its poses still the predicted
                 }
                 const auto space = a_linear ? vr::ColorSpace_Linear : vr::ColorSpace_Gamma;
-                vr::Texture_t left{ a_left, vr::TextureType_DirectX, space };
-                vr::Texture_t right{ a_right, vr::TextureType_DirectX, space };
-                const auto e1 = m_compositor->Submit(vr::Eye_Left, &left);
-                const auto e2 = m_compositor->Submit(vr::Eye_Right, &right);
+                vr::EVRCompositorError e1, e2;
+                if (std::exchange(m_submitPosePending, false)) {
+                    // [VR] bWaitAtGBuffer: drawn from poses predicted before the wait, so the compositor's told which (openvr.h: "Allows
+                    // specifying pose used to render provided scene texture (if different from value returned by WaitGetPoses)")
+                    vr::VRTextureWithPose_t left{}, right{};
+                    left.handle = a_left; left.eType = vr::TextureType_DirectX; left.eColorSpace = space; left.mDeviceToAbsoluteTracking = m_submitPose;
+                    right.handle = a_right; right.eType = vr::TextureType_DirectX; right.eColorSpace = space; right.mDeviceToAbsoluteTracking = m_submitPose;
+                    e1 = m_compositor->Submit(vr::Eye_Left, &left, nullptr, vr::Submit_TextureWithPose);
+                    e2 = m_compositor->Submit(vr::Eye_Right, &right, nullptr, vr::Submit_TextureWithPose);
+                    CheckSubmittedPose();
+                } else {
+                    vr::Texture_t left{ a_left, vr::TextureType_DirectX, space };
+                    vr::Texture_t right{ a_right, vr::TextureType_DirectX, space };
+                    e1 = m_compositor->Submit(vr::Eye_Left, &left);
+                    e2 = m_compositor->Submit(vr::Eye_Right, &right);
+                }
                 if ((e1 != vr::VRCompositorError_None || e2 != vr::VRCompositorError_None) && m_submitErrors++ < 5)
                     REX::WARN("openvr: Submit errors {} {}", static_cast<int>(e1), static_cast<int>(e2));
                 return e1 == vr::VRCompositorError_None && e2 == vr::VRCompositorError_None;
@@ -561,8 +576,55 @@ namespace ngvr
                 m_worldSeen = true;
                 if (!m_owed) return false;   // this frame's wait was made after the present (the first frame, or one after no world)
                 vr::TrackedDevicePose_t poses[vr::k_unMaxTrackedDeviceCount];
-                if (Wait(poses, "the world's render") != vr::VRCompositorError_None) return false;
+                if (Wait(poses, m_predicted ? "the left eye's G-buffer" : "the world's render") != vr::VRCompositorError_None) { m_predicted = false; return false; }
                 ++m_lateWaits;
+                if (std::exchange(m_predicted, false)) { ++m_gBufferWaits; LearnFromWait(poses); }   // [VR] bWaitAtGBuffer
+                FillFrame(poses, a_poses);
+                return true;
+            }
+
+            // [VR] bWaitAtGBuffer: the frame's poses, predicted for when it's shown, before its wait (made at the left eye's G-buffer). The
+            // horizon is the wait's lead (how much sooner than the wait's return this is) and the runtime's own (how far ahead its wait
+            // predicts), both learned from the waits; until the headset has moved enough to learn it, a frame and the panel's lag.
+            bool PredictBeforeWait(Frame& a_poses) override
+            {
+                const auto& s = GetSettings();
+                if (!s.latePoseWait || !s.waitAtGBuffer) return false;
+                std::shared_lock l(m_live);
+                if (!m_compositor) return false;
+                m_worldSeen = true;
+                if (!m_owed) return false;
+                const auto space = m_compositor->GetTrackingSpace();
+                if (m_vsyncToPhotons < 0) m_vsyncToPhotons = std::max(0.0f, m_system->GetFloatTrackedDeviceProperty(vr::k_unTrackedDeviceIndex_Hmd, vr::Prop_SecondsFromVsyncToPhotons_Float));
+                const double fallback = 1.0 / (m_hz > 0 ? m_hz : 72.0f) + m_vsyncToPhotons;
+                const double own = m_runtimeHorizon.Seconds(fallback, kHorizonMinDen);
+                const double horizon = (m_lead.started ? m_lead.seconds : 0.005) + own;
+                vr::TrackedDevicePose_t poses[vr::k_unMaxTrackedDeviceCount];
+                m_system->GetDeviceToAbsoluteTrackingPose(space, static_cast<float>(horizon), poses, vr::k_unMaxTrackedDeviceCount);
+                m_system->GetDeviceToAbsoluteTrackingPose(space, 0.0f, m_unpredicted, vr::k_unMaxTrackedDeviceCount);
+                std::memcpy(m_predictedPoses, poses, sizeof poses);
+                m_predictAt = std::chrono::steady_clock::now();
+                m_predicted = true;
+                m_horizonUsed.Add(static_cast<float>(horizon * 1000.0));
+                const auto& hmd = poses[vr::k_unTrackedDeviceIndex_Hmd];
+                const auto& hmdNow = m_unpredicted[vr::k_unTrackedDeviceIndex_Hmd];
+                if (hmd.bPoseIsValid && hmdNow.bPoseIsValid) {   // does the runtime predict at all: the head moved by the horizon, at its speed
+                    const auto a = ToPose(hmd), b = ToPose(hmdNow);
+                    m_predictMoved.Add(predict::DistanceMm(a.pos, b.pos));
+                    const auto& v = hmdNow.vVelocity.v;
+                    m_headSpeed.Add(std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]));
+                }
+                FillFrame(poses, a_poses);
+                m_submitPosePending = hmd.bPoseIsValid && !a_poses.headsetOff;   // a held head isn't the predicted one
+                if (m_submitPosePending) m_submitPose = hmd.mDeviceToAbsoluteTracking;
+                return true;
+            }
+
+        private:
+            static constexpr double kHorizonMinDen = 0.5;   // squared speed (m/s) summed over the kept frames before the fit's trusted
+            void FillFrame(const vr::TrackedDevicePose_t* a_in, Frame& a_poses)
+            {
+                const auto* poses = a_in;
                 a_poses.head = ToPose(poses[vr::k_unTrackedDeviceIndex_Hmd]);
                 const vr::TrackedDeviceIndex_t index[2]{ m_system->GetTrackedDeviceIndexForControllerRole(vr::TrackedControllerRole_LeftHand),
                     m_system->GetTrackedDeviceIndexForControllerRole(vr::TrackedControllerRole_RightHand) };
@@ -574,10 +636,57 @@ namespace ngvr
                 a_poses.headsetOff = m_level != vr::k_EDeviceActivityLevel_UserInteraction && m_level != vr::k_EDeviceActivityLevel_UserInteraction_Timeout;
                 ApplyFakeInput(a_poses);
                 HoldHeadWhenOff(a_poses);
-                return true;
+            }
+            // [VR] bWaitAtGBuffer, as the wait returns: the lead and the runtime's horizon learned, and how far the predicted poses were
+            // from the waited ones (and, as the control, how far the poses unpredicted at the prediction were).
+            void LearnFromWait(const vr::TrackedDevicePose_t* a_waited)
+            {
+                const auto now = std::chrono::steady_clock::now();
+                m_lead.Add(std::chrono::duration<double>(now - m_predictAt).count(), 0.05);
+                vr::TrackedDevicePose_t current[vr::k_unMaxTrackedDeviceCount];
+                m_system->GetDeviceToAbsoluteTrackingPose(m_compositor->GetTrackingSpace(), 0.0f, current, vr::k_unMaxTrackedDeviceCount);
+                m_runtimeHorizon.Decay(0.995);
+                const vr::TrackedDeviceIndex_t index[3]{ vr::k_unTrackedDeviceIndex_Hmd, m_system->GetTrackedDeviceIndexForControllerRole(vr::TrackedControllerRole_LeftHand),
+                    m_system->GetTrackedDeviceIndexForControllerRole(vr::TrackedControllerRole_RightHand) };
+                for (int i = 0; i < 3; ++i) {
+                    const auto d = index[i];
+                    if (d >= vr::k_unMaxTrackedDeviceCount) continue;
+                    const auto& w = a_waited[d];
+                    if (!w.bPoseIsValid) continue;
+                    const auto waited = ToPose(w);
+                    if (current[d].bPoseIsValid) {
+                        const auto c = ToPose(current[d]);
+                        const float offset[3]{ waited.pos[0] - c.pos[0], waited.pos[1] - c.pos[1], waited.pos[2] - c.pos[2] };
+                        m_runtimeHorizon.Add(offset, current[d].vVelocity.v);
+                    }
+                    if (m_predictedPoses[d].bPoseIsValid) {
+                        const auto p = ToPose(m_predictedPoses[d]);
+                        m_offPredicted[i][0].Add(predict::DistanceMm(p.pos, waited.pos));
+                        m_offPredicted[i][1].Add(predict::AngleDeg(p.rot, waited.rot));
+                    }
+                    if (m_unpredicted[d].bPoseIsValid) {
+                        const auto u = ToPose(m_unpredicted[d]);
+                        m_offUnpredicted[i][0].Add(predict::DistanceMm(u.pos, waited.pos));
+                        m_offUnpredicted[i][1].Add(predict::AngleDeg(u.rot, waited.rot));
+                    }
+                }
+            }
+            // [VR] bWaitAtGBuffer: whether the compositor took the pose submitted with the frame. Its newest frame's pose (the frame
+            // timing's m_HmdPose, "pose used by app to render this frame") against the last two submitted and the last two waited.
+            void CheckSubmittedPose()
+            {
+                m_submitted[1] = m_submitted[0];
+                m_submitted[0] = m_submitPose;
+                vr::Compositor_FrameTiming t{};
+                t.m_nSize = sizeof t;
+                if (!m_compositor->GetFrameTiming(&t, 0)) { ++m_poseCheck[3]; return; }
+                const auto same = [](const vr::HmdMatrix34_t& a_a, const vr::HmdMatrix34_t& a_b) { return std::memcmp(&a_a, &a_b, sizeof a_a) == 0; };
+                const auto& used = t.m_HmdPose.mDeviceToAbsoluteTracking;
+                const bool submitted = same(used, m_submitted[0]) || same(used, m_submitted[1]);
+                const bool waited = same(used, m_waitedHmd[0]) || same(used, m_waitedHmd[1]);
+                ++m_poseCheck[submitted ? 0 : waited ? 1 : 2];
             }
 
-        private:
             // WaitGetPoses, its poses kept for a frame handed over without a wait. a_where names the place for the log.
             vr::EVRCompositorError Wait(vr::TrackedDevicePose_t* a_poses, const char* a_where)
             {
@@ -589,6 +698,8 @@ namespace ngvr
                 }
                 std::memcpy(m_poses, a_poses, sizeof m_poses);
                 m_havePoses = true;
+                m_waitedHmd[1] = m_waitedHmd[0];
+                m_waitedHmd[0] = a_poses[vr::k_unTrackedDeviceIndex_Hmd].mDeviceToAbsoluteTracking;
                 if (!m_whereLogged.contains(a_where)) {
                     m_whereLogged.insert(a_where);
                     REX::INFO("openvr: the pose wait made at {} ([VR] bLatePoseWait {})", a_where, GetSettings().latePoseWait ? 1 : 0);
@@ -604,12 +715,43 @@ namespace ngvr
                     m_waitFrames, m_lateWaits, m_handoffs, m_handoffs ? m_handoffMs / m_handoffs : 0.0, GetSettings().lateHandoff ? 1 : 0);
                 m_waitFrames = m_lateWaits = m_handoffs = 0;
                 m_handoffMs = 0;
+                if (!GetSettings().waitAtGBuffer) return;
+                const auto off = [](predict::Spread (&a_s)[3][2]) {
+                    std::string out;
+                    constexpr const char* kNames[3]{ "head", "left hand", "right hand" };
+                    for (int i = 0; i < 3; ++i)
+                        out += std::format("{}{} {:.1f} mm {:.2f} deg (most {:.1f}, {:.2f})", i ? ", " : "", kNames[i], a_s[i][0].Mean(), a_s[i][1].Mean(), a_s[i][0].most, a_s[i][1].most);
+                    return out;
+                };
+                REX::INFO("openvr: [VR] bWaitAtGBuffer: {} waits at the left eye's G-buffer, {} at the submit; poses predicted {:.1f} ms ahead (the wait's "
+                    "return {:.1f} ms later, the runtime's own horizon {:.1f} ms, {}); predicted against waited: {}; unpredicted against waited: {}; "
+                    "the prediction moved the head {:.1f} mm at {:.2f} m/s; the compositor's frame pose was the submitted one {} times, the waited one {}, "
+                    "neither {}, unread {}",
+                    m_gBufferWaits, m_submitWaits, m_horizonUsed.Mean(), m_lead.seconds * 1000.0, m_runtimeHorizon.Seconds(0, kHorizonMinDen) * 1000.0,
+                    m_runtimeHorizon.Known(kHorizonMinDen) ? "learned" : "not yet learned, the fallback used", off(m_offPredicted), off(m_offUnpredicted),
+                    m_predictMoved.Mean(), m_headSpeed.Mean(), m_poseCheck[0], m_poseCheck[1], m_poseCheck[2], m_poseCheck[3]);
+                m_gBufferWaits = m_submitWaits = 0;
+                for (auto& d : m_offPredicted) for (auto& s : d) s.Reset();
+                for (auto& d : m_offUnpredicted) for (auto& s : d) s.Reset();
+                m_horizonUsed.Reset(); m_predictMoved.Reset(); m_headSpeed.Reset();
+                std::fill(std::begin(m_poseCheck), std::end(m_poseCheck), 0);
             }
             vr::TrackedDevicePose_t m_poses[vr::k_unMaxTrackedDeviceCount]{};
             bool m_havePoses = false, m_owed = false, m_worldSeen = false;
             double m_handoffMs = 0;   // PostPresentHandoff's time over CountWaits' frames
             int m_waitFrames = 0, m_lateWaits = 0, m_handoffs = 0;
             std::set<std::string> m_whereLogged;
+            // [VR] bWaitAtGBuffer
+            bool m_predicted = false, m_submitPosePending = false;
+            int m_gBufferWaits = 0, m_submitWaits = 0;
+            float m_vsyncToPhotons = -1;
+            std::chrono::steady_clock::time_point m_predictAt{};
+            vr::TrackedDevicePose_t m_predictedPoses[vr::k_unMaxTrackedDeviceCount]{}, m_unpredicted[vr::k_unMaxTrackedDeviceCount]{};
+            vr::HmdMatrix34_t m_submitPose{}, m_submitted[2]{}, m_waitedHmd[2]{};
+            predict::Horizon m_runtimeHorizon;
+            predict::Lead m_lead;
+            predict::Spread m_offPredicted[3][2], m_offUnpredicted[3][2], m_horizonUsed, m_predictMoved, m_headSpeed;
+            int m_poseCheck[4]{};   // the compositor's frame pose: the submitted, the waited, neither, unread
             std::shared_mutex  m_live;
             vr::EDeviceActivityLevel m_level = vr::k_EDeviceActivityLevel_Unknown;
             vr::IVRSystem*     m_system = nullptr;
@@ -688,9 +830,11 @@ namespace ngvr
                 if (late) { m_owed = true; ++m_handoffs; }
                 else { Pace(); m_owed = false; }
                 if (GetSettings().latePoseWait && ++m_waitFrames == 3600) {
-                    REX::INFO("fake headset: of {} frames, {} waited as the world's render started and were handed over without one {} times ([VR] bLatePoseWait)",
-                        m_waitFrames, m_lateWaits, m_handoffs);
-                    m_waitFrames = m_lateWaits = m_handoffs = 0;
+                    REX::INFO("fake headset: of {} frames, {} waited as the world's render started and were handed over without one {} times ([VR] bLatePoseWait); "
+                        "{} of those waits at the left eye's G-buffer, their poses taken {:.2f} ms before its return ([VR] bWaitAtGBuffer {}); {} waits at the submit",
+                        m_waitFrames, m_lateWaits, m_handoffs, m_gBufferWaits, m_gBufferWaits ? m_leadMs / m_gBufferWaits : 0.0, GetSettings().waitAtGBuffer ? 1 : 0, m_submitWaits);
+                    m_waitFrames = m_lateWaits = m_handoffs = m_gBufferWaits = m_submitWaits = 0;
+                    m_leadMs = 0;
                 }
                 Frame f = Build();
                 f.late = late;
@@ -740,7 +884,7 @@ namespace ngvr
             // late frames as longer frames (16 ms, none shown twice), not a missed vsync, so there is no vsync grid here.
             bool Submit(ID3D11Texture2D* a_left, ID3D11Texture2D*, bool) override
             {
-                if (m_owed) { m_owed = false; Pace(); }   // [VR] bLatePoseWait: a frame handed over that drew no world
+                if (m_owed) { m_owed = false; Pace(); ++m_submitWaits; m_predicted = false; }   // [VR] bLatePoseWait: a frame handed over that drew no world
                 if (GetSettings().fakePaceHz <= 0.0f || !a_left) return true;
                 if (!m_paceCtx) {
                     ID3D11Device* d = nullptr;
@@ -764,6 +908,19 @@ namespace ngvr
                 m_owed = false;
                 Pace();
                 ++m_lateWaits;
+                if (std::exchange(m_predicted, false)) {   // [VR] bWaitAtGBuffer: the frame's poses were taken before it, this long
+                    ++m_gBufferWaits;
+                    m_leadMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - m_predictAt).count();
+                } else a_poses = Build();
+                return true;
+            }
+            bool PredictBeforeWait(Frame& a_poses) override
+            {
+                if (!GetSettings().latePoseWait || !GetSettings().waitAtGBuffer) return false;
+                m_worldSeen = true;
+                if (!m_owed) return false;
+                m_predicted = true;
+                m_predictAt = std::chrono::steady_clock::now();
                 a_poses = Build();
                 return true;
             }
@@ -807,8 +964,10 @@ namespace ngvr
             std::chrono::steady_clock::time_point m_paceLast{}, m_paceSubmit{};
             double m_paceTail = 0;
             int m_paceFrames = 0;
-            bool m_owed = false, m_worldSeen = false;   // [VR] bLatePoseWait, as OpenVRHeadset's
-            int m_waitFrames = 0, m_lateWaits = 0, m_handoffs = 0;
+            bool m_owed = false, m_worldSeen = false, m_predicted = false;   // [VR] bLatePoseWait, as OpenVRHeadset's; bWaitAtGBuffer
+            std::chrono::steady_clock::time_point m_predictAt{};
+            double m_leadMs = 0;
+            int m_waitFrames = 0, m_lateWaits = 0, m_handoffs = 0, m_gBufferWaits = 0, m_submitWaits = 0;
         };
 
         Headset* g_headset = nullptr;

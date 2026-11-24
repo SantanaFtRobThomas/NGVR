@@ -85,6 +85,9 @@ namespace ngvr
         // Timing: wall-clock per stage, averaged over the frames between two log lines.
         struct Stat { double sum = 0; std::uint64_t n = 0; void add(double v) { sum += v; ++n; } double avg() { return n ? sum / static_cast<double>(n) : 0; } void reset() { sum = 0; n = 0; } };
         double g_lateWaitMs = 0;   // [VR] bLatePoseWait: this frame's wait at the world's render, added to the present's in g_tWait
+        // [VR] bWaitAtGBuffer: this frame's poses were predicted at the world's render (g_predicted), so its wait is owed at the left
+        // eye's G-buffer, armed once the scope's render is done (g_waitArmed). g_gBufferWaitHooked: the G-buffer's site is hooked.
+        bool g_predicted = false, g_waitArmed = false, g_gBufferWaitHooked = false;
         Stat   g_tLateWait;        // [VR] bLatePoseWait: g_tWait's share made at the world's render; the rest is the present's (PostPresentHandoff)
         Stat   g_tToWorld;         // from the end of the present's wait to the world's render: the work bLatePoseWait lets run beside the GPU
         std::chrono::steady_clock::time_point g_waitEnded{};   // the end of the last present's wait
@@ -2485,11 +2488,18 @@ namespace ngvr
             treeguard::RenderStarts(s.treeEditsBetweenRenders && g_stereoFrame);   // before the counts: a wait for an edit isn't an overlap; ended at the right eye
             g_pollsAtWorldStart = InputPollCount();
             g_cameraUpdatesAtWorldStart = CameraUpdateCount();
+            g_predicted = g_waitArmed = false;
             if (hs && s.latePoseWait) {
                 // [VR] bLatePoseWait: the frame's wait made here, once the game's update is done, so the update ran while the GPU finished the
                 // frame before. The camera (PlaceCameraFromNewestPose) and the hands (hands::Update) below take these poses.
+                // [VR] bWaitAtGBuffer: the poses predicted here instead, and the wait made at the left eye's G-buffer (WaitAtGBuffer).
                 const auto tw0 = std::chrono::steady_clock::now();
-                if (Frame late; hs->WaitBeforeEyes(late)) {
+                Frame late;
+                if (s.waitAtGBuffer && g_gBufferWaitHooked && g_stereoFrame && hs->PredictBeforeWait(late)) {
+                    g_predicted = true;
+                    hands::SteadyHands(late);
+                    SetLatestPoses(late);
+                } else if (hs->WaitBeforeEyes(late)) {
                     hands::SteadyHands(late);
                     SetLatestPoses(late);
                 }
@@ -2544,6 +2554,7 @@ namespace ngvr
             gputimer::Stamp(gputimer::kStart);
             RenderScope(gfx);
             gputimer::Stamp(gputimer::kScope);
+            g_waitArmed = std::exchange(g_predicted, false);   // [VR] bWaitAtGBuffer: after the scope's render, which may fill a G-buffer of its own
             t0 = std::chrono::steady_clock::now();
             g_stageEyeMark = t0;
             g_stageEyeDraws = g_drawCalls;
@@ -3770,10 +3781,23 @@ namespace ngvr
             else foveate::Enter(g_eyeIndex, static_cast<foveate::Stage>(a_kind), MainDepthTexture());
         }
         REL::THook<StageFn>* g_gBufferHook = nullptr;
+        // [VR] bWaitAtGBuffer: the frame's wait, owed since its poses were predicted at the world's render, made as the left eye's G-buffer
+        // starts: what the render thread did before it (the eye's setup, the culls) ran while the GPU finished the frame before.
+        void WaitAtGBuffer()
+        {
+            g_waitArmed = false;
+            auto* hs = GetHeadset();
+            if (!hs) return;
+            const auto t0 = std::chrono::steady_clock::now();
+            Frame waited;
+            hs->WaitBeforeEyes(waited);
+            g_lateWaitMs += Ms(t0, std::chrono::steady_clock::now());
+        }
         std::uint64_t HookedGBuffer(std::uint64_t a_1, std::uint64_t a_2, std::uint64_t a_3, std::uint64_t a_4)
         {
             // [Stereo] bSinglePass: the left eye's G-buffer drawn for both eyes, the right eye's put in from it and left out
             const int eye = g_eyeIndex;
+            if (g_waitArmed && eye == 0) WaitAtGBuffer();
             const bool onePass = GetSettings().singlePass && g_stereoFrame && (eye == 0 || eye == 1);
             if (onePass && eye == 1 && onepass::SkipRight(g_context)) return 0;
             SetInGBuffer(true);
@@ -3944,6 +3968,7 @@ namespace ngvr
             const auto t0 = std::chrono::steady_clock::now();
             const bool inEye = g_stereoFrame && (eye == 0 || eye == 1);
             if constexpr (N == 0) { if (inEye) { g_stageBeforeMs[eye] += Ms(g_stageEyeMark, t0); g_stageBeforeDraws[eye] += g_drawCalls - g_stageEyeDraws; gputimer::StageStamp(eye, "start"); } }
+            if constexpr (kStages[N].site == kPrepassSite) { if (g_waitArmed && eye == 0) WaitAtGBuffer(); }   // [VR] bWaitAtGBuffer
             if constexpr (kStages[N].site == 0x21fa02c) { if (inEye && g_stageFrames == 599) LogLightLists(eye); }
             TraceLightFlag("before", kStages[N].name);
             // [Stereo] bSinglePass: the right eye's G-buffer, put in from the left eye's pass
@@ -5314,6 +5339,11 @@ namespace ngvr
         REX::INFO("stereo: bokeh depth of field IsActive hook {}", bokehHook.Enable() ? "installed" : "FAILED");
         if (GetSettings().traceTaa) InstallTaaTrace();
         if (GetSettings().traceStages) InstallStageTrace();
+        if (GetSettings().latePoseWait && GetSettings().waitAtGBuffer) {
+            g_gBufferWaitHooked = REX::FModule::GetExecutingModule().GetFileVersion() == REL::Version{ 1, 11, 240, 0 } && EnsureGBufferHook();
+            REX::INFO("stereo: the pose wait at the left eye's G-buffer, its poses predicted at the world's render ([VR] bWaitAtGBuffer): {}",
+                g_gBufferWaitHooked ? "hooked" : "FAILED, the wait stays at the world's render");
+        }
         if (GetSettings().traceUiBinds) InstallUiBindTrace();
         if ((GetSettings().menuTurns && GetSettings().freshLayers) || GetSettings().inspectLayerWhenDrawn || GetSettings().worldTargetOther >= 0) InstallOmSetHook();
         if (GetSettings().singlePass) {
