@@ -6600,6 +6600,55 @@ borrowing off. The user's settings: Quality, single pass, render scale 0.8.
   edge as at the whole size; without its depth test at 0.5 it runs on over the gun; with the sight off there's none. So the depth
   test reads the drawn corner. Crops: the four left stills at 390,390, 240x120.
 
+### 90 Hz, the morning of 25 November (batches 1225 to 1231; f295aa8, 4a9aa75)
+
+- **SteamVR.** Its compositor died at 09:26:32 on a RANDR error (BadRROutput: a display change while the user was out), and
+  testrun.sh refused prS2 as it should. vrserver ignored TERM while vrmonitor lived; TERM to vrmonitor gave "[vrserver] Graceful
+  exit" within a second. Left closed, as the user asked on 2026-11-16.
+- **The rig at the user's INI with the late wait at the G-buffer (b238, Diamond City, their eye, paced at 90 Hz).** prB1: 11.15 ms
+  (89.7 fps), GPU 9.86 ms a frame, the pose wait 1.74 ms. Both the render thread and the GPU fit 90 Hz here; what's left is the
+  headset's own work (the compositor, ALVR's encode), which needs headset runs.
+- **The render thread there (prS2, sampled, b238).** Fallout4.exe 37.3%, ntdll 27.5% (waits: the pose wait alone is 1.2 ms of
+  11.36), DXVK 24.8% (SetConstantBuffers 4.9 and 1.7, createBufferResource 4.3, MapBuffer 3.1, allocateFromCache 1.2), NGVR 4.6%
+  (the occluder fill 1.6%, already eight cells a step). The game's own: FUN_142202b81 1.8%, the dynamic shapes' spin lock
+  (FUN_1416e4e80 and its release, whose `mfence` before a `lock cmpxchg` is redundant on x86) 1.6%. Not pursued: the render
+  thread isn't the limit at these settings.
+- **The passes in order (f295aa8).** `[Debug] bTraceGpuPasses` now logs the 300th frame's marks in their order once a run
+  ("gpu order:" lines, a run of one name as one line), and names the spans of DrawWorld::Imagespace (0x1421fa200) by the
+  interface calls: `if0`, `is.15-21` (effects 15 to 21, after the first call), `if1`. gpO3 (b240) at the user's INI, the left eye
+  after its tonemap (rt3, rt4 at 700x763):
+
+  | Span | Target | ms | Kind |
+  |---|---|---|---|
+  | is.15-21 | the window's back buffer, 2096x1184 | 0.055 | measured |
+  | if1 | rt18 (the UI's layer) with depth | 0.025 | measured |
+  | if1 | rt17 at the eye's size (logical 62, the HUD glow's copy) | 0.076 | measured |
+  | if1 | rt36, rt37 175x190 (its blur) | 0.016 | measured |
+  | if1 | rt18, then the back buffer with the UI's depth | 0.037 | measured |
+
+  The right eye has the same, with two more back-buffer passes in its if1 (0.020, 0.047). `sInterfaceOnceMenus` with HUDMenu
+  listed (the first call skipped in ordinary play) changed none of them (gpO2; GPU 9.91, 9.83 against 9.93, 9.93, batch-1228):
+  in ordinary play the first call draws nothing that costs.
+- **`[Stereo] bInterfaceLayersOnce` and `bImageSpaceTailOnce` (4a9aa75, off in the repo).** The left eye's second interface call
+  and its effects 15 to 21 skipped: the UI's layers are drawn once after both eyes, and each eye's picture is taken from
+  iWorldTarget before effects 15 to 21, so the left eye's went to the layers and the back buffer, which the right eye's then
+  drew again. The second is a five-argument hook at 0x1421fa2b7 with the site's bytes checked (call 0x142185420, 15 and 21 set
+  up). Batch-1230, the user's INI at their eye, paced at 90 Hz, Diamond City:
+
+  | Runs | Keys | GPU ms a frame | Left eye's image space ms | Kind |
+  |---|---|---|---|---|
+  | ilA1, ilA2 | both 0 | 9.82, 9.92 | 0.40, 0.42 | measured |
+  | ilB1, ilB2 | both 1 | 9.49, 9.60 | 0.13, 0.11 | measured |
+
+  0.32 ms a frame less GPU on average. gpO4 (both 1, in order): after the left eye's rt4 nothing until DLSS. At the consumer:
+  the UI's layer (rt18 at the present, colour and alpha) the same to the bit in ilP0 and ilP1 (75165 drawn pixels each); the
+  window's picture the same by eye; the eyes differ run to run as much off against on (2.7 to 4.9% of pixels past 16) as off
+  against off (3.1 to 4.0%), and left against right within a run alike (-1.24 and -1.18 in mean). Batch-1231, the layer and
+  both eyes at the still: in power armor (ilQ0, ilQ1, pam.sh) the layer differs only at the hint's animated Vault Boy and a
+  compass mark, the glow and bars alike; with a container open in power armor (ilC) only at the turning helmet and a compass
+  mark, the item in both eyes; in the Pip-Boy's INV with a gun's model (ilV) only at a dim compass blip (at most 53), the model
+  in both eyes. Not run: VATS, the lockpick, the workbench, a terminal, a scope. Both are the user's to turn on (timing).
+
 ### GPU and frame time (2026-11-24 night)
 
 The user asked for GPU time back without losing quality, and named custom shaders, smarter borrowing, preculled objects, other
