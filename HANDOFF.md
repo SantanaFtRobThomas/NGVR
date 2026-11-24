@@ -6351,19 +6351,22 @@ fFakePaceHz` (fc1e12f) makes the fake headset wait that way: it matched five hea
 
 **The late pose wait (`[VR] bLatePoseWait`, fe4bcd5, off).** openvr.h: `WaitGetPoses` "should be called at the last moment before needing
 to start rendering", and `PostPresentHandoff` is for a game that can't wait right after its present. With it on, the frame's
-handed over with `PostPresentHandoff` and no wait; the wait is made in `HookedRenderPreUI`, before `PlaceCameraFromNewestPose`
+handed over with no wait (and with `PostPresentHandoff` only under `[VR] bLateHandoff=1`); the wait is made in `HookedRenderPreUI`, before `PlaceCameraFromNewestPose`
 and `hands::Update`, which take its poses through `SetLatestPoses` (poses only, the serial kept, so `Actions`' once-a-frame events
 don't go twice; the camera re-places on a pose count). The present's frame keeps fresh buttons and takes the last render's
 steadied poses (`TakeLatestPoses`); `SteadyHands` runs once a frame, on the late poses. A frame with no world (a loading screen)
 waits at the present; a submit with a wait owed waits first, so every `Submit` follows a `WaitGetPoses`. The log counts where each
-wait was made every 3600 frames. Proof is the rig only: the fake goes through the same Stereo path (handoffs = late waits + 1).
+wait was made every 3600 frames. The fake headset goes through the same Stereo path (handoffs = late waits + 1).
 On the real headset (a Quest 2 over ALVR held still at Sanctuary, sensor covered; batches 1155 to 1158, repeats within 0.14
 ms) it first bought nothing: PostPresentHandoff blocked 6.5 to 6.6 ms, as long as the wait it replaced (the timing line now
 splits the late wait's share out). f473069 drops the handoff by default (`[VR] bLateHandoff`, dev, 0), so the compositor starts at
 the late `WaitGetPoses`, openvr.h's usual order. Then: no menu 14.47 to 14.31 ms (hz4, hy2), the Pip-Boy 15.99 to 14.21 (hw5a/b,
 hy7), a container 17.48 to 15.19 (hz0, hz1); with borrowing off too, 13.95 and 13.99 with the Pip-Boy (hz2, hz3), the headset's 72
-Hz. SteamVR counted no frame shown late or twice. SteamVR's "game's GPU work" is a span from the wait's return, not busy time.
-Off in the repo and the user INI; the user's call.
+Hz with the headset still (repeated: ha2, four windows at 13.89 to 13.93), no headroom measured; AO's six keys on top read 14.60
+(ha5). Both runs' Quest captures show the world in both eyes. The no-menu gain is one run and small; the Pip-Boy and container gains are far
+above the noise. SteamVR's late and repeated-frame counts read 0 in every run, the 17 to 20 ms sessions too, so they prove nothing
+about the compositor; latency and judder with the headset moving are untested (the user's checklist). SteamVR's "game's GPU
+work" is a span from the wait's return, not busy time. Off in the repo and the user INI; the user's call.
 Open, not only the late wait's: a bluish patch on the near road beside the left hand (both eyes; blue minus red over a 120x80
 patch of the left still, -5.2 to -5.9 without it). Like for like (a spinning wait, no menu, DLAA on, default keys) it showed in 4
 of 5 late runs (lpw1, lpwa, lhl1, lhe1; not lhf1) and 1 of 8 late-off runs (cfq3 -3.05). The strong late-off cases each had
@@ -6395,7 +6398,7 @@ wait left the render thread's eyes at 5.47 ms against 5.20 spinning, with the fa
 isn't clocking down: no case for changing the EPP.
 
 Commits: fdb4970 (the rig spins, `bFakePaceSleep`, the pass timer's left-out count), 02a0c20 (`sInterfaceOnceMenus`), fe4bcd5
-(`bLatePoseWait`), f423d9f (`bLogEyeHistory`). User INI: `[Stereo] sInterfaceOnceMenus=ContainerMenu`; `[VR] bLatePoseWait=0` written in for checklist item
+(`bLatePoseWait`), f423d9f (`bLogEyeHistory`), f473069 (no handoff, `[VR] bLateHandoff`). User INI: `[Stereo] sInterfaceOnceMenus=ContainerMenu`; `[VR] bLatePoseWait=0` written in for checklist item
 61; `bBorrowRightEye` left on, as both change what the eyes see or when.
 
 **The named topics.** Custom shaders: none rewritten; the profile's biggest pass is DLAA (NVIDIA's, closed), and the
