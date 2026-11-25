@@ -6980,6 +6980,46 @@ comparison below alternates its runs, so the load is the same on both sides.
   discard path (createBufferResource, allocateFromCache, MapBuffer and Map together about 13% of the path in rsV1) and would
   compare about 8.5 MB of constants a frame to find them. Not built.
 
+### Dynamic DLSS's scope zoom: the eyes' screen coordinates, 25 November evening (batches 1279 to 1290; uncommitted diagnostics)
+
+- **Where it is.** The eyes' image-space draws read their texture coordinates from a second vertex stream: 80 bytes, stride 4, five
+  16-byte slots, one a frame by the ring index at 0x1438e13c4. The values are halves, each the render's ratio times 2. With the scope at
+  0.313 the eyes' tonemap read 0x3902 (0.626), with its render off 0x3c4c (1.074, the eyes' 0.537), and at 0.40 0x3a66 (ptZ7, ptO7,
+  ptY7, batch-1289). FUN_142186110, called from Render_PreUI at 0x1421f9f3b on every render, writes them into ImageSpaceManager's
+  dynamic screen shape (+0x38). The draw at 0x14221f2bd uploads them only when the shape's stamp (+0x174) isn't the frame counter
+  (ID 2704653), so the eyes reuse the scope's upload. The constant buffers were a dead end: stale pooled bytes.
+- **First fix, failed.** `[DLSS] bDynamicFreshUvs` (dev, off, uncommitted): after the scope's render, a discard map of the shape's
+  vertex buffer and the stamp set stale. No change: the eyes' tonemap still read 0x3902, and DLSS's input was as far from the control
+  with it as without (fxN1, fxF1, fxO1, ptN8; batch-1290). Next: log the stamp, the counter and the shape's CPU halves (+0x180) after
+  the scope's render and after eye 0, and compare the pointer the game takes through the shape's vtable +0x58 with the one written.
+  The other way out stays: the scope's picture at the eyes' ratio (scS1 framed right).
+
+### The user's evening play: reflections and a ghost, 25 November evening (batches 1291 to 1296; ea8679b)
+
+The user's INI went to Quality, both waits, single pass, the once-a-frame keys and fSharpen 0.5 at 18:46 ("set them to the optimal
+ones"). Two issues from that play (playtest-open-2026-11-22.md, "New Issues").
+
+- **The right eye's reflections darker (F10s 18:52 and 18:54).** The test cell's workbench tanks and ammo can: silvery in the left
+  eye, dull in the right. Only with `bInterfaceLayersOnce` and `bImageSpaceTailOnce` both on: the tank 131 against 124 in three runs,
+  131 and 131 with either alone or both off (batches 1291, 1292). The pixel trace (ptA9 against ptC9, batch-1294): the right
+  composite read no sixth texture. The game binds a texture only when its record of the slot (the render thread's BSGraphics::Context
+  at its TLS block + 0xB20, shadowState +0x1B70, psTexture +0x3E0, compared at 0x1418176d8) holds another. The left composite's t6
+  stayed in the record, the right eye's world drew into that texture so D3D unbound it, and the right composite didn't bind it. Effects
+  15 to 21 or the interface's second call rebound the slots between the eyes. `[Stereo] bImageSpaceTailUnbind` (dev, 1; ea8679b)
+  takes the textures that are also targets off the pixel and compute stages and out of both records where the left eye's tail is
+  skipped. Batch-1295: on 131.0 and 131.4, off 130.6 and 123.6, both keys off 131.1 and 131.5; unT1's composite reads t6 again.
+- **A ghost of a fluorescent tube in the right eye (F10s 18:57, Diamond City).** A soft white bar under the stall's tube, by the NPC's
+  head. Reproduced at the F10's place and head (the where line's Hy0.0,-5.4,25.9). There with the once-a-frame keys on and off (dcA1,
+  dcC1), with the G-buffer wait off (gsE1) and with DLSS off (gsN1); gone with `bSinglePass=0` (gsB1). Single pass is off in the
+  user's INI since 19:16; the cause is open. Its recipe: batch-1293's dc().
+- **The 18:40 INI's cached buffers.** `sDxvkCachedResources=c` came out again at 18:46: it gained 1 ms where the processor held the
+  frame (UltraPerformance) and cost 0.3 ms where the GPU did (Quality whole size, batch-1278). Untested at Quality with both waits.
+- **The user's INI on the headset (batches 1296, 1297; Quest awake, sensor covered).** Quality, fRenderScale 0.8, both waits,
+  single pass off, the once-a-frame keys on with ea8679b. Diamond City's upper stands: 13.89 ms steady in all three runs, the game's
+  GPU work 11.7 to 11.9 ms; the once-a-frame keys off 12.1. Sanctuary 9.2. AO (item 69's six keys) on top: 12.0 at Diamond City,
+  9.4 at Sanctuary, the frame still 13.89 with no late frames. Both eyes match with AO and the fix (aoA1 128.3 and 128.6; batch-1298).
+  AO is on in the user's INI since 19:39.
+
 ### The render thread's waits and the game's culling, 25 November afternoon (batches 1241 to 1254; 8ae1059, 70c0995)
 
 Asked for: the render thread under 11.1 ms even when the GPU holds the frame. All runs: the user's INI with the late wait at the
