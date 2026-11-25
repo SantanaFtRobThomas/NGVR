@@ -6820,8 +6820,8 @@ unless said, their eye (2624x2860), Diamond City, paced at 120 Hz.
 - **Sanctuary (scA1, scA2 against scC1, scC2).** The frames sat at the 120 Hz cap either way: 8.38, 8.40 against 8.55, 8.34 ms. The
   render thread's world L went from 3.64, 3.65 to 3.13, 3.15 ms and the pose wait grew by as much.
 - **All dynamic resources (`a`, cbX1, one run).** 9.48 ms against 9.57 to 9.65 with `c`: within noise of `c`, and it puts the game's
-  dynamic vertex and index buffers in system memory too. `c` is the one to propose. Later, cv measured about 0.33 ms shorter than c, and NGVR.ini
-  can set it: see "Vertex buffers cached too" below.
+  dynamic vertex and index buffers in system memory too. `c` is the one to propose. NGVR.ini can set it since 9f0f1c7, and cv measured no better
+  than c without the sampler: see "DXVK's cached buffers from NGVR.ini" below.
 - **The user's mode again, with DXVK's log (batch-1261; `DXVK_LOG_LEVEL=info` exported, which Proton otherwise sets to none).**
   cbU2, cbU4 without: 13.07, 13.15 ms; cbU3, cbU5 with: 12.12, 12.18. With cbU0, cbU1, three pairs: 13.15, 13.07, 13.15 against
   12.02, 12.12, 12.18, about 1.0 ms shorter. With the late wait, the three pairs above: 0.7 to 0.9 ms (cbA2's 10.84 is the high
@@ -6868,7 +6868,7 @@ unless said, their eye (2624x2860), Diamond City, paced at 120 Hz.
   2189), the same query object split once and kept; vqL1 200 s turning and walking, 54 to 636 found a frame. No warning, no fault,
   a clean exit in both. The same set is proven for still views only; moving, these show no fault, not the same set.
 
-### Vertex buffers cached too, from NGVR.ini, and the buffers' unlock, 25 November night (batches 1269 to 1275; 7362931, 9f0f1c7)
+### DXVK's cached buffers from NGVR.ini; vertex buffers and the buffers' unlock tried, 25 November night (batches 1269 to 1276; 7362931, 9f0f1c7, HASH)
 
 All runs: the user's INI (no late wait unless said), their eye (2624x2860), Diamond City's upper stands, paced at 120 Hz. One core
 was busy throughout: the user's `alvr_dashboard` (started 24 November 18:54) spun at 100% of a core. It was left alone; every
@@ -6898,8 +6898,9 @@ comparison below alternates its runs, so the load is the same on both sides.
   | lwC1-2, lwV1-2 | late wait at the G-buffer | 10.35, 10.05 | 9.99, 9.89 | | measured |
   | cqC1-2, cqV1-2 | Quality, fRenderFraction=1, borrowing off | 15.93, 16.09 | 16.14, 16.12 | | measured |
 
-  cv saves about 0.33 ms more than c where the processor holds the frame and costs about 0.1 ms more (the GPU's 12.57, 12.69
-  against 12.79, 12.81) where the GPU does. Adding i saved nothing more. The memmove's share of the path didn't fall with cv. What
+  In these runs, all sampled at 250 a second, cv saved about 0.33 ms more than c where the processor held the frame and cost about
+  0.1 ms more (the GPU's 12.57, 12.69 against 12.79, 12.81) where the GPU did. Adding i saved nothing more. Without the sampler cv
+  saved no more than c (batch-1276, below). The memmove's share of the path didn't fall with cv. What
   went is the game's unlock straight after the copy: its 64-byte block (Fallout4.exe+16e4ec0, ID 2270751) was 2.0 to 4.3% of the
   path with c and below the 20 logged blocks in every cv run.
 - **The unlock's fence isn't the cost (batch-1275; the patch kept in `shots/work/s1112/probes/BufferUnlock.cpp`, not in the repo).**
@@ -6914,10 +6915,12 @@ comparison below alternates its runs, so the load is the same on both sides.
   | ubS1, ubS2 | plain store | 13.17, 13.23 | measured |
   | uqN1, uqN2 against uqS1, uqS2 | the game's against plain store, Quality | 15.69, 15.80 against 15.84, 15.77 | measured |
 
-  The unlock's samples went, and the same share turned up at the next locked instruction: DXVK's `IASetVertexBuffers` from 0 to
-  1.83% of the path, FUN_1421aefc0 from 0 to 1.93%, the spin lock's take (0x1402dd800) from 0 to 0.45% (ubN against ubS, two runs
-  each). So the drain is paid wherever the next lock comes; only not writing to write-combined memory saves it, which is what cv
-  does. Not kept.
+  The unlock's block left the 20 logged blocks and the frame didn't change (measured). The runs logged only 20 blocks, so what
+  grew is seen only where it crossed that cut: DXVK's `IASetVertexBuffers`, 0.13 to 0.23% of the path with the game's unlock where
+  200 blocks were logged (mmA0, mmA1, mmB0) and under the cut in ubN1, ubN2, was 1.67 and 1.99% in ubS1, ubS2. FUN_1421aefc0 and
+  the spin lock's take (0x1402dd800) also showed in ubS but were already 1.4 to 2.1% and 0.56% with the game's unlock elsewhere
+  (mmB0, cvC1, cvV1). So the drain is paid at the next locked instruction instead, DXVK's binding of the vertex buffer (inferred,
+  from that one function); only not writing to write-combined memory saves it, which is what cv does. Not kept.
 - **`[Game] sDxvkCachedResources` (player key, empty by default; `DxvkConfig.cpp`).** DXVK reads `DXVK_CONFIG` (after `dxvk.conf`,
   whose entries it overrides) when the first DXGI factory makes its instance, a refcounted singleton. The game makes its factory in
   the renderer's start, after plugins load, so NGVR sets the variable as it loads, before the headset and Streamline, adding
@@ -6936,6 +6939,25 @@ comparison below alternates its runs, so the load is the same on both sides.
   So at the user's mode cv makes the frame about 0.84 ms shorter (13.11 to 12.27), and at Quality's whole size about 0.33 ms longer
   (15.83 to 16.16), the GPU's own sum 0.35 ms longer. The key is empty in the repo and not added to the user's INI: their call.
   Their open items 93 and 94 can use it in place of the `dxvk.conf` line.
+- **None, c and cv in one batch, the sampler off (batch-1276, b271).** Rotated three times; c through `DXVK_CONFIG`, cv through
+  the key:
+
+  | Runs | Setting | Frame ms | GPU ms | Kind |
+  |---|---|---|---|---|
+  | nN1, nN2, nN3 | nothing cached | 12.88, 13.24, 13.16 | 9.89, 9.85, 9.93 | measured |
+  | nC1, nC2, nC3 | c | 12.12, 12.05, 12.09 | 9.04, 9.05, 9.04 | measured |
+  | nV1, nV2, nV3 | cv (the key) | 12.12, 12.07, 12.11 | 9.06, 9.00, 9.06 | measured |
+  | nsN1, nsV1 | Proton's own DXVK: nothing, then the key's cv | 12.85, 12.09 | 9.95, 9.04 | measured |
+
+  So unsampled, cv is no shorter than c, both about 1.0 ms shorter than nothing; the 0.33 ms between them in batches 1272 to 1274
+  showed only with the sampler suspending the render thread 250 times a second. Why the sampler hurts c more isn't known; one
+  guess is that suspending the thread mid-copy costs more while the copies go to write-combined memory (not tested). That also
+  leaves the unlock's share above (2.0 to 4.3% with c, sampled) open to the same doubt. cv costs more where the GPU holds the frame
+  (about 0.33 ms at Quality, dqN against dqV; c about 0.18, xqA against xqC), so c is the setting to propose, through the key. With
+  Proton's own DXVK (the two DLLs moved out, put back after and checked with cmp) DXVK's log had the key's line in effect, and no
+  shading-rate image, as foveated shading needs NGVR's build. The stills with cv differ from those without by 1.2 to 3.9% of
+  pixels, about as much as two runs of either differ from each other (2.6 to 3.5%: people moving), and each run's DXVK log has its
+  shading-rate line.
 
 ### The render thread's waits and the game's culling, 25 November afternoon (batches 1241 to 1254; 8ae1059, 70c0995)
 
