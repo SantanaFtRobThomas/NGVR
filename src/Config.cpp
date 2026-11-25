@@ -1716,6 +1716,7 @@ namespace ngvr
             s.singlePassCheck = std::clamp(r.getInt("Debug", "iSinglePassCheck", s.singlePassCheck), 0, 2);
             s.singlePassStencilBits = r.getInt("Debug", "iSinglePassStencilBits", s.singlePassStencilBits) & 0xFF;
             s.traceWaits = r.getBool("Debug", "bTraceWaits", s.traceWaits);
+            s.traceVisQuery = r.getBool("Debug", "bTraceVisQuery", s.traceVisQuery);
             s.traceCull = r.getBool("Debug", "bTraceCull", s.traceCull);
             s.traceD3dCalls = r.getBool("Debug", "bTraceD3dCalls", s.traceD3dCalls);
             s.sampleRenderThread = std::clamp(r.getInt("Debug", "iSampleRenderThread", s.sampleRenderThread), 0, 4000);

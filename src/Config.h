@@ -158,6 +158,7 @@ namespace ngvr
         bool        maskDepthBounds = false; // [Debug] test only: with fMaskRightEye, a third window state adds the depth bounds test
         float       maskRightEye = 0.0f;   // [Debug] test only: this share of the right eye's width gets no world draws, in every other GPU timer window
         bool        traceWaits = false;    // [Debug] what the render thread blocks on, by return address, in the log
+        bool        traceVisQuery = false; // [Debug] bTraceVisQuery: the game's culling jobs and the render thread's wait for them, timed
         bool        traceCull = false;     // [Debug] the frustum the camera holds and the one the cell cull reads, in the log
         bool        traceD3dCalls = false; // [Debug] D3D calls a frame on the immediate context, by method, and how buffers are mapped, in the log
         int         sampleRenderThread = 0; // [Debug] iSampleRenderThread: samples a second of the render thread's instruction pointer, logged by place

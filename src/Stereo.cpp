@@ -15,6 +15,7 @@
 #include "OnePass.h"
 #include "ShaderSwap.h"
 #include "ThreadTrace.h"
+#include "VisQuery.h"
 #include "DlssLogic.h"
 #include "DynamicResLogic.h"
 #include "Camera.h"
@@ -3010,6 +3011,7 @@ namespace ngvr
             g_tWorld0.add(Ms(t0, t1) - gBufferWait); g_tImage0.add(Ms(t1, t2)); g_tWorld1.add(Ms(t2, t3));
             if (s.traceStages) StageFrameDone();
             threadtrace::FrameDone();
+            visquery::FrameDone();
             g_tImageStart = t3;
         }
         // [Debug] iDumpFrame: every 8-bit colour render target after the image-space pass, to find where the picture is.
