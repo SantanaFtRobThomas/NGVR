@@ -7011,7 +7011,19 @@ ones"). Two issues from that play (playtest-open-2026-11-22.md, "New Issues").
 - **A ghost of a fluorescent tube in the right eye (F10s 18:57, Diamond City).** A soft white bar under the stall's tube, by the NPC's
   head. Reproduced at the F10's place and head (the where line's Hy0.0,-5.4,25.9). There with the once-a-frame keys on and off (dcA1,
   dcC1), with the G-buffer wait off (gsE1) and with DLSS off (gsN1); gone with `bSinglePass=0` (gsB1). Single pass is off in the
-  user's INI since 19:16; the cause is open. Its recipe: batch-1293's dc().
+  user's INI since 19:16. Its recipe: batch-1293's dc().
+  - **What it is (batches 1299 to 1302).** A box decal: the decal stage (FUN_1421f4de0, after the G-buffer; each item of the list
+    at [0x143e62188]+0x1d8 through FUN_1421fb5e0, drawn by FUN_1421f4490) draws a 36-index box with white albedo (f4f3f2) over the
+    right eye's pixel 293,359 only with single pass (sgA1; sgB1 has no decal there). The ghost sits where the left eye sees the tube
+    (the left eye's bright tube lies inside the ghost, the right eye's own tube beside it), so that draw is placed with the left
+    eye's camera.
+  - **Ruled out.** Buffer 12: written or not, the ghost is the same (spK1, spK2), and iSinglePassCheck finds only rows 24, 35 and 36
+    apart, as known. The camera record (the render thread's shadowState posAdjust and view-projection) and the shader camera
+    (ID 2712877, the NiCamera the decal stage reads, +0xa0) are the right eye's at the decal stage's start, the lights' and the
+    forward's, in both modes (crA1, crA2 against crB1, crB2; a test-only log, removed).
+  - **Next.** The left eye's place must be in data built during the left eye's G-buffer pass, which the right eye skips: the
+    decal items or what FUN_1421f4490 draws from, the decal's pixel shader's buffer t8, or a camera set inside the decal stage.
+    Log posAdjust and the vertex shader's constant buffers at the 36-index draw in the decal stage in both modes.
 - **The 18:40 INI's cached buffers.** `sDxvkCachedResources=c` came out again at 18:46: it gained 1 ms where the processor held the
   frame (UltraPerformance) and cost 0.3 ms where the GPU did (Quality whole size, batch-1278). Untested at Quality with both waits.
 - **The user's INI on the headset (batches 1296, 1297; Quest awake, sensor covered).** Quality, fRenderScale 0.8, both waits,
