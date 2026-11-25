@@ -35,6 +35,7 @@
 #include "AimLog.h"
 #include "AimLogic.h"
 #include "Grab.h"
+#include "Holotape.h"
 #include "Holsters.h"
 #include "Sight.h"
 #include "BoneTree.h"
@@ -2856,7 +2857,7 @@ namespace ngvr::hands
             m::Vec3 markAt[2];
             for (int i = 0; i < 2; ++i) {
                 m::Vec3 at;
-                marked[i] = grab::Marked(i, at);
+                marked[i] = grab::Marked(i, at) || holotape::Marked(i, at);   // a holotape a grip would take ([Pipboy] bTapeLit)
                 if (marked[i]) markAt[i] = track(m::Sub(at, world));
             }
             sight::SetMarks(marked, markAt);

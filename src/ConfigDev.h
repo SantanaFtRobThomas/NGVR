@@ -301,6 +301,8 @@ namespace ngvr::config
         "UI.bFlatOnPanel",
         "Pipboy.iScreenTarget",
         "Pipboy.bTapeLog",
+        "Pipboy.bTapePlays",
+        "Pipboy.bTapeLit",
         "Sight.iLayer",
         "Body.bFirstPersonArmFollows",
         "Body.bFirstPersonForearmKeepsLength",

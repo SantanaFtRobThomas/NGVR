@@ -19,6 +19,7 @@
 #include "HeldPoseLogic.h"
 #include "HiggsLogic.h"
 #include "Highlight.h"
+#include "Holotape.h"
 #include "Physics.h"
 #include "Headset.h"
 #include "Rays.h"
@@ -2324,9 +2325,10 @@ namespace ngvr::grab
             g_hinted[side] = on;
         }
         {
-            // [Grab] bHighlight: what each hand's dot is on, lit by the game's own highlight.
+            // [Grab] bHighlight: what each hand's dot is on, lit by the game's own highlight; a hand with nothing of the grab's lights the
+            // holotape its grip would take ([Pipboy] bTapeLit), which the grab doesn't hold, having no physics.
             const RE::NiPointer<RE::TESObjectREFR> left = g_markRef[0].get(), right = g_markRef[1].get();
-            RE::TESObjectREFR* const want[2]{ left.get(), right.get() };
+            RE::TESObjectREFR* const want[2]{ left ? left.get() : holotape::Lit(0), right ? right.get() : holotape::Lit(1) };
             highlight::Update(want);
         }
         if (g_equipCheck.base && now >= g_equipCheck.at) {

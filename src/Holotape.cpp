@@ -22,6 +22,7 @@
 #include <cmath>
 #include <cstring>
 #include <format>
+#include <mutex>
 
 // The tape is the first-person tree's 'TapREF' (its shape 'TapREF_mesh:0'), a child of the Pip-Boy's 'TapeDeck01': as a holotape on the
 // test cell's desk was played, 0.5 s into the animation it was at (-21.9 -22.7 -13.3) from the deck, 34 units (hft1); the stills had it in
@@ -50,6 +51,29 @@ namespace ngvr::holotape
         holsters::Owner             g_owner[2];
         std::atomic<bool>           g_owns[2]{};
         RE::NiPointer<RE::TESObjectREFR>& g_ready = Forever<RE::NiPointer<RE::TESObjectREFR>>();   // the tape a press would take now
+
+        // [Pipboy] bTapeLit: the tape a press would take, the hand whose press it is (-1 for none) and its middle, for [Grab]'s highlight
+        // (on the update thread) and its marker (read on the render thread).
+        std::mutex                        g_litMutex;
+        RE::NiPointer<RE::TESObjectREFR>& g_lit = Forever<RE::NiPointer<RE::TESObjectREFR>>();
+        int                               g_litSide = -1;
+        math::Vec3                        g_litAt{};
+
+        // [Pipboy] bTapePlays' read back: the tape put in the deck, and when to log whether the game plays it.
+        std::mutex                            g_checkMutex;
+        RE::BGSNote*                          g_checkNote = nullptr;
+        std::chrono::steady_clock::time_point g_checkAt{};
+
+        void SetLit(RE::TESObjectREFR* a_ref, int a_side)
+        {
+            std::scoped_lock l(g_litMutex);
+            g_lit = RE::NiPointer<RE::TESObjectREFR>(a_ref);
+            g_litSide = a_ref ? a_side : -1;
+            if (auto* const world = a_ref ? a_ref->Get3D() : nullptr) {
+                const auto& c = world->worldBound.center;
+                g_litAt = { c.x, c.y, c.z };
+            }
+        }
         std::chrono::steady_clock::time_point g_scanAt{}, g_logAt{};
 
         float UnitsPerCm() { return m::kUnitsPerMetre * GetSettings().worldScale / 100.0f; }
@@ -287,9 +311,25 @@ namespace ngvr::holotape
                 const bool took = ref->ActivateRef(player, nullptr, 1, false, false, false);
                 const auto after = player->GetInventoryObjectCount(note);
                 const bool load = after > before && pipboy;
+                const bool plays = load && GetSettings().pipboyTapePlays;
+                if (plays) {
+                    // As the game's own Play button does it (its handler, 0x140de01d0 on 1.11.240): the tape playing now stopped
+                    // (StopHolotape, 0x140d773c0), this one made the player's (PlayerCharacter +0xA40), then the deck's animation. Its
+                    // "holotapeLoaded" event plays the player's tape (HolotapeLoadedHandler: PlayHolotape with none given takes +0xA40), so
+                    // with nothing set there, the tape went in and nothing played (the play test of 2026-11-25, item 53).
+                    static REL::Relocation<void (*)(RE::PlayerCharacter*, RE::BGSNote*)> stop{ REL::ID{ 2233209 } };
+                    stop(player, nullptr);
+                    *reinterpret_cast<RE::BGSNote**>(reinterpret_cast<std::uintptr_t>(player) + 0xA40) = note;
+                }
                 if (load) pipboy->PlayPipboyLoadHolotapeAnim(note, false);
-                REX::INFO("holotape: {} activated by the player{}, the player's count {} to {}: {} ([Pipboy] bTapeInHand)", Named(ref.get()), took ? "" : " (refused)", before,
-                    after, load ? "the game's load into the Pip-Boy started" : "NOT loaded, as it wasn't taken");
+                REX::INFO("holotape: {} activated by the player{}, the player's count {} to {}: {}{} ([Pipboy] bTapeInHand)", Named(ref.get()), took ? "" : " (refused)", before,
+                    after, load ? "the game's load into the Pip-Boy started" : "NOT loaded, as it wasn't taken",
+                    load ? plays ? ", the tape set as the player's to play (bTapePlays)" : ", the player's tape left as it was (bTapePlays off)" : "");
+                if (load) {
+                    std::scoped_lock l(g_checkMutex);
+                    g_checkNote = note;
+                    g_checkAt = std::chrono::steady_clock::now() + std::chrono::seconds(6);
+                }
             });
         }
 
@@ -302,6 +342,7 @@ namespace ngvr::holotape
             if (!s.pipboyTapeInHand || g_gameLoading) {
                 if (g_held.ref) LetGo("let go: a load, or bTapeInHand off");
                 g_ready.reset();
+                SetLit(nullptr, -1);
                 g_owner[side] = {};
                 g_owns[0] = g_owns[1] = false;
                 return;
@@ -354,6 +395,7 @@ namespace ngvr::holotape
             }
             const bool blocked = hands::GunOut() || grab::OwnsGrip(side) || holsters::AtSlotThatActs(side);
             const bool ready = g_ready && !blocked && !g_held.ref;
+            SetLit(ready && s.pipboyTapeLit ? g_ready.get() : nullptr, side);
             const bool wasDown = g_owner[side].down;
             holsters::Own(g_owner[side], pressed, ready);
             if (pressed && !wasDown) {
@@ -384,6 +426,22 @@ namespace ngvr::holotape
             g_owns[side] = g_owner[side].owns || (g_held.ref && pressed);
             g_owns[1 - side] = false;
 
+            // bTapePlays' read back: 6 s after a tape went in, whether the game plays it, read on the task's thread as the game's own are.
+            {
+                RE::BGSNote* note = nullptr;
+                {
+                    std::scoped_lock l(g_checkMutex);
+                    if (g_checkNote && now >= g_checkAt) std::swap(note, g_checkNote);
+                }
+                if (auto* const task = note ? F4SE::GetTaskInterface() : nullptr)
+                    task->AddTask([note] {
+                        auto* const player = RE::PlayerCharacter::GetSingleton();
+                        const auto* const at = player ? *reinterpret_cast<RE::BGSNote* const*>(reinterpret_cast<std::uintptr_t>(player) + 0xA40) : nullptr;
+                        REX::INFO("holotape: {:08X} 6 s after it went in: {}; the player's tape {:08X} ([Pipboy] bTapePlays)", note->GetFormID(),
+                            player && player->IsHolotapePlaying(note) ? "the game plays it" : "the game isn't playing it", at ? at->GetFormID() : 0u);
+                    });
+            }
+
             // [Pipboy] bTapeLog: the nearest tape within 2 m each second, for placing the harness's hand on it.
             if (s.pipboyTapeLog && palmOk && now >= g_logAt) {
                 g_logAt = now + std::chrono::seconds(1);
@@ -406,6 +464,21 @@ namespace ngvr::holotape
     }
 
     bool OwnsGrip(int a_side) { return a_side >= 0 && a_side < 2 && g_owns[a_side].load(); }
+
+    RE::TESObjectREFR* Lit(int a_side)
+    {
+        std::scoped_lock l(g_litMutex);
+        return a_side == g_litSide ? g_lit.get() : nullptr;
+    }
+
+    bool Marked(int a_side, math::Vec3& a_world)
+    {
+        if (!GetSettings().grabMarker) return false;
+        std::scoped_lock l(g_litMutex);
+        if (a_side != g_litSide) return false;
+        a_world = g_litAt;
+        return true;
+    }
 
     void Update()
     {

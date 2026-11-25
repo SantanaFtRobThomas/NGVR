@@ -1,5 +1,9 @@
 #pragma once
 
+#include "MathLogic.h"
+
+namespace RE { class TESObjectREFR; }
+
 // [Pipboy] bHideFlyingTape: a holotape played from the world. The flat game's first-person animation brings the tape into the Pip-Boy's
 // deck from where its right hand would be; NGVR's hands are where yours are, so the tape flew through the air to the deck from there.
 // [Pipboy] bTapeInHand: a holotape lying in the world taken in the hand without the Pip-Boy by its grip, and played as it's brought to the
@@ -13,4 +17,8 @@ namespace ngvr::holotape
     // Whether a_side's grip is the tape's, so Input.cpp keeps it from the game: claimed ahead while the palm's within reach of a tape,
     // and from a press begun so to its let-go.
     bool OwnsGrip(int a_side);
+    // [Pipboy] bTapeLit: the tape a press of a_side's grip would take now, for [Grab]'s highlight to light; null for none. Update thread.
+    RE::TESObjectREFR* Lit(int a_side);
+    // The same tape's middle in the world, for [Grab] bMarker's dot; false for none. Any thread.
+    bool Marked(int a_side, math::Vec3& a_world);
 }
