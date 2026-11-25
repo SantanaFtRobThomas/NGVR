@@ -7032,7 +7032,7 @@ ones"). Two issues from that play (playtest-open-2026-11-22.md, "New Issues").
   9.4 at Sanctuary, the frame still 13.89 with no late frames. Both eyes match with AO and the fix (aoA1 128.3 and 128.6; batch-1298).
   AO is on in the user's INI since 19:39.
 
-### The overnight list, 26 November (batches 1310 to 1318; e104098, 42adcb2, ce98f40, 2e19386, 7dabdbf)
+### The overnight list, 26 November (batches 1310 to 1319; e104098, 42adcb2, ce98f40, 2e19386, 7dabdbf)
 
 The user's list, after bWaitWhenLate: CPU optimisations that don't move work to the GPU (the decompile, the advisor), game settings
 "that can reduce CPU time without a major impact", DLSS off on the headset, a Performance tab, a meter on the hand, the VR
@@ -7195,6 +7195,16 @@ What came of it:
   line and disc before the build. Fake headset at Sanctuary, the eye's own 1280x1280 pixels (batch-1318): off (aeA1) the roof
   edges and branches stair-stepped with dark specks where the sharpening meets the steps, on (aeB1; aeC1 without fSharpen) smooth.
   0.24 ms of GPU for both eyes at Diamond City (haE1 against hqN1).
+  The right eye's half of haE1's questshot shows the same continuous cable against hqN1's dashes.
+- **AO back with `c`, and FXAA in the other tail mode (batch-1319, b294).** The user's INI with `c` in, AO's six keys on: Diamond City
+  0% at the G-buffer, the GPU's work 12.68 ms against haC2's 12.57 (haO1); Sanctuary 0%, 10.27 against hqT1's 10.08 (haO2); 72 held,
+  held still. AO's log lines confirm it ran. Proposed, not applied: AO went off for the stretching, which `c` has taken away at
+  Diamond City (checklist 112). Fake headset, DLSS off, `bImageSpaceTailOnce=0`: Fallout4Prefs.ini TAA (afT1) and FXAA (afF1)
+  leave the same stair-stepped roof edges at the eye's own pixels, so the game's FXAA misses the eyes in both tail modes. afF1's
+  picture is brighter overall; one run, not looked into.
+- **CPU candidates left.** The unlock's `mfence` (FUN_1416e4e80): measured on 25 November, no change (batch-1275). The scope's
+  render, about 1.7 ms, only while a scope's picture is shown. NGVR's DXVK allocation-cache prefetch, 0.11 ms (batch-1242): the
+  user's call to install. A submission thread: not proposed (above).
 
 ### The wait made at the G-buffer only where it's needed, 25 November night (batches 1305 to 1309; 1b897d8)
 
