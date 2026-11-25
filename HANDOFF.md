@@ -7032,6 +7032,170 @@ ones"). Two issues from that play (playtest-open-2026-11-22.md, "New Issues").
   9.4 at Sanctuary, the frame still 13.89 with no late frames. Both eyes match with AO and the fix (aoA1 128.3 and 128.6; batch-1298).
   AO is on in the user's INI since 19:39.
 
+### The overnight list, 26 November (batches 1310 to 1318; e104098, 42adcb2, ce98f40, 2e19386, 7dabdbf)
+
+The user's list, after bWaitWhenLate: CPU optimisations that don't move work to the GPU (the decompile, the advisor), game settings
+"that can reduce CPU time without a major impact", DLSS off on the headset, a Performance tab, a meter on the hand, the VR
+Optimization Project samples, PhyOp textures, and FSR/XeSS. All headset runs: the real headset (Quest awake, sensor covered), held
+still, the user's INI, 130 s.
+
+What came of it:
+- `[Game] sDxvkCachedResources=c` is back in the user's INI (02:21, backup `shots/work/NGVR.user.before-1114b-022137.ini`): at
+  Diamond City the frames that needed the G-buffer wait went from 41 to 74% to 0% in two runs each, and at Sanctuary it cost nothing.
+- DLSS off holds 72 Hz at Diamond City, Sanctuary and Boston Common with no G-buffer wait, and frees 2.1 to 2.3 ms of GPU. Nothing
+  antialiased it until `[Stereo] bEdgeAntialias` (2e19386, off): the game's FXAA never reaches the headset.
+- The game's LOD fades at 3/2/3 take 1.46 ms off the render thread at Diamond City, shadow distances at 1500 take 0.77: the user's
+  call, by eye while moving (checklist 110, 111).
+- VROP: 0.4 ms of GPU at Boston Common, none of the render thread; not worth taking wholesale (below). IOR, PhyOp and the
+  high-resolution pack: no time either way.
+- Lever 1 stays closed (every right-eye cull left out still hangs); the job-list wait is hidden behind the pose wait.
+
+- **CPU keys at Diamond City, the wait at the world's render (batch-1310, b292).** Means of the 600-frame lines after the load:
+
+  | Run | Setting | Frame ms | World L + R ms | Game's GPU work ms | Kind |
+  |---|---|---|---|---|---|
+  | hcW1 | control | 14.23 | 5.82 + 2.75 | 13.03 | measured |
+  | hcV1 | `[Game] iVisQueryJobs=6` | 14.31 | 5.85 + 2.75 | 13.12 | measured |
+  | hcC1 | `[Game] sDxvkCachedResources=c` | 13.99 | 5.03 + 2.24 | 12.64 | measured |
+  | hcB1 | both | 14.00 | 5.08 + 2.25 | 12.67 | measured |
+  | hcN8 | DLSS off, the user's waits (bWaitWhenLate on) | 13.96 | 5.78 + 2.76 | 11.39 | measured |
+  | hcN6 | DLSS off, `fRenderScale=0.6` | 13.94 | 5.78 + 2.78 | 10.24 | measured |
+  | hcW2 | control again | 14.39 | 5.90 + 2.71 | 13.20 | measured |
+
+  hcN8's governor never moved the wait (0 of 7200 frames at the G-buffer, against 5336 of 7200 in hkD1, Quality). With DLSS off
+  nothing antialiased (TAA is off in stereo): hcN8's questshot against hcW1's shows stair-stepped cables and lattice. SteamVR counted 0 frames shown more than once in every
+  window, even at 14.9 ms (ALVR's driver doesn't count them), so the meter estimates reprojections from the presents' times.
+- **The VR Optimization Project's Downtown sample (1.301, 2018, made for FO4VR).** An ESP of 129 Commonwealth CELL overrides (master
+  Fallout4.esm, form version 131) and a 647 MB BA2 of precombined meshes and previs. Against the installed Fallout4.esm and UFO4P
+  (espcellx.py in the session's scratchpad): every cell keeps vanilla's number of combined meshes and references (XCRI counts the
+  same), with new mesh hashes, new XPRI, and VISI 0x3224 against vanilla's 0x241f: rebuilt meshes and regenerated previs, the same
+  groupings. 103 of the 129 cells are also UFO4P's, whose own rebuilt precombines a later-loaded VROP would replace. The other parts
+  (Commonwealth precombined meshes 1 of 4: 23,000 NIFs for 1008 cells) need their plugin from a later part. Not worth taking
+  wholesale: its gain is the GPU's (0.4 ms at Boston Common, below) where the frame is held by the render thread and the wait,
+  it would undo UFO4P's fixes in those cells, it was built from 2018 data, and broken previs shows only while moving, which no
+  held-still run tests.
+- **Insignificant Object Remover (1.0, 01-Full).** 41 GRAS overrides, density 0: grassphalt, debris rubble, rocks, kelp, twigs
+  ("Reduces the density of insignificant objects to 0"). No cells, no UFO4P overlap. In the user's FO4VR, not the flat game.
+- **Harness facts.** The game opens every plugin in Data at startup and rewrites Plugins.txt with the inactive ones unticked, so a
+  control run shows the plugin open but not its BA2. `coc MassFusionExt` never loaded (world L 0.00, the main menu in the
+  questshot); `coc BostonCommonExt` works. `player.GetInCell MassFusionExt` answered 0.00 (the game was at the main menu), and
+  the 4th timing line can still be the loading screen at Boston Common: the batches check the last timing line but one's world L.
+- **Textures.** The flat install has Bethesda's high-resolution pack active (DLCUltraHighResolution.esm, 16 archives, all open in
+  play), loaded after "Fallout4 - Textures1..9.ba2", which PhyOp Light replaces by name. RTX 5060 Ti 16 GB, about 7.0 GB in use.
+- **`[PerfMeter] bEnabled` (e104098, off).** A panel on the off hand's wrist (`sMount`, `fWidth`), drawn into a band below the
+  menu's picture (`kMeterBand`, 190 rows) and placed like the hand HUD's pieces. CPU = the present-to-present frame less every
+  headset wait (the late pose wait, the G-buffer wait, WaitFrame); GPU = gputimer's start-to-kCopyR span (gputimer now starts for
+  the meter too). Bars run to 125% of the refresh period with a tick at 100%: green, amber past 85%, red past it. Below: the rate,
+  frames reprojected in the last 30 s (amber if any), DLSS (off, the mode, or with `bDynamic` the share a side and the nearest
+  mode), and where the pose wait was made. Reprojections are counted from the presents' times, round(span / period - (presents -
+  1)), because SteamVR through ALVR reports none (tests/PerfMeterTests.cpp: 14.3 ms frames at 72 Hz give 62 in 30 s). Figures
+  re-taken every `[PerfMeter] fUpdateSeconds` (dev, 0.25); world frames only feed the means.
+- **The Performance tab (42adcb2).** In the MCM-style menu before "All settings": groups Upscaling, GPU, CPU, Frame pacing and
+  Meter, each row a live key with its about line, marked "restart" where it's read at the start (`kAtLoad` in Config.cpp, which
+  now also lists `Game.iVisQueryJobs` and `Game.sDxvkCachedResources`). Rows: `MenuLogic.h` kPerfGroups.
+- **docs/FSR-XESS.md (ce98f40).** How FSR and XeSS could come in: route A, a Vulkan backend on DXVK's own device through
+  `IDXGIVkInteropDevice`, first; B a D3D12 device beside the game's; C FSR 2.2 ported to D3D11. Nothing built.
+- **Where render-thread savings can still reach the frame.** At Diamond City on the user's INI (hqU1) the pose wait averages 2.7 to
+  4.9 ms a 600-frame line, with the wait at the left eye's G-buffer in 70% of frames. Everything the render thread does before the
+  wait is hidden while that holds: the culling's kick and wait, the main loop's game update, and the wait for JobListManager's
+  DuringMainRenderJobList (0.43 ms, at 0x140c346bb, after the main render function 0x140c33250 and before the next frame's wait).
+  What reaches the frame is the work after the wait: the left eye from its G-buffer on, the right eye's whole world (2.7 ms), the
+  image-space passes, and the GPU's tail. Measured through the governor's tally (`gsum.sh`): the share of frames that need the
+  G-buffer wait is the share that would run late without it, so work taken out after the wait shows as a lower share (less of the
+  quick-turn stretching), not a shorter frame.
+- **Lever 1 again: the right eye's culls.** `MainAccum` (ID 2318292) culls each group again for the right eye: the main group
+  (0x142f98090 or 0x142f97c40 by FUN_1421ae520), the group at 0x142f97db0, and the array at 0x143e62380 (0x170 bytes each, count at
+  0x143e62390), each reset (FUN_1417e0270), culled (FUN_1417e08c0) and finished (FUN_1417e0a40). b294 makes them all `sSkipStage`
+  stages (a.reset2, a.cull2, a.reset3, a.cull3, a.fin3, a.resetN, a.cullN, a.finN; 7dabdbf). batch-1316, fake headset at
+  Sanctuary, borrowing off, bKeepLeftLists: all of them left out of the right eye (l1C), their finishes too (l1D), and lvk7's set
+  again (l1B) each hang at the first stereo world, no crash log. The control's right-eye MainAccum is 0.45 ms (l1A).
+- **A submission thread.** DXVK's share of the render thread (24.8% in prS3: SetConstantBuffers, buffer creation, maps) is its D3D11
+  front end; its CS thread already records the Vulkan commands. Moving the game's D3D11 calls for the right eye onto another thread
+  would need a deferred context the game's renderer never uses, and its state caches (shadowState) are the render thread's.
+  `sDxvkCachedResources=c` is the part of this within reach (1.3 ms of world L and R at Diamond City, hcC1). Not proposed further.
+- **The plugins at Boston Common (batch-1311, b293).** All 25 loaded cells around BostonCommonExt (2, -4) are among VROP's 129. The
+  user INI as installed, held still:
+
+  | Runs | Plugin | Frame ms | World L + R ms | Game's GPU work ms | Kind |
+  |---|---|---|---|---|---|
+  | hvA1, hvA2 | none (control) | 14.02, 14.01 | 4.56 + 3.16, 4.48 + 2.81 | 12.21, 12.10 | measured |
+  | hvV1, hvV2 | VROP Downtown 1.301 | 14.02, 14.00 | 4.60 + 3.14, 4.58 + 3.17 | 11.69, 11.79 | measured |
+  | hvI1, hvI2 | Insignificant Object Remover | 14.00, 14.00 | 4.48 + 3.20, 4.49 + 2.57 | 12.20, 11.99 | measured |
+
+  VROP takes about 0.4 ms off the GPU's work there and nothing off the render thread; the questshots (hvA2 against hvV2) show the
+  same buildings, fences, lamp and gazebo, nothing missing in that view. IOR's questshot (hvI1 against hvA1) has the loose planks
+  and rubble pieces on the road gone, the dry grass kept, and nothing saved beyond the runs' own spread (world R 2.81 to
+  3.16 in the two controls).
+- **The game's own settings (batch-1312, b293).** Fallout4Prefs.ini edited before each launch and restored after (checked). The user
+  INI with the wait at the world's render (`VR.bWaitAtGBuffer=0`), so render-thread savings show. The user's values: LOD fades
+  (`fLODFadeOutMultObjects/Items/Actors`) 5/3/5, shadow distances (`fDirShadowDistance`, `fShadowDistance`) 3000.
+
+  | Run | Place | Setting | Frame ms | World L + R ms | Game's GPU work ms | Kind |
+  |---|---|---|---|---|---|---|
+  | hnW1, hnW2 | Diamond City | control | 14.18, 14.14 | 5.77 + 2.71, 5.73 + 2.73 | 13.00, 12.97 | measured |
+  | hnL1 | Diamond City | fades 3/2/3 | 13.99 | 4.90 + 2.12 | 12.34 | measured |
+  | hnS1 | Diamond City | shadow distances 1500 | 13.97 | 5.00 + 2.73 | 12.41 | measured |
+  | hnM1 | Boston Common | control | 14.01 | 4.52 + 2.81 | 12.10 | measured |
+  | hnN1 | Boston Common | fades 3/2/3 | 14.02 | 4.39 + 2.97 | 12.00 | measured |
+  | hnT1 | Boston Common | shadow distances 1500 | 13.99 | 4.17 + 3.01 | 11.81 | measured |
+
+  At Diamond City both hold 72 where the control runs late: the fades take 1.46 ms off the render thread's world (both eyes: the
+  right eye culls and draws the same objects), the shadow distance 0.77 (the left eye's only: the sun's shadows are drawn once, for
+  the left eye). Boston Common held 72 already, and its differences are within the runs' spread. The held-still questshots show no
+  difference that can be seen (hnW1, hnL1, hnS1); what they change is seen while moving: objects fading out nearer, and the sun's
+  shadows ending at half the distance. The user's call, in the headset.
+- **The wait governor's tally on the user's INI (batch-1314, b293).** The INI as installed (Quality, bWaitWhenLate, both waits): the
+  share of frames that needed the G-buffer wait, the one that ages the head 5 to 8 ms (the quick-turn stretching), from `gsum.sh`:
+
+  | Run | Place | Setting | At the G-buffer | Frame ms | World L + R ms | Game's GPU work ms | Kind |
+  |---|---|---|---|---|---|---|---|
+  | hkD1 (25 Nov), hqU1 | Diamond City | control | 74%, 70% | 14.01, 14.01 | 6.77 + 2.75, 6.67 + 2.73 | 11.91, 11.91 | measured |
+  | hqC1 | Diamond City | `[Game] sDxvkCachedResources=c` | 0% | 13.97 | 4.96 + 2.22 | 12.52 | measured |
+  | hqN1 | Diamond City | DLSS off | 0% | 13.95 | 5.76 + 2.78 | 11.44 | measured |
+  | hqB1 | Diamond City | both | 0% | 13.96 | 5.05 + 2.27 | 11.00 | measured |
+  | hqS1 | Sanctuary | control | 0% | 13.97 | 3.53 + 1.93 | 10.53 | measured |
+  | hqT1 | Sanctuary | `c` | 0% | 13.96 | 3.01 + 1.61 | 10.08 | measured |
+  | hqO1 | Sanctuary | DLSS off | 0% | 13.94 | 3.51 + 1.97 | 8.28 | measured |
+  | hqM1 | Boston Common | control | 5% | 13.99 | 4.56 + 2.60 | 12.09 | measured |
+  | hqP1 | Boston Common | DLSS off | 0% | 13.96 | 4.52 + 2.59 | 9.99 | measured |
+  | hqQ1 | Boston Common | `c` | 5% | 13.99 | 4.09 + 2.17 | 11.50 | measured |
+
+  (World L includes the work after a G-buffer wait, so it reads higher in the runs that wait there.) `c` alone lets Diamond City
+  hold 72 with the wait at the world's render. 25 November's rig runs had it costing 0.3 ms a frame where the GPU held the
+  frame at Quality (the reason it came out of the user's INI); on the headset at Sanctuary the GPU's work was 0.45 ms
+  less with it. DLSS off does the same at all three places and frees 2.1 to 2.3 ms of GPU.
+- **Textures (batch-1315, b293), Sanctuary, the user INI as installed.** The pack's plugin renamed off, PhyOp Light's archives put in
+  under the base ones' names, everything put back with sizes checked (and checked again after: no renamed files left in Data).
+
+  | Runs | Textures | Frame ms | Game's GPU work ms | GPU memory in use at 100 s | Kind |
+  |---|---|---|---|---|---|
+  | hxH1, hxH2 | Bethesda's high-resolution pack (as installed) | 13.97, 13.96 | 10.47, 10.50 | 5721, 5977 MiB | measured |
+  | hxN1, hxN2 | base textures | 13.96, 13.96 | 10.58, 10.52 | 4569, 4569 MiB | measured |
+  | hxP1, hxP2 | PhyOp Light, the pack off | 13.97, 13.96 | 10.56, 10.52 | 4185, 4025 MiB | measured |
+
+  No time either way on the 16 GB card; the pack costs 1.2 to 1.4 GB of GPU memory, PhyOp saves 0.4 to 0.5 GB more. In the
+  questshots (the Quest's own picture, after ALVR's compression at fRenderScale 0.8) the three can't be told apart at the road and
+  houses 3 to 10 m away. Nothing to change: the pack costs nothing measurable here.
+- **DLSS off: the game's FXAA, NGVR's pass, and `c` again (batch-1317, b294), Diamond City, the user INI as installed.**
+
+  | Run | Setting | At the G-buffer | Frame ms | Game's GPU work ms | Kind |
+  |---|---|---|---|---|---|
+  | hqN1 | DLSS off, no antialiasing | 0% | 13.95 | 11.44 | measured |
+  | haF1 | DLSS off, Fallout4Prefs.ini `sAntiAliasing=FXAA` | 0% | 13.97 | 11.53 | measured |
+  | haE1 | DLSS off, `[Stereo] bEdgeAntialias=1` | 0% | 13.96 | 11.68 | measured |
+  | haC2 | `c` again | 0% | 13.98 | 12.57 | measured |
+  | haU2 | control again | 41% | 14.02 | 12.22 | measured |
+
+  The questshots' light tower and cables, 2x: hqN1 and haF1 alike (the thin cable broken into dashes), haE1 continuous. The game's
+  FXAA runs among effects 15 to 21, after each eye's picture is taken (Stereo.cpp's bImageSpaceTailOnce note), so it reaches only
+  the window; NGVR.ini's advice to set it was wrong. The control's share runs 41 to 74% from run to run; `c` gave 0% in both runs.
+- **`[Stereo] bEdgeAntialias` (2e19386, off).** PSAntialias in Blit.cpp, its own HLSL source, written from the published outline of
+  FXAA's quality path; fSharpen's sharpening in the same pass for pixels with no step. Runs as each eye is copied out, on stereo
+  frames while `dlss::Ready()` is false. A numpy copy of the shader (the session's `aasim.py`) smoothed a synthetic stair-stepped
+  line and disc before the build. Fake headset at Sanctuary, the eye's own 1280x1280 pixels (batch-1318): off (aeA1) the roof
+  edges and branches stair-stepped with dark specks where the sharpening meets the steps, on (aeB1; aeC1 without fSharpen) smooth.
+  0.24 ms of GPU for both eyes at Diamond City (haE1 against hqN1).
+
 ### The wait made at the G-buffer only where it's needed, 25 November night (batches 1305 to 1309; 1b897d8)
 
 The user: "Can the wait be dynamically adjusted to hold frame rate?", then: "If it's only super busy areas like DC then maybe the
