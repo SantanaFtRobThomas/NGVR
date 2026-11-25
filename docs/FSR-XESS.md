@@ -22,7 +22,7 @@ Written 2026-11-26 for the user's question: "Give me a report how this all might
 | Route | Where it runs | What it takes | Kind |
 |---|---|---|---|
 | A. Vulkan backend on DXVK's own device | Linux/Proton (and Windows with DXVK) | `IDXGIVkInteropDevice` (GetVulkanHandles, LockSubmissionQueue, TransitionSurfaceLayout) and `IDXGIVkInteropSurface::GetVulkanImageInfo` give the VkDevice, the queue and each texture's VkImage; the upscaler records into a command buffer NGVR submits on DXVK's queue. dxvk-nvapi runs DLSS this way. XeSS also needs `shaderIntegerDotProduct`, `shaderStorageReadWithoutFormat` and `mutableDescriptorType` enabled on DXVK's device: NGVR's patched DXVK can turn them on. | interfaces read in /home/callum/dxvk-ngvr/src/src/dxgi/dxgi_interfaces.h; the rest inferred |
-| B. A D3D12 device beside the game's D3D11 | Windows | Shared textures and a shared fence each eye (D3D11On12 or NT handles), the upscaler's D3D12 backend in between. OptiScaler does this ("a background DirectX12 device"). Its code is GPL-3.0: ideas only. A copy across and a fence wait each eye, cost unmeasured. | sourced (OptiScaler README); cost inferred |
+| B. A D3D12 device beside the game's D3D11 | Windows | Shared textures and a shared fence each eye (D3D11On12 or NT handles), the upscaler's D3D12 backend in between. OptiScaler does this ("a background DirectX12 device"). Its code is GPL-3.0, so it can be ported with its notices kept, as NGVR is GPL-3.0-or-later. A copy across and a fence wait each eye, cost unmeasured. | sourced (OptiScaler README); cost inferred |
 | C. FSR 2.2 ported to D3D11 | Everywhere | FSR 2.x is MIT and had custom backends; its compute shaders as D3D11 dispatches. OptiScaler ships an "FSR 2.2.1 native DX11", so it's possible. The oldest quality of the three. | sourced (OptiScaler README); effort inferred |
 
 A fourth, with no NGVR code: OptiScaler itself, installed by the player, swapping NGVR's DLSS calls for FSR or XeSS. NGVR calls DLSS
@@ -60,7 +60,7 @@ Route A first if built: the user plays under Proton, NGVR already patches DXVK, 
 
 - FSR (FidelityFX SDK): MIT. Fine to ship with NGVR.
 - XeSS: Intel's own licence, binaries only, no modification (sourced, press). Read its licence file before shipping the DLL.
-- OptiScaler: GPL-3.0. Ideas only.
+- OptiScaler: GPL-3.0. NGVR is GPL-3.0-or-later, so its code can be ported: keep its copyright notices, mark the files changed, and credit it as FRIK and ROCK are credited.
 - DXVK's interop headers: zlib, as DXVK.
 
 ## Sources
