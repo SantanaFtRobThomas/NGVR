@@ -6688,6 +6688,59 @@ borrowing off. The user's settings: Quality, single pass, render scale 0.8.
   sKeepScreenMenus=TerminalMenu): the layer at most 21 steps apart, the eyes 0.24 to 0.29% past 16. The scope renders as eye 2,
   which the left-eye skips don't touch. Not run: VATS, the lockpick, the workbench, the console (the harness can't open it).
 
+### The render thread's waits and the game's culling, 25 November afternoon (batches 1241 to 1254; 8ae1059, 70c0995)
+
+Asked for: the render thread under 11.1 ms even when the GPU holds the frame. All runs: the user's INI with the late wait at the
+G-buffer (`VR.bLatePoseWait=1 VR.bWaitAtGBuffer=1`) unless said, their eye (2624x2860), Diamond City, paced at 120 Hz.
+
+- **Where the render thread's time goes (prS3, b247, sampled at 1000 Hz, batch-1241).** Fallout4.exe 37.1%, ntdll 28.2% (waits
+  12.2, yields 10.6), DXVK 24.8% (SetConstantBuffers 6.75, createBufferResource 3.98, MapBuffer 2.89), NGVR 4.4%.
+- **NGVR's DXVK with the allocation cache's prefetch (tools/dxvk ngvr-perf.patch, batch-1242).** Frame 10.79, 10.88 ms with the
+  user's installed DLLs (pfA1, pfA2) against 10.76, 10.68 with it (pfB1, pfB2): about 0.11 ms shorter, the render thread's world
+  L 6.53, 6.52 against 6.42, 6.38. Installing it is the user's call; the run's trap put their DLLs back (checked with cmp).
+- **The render thread's own waits (twA1, `[Debug] bTraceWaits`, batch-1243).** 1.45 ms a frame:
+
+  | Return address | ms a frame | What it waits for | Kind |
+  |---|---|---|---|
+  | 0x1421b216e | 0.70 | the culling's four jobs (ID 2317368, from Render_PreUI) | measured; read in the disassembly |
+  | 0x140c346c0 | 0.43 | JobListManager's DuringMainRenderJobList (singleton 0x1432a12f0; started at 0x140c34035, waited at 0x140c346bb) | measured; read |
+  | 0x1421b2665 | 0.10 | the culling's second step (five blocks at +0x110, job 0x1421b3c40) | measured; inferred |
+  | 0x142202621 | 0.07 (24 a frame) | not looked at | measured |
+
+- **The culling (the game's visibility query, `bDoMultithreadedVisQuery:General`, its byte at 0x142f97810).** The kick (ID
+  2317367, 0x1421b1c00) queues four jobs, one 0x19220-byte block each; the wait (ID 2317368) waits for them and merges blocks 1 to
+  3 into 0. `setini` of the setting at the load didn't take (vqB, batch-1245); writing 0 each frame drew no world (vqD, batch-1246:
+  the kick then leaves the object's state at 0 and the wait skips the query), so that key was taken out.
+- **`[Debug] bTraceVisQuery` (new, `VisQuery.cpp`) and `iSampleOtherThreads` (new, the sampler).** The four jobs start with the
+  kick, run 0.93 ms each, the longest 1.24; the render thread reaches the wait 0.53 ms after the kick and waits for the longest
+  (vtA1, vtA2, batch-1248). The other threads sampled (prS4, prS5): 80% in waits; the culling's FUN_1422a3990 about 2 ms of thread
+  time a frame.
+- **More jobs (batches 1249 to 1253; the code kept in `shots/work/s1112/visquery-b253`, not in the repo).** The query takes a
+  job's index and a count of 1 to 16 (0x14226b67d to 0x14226b6a2). An array of N blocks made as the game makes its four, the
+  counts patched (0x1421b1cae, 0x1421b1e15, 0x1421b3c02, 0x1421b218c). Queued with the game (vj, batch-1249), the jobs past four
+  waited for a thread: six of the game's job threads take this list (threads 0 to 5 wait on 0x143422448, 0x141688821) and about
+  two are busy with DuringMainRenderJobList then. On NGVR's own threads instead, the culling's wait went and the merge found the
+  same 1490 things every frame in every run, but the frame didn't shorten:
+
+  | Runs | Setting | Jobs | Frames ms | World L, render thread ms | Pose wait ms | Kind |
+  |---|---|---|---|---|---|---|
+  | vkA1, vkA2 | late wait | 4 | 10.86, 10.84 | 6.56, 6.62 | 1.30, 1.19 | measured |
+  | vkB1, vkB2 | late wait | 8 | 10.97, 10.95 | 6.15, 6.19 | 1.71, 1.67 | measured |
+  | vlA1, vlA2 | the user's INI, no late wait | 4 | 13.18, 13.12 | 6.00, 5.93 | 4.63, 4.65 | measured |
+  | vlB1, vlB2 | the user's INI, no late wait | 8 | 13.14, 13.19 | 5.96, 5.92 | 4.63, 4.73 | measured |
+  | vmA1 to vmA3 | late wait, both of 4a9aa75's keys | 4 | 10.45, 10.34, 10.35 | 6.59, 6.50, 6.52 | 1.11, 1.11, 1.06 | measured |
+  | vmB1 to vmB3 | late wait, both keys | 8 | 10.83, 10.43, 10.65 | 6.24, 6.11, 6.17 | 1.52, 1.51, 1.46 | measured |
+  | vnA1 to vnA3 | late wait, both keys | 4 | 10.31, 10.48, 10.50 | 6.54, 6.67, 6.60 | 1.02, 1.01, 1.16 | measured |
+  | vnD1 to vnD3 | late wait, both keys | 6 | 10.45, 10.42, 10.43 | 6.16, 6.26, 6.22 | 1.52, 1.33, 1.41 | measured |
+
+  Why: the culling and its wait come before the late pose wait, so finishing them sooner only made the render thread wait longer
+  for the last frame's GPU (the pose wait grew by what the world saved). With the late wait off, the kick comes 4.7 ms before the
+  render thread's wait and the jobs end 3.5 ms before it begins. With eight jobs the stretch from the kick to the wait also grew
+  from 0.53 to 0.79 ms and the frame was 0.26 ms longer on average: four more busy threads on an 8-core processor, likely starving
+  another thread the frame needs (inferred). Taken out.
+- **What that leaves.** On this rig the render thread's time before the pose wait doesn't reach the frame in either mode. What
+  would: the render thread's work after the late wait (the world's draws and DXVK's share of them) or the GPU's tail.
+
 ### GPU and frame time (2026-11-24 night)
 
 The user asked for GPU time back without losing quality, and named custom shaders, smarter borrowing, preculled objects, other
