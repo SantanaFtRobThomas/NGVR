@@ -52,6 +52,14 @@ namespace ngvr::holsters
         std::uint32_t  g_sideForm = 0;
         std::uintptr_t g_sideInstance = 0;
         std::chrono::steady_clock::time_point g_sideActedAt{};   // the side's last holster or draw: the weapon's on its way for a while after
+        // [Holsters] bSideShowWhenAway: the side's copy, made at the press, waiting for the game to have the weapon put away, and till when
+        struct SidePending
+        {
+            RE::NiPointer<RE::NiAVObject>         model;
+            float                                 scale = 1;
+            std::chrono::steady_clock::time_point from{}, until{};
+        };
+        SidePending& g_sidePending = Forever<SidePending>();
         // [Holsters] fSideRetrySeconds: till when the side's holster is asked again, the next ask, and how many there were
         std::chrono::steady_clock::time_point g_sideRetryUntil{}, g_sideRetryNext{};
         int                                   g_sideRetries = 0;
@@ -357,6 +365,7 @@ namespace ngvr::holsters
             bool any = false;
             for (auto& h : g_held) { any = any || h.form != 0; h = {}; }
             for (int i = 0; i < kSlots; ++i) Post(i);
+            g_sidePending = {};
             if (any && GetSettings().holstersLog) REX::INFO("holsters: all slots emptied: {}", a_why);
         }
 
@@ -413,10 +422,15 @@ namespace ngvr::holsters
         // away, for the slot to show.
         void SideHolster(RE::PlayerCharacter* a_player, const Weapon& a_w)
         {
-            if (GetSettings().holstersShow) {
+            if (const auto& s = GetSettings(); s.holstersShow) {
                 float scale = 1;
                 auto model = Copy(a_player, 0, scale);
-                Post(0, std::move(model), scale);
+                if (s.holstersSideShowWhenAway && model) {
+                    const auto now = std::chrono::steady_clock::now();
+                    g_sidePending = { std::move(model), scale, now, now + std::chrono::milliseconds(static_cast<int>((s.holstersSideRetrySeconds + 1.0f) * 1000.0f)) };
+                } else {
+                    Post(0, std::move(model), scale);
+                }
                 g_sideForm = a_w.object->GetFormID();
                 g_sideInstance = reinterpret_cast<std::uintptr_t>(a_w.instance.get());
             }
@@ -433,6 +447,7 @@ namespace ngvr::holsters
         {
             a_player->DrawWeaponMagicHands(true);
             g_sideActedAt = std::chrono::steady_clock::now();
+            g_sidePending = {};
             Post(0);
             g_sideForm = 0;
             g_sideInstance = 0;
@@ -634,6 +649,21 @@ namespace ngvr::holsters
         g_downWas = pointsDown;
         // sLayout=Two: the side slot is the game's holstering of what's equipped, the chest a pistol's (HolstersLogic.h).
         const bool sheathed = weapon && !player->GetWeaponMagicDrawn() && state == RE::WEAPON_STATE::kSheathed;
+        // [Holsters] bSideShowWhenAway: the side's copy shown once the game has the weapon put away; dropped if it never does, or another
+        // weapon's equipped meanwhile.
+        if (g_sidePending.model) {
+            const auto now = std::chrono::steady_clock::now();
+            const bool same = weapon && weapon->object->GetFormID() == g_sideForm;
+            if (sheathed && same) {
+                REX::INFO("holsters: the side's copy shown {:.2f} s after the press, the weapon put away ([Holsters] bSideShowWhenAway)",
+                    std::chrono::duration<float>(now - g_sidePending.from).count());
+                Post(0, std::move(g_sidePending.model), g_sidePending.scale);
+                g_sidePending = {};
+            } else if (!same || now > g_sidePending.until) {
+                REX::INFO("holsters: the side's copy dropped: {} ([Holsters] bSideShowWhenAway)", !same ? "another weapon or none equipped" : "the game didn't put the weapon away");
+                g_sidePending = {};
+            }
+        }
         const auto actAt = [&](int a_slot) {
             if (a_slot < 0) return Act::None;
             if (!two) return Decide(drawn, g_held[a_slot].form != 0);
