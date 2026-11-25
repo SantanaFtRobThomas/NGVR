@@ -7032,6 +7032,49 @@ ones"). Two issues from that play (playtest-open-2026-11-22.md, "New Issues").
   9.4 at Sanctuary, the frame still 13.89 with no late frames. Both eyes match with AO and the fix (aoA1 128.3 and 128.6; batch-1298).
   AO is on in the user's INI since 19:39.
 
+### The wait made at the G-buffer only where it's needed, 25 November night (batches 1305 to 1309; 1b897d8)
+
+The user: "Can the wait be dynamically adjusted to hold frame rate?", then: "If it's only super busy areas like DC then maybe the
+dynamic DLSS could take care of it: the stretching can be quite distracting". All runs: the real headset (Quest awake, sensor
+covered), held still, the user's INI, 130 s.
+
+- **Dynamic DLSS can't hold Diamond City with the wait at the world's render.**
+
+  | Diamond City, `bWaitAtGBuffer=0` | Frame ms (8 s means) | Run | Kind |
+  |---|---|---|---|
+  | Quality, fixed | 14.23 to 14.46; again 14.05 to 14.63 | hdW1, hmQ1 | measured |
+  | Balanced, fixed | 13.89 to 14.36 | hmB1 | measured |
+  | Performance, fixed | 14.97 to 15.28 | hmP1 | measured |
+  | `[DLSS] bDynamic=1`, `fRenderFraction=1` | 14.41 to 15.06; settled at 0.75 | hdD1 | measured |
+  | `bWaitAtGBuffer=1`, Quality | 13.89 to 14.12 | hdC1 | measured |
+  | Sanctuary, `bDynamic=1`, wait at the world's render | 13.89 to 14.12 at ratio 1.0 throughout | hdS1 | measured |
+
+  hdD1's windows: about 15.0 ms at 0.80, 14.7 at 0.75, 14.4 at 0.70 and at 0.65 (one window). Its GPU span stayed near 11 ms, never
+  over the descent's 0.9 of the period, and frame less span stayed 3.35 to 3.42 ms. Performance slower than Quality is unexplained.
+  So the frame there is the render thread's and the serial wait's, not the GPU's throughput (inferred from the table).
+- **`[VR] bWaitWhenLate` (NGVR.ini, off; on in the user INI).** With `bWaitAtGBuffer`, a governor (`WaitLogic.h`, tests/WaitTests.cpp)
+  makes each frame's wait at the world's render, so the head is drawn as the wait finds it, and moves it to the G-buffer only while
+  the frames run late that way. Off: windows of 36 frames, the longest 3 left out; two windows over the period by 1% move it. On:
+  tried back after 5 s; a try must hold two windows; a late one sends it back and doubles the time to the next, up to 60 s. A
+  return within 30 s of a try that held counts as a failed try. A load (30 presents with no world) brings the next try to 5 s; a hitch
+  over four periods drops only its window. The log says each move and, every 3600 frames, how many frames waited where.
+- **Proof (batch-1306 on b290, batch-1308 on b291).**
+
+  | Run | What the governor did | Frame ms | Kind |
+  |---|---|---|---|
+  | hgD1, hjD1 Diamond City | G-buffer in 74 to 95% of frames; tries 5, 10, 20, 40 s apart | 13.88 to 14.14 | measured |
+  | hgS1, hjS1 Sanctuary | never moved | 13.89 to 14.12 | measured |
+  | hjT1 Sanctuary, a load into Diamond City | moved after the load; tries that held ran late a second later, then 20 and 40 s apart | 13.89 to 14.04 | measured |
+  | hjT2 Diamond City, a load into the test cell | the load brought the try to 5 s; it held and stayed | 13.89 to 13.93 | measured |
+
+  b290's rules flipped every few seconds after hgT1's load (a try's first window held, the next ran late) and hitches reset the
+  tries' spacing (hgD1): b291 asks two windows, backs off on a quick return and resets on loads only. hjD1's try held 11 s and then
+  ran late, which b291's 10 s didn't count: 1b897d8 has 30 s. batch-1309 (b292, the user's INI as installed, `bWaitWhenLate=1` in it):
+  hkD1 Diamond City 13.89 to 14.17 ms, a return 21 s after a held try backed off to 20 s as meant; hkS1 Sanctuary never moved,
+  13.89 with one 8 s window at 14.40.
+- **What it doesn't do.** Where the frames need the wait (Diamond City), it's made at the G-buffer and the stretching there is as
+  before, less what `bOwnHeadPrediction` takes off. Turning is untested by the harness: the user's play is the test.
+
 ### The edge stretching on quick turns, and the head told ahead, 25 November evening (batches 1303, 1304; af7f7f7)
 
 The user, after the AO change: "Removing the stretching would be better than enabling AO. If there's headroom", then: the stretching
