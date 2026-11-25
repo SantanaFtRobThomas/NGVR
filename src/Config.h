@@ -1054,6 +1054,7 @@ namespace ngvr
         bool        guardFirstPersonCull = true; // [Game] bGuardFirstPersonCull: the first person's root shown again as each frame starts, in first person, if the game last showed it
         bool        occluderFillCheck = false;  // [Debug] bOccluderFillCheck: the game's fill made too and compared, every call
         bool        fastEffectClears = true;    // [Game] bFastEffectClears: the effect shader's light arrays cleared with plain stores
+        std::string dxvkCachedResources;        // [Game] sDxvkCachedResources: DXVK's d3d11.cachedDynamicResources letters, added to DXVK_CONFIG at load; empty = DXVK's own
         bool        fixDrawListHang = true;     // [Game] bFixDrawListHang: the ordered draw list checked before each sorted draw (OrderedListLogic.h)
         bool        fixQuitHang = true;         // [Game] bFixQuitHang: what NGVR holds of the game (Forever.h) isn't let go at the DLL's unload
         float       autoAimScreenPercent = 25.0f;   // [Game] fAutoAimScreenPercent: the auto-aim's window (the game's 7, FO4VR's 25); 0 = the game's own

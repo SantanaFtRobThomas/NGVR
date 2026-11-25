@@ -1270,6 +1270,7 @@ namespace ngvr
             s.guardFirstPersonCull = r.getBool("Game", "bGuardFirstPersonCull", s.guardFirstPersonCull);
             s.occluderFillCheck = r.getBool("Debug", "bOccluderFillCheck", s.occluderFillCheck);
             s.fastEffectClears = r.getBool("Game", "bFastEffectClears", s.fastEffectClears);
+            s.dxvkCachedResources = config::lower(r.getString("Game", "sDxvkCachedResources", s.dxvkCachedResources));
             s.autoAimScreenPercent = r.getFloat("Game", "fAutoAimScreenPercent", s.autoAimScreenPercent);
             s.positionalTracking = r.getBool("Camera", "bPositionalTracking", s.positionalTracking);
             s.headingFollowsHead = r.getBool("Camera", "bHeadingFollowsHead", s.headingFollowsHead);

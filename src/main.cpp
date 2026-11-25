@@ -46,6 +46,7 @@
 #include "VisQuery.h"
 #include "FirstPersonCull.h"
 #include "EffectClears.h"
+#include "DxvkConfig.h"
 
 F4SE_PLUGIN_VERSION = []() noexcept {
     F4SE::PluginVersionData v{};
@@ -436,6 +437,7 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* a_f4se)
         return true;
     }
     F4SE::GetMessagingInterface()->RegisterListener(OnMessage);
+    ngvr::dxvkconfig::Apply();   // [Game] sDxvkCachedResources; before anything that may make a DXGI factory
     // The headset is opened now, before the renderer exists, so its eye size is known when the render targets are made.
     ngvr::InitHeadset();
     ngvr::dlss::Init();   // Streamline asks to start before the game's D3D calls
