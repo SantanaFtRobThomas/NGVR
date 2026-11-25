@@ -6868,7 +6868,7 @@ unless said, their eye (2624x2860), Diamond City, paced at 120 Hz.
   2189), the same query object split once and kept; vqL1 200 s turning and walking, 54 to 636 found a frame. No warning, no fault,
   a clean exit in both. The same set is proven for still views only; moving, these show no fault, not the same set.
 
-### DXVK's cached buffers from NGVR.ini; vertex buffers and the buffers' unlock tried, 25 November night (batches 1269 to 1276; 7362931, 9f0f1c7, de50390)
+### DXVK's cached buffers from NGVR.ini; vertex buffers, the buffers' unlock and same-bytes skips tried, 25 November night (batches 1269 to 1277; 7362931, 9f0f1c7, de50390, 9969705)
 
 All runs: the user's INI (no late wait unless said), their eye (2624x2860), Diamond City's upper stands, paced at 120 Hz. One core
 was busy throughout: the user's `alvr_dashboard` (started 24 November 18:54) spun at 100% of a core. It was left alone; every
