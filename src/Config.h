@@ -1051,6 +1051,7 @@ namespace ngvr
         bool        fixQuitVatsCrash = true;    // [Game] bFixQuitVatsCrash: the game's own exit no longer crashes in VATS::GetUpdateMult where NPCs sit
         bool        fastOccluderFill = true;    // [Game] bFastOccluderFill: the occlusion grid's boxes filled eight cells a step
         int         visQueryJobs = 0;           // [Game] iVisQueryJobs: the culling in this many jobs, the game's four on its threads, the rest on NGVR's; 0 = four
+        bool        guardFirstPersonCull = true; // [Game] bGuardFirstPersonCull: the first person's root put back to the cull the game last set, as each frame starts
         bool        occluderFillCheck = false;  // [Debug] bOccluderFillCheck: the game's fill made too and compared, every call
         bool        fastEffectClears = true;    // [Game] bFastEffectClears: the effect shader's light arrays cleared with plain stores
         bool        fixDrawListHang = true;     // [Game] bFixDrawListHang: the ordered draw list checked before each sorted draw (OrderedListLogic.h)
@@ -1340,6 +1341,7 @@ namespace ngvr
         std::string fakeInput;             // timed changes: "6:L32 6.3:L0 8:LY1" (seconds after the game loaded, then L/R buttons or LX/LY/RX/RY sticks)
         bool        logCamera = false;     // log the camera node tree and matrices on a few frames
         bool        logCameraAtKeep = false;   // [Debug] bLogCameraAtKeep: the left eye's camera watched while a terminal or bench keeps the view, and a second after
+        bool        logFirstPersonCull = true; // [Debug] bLogFirstPersonCull: who hides the first person's root and shows it again, logged (FirstPersonCull.cpp)
         bool        logConsole = false;    // log what the game's console prints, for tests that run console commands
         bool        logAim = false;        // [Debug] bLogAim: each shot of the player's, where it was aimed, and each hit, where it landed against that
         bool        plantDrawListFault = false;   // [Debug] bPlantDrawListFault: once, the forward stage's ordered list given the freeze's count of 0

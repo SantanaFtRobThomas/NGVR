@@ -434,6 +434,15 @@ namespace ngvr
                     REX::INFO("debug: the first person's root {}", fp ? "culled" : "not there");
                     continue;
                 }
+                // "ngvr.cullfpraw": the first person's root's culled bit set straight in its flags word, not by SetAppCulled, as another
+                // thread's late write-back leaves it, for tests of [Game] bGuardFirstPersonCull.
+                if (cmd == "ngvr.cullfpraw") {
+                    auto* const me = RE::PlayerCharacter::GetSingleton();
+                    auto* const fp = me ? me->firstPerson3D.get() : nullptr;
+                    if (fp) *reinterpret_cast<volatile std::uint64_t*>(reinterpret_cast<std::uint8_t*>(fp) + 0x108) |= 1;
+                    REX::INFO("debug: the first person's root's culled bit {}", fp ? "set in its flags word" : "not set: no root");
+                    continue;
+                }
                 if (cmd == "ngvr.bookmenu") {
                     DumpBookMenu();
                     continue;

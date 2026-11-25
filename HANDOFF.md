@@ -4118,7 +4118,7 @@ it while NGVR had it culled and wrote it back after NGVR showed it latches it cu
 | `rcw0` | 0, 95 s at the eye, `fScopeCullWindowMs=8` | "during the picture's render something showed 1 of the first person's 3 parts again" (31 s in) and the body (39 s): the game wrote those flags inside the window | measured |
 | `rcw1` | 1, as `rcw0` | Only the body's line (the body is still culled by its flags); the first person's flags never written | measured |
 
-Neither run latched the hands away in 95 s, so the fix is proven only in that it no longer writes the flags the game races on. The body
+Neither run latched the hands away in 95 s, so the fix is proven only in that it no longer writes the flags the game races on. (2026-11-25: NGVR's code no longer writes them, but with the switch off the game's own 0x1421f0e90 culls the root for the scope's render; see item 82, `[Game] bGuardFirstPersonCull`.) The body
 (the `[Body]` arms) is still culled by its flags in the scope's render; a latch there would hide the body's arms.
 
 **No scope while the gun is hidden (`[Scope] bSkipHiddenGun`, dev key, 1, 2026-11-18).** The user's F10 of 2026-11-17 23:47:54: the
@@ -6355,6 +6355,93 @@ batch-1188 ran with shots/work/base-user.ini built before the default changed, s
 evidence. Rebuild base-user.ini after any default change. The harness summon over the shoulder: the head level (`1:Hy0,0,0`),
 `11:RA0,-60,.2,-.12,.12 12:R4`, then `13.5:Hy-0.1,-17.2,3.0 13.5:RA5.7,51.5,0.085,-0.085,-0.435,17.5` to see it in front. Older
 recipes summon from the hip (`RA0,-60,.1,-.5,.2`): add `Throw.sBack=-8,15,100,50` to them.
+
+### The hands gone after a reload, item 82 (2026-11-25; batches 1263 to 1267)
+
+The user's answer to item 82: they ejected the magazine with a round chambered, drew a new one over the shoulder, fired the
+chambered round while holding it, and seated it (it made its noise). The gun and hands went for about a second (1:16 in their video
+of 2026-11-24 18:57), then came back with the gun ready to fire and no bolt worked. Their log is
+`shots/work/userlogs/NGVR-20261124-185514-live.log`; video time is log time minus 18:57:26.6. The gun was the Hardened combat rifle
+with the long scope.
+
+| Log time | What the log says | |
+|---|---|---|
+| 18:58:40.070 | The eject: 15 loaded, the magazine freed with 14, one round chambered | measured |
+| 40.625 | The new magazine taken at the shoulder, 20 rounds | measured |
+| 41.236 | The trigger fired the chambered round: count 1 to 0, the bolt locked back | measured |
+| 41.875, 42.056 | Into the well, seated 1.9 cm in: 20 waiting for the slide | measured |
+| 42.335 | "first person: hidden at world render 13348; camera state 0, weapon state 3" | measured |
+| 42.583 | The left trigger: "slide taken, 5.1 cm from it", then "slide back" | measured |
+| 42.959 | "racked: count now 20" | measured |
+| 43.361, 43.363 | The unstick's WARN after 1.0 s, then shown | measured |
+
+- **The bolt.** The left trigger, 0.25 s after the seat and 5.1 cm from the slide, took the locked-back bolt and let it go. That is
+  the bolt release as built: `[Reload] bOffTriggerWorks=1` and `fSlideReachCm=20` in the user's INI. Nothing changed; the user is
+  asked whether the same hand's trigger should take the bolt straight after a seat.
+- **The shot.** The chambered round fired, count 1 to 0. Right.
+- **The hands.** The first person's root was culled at 42.335 and stayed culled until the unstick showed it again.
+
+**How the game keeps a culled root culled (1.11.240, re/text.asm).**
+- Each frame, on the render's thread, 0x140c38e30 (ID 2228974, called at 0x140c3342a from 0x140c33250, ID 2228913) decides
+  whether the first person is drawn: only if `firstPerson3D` isn't AppCulled (0x140c38eaa), MainMenu isn't open (0x141a879a0, ID
+  2284878, makes the name) and the camera isn't in state 3, the free camera (0x14102b5c0). The answer goes into the byte
+  0x142f97b40.
+- Each world render starts with 0x1421f0e90: it shows the root, brings it up to date (0x1421bafb0) and tail-calls
+  `SetAppCulled(switch == 0)`. Then 0x1421f2397 hides it for the world's passes, 0x1421f2b3e shows it for the first person's own
+  pass and 0x1421f823e at the end, these two only while the switch is on.
+- So a root culled as a frame starts stays culled every frame after. Only a `SetAppCulled(false)` from outside the render frees it:
+  the unstick, or a menu's queued show.
+
+**Who writes the root's flags word (batch-1264, `ffw1`).** This was a hardware write watch on `firstPerson3D + 0x108` for 3 s, with
+the scoped combat rifle drawn and levelled so the scope renders. It saw 20100 writes. The probe is
+`shots/work/s1112/probes/ProbeFlagsWatch.cpp`, not in the repo.
+
+| Writer | Thread | Each frame | What it writes | |
+|---|---|---|---|---|
+| `SetAppCulled` (0x1416c86ea) | render | 10 | The eyes' four toggles each, and 0x1421f0e90's show and cull in the scope's render | measured |
+| 0x1421bb5f2 | render | 3 | `or` bit 30 (0x1421bafb0) | measured |
+| 0x14217e063 | the game's update (0x140d62371) | 1 | The whole word, bit 33 changed | measured |
+| 0x14217ed3e, 0x14217ed9b | the game's update | 1 each | `or 0x4000`, `and` off bit 29 | measured |
+| 0x140c5652d | six job threads (0x140c53905) | 1 | The whole word, bit 43 changed | measured |
+
+- 0x14217e063 and 0x140c5652d each read the word, change one bit and write the whole word back, under a dozen instructions later
+  with no call between. One that read it while the render had the root culled and wrote it back after the render's last show would
+  leave the bit set. That needs a thread switch between the read and the write: inferred, never caught. In the 3 s no writer but
+  `SetAppCulled` changed bit 0.
+- The note on item 76 above says the scope's render with `bHideFirstPersonBySwitch` "writes no node's flags". NGVR's code doesn't,
+  but with the switch off the game's own 0x1421f0e90 culls the root at the scope render's start, and it stays culled until the left
+  eye's 0x1421f0e90 shows it (`ffw1`, 410 of each in 3 s). That may be why all three cases were scoped (inferred).
+- The only other set of bit 0 at +0x108 in the code, `or WORD PTR [rax+0x108],0x1` at 0x1404c0e8d, is on an object with a table at
+  +0x68, so not a scene node.
+
+**The guard, `[Game] bGuardFirstPersonCull` (1 in the repo; `FirstPersonCull.cpp`).** It hooks the decision's call at 0x140c3342a.
+The root's class's `SetAppCulled` (its table 0x142903ba8, slot 0x2D, hooked once the root is there) keeps the value the game last
+gave the root. As each frame starts, a root whose bit 0 isn't that value has it put back. The writes are interlocked, with
+`SetAppCulled`'s change mark (bit 29) set up the parents as it does, and each put-back is a WARN. In 1.11.240 bit 0 is only set
+by `SetAppCulled` (0x1416c86c0, one body, its one direct caller 0x1417c5c75, no copies inlined), so its last value is what the game
+meant: VATS's, the scope view's and the camera's hides are kept. A WARN, "chose not to draw the first person though its root was
+shown", covers the decision's other reasons in first person. It hasn't fired.
+
+**The catch, `[Debug] bLogFirstPersonCull` (dev, 1).** It logs the game's nine queued hides and shows of the player's roots (the
+task queue 0x140c4af90: ScopeMenu's, VATSMenu's, the zoom to a scope's sights, the camera's). It also logs each time the root is
+culled or shown as a frame starts when it wasn't as the last started, with the last `SetAppCulled` that changed it, its thread and
+the return addresses above it. Lines a session: 200. The first version logged every change but the render's four, and
+0x1421f0e90's pair ran out the 80 lines in under a second (`fpg0`, `fpl1`).
+
+**The proof (b263, b264; the 10mm in the test cell unless said).**
+
+| Runs | Setup | What happened | |
+|---|---|---|---|
+| `fpg1` / `fpg0` (b263), `fgr1` / `fgr0` (b264) | `ngvr.cullfpraw` at 10 s sets bit 0 straight in the word; `[Scope] fUnstickFirstPersonSeconds=0`; guard 1 / 0 | 1: "put back" 1 ms after the set; the still at 13 s has the hand and the gun; the flipbook says culled false. 0: "left"; no hand or gun; culled true | measured |
+| `fcl1` / `fcl0` (b264) | `ngvr.cullfp` at 10 s (`SetAppCulled`), the unstick on, VATS at 14 s; logging 1 / 0 | 1: "culled as the frame began ... by SetAppCulled on thread 544, from NGVR.dll+0xe5fc0" (the console command), "shown ... from NGVR.dll+0x4776c" on the game's thread (the unstick), VATSMenu's queued hide. 0: none of these. No put-back in either: a `SetAppCulled` hide is kept | measured |
+| `fcs1` (b264) | The scoped combat rifle levelled so the scope renders, three shots (20 to 17), VATS; both keys 1 | No WARN; one catch line, VATSMenu's queued hide; the still has the rifle and the hand | measured |
+
+- In VATS NGVR shows the root again itself (`Vats.cpp`), so VATS's hide never stands as a frame starts: no turn is logged for it.
+- The guard's cost wasn't measured. Each frame it reads the root's word once, and its hook compares a pointer on each
+  `SetAppCulled` of the root's class. Negligible, inferred.
+
+Open: the stale write itself has never been caught. The next time the hands go, the user's log says which way: a put-back WARN,
+a catch line naming the `SetAppCulled`, or the decision's WARN.
 
 ### 90 Hz: dynamic DLSS, the render thread and DXVK (2026-11-24 evening and night; batches 1181 to 1224; 633858a, d95e523, 7e93eab, 21e4b8d, d9d1c93, b94e1ad, dcf8e58, bcf58db, 74b19ea)
 

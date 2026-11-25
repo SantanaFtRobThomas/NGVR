@@ -33,6 +33,7 @@ namespace ngvr::config
         "Debug.bMarkBackBuffer",
         "Debug.bLogCamera",
         "Debug.bLogCameraAtKeep",
+        "Debug.bLogFirstPersonCull",
         "Debug.bLogConsole",
         "Debug.bLogAim",
         "Debug.bLogTextInput", "Debug.bPlantDrawListFault", "Debug.bPlantDrawListFaultInLoop",

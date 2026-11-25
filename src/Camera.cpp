@@ -24,6 +24,7 @@
 #include "Holsters.h"
 #include "SlowWork.h"
 #include "Actions.h"
+#include "FirstPersonCull.h"
 
 #include <chrono>
 
@@ -861,6 +862,7 @@ namespace ngvr
             slowwork::Run("questmarkers::Update", [] { questmarkers::Update(); });
             slowwork::Run("stealth::Update", [] { stealth::Update(); });
             slowwork::Run("holotape::Update", [] { holotape::Update(); });
+            fpcull::Update();   // [Game] bGuardFirstPersonCull, [Debug] bLogFirstPersonCull: the root taken up, its SetAppCulled hooked
             UnstickFirstPerson();
             WatchDeath();
             slowwork::Run("vats::Update", [] { vats::Update(); });

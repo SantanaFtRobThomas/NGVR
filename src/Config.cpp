@@ -1267,6 +1267,7 @@ namespace ngvr
             s.fixDrawListHang = r.getBool("Game", "bFixDrawListHang", s.fixDrawListHang);
             s.fastOccluderFill = r.getBool("Game", "bFastOccluderFill", s.fastOccluderFill);
             s.visQueryJobs = std::clamp(r.getInt("Game", "iVisQueryJobs", s.visQueryJobs), 0, 16);
+            s.guardFirstPersonCull = r.getBool("Game", "bGuardFirstPersonCull", s.guardFirstPersonCull);
             s.occluderFillCheck = r.getBool("Debug", "bOccluderFillCheck", s.occluderFillCheck);
             s.fastEffectClears = r.getBool("Game", "bFastEffectClears", s.fastEffectClears);
             s.autoAimScreenPercent = r.getFloat("Game", "fAutoAimScreenPercent", s.autoAimScreenPercent);
@@ -1684,6 +1685,7 @@ namespace ngvr
             s.fakePlayerMarker = r.getString("Debug", "sFakePlayerMarker", s.fakePlayerMarker);
             s.logCamera = r.getBool("Debug", "bLogCamera", s.logCamera);
             s.logCameraAtKeep = r.getBool("Debug", "bLogCameraAtKeep", s.logCameraAtKeep);
+            s.logFirstPersonCull = r.getBool("Debug", "bLogFirstPersonCull", s.logFirstPersonCull);
             s.logConsole = r.getBool("Debug", "bLogConsole", s.logConsole);
             s.logAim = r.getBool("Debug", "bLogAim", s.logAim);
             s.logListener = r.getBool("Debug", "bLogListener", s.logListener);
