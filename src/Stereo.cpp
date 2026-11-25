@@ -2693,6 +2693,7 @@ namespace ngvr
             if (!hs) return;
             const auto t0 = std::chrono::steady_clock::now();
             if (Frame waited; hs->WaitBeforeEyes(waited) && waited.head.valid) {
+                threadtrace::SetPath(true);
                 Frame f = GetLatestFrame();
                 f.head = waited.head;
                 SetLatestPoses(f);
@@ -2743,6 +2744,7 @@ namespace ngvr
                 } else if (hs->WaitBeforeEyes(late)) {
                     hands::SteadyHands(late);
                     SetLatestPoses(late);
+                    threadtrace::SetPath(true);
                 }
                 g_lateWaitMs += Ms(tw0, std::chrono::steady_clock::now());
             }
@@ -3331,6 +3333,7 @@ namespace ngvr
             if (g_dumpPending && GetSettings().dumpTargets) DumpRenderTargets();
             if (g_stereoFrame) {
                 CopyWorldTargetTo(g_eyeTex[1], g_eyeValid[1], 1);
+                threadtrace::SetPath(false);   // the frame's last GPU work is queued: from here the GPU's tail runs beside the next update
                 ApplyEye(-1);
                 if (GetSettings().traceCull) culltrace::Note(0, RE::Main::WorldRootCamera());
                 g_tImage1.add(Ms(g_tImageStart, std::chrono::steady_clock::now()));
@@ -3799,6 +3802,7 @@ namespace ngvr
                 // Blocks until the runtime is ready for the next frame; that pose is what the next camera update uses.
                 const auto tw0 = std::chrono::steady_clock::now();
                 Frame frame = hs->WaitFrame();
+                if (!frame.late) threadtrace::SetPath(true);   // the frame's wait was this one
                 // [VR] bLatePoseWait: no wait was made; the update reads the poses the world was last drawn from, steadied then.
                 if (frame.late) TakeLatestPoses(frame);
                 keyboard::Update(frame);     // [Input] bKeyboard: while it's up, the controllers reach nothing in the game
@@ -4089,6 +4093,7 @@ namespace ngvr
             Frame waited;
             hs->WaitBeforeEyes(waited);
             gputimer::StageStamp(0, "pose wait");
+            threadtrace::SetPath(true);
             const double ms = Ms(t0, std::chrono::steady_clock::now());
             g_lateWaitMs += ms;
             g_gBufferWaitMs += ms;

@@ -15,6 +15,7 @@
 #undef ERROR
 #include <intrin.h>
 
+#include <atomic>
 #include <thread>
 #include <unordered_map>
 
@@ -38,7 +39,10 @@ namespace ngvr::threadtrace
         int   g_frames = 0;
 
         // Waits
-        struct Site { void* ret; std::uint32_t calls; LONGLONG ticks; };
+        // [Debug] bTraceWaits, iSampleRenderThread: whether the render thread is on the frame's path now, from the pose wait's end to the
+        // right eye's last copy (SetPath): what it does then is what a frame's time is made of, while its time outside can go to the pose wait.
+        std::atomic<int> g_path{ 0 };
+        struct Site { void* ret; int path; std::uint32_t calls; LONGLONG ticks; };
         std::array<Site, 64> g_sites{};
         int      g_siteCount = 0;
         LONGLONG g_ticksPerSecond = 1;
@@ -47,10 +51,11 @@ namespace ngvr::threadtrace
 
         void Note(void* a_ret, LONGLONG a_ticks)
         {
+            const int path = g_path.load(std::memory_order_relaxed);
             for (int i = 0; i < g_siteCount; ++i) {
-                if (g_sites[i].ret == a_ret) { ++g_sites[i].calls; g_sites[i].ticks += a_ticks; return; }
+                if (g_sites[i].ret == a_ret && g_sites[i].path == path) { ++g_sites[i].calls; g_sites[i].ticks += a_ticks; return; }
             }
-            if (g_siteCount < static_cast<int>(g_sites.size())) g_sites[g_siteCount++] = { a_ret, 1, a_ticks };
+            if (g_siteCount < static_cast<int>(g_sites.size())) g_sites[g_siteCount++] = { a_ret, path, 1, a_ticks };
         }
 
         using WaitOneFn = DWORD (WINAPI*)(HANDLE, DWORD);
@@ -115,17 +120,20 @@ namespace ngvr::threadtrace
         {
             std::sort(g_sites.begin(), g_sites.begin() + g_siteCount, [](const Site& a, const Site& b) { return a.ticks > b.ticks; });
             const auto base = REX::FModule::GetExecutingModule().GetBaseAddress();
-            LONGLONG total = 0;
+            LONGLONG total = 0, onPath = 0;
             std::string sites;
             for (int i = 0; i < g_siteCount; ++i) {
                 total += g_sites[i].ticks;
-                if (i < 12) {
+                if (g_sites[i].path) onPath += g_sites[i].ticks;
+                if (i < 14) {
                     const auto ms = 1000.0 * static_cast<double>(g_sites[i].ticks) / static_cast<double>(g_ticksPerSecond) / kLogEvery;
                     const auto rva = reinterpret_cast<std::uintptr_t>(g_sites[i].ret) - base;
-                    sites += std::format(" {:#x} {:.2f} ms x{:.1f};", 0x140000000ull + rva, ms, static_cast<double>(g_sites[i].calls) / kLogEvery);
+                    sites += std::format(" {:#x}{} {:.2f} ms x{:.1f};", 0x140000000ull + rva, g_sites[i].path ? " (path)" : "", ms, static_cast<double>(g_sites[i].calls) / kLogEvery);
                 }
             }
-            REX::INFO("threadtrace: render thread waits {:.2f} ms a frame:{}", 1000.0 * static_cast<double>(total) / static_cast<double>(g_ticksPerSecond) / kLogEvery, sites);
+            const auto perFrame = [](LONGLONG a_ticks) { return 1000.0 * static_cast<double>(a_ticks) / static_cast<double>(g_ticksPerSecond) / kLogEvery; };
+            REX::INFO("threadtrace: render thread waits {:.2f} ms a frame, {:.2f} on the frame's path (the pose wait's end to the right eye's last copy; \"(path)\"):{}", perFrame(total),
+                perFrame(onPath), sites);
             g_siteCount = 0;
         }
 
@@ -373,6 +381,8 @@ namespace ngvr::threadtrace
             std::uintptr_t selfBase = 0, selfEnd = 0;
             for (const auto& m : mods) if (self >= m.base && self < m.end) { selfBase = m.base; selfEnd = m.end; }
             std::uint32_t total = 0;
+            std::unordered_map<std::uintptr_t, std::uint32_t> pathBlocks;   // the samples taken on the frame's path (SetPath)
+            std::uint32_t pathTotal = 0;
             const int otherCount = GetSettings().sampleOtherThreads;
             std::vector<Other> others;
             std::vector<Other*> picked;
@@ -396,6 +406,7 @@ namespace ngvr::threadtrace
                 CONTEXT c{};
                 c.ContextFlags = CONTEXT_CONTROL;
                 const bool got = GetThreadContext(thread, &c) != 0;
+                const bool onPath = g_path.load(std::memory_order_relaxed) != 0;
                 ResumeThread(thread);
                 if (otherCount > 0) {
                     if (now.QuadPart - pickedAt.QuadPart > freq.QuadPart) { pickedAt = now; PickBusiest(others, picked, a_thread, otherCount); }
@@ -411,6 +422,7 @@ namespace ngvr::threadtrace
                 if (got) {
                     ++blocks[static_cast<std::uintptr_t>(c.Rip) & ~std::uintptr_t{ 63 }];
                     ++total;
+                    if (onPath) { ++pathBlocks[static_cast<std::uintptr_t>(c.Rip) & ~std::uintptr_t{ 63 }]; ++pathTotal; }
                     if (c.Rip >= selfBase && c.Rip < selfEnd) {
                         std::uintptr_t top = 0;
                         SIZE_T read = 0;
@@ -458,6 +470,31 @@ namespace ngvr::threadtrace
                 line.clear();
                 for (std::size_t i = 0; i < up.size() && i < 30; ++i) line += std::format(" {} {:.2f}%", up[i].second, 100.0 * up[i].first / total);
                 REX::INFO("threadtrace: in NGVR, the word at the stack's top (a leaf's return address):{}", line);
+                if (pathTotal) {
+                    std::unordered_map<std::string, std::uint32_t> pathMods;
+                    std::vector<std::pair<std::uint32_t, std::string>> pathTop;
+                    for (const auto& [a, n] : pathBlocks) {
+                        const auto [m, off] = where(a);
+                        const std::string name = m >= 0 ? mods[m].name : std::string("?");
+                        pathMods[name] += n;
+                        pathTop.emplace_back(n, std::format("{}+{:x}", name, off));
+                    }
+                    std::vector<std::pair<std::string, std::uint32_t>> pm(pathMods.begin(), pathMods.end());
+                    std::sort(pm.begin(), pm.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+                    std::sort(pathTop.begin(), pathTop.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+                    line.clear();
+                    for (std::size_t i = 0; i < pm.size() && i < 12; ++i) line += std::format(" {} {:.1f}%", pm[i].first, 100.0 * pm[i].second / pathTotal);
+                    REX::INFO("threadtrace: path samples {} ({:.1f}% of the render thread's: the pose wait's end to the right eye's last copy), by module:{}", pathTotal,
+                        100.0 * pathTotal / total, line);
+                    for (std::size_t from = 0; from < pathTop.size() && from < shown; from += 100) {
+                        line.clear();
+                        for (std::size_t i = from; i < pathTop.size() && i < shown && i < from + 100; ++i) line += std::format(" {} {:.2f}%", pathTop[i].second, 100.0 * pathTop[i].first / pathTotal);
+                        if (from == 0) REX::INFO("threadtrace: path's busiest 64-byte blocks:{}", line);
+                        else REX::INFO("threadtrace: path's busiest 64-byte blocks, more:{}", line);
+                    }
+                    pathBlocks.clear();
+                    pathTotal = 0;
+                }
                 if (otherTotal) {
                     std::unordered_map<std::string, std::uint32_t> otherMods;
                     std::vector<std::pair<std::uint32_t, std::string>> otherTop;
@@ -511,6 +548,8 @@ namespace ngvr::threadtrace
     }
 
     const char* CurrentStage() { return g_stage; }
+
+    void SetPath(bool a_on) { g_path.store(a_on ? 1 : 0, std::memory_order_relaxed); }
 
     const char* EnterStage(const char* a_name)
     {

@@ -10,4 +10,5 @@ namespace ngvr::threadtrace
     void FrameDone();                               // on the render thread, once a stereo frame; logs every 600 frames
     const char* EnterStage(const char* a_name);     // names the stage for bTraceDepth's counts; returns the one it replaces
     const char* CurrentStage();
+    void SetPath(bool a_on);   // the render thread: the frame's path, the pose wait's end to the right eye's last copy, begins (true) or ends
 }
