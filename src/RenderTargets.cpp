@@ -225,6 +225,22 @@ namespace ngvr
 
     bool HaveUiDepth() { return g_haveUiDepth; }
 
+    ID3D11DepthStencilView* UiDepthViewFor(ID3D11DepthStencilView* a_world)
+    {
+        if (!g_haveUiDepth || g_uiDepthInSlot || !a_world) return nullptr;
+        auto* slot = MainDepthSlot(RTM::GetSingleton());
+        if (!slot) return nullptr;
+        const auto find = [&](const auto& a_in, const auto& a_out) -> ID3D11DepthStencilView* {
+            for (std::size_t i = 0; i < std::size(a_in); ++i)
+                if (reinterpret_cast<ID3D11DepthStencilView*>(a_in[i]) == a_world) return reinterpret_cast<ID3D11DepthStencilView*>(a_out[i]);
+            return nullptr;
+        };
+        if (auto* v = find(slot->dsView, g_otherDepth.dsView)) return v;
+        if (auto* v = find(slot->dsViewReadOnlyDepth, g_otherDepth.dsViewReadOnlyDepth)) return v;
+        if (auto* v = find(slot->dsViewReadOnlyStencil, g_otherDepth.dsViewReadOnlyStencil)) return v;
+        return find(slot->dsViewReadOnlyDepthStencil, g_otherDepth.dsViewReadOnlyDepthStencil);
+    }
+
     void EyeOutputSize(std::uint32_t& a_w, std::uint32_t& a_h)
     {
         a_w = a_h = 0;

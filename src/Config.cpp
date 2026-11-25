@@ -1774,6 +1774,7 @@ namespace ngvr
             s.borrowAlternate = r.getBool("Debug", "bBorrowAlternate", s.borrowAlternate);
             s.traceUiBinds = r.getBool("Debug", "bTraceUiBinds", s.traceUiBinds);
             s.uiOwnDepth = r.getBool("UI", "bUiOwnDepth", s.uiOwnDepth);
+            s.itemWorldDepthMenus = stringList(r.getString("UI", "sItemWorldDepthMenus", "ExamineMenu"));
             s.dlss = r.getBool("DLSS", "bEnable", s.dlss);
             s.dlssFolder = r.getString("DLSS", "sFolder", s.dlssFolder);
             s.dlssLogLevel = r.getInt("DLSS", "iLogLevel", s.dlssLogLevel);

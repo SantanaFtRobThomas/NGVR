@@ -2,6 +2,8 @@
 // RenderTargets.h - the engine's screen-sized render targets created at the headset's eye size instead of the
 // window's, so the eyes get full resolution while the window stays small. Hooks every call of
 // BSGraphics::RenderTargetManager::CreateRenderTarget / CreateDepthStencilTarget found in the executable.
+struct ID3D11DepthStencilView;
+
 namespace ngvr
 {
     bool InstallRenderTargetHooks();   // before the renderer initialises (plugin load)
@@ -12,4 +14,6 @@ namespace ngvr
     // when DLSS renders the world below the eye's size. Does nothing when the world is at the eye's size.
     void UseWorldDepth(bool a_world);
     bool HaveUiDepth();
+    // While the world's depth target is in the main slot: the UI's own view matching a_world, one of the world's views; else null.
+    ID3D11DepthStencilView* UiDepthViewFor(ID3D11DepthStencilView* a_world);
 }

@@ -3361,6 +3361,28 @@ namespace ngvr
                 s_failed = true;
             }
         }
+        // [UI] sItemWorldDepthMenus: inside the interface's first call with the world's depth target kept; a bind of targets bigger than
+        // that gets the UI's own view in its place, as the call had before, so nothing it draws there is cut to the world's size.
+        bool g_itemDepthCall = false;
+        ID3D11DepthStencilView* BindDepth(UINT a_count, ID3D11RenderTargetView* const* a_rtvs, ID3D11DepthStencilView* a_dsv)
+        {
+            if (!g_itemDepthCall || !a_dsv || !a_count || !a_rtvs || !a_rtvs[0]) return a_dsv;
+            auto* const ui = UiDepthViewFor(a_dsv);
+            if (!ui) return a_dsv;
+            const auto size = [](ID3D11View* a_view, UINT& a_w, UINT& a_h) {
+                ID3D11Resource* res = nullptr;
+                a_view->GetResource(&res);
+                D3D11_TEXTURE2D_DESC d{};
+                if (res) { static_cast<ID3D11Texture2D*>(res)->GetDesc(&d); res->Release(); }
+                a_w = d.Width; a_h = d.Height;
+            };
+            UINT tw = 0, th = 0, dw = 0, dh = 0;
+            size(a_rtvs[0], tw, th);
+            size(a_dsv, dw, dh);
+            if (tw <= dw && th <= dh) return a_dsv;
+            if (static int s_said = 0; s_said < 3) { ++s_said; REX::INFO("stereo: a {}x{} bind in the interface's first call gets the UI's own depth target, not the world's {}x{} ([UI] sItemWorldDepthMenus)", tw, th, dw, dh); }
+            return ui;
+        }
         template <int N>
         std::uint64_t WrappedInterface3D(std::uint64_t a_1, std::uint64_t a_2, std::uint64_t a_3, std::uint64_t a_4)
         {
@@ -3378,8 +3400,19 @@ namespace ngvr
                 }
             }
             if (g_uiBindTrace) REX::INFO("uibind: interface render {} starts", N);
-            const bool depth = HaveUiDepth();   // [Debug] bLogImagespace wraps them without it, only to count their draws
+            // [UI] sItemWorldDepthMenus: a menu's item is drawn into the world's G-buffer in the first call and lit from the main depth
+            // target, so the world's stays there; a bind bigger than it gets the UI's own (BindDepth).
+            bool itemDepth = false;
+            if constexpr (N == 0) {
+                itemDepth = HaveUiDepth() && !GetSettings().itemWorldDepthMenus.empty() && ModelMenuOpen(GetSettings().itemWorldDepthMenus);
+                if (static bool s_was = false; itemDepth != s_was) {
+                    s_was = itemDepth;
+                    REX::INFO("stereo: the interface's first call keeps {} depth target{}", itemDepth ? "the world's" : "the UI's own", itemDepth ? ", a bigger bind the UI's own ([UI] sItemWorldDepthMenus)" : "");
+                }
+            }
+            const bool depth = HaveUiDepth() && !itemDepth;   // [Debug] bLogImagespace wraps them without it, only to count their draws
             if (depth) UseWorldDepth(false);
+            g_itemDepthCall = itemDepth;
             const auto draws = g_drawCalls;
             ID3D11Texture2D* kept = nullptr;
             if constexpr (N == 0) kept = ScreenToKeep();   // [Stereo] sKeepScreenMenus
@@ -3396,6 +3429,7 @@ namespace ngvr
             if constexpr (N == 0) if (g_stereoFrame && g_eyeIndex == 1) TintScreen();   // [Terminal] bTintScreen
             if (g_eyeIndex >= 0 && g_eyeIndex <= 2) g_isDraws[g_eyeIndex][1 + N] += g_drawCalls - draws;
             if (depth) UseWorldDepth(true);
+            g_itemDepthCall = false;
             if (g_uiBindTrace) REX::INFO("uibind: interface render {} ends", N);
             return result;
         }
@@ -4640,7 +4674,7 @@ namespace ngvr
             if (const auto& s = GetSettings(); s.menuTurns && s.freshLayers) MenuTurnBind(a_ctx, a_count, a_rtvs, a_dsv);
             if (GetSettings().inspectLayerWhenDrawn) NoteTargetBind(a_count, a_rtvs);
             if (g_worldWatch && a_count && a_rtvs) NoteWorldTargetBind(a_rtvs[0]);
-            g_omSetOld(a_ctx, a_count, onePass ? onePassRtvs : a_rtvs, onePass ? onePassDsv : a_dsv);
+            g_omSetOld(a_ctx, a_count, onePass ? onePassRtvs : a_rtvs, BindDepth(a_count, onePass ? onePassRtvs : a_rtvs, onePass ? onePassDsv : a_dsv));
         }
         shaderswap::Originals DrawOriginals()
         {
@@ -5849,7 +5883,8 @@ namespace ngvr
                 g_gBufferWaitHooked ? "hooked" : "FAILED, the wait stays at the world's render");
         }
         if (GetSettings().traceUiBinds) InstallUiBindTrace();
-        if ((GetSettings().menuTurns && GetSettings().freshLayers) || GetSettings().inspectLayerWhenDrawn || GetSettings().worldTargetOther >= 0) InstallOmSetHook();
+        if ((GetSettings().menuTurns && GetSettings().freshLayers) || GetSettings().inspectLayerWhenDrawn || GetSettings().worldTargetOther >= 0 ||
+            !GetSettings().itemWorldDepthMenus.empty()) InstallOmSetHook();
         if (GetSettings().singlePass) {
             // [Stereo] bSinglePass: the left eye's G-buffer binds swapped and its draws made again for the right eye
             InstallDrawHooks();

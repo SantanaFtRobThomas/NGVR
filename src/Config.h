@@ -152,6 +152,7 @@ namespace ngvr
         bool        borrowAlternate = false; // [Debug] borrow only in odd GPU timer windows, to compare with and without in one run
         std::vector<int> uiEyeSizeTargets;   // [Stereo] sUiEyeSizeTargets: stay at the eye's size when DLSS renders the world smaller
         bool        uiOwnDepth = true;     // [UI] the UI gets its own depth target when DLSS renders the world smaller than the eye
+        std::vector<std::string> itemWorldDepthMenus{ "ExamineMenu" };   // [UI] sItemWorldDepthMenus (dev): with one open, the interface's first call keeps the world's depth
         bool        traceUiBinds = false;  // [Debug] what the UI binds after the world, once, at iDumpFrame
         bool        traceGpu = false;      // [Debug] GPU milliseconds for each stretch of a stereo frame, in the log
         bool        traceGpuFlush = false; // [Debug] bTraceGpuFlush: each stamp sent to the GPU at once, so a stretch with no draws shows its idle

@@ -300,6 +300,7 @@ namespace ngvr::config
         "UI.bInspectOtherOver",
         "UI.iMenuLayer",
         "UI.bUiOwnDepth",
+        "UI.sItemWorldDepthMenus",
         "UI.bFreshLayers",
         "UI.bFlatOnPanel",
         "Pipboy.iScreenTarget",
