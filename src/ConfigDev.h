@@ -59,6 +59,7 @@ namespace ngvr::config
         "Debug.bTraceD3dCalls",
         "Debug.iSampleRenderThread",
         "Debug.iSampleBlocks",
+        "Debug.iSampleOtherThreads",
         "Debug.bTraceDepth",
         "Debug.sPixelTrace",
         "Debug.bLogNonFinite",

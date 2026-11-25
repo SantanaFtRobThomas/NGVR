@@ -11,6 +11,7 @@
 #include <windows.h>
 #include <d3d11.h>
 #include <psapi.h>
+#include <tlhelp32.h>
 #undef ERROR
 #include <intrin.h>
 
@@ -330,6 +331,36 @@ namespace ngvr::threadtrace
             return out;
         }
 
+        // [Debug] iSampleOtherThreads: the threads, other than the render thread and this one, that used the most processor time since the
+        // last look, at most a_count, opened to sample.
+        struct Other { DWORD id; HANDLE handle; ULONGLONG cpu; };
+        ULONGLONG CpuTime(HANDLE a_thread)
+        {
+            FILETIME c{}, e{}, k{}, u{};
+            if (!GetThreadTimes(a_thread, &c, &e, &k, &u)) return 0;
+            return (static_cast<ULONGLONG>(k.dwHighDateTime) << 32 | k.dwLowDateTime) + (static_cast<ULONGLONG>(u.dwHighDateTime) << 32 | u.dwLowDateTime);
+        }
+        void PickBusiest(std::vector<Other>& a_all, std::vector<Other*>& a_picked, DWORD a_skip, int a_count)
+        {
+            HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+            if (snap != INVALID_HANDLE_VALUE) {
+                THREADENTRY32 te{ sizeof te };
+                const DWORD pid = GetCurrentProcessId(), self = GetCurrentThreadId();
+                for (BOOL ok = Thread32First(snap, &te); ok; ok = Thread32Next(snap, &te)) {
+                    if (te.th32OwnerProcessID != pid || te.th32ThreadID == a_skip || te.th32ThreadID == self) continue;
+                    if (std::any_of(a_all.begin(), a_all.end(), [&](const Other& o) { return o.id == te.th32ThreadID; })) continue;
+                    if (HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, te.th32ThreadID))
+                        a_all.push_back({ te.th32ThreadID, h, CpuTime(h) });
+                }
+                CloseHandle(snap);
+            }
+            std::vector<std::pair<ULONGLONG, Other*>> grown;
+            for (auto& o : a_all) { const ULONGLONG now = CpuTime(o.handle); grown.emplace_back(now - std::min(now, o.cpu), &o); o.cpu = now; }
+            std::sort(grown.begin(), grown.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+            a_picked.clear();
+            for (int i = 0; i < a_count && i < static_cast<int>(grown.size()); ++i) if (grown[i].first > 0) a_picked.push_back(grown[i].second);
+        }
+
         void Sampler(DWORD a_thread, int a_rate)
         {
             HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, a_thread);
@@ -342,6 +373,12 @@ namespace ngvr::threadtrace
             std::uintptr_t selfBase = 0, selfEnd = 0;
             for (const auto& m : mods) if (self >= m.base && self < m.end) { selfBase = m.base; selfEnd = m.end; }
             std::uint32_t total = 0;
+            const int otherCount = GetSettings().sampleOtherThreads;
+            std::vector<Other> others;
+            std::vector<Other*> picked;
+            std::unordered_map<std::uintptr_t, std::uint32_t> otherBlocks;
+            std::uint32_t otherTotal = 0;
+            LARGE_INTEGER pickedAt{};
             LARGE_INTEGER freq{}, last{}, now{};
             QueryPerformanceFrequency(&freq);
             QueryPerformanceCounter(&last);
@@ -360,6 +397,17 @@ namespace ngvr::threadtrace
                 c.ContextFlags = CONTEXT_CONTROL;
                 const bool got = GetThreadContext(thread, &c) != 0;
                 ResumeThread(thread);
+                if (otherCount > 0) {
+                    if (now.QuadPart - pickedAt.QuadPart > freq.QuadPart) { pickedAt = now; PickBusiest(others, picked, a_thread, otherCount); }
+                    for (auto* o : picked) {
+                        if (SuspendThread(o->handle) == static_cast<DWORD>(-1)) continue;
+                        CONTEXT oc{};
+                        oc.ContextFlags = CONTEXT_CONTROL;
+                        const bool ogot = GetThreadContext(o->handle, &oc) != 0;
+                        ResumeThread(o->handle);
+                        if (ogot) { ++otherBlocks[static_cast<std::uintptr_t>(oc.Rip) & ~std::uintptr_t{ 63 }]; ++otherTotal; }
+                    }
+                }
                 if (got) {
                     ++blocks[static_cast<std::uintptr_t>(c.Rip) & ~std::uintptr_t{ 63 }];
                     ++total;
@@ -410,6 +458,32 @@ namespace ngvr::threadtrace
                 line.clear();
                 for (std::size_t i = 0; i < up.size() && i < 30; ++i) line += std::format(" {} {:.2f}%", up[i].second, 100.0 * up[i].first / total);
                 REX::INFO("threadtrace: in NGVR, the word at the stack's top (a leaf's return address):{}", line);
+                if (otherTotal) {
+                    std::unordered_map<std::string, std::uint32_t> otherMods;
+                    std::vector<std::pair<std::uint32_t, std::string>> otherTop;
+                    for (const auto& [a, n] : otherBlocks) {
+                        const auto [m, off] = where(a);
+                        const std::string name = m >= 0 ? mods[m].name : std::string("?");
+                        otherMods[name] += n;
+                        otherTop.emplace_back(n, std::format("{}+{:x}", name, off));
+                    }
+                    std::vector<std::pair<std::string, std::uint32_t>> om(otherMods.begin(), otherMods.end());
+                    std::sort(om.begin(), om.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+                    std::sort(otherTop.begin(), otherTop.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+                    line.clear();
+                    for (std::size_t i = 0; i < om.size() && i < 12; ++i) line += std::format(" {} {:.1f}%", om[i].first, 100.0 * om[i].second / otherTotal);
+                    std::string ids;
+                    for (const auto* o : picked) ids += std::format(" {}", o->id);
+                    REX::INFO("threadtrace: other threads samples {} (the {} busiest each second; now{}), by module:{}", otherTotal, otherCount, ids, line);
+                    for (std::size_t from = 0; from < otherTop.size() && from < shown; from += 100) {
+                        line.clear();
+                        for (std::size_t i = from; i < otherTop.size() && i < shown && i < from + 100; ++i) line += std::format(" {} {:.2f}%", otherTop[i].second, 100.0 * otherTop[i].first / otherTotal);
+                        if (from == 0) REX::INFO("threadtrace: other threads' busiest 64-byte blocks:{}", line);
+                        else REX::INFO("threadtrace: other threads' busiest 64-byte blocks, more:{}", line);
+                    }
+                    otherBlocks.clear();
+                    otherTotal = 0;
+                }
                 callers.clear();
                 blocks.clear();
                 total = 0;
