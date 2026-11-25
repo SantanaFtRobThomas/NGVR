@@ -41,6 +41,11 @@ namespace ngvr
         bool        requireHeadset = false; // 1 = refuse to run without a headset; 0 = carry on flat if the runtime fails
         bool        shutdownOnQuit = true;  // [VR] bShutdownOnQuit: the headset's session closed as the game starts to quit
         bool        holdHeadWhenOff = false;   // [VR] bHoldHeadWhenOff: while the headset's activity level says it's not worn, the head stays where it last was worn
+        // [PerfMeter]: a meter beside the off hand (PerfMeter.h)
+        bool        perfMeter = false;          // [PerfMeter] bEnabled: the frame's CPU and GPU time against the headset's period, DLSS, the wait, reprojections
+        float       perfMeterMount[6]{ 0.1f, -0.01f, 0.03f, -43.0f, 32.0f, 0.0f };   // [PerfMeter] sMount: on the off hand, as [HandHud]'s sMount
+        float       perfMeterWidth = 0.1f;      // [PerfMeter] fWidth: metres across
+        float       perfMeterUpdateSeconds = 0.25f;   // [PerfMeter] fUpdateSeconds: how often its figures are taken (dev)
         // [Camera]
         bool        headTracking = true;
         bool        treeEditsBetweenRenders = false;   // [Camera] bTreeEditsBetweenRenders: Throw, Grab and Reload's update skips a frame while the world's drawn

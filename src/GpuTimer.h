@@ -22,6 +22,8 @@ namespace ngvr::gputimer
     void PassMark(std::string_view a_label);
     // The span from kStart to kCopyR of the frame last read back, in ms, once: below 0 when none came back since the last call.
     float TakeSpanMs();
+    // The same span of the frame last read back, left for TakeSpanMs: below 0 before any came back. [PerfMeter] reads it.
+    float LastSpanMs();
     // How many 600-frame windows have been logged. [Debug] fMaskRightEye uses it to switch its mask on in every other window.
     int Windows();
 }

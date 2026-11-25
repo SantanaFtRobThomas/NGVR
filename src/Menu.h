@@ -48,6 +48,8 @@ namespace ngvr::menu
     void DrawPalette(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);
     // [Workshop] bNudgeBox: the box by the pointing hand, from the picture's strip (NudgeBox.h).
     void DrawNudgeBox(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);
+    // [PerfMeter]: the meter beside the off hand, from the picture's band under the menu's part (PerfMeter.h).
+    void DrawPerfMeter(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);
     // [QuestMarkers] bPlayerMarkerLabel: the label under the marker you set on the map, each eye, after the markers.
     void DrawMarkerLabel(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame);
     // [Subtitles] bOwn: the line, drawn into the picture while the menu's shut, at its place below the eyes (Subtitles.h Pose), over

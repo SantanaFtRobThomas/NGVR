@@ -41,6 +41,7 @@ namespace ngvr::gputimer
         int g_count = 0;
         int g_disjoint = 0;
         float g_span = -1.0f;   // TakeSpanMs
+        float g_lastSpan = -1.0f;   // LastSpanMs
 
         void Collect()
         {
@@ -62,6 +63,7 @@ namespace ngvr::gputimer
             for (int i = 1; i < kMarkCount; ++i) g_sum[i] += static_cast<double>(t[i] - t[i - 1]) * toMs;
             g_total += static_cast<double>(t[kMarkCount - 1] - t[0]) * toMs;
             g_span = static_cast<float>(static_cast<double>(t[kMarkCount - 1] - t[0]) * toMs);
+            g_lastSpan = g_span;
             for (int e = 0; e < 2; ++e) {
                 g_stageMarks[e] = f.stageCount[e];
                 for (int i = 1; i < f.stageCount[e]; ++i) {
@@ -207,6 +209,7 @@ namespace ngvr::gputimer
     int Windows() { return g_windows; }
 
     float TakeSpanMs() { return std::exchange(g_span, -1.0f); }
+    float LastSpanMs() { return g_lastSpan; }
 
     void Init(ID3D11Device* a_device, ID3D11DeviceContext* a_context)
     {

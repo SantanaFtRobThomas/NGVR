@@ -19,6 +19,7 @@
 #include "DlssLogic.h"
 #include "DynamicResLogic.h"
 #include "WaitLogic.h"
+#include "PerfMeter.h"
 #include "Camera.h"
 #include "Body.h"
 #include "BoneTree.h"
@@ -587,6 +588,10 @@ namespace ngvr
         waitlogic::Governor g_waitGov;
         bool g_frameWaitJudged = false;   // this frame drew the world with the governor deciding its wait: it's given the frame's time
         int  g_waitPresentsAway = 0;     // presents since the governor's last frame: a load's run of them is a new place
+        // [PerfMeter]: this frame drew the world in stereo, and where its pose wait was made (0 none, 1 the world's render, 2 the G-buffer)
+        bool   g_meterWorld = false;
+        int    g_meterWait = 0;
+        double g_meterWaitMs = 0;   // the render thread's waits for the headset this frame
         struct WaitTally { int frames = 0, on = 0, ons = 0, probes = 0, held = 0; } g_waitTally;
         const char* WaitStepName(waitlogic::Step a_step)
         {
@@ -1119,6 +1124,7 @@ namespace ngvr
             nudgeaxes::DrawPointer(g_context, a_eye, a_eyeIndex, g_renderFrame, EyeDepthKept(a_eyeIndex));
             menu::DrawPalette(g_context, a_eye, a_eyeIndex, g_renderFrame);
             menu::DrawNudgeBox(g_context, a_eye, a_eyeIndex, g_renderFrame);
+            menu::DrawPerfMeter(g_context, a_eye, a_eyeIndex, g_renderFrame);   // [PerfMeter]
         }
 
         // The game never clears its UI layers. Each widget clears its own rectangle, draws there, and that rectangle goes to the back buffer,
@@ -2861,6 +2867,8 @@ namespace ngvr
                 }
                 g_lateWaitMs += Ms(tw0, std::chrono::steady_clock::now());
             }
+            g_meterWorld = g_stereoFrame;   // [PerfMeter]
+            g_meterWait = hs && s.latePoseWait ? (g_predicted ? 2 : 1) : 0;
             g_renderFrame = GetLatestFrame();
             auto& pt = g_pauseTrace;
             if (s.traceAfterPause > 0) {
@@ -2926,7 +2934,7 @@ namespace ngvr
             RestoreDynamicFrame();   // one a frame left owing never carries into the next
             g_frameRatio = FrameRatio(s, useDlss, g_scopeRendered);
             g_frameDynamic = useDlss && s.dlssDynamic && !s.borrowRightEye && !g_frameMenuWhole;   // those frames aren't judged
-            if (g_frameDynamic && !s.traceGpu && !std::exchange(g_dynTimer, true)) gputimer::Init(g_device, g_context);   // its GPU span
+            if ((g_frameDynamic || s.perfMeter) && !s.traceGpu && !std::exchange(g_dynTimer, true)) gputimer::Init(g_device, g_context);   // its GPU span, or [PerfMeter]'s
             if (useDlss) dlss::FollowRatio(g_frameRatio > 0 ? g_frameRatio : 1.0f);   // [DLSS] bMipBias: log2 of what's drawn over the output, less 1
             if (useDlss) SetEyeJitter(0, DynamicSide(s, useDlss, eyeW), DynamicSide(s, useDlss, eyeH));
             g_shareSunShadows = s.sunShadowsOnce;
@@ -3923,7 +3931,8 @@ namespace ngvr
                 SetLatestFrame(frame);
                 g_waitEnded = std::chrono::steady_clock::now();
                 if (GetSettings().latePoseWait) g_tLateWait.add(g_lateWaitMs);
-                g_tWait.add(Ms(tw0, g_waitEnded) + std::exchange(g_lateWaitMs, 0.0));
+                g_meterWaitMs = Ms(tw0, g_waitEnded) + std::exchange(g_lateWaitMs, 0.0);
+                g_tWait.add(g_meterWaitMs);
                 if (Headset::FrameTiming ft; hs->LastFrameTiming(ft) && ft.index != g_lastTimedFrame) {
                     g_lastTimedFrame = ft.index;
                     g_tAppGpu.add(ft.appGpuMs); g_tCompGpu.add(ft.compositorGpuMs); g_tTotalGpu.add(ft.totalGpuMs); g_tSubmit.add(ft.submitMs);
@@ -3935,6 +3944,22 @@ namespace ngvr
             const auto now = std::chrono::steady_clock::now();
             if (g_lastPresent.time_since_epoch().count()) g_tFrame.add(Ms(g_lastPresent, now));
             if (std::exchange(g_frameDynamic, false) && g_lastPresent.time_since_epoch().count()) DynamicStep(Ms(g_lastPresent, now), hs);   // [DLSS] bDynamic
+            if (GetSettings().perfMeter && g_lastPresent.time_since_epoch().count()) {   // [PerfMeter]
+                const auto& s = GetSettings();
+                perfmeter::FrameFacts f;
+                f.frameMs = Ms(g_lastPresent, now);
+                f.waitMs = g_meterWaitMs;
+                f.periodMs = 1000.0f / (hs && hs->RefreshHz() > 1.0f ? hs->RefreshHz() : 72.0f);
+                f.gpuMs = gputimer::LastSpanMs();
+                f.world = std::exchange(g_meterWorld, false);
+                f.dlss = dlss::Ready();
+                f.dynamic = s.dlssDynamic && f.dlss;
+                f.share = (g_frameRatio > 0 ? g_frameRatio : 1.0f) * dlss::RenderFraction();   // of the output, a side
+                f.mode = s.dlssMode;
+                f.wait = g_meterWait;
+                perfmeter::AddFrame(f);
+            }
+            g_meterWaitMs = 0;
             if (std::exchange(g_frameWaitJudged, false) && g_lastPresent.time_since_epoch().count()) {   // [VR] bWaitWhenLate
                 if (std::exchange(g_waitPresentsAway, 0) >= 30) {   // a load (or a menu that stops the world): the place may be lighter
                     g_waitGov.NewPlace();

@@ -18,6 +18,8 @@
 #include "Quick.h"
 #include "Subtitles.h"
 #include "OffPrompt.h"
+#include "PerfMeter.h"
+#include "PerfMeterLogic.h"
 #include "QuestMarkers.h"
 #include "WeaponTest.h"
 #include "UiLogic.h"
@@ -52,6 +54,9 @@ namespace ngvr::menu
         int                     g_w = 0, g_h = 0;           // the menu's part of the picture, from its top left
         constexpr int           kPaletteStrip = 320;        // [Workshop] bPalette's part: a strip this wide to the right of the menu's
         int                     g_texW = 0;                 // the picture's width, the two together
+        int                     g_texH = 0;                 // its height: the menu's, and [PerfMeter]'s band under it
+        constexpr int           kMeterBand = 190;           // [PerfMeter]: the band's height
+        constexpr int           kMeterWide = 380;           // and the meter's width in it
         ImFont*                 g_quickFont = nullptr;   // [Quick] sFont, in the atlas after the menu's
         std::mutex              g_paletteMutex;
         bool                    g_paletteDrawn = false;  // the picture has the palette in its strip, at g_paletteRect
@@ -76,6 +81,9 @@ namespace ngvr::menu
         bool                    g_testDrawn = false;      // [WeaponTest]: the picture has its panel at g_testRect, at the strip's foot
         ui::Rect                g_testRect;
         std::uint64_t           g_testSerial = 0;
+        bool                    g_meterDrawn = false;     // [PerfMeter]: the picture has the meter at g_meterRect, in the band under the menu's part
+        ui::Rect                g_meterRect;
+        std::uint64_t           g_meterSerial = 0;
 
         ui::PanelPose g_pose;
         bool          g_placed = false;
@@ -139,13 +147,14 @@ namespace ngvr::menu
             g_w = s.menuPixelsWide;
             g_h = s.menuPixelsHigh;
             g_texW = g_w + kPaletteStrip;
+            g_texH = g_h + kMeterBand;
             D3D11_TEXTURE2D_DESC d{};
-            d.Width = static_cast<UINT>(g_texW); d.Height = static_cast<UINT>(g_h); d.MipLevels = 1; d.ArraySize = 1;
+            d.Width = static_cast<UINT>(g_texW); d.Height = static_cast<UINT>(g_texH); d.MipLevels = 1; d.ArraySize = 1;
             d.Format = DXGI_FORMAT_R8G8B8A8_UNORM;   // ImGui's colours are already gamma encoded, as the eyes' are
             d.SampleDesc = { 1, 0 }; d.Usage = D3D11_USAGE_DEFAULT; d.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
             if (FAILED(a_device->CreateTexture2D(&d, nullptr, &g_tex)) || FAILED(a_device->CreateRenderTargetView(g_tex, nullptr, &g_rtv))) {
                 g_failed = true;
-                REX::ERROR("menu: its {}x{} picture couldn't be made", g_texW, g_h);
+                REX::ERROR("menu: its {}x{} picture couldn't be made", g_texW, g_texH);
                 return false;
             }
 
@@ -155,7 +164,7 @@ namespace ngvr::menu
             io.IniFilename = nullptr;   // nothing written beside the game
             io.LogFilename = nullptr;
             io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
-            io.DisplaySize = ImVec2(static_cast<float>(g_texW), static_cast<float>(g_h));
+            io.DisplaySize = ImVec2(static_cast<float>(g_texW), static_cast<float>(g_texH));
 
             std::string font = "ImGui's own";
             wchar_t windows[MAX_PATH]{};
@@ -1160,6 +1169,55 @@ namespace ngvr::menu
             g_testRect = a_rect;
         }
 
+        void MeterDrawn(bool a_drawn, ui::Rect a_rect = {})
+        {
+            std::scoped_lock l(g_paletteMutex);
+            g_meterDrawn = a_drawn;
+            g_meterRect = a_rect;
+        }
+
+        // [PerfMeter]: CPU and GPU, each its milliseconds and a bar of the headset's period (a tick at the period's end), then the frame
+        // rate and the refreshes reprojected, then DLSS and the wait, in the game's font and the HUD's colour on dark glass, in the band
+        // under the menu's part of the picture. Its box.
+        ui::Rect BuildMeter(const perfmeter::Shown& a_m)
+        {
+            const auto& s = GetSettings();
+            ImFont* font = QuickFont();
+            const float x0 = 0, y0 = static_cast<float>(g_h), w = static_cast<float>(kMeterWide), h = static_cast<float>(kMeterBand);
+            const float size = std::min(s.menuFontSize * 0.75f, h / 6.2f), pad = size * 0.4f, row = size * 1.12f;
+            const float* hud = panel::HudShows();
+            const auto byte = [](float v) { return static_cast<int>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
+            const ImU32 text = IM_COL32(byte(hud[0]), byte(hud[1]), byte(hud[2]), 255), dim = IM_COL32(byte(hud[0]), byte(hud[1]), byte(hud[2]), 170);
+            ImDrawList* dl = ImGui::GetBackgroundDrawList();
+            dl->AddRectFilled({ x0, y0 }, { x0 + w, y0 + h }, IM_COL32(8, 12, 10, 205), size * 0.35f);
+            float y = y0 + pad;
+            const float label = font->CalcTextSizeA(size, FLT_MAX, 0, "GPU ").x, number = font->CalcTextSizeA(size, FLT_MAX, 0, "00.0 ms ").x;
+            const auto bar = [&](const char* a_name, float a_ms) {
+                dl->AddText(font, size, { x0 + pad, y }, text, a_name);
+                if (a_ms < 0) { dl->AddText(font, size, { x0 + pad + label, y }, dim, "-"); y += row; return; }
+                const auto ms = std::format("{:.1f} ms", a_ms);
+                dl->AddText(font, size, { x0 + pad + label, y }, text, ms.c_str());
+                const float bx = x0 + pad + label + number, bw = w - (bx - x0) - pad, by = y + size * 0.2f, bh = size * 0.62f;
+                const float fill = perfmeter::Fill(a_ms, a_m.periodMs), full = bw / 1.25f;   // the bar runs to 125% of the period
+                const auto band = perfmeter::BandOf(fill);
+                const ImU32 colour = band == perfmeter::Band::kOver ? IM_COL32(235, 70, 55, 255) : band == perfmeter::Band::kTight ? IM_COL32(240, 180, 50, 255) : IM_COL32(90, 210, 110, 255);
+                dl->AddRectFilled({ bx, by }, { bx + bw, by + bh }, IM_COL32(255, 255, 255, 30), 2.0f);
+                dl->AddRectFilled({ bx, by }, { bx + full * fill, by + bh }, colour, 2.0f);
+                dl->AddLine({ bx + full, by - 2 }, { bx + full, by + bh + 2 }, text, 2.0f);
+                y += row;
+            };
+            bar("CPU", a_m.cpuMs);
+            bar("GPU", a_m.gpuMs);
+            const float fps = a_m.frameMs > 0 ? 1000.0f / a_m.frameMs : 0, hz = a_m.periodMs > 0 ? 1000.0f / a_m.periodMs : 0;
+            const auto rate = std::format("{:.0f} of {:.0f} fps, {} reprojected in {:.0f} s", fps, hz, a_m.reprojected, a_m.seconds);
+            dl->AddText(font, size, { x0 + pad, y }, a_m.reprojected > 0 ? IM_COL32(240, 180, 50, 255) : text, rate.c_str());
+            y += row;
+            dl->AddText(font, size, { x0 + pad, y }, dim, a_m.dlss.c_str());
+            y += row;
+            if (!a_m.wait.empty()) { dl->AddText(font, size, { x0 + pad, y }, dim, a_m.wait.c_str()); y += row; }
+            return ui::Rect{ x0, y0, w, std::min(h, y - y0 + pad) };
+        }
+
         // [Activate] bBothPrompts: the other hand's prompt in the picture's lower left, as the game's own on the hand has it: what it is,
         // and under it the other hand's lower button and the game's word for what it does, in the game's font and the HUD's colour,
         // on dark glass. Its box. a_top: its top in the picture, as a share of its height. [Activate] bCardPrompt's card for the game's
@@ -1395,7 +1453,8 @@ namespace ngvr::menu
 
         // [Workshop] bPalette or bNudgeBox, or [Subtitles] bOwn's line, with no menu open: a frame of its own, with them alone in it.
         void PaletteFrame(ID3D11DeviceContext* a_ctx, bool a_palette, bool a_box, const subtitles::Line* a_line = nullptr, const offprompt::Line* a_off = nullptr,
-            const offprompt::Line* a_game = nullptr, const questmarkers::Label* a_label = nullptr, const weapontest::Status* a_test = nullptr)
+            const offprompt::Line* a_game = nullptr, const questmarkers::Label* a_label = nullptr, const weapontest::Status* a_test = nullptr,
+            const perfmeter::Shown* a_meter = nullptr)
         {
             const auto now = std::chrono::steady_clock::now();
             const float dt = g_last.time_since_epoch().count() ? std::chrono::duration<float>(now - g_last).count() : 1.0f / 72.0f;
@@ -1403,7 +1462,7 @@ namespace ngvr::menu
             auto& io = ImGui::GetIO();
             io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
             io.AddMouseButtonEvent(0, false);
-            io.DisplaySize = ImVec2(static_cast<float>(g_texW), static_cast<float>(g_h));
+            io.DisplaySize = ImVec2(static_cast<float>(g_texW), static_cast<float>(g_texH));
             io.DeltaTime = std::clamp(dt, 1e-4f, 0.1f);
             ImGui_ImplDX11_NewFrame();
             ImGui::NewFrame();
@@ -1423,6 +1482,8 @@ namespace ngvr::menu
             }
             if (a_test && !a_palette && !a_box) TestDrawn(true, BuildTestPanel(a_test->lines));
             else TestDrawn(false);
+            if (a_meter) MeterDrawn(true, BuildMeter(*a_meter));
+            else MeterDrawn(false);
             ImGui::Render();
             Render(a_ctx);
         }
@@ -1616,6 +1677,9 @@ namespace ngvr::menu
             // [WeaponTest]'s panel, at the strip's foot: likewise.
             weapontest::Status testLines;
             const bool test = !paletteUp && !boxUp && weapontest::Current(testLines);
+            // [PerfMeter]: beside the off hand, where the palette goes, so not while it's up, nor with a game menu up
+            perfmeter::Shown meterNow;
+            const bool meter = perfmeter::Current(meterNow, paletteUp || panel::Up());
             bool others = false;   // the picture still has a palette or nudge box that's now gone: drawn again, without them
             { std::scoped_lock l(g_paletteMutex); others = g_paletteDrawn || g_nudgeDrawn; }
             // Drawn already: each of the line and the prompt as it was drawn, or gone and not drawn.
@@ -1624,16 +1688,18 @@ namespace ngvr::menu
             const bool gameSame = game ? g_gameDrawn && gameLine.serial == g_gameSerial : !g_gameDrawn;
             const bool labelSame = label ? g_labelDrawn && labelLine.serial == g_labelSerial : !g_labelDrawn;
             const bool testSame = test ? g_testDrawn && testLines.serial == g_testSerial : !g_testDrawn;
-            if ((subtitle || off || game || label || test) && !paletteUp && !boxUp && !others && lineSame && offSame && gameSame && labelSame && testSame) return;
+            const bool meterSame = meter ? g_meterDrawn && meterNow.serial == g_meterSerial : !g_meterDrawn;
+            if ((subtitle || off || game || label || test || meter) && !paletteUp && !boxUp && !others && lineSame && offSame && gameSame && labelSame && testSame && meterSame) return;
             g_subtitleSerial = subtitle ? line.serial : 0;
             g_offSerial = off ? offLine.serial : 0;
             g_gameSerial = game ? gameLine.serial : 0;
             g_labelSerial = label ? labelLine.serial : 0;
             g_testSerial = test ? testLines.serial : 0;
-            if ((paletteUp || boxUp || subtitle || off || game || label || test) && Start(a_device, a_ctx))
+            g_meterSerial = meter ? meterNow.serial : 0;
+            if ((paletteUp || boxUp || subtitle || off || game || label || test || meter) && Start(a_device, a_ctx))
                 PaletteFrame(a_ctx, paletteUp, boxUp, subtitle ? &line : nullptr, off ? &offLine : nullptr, game ? &gameLine : nullptr, label ? &labelLine : nullptr,
-                    test ? &testLines : nullptr);
-            else { PaletteDrawn(false); NudgeDrawn(false); SubtitleDrawn(false); OffDrawn(false); GameDrawn(false); LabelDrawn(false); TestDrawn(false); }
+                    test ? &testLines : nullptr, meter ? &meterNow : nullptr);
+            else { PaletteDrawn(false); NudgeDrawn(false); SubtitleDrawn(false); OffDrawn(false); GameDrawn(false); LabelDrawn(false); TestDrawn(false); MeterDrawn(false); }
             return;
         }
         SubtitleDrawn(false);
@@ -1641,6 +1707,7 @@ namespace ngvr::menu
         GameDrawn(false);
         LabelDrawn(false);
         TestDrawn(false);
+        MeterDrawn(false);
         const auto& s = GetSettings();
         const bool quick = g_quick;
         const bool keys = g_keys;   // [Input] bOwnKeyboard: over the game's menu that asked for text, so not closed by it
@@ -1728,7 +1795,7 @@ namespace ngvr::menu
             if (g_hit.hit) at = std::pair{ g_cursor.x / static_cast<float>(side), g_cursor.y / static_cast<float>(side) };
             io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
             io.AddMouseButtonEvent(0, false);
-            io.DisplaySize = ImVec2(static_cast<float>(g_texW), static_cast<float>(g_h));
+            io.DisplaySize = ImVec2(static_cast<float>(g_texW), static_cast<float>(g_texH));
             io.DeltaTime = std::clamp(dt, 1e-4f, 0.1f);
             ImGui_ImplDX11_NewFrame();
             ImGui::NewFrame();
@@ -1769,7 +1836,7 @@ namespace ngvr::menu
         io.AddMouseButtonEvent(0, down);
         if (const float wheel = WheelNotches(input::StickWith(a_frame, input::StickRole::Turn).y, s.stickDeadzone, s.menuScrollSpeed, dt); wheel != 0) io.AddMouseWheelEvent(0, wheel);
 
-        io.DisplaySize = ImVec2(static_cast<float>(g_texW), static_cast<float>(g_h));
+        io.DisplaySize = ImVec2(static_cast<float>(g_texW), static_cast<float>(g_texH));
         io.DeltaTime = std::clamp(dt, 1e-4f, 0.1f);
         g_hovered.clear();
         ImGui_ImplDX11_NewFrame();
@@ -1936,6 +2003,28 @@ namespace ngvr::menu
             s_said = true;
             REX::INFO("weapon test: the panel drawn {:.2f} m wide, {:.2f} m high, {:.2f} m off", pose.width, pose.height, math::Length(math::Sub(pose.centre, PosOf(a_frame.head))));
         }
+    }
+
+    void DrawPerfMeter(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame)
+    {
+        auto* hs = GetHeadset();
+        if (!g_ready || !a_eye || !hs || !a_frame.head.valid) return;
+        ui::Rect rect;
+        {
+            std::scoped_lock l(g_paletteMutex);
+            if (!g_meterDrawn) return;
+            rect = g_meterRect;
+        }
+        if (!(rect.w > 0 && rect.h > 0)) return;
+        const float width = GetSettings().perfMeterWidth;
+        ui::PanelPose pose;
+        if (!perfmeter::PoseOf(a_frame, width, width * rect.h / rect.w, pose)) return;
+        math::Vec3 corners[4];
+        float clip[4][4];
+        ui::PanelCorners(pose, corners);
+        panel::EyeClip(corners, PosOf(a_frame.head), MatOf(a_frame.head), hs->Eye(a_eyeIndex), clip);
+        const float src[4]{ rect.x, rect.y, rect.w, rect.h };
+        blit::DrawQuad(a_ctx, g_tex, a_eye, clip, true, false, src, 1.0f, false, nullptr, true);
     }
 
     void DrawNudgeBox(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_eye, int a_eyeIndex, const Frame& a_frame)
