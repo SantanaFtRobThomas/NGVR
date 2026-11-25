@@ -303,6 +303,8 @@ namespace ngvr::config
         "Pipboy.bTapeLog",
         "Pipboy.bTapePlays",
         "Pipboy.bTapeLit",
+        "Pipboy.bTapeHoldsPipboy",
+        "Pipboy.fTapeHoldSeconds",
         "Sight.iLayer",
         "Body.bFirstPersonArmFollows",
         "Body.bFirstPersonForearmKeepsLength",

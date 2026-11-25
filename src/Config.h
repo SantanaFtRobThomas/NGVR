@@ -1104,6 +1104,8 @@ namespace ngvr
         float       pipboyTapeInsertCm = 10.0f;    // [Pipboy] fTapeInsertCm: how near the deck the held tape's middle goes in
         bool        pipboyTapePlays = true;        // [Pipboy] bTapePlays (dev): the tape put in the deck set as the player's to play, as the game's Play
         bool        pipboyTapeLit = true;          // [Pipboy] bTapeLit (dev): the tape a grip would take lit and dotted as [Grab]'s are
+        bool        pipboyTapeHoldsPipboy = true;  // [Pipboy] bTapeHoldsPipboy (dev): the Pip-Boy kept on the forearm through a tape's load
+        float       pipboyTapeHoldSeconds = 4.0f;  // [Pipboy] fTapeHoldSeconds (dev): at most this long
         bool        pipboyTapePull = false;        // [Pipboy] bTapePull: a tape the hand points at taken too, along [Grab]'s pull line
         bool        pipboyTapeLog = false;         // [Pipboy] bTapeLog: each second, the nearest tape from the eyes and the palm
         std::string pipboyMode = "projected";  // projected: its screen on the panel. wrist: on the arm. none: as any menu.

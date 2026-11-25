@@ -2,6 +2,8 @@
 
 #include "MathLogic.h"
 
+#include <cstdint>
+
 namespace RE { class TESObjectREFR; }
 
 // [Pipboy] bHideFlyingTape: a holotape played from the world. The flat game's first-person animation brings the tape into the Pip-Boy's
@@ -21,4 +23,7 @@ namespace ngvr::holotape
     RE::TESObjectREFR* Lit(int a_side);
     // The same tape's middle in the world, for [Grab] bMarker's dot; false for none. Any thread.
     bool Marked(int a_side, math::Vec3& a_world);
+    // Seconds since bTapeInHand last started the game's load of a tape into the Pip-Boy, and that load's stamp (the same till the next);
+    // -1 and 0 for none yet. Any thread.
+    float SinceLoad(std::int64_t& a_load);
 }

@@ -76,6 +76,7 @@ namespace ngvr::hands
             int boneCount = 0;
             Arm arm[2];
             int camera = -1, weapon = -1;
+            int pipboy = -1;   // PipboyBone, the Pip-Boy's place on LArm_ForeArm3
             int finger[2][5][3];   // a side's thumb to little finger, base to tip; -1 if it's not there
         };
 
@@ -98,6 +99,7 @@ namespace ngvr::hands
                 }
             }
             s.weapon = FindBone(a_tree, "Weapon");
+            s.pipboy = FindBone(a_tree, "PipboyBone");
             for (int i = 0; i < 2; ++i) {
                 s.arm[i] = ArmOf(a_tree, i);
                 if (s.arm[i].upper >= 0) REX::INFO("hands: arm {}: upper {:.1f}, forearm {:.1f} units", i, s.arm[i].upperLength, s.arm[i].foreLength);
@@ -2688,6 +2690,51 @@ namespace ngvr::hands
         // The saved hold over, the node goes back to the animation's, as after the ride above.
         if (s_swungWroteWas && !swungWrote && !g_wroteWeapon && bones.weapon >= 0) PutLocal(tree, bones.weapon, g_animLive);   // not NearHold's kept copy
         s_swungWroteWas = swungWrote;
+        // [Pipboy] bTapeHoldsPipboy: the game's animation of a tape going into the deck turns the Pip-Boy on the forearm (PipboyBone),
+        // screen up, from about 0.6 s after the tape went in for a couple of seconds (tpd1), as the flat game lifts it to the face. NGVR's
+        // forearm is where yours is, so the Pip-Boy turned over on a still wrist (the play test of 2026-11-25, item 53: "the pip boy model
+        // sort of renders twice?"). Through a load bTapeInHand started, the Pip-Boy keeps the place on the forearm it had before, till
+        // the animation has it back within a degree for 0.2 s, or fTapeHoldSeconds at most.
+        if (bones.pipboy >= 0) {
+            static Xform s_before;
+            static bool s_have = false, s_holding = false;
+            static std::int64_t s_ended = 0;   // the load whose hold is over
+            static float s_most = 0, s_homeSince = -1, s_said = -1;
+            std::int64_t load = 0;
+            const float since = holotape::SinceLoad(load);
+            const Xform anim = LocalOf(tree, bones.pipboy);
+            float off = 0;   // degrees the animation has it turned from before
+            {
+                float trace = 0;
+                for (int r = 0; r < 3; ++r)
+                    for (int c = 0; c < 3; ++c) trace += s_before.r.m[r][c] * anim.r.m[r][c];
+                off = m::Deg(std::acos(std::clamp((trace - 1) * 0.5f, -1.0f, 1.0f)));
+            }
+            bool hold = s.pipboyTapeHoldsPipboy && s_have && load != 0 && load != s_ended && since >= 0 && since < s.pipboyTapeHoldSeconds;
+            if (hold) {
+                if (!s_holding) { s_holding = true; s_most = 0; s_homeSince = -1; s_said = -1; }
+                s_most = std::max(s_most, off);
+                if (off < 1.0f && s_most > 5.0f) { if (s_homeSince < 0) s_homeSince = since; }
+                else s_homeSince = -1;
+                if (s.pipboyTapeLog && since - s_said >= 0.25f) {
+                    s_said = since;
+                    REX::INFO("hands: {:.2f} s into the tape's load, the animation has the Pip-Boy turned {:.0f} degrees and {:.2f} units off its place before; held there ([Pipboy] bTapeHoldsPipboy)",
+                        since, off, m::Length(m::Sub(anim.t, s_before.t)));
+                }
+                if (s_homeSince >= 0 && since - s_homeSince >= 0.2f) hold = false;
+                else PutLocal(tree, bones.pipboy, s_before);
+            }
+            if (!hold) {
+                if (s_holding) {
+                    s_holding = false;
+                    s_ended = load;
+                    REX::INFO("hands: the Pip-Boy let go to the animation {:.2f} s into the tape's load, {}; the animation turned it {:.0f} degrees at most ([Pipboy] bTapeHoldsPipboy)",
+                        since, since >= s.pipboyTapeHoldSeconds ? "at fTapeHoldSeconds" : "back in its place", s_most);
+                }
+                s_before = anim;
+                s_have = true;
+            }
+        }
         fp->UpdateDownwardPass(data, 0);
         // Where the weapon's node is drawn, in the world (first-person space plus the player's place, as the wall stop has it), for [Physics]
         // bLog to set beside where its body is put.

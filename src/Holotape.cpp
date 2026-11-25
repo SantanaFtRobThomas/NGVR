@@ -63,6 +63,8 @@ namespace ngvr::holotape
         std::mutex                            g_checkMutex;
         RE::BGSNote*                          g_checkNote = nullptr;
         std::chrono::steady_clock::time_point g_checkAt{};
+        // The last load into the Pip-Boy NGVR started, as steady_clock ticks; 0 for none. For [Pipboy] bTapeHoldsPipboy in Hands.cpp.
+        std::atomic<std::int64_t>             g_loadStarted{ 0 };
 
         void SetLit(RE::TESObjectREFR* a_ref, int a_side)
         {
@@ -326,6 +328,7 @@ namespace ngvr::holotape
                     after, load ? "the game's load into the Pip-Boy started" : "NOT loaded, as it wasn't taken",
                     load ? plays ? ", the tape set as the player's to play (bTapePlays)" : ", the player's tape left as it was (bTapePlays off)" : "");
                 if (load) {
+                    g_loadStarted = std::chrono::steady_clock::now().time_since_epoch().count();
                     std::scoped_lock l(g_checkMutex);
                     g_checkNote = note;
                     g_checkAt = std::chrono::steady_clock::now() + std::chrono::seconds(6);
@@ -478,6 +481,14 @@ namespace ngvr::holotape
         if (a_side != g_litSide) return false;
         a_world = g_litAt;
         return true;
+    }
+
+    float SinceLoad(std::int64_t& a_load)
+    {
+        a_load = g_loadStarted.load();
+        if (!a_load) return -1;
+        const auto now = std::chrono::steady_clock::now().time_since_epoch();
+        return std::chrono::duration<float>(now - std::chrono::steady_clock::duration(a_load)).count();
     }
 
     void Update()
