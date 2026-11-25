@@ -6820,7 +6820,8 @@ unless said, their eye (2624x2860), Diamond City, paced at 120 Hz.
 - **Sanctuary (scA1, scA2 against scC1, scC2).** The frames sat at the 120 Hz cap either way: 8.38, 8.40 against 8.55, 8.34 ms. The
   render thread's world L went from 3.64, 3.65 to 3.13, 3.15 ms and the pose wait grew by as much.
 - **All dynamic resources (`a`, cbX1, one run).** 9.48 ms against 9.57 to 9.65 with `c`: within noise of `c`, and it puts the game's
-  dynamic vertex and index buffers in system memory too. `c` is the one to propose.
+  dynamic vertex and index buffers in system memory too. `c` is the one to propose. Later, cv measured about 0.33 ms shorter than c, and NGVR.ini
+  can set it: see "Vertex buffers cached too" below.
 - **The user's mode again, with DXVK's log (batch-1261; `DXVK_LOG_LEVEL=info` exported, which Proton otherwise sets to none).**
   cbU2, cbU4 without: 13.07, 13.15 ms; cbU3, cbU5 with: 12.12, 12.18. With cbU0, cbU1, three pairs: 13.15, 13.07, 13.15 against
   12.02, 12.12, 12.18, about 1.0 ms shorter. With the late wait, the three pairs above: 0.7 to 0.9 ms (cbA2's 10.84 is the high
@@ -6866,6 +6867,75 @@ unless said, their eye (2624x2860), Diamond City, paced at 120 Hz.
   6 (batch-1261): vqT1 through Diamond City (1490 found a frame), QASmoke (an interior: no kicks there) and SanctuaryExt (about
   2189), the same query object split once and kept; vqL1 200 s turning and walking, 54 to 636 found a frame. No warning, no fault,
   a clean exit in both. The same set is proven for still views only; moving, these show no fault, not the same set.
+
+### Vertex buffers cached too, from NGVR.ini, and the buffers' unlock, 25 November night (batches 1269 to 1275; 7362931, 9f0f1c7)
+
+All runs: the user's INI (no late wait unless said), their eye (2624x2860), Diamond City's upper stands, paced at 120 Hz. One core
+was busy throughout: the user's `alvr_dashboard` (started 24 November 18:54) spun at 100% of a core. It was left alone; every
+comparison below alternates its runs, so the load is the same on both sides.
+
+- **Who calls Wine's memmove on the frame's path (b266 to b268; `iSampleRenderThread`'s new ucrtbase line).** While the render
+  thread is held in ucrtbase, the sampler reads 32 words of its stack and keeps the first two return addresses into another module
+  (a word counts only if a call instruction ends just before it). ucrtbase was 4.4 to 5.4% of the path (mmA0, mmA1, mmB0):
+
+  | First return address < the one above | Share of the path | What it is | Kind |
+  |---|---|---|---|
+  | 0x14182b81e < 0x14182130e | 1.46 to 2.30% | memcpy_s (ID 2277084) from ProcessCommandBuffer (ID 2276979): a draw's vertices copied into a vertex buffer just mapped no-overwrite (0x1418212e8) | measured; read |
+  | 0x14182b81e < 0x141820eac | 0.45% | the same copy's other site | measured |
+  | 0x142230385, 0x142230395 < 0x142220f11 | 0.45% | ID 2318867, from ID 2318719 | measured |
+  | 0x141820f1d, 0x141820f7b | 0.4 to 0.8% | ProcessCommandBuffer, called from NGVR's draws among others | measured |
+
+- **The buffers the game maps no-overwrite (b268, mmC0; `iSampleRenderThread`'s Map hook).** About 410 maps a frame, against about
+  7100 discards (the constant buffers). All dynamic with CPU write access: 61440-byte vertex rings (from 0x14181979e), a 4 MB
+  vertex and index buffer (bind flags 0x3, from 0x141852073), a 1.7 MB vertex buffer (0x141d26287), a 1.4 MB index buffer
+  (0x141d26227), and NGVR's own 14640-byte vertex buffer. `d3d11.cachedDynamicResources = c` leaves all of these in write-combined
+  memory.
+- **c against cv against cvi (batches 1272, 1273; `DXVK_CONFIG`).**
+
+  | Runs | Setting | c, frame ms | cv | cvi | Kind |
+  |---|---|---|---|---|---|
+  | cvC1-3, cvV1-3, cvI1-2 | the user's INI | 12.67, 12.39, 12.53 | 12.24, 12.20, 12.17 | 12.32, 12.24 | measured |
+  | lwC1-2, lwV1-2 | late wait at the G-buffer | 10.35, 10.05 | 9.99, 9.89 | | measured |
+  | cqC1-2, cqV1-2 | Quality, fRenderFraction=1, borrowing off | 15.93, 16.09 | 16.14, 16.12 | | measured |
+
+  cv saves about 0.33 ms more than c where the processor holds the frame and costs about 0.1 ms more (the GPU's 12.57, 12.69
+  against 12.79, 12.81) where the GPU does. Adding i saved nothing more. The memmove's share of the path didn't fall with cv. What
+  went is the game's unlock straight after the copy: its 64-byte block (Fallout4.exe+16e4ec0, ID 2270751) was 2.0 to 4.3% of the
+  path with c and below the 20 logged blocks in every cv run.
+- **The unlock's fence isn't the cost (batch-1275; the patch kept in `shots/work/s1112/probes/BufferUnlock.cpp`, not in the repo).**
+  The unlock is `owner = 0; mfence; lock cmpxchg count 1 to 0`. Both the mfence and the lock make the core drain its
+  write-combining buffers, which still hold the copy. Patched to 1 (no mfence) or 2 (the count let go with a plain store) with
+  DXVK's default (nothing cached):
+
+  | Runs | Unlock | Frame ms | Kind |
+  |---|---|---|---|
+  | ubN1, ubN2 | the game's | 13.12, 13.05 | measured |
+  | ubF1, ubF2 | no mfence | 13.16, 12.98 | measured |
+  | ubS1, ubS2 | plain store | 13.17, 13.23 | measured |
+  | uqN1, uqN2 against uqS1, uqS2 | the game's against plain store, Quality | 15.69, 15.80 against 15.84, 15.77 | measured |
+
+  The unlock's samples went, and the same share turned up at the next locked instruction: DXVK's `IASetVertexBuffers` from 0 to
+  1.83% of the path, FUN_1421aefc0 from 0 to 1.93%, the spin lock's take (0x1402dd800) from 0 to 0.45% (ubN against ubS, two runs
+  each). So the drain is paid wherever the next lock comes; only not writing to write-combined memory saves it, which is what cv
+  does. Not kept.
+- **`[Game] sDxvkCachedResources` (player key, empty by default; `DxvkConfig.cpp`).** DXVK reads `DXVK_CONFIG` (after `dxvk.conf`,
+  whose entries it overrides) when the first DXGI factory makes its instance, a refcounted singleton. The game makes its factory in
+  the renderer's start, after plugins load, so NGVR sets the variable as it loads, before the headset and Streamline, adding
+  `d3d11.cachedDynamicResources = <letters>` after any value already there. DXVK reads the variable into a MAX_PATH buffer and
+  ignores all of it when it's longer (`util_env.cpp`), so a line that wouldn't fit is left out with a WARN. Proof (batch-1274, b269
+  and b270, no `DXVK_CONFIG` from the harness):
+
+  | Runs | Setting | Frame ms | GPU ms | DXVK's dxgi log | Kind |
+  |---|---|---|---|---|---|
+  | dkN1, dkN2, dkN3 | empty | 13.08, 13.03, 13.21 | 10.03, 10.01, 10.02 | no "Found config env" | measured |
+  | dkV1, dkV2 | cv | 12.30, 12.23 | 9.21, 9.10 | "Found config env: d3d11.cachedDynamicResources = cv" | measured |
+  | dkA1 | the harness's `c`, then the key's cv | 12.29 | 9.14 | "c;...cv", in effect cv | measured |
+  | dqN1, dqN2 | empty, Quality | 15.83, 15.83 | 12.45, 12.49 | | measured |
+  | dqV1, dqV2 | cv, Quality | 16.18, 16.13 | 12.83, 12.80 | | measured |
+
+  So at the user's mode cv makes the frame about 0.84 ms shorter (13.11 to 12.27), and at Quality's whole size about 0.33 ms longer
+  (15.83 to 16.16), the GPU's own sum 0.35 ms longer. The key is empty in the repo and not added to the user's INI: their call.
+  Their open items 93 and 94 can use it in place of the `dxvk.conf` line.
 
 ### The render thread's waits and the game's culling, 25 November afternoon (batches 1241 to 1254; 8ae1059, 70c0995)
 
