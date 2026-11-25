@@ -4148,6 +4148,12 @@ namespace ngvr
             // MainAccum's head: FUN_1422cfc00 on each of the two accumulators (0x143e622a8, 0x143e622b0), and the main group's reset
             // (FUN_1417e0270) just before its cull: what might empty the left eye's lists before the right eye could draw them.
             { "a.head1", 0x21f2386, true }, { "a.head2", 0x21f2392, true }, { "a.reset", 0x21f27f7, true },
+            // The other groups MainAccum culls the same way: the main group's other (0x142f97c40, when FUN_1421ae520 says no), the
+            // group at 0x142f97db0 with its FUN_1417e0a40 after, and the array at 0x143e62380 (0x170 each, count at 0x143e62390), each
+            // reset, culled and finished. Left out of the right eye with [Debug] bKeepLeftLists, every one, the game hangs at its first
+            // stereo world as with the main group's alone (batch-1316, 26 Nov): lever 1 stays closed.
+            { "a.reset2", 0x21f281f, true }, { "a.cull2", 0x21f2832, true }, { "a.reset3", 0x21f2847, true }, { "a.cull3", 0x21f285a, true },
+            { "a.fin3", 0x21f286d, true }, { "a.resetN", 0x21f28a0, true }, { "a.cullN", 0x21f28af, true }, { "a.finN", 0x21f28c5, true },
         };
         constexpr int kStageCount = static_cast<int>(std::size(kStages));
         constexpr int kForwardStage = 10;
