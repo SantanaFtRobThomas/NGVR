@@ -6868,7 +6868,7 @@ unless said, their eye (2624x2860), Diamond City, paced at 120 Hz.
   2189), the same query object split once and kept; vqL1 200 s turning and walking, 54 to 636 found a frame. No warning, no fault,
   a clean exit in both. The same set is proven for still views only; moving, these show no fault, not the same set.
 
-### DXVK's cached buffers from NGVR.ini; vertex buffers, the buffers' unlock and same-bytes skips tried, 25 November night (batches 1269 to 1277; 7362931, 9f0f1c7, de50390, 9969705)
+### DXVK's cached buffers from NGVR.ini; vertex buffers, the buffers' unlock and same-bytes skips tried, 25 November night (batches 1269 to 1278; 7362931, 9f0f1c7, de50390, 9969705, HASH)
 
 All runs: the user's INI (no late wait unless said), their eye (2624x2860), Diamond City's upper stands, paced at 120 Hz. One core
 was busy throughout: the user's `alvr_dashboard` (started 24 November 18:54) spun at 100% of a core. It was left alone; every
@@ -6920,13 +6920,14 @@ comparison below alternates its runs, so the load is the same on both sides.
   200 blocks were logged (mmA0, mmA1, mmB0) and under the cut in ubN1, ubN2, was 1.67 and 1.99% in ubS1, ubS2. FUN_1421aefc0 and
   the spin lock's take (0x1402dd800) also showed in ubS but were already 1.4 to 2.1% and 0.56% with the game's unlock elsewhere
   (mmB0, cvC1, cvV1). So the drain is paid at the next locked instruction instead, DXVK's binding of the vertex buffer (inferred,
-  from that one function); only not writing to write-combined memory saves it, which is what cv does. Not kept.
+  from that one function, in sampled runs). Unsampled, cv was no shorter than c (batch-1276, below), so there was nothing here for
+  the patch to recover anyway. Not kept.
 - **`[Game] sDxvkCachedResources` (player key, empty by default; `DxvkConfig.cpp`).** DXVK reads `DXVK_CONFIG` (after `dxvk.conf`,
   whose entries it overrides) when the first DXGI factory makes its instance, a refcounted singleton. The game makes its factory in
   the renderer's start, after plugins load, so NGVR sets the variable as it loads, before the headset and Streamline, adding
   `d3d11.cachedDynamicResources = <letters>` after any value already there. DXVK reads the variable into a MAX_PATH buffer and
   ignores all of it when it's longer (`util_env.cpp`), so a line that wouldn't fit is left out with a WARN. Proof (batch-1274, b269
-  and b270, no `DXVK_CONFIG` from the harness):
+  and b270, no `DXVK_CONFIG` from the harness, all sampled at 250 a second):
 
   | Runs | Setting | Frame ms | GPU ms | DXVK's dxgi log | Kind |
   |---|---|---|---|---|---|
@@ -6936,8 +6937,8 @@ comparison below alternates its runs, so the load is the same on both sides.
   | dqN1, dqN2 | empty, Quality | 15.83, 15.83 | 12.45, 12.49 | | measured |
   | dqV1, dqV2 | cv, Quality | 16.18, 16.13 | 12.83, 12.80 | | measured |
 
-  So at the user's mode cv makes the frame about 0.84 ms shorter (13.11 to 12.27), and at Quality's whole size about 0.33 ms longer
-  (15.83 to 16.16), the GPU's own sum 0.35 ms longer. The key is empty in the repo and not added to the user's INI: their call.
+  So, sampled, at the user's mode cv made the frame about 0.84 ms shorter (13.11 to 12.27), and at Quality's whole size about 0.33
+  ms longer (15.83 to 16.16), the GPU's own sum 0.35 ms longer. The unsampled numbers are in the next two bullets. The key is empty in the repo and not added to the user's INI: their call.
   Their open items 93 and 94 can use it in place of the `dxvk.conf` line.
 - **None, c and cv in one batch, the sampler off (batch-1276, b271).** Rotated three times; c through `DXVK_CONFIG`, cv through
   the key:
@@ -6953,11 +6954,24 @@ comparison below alternates its runs, so the load is the same on both sides.
   showed only with the sampler suspending the render thread 250 times a second. Why the sampler hurts c more isn't known; one
   guess is that suspending the thread mid-copy costs more while the copies go to write-combined memory (not tested). That also
   leaves the unlock's share above (2.0 to 4.3% with c, sampled) open to the same doubt. cv costs more where the GPU holds the frame
-  (about 0.33 ms at Quality, dqN against dqV; c about 0.18, xqA against xqC), so c is the setting to propose, through the key. With
+  (next bullet), so c is the setting to propose, through the key. With
   Proton's own DXVK (the two DLLs moved out, put back after and checked with cmp) DXVK's log had the key's line in effect, and no
   shading-rate image, as foveated shading needs NGVR's build. The stills with cv differ from those without by 1.2 to 3.9% of
   pixels, about as much as two runs of either differ from each other (2.6 to 3.5%: people moving), and each run's DXVK log has its
   shading-rate line.
+- **Where the GPU holds the frame, unsampled (batch-1278, b272).** Quality, `fRenderFraction=1`, borrowing off, all three through
+  the key, rotated three times:
+
+  | Runs | Setting | Frame ms | GPU ms | Kind |
+  |---|---|---|---|---|
+  | qN1, qN2, qN3 | nothing cached | 15.53, 15.61, 15.54 | 12.30, 12.34, 12.28 | measured |
+  | qC1, qC2, qC3 | c | 15.80, 15.98, 15.85 | 12.52, 12.64, 12.56 | measured |
+  | qV1, qV2, qV3 | cv | 16.24, 16.06, 16.05 | 12.80, 12.79, 12.81 | measured |
+
+  c costs about 0.32 ms of frame and 0.26 of GPU here, more than the 0.18 batch-1262 gave (a different batch, 15.67 against 15.83
+  ms without); cv about 0.56 and 0.49. So c helps where the processor holds the frame (UltraPerformance and Performance on this
+  rig) and costs about 0.3 ms where the GPU does. DXVK's log had the key's value in effect in each run with it and a shading-rate
+  line in all nine.
 - **Constant buffers rewritten with the bytes they had (batch-1277, b272; `[Debug] bTraceSameDiscards`, dev, with
   `bTraceD3dCalls`).** The game writes each constant buffer it discards into a copy of NGVR's, filled with one byte first, and the
   copy is compared at the unmap with what the buffer last took. With c, standing at Diamond City (sdV1): about 7100 discards a frame
