@@ -194,6 +194,7 @@ namespace ngvr
             s.firstPersonPerEye = r.getBool("Stereo", "bFirstPersonPerEye", s.firstPersonPerEye);
             s.firstPersonInWorld = r.getBool("Stereo", "bFirstPersonInWorld", s.firstPersonInWorld);
             s.firstPersonOwnFrustum = r.getBool("Stereo", "bFirstPersonOwnFrustum", s.firstPersonOwnFrustum);
+            s.imageSpaceTailUnbind = r.getBool("Stereo", "bImageSpaceTailUnbind", s.imageSpaceTailUnbind);
             s.keepScreenMenus = r.getString("Stereo", "sKeepScreenMenus", s.keepScreenMenus);
             s.interfaceOnceMenus = r.getString("Stereo", "sInterfaceOnceMenus", s.interfaceOnceMenus);
             s.interfaceLayersOnce = r.getBool("Stereo", "bInterfaceLayersOnce", s.interfaceLayersOnce);

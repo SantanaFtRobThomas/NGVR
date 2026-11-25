@@ -1869,11 +1869,73 @@ namespace ngvr
         // return goes unread (0x1421fa2bc on).
         using EffectRangeFn = std::uint64_t(void*, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t);
         REL::THook<EffectRangeFn>* g_imageSpaceTailHook = nullptr;
+        // [Stereo] bImageSpaceTailUnbind. The game binds a texture only when its record of the stage's slot (the render thread's
+        // BSGraphics::Context shadowState, +0x1B70; psTexture at +0x3E0, compared at 0x1418176d8) holds another, and D3D takes a texture
+        // off a stage by itself when its resource is bound as a target. Effects 15 to 21, or the interface's second call, rebound the
+        // slots between the eyes; with both skipped the left composite's sixth texture stayed in the record, the right eye's world drew
+        // into it (so D3D unbound it), and the right composite went without it (ptA9 against ptC9, batch-1294). So the textures that are
+        // also targets come off the device and out of both records (shadowState and lastDrawCallShadowState, +0x2480).
+        bool IsTargetView(ID3D11ShaderResourceView* a_view)
+        {
+            if (!a_view) return false;
+            ID3D11Resource* res = nullptr;
+            a_view->GetResource(&res);
+            if (!res) return false;
+            bool target = false;
+            ID3D11Texture2D* tex = nullptr;
+            if (SUCCEEDED(res->QueryInterface(__uuidof(ID3D11Texture2D), reinterpret_cast<void**>(&tex))) && tex) {
+                D3D11_TEXTURE2D_DESC d{};
+                tex->GetDesc(&d);
+                target = (d.BindFlags & (D3D11_BIND_RENDER_TARGET | D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_UNORDERED_ACCESS)) != 0;
+                tex->Release();
+            }
+            res->Release();
+            return target;
+        }
+        // The render thread's context: the game's thread-local block (its TLS index, ID 2787938) + 0xB20 (0x1418176c1).
+        RE::BSGraphics::Context* RenderThreadContext()
+        {
+            static REL::Relocation<std::uint32_t*> tlsIndex{ REL::ID(2787938) };
+            auto** const blocks = reinterpret_cast<std::uint8_t**>(__readgsqword(0x58));
+            auto* const block = blocks ? blocks[*tlsIndex] : nullptr;
+            return block ? *reinterpret_cast<RE::BSGraphics::Context**>(block + 0xB20) : nullptr;
+        }
+        void UnbindTargetTextures()
+        {
+            auto* const ctx = RenderThreadContext();
+            if (!ctx || !g_context) return;
+            int dropped = 0;
+            const auto stage = [&](bool a_pixel) {
+                ID3D11ShaderResourceView* bound[16]{};
+                if (a_pixel) g_context->PSGetShaderResources(0, 16, bound);
+                else g_context->CSGetShaderResources(0, 16, bound);
+                auto* const wanted = a_pixel ? ctx->shadowState.psTexture : ctx->shadowState.csTexture;
+                auto* const applied = a_pixel ? ctx->lastDrawCallShadowState.psTexture : ctx->lastDrawCallShadowState.csTexture;
+                for (int i = 0; i < 16; ++i) {
+                    auto* const w = reinterpret_cast<ID3D11ShaderResourceView*>(wanted[i]);
+                    auto* const a = reinterpret_cast<ID3D11ShaderResourceView*>(applied[i]);
+                    if (IsTargetView(bound[i]) || IsTargetView(w) || IsTargetView(a)) {
+                        ID3D11ShaderResourceView* const none = nullptr;
+                        if (a_pixel) g_context->PSSetShaderResources(i, 1, &none);
+                        else g_context->CSSetShaderResources(i, 1, &none);
+                        wanted[i] = nullptr;
+                        applied[i] = nullptr;
+                        ++dropped;
+                    }
+                    if (bound[i]) bound[i]->Release();
+                }
+            };
+            stage(true);
+            stage(false);
+            if (static bool s_said = false; !std::exchange(s_said, true))
+                REX::INFO("stereo: {} target textures taken off where the left eye's last image-space passes were skipped ([Stereo] bImageSpaceTailUnbind)", dropped);
+        }
         std::uint64_t HookedImageSpaceTail(void* a_manager, std::uint32_t a_first, std::uint32_t a_last, std::uint32_t a_4, std::uint32_t a_target)
         {
             if (g_stereoFrame && g_eyeIndex == 0 && GetSettings().imageSpaceTailOnce) {
                 if (static bool s_said = false; !std::exchange(s_said, true))
                     REX::INFO("stereo: image-space effects {} to {} made in the right eye's pass only ([Stereo] bImageSpaceTailOnce)", a_first, a_last);
+                if (GetSettings().imageSpaceTailUnbind) UnbindTargetTextures();
                 return 0;
             }
             return (*g_imageSpaceTailHook)(a_manager, a_first, a_last, a_4, a_target);
