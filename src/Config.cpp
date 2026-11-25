@@ -1723,6 +1723,7 @@ namespace ngvr
             s.traceVisQuery = r.getBool("Debug", "bTraceVisQuery", s.traceVisQuery);
             s.traceCull = r.getBool("Debug", "bTraceCull", s.traceCull);
             s.traceD3dCalls = r.getBool("Debug", "bTraceD3dCalls", s.traceD3dCalls);
+            s.traceSameDiscards = r.getBool("Debug", "bTraceSameDiscards", s.traceSameDiscards);
             s.sampleRenderThread = std::clamp(r.getInt("Debug", "iSampleRenderThread", s.sampleRenderThread), 0, 4000);
             s.sampleBlocks = std::clamp(r.getInt("Debug", "iSampleBlocks", s.sampleBlocks), 1, 5000);
             s.sampleOtherThreads = std::clamp(r.getInt("Debug", "iSampleOtherThreads", s.sampleOtherThreads), 0, 16);

@@ -6958,6 +6958,13 @@ comparison below alternates its runs, so the load is the same on both sides.
   shading-rate image, as foveated shading needs NGVR's build. The stills with cv differ from those without by 1.2 to 3.9% of
   pixels, about as much as two runs of either differ from each other (2.6 to 3.5%: people moving), and each run's DXVK log has its
   shading-rate line.
+- **Constant buffers rewritten with the bytes they had (batch-1277, b272; `[Debug] bTraceSameDiscards`, dev, with
+  `bTraceD3dCalls`).** The game writes each constant buffer it discards into a copy of NGVR's, filled with one byte first, and the
+  copy is compared at the unmap with what the buffer last took. With c, standing at Diamond City (sdV1): about 7100 discards a frame
+  of 129 buffers, 1200 bytes on average, 12.0 to 12.9% with the same bytes, 3.8 to 4.1% of the bytes. Turning (sdT1): 3500 to
+  3800 a frame, 13.9 to 14.2%. Nothing cached (sdN1): 12.0 to 12.7%. Skipping those would save at most about an eighth of the
+  discard path (createBufferResource, allocateFromCache, MapBuffer and Map together about 13% of the path in rsV1) and would
+  compare about 8.5 MB of constants a frame to find them. Not built.
 
 ### The render thread's waits and the game's culling, 25 November afternoon (batches 1241 to 1254; 8ae1059, 70c0995)
 

@@ -161,6 +161,7 @@ namespace ngvr
         bool        traceVisQuery = false; // [Debug] bTraceVisQuery: the game's culling jobs and the render thread's wait for them, timed
         bool        traceCull = false;     // [Debug] the frustum the camera holds and the one the cell cull reads, in the log
         bool        traceD3dCalls = false; // [Debug] D3D calls a frame on the immediate context, by method, and how buffers are mapped, in the log
+        bool        traceSameDiscards = false; // [Debug] bTraceSameDiscards: with bTraceD3dCalls, constant buffers rewritten with the bytes they had, counted
         int         sampleRenderThread = 0; // [Debug] iSampleRenderThread: samples a second of the render thread's instruction pointer, logged by place
         int         sampleBlocks = 80;     // [Debug] iSampleBlocks: how many of the busiest 64-byte blocks it logs
         int         sampleOtherThreads = 0; // [Debug] iSampleOtherThreads: with it, the busiest this many other threads sampled too

@@ -167,6 +167,38 @@ namespace ngvr::threadtrace
         std::array<std::uint64_t, 6> g_mapTypes{};   // by D3D11_MAP, 1 to 5
         std::uint64_t g_discardBytes = 0, g_noOverwriteBytes = 0, g_mapsOffThread = 0;
 
+        // [Debug] bTraceSameDiscards: each constant buffer the render thread maps with discard is written by the game into a copy of
+        // NGVR's, filled with kFill first so bytes it leaves alone match too; at the unmap the copy is compared with what the buffer
+        // last took, then copied into the buffer. Unwritten bytes of a discarded buffer are undefined in D3D11, so a buffer whose copy
+        // matches could have kept its last contents without the discard.
+        using UnmapFn = void (STDMETHODCALLTYPE*)(ID3D11DeviceContext*, ID3D11Resource*, UINT);
+        UnmapFn g_unmap = nullptr;
+        bool g_sameOn = false;
+        struct SameEntry { std::vector<std::uint8_t> last, copy; void* real = nullptr; bool open = false; };
+        std::unordered_map<ID3D11Resource*, SameEntry> g_same;
+        std::uint64_t g_sameMaps = 0, g_sameHits = 0, g_sameBytes = 0, g_sameHitBytes = 0;
+        constexpr std::uint8_t kFill = 0xA5;
+
+        void STDMETHODCALLTYPE HookedUnmap(ID3D11DeviceContext* a_this, ID3D11Resource* a_resource, UINT a_sub)
+        {
+            if (a_sub == 0 && g_thread != 0 && GetCurrentThreadId() == g_thread) {
+                const auto it = g_same.find(a_resource);
+                if (it != g_same.end() && it->second.open) {
+                    auto& e = it->second;
+                    e.open = false;
+                    ++g_sameMaps;
+                    g_sameBytes += e.copy.size();
+                    if (e.last.size() == e.copy.size() && std::memcmp(e.last.data(), e.copy.data(), e.copy.size()) == 0) {
+                        ++g_sameHits;
+                        g_sameHitBytes += e.copy.size();
+                    }
+                    std::memcpy(e.real, e.copy.data(), e.copy.size());
+                    e.last.swap(e.copy);
+                }
+            }
+            g_unmap(a_this, a_resource, a_sub);
+        }
+
         HRESULT STDMETHODCALLTYPE HookedMap(ID3D11DeviceContext* a_this, ID3D11Resource* a_resource, UINT a_sub, D3D11_MAP a_type, UINT a_flags, D3D11_MAPPED_SUBRESOURCE* a_out)
         {
             if (g_thread != 0 && GetCurrentThreadId() != g_thread) ++g_mapsOffThread;
@@ -179,6 +211,18 @@ namespace ngvr::threadtrace
                     D3D11_BUFFER_DESC desc{};
                     static_cast<ID3D11Buffer*>(a_resource)->GetDesc(&desc);
                     (a_type == D3D11_MAP_WRITE_DISCARD ? g_discardBytes : g_noOverwriteBytes) += desc.ByteWidth;
+                    if (g_sameOn && a_type == D3D11_MAP_WRITE_DISCARD && (desc.BindFlags & D3D11_BIND_CONSTANT_BUFFER) && a_sub == 0 && a_out &&
+                        g_thread != 0 && GetCurrentThreadId() == g_thread) {
+                        const HRESULT hr = g_map(a_this, a_resource, a_sub, a_type, a_flags, a_out);
+                        if (SUCCEEDED(hr) && a_out->pData) {
+                            auto& e = g_same[a_resource];
+                            e.copy.assign(desc.ByteWidth, kFill);
+                            e.real = a_out->pData;
+                            e.open = true;
+                            a_out->pData = e.copy.data();
+                        }
+                        return hr;
+                    }
                     if (a_type == D3D11_MAP_WRITE_NO_OVERWRITE) {   // each no-overwrite buffer described once, the first 16
                         static std::array<ID3D11Resource*, 16> s_seen{};
                         static std::size_t s_count = 0;
@@ -294,6 +338,10 @@ namespace ngvr::threadtrace
             }
             g_map = reinterpret_cast<MapFn>(table[14]);
             table[14] = reinterpret_cast<void*>(&HookedMap);
+            if (g_sameOn) {
+                g_unmap = reinterpret_cast<UnmapFn>(table[15]);
+                table[15] = reinterpret_cast<void*>(&HookedUnmap);
+            }
             VirtualProtect(table, kSlots * sizeof(void*), protect, &protect);
             FlushInstructionCache(GetCurrentProcess(), page, kSlots * kThunk);
             g_counts = counts;
@@ -322,6 +370,13 @@ namespace ngvr::threadtrace
                 perFrame(g_mapTypes[4]), average(g_discardBytes, g_mapTypes[4]), perFrame(g_mapTypes[5]), average(g_noOverwriteBytes, g_mapTypes[5]), g_mapsOffThread);
             g_mapTypes.fill(0);
             g_discardBytes = g_noOverwriteBytes = g_mapsOffThread = 0;
+            if (g_sameOn) {
+                REX::INFO("threadtrace: constant buffers discarded a frame on the render thread {:.0f} ({:.0f} bytes on average), with the bytes the buffer last "
+                          "took {:.0f} ({:.1f}%, {:.1f}% of the bytes); {} buffers seen ([Debug] bTraceSameDiscards)",
+                    perFrame(g_sameMaps), average(g_sameBytes, g_sameMaps), perFrame(g_sameHits), g_sameMaps ? 100.0 * g_sameHits / g_sameMaps : 0.0,
+                    g_sameBytes ? 100.0 * g_sameHitBytes / g_sameBytes : 0.0, g_same.size());
+                g_sameMaps = g_sameHits = g_sameBytes = g_sameHitBytes = 0;
+            }
         }
     }
 
@@ -597,6 +652,7 @@ namespace ngvr::threadtrace
         const auto& s = GetSettings();
         g_waitsOn = s.traceWaits;
         g_callsOn = s.traceD3dCalls;
+        g_sameOn = s.traceD3dCalls && s.traceSameDiscards;
         if (g_waitsOn) {
             LARGE_INTEGER f;
             QueryPerformanceFrequency(&f);
