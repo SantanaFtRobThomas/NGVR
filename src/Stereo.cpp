@@ -3476,6 +3476,7 @@ namespace ngvr
 
         HRESULT __stdcall HookedPresent(IDXGISwapChain* a_sc, UINT a_sync, UINT a_flags)
         {
+            if (gputimer::PassTracing()) gputimer::PassMark("present hook");   // [Debug] bTraceGpuPasses: what the game drew after the eyes ends here
             ++g_frames;
             DebugFrame();
             FinishTurns();
@@ -3484,10 +3485,15 @@ namespace ngvr
             g_shown[0] = g_shown[1] = nullptr;   // set again by this present's submit
             if (const auto& ds = GetSettings(); ds.dumpPresented > 0 && g_frames == static_cast<std::uint64_t>(ds.dumpPresented)) g_dumpPending = true;
             auto* hs = GetHeadset();
+            const auto mark = [](const char* a_what) { if (gputimer::PassTracing()) gputimer::PassMark(a_what); };
             if (hs) prompts::Update();
+            mark("after prompts");
             if (hs) subtitles::Update();
+            mark("after subtitles");
             if (hs) offprompt::Update();
+            mark("after offprompt");
             if (hs) pauseentry::Update();
+            mark("after pauseentry");
             // Set for the next frame, so its image-space pass can dump the render targets ([Debug] bDumpTargets) before its Present.
             const bool dumpNextFrame = [] {
                 static bool dumpedAtSeconds = false;
@@ -3505,8 +3511,11 @@ namespace ngvr
                         keyboard::Unfilter(menuFrame);        // [Input] bOwnKeyboard: its keys typed on with the trigger the game's held from
                         lockpick::WorldTick();                // [Lockpick] bWorld: its copies out of the scene once the menu's gone
                         book::WorldTick();                    // [Book] bWorld: the same for the book's
+                        mark("before menu");
                         menu::Update(g_device, g_context, menuFrame);
+                        mark("after menu");
                         terminal::Update(menuFrame);   // [Terminal] bLaserOnMonitor, before the panel's decision: its menu may not want the panel
+                        mark("after terminal");
                         // [Stereo] bEyesBeforeUI: the headset gets the world without the 2D UI (the window keeps it)
                         // [Stereo] iBlackAfterPresents: no world for that long (a loading screen) while a menu needs the panel, so the panel
                         // goes on black, not once more over the last world the eyes had (the user's F10 of 12:55:42: a trail of its frame).
@@ -3552,7 +3561,9 @@ namespace ngvr
                         } else if (worldEyes) {
                             panel::Update(GetLatestFrame(), false, 1.0f, 0, 0, nullptr);
                             for (int i = 0; i < 2; ++i) terminal::Draw(g_context, g_eyeTex[i], i, menuFrame);
+                            mark("before DrawMenu");
                             DrawMenu(g_eyeTex[0], g_eyeTex[1], menuFrame);
+                            mark("after DrawMenu");
                             g_shown[0] = g_eyeTex[0]; g_shown[1] = g_eyeTex[1];
                             if (!hs->Submit(g_eyeTex[0], g_eyeTex[1], false)) ++g_submitFails;
                         } else {
@@ -3728,6 +3739,7 @@ namespace ngvr
                 }
             }
             // The window: one eye, letterboxed, instead of the game's own copy (the right eye squashed, with the HUD).
+            if (gputimer::PassTracing()) gputimer::PassMark("before the window's picture");
             if (hs && g_stereoFrame) {
                 const auto& ms = GetSettings();
                 const int eye = ms.mirror == "left" ? 0 : ms.mirror == "right" ? 1 : -1;
@@ -3748,8 +3760,10 @@ namespace ngvr
             }
             const auto tp0 = std::chrono::steady_clock::now();
             if (hs && !GetSettings().windowVsync) a_sync = 0;   // the headset's WaitGetPoses paces the frame, not the monitor
+            if (gputimer::PassTracing()) gputimer::PassMark("present");
             const HRESULT hr = g_presentOld(a_sc, a_sync, a_flags);
             const auto tp1 = std::chrono::steady_clock::now();
+            if (gputimer::PassTracing()) gputimer::PassMark("after the present");
             g_tPresent.add(Ms(tp0, tp1));
             // iBlackAfterPresents: a loading screen draws over the back buffer without clearing it, so what was last in it stayed under the
             // next present's panel: the eye mirrored into it, panel and all, shown again smaller each present (the user's F10 of 17:01:00,
