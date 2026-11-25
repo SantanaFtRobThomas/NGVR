@@ -7032,6 +7032,42 @@ ones"). Two issues from that play (playtest-open-2026-11-22.md, "New Issues").
   9.4 at Sanctuary, the frame still 13.89 with no late frames. Both eyes match with AO and the fix (aoA1 128.3 and 128.6; batch-1298).
   AO is on in the user's INI since 19:39.
 
+### The 25 November play test's open items, 26 November morning (batches 1320 to 1342; 84017d7, 82f291b, 4cf06eb, bb290ed, f184f3e)
+
+The user's answers to playtest-open-2026-11-22.md left five items reported and not fixed; shots/work/playtest-open-2026-11-26.md is
+the fresh list. All runs on the user's INI (base-user.ini) unless named.
+
+- **Item 53, the holotape (84017d7, 4cf06eb).** It didn't play: NGVR started the deck's animation but never made it the player's
+  tape (PlayerCharacter +0xA40, which the "holotapeLoaded" handler plays). `[Pipboy] bTapePlays` sets it first, as the game's Play
+  button does. No blue highlight: holotapes have no physics, so the grab never marked them; `bTapeLit` lights the tape a grip would
+  take. "The Pip-Boy renders twice": the game's load animation turns PipboyBone (a child of LArm_ForeArm3) 97 degrees screen up from
+  about 0.5 s in, which NGVR's arm pose doesn't cover; `bTapeHoldsPipboy` keeps the bone's place till the animation has it back
+  (tpg1: let go at 3.44 s; tpg0: turned in the stills from 16.8 to 18.5 s). That this is what the user saw is inferred.
+- **Item 56, the side holster's copy early (82f291b).** `[Holsters] bSideShowWhenAway`: the copy shows once the game has the weapon
+  put away (hsy1 0.92 s after the press; hsy0 25 ms).
+- **Item 49, the comic (bb290ed).** ExamineMenu shows a magazine or bobblehead in rt45, not the bench's rt25. The panel had only the
+  game's own copy in the menus' layer, rt18: cut off at the top every frame, and with bMenuTurns a whole one too every other frame
+  (`[Debug] bDumpFlipLayer`, new: the layer and the eye at a still and the 3 presents after). The eyes' own pictures never had it
+  (bDumpDepth's eye colour, spare on and off), so the first idea, putting the eyes' targets back after the first interface call
+  (bInterfaceSparesEyes), did nothing and was dropped uncommitted. `[UI] bInspectLayerOtherDrawn` takes rt45 when the menu's own
+  target wasn't drawn; `bInspectOtherOver` draws it over the layer, as the flat game has a comic over its text, covering the
+  game's copies (zcN stills 0.010 to 0.032 apart; zcO 0.082 to 0.086). The interface's two calls are now sPixelTrace stages
+  ("interface 0", "interface 1").
+- **Item 59, the level-up notice.** `player.advlevel` shows nothing in the flat game either; `player.modav experience 300` raises
+  it (lvM). The list says so.
+- **Item 55, TOOLBOX on the HUD.** Not reproduced; the list asks for an F10.
+- **The bench's gun flat (f184f3e), found here.** With DLSS at Quality the bench's gun was flat blue-grey on the panel and in the
+  window, textured at DLAA and with bDynamic's whole size. wbN's pixel trace: the item's G-buffer at 853, its lighting reading the
+  UI's own 1280x1280 depth (bUiOwnDepth puts it in the main slot for both interface calls). `[UI] sItemWorldDepthMenus`
+  (ExamineMenu) keeps the world's depth for the first call and gives a bind bigger than it the UI's own at OMSetRenderTargets
+  (wbO textured, wbP flat). The Pip-Boy's INV gun is its green hologram alike at Quality and DLAA (piQ, piA), and a container's
+  item draws on b300 as before (ctC), so only ExamineMenu is listed.
+- **The bench's reflections (the user's 18:52/18:54 F10s)** were ea8679b, test 18 of the new list. wbA/wbB: no flicker between
+  stills with the once-a-frame keys on or off.
+- **Runs that quit early.** QUIT counts from startup, the stills from the load, ~9 s later: batch-1329's and the first
+  batch-1338's runs had no stills. batch-1329 also ran on the repo's NGVR.ini: a missing header made its `$W` empty, testrun.sh's
+  exit trap put the repo INI over the user's, and it was restored from the reference at once.
+
 ### The overnight list, 26 November (batches 1310 to 1319; e104098, 42adcb2, ce98f40, 2e19386, 7dabdbf)
 
 The user's list, after bWaitWhenLate: CPU optimisations that don't move work to the GPU (the decompile, the advisor), game settings
