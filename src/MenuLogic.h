@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <string>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -303,6 +304,57 @@ namespace ngvr::menu
         { "Reload", "sEject", "RightA,RightB,RightStick,LeftA,LeftB,LeftStick" }, { "Pipboy", "iHand", "Left,Right", true },
         { "Pipboy", "sMode", "projected,wrist,none" },
         { "Laser", "iHand", "Left,Right", true },
+        { "DLSS", "sMode", "DLAA,Quality,Balanced,Performance,UltraPerformance" },
+    };
+
+    // ---- The Performance page ---------------------------------------------------------------------------------------------------
+    // The settings that change the frame's cost most, by what they spend: a heading, then each with a line on what it trades.
+    struct PerfRow
+    {
+        std::string_view section, key, note;
+    };
+    struct PerfGroup
+    {
+        std::string_view       title, about;
+        std::span<const PerfRow> rows;
+    };
+    inline constexpr PerfRow kPerfDlss[]{
+        { "DLSS", "bEnable", "DLSS or DLAA makes the eyes from the picture the game drew; off, the game's own picture at its size, no TAA" },
+        { "DLSS", "sMode", "how small the game draws before DLSS: DLAA the whole size, then Quality, Balanced, Performance, UltraPerformance" },
+        { "DLSS", "bDynamic", "draws smaller while the GPU can't hold the headset's rate (with fRenderFraction 1 and bBorrowRightEye off)" },
+        { "DLSS", "fDynamicMin", "the least share of each side bDynamic draws" },
+        { "DLSS", "fRenderFraction", "the eyes' targets' size for bDynamic: 1 lets it draw up to the whole size" },
+    };
+    inline constexpr PerfRow kPerfGpu[]{
+        { "Stereo", "fRenderScale", "each eye's size against the headset's own: the GPU's biggest lever" },
+        { "Stereo", "bFoveatedShading", "shades the eyes' edges coarser (needs NGVR's DXVK)" },
+        { "Stereo", "bAmbientOcclusion", "the game's ambient occlusion in each eye" },
+        { "Stereo", "bScreenSpaceReflections", "the game's screen-space reflections" },
+        { "Stereo", "bGodRays", "the game's god rays" },
+        { "Stereo", "bBorrowRightEye", "the right eye takes the left's shadows and lighting work where it can: less GPU, a seam at times" },
+    };
+    inline constexpr PerfRow kPerfCpu[]{
+        { "Stereo", "bInterfaceLayersOnce", "the game's interface drawn once a frame rather than for each eye" },
+        { "Stereo", "bImageSpaceTailOnce", "the image-space effects' setup made once a frame" },
+        { "Game", "iVisQueryJobs", "the occlusion queries' jobs spread over this many threads (0: the game's 4)" },
+        { "Game", "sDxvkCachedResources", "DXVK keeps the game's dynamic buffers in cached memory: c saves about 1 ms where the CPU is the limit" },
+        { "Stereo", "bSinglePass", "the right eye's G-buffer drawn with the left's draws: less CPU, more GPU, a known ghost" },
+    };
+    inline constexpr PerfRow kPerfPacing[]{
+        { "VR", "bLatePoseWait", "the headset's pose wait made as the world's render starts, so the head drawn is newer" },
+        { "VR", "bWaitAtGBuffer", "the wait made later, at the left eye's G-buffer: holds the rate in heavy places, stretches more on quick turns; turned on, a restart if it was off at the start" },
+        { "VR", "bWaitWhenLate", "with bWaitAtGBuffer, the later wait only while frames run late without it" },
+        { "VR", "bOwnHeadPrediction", "the head's motion told ahead from its own samples where the runtime gives none" },
+    };
+    inline constexpr PerfRow kPerfMeter[]{
+        { "PerfMeter", "bEnabled", "CPU and GPU time, DLSS and reprojections beside the off hand" },
+    };
+    inline constexpr PerfGroup kPerfGroups[]{
+        { "Upscaling", "DLSS draws the eyes smaller and fills them in; it adds GPU time of its own.", kPerfDlss },
+        { "GPU", "What the GPU draws for each eye.", kPerfGpu },
+        { "CPU", "The render thread's work a frame.", kPerfCpu },
+        { "Frame pacing", "When the frame takes the headset's pose.", kPerfPacing },
+        { "Meter", "", kPerfMeter },
     };
 
     inline const Choices* ChoicesOf(std::string_view a_section, std::string_view a_key)

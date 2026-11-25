@@ -694,6 +694,33 @@ namespace ngvr::menu
 
         // The Controls page: left-handed, each button with what it presses on the pad and whether it changes hands left-handed, the
         // sticks, and the settings that name a hand. The same settings as the INI's, so either changes the other.
+        // The settings that change the frame's cost most (MenuLogic.h kPerfGroups), each group under its heading; "restart" on those read
+        // only as the game starts.
+        void PerformancePage(float a_height)
+        {
+            ImGui::BeginChild("performance", ImVec2(0, a_height));
+            const auto changed = ChangedSettingNames();
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextDisabled("Those marked restart take effect at the next start; the rest at once. Save to keep them.");
+            ImGui::PopTextWrapPos();
+            using Rows = std::vector<std::pair<const config::Record*, std::string_view>>;
+            for (const auto& g : kPerfGroups) {
+                Rows rows;
+                for (const auto& r : g.rows)
+                    if (const auto* rec = Find(r.section, r.key)) rows.emplace_back(rec, r.note);
+                if (rows.empty()) continue;
+                const std::string title(g.title);
+                ImGui::SeparatorText(title.c_str());
+                if (!g.about.empty()) {
+                    ImGui::PushTextWrapPos(0.0f);
+                    ImGui::TextDisabled("%.*s", static_cast<int>(g.about.size()), g.about.data());
+                    ImGui::PopTextWrapPos();
+                }
+                Table(("perf " + title).c_str(), rows, changed);
+            }
+            ImGui::EndChild();
+        }
+
         void ControlsPage(float a_height)
         {
             ImGui::BeginChild("controls", ImVec2(0, a_height));
@@ -1069,6 +1096,9 @@ namespace ngvr::menu
                 const bool controls = ImGui::BeginTabItem("Controls");
                 Hovered("Controls");
                 if (controls) { ControlsPage(ImGui::GetContentRegionAvail().y - footer); ImGui::EndTabItem(); }
+                const bool performance = ImGui::BeginTabItem("Performance");
+                Hovered("Performance");
+                if (performance) { PerformancePage(ImGui::GetContentRegionAvail().y - footer); ImGui::EndTabItem(); }
                 const bool all = ImGui::BeginTabItem("All settings");
                 Hovered("All settings");
                 if (all) { AllPage(ImGui::GetContentRegionAvail().y - footer); ImGui::EndTabItem(); }
