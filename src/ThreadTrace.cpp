@@ -17,6 +17,7 @@
 
 #include <atomic>
 #include <thread>
+#include <map>
 #include <unordered_map>
 
 #include <algorithm>
@@ -178,6 +179,16 @@ namespace ngvr::threadtrace
                     D3D11_BUFFER_DESC desc{};
                     static_cast<ID3D11Buffer*>(a_resource)->GetDesc(&desc);
                     (a_type == D3D11_MAP_WRITE_DISCARD ? g_discardBytes : g_noOverwriteBytes) += desc.ByteWidth;
+                    if (a_type == D3D11_MAP_WRITE_NO_OVERWRITE) {   // each no-overwrite buffer described once, the first 16
+                        static std::array<ID3D11Resource*, 16> s_seen{};
+                        static std::size_t s_count = 0;
+                        if (s_count < s_seen.size() && std::find(s_seen.begin(), s_seen.begin() + s_count, a_resource) == s_seen.begin() + s_count) {
+                            s_seen[s_count++] = a_resource;
+                            REX::INFO("threadtrace: a buffer mapped no-overwrite: {} bytes, usage {}, bind flags {:#x}, CPU access {:#x}, misc {:#x}, stride {}; from {:#x}",
+                                desc.ByteWidth, static_cast<int>(desc.Usage), desc.BindFlags, desc.CPUAccessFlags, desc.MiscFlags, desc.StructureByteStride,
+                                reinterpret_cast<std::uintptr_t>(_ReturnAddress()) - reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr)) + 0x140000000);
+                        }
+                    }
                 }
             }
             return g_map(a_this, a_resource, a_sub, a_type, a_flags, a_out);
@@ -369,6 +380,18 @@ namespace ngvr::threadtrace
             for (int i = 0; i < a_count && i < static_cast<int>(grown.size()); ++i) if (grown[i].first > 0) a_picked.push_back(grown[i].second);
         }
 
+        // Whether a_address follows a call instruction: E8 rel32, or FF /2 with no displacement, an 8-bit one or a 32-bit one (a REX
+        // or SIB byte before them allowed for by the longer forms). Enough to tell a return address from data on the stack.
+        bool AfterCall(std::uintptr_t a_address)
+        {
+            std::uint8_t b[8]{};
+            SIZE_T read = 0;
+            if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(a_address - 8), b, sizeof b, &read) || read != sizeof b) return false;
+            const auto callModRm = [](std::uint8_t a_modRm) { return (a_modRm & 0x38) == 0x10; };
+            return b[3] == 0xE8 || (b[6] == 0xFF && callModRm(b[7])) || (b[5] == 0xFF && callModRm(b[6])) || (b[4] == 0xFF && callModRm(b[5])) ||
+                   (b[2] == 0xFF && callModRm(b[3])) || (b[1] == 0xFF && callModRm(b[2]));
+        }
+
         void Sampler(DWORD a_thread, int a_rate)
         {
             HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, a_thread);
@@ -377,6 +400,16 @@ namespace ngvr::threadtrace
             std::vector<Module> mods = Modules();
             std::unordered_map<std::uintptr_t, std::uint32_t> blocks;   // 64-byte block's address, samples
             std::unordered_map<std::uintptr_t, std::uint32_t> callers;  // NGVR's samples: the word at the stack's top, a leaf's caller
+            // The path's samples inside ucrtbase (Wine's memmove and the like, leaves): the first word up the stack that is a return
+            // address into another module, read while the thread is held.
+            std::uintptr_t ucrtBase = 0, ucrtEnd = 0;
+            for (const auto& m : mods) if (_stricmp(m.name.c_str(), "ucrtbase.dll") == 0) { ucrtBase = m.base; ucrtEnd = m.end; }
+            std::map<std::pair<std::uintptr_t, std::uintptr_t>, std::uint32_t> ucrtCallers;   // the first two return addresses outside it
+            std::uint32_t ucrtPath = 0;
+            const auto inModule = [&](std::uintptr_t a) {
+                for (const auto& m : mods) if (a >= m.base && a < m.end) return true;
+                return false;
+            };
             const auto self = reinterpret_cast<std::uintptr_t>(&Sampler);
             std::uintptr_t selfBase = 0, selfEnd = 0;
             for (const auto& m : mods) if (self >= m.base && self < m.end) { selfBase = m.base; selfEnd = m.end; }
@@ -407,6 +440,20 @@ namespace ngvr::threadtrace
                 c.ContextFlags = CONTEXT_CONTROL;
                 const bool got = GetThreadContext(thread, &c) != 0;
                 const bool onPath = g_path.load(std::memory_order_relaxed) != 0;
+                if (got && onPath && c.Rip >= ucrtBase && c.Rip < ucrtEnd) {
+                    ++ucrtPath;
+                    std::uintptr_t words[32]{};
+                    SIZE_T read = 0;
+                    ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(c.Rsp), words, sizeof words, &read);
+                    std::uintptr_t found[2]{};
+                    int k = 0;
+                    for (std::size_t i = 0; i < read / sizeof words[0] && k < 2; ++i) {
+                        const auto w = words[i];
+                        if ((w >= ucrtBase && w < ucrtEnd) || !inModule(w) || !AfterCall(w)) continue;
+                        found[k++] = w;
+                    }
+                    if (k) ++ucrtCallers[{ found[0], found[1] }];
+                }
                 ResumeThread(thread);
                 if (otherCount > 0) {
                     if (now.QuadPart - pickedAt.QuadPart > freq.QuadPart) { pickedAt = now; PickBusiest(others, picked, a_thread, otherCount); }
@@ -493,6 +540,23 @@ namespace ngvr::threadtrace
                         else REX::INFO("threadtrace: path's busiest 64-byte blocks, more:{}", line);
                     }
                     pathBlocks.clear();
+                    if (ucrtPath) {
+                        std::vector<std::pair<std::uint32_t, std::string>> uc;
+                        std::uint32_t found = 0;
+                        for (const auto& [ab, n] : ucrtCallers) {
+                            const auto [m, off] = where(ab.first);
+                            const auto [m2, off2] = where(ab.second);
+                            if (m >= 0) uc.emplace_back(n, std::format("{}+{:x} < {}+{:x}", mods[m].name, off, m2 >= 0 ? mods[m2].name : std::string("?"), off2));
+                            found += n;
+                        }
+                        std::sort(uc.begin(), uc.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+                        line.clear();
+                        for (std::size_t i = 0; i < uc.size() && i < 40; ++i) line += std::format(" {} {:.2f}%", uc[i].second, 100.0 * uc[i].first / pathTotal);
+                        REX::INFO("threadtrace: path samples in ucrtbase {} ({:.1f}% of the path), {} with a caller found; the first return address up the stack "
+                                  "outside it and the one above that, as a share of the path:{}", ucrtPath, 100.0 * ucrtPath / pathTotal, found, line);
+                        ucrtCallers.clear();
+                        ucrtPath = 0;
+                    }
                     pathTotal = 0;
                 }
                 if (otherTotal) {
