@@ -263,11 +263,84 @@ float4 PSMain(VSOut i) : SV_Target
     return float4(c, a * opts.z);
 }
 )";
+        // Compiled after kHlsl, as its own source: a mistake in it leaves the other passes as they were.
+        const char* kAntialiasHlsl = R"(
+// [Stereo] bEdgeAntialias: smoothed edges for each eye when nothing else antialiases it: DLSS off, the game's TAA off in stereo, and its
+// FXAA among the image-space effects that run after the eye's picture is taken. Written from the published outline of FXAA's quality
+// path (Lottes, NVIDIA, 2009 to 2011), not its code: where the perceptual brightness steps by more than its surroundings, tell a step
+// across rows from one across columns, walk along it both ways to its ends, and sample across it by how near the nearer end is; and
+// by how far the pixel stands out of its 3x3 neighbourhood, for steps thinner than a pixel. Pixels with no step are sharpened as
+// PSSharpen has them (opts.w), from the same four neighbours.
+static const float kEdgeSteps[10] = { 1, 1, 1, 1, 1.5, 2, 2, 4, 8, 8 };
+float LumaOf(float3 c) { return dot(c, float3(0.299, 0.587, 0.114)); }
+float3 EyeAt(float2 uv) { return EncodeSrgb(tex.SampleLevel(smp, uv, 0).rgb); }
+float LumaAt(int2 p) { return LumaOf(EncodeSrgb(tex.Load(int3(p, 0)).rgb)); }
+float4 PSAntialias(VSOut i) : SV_Target
+{
+    int w, h;
+    tex.GetDimensions(w, h);
+    int2 p = int2(i.pos.xy);
+    float2 px = 1.0 / float2(w, h);
+    float2 uv = (float2(p) + 0.5) * px;
+    int2 lo2 = max(p - 1, 0), hi2 = min(p + 1, int2(w - 1, h - 1));
+    float3 e = EncodeSrgb(tex.Load(int3(p, 0)).rgb);
+    float3 b = EncodeSrgb(tex.Load(int3(p.x, lo2.y, 0)).rgb);   // above
+    float3 d = EncodeSrgb(tex.Load(int3(lo2.x, p.y, 0)).rgb);   // left
+    float3 f = EncodeSrgb(tex.Load(int3(hi2.x, p.y, 0)).rgb);   // right
+    float3 g = EncodeSrgb(tex.Load(int3(p.x, hi2.y, 0)).rgb);   // below
+    float lm = LumaOf(e), lu = LumaOf(b), ll = LumaOf(d), lr = LumaOf(f), ld = LumaOf(g);
+    float lo = min(lm, min(min(lu, ld), min(ll, lr)));
+    float hi = max(lm, max(max(lu, ld), max(ll, lr)));
+    float range = hi - lo;
+    [branch] if (range < max(0.0312, hi * 0.125)) {
+        [branch] if (opts.w <= 0) return float4(saturate(Graded(e)), 1);
+        float3 clo = min(e, min(b, min(d, min(f, g))));
+        float3 chi = max(e, max(b, max(d, max(f, g))));
+        float3 amount = sqrt(saturate(min(clo, 1.0 - chi) * rcp(max(chi, 1e-4))));
+        float3 lobe = amount * -rcp(lerp(8.0, 5.0, opts.w));
+        return float4(saturate(Graded((e + (b + d + f + g) * lobe) * rcp(1.0 + 4.0 * lobe))), 1);
+    }
+    float lul = LumaAt(lo2), lur = LumaAt(int2(hi2.x, lo2.y)), ldl = LumaAt(int2(lo2.x, hi2.y)), ldr = LumaAt(hi2);
+    // A step across rows (a horizontal edge) bends the columns' brightness; one across columns bends the rows'.
+    float acrossRows = abs(lul + ldl - 2 * ll) + 2 * abs(lu + ld - 2 * lm) + abs(lur + ldr - 2 * lr);
+    float acrossCols = abs(lul + lur - 2 * lu) + 2 * abs(ll + lr - 2 * lm) + abs(ldl + ldr - 2 * ld);
+    bool rows = acrossRows >= acrossCols;
+    // The step lies toward the neighbour across it that differs more.
+    float l1 = rows ? lu : ll, l2 = rows ? ld : lr;
+    float g1 = abs(l1 - lm), g2 = abs(l2 - lm);
+    bool toLow = g1 >= g2;
+    float across = (rows ? px.y : px.x) * (toLow ? -1 : 1);
+    float stepLuma = 0.5 * (lm + (toLow ? l1 : l2));
+    float enough = 0.25 * max(g1, g2);
+    float2 along = rows ? float2(px.x, 0) : float2(0, px.y);
+    float2 onStep = uv + (rows ? float2(0, 0.5 * across) : float2(0.5 * across, 0));
+    // Walk both ways until the brightness along the step's line leaves the step's own by a quarter of the step.
+    float2 uvN = onStep - along, uvP = onStep + along;
+    float dN = LumaOf(EyeAt(uvN)) - stepLuma, dP = LumaOf(EyeAt(uvP)) - stepLuma;
+    bool endN = abs(dN) >= enough, endP = abs(dP) >= enough;
+    [loop] for (int k = 1; k < 10 && !(endN && endP); ++k) {
+        [branch] if (!endN) { uvN -= along * kEdgeSteps[k]; dN = LumaOf(EyeAt(uvN)) - stepLuma; endN = abs(dN) >= enough; }
+        [branch] if (!endP) { uvP += along * kEdgeSteps[k]; dP = LumaOf(EyeAt(uvP)) - stepLuma; endP = abs(dP) >= enough; }
+    }
+    float distN = rows ? uv.x - uvN.x : uv.y - uvN.y;
+    float distP = rows ? uvP.x - uv.x : uvP.y - uv.y;
+    bool nearN = distN < distP;
+    // Sample across only where the nearer end turns the other way from this pixel: that end is where the step begins.
+    bool turns = ((nearN ? dN : dP) < 0) != (lm < stepLuma);
+    float edgeShare = turns ? 0.5 - min(distN, distP) / (distN + distP) : 0;
+    float avg = (2 * (lu + ld + ll + lr) + lul + lur + ldl + ldr) / 12.0;
+    float sub = smoothstep(0, 1, saturate(abs(avg - lm) / range));
+    float share = max(edgeShare, sub * sub * 0.75);
+    float2 at = uv + (rows ? float2(0, share * across) : float2(share * across, 0));
+    return float4(saturate(Graded(EyeAt(at))), 1);
+}
+)";
         ID3D11VertexShader* g_vs = nullptr;
         ID3D11VertexShader* g_vsQuad = nullptr;
         ID3D11PixelShader*  g_ps = nullptr;
         ID3D11PixelShader*  g_psSolid = nullptr;
         ID3D11PixelShader*  g_psSharpen = nullptr;
+        ID3D11PixelShader*  g_psAntialias = nullptr;
         ID3D11PixelShader*  g_psFramed = nullptr;
         ID3D11VertexShader* g_vsGlow = nullptr;
         ID3D11PixelShader*  g_psGlow = nullptr;
@@ -356,6 +429,16 @@ float4 PSMain(VSOut i) : SV_Target
                   SUCCEEDED(a_device->CreatePixelShader(po->GetBufferPointer(), po->GetBufferSize(), nullptr, &g_psScope)) &&
                   SUCCEEDED(a_device->CreatePixelShader(pl->GetBufferPointer(), pl->GetBufferSize(), nullptr, &g_psFrameLine));
         for (auto* b : { vs, ps, vq, pc, pz, pf, vg, pg, po, pl }) b->Release();
+        // [Stereo] bEdgeAntialias's pass on its own, made whether the key is on or not, so the menu can turn it on: without it the
+        // eyes go as before.
+        {
+            const std::string source = std::string(kHlsl) + kAntialiasHlsl;
+            if (auto* pa = shader::Compile(compile, source.c_str(), "ngvr_blit_aa", "PSAntialias", "ps_5_0", "blit")) {
+                if (FAILED(a_device->CreatePixelShader(pa->GetBufferPointer(), pa->GetBufferSize(), nullptr, &g_psAntialias))) g_psAntialias = nullptr;
+                pa->Release();
+            }
+            REX::INFO("blit: bEdgeAntialias's pass {}", g_psAntialias ? "ready" : "didn't compile; the eyes go without it");
+        }
         D3D11_SAMPLER_DESC sd{};
         sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;   // no different on a texture with no mipmaps
         sd.MipLODBias = GetSettings().uiMipBias;
@@ -414,6 +497,7 @@ float4 PSMain(VSOut i) : SV_Target
             const ScopeLook* scope = nullptr; // with a source and corners: the scope's picture on its eyepiece, premultiplied over the target
             float alpha = 1.0f;
             float sharpen = 0.0f;   // over 0: contrast adaptive sharpening, which needs a source the size of the target
+            bool antialias = false; // PSAntialias: edges smoothed, the rest sharpened by sharpen; a source the size of the target
             const float* grade = nullptr;   // with a source, PSMain or PSSharpen: {share of the way to grey, brightness}
         };
         bool Run(ID3D11DeviceContext* a_ctx, const Job& a_job);
@@ -461,9 +545,9 @@ float4 PSMain(VSOut i) : SV_Target
         return Run(a_ctx, j);
     }
 
-    bool DrawEye(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, float a_sharpen, const float* a_grade)
+    bool DrawEye(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, float a_sharpen, const float* a_grade, bool a_antialias)
     {
-        Job j; j.src = a_src; j.dst = a_dst; j.srgb = true; j.sharpen = a_sharpen; j.grade = a_grade;
+        Job j; j.src = a_src; j.dst = a_dst; j.srgb = true; j.sharpen = a_sharpen; j.grade = a_grade; j.antialias = a_antialias;
         return Run(a_ctx, j);
     }
 
@@ -623,7 +707,7 @@ float4 PSMain(VSOut i) : SV_Target
         a_ctx->GSSetShader(nullptr, nullptr, 0);
         a_ctx->HSSetShader(nullptr, nullptr, 0);
         a_ctx->DSSetShader(nullptr, nullptr, 0);
-        a_ctx->PSSetShader(a_job.glow ? g_psGlow : !a_src ? (a_job.frame ? g_psFrameLine : g_psSolid) : a_job.scope ? g_psScope : a_job.frame ? g_psFramed : a_job.sharpen > 0.0f ? g_psSharpen : g_ps, nullptr, 0);
+        a_ctx->PSSetShader(a_job.glow ? g_psGlow : !a_src ? (a_job.frame ? g_psFrameLine : g_psSolid) : a_job.scope ? g_psScope : a_job.frame ? g_psFramed : a_job.antialias && g_psAntialias ? g_psAntialias : a_job.sharpen > 0.0f ? g_psSharpen : g_ps, nullptr, 0);
         a_ctx->PSSetShaderResources(0, 1, &srv);
         ID3D11ShaderResourceView* depthSrv = a_job.glow ? a_job.glow->depth : a_job.scope && a_job.scope->screen ? a_job.scope->depth : nullptr;
         if (depthSrv) a_ctx->PSSetShaderResources(1, 1, &depthSrv);

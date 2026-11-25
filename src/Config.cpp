@@ -152,6 +152,7 @@ namespace ngvr
             s.traceAfterPause = std::clamp(r.getInt("Debug", "iTraceAfterPause", s.traceAfterPause), 0, 600);
             s.useEyeFrustum = r.getBool("Stereo", "bUseEyeFrustum", s.useEyeFrustum);
             s.disableTAA = r.getBool("Stereo", "bDisableTAA", s.disableTAA);
+            s.edgeAntialias = r.getBool("Stereo", "bEdgeAntialias", s.edgeAntialias);
             s.bokehDepthOfField = r.getBool("Stereo", "bBokehDepthOfField", s.bokehDepthOfField);
             s.depthOfField = r.getBool("Stereo", "bDepthOfField", s.depthOfField);
             s.motionBlur = r.getBool("Stereo", "bMotionBlur", s.motionBlur);

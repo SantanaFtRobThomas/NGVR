@@ -966,8 +966,10 @@ namespace ngvr
             // [Camera] fDeathGreySeconds: the world in grey once the player's dead, darker by fDeathGreyBrightness, eased in.
             const float grey = g_stereoFrame ? DeathGrey() : 0.0f;
             const float grade[2]{ grey, 1.0f + (GetSettings().deathGreyBrightness - 1.0f) * grey };
+            // [Stereo] bEdgeAntialias: only while nothing else antialiases the eye (DLSS off or given up).
+            const bool edgeAa = g_stereoFrame && GetSettings().edgeAntialias && !dlss::Ready();
             if (const float sharpen = GetSettings().sharpen; a_dst && blit::Init(g_device))
-                a_valid = grey > 0.0f ? blit::DrawEye(g_context, src, a_dst, sharpen, grade) : sharpen > 0.0f ? blit::DrawSharpened(g_context, src, a_dst, sharpen) : blit::Draw(g_context, src, a_dst, true);
+                a_valid = grey > 0.0f || edgeAa ? blit::DrawEye(g_context, src, a_dst, sharpen, grade, edgeAa) : sharpen > 0.0f ? blit::DrawSharpened(g_context, src, a_dst, sharpen) : blit::Draw(g_context, src, a_dst, true);
             else a_valid = false;
             if (a_valid && g_stereoFrame) DrawScopeOnEye(a_dst, a_eyeIndex);
             if (a_valid) CompositeUI(a_dst, a_eyeIndex);

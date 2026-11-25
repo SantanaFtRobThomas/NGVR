@@ -6,8 +6,9 @@ Written 2026-11-26 for the user's question: "Give me a report how this all might
 ## The short answer
 
 - On the user's NVIDIA card DLSS stays the right upscaler. FSR and XeSS matter for players on AMD and Intel cards, who today get
-  no upscaler and, with `[Stereo] bDisableTAA=1`, no antialiasing at all (measured: hcN8's still at Diamond City, 26 November,
-  shows stair-stepped cables and lattice with DLSS off).
+  no upscaler. With `[Stereo] bDisableTAA=1` and DLSS off the eyes had no antialiasing at all (measured: hcN8's still at Diamond
+  City, 26 November, shows stair-stepped cables and lattice; the game's FXAA runs after each eye's picture is taken, haF1), until
+  `[Stereo] bEdgeAntialias`, an FXAA-like pass of NGVR's own (0.24 ms of GPU for both eyes at Diamond City, haE1).
 - Everything NGVR already gives DLSS carries over: per-eye contexts, the jitter, depth, motion in fractions of the picture, the
   projection, the reset on cuts, and mode 3's drawn corner as a per-frame input size (`[DLSS] bDynamic`). Both FSR 3.1 and XeSS
   take a per-frame render size inside a maximum (as their APIs are known; not fetched tonight).

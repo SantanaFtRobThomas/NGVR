@@ -35,7 +35,8 @@ namespace ngvr::blit
     bool DrawSharpened(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, float a_amount);
     // The eye's picture into a_dst as DrawSharpened has it (a plain sRGB copy with a_sharpen 0), and a_grade, when there is one, {a share
     // of the way to its grey from 0 to 1, a brightness to times it by}: [Camera] fDeathGreySeconds.
-    bool DrawEye(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, float a_sharpen, const float* a_grade);
+    // a_antialias: PSAntialias ([Stereo] bEdgeAntialias), edges smoothed and the rest sharpened by a_sharpen.
+    bool DrawEye(ID3D11DeviceContext* a_ctx, ID3D11Texture2D* a_src, ID3D11Texture2D* a_dst, float a_sharpen, const float* a_grade, bool a_antialias = false);
     // The Pip-Boy's screen in FO4VR's frame ([Pipboy] bFrame): a rounded screen whose sides bow out a little, outlined in a_look.colour,
     // its black a_look.backdrop dark over the world. Sizes in the screen's half-height, as ui::Frame has them; a_corners are the frame's
     // quad, the screen's rectangle with a_look.margin round it. a_tint as for DrawQuad.

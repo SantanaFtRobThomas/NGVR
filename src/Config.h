@@ -199,6 +199,7 @@ namespace ngvr
         bool        traceTaa = false;      // [Debug] what the game's TAA pass has bound when it draws: the inputs DLSS needs
         bool        noTaaAlways = false;   // [Debug] TAA off in flat frames too, to compare one eye with stereo fairly
         bool        disableTAA = true;     // turn the game's temporal AA off while rendering stereo (its history smears between eyes)
+        bool        edgeAntialias = false; // [Stereo] bEdgeAntialias: NGVR's own edge smoothing on each eye while DLSS isn't running
         bool        bokehDepthOfField = true;   // [Stereo] 0 = the game's bokeh depth of field answers inactive while stereo renders (workshop mode's right eye)
         bool        depthOfField = false;         // the game's, which blurs what's close
         bool        motionBlur = false;           // the game's

@@ -324,6 +324,7 @@ namespace ngvr::menu
         { "DLSS", "bDynamic", "draws smaller while the GPU can't hold the headset's rate (with fRenderFraction 1 and bBorrowRightEye off)" },
         { "DLSS", "fDynamicMin", "the least share of each side bDynamic draws" },
         { "DLSS", "fRenderFraction", "the eyes' targets' size for bDynamic: 1 lets it draw up to the whole size" },
+        { "Stereo", "bEdgeAntialias", "with DLSS off, NGVR smooths each eye's edges itself (a pass like FXAA)" },
     };
     inline constexpr PerfRow kPerfGpu[]{
         { "Stereo", "fRenderScale", "each eye's size against the headset's own: the GPU's biggest lever" },
