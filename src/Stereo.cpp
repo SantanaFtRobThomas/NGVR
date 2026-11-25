@@ -18,6 +18,7 @@
 #include "VisQuery.h"
 #include "DlssLogic.h"
 #include "DynamicResLogic.h"
+#include "WaitLogic.h"
 #include "Camera.h"
 #include "Body.h"
 #include "BoneTree.h"
@@ -581,6 +582,54 @@ namespace ngvr
             if (s_logged++ < 200 || s_logged % 100 == 0)
                 REX::INFO("dynamic: {:.2f} a side, was {:.2f} ({}): {} of {} frames late, {:.2f} ms a frame, the GPU's span {:.2f} ms, the headset's period {:.2f} ms",
                     g_dynCtl.ratio, was, StepName(step), g_dynCtl.windowLate, g_dynCtl.windowFrames, g_dynCtl.windowMean, g_dynCtl.windowGpu, period);
+        }
+        // [VR] bWaitWhenLate: whether this frame's wait is made at the left eye's G-buffer (WaitLogic.h), judged at each present
+        waitlogic::Governor g_waitGov;
+        bool g_frameWaitJudged = false;   // this frame drew the world with the governor deciding its wait: it's given the frame's time
+        int  g_waitPresentsAway = 0;     // presents since the governor's last frame: a load's run of them is a new place
+        struct WaitTally { int frames = 0, on = 0, ons = 0, probes = 0, held = 0; } g_waitTally;
+        const char* WaitStepName(waitlogic::Step a_step)
+        {
+            switch (a_step) {
+            case waitlogic::Step::kOn: return "the frames ran late with it at the world's render: the wait at the left eye's G-buffer";
+            case waitlogic::Step::kProbe: return "tried at the world's render again";
+            case waitlogic::Step::kProbeLate: return "the try ran late: back to the G-buffer";
+            case waitlogic::Step::kProbeHeld: return "the try held the headset's rate: kept at the world's render";
+            default: return "";
+            }
+        }
+        // Once a frame at its present, for a frame the governor decided.
+        void WaitStep(double a_frameMs, Headset* a_hs)
+        {
+            const auto& s = GetSettings();
+            const float hz = a_hs && a_hs->RefreshHz() > 1.0f ? a_hs->RefreshHz() : 72.0f;
+            const float period = 1000.0f / hz;
+            auto& t = g_waitGov.t;
+            t.lateShare = s.waitLateShare;
+            t.firstProbeSeconds = s.waitFirstProbeSeconds;
+            t.maxProbeSeconds = s.waitMaxProbeSeconds;
+            if (static bool s_said = false; !std::exchange(s_said, true))
+                REX::INFO("wait: [VR] bWaitWhenLate runs: the headset's period {:.2f} ms ({:.0f} Hz), so {} frames a mean over {:.2f} ms are late; "
+                    "the wait at the world's render to start with", period, hz, t.window, period * (1.0f + t.lateShare));
+            auto& n = g_waitTally;
+            ++n.frames;
+            if (g_waitGov.on) ++n.on;
+            const auto step = g_waitGov.Add(static_cast<float>(a_frameMs), period);
+            if (step == waitlogic::Step::kOn) ++n.ons;
+            if (step == waitlogic::Step::kProbe) ++n.probes;
+            if (step == waitlogic::Step::kProbeHeld) ++n.held;
+            if (step != waitlogic::Step::kNone) {
+                static int s_logged = 0;
+                if (s_logged++ < 200 || s_logged % 100 == 0)
+                    REX::INFO("wait: {}{}", WaitStepName(step), step == waitlogic::Step::kProbe ? std::format(" (after {:.0f} s at the G-buffer)", g_waitGov.probeSeconds)
+                        : step == waitlogic::Step::kProbeHeld ? std::format(" (the frames {:.2f} ms)", g_waitGov.lastMean)
+                        : std::format(" (the frames {:.2f} ms; the next try in {:.0f} s)", g_waitGov.lastMean, g_waitGov.probeSeconds));
+            }
+            if (n.frames >= 3600) {
+                REX::INFO("wait: of {} frames, {} waited at the left eye's G-buffer ([VR] bWaitWhenLate); moved there {} times, tried at the world's render {} times, {} held",
+                    n.frames, n.on, n.ons, n.probes, n.held);
+                n = {};
+            }
         }
         bool DynamicBothEyes(const Settings&, bool a_dlss) { return a_dlss && g_frameRatio > 0; }
         std::uint32_t DynamicSide(const Settings& a_s, bool a_dlss, std::uint32_t a_side)
@@ -2793,13 +2842,15 @@ namespace ngvr
             g_pollsAtWorldStart = InputPollCount();
             g_cameraUpdatesAtWorldStart = CameraUpdateCount();
             g_predicted = g_waitArmed = false;
+            // [VR] bWaitWhenLate: the governor says where this frame's wait is made
+            g_frameWaitJudged = hs && s.latePoseWait && s.waitAtGBuffer && s.waitWhenLate && g_gBufferWaitHooked && g_stereoFrame;
             if (hs && s.latePoseWait) {
                 // [VR] bLatePoseWait: the frame's wait made here, once the game's update is done, so the update ran while the GPU finished the
                 // frame before. The camera (PlaceCameraFromNewestPose) and the hands (hands::Update) below take these poses.
                 // [VR] bWaitAtGBuffer: the poses predicted here instead, and the wait made at the left eye's G-buffer (WaitAtGBuffer).
                 const auto tw0 = std::chrono::steady_clock::now();
                 Frame late;
-                if (s.waitAtGBuffer && g_gBufferWaitHooked && g_stereoFrame && hs->PredictBeforeWait(late)) {
+                if (s.waitAtGBuffer && (!g_frameWaitJudged || g_waitGov.on) && g_gBufferWaitHooked && g_stereoFrame && hs->PredictBeforeWait(late)) {
                     g_predicted = true;
                     hands::SteadyHands(late);
                     SetLatestPoses(late);
@@ -3884,6 +3935,15 @@ namespace ngvr
             const auto now = std::chrono::steady_clock::now();
             if (g_lastPresent.time_since_epoch().count()) g_tFrame.add(Ms(g_lastPresent, now));
             if (std::exchange(g_frameDynamic, false) && g_lastPresent.time_since_epoch().count()) DynamicStep(Ms(g_lastPresent, now), hs);   // [DLSS] bDynamic
+            if (std::exchange(g_frameWaitJudged, false) && g_lastPresent.time_since_epoch().count()) {   // [VR] bWaitWhenLate
+                if (std::exchange(g_waitPresentsAway, 0) >= 30) {   // a load (or a menu that stops the world): the place may be lighter
+                    g_waitGov.NewPlace();
+                    if (g_waitGov.on) REX::INFO("wait: a new place: the next try at the world's render in {:.0f} s", g_waitGov.probeSeconds);
+                }
+                WaitStep(Ms(g_lastPresent, now), hs);
+            } else {
+                ++g_waitPresentsAway;
+            }
             g_lastPresent = now;
             SampleHavokStep();
             where::PollKey();
