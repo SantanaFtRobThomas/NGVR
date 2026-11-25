@@ -1266,6 +1266,7 @@ namespace ngvr
             s.fixQuitHang = r.getBool("Game", "bFixQuitHang", s.fixQuitHang);
             s.fixDrawListHang = r.getBool("Game", "bFixDrawListHang", s.fixDrawListHang);
             s.fastOccluderFill = r.getBool("Game", "bFastOccluderFill", s.fastOccluderFill);
+            s.visQueryJobs = std::clamp(r.getInt("Game", "iVisQueryJobs", s.visQueryJobs), 0, 16);
             s.occluderFillCheck = r.getBool("Debug", "bOccluderFillCheck", s.occluderFillCheck);
             s.fastEffectClears = r.getBool("Game", "bFastEffectClears", s.fastEffectClears);
             s.autoAimScreenPercent = r.getFloat("Game", "fAutoAimScreenPercent", s.autoAimScreenPercent);
