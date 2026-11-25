@@ -24,6 +24,9 @@ namespace ngvr
         bool        latePoseWait = false;  // [VR] bLatePoseWait: the pose wait made as the world's render starts, not after the present
         bool        lateHandoff = false;   // [VR] bLateHandoff: with bLatePoseWait, PostPresentHandoff after the submit (dev)
         bool        waitAtGBuffer = false; // [VR] bWaitAtGBuffer: with bLatePoseWait, poses predicted at the world's render, the wait at the left eye's G-buffer
+        bool        ownHeadPrediction = true;   // [VR] bOwnHeadPrediction: with bWaitAtGBuffer, the head told ahead from its own samples when the runtime gives it no velocity
+        float       ownHeadGain = 0.75f;        // [VR] fOwnHeadGain: how much of the fitted turn rate is told ahead (dev)
+        float       ownHeadWindowMs = 40.0f;    // [VR] fOwnHeadWindowMs: the samples the turn rate is fitted over (dev)
         bool        submitPredictedPose = true; // [VR] bSubmitPredictedPose: with bWaitAtGBuffer, the frame submitted with its pose (dev)
         bool        markSubmittedPose = false;  // [VR] bMarkSubmittedPose: that pose moved 0.01 mm, so the compositor's report of it is its own (dev)
         bool        logHeadPoses = false;       // [VR] bLogHeadPoses: the head's poses at each predict, wait and submit to NGVR-HeadPoses-date-time.csv (dev)

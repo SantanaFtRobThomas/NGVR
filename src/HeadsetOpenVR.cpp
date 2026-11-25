@@ -549,10 +549,11 @@ namespace ngvr
                     m_predicted = false;   // [VR] bWaitAtGBuffer: a frame whose left eye's G-buffer never came; its poses still the predicted
                 }
                 const auto space = a_linear ? vr::ColorSpace_Linear : vr::ColorSpace_Gamma;
-                if (GetSettings().logHeadPoses) {   // [VR] bLogHeadPoses: the head as the frame's handed over
+                if (GetSettings().logHeadPoses || OwnHeadOn()) {   // [VR] bLogHeadPoses: the head as the frame's handed over; a sample for bOwnHeadPrediction
                     vr::TrackedDevicePose_t now[vr::k_unMaxTrackedDeviceCount];
                     m_system->GetDeviceToAbsoluteTrackingPose(m_compositor->GetTrackingSpace(), 0.0f, now, vr::k_unMaxTrackedDeviceCount);
                     LogHeadPose('S', now[vr::k_unTrackedDeviceIndex_Hmd]);
+                    OwnHeadSample(now[vr::k_unTrackedDeviceIndex_Hmd]);
                 }
                 vr::EVRCompositorError e1, e2;
                 const bool predicted = std::exchange(m_submitPosePending, false);
@@ -614,6 +615,8 @@ namespace ngvr
                 m_system->GetDeviceToAbsoluteTrackingPose(space, static_cast<float>(horizon), poses, vr::k_unMaxTrackedDeviceCount);
                 m_system->GetDeviceToAbsoluteTrackingPose(space, 0.0f, m_unpredicted, vr::k_unMaxTrackedDeviceCount);
                 LogHeadPose('P', m_unpredicted[vr::k_unTrackedDeviceIndex_Hmd]);
+                OwnHeadSample(m_unpredicted[vr::k_unTrackedDeviceIndex_Hmd]);
+                TellHeadAhead(poses[vr::k_unTrackedDeviceIndex_Hmd], m_unpredicted[vr::k_unTrackedDeviceIndex_Hmd]);
                 std::memcpy(m_predictedPoses, poses, sizeof poses);
                 m_predictAt = std::chrono::steady_clock::now();
                 m_predicted = true;
@@ -714,6 +717,36 @@ namespace ngvr
                 ++a_counts[3];
             }
 
+            // [VR] bOwnHeadPrediction: on only where its prediction is used, the G-buffer wait's site 0 (site 1 draws from the wait's head).
+            static bool OwnHeadOn()
+            {
+                const auto& s = GetSettings();
+                return s.ownHeadPrediction && s.latePoseWait && s.waitAtGBuffer && s.waitSite == 0;
+            }
+            static double SteadySeconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+            // A look at the head with no horizon, kept as a sample when it's new. A runtime that gives the head a velocity samples nothing.
+            void OwnHeadSample(const vr::TrackedDevicePose_t& a_pose)
+            {
+                if (!OwnHeadOn() || !a_pose.bPoseIsValid) return;
+                const auto p = ToPose(a_pose);
+                m_ownHead.Add(SteadySeconds(), p.rot);
+            }
+            // The frame's head (a_drawn, the runtime's prediction) turned to where the wait should find it, when the runtime gives no
+            // angular velocity (a_now's, the head with no horizon) and so predicted nothing. Its place is kept.
+            void TellHeadAhead(vr::TrackedDevicePose_t& a_drawn, const vr::TrackedDevicePose_t& a_now)
+            {
+                if (!OwnHeadOn() || !a_drawn.bPoseIsValid || !a_now.bPoseIsValid) return;
+                const auto& w = a_now.vAngularVelocity.v;
+                if (w[0] * w[0] + w[1] * w[1] + w[2] * w[2] > 1e-12f) { ++m_ownHeadRuntime; return; }   // the runtime predicts the head
+                if (m_ownHead.count < 3) return;
+                const auto& s = GetSettings();
+                float r[3][3];
+                if (!m_ownHead.Predict(SteadySeconds(), m_lead.started ? m_lead.seconds : 0.006, s.ownHeadGain, s.ownHeadWindowMs / 1000.0, r)) return;
+                auto& m = a_drawn.mDeviceToAbsoluteTracking.m;
+                for (int i = 0; i < 3; ++i)
+                    for (int j = 0; j < 3; ++j) m[i][j] = r[i][j];
+                ++m_ownHeadUsed;
+            }
             // [VR] bLogHeadPoses (dev): the head's pose with no horizon at each predict (P), wait (W) and submit (S), one line each in
             // NGVR-HeadPoses-date-time.csv beside the plugin: microseconds since the first, the kind, the 3x4 matrix by rows, the velocity and the
             // angular velocity. For working out offline how well the head could be told ahead from its own past, when the runtime
@@ -757,6 +790,7 @@ namespace ngvr
                 m_waitedHmd[1] = m_waitedHmd[0];
                 m_waitedHmd[0] = a_poses[vr::k_unTrackedDeviceIndex_Hmd].mDeviceToAbsoluteTracking;
                 LogHeadPose('W', a_poses[vr::k_unTrackedDeviceIndex_Hmd]);
+                OwnHeadSample(a_poses[vr::k_unTrackedDeviceIndex_Hmd]);
                 if (!m_whereLogged.contains(a_where)) {
                     m_whereLogged.insert(a_where);
                     REX::INFO("openvr: the pose wait made at {} ([VR] bLatePoseWait {})", a_where, GetSettings().latePoseWait ? 1 : 0);
@@ -782,17 +816,19 @@ namespace ngvr
                 };
                 REX::INFO("openvr: [VR] bWaitAtGBuffer: {} waits at the left eye's {} (iWaitSite {}), {} at the submit; poses predicted {:.1f} ms ahead (the wait's "
                     "return {:.1f} ms later, the runtime's own horizon {:.1f} ms, {}); predicted against waited: {}; unpredicted against waited: {}; "
-                    "the prediction moved the head {:.1f} mm at {:.2f} m/s; the compositor's frame pose, of frames whose submitted and waited poses "
+                    "the prediction moved the head {:.1f} mm at {:.2f} m/s; the head told ahead from its own samples in {} frames, the runtime's velocity "
+                    "used in {} ([VR] bOwnHeadPrediction {}); the compositor's frame pose, of frames whose submitted and waited poses "
                     "differ: the submitted {} times, the waited {}; the two the same {}, neither {}, unread {}; read again as the next frame starts: the "
                     "submitted {}, the waited {}; the same {}, neither {}, unread {}",
                     m_gBufferWaits, GetSettings().waitSite == 1 ? "start" : "G-buffer", GetSettings().waitSite, m_submitWaits, m_horizonUsed.Mean(), m_lead.seconds * 1000.0, m_runtimeHorizon.Learned() ? m_runtimeHorizon.kept * 1000.0 : 0.0,
                     m_runtimeHorizon.Learned() ? "learned" : "not yet learned, the fallback used", off(m_offPredicted), off(m_offUnpredicted),
-                    m_predictMoved.Mean(), m_headSpeed.Mean(), m_poseCheck[0], m_poseCheck[1], m_poseCheck[2], m_poseCheck[3], m_poseCheck[4],
+                    m_predictMoved.Mean(), m_headSpeed.Mean(), m_ownHeadUsed, m_ownHeadRuntime, OwnHeadOn() ? 1 : 0, m_poseCheck[0], m_poseCheck[1], m_poseCheck[2], m_poseCheck[3], m_poseCheck[4],
                     m_poseCheckLater[0], m_poseCheckLater[1], m_poseCheckLater[2], m_poseCheckLater[3], m_poseCheckLater[4]);
                 m_gBufferWaits = m_submitWaits = 0;
                 for (auto& d : m_offPredicted) for (auto& s : d) s.Reset();
                 for (auto& d : m_offUnpredicted) for (auto& s : d) s.Reset();
                 m_horizonUsed.Reset(); m_predictMoved.Reset(); m_headSpeed.Reset();
+                m_ownHeadUsed = m_ownHeadRuntime = 0;
                 std::fill(std::begin(m_poseCheck), std::end(m_poseCheck), 0);
                 std::fill(std::begin(m_poseCheckLater), std::end(m_poseCheckLater), 0);
             }
@@ -813,6 +849,8 @@ namespace ngvr
             std::uint64_t m_poseLogLines = 0;
             bool m_poseLogFailed = false;
             predict::Horizon m_runtimeHorizon;
+            predict::OwnHead m_ownHead;   // [VR] bOwnHeadPrediction
+            int m_ownHeadUsed = 0, m_ownHeadRuntime = 0;
             predict::Lead m_lead;
             predict::Spread m_offPredicted[3][2], m_offUnpredicted[3][2], m_horizonUsed, m_predictMoved, m_headSpeed;
             int m_poseCheck[5]{}, m_poseCheckLater[5]{};   // the compositor's frame pose: the submitted, the waited, the two the same, neither, unread

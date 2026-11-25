@@ -20,6 +20,8 @@ namespace ngvr::config
         "VR.bMarkSubmittedPose",
         "VR.iWaitSite",
         "VR.bLogHeadPoses",
+        "VR.fOwnHeadGain",
+        "VR.fOwnHeadWindowMs",
         "Debug.fScopeCullWindowMs",
         "Debug.iDumpFrame",
         "Debug.bFakeHeadset",

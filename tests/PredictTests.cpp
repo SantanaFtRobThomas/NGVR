@@ -74,6 +74,66 @@ int main()
     sp.Reset();
     CHECK(sp.n == 0 && sp.Mean() == 0.0);
 
+    // Log and Exp undo each other, and Exp of a quarter turn about y is the yaw above.
+    {
+        const float v[3]{ 0.3f, -0.2f, 0.5f };
+        float m[3][3], back[3];
+        Exp(v, m);
+        Log(m, back);
+        for (int i = 0; i < 3; ++i) CHECK(Near(back[i], v[i], 1e-5));
+        const float quarter[3]{ 0, 1.5707963f, 0 };
+        Exp(quarter, m);
+        CHECK(Near(AngleDeg(m, yaw90), 0.0, 0.05));
+    }
+    // OwnHead: a head turning at a steady 300 degrees a second about a tilted axis, its samples every 7 ms, looked at three times a
+    // 13.9 ms frame (so each sample is seen up to a look late). Told 6 ms ahead of a look, at gain 1 it lands on the true head within
+    // a little of the looks' lateness; at gain 0.75 it goes three quarters of the way.
+    {
+        const float axis[3]{ 0.2f, 0.95f, 0.1f };
+        const float n = std::sqrt(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
+        const double rate = 300.0 * 3.14159265 / 180.0;
+        const auto headAt = [&](double a_t, float a_out[3][3]) {
+            const float v[3]{ static_cast<float>(axis[0] / n * rate * a_t), static_cast<float>(axis[1] / n * rate * a_t), static_cast<float>(axis[2] / n * rate * a_t) };
+            Exp(v, a_out);
+        };
+        OwnHead own;
+        const double sample = 0.007, frame = 1.0 / 72.0;
+        float worst1 = 0, worst75 = 0, asIs = 0;
+        int told = 0;
+        for (int f = 0; f < 60; ++f)
+            for (int look = 0; look < 3; ++look) {
+                const double t = f * frame + look * 0.0046;
+                float r[3][3];
+                headAt(std::floor(t / sample) * sample, r);   // the newest sample the runtime has
+                own.Add(t, r);
+                if (f < 5 || look != 0) continue;
+                float truth[3][3], p1[3][3], p75[3][3];
+                headAt(t + 0.006, truth);
+                CHECK(own.Predict(t, 0.006, 1.0f, 0.040, p1));
+                CHECK(own.Predict(t, 0.006, 0.75f, 0.040, p75));
+                worst1 = std::max(worst1, AngleDeg(p1, truth));
+                worst75 = std::max(worst75, AngleDeg(p75, truth));
+                asIs = std::max(asIs, AngleDeg(r, truth));
+                ++told;
+            }
+        CHECK(told == 55);
+        CHECK(asIs > 3.0f);        // not told ahead: 6 ms and the sample's age at 300 degrees a second
+        CHECK(worst1 < 1.8f);      // what's left is a sample's age when first seen (up to a look, 4.6 ms: 1.4 degrees at this rate)
+        CHECK(worst75 < asIs);
+    }
+    // A head held still is told nowhere; one seen once has no rate.
+    {
+        OwnHead held;
+        const float r[3][3]{ { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
+        float out[3][3];
+        held.Add(0.0, r);
+        CHECK(!held.Predict(0.0, 0.006, 1.0f, 0.040, out));
+        float w[3];
+        CHECK(!held.Rate(0.040, w));
+        for (int i = 1; i < 10; ++i) CHECK(!held.Add(i * 0.0046, r));   // the same matrix again isn't a new sample
+        CHECK(held.count == 1);
+    }
+
     std::printf("predict tests passed\n");
     return 0;
 }

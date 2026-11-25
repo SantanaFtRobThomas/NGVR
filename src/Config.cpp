@@ -107,6 +107,9 @@ namespace ngvr
             s.latePoseWait = r.getBool("VR", "bLatePoseWait", s.latePoseWait);
             s.lateHandoff = r.getBool("VR", "bLateHandoff", s.lateHandoff);
             s.waitAtGBuffer = r.getBool("VR", "bWaitAtGBuffer", s.waitAtGBuffer);
+            s.ownHeadPrediction = r.getBool("VR", "bOwnHeadPrediction", s.ownHeadPrediction);
+            s.ownHeadGain = std::clamp(r.getFloat("VR", "fOwnHeadGain", s.ownHeadGain), 0.0f, 2.0f);
+            s.ownHeadWindowMs = std::clamp(r.getFloat("VR", "fOwnHeadWindowMs", s.ownHeadWindowMs), 5.0f, 200.0f);
             s.submitPredictedPose = r.getBool("VR", "bSubmitPredictedPose", s.submitPredictedPose);
             s.markSubmittedPose = r.getBool("VR", "bMarkSubmittedPose", s.markSubmittedPose);
             s.waitSite = std::clamp(r.getInt("VR", "iWaitSite", s.waitSite), 0, 1);
