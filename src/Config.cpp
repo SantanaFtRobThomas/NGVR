@@ -1045,6 +1045,8 @@ namespace ngvr
             s.inspectLayer = r.getInt("UI", "iInspectLayer", s.inspectLayer);
             s.inspectUnderMenus = r.getBool("UI", "bInspectUnderMenus", s.inspectUnderMenus);
             s.inspectLayerWhenDrawn = r.getBool("UI", "bInspectLayerWhenDrawn", s.inspectLayerWhenDrawn);
+            s.inspectLayerOtherDrawn = r.getBool("UI", "bInspectLayerOtherDrawn", s.inspectLayerOtherDrawn);
+            s.inspectOtherOver = r.getBool("UI", "bInspectOtherOver", s.inspectOtherOver);
             s.consoleFromScreen = r.getBool("UI", "bConsoleFromScreen", s.consoleFromScreen);
             floatsInto(r.getString("UI", "sConsoleRegion", "0,0.58,1,0.42"), s.consoleRegion, 4);
             s.consoleNoWorld = r.getBool("UI", "bConsoleNoWorld", s.consoleNoWorld);
@@ -1819,6 +1821,7 @@ namespace ngvr
             s.logHandDamping = r.getBool("Debug", "bLogHandDamping", s.logHandDamping);
             s.dumpHudMovie = r.getBool("Debug", "bDumpHudMovie", s.dumpHudMovie);
             s.dumpFlipUi = r.getBool("Debug", "bDumpFlipUi", s.dumpFlipUi);
+            s.dumpFlipLayer = r.getBool("Debug", "bDumpFlipLayer", s.dumpFlipLayer);
             s.dumpMenus = stringList(r.getString("Debug", "sDumpMenus", ""));
             s.movieSet.clear();
             {

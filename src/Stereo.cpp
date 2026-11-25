@@ -1182,10 +1182,31 @@ namespace ngvr
             return drawn;
         }
 
-        // [UI] sInspectLayerMenus: the render target of the first of them that's open, its own ("Menu:target") or iInspectLayer; -1 if
-        // none is open, or with bInspectLayerWhenDrawn, if the game didn't draw into that target this frame.
-        int InspectLayerOpen()
+        // [UI] bInspectLayerOtherDrawn: another of sInspectLayerMenus' targets than a_own that the game drew into this frame, -1 for none.
+        // ExamineMenu shows a magazine or bobblehead picked up in 45, the container's, not the bench's 25 (zbkC's rt45, the whole comic).
+        int OtherDrawn(const char* a_menu, int a_own)
         {
+            const auto& s = GetSettings();
+            const auto drawn = [](int a_slot) { return a_slot >= 0 && a_slot < 101 && g_targetBoundAt[a_slot] && g_frames - g_targetBoundAt[a_slot] <= 2; };
+            int found = -1;
+            if (s.inspectLayer != a_own && drawn(s.inspectLayer)) found = s.inspectLayer;
+            for (const int own : s.inspectLayerOf)
+                if (found < 0 && own != a_own && drawn(own)) found = own;
+            static std::string s_was;
+            std::string now = found >= 0 ? std::format("{} takes render target {}, which the game drew into, for its own {} ([UI] bInspectLayerOtherDrawn)", a_menu, found, a_own) : std::string{};
+            if (now != s_was) {
+                s_was = now;
+                if (!now.empty()) REX::INFO("stereo: {}", now);
+            }
+            return found;
+        }
+
+        // [UI] sInspectLayerMenus: the render target of the first of them that's open, its own ("Menu:target") or iInspectLayer; -1 if
+        // none is open, or with bInspectLayerWhenDrawn, if the game didn't draw into that target this frame (nor, with
+        // bInspectLayerOtherDrawn, into another of the list's, which sets a_other).
+        int InspectLayerOpen(bool& a_other)
+        {
+            a_other = false;
             const auto& s = GetSettings();
             auto* ui = s.inspectLayerMenus.empty() ? nullptr : RE::UI::GetSingleton();
             if (!ui) return -1;
@@ -1194,7 +1215,11 @@ namespace ngvr
                 if (!menus::IsOpen(ui, name)) continue;
                 const int own = i < s.inspectLayerOf.size() ? s.inspectLayerOf[i] : -1;
                 const int target = own >= 0 ? own : s.inspectLayer;
-                if (s.inspectLayerWhenDrawn && !TargetDrawn(s.inspectLayerMenus[i].c_str(), target)) return -1;
+                if (s.inspectLayerWhenDrawn && !TargetDrawn(s.inspectLayerMenus[i].c_str(), target)) {
+                    const int other = s.inspectLayerOtherDrawn ? OtherDrawn(s.inspectLayerMenus[i].c_str(), target) : -1;
+                    a_other = other >= 0;
+                    return other;
+                }
                 return target;
             }
             return -1;
@@ -3363,7 +3388,9 @@ namespace ngvr
             // second: the passes named by where they fall.
             const bool label = gputimer::PassTracing() && !g_passTrace;
             if (label) g_passStage = N == 0 ? "if0" : "if1";
+            const char* const outerStage = threadtrace::EnterStage(N == 0 ? "interface 0" : "interface 1");   // [Debug] sPixelTrace's draws named by it
             const auto result = g_interfaceFn[N](a_1, a_2, a_3, a_4);
+            threadtrace::EnterStage(outerStage);
             if (label) g_passStage = N == 0 ? "is.15-21" : "is.after";
             if (kept) g_context->CopyResource(kept, g_keptScreen);
             if constexpr (N == 0) if (g_stereoFrame && g_eyeIndex == 1) TintScreen();   // [Terminal] bTintScreen
@@ -3668,14 +3695,31 @@ namespace ngvr
                             // wbt2's rt25 and present.bmp). Its alpha is 0 there, so it goes over where it isn't black. Onto the menus' layer
                             // as the panel takes it (wbw2: onto the HUD layer's copy, it never reached the panel).
                             // The container's and barter's item is in a target of its own, 45 on 1.11.240 (cmd0's rt45): "Menu:target".
-                            if (const int target = InspectLayerOpen(); layer && target >= 0 && target < 101 && target != s.menuLayer) {
+                            bool fromOther = false;   // [UI] bInspectLayerOtherDrawn's: another menu's target
+                            if (const int target = InspectLayerOpen(fromOther); layer && target >= 0 && target < 101 && target != s.menuLayer) {
                                 if (auto* item = reinterpret_cast<ID3D11Texture2D*>(rd->renderTargets[target].texture)) {
                                     // [UI] bInspectUnderMenus: under the menus, as the flat screen has it (the user's F10 of 23:18:42:
                                     // the bench's 10mm over the menu's title).
                                     static ID3D11Texture2D* s_underCopy = nullptr;
-                                    const bool drawn = s.inspectUnderMenus ? blit::DrawKeyedUnder(g_context, item, layer, s_underCopy) : blit::DrawKeyed(g_context, item, layer);
+                                    // [UI] bInspectOtherOver: an item from another menu's target (a comic) over, as the flat game has it.
+                                    const bool under = s.inspectUnderMenus && !(fromOther && s.inspectOtherOver);
+                                    const bool drawn = under ? blit::DrawKeyedUnder(g_context, item, layer, s_underCopy) : blit::DrawKeyed(g_context, item, layer);
                                     static int s_said = -1;
-                                    if (s_said != target) { s_said = target; REX::INFO("stereo: the inspected item from render target {} {} the menus' layer {} for the panel{}, [UI] sInspectLayerMenus", target, s.inspectUnderMenus ? "under" : "over", s.menuLayer, drawn ? "" : ": not drawn"); }
+                                    if (s_said != target * 2 + (under ? 1 : 0)) {
+                                        s_said = target * 2 + (under ? 1 : 0);
+                                        REX::INFO("stereo: the inspected item from render target {} {} the menus' layer {} for the panel{}, [UI] sInspectLayerMenus{}", target, under ? "under" : "over",
+                                            s.menuLayer, drawn ? "" : ": not drawn", fromOther && s.inspectOtherOver ? " ([UI] bInspectOtherOver)" : "");
+                                    }
+                                }
+                            }
+                            if (s.dumpFlipLayer && s.dumpEverySeconds > 0 && s.dumpAfterSeconds > 0) {   // [Debug] bDumpFlipLayer
+                                static int s_still = 0, s_after = -1;
+                                if (s_after < 0 && DebugSecondsSinceLoad() >= s.dumpAfterSeconds + static_cast<float>(s_still) * s.dumpEverySeconds) s_after = 0;
+                                if (s_after >= 0) {
+                                    const auto dir = DumpDir();
+                                    if (layer) DumpBmp(layer, dir / std::format("flip{:02}-layer-{}.bmp", s_still, s_after));
+                                    if (eyes[0]) DumpBmp(eyes[0], dir / std::format("flip{:02}-eye-{}.bmp", s_still, s_after));
+                                    if (++s_after > 3) { s_after = -1; ++s_still; }
                                 }
                             }
                             if (layer) DrawPanel(layer, eyes, false, true);

@@ -908,6 +908,8 @@ namespace ngvr
         std::vector<int> inspectLayerOf;   // [UI] sInspectLayerMenus' "Menu:target": that menu's own target, -1 for inspectLayer; one per name above
         bool        inspectUnderMenus = true;   // [UI] bInspectUnderMenus: the inspected item goes under the menus, not over them
         int         inspectLayer = 25;     // [UI] iInspectLayer: the render target the game draws an inspected item into, for the flat screen only
+        bool        inspectLayerOtherDrawn = true;   // [UI] bInspectLayerOtherDrawn (dev): with bInspectLayerWhenDrawn, another listed target drawn this frame
+        bool        inspectOtherOver = true;   // [UI] bInspectOtherOver (dev): the item from that other target over the menus' layer, whatever bInspectUnderMenus
         bool        inspectLayerWhenDrawn = false;   // [UI] bInspectLayerWhenDrawn: only on frames the game drew into that target
         bool        consoleFromScreen = false;   // [UI] bConsoleFromScreen: the console's part of the flat screen goes over the menus' layer
         float       consoleRegion[4]{ 0.0f, 0.58f, 1.0f, 0.42f };   // [UI] sConsoleRegion: x y w h fractions of both   // [UI] x y w h fractions of both: the part of modelLayer that goes over
@@ -1391,6 +1393,7 @@ namespace ngvr
         bool        logHandDamping = false; // [Hands] bHandDamping: the right controller as read and steadied, and the hand drawn, after it jumps
         bool        dumpHudMovie = false;  // the HUD movie's display tree into the log at each flipbook frame
         bool        dumpFlipUi = false;    // the game's own picture, its menus drawn flat, at each flipbook frame (flipNN-ui.bmp)
+        bool        dumpFlipLayer = false; // [Debug] bDumpFlipLayer: the menus' layer as the panel takes it and the eyes before it, at each flipbook frame and the 3 presents after
         std::vector<std::string> dumpMenus;   // these menus' display trees into the log at each flipbook frame, while open
         std::vector<std::string> movieSet;    // [Debug] sMovieSet: "Menu|path.member=value" entries set on each frame, while that menu's open
         bool        dumpButtonHints = false;  // every open menu's button hints and their members into the log at each flipbook frame
