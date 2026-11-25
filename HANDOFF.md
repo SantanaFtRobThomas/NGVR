@@ -7032,6 +7032,31 @@ ones"). Two issues from that play (playtest-open-2026-11-22.md, "New Issues").
   9.4 at Sanctuary, the frame still 13.89 with no late frames. Both eyes match with AO and the fix (aoA1 128.3 and 128.6; batch-1298).
   AO is on in the user's INI since 19:39.
 
+### The edge stretching on quick turns, and the head told ahead, 25 November evening (batches 1303, 1304; af7f7f7)
+
+The user, after the AO change: "Removing the stretching would be better than enabling AO. If there's headroom", then: the stretching
+wasn't visible before the last two days' visual work, and a fix "needs to be platform agnostic". AO went off again in their INI
+(backup -200340).
+
+- **What changed.** ALVR's driver was last installed 16 November 22:36 and SteamVR updated 20 November; neither in the two days.
+  ALVR's warp runs because the session has foveated encoding and colour correction off. `[VR] bWaitAtGBuffer` went on in the user's
+  INI at 18:46 (they had tried it in the 24 November tests): at site 0 the frame is drawn from a head pose taken 5 to 8 ms before
+  the wait, and ALVR gives SteamVR no headset velocity, so the runtime's prediction moves nothing and ALVR's warp turns that much
+  further past the picture's edge (HANDOFF 24 November).
+- **A margin can't reach ALVR's warp.** ALVR's layer composite (layer.comp) stretches only the submitted bounds over the eye before
+  quad.comp's warp, so a wider render from NGVR is cropped first. Changing ALVR was offered and declined: not platform agnostic.
+- **The wait is needed for 72 Hz at Diamond City** (headset, held still, the user's INI with AO off): off 14.29 to 14.61 ms a frame,
+  site 1 14.08 to 14.34, site 0 13.89 steady; Sanctuary off 13.89 (hwW1, hwS1, hwC1, hwW2).
+- **`[VR] bOwnHeadPrediction` (NGVR.ini, on; af7f7f7).** At site 0, when the head's reported angular velocity is zero, NGVR fits its
+  turn rate over the last 40 ms of distinct head samples (looked at as the poses are predicted, waited for and submitted, the gaps
+  snapped to whole sample periods) and turns the newest sample on by 0.75 of it over the wait's lead; the frame is drawn and
+  submitted from that head. `PredictLogic.h` OwnHead, unit tested; a native replay of the user's three logged sessions of
+  24 November gives headposes.py's figures (the fastest: 0.60 degrees from the wait's on average to 0.27, 95% 2.73 to 1.04). Held
+  still on the headset (hoA1, hoB1): 0.02 degrees against 0.01 (most 0.08, 0.06), the frame 13.89 ms both. The turning proof is
+  the user's: the 3600-frame `bWaitAtGBuffer` line's "predicted against waited" against "unpredicted against waited" for the head.
+  The stretching with no wait (ALVR's own lag, 4 to 7% of the eye in the 24 November F10s) is left: telling the head ahead to the
+  display would overshoot at reversals, where the user sees it most.
+
 ### The render thread's waits and the game's culling, 25 November afternoon (batches 1241 to 1254; 8ae1059, 70c0995)
 
 Asked for: the render thread under 11.1 ms even when the GPU holds the frame. All runs: the user's INI with the late wait at the
