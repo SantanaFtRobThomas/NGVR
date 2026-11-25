@@ -6723,18 +6723,37 @@ unless said, their eye (2624x2860), Diamond City, paced at 120 Hz.
 - **What the GPU pays (batch-1259, DLAA, so the GPU holds the frame).** The GPU's sum went from 11.99, 12.08 ms to 12.28, 12.37:
   about 0.3 ms more, the constants now read over PCIe. The frame went from 13.01, 13.13 to 13.11, 13.16 ms: a little longer. So
   the option trades about 1.3 ms of the render thread for about 0.3 ms of the GPU. It helps where the render thread holds the frame
-  (UltraPerformance on this rig, both modes) and loses a little where the GPU does (DLAA; [DLSS] bDynamic at Quality; a weaker GPU).
+  (UltraPerformance on this rig, both modes) and loses a little where the GPU does (DLAA, measured; a weaker GPU, inferred).
 - **Sanctuary (scA1, scA2 against scC1, scC2).** The frames sat at the 120 Hz cap either way: 8.38, 8.40 against 8.55, 8.34 ms. The
   render thread's world L went from 3.64, 3.65 to 3.13, 3.15 ms and the pose wait grew by as much.
 - **All dynamic resources (`a`, cbX1, one run).** 9.48 ms against 9.57 to 9.65 with `c`: within noise of `c`, and it puts the game's
   dynamic vertex and index buffers in system memory too. `c` is the one to propose.
 - **The user's mode again, with DXVK's log (batch-1261; `DXVK_LOG_LEVEL=info` exported, which Proton otherwise sets to none).**
   cbU2, cbU4 without: 13.07, 13.15 ms; cbU3, cbU5 with: 12.12, 12.18. With cbU0, cbU1, three pairs: 13.15, 13.07, 13.15 against
-  12.02, 12.12, 12.18, about 1.0 ms shorter. DXVK's log has "Found config env: d3d11.cachedDynamicResources = c" in the two runs
+  12.02, 12.12, 12.18, about 1.0 ms shorter. With the late wait, the three pairs above: 0.7 to 0.9 ms (cbA2's 10.84 is the high
+  one; the morning's runs of the same setting were 10.35 to 10.42). The game's longest step in each 600-frame window, windows with
+  stills in them included, whole milliseconds: without, 13 to 85; with, 13 to 21. No log gives the spread of frame times, so
+  whether it smooths the headset's frames is the headset's to say. DXVK's log has "Found config env: d3d11.cachedDynamicResources = c" in the two runs
   with it and in neither without; `dxvk.enableGraphicsPipelineLibrary = False` and one "shading-rate image attached" line in all
   four, so the user's `dxvk.conf` was read and foveated shading kept working. The option is documented in `tools/dxvk/build.sh`
-  (31481c7), not set: the `dxvk.conf` is the user's. Not run together with `ngvr-perf.patch`'s prefetch (0.11 ms, batch-1242), so
-  the two aren't summed.
+  (31481c7), not set: the `dxvk.conf` is the user's.
+- **Where it stops paying (batch-1262, the user's own INI, alternated pairs).**
+
+  | Runs | Setting | Frame ms without | Frame ms with | Kind |
+  |---|---|---|---|---|
+  | xqA1, xqA2, xqC1, xqC2 | Quality, fRenderFraction=1, borrowing off ([DLSS] bDynamic's setting) | 15.67, 15.66 | 15.82, 15.86 | measured |
+  | xpA1, xpA2, xpC1, xpC2 | Performance | 14.14, 14.13 | 13.44, 13.52 | measured |
+  | xfA1, xfA2, xfC1, xfC2 | UltraPerformance, NGVR's DXVK with ngvr-perf.patch's prefetch | 13.06, 12.91 | 12.01, 11.99 | measured |
+  | xsA1, xsC1 | UltraPerformance, Proton's own DXVK (the two DLLs moved out) | 12.95 | 12.09 | measured |
+
+  So it helps at UltraPerformance and Performance on this rig and costs about 0.18 ms at Quality's whole size, where the GPU holds
+  the frame. The prefetch adds about 0.1 ms to it (xfC against cbU1, cbU3, cbU5). Proton's own DXVK reads it too ("Found config
+  env" in xsC1's log; no shading-rate image there, as foveated shading needs NGVR's build). The trap put the user's DLLs back and
+  cmp matched them.
+- **The user's mode's path with it on (xuS1, sampled).** The game 52.8%, DXVK 25.5% (32.0% without it, ptU2), ntdll 8.7%, NGVR 6.1%,
+  ucrtbase 5.1%. NGVR's occlusion fill (FillInto) is 2.4% of the path, about 0.18 ms a frame (inferred from the samples and the
+  frame rate). ucrtbase+171c0 is Wine's `sse2_memmove`, its 64-byte loop: 3.2% of the path, the caller not known (the sampler
+  keeps no stack outside NGVR).
 - **The culling's split with the processor holding the frame (batch-1255).** A 1312x1430 eye, so the GPU is quick. Frames: the
   game's four jobs 9.82, 9.81 ms; six 9.70, 9.57; eight 9.58, 9.57. The render thread's world L 6.57, 6.58 against 6.35, 6.27
   and 6.22, 6.24. The pose wait read 0.51 ms in all six: the fake headset's own floor, `[Debug] fFakePaceAfterGpuMs=0.5` (read
@@ -6753,7 +6772,7 @@ unless said, their eye (2624x2860), Diamond City, paced at 120 Hz.
   remove it?"), back as a key, off (ae40bbc): 6 is the setting to try where the processor holds the frame with the late wait. With
   6 (batch-1261): vqT1 through Diamond City (1490 found a frame), QASmoke (an interior: no kicks there) and SanctuaryExt (about
   2189), the same query object split once and kept; vqL1 200 s turning and walking, 54 to 636 found a frame. No warning, no fault,
-  a clean exit in both.
+  a clean exit in both. The same set is proven for still views only; moving, these show no fault, not the same set.
 
 ### The render thread's waits and the game's culling, 25 November afternoon (batches 1241 to 1254; 8ae1059, 70c0995)
 
