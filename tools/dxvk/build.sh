@@ -8,6 +8,15 @@
 #     dxvk.enableGraphicsPipelineLibrary = False
 # or in Steam's launch options: DXVK_CONFIG="dxvk.enableGraphicsPipelineLibrary = False" %command%
 # Delete the two DLLs to go back to Proton's own. The patch is against the commit below, Proton Experimental's DXVK of 2026-11-06.
+#
+# Any DXVK under Proton, this build or Proton's own: the line
+#     d3d11.cachedDynamicResources = c
+# in the same dxvk.conf (or ;-separated in DXVK_CONFIG) puts the game's dynamic constant buffers, about 12,000 small uploads a frame,
+# in cached system memory instead of write-combined video memory. On an RTX 5060 Ti without a resizable BAR at Diamond City, at
+# UltraPerformance: the frame 13.15, 13.07, 13.15 ms without it against 12.02, 12.12, 12.18 with it, no late wait; 10.33, 10.84,
+# 10.38 against 9.63, 9.57, 9.65 with [VR] bLatePoseWait and bWaitAtGBuffer (HANDOFF, batches 1258 and 1261). The GPU then reads the
+# constants over PCIe, about 0.3 ms more of its time, so where the GPU holds the frame (DLAA: 13.01, 13.13 against 13.11, 13.16 ms)
+# it's a little slower.
 set -e
 COMMIT=a78a467cadb22bee928904290cf8e7921b121851
 DIR="${1:-$HOME/dxvk-ngvr}"
