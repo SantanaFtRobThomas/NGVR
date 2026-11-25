@@ -6649,7 +6649,7 @@ borrowing off. The user's settings: Quality, single pass, render scale 0.8.
   mark, the item in both eyes; in the Pip-Boy's INV with a gun's model (ilV) only at a dim compass blip (at most 53), the model
   in both eyes. Not run: VATS, the lockpick, the workbench, a terminal, a scope. Both are the user's to turn on (timing).
 
-### The eye's sharpening and the window, 25 November (batches 1233 to 1236; nothing committed)
+### The eye's sharpening, the frame's tail and the keys' proofs, 25 November (batches 1233 to 1240; d6c46ca)
 
 - **The sharpening pass.** The eye copy with fSharpen (CAS, PSSharpen) is 0.153 ms an eye at the user's eye (gpO4) against
   0.066 for the plain copy at fSharpen=0 (gpS0, batch-1232). A compute version, a 16x16 tile and its border loaded and
@@ -6659,14 +6659,34 @@ borrowing off. The user's settings: Quality, single pass, render scale 0.8.
   the compute shader's loads, barrier and typed store already cost more than the pixel shader's sharpening adds. Taken out
   (the patch: shots/work/s1112/sharpen-compute-b244.patch). b242's first try, a two-dimensional groupshared array, drew 16x16
   blocks with each column's value down the tile; a one-dimensional one was exact.
-- **The window's picture.** After the right eye's copy, the trace's spans on the back buffer (0.020, 0.218, 0.040, then the
-  frame's tail) are NGVR's letterboxed blit and then the Present and the paced rig's idle: GPU a frame 9.94 ms with
-  sMirror=left, 9.88 with game, 10.00 with right (gpM1 to gpM3), within the runs' spread. The last span of a trace runs to the
-  next frame's start, so on the paced rig it holds the wait for the period (0.69 to 2.07 ms).
-- **Where the left eye's GPU goes at the user's INI (gpT0, Diamond City).** Two depth-only 2048x2048 passes in the `lights` stage (the
-  sun's cascades, inferred: left eye only, as bSunShadowsOnce has them) 1.49 ms; the forward pass at 700x763, 25 target changes, 1.32 ms; DLSS 1.76 and 1.74 ms an eye. The first span
-  (1.60 ms to the stage after p.6010a) holds the GPU's idle while the render thread waits for poses at the G-buffer. All
-  three are the game's or NVIDIA's work; cutting them changes the picture (cascades, shadow size, preset), so the user's call.
+- **After the right eye's copy (d6c46ca's marks, gpR2, batch-1240).** prompts::Update's blit 0.044 ms, the window's picture
+  (sMirror=left) 0.039 ms, both into the back buffer; DrawMenu nothing with no menu up. A 0.19 to 0.22 ms span follows the
+  headset's submit (the fake headset's event query there, which DXVK flushes on); it's after the point the pacing waits for.
+  It was there in a GPU-bound DLAA run too (gpH1), so it isn't only idle; what it is stays open. The "gpu: ms a frame" line sums
+  the sections up to the right eye's copy, so it can't see the window's picture; gpM1 to gpM3 (sMirror left, game, right) said
+  nothing about it.
+- **The left eye's spans at UltraPerformance are stretched by the render thread.** At the user's INI (gpT0) the lights stage's
+  two depth-only 2048x2048 passes span 1.49 ms and forward 1.32 ms at 700x763; in a DLAA run at nine times the pixels, GPU-bound
+  (gpH1: frame 13.23 ms, GPU 12.34), the same passes span 0.46 ms and 0.70 ms. So at UltraPerformance the GPU waits on the
+  render thread through the left eye's world, and the frame is the render thread up to its last submit plus the GPU's tail
+  after it (both DLSS calls, the copies, the present), plus the pacing. GPU work in the left eye's world doesn't shorten the
+  frame there; GPU work in the tail does. Foveation already covers forward ([Debug] iFoveatedStages 15 includes 8).
+- **The two keys' frame time (batch-1237, paced at 120 Hz so the period never binds, the user's INI with the late wait).**
+
+  | Runs | Keys | Frame ms | GPU ms a frame | Kind |
+  |---|---|---|---|---|
+  | hzA1, hzA2 | off | 10.82, 10.90 | 9.69, 9.81 | measured |
+  | hzB1, hzB2 | on | 10.35, 10.42 | 9.53, 9.63 | measured |
+
+  0.47 ms a frame shorter: 92.0 to 96.3 fps. The GPU sum moved 0.17 (it holds idle, which moves too); the left eye's image
+  space went from 0.53 and 0.37 ms to 0.11 and 0.20, and from it on the GPU's work runs past the render thread's last submit.
+- **The two keys where batch-1231 didn't go (batches 1238, 1239; ilcmp.py compares the UI's layer and both eyes).** dyK
+  (Quality, fRenderFraction=1, borrowing off, bDynamic on; it didn't step) and dyR (a ratio held at 0.7 by fDynamicResTest,
+  mode 3): the layer the same to the bit, the eyes as alike as run to run (2.4 to 2.8% of pixels past 16, means within 0.06).
+  scK (a scoped rifle, Scope.bRender, the same settings): the scope's pictures alike; the layer differs only at the ammo count
+  (005 against 004: one more shot fired in scK1, and the gun's pose with it). tmK (the test cell's wall terminal, the user's
+  sKeepScreenMenus=TerminalMenu): the layer at most 21 steps apart, the eyes 0.24 to 0.29% past 16. The scope renders as eye 2,
+  which the left-eye skips don't touch. Not run: VATS, the lockpick, the workbench, the console (the harness can't open it).
 
 ### GPU and frame time (2026-11-24 night)
 
