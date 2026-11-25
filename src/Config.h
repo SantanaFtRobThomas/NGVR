@@ -1051,7 +1051,7 @@ namespace ngvr
         bool        fixQuitVatsCrash = true;    // [Game] bFixQuitVatsCrash: the game's own exit no longer crashes in VATS::GetUpdateMult where NPCs sit
         bool        fastOccluderFill = true;    // [Game] bFastOccluderFill: the occlusion grid's boxes filled eight cells a step
         int         visQueryJobs = 0;           // [Game] iVisQueryJobs: the culling in this many jobs, the game's four on its threads, the rest on NGVR's; 0 = four
-        bool        guardFirstPersonCull = true; // [Game] bGuardFirstPersonCull: the first person's root put back to the cull the game last set, as each frame starts
+        bool        guardFirstPersonCull = true; // [Game] bGuardFirstPersonCull: the first person's root shown again as each frame starts, in first person, if the game last showed it
         bool        occluderFillCheck = false;  // [Debug] bOccluderFillCheck: the game's fill made too and compared, every call
         bool        fastEffectClears = true;    // [Game] bFastEffectClears: the effect shader's light arrays cleared with plain stores
         bool        fixDrawListHang = true;     // [Game] bFixDrawListHang: the ordered draw list checked before each sorted draw (OrderedListLogic.h)

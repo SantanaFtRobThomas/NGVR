@@ -14,12 +14,15 @@
 // again would leave the root culled, and the game keep it so (inferred: under a dozen instructions from read to write, so only a
 // thread switch between them; the end state reproduced by ngvr.cullfpraw, such a write never caught). That may be item 82: the hands
 // and gun went for a second, 0.28 s after a magazine was seated in a scoped rifle (2026-11-24 18:58:42), until [Scope]
-// fUnstickFirstPersonSeconds showed them again; and 2026-11-22 23:08:39 and 23:47:20, scoped too. In 1.11.240 bit 0 of that word is
-// only set by SetAppCulled (0x1416c86c0, its one body, no copies inlined), so the value it last gave the root is the one the game
-// meant. As each frame starts, before the decision, a root whose bit isn't that has it put back, with SetAppCulled's own mark of a
-// change (bit 29, on it and up its parents), by interlocked writes, so no other bit another thread is writing is lost. The next time
-// the hands go, the log says which way: a put-back WARN (another thread's write), a line naming the SetAppCulled that culled it, or
-// a WARN that the game chose not to draw a root that was shown.
+// fUnstickFirstPersonSeconds showed them again; and 2026-11-22 23:08:39 and 23:47:20, scoped too. The game hides and shows the root
+// through SetAppCulled (0x1416c86c0, one body, its one direct caller 0x1417c5c75, the rest through the table), so the value it last
+// gave is the one the game meant. Bit 0 is written outside it too: NiAVObject's constructor (0x1416c91f0) clears it, and hundreds of
+// whole-word writes from registers can't be told apart in the code. So the guard only shows: as each frame starts, before the
+// decision, in first person, a root culled though the game's last SetAppCulled showed it has bit 0 cleared, with SetAppCulled's own
+// mark of a change (bit 29, on it and up its parents), by interlocked writes, so no other bit another thread is writing is lost. A
+// root shown though the game last culled it is only a WARN. The next time the hands go, the log says which way: a put-back WARN
+// (another thread's write), a line naming the SetAppCulled that culled it, or a WARN that the game chose not to draw a root that was
+// shown.
 //
 // [Debug] bLogFirstPersonCull: each of the game's nine queued hides and shows of the player's roots (its task queue, 0x140c4af90:
 // ScopeMenu's, VATSMenu's, the zoom to a scope's sights and the camera's) with its place and the gun, weapon and camera states; and
@@ -44,11 +47,16 @@ namespace ngvr::fpcull
 {
     namespace
     {
-        constexpr int        kMostLines = 200;  // [Debug] bLogFirstPersonCull's lines a session, all kinds together
-        std::atomic<int>     g_lines{ 0 };
+        constexpr int        kMostQueueLines = 100;   // [Debug] bLogFirstPersonCull's lines a session for the game's queued hides and shows
+        constexpr int        kMostTurnLines = 200;    // and for the root's turns as frames start, apart, so neither starves the other
+        std::atomic<int>     g_queueLines{ 0 };
+        std::atomic<int>     g_turnLines{ 0 };
         bool                 g_versionKnown = false;
 
-        bool MayLog() { return GetSettings().logFirstPersonCull && g_lines.fetch_add(1, std::memory_order_relaxed) < kMostLines; }
+        bool MayLog(std::atomic<int>& a_lines, int a_most)
+        {
+            return GetSettings().logFirstPersonCull && a_lines.fetch_add(1, std::memory_order_relaxed) < a_most;
+        }
 
         std::uintptr_t GameBase()
         {
@@ -108,7 +116,7 @@ namespace ngvr::fpcull
         template <int N>
         void Queued(void* a_queue, bool a_firstPerson, bool a_hidden)
         {
-            if (MayLog())
+            if (MayLog(g_queueLines, kMostQueueLines))
                 REX::INFO("first person: the game asks for the {} person's root {}, from {} at {:#x}; {}", a_firstPerson ? "first" : "third",
                     a_hidden ? "hidden" : "shown", kSites[N].name, kSites[N].call, States());
             (*g_queue<N>)(a_queue, a_firstPerson, a_hidden);
@@ -184,7 +192,15 @@ namespace ngvr::fpcull
         int             g_frameCulled = -1;   // the root's bit as the last frame started, after any put-back
         int             g_switchWarns = 0;
 
-        // Returns the root's bit for the game's decision to read: put back to what the game meant, when the guard is on.
+        bool InFirstPerson()
+        {
+            auto* const cam = RE::PlayerCamera::GetSingleton();
+            return cam && cam->currentState && cam->currentState->id.get() == RE::CameraStates::kFirstPerson;
+        }
+
+        // Returns the root's bit for the game's decision to read. Only a root culled though the game's last SetAppCulled showed it, in
+        // first person, is shown again: bit 0 is also written outside SetAppCulled (the constructor 0x1416c91f0 clears it, and whole-word
+        // writes from registers can't be told apart in the code), so the guard never culls. The other way is only a WARN.
         int PutBack(RE::NiAVObject* a_root)
         {
             auto* const word = FlagsOf(a_root);
@@ -192,10 +208,10 @@ namespace ngvr::fpcull
             const int   now = static_cast<int>(*word & 1);
             if (meant < 0 || now == meant || g_meant.load(std::memory_order_relaxed) != meant) return now;   // a SetAppCulled in between
             const bool guard = GetSettings().guardFirstPersonCull;
-            if (guard) {
-                auto* const signedWord = reinterpret_cast<__int64 volatile*>(word);
-                if (meant) _InterlockedOr64(signedWord, 1);
-                else _InterlockedAnd64(signedWord, ~static_cast<__int64>(1));
+            const bool firstPerson = InFirstPerson();
+            const bool show = guard && now == 1 && firstPerson;
+            if (show) {
+                _InterlockedAnd64(reinterpret_cast<__int64 volatile*>(word), ~static_cast<__int64>(1));
                 // SetAppCulled's mark of a change, bit 29, on the root and up its parents until one has it.
                 constexpr __int64 kChanged = static_cast<__int64>(1) << 29;
                 for (RE::NiAVObject* n = a_root; n; n = n->parent) {
@@ -206,9 +222,11 @@ namespace ngvr::fpcull
             }
             ++g_putBacks;
             if (g_putBacks <= 20 || g_putBacks % 100 == 0)
-                REX::WARN("first person: the root {} as the frame began, though the game last set it {}: another thread's write; {} ([Game] bGuardFirstPersonCull), {} times now; {}",
-                    now ? "culled" : "shown", meant ? "culled" : "shown", guard ? "put back" : "left", g_putBacks, States());
-            return guard ? meant : now;
+                REX::WARN("first person: the root {} as the frame began, though the game last set it {}: another thread's write; {}, {} times now; {}",
+                    now ? "culled" : "shown", meant ? "culled" : "shown",
+                    show ? "shown again ([Game] bGuardFirstPersonCull)" : !guard ? "left ([Game] bGuardFirstPersonCull off)" : now ? "left (not in first person)" : "left (the guard only shows)",
+                    g_putBacks, States());
+            return show ? 0 : now;
         }
 
         // [Debug] bLogFirstPersonCull: the root culled or shown as this frame starts when it wasn't as the last one did.
@@ -217,7 +235,7 @@ namespace ngvr::fpcull
             AcquireSRWLockShared(&g_changeLock);
             const Change c = g_change;
             ReleaseSRWLockShared(&g_changeLock);
-            if (!MayLog()) return;
+            if (!MayLog(g_turnLines, kMostTurnLines)) return;
             std::string by;
             if (c.culled != a_culled) by = "not by a SetAppCulled";
             else {
@@ -245,8 +263,7 @@ namespace ngvr::fpcull
             // undrawn in first person is a way the hands go that the guard doesn't cover.
             static auto* const s_switch = reinterpret_cast<const volatile std::uint8_t*>(REL::Offset{ 0x2f97b40 }.address());
             if (culled == 0 && !*s_switch) {
-                auto* const cam = RE::PlayerCamera::GetSingleton();
-                if (cam && cam->currentState && cam->currentState->id.get() == RE::CameraStates::kFirstPerson && ++g_switchWarns <= 20)
+                if (InFirstPerson() && ++g_switchWarns <= 20)
                     REX::WARN("first person: the game chose not to draw the first person though its root was shown, {} times now; {}", g_switchWarns, States());
             }
         }
@@ -275,7 +292,14 @@ namespace ngvr::fpcull
         if (!g_versionKnown) return;
         auto* const player = RE::PlayerCharacter::GetSingleton();
         auto* const fp = player ? player->firstPerson3D.get() : nullptr;
-        if (!fp) return;
+        if (!fp) {   // gone: nothing kept for whatever is built at its address next
+            if (g_root.load(std::memory_order_relaxed)) {
+                g_root.store(nullptr, std::memory_order_relaxed);
+                g_meant.store(-1, std::memory_order_relaxed);
+                REX::INFO("first person: the root gone");
+            }
+            return;
+        }
         const auto table = *reinterpret_cast<const std::uintptr_t*>(fp);
         if (!g_hookedTable) {
             // Hooked on the game's thread as the root first shows up, in its class's table: every object of that class goes through it.
@@ -290,12 +314,14 @@ namespace ngvr::fpcull
             static bool s_said = false;
             if (!std::exchange(s_said, true)) REX::WARN("first person: the root's class isn't the one hooked ({}): what the game meant for it isn't known", Where(table));
             g_root.store(nullptr, std::memory_order_relaxed);
+            g_meant.store(-1, std::memory_order_relaxed);
             return;
         }
-        if (g_root.load(std::memory_order_relaxed) != fp) {   // a new root (a load, a new skeleton): what it has now is what's meant
+        if (auto* const was = g_root.load(std::memory_order_relaxed); was != fp) {   // a new root (a load, a new skeleton): what it has now is what's meant
             g_meant.store(-1, std::memory_order_relaxed);
             g_root.store(fp, std::memory_order_relaxed);
             g_meant.store(fp->GetAppCulled() ? 1 : 0, std::memory_order_relaxed);
+            REX::INFO("first person: the root now {} ({}), was {}", static_cast<void*>(fp), fp->GetAppCulled() ? "culled" : "shown", static_cast<void*>(was));
         }
     }
 }

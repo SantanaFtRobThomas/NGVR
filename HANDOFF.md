@@ -6406,35 +6406,41 @@ the scoped combat rifle drawn and levelled so the scope renders. It saw 20100 wr
 
 - 0x14217e063 and 0x140c5652d each read the word, change one bit and write the whole word back, under a dozen instructions later
   with no call between. One that read it while the render had the root culled and wrote it back after the render's last show would
-  leave the bit set. That needs a thread switch between the read and the write: inferred, never caught. In the 3 s no writer but
-  `SetAppCulled` changed bit 0.
+  leave the bit set. That needs a thread switch between the read and the write: inferred, never caught. The watch logs writers, not
+  values, so whether any of them changed bit 0 in those 3 s isn't known.
 - The note on item 76 above says the scope's render with `bHideFirstPersonBySwitch` "writes no node's flags". NGVR's code doesn't,
   but with the switch off the game's own 0x1421f0e90 culls the root at the scope render's start, and it stays culled until the left
   eye's 0x1421f0e90 shows it (`ffw1`, 410 of each in 3 s). That may be why all three cases were scoped (inferred).
-- The only other set of bit 0 at +0x108 in the code, `or WORD PTR [rax+0x108],0x1` at 0x1404c0e8d, is on an object with a table at
-  +0x68, so not a scene node.
+- Bit 0 is written outside `SetAppCulled` too. NiAVObject's constructor (0x1416c91f0, ID 2270127) clears it. Hundreds of whole-word
+  writes from registers at +0x108, across many classes, can't be told apart in the code. The one immediate set of bit 0 there, `or
+  WORD PTR [rax+0x108],0x1` at 0x1404c0e8d, is on an object with a table at +0x68, so not a scene node.
 
 **The guard, `[Game] bGuardFirstPersonCull` (1 in the repo; `FirstPersonCull.cpp`).** It hooks the decision's call at 0x140c3342a.
 The root's class's `SetAppCulled` (its table 0x142903ba8, slot 0x2D, hooked once the root is there) keeps the value the game last
-gave the root. As each frame starts, a root whose bit 0 isn't that value has it put back. The writes are interlocked, with
-`SetAppCulled`'s change mark (bit 29) set up the parents as it does, and each put-back is a WARN. In 1.11.240 bit 0 is only set
-by `SetAppCulled` (0x1416c86c0, one body, its one direct caller 0x1417c5c75, no copies inlined), so its last value is what the game
-meant: VATS's, the scope view's and the camera's hides are kept. A WARN, "chose not to draw the first person though its root was
-shown", covers the decision's other reasons in first person. It hasn't fired.
+gave the root. As each frame starts, in first person, a root culled though that value says shown has bit 0 cleared. The write is
+interlocked, with `SetAppCulled`'s change mark (bit 29) set up the parents as it does, and each one is a WARN. The guard never culls.
+c12de46 put the bit back either way; b265 shows only, because bit 0 has other writers (above) and a root built at a freed root's
+address would inherit its value. The root and its value are now cleared when the root goes, and a new root is logged. A root shown
+though the game last culled it is only a WARN. The game's own hides go through `SetAppCulled` (0x1416c86c0, one body, its one direct
+caller 0x1417c5c75, the rest through the table), so VATS's, the scope view's and the camera's are kept. A WARN, "chose not to draw
+the first person though its root was shown", covers the decision's other reasons in first person. It hasn't fired.
 
 **The catch, `[Debug] bLogFirstPersonCull` (dev, 1).** It logs the game's nine queued hides and shows of the player's roots (the
 task queue 0x140c4af90: ScopeMenu's, VATSMenu's, the zoom to a scope's sights, the camera's). It also logs each time the root is
 culled or shown as a frame starts when it wasn't as the last started, with the last `SetAppCulled` that changed it, its thread and
-the return addresses above it. Lines a session: 200. The first version logged every change but the render's four, and
+the return addresses above it. Lines a session: 100 for the queue and 200 for the turns, kept apart. The first version logged every change but the render's four, and
 0x1421f0e90's pair ran out the 80 lines in under a second (`fpg0`, `fpl1`).
 
-**The proof (b263, b264; the 10mm in the test cell unless said).**
+**The proof (b263 to b265; the 10mm in the test cell unless said). WARNs counted by their text.**
 
 | Runs | Setup | What happened | |
 |---|---|---|---|
 | `fpg1` / `fpg0` (b263), `fgr1` / `fgr0` (b264) | `ngvr.cullfpraw` at 10 s sets bit 0 straight in the word; `[Scope] fUnstickFirstPersonSeconds=0`; guard 1 / 0 | 1: "put back" 1 ms after the set; the still at 13 s has the hand and the gun; the flipbook says culled false. 0: "left"; no hand or gun; culled true | measured |
 | `fcl1` / `fcl0` (b264) | `ngvr.cullfp` at 10 s (`SetAppCulled`), the unstick on, VATS at 14 s; logging 1 / 0 | 1: "culled as the frame began ... by SetAppCulled on thread 544, from NGVR.dll+0xe5fc0" (the console command), "shown ... from NGVR.dll+0x4776c" on the game's thread (the unstick), VATSMenu's queued hide. 0: none of these. No put-back in either: a `SetAppCulled` hide is kept | measured |
 | `fcs1` (b264) | The scoped combat rifle levelled so the scope renders, three shots (20 to 17), VATS; both keys 1 | No WARN; one catch line, VATSMenu's queued hide; the still has the rifle and the hand | measured |
+| `fgt1` / `fgt0` (b265, show only) | As `fgr1` / `fgr0` | 1: "shown again", culled false in all six flipbook frames. 0: "left", culled true in all six | measured |
+| `fpa1` (b265) | A power armor frame entered at 10 s, the off hand's A held at 24 s | The exit's fade replaced the root twice ("the root now ..."); the game's culls between were logged as turns, from its queue's `SetAppCulled` (0x140d78d63), and kept; no put-back; the gauntlets drawn before and after | measured |
+| `fsl1` (b265) | Saved at 4 s, loaded at 12 s, the 10mm drawn in each pass | The load ran (LoadingMenu); no new root logged, so the root was kept or rebuilt at the same address; no put-back; culled false in all eight flipbook frames after | measured |
 
 - In VATS NGVR shows the root again itself (`Vats.cpp`), so VATS's hide never stands as a frame starts: no turn is logged for it.
 - The guard's cost wasn't measured. Each frame it reads the root's word once, and its hook compares a pointer on each
