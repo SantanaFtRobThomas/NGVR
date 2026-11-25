@@ -6688,6 +6688,73 @@ borrowing off. The user's settings: Quality, single pass, render scale 0.8.
   sKeepScreenMenus=TerminalMenu): the layer at most 21 steps apart, the eyes 0.24 to 0.29% past 16. The scope renders as eye 2,
   which the left-eye skips don't touch. Not run: VATS, the lockpick, the workbench, the console (the harness can't open it).
 
+### Constant buffers in cached memory, and the culling's split again, 25 November evening (batches 1255 to 1261; 0dd1c2c, ae40bbc, 31481c7)
+
+All runs: the user's INI with the late wait at the G-buffer (`VR.bLatePoseWait=1 VR.bWaitAtGBuffer=1`) and both of 4a9aa75's keys
+unless said, their eye (2624x2860), Diamond City, paced at 120 Hz.
+
+- **The frame's path (b255, b256; `threadtrace::SetPath`).** The render thread's waits and samples are now tagged by whether they
+  fall between the pose wait's end and the right eye's last copy, the stretch whose time the frame is made of. With the late wait
+  (ptA2): 58% of the render thread's samples are on it, and of its 1.36 ms of waits a frame only 0.09 ms; the culling's wait (0.64)
+  and DuringMainRenderJobList's (0.39) are both off it. In the user's mode (ptU2, no late wait): 66% on it, all 0.35 ms of waits on
+  it, the culling's wait 0.00 ms. The path's samples by module, late wait: DXVK 44%, the game 41%, ucrtbase 4.8%, ntdll 4.8%,
+  NGVR 3.2%. In the user's mode NGVR's occlusion fill (FillInto) is on the path too, 2.4% of it, as the game's update is.
+- **DXVK's hot spots on the path.** `SetConstantBuffers` for the pixel shader 9.1% (one 64-byte block: the `lock` decrement and
+  increment of the old and new buffer's reference count), `createBufferResource` 7.1% (the `lock` increment of the allocation the
+  cache pops), `MapBuffer` 5.5%. The game discards about 12,000 constant buffers a frame (199 bytes on average, mt4's count). This
+  GPU has no resizable BAR (BAR1 256 MiB), so DXVK puts dynamic constant buffers in the 246 MiB device-local, host-visible heap:
+  write-combined memory. Inferred, from where the samples sit and from what the option below changes: a `lock` instruction waits
+  for the write-combining buffers to drain, so each one after the game writes its constants stalls. Whether a resizable BAR would
+  change this wasn't tried.
+- **`d3d11.cachedDynamicResources = c` (a stock DXVK option; given through `DXVK_CONFIG`, the user's `dxvk.conf` untouched;
+  batch-1258).** Constant buffers in cached system memory instead:
+
+  | Runs | Setting | Frame ms without | Frame ms with | Kind |
+  |---|---|---|---|---|
+  | cbA1-3, cbC1-3 | late wait, both keys | 10.33, 10.84, 10.38 | 9.63, 9.57, 9.65 | measured |
+  | cbU0, cbU1 | the user's INI, no late wait | 13.15 | 12.02 | measured |
+  | cbS0, cbS1 | late wait, both keys, sampled | 11.20 | 10.06 | measured |
+
+  The render thread's world L went from 6.52 to 5.70 ms (cbA1, cbC1); the path from about 6.3 to 5.0 ms a frame (cbS0, cbS1:
+  5593 against 4969 samples in 10 s at 893 and 994 frames). The pixel shader's `SetConstantBuffers` samples went from 479 to 283,
+  `createBufferResource` from 408 to 247, `MapBuffer` from 286 to 177, and the game's FUN_1422264e2 from 146 to under 69. The stills
+  differ between with and without about as much as between two runs without: 1.2 to 1.3% of pixels against 0.9 to 1.1, people
+  moving.
+- **What the GPU pays (batch-1259, DLAA, so the GPU holds the frame).** The GPU's sum went from 11.99, 12.08 ms to 12.28, 12.37:
+  about 0.3 ms more, the constants now read over PCIe. The frame went from 13.01, 13.13 to 13.11, 13.16 ms: a little longer. So
+  the option trades about 1.3 ms of the render thread for about 0.3 ms of the GPU. It helps where the render thread holds the frame
+  (UltraPerformance on this rig, both modes) and loses a little where the GPU does (DLAA; [DLSS] bDynamic at Quality; a weaker GPU).
+- **Sanctuary (scA1, scA2 against scC1, scC2).** The frames sat at the 120 Hz cap either way: 8.38, 8.40 against 8.55, 8.34 ms. The
+  render thread's world L went from 3.64, 3.65 to 3.13, 3.15 ms and the pose wait grew by as much.
+- **All dynamic resources (`a`, cbX1, one run).** 9.48 ms against 9.57 to 9.65 with `c`: within noise of `c`, and it puts the game's
+  dynamic vertex and index buffers in system memory too. `c` is the one to propose.
+- **The user's mode again, with DXVK's log (batch-1261; `DXVK_LOG_LEVEL=info` exported, which Proton otherwise sets to none).**
+  cbU2, cbU4 without: 13.07, 13.15 ms; cbU3, cbU5 with: 12.12, 12.18. With cbU0, cbU1, three pairs: 13.15, 13.07, 13.15 against
+  12.02, 12.12, 12.18, about 1.0 ms shorter. DXVK's log has "Found config env: d3d11.cachedDynamicResources = c" in the two runs
+  with it and in neither without; `dxvk.enableGraphicsPipelineLibrary = False` and one "shading-rate image attached" line in all
+  four, so the user's `dxvk.conf` was read and foveated shading kept working. The option is documented in `tools/dxvk/build.sh`
+  (31481c7), not set: the `dxvk.conf` is the user's. Not run together with `ngvr-perf.patch`'s prefetch (0.11 ms, batch-1242), so
+  the two aren't summed.
+- **The culling's split with the processor holding the frame (batch-1255).** A 1312x1430 eye, so the GPU is quick. Frames: the
+  game's four jobs 9.82, 9.81 ms; six 9.70, 9.57; eight 9.58, 9.57. The render thread's world L 6.57, 6.58 against 6.35, 6.27
+  and 6.22, 6.24. The pose wait read 0.51 ms in all six: the fake headset's own floor, `[Debug] fFakePaceAfterGpuMs=0.5` (read
+  in `HeadsetOpenVR.cpp`'s `Pace`), so the GPU wasn't holding these frames. Where the render thread holds the frame, six jobs save
+  about 0.18 ms and eight 0.24 ms; where the GPU holds it, six change nothing and eight cost 0.26 ms (batches 1252, 1253).
+- **The same set (batches 1256, 1257; the merged set hashed).** Diamond City: one hash in every run with four, six and eight jobs.
+  Sanctuary: two sets across runs, 1462 things (snA1, snA3 four jobs; snB1 eight) and 1457 (snA2 four jobs; snD1 to snD3 six). The
+  game's own four jobs make either from run to run, so the set depends on the run, not the split.
+- **An in-frame check that failed its control (b257, b258; batches 1259, 1260; code in `shots/work/s1112/visquery-b258`).** Every
+  30th frame, after the game's merge, the query run again in four jobs into blocks of NGVR's own and the sets compared. With the
+  game's own four jobs (vcA2, turning) it differed in every frame checked, about 90 things a frame found only by the frame's own
+  run and 6 only by the re-run: the query's result depends on state the frame's own run or the merge changes (inferred), so a re-run
+  isn't a reference and the check proves nothing; taken out. Standing still, four jobs (vsA1) and six (vsD1) gave the same numbers
+  to the bit in all six of each run's checks: 29800 set, 3540 and 580 apart.
+- **`[Game] iVisQueryJobs` (player key, 0 by default).** At the user's word ("0.25ms is 0.25ms. If it has no downsides, then why
+  remove it?"), back as a key, off (ae40bbc): 6 is the setting to try where the processor holds the frame with the late wait. With
+  6 (batch-1261): vqT1 through Diamond City (1490 found a frame), QASmoke (an interior: no kicks there) and SanctuaryExt (about
+  2189), the same query object split once and kept; vqL1 200 s turning and walking, 54 to 636 found a frame. No warning, no fault,
+  a clean exit in both.
+
 ### The render thread's waits and the game's culling, 25 November afternoon (batches 1241 to 1254; 8ae1059, 70c0995)
 
 Asked for: the render thread under 11.1 ms even when the GPU holds the frame. All runs: the user's INI with the late wait at the
@@ -6710,16 +6777,16 @@ G-buffer (`VR.bLatePoseWait=1 VR.bWaitAtGBuffer=1`) unless said, their eye (2624
 - **The culling (the game's visibility query, `bDoMultithreadedVisQuery:General`, its byte at 0x142f97810).** The kick (ID
   2317367, 0x1421b1c00) queues four jobs, one 0x19220-byte block each; the wait (ID 2317368) waits for them and merges blocks 1 to
   3 into 0. `setini` of the setting at the load didn't take (vqB, batch-1245); writing 0 each frame drew no world (vqD, batch-1246:
-  the kick then leaves the object's state at 0 and the wait skips the query), so that key was taken out.
+  inferred: the kick then leaves the object's state at 0 and the wait skips the query), so that key was taken out.
 - **`[Debug] bTraceVisQuery` (new, `VisQuery.cpp`) and `iSampleOtherThreads` (new, the sampler).** The four jobs start with the
   kick, run 0.93 ms each, the longest 1.24; the render thread reaches the wait 0.53 ms after the kick and waits for the longest
-  (vtA1, vtA2, batch-1248). The other threads sampled (prS4, prS5): 80% in waits; the culling's FUN_1422a3990 about 2 ms of thread
+  (vtA1, vtA2, batch-1248). The other threads sampled (prS4, prS5): 80% of their samples in ntdll, mostly waits; the culling's FUN_1422a3990 about 2 ms of thread
   time a frame.
 - **More jobs (batches 1249 to 1253; the code kept in `shots/work/s1112/visquery-b253`, not in the repo).** The query takes a
   job's index and a count of 1 to 16 (0x14226b67d to 0x14226b6a2). An array of N blocks made as the game makes its four, the
   counts patched (0x1421b1cae, 0x1421b1e15, 0x1421b3c02, 0x1421b218c). Queued with the game (vj, batch-1249), the jobs past four
   waited for a thread: six of the game's job threads take this list (threads 0 to 5 wait on 0x143422448, 0x141688821) and about
-  two are busy with DuringMainRenderJobList then. On NGVR's own threads instead, the culling's wait went and the merge found the
+  two are busy with DuringMainRenderJobList then (inferred from the queueing). On NGVR's own threads instead, the culling's wait went and the merge found the
   same 1490 things every frame in every run, but the frame didn't shorten:
 
   | Runs | Setting | Jobs | Frames ms | World L, render thread ms | Pose wait ms | Kind |
@@ -6737,9 +6804,11 @@ G-buffer (`VR.bLatePoseWait=1 VR.bWaitAtGBuffer=1`) unless said, their eye (2624
   for the last frame's GPU (the pose wait grew by what the world saved). With the late wait off, the kick comes 4.7 ms before the
   render thread's wait and the jobs end 3.5 ms before it begins. With eight jobs the stretch from the kick to the wait also grew
   from 0.53 to 0.79 ms and the frame was 0.26 ms longer on average: four more busy threads on an 8-core processor, likely starving
-  another thread the frame needs (inferred). Taken out.
-- **What that leaves.** On this rig the render thread's time before the pose wait doesn't reach the frame in either mode. What
-  would: the render thread's work after the late wait (the world's draws and DXVK's share of them) or the GPU's tail.
+  another thread the frame needs (inferred). Taken out then; back since as `[Game] iVisQueryJobs`, off (the section above).
+- **What that leaves.** While the pose wait is above zero, the render thread's time before it doesn't reach the frame, with the
+  late wait or without. Where the pose wait is near zero, it does: "Constant buffers in cached memory, and the culling's split
+  again" (above) measured the split with the processor holding the frame, and found DXVK's share of the world's draws. What
+  reaches the frame here: the render thread's work after the late wait, and the GPU's tail.
 
 ### GPU and frame time (2026-11-24 night)
 
