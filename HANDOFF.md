@@ -7038,6 +7038,43 @@ ones"). Two issues from that play (playtest-open-2026-11-22.md, "New Issues").
   9.4 at Sanctuary, the frame still 13.89 with no late frames. Both eyes match with AO and the fix (aoA1 128.3 and 128.6; batch-1298).
   AO is on in the user's INI since 19:39.
 
+### The 26 November answers, afternoon (batches 1373 to 1412; 6b0e2f2, 2ec0ace, 794db91, ae244ee, f4ba821, 15fbb82)
+
+The user's answers in playtest-open-2026-11-26.md. The next list, with a test for each fix, is playtest-open-2026-11-26b.md.
+
+| Item | Fix | What it was (measured unless marked) |
+|---|---|---|
+| 4, level-up "hold B" lit the lamp | 6b0e2f2, `[Input] bPromptOnPad` (on) | PromptMenu's input handler (0x140af30a0) matches a ButtonEvent's user event against the prompt's (prompt+0x10, the prompt at menu+0x100); its hold handler (0x140af3100) runs it after fPrompt_HoldDownSecs, 0.3. The level-up prompt's event is "Pipboy", and it hears only the pad's events, so with bSendActions B went to the lamp. While a prompt's up, the slot whose event is the prompt's is left to the pad. |
+| 23, the meter amber after menus | 2ec0ace, `[PerfMeter] bMenusApart` (on) | Reprojections within fMenuSeconds (dev, 1) of a change in the menu stack's size or the menu mode, or on a loading screen, go on a dim line of their own (pmm1, pmm2; the fake headset needs `Debug.fFakePaceHz=72` for the meter to count). |
+| 2 and 43, the comic over its text | 794db91, `[UI] bInspectNoGameCopy` (on) | The game renders the item into rt45, the eye's size (853 square), and draw 483 lays it into the 1280x720 rt18 with the flat mapping, cut and enlarged. NGVR skips that draw (the draw hooks skip one whose t0 is the item's target) and lays rt45 under the menus' layer, so the text is over it. The flat game has the text over the comic (zbk6's flat-6.png): the earlier claim that it covered the text was wrong. |
+| 3, a second before the gun left the hand | ae244ee, `[Holsters] bSideHideAtPress` (on) | The game's put-away takes about 0.93 s and culls the first-person 'Weapon' only at its end. NGVR culls it at the side's press and shows the side's copy then; shown again at the draw or a cancel. |
+| 5, the bench's gun shimmered | f4ba821, `[DLSS] bInterfaceNoJitter` (on) | The menu's item is drawn in the interface calls with no temporal pass after, so it shook by the eye's DLSS sample offset: four pictures of the still gun over four presents (wbS). With the offset out for those calls, two, alternating, as with DLSS off (wbT, wbU): 260 pixels change with the fix, 73 with DLSS off. The rest is the game's own. |
+| 42, the note on the flat screen | 15fbb82, `[Book] bNoteText` (off; on in the user's INI since 14:50) | See below. |
+| 1, the deck opening like a reload | parked | See below. |
+
+- **The note's text (item 42).** FO4VR shows the book menu's movie on a panel in the world (fBookMenuX, Y, Z, Pitch, Scale:VRUI
+  and WSBookMenuModel in its strings). The movie isn't in target 64: a bind trace of one frame with the note up (nta7, `[Debug]
+  bTraceUiBinds`) has it reach render target 19 (1024 square) in one draw in the right eye's first interface call, just before the
+  menu's model is drawn with it; the left eye's call binds 19 and draws nothing, which is why the menu's own model over the live
+  world had text in the right eye only. Target 64 (213 square) is NGVR's quarter-size eye copy, bound only outside the calls. With
+  bNoteText a note is copied into the world as a comic is; as a binding of 19 inside the calls ends with draws into it, NGVR copies
+  it; and each eye lays it over the copy's page ("Base Page1:0": its corners are the points nearest its texture coordinates'
+  corners, 0.113 to 0.879 across and 0 to 0.973 down; projected with the eye's camera, `scope::PointsClip`) with straight alpha:
+  the text is black, all of it in the alpha (ntb1's dump). Proof ntc1 against ntc0 (batch-1396): on, the note in the world with
+  its text in both eyes as it flies in, page 2 after the grip, gone with B, page 1 on opening it again; off, the flat picture. No
+  depth: a hand between the eyes and the page has the text over it.
+- **The deck (item 1), parked.** The game's load opens the deck only after the tape's in: it lifts 'TapeDeckLid' 0.8 units and
+  swings 'TapeDeck02' 18 degrees at 0.95 to 1.1 s, shuts them at 2.05 to 2.2 s; its 'TapREF' reaches the slot's mouth (5.1 units
+  along the deck's y) at 1.5 s, its seat at 1.65 s, and rests at (-0.05 1.94 0.01) after 4.1 s (hdk2, hdk3; all three under
+  'TapeDeck01', under 'PipboyBody', none of them bones of the first-person tree). A pose of the lid and flap set after the camera's
+  update, or after the arms at the world's render (through the scene nodes, even 10 units out), never showed in the stills, and
+  read at Present the lid was back at its rest. Culling 'TapeDeck01' whole changed nothing in three views of the wrist, the screen
+  side included (hdvb, hdr1, hdr2). Two Pip-Boys are drawn there, the first person's 'PipboyBody' and the body's
+  'PipboyBodyLowPlayer' (`[Body] bArms`): culling either alone left the housing whole, both took it away (hdv5, hdv8, hdv9). So
+  the deck that shows isn't one NGVR can reach that way (inferred). The work so far, the state machine and the measured poses, is
+  in `shots/work/s1112/item1-deck-wip.patch`. Next, if the user wants it: cull the first-person nodes under 'PipboyBody' and the
+  body's Pip-Boy shapes one at a time to find what draws the deck, and where the game sets the Pip-Boy's pose in the frame.
+
 ### The grenadier, 26 November (batches 1360 to 1372; 2334933, 60997a2)
 
 The user, after catching a grenade with HIGGS and dying of it ("which is good"): "Can you add a raider that throws grenades to see
@@ -7088,7 +7125,8 @@ shots/work/s1112/NGVRTestCell.esp.2026-11-22. Taking the comic or the bobblehead
   `[Book] bNoteOnPanel` (dev, on) leaves a note to the game, its frozen picture on the panel, text in both eyes. A magazine in
   BookMenu (`sFeaturedKeep=MISC`, cbq3) has the page too and is still copied: told apart by its featured item message.
 - **Seen level (cbq5).** The whole note on the panel, its first line included, in both eyes, black round it.
-- **Open.** A note in the world with its text, the live world round it, as FO4VR has it. The lead was to lay target 64 on the panel or
+- **Done 26 November afternoon (15fbb82, `[Book] bNoteText`): the movie is in target 19, not 64; see that section.** Before it:
+  a note in the world with its text, the live world round it, as FO4VR has it. The lead was to lay target 64 on the panel or
   on the copy NGVR's own way. But NGVR's target 64 between the calls is a quarter-size copy of the eye (ntx1, `[Debug]
   iDumpInterfaceTarget`, f4b87a0): the renderer's 64 is set up only for its own draw (0x14183acf0), so the text has to be caught
   inside that draw, after the movie is drawn into it. Needs a hook there. Three DLC books that aren't magazines have a
