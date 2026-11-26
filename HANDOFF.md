@@ -7050,8 +7050,11 @@ shots/work/s1112/NGVRTestCell.esp.2026-11-22. Taking the comic or the bobblehead
   right eye only, also with target 64 kept or bInterfaceLayersOnce 0); BookMenu in sInterfaceOnceMenus (no note in the left eye).
   `[Book] bNoteOnPanel` (dev, on) leaves a note to the game, its frozen picture on the panel, text in both eyes. A magazine in
   BookMenu (`sFeaturedKeep=MISC`, cbq3) has the page too and is still copied: told apart by its featured item message.
+- **Seen level (cbq5).** The whole note on the panel, its first line included, in both eyes, black round it.
 - **Open.** A note in the world with its text, the live world round it, as FO4VR has it. The lead: lay target 64 on the panel or
-  on the copy NGVR's own way, as the comic's rt45 reaches the panel. Not tried.
+  on the copy NGVR's own way, as the comic's rt45 reaches the panel. Not tried. Three DLC books that aren't magazines have a
+  featured item message, so they are still copied: DLC03_AtomM02_FlyerAssembled, DLC04NukaNukeSchematics,
+  DLC04ProjectCobaltSchematics. Every DLC magazine has one. Taking any of the table's three things is untested.
 
 ### The 25 November play test's open items, 26 November morning (batches 1320 to 1342; 84017d7, 82f291b, 4cf06eb, bb290ed, f184f3e)
 
