@@ -26,6 +26,8 @@ namespace ngvr::config
         "VR.fWaitFirstProbeSeconds",
         "VR.fWaitMaxProbeSeconds",
         "PerfMeter.fUpdateSeconds",
+        "PerfMeter.fMenuSeconds",
+        "PerfMeter.bLog",
         "Debug.fScopeCullWindowMs",
         "Debug.iDumpFrame",
         "Debug.bFakeHeadset",

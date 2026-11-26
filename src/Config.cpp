@@ -1258,6 +1258,9 @@ namespace ngvr
             floatsInto(r.getString("PerfMeter", "sMount", "0.1,-0.01,0.03,-43,32,0"), s.perfMeterMount, 6);
             s.perfMeterWidth = std::clamp(r.getFloat("PerfMeter", "fWidth", s.perfMeterWidth), 0.03f, 0.5f);
             s.perfMeterUpdateSeconds = std::clamp(r.getFloat("PerfMeter", "fUpdateSeconds", s.perfMeterUpdateSeconds), 0.05f, 5.0f);
+            s.perfMeterMenusApart = r.getBool("PerfMeter", "bMenusApart", s.perfMeterMenusApart);
+            s.perfMeterMenuSeconds = std::clamp(r.getFloat("PerfMeter", "fMenuSeconds", s.perfMeterMenuSeconds), 0.0f, 10.0f);
+            s.perfMeterLog = r.getBool("PerfMeter", "bLog", s.perfMeterLog);
             s.workshopPaletteRowMetres = std::clamp(r.getFloat("Workshop", "fPaletteRowMetres", s.workshopPaletteRowMetres), 0.01f, 0.2f);
             {
                 const auto tip = r.getString("Workshop", "sPaletteTip", "finger");

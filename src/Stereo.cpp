@@ -4054,6 +4054,7 @@ namespace ngvr
                 f.share = (g_frameRatio > 0 ? g_frameRatio : 1.0f) * dlss::RenderFraction();   // of the output, a side
                 f.mode = s.dlssMode;
                 f.wait = g_meterWait;
+                if (const auto* ui = RE::UI::GetSingleton()) f.menus = ui->menuStack.size() | (ui->menuMode << 16);   // counts only
                 perfmeter::AddFrame(f);
             }
             g_meterWaitMs = 0;

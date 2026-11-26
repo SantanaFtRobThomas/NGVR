@@ -5,38 +5,61 @@
 // frame. GPU: the GPU's span over the stereo frame, from D3D timestamps (GpuTimer.h): its work and any gaps where it waited on the CPU
 // inside the frame. Each as milliseconds and as a share of the headset's period, the time a frame has. Reprojected: the headset's
 // refreshes over the last 30 s that had no new frame, from the presents' times (refreshes in the span less frames): a runtime that
-// shows each late frame later rather than at a missed vsync (ALVR) has no count of its own.
+// shows each late frame later rather than at a missed vsync (ALVR) has no count of its own. [PerfMeter] bMenusApart: those at a menu's
+// opening or closing, or at a loading screen, are counted apart, so a menu's stall doesn't read as the play's (the user's play test of
+// 26 November: the line went amber after menus).
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <deque>
 #include <string>
 #include <string_view>
 
 namespace ngvr::perfmeter
 {
-    // The presents' times, in seconds, over the last a_keep seconds.
+    // The presents' times, in seconds, over the last a_keep seconds, each with the menus' state as it ended (any number that changes as a
+    // menu opens or closes) and whether it drew the world.
     class Presents
     {
     public:
-        void Add(double a_seconds, double a_keep)
+        void Add(double a_seconds, double a_keep, std::uint32_t a_menus = 0, bool a_world = true)
         {
-            m_t.push_back(a_seconds);
-            while (!m_t.empty() && m_t.front() < a_seconds - a_keep) m_t.pop_front();
+            if (!m_p.empty() && a_menus != m_p.back().menus) m_changes.push_back(a_seconds);
+            m_p.push_back({ a_seconds, a_menus, a_world });
+            while (!m_p.empty() && m_p.front().t < a_seconds - a_keep) m_p.pop_front();
+            while (!m_changes.empty() && m_changes.front() < a_seconds - a_keep - 60.0) m_changes.pop_front();
         }
-        void Clear() { m_t.clear(); }
-        double Span() const { return m_t.size() < 2 ? 0.0 : m_t.back() - m_t.front(); }
+        void Clear() { m_p.clear(); m_changes.clear(); }
+        double Span() const { return m_p.size() < 2 ? 0.0 : m_p.back().t - m_p.front().t; }
         // Refreshes in the span with no new frame: the span over the period, less the frames that ended in it.
         int Reprojected(double a_periodMs) const
         {
-            if (m_t.size() < 2 || !(a_periodMs > 0)) return 0;
+            if (m_p.size() < 2 || !(a_periodMs > 0)) return 0;
             const double refreshes = Span() * 1000.0 / a_periodMs;
-            const double frames = static_cast<double>(m_t.size() - 1);
+            const double frames = static_cast<double>(m_p.size() - 1);
             return std::max(0, static_cast<int>(std::lround(refreshes - frames)));
+        }
+        // Of those, the ones at menus: in a frame that ended on a loading screen (no world drawn), or that ran within a_seconds of a
+        // menu opening or closing. Each frame's share is its time over the period, less the one refresh it had.
+        int AtMenus(double a_periodMs, double a_seconds) const
+        {
+            if (m_p.size() < 2 || !(a_periodMs > 0)) return 0;
+            double missed = 0;
+            std::size_t c = 0;
+            for (std::size_t i = 1; i < m_p.size(); ++i) {
+                const double from = m_p[i - 1].t, to = m_p[i].t;
+                while (c < m_changes.size() && m_changes[c] < from - a_seconds) ++c;
+                const bool atMenu = !m_p[i].world || (c < m_changes.size() && m_changes[c] <= to + a_seconds);
+                if (atMenu) missed += std::max(0.0, (to - from) * 1000.0 / a_periodMs - 1.0);
+            }
+            return static_cast<int>(std::lround(missed));
         }
 
     private:
-        std::deque<double> m_t;
+        struct Present { double t; std::uint32_t menus; bool world; };
+        std::deque<Present> m_p;
+        std::deque<double>  m_changes;   // when the menus' state changed
     };
 
     // A mean over the last kCount values given.

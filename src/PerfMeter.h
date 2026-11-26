@@ -25,6 +25,7 @@ namespace ngvr::perfmeter
         float            share = 0;      // each side's input share of the output DLSS took (the drawn share times the targets')
         std::string_view mode;           // [DLSS] sMode
         int              wait = 0;       // 0 no late wait, 1 at the world's render, 2 at the left eye's G-buffer
+        std::uint32_t    menus = 0;      // changes as a menu opens or closes: the menu stack's size, and the paused menus' count above it
     };
     void AddFrame(const FrameFacts& a_facts);
 
@@ -33,6 +34,7 @@ namespace ngvr::perfmeter
     {
         float         cpuMs = 0, gpuMs = -1, frameMs = 0, periodMs = 0, seconds = 0;
         int           reprojected = 0;
+        int           atMenus = 0;   // [PerfMeter] bMenusApart: those at menus and loading screens, not in reprojected
         std::string   dlss, wait;
         std::uint64_t serial = 0;
     };

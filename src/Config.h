@@ -46,6 +46,9 @@ namespace ngvr
         float       perfMeterMount[6]{ 0.1f, -0.01f, 0.03f, -43.0f, 32.0f, 0.0f };   // [PerfMeter] sMount: on the off hand, as [HandHud]'s sMount
         float       perfMeterWidth = 0.1f;      // [PerfMeter] fWidth: metres across
         float       perfMeterUpdateSeconds = 0.25f;   // [PerfMeter] fUpdateSeconds: how often its figures are taken (dev)
+        bool        perfMeterMenusApart = true;       // [PerfMeter] bMenusApart: reprojections at menus and loads on a line of their own
+        float       perfMeterMenuSeconds = 1.0f;      // [PerfMeter] fMenuSeconds: how near a menu's opening or closing a frame is at it (dev)
+        bool        perfMeterLog = false;             // [PerfMeter] bLog: log the reprojected counts as they change (dev)
         // [Camera]
         bool        headTracking = true;
         bool        treeEditsBetweenRenders = false;   // [Camera] bTreeEditsBetweenRenders: Throw, Grab and Reload's update skips a frame while the world's drawn

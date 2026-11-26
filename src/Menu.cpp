@@ -1214,7 +1214,8 @@ namespace ngvr::menu
             const auto& s = GetSettings();
             ImFont* font = QuickFont();
             const float x0 = 0, y0 = static_cast<float>(g_h), w = static_cast<float>(kMeterWide), h = static_cast<float>(kMeterBand);
-            const float size = std::min(s.menuFontSize * 0.75f, h / 6.2f), pad = size * 0.4f, row = size * 1.12f;
+            const int rows = 4 + (a_m.wait.empty() ? 0 : 1) + (a_m.atMenus > 0 ? 1 : 0);
+            const float size = std::min(s.menuFontSize * 0.75f, h / (static_cast<float>(rows) * 1.12f + 0.8f)), pad = size * 0.4f, row = size * 1.12f;
             const float* hud = panel::HudShows();
             const auto byte = [](float v) { return static_cast<int>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
             const ImU32 text = IM_COL32(byte(hud[0]), byte(hud[1]), byte(hud[2]), 255), dim = IM_COL32(byte(hud[0]), byte(hud[1]), byte(hud[2]), 170);
@@ -1242,6 +1243,11 @@ namespace ngvr::menu
             const auto rate = std::format("{:.0f} of {:.0f} fps, {} reprojected in {:.0f} s", fps, hz, a_m.reprojected, a_m.seconds);
             dl->AddText(font, size, { x0 + pad, y }, a_m.reprojected > 0 ? IM_COL32(240, 180, 50, 255) : text, rate.c_str());
             y += row;
+            if (a_m.atMenus > 0) {   // [PerfMeter] bMenusApart
+                const auto menus = std::format("{} more at menus and loads", a_m.atMenus);
+                dl->AddText(font, size, { x0 + pad, y }, dim, menus.c_str());
+                y += row;
+            }
             dl->AddText(font, size, { x0 + pad, y }, dim, a_m.dlss.c_str());
             y += row;
             if (!a_m.wait.empty()) { dl->AddText(font, size, { x0 + pad, y }, dim, a_m.wait.c_str()); y += row; }

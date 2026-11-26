@@ -1,5 +1,6 @@
 // PerfMeterTests.cpp - [PerfMeter]'s figures: no reprojections at a held rate, the right count when frames run long or one hitches,
-// the window kept to 30 s, means over the last frames, the nearest DLSS mode, the meter's fill and colour bands.
+// those at menus and loading screens apart, the window kept to 30 s, means over the last frames, the nearest DLSS mode, the meter's
+// fill and colour bands.
 #include "PerfMeterLogic.h"
 #include <cstdio>
 #include <cstdlib>
@@ -43,6 +44,35 @@ namespace
         CHECK(n == 17);
     }
 
+    void Menus()
+    {
+        // A held rate, a menu opened at 5 s with a 250 ms frame 0.4 s later (17 refreshes without a new frame), a loading screen's
+        // 300 ms frame at 12 s (20.6), and a 250 ms hitch in play at 20 s (17): 55 in all, 38 at menus.
+        Presents p;
+        double t = 0;
+        std::uint32_t menus = 3;
+        for (int i = 0; i < 72 * 30; ++i) {
+            double ms = kPeriod;
+            bool world = true;
+            if (i == 360) menus = 4;                              // the menu opens
+            if (i == 389) ms = 250.0;                             // its stall, 0.4 s on
+            if (i == 864) { ms = 300.0; world = false; }          // a loading screen's frame
+            if (i == 1440) ms = 250.0;                            // a hitch in play, no menu near
+            t += ms / 1000.0;
+            p.Add(t, 30.0, menus, world);
+        }
+        const int all = p.Reprojected(kPeriod), at = p.AtMenus(kPeriod, 1.0);
+        std::printf("menus: %d reprojected, %d at menus\n", all, at);
+        CHECK(all == 17 + 21 + 17);
+        CHECK(at == 17 + 21);
+        CHECK(p.AtMenus(kPeriod, 0.1) == 21);   // with a 0.1 s window the stall 0.4 s after the change is play's: the loading screen's alone
+        // Nothing near a change: none at menus.
+        Presents q;
+        t = 0;
+        for (int i = 0; i < 72 * 10; ++i) { t += (i == 300 ? 250.0 : kPeriod) / 1000.0; q.Add(t, 30.0, 7, true); }
+        CHECK(q.AtMenus(kPeriod, 1.0) == 0 && q.Reprojected(kPeriod) == 17);
+    }
+
     void MeansAndModes()
     {
         Recent r;
@@ -61,6 +91,7 @@ int main()
     Held();
     Long();
     Hitch();
+    Menus();
     MeansAndModes();
     std::printf("perf meter tests passed\n");
     return 0;

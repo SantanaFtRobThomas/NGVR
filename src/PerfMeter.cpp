@@ -41,7 +41,7 @@ namespace ngvr::perfmeter
         if (!GetSettings().perfMeter) return;
         const double now = std::chrono::duration<double>(std::chrono::steady_clock::now() - g_start).count();
         std::scoped_lock l(g_mutex);
-        g_presents.Add(now, kReprojectSeconds);
+        g_presents.Add(now, kReprojectSeconds, a_facts.menus, a_facts.world);
         if (!a_facts.world) return;   // a loading screen's frames count as presents only
         g_frame.Add(static_cast<float>(a_facts.frameMs));
         g_cpu.Add(static_cast<float>(std::max(0.0, a_facts.frameMs - a_facts.waitMs)));
@@ -63,6 +63,17 @@ namespace ngvr::perfmeter
             g_shown.frameMs = g_frame.Mean();
             g_shown.periodMs = g_last.periodMs;
             g_shown.reprojected = g_presents.Reprojected(g_last.periodMs);
+            g_shown.atMenus = 0;
+            if (s.perfMeterMenusApart) {
+                g_shown.atMenus = std::min(g_shown.reprojected, g_presents.AtMenus(g_last.periodMs, s.perfMeterMenuSeconds));
+                g_shown.reprojected -= g_shown.atMenus;
+            }
+            static int s_loggedReprojected = -1, s_loggedAtMenus = -1;
+            if (s.perfMeterLog && (g_shown.reprojected != s_loggedReprojected || g_shown.atMenus != s_loggedAtMenus)) {
+                s_loggedReprojected = g_shown.reprojected;
+                s_loggedAtMenus = g_shown.atMenus;
+                REX::INFO("perfmeter: {} reprojected in {:.0f} s, {} more at menus and loads", g_shown.reprojected, g_shown.seconds, g_shown.atMenus);
+            }
             g_shown.seconds = static_cast<float>(g_presents.Span());
             g_shown.dlss = DlssText(g_last);
             g_shown.wait = WaitText(g_last.wait);
