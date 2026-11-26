@@ -22,7 +22,9 @@ The cell:
                              (Automatron), the workshop bench, and a T-60 suit with a fusion core.
                     y -1050  the containers: footlocker, locker, desk, safe (locked, novice), filing cabinet, toolbox, ammo box, cooler,
                              bin, mailbox, till, first aid box, suitcase; then a desk (x 1258) with two holotapes in it, a voice log and
-                             Grognak, and a third, a voice log, loose on top.
+                             Grognak, and a third, a voice log, loose on top; then a table with a comic (Grognak the Barbarian), a
+                             bobblehead (Repair) and a note long enough for several pages of the book menu. Picking up the comic or
+                             the bobblehead gives its bonus in that save, as anywhere.
                     y -1400  a wall with a wall terminal, a desk with a desk terminal, a table of loose things, more loose things on the
                              floor, the talker, three T-posed dummies at arm's length for melee, and a dead raider.
                     y -1650  the traps: a tripwire (x 600) and a pressure plate (x 1100), each setting off a string of can chimes
@@ -63,6 +65,15 @@ SOUTH = 0.0                     # rot z for a thing whose front faces south (-y)
 NORTH_FACING_SOUTH = math.pi    # an actor's heading to face south
 TILE = 512
 
+# The long note's text: several pages of the book menu.
+NOTE_LONG = (
+    "NGVR test note. This note is long on purpose, so the book menu has to turn its pages.\n\n" +
+    "\n\n".join(f"Part {i} of 8. The quick brown fox jumps over the lazy dog, and the five boxing wizards jump quickly. Pack my box "
+                "with five dozen liquor jugs. How vexingly quick daft zebras jump. Sphinx of black quartz, judge my vow. The job "
+                "requires extra pluck and zeal from every young wage earner. A wizard's job is to vex chumps quickly in fog."
+                for i in range(1, 9)) +
+    "\n\nThe end of the note. If you can read this line, every page turned.")
+
 TERMINAL_LONG = (
     "This entry is long on purpose, so the terminal has to scroll.\n\n" +
     "\n\n".join(f"Paragraph {i}. The quick brown fox jumps over the lazy dog, and the five boxing wizards jump quickly. "
@@ -96,7 +107,8 @@ class Masters:
     """The base forms the cell uses, by editor id, from the masters, with form ids as this plugin sees them."""
 
     def __init__(self, data, dlc):
-        types = {'FURN', 'CONT', 'STAT', 'MSTT', 'MISC', 'TERM', 'NPC_', 'FACT', 'KYWD', 'LCRT', 'CELL', 'REFR', 'ACHR', 'OTFT', 'AVIF', 'ACTI', 'NOTE'}
+        types = {'FURN', 'CONT', 'STAT', 'MSTT', 'MISC', 'TERM', 'NPC_', 'FACT', 'KYWD', 'LCRT', 'CELL', 'REFR', 'ACHR', 'OTFT', 'AVIF', 'ACTI', 'NOTE',
+                 'BOOK'}
         self.names = ['Fallout4.esm']
         self.plugins = {'Fallout4.esm': esp.Plugin(os.path.join(data, 'Fallout4.esm'), types, {DEBUG_RANGE})}
         if dlc and os.path.exists(os.path.join(data, 'DLCRobot.esm')):
@@ -268,6 +280,23 @@ def holotapes(m, fid, edid, like, name, notes):
             subs += [('CNTO', struct.pack('<Ii', m.fid(n), 1)) for n in notes]
         subs.append((st, d))
     return esp.Rec('CONT', fid, subs)
+
+
+def long_note(m, fid, edid, like, name, text):
+    """A note (BOOK) with the game's `like` paper model and sounds, named name, that reads text. Its name and text are this plugin's
+    own, as with holotapes(); its description (CNAM) empty."""
+    subs = []
+    for st, d in m.rec(like).subs:
+        if st == 'EDID':
+            d = esp.zstr(edid)
+        elif st == 'FULL':
+            d = esp.zstr(name)
+        elif st == 'DESC':
+            d = esp.zstr(text)
+        elif st == 'CNAM':
+            d = esp.zstr('')
+        subs.append((st, d))
+    return esp.Rec('BOOK', fid, subs)
 
 
 def talk(b, m, talker_base, talker_ref):
@@ -548,6 +577,26 @@ def build(m, hostile=False):
           f"at ({hx:.0f} -1050), its top at z {hi[2]}")
     groups.insert(0, esp.Group(b'CONT', 0, [holotapes(m, holotape_desk, 'NGVRTestHolotapeDesk', 'OfficeDesk01', 'Desk',
                                                       ['BoSHolotapeGenericPersonalLog', 'Grognak_HolotapeGame'])]))
+    # A table east of the holotape desk with a comic, a bobblehead and a long note (the user, 2026-11-26: "place a comic, bobblehead,
+    # and also a multi-page note in the test cell"). The comic and the bobblehead open the featured item's menu as they're picked up,
+    # the note the book menu. The note is this plugin's own, the game's paper note with its own text: a master's text is an index into
+    # its strings files. These are the last forms made, so every earlier one keeps its id.
+    note = b.new()
+    tlo, thi = m.bounds('MetalTable01')
+    tx = hx + hi[0] - tlo[0] + 60.0
+    if tx + thi[0] > 3150.0:
+        raise SystemExit(f"the comic table reaches x {tx + thi[0]:.0f}, into the arena's navmesh at 3200")
+    b.place('MetalTable01', (tx, -1050.0, 0.0))
+    span = (thi[0] - tlo[0]) - 20.0
+    things = []
+    for i, base in enumerate(['PerkMagGrognakTheBarbarian09', 'BobbleHead_Repair', note]):
+        px = tx + tlo[0] + 10.0 + span * (i + 0.5) / 3.0
+        things.append(b.place(base, (px, -1050.0 + (thi[1] + tlo[1]) / 2.0, float(thi[2]) + 2.0), (0.0, 0.0, SOUTH),
+                              edid=['NGVRTestComicRef', 'NGVRTestBobbleheadRef', 'NGVRTestLongNoteRef'][i]))
+    groups.insert(0, esp.Group(b'BOOK', 0, [long_note(m, note, 'NGVRTestLongNote', 'Vault81OldOverseerTerminalNote', 'NGVR Test Note',
+                                                       NOTE_LONG)]))
+    print(f"the comic table at ({tx:.0f} -1050), its top at z {thi[2]}: references for prid: comic {things[0] & 0xFFF:03X}, bobblehead "
+          f"{things[1] & 0xFFF:03X}, note {things[2] & 0xFFF:03X} (the note's base {note & 0xFFF:03X}), the note {len(NOTE_LONG)} characters")
     print(f"the locked row (novice), references for prid: {' '.join(f'{r & 0xFFF:03X}' for r in locked)}; it ends at x {lx:.0f}")
     print(f"{copied} references copied from DebugRange, {len(b.persistent) + len(b.temporary)} in the cell, forms 0x800 to {b.next - 1:#x}")
     print(f"for ngvr.prid, the low 12 bits of the runtime ids (FE, the light slot, then these): talker {talker_base & 0xFFF:03X}, "
