@@ -3579,7 +3579,7 @@ namespace ngvr
         void WrapInterface3D()
         {
             if (!HaveUiDepth() && !GetSettings().logImagespace && GetSettings().keepScreenMenus.empty() && !GetSettings().terminalTintScreen &&
-                GetSettings().interfaceOnceMenus.empty() && !GetSettings().interfaceLayersOnce) return;   // [Stereo] sKeepScreenMenus needs the first call wrapped
+                GetSettings().interfaceOnceMenus.empty() && !GetSettings().interfaceLayersOnce && GetSettings().interfaceDrawLast.empty()) return;   // [Stereo] sKeepScreenMenus needs the first call wrapped
             WrapInterfacePointer<0>(2712900);
             WrapInterfacePointer<1>(2712901);
         }
