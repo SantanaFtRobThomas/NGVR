@@ -334,6 +334,28 @@ int main()
         const auto v = RouteOf(n);
         CHECK(v[LT].via == Via::Click && v[RT].via == Via::None && SlotOfPad(v, kRT) == RG && SlotOfPad(v, kLT) == LG);
     }
+    // [Input] sTriggerPadMenus: a video (PlayBinkMenu, its context's map has Start alone) takes the pad's Y from either trigger, and the
+    // hint's Y shows the right trigger; the credits take B. The rest are as the menu has them. A laser hand doesn't make it a click.
+    {
+        Now n = User();
+        n.context = 30;
+        n.layout[PlaceOf(LM, 0)] = kStart;
+        n.layout[PlaceOf(RT, 1)] = kRT;
+        n.menuButtons = kStart;
+        n.triggerPad = kY;
+        const auto u = RouteOf(n);
+        CHECK(u[RT].via == Via::Pad && u[RT].pad == kY && u[RT].why == Why::TriggerPad);
+        CHECK(u[LT].via == Via::Pad && u[LT].pad == kY && u[LT].why == Why::TriggerPad && !u[LT].nearHead);
+        CHECK(SlotOfPad(u, kY) == RT);
+        CHECK(u[LM].pad == kStart && u[LM].why == Why::MenuLayout);
+        n.laserHand = 1;
+        CHECK(RouteOf(n)[RT].via == Via::Pad && RouteOf(n)[RT].pad == kY);
+        n.triggerPad = kB;
+        const auto c = RouteOf(n);
+        CHECK(c[RT].pad == kB && c[LT].pad == kB && SlotOfPad(c, kB) == RT);
+        n.triggerPad = 0;   // none up: the right trigger is the laser's click again
+        CHECK(RouteOf(n)[RT].why != Why::TriggerPad && RouteOf(n)[LT].why != Why::TriggerPad);
+    }
     std::printf("RouteTests: all passed\n");
     return 0;
 }

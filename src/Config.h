@@ -1311,6 +1311,7 @@ namespace ngvr
         float       keyboardOwnWidth = 0.75f;    // [Input] fOwnKeyboardWidth: its width (m)
         std::string menuMap[12]{ "rt", "lt", "rb", "lb", "a", "b", "x", "y", "rs", "ls", "back", "start" };
         std::string gripTriggerMenus = "RobotModMenu";   // [Input] sGripTriggerMenus: menus whose grips are the pad's LT and RT
+        std::string triggerPadMenus = "PlayBinkMenu:Y,CreditsMenu:B";   // [Input] sTriggerPadMenus: Menu:Button, both triggers that button there
         // [Hands] bLeftHanded and what goes with it (SideLogic.h). Each control's switch, in map's order: with the gun in the left hand,
         // that control is on the other hand. The triggers and grips do by default, the buttons, stick clicks and menu buttons don't.
         bool        leftHanded = false;

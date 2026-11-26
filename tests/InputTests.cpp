@@ -179,6 +179,13 @@ int main()
         for (int f = 0; f < 100; ++f) passed += StepTapCap(t, true, true, kDt, 0.0f) ? 1 : 0;   // 0: off
         CHECK(passed == 100);
     }
+    {   // [Input] sTriggerPadMenus' entries: names trimmed, buttons in any case, an unknown button or no colon left out
+        const auto e = TriggerPadEntries(" PlayBinkMenu:Y , CreditsMenu: b,Bad:Q,NoColon,:A ");
+        CHECK(e.size() == 2);
+        CHECK(e[0].menu == "PlayBinkMenu" && e[0].pad == 0x8000);
+        CHECK(e[1].menu == "CreditsMenu" && e[1].pad == 0x2000);
+        CHECK(TriggerPadEntries("").empty());
+    }
     std::printf("InputTests: all passed\n");
     return 0;
 }

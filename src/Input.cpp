@@ -97,6 +97,30 @@ namespace ngvr
             return ui && std::ranges::any_of(*s_names, [&](const RE::BSFixedString& a_n) { return menus::IsOpen(ui, a_n); });
         }
 
+        // [Input] sTriggerPadMenus: the pad button both triggers press now, by the first entry whose menu is open; 0 for none. The entries
+        // are made into the game's strings once per list. Any thread.
+        std::uint32_t TriggerPadNow()
+        {
+            const auto& s = GetSettings();
+            if (s.triggerPadMenus.empty()) return 0;
+            static std::mutex s_mutex;
+            static std::string s_from;
+            static std::vector<std::pair<RE::BSFixedString, std::uint32_t>>* s_entries = nullptr;
+            std::scoped_lock l(s_mutex);
+            if (!s_entries || s_from != s.triggerPadMenus) {
+                if (!s_entries) s_entries = new std::vector<std::pair<RE::BSFixedString, std::uint32_t>>();   // never freed, as GripTriggerMenuUp's
+                s_entries->clear();
+                s_from = s.triggerPadMenus;
+                for (const auto& e : input::TriggerPadEntries(s_from)) s_entries->emplace_back(RE::BSFixedString(e.menu.c_str()), e.pad);
+                if (s_entries->empty()) REX::WARN("input: [Input] sTriggerPadMenus={} has no Menu:Button entry with a pad button", s_from);
+            }
+            auto* const ui = RE::UI::GetSingleton();
+            if (!ui) return 0;
+            for (const auto& [name, pad] : *s_entries)
+                if (menus::IsOpen(ui, name)) return pad;
+            return 0;
+        }
+
         // What each control's route is decided by now (RouteLogic.h), from the settings and the game's state. A press keeping the part it
         // went down with (bPowerArmorExitOffHand, bLeaveHoldKeepsButton) is PadFromFrame's, put on after.
         route::Now RouteNow(const Settings& s)
@@ -140,6 +164,7 @@ namespace ngvr
             n.looksNext = s.looksNextOnLeftGrip && looksUp;
             n.looksNoFace = prompts::LooksFaceUp();   // [Looks] bNoFaceScreen
             n.gripTriggers = GripTriggerMenuUp();      // [Input] sGripTriggerMenus
+            n.triggerPad = TriggerPadNow();            // [Input] sTriggerPadMenus
             if (two) {
                 const auto mode = workshop::CurrentTwoMode();
                 const bool pointed = workshop::Pointing();
@@ -233,10 +258,11 @@ namespace ngvr
         {
             const auto& s = GetSettings();
             const std::uint32_t grips = GripTriggerMenuUp() ? kGrip : 0;   // [Input] sGripTriggerMenus: both grips the menu's
-            if (!s.menuLayout) return LooksTakes(a_hand) | grips;
+            const std::uint32_t triggers = TriggerPadNow() != 0 ? kTrigger : 0;   // [Input] sTriggerPadMenus: both triggers the menu's
+            if (!s.menuLayout) return LooksTakes(a_hand) | grips | triggers;
             std::array<std::uint32_t, 12> layout{};
             for (int p = 0; p < 12; ++p) layout[p] = input::PadBitOf(s.menuMap[p]);
-            return route::MenuTakes(layout, actions::MenuButtons(), a_hand) | LooksTakes(a_hand) | grips;
+            return route::MenuTakes(layout, actions::MenuButtons(), a_hand) | LooksTakes(a_hand) | grips | triggers;
         }
 
         // Each poll, on the controllers as they are (before the mouse mode's or the two modes' held-back buttons), and each frame of the mouse
@@ -516,9 +542,13 @@ namespace ngvr
                             ApplySetting("Workshop", "bNudge", "0");
                             REX::INFO("input: control {} pressed in nudge mode: nudge mode off ([Workshop] bNudgeBLeaves)", i);
                         }
-                        s_menuPress[i] = routed[i].why == route::Why::MenuLayout;
+                        // [Input] sTriggerPadMenus' trigger is a menu's press too: the trigger's own pull stays off the pad, and the
+                        // press keeps its button till it's let go.
+                        s_menuPress[i] = routed[i].why == route::Why::MenuLayout || routed[i].why == route::Why::TriggerPad;
                         s_menuUse[i] = routed[i];
-                        if (s_menuPress[i] && s.logInputEvents)
+                        if (routed[i].why == route::Why::TriggerPad)
+                            REX::INFO("input: control {} pressed: the pad's {} ([Input] sTriggerPadMenus)", i, input::PadNameOf(routed[i].pad));
+                        else if (s_menuPress[i] && s.logInputEvents)
                             REX::INFO("input: control {} pressed in a menu: {} ([Input] bMenuLayout)", i, routed[i].via == route::Via::Click ? std::string("the laser's click") : std::format("the pad's {}", input::PadNameOf(routed[i].pad)));
                     }
                     if (!down) s_menuPress[i] = s_nudgePress[i] = false;
@@ -746,6 +776,8 @@ namespace ngvr
                 pad.bLeftTrigger = gripLT ? 255 : 0;
                 pad.bRightTrigger = gripRT ? 255 : 0;
             }
+            // [Input] sTriggerPadMenus: there the triggers' pulls are nothing of the pad's: a press is the menu's button, above.
+            if (routeNow.triggerPad != 0) pad.bLeftTrigger = pad.bRightTrigger = 0;
             // [Laser] sHintClickMenus: a hint the laser clicked holds its own button a moment (panel::HintTap): the book menu's TAKE is the
             // pad's A, which its click alone never pressed (the user's play test of 2026-11-22c, 2101).
             if (const std::uint32_t hint = panel::HintTap(); hint && !blocked) press(hint, true);
@@ -1202,6 +1234,8 @@ namespace ngvr
             for (int p = 0; p < 12; ++p) n.menuKeys[p] = actions::MenuKey(input::PadBitOf(s.menuMap[p]));
         return route::RouteOf(n);
     }
+
+    std::uint32_t input::TriggerPadMenuButton() { return TriggerPadNow(); }
 
     route::Uses input::Route(bool a_mouse)
     {

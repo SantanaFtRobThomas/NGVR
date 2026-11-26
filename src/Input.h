@@ -34,6 +34,9 @@ namespace ngvr
         // Where the game doesn't poll the pad (the mouse mode), each frame: the controllers as they are, so PlayButtons knows which presses
         // a menu took there. Any thread.
         void NoteMenuPresses(const Frame& a_f);
+        // [Input] sTriggerPadMenus: the pad button both triggers press now, with one of those menus open (a video, the credits); 0 for
+        // none. The panel has no laser meanwhile. Any thread.
+        std::uint32_t TriggerPadMenuButton();
     }
     bool InstallInputHooks();   // at plugin load, before the game polls
     // How many times the game has read the pad: once a frame, on its update thread.

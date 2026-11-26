@@ -2,10 +2,13 @@
 // InputLogic.h - the two stick clicks. Alone, each is the game's (sprint and sneak on the pad); both together are NGVR's hold (recentre,
 // the menu, grip adjust mode). Hands can't press both on the same frame, so the first one down waits a moment before the game sees it.
 // And what each stick is for ([Input] sLeftStick, sRightStick): one moves; the other turns, and a flick of it up or down presses a button.
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace ngvr::input
 {
@@ -131,6 +134,36 @@ namespace ngvr::input
         };
         for (const auto& [n, bit] : kNames) if (a_name == n) return bit;
         return 0;
+    }
+
+    // [Input] sTriggerPadMenus: "Menu:Button" entries, comma separated ("PlayBinkMenu:Y,CreditsMenu:B"): a menu by the game's name and
+    // the pad button both triggers press while it's up, by PadBitOf's names in any case. An entry without a known button is left out.
+    struct TriggerPadEntry
+    {
+        std::string   menu;
+        std::uint32_t pad = 0;
+    };
+    inline std::vector<TriggerPadEntry> TriggerPadEntries(std::string_view a_list)
+    {
+        const auto trim = [](std::string_view a_s) {
+            while (!a_s.empty() && (a_s.front() == ' ' || a_s.front() == '\t')) a_s.remove_prefix(1);
+            while (!a_s.empty() && (a_s.back() == ' ' || a_s.back() == '\t')) a_s.remove_suffix(1);
+            return a_s;
+        };
+        std::vector<TriggerPadEntry> out;
+        for (std::size_t at = 0; at <= a_list.size();) {
+            const auto comma = std::min(a_list.find(',', at), a_list.size());
+            const auto entry = a_list.substr(at, comma - at);
+            at = comma + 1;
+            const auto colon = entry.find(':');
+            if (colon == std::string_view::npos) continue;
+            const auto menu = trim(entry.substr(0, colon));
+            std::string button(trim(entry.substr(colon + 1)));
+            for (auto& ch : button) if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+            const auto pad = PadBitOf(button);
+            if (!menu.empty() && pad != 0) out.push_back({ std::string(menu), pad });
+        }
+        return out;
     }
 
     // And back: a pad button's name in the INI (lower case) by its bit, the triggers by NGVR's tags; "" for anything else.

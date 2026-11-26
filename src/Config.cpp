@@ -1629,6 +1629,7 @@ namespace ngvr
                 "sMenuLeftB", "sMenuRightStickClick", "sMenuLeftStickClick", "sMenuRightMenu", "sMenuLeftMenu" };
             for (int i = 0; i < 12; ++i) s.menuMap[i] = config::lower(r.getString("Input", menuControls[i], s.menuMap[i]));
             s.gripTriggerMenus = r.getString("Input", "sGripTriggerMenus", s.gripTriggerMenus);
+            s.triggerPadMenus = r.getString("Input", "sTriggerPadMenus", s.triggerPadMenus);
             static const char* swaps[12]{ "bRightTriggerSwaps", "bLeftTriggerSwaps", "bRightGripSwaps", "bLeftGripSwaps", "bRightASwaps", "bRightBSwaps", "bLeftASwaps",
                 "bLeftBSwaps", "bRightStickClickSwaps", "bLeftStickClickSwaps", "bRightMenuSwaps", "bLeftMenuSwaps" };
             for (int i = 0; i < 12; ++i) s.controlSwaps[i] = r.getBool("Input", swaps[i], s.controlSwaps[i]);

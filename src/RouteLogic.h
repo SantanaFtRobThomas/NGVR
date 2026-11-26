@@ -102,10 +102,11 @@ namespace ngvr::route
         LooksNoFace,      // [Looks] bNoFaceScreen: on the looks menu's first screen A, its FACE, presses nothing
         LooksNext,        // [Looks] bNextOnLeftGrip: in the looks menu the left grip is the pad's RT, the next preset
         GripTriggers,     // [Input] sGripTriggerMenus: in those menus the grips are the pad's LT and RT, the triggers off the pad
+        TriggerPad,       // [Input] sTriggerPadMenus: in those menus (a video, the credits) both triggers press the menu's one button
     };
     inline constexpr std::string_view kWhyNames[]{ "its setting", "bTriggerAccepts", "bPipboyYIsPadY", "the quick menu", "bTwoModes", "bOffHandBack",
         "bPowerArmorExitOffHand", "the laser's click", "the mouse mode", "bMenuLayout", "bNudgeBLeaves", "bFireCrit", "bEitherHand", "the lock (bVR)",
-        "bDoneOnRightGrip", "bNoFaceScreen", "bNextOnLeftGrip", "sGripTriggerMenus" };
+        "bDoneOnRightGrip", "bNoFaceScreen", "bNextOnLeftGrip", "sGripTriggerMenus", "sTriggerPadMenus" };
 
     // What a press does. pad: the pad button a press sets (Input.cpp's bit): for an action, the pad button the game shows for it; for
     // the laser's click, the trigger whose byte Input.cpp then clears. nominal: the one its setting names. nearHead: [Input] fVatsNearHeadMetres, only for a press begun
@@ -141,6 +142,7 @@ namespace ngvr::route
         bool looksNoFace = false;  // [Looks] bNoFaceScreen with LooksMenu on its first screen (prompts::LooksFaceUp)
         bool looksNext = false;    // [Looks] bNextOnLeftGrip with LooksMenu up
         bool gripTriggers = false; // [Input] sGripTriggerMenus: one of those menus is up
+        std::uint32_t triggerPad = 0;   // [Input] sTriggerPadMenus: one of those menus is up, and both triggers press this pad button
         bool twoModes = false;     // [Workshop] bTwoModes, no game menu over it
         int  pointing = 1;         // the workshop's pointing hand
         int  twoTrigger = -1;      // bTwoModes: the hand whose trigger taps A in the mode it's in
@@ -190,7 +192,10 @@ namespace ngvr::route
                 continue;
             }
             x.pad = a_n.pad[i];
-            if (k == Kind::Trigger && h == a_n.acceptHand) { x.pad = kA; x.why = Why::WorkshopAccept; }
+            // [Input] sTriggerPadMenus: a video's skip (PlayBinkMenu, the pad's Y) or the credits' back (CreditsMenu, B), by either
+            // trigger; the panel has no laser there, so neither is a click (the user, 26 November: "trigger squeeze to skip").
+            if (k == Kind::Trigger && a_n.triggerPad != 0) { x.pad = a_n.triggerPad; x.why = Why::TriggerPad; x.nearHead = false; }
+            else if (k == Kind::Trigger && h == a_n.acceptHand) { x.pad = kA; x.why = Why::WorkshopAccept; }
             else if (k == Kind::B && h == 0 && a_n.pipboyY) { x.pad = kY; x.why = Why::PipboyY; }
             else if (k == Kind::Grip && h == 1 && a_n.looksDone) { x.pad = kStart; x.why = Why::LooksDone; }
             else if (k == Kind::Grip && h == 0 && a_n.looksNext) { x.pad = kRT; x.why = Why::LooksNext; }
