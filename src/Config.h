@@ -69,8 +69,8 @@ namespace ngvr
         bool        stereoWaitForUiJob = false;   // [Stereo] bWaitForUiJob: our extra image-space passes and the UI's job never run at once; hooked at load
         bool        guardUiLists = false;   // [Stereo] bGuardUiLists: the 3D menu renderers' glass-shape lists aren't emptied while a walk reads them (UiLists.h); at load
         int         worldTarget = 3;      // the render target holding the tonemapped world after Imagespace (1.11.240: 3)
-        std::vector<std::string> worldTargetOnlyMenus;   // [Stereo] sWorldTargetOnlyMenus: while one is open, the eyes take worldTarget, never worldTargetOther
-        int         worldTargetOther = -1; // [Stereo] iWorldTargetOther: the other target the image-space pass may end in (1.11.240: 4); -1 = always worldTarget
+        std::vector<std::string> worldTargetOnlyMenus{ "ContainerMenu", "BarterMenu", "PipboyMenu", "ExamineMenu" };   // [Stereo] sWorldTargetOnlyMenus: while one is open, the eyes take worldTarget, never worldTargetOther
+        int         worldTargetOther = 4;  // [Stereo] iWorldTargetOther: the other target the image-space pass may end in (1.11.240: 4); -1 = always worldTarget
         bool        uprightParticles = false;   // [Stereo] bUprightParticles: particle sprites turned by the view without the head's roll
         bool        lateHeadPose = true;   // the camera takes the newest head pose just before the eyes are drawn
         bool        logHeadLag = false;    // [Debug] log the head against the camera in the renderer's matrices
