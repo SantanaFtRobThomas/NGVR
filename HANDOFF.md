@@ -65,8 +65,9 @@ The user asked for one cell with one of everything, 2026-11-12. `python3 tools/t
 game's masters at build time and writes `NGVRTestCell.esp`, a light plugin, into the game's `Data`. It appends `*NGVRTestCell.esp`
 to Plugins.txt and keeps the old file beside it as `Plugins.txt.ngvr-before`. Nothing from the game is in the repo, and the plugin
 isn't either. The script's docstring has the layout. In short: DebugRange's range with its 27 dummies on the diagonal, then three
-rows of the yard south of the firing point. Workbenches and a T-60 at y -700. Containers at y -1050. At y -1400, the wall and desk
-terminals, loose things, the talker, three melee dummies and a dead raider.
+rows of the yard south of the firing point. Workbenches and a T-60 at y -700. Containers at y -1050, then the holotape desk and a
+table with a comic, the Repair bobblehead and a long note (refs A1D, A1E, A1F; in runs FE009A1D, FE009A1E, FE009A1F, plain `prid`).
+At y -1400, the wall and desk terminals, loose things, the talker, three melee dummies and a dead raider.
 
 - Getting at things. The console can't name a ref by its editor id ("Invalid reference"). Use `ngvr.prid BASE` (the nearest ref of
   a base within 20 m) then `activate player`. The talker's base is templated, so `prid` its ref id instead: the build prints the
@@ -7031,6 +7032,26 @@ ones"). Two issues from that play (playtest-open-2026-11-22.md, "New Issues").
   GPU work 11.7 to 11.9 ms; the once-a-frame keys off 12.1. Sanctuary 9.2. AO (item 69's six keys) on top: 12.0 at Diamond City,
   9.4 at Sanctuary, the frame still 13.89 with no late frames. Both eyes match with AO and the fix (aoA1 128.3 and 128.6; batch-1298).
   AO is on in the user's INI since 19:39.
+
+### The test cell's comic, bobblehead and long note, 26 November (batches 1344 to 1357; ad67ed7, 22a9601)
+
+The user asked for a comic, a bobblehead and a multi-page note in the test cell. A table east of the holotape desk holds Grognak 09,
+the Repair bobblehead and the plugin's own note (the game's paper note with 2817 characters of text). Their forms come last, so every
+earlier id is unchanged (538 records the same as the 22 November plugin, five new). The 22 November plugin is kept as
+shots/work/s1112/NGVRTestCell.esp.2026-11-22. Taking the comic or the bobblehead gives its bonus in that save.
+
+- **Opening each (cbn1 to cbn3).** The comic and the bobblehead open ExamineMenu: with the user's `bSkipFeaturedItems` and
+  `sFeaturedKeep=BOOK,MISC` a magazine shows its featured screen first. The note opens BookMenu. The right grip is RB, the next
+  page ("Part 2 of 8", cbq1); B closes it.
+- **The note was blank paper with [Book] bWorld (22a9601).** Its text is BookMenu's movie. The menu's renderer draws it into
+  render target 64 and onto the model's "Base Page1:0" only where it draws the model itself, into each eye's picture. Tried and
+  dropped: the renderer in its world mode with the copy as its root, as a terminal's monitor (no page at all, at size 2 or 0: the
+  page gets kMenuScreen or kPipboyScreen and the world draws neither for it); the menu's own model over the live world (text in the
+  right eye only, also with target 64 kept or bInterfaceLayersOnce 0); BookMenu in sInterfaceOnceMenus (no note in the left eye).
+  `[Book] bNoteOnPanel` (dev, on) leaves a note to the game, its frozen picture on the panel, text in both eyes. A magazine in
+  BookMenu (`sFeaturedKeep=MISC`, cbq3) has the page too and is still copied: told apart by its featured item message.
+- **Open.** A note in the world with its text, the live world round it, as FO4VR has it. The lead: lay target 64 on the panel or
+  on the copy NGVR's own way, as the comic's rt45 reaches the panel. Not tried.
 
 ### The 25 November play test's open items, 26 November morning (batches 1320 to 1342; 84017d7, 82f291b, 4cf06eb, bb290ed, f184f3e)
 
