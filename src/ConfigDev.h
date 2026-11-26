@@ -239,6 +239,7 @@ namespace ngvr::config
         "Grab.iScanFrames",
         "Lockpick.bLog",
         "Lockpick.bReleaseTurn",
+        "Book.bNoteOnPanel",
         "Melee.bLog",
         "Melee.iRayLayer",
         "Melee.fSoftBodyCatchUp",

@@ -2,6 +2,7 @@
 #include "BoneTree.h"
 #include "Camera.h"
 #include "Config.h"
+#include "Forever.h"
 #include "HandLogic.h"
 
 #include <atomic>
@@ -31,6 +32,41 @@ namespace ngvr::book
         std::int64_t                  g_madeAt = 0;
         std::atomic<bool>             g_shown{ false };
         std::atomic<bool>             g_failed{ false };   // the world's cull never reached the copy: the menu's own back
+        // [Book] bNoteOnPanel: a note's text is the menu's movie, which its renderer (Interface3D, "BookMenu", made at 0x141034d1a)
+        // draws into render target 64 (its offscreen size 2, 0x140a3ceb2) and onto the model's page ("Base Page1:0", matched as
+        // "Base Page1" at 0x141034d74) only where it draws the model itself, into each eye's picture: the copy in the world was blank
+        // paper (cbn1). Pointing the renderer at the copy instead (mode 1 with the copy as its world root, as a terminal's monitor
+        // has it) drew no page at all, even at the terminal's offscreen size 0 (cbn5, cbo1, cbo6). The menu's own model with the world
+        // drawn behind it had the text in the right eye only (cbo8; nor with target 64 kept, cbp2, or bInterfaceLayersOnce 0, cbp1).
+        // So a note is left to the game: its frozen picture on the panel, the text in both eyes (cbn4). A magazine has the page too
+        // (cbq2, a comic in BookMenu), but its cover is the model's own and the copy shows it (zbk2): told apart by its featured item
+        // message, which all 120 of Fallout4.esm's magazines have and none of its 207 other books.
+        std::atomic<bool>             g_noteChecked{ false };
+        bool                          g_note = false;
+
+        // The book BookMenu shows: its menu's setup reads its art at +0x188 (0x141034b94) and its text offsets at +0x180 (0x141034dd4).
+        const RE::TESObjectBOOK* MenuBook()
+        {
+            return *reinterpret_cast<RE::TESObjectBOOK* const*>(REL::Offset{ 0x3312578 }.address());
+        }
+
+        // The first shape under a_root whose name starts with a_prefix, any case: as the renderer's visitor matches its screen shape
+        // (0x140a3be99, a compare of the prefix's length). The note's isn't named "Base Page1" itself (cbn8: no such object).
+        RE::NiAVObject* FindPage(RE::NiAVObject* a_root, const RE::BSFixedString& a_prefix)
+        {
+            if (!a_root || a_prefix.empty()) return nullptr;
+            if (a_root->IsGeometry() && a_root->name.c_str() && _strnicmp(a_root->name.c_str(), a_prefix.c_str(), a_prefix.length()) == 0) return a_root;
+            if (auto* const n = a_root->IsNode())
+                for (auto& c : n->children)
+                    if (auto* const f = FindPage(c.get(), a_prefix)) return f;
+            return nullptr;
+        }
+
+        RE::Interface3D::Renderer* BookRenderer()
+        {
+            static const RE::BSFixedString& name = Forever<RE::BSFixedString>("BookMenu");
+            return RE::Interface3D::Renderer::GetByName(name);
+        }
 
         // The menu's tree's transforms and hidden flags onto the copy's, node for node (the copy is its clone), and the fade nodes' fades:
         // as [Lockpick] bWorld's copies, which the world never brought up from fade 0 otherwise. Not the roots' hidden flags.
@@ -67,6 +103,7 @@ namespace ngvr::book
             g_placed = g_logged = false;
             g_failed = false;
             g_clearedBG = g_clearedPause = false;
+            g_noteChecked = g_note = false;
             if (g_shown.exchange(false)) REX::INFO("book: the book in the world taken away: {} ([Book] bWorld)", a_why);
         }
 
@@ -134,6 +171,18 @@ namespace ngvr::book
                 }
                 return;
             }
+            if (s.bookNoteOnPanel && !g_noteChecked) {
+                g_noteChecked = true;
+                auto* const r = BookRenderer();
+                auto* const page = r ? FindPage(model, r->screenGeomName) : nullptr;
+                const auto* const book = MenuBook();
+                const bool featured = book && book->featuredItemMessage;
+                g_note = page && !featured;
+                REX::INFO("book: {:08X} has {} and {} featured item message: {} ([Book] bNoteOnPanel)", book ? book->GetFormID() : 0,
+                    page ? std::format("the menu's page '{}'", page->name.c_str()) : std::string("no page"), featured ? "a" : "no",
+                    g_note ? "a note, left to the game, its picture on the panel, where its text is drawn in both eyes" : "copied into the world");
+            }
+            if (g_note) return;
             if (!g_parent) {
                 auto* const player = RE::PlayerCharacter::GetSingleton();
                 auto* const body = player ? player->Get3D(false) : nullptr;
@@ -214,7 +263,7 @@ namespace ngvr::book
 
     void WorldTick()
     {
-        if (g_shown && NowMs() - g_lastAdvance.load() > 250) Drop("its menu's gone");
+        if ((g_shown || g_noteChecked) && NowMs() - g_lastAdvance.load() > 250) Drop("its menu's gone");
     }
 
     bool WorldShown() { return g_shown.load() && !g_failed.load(); }

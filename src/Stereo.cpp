@@ -914,13 +914,15 @@ namespace ngvr
         {
             static int s_lines = 0;
             if (!GetSettings().logRenderers || s_lines >= 60) return;
-            static const char* const kNames[]{ "HUDScreenModel", "FlatScreenModel", "PipboyMenu", "PowerArmorRenderer", "TerminalMenu" };
+            static const char* const kNames[]{ "HUDScreenModel", "FlatScreenModel", "PipboyMenu", "PowerArmorRenderer", "TerminalMenu", "BookMenu" };
             static std::string s_was[std::size(kNames)];
             for (std::size_t i = 0; i < std::size(kNames); ++i) {
                 auto* r = RE::Interface3D::Renderer::GetByName(RE::BSFixedString{ kNames[i] });
-                const std::string now = r ? std::format("target {} swap {} size {} screen {} depth {} enabled {} offscreen 3D {} post {} blend {} always {}", r->customRenderTarget,
+                const std::string now = r ? std::format("target {} swap {} size {} screen {} depth {} enabled {} offscreen 3D {} post {} blend {} always {} bg {} deferred {} premult {} clear {} intensity {:.2f} {:.2f} WA {:.2f} {:.2f} shapes {}", r->customRenderTarget,
                     r->customSwapTarget, static_cast<int>(r->omsize.underlying()), static_cast<int>(r->screenmode.underlying()), static_cast<int>(r->depth.underlying()), r->enabled,
-                    r->offscreen3DEnabled, static_cast<int>(r->postfx.underlying()), static_cast<int>(r->menuBlend.underlying()), r->alwaysRenderWhenEnabled) : std::string{ "none" };
+                    r->offscreen3DEnabled, static_cast<int>(r->postfx.underlying()), static_cast<int>(r->menuBlend.underlying()), r->alwaysRenderWhenEnabled, static_cast<int>(r->bgmode.underlying()), r->defRenderMainScreen,
+                    r->usePremultAlpha, r->clearRenderTarget, r->menuDiffuseIntensity, r->menuEmitIntensity, r->menuDiffuseIntensityWA, r->menuEmitIntensityWA,
+                    r->displayGeometry.size()) : std::string{ "none" };
                 if (now == s_was[i]) continue;
                 s_was[i] = now;
                 ++s_lines;
