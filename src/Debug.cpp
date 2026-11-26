@@ -24,8 +24,9 @@ namespace ngvr
         std::chrono::steady_clock::time_point g_loadedTime;
 
         // The player's nearest reference of a base form within 20 m, neither deleted nor disabled, and how far; null for none. With a_base
-        // 0, the nearest living actor other than the player, whatever its base (a leveled actor's is a form made at its spawn, so no ID a
-        // script can name).
+        // 0, the nearest living actor other than the player, whatever its base. A leveled actor's base is a form made at its spawn, so no
+        // ID a script can name: it matches by the base it was placed from too (ExtraLeveledCreature's original base), so "ngvr.prid
+        // FE009A20" finds the test cell's grenadier placed by placeatme.
         RE::TESObjectREFR* NearestOf(std::uint32_t a_base, float& a_distance)
         {
             auto* const me = RE::PlayerCharacter::GetSingleton();
@@ -34,7 +35,8 @@ namespace ngvr
             if (!me || !tes) return nullptr;
             tes->ForEachReferenceInRange(me->data.location, 1400.0f, [&](RE::TESObjectREFR* a_ref) {
                 auto* const base = a_ref ? a_ref->GetObjectReference() : nullptr;
-                const bool match = a_base ? base && base->GetFormID() == a_base
+                const auto* const leveled = a_base && a_ref && a_ref->extraList ? a_ref->extraList->GetByType<RE::ExtraLeveledCreature>() : nullptr;
+                const bool match = a_base ? base && (base->GetFormID() == a_base || (leveled && leveled->originalBase && leveled->originalBase->GetFormID() == a_base))
                                           : base && a_ref != me && a_ref->GetFormType() == RE::ENUM_FORM_ID::kACHR && !a_ref->IsDead(false);
                 if (match && !a_ref->IsDeleted() && !a_ref->IsDisabled()) {
                     const float d = a_ref->data.location.GetDistance(me->data.location);
