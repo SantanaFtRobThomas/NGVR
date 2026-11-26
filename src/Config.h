@@ -932,7 +932,7 @@ namespace ngvr
         std::string hiddenHints;                      // [Prompts] sHiddenHints: button hints hidden, by menu and path
         std::string noBackdropMenus = "DialogueMenu";   // menus that keep the world behind them clear of the panel's backdrop
         std::string closeMenus;   // [UI] sCloseMenus: game menus closed as they open
-        std::string wholePictureMenus = "LevelUpMenu";  // [UI] sWholePictureMenus: drawn into the game's picture, not iMenuLayer
+        std::string wholePictureMenus = "LevelUpMenu,PlayBinkMenu";  // [UI] sWholePictureMenus: drawn into the game's picture, not iMenuLayer
         bool        noMenuBlur = true;     // the world stays sharp behind menus
         bool        benchQuickExit = true;   // [UI] bBenchQuickExit: a bench left while the game still sits you at it closes at once (BenchExit.cpp)
         bool        benchQuickStand = true;  // [UI] bBenchQuickStand: a bench's way out ended as its menu closes (Camera.cpp QuickStand)
