@@ -7079,7 +7079,7 @@ The user's answers in playtest-open-2026-11-26.md. The next list, with a test fo
   listing), in `src/Holotape.cpp` (`PoseDeck`, off with `[Pipboy] bTapeDeckOpens`). Next, if the user wants it (26c Q23): find a
   wrist view where the deck shows at 1x, then the open pose.
 
-### Cinematics and credits, 26 November late (batches 1436 to 1460; 91e250e, 1cd02e3, 6d81ecc, 6587315, 0a6f562, 38ce338)
+### Cinematics and credits, 26 November late (batches 1436 to 1461; 91e250e, 1cd02e3, 6d81ecc, 6587315, 0a6f562, 38ce338)
 
 The user, away: "check the intro and outro cinematics/credits work OK with no glitches, trigger squeeze to skip".
 
@@ -7134,12 +7134,13 @@ The user, away: "check the intro and outro cinematics/credits work OK with no gl
   (0x141045e50) publishes white (+0x121 = 0; 0x142f4c690 white, 0x142f4c6a0 black) for the renderer's world fade. Nothing clears it
   but the next fader message: MQ101 stage 0 calls FadeOutGame(False, True, 3, 0.1, False) after the intro. From the console the white
   stays in VR (bkD5, 36 s). With that call as the video ends (batch-1458), both INIs as now: white two stills, black through its
-  3 s, the world at 27 s and FaderMenu closed (bkW0 the user's, bkW1 the repo's). The flat game is different, and not understood:
-  four runs of five (bkF1, bkF2, bkF4 the user's INI, bkF5 the repo's) went black with the Vault-Tec busy icon 2 to 4 s after the
-  video and then back to the world, the player moved (FallUI HUD's load toast, another view), with no fader message after the white
-  one (the probe in bkF4); one (bkF3) stayed white 12 s. The video's end does nothing but queue the white (0x140aeeba0: the new-game
-  bit, then 0x141083050, then hide), so the flat game's black and reload come from elsewhere. List 26c item 25 asks whether a real new
-  game fades in after the intro. The probe (FadeProbe.cpp) is kept in shots/work/s1112/probes, not built. The fader's code: AdvanceMovie 0x1410459d0 (reads
+  3 s, the world at 27 s and FaderMenu closed (bkW0 the user's, bkW1 the repo's). The flat game holds the white the same (bkF3,
+  shots timed from the white message: white 12 s). bkF1, bkF2, bkF4 and bkF5 seemed to go black with the Vault-Tec busy icon and
+  reload; that was the game's own startup: in a [General] bHarnessOnly run the harness counts the game loaded 5 s after its coc, but
+  the window shows the startup video (GameIntro_V3_B, the same video) for about 20 s more, then black with the busy icon, and the
+  world only about 29 s after (bkF6, no video command at all: the same sequence). Shots timed from a command's log line watched that.
+  The video's end does nothing but queue the white (0x140aeeba0: the new-game bit, then 0x141083050, then hide). List 26c item 25
+  asks whether a real new game fades in after the intro. The probe (FadeProbe.cpp) is kept in shots/work/s1112/probes, not built. The fader's code: AdvanceMovie 0x1410459d0 (reads
   root1.Menu_mc.FadeValue), ProcessMessage 0x141045810, the fade helper 0x141082eb0 (args: in/out, black, secs, stay, duration, obj,
   spinner, flags), the loading fade 0x1402d41d0 (black at once with the spinner).
 - **Not seen.** A real new game's intro (after the loading screen) and the main menu's own Credits entry: list 26c items 25 to 27.
