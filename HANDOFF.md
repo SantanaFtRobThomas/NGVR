@@ -7079,6 +7079,36 @@ The user's answers in playtest-open-2026-11-26.md. The next list, with a test fo
   listing), in `src/Holotape.cpp` (`PoseDeck`, off with `[Pipboy] bTapeDeckOpens`). Next, if the user wants it (26c Q23): find a
   wrist view where the deck shows at 1x, then the open pose.
 
+### Cinematics and credits, 26 November late (batches 1436 to 1442; 91e250e, 1cd02e3)
+
+The user, away: "check the intro and outro cinematics/credits work OK with no glitches, trigger squeeze to skip".
+
+- **What plays them.** The intro is MQ101's stage 0 fragment: `Game.PlayBink("Intro.bk2", interruptible, mute audio, mute music,
+  letterbox, new game)`. The ending is mq00script's EndGameBinks: input layer, `SetCharGenHudMode 3`, `FadeOutGame`, 5 s, then
+  `Endgame_{MALE,FEMALE}_{A,B}.bk2` with the same flags but not new game, 2 s, HUD mode 0, fade in. Both are PlayBinkMenu (flags
+  0x48289, its context 30's map has Start alone). FO4 rolls no credits after the ending: CreditsMenu opens only from the main menu
+  (case 0x36 of 0x141070050: Invoke SetToCredits, show CreditsMenu); it leaves by its movie's closeMenu on B. The pex were read with
+  a small reader in the scratchpad (pexcalls.py, Fallout4 - Misc.ba2 via tools/magpose/ba2.py).
+- **Harness recipes.** Intro: `10:cgf "Game.PlayBink" "Intro.bk2" 1 1 1 1 1`. Ending: `10:cqf MQ00 "MQ00Script.EndGameBinks"`
+  (the video at about 15 s). Credits in play: `10:ngvr.showmenu CreditsMenu`; at the main menu: testrun's `sStartupCommands=ngvr.showmenu
+  CreditsMenu` with shotwatch.sh on "showing the menu 'CreditsMenu'" (no world, so no dumps; never press there). The eye stills are
+  800 px while a video is up, 640 px otherwise: the dump's capture point, not the headset.
+- **The skip.** PlayBinkMenu's ShouldHandle (0x140aee9e0) takes any button while unarmed and only "YButton" while armed; OnButtonEvent
+  (0x140aeeae0) on release arms it (+0xF0, "allowConfirm" shows "(Y) SKIP") or, armed, stops the video. AdvanceMovie (0x140aee910)
+  disarms after uPlayBinkMenuSkipWindow, 3000 (0x142f2db40). Before 91e250e the triggers sent nothing there (bkI1: Start armed, the
+  left B's Y skipped; bkC1: the right B closed the credits) and the laser crossed the video (bkI0, bkE0).
+- **91e250e, `[Input] sTriggerPadMenus`** (PlayBinkMenu:Y,CreditsMenu:B, on): either trigger is that pad button there, as a menu's
+  press; the laser is off. bkI2: "RT SKIP"; its second squeeze 3.0 s later re-armed (the window passed). bkI3: two squeezes 1 s apart
+  skipped. bkE1: the ending skipped, black for the script's 2 s, the fade back with the hands. bkC2: "RT BACK", one squeeze closed
+  it; the B still held then reached play as Pipboy's down and up with no Pip-Boy, as a real pad's would. bkM0: the main menu's credits
+  with "RT BACK" (over "Press any button to start" only because the harness can't pass the splash).
+- **1cd02e3, `[UI] fVideoPanelWidth`** (0 in the repo; 1.8 in the user's INI since 20:00): 2.4 m at 1.5 m cut each eye's view of the
+  video's sides (bkE0); 1.6 had the whole frame in each eye (bkE2). Placed afresh as a video starts and ends with the panel up:
+  bkV0 started the intro over the credits, "placed 1.80 m wide ... for a video", and its skip "placed 2.40 m ..., the video over".
+  The installed state as a whole (batch-1441): bkI4 the intro at 1.8 m skipped by the right then the left trigger; bkC4 the credits.
+- **Not seen.** A real new game's intro (after the loading screen) and the main menu's own Credits entry: list 26c items 25 to 27.
+  Sound isn't heard in the harness (null sink).
+
 ### The 26 November answers, evening (batches 1413 to 1434; 82ad55d, c0a09a4, c1b8658, 23ac923, 30d9298, f66e4d6, f4ac6e1, 397a98a)
 
 The user's answers in playtest-open-2026-11-26b.md, after a crash at the main menu. The next list is playtest-open-2026-11-26c.md,
