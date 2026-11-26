@@ -1059,7 +1059,8 @@ namespace ngvr::panel
         if ((c.buttons & kTrigger) == 0) g_padSqueeze = false;
         else if ((triggerPad || input::TriggerPadSqueeze(hand)) && !g_padSqueeze) {
             g_padSqueeze = true;
-            REX::INFO("panel: the laser hand's trigger squeezed for a menu of [Input] sTriggerPadMenus: no click till it's let go");
+            REX::INFO("panel: the laser hand's trigger squeezed for a menu of [Input] sTriggerPadMenus: no click till it's let go (the menu {}, the "
+                "pad's route {})", triggerPad ? "up" : "gone", input::TriggerPadSqueeze(hand) ? "had it" : "hadn't");
         }
         if (!s.laserEnabled || !a_up || !g_placed || !c.tracked || !c.pose.valid || menu::QuickOpen() || menu::KeysOpen() || (lockpick::Active() && !lockpick::BoxUp()) || triggerPad) {
             if (wasDown && !g_padDown.empty()) {
