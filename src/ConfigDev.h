@@ -167,6 +167,7 @@ namespace ngvr::config
         "DLSS.fResetDistance",
         "DLSS.fJitterSignX",
         "DLSS.fJitterSignY",
+        "DLSS.bInterfaceNoJitter",
         "DLSS.fDynamicStep",
         "DLSS.iDynamicWindow",
         "DLSS.fDynamicLateShare",

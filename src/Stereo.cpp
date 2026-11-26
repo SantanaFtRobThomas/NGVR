@@ -3439,7 +3439,16 @@ namespace ngvr
                     iftTex = GameTarget(RE::BSGraphics::GetRendererData(), ift);
             }
             if (iftTex) DumpBmp(iftTex, DumpDir() / std::format("ift{}-eye{}-start.bmp", ift, g_eyeIndex));
+            // [DLSS] bInterfaceNoJitter: DLSS's sample offset (the eye's jitter, set before its world) out of the projection for the
+            // call. The item a menu shows turning (the weapons bench's gun) is drawn in it with no temporal pass after, so it shook by
+            // the offset from frame to frame: the user's "flickers/shimmers" of 26 November, item 5 (wbS: four presents, four pictures of
+            // the still gun; wbT, DLSS off, and wbU, this on: two, alternating). The world's frame already has its offset; it's put back
+            // for the rest of the eye's pass.
+            auto* const gfx = GetSettings().dlssInterfaceNoJitter ? RE::BSGraphics::State::GetSingleton() : nullptr;
+            const float offsetWas[2]{ gfx ? gfx->offsetX : 0.0f, gfx ? gfx->offsetY : 0.0f };
+            if (gfx) { gfx->offsetX = 0; gfx->offsetY = 0; }
             const auto result = g_interfaceFn[N](a_1, a_2, a_3, a_4);
+            if (gfx) { gfx->offsetX = offsetWas[0]; gfx->offsetY = offsetWas[1]; }
             if (iftTex) {
                 DumpBmp(iftTex, DumpDir() / std::format("ift{}-eye{}-end.bmp", ift, g_eyeIndex));
                 s_iftDone |= 1 << g_eyeIndex;

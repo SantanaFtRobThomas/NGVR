@@ -113,6 +113,7 @@ namespace ngvr
         bool        dlssDepthInverted = false;   // [DLSS] nearer is a higher depth value
         float       dlssJitterSignX = 1;   // [DLSS] test: which way DLSS is told the sample moved
         float       dlssJitterSignY = 1;
+        bool        dlssInterfaceNoJitter = true;   // [DLSS] bInterfaceNoJitter: no sample offset in the game's interface calls (a menu's item)
         float       dlssResetDistance = 300;   // [DLSS] a camera jump this far in one frame, in game units, starts its history again
         bool        zPrePass = false;      // [Stereo] the game's z-prepass; off, the G-buffer writes depth itself
         bool        ambientOcclusion = true;  // [Stereo] the game's ambient occlusion
