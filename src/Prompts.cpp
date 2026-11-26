@@ -1113,6 +1113,16 @@ namespace ngvr::prompts
         return out;
     }
 
+    glyphs::Glyph AImage(int a_hand)
+    {
+        const auto& s = GetSettings();
+        const auto* const headset = GetHeadset();
+        const auto set = KindOfSetting(s.promptsController);
+        Marks marks = DefaultMarks(set ? *set : KindOfRuntime(headset ? headset->ControllerType() : std::string()));
+        ApplyMarks(marks, s.promptsMarks);
+        return ImageOf(marks[static_cast<int>(a_hand == 0 ? Control::LeftA : Control::RightA)]);
+    }
+
     void DumpHints()
     {
         auto* task = F4SE::GetTaskInterface();

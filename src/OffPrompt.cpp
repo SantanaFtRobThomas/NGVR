@@ -69,8 +69,8 @@ namespace ngvr::offprompt
             return handle.get();
         }
 
-        // The other hand's lower face button: X on the left controller, A on the right.
-        glyphs::Glyph OtherGlyph(const Settings& a_s) { return a_s.gunHand == 1 ? glyphs::Glyph::X : glyphs::Glyph::A; }
+        // The other hand's A control's glyph, as the controllers in your hands have it: X on Touch's left, the d-pad's down on the Frame's.
+        glyphs::Glyph OtherGlyph(const Settings& a_s) { return prompts::AImage(a_s.gunHand == 1 ? 0 : 1); }
 
         void Clear(Card& a_card, const char* a_why)
         {

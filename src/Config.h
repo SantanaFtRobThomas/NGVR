@@ -1222,7 +1222,7 @@ namespace ngvr
         // [Prompts] the button hints in the game's menus and HUD
         bool        promptsEnabled = true;  // each hint shows the glyph of the VR control that presses it
         bool        logPrompts = false;     // each glyph given, into the log
-        std::string promptsController = "auto";   // [Prompts] sController: Touch, Index, Vive, WindowsMR, or auto: as the headset's runtime names them
+        std::string promptsController = "auto";   // [Prompts] sController: Touch, Index, Vive, WindowsMR, Frame, or auto: as the headset's runtime names them
         std::string promptsMarks;                 // [Prompts] sMarks: "Control=what, ..." over the controllers' own (PromptsLogic.h ApplyMarks)
         bool        promptsFavouriteStickClick = true;   // [Prompts] bFavouriteStickClick: the Pip-Boy's RB (Favorite) hint is the quick menu's stick click
         bool        promptsTrueHints = true;   // [Prompts] bTrueHints: each hint the control that does it here, or hidden

@@ -4,8 +4,9 @@
 // A hint's icon is one text field (IconHolderInstance.IconAnimInstance.Icon_tf). With the pad connected it holds one character in the
 // controller font ($Controller_Buttons, or _inverted), which draws a pad button; with the pad hidden for the laser's mouse mode, it holds
 // the key in the main font, as "R)". Read off the font (run bh6, a character a hint): A B C D are A B X Y, E the view button, G and L the
-// shoulders, H and M the stick clicks, I and N the triggers, O the menu button, F and K the sticks moved, P to W the d-pad, X and Y
-// the triggers again as wide pills; the lower case is the PlayStation set.
+// shoulders, H and M the stick clicks, I and N the triggers, O the menu button, F and K the sticks moved, X and Y the triggers again as
+// wide pills; the lower case is the PlayStation set. The d-pad is T U V W, its left, right, down and up, and P Q R S are positive,
+// negative, question and neutral (BSButtonHint's NameToTextMap, read from MainMenu.swf, 2026-11-26).
 #include "InputLogic.h"
 #include "RouteLogic.h"
 #include "UiLogic.h"
@@ -70,9 +71,11 @@ namespace ngvr::prompts
     // [Prompts] sController: the kind of controllers in your hands, which decides what each control's hint shows. Touch has A and B on
     // the right, X and Y on the left (Quest, Rift, Vive Cosmos and Focus, Reverb G2, and any the runtime names that isn't known here);
     // Index has A and B on each hand; Vive's wands have a menu button over a pad and no A; Windows' first motion controllers a menu button,
-    // a pad and a stick, and no A.
-    enum class Kind : int { Touch, Index, Vive, WindowsMR };
-    inline constexpr std::array<std::string_view, 4> kKindNames{ "Touch", "Index", "Vive", "WindowsMR" };
+    // a pad and a stick, and no A. Frame (the Steam Frame's) has A B X Y all on the right and a d-pad on the left: SteamVR's legacy
+    // binding for it (drivers/frame_controller, legacy_bindings_frame_controller.json) gives the right's A as A and its B, X and Y all
+    // as B, the left's d-pad down as A and its up, left and right as B, and either bumper as that hand's trigger.
+    enum class Kind : int { Touch, Index, Vive, WindowsMR, Frame };
+    inline constexpr std::array<std::string_view, 5> kKindNames{ "Touch", "Index", "Vive", "WindowsMR", "Frame" };
 
     // What a control's hint shows: one character of the game's controller font, its pad glyphs; or where those have nothing for the
     // button, a word in the hint's own font, shown as the game shows a key ("R GRIP)"). Neither: the hint's left as the game drew it.
@@ -116,11 +119,13 @@ namespace ngvr::prompts
     }
 
     // The kind from what the runtime calls the controllers: OpenVR's Prop_ControllerType_String ("oculus_touch", "knuckles",
-    // "vive_controller", "holographic_controller") or OpenXR's interaction profile ("/interaction_profiles/valve/index_controller").
+    // "vive_controller", "holographic_controller", "frame_controller") or OpenXR's interaction profile
+    // ("/interaction_profiles/valve/index_controller", "/interaction_profiles/valve/frame_controller_valve").
     inline Kind KindOfRuntime(std::string_view a_name)
     {
         const auto l = Lower(a_name);
         const auto has = [&](std::string_view w) { return l.find(w) != std::string::npos; };
+        if (has("frame_controller")) return Kind::Frame;
         if (has("knuckles") || has("index_controller")) return Kind::Index;
         if (has("vive_controller")) return Kind::Vive;   // not "vive_cosmos_controller", which has letters
         if (has("holographic") || has("microsoft/motion_controller")) return Kind::WindowsMR;
@@ -135,7 +140,9 @@ namespace ngvr::prompts
     }
 
     // The marks a kind has: the pad's glyphs where its buttons are the pad's (the triggers, Touch's letters, the stick clicks, the menu
-    // button), words where they aren't (the grips; the wands' menu button and pad). Vive's and Windows' A is no button: left alone.
+    // button), words where they aren't (the grips; the wands' menu button and pad). Vive's and Windows' A is no button: left alone. The
+    // Frame's right B is B (X and Y press it too), its left A and B the d-pad's down and up (left and right press B too), its left menu
+    // the view button.
     inline Marks DefaultMarks(Kind a_k)
     {
         Marks m;
@@ -154,6 +161,15 @@ namespace ngvr::prompts
             g(Control::LeftStickClick, 'H');
             g(Control::RightMenu, 'O');
             g(Control::LeftMenu, 'O');
+        } else if (a_k == Kind::Frame) {
+            g(Control::RightA, 'A');
+            g(Control::RightB, 'B');
+            g(Control::LeftA, 'V');
+            g(Control::LeftB, 'W');
+            g(Control::RightStickClick, 'M');
+            g(Control::LeftStickClick, 'H');
+            g(Control::RightMenu, 'O');
+            g(Control::LeftMenu, 'E');
         } else {
             t(Control::RightB, "R MENU");
             t(Control::LeftB, "L MENU");
@@ -168,12 +184,14 @@ namespace ngvr::prompts
         return m;
     }
 
-    // A pad button's name, as [Prompts] sMarks gives it, to its glyph: A B X Y, LB RB, LT RT, LS RS (the stick clicks), Menu, View. 0 if
-    // it's none of them.
+    // A pad button's name, as [Prompts] sMarks gives it, to its glyph: A B X Y, LB RB, LT RT, LS RS (the stick clicks), Menu, View, and
+    // the d-pad's DUp DDown DLeft DRight. 0 if it's none of them.
     inline char GlyphOfName(std::string_view a_name)
     {
         static constexpr std::pair<std::string_view, char> kNames[]{ { "A", 'A' }, { "B", 'B' }, { "X", 'C' }, { "Y", 'D' }, { "LB", 'G' }, { "RB", 'L' },
-            { "LT", 'I' }, { "RT", 'N' }, { "LS", 'H' }, { "RS", 'M' }, { "Menu", 'O' }, { "Start", 'O' }, { "View", 'E' }, { "Back", 'E' } };
+            { "LT", 'I' }, { "RT", 'N' }, { "LS", 'H' }, { "RS", 'M' }, { "Menu", 'O' }, { "Start", 'O' }, { "View", 'E' }, { "Back", 'E' },
+            { "DUp", 'W' }, { "DDown", 'V' }, { "DLeft", 'T' }, { "DRight", 'U' }, { "DpadUp", 'W' }, { "DpadDown", 'V' }, { "DpadLeft", 'T' },
+            { "DpadRight", 'U' } };
         for (const auto& [n, c] : kNames)
             if (SameWord(a_name, n)) return c;
         return 0;
@@ -311,8 +329,8 @@ namespace ngvr::prompts
     }
 
     // [Prompts] bNvvrGlyphs: the controllers' glyph (GlyphLogic.h, the user's NVVR design) drawn for a pad glyph of the game's controller
-    // font: A B X Y, the triggers, the stick clicks as the sticks. None for the rest (the bumpers, menu, view, the d-pad, the Pip-Boy's
-    // trigger pills), which keep the font's.
+    // font: A B X Y, the triggers, the stick clicks as the sticks, the d-pad's arms. None for the rest (the bumpers, menu, view, the
+    // Pip-Boy's trigger pills), which keep the font's.
     inline glyphs::Glyph ImageOfGlyph(char a_glyph)
     {
         switch (a_glyph) {
@@ -324,16 +342,23 @@ namespace ngvr::prompts
         case 'N': return glyphs::Glyph::RT;
         case 'H': return glyphs::Glyph::LS;
         case 'M': return glyphs::Glyph::RS;
+        case 'W': return glyphs::Glyph::DUp;
+        case 'V': return glyphs::Glyph::DDown;
+        case 'T': return glyphs::Glyph::DLeft;
+        case 'U': return glyphs::Glyph::DRight;
         default: return glyphs::Glyph::None;
         }
     }
-    // A mark's: its glyph's, or the grips' words as the grips. A hidden mark and any other word: none.
+    // A mark's: its glyph's, or the words for the buttons the pad has none for as theirs: the grips, the wands' (and Windows') menu
+    // buttons, the wands' pads. A hidden mark and any other word: none.
     inline glyphs::Glyph ImageOf(const Mark& a_m)
     {
         if (a_m.hide) return glyphs::Glyph::None;
         if (a_m.glyph) return ImageOfGlyph(a_m.glyph);
-        if (SameWord(a_m.text, "R GRIP")) return glyphs::Glyph::RGrip;
-        if (SameWord(a_m.text, "L GRIP")) return glyphs::Glyph::LGrip;
+        static constexpr std::pair<std::string_view, glyphs::Glyph> kWords[]{ { "R GRIP", glyphs::Glyph::RGrip }, { "L GRIP", glyphs::Glyph::LGrip },
+            { "R MENU", glyphs::Glyph::RMenu }, { "L MENU", glyphs::Glyph::LMenu }, { "R PAD", glyphs::Glyph::RPad }, { "L PAD", glyphs::Glyph::LPad } };
+        for (const auto& [word, g] : kWords)
+            if (SameWord(a_m.text, word)) return g;
         return glyphs::Glyph::None;
     }
     // The first font size in a text field's html (its SIZE="20"), or a_default.

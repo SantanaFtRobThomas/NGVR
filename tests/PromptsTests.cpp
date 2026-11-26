@@ -104,6 +104,19 @@ int main()
         CHECK(KindOfRuntime("/interaction_profiles/valve/index_controller") == Kind::Index && KindOfRuntime("/interaction_profiles/htc/vive_controller") == Kind::Vive);
         CHECK(KindOfRuntime("/interaction_profiles/microsoft/motion_controller") == Kind::WindowsMR && KindOfRuntime("") == Kind::Touch);
         CHECK(KindOfSetting(" index ") == Kind::Index && KindOfSetting("Vive") == Kind::Vive && !KindOfSetting("auto") && !KindOfSetting("") && !KindOfSetting("Quest"));
+        // the Steam Frame's: OpenVR's controller type and OpenXR's profile; its headset's own type isn't the controllers'
+        CHECK(KindOfRuntime("frame_controller") == Kind::Frame && KindOfRuntime("/interaction_profiles/valve/frame_controller_valve") == Kind::Frame);
+        CHECK(KindOfRuntime("frame_hmd") == Kind::Touch && KindOfSetting("frame") == Kind::Frame);
+        {
+            const Marks frame = DefaultMarks(Kind::Frame);
+            CHECK(frame[static_cast<int>(Control::RightA)].glyph == 'A' && frame[static_cast<int>(Control::RightB)].glyph == 'B');
+            CHECK(frame[static_cast<int>(Control::LeftA)].glyph == 'V' && frame[static_cast<int>(Control::LeftB)].glyph == 'W');   // the d-pad's down, up
+            CHECK(frame[static_cast<int>(Control::LeftMenu)].glyph == 'E' && frame[static_cast<int>(Control::RightGrip)].text == "R GRIP");
+            CHECK(frame[static_cast<int>(Control::RightTrigger)].glyph == 'N' && frame[static_cast<int>(Control::LeftStickClick)].glyph == 'H');
+            CHECK(ArmorActivateGlyph('A', 0, &frame) == 'V');   // power armor's exit on the left hand: the d-pad's down
+            // a pad X hint (sLeftA=X) shows the d-pad's down, a pad Y hint its up
+            CHECK(WantedMark(Shown{ true, true, "C" }, map, keys, frame).glyph == 'V' && WantedMark(Shown{ true, true, "D" }, map, keys, frame).glyph == 'W');
+        }
         const Marks touch = DefaultMarks(Kind::Touch), index = DefaultMarks(Kind::Index), vive = DefaultMarks(Kind::Vive);
         CHECK(touch[static_cast<int>(Control::LeftA)].glyph == 'C' && index[static_cast<int>(Control::LeftA)].glyph == 'A');
         CHECK(index[static_cast<int>(Control::LeftB)].glyph == 'B' && touch[static_cast<int>(Control::LeftB)].glyph == 'D');
@@ -255,11 +268,25 @@ int main()
         CHECK(ImageOfGlyph('A') == Glyph::A && ImageOfGlyph('C') == Glyph::X && ImageOfGlyph('D') == Glyph::Y && ImageOfGlyph('N') == Glyph::RT);
         CHECK(ImageOfGlyph('I') == Glyph::LT && ImageOfGlyph('M') == Glyph::RS && ImageOfGlyph('H') == Glyph::LS);
         CHECK(ImageOfGlyph('L') == Glyph::None && ImageOfGlyph('O') == Glyph::None && ImageOfGlyph('X') == Glyph::None);   // RB, menu, a pill
+        CHECK(ImageOfGlyph('W') == Glyph::DUp && ImageOfGlyph('V') == Glyph::DDown && ImageOfGlyph('T') == Glyph::DLeft && ImageOfGlyph('U') == Glyph::DRight);
+        CHECK(ImageOfGlyph('E') == Glyph::None && ImageOfGlyph('P') == Glyph::None);   // view; the font's "positive"
+        CHECK(GlyphOfName("DDown") == 'V' && GlyphOfName("dpadup") == 'W' && GlyphOfName("DLeft") == 'T' && GlyphOfName("DpadRight") == 'U');
         const Marks touch = DefaultMarks(Kind::Touch);
         CHECK(ImageOf(touch[static_cast<int>(Control::RightGrip)]) == Glyph::RGrip && ImageOf(touch[static_cast<int>(Control::LeftGrip)]) == Glyph::LGrip);
         CHECK(ImageOf(touch[static_cast<int>(Control::LeftA)]) == Glyph::X && ImageOf(touch[static_cast<int>(Control::RightMenu)]) == Glyph::None);
         const Marks vive = DefaultMarks(Kind::Vive);
-        CHECK(ImageOf(vive[static_cast<int>(Control::RightB)]) == Glyph::None && ImageOf(vive[static_cast<int>(Control::RightTrigger)]) == Glyph::RT);
+        CHECK(ImageOf(vive[static_cast<int>(Control::RightB)]) == Glyph::RMenu && ImageOf(vive[static_cast<int>(Control::RightTrigger)]) == Glyph::RT);
+        CHECK(ImageOf(vive[static_cast<int>(Control::LeftB)]) == Glyph::LMenu && ImageOf(vive[static_cast<int>(Control::RightStickClick)]) == Glyph::RPad);
+        CHECK(ImageOf(vive[static_cast<int>(Control::LeftStickClick)]) == Glyph::LPad && ImageOf(vive[static_cast<int>(Control::RightA)]) == Glyph::None);
+        const Marks wmrImages = DefaultMarks(Kind::WindowsMR), frameImages = DefaultMarks(Kind::Frame);
+        CHECK(ImageOf(wmrImages[static_cast<int>(Control::RightB)]) == Glyph::RMenu && ImageOf(wmrImages[static_cast<int>(Control::RightStickClick)]) == Glyph::RS);
+        CHECK(ImageOf(frameImages[static_cast<int>(Control::LeftA)]) == Glyph::DDown && ImageOf(frameImages[static_cast<int>(Control::LeftB)]) == Glyph::DUp);
+        CHECK(ImageOf(frameImages[static_cast<int>(Control::RightB)]) == Glyph::B && ImageOf(frameImages[static_cast<int>(Control::LeftMenu)]) == Glyph::None);
+        {   // sMarks' d-pad names, and a word naming the pad: the same images
+            Marks m = DefaultMarks(Kind::Touch);
+            ApplyMarks(m, "LeftA=DDown, RightStickClick=R PAD");
+            CHECK(ImageOf(m[static_cast<int>(Control::LeftA)]) == Glyph::DDown && ImageOf(m[static_cast<int>(Control::RightStickClick)]) == Glyph::RPad);
+        }
         Mark hidden;
         hidden.glyph = 'A';
         hidden.hide = true;

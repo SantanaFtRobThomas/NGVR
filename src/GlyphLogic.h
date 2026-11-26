@@ -3,6 +3,9 @@
 // after its fork and theirs), brought across for NGVR (the play test of 2026-11-19, "Bring across the glyphs you made for NVVR").
 // Each glyph is coverage in alpha, white, tinted where it's drawn as text is: A B X Y as discs with the letter cut out, the
 // triggers as slabs with LT or RT cut out, the grips as a slab with a grip and L or R, the sticks as a ring with LS or RS.
+// Added for NGVR (the user, 2026-11-26: "Create glyphs for the Vive controllers and Steam Frame"): the wands' menu button as the grip's
+// slab with three bars and L or R, their pad as a ring round a disc with L or R cut out; the d-pad (the Steam Frame's left hand) as
+// a cross, the arm pressed filled.
 // Pure logic, no game or D3D: tests/GlyphTests.cpp.
 #include <algorithm>
 #include <cmath>
@@ -12,7 +15,7 @@
 
 namespace ngvr::glyphs
 {
-    enum class Glyph : std::uint8_t { None, A, B, X, Y, LT, RT, LGrip, RGrip, LS, RS, Count };
+    enum class Glyph : std::uint8_t { None, A, B, X, Y, LT, RT, LGrip, RGrip, LS, RS, LMenu, RMenu, LPad, RPad, DUp, DDown, DLeft, DRight, Count };
 
     inline std::string_view Name(Glyph a_g)
     {
@@ -27,6 +30,14 @@ namespace ngvr::glyphs
         case Glyph::RGrip: return "RGrip";
         case Glyph::LS: return "LS";
         case Glyph::RS: return "RS";
+        case Glyph::LMenu: return "LMenu";
+        case Glyph::RMenu: return "RMenu";
+        case Glyph::LPad: return "LPad";
+        case Glyph::RPad: return "RPad";
+        case Glyph::DUp: return "DUp";
+        case Glyph::DDown: return "DDown";
+        case Glyph::DLeft: return "DLeft";
+        case Glyph::DRight: return "DRight";
         default: return "none";
         }
     }
@@ -34,7 +45,7 @@ namespace ngvr::glyphs
     // A hand's trigger: RT on the right (hand 1), LT on the left.
     inline Glyph TriggerOf(int a_hand) { return a_hand == 1 ? Glyph::RT : Glyph::LT; }
 
-    constexpr unsigned kPixels = 64, kColumns = 4, kRows = 3, kWidth = kPixels * kColumns, kHeight = kPixels * kRows;
+    constexpr unsigned kPixels = 64, kColumns = 4, kRows = 5, kWidth = kPixels * kColumns, kHeight = kPixels * kRows;
     static_assert(static_cast<unsigned>(Glyph::Count) - 1 <= kColumns * kRows, "every glyph a cell of the atlas");
 
     // A glyph's cell in the atlas, in pixels from its top left.
@@ -172,6 +183,43 @@ namespace ngvr::glyphs
                 c.Fill([&](float x, float y) { return Segment(x, y, gx0 + 3, ry, gx1 - 3, ry) - 1.1f; }, true);
             }
             Text(c, left ? "L" : "R", left ? 40.0f : 24.0f, m, 24, 5);
+            break;
+        }
+        case Glyph::LMenu:
+        case Glyph::RMenu: {   // the grip's slab, its grip three bars: the wands' (and Windows') menu button
+            const bool left = a_g == Glyph::LMenu;
+            slab();
+            c.Fill([&](float x, float y) { return RoundRect(x, y, 7.5f, 14.5f, 56.5f, 49.5f, 8); }, true);
+            const float bx0 = left ? 12.0f : 39.0f, bx1 = bx0 + 13;
+            for (int k = 0; k < 3; ++k) {
+                const float by = 23.0f + k * 9;
+                c.Fill([&](float x, float y) { return Segment(x, y, bx0, by, bx1, by) - 2.4f; });
+            }
+            Text(c, left ? "L" : "R", left ? 41.0f : 23.0f, m, 24, 5);
+            break;
+        }
+        case Glyph::LPad:
+        case Glyph::RPad:   // the stick's ring round a disc, L or R cut from it: the wands' pad, pressed
+            disc(m - 2);
+            c.Fill([&](float x, float y) { return Disc(x, y, m, m, m - 7); }, true);
+            c.Fill([&](float x, float y) { return Disc(x, y, m, m, m - 12); });
+            Text(c, a_g == Glyph::LPad ? "L" : "R", m, m, 22, 5, true);
+            break;
+        case Glyph::DUp:
+        case Glyph::DDown:
+        case Glyph::DLeft:
+        case Glyph::DRight: {   // a d-pad's cross in outline, the arm pressed filled
+            const float a0 = 21, a1 = 43, e0 = 2, e1 = 62;
+            const auto cross = [&](float x, float y, float in, float r) {
+                return std::min(RoundRect(x, y, a0 + in, e0 + in, a1 - in, e1 - in, r), RoundRect(x, y, e0 + in, a0 + in, e1 - in, a1 - in, r));
+            };
+            c.Fill([&](float x, float y) { return cross(x, y, 0, 5); });
+            c.Fill([&](float x, float y) { return cross(x, y, 4.5f, 1.5f); }, true);
+            float x0 = a0, y0 = e0, x1 = a1, y1 = 29;   // up
+            if (a_g == Glyph::DDown) { y0 = 35; y1 = e1; }
+            if (a_g == Glyph::DLeft) { x0 = e0; y0 = a0; x1 = 29; y1 = a1; }
+            if (a_g == Glyph::DRight) { x0 = 35; y0 = a0; x1 = e1; y1 = a1; }
+            c.Fill([&](float x, float y) { return RoundRect(x, y, x0, y0, x1, y1, 5); });
             break;
         }
         default: break;

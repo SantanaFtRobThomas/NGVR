@@ -18,6 +18,10 @@ namespace ngvr::prompts
     // hints show (bTrueHints), or by [Input]'s map. With [Prompts] bEnabled off, the pad button's own. On the UI thread.
     PadMark MarkOfPad(std::string_view a_pad);
 
+    // The glyph a hand's A control ([Input] sRightA, sLeftA) has on the controllers in your hands (sController, sMarks): Touch's X on
+    // the left, the Frame's d-pad down; None where it has none (the wands). Any thread.
+    glyphs::Glyph AImage(int a_hand);
+
     // [Prompts] bEnabled: each frame, every button hint whose key or pad button a VR control presses shows that control's glyph.
     // Called from Present; the work is a UI task.
     void Update();
