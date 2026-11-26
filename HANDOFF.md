@@ -7079,7 +7079,7 @@ The user's answers in playtest-open-2026-11-26.md. The next list, with a test fo
   listing), in `src/Holotape.cpp` (`PoseDeck`, off with `[Pipboy] bTapeDeckOpens`). Next, if the user wants it (26c Q23): find a
   wrist view where the deck shows at 1x, then the open pose.
 
-### Cinematics and credits, 26 November late (batches 1436 to 1442; 91e250e, 1cd02e3)
+### Cinematics and credits, 26 November late (batches 1436 to 1458; 91e250e, 1cd02e3, 6d81ecc, 6587315, 0a6f562)
 
 The user, away: "check the intro and outro cinematics/credits work OK with no glitches, trigger squeeze to skip".
 
@@ -7092,7 +7092,9 @@ The user, away: "check the intro and outro cinematics/credits work OK with no gl
 - **Harness recipes.** Intro: `10:cgf "Game.PlayBink" "Intro.bk2" 1 1 1 1 1`. Ending: `10:cqf MQ00 "MQ00Script.EndGameBinks"`
   (the video at about 15 s). Credits in play: `10:ngvr.showmenu CreditsMenu`; at the main menu: testrun's `sStartupCommands=ngvr.showmenu
   CreditsMenu` with shotwatch.sh on "showing the menu 'CreditsMenu'" (no world, so no dumps; never press there). The eye stills are
-  800 px while a video is up, 640 px otherwise: the dump's capture point, not the headset.
+  800 px while a video is up, 640 px otherwise: with no world render the eyes are the "panel eyes" texture at the headset's own
+  size (1600 on the fake headset) instead of the 1280 eye texture, the path the main menu and every loading screen take. Whether the
+  switch shows as a hitch in the headset isn't measured.
 - **The skip.** PlayBinkMenu's ShouldHandle (0x140aee9e0) takes any button while unarmed and only "YButton" while armed; OnButtonEvent
   (0x140aeeae0) on release arms it (+0xF0, "allowConfirm" shows "(Y) SKIP") or, armed, stops the video. AdvanceMovie (0x140aee910)
   disarms after uPlayBinkMenuSkipWindow, 3000 (0x142f2db40). Before 91e250e the triggers sent nothing there (bkI1: Start armed, the
@@ -7102,12 +7104,40 @@ The user, away: "check the intro and outro cinematics/credits work OK with no gl
   skipped. bkE1: the ending skipped, black for the script's 2 s, the fade back with the hands. bkC2: "RT BACK", one squeeze closed
   it; the B still held then reached play as Pipboy's down and up with no Pip-Boy, as a real pad's would. bkM0: the main menu's credits
   with "RT BACK" (over "Press any button to start" only because the harness can't pass the splash).
+- **6d81ecc, the held squeeze.** The credits close on the B press, so the laser came back with the squeeze held and clicked what it
+  pointed at (bkH0: the container's row under the credits; at the main menu that would be Credits again). Input marks a trigger press
+  routed as a sTriggerPadMenus menu's; the panel takes no click from it till it's let go (bkH1: none). The held B's release then
+  closed the container in both runs, as a real pad's B would; at the main menu it's the release a pad's B tap sends too. A fresh
+  squeeze clicking again after the release is by the code, not a run.
 - **1cd02e3, `[UI] fVideoPanelWidth`** (0 in the repo; 1.8 in the user's INI since 20:00): 2.4 m at 1.5 m cut each eye's view of the
   video's sides (bkE0); 1.6 had the whole frame in each eye (bkE2). Placed afresh as a video starts and ends with the panel up:
   bkV0 started the intro over the credits, "placed 1.80 m wide ... for a video", and its skip "placed 2.40 m ..., the video over".
   The installed state as a whole (batch-1441): bkI4 the intro at 1.8 m skipped by the right then the left trigger; bkC4 the credits.
+- **Dense stills** (bkV1, bkD1, bkD2, every 0.2 s): a video starting over play or over the credits, and a skip, show no frame of world
+  or HUD inside the video and no frame at the old width; the start goes through a few dark frames, as the video itself begins.
+- **6587315, the repo INI's video black.** With `[Stereo] iBlackAfterPresents=0`, the shipped default, the eyes keep the last world
+  while a video plays and the panel went over it from the menus' layer (bMenuOnly); the game draws a Bink straight into its picture,
+  so the panel was black through the whole video (bkD7, bkR0, bkR4: mean 0.388 every still). PlayBinkMenu is now in
+  `[UI] sWholePictureMenus` by default (LevelUpMenu,PlayBinkMenu): bkR3 the video on the panel. The user's INI never showed it (its 2).
+- **0a6f562, the repo INI's missing fades.** Game.FadeOutGame never reached the eyes with the repo INI (bkK0) and did with the user's
+  (bkK1). A ddmin over the 390 differing keys (bisect-fade.py, bkB12 to bkB21) found `[Stereo] iWorldTargetOther`: the fade is an
+  image-space pass after the tonemap that ends in target 4, and -1 took 3. Defaults now the user's: 4, with sWorldTargetOnlyMenus=
+  ContainerMenu,BarterMenu,PipboyMenu,ExamineMenu (Config.cpp's fallback was empty). bkK2 fades out and in; bkK3 (-1) doesn't; bkG0
+  the container's item on the panel only. The first bisect (bkB01 to bkB11) assumed one key's repo value stops the fade and reset
+  the keys it had ruled out each run, so it ended on a key that changes nothing; the ddmin keeps every other key at the repo's.
+- **The new-game video's white.** PlayBink's new-game flag (bit 0x10 of PlayBinkMenu's +0x100) makes the game show FaderMenu with
+  data flag 0x2 as the video ends: the movie's SetImmediateWhiteFullFade (FadeRect white, alpha 1, spinner hidden) and the C++ side
+  (0x141045e50) publishes white (+0x121 = 0; 0x142f4c690 white, 0x142f4c6a0 black) for the renderer's world fade. Nothing clears it
+  but the next fader message: MQ101 stage 0 calls FadeOutGame(False, True, 3, 0.1, False) after the intro. From the console the white
+  stays, flat (bkF3) and in VR (bkD5, 36 s) alike. With that call as the video ends (batch-1458), both INIs as now: white two stills,
+  black through its 3 s, the world at 27 s and FaderMenu closed (bkW0 the user's, bkW1 the repo's). bkF1, bkF2 and bkF4 (flat, the user's INI) showed black with the Vault-Tec busy
+  icon and then the world instead, with no fader message after the white one; not understood, and the probe (FadeProbe.cpp, kept in
+  shots/work/s1112/probes, not built) made no difference to it. The fader's code: AdvanceMovie 0x1410459d0 (reads
+  root1.Menu_mc.FadeValue), ProcessMessage 0x141045810, the fade helper 0x141082eb0 (args: in/out, black, secs, stay, duration, obj,
+  spinner, flags), the loading fade 0x1402d41d0 (black at once with the spinner).
 - **Not seen.** A real new game's intro (after the loading screen) and the main menu's own Credits entry: list 26c items 25 to 27.
-  Sound isn't heard in the harness (null sink).
+  Sound isn't heard in the harness (null sink). The repo INI's `iBlackAfterPresents=0` still leaves the last world, fixed to the head,
+  round a video's panel; left as it is (it changes every loading screen), the user's INI has 2.
 
 ### The 26 November answers, evening (batches 1413 to 1434; 82ad55d, c0a09a4, c1b8658, 23ac923, 30d9298, f66e4d6, f4ac6e1, 397a98a)
 
