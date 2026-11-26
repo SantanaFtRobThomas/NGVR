@@ -103,6 +103,8 @@ namespace ngvr::config
         "Debug.bDumpHudMovie",
         "Debug.bDumpFlipUi",
         "Debug.bDumpFlipLayer",
+        "Debug.iDumpInterfaceTarget",
+        "Debug.fDumpInterfaceTargetAt",
         "Debug.sDumpMenus",
         "Debug.bDumpButtonHints",
         "Debug.sGlyphTest",

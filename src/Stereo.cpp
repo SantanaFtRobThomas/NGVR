@@ -3424,7 +3424,22 @@ namespace ngvr
             const bool label = gputimer::PassTracing() && !g_passTrace;
             if (label) g_passStage = N == 0 ? "if0" : "if1";
             const char* const outerStage = threadtrace::EnterStage(N == 0 ? "interface 0" : "interface 1");   // [Debug] sPixelTrace's draws named by it
+            // [Debug] iDumpInterfaceTarget: a game target at the first call's start and end in each eye, once (the left eye's, then the right's).
+            static int s_iftDone = 0;   // bit 0 the left eye's, bit 1 the right's
+            const int ift = GetSettings().dumpInterfaceTarget;
+            ID3D11Texture2D* iftTex = nullptr;
+            if constexpr (N == 0) {
+                if (ift >= 0 && s_iftDone != 3 && g_eyeIndex >= 0 && g_eyeIndex <= 1 && !(s_iftDone & (1 << g_eyeIndex)) &&
+                    (g_eyeIndex == 0 || (s_iftDone & 1) != 0) && DebugSecondsSinceLoad() >= GetSettings().dumpInterfaceTargetAt)
+                    iftTex = GameTarget(RE::BSGraphics::GetRendererData(), ift);
+            }
+            if (iftTex) DumpBmp(iftTex, DumpDir() / std::format("ift{}-eye{}-start.bmp", ift, g_eyeIndex));
             const auto result = g_interfaceFn[N](a_1, a_2, a_3, a_4);
+            if (iftTex) {
+                DumpBmp(iftTex, DumpDir() / std::format("ift{}-eye{}-end.bmp", ift, g_eyeIndex));
+                s_iftDone |= 1 << g_eyeIndex;
+                REX::INFO("stereo: render target {} dumped at the first interface call's start and end in eye {} ([Debug] iDumpInterfaceTarget)", ift, g_eyeIndex);
+            }
             threadtrace::EnterStage(outerStage);
             if (label) g_passStage = N == 0 ? "is.15-21" : "is.after";
             if (kept) g_context->CopyResource(kept, g_keptScreen);

@@ -1395,6 +1395,8 @@ namespace ngvr
         bool        logHandDamping = false; // [Hands] bHandDamping: the right controller as read and steadied, and the hand drawn, after it jumps
         bool        dumpHudMovie = false;  // the HUD movie's display tree into the log at each flipbook frame
         bool        dumpFlipUi = false;    // the game's own picture, its menus drawn flat, at each flipbook frame (flipNN-ui.bmp)
+        int         dumpInterfaceTarget = -1;      // [Debug] iDumpInterfaceTarget: a game target dumped at each eye's first interface call's start and end
+        float       dumpInterfaceTargetAt = 12;    // [Debug] fDumpInterfaceTargetAt: seconds after a load
         bool        dumpFlipLayer = false; // [Debug] bDumpFlipLayer: the menus' layer as the panel takes it and the eyes before it, at each flipbook frame and the 3 presents after
         std::vector<std::string> dumpMenus;   // these menus' display trees into the log at each flipbook frame, while open
         std::vector<std::string> movieSet;    // [Debug] sMovieSet: "Menu|path.member=value" entries set on each frame, while that menu's open

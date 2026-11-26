@@ -1824,6 +1824,8 @@ namespace ngvr
             s.dumpHudMovie = r.getBool("Debug", "bDumpHudMovie", s.dumpHudMovie);
             s.dumpFlipUi = r.getBool("Debug", "bDumpFlipUi", s.dumpFlipUi);
             s.dumpFlipLayer = r.getBool("Debug", "bDumpFlipLayer", s.dumpFlipLayer);
+            s.dumpInterfaceTarget = std::clamp(r.getInt("Debug", "iDumpInterfaceTarget", s.dumpInterfaceTarget), -1, 200);
+            s.dumpInterfaceTargetAt = r.getFloat("Debug", "fDumpInterfaceTargetAt", s.dumpInterfaceTargetAt);
             s.dumpMenus = stringList(r.getString("Debug", "sDumpMenus", ""));
             s.movieSet.clear();
             {
