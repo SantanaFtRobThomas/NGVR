@@ -833,6 +833,7 @@ namespace ngvr
         std::string keepScreenMenus;   // [Stereo] sKeepScreenMenus: while one's up, the screen target ([Pipboy] iScreenTarget) kept through the left eye's interface call
         std::string interfaceOnceMenus;   // [Stereo] sInterfaceOnceMenus: while one's up, the interface's 3D pieces drawn in the right eye's image-space pass only
         bool interfaceLayersOnce = false;   // [Stereo] bInterfaceLayersOnce: the interface's second call in the right eye's image-space pass only
+        std::vector<std::string> interfaceDrawLast{ "FlatScreenModel" };   // [Stereo] sInterfaceDrawLast: renderers drawn after the others of their depth in each interface call
         bool imageSpaceTailOnce = false;    // [Stereo] bImageSpaceTailOnce: image-space effects 15 to 21 in the right eye's pass only
         bool imageSpaceTailUnbind = true;   // [Stereo] bImageSpaceTailUnbind (dev): with it, the render targets' textures taken off as those passes would
         bool        eyeSizedTargets = true; // the engine's screen-sized render targets are made at the eye size, not the window's

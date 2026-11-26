@@ -900,6 +900,7 @@ namespace ngvr
                 }
                 return out;
             };
+            s.interfaceDrawLast = stringList(r.getString("Stereo", "sInterfaceDrawLast", "FlatScreenModel"));
             auto floatsInto = [](const std::string& text, float* a_out, int a_count) {
                 std::string_view rest = text;
                 for (int i = 0; i < a_count && !rest.empty(); ++i) {

@@ -3316,6 +3316,67 @@ namespace ngvr
             }
             return up != nullptr;
         }
+        // [Stereo] sInterfaceDrawLast: these renderers drawn after the others of their depth in each interface call. At each call the game
+        // sorts its menu renderers by depth with a sort that swaps two of equal depth every time (0x140a3cbe0, 0x140a3f550), so the order of
+        // FlatScreenModel and HUDScreenModel, both drawn in the second call, flipped at each call: with three calls a frame it flipped each
+        // frame, with four it held one way or the other for the whole menu. The weapons bench's highlight of the picked part shows only with
+        // FlatScreenModel drawn last: the user's flicker of 26 November, item 4. For the call its depth is raised by one, which only the
+        // sorts read, while no renderer drawn in the call has a greater depth; put back after it, under the renderers' lock.
+        class DrawLast
+        {
+        public:
+            explicit DrawLast(bool a_secondCall)
+            {
+                const auto& names = GetSettings().interfaceDrawLast;
+                if (names.empty()) return;
+                static REL::Relocation<RE::BSReadWriteLock*> lock{ REL::ID(4803745) };
+                static REL::Relocation<RE::BSTArray<RE::Interface3D::Renderer*>*> renderers{ REL::ID(4803746) };
+                const RE::BSAutoWriteLock l{ *lock };
+                std::vector<RE::Interface3D::Renderer*> drawn;
+                for (auto* r : *renderers)
+                    if (r && r->enabled && r->postAA == a_secondCall) drawn.push_back(r);
+                std::string said;
+                int raise = 0;
+                for (const auto& name : names) {
+                    const auto it = std::ranges::find_if(drawn, [&](const RE::Interface3D::Renderer* a_r) { return a_r->name.c_str() && _stricmp(a_r->name.c_str(), name.c_str()) == 0; });
+                    if (it == drawn.end()) continue;
+                    auto* const r = *it;
+                    const auto depth = r->depth.underlying();
+                    std::string ties;
+                    bool above = false;
+                    for (const auto* other : drawn) {
+                        if (other == r || std::ranges::any_of(m_raised, [&](const auto& a_was) { return a_was.first == other; })) continue;
+                        const auto otherDepth = other->depth.underlying();
+                        if (otherDepth > depth) above = true;
+                        if (otherDepth == depth) ties += std::format("{}'{}'", ties.empty() ? "" : ", ", other->name.c_str() ? other->name.c_str() : "?");
+                    }
+                    if (ties.empty() || above) continue;
+                    m_raised.emplace_back(r, depth);
+                    r->depth = static_cast<RE::UI_DEPTH_PRIORITY>(depth + 1 + raise++);
+                    said += std::format(" '{}' after {};", name, ties);
+                }
+                static std::string s_said;
+                static int s_lines = 0;
+                if (said != s_said && s_lines < 20) {
+                    ++s_lines;
+                    if (!said.empty()) REX::INFO("stereo: in the interface's {} call,{} drawn after those of its depth ([Stereo] sInterfaceDrawLast)", a_secondCall ? "second" : "first", said);
+                }
+                if (!said.empty() || a_secondCall) s_said = said;
+            }
+            ~DrawLast()
+            {
+                if (m_raised.empty()) return;
+                static REL::Relocation<RE::BSReadWriteLock*> lock{ REL::ID(4803745) };
+                const RE::BSAutoWriteLock l{ *lock };
+                for (auto& [r, depth] : m_raised) r->depth = static_cast<RE::UI_DEPTH_PRIORITY>(depth);
+            }
+            DrawLast(const DrawLast&) = delete;
+            DrawLast& operator=(const DrawLast&) = delete;
+
+        private:
+            std::vector<std::pair<RE::Interface3D::Renderer*, std::int32_t>> m_raised;
+        };
+
         ID3D11Texture2D* ScreenToKeep()
         {
             const auto& s = GetSettings();
@@ -3486,7 +3547,10 @@ namespace ngvr
             const float offsetWas[2]{ gfx ? gfx->offsetX : 0.0f, gfx ? gfx->offsetY : 0.0f };
             if (gfx) { gfx->offsetX = 0; gfx->offsetY = 0; }
             g_inInterface = true;
+            std::optional<DrawLast> drawLast;
+            drawLast.emplace(N == 1);   // [Stereo] sInterfaceDrawLast
             const auto result = g_interfaceFn[N](a_1, a_2, a_3, a_4);
+            drawLast.reset();
             g_inInterface = false;
             if (gfx) { gfx->offsetX = offsetWas[0]; gfx->offsetY = offsetWas[1]; }
             if (iftTex) {
