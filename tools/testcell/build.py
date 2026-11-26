@@ -43,7 +43,9 @@ The cell:
 
 The arena    The yard's empty east end (x 3200 to 6900, y -1760 to -800) has a navmesh, the only one in the cell, so an actor there
                   walks: `bat ngvr-raider` (tools/testcell/ngvr-raider.txt) puts the player there with a melee raider that comes at
-                  them. Everywhere else the dummies stand where they are put, and a companion brought here won't walk.
+                  them. `bat ngvr-grenadier` (tools/testcell/ngvr-grenadier.txt) puts a raider with frag grenades and no gun there
+                  and the player 1600 units west, off the arena, out of its reach: it stands off and throws grenades at them. Everywhere
+                  else the dummies stand where they are put, and a companion brought here won't walk.
 
 The plugin is light (ESL-flagged), its own form ids 0x800 up. Masters: Fallout4.esm, and DLCRobot.esm for the robot workbench (left out
 with --no-dlc or when it's missing).
@@ -64,6 +66,9 @@ DEBUG_RANGE = 0x9BD2A           # Fallout4.esm's DebugRange cell
 SOUTH = 0.0                     # rot z for a thing whose front faces south (-y)
 NORTH_FACING_SOUTH = math.pi    # an actor's heading to face south
 TILE = 512
+
+GRENADIER_ATTACK_RADIUS = 2048   # units: the grenadier attacks a player inside this
+GRENADIER_COUNT = 5   # the grenadier's frag grenades: it throws without using them up, so these are only what its body leaves
 
 # The long note's text: several pages of the book menu.
 NOTE_LONG = (
@@ -108,7 +113,7 @@ class Masters:
 
     def __init__(self, data, dlc):
         types = {'FURN', 'CONT', 'STAT', 'MSTT', 'MISC', 'TERM', 'NPC_', 'FACT', 'KYWD', 'LCRT', 'CELL', 'REFR', 'ACHR', 'OTFT', 'AVIF', 'ACTI', 'NOTE',
-                 'BOOK'}
+                 'BOOK', 'WEAP', 'LVLI'}
         self.names = ['Fallout4.esm']
         self.plugins = {'Fallout4.esm': esp.Plugin(os.path.join(data, 'Fallout4.esm'), types, {DEBUG_RANGE})}
         if dlc and os.path.exists(os.path.join(data, 'DLCRobot.esm')):
@@ -597,6 +602,38 @@ def build(m, hostile=False):
                                                        NOTE_LONG)]))
     print(f"the comic table at ({tx:.0f} -1050), its top at z {thi[2]}: references for prid: comic {things[0] & 0xFFF:03X}, bobblehead "
           f"{things[1] & 0xFFF:03X}, note {things[2] & 0xFFF:03X} (the note's base {note & 0xFFF:03X}), the note {len(NOTE_LONG)} characters")
+    # The grenadier, for catching thrown grenades (the user, 2026-11-26: "add a raider that throws grenades to see if I can catch
+    # those"): the game's LvlRaiderGrenade (a pipe pistol and one frag grenade) with GRENADIER_COUNT frag grenades and no gun, so only
+    # grenades come at the player. Its inventory its own (the template's flag 0x100 off: with it, grn1 had the template's one grenade
+    # and pistol), and its AI data (0x10 off): the grenade raider's, very aggressive and foolhardy, with an attack radius as the game's
+    # Aggro raiders have; with the template's, which has none, it took 24 s to notice the player 1600 units off (grn21). An NPC doesn't
+    # use up what it throws (grn16: 50 before and after its throws). Not placed: `bat ngvr-grenadier` (tools/testcell/ngvr-grenadier.txt)
+    # puts it in the arena and the player out of its reach, where it stands off and throws (grn16; with the game's own settings it
+    # killed the player in 30 s, grn17); with the player on the arena's navmesh it runs in and punches (grn4, grn10). The last form
+    # made, so every earlier one keeps its id.
+    grenadier = b.new()
+    gsubs, items = [], 0
+    for st, d in m.rec('LvlRaiderGrenade').subs:
+        if st == 'EDID':
+            d = esp.zstr('NGVRTestGrenadier')
+        elif st == 'ACBS':   # its inventory and AI data its own
+            tflags, = struct.unpack_from('<H', d, 14)
+            d = d[:14] + struct.pack('<H', tflags & ~0x110) + d[16:]
+        elif st == 'AIDT':   # it attacks inside GRENADIER_ATTACK_RADIUS, as the game's Aggro raiders do (AIDT byte 6 and the attack radius)
+            d = d[:6] + bytes([1]) + d[7:16] + struct.pack('<I', GRENADIER_ATTACK_RADIUS) + d[20:]
+        elif st == 'CNTO':
+            fid, n = struct.unpack('<Ii', d)
+            if fid == m.fid('LL_PipeGun_Pistol_SemiAuto'):
+                continue
+            if fid == m.fid('fragGrenade'):
+                d = struct.pack('<Ii', fid, GRENADIER_COUNT)
+            items += 1
+        gsubs.append((st, d))
+        if st == 'OBND':
+            gsubs.append(('FULL', esp.zstr('Test Grenadier')))
+    gsubs = [(st, u32(items) if st == 'COCT' else d) for st, d in gsubs]
+    next(g for g in groups if g.label == b'NPC_').items.append(esp.Rec('NPC_', grenadier, gsubs))
+    print(f"the grenadier (NGVRTestGrenadier, 'Test Grenadier'): base {grenadier & 0xFFF:03X}, {GRENADIER_COUNT} frag grenades, no gun")
     print(f"the locked row (novice), references for prid: {' '.join(f'{r & 0xFFF:03X}' for r in locked)}; it ends at x {lx:.0f}")
     print(f"{copied} references copied from DebugRange, {len(b.persistent) + len(b.temporary)} in the cell, forms 0x800 to {b.next - 1:#x}")
     print(f"for ngvr.prid, the low 12 bits of the runtime ids (FE, the light slot, then these): talker {talker_base & 0xFFF:03X}, "
