@@ -97,6 +97,9 @@ namespace ngvr
             return ui && std::ranges::any_of(*s_names, [&](const RE::BSFixedString& a_n) { return menus::IsOpen(ui, a_n); });
         }
 
+        // [Input] sTriggerPadMenus: each hand's trigger press that went down as such a menu's, till it's let go (input::TriggerPadSqueeze).
+        std::atomic<bool> g_padSqueeze[2]{};
+
         // [Input] sTriggerPadMenus: the pad button both triggers press now, by the first entry whose menu is open; 0 for none. The entries
         // are made into the game's strings once per list. Any thread.
         std::uint32_t TriggerPadNow()
@@ -546,12 +549,14 @@ namespace ngvr
                         // press keeps its button till it's let go.
                         s_menuPress[i] = routed[i].why == route::Why::MenuLayout || routed[i].why == route::Why::TriggerPad;
                         s_menuUse[i] = routed[i];
+                        if (c.bit == kTrigger) g_padSqueeze[hand] = routed[i].why == route::Why::TriggerPad;
                         if (routed[i].why == route::Why::TriggerPad)
                             REX::INFO("input: control {} pressed: the pad's {} ([Input] sTriggerPadMenus)", i, input::PadNameOf(routed[i].pad));
                         else if (s_menuPress[i] && s.logInputEvents)
                             REX::INFO("input: control {} pressed in a menu: {} ([Input] bMenuLayout)", i, routed[i].via == route::Via::Click ? std::string("the laser's click") : std::format("the pad's {}", input::PadNameOf(routed[i].pad)));
                     }
                     if (!down) s_menuPress[i] = s_nudgePress[i] = false;
+                    if (!down && c.bit == kTrigger) g_padSqueeze[hand] = false;
                     s_wasDown[i] = down;
                 }
                 const bool menu = s_menuPress[i];
@@ -1236,6 +1241,7 @@ namespace ngvr
     }
 
     std::uint32_t input::TriggerPadMenuButton() { return TriggerPadNow(); }
+    bool          input::TriggerPadSqueeze(int a_hand) { return a_hand >= 0 && a_hand < 2 && g_padSqueeze[a_hand].load(); }
 
     route::Uses input::Route(bool a_mouse)
     {

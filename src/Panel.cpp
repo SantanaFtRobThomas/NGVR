@@ -137,6 +137,7 @@ namespace ngvr::panel
         bool           g_haveCursor = false;
         ui::ClickHold  g_hold;
         bool           g_clickDown = false;
+        bool           g_padSqueeze = false;   // [Input] sTriggerPadMenus: the laser hand's trigger was pulled there, and isn't let go yet
         std::atomic<int> g_clickHand{ -1 };
         std::atomic<int> g_stickHand{ -1 };   // [Laser] bHandStickSteps
         std::atomic<bool> g_mouseMode{ false };
@@ -1051,6 +1052,15 @@ namespace ngvr::panel
         // ([Input] bOwnKeyboard). Nor while the hands work a lock ([Lockpick] bVR): its trigger turns the lock. Nor over a video or the
         // credits ([Input] sTriggerPadMenus): either trigger is their button, and nothing there is pointed at.
         const bool triggerPad = input::TriggerPadMenuButton() != 0;
+        // A squeeze that was such a menu's isn't a click once the laser comes back: the credits close on the press, and the main menu's
+        // Credits, still under the laser, would have been clicked as the squeeze went on (bkH0: a container's row was). The trigger clicks
+        // again once it's let go. Seen here or by the pad's route, which takes the press while the menu is still up: here the credits were
+        // gone 0.02 s after it, before the panel saw the pull.
+        if ((c.buttons & kTrigger) == 0) g_padSqueeze = false;
+        else if ((triggerPad || input::TriggerPadSqueeze(hand)) && !g_padSqueeze) {
+            g_padSqueeze = true;
+            REX::INFO("panel: the laser hand's trigger squeezed for a menu of [Input] sTriggerPadMenus: no click till it's let go");
+        }
         if (!s.laserEnabled || !a_up || !g_placed || !c.tracked || !c.pose.valid || menu::QuickOpen() || menu::KeysOpen() || (lockpick::Active() && !lockpick::BoxUp()) || triggerPad) {
             if (wasDown && !g_padDown.empty()) {
                 for (const auto& m : g_padDown) TellMovie(m, -1, -1, false);
@@ -1154,7 +1164,7 @@ namespace ngvr::panel
                 cursorV = g_screen.v0 + sv * (g_screen.v1 - g_screen.v0);
             }
         }
-        const bool pulled = (c.buttons & kTrigger) != 0;
+        const bool pulled = (c.buttons & kTrigger) != 0 && !g_padSqueeze;   // not a squeeze begun over a video or the credits, above
         // [Laser] bConsolePick: a pull off the console's panel picks what the laser points at, as a PC's click in the world does.
         static bool s_pickPulled = false;
         if (pulled && !s_pickPulled && !g_hit.hit && !wasDown && s.laserConsolePick &&

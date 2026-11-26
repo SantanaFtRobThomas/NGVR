@@ -37,6 +37,9 @@ namespace ngvr
         // [Input] sTriggerPadMenus: the pad button both triggers press now, with one of those menus open (a video, the credits); 0 for
         // none. The panel has no laser meanwhile. Any thread.
         std::uint32_t TriggerPadMenuButton();
+        // [Input] sTriggerPadMenus: a_hand's trigger press went down as such a menu's and isn't let go yet. The credits close on the
+        // press, so the laser comes back with it still held: the panel doesn't take it for a click. Any thread.
+        bool TriggerPadSqueeze(int a_hand);
     }
     bool InstallInputHooks();   // at plugin load, before the game polls
     // How many times the game has read the pad: once a frame, on its update thread.
