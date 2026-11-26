@@ -814,6 +814,24 @@ namespace ngvr::handhud
                 v.SetMember("y", toY);
             }
         }
+        // A piece that doesn't cut this reading has its elements put back where the game had them, so what stays on the overlay is
+        // where the game draws it.
+        void PutBackOnStage(Scaleform::GFx::Movie* a_movie, const Settings::HudPiece& a_piece)
+        {
+            if (!a_movie || (a_piece.stageMove[0] == 0 && a_piece.stageMove[1] == 0)) return;
+            for (const auto& element : a_piece.elements) {
+                const auto it = g_stageMoved.find(a_piece.menu + "." + element);
+                if (it == g_stageMoved.end() || !it->second.known) continue;
+                auto& m = it->second;
+                m.known = false;
+                GV v, x, y;
+                if (!Find(a_movie, element, v) || !v.GetMember("x", &x) || !v.GetMember("y", &y)) continue;
+                if (std::abs(Num(x) - m.setX) > 0.01 || std::abs(Num(y) - m.setY) > 0.01) continue;   // the game's placed it since
+                GV backX(m.x), backY(m.y);
+                v.SetMember("x", backX);
+                v.SetMember("y", backY);
+            }
+        }
 
         void ReadBounds()
         {
@@ -943,7 +961,10 @@ namespace ngvr::handhud
                 }
                 // sShownBy: only while that element shows (or, with !, while it doesn't), and only while the piece's menus are open. Otherwise
                 // nothing is cut, so the pieces round it keep theirs.
-                if (!Cuts(piece, movies, covered, otherHud)) continue;
+                if (!Cuts(piece, movies, covered, otherHud)) {
+                    PutBackOnStage(movies.Of(piece.menu).movie, piece);
+                    continue;
+                }
                 g_shownWas[i] = 1;
                 auto& m = movies.Of(piece.menu);
                 auto* movie = m.movie;
