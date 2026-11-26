@@ -7079,7 +7079,7 @@ The user's answers in playtest-open-2026-11-26.md. The next list, with a test fo
   listing), in `src/Holotape.cpp` (`PoseDeck`, off with `[Pipboy] bTapeDeckOpens`). Next, if the user wants it (26c Q23): find a
   wrist view where the deck shows at 1x, then the open pose.
 
-### Cinematics and credits, 26 November late (batches 1436 to 1458; 91e250e, 1cd02e3, 6d81ecc, 6587315, 0a6f562)
+### Cinematics and credits, 26 November late (batches 1436 to 1460; 91e250e, 1cd02e3, 6d81ecc, 6587315, 0a6f562, 38ce338)
 
 The user, away: "check the intro and outro cinematics/credits work OK with no glitches, trigger squeeze to skip".
 
@@ -7113,8 +7113,12 @@ The user, away: "check the intro and outro cinematics/credits work OK with no gl
   video's sides (bkE0); 1.6 had the whole frame in each eye (bkE2). Placed afresh as a video starts and ends with the panel up:
   bkV0 started the intro over the credits, "placed 1.80 m wide ... for a video", and its skip "placed 2.40 m ..., the video over".
   The installed state as a whole (batch-1441): bkI4 the intro at 1.8 m skipped by the right then the left trigger; bkC4 the credits.
-- **Dense stills** (bkV1, bkD1, bkD2, every 0.2 s): a video starting over play or over the credits, and a skip, show no frame of world
-  or HUD inside the video and no frame at the old width; the start goes through a few dark frames, as the video itself begins.
+- **Dense stills** (every 0.2 s): a video starting over play (bkD1) or over the credits (bkV1) shows no frame of world or HUD inside
+  it; the start goes through a few dark frames, as the video itself begins. The skip back to the world (bkJ0, the repo INI) and back
+  to the credits at 2.4 m (bkJ3, the user's) go straight from the video's last frame to the next.
+- **The repo INI** (b363, batch-1460): the intro skipped by two squeezes 1 s apart (bkJ0), the ending likewise (bkJ1), the credits'
+  held squeeze no click and a fresh one on the container's row a click (bkJ2). 38ce338 names the latch's source: bkH2 (b362, test
+  only, the panel's own term out) latched on Input's mark alone, "the pad's route had it", no click.
 - **6587315, the repo INI's video black.** With `[Stereo] iBlackAfterPresents=0`, the shipped default, the eyes keep the last world
   while a video plays and the panel went over it from the menus' layer (bMenuOnly); the game draws a Bink straight into its picture,
   so the panel was black through the whole video (bkD7, bkR0, bkR4: mean 0.388 every still). PlayBinkMenu is now in
@@ -7129,10 +7133,13 @@ The user, away: "check the intro and outro cinematics/credits work OK with no gl
   data flag 0x2 as the video ends: the movie's SetImmediateWhiteFullFade (FadeRect white, alpha 1, spinner hidden) and the C++ side
   (0x141045e50) publishes white (+0x121 = 0; 0x142f4c690 white, 0x142f4c6a0 black) for the renderer's world fade. Nothing clears it
   but the next fader message: MQ101 stage 0 calls FadeOutGame(False, True, 3, 0.1, False) after the intro. From the console the white
-  stays, flat (bkF3) and in VR (bkD5, 36 s) alike. With that call as the video ends (batch-1458), both INIs as now: white two stills,
-  black through its 3 s, the world at 27 s and FaderMenu closed (bkW0 the user's, bkW1 the repo's). bkF1, bkF2 and bkF4 (flat, the user's INI) showed black with the Vault-Tec busy
-  icon and then the world instead, with no fader message after the white one; not understood, and the probe (FadeProbe.cpp, kept in
-  shots/work/s1112/probes, not built) made no difference to it. The fader's code: AdvanceMovie 0x1410459d0 (reads
+  stays in VR (bkD5, 36 s). With that call as the video ends (batch-1458), both INIs as now: white two stills, black through its
+  3 s, the world at 27 s and FaderMenu closed (bkW0 the user's, bkW1 the repo's). The flat game is different, and not understood:
+  four runs of five (bkF1, bkF2, bkF4 the user's INI, bkF5 the repo's) went black with the Vault-Tec busy icon 2 to 4 s after the
+  video and then back to the world, the player moved (FallUI HUD's load toast, another view), with no fader message after the white
+  one (the probe in bkF4); one (bkF3) stayed white 12 s. The video's end does nothing but queue the white (0x140aeeba0: the new-game
+  bit, then 0x141083050, then hide), so the flat game's black and reload come from elsewhere. List 26c item 25 asks whether a real new
+  game fades in after the intro. The probe (FadeProbe.cpp) is kept in shots/work/s1112/probes, not built. The fader's code: AdvanceMovie 0x1410459d0 (reads
   root1.Menu_mc.FadeValue), ProcessMessage 0x141045810, the fade helper 0x141082eb0 (args: in/out, black, secs, stay, duration, obj,
   spinner, flags), the loading fade 0x1402d41d0 (black at once with the spinner).
 - **Not seen.** A real new game's intro (after the loading screen) and the main menu's own Credits entry: list 26c items 25 to 27.
