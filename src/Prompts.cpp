@@ -433,7 +433,7 @@ namespace ngvr::prompts
             // A control set to an action is the pad button the game's gameplay map has it on, the glyph the game draws for it.
             std::string map[12];
             for (int i = 0; i < 12; ++i)
-                map[i] = input::PadBitOf(a_s.map[i]) != 0 ? a_s.map[i] : std::string(input::PadNameOf(actions::PadFallback(i)));
+                map[i] = actions::PromptPad(i) == 0 && input::PadBitOf(a_s.map[i]) != 0 ? a_s.map[i] : std::string(input::PadNameOf(actions::PadFallback(i)));
             const Marks& marks = CurrentMarks(a_s);
             const bool honest = a_s.promptsTrueHints;
             Control meant = Control::None;
@@ -526,6 +526,10 @@ namespace ngvr::prompts
         // the HUD's tutorials there ("Hold (A) to exit Power Armor.") show that button for the pad's A. Each text field under
         // HUDNotificationsGroup_mc.TutorialText_mc, to three levels down (FallUI's shadow copy of it too), each time the game writes it.
         std::map<std::string, std::string> g_tutorialWritten;
+        // The game's own text behind each one written, and the route it was written by: written again from it when the route changes (a
+        // prompt's control turned over to another by [Input] sPromptControl only once the prompt is up: lvL1, the glyph left at B).
+        struct TutorialSource { std::string game; std::uint64_t route = 0; };
+        std::map<std::string, TutorialSource> g_tutorialSource;
         int g_tutorialLogs = 0;
 
         // The mark a hint showing the pad's glyph a_pad would have: through the route Input.cpp presses by, or with bTrueHints=0 [Input]'s
@@ -541,7 +545,7 @@ namespace ngvr::prompts
             std::string map[12];
             for (int i = 0; i < 12; ++i) {
                 moved[i] = a_s.controlHand[i] != hands::kControlHand[i];
-                map[i] = input::PadBitOf(a_s.map[i]) != 0 ? a_s.map[i] : std::string(input::PadNameOf(actions::PadFallback(i)));
+                map[i] = actions::PromptPad(i) == 0 && input::PadBitOf(a_s.map[i]) != 0 ? a_s.map[i] : std::string(input::PadNameOf(actions::PadFallback(i)));
             }
             return WantedMark(shown, map, a_s.laserKeys, a_marks, a_s.laserHandAt, moved);
         }
@@ -562,9 +566,17 @@ namespace ngvr::prompts
         {
             GV html;
             if (a_obj.GetMember("htmlText", &html) && html.IsString()) {
-                const std::string before = html.GetString();
+                std::string before = html.GetString();
                 auto& mine = g_tutorialWritten[a_path];
+                auto& source = g_tutorialSource[a_path];
+                bool redo = false;
+                if (before == mine && !mine.empty() && source.route != g_routeSerial && !source.game.empty()) {
+                    before = source.game;   // ours from an older route: worked out again from the game's
+                    mine.clear();
+                    redo = true;
+                }
                 if (before != mine) {
+                    source = { before, g_routeSerial };
                     int changed = 0;
                     const Marks& marks = CurrentMarks(a_s);
                     // [Prompts] bNvvrGlyphs with bTutorialGlyphs: each glyph run drawn as NVVR's image, as the hints' are (wse2, the
@@ -581,11 +593,11 @@ namespace ngvr::prompts
                         REX::INFO("prompts: tutorial {} {}: {}{}", a_path, changed ? std::format("{} glyph(s) changed", changed) : std::string("left"), before,
                             changed ? std::format(" -> {}", after) : std::string());
                     }
-                    if (changed) {
-                        a_obj.SetMember("htmlText", GV(after.c_str()));
+                    if (changed || redo) {
+                        a_obj.SetMember("htmlText", GV(changed ? after.c_str() : before.c_str()));
                         ++g_writes;
                         GV back;
-                        mine = a_obj.GetMember("htmlText", &back) && back.IsString() ? std::string(back.GetString()) : after;
+                        mine = a_obj.GetMember("htmlText", &back) && back.IsString() ? std::string(back.GetString()) : changed ? after : before;
                     } else {
                         mine = before;
                     }

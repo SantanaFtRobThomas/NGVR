@@ -71,6 +71,7 @@ namespace ngvr::actions
         // and 17): the mouse mode's keys for bMenuLayout. Written once before g_contextPadsRead.
         int                                            g_contextKeys[route::kContexts][18]{};
         std::array<std::atomic<std::uint32_t>, kSlots> g_fallback{};
+        std::array<std::atomic<std::uint32_t>, kSlots> g_promptPad{};   // [Input] sPromptControl: the pad button a control presses for the prompt
         std::array<std::atomic<bool>, kSlots>          g_melee{};
         std::atomic<std::uint32_t>                     g_jumpPad{ 0 };      // [Input] bJetpackOnHold: the pad's button for Jump
         std::atomic<bool>                              g_airborne{ false };   // as of PlayerControls' last turn
@@ -339,6 +340,33 @@ namespace ngvr::actions
             REX::INFO("actions: the menus' contexts' pad buttons ([Input] bMenuLayout):{}", line);
         }
 
+        // [Input] sPromptControl: which of the twelve controls answers the game's prompt, by its [Input] key's name without the s
+        // ("LeftTrigger"); -1 for none, so the control set to the prompt's action does.
+        int PromptSlot(const Settings& a_s)
+        {
+            if (a_s.promptControl.empty()) return -1;
+            static constexpr const char* kNames[12]{ "righttrigger", "lefttrigger", "rightgrip", "leftgrip", "righta", "rightb", "lefta", "leftb",
+                "rightstickclick", "leftstickclick", "rightmenu", "leftmenu" };
+            std::string_view name = a_s.promptControl;
+            if (name.starts_with('s')) name.remove_prefix(1);
+            for (int i = 0; i < 12; ++i)
+                if (name == kNames[i]) return i;
+            static bool s_warned = false;
+            if (!std::exchange(s_warned, true)) REX::WARN("actions: [Input] sPromptControl={} is none of the controls, so the prompt's own control answers it", a_s.promptControl);
+            return -1;
+        }
+
+        // The pad button the game's gameplay map has a user event on, as Input.cpp presses it; 0 for none.
+        std::uint32_t PadBitOfEvent(const RE::BSFixedString& a_event)
+        {
+            auto* const map = RE::ControlMap::GetSingleton();
+            const auto* const context = map ? map->controlMaps[std::to_underlying(RE::UserEvents::INPUT_CONTEXT_ID::kMainGameplay)] : nullptr;
+            if (!context) return 0;
+            for (const auto& m : context->deviceMappings[std::to_underlying(RE::INPUT_DEVICE::kGamepad)])
+                if (m.eventID == a_event && static_cast<std::uint32_t>(m.inputKey) != 0xff) return input::PadBitOfGameCode(static_cast<std::uint32_t>(m.inputKey));
+            return 0;
+        }
+
         // The user event the game's prompt waits for, the level-up notice's Pipboy ("Hold (B) to open Perk chart"); empty with none up.
         // PromptMenu's current prompt is at +0x100 (null from its constructor, 0x140af2680), its event at +0x10: the menu's input
         // handler (0x140af30a0) matches a ButtonEvent's user event to it, then (0x140af3100) runs the prompt once it's held
@@ -372,6 +400,12 @@ namespace ngvr::actions
             const bool vatsFire = s.sendActions && !play && vats::TriggerFires();
             // [Input] bPromptOnPad: the prompt's action left to the pad, which the prompt hears.
             const RE::BSFixedString prompt = s.sendActions && s.promptOnPad && play ? PromptEvent() : RE::BSFixedString{};
+            // [Input] sPromptControl: that control presses the pad's button for the prompt instead, and the one set to the prompt's action
+            // stays that action (B the Pip-Boy, its hold the lamp: the user, 26 November, "I asked for LT not B since if you level up
+            // whilst playing in a dark area it'll be confusing").
+            int promptSlot = prompt.empty() ? -1 : PromptSlot(s);
+            const std::uint32_t promptBit = promptSlot >= 0 ? PadBitOfEvent(prompt) : 0;
+            if (promptBit == 0) promptSlot = -1;
             static const RE::BSFixedString& kPrimaryAttack = Forever<RE::BSFixedString>("PrimaryAttack");
             const double now = Now();
             // For tests: the player's weapon out or away, which a held ReadyWeapon changes.
@@ -386,11 +420,16 @@ namespace ngvr::actions
                 const auto& text = SlotText(s, i);
                 if (!slot.resolved || text != slot.text) Resolve(i, slot, text);
                 const bool has = !slot.userEvent.empty();
-                const bool toPrompt = has && !prompt.empty() && slot.userEvent == prompt;
+                const bool toPrompt = promptSlot >= 0 ? i == promptSlot : has && !prompt.empty() && slot.userEvent == prompt;
+                g_promptPad[i] = i == promptSlot ? promptBit : 0;
                 if (toPrompt != slot.toPrompt) {
                     slot.toPrompt = toPrompt;
-                    REX::INFO("actions: '{}' {} ([Input] bPromptOnPad)", slot.userEvent.c_str(),
-                        toPrompt ? "goes as the pad's button while the game's prompt waits for it" : "back to an action, the prompt gone");
+                    if (promptSlot >= 0 || !toPrompt && !s.promptControl.empty())
+                        REX::INFO("actions: control {} ('{}') {} ([Input] sPromptControl)", i, slot.userEvent.c_str(),
+                            toPrompt ? std::format("presses the pad's {:#x}, the prompt's '{}', while the game's prompt waits", promptBit, prompt.c_str()) : std::string("back as it was, the prompt gone"));
+                    else
+                        REX::INFO("actions: '{}' {} ([Input] bPromptOnPad)", slot.userEvent.c_str(),
+                            toPrompt ? "goes as the pad's button while the game's prompt waits for it" : "back to an action, the prompt gone");
                 }
                 const bool slotSends = (sending && !toPrompt) || (vatsFire && slot.userEvent == kPrimaryAttack);
                 g_takes[i] = slotSends && has;
@@ -737,7 +776,13 @@ namespace ngvr::actions
         return n;
     }
 
-    std::uint32_t PadFallback(int a_slot) { return a_slot >= 0 && a_slot < kSlots ? g_fallback[a_slot].load() : 0; }
+    std::uint32_t PadFallback(int a_slot)
+    {
+        if (a_slot < 0 || a_slot >= kSlots) return 0;
+        const auto prompt = g_promptPad[a_slot].load();
+        return prompt ? prompt : g_fallback[a_slot].load();
+    }
+    std::uint32_t PromptPad(int a_slot) { return a_slot >= 0 && a_slot < kSlots ? g_promptPad[a_slot].load() : 0; }
     bool          IsMelee(int a_slot) { return a_slot >= 0 && a_slot < kSlots && g_melee[a_slot].load(); }
     std::uint32_t JumpPadBit() { return g_jumpPad.load(); }
     bool          Airborne() { return g_airborne.load(); }

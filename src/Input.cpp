@@ -68,6 +68,7 @@ namespace ngvr
         // actions, the pad button the game's gameplay map puts that on (Actions.cpp).
         std::uint32_t PadFor(const std::string& a_name, int a_slot)
         {
+            if (const auto prompt = actions::PromptPad(a_slot)) return prompt;   // [Input] sPromptControl
             const auto bit = input::PadBitOf(a_name);
             return bit != 0 ? bit : actions::PadFallback(a_slot);
         }
@@ -105,7 +106,7 @@ namespace ngvr
                 n.pad[i] = PadFor(s.map[i], i);
                 n.hand[i] = s.controlHand[i];
                 n.takes[i] = s.sendActions && actions::Takes(i);
-                n.nearHead[i] = s.vatsNearHead > 0 && _stricmp(s.map[i].c_str(), "VATS") == 0;
+                n.nearHead[i] = s.vatsNearHead > 0 && _stricmp(s.map[i].c_str(), "VATS") == 0 && !actions::PromptPad(i);
                 if (n.activateSlot < 0 && _stricmp(s.map[i].c_str(), "Activate") == 0) n.activateSlot = i;
             }
             for (int j = 0; j < 6; ++j) n.keys[j] = ui::VirtualKey(s.laserKeys[j]);
@@ -577,8 +578,9 @@ namespace ngvr
                 if (offActivates && c.bit == kA && hand == off) held = false;   // [Input] bPowerArmorExitOffHand's: Activate's, below
                 if (s_offOwnPrompt && c.bit == kA && hand == off) held = false;   // [Activate] bBothPrompts: its prompt's, above
                 if (!menu && s_onIdle && i == routeNow.activateSlot) held = false;   // [Activate] bEitherHand: the off hand has the pick
-                if (!menu && s.vatsNearHead > 0 && _stricmp(s.map[i].c_str(), "VATS") == 0) {
-                    // [Input] fVatsNearHeadMetres: VATS only for a press begun with the hand by the head (InputLogic.h StepNearGate).
+                if (!menu && s.vatsNearHead > 0 && _stricmp(s.map[i].c_str(), "VATS") == 0 && !actions::PromptPad(i)) {
+                    // [Input] fVatsNearHeadMetres: VATS only for a press begun with the hand by the head (InputLogic.h StepNearGate). Not
+                    // while the control answers the game's prompt ([Input] sPromptControl): it's the prompt's then, wherever the hand is.
                     static input::NearGate s_near[12];
                     const auto& hp = a_f.hand[hand].pose;
                     const float d = hp.valid && a_f.head.valid ? std::sqrt((hp.pos[0] - a_f.head.pos[0]) * (hp.pos[0] - a_f.head.pos[0]) +

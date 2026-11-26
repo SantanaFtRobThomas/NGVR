@@ -35,6 +35,8 @@ namespace ngvr::actions
     // For a setting that names an action, the pad button the game's gameplay map puts it on (an XInput bit, or 0x10000 and 0x20000 for
     // LT and RT), pressed when the action isn't sent; 0 if it has none, or the map isn't read yet.
     std::uint32_t PadFallback(int a_slot);
+    // [Input] sPromptControl: the pad button this control presses for the game's prompt while it waits; 0 when it doesn't.
+    std::uint32_t PromptPad(int a_slot);
 
     // The slot's setting is the game's bash, its Melee action, named so or as the pad button the gameplay map puts it on (RB); false
     // until the map is read.
