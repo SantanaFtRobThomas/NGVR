@@ -1354,6 +1354,7 @@ namespace ngvr
             }
             s.flatOnPanel = r.getBool("UI", "bFlatOnPanel", s.flatOnPanel);
             s.panelWidth = r.getFloat("UI", "fPanelWidth", s.panelWidth);
+            s.videoPanelWidth = std::max(0.0f, r.getFloat("UI", "fVideoPanelWidth", s.videoPanelWidth));
             s.panelDepth = r.getFloat("UI", "fPanelDepth", s.panelDepth);
             s.panelLift = r.getFloat("UI", "fPanelLift", s.panelLift);
             s.panelCurve = std::max(0.0f, r.getFloat("UI", "fPanelCurve", s.panelCurve));

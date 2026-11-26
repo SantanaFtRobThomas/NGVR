@@ -1059,6 +1059,7 @@ namespace ngvr
         bool        questMarkerQuestLabelDistance = true;   // [QuestMarkers] bQuestLabelDistance: the distance under that name
         bool        flatOnPanel = true;    // flat frames and menus go on a panel, not stretched over each eye
         float       panelWidth = 2.4f;     // its width, in metres
+        float       videoPanelWidth = 0.0f;   // [UI] fVideoPanelWidth: its width while a video plays (PlayBinkMenu); 0 fPanelWidth
         float       panelDepth = 1.5f;     // how far ahead it is, in metres
         float       panelLift = 0.0f;      // how far above eye level, in metres
         float       panelCurve = 0.0f;     // [UI] fPanelCurve: bent round an upright line, 1 round the head, 0 flat

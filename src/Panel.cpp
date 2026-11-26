@@ -742,11 +742,21 @@ namespace ngvr::panel
 
     namespace
     {
+        // [UI] fVideoPanelWidth: a video plays (PlayBinkMenu, the intro and the ending) and has its own width for the panel.
+        bool VideoWidthNow(const Settings& a_s)
+        {
+            if (a_s.videoPanelWidth <= 0) return false;
+            static const RE::BSFixedString& s_bink = Forever<RE::BSFixedString>("PlayBinkMenu");
+            return menus::IsOpen(RE::UI::GetSingleton(), s_bink);
+        }
+        // The panel's width now, in metres: fPanelWidth, or fVideoPanelWidth while a video plays.
+        float WidthOf(const Settings& a_s, bool a_video) { return a_video ? a_s.videoPanelWidth : a_s.panelWidth; }
+
         // [UI] fPanelCurve as the panel's arc: its width over the radius, fPanelDepth over the share.
-        float CurveOf(const Settings& a_s)
+        float CurveOf(const Settings& a_s, float a_width)
         {
             if (a_s.panelCurve <= 0) return 0;
-            return std::min(a_s.panelWidth * a_s.panelCurve / std::max(a_s.panelDepth, 0.1f), math::Rad(300.0f));
+            return std::min(a_width * a_s.panelCurve / std::max(a_s.panelDepth, 0.1f), math::Rad(300.0f));
         }
 
         // Each strip of a_pose, one if it's flat, as clip corners for this eye with its share of the panel's u.
@@ -864,11 +874,19 @@ namespace ngvr::panel
         g_up = a_up;
         ++g_updates;
         const bool headValid = a_frame.head.valid;
-        if (a_up && headValid && (!wasUp || !g_placed || s.panelAnchor == "head")) {
+        // [UI] fVideoPanelWidth: a video starting or ending with the panel up places it afresh at its width, where you're looking.
+        static bool s_videoWas = false;
+        const bool video = a_up && VideoWidthNow(s);
+        const bool videoTurned = video != s_videoWas && g_placed && wasUp;
+        s_videoWas = video;
+        if (a_up && headValid && (!wasUp || !g_placed || s.panelAnchor == "head" || videoTurned)) {
             const auto forward = math::Mul(MatOf(a_frame.head), math::Vec3{ 0, 0, -1 });
-            g_pose = ui::PlacePanel(PosOf(a_frame.head), forward, s.panelDepth, s.panelLift, s.panelWidth, a_aspect);
-            g_pose.curve = CurveOf(s);
-            if (!g_placed || !wasUp) REX::INFO("panel: placed {:.2f} m wide at ({:.2f} {:.2f} {:.2f})", s.panelWidth, g_pose.centre.x, g_pose.centre.y, g_pose.centre.z);
+            const float width = WidthOf(s, video);
+            g_pose = ui::PlacePanel(PosOf(a_frame.head), forward, s.panelDepth, s.panelLift, width, a_aspect);
+            g_pose.curve = CurveOf(s, width);
+            if (!g_placed || !wasUp || videoTurned)
+                REX::INFO("panel: placed {:.2f} m wide at ({:.2f} {:.2f} {:.2f}){}", width, g_pose.centre.x, g_pose.centre.y, g_pose.centre.z,
+                    video ? " for a video ([UI] fVideoPanelWidth)" : videoTurned ? ", the video over" : "");
             g_placed = true;
         }
         if (!a_up) g_placed = false;
@@ -1014,8 +1032,9 @@ namespace ngvr::panel
             const bool grip = (input::PlayButtons(s.controlHand[3], a_frame.hand[s.controlHand[3]].buttons) & kGrip) != 0;
             if (grip && !s_gripWas) {
                 const auto forward = math::Mul(MatOf(a_frame.head), math::Vec3{ 0, 0, -1 });
-                g_pose = ui::PlacePanel(PosOf(a_frame.head), forward, s.panelDepth, s.panelLift, s.panelWidth, a_aspect);
-                g_pose.curve = CurveOf(s);
+                const float width = WidthOf(s, VideoWidthNow(s));
+                g_pose = ui::PlacePanel(PosOf(a_frame.head), forward, s.panelDepth, s.panelLift, width, a_aspect);
+                g_pose.curve = CurveOf(s, width);
                 REX::INFO("panel: the left grip put it where you're looking, at ({:.2f} {:.2f} {:.2f}) ([Laser] bLeftGripReplacesPanel)", g_pose.centre.x, g_pose.centre.y, g_pose.centre.z);
             }
             s_gripWas = grip;
