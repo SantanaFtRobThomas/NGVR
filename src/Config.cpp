@@ -1020,6 +1020,9 @@ namespace ngvr
                 piece.leaveOnOverlay = stringList(r.getString(section, "sLeaveOnOverlay", piece.rest ?
                     "FloatingQuestMarkerBase,CenterGroup_mc.ExplosiveIndicatorBase_mc,CenterGroup_mc.DirectionalHitIndicatorBase_mc,CenterGroup_mc.HitIndicator_mc" : ""));
                 piece.cutsWhenCovered = r.getBool(section, "bCutsWhenCovered", name == "Notifications" || piece.rest);
+                // The level-up prompt's panel sits inside the notifications' box: a long notice ran under it, its end cut with the prompt
+                // (the user's play test of 26 November, item 1; lvR1). Moved down the stage, below that box and above the subtitles.
+                floatsInto(r.getString(section, "sStageMove", name == "Prompt" ? "0,400" : "0,0"), piece.stageMove, 2);
                 s.hudPieces.push_back(std::move(piece));
             }
             s.hudInEyes = r.getBool("UI", "bHudInEyes", s.hudInEyes);

@@ -787,6 +787,34 @@ namespace ngvr::handhud
         }
 
         // On the UI thread. Each piece: the union of its elements, as the movie has them now.
+        // sStageMove: a piece's elements moved on their movie's stage by its offset, so its box takes in no other piece's. Set each reading
+        // from where the game last put them: a place other than the one set here is the game's own new one (a menu's movie made again as
+        // it opens), and the offset goes from there.
+        struct StageMoved { double x = 0, y = 0, setX = 0, setY = 0; bool known = false; };
+        std::map<std::string, StageMoved> g_stageMoved;
+        void MoveOnStage(Scaleform::GFx::Movie* a_movie, const Settings::HudPiece& a_piece)
+        {
+            if (!a_movie || (a_piece.stageMove[0] == 0 && a_piece.stageMove[1] == 0)) return;
+            for (const auto& element : a_piece.elements) {
+                GV v, x, y;
+                if (!Find(a_movie, element, v) || !v.GetMember("x", &x) || !v.GetMember("y", &y)) continue;
+                auto& m = g_stageMoved[a_piece.menu + "." + element];
+                const double nowX = Num(x), nowY = Num(y);
+                if (!m.known || std::abs(nowX - m.setX) > 0.01 || std::abs(nowY - m.setY) > 0.01) {
+                    static int s_lines = 0;
+                    if (s_lines < 20) {
+                        ++s_lines;
+                        REX::INFO("hand HUD: {}'s {} moved on its stage from ({:.0f} {:.0f}) by ({:.0f} {:.0f}) ([HandHud.{}] sStageMove)", a_piece.name, element, nowX, nowY,
+                            a_piece.stageMove[0], a_piece.stageMove[1], a_piece.name);
+                    }
+                    m = { nowX, nowY, nowX + a_piece.stageMove[0], nowY + a_piece.stageMove[1], true };
+                }
+                GV toX(m.setX), toY(m.setY);
+                v.SetMember("x", toX);
+                v.SetMember("y", toY);
+            }
+        }
+
         void ReadBounds()
         {
             const auto& s = GetSettings();
@@ -919,6 +947,7 @@ namespace ngvr::handhud
                 g_shownWas[i] = 1;
                 auto& m = movies.Of(piece.menu);
                 auto* movie = m.movie;
+                MoveOnStage(movie, piece);
                 if (piece.shownChildrenOnly && movie) g_childrenWas[i] = ShownChildren(movie, piece.elements);
                 auto& root = m.root;
                 const auto& map = m.map;
