@@ -7079,7 +7079,7 @@ The user's answers in playtest-open-2026-11-26.md. The next list, with a test fo
   listing), in `src/Holotape.cpp` (`PoseDeck`, off with `[Pipboy] bTapeDeckOpens`). Next, if the user wants it (26c Q23): find a
   wrist view where the deck shows at 1x, then the open pose.
 
-### Glyphs for the Vive wands and the Steam Frame, 26 November late (batches 1462 and 1463; 816ad0d)
+### Glyphs for the Vive wands and the Steam Frame, 26 November late (batches 1462 to 1465; 816ad0d, 525cd88)
 
 The user: "Create glyphs for the Vive controllers and Steam Frame".
 
@@ -7090,8 +7090,11 @@ The user: "Create glyphs for the Vive controllers and Steam Frame".
 - **The Frame** (`[Prompts] sController=Frame`, auto from "frame_controller"): the installed SteamVR's legacy binding
   (drivers/frame_controller/resources/input/legacy_bindings_frame_controller.json) gives the right's A as A, its B, X and Y all as B
   (ApplicationMenu), the left's d-pad down as A, its up, left and right as B, both bumpers as the triggers, and no view or menu
-  button. Marks: right A and B, left the d-pad's down (font V) and up (W). The game's font: T U V W are the d-pad's left, right, down,
-  up (BSButtonHint's NameToTextMap, MainMenu.swf); glF0 showed V as a down arrow in a ring. sMarks takes DUp DDown DLeft DRight.
+  button. Marks: right A and B, left the d-pad's down (font V) and up (W). The game's font: T U V W are Left, Right, Down, Up
+  (BSButtonHint's NameToTextMap, MainMenu.swf), drawn as arrows in a ring (gtu2: all four through sMarks). So with bNvvrGlyphs off a
+  Frame's left hand shows down and up arrows, which could be read as the stick; with it on, the cross. sMarks takes DUp DDown DLeft
+  DRight. 525cd88: an arrow the game draws itself stays the font's (ImageOfGameGlyph); only a mark's becomes the cross (816ad0d had
+  redrawn the game's own arrows too, on every kind).
 - **The other hand's card** (`OffPrompt.cpp`, bBothPrompts) named X or A always; `prompts::AImage` asks the marks: obF1 DDown, obV1
   none (the wands have no A), obT1 X as before.
 - **Seen, not changed**: with bNvvrGlyphs off (the repo INI), the wands' words are cut to "R F" and "R M" in FallUI's container bar
