@@ -2243,7 +2243,7 @@ All on the fake headset (1307 x 1307 an eye) with the user's INI. The timing lin
 
 Vault 118's deepest rooms cost about 1.6 times Vault 81 on this machine, all of it the world's draw; no frame went past 8.5 ms (117 fps). A real headset draws more pixels, so the margin there is smaller; not measured on the headset. No Automatron-specific NGVR code was needed: the workbench is a menu like the others. In the lair and outside, nothing was seen see-through; the user's F4VR memory of a mostly transparent map isn't reproduced here. Not checked: the lair's other rooms, Nuka-World's other parks, the headset.
 
-### Menus drawn in turns (`[UI] bMenuTurns`, off in the repo, f604f3a)
+### Menus drawn in turns (`[UI] bMenuTurns`, f604f3a; on in the repo since 397a98a)
 
 The user, 2026-11-13, of the Automatron workbench (`dlr2` to `dlr7`): "the instruction text is cut off". The tutorial box at the top left showed its first words and then the sky.
 
@@ -7117,6 +7117,9 @@ together"; the INI's values are what they are, not what they chose).
 - **The installed state as a whole (batch-1430, b353, the user's INI after 18:06).** lvR3: "Hold LT" on the moved panel, the chart
   opened on LT; ntX1: the note on the panel; ctA0 and ctA1: a container the same with and without sInterfaceDrawLast, which engages
   there too ("'FlatScreenModel' after 'HUDScreenModel'").
+- **lvR4 (batch-1435), list item 3's steps on the user's INI:** `setgs iLevelUpReminder 5`, the level-up, then 300000 at 20 s:
+  the reminder whole beside "Hold LT" on the moved panel from 18.5 s, gone by 30.5 s, none to 50 s; NGVR_Glyph_LT in the log.
+  f4ac6e1's put-back path hasn't fired in any run (no covering menu over a prompt was tried).
 - **The repo's own NGVR.ini at the bench (wbJ6 to wbJ9, wbK0 to wbK5).** The gun came out in fragments, a speck in the layer, with
   or without sInterfaceDrawLast: so the highlight couldn't be judged there. `[UI] bMenuTurns=1` alone gives the whole gun with its
   highlight (wbK3); the once-keys alone don't (wbK4, wbK5), nor DLSS (wbK0, wbK2). A later menu's turn blanks its boxes over the gun,
