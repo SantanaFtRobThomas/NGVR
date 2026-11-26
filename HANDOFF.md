@@ -7079,6 +7079,26 @@ The user's answers in playtest-open-2026-11-26.md. The next list, with a test fo
   listing), in `src/Holotape.cpp` (`PoseDeck`, off with `[Pipboy] bTapeDeckOpens`). Next, if the user wants it (26c Q23): find a
   wrist view where the deck shows at 1x, then the open pose.
 
+### Glyphs for the Vive wands and the Steam Frame, 26 November late (batches 1462 and 1463; 816ad0d)
+
+The user: "Create glyphs for the Vive controllers and Steam Frame".
+
+- **The glyphs** (`GlyphLogic.h`, the user's NVVR style, the atlas 4 by 5 now): LMenu and RMenu (the grip's slab, three bars and L
+  or R), LPad and RPad (the stick's ring round a disc, L or R cut out), DUp, DDown, DLeft and DRight (a cross in outline, the arm
+  pressed filled). The wands' and Windows' word marks R MENU, L MENU, R PAD, L PAD draw them with `[Prompts] bNvvrGlyphs`, as R GRIP
+  already did. Sheet: shots/work/glyphs-vive-frame-2026-11-26.png.
+- **The Frame** (`[Prompts] sController=Frame`, auto from "frame_controller"): the installed SteamVR's legacy binding
+  (drivers/frame_controller/resources/input/legacy_bindings_frame_controller.json) gives the right's A as A, its B, X and Y all as B
+  (ApplicationMenu), the left's d-pad down as A, its up, left and right as B, both bumpers as the triggers, and no view or menu
+  button. Marks: right A and B, left the d-pad's down (font V) and up (W). The game's font: T U V W are the d-pad's left, right, down,
+  up (BSButtonHint's NameToTextMap, MainMenu.swf); glF0 showed V as a down arrow in a ring. sMarks takes DUp DDown DLeft DRight.
+- **The other hand's card** (`OffPrompt.cpp`, bBothPrompts) named X or A always; `prompts::AImage` asks the marks: obF1 DDown, obV1
+  none (the wands have no A), obT1 X as before.
+- **Seen, not changed**: with bNvvrGlyphs off (the repo INI), the wands' words are cut to "R F" and "R M" in FallUI's container bar
+  (glV0), its key fields too narrow; the grips' words would be the same. bNvvrGlyphs on draws the glyphs instead. With OpenXR the
+  runtime may report a Frame as Touch (no Frame profile suggested: its component paths unknown here), so sController=Frame is needed.
+- **Not tested**: any real Vive or Frame (the user has a Quest); "frame_controller" detection is unit-tested only.
+
 ### Cinematics and credits, 26 November late (batches 1436 to 1461; 91e250e, 1cd02e3, 6d81ecc, 6587315, 0a6f562, 38ce338)
 
 The user, away: "check the intro and outro cinematics/credits work OK with no glitches, trigger squeeze to skip".
