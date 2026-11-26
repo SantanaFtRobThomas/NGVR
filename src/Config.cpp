@@ -1128,6 +1128,7 @@ namespace ngvr
             s.holstersShowDepthTest = r.getBool("Holsters", "bShowDepthTest", s.holstersShowDepthTest);
             s.holstersCopyWithoutControllers = r.getBool("Holsters", "bCopyWithoutControllers", s.holstersCopyWithoutControllers);
             s.holstersSideShowWhenAway = r.getBool("Holsters", "bSideShowWhenAway", s.holstersSideShowWhenAway);
+            s.holstersSideHideAtPress = r.getBool("Holsters", "bSideHideAtPress", s.holstersSideHideAtPress);
             {
                 static const char* const kRgba[]{ "Red", "Green", "Blue", "Alpha" };
                 for (int i = 0; i < 4; ++i) {

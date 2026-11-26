@@ -53,13 +53,23 @@ namespace ngvr::holsters
         std::uintptr_t g_sideInstance = 0;
         std::chrono::steady_clock::time_point g_sideActedAt{};   // the side's last holster or draw: the weapon's on its way for a while after
         // [Holsters] bSideShowWhenAway: the side's copy, made at the press, waiting for the game to have the weapon put away, and till when
+        // [Holsters] bSideHideAtPress: the copy shown at the press already, with the first-person weapon culled there (hidGun), so it's
+        // taken back, and the gun shown again, if the game never puts the weapon away.
         struct SidePending
         {
             RE::NiPointer<RE::NiAVObject>         model;
             float                                 scale = 1;
             std::chrono::steady_clock::time_point from{}, until{};
+            bool                                  shown = false;
+            RE::NiPointer<RE::NiAVObject>         hidGun;
         };
         SidePending& g_sidePending = Forever<SidePending>();
+        // [Holsters] bSideHideAtPress: the gun in the hand shown again, if NGVR culled it and the game hasn't culled it since for itself.
+        void UnhideSideGun(SidePending& a_p)
+        {
+            if (a_p.hidGun) a_p.hidGun->SetAppCulled(false);
+            a_p.hidGun.reset();
+        }
         // [Holsters] fSideRetrySeconds: till when the side's holster is asked again, the next ask, and how many there were
         std::chrono::steady_clock::time_point g_sideRetryUntil{}, g_sideRetryNext{};
         int                                   g_sideRetries = 0;
@@ -427,7 +437,20 @@ namespace ngvr::holsters
                 auto model = Copy(a_player, 0, scale);
                 if (s.holstersSideShowWhenAway && model) {
                     const auto now = std::chrono::steady_clock::now();
+                    UnhideSideGun(g_sidePending);
                     g_sidePending = { std::move(model), scale, now, now + std::chrono::milliseconds(static_cast<int>((s.holstersSideRetrySeconds + 1.0f) * 1000.0f)) };
+                    // [Holsters] bSideHideAtPress: the gun out of the hand at once, not after the game's put-away of about a second (the
+                    // user's play test of 26 November, item 3), and so the copy at the side at once too: still one gun.
+                    static const RE::BSFixedString& kWeaponNode = Forever<RE::BSFixedString>("Weapon");
+                    auto* const fp = s.holstersSideHideAtPress ? a_player->Get3D(true) : nullptr;
+                    auto* const gun = fp ? fp->GetObjectByName(kWeaponNode) : nullptr;
+                    if (gun && !gun->GetAppCulled()) {
+                        gun->SetAppCulled(true);
+                        g_sidePending.hidGun.reset(gun);
+                        g_sidePending.shown = true;
+                        Post(0, g_sidePending.model, scale);
+                        REX::INFO("holsters: the gun out of the hand and at the side at the press ([Holsters] bSideHideAtPress)");
+                    }
                 } else {
                     Post(0, std::move(model), scale);
                 }
@@ -447,6 +470,7 @@ namespace ngvr::holsters
         {
             a_player->DrawWeaponMagicHands(true);
             g_sideActedAt = std::chrono::steady_clock::now();
+            UnhideSideGun(g_sidePending);   // [Holsters] bSideHideAtPress: drawn again before the game had it put away
             g_sidePending = {};
             Post(0);
             g_sideForm = 0;
@@ -655,12 +679,15 @@ namespace ngvr::holsters
             const auto now = std::chrono::steady_clock::now();
             const bool same = weapon && weapon->object->GetFormID() == g_sideForm;
             if (sheathed && same) {
-                REX::INFO("holsters: the side's copy shown {:.2f} s after the press, the weapon put away ([Holsters] bSideShowWhenAway)",
-                    std::chrono::duration<float>(now - g_sidePending.from).count());
-                Post(0, std::move(g_sidePending.model), g_sidePending.scale);
+                REX::INFO("holsters: the weapon put away {:.2f} s after the press{} ([Holsters] bSideShowWhenAway)",
+                    std::chrono::duration<float>(now - g_sidePending.from).count(), g_sidePending.shown ? ", its copy at the side since the press" : ": the side's copy shown");
+                if (!g_sidePending.shown) Post(0, std::move(g_sidePending.model), g_sidePending.scale);
+                g_sidePending.hidGun.reset();   // the game's now: it culls the node itself while the weapon's put away, and shows it on the draw
                 g_sidePending = {};
             } else if (!same || now > g_sidePending.until) {
                 REX::INFO("holsters: the side's copy dropped: {} ([Holsters] bSideShowWhenAway)", !same ? "another weapon or none equipped" : "the game didn't put the weapon away");
+                if (g_sidePending.shown) Post(0);
+                UnhideSideGun(g_sidePending);
                 g_sidePending = {};
             }
         }

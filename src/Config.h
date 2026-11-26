@@ -652,6 +652,7 @@ namespace ngvr
         bool        holstersShowDepthTest = true;  // [Holsters] bShowDepthTest: the hand, the gun, the body or the world in front of a slot hides it
         bool        holstersCopyWithoutControllers = true;  // [Holsters] bCopyWithoutControllers: the shown copy made without the model's controllers (the Tesla Cannon crash)
         bool        holstersSideShowWhenAway = true;        // [Holsters] bSideShowWhenAway (dev): the side's copy shown once the game has the weapon away
+        bool        holstersSideHideAtPress = true;         // [Holsters] bSideHideAtPress: the gun out of the hand, and at the side, at the press
         std::array<std::string, 5> holstersSlots{ "RLeg_Thigh, 8, 19, 11, 0, -90, 0, 0", "LLeg_Thigh, -8, 19, 11, 0, 90, 0, 180", "Chest, -10, 20, 0, 0, 0, -60, 90", "", "" };   // [Holsters] sRightHip ... sLeftShoulder
         float       testThrow[4]{ 0, 0, 0, 0 };   // [Debug] sTestThrow: seconds after load, metres a second, degrees up, seconds cooked
         float       scopeReticleWidth = 0.006f;   // [Scope] fReticleWidth: the crosshair's thin line, a share of the picture's width
