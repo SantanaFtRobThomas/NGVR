@@ -7051,8 +7051,10 @@ shots/work/s1112/NGVRTestCell.esp.2026-11-22. Taking the comic or the bobblehead
   `[Book] bNoteOnPanel` (dev, on) leaves a note to the game, its frozen picture on the panel, text in both eyes. A magazine in
   BookMenu (`sFeaturedKeep=MISC`, cbq3) has the page too and is still copied: told apart by its featured item message.
 - **Seen level (cbq5).** The whole note on the panel, its first line included, in both eyes, black round it.
-- **Open.** A note in the world with its text, the live world round it, as FO4VR has it. The lead: lay target 64 on the panel or
-  on the copy NGVR's own way, as the comic's rt45 reaches the panel. Not tried. Three DLC books that aren't magazines have a
+- **Open.** A note in the world with its text, the live world round it, as FO4VR has it. The lead was to lay target 64 on the panel or
+  on the copy NGVR's own way. But NGVR's target 64 between the calls is a quarter-size copy of the eye (ntx1, `[Debug]
+  iDumpInterfaceTarget`, f4b87a0): the renderer's 64 is set up only for its own draw (0x14183acf0), so the text has to be caught
+  inside that draw, after the movie is drawn into it. Needs a hook there. Three DLC books that aren't magazines have a
   featured item message, so they are still copied: DLC03_AtomM02_FlyerAssembled, DLC04NukaNukeSchematics,
   DLC04ProjectCobaltSchematics. Every DLC magazine has one. Taking any of the table's three things is untested.
 
